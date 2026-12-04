@@ -175,8 +175,7 @@ Not allowed: `sim/` into anything else in v2; `render/` into `ui/`, `audio/` or 
 table names the 4 deliberate exceptions, each with its reason (the sims read `engine/modes.js`, the pure mode table; `ui/planChart.js`
 reads Cruise's chart rows). C6 brought 16 back-edges and 1 cycle to 0: `sim/ease.js`, `sim/exposure.js` (with the twilight shares),
 `sim/kayak-clip.js`, `sim/kayak-rigid.js`, `sim/steadyCamera.js`, `sim/clearLook.js`, `sim/raceLevels.js`, `sim/racePlaces.js` moved
-in; `BIG` lives in `sim/bedBoulders.js`; the fireworks plug-in is `living/fireworksPlugin.js`; the race-level row is
-`ui/raceLevelRow.js`; `render/boat/colour.js` holds `hexLinear`. Every boat's physics is built through
+in; `BIG` lives in `sim/bedBoulders.js`; the fireworks plug-in is `living/fireworksPlugin.js`; the race level is the race hub's aids dial; `render/boat/colour.js` holds `hexLinear`. Every boat's physics is built through
 `craftOf(vessel).createPhysics` (`src/sim/craft/`), pinned by `tests/craft-seam.test.mjs`.
 
 **`classic/` is v1's alone (refactor round 3 C7b, 2026-11-23).** `src/` holds only what both apps read (245 files reached by

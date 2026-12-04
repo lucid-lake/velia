@@ -112,10 +112,9 @@ groove rules; nothing loads before the context, then the piece streams; the buse
 hand-over and back; the fireworks door; the shipped files) and `v2/tests/pages/setup.page.mjs` (ENTER at 20:30 streams a golden
 piece, the Music menu, Next song, pause, M).
 
-### Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; audio/shuffle.js, playlist.js, ui/musicRow.js)
+### Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; audio/shuffle.js, playlist.js)
 
-Setup › Sound › **music: shuffle | by time of day**, Shuffle by default, stored under its own key (`velia.musicPick.v1`: v1's
-settings store keeps only v1's keys; Regatta's level row does the same). By time of day is everything above, unchanged.
+The music **always shuffles** (2026-12-03: Setup has no Sound tab; `main.js` passes `pickStore: null`, so no stored pick is read). The beds' by-time-of-day scheduler stays for a race and as `music.setPick('time')`.
 
 | | Shuffle | By time of day (today's) |
 |---|---|---|
@@ -145,7 +144,7 @@ runs in a headless capture. **The fast clock:** `music.pace({ pieceS })` (a page
 
 **Tests:** `v2/tests/shuffle.test.mjs` (the deck covers all ten before a repeat, 300 seeds × 6 rounds; no song twice in a row across
 the reshuffle, 2000 seeds × 8 rounds; the weighting; each next card 5 s before the last one's end, measured on the engine; Next song; a race keeps v1's cues; Cruise's deck; the Setup row stored; a fixed seed's order) and
-`v2/tests/pages/shuffle.page.mjs` (three songs at the fast clock on the real page, their titles logged; Next song; the Sound tab's row).
+`v2/tests/pages/shuffle.page.mjs` (three songs at the fast clock on the real page, their titles logged; Next song).
 `setup.page.mjs` runs By time of day (the hour's entry piece).
 
 **Seams in src/ (v1's behaviour byte for byte, v1's tests and goldens unchanged):** `src/audio.js` exports `BUS_LEVELS` (createAudio's

@@ -29,7 +29,7 @@ function sail({ A = 0.35, T = 2.7, waveDeg = 70, windMs = 8.2, windDeg = 161, s 
   let B = null;
   const water = swell(A, T, waveDeg, () => (B ? B.t : 0));
   const wind = { sample: (x, z, t) => { const v = steadyWind(windMs, windDeg)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  B = createBoatSim({ water, heightAt: () => -40, wind, flags });
+  B = createBoatSim({ water, heightAt: () => -40, wind, flags: { hand: '1', ...flags } });
   B.viewOf = () => 'follow';
   B.settle(20);
   const gust = createGust({ on: true });

@@ -5,7 +5,7 @@
 //   edge      the map moves while the mouse rests at its edge (edgePan.js): the panel always open at 300 px; a hand crossing the west
 //             band to the panel moves nothing; none over the layers switch; the right edge moves it east with a chevron cursor; resting in the
 //             west band (just right of the panel) moves it west; the phone has none
-//   wake      a short sail leaves a wake; Setup › Sail › your wake › forget clears it; reload voyages: only the last 3 are kept and drawn
+//   wake      a short sail leaves a wake; Setup has no wake row (no forget); reload voyages: only the last 3 are kept and drawn
 //             (newest full, then 60 %, 30 %), a 4th reload drops the oldest
 //   layers    one vertical switch tops the + / − column (its width, tinted to land or water under it): a radiogroup, the arrows move,
 //             Enter picks, Esc clears; no bar over the map
@@ -365,15 +365,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check((await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route.length ?? -1)) === 0, 'route: the pill\'s Clear clears it');
   check((await lc(page)).route?.pill === null && await page.evaluate(() => document.querySelector('.lk-livechart .lkc-rt')?.hidden === true), 'route: the pill goes with it');
 
-  // Setup › Sail › your wake › forget
+  // Setup has no wake row: no Forget (the chart keeps the last 3 voyages)
   await page.evaluate(() => window.__velia.m4.front.home.show('settings', false)); await wait(page, 400);
-  await page.click('#lk-load .pg[data-page=settings] .tab[data-tab=sail]'); await wait(page, 300);
-  const row = await page.evaluate(() => { const b = document.querySelector('#lk-load [data-set=wake] button'); const r = b?.getBoundingClientRect(); return b ? { text: b.textContent, vis: r.width > 0 && r.bottom <= innerHeight } : null; });
-  check(row?.text === 'forget' && row.vis, `Setup: Sail › your wake › forget is on the page (${JSON.stringify(row)})`);
-  await shot(page, '14-setup-forget-wake');
-  await page.click('#lk-load [data-set=wake] button'); await wait(page, 200);
-  const after = await page.evaluate(() => ({ n: window.__velia.m4.ui.services.get('mapWake').count, text: document.querySelector('#lk-load [data-set=wake] button').textContent, stored: localStorage.getItem('lakeshore.wake.v2') }));
-  check(after.n <= 1 && after.text === 'forgotten' && after.stored === '{"v":2,"voyages":[]}', `Setup: forget clears the wake (she sails on: a new wake may start) (${JSON.stringify(after)})`);
+  check(await page.evaluate(() => !document.querySelector('#lk-load [data-set=wake]')), 'Setup: no wake row, no forget button');
   check(errors.length === 0, `desktop: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }

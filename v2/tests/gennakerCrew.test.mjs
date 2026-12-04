@@ -13,7 +13,6 @@ import { gkDesc, gennakerPoint } from '../render/boat/gennaker.js';
 import { createLeanSkipper } from '../ui/leanSkipper.js';
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';
 import { createSettings } from '../../src/ui/settings.js';
-import { mountGennakerRow } from '../ui/gennakerRow.js';
 import { KEY_ROWS } from '../ui/keyMap.js';
 
 const DEG = Math.PI / 180, dt = 1 / 60;
@@ -154,29 +153,6 @@ test('on the boat: a Pro douse holds against the auto crew until she heads up pa
 test('the Keys page says R/F trim the flying headsail (no G key: keys-help.test.mjs REMOVED)', () => {
   const rf = KEY_ROWS.find((r) => r.id === 'jib');
   assert.ok(/gennaker/.test(rf.g) && rf.pro === true, 'R/F: Pro, the gennaker named');
-});
-
-test('Setup › Aids › gennaker: auto | off, default auto, stored in the page\'s settings', () => {
-  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  const S = createSettings({ storage });
-  assert.equal(S.get('gennaker'), 'auto');
-  S.set('gennaker', 'sometimes'); assert.equal(S.get('gennaker'), 'auto', 'only auto or off');
-  // a minimal DOM: the Aids tab and its assists row
-  const mk = (tag) => { const el = { tag, children: [], dataset: {}, attrs: {}, listeners: {}, className: '', parent: null,
-    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
-    addEventListener(k, f) { this.listeners[k] = f; }, removeEventListener() {}, remove() {},
-    set innerHTML(h) { this.children = [...h.matchAll(/data-gk="(\w+)"/g)].map(([, m]) => Object.assign(mk('button'), { dataset: { gk: m }, closest() { return this; } })); },
-    querySelector(sel) { return sel.includes('assists') ? assists : null; }, querySelectorAll() { return this.children; },
-    appendChild(c) { this.children.push(c); c.parent = this; }, insertBefore(c) { this.children.push(c); c.parent = this; }, nextSibling: null };
-    return el; };
-  const assists = mk('div'), tab = mk('div'); tab.querySelector = (sel) => (sel.includes('assists') ? assists : sel.includes('gennaker') ? (tab.children.find((c) => c.dataset.set === 'gennaker') ?? null) : null);
-  const root = { querySelector: (sel) => (sel === '#tp-set-aids' ? tab : null) }, doc = { createElement: mk };
-  const R = mountGennakerRow(root, { settings: S, doc });
-  assert.ok(R && R.row.dataset.set === 'gennaker', 'mounted');
-  assert.deepEqual(R.buttons.map((b) => [b.dataset.gk, b.attrs['aria-checked']]), [['auto', 'true'], ['off', 'false']]);
-  R.row.listeners.click({ target: R.buttons[1], stopPropagation() {} });
-  assert.equal(S.get('gennaker'), 'off'); assert.equal(R.buttons[1].attrs['aria-checked'], 'true');
-  assert.equal(mountGennakerRow(root, { settings: S, doc }), null, 'once');
 });
 
 test('the quiet lines: "Gennaker up!" and "Gennaker down." show on a desktop; a phone shows each once a session', () => {

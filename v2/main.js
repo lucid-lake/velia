@@ -87,9 +87,8 @@ import { createStageDirector } from './stage/director.js';   // the opening stag
 import { areaOf, distToArea } from './stage/areas.js';   // the stage's named areas (an act's nearby row: Tessie by her water)
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
-import { boatCamSettings } from './ui/boatCamRow.js';   // Setup › Screen › chase camera: close · far
 import { boatCamMode, actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
-import { createPerfHud, perfHudAllowed, perfHudSettings, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
+import { createPerfHud, perfHudAllowed, adapterName } from './ui/perfHud.js';   // the performance stats panel (a desktop, the cockpit up)
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -896,7 +895,7 @@ async function boot() {
   loadStage('boat');
   let leadK = 1;   // the boat's share of the page clock's remainder (the knockdown's slow): her drawn pose leads by it (sim/boat.js leadPose)
   const B = boatR ? createBoatSim({ water: waterFor(water.heightAt, { velocityAt: water.velocityAt, now: () => clock.t }), heightAt: (x, z) => terrain.field.height(x, z), wind: windField, start: startPose, flags, t0: P.t0, headless: P.headless, wake: wakeFx?.track, makeSpray: wakeFx?.makeSpray, trim: feature('deskTrim').on ? DESK_TRIM : null, lead: P.headless ? null : () => clock.acc * leadK }) : null;   // wake: the ride steps them   // a desk page's faster held sheet (DESK_TRIM; a phone keeps v1's)
-  if (B) { const bc = boatCamSettings(); B.setBoatCam(boatCamMode({ flag: flags.boatcam, stored: bc.cam })); bc.listen((v) => B.setBoatCam(v)); }   // the Boat camera: close by default, Setup › Screen › chase camera or ?boatcam=far the far view (sim/camTilt.js)
+  if (B) B.setBoatCam(boatCamMode({ flag: flags.boatcam }));   // the Boat camera: close, or ?boatcam=far the far view (sim/camTilt.js)
   if (B && feature('flatControls').on) B.setFlat(true);   // a phone's flat controls: the Boat view's flat pose (sim/camTilt.js BOAT_VIEW_FLAT: the masthead under the taller top bar)
   const birthCam = createBirthCam({ B, holdS: birthRow?.camHoldS ?? BIRTH.camHoldS, off: () => flags.camyaw != null, headless: P.headless });   // the hero over 35° off the bow: turned to it for the row's hold, then the chase (sim/birthCam.js)
   birthCam.set(birthPose0);
@@ -1174,7 +1173,7 @@ async function boot() {
   if (musicOn) setStreamMusic(true);
   // feat/audio-defer: a piece's fetch waits for the beds' first files (the boat and the lap: the first second's sound), at most 1.5 s
   const MUSIC_AFTER_BEDS_MS = 1500;
-  const music = musicOn ? createMusic({ audio, settings: pageSettings(), seed: P.seed, musicSeed: visitSeed(flags), base: new URL('audio/', document.baseURI).href, race: () => !!regatta?.on, after: () => Promise.race([beds?.firstIn, new Promise((r) => setTimeout(r, MUSIC_AFTER_BEDS_MS))]) }) : null;   // Shuffle by default (Setup › Sound › music); a race keeps the beds' scheduler
+  const music = musicOn ? createMusic({ audio, settings: pageSettings(), seed: P.seed, musicSeed: visitSeed(flags), base: new URL('audio/', document.baseURI).href, pick: flags.musicpick === 'time' ? 'time' : 'shuffle', pickStore: null, race: () => !!regatta?.on, after: () => Promise.race([beds?.firstIn, new Promise((r) => setTimeout(r, MUSIC_AFTER_BEDS_MS))]) }) : null;   // always Shuffle (pickStore: null: no stored pick is read); a race keeps the beds' scheduler
   if (music) {
     musicDoor.bind(music, pageSettings());
     plugins.run('music', music);   // the birds' own door: the sound switch and M mute it too
@@ -2194,12 +2193,11 @@ async function boot() {
   if (raceBoot) modes.go(bootId).catch((e) => errors.push(`regatta: ${e?.stack ?? e}`));   // a page opened in Regatta: in the box at −0:45 from the first frames
   // the performance stats panel (ui/perfHud.js): a desktop with the cockpit up (ui/cockpitUp.js, read off Sail's UI); the frame feeds
   // its meter, the text is rebuilt 3 times a second while it shows. GPU time only with ?diag (the timer is a diag and bench tool)
-  const perfPolicy = feature('perfHud').on, perfDiag = flags.diag != null && flags.diag !== '0', perfStore = perfHudSettings();
+  const perfPolicy = feature('perfHud').on, perfDiag = flags.diag != null && flags.diag !== '0';
   const perfNow = { fps: 0, ms: 0, worst: 0, level: 0, pinned: false, pipeLate: false, scale: 1, draws: 0, tris: 0, pipes: 0, mb: 0, adapter: adapterName(gpu.info), gpuMs: null };
-  let perfClosed = false;   // the panel's ×: Setup's off, and closed for this load even under ?perfhud=1 (Setup's on opens it again)
-  if (perfPolicy) perfStore.listen((on) => { perfClosed = !on; });
-  const perfHud = perfPolicy ? createPerfHud({ diag: perfDiag, onClose: () => perfStore.set(false),
-    shown: () => !perfClosed && perfHudAllowed({ policy: perfPolicy, flag: flags.perfhud, stored: perfStore.on }) && !!m4.ui?.cockpitUp,
+  let perfClosed = false;   // the panel's ×: closed for this load even under ?perfhud=1
+  const perfHud = perfPolicy ? createPerfHud({ diag: perfDiag, onClose: () => { perfClosed = true; },
+    shown: () => !perfClosed && perfHudAllowed({ policy: perfPolicy, flag: flags.perfhud }) && !!m4.ui?.cockpitUp,
     read: () => { const g = perfDiag ? graph.gpuMs() : null;
       perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || Q.source === 'setup'; perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } }) : null;

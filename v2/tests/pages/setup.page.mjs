@@ -1,17 +1,13 @@
-// Setup's rows on the real v2 page (BACKLOG-v2 #9) and the music (#7): v1's home card Setup page (src/ui/homePages.js) mounted by
-// v2/ui/front.js, each tab opened, each row pressed, and the system it names read back from the page (v2/ui/setup.js SETUP_ROWS):
-// crew trim, shallow water, the steady horizon, the pilot, hints, the profile, words, key hints, button tips, sound,
-// music, effects, the boat's radio (the fireworks evening, ?fireworks=1 as v1), the skipper's voice, display, HUD, larger text, the
-// language and the quality ladder; no row is disabled "(soon)" except the language chip's Chinese. The rows with another on-screen path are
-// gone (owner, 2026-11-17; setup.js REMOVED_ROWS): wind, weather (the Conditions sheet), Pro (the cockpit's PRO), auto-reef (the
-// REEF selector), edge instruments (the column follows Pro), and Aids' duplicate "show the welcome again" (Help › Tutorials).
-// Every tab fits with no scroll at 1280 x 720 and 844 x 390.
-// Setup over the live lake (feature setupScene): on a desktop no chart behind Setup on any tab (it fades out and stops, no blur, the lake
-// drawn), the boat turned into view beside the card (ui/setupView.js); Keys brings the chart back, Setup takes it away again, and the
-// card's close leaves no trace. A phone keeps its full-screen card (no scene attribute).
-// The sound and effects switches show on the Sound tab. The music: ENTER (the gesture into Sail) starts the page's sound and cues
-// a piece of the hour's bed (20:30: the golden hour), streamed through a media element (nothing decoded); the bar's Music menu
-// holds Next song, pause and the volume; M mutes.
+// Setup on the real v2 page and the music (#7): one page with no tabs and only what a player must choose, quality (Auto,
+// High, Battery), larger text and, on a desktop where Tessie is playable, her invert up/down (v2/ui/setup.js SETUP_ROWS). Each kept row
+// is pressed and the system it names read back; no other row, no tab strip; the code's own rules read back (crew trim on from the start,
+// shallow water on, steady hands on, hints on, a stored old "off" reads on). The page fits with no scroll at 1280 x 720, 844 x 390 and
+// 390 x 844, and Tessie's row never shows on a phone.
+// Setup over the live lake (feature setupScene): on a desktop no chart behind Setup (it fades out and stops, no blur, the lake drawn),
+// the boat turned into view beside the card (ui/setupView.js); Keys brings the chart back, Setup takes it away again, and the card's
+// close leaves no trace. A phone keeps its full-screen card (no scene attribute).
+// The music: ENTER (the gesture into Sail) starts the page's sound and cues a piece of the hour's bed (?musicpick=time, 20:30: the golden
+// hour), streamed through a media element (nothing decoded); the bar's Conditions sheet holds Next song, pause, the volume and the mute (saved).
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/setup.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -22,7 +18,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const WELCOMED = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); localStorage.setItem('velia.musicPick.v1', 'time'); } catch {} };   // By time of day: the beds' entry piece (Shuffle: shuffle.page.mjs)
+const WELCOMED = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch {} };   // the beds' entry piece comes with ?musicpick=time (Shuffle: shuffle.page.mjs)
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
   args: ['--enable-unsafe-webgpu', '--no-first-run', '--autoplay-policy=no-user-gesture-required'] });
@@ -30,7 +26,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
-  await page.goto(`${BASE}/?mode=sail&hour=20.5&seed=1&attract=0&fireworks=1&arrival=0`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?mode=sail&hour=20.5&seed=1&attract=0&arrival=0&musicpick=time`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front, null, { timeout: 240000 });
   const pre = await page.evaluate(() => ({ music: window.__velia.music.stats(), active: navigator.userActivation?.hasBeenActive ?? null }));
   // the context may already run where the page has the browser's activation (engine/audio.js tryStart; this harness's calls lend the
@@ -100,87 +96,41 @@ try {
     check(beside(b), `her hull sits beside the card, not under it (hull x ${b.boatX} px, card right ${b.cardRight} px)`); }
   { const t0 = await page.evaluate(() => window.__velia.clock.t); await page.waitForTimeout(1000); const t1 = await page.evaluate(() => window.__velia.clock.t);
     check(t1 > t0, `the game runs on behind Setup, as under the menu (clock +${(t1 - t0).toFixed(2)} s in 1 s)`); }
-  const tab = async (k) => { await page.click(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); await page.waitForTimeout(80); };
   const v = (fn) => page.evaluate(fn);
   const press = async (sel) => { await page.click(`#lk-load .pg[data-page=settings] ${sel}`); await page.waitForTimeout(120); };
   const row = async (sel, fn, what) => { await press(sel); check(await v(fn), what); };
+  const rowsOf = () => v(() => [...document.querySelectorAll('#lk-load .pg[data-page=settings] .set')].map((r) => r.dataset.set));
 
-  await tab('sail');
-  { const gone = await v(() => ['wind', 'weather', 'sailing', 'autoReef', 'edgeInstruments'].filter((k) => document.querySelector(`#lk-load .pg[data-page=settings] .set[data-set="${k}"]`))
-      .concat(document.querySelector('#lk-load .pg[data-page=settings] [data-act=welcome-again]') ? ['welcome-again'] : []));
-    check(gone.length === 0, `no wind, weather, Pro, auto-reef or edge instruments row, no second welcome button: each has another on-screen path (owner 2026-11-17) (left: ${gone.join(', ') || 'none'})`); }
-  await row('[data-r="crewTrim:on"]', () => window.__velia.boat.sim.assists.crewTrim === true, 'crew trims on: the crew has the sheet');
-  await row('[data-r="crewTrim:off"]', () => window.__velia.boat.sim.assists.crewTrim === false, 'crew trims off: your hands');
-  await row('[data-r="shoal:off"]', () => window.__velia.m4.ui.grounding.on === false, 'shallow water off: v1\'s assist off');
-  await row('[data-r="shoal:on"]', () => window.__velia.m4.ui.grounding.on === true, 'shallow water on');
-  check(await v(() => !document.querySelector('#lk-load [data-set=calmCamera], #lk-load [data-calm]')), 'no calm camera row on Setup (the Helm view steadies itself)');
-  check(await v(() => !document.querySelector('#lk-load [data-set=steady], #lk-load [data-set=kayakCam], #lk-load [data-r^="steady:"], #lk-load [data-r^="kayakCam:"]')), 'no steady horizon and no camera-to-kayaks row on Setup (owner 2026-11-19)');
+  // one page, no tabs, only the rows a player must choose
+  check(await v(() => !document.querySelector('#lk-load .pg[data-page=settings] [role=tablist], #lk-load .pg[data-page=settings] .tab')), 'no tab strip on Setup');
+  { const rows = await rowsOf(); check(rows.join(',') === 'quality,text,tessie', `Setup holds text, quality and, for Tessie, her row (${rows.join(',')})`); }
+  { const gone = await v(() => ['crewTrim', 'shoalAssist', 'assists', 'profile', 'words', 'keyHints', 'tips', 'sound', 'skipperVoice', 'display', 'hud', 'lang', 'gennaker', 'wake', 'boatCam', 'perfHud', 'raceLevel', 'musicPick', 'wind', 'weather', 'sailing', 'autoReef', 'edgeInstruments']
+      .filter((k) => document.querySelector(`#lk-load .pg[data-page=settings] .set[data-set="${k}"]`)).concat(document.querySelector('#lk-load .pg[data-page=settings] [data-act=welcome-again], #lk-load .pg[data-page=settings] [data-sh], #lk-load .pg[data-page=settings] [data-net], #lk-load .pg[data-page=settings] [data-gk]') ? ['buttons'] : []));
+    check(gone.length === 0, `every other row is the code's rule: none left on the page (left: ${gone.join(', ') || 'none'})`); }
+  check(await v(() => [...document.querySelectorAll('#lk-load .pg[data-page=settings] .qc')].map((b) => b.textContent.trim()).join('|').replace(/\s+/g, ' ') === 'Auto|High|Battery' || document.querySelectorAll('#lk-load .pg[data-page=settings] .qc').length === 3), 'quality keeps its three cards: Auto, High, Battery');
+  { const ts = await v(() => ({ row: [...document.querySelectorAll('#lk-load [data-set=tessie] [data-ts]')].map((b) => b.textContent), key: document.querySelector('#lk-load [data-set=tessie] .k')?.textContent }));
+    check(ts.key === 'tessie' && ts.row.join('|') === 'invert up/down', `a "tessie" row with one switch, invert up/down (${JSON.stringify(ts)})`); }
+  await row('[data-ts=invert]', () => JSON.parse(localStorage.getItem('lakeshore.v2.tessie') ?? '{}').invert === true, 'tessie invert up/down on: stored');
+  await row('[data-ts=invert]', () => JSON.parse(localStorage.getItem('lakeshore.v2.tessie') ?? '{}').invert === false, 'tessie invert up/down off');
 
-  await tab('aids');
-  check(await v(() => !document.querySelector('#lk-load .pg[data-page=settings] [data-t="pilot"]')), 'no pilot toggle on Aids: the steady-hands switch is the let-go hold (owner 2026-11-17)');
-  check(await v(() => document.querySelector('#lk-load #tp-set-aids [data-set=assists] .v')?.firstElementChild?.dataset.sh === 'toggle'), 'steady hands first in the assists row');
-  // round 2 (owner, 2026-11-21): Setup › Aids › gennaker: auto | off, default auto; the crew's mode follows it
-  check(await v(() => [...document.querySelectorAll('#lk-load #tp-set-aids [data-set=gennaker] [data-gk]')].map((b) => `${b.dataset.gk}:${b.getAttribute('aria-checked')}`).join(' ') === 'auto:true off:false'), 'Aids: the gennaker row, auto | off, auto lit');
-  await row('[data-gk="off"]', () => window.__velia.boat.sim.gennakerCrew.mode === 'off' || JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').gennaker === 'off', 'gennaker off: the crew never flies it');
-  await row('[data-gk="auto"]', () => document.querySelector('#lk-load [data-gk="auto"]').getAttribute('aria-checked') === 'true', 'gennaker auto again');
-  // the UI audit (owner, 2026-11-21): Tessie's switches are their own row, "tessie", out of assists (only where she is playable)
-  { const ts = await v(() => ({ row: [...document.querySelectorAll('#lk-load #tp-set-aids [data-set=tessie] [data-ts]')].map((b) => b.textContent), key: document.querySelector('#lk-load #tp-set-aids [data-set=tessie] .k')?.textContent, inAssists: !!document.querySelector('#lk-load [data-set=assists] [data-ts]') }));
-    check(ts.key === 'tessie' && ts.row.join('|') === 'invert up/down|camera follows her' && !ts.inAssists, `Setup › Aids: a "tessie" row with her two switches, none in assists (${JSON.stringify(ts)})`); }
-  await row('[data-sh=toggle]', () => window.__velia.boat.sim.assists.pilot === false, 'steady hands off (the new sailor\'s on by default): let go, the helm eases amidships');
-  await row('[data-sh=toggle]', () => window.__velia.boat.sim.assists.pilot === true, 'steady hands on: let go, she holds her heading');
-  await row('[data-t="hints"]', () => window.__velia.m4.ui.hint.el.style.display === 'none', 'hints off: the skipper\'s line hidden');
-  await row('[data-t="hints"]', () => window.__velia.m4.ui.hint.el.style.display !== 'none', 'hints on');
-  await row('[data-r="profile:sail"]', () => window.__velia.m4.ui.skills.iSail === true, 'your sailing "I sail": the skill model\'s iSail');
-  await row('[data-r="profile:new"]', () => window.__velia.m4.ui.skills.iSail === false, 'your sailing "new"');
-  await row('[data-r="words:sailor"]', () => window.__velia.m4.ui.words.mode === 'sailor', 'words: sailor\'s only');
-  await row('[data-r="words:both"]', () => window.__velia.m4.ui.words.mode === 'both', 'words: plain + sailor\'s');
-  check(await v(() => !document.querySelector('#lk-load [data-set=windlines], #lk-load [data-r^="windLines:"]')), 'no wind lines row on Setup (owner 2026-11-19)');
-  await row('[data-r="keyHints:off"]', () => !window.__velia.m4.ui.keyLegend.el.classList.contains('on') || window.__velia.m4.ui.keyLegend.el.offsetParent === null, 'key hints off: the legend goes');
-  await press('[data-r="keyHints:on"]');
-  await row('[data-r="tips:off"]', () => document.documentElement.dataset.lkTips === 'off', 'button tips off');
-  await row('[data-r="tips:on"]', () => document.documentElement.dataset.lkTips !== 'off', 'button tips on');
+  // the code's own rules, read back from the page
+  check(await v(() => window.__velia.boat.sim.assists.crewTrim === true && window.__velia.boat.sim.owned.main === false), 'crew trims from the start: the crew has the sheet');
+  check(await v(() => window.__velia.m4.ui.grounding.on === true), 'shallow water on');
+  check(await v(() => window.__velia.boat.sim.assists.pilot === true), 'steady hands on: let go, she holds her heading');
+  check(await v(() => window.__velia.m4.ui.hint.el.style.display !== 'none' && window.__velia.m4.ui.words.mode === 'both' && window.__velia.m4.ui.voice.enabled === true), 'hints, words and the skipper\'s voice on');
+  check(await v(() => window.__velia.m4.ui.calm.mode === 'calm'), 'HUD on auto: Calm in Sail');
 
-  await tab('sound');
-  const shown = await v(() => ['sound', 'music', 'effects', 'boatRadio'].map((k) => { const b = document.querySelector(`#lk-load .opt[data-t="${k}"]`); const r = b?.getBoundingClientRect(); return [k, !!r && r.width > 0 && r.height > 0]; }));
-  check(shown.every(([, ok]) => ok), `the Sound tab shows sound, music, effects and radio (${JSON.stringify(shown)})`);
-  await row('[data-t="sound"]', () => window.__velia.music.stats().muted === true, 'sound off: the master muted');
-  await row('[data-t="sound"]', () => window.__velia.music.stats().muted === false, 'sound on');
-  await row('[data-t="music"]', () => window.__velia.music.stats().buses.music === false, 'music off: the music bus');
-  await row('[data-t="music"]', () => window.__velia.music.stats().buses.music === true, 'music on');
-  await row('[data-t="effects"]', () => window.__velia.music.stats().buses.effects === false && window.__velia.beds?.live?.stats?.() != null, 'effects off: the effects bus and the beds\' boat');
-  await row('[data-t="effects"]', () => window.__velia.music.stats().buses.effects === true, 'effects on');
-  await press('[data-t="boatRadio"]');
-  await page.waitForFunction(() => window.__velia.fireworks?.audio?.music?.playing?.want === 'radio', null, { timeout: 20000 }).catch(() => {});
-  check(await v(() => window.__velia.fireworks?.audio?.music?.playing?.want === 'radio' && window.__velia.music.stats().holder === 'fireworks'), `radio on: a Sousa march on the music bus (${await v(() => JSON.stringify({ p: window.__velia.fireworks?.audio?.music?.playing, h: window.__velia.music.stats().holder }))})`);
-  await press('[data-t="boatRadio"]'); await page.waitForTimeout(300);
-  check(await v(() => window.__velia.fireworks?.audio?.music?.playing?.want !== 'radio'), 'radio off: the march stops');
-  await row('[data-r="voice:off"]', () => window.__velia.m4.ui.voice.enabled === false, 'skipper\'s voice off');
-  await row('[data-r="voice:on"]', () => window.__velia.m4.ui.voice.enabled === true, 'skipper\'s voice on');
-
-  await tab('screen');
-  await row('[data-r="display:day"]', () => document.documentElement.dataset.lkTheme === 'day', 'display day: the day palette');
-  await row('[data-r="display:night"]', () => document.documentElement.dataset.lkTheme === 'night', 'display night: the red palette');
-  await press('[data-r="display:auto"]');
-  await row('[data-r="hud:clear"]', () => window.__velia.m4.ui.calm.mode === 'clear', 'HUD clear');
-  await row('[data-r="hud:calm"]', () => window.__velia.m4.ui.calm.mode === 'calm', 'HUD calm');
   await row('[data-t="largeText"]', () => document.documentElement.dataset.lkText === 'large', 'larger text on');
   await row('[data-t="largeText"]', () => document.documentElement.dataset.lkText !== 'large', 'larger text off');
-  await row('[data-r="lang:en"]', () => document.querySelector('#lk-load [data-r="lang:en"]').getAttribute('aria-checked') === 'true' && document.querySelector('#lk-load .opt[lang=zh]').disabled, 'language English; Chinese disabled (soon), as v1');
   await row('[data-r="quality:high"]', () => window.__velia.quality.state.level === 0 && window.__velia.quality.state.hold === 0, 'quality High: L0 held');
   await row('[data-r="quality:low"]', () => window.__velia.quality.state.level === 2 && window.__velia.quality.state.hold === 2, 'quality Battery: L2 held');
   check(/Now: Light\b/.test(await v(() => document.querySelector('#lk-load [data-qnow]').textContent)), 'the "Now:" line names the level in plain words');
   await row('[data-r="quality:auto"]', () => window.__velia.quality.state.hold === null, 'quality Auto: the ladder again');
 
-  // every tab fits with no scroll, here and on a sideways phone (844 x 390: one line a row, setup.js SETUP_FIT_CSS)
-  const over = async (pg) => { const o = {}; for (const k of ['sail', 'aids', 'sound', 'screen', 'race']) {
-    if (!(await pg.evaluate((k) => { const t = document.querySelector(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); if (t) t.click(); return !!t; }, k))) continue;
-    await pg.waitForTimeout(150); o[k] = await pg.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b') ?? document.querySelector('#lk-load .pg.on'); return b ? b.scrollHeight - b.clientHeight : -1; }); } return o; };
-  { const o = await over(page); check(Object.values(o).length >= 4 && Object.values(o).every((x) => x >= 0 && x <= 1), `1280 x 720: no Setup tab scrolls (${JSON.stringify(o)})`); }
-  // every tab over the live lake; Keys brings the chart back; Setup again takes it away; closing the card leaves no trace
-  { const seen = {}; for (const k of ['sail', 'aids', 'sound', 'screen', 'race']) {
-      if (!(await page.evaluate((k) => { const t = document.querySelector(`#lk-load .pg[data-page=settings] .tab[data-tab=${k}]`); if (t) t.click(); return !!t; }, k))) continue;
-      await page.waitForTimeout(150); const b = await behind(); seen[k] = b.scene && b.chart === 'off' && !b.paused; }
-    check(Object.keys(seen).length >= 4 && Object.values(seen).every(Boolean), `the live lake behind every Setup tab (${JSON.stringify(seen)})`); }
+  // the page fits with no scroll, here and on a sideways and an upright phone (setup.js SETUP_FIT_CSS)
+  const over = (pg) => pg.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b') ?? document.querySelector('#lk-load .pg.on'); return b ? b.scrollHeight - b.clientHeight : -1; });
+  { const o = await over(page); check(o >= 0 && o <= 1, `1280 x 720: Setup does not scroll (${o})`); }
+  { const b = await behind(); check(b.scene && b.chart === 'off' && !b.paused, `the live lake behind Setup (${JSON.stringify(b)})`); }
   await page.click('#lk-load .hn[data-nav=keys]'); await page.waitForTimeout(600);
   { const b = await behind(); check(!b.scene && b.chart.startsWith('on'), `Keys: the chart is back behind the card (${JSON.stringify(b)})`); }
   await page.click('#lk-load .hn[data-nav=settings]'); await page.waitForTimeout(600);
@@ -198,10 +148,34 @@ try {
     await ph.evaluate(() => document.querySelector('#lk-load .lk-link[data-go=settings]').click()); await ph.waitForTimeout(400);
     check(await ph.evaluate(() => document.documentElement.dataset.fSetupScene !== 'on' || document.documentElement.dataset.mapCard !== 'box') && await ph.evaluate(() => document.documentElement.dataset.mapCard !== 'box' || !document.documentElement.hasAttribute('data-setup-scene')),
       `844 x 390: a phone's card keeps its full screen (no Setup scene with the phone card; ${await ph.evaluate(() => `${document.documentElement.dataset.fSetupScene}/${document.documentElement.dataset.mapCard}`)})`);
-    const o = await over(ph);
-    check(Object.values(o).length >= 4 && Object.values(o).every((x) => x >= 0 && x <= 1), `844 x 390: no Setup tab scrolls (${JSON.stringify(o)})`);
+    { const o = await over(ph); check(o >= 0 && o <= 1, `844 x 390: Setup does not scroll (${o})`); }
+    check(await ph.evaluate(() => !document.querySelector('#lk-load .pg[data-page=settings] [role=tablist]') && !document.querySelector('#lk-load [data-set=tessie]') && !!document.querySelector('#lk-load [data-set=quality]') && !!document.querySelector('#lk-load [data-set=text]')), '844 x 390: no tabs, no Tessie row (not playable on a phone), quality and text there');
     check(errs.length === 0, `no page errors at 844 x 390 (${errs.slice(0, 3).join(' | ')})`);
     await ph.close();
+  }
+  {
+    const up = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await up.addInitScript(PERSON); await up.addInitScript(WELCOMED);
+    await up.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0`, { waitUntil: 'load' });
+    await up.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
+    await up.evaluate(() => document.querySelector('#lk-load .lk-link[data-go=settings]').click()); await up.waitForTimeout(600);
+    { const o = await over(up); check(o >= 0 && o <= 1, `390 x 844: Setup does not scroll (${o})`); }
+    check(await up.evaluate(() => !document.querySelector('#lk-load [data-set=tessie]') && !!document.querySelector('#lk-load [data-set=quality]')), '390 x 844: quality and text, no Tessie row');
+    await up.close();
+  }
+  {
+    // a stored old "off" for every retired row, and v1's balanced quality: v2 reads its own rules
+    const old = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await old.addInitScript(PERSON);
+    await old.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, crewTrim: false, shoalAssist: false, music: false, effects: false, hints: false, skipperVoice: false, tips: false, quality: 'balanced', sound: false })); } catch {} });
+    await old.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0`, { waitUntil: 'load' });
+    await old.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.music, null, { timeout: 240000 });
+    const r = await old.evaluate(() => ({ crew: window.__velia.boat.sim.assists.crewTrim, shoal: window.__velia.m4.ui.grounding.on, hints: window.__velia.m4.ui.hint.el.style.display !== 'none', voice: window.__velia.m4.ui.voice.enabled,
+      buses: window.__velia.music.stats().buses, muted: window.__velia.music.stats().muted, qAuto: document.querySelector('#lk-load [data-r="quality:auto"]')?.getAttribute('aria-checked') }));
+    check(r.crew === true && r.shoal === true && r.hints && r.voice && r.buses.music === true && r.buses.effects === true, `old stored "off" rows read on (${JSON.stringify(r)})`);
+    check(r.muted === true, 'a stored mute (Conditions\' switch) is kept: the page starts muted');
+    check(r.qAuto === 'true', 'a v1 "balanced" quality lights the Auto card on v2');
+    await old.close();
   }
 } finally {
   await browser.close();

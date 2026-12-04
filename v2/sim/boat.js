@@ -13,7 +13,7 @@ import { createCrewWeight } from './crewWeight.js';
 import { CONTROLS, Helm, DT, KN, PRO } from '../../src/sim/boat.js';
 import { craftOf } from '../../src/sim/craft/index.js';
 import { createGennaker } from '../../src/sim/sail/gennaker.js';   //: ?gennaker=1 starts it flying
-import { createGennakerCrew } from './gennakerCrew.js';   // round 2: the crew flies it (Setup › Aids › Gennaker: Auto | Off)
+import { createGennakerCrew } from './gennakerCrew.js';   // round 2: the crew flies it (always auto)
 import { CURRENT_VESSEL } from '../../src/sim/vessels/current.js';
 import { vesselDims } from '../../src/sim/boat/dims.js';
 import { BoatOnWater } from '../../src/sim/boat/ride.js';
@@ -151,7 +151,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
   // the Boat camera (sim/camTilt.js boatCamMode): 'close' by default, the closer chase with its yaw on her heading (CLOSE_YAW_TAU s);
-  // 'far' the view before (?boatcam=far, Setup › Screen › Boat camera: B.setBoatCam)
+  // 'far' the view before (?boatcam=far: B.setBoatCam)
   let camMode = boatCamMode({ flag: flags.boatcam }), flat = false;
   const MARINA_FREE_S = 0.35;   // the marina view's fade-out once a hand takes the view (s)
   const CLOSE_YAW_TAU = 0.25, CLOSE_REJOIN = 2 * DEG;   // the close yaw's follow (s); after a drag it rejoins within 2° of her heading
@@ -200,7 +200,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // The take-over (owner, 2026-11-21: "if assist on, and user do nothing we do auto crew; however if user start using WS RF it should
   // always take over, let user see the feedback"): with crew trim on, the crew trims until the player's first W/S (the main, and the
   // gennaker while it flies) or R/F in Pro (the flying headsail). From that press the sheet is the player's: no hand-back on any idle
-  // time (the crew's net is off for it). Handed back only by Setup's crew trim switch (B.handBack) or a fresh start (B.place).
+  // time (the crew's net is off for it). Handed back only by a fresh start (B.place: Start again, a birthplace pick, a race's start).
   // onTakeOver(which) hears the first press ('main' | 'head') for the skipper's one line.
   const owned = { main: false, head: false };
   const handMain = () => !assists.crewTrim || owned.main;
@@ -235,7 +235,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const gkStart = (vessel.craft ?? 'sloop') === 'sloop' ? flags.gennaker : null;
   if (gkStart === '1' || gkStart === 'hoist') { ctl.gennaker = true; gkCrew.hold('up'); }   // a capture's sail stays up until she bears away past the crew's line
   if (gkStart === '1') Object.assign(phys.gk = createGennaker(), { deploy: 1, sock: 1, roll: 1, lift: 1, phase: 'flying', fill: 1, minFill: 1, target: 1 });
-  const assists = { pilot: flags.pilot != null ? flagOn(flags.pilot) : true, crewTrim: flags.hand != null ? !flagOn(flags.hand) : false, shoal: null };
+  const assists = { pilot: flags.pilot != null ? flagOn(flags.pilot) : true, crewTrim: flags.hand != null ? !flagOn(flags.hand) : true, shoal: null };   // the crew trims from the start; ?hand=1 puts the sheets in the player's hands (tests, captures)
   function hands(dt) {
     const s = phys.state, steer = clamp(input.steer + (station.ext ?? 0), -1, 1), pull = clamp(input.pull + station.mainHold, -1, 1);
     const need = weatherHelm(s).need;
@@ -399,10 +399,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // onGennaker(up, said) hears it: said { said: 'up' | 'down', hand } when the crew or a Pro hand called it
     gennaker(on = !ctl.gennaker, said = null) { if (on) ctl.gennaker = true; else if (ctl.gennaker) ctl.gennaker = false; B.onGennaker?.(!!ctl.gennaker, said); return !!ctl.gennaker; },
     get gennakerUp() { return !!ctl.gennaker; }, onGennaker: null,
-    // the take-over (above): which sheets the player holds with crew trim on; handBack() gives them to the crew (Setup's crew trim switch)
+    // the take-over (above): which sheets the player holds with crew trim on; handBack() gives them to the crew
     get owned() { return { ...owned }; }, onTakeOver: null,
     handBack() { owned.main = false; owned.head = false; ctl.sheet = null; ctl.gkHand = null; ctl.gkTrim = null; hand.netAfter = HAND.netAfter; return true; },
-    // the page's context for the crew: Setup › Aids › Gennaker ('auto' | 'off') and a race running
+    // the page's context for the crew: the gennaker's mode ('auto' | 'off') and a race running
     set gennakerCrew(o) { if (o?.mode) gkCtx.mode = o.mode === 'off' ? 'off' : 'auto'; if (o && 'race' in o) gkCtx.race = !!o.race; if (o && 'card' in o) gkCtx.card = !!o.card; },
     get gennakerCrew() { return { ...gkCtx, ...gkCrew.state, holdF: gkHoldF, holdR: gkHoldR }; },
     // the pilot switch (DRV-7, v1's setPilot): on or off, the course it holds read again when it next takes her
@@ -551,7 +551,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
       const keep = { autoReef: ctl.autoReef, reef: ctl.reef };
-      Object.assign(ctl, CONTROLS, keep); delete ctl.gennaker; delete ctl.gkTrim; delete ctl.gkHand; delete phys.gk; owned.main = false; owned.head = false; gkCrew = createGennakerCrew(); gkHoldF = 0; gkHoldR = 0; hand.sheet = null; holdHeading = h; loadN = 0;   //: a fresh start, the gennaker in its bag
+      Object.assign(ctl, CONTROLS, keep); delete ctl.gennaker; delete ctl.gkTrim; delete ctl.gkHand; delete phys.gk; owned.main = false; owned.head = false; gkCrew = createGennakerCrew(); gkHoldF = 0; gkHoldR = 0; hand.sheet = null; holdHeading = h; loadN = 0; hand.netAfter = HAND.netAfter;   //: a fresh start, the gennaker in its bag
       fly = new LetFly({ storage: null, once: false }); carry = new TackCarry(); carryJib = false; carryKeep = 0;
       ground?.reset();
       B.sea?.reset();   // #8, #14: the tackle back aboard, the lever and the furl as new (the engine is fresh inside, above)

@@ -20,7 +20,6 @@ import { createReview, tipFor, medalFor, resultCard, MEDAL } from '../regatta/re
 import { createSegmentWriter, buildRaceLines, INK } from '../regatta/lines.js';
 import { layFairCourse, courseToWind, racePoints, FAIR, laylines, fairGust, GUST_BAND } from '../regatta/geometry.js';
 import { createRegatta } from '../regatta/index.js';
-import { mountLevelRow } from '../ui/raceLevelRow.js';
 import { SEG_FLOATS } from '../render/raceLines.js';
 
 const DEG = Math.PI / 180;
@@ -309,32 +308,3 @@ test('the race\'s wind stays in the fair band: the course moved out of the lee, 
   void courseToWind;
 });
 
-test('Setup\'s race level row: Beginner, Club, Pro and Pro\'s laylines, stored', () => {
-  // a tiny DOM: the Sail tab's panel and the "sailing" row it follows
-  const el = (tag) => { const n = { tagName: tag, children: [], dataset: {}, attrs: {}, listeners: {}, parent: null, className: '', hidden: false, disabled: false, title: '',
-    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k]; }, addEventListener(t, f) { this.listeners[t] = f; }, removeEventListener() {},
-    appendChild(c) { c.parent = this; this.children.push(c); return c; }, insertBefore(c, ref) { c.parent = this; const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; },
-    get parentNode() { return this.parent; }, remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); }, get nextSibling() { const p = this.parent; return p ? p.children[p.children.indexOf(this) + 1] ?? null : null; },
-    contains(x) { let c = x; while (c) { if (c === this) return true; c = c.parent; } return false; },
-    set innerHTML(h) { this.children = []; for (const m of h.matchAll(/<button[^>]*data-(rl|rll)="([^"]+)"[^>]*>/g)) { const b = el('button'); b.dataset[m[1]] = m[2]; this.appendChild(b); } },
-    querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; },
-    querySelectorAll(sel) { const out = []; const walk = (n) => { for (const c of n.children) { if (match(c, sel)) out.push(c); walk(c); } }; walk(this); return out; } };
-    return n; };
-  const match = (n, sel) => { let m = sel.match(/^#([\w-]+)$/); if (m) return n.id === m[1]; m = sel.match(/^\[data-set="(\w+)"\]$/); if (m) return n.dataset.set === m[1]; m = sel.match(/^\[data-(rl|rll)\]$/); if (m) return n.dataset[m[1]] != null; return false; };
-  const root = el('div'), list = el('div'), pages = el('div'); root.appendChild(list); root.appendChild(pages);
-  const tabScreen = el('button'); tabScreen.id = 'tab-set-screen'; list.appendChild(tabScreen);
-  const screen = el('div'); screen.id = 'tp-set-screen'; pages.appendChild(screen);
-  const st = memStore();
-  const row = mountLevelRow(root, { store: st, doc: { createElement: el } });
-  assert.ok(row && list.children[1].id === 'tab-set-race' && pages.children[1].id === 'tp-set-race' && pages.children[1].children[0] === row.row, 'a fifth tab, Race, after Screen');
-  const btn = (k, v) => row.row.querySelectorAll(`[data-${k}]`).find((b) => v == null || b.dataset[k] === v);
-  assert.equal(btn('rl', 'beginner').getAttribute('aria-checked'), 'true'); assert.equal(btn('rll').disabled, true);
-  row.row.listeners.click({ target: { closest: () => btn('rl', 'pro') }, stopPropagation() {} });
-  assert.deepEqual(loadLevel(st), { level: 'pro', laylines: false, chosen: true });
-  assert.equal(btn('rll').disabled, false);
-  row.row.listeners.click({ target: { closest: () => btn('rll') }, stopPropagation() {} });
-  assert.deepEqual(loadLevel(st), { level: 'pro', laylines: true, chosen: true });
-  assert.equal(mountLevelRow(root, { store: st, doc: { createElement: el } }), null, 'mounted once');
-  row.dispose(); assert.equal(list.children.length, 1); assert.equal(pages.children.length, 1);
-  void LEVELS;
-});

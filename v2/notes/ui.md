@@ -2,34 +2,34 @@
 
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
-## Setup's rows (#9, 2026-11-14: ui/setup.js; hooks in front.js, sail.js, sim/boat.js assists, main.js quality.pin)
+## Setup (#9, 2026-11-14; one page, no tabs since 2026-12-03: ui/setup.js, ui/retiredSettings.js; hooks in front.js, sail.js, sim/boat.js, main.js quality.pin)
 
-Every row of v1's Setup page acts on v2's systems, as v1's shell applies it (`src/shell.js` applyAudio, applyControls,
-applyQuality), or is disabled with v1's quiet italic "soon". The URL's own rows still win at the start (`?pilot=`, `?hand=`,
-`?shoal=`, `?words=`, `?quality=`). `v2/ui/setup.js` SETUP_ROWS is the table; `v2/tests/music.test.mjs` checks it covers every
-button on v1's page; `v2/tests/pages/setup.page.mjs` presses each row on the real page and reads its system back.
+Setup keeps only what a player must choose, on one page with no tab strip: **quality** (Auto, High, Battery; Battery stores `low`),
+**larger text**, and where Tessie is playable (`features.js` playTessie, a desktop) her **invert up/down**. `SETUP_ROWS` is the table;
+`REMOVED_ROWS` names every v1 row v2 takes off the page, with what the code does instead; `removeRows` takes them, the tab strip and
+the other panels off the card (v1's page at `/classic/` is untouched). `v2/tests/music.test.mjs` checks every v1 row is kept or
+removed; `v2/tests/pages/setup.page.mjs` reads the page at 1280 x 720, 844 x 390 and 390 x 844 and presses each kept row.
+The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?perfhud=`).
 
-| Tab | Row | v2 |
-|---|---|---|
-| Sail | wind, weather, sailing (Pro) | no rows on v2 (owner 2026-11-17: Setup holds no duplicates; `REMOVED_ROWS`): the top bar's Conditions sheet, the cockpit's PRO |
-| Sail | crew trims | acts: the crew trims the main (`assists.crewTrim`: ctl.sheet null, the winch's nudge off), as v1's handOn |
-| Sail | auto-reef | no row on v2 (owner 2026-11-17): the reef selector A · 0 · 1 · 2 (`ui/autoReef.js`), per mode: Sail and Regatta 0, Cruise A |
-| Sail | shallow water | acts: v1's `src/sail/grounding.js` on v2's bottom (the assist bears away, the sounder, R.'s words); `setAssist` |
-| Aids | pilot | acts: off, the helm eases amidships when let go (v1's) |
-| Aids | hints | acts: the skipper's line hidden |
-| Aids | your sailing | acts: v1's applyProfile and the skill model's "I sail" |
-| Aids | words | acts: `words.mode` |
-| Aids | key hints, button tips | act (the legend reads the store each frame; tips as before) |
-| Aids | edge instruments | no row on v2 (2026-11-17): the nav column follows Pro; a stored `edgeInstruments` reads `auto` (`v2Settings`, `RETIRED_KEYS`), v1's value left in place |
-| Sound | sound, music, effects | act (§ The music); now shown on v2's Setup page |
-| Sound | music: shuffle, by time of day | v2's own row (`ui/musicRow.js`, under the sound switches): § The music, Shuffle |
-| Sound | radio | acts on the fireworks evening (shows with `?fireworks=1`, as v1) |
-| Sound | skipper's voice | acts: v1's spoken lines (three-free), `setEnabled` |
-| Screen | display | acts: `theme.set` (auto, day, night) |
-| Screen | HUD | acts (as before) |
-| Screen | text | acts: larger text (`theme.setLargeText`, the card too) |
-| Screen | language | acts: English; Chinese disabled "(soon)", as v1 |
-| Screen | quality | acts: auto (the ladder), High L0, Battery L2 (a saved Balanced: L1), held by `quality.pin(k)` in main.js (the ladder's public level and `applyLevel`; quality.js untouched); MSAA follows live (#31: § MSAA live); the cloud key and the boat's shadow wait for a reload; a saved pin starts the page at its level |
+| Was | v2 now |
+|---|---|
+| crew trims | on from the start (`assists.crewTrim` default true in `sim/boat.js`); the player's first W/S takes the main for the voyage (`takeOver`, no hand-back on idle time); a fresh start (`B.place`) gives it back; `?hand=1` keeps the sheets by hand. `v2/tests/crew-trim-default.test.mjs` |
+| shallow water | always on, Pro too (`?shoal=` for tests) |
+| your wake, forget | no button; the chart keeps the last 3 voyages (`ui/chart/mapUx.js` wake store) |
+| steady hands | on except in Pro and a race (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
+| hints, words, button tips, skipper's voice | always on; the skill model quiets a learned line; `?words=` stays |
+| crew's net, gennaker, your sailing | no rows: a taken sheet stays with the player; the gennaker is auto; the skill model learns the player, PRO is "I race" |
+| key hints | the key legend until the H help panel replaces it |
+| sound, music, effects, music pick, boat radio | no rows: Conditions › Sound has mute (saved: `saveMute` in `ui/settingsStore.js`), play, next, volume; music always shuffles (`pickStore: null`); the buses are on; the boat's radio is off |
+| display, HUD, language | always auto, auto, English |
+| boat camera, performance stats | always close (`?boatcam=far` stays); off (`?perfhud=1` for a load) |
+| race level | the race hub's aids dial |
+| quality | kept; a v1 `balanced` reads as Auto |
+
+**Stored values.** The store `lakeshore.settings.v1` is shared with `/classic/`, so nothing is cleared. `ui/retiredSettings.js`
+`v2Settings` (the page's one store, `ui/settingsStore.js`) reads each retired key as v2's value (`RETIRED_KEYS`): an old `crewTrim`,
+`shoalAssist`, `music` or `effects` "off" can no longer switch a rule off or silence v2 with no switch left. `sound` is still read as
+stored (Conditions' mute writes it). `v2/tests/setup-dedupe.test.mjs`, `conditions-mute.test.mjs`.
 
 **Setup over the live lake (2026-11-28: ui/chart/mapScreen.js, ui/setupView.js, main.js, ui/sail.js; feature `setupScene`).** While
 Setup is the card's page, at home or from the in-play Menu, a desktop and a tablet show the live lake behind it, not the chart, so a
@@ -37,12 +37,9 @@ change is seen at once (boat camera, quality, display, HUD). The chart fades out
 lake; `<html data-setup-scene>` is set. The camera turns about its own eye (eased, a cut under Reduce Motion) so the boat sits in the
 middle of what the card leaves (`setupShift`: none when the card leaves under 30 % of the width); the eye, the boat and the sim are
 untouched, and the game runs on behind Setup exactly as under the Menu (it never paused). At home the top bar and the cockpit
-step aside as in the Menu (`cardUp` in sail.js). Every Setup tab gets the lake: no Setup row needs the map (your wake's Forget clears
-lines the chart draws, seen the next time it opens). Keys, Tutorials and the other Help pages keep the chart. A phone's Setup card
+step aside as in the Menu (`cardUp` in sail.js). Setup gets the lake: no Setup row needs the map. Keys, Tutorials and the other Help pages keep the chart. A phone's Setup card
 fills the screen, so the lake stays paused under it (`setupScene` off: no extra frames). No URL flag.
 
-**Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):
-the same card, rows and order; v2 adds only the two "soon" marks.
 
 ## The UI (M4: ui/*, render/cockpit.js, render/cockpit/*)
 v2 plays like v1's Sail with v1's UI: the same top bar, the same cream 3D cockpit with its dials and controls, the same

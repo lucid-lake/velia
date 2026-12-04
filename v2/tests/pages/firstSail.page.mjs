@@ -6,8 +6,6 @@
 //   note with no key: gone after the hint row's 7 s); then ≈ 60 s of game time sailed: the logbook's line has a point every 1.5 s,
 //   each on the boat's own path, and the chart draws it: the big chart's track strokes pass through exactly those points
 //   (toClient), and the small chart strokes the same line
-//   hints off in Setup (the home card's Setup › Aids › hints row, before ENTER): no hint line shows (the row hidden, v1's setHints);
-//   the line is still counted as said (introShown), and no goal chip shows
 //   a phone (844 × 390, touch, Safari's UA: the flat controls, html.lk-flat) on its first open: the intro line, no goal chip
 //   a ?filmui=1 film never builds it (the goldens' hud frames hold)
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/firstSail.page.mjs --base http://127.0.0.1:<port>
@@ -116,33 +114,6 @@ try {
   await page.screenshot({ path: process.env.TRACK_SHOT ?? '/dev/null' }).catch(() => {});
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
   await page.close();
-
-  // ---- hints off in Setup ----
-  const off2 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  const errors2 = []; off2.on('pageerror', (e) => errors2.push(String(e)));
-  await off2.addInitScript(PERSON); await off2.addInitScript(NEW);
-  await off2.goto(URL_, { waitUntil: 'load' });
-  await off2.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.firstSail && window.__velia.m4.front?.ui, null, { timeout: 240000 });
-  await off2.evaluate(() => window.__velia.m4.front.home.show('settings', false));
-  await off2.waitForTimeout(400);
-  await off2.click('#lk-load .pg[data-page=settings] .tab[data-tab=aids]'); await off2.waitForTimeout(150);
-  await off2.click('#lk-load .pg[data-page=settings] [data-t="hints"]'); await off2.waitForTimeout(150);
-  check((await stored(off2)).hints === false && await off2.evaluate(() => window.__velia.m4.ui.hint.el.style.display === 'none'), 'Setup › Aids › hints: off (the row hidden)');
-  await off2.evaluate(() => window.__velia.m4.front.home.show('home', false)); await off2.waitForTimeout(300);
-  await pickMode(off2, 'sail');
-  let seen = false, goalSeen = false, o = null;
-  for (let i = 0; i < 100; i++) {
-    await off2.waitForTimeout(100);
-    o = await off2.evaluate(() => { const el = window.__velia.m4.ui.hint.el, r = el.getBoundingClientRect(); return { disp: getComputedStyle(el).display, w: r.width, h: r.height, intro: JSON.parse(localStorage.getItem('lakeshore.settings.v1')).introShown, goal: !!document.querySelector('.lk-guide .goal.on') }; });
-    if (o.disp !== 'none' || o.w > 0) seen = true;
-    if (o.goal) goalSeen = true;
-    if (o.intro && i > 70) break;
-  }
-  check(!seen, `hints off: no hint line on screen (${JSON.stringify(o)})`);
-  check(o.intro && !goalSeen, 'the line is counted as said, and no goal chip shows');
-  await off2.screenshot({ path: process.env.HINTSOFF_SHOT ?? '/dev/null' }).catch(() => {});
-  check(errors2.length === 0, `no page errors (${errors2.slice(0, 3).join(' | ')})`);
-  await off2.close();
 
   // ---- a phone's first open: the intro line, no goal chip ----
   const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';

@@ -18,7 +18,7 @@
 //   music.player                              // what the top bar's Music drives (the beds in Sail, the playlist in Cruise)
 //   music.setMode('cruise' | 'sail', { finish })   // Cruise's music (v2/notes/audio.md § The music: the API for Cruise)
 //   music.core                                // v1's audio contract for v1's players: attach(fn, bus), claimMusic, yieldMusic, duck, …
-//   music.setPick('shuffle' | 'time')         // Setup › Sound › music (v2/ui/musicRow.js): the shuffle (default) or the beds by time of day
+//   music.setPick('shuffle' | 'time')         // the shuffle (the page's pick) or the beds by time of day
 //   music.pace({ pieceS })                    // a page test's fast clock: each shuffled piece cut at pieceS
 //
 // Shuffle (owner, 2026-11-14; v2/audio/shuffle.js): in Sail the pieces come from a seeded deck (all ten before any again, never the A
@@ -201,7 +201,7 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
     return c;
   }
   function vista(t, place) { if (held || !bedsOwn() || shuffling()) return null; const c = sched.vista(t, place); if (c) cue(c); return c; }
-  // Setup › Sound › music: the pick changes from the next piece on (the one playing plays out)
+  // the pick changes from the next piece on (the one playing plays out)
   function setPick(p) {
     if (!SHUFFLE.picks.includes(p) || p === pickNow) return pickNow;
     pickNow = p;

@@ -53,7 +53,7 @@ test('views: the helm view puts the eye in the cockpit (v1\'s helm camera), the 
 });
 
 test('the station\'s hands: the wheel steers, the main\'s winch moves the sheet, the jib\'s its trim, the Tack assist steers', () => {
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(6, 200) });
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(6, 200), flags: { hand: '1' } });
   B.settle(10);
   B.station({ helm: 0.8 });
   for (let i = 0; i < 60; i++) B.step(1 / 60, { steer: 0, pull: 0 });

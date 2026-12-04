@@ -47,7 +47,7 @@ test('the URL pin\'s start (?start=1200,-1050&heading=251, the waters file\'s st
 });
 
 test('the helm: steering to starboard turns the boat right; let go, the pilot holds the new course; the sheet pulls in and eases', () => {
-  const B = createBoatSim({ water: flat, heightAt: deep, wind: steady(6, 200) });
+  const B = createBoatSim({ water: flat, heightAt: deep, wind: steady(6, 200), flags: { hand: '1' } });
   B.settle(20);
   const h0 = B.row().headingDeg;
   for (let i = 0; i < 300; i++) B.step(1 / 60, { steer: 1, pull: 0 });

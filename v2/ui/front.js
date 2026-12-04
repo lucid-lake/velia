@@ -10,7 +10,7 @@
 //   the menu            the card is the 'menu' service in Sail's UI: the bar's Menu, Setup and the Calm mark open it
 //   the logbook         LOG on the card and on the in-play Menu card opens v1's logbook (ui/logbook.js), as v1's shell
 //   the first visit     no welcome (owner, 2026-11-21: "remove the skill question"): a player never asked starts as New
-//                       (frontPlan.js seedProfile, DEFAULT_PROFILE) and picks I sail or I race in Setup › Aids › your sailing
+//                       (frontPlan.js seedProfile, DEFAULT_PROFILE)
 //   const front = installFront({ settings, B, windField, clock, views, weather });
 //   front.wire(ui)  once Sail's UI is up
 import { createHome, MODES, boatLine } from '../../src/ui/home.js';
@@ -34,14 +34,7 @@ import { mountPhoneCard } from './phoneCard.js';   // the phone's thumb-first ca
 import { mountMenuCard } from './menuCard.js';   // the in-play Menu card: a mode tap enters it at once, no Resume (owner 2026-11-15)
 import { enterLandscape } from './landscape.js';   // phones are landscape-only
 import { applySetup, qualityStatus, removeRows } from './setup.js';   // Setup's rows on v2's systems (BACKLOG-v2 #9)
-import { mountLevelRow } from './raceLevelRow.js';
-import { mountNetRow } from './netRow.js';   // Setup › Aids › the crew's net (H + 5 went)
-import { mountGennakerRow } from './gennakerRow.js';   // Setup › Aids › gennaker: auto | off (round 2)
-import { mountSteadyRow } from './steadyHands.js';   // Setup › Aids › steady hands (owner 2026-11-17)
 import { mountTessieRow } from './tessieSettings.js';   // play as Tessie, phase 2a: her two settings
-import { mountPerfRow } from './perfHud.js';
-import { mountBoatCamRow } from './boatCamRow.js';
-import { mountMusicRow } from './musicRow.js';   // Setup › Sound › music: Shuffle or By time of day (v2/audio/shuffle.js)   // Regatta R3: Setup's race level row (tiny; the race's chunk stays out)
 import { V2_NEWS } from './news.js';
 import { mountTutorials } from './tutorials.js';   // Help › Tutorials: twelve short chapters (owner 2026-11-18: "a true tutorial")
 import { mountAbout } from './aboutPage.js';   // Help › About: Contact, Support and About as one page (owner 2026-11-18)
@@ -106,7 +99,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   let bp = null;   // the birthplaces' service once main.js mounts it (mountBirthplaces below): the voyage line's place
   const plainWords = createWords();
   const urlPro = FLAGS.pro != null;
-  seedProfile(settings);   // no skill question: a new player starts as New (Setup › Aids › your sailing changes it)
+  seedProfile(settings);   // no skill question: a new player starts as New (nothing on v2 changes it)
   // the logbook over the menu (2026-12-02: it opens as a page, like Setup): html[data-log-over] lifts it over the card while it is open;
   // Esc closes it back to the menu (the book is the focus stack's layer above the card: only it hears that Esc)
   const asTessie = () => { const S = ui?.services, vp = S?.get('vesselPick')?.get?.(); return vp != null ? vp === 'tessie' : S?.get('played')?.as === 'tessie'; };   // the current activity is Tessie (the card's pick; else the one played)
@@ -159,20 +152,13 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     onClose: () => ui?.services.get('hint')?.hush?.(false),
     attract: modes ? attractSettings(FLAGS, globalThis.navigator?.webdriver) : { ...attractSettings(FLAGS, globalThis.navigator?.webdriver), on: false },   // the idle attract (v1's: 45 s untouched on the card, the world plays Cruise; an automated browser and ?attract=0 keep it off)
   });
-  removeRows(root);   // Setup keeps only what has no other on-screen path (owner 2026-11-17): wind, weather, Pro, auto-reef and edge instruments leave v2's card (setup.js REMOVED_ROWS); v1's page keeps them
+  removeRows(root);   // Setup is one page: quality, larger text, Tessie's invert; every other row is the code's rule (setup.js REMOVED_ROWS); v1's page keeps them
   const soon = markSoon(root);
   const setup = applySetup({ settings, ui: () => ui, quality, B, root });   // every row acts (setup.js SETUP_ROWS)
-  let levelRow = mountLevelRow(root);   // Regatta R3: Beginner, Club, Pro (and Pro's laylines) on Setup's fifth tab, Race
-  let netRow = null;   // the crew's net's cycle button: mounts at wire(), when the skill model exists
-  let gkRow = null;   // Setup › Aids › gennaker (round 2): mounts at wire()
-  let steadyRow = mountSteadyRow(root, { settings });   // the let-go heading hold by profile; ui/sail.js applies it each frame
-  let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // play as Tessie, phase 2a: Invert up/down, Camera follows her (only where she is playable)
+  let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // Tessie's invert up/down (only where she is playable)
   // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
   // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
-  const boatCamRow = mountBoatCamRow(root, { flag: parseV2Flags(globalThis.location?.search ?? '').boatcam ?? null });   // Setup › Screen › chase camera: close · far (ui/boatCamRow.js; main.js applies it)
-  const perfRow = feature('perfHud').on ? mountPerfRow(root) : null;   // Setup › Screen › performance stats (a desktop only: ui/perfHud.js)
-  let musicRow = mountMusicRow(root, { music });   // the music listens to the store itself (v2/audio/music.js): sound, music, effects; the pick row tells it
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
   // the settings v2 can apply now
@@ -213,20 +199,15 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       home.paint();
       return this.birthplaceCard;
     },
-    birthplaceCard: null, menuCard, buildCard, perfRow, boatCamRow, get musicRow() { return musicRow; }, get steadyRow() { return steadyRow; },
+    birthplaceCard: null, menuCard, buildCard,
     get ui() { return ui; },
     // Sail's UI is up: the card is its 'menu'; Pro from the setting
     wire(u) {
       ui = u;
       ui.services.provide('menu', home);
       if (!urlPro && settings.get('proMode') && !ui.pro) ui.setPro(true);
-      setup?.wire();   // the rows on Sail's systems (the pilot, crew trim, auto-reef, shallow water, hints, words, voice, display)
-      levelRow ??= mountLevelRow(root); levelRow?.paint();
-      musicRow ??= mountMusicRow(root, { music }); musicRow?.paint();
-      steadyRow ??= mountSteadyRow(root, { settings }); steadyRow?.paint();
+      setup?.wire();   // the code's rules on Sail's systems (shallow water, hints, words, voice, display, large text)
       if (feature('playTessie').on) { tessieRow ??= mountTessieRow(root); tessieRow?.paint(); }
-      netRow ??= mountNetRow(root, { skills: ui.skills }); netRow?.paint();
-      gkRow ??= mountGennakerRow(root, { settings }); gkRow?.paint();
       home.paint();
     },
   };

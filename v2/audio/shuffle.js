@@ -8,7 +8,7 @@
 //   const deck = createDeck({ pieces, seed });   deck.draw(favoured) → a piece url    (favoured: a song stem, or null)
 //   const s = new ShuffleScheduler({ seed, pieces });   on the audio clock (s): update, arrive, skip, ended, playing, cues
 //   favouredSong({ hour, windSpeed }) → the song the hour leans to
-//   loadPick(store), savePick(store, 'shuffle' | 'time')   Setup › Sound › music (v2/ui/musicRow.js)
+//   loadPick(store), savePick(store, 'shuffle' | 'time')   (no Setup row: the page always starts on the shuffle)
 
 export const SHUFFLE = Object.freeze({
   overlapS: 5,      // the music is continuous (fix/marina-music): the next card starts this long before the one playing ends, inside its 6 s fade-out
@@ -127,7 +127,7 @@ export class ShuffleScheduler {
   }
 }
 
-// Setup › Sound › music: Shuffle (default) or By time of day (the beds' scheduler, today's behaviour); its own key, as Regatta's
+// Shuffle (default) or By time of day (the beds' scheduler, today's behaviour); its own key, as Regatta's
 // level (v2/sim/raceLevels.js), since v1's settings store keeps only v1's keys
 // the page's store (a browser's localStorage; none in node, where touching globalThis.localStorage only warns)
 export const pageStore = () => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; } };

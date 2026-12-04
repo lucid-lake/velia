@@ -98,7 +98,7 @@ test('DRV-6: ?pilot=0 starts the pilot off and ?hand=0 gives the main to the cre
   const B = boat({ flags: f });
   assert.equal(B.assists.pilot, false); assert.equal(B.assists.crewTrim, true);
   const D = boat({ flags: parseV2Flags('') });
-  assert.equal(D.assists.pilot, true); assert.equal(D.assists.crewTrim, false);
+  assert.equal(D.assists.pilot, true); assert.equal(D.assists.crewTrim, true, 'no flag: the crew trims from the start');
 });
 
 test('DRV-7, U11: the pilot switch turns the pilot off and on, and the course it held is read again', () => {

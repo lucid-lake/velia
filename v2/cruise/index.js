@@ -12,6 +12,7 @@
 //   C.takeHelm(o) / C.handBack()         the hand-over and back (v1's handover.js), C.speed() the sim seconds a live second runs
 // Live pages mount the passenger's UI once Sail's UI is up (its services: the Calm HUD, the menu, the chart, the logbook, the
 // captain's tools); a capture has none (C.settle(): v1's settleCapture).
+import { saveMute } from '../ui/settingsStore.js';   // Conditions' mute is saved
 import { createCruiseVoyage, NO_TRAFFIC } from './voyage.js';
 import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: no look at her bow
 import { lakeOf, loadTops } from './world.js';
@@ -197,7 +198,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
     // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked
     mountTopBar(view0, { mode: 'cruise', hour: () => clock.hour, date: () => PLACE.date, windPick: windApi, weather: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
       music: () => music.player(), radio: null, photo: shot.on ? { go: () => photo() } : null,   // Photo on the bar, after Full   // the weather channel now, again back to 16 (what O did; O went)
-      sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => pageMusic.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
+      sound: pageMusic?.core ? { muted: () => !!pageMusic.core.muted, toggle: () => saveMute(pageMusic.core.toggleMute()) } : null,   // the sheet's sound on/off (M went)
       swap: { to: () => 'sail', go: () => takeHelm({}), show: () => true },   // Sail ⇄ Cruise (owner, 2026-11-18): the hand-over, in place
       wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
     u.services.provide('cruiseView', view0); u.services.provide('cruiseDock', dock);

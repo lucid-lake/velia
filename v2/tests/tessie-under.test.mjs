@@ -216,13 +216,16 @@ test('the medium: Tahoe\'s sight (20.6 m green, 29.6 m blue), a storm\'s 5–8 m
   assert.equal(pixelSide([0, 0.6, 0], down, {}), 'air', '0.6 m up the frame is all air at a level look');
 });
 
-test('the settings: Invert up/down off and Camera follows her on by default, each remembered', () => {
+test('the settings: Invert up/down off by default and remembered; the camera always follows her (no switch, a stored value is ignored)', () => {
   const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const S = tessieSettings(store);
   assert.equal(S.get('invert'), false); assert.equal(S.get('follow'), true);
-  S.set('invert', true); S.set('follow', false);
-  assert.deepEqual(JSON.parse(mem.get(TESSIE_SETTINGS.key)), { invert: true, follow: false });
-  S.forget(); assert.equal(S.get('invert'), true); assert.equal(S.get('follow'), false);
+  S.set('invert', true);
+  assert.equal(S.set('follow', false), false, 'follow has no setter');
+  assert.deepEqual(JSON.parse(mem.get(TESSIE_SETTINGS.key)), { invert: true, follow: true });
+  S.forget(); assert.equal(S.get('invert'), true); assert.equal(S.get('follow'), true);
+  mem.set(TESSIE_SETTINGS.key, JSON.stringify({ invert: false, follow: false })); S.forget();
+  assert.equal(S.get('follow'), true, 'an old stored off reads on');
   assert.equal(S.set('nope', true), false);
 });
 

@@ -15,7 +15,7 @@ import { featureSettings } from '../../src/features/setup.js';
 import { WATERS, WATERS_SOON } from '../../src/sim/waters/index.js';
 import { VESSELS, VESSELS_SOON } from '../../src/sim/vessels/index.js';
 import { createMusic, createLateCore, sailBeds, cruiseBeds, libraryPieces, MUSIC_FILES, LIBRARY_EXTRA, CRUISE_HANDBACK_S } from '../audio/music.js';
-import { SETUP_ROWS, applySetup, qualityLevel, qualityStatus } from '../ui/setup.js';
+import { SETUP_ROWS, REMOVED_ROWS, applySetup, qualityLevel, qualityStatus } from '../ui/setup.js';
 
 // ---- a stand-in Web Audio: params remember their last target; sources count their starts
 function fakeAudio() {
@@ -215,43 +215,37 @@ test('files: the pieces the music can play are the ones the build ships (vite.co
 });
 
 // ---- Setup's rows
-test('Setup: every row of v1\'s Setup page is in v2\'s table, with a status', () => {
+test('Setup: every row of v1\'s Setup page is kept on v2 (SETUP_ROWS) or removed with a rule (REMOVED_ROWS)', () => {
   const html = pagesHtml({ waters: WATERS, vessels: VESSELS, wChosen: WATERS[0].id, vChosen: VESSELS[0].id, wSoon: WATERS_SOON, vSoon: VESSELS_SOON, features: featureSettings({ fireworks: true, kayaks: '1' }) });
   const panel = html.slice(html.indexOf('data-page="settings"'), html.indexOf('data-page="about"'));
-  const keys = new Set([...panel.matchAll(/data-t="([a-zA-Z]+)"/g)].map((m) => `t:${m[1]}`).concat([...panel.matchAll(/data-r="([a-zA-Z]+):/g)].map((m) => `r:${m[1]}:`)));
-  for (const k of ['r:autoReef:', 'r:wind:', 'r:weather:', 'r:pro:', 'r:edgeInst:', 'r:steady:', 'r:kayakCam:', 'r:windLines:']) keys.delete(k);   // v1's rows v2 takes off its card (setup.js REMOVED_ROWS: each has another on-screen path, owner 2026-11-17)
-  const covered = new Set(SETUP_ROWS.map((r) => r.data));
-  for (const k of keys) assert.ok(covered.has(k), `${k} has a row in SETUP_ROWS`);
-  for (const r of SETUP_ROWS) assert.equal(r.acts, true, `${r.key}: every row on the page acts (owner 2026-11-19: no disabled "soon" rows)`);
-  for (const k of ['sound', 'effects', 'music', 'boatRadio', 'skipperVoice', 'words', 'display', 'hud', 'largeText', 'lang', 'quality', 'pilot', 'crewTrim', 'shoalAssist', 'hints', 'tips', 'profile'])
-    assert.ok(SETUP_ROWS.some((r) => r.key === k), `${k} listed`);
+  const sets = new Set([...panel.matchAll(/data-set="([a-zA-Z]+)"/g)].map((m) => m[1]));
+  assert.ok(sets.size >= 20, `v1's page has ${sets.size} rows`);
+  const kept = new Set(['quality', 'text']), removed = new Set(REMOVED_ROWS.map((r) => r.set));
+  for (const k of sets) assert.ok(kept.has(k) !== removed.has(k), `${k}: on v2's page or removed, one of the two`);
+  for (const r of SETUP_ROWS) assert.equal(r.acts, true, `${r.key}: every row on the page acts (no disabled "soon" rows)`);
+  assert.deepEqual(SETUP_ROWS.map((r) => r.key), ['quality', 'largeText', 'tessieInvert'], 'quality, larger text, Tessie\'s invert');
+  for (const r of REMOVED_ROWS) assert.ok(r.other.length > 8, `${r.set}: says what the code does instead`);
 });
 
-test('Setup: each row changes what it names on v2 (crew trim, auto-reef, shallow water, hints, words, voice, display, text, quality, profile)', () => {
+test('Setup: the rows left act on v2 (quality, larger text); the rest are the code\'s rules at the start (shallow water, hints, words, voice, display)', () => {
   const settings = createSettings({ storage: memStore() });
-  const B = { assists: { pilot: true, crewTrim: false, shoal: null }, ctl: {} };
   const pins = [];
-  let assist = true, voiceOn = true, iSail = false;
-  const theme = { mode: 'auto', large: false, set(m) { this.mode = m; }, setLargeText(v) { this.large = v; } };
-  const ui = { hint: { el: { style: { display: '' } } }, words: { mode: 'both' }, voice: { setEnabled: (v) => (voiceOn = v) }, theme,
-    grounding: { setAssist: (v) => (assist = v) }, skills: { get iSail() { return iSail; }, setISail: (v) => { iSail = v; } } };
-  const s = applySetup({ settings, ui: () => ui, B, quality: { pin: (k) => pins.push(k) }, flags: {}, root: null, doc: null });
+  let assist = null, voiceOn = null;
+  const theme = { mode: null, large: false, set(m) { this.mode = m; }, setLargeText(v) { this.large = v; } };
+  const ui = { hint: { el: { style: { display: 'none' } } }, words: { mode: 'sailor' }, voice: { setEnabled: (v) => (voiceOn = v) }, theme, grounding: { setAssist: (v) => (assist = v) } };
+  // an old store with every retired row switched the wrong way: v2 reads its own values
+  for (const [k, v] of [['shoalAssist', false], ['hints', false], ['words', 'sailor'], ['skipperVoice', false], ['display', 'night'], ['crewTrim', false]]) settings.set(k, v);
+  const s = applySetup({ settings, ui: () => ui, quality: { pin: (k) => pins.push(k) }, flags: {}, doc: null });
   s.wire();
-  const flip = [
-    ['crewTrim', true, () => B.assists.crewTrim === true],
-    ['shoalAssist', false, () => assist === false], ['hints', false, () => ui.hint.el.style.display === 'none'], ['words', 'sailor', () => ui.words.mode === 'sailor'],
-    ['skipperVoice', false, () => voiceOn === false], ['display', 'night', () => theme.mode === 'night'], ['largeText', true, () => theme.large === true],
-    ['quality', 'high', () => pins.at(-1) === 0], ['quality', 'balanced', () => pins.at(-1) === 1], ['quality', 'low', () => pins.at(-1) === 2], ['quality', 'auto', () => pins.at(-1) === null],
-  ];
+  assert.equal(assist, true, 'shallow water on'); assert.equal(ui.hint.el.style.display, '', 'hints shown'); assert.equal(ui.words.mode, 'both');
+  assert.equal(voiceOn, true); assert.equal(theme.mode, 'auto');
+  const flip = [['largeText', true, () => theme.large === true], ['quality', 'high', () => pins.at(-1) === 0], ['quality', 'low', () => pins.at(-1) === 2], ['quality', 'auto', () => pins.at(-1) === null]];
   for (const [k, v, ok] of flip) { settings.set(k, v); assert.ok(ok(), `${k} = ${v} acts (${JSON.stringify(s.applied)})`); }
-  settings.set('welcomed', true); settings.set('profile', 'sail'); assert.equal(iSail, true, 'profile "I sail": the skill model\'s iSail');
-  // the URL's own rows win at the start, as v1's shell
-  const B2 = { assists: { pilot: true, crewTrim: false }, ctl: {} };
-  settings.set('crewTrim', true);
-  applySetup({ settings, ui: () => ({}), B: B2, flags: { hand: '1' }, root: null, doc: null }).wire();
-  assert.equal(B2.assists.crewTrim, false, '?hand= keeps the sheet in the hand at the start');
-  // v1's stored pilot no longer acts on v2: steady hands (ui/steadyHands.js, applied by ui/sail.js) decides the let-go hold by profile
-  settings.set('pilot', false); assert.equal(B2.assists.pilot, true, 'the pilot key leaves the boat to steady hands');
+  // a retired row's change from elsewhere does nothing live
+  const before = pins.length; settings.set('display', 'day'); assert.equal(theme.mode, 'auto'); assert.equal(pins.length, before);
+  // the URL's own rows win at the start (?shoal=, ?words=)
+  let a2 = 'untouched'; applySetup({ settings, ui: () => ({ grounding: { setAssist: (v) => (a2 = v) }, words: { mode: 'x' } }), flags: { shoal: '0', words: 'sailor' }, doc: null }).wire();
+  assert.equal(a2, 'untouched', '?shoal= keeps its own value at the start');
 });
 
 test('Setup: quality maps to the ladder (auto ↔ the ladder, high L0, balanced L1, low L2), and its status line', () => {

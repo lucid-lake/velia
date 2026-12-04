@@ -12,7 +12,7 @@ import { buildRigParts, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAI
 
 const DEG = Math.PI / 180;
 const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(ms, fromDeg)(x, z, t); return { vx: v.vx, vz: v.vz }; } });
-const sim = () => { const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind: steady(6, 200) }); B.settle(20); return B; };
+const sim = () => { const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind: steady(6, 200), flags: { hand: '1' } }); B.settle(20); return B; };
 const run = (B, s, hands) => { let p = B.pose; for (let i = 0; i < Math.round(s * 60); i++) p = B.step(1 / 60, hands); return p; };
 const rig = buildRigParts();
 // the drawn sails' grids for a pose, as boat.js fills them

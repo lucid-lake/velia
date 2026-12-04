@@ -96,11 +96,8 @@ try {
   check(['jib', 'trav', 'twist', 'backstay'].every((r) => pr.includes(r)), `Pro trim: R F with the Pro trims (${pr.join(' ')})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(700);
 
-  // Setup › Aids: the crew's net, a button that steps auto · 12 s · 25 s · off
-  const net = await page.evaluate(() => { const b = document.querySelector('#lk-load [data-net=cycle]'); return b ? { text: b.textContent, in: !!b.closest('#tp-set-aids') } : null; });
-  check(net && net.in && /^crew’s net: auto/.test(net.text), `Setup › Aids has the crew's net button (${JSON.stringify(net)})`);
-  const netStep = await page.evaluate(() => { const b = document.querySelector('#lk-load [data-net=cycle]'); const sk = window.__velia.m4.ui.skills; const seen = [sk.net]; for (let i = 0; i < 4; i++) { b.click(); seen.push(sk.net); } return { seen, text: b.textContent }; });
-  check(JSON.stringify(netStep.seen) === JSON.stringify(['auto', 12, 25, 'off', 'auto']), `the net button steps the skill model auto → 12 → 25 → off → auto (${JSON.stringify(netStep.seen)})`);
+  // Setup has no crew's net button (a taken sheet stays with the player)
+  check(await page.evaluate(() => !document.querySelector('#lk-load [data-net]')), 'Setup: no crew\'s net button');
 
   // the reef with the sails down: REEF is the switch (K is no key)
   await page.evaluate(() => window.__velia.boat.sim.sea.actions.sails()); await page.waitForTimeout(12000);

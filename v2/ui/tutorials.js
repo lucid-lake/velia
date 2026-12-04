@@ -120,7 +120,7 @@ export const CHAPTERS = [
     'Sails shaking at their front edge (luffing)? Pull them in, or turn away from the wind (bear away).',
     'Wind from ahead and to the side: sails in tight (close-hauled). Wind on the side: sails half out (a beam reach). Wind from behind: sails right out (a run).',
     { k: 'Point straight into the wind and she stops (in irons). The round key reads FREE: press {key:tack} and the crew backs her out.', t: 'Point straight into the wind and she stops (in irons). The round key reads FREE: tap it and the crew backs her out.', f: 'Point straight into the wind and she stops (in irons). Tap Free, bottom right, and the crew backs her out.' },
-    'New to it? The crew trims the mainsail for you (Setup › Sail › crew trims).',
+    'New to it? The crew trims the mainsail for you, until you take it yourself.',
   ], try: { k: 'Turn toward the wind with {key:steer} until the sails shake, then turn back until they fill.', t: 'Turn toward the wind until the sails shake, then turn back until they fill.' } },
 
   { id: 'nav', title: `${PILOT_LABEL}, your autopilot`, fig: BEAT_SVG, lines: [
@@ -199,9 +199,8 @@ export const CHAPTERS = [
   ], try: { k: 'Open the Keys page below.', t: 'Open the Controls page below.' } },
 ];
 
-// the end of the last chapter: the Setup rows that help, one line (no "show the welcome again": v2 asks no skill question, owner
-// 2026-11-21; your sailing is Setup's own row)
-const SETTINGS_LINE = '<p class="tu-set"><b>Settings that help</b> (Setup › Aids): your sailing, hints, sailor’s words, steady hands.</p>';
+// the end of the last chapter: the Setup rows that help, one line (Setup keeps quality and larger text; the rest is the game's own)
+const SETTINGS_LINE = '<p class="tu-set"><b>Settings that help</b> (Setup): quality, larger text.</p>';
 const KEYS_BTN = '<p class="tu-go"><button class="pbtn" type="button" data-go="keys"><span class="hk-k">Keys ›</span><span class="hk-t">Controls ›</span></button></p>';
 
 const chapterHtml = (c, i, n) => `<article class="tu-c" data-ch="${i}" aria-labelledby="tu-h-${c.id}"${i ? ' hidden' : ''}>
