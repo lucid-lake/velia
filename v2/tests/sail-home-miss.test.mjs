@@ -16,7 +16,8 @@ test('a missed berth: the pilot lets go, the engine in neutral, she comes to res
   assert.equal(r.sea.engine.lever, 0, `the lever left at ${r.sea.engine.lever}`);
   for (let i = 0; i < 40 * 60; i++) r.B.step(1 / 60, { steer: 0, pull: 0 });
   assert.ok(r.B.state.u < 0.6, `40 s later she makes ${r.B.state.u.toFixed(2)} m/s through the water (the wind's drift only)`);
-  assert.deepEqual(r.said, ['pilotHome', 'pilotHomeMiss']);
+  assert.deepEqual(r.said, ['pilotHome', 'pilotHomeMiss'], 'a plain neutral stop says nothing');
+  assert.equal(r.sea.engine.on, false);
   assert.equal(r.sea.hush?.('pilotHomeMiss'), false, 'not hushed: the pilot has let go');
   assert.equal(classOf('sea.pilotHomeMiss'), 'must', 'shown at once, over any line');
   assert.equal(keeps('sea.pilotHomeMiss', true), true, 'a phone keeps it too');

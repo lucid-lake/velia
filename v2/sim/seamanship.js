@@ -23,7 +23,7 @@
 //   sea.draw → { anchorDrop, anchorShown, rode (world points | null) } for the boat's renderer; sea.exhaust (the clots)
 import { createTackle, anchorFor } from '../../src/sim/boat/tackle.js';
 import { tackleEnv } from '../../src/sim/sail/tackleEnv.js';
-import { SEA, EngineNudge, nextSunrise } from '../../src/sail/seamanshipRules.js';
+import { SEA, nextSunrise } from '../../src/sail/seamanshipRules.js';
 import { stepNotch, autoStart, autoStop, sailsDrawing } from '../../src/stations/sloop/throttleLever.js';
 import { createExhaustSim } from '../../src/boat/exhaustSim.js';
 import { blendPose } from '../../src/boat/binoculars.js';
@@ -112,7 +112,7 @@ export const loadCrewModule = () => (crewModuleP ??= import('./seaCrew.js').then
 // day clock (setHour, hourAt: the sunrise wait); sun(): the sun's elevation (deg); say(id, key, d): the skipper's line (NOTES
 // id); cue(name, o): a control's click (v1's sfx.cue); veil(opacity, seconds): the sunrise's fade (the UI's element)
 // A: the anchor's numbers (v2's by default; v1's ANCHOR for a parity check)
-export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = createBallRegistry(), world = {}, clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, muted = () => false, timeScale = 2, A: AN = null, M: MO = null, D: DO = null }) {
+export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = createBallRegistry(), world = {}, clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, timeScale = 2, A: AN = null, M: MO = null, D: DO = null }) {
   const phys = B.phys, ctl = B.ctl, eng = phys.engine, dims = B.dims;
   const AN0 = AN ?? anchorNumbers(dims);
   // the piers and balls the tackle reads (setPiers swaps them in; reset builds on them); M: the mooring's numbers (v2/sim/moorings.js
@@ -396,11 +396,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
     if (!said.hold && said.heldS >= (said.drag ? ANCHORING.reholdS : ANCHORING.holdS)) { said.hold = true; said.drag = false; said.from = a.dragged; sayIt('holding', 'J'); }
     if (said.hold && moving && a.phase === 'held' && a.dragged - said.from >= ANCHORING.dragM) { said.drag = true; said.hold = false; sayIt('dragging', 'J'); }
   }
-  const nudge = new EngineNudge();
   const talk = { started: false, keys: false, sails: false, motorAt: 0 };
 
   // the frame's inputs to v1's engine rules, filled in place (nothing allocated per frame)
-  const fillIn = { furl: 0, mainFill: 0, jibFill: 0 }, stopIn = { engineOn: false, lever: 0, atNeutralS: 0, drawing: false, held: false, detent: 0 }, nudgeIn = { muted: false };
+  const fillIn = { furl: 0, mainFill: 0, jibFill: 0 }, stopIn = { engineOn: false, lever: 0, atNeutralS: 0, drawing: false, held: false, any: true, detent: 0 };
   // ---- each frame, before the physics (v1's pre) ----
   function pre(dt) {
     now.t += dt;
@@ -439,14 +438,14 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
     if (eng.state === 'running' && !talk.started) { talk.started = true; talk.motorAt = now.t; }
     if (talk.started && !talk.keys && eng.on && now.t - talk.motorAt > 1.5 && !api.moorAssist?.running) { talk.keys = true; sayIt('motorKeys', '+'); }
     if (talk.started && !talk.sails && eng.on && !motoring() && (ctl.furl ?? 0) < 0.5 && now.t - talk.motorAt > 9) { talk.sails = true; sayIt('sailsDown', 'Y'); }
-    atN = eng.on && Math.abs(eng.lever) < eng.P.detent ? atN + dt : 0;
+    let crewBusy = !!stopping || !!setting || !!weighing || !!api.moorAssist?.running;
+    for (let i = 0; !crewBusy && i < api.pilots.length; i++) crewBusy = api.pilots[i]();   // the crew has the helm: its engine use is not interrupted
+    atN = eng.on && !crewBusy && Math.abs(eng.lever) < eng.P.detent ? atN + dt : 0;
     const madeFast = mode === 'moored' || mode === 'docked';
     fillIn.furl = s.furl ?? ctl.furl; fillIn.mainFill = s.mainFill; fillIn.jibFill = s.jibFill;
     stopIn.engineOn = eng.on; stopIn.lever = eng.lever; stopIn.atNeutralS = atN; stopIn.drawing = sailsDrawing(fillIn); stopIn.held = (holding && !setting) || madeFast; stopIn.detent = eng.P.detent;
     const why = autoStop(stopIn);
-    if (why) { eng.stop(); atN = 0; if (!((crewEngine || said.hold) && why === 'held')) sayIt(why === 'sails' ? 'engineOffSails' : madeFast ? 'engineOffFast' : 'engineOffAnchor', ''); crewEngine = false; }
-    nudgeIn.muted = muted();
-    if (nudge.update(dt, s, nudgeIn)) sayIt('engine', '0');
+    if (why) { eng.stop(); atN = 0; if (why !== 'neutral' && !((crewEngine || said.hold) && why === 'held')) sayIt(why === 'sails' ? 'engineOffSails' : madeFast ? 'engineOffFast' : 'engineOffAnchor', ''); crewEngine = false; }   // 'neutral': the engine's own stop sound, no line
     berthLines();
     stepSunrise();
   }
@@ -525,7 +524,8 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
   }
 
   const api = {
-    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null, crew: null,
+    actions, pre, post, posts, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null, crew: null,
+    pilots: [],   // the harbour pilots' running() checks: the engine is theirs while one runs
     letGo, balls,   // balls: the world's ball registry (the page test reads it through window.__velia.sea)
     get tackle() { return tk; }, get t() { return now.t; },
     // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
