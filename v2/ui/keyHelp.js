@@ -8,7 +8,7 @@
 // visit, then the area is as the player left it (per browser: keys, stats or neither).
 //   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse }] }; the
 //                             PRO rows only while facts.pro (the keys work either way); more than HELP.maxRows throws
-//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { bino, shore }, feature(name) }
+//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
 //   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc, raf });   ui/sail.js; raf: it updates itself each
 //   animation frame (a card over a paused lake still gets its rows); without raf the host calls help.update(). stats(): the stats
@@ -89,7 +89,7 @@ const TIP = { help: 'Keys', stats: 'System stats' };   // the two buttons' hover
 // the mouse cap (the double-click row): a small mouse outline before its count, in the caps' stroke
 const MOUSE = '<svg class="ms" viewBox="0 0 10 14" aria-hidden="true"><rect x="1.2" y="1.2" width="7.6" height="11.6" rx="3.8"/><path d="M5 1.2v4.2"/></svg>';
 const CSS = `
-:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .52);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .66);--lk-help-blur:blur(14px) saturate(1.2);--lk-help-edge:rgb(var(--lk-cream) / .18)}
+:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .35);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .49);--lk-help-blur:blur(20px) saturate(1.2);--lk-help-edge:rgb(var(--lk-cream) / .18)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--lk-help-glass:rgb(var(--lk-brand-navy) / .9);--lk-help-glass-hi:rgb(var(--lk-brand-navy) / .96)}}
 .lk-help{position:fixed;z-index:calc(var(--lk-z-card) + 2);right:0;top:var(--lk-help-top);box-sizing:border-box;padding:${HELP.pad}px var(--lk-mx) ${HELP.pad}px 12px;
   background:var(--lk-help-glass);-webkit-backdrop-filter:var(--lk-help-blur);backdrop-filter:var(--lk-help-blur);border:1px solid var(--lk-help-edge);border-right:0;border-radius:var(--lk-glass-r) 0 0 var(--lk-glass-r);box-shadow:var(--lk-glass-shadow);

@@ -84,9 +84,9 @@ test('every row is a Keys page row: its caps and codes are that row\'s; at most 
 });
 
 // the boat's rows by the real sail names, then PRO's trims only while PRO is on
-const BOAT = ['main W S', 'jib R F', 'sails up Y', 'tack/gybe SPC', 'view C', 'throttle + −', 'nav N', 'binoculars B', 'anchor J', 'moor M', 'target 2×'];
+const BOAT = ['steer A D', 'main W S', 'jib R F', 'sails up Y', 'tack/gybe SPC', 'view C', 'throttle + −', 'nav N', 'anchor J', 'moor M', 'target 2×'];
 const PRO_ROWS = ['traveller Q E', 'twist Z X', 'backstay ⇧Z ⇧X', 'jib lead ⇧R ⇧F'];
-test('the boat\'s rows: MAIN, JIB, SAILS UP, TACK/GYBE, VIEW, THROTTLE, NAV, BINOCULARS, ANCHOR, MOOR, TARGET; PRO adds its four trims; no engine, no PRO tag', () => {
+test('the boat\'s rows: STEER, MAIN, JIB, SAILS UP, TACK/GYBE, VIEW, THROTTLE, NAV, ANCHOR, MOOR, TARGET (B stays the Keys page\'s); PRO adds its four trims; no engine, no PRO tag', () => {
   const words = (pro) => helpModel(['base'], { pro }).rows.map((r) => `${r.word} ${r.caps.join(' ')}`);
   assert.deepEqual(words(false), BOAT, 'PRO off');
   assert.deepEqual(words(true), [...BOAT, ...PRO_ROWS], 'PRO on: the trims after TARGET');
@@ -97,7 +97,8 @@ test('the boat\'s rows: MAIN, JIB, SAILS UP, TACK/GYBE, VIEW, THROTTLE, NAV, BIN
     assert.ok(m.rows.every((r) => !('pro' in r)), 'no PRO tag on any row');
     assert.ok(!m.rows.some((r) => r.id === 'engine'), 'ENGINE I is the Keys page\'s alone');
   }
-  assert.deepEqual(helpModel(['base'], { on: { bino: true } }).rows.filter((r) => r.lit).map((r) => r.id), ['bino']);
+  assert.ok(!helpModel(['base'], { on: { bino: true } }).rows.some((r) => r.id === 'bino'), 'no BINOCULARS row on the boat\'s panel (room for STEER)');
+  assert.ok(rowById('bino'), 'B stays on the Keys page');
   assert.deepEqual(helpModel(['base'], { on: { shore: true } }).rows.filter((r) => r.lit).map((r) => r.id), ['anchor', 'moor']);
   assert.ok(!helpModel(['base'], { cruise: true, feature: () => false }).rows.some((r) => r.id === 'photo'), 'no Photo row where Photo is off');
   assert.ok(helpModel(['base'], { cruise: true, feature: () => true }).rows.some((r) => r.id === 'photo'));

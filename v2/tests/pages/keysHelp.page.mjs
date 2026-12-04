@@ -50,7 +50,7 @@ try {
   // the keys panel: the sail names' rows; PRO adds its trims; no PRO tag
   const rows = () => page.evaluate(() => [...document.querySelectorAll('#lk-help dt')].map((d) => d.dataset.row).join(' '));
   const leg = await rows();
-  check(leg === 'main jib furl tack view throttle nav bino anchor moor mark', `keys panel (PRO off): MAIN JIB SAILS UP TACK/GYBE VIEW THROTTLE NAV BINOCULARS ANCHOR MOOR TARGET (${leg})`);
+  check(leg === 'steer main jib furl tack view throttle nav anchor moor mark', `keys panel (PRO off): STEER MAIN JIB SAILS UP TACK/GYBE VIEW THROTTLE NAV ANCHOR MOOR TARGET, no BINOCULARS (${leg})`);
   await page.evaluate(() => window.__velia.m4.ui.setPro(true)); await page.waitForTimeout(400);
   const legP = await rows(), tag = await page.evaluate(() => /PRO/.test(document.getElementById('lk-help').textContent));
   check(legP === `${leg} trav twist backstay lead` && !tag, `keys panel (PRO on): the same rows, then the four trims; no PRO tag (${legP}, ${tag})`);
@@ -113,6 +113,8 @@ try {
   check(k.over <= 1 && k.tpOver <= 1 && k.footIn, `Sail: no scroll at 1280 × 720, the foot inside the card (${JSON.stringify({ over: k.over, tp: k.tpOver, footIn: k.footIn, h: k.h, lines: k.lines })})`);
   const leak = await page.evaluate(() => { const pg = document.querySelector('#lk-load .pg.on .keys'); return { text: /[{}|]|">/.test(pg.innerText), terms: [...pg.querySelectorAll('.term')].map((t) => t.closest('.kpro-g') ? 1 : 0) }; });
   check(!leak.text && leak.terms.length === 4 && leak.terms.every(Boolean), `Sail: no markup leaks into the text, underlines only on the four PRO trims (${JSON.stringify(leak)})`);
+  const proLines = await page.evaluate(() => [...document.querySelectorAll('#lk-load .pg.on .keys .kpro-g .kr2')].map((r) => { const v = r.lastElementChild, cs = getComputedStyle(v); return [v.textContent.trim(), Math.round(v.getBoundingClientRect().height / parseFloat(cs.lineHeight === 'normal' ? cs.fontSize : cs.lineHeight)), parseFloat(cs.fontSize)]; }));
+  check(proLines.length === 4 && proLines.every(([, n, fs]) => n === 1 && fs >= 15), `Sail: each PRO trim's words on one line, type at least 15 px (${JSON.stringify(proLines)})`);
   await page.click('#lk-load .pg.on [data-tab=tessie]'); await page.waitForTimeout(200);
   const ts = await fit('tessie');
   check(['t-swim', 't-dash', 't-bite', 't-updown', 't-view', 'menu', 'switch'].every((r) => ts.rows.includes(r)) && ts.over <= 1 && ts.tpOver <= 1, `Tessie: her keys and the foot, no scroll (${ts.rows.join(' ')}, over ${ts.over}/${ts.tpOver})`);

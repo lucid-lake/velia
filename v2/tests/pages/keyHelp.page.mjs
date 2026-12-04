@@ -85,7 +85,7 @@ try {
   s = await snap(page);
   check(s.tabBox && s.tabBox[2] === 36 && s.tabBox[3] === 36, `the button is 36 x 36 (${s.tabBox})`);
   const ink = await page.evaluate(() => { const dt = document.querySelector('#lk-help dt'), kbd = document.querySelector('#lk-help kbd'); return { dt: getComputedStyle(dt).color, kbd: getComputedStyle(kbd).color, fs: parseFloat(getComputedStyle(dt).fontSize), bg: getComputedStyle(document.getElementById('lk-help')).backgroundColor }; });
-  check(ink.fs >= 15 && /0\.84\)$/.test(ink.dt) && /0\.94\)$/.test(ink.kbd) && /0\.5\d*\)$/.test(ink.bg), `legible: 15 px words at 84 % ink, caps at 94 %, on the 52 % navy glass (${JSON.stringify(ink)})`);
+  check(ink.fs >= 15 && /0\.84\)$/.test(ink.dt) && /0\.94\)$/.test(ink.kbd) && /0\.3\d*\)$/.test(ink.bg), `legible: 15 px words at 84 % ink, caps at 94 %, on the 35 % navy glass (${JSON.stringify(ink)})`);
   await shot(page, '1-open-sail');
   const tab0 = s.tabBox;
 

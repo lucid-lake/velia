@@ -33,7 +33,7 @@ const KEY_GROUPS = [
     { id: 'trav', k: ['Q', 'E'], codes: ['KeyQ', 'KeyE'], v: '{traveller} down, up', modes: SR },
     { id: 'twist', k: ['Z', 'X'], codes: ['KeyZ', 'KeyX'], v: '{twist} open, closed', modes: SR },
     { id: 'backstay', k: ['⇧Z', '⇧X'], codes: ['Shift+KeyZ', 'Shift+KeyX'], v: '{backstay} ease, on', modes: SR },
-    { id: 'lead', k: ['⇧R', '⇧F'], codes: ['Shift+KeyR', 'Shift+KeyF'], v: '{jib-lead} forward, aft', modes: SR },
+    { id: 'lead', k: ['⇧R', '⇧F'], codes: ['Shift+KeyR', 'Shift+KeyF'], v: '{jib-lead} fore, aft', modes: SR },
   ] },
   { id: 'engine', title: 'Engine, moor', rows: [
     { id: 'engine', k: ['I'], codes: ['KeyI'], v: 'engine on, off', modes: SR },
@@ -83,14 +83,15 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
 ] };
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
-// short word. gap: the group gap before it; lit: the moment that lights its cap ('bino' a landmark ahead, 'shore' the shore near);
+// short word. gap: the group gap before it; lit: the moment that lights its cap ('shore' the shore near);
 // pro: listed only while PRO is on (the key works either way); feature: shown only where that feature is on; 'mark': the double-click
 // (KEY_MARK), the one mouse row. HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the
 // passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card (Esc closes it; a book and Setup open over the live
 // lake, where the panel steps out of the boat's way).
+// The boat's panel: STEER first; no BINOCULARS row (B works, on the Keys page), so the rows fit.
 export const KEY_PANEL = Object.freeze({
-  boat: [{ ref: 'main', word: 'main' }, { ref: 'jib', word: 'jib' }, { ref: 'furl', word: 'sails up' }, { ref: 'tack', word: 'tack/gybe' }, { ref: 'view', word: 'view' },
-    { ref: 'throttle', word: 'throttle', gap: true }, { ref: 'nav', word: 'nav' }, { ref: 'bino', word: 'binoculars', lit: 'bino' }, { ref: 'anchor', word: 'anchor', lit: 'shore' },
+  boat: [{ ref: 'steer', word: 'steer' }, { ref: 'main', word: 'main' }, { ref: 'jib', word: 'jib' }, { ref: 'furl', word: 'sails up' }, { ref: 'tack', word: 'tack/gybe' }, { ref: 'view', word: 'view' },
+    { ref: 'throttle', word: 'throttle', gap: true }, { ref: 'nav', word: 'nav' }, { ref: 'anchor', word: 'anchor', lit: 'shore' },
     { ref: 'moor', word: 'moor', lit: 'shore' }, { ref: 'mark', word: 'target' },
     { ref: 'trav', word: 'traveller', gap: true, pro: true }, { ref: 'twist', word: 'twist', pro: true }, { ref: 'backstay', word: 'backstay', pro: true }, { ref: 'lead', word: 'jib lead', pro: true }],
   passenger: [{ ref: 'steer', word: 'helm' }, { ref: 'view', word: 'view' }, { ref: 'mark', word: 'target' }, { ref: 'photo', word: 'photo', feature: 'photo' },
