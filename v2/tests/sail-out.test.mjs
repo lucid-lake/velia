@@ -21,6 +21,7 @@ import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
 import { CAM_GUARD, BOAT_MARINA, basinOff, wallRise, WALL_CAM, lineClear, marinaPoints } from '../sim/camTilt.js';
 import { crewShown } from '../render/boat/crew.js';
+import { AUTO_STOP } from '../../src/stations/sloop/throttleLever.js';
 
 const DEG = Math.PI / 180;
 const PIERS = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8')));
@@ -272,4 +273,21 @@ test('the wall rule: the Boat view\'s eye rises so her sheer shows over a breakw
   B.sea = { tackle: { piers: [] } };
   for (let i = 0; i < 600; i++) B.camera(1 / 60);
   assert.equal(B.wallUp, 0, 'no wall: back to the plain view');
+});
+
+test('the engine is the pilot\'s while it runs: the neutral stop never stops it in any phase (a fresh easterly holds the lever at N in the back-out past the settle time)', () => {
+  const h = marina({ windFrom: 90, windMs: 8 });
+  const phases = new Set(); let atN = 0, longest = 0, offIn = null;
+  for (let i = 0; i < 300 * 60 && h.P.state !== 'done'; i++) {
+    const on = h.sea.engine.on; h.frame();
+    if (!h.P.running) continue;
+    phases.add(h.P.state);
+    atN = Math.abs(h.sea.engine.lever) < h.sea.engine.P.detent ? atN + 1 / 60 : 0; longest = Math.max(longest, atN);
+    if (on && !h.sea.engine.on && offIn == null) offIn = h.P.state;
+  }
+  assert.equal(h.P.state, 'done', `the pilot finished (${h.P.state}, ${h.P.why})`);
+  assert.deepEqual([...phases].sort(), ['astern', 'hoist', 'out', 'reach', 'turn'], 'every running phase seen');
+  assert.ok(longest > AUTO_STOP.settleS, `the lever at N for ${longest.toFixed(1)} s in one stretch (the rule would stop it after ${AUTO_STOP.settleS} s)`);
+  assert.equal(offIn, null, `the engine stopped while the pilot ran (${offIn})`);
+  assert.equal(h.sea.engine.on, false, 'stopped by the pilot at the hand-over');
 });
