@@ -5,6 +5,7 @@
 //   wallpapersOf(row, { base })             { desktop, phone }: the files the two download buttons save (null where no file exists)
 //   waitingForUpload(rows)                  the full-size files the downloads will use once they are on the wallpaper host (names only)
 //   flatten(tabs)                           every picture in the book's order (what the full-screen view's arrows walk)
+//   printSrcset(id)                         a mounted print's srcset: the thumb, then the loading still's 960, 1280 and 1920 files
 import { dm } from '../../src/ui/homePages.js';
 
 // the tabs, in the book's order. 'boats' joins only when its plates exist (phase 4: the public boat plates)
@@ -59,5 +60,7 @@ export function waitingForUpload(rows) {
 // the thumbnail the book mounts (640 x 360, brand/album)
 export const thumbSrc = (id) => `/brand/album/thumb-${id}.webp`;
 export const fullSrc = (id) => `/brand/stills/load-${id}-1920.webp`;
+// a print's sources, smallest first: the thumb, then the loading still's sizes (a large print on a sharp screen takes a bigger file)
+export const printSrcset = (id) => [`${thumbSrc(id)} 640w`, ...[960, 1280, 1920].map((w) => `/brand/stills/load-${id}-${w}.webp ${w}w`)].join(', ');
 // the Album's foot: its sources, one line (the boats' line joins when the Boats tab does)
 export const creditLine = ({ boats = false } = {}) => `Every picture is a frame from the game. Terrain: USGS 3DEP. Imagery: USDA NAIP. Night sky: NASA SVS Deep Star Maps 2020.${boats ? ' Boats drawn by Velia.' : ''}`;

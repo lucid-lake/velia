@@ -162,10 +162,11 @@ test('drawing: a zoom sweep stays inside the work budget; layers off draw nothin
 });
 
 test('the rows remember: defaults, a stored choice, rubbish and a throwing storage', () => {
-  assert.deepEqual(readSailorRows(null), { depth: true, marks: true, wind: false }, 'Wind is off by default');
+  assert.deepEqual(readSailorRows(null), { depth: true, marks: true, wind: true }, 'Wind is on by default');
   assert.deepEqual(readSailorRows({ getItem: () => JSON.stringify({ depth: false, marks: true, wind: true }) }), { depth: false, marks: true, wind: true }, 'a stored Wind is remembered');
-  assert.deepEqual(readSailorRows({ getItem: () => '{not json' }), { depth: true, marks: true, wind: false });
-  assert.deepEqual(readSailorRows({ getItem: () => { throw new Error('blocked'); } }), { depth: true, marks: true, wind: false });
+  assert.deepEqual(readSailorRows({ getItem: () => JSON.stringify({ wind: false }) }), { depth: true, marks: true, wind: false }, 'a stored off is remembered');
+  assert.deepEqual(readSailorRows({ getItem: () => '{not json' }), { depth: true, marks: true, wind: true });
+  assert.deepEqual(readSailorRows({ getItem: () => { throw new Error('blocked'); } }), { depth: true, marks: true, wind: true });
   assert.equal(SAILOR_KEY, 'lakeshore.chartLayers');
   assert.ok(Z.maxSoundings <= 300);
 });

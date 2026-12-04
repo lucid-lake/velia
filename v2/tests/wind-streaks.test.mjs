@@ -200,10 +200,10 @@ test('the ink: navy over the pale shallows, cream over the dark water; the loop 
   const f = o.stats().frames; assert.ok(f <= 80 * 17 / 33 + 3, `${f} frames in 1.36 s: at most 30 a second`);
 });
 
-test('Wind is a row of the layer switch, off by default, remembered; the four lake buoys stand at their real moorings', () => {
+test('Wind is a row of the layer switch, on by default, remembered; the four lake buoys stand at their real moorings', () => {
   assert.deepEqual(SAILOR_ROWS.map((r) => r.word), ['Depth', 'Marks', 'Wind']);
-  assert.equal(readSailorRows(null).wind, false);
-  assert.equal(readSailorRows({ getItem: () => JSON.stringify({ wind: true }) }).wind, true);
+  assert.equal(readSailorRows(null).wind, true);
+  assert.equal(readSailorRows({ getItem: () => JSON.stringify({ wind: false }) }).wind, false);
   assert.deepEqual(WIND_STATIONS.map((s) => s.id), ['TB1', 'TB2', 'TB3', 'TB4']);
   // the observatory's current positions (decimal degrees, its measurements page)
   const REAL = { TB1: [39.1553311, -120.004269], TB2: [39.108767, -120.006167], TB3: [39.111983, -120.070617], TB4: [39.155481, -120.07074] };

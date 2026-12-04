@@ -31,7 +31,7 @@ import { BOOK, bookLayout } from './bookFrame.js';
 import { BOOK_KEYS } from './keyMap.js';   // W A S D are the book's arrows (the Keys page lists them from the same table)
 
 const KN = 0.514444, NM = 1852;
-export { BOOK, bookLayout };   // the frame lives in bookFrame.js (the Album shares it)
+export { BOOK, bookLayout };   // the frame lives in bookFrame.js
 
 // ---- the sections ----
 export const SECTIONS = Object.freeze({

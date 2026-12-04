@@ -180,9 +180,9 @@ const CSS = `
 // the chart's own sailor layers (sailor.js): Depth (contours, soundings) and Marks (buoys, rocks, the 5 mph line), toggles under the two choices
 export const SAILOR_ROWS = Object.freeze([{ id: 'depth', word: 'Depth' }, { id: 'marks', word: 'Marks' }, { id: 'wind', word: 'Wind' }]);
 export const SAILOR_KEY = 'lakeshore.chartLayers';
-export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true, wind: false });
+export const SAILOR_DEFAULT = Object.freeze({ depth: true, marks: true, wind: true });
 // the remembered rows (storage may throw or hold rubbish: the defaults)
-export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false, wind: v?.wind === true }; } catch { return { ...SAILOR_DEFAULT }; } }
+export function readSailorRows(storage) { try { const v = JSON.parse(storage?.getItem(SAILOR_KEY) ?? 'null'); return { depth: v?.depth !== false, marks: v?.marks !== false, wind: v?.wind !== false }; } catch { return { ...SAILOR_DEFAULT }; } }
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
 //   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n), legendMark(g, id, x, y) }

@@ -1,50 +1,177 @@
-// The Album (2026-12-03: it took the place of the old how-to page in the menu's row): the best views of the lake, in the Logbook's book. It opens over
-// the menu (front.js albumOver), Esc closes it back to the menu. Its own chunk, fetched on the first press.
-//   tabs     by place on the fore-edge (Emerald Bay · … · After dark; a place with no picture has no tab, so no placeholder), each
-//            start's signature first; Boats joins when its plates exist (v2/ui/albumData.js)
-//   pages    a photo album's: each picture mounted with four paper corners, its title written under it in the Logbook's italic, the geo
-//            line (place over the camera's coordinates) in tracked caps; two pictures a page, four a spread, two on a narrow screen
+// The Album: the best views of the lake, as a real photo album. On a desktop or a tablet it opens where Setup's card sits, on the left,
+// as large as that place allows, and the live lake shows on the right with the boat framed beside it (the same scene as Setup's:
+// ui/chart/mapScreen.js, ui/setupView.js, read through #lk-load[data-over=album]); the Menu card steps aside while it is open. A phone
+// shows it full screen, one print a page. Esc closes it back to the menu. Its own chunk, fetched on the first press (front.js albumOver).
+//   tabs     index tabs out of the top edge, by place (Emerald Bay · … · After dark; a place with no picture has no tab, so no
+//            placeholder), each start's signature first; Boats joins when its plates exist (v2/ui/albumData.js)
+//   pages    warm album paper in a lake-blue cloth cover: large prints with a white border, four photo corners and a small fixed tilt
+//            each, the caption written with the print (the title in the album's italic, the place and the coordinates in small caps);
+//            up to three prints a page on a desktop, a large one across the top and the rest below it, sized to fill the page (see
+//            albumLayout); no header (the open tab names the place); a phone: one print a page, its caption and the credit line beside
+//            it. The credit line sits quietly at the desktop foot; the close is a round button at the tab row's right end.
 //   full     a press (or Enter) opens a picture full screen on navy: ← → walk the pictures (a tab, then the next), Esc or × back to the
 //            book; two download pills (desktop, phone where a file exists), the geo line bottom right
-//   keys     through the page's focus stack (src/ui/focusStack.js): the book's own, as the Logbook's: Tab turns pages, ← → inside a tab,
-//            ↑ ↓ between tabs (W A S D too), Enter opens the picture in focus, Esc closes
-//   save     a desktop: a link with `download` (a file on another host is fetched and saved from a blob); a touch device: the share sheet (Save Image, wallpapers are set from Photos), with the file
-//            fetched after the picture has stayed on screen a second (a swipe through six costs nothing), else the link
+//   keys     through the page's focus stack (src/ui/focusStack.js): Tab turns pages, ← → inside a tab, ↑ ↓ between tabs (W A S D too),
+//            Enter opens the picture in focus, Esc closes
+//   save     a desktop: a link with `download` (a file on another host is fetched and saved from a blob); a touch device: the share sheet
+//            (Save Image, wallpapers are set from Photos), with the file fetched after the picture has stayed on screen a second, else the link
+//   albumLayout({ vw, vh, phone, touch, safe })  → the book's box and each page plan's print sizes (pure); pagesOf(list, n) → its pages
 //   const album = createAlbum({ onCredits }); album.open(); album.close(); album.isOpen
-import { bookLayout } from './bookFrame.js';
 import { BOOK_CSS } from './bookCss.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { closeOnOutside } from '../../src/ui/cardClose.js';
 import { saveFile } from '../../src/ui/photo.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
-import { albumTabs, flatten, captionOf, wallpapersOf, thumbSrc, fullSrc, creditLine, DESKTOP } from './albumData.js';
+import { albumTabs, flatten, captionOf, wallpapersOf, thumbSrc, printSrcset, fullSrc, creditLine, DESKTOP } from './albumData.js';
 
 export const WALLPAPER_BASE = (() => { try { return import.meta.env?.VITE_WALLPAPER_BASE ?? ''; } catch { return ''; } })();   // set at build once the full files are on the wallpaper host
-export const ALBUM = Object.freeze({ prefetchMs: 1000, perPage: 2 });
+export const ALBUM = Object.freeze({ prefetchMs: 1000, maxTilt: 1.4 });
+
+// ---- the layout (pure) ----
+// Desktop and tablet: Setup's card's place (left margin about 4.7 % of the width, the card's width about 51 %), the whole height under
+// the tabs. Phone (a narrow screen, or under 720 x 480): the screen inside its safe area. Inside a page: the binding's gutter on the
+// left, the prints, the foot (the credit line and the pager). The open tab names the place, so the page carries no header.
+// A page holds up to three prints, laid as a hand lays them in a real album, sized to fill the page:
+//   1  one print across the page, its caption beneath (a phone: the caption beside it)
+//   2  a large print across the top, the second below it with its caption beside it (or the two down the page, captions beneath,
+//      when that gives more print: a tall, narrow page)
+//   3  a large print on top, a pair side by side beneath it, each caption beneath its print
+// A print is 16:9 inside a white border; a caption beneath is its title line and one geo line (two on a narrow print).
+export function albumLayout({ vw = 1280, vh = 720, phone = false, touch = false, safe = { l: 0, r: 0, t: 0, b: 0 } } = {}) {
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const one = phone || vw < 720 || vh < 480;
+  const s = one ? clamp(Math.min(vw / 860, vh / 520), 0.78, 1) : clamp(Math.min(vw / 1280, vh / 720), 0.84, 1.3);
+  const tabH = one ? Math.max(28, 34 * s) : Math.max(touch ? 48 : 30, 34 * s);   // the close sits at the tab row's right end on a desktop
+  let x, y, W, H;
+  if (one) {
+    x = (safe.l || 0) + 10; W = vw - (safe.l || 0) - (safe.r || 0) - 20;
+    y = (safe.t || 0) + 4 + tabH - 4 * s; H = vh - y - Math.max(8, safe.b || 0);
+  } else {
+    x = clamp(0.047 * vw, 24, 84);
+    y = 8 * s + tabH - 4 * s; H = vh - y - 12 * s;
+    W = Math.min(0.51 * vw, H * 1.02, 1000);
+  }
+  const cover = 7 * s, gutter = 30 * s, right = 18 * s, top = 12 * s;
+  const b = 7 * s, t = 10 * s, g = 16 * s;   // a print's border, the room its tilt and shadow take, the gap between prints
+  const iw = Math.floor(W - 2 * cover - gutter - right);
+  const fs = Math.max(15, 15 * s), foot = one ? 36 : Math.ceil(Math.ceil(70 * fs / (iw - 8)) * fs * 1.35 + 14 * s);   // the desktop foot: the credit line (about 70 em) on as many lines as it takes
+  const ih = Math.floor(H - 2 * cover - top - foot - 6 * s);
+  const title = 26 * s, geo = 20 * s, capGap = 8 * s, capMin = 165 * s;
+  const capB = (w) => capGap + title + (w >= 430 * s ? 1 : 2) * geo;   // a caption beneath a print w wide
+  const hOf = (w) => w * 9 / 16 + 2 * b + t;   // a print's block, without its caption
+  const wFor = (h) => (h - 2 * b - t) * 16 / 9;   // the widest print a block h high takes
+  const full = iw - 2 * b - t;
+  const fl = (v) => Math.max(0, Math.floor(v));
+  // one print
+  const loneW = fl(Math.min(full, wFor(ih - capB(full))));
+  const sideW = fl(Math.min(iw - 2 * b - g - capMin, wFor(ih)));   // a phone: the caption beside it
+  const p1 = one ? { rows: [[{ w: sideW, at: 'l', cw: fl(iw - sideW - 2 * b - g) }]] } : { rows: [[{ w: loneW, at: 'below' }]] };
+  // two prints: a large one on top, the second beside its caption below; or the two down the page
+  const h1 = hOf(full) + capB(full), w2 = fl(Math.min(iw - 2 * b - g - capMin, wFor(ih - h1 - g)));
+  const heroSide = { rows: [[{ w: fl(full), at: 'below' }], [{ w: w2, at: 'l', cw: fl(iw - w2 - 2 * b - g) }]], area: full * full + w2 * w2 };
+  let ws = Math.min(full, wFor((ih - g) / 2 - capB(full))); ws = Math.min(full, wFor((ih - g) / 2 - capB(ws)));
+  const down = { rows: [[{ w: fl(ws), at: 'below', lean: 'l' }], [{ w: fl(ws), at: 'below', lean: 'r' }]], area: 2 * ws * ws };
+  const p2 = one ? null : (w2 >= 0.3 * full && heroSide.area >= down.area ? heroSide : down);
+  // three prints: the pair as wide as half the page allows, the top print as large as the height left
+  const pairCap = (w) => wFor(ih - g - (hOf(w) + capB(w)) - capB(full)) ;
+  let wp = (iw - g) / 2 - 2 * b - t;
+  let wh = Math.min(full, pairCap(wp));
+  if (wh < wp * 1.4) {   // a short page: shrink the pair until the top print is clearly the large one
+    for (let k = 0; k < 40 && wh < wp * 1.4; k++) { wp *= 0.97; wh = Math.min(full, pairCap(wp)); }
+  }
+  const p3 = one ? null : { rows: [[{ w: fl(wh), at: 'below' }], [{ w: fl(wp), at: 'below' }, { w: fl(wp), at: 'below' }]] };
+  return { one, s: +s.toFixed(4), x: Math.round(x), y: Math.round(y), W: Math.round(W), H: Math.round(H), tabH: Math.round(tabH), iw, ih,
+    foot, perPage: one ? 1 : 3, plans: { 1: p1, 2: p2, 3: p3 } };
+}
+
+// a place's pictures shared out over its pages, at most perPage a page and as even as it goes (5 → 3 + 2, 4 → 2 + 2), so no page is left
+// with a lone print while another is full
+export function pagesOf(list, perPage) {
+  if (!list.length) return [[]];
+  const n = Math.ceil(list.length / perPage), out = []; let i = 0;
+  for (let k = 0; k < n; k++) { const m = Math.ceil((list.length - i) / (n - k)); out.push(list.slice(i, i + m)); i += m; }
+  return out;
+}
+
+// a print's tilt and its nudge off the line, fixed by its id (the same every time the book opens)
+export function printPose(id) {
+  let h = 2166136261;
+  for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const t = ((h % 1000) / 999) * 2 - 1, d = (((h >>> 10) % 1000) / 999) * 2 - 1;
+  return { tilt: +(t * ALBUM.maxTilt).toFixed(2), dy: +(d * 5).toFixed(1) };
+}
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o.length ? o : [[]]; };
 
 const ALBUM_CSS = `
-.lk-album.lb{z-index:calc(var(--lk-z-card,20) + 1)}
-.lk-album{--al-corner:#CBBE9F;--al-mount:#E9DFC7}
-.lk-album[data-skin=navy]{--al-corner:#3B4670;--al-mount:#26305A}
-.lk-album .al-body{display:flex;flex-direction:column;gap:calc(10px*var(--s));align-items:flex-start;padding:calc(2px*var(--s)) 0}
-.lk-album .al-mount{all:unset;box-sizing:border-box;display:block;width:var(--pw);max-width:100%;cursor:pointer;color:var(--lb-ink);-webkit-tap-highlight-color:transparent}
-.lk-album .al-pic{position:relative;display:block;padding:calc(5px*var(--s));background:var(--al-mount);box-shadow:0 1px 3px rgb(0 0 0/.28);transition:transform .18s ease}
-.lk-album .al-pic img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:var(--lb-paper2)}
-.lk-album .al-pic::after{content:'';position:absolute;inset:calc(5px*var(--s));pointer-events:none;
-  background:linear-gradient(135deg,var(--al-corner) 50%,transparent 50%) 0 0/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat,linear-gradient(225deg,var(--al-corner) 50%,transparent 50%) 100% 0/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat,
-  linear-gradient(45deg,var(--al-corner) 50%,transparent 50%) 0 100%/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat,linear-gradient(315deg,var(--al-corner) 50%,transparent 50%) 100% 100%/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat}
-.lk-album .al-mount:hover .al-pic{transform:translateY(-1px)}
-.lk-album .al-mount:focus-visible{outline:2px solid var(--lb-focus);outline-offset:3px}
-.lk-album .al-cap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-top:calc(5px*var(--s));overflow:hidden;line-height:1.2}
-.lk-album .al-geo{display:block;font:600 max(12.5px,calc(12.5px*var(--s)))/1.25 'Velia SC',Georgia,serif;letter-spacing:.09em;text-transform:uppercase;color:var(--lb-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lk-album .al-cred{all:unset;cursor:pointer;color:var(--lb-soft);text-decoration:underline;text-decoration-color:var(--lb-col);text-underline-offset:3px}
+.lk-album.lb{z-index:calc(var(--lk-z-card,20) + 1);--al-paper:#EBE1CB;--al-paper2:#E3D7BD;--al-cloth:#1D3F78;--al-cloth2:#17345F;--al-print:#FBF8F1;--al-corner:#232A45;--al-ink:rgb(28 35 64/.9)}
+/* the cover: lake-blue book cloth, a fine weave */
+.lk-album .lb-cover{background:repeating-linear-gradient(0deg,rgb(255 255 255/.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgb(0 0 0/.06) 0 1px,transparent 1px 3px),linear-gradient(160deg,var(--al-cloth),var(--al-cloth2));
+  box-shadow:0 18px 50px rgb(10 14 30/.5),0 2px 6px rgb(10 14 30/.35),inset 0 0 0 1px rgb(255 255 255/.08)}
+.lk-album .lb-spread{inset:calc(7px*var(--s));border-radius:calc(2px*var(--s))}
+/* the page: warm album paper, bent into the binding on the left */
+.lk-album .lb-page.one{padding:calc(12px*var(--s)) calc(18px*var(--s)) 0 calc(30px*var(--s));color:var(--al-ink);
+  background:radial-gradient(130% 100% at 60% 35%,var(--al-paper) 0%,var(--al-paper2) 100%);
+  box-shadow:inset calc(16px*var(--s)) 0 calc(16px*var(--s)) calc(-12px*var(--s)) rgb(60 44 20/.38),inset 0 0 calc(30px*var(--s)) rgb(90 70 40/.10)}
+.lk-album .lb-page::after{left:calc(11px*var(--s));width:calc(2px*var(--s));background:linear-gradient(90deg,rgb(60 44 20/.22),rgb(255 255 255/.35))}
+.lk-album .lb-body{overflow:hidden}
+.lk-album .al-body{height:100%;display:flex;flex-direction:column;justify-content:space-evenly}
+/* a row of the page's plan: one print, or a pair side by side */
+.lk-album .al-row{display:flex;justify-content:center;align-items:flex-start;gap:calc(26px*var(--s))}
+.lk-album .al-row:has(> [data-lean]){display:block}
+/* a mount: the print and its caption beside it, or beneath it */
+.lk-album .al-mount{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:calc(18px*var(--s));cursor:pointer;color:var(--al-ink);-webkit-tap-highlight-color:transparent;transform:translateY(var(--dy,0px))}
+.lk-album .al-mount[data-at=r]{flex-direction:row-reverse}
+.lk-album .al-mount[data-at=below]{flex-direction:column;align-items:center;gap:calc(10px*var(--s))}
+.lk-album .al-mount[data-lean=l]{margin-right:auto}.lk-album .al-mount[data-lean=r]{margin-left:auto}
+.lk-album .al-mount[data-lean]{display:flex;width:max-content}
+.lk-album .al-print{position:relative;flex:none;display:block;width:var(--pw);padding:calc(7px*var(--s));background:var(--al-print);transform:rotate(var(--tilt,0deg));
+  box-shadow:0 1px 1.5px rgb(50 36 14/.35),0 calc(7px*var(--s)) calc(16px*var(--s)) calc(-5px*var(--s)) rgb(50 36 14/.45);transition:transform .18s ease,box-shadow .18s ease}
+.lk-album .al-print img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#D9CDB2}
+/* four photo corners, dark paper over the print's corners */
+.lk-album .al-print::after{content:'';position:absolute;inset:calc(-3px*var(--s));pointer-events:none;--k:calc(26px*var(--s));
+  background:linear-gradient(135deg,var(--al-corner) 50%,transparent 50%) 0 0/var(--k) var(--k) no-repeat,linear-gradient(225deg,var(--al-corner) 50%,transparent 50%) 100% 0/var(--k) var(--k) no-repeat,
+  linear-gradient(45deg,var(--al-corner) 50%,transparent 50%) 0 100%/var(--k) var(--k) no-repeat,linear-gradient(315deg,var(--al-corner) 50%,transparent 50%) 100% 100%/var(--k) var(--k) no-repeat;
+  filter:drop-shadow(0 1px 1px rgb(0 0 0/.3))}
+.lk-album .al-mount:hover .al-print{transform:rotate(var(--tilt,0deg)) translateY(-2px);box-shadow:0 2px 3px rgb(50 36 14/.35),0 calc(10px*var(--s)) calc(20px*var(--s)) calc(-5px*var(--s)) rgb(50 36 14/.5)}
+.lk-album .al-mount:focus-visible{outline:none}
+.lk-album .al-mount:focus-visible .al-print{outline:2px solid var(--lb-focus);outline-offset:calc(5px*var(--s))}
+.lk-album .al-words{display:flex;flex-direction:column;gap:calc(4px*var(--s));width:var(--cw);min-width:0}
+.lk-album .al-mount[data-at=r] .al-words{text-align:right;align-items:flex-end}
+.lk-album .al-mount[data-at=below] .al-words{width:var(--pw);text-align:center;align-items:center;gap:calc(2px*var(--s))}
+.lk-album .al-cap{font:italic 400 max(16px,calc(19px*var(--s)))/1.3 'Velia Hand',Georgia,serif;color:var(--al-ink)}
+.lk-album .al-geo{display:block;font:600 max(15px,calc(15px*var(--s)))/1.25 'Velia SC',Georgia,serif;letter-spacing:.06em;color:rgb(28 35 64/.8)}
+.lk-album .al-mount[data-at=below] .al-geos{display:flex;column-gap:.9em;justify-content:center;flex-wrap:wrap}
+.lk-album .al-note{margin-top:calc(14px*var(--s));font:italic 400 15px/1.4 'Velia Hand',Georgia,serif;color:rgb(28 35 64/.8)}
+/* the foot: the credit line, quiet, then the pager */
+.lk-album .lb-foot{height:var(--al-foot,48px);align-items:center;white-space:normal;font-size:15px}
+.lk-album[data-form=one] .lb-foot{height:36px}
+/* a phone: the album is the page, on navy (the card it opens from sits under it) */
+.lk-album .lb-book{z-index:1}   /* its own layer, so the tabs tucked under the cover stay above the phone's backdrop */
+.lk-album[data-form=one]::before{content:'';position:fixed;inset:0;background:#1C2340;opacity:0;transition:opacity .25s ease}
+.lk-album[data-form=one]:is([data-state=open],[data-state=opening])::before{opacity:1;pointer-events:auto}
+.lk-album .al-credit{flex:1;min-width:0;font:italic 400 max(15px,calc(15px*var(--s)))/1.35 'Velia Hand',Georgia,serif;color:rgb(28 35 64/.8)}
+.lk-album .al-cred{all:unset;cursor:pointer;font:500 max(15px,calc(15px*var(--s)))/1 'Jost',sans-serif;font-style:normal;letter-spacing:.03em;color:rgb(28 35 64/.75);text-decoration:underline;text-decoration-color:rgb(28 35 64/.3);text-underline-offset:3px;margin-left:.5em}
 .lk-album .al-cred:focus-visible{outline:2px solid var(--lb-focus);outline-offset:2px}
-.lk-album .al-note{position:absolute;z-index:4;left:calc(32px*var(--s));right:calc(50% + 24px*var(--s));bottom:calc(34px*var(--s));margin:0;padding:0;background:none;color:rgb(28 35 64/.62);font-style:italic;text-align:left;font-size:max(11px,calc(11px*var(--s)));line-height:1.35}
-.lk-album .al-note[hidden]{display:none}
+.lk-album .lb-pg{flex:none;color:rgb(28 35 64/.8)}
+.lk-album .lb-pv{color:var(--al-ink)}
+.lk-album .lb-close{color:rgb(28 35 64/.75)}
+/* a desktop: the close is a round paper button at the tab row's right end, clear of the prints */
+.lk-album[data-form=page] .lb-close{top:auto;bottom:calc(100% + 2px*var(--s));right:calc(2px*var(--s));width:calc(var(--al-tabh) - 4px);height:calc(var(--al-tabh) - 4px);
+  background:#E4DAC6;color:#1C2340;box-shadow:inset 0 0 0 1px rgb(28 35 64/.4),0 1px 4px rgb(0 0 0/.18);font-size:calc(22px*var(--s))}
+.lk-album[data-form=page] .lb-close:hover{background:#EFE6D2}
+/* the index tabs out of the top edge: paper, the open one amber and lifted */
+.lk-album .lb-tabs{top:auto;bottom:calc(100% - 4px*var(--s));left:calc(30px*var(--s));right:calc(var(--al-tabh) + 12px*var(--s));width:auto;height:var(--al-tabh);flex-direction:row;align-items:flex-end;gap:calc(4px*var(--s));overflow:hidden}
+.lk-album .lb-tab{width:auto;min-height:0;height:calc(var(--al-tabh) - 2px);padding:0 calc(16px*var(--s)) calc(4px*var(--s));border-radius:calc(7px*var(--s)) calc(7px*var(--s)) 0 0;background:#E4DAC6;color:#1C2340;
+  box-shadow:inset 0 0 0 1px rgb(28 35 64/.4),0 -1px 4px rgb(0 0 0/.15);transform:translateY(calc(6px*var(--s)))}
+.lk-album .lb-tab.common{background:#C6E6EA}
+.lk-album .lb-tab:hover{transform:translateY(calc(3px*var(--s)))}
+.lk-album .lb-tab[aria-selected=true]{background:#F7C060;transform:none;box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),0 -2px 6px rgb(0 0 0/.22)}
+:root[data-hand=touch] .lk-album .lb-tab{min-height:0}
+/* the Menu card steps aside while the album sits in its place over the live lake (the chart is out: data-setup-scene) */
+html[data-setup-scene] #lk-load[data-over=album] .lk-card{opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .25s ease,visibility 0s linear .25s}
+html[data-setup-scene] #lk-load[data-over=album] .lk-veil{opacity:0!important}
 /* the full-screen view: the picture contained on navy, the geo line bottom right, the pills bottom left */
 .lk-album .al-full{position:fixed;inset:0;z-index:20;background:#1C2340;color:#EFE6D2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s}
 .lk-album[data-full] .al-full{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -74,7 +201,7 @@ const ALBUM_CSS = `
 .lk-album[data-form=one] .al-x{right:12px;top:10px}
 .lk-album[data-form=one] .al-geoline b{font-size:15px}.lk-album[data-form=one] .al-geoline span{font-size:13px}
 .lk-album[data-form=one] .al-count{display:none}
-@media (prefers-reduced-motion:reduce){.lk-album .al-full,.lk-album .al-pic{transition:none}}
+@media (prefers-reduced-motion:reduce){.lk-album .al-full,.lk-album .al-print{transition:none}}
 `;
 
 export function createAlbum({
@@ -92,95 +219,87 @@ export function createAlbum({
   const rm = () => reducedMotion ?? (win().matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const touch = () => doc.documentElement.dataset.hand === 'touch';
   const narrow = () => (doc.documentElement.dataset.screen ?? '').split(/\s+/).includes('narrow');
+  const menu = () => doc.getElementById('lk-load');
 
-  const el = doc.createElement('div'); el.className = 'lk-album lb'; el.dataset.state = 'closed'; el.dataset.skin = 'sand';
+  const el = doc.createElement('div'); el.className = 'lk-album lb'; el.dataset.state = 'closed';
   el.innerHTML = `<div class="lb-book" role="dialog" aria-label="Album" aria-modal="false" tabindex="-1" aria-describedby="al-keys"><div class="lb-cover"></div>
-    <div class="lb-spread" id="al-pages" role="tabpanel"></div><div class="lb-ribbon" aria-hidden="true"></div>
-    <div class="lb-tabs" role="tablist" aria-orientation="vertical" aria-label="Album: places"></div>
+    <div class="lb-spread" id="al-pages" role="tabpanel"></div>
+    <div class="lb-tabs" role="tablist" aria-label="Album: places"></div>
     <button class="lb-close" type="button" data-close aria-label="close the album">×</button>
-    <span class="lb-sr" id="al-keys">Tab turns the page; the left and right arrows turn inside a place; the up and down arrows move between places; Enter opens a picture full screen; Escape closes.</span><span class="lb-sr" aria-live="polite"></span>
-    <p class="al-note" hidden></p></div>
+    <span class="lb-sr" id="al-keys">Tab turns the page; the left and right arrows turn inside a place; the up and down arrows move between places; Enter opens a picture full screen; Escape closes.</span><span class="lb-sr" aria-live="polite"></span></div>
     <div class="al-full" role="dialog" aria-label="Picture" aria-modal="true" tabindex="-1"><img class="al-img" alt="" decoding="async">
       <span class="al-count" aria-hidden="true"></span>
       <button class="al-nav prev" type="button" data-nav="-1" aria-label="previous picture">‹</button><button class="al-nav next" type="button" data-nav="1" aria-label="next picture">›</button>
       <button class="al-x" type="button" data-unfull aria-label="back to the album">×</button>
       <div class="al-geoline"><b></b><span></span></div><div class="al-pills"></div><span class="lb-sr" aria-live="polite"></span></div>`;
   doc.body.appendChild(el);
-  const bookEl = el.querySelector('.lb-book'), spread = el.querySelector('.lb-spread'), tabsEl = el.querySelector('.lb-tabs'), ribbon = el.querySelector('.lb-ribbon'),
-    live = bookEl.querySelector('[aria-live]'), note = el.querySelector('.al-note'), full = el.querySelector('.al-full'), img = full.querySelector('.al-img'),
+  const bookEl = el.querySelector('.lb-book'), spread = el.querySelector('.lb-spread'), tabsEl = el.querySelector('.lb-tabs'),
+    live = bookEl.querySelector('[aria-live]'), full = el.querySelector('.al-full'), img = full.querySelector('.al-img'),
     pills = full.querySelector('.al-pills'), geo = full.querySelector('.al-geoline'), count = full.querySelector('.al-count'), fullLive = full.querySelector('[aria-live]');
 
-  let state = 'closed', sec = 0, sp = 0, lay = null, built = null, returnFocus = null, cur = -1, lastSkin = null, timer = 0, upgrade = 0;
+  let state = 'closed', sec = 0, pg = 0, lay = null, built = null, returnFocus = null, cur = -1, timer = 0;
   const blobs = new Map();   // a file's url → its blob, once the picture has stayed on screen
 
   // ---- the pages ----
+  function safeArea() {   // the phone's notch and home bar, read once per layout from a probe
+    const p = doc.createElement('div');
+    p.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    doc.body.appendChild(p);
+    const cs = win().getComputedStyle?.(p), n = (k) => parseFloat(cs?.[k]) || 0, out = { t: n('paddingTop'), r: n('paddingRight'), b: n('paddingBottom'), l: n('paddingLeft') };
+    p.remove(); return out;
+  }
   function layout() {
     const w = win(), vw = w.innerWidth || 1280, vh = w.innerHeight || 720;
-    let mr = null;
-    try { const r = doc.querySelector('#lk-load .lk-card')?.getBoundingClientRect?.(); const up = doc.getElementById('lk-load'); if (r && r.width > 0 && r.right < vw * 0.5 && up && !up.hasAttribute('data-off')) mr = r.right; } catch { mr = null; }
-    const L = bookLayout({ vw, vh, narrow: narrow(), menuRight: mr });
-    el.style.setProperty('--s', String(L.s)); el.dataset.form = L.one ? 'one' : 'spread';
+    const L = albumLayout({ vw, vh, phone: narrow(), touch: touch(), safe: safeArea() });
+    el.style.setProperty('--s', String(L.s)); el.style.setProperty('--al-tabh', `${L.tabH}px`); el.style.setProperty('--al-foot', `${L.foot}px`); el.dataset.form = L.one ? 'one' : 'page';
     Object.assign(bookEl.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.W}px`, height: `${L.H}px` });
-    ribbon.style.left = L.one ? `${Math.round(10 * L.s)}px` : `${Math.round(L.W / 2 - 6.5 * L.s)}px`;
-    const inner = L.H - 16 * L.s, pageW = (L.one ? L.W - 16 * L.s : (L.W - 16 * L.s) / 2) - 48 * L.s, bodyH = inner - 14 * L.s - 38 * L.s - 30 * L.s - 24 * L.s;
-    const cap = 64 * L.s, gap = 10 * L.s, pw = Math.max(120, Math.min(pageW - 6, ((bodyH - gap) / ALBUM.perPage - cap - 10 * L.s) * 16 / 9));
     const changed = !lay || lay.one !== L.one || lay.W !== L.W || lay.H !== L.H;
-    lay = { ...L, bodyH, pageW, pw: Math.round(pw) };
-    el.dataset.pw = pageW < 360 ? 'narrow' : 'wide';
-    note.hidden = false;   // inside the book's frame, above the foot row
+    lay = L;
     return changed;
   }
-  function build() {
-    built = tabs.map((t) => {
-      const pages = chunk(t.stills, ALBUM.perPage);
-      return { id: t.id, name: t.name, n: t.stills.length, spreads: lay.one ? pages.map((p) => [p]) : chunk(pages, 2).map((s) => (s.length === 1 ? [s[0], []] : s)) };
-    });
-  }
-  const mountHtml = (row) => {
-    const c = captionOf(row, region);
-    return `<button class="al-mount" type="button" data-pic="${esc(row.id)}" style="--pw:${lay.pw}px"><span class="al-pic"><img src="${esc(thumbSrc(row.id))}" alt="" width="640" height="360" loading="lazy" decoding="async"></span>`
-      + `<span class="al-cap lb-hand">${esc(c.title)}</span><span class="al-geo">${esc(row.name)}</span><span class="al-geo">${esc(c.coords)}</span></button>`;
+  function build() { built = tabs.map((t) => ({ id: t.id, name: t.name, n: t.stills.length, pages: pagesOf(t.stills, lay.perPage) })); }
+  const mountHtml = (row, m) => {   // m: the slot's size and caption side from the page's plan
+    const c = captionOf(row, region), p = printPose(row.id), below = m.at === 'below';
+    const geos = `<span class="al-geo">${esc(row.name)}</span><span class="al-geo">${esc(c.coords)}</span>`;
+    return `<button class="al-mount" type="button" data-pic="${esc(row.id)}" data-at="${m.at}"${m.lean ? ` data-lean="${m.lean}"` : ''} style="--pw:${m.w}px;--cw:${m.cw ?? m.w}px;--tilt:${p.tilt}deg;--dy:${below ? 0 : p.dy}px">`
+      + `<span class="al-print"><img src="${esc(thumbSrc(row.id))}" srcset="${esc(printSrcset(row.id))}" sizes="${m.w}px" alt="" width="640" height="360" loading="lazy" decoding="async"></span>`
+      + `<span class="al-words"><span class="al-cap">${esc(c.title)}</span>${below ? `<span class="al-geos">${geos}</span>` : geos}${lay.one ? `<span class="al-note">${esc(creditLine({ boats: tabs.some((x) => x.id === 'boats') }))}</span>` : ''}</span></button>`;
   };
-  function pageHtml(list, side, first, pager, tab, last) {
-    const head = first ? `<span class="lb-script">${esc(tab.name)}</span><span class="lb-sc">${tab.n} ${tab.n === 1 ? 'picture' : 'pictures'}</span>` : '<span class="lb-sc" style="margin-left:0">continued</span>';
-    const left = side !== 'right' ? '<button class="al-cred" type="button" data-credits>Credits</button>' : '<span class="lb-kh">Tab · next page</span>';
-    return `<div class="lb-page ${side}${list.length ? '' : ' blank'}"><div class="lb-ph">${list.length ? head : ''}</div><div class="lb-body">${list.length ? `<div class="al-body">${list.map(mountHtml).join('')}</div>` : ''}</div>`
-      + `<div class="lb-foot"><span>${left}</span>${pager ?? ''}</div></div>`;
-  }
-  function spreadHtml() {
-    const t = built[sec], n = t.spreads.length, s = t.spreads[sp];
-    const pager = `<span class="lb-pg"><button class="lb-pv" type="button" data-step="-1" aria-label="previous page"${sp === 0 ? ' aria-disabled="true"' : ''}>‹</button><span>${sp + 1} of ${n}</span><button class="lb-pv" type="button" data-step="1" aria-label="next page"${sp === n - 1 ? ' aria-disabled="true"' : ''}>›</button></span>`;
-    const tab = tabs[sec];
-    if (lay.one) return pageHtml(s[0], 'one', sp === 0, pager, t);
-    return pageHtml(s[0], 'left', sp === 0, null, t) + pageHtml(s[1] ?? [], 'right', false, pager, t);
+  function pageHtml() {
+    const t = built[sec], n = t.pages.length, list = t.pages[pg], plan = lay.plans[Math.max(1, list.length)];
+    const pager = n > 1 ? `<span class="lb-pg"><button class="lb-pv" type="button" data-step="-1" aria-label="previous page"${pg === 0 ? ' aria-disabled="true"' : ''}>‹</button><span>${pg + 1} of ${n}</span><button class="lb-pv" type="button" data-step="1" aria-label="next page"${pg === n - 1 ? ' aria-disabled="true"' : ''}>›</button></span>` : '';
+    const cred = '<button class="al-cred" type="button" data-credits>Credits</button>';
+    const credit = lay.one ? `<span class="al-credit">${cred}</span>` : `<span class="al-credit">${esc(creditLine({ boats: tabs.some((x) => x.id === 'boats') }))}${cred}</span>`;
+    let k = 0;
+    const rows = plan.rows.map((r) => `<div class="al-row">${r.map((m) => (list[k] ? mountHtml(list[k++], m) : '')).join('')}</div>`).join('');
+    return `<div class="lb-page one"><div class="lb-body"><div class="al-body">${rows}</div></div><div class="lb-foot">${credit}${pager}</div></div>`;
   }
   function drawTabs() {
     tabsEl.innerHTML = tabs.map((t, i) => `<button class="lb-tab${t.id === 'dark' || t.id === 'boats' ? ' common' : ''}" type="button" role="tab" id="al-tab-${t.id}" data-tab="${t.id}" aria-controls="al-pages" aria-selected="${i === sec}" tabindex="${i === sec ? 0 : -1}"><span class="lg">${esc(t.name)}</span><span class="sh">${esc(t.short)}</span></button>`).join('');
   }
-  function fitTabs() {
-    const fits = () => { const kids = [...tabsEl.children], gap = parseFloat(getComputedStyle(tabsEl).rowGap) || 0; return kids.reduce((n, c) => n + c.scrollHeight, 0) + gap * Math.max(0, kids.length - 1) <= tabsEl.clientHeight + 1; };
-    for (const k of lay.one ? ['short', 'tight'] : ['long', 'short', 'tight']) { el.dataset.tabs = k; if (fits()) break; }
+  function fitTabs() {   // the long names when the row fits across the top edge, else the short ones
+    for (const k of ['long', 'short']) { el.dataset.tabs = k; if (tabsEl.scrollWidth <= tabsEl.clientWidth + 1) break; }
   }
   function draw(dir = 0) {
     if (!built) return;
-    sec = Math.max(0, Math.min(sec, built.length - 1)); sp = Math.max(0, Math.min(sp, built[sec].spreads.length - 1));
-    spread.innerHTML = spreadHtml();
+    sec = Math.max(0, Math.min(sec, built.length - 1)); pg = Math.max(0, Math.min(pg, built[sec].pages.length - 1));
+    spread.innerHTML = pageHtml();
     spread.setAttribute('aria-labelledby', `al-tab-${built[sec].id}`);
     for (const t of tabsEl.querySelectorAll('[data-tab]')) { const on = t.dataset.tab === built[sec].id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }
-    el.dataset.section = built[sec].id; el.dataset.spread = String(sp);
-    live.textContent = `${built[sec].name}, ${lay.one ? 'page' : 'pages'} ${sp + 1} of ${built[sec].spreads.length}`;
+    el.dataset.section = built[sec].id; el.dataset.page = String(pg);
+    live.textContent = `${built[sec].name}, page ${pg + 1} of ${built[sec].pages.length}`;
     fitTabs();
     if (dir && state !== 'closed' && !rm()) { spread.classList.remove('fade'); void spread.offsetWidth; spread.classList.add('fade'); }
   }
 
   // ---- turning ----
-  function go(si, pi, dir = 0) { sec = si; sp = pi; draw(dir); }
+  function go(si, pi, dir = 0) { sec = si; pg = pi; draw(dir); }
   function step(d) {   // Tab: through the whole book, a tab at a time
-    let si = sec, pi = sp + d;
-    if (pi >= built[si].spreads.length) { si = (si + 1) % built.length; pi = 0; } else if (pi < 0) { si = (si - 1 + built.length) % built.length; pi = built[si].spreads.length - 1; }
+    let si = sec, pi = pg + d;
+    if (pi >= built[si].pages.length) { si = (si + 1) % built.length; pi = 0; } else if (pi < 0) { si = (si - 1 + built.length) % built.length; pi = built[si].pages.length - 1; }
     go(si, pi, d);
   }
-  function stepIn(d) { const pi = sp + d; if (pi < 0 || pi >= built[sec].spreads.length) return; go(sec, pi, d); }
+  function stepIn(d) { const pi = pg + d; if (pi < 0 || pi >= built[sec].pages.length) return; go(sec, pi, d); }
   function toTab(id) { const si = tabs.findIndex((t) => t.id === id); if (si >= 0 && si !== sec) go(si, 0, si > sec ? 1 : -1); }
 
   // ---- the full-screen view ----
@@ -190,7 +309,7 @@ export function createAlbum({
   function paintFull() {
     const p = picOf(cur); if (!p) return;
     const { row } = p, c = captionOf(row, region), files = fileList(row);
-    clearTimeout(timer); clearTimeout(upgrade);
+    clearTimeout(timer);
     img.alt = c.title; img.src = fullSrc(row.id);
     const w = win();
     if (base && !prefersPhone() && (w.innerWidth * (w.devicePixelRatio || 1)) > DESKTOP.fallbackW) {   // a desktop wider than 1920 px: the 3840 file once it is fetched
@@ -213,12 +332,12 @@ export function createAlbum({
   }
   function closeFull() {
     if (!el.hasAttribute('data-full')) return;
-    clearTimeout(timer); clearTimeout(upgrade);
+    clearTimeout(timer);
     delete el.dataset.full;
     const p = picOf(cur);
     if (p) {   // the book opens where the picture is
-      const si = tabs.findIndex((t) => t.id === p.tab), k = tabs[si].stills.findIndex((r) => r.id === p.row.id), page = Math.floor(k / ALBUM.perPage);
-      go(si, lay.one ? page : Math.floor(page / 2), 0);
+      const si = tabs.findIndex((t) => t.id === p.tab), k = tabs[si].stills.findIndex((r) => r.id === p.row.id);
+      go(si, Math.floor(k / lay.perPage), 0);
       const m = spread.querySelector(`[data-pic="${p.row.id}"]`); try { m?.focus({ preventScroll: true }); } catch { /* fine */ }
     }
     cur = -1;
@@ -302,19 +421,17 @@ export function createAlbum({
     offKeys = () => { removeEventListener('keydown', onKey, true); removeEventListener('keydown', onEsc, true); offOutside(); };
   }
   let rz = 0;
-  const onResize = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (state === 'closed') { lay = null; return; } if (layout()) { const id = built[sec].id; build(); sec = Math.max(0, built.findIndex((b) => b.id === id)); sp = Math.min(sp, built[sec].spreads.length - 1); draw(0); } }); };
+  const onResize = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (state === 'closed') { lay = null; return; } if (layout()) { const id = built[sec].id; build(); sec = Math.max(0, built.findIndex((b) => b.id === id)); pg = Math.min(pg, built[sec].pages.length - 1); draw(0); } }); };
   addEventListener('resize', onResize);
 
   // ---- open, close ----
-  const skin = () => { const up = doc.getElementById('lk-load'); return up && !up.hasAttribute('data-off') && up.dataset.state !== 'gone' ? 'sand' : 'navy'; };   // sand over the menu, navy over the live lake
   function open() {
     if (isUp()) return;
-    const s = skin(); if (s !== lastSkin) { el.dataset.skin = s; lastSkin = s; }
     layout(); build(); drawTabs();
-    note.textContent = creditLine({ boats: tabs.some((t) => t.id === 'boats') });
-    sec = 0; sp = 0;
+    sec = 0; pg = 0;
     returnFocus = doc.activeElement && doc.activeElement !== doc.body && !el.contains(doc.activeElement) ? doc.activeElement : null;
     state = 'opening'; el.dataset.state = 'opening';
+    const m = menu(); if (m) m.dataset.over = 'album';   // the lake behind it, as under Setup (mapScreen.js), and the Menu card aside
     draw(0);
     onOpen?.();
     requestAnimationFrame(() => { try { bookEl.focus({ preventScroll: true }); } catch { /* an old engine */ } });
@@ -324,12 +441,13 @@ export function createAlbum({
     if (state === 'closed' || state === 'closing') return;
     delete el.dataset.full; clearTimeout(timer); cur = -1;
     state = 'closing'; el.dataset.state = 'closing';
+    const m = menu(); if (m?.dataset.over === 'album') delete m.dataset.over;
     const back = returnFocus; returnFocus = null;
     if (el.contains(doc.activeElement)) { try { if (back?.isConnected) back.focus({ preventScroll: true }); else doc.activeElement.blur(); } catch { /* fine */ } }
     onClose?.();
     setTimeout(() => { if (state === 'closing') { state = 'closed'; el.dataset.state = 'closed'; blobs.clear(); } }, 340);
   }
-  function dispose() { offKeys(); removeEventListener('resize', onResize); clearTimeout(timer); el.remove(); }
+  function dispose() { offKeys(); removeEventListener('resize', onResize); clearTimeout(timer); const m = menu(); if (m?.dataset.over === 'album') delete m.dataset.over; el.remove(); }
 
   return {
     el, open, close, dispose, toggle: () => (isUp() ? close() : open()),
