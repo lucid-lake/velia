@@ -35,9 +35,8 @@ export const LEAN_CLASS = Object.freeze({
   // safety: the bottom and the shore (src/sail/grounding.js), aground
   'sea.shoal': MUST, 'sea.rocks': MUST, 'sea.shore': MUST, 'sea.shoalAuto': MUST, 'sea.rocksAuto': MUST, 'sea.shoreAuto': MUST, 'sea.boxed': MUST, 'sea.aground': MUST,
   'sea.noKedge': MUST,
-  // the anchor and the lines refused, with what to do (v2/sim/seamanship.js; deepSpot and dragging: feat/v2-anchor-seen)
-  'sea.fast': MUST, 'sea.deep': MUST, 'sea.shallow': MUST, 'sea.tied': MUST, 'sea.ballFast': MUST, 'sea.ball': MUST, 'sea.pierFast': MUST, 'sea.pier': MUST,
-  'sea.deepSpot': MUST, 'sea.dragging': MUST,
+  // the anchor refused while tied up; dragging must be acted on
+  'sea.tied': MUST, 'sea.dragging': MUST,
   // the harbour start (docking phase 1; v2/ui/seamanship.js DOCK_NOTES): "Slow." inside the breakwaters at once, "Lines off." the
   // crew's quiet word at the cast-off, the prop walk taught once ever the first time astern
   'sea.slow': MUST, 'sea.castOff': CREW, 'sea.propWalk': TIP,
@@ -45,12 +44,13 @@ export const LEAN_CLASS = Object.freeze({
   // feat/v2-anchor-seen's other lines: "Anchor's holding." teaches once (the anchor's held phase is not a manoeuvre, so it can show);
   // "Rounding up to anchor…", "Anchor's up." and the anchorage tap's "… the mark is set." are statuses
   'sea.holding': TIP, 'sea.rounding': CHAT, 'sea.up': CHAT, 'sea.anchorage': CHAT,
-  // the control hints (v2/ui/controlHints.js, 2026-11-28): the switch to flip now, a tip that may come back (LEAN_REPEAT) as the situation returns
-  // the assisted moor (v2/sim/moorAssist.js, v2/ui/seamanship.js MOOR_NOTES): MOOR refused, with what to do, at once; the crew's word
-  // as they bring her in; her given back (something in the way, or she would not come up to it)
-  'sea.moorFar': MUST, 'sea.moorFast': MUST, 'sea.moorBlocked': MUST, 'sea.moorRace': MUST, 'sea.moorMode': MUST, 'sea.moorHeld': MUST,
-  'sea.moorBall': CREW, 'sea.moorPier': CREW, 'sea.moorStopped': MUST, 'sea.moorMiss': MUST,
-  'sea.moorHint': TIP, 'sea.pierHint': TIP, 'sea.anchorHint': TIP, 'sea.sailsHint': TIP, 'sea.engineHint': TIP,
+  // the crew on a press of MOOR or ANCHOR (v2/sim/seaCrew.js, v2/ui/seamanship.js MOOR_NOTES, ANCHOR_NOTES): a refusal or a ball named
+  // far off is the answer to the press, at once; the crew's word as they work; her given back (something in the way, her ball gone)
+  'sea.moorFar': MUST, 'sea.moorNone': MUST, 'sea.moorTaken': MUST, 'sea.moorBlocked': MUST, 'sea.moorRace': MUST, 'sea.moorMode': MUST, 'sea.moorHeld': MUST,
+  'sea.moorGo': CREW, 'sea.moorPier': CREW, 'sea.moorStopped': MUST, 'sea.moorMiss': MUST,
+  'sea.anchorDeep': MUST, 'sea.anchorShallow': MUST, 'sea.anchorRoom': MUST, 'sea.anchorSteep': MUST, 'sea.anchorMiss': MUST, 'sea.anchorGo': CREW,
+  // the control hints (v2/ui/controlHints.js): the switch to flip now, a tip that may come back (LEAN_REPEAT) as the situation returns
+  'sea.sailsHint': TIP, 'sea.engineHint': TIP,
   // a knockdown on its way (v2/main.js kdSay, v2/sim/knockdownGame.js: "Overpowered — ease the sails or reef"); once she is over the
   // row is hushed (notes only) until Start again, and the end card is its own UI, not a line
   'knock.warn': MUST,
@@ -96,7 +96,7 @@ export const LEAN_CLASS = Object.freeze({
   // first-time teaching, once ever
   first: TIP,                                                        // the first sail's intro line (v2/ui/firstSail.js)
   'hint.pull': TIP, 'hint.ease': TIP, 'hint.irons': TIP, 'hint.tack': TIP, 'hint.gybe': TIP, 'hint.heavy': TIP, 'hint.gusts': TIP, 'hint.chart': TIP,
-  'sea.motorKeys': TIP, 'sea.sailsDown': TIP, 'sea.engine': TIP, 'sea.ballNear': TIP, 'sea.dawn': TIP, 'sea.sheets': TIP,
+  'sea.motorKeys': TIP, 'sea.sailsDown': TIP, 'sea.engine': TIP, 'sea.dawn': TIP, 'sea.sheets': TIP,
   'sea.letFlyJib': TIP, 'sea.letFlyJibPlain': TIP, 'sea.letFlyBoth': TIP,
   'tip.first.nav': TIP, 'tip.first.irons': TIP,                      // the first sail's new lines (v2/ui/firstHints.js): NAV after 90 s of steering, the way out of irons
   'tip.tessie.story': TIP,                                           // her first entry ever: the legend in one line (v2/living/tessiePlayer.js)
@@ -123,7 +123,7 @@ export const COACH_HINTS = Object.freeze(['pull', 'ease', 'irons', 'heavy']);   
 // too: a why-line or a first-time line that took the row a moment before no longer holds it back 20 s (it waits out a note's 7 s)
 export const LEAN_JUMP = Object.freeze({ 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
 export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
-  ...Object.fromEntries(['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
+  ...Object.fromEntries(['sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
 // A line that arrives with no kind (the shared modules that never pass one: the bar's say, the Calm HUD's line, the logbook's find,
 // the practice marks, the kayaks' and Tessie's call-outs): its kind by its text. The few that teach or must be acted on are named;
 // every other is chatter. sail.js fills the kind in before the hint row sees the line.

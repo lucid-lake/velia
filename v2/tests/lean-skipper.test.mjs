@@ -49,7 +49,7 @@ async function rig({ flat = false, state = sailingWell(), storage = store(), bus
 }
 
 test('the table: MUST, TIP and CHAT kinds; a kind not in the table is chatter', () => {
-  for (const k of ['sea.shoal', 'sea.aground', 'sea.deep', 'sea.fast', 'knock.warn', 'refuse.plan', 'refuse.mark', 'refuse.pilot', 'race.wrongSide', 'race.ocs', 'race.penalty', 'officer.rc_wrong']) assert.equal(classOf(k), MUST, k);
+  for (const k of ['sea.shoal', 'sea.aground', 'sea.anchorDeep', 'sea.moorFar', 'knock.warn', 'refuse.plan', 'refuse.mark', 'refuse.pilot', 'race.wrongSide', 'race.ocs', 'race.penalty', 'officer.rc_wrong']) assert.equal(classOf(k), MUST, k);
   for (const k of ['first', 'hint.pull', 'hint.ease', 'hint.irons', 'tip.helm', 'tip.plan', 'tip.logbook', 'sea.motorKeys', 'cruise.look']) assert.equal(classOf(k), TIP, k);
   for (const k of ['status', 'reply', 'hint.steer', 'hint.groove', 'sea.engineOffSails', 'sea.helm', 'sea.floating', 'tessie.mark', 'cruise.stars', 'race.finish', 'moment.place', 'chat', undefined, null, 'whatever'])
     assert.equal(classOf(k), CHAT, String(k));
@@ -224,8 +224,8 @@ test('the knockdown: its warning (knock.warn) shows over a tip mid-manoeuvre; on
   assert.equal(R.hint.flash('Overpowered — ease the sails or reef', { secs: 4, kind: 'knock.warn' }), true, 'after Start again it warns again');
 });
 
-test('the anchor branch\'s kinds: deepSpot and dragging MUST, holding a tip that shows once at anchor (held is not busy), the rest chatter', async () => {
-  assert.equal(classOf('sea.deepSpot'), MUST); assert.equal(classOf('sea.dragging'), MUST); assert.equal(classOf('sea.holding'), TIP);
+test('the anchor branch\'s kinds: anchorDeep and dragging MUST, holding a tip that shows once at anchor (held is not busy), the rest chatter', async () => {
+  assert.equal(classOf('sea.anchorDeep'), MUST); assert.equal(classOf('sea.dragging'), MUST); assert.equal(classOf('sea.holding'), TIP);
   for (const k of ['sea.rounding', 'sea.up', 'sea.anchorage']) assert.equal(classOf(k), CHAT, k);
   // the busy test as v2/ui/sail.js builds it: the anchor working is busy, held is not
   const ANCHOR_WORK = new Set(['falling', 'down', 'weighing', 'up']);

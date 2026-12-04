@@ -100,7 +100,6 @@ export const THUMB_CSS = `
 .lk-thumb .b:focus-visible{outline:2px solid var(--lk-lit);outline-offset:2px}
 .lk-thumb .b svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .lk-thumb .b.lit{border-color:var(--lk-lit);color:var(--lk-lit-ink);background:linear-gradient(var(--lk-lit-fill),var(--lk-lit-fill)),var(--lk-glass-dense)}
-.lk-thumb .b.cue,.lk-thumb .pair button.cue{box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .45),0 0 10px rgb(var(--lk-amber) / .22)}
 .lk-thumb .b.go{background:linear-gradient(rgb(var(--lk-amber) / .3),rgb(var(--lk-amber) / .3)),var(--lk-glass-dense)}
 .lk-thumb .more{left:16px;bottom:192px;width:52px;height:52px}
 .lk-thumb .chip{left:78px;bottom:196px;width:104px;height:44px;font-size:15px}
@@ -155,10 +154,10 @@ html.lk-one-thumb .lk-tackb{display:none!important}
 //   state()           the boat's state; tack: tackButton.js's object; sea, eng: the seamanship and its engine
 //   assists           v2/sim/boat.js's assists (crewTrim); urlTrim: the URL's ?hand holds the trim
 //   run(id)           the dock's action (sails, anchor, binoculars, radio, reef, lines, dawn)
-//   lit: { sails, anchor, binoculars, radio, reef }, moor() → 'lines' | 'dawn' | null
+//   lit: { sails, anchor, binoculars, radio, reef }, moor() → 'dawn' | 'lines' (the Moor cell: always there, DAWN at anchor after dark)
 //   chart(), log(), view(), menu()   open the big chart, the logbook, the other view, the Menu card
 export function createThumb({ active = () => false, hidden = () => false, state = () => null, tack = null, sea = null, eng = null, assists = null, urlTrim = false,
-  run = () => {}, lit = {}, cue = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, settings = null, root = document.body } = {}) {
+  run = () => {}, lit = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, settings = null, root = document.body } = {}) {
   const H = document.documentElement;
   let el = null, on = false, shownNow = null;
   let auto = urlTrim ? !!assists?.crewTrim : true;   // decision 2: the crew trims on an upright phone unless the URL says
@@ -166,7 +165,7 @@ export function createThumb({ active = () => false, hidden = () => false, state 
   const rope = new TouchSheet();
   const g = { id: null, x0: 0, y0: 0, x: 0, y: 0, kind: null };
   let steer = 0, pull = 0, drawerOpen = false;
-  const shown = { ak: undefined, act: null, motor: undefined, chip: undefined, held: undefined, knob: NaN, rail: NaN, railLit: undefined, cue: undefined };
+  const shown = { ak: undefined, act: null, motor: undefined, chip: undefined, held: undefined, knob: NaN, rail: NaN, railLit: undefined };
   let E = null;
 
   function build() {
@@ -296,11 +295,10 @@ export function createThumb({ active = () => false, hidden = () => false, state 
     const motor = !!eng?.on, m = moor();
     const st = { sails: lit.sails?.() ? 0 : 1, anchor: lit.anchor?.() ? 1 : 0, drive: motor ? 1 : 0, trim: auto ? 0 : 1 };
     const cells = { reef: !!lit.reef?.() };   // no VHF cell (the radio speaks by itself); no binoculars on a phone (owner 2026-11-15: "binoculars is not needed for phone")
-    const key = JSON.stringify([st, cells, m, !!cue.anchor?.()]);
+    const key = JSON.stringify([st, cells, m]);
     if (!force && key === drawerKey.v) return;
     drawerKey.v = key;
-    const cq = !!cue.anchor?.() && !lit.anchor?.();
-    for (const s of E.sheet.querySelectorAll('.seg')) for (const b of s.querySelectorAll('button')) { const o = +b.dataset.v === st[s.dataset.seg]; b.classList.toggle('on', o); b.classList.toggle('cue', cq && s.dataset.seg === 'anchor' && b.dataset.v === '1'); b.setAttribute('aria-pressed', String(o)); }
+    for (const s of E.sheet.querySelectorAll('.seg')) for (const b of s.querySelectorAll('button')) { const o = +b.dataset.v === st[s.dataset.seg]; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); }
     for (const [id, o] of Object.entries(cells)) { const c = E.sheet.querySelector(`.dc[data-id=${id}]`); c.classList.toggle('on', o); c.setAttribute('aria-pressed', String(o)); }
     const mc = E.sheet.querySelector('.dc[data-id=moor]');
     mc.setAttribute('aria-disabled', String(!m)); mc.querySelector('span').textContent = m === 'dawn' ? 'Dawn' : 'Moor';
@@ -338,9 +336,6 @@ export function createThumb({ active = () => false, hidden = () => false, state 
       if (pull) hands.pull = Math.max(-1, Math.min(1, (hands.pull ?? 0) + pull));
     }
     const motor = !!eng?.on;
-    // the anchorage cue: More glows faintly while she is inside an anchorage or by a free ball (the anchor is in its sheet)
-    const cq = !!cue.anchor?.() && !lit.anchor?.();
-    if (cq !== shown.cue) { shown.cue = cq; E.more.classList.toggle('cue', cq); if (drawerOpen) drawerFrame(true); }
     // the arc's knob: the boat's rudder
     const deg = Math.round(arcDeg(s?.rudderAngle ?? 0) * 4) / 4;
     if (deg !== shown.knob) { shown.knob = deg; E.kn.setAttribute('transform', `rotate(${deg} ${ARC.cx} ${ARC.cy})`); }

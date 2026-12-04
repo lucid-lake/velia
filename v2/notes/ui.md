@@ -121,24 +121,24 @@ layer's `key` anchor stands a little above it and the throttle column's own rect
 cream gap between two switches): SAILS · MOOR · ANCHOR · REEF in one black recess `[1.01, 2.29]` m: the three toggles at one pitch (0.28 m: 1.19,
 1.47, 1.75; about 40 px apart at 1280 × 720), REEF's rotary at 2.12 with its ring of glyphs tightened to 0.13 m (`COCKPIT.reefRing`) so its A
 stands off ANCHOR's placard by the same clear space the placards keep between them, the same margin at both ends, the toggles at one
-height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row, and the M key: down, the assisted moor, `sim/moorAssist.js`: slow and within
-25 m of a free ball (the Boat Camp's and the moored fleet's empty ones) or a pier, the crew brings her in on the engine and the helm and the
-tackle picks up the pennant or makes the lines fast (`MOOR_V2`: 6 m hook; `DOCK_V2`: 3 m lines); a hand on the helm or the lever stops
-them; else the skipper's reason, "Get closer to a ball or a pier", "Too fast to pick up"; up, let go, or cast off in the slip; its lamp
-glows while it would work, lit while she is made fast or coming in; a phone's flat controls show a Moor pill left of "⋯" only then), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
+height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kind (the dock's `moor` row, and the M key: down, the crew's look round on the press, `sim/seaCrew.js`, and
+the assisted moor, `sim/moorAssist.js`: a free ball in sight within 60 m or a pier within 25 m, at any speed, the crew slows her and brings
+her in on the engine and the helm and the tackle picks up the pennant or makes the lines fast (`MOOR_V2`: 6 m hook; `DOCK_V2`: 3 m lines);
+a hand on the helm or the lever stops them; farther, the skipper names the nearest free ball, or "No free ball in sight"; up, let go, or
+cast off in the slip; no lamp asks for it, lit while she is made fast and glowing while the crew brings her in; a phone's flat controls
+always show a Moor pill left of "⋯", as the anchor's control), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
 cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the
 seamanship and says which switch is wanted and when the skipper's line should name it. **The hinted switch glows so it is seen at 1×:**
 its lamp wears the cue material, which breathes between `CUE_GLOW` and the lit lamp's full amber at 1 Hz (a raised cosine; under Reduce
 Motion a steady 0.85), and its placard word glows the lamp's amber with it (the day map's cream letters lit in `HINT_INK`, `HINT_WORD` × the pulse; the
-engine's button ring the same); it clears when the hint does (`render/cockpit/rig.js`). The line comes once per situation after 1.5 s of it holding, with a 90 s cooldown before the same situation
-says it again, never in a race or while a pilot drives: a free ball within 40 m "A mooring ball is in reach — flip MOOR"; a pier within
-15 m under 1.5 m/s "Alongside — flip MOOR to tie up"; inside a charted anchorage "Good spot to anchor — flip ANCHOR"; the sails down and
+engine's button ring the same); it clears when the hint does (`render/cockpit/rig.js`). The line comes once per situation after its wait, with a 90 s cooldown before the same situation
+says it again, never in a race or while a pilot drives, nor within 15 m of a pier (ANCHOR and MOOR have none: they are always pressable
+and the crew looks round on the press, so nothing scans for balls or anchorages while she sails): the sails down and
 out of the harbour basin for 8 s "Clear of the harbour — flip SAILS to hoist"; drifting under 0.4 m/s with the sails down and no engine
 for 12 s "No way on — start the engine on the lever, or flip SAILS" (SAILS and the engine's ring glow). The lines are text only (no
-clips), classed TIP with a LEAN_REPEAT row (60 s, 8 a session). The anchorage cue on the cockpit's ANCHOR lamp is the charted spot
-alone now; a ball near is MOOR's. The bakes carry one more placard word (MOOR: a day and a night texture, about 16 KB gzipped):
+clips), classed TIP with a LEAN_REPEAT row (60 s, 8 a session). The bakes carry one more placard word (MOOR: a day and a night texture, about 16 KB gzipped):
 desktop 58,261 tris, gz 1,244,894 B (`v2/tests/cockpit-asset.test.mjs` GZ_MAX 1,250,000); the pill table (`ui/controlTips.js`) names the
 MOOR switch and the engine button. Brief: research 108 (private). `tools/v2-cockpit-bake.mjs` re-bakes the three assets.
 **#46 (2026-11-14):** the night words switch on: v2/ui/sail.js runs v1's theme (`src/ui/theme.js`, since M5e) on the running

@@ -156,8 +156,12 @@ try {
     await page.evaluate(() => { const sea = window.__velia.sea, say = sea.hooks.say; window.__seaSaid = []; sea.hooks.say = (id, k, d) => { window.__seaSaid.push(id); return say(id, k, d); }; });
     await tap((await rowBtn('anchor', 1)).slice(0, 2));
     check((await page.evaluate(() => window.__runs.filter((x) => x === 'anchor').length)) === 1, `${name}: Anchor down runs the anchor`);
+    await page.waitForFunction(() => window.__seaSaid.length || window.__velia.sea.stopping || window.__velia.sea.state.mode === 'anchor', null, { timeout: 5000 }).catch(() => {});   // the first press loads the crew's module
     const an = await page.evaluate(() => ({ stopping: !!window.__velia.sea.stopping, mode: window.__velia.sea.state.mode, why: window.__velia.sea.state.why, said: window.__seaSaid, lever: window.__velia.sea.engine.lever, depth: window.__velia.sea.state.depth }));
-    check(an.stopping || an.mode === 'anchor' || an.said.some((id) => ['rounding', 'deep', 'deepSpot', 'shallow'].includes(id)), `${name}: the anchor acts on the finger's tap: the crew stops her or it goes (${JSON.stringify(an)})`);
+    check(an.stopping || an.mode === 'anchor' || an.said.some((id) => ['rounding', 'anchorGo', 'anchorDeep', 'anchorShallow', 'anchorRoom', 'anchorSteep'].includes(id)), `${name}: the anchor acts on the finger's tap: the crew looks at the bottom, then stops her, lets go or says why (${JSON.stringify(an)})`);
+    // MOOR: always on the flat controls in Sail, as the anchor's control (the crew looks round on the press)
+    const mo = await page.evaluate(() => { const b = window.__velia.m4.ui.flat.el.querySelector('.moor'), r = b.getBoundingClientRect(); return { shown: getComputedStyle(b).display !== 'none', w: r.width, h: r.height }; });
+    check(mo.shown && mo.w >= 44 && mo.h >= 44, `${name}: the Moor pill is always there (${JSON.stringify(mo)})`);
     await tap((await rowBtn('engine', 1)).slice(0, 2)); await wait(600);
     await tap([L.w / 2, L.h - 12]);   // a tap outside closes the drawer
     check(!(await F()).drawer, `${name}: a tap outside closes the drawer`);

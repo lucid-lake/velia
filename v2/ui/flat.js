@@ -114,7 +114,7 @@ export function flatLayout({ w, h, inset = {}, capTop = 62, split = false, mode 
   // Recentre (owner, 2026-11-17): a round button like "⋯", mirrored on the left edge under the chart dial. It stays FLAT.moreClear past the left thumb zone (FLAT.guard past the steer ring) and steps beside the dial when
   // the ring is too near, and always in a race (the line readout and the Helper sit under the dial there)
   L.recentre = { x: pl.x + 22, y: dials.chart.y + d + g + 22, r: 22 };
-  // MOOR: a pill left of "⋯" on its row, shown only by a free ball or a pier (and while moored, alongside or coming in)
+  // MOOR: a pill left of "⋯" on its row, always there outside a race (lit while moored, alongside or coming in)
   L.moor = { x: Math.round(more.x - 22 - 8 - FLAT.moorW), y: Math.round(more.y - 22), w: FLAT.moorW, h: 44 };
   if (mode === 'race' || Math.hypot(pl.x - L.recentre.x, pl.y - L.recentre.y) - steer.r1 - 22 < FLAT.guard + FLAT.moreClear) L.recentre = { x: dials.chart.x + d + g + 22, y: dials.chart.y + Math.round(d / 2), r: 22 };
   const rows = 4, dh = 12 + 30 + rows * 44 + (rows - 1) * 8 + 16;
@@ -274,7 +274,6 @@ div.lk-flat .eng text{fill:var(--fl-ink);font:var(--fl-font);letter-spacing:var(
 div.lk-flat .more,div.lk-flat .rc{z-index:2;border-radius:50%;width:44px;height:44px}
 div.lk-flat .moor{z-index:2;padding:0 14px}
 div.lk-flat .moor.lit{color:var(--fl-amber);border-color:rgb(var(--lk-amber) / .55);background:linear-gradient(rgb(var(--lk-amber) / .2),rgb(var(--lk-amber) / .2)),var(--fl-glass);box-shadow:var(--fl-shadow),0 0 14px rgb(var(--lk-amber) / .3)}
-div.lk-flat .moor.cue{box-shadow:var(--fl-shadow),inset 0 0 0 var(--lk-line) rgb(var(--lk-amber) / .45),0 0 10px rgb(var(--lk-amber) / .22)}
 div.lk-flat .eng g{transition:opacity var(--fl-fade,.3s) ease}
 div.lk-flat .side.r g.tg{opacity:0}
 div.lk-flat .side.r.motor g.sg{opacity:0}
@@ -331,7 +330,6 @@ div.lk-flat .pair{display:flex;border-radius:22px;overflow:hidden;flex:none;box-
 div.lk-flat .pair button{all:unset;box-sizing:border-box;min-width:56px;padding:0 12px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fl-ink);
   -webkit-tap-highlight-color:transparent;touch-action:none;font:var(--fl-font)}
 div.lk-flat .pair button+button{box-shadow:inset var(--lk-line) 0 0 rgb(var(--lk-cream) / .14)}
-div.lk-flat .b.more.cue,div.lk-flat .pair button.cue{box-shadow:inset 0 0 0 var(--lk-line) rgb(var(--lk-amber) / .45),0 0 10px rgb(var(--lk-amber) / .22)}
 div.lk-flat .pair button.on{color:var(--fl-amber);background:rgb(var(--lk-amber) / .14);box-shadow:inset 0 0 0 var(--lk-line) rgb(var(--lk-amber) / .7)}
 div.lk-flat .act{all:unset;box-sizing:border-box;height:44px;padding:0 16px;border-radius:22px;box-shadow:inset 0 0 0 var(--lk-line) var(--fl-edge);display:flex;align-items:center;gap:8px;cursor:pointer;touch-action:none}
 div.lk-flat .pro .grid{display:grid;grid-template-columns:auto 1fr;column-gap:16px}
@@ -384,8 +382,8 @@ html.lk-flat #rg .pick .h{display:none}
 //   chart()          open the big chart; takeHelm(): Cruise's hand-over; canvas: the page's canvas (the fingers on the water)
 //   warn()           the knockdown's warning is up (K2: the sheet ring pulses amber; v2/sim/knockdownGame.js)
 export function createFlat({ active = () => false, hidden = () => false, mode = () => 'sail', race = () => null, state = () => null, B = null, views = null,
-  tack = null, assist = null, pilot = null, sea = null, eng = null, run = () => {}, lit = {}, cue = {}, pro = null, ctl = {}, chart = () => {}, takeHelm = () => {}, canvas = null, onUse = () => {}, warn = () => false,
-  moor = null,   // { shown(), lit(), cue(), press() }: the MOOR pill (v2/ui/sail.js: the assisted moor's offer, v2/sim/moorAssist.js)
+  tack = null, assist = null, pilot = null, sea = null, eng = null, run = () => {}, lit = {}, pro = null, ctl = {}, chart = () => {}, takeHelm = () => {}, canvas = null, onUse = () => {}, warn = () => false,
+  moor = null,   // { lit(), press() }: the MOOR pill, always there outside a race (v2/ui/sail.js; the crew looks round on the press: v2/sim/seaCrew.js)
   root = document.body } = {}) {
   const H = document.documentElement;
   let el = null, E = null, on = false, shownNow = null, L = null, layKey = '', t = 0;
@@ -541,13 +539,12 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     const st = { sails: lit.sails?.() ? 0 : 1, engine: eng?.on ? 1 : 0, anchor: lit.anchor?.() ? 1 : 0, pro: pro?.on() ? 1 : 0, reef: Math.max(0, ['A', 0, 1, 2].indexOf(B?.reefSel ?? 0)),   // the selector's stop: A · 0 · 1 · 2 (ui/autoReef.js)
        sheets: split ? 1 : 0, crew: B?.assists?.crewTrim ? 1 : 0 };
     const sl = SLIDERS.map((s) => { const v = ctl[s.key] ?? (s.key === 'backstay' ? state()?.backstay ?? 0 : 0); return Math.round(clamp((v - s.lo) / (s.hi - s.lo), 0, 1) * 100); });
-    const anc = !raceOn && !!cue.anchor?.() && !lit.anchor?.();
-    const key = JSON.stringify([st, sl, raceOn, anc]);
+    const key = JSON.stringify([st, sl, raceOn]);
     if (!force && key === sheetKey) return;
     sheetKey = key;
     E.pro.hidden = !st.pro;
     el.querySelector('.row[data-row=anchor]').hidden = raceOn; el.querySelector('.row[data-row=restart]').hidden = !raceOn;
-    for (const r of el.querySelectorAll('.row[data-row]')) for (const b of r.querySelectorAll('.pair button')) { const o = +b.dataset.v === st[r.dataset.row]; cls(b, 'on', o); cls(b, 'cue', anc && r.dataset.row === 'anchor' && b.dataset.v === '1'); b.setAttribute('aria-pressed', String(o)); }
+    for (const r of el.querySelectorAll('.row[data-row]')) for (const b of r.querySelectorAll('.pair button')) { const o = +b.dataset.v === st[r.dataset.row]; cls(b, 'on', o); b.setAttribute('aria-pressed', String(o)); }
     el.querySelectorAll('.row[data-sl]').forEach((r, i) => { const n = r.querySelector('.sl'); n.querySelector('.kb').style.left = `calc(15px + (100% - 30px) * ${sl[i] / 100})`; n.setAttribute('aria-valuenow', String(sl[i])); });
   }
 
@@ -753,12 +750,9 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       if (!ctrls) setDrawer(false);
     }
     if (motor !== shown.motor) { shown.motor = motor; cls(E.sr, 'motor', motor); E.sheetRing.setAttribute('aria-label', motor ? 'throttle: drag up for ahead, down for astern; N in the middle; tap an end for a notch' : `${split ? 'main sheet' : 'sheets'}: drag up to pull in, down to ease; tap an end for a step`); E.sheetRing.setAttribute('aria-valuemin', motor ? '-1' : '0'); E.sheetRing.setAttribute('aria-valuemax', motor ? '1' : '100'); cls(E.tack, 'gone', motor); cls(E.stop, 'gone', !motor); E.tack.setAttribute('aria-hidden', String(motor)); E.stop.setAttribute('aria-hidden', String(!motor)); }
-    // the anchorage cue: More glows faintly inside an anchorage or by a free ball (the anchor is in its drawer)
-    const anc = ctrls && m === 'sail' && !!cue.anchor?.() && !lit.anchor?.();
-    if (anc !== shown.anc) { shown.anc = anc; cls(E.more, 'cue', anc); if (drawerOpen) paintSheets(true); }
-    // MOOR: only by a free ball or a pier (and while moored, alongside or coming in); lit while made fast or coming in, a faint glow when it would work
-    const mo = ctrls && m !== 'race' && !!moor?.shown?.(), mk = mo ? `${!!moor.lit?.()}|${!!moor.cue?.()}` : '';
-    if (mk !== shown.moor) { shown.moor = mk; E.moor.style.display = mo ? '' : 'none'; if (mo) { cls(E.moor, 'lit', !!moor.lit?.()); cls(E.moor, 'cue', !moor.lit?.() && !!moor.cue?.()); E.moor.setAttribute('aria-pressed', String(!!moor.lit?.())); } }
+    // MOOR: always there outside a race; lit while made fast or coming in
+    const mo = ctrls && m !== 'race' && !!moor, mk = mo ? String(!!moor.lit?.()) : '';
+    if (mk !== shown.moor) { shown.moor = mk; E.moor.style.display = mo ? '' : 'none'; if (mo) { cls(E.moor, 'lit', !!moor.lit?.()); E.moor.setAttribute('aria-pressed', String(!!moor.lit?.())); } }
     if (!s) return;
     cls(E.sr, 'warn', ctrls && !motor && !!warn());   // K2: the knockdown's warning: the sheet ring pulses amber (ease the sails)
     if (ctrls) {

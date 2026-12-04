@@ -269,8 +269,11 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
   }
 
   // ---- the mooring ----
+  // balls: a list, or a registry that answers nearest(x, z) from the cells round the bow (v2/sim/ballRegistry.js: the lake's balls by place)
   function nearestBall(s) {
-    const [bx, bz] = bow(s); let best = null, bd = Infinity;
+    const [bx, bz] = bow(s);
+    if (balls.nearest) return balls.nearest(bx, bz);
+    let best = null, bd = Infinity;
     for (const b of balls) { if (b.boat) continue; const d = Math.hypot(b.x - bx, b.z - bz); if (d < bd) { bd = d; best = b; } }
     return best ? { ball: best, d: bd } : null;
   }
