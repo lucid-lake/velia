@@ -99,6 +99,8 @@ export function edgeCursor(dir) {
 // two keys a diagonal at the same speed; it stops on the key's release, Esc, the window's blur or the map closing (clear()).
 // Pure, no DOM: createKeyPan().down(code) / up(code) / clear(), step(dt, { on }) → { vx, vy, dir } in px/s (the content moves the other way).
 export const KEY_PAN = Object.freeze({ KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] });
+// + and − zoom the map a step (in, out), on the same map layer as the pan keys: they work the moment the map is open, no click on it first
+export const KEY_ZOOM = Object.freeze({ Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1 });
 export function createKeyPan({ rampS = EDGE.rampS, maxPxS = EDGE.maxPxS, minFrac = EDGE.minFrac } = {}) {
   const held = new Set();
   let t = 0;
@@ -121,33 +123,40 @@ export function createKeyPan({ rampS = EDGE.rampS, maxPxS = EDGE.maxPxS, minFrac
   };
 }
 // the window's capture-phase handlers for a key pan (one key map a screen): while on(), a pan key goes to the map alone (its default and
-// every later listener stopped: the boat's helm and sheets, Tessie's swim); a key typed into a field, a chord (Ctrl, Cmd, Alt) and every
-// other key pass; a release always passes (a key held before the map opened lets go honestly); Esc stops the pan
-export function keyPanHandlers(pan, on, { moved = null } = {}) {
+// every later listener stopped: the boat's helm and sheets, Tessie's swim), and with zoom(dir) + − zoom it (KEY_ZOOM); a key typed into a
+// field, a chord (Ctrl, Cmd, Alt) and every other key pass; a release always passes (a key held before the map opened lets go honestly);
+// Esc stops the pan
+export function keyPanHandlers(pan, on, { moved = null, zoom = null } = {}) {
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') || !!e.target?.isContentEditable || !!e.target?.closest?.('[role=radiogroup]');   // a radiogroup (the layers switch) keeps its own arrows
   // wants(e): this key is the map's: a pan key while the map is on, and the release of one held, so no release is swallowed and no key sticks
-  const wants = (e) => e.type === 'keyup' ? pan.held.includes(e.code) : !!KEY_PAN[e.code] && on() && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e);
+  const mine = (code) => !!KEY_PAN[code] || (!!zoom && !!KEY_ZOOM[code]);
+  const wants = (e) => e.type === 'keyup' ? pan.held.includes(e.code) : mine(e.code) && on() && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e);
   return {
     wants,
     down(e) {
       if (e.code === 'Escape') { pan.clear(); return; }
-      if (!on() || e.ctrlKey || e.metaKey || e.altKey || typing(e) || !pan.down(e.code)) return;
+      if (!on() || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+      if (zoom && KEY_ZOOM[e.code]) { e.preventDefault(); e.stopImmediatePropagation(); zoom(KEY_ZOOM[e.code]); moved?.(); return; }
+      if (!pan.down(e.code)) return;
       e.preventDefault(); e.stopImmediatePropagation(); moved?.();
     },
     up(e) { pan.up(e.code); },
   };
 }
 // the map's keys on the page: with the page's focus stack (src/ui/focusStack.js) a 'map' layer, present while on(): it declares
-// W A S D and the arrows; own(t) (the map element) keeps the keys it does not declare (its Tab walk, Enter, + −); ctl.onEsc, when
-// set, takes Esc first (the map's own card or popover). A layer above it (the book) takes these keys instead. Without a stack: the
+// W A S D, the arrows and (with zoom) + −; own(t) (the map element) keeps the keys it does not declare (its Tab walk, Enter); ctl.onEsc,
+// when set, takes Esc first (the map's own card or popover). A layer above it (the book) takes these keys instead. Without a stack: the
 // window's capture listeners above. → { wants(e), detach(), onEsc }
-export function attachKeyPan(pan, on, { moved = null, focus = null, own = null, win = globalThis } = {}) {
-  const h = keyPanHandlers(pan, on, { moved });
+export function attachKeyPan(pan, on, { moved = null, focus = null, own = null, win = globalThis, zoom = null } = {}) {
+  const h = keyPanHandlers(pan, on, { moved, zoom });
   const ctl = { wants: h.wants, onEsc: null, detach: null };
   if (focus) {
     const layer = focus.add({
-      id: 'map', active: on, keys: Object.keys(KEY_PAN),
-      onKey: (e) => { if (!pan.down(e.code)) return false; e.preventDefault?.(); moved?.(); },
+      id: 'map', active: on, keys: [...Object.keys(KEY_PAN), ...(zoom ? Object.keys(KEY_ZOOM) : [])],
+      onKey: (e) => {
+        if (zoom && KEY_ZOOM[e.code]) { e.preventDefault?.(); zoom(KEY_ZOOM[e.code]); moved?.(); return; }
+        if (!pan.down(e.code)) return false; e.preventDefault?.(); moved?.();
+      },
       onKeyUp: (e) => pan.up(e.code), release: () => pan.clear(),
       onEsc: () => !!ctl.onEsc?.(),
       ownTarget: own,

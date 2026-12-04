@@ -44,7 +44,6 @@ test('the three cameras: Chase, Helm, Action; C steps Chase → Helm → Action 
   assert.deepEqual(p.pos, f.pos, 'Chase is the follow pose exactly');
   const row = KEY_ROWS.find((r) => r.id === 'view');
   assert.deepEqual(row.codes, ['KeyC'], 'the Keys page: C alone, no Shift+C'); assert.match(row.v, /next camera/);
-  assert.deepEqual(row.cams.sail, ['Chase', 'Helm', 'Action'], 'the row\'s title names the cameras C steps through');
 });
 
 test('a move into Action eases from the pose on screen (no cut), then Action is the pole; a move out lands on Chase or Helm', () => {

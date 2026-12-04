@@ -132,16 +132,17 @@ test('a tablet: a mouse-like click on the canvas never bites (its own Bite butto
   } finally { cleanup(); }
 });
 
-test('the Keys page and her legend: bite is Space or click, no F', () => {
+test('the Keys page and her legend: bite is Space (the click in words), no F', () => {
   const row = KEY_TESSIE.rows.find((r) => r.id === 't-bite');
-  assert.deepEqual(row.k, ['Space', 'click']);
+  assert.deepEqual(row.k, ['Space']); assert.match(row.g, /click on the water/, 'the click in the row\'s quiet line');
   assert.deepEqual(row.codes, ['Space']);
   const html = keysPageHtml({ tessie: true });
   const m = html.match(/<div class="kr2" data-row="t-bite"[^>]*>(.*?)<\/div>/);
   assert.ok(m, 'the t-bite row');
   const caps = [...m[1].matchAll(/data-k="([^"]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(caps, ['Space', 'click'], 'the row shows Space and click only');
+  assert.deepEqual(caps, ['Space'], 'the row\'s cap is Space; the click is its quiet line');
+  assert.match(m[1], /class="kg">or a left click on the water</);
   const bite = helpModel(['base', 'tessie'], { played: true }).rows.find((r) => r.id === 't-bite');
-  assert.deepEqual(bite.caps, ['SPC', 'click'], 'the keys panel: SPC or click');
+  assert.deepEqual(bite.caps, ['SPC'], 'the keys panel: SPC (a click is never drawn as a key cap)');
   assert.ok(!bite.codes.includes('KeyF'));
 });

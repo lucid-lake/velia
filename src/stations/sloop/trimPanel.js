@@ -61,13 +61,13 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.lk-tp{transition:opacity .2s;transform:none}}
 `;
 
-export function createTrimPanel({ get = () => ({}), set = () => {}, wing = () => {}, vhf = () => true, onVhf = () => {}, shown = () => false, onUse = () => {}, root = document.body, step = STEP } = {}) {   // step: a click, a scroll notch or a key (v2: 0.2)
+export function createTrimPanel({ get = () => ({}), set = () => {}, wing = () => {}, vhf = () => true, onVhf = () => {}, shown = () => false, onUse = () => {}, root = document.body, step = STEP, wingKey = 'G' } = {}) {   // step: a click, a scroll notch or a key (v2: 0.2); wingKey: the wing switch's key ('' on v2: no G)
   if (!document.getElementById('lk-tp-css')) { const st = document.createElement('style'); st.id = 'lk-tp-css'; st.textContent = CSS; document.head.appendChild(st); }
   const el = document.createElement('div'); el.className = 'lk-tp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'pro trim');
   const rows = vhf === null ? TRIM.filter((t) => t.kind !== 'push') : TRIM;   // vhf: null (v2): no VHF switch (the radio speaks by itself)
   el.innerHTML = rows.map((t) => `<div class="c" data-id="${t.id}"><span class="w">${t.word}</span>`
     + (t.kind === 'push' ? `<button type="button" class="pb" aria-pressed="true" aria-label="VHF radio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8.5" width="8.5" height="13" rx="2"/><path d="M12.2 8.5V2.8M8 11.5H6.6v4H8"/><rect x="10" y="11" width="4.4" height="3" rx=".6"/></svg></button>`
-    : t.kind === 'toggle' ? `<span class="tg" role="switch" tabindex="0" aria-label="wing on wing (G)"></span>`
+    : t.kind === 'toggle' ? `<span class="tg" role="switch" tabindex="0" aria-label="wing on wing${wingKey ? ` (${wingKey})` : ''}"></span>`
       : `<span class="${t.kind === 'track' ? 'tk' : 'kn'}" role="slider" tabindex="0" aria-label="${t.word.toLowerCase()}">${t.kind === 'knob' ? '<i></i>' : ''}</span><span class="ends"><button type="button" data-d="-1">${t.ends[0]}</button><button type="button" data-d="1">${t.ends[1]}</button></span>`)
     + '</div>').join('');
   // the order on the grid: TRAVELLER TWIST WING / JIB LEAD BACKSTAY

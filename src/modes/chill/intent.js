@@ -12,7 +12,7 @@ export const INTENT = { stick: 0.4, trigger: 0.3, dragPx: 6 };
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab']);
 
 // 'intent' | 'passenger' | 'none' for a keydown-like { code, key, shiftKey, ctrlKey, metaKey, altKey }
-// lean: v2's lean key set (src/sail/keys.js LEAN_OFF: L O M ` G K U N do nothing)
+// lean: v2's lean key set (src/sail/keys.js LEAN_OFF: L O ` G K U 0 do nothing; LEAN_INTENT: N M take the helm)
 export function keyClass(e, lean = false) {
   if (!e || e.ctrlKey || e.metaKey || e.altKey || MODIFIERS.has(e.key)) return 'none';
   return cruiseKind(e.code, !!e.shiftKey, lean);

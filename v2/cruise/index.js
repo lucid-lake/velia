@@ -13,6 +13,7 @@
 // Live pages mount the passenger's UI once Sail's UI is up (its services: the Calm HUD, the menu, the chart, the logbook, the
 // captain's tools); a capture has none (C.settle(): v1's settleCapture).
 import { saveMute } from '../ui/settingsStore.js';   // Conditions' mute is saved
+import { barCap } from '../ui/keyMap.js';
 import { createCruiseVoyage, NO_TRAFFIC } from './voyage.js';
 import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: no look at her bow
 import { lakeOf, loadTops } from './world.js';
@@ -193,6 +194,8 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       windPick: windApi, locker, weatherMenu: u.weather ?? null, clockMenu: u.dayClock?.menu ?? null,
       hidden: () => !on || loadingUp() || pageUp(),
       music: () => music.player(), titles: false,
+      keyCap: barCap('cruise'),   // a label names a key only where Cruise binds it (no ` or L on v2)
+      sound: pageMusic?.core ? { toggle: () => saveMute(pageMusic.core.toggleMute()) } : null,   // the Music menu's mute: the sound itself (M moors the boat on v2)
     });
     view0.el.classList.add('cruisecam');
     // the top bar (owner, 2026-11-15): Menu · Full │ Chart │ Boat ▾ (the camera on screen) │ Conditions by default, Take the helm and the Locker parked
@@ -227,10 +230,10 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       if (!on) return;
       begin();
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) return;
-      const k = keyClass(e, true);   // the lean key set: L O M ` G K U do nothing here
+      const k = keyClass(e, true);   // the lean key set: L O ` G K U 0 do nothing here; N and M take the helm
       if (k === 'intent') { takeHelm({ key: e }); return; }   // steering hands over directly (the key acts in Sail: main.js's keys hold it)
       if (!e.ctrlKey && !e.metaKey && !e.altKey) u.services.get('calm')?.wake?.('bar');
-      if (k !== 'passenger') return;
+      if (k !== 'passenger' || e.shiftKey) return;   // Shift is the trims' chord alone
       if (e.code === 'KeyC' && !e.repeat) V.choose(nextCamera(V.choice, 1));
       else if (e.code === 'KeyP' && !e.repeat && shot.on) photo();
       else if (e.code === 'BracketRight' && !e.repeat) music.next();

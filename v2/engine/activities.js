@@ -8,7 +8,7 @@
 //   feature   a src/core/features.js policy name, or null (every device). Off: the row is not listed and its chunk never fetched
 //   chunk     () → the activity's chunk (a dynamic import); null for Sail
 //   played    the played seam's id while it is active (engine/player.js: 'boat' is the boat)
-//   keys      the number keys 1–5 without T held: { Digit1: action id, … } (the activity's own; T is the switch's alone)
+//   keys      the number keys 1–5 without T held: { Digit1: action id, … } (the activity's own; T is the switch's alone; Sail has none)
 //   dials     the two top-corner dials (ui/activityDials.js): { left, right } words of what each shows
 //   chart     the chart's lens for it (the chart reads lensOf(id))
 //   modes     the mode-table rows it runs (sub-modes); under: the mode that runs under it
@@ -16,7 +16,6 @@
 //   home      true: the activity a page starts in and a race returns to
 const ROWS = [
   { id: 'sail', label: 'Sail', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
-    keys: { Digit1: 'close', Digit2: 'beam', Digit3: 'broad', Digit4: 'heaveTo', Digit5: 'holdAngle' },   // the points of sail (ui/sailPoints.js)
     dials: { left: 'chart', right: 'coach' }, chart: 'sail', modes: ['sail', 'cruise', 'regatta'], pipes: [], home: true },
   { id: 'tessie', label: 'Tessie', sub: 'the lake monster', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
@@ -58,5 +57,3 @@ export const activityOf = (modeId) => ACTS.find((r) => r.modes.includes(modeId))
 export const listed = (feature) => ACTS.filter((r) => r.feature == null || !!feature?.(r.feature)?.on);
 // the chart's lens for an activity (an unknown id: Sail's)
 export const lensOf = (id) => (activityRow(id) ?? homeActivity()).chart;
-// what a number key does in an activity without T held (null: nothing)
-export const numberAction = (id, code) => activityRow(id)?.keys?.[code] ?? null;

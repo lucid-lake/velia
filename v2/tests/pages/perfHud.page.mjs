@@ -87,9 +87,10 @@ try {
     check(/^\d+$/.test(val('FPS')) && /^\d+\.\d ms$/.test(val('Frame')) && /^L\d · \d\.\d\d×$/.test(val('Quality')) && /^\d+$/.test(val('Draws')) && /^[\d.]+[kM]?$/.test(val('Triangles')) && /^\d+ MB$/.test(val('Memory')) && val('Device').length > 2
       && (!lines.some((l) => l[0] === 'GPU time') || /^\d+\.\d ms$/.test(val('GPU time'))), `the readings: ${JSON.stringify(lines.map((l) => l[1]))}`);
     const look = await page.evaluate(() => { const K = window.__velia.m4.ui.keyHelp.statsEl, dt = K.querySelector('dt'), kb = K.querySelector('kbd'), r = [...K.querySelectorAll('dt')].map((e) => e.getBoundingClientRect().height);
-      const cs = (e) => getComputedStyle(e); return { fs: parseFloat(cs(dt).fontSize), tt: cs(dt).textTransform, num: cs(kb).fontVariantNumeric, border: cs(kb).borderTopStyle, rows: r, widths: [...K.querySelectorAll('kbd')].map((k) => Math.round(k.getBoundingClientRect().width)) }; });
-    check(look.fs >= 15 && look.tt === 'uppercase' && /tabular-nums/.test(look.num) && look.border === 'solid' && look.rows.every((h) => h === 36) && new Set(look.widths).size === 1,
-      `rows like the keys panel's: 15 px uppercase labels, 36 px rows, the values in caps of one width, tabular (${JSON.stringify(look)})`);
+      const pitch = parseFloat(getComputedStyle(window.__velia.m4.ui.keyHelp.el).getPropertyValue('--lk-help-row')) || 36;
+      const cs = (e) => getComputedStyle(e); return { fs: parseFloat(cs(dt).fontSize), tt: cs(dt).textTransform, num: cs(kb).fontVariantNumeric, border: cs(kb).borderTopStyle, rows: r, pitch, widths: [...K.querySelectorAll('kbd')].map((k) => Math.round(k.getBoundingClientRect().width)) }; });
+    check(look.fs >= 15 && look.tt === 'uppercase' && /tabular-nums/.test(look.num) && look.border === 'solid' && look.rows.every((h) => Math.abs(h - look.pitch) < 0.5) && new Set(look.widths).size === 1,
+      `rows like the keys panel's: 15 px uppercase labels, the keys panel's row pitch, the values in caps of one width, tabular (${JSON.stringify(look)})`);
     const a = await page.evaluate(() => window.__velia.perfHud.state); await page.waitForTimeout(3000); const b = await page.evaluate(() => window.__velia.perfHud.state);
     const hz = (b.paints - a.paints) / 3, fps = (b.ticks - a.ticks) / 3;
     check(hz >= 2 && hz <= 4 && fps > hz * 3, `open: the text at ${hz.toFixed(1)} Hz, the meter at ${fps.toFixed(0)} frames a second (not a paint each frame)`);

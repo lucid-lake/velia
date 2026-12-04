@@ -91,12 +91,12 @@ try {
       const P = (p, a, r) => [p.x + p.side * r * Math.cos(a * Math.PI / 180), p.y - r * Math.sin(a * Math.PI / 180)];
       const big = await page.evaluate(() => [...window.__velia.m4.ui.flat.el.querySelectorAll('.qd:not([hidden]):not(.gone),.more')].map((n) => { const c = n.getBoundingClientRect(); return c.width >= 44 && c.height >= 44; }));
       check(big.length === 3 && big.every(Boolean), `${name}: Auto, Tack and ⋯ are ≥ 44 px`);
-      // the sheet ring: a drag up pulls the main in, a drag down eases it (crew trim off: sheetDeg is the hand's)
+      // the sheet ring: a drag down pulls the main in, a drag up eases it (crew trim off: sheetDeg is the hand's)
       const ring = (a0, a1) => Array.from({ length: 11 }, (_, i) => P(L.pr, a0 + (a1 - a0) * i / 10, L.main.r));
-      const s0 = (await row()).sheetDeg; let u = await touchPath(cdp, await asScreen(page, ring(55, 15)), 300); await u(); await page.waitForTimeout(300);
-      const s1 = (await row()).sheetDeg; u = await touchPath(cdp, await asScreen(page, ring(15, 60)), 300); await u(); await page.waitForTimeout(300);
+      const s0 = (await row()).sheetDeg; let u = await touchPath(cdp, await asScreen(page, ring(15, 55)), 300); await u(); await page.waitForTimeout(300);
+      const s1 = (await row()).sheetDeg; u = await touchPath(cdp, await asScreen(page, ring(60, 15)), 300); await u(); await page.waitForTimeout(300);
       const s2 = (await row()).sheetDeg;
-      check(s1 != null && s2 != null && s2 < s1 - 5 && s1 >= s0 - 0.5, `${name}: a drag down the sheet ring eases the main, up pulls it in (${s0}° → ${s1}° → ${s2}°)`);
+      check(s1 != null && s2 != null && s2 < s1 - 5 && s1 >= s0 - 0.5, `${name}: a drag up the sheet ring eases the main, down pulls it in (${s0}° → ${s1}° → ${s2}°)`);
       const r0 = await row();
       const up = await touchPath(cdp, await asScreen(page, Array.from({ length: 11 }, (_, i) => P(L.pl, 50 - 2 * i, L.steer.r))), 900);
       const r1 = await row();

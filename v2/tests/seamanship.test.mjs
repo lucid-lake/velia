@@ -214,11 +214,12 @@ test('v1\'s engine sound (src/engineAudio.js) mixes from v2\'s state: the starte
   assert.ok(B);
 });
 
-test('the keys are v1\'s (src/sail/keys.js KEY): I, + −, 0, J, Y; U (the lines) is the MOOR button\'s alone; a repeat or a typing field does nothing', () => {
+test('the keys are v1\'s (src/sail/keys.js KEY): I, + −, J, Y, M (no 0: − steps to neutral); U (the lines) is the MOOR button\'s alone; a repeat, Shift or a typing field does nothing', () => {
   assert.deepEqual(seaKey({ code: KEY.engine }), { engine: true });
   assert.deepEqual(seaKey({ code: KEY.ahead }), { lever: 1 }); assert.deepEqual(seaKey({ code: 'NumpadAdd' }), { lever: 1 });
   assert.deepEqual(seaKey({ code: KEY.astern }), { lever: -1 }); assert.deepEqual(seaKey({ code: 'NumpadSubtract' }), { lever: -1 });
-  assert.deepEqual(seaKey({ code: KEY.neutral }), { neutral: true });
+  assert.equal(seaKey({ code: KEY.neutral }), null, '0: no key');
+  assert.equal(seaKey({ code: KEY.anchor, shiftKey: true }), null, 'Shift+J: nothing');
   assert.deepEqual(seaKey({ code: KEY.anchor }), { anchor: true }); assert.equal(seaKey({ code: KEY.lines }), null, 'U: no key'); assert.deepEqual(seaKey({ code: KEY.sails }), { sails: true });
   assert.equal(seaKey({ code: KEY.anchor, repeat: true }), null); assert.equal(seaKey({ code: KEY.anchor, typing: true }), null); assert.equal(seaKey({ code: KEY.engine, metaKey: true }), null);
   assert.equal(seaKey({ code: 'KeyA' }), null);

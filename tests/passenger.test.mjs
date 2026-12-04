@@ -42,6 +42,14 @@ test('keys: every boat-operating Sail key is an intent key in Cruise; the passen
   }
 });
 
+test('keys, v2\'s lean set: every trim key takes the helm (they act with PRO off on v2), N and M take it and act as J and Y do, 0 and the lean-off keys do nothing; v1 is unchanged', () => {
+  for (const code of ['KeyR', 'KeyF', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyN', 'KeyM', 'KeyJ', 'KeyY', 'KeyI', 'Equal', 'Minus']) assert.equal(keyClass(ev(code), true), 'intent', `lean ${code}`);
+  for (const code of ['KeyR', 'KeyF', 'KeyZ', 'KeyX']) assert.equal(keyClass(ev(code, { shiftKey: true }), true), 'intent', `lean Shift+${code}: the lead, the backstay`);
+  for (const code of ['KeyN', 'KeyM']) assert.equal(keyClass(ev(code, { shiftKey: true }), true), 'none', `lean Shift+${code}: nothing`);
+  for (const code of ['Digit0', 'KeyL', 'KeyO', 'Backquote', 'KeyG', 'KeyK', 'KeyU']) assert.equal(keyClass(ev(code), true), 'none', `lean ${code}`);
+  assert.equal(keyClass(ev('KeyN')), 'passenger', 'v1: N the chart'); assert.equal(keyClass(ev('KeyM')), 'passenger', 'v1: M sound'); assert.equal(keyClass(ev('Digit0')), 'intent', 'v1: 0 neutral');
+});
+
 test('keys: modifiers alone, browser chords and unbound keys do nothing', () => {
   for (const key of ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab']) assert.equal(keyClass({ code: key + 'Left', key }), 'none', key);
   assert.equal(keyClass(ev('KeyA', { metaKey: true })), 'none', 'Cmd+A');

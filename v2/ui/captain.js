@@ -62,6 +62,9 @@ export const shoreFromHeights = (heightAt, stepM = 25) => (x, z) => (heightAt(x,
 // bisection then doubles out to ≈ 10^13 s and the gust cells at that time exhausted the page (a renderer crash on O). With a frozen
 // clock the forecast reads the same field on a 1 h / h clock from now (the day's base held at the hour, the gusts and shifts
 // moving on); with a running one it is the field itself.
+// B (pure): the glasses up or down; never under a chord, a repeat or typing, and never with Shift (Shift is the trims' chord alone)
+export const binoKey = ({ code, shiftKey = false, ctrlKey = false, metaKey = false, altKey = false, repeat = false, typing = false } = {}) =>
+  code === 'KeyB' && !shiftKey && !ctrlKey && !metaKey && !altKey && !repeat && !typing;
 export function forecastWind(wind, t0) {
   const h0 = wind.hourAt?.(t0);
   if (!wind.day || h0 == null || wind.hourAt(t0 + 3600) - h0 > 1e-6) return wind;
@@ -290,9 +293,8 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   const onKey = (e) => {
     if (e.lkDock || e.lkVirtual || !forBase(e)) return;
     if (e.code === 'Escape') { if (!binoLayer) latched = false; return; }
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing()) return;
     if (cardUp()) return;   // a card is up: its keys
-    if (e.code === 'KeyB') setLatch(!latched);
+    if (binoKey({ code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat, typing: typing() })) setLatch(!latched);
   };
   const onMove = (e) => {
     if (!latched || (e.buttons & 7)) { edgeY = 0; return; }

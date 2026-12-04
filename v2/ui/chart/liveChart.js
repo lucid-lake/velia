@@ -67,11 +67,11 @@ import { nameSprite } from './nameSprite.js';   // each name drawn once into its
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
+import { SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
 import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
-import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
+import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE, KEY_ZOOM } from './edgePan.js';
 import { pageFocus } from '../../../src/ui/focusStack.js';
 import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
@@ -1062,6 +1062,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     following = false;
     glide(zoomAbout(from, px, py, mpp));
   }
+  // the arrows and + − on the focused chart itself (the in-play chart takes the focus for its Tab walk; the map screen's own layer takes
+  // these first): the chart's, so the boat never hears them twice
   const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1070,12 +1072,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (e.target?.closest?.('.lkc-rt') || (!own && (k === 'Tab' || k === 'Enter' || k === 'Space' || k === 'NumpadEnter'))) return;
     if (k === 'Escape') { if (!card.hidden) { handled(); closeCard(); } else emit('close', null); return; }
     if (PAN_KEYS[k]) { handled(); const [dx, dy] = PAN_KEYS[k], f = e.shiftKey ? 0.5 : 0.1, base = anim?.to ?? view; following = false; glide({ cx: base.cx + dx * f * W * base.mpp, cz: base.cz + dy * f * H * base.mpp, mpp: base.mpp }); return; }
-    if (k === 'Equal' || k === 'NumpadAdd' || k === 'Minus' || k === 'NumpadSubtract') {
-      handled(); const base = anim?.to ?? view, inn = k === 'Equal' || k === 'NumpadAdd';
-      glide(zoomAbout({ ...base, w: W, h: H }, W / 2, H / 2, base.mpp * (inn ? 1 / 1.5 : 1.5))); return;
-    }
-    if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3') { handled(); const mpp = BOOKMARKS[+k.slice(5) - 1], base = anim?.to ?? view; glide(zoomAbout({ ...base, w: W, h: H }, W / 2, H / 2, mpp)); return; }
-    if (k === 'Home') { handled(); recentre(); return; }
+    if (KEY_ZOOM[k]) { handled(); stepZoom(KEY_ZOOM[k] > 0 ? 1 / 1.5 : 1.5); return; }
     if (k === 'Tab') {
       const order = walkOrder(rows, view.cx, view.cz, view.mpp, maxClass());
       if (!order.length) return;
@@ -1149,7 +1146,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest); panKeys() false (the card fading out): the helm's
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0 && !!panKeys();
-  const panCtl = attachKeyPan(keyPan, keyPanOn, { moved: () => hideHint(), focus: pageFocus(), own: (t) => el.contains(t) }), wantsPanKey = panCtl.wants;   // the page's focus stack: the 'map' layer
+  const panCtl = attachKeyPan(keyPan, keyPanOn, { moved: () => hideHint(), focus: pageFocus(), own: (t) => el.contains(t), zoom: (dir) => stepZoom(dir > 0 ? 1 / 1.5 : 1.5) }), wantsPanKey = panCtl.wants;   // the page's focus stack: the 'map' layer (W A S D, the arrows, + −)
   function stepKeys(dt) {
     const v = keyPan.step(dt, { on: keyPanOn() });
     if (!v.dir) return;

@@ -1078,7 +1078,7 @@ async function boot() {
   if (!P.headless) for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   const hands = B ? createTouch({ canvas, show: touchOn, oneLook: () => document.documentElement.classList.contains('lk-flat') }) : null;   // a phone's flat controls: one finger on the water looks
   const handsNow = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
-  function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys, { pro: !!B.pro }); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F and the Pro trim keys (the boat reads them with Pro)   // #5: the drag aims the binoculars while they are up
+  function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
   // the camera: the follow camera on the boat unless the URL pins v1's preset or a viewpoint (?cam, ?campos: the goldens)
   const pose = cameraPose(flags);
   const followOn = !!B && flags.cam == null && flags.campos == null;

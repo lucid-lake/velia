@@ -104,8 +104,8 @@ export const SKILL_FX = Object.freeze({
 });
 const LURE_LINES = 0;   // skills v2: no lines from the lured boats (the world tells it)
 export const TESSIE_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'KeyE', 'KeyQ', 'Digit1']);   // phase 2a: E rises, Q sinks; no T: the activity switch's (engine/activitySwitch.js)
-// the boat's keys: nothing while you are her (F: the bite's old second key, owner 2026-11-24: Space and the click are enough; R, Q, E, Z, X, Y, K, M, I, J, U, + and −; B, ` and 0 too)
-const INERT = new Set(['KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyY', 'KeyK', 'KeyM', 'KeyI', 'KeyJ', 'KeyU', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'KeyB', 'Backquote', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);   // Digit2 … 5: the skills row's slots (flag off: reserved, they do nothing)
+// the boat's keys: nothing while you are her (F: the bite's old second key, Space and the click are enough; R, Q, E, Z, X, Y, K, M, I, J, U, + and −; B, `, N (NAV) and P (Photo) too)
+export const INERT = new Set(['KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyY', 'KeyK', 'KeyM', 'KeyI', 'KeyJ', 'KeyU', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'KeyB', 'Backquote', 'KeyN', 'KeyP', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);   // Digit2 … 5: the skills row's slots (flag off: reserved, they do nothing)
 const COUNT_KEY = 'lakeshore.tessie.knocks.v1';   // her lines' once-ever marks are the lean skipper's store now (v2/ui/leanSkipper.js 'tip.tessie.*')
 export const RPG = Object.freeze({ seenS: 45, splashS: 45, kinds: BOUNTY_KIND,   // a hit's kind → its bounty type (the rest come with their boats)
   slotCodes: Object.freeze({ Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' }),   // the five slots' number keys (4 and 5: passives, a press does nothing)

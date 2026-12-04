@@ -123,12 +123,12 @@ export function createLineKeeper({ say = () => {}, shownText = () => '', now = (
 export const MOOR_KEY = 'KeyM';
 const LEVER_KEYS = { [KEY.ahead]: 1, NumpadAdd: 1, [KEY.astern]: -1, NumpadSubtract: -1 };
 
-// the keys (pure): e → an action name or null (v1's seamanship keydown, the codes from src/sail/keys.js KEY)
-export function seaKey({ code, repeat = false, ctrlKey = false, metaKey = false, typing = false } = {}) {
-  if (ctrlKey || metaKey || typing || repeat) return null;
+// the keys (pure): e → an action name or null (v1's seamanship keydown, the codes from src/sail/keys.js KEY); Shift is the trims' chord
+// alone, so a shifted key here does nothing
+export function seaKey({ code, repeat = false, ctrlKey = false, metaKey = false, shiftKey = false, typing = false } = {}) {
+  if (ctrlKey || metaKey || shiftKey || typing || repeat) return null;
   if (code === KEY.engine) return { engine: true };
   if (LEVER_KEYS[code]) return { lever: LEVER_KEYS[code] };
-  if (code === KEY.neutral) return { neutral: true };
   if (code === KEY.anchor) return { anchor: true };
   if (code === KEY.sails) return { sails: true };
   if (code === MOOR_KEY) return { moor: true };
@@ -168,18 +168,17 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   dock.register({ id: 'engine', key: 'I', name: 'engine', icon: icon('engine'), order: 33, action: () => { sea.actions.engine(); used(); }, lit: () => eng.on, badge: () => (eng.on ? (eng.gear > 0 ? '▲' : eng.gear < 0 ? '▼' : '·') : '') });
   // MOOR, always there: the cockpit's toggle (controlPanel.js COCKPIT_ONLY: DOWN moors to a ball or a pier, UP lets go or casts off)
   // where moorSwitch() (the desktop cockpit), else the phone's and the grid's small MOOR push ('lines')
-  dock.register({ id: 'lines', key: '', name: 'lines', icon: icon('lines'), order: 46, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked', visible: () => !moorSwitch() });
-  dock.register({ id: 'moor', key: '', name: 'moor: ball or pier', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed, visible: () => !!moorSwitch() });
+  dock.register({ id: 'lines', key: 'M', name: 'moor / let go', icon: icon('lines'), order: 46, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked', visible: () => !moorSwitch() });
+  dock.register({ id: 'moor', key: 'M', name: 'moor / let go', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed, visible: () => !!moorSwitch() });
   dock.register({ id: 'dawn', key: '', name: 'wait for dawn', icon: icon('dawn'), order: 45.5, action: () => { sea.actions.sunrise(); used(); }, visible: () => sea.dawnUp() });
   const typing = () => /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   addEventListener('keydown', (e) => {
-    if (e.lkVirtual || !forBase(e)) return;   // a key a card or the map took or swallowed (the focus stack) is not the boat's
-    if (!e.lkDock) sea.touched();
-    const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: typing() });
+    if (e.lkVirtual || e.lkDock || !forBase(e)) return;   // a key a card or the map took or swallowed (the focus stack) is not the boat's; nor a bar button's stand-in key (the old Music menu's mute pressed M)
+    sea.touched();
+    const a = seaKey({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing: typing() });
     if (!a) return;
     if (a.engine) sea.actions.engine();
     else if (a.lever) sea.hold(a.lever);
-    else if (a.neutral) sea.actions.neutral();
     else if (a.anchor) sea.actions.anchor();
     else if (a.sails) sea.actions.sails();
     else if (a.moor) sea.actions.lines();

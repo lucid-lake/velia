@@ -4,7 +4,7 @@
 //     the tab opens it; the tab never takes the focus, so Space still tacks
 //   - independent of the cockpit: the fold tab, Clear and the helm view leave it as it was
 //   - the rows follow the top layer: the binoculars, the Menu's map; a book over the live lake keeps the panel out of the boat's way, H over
-//     it toggles the panel's state and the book stays; S in the book turns to its next section and the map does not move; Esc closes the layer,
+//     it changes nothing (the panel is out of the way) and the book stays; S in the book turns to its next section and the map does not move; Esc closes the layer,
 //     never the panel
 //   - a page over the live lake (Setup, Keys, the Logbook): out of the way, then back as it was
 //   - reduced motion: no transform; a finger-only device (?profile=input:touch): no plate, no tab in the DOM
@@ -51,7 +51,15 @@ try {
   await wait(page, 2500);
   s = await snap(page);
   check(s.plate && s.tabShown && s.open === true && s.ctx === 'boat', `in play, first visit: open, the boat's rows (${s.ctx}: ${s.rows})`);
-  check(s.rows === 'sheets tack view mark bino engine anchor moor jib', `the rows: W S, Space, C, TARGET (the double-click), B, I, J, M, then the Pro row R F (${s.rows})`);
+  check(s.rows === 'main jib furl tack view throttle nav bino anchor moor mark', `the rows: MAIN JIB SAILS UP TACK/GYBE VIEW THROTTLE NAV BINOCULARS ANCHOR MOOR TARGET (${s.rows})`);
+  { const r = await page.evaluate(() => { const el = document.getElementById('lk-help'), tab = document.querySelector('button.lk-help-tab:not(.st)'), st = document.querySelector('button.lk-help-tab.st');
+    return { title: tab?.hasAttribute('title') || st?.hasAttribute('title'), tag: /PRO/.test(el.textContent) }; });
+    check(!r.title && !r.tag, `no browser title on the two buttons (the page's pill names them), no PRO tag (${JSON.stringify(r)})`);
+    const tb = await page.evaluate(() => { const b = document.querySelector('button.lk-help-tab:not(.st)').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    await page.mouse.move(tb[0], tb[1]); await wait(page, 500);
+    const pill = await page.evaluate(() => { const t = document.querySelector('.lk-ntag'); return t && !t.hidden ? t.textContent : null; });
+    check(pill === 'Keys · H', `a hover on the H button: the pill "Keys · H" (${pill})`);
+    await page.mouse.move(640, 300); await wait(page, 200); }
   const tgt = await page.evaluate(() => { const dt = document.querySelector('#lk-help dt[data-row="mark"]'), dd = dt?.nextElementSibling; return dt ? { word: dt.textContent, cap: dd.textContent, mouse: !!dd.querySelector('kbd svg.ms'), tt: getComputedStyle(dt).textTransform } : null; });
   check(!!tgt && tgt.word === 'target' && tgt.tt === 'uppercase' && tgt.cap === '2×' && tgt.mouse, `TARGET: a mouse cap "2×" (${JSON.stringify(tgt)})`);
   check(/M2\.5 2\.5/.test(s.glyph ?? '') && s.label === 'Close the keys panel (H)', `the tab reads × while open ("${s.label}")`);
@@ -138,13 +146,13 @@ try {
   const o0 = s.open;
   await page.keyboard.press('KeyH'); await wait(page, 400);
   s = await snap(page);
-  check(s.open === !o0 && s.book === 'open', `H over the book toggles the panel's state and the book stays (${o0} → ${s.open}, ${s.book})`);
-  await page.keyboard.press('KeyH'); await wait(page, 300);
+  if (lakeBook) check(s.open === o0 && s.book === 'open', `H over the book (the panel out of the way) changes nothing; the book stays (${o0} → ${s.open}, ${s.book})`);
+  else { check(s.open === !o0 && s.book === 'open', `H over the book toggles the panel and the book stays (${o0} → ${s.open}, ${s.book})`); await page.keyboard.press('KeyH'); await wait(page, 300); }
   const sp0 = await page.evaluate(() => document.querySelector('.lk-log')?.dataset.section ?? null);
   await page.keyboard.press('KeyS'); await wait(page, 500);
   const sp1 = await page.evaluate(() => document.querySelector('.lk-log')?.dataset.section ?? null);
   const map1 = await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return c ? [c.state.view.cx, c.state.view.cz] : null; });
-  check(sp1 !== sp0 && (!map0 || (Math.abs(map1[0] - map0[0]) < 0.5 && Math.abs(map1[1] - map0[1]) < 0.5)), `S turns the book to its next section; the map does not move (${sp0} → ${sp1})`);
+  check(sp1 !== sp0 && (!map0 || (Math.abs(map1[0] - map0[0]) < 0.5 && Math.abs(map1[1] - map0[1]) < 0.5)), `S turns the book to its next section; the map does not move (${sp0} → ${sp1}; ${JSON.stringify([map0, map1])})`);
   await page.keyboard.press('Escape'); await wait(page, 700);
   s = await snap(page);
   check(s.book !== 'open' && s.open === true && s.load === 'menu', `Esc closes the book, never the panel (${s.book}, ${s.open}, ${s.load})`);
