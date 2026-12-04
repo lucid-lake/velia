@@ -41,27 +41,23 @@ export const CSS = `
 .lkc[data-drag]>canvas{cursor:grabbing}
 .lkc .lkc-ctl{position:absolute;z-index:1;right:16px;bottom:52px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .lkc .lkc-zb{width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;font:400 20px/1 var(--lk-ui);
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
+  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%;box-shadow:0 2px 10px rgb(var(--lk-shade,0 0 0) / .3)}
 .lkc .lkc-zb:hover,.lkc .lkc-zb:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-zb{width:44px;height:44px;font-size:24px}
-.lkc .lkc-hint{position:absolute;z-index:1;right:64px;bottom:40px;white-space:nowrap;pointer-events:none;font:italic 400 15px/1 var(--lk-font);letter-spacing:.03em;
-  color:rgb(28 35 64);text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8);opacity:0;transition:opacity .6s var(--lk-ease)}
+.lkc .lkc-hint{position:absolute;right:calc(100% + 12px);bottom:6px;margin:0;width:max-content;max-width:320px;text-align:right;pointer-events:none;font:italic 400 13px/1.3 var(--lk-font);letter-spacing:.02em;
+  color:rgb(28 35 64);text-shadow:0 0 1px rgb(239 230 210),0 0 2px rgb(239 230 210),0 0 4px rgb(239 230 210 / .95),0 0 7px rgb(239 230 210 / .8);opacity:0}
 .lkc .lkc-hint[data-on]{opacity:1}
-.lkc[data-touch] .lkc-hint{bottom:18px}
 .lkc .lkc-rc{position:static;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
-  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%}
+  color:var(--lk-ink);background:var(--lk-glass-dense);border:1px solid var(--lk-glass-edge);border-radius:50%;box-shadow:0 2px 10px rgb(var(--lk-shade,0 0 0) / .3)}
 .lkc .lkc-rc[hidden]{display:none}
 .lkc .lkc-rc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
 .lkc .lkc-rc:hover,.lkc .lkc-rc:focus-visible{border-color:rgb(var(--lk-cream) / .6);outline:none}
 .lkc[data-touch] .lkc-rc{width:44px;height:44px}
 /* the controls (the layers switch, + and −, the recentre chip) take the colour of what is under them: navy glass and cream over the water,
    the chart's sand and navy over the land and the paper past the chart's edge (tintCtl: a depth read under each, a few a second) */
-.lkc .lkc-ctl>[data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
-.lkc .lkc-ctl>button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
-.lkc .lkc-ctl>[data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
-.lkc .lkc-ctl>button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
-.lkc .lkc-ctl>*{transition:color .25s,background-color .25s,border-color .25s}
-/* the lit choice: the thumb takes the ink (cream on navy, navy on sand), its icon the ground's colour */
-.lkc .lkc-ctl>.lkc-lsw[data-under=water] button[aria-checked=true]{color:#1c2340}
-.lkc .lkc-ctl>.lkc-lsw[data-under=land] button[aria-checked=true]{color:rgb(239 230 210)}
+.lkc .lkc-ctl [data-under=water]{color:rgb(239 230 210);background:rgb(28 35 64 / .9);border-color:rgb(239 230 210 / .3)}
+.lkc .lkc-ctl button[data-under=water]:is(:hover,:focus-visible){border-color:rgb(239 230 210 / .75)}
+.lkc .lkc-ctl [data-under=land]{color:#1c2340;background:rgb(228 218 198 / .96);border-color:rgb(28 35 64 / .35)}
+.lkc .lkc-ctl button[data-under=land]:is(:hover,:focus-visible){border-color:rgb(28 35 64 / .75)}
+.lkc .lkc-ctl>*,.lkc .lkc-ctl button{transition:color .25s,background-color .25s,border-color .25s}
 `;

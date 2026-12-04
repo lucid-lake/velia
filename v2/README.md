@@ -109,13 +109,13 @@ the water and its split, the knockdown's end card, the bubbles), the busy lake's
 Tessie is a row of the plug-in list (living/lakePlugins.js TESSIE: create, compute, draws, fill, attach, audio, step, prime, stats, hooks at
 the anchors where boot() called her) and her row's attach adds her player as `'tessie'`. Code (not comment) refs to Tessie outside
 her own 25 files: 42 files before (38 in v2 + `src/core/features.js`), 33 after; what is left is her own features (her policies
-and flags, the stage's act and her water, Tessie's Deep and the hunts, her keys tab, tutorial chapter, chart mark and vessel row,
+and flags, the stage's act and her water, Tessie's Deep and the hunts, her keys tab, chart mark and vessel row,
 the kayakers' reactions, the end card's title, the news), not "who is the player". `tests/played.test.mjs` swaps a stub drone in
 and back through `player` with no reader edited.
 
 A second played creature or craft in 3 steps: 1. its plug-in row (as `living/lakePlugins.js TESSIE`: a row in `LAKE_PLUGINS`, its ids in
 `ORDER`) whose attach calls `c.player.add('<id>', thing)`; 2. its thing (the members above; its camera passes `c` through when it
-is not played); 3. only if it needs them: a vessel row in the menu's Boat plate, its keys tab, its tutorial chapter.
+is not played); 3. only if it needs them: a vessel row in the menu's Boat plate, its keys tab.
 
 ### The activity table (2026-12-02: engine/activities.js, engine/activitySwitch.js)
 

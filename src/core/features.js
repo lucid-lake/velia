@@ -86,7 +86,7 @@ export const POLICIES = Object.freeze({
     tier: (p) => (p.form === 'phone' ? 'on' : 'off') },
   // owner, 2026-11-21: the loading page tells a phone to add Velia to the Home Screen or use a computer (v2/ui/loadWords.js)
   loadStillFireworks: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat alone',
+    why: 'the loading page\'s fireworks and Emerald Bay stills (v2/ui/loadStills.js) on a desktop or a tablet; a phone shows the glass boat and Emerald Bay only',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   loadPhoneAdvice: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'the loading page\'s advice on a phone: Add to Home Screen, or a computer for the best performance and every feature',
@@ -119,11 +119,6 @@ export const POLICIES = Object.freeze({
   tessieTouch: { fixed: false, axes: 'input', aliases: '?touch=1 (on), ?touch=0 (off)',
     why: 'play as Tessie\'s thumbstick, Lunge and Dive buttons on a touch or mixed input (a tablet, a touch laptop); keys only: the keys',
     tier: (p, c, m, decide) => (decide('playTessie') !== 'on' ? 'off' : c.flags.touch === '1' ? 'on' : c.flags.touch === '0' ? 'off' : p.input === 'keys' ? 'off' : 'on') },
-  // her engraved mark in Help › Tutorials (v2/ui/tutorials.js): tessieMark.js is her code, so a phone never fetches it (the chapter keeps
-  // its photo and words); a capture keeps the drawing (it is a picture, not her model)
-  tessieArt: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'Tessie\'s engraved chart mark in the Tutorials chapter on a desktop or a tablet (her tessieMark.js chunk); a phone never fetches her code',
-    tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   // --- Fannette Island's tea house (owner, 2026-11-18: "build it, desktop only"): its mesh is a separate chunk,
   // fetched and built only when this is on; a phone never fetches it (and draws no ruin: main.js hides it where no tea house replaces it) ---
   teaHouse: { fixed: true, axes: 'form', aliases: '?teahouse=0 (off), ?profile=form:phone',
@@ -331,6 +326,11 @@ export const POLICIES = Object.freeze({
   // the lighter tier whatever its GPU ---
   chartFarGround: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
     why: 'the chart\'s far ground past the lake\'s extent, fetched on the first view that shows it: a phone the lake grid\'s 128 m copy (about 10 kB); a tablet the 160 km far ground at 96 m (about 42 kB); a desktop at 48 m (about 127 kB). A MEMORY row: a tablet keeps the 96 m one',
+    tier: (p, c) => (phoneOnly(p, c) ? 'lite' : p.form === 'tablet' && (!c.headless || !!p.forced) ? 'mid' : 'full') },
+  // --- the chart's wind streaks (v2/ui/chart/windStreaks.js): an animated overlay while the map is open with Wind on; a CPU cost, so its count
+  // follows the screen: 300 on a desktop, 200 on a tablet, 150 on a phone (like chartFarGround, a tablet does not take the desktop's) ---
+  chartStreaks: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
+    why: 'the most wind streaks the chart draws over the water while the map is open with Wind on: 300 on a desktop, 200 on a tablet, 150 on a phone (about 0.6 ms a frame at 300)',
     tier: (p, c) => (phoneOnly(p, c) ? 'lite' : p.form === 'tablet' && (!c.headless || !!p.forced) ? 'mid' : 'full') },
   buildingsTier: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'the buildings\' far mesh everywhere (walls, slopes, gables and the wing; no fascia, soffit or chimney) on a phone forced on or at L2-L3 (a tablet by its level); the full mesh within 800 m on a desktop or a strong tablet; never lite in a capture',

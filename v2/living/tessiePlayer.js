@@ -1144,7 +1144,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (pendingEntry && W.as === 'boat' && !card && plugin.render?.ready) { const e = pendingEntry; pendingEntry = null; self.become(e); }
       const sg = sighting();
       W.step(dt, { ...self.ctx(), shown: sg.shown, distM: sg.distM });
-      if (holdTip > 0) { holdTip -= dt; if (holdTip <= 0) tip('tip.tessie.swim', touch() ? PLAY_LINES.tipTouch : PLAY_LINES.tip); }
+      if (holdTip > 0) { holdTip -= dt; if (holdTip <= 0) { tip('tip.tessie.swim', touch() ? PLAY_LINES.tipTouch : PLAY_LINES.tip); tip('tip.tessie.story', PLAY_LINES.story); } }   // her first entry: how to swim, then her story, once ever each
       stepTips(dt);
       // phase 2a's two lines, each once: the first dive's (at the surface in water deep enough, after the tip), the first time past 6 m
       if (W.as === 'tessie' && underOn && sim.state.visible) {

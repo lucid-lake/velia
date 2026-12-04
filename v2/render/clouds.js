@@ -99,7 +99,7 @@ ${NOISE_WGSL}
 }`;
 
 // --- the key march: one thread a key texel in this frame's row band ---
-export const KEY_WGSL = (frameStruct, [W, H]) => `${frameStruct}
+export const KEY_WGSL = (frameStruct, [W, H], steps = KEY.steps) => `${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
 ${CLOUD_STRUCT}
@@ -125,7 +125,7 @@ ${NIGHT_SKY_WGSL}
 fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyKD(d, ${NIGHT.cloudHaze.toFixed(3)}, 0.0) + nightDomes(dT) * ${NIGHT.cloudDomes.toFixed(3)}; }
 // the moon's light on the deck (feat/v2-night-clouds): its share of the night land light (sky.js moonShare: the phase and the height)
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
-const W = ${W}.0; const H = ${H}.0; const N = ${KEY.steps}; const NL = ${KEY.lightSteps};
+const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const NL = ${KEY.lightSteps};
 const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0; const MAXD = ${KEY.maxDistance}.0;
 fn hashT(x: u32, y: u32) -> f32 { var h = x * 374761393u + y * 668265263u + 7u * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967296.0; }
 // the storm cell's weight at p (0 fair; 1 inside the cell's core): the shared weather state's cell
@@ -295,9 +295,9 @@ export const KEY_MIP_WGSL = `
 // --- the GPU side ---
 // mode (src/core/features.js phoneClouds; ?phoneclouds=): 'full' the march above (a tablet and a desktop); 'off' (a phone: owner, 2026-11-18)
 // no key, no pipeline, 1 x 1 textures: the readers see T = 1 (a clean sky)
-export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, pixels = 2e6, seed = 1, deck = DECK, on = true, errors = [], mode = 'full' }) {
+export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, pixels = 2e6, seed = 1, deck = DECK, on = true, errors = [], mode = 'full', keySize = null, steps = KEY.steps }) {
   const off = mode === 'off';
-  const size = off ? [1, 1] : keySizeFor(pixels), [W, H] = size;
+  const size = off ? [1, 1] : (keySize ?? keySizeFor(pixels)), [W, H] = size;   // keySize: ?cloudkey= (stills only)
   const mips = keyMips(H);   // the far water's shimmer fix: the blended layer's mip chain (KEY_MIP_WGSL)
   const key = device.createTexture({ label: 'cloud-key', size: [W, H, KEY.layers + 1], format: 'rgba16float', mipLevelCount: mips, usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
   const dist = device.createTexture({ label: 'cloud-key-dist', size: off ? [1, 1, KEY.layers] : [W, H, KEY.layers], format: 'r32float', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
@@ -359,7 +359,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
         { binding: 0, resource: { buffer: paramsBuf } }, { binding: 1, resource: noise.createView({ dimension: '3d' }) }, { binding: 2, resource: weather.createView() }, { binding: 3, resource: sRep },
         { binding: 4, resource: sky.textures.tT.createView() }, { binding: 5, resource: sky.textures.tV.createView() }, { binding: 6, resource: sky.samplers.sLin }, { binding: 7, resource: sky.samplers.sView },
         { binding: 8, resource: { buffer: sky.lightBuf } }, { binding: 9, resource: keyStore }, { binding: 10, resource: distView }] });
-      const mK = reg.shader('cloud-key', KEY_WGSL(frameStruct, size));
+      const mK = reg.shader('cloud-key', KEY_WGSL(frameStruct, size, steps));
       reg.add('cloud-key', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bglK] }), compute: { module: mK, entryPoint: 'main' } });
     },
     // once, after buildAll(): the noise and weather tiles (one encoder of their own)
