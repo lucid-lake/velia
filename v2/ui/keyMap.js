@@ -43,7 +43,8 @@ const KEY_GROUPS = [
     { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: 'anchor down, up',
       g: 'at any speed: the crew sounds the bottom; a good spot, they stop her and let go; too deep or no room, the skipper says where', modes: SR },
     { id: 'moor', k: ['M'], codes: ['KeyM'], v: 'moor or let go',
-      g: 'at any speed: a free mooring ball within about 60 m or a pier near, the crew slows her, brings her in and makes her fast; farther, the skipper names the nearest ball; a hand on the helm or the lever stops them', modes: SR },
+      g: 'at any speed: a free mooring ball within about 60 m or a pier near, the crew slows her, brings her in and makes her fast; '
+        + 'farther, the skipper names the nearest ball; a hand on the helm or the lever stops them', modes: SR },
   ] },
   { id: 'view', title: 'View', rows: [
     { id: 'view', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', cams: CAMERAS, modes: ALL },
