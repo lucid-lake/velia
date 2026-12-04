@@ -53,7 +53,7 @@ async function open([name, W, H, standalone, insets], record = null) {
   if (standalone) await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: 'standalone' }] }).catch(() => {});
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((s) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
-  await page.goto(`${BASE}/?start=1200,-1050&heading=251&mode=sail&hour=13&seed=1&windspeed=7.7&once=0&noload=1&quality=1&kayaks=0&hud=full`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?start=1200,-1050&heading=251&mode=sail&hour=13&seed=1&windspeed=7.7&once=0&noload=1&quality=1&kayaks=0&hud=full&hand=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.flat?.on && window.__velia.m4.ui.flat.shown, null, { timeout: 240000 });
   await page.waitForTimeout(2500);
   // every press the canvas (the camera) sees

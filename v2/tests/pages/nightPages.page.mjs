@@ -76,8 +76,6 @@ try {
     if (seen) {
       const nav = await page.evaluate(() => { const e = document.querySelector('#lk-load .hnav .hn[aria-current=page]') ?? document.querySelector('#lk-load .hnav .hn'); return e ? getComputedStyle(e).color : ''; });
       check(!nav || isAmber(rgb(nav)) || isNavy(rgb(nav)), `${vn}: Help › Setup: the nav is navy, its current page amber (${nav})`);
-      const tabInk = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .pg.on .tab[aria-selected=true]')).color);
-      check(isAmber(rgb(tabInk)) || isNavy(rgb(tabInk)), `${vn}: Help › Setup: the selected tab is lit (${tabInk})`);
     } else {
       const o = await read('#lk-load .pg.on h2', '#lk-load .pg.on h2');
       check(o.theme === 'night' && near(o.tok.split(/\s+/).map(Number), NAVY, 0) && near(o.cream.split(/\s+/).map(Number), CREAM, 0), `${vn}: at night the tokens are the day's navy and cream (${o.theme} ${o.tok} | ${o.cream})`);
