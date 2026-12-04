@@ -104,8 +104,10 @@ if (inPlay) {
   await lc(() => window.__velia.m4.ui.services.get('liveChart').select(null));
   const stats = await lc(() => window.__velia.m4.ui.services.get('liveChart').stats());
   const STRICT = process.env.LAKESHORE_STRICT === '1';   // the wall time gates only on a quiet machine (--strict); the work counts always
-  check(stats.draws > 10 && (!STRICT || stats.drawMsP95 < 1.5), `cost: ${stats.draws} draws, p95 ${stats.drawMsP95} ms, max ${stats.drawMsMax} ms (budget 1.5 ms${STRICT ? '' : ', logged: not gated without --strict'})`);
-  check(stats.layouts < stats.draws && stats.nameBuilds <= stats.layouts && stats.rowBuilds < stats.draws, `cost: ${stats.layouts} layouts, ${stats.nameBuilds} name builds and ${stats.rowBuilds} row builds in ${stats.draws} draws`);
+  const timeNote = STRICT ? '' : ', logged: not gated without --strict';
+  check(stats.draws > 10 && (!STRICT || stats.drawMsP95 < 1.5), `cost: ${stats.draws} draws, p95 ${stats.drawMsP95} ms, max ${stats.drawMsMax} ms (budget 1.5 ms${timeNote})`);
+  const work = `${stats.layouts} layouts, ${stats.nameBuilds} name builds and ${stats.rowBuilds} row builds in ${stats.draws} draws`;
+  check(stats.layouts < stats.draws && stats.nameBuilds <= stats.layouts && stats.rowBuilds < stats.draws, `cost: ${work}`);
   await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('second'));
   const back = await page.waitForFunction(() => window.__velia.m4.ui.services.get('played')?.as === 'boat', null, { timeout: 10000 }).then(() => true, () => false);
   check(back, 'play: "Back to the boat" brings the boat back');

@@ -26,7 +26,8 @@ test('a point\'s name sits beside its mark: every spot round it within its gap (
 });
 
 test('the names from the rows: a start\'s name off its pin, a place with one of the names keeps that name, notes and the deepest point', () => {
-  const rows = buildPois({ birthplaces: [{ id: 'a', name: 'Off Ski Run', x: 500, z: 500 }], places: [{ id: 'vik', name: 'Vikingsholm', x: -549, z: 217 }, { id: 'p', name: 'Pier', x: 9, z: 9 }] }, { mode: 'entrance' });
+  const places = [{ id: 'vik', name: 'Vikingsholm', x: -549, z: 217 }, { id: 'p', name: 'Pier', x: 9, z: 9 }];
+  const rows = buildPois({ birthplaces: [{ id: 'a', name: 'Off Ski Run', x: 500, z: 500 }], places }, { mode: 'entrance' });
   const ns = buildNames({ rows, mpp: 3, entrance: true, pin: PIN, startFs: 14, notes: [{ id: 's1', text: 'Seen here', x: 1, z: 2 }], deepest: true });
   const st = ns.find((n) => n.id === 'n-bp-a');
   assert.ok(st.must && st.cls === 'A' && st.short === 'Ski Run' && st.altPx.length > 10, 'a start: class A at the entrance, its short name, its spots');
@@ -53,7 +54,8 @@ test('the rivers and marshes: the Upper Truckee and its marsh at South Lake Taho
   assert.ok(rv.lines.some((l) => l.river && l.box.x1 > 9000 && l.box.x0 < 11000 && l.box.z1 > 2000), 'the Upper Truckee River through it');
   let strokes = 0, fills = 0;
   const g = { save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, fill() { fills++; }, stroke() { strokes++; } };
-  const view = (mpp) => ({ mpp, toWorld: (px, py) => [9000 + (px - 400) * mpp, 1500 + (py - 300) * mpp], toPx: (x, z, o) => { o[0] = 400 + (x - 9000) / mpp; o[1] = 300 + (z - 1500) / mpp; return o; } });
+  const view = (mpp) => ({ mpp, toWorld: (px, py) => [9000 + (px - 400) * mpp, 1500 + (py - 300) * mpp],
+    toPx: (x, z, o) => { o[0] = 400 + (x - 9000) / mpp; o[1] = 300 + (z - 1500) / mpp; return o; } });
   assert.equal(drawRivers(g, view(RIVER.riverMpp + 1), rv, { w: 800, h: 600 }), 0, 'nothing past the rivers\' zoom');
   const far = drawRivers(g, view(RIVER.creekMpp + 1), rv, { w: 800, h: 600 }), near = drawRivers(g, view(RIVER.creekMpp - 1), rv, { w: 800, h: 600 });
   assert.ok(far > 0 && near > far, `the creeks join closer in (${far} → ${near})`);

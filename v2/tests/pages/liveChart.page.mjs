@@ -112,7 +112,8 @@ check(await lc(() => !window.__velia.m4.ui.services.get('liveChart').shown && !w
 check(stats.touchReadsMax <= 1 && stats.touchReads < stats.draws, `cost: one touch read a draw at most, fewer reads than draws (${stats.touchReads} reads in ${stats.draws} draws; most ${stats.touchReadsMax})`);   // a work count: gated always
 // the draw's wall time gates only with --strict (LAKESHORE_STRICT=1, a quiet machine); else it is logged (tests/helpers/budget.mjs)
 const STRICT = process.env.LAKESHORE_STRICT === '1';
-check(stats.draws > 10 && (!STRICT || stats.drawMsP95 < 1.5), `cost: ${stats.draws} draws, p95 ${stats.drawMsP95} ms, max ${stats.drawMsMax} ms (budget 1.5 ms${STRICT ? '' : ', logged: not gated without --strict'})`);
+const timeNote = STRICT ? '' : ', logged: not gated without --strict';
+check(stats.draws > 10 && (!STRICT || stats.drawMsP95 < 1.5), `cost: ${stats.draws} draws, p95 ${stats.drawMsP95} ms, max ${stats.drawMsMax} ms (budget 1.5 ms${timeNote})`);
 check(!errors.length, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 await browser.close();
 console.log(fails ? `${fails} failed` : 'all passed');

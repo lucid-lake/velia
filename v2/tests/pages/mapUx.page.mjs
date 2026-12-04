@@ -435,7 +435,8 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const ctl = [...el.querySelectorAll('.lkc-ctl > *')].filter((b) => b.offsetWidth).map((b) => { const r = b.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]; });
     const names = st.labels.filter((l) => l.shown && l.alpha > 0.5 && Number.isFinite(l.x) && l.angle === 0).map((l) => { const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2; return [x0 + 2, l.y - l.h / 2 + 2, x0 + l.w - 2, l.y + l.h / 2 - 2]; });
     const pins = st.route.stops.map((s) => [s.x - 6, s.y - 6, s.x + 6, s.y + 6]), pillB = st.route.pill?.box ? [st.route.pill.box] : [];
-    const boat = [...el.querySelectorAll('.lkp-cb .plan, .lkp-cb .inr')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]);
+    const boat = [...el.querySelectorAll('.lkp-cb .plan, .lkp-cb .inr')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
+      .map((r) => [r.left - r0.left, r.top - r0.top, r.right - r0.left, r.bottom - r0.top]);   // the map boat's words (mapBoat.js)
     return st.route.legs.filter((l) => l.box).flatMap((l) => [...boat.filter((b) => hit(l.box, b)).map(() => `${l.i}: the boat's words`), ...ctl.filter((b) => hit(l.box, b)).map(() => `${l.i}: control`), ...names.filter((b) => hit(l.box, b)).map(() => `${l.i}: name`), ...pins.filter((b) => hit(l.box, b)).map(() => `${l.i}: pin`), ...pillB.filter((b) => hit(l.box, b)).map(() => `${l.i}: pill`)]);
   });
   check(!clash.length, `route: no leg label over a name, a pin, the pill, a control or the boat's own words (${clash.join(', ')})`);

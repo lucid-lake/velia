@@ -120,9 +120,22 @@ def build(force):
                 marshes.append(flat(s))
     meta = {'source': 'USGS National Hydrography Dataset (NHD), hydro.nationalmap.gov', 'read': '2026-12-04', 'tol': TOL,
             'lines': lines, 'marshes': marshes}
+    def rows(arrs):   # one array a row, its numbers wrapped under 150 characters
+        out = []
+        for a in arrs:
+            line, parts = '  [', []
+            for k, n in enumerate(a):
+                t = str(n) + (',' if k < len(a) - 1 else '')
+                if len(line) + len(t) > 148: parts.append(line); line = '   '
+                line += t
+            parts.append(line + '],')
+            out += parts
+        return '\n'.join(out)
+    head = {k: meta[k] for k in ('source', 'read', 'tol')}
     text = ('// The chart\'s rivers, creeks and marshes (tools/v2-chart-rivers.py, USGS National Hydrography Dataset, public domain). Do not\n'
             '// edit by hand. lines: [1 river | 0 creek, x0, z0, dx, dz, ...] in world m; marshes: closed rings [x0, z0, dx, dz, ...].\n'
-            f'export const RIVER_BAKE = {json.dumps(meta, separators=(",", ":"))};\n')
+            f'const lines = [\n{rows(lines)}\n];\nconst marshes = [\n{rows(marshes)}\n];\n'
+            f'export const RIVER_BAKE = {{ source: {json.dumps(head["source"])}, read: {json.dumps(head["read"])}, tol: {head["tol"]:g}, lines, marshes }};\n')
     print(f'{len(lines)} lines ({sum(1 for l in lines if l[0])} river), {len(marshes)} marshes, {len(text)} bytes')
     return text
 
