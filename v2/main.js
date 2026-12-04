@@ -911,7 +911,7 @@ async function boot() {
   const anchorages = (ANCHORAGES.spots ?? []).map(([x, z, depth, shelter, name]) => ({ x, z, depth, shelter, name }));   // the anchor seen: the chart's anchorages
   // the mooring balls as bodies (they bob, a bump shoves them; the tackle picks one up: v2/sim/moorings.js MOOR_V2, J or U near one)
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
-  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: [...ballBodies.bodies, ...(flags.moored ? fleetBalls(mooredRows(MOORED_FLEET)) : [])], M: MOOR_V2, D: DOCK_V2 }) : null;   // the balls: the Boat Camp's and the moored fleet's empty ones where it is drawn   // the bow look runs with Calm camera too (owner 2026-11-18: "I did not see the camera move"; it is already a 6 s ease under 15°/s)
+  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: [...ballBodies.bodies, ...(flags.moored ? fleetBalls(mooredRows(MOORED_FLEET)) : [])], M: MOOR_V2, D: DOCK_V2 }) : null;   // the balls: the Boat Camp's and the moored fleet's empty ones where it is drawn   // the bow look runs with Calm camera too (a slow ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
   // the marina's way out (src/core/features.js sailOut): a berth start casts off by itself after the arrival and the harbour pilot motors
