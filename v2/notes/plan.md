@@ -19,7 +19,7 @@ and in Cruise the card keeps its own first action (Set as target / Anchor here),
 card (Race here). The phone keeps its round Layers button; it opens the same two chips (two chips do not fit inline beside the zoom buttons
 and the Coach's tooltip).
 
-The wake is always drawn; Setup › Sail › Your wake › Forget still clears it.
+The wake is always drawn; The chart keeps the last 3 voyages; Setup has no Forget.
 Tests: `v2/tests/map-ux.test.mjs` (the bar by mode, only three kinds in a chip, no point removed, pin and glyph shown and hit at every zoom,
 `nearestOf`), `v2/tests/pages/mapUx.page.mjs` (the chips, the overview, the card, the cycle, the close by Esc and by the water, the wake,
 the phone), `mapCard.page.mjs` (the Regatta bar; the view returns after the card).

@@ -175,7 +175,7 @@ export function installRaceLoop(R) {
       if (live && !R.hand && !loadLevel(store).chosen) R.ui?.picker(true);   // the URL's first race: the level, never blocking (Beginner meanwhile)
       R.maybeFly();
     }
-    if (live) globalThis.addEventListener?.('velia:regatta-level', R.heard);   // Setup's race level row
+    if (live) globalThis.addEventListener?.('velia:regatta-level', R.heard);   // a level saved elsewhere (no Setup row now)
     onMode('regatta');
     return R.api;
   }

@@ -200,7 +200,7 @@ export function installHub(R) {
     if (B.driven) B.drive(null);
     R.build();   // a new session: the helper, the rivals' tier, the penalties of this level; back in the box at −0:45
   }
-  // a level saved elsewhere (Setup's row; the picker's own save comes back here too and is the level in force already)
+  // a level saved elsewhere (another page part; the picker's own save comes back here too and is the level in force already)
   function heard(e) { const d = e?.detail; if (d && LEVELS[d.level] && (d.level !== R.level || !!d.laylines !== R.laylinesOpt)) setLevel(d.level, d.laylines); }
 
   // step D1: behind the hub the camera shows the course, not only the boat: the start area and mark 1 from

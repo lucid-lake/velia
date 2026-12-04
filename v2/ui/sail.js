@@ -13,8 +13,7 @@
 //   the wind             keys 1–4 and the bar's Wind picker → WindField.setLevel, as controllers/sail.js
 //   the day clock        v2/ui/dayClock.js: the bar's clock opens v1's time menu (src/ui/timeMenu.js), v1's night-sky line
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
-//   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; Setup's key
-//                        hints row; ?keylegend=0|1), v1's shell.js wiring
+//   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; key hints always on; ?keylegend=0|1), v1's shell.js wiring
 //   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
 //                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
