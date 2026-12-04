@@ -86,17 +86,27 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
   // the entrance: the system crosshair is the pointer; the reading sits beside it at once (no drawn crosshair, no lag)
   check(await page.evaluate(() => !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lsw:first-child[role=radiogroup]') && !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-lyb') && !!document.querySelector('.lk-livechart .lkc-rd') && !document.querySelector('.lk-livechart .lkc-xh')), 'entrance: one vertical layers switch tops the + / − column (no bar over the map, no popover) and the cursor reading is on; no drawn crosshair');
-  {   // the switch: the + button's width, its two choices stacked (each a 30 px icon, the word as its name and tooltip), just over +; tinted to what is under it
+  {   // the usage line stays: on screen, full ink, the same words after zooming, dragging and a long wait; never marked seen
+    const hv = () => page.evaluate(() => { const h = document.querySelector('.lk-livechart .lkc-hint'), cs = getComputedStyle(h); return { t: h.textContent, on: h.hasAttribute('data-on'), op: cs.opacity, tr: cs.transitionDuration }; });
+    const h0 = await hv();
+    check(h0.t === 'Scroll to zoom · drag or W A S D to move' && h0.on && h0.op === '1', `usage line: shown at once, full ink (${JSON.stringify(h0)})`);
+    await page.mouse.move(640, 360); await page.mouse.wheel(0, -300); await page.mouse.down(); await page.mouse.move(600, 340, { steps: 4 }); await page.mouse.up(); await wait(page, 5000);
+    const h1 = await hv();
+    check(h1.t === h0.t && h1.on && h1.op === '1', `usage line: still there after a zoom, a drag and 5 s (${JSON.stringify(h1)})`);
+  }
+  {   // the switch: text rows (no icons): its two choices stacked (each a 30 px row of its word), just over +; tinted to what is under it
     const g = await page.evaluate(() => { const l = document.querySelector('.lk-livechart .lkc-lsw'), z = document.querySelector('.lk-livechart .lkc-zb'), a = l.getBoundingClientRect(), b = z.getBoundingClientRect();
       const bs = [...l.querySelectorAll('button[data-layer]')];
       return { lw: a.width, zw: b.width, dx: Math.abs((a.x + a.width / 2) - (b.x + b.width / 2)), gap: b.y - (a.y + a.height), n: bs.length, names: bs.map((x) => `${x.getAttribute('role')}:${x.getAttribute('aria-label')}:${x.title}`), stacked: bs.length === 2 && bs[1].getBoundingClientRect().y > bs[0].getBoundingClientRect().y + 20,
-        icons: bs.every((x) => /^url\(/.test(getComputedStyle(x.querySelector('i')).getPropertyValue('--m').trim())),
+        words: bs.map((x) => x.textContent), noIcons: !l.querySelector('i, svg, img'),
         under: [...document.querySelectorAll('.lk-livechart .lkc-ctl > :not([hidden])')].map((x) => x.dataset.under) }; });
-    check(g.lw === g.zw && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.n === 2 && g.stacked && g.icons && g.names.join() === 'radio:Starts:Starts,radio:Anchorages:Anchorages' && g.under.every((u) => u === 'water' || u === 'land'), `layers: one vertical switch, the + button's width, Starts over Anchorages as marks named by their words, just over +; every control tinted (${JSON.stringify(g)})`);
+    check(g.lw > g.zw && g.lw <= 120 && g.dx < 0.5 && g.gap >= 4 && g.gap <= 12 && g.n === 2 && g.stacked && g.noIcons && g.words.join() === 'Starts,Anchorages' && g.names.join() === 'radio:Starts:Starts,radio:Anchorages:Anchorages' && g.under.every((u) => u === 'water' || u === 'land'), `layers: one vertical text switch, Starts over Anchorages as words (no icons), just over +; every control tinted (${JSON.stringify(g)})`);
   }
   {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
     const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
     const r0 = await rows();
+    const tw = await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.textContent).join(' · '));
+    check(tw === 'Starts · Anchorages · Depth · Marks · Wind', `the layer switch reads as text rows, in order: ${tw}`);
     check(r0.names.join() === 'Depth:true,Marks:true,Wind:false' && r0.shown, `sailor rows: Depth and Marks on, Wind off by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
     await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
@@ -123,6 +133,15 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const w1 = await wst();
     check(w1.w.running && w1.w.count > 100 && w1.w.count <= 300 && w1.w.drawn > 50 && w1.w.frames > 30 && w1.layers.wind === true && JSON.parse(w1.stored).wind === true, `wind: on, streaks run and are remembered (${JSON.stringify(w1.w)})`);
     check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 20 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
+    {   // the streaks keep clear of the drawn names: no streak pixel inside a shown name's box
+      const m = await page.evaluate(() => { const c = document.querySelector('.lk-livechart .lkc-wind'), g = c.getContext('2d'), k = c.width / c.clientWidth, st = window.__velia.m4.ui.services.get('liveChart').state;
+        let boxes = 0, ink = 0, streaks = 0;
+        for (const l of st.labels) { if (!l.shown || l.alpha < 0.9 || l.angle || !(l.w > 8)) continue; const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2, y0 = l.y - l.h / 2;
+          const d = g.getImageData(Math.max(0, Math.round((x0 + 2) * k)), Math.max(0, Math.round((y0 + 2) * k)), Math.max(1, Math.round((l.w - 4) * k)), Math.max(1, Math.round((l.h - 4) * k))).data; boxes++; for (let i = 3; i < d.length; i += 4) if (d[i]) ink++; }
+        const all = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < all.length; i += 4) if (all[i]) streaks++;
+        return { boxes, ink, streaks, masked: window.__velia.m4.ui.services.get('liveChart').stats().wind.masked }; });
+      check(m.boxes > 0 && m.ink === 0 && m.streaks > 500 && m.masked >= m.boxes, `wind: no streak inside any of ${m.boxes} drawn names (${JSON.stringify(m)})`);
+    }
     await shot(page, 'wind-on');
     await page.click('.lk-livechart .lkc-lsw [data-sailor=wind]'); await wait(page, 600);
     const w2 = await wst(); await wait(page, 500); const w3 = await wst();

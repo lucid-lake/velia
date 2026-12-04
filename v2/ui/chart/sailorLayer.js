@@ -52,7 +52,7 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
     boxes: (v, W, H, mpp) => { const sw = want(mpp); return sw ? markBoxes(store.data, v, W, H, sw, (st.work?.labels ?? []).map((q) => { v.toPx(q.wx, q.wz, BP); return { x: BP[0], y: BP[1] }; })) : []; },
     // the numerals: with Depth on the file's (the forced one first, then the shallowest), else the ground bake's while there are no rows or
     // the file is not in; never under a name or a mark, never two touching
-    stamp(g, v, W, H, mpp, { keep, lay, nById, closest }) {
+    stamp(g, v, W, H, mpp, { keep, lay, nById, closest, out = null }) {
       const t0 = performance.now(), sw = want(mpp), L = layers();
       st.stamps = 0;
       let cand = [];
@@ -74,7 +74,7 @@ export function createSailorLayer({ layers, dirty, canvas2d, dpr, touch, ink, ba
           if (!sd.must && boxes.some((b) => sx + 8 > b[0] && sx - 8 < b[2] && sy + 6 > b[1] && sy - 6 < b[3])) continue;
           if (placed.some((q) => Math.abs(q[0] - sx) < 26 && Math.abs(q[1] - sy) < 13)) continue;
           placed.push([sx, sy]); if (sd.dm >= SAILOR.deepDm) deep++;
-          const s = sprite(sd.dm); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h); st.stamps++;
+          const s = sprite(sd.dm); g.drawImage(s.cv, sx - s.w / 2, sy - s.h / 2, s.w, s.h); st.stamps++; out?.push([sx - s.w / 2, sy - s.h / 2, sx + s.w / 2, sy + s.h / 2]);
         }
         st.stampsMax = Math.max(st.stampsMax, st.stamps);
       }

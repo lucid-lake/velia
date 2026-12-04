@@ -103,7 +103,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(fx2.text === 'Fannette Island is the only island in Lake Tahoe.' && !fx2.sel, `desk: a tap shows the next fact and selects nothing on the map (${JSON.stringify(fx2)})`);
 
   // the owner's help for a map you may not know moves: the + / − pair, the crosshair cursor, the one-time hint
-  check(await page.evaluate(() => document.querySelector('.lkc-hint').textContent === 'Scroll to zoom · drag to move'), 'help: the hint reads "Scroll to zoom · drag to move" on a desktop');
+  check(await page.evaluate(() => document.querySelector('.lkc-hint').textContent === 'Scroll to zoom · drag or W A S D to move'), 'help: the hint reads "Scroll to zoom · drag or W A S D to move" on a desktop');
   check(await page.evaluate(() => window.__velia.m4.front.home && !!document.querySelector('.lkc-ctl .lkc-zb[aria-label="Zoom in"]') && !!document.querySelector('.lkc-ctl .lkc-zb[aria-label="Zoom out"]')), 'help: the + and − buttons stand over the recentre chip');
   const m0 = (await chartState(page)).view.mpp;
   await page.click('.lkc-zb[aria-label="Zoom in"]'); await page.waitForTimeout(500);
@@ -117,9 +117,8 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.mouse.move(900, 500); await page.mouse.down(); await page.mouse.move(850, 480, { steps: 4 });
   check(await page.evaluate(() => document.querySelector('.lk-livechart').hasAttribute('data-drag') && getComputedStyle(document.querySelector('.lk-livechart canvas')).cursor === 'grabbing'), 'help: grabbing while dragging');
   await page.mouse.up();
-  await page.evaluate(() => { document.querySelector('.lkc-hint').textContent = 'seen once'; });
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); c.show(false); c.show(true); });
-  check(await page.evaluate(() => document.querySelector('.lkc-hint').textContent === 'seen once' && !document.querySelector('.lkc-hint').hasAttribute('data-on')), 'help: the hint shows once, never again after the first open');
+  check(await page.evaluate(() => document.querySelector('.lkc-hint').textContent === 'Scroll to zoom · drag or W A S D to move' && document.querySelector('.lkc-hint').hasAttribute('data-on')), 'help: the usage line stays, and shows again on every open (never faded, never marked seen)');
   await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); const b = window.__velia.m4.ui.services.get('birthplace'); c.setView({ center: { x: 700, z: -500 }, mpp: 3.5, animate: false }); });
 
   // a pin tapped is the pick; Sail then starts there

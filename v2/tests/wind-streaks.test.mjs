@@ -45,7 +45,14 @@ test('a streak goes the way the wind goes and shows its strength: gusts brighter
   const gust = streakLook(18 * KN, 12), light = streakLook(3 * KN, 12);
   assert.ok(gust.alpha > light.alpha && gust.trail > light.trail && gust.pxS > light.pxS, 'a gust: brighter, longer, faster');
   assert.ok(gust.alpha <= STREAK.alpha.max && gust.trail <= STREAK.trail[1] && light.trail >= STREAK.trail[0]);
-  assert.ok(streakLook(1, 0.5).pxS <= 60 && streakLook(0.2, 100).pxS >= 8, 'the speed in px/s stays in 8 to 60');
+  assert.ok(streakLook(30 * KN).pxS <= 70 && streakLook(0.1).pxS >= STREAK.pxSMin, 'the drift in px/s stays in 4 to 70');
+  // 6 to 30 kn does not saturate: 17 and 23 kn differ in alpha, trail and drift, and the drift does not depend on the zoom
+  const k = (kn) => streakLook(kn * KN);
+  assert.ok(k(23).alpha > k(17).alpha + 0.05 && k(23).trail > k(17).trail + 3 && k(23).pxS > k(17).pxS + 10, '17 and 23 kn look different');
+  assert.ok(k(11).alpha < k(17).alpha && k(11).pxS < k(17).pxS && k(6).alpha < k(11).alpha, '6 < 11 < 17 kn, step by step');
+  assert.ok(k(30).alpha === STREAK.alpha.max && k(40).alpha === STREAK.alpha.max, 'full at 30 kn');
+  // a gust against the lee in one view: the gust's drift on screen is several times the lee's
+  assert.ok(streakLook(20 * KN).pxS > 4 * streakLook(3 * KN).pxS, 'gust against lee');
   // the lee: a streak is born less often where the wind is light
   const lee = (x) => (x < V.cx ? { vx: 6, vz: 0, speed: 6 } : { vx: 0.4, vz: 0, speed: 0.4 });
   const g2 = grid(lee), f2 = createStreakField({ seed: 5, cap: 300 });
@@ -118,9 +125,9 @@ test('no animation while the map is closed or Wind is off: no loop, no pixels', 
     assert.equal(r.o.running, false, name); assert.equal(r.q.length, 0, `${name}: no frame asked for`); assert.equal(r.cv.width, 0, `${name}: no canvas`);
   }
   const r = rig(); r.o.sync(); assert.equal(r.o.running, true, 'open with Wind on: it runs');
-  r.run(30);
+  r.run(80);
   const s = r.o.stats();
-  assert.ok(s.frames >= 20 && s.count > 100 && s.count <= 300 && s.drawn > 50, `drawn ${s.drawn} of ${s.count}`);
+  assert.ok(s.frames >= 10 && s.count > 100 && s.count <= 300 && s.drawn > 50, `drawn ${s.drawn} of ${s.count}`);
   assert.ok(r.cv.width === 1280, 'its canvas has the view\'s size while it runs');
   r.S.open = false; r.run(1);
   assert.equal(r.o.running, false, 'the map closes: the loop stops'); assert.equal(r.q.length, 0); assert.equal(r.cv.width, 0, 'and gives its canvas back');
@@ -137,13 +144,64 @@ test('the caps by device: a phone runs at most 150, a tablet 200, a desktop 300'
 
 test('reduced motion: a still field of short ticks, no loop', () => {
   const r = rig({ reduced: true }); r.o.sync();
-  assert.equal(r.o.running, false); assert.equal(r.q.length, 0, 'no frame loop');
+  assert.equal(r.o.running, false);
+  r.run(80);
+  assert.equal(r.q.length, 0, 'no frame loop once the field is filled');
   const s = r.o.stats(); assert.equal(s.stills, 1); assert.ok(s.drawn > 50, `${s.drawn} ticks`);
-  r.o.sync(); assert.equal(r.o.stats().stills, 1, 'not redrawn within the second');
+  r.o.sync(); r.run(5); assert.equal(r.o.stats().stills, 1, 'the same view: not filled again');
+});
+
+test('reduced motion: the still field is sampled in slices over frames, never 640 samples in one call', () => {
+  let t = 0, calls = 0, worst = 0, inCall = 0;
+  const q = []; const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  let view = { ...V };
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...view }), windAt: () => { calls++; inCall++; t += 8; return { vx: 4, vz: 1, speed: 4.1 }; },   // each sample as slow as a cold tile
+    on: () => true, open: () => true, reduced: () => true, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  const frame = () => { t += 17; inCall = 0; q.shift()?.(); worst = Math.max(worst, inCall); };
+  o.sync();
+  assert.equal(calls, 0, 'nothing is sampled inside sync');
+  let frames = 0; while (q.length && frames < 2000) { frame(); frames++; }
+  assert.equal(calls, 640, 'the whole grid in the end');
+  assert.ok(worst <= 2 && frames > 100, `at most ${worst} samples a frame over ${frames} frames`);
+  assert.equal(o.stats().stills, 1, 'painted when it was whole');
+  // a pan: the field is painted again at once, the new grid fills in slices, then once more
+  view = { ...view, cx: view.cx + 2000 }; calls = 0; o.sync();
+  assert.ok(o.stats().stillSlices > 0 && calls === 0, 'the pan starts a fill without sampling in the call');
+  frames = 0; while (q.length && frames < 2000) { frame(); frames++; }
+  assert.equal(calls, 640); assert.equal(o.stats().stills, 2, 'refreshed at once after the pan, not after a second');
+});
+
+test('the streaks keep clear of the drawn names, soundings and arrows (their boxes are cleared)', () => {
+  const cleared = [];
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'clearRect' ? (...a) => cleared.push(a) : () => {}), set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  const q = []; let t = 0; const boxes = [[100, 100, 180, 114], [600, 300, 640, 320], [-90, -90, -50, -50]];
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: 4, vz: 1, speed: 4.1 }), mask: () => boxes,
+    on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  o.sync(); for (let i = 0; i < 6; i++) { t += 40; q.shift()?.(); }
+  const full = cleared.filter((a) => a[2] > 5 && a[3] > 5);
+  assert.ok(full.some((a) => a[0] === 100 - STREAK.maskPad && a[1] === 100 - STREAK.maskPad && a[2] === 80 + 2 * STREAK.maskPad && a[3] === 14 + 2 * STREAK.maskPad), 'a name\'s box, padded, is cleared');
+  assert.ok(full.some((a) => a[0] === 600 - STREAK.maskPad), 'a sounding\'s box is cleared too');
+  assert.equal(o.stats().masked, 2, 'a box wholly off the canvas is skipped');
+});
+
+test('the ink: navy over the pale shallows, cream over the dark water; the loop is capped at 30 fps', () => {
+  assert.deepEqual(STREAK.fps, { full: 30, mid: 30, lite: 30 });
+  const strokes = [];
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'stroke' ? () => strokes.push(t.s) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  const q = []; let t = 0;
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: 9, vz: 0, speed: 9 }), tone: (x) => x > V.cx, ink: [244, 236, 220], inkDark: [28, 35, 64],
+    on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  const seen = new Set(); ctx.strokeStyle = ''; Object.defineProperty(ctx, 'strokeStyle', { get() { return this.s; }, set(v) { this.s = v; seen.add(v.replace(/,[\d.]+\)$/, '')); } });
+  o.sync(); for (let i = 0; i < 80; i++) { t += 17; q.shift()?.(); }
+  assert.ok([...seen].some((c) => c.startsWith('rgba(244,236,220')) && [...seen].some((c) => c.startsWith('rgba(28,35,64')), `both inks used: ${[...seen].join(' ')}`);
+  const f = o.stats().frames; assert.ok(f <= 80 * 17 / 33 + 3, `${f} frames in 1.36 s: at most 30 a second`);
 });
 
 test('Wind is a row of the layer switch, off by default, remembered; the four lake buoys stand at their real moorings', () => {
-  assert.ok(SAILOR_ROWS.some((r) => r.id === 'wind'));
+  assert.deepEqual(SAILOR_ROWS.map((r) => r.word), ['Depth', 'Marks', 'Wind']);
   assert.equal(readSailorRows(null).wind, false);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ wind: true }) }).wind, true);
   assert.deepEqual(WIND_STATIONS.map((s) => s.id), ['TB1', 'TB2', 'TB3', 'TB4']);
@@ -158,6 +216,8 @@ test('Wind is a row of the layer switch, off by default, remembered; the four la
   const v = { mpp: 58, toPx: (x, z, o) => { o[0] = 100 + x / 20; o[1] = 100 + z / 20; return o; } };
   const n = drawStations(g, v, (x, z) => ({ vx: 3, vz: 3, speed: 4.2 }), { inView: () => true, inkOver: () => ({ ink: [0, 0, 0], halo: [255, 255, 255] }), rgba: () => '#000', font: '13px x', haloA: 0.6 });
   assert.equal(n, 4, 'four arrows, one a buoy'); assert.equal(log.filter((k) => k === 'fillText').length, 4, 'each with its knots');
+  const bx = []; drawStations(g, { ...v, mpp: 58 }, () => ({ vx: 4, vz: 0, speed: 4 }), { inView: () => true, inkOver: () => ({ ink: [0, 0, 0], halo: [255, 255, 255] }), rgba: () => '#000', font: '13px x', haloA: 0.6, boxes: bx });
+  assert.equal(bx.length, 4, 'each arrow reports its box'); assert.ok(bx.every((b) => b[2] - b[0] > 30 && b[3] - b[1] > 8), 'wide enough for the arrow and its knots');
   assert.equal(drawStations(g, v, null, { inView: () => true }), 0, 'no wind to read, none drawn');
   log.length = 0; drawStations(g, { ...v, mpp: 160 }, () => ({ vx: 3, vz: 3, speed: 4.2 }), { inView: () => true, inkOver: () => ({ ink: [0, 0, 0], halo: [255, 255, 255] }), rgba: () => '#000', font: '13px x', haloA: 0.6 });
   assert.equal(log.filter((k) => k === 'fillText').length, 0, 'a phone\'s whole-lake box: the arrows alone');
