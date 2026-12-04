@@ -34,7 +34,8 @@
 //     outcrop   [share, scale m, lowM, lo]: granite outcrops on any face (a scale-m noise and its third past lo to lo + 0.08, lo
 //               0.66 by default; more on the steeper ground, none under lowM m above the lake): up to share of the stand removed there, the terrain's granite in
 //               the same patches; null (the default) none
-//     hJit      each tree's height × 1 ± this (its own hash): no combed, even skyline of equal tips; 0 (the default) none
+//     hJit      each tree's height × 1 - hJit · u (its own hash: some trees shorter, none taller, so the cull's count holds): no
+//               combed, even skyline of equal tips; 0 (the default) none
 //     firPatch  stands of fir and stands of pine (a 250 m noise): in a fir stand this share of the pines stand as white firs, in a
 //               pine stand this share of the white firs as pines, so a mixed slope reads in dark blue-green and olive patches; 0
 //               (the default) none
@@ -136,7 +137,7 @@ export function vary({ x, z, y, steep, c, h, r, layer, u, p = 1 }, V = VARIETY) 
   if (V.outcrop && u(33) < outcropAt(x, z, y, steep, V)) return { why: 'rock' };
   if (V.glade > 0 && u(34) < gladeAt(x, z, V)) return underAt({ x, z, steep, u }, V) ?? { why: 'open' };
   let L = layer, H = h * standH(x, z, V), R = r;
-  if (V.hJit > 0) H *= 1 + V.hJit * (2 * u(35) - 1);
+  if (V.hJit > 0) H *= 1 - V.hJit * u(35);
   if (L >= 2 && L <= 4 && u(27) < V.pine) L = 0;
   if (V.firPatch > 0 && (L === 0 || L === 2) && u(36) < V.firPatch) { const f = firStandAt(x, z); if (L === 0 && f > 0.6) L = 2; else if (L === 2 && f < 0.4) L = 0; }
   if (L !== 5) {
@@ -176,7 +177,7 @@ fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) ->
   if (cellHash(ci, cj, 34) < vGlade(x, z)) { return ${V.under > 0 ? 'vUnder(ci, cj, x, z, y, steep, 1.0)' : 'none'}; }` : ''}
   var L = (p >> 18u) & 15u;
   var H = f32(p & 1023u) * 0.1 * (1.0 + ${V.hStand.toFixed(4)} * (2.0 * lnoise(x / 300.0, z / 300.0, 24) - 1.0));${V.hJit > 0 ? `
-  H *= 1.0 + ${V.hJit.toFixed(4)} * (2.0 * cellHash(ci, cj, 35) - 1.0);` : ''}
+  H *= 1.0 - ${V.hJit.toFixed(4)} * cellHash(ci, cj, 35);` : ''}
   ${V.jeffrey > 0 ? 'var' : 'let'} r = f32((p >> 10u) & 255u) * 0.1;
   if (L >= 2u && L <= 4u && cellHash(ci, cj, 27) < ${V.pine.toFixed(4)}) { L = 0u; }${V.firPatch > 0 ? `
   if ((L == 0u || L == 2u) && cellHash(ci, cj, 36) < ${V.firPatch.toFixed(4)}) { let f = lnoise(x / 250.0, z / 250.0, 43); if (L == 0u && f > 0.6) { L = 2u; } else if (L == 2u && f < 0.4) { L = 0u; } }` : ''}

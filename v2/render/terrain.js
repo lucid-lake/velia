@@ -678,18 +678,24 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     var gCut = 1.0;
     {
       let gOff = (1.0 - twRun) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
-      // the forest's share from the cover, as the scatter places its trees (the photo reads these slopes' canopy as pale open ground,
-      // so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
-      let fC = max(fshare, m.a.a * gOff);
-      A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), saturate(fC - fshare)); fshare = fC;
-      let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5);
-      let mead = mix(vec3f(0.15, 0.13, 0.08), vec3f(0.07, 0.083, 0.04), smoothstep(0.3, 0.7, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita
-      A = mix(A, mead, gG); fshare *= 1.0 - gG;
-      let gO = vOutcrop(p.x, p.z, h, steep) * gOff;
-      // the granite in slabs and boulders, weathered buff-grey, with brush in its cracks (a finer noise breaks the patch)
-      let gR = gO * (0.3 + 0.7 * smoothstep(0.35, 0.65, vnoise(p.xz / 13.0 + vec2f(8.1, 2.7)) * 0.7 + vnoise(p.xz / 4.0) * 0.3));
-      A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.8, 0.76, 0.69) * (0.6 + 0.5 * vnoise(p.xz / 23.0)), gR / max(gO, 1e-4)), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
-      gCut = (1.0 - gG) * (1.0 - gO);
+      if (gOff > 0.0) {
+        // the forest's share from the cover, as the scatter places its trees (the photo reads these slopes' canopy as pale open
+        // ground, so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
+        let fC = max(fshare, m.a.a * gOff);
+        if (fC > fshare) { A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), fC - fshare); fshare = fC; }
+        let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5);
+        let gO = vOutcrop(p.x, p.z, h, steep) * gOff;
+        if (gG + gO > 0.0) {
+          let mead = mix(vec3f(0.15, 0.13, 0.08), vec3f(0.07, 0.083, 0.04), smoothstep(0.3, 0.7, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita
+          A = mix(A, mead, gG); fshare *= 1.0 - gG;
+          // the granite in slabs and boulders, weathered buff-grey, with brush in its cracks (a finer noise breaks the patch)
+          if (gO > 0.0) {
+            let gR = 0.3 + 0.7 * smoothstep(0.35, 0.65, vnoise(p.xz / 13.0 + vec2f(8.1, 2.7)) * 0.7 + vnoise(p.xz / 4.0) * 0.3);
+            A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.8, 0.76, 0.69) * (0.6 + 0.5 * vnoise(p.xz / 23.0)), gR), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
+          }
+          gCut = (1.0 - gG) * (1.0 - gO);
+        }
+      }
     }
 ` : ''}    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
     let fCut = fshare / max(fPre, 1e-4);
