@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGIONS } from '../forest/lod.js';
-import { VARIETY, varietyOf, vary, underAt, yardVary, JEFFREY_DATA, varietyScatterWgsl } from '../forest/variety.js';
+import { VARIETY, varietyOf, vary, underAt, yardVary, JEFFREY_DATA, varietyScatterWgsl, varietyDrawWgsl, gladeAt, outcropAt, startGroundOf, startGroundWgsl } from '../forest/variety.js';
 import { SPECIES, DATA_EXTRA, pickVariant } from '../forest/trees.js';
 import { SHAPES } from '../render/forest.js';
 import { LAYER_SHIFT, nearKey } from '../forest/near.js';
@@ -88,4 +88,62 @@ test('the far stand on the new starts\' hills: none at any other start, none on 
     assert.equal(startStandW(B, x1 + 5000, cz, 300), 0, `${key}: none far past the rim`);
     assert.match(startStandWgsl(B), /fn startStand\(xz: vec2f, h: f32\) -> f32/);
   }
+});
+
+test('the far hills at Tahoe City and Zephyr Cove: clearings and granite outcrops, the same patches in the stand and the ground', () => {
+  for (const key of [...OLD, 'sand-harbor']) {
+    const V = varietyOf(REGIONS[key]);
+    assert.equal(V.glade, 0); assert.equal(V.outcrop, null);
+    assert.equal(startGroundOf(REGIONS[key]), null, `${key}: the terrain's text unchanged`);
+    assert.equal(startGroundWgsl(startGroundOf(REGIONS[key])), '');
+    assert.doesNotMatch(varietyScatterWgsl(V), /vOutcrop|vGlade/);
+  }
+  for (const key of ['tahoe-city', 'zephyr-cove']) {
+    const V = varietyOf(REGIONS[key]), G = startGroundOf(REGIONS[key]);
+    assert.ok(G && G.glade > 0 && G.outcrop, key);
+    assert.match(startGroundWgsl(G), /fn vGlade\(x: f32, z: f32\) -> f32[\s\S]*fn vOutcrop\(x: f32, z: f32, y: f32, steep: f32\) -> f32/);
+    assert.match(varietyScatterWgsl(V), /fn vOutcrop[\s\S]*fn vGlade|fn vGlade[\s\S]*fn vOutcrop/);
+    // over a 3 x 3 km hill: some ground in outcrops, some in clearings, most still stand
+    let rock = 0, glade = 0, n = 0, removed = 0;
+    for (let i = 0; i < 120; i++) for (let j = 0; j < 120; j++) {
+      const x = -6000 + 25 * i, z = -28000 + 25 * j; n++;
+      const o = outcropAt(x, z, 200, 0.3, V), g = gladeAt(x, z, V);
+      assert.ok(o >= 0 && o <= V.outcrop[0] + 1e-9 && g >= 0 && g <= V.glade + 1e-9);
+      if (o > 0.5) rock++; if (g > 0.5) glade++;
+      const t = vary({ x, z, y: 200, steep: 0.3, c: new Array(11).fill(0), h: 20, r: 3, layer: 0, p: 1, u: hashes(i * 131 + j) }, V);
+      if (t.why || t.shrub) removed++;
+    }
+    assert.ok(rock / n > 0.02 && rock / n < 0.2, `${key}: outcrops ${(100 * rock / n).toFixed(1)} %`);
+    assert.ok(glade / n > 0.01 && glade / n < 0.15, `${key}: clearings ${(100 * glade / n).toFixed(1)} %`);
+    assert.ok(removed / n < 0.6, `${key}: the stand mostly kept (${(100 * removed / n).toFixed(1)} % removed)`);
+    assert.equal(outcropAt(-6000, -28000, V.outcrop[2] - 1, 0.3, V), 0, 'no outcrop on the low shore');
+  }
+});
+
+test('the new starts\' crowns: heights spread per tree, a colour per tree and by age, grey red-brown bark', () => {
+  for (const key of NEW) {
+    const V = varietyOf(REGIONS[key]);
+    assert.ok(V.hJit > 0 && V.crownVar > 0 && V.bark, key);
+    assert.match(varietyDrawWgsl(V), /fn crownK\(seed: u32, dl: u32, xz: vec2f\) -> vec3f/);
+    for (const k of V.bark) assert.ok(k > 0.4 && k < 1, `${key}: the bark darker`);
+    assert.ok(V.bark[0] < V.bark[2], `${key}: and less red`);
+    const hs = [];
+    for (let i = 0; i < 400; i++) { const o = vary({ x: 14000, z: -27000, y: 30, steep: 0.1, c: new Array(11).fill(0), h: 20, r: 3, layer: 0, p: 0, u: hashes(i) }, V); if (!o.why && !o.shrub) hs.push(o.h); }
+    assert.ok(Math.max(...hs) / Math.min(...hs) > 1.4, `${key}: one stand's heights spread (${Math.min(...hs).toFixed(1)}..${Math.max(...hs).toFixed(1)} m)`);
+  }
+  for (const key of OLD) {
+    const V = varietyOf(REGIONS[key]);
+    assert.equal(V.hJit, 0); assert.equal(V.crownVar, 0); assert.equal(V.bark, null);
+    assert.doesNotMatch(varietyDrawWgsl(V), /crownK/);
+  }
+  for (const s of SHAPES.filter((x) => x.id.startsWith('jeffrey'))) {
+    assert.ok(s.bark[0] / s.bark[2] < 1.5 && s.bark[0] < 0.12, `${s.id}: a grey red-brown, not orange (${s.bark})`);
+  }
+});
+
+test('Tahoe City: a denser mixed conifer stand, white firs among the pines, the aspens kept', () => {
+  const R = REGIONS['tahoe-city'];
+  assert.ok(R.species[2] >= 2 * R.species[0], 'white fir weighted over pine');
+  assert.ok(R.keepK > 1, 'a closer stand');
+  assert.ok(varietyOf(R).aspen > 0, 'aspens on the wet shore');
 });

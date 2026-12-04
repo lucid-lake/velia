@@ -43,7 +43,7 @@ import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY } from '../forest/canopy.js';
-import { STAND_TONE_WGSL } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
+import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 
@@ -525,7 +525,7 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   *n = normalize(*n + vec3f(tilt.x + facet.x, 0.0, tilt.y + facet.y));
 }`;
 };
-export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off', stand = [] } = {}) => `diagnostic(off, derivative_uniformity);
+export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off', stand = [], ground = null } = {}) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -546,7 +546,7 @@ ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
 ${STAND_TONE_WGSL}
-const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
+${startGroundWgsl(ground)}const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
 ${WATER_WGSL}
 ${BED_HEIGHT_WGSL}
 ${bedWgsl({ big: bedBoulders === 'full' })}
@@ -673,7 +673,25 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
       A = mix(A, ${v3(ALBEDO.rock)} * (0.75 + 0.45 * vnoise(p.xz / 31.0)), skiRock);
       fshare *= 1.0 - skiRock;
     }
-    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
+${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): the clearings' cores dry meadow and manzanita, the outcrops granite,
+    // the same patches the scatter leaves without trees; off the runs, the snow and the low shore; gCut takes the far canopy off them
+    var gCut = 1.0;
+    {
+      let gOff = (1.0 - twRun) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      // the forest's share from the cover, as the scatter places its trees (the photo reads these slopes' canopy as pale open ground,
+      // so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
+      let fC = max(fshare, m.a.a * gOff);
+      A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), saturate(fC - fshare)); fshare = fC;
+      let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5);
+      let mead = mix(vec3f(0.15, 0.13, 0.08), vec3f(0.07, 0.083, 0.04), smoothstep(0.3, 0.7, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita
+      A = mix(A, mead, gG); fshare *= 1.0 - gG;
+      let gO = vOutcrop(p.x, p.z, h, steep) * gOff;
+      // the granite in slabs and boulders, weathered buff-grey, with brush in its cracks (a finer noise breaks the patch)
+      let gR = gO * (0.3 + 0.7 * smoothstep(0.35, 0.65, vnoise(p.xz / 13.0 + vec2f(8.1, 2.7)) * 0.7 + vnoise(p.xz / 4.0) * 0.3));
+      A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.8, 0.76, 0.69) * (0.6 + 0.5 * vnoise(p.xz / 23.0)), gR / max(gO, 1e-4)), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
+      gCut = (1.0 - gG) * (1.0 - gO);
+    }
+` : ''}    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
     let fCut = fshare / max(fPre, 1e-4);
     // M5b: where the forest's cards stand (render/forest.js), the ground between them is the forest floor; the canopy's
     // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve)
@@ -827,8 +845,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // its ambient occlusion): here the bake's cavity, a gully darker and a ridge lighter, so a face out of the sun keeps
     // its relief
     let skyAO = clamp(1.0 + ${LAND_LOOK.cavitySky.toFixed(2)} * m.n.w, 0.35, 1.5);
-    let E = sunAt(h, s) * nl2 * shadow + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
-    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
+${ground ? `    // a start's own ground: the floor between the cards lies in the crowns' shade (a closed stand shows no sunlit ground between its
+    // trees; the shadow map holds the terrain only), the clearings and the outcrops in the open
+    let floorSh = 1.0 - 0.8 * smoothstep(0.3, 0.8, fshare) * max(forestNear(dist), smoothstep(-0.1, 0.8, dot(-Vf, s)));
+` : ''}    let E = sunAt(h, s) * nl2 * shadow${ground ? ' * floorSh' : ''} + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
+    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow${ground ? ' * floorSh' : ''}, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
     // the ground the cards leave as they thin (1 − coverNear: the cards' own curve, so the forest's cover holds through the
     // hand-off): the needles' colour on the canopy's own normal (the ground's slope plus the crowns' surface: the sun rakes
@@ -872,7 +893,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           // crowns lit)
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
-        let wc = cov * skiCov * (1.0 - fN) * (1.0 - snow);
+        let wc = cov * skiCov * (1.0 - fN) * (1.0 - snow)${ground ? ' * gCut' : ''};
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)
@@ -887,8 +908,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
           // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
-          let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
-          let Ec = sC + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
+          let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
+          // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
+          // surface lit as one; the cards' trees are dark against a low sun), so the sun's share falls as the view turns to it
+          let sC2 = sC * (1.0 - 0.7 * smoothstep(-0.1, 0.8, dot(normalize(p - F.cam.xyz), s)));` : ''}   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
+          let Ec = ${ground ? 'sC2' : 'sC'} + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)
         }
       }
@@ -1188,7 +1212,7 @@ export function probePoints(n = 256) {
 }
 
 // --- the GPU side ---
-export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', under = false, stand = [] }) {   // stand: the start's own far stand (towns/format.js startStandOf)
+export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', under = false, stand = [], ground = null }) {   // stand: the start's own far stand (towns/format.js startStandOf)
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, ALL = VF | GPUShaderStage.COMPUTE;
   const nS = SLOTS.length, nC = COVER_SLOTS.length;
   const FR = GPUShaderStage.FRAGMENT, VX = GPUShaderStage.VERTEX;
@@ -1338,12 +1362,12 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   function bakeInto(k) { const tm = bake(k, grids[k], tex[k]); mtex[k]?.destroy(); mtex[k] = tm; }
 
   // pipelines (built with every other at load)
-  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand }));
+  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand, ground }));
   reg.add('terrain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   if (under) {   // phase 2a: the bed from under the water (a module of its own; the deferred 'under' group)
     const prevU = reg.group?.('under');
-    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand }) + TERRAIN_UNDER_WGSL());
+    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand, ground }) + TERRAIN_UNDER_WGSL());
     reg.add('terrain-under', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [hdrTarget] },
       primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
