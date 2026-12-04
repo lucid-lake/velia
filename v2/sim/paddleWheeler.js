@@ -301,7 +301,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     // the run after, the horn; a second hit while she reacts kicks the roll again and starts the stop over
     // (flee: the side she bends her course to, + starboard: away from Tessie, who may be on the side she rolls toward)
     hit(id, rule = 'splash', side = 1, { flee = side } = {}) {
-      if (rule !== 'splash') return false;
+      if (rule !== 'splash' && rule !== 'soak') return false;
       const H = PADDLE_HIT, sg = side >= 0 ? 1 : -1, w = 2 * Math.PI / H.rollS, wd = w * Math.sqrt(1 - H.zeta * H.zeta);
       // the kick that peaks at heelDeg from rest: x(t) = v0/wd · e^(−ζωt) · sin(wd t), its first peak at wd t = atan(wd / ζω)
       const tp = Math.atan2(wd, H.zeta * w) / wd, v0 = H.heelDeg * DEG * wd / (Math.exp(-H.zeta * w * tp) * Math.sin(wd * tp));

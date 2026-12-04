@@ -34,21 +34,19 @@ const R = await regionDepth(LV);
 const full = json('terrain/sandharbor/sandharbor.json'), lake = json('terrain/tahoe.json');
 const bearing = (x0, z0, x1, z1) => ((Math.atan2(x1 - x0, -(z1 - z0)) * 180) / Math.PI + 360) % 360;
 const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+const PILE = [14366, 4, -27072];   // the opening pile on Sand Point's west face (its top over the lake), the start's look
 
 test('the row: Sand Harbor off the main bay, its own region and level; an old saved or flagged `lake` (Rubicon Point) starts here', () => {
   assert.equal(PIN.name, 'Sand Harbor'); assert.equal(PIN.region, 'sand-harbor');
-  // off Sand Point's west face (a keel-safe start, its own minDepthM), 60-170 m off its nearest piled blocks (its stand-off: the opening sails along the shore from it); its look and its opening shot on
+  // off Sand Point's west face (a keel-safe start, its own minDepthM), 60-170 m off its nearest piled blocks (its stand-off: the opening sails along the shore from it); its look on
   // that pile (the stage on the spit, 39.19761 N, 119.93297 W, behind it): the stacked granite running into the water, pines on top
   const [sx, sz] = lonLatToWorld(-119.93297, 39.19761);
   const west = CLUSTER_IDS.indexOf('point-west'), pile = BOULDERS.filter((b) => b[6] === west && b[1] + 0.6 * b[3] > 0);
   const d = Math.min(...pile.map((b) => Math.hypot(PIN.x - b[0], PIN.z - b[2])));
   assert.ok(d >= 60 && d <= 170, `${d.toFixed(0)} m off the pile`);
   assert.ok(Math.hypot(PIN.look[0] - sx, PIN.look[1] - sz) < 200, 'the hero: Sand Point (its piles and pines, the spit behind)');
-  const S = PIN.camShot;
-  assert.ok(S && Math.hypot(S.at[0] - PIN.look[0], S.at[2] - PIN.look[1]) < 20, 'the opening shot on the hero');
-  assert.ok(S.side > 0 && S.back > S.side * 2, 'she sits to one side of the shot, the pile in its left and centre');
-  assert.ok(S.fov >= 18 && S.fov <= 40 && S.up >= 2 && S.up <= 15, 'a long lens from over the water');
-  assert.ok(PIN.camHoldS >= 20, 'the opening glance held while she reaches toward the beach');
+  assert.ok(Math.hypot(PILE[0] - PIN.look[0], PILE[2] - PIN.look[1]) < 20, 'the hero: the opening pile');
+  assert.ok(PIN.camHoldS >= 20, 'the opening glance held while she sails along the shore');
   assert.ok(Math.hypot(PIN.x - ROW.centre[0], PIN.z - ROW.centre[1]) < ROW.radiusM, 'inside its region\'s circle');
   assert.deepEqual({ ...ROW.level }, { dir: 'sandharbor', full: 'sandharbor.json', phone: 'sandharbor-phone.json', photo: 'photo/manifest.json' });
   assert.equal(resolveStart({ waters: W, settings: { get: (k) => (k === 'birthplace' ? 'lake' : null) } }).id, 'sand-harbor');
@@ -65,7 +63,7 @@ test('the start: open water off the main bay\'s flat, clear of the shore; the de
   for (const hour of [13, 16]) {
     const p = birthPose(PIN, { windDeg: dayWind(hour, { seed: 1 }).dirDeg, depthAt: R.depthAt });
     assert.equal(p.blocked, false, `${hour} h`);
-    assert.ok(p.camShot === PIN.camShot || Math.abs(wrap180(p.headingDeg + p.camYawDeg - toLook)) <= 35, `${hour} h: the view toward the point (heading ${p.headingDeg.toFixed(0)}, the point at ${toLook.toFixed(0)})`);   // the row's shot frames it whatever her heading
+    assert.ok(Math.sign(p.camYawDeg) === Math.sign(wrap180(toLook - p.headingDeg)) && Math.abs(wrap180(p.headingDeg + p.camYawDeg - toLook)) <= 80, `${hour} h: the view turned toward the point (heading ${p.headingDeg.toFixed(0)}, camera ${p.camYawDeg}, the point at ${toLook.toFixed(0)})`);   // the shore starts' framing: off her water-side quarter, the shore beyond her
   }
 });
 
@@ -129,7 +127,7 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
 });
 
 test('the opening pile: a heap stacked over the water on Sand Point\'s west face, a sparse stand of pines over it', async () => {
-  const west = CLUSTER_IDS.indexOf('point-west'), S = PIN.camShot.at;
+  const west = CLUSTER_IDS.indexOf('point-west'), S = PILE;
   const heap = BOULDERS.filter((b) => b[6] === west && Math.hypot(b[0] - S[0], b[2] - S[2]) < 25);
   const top = Math.max(...heap.map((b) => b[1] + 0.6 * b[3]));
   assert.ok(heap.length >= 20 && top >= 5 && top <= 12, `${heap.length} blocks, the heap's top ${top.toFixed(1)} m over the lake`);

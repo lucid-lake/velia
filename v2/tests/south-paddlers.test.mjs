@@ -15,7 +15,7 @@ import { supsLoaded, SUP_MAX } from '../living/sup.js';
 import { createSupFleet, SUP, toWorld } from '../sim/sup.js';
 import { supPose, newPose, BODY, BOARD } from '../sim/supPose.js';
 import { buildSupMeshes, PART } from '../render/supMesh.js';
-import { createTessieHits, SPOOKABLE } from '../sim/tessieHits.js';
+import { createTessieHits, SPOOKABLE, hitRule } from '../sim/tessieHits.js';
 import { polyline } from '../../src/sim/kayaks/routes.js';
 import { listBirthplaces } from '../sim/birthplace.js';
 import { regionsOf } from '../sim/regions.js';
@@ -213,15 +213,15 @@ test('the meshes: five parts in one vertex set, a few thousand triangles for the
   assert.ok(perBoard * 4 < 8000, `${perBoard * 4} triangles for 4 boards`);
 });
 
-test('the sup kind: splashed and spooked like a kayak, never a target or a hit; reported in the spooked lists', () => {
+test('the sup kind: a splash target (never knocked); spooked by a fall like a kayak and reported in the spooked lists', () => {
   const H = createTessieHits(), at = (id, kind, x, z) => ({ id, kind, x, z, heading: 0, L: 3.35, B: 0.76 });
   assert.deepEqual([...SPOOKABLE], ['kayak', 'sup']);
   const list = [at('s:a', 'sup', 15, 0), at('s:b', 'sup', 25, 0), at('k:1', 'kayak', 10, 0)];
   assert.deepEqual(H.splash(0, 0, list), ['s:a', 'k:1'], 'a splash within 20 m: the board and the kayak, not the far board');
   const f = H.fall({ x: 0, z: 0, psi: 0 }, list, 0); assert.equal(f.hit, null, 'a fall on a board is no hit'); assert.deepEqual(f.spooked.sort(), ['k:1', 's:a']);
-  assert.equal(H.aim({ x: 0, z: 0, psi: Math.PI / 2 }, list, 0), null, 'never aimed at'); assert.equal(H.lock({ x: 0, z: 0, psi: Math.PI / 2 }, list, 0, { nose: 0, dt: 0.1 }), null, 'never locked');
-  const c = H.contact({ x: 5, y: 0, z: 0, locked: false }, [at('s:c', 'sup', 6, 0)], 0); assert.equal(c.hit, null); assert.deepEqual(c.spooked, ['s:c'], 'her head near a board spooks it');
-  assert.equal(H.count, 0, 'no knockdown counted');
+  assert.equal(hitRule('sup'), 'splash'); assert.equal(H.aim({ x: 0, z: 0, psi: Math.PI / 2 }, list, 0)?.kind, 'sup', 'a board is in the corners'); assert.equal(H.aim({ x: 0, z: 0, psi: Math.PI / 2 }, [list[2]], 0), null, 'a kayak without bite never');
+  const c = H.contact({ x: 5, y: 0, z: 0, locked: false }, [at('s:c', 'sup', 6, 0)], 0); assert.equal(c.hit?.id, 's:c', 'her jaw at a board is a splash hit'); assert.deepEqual(c.spooked, [], 'a hit board is not also listed spooked');
+  assert.equal(H.contact({ x: 5, y: 0, z: 0, locked: false }, [at('s:c', 'sup', 6, 0)], 1).hit, null, 'its grace'); assert.equal(H.count, 1);
   // she is held out of it as of a kayak: a spine through the board is pushed aside
   const spine = new Float32Array(8 * 4); for (let i = 0; i < 4; i++) { spine[i * 8] = 0.2; spine[i * 8 + 1] = 0; spine[i * 8 + 2] = -3 + i * 2; }
   const moved = H.holdOff(spine, 6, [{ ...at('s:d', 'sup', 0, 0) }], () => 0.2); assert.ok(moved > 0.3, `pushed ${moved.toFixed(2)} m clear`);

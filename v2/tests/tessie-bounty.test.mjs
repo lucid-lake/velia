@@ -110,8 +110,8 @@ test('the save round trip: _v, every field kept, a fresh holder reads the same; 
   T.score({ kind: 'kayak', splash: true }, { day: '2026-11-27' });
   T.spend('dash');
   const raw = JSON.parse(st.map.get(BOUNTY.key));
-  assert.equal(raw._v, 3, '_v 3 since skills v2');
-  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'sets', 'trials', 'xp']);
+  assert.equal(raw._v, 4, '_v 4: runabouts by hull, pontoon and paddleboard rows');
+  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'seen', 'sets', 'trials', 'xp']);
   assert.deepEqual(Object.keys(raw.ranks), ['dash', 'sonar', 'lure', 'nimble', 'pounce']); assert.deepEqual(Object.keys(raw.trials), ['sonar', 'lure', 'pounce'], 'Nimble has no free tries');
   assert.deepEqual(raw.byType.glass, { wrecked: 1, splashed: 0, first: '2026-11-26', deepestM: 9.6, unseen: 1, fastestS: 4.2 });
   assert.equal(raw.byType.kayak.first, '2026-11-27');
@@ -131,11 +131,11 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.match(levelLine(normalise({ _v: 1, xp: 1100 })), /^Level 20 · 1100 XP · the Lake’s legend · 19 points to spend$/);
   const st = memStore(), T = createTessieBounty({ storage: st }), P = tessiePage({ bounty: T, mark: '<svg></svg>' });
   T.score({ kind: 'sail', depthM: 9.4 }, { day: '2026-11-26' }); T.score({ kind: 'kayak', splash: true }, { day: '2026-11-26' });
-  let [b, south, k] = P.views();
+  let [b, south, , k] = P.views();   // the Boats view sits between the sets and the skills (G1)
   assert.deepEqual([b.id, south.id, k.id], ['emerald', 'south', 'skills'], 'phase 6: the bounty by set, a view each, then the skills');
   assert.deepEqual(b.rows.map((r) => r.id), ['halcyon', 'sail', 'glass', 'kayak', 'set'], 'Emerald Bay: its types (no rival row: phase 6b), then the set');
   assert.deepEqual(south.rows.map((r) => r.id), ['paddle', 'still', 'kayak', 'runabout', 'jetski', 'set']);
-  assert.match(b.rows[1].g, /1 wrecked · deepest from 9\.4 m · 1 unseen · first 2026-11-26/); assert.equal(b.rows[1].got, true);
+  assert.match(b.rows[1].g, /^1 wrecked$/); assert.equal(b.rows[1].got, true);
   assert.equal(b.rows[0].g, 'not yet'); assert.match(b.rows[3].g, /^1 splashed/);
   assert.equal(b.rows[4].t, '◇ The set · 2 of 4'); assert.equal(b.rows[4].got, false);
   assert.match(b.label, /^Emerald Bay<i>2 of 4<\/i>$/);
@@ -144,25 +144,25 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.match(k.rows[2].g, /after Sonar/);
   assert.equal(P.press('lure'), false, 'out of order: nothing spent');
   assert.equal(P.press('sonar'), true); assert.equal(P.press('sonar'), false, 'no point left');
-  [, , k] = P.views();
+  [, , , k] = P.views();
   assert.equal(T.state().ranks.sonar, 1); assert.equal((k.rows[1].t.match(/pip on/g) ?? []).length, 1); assert.equal(k.rows.every((r) => !r.press), true);
 });
 
 test('skills v2 migration: a _v 2 save keeps its bounty, XP, level, sets and Dash ranks; every other rank comes back as a point, said once', () => {
   const old = { _v: 2, xp: xpAt(8), byType: { sail: { wrecked: 6, splashed: 0, first: '2026-11-26', deepestM: 9, unseen: 2, fastestS: 3 } }, ranks: { dash: 2, lure: 3, sonar: 2, surge: 0, breach: 0 }, trials: { lure: 0, sonar: 1, surge: 2, breach: 5 }, sets: ['emerald'] };
   const m = migrate(JSON.stringify(old), null);
-  assert.equal(m.migrated, true); assert.equal(m.save._v, 3);
+  assert.equal(m.migrated, true); assert.equal(m.save._v, 4);
   assert.equal(m.save.xp, old.xp); assert.equal(m.save.level, 8); assert.deepEqual(m.save.sets, ['emerald']); assert.equal(m.save.byType.sail.wrecked, 6);
   assert.deepEqual(m.save.ranks, { dash: 2, sonar: 0, lure: 0, nimble: 0, pounce: 0 });
   assert.equal(m.save.points, 6, 'level 8: 7 earned, 1 spent on Dash rank 2');
   assert.equal(m.save.moved, 5, 'Lure 3 + Sonar 2 came back');
   assert.deepEqual(m.save.trials, { sonar: 5, lure: 5, pounce: 5 });
-  // through the store: written once as _v 3, the line's count cleared once said
+  // through the store: written once as _v 4, the line's count cleared once said
   const st = memStore({ [BOUNTY.key]: JSON.stringify(old) }), T = createTessieBounty({ storage: st });
-  assert.equal(T.state().moved, 5); assert.equal(JSON.parse(st.map.get(BOUNTY.key))._v, 3);
+  assert.equal(T.state().moved, 5); assert.equal(JSON.parse(st.map.get(BOUNTY.key))._v, 4);
   assert.equal(T.clearMoved(), true); assert.equal(T.state().moved, 0); assert.equal(T.clearMoved(), false);
   // a _v 1 save and a save with no _v migrate the same way; a newer one is frozen
   assert.equal(migrate(JSON.stringify({ ...old, _v: 1 }), null).save.moved, 5);
   assert.equal(migrate(JSON.stringify({ xp: 40, ranks: { dash: 1, lure: 1 } }), null).save.moved, 1);
-  assert.equal(migrate(JSON.stringify({ ...old, _v: 4 }), null).frozen, true);
+  assert.equal(migrate(JSON.stringify({ ...old, _v: 5 }), null).frozen, true);
 });
