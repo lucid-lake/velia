@@ -1,6 +1,5 @@
-// The anchorage cues (owner, 2026-11-18): the Boat Camp's mooring field (its data, the pick-up with
-// the anchor key on v2's tackle, the ball's mesh on the channel buoys' pipeline), the quiet cue in and out of an anchorage (its
-// hysteresis, the seamanship's state, the cockpit lamp's faint material), the boats at anchor (placed clear of the channel, every
+// The Boat Camp's mooring field (its data, the anchor key beside it on v2's tackle, the ball's mesh on the channel buoys' pipeline), the
+// chart's lit anchorage (its hysteresis), a hinted cockpit lamp's faint material, the boats at anchor (placed clear of the channel, every
 // start and the Regatta courses; their swing to the wind; the soft bump) and their device policy.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,11 +8,12 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
-import { createSeamanship } from '../sim/seamanship.js';
+import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind } from '../../src/sim/boat.js';
-import { resolveMoorings, MOOR_V2, BALL_USE_M } from '../sim/moorings.js';
+import { resolveMoorings, MOOR_V2, layBalls } from '../sim/moorings.js';
 import { createMarkBodies, markPose } from '../sim/channelMarks.js';
-import { anchorageCue, ballCue, CUE } from '../sim/anchorages.js';
+import { anchorageCue, CUE } from '../sim/anchorages.js';
 import { createAnchoredBoats, ANCHORED_BOATS, ANCHORED, swingStep, swingRadius } from '../sim/anchoredBoats.js';
 import { buildAidMeshes, AID_KINDS, AID_SPECS, RACE_KIND0, RACE_KINDS, MAX_AIDS } from '../render/navAids.js';
 import { CHANNEL, channelAt } from '../terrain/channel.js';
@@ -38,10 +38,10 @@ const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSy
 
 const steady = (ms, fromDeg) => ({ sample: (x, z, t) => steadyWind(ms, fromDeg)(x, z, t) });
 const flat = waterFor(() => 0);
-function boat({ depth = 8, heading = 90, speed = 0, balls = [], anchorages = [] } = {}) {
+function boat({ depth = 8, heading = 90, speed = 0, balls = [] } = {}) {
   const B = createBoatSim({ water: flat, heightAt: () => -depth, wind: steady(0.02 * KN, 0), start: { x: 0, z: 0, headingDeg: heading, speed } });
   const said = [];
-  const sea = createSeamanship({ B, depthAt: () => depth, say: (id) => said.push(id), timeScale: 1, balls, M: MOOR_V2, anchorages });
+  const sea = createSeamanship({ B, depthAt: () => depth, say: (id, k, d) => said.push({ id, d }), timeScale: 1, balls: layBalls(balls), M: MOOR_V2 });
   B.sea = sea;
   const run = (secs) => { for (let i = 0; i < Math.round(secs * 60); i++) B.step(1 / 60, { steer: 0, pull: 0 }); return B.state; };
   return { B, sea, said, run };
@@ -68,36 +68,24 @@ test('the Boat Camp field: 22 balls in two rows (odd shoreward, even lakeward), 
   assert.ok(Math.hypot(cx - 338, cz - -666) < 200, `the field's middle (${cx.toFixed(0)}, ${cz.toFixed(0)}) off the camp`);
 });
 
-test('the mooring pickup: J beside a free ball picks it up (the tackle\'s ball, v2\'s reach), she lies to its pennant; J again lets it go', () => {
+test('J beside a free ball: no anchor in a mooring field, the skipper says Moor picks it up; on a ball J lets it go', () => {
   const ball = { id: 'b1', x: 0, z: 0 };
   const { B, sea, said, run } = boat({ heading: 90, speed: 0, balls: [ball] });
   const bowX = sea.tackle.bow(B.state)[0] - B.state.x;
-  // the ball 4.5 m ahead of the roller: past v1's 3 m reach, inside v2's 6
-  ball.x = B.state.x + bowX + 4.5; ball.z = B.state.z;
+  ball.x = B.state.x + bowX + 4.5; ball.z = B.state.z;   // 4.5 m ahead of the roller: inside v2's 6 m reach
   run(0.5);
-  assert.ok(sea.cue.ball && sea.cue.on, 'the cue is on beside a free ball');
-  assert.equal(sea.actions.anchor(), 'moored');
-  assert.equal(sea.tackle.mode, 'moored');
-  assert.equal(sea.tackle.state.anchor.phase === 'falling', false, 'no anchor went down');
+  assert.equal(sea.actions.anchor(), 'balls');
+  assert.equal(sea.tackle.state.anchor.phase, 'stowed', 'no anchor went down');
+  assert.match(said.at(-1).d, /^A mooring field: no room to swing\. Moor picks up the free ball/, said.at(-1).d);
+  assert.equal(sea.actions.lines(), 'moored', 'MOOR picks it up at once');
   run(30);
   const d = Math.hypot(sea.tackle.bow(B.state)[0] - ball.x, sea.tackle.bow(B.state)[1] - ball.z);
   assert.ok(d < MOOR_V2.pennantM + 1.5, `she lies to the 4 m pennant: the bow ${d.toFixed(2)} m from the ball`);
-  assert.ok(!sea.cue.on, 'no cue while she is made fast');
   assert.equal(sea.actions.anchor(), 'slipped');
   assert.equal(sea.tackle.mode, 'free');
-  assert.equal(said.length, said.filter((x) => x !== 'deep').length, 'no depth refusal');
-});
-
-test('the mooring pickup refuses too fast (the skipper\'s ball line, no anchor) and never takes a ball with a boat on it', () => {
-  const ball = { id: 'b1', x: 8, z: 0 };
-  const { sea, said } = boat({ heading: 90, speed: 2.5, balls: [ball] });
-  assert.ok(ball.x - sea.tackle.bow({ x: 0, z: 0, heading: Math.PI / 2 })[0] < BALL_USE_M);
-  assert.equal(sea.actions.anchor(), 'ball');
-  assert.ok(said.includes('ballFast'), said.join());
-  assert.equal(sea.tackle.mode, 'free');
-  const taken = { id: 'b2', x: 6, z: 0, boat: true };
-  const t2 = boat({ heading: 90, speed: 0, balls: [taken] });
-  assert.notEqual(t2.sea.actions.anchor(), 'moored', 'an occupied ball is not picked up');
+  // a ball with a boat on it is never picked up
+  const t2 = boat({ heading: 90, speed: 0, balls: [{ id: 'b2', x: 6, z: 0, boat: true }] });
+  assert.notEqual(t2.sea.actions.lines(), 'moored', 'an occupied ball is not picked up');
 });
 
 test('the balls bob and swing back: a body on its short rode, posed on the drawn water', () => {
@@ -125,34 +113,18 @@ test('the ball\'s mesh on the channel buoys\' pipeline: its own kind after the r
   assert.ok(v.length / 7 / 3 < 2000, `cheap: ${v.length / 21} triangles`);
 });
 
-// ---- the cue ----
-test('the anchorage cue: in at 120 m, out past 150 m (no flicker at the edge), the nearest spot; a free ball within 40 m, out past 60 m', () => {
+// ---- the chart's lit anchorage ----
+test('the chart\'s lit anchorage: in at 120 m, out past 150 m (no flicker at the edge), the nearest spot', () => {
   const s = ANCH.find((a) => a.name === 'Anchorage off Vikingsholm');
   assert.equal(anchorageCue(ANCH, s.x + 119, s.z, null), s);
   assert.equal(anchorageCue(ANCH, s.x + 135, s.z, null), null, 'not yet in at 135 m');
   assert.equal(anchorageCue(ANCH, s.x + 135, s.z, s), s, 'still in at 135 m once inside');
   assert.equal(anchorageCue(ANCH, s.x + 151, s.z, s), null, 'out past 150 m');
   assert.equal(anchorageCue(ANCH, 2300, -1400, null), null, 'the open lake off the mouth: none');
-  assert.equal(ballCue(39, false), true); assert.equal(ballCue(50, false), false); assert.equal(ballCue(50, true), true); assert.equal(ballCue(61, true), false);
-  assert.equal(ballCue(null, true), false);
   assert.deepEqual([CUE.inM, CUE.outM], [120, 150]);
 });
 
-test('the seamanship\'s cue: on while she sails inside a charted anchorage, off outside it and once the anchor is down', () => {
-  const spot = { x: 0, z: -60, depth: 8, name: 'Test anchorage' };
-  const { sea, run } = boat({ heading: 90, anchorages: [spot] });
-  run(0.2);
-  assert.equal(sea.cue.spot, spot); assert.ok(sea.cue.on);
-  sea.setAnchorages([{ ...spot, z: -400 }]);
-  run(0.2);
-  assert.equal(sea.cue.on, false, 'outside every anchorage');
-  sea.setAnchorages([spot]); run(0.2); assert.ok(sea.cue.on);
-  assert.equal(sea.actions.anchor(), 'drop');
-  run(1);
-  assert.equal(sea.cue.on, false, 'the anchor is going down: the toggle is lit, the cue is quiet');
-});
-
-test('the cockpit lamp: ANCHOR\'s LED wears a faint copy of amberOn while the cue is on and the toggle off; the lit lamp wins', async () => {
+test('the cockpit lamp: a hinted toggle\'s LED wears a faint copy of amberOn while its cue is on and the toggle off; the lit lamp wins', async () => {
   const a = await parseCockpit(gunzipSync(readFileSync(resolve(ROOT, 'v2/assets/cockpit/desktop.ckb.gz'))));
   const rig = createCockpitRig(a.json, { coverFrames: a.coverFrames });
   const R = a.json.roles, led = R.toggles.anchor.led, mesh = a.json.meshes.findIndex((m) => m.node === led);

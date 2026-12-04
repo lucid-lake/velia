@@ -15,7 +15,7 @@ import { perspectiveReversed, multiply, mat4, lookDir } from '../../engine/math.
 const DEG = Math.PI / 180;
 export const LAMP_LIFT = 0.003;   // m: a switch lamp's lift off its plate (below)
 export const CK_NEAR = 3, CK_FAR = 40;
-// the anchorage cue (owner, 2026-11-18): inside a charted anchorage, or by a free mooring ball, the ANCHOR lamp glows
+// a toggle's cue (the control hints, ui/controlHints.js; MOOR's while the crew brings her in): its lamp glows
 // faintly: amberOn's own material at this share of its glow (amber is the lit colour; a faint lamp is not "on")
 export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along its normal (the engine's start / stop while it cranks)
 export const CUE_GLOW = 0.3;
@@ -120,7 +120,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
       const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? to < 0.01 : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
       T.k = T.k < 0 ? to : toward(T.k, to, dt, 8); if (T.k !== was) moved = true;
       if (T.k !== was) { if (rot) setRotation(nodes, TR.pivot, 'z', -(-120 + 240 * T.k) * DEG); else setRotation(nodes, TR.pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
-      const lamp = on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off';   // s.cue.anchor: the anchorage cue's faint glow while the toggle is off
+      const lamp = on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off';   // s.cue[id]: a hinted toggle's faint glow while it is off
       if (T.on !== lamp) { setMat(TR.led, lamp === 'on' ? R.amberOn : lamp === 'cue' ? R.amberFaint : R.ledOff); T.on = lamp; moved = true; }
     }
     if (R.reefWords?.length) { const k = Math.round((s.toggles?.reef ?? 1 / 3) * 3); if (k !== reefWordK) { reefWordK = k; R.reefWords.forEach((n, i) => setVis(n, i === k)); moved = true; } }   // REEF · AUTO | 0 | 1 | 2 under the selector

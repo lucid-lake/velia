@@ -132,7 +132,8 @@ test('desktop and tablet only: a phone keeps its plain anchor and line; ?anchord
 // still at most 15°/s, following her as she backs down and swings (no lag of metres)
 test('the bow camera close in: the eye about 5 m from the roller, aimed at the bow\'s water, at most 15°/s, with her as she backs down', async () => {
   const { createBoatSim, waterFor, KN } = await import('../sim/boat.js');
-  const { createSeamanship, ANCHORING, hullToWorld } = await import('../sim/seamanship.js');
+  const { createSeamanship, ANCHORING, hullToWorld, loadCrewModule } = await import('../sim/seamanship.js');
+  await loadCrewModule();   // the crew's module, as ANCHOR's first press loads it on the page
   const { steadyWind } = await import('../../src/sim/boat.js');
   const { DEFAULT_DIMS } = await import('../../src/sim/boat/dims.js');
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -9, wind: { sample: (px, pz, t) => steadyWind(10 * KN, 0)(px, pz, t) }, start: { x: 0, z: 0, headingDeg: 90, speed: 2.6 } });

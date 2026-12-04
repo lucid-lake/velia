@@ -78,8 +78,10 @@ function screenHtml(hand, layout) {
   const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A mark's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">`
     + `${gesture(mark?.at, flat ? 'touch' : hand)}</span>`
     + `<figcaption>${KEY_MARK[flat || hand === 'touch' ? 'touch' : 'mouse']}</figcaption></figure>`;
-  return `<div class="kscreen${flat ? ' flat' : ''}"><figure class="kshot" style="aspect-ratio:${w} / ${h}">`
-    + `<img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`
+  const shot = `<figure class="kshot" style="aspect-ratio:${w} / ${h}"><img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`;
+  // a phone: the still with the double-tap under it, the legend beside them, so a sideways screen holds it all with no scroll
+  if (flat) return `<div class="kscreen flat"><div class="kpic">${shot}${inset}</div><ol class="klegend">${col1}${col2}</ol></div>`;
+  return `<div class="kscreen">${shot}`
     + `<div class="kunder"><ol class="klegend">${col1}</ol><div class="kcol2"><ol class="klegend" start="${Math.ceil(cs.length / 2) + 1}">${col2}</ol>${inset}</div></div></div>`;
 }
 
@@ -141,7 +143,9 @@ html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--n
 #lk-load .keys .kgest text{fill:#efe6d2;font:600 11px/1 var(--lk-font-ui,sans-serif)}
 #lk-load .keys .kinset figcaption{font-size:max(.86em,15px);line-height:1.3;color:var(--ink2)}
 #lk-load .keys .kscreen.flat{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:1em;align-items:start}
-#lk-load .keys .kscreen.flat .kunder{margin-top:0;grid-template-columns:1fr;row-gap:.4em}
+#lk-load .keys .kscreen.flat .kpic{display:flex;flex-direction:column;gap:.45em}
+#lk-load .keys .kscreen.flat .kinset{flex-direction:row;align-items:center;gap:.7em;margin:0 14px}
+#lk-load .keys .kscreen.flat .kinset-pic{flex:none;width:120px;height:77px;border-radius:11px}
 :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load #tp-keys-keys .kcol + .kcol{display:flex}
 :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .keys .kunder{grid-template-columns:1fr}
 :where(:root[data-screen~=narrow],:root[data-screen~=upright]) #lk-load .keys .kunder .kcol2{margin-top:.4em}

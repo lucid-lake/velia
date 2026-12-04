@@ -1,6 +1,6 @@
 // The Photobook: the best views of the lake, as a real photobook. On a desktop or a tablet it opens where Setup's card sits, on the left,
-// as large as that place allows, and the live lake shows on the right with the boat framed beside it (the same scene as Setup's:
-// ui/chart/mapScreen.js, ui/setupView.js, read through #lk-load[data-over=photobook]); the Menu card steps aside while it is open. A phone
+// as large as that place allows, and the live lake shows on the right with the boat framed beside it (a page over the live lake:
+// ui/lakePage.js openOver); the Menu card steps aside while it is open. A phone
 // shows it full screen, one print a page. Esc closes it back to the menu. Its own chunk, fetched on the first press (front.js photobookOver).
 //   tabs     index tabs out of the top edge, by place (Emerald Bay · … · After dark; a place with no picture has no tab, so no
 //            placeholder), each start's signature first; Boats joins when its plates exist (v2/ui/photobookData.js)
@@ -23,6 +23,7 @@ import { pageFocus } from '../../src/ui/focusStack.js';
 import { closeOnOutside } from '../../src/ui/cardClose.js';
 import { saveFile } from '../../src/ui/photo.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
+import { openOver, pagePlace } from './lakePage.js';   // Setup's place, over the live lake
 import { photobookTabs, flatten, captionOf, wallpapersOf, thumbSrc, printSrcset, fullSrc, creditLine, DESKTOP } from './photobookData.js';
 
 export const WALLPAPER_BASE = (() => { try { return import.meta.env?.VITE_WALLPAPER_BASE ?? ''; } catch { return ''; } })();   // set at build once the full files are on the wallpaper host
@@ -48,7 +49,7 @@ export function photobookLayout({ vw = 1280, vh = 720, phone = false, touch = fa
     x = (safe.l || 0) + 10; W = vw - (safe.l || 0) - (safe.r || 0) - 20;
     y = (safe.t || 0) + 4 + tabH - 4 * s; H = vh - y - Math.max(8, safe.b || 0);
   } else {
-    x = clamp(0.047 * vw, 24, 84);
+    x = pagePlace(vw).x;
     y = 8 * s + tabH - 4 * s; H = vh - y - 12 * s;
     W = Math.min(0.51 * vw, H * 1.02, 1000);
   }
@@ -106,6 +107,11 @@ const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 const PHOTOBOOK_CSS = `
 .lk-photobook.lb{z-index:calc(var(--lk-z-card,20) + 1);--pb-paper:#EBE1CB;--pb-paper2:#E3D7BD;--pb-cloth:#1D3F78;--pb-cloth2:#17345F;--pb-print:#FBF8F1;--pb-corner:#232A45;--pb-ink:rgb(28 35 64/.9)}
+/* the shared sheet's tokens (bookCss.js) in the photobook's sand and navy ink */
+.lk-photobook.lb{--lb-board:#E4DAC6;--lb-edge:rgb(28 35 64/.55);--lb-paper:#F6F1E7;--lb-paper2:#EFE6D2;--lb-ink:#1C2340;--lb-soft:rgb(28 35 64/.74);
+  --lb-faint:rgb(28 35 64/.42);--lb-rule:rgb(46 108 178/.26);--lb-col:rgb(46 108 178/.34);--lb-margin:rgb(176 122 42/.6);--lb-stamp:#2E6CB2;--lb-stampbg:rgb(46 108 178/.07);
+  --lb-tab:#E4DAC6;--lb-tabink:#1C2340;--lb-tabc:#C6E6EA;--lb-tabcink:#1C2340;--lb-shadow:0 18px 50px rgb(40 30 10/.38),0 2px 6px rgb(40 30 10/.25);--lb-gutter:rgb(60 48 28/.22);
+  --lb-focus:rgb(28 35 64/.8)}
 /* the cover: lake-blue book cloth, a fine weave */
 .lk-photobook .lb-cover{background:repeating-linear-gradient(0deg,rgb(255 255 255/.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgb(0 0 0/.06) 0 1px,transparent 1px 3px),linear-gradient(160deg,var(--pb-cloth),var(--pb-cloth2));
   box-shadow:0 18px 50px rgb(10 14 30/.5),0 2px 6px rgb(10 14 30/.35),inset 0 0 0 1px rgb(255 255 255/.08)}
@@ -169,9 +175,6 @@ const PHOTOBOOK_CSS = `
 .lk-photobook .lb-tab:hover{transform:translateY(calc(3px*var(--s)))}
 .lk-photobook .lb-tab[aria-selected=true]{background:#F7C060;transform:none;box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),0 -2px 6px rgb(0 0 0/.22)}
 :root[data-hand=touch] .lk-photobook .lb-tab{min-height:0}
-/* the Menu card steps aside while the photobook sits in its place over the live lake (the chart is out: data-setup-scene) */
-html[data-setup-scene] #lk-load[data-over=photobook] .lk-card{opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .25s ease,visibility 0s linear .25s}
-html[data-setup-scene] #lk-load[data-over=photobook] .lk-veil{opacity:0!important}
 /* the full-screen view: the picture contained on navy, the geo line bottom right, the pills bottom left */
 .lk-photobook .pb-full{position:fixed;inset:0;z-index:20;background:#1C2340;color:#EFE6D2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s}
 .lk-photobook[data-full] .pb-full{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease}
@@ -219,7 +222,7 @@ export function createPhotobook({
   const rm = () => reducedMotion ?? (win().matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const touch = () => doc.documentElement.dataset.hand === 'touch';
   const narrow = () => (doc.documentElement.dataset.screen ?? '').split(/\s+/).includes('narrow');
-  const menu = () => doc.getElementById('lk-load');
+  let endOver = null;   // the page over the live lake while the book is open (lakePage.js)
 
   const el = doc.createElement('div'); el.className = 'lk-photobook lb'; el.dataset.state = 'closed';
   el.innerHTML = `<div class="lb-book" role="dialog" aria-label="Photobook" aria-modal="false" tabindex="-1" aria-describedby="pb-keys"><div class="lb-cover"></div>
@@ -431,7 +434,7 @@ export function createPhotobook({
     sec = 0; pg = 0;
     returnFocus = doc.activeElement && doc.activeElement !== doc.body && !el.contains(doc.activeElement) ? doc.activeElement : null;
     state = 'opening'; el.dataset.state = 'opening';
-    const m = menu(); if (m) m.dataset.over = 'photobook';   // the lake behind it, as under Setup (mapScreen.js), and the Menu card aside
+    endOver?.(); endOver = openOver('photobook', bookEl, doc.getElementById('lk-load'));   // the lake behind it and the Menu card aside, as every page over the lake
     draw(0);
     onOpen?.();
     requestAnimationFrame(() => { try { bookEl.focus({ preventScroll: true }); } catch { /* an old engine */ } });
@@ -441,13 +444,13 @@ export function createPhotobook({
     if (state === 'closed' || state === 'closing') return;
     delete el.dataset.full; clearTimeout(timer); cur = -1;
     state = 'closing'; el.dataset.state = 'closing';
-    const m = menu(); if (m?.dataset.over === 'photobook') delete m.dataset.over;
+    endOver?.(); endOver = null;
     const back = returnFocus; returnFocus = null;
     if (el.contains(doc.activeElement)) { try { if (back?.isConnected) back.focus({ preventScroll: true }); else doc.activeElement.blur(); } catch { /* fine */ } }
     onClose?.();
     setTimeout(() => { if (state === 'closing') { state = 'closed'; el.dataset.state = 'closed'; blobs.clear(); } }, 340);
   }
-  function dispose() { offKeys(); removeEventListener('resize', onResize); clearTimeout(timer); const m = menu(); if (m?.dataset.over === 'photobook') delete m.dataset.over; el.remove(); }
+  function dispose() { offKeys(); removeEventListener('resize', onResize); clearTimeout(timer); endOver?.(); endOver = null; el.remove(); }
 
   return {
     el, open, close, dispose, toggle: () => (isUp() ? close() : open()),

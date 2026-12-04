@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { createBoatSim, waterFor, islandRFor, PRO_RATE } from '../sim/boat.js';
 import { keysToTrim, HELD_CODES, CODES } from '../sim/controls.js';
 import { keyAction, UI_KEYS } from '../ui/keys.js';
-import { createSeamanship } from '../sim/seamanship.js';
+import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind, KN, PRO } from '../../src/sim/boat.js';
 import { KEYMAP } from '../../src/sail/keys.js';
 import { parseV2Flags } from '../engine/flags.js';

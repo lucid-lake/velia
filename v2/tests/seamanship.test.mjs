@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
-import { createSeamanship, hullToWorld, piersOf } from '../sim/seamanship.js';
+import { createSeamanship, hullToWorld, piersOf, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { seaKey } from '../ui/seamanship.js';
 import { createWakeTrack, foamAtCPU, POINT_FLOATS, propChurn } from '../sim/wake.js';
 import { BoatPhysics, CONTROLS, DT, Helm, steadyWind } from '../../src/sim/boat.js';
@@ -91,7 +92,7 @@ test('dropping: too fast the crew stops her first (v2/tests/anchor-seen.test.mjs
   const fast = boat({ depth: 8, speed: 2.5 });
   assert.equal(fast.sea.actions.anchor(), 'stopping'); assert.deepEqual(fast.said, ['rounding']);
   const deep = boat({ depth: 40 });
-  assert.equal(deep.sea.actions.anchor(), 'deep'); assert.deepEqual(deep.said, ['deep']);
+  assert.equal(deep.sea.actions.anchor(), 'deep'); assert.deepEqual(deep.said, ['anchorDeep']);
   const ok = boat({ depth: 8 });
   assert.equal(ok.sea.actions.anchor(), 'drop');
   assert.equal(ok.sea.actions.anchor(), 'weigh', 'J again weighs it');
@@ -106,6 +107,7 @@ test('at anchor: the rode pays out to 5 : 1, the anchor holds in 15 kn, the boat
   // v2: the seamanship's J (the crew takes the sails down while it holds)
   const { B, sea, run } = boat({ depth: 8, windKn: 15, windFrom: 0, heading: 90, A: ANCHOR });   // v1's numbers (v2's crew runs it faster: v2/tests/anchor-seen.test.mjs)
   B.phys.furlPos = 1; sea.actions.sails();   // the sails down first (Y), as v1's rig has them
+  B.step(1 / 60, { steer: 0, pull: 0 });   // a tick, so the crew reads the 15 kn breeze (its scope by the wind: 5 : 1 from 15 kn)
   assert.equal(sea.actions.anchor(), 'drop');
   const ax = sea.tackle.state.anchor;
   let t = 0;
@@ -222,7 +224,7 @@ test('the keys are v1\'s (src/sail/keys.js KEY): I, + −, 0, J, Y; U (the lines
   assert.equal(seaKey({ code: 'KeyA' }), null);
 });
 
-test('MOOR: a pier within 15 m wakes the lines switch; alongside and stopped the crew ties up; the piers file is v1\'s bake', async () => {
+test('MOOR: alongside and stopped the crew ties up at once; the piers file is v1\'s bake', async () => {
   const shipped = readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8');
   const { bakePiers } = await import('../../tools/v2-tackle-bake.mjs');
   assert.equal(shipped, await bakePiers(), 'v2/assets/towns/piers.json is tools/v2-tackle-bake.mjs\'s output');
@@ -230,10 +232,8 @@ test('MOOR: a pier within 15 m wakes the lines switch; alongside and stopped the
   assert.ok(all.length > 1000 && all.every((p) => p.a.length === 2 && p.half > 0 && p.kind));
   // a pier along x at z = 5 (half-width 1): the boat beside it, heading east, stopped
   const { B, sea, run } = boat({ depth: 6, heading: 90 });
-  assert.equal(sea.linesUp(), false);
   sea.setPiers([{ a: [-20, 3.1], b: [20, 3.1], half: 1, kind: 'pier' }]);   // its edge 0.5 m off the starboard side (beam / 2 ≈ 1.6 m)
   run(0.5);
-  assert.equal(sea.linesUp(), true, 'MOOR shows near a pier');
   assert.equal(sea.actions.lines(), 'docked');
   run(20);
   assert.equal(sea.tackle.mode, 'docked'); assert.equal(B.state.held, true);

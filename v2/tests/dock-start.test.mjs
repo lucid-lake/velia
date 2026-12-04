@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createBoatSim, waterFor } from '../sim/boat.js';
-import { createSeamanship, piersOf, BERTH } from '../sim/seamanship.js';
+import { createSeamanship, piersOf, BERTH, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind } from '../../src/sim/boat.js';
 import { createTackle } from '../../src/sim/boat/tackle.js';
 import { listBirthplaces, birthPose, isBerth } from '../sim/birthplace.js';

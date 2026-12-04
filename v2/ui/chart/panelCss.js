@@ -47,10 +47,7 @@ ${P} .lk-links{position:static!important;flex:1 1 auto;margin:0!important;paddin
 ${P} .lk-links .lk-foot{grid-column:1 / -1;align-self:end}
 ${P} .lk-card .lk-link{font-size:max(.9em,13px);letter-spacing:.12em;padding-left:.4em;padding-right:.4em}
 ${P} .lk-card .lk-link + .lk-link{padding-left:.4em}
-@media (prefers-reduced-motion:reduce){${P} .lk-card,${P}[data-state=menu] .lk-card,${P}[data-state=out] .lk-card{animation:none;transform:none;transition:opacity .2s}}
-/* Setup over the live lake: the chart fades and goes inert while Setup is the page (setupScene) */
-html[data-setup-scene] #lk-load .lk-livechart{opacity:0!important;visibility:hidden;pointer-events:none;transition:opacity .35s var(--lk-ease),visibility 0s .35s}
-@media (prefers-reduced-motion:reduce){html[data-setup-scene] #lk-load .lk-livechart{transition:none}}`;
+@media (prefers-reduced-motion:reduce){${P} .lk-card,${P}[data-state=menu] .lk-card,${P}[data-state=out] .lk-card{animation:none;transform:none;transition:opacity .2s}}`;
 
 // the box on a phone: the chart where the card's mini chart was (ui/phoneCard.js .lk-bp: left 12 px, top 100 px, the left of the thumb's column)
 const PHONE = ':root[data-f-phone-card=on] #lk-load';

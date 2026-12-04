@@ -1,6 +1,5 @@
-// The Logbook as a bound book (v2/ui/book.js): its sheet. Two skins of one look, swapped by re-pointing the tokens as the live
-// chart swaps its controls to sand (ui/chart/liveChart.js): sand paper with navy ink over the Menu card and the chart, navy pages
-// with cream ink over the live lake. Only the palette changes; the layout, the type and the ribbon stay. Every size is a multiple
+// The Logbook as a bound book (v2/ui/book.js): its sheet, navy pages with cream ink over the live lake (the book always opens over
+// it: ui/lakePage.js). Its palette is a set of tokens; the Photobook (ui/photobook.js) shares the sheet and sets its own. Every size is a multiple
 // of --s (set by the book's layout from the window), so the book reflows when the window is resized; data type never drops below
 // 13 px.
 export const BOOK_CSS = `
@@ -9,25 +8,21 @@ export const BOOK_CSS = `
 @font-face{font-family:'Velia Script';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/pinyon-script-400.woff2) format('woff2')}
 @font-face{font-family:'Velia SC';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/cormorant-sc-600.woff2) format('woff2')}
 @font-face{font-family:'Velia Hand';font-style:italic;font-weight:400;font-display:swap;src:url(/fonts/libre-baskerville-italic-latin.woff2) format('woff2')}
-.lk-log.lb{--s:1;--lb-t:.25s;position:fixed;inset:0;z-index:var(--lk-z-page);pointer-events:none;user-select:none;
+.lk-log.lb{--s:1;position:fixed;inset:0;z-index:calc(var(--lk-z-card,20) + 1);pointer-events:none;user-select:none;
   font:400 max(13px,calc(13px*var(--s)))/1.35 'Jost',var(--lk-ui,system-ui),sans-serif;letter-spacing:.01em;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-/* the skins: one set of tokens each */
-.lb,.lb[data-skin=sand]{--lb-board:#E4DAC6;--lb-edge:rgb(28 35 64/.55);--lb-paper:#F6F1E7;--lb-paper2:#EFE6D2;--lb-ink:#1C2340;--lb-soft:rgb(28 35 64/.74);
-  --lb-faint:rgb(28 35 64/.42);--lb-rule:rgb(46 108 178/.26);--lb-col:rgb(46 108 178/.34);--lb-margin:rgb(176 122 42/.6);--lb-stamp:#2E6CB2;--lb-stampbg:rgb(46 108 178/.07);
-  --lb-tab:#E4DAC6;--lb-tabink:#1C2340;--lb-tabc:#C6E6EA;--lb-tabcink:#1C2340;--lb-shadow:0 18px 50px rgb(40 30 10/.38),0 2px 6px rgb(40 30 10/.25);--lb-gutter:rgb(60 48 28/.22);
-  --lb-focus:rgb(28 35 64/.8)}
-.lb[data-skin=navy]{--lb-board:#131932;--lb-edge:rgb(239 230 210/.28);--lb-paper:#1C2340;--lb-paper2:#20294A;--lb-ink:#EFE6D2;--lb-soft:rgb(239 230 210/.76);
+/* the palette: navy pages, cream ink */
+.lb{--lb-board:#131932;--lb-edge:rgb(239 230 210/.28);--lb-paper:#1C2340;--lb-paper2:#20294A;--lb-ink:#EFE6D2;--lb-soft:rgb(239 230 210/.76);
   --lb-faint:rgb(239 230 210/.4);--lb-rule:rgb(239 230 210/.12);--lb-col:rgb(239 230 210/.2);--lb-margin:rgb(247 192 96/.45);--lb-stamp:#C6E6EA;--lb-stampbg:rgb(198 230 234/.06);
   --lb-tab:#1C2340;--lb-tabink:#EFE6D2;--lb-tabc:#214888;--lb-tabcink:#EFE6D2;--lb-shadow:0 18px 50px rgb(0 0 0/.55),0 2px 6px rgb(0 0 0/.4);--lb-gutter:rgb(0 0 0/.45);
   --lb-focus:rgb(239 230 210/.85)}
 .lb-book{position:absolute;left:0;top:0;width:760px;height:520px;color:var(--lb-ink);opacity:0;transform:translateY(calc(10px*var(--s)));
-  transition:opacity .32s var(--lk-ease,ease),transform .32s var(--lk-ease,ease),color var(--lb-t) ease}
+  transition:opacity .32s var(--lk-ease,ease),transform .32s var(--lk-ease,ease)}
 .lb[data-state=open] .lb-book,.lb[data-state=opening] .lb-book{opacity:1;transform:none;pointer-events:auto}
 .lb-book:focus{outline:none}
-.lb-cover{position:absolute;inset:0;background:var(--lb-board);border-radius:calc(7px*var(--s));box-shadow:var(--lb-shadow),inset 0 0 0 1px var(--lb-edge);transition:background-color var(--lb-t) ease}
+.lb-cover{position:absolute;inset:0;background:var(--lb-board);border-radius:calc(7px*var(--s));box-shadow:var(--lb-shadow),inset 0 0 0 1px var(--lb-edge)}
 .lb-spread{position:absolute;inset:calc(8px*var(--s));display:flex;border-radius:calc(3px*var(--s));overflow:hidden;perspective:1800px}
 .lb-page{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:var(--lb-paper);padding:calc(14px*var(--s)) calc(14px*var(--s)) 0 calc(26px*var(--s));
-  box-sizing:border-box;overflow:hidden;transition:background-color var(--lb-t) ease}
+  box-sizing:border-box;overflow:hidden}
 .lb-page.left{box-shadow:inset calc(-14px*var(--s)) 0 calc(18px*var(--s)) calc(-12px*var(--s)) var(--lb-gutter)}
 .lb-page.right{box-shadow:inset calc(14px*var(--s)) 0 calc(18px*var(--s)) calc(-12px*var(--s)) var(--lb-gutter)}
 .lb-page.one{box-shadow:inset calc(12px*var(--s)) 0 calc(14px*var(--s)) calc(-10px*var(--s)) var(--lb-gutter)}
@@ -35,7 +30,7 @@ export const BOOK_CSS = `
 .lb-page.blank{background-image:repeating-linear-gradient(to bottom,transparent 0 calc(25px*var(--s)),var(--lb-rule) calc(25px*var(--s)) calc(26px*var(--s)));background-position:0 calc(60px*var(--s))}
 .lb-ph{flex:none;display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(30px*var(--s));margin-bottom:calc(8px*var(--s));padding-right:max(34px,calc(36px*var(--s)))}
 .lb-script{font:400 calc(28px*var(--s))/1 'Velia Script','Snell Roundhand',Georgia,serif;letter-spacing:0;white-space:nowrap}
-.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}
+.lb-sc{font:600 max(13px,calc(14px*var(--s)))/1 'Velia SC',Georgia,serif;letter-spacing:.08em;color:var(--lb-soft);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.lb[data-pw=narrow] .lb-script{font-size:calc(24px*var(--s))}.lb[data-pw=narrow] .lb-sc{font-size:max(12.5px,calc(12.5px*var(--s)));letter-spacing:.04em}.lb[data-pw=narrow] .lb-ph{flex-wrap:wrap;row-gap:0;margin-bottom:calc(4px*var(--s))}.lb[data-pw=narrow] .lb-sc{flex:1 0 100%;margin-left:0}
 .lb-h{margin:0;font:500 calc(19px*var(--s))/1.2 'Velia Sub A',Georgia,serif;letter-spacing:.005em;white-space:nowrap}
 .lb-h i{font:400 max(13px,calc(13px*var(--s))) 'Jost',sans-serif;color:var(--lb-soft);font-style:normal;margin-left:calc(8px*var(--s));letter-spacing:.04em}
 .lb-hand{font:italic 400 max(13px,calc(13px*var(--s)))/1.5 'Velia Hand',Georgia,serif;color:var(--lb-ink)}
@@ -83,7 +78,7 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-stamps{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));gap:calc(12px*var(--s)) calc(16px*var(--s));padding:calc(4px*var(--s)) calc(8px*var(--s)) calc(4px*var(--s)) 0}
 .lb-st{display:flex;gap:calc(12px*var(--s));align-items:center;min-width:0}
 .lb-stamp{position:relative;flex:0 0 calc(104px*var(--s));height:calc(70px*var(--s));box-sizing:border-box;padding:calc(8px*var(--s));background:var(--lb-paper2);
-  border:2px dotted var(--lb-paper);box-shadow:0 0 0 1px var(--lb-col);outline:1.5px solid var(--lb-stamp);outline-offset:calc(-6px*var(--s));transition:background-color var(--lb-t) ease}
+  border:2px dotted var(--lb-paper);box-shadow:0 0 0 1px var(--lb-col);outline:1.5px solid var(--lb-stamp);outline-offset:calc(-6px*var(--s))}
 .lb-stamp svg{width:100%;height:100%;display:block}
 .lb-stamp path{stroke:var(--lb-stamp);fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .lb-stamp img{position:absolute;inset:calc(6px*var(--s));width:calc(100% - 12px*var(--s));height:calc(100% - 12px*var(--s));object-fit:cover;display:block;border-radius:1px}
@@ -148,8 +143,6 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb .pip.on{background:var(--lb-ink)}
 .lb-lead{display:flex;align-items:center;gap:calc(12px*var(--s));margin-bottom:calc(10px*var(--s))}
 .lb-lead svg{width:calc(72px*var(--s));height:calc(45px*var(--s));flex:none;color:var(--lb-ink)}
-.lb[data-skin=sand] .lb-lead svg [stroke="#efe6d2"]{stroke:#1c2340}.lb[data-skin=sand] .lb-lead svg [fill="#efe6d2"]{fill:#1c2340}
-.lb[data-skin=sand] .lb-lead svg [fill="#1c2340"]{fill:#F6F1E7}.lb[data-skin=sand] .lb-lead svg [stroke="#1c2340"]{stroke:#F6F1E7}
 .lb-sub{margin:calc(10px*var(--s)) 0 calc(2px*var(--s));font:500 calc(16px*var(--s))/1.2 'Velia Sub A',Georgia,serif}
 .lb-sub i{font:400 max(13px,calc(13px*var(--s))) 'Jost',sans-serif;font-style:normal;color:var(--lb-soft);margin-left:calc(8px*var(--s))}
 /* the ribbon: amber, down the gutter, past the bottom edge (the one lit thing) */
@@ -164,7 +157,7 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-tab{all:unset;box-sizing:border-box;flex:0 0 auto;width:var(--lb-tabw);min-height:max(30px,calc(30px*var(--s)));padding:calc(6px*var(--s)) calc(10px*var(--s)) calc(6px*var(--s)) calc(14px*var(--s));
   border-radius:0 calc(7px*var(--s)) calc(7px*var(--s)) 0;background:var(--lb-tab);color:var(--lb-tabink);box-shadow:inset 0 0 0 1px var(--lb-edge),2px 2px 4px rgb(0 0 0/.18);
   display:flex;align-items:center;font:500 max(13px,calc(13.5px*var(--s)))/1.1 'Jost',sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer;
-  transform:translateX(calc(-6px*var(--s)));transition:background-color var(--lb-t) ease,transform .18s ease,box-shadow .18s ease}
+  transform:translateX(calc(-6px*var(--s)));transition:transform .18s ease,box-shadow .18s ease}
 .lb-tab.common{background:var(--lb-tabc);color:var(--lb-tabcink)}
 .lb-tab:hover{transform:translateX(calc(-2px*var(--s)))}
 .lb-tab[aria-selected=true]{background:#F7C060;color:#1C2340;font-weight:600;transform:translateX(calc(4px*var(--s)));box-shadow:inset 0 0 0 1px rgb(28 35 64/.55),3px 3px 8px rgb(0 0 0/.28)}
@@ -187,5 +180,5 @@ table.lb-log th .sh{display:none}.lb[data-pw=narrow] table.lb-log th .lg{display
 html:has(.lk-log.lb[data-state=open]) .lk-view.lk-view,html:has(.lk-log.lb[data-state=opening]) .lk-view.lk-view{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 html:has(.lk-log.lb[data-state=open]) .lk-view.lk-view *,html:has(.lk-log.lb[data-state=opening]) .lk-view.lk-view *{pointer-events:none!important}
 .lb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion:reduce){.lk-log.lb{--lb-t:0s}.lb-book{transition:opacity .2s linear;transform:none}.lb-leaf{display:none}}
+@media (prefers-reduced-motion:reduce){.lb-book{transition:opacity .2s linear;transform:none}.lb-leaf{display:none}}
 `;

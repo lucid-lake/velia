@@ -40,9 +40,11 @@ const KEY_GROUPS = [
     { id: 'engine', k: ['I'], codes: ['KeyI'], v: 'engine on, off', modes: SR },
     { id: 'throttle', k: ['+', '−'], codes: ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'], v: 'ahead, astern', g: 'held: a notch every 0.3 s; out of neutral it starts the engine', modes: SR },
     { id: 'neutral', k: ['0'], codes: ['Digit0'], v: 'neutral', modes: SR },
-    { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: 'anchor down, up', modes: SR },
+    { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: 'anchor down, up',
+      g: 'at any speed: the crew sounds the bottom; a good spot, they stop her and let go; too deep or no room, the skipper says where', modes: SR },
     { id: 'moor', k: ['M'], codes: ['KeyM'], v: 'moor or let go',
-      g: 'slow, within about 25 m of a free mooring ball or a pier: the crew brings her in and makes her fast; a hand on the helm or the lever stops them', modes: SR },
+      g: 'at any speed: a free mooring ball within about 60 m or a pier near, the crew slows her, brings her in and makes her fast; '
+        + 'farther, the skipper names the nearest ball; a hand on the helm or the lever stops them', modes: SR },
   ] },
   { id: 'view', title: 'View', rows: [
     { id: 'view', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', cams: CAMERAS, modes: ALL },

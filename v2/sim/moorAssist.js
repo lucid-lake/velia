@@ -1,18 +1,17 @@
-// The assisted moor: slow and within MOOR_ASSIST.reachM of a free mooring ball (from the bow) or a pier (from the hull), MOOR (the
-// cockpit's switch, the M key, a phone's MOOR button) has the crew bring her in. The sails come down, the engine starts and she creeps
-// the last metres at a crawl on the throttle and the helm (the real engine, prop walk and windage: the harbour pilot's way, sim/sailHome.js),
-// then the tackle's own moor() picks up the pennant or tieUp() makes the lines fast (src/sim/boat/tackle.js: one physics). Cheat on
-// where (the crew's reach: MOOR_V2's 6 m hook, DOCK_V2's 3 m lines that haul her in), never on motion. Any hand on the helm, a sheet or a
-// winch, a lever move or the engine's or the sails' switch stops it at once; so do a race, Cruise and Tessie (the page stops it). It
-// refuses with a reason the skipper says: 'far' (nothing in reach), 'fast' (over slowMs), 'blocked' (no clear water to it: another hull,
-// a ball, the shallows), 'race', 'mode', 'held' (already on a ball, a pier or the anchor). A way in is checked at the start (every 2 m
-// of it: the depth under her keel, MOOR_ASSIST.clearM from every other hull and ball, and clear of the piers); on the way she stops if
-// the water ahead is too shallow or another hull is too near (her bow's path lookS ahead).
+// The assisted moor: the crew brings her in to a mooring ball (from the bow) or a pier (from the hull) the crew's look round chose
+// (v2/sim/seaCrew.js senses it on MOOR's press). The sails come down, the engine starts; from sailing speed she first rounds up head
+// to wind with the engine astern until her way is down to a crawl, then creeps the last metres on the throttle and the helm (the real
+// engine, prop walk and windage: the harbour pilot's way, sim/sailHome.js), and the tackle's own moor() picks up the pennant or tieUp()
+// makes the lines fast (src/sim/boat/tackle.js: one physics). Cheat on where (the crew's reach: MOOR_V2's 6 m hook, DOCK_V2's 3 m lines
+// that haul her in), never on motion. Any hand on the helm, a sheet or a winch, a lever move or the engine's or the sails' switch stops
+// it at once; so do a race, Cruise and Tessie. The way in is checked when it is planned (every 2 m of it: the depth under her keel,
+// MOOR_ASSIST.clearM from every other hull and ball, and clear of the piers); on the way the crew's look (sense(), a few times a second)
+// watches the bow's path lookS ahead and she stops if the water there is too shallow or another hull is too near.
 // Pure: no DOM, no GPU (v2/tests/moor-assist.test.mjs drives it in node on v2's boat).
-//   const A = createMoorAssist({ B, sea, depthAt, others: moorObstacles({ … }), say, race, busy })
-//   A.offer() → { ok, kind: 'ball' | 'pier' | null, why, d }   (each frame: the MOOR lamp, the phone's button)   A.plan(): start()'s way in, dry
-//   A.start() → { ok, why, kind }   A.tick(dt) each frame before the boat's step (sea.pre calls it)   A.stop(why)
-//   A.state: 'idle' | 'prep' | 'in' | 'stop' | 'done' | 'taken' | 'gave'; A.running; A.kind; A.why
+//   const A = createMoorAssist({ B, sea, depthAt, others: (x, z, r) => [{ x, z, r }], say, race, busy })
+//   A.start({ kind: 'ball', ball } | { kind: 'pier' }) → { ok, why, kind }   A.retarget(ball) → bool (a new ball from here)
+//   A.tick(dt) each frame while she is free (seaCrew's tick, from sea.pre)   A.sense() a few times a second while it runs   A.stop(why)
+//   A.state: 'idle' | 'slow' | 'prep' | 'in' | 'stop' | 'back' | 'done' | 'taken' | 'gave'; A.running; A.kind; A.why; A.ball
 import { pursue, bearing } from './sailOut.js';
 import { pierDistance } from '../../src/sim/boat/tackle.js';
 
@@ -21,8 +20,9 @@ const DOCK_REACH = 2.5;   // m off the face's line past which a stop is short of
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const MOOR_ASSIST = Object.freeze({
-  reachM: 25,            // m: a free ball from the bow, or a pier from the hull, this near (and slow): MOOR lights, the crew brings her in
-  slowMs: 1.6,           // m/s (about 3 kn): faster, "Too fast to pick up"
+  pierM: 25,             // m from the hull: a pier this near can be come alongside
+  slowToMs: 1.1,         // m/s: faster than this at the press, she first rounds up and backs her way off to it, then plans the way in
+  slowLever: -1, slowS: 40,     // full astern while she rounds up; the crew gives up stopping her after slowS
   crawlMs: 0.9,          // m/s: the creep's top speed (under 2 kn)
   finalMs: 0.3, finalK: 0.12,   // the last metres: m/s per m to go, at least finalMs
   brakeMs2: 0.08,        // m/s² the lever astern takes off her way (her stopping distance: u² / 2 brakeMs2)
@@ -43,35 +43,20 @@ export const MOOR_ASSIST = Object.freeze({
   lookS: 3,              // s: the bow's path ahead checked for shallows and hulls on the way
   stopS: 20,             // s stopped without being made fast: the crew gives up
   tries: 2, backMs: -0.5,   // stopped short of the face: astern along it at backMs and in again, this many times
-  timeoutS: 120,         // s in all before the crew gives up
+  timeoutS: 120,         // s before the crew gives up on a way in of timeoutM or less; a longer one (a press up to 60 m off, a
+  timeoutM: 30,          // turn below a ball to come up head to wind) gets its extra metres at half the crawl on top
   kLever: 0.7, baseLever: 0.2, maxLever: 0.6, brakeLever: -0.45, nudge: 0.22,
   turnLever: 0.5,        // a burst ahead while she turns toward a ball well off her bow (the prop wash on the rudder: a tighter turn)
 });
-// the moor's skipper lines (v2/ui/seamanship.js MOOR_NOTES holds the words): a refusal's why → its note id
-export const MOOR_WHY_NOTE = Object.freeze({ far: 'moorFar', fast: 'moorFast', blocked: 'moorBlocked', race: 'moorRace', mode: 'moorMode', held: 'moorHeld' });
-
-// the other hulls and balls round a point for the assist (main.js): the moored fleet's (while it is drawn), the Boat Camp's balls, the boats at
-// anchor. → (x, z, r) => [{ x, z, r }]
-export function moorObstacles({ fleetOn = () => false, mooredBodies = null, balls = [], anchored = () => [] } = {}) {
-  const pool = [];
-  return (x, z, r) => {
-    const out = [];
-    if (fleetOn() && mooredBodies) for (const e of mooredBodies.near(x, z, r, pool)) out.push({ x: e.x, z: e.z, r: e.r });
-    for (const b of balls) if (Math.hypot(b.x - x, b.z - z) < r) out.push({ x: b.x, z: b.z, r: 0.4 });
-    for (const a of anchored()) if (a.at && Math.hypot(a.at[0] - x, a.at[1] - z) < r) out.push({ x: a.at[0], z: a.at[1], r: 5 });
-    return out;
-  };
-}
-
-// busy(): another hand has her (Cruise, Tessie, a pilot, a driver): MOOR refuses ('mode'); race(): a race runs ('race')
-// say(id): a line (the seamanship's skipper by default); it sets sea.moorAssist (MOOR's action reads it) and sea.pre ticks it
+// busy(): another hand has her (Cruise, Tessie, a pilot, a driver); race(): a race runs: either stops it. others(x, z, r): the hulls and
+// balls round a point. say(id): a line (the seamanship's skipper by default). It sets sea.moorAssist (MOOR's action reads it)
 export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => [], say = (id) => sea.hooks?.say?.(id, ''), race = () => false, busy = () => false, S = MOOR_ASSIST } = {}) {
   const HULL = B.dims?.HULL ?? { loa: 8.64, beam: 3.15 };
   const eng = sea.engine, halfB = HULL.beam / 2, halfL = HULL.loa / 2;
   const st = () => B.phys.state;
   const tk = () => sea.tackle;
-  let state = 'idle', why = null, kind = null, t = 0, startT = 0, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null;
-  let ball = null, route = null, wp = 0, final = null, tries = 0, blockedBy = null;   // blockedBy: what stopped her on the way ('shallow' | 'hull' | 'pier')   // final: { x, z, dir (heading, rad), n: [nx, nz] toward the boat, pier }
+  let state = 'idle', why = null, kind = null, t = 0, startT = 0, limitS = S.timeoutS, stopT = 0, lever = 0, hands = 0, furl = 0, engOn = false, assistWas = null;
+  let ball = null, route = null, wp = 0, final = null, tries = 0, blockedBy = null, ahead = null;   // ahead: the last look's 'shallow' | 'hull' | 'pier' | null   // blockedBy: what stopped her on the way ('shallow' | 'hull' | 'pier')   // final: { x, z, dir (heading, rad), n: [nx, nz] toward the boat, pier }
   const bowXZ = (s) => [s.x + Math.sin(s.heading) * (halfL - 0.2), s.z - Math.cos(s.heading) * (halfL - 0.2)];
   const deep = (x, z) => depthAt(x, z) >= S.keelM + S.depthMarginM;
   // the hulls and balls round a point (never the ball she goes for): [{ x, z, r }]
@@ -99,24 +84,11 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
     assistWas = null;
   }
 
-  // what MOOR would do now (pure but for the tackle's reads): the nearest of a free ball in reach of the bow and a pier in reach of the hull
-  function offer() {
-    const s = st(), T = tk();
-    if (race()) return { ok: false, kind: null, why: 'race' };
-    if (busy() || B.driven) return { ok: false, kind: null, why: 'mode' };
-    if (T.mode !== 'free' || sea.berthed) return { ok: false, kind: null, why: 'held' };
-    const nb = T.nearestBall(s), bd = nb?.d ?? Infinity, pd = T.state.pierGap ?? Infinity;
-    const k = bd <= S.reachM && bd <= pd + 5 ? 'ball' : pd <= S.reachM ? 'pier' : null;   // a ball beside a pier: the ball
-    if (!k) return { ok: false, kind: null, why: 'far', d: Math.min(bd, pd) };
-    if ((s.sog ?? 0) > S.slowMs) return { ok: false, kind: k, why: 'fast', d: k === 'ball' ? bd : pd };
-    return { ok: true, kind: k, why: null, d: k === 'ball' ? bd : pd };
-  }
-  // the ball's way in: straight from her centre to the ball (the bow's last metres to it), clear and deep
   // the ball's way in: straight at it, unless that runs her down onto it before the wind (the way in within runDeg of downwind, in more
   // than lightMs of wind): then round below it first (upFromM downwind and sideM to her side of it), so the last of it is near head to wind
   // and she stops on her own way. Each leg clear and deep
   function planBall(s, b) {
-    const list = near(s.x, s.z, S.reachM + 30), solid = piersNear(s.x, s.z, S.reachM + 30);
+    const reach = Math.hypot(b.x - s.x, b.z - s.z) + 30, list = near(s.x, s.z, reach), solid = piersNear(s.x, s.z, reach);
     const from = s.heading + (s.trueWind?.angle ?? 0), wx = -Math.sin(from), wz = Math.cos(from);   // the wind's way (downwind), unit
     const dx = b.x - s.x, dz = b.z - s.z, L = Math.hypot(dx, dz) || 1, down = (dx * wx + dz * wz) / L;
     const run = (s.trueWind?.speed ?? 0) >= S.lightMs && down > Math.cos(S.runDeg * DEG);
@@ -132,7 +104,7 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
   // spot lies at least the run she needs ahead of her along the face; the cheapest by its distance from that and the turn it takes.
   // → { route, final } or null
   function planPier(s) {
-    const piers = piersNear(s.x, s.z, S.reachM + HULL.loa, true), solid = piersNear(s.x, s.z, S.reachM + HULL.loa + 20), list = near(s.x, s.z, S.reachM + 40);
+    const piers = piersNear(s.x, s.z, S.pierM + HULL.loa, true), solid = piersNear(s.x, s.z, S.pierM + HULL.loa + 20), list = near(s.x, s.z, S.pierM + 40);
     let best = null;
     for (const p of piers) {
       const ax = p.a[0], az = p.a[1], ux0 = p.b[0] - ax, uz0 = p.b[1] - az, len = Math.hypot(ux0, uz0);
@@ -180,31 +152,48 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
     return null;
   }
   const speedLever = (s, want) => { const dv = want - s.u; return dv < -0.12 ? S.brakeLever : clamp(S.baseLever + S.kLever * dv, eng.P.detent + 0.02, S.maxLever); };
-  function give(w) { if (!A.running) return; state = 'gave'; why = w; eng.setLever(0); handBack(); say(w === 'blocked' ? 'moorStopped' : 'moorMiss'); }
+  // the way in from where she is now, to the ball or alongside: route (and final) set → true; none clear → false
+  function planNow(s) {
+    const p = kind === 'ball' ? planBall(s, ball) : planPier(s);
+    if (!p) return false;
+    route = p.route; final = p.final ?? null; wp = 0;
+    return true;
+  }
+  // the time the way in may take, from its length (set as she starts in; a re-plan on the way keeps it)
+  const timeFor = (R) => { let m = 0; for (let i = 0; i < R.length - 1; i++) m += Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][1] - R[i][1]); return S.timeoutS + Math.max(0, m - S.timeoutM) / (S.crawlMs / 2); };
+  function give(w, line = true) { if (!A.running) return; state = 'gave'; why = w; eng.setLever(0); handBack(); if (line) say(w === 'blocked' ? 'moorStopped' : 'moorMiss'); }
+  const rounding = (s) => ((s.trueWind?.speed ?? 0) >= S.lightMs ? s.heading + (s.trueWind?.angle ?? 0) : s.heading);   // head to wind (the wind's from); in a calm, straight on
   function made() { state = 'done'; why = null; eng.setLever(0); handBack(); }
 
   const A = {
     get state() { return state; }, get why() { return why; }, get blockedBy() { return blockedBy; }, get kind() { return kind; }, get final() { return final; }, get ball() { return ball; }, get route() { return route; },
-    get running() { return state === 'prep' || state === 'in' || state === 'stop' || state === 'back'; },
-    offer,
-    // would start() find a way in from here? (no state change: the page test's and the probe's dry run) → { ok, why, kind }
-    plan() { const o = offer(); if (!o.ok) return { ok: false, why: o.why, kind: o.kind }; const s = st(); const p = o.kind === 'ball' ? planBall(s, tk().nearestBall(s).ball) : planPier(s); return { ok: !!p, why: p ? null : 'blocked', kind: o.kind, route: p?.route ?? null }; },
-    start() {
+    get running() { return state === 'slow' || state === 'prep' || state === 'in' || state === 'stop' || state === 'back'; },
+    start(target) {
       if (A.running) return { ok: false, why: 'busy', kind };
-      const o = offer();
-      if (!o.ok) { why = o.why; return { ok: false, why: o.why, kind: o.kind }; }
       const s = st();
-      ball = null; final = null;
-      let plan = null;
-      if (o.kind === 'ball') { ball = tk().nearestBall(s).ball; plan = planBall(s, ball); } else plan = planPier(s);
-      if (!plan) { why = 'blocked'; ball = null; return { ok: false, why: 'blocked', kind: o.kind }; }
-      blockedBy = null; kind = o.kind; route = plan.route; final = plan.final ?? null; wp = 0; state = 'prep'; why = null; startT = t; stopT = 0; tries = 0;
-      if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down: she creeps in under engine
+      ball = target.kind === 'ball' ? target.ball : null; final = null; blockedBy = null; ahead = null;
+      kind = target.kind; wp = 0; why = null; startT = t; stopT = 0; tries = 0; route = null;
+      if (Math.max(0, s.u) > S.slowToMs) state = 'slow';   // her way off first (rounded up, astern), then the way in from where she stops
+      else if (!planNow(s)) { why = 'blocked'; ball = null; return { ok: false, why: 'blocked', kind }; }
+      else { state = 'prep'; limitS = timeFor(route); }
+      if (sea.furlWant < 0.5) sea.actions.sails();   // the sails down: she slows and creeps in under engine
       if (!eng.on) eng.start();
       setLever(0); steerTo(s.heading);
-      mine(); say(kind === 'ball' ? 'moorBall' : 'moorPier');
+      mine();
       return { ok: true, why: null, kind };
     },
+    // another ball, from where she is (the crew's look: hers was taken, or a nearer one came clear) → planned
+    retarget(b) {
+      if (!A.running || kind !== 'ball') return false;
+      const was = ball; ball = b;
+      if (state === 'slow') return true;   // planned once her way is off
+      if (!planNow(st())) { ball = was; return false; }
+      wp = 0; if (state === 'stop') state = 'in';
+      return true;
+    },
+    // the crew's look along the bow's path (a few times a second while it runs; the tick reads the last answer)
+    sense() { ahead = state === 'in' ? pathBlocked(st()) : null; return ahead; },
+    give: (w) => give(w, false),   // the crew gives her back (it says why itself)
     stop(w = 'hand') { if (!A.running) return false; state = 'taken'; why = w; handBack(); return true; },
     tick(dt) {
       t += dt;
@@ -213,13 +202,19 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
       if (T.mode === 'moored' || T.mode === 'docked') { made(); return state; }
       if (touched()) { A.stop('hand'); return state; }
       if (race() || busy() || B.driven) { A.stop('off'); return state; }   // a race, Cruise, Tessie, a pilot or AUTO took her
-      if (t - startT > S.timeoutS) { give('time'); return state; }
+      if (state !== 'slow' && t - startT > limitS) { give('time'); return state; }
+      if (state === 'slow') {   // rounded up head to wind, full astern once the engine runs, until her way is down to a crawl: then the way in
+        steerTo(rounding(s)); setLever(eng.state === 'running' ? S.slowLever : 0);
+        if (s.u <= S.slowToMs * 0.6) { setLever(0); startT = t; if (planNow(s)) { state = 'in'; limitS = timeFor(route); } else give('blocked'); }
+        else if (t - startT > S.slowS) give('time');
+        mine(); return state;
+      }
       if (state === 'prep') {   // the engine starting (the sails come down as she goes): then under way
         steerTo(s.heading); setLever(0);
         if (eng.state === 'running') state = 'in';
         mine(); return state;
       }
-      const blocked = state === 'in' ? pathBlocked(s) : null;
+      const blocked = state === 'in' ? ahead : null;
       if (blocked) { blockedBy = blocked; setLever(s.u > 0.05 ? S.brakeLever : 0); if (s.u <= 0.05) give('blocked'); mine(); return state; }
       if (kind === 'ball') {
         const [bx, bz] = bowXZ(s), d = Math.hypot(ball.x - bx, ball.z - bz);

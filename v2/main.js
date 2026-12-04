@@ -142,8 +142,8 @@ import { resolveMarks, createMarkBodies, markPose, markLights, AID_KIND, AID_RGB
 import { CHANNEL } from './terrain/channel.js';
 import { createNavAids } from './render/navAids.js';
 import { lonLatToWorld } from '../src/sim/geo.js';
-import MOORINGS from './sim/moorings.json';   // the anchorage cues: the Boat Camp's mooring balls
-import { resolveMoorings, MOOR_V2, DOCK_V2, fleetBalls, createMoorAssist, moorObstacles } from './sim/moorings.js';
+import MOORINGS from './sim/moorings.json';   // the Boat Camp's mooring balls
+import { resolveMoorings, MOOR_V2, DOCK_V2, layBalls, worldHulls } from './sim/moorings.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { createPlaceParts } from './render/places/placeParts.js';   // the tea house, the Rubicon light, a level's granite boulders
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
@@ -172,7 +172,7 @@ import { lmStart, lmEnd, lmPoint, lmFact, lmSpan, lmHas } from './engine/loadMar
 import { markCardLive } from './ui/loadReportDoor.js';
 import { reducedNow } from './sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
 import { createMenuDrift } from './ui/menuDrift.js';   // step D1: the Menu card's camera drift over the live lake
-import { createSetupView, setupShift } from './ui/setupView.js';   // Setup over the live lake: the boat beside the card
+import { createLakeView, lakeShift, frameRight, LAKE_ATTR } from './ui/lakePage.js';   // a page over the live lake: the boat beside it
 import { installFocusStack, forBase } from '../src/ui/focusStack.js'; const focus = installFocusStack({ win: globalThis });   // the input focus stack, first, so its capture listeners run before all others
 lmEnd('main');   // the engine's chunk and its imports are fetched and run (start.js began the span)
 const errors = [];
@@ -907,9 +907,11 @@ async function boot() {
   const MAST_HEAD = [0, DEFAULT_DIMS.HULL.mastStepY + DEFAULT_DIMS.RIG.mastTop + 0.05, DEFAULT_DIMS.HULL.mastStepZ];   // the anchor light on the truck (hull frame)
   let anchorEvents = [];   // the anchor seen: the seamanship's events this frame (fill: the droplets and the sound)
   const anchorages = (ANCHORAGES.spots ?? []).map(([x, z, depth, shelter, name]) => ({ x, z, depth, shelter, name }));   // the anchor seen: the chart's anchorages
-  // the mooring balls as bodies (they bob, a bump shoves them; the tackle picks one up: v2/sim/moorings.js MOOR_V2, J or U near one)
+  // the mooring balls as bodies (they bob, a bump shoves them; the crew picks one up on MOOR's press: v2/sim/moorings.js MOOR_V2)
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
-  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, anchorages, balls: [...ballBodies.bodies, ...(flags.moored ? fleetBalls(mooredRows(MOORED_FLEET)) : [])], M: MOOR_V2, D: DOCK_V2 }) : null;   // the balls: the Boat Camp's and the moored fleet's empty ones where it is drawn   // the bow look runs with Calm camera too (a slow ease under 15°/s)
+  // the world's balls (sim/ballRegistry.js): the Boat Camp's bodies and, where the moored fleet is laid, its empty buoys; the hulls the crew looks round (on a press only)
+  const worldBalls = layBalls(ballBodies.bodies, flags.moored ? moored.fleet.rows : []), hullsNear = worldHulls({ fleet: flags.moored ? mooredBodies : null, anchored: () => (feature('anchoredBoats').on ? ANCHORED_BOATS : []) });
+  const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, balls: worldBalls, M: MOOR_V2, D: DOCK_V2, world: { hulls: hullsNear, race: () => !!regatta?.on, busy: () => !!(cruise?.on || player.played || sailHome?.running || sailOut?.running) } }) : null;   // the bow look runs with Calm camera too (a slow ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
   // the marina's way out (src/core/features.js sailOut): a berth start casts off by itself after the arrival and the harbour pilot motors
@@ -934,8 +936,6 @@ async function boot() {
   // the harbour pilot home (sim/sailHome.js): Sail here to Lakeside Marina (ui/sail.js) brings her in to her berth; any hand on her hands her over
   const sailHome = sea ? createSailHome({ B, sea, windMsAt: (x, z) => windField.sample(x, z, B.t).speed, say: (id) => pilotLine.say(id, () => !!sailHome?.running) }) : null;
   const sailHomeStart = () => { if (!sailHome || regatta?.on || cruise?.on || player.played) return { ok: false, why: 'mode' }; if (B.driven) B.drive(null); const ok = sailHome.start(); return { ok, why: ok ? null : sailHome.refused ?? 'far' }; };   // why: 'in' (tied up or alongside), 'far', 'wind' (too fresh, at the waiting spot), 'busy'
-  const moorAssist = sea ? createMoorAssist({ B, sea, depthAt: (x, z) => -terrain.field.height(x, z), race: () => !!regatta?.on, busy: () => !!(cruise?.on || player.played || sailHome?.running || sailOut?.running),
-    others: moorObstacles({ fleetOn: () => flags.moored && !regatta?.on, mooredBodies, balls: ballBodies.bodies, anchored: () => (feature('anchoredBoats').on ? ANCHORED_BOATS : []) }) }) : null;   // MOOR by a ball or a pier (sim/moorAssist.js)
   // the skipper's row while a pilot runs: its own line only (both pilots: the sail-out and the way home)
   const pilotHush = () => { if (sea) sea.hush = (id) => (!!sailOut?.running && id !== 'pilotOut') || (!!sailHome?.running && id !== 'pilotHome' && id !== 'pilotWait'); }; pilotHush();
   const sailOutFrame = (dt) => {
@@ -1057,7 +1057,7 @@ async function boot() {
       if (tessie?.revenge?.active) return 'tessie';   // TK: her revenge holds the stage
       if (m4.ui?.chart?.chart?.toggle?.big) return 'chart';
       if (Math.abs(s.yawRate ?? 0) > 5 * DEG || B.carryKeep) return 'tacking';
-      if (sea?.linesUp?.()) return 'docking';
+      if (sea && (sea.moorAssist?.running || sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || sea.tackle.state.pierGap < 15)) return 'docking';
       { const K = plug('kayaks'); if (K?.fleet && K.fleet.marks().some((m) => Math.hypot(m.x - s.x, m.z - s.z) < 45)) return 'kayaks'; }
       return null;
     },
@@ -1086,13 +1086,13 @@ async function boot() {
   // M3b: v1's capture-only close shots (?shot=cockpit-astern …: v2/sim/shots.js) ride the drawn pose instead of the follow camera
   let near = pose.near;
   const menuDrift = createMenuDrift(); let menuEl = null;   // step D1 (ui/menuDrift.js)
-  // Setup over the live lake (feature setupScene; ui/chart/mapScreen.js sets data-setup-scene): the aim turned so the boat sits in what
-  // the card (or the Photobook's book in its place) leaves (ui/setupView.js); the edge read at most 4 times a second
-  const setupView = createSetupView(); let setupCut = 0, setupCutAt = -Infinity;
-  const setupNow = (now) => {
-    if (!document.documentElement.hasAttribute('data-setup-scene')) return 0;
-    if (now - setupCutAt > 250) { setupCutAt = now; const r = (menuEl?.dataset.over === 'photobook' ? document.querySelector('.lk-photobook .lb-book') : menuEl?.querySelector('.lk-card'))?.getBoundingClientRect(); setupCut = r ? setupShift(r.right, innerWidth) : 0; }
-    return setupCut;
+  // a page over the live lake (ui/lakePage.js; ui/chart/mapScreen.js sets data-lake-page): the aim turned so the boat sits in what
+  // the page (a Help page on the card, or a book in its place) leaves; the edge read at most 4 times a second
+  const lakeView = createLakeView(); let lakeCut = 0, lakeCutAt = -Infinity;
+  const lakeNow = (now) => {
+    if (!document.documentElement.hasAttribute(LAKE_ATTR)) return 0;
+    if (now - lakeCutAt > 250) { lakeCutAt = now; const r = frameRight(document); lakeCut = r == null ? 0 : lakeShift(r, innerWidth); }
+    return lakeCut;
   };
   function placeCamera(dt) {
     let cp = cruise?.on ? cruise.camera(dt) : null;   // Cruise: the rig's pose (v1's five cameras), the binoculars over it
@@ -1105,9 +1105,9 @@ async function boot() {
     let c = cp ? m4.overlay(dt, cp) : (flags.shot && shotPose(flags.shot, B.pose)) || m4.camera(dt, regatta?.on ? regatta.camera(dt, B.camera(dt)) : (gust ? gust.lean(dt, B.camera(dt), B.camState) : B.camera(dt)));   // Regatta: the race camera before the gun   // M4: the views (follow | helm, the move between)
     if (!cp && !(m4?.views?.actionK > 0)) c = birthCam.frame(c);   // a start's own opening shot (its row's camShot), during the glance's hold; never over the Action camera
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
-    if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before Setup's turn, which frames it beside the card
+    if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before a page's turn, which frames it beside the page
     if (!P.headless) { menuEl ??= document.getElementById('lk-load'); const M = menuEl?.dataset, drift = !!M && M.state === 'menu' && !menuEl.hasAttribute('data-off') && !M.pg && !M.over;   // the Menu card over the live lake: a gentle drift
-      c = menuDrift.step(dt, drift, c, { reduced: reducedNow() }); const sh = setupNow(performance.now()); c = setupView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // Setup (or the Photobook) over the live lake: the boat beside it
+      c = menuDrift.step(dt, drift, c, { reduced: reducedNow() }); const sh = lakeNow(performance.now()); c = lakeView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // a page over the live lake: the boat beside it
     if (tessie && !cp && !B?.sea?.bowLook) c = tessie.camera(dt, c);
     if (regatta?.on) c = plugins.reduce('camera.race', c, dt, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) });   // Pass the Channel's salute in the frame
     // the look up at a passing helicopter (living/helicopters.js, sim/heliGlance.js): Sail's follow camera only, off while the player
@@ -1424,7 +1424,7 @@ async function boot() {
     return t.go(id, opts);
   } : t[k]) });
   if (B) m4.attach({ B, windField, clock, terrain, canvas, exposure: expNow, sun: () => sunNow.elevDeg, weather: wx, audio, modes: levelModes,
-    world: { props: () => raceProps, raceKit: () => raceKit(), water, raceOn: () => !!regatta?.on, navTarget: () => navTgNow, modeId: () => modes.current, racePlace: async (id) => { if (!regatta?.on) await modes.go(REGATTA.id, { hub: false, deal: false }); return regatta?.racePlace?.(id) ? true : false; },   // a race pin's Race here: into Regatta with no hub, then that place race
+    world: { anchorages, props: () => raceProps, raceKit: () => raceKit(), water, raceOn: () => !!regatta?.on, navTarget: () => navTgNow, modeId: () => modes.current, racePlace: async (id) => { if (!regatta?.on) await modes.go(REGATTA.id, { hub: false, deal: false }); return regatta?.racePlace?.(id) ? true : false; },   // a race pin's Race here: into Regatta with no hub, then that place race
    race: () => (regatta?.on ? { view: regatta.session?.race?.view('me') ?? null, ui: regatta.ui, aids: regatta.aids } : null), takeHelm: () => cruise?.takeHelm({ button: true }), swapMode: () => (kdGame && kdGame.state !== 'sailing' ? null : modes.swap()), warmCruise: () => modes.warm(), navTarget: () => navSailTg, autoNav: () => autoNavLoad(), sailOut: () => sailOut, sailHome: () => sailHome, sailHomeStart: () => sailHomeStart(), kayakMarks: () => plug('kayaks')?.fleet?.marks() ?? [], sailMark: () => beacon?.mark ?? null, navAids: () => aids },   // U10, U15: the chart's kayakers; Sail's practice marks on Regatta's props pipeline (v2/ui/course.js)   // M4; M5e: the theme's sun, the Weather menu; #6: the VHF on the page's sound; Cruise: the card's modes
     music, quality: { pin: (k) => hook.quality?.pin?.(k), state: () => hook.quality?.state ?? null },   // music: the bar's Music, the skipper's voice; Setup's rows (v2/ui/setup.js)
     day: { fireworks: plugins.runs('show.t'), places: () => plugins.first('show.places') ?? [], show: () => plugins.first('show.t'), stars: () => ({ band: bandNow, coverage: coverNow, storm: !!storm.running, sun: sunNow.elevDeg }), cue: flags.timerate == null || flags.timerate === '', moon: moonPick } });   // the day clock's glue (ui/dayClock.js): the time menu, v1's night-sky line (not under ?timerate); the show is a time event (no evening, no target)

@@ -652,12 +652,27 @@ already shared (`src/sim/boat/engine.js` inside BoatPhysics); what v2 lacked was
   `tackleEnv` (the bottom's hooks while free). On the anchor or the lines the helm goes amidships and she swings (controllers/sail.js:
   `v2/sim/boat.js hands()`). The piers v1 collides with and ties up to are v1's own `piersFrom` on v1's layouts, baked once
   (`tools/v2-tackle-bake.mjs` → `v2/assets/towns/piers.json`, 3,552 rectangles, 173 kB, its own chunk after the first frame; the test
-  demands the bake's bytes). v1 has no mooring balls (owner 2026-11-05); v2 has the Boat Camp's 22 (`sim/moorings.js`: J or U picks one up within 6 m of the bow under 0.8 m/s), and boats at anchor in the bay's anchorages on desktop and tablet (`sim/anchoredBoats.js`).
+  demands the bake's bytes). v1 has no mooring balls; v2 has the Boat Camp's 22 and the moored fleet's empty buoys (`sim/moorings.js layBalls`:
+  each source lays its balls in the world's ball registry, `sim/ballRegistry.js`, a grid by place; the tackle picks one up within 6 m of
+  the bow under 0.8 m/s), and boats at anchor in the bay's anchorages on desktop and tablet (`sim/anchoredBoats.js`).
+- **The crew on a press (ANCHOR and MOOR, `sim/seaCrew.js`):** both are always pressable at any speed; the press loads the crew's module
+  (`loadCrewModule`, a dynamic import: nothing of it loads or runs while she simply sails; its tick returns at once unless the crew is
+  bringing her in, then it looks round 4 times a second). MOOR: the free balls in sight round the bow (the registry's cells near her;
+  a ball behind a hull or the land is not in sight): one within 60 m, or a pier within 25 m, the crew drops the sails, rounds her up and
+  backs her way off if she is fast, then brings her in (`sim/moorAssist.js`); farther, within 800 m, the skipper names the nearest by
+  distance and bearing; none, "No free ball in sight"; on the way her ball taken (she goes for the next or gives her back), a nearer one
+  clear, or drifted off her way: she plans again (her own ball stays hers while it is free and no land hides it, even carried past 60 m
+  as her way comes off). The crew's time for a way in grows with its length (120 s up to 30 m, the rest at half the 0.9 m/s crawl: a
+  ball dead downwind is reached by turning below it to come up head to wind). ANCHOR: the bottom under the bow and round her swing (scope 3, 4 or 5 : 1 by the wind
+  on the 45 m rode, never under 3 : 1, so at most about 14 m deep (`ANCHORING.minScope`, `sea.deepest`: the press and the crew's stop
+  check the same limit, so she never lets go deeper after carrying on while they stop her); the shore all round the swing; a drop-off downwind; other hulls and
+  balls in it): a good spot, she lets go (or the crew stops her first); too deep or shallow, the nearest good depth found on rays round
+  her; no room, the reason. The charted anchorages are the chart's hints only.
 - **The anchor seen (2026-11-17, owner: "I have never seen the anchor work once"):** `anchor` no longer refuses for speed: the crew
   rounds her up head to wind (`sea.rounding` read by `hands()`), the sails down, the engine started and astern until her way is under
   0.3 m/s, then N and the drop under 1 kn ("Rounding up to anchor"); after the drop the crew backs her down (full astern while the
-  chain lies slack, slow astern once it pulls, N once it bites). Too deep, the 'deepSpot' line names the nearest charted anchorage
-  (`sim/anchorages.js`, `sim/anchorages.json` from `tools/v2-anchorage-bake.mjs`: 14 on the whole lake). v2's anchor falls at 1.6 m/s
+  chain lies slack, slow astern once it pulls, N once it bites). Too deep, the crew names a good depth round her (above; the chart's
+  anchorages, `sim/anchorages.json` from `tools/v2-anchorage-bake.mjs`, are hints on the chart). v2's anchor falls at 1.6 m/s
   and the chain runs at 1.2 m/s (`ANCHORING`, `anchorNumbers`; v1 0.8 both; `A: ANCHOR` gives v1's). `sea.drain()` hands the page the
   events (letgo, splash, break) for `render/anchorSplash.js` (the kayaks' droplets under 'anchor-splash') and `audio/anchorSound.js`
   (the clunk, the chain's synthesised rattle, the recorded splash on the engine's bus); `sea.camera` eases the Boat view toward the bow
@@ -678,11 +693,11 @@ already shared (`src/sim/boat/engine.js` inside BoatPhysics); what v2 lacked was
   `tools/v2-sea-lines.mjs` + `tools/v2-sea-voice.py` (tools/skipper_voice.py's Kokoro pipeline) into `audio/skipper-v2/`, played
   by a second skipperVoice (`ui/sail.js`).
   The voice speaks a line only once the skipper's row shows its words (`createShownVoice`: a line the row drops is never voiced), and
-  the anchor lines carry explicit kinds for the lean skipper (`SEA_KINDS`: `sea.deepSpot`, `sea.dragging` must; `sea.holding` a tip
+  the anchor lines carry explicit kinds for the lean skipper (`SEA_KINDS`: `sea.dragging` must; `sea.holding` a tip
   once ever; `sea.rounding`, `sea.up`, `sea.anchorage` chatter): `v2/ui/leanSkipper.js` LEAN_CLASS needs `'sea.holding': TIP`.
 - **The live half** (`v2/ui/seamanship.js`, mounted by `ui/sail.js`): v1's keys (I the engine, + − a notch, held a notch every 0.3 s,
   0 N, J the anchor, U the lines, Y the sails: `src/sail/keys.js` KEY), the dock rows the cockpit's panel reads (SAILS, ANCHOR with its
-  chain progress, the engine, MOOR while a pier is within 15 m, DAWN at anchor after dark), the skipper's lines (`src/ui/skipper.js`
+  chain progress, the engine, MOOR always (the cockpit's toggle, else the small push), DAWN at anchor after dark), the skipper's lines (`src/ui/skipper.js`
   NOTES, a finger's wording on a touch screen), the sunrise veil, and the `seamanship` service (v1's logbook reads `anchoredNow`:
   "at anchor" is recorded by v1's discoveries.js; the VHF reads it too). The throttle column calls the actions, as v1's station does.
   The 3D cockpit's key, lever, ANCHOR rocker and MOOR/DAWN cap draw from the same states (`ui.cockpitStates`).

@@ -16,7 +16,8 @@ import { createCruiseVoyage, startCamera, NO_TRAFFIC } from '../cruise/voyage.js
 import { cruiseMusic } from '../cruise/music.js';
 import { chartInputs } from '../cruise/chartRows.js';
 import { createBoatSim, waterFor, START } from '../sim/boat.js';
-import { createSeamanship } from '../sim/seamanship.js';
+import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { createSimClock } from '../engine/clock.js';
 import { parseV2Flags } from '../engine/flags.js';
 import { chillWorld } from '../../src/modes/chill/sim.js';
@@ -171,7 +172,8 @@ function sailAtAnchor() {
   const sail = (s) => { for (let i = 0; i < s * 60; i++) B.step(1 / 60, { steer: 0, pull: 0 }, 1 / 60); };
   sail(3); sea.actions.sails();
   let r = null;
-  for (let k = 0; k < 60 && r !== 'drop'; k++) { sail(2); r = sea.actions.anchor(); }
+  // the crew's let-go here (the Cruise start's water is 14–20 m: deeper than the crew's own look anchors in on 45 m of chain at 3 : 1)
+  for (let k = 0; k < 60 && r !== 'drop'; k++) { sail(2); if (sea.state.sog <= sea.A.dropMs) r = sea.letGo({ scope: 2 }); }
   assert.equal(r, 'drop', 'the anchor goes down once she has slowed');
   sail(40);
   assert.ok(sea.held, `she lies to her anchor in Sail (${sea.state.anchor.phase})`);

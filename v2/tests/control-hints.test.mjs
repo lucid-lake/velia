@@ -1,5 +1,5 @@
-// The cockpit's MOOR toggle and the control hints (2026-11-28): the MOOR row moors to a ball in reach and lets go (the seamanship's lines);
-// the hints (v2/ui/controlHints.js) name the switch to flip once per situation, with a cooldown, and glow it while the situation holds;
+// The cockpit's MOOR toggle and the control hints: the MOOR row moors to a ball in reach and lets go (the seamanship's lines); the hints
+// (v2/ui/controlHints.js: SAILS and the engine only) name the switch to flip once per situation, with a cooldown, and glow it while it holds;
 // the lean skipper classes the lines as repeatable tips; the baked row SAILS · MOOR · ANCHOR · REEF with the engine's button on the lever;
 // the rig lights a toggle's lamp faintly on its cue and the engine's ring on its.
 import test from 'node:test';
@@ -9,9 +9,10 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
-import { createSeamanship, piersOf } from '../sim/seamanship.js';
+import { createSeamanship, piersOf, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind } from '../../src/sim/boat.js';
-import { MOOR_V2 } from '../sim/moorings.js';
+import { MOOR_V2, layBalls } from '../sim/moorings.js';
 import { listBirthplaces, birthPose } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { createControlHints, hintWants, HINT } from '../ui/controlHints.js';
@@ -27,7 +28,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function boat({ depth = 8, speed = 0, balls = [], piers = [], start = null } = {}) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -depth, wind: { sample: (x, z, t) => steadyWind(0.02 * KN, 0)(x, z, t) }, start: start ?? { x: 0, z: 0, headingDeg: 90, speed } });
   const said = [];
-  const sea = createSeamanship({ B, depthAt: () => depth, say: (id) => said.push(id), timeScale: 1, balls, piers, M: MOOR_V2 });
+  const sea = createSeamanship({ B, depthAt: () => depth, say: (id) => said.push(id), timeScale: 1, balls: layBalls(balls), piers, M: MOOR_V2 });
   B.sea = sea;
   const run = (secs) => { for (let i = 0; i < Math.round(secs * 60); i++) B.step(1 / 60, { steer: 0, pull: 0 }); };
   let t = 0;
@@ -35,61 +36,42 @@ function boat({ depth = 8, speed = 0, balls = [], piers = [], start = null } = {
   return { B, sea, said, run, h, clock: { set: (v) => { t = v; }, get: () => t } };
 }
 
-test('the MOOR toggle\'s action (the seamanship\'s lines): beside a free ball it moors, again it lets go; by a far ball the skipper says how, nothing moors', () => {
+test('the MOOR toggle\'s action (the seamanship\'s lines): beside a free ball it moors, again it lets go; by a ball 15 m off the crew brings her in', () => {
   const ball = { id: 'b1', x: 0, z: 0 };
   const { B, sea, run } = boat({ balls: [ball] });
   ball.x = sea.tackle.bow(B.state)[0] + 4.5; ball.z = B.state.z; run(0.5);
   assert.equal(sea.actions.lines(), 'moored'); assert.equal(sea.tackle.mode, 'moored');
   assert.equal(sea.actions.lines(), 'mooring'); assert.equal(sea.tackle.mode, 'free');
-  const b = boat({ balls: [{ id: 'b2', x: 0, z: 0 }] });
-  b.sea.tackle; b.run(0.1);
-  const far = boat({ balls: [ball] }); ball.x = far.sea.tackle.bow(far.B.state)[0] + 15; far.run(0.5);
-  assert.equal(far.sea.actions.lines(), 'none'); assert.ok(far.said.includes('ball'), far.said.join()); assert.equal(far.sea.tackle.mode, 'free');
+  const ball2 = { id: 'b2', x: 0, z: 0 }, near = boat({ balls: [ball2] }); ball2.x = near.sea.tackle.bow(near.B.state)[0] + 15; near.run(0.5);
+  assert.equal(near.sea.actions.lines(), 'assist'); assert.ok(near.said.includes('moorGo'), near.said.join());
 });
 
-test('the hints: a ball in reach wants MOOR; the line fires once after HOLD_S, the glow holds while the ball is near, mooring ends it; the same ball again says nothing inside COOL_S', () => {
+test('the hints never want MOOR or ANCHOR: a ball in reach, an anchorage, nothing glows and nothing is said (the crew looks round on the press)', () => {
   const ball = { id: 'b1', x: 0, z: 0 };
   const { B, sea, run, h, clock } = boat({ balls: [ball] });
   ball.x = sea.tackle.bow(B.state)[0] + 20; ball.z = B.state.z; run(0.5);
-  assert.deepEqual(h.step(), { cue: { sails: false, moor: true, anchor: false, engine: false }, say: null }, 'the glow at once, the line not yet');
-  clock.set(HINT.HOLD_S + 0.1);
-  assert.equal(h.step().say, 'moorHint', 'the line once the situation has held');
-  clock.set(HINT.HOLD_S + 1); assert.equal(h.step().say, null, 'not again');
-  ball.x = sea.tackle.bow(B.state)[0] + 4.5; run(0.5);
-  assert.equal(sea.actions.lines(), 'moored');
-  assert.deepEqual(h.step().cue, { sails: false, moor: false, anchor: false, engine: false }, 'moored: no glow');
-  sea.actions.lines(); clock.set(HINT.HOLD_S + 5); h.step();
-  clock.set(HINT.HOLD_S + 5 + HINT.HOLD_S + 0.1);
-  assert.equal(h.step().say, null, 'back in reach inside the cooldown: the glow, no line');
-  assert.equal(h.step().cue.moor, true);
-  clock.set(HINT.COOL_S + 20);
-  assert.equal(h.step().say, 'moorHint', 'after the cooldown, the new situation (begun after the let-go) says it again');
-  clock.set(HINT.COOL_S + 21); assert.equal(h.step().say, null);
+  for (const t of [0, 5, 30]) { clock.set(t); assert.deepEqual(h.step(), { cue: { sails: false, engine: false }, say: null }, `${t} s`); }
+  assert.deepEqual(Object.keys(hintWants({ sea, B })), ['sails', 'engine']);
 });
 
-test('the hints: inside a charted anchorage ANCHOR; the sails down and clear of the harbour SAILS after SAILS_WAIT_S; drifting with no engine the engine too; never in a race or under a pilot', () => {
-  const a = boat();
-  // the anchorage: the seamanship's own cue (sea.cue.spot) drives it; stand in for it
-  const fake = { tackle: a.sea.tackle, stopping: null, berthed: false, weighing: null, cue: { spot: { id: 'x' } }, ballNear: () => Infinity, furlWant: 0, engine: { on: false }, inBasin: false };
-  assert.deepEqual(hintWants({ sea: fake, B: a.B }), { moor: false, pier: false, anchor: true, sails: false, engine: false });
-  assert.deepEqual(hintWants({ sea: fake, B: a.B, race: true }), { moor: false, pier: false, anchor: false, sails: false, engine: false });
-  assert.deepEqual(hintWants({ sea: fake, B: a.B, pilot: true }), { moor: false, pier: false, anchor: false, sails: false, engine: false });
-  // the sails down, drifting, no engine: SAILS and the engine
-  const { sea, run, h, clock } = boat();
+test('the hints: the sails down and clear of the harbour SAILS after SAILS_WAIT_S; drifting with no engine the engine too; never in a race or under a pilot', () => {
+  const { sea, run, h, clock, B } = boat();
   sea.actions.sails(); run(12);
   assert.ok((sea.furlWant ?? 0) >= 0.5 && (B0(sea) ?? 1) >= 0.5, 'the sails are down');
+  assert.deepEqual(hintWants({ sea, B, race: true }), { sails: false, engine: false });
+  assert.deepEqual(hintWants({ sea, B, pilot: true }), { sails: false, engine: false });
   let r = h.step();
-  assert.deepEqual(r.cue, { sails: true, moor: false, anchor: false, engine: true });
+  assert.deepEqual(r.cue, { sails: true, engine: true });
   clock.set(HINT.SAILS_WAIT_S + 0.1); r = h.step(); assert.equal(r.say, 'sailsHint');
   clock.set(HINT.DRIFT_S + 0.1); r = h.step(); assert.equal(r.say, 'engineHint');
   sea.actions.engine(); run(1);
-  assert.deepEqual(h.step().cue, { sails: true, moor: false, anchor: false, engine: false }, 'the engine running: SAILS alone stays wanted');
+  assert.deepEqual(h.step().cue, { sails: true, engine: false }, 'the engine running: SAILS alone stays wanted');
   sea.actions.sails(); run(1);
-  assert.deepEqual(h.step().cue, { sails: false, moor: false, anchor: false, engine: false }, 'the sails going up: nothing wanted');
+  assert.deepEqual(h.step().cue, { sails: false, engine: false }, 'the sails going up: nothing wanted');
   function B0(s) { return s.ctl?.furl; }
 });
 
-test('the harbour start: tied up in the slip MOOR is lit and nothing is wanted; after the cast-off (the lever) the pier hint does not fire while she still lies alongside under way; the lines back on by the pier', () => {
+test('the harbour start: tied up in the slip nothing is wanted; after the cast-off, still alongside, no SAILS hint; the lines back on by the pier', () => {
   const PIERS = piersOf(JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/piers.json'), 'utf8')));
   const ROW = listBirthplaces(CURRENT_WATERS).find((r) => r.id === 'harbour'), POSE = birthPose(ROW, { windDeg: 200 });
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -7, wind: { sample: (x, z, t) => steadyWind(4, 200)(x, z, t) }, start: POSE });
@@ -98,16 +80,16 @@ test('the harbour start: tied up in the slip MOOR is lit and nothing is wanted; 
   for (let i = 0; i < 60; i++) B.step(1 / 60, { steer: 0, pull: 0 });
   let t = 0; const h = createControlHints({ sea, B, now: () => t });
   assert.equal(sea.tackle.mode === 'docked' || !!sea.berthed, true);
-  assert.deepEqual(h.step().cue, { sails: false, moor: false, anchor: false, engine: false }, 'in the slip: nothing wanted');
+  assert.deepEqual(h.step().cue, { sails: false, engine: false }, 'in the slip: nothing wanted');
   sea.actions.lines();   // MOOR up: the cast-off
   assert.equal(sea.berthed, false); assert.ok(said.includes('castOff'));
-  const w = hintWants({ sea, B });
-  assert.equal(w.pier, true, 'stopped alongside: the pier hint wants MOOR (she can tie up again)');
+  assert.deepEqual(hintWants({ sea, B }), { sails: false, engine: false }, 'alongside: no hint (MOOR ties her up again)');
   assert.equal(sea.actions.lines(), 'docked', 'MOOR down by the pier: the lines on again');
 });
 
 test('the lines are repeatable tips for the lean skipper; the words name the switch; none is voiced', () => {
-  for (const id of ['moorHint', 'pierHint', 'anchorHint', 'sailsHint', 'engineHint']) {
+  assert.deepEqual(Object.keys(HINT_NOTES), ['sailsHint', 'engineHint']);
+  for (const id of ['sailsHint', 'engineHint']) {
     assert.equal(LEAN_CLASS[`sea.${id}`], TIP, id); assert.ok(LEAN_REPEAT[`sea.${id}`]?.everyS >= 30, id);
     assert.equal(HINT_NOTES[id].speak, null); assert.ok(/MOOR|ANCHOR|SAILS|engine/.test(HINT_NOTES[id].text), HINT_NOTES[id].text);
   }
