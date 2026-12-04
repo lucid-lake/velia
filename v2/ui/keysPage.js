@@ -1,5 +1,5 @@
 // The Keys page of the menu card (Menu › Keys), v2's own: tabs Sail · Tessie · On screen.
-//   Sail       every boat key in two columns (ui/keyMap.js KEY_COLUMNS): Helm, Sails, Pro trim | Engine and mooring, View, Cruise
+//   Sail       every boat key in two columns (ui/keyMap.js KEY_COLUMNS): Helm, Sails, Pro trim | Engine, moor, View, Cruise
 //   Tessie     her keys and one line about her Book, where she is playable
 //   On screen  a picture, not a table: a captured cockpit still with numbered dots on five controls and a legend, beside a second still
 //              of a double-click mark on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)

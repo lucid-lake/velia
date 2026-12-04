@@ -36,7 +36,7 @@ const KEY_GROUPS = [
     { id: 'twist', k: ['Z', 'X'], codes: ['KeyZ', 'KeyX'], v: '{twist} open, closed', modes: SR, pro: true },
     { id: 'backstay', k: ['⇧Z', '⇧X'], codes: ['Shift+KeyZ', 'Shift+KeyX'], v: '{backstay} ease, on', modes: SR, pro: true },
   ] },
-  { id: 'engine', title: 'Engine and mooring', rows: [
+  { id: 'engine', title: 'Engine, moor', rows: [
     { id: 'engine', k: ['I'], codes: ['KeyI'], v: 'engine on, off', modes: SR },
     { id: 'throttle', k: ['+', '−'], codes: ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'], v: 'ahead, astern', g: 'held: a notch every 0.3 s; out of neutral it starts the engine', modes: SR },
     { id: 'neutral', k: ['0'], codes: ['Digit0'], v: 'neutral', modes: SR },
