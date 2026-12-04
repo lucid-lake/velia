@@ -46,6 +46,7 @@ import { START } from '../sim/boat.js';
 import { pushOutOk } from '../ui/sailMark.js';   // a double-tap near the boat: the mark further out on its bearing
 import { pickVariant } from '../terrain/levels.js';
 import { keeps } from '../../src/ui/phoneQuiet.js';   // a phone's Cruise shows no coaching or scenery lines (owner 2026-11-16)
+import { forBase } from '../../src/ui/focusStack.js';
 
 const DEG = Math.PI / 180;
 // the camera menu's rows: Auto (a film frame with an A: it cuts by itself), Cinematic (the film frame), then Sail's three with
@@ -221,7 +222,7 @@ export function createCruise({ B, windField, clock, terrain, kayaks = null, tBas
       if ((p.button ?? 0) === 0 && dbl.tap({ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() })) markAt(e.clientX, e.clientY);
     }, { signal });
     addEventListener('keydown', (e) => {
-      if (e.lkVirtual) return;
+      if (e.lkVirtual || !forBase(e)) return;   // the focus stack: only a key no card above took
       if (!on) return;
       begin();
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) return;

@@ -28,6 +28,7 @@ import { track } from '../metrics.js';
 import { sharedTips } from './tips.js';
 import { shipClock, widest } from './shipClock.js';
 import { PLACE } from '../sim/place.js';
+import { pageFocus } from './focusStack.js';
 // the four wind levels, said plain (owner, 2026-10-30)
 export const WIND_LEVELS = [{ name: 'Light', range: '4–7 kn' }, { name: 'Moderate', range: '8–12 kn' }, { name: 'Fresh', range: '13–17 kn' }, { name: 'Strong', range: '18–24 kn' }];
 
@@ -540,7 +541,9 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
       const rows = [...m.querySelectorAll('button')], i = rows.indexOf(document.activeElement);
       rows[(i + (e.code === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus(); e.preventDefault(); e.stopPropagation();
     });
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && !m.hidden) { close(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    const focus = pageFocus();   // v2: the open menu is the focus stack's modal 'sheet' layer (Esc closes it; its rows keep their arrows)
+    if (focus) focus.add({ id: 'barMenu', at: 'sheet', modal: true, keys: [], active: () => !m.hidden, inside: (t) => m.contains(t) || button.contains(t), onEsc: () => { close(); return true; } });
+    else addEventListener('keydown', (e) => { if (e.code === 'Escape' && !m.hidden) { close(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     addEventListener('pointerdown', (e) => { if (!m.hidden && !m.contains(e.target) && !button.contains(e.target)) close(); });
     barMenus.push(self);
     return self;

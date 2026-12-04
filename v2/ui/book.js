@@ -24,6 +24,7 @@ import { MARGIN, SIGN } from '../../src/ui/skipper.js';
 import { SKILLS } from '../../src/sail/skills.js';
 import { CHALLENGES } from '../../src/sail/challenges.js';
 import { closeOnOutside } from '../../src/ui/cardClose.js';
+import { pageFocus } from '../../src/ui/focusStack.js';
 import { shipClock } from '../../src/ui/shipClock.js';
 import { uniqueFaces } from '../../src/ui/fontFaces.js';
 
@@ -463,20 +464,34 @@ export function createLogBook({
   bookEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());   // a press on the book is not a press on the water
   function press(id) { let ok = false; try { ok = !!tessie?.press?.(id); } catch { ok = false; } if (ok) refresh(); }
   const focusables = () => [...bookEl.querySelectorAll('[data-press],.lb-pv:not([aria-disabled=true]),.lb-close')];
+  // W A S D are the arrows here: A ← and D → turn inside a section, W ↑ and S ↓ move between sections (or walk the focus on a page)
+  const AS_ARROW = { KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' };
   const onKey = (e) => {
     if (!(state === 'open' || state === 'opening') || e.metaKey || e.ctrlKey || e.altKey) return;
-    const a = doc.activeElement, onTab = !!a?.closest?.('.lb-tab');
-    if (e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); step(e.shiftKey ? -1 : 1); if (onTab) tabsEl.querySelector('[aria-selected=true]')?.focus(); }
-    else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { if (e.repeat) return; e.preventDefault(); e.stopPropagation(); stepIn(e.code === 'ArrowRight' ? 1 : -1); }
-    else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
-      e.preventDefault(); e.stopPropagation(); const d = e.code === 'ArrowDown' ? 1 : -1;
+    const a = doc.activeElement, onTab = !!a?.closest?.('.lb-tab'), code = AS_ARROW[e.code] ?? e.code;
+    if (code === 'Tab') { e.preventDefault(); e.stopPropagation(); step(e.shiftKey ? -1 : 1); if (onTab) tabsEl.querySelector('[aria-selected=true]')?.focus(); }
+    else if (code === 'ArrowRight' || code === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) stepIn(code === 'ArrowRight' ? 1 : -1); }
+    else if (code === 'ArrowDown' || code === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation(); const d = code === 'ArrowDown' ? 1 : -1;
       if (onTab || !bookEl.contains(a) || a === bookEl) { const si = (sec + d + secs.length) % secs.length; toSection(secs[si], d); tabsEl.querySelector('[aria-selected=true]')?.focus(); }
       else { const f = focusables(), k = f.indexOf(a); f[(k + d + f.length) % f.length]?.focus(); }
     }
-    else if ((e.code === 'Enter' || e.code === 'Space') && a?.dataset?.press != null && bookEl.contains(a)) { e.preventDefault(); press(a.dataset.row); }
+    else if ((code === 'Enter' || code === 'Space') && a?.dataset?.press != null && bookEl.contains(a)) { e.preventDefault(); press(a.dataset.row); }
   };
-  addEventListener('keydown', onKey, true);   // first, so the Menu card under the book never takes its Tab
-  const offOutside = closeOnOutside({ isOpen: () => state === 'open' || state === 'opening', inside: (t) => bookEl.contains(t), close, esc: true });
+  // the page's focus stack (src/ui/focusStack.js): the book is a modal layer while open or opening, so it owns W A S D, the arrows,
+  // Tab, Enter and Space over the map and the boat; Esc and a press outside close it. No stack (a unit test): the window's listeners
+  const focus = pageFocus();
+  const isUp = () => state === 'open' || state === 'opening';
+  let offKeys;
+  if (focus) {
+    const h = focus.add({ id: 'book', modal: true, active: isUp, keys: [...Object.keys(AS_ARROW), 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Enter', 'Space'],
+      onKey, close, inside: (t) => bookEl.contains(t), outside: 'close' });
+    offKeys = () => h.remove();
+  } else {
+    addEventListener('keydown', onKey, true);
+    const offOutside = closeOnOutside({ isOpen: isUp, inside: (t) => bookEl.contains(t), close, esc: true });
+    offKeys = () => { removeEventListener('keydown', onKey, true); offOutside(); };
+  }
   let rz = 0;
   const onResize = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (state === 'closed') { lay = null; return; } if (layout()) { build(); draw(0); } }); };
   addEventListener('resize', onResize);
@@ -530,7 +545,7 @@ export function createLogBook({
     let s; try { s = skin(); } catch { s = 'navy'; } setSkin(s);
     if (t - sigT > 0.5) { sigT = t; if (signature() !== sig) refresh(); }
   }
-  function dispose() { removeEventListener('keydown', onKey, true); removeEventListener('resize', onResize); offOutside(); el.remove(); }
+  function dispose() { offKeys(); removeEventListener('resize', onResize); el.remove(); }
 
   return {
     el, open, close, toggle, show, update, refresh, dispose,

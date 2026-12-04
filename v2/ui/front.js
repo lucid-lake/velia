@@ -14,6 +14,7 @@
 //   const front = installFront({ settings, B, windField, clock, views, weather });
 //   front.wire(ui)  once Sail's UI is up
 import { createHome, MODES, boatLine } from '../../src/ui/home.js';
+import { pageFocus } from '../../src/ui/focusStack.js';
 import { installDesktopNote } from '../../src/ui/desktopNote.js';
 import { keysPageHtml, V2_TOUCH_ROWS, THUMB_ROWS } from '../../src/ui/keysContent.js';
 import { keyTable, FLAT_ROWS } from './keyMap.js';   // v2's own desktop keys (every handler's binding)
@@ -63,8 +64,8 @@ export function markSoon(root, picks = pickStates(MODES), doc = globalThis.docum
 }
 
 // LOG on the card (v1's shell): the card closes first, then the logbook opens (ui/logbook.js, v1's attachLogbook as Sail's
-// 'logbook' service); lit once it is up (until then v1's own italic "in Sail"); an open logbook takes Esc first (it closes, the
-// card stays down). CHART (owner 2026-11-17) opens the enlarged chart, as the top bar's Chart does. getUi: Sail's UI or null.
+// 'logbook' service); lit once it is up (until then v1's own italic "in Sail"); Esc's order is the focus stack's (the book over the
+// card closes first). CHART opens the enlarged chart, as the top bar's Chart does. getUi: Sail's UI or null.
 export function logLinks(getUi) {
   const log = () => getUi()?.services.get('logbook') ?? null;
   const chart = () => getUi()?.services.get('chart')?.chart?.toggle ?? null;   // mounted once the terrain has streamed
@@ -72,9 +73,6 @@ export function logLinks(getUi) {
     go: { logbook: () => log()?.logbook?.open(), chart: () => { const ms = getUi()?.services.get('mapScreen'); if (ms) { ms.showAll(); return; } if (document.documentElement?.classList?.contains?.('lk-livechart-on')) { let k = 0; const wait = () => { const m = getUi()?.services.get('mapScreen'); if (m) m.showAll(); else if (++k < 40) setTimeout(wait, 250); }; wait(); return; }   // the map screen: CHART shows the whole bay at the entrance, the boat in the menu
  let n = 0; const open = () => { const tg = chart(); if (tg) { tg.shown = true; if (tg.pinned) tg.unpin(); else tg.pin(); } else if (++n < 40) setTimeout(open, 250); }; open(); } },   // the chart mounts once the terrain has streamed: wait up to 10 s   // CHART: the top bar's Chart button and the N key (sail.js)
     can: { logbook: () => !!log(), chart: () => true, wind: () => !!getUi(), assists: () => !!getUi() },
-    // v1's shell: the logbook, the pinned chart or the raised binoculars take Esc first (captain.js lowers them; the Menu opens only when they are down)
-    // U8: and the pinned chart (its own Esc unpins it; the next Esc opens the Menu card)
-    escFirst: () => !!(getUi()?.services.get('activities')?.held || log()?.logbook?.isOpen || getUi()?.chartEsc?.() || getUi()?.services.get('captainTools')?.latched || getUi()?.viewSwitch?.topBar?.isOpen || getUi()?.services.get('cruiseView')?.topBar?.isOpen || document.documentElement.classList.contains('v2-rg-hub') || document.documentElement.classList.contains('v2-rg-ask')),   // the new bar: the open Conditions sheet takes Esc first (v2/ui/topBar.js); Regatta's hub: its Esc goes back to the lake (v2/regatta/hub.js)
   };
 }
 
@@ -110,8 +108,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   const urlPro = FLAGS.pro != null;
   seedProfile(settings);   // no skill question: a new player starts as New (Setup › Aids › your sailing changes it)
   // the logbook over the menu (2026-12-02: it opens as a page, like Setup): html[data-log-over] lifts it over the card while it is open;
-  // Esc closes it back to the menu (its own Esc may close it first in the same key press: the flag, cleared a beat after it closes, still
-  // takes that Esc, so the menu never closes under it)
+  // Esc closes it back to the menu (the book is the focus stack's layer above the card: only it hears that Esc)
   const asTessie = () => { const S = ui?.services, vp = S?.get('vesselPick')?.get?.(); return vp != null ? vp === 'tessie' : S?.get('played')?.as === 'tessie'; };   // the current activity is Tessie (the card's pick; else the one played)
   const logOver = (() => {
     const H = document.documentElement, book = () => ui?.services.get('logbook')?.logbook ?? null;
@@ -119,21 +116,17 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     const clear = () => { clearInterval(watch); watch = 0; delete H.dataset.logOver; };
     return {
       open() { const l = book(); if (!l) return false; if (!document.getElementById('lk-logover-css')) { const st = document.createElement('style'); st.id = 'lk-logover-css'; st.textContent = 'html[data-log-over] .lk-log{z-index:calc(var(--lk-z-card) + 1)}'; document.head.appendChild(st); } H.dataset.logOver = ''; if (asTessie() && l.show) l.show('tessie'); else l.open(); clearInterval(watch); watch = setInterval(() => { if (!book()?.isOpen) setTimeout(clear, 0); }, 250); return true; },
-      esc() { if (!H.hasAttribute('data-log-over')) return false; const l = book(); if (l?.isOpen) l.close(); clear(); return true; },
     };
   })();
-  // the Logbook open over the card turns its own pages: Tab, the arrows, Enter and Space reach it (Esc stays the card's: back to it)
-  const BOOK_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Space']);
-  const bookKeys = (e) => document.documentElement.hasAttribute('data-log-over') && !!ui?.services.get('logbook')?.logbook?.isOpen && BOOK_KEYS.has(e.code);
   const home = createHome({
     current: modes?.current ?? 'sail',
     voyage: (w, v) => ({ waters: bp?.waters() || w.place, vessel: boatLine(v).replace(' · ', ' '), place: bp ? bp.name() : '' }),   // "South Lake Tahoe · Halcyon 28 ft · Lakeside Marina ›": the waters word is the start's region (Emerald Bay for the bay's pins)
     onMode: (id) => { if (!isPlayed(id)) return false; enterLandscape(); return modes?.go?.(id) ?? true; },   // a phone: full screen and the landscape lock on the tap (ui/landscape.js; refused: the CSS turn stands)   // Sail | Cruise: the page switches (it tells the card when it lands: home.setMode)
     ...logLinks(() => ui),
     inside: (t) => !!ui?.services.get('mapScreen')?.insideHost(t),   // a press on the map behind the panel keeps the menu open
-    mapKeys: (e) => { const ms = ui?.services.get('mapScreen'); return (!!ms?.insideHost(e.target) && !ms.plan?.contains(e.target)) || bookKeys(e) || !!ui?.services.get('liveChart')?.wantsPanKey?.(e); },   // the map's own keys (Tab, Enter, arrows, + −) reach it; W A S D and the arrows pan it from anywhere on the screen, whatever has the focus (the chart's own capture handler takes them); the panel's conditions plate keeps the card's
+    focus: pageFocus(),   // the page's focus stack: the card is its 'menu' layer; the map, the book, sheets and dialogs sit above it (src/ui/focusStack.js)
     menuGo: { logbook: logOver.open },   // 2026-12-02: the Logbook link opens it over the menu, as Setup opens; Esc returns to the menu
-    menuEsc: () => logOver.esc() || !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
+    menuEsc: () => !!menuCard?.escTaken?.() || !!ui?.services.get('mapScreen')?.escTaken(),   // Leave race?'s Esc is No (the card stays)   // Esc closes the map's own card first
     deskEnter: () => feature('deskEnter').on,   // src/core/features.js: unless the device is finger-only   // owner 2026-11-17: on a desktop Sail is lit on the first card and Enter (or Space) starts the lit mode; arrows and Tab move it; a phone or tablet: unchanged
     handOff: (m) => !!modes?.handOff?.(m),   // a start on another terrain level: the page reloads into it (main.js levelModes.handOff)
     canEnter: () => buildGate.ready,   // a phone: Sail, Cruise and Regatta start once every pipeline is built (a tap before is remembered); a tablet or a desktop: at once

@@ -66,6 +66,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   inside = () => false,   // v2: true for a target that belongs to the card though it is not in it (the live map behind the panel): a press there does not close the menu
   mapKeys = () => false,   // v2: true when the key is for the live map behind the panel (its host has the focus): the keys reach it (Tab walks its points, Enter opens one, arrows pan, + and − zoom)
   menuEsc = () => false,   // v2: true when the live map took Esc first (it closed its own card); the menu stays
+  focus = null,   // v2: the page's focus stack (src/ui/focusStack.js): the card is its modal 'menu' layer and Esc in play opens it from the base; escFirst and mapKeys are then the stack's order. v1: none, the window's listeners below
   feedbackFrom = 'contact',   // the page Send feedback sits under (its nav row lit, Esc's way back): v1's Contact; v2 folds Contact into About (v2/ui/aboutPage.js)
   modeSelects = () => false,   // v2's panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): true while the card is the desktop or tablet panel: a mode press selects it (Sail first, else the mode last entered), the card's go button starts it; in play the go button is Resume
   remembered = () => null,   // with modeSelects: the mode the player last entered (settings lastMode), lit first on the entrance unless ?mode= names one
@@ -268,32 +269,23 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   const wakeUp = (e) => { if (state() === 'attract') { e.stopPropagation(); e.preventDefault?.(); idle.wake(); return true; } return false; };
   addEventListener('lakeshore:home', () => { if (attract.on) { tickAt = performance.now(); } show('home'); });
 
-  // ---- keys: a capture listener on window runs before the game's; while the card is up every key stops here ----
+  // ---- keys: with the page's focus stack the card is the modal 'menu' layer (it takes every key while up; the map and the book sit
+  // above it); without one a capture listener on window runs before the game's and every key stops here while the card is up ----
   const typing = (e) => e.target?.matches?.('textarea, input:not([type=checkbox])');
-  const onKey = (e) => {
-    let st = state();
-    if (st === 'menu' && root.hasAttribute('data-off')) st = 'gone';   // closing: Esc opens it again
-    if (e.code === 'Escape' || e.key === 'Escape') {
-      if (escIsBrowsers()) return;   // full screen: the first Esc is the browser's (fullscreen.js)
-      if (st === 'attract') { if (e.type === 'keydown') wakeUp(e); e.stopImmediatePropagation(); return; }
-      if (st === 'home' || st === 'menu') {
-        e.stopImmediatePropagation();
-        if (e.type !== 'keydown' || e.repeat) return;
-        e.preventDefault();
-        if (view === 'welcome' || view === 'welcome2') { skipWelcome(); return; }
-        if (view !== 'home') { show(prevOf(view)); return; }
-        if (menuEsc()) return;
-        if (st === 'menu') close();
-        return;
-      }
-      if (e.type !== 'keydown' || e.repeat || st !== 'gone') return;
-      if (escFirst()) return;   // their Esc first: the logbook, the pinned chart, the raised binoculars
-      e.stopImmediatePropagation(); open(); return;
-    }
-    if (!live()) return;
-    if (st === 'attract') { if (e.type === 'keydown' && !e.metaKey && !e.ctrlKey) wakeUp(e); e.stopImmediatePropagation(); return; }
-    if (mapKeys(e)) return;
-    e.stopImmediatePropagation();   // typing in the form never reaches the boat
+  const stNow = () => { const st = state(); return st === 'menu' && root.hasAttribute('data-off') ? 'gone' : st; };   // closing: Esc opens it again
+  // Esc on the card (keydown, not a repeat): back a page, else the map's own card, else close in play; true: taken
+  const escOnCard = (e) => {
+    e.preventDefault?.();
+    if (view === 'welcome' || view === 'welcome2') { skipWelcome(); return true; }
+    if (view !== 'home') { show(prevOf(view)); return true; }
+    if (menuEsc()) return true;
+    if (stNow() === 'menu') close();
+    return true;
+  };
+  // a key on the live card (not Esc): attract wakes; the help pages scroll; Enter or Space starts the lit mode; the arrows walk the modes
+  const keyOnCard = (e) => {
+    const st = stNow();
+    if (st === 'attract') { if (e.type === 'keydown' && !e.metaKey && !e.ctrlKey) wakeUp(e); return; }
     if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
     const scr = !typing(e) && view !== 'home' && q('.pg.on.scr > .pg-b');   // What's new, Credits: the keys scroll the page's body (helpScroll.js)
     if (scr) {
@@ -317,11 +309,44 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     }
     if (e.code.startsWith('Arrow') && !typing(e)) { e.preventDefault(); move(e.code); }
   };
+  const onKey = (e) => {
+    const st = stNow();
+    if (e.code === 'Escape' || e.key === 'Escape') {
+      if (escIsBrowsers()) return;   // full screen: the first Esc is the browser's (fullscreen.js)
+      if (st === 'attract') { if (e.type === 'keydown') wakeUp(e); e.stopImmediatePropagation(); return; }
+      if (st === 'home' || st === 'menu') {
+        e.stopImmediatePropagation();
+        if (e.type !== 'keydown' || e.repeat) return;
+        escOnCard(e);
+        return;
+      }
+      if (e.type !== 'keydown' || e.repeat || st !== 'gone') return;
+      if (escFirst()) return;   // their Esc first: the logbook, the pinned chart, the raised binoculars
+      e.stopImmediatePropagation(); open(); return;
+    }
+    if (!live()) return;
+    if (st !== 'attract' && mapKeys(e)) return;
+    e.stopImmediatePropagation();   // typing in the form never reaches the boat
+    keyOnCard(e);
+  };
   // the lit mode follows the focus (arrows, Tab) on the desktop's first card
   root.addEventListener('focusin', (e) => { const b = e.target?.closest?.('.lk-pick[data-mode]'); if (b && pickToEnter && deskEnter() && !modeSelects() && state() === 'home' && !b.disabled) { hl = b.dataset.mode; paint(); } });   // the panel (modeSelects): a press selects, never the focus
   // Esc steps back: Send feedback to Contact (feedbackFrom); a Help section to the nav on a phone (the card on a wider screen); the nav to the card
   const prevOf = (v) => (v === 'feedback' ? feedbackFrom : v !== 'help' && HELP_IDS.has(v) && isPhone() ? 'help' : 'home');
-  addEventListener('keydown', onKey, true); addEventListener('keyup', onKey, true);
+  let offKeys;
+  if (focus) {
+    const up = () => { const st = stNow(); return st === 'attract' || st === 'home' || st === 'menu'; };
+    const menu = focus.add({ id: 'menu', keys: '*', active: up, modal: () => live(),
+      onKey: (e) => (live() ? keyOnCard(e) : false),
+      onEsc: (e) => { if (stNow() === 'attract') { wakeUp(e); return true; } return escOnCard(e); },
+      close,   // a press outside it in play (the outside rule below)
+      inside: (t) => card.contains(t) || mark.contains(t) || inside(t), outside: () => (stNow() === 'menu' ? 'close' : 'pass') });
+    const opener = focus.add({ id: 'menu-open', at: 'base', keys: [], active: () => stNow() === 'gone', onEsc: (e) => { e.preventDefault?.(); open(); return true; } });   // Esc with nothing above the boat: the card
+    offKeys = () => { menu.remove(); opener.remove(); };
+  } else {
+    addEventListener('keydown', onKey, true); addEventListener('keyup', onKey, true);
+    offKeys = () => { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); };
+  }
   // pointers inside the card stop here too (Cruise takes the helm on a drag; the hints count drags)
   const stop = (e) => e.stopPropagation();
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'click']) { root.addEventListener(t, stop); mark.addEventListener(t, stop); }
@@ -329,7 +354,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   mark.addEventListener('click', () => open());
   // In play the card sits over a corner of the live world (owner, 2026-10-30: no full-screen veil). A press outside it
   // closes the menu, as the veil's click did, and is not passed on to the game (a click on the water would steer).
-  const offOutside = closeOnOutside({ isOpen: () => state() === 'menu' && !root.hasAttribute('data-off'), inside: (t) => card.contains(t) || mark.contains(t) || inside(t), close });   // cardClose.js: the logbook closes the same way
+  const offOutside = focus ? () => {} : closeOnOutside({ isOpen: () => state() === 'menu' && !root.hasAttribute('data-off'), inside: (t) => card.contains(t) || mark.contains(t) || inside(t), close });   // cardClose.js: the logbook closes the same way
 
   // ---- clicks ----
   // A tap on Cruise, Sail or Regatta enters it (fix/card-enter). While the world loads the pick is lit and waits: the card
@@ -465,7 +490,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   // canEnter turned true (the modes are ready): a mode tapped while waiting enters now (unless the first-visit welcome is due)
   function released() { if (state() === 'home' && E.mode && canEnter()) E.flush(welcomeDue()); paint(); }
   function dispose() {
-    removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); clearInterval(timer);
+    offKeys(); clearInterval(timer);
     offOutside();
     for (const t of ['pointermove', 'pointerdown', 'keydown', 'touchstart', 'wheel']) removeEventListener(t, watch, { capture: true });
     watchState?.disconnect(); fade.dispose(); pgs.remove(); tips.forget(mark); mark.remove();

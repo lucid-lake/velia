@@ -29,6 +29,7 @@ import { shipClock } from '../../src/ui/shipClock.js';
 import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { setTouchRow } from '../../src/ui/keysContent.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
+import { pageFocus } from '../../src/ui/focusStack.js';
 
 export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];
@@ -395,10 +396,19 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   }
   condBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   condBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(condBtn)) return; if (sheet.hidden) open({ focus: e.detail === 0 }); else close(); if (e.detail > 0) condBtn.blur(); });
-  const onDown = (e) => { if (!sheet.hidden && !sheet.contains(e.target) && !condBtn.contains(e.target)) close(); };
-  const onKey = (e) => { if (e.code === 'Escape' && !sheet.hidden) { close({ refocus: sheet.contains(doc.activeElement) }); e.stopImmediatePropagation(); e.preventDefault(); } };
-  addEventListener('pointerdown', onDown, true);
-  addEventListener('keydown', onKey, true);
+  // the open sheet: the focus stack's modal 'sheet' layer (Esc closes it, a press outside closes it and goes on; its own rows keep
+  // their keys); no stack (a unit test): the window's listeners
+  const inSheet = (t) => sheet.contains(t) || condBtn.contains(t);
+  const focus = pageFocus();
+  let offSheet;
+  if (focus) offSheet = focus.add({ id: 'conditions', at: 'sheet', modal: true, keys: [], active: () => !sheet.hidden, inside: inSheet, outside: 'dismiss',
+    onEsc: () => { close({ refocus: sheet.contains(doc.activeElement) }); return true; }, close: () => close() }).remove;
+  else {
+    const onDown = (e) => { if (!sheet.hidden && !inSheet(e.target)) close(); };
+    const onKey = (e) => { if (e.code === 'Escape' && !sheet.hidden) { close({ refocus: sheet.contains(doc.activeElement) }); e.stopImmediatePropagation(); e.preventDefault(); } };
+    addEventListener('pointerdown', onDown, true); addEventListener('keydown', onKey, true);
+    offSheet = () => { removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onKey, true); };
+  }
   addEventListener('resize', () => { if (!sheet.hidden) place(); });
   // the music's song caption belongs to the parked segment now: it never squeezes the bar (no .tight, no .song on the bar)
   const unsqueeze = () => {
@@ -413,7 +423,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
       if (el.classList.contains('off')) close();
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },
-    dispose() { removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onKey, true); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
+    dispose() { offSheet(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
   };
   vs.update = (dt) => { update0(dt); bar.update(dt); };
   vs.topBar = bar;

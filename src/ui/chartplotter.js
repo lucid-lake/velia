@@ -121,6 +121,7 @@ const CSS = `
 
 const DEG = Math.PI / 180;
 import { clampT as clamp } from '../sim/core/math.js';
+import { pageFocus, forBase } from './focusStack.js';
 // the whole lake's two zooms past the bay's three (v2: { lake }), m of half-height
 const LAKE_R = [9600, 19200];
 // the glance dial (v2's { glance }): the boat a little above the centre (the foot holds two short lines, the head one), north drawn
@@ -359,11 +360,18 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   const tog = new ChartToggle(), now = () => performance.now() / 1000;
   tog.shown = true;   // the chart is the dashboard's left circle: always up (N taps open the big chart, N held enlarges it)
   let t = 0, disposed = false, dirty = true, since = 1, isPro = !!pro, waypoint = null, zoom = PLOT.bigZoom, lastBig = null;
+  const setCourseKey = (e) => planOn && tog.pinned && !e.repeat && route.length && routeActive < 0 && !routeLive;
+  const chartEsc = () => { if (selPin) closePinCard(); else if (tog.pinned) tog.unpin(); else return false; return true; };   // the pin's card first
+  // v2: the pinned chart is the focus stack's 'chart-play' layer (Esc unpins it before the Menu opens; Enter sets the course); N stays the base's
+  const focus = pageFocus();
+  const pinLayer = focus ? focus.add({ id: 'chart-play', keys: ['Enter'], active: () => tog.pinned || !!selPin, onEsc: chartEsc,
+    onKey: (e) => { if (!setCourseKey(e)) return false; routePick({ op: 'set' }); } }) : null;
   const onKeyDown = (e) => {
+    if (!forBase(e)) return;
     if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) tog.down(now()); }
-    else if (e.code === 'Escape' && selPin) closePinCard();   // the pin's card first
-    else if (e.code === 'Escape' && tog.pinned) tog.unpin();
-    else if (e.code === 'Enter' && planOn && tog.pinned && !e.repeat && route.length && routeActive < 0 && !routeLive) routePick({ op: 'set' });   // Set course
+    else if (pinLayer) return;
+    else if (e.code === 'Escape') chartEsc();
+    else if (e.code === 'Enter' && setCourseKey(e)) routePick({ op: 'set' });   // Set course
   };
   const onKeyUp = (e) => { if (e.code === 'KeyN') tog.up(now()); };
   const onBlur = () => { if (tog.downAt != null) { tog.downAt = null; tog.held = false; } };
@@ -1240,7 +1248,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
 
   function dispose() {
     disposed = true;
-    removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
+    pinLayer?.remove(); removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
     removeEventListener('pointerdown', onDocDown); removeEventListener('resize', onResize); removeEventListener('gamepadconnected', onPad);
     removeEventListener('pointermove', onPlanMove); removeEventListener('pointerup', onPlanUp); removeEventListener('pointercancel', onPlanUp);
     removeEventListener('pointermove', onPinchMove); removeEventListener('pointerup', onPinchUp); removeEventListener('pointercancel', onPinchUp);

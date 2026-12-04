@@ -66,7 +66,8 @@ import { drawStartPin, startPinSize, startPinSpots, startPinSvg } from './startP
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
-import { createEdgePan, createKeyPan, keyPanHandlers, edgeCursor, leaveSide, EDGE } from './edgePan.js';
+import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
+import { pageFocus } from '../../../src/ui/focusStack.js';
 import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
@@ -1161,9 +1162,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest); panKeys() false (the card fading out): the helm's
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0 && !!panKeys();
-  const { down: onPanDown, up: onPanUp, wants: wantsPanKey } = keyPanHandlers(keyPan, keyPanOn, { moved: () => hideHint() });
-  globalThis.addEventListener?.('keydown', onPanDown, true);
-  globalThis.addEventListener?.('keyup', onPanUp, true);
+  const panCtl = attachKeyPan(keyPan, keyPanOn, { moved: () => hideHint(), focus: pageFocus(), own: (t) => el.contains(t) }), wantsPanKey = panCtl.wants;   // the page's focus stack: the 'map' layer
   function stepKeys(dt) {
     const v = keyPan.step(dt, { on: keyPanOn() });
     if (!v.dir) return;
@@ -1328,7 +1327,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get lens() { return lens; },
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
-    recentre, wantsPanKey,   // wantsPanKey: the menu's key stop asks (ui/front.js mapKeys) whether a key is the map's pan
+    recentre, wantsPanKey, keyLayer: panCtl,   // keyLayer.onEsc: the map screen's Esc (its card, its popover) before the menu's; wantsPanKey: a key is the map's pan now
     show,
     setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
@@ -1373,7 +1372,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     },
     destroy() {
       destroyed = true; show(false);
-      el.removeEventListener('keydown', onKey); globalThis.removeEventListener?.('keydown', onPanDown, true); globalThis.removeEventListener?.('keyup', onPanUp, true); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
+      el.removeEventListener('keydown', onKey); panCtl.detach(); globalThis.removeEventListener?.('blur', onBlur); globalThis.removeEventListener?.('pointermove', onWinMove, true); globalThis.document?.removeEventListener?.('pointerout', onWinOut, true); globalThis.removeEventListener?.('pointerover', onBack, true); globalThis.removeEventListener?.('pointerdown', onBack, true); globalThis.removeEventListener?.('keydown', onEsc, true); globalThis.document?.removeEventListener?.('visibilitychange', onVis);
       clearInterval(uxTimer); uxApi?.destroy(); cv.remove(); card.remove(); rc.remove(); route.destroy(); el.classList.remove('lkc'); el.removeAttribute('tabindex'); listeners.clear();
     },
   };

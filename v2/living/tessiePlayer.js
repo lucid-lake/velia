@@ -83,6 +83,7 @@ import { createWreckFocus, FOCUS } from '../sim/tessieFocus.js';   // after a wr
 import { spotBy as spotFor } from './tessieSpot.js';   // where she rises for the menu's and the chart's entries
 import { CHEAT, createCheatCode, cheatBounty } from '../sim/tessieCheat.js';   // the cheat mode (?tessiecheat=1 or the typed code): every skill, no cooldown, the save untouched
 import { useSkill, SKILL_EMPTY } from '../sim/tessieTrials.js';   // the RPG: a slot's own press, the free trials of a locked skill   // the RPG, phase 2: the level-up line, the halo, the pick   // the Tessie RPG (rpg, ?tessierpg=1): each wreck scored into her bounty and level   // the click rule the look drag uses (v2/ui/touch.js): under 5 px and 250 ms is a click
+import { pageFocus } from '../../src/ui/focusStack.js';
 
 const DEG = Math.PI / 180;
 // the skills' own looks (each skill its own, none a flat ring; the water's: render/creature-map.js via sim/tessieWaves.js, the spray's:
@@ -402,42 +403,38 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const tip = (kind, text) => tips.want(kind, text), stepTips = (dt) => tips.step(dt);
   const tipSeen = (kind) => tips.waiting.includes(kind) || !!hintSvc()?.phoneQuiet?.state?.seen?.includes?.(kind);   // phase 6: asked already, or shown (the lean store)
 
-  // ---- the keys (capture: before every other listener; the boat's keys stop here while you are her) ----
+  // ---- the keys: a base layer of the focus stack while you are her (the boat never hears hers); onKey: true when she took it ----
+  const take = (e) => { e.preventDefault(); e.stopImmediatePropagation(); return true; };
   const onKey = (e) => {
     if (bounty && (e.altKey || e.ctrlKey) && !(e.altKey && e.ctrlKey) && !e.metaKey && W.as === 'tessie' && RPG.slotCodes[e.code] && !typing() && !cardUp()) {   // Alt (Option) or Ctrl + a slot's number, as in LoL and Dota: grow that skill (never fires it); a browser may keep Ctrl+digit for its tabs
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (!e.repeat) growSkill(RPG.slotCodes[e.code]);
-      return;
+      take(e); if (!e.repeat) growSkill(RPG.slotCodes[e.code]); return true;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || typing()) return;
-    if (W.as !== 'tessie') return;   // T is the activity switch's (engine/activitySwitch.js), in Sail and as her
-    if (cardUp()) return;
-    if (e.target?.classList?.contains?.('tp-grow') && (e.code === 'Enter' || e.code === 'Space')) return;   // a focused ▲ keeps Enter and Space for itself; every other key still plays   // a focused "+": Enter and Space press it, not the game
+    if (e.ctrlKey || e.metaKey || e.altKey || typing()) return false;
+    if (W.as !== 'tessie') return false;   // T is the activity switch's (engine/activitySwitch.js), in Sail and as her
+    if (cardUp()) return false;
+    if (e.target?.classList?.contains?.('tp-grow') && (e.code === 'Enter' || e.code === 'Space')) return false;   // a focused "+": Enter and Space press it, not the game
     if (bounty && !e.repeat && cheatCode.feed(e.code)) setCheat(!cheatOn.v);   // the typed code (its letters are inert below)
     if (bounty && RPG.slotCodes[e.code]) {   // the RPG: the five slots' number keys (always the skill)
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (e.repeat) return;
-      hud?.count(e.code); pressSlot(RPG.slotCodes[e.code]);
-      return;
+      take(e); if (!e.repeat) { hud?.count(e.code); pressSlot(RPG.slotCodes[e.code]); } return true;
     }
     if (TESSIE_KEYS.has(e.code)) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (e.repeat) return;
+      take(e); if (e.repeat) return true;
       held.add(e.code); hud?.count(e.code);   // the legend learns
       if (e.code === 'Space') pulse = true;   // the bite: a tap shorter than a frame still bites
       if (skillOfCode(e.code) === 'dash') dashPulse = true;   // the dash: Shift or the slot's 1 (owner, 2026-11-21: the skills row is an RPG bar)   // the dash: a press, even one shorter than a frame
       if (e.code === 'KeyC') view = view === 'first' ? 'third' : 'first';   //: C toggles her eyes and the view behind her; kept for the visit
-    } else if (INERT.has(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+      return true;
+    }
+    return INERT.has(e.code) ? take(e) : false;
   };
   const onKeyUp = (e) => { held.delete(e.code); };
   // the left click on the water bites, as Space (owner, 2026-11-24; desktop only: a tablet has its Bite button); the same pulse, so
   // the same buffer, cooldown, lunge, events and sound
   const clickBite = createClickBite({ on: () => W.as === 'tessie' && !touch() && !cardUp(), bite: () => { pulse = true; hud?.count('Space'); } });   // the legend's Bite line learns
   if (doc && canvas?.addEventListener) clickBite.attach(canvas);
-  if (doc) {
-    globalThis.addEventListener('keydown', onKey, true); globalThis.addEventListener('keyup', onKeyUp, true);
-    globalThis.addEventListener('blur', () => held.clear());
-  }
+  const keyFocus = doc ? pageFocus() : null;   // the page's focus stack: her 'tessie' base layer; else the window's capture listeners
+  if (keyFocus) keyFocus.add({ id: 'tessie', at: 'base', keys: '*', chords: true, active: () => W.as === 'tessie', onKey, onKeyUp, release: () => held.clear() }); else if (doc) { globalThis.addEventListener('keydown', onKey, true); globalThis.addEventListener('keyup', onKeyUp, true); }
+  if (doc) globalThis.addEventListener('blur', () => held.clear());
   const has = (...c) => c.some((k) => held.has(k));
   let pinned = null;   // P.pin({ nose, look, swim }): a fixed depth and look (swim: on at her walk, straight ahead) (tools/v2-perf.mjs's underwater poses, the evidence stills); null: the player's hands
   let pinTg = null;   // the corners' boat this step (a chase pin swims at it and bites in reach)

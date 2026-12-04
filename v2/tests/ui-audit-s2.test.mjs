@@ -1,7 +1,7 @@
 // The UI audit's S2 rows, the node half. The browser half (the big chart over the bar and the
 // cockpit, the night chart, the status line, N in Cruise, the course tool's buttons): v2/tests/pages/chartUi.page.mjs.
-//   U8   Escape with the enlarged chart pinned unpins it and the Menu card stays down; the next Escape opens the card (v1's shell
-//        escFirst names the pinned chart). v1's home card with front.js's links, a chart toggle with the chart's own Esc.
+//   U8   Escape with the enlarged chart pinned unpins it and the Menu card stays down; the next Escape opens the card (the focus
+//        stack's 'chart-play' layer sits above the base's Esc). v1's home card on the stack, a chart toggle as chartplotter.js layers it.
 //   U15  the course tool's marks (v2/ui/course.js): Lay sets v1's course to the wind in deep water, the marks float on the shared
 //        sim and step inside the boat's own tick (v2/sim/seamanship.js addPost), the props draw them while laid and no race is on,
 //        Clear takes them away; a rounding is one quiet line and a row of v1's course log.
@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountHome, memStorage } from '../../tests/helpers/home-mount.mjs';
 import { logLinks } from '../ui/front.js';
+import { installFocusStack } from '../../src/ui/focusStack.js';
 import { createServices } from '../../src/sim/core/services.js';
 import { ChartToggle } from '../../src/ui/chartplotterData.js';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
@@ -18,9 +19,11 @@ import { steadyWind } from '../../src/sim/boat.js';
 
 test('U8: Escape over the pinned chart unpins it first; the Menu card opens on the next Escape', async (t) => {
   const tog = new ChartToggle(); tog.shown = true;
-  const ui = { services: createServices(), chartEsc: () => tog.pinned };
-  const c = await mountHome({ state: 'gone', clock: t, ...logLinks(() => ui) });   // in play (the card gone)
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && tog.pinned) tog.unpin(); });   // the chart's own Esc (chartplotter.js onKeyDown)
+  const ui = { services: createServices() };
+  const focus = installFocusStack({ win: globalThis });
+  const c = await mountHome({ state: 'gone', clock: t, ...logLinks(() => ui), focus });   // in play (the card gone)
+  focus.dispose(); focus.install();   // onto the stub DOM's window, which mountHome installs
+  focus.add({ id: 'chart-play', keys: [], active: () => tog.pinned, onEsc: () => { tog.unpin(); return true; } });   // as chartplotter.js adds it
   tog.pin();
   c.D.key('Escape');
   assert.equal(tog.pinned, false, 'Escape unpins the chart');

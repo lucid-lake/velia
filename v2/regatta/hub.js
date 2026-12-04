@@ -43,6 +43,7 @@ import { SKILL_IDS, SKILL_LABEL, PRESETS, presetOf, COURSES, LENGTHS, WINDS, SKI
 import { SHIFTS, shiftOf } from './shifts.js';
 import { EVENT_IDS, EVENTS, eventOf } from './events.js';
 import OUTLINES from './outlines.json' with { type: 'json' };
+import { pageFocus } from '../../src/ui/focusStack.js';
 import { CARDS, BOARD, CARD_SIZES } from './cards.js';   // step D4: the course cards baked at 1× and 2× (tools/v2-regatta-cards.mjs)
 
 const CSS = `
@@ -755,19 +756,30 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
     if (!adj.hidden) paintAdjust();
     paintCustom();
   }
-  // Esc: the Adjust sheet first, then back to the lake (before the page's own Esc opens the home menu)
-  const onKey = (e) => {
-    if (root.hidden || root.dataset.out != null) return;
-    const sheet = (!cus.hidden && cus.dataset.out == null) || !adj.hidden;
-    if (!sheet && !e.altKey && !e.ctrlKey && !e.metaKey && typing()) {   // select, then go (the arrows and Enter act on the races only while the focus is on the list or nowhere)
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.stopImmediatePropagation(); e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1); return; }
-      if (e.key === 'Enter' && selId && !e.target?.closest?.('.ctab')) { e.stopImmediatePropagation(); e.preventDefault(); start(selId); return; }
-    }
-    if (e.code !== 'Escape' && e.key !== 'Escape') return;
-    e.stopImmediatePropagation(); e.preventDefault();
-    if (!cus.hidden && cus.dataset.out == null) { if (openRow) pickRow(null); else custom(false); } else if (!adj.hidden) adjust(false); else onLeave();
+  // the hub's keys: ↑ ↓ pick a race and Enter goes to it (while the focus is on the list or nowhere); Esc closes the Adjust or Custom
+  // sheet first, then goes back to the lake. With the page's focus stack the open hub is its modal 'hub' layer; else a window listener
+  const isOpen = () => !root.hidden && root.dataset.out == null;
+  const sheetUp = () => (!cus.hidden && cus.dataset.out == null) || !adj.hidden;
+  const listKey = (e) => {   // true: taken
+    if (sheetUp() || e.altKey || e.ctrlKey || e.metaKey || !typing()) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveSel(e.key === 'ArrowDown' ? 1 : -1); return true; }
+    if (e.key === 'Enter' && selId && !e.target?.closest?.('.ctab')) { e.preventDefault(); start(selId); return true; }
+    return false;
   };
-  globalThis.addEventListener?.('keydown', onKey, true);
+  const escBack = () => { if (!cus.hidden && cus.dataset.out == null) { if (openRow) pickRow(null); else custom(false); } else if (!adj.hidden) adjust(false); else onLeave(); return true; };
+  const focus = pageFocus();
+  let offKeys;
+  if (focus) offKeys = focus.add({ id: 'hub', modal: true, active: isOpen, keys: ['ArrowUp', 'ArrowDown', 'Enter'], onKey: listKey, onEsc: escBack, inside: (t) => root.contains(t) }).remove;
+  else {
+    const onKey = (e) => {
+      if (!isOpen()) return;
+      if (listKey(e)) { e.stopImmediatePropagation(); return; }
+      if (e.code !== 'Escape' && e.key !== 'Escape') return;
+      e.stopImmediatePropagation(); e.preventDefault(); escBack();
+    };
+    globalThis.addEventListener?.('keydown', onKey, true);
+    offKeys = () => globalThis.removeEventListener?.('keydown', onKey, true);
+  }
   return {
     root,
     // phase 2: the hub opens on the cup of the area the boat is in (model.cupNow)
@@ -781,6 +793,6 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
     },
     adjust, custom, pickRow,
     get open() { return !root.hidden && root.dataset.out == null; }, get adjustOpen() { return !adj.hidden; }, get customOpen() { return !cus.hidden && cus.dataset.out == null; }, get pickerOpen() { return openRow; },
-    dispose() { clearTimeout(hideT); clearTimeout(cusOut); globalThis.removeEventListener?.('keydown', onKey, true); root.remove(); doc.documentElement.classList.remove('v2-rg-hub'); },
+    dispose() { clearTimeout(hideT); clearTimeout(cusOut); offKeys(); root.remove(); doc.documentElement.classList.remove('v2-rg-hub'); },
   };
 }

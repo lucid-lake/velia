@@ -38,6 +38,7 @@ import { FLAGS } from '../../src/sim/core/flags.js';
 import WORLD from './logbookWorld.json' with { type: 'json' };
 import { feature } from '../../src/core/features.js';
 import { teaHouseTop, RANGE_MARGIN_M } from '../sim/teaHouse.js';   // the rangefinder reads the tea house's walls on a desktop (owner 2026-11-18)
+import { pageFocus, forBase } from '../../src/ui/focusStack.js';
 
 // captainTools.js's numbers (that module is three-bound, so they are copied; v2/tests/captain.test.mjs holds them to v1's source)
 export const AUTO_FORECAST_S = 20;   // the weather channel speaks by itself this long after the start (VHF on)
@@ -283,9 +284,12 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
 
   // ---- the hands: B, Escape (O went: the VHF is its button's and Conditions'); the mouse's aim; a click lowers the glasses ----
   const typing = () => { const a = doc?.activeElement; return /^(INPUT|SELECT|TEXTAREA)$/.test(a?.tagName ?? '') || !!a?.isContentEditable; };
+  // the page's focus stack: the raised glasses are its 'binoculars' layer (Esc lowers them before the Menu opens); B is a base key
+  const focus = live ? pageFocus() : null;
+  const binoLayer = focus ? focus.add({ id: 'binoculars', keys: [], active: () => latched, onEsc: () => { latched = false; return true; } }) : null;
   const onKey = (e) => {
-    if (e.lkDock || e.lkVirtual) return;
-    if (e.code === 'Escape') { latched = false; return; }
+    if (e.lkDock || e.lkVirtual || !forBase(e)) return;
+    if (e.code === 'Escape') { if (!binoLayer) latched = false; return; }
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing()) return;
     if (cardUp()) return;   // a card is up: its keys
     if (e.code === 'KeyB') setLatch(!latched);
@@ -351,7 +355,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     get hmDone() { return hm.done; }, hmAsk: (id) => hm.ask(id), get hmCall() { return hmCall; }, get bus() { return bus.S.node; },
     get lcd() { return lcd.out; },   // #35: the VHF set's LCD ({ view: { big, tag, line }, n }), read by render/boat.js
     row() { return { latched, k: +last.k.toFixed(3), on: isOn(), channel, playing: !!radio?.state.playing, chatter: !!radio?.state.chatter, token: radio?.state.token ?? -1, at: +(radio?.state.at ?? 0).toFixed(2), forecast: fc?.text ?? null, hm: hm.done }; },
-    dispose() { removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove); canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp); canvas?.removeEventListener?.('pointermove', onPointerMove); canvas?.removeEventListener?.('pointercancel', onUp); canvas?.removeEventListener?.('wheel', onWheel); removeEventListener?.('contextmenu', onMenu); offSettings?.(); view?.dispose(); hud?.dispose(); radio?.stop(); },
+    dispose() { binoLayer?.remove(); removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove); canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp); canvas?.removeEventListener?.('pointermove', onPointerMove); canvas?.removeEventListener?.('pointercancel', onUp); canvas?.removeEventListener?.('wheel', onWheel); removeEventListener?.('contextmenu', onMenu); offSettings?.(); view?.dispose(); hud?.dispose(); radio?.stop(); },
   };
   services?.provide?.('captainTools', api);   // v1's service name: the logbook's sight finds, the panel's lit states
   return api;
