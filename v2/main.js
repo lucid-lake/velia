@@ -23,7 +23,7 @@ import { createFrameUniforms } from './engine/uniforms.js';
 import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
 import { createFrameGraph } from './engine/frame.js';
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
-import { createPacer } from './engine/pacer.js';   // perf(v2) phone 30 fps: the frame limiter
+import { createPacer } from './engine/pacer.js'; import { createFrameDriver } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
 import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
@@ -2171,7 +2171,7 @@ async function boot() {
   // --- end M4 ---
 
   // --- the live loop: wall dt → fixed steps; the governor fed with the GPU time when it exists, else the frame time ---
-  let prev = performance.now();
+  const driver = createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() }); let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // ?testclock=1: the page test steps the loop (engine/frameDriver.js)
   stream.active = true; stream.startMs = performance.now() - t0;
   // M3b: the boat's models start after the first frame, beside the terrain's stream (a worker fetches, builds, decodes)
   // perf/v2-phone-load: both after the cockpit's asset (cockpitGate above)
@@ -2204,7 +2204,7 @@ async function boot() {
   let govCardAt = performance.now(), govBuilt = reg.built, govBuiltAt = performance.now();   // perf(v2) round 2026-11-28: the governor's hold (below)
   const frame = (ts) => {
     if (pacer && !pacer.due(ts ?? performance.now())) return false;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames); false: a skipped callback, neutral to the guard's count
-    const now = performance.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
+    const now = driver.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)
@@ -2267,13 +2267,13 @@ async function boot() {
     try { wind = windField.level ?? null; } catch { /* none */ }
     sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go: null, hour, weather, wind, as: null }));
   };
-  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why) => {
+  frames = guardFrames({ frame, schedule: driver.schedule, errors, onFail: (why) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
     try { saveResume(); } catch { /* no session storage: the reload starts fresh */ }
     showNoGpu(why, 'failed');
     window.__veliaLoading?.dispose?.();
   } });
-  requestAnimationFrame(frames.tick);
+  driver.schedule(frames.tick);
 }
 
 function showError(msg, err = msg) {

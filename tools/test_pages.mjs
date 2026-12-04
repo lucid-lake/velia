@@ -12,13 +12,12 @@
 // runs each page file with LAKESHORE_BASE=<that server> and generous timeouts, and stops the server, pass or fail.
 // Never touches the shared dev server on :5173. Logs the machine load (os.loadavg) at the start and for each file run.
 import { spawn } from 'node:child_process';
-import { createServer as netServer } from 'node:net';
-import { readdirSync, readFileSync, rmSync, mkdirSync, appendFileSync } from 'node:fs';
+import { readdirSync, readFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
-import { resolve, dirname } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ROOT, startVite, onSignals } from './lib/serve.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const STRICT = argv.includes('--strict');
 const SERVE = argv.includes('--serve');
@@ -33,30 +32,10 @@ const appAt = argv.indexOf('--app'), V2 = appAt >= 0 && argv[appAt + 1] === 'v2'
 const words = argv.filter((a, i) => !a.startsWith('--') && !(appAt >= 0 && i === appAt + 1));
 const FILE_TIMEOUT_MS = 30 * 60 * 1000;   // a loaded GPU can take minutes per capture set
 
-const freePort = () => new Promise((ok, no) => {
-  const s = netServer();
-  s.once('error', no);
-  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); });
-});
-
-const { createServer } = await import('vite');
-const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
-const CACHE = resolve(ROOT, 'renders', `${V2 ? '.vite-pages-v2' : '.vite-pages'}-run-${process.pid}`);
-rmSync(CACHE, { recursive: true, force: true });
-const server = await createServer({
-  root: V2 ? resolve(ROOT, 'v2') : ROOT,
-  configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'),
-  cacheDir: CACHE,   // git-ignored, fresh per run: a cache kept across a code change can leave a page waiting for a dep reload (hmr off)
-  clearScreen: false,
-  logLevel: 'error',   // the pages' forwarded console warnings (three's deprecations) drown the checks
-  server: { host: '127.0.0.1', port, strictPort: true, hmr: false },
-});
-await server.listen();
-const BASE = `http://127.0.0.1:${port}`;
-let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; await server.close(); rmSync(CACHE, { recursive: true, force: true }); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stop(); process.exit(130); });
-console.log(`test:pages${V2 ? ' (v2)' : ''}: private Vite at ${BASE} (fresh cache ${CACHE.slice(ROOT.length + 1)})${STRICT ? ', strict' : ''}${RERUN ? ', rerun-failed' : ''}; load ${load()}`);
+const vite = await startVite({ v2: V2, tag: 'pages' });   // LAKESHORE_PORT: a fixed port (a helper's own range)
+const BASE = vite.base, stop = vite.stop;
+onSignals(stop);
+console.log(`test:pages${V2 ? ' (v2)' : ''}: private Vite at ${BASE} (fresh cache ${vite.cache.slice(ROOT.length + 1)})${STRICT ? ', strict' : ''}${RERUN ? ', rerun-failed' : ''}; load ${load()}`);
 
 if (SERVE) { console.log('serving; Ctrl-C stops it'); await new Promise(() => {}); }
 
@@ -73,8 +52,6 @@ const runFile = (f) => new Promise((ok) => {
   child.on('exit', (c, s) => { clearTimeout(timer); ok(c ?? (s ? 1 : 0)); });
 });
 try {
-  // Warm the dep optimiser once, so the first capture does not hit a re-optimise reload.
-  await fetch(`${BASE}/`).catch(() => {});
   for (const f of files) {
     const t0 = Date.now(), l0 = load();
     const code = await runFile(f);

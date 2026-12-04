@@ -69,6 +69,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The other places in detail (Zephyr Cove, Tahoe City: render/places.js, render/placeMesh.js, assets/towns/place-*.json) | `terrain.md` |
 | the opening text (milestones M0 to M5e) | `overview.md` |
 | Run (commands, tools table, URL rows) | `run-and-tools.md` |
+| The page tests' harness (the test clock, shared boot, bounded waits: engine/frameDriver.js, tests/pages/lib/harness.mjs, tools/lib/serve.mjs) | `page-harness.md` |
 | Architecture (the file tree) | `folder-tree.md` |
 | Frame graph (M3), Depth (M2) | `engine.md` |
 | The mode table, The plug-in list, The played seam, The region table, Import directions | stay in `../README.md` |

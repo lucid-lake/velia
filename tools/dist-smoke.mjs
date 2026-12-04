@@ -7,16 +7,13 @@
 // The server answers only files under dir: no fallback to index.html, so a missing chunk is a 404, not an HTML page as JS.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { resolve, dirname, extname, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { resolve, extname, sep } from 'node:path';
+import { ROOT, needChrome, launchChrome, portOf } from './lib/serve.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = resolve(ROOT, process.argv[2] ?? 'dist-v2');
 const READY_MS = 180_000;   // a loaded GPU can take minutes for the first frame
-const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 if (!existsSync(resolve(DIR, 'index.html'))) { console.error(`dist-smoke: no index.html in ${DIR} (build first)`); process.exit(2); }
-if (!existsSync(CHROME)) { console.error(`dist-smoke: Chrome not found at ${CHROME}; set LAKESHORE_CHROME`); process.exit(2); }
+needChrome('dist-smoke');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -33,7 +30,7 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store' });
   createReadStream(file).pipe(res);
 });
-const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : 0;
+const port = await portOf();
 await new Promise((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', ok); });
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const URL_ = `${BASE}/?headless=1&hour=13`;
@@ -44,7 +41,7 @@ const stop = async () => { try { await browser?.close(); } catch {} await new Pr
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stop(); process.exit(130); });
 const t0 = Date.now();
 try {
-  browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+  browser = await launchChrome();
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const own = (u) => u.startsWith(BASE);
   page.on('pageerror', (e) => problems.push(`page error: ${String(e.message ?? e).split('\n')[0]}`));

@@ -16,15 +16,12 @@
 //     hides navigator.webdriver (the page then acts as for a visitor: the staged first visit plays); `waitState` (the home
 //     card) waits for the loading shell's state. Every live frame freezes the page's CSS animations (finished, or held at
 //     0 when endless) before the screenshot: the inking-in and the still's drift were the home frame's flake.
-import { chromium } from 'playwright-core';
-import { createServer as netServer } from 'node:net';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
+import { ROOT, needChrome, launchChrome, startVite, onSignals } from './lib/serve.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i < 0 ? null : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); };
 // --app v2: the Velia v2 page: v2/golden/frames.json and v2/golden/<name>.png on v2's own Vite
@@ -47,23 +44,12 @@ if (bless === true) { console.error('--bless needs a frame name or "all"'); proc
 if (opt('reverse') === true) frames = frames.slice().reverse();
 if (!frames.length) { console.error('no such frame'); process.exit(2); }
 
-const freePort = () => new Promise((ok, no) => { const s = netServer(); s.once('error', no); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-if (!existsSync(CHROME)) { console.error(`Chrome not found at ${CHROME}; set LAKESHORE_CHROME`); process.exit(2); }
-
-const { createServer } = await import('vite');
-const port = process.env.LAKESHORE_PORT ? Number(process.env.LAKESHORE_PORT) : await freePort();   // LAKESHORE_PORT: a fixed port (a helper's own range)
-// a fresh Vite cache per run (removed at the end): a cache kept across a code change left a page waiting for a dep reload that
-// never comes (hmr is off), so a frame was "not shot" after 120 s while a deleted cache passed
-const CACHE = resolve(ROOT, 'renders', `${V2 ? '.vite-goldens-v2' : '.vite-goldens'}-run-${process.pid}`);
-rmSync(CACHE, { recursive: true, force: true });
-const server = await createServer({ root: V2 ? resolve(ROOT, 'v2') : ROOT, configFile: resolve(ROOT, V2 ? 'v2/vite.config.js' : 'vite.config.js'), cacheDir: CACHE,
-  clearScreen: false, logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true, hmr: false } });
-await server.listen();
-const BASE = `http://127.0.0.1:${port}`;
+needChrome('goldens');
+const vite = await startVite({ v2: V2, tag: 'goldens' });   // LAKESHORE_PORT: a fixed port (a helper's own range)
+const BASE = vite.base;
 let browser = null;
-const stop = async () => { try { await browser?.close(); } catch {} try { await server.close(); } catch {} rmSync(CACHE, { recursive: true, force: true }); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await stop(); process.exit(130); });
+const stop = async () => { try { await browser?.close(); } catch {} await vite.stop(); };
+onSignals(stop);
 
 const pinOf = (f) => f.pin ?? CFG.pin;   // a frame about the live UI may override the pin (the home card needs the loading shell)
 // --extra "k=v&…": appended to every frame's URL (a check, never a bless: perf/slow-loading runs --extra slow=1, the slow
@@ -108,10 +94,15 @@ const RECIPES = {
   },
 };
 
+// a frame's wall budget: past it the frame's page is closed and the frame is "not shot" (a page.evaluate has no time-out of
+// its own: a hung film frame or recipe stopped the whole run); generous, as a loaded GPU takes minutes for a film frame
+const FRAME_BUDGET_S = 900;
+const live = { page: null };   // the page being shot (closed when its frame runs out of budget)
 const FILM_EPOCH = Date.parse('2026-06-15T18:45:00-07:00');   // the fake clock's start (the page's Date; the scene's hour is pinned anyway)
 async function shoot(f, tag) {
   const [fw, fh] = f.viewport ?? [W, H];   // a frame's own viewport (v2 M3: the phone frame at 390 × 844); the set's otherwise
   const page = await browser.newPage({ viewport: { width: fw, height: fh }, deviceScaleFactor: 1 });
+  live.page = page;
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message ?? e).split('\n')[0]));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().split('\n')[0]); });
@@ -190,14 +181,17 @@ function sheet(rows, cols, cells, strips = null) {   // cells: PNG[] row-major; 
 const t0 = Date.now();
 let failed = 0;
 try {
-  await fetch(`${BASE}/`).catch(() => {});   // warm the dep optimiser
-  browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+  browser = await launchChrome();
   console.log(`goldens: private Vite at ${BASE}, ${frames.length} frame(s)${bless ? ', BLESS' : twice ? ', determinism (two captures each)' : ''}`);
   const fails = [], errs = [];
   for (const f of frames) {
     const t1 = Date.now();
     // a frame that cannot be shot (a timeout, a page that threw out of the runner) fails alone; the run goes on
-    const shot = async (tag) => { try { return await shoot(f, tag); } catch (e) { return { path: null, errors: [`not shot: ${String(e.message ?? e).split('\n')[0]}`] }; } };
+    const shot = async (tag) => {
+      let timer = null;
+      const out = new Promise((_, no) => { timer = setTimeout(() => { no(new Error(`out of its ${FRAME_BUDGET_S} s budget`)); live.page?.close().catch(() => {}); }, FRAME_BUDGET_S * 1000); });
+      try { return await Promise.race([shoot(f, tag), out]); } catch (e) { return { path: null, errors: [`not shot: ${String(e.message ?? e).split('\n')[0]}`] }; } finally { clearTimeout(timer); }
+    };
     const a = await shot(twice ? '.run1' : '');
     if (a.errors.length) { errs.push([f.name, a.errors]); console.log(`  WARN ${f.name}: ${a.errors.length} page error(s): ${a.errors.slice(0, 2).join(' | ')}`); }
     if (!a.path) { failed++; console.log(`  FAIL ${f.name}: not shot  [${((Date.now() - t1) / 1000).toFixed(0)} s]`); continue; }
