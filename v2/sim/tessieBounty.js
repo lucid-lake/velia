@@ -18,6 +18,7 @@
 //                (BOUNTY.knocksKey) moves into sail.wrecked on the first read (no XP: a count only). An older save (_v 1 or 2, the
 //                five skills Dash, Lure, Sonar, Tail Surge, Breach) keeps its bounty, XP, level and Dash's ranks; every other rank comes
 //                back as a point (moved: how many, for the one line that says so) and the trials start again
+//   the seen     seen: [entry ids] (additive, no _v change): the Boats tab's entries she has found; T.see(id) → true when new
 //   the trials   Sonar, Lure and Pounce (TRIAL_SKILLS) have BOUNTY.trials (5) free uses while locked, in any order (the unlock order
 //                binds only a point); a trial use acts as rank 1; only a real use spends one (T.trial(id)), never below 0; Nimble has none
 //                (a passive stat has no use to count)
@@ -95,7 +96,7 @@ export function levelOf(xp) {
 }
 const blankType = () => ({ wrecked: 0, splashed: 0, first: null, deepestM: null, unseen: 0, fastestS: null });
 export function blankSave() {
-  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType()])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0 };
+  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType()])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0, seen: [] };
 }
 const nat = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
 const numOrNull = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
@@ -121,6 +122,7 @@ export function normalise(raw) {
   for (const id of TRIAL_SKILLS) { const v = raw.trials?.[id]; s.trials[id] = v == null || !Number.isFinite(+v) ? BOUNTY.trials : Math.min(BOUNTY.trials, nat(v)); }
   s.sets = Array.isArray(raw.sets) ? SETS.map((x) => x.id).filter((id) => raw.sets.includes(id)) : [];
   s.moved = nat(raw.moved);
+  s.seen = Array.isArray(raw.seen) ? [...new Set(raw.seen.filter((x) => typeof x === 'string' && x.length <= 24))].slice(0, 40) : [];   // the Boats tab's entries she has found (v2/sim/tessieGuide.js)
   s.level = levelOf(s.xp);
   // more ranks than levels (a hand-edited save): the newest unlocks are refunded from the top, never the player's earned points
   while (spent(s.ranks) > s.level - 1) { const id = [...SKILL_ORDER].reverse().find((k) => s.ranks[k] > (k === 'dash' ? 1 : 0)); s.ranks[id]--; }
@@ -253,6 +255,8 @@ export function createTessieBounty({ storage = null, errors = null } = {}) {
     trial(id) { const s = read(), r = trialInto(s, id); if (r.ok) write(s); return { ...r, state: s }; },
     trialsLeft: (id) => trialsLeft(read(), id),
     // skills v2: the points an older save got back (moved), once its line has been said: cleared so it is never said again
+    // the Boats tab: an entry found (a Sonar mark, or a pass within 60 m); true when it is new
+    see(id) { if (typeof id !== 'string') return false; const s = read(); if (s.seen.includes(id)) return false; s.seen.push(id); write(s); return true; },
     clearMoved() { const s = read(); if (!s.moved) return false; s.moved = 0; write(s); return true; },
   };
 }
