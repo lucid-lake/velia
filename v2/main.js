@@ -7,8 +7,9 @@
 // M3: the sloop (v1's physics on src/sim, v2/sim/boat.js) floats on the readback surface and sails on the shared wind
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
-import { createDevice, showNoGpu } from './engine/device.js';
-import { track, sessionProps, displayOf, trackStartFail } from './ui/metrics.js';
+import { createDevice } from './engine/device.js';
+import { fail, startStage } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
+import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
@@ -149,9 +150,7 @@ import { createPlaceParts } from './render/places/placeParts.js';   // the tea h
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
-import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
-import { hullOutline } from '../src/sim/boat/tackle.js';
-import { DOCK_LOOK } from './sim/camTilt.js';   // docking phase 2: the berth seen and heard
+import { createHarbourDock } from './living/harbourDock.js';   // docking phase 2: the berth seen and heard, the docked rule
 import { segAt as tourSegAt } from './sim/tourBoat.js';   // the hunts: the glass boat out on her open-lake segments
 import { createHunts } from './regatta/hunts.js';   // the cups' hunts: Chart the Bay, Chart the Mouth
 import { hasFrom } from './sim/racePlaces.js';   // the place races' device needs (the hub, the chart's pins)   // the glass boat, "Velia Travel", and her clear kayaks (desktop and tablet: src/core/features.js glassBoat)
@@ -227,8 +226,19 @@ async function boot() {
   hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
   let frames = null;   // the frame loop's guard (set at the end of start); the device's onLost stops it, so it is declared before the device
-  const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else { track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`); } } });   // the phone pass: a device lost before the first frame shows the card; after it, the loop stops on the 'failed' card (frames below)
-  if (!gpu) { trackStartFail(errors.at(-1)); diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // counted; the card links the WebGL Velia
+  // a device lost before the first frame fails the start; after it, gpu_lost is counted and the loop stops on the failed card
+  // (frames below); 'destroyed' is the page's own destroy and stops nothing
+  const onLost = (info) => {
+    if (!hook.ready) { fail({ stage: startStage(), kind: 'error', err: `device lost at load: ${info?.message ?? info?.reason ?? ''}` }); return; }
+    track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' });
+    if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`);
+  };
+  const dev = await createDevice({ canvas, timing: P.timing, errors, onLost });
+  if (!dev.ok) {   // the gate passed, so this browser has WebGPU: the failed card, counted
+    diag.setInfo(() => ({ why: dev.why, crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio }));
+    fail({ stage: startStage(), kind: 'error', err: dev.why }); return;
+  }
+  const gpu = dev.gpu;
   gpuRef = gpu;
   lmEnd('device'); lmFact('gpu', gpu.info);
   const signals = readSignals({ adapterInfo: gpu.info, fallback: gpu.info.fallback, ua: navigator.userAgent, platform: navigator.platform ?? '', touch: navigator.maxTouchPoints ?? 0,
@@ -801,7 +811,7 @@ async function boot() {
     if (flags.compileOnly) compiled(false);   // ?compileOnly=1: the CI shader check reads the failure
     diag.setInfo(() => ({ why: f ? `pipeline "${f.name}" failed` : 'the pipelines failed', pipeline: f, mem: memNow(), crash: crash?.line(), ua: navigator.userAgent, adapter: gpu.info, dpr: devicePixelRatio, level: Q.level, levelName: LEVELS[Q.level].name }));
     crash?.beat(true);
-    showError(f ? `pipeline "${f.name}": ${f.message}` : String(e.message ?? e)); return;
+    fail({ stage: startStage(), kind: 'error', err: f ? `pipeline "${f.name}": ${f.message}` : e }); return;
   }
   if (flags.compileOnly) { compiled(!reg.failure && reg.late === 0); return; }   // ?compileOnly=1: the CI shader check stops here, before the first frame
   loadStage('pipelines');
@@ -955,54 +965,9 @@ async function boot() {
   };
   // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines
   const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, toWorld: hullToWorld, mark: null };
-  // the berth seen (docking): the berth's dashed outline on the water at the nearest free berth (the plan's slips and alongside berths less
-  // the neighbours' slips); its dashes ride the drawn water, never thinner than 2 px at the eye. The docked rule (sim/berthMark.js
-  // createDockRule): stopped in a free berth, the crew ties up, the engine stops, "Docked." and the logbook's line
-  const berthMark = sea ? createBerthMark([]) : null;
-  const dockRule = sea ? createDockRule({ outline: hullOutline(15) }) : null;
-  let dockBasin = null;   // the plan's enclosure (the dock look only inside it)
-  if (berthMark) import('./assets/towns/harbour.json').then((m) => { dockBasin = (m.default ?? m).enclosure ?? null; const fb = freeBerths(m.default ?? m, { occupied: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip.id) : [] }); berthMark.setBerths(fb); dockRule.setBerths(fb); }).catch((e) => errors.push(`berths: ${e?.message ?? e}`));
-  let dockBt = null, dockMode = 'docked';
-  // each frame: a new approach at each cast-off; docked once the rule holds (the crew's tieUp, the engine stopped, the line, the log)
-  const dockFrame = () => {
-    if (!dockRule || !B || player.played) return;
-    const tk = sea.tackle, dt = dockBt == null ? 0 : Math.max(0, B.t - dockBt); dockBt = B.t;
-    if (tk.mode !== dockMode) { if (dockMode === 'docked' && tk.mode === 'free') dockRule.reset(); dockMode = tk.mode; }
-    const at = dockRule.update(B.state, dt, { tk, free: tk.mode === 'free' && !sea.berthed, stillS: sailHome?.running ? DOCKED.pilotStillS : DOCKED.stillS });   // the pilot's crew has a line ready
-    if (!at || !tk.tieUp(B.state).ok) return;
-    dockMode = 'docked';
-    if (sea.engine.on) { sea.engine.setLever(0); sea.engine.stop(); }
-    const rating = rateDocking(dockRule.speeds);
-    lastDocking = { berth: `${at.kind} ${at.id}`, rating, t: B.t, pilot: !!sailHome?.running };
-    sea.hooks.say?.('docked', '', '');
-    m4.logbook?.api?.challenges?.docked?.(rating, B.t);
-    if (m4.logbook?.logbook?.isOpen) m4.logbook.logbook.refreshSeamanship();
-    dockRule.reset();
-  };
-  let lastDocking = null;
-  const markY = (x, z) => { const v = water.heightAt(x, z); return (Number.isFinite(v) ? v : 0) + BERTH_MARK.lift; };
-  const hbMark = { segs: [], width: BERTH_MARK.widthM, y: markY, berth: null };
-  const harbourFrame = (eye, focal) => {
-    hbWind.t = B?.t ?? 0;
-    const tk = sea?.tackle?.state;
-    let mark = null;
-    if (berthMark && B && tk && !player.played) {
-      const b = berthMark.update(B.state, { docked: tk.mode === 'docked' || !!sea.berthed });
-      if (b) {
-        if (hbMark.berth !== b) { hbMark.segs = dashSegments(b.corners); hbMark.berth = b; }
-        const d = eye ? Math.hypot(eye[0] - b.x, eye[1], eye[2] - b.z) : 0;
-        const sinE = Math.max(BERTH_MARK.minSin, d > 0 ? Math.abs(eye[1]) / d : 1);   // the stroke lies flat: seen at a low angle it foreshortens
-        hbMark.width = Math.max(BERTH_MARK.widthM, focal > 0 ? BERTH_MARK.minPx * d / (focal * sinE) : 0);   // the 2 px floor on screen
-        mark = hbMark;
-      }
-    }
-    if (berthMark && B) B.dockLook = !!mark && (B.state.sog ?? 0) < DOCK_LOOK.offMs && insideBasin(dockBasin, B.state.x, B.state.z);   // the dock look: up and back while the outline shows (sim/camTilt.js)
-    if (B && tk && (tk.lines.length || mark) && !player.played) {
-      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
-      hbDyn.mark = mark; hbWind.dyn = hbDyn;
-    } else hbWind.dyn = null;
-    return hbWind;
-  };   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
+  // the berth seen and the docked rule (v2/living/harbourDock.js): the outline, the crew's tie-up, the logbook's line
+  const dock = createHarbourDock({ B, sea, played: () => player.played, pilotHome: () => !!sailHome?.running, heightAt: water.heightAt, logbook: () => m4.logbook, errors });
+  const { berthMark, dockRule, harbourFrame } = dock;   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
   if (sea) { B.sea = sea; import('./assets/towns/piers.json').then((m) => sea.setPiers(piersOf(m.default ?? m))).catch((e) => errors.push(`piers: ${e?.message ?? e}`)); }
   // --- end #8, #14 ---
   // --- channel markers (BACKLOG "Channel markers"; v2/sim/channelMarks.js): Emerald Bay's entrance buoys and the bay's no-wake buoys
@@ -1641,7 +1606,7 @@ async function boot() {
     anchorEvents = sea ? sea.drain() : anchorEvents;
     // docking phase 2: a pier contact's sound (the tackle's events, their closing speed): the hull's thud
     if (sea?.tackle?.drainContacts) for (const e of sea.tackle.drainContacts()) { beds?.cue('thud', { v: e.v, mat: 'wood' }); dockRule?.contact(e.v); }
-    dockFrame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
+    dock.frame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
@@ -2070,7 +2035,7 @@ async function boot() {
   hook.setMooredDraw = (on) => { mooredOn = !!on; };   // the in-page A/B: the moored fleet's update and draw off and on in place
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // the berth outlined now (shown), the free berths
-  hook.docking = { get last() { return lastDocking; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
+  hook.docking = { get last() { return dock.last; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
   hook.opening = opening; hook.birthCam = birthCam; hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
   hook.calmStart = () => calmStart();   // Tessie held quiet: the pilot running, or under SAIL_OUT.calmS since the hand-over
   hook.sailHome = () => sailHome;   // the harbour pilot home (sim/sailHome.js): state, why
@@ -2267,20 +2232,11 @@ async function boot() {
     try { wind = windField.level ?? null; } catch { /* none */ }
     sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go: null, hour, weather, wind, as: null }));
   };
-  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why) => {
+  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
-    try { saveResume(); } catch { /* no session storage: the reload starts fresh */ }
-    showNoGpu(why, 'failed');
-    window.__veliaLoading?.dispose?.();
+    fail({ stage: 'frame', kind, err: why, save: saveResume });   // 'frame' (throwing frames) or 'lost': the failed card, the voyage saved
   } });
   requestAnimationFrame(frames.tick);
 }
 
-function showError(msg, err = msg) {
-  trackStartFail(err);   // first, while the stage is still open: load_fail with that stage, the error and the gate's probe (ui/metrics.js)
-  lmPoint('fail');
-  showNoGpu(msg, 'failed');   // the phone pass: the card says v2 could not start (not "no WebGPU"); the diag panel has the full message
-  window.__veliaLoading?.dispose?.();   // front door: the loading card steps aside for the plain card
-}
-
-boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); showError(String(e?.message ?? e), e); });
+boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); fail({ stage: startStage(), kind: 'error', err: e }); });   // the stage still open, the error itself

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortNames } from '../ui/chart/pistes.js';
 import { PISTE_BAKE } from '../ui/chart/pistesData.js';
 import { FAR, EXTENT } from '../ui/chart/ground.js';
+import { FAR_BAKE } from '../ui/chart/sheetData.js';
 
 const FILE = new URL('../assets/chart/pistes.json', import.meta.url);
 
@@ -102,9 +103,9 @@ test('the patches and the seam: a 12 m patch a resort over its runs; two seam ba
 
 // the view may pan over the resorts (past the extent) at the zooms that show their runs; the zoom range and the overview do not change
 test('clampView with a pan box: Heavenly\'s east side and Palisades reachable close up; the whole-lake view unchanged', async () => {
-  const { clampView, zoomRange } = await import('../ui/chart/chartModel.js');
+  const { clampView, zoomRange, coverBox } = await import('../ui/chart/chartModel.js');
   const ins = { left: 300, right: 0, top: 0, bottom: 0 };
-  const pan = PISTE_BAKE.resorts.reduce((b, B) => ({ x0: Math.min(b.x0, B.box.x0 - 600), z0: Math.min(b.z0, B.box.z0 - 600), x1: Math.max(b.x1, B.box.x1 + 600), z1: Math.max(b.z1, B.box.z1 + 600) }), { ...EXTENT.box });
+  const pan = PISTE_BAKE.resorts.reduce((b, B) => ({ x0: Math.min(b.x0, B.box.x0 - 600), z0: Math.min(b.z0, B.box.z0 - 600), x1: Math.max(b.x1, B.box.x1 + 600), z1: Math.max(b.z1, B.box.z1 + 600) }), coverBox(FAR_BAKE.full.box, FAR.fadeM));   // the cover a desktop draws (the far ground), widened to the resorts
   const o = { w: 1280, h: 720, size: 'menu', insets: ins };
   const east = clampView({ cx: 30000, cz: 1500, mpp: 6 }, { ...o, pan }), eastOld = clampView({ cx: 30000, cz: 1500, mpp: 6 }, o);
   assert.ok(east.cx + 640 * 6 >= 19000, `Heavenly's east edge in view (${east.cx})`);
@@ -112,5 +113,7 @@ test('clampView with a pan box: Heavenly\'s east side and Palisades reachable cl
   const west = clampView({ cx: -30000, cz: -26000, mpp: 6 }, { ...o, pan });
   assert.ok(west.cx + (300 - 640) * 6 <= -16000, `Palisades' west edge in view (${west.cx})`);
   const r = zoomRange(1280, 720, 'menu', undefined, ins);
-  assert.deepEqual(clampView({ cx: 4600, cz: -14050, mpp: r.max }, { ...o, pan }), clampView({ cx: 4600, cz: -14050, mpp: r.max }, o), 'the whole lake: the same view');
+  const wide = clampView({ cx: 4600, cz: -14050, mpp: r.max }, { ...o, pan }), bare = clampView({ cx: 4600, cz: -14050, mpp: r.max }, o);
+  assert.ok(wide.mpp === bare.mpp && wide.cz === bare.cz, 'the whole lake: the same zoom and height (the far ground a desktop draws is wider than the lake\'s fit)');
+  assert.ok(wide.cx - 340 * r.max >= pan.x0 && wide.cx + 640 * r.max <= pan.x1, 'and the view lies inside the drawn ground');
 });

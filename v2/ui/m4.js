@@ -15,7 +15,7 @@ import { createViews } from './views.js';
 import { parseV2Flags } from '../engine/flags.js';
 import { feature } from '../../src/core/features.js';   // the Tessie RPG's page: only where she is playable
 import { exposureFactor } from '../sim/exposure.js';
-import { recoverFromChunkError, showLoadFailed } from '../engine/chunkRecover.js';   // a UI chunk that failed: one reload, else the card's Reload line
+import { fail as bootFail } from '../engine/bootFail.js';   // a UI chunk that failed: one reload, else the card's Reload line, counted
 
 
 // ?bino=1: the binoculars raised from the start; ?bino=228.4,1: raised and aimed at that bearing and pitch (degrees); ?bino=0: down
@@ -48,7 +48,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
         front = installFront({ settings, B, windField, clock, views, weather, music, quality, modes });   // M5e: the Weather menu; Setup's rows (v2/ui/setup.js); Cruise: the card's modes
         if (ui) front?.wire(ui);
         return front;
-      }).catch((e) => { errors.push(`front door: ${e?.stack ?? e}`); console.error(e); if (!recoverFromChunkError(e)) showLoadFailed(); return null; });   // the card can't be built: one reload, else its Reload line
+      }).catch((e) => { errors.push(`front door: ${e?.stack ?? e}`); console.error(e); bootFail({ stage: 'ui:front', kind: 'chunk', err: e }); return null; });   // one reload, else the Reload line
       // the UI is its own chunk (v1's DOM modules, ≈ 118 kB gzip): loaded beside the first frame, never in its way
       uiReady = Promise.all([import('./sail.js'), settingsP]).then(([{ createSailUi }, settings]) => {
         ui = createSailUi({ B, windField, clock, cockpit, terrain, canvas, views, exposure, settings, sun, weather, day, music, world, afterFrame: (fn) => m4.onAfterFrame(fn) });   // world: the chart's kayakers, the practice marks' props (main.js)
@@ -56,7 +56,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
         if (chartWanted) ui.mountChart();
         front?.wire(ui);
         return ui;
-      }).catch((e) => { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); if (!recoverFromChunkError(e)) showLoadFailed(); return null; });   // the card can't be built: one reload, else its Reload line
+      }).catch((e) => { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); bootFail({ stage: 'ui:m4', kind: 'chunk', err: e }); return null; });   // one reload, else the Reload line
       // the logbook (v1's src/sail/logbook.js on v2: ui/logbook.js): its own chunk once Sail's UI is up; the card's LOG and the
       // Menu's LOG open it (front.js), L toggles it (its own key, as v1's). Not on a ?filmui=1 page (the goldens' hud frames, v1's
       // rule that captures never build it): its chunk landing mid-film moved the boat's readback timing (a film golden 0.29 %)

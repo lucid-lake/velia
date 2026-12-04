@@ -6,7 +6,8 @@ import { STREAK, GRID_USABLE, streakCap, streakTarget, streakLook, createWindGri
 import { WIND_STATIONS } from '../ui/chart/windStations.js';
 import { EXTENT } from '../ui/chart/ground.js';
 import { worldToLonLat } from '../../src/sim/geo.js';
-import { SAILOR_ROWS, readSailorRows } from '../ui/chart/mapUx.js';
+import { readSailorRows } from '../ui/chart/mapUx.js';
+import { LAYERS } from '../ui/chart/layerIcons.js';
 
 const KN = 0.514444;
 const V = { cx: 4000, cz: -9000, mpp: 12, w: 1280, h: 720 };
@@ -209,7 +210,7 @@ test('the ink: navy over the pale shallows, cream over the dark water; the loop 
 });
 
 test('Wind is a row of the layer switch, on by default, remembered; the four lake buoys stand at their real moorings', () => {
-  assert.deepEqual(SAILOR_ROWS.map((r) => r.word), ['Depth', 'Marks', 'Wind', 'Services']);
+  assert.deepEqual(LAYERS.filter((l) => l.kind === 'toggle').map((l) => l.word), ['Depth', 'Marks', 'Wind', 'Services']);
   assert.equal(readSailorRows(null).wind, true);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ wind: false }) }).wind, false);
   assert.deepEqual(WIND_STATIONS.map((s) => s.id), ['TB1', 'TB2', 'TB3', 'TB4']);

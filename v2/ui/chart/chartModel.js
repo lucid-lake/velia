@@ -77,11 +77,15 @@ const fitMpp = (w, h, box = EXTENT.box) => Math.min((box.x1 - box.x0) / Math.max
 // insets (the menu's panel on the left: insets.left px): the free part of the map, the only part held inside the box (the panel's
 // side may show the navy paper under the panel, never past the extent where the eye is)
 const freeW = (w, insets) => Math.max(1, w - (insets?.left ?? 0) - (insets?.right ?? 0));
-export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) {
+// cover: the box of ground the chart draws (coverBox, with the resorts'); the widest zoom is never wider than the one at which that box fills the
+// free part, so no paper shows on any side: min(the whole lake's fit, the cover's fill). Where the cover is wider than the lake's fit (a
+// desktop's far ground) the two agree and the range is as it was.
+export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null, cover = null) {
   // the widest zoom shows the whole extent (lake, shore, Heavenly) in the free part; the far ground drawn past it fills the longer side;
   // in play (bayWide) the bay's ground fills the view as before
   const S = SIZES[size] ?? SIZES.play, whole = insets ? fitAll(freeW(w, insets), h, box) : fitMpp(w, h, box);
-  const hi = Math.min(S.maxMpp, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
+  const fill = cover ? fitMpp(freeW(w, insets), h, cover) : Infinity;
+  const hi = Math.min(S.maxMpp, fill, S.bayWide ? Math.min(fitMpp(w, h, box), fitMpp(w, h, GROUND.box)) : whole);
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
 // pan: a wider box the view may pan over at closer zooms (the resorts past the extent on a device with the far ground: liveChart.js);
@@ -94,7 +98,7 @@ export const coverBox = (bake, fadeM, E = EXTENT.box) => (bake ? { x0: Math.min(
 // the pan box: the cover, widened east and west to take in each resort's box (m past it) where it lies outside
 export const panBoxFor = (cover, resorts = [], m = 600) => resorts.reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - m), x1: Math.max(b.x1, B.x1 + m) }), { ...cover });
 export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null } = {}) {
-  const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max), P = pan ?? box;
+  const P = pan ?? box, r = zoomRange(w, h, size, box, insets, pan), mpp = clamp(v.mpp, r.min, r.max);
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
   const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
   // c: the centre now; half: the view's half size; [p0, p1]: the pan box; mid: where a view too wide for the box sits
@@ -130,7 +134,7 @@ export function boatMark(b, box = EXTENT.box) {
 // view is the south half's (the bay's two, Off Ski Run and Lakeside Marina; Zephyr Cove, 13.9 km, past it); a north or east start frames
 // the starts near it (Off Tahoe City and Sand Harbor, 17 km apart, each alone); a zoom out shows the rest. No near: every start
 export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 13000 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null } = {}) {
+export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null, cover = null, range = null } = {}) {
   const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
   const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;
   const pts = (close.length ? close : ok).map((r) => edgePoint(r.x, r.z, box));
@@ -140,9 +144,13 @@ export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card 
   const freeW = Math.max(120, w - ins.left - ins.right), freeH = Math.max(120, h - ins.top - ins.bottom);
   const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-  const { min, max } = zoomRange(w, h, size, box, insets);
-  const mpp = clamp(Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k, min, max);
-  const c = centreFor((x0 + x1) / 2, (z0 + z1) / 2, mpp, ins);
+  const { min, max } = range ?? zoomRange(w, h, size, box, insets, cover);
+  const want = Math.max((x1 - x0) / freeW, (z1 - z0) / freeH, 0.001) * FRAME.k;
+  // the starts near the chosen one do not fit at the widest zoom (the drawn ground fills the box): the widest, centred on the chosen start
+  // (the view then holds inside the drawn ground)
+  const wide = !!near && Number.isFinite(near.x) && Number.isFinite(near.z) && want > max, mpp = clamp(want, min, max);
+  const at = wide ? edgePoint(near.x, near.z, box) : null;
+  const c = centreFor(at ? at.x : (x0 + x1) / 2, at ? at.z : (z0 + z1) / 2, mpp, ins);
   return { center: { x: c.cx, z: c.cz }, mpp };
 }
 

@@ -14,6 +14,7 @@ import { BoatPhysics, CONTROLS, DT, Helm, steadyWind } from '../../src/sim/boat.
 import { createTackle, ANCHOR } from '../../src/sim/boat/tackle.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 import { KEY } from '../../src/sail/keys.js';
+import { AUTO_STOP } from '../../src/stations/sloop/throttleLever.js';
 import { createEngineAudio } from '../../src/engineAudio.js';
 import { readFileSync } from 'node:fs';
 
@@ -86,6 +87,28 @@ test('the lever: out of N the engine starts; the notches; held + repeats every 0
   assert.equal(eng.on, false, 'stopped by state (the sails drawing)');
   assert.ok(said.includes('engineOffSails'), said.join(','));
   assert.ok(said.includes('motorKeys'), 'the engine\'s first words');
+});
+
+test('the engine follows the lever: N for the settle time stops it, a quick pass keeps it, I in N stops it too, the crew\'s engine is not stopped', () => {
+  const S = AUTO_STOP.settleS;
+  const { B, sea, said, run } = boat();   // a calm, the sails down: no other reason to stop
+  const eng = B.phys.engine;
+  sea.actions.step(1); run(2); assert.equal(eng.on, true);
+  sea.actions.neutral(); run(S - 1); assert.equal(eng.on, true, 'N for less than the settle time: on');
+  sea.actions.step(1); run(S + 1); assert.equal(eng.on, true, 'out of N again: the count restarts, in gear it stays on');
+  sea.actions.step(-1); sea.actions.step(-1); sea.actions.step(-1); run(0.5);   // back through N to astern and on: a shift
+  sea.actions.neutral(); run(S + 0.5);
+  assert.equal(eng.on, false, 'N for the settle time: off'); assert.deepEqual(said.filter((i) => i.startsWith('engineOff')), [], 'no line for a plain stop');
+  said.length = 0; sea.actions.engine(); assert.equal(eng.on, true, 'I starts it'); run(S - 1); assert.equal(eng.on, true);
+  run(2); assert.equal(eng.on, false, 'started in N: it stops after the settle time');
+});
+
+test('the crew\'s engine is not stopped at N while a pilot or the crew has the helm', () => {
+  const { B, sea, run } = boat();
+  const eng = B.phys.engine, S = AUTO_STOP.settleS;
+  let crew = true; sea.pilots.push(() => crew);
+  sea.actions.step(1); sea.actions.neutral(); run(S * 3); assert.equal(eng.on, true, 'a pilot has the helm: on at N');
+  crew = false; run(S - 1); assert.equal(eng.on, true, 'the count starts when it lets go'); run(2); assert.equal(eng.on, false);
 });
 
 test('dropping: too fast the crew stops her first (v2/tests/anchor-seen.test.mjs), refused too deep, and not while the anchor is out', () => {

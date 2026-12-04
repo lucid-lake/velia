@@ -2,6 +2,7 @@
 // round caps and joins, the button's ink (currentColor). Each draws the thing a sailor knows from the chart: the start pin with
 // its pennant, an anchor, the depth contours, a red and a green lateral buoy (the only colour, the chart's muted port
 // and starboard), the wind's streaming lines with their curls, the services' fuel pump. Regatta's Races and Tessie's two chips share the same hand.
+// The table below (LAYERS) holds each layer's icon beside the rest of its facts.
 const ink = 'currentColor';
 const PORT = '#B4574C', STBD = '#4E8A63';   // the chart's lateral colours, muted to sit inside a 32 px button
 
@@ -31,15 +32,36 @@ const DIVE = '<rect x="3" y="4.4" width="14" height="11.2" rx="1.2"/><path d="M3
 // Sightings: an eye
 const SEEN = '<path d="M1.8 10Q10 2.6 18.2 10 10 17.4 1.8 10Z"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/>';
 
-// what each button shows, in a few words: the label's second line of sense after the name (mapUx.js .lkc-tip)
-export const LAYER_HINTS = Object.freeze({ birthplaces: 'where you can set sail', anchorages: 'sheltered spots to drop anchor',
-  depth: 'contours and soundings', marks: 'buoys, rocks and the 5 mph line', wind: 'the wind at the four lake buoys', services: 'marinas, fuel and ramps',
-  races: 'where each race starts', dive: 'spots 10 m or deeper', seen: 'where Tessie was seen' });
-export const LAYER_ICONS = Object.freeze({ birthplaces: START, anchorages: ANCHOR, depth: DEPTH, marks: MARKS, wind: WIND, services: SERVICES, races: RACES, dive: DIVE, seen: SEEN });
+// THE layer table: one row per layer, in bar order (the choices, then the toggles). Every other fact about a layer derives from it: the bar,
+// the toggles, the stored-state keys, the hints, the icons and the where-to rule. A lens shows a row when its id is in the row's `lenses`
+// ('boat' is Sail's, chartLenses.js); a row with `regatta` joins only while Regatta is the mode (the page has race pins).
+//   id, word, hint   the button's name and its few words (the label, mapUx.js .lkc-tip)
+//   icon             the drawing (above)
+//   kind             'choice' (one lit at most: it shows its kinds alone) or 'toggle' (on or off; drawn by the sailor layers, sailor.js)
+//   kinds            the point kinds a choice selects (a toggle or Sightings: none)
+//   default          a toggle's first state
+//   opensCard        a tap on the choice also opens the nearest point's card: 'start' (Sail here) or 'race' (Race here); false: no card
+//   lenses           the lens ids that show it
+//   regatta          true: only in Regatta
+export const LAYERS = Object.freeze([
+  { id: 'birthplaces', word: 'Starts', hint: 'where you can set sail', icon: START, kind: 'choice', kinds: ['birthplace'], opensCard: 'start', lenses: ['boat'] },
+  { id: 'anchorages', word: 'Anchorages', hint: 'sheltered spots to drop anchor', icon: ANCHOR, kind: 'choice', kinds: ['anchorage'], opensCard: 'start', lenses: ['boat'] },
+  { id: 'races', word: 'Races', hint: 'where each race starts', icon: RACES, kind: 'choice', kinds: ['racePin'], opensCard: 'race', lenses: ['boat'], regatta: true },
+  { id: 'dive', word: 'Dive spots', hint: 'spots 10 m or deeper', icon: DIVE, kind: 'choice', kinds: ['birthplace'], opensCard: 'start', lenses: ['tessie'] },
+  { id: 'seen', word: 'Sightings', hint: 'where Tessie was seen', icon: SEEN, kind: 'choice', kinds: [], opensCard: false, lenses: ['tessie'] },   // her sightings are notes on the chart, not points
+  { id: 'depth', word: 'Depth', hint: 'contours and soundings', icon: DEPTH, kind: 'toggle', kinds: [], default: true, lenses: ['boat', 'tessie'] },
+  { id: 'marks', word: 'Marks', hint: 'buoys, rocks and the 5 mph line', icon: MARKS, kind: 'toggle', kinds: [], default: true, lenses: ['boat'] },
+  { id: 'wind', word: 'Wind', hint: 'the wind at the four lake buoys', icon: WIND, kind: 'toggle', kinds: [], default: true, lenses: ['boat'] },
+  { id: 'services', word: 'Services', hint: 'marinas, fuel and ramps', icon: SERVICES, kind: 'toggle', kinds: [], default: false, lenses: ['boat'] },   // services.js: off until turned on
+].map((l) => Object.freeze(l)));
+const ROW = Object.fromEntries(LAYERS.map((l) => [l.id, l]));
+export const layerRow = (id) => ROW[id] ?? null;
+// the layers a lens shows now (regatta: the page has race pins), in table order; of a kind ('choice' | 'toggle') when given
+export const layersFor = (lensId, regatta = false, kind = null) => LAYERS.filter((l) => l.lenses.includes(lensId) && (!l.regatta || regatta) && (!kind || l.kind === kind));
 // the icon's svg for a layer id (an unknown id: an empty svg; the button's label still names it). The drawings sit on the 24-unit grid
 // of the chart's other controls (scaled from 20 units), the stroke 1.7 on that grid. Size and fill are inline: the page shell's
 // "#lk-load svg" rule (fill and width) would win over a class
 export function layerIconSvg(id) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="fill:none;width:var(--lsw-ic,20px);height:var(--lsw-ic,20px)">'
-    + `<g transform="scale(1.2)" stroke="${ink}" stroke-width="1.417" stroke-linecap="round" stroke-linejoin="round">${LAYER_ICONS[id] ?? ''}</g></svg>`;
+    + `<g transform="scale(1.2)" stroke="${ink}" stroke-width="1.417" stroke-linecap="round" stroke-linejoin="round">${ROW[id]?.icon ?? ''}</g></svg>`;
 }

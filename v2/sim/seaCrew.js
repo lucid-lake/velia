@@ -13,6 +13,7 @@
 //         room: the reason. No charted anchorage enters the decision (the chart draws them only as hints).
 // Pure: no DOM, no GPU (v2/tests/sea-crew.test.mjs drives it in node).
 //   const C = createCrew({ B, sea, depthAt, balls, hulls, race, busy, say })   balls: createBallRegistry(); hulls(x, z, r) → [{ x, z, r }]
+//   One owner of the helm: ANCHOR (a good spot) stops the moor assist first; MOOR is refused while the crew stops her for the anchor (v2/sim/seamanship.js lines)
 //   C.moor() → 'assist' | 'far' | 'none' | 'blocked' | 'race' | 'mode' | 'held'   C.anchor() → 'stopping' | 'drop' | a refusal's why
 //   C.tick(dt) each frame (sea.pre)   C.refuse(why, depth): a refusal from the seamanship's own stop (she ran off the depth)
 //   C.assist: the moor assist   C.lastLook → the last press's look ({ balls, nearest, pier } or { bottom }: the tests)
@@ -195,6 +196,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     const s = st(), b = senseBottom(s);
     look = { bottom: b };
     if (!b.ok) { say(b.id, b.line); return b.why; }
+    if (A.stop('anchor')) sea.engine.setLever(0);   // one hand on the helm: the moor assist gives her back, lever to N, before the anchoring (or its stop) takes it
     const r = sea.letGo({ scope: b.scope, line: b.line });
     if (r === 'drop') say('anchorGo', b.line);
     return r;

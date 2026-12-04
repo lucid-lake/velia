@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recoverFromChunkError, chunkRecoverOk, isChunkError, KEY, showLoadFailed, FAILED_LINE } from '../engine/chunkRecover.js';
+import { recoverFromChunkError, chunkRecoverOk, isChunkError, KEY } from '../engine/chunkRecover.js';
+import { showLoadFailed, FAILED_LINE } from '../engine/bootFail.js';
 
 const env = (href = 'https://x.test/?mode=sail') => {
   const m = new Map(); const calls = [];

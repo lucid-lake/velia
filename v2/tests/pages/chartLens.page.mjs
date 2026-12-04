@@ -1,10 +1,11 @@
 // The map follows the activity (v2/ui/chart/chartLenses.js, mapScreen.js pickLens) on the real v2 page, 1280 × 720, mouse:
 //   load      the page opens on Sail's lens (Starts · Anchorages), framed as before, and nothing glides
-//   pick      Tessie pressed: the chart glides (0.9 s) to Emerald Bay, pills Dive spots · Sightings, her deep starts only;
+//   pick      Tessie pressed: the chart glides (0.9 s) to Emerald Bay, chips Dive spots · Sightings, her deep starts only;
 //   note      her sighting is a note on the chart ("Tessie seen here"): no ring, hover, pointer or card; a click there opens nothing;
 //             Sail pressed: back to the starts' frame
 //   card      her dive spot's card: one action, "Dive in here", and no Sail word
 //   overview  zoomed past 30 m a pixel: no activity disc, each start named by its place; Sail picked on the panel glides to its starts
+//   toggles   after the trip through Tessie's lens, Sail's Depth · Marks · Wind are all back
 //   legend    the key at the bar's end lists only what the chart draws
 //   play      as Tessie in play: her mark, the boat a quiet second mark whose card reads "Back to the boat"; the map's boat layer off
 //   menu      on the boat in play, Tessie picked on the menu's panel: her lens at once (her dive spot reads "Dive in here"; a place and the
@@ -28,11 +29,11 @@ await page.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&chartground=webp&te
 await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services?.get('liveChart')?.shown, null, { timeout: 240000 });
 await page.waitForTimeout(1500);
 const lc = (f, a) => page.evaluate(f, a);
-const st = () => lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'); const s = c.state; return { ...s, pills: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-layer]')].map((b) => b.getAttribute('aria-label')) }; });
+const st = () => lc(() => { const c = window.__velia.m4.ui.services.get('liveChart'); const s = c.state; return { ...s, chips: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-layer]')].map((b) => b.getAttribute('aria-label')) }; });
 const SAIL_WORDS = ['Start here', 'Set as target', 'Anchor here', 'Start a race here', 'Sail here', 'Plan route', 'Be Tessie'];
 
 let s = await st();
-check(s.lens === 'boat' && s.pills.join(' · ') === 'Starts · Anchorages', `load: Sail's lens and pills (${s.lens}, ${s.pills.join(' · ')})`);
+check(s.lens === 'boat' && s.chips.join(' · ') === 'Starts · Anchorages', `load: Sail's lens and chips (${s.lens}, ${s.chips.join(' · ')})`);
 const v0 = s.view; await page.waitForTimeout(1000); s = await st();
 check(Math.abs(s.view.mpp - v0.mpp) < 1e-6 && Math.abs(s.view.cx - v0.cx) < 1e-3, `load: nothing glides (${v0.mpp.toFixed(2)} → ${s.view.mpp.toFixed(2)} m/px)`);
 check(s.view.mpp > 10 && s.view.mpp < 30, `load: framed on the starts as before (${s.view.mpp.toFixed(1)} m/px)`);
@@ -42,7 +43,7 @@ await page.waitForTimeout(300);
 const mid = await st();
 await page.waitForTimeout(1100);
 s = await st();
-check(s.lens === 'tessie' && s.pills.join(' · ') === 'Dive spots · Sightings', `pick: Tessie's lens and pills (${s.pills.join(' · ')})`);
+check(s.lens === 'tessie' && s.chips.join(' · ') === 'Dive spots · Sightings', `pick: Tessie's lens and chips (${s.chips.join(' · ')})`);
 check(mid.view.mpp < v0.mpp && mid.view.mpp > s.view.mpp, `pick: a glide, not a cut (${v0.mpp.toFixed(1)} → ${mid.view.mpp.toFixed(1)} → ${s.view.mpp.toFixed(2)} m/px)`);
 const freeX = s.view.cx + (s.insets.left / 2) * s.view.mpp;
 check(s.view.mpp < 4 && Math.hypot(freeX - 400, s.view.cz + 400) < 400, `pick: Emerald Bay framed beside the panel (${s.view.mpp.toFixed(2)} m/px at ${freeX.toFixed(0)}, ${s.view.cz.toFixed(0)})`);
@@ -83,6 +84,10 @@ check(s.overview && !s.pois.some((p) => p.kind === 'hub') && named.includes('n-p
 await page.click('#lk-load button[data-vb=halcyon]'); await page.waitForTimeout(1300);
 s = await st();
 check(s.lens === 'boat' && await lc(() => document.querySelector('#lk-load button[data-vb=halcyon]').getAttribute('aria-checked') === 'true') && s.view.mpp > 10 && s.view.mpp < 30, `overview: Sail picked on the panel glides to its starts (${s.lens}, ${s.view.mpp.toFixed(1)} m/px)`);
+// the round trip: Sail's toggles (Depth · Marks · Wind · Services) are all back after Tessie's lens, and the chart draws them
+const tgs = () => lc(() => ({ shown: [...document.querySelectorAll('.lk-livechart .lkc-lsw button[data-sailor]')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')), sailor: window.__velia.m4.ui.services.get('liveChart').ux?.sailor }));
+const back = await tgs();
+check(back.shown.join(' · ') === 'Depth · Marks · Wind · Services' && back.sailor?.marks === true && back.sailor?.wind === true, `round trip: Marks, Wind and Services are back on Sail (${back.shown.join(' · ')}; ${JSON.stringify(back.sailor)})`);
 
 // no legend on the map (2026-12-02): the layers switch's choices are named by their words
 check(s.legend === null && await lc(() => !document.querySelector('.lk-livechart .lkc-layers, .lk-livechart .lkc-legend')), 'switch: no legend panel and no popover on the map');
