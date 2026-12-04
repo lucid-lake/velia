@@ -196,7 +196,7 @@ export function createCrew({ B, sea, depthAt = () => 10, balls, hulls = () => []
     const s = st(), b = senseBottom(s);
     look = { bottom: b };
     if (!b.ok) { say(b.id, b.line); return b.why; }
-    A.stop('anchor');   // one hand on the helm: the moor assist gives her back before the anchoring (or its stop) takes the lever
+    if (A.stop('anchor')) sea.engine.setLever(0);   // one hand on the helm: the moor assist gives her back, lever to N, before the anchoring (or its stop) takes it
     const r = sea.letGo({ scope: b.scope, line: b.line });
     if (r === 'drop') say('anchorGo', b.line);
     return r;

@@ -252,4 +252,13 @@ test('one owner of the helm: ANCHOR mid-moor stops the moor assist and the ancho
     assert.equal(sea.moorAssist?.running ?? false, false);
     assert.ok(sea.stopping, 'the anchor stop still has her');
   }
+  {
+    const balls = createBallRegistry(); balls.add({ x: 0, z: -58 });
+    const { sea, run } = boat({ x: 0, z: 0, heading: 0, speed: 0.3, kn: 4, world: { balls, hulls: () => [] }, depth: () => 9 });
+    assert.equal(sea.actions.lines(), 'assist');
+    assert.ok(run(30, () => Math.abs(sea.engine.lever) > 0.05), 'the assist works the lever');
+    const r = sea.actions.anchor();
+    assert.equal(sea.moorAssist.running, false);
+    if (r === 'drop') assert.equal(sea.engine.lever, 0, 'a drop at once leaves the lever at N, not where the assist had it');
+  }
 });
