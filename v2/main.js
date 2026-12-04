@@ -1108,8 +1108,8 @@ async function boot() {
     if (!cp && !(m4?.views?.actionK > 0)) c = birthCam.frame(c);   // a start's own opening shot (its row's camShot), during the glance's hold; never over the Action camera
     if (!cp && cruise) c = cruise.blendSail(dt, c);   // after Cruise's hand-over: Sail's pose eased in from the one on screen
     if (intro.active && B && !cp && !regatta?.on) c = intro.camera(c);   // the marina's overview, then the move down into the Boat view (any input shortens it); before Setup's turn, which frames it beside the card
-    if (!P.headless) { menuEl ??= document.getElementById('lk-load'); c = menuDrift.step(dt, !!menuEl && menuEl.dataset.state === 'menu' && !menuEl.hasAttribute('data-off') && !menuEl.dataset.pg && !menuEl.dataset.over, c, { reduced: reducedNow() });   // step D1: the Menu card over the live lake: a gentle drift
-      const sh = setupNow(performance.now()); c = setupView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // Setup over the live lake: the boat beside the card
+    if (!P.headless) { menuEl ??= document.getElementById('lk-load'); const M = menuEl?.dataset, drift = !!M && M.state === 'menu' && !menuEl.hasAttribute('data-off') && !M.pg && !M.over;   // the Menu card over the live lake: a gentle drift
+      c = menuDrift.step(dt, drift, c, { reduced: reducedNow() }); const sh = setupNow(performance.now()); c = setupView.step(dt, sh > 0, c, { shift: sh, aspect: innerWidth / Math.max(1, innerHeight), reduced: reducedNow() }); }   // Setup (or the Album) over the live lake: the boat beside it
     if (tessie && !cp && !B?.sea?.bowLook) c = tessie.camera(dt, c);
     if (regatta?.on) c = plugins.reduce('camera.race', c, dt, { input: !!(handsNow.orbit && (handsNow.orbit[0] || handsNow.orbit[1])) });   // Pass the Channel's salute in the frame
     // the look up at a passing helicopter (living/helicopters.js, sim/heliGlance.js): Sail's follow camera only, off while the player
