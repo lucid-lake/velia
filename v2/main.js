@@ -2171,7 +2171,8 @@ async function boot() {
   // --- end M4 ---
 
   // --- the live loop: wall dt → fixed steps; the governor fed with the GPU time when it exists, else the frame time ---
-  const driver = createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() }); let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // ?testclock=1: the page test steps the loop (engine/frameDriver.js)
+  const driver = createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() });   // ?testclock=1: engine/frameDriver.js
+  let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // the page test steps the loop
   stream.active = true; stream.startMs = performance.now() - t0;
   // M3b: the boat's models start after the first frame, beside the terrain's stream (a worker fetches, builds, decodes)
   // perf/v2-phone-load: both after the cockpit's asset (cockpitGate above)

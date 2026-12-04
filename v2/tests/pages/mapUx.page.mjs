@@ -16,39 +16,35 @@
 //             no list in the menu card; a pin's card removes its stop; Space on the pill's focused Sail route sails it (the map keeps its
 //             keys off the pill); the pill's Clear clears it; on land both refuse
 //   phone     the same switch (44 px wide) in the same place; a choice works
+// Every page runs on the test clock (lib/harness.mjs). A wait is test time and at least as much wall time (pause): the chart's
+// own loop (its glides, the edge pan, the flashes) runs on the display's frames, the boat on the test clock. A sim-paced wait
+// (the short sail, NAV) is bounded in test time. Frame gaps are reported, not gated (budget); the far ground is counted in frames.
 // Run by `npm run test:pages:v2 -- mapUx`, or node v2/tests/pages/mapUx.page.mjs --base http://127.0.0.1:<port> [--shots <dir>]
-import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
 import { mkdirSync } from 'node:fs';
+import { harness, SEEN } from './lib/harness.mjs';
 
 const argv = process.argv.slice(2);
-const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
-if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-let fails = 0;
-const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const WELCOMED = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, mapHintSeen: true })); } catch {} };
+const h = await harness();
+const { check } = h;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const Q = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&arrival=0&hand=1';   // hand=1: the crew leaves the sheets, so the boat sits still and no live voyage joins the wake
-const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const wait = (page, ms) => page.waitForTimeout(ms);
+const Q = 'mode=sail&hour=15&seed=1&attract=0&chartground=webp&arrival=0&hand=1';   // hand=1: the crew leaves the sheets, so the boat sits still and no live voyage joins the wake
+const T = new WeakMap();   // page → its harness page
+const wait = (page, ms) => T.get(page).pause(ms);
+// a page wait on the test clock: pred holds within `within` s of test time (the sim) and the step's wall budget (loads)
+const until = (page, what, pred, arg = null, within = 30) => T.get(page).until(pred, arg, { what, within });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-async function open(opt, q = Q, init = null) {
-  const ctx = await browser.newContext(opt);
-  const page = await ctx.newPage();
-  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED); if (init) await page.addInitScript(init);
-  await page.goto(`${BASE}/${q}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
-  await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
-  // the cold load's hold (ui/loadWords.js, 2026-11-21): the card stays hidden (visibility) under the still, the facts
-  // and a phone's advice (each line its 3 s turn) until the card's layout is there; a tap before it lifts lands on nothing
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 60000 });
-  await wait(page, 1500);
-  return { ctx, page, errors };
+// ready: the home card, built, and the cold load's hold lifted (ui/loadWords.js: the card stays hidden under the still, the facts
+// and a phone's advice until the card's layout is there; a tap before it lifts lands on nothing)
+const HOME = () => window.__veliaLoading?.state === 'home' && !!window.__velia.m4?.ui?.services.get('mapScreen') && document.getElementById('lk-load').dataset.build !== 'wait' && !document.documentElement.hasAttribute('data-lk-hold');
+async function open({ viewport: { width, height }, ...context }, q = Q, init = null) {
+  const t = await h.boot({ viewport: [width, height], context, person: true, settings: { ...SEEN, mapHintSeen: true }, init: init ? [[init]] : [], query: q, ready: HOME, warm: 0 });
+  T.set(t.page, t);
+  await wait(t.page, 1500);
+  return { ctx: t.ctx, page: t.page, errors: t.errors, t };
 }
 const lc = (page) => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return { ...c.state, ux: c.ux ? { layers: c.ux.layers, snapped: c.ux.snapped, cursor: c.ux.cursor } : null }; });
 const cursorCss = (page) => page.evaluate(() => getComputedStyle(document.querySelector('.lk-livechart > canvas')).cursor);
@@ -72,10 +68,10 @@ const cardState = (page) => lc(page).then((s) => s.card);
 const menuOpen = (page) => page.evaluate(() => window.__veliaLoading.state === 'menu' && !document.getElementById('lk-load').hasAttribute('data-off'));
 const openMenu = async (page) => {
   await page.evaluate(() => { const t = window.__velia.m4.ui.chart.chart.toggle; t.shown = true; t.pin(); });   // the chart dial's pin (no N key on v2)
-  await page.waitForFunction(() => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; }, null, { timeout: 30000 });
+  await until(page, 'the menu\'s chart open', () => { const l = window.__velia.m4.ui.services.get('liveChart'); return l?.shown && l.state.mode === 'play'; });
   await wait(page, 900);
 };
-const closeMenu = async (page) => { await page.evaluate(() => window.__velia.m4.ui.services.get('menu')?.close?.()); await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 15000 }).catch(() => {}); await wait(page, 400); };
+const closeMenu = async (page) => { await page.evaluate(() => window.__velia.m4.ui.services.get('menu')?.close?.()); await h.maybe(until(page, 'the menu closed', () => window.__veliaLoading.state === 'gone', null, 15), 'the menu closed'); await wait(page, 400); };
 // the layers switch (one vertical switch over + and −): a tap on a choice; Esc clears the card (the switch's own Esc only with focus on it)
 const pick = async (page, id) => { await page.click(`.lk-livechart .lkc-lsw button[data-layer=${id}]`); };
 const escCard = async (page) => { await page.evaluate(() => document.querySelector('.lk-livechart')?.focus()); for (let i = 0; i < 3 && (await lc(page)).card; i++) { await page.keyboard.press('Escape'); await wait(page, 200); } };
@@ -113,7 +109,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(tw === 'Starts · Anchorages · Depth · Marks · Wind', `the layer buttons, in order: ${tw}`);
     check(r0.names.join() === 'Depth:true,Marks:true,Wind:true' && r0.shown, `sailor rows: Depth and Marks on, Wind on by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
-    await page.waitForFunction(() => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded, null, { timeout: 30000 });
+    await until(page, 'the sailor layer loaded', () => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded);
     await wait(page, 600);
     const work = () => page.evaluate(() => { const s = window.__velia.m4.ui.services.get('liveChart').stats(); return { w: s.sailor.work, layers: s.sailor.layers, gd: s.groundDraws }; });
     const a = await work();
@@ -233,8 +229,8 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
 
   // a short sail: her wake
   await pickMode(page, 'sail');   // the panel: Set sail starts the selected mode (owner, 2026-11-18)
-  await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
-  await page.waitForFunction(() => (window.__velia.m4.ui.services.get('mapWake')?.count ?? 0) >= 18, null, { timeout: 120000, polling: 500 }).catch(() => {});   // about 220 m sailed
+  await until(page, 'wake: under way', () => window.__veliaLoading.state === 'gone', null, 60);
+  await h.maybe(T.get(page).until(() => (window.__velia.m4.ui.services.get('mapWake')?.count ?? 0) >= 18, null, { what: 'wake: about 220 m sailed', within: 120, step: 1 }), 'wake: about 220 m sailed');
   const wn = await page.evaluate(() => window.__velia.m4.ui.services.get('mapWake').count);
   check(wn >= 4, `wake: a short sail leaves her wake (${wn} points, one each 12 m)`);
   await openMenu(page);
@@ -346,9 +342,9 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.mouse.move(160, 450); await wait(page, 300);
   await shot(page, '11-target-on-chart');
   await closeMenu(page);   // Sail here engaged NAV already (the chart's routing): no press of NAV
-  await page.waitForFunction(() => window.__velia.m4.ui.services.get('pilot').mode === 'to', null, { timeout: 20000 }).catch(() => {});
+  await h.maybe(until(page, 'NAV: sailing to the target', () => window.__velia.m4.ui.services.get('pilot').mode === 'to', null, 20), 'NAV: sailing to the target');
   const a0 = await page.evaluate(() => { const p = window.__velia.m4.ui.services.get('pilot'), s = p.state, b = window.__velia.boat.state; return { mode: p.mode, d: s.target ? Math.hypot(s.target.x - b.x, s.target.z - b.z) : null }; });
-  if (a0.mode === 'to') await page.waitForFunction((d0) => { const s = window.__velia.m4.ui.services.get('pilot').state, b = window.__velia.boat.state; return s.target && Math.hypot(s.target.x - b.x, s.target.z - b.z) < d0 - 10; }, a0.d, { timeout: 30000, polling: 500 }).catch(() => {});
+  if (a0.mode === 'to') await h.maybe(until(page, 'NAV: 10 m nearer the target', (d0) => { const s = window.__velia.m4.ui.services.get('pilot').state, b = window.__velia.boat.state; return s.target && Math.hypot(s.target.x - b.x, s.target.z - b.z) < d0 - 10; }, a0.d, 30), 'NAV: nearer the target');
   const a1 = await page.evaluate(() => { const s = window.__velia.m4.ui.services.get('pilot').state, b = window.__velia.boat.state; return s.target ? Math.hypot(s.target.x - b.x, s.target.z - b.z) : null; });
   check(a0.mode === 'to' && a1 != null && a1 < a0.d - 10, `NAV: sails to the chart's target (${a0.mode}; ${a0.d?.toFixed(0)} → ${a1?.toFixed(0)} m)`);
   await auto(page); await wait(page, 300);   // NAV off: the helm is the player's again
@@ -361,15 +357,15 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   const p1 = await spot(page, { dist: 300, lo: 8, wp: true });
   await clickAt(page, p1);
   await page.locator('.lk-livechart .lkc-card .more button[data-act=planRoute]').click();
-  await page.waitForFunction(() => !window.__velia.m4.ui.services.get('liveChart').state.card, null, { timeout: 30000 }).catch(() => {});
+  await h.maybe(until(page, 'route: the card closed', () => !window.__velia.m4.ui.services.get('liveChart').state.card), 'route: the card closed');
   await wait(page, 300);
   const p2 = await spot(page, { dist: 280, lo: 8, from: p1, avoid: [p1], wp: true });
   await clickAt(page, p2);
   c = await lc(page);
   check(c.water?.actions.join() === 'addStop,makeDest', `route: a planned route's water card offers Add stop · Make this the destination (${c.water?.actions.join(', ')})`);
   await page.locator('.lk-livechart .lkc-card .more button[data-act=makeDest]').click();
-  await page.waitForFunction(() => !window.__velia.m4.ui.services.get('liveChart').state.card, null, { timeout: 30000 }).catch(() => {});
-  await page.waitForFunction(() => (window.__velia.m4.ui.services.get('chart').course?.route ?? []).length >= 2, null, { timeout: 5000 }).catch(() => {});   // the second waypoint lands a beat after the card closes
+  await h.maybe(until(page, 'route: the card closed', () => !window.__velia.m4.ui.services.get('liveChart').state.card), 'route: the card closed');
+  await h.maybe(until(page, 'route: the second waypoint', () => (window.__velia.m4.ui.services.get('chart').course?.route ?? []).length >= 2, null, 5), 'route: the second waypoint');   // the second waypoint lands a beat after the card closes
   await wait(page, 300);
   const route = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
   check(route.length === 2 && Math.hypot(route[0].x - p1.x, route[0].z - p1.z) < 60 && Math.hypot(route[1].x - p2.x, route[1].z - p2.z) < 60, `route: a destination and a new one after it, the route drawn through them (${route.map((w) => `${w.x.toFixed(0)},${w.z.toFixed(0)}`).join(' → ')})`);
@@ -446,15 +442,12 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
 }
 // ---------------- the wake keeps the last 3 voyages (owner, 2026-11-19): reload four times, a voyage each ----------------
 {
-  const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } });
+  // the store's reload rule, not the boat's sailing: the sim at a tenth of real time (speed=0.1), so the boat, which sails on the
+  // home card, makes no voyage of its own while a page boots (a boot takes as many frames as its loads take wall time)
+  const { ctx, page, errors, t } = await open({ viewport: { width: 1280, height: 720 } }, `${Q}&speed=0.1`);
   const sail = (n) => page.evaluate((n) => { const w = window.__velia.m4.ui.services.get('mapWake'); for (let i = 0; i <= 30; i++) w.sample(-300 + i * 14, -420 + n * 150 - i * 6); w.save(); }, n);   // a 420 m line, a row apart for each voyage
   const keep = () => page.evaluate(() => { const w = window.__velia.m4.ui.services.get('mapWake'); return { voyages: w.voyages.length, firsts: w.voyages.map((o) => o.segs[0][0][1]), stored: JSON.parse(localStorage.getItem('lakeshore.wake.v2')).voyages.length }; });
-  const reload = async () => {
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
-    await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
-    await wait(page, 1200);
-  };
+  const reload = () => t.reload();   // no frame between the boot and the next sail(): the test clock runs none
   await page.evaluate(() => localStorage.removeItem('lakeshore.wake.v2'));
   await reload();   // a clean start
   await sail(0); await reload();
@@ -482,10 +475,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   let a = await snap(); await page.keyboard.down('KeyD'); await wait(page, 500); await page.keyboard.up('KeyD'); let b = await snap();
   check(b.cx - a.cx > 30, `keys: at the entrance, holding D for 0.5 s moves the map east (${(b.cx - a.cx).toFixed(1)} m)`);
   await pickMode(page, 'sail');
-  await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 20000 });
+  await until(page, 'keys: under way', () => window.__veliaLoading.state === 'gone', null, 20);
   await wait(page, 2000);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__veliaLoading.state === 'menu', null, { timeout: 15000 });
+  await until(page, 'keys: the menu', () => window.__veliaLoading.state === 'menu', null, 15);
   await wait(page, 1200);
   for (const [code, axis, sign] of [['KeyD', 'cx', 1], ['KeyA', 'cx', -1], ['KeyW', 'cz', -1], ['KeyS', 'cz', 1], ['ArrowRight', 'cx', 1], ['ArrowUp', 'cz', -1]]) {
     await page.evaluate(() => { window.__heard = 0; if (!window.__hl) { window.__hl = (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code)) window.__heard++; }; addEventListener('keydown', window.__hl); } });   // the helm's own phase (bubble, after the chart's capture handler)
@@ -503,10 +496,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     const t0 = performance.now(); let last = t0, stop = false;
     const loop = (t) => { out.gaps.push(t - last); last = t; if (!stop) requestAnimationFrame(loop); }; requestAnimationFrame(loop);
     c.setView({ center: { x: 4600, z: -14050 }, mpp: 1000, animate: true, duration: 0.6 });
-    const seen = {}, mark = (k) => { if (!(k in seen)) seen[k] = Math.round(performance.now() - t0); };
+    const seen = {}, mark = (k) => { if (!(k in seen)) seen[k] = { ms: Math.round(performance.now() - t0), frame: out.gaps.length }; };
     const iv = setInterval(() => { const s = c.state; if (s.view.mpp > 50) mark('widest'); if (s.wide.drawn) mark('farDrawn'); if (s.wide.far.fade >= 1) mark('faded'); }, 8);
     await new Promise((r) => setTimeout(r, 3500)); stop = true; clearInterval(iv);
-    const g = out.gaps.slice(2); out.seen = seen; out.over50 = g.filter((x) => x > 50).length; out.max = Math.round(Math.max(...g)); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
+    const g = out.gaps.slice(2); out.seen = seen; out.over50 = g.filter((x) => x > 50).length; out.max = Math.max(...g); out.far = c.state.wide.far; out.tier = c.state.wide.tier;
     return out;
   });
   const a = await open({ viewport: { width: 1280, height: 720 } }, Q);
@@ -514,14 +507,14 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await wait(a.page, 3500);   // the page is idle after its first paint: the far ground comes in by itself
   const z = await zoomOut(a.page);
   check(z.far0.asked && z.far0.wide && z.far0.low, `zoom out: the far ground (small copy, then full) was fetched and decoded before the zoom (${JSON.stringify(z.far0)})`);
-  check(z.seen.farDrawn != null && z.seen.farDrawn < 100, `zoom out: the far ground is on the chart within ${z.seen.farDrawn} ms of the first frame of the zoom (was about 1,200 ms after it ended)`);
-  check(z.seen.faded != null && z.seen.faded <= 1700 && z.far.fade === 1, `zoom out: the full copy has faded in by ${z.seen.faded} ms (the glide ends at ${z.seen.widest} ms)`);
-  check(z.over50 <= 2, `zoom out: no stalled frame (${z.over50} over 50 ms, longest ${z.max} ms)`);
+  check(z.seen.farDrawn != null && z.seen.farDrawn.frame <= 6, `zoom out: the far ground is on the chart within ${z.seen.farDrawn?.frame} frames of the zoom's start (${z.seen.farDrawn?.ms} ms)`);
+  check(z.seen.faded != null && z.seen.faded.ms <= 1700 && z.far.fade === 1, `zoom out: the full copy has faded in by ${z.seen.faded?.ms} ms (the glide ends at ${z.seen.widest?.ms} ms)`);
+  h.budget(z.max, 50, `zoom out: the longest frame gap (${z.over50} over 50 ms)`);
   await a.ctx.close();
   // as it is asked for with no idle time first: a zoom straight after the first paint asks as it starts, both copies together
   const b = await open({ viewport: { width: 1280, height: 720 } }, Q);
   const z2 = await zoomOut(b.page);
-  check(z2.seen.faded != null && z2.seen.faded <= 2500 && z2.far.wide, `zoom out at once: the far ground is in and faded by ${z2.seen.faded} ms (${JSON.stringify(z2.far)})`);
+  check(z2.seen.faded != null && z2.seen.faded.ms <= 2500 && z2.far.wide, `zoom out at once: the far ground is in and faded by ${z2.seen.faded?.ms} ms (${JSON.stringify(z2.far)})`);
   await b.ctx.close();
   // Save-Data keeps the small copy
   const c = await open({ viewport: { width: 1280, height: 720 } }, Q, () => { Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true, effectiveType: '4g' }) }); });
@@ -551,6 +544,4 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(errors.length === 0, `phone: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
-await browser.close();
-console.log(fails ? `${fails} failed` : 'all passed');
-process.exit(fails ? 1 : 0);
+await h.done();

@@ -497,7 +497,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const hot = (id) => id && (id === hover || id === focusId || id === selId);
 
   // ---- drawing ----
-  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
+  const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0, stations: 0, sprites: 0 };   // work counts: inkSamples the inks' height reads, sprites the name sprites made   // smoothing: the last ground raster's image filtering
   const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
   inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
@@ -526,7 +526,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   const isStart = (n) => !!n.must, weightOf = (n) => nameRank(n)?.w ?? (isStart(n) || (n.cls === 'A' && !n.far && !n.resort) ? 500 : 0);
   function spriteOf(n, ink, halo = null, strong = false, glow = 0) {
     const key = `${n.id}|${n.text}|${n.scale ?? 1}|${n.peak ?? ''}|${dpr}|${ink.join(',')}|${halo ? halo.join(',') : ''}|${glow}|${touchNow ? 1 : 0}|${strong ? 1 : 0}`;
-    let s = sprites.get(key);
+    let s = sprites.get(key); if (!s) stats.sprites++;   // a miss makes a sprite (stats().sprites)
     if (!s) { s = nameSprite(n.text, { fs: fontSize(n), italic: !!(n.note || n.plain), ink, dpr, halo, glow, plain: !!(n.note || n.plain), peak: n.peak ?? '', lake: !!n.lake, strong, weight: weightOf(n) }); sprites.set(key, s); if (sprites.size > 200) sprites.delete(sprites.keys().next().value); }
     return s;
   }
@@ -1376,14 +1376,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { lens: lens.id, overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+      return { lens: lens.id, overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, gliding: !!anim, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
         route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns()),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },
     stats() {
       const a = [...stats.ms].sort((x, y) => x - y), pct = (p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
       return { navLine: drawn.navLine, routeLine: drawn.routeLine, draws: stats.draws, groundDraws: stats.groundDraws, drawMsMean: +(a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(3), drawMsP95: +pct(0.95).toFixed(3), drawMsMax: +stats.max.toFixed(3), touchReadsMax: stats.touchMax, touchReads: stats.touchSum, smoothing: stats.smoothing,
-        inkSamples: stats.inkSamples, stations: stats.stations, wind: windOv?.stats() ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
+        inkSamples: stats.inkSamples, sprites: stats.sprites, stations: stats.stations, wind: windOv?.stats() ?? null, sailor: sailor.stats(), bake: { ms: +bakeMs.ms.toFixed(1), slices: bakeMs.slices, maxSliceMs: +bakeMs.maxSliceMs.toFixed(2) } };
     },
     destroy() {
       destroyed = true; show(false);

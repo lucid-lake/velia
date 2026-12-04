@@ -28,7 +28,8 @@ try {
   const r = await t.sailFor(10);
   const wall = (Date.now() - w0) / 1000, c = await simT();
   h.check(r.frames === 300 && Math.abs(c - b - 10 * speed) <= 1 / 120 + 1e-6,
-    `advance: 10 s at ${(r.frames / wall).toFixed(1)} frames per wall second moves the sim by ${(c - b).toFixed(3)} s (want ${10 * speed} s, game speed ${speed}; ${r.frames} frames, ${wall.toFixed(0)} s wall)`);
+    `advance: 10 s at ${(r.frames / wall).toFixed(1)} frames per wall second moves the sim by ${(c - b).toFixed(3)} s `
+    + `(want ${10 * speed} s, game speed ${speed}; ${r.frames} frames, ${wall.toFixed(0)} s wall)`);
 
   const err = await t.until(() => false, null, { what: 'a predicate that never holds', within: 1, step: 0.25 }).then(() => null, (e) => e.message);
   h.check(/^until a predicate that never holds: not within 1 s of test time/.test(err ?? ''), `until: a false predicate fails by name within its budget (${err})`);

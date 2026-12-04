@@ -118,7 +118,8 @@ export async function harness({ base = null, args = process.argv.slice(2) } = {}
         sailFor: (s) => withBudget(evaluate((x) => window.__velia.advance(x), s), STEP_MS + s * SAIL_MS_PER_S, `sail ${s} s`, abort),
         wait: (ms) => t.sailFor(ms / 1000),
         pause: (ms) => Promise.all([t.sailFor(ms / 1000), new Promise((r) => setTimeout(r, ms))]),
-        until: (pred, arg = null, { alsoWall = false, ...o } = {}) => pollUntil({ evaluate: (f, a) => t.eval(f, a, `until ${o.what}`), sail: (s) => (alsoWall ? t.pause(s * 1000) : t.sailFor(s)), pred, arg, ...o }),
+        until: (pred, arg = null, { alsoWall = false, ...o } = {}) => pollUntil({
+          evaluate: (f, a) => t.eval(f, a, `until ${o.what}`), sail: (s) => (alsoWall ? t.pause(s * 1000) : t.sailFor(s)), pred, arg, ...o }),
         frameStats: async () => { const s = await t.eval(() => window.__velia.stats(), null, 'frame stats'); return { frames: s.frames, cpuP50: frameMs(s.cpuMs.p50), cpuP95: frameMs(s.cpuMs.p95) }; },
         close: () => ctx.close(),
       };
