@@ -366,7 +366,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the canvas. Without a height field (a test's bare chart) every mark takes the navy ink on its cream outline, which reads anywhere
   const heightAt = typeof ground?.heightAt === 'function' ? ground.heightAt : null;
   // the height the names are laid out on: on the shipped ground, water (-1) or land (+1) as drawn (the blue of the water), else the terrain's
-  const layoutHeight = heightAt && ((x, z) => { if (!ground.live && !live) { const c = pix.rgb(x, z); if (c) return c[2] > c[0] + 12 ? -1 : 1; } return heightAt(x, z); });
+  const shoreMemo = new Map();   // the drawn ground's water or land by 2 m cell: the layout asks the same spots every frame
+  const layoutHeight = heightAt && ((x, z) => {
+    if (ground.live || live) return heightAt(x, z);
+    const k = Math.round(x / 2) * 65536 + Math.round(z / 2);
+    let w = shoreMemo.get(k);
+    if (w === undefined) { const c = pix.rgb(x, z); if (!c) return heightAt(x, z); w = c[2] > c[0] + 12 ? -1 : 1; if (shoreMemo.size > 40000) shoreMemo.clear(); shoreMemo.set(k, w); }
+    return w;
+  });
   // the ground's luminance at a world spot: the palette's tone at its height, on land dimmed or lifted by the hillshade the ground is drawn
   // with (lit from the north-west, the slope over 30 m, exaggerated), so a shaded slope reads dark and a lit one pale
   const LIGHT = [-0.5, 0.70710678, -0.5], SHADE_STEP = 30;
@@ -488,7 +495,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
   const { inkForBox, inkForName, evenSpot, reset: nameReset } = createNameGround(lumAtWorld, stats);
-  inkReset = () => { nameReset(); poiInk.clear(); };   // a name's ink, and how well one ink reads at a spot
+  inkReset = () => { nameReset(); poiInk.clear(); shoreMemo.clear(); };   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
     let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
