@@ -36,7 +36,7 @@ import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
 import { NEAR, NEAR_CAP_MAX, SLOT_BITS, LAYER_SHIFT, DIST_Q, mergeMeshes } from '../forest/near.js';   // the near trees (LOD0): the real meshes for the trees big on the screen   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
-import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
+import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL, yardVary } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
@@ -70,6 +70,11 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   // the aspens inside the two places' boxes: grey-green leaves (a summer aspen at midday, about 0.95 x the pine's needles: a greyer crown among the
   // pines, never a lime ball), a white stem; forest/trees.js's lobed crown
   { id: 'aspen-place', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.029, 0.039, 0.027], bark: [0.42, 0.42, 0.38] },
+  // the Jeffrey pines (forest/trees.js): the pine's needles, a thicker stem (an old Jeffrey's trunk is 1 m and more), its bark a
+  // darker cinnamon (the plates' deep fissures: the bare stems read red-brown in the stand's shade, not orange)
+  { id: 'jeffrey', cb: 0.33, rho: 0.24, R: 0.30, kind: 0, tiers: 11, droop: 0.12, trunk: 0.024, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
+  { id: 'jeffrey-old', cb: 0.37, rho: 0.28, R: 0.36, kind: 0, tiers: 9, droop: 0.12, trunk: 0.026, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
+  { id: 'jeffrey-young', cb: 0.05, rho: 0.2, R: 0.25, kind: 0, tiers: 13, droop: 0.12, trunk: 0.02, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
 // the atlas's layers: a tree each (the data's N_LAYERS species, then the variants)
@@ -1327,11 +1332,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // the yard trees (render/buildings.js yardTrees): records { x, z, h, r, layer } in cells ([{ x0, z0, x1, z1, recs }]), drawn as the
     // forest's own trees (the same cards, species, cull, thinning, cap and tier); the place pass grounds them (none in the lake)
     setYard(cells) {
-      const out = new Float32Array(CAP.yard * 4), u = new Uint32Array(out.buffer), list = [];
+      const out = new Float32Array(CAP.yard * 4), u = new Uint32Array(out.buffer), list = [], YV = varietyOf(region);   // (a region's yard rule: forest/variety.js yardVary)
       let n = 0;
       for (const c of cells) {
         const first = n;
-        for (const r of c.recs) { if (n >= CAP.yard) break; out[4 * n] = r.x; out[4 * n + 1] = r.z; out[4 * n + 2] = 0; u[4 * n + 3] = packBits(r.h, r.r, r.layer, false); n++; }
+        for (const r0 of c.recs) { if (n >= CAP.yard) break; const r = yardVary(r0, YV); if (!r) continue; out[4 * n] = r.x; out[4 * n + 1] = r.z; out[4 * n + 2] = 0; u[4 * n + 3] = packBits(r.h, r.r, r.layer, false); n++; }
         if (n > first) list.push({ x0: c.x0, z0: c.z0, x1: c.x1, z1: c.z1, first: OFF.yard + first, count: n - first });
       }
       if (n) device.queue.writeBuffer(inst, OFF.yard * 16, out, 0, n * 4);

@@ -50,7 +50,7 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
       open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25, 6]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25, 6]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35, 6])]) }),
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top
-    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.15, hStand: 0.15 }) }),
+    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.3, clump: 0.25, clumpM: 30, hStand: 0.15, jeffrey: 0.5, jeffreyR: Object.freeze([1.0, 1.1, 1.3]), yardThin: 0.15, under: 0.3 }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Sand Harbor: its hills stand 200 m to 2 km from the start, inside the cards' near range, so the rules' stand there is the
   // look (the canopy's far colour never takes over): a smaller box (5.1 x 6.1 km: the shore and the ridge east of the harbour) at 6.4 m cells, the bay's
@@ -61,7 +61,8 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // slopeThin: an open stand on the steep granite (24-39 deg: 70 % fewer), the slabs showing between the pines; variety: the Carson face
   // open (granite breaks from 17 deg, more and wider openings, coarser clumps), little shore lodgepole on its dry sand, no aspen (no creek)
   // open: Sand Point's west-face pile stands under a sparse stand (the photos: a few tall pines rooted in the cracks, the sky between)
-  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.1, forestFloor: 0.55, open: Object.freeze([Object.freeze([14378, -27076, 46, 0.35]), Object.freeze([14398, -27028, 38, 0.45])]), species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.45, 0.8, 0.7], variety: Object.freeze({ rock: 1, rockSlope: Object.freeze([0.3, 0.7]), gaps: 0.75, clump: 0.35, lodgeShore: 0.1 }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
+  'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.25, forestFloor: 0.75, h: Object.freeze([5, 38, 1.3]), open: Object.freeze([Object.freeze([14378, -27076, 46, 0.35]), Object.freeze([14398, -27028, 38, 0.45])]), species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.55, 0.95, 0.4],
+    variety: Object.freeze({ rock: 0.8, rockSlope: Object.freeze([0.32, 0.75]), gaps: 0.5, clump: 0.5, clumpM: 24, lodgeShore: 0.1, hStand: 0.25, crownJit: 0.22, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.2, under: 0.55 }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
   // Zephyr Cove on the east shore: the same tile count, Stateline to past Cave Rock; the south's finer cells (28 a tile): the pine
   // wall behind the cove's beach is the start's hero view at 0.6-1 km, where the bay's 12.8 m cells read as a thin stand. h: its
   // own height spread (forest/scatter.js: a + b u^c m): the cove's old Jeffrey and sugar pines stand 30-45 m among younger ones (the
@@ -71,7 +72,7 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, more granite on
   // gentler faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen
   'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]),   // x 6,656 to 17,152, z -12,032 to 0
-    variety: Object.freeze({ gaps: 0.62, clump: 0.38, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.2 }) }),
+    variety: Object.freeze({ gaps: 0.62, clump: 0.5, clumpM: 26, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.22, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.3, under: 0.45 }) }),
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {

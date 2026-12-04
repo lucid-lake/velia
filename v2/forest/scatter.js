@@ -6,7 +6,7 @@
 // scatterSlot() is its JS twin, line for line, for the node tests (no tree in the lake, none on snow or bare rock, the
 // heights within the lidar's range). Deterministic: u32 hashes of the cell index, no Math.random().
 import { REGION, inBox } from './lod.js';
-import { varietyOf, vary, varietyScatterWgsl } from './variety.js';   // the stand's variety: openings, granite, species by wet ground, stand age
+import { varietyOf, vary, underAt, varietyScatterWgsl } from './variety.js';   // the stand's variety: openings, granite, species by wet ground, stand age
 
 export const RULES = Object.freeze({
   minH: 2.5,          // m above the lake: v1's TREE_RULES.minH (and the guard: never in the lake)
@@ -81,7 +81,11 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   const thin = Math.min(1, Math.max(0, (tl - elev) / RULES.thinM));
   const grove = 0.55 * vnoise(x / 420, z / 420, 11) + 0.30 * vnoise(x / 60, z / 60, 12) + 0.15 * vnoise(x / 18, z / 18, 14);
   const p = (forest * (RR.keep[0] + RR.keep[1] * smoothstep(0.25, 0.75, grove)) + shrub * RR.shrubKeep) * Math.min(1, thin * thin + 0.04) * openAt(R, x, z, y) * (R.keepK ?? 1);   // keepK: a region's own stand (lod.js REGIONS)
-  if (cellHash(ci, cj, 3) >= p) return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
+  if (cellHash(ci, cj, 3) >= p) {
+    const us = underAt({ x, z, steep, u: (k) => cellHash(ci, cj, k), veg: forest + shrub }, varietyOf(R));   // the understory (a region's variety.under)
+    if (us) return { valid: true, x, z, y, h: us.h, r: us.r, layer: us.layer, shrub: true, why: '' };
+    return no(forest + shrub < 0.05 ? 'cover' : 'sparse');
+  }
   const H = R.h ?? RR.h;   // a region's own height spread (lod.js REGIONS: Zephyr Cove's tall Jeffrey pines), else its rules' (the lidar's)
   let h = (H[0] + H[1] * cellHash(ci, cj, 5) ** H[2]) * (0.4 + 0.6 * Math.min(1, (tl - elev) / 275));
   h = Math.max(4, h);
@@ -93,7 +97,7 @@ export function scatterSlot(ci, cj, { field, cover, S, treeline, y0 }, R = REGIO
   // the stand's variety (forest/variety.js; a region's own knobs: REGIONS[key].variety)
   const vv = vary({ x, z, y, steep, c, h, r, layer, p, u: (k) => cellHash(ci, cj, k) }, varietyOf(R));
   if (vv.why) return no(vv.why);
-  return { valid: true, x, z, y, h: vv.h, r: vv.r, layer: vv.layer, why: '' };
+  return { valid: true, x, z, y, h: vv.h, r: vv.r, layer: vv.layer, ...(vv.shrub ? { shrub: true } : {}), why: '' };
 }
 
 // the WGSL (render/forest.js prepends the terrain's heights, cover reader and noise): scatter(ci, cj) → the GPU record;
@@ -138,7 +142,7 @@ fn scatter(ci: i32, cj: i32) -> vec4f {
   let grove = 0.55 * lnoise(x / 420.0, z / 420.0, 11) + 0.30 * lnoise(x / 60.0, z / 60.0, 12) + 0.15 * lnoise(x / 18.0, z / 18.0, 14);
   ${R.rules?.open?.length ? 'var' : 'let'} p = (forest * (${RR.keep[0]} + ${RR.keep[1]} * smoothstep(0.25, 0.75, grove)) + shrub * ${RR.shrubKeep}) * min(1.0, thin * thin + 0.04)${R.keepK != null ? ` * ${R.keepK.toFixed(3)}` : ''};
 ${(R.rules?.open ?? []).map(([ax, az, bx, bz, hw, keep, lowM]) => `  { let va = vec2f(${(bx - ax).toFixed(1)}, ${(bz - az).toFixed(1)}); let pa = vec2f(x - (${ax.toFixed(1)}), z - (${az.toFixed(1)})); let tt = clamp(dot(pa, va) / dot(va, va), 0.0, 1.0); if (length(pa - va * tt) < ${hw.toFixed(1)}${lowM == null ? '' : ` && y >= ${lowM.toFixed(1)}`}) { p = p * ${keep.toFixed(3)}; } }`).join('\n')}
-  if (cellHash(ci, cj, 3) >= p) { return none; }
+  if (cellHash(ci, cj, 3) >= p) { return ${varietyOf(R).under > 0 ? 'vUnder(ci, cj, x, z, y, steep, forest + shrub)' : 'none'}; }
   var h = (${(R.h ?? RR.h)[0]} + ${(R.h ?? RR.h)[1].toFixed(1)} * pow(cellHash(ci, cj, 5), ${(R.h ?? RR.h)[2]})) * (0.4 + 0.6 * min(1.0, (tl - elev) / 275.0));
   h = max(4.0, h);
   let r = (0.9 + 0.09 * h) * (0.8 + 0.4 * cellHash(ci, cj, 6)) * ${RR.stand};

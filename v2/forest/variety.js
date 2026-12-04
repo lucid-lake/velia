@@ -18,6 +18,16 @@
 //               east-shore stand is nearly all pine: bare cinnamon trunks under high crowns); 0 (the default) none
 //     snagExtra snags past the 3 % every stand has (a beetle-killed patch's share)
 //     hStand    stand age: heights × 1 ± this by a 300 m noise (young stands and old ones)
+//     clumpM    the grain's scale (m): 45 a coarse grain; 20-30 small clumps of three to seven trees with open ground between
+//     jeffrey   the share of the stand's pines drawn as the Jeffrey pines (forest/trees.js jeffrey, -old, -young; by height: under
+//               13 m young, past 30 m old, a hash spreading the edges), each crown × jeffreyR (young, mature, old): an open
+//               east-shore stand of big old pines over young growth; 0 (the default) none
+//     yardThin  with jeffrey: the share of the yard trees by the buildings (render/buildings.js yardTrees: every house's three to six
+//               pines at 20-35 m) left out; the rest keep their places, their heights spread to 0.45-1.3 x and their pines drawn as
+//               the Jeffrey pines by the same rule (yardVary), so a town under pines is old trees over young, not one cloned rank
+//     under     the understory: the share of the slots the stand leaves empty (too sparse, an opening, the granite) that hold
+//               a manzanita and greenleaf shrub instead (0.7-2.3 m), in patches (a 60 m noise), on ground gentler than 35 deg;
+//               drawn as the shrubs are (to their own reach, none on a phone); 0 (the default) none
 //   every tree (lidar and rules, the cards and the near meshes):
 //     lean      the most a stem leans (m across per m up), most trees far less
 //     crownJit  crown width × 1 ± this per tree
@@ -29,7 +39,7 @@ export const VARIETY = Object.freeze({
   gaps: 0.55, clump: 0.25, rock: 0.75, rockSlope: Object.freeze([0.42, 0.85]),
   lodgeShore: 0.35, shoreM: 25,
   aspen: 0, aspenM: 60, pine: 0,
-  snagExtra: 0, hStand: 0.22,
+  snagExtra: 0, hStand: 0.22, clumpM: 45, jeffrey: 0, jeffreyR: Object.freeze([1, 1, 1]), yardThin: 0, under: 0,
   lean: 0.05, crownJit: 0.14,
 });
 export const TONE = Object.freeze({ value: 0.12, hue: 0.07, scale: 380 });
@@ -40,6 +50,9 @@ export const WARM = Object.freeze({ x0: 12500, x1: 15400, z0: -7600, z1: -4500, 
 export const warmAt = (x, z) => sstep(WARM.x0 - WARM.edge, WARM.x0, x) * (1 - sstep(WARM.x1, WARM.x1 + WARM.edge, x)) * sstep(WARM.z0 - WARM.edge, WARM.z0, z) * (1 - sstep(WARM.z1, WARM.z1 + WARM.edge, z));
 // the aspen's data layer (forest/format.js keeps 0–6 for v1's species) and its atlas layer (render/forest.js SHAPES' last)
 export const ASPEN_DATA = 7;
+// the Jeffrey pines' data layers (forest/trees.js SPECIES: jeffrey, jeffrey-old, jeffrey-young) and the shrub's (forest/format.js)
+export const JEFFREY_DATA = Object.freeze({ mature: 9, old: 10, young: 11 });
+const SHRUB_DATA = 6;
 // the URL's A/B (engine/flags.js treevariety): '0' every knob off (the stand tone too: TONE_OFF), 'aspen' aspens on the wet ground
 export const VARIETY_OFF = Object.freeze({ gaps: 0, clump: 0, rock: 0, lodgeShore: 0, aspen: 0, pine: 0, snagExtra: 0, hStand: 0, lean: 0, crownJit: 0, tone: false });
 export const withVarietyFlag = (R, flag) => (flag === '0' ? Object.freeze({ ...R, variety: VARIETY_OFF }) : flag === 'aspen' ? Object.freeze({ ...R, variety: { ...(R.variety ?? {}), aspen: 0.5 } }) : R);
@@ -59,7 +72,7 @@ const sat = (x) => Math.min(1, Math.max(0, x));
 // the share of the stand an opening or the grain removes at (x, z): 0..1
 export const openAt = (x, z, V = VARIETY) => {
   const g = 0.62 * vnoise(x / 520, z / 520, 21) + 0.38 * vnoise(x / 130, z / 130, 22);
-  return Math.max(V.gaps * sstep(0.56, 0.74, g), V.clump * sstep(0.45, 0.7, vnoise(x / 45, z / 45, 26)));
+  return Math.max(V.gaps * sstep(0.56, 0.74, g), V.clump * sstep(0.45, 0.7, vnoise(x / V.clumpM, z / V.clumpM, 26)));
 };
 // granite breaking the canopy at (x, z) on a slope of steep (m / m): 0..1 of the stand removed
 export const rockAt = (x, z, steep, V = VARIETY) => V.rock * sstep(V.rockSlope[0], V.rockSlope[1], steep) * sstep(0.38, 0.62, vnoise(x / 90, z / 90, 23));
@@ -68,13 +81,33 @@ export const wetAt = (c, y, steep, V = VARIETY) => sat(2 * c[8] + 0.9 * c[7] + 0
 // the stand's age: the height's factor
 export const standH = (x, z, V = VARIETY) => 1 + V.hStand * (2 * vnoise(x / 300, z / 300, 24) - 1);
 
+// the understory at a slot the stand left empty: → null or { h, r, layer: the shrub's, shrub: true }. veg: the cover's forest + brush
+export function underAt({ x, z, steep, u, veg = 1 }, V = VARIETY) {
+  if (!(V.under > 0) || steep > 0.7 || veg < 0.1) return null;
+  if (u(30) >= V.under * sstep(0.35, 0.65, vnoise(x / 60, z / 60, 34)) * (1 - sstep(0.45, 0.7, steep))) return null;
+  const h = 0.7 + 1.6 * u(31);
+  return { h, r: h * (0.9 + 0.5 * u(32)), layer: SHRUB_DATA, shrub: true };
+}
+// the Jeffrey pine of height H (m) for a slot's hashes u: its data layer and crown factor (the rule trees' and the yards')
+const jeffreyOf = (H, u, V) => { const s = H + 8 * (u(29) - 0.5), k = s < 13 ? 0 : s > 30 ? 2 : 1; return { L: [JEFFREY_DATA.young, JEFFREY_DATA.mature, JEFFREY_DATA.old][k], rk: V.jeffreyR[k] }; };
+// a yard tree (render/buildings.js yardTrees: { x, z, h, r, layer }) in a region with Jeffrey pines: → the tree, or null (left out);
+// any other region keeps it as it is
+export function yardVary(t, V = VARIETY) {
+  if (!(V.jeffrey > 0)) return t;
+  const qx = Math.round(t.x * 4), qz = Math.round(t.z * 4), u = (k) => lat(qx, qz, 40 + k);
+  if (u(0) < V.yardThin) return null;
+  const h = t.h * (0.45 + 0.85 * u(1));
+  if (t.layer !== 0 || u(28) >= V.jeffrey) return { ...t, h };
+  const j = jeffreyOf(h, u, V);
+  return { ...t, h, r: t.r * j.rk, layer: j.L };
+}
 // the variety step for one kept rule tree (scatter.js calls it after its own pick): → null (removed: why) or { h, r, layer }
 //   u: the slot's own hashes (21..25 by cellHash), c: the cover's 11 weights, y: m above the lake, steep: m / m, p: the slot's
 //   keep share before (openings and granite thin dense stands; a stand already sparse keeps its trees)
 export function vary({ x, z, y, steep, c, h, r, layer, u, p = 1 }, V = VARIETY) {
-  if (u(21) < openAt(x, z, V) * sstep(0.35, 0.75, p)) return { why: 'open' };   // (a stand already sparse keeps what it has)
-  if (u(22) < rockAt(x, z, steep, V) * sstep(0.15, 0.55, p)) return { why: 'rock' };
-  let L = layer, H = h * standH(x, z, V);
+  if (u(21) < openAt(x, z, V) * sstep(0.35, 0.75, p)) return underAt({ x, z, steep, u }, V) ?? { why: 'open' };   // (a stand already sparse keeps what it has)
+  if (u(22) < rockAt(x, z, steep, V) * sstep(0.15, 0.55, p)) return underAt({ x, z, steep, u }, V) ?? { why: 'rock' };
+  let L = layer, H = h * standH(x, z, V), R = r;
   if (L >= 2 && L <= 4 && u(27) < V.pine) L = 0;
   if (L !== 5) {
     const wet = wetAt(c, y, steep, V);
@@ -82,34 +115,47 @@ export function vary({ x, z, y, steep, c, h, r, layer, u, p = 1 }, V = VARIETY) 
     else if (u(24) < V.lodgeShore * wet * (1 - sstep(V.shoreM * 0.5, V.shoreM, y))) L = 1;
     else if (u(25) < V.snagExtra) { L = 5; H *= 0.8; }
   }
-  return { h: Math.max(4, H), r, layer: L };
+  if (L === 0 && V.jeffrey > 0 && u(28) < V.jeffrey) { const j = jeffreyOf(H, u, V); L = j.L; R = r * j.rk; }
+  return { h: Math.max(4, H), r: R, layer: L };
 }
 
 // the WGSL twins (prepend: cellHash and lnoise from scatter.js's WGSL)
 export const varietyScatterWgsl = (V = VARIETY) => `
 fn vOpen(x: f32, z: f32) -> f32 {
   let g = 0.62 * lnoise(x / 520.0, z / 520.0, 21) + 0.38 * lnoise(x / 130.0, z / 130.0, 22);
-  return max(${V.gaps.toFixed(4)} * smoothstep(0.56, 0.74, g), ${V.clump.toFixed(4)} * smoothstep(0.45, 0.7, lnoise(x / 45.0, z / 45.0, 26)));
+  return max(${V.gaps.toFixed(4)} * smoothstep(0.56, 0.74, g), ${V.clump.toFixed(4)} * smoothstep(0.45, 0.7, lnoise(x / ${V.clumpM.toFixed(1)}, z / ${V.clumpM.toFixed(1)}, 26)));
 }
 fn vRock(x: f32, z: f32, steep: f32) -> f32 { return ${V.rock.toFixed(4)} * smoothstep(${V.rockSlope[0].toFixed(4)}, ${V.rockSlope[1].toFixed(4)}, steep) * smoothstep(0.38, 0.62, lnoise(x / 90.0, z / 90.0, 23)); }
 fn vWet(c: array<f32, 11>, y: f32, steep: f32) -> f32 { return saturate(2.0 * c[8] + 0.9 * c[7] + 0.8 * c[1] + (1.0 - smoothstep(6.0, ${V.aspenM.toFixed(1)}, y))) * (1.0 - smoothstep(0.2, 0.4, steep)); }
-// the variety step (forest/variety.js vary): rec.w 0 when removed; else the record repacked
+${V.under > 0 ? `// the understory (forest/variety.js underAt): a shrub's record, or none
+fn vUnder(ci: i32, cj: i32, x: f32, z: f32, y: f32, steep: f32, veg: f32) -> vec4f {
+  let none = vec4f(x, z, 0.0, 0.0);
+  if (steep > 0.7 || veg < 0.1) { return none; }
+  if (cellHash(ci, cj, 30) >= ${V.under.toFixed(4)} * smoothstep(0.35, 0.65, lnoise(x / 60.0, z / 60.0, 34)) * (1.0 - smoothstep(0.45, 0.7, steep))) { return none; }
+  let h = 0.7 + 1.6 * cellHash(ci, cj, 31);
+  return vec4f(x, z, y, bitcast<f32>(packTree(h, h * (0.9 + 0.5 * cellHash(ci, cj, 32)), ${SHRUB_DATA}u) | (1u << 22u)));
+}
+` : ''}// the variety step (forest/variety.js vary): rec.w 0 when removed; else the record repacked
 fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) -> vec4f {
   let x = rec.x; let z = rec.y; let y = rec.z;
   let p = bitcast<u32>(rec.w);
   let none = vec4f(x, z, 0.0, 0.0);
-  if (cellHash(ci, cj, 21) < vOpen(x, z) * smoothstep(0.35, 0.75, pk)) { return none; }
-  if (cellHash(ci, cj, 22) < vRock(x, z, steep) * smoothstep(0.15, 0.55, pk)) { return none; }
+  if (cellHash(ci, cj, 21) < vOpen(x, z) * smoothstep(0.35, 0.75, pk)) { return ${V.under > 0 ? 'vUnder(ci, cj, x, z, y, steep, 1.0)' : 'none'}; }
+  if (cellHash(ci, cj, 22) < vRock(x, z, steep) * smoothstep(0.15, 0.55, pk)) { return ${V.under > 0 ? 'vUnder(ci, cj, x, z, y, steep, 1.0)' : 'none'}; }
   var L = (p >> 18u) & 15u;
   var H = f32(p & 1023u) * 0.1 * (1.0 + ${V.hStand.toFixed(4)} * (2.0 * lnoise(x / 300.0, z / 300.0, 24) - 1.0));
-  let r = f32((p >> 10u) & 255u) * 0.1;
+  ${V.jeffrey > 0 ? 'var' : 'let'} r = f32((p >> 10u) & 255u) * 0.1;
   if (L >= 2u && L <= 4u && cellHash(ci, cj, 27) < ${V.pine.toFixed(4)}) { L = 0u; }
   if (L != 5u) {
     let wet = vWet(c, y, steep);
     if (${V.aspen.toFixed(4)} > 0.0 && cellHash(ci, cj, 23) < ${V.aspen.toFixed(4)} * wet * smoothstep(0.42, 0.62, lnoise(x / 70.0, z / 70.0, 25))) { L = ${ASPEN_DATA}u; H = min(H, 7.0 + 13.0 * cellHash(ci, cj, 25)); }
     else if (cellHash(ci, cj, 24) < ${V.lodgeShore.toFixed(4)} * wet * (1.0 - smoothstep(${(V.shoreM * 0.5).toFixed(2)}, ${V.shoreM.toFixed(2)}, y))) { L = 1u; }
     else if (cellHash(ci, cj, 25) < ${V.snagExtra.toFixed(4)}) { L = 5u; H *= 0.8; }
-  }
+  }${V.jeffrey > 0 ? `
+  if (L == 0u && cellHash(ci, cj, 28) < ${V.jeffrey.toFixed(4)}) {
+    let s = H + 8.0 * (cellHash(ci, cj, 29) - 0.5);
+    if (s < 13.0) { L = ${JEFFREY_DATA.young}u; r *= ${V.jeffreyR[0].toFixed(4)}; } else if (s > 30.0) { L = ${JEFFREY_DATA.old}u; r *= ${V.jeffreyR[2].toFixed(4)}; } else { L = ${JEFFREY_DATA.mature}u; r *= ${V.jeffreyR[1].toFixed(4)}; }
+  }` : ''}
   return vec4f(x, z, y, bitcast<f32>(packTree(max(4.0, H), r, L)));
 }`;
 

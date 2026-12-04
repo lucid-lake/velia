@@ -38,7 +38,7 @@ const ZC_BEACH = Object.freeze({ x0: 12900, x1: 13400, z0: -6450, z1: -5500 });
 const TC_TOWN = Object.freeze([-4300, -1900, -25600, -22000]);
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { MIRROR_HAZE_M } from './water-aa.js';   // M5d: v1's mirror haze on the reflected land
-import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL } from '../towns/wgsl.js';
+import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL, startStandWgsl } from '../towns/wgsl.js';
 import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
@@ -525,7 +525,7 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   *n = normalize(*n + vec3f(tilt.x + facet.x, 0.0, tilt.y + facet.y));
 }`;
 };
-export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off' } = {}) => `diagnostic(off, derivative_uniformity);
+export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off', stand = [] } = {}) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -541,7 +541,7 @@ ${MATERIAL_READ}
 ${NOISE_WGSL}
 ${SNOW_WGSL}
 ${TOWNS_READ}
-${TOWNS_PAINT_WGSL}
+${TOWNS_PAINT_WGSL}${startStandWgsl(stand)}
 ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
@@ -651,7 +651,9 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // Homewood's and Diamond Peak's slopes (towns/format.js SKI_FOREST): a dense stand under the runs' cut (the paint below takes it
     // back on the runs); no cards stand there, so the canopy keeps the ground the cards' distance curve would hand them. skiF.x the
     // stand (the runs, the cards), skiF.y its tone and share (softer at a box among pale hills)
-    let skiF = skiForest(p.xz);
+    ${stand.length ? `// the start's own far stand (towns/format.js START_STAND): the ski areas' tone, share, floor and granite, never their cards' cut
+    let stW = startStand(p.xz, h);
+    let skiF = vec2f(skiForest(p.xz).x, max(skiForest(p.xz).y, stW));` : 'let skiF = skiForest(p.xz);'}
     let fBase = fshare;
     let fBoost = max(fshare, ${SKI_FOREST.share.toFixed(2)} * (1.0 - snow));
     fshare = mix(fshare, fBoost, skiF.y);
@@ -852,7 +854,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
         // the ski areas' stand past the grid: a closed fir and pine canopy, broken as a real one is: crowns (9 m), clumps (38 m)
         // and stands with glades (150 m), each faded to its mean once the pixel's footprint nears its size (no shimmer as the
         // view turns); thinner on steep faces and the ridges, closed and darker in the gullies, open over the ridges' granite
-        let skiS = skiF.y * (1.0 - inG);
+        let skiS = ${stand.length ? 'max(skiF.y * (1.0 - inG), 0.8 * stW)' : 'skiF.y * (1.0 - inG)'};   // (a start's own stand breaks the grid's canopy too: crowns, clumps, glades)
         var skiCov = 1.0; var skiTone = 1.0;
         if (skiS > 0.0) {
           let aC = 1.0 - smoothstep(${SKI_FOREST.fade.crown[0].toFixed(1)}, ${SKI_FOREST.fade.crown[1].toFixed(1)}, fp);
@@ -1186,7 +1188,7 @@ export function probePoints(n = 256) {
 }
 
 // --- the GPU side ---
-export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', under = false }) {
+export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', under = false, stand = [] }) {   // stand: the start's own far stand (towns/format.js startStandOf)
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, ALL = VF | GPUShaderStage.COMPUTE;
   const nS = SLOTS.length, nC = COVER_SLOTS.length;
   const FR = GPUShaderStage.FRAGMENT, VX = GPUShaderStage.VERTEX;
@@ -1336,12 +1338,12 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   function bakeInto(k) { const tm = bake(k, grids[k], tex[k]); mtex[k]?.destroy(); mtex[k] = tm; }
 
   // pipelines (built with every other at load)
-  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock }));
+  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand }));
   reg.add('terrain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   if (under) {   // phase 2a: the bed from under the water (a module of its own; the deferred 'under' group)
     const prevU = reg.group?.('under');
-    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock }) + TERRAIN_UNDER_WGSL());
+    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand }) + TERRAIN_UNDER_WGSL());
     reg.add('terrain-under', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [hdrTarget] },
       primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
