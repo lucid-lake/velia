@@ -60,3 +60,29 @@ test('the files waiting for the wallpaper host are named by the slug rule; no re
   assert.ok(!existsSync(resolve(ROOT, 'brand/album')) || readdirSync(resolve(ROOT, 'brand/album')).every((f) => /^thumb-[a-z]+\.webp$/.test(f)), 'brand/album holds thumbs only');
   assert.ok(!creditLine().includes('Boats'), 'the boats line joins with the Boats tab');
 });
+
+test('the book takes Setup\'s place on a desktop: left, the whole height, the right of the screen left to the lake; large prints', async () => {
+  const { albumLayout } = await import('../ui/album.js');
+  for (const [vw, vh] of [[1280, 720], [1440, 900], [1920, 1080], [1024, 768], [1100, 620]]) {
+    const L = albumLayout({ vw, vh });
+    assert.equal(L.one, false, `${vw}x${vh}: a desktop page`);
+    assert.ok(L.x >= 24 && L.x <= 84, `${vw}x${vh}: Setup's left margin (${L.x})`);
+    assert.ok((L.x + L.W) / vw <= 0.58, `${vw}x${vh}: at least 42 % of the width left to the lake (${L.x + L.W})`);
+    assert.ok(L.y + L.H >= vh - 20 && L.y <= 60, `${vw}x${vh}: the whole height under the tabs (${L.y}, ${L.H})`);
+    assert.equal(L.perPage, 2);
+    assert.ok(L.side >= 0.55 * L.W && (L.stack || L.cap >= 165), `${vw}x${vh}: a print takes most of the page width, its caption the rest (${L.side}, ${L.cap} of ${L.W}, stack ${L.stack})`);
+    assert.ok(L.lone > L.side, `${vw}x${vh}: a page's only print is larger`);
+  }
+  const P = albumLayout({ vw: 844, vh: 390, phone: true, safe: { l: 47, r: 47, t: 0, b: 21 } });
+  assert.equal(P.one, true); assert.equal(P.perPage, 1);
+  assert.ok(P.x >= 47 && P.x + P.W <= 844 - 47, `the phone's notch is kept clear (${P.x}, ${P.W})`);
+  assert.ok(P.side >= 400, `a phone: one large print (${P.side})`);
+});
+
+test('each print keeps its own small tilt, the same every time', async () => {
+  const { printPose, ALBUM } = await import('../ui/album.js');
+  const poses = ROWS.map((r) => printPose(r.id));
+  assert.deepEqual(ROWS.map((r) => printPose(r.id)), poses, 'fixed by the id');
+  assert.ok(poses.every((p) => Math.abs(p.tilt) <= ALBUM.maxTilt && ALBUM.maxTilt <= 1.5 && Math.abs(p.dy) <= 5));
+  assert.ok(new Set(poses.map((p) => p.tilt)).size > 1, 'not one tilt for all');
+});
