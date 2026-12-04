@@ -44,11 +44,11 @@ function mount({ storage = memStore() } = {}) {
   }
 }
 
-test('the switch starts as Sail: Starts · Anchorages, then Depth · Marks · Wind', () => {
+test('the switch starts as Sail: Starts · Anchorages, then Depth · Marks · Wind · Services', () => {
   const m = mount();
   assert.deepEqual(m.chips(), ['Starts', 'Anchorages']);
-  assert.deepEqual(m.toggles(), ['Depth', 'Marks', 'Wind']);
-  assert.deepEqual(m.ux.sailor, { depth: true, marks: true, wind: true });
+  assert.deepEqual(m.toggles(), ['Depth', 'Marks', 'Wind', 'Services']);
+  assert.deepEqual(m.ux.sailor, { depth: true, marks: true, wind: true, services: false });
 });
 
 test('Sail to Tessie to Sail: Marks, Wind and (in Regatta) the Races chip come back', () => {
@@ -56,12 +56,12 @@ test('Sail to Tessie to Sail: Marks, Wind and (in Regatta) the Races chip come b
   m.ux.setRaces(true);
   m.ux.setLens('tessie');
   assert.deepEqual(m.chips(), ['Dive spots', 'Sightings'], 'Tessie: her two chips, no Races');
-  assert.deepEqual(m.toggles(), ['Depth'], 'Tessie hides Marks and Wind');
-  assert.deepEqual(m.ux.sailor, { depth: true, marks: false, wind: false });
+  assert.deepEqual(m.toggles(), ['Depth'], 'Tessie hides Marks, Wind and Services');
+  assert.deepEqual(m.ux.sailor, { depth: true, marks: false, wind: false, services: false });
   m.ux.setLens('boat');
   assert.deepEqual(m.chips(), ['Starts', 'Anchorages', 'Races'], 'back on Sail in Regatta: Races is back');
-  assert.deepEqual(m.toggles(), ['Depth', 'Marks', 'Wind']);
-  assert.deepEqual(m.ux.sailor, { depth: true, marks: true, wind: true });
+  assert.deepEqual(m.toggles(), ['Depth', 'Marks', 'Wind', 'Services']);
+  assert.deepEqual(m.ux.sailor, { depth: true, marks: true, wind: true, services: false });
   assert.deepEqual(m.ux.bar, ['birthplaces', 'anchorages', 'races']);
 });
 
@@ -72,7 +72,12 @@ test('a toggle turned off in Sail stays off through Tessie\'s lens and in storag
   m.ux.setLens('tessie'); m.ux.setLens('boat');
   assert.equal(m.ux.sailor.wind, false, 'still off');
   assert.equal(m.ux.sailor.marks, true);
-  assert.deepEqual(readSailorRows(m.storage), { depth: true, marks: true, wind: false });
+  m.button('services').click();
+  m.ux.setLens('tessie');
+  assert.equal(m.ux.sailor.services, false, 'Tessie\'s lens draws no Services');
+  m.ux.setLens('boat');
+  assert.equal(m.ux.sailor.services, true, 'Services turned on in Sail comes back on');
+  assert.deepEqual(readSailorRows(m.storage), { depth: true, marks: true, wind: false, services: true });
 });
 
 test('the chips and toggles come from the table: every layer shows in at least one lens, and a choice opens a card only where the table says', () => {

@@ -49,24 +49,27 @@ export async function packMoored(I = null) {
   return { json, text: JSON.stringify(json).replace(/\],\[/g, '],\n['), boats };
 }
 
-// The cost bound (the busy dusk plan): the moored triangles submitted at each start pose (before the frustum's culling: the near mesh inside LOD_M,
-// the far mesh to the draw distance, balls included), never above today's (the plan of 2026-12-03, before the thinning: 146's § 1 table).
+// The cost bound (the busy dusk plan): the moored triangles submitted at each start pose (before the frustum's culling: each boat at her
+// level, render/mooredCraftMesh.js levelFor, the runabouts' L0 only for the nearest few, capL0; balls included), never above the
+// fleet's count before the busy dusk's thinning, with its old two-level meshes.
 export const TODAY_START_TRIS = Object.freeze({ fannette: 0, narrows: 0, 'ski-run': 23872, harbour: 84424, 'zephyr-cove': 99263, 'tahoe-city': 62238, 'sand-harbor': 0 });
 export async function startTriangles(rows) {
-  const { buildMooredMeshes, LOD_M } = await import('../v2/render/mooredCraftMesh.js');
+  const { buildMooredMeshes, levelsOf, levelFor, capL0, RUNABOUT_KINDS } = await import('../v2/render/mooredCraftMesh.js');
   const { MOORED_DRAW } = await import('../v2/render/mooredCraft.js');
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { listBirthplaces } = await import('../v2/sim/birthplace.js');
-  const { runs } = buildMooredMeshes(), out = {};
+  const { runs } = buildMooredMeshes(), out = {}, tri = (r, lv) => runs[`${r.kind}-${levelsOf(r.kind)[lv]}`].count / 3;
   for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) {
-    const p = b.berth ? [b.berth.x, b.berth.z] : [b.x, b.z], band = { b60: 0, b300: 0, b1200: 0, b3500: 0 };
+    const p = b.berth ? [b.berth.x, b.berth.z] : [b.x, b.z], band = { b60: 0, b300: 0, b1200: 0, b3500: 0 }, d = new Float64Array(rows.length), want0 = [];
     let tris = 0, balls = 0;
-    for (const r of rows) {
-      const d = Math.hypot(r.x - p[0], r.z - p[1]); if (d > MOORED_DRAW.full) continue;
-      tris += runs[`${r.kind}-${d < LOD_M ? 'near' : 'far'}`].count / 3;
-      if (r.kind === 'ball') { balls++; continue; }
-      band[d <= 60 ? 'b60' : d <= 300 ? 'b300' : d <= 1200 ? 'b1200' : 'b3500']++;
-    }
+    rows.forEach((r, i) => {
+      d[i] = Math.hypot(r.x - p[0], r.z - p[1]); if (d[i] > MOORED_DRAW.full) return;
+      const lv = levelFor(r.kind, d[i]);
+      if (RUNABOUT_KINDS.includes(r.kind) && lv === 0) want0.push(i); else tris += tri(r, lv);
+      if (r.kind === 'ball') { balls++; return; }
+      band[d[i] <= 60 ? 'b60' : d[i] <= 300 ? 'b300' : d[i] <= 1200 ? 'b1200' : 'b3500']++;
+    });
+    const keep = capL0(want0, d); want0.forEach((i, k) => { tris += tri(rows[i], k < keep ? 0 : 1); });
     out[b.id] = { tris: Math.round(tris), balls, ...band };
   }
   return out;

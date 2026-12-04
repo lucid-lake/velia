@@ -193,10 +193,16 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   const cap = () => streakCap(tier());
   const grid = createWindGrid({ windAt: windAt ? (x, z) => windAt(x, z) : null, water, tone, now });
   const field = createStreakField({ seed, cap: STREAK.caps.full });
-  const ms = [], gridMs = [], st = { frames: 0, loops: 0, drawn: 0, maxDrawn: 0, stills: 0, stillSlices: 0, masked: 0 };
+  const ms = [], gridMs = [], st = { frames: 0, loops: 0, drawn: 0, maxDrawn: 0, stills: 0, stillSlices: 0, masked: 0, sleeps: 0 };
   let h = 0, running = false, last = 0, sinceRefresh = 1e9, size = '', g2 = null;
   let sh = 0, stillKey = '', stillDone = false;   // reduced motion: the frame asked for the next slice, the view the still field is for, whether its grid is whole
   const push = (a, v, nmax = 120) => { a.push(v); if (a.length > nmax) a.shift(); };
+  // the view and the wind at its middle and two corners (to 0.01 m/s): unchanged, the last grid still holds and is not sampled again
+  let lastGrid = '';
+  const gridKey = (v) => {
+    const hw = (v.w / 2) * v.mpp, hh = (v.h / 2) * v.mpp, at = (x, z) => { const w = windAt(x, z); return w ? `${w.vx.toFixed(2)},${w.vz.toFixed(2)}` : '-'; };
+    return `${v.cx}|${v.cz}|${v.mpp}|${v.w}|${v.h}|${at(v.cx, v.cz)}|${at(v.cx - hw, v.cz - hh)}|${at(v.cx + hw, v.cz + hh)}`;
+  };
   const want = () => !!cv && !!windAt && !!ready() && !!on() && !!open();
   function fit(v) {
     const d = Math.min(2, dpr()), w = Math.round(v.w * d), hh = Math.round(v.h * d), key = `${w}x${hh}`;
@@ -236,7 +242,11 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     if (t - last < gap - 3) { h = raf(frame); return; }
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 30; last = t;
     sinceRefresh += dt;
-    if (!grid.refreshing && (!grid.ready || sinceRefresh >= STREAK.refreshS)) { grid.refresh(v); sinceRefresh = 0; }
+    if (!grid.refreshing && (!grid.ready || sinceRefresh >= STREAK.refreshS)) {   // the grid sleeps while the view and the wind are still
+      sinceRefresh = 0;
+      const k = gridKey(v);
+      if (k !== lastGrid || !grid.ready) { lastGrid = k; grid.refresh(v); } else st.sleeps++;
+    }
     const g0 = now(); if (grid.step(STREAK.sliceMs)) push(gridMs, now() - g0);
     if (grid.usable) {
       field.resize(streakTarget(cap(), v.w, v.h, grid.waterFrac()), v, grid, water);
@@ -287,7 +297,7 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     get running() { return running; },
     canvas: cv,
     field, grid,
-    stats: () => ({ running, cap: cap(), count: field.count, drawn: st.drawn, maxDrawn: st.maxDrawn, frames: st.frames, loops: st.loops, stills: st.stills, stillSlices: st.stillSlices, masked: st.masked,
+    stats: () => ({ running, cap: cap(), count: field.count, drawn: st.drawn, maxDrawn: st.maxDrawn, frames: st.frames, loops: st.loops, sleeps: st.sleeps, stills: st.stills, stillSlices: st.stillSlices, masked: st.masked,
       streakMs: { last: +(ms.at(-1) ?? 0).toFixed(2), max: +Math.max(0, ...ms).toFixed(2), mean: +(ms.reduce((p, x) => p + x, 0) / Math.max(1, ms.length)).toFixed(3) },
       windSampleMs: { max: +Math.max(0, ...gridMs).toFixed(2), mean: +(gridMs.reduce((p, x) => p + x, 0) / Math.max(1, gridMs.length)).toFixed(3) }, grid: grid.stats() }),
     destroy() { if (h) caf(h); stopStill(); h = 0; running = false; cv?.remove(); },

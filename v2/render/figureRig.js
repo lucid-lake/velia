@@ -1,6 +1,6 @@
 // A person on any craft, posed from a few target joints (the kayakers' own figure: the UBC paddler baked in render/kayak/asset.js, drawn on
 // the kayaks' skin pipeline). The kayak strokes are baked clips; a paddleboarder standing, a runabout's skipper at the wheel or a jet
-// ski's rider on the bars are not, so their bones are set here from the craft's own pose (v2/sim/supPose.js, render/smallCraftMesh.js):
+// ski's rider on the bars are not, so their bones are set here from the craft's own pose (v2/sim/supPose.js, render/runaboutMesh.js HELM, render/smallCraftMesh.js JET):
 // the torso a rigid frame (the hips' place, the spine's up, the shoulders' across), each arm and leg a two-bone chain solved on the
 // figure's own bone lengths toward the hand's and the ankle's targets (the elbow and the knee toward their poles), the feet flat on
 // the deck, the head held nearer level than the spine, the fingers in the baked grip (each finger's turn about the hand from the

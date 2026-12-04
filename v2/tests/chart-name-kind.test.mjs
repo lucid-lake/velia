@@ -19,7 +19,7 @@ const boxOf = (L) => { const x0 = L.align === 'left' ? L.x : L.align === 'right'
 
 function layout(w, h, left, mpp0 = null) {
   const ins = { left, right: 0, top: 0, bottom: 0 }, mpp = mpp0 ?? zoomRange(w, h, 'menu', undefined, ins).max;
-  const c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size: 'menu', insets: ins, hold: true }), v = chartView({ ...c, w, h }), q = [0, 0];
+  const c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size: 'menu', insets: ins }), v = chartView({ ...c, w, h }), q = [0, 0];
   const rows = pins.map((p) => ({ id: `bp-${p.id}`, kind: 'birthplace', x: p.x, z: p.z, name: p.name, place: p.place ?? '' }));
   const keep = pins.map((p) => { v.toPx(p.x, p.z, q); return [q[0] - 8, q[1] - 8, q[0] + 8, q[1] + 8]; });
   const names = [...namesFor(pins), ...placeLabels(rows, mpp, () => 8), ...resortLabels(PISTE_BAKE, mpp, { box: FULL, fs: FS })];
@@ -61,7 +61,7 @@ import { pinSpots, shortName } from '../ui/chart/chartModel.js';
 test('default zoom: no navy name sits on water; Lakeside Marina keeps its whole name', () => {
   const w = 1280, h = 800, left = 300, mpp = 18, ins = { left, right: 0, top: 0, bottom: 0 };
   const ski = pins.find((p) => /ski/i.test(p.id)), fan = pins.find((p) => /fannette/i.test(p.id));
-  const c = clampView({ cx: (ski.x + fan.x) / 2 + 300, cz: (ski.z + fan.z) / 2 - 600, mpp }, { w, h, size: 'menu', insets: ins, hold: true }), v = chartView({ ...c, w, h }), q = [0, 0];
+  const c = clampView({ cx: (ski.x + fan.x) / 2 + 300, cz: (ski.z + fan.z) / 2 - 600, mpp }, { w, h, size: 'menu', insets: ins }), v = chartView({ ...c, w, h }), q = [0, 0];
   const starts = pins.map((p) => ({ id: `n-bp-${p.id}`, text: p.name, x: p.x, z: p.z, cls: 'A', pri: -1.5, kind: 'land', must: true, short: shortName(p.name), dx: 13, dy: 0, align: 'left', altPx: pinSpots(13, 25) }));
   const keep = pins.map((p) => { v.toPx(p.x, p.z, q); return [q[0] - 10, q[1] - 10, q[0] + 10, q[1] + 10]; });
   const lay = layoutLabels([...namesFor(pins), ...starts], (x, z, o) => v.toPx(x, z, o), measure, { w, h, left, mpp, keep, cx: c.cx, cz: c.cz, clear: onLand(heightAt, v) });

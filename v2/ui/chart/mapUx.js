@@ -134,7 +134,7 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
 const CSS = `
 .lkc .lkc-rd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 /* the layers switch: a column of round buttons in the + / − buttons' family (32 px, 44 on a finger; their ring, glass and shadow), 8 px
-   apart: Starts · Anchorages (a choice: one lit at most, amber fill and navy ink), then Depth · Marks · Wind (toggles: an amber ring when
+   apart: Starts · Anchorages (a choice: one lit at most, amber fill and navy ink), then Depth · Marks · Wind · Services (toggles: an amber pip when
    on, the icon at rest when off). Each button is its icon (layerIcons.js); its name and state sit in the label to its left (.lkc-tip). The
    colours follow what is under each button (liveChart.js tintCtl: .lkc-ctl button[data-under]) */
 .lkc .lkc-lsw,.lkc .lkc-lsw .lkc-tg{display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -168,7 +168,7 @@ const CSS = `
 .lkc .lkc-tip i[data-lit]{color:#F7C060}
 @media (prefers-reduced-motion:reduce){.lkc .lkc-tip{transition:none}}
 `;
-// the chart's own sailor layers (sailor.js): the table's toggles (Depth, Marks, Wind), under the choices
+// the chart's own sailor layers (sailor.js): the table's toggles (Depth, Marks, Wind, Services), under the choices
 const TOGGLES = LAYERS.filter((l) => l.kind === 'toggle');
 export const SAILOR_KEY = 'lakeshore.chartLayers';
 // the remembered rows (storage may throw or hold rubbish: the defaults)
@@ -179,7 +179,7 @@ export function readSailorRows(storage) {
 }
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
-//   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n), legendMark(g, id, x, y) }
+//   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
 export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sailor = true, storage = undefined } = {}) {
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -188,7 +188,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   let only = null;   // null: the normal view; else the one choice's id (a layer alone); n: how many times it was tapped in a row (the nearest, the next nearest)
   let n = 0;
   // ---- the layers: a column of round buttons over + and − (desktop and phone alike), the lens's two choices then the toggles
-  // Depth · Marks · Wind, each its icon; the name and state in a label beside it (hover, keyboard focus, a tap's flash); no bar, no popover ----
+  // Depth · Marks · Wind · Services, each its icon; the name and state in a label beside it (hover, keyboard focus, a tap's flash); no bar, no popover ----
   let sw = null, tgBox = null, tip = null, tipFor = null, tipTimer = 0, lastPtr = 'mouse';
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
   const cur = readSailorRows(store), tg = new Map();   // cur: the toggles now, by id (one object, never replaced)
@@ -225,7 +225,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (tipFor) tipText(tipFor);
   }
   // the toggle rows keep to what fits: a small map box (the phone card, 230 px tall) has room for the two choices and + / − first, so rows
-  // leave from the bottom (Wind, then Marks, then Depth) until the column fits (their layers keep drawing as set); the full-screen map has room for all
+  // leave from the bottom (Services, Wind, Marks, then Depth) until the column fits (their layers keep drawing as set); the full-screen map has room for all
   function fit() {
     if (!tgBox || !ctx.ctl) return;
     for (const b of tg.values()) b.removeAttribute('data-nofit');
@@ -366,7 +366,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // the chart's filter: false hides a point (and its name)
     visible: (row) => !only || layerOf(row.kind, active) === only,
     picked: (row) => !!only && layerOf(row.kind, active) === only,   // its chip is on: every one of its kind shows at any zoom
-    // the sailor rows (Depth, Marks, Wind): null when the switch has none (?chartlayers=0); a row the lens does not show is off
+    // the sailor rows (Depth, Marks, Wind, Services): null when the switch has none (?chartlayers=0); a row the lens does not show is off
     get sailor() { return sailor ? Object.fromEntries(TOGGLES.map((l) => [l.id, cur[l.id] && inLens(l.id)])) : null; },
     setSailor(id, on) { if (id in cur && cur[id] !== !!on) toggle(id); },
     wakeOn: () => !!wake,   // no chip: the wake is always drawn

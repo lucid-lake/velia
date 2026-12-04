@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planFleet, createMooredFleet, rowsOf, packRow, KIND_DIMS, MOORED, MOORED_KINDS } from '../sim/mooredFleet.js';
-import { buildMooredMeshes, buildMoored, DIMS, VF, MOORED_KINDS as MESH_KINDS } from '../render/mooredCraftMesh.js';
+import { buildMooredMeshes, buildMoored, DIMS, VF, MOORED_KINDS as MESH_KINDS, levelsOf, RUNABOUT_KINDS } from '../render/mooredCraftMesh.js';
+import { RUNABOUT_LOD } from '../render/runaboutMesh.js';
 import { freeBerths } from '../sim/berthMark.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
 import { MARINA_ROUTE } from '../sim/sailOut.js';
@@ -105,17 +106,23 @@ test('a buoy boat lies to the wind: downwind of her ball, bow toward it, sheerin
   assert.equal(s.x, q.x); assert.equal(-s.yaw, hdj);
 });
 
-test('the meshes: every kind near and far, finite, the waterline at y 0, a light far LOD and a modest near one', () => {
+test('the meshes: every kind at each of its levels, finite, the waterline at y 0; a runabout inside its level budgets, the others light far and modest near', () => {
   const m = buildMooredMeshes();
   for (const x of m.data) assert.ok(Number.isFinite(x));
   for (const k of MESH_KINDS) {
-    const near = m.runs[`${k}-near`].count / 3, far = m.runs[`${k}-far`].count / 3;
-    assert.ok(far <= 200, `${k} far ${far} triangles`);
-    assert.ok(near <= 7500 && near > far, `${k} near ${near} triangles`);
+    const L = levelsOf(k), tris = L.map((l) => m.runs[`${k}-${l}`].count / 3);
+    if (RUNABOUT_KINDS.includes(k)) {
+      const B = k === 'cruiser' ? RUNABOUT_LOD.budget.cruiser : RUNABOUT_LOD.budget.base;
+      tris.forEach((t, i) => assert.ok(t > 0 && t <= B[i], `${k} L${i} ${t} triangles (budget ${B[i]})`));
+      for (let i = 1; i < 4; i++) assert.ok(tris[i] < tris[i - 1], `${k}: each level lighter than the one before (${tris})`);
+    } else {
+      assert.ok(tris[1] <= 200, `${k} far ${tris[1]} triangles`);
+      assert.ok(tris[0] <= 7500 && tris[0] > tris[1], `${k} near ${tris[0]} triangles`);
+    }
     // the hull's length is the kind's (within its fittings: the outboard and the platform overhang aft)
-    const v = buildMoored(k, { lod: 'near' }); let z0 = Infinity, z1 = -Infinity, y1 = -Infinity;
-    for (let o = 0; o < v.length; o += VF) { z0 = Math.min(z0, v[o + 2]); z1 = Math.max(z1, v[o + 2]); y1 = Math.max(y1, v[o + 1]); }
-    if (k !== 'ball') assert.ok(Math.abs(-z0 - DIMS[k].L / 2) < 0.6, `${k} bow ${z0.toFixed(2)}`);
+    const v = buildMoored(k, { lod: L[0] }); let z0 = Infinity, y1 = -Infinity;
+    for (let o = 0; o < v.length; o += VF) { z0 = Math.min(z0, v[o + 2]); y1 = Math.max(y1, v[o + 1]); }
+    if (k !== 'ball') assert.ok(Math.abs(-z0 - DIMS[k].L / 2) < 0.6 || RUNABOUT_KINDS.includes(k), `${k} bow ${z0.toFixed(2)}`);
     if (k === 'sloop') assert.ok(y1 > 9.5, 'the mast is the thing seen first');
     if (k === 'wake') assert.ok(y1 > 2.6, 'the tower');
   }

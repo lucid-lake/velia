@@ -86,8 +86,8 @@ test('the bar\'s chips follow the lens; Races joins only Sail\'s, in Regatta', (
   assert.deepEqual(barLayers('boat', true).map((l) => l.id), ['birthplaces', 'anchorages', 'races']);
   assert.deepEqual(barLayers('boat', false).map((l) => l.id), ['birthplaces', 'anchorages']);
   assert.deepEqual(barLayers('tessie', true).map((l) => l.id), ['dive', 'seen']);
-  assert.deepEqual(layersFor('tessie').map((l) => l.id), ['dive', 'seen', 'depth'], 'Tessie hides Marks and Wind');
-  assert.deepEqual(layersFor('boat').map((l) => l.id), ['birthplaces', 'anchorages', 'depth', 'marks', 'wind']);
+  assert.deepEqual(layersFor('tessie').map((l) => l.id), ['dive', 'seen', 'depth'], 'Tessie hides Marks, Wind and Services');
+  assert.deepEqual(layersFor('boat').map((l) => l.id), ['birthplaces', 'anchorages', 'depth', 'marks', 'wind', 'services']);
   assert.equal(layerOf('seen', barLayers('tessie')), null, 'a sighting is no point kind');
   assert.equal(layerOf('anchorage', barLayers('tessie')), null);
   assert.equal(layerOf('anchorage'), 'anchorages');

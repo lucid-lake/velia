@@ -202,3 +202,15 @@ test('hidden moments keep the state: loading, the first card, a page over the la
   hid = true; help.update(); assert.ok(help.tab.classList.contains('gone'));
   hid = false; help.update(); assert.ok(!help.tab.classList.contains('gone')); assert.equal(help.isOpen, false, 'still closed');
 });
+
+test('the toggle button sits above the plate at its top-right: its gap is 6 to 8 px, both flush to the screen right edge, both glass with a solid fallback', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ui/keyHelp.js', import.meta.url), 'utf8');
+  assert.ok(HELP.tab.gap >= 6 && HELP.tab.gap <= 8, 'a small even gap');
+  assert.equal(HELP.tab.w, HELP.tab.h, 'a small square button');
+  assert.equal((src.match(/right:0;top:/g) ?? []).length, 2, "the plate and the button are flush to the screen's right edge");
+  assert.ok(/padding:\$\{HELP\.pad\}px var\(--lk-mx\) \$\{HELP\.pad\}px 16px/.test(src), "the caps keep the old legend's right inset through the plate's right padding");
+  assert.equal((src.match(/border-right:0;border-radius:/g) ?? []).length, 2, 'right side square, left corners rounded, on both');
+  assert.ok(/button\.lk-help-tab\{[^}]*top:calc\(var\(--lk-help-top\) - /.test(src), 'the button hangs above the plate top');
+  assert.equal((src.match(/backdrop-filter:var\(--lk-help-blur\)/g) ?? []).length, 4, 'both glass, prefixed too');
+  assert.ok(/@supports not \(\(backdrop-filter/.test(src), 'a solid fallback');
+});

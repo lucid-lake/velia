@@ -158,6 +158,10 @@ test('the throttle stops by state at N, never by a timer', () => {
   // 4. in gear (motoring or motor-sailing): never
   assert.equal(at({ lever: 0.3, drawing: true }), null); assert.equal(at({ lever: -0.35, held: true }), null);
   assert.equal(at({ engineOn: false, drawing: true }), null, 'an engine already off');
+  // v2 (any): the engine follows the lever, so at N it stops whatever the sails do, after the settle time only
+  assert.equal(at({ any: true }), 'neutral'); assert.equal(at({ any: true, drawing: true }), 'sails'); assert.equal(at({ any: true, held: true }), 'held');
+  assert.equal(autoStop({ engineOn: true, lever: 0, atNeutralS: S - 0.1, any: true }), null, 'a quick pass through N: stays on');
+  assert.equal(at({ any: true, lever: 0.3 }), null, 'in gear: never');
   // the sails "drawing": up (furl under 0.2) and full; hoisting (furled, or luffing head to wind) is not
   assert.equal(sailsDrawing({ furl: 0, mainFill: 0.9 }), true);
   assert.equal(sailsDrawing({ furl: 0, jibFill: 0.8, mainFill: 0.2 }), true);

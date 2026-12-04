@@ -7,8 +7,9 @@
 // M3: the sloop (v1's physics on src/sim, v2/sim/boat.js) floats on the readback surface and sails on the shared wind
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
-import { createDevice, showNoGpu } from './engine/device.js';
-import { track, sessionProps, displayOf, trackStartFail } from './ui/metrics.js';
+import { createDevice } from './engine/device.js';
+import { fail, startStage } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
+import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
@@ -227,8 +228,19 @@ async function boot() {
   hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
   let frames = null;   // the frame loop's guard (set at the end of start); the device's onLost stops it, so it is declared before the device
-  const gpu = await createDevice({ canvas, timing: P.timing, errors, onLost: (info) => { if (!hook.ready) showError(`device lost at load: ${info?.message ?? info?.reason ?? ''}`); else { track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' }); if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`); } } });   // the phone pass: a device lost before the first frame shows the card; after it, the loop stops on the 'failed' card (frames below)
-  if (!gpu) { trackStartFail(errors.at(-1)); diag.setInfo(() => ({ why: 'no WebGPU: the card links the current Velia', crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio })); window.__veliaLoading?.dispose?.(); return; }   // counted; the card links the WebGL Velia
+  // a device lost before the first frame fails the start; after it, gpu_lost is counted and the loop stops on the failed card
+  // (frames below); 'destroyed' is the page's own destroy and stops nothing
+  const onLost = (info) => {
+    if (!hook.ready) { fail({ stage: startStage(), kind: 'error', err: `device lost at load: ${info?.message ?? info?.reason ?? ''}` }); return; }
+    track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' });
+    if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`);
+  };
+  const dev = await createDevice({ canvas, timing: P.timing, errors, onLost });
+  if (!dev.ok) {   // the gate passed, so this browser has WebGPU: the failed card, counted
+    diag.setInfo(() => ({ why: dev.why, crash: crash?.line(), ua: navigator.userAgent, dpr: devicePixelRatio }));
+    fail({ stage: startStage(), kind: 'error', err: dev.why }); return;
+  }
+  const gpu = dev.gpu;
   gpuRef = gpu;
   lmEnd('device'); lmFact('gpu', gpu.info);
   const signals = readSignals({ adapterInfo: gpu.info, fallback: gpu.info.fallback, ua: navigator.userAgent, platform: navigator.platform ?? '', touch: navigator.maxTouchPoints ?? 0,
@@ -513,7 +525,8 @@ async function boot() {
   tshadow.addCaster(harbourR.shadowCaster);
   // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
   // they ride the drawn water, the buoy boats lie to the wind
-  const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns') }));
+  const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
+    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's shade on the bed
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
@@ -728,6 +741,7 @@ async function boot() {
     if ((race || raceProps?.active || raceProps?.stats.lake) && PG.regatta) raceProps?.draw(pass, c); // Regatta: the committee boat, the pin, the marks, the computer boats (opaque, before the water); U15: Sail's practice marks
     plugins.run('scene.solid3', pass, c, S);                 // the glass boat: the pontoon, the kayaks' rims and seats, her paddlers (opaque, before the water)
     if (L.water) water.draw(pass, c, terrain.heightsBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
+    if (L.water && L.towns && !regatta?.on && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
     plugins.run('scene.water', pass, c, S);                  // birds: the low birds' soft shadows on the water; the glass boat's mirror in the surface (its Fresnel share: Tessie's way)
     if (boatR && L.boat && L.water && B && !uw) boatR.drawMirror(pass, c, { eye, helm: Math.hypot(eye[0] - B.state.x, eye[2] - B.state.z) < 7 });
     plugins.run('scene.mirror', pass, c, S);   // the kayakers' mirrors, then Tessie's (and the mist of her big splashes)   // the boats' mirrors: the player (her sails only from on board), the near rivals and the lake's boats
@@ -799,7 +813,7 @@ async function boot() {
     if (flags.compileOnly) compiled(false);   // ?compileOnly=1: the CI shader check reads the failure
     diag.setInfo(() => ({ why: f ? `pipeline "${f.name}" failed` : 'the pipelines failed', pipeline: f, mem: memNow(), crash: crash?.line(), ua: navigator.userAgent, adapter: gpu.info, dpr: devicePixelRatio, level: Q.level, levelName: LEVELS[Q.level].name }));
     crash?.beat(true);
-    showError(f ? `pipeline "${f.name}": ${f.message}` : String(e.message ?? e)); return;
+    fail({ stage: startStage(), kind: 'error', err: f ? `pipeline "${f.name}": ${f.message}` : e }); return;
   }
   if (flags.compileOnly) { compiled(!reg.failure && reg.late === 0); return; }   // ?compileOnly=1: the CI shader check stops here, before the first frame
   loadStage('pipelines');
@@ -2267,20 +2281,11 @@ async function boot() {
     try { wind = windField.level ?? null; } catch { /* none */ }
     sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go: null, hour, weather, wind, as: null }));
   };
-  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why) => {
+  frames = guardFrames({ frame, schedule: (f) => requestAnimationFrame(f), errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
-    try { saveResume(); } catch { /* no session storage: the reload starts fresh */ }
-    showNoGpu(why, 'failed');
-    window.__veliaLoading?.dispose?.();
+    fail({ stage: 'frame', kind, err: why, save: saveResume });   // 'frame' (throwing frames) or 'lost': the failed card, the voyage saved
   } });
   requestAnimationFrame(frames.tick);
 }
 
-function showError(msg, err = msg) {
-  trackStartFail(err);   // first, while the stage is still open: load_fail with that stage, the error and the gate's probe (ui/metrics.js)
-  lmPoint('fail');
-  showNoGpu(msg, 'failed');   // the phone pass: the card says v2 could not start (not "no WebGPU"); the diag panel has the full message
-  window.__veliaLoading?.dispose?.();   // front door: the loading card steps aside for the plain card
-}
-
-boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); showError(String(e?.message ?? e), e); });
+boot().catch((e) => { errors.push(String(e?.stack ?? e)); console.error(e); fail({ stage: startStage(), kind: 'error', err: e }); });   // the stage still open, the error itself

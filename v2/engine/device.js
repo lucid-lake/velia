@@ -1,11 +1,11 @@
-// The adapter and device. v2 is WebGPU only: without it the page shows the launch gate (#nogpu in v2/index.html, with
-// the link to the classic Velia) and stops; nothing else runs. The gate (v2/start.js, engine/gpuCheck.js) asks
-// for the adapter before main.js loads and hands it over here (globalThis.__veliaGate), so the page asks once. Features asked for only when present: timestamp-query
-// (the GPU timer, when the page wants timing). The device's loss is reported, never hidden.
-//   const gpu = await createDevice({ canvas, timing, errors });   null when the browser cannot draw
-//   gpu.device, gpu.adapter, gpu.format, gpu.context, gpu.hasTimestamps, gpu.info
+// The adapter and device. v2 is WebGPU only. The gate (v2/start.js, engine/gpuCheck.js) asks for the adapter before main.js
+// loads and hands it over here (globalThis.__veliaGate), so the page asks once. Features asked for only when present:
+// timestamp-query (the GPU timer, when the page wants timing). The device's loss is reported, never hidden. It draws no UI: a
+// failure comes back as its reason, and the caller sends it down the one failure path (engine/bootFail.js fail).
+//   const r = await createDevice({ canvas, timing, errors });   { ok: false, why } when the browser cannot draw
+//   r.gpu.device, r.gpu.adapter, r.gpu.format, r.gpu.context, r.gpu.hasTimestamps, r.gpu.info
 export async function createDevice({ canvas, timing = false, errors = [], onLost = null } = {}) {
-  const fail = (why) => { errors.push(`webgpu: ${why}`); showNoGpu(why); return null; };
+  const fail = (why) => { errors.push(`webgpu: ${why}`); return { ok: false, why }; };
   if (!('gpu' in navigator)) return fail('navigator.gpu is missing (no WebGPU in this browser)');
   let adapter = null;
   const gate = globalThis.__veliaGate; if (gate) delete globalThis.__veliaGate;   // the gate's adapter, used once (an adapter makes one device)
@@ -23,30 +23,8 @@ export async function createDevice({ canvas, timing = false, errors = [], onLost
   const format = navigator.gpu.getPreferredCanvasFormat();
   const info = adapter.info ?? {};
   const fallback = !!(adapter.isFallbackAdapter ?? info.isFallbackAdapter);
-  return { adapter, device, context, format, hasTimestamps, mem, info: { vendor: info.vendor ?? '', architecture: info.architecture ?? '', description: info.description ?? '', fallback } };
-}
-
-// The launch gate's page (#nogpu in v2/index.html): navy, cream, the front door's type, the link to the classic
-// Velia (/classic/: v1, which runs on WebGL2), chosen by the visitor (no automatic fallback: BACKLOG-v2's binding ruling).
-// Never a black screen: 'nogpu' when the browser or device has no WebGPU (no API, no adapter, no answer), 'failed' when it has
-// but v2 could not start (a pipeline Safari refused, a device lost at load); `why` is the small print (the diag panel has more).
-export const CLASSIC_URL = '/classic/';
-export const GATE_TEXT = Object.freeze({
-  nogpu: Object.freeze({ head: 'This browser can’t draw the lake', msg: 'Velia draws the lake with WebGPU, the web’s new graphics engine. This browser doesn’t have it yet.' }),
-  failed: Object.freeze({ head: 'Velia couldn’t start here', msg: 'Velia could not start its graphics on this device. The classic version may run better.' }),
-});
-export function showNoGpu(why, kind = 'nogpu') {
-  const el = typeof document !== 'undefined' ? document.getElementById('nogpu') : null;
-  const t = GATE_TEXT[kind] ?? GATE_TEXT.nogpu;
-  if (el) {
-    el.hidden = false; el.dataset.kind = GATE_TEXT[kind] ? kind : 'nogpu';
-    const w = el.querySelector('[data-why]'); if (w) w.textContent = String(why ?? '').split('\n')[0].slice(0, 200);
-    const h = el.querySelector('[data-head]'); if (h) h.textContent = t.head;
-    const m = el.querySelector('[data-msg]'); if (m) m.textContent = t.msg;
-    const a = el.querySelector('[data-classic]'); if (a) a.setAttribute('href', CLASSIC_URL);
-  }
-  document?.getElementById?.('veil')?.remove();
-  if (typeof document !== 'undefined' && kind !== 'failed') document.title = 'Velia · needs a WebGPU browser';
+  const facts = { vendor: info.vendor ?? '', architecture: info.architecture ?? '', description: info.description ?? '', fallback };
+  return { ok: true, gpu: { adapter, device, context, format, hasTimestamps, mem, info: facts } };
 }
 
 // The GPU memory v2 asked for: every createBuffer's size and every createTexture's texels × bytes × samples (+ ⅓ with

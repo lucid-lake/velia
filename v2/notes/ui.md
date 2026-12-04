@@ -529,17 +529,24 @@ hit; the phone card lists it in the ⋯ menu between Support Velia and About (44
 dot: ui/phoneCard.js). Help › About adds "Velia is open source (MIT)." and the repo's address under the studio line (ui/aboutPage.js).
 Tests: v2/tests/source-link.test.mjs; the panel's foot in pages/mapCard.page.mjs.
 
-## The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs)
+## The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/bootFail.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs)
 
 Once this merges, v2 is the public Velia (velia.lucidlakelabs.com) and v1, frozen, is the classic page at `/classic/`.
 Screens for the owner: `renders/launch-gate/` (desktop 1280 × 720 and phone 390 × 844 upright).
 
 **The WebGPU check.** `index.html` loads v1's loading screen, then `start.js` (not `main.js`). `start.js` runs
-`engine/gpuCheck.js checkGpu`: `navigator.gpu`, then `requestAdapter` (the device's options) against a 5 s timeout. A pass hands
+`engine/gpuCheck.js checkGpu`: `navigator.gpu`, then `requestAdapter` (the device's options). A slow answer is still waiting, not
+"no WebGPU": at 5 s (`GATE_SLOW_MS`) the loading caption says "Your browser · starting graphics" and the gate keeps waiting; it
+gives up only at 30 s (`GATE_GIVE_UP_MS`). A pass hands
 the adapter to `main.js` (`globalThis.__veliaGate`, read once by `device.js`) and imports it; `main.js` is a lazy chunk now
 (323 kB gzip), so a browser without WebGPU fetches only the page and the loading screen's JS (17.7 + 19.3 kB gzip), never the
-engine or an asset. No API, no adapter, a throw or the timeout show the page as "nogpu"; a device lost at load, a
-`requestDevice` throw or a refused pipeline show it as "failed" (`device.js GATE_TEXT`). The page (`#nogpu`): the golden still
+engine or an asset. **One failure path** (`engine/bootFail.js fail({ stage, kind, err })`): one table (`FAIL_KINDS`) maps each kind
+to its card, its `load_fail` (stage, why, err, the gate's probe) and its resume rule; the gate, the engine's chunk, the card's UI
+chunks, the device, the boot and the frame loop all call it, and `createDevice` returns a reason and draws nothing. Only no API and
+a null adapter show the page as "nogpu" (counted `unsupported`); a requestAdapter throw, the give-up, a device that fails after the
+gate passed, a refused pipeline, a boot throw and the frame loop's end show it as "failed", with **Reload** above the classic
+link; the frame loop's end (throws, or the device lost after the first frame) saves the pick, mode and hour first, so Reload comes
+back there. A code chunk reloads once, then shows the menu card's Couldn't-load line. The page (`#nogpu`): the golden still
 under a navy veil, the navy card's double rule, VELIA in Jost, "This browser can't draw the lake", one line, **Play the classic
 version** (`/classic/`, a plain link: no redirect), "Or open Velia in" (Chrome or Edge; Chrome on Android 12+; Safari 26 on Mac,
 iPhone, iPad; Firefox 141+ Windows, 147+ Mac; sources) and the reason in small print.
