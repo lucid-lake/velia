@@ -20,13 +20,13 @@ const boats0 = () => {
   return Array.from({ length: D.count }, (_, i) => D.rec(i));
 };
 
-test('Tahoe City\'s boats: the moored fleet on TRPA\'s Tahoe City and Lake Forest buoys (most carry a boat, the rest a ball) and in the marina\'s slips; the marina\'s docks in the place plan; the town\'s parked cars in the tahoecity set, loaded only there', () => {
+test('Tahoe City\'s boats: the moored fleet on TRPA\'s Tahoe City and Lake Forest buoys (40 carry a boat, 40 an empty ball: the busy dusk fleet) and in the marina\'s slips; the marina\'s docks in the place plan; the town\'s parked cars in the tahoecity set, loaded only there', () => {
   const moor = JSON.parse(readFileSync(new URL('data/geo/tahoe-city-moorings.json', ROOT), 'utf8')).points.map(([lat, lon]) => lonLatToWorld(lon, lat));
   assert.ok(moor.length >= 400, `${moor.length} buoys`);
   const fleet = rowsOf(JSON.parse(readFileSync(new URL('v2/assets/towns/moored.json', ROOT), 'utf8'))).filter((r) => r.z < -20000);
   const onBuoys = fleet.filter((r) => r.heading == null), boats = onBuoys.filter((r) => r.kind !== 'ball');
-  assert.ok(onBuoys.length >= 0.85 * moor.length, `${onBuoys.length} rows on ${moor.length} buoys (the rest on dry ground on the level)`);
-  assert.ok(boats.length >= 0.55 * onBuoys.length && boats.length <= 0.8 * onBuoys.length, `${boats.length} boats on ${onBuoys.length} buoys`);
+  assert.ok(onBuoys.length >= 70 && onBuoys.length <= 0.25 * moor.length, `${onBuoys.length} rows on ${moor.length} buoys (the buoys by the start and the marina only)`);
+  assert.ok(boats.length >= 0.4 * onBuoys.length && boats.length <= 0.6 * onBuoys.length, `${boats.length} boats on ${onBuoys.length} buoys (40 boats, 40 empty balls)`);
   const B = TC_MARINA_BOX, inMarina = fleet.filter((r) => r.heading != null && r.x > B[0] && r.x < B[1] && r.z > B[2] && r.z < B[3]);
   assert.ok(inMarina.length >= 60, `${inMarina.length} boats in the marina's slips`);
   const R = boats0();

@@ -174,9 +174,9 @@ test('the broadphase: a tick looks only at the bodies near her hull, and only th
   const F = createMooredFleet(ROWS), MB = createMooredBodies(F);
   MB.post({ x: 11800, z: -875, heading: 0, u: 3, v: 0, yawRate: 0 }, 1 / 60, 0);   // the Ski Run start: open water
   assert.equal(MB.stats.candidates, 0); assert.equal(MB.active, 0);
-  MB.post({ x: 11330, z: 360, heading: 0, u: 3, v: 0, yawRate: 0 }, 1 / 60, 0);    // inside the densest buoy field
+  MB.post({ x: 12717, z: -292, heading: 0, u: 3, v: 0, yawRate: 0 }, 1 / 60, 0);    // inside the densest buoy field (the busy dusk's fleet: the fields by the starts)
   assert.ok(MB.stats.candidates > 0 && MB.stats.candidates < 40, `${MB.stats.candidates} candidates of ${ROWS.length}`);
-  const near = MB.near(11330, 360, 60); assert.ok(near.length > 2 && near.every((e) => Math.hypot(e.x - 11330, e.z - 360) <= 60));
+  const near = MB.near(12717, -292, 60); assert.ok(near.length > 2 && near.every((e) => Math.hypot(e.x - 12717, e.z + 292) <= 60));
 });
 
 test('the traffic keeps clear: a runabout aimed at a moored hull bends round a hull laid on her free course (its keep-clear entry)', () => {
