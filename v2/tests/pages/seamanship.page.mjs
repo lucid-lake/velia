@@ -57,7 +57,16 @@ try {
   // (the first press loads the crew's module: 'looking', then the crew's answer)
   const deep = await page.evaluate(async () => { const V = window.__velia, s = V.boat.sim.phys.state, save = { x: s.x, z: s.z }; Object.assign(s, { x: 250, z: -150, u: 0, v: 0, yawRate: 0 }); const r = V.sea.actions.anchor(); for (let i = 0; i < 100 && !window.__said.length; i++) await new Promise((q) => setTimeout(q, 30)); Object.assign(s, save); return { r, said: window.__said.slice(), d: window.__saidD, hint: V.m4.ui.hint.el?.textContent ?? '' }; });
   check(['deep', 'looking'].includes(deep.r) && deep.said.includes('anchorDeep') && /^Too deep to anchor here \(\d+ m\)\. Try nearer shore: [\d.]+ m \d+ m (ahead|astern|to |off the )/.test(deep.d ?? ''), `too deep: the skipper names a good depth round her (${JSON.stringify(deep)})`);
-  await page.evaluate(() => { window.__said.length = 0; const s = window.__velia.boat.sim.phys.state; s.u = 2.5; });
+  // J under way at a good spot: a charted anchorage with 6–12 m of live water under her and no boat at anchor near (the crew's look
+  // refuses deeper water than 45 m of chain holds at 3 : 1, and other hulls in her swing)
+  const spot = await page.evaluate(() => {
+    const V = window.__velia, H = (x, z) => -V.terrain.field.height(x, z), s = V.boat.sim.phys.state;
+    const a = (V.m4.ui.anchorages ?? []).find((q) => H(q.x, q.z) >= 6 && H(q.x, q.z) <= 12 && Math.hypot(q.x + 420, q.z - 60) > 80 && Math.hypot(q.x - 905, q.z + 1112) > 80);
+    if (a) Object.assign(s, { x: a.x, z: a.z, v: 0, yawRate: 0 });
+    window.__said.length = 0; s.u = 2.5;
+    return a ? { name: a.name, depth: +H(a.x, a.z).toFixed(1) } : null;
+  });
+  check(!!spot, `a good spot to anchor (${JSON.stringify(spot)})`);
   await page.waitForTimeout(100);
   await page.keyboard.press('KeyJ');
   s = await st();
@@ -93,7 +102,7 @@ try {
   await page.keyboard.press('KeyJ');
   check(await until(() => window.__velia.sea.state.anchor.phase === 'stowed', null, 90000), 'J weighs it: hauled in, stowed');
 
-  // ---- the lines: a pier within 15 m; stopped alongside, the MOOR toggle ties up (U does nothing); the hint wants MOOR first ----
+  // ---- the lines: a pier within 15 m; stopped alongside, the MOOR toggle ties up (U does nothing) ----
   const near = await page.evaluate(() => {
     const V = window.__velia, tk = V.sea.tackle, s = V.boat.sim.phys.state, H = (x, z) => V.terrain.field.height(x, z);
     // a pier side with clear water: the hull 0.3–0.9 m off it (no finger or other deck in the way) and ≥ 2.5 m deep under her
@@ -121,10 +130,10 @@ try {
     await page.evaluate(() => window.__placeDock());
     await page.keyboard.press('KeyU'); await page.waitForTimeout(600);
     check(await page.evaluate(() => window.__velia.sea.state.mode !== 'docked'), 'U does nothing: not docked yet');
-    check(await until(() => window.__velia.m4.ui.hints?.wants?.pier === true, null, 5000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates().cue.moor === true), 'stopped alongside: the hint wants MOOR, its lamp glows faintly');
+    check(await page.evaluate(() => window.__velia.m4.ui.cockpitStates().cue.moor === false), 'stopped alongside: no lamp asks for MOOR (it is always pressable)');
     await page.evaluate(() => document.querySelector('.lk-cp .c[data-id=moor]').click());   // the MOOR toggle by a pier: the lines
     check(await until(() => window.__velia.sea.state.mode === 'docked', null, 5000), 'MOOR by the pier: the crew ties up alongside');
-    check(await until(() => { const c = window.__velia.m4.ui.cockpitStates(); return c.toggles.moor === true && c.cue.moor === false; }, null, 3000), 'MOOR lit, its hint cleared (the next frame)');
+    check(await until(() => { const c = window.__velia.m4.ui.cockpitStates(); return c.toggles.moor === true && c.cue.moor === false; }, null, 3000), 'MOOR lit, no glow');
   }
   check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
 } finally {
