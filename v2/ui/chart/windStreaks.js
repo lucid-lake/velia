@@ -173,9 +173,8 @@ export function createStreakField({ seed = 1, cap = STREAK.caps.full } = {}) {
 
 // ---- the overlay: one canvas over the chart's, one loop that runs only while it has something to show ----
 export function createWindStreaks({ el, after = null, view, windAt = null, ready = () => true, water = null, tier = () => 'full', on = () => false, open = () => true, reduced = () => false,
-  now = () => performance.now(), raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), dpr = () => globalThis.devicePixelRatio || 1, ink = [244, 236, 220], seed = 7 } = {}) {
-  const doc = el?.ownerDocument ?? globalThis.document;
-  const cv = doc?.createElement?.('canvas') ?? null;
+  now = () => performance.now(), raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), dpr = () => globalThis.devicePixelRatio || 1, ink = [244, 236, 220], seed = 7, makeCanvas = () => globalThis.document?.createElement?.('canvas') ?? null } = {}) {
+  const cv = makeCanvas();
   if (cv) {
     cv.className = 'lkc-wind'; cv.setAttribute('aria-hidden', 'true'); cv.width = 0; cv.height = 0;
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';

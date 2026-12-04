@@ -103,10 +103,10 @@ test('a cold field is usable on a dozen nodes and sharpens as it fills; a later 
 function rig({ on = true, open = true, reduced = false, tier = 'full' } = {}) {
   const ctx = new Proxy({ strokes: 0 }, { get: (t, k) => (k === 'stroke' ? () => { t.strokes++; } : k in t ? t[k] : () => {}), set: () => true });
   const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
-  const el = { ownerDocument: { createElement: () => cv }, appendChild() {} };
+  const el = { appendChild() {} };
   const q = []; let t = 0;
   const S = { on, open, reduced };
-  const o = createWindStreaks({ el, view: () => ({ ...V }), windAt: () => ({ vx: 4, vz: 1, speed: 4.1 }), tier: () => tier, on: () => S.on, open: () => S.open, reduced: () => S.reduced,
+  const o = createWindStreaks({ el, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: 4, vz: 1, speed: 4.1 }), tier: () => tier, on: () => S.on, open: () => S.open, reduced: () => S.reduced,
     now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
   const run = (n = 1) => { for (let i = 0; i < n; i++) { t += 17; const f = q.shift(); f?.(); } };
   return { o, cv, ctx, q, S, run };
