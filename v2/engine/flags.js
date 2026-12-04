@@ -38,6 +38,7 @@ export const V2_ROWS = Object.freeze([
   str('neartrees', 'the near trees (v2/forest/near.js; src/core/features.js nearTrees): ?neartrees=0 every tree a baked card (a phone\'s and L2-L3\'s), =1 the trees big on the screen as their real meshes (a desktop\'s at L0-L1)'),
   str('teahouse', 'Fannette Island\'s tea house (desktop only: src/core/features.js teaHouse): ?teahouse=0 off (v1\'s simple ruin stays on the summit, as on a phone or a tablet)'),
   str('buildings', 'the lake\'s buildings, the Stateline towers, the gondola and the marina\'s boats (v2/render/buildings.js; src/core/features.js buildings): ?buildings=0 off, =1 on (a phone too)'),
+  on('moored', 'the moored fleet: the slips\' and buoy fields\' boats and balls (v2/render/mooredCraft.js, v2/sim/mooredBodies.js; the cost measurement\'s A/B): ?moored=0 draws, steps and bumps none of them (?kayaks=0, v1\'s row, is the kayakers\' kill switch)'),
   str('anchored', 'boats at anchor in the bay\'s anchorages and on a Boat Camp ball (src/core/features.js anchoredBoats): ?anchored=0 off, =1 on (a phone too)'),
   str('mirrors', 'the boats\' mirrors in the water (src/core/features.js boatMirrors): ?mirrors=0 off, =1 the glass boat\'s (a phone too), =all every boat\'s and kayak\'s (parked)'),
   str('regionkayaks', 'the regions\' own kayakers (v2/living/busyLake.js residentKayaks; src/core/features.js regionKayaks): ?regionkayaks=0 off (v1\'s day kayakers and the staged pairs), =1 on (a phone too)'),
