@@ -5,7 +5,7 @@
 import { NEWS as NEWS_V1, newsMeta } from '../../src/ui/news.js';
 
 export const NEWS_V2 = [
-  { date: '2026-12-03', text: 'An album of the lake: the best views, to keep as wallpapers.', see: 'Open the menu and choose Album.' },
+  { date: '2026-12-03', text: 'A photobook of the lake: the best views, to keep as wallpapers.', see: 'Open the menu and choose Photobook.' },
   { date: '2026-12-02', text: 'A new name: Velia, Lake Tahoe Sim, now on the menu card, the share picture and every page.', see: 'Open the menu and read the top of the card.' },
   { date: '2026-12-02', text: 'Tour helicopters fly the real Emerald Bay and Zephyr Cove tours, and your sailor looks up as one passes. Phones get a simpler one.', see: 'Sail near Emerald Bay or the south shore and listen.' },
   { date: '2026-12-02', text: 'The south shore looks like the real one: low cabins under tall pines, the real marina buildings, the motels and the hotel.', see: 'Start at Ski Run or the marina and look at the shore.' },

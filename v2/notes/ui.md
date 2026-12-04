@@ -40,7 +40,7 @@ untouched, and the game runs on behind Setup exactly as under the Menu (it never
 step aside as in the Menu (`cardUp` in sail.js). Every Setup tab gets the lake: no Setup row needs the map (your wake's Forget clears
 lines the chart draws, seen the next time it opens). Keys and the other Help pages keep the chart. A phone's Setup card
 fills the screen, so the lake stays paused under it (`setupScene` off: no extra frames). No URL flag.
-The Album (`ui/album.js`) opens in Setup's place over the same live lake: it sets `#lk-load[data-over=album]`, which
+The Photobook (`ui/photobook.js`) opens in Setup's place over the same live lake: it sets `#lk-load[data-over=photobook]`, which
 `behind()` treats as Setup's page; the camera frames the boat beside the book's right edge, and the Menu card steps aside until it closes.
 
 **Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):
