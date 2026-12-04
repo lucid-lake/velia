@@ -140,7 +140,8 @@ runabouts and a jet ski; the paddle-wheeler runs the start's region's row, else 
 4 m level, no traffic yet.
 
 **A region's detail loads only on selection (owner, 2026-11-24).** A region's `level` is fetched only when the page starts at
-one of its birthplaces (`?birth=`, the saved pick, a pin on the home card: a pick on another level reloads the page). It fills
+one of its birthplaces (`?birth=`, the saved pick, a pin on the home card: a pick on another level reloads the page; in play, a
+move to a start on another level reloads into it, sailing there in the same mode: `tests/pages/regionMove.page.mjs`). It fills
 the bay's slot (heights, cover, shore distance, photo layer 0) in place of the bay's grids, which are then never fetched; the
 coarser levels stay and its edges blend into them. A start elsewhere fetches none of it; a region with no `level` starts on the
 bay's. No mid-sail swap: sailing into another region keeps the start's level (the hook: `terrain/region.js`).
