@@ -2,8 +2,9 @@
 // free view inside it, and the keys that move the map (v2/ui/chart/edgePan.js createKeyPan, keyPanHandlers).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXTENT, SHEETS, PAPER } from '../ui/chart/ground.js';
-import { clampView, zoomRange, chartView, panBy, SHORE } from '../ui/chart/chartModel.js';
+import { EXTENT, SHEETS, PAPER, FAR, WIDE } from '../ui/chart/ground.js';
+import { FAR_BAKE, WIDE_BAKE } from '../ui/chart/sheetData.js';
+import { clampView, coverBox, zoomRange, chartView, panBy } from '../ui/chart/chartModel.js';
 import { EDGE, createKeyPan, keyPanHandlers } from '../ui/chart/edgePan.js';
 import { birthplaceRows } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
@@ -22,39 +23,34 @@ test('the extent: the whole lake round its shore towns, Heavenly and the airport
   for (const b of birthplaceRows(CURRENT_WATERS)) assert.ok(inBox(b.x, b.z), `${b.id} inside`);
 });
 
-test('the clamp: at every zoom the free view\'s centre reaches every shore and goes no further; a view is never moved to the middle on its own', () => {
-  const B = EXTENT.box, w = 1280, h = 720, insets = { left: 300 };
-  const r = zoomRange(w, h, 'menu', B, insets);
-  assert.ok(Math.abs(r.max - Math.max((B.x1 - B.x0) / (w - 300), (B.z1 - B.z0) / h)) < 1e-9, 'the widest zoom shows the whole box in the free part');
-  const mid = (v, mpp) => v.cx + (((insets.left) / 2) * mpp);   // the free part's centre, world x
-  for (const mpp of [1.4, 6, 20, 40, r.max]) {
-    const at = (cx, cz, dx = 0, dy = 0) => clampView(panBy({ cx, cz, mpp }, dx, dy), { w, h, size: 'menu', insets });
-    const east = at(6000, -2000, -1e6, 0), west = at(6000, -2000, 1e6, 0), north = at(6000, -2000, 0, 1e6), south = at(6000, -2000, 0, -1e6);
-    assert.ok(mid(east, mpp) >= SHORE.x1 - 1e-6, `${mpp.toFixed(1)} m/px: the east shore reaches the middle`);
-    assert.ok(mid(west, mpp) <= SHORE.x0 + 1e-6, `${mpp.toFixed(1)} m/px: the west shore reaches the middle`);
-    assert.ok(north.cz <= SHORE.z0 + 1e-6, `${mpp.toFixed(1)} m/px: the north shore reaches the middle`);
-    assert.ok(south.cz >= SHORE.z1 - 1e-6, `${mpp.toFixed(1)} m/px: the south shore reaches the middle`);
-    assert.ok(mid(east, mpp) <= B.x1 + 1e-6 && mid(west, mpp) >= B.x0 - 1e-6 && north.cz >= B.z0 - 1e-6 && south.cz <= B.z1 + 1e-6, `${mpp.toFixed(1)} m/px: never past the extent`);
-    // a view that is where the player put it stays there, wider or narrower than the lake
-    const p = at(2500, -9000);
-    assert.ok(Math.abs(p.cx - 2500) < 1e-6 && Math.abs(p.cz + 9000) < 1e-6, `${mpp.toFixed(1)} m/px: not pulled to the middle`);
+test('the clamp: at every zoom the free view stays inside the drawn ground (the extent and the far ground past it): no paper at any edge; the widest zoom is the whole lake', () => {
+  const B = EXTENT.box;
+  for (const [tier, bake, fade] of [['full', FAR_BAKE.full.box, FAR.fadeM], ['phone', WIDE_BAKE.phone.box, WIDE.fadeM]]) {
+    const pan = coverBox(bake, fade);
+    assert.ok(pan.z0 === B.z0 && pan.z1 === B.z1 && pan.x0 <= B.x0 && pan.x1 >= B.x1, `${tier}: the cover is the extent, widened east and west by the far ground less its fade`);
+    for (const [w, h, left] of [[1280, 720, 300], [1920, 1080, 300], [844, 390, 0]]) {
+      const insets = { left }, r = zoomRange(w, h, 'menu', B, insets);
+      assert.ok(Math.abs(r.max - Math.max((B.x1 - B.x0) / (w - left), (B.z1 - B.z0) / h)) < 1e-9, `${w}x${h}: the widest zoom shows the whole extent in the free part`);
+      for (const mpp of [1.4, 6, 20, r.max]) {
+        for (const [dx, dy] of [[-1e6, 0], [1e6, 0], [0, 1e6], [0, -1e6], [1e6, 1e6], [-1e6, -1e6]]) {
+          const v = clampView(panBy({ cx: 6000, cz: -2000, mpp }, dx, dy), { w, h, size: 'menu', insets, pan }), cv = chartView({ ...v, w, h });
+          const [x0, z0] = cv.toWorld(left, 0), [x1, z1] = cv.toWorld(w, h);
+          assert.ok(z0 >= B.z0 - 1e-6 && z1 <= B.z1 + 1e-6, `${tier} ${w}x${h} at ${mpp.toFixed(1)} m/px, pan ${dx},${dy}: no band north or south of the drawn ground`);
+          assert.ok((x0 >= pan.x0 - 1e-6 && x1 <= pan.x1 + 1e-6) || Math.abs((x0 + x1) / 2 - (B.x0 + B.x1) / 2) < 1e-6, `${tier} ${w}x${h} at ${mpp.toFixed(1)} m/px, pan ${dx},${dy}: inside the drawn ground east and west, or centred on the extent where it is wider`);
+        }
+        const north = chartView({ ...clampView(panBy({ cx: 6000, cz: -2000, mpp }, 0, 1e6), { w, h, size: 'menu', insets, pan }), w, h });
+        if (mpp < r.max - 1e-6 && (B.z1 - B.z0) > h * mpp) assert.ok(Math.abs(north.toWorld(0, 0)[1] - B.z0) < 1e-6, `${w}x${h} at ${mpp.toFixed(1)} m/px: the north pan stops at the drawn edge`);
+      }
+    }
   }
+  // a view inside the drawn ground stays where it was put
+  const w = 1280, h = 720, insets = { left: 300 }, p = clampView({ cx: 2500, cz: -9000, mpp: 6 }, { w, h, size: 'menu', insets });
+  assert.ok(Math.abs(p.cx - 2500) < 1e-6 && Math.abs(p.cz + 9000) < 1e-6, 'not pulled to the middle');
 });
 
-test('the clamp: a first view (hold) stays inside the extent, centred when it is the wider; the play chart holds too', () => {
-  const B = EXTENT.box, w = 1280, h = 720, insets = { left: 300 };
-  const r = zoomRange(w, h, 'menu', B, insets);
-  for (const [dx, dy] of [[1e6, 0], [-1e6, 0], [0, 1e6], [0, -1e6]]) for (const mpp of [1.4, 6, r.max]) {
-    const v = clampView(panBy({ cx: 6000, cz: -2000, mpp }, dx, dy), { w, h, size: 'menu', insets, hold: true }), cv = chartView({ ...v, w, h });
-    const [lx, tz] = cv.toWorld(300, 0), [rx, bz] = cv.toWorld(w, h), fitsX = rx - lx >= B.x1 - B.x0, fitsZ = bz - tz >= B.z1 - B.z0;
-    assert.ok(fitsX ? Math.abs((lx + rx) / 2 - (B.x0 + B.x1) / 2) < 1e-6 : lx >= B.x0 - 1e-6 && rx <= B.x1 + 1e-6, `hold ${dx},${dy} at ${mpp.toFixed(1)} m/px: x`);
-    assert.ok(fitsZ ? Math.abs((tz + bz) / 2 - (B.z0 + B.z1) / 2) < 1e-6 : tz >= B.z0 - 1e-6 && bz <= B.z1 + 1e-6, `hold ${dx},${dy} at ${mpp.toFixed(1)} m/px: z`);
-  }
-});
-
-test('the keys at a wide zoom: holding D for 0.5 s moves the centre east, where the view is wider than the lake (the 1280 window at 24 m/px) and at the widest zoom', () => {
-  const w = 1280, h = 720, insets = { left: 300 }, r = zoomRange(w, h, 'menu', EXTENT.box, insets);
-  for (const mpp of [24, 12, r.max]) {
+test('the keys at a wide zoom: holding D for 0.5 s moves the centre east at the zooms where the view is narrower than the extent', () => {
+  const w = 1280, h = 720, insets = { left: 300 };
+  for (const mpp of [12, 6, 1.4]) {
     let v = clampView({ cx: 3000, cz: -9000, mpp }, { w, h, size: 'menu', insets });
     const k = createKeyPan(); k.down('KeyD');
     const x0 = v.cx;

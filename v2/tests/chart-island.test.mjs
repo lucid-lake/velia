@@ -4,12 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createIslandScan, islandAt, islandSpots, buildNames } from '../ui/chart/chartNames.js';
-import { SHORE } from '../ui/chart/chartModel.js';
+import { EXTENT } from '../ui/chart/ground.js';
 import { onLand } from '../ui/chart/pistes.js';
 import { heightAt } from './helpers/ground.mjs';
 
 const senseIslands = (h, box) => { const s = createIslandScan(h, box); s.step(); return s.islands; };   // at once
-const ISLANDS = senseIslands(heightAt, SHORE);
+const ISLANDS = senseIslands(heightAt, EXTENT.box);
 test('the lake has one island, Fannette, and its box holds every land point of it on the shipped terrain', () => {
   assert.equal(ISLANDS.length, 1, JSON.stringify(ISLANDS));
   const B = ISLANDS[0];
