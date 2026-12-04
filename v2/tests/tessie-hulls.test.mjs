@@ -77,7 +77,7 @@ test('a paddleboard is a splash target and a bounty type: 1 XP, counted as splas
 });
 
 test('GD9: scoring by hull keeps the glass and still ids; the South Lake set counts only South Lake runabouts', () => {
-  assert.equal(homeOf({ id: 'runabout-a' }), 'south'); assert.equal(homeOf({ id: 'runabout-zephyr' }), 'south'); assert.equal(homeOf({ id: 'tc-runabout-a' }), 'tahoe-city'); assert.equal(homeOf({ id: 'x', home: 'sand-harbor' }), 'sand-harbor');
+  assert.equal(homeOf({ id: 'runabout-a' }), 'south'); assert.equal(homeOf({ id: 'runabout-zephyr' }), 'south'); assert.equal(homeOf({ id: 'tc-runabout-a' }), 'tahoe-city'); assert.equal(homeOf({ id: 'x', home: 'sand-harbor' }), 'sand-harbor'); assert.equal(homeOf({ id: 'runabout-a', region: 'south-lake' }), 'south'); assert.equal(homeOf({ id: 'runabout-zephyr', region: 'zephyr-cove' }), 'south'); assert.equal(homeOf({ id: 'runabout-eb', region: 'emerald-bay' }), 'emerald-bay'); assert.equal(homeOf({ id: 'runabout-sh', region: 'sand-harbor' }), 'sand-harbor');
   const south = SETS.find((x) => x.id === 'south'), s = blankSave();
   for (const k of ['paddle', 'still', 'kayak', 'jetski']) s.byType[k].splashed = 1;
   let r = scoreInto(s, { kind: 'runabout', home: 'tahoe-city', depthM: 1 });

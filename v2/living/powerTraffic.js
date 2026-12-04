@@ -59,8 +59,10 @@ export const POWER = Object.freeze({
 // a row's loop for the timetable: [x, z] or { at, slow } → { at, fast } (tourBoat.js routeLoop's shape: fast = not slow)
 // the heel a rock or soak peaks at (deg): by hull
 export const heelCapFor = (pontoon, L = 0, K = POWER) => (pontoon ? K.rock.pontoonDeg : L >= K.rock.cruiserL ? K.rock.cruiserDeg : K.rock.rockDeg);
-// a craft's home start: a row's own home, else the Tahoe City boats (tc-) and the rest South Lake's (Ski Run, Lakeside, Zephyr Cove)
-export const homeOf = (row) => row.home ?? (String(row.id).startsWith('tc-') ? 'tahoe-city' : 'south');
+// a craft's home start: a row's own home; else the Tahoe City boats (tc-); else a row in a region outside South Lake's (Emerald Bay, Sand
+// Harbor...) is that region's, so it never counts toward South Lake; the rest (no region, South Lake, Zephyr Cove) is South Lake's
+const SOUTH_REGIONS = ['south-lake', 'zephyr-cove'];
+export const homeOf = (row) => row.home ?? (String(row.id).startsWith('tc-') ? 'tahoe-city' : row.region && !SOUTH_REGIONS.includes(row.region) ? row.region : 'south');
 export const loopOfRow = (row) => routeLoop((row.route ?? []).map((e) => (Array.isArray(e) ? { at: e, fast: true } : { at: e.at, fast: !e.slow })));
 const meanKn = (row) => (row.kn ? (row.kn[0] + row.kn[1]) / 2 : 18);
 // the place on her loop at the clock: a seeded offset run at her mean speed since midnight (deterministic per hour and seed)
