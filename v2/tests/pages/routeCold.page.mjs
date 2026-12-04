@@ -1,4 +1,4 @@
-// The route check (the Album replaced the Tutorial's route rows): a first-time player, fresh storage, nothing dismissed, opens the map from the
+// The route check (the Album replaced the old how-to page's route rows): a first-time player, fresh storage, nothing dismissed, opens the map from the
 // card, plans a route of two stops and sails it using only the words the cards print (Plan route, Make this the destination, Sail route).
 // Pass: the route is sailing within 4 actions, an action being one tap on the water and one press of the card's word (or one press of the pill).
 // Run by `npm run test:pages:v2 -- routeCold`, or node v2/tests/pages/routeCold.page.mjs --base http://127.0.0.1:<port>

@@ -1,4 +1,4 @@
-// The Album (2026-12-03: it replaces the Tutorial in the menu's row): the best views of the lake, in the Logbook's book. It opens over
+// The Album (2026-12-03: it took the place of the old how-to page in the menu's row): the best views of the lake, in the Logbook's book. It opens over
 // the menu (front.js albumOver), Esc closes it back to the menu. Its own chunk, fetched on the first press.
 //   tabs     by place on the fore-edge (Emerald Bay · … · After dark; a place with no picture has no tab, so no placeholder), each
 //            start's signature first; Boats joins when its plates exist (v2/ui/albumData.js)
@@ -8,7 +8,7 @@
 //            book; two download pills (desktop, phone where a file exists), the geo line bottom right
 //   keys     through the page's focus stack (src/ui/focusStack.js): the book's own, as the Logbook's: Tab turns pages, ← → inside a tab,
 //            ↑ ↓ between tabs (W A S D too), Enter opens the picture in focus, Esc closes
-//   save     a desktop: a link with `download`; a touch device: the share sheet (Save Image, wallpapers are set from Photos), with the file
+//   save     a desktop: a link with `download` (a file on another host is fetched and saved from a blob); a touch device: the share sheet (Save Image, wallpapers are set from Photos), with the file
 //            fetched after the picture has stayed on screen a second (a swipe through six costs nothing), else the link
 //   const album = createAlbum({ onCredits }); album.open(); album.close(); album.isOpen
 import { bookLayout } from './bookFrame.js';
@@ -39,11 +39,11 @@ const ALBUM_CSS = `
   linear-gradient(45deg,var(--al-corner) 50%,transparent 50%) 0 100%/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat,linear-gradient(315deg,var(--al-corner) 50%,transparent 50%) 100% 100%/calc(16px*var(--s)) calc(16px*var(--s)) no-repeat}
 .lk-album .al-mount:hover .al-pic{transform:translateY(-1px)}
 .lk-album .al-mount:focus-visible{outline:2px solid var(--lb-focus);outline-offset:3px}
-.lk-album .al-cap{display:block;margin-top:calc(5px*var(--s));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk-album .al-cap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-top:calc(5px*var(--s));overflow:hidden;line-height:1.2}
 .lk-album .al-geo{display:block;font:600 max(12.5px,calc(12.5px*var(--s)))/1.25 'Velia SC',Georgia,serif;letter-spacing:.09em;text-transform:uppercase;color:var(--lb-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk-album .al-cred{all:unset;cursor:pointer;color:var(--lb-soft);text-decoration:underline;text-decoration-color:var(--lb-col);text-underline-offset:3px}
 .lk-album .al-cred:focus-visible{outline:2px solid var(--lb-focus);outline-offset:2px}
-.lk-album .al-note{position:absolute;left:0;right:0;top:calc(100% + 10px);padding:calc(6px*var(--s)) calc(12px*var(--s));border-radius:calc(6px*var(--s));background:rgb(19 25 50/.78);color:#EFE6D2;text-align:center;font-size:max(13px,calc(13px*var(--s)));line-height:1.35}
+.lk-album .al-note{position:absolute;z-index:3;left:calc(26px*var(--s));right:calc(26px*var(--s));bottom:calc(36px*var(--s));margin:0;padding:calc(3px*var(--s)) calc(8px*var(--s));border-radius:calc(4px*var(--s));background:rgb(19 25 50/.78);color:#EFE6D2;text-align:center;font-size:max(12px,calc(12px*var(--s)));line-height:1.3}
 .lk-album .al-note[hidden]{display:none}
 /* the full-screen view: the picture contained on navy, the geo line bottom right, the pills bottom left */
 .lk-album .al-full{position:fixed;inset:0;z-index:20;background:#1C2340;color:#EFE6D2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s}
@@ -122,12 +122,12 @@ export function createAlbum({
     el.style.setProperty('--s', String(L.s)); el.dataset.form = L.one ? 'one' : 'spread';
     Object.assign(bookEl.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.W}px`, height: `${L.H}px` });
     ribbon.style.left = L.one ? `${Math.round(10 * L.s)}px` : `${Math.round(L.W / 2 - 6.5 * L.s)}px`;
-    const inner = L.H - 16 * L.s, pageW = (L.one ? L.W - 16 * L.s : (L.W - 16 * L.s) / 2) - 48 * L.s, bodyH = inner - 14 * L.s - 38 * L.s - 30 * L.s;
+    const inner = L.H - 16 * L.s, pageW = (L.one ? L.W - 16 * L.s : (L.W - 16 * L.s) / 2) - 48 * L.s, bodyH = inner - 14 * L.s - 38 * L.s - 30 * L.s - 24 * L.s;
     const cap = 64 * L.s, gap = 10 * L.s, pw = Math.max(120, Math.min(pageW - 6, ((bodyH - gap) / ALBUM.perPage - cap - 10 * L.s) * 16 / 9));
     const changed = !lay || lay.one !== L.one || lay.W !== L.W || lay.H !== L.H;
     lay = { ...L, bodyH, pageW, pw: Math.round(pw) };
     el.dataset.pw = pageW < 360 ? 'narrow' : 'wide';
-    const room = vh - (L.y + L.H); note.hidden = room < 44 * L.s + 12;
+    note.hidden = false;   // inside the book's frame, above the foot row
     return changed;
   }
   function build() {
@@ -225,11 +225,19 @@ export function createAlbum({
   }
   function turn(d) { if (seq.length > 1) { cur = (cur + d + seq.length) % seq.length; paintFull(); } }
 
-  async function download(a, ev) {   // a touch device with the file in hand: the share sheet inside this tap; else the link's own download
+  const crossOrigin = (u) => { try { return new URL(u, win().location.href).origin !== win().location.origin; } catch { return false; } };
+  async function download(a, ev) {   // a touch device with the file in hand: the share sheet inside this tap; a file on another host: fetched and saved from a blob (a cross-origin `download` link only opens a tab); else the link's own download
     const kind = a.dataset.dl, p = picOf(cur); if (!p) return;
     const f = fileList(p.row).find((x) => x.kind === kind); if (!f) return;
     const blob = blobs.get(f.url);
-    if (touch() && blob) { ev.preventDefault(); try { await saveFile(blob, f.name, { share: true, doc, nav }); } catch { /* nothing more to try */ } }
+    if (touch() && blob) { ev.preventDefault(); try { await saveFile(blob, f.name, { share: true, doc, nav }); } catch { /* nothing more to try */ } return; }
+    if (!crossOrigin(f.url)) return;   // the same host: the link downloads it
+    ev.preventDefault();
+    try {
+      const r = await fetcher(f.url); if (!r?.ok) throw new Error('fetch');
+      const b = await r.blob(); blobs.set(f.url, b);
+      await saveFile(b, f.name, { share: touch(), doc, nav });
+    } catch { try { win().open(f.url, '_blank', 'noopener'); } catch { /* nothing more to try */ } }   // the host sent no CORS header: open the file itself
   }
 
   // ---- input ----
