@@ -43,7 +43,7 @@ const ALBUM_CSS = `
 .lk-album .al-geo{display:block;font:600 max(12.5px,calc(12.5px*var(--s)))/1.25 'Velia SC',Georgia,serif;letter-spacing:.09em;text-transform:uppercase;color:var(--lb-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk-album .al-cred{all:unset;cursor:pointer;color:var(--lb-soft);text-decoration:underline;text-decoration-color:var(--lb-col);text-underline-offset:3px}
 .lk-album .al-cred:focus-visible{outline:2px solid var(--lb-focus);outline-offset:2px}
-.lk-album .al-note{position:absolute;z-index:4;left:calc(26px*var(--s));right:calc(26px*var(--s));bottom:calc(36px*var(--s));margin:0;padding:calc(3px*var(--s)) calc(8px*var(--s));border-radius:calc(4px*var(--s));background:rgb(19 25 50/.78);color:#EFE6D2;text-align:center;font-size:max(12px,calc(12px*var(--s)));line-height:1.3}
+.lk-album .al-note{position:absolute;z-index:4;left:calc(32px*var(--s));right:calc(50% + 24px*var(--s));bottom:calc(34px*var(--s));margin:0;padding:0;background:none;color:rgb(28 35 64/.62);font-style:italic;text-align:left;font-size:max(11px,calc(11px*var(--s)));line-height:1.35}
 .lk-album .al-note[hidden]{display:none}
 /* the full-screen view: the picture contained on navy, the geo line bottom right, the pills bottom left */
 .lk-album .al-full{position:fixed;inset:0;z-index:20;background:#1C2340;color:#EFE6D2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility 0s linear .22s}
