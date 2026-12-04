@@ -1,6 +1,7 @@
 // The anchor seen (owner, 2026-11-17: "Do we have an anchor animation? I have never seen the anchor work once."): v2/sim/seamanship.js
-// on v2's boat, v2/sim/anchorages.js on the planner's depth grid. Too fast, the crew stops her and it goes; too deep, the skipper
-// names the nearest charted anchorage, really 3–20 m deep; the chart's anchorages are 3–20 m and the baked file is a fresh bake;
+// on v2's boat, the crew's look at the bottom (v2/sim/seaCrew.js) on the planner's depth grid. Too fast, the crew stops her and it goes;
+// too deep, the skipper names the nearest good depth found round her (not a charted spot); the chart's anchorages are 3–20 m and the
+// baked file is a fresh bake;
 // the splash where the anchor meets the water and the break-out on the way up; the Boat view's ease toward the bow (Calm camera
 // too), ended at the splash and handed back at once by the player's own look or a hand on the helm (a drag, the wheel, a steering
 // key; never a click or another key); "Anchor's holding." once the chain is taut and still, "We're dragging" once it moves after that.
@@ -9,8 +10,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
-import { createSeamanship, ANCHORING } from '../sim/seamanship.js';
-import { nearestAnchorage, spotLine, relBearing, sayDistance } from '../sim/anchorages.js';
+import { createSeamanship, ANCHORING, loadCrewModule } from '../sim/seamanship.js';
+await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
+import { relBearing, sayDistance, SENSE } from '../sim/seaCrew.js';
 import { decodePlanGrid, planChart } from '../ui/planChart.js';
 import { chartInputs } from '../cruise/chartRows.js';
 import { steadyWind } from '../../src/sim/boat.js';
@@ -23,10 +25,10 @@ const WORLD = JSON.parse(readFileSync(new URL('../cruise/chartWorld.json', impor
 const chart = planChart(decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(new URL('../ui/planChart.bin', import.meta.url))))), chartInputs(WORLD));
 
 // a boat on flat water; wind(): { kn, from } read every sample (a test may change it); depthAt the bottom
-function boat({ depthAt = () => 8, wind = { kn: 10, from: 0 }, x = 0, z = 0, heading = 90, speed = 0, anchorages = [] } = {}) {
+function boat({ depthAt = () => 8, wind = { kn: 10, from: 0 }, x = 0, z = 0, heading = 90, speed = 0 } = {}) {
   const B = createBoatSim({ water: flat, heightAt: (px, pz) => -depthAt(px, pz), wind: { sample: (px, pz, t) => steadyWind(wind.kn * KN, wind.from)(px, pz, t) }, start: { x, z, headingDeg: heading, speed } });
   const said = [];
-  const sea = createSeamanship({ B, depthAt, say: (id, key, d) => said.push({ id, d }), timeScale: 1, anchorages });
+  const sea = createSeamanship({ B, depthAt, say: (id, key, d) => said.push({ id, d }), timeScale: 1 });
   B.sea = sea;
   const ids = () => said.map((s) => s.id);
   const run = (secs, each = null) => { for (let i = 0; i < Math.round(secs * 60); i++) { B.step(1 / 60, { steer: 0, pull: 0 }); if (each?.(i / 60) === true) return true; } return false; };
@@ -58,30 +60,27 @@ test('too fast and the player cancels: J again lets it be, the sails as they wer
   assert.equal(sea.stopping, null); assert.equal(sea.furlWant, 0);
 });
 
-test('too deep: the skipper names the nearest charted anchorage, its distance and bearing, and it is 3–20 m deep', () => {
+test('too deep: the skipper names the nearest good depth found round her, its distance and bearing, and it is good to anchor in', () => {
   // the middle of Emerald Bay east of the island (about 60 m of water on the chart), heading west
   const at = [250, -150];
   assert.ok(chart.depthAt(...at) > 20, `deep here: ${chart.depthAt(...at).toFixed(0)} m`);
-  const { sea, said } = boat({ depthAt: (x, z) => chart.depthAt(x, z), x: at[0], z: at[1], heading: 270, anchorages: SPOTS });
+  const { sea, said } = boat({ depthAt: (x, z) => chart.depthAt(x, z), x: at[0], z: at[1], heading: 270 });
   assert.equal(sea.actions.anchor(), 'deep');
-  assert.equal(said.length, 1); assert.equal(said[0].id, 'deepSpot');
-  const n = nearestAnchorage(SPOTS, at[0], at[1]);
-  assert.ok(said[0].d.includes(n.spot.name), said[0].d);
-  assert.match(said[0].d, /^\d+ m here\. .+, \d+ (m|km) (ahead|astern|to (port|starboard)|off the (port|starboard) (bow|quarter))$/, said[0].d);
-  const d = chart.depthAt(n.spot.x, n.spot.z);
-  assert.ok(d >= 3 && d <= 20, `${n.spot.name}: ${d.toFixed(1)} m on the chart`);
-  assert.equal(sea.lastSpot, n.spot);
+  assert.equal(said.length, 1); assert.equal(said[0].id, 'anchorDeep');
+  assert.match(said[0].d, /^Too deep to anchor here \(\d+ m\)\. Try nearer shore: [\d.]+ m \d+ m (ahead|astern|to (port|starboard)|off the (port|starboard) (bow|quarter))$/, said[0].d);
+  const { spot } = sea.crew.lastLook.bottom, d = chart.depthAt(spot.x, spot.z);
+  assert.ok(d >= SENSE.goodDepth[0] && d <= SENSE.goodDepth[1], `the spot named: ${d.toFixed(1)} m on the chart`);
+  assert.ok(Math.hypot(spot.x - at[0], spot.z - at[1]) <= SENSE.searchM, 'within the crew\'s look');
   // the line's words: tens of metres, then km; the bearing from the bow
   assert.equal(sayDistance(204), '200 m'); assert.equal(sayDistance(1430), '1.4 km');
   assert.equal(relBearing({ x: 0, z: 0, heading: 0 }, 0, -100), 'ahead'); assert.equal(relBearing({ x: 0, z: 0, heading: 0 }, 100, 0), 'to starboard');
   assert.equal(relBearing({ x: 0, z: 0, heading: Math.PI / 2 }, -100, 0), 'astern');
-  assert.equal(spotLine({ name: 'Shallows by Fannette', x: 0, z: -200 }, { x: 0, z: 0, heading: 0 }), 'Shallows by Fannette, 200 m ahead');
-  // with no chart the old line
+  // no good depth within the look: the reason alone
   const bare = boat({ depthAt: () => 40 });
-  assert.equal(bare.sea.actions.anchor(), 'deep'); assert.equal(bare.said[0].id, 'deep');
-  // too shallow: as before
+  assert.equal(bare.sea.actions.anchor(), 'deep'); assert.equal(bare.said[0].d, 'Too deep to anchor here (40 m). Try nearer shore');
+  // too shallow
   const sh = boat({ depthAt: () => 2 });
-  assert.equal(sh.sea.actions.anchor(), 'shallow');
+  assert.equal(sh.sea.actions.anchor(), 'shallow'); assert.equal(sh.said[0].id, 'anchorShallow');
 });
 
 test('the chart\'s anchorages: a few, spaced, 3–20 m deep with swinging room, on the lake\'s water; the file is a fresh bake', async () => {
@@ -202,7 +201,7 @@ test('"Anchor\'s holding." once the chain is taut and still; "We\'re dragging" w
   assert.match(NOTES.dragging.text, /^We’re dragging/);
   assert.ok(said.every((s) => s.id !== 'fast'));
   // a phone keeps them (they answer the Anchor tap)
-  for (const id of ['rounding', 'deepSpot', 'holding', 'dragging']) assert.ok(keeps(`sea.${id}`, true), id);
+  for (const id of ['rounding', 'anchorDeep', 'anchorGo', 'holding', 'dragging']) assert.ok(keeps(`sea.${id}`, true), id);
 });
 
 test('the splash\'s droplets: a crown at the bow when the anchor hits the water, gone in about 2 s; drips after the break-out; nothing otherwise', async () => {
@@ -324,7 +323,6 @@ test('the anchor\'s lines are voiced: every SEA_NOTES line has its clip in audio
     for (const ext of ['opus', 'm4a']) assert.ok(existsSync(new URL(`${l.hash}.${ext}`, dir)), `${l.hash}.${ext}`);
   }
   assert.deepEqual(Object.keys(man.clips).sort(), lines.map((l) => l.hash).sort(), 'no stale clip');
-  assert.ok(!/\d/.test(NOTES.deepSpot.speak), 'the deep line speaks its fixed part (no depth, no distance)');
 });
 
 // the Boat view as v2's follow camera keeps it: 14 m behind her and 4 m up, aimed 10 m ahead, turning with her heading
@@ -382,6 +380,6 @@ test('the anchor\'s voice speaks a line only once the skipper\'s row shows it; t
   for (let i = 0; i < 40; i++) { clock += 0.1; v.poll(); }
   assert.deepEqual(spoken, ['Anchor’s holding.'], 'a dropped line is never voiced');
   assert.equal(v.pending, null, 'given up after its wait');
-  // the kinds: deepSpot and dragging must be acted on, holding teaches once, the rest is chatter
-  assert.deepEqual(SEA_KINDS, { 'sea.rounding': 'chat', 'sea.deepSpot': 'must', 'sea.holding': 'tip', 'sea.dragging': 'must', 'sea.up': 'chat', 'sea.anchorage': 'chat' });
+  // the kinds: dragging must be acted on, holding teaches once, the rest is chatter
+  assert.deepEqual(SEA_KINDS, { 'sea.rounding': 'chat', 'sea.holding': 'tip', 'sea.dragging': 'must', 'sea.up': 'chat', 'sea.anchorage': 'chat' });
 });

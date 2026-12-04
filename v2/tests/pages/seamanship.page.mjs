@@ -52,10 +52,11 @@ try {
   await page.keyboard.press('KeyI');
   check(await until(() => !window.__velia.boat.sim.phys.engine.on), 'I: the engine stops');
 
-  // ---- the anchor: too deep the nearest anchorage is named; J under way: the crew stops her and lets go ----
+  // ---- the anchor: too deep the crew names a good depth round her; J under way: the crew stops her and lets go ----
   await page.evaluate(() => { const V = window.__velia, say = V.sea.hooks.say; window.__said = []; V.sea.hooks.say = (id, k, d) => { window.__said.push(id); window.__saidD = d; return say(id, k, d); }; });
-  const deep = await page.evaluate(() => { const V = window.__velia, s = V.boat.sim.phys.state, save = { x: s.x, z: s.z }; Object.assign(s, { x: 250, z: -150, u: 0, v: 0, yawRate: 0 }); const r = V.sea.actions.anchor(); Object.assign(s, save); return { r, said: window.__said.slice(), d: window.__saidD, hint: V.m4.ui.hint.el?.textContent ?? '' }; });
-  check(deep.r === 'deep' && deep.said.includes('deepSpot') && / m (ahead|astern|to |off the )/.test(deep.d ?? ''), `too deep: the skipper names the nearest anchorage (${JSON.stringify(deep)})`);
+  // (the first press loads the crew's module: 'looking', then the crew's answer)
+  const deep = await page.evaluate(async () => { const V = window.__velia, s = V.boat.sim.phys.state, save = { x: s.x, z: s.z }; Object.assign(s, { x: 250, z: -150, u: 0, v: 0, yawRate: 0 }); const r = V.sea.actions.anchor(); for (let i = 0; i < 100 && !window.__said.length; i++) await new Promise((q) => setTimeout(q, 30)); Object.assign(s, save); return { r, said: window.__said.slice(), d: window.__saidD, hint: V.m4.ui.hint.el?.textContent ?? '' }; });
+  check(['deep', 'looking'].includes(deep.r) && deep.said.includes('anchorDeep') && /^Too deep to anchor here \(\d+ m\)\. Try nearer shore: [\d.]+ m \d+ m (ahead|astern|to |off the )/.test(deep.d ?? ''), `too deep: the skipper names a good depth round her (${JSON.stringify(deep)})`);
   await page.evaluate(() => { window.__said.length = 0; const s = window.__velia.boat.sim.phys.state; s.u = 2.5; });
   await page.waitForTimeout(100);
   await page.keyboard.press('KeyJ');
@@ -114,7 +115,7 @@ try {
   });
   check(!!near, `beside a dock (${JSON.stringify(near)})`);
   if (near) {
-    check(await until(() => window.__velia.sea.linesUp(), null, 8000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates?.()?.moor == null), 'near a pier: no MOOR button on the cap (the MOOR toggle takes the lines)');
+    check(await until(() => window.__velia.sea.tackle.state.pierGap < 15, null, 8000) && await page.evaluate(() => window.__velia.m4.ui.cockpitStates?.()?.moor == null), 'near a pier: no MOOR button on the cap (the MOOR toggle takes the lines)');
     await page.keyboard.press('KeyY');   // the sails down again (free, the crew set them), then back beside the dock, stopped
     await until(() => window.__velia.sea.state.furl > 0.9, null, 20000);
     await page.evaluate(() => window.__placeDock());

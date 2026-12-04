@@ -25,7 +25,7 @@ export const CONTROL_TIPS = Object.freeze([
   { id: 'anchor', sel: '.lk-cp .c[data-id=anchor]', name: 'Anchor', key: 'anchor', hold: true, word: true },
   { id: 'reef', sel: '.lk-cp .c[data-id=reef]', live: true, key: null, hold: true, word: true },
   { id: 'engine', sel: '.lk-cp .c[data-id=engine]', name: 'Engine start / stop', key: 'engine', hold: true, word: true },   // the push-button on the lever's box (2026-11-28)
-  { id: 'moor', sel: '.lk-cp .c[data-id=lines]', live: true, key: null, hold: true, word: true, optional: true },   // MOOR or DAWN, only when in reach
+  { id: 'moor', sel: '.lk-cp .c[data-id=lines]', live: true, key: null, hold: true, word: true, optional: true },   // the grid's and the phone's small MOOR push, or DAWN at anchor after dark
   // the throttle lever, the wheel and its hub (throttleLever.js, station.js, autopilot.js)
   { id: 'throttle', sel: '.lk-thr .lv', name: 'Throttle', key: 'throttle' },
   { id: 'helm', sel: '.lk-helm .pad.wheel', name: 'Helm', key: 'steer' },

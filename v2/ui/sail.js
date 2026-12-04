@@ -25,6 +25,7 @@ import { createServices } from '../../src/sim/core/services.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
 import { createViewSwitch, barClock, WIND_LEVELS, VIEW_ICONS } from '../../src/ui/viewSwitch.js';
 import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: the one accessibility signal
+import { anchorageCue } from '../sim/anchorages.js';   // the chart's lit anchorage (the one she is inside)
 import { createCalmHud } from '../../src/ui/calmHud.js';
 import { createControlsHint } from '../../src/ui/controlsHint.js';
 import { reefNow, reefLever, reefWords } from './reefState.js';
@@ -208,7 +209,15 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the lever's box. The control hints (ui/controlHints.js): each frame they say which switch is wanted (its lamp glows faintly) and when
   // the skipper's line should say so (once per situation)
   const hints = sea ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
-  let hintCue = { sails: false, moor: false, anchor: false, engine: false };
+  let hintCue = { sails: false, engine: false };
+  // the chart's anchorages (main.js: v2/sim/anchorages.json): hints on the chart only; the one she is inside drawn lit while the chart draws
+  const anchorages = world.anchorages ?? [];
+  let litSpot = null;
+  const chartAnchorages = () => {
+    if (world.raceOn?.()) return [];
+    const s = phys.state; litSpot = s ? anchorageCue(anchorages, s.x, s.z, litSpot) : null;
+    return litSpot ? anchorages.map((a) => (a === litSpot ? { ...a, lit: true } : a)) : anchorages;
+  };
   const eng = phys.engine;
   const furlWantNow = () => sea?.furlWant ?? ctl.furl ?? 0;
   dock.register({ id: 'pro', key: '', name: 'pro trim', icon: ICONS.pro, order: 80, action: () => setPro(!pro, { user: true }), visible: () => true });
@@ -289,7 +298,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       return (s) => {
         if (out && Math.hypot(s.x - at.x, s.z - at.z) < 40) return out;
         const race = !!world.raceOn?.(), bps = services.get('birthplace')?.list?.() ?? [];
-        const marks = race ? [] : [...bps, ...(sea?.anchorages ?? [])];
+        const marks = race ? [] : [...bps, ...anchorages];
         const pr = probeAround((x, z) => terrain.field.height(x, z), s.x, s.z, marks);
         const sc = glanceScale(race ? { landM: pr.landM, markM: 0 } : pr, out?.rimM ?? null);
         at = { x: s.x, z: s.z };
@@ -310,8 +319,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       sailor: parseV2Flags(globalThis.location?.search ?? '').chartlayers === false ? null : (g, view, c) => { const st = sharedSailor(SAILOR_URL); st.ask(); return drawSailorDial(g, view, st.data, c); },
       // the anchor seen (2026-11-17): the good anchoring spots (v2/sim/anchorages.js); a tap on one sets it as Sail's mark, the
       // beacon and AUTO's target (main.js navTarget), so AUTO can take her there
-      // the anchorage cue: the one she is inside is drawn lifted (lit)
-      anchorages: () => { if (world.raceOn?.()) return []; const L = sea?.anchorages ?? [], c = sea?.cue?.spot; return c ? L.map((a) => (a === c ? { ...a, lit: true } : a)) : L; },
+      // the one she is inside is drawn lifted (lit)
+      anchorages: chartAnchorages,
       // the birthplaces (Phase 1b): the pins on the enlarged chart, "Sail from here" the veiled move (main.js's service)
       pins: () => { const svc = services.get('birthplace'); if (!svc || world.raceOn?.()) return []; const cur = svc.current; return svc.list().map((r) => ({ id: r.id, name: r.name, x: r.x, z: r.z, why: r.why, lit: r.id === cur })); },
       onPin: async (p) => { const r = await services.get('birthplace')?.moveTo(p.id); return r?.ok ? { ok: true } : { ok: false, text: REFUSALS[r?.why] ?? REFUSALS.unknown }; },
@@ -325,7 +334,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         else if (mk) list.push({ kind: 'mark', name: '', x: mk.x, z: mk.z });
         if (!world.raceOn?.()) {
           for (const r of services.get('birthplace')?.list?.() ?? []) list.push({ kind: 'birthplace', name: r.name, x: r.x, z: r.z });
-          for (const a of sea?.anchorages ?? []) list.push({ kind: 'anchorage', name: '', x: a.x, z: a.z });
+          for (const a of anchorages) list.push({ kind: 'anchorage', name: '', x: a.x, z: a.z });
         }
         return poiRow(nearestPoi(s, list), false);   // PRO: the bearing is the bezel's amber chevron (ui/proDials.js)
       } } : {}) });
@@ -490,7 +499,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
           route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
-          anchorages: () => { if (world.raceOn?.()) return []; const L = sea?.anchorages ?? [], c = sea?.cue?.spot; return c ? L.map((a) => (a === c ? { ...a, lit: true } : a)) : L; }, aids: () => world.navAids?.() ?? [], places: () => places,
+          anchorages: chartAnchorages, aids: () => world.navAids?.() ?? [], places: () => places,
           beTessie: () => feature('playTessie').on && !world.raceOn?.(),   // Be Tessie on Off Fannette's card (her water's pin): desktop and tablet, never in a race
           channel: () => ({ pts: CHANNEL.pts }), raceMarks: () => (courseTool.laid ? courseTool.marks() : []),
           racePins: () => { if (!world.raceOn?.()) return []; let st = null; try { st = globalThis.localStorage; } catch { /* blocked */ } return modelMod.racePins(placesMod.listCups({ store: st, has: placesMod.hasFrom(feature) })); },
@@ -504,7 +513,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // when one shares the name), the anchorages, the route's stops and the mark
       const lookPlaces = (A) => places.map((p) => { const a = A.find((q) => q.name && p.name.toLowerCase().includes(String(q.name).replace(/^the /i, '').toLowerCase())); return { id: `p:${p.id}`, name: p.name, x: p.x, z: p.z, y: Math.max(0, terrainShim.heightAt(p.x, p.z)), r: 120, ...(a ? { go: { x: a.x, z: a.z } } : {}) }; });
       services.provide('chartLook', {
-        targets: () => { const A = world.raceOn?.() ? [] : sea?.anchorages ?? []; return lookPlaces(A).concat(A.map((a, i) => ({ id: `a:${i}`, name: a.name, x: a.x, z: a.z, r: 60 }))); },
+        targets: () => { const A = world.raceOn?.() ? [] : anchorages; return lookPlaces(A).concat(A.map((a, i) => ({ id: `a:${i}`, name: a.name, x: a.x, z: a.z, r: 60 }))); },
         route: () => { const c = sailPlan()?.course; return c?.route?.length ? c.route : []; },
         mark: () => world.sailMark?.()?.mark ?? null });
       screen.chart.on('mark', (p) => { const ct = services.get('chartTarget'), r = ct?.sailHere ? ct.sailHere(p) : setWater(p); if (!r.ok && r.text) hint.flash?.(r.text, { secs: 5, kind: 'refuse.mark' }); });   // a double-click (a double-tap) on the map's water: Sail here's shortcut (the target, NAV on it)
@@ -622,7 +631,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     hideTool: { binoculars: !feature('binoculars').on },   // a finger-only device has no binoculars (owner 2026-11-15; src/core/features.js): BINOS's button leaves the 3D cockpit too
     toggles: { sails: furlWantNow() < 0.5, moor: !!seaUi?.toggles().moor, anchor: !!seaUi?.toggles().anchor, reef: reefLever(B.reefSel) },   // ANCHOR: the windlass buttons (a pressed cap, the lower ring amber while she is held, the upper while the windlass hauls)
     reduced: reducedNow(),   // the hint glow holds steady under Reduce Motion (render/cockpit/rig.js HINT_STEADY)
-    cue: { ...hintCue, moor: hintCue.moor || !!sea?.moorAssist?.running, anchor: hintCue.anchor || (!!sea?.cue?.spot && !world.raceOn?.()) },   // the control hints' faint lamps (SAILS, MOOR, ANCHOR, the engine's ring) and the anchorage cue on ANCHOR (the charted spot; a ball near is MOOR's now; render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
+    cue: { ...hintCue, moor: !!sea?.moorAssist?.running },   // the control hints' faint lamps (SAILS, the engine's ring) and MOOR's while the crew brings her in (render/cockpit/rig.js CUE_GLOW)   // REEF: the selector, 0 · 1 · 2 then A at the top, its lamp amber on A (render/cockpit/rig.js)
     reefWarn: !!B.kdWarn?.(),   // K2: the knockdown's warning lights REEF's lamp amber (ease the sails or reef)
     moor: seaUi?.moor() === 'dawn' || (dock.spec?.('dawn') && dock.visible?.('dawn')) ? 'dawn' : null,   // DAWN at anchor after dark (MOOR's button is DAWN's alone: the lines are the MOOR toggle's)
     engine: eng?.state ?? 'off', rpm: eng?.rpm ?? 0, lever: eng?.lever ?? 0,
@@ -669,12 +678,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       thumb = createThumb({ active: () => station.form === 'thumb', hidden: dashHidden, state: () => phys.state, tack: tackBtn, sea, eng, assists: B.assists, urlTrim: flags.hand != null,
         run: (id) => dock.run(id), settings, onUse: used,
         lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A' },
-        cue: { anchor: () => !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: the anchor control (and More) glow faintly
-      // MOOR: shown only by a free ball or a pier in the assisted moor's reach (v2/sim/moorAssist.js offer), while moored or alongside
-      // (it lets go) and while the crew brings her in (it stops them)
-      moor: { shown: () => { const MA = sea?.moorAssist, m = sea?.tackle?.mode; return !!MA && (MA.running || m === 'moored' || m === 'docked' || !!MA.offer().kind); },
-        lit: () => { const m = sea?.tackle?.mode; return m === 'moored' || m === 'docked' || !!sea?.moorAssist?.running; },
-        cue: () => !!sea?.moorAssist?.offer().ok, press: () => { sea?.actions.lines(); used(); } },
         moor: () => seaUi?.moor() ?? null,
         chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
            if (tg) { tg.shown = true; tg.pin(); } },
@@ -699,12 +702,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
       tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
-      cue: { anchor: () => !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: the anchor control (and More) glow faintly
-      // MOOR: shown only by a free ball or a pier in the assisted moor's reach (v2/sim/moorAssist.js offer), while moored or alongside
-      // (it lets go) and while the crew brings her in (it stops them)
-      moor: { shown: () => { const MA = sea?.moorAssist, m = sea?.tackle?.mode; return !!MA && (MA.running || m === 'moored' || m === 'docked' || !!MA.offer().kind); },
-        lit: () => { const m = sea?.tackle?.mode; return m === 'moored' || m === 'docked' || !!sea?.moorAssist?.running; },
-        cue: () => !!sea?.moorAssist?.offer().ok, press: () => { sea?.actions.lines(); used(); } },
+      // MOOR: always there, as the anchor's control (the crew looks round on the press: v2/sim/seaCrew.js); lit while made fast or coming in
+      moor: sea ? { lit: () => { const m = sea.tackle.mode; return m === 'moored' || m === 'docked' || !!sea.moorAssist?.running; }, press: () => { sea.actions.lines(); used(); } } : null,
       pro: { on: () => pro, set: (v) => setPro(v, { user: true }) },
       chart: () => { const tg = chart?.chart?.toggle; if (tg) { tg.shown = true; tg.pin(); } },
       takeHelm: () => world.takeHelm?.() });
@@ -788,12 +787,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // "Rounding up to anchor"); "Anchor going down" stays up until the skipper's "Anchor's holding." (v1's "Anchor holding" came
     // at the end of the chain, before it bit)
     const crew = !!sea && (sea.crewHands || sea.crewEngine), crewHeld = a.phase === 'held' && !sea?.holdSaid;
-    if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, moor: false, anchor: false, engine: false };   // the control hints: the desktop cockpit's switches only
+    if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, engine: false };   // the control hints: the desktop cockpit's switches only
     const line = status.step({ furl: s.furl ?? 0, furlWant: furlWantNow(), engine: crew ? 'off' : eng?.state, lever: crew ? 0 : eng?.lever ?? 0, anchor: { phase: crewHeld ? 'down' : a.phase, depth: a.depth },
       tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
     // the crew's own work on the same line: "Rounding up to anchor" while they stop her (said again each second, over the sails'
     // and the lever's lines), and the skipper's "Anchor's holding." in place of v1's "Anchor holding"
-    if (sea?.stopping) { if (t - crewSaidAt >= 1) { crewSaidAt = t; viewSwitch?.say?.(SEA_NOTES.rounding.speak.replace(/\.$/, '…'), { kind: 'sea.rounding' }); statusNow = { text: 'Rounding up to anchor…', at: t }; } return; }
+    if (sea?.stopping) { if (t - crewSaidAt >= 1) { crewSaidAt = t; const said = `${sea.stopping.line ?? SEA_NOTES.rounding.speak.replace(/\.$/, '')}…`; viewSwitch?.say?.(said, { kind: 'sea.rounding' }); statusNow = { text: said, at: t }; } return; }   // the crew's own words for this stop (the depth, the chain, the breeze: v2/sim/seaCrew.js)
     crewSaidAt = -9;
     if (line && t - upSaidAt < 2.2) return;   // "Anchor's up." stays up 2 s before the sails' own line
     const out = line === 'Anchor holding' && sea?.holdSaid ? 'Anchor’s holding.' : line === 'Anchor up' ? 'Anchor’s up.' : line;
@@ -814,7 +813,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyLegend, voice, grounding, music, seaUi,
     get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the performance stats panel's rule (main.js)
     get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; },
-    mountChart, setLevel, setPro, get pro() { return pro; }, weather,
+    mountChart, setLevel, setPro, get pro() { return pro; }, weather, anchorages,   // anchorages: the chart's hints (the dial's nearest place reads them)
     get mode() { return mode; }, setMode(m) { mode = m === 'cruise' ? 'cruise' : 'sail'; if (mode === 'cruise') { assist?.cancel(); B.station({ free: null }); } H.dataset.lkPlay = mode; /* data-lk-play: Cruise's autopilot sails, so the Tack pill stands down (tackButton.js CSS; owner 2026-11-15) */ services.provide('modeOptions', { hud: 'calm' }); chart?.setMode(mode); if (mode === 'cruise' && sailCourse) { sailCourse.clear(); sailCourse.update(0); } },   // U15: Cruise has no practice marks (v1's Cruise chart has no course tool)   // v2/cruise
     // before the boat steps: the station's hands into the sim (B.station), the Tack pill's frame
     update(dt, hands = null) {

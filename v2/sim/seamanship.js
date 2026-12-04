@@ -28,9 +28,7 @@ import { stepNotch, autoStart, autoStop, sailsDrawing } from '../../src/stations
 import { createExhaustSim } from '../../src/boat/exhaustSim.js';
 import { blendPose } from '../../src/boat/binoculars.js';
 import { analyticSun } from '../../src/sim/timeOfDay.js';
-import { nearestAnchorage, spotLine, anchorageCue, ballCue } from './anchorages.js';
-import { BALL_USE_M } from './moorings.js';
-import { MOOR_WHY_NOTE } from './moorAssist.js';
+import { createBallRegistry } from './ballRegistry.js';
 
 // The harbour start (docking phase 1): the skipper's two lines inside the breakwaters. slowMs: over this inside the
 // basin, "Slow." (the harbour's own speed rule; MUST); again only after she came under slowAgainMs and slowGapS passed.
@@ -45,8 +43,8 @@ import { clampT as clamp } from '../../src/sim/core/math.js';
 const ease = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
 // The anchor seen (owner, 2026-11-17: "Do we have an anchor animation? I have never seen the anchor work once."): v2's crew on
-// v1's tackle. Too fast, the crew stops her (sails down, rounded up head to wind, the engine astern, then N) and lets go under 1 kn; too
-// deep, the skipper names the nearest charted anchorage (v2/sim/anchorages.js); the anchor falls at fallMs and the chain runs at
+// v1's tackle. ANCHOR's press has the crew look at the bottom (v2/sim/seaCrew.js: depth, swing room, scope); a good spot and too fast,
+// the crew stops her (sails down, rounded up head to wind, the engine astern, then N) and lets go under 1 kn; the anchor falls at fallMs and the chain runs at
 // payMs (v1: 0.8 m/s both; a 7 kg anchor sinks faster, and the chain runs as she falls back: cheat on when, not on motion);
 // the splash, the break-out and the drips are events for the page's droplets and sound; the Boat view eases toward the bow for
 // the drop; one line when it holds, one when it drags.
@@ -104,12 +102,16 @@ export function hullToWorld(pose, p, out = [0, 0, 0]) {
   return out;
 }
 
-// B: v2/sim/boat.js; depthAt(x, z): the water's depth (m, + down: −terrain height); piers, balls: v1's records; clock: the
+// The crew's module (v2/sim/seaCrew.js: the look round and the plan for ANCHOR and MOOR), loaded once per page on the first press
+let crewModule = null, crewModuleP = null;
+export const loadCrewModule = () => (crewModuleP ??= import('./seaCrew.js').then((m) => { crewModule = m; return m; }));
+
+// B: v2/sim/boat.js; depthAt(x, z): the water's depth (m, + down: −terrain height); piers: v1's records; balls: the world's ball
+// registry (v2/sim/ballRegistry.js); world: what the crew's look reads besides ({ hulls(x, z, r), race(), busy() }); clock: the
 // day clock (setHour, hourAt: the sunrise wait); sun(): the sun's elevation (deg); say(id, key, d): the skipper's line (NOTES
 // id); cue(name, o): a control's click (v1's sfx.cue); veil(opacity, seconds): the sunrise's fade (the UI's element)
-// anchorages: the chart's anchorages ([{ x, z, depth, name }], v2/sim/anchorages.js), the 'deep' line names the nearest;
 // A: the anchor's numbers (v2's by default; v1's ANCHOR for a parity check)
-export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = [], clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, muted = () => false, timeScale = 2, anchorages = [], A: AN = null, M: MO = null, D: DO = null }) {
+export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = createBallRegistry(), world = {}, clock = null, sun = () => 90, sunAt = analyticSun, say = null, cue = null, veil = null, muted = () => false, timeScale = 2, A: AN = null, M: MO = null, D: DO = null }) {
   const phys = B.phys, ctl = B.ctl, eng = phys.engine, dims = B.dims;
   const AN0 = AN ?? anchorNumbers(dims);
   // the piers and balls the tackle reads (setPiers swaps them in; reset builds on them); M: the mooring's numbers (v2/sim/moorings.js
@@ -121,10 +123,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   const envObj = B.env(0), base = { ext: envObj.ext, post: envObj.post };
   const wire = () => { envObj.ext = base.ext; envObj.post = base.post; tackleEnv(envObj, tk, posts); };
   wire();
-  let furlWant = ctl.furl ?? 0, leverHeldDir = 0, leverHeldAt = 0, lastMode = 'free', t = 0, atN = 0;
+  let furlWant = ctl.furl ?? 0, leverHeldDir = 0, leverHeldAt = 0, lastMode = 'free', atN = 0;
+  const now = { t: 0 };   // the seamanship's clock (s): an object's field, so its tick boxes no new number each frame
   const hooks = { say, cue, veil, kedge: null, onAnchor: null };   // the live page's voice, click and veil (v2/ui/seamanship.js sets them)
-  let spots = anchorages;   // the chart's anchorages (setAnchorages once the page has them)
-  let stopping = null;      // the crew stopping her for the anchor: { age, rounding } (the boat's helm reads sea.rounding)
+  let stopping = null;      // the crew stopping her for the anchor: { age, rounding, scope, line } (the boat's helm reads sea.rounding)
   const events = [];        // the splash, the break-out (sea.drain(): the page's droplets and sound)
   const sayIt = (id, key = '', d = '') => (api.hush?.(id) ? undefined : hooks.say?.(id, key, d));   // hush: a line held back (the harbour pilot's run: its one line only, sim/sailOut.js)
 
@@ -139,32 +141,16 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
       if (tk.mode === 'anchor') { if (tk.weigh()) startWeigh(); return 'weigh'; }
       if (hooks.kedge && tk.mode === 'free' && B.ground?.state?.mode === 'aground') { hooks.kedge(); return 'kedge'; }   // aground: J rows the anchor out and hauls (v1: grounding.js)
       if (stopping) { endStop(); return 'cancel'; }   // J again while the crew stops her: they let it be (the sails as they were)
-      // a mooring: on a ball, J lets it go; a free ball near the bow, J picks it up (or the skipper says how) instead
-      // of dropping the anchor in a mooring field
-      if (tk.mode === 'moored') { tk.release(); return 'slipped'; }
-      if (tk.mode === 'free') {
-        const nb = tk.nearestBall(phys.state);
-        if (nb && nb.d < BALL_USE_M) { const m = tk.moor(phys.state); if (m.ok) return 'moored'; sayIt(m.why === 'fast' ? 'ballFast' : 'ball', 'J'); return 'ball'; }
-      }
-      const r = tk.drop(phys.state);
-      // too fast but the depth is right: the crew stops her and lets go under 1 kn (pre() below)
-      const why = r.ok ? null : r.why === 'fast' ? depthWhy(r.depth) ?? 'fast' : r.why;
-      if (why === 'fast') { before = { furl: furlWant, motoring: eng.on }; startStop(); return 'stopping'; }
-      if (why) refuse(why, r.depth);
-      if (r.ok) { before = { furl: furlWant, motoring: eng.on }; startSet(); }
-      return r.ok ? 'drop' : why;
+      if (tk.mode === 'moored') { tk.release(); return 'slipped'; }   // on a ball: J lets it go
+      return withCrew((c) => c.anchor());   // free: the crew looks at the bottom and acts (v2/sim/seaCrew.js)
     },
     lines() {
       if (berthed) { const was = tk.mode; castOff(); if (was === 'docked') return 'lines'; }
       const rel = tk.release(); if (rel) return rel;
-      const MA = api.moorAssist;   // the assisted moor (v2/sim/moorAssist.js; the page sets it): MOOR again while the crew brings her in stops them
-      if (MA?.running) { MA.stop('lines'); return 'cancel'; }
+      if (api.moorAssist?.running) { api.moorAssist.stop('lines'); return 'cancel'; }   // MOOR again while the crew brings her in stops them
       const m = tk.moor(phys.state); if (m.ok) return 'moored';
       const d = tk.tieUp(phys.state); if (d.ok) return 'docked';
-      if (MA) { const r = MA.start(); if (r.ok) return 'assist'; sayIt(MOOR_WHY_NOTE[r.why] ?? 'moorFar', ''); return r.why ?? 'none'; }
-      if (m.d != null && m.d < 25) sayIt(m.why === 'fast' ? 'ballFast' : 'ball', '');
-      else if (d.gap != null && d.gap < 12) sayIt(d.why === 'fast' ? 'pierFast' : 'pier', '');
-      return 'none';
+      return withCrew((c) => c.moor());   // the crew looks round for a ball or a pier and acts (v2/sim/seaCrew.js)
     },
     sails() { furlWant = furlWant > 0.5 ? 0 : 1; return furlWant; },
     sunrise() { return waitForSunrise(); },
@@ -190,30 +176,40 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     if (!berthed) return false;
     berthed = null;
     if (tk.mode === 'docked') tk.release();
-    lastMode = tk.mode; furlWant = 1; castAt = t;
+    lastMode = tk.mode; furlWant = 1; castAt = now.t;
     sayIt('castOff', '');
     return true;
   }
   function berthLines() {
     const s = phys.state;
-    if (castAt != null && !walkSaid && t - castAt >= BERTH.walkAfterS && eng.lever <= -eng.P.detent && s.u < -BERTH.walkSternMs) { walkSaid = true; sayIt('propWalk', ''); }
+    if (castAt != null && !walkSaid && now.t - castAt >= BERTH.walkAfterS && eng.lever <= -eng.P.detent && s.u < -BERTH.walkSternMs) { walkSaid = true; sayIt('propWalk', ''); }
     if (!basin) return;
     const inside = insidePoly(basin, s.x, s.z);
     if (!inside || s.sog < BERTH.slowAgainMs) slowArmed = true;
-    if (inside && slowArmed && s.sog > BERTH.slowMs && t - slowSaidAt >= BERTH.slowGapS) { slowArmed = false; slowSaidAt = t; sayIt('slow', ''); }
+    if (inside && slowArmed && s.sog > BERTH.slowMs && now.t - slowSaidAt >= BERTH.slowGapS) { slowArmed = false; slowSaidAt = now.t; sayIt('slow', ''); }
   }
   const motoring = () => eng.on && Math.max(ctl.furl ?? 0, furlWant) >= 0.5;
   // the depth's own refusal (null: 3–20 m)
   function depthWhy(d) { const R = AN0.dropDepth; return !(d >= R[0]) ? 'shallow' : d > R[1] ? 'deep' : null; }
-  function refuse(why, depth) {
-    const d = depth != null ? `${depth.toFixed(0)} m` : '';
-    if (why === 'deep') {   // the nearest charted anchorage, its distance and bearing from the bow
-      const s = phys.state, n = nearestAnchorage(spots, s.x, s.z);
-      if (n) { sayIt('deepSpot', 'J', `${d} here. ${spotLine(n.spot, s)}`); lastSpot = n.spot; return; }
-    }
-    sayIt(why === 'fast' ? 'fast' : why === 'deep' ? 'deep' : why === 'shallow' ? 'shallow' : 'tied', 'J', d);
+  const refuse = (why, depth) => api.crew.refuse(why, depth);   // the crew's words for a stop that ran her off the depth or out of time
+  // the crew (v2/sim/seaCrew.js), made on the first press of ANCHOR or MOOR once its module is in (nothing of it loads or runs while she
+  // simply sails): f(crew) at once, or once the module has loaded
+  const crewNow = () => (api.crew ??= crewModule ? crewModule.createCrew({ B, sea: api, depthAt, balls, hulls: world.hulls, race: world.race, busy: world.busy, say: (id, d = '') => sayIt(id, '', d) }) : null);
+  function withCrew(f) {
+    if (crewNow()) return f(api.crew);
+    loadCrewModule().then(() => f(crewNow()));
+    return 'looking';
   }
-  let lastSpot = null;
+  // the crew's let-go at a good spot (seaCrew's anchor): too fast, they stop her first and say line while they do; else it goes now
+  function letGo({ scope, line = null }) {
+    const s = phys.state;
+    before = { furl: furlWant, motoring: eng.on };
+    if (s.sog > AN0.dropMs) { startStop({ scope, line }); return 'stopping'; }
+    const r = tk.drop(s, { scope });
+    if (!r.ok) { before = null; refuse(r.why === 'fast' ? 'fast' : depthWhy(r.depth) ?? 'deep', r.depth); return r.why; }
+    startSet();
+    return 'drop';
+  }
   // the crew sets the anchor with the engine: started if it was off, slow astern while the chain runs out, N once it bites
   let setting = null;
   function startSet() { setting = { age: 0, bite: 0, lever: eng.lever, crew: !eng.on || !!crewEngine }; if (!eng.on) { eng.start(); talk.keys = true; } crewEngine = setting.crew; }
@@ -255,7 +251,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
         weighing.lever = eng.lever;
       }
       if (tk.mode === 'free') {   // stowed: back to what she was doing
-        weighing.stowedAt = t;
+        weighing.stowedAt = now.t;
         const b = before ?? { furl: 0, motoring: false };
         furlWant = b.furl;
         if (weighing.lever != null) eng.setLever(0);
@@ -264,10 +260,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
         sayIt('up', 'J');
         before = null;
       }
-    } else if (t - weighing.stowedAt > ANCHORING.upS2) { bowOut(); weighing = null; }
+    } else if (now.t - weighing.stowedAt > ANCHORING.upS2) { bowOut(); weighing = null; }
   }   // given up: the sails back as they were
-  function startStop() {
-    stopping = { age: 0, rounding: null, furl0: furlWant, lever: null };
+  function startStop({ scope, line }) {
+    stopping = { age: 0, rounding: null, furl0: furlWant, lever: null, scope, line };
     furlWant = 1; eng.setLever(0);   // the sails down, the engine to N
     sayIt('rounding', 'J');
     bowIn();   // the slow ease starts with the stop, so the camera is there for the drop and the splash (about 4 s on)
@@ -278,7 +274,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   let slowFor = 0, holding = false, arrival = null, inputAt = -9, arrived = false, camNow = null;
   function startArrival() {
     const s = phys.state, cp = camNow?.pos ?? [s.x + 10, 3, s.z + 10], cx = cp[0] - s.x, cz = cp[2] - s.z, l = Math.hypot(cx, cz) || 1;
-    arrival = { t0: t, dir: [cx / l, cz / l], k: 0, phase: 'rise' };
+    arrival = { t0: now.t, dir: [cx / l, cz / l], k: 0, phase: 'rise' };
   }
   // ---- the drop's look: the Boat view eases toward the bow while the crew stops her and the anchor falls, and eases back from the
   // splash (a hand on the camera or the helm takes it back at once, before that too): a smootherstep in and out (zero speed and
@@ -286,7 +282,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   // swingDeg about the boat toward its side and brought in, aimed at the water under the bow, so the turn is small and the boat stays
   // in view; while she swings at anchor the spot and the aim follow through a tauS low-pass (no jitter, no quick yaw) ----
   let bowLook = null, lookedAt = -9, bowRan = false, splashed = false;
-  const bowIn = () => { if (!bowLook && !splashed) { bowLook = { t0: t, age: 0, outAge: null, outS: ANCHORING.bow.outS, yAge: null, yK: 1, S: null, side: null, dir: null, last: null }; bowRan = true; } };   // bowRan: no wide arrival shot after it either, this anchoring (no camera moves of its own)
+  const bowIn = () => { if (!bowLook && !splashed) { bowLook = { t0: now.t, age: 0, outAge: null, outS: ANCHORING.bow.outS, yAge: null, yK: 1, S: null, side: null, dir: null, last: null }; bowRan = true; } };   // bowRan: no wide arrival shot after it either, this anchoring (no camera moves of its own)
   // the ease back (outS: its length; the splash's is shorter); splashed: the anchor is in the water, so a later let-go starts no shot
   function bowOut(outS = ANCHORING.bow.outS) { if (outS === ANCHORING.bow.splashOutS) splashed = true; if (bowLook && bowLook.outAge == null) { bowLook.outAge = 0; bowLook.outS = outS; } }
   const smoother = (x) => { const u = clamp(x, 0, 1); return u * u * u * (u * (u * 6 - 15) + 10); };
@@ -355,10 +351,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   function arrivalPose(normal) {
     camNow = normal;
     if (!arrival) return normal;
-    const a = arrival, s = phys.state, age = t - a.t0;
-    if (a.phase === 'rise' && inputAt > a.t0 + 0.5) { a.phase = 'back'; a.backAt = t; a.from = a.k; }
-    if (a.phase === 'rise') { a.k = ease(age / A.riseS); if (age > A.riseS + A.holdWideS) { a.phase = 'back'; a.backAt = t; a.from = a.k; } }
-    else { a.k = a.from * (1 - ease((t - a.backAt) / A.backS)); if (a.k <= 0) { arrival = null; return normal; } }
+    const a = arrival, s = phys.state, age = now.t - a.t0;
+    if (a.phase === 'rise' && inputAt > a.t0 + 0.5) { a.phase = 'back'; a.backAt = now.t; a.from = a.k; }
+    if (a.phase === 'rise') { a.k = ease(age / A.riseS); if (age > A.riseS + A.holdWideS) { a.phase = 'back'; a.backAt = now.t; a.from = a.k; } }
+    else { a.k = a.from * (1 - ease((now.t - a.backAt) / A.backS)); if (a.k <= 0) { arrival = null; return normal; } }
     const wide = { pos: [s.x + a.dir[0] * A.backM, A.upM, s.z + a.dir[1] * A.backM], target: [s.x - a.dir[0] * 25, 1.5, s.z - a.dir[1] * 25], fov: A.fov, near: 0.5 };
     return blendPose(normal, wide, a.k);
   }
@@ -369,17 +365,17 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     if (tk.mode !== 'anchor' || tk.state.anchor.phase !== 'held' || waking || !clock) { sayIt('dawn', 'J'); return false; }
     const now = clock.hourUnwrappedAt ? clock.hourUnwrappedAt(B.t) : clock.hourAt(B.t), rise = nextSunrise(now, sunAt);   // ENG-6: unwrapped (v1's hourAt is), so setHour after midnight never steps the day back
     if (rise == null) return false;
-    waking = { at: t, hour: rise - SEA.sunrise.before, set: false };
+    waking = { at: now.t, hour: rise - SEA.sunrise.before, set: false };
     hooks.veil?.(1, SEA.sunrise.fadeS);
     return waking.hour;
   }
   function stepSunrise() {
     if (!waking) return;
-    if (!waking.set && t - waking.at > SEA.sunrise.fadeS + SEA.sunrise.darkS) {
-      clock.setHour(waking.hour, B.t); waking.set = true; waking.setAt = t;
+    if (!waking.set && now.t - waking.at > SEA.sunrise.fadeS + SEA.sunrise.darkS) {
+      clock.setHour(waking.hour, B.t); waking.set = true; waking.setAt = now.t;
       hooks.veil?.(0, 3.2);
     }
-    if (waking.set && t - waking.setAt > 3.5) waking = null;
+    if (waking.set && now.t - waking.setAt > 3.5) waking = null;
   }
 
   // the bow's point on the water (the tackle's: A.bowX forward of the centre)
@@ -398,13 +394,14 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     if (said.hold && moving && a.phase === 'held' && a.dragged - said.from >= ANCHORING.dragM) { said.drag = true; said.hold = false; sayIt('dragging', 'J'); }
   }
   const nudge = new EngineNudge();
-  const talk = { started: false, keys: false, sails: false, motorAt: 0, ball: false, ballAt: -99 };
-  const ancCue = { on: false, spot: null, ball: false };   // the anchorage cue (pre(): v2/ui/sail.js lights the ANCHOR lamp faintly, the chart lifts the glyph)
+  const talk = { started: false, keys: false, sails: false, motorAt: 0 };
 
+  // the frame's inputs to v1's engine rules, filled in place (nothing allocated per frame)
+  const fillIn = { furl: 0, mainFill: 0, jibFill: 0 }, stopIn = { engineOn: false, lever: 0, atNeutralS: 0, drawing: false, held: false, detent: 0 }, nudgeIn = { muted: false };
   // ---- each frame, before the physics (v1's pre) ----
   function pre(dt) {
-    t += dt;
-    api.moorAssist?.tick(dt);   // the assisted moor's lever and helm for this frame (v2/sim/moorAssist.js), before the rules read them
+    now.t += dt;
+    api.crew?.tick(dt);   // the crew bringing her in: the assisted moor's lever and helm for this frame, before the rules read them (null until a first press)
     if (berthed) tieBerth();
     if (stopping && stopping.lever != null && Math.abs(eng.lever - stopping.lever) > 1e-6) { stopping.furl0 = furlWant; stopping = null; }   // a hand on the lever: the player stops her
     if (stopping) {
@@ -419,12 +416,12 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
    // the camera on its way to the bow as she slows: there for the splash
       const dNow = depthAt(...bowXZ(s)), w = depthWhy(dNow);
       if (w) { endStop(); refuse(w, dNow); }   // she ran off the 3–20 m while stopping
-      else if (s.u <= ANCHORING.dropAheadMs && s.sog <= AN0.dropMs * 0.95) { stopping = null; const r = tk.drop(s); if (!r.ok) { eng.setLever(0); refuse(r.why, r.depth); } else startSet(); }   // let go as she gathers sternway, still astern
+      else if (s.u <= ANCHORING.dropAheadMs && s.sog <= AN0.dropMs * 0.95) { const scope = stopping.scope; stopping = null; const r = tk.drop(s, { scope }); if (!r.ok) { eng.setLever(0); refuse(r.why, r.depth); } else startSet(); }   // let go as she gathers sternway, still astern
       else if (stopping.age > ANCHORING.stopS) { endStop(); refuse('fast'); }
     }
     if (setting) stepSet(dt);
     if (weighing) stepWeigh(dt);
-    if (leverHeldDir && t - leverHeldAt >= SEA.repeatS) { actions.step(leverHeldDir); leverHeldAt = t; }
+    if (leverHeldDir && now.t - leverHeldAt >= SEA.repeatS) { actions.step(leverHeldDir); leverHeldAt = now.t; }
     ctl.throttle = eng.lever;
     const s = phys.state, mode = tk.mode;
     const heldNow = (mode === 'anchor' && ['down', 'held'].includes(tk.state.anchor.phase)) || mode === 'moored' || mode === 'docked' || !!berthed;   // berthed: in the slip before the piers are in
@@ -436,22 +433,17 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     slowFor = holding && s.sog < A.slowMs ? slowFor + dt : 0;
     if (slowFor >= A.holdS && !arrived && !api.arrivalOff && !bowLook && !bowRan) { arrived = true; startArrival(); }   // not after the bow look (no camera moves of its own)
     if (!holding) arrived = false;
-    if (eng.state === 'running' && !talk.started) { talk.started = true; talk.motorAt = t; }
-    if (talk.started && !talk.keys && eng.on && t - talk.motorAt > 1.5) { talk.keys = true; sayIt('motorKeys', '+'); }
-    if (talk.started && !talk.sails && eng.on && !motoring() && (ctl.furl ?? 0) < 0.5 && t - talk.motorAt > 9) { talk.sails = true; sayIt('sailsDown', 'Y'); }
-    { const nb = tk.nearestBall(s)?.d ?? 1e9;
-      if (mode === 'free' && nb < 40 && !talk.ball && t - talk.ballAt > 60) { talk.ball = true; talk.ballAt = t; sayIt('ballNear', ''); }
-      if (nb > 60) talk.ball = false;
-      // the quiet cue: inside a charted anchorage, or a free ball near the bow, while she is free (v2/sim/anchorages.js CUE)
-      const free = mode === 'free' && !stopping;
-      ancCue.ball = free && ballCue(nb, ancCue.ball);
-      ancCue.spot = free ? anchorageCue(spots, s.x, s.z, ancCue.spot) : null;
-      ancCue.on = !!ancCue.spot || ancCue.ball; }
+    if (eng.state === 'running' && !talk.started) { talk.started = true; talk.motorAt = now.t; }
+    if (talk.started && !talk.keys && eng.on && now.t - talk.motorAt > 1.5 && !api.moorAssist?.running) { talk.keys = true; sayIt('motorKeys', '+'); }
+    if (talk.started && !talk.sails && eng.on && !motoring() && (ctl.furl ?? 0) < 0.5 && now.t - talk.motorAt > 9) { talk.sails = true; sayIt('sailsDown', 'Y'); }
     atN = eng.on && Math.abs(eng.lever) < eng.P.detent ? atN + dt : 0;
     const madeFast = mode === 'moored' || mode === 'docked';
-    const why = autoStop({ engineOn: eng.on, lever: eng.lever, atNeutralS: atN, drawing: sailsDrawing({ furl: s.furl ?? ctl.furl, mainFill: s.mainFill, jibFill: s.jibFill }), held: (holding && !setting) || madeFast, detent: eng.P.detent });
+    fillIn.furl = s.furl ?? ctl.furl; fillIn.mainFill = s.mainFill; fillIn.jibFill = s.jibFill;
+    stopIn.engineOn = eng.on; stopIn.lever = eng.lever; stopIn.atNeutralS = atN; stopIn.drawing = sailsDrawing(fillIn); stopIn.held = (holding && !setting) || madeFast; stopIn.detent = eng.P.detent;
+    const why = autoStop(stopIn);
     if (why) { eng.stop(); atN = 0; if (!((crewEngine || said.hold) && why === 'held')) sayIt(why === 'sails' ? 'engineOffSails' : madeFast ? 'engineOffFast' : 'engineOffAnchor', ''); crewEngine = false; }
-    if (nudge.update(dt, s, { muted: muted() })) sayIt('engine', '0');
+    nudgeIn.muted = muted();
+    if (nudge.update(dt, s, nudgeIn)) sayIt('engine', '0');
     berthLines();
     stepSunrise();
   }
@@ -530,8 +522,9 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
   }
 
   const api = {
-    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null,
-    get tackle() { return tk; }, get t() { return t; },
+    actions, pre, post, posts, nudge, exhaust, draw, hooks, arrivalOff: false, hang: false, engine: eng, ctl, hush: null, moorAssist: null, crew: null,
+    letGo, balls,
+    get tackle() { return tk; }, get t() { return now.t; },
     // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
     addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) { posts.splice(i, 1); wire(); } }; },
     // the piers, once their file is in (the env re-wired on the new tackle; nothing else changes)
@@ -568,12 +561,12 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     },
     get berthed() { return !!berthed; },
     castOff: () => castOff(),
-    hold(dir) { if (!dir) return; actions.step(dir); leverHeldDir = dir; leverHeldAt = t; },
+    hold(dir) { if (!dir) return; actions.step(dir); leverHeldDir = dir; leverHeldAt = now.t; },
     release() { leverHeldDir = 0; },
-    touched() { inputAt = t; },
+    touched() { inputAt = now.t; },
     // a hand on the camera or the helm (v2/sim/boat.js camera(): a drag, the wheel's zoom, a steering key, the wheel; never a click or
     // another key): the bow look lets go at once. → the pose on screen while the bow look held it (the Boat view takes it as its own), or null
-    looked() { lookedAt = t; inputAt = t; return bowLook && bowLook.yAge == null ? bowLook.last : null; },
+    looked() { lookedAt = now.t; inputAt = now.t; return bowLook && bowLook.yAge == null ? bowLook.last : null; },
     camera(dt, pose) { return arrivalPose(bowPose(pose, dt)); },
     get motoring() { return motoring(); },
     get furlWant() { return furlWant; },
@@ -583,21 +576,17 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = []
     get arrival() { return arrival ? { phase: arrival.phase, k: arrival.k } : null; },
     get waking() { return waking; }, get chainMs() { return chainMs; },
     // the anchor seen: the crew stopping her (the boat's helm rounds her up to sea.rounding), the drop's bow look, the events
-    get stopping() { return stopping ? { age: stopping.age } : null; }, get rounding() { return stopping?.rounding ?? (weighing?.lever != null ? weighing.steer ?? null : null); },
+    get stopping() { return stopping ? { age: stopping.age, line: stopping.line } : null; }, get rounding() { return stopping?.rounding ?? (weighing?.lever != null ? weighing.steer ?? null : null); },
     get bowLook() { return bowLook ? { age: bowLook.age, out: bowLook.outAge, yielding: bowLook.yAge != null, k: bowLook.k ?? 0 } : null; },
     get inBasin() { return !!basin && insidePoly(basin, phys.state.x, phys.state.z); },   // inside the berth's harbour basin (the close chase's marina far view: sim/boat.js)
     get basin() { return basin; },   // the berth's basin ([[x, z] …] or null): the marina's far view holds until she is clear of it
     // the crew has the lever (stopping her, setting the anchor) or runs the engine it started: the status line stays quiet on them
     get crewHands() { return !!stopping || !!setting || (!!weighing && weighing.lever != null && weighing.stowedAt == null); }, get weighing() { return weighing ? { stowed: weighing.stowedAt != null } : null; }, get crewEngine() { return crewEngine && eng.on; },
     get holdSaid() { return said.hold; },
-    get anchorAt() { return anchorAt; }, get anchorages() { return spots; }, get lastSpot() { return lastSpot; },
-    get cue() { return ancCue; },   // { on, spot, ball }: the boat inside a charted anchorage (spot) or a free ball near her bow
-    setAnchorages(list) { spots = list ?? []; return spots; },
+    get anchorAt() { return anchorAt; },
     drain() { return events.length ? events.splice(0) : NO_EVENTS; },
     A: AN0,
-    // the dock's MOOR (lines) and DAWN rules (v1's dock.register visible())
-    linesUp() { return tk.mode === 'moored' || tk.mode === 'docked' || (tk.nearestBall(phys.state)?.d ?? 1e9) < 40 || tk.state.pierGap < 15; },
-    ballNear() { return tk.nearestBall(phys.state)?.d ?? Infinity; },   // m: the nearest free mooring ball from the bow (the windlass buttons, ui/windlass.js: ▼ by a ball is J's pick-up)
+    // the dock's DAWN rule (v1's dock.register visible())
     dawnUp() { return tk.mode === 'anchor' && tk.state.anchor.phase === 'held' && !waking && sun() < 0; },
     get state() { const s = phys.state; return { engine: eng.state, rpm: Math.round(eng.rpm), lever: +eng.lever.toFixed(2), gear: eng.gear ?? 0, thrust: Math.round(s.thrust), mode: tk.mode, anchor: { ...tk.state.anchor }, fenders: tk.state.fenders, furl: +(s.furl ?? 0).toFixed(2), sog: +s.sog.toFixed(2), depth: depthAt(s.x, s.z), why: tk.state.why, exhaust: exhaust.stats(), chainMs: +chainMs.toFixed(3), arrival: api.arrival }; },
   };

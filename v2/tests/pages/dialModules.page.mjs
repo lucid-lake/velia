@@ -203,7 +203,7 @@ try {
       // the Chart: the nearest place and the shore arcs (the default start lies in a narrow bay)
       const cp = () => page.evaluate(() => { const st = window.__velia.m4.ui.chart.chart.stats(), s = window.__velia.m4.ui.services.get('player').phys.state;
         const bp = (window.__velia.m4.ui.services.get('birthplace')?.list?.() ?? []).map((r) => ({ kind: 'birthplace', name: r.name, x: r.x, z: r.z }));
-        const an = (window.__velia.boat.sim.sea?.anchorages ?? []).map((r) => ({ kind: 'anchorage', name: '', x: r.x, z: r.z }));
+        const an = (window.__velia.m4.ui.anchorages ?? []).map((r) => ({ kind: 'anchorage', name: '', x: r.x, z: r.z }));
         const rw = document.querySelector('.lk-chart .small .poi'), dr = document.querySelector('.lk-chart .small .dep')?.closest('.rw');
         return { poi: st.poi, arcs: st.shoreArcs, boat: { x: s.x, z: s.z }, list: [...bp, ...an], place: st.glance?.place ?? '', row: rw && !rw.hidden ? rw.textContent : '', depth: !!dr && !dr.hidden }; });
       const c1 = await cp(), want1 = nearestPoi(c1.boat, c1.list);
