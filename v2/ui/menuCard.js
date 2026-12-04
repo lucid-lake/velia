@@ -19,10 +19,9 @@ export const CLOSE_LABEL_TOUCH = 'Close menu';
 export const HOME_LINE = 'Ready to cast off. Pick a mode.';
 
 const CSS = `#lk-load .lk-links{grid-template-columns:repeat(4,1fr)}
-/* the Help pages' selected item lit amber, as the menu's pick (2026-12-02: one selected colour everywhere): the nav row, the tabs, a choice */
-html #lk-load .hn[aria-current=page],html #lk-load .opt[aria-checked=true],html #lk-load .qc[aria-checked=true]{background:rgb(var(--lk-amber) / .12);border-color:rgb(var(--lk-amber) / .95);color:rgb(var(--lk-amber))}
-html #lk-load .pg .tab[aria-selected=true]{background:#F7C060;border-color:rgb(var(--lk-brand-navy,28 35 64));color:rgb(var(--lk-brand-navy,28 35 64))}   /* a selected tab: amber fill, navy ink (the card's rule) */
-html #lk-load .tile[aria-checked=true],html #lk-load .choice[aria-checked=true]{background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 .13em rgb(var(--lk-amber) / .95)}
+/* every selected or lit state on the card: amber fill, navy ink (the nav row, the tabs, an option, a choice) */
+html #lk-load :is(.hn[aria-current=page],.pg .tab[aria-selected=true],.opt[aria-checked=true],.qc[aria-checked=true],.tile[aria-checked=true],.choice[aria-checked=true]){
+  background:#F7C060;border-color:rgb(var(--lk-brand-navy,28 35 64));color:rgb(var(--lk-brand-navy,28 35 64))}
 #lk-load .lk-links .lk-go{display:none}
 #lk-load .lk-card .lk-links .lk-link.lk-alb{display:none!important}   /* ALBUM is the desktop panel's (ui/chart/panelPlan.js) and the phone's ⋯ list's (ui/phoneCard.js); the old card keeps its four */
 #lk-load .lk-link .hk-t{display:none}
