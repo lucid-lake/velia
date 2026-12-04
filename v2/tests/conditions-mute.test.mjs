@@ -10,7 +10,7 @@ import { createMusic } from '../audio/music.js';
 
 const KEY = 'lakeshore.settings.v1';
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
-const music = (settings) => createMusic({ audio: { ready: new Promise(() => {}), start() {} }, settings, base: '/audio/', stream: false, pickStore: null });
+const music = (settings) => createMusic({ audio: { ready: new Promise(() => {}), start() {} }, settings, base: '/audio/', stream: false });
 
 test('the sheet\'s mute saves: a reload starts muted, a second tap unmutes and saves it', () => {
   const st = memStore();
@@ -24,10 +24,10 @@ test('the sheet\'s mute saves: a reload starts muted, a second tap unmutes and s
   assert.equal(m.core.muted, false); assert.equal(JSON.parse(st.m.get(KEY)).sound, true, 'unmuted and saved');
 });
 
-test('a stored music off or effects off cannot silence v2', () => {
-  const st = memStore({ [KEY]: JSON.stringify({ _v: 2, music: false, effects: false, sound: true }) });
+test('a stored music off cannot silence v2', () => {
+  const st = memStore({ [KEY]: JSON.stringify({ _v: 2, music: false, sound: true }) });
   const raw = createSettings({ storage: st }), S = v2Settings(raw);
-  assert.deepEqual([raw.get('music'), raw.get('effects')], [false, false], 'v1 still reads them');
-  assert.deepEqual([S.get('music'), S.get('effects'), S.get('sound')], [true, true, true], 'v2 reads them on');
+  assert.equal(raw.get('music'), false, 'v1 still reads it');
+  assert.deepEqual([S.get('music'), S.get('sound')], [true, true], 'v2 reads them on');
   assert.equal(music(S).core.muted, false);
 });

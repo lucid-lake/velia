@@ -145,13 +145,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const skills = createSkills({ storage: store });
   const words = createWords({ storage: store, skills, mode: flags.words === 'sailor' ? 'sailor' : 'both' });
   services.provide('skills', skills); services.provide('words', words);
-  // the skipper's voice (v1's controllers/sail.js): on the music's voice bus, ducking the music; Setup's row turns it off. Not without
+  // the skipper's voice (v1's controllers/sail.js): on the music's voice bus, ducking the music; the Conditions mute silences it. Not without
   // the page's music (a ?filmui=1 film, ?music=0): text only
-  const voice = music ? createSkipperVoice({ audio: music.core, prefetch: true, base: new URL('audio/skipper/', document.baseURI).href, enabled: settings?.get('skipperVoice') !== false,
+  const voice = music ? createSkipperVoice({ audio: music.core, prefetch: true, base: new URL('audio/skipper/', document.baseURI).href,
     ...(touchDevice() ? { prefetchFirst: 3, prefetchRestGapMs: 4000 } : {}), blocked: () => services.get('captainTools')?.radio?.state?.playing === true }) : null;
   // the anchor's own lines (v2/ui/seamanship.js SEA_NOTES, voiced by tools/v2-sea-voice.py into audio/skipper-v2/): the same voice
-  // rules on their own folder; Setup's row turns both off; one never talks over the other
-  const seaVoice = music ? createSkipperVoice({ audio: music.core, base: new URL('audio/skipper-v2/', document.baseURI).href, enabled: settings?.get('skipperVoice') !== false,
+  // rules on their own folder; one never talks over the other
+  const seaVoice = music ? createSkipperVoice({ audio: music.core, base: new URL('audio/skipper-v2/', document.baseURI).href,
     blocked: () => services.get('captainTools')?.radio?.state?.playing === true }) : null;
   if (voice && seaVoice) { const set = voice.setEnabled.bind(voice); voice.setEnabled = (on) => { seaVoice.setEnabled(on); return set(on); }; }
   // a phone's quiet skipper (src/ui/phoneQuiet.js, owner 2026-11-16): trying to sail = sails up, not made fast, no engine, not aground
@@ -659,7 +659,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // every function is the old cluster's own call (the dock, the seamanship, the Tack assist, the chart, the logbook, the views)
     if (station) {
       thumb = createThumb({ active: () => station.form === 'thumb', hidden: dashHidden, state: () => phys.state, tack: tackBtn, sea, eng, assists: B.assists, urlTrim: flags.hand != null,
-        run: (id) => dock.run(id), settings, onUse: used,
+        run: (id) => dock.run(id), onUse: used,
         lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A' },
         cue: { anchor: () => !!seaUi?.cue?.() && !world.raceOn?.() },   // the anchorage cue: the anchor control (and More) glow faintly
         moor: () => seaUi?.moor() ?? null,
@@ -829,7 +829,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take('main'), jib: flat.take('jib'), mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
       trimPanel.update(dt); proRecess?.update(dt);
-      B.gennakerCrew = { mode: settings?.get?.('gennaker') ?? 'auto', race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race
+      B.gennakerCrew = { race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race
       const s = phys.state;
       // DRV-9, U13: the skill model sees the player's own hands, as v1's: the keys and fingers (main.js reads them before this
       // frame's UI), the wheel in the hand, the winches; and the gusts around the boat at 4 Hz (here and 150 m out either bow)
@@ -868,7 +868,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     },
     camera(dt, follow) { return views.pose(dt, follow, B.pose, B.helmLook); },
   };
-  const theme = createTheme({ sunElev: sun, setting: settings?.get('display') ?? 'auto', largeText: !!settings?.get('largeText') });   // Setup's display and text rows (v2/ui/setup.js)
+  const theme = createTheme({ sunElev: sun });   // display auto (red after sunset), normal text size
   ui.theme = theme;
   if (cockpit) cockpit.ready.then((r) => { if (r) { try { mountStation(r); } catch (e) { console.error(e); } } });
   else if (feature('flatControls').on) { try { mountFlat(); } catch (e) { console.error(e); } }

@@ -1,5 +1,5 @@
 // Regatta's levels (BACKLOG-v2 #12 R3): Beginner, Club, Pro, what each turns on, and the stored choice. Pure but
-// for the optional store (localStorage, `LEVEL_KEY`); tiny, so Setup's row (ui/front.js) reads it without the race's chunk.
+// for the optional store (localStorage, `LEVEL_KEY`); tiny, so it reads without the race's chunk.
 // v2/tests/regatta-r3.test.mjs.
 //   LEVELS[id]             the plan's table: the start helper, the ghost and its path, the laylines, the zone, the turn arrow, the
 //                          coach ('all' | 'mistakes' | 'off'), the penalties (forgiving: none), the rivals' tier (v1's TIERS)
@@ -38,6 +38,5 @@ export function loadLevel(store = globalThis.localStorage) {
 export function saveLevel(store = globalThis.localStorage, { level, laylines = false } = {}) {
   const o = { level: LEVELS[level] ? level : DEFAULT_LEVEL, laylines: !!laylines };
   try { store?.setItem(LEVEL_KEY, JSON.stringify(o)); } catch { /* full or blocked */ }
-  try { globalThis.dispatchEvent?.(new CustomEvent('velia:regatta-level', { detail: o })); } catch { /* node */ }
   return o;
 }

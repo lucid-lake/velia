@@ -73,13 +73,6 @@ try {
   const s1 = await st();
   check(viaBar && s1.open && s1.pg === 'settings', `the bar's Menu opens the card, its Setup row the Setup page (${JSON.stringify(s1)}; Menu opened it: ${viaBar})`);
 
-  // the settings reach what v2 has
-  await page.click('#lk-load [data-t="largeText"]');
-  await page.waitForTimeout(200);
-  const r = await page.evaluate(() => ({ text: document.documentElement.dataset.lkText, saved: JSON.parse(localStorage.getItem('lakeshore.settings.v1')) }));
-  check(r.text === 'large', `Larger text (${JSON.stringify({ ...r, saved: undefined })})`);
-  check(r.saved.largeText === true && r.saved._v === 2, `saved in v1's store, format 2 (${JSON.stringify(r.saved)})`);
-  await page.click('#lk-load [data-t="largeText"]');
   // wind, weather and Pro are not Setup rows on v2 (owner 2026-11-17): the Conditions sheet and the cockpit's PRO hold them
   check(await page.evaluate(() => !document.querySelector('#lk-load [data-r^="wind:"], #lk-load [data-r^="weather:"], #lk-load [data-r^="pro:"]')), 'no wind, weather or Pro row on Setup');
 

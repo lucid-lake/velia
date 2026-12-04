@@ -1,6 +1,6 @@
-// Setup on v2 is one page with no tabs: quality, larger text and, where Tessie is playable, her invert up/down.
+// Setup on v2 is one page with no tabs and one row: the graphics quality.
 //   the old cause   a stored edgeInstruments 'off' (v1's Setup › Aids row) hid the nav column while the cockpit's PRO was on
-//   the fix         v2 takes every other row and the tab strip off its card (setup.js REMOVED_ROWS, removeRows) and reads a retired key
+//   the fix         v2 takes every other row and the tab strip off its card (setup.js removeRows) and reads a retired key
 //                   as v2's value (retiredSettings.js v2Settings), so no old stored value can switch a rule off; v1's page and store are untouched
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { pagesHtml } from '../../src/ui/homePages.js';
 import { featureSettings } from '../../src/features/setup.js';
 import { WATERS, WATERS_SOON } from '../../src/sim/waters/index.js';
 import { VESSELS, VESSELS_SOON } from '../../src/sim/vessels/index.js';
-import { SETUP_ROWS, REMOVED_ROWS, removeRows } from '../ui/setup.js';
+import { removeRows } from '../ui/setup.js';
 import { RETIRED_KEYS, v2Settings } from '../ui/retiredSettings.js';
 import { createNavColumn } from '../../src/ui/navColumn.js';
 import { createPassage } from '../../src/ui/passage.js';
@@ -44,40 +44,36 @@ function fakeRoot(html) {
 }
 const setsLeft = (root) => root.pg.children.filter((c) => c.kind === 'tp').flatMap((t) => t.children.map((r) => r.set));
 
-test('the card: v2 keeps quality and text, takes every other row, the tab strip and the other panels off; v1\'s page still has every one', () => {
+test('the card: v2 keeps the quality row, takes every other row, the tab strip and the other panels off; v1\'s page still has them all', () => {
   const html = page(), root = fakeRoot(html);
   const before = setsLeft(root);
-  for (const r of REMOVED_ROWS.filter((x) => !['gennaker', 'wake', 'boatCam', 'perfHud', 'raceLevel', 'musicPick'].includes(x.set))) assert.ok(before.includes(r.set), `v1's Setup still has "${r.set}" (v1 at /classic/ unchanged)`);
+  assert.ok(before.length >= 20 && before.includes('text') && before.includes('crewTrim'), `v1's page has ${before.length} rows (v1 at /classic/ unchanged)`);
   assert.ok(root.pg.children.some((c) => c.kind === 'tablist') && root.pg.children.filter((c) => c.kind === 'tp').length === 4, 'v1: a tab strip over four panels');
   const removed = removeRows(root);
   assert.ok(removed.includes('tabs'), 'the strip goes');
-  assert.deepEqual(setsLeft(root).sort(), ['quality', 'text'], 'one panel (Screen) with the two rows, in order');
+  assert.deepEqual(setsLeft(root), ['quality'], 'one panel (Screen) with the one row');
   assert.deepEqual(root.pg.children.map((c) => c.kind), ['tp'], 'no strip, one panel');
   assert.equal(root.pg.children[0].hidden, false, 'the panel shows');
   assert.deepEqual(removeRows(root), [], 'a second call is a no-op');
-  const goneKeys = new Set(REMOVED_ROWS.map((r) => r.key).filter(Boolean));
-  for (const r of SETUP_ROWS) assert.ok(!goneKeys.has(r.key), `${r.key} is not both kept and removed`);
 });
 
-test('the store as v2 reads it: a retired key reads as v2\'s value whatever is stored; quality and large text pass through; v1\'s value is left alone', () => {
-  const stored = { _v: 2, edgeInstruments: 'off', crewTrim: false, shoalAssist: false, music: false, effects: false, hints: false, skipperVoice: false, tips: false, keyHints: false, words: 'sailor', display: 'night', hud: 'full', gennaker: 'off', boatRadio: true, profile: 'race',
-    sound: false, quality: 'high', largeText: true, proMode: true };
+test('the store as v2 reads it: a retired key reads as v2\'s value whatever is stored; quality passes through; v1\'s value is left alone', () => {
+  const stored = { _v: 2, edgeInstruments: 'off', crewTrim: false, music: false, keyHints: false, hud: 'full', profile: 'race', sound: false, quality: 'high', proMode: true };
   const st = memStore({ 'lakeshore.settings.v1': JSON.stringify(stored) });
   const raw = createSettings({ storage: st }), s = v2Settings(raw);
   assert.equal(raw.get('crewTrim'), false, 'v1 still reads its choice'); assert.equal(raw.get('music'), false);
   for (const [k, v] of Object.entries(RETIRED_KEYS)) assert.equal(s.get(k), v, `${k} reads as ${v} on v2`);
-  assert.deepEqual([s.get('crewTrim'), s.get('shoalAssist'), s.get('music'), s.get('effects')], [true, true, true, true], 'the traps: an old "off" cannot silence v2 or switch a rule off');
+  assert.deepEqual([s.get('crewTrim'), s.get('music'), s.get('keyHints')], [true, true, true], 'the traps: an old "off" cannot silence v2 or switch a rule off');
   assert.equal(s.get('sound'), false, 'sound is still read as stored: Conditions\' mute writes it');
-  assert.equal(s.get('quality'), 'high'); assert.equal(s.get('largeText'), true); assert.equal(s.get('proMode'), true, 'kept keys pass through');
-  assert.equal(s.all().crewTrim, true); assert.equal(s.all().quality, 'high');
+  assert.equal(s.get('quality'), 'high'); assert.equal(s.get('proMode'), true, 'kept keys pass through');
   let heard = null; const off = s.on((k, v) => { heard = [k, v]; });
-  s.set('largeText', false); assert.deepEqual(heard, ['largeText', false], 'set and on are the store\'s own'); off();
+  s.set('proMode', false); assert.deepEqual(heard, ['proMode', false], 'set and on are the store\'s own'); off();
   assert.equal(JSON.parse(st.m.get('lakeshore.settings.v1')).crewTrim, false, 'nothing clears v1\'s stored value');
   assert.equal(v2Settings(null), null);
   assert.equal(v2Settings(s), s, 'wrapping twice is one wrap');
   // v1's Balanced card: v2 has none, so it reads as Auto
   const b = v2Settings(createSettings({ storage: memStore({ 'lakeshore.settings.v1': JSON.stringify({ _v: 2, quality: 'balanced' }) }) }));
-  assert.equal(b.get('quality'), 'auto'); assert.equal(b.all().quality, 'auto');
+  assert.equal(b.get('quality'), 'auto');
   for (const q of ['auto', 'high', 'low']) assert.equal(v2Settings(createSettings({ storage: memStore({ 'lakeshore.settings.v1': JSON.stringify({ _v: 2, quality: q }) }) })).get('quality'), q);
 });
 

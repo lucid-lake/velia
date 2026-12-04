@@ -48,11 +48,10 @@ async function longestSilence(F, m, secs, { step = 0.1 } = {}) {
   }
   return { worst, began };
 }
-const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 
 test('Sail on Shuffle: the first piece at once, then 10 minutes with the music never silent for more than 1 s', async () => {
   const F = fakeAudio();
-  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore(), setTimer: F.setTimer });
+  const m = createMusic({ audio: F.audio, seed: 1, musicSeed: 5, base: '/audio/', stream: false, fetchFn: F.fetchFn, setTimer: F.setTimer });
   m.pace({ pieceS: 40 });
   F.audio.open(); await settle();
   m.update(0, { hour: 13, windSpeed: 2 }); m.arrive(); await settle();
@@ -65,7 +64,7 @@ test('Sail on Shuffle: the first piece at once, then 10 minutes with the music n
 
 test('Cruise: 10 minutes of its playlist with the music never silent for more than 1 s', async () => {
   const F = fakeAudio();
-  const m = createMusic({ audio: F.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: F.fetchFn, pickStore: memStore(), setTimer: F.setTimer });
+  const m = createMusic({ audio: F.audio, seed: 4, musicSeed: 4, base: '/audio/', stream: false, fetchFn: F.fetchFn, setTimer: F.setTimer });
   F.audio.open(); await settle();
   m.update(0, { hour: 13 }); m.setMode('cruise'); await settle();
   const { worst, began } = await longestSilence(F, m, 600);

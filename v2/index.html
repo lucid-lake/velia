@@ -90,13 +90,11 @@
       --lk-track:.04em;              /* the UI's tracking (Atkinson wants less than Jost) */
       --lk-track-wide:.16em;         /* page titles and section heads, small caps style */
       --lk-track-caps:.08em;         /* instrument labels: SOG, AWA, TWS */
-      /* sizes at 1280×720: caption 15, body 16–17, label 17–18; they scale with the viewport and with the "larger text"
-         setting (--lk-text 1.25) */
-      --lk-text:1;
-      --lk-fs-caption:calc(clamp(15px,1.95vh,19px) * var(--lk-text));
-      --lk-fs-body:calc(clamp(16px,2.3vh,22px) * var(--lk-text));
-      --lk-fs-label:calc(clamp(17px,2.45vh,25px) * var(--lk-text));   /* the hint row, the glyph's em */
-      --lk-fs-num:calc(clamp(19px,3vh,30px) * var(--lk-text));         /* an instrument's big number */
+      /* sizes at 1280×720: caption 15, body 16–17, label 17–18; they scale with the viewport */
+      --lk-fs-caption:calc(clamp(15px,1.95vh,19px));
+      --lk-fs-body:calc(clamp(16px,2.3vh,22px));
+      --lk-fs-label:calc(clamp(17px,2.45vh,25px));   /* the hint row, the glyph's em */
+      --lk-fs-num:calc(clamp(19px,3vh,30px));         /* an instrument's big number */
       --lk-fs-title:clamp(24px,3.9vh,34px);
       --lk-fs-word:clamp(32px,6.1vh,48px);
 
@@ -165,7 +163,7 @@
       --lk-my:clamp(26px,4.6vh,50px);
       /* the round family: two sizes, one gap, one plain glass edge. lk-d: the large instrument (the chart, the wind dial),
          stacked top-right; lk-b: the small round button (the dock, the menu mark, the view switch); lk-gap: the one gap */
-      --lk-dm:1;                     /* the larger-text setting grows the instruments a little */
+      --lk-dm:1;                     /* the instruments' scale (the helm view shrinks it) */
       --lk-d:calc(min(clamp(140px,30.6vh,340px),40vw) * var(--lk-dm));
       /* the game chrome (the top capsule): near-black and near-white, a different hand from the instruments' glass; red at night */
       --lk-chrome-bg:rgb(var(--lk-brand-navy));
@@ -188,9 +186,7 @@
       --lk-z-gloss:22;               /* a word's gloss: over everything, the home card's Keys page included */
     }
     /* phone width: the floor sizes */
-    @media (max-width:640px){:root{--lk-fs-caption:calc(15px * var(--lk-text));--lk-fs-body:calc(16px * var(--lk-text));--lk-fs-label:calc(17px * var(--lk-text));--lk-fs-num:calc(19px * var(--lk-text))}}
-    /* the larger-text setting (settings.js largeText) */
-    :root[data-lk-text=large]{--lk-text:1.25;--lk-dm:1.12}
+    @media (max-width:640px){:root{--lk-fs-caption:calc(15px);--lk-fs-body:calc(16px);--lk-fs-label:calc(17px);--lk-fs-num:calc(19px)}}
     /* night (owner, 2026-11-19: "I'm not a big fan of this colour; the default navy and white is enough"): the DOM keeps the day's navy
        and cream at every hour, so no page, sheet, menu or bar turns red. Only the in-world instruments keep the real-boat night red:
        the 3D cockpit's dials and plates (src/boat/nightLight.js, read from data-lk-theme by the station) and the autopilot keys' own

@@ -83,9 +83,8 @@ test('the skills row is an RPG bar: slot 1 is the dash (1 or Shift, one cooldown
 
 test('her legend honours Setup › key hints, as Sail\'s: shown only while she is played, on a wide desktop, with key hints on', () => {
   const wide = hudLayout({ w: 1280, h: 720 }), narrow = hudLayout({ w: 1024, h: 700 }), tab = hudLayout({ w: 1180, h: 820, tablet: true });
-  assert.equal(legendVisible({ shown: true, layout: wide, keyHints: true }), true);
-  assert.equal(legendVisible({ shown: true, layout: wide, keyHints: false }), false, 'key hints off: no legend');
-  assert.equal(legendVisible({ shown: false, layout: wide, keyHints: true }), false, 'not while you are the boat');
+  assert.equal(legendVisible({ shown: true, layout: wide }), true);
+  assert.equal(legendVisible({ shown: false, layout: wide }), false, 'not while you are the boat');
   assert.equal(legendVisible({ shown: true, layout: narrow }), false); assert.equal(legendVisible({ shown: true, layout: tab }), false);
 });
 

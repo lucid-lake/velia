@@ -1,8 +1,7 @@
 // Setup on the real v2 page and the music (#7): one page with no tabs and only what a player must choose, quality (Auto,
-// High, Battery), larger text and, on a desktop where Tessie is playable, her invert up/down (v2/ui/setup.js SETUP_ROWS). Each kept row
-// is pressed and the system it names read back; no other row, no tab strip; the code's own rules read back (crew trim on from the start,
-// shallow water on, steady hands on, hints on, a stored old "off" reads on). The page fits with no scroll at 1280 x 720, 844 x 390 and
-// 390 x 844, and Tessie's row never shows on a phone.
+// High, Battery) (v2/ui/setup.js). The row is pressed and the system it names read back; no other row, no tab strip; the code's own
+// rules read back (crew trim on from the start, shallow water on, steady hands on, hints on). The page fits with no scroll at
+// 1280 x 720, 844 x 390 and 390 x 844.
 // Setup over the live lake (feature setupScene): on a desktop no chart behind Setup (it fades out and stops, no blur, the lake drawn),
 // the boat turned into view beside the card (ui/setupView.js); Keys brings the chart back, Setup takes it away again, and the card's
 // close leaves no trace. A phone keeps its full-screen card (no scene attribute).
@@ -103,15 +102,11 @@ try {
 
   // one page, no tabs, only the rows a player must choose
   check(await v(() => !document.querySelector('#lk-load .pg[data-page=settings] [role=tablist], #lk-load .pg[data-page=settings] .tab')), 'no tab strip on Setup');
-  { const rows = await rowsOf(); check(rows.join(',') === 'quality,text,tessie', `Setup holds text, quality and, for Tessie, her row (${rows.join(',')})`); }
-  { const gone = await v(() => ['crewTrim', 'shoalAssist', 'assists', 'profile', 'words', 'keyHints', 'tips', 'sound', 'skipperVoice', 'display', 'hud', 'lang', 'gennaker', 'wake', 'boatCam', 'perfHud', 'raceLevel', 'musicPick', 'wind', 'weather', 'sailing', 'autoReef', 'edgeInstruments']
+  { const rows = await rowsOf(); check(rows.join(',') === 'quality', `Setup holds the quality row only (${rows.join(',')})`); }
+  { const gone = await v(() => ['crewTrim', 'shoalAssist', 'assists', 'profile', 'words', 'keyHints', 'tips', 'sound', 'skipperVoice', 'display', 'hud', 'lang', 'gennaker', 'wake', 'boatCam', 'perfHud', 'raceLevel', 'musicPick', 'text', 'tessie', 'wind', 'weather', 'sailing', 'autoReef', 'edgeInstruments']
       .filter((k) => document.querySelector(`#lk-load .pg[data-page=settings] .set[data-set="${k}"]`)).concat(document.querySelector('#lk-load .pg[data-page=settings] [data-act=welcome-again], #lk-load .pg[data-page=settings] [data-sh], #lk-load .pg[data-page=settings] [data-net], #lk-load .pg[data-page=settings] [data-gk]') ? ['buttons'] : []));
     check(gone.length === 0, `every other row is the code's rule: none left on the page (left: ${gone.join(', ') || 'none'})`); }
   check(await v(() => [...document.querySelectorAll('#lk-load .pg[data-page=settings] .qc')].map((b) => b.textContent.trim()).join('|').replace(/\s+/g, ' ') === 'Auto|High|Battery' || document.querySelectorAll('#lk-load .pg[data-page=settings] .qc').length === 3), 'quality keeps its three cards: Auto, High, Battery');
-  { const ts = await v(() => ({ row: [...document.querySelectorAll('#lk-load [data-set=tessie] [data-ts]')].map((b) => b.textContent), key: document.querySelector('#lk-load [data-set=tessie] .k')?.textContent }));
-    check(ts.key === 'tessie' && ts.row.join('|') === 'invert up/down', `a "tessie" row with one switch, invert up/down (${JSON.stringify(ts)})`); }
-  await row('[data-ts=invert]', () => JSON.parse(localStorage.getItem('lakeshore.v2.tessie') ?? '{}').invert === true, 'tessie invert up/down on: stored');
-  await row('[data-ts=invert]', () => JSON.parse(localStorage.getItem('lakeshore.v2.tessie') ?? '{}').invert === false, 'tessie invert up/down off');
 
   // the code's own rules, read back from the page
   check(await v(() => window.__velia.boat.sim.assists.crewTrim === true && window.__velia.boat.sim.owned.main === false), 'crew trims from the start: the crew has the sheet');
@@ -120,8 +115,6 @@ try {
   check(await v(() => window.__velia.m4.ui.hint.el.style.display !== 'none' && window.__velia.m4.ui.words.mode === 'both' && window.__velia.m4.ui.voice.enabled === true), 'hints, words and the skipper\'s voice on');
   check(await v(() => window.__velia.m4.ui.calm.mode === 'calm'), 'HUD on auto: Calm in Sail');
 
-  await row('[data-t="largeText"]', () => document.documentElement.dataset.lkText === 'large', 'larger text on');
-  await row('[data-t="largeText"]', () => document.documentElement.dataset.lkText !== 'large', 'larger text off');
   await row('[data-r="quality:high"]', () => window.__velia.quality.state.level === 0 && window.__velia.quality.state.hold === 0, 'quality High: L0 held');
   await row('[data-r="quality:low"]', () => window.__velia.quality.state.level === 2 && window.__velia.quality.state.hold === 2, 'quality Battery: L2 held');
   check(/Now: Light\b/.test(await v(() => document.querySelector('#lk-load [data-qnow]').textContent)), 'the "Now:" line names the level in plain words');
@@ -149,7 +142,7 @@ try {
     check(await ph.evaluate(() => document.documentElement.dataset.fSetupScene !== 'on' || document.documentElement.dataset.mapCard !== 'box') && await ph.evaluate(() => document.documentElement.dataset.mapCard !== 'box' || !document.documentElement.hasAttribute('data-setup-scene')),
       `844 x 390: a phone's card keeps its full screen (no Setup scene with the phone card; ${await ph.evaluate(() => `${document.documentElement.dataset.fSetupScene}/${document.documentElement.dataset.mapCard}`)})`);
     { const o = await over(ph); check(o >= 0 && o <= 1, `844 x 390: Setup does not scroll (${o})`); }
-    check(await ph.evaluate(() => !document.querySelector('#lk-load .pg[data-page=settings] [role=tablist]') && !document.querySelector('#lk-load [data-set=tessie]') && !!document.querySelector('#lk-load [data-set=quality]') && !!document.querySelector('#lk-load [data-set=text]')), '844 x 390: no tabs, no Tessie row (not playable on a phone), quality and text there');
+    check(await ph.evaluate(() => !document.querySelector('#lk-load .pg[data-page=settings] [role=tablist]') && !document.querySelector('#lk-load [data-set=tessie], #lk-load [data-set=text]') && !!document.querySelector('#lk-load [data-set=quality]')), '844 x 390: no tabs, the quality row only');
     check(errs.length === 0, `no page errors at 844 x 390 (${errs.slice(0, 3).join(' | ')})`);
     await ph.close();
   }
@@ -160,19 +153,20 @@ try {
     await up.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
     await up.evaluate(() => document.querySelector('#lk-load .lk-link[data-go=settings]').click()); await up.waitForTimeout(600);
     { const o = await over(up); check(o >= 0 && o <= 1, `390 x 844: Setup does not scroll (${o})`); }
-    check(await up.evaluate(() => !document.querySelector('#lk-load [data-set=tessie]') && !!document.querySelector('#lk-load [data-set=quality]')), '390 x 844: quality and text, no Tessie row');
+    check(await up.evaluate(() => !document.querySelector('#lk-load [data-set=tessie], #lk-load [data-set=text]') && !!document.querySelector('#lk-load [data-set=quality]')), '390 x 844: the quality row only');
     await up.close();
   }
   {
     // a stored old "off" for every retired row, and v1's balanced quality: v2 reads its own rules
     const old = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await old.addInitScript(PERSON);
-    await old.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, crewTrim: false, shoalAssist: false, music: false, effects: false, hints: false, skipperVoice: false, tips: false, quality: 'balanced', sound: false })); } catch {} });
+    await old.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, crewTrim: false, shoalAssist: false, music: false, effects: false, hints: false, skipperVoice: false, tips: false, largeText: true, quality: 'balanced', sound: false })); } catch {} });
     await old.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0`, { waitUntil: 'load' });
     await old.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.music, null, { timeout: 240000 });
     const r = await old.evaluate(() => ({ crew: window.__velia.boat.sim.assists.crewTrim, shoal: window.__velia.m4.ui.grounding.on, hints: window.__velia.m4.ui.hint.el.style.display !== 'none', voice: window.__velia.m4.ui.voice.enabled,
-      buses: window.__velia.music.stats().buses, muted: window.__velia.music.stats().muted, qAuto: document.querySelector('#lk-load [data-r="quality:auto"]')?.getAttribute('aria-checked') }));
+      buses: window.__velia.music.stats().buses, muted: window.__velia.music.stats().muted, qAuto: document.querySelector('#lk-load [data-r="quality:auto"]')?.getAttribute('aria-checked'), text: document.documentElement.dataset.lkText ?? null }));
     check(r.crew === true && r.shoal === true && r.hints && r.voice && r.buses.music === true && r.buses.effects === true, `old stored "off" rows read on (${JSON.stringify(r)})`);
+    check(r.text === null, 'an old stored larger text reads as the default size');
     check(r.muted === true, 'a stored mute (Conditions\' switch) is kept: the page starts muted');
     check(r.qAuto === 'true', 'a v1 "balanced" quality lights the Auto card on v2');
     await old.close();

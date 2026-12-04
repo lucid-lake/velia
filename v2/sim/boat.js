@@ -36,7 +36,7 @@ import { createTrimNudge, nudgePose } from './trimNudge.js';
 import { createSpeedCam, speedPose, speedK } from './speedFeel.js';
 import { createKnockdown } from './knockdown.js';   // K1: the knockdown watch
 import { createKnockdownFx, kdPose } from './knockdownFx.js';   // K2: the knockdown's look (the camera, the flog, the helm's cut)
-import { tiltPose, boatCamMode, boatViewPose, BOAT_CAMS, BOAT_MARINA, basinOff, marinaPick, marinaStep, marinaPose, dockPose, dockStep, wallRise, WALL_CAM, guardPose } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
+import { tiltPose, boatCamMode, boatViewPose, BOAT_MARINA, basinOff, marinaPick, marinaStep, marinaPose, dockPose, dockStep, wallRise, WALL_CAM, guardPose } from './camTilt.js';   // the Boat view's pose and its tilt up (owner, 2026-11-17); Close or Far (owner, 2026-11-27)
 
 export { CONTROLS, DT, KN, FOLLOW };
 // The desktop's sheet (owner, 2026-11-16: W/S trim looked too slow on a desk): the winch about twice v1's (feel.js WINCH:
@@ -151,8 +151,9 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
   // the Boat camera (sim/camTilt.js boatCamMode): 'close' by default, the closer chase with its yaw on her heading (CLOSE_YAW_TAU s);
-  // 'far' the view before (?boatcam=far: B.setBoatCam)
-  let camMode = boatCamMode({ flag: flags.boatcam }), flat = false;
+  // 'far' the view before (?boatcam=far)
+  const camMode = boatCamMode({ flag: flags.boatcam });
+  let flat = false;
   const MARINA_FREE_S = 0.35;   // the marina view's fade-out once a hand takes the view (s)
   const CLOSE_YAW_TAU = 0.25, CLOSE_REJOIN = 2 * DEG;   // the close yaw's follow (s); after a drag it rejoins within 2° of her heading
   let wallUp = 0, wallSrc = null, walls = [];   // the wall rule's rise of the eye (m, eased) and the walls it reads
@@ -402,7 +403,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // the take-over (above): which sheets the player holds with crew trim on; handBack() gives them to the crew
     get owned() { return { ...owned }; }, onTakeOver: null,
     handBack() { owned.main = false; owned.head = false; ctl.sheet = null; ctl.gkHand = null; ctl.gkTrim = null; hand.netAfter = HAND.netAfter; return true; },
-    // the page's context for the crew: the gennaker's mode ('auto' | 'off') and a race running
+    // the page's context for the crew: a race running, the first card up; mode 'off' (tests only) stops the crew
     set gennakerCrew(o) { if (o?.mode) gkCtx.mode = o.mode === 'off' ? 'off' : 'auto'; if (o && 'race' in o) gkCtx.race = !!o.race; if (o && 'card' in o) gkCtx.card = !!o.card; },
     get gennakerCrew() { return { ...gkCtx, ...gkCrew.state, holdF: gkHoldF, holdR: gkHoldR }; },
     // the pilot switch (DRV-7, v1's setPilot): on or off, the course it holds read again when it next takes her
@@ -522,8 +523,6 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     },
     // the flat controls (a phone: no cockpit, a taller top bar; src/core/features.js flatControls): the Boat view's flat pose
     setFlat(on) { flat = !!on; sailPose = boatViewPose(camMode, flat); return follow.F === FOLLOW ? follow.F : B.followPose('sail'); },
-    // the Boat camera: 'close' | 'far' (sim/camTilt.js BOAT_CAMS); anything else keeps it. Sail's and Regatta's follow pose at once
-    setBoatCam(mode) { if (BOAT_CAMS.includes(mode) && mode !== camMode) { camMode = mode; const F = B.setFlat(flat); if (F !== FOLLOW) { if (num(flags.camdist) == null) follow.dist = F.dist; if (num(flags.campitch) == null) { follow.pitch = F.pitch; follow.look = 0; } } } return camMode; },   // a choice: the new pose's own distance and pitch (a drag's are dropped)
     get boatCam() { return camMode; },
     get marinaK() { return marinaK ?? 0; }, get marinaFree() { return marinaFree; }, get marinaView() { return marinaHeld ? { az: marinaHeld.az, el: marinaHeld.el, ok: marinaOkNow } : null; }, get wallUp() { return wallUp; },   // the marina view now (0..1, linear; its bearing, elevation and whether a fair pick passed); the wall rule's rise (m, 0: the eye untouched)
     get dockK() { return dockK; }, get dockLook() { return dockWant; }, set dockLook(on) { dockWant = !!on; },   // the dock look's weight; the page's want

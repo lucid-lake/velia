@@ -254,11 +254,10 @@ export function guardPose(c, centre, G = CAM_GUARD) {
   const u = d > 1e-6 ? [dx / d, dy / d, dz / d] : [0, 0.25, 0.97], m = G.minM - d;
   return { ...c, pos: [c.pos[0] + u[0] * m, c.pos[1] + u[1] * m, c.pos[2] + u[2] * m], target: [c.target[0] + u[0] * m, c.target[1] + u[1] * m, c.target[2] + u[2] * m] };
 }
-export const BOAT_CAMS = Object.freeze(['close', 'far']);
-export const BOAT_CAM_DEFAULT = 'close';
-export function boatCamMode({ flag = null, stored = null } = {}) {
+const BOAT_CAMS = Object.freeze(['close', 'far']);
+const BOAT_CAM_DEFAULT = 'close';
+export function boatCamMode({ flag = null } = {}) {
   if (BOAT_CAMS.includes(flag)) return flag;
-  if (BOAT_CAMS.includes(stored)) return stored;
   return BOAT_CAM_DEFAULT;
 }
 export const boatViewPose = (mode, flat = false) => (mode === 'far' ? (flat ? BOAT_VIEW_FLAT : BOAT_VIEW) : (flat ? BOAT_VIEW_FLAT_CLOSE : BOAT_VIEW_CLOSE));

@@ -22,7 +22,6 @@ import { createWords } from '../../src/ui/words.js';
 import { touchHand } from '../../src/ui/hand.js';
 import { feature } from '../../src/core/features.js';
 import { browserName } from '../../src/ui/feedback.js';
-import { setTipsOn } from '../../src/ui/tips.js';
 import { attractSettings } from '../../src/ui/attract.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
 import { SOON, pickStates, seedProfile, GO_WORDS } from './frontPlan.js';
@@ -34,7 +33,6 @@ import { mountPhoneCard } from './phoneCard.js';   // the phone's thumb-first ca
 import { mountMenuCard } from './menuCard.js';   // the in-play Menu card: a mode tap enters it at once, no Resume (owner 2026-11-15)
 import { enterLandscape } from './landscape.js';   // phones are landscape-only
 import { applySetup, qualityStatus, removeRows } from './setup.js';   // Setup's rows on v2's systems (BACKLOG-v2 #9)
-import { mountTessieRow } from './tessieSettings.js';   // play as Tessie, phase 2a: her two settings
 import { V2_NEWS } from './news.js';
 import { mountTutorials } from './tutorials.js';   // Help › Tutorials: twelve short chapters (owner 2026-11-18: "a true tutorial")
 import { mountAbout } from './aboutPage.js';   // Help › About: Contact, Support and About as one page (owner 2026-11-18)
@@ -93,7 +91,6 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   const root = document.getElementById('lk-load');
   if (!root) return null;
   let ui = null;
-  setTipsOn(settings.get('tips'));
   if (!document.getElementById('lk-front-v2-css')) { const st = document.createElement('style'); st.id = 'lk-front-v2-css'; st.textContent = SOON_CSS; document.head.appendChild(st); }
 
   let bp = null;   // the birthplaces' service once main.js mounts it (mountBirthplaces below): the voyage line's place
@@ -152,16 +149,14 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     onClose: () => ui?.services.get('hint')?.hush?.(false),
     attract: modes ? attractSettings(FLAGS, globalThis.navigator?.webdriver) : { ...attractSettings(FLAGS, globalThis.navigator?.webdriver), on: false },   // the idle attract (v1's: 45 s untouched on the card, the world plays Cruise; an automated browser and ?attract=0 keep it off)
   });
-  removeRows(root);   // Setup is one page: quality, larger text, Tessie's invert; every other row is the code's rule (setup.js REMOVED_ROWS); v1's page keeps them
+  removeRows(root);   // Setup is one page with the quality row; every other row is the code's rule; v1's page keeps them
   const soon = markSoon(root);
-  const setup = applySetup({ settings, ui: () => ui, quality, B, root });   // every row acts (setup.js SETUP_ROWS)
-  let tessieRow = feature('playTessie').on ? mountTessieRow(root) : null;   // Tessie's invert up/down (only where she is playable)
+  applySetup({ settings, quality });   // the quality row acts the moment it changes
   // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
   // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
   installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
-  // the settings v2 can apply now
   const tutorials = mountTutorials(root);   // v1 keeps its Tutorials list; v2's page is the chaptered sheet
   // the links row follows the current activity (the one lit on the card; in play, the one played): as Tessie, Keys opens her tab and
   // Tutorial her chapter (the Logbook her page: logOver.open). Sail: as before
@@ -180,15 +175,14 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   // remembered tap enters (engine/buildGate.js; a gate already open, or off, mounts nothing)
   const buildCard = buildGate.enabled && !buildGate.ready ? mountBuildCard(root, buildGate, { onReady: () => home.released() }) : null;   // the in-play Menu card: a mode tap enters it and closes the card; Esc, ×, outside, the lit mode go back
   settings.on((k) => {
-    if (k === 'tips') setTipsOn(settings.get('tips'));
-    else if (k === 'proMode' && ui && !!settings.get('proMode') !== !!ui.pro) ui.setPro(!!settings.get('proMode'));   // CAP-3, U7: on too (the first sail's chip, the welcome's "I race")
+    if (k === 'proMode' && ui && !!settings.get('proMode') !== !!ui.pro) ui.setPro(!!settings.get('proMode'));   // CAP-3, U7: on too (the first sail's chip, the welcome's "I race")
   });
   // CAP-2, U6: the player's own Pro switch (the dock's pro, the PRO recess, the TRIM button: ui/sail.js lk-pro) is saved, unless
   // the URL's ?pro holds it (v1's shell)
   addEventListener('lk-pro', (e) => { if (!urlPro) settings.set('proMode', !!e.detail?.pro); });
 
   return {
-    home, soon, setup, phoneCard, tutorials,
+    home, soon, phoneCard, tutorials,
     // the birthplaces' service is up (main.js): the card's pins and the voyage line's place
     mountBirthplaces(service) {
       const row = () => service.list().find((x) => x.id === (service.current ?? service.chosen));
@@ -206,8 +200,6 @@ export function installFront({ settings, B, windField = null, clock, views = nul
       ui = u;
       ui.services.provide('menu', home);
       if (!urlPro && settings.get('proMode') && !ui.pro) ui.setPro(true);
-      setup?.wire();   // the code's rules on Sail's systems (shallow water, hints, words, voice, display, large text)
-      if (feature('playTessie').on) { tessieRow ??= mountTessieRow(root); tessieRow?.paint(); }
       home.paint();
     },
   };

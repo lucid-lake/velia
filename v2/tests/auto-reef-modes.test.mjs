@@ -3,7 +3,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReefStore, nextReef, keyReef, reefWords, REEF_KEY } from '../ui/autoReef.js';
-import { SETUP_ROWS } from '../ui/setup.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 
 const mem = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
@@ -45,8 +44,4 @@ test('the boat: A sets the physics\' auto-reef (no manual reef), a number holds 
   B.setReef(1, { silent: true }); B.setReef(9);
   assert.deepEqual(seen, ['A', 2]); assert.equal(B.reefSel, 1);
   B.place({ x: 10, z: 10, headingDeg: 0, speed: 1 }); assert.equal(B.ctl.reef, 1, 'a new start keeps the reef');
-});
-
-test('Setup has no auto-reef row on v2: the selector is its only place', () => {
-  assert.ok(!SETUP_ROWS.some((r) => r.key === 'autoReef'));
 });

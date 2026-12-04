@@ -199,8 +199,8 @@ export const CHAPTERS = [
   ], try: { k: 'Open the Keys page below.', t: 'Open the Controls page below.' } },
 ];
 
-// the end of the last chapter: the Setup rows that help, one line (Setup keeps quality and larger text; the rest is the game's own)
-const SETTINGS_LINE = '<p class="tu-set"><b>Settings that help</b> (Setup): quality, larger text.</p>';
+// the end of the last chapter: the one Setup row that helps, one line (the rest is the game's own)
+const SETTINGS_LINE = '<p class="tu-set"><b>Setting that helps</b> (Setup): quality.</p>';
 const KEYS_BTN = '<p class="tu-go"><button class="pbtn" type="button" data-go="keys"><span class="hk-k">Keys ›</span><span class="hk-t">Controls ›</span></button></p>';
 
 const chapterHtml = (c, i, n) => `<article class="tu-c" data-ch="${i}" aria-labelledby="tu-h-${c.id}"${i ? ' hidden' : ''}>

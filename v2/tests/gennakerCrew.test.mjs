@@ -212,7 +212,7 @@ test('downwind under the gennaker, W/S move the boom in every mode, and the genn
 
 // owner, 2026-11-21: "if assist on, and user do nothing we do auto crew; however if user start using WS RF it should always take over,
 // let user see the feedback". The take-over per sheet, no hand-back on any idle time, handed back by Setup's switch or a fresh start
-test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/F in Pro takes the headsail; Setup\'s switch or a fresh start hands back', () => {
+test('crew trim on: the first W/S takes the main (and the gennaker) for good; R/F in Pro takes the headsail; a fresh start hands back', () => {
   const B = createBoatSim({ water: flat, heightAt: null, wind: steady(15 * KN, 0), start: { x: 0, z: 0, headingDeg: 140, speed: 4 }, flags: { gennaker: '1' } });
   B.assists.crewTrim = true; const said = [];
   B.onTakeOver = (w) => said.push(w);

@@ -1,59 +1,14 @@
-// Setup on v2: one page, no tabs, with only what a player must choose: the graphics quality, larger text, and
-// where Tessie is playable her invert up/down. Every other v1 row has a rule in the code instead (REMOVED_ROWS names it); v1's page
-// (/classic/) keeps them all.
-//   SETUP_ROWS                              the rows left on v2's page
-//   REMOVED_ROWS                            v1's rows v2 takes off the page, each with what the code does instead
-//   removeRows(root)                        takes them and the tab strip off the card (front.js, once); the low-window fit CSS
-//   v2Settings(settings)                    the store as v2 reads it: a retired key reads as v2's value (retiredSettings.js)
-//   const s = applySetup({ settings, ui: () => ui, quality, B, flags, root });   with the card (front.js); s.wire() once Sail's UI is up
-//   s.dispose()
+// Setup on v2: one page, no tabs, with the one thing a player chooses: the graphics quality (Auto, High, Battery). Every other v1 row
+// is a rule in the code; v1's page (/classic/) keeps them all.
+//   removeRows(root)                        takes the other rows and the tab strip off the card (front.js, once); the low-window fit CSS
+//   applySetup({ settings, quality })       a quality change acts at once (main.js quality.pin); .dispose()
 //   qualityLevel('balanced') → 1            Setup's quality → the ladder's level (engine/quality.js pinnedLevel), null for auto
-import { FLAGS } from '../../src/sim/core/flags.js';
+//   qualityStatus(quality, settings)        the card's "Now: …" line and its Auto card's reset
 import { pinnedLevel } from '../engine/quality.js';
-import { RETIRED_KEYS, v2Settings } from './retiredSettings.js';
-export { RETIRED_KEYS, v2Settings };
+import { v2Settings } from './retiredSettings.js';
 
-// key: the settings key (src/ui/settings.js) or the row's own store; data: the row's buttons (homePages.js data-t / data-r prefix);
-// acts: true when v2 applies it
-export const SETUP_ROWS = Object.freeze([
-  { key: 'quality', data: 'r:quality:', acts: true, how: 'the quality ladder: auto (it measures), high L0, low (Battery) L2 (main.js quality.pin); a stored v1 balanced reads as auto' },
-  { key: 'largeText', data: 't:largeText', acts: true, how: 'the type at 1.25x (src/ui/theme.js setLargeText)' },
-  { key: 'tessieInvert', data: 'ts:invert', acts: true, how: 'Tessie\'s drag direction for her camera (ui/tessieSettings.js, data-ts); the row mounts only where she is playable (src/core/features.js playTessie)' },
-]);
-
-// v1's rows that leave v2's card: another on-screen path, or a rule in the code. set: the row's data-set; key: the stored key it
-// wrote (null: never stored); other: the one place the function lives on v2.
-export const REMOVED_ROWS = Object.freeze([
-  { set: 'wind', key: null, other: "the top bar's Conditions sheet, Wind (keys 1 to 4)" },
-  { set: 'weather', key: null, other: "the top bar's Conditions sheet, Weather" },
-  { set: 'sailing', key: 'proMode', other: "the cockpit's PRO switch (desktop), the Pro row of the phone's drawer; proMode stays that switch's memory" },
-  { set: 'autoReef', key: 'autoReef', other: "the reef selector A 0 1 2: the cockpit's REEF, the phone's Pro drawer (ui/autoReef.js)" },
-  { set: 'edgeInstruments', key: 'edgeInstruments', other: "the cockpit's PRO switch: the nav column follows Pro" },
-  { set: 'steady', key: 'steadyHorizon', other: 'none: the Helm view holds the horizon steady, always on (sim/steadyCamera.js HORIZON)' },
-  { set: 'kayakCam', key: 'kayakCam', other: 'none: v2 has no kayak camera notice (v1 only, at /classic/)' },
-  { set: 'windlines', key: 'windLines', other: 'none: v2 has no wind lines (v1 only, at /classic/)' },
-  { set: 'crewTrim', key: 'crewTrim', other: "the crew trims the main from the start; the player's first W/S takes it for the voyage, a fresh start gives it back (sim/boat.js takeOver, place)" },
-  { set: 'shoalAssist', key: 'shoalAssist', other: 'always on, Pro too (?shoal= stays for tests)' },
-  { set: 'assists', key: 'hints', other: 'steady hands on except in Pro and a race (ui/steadyHands.js); hints always shown, the skill model quiets a learned line' },
-  { set: 'profile', key: 'profile', other: 'the skill model learns the player; the PRO switch is "I race"' },
-  { set: 'words', key: 'words', other: "always plain + sailor's; the plain gloss fades with skill (?words= stays)" },
-  { set: 'keyHints', key: 'keyHints', other: 'the key legend, until the H help panel replaces it' },
-  { set: 'tips', key: 'tips', other: 'always on; a tip shows only on a hover or a long-press' },
-  { set: 'sound', key: 'sound', other: "Conditions › Sound: mute (saved), play, next, volume; music shuffles, effects and the music bus always on, the boat's radio off" },
-  { set: 'skipperVoice', key: 'skipperVoice', other: "always on; each line is spoken once, and the Conditions mute silences it" },
-  { set: 'display', key: 'display', other: 'always auto (red after sunset)' },
-  { set: 'hud', key: 'hud', other: 'always auto: Calm in Sail and Cruise, Full in Regatta and School' },
-  { set: 'lang', key: 'lang', other: 'English only' },
-  // rows v2 had added to the card and no longer mounts
-  { set: 'gennaker', key: 'gennaker', other: 'always auto (the crew flies it; Pro flies it by hand)' },
-  { set: 'wake', key: null, other: 'the chart keeps the last 3 voyages (ui/chart/mapUx.js wake store); no Forget' },
-  { set: 'boatCam', key: null, other: 'always close; ?boatcam=far stays' },
-  { set: 'perfHud', key: null, other: 'off; ?perfhud=1 shows it for a load' },
-  { set: 'raceLevel', key: null, other: "the race hub's aids dial" },
-  { set: 'musicPick', key: null, other: 'always shuffle' },
-]);
-// the rows that stay on the page (data-set); the Tessie row mounts itself (ui/tessieSettings.js)
-const KEPT_SETS = ['quality', 'text', 'tessie'];
+// the rows that stay on the page (data-set)
+const KEPT_SETS = ['quality'];
 const PAGE = '.pg[data-page=settings]';
 // Aids' "show the welcome again" button: v2 asks no skill question, so it goes (it sits in a removed row too)
 const WELCOME_AGAIN = `${PAGE} [data-act=welcome-again]`;
@@ -66,8 +21,6 @@ export function removeRows(root, doc = globalThis.document) {
   for (const n of pg?.querySelectorAll?.('[role=tablist]') ?? []) { n.remove(); out.push('tabs'); }
   for (const n of pg?.querySelectorAll?.('.tp:not(#tp-set-screen)') ?? []) n.remove();
   const page = pg?.querySelector?.('#tp-set-screen');
-  const q = page?.querySelector?.('.set[data-set="quality"]');
-  if (q && page.firstChild && page.firstChild !== q) page.insertBefore?.(q, page.firstChild);   // quality first, then text
   if (page) { page.hidden = false; page.removeAttribute('role'); page.removeAttribute('aria-labelledby'); }
   fitCss(doc);
   return out;
@@ -95,38 +48,12 @@ function fitCss(doc) {
 // Setup's quality → the ladder's level: high L0, balanced L1, low L2 (engine/quality.js pinnedLevel, v1's words); auto → null
 export const qualityLevel = (q) => (q === 'auto' ? null : pinnedLevel(q));
 
-// ui: () => Sail's UI (sail.js) or null; quality: { pin(k), state() } (main.js); B: the boat sim. Sound, music and effects are the
-// music's and the beds' own listeners (v2/audio/music.js, bedsLive.js); tips and Pro are front.js's.
-export function applySetup({ settings: raw, ui: getUi = () => null, quality = null, B = null, flags = FLAGS, doc = globalThis.document } = {}) {
+// quality: { pin(k) } (main.js): a change of the row holds that level (the ladder waits); auto lets it measure again
+export function applySetup({ settings: raw, quality = null } = {}) {
   if (!raw) return null;
-  const settings = v2Settings(raw);   // a retired key reads v2's value, whatever the store holds
-  let ui = getUi();
-  // the URL's own flags win at the start of a page (v1's shell urlSays): ?hand= for the crew trim (sim/boat.js reads it), ?shoal=, ?words=
-  const urlSays = { words: flags.words != null, shoal: flags.shoal != null };
-  const applied = {};
-  const set = (k, fn) => { try { applied[k] = fn(settings.get(k)); } catch (e) { applied[k] = `error: ${e?.message ?? e}`; } };
-  const H = doc?.documentElement;
-  const apply = {
-    shoalAssist: (v) => ui?.grounding?.setAssist(!!v) ?? null,
-    hints: (v) => { if (ui?.hint?.el) ui.hint.el.style.display = v ? '' : 'none'; return !!v; },
-    words: (v) => { if (ui?.words) ui.words.mode = v; return ui?.words?.mode ?? null; },
-    skipperVoice: (v) => ui?.voice?.setEnabled?.(v !== false) ?? null,
-    display: (v) => { ui?.theme?.set?.(v); return v; },
-    largeText: (v) => { if (ui?.theme?.setLargeText) ui.theme.setLargeText(!!v); else if (H) { if (v) H.dataset.lkText = 'large'; else delete H.dataset.lkText; } return !!v; },
-    quality: (v) => quality?.pin?.(qualityLevel(v)) ?? null,
-  };
-  // the two rows the player still chooses act the moment they change; the rest are the code's own rules, applied at a mode's start
-  const LIVE = ['quality', 'largeText'];
-  function wire() {
-    ui = getUi();
-    for (const k of ['hints', 'skipperVoice', 'display', 'largeText']) set(k, apply[k]);
-    if (!urlSays.shoal) set('shoalAssist', apply.shoalAssist);
-    if (!urlSays.words) set('words', apply.words);
-    return applied;
-  }
-  set('largeText', apply.largeText);   // the card's own type too, before Sail's UI
-  const off = raw.on?.((k) => { ui = getUi() ?? ui; if (LIVE.includes(k)) set(k, apply[k]); });
-  return { applied, rows: SETUP_ROWS, wire, dispose: () => off?.() };
+  const settings = v2Settings(raw);   // a stored v1 "balanced" reads as auto
+  const off = raw.on?.((k) => { if (k === 'quality') quality?.pin?.(qualityLevel(settings.get('quality'))); });
+  return { dispose: () => off?.() };
 }
 
 // the home card's quality status ("Now: …") and its Auto card's reset (home.js createHome quality: { active, reset })

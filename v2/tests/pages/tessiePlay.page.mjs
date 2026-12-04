@@ -151,12 +151,6 @@ try {
     check(tops.underBar && !tops.keys && !tops.row, `HUD: the dials under the top bar, clear of the key legend, the skills row and the XP bar (${JSON.stringify(tops)})`);
     check(hud.skills && Math.abs(hud.skills.x + hud.skills.w / 2 - hud.vw / 2) <= 2 && hud.skills.b <= 40 && hud.slots === 4 && hud.empty === 3 && /DASH/.test(hud.dash ?? '') && hud.lv === 'Lv 1', `HUD: the skills row bottom centre, DASH ⇧ Lv 1 and three empty slots (${JSON.stringify({ s: hud.skills, d: hud.dash, lv: hud.lv })})`);
     check(hud.legend && hud.legend.r >= 28 && hud.legend.r <= 56 && hud.legend.b >= 22 && hud.rows === 5 && /lk-edgepair/.test(hud.legendCls) && Math.abs(hud.rowOp - 0.6) < 0.02, `HUD: her keys are Sail's legend: the --lk-mx margin, five lines at 60 % (${JSON.stringify({ l: hud.legend, c: hud.legendCls, o: hud.rowOp })})`);
-    // Setup › key hints off hides her legend, as Sail's
-    await page.evaluate(() => window.__velia.settings().set('keyHints', false)); await page.waitForTimeout(300);
-    const hintsOff = await page.evaluate(() => { const e = document.querySelector('#lk-tplay .tp-keys'); return !!e && (e.hidden || !e.classList.contains('on')); });
-    await page.evaluate(() => window.__velia.settings().set('keyHints', true)); await page.waitForTimeout(300);
-    const hintsOn = await page.evaluate(() => document.querySelector('#lk-tplay .tp-keys')?.classList.contains('on'));
-    check(hintsOff && hintsOn, `key hints off hides her legend, on shows it (${hintsOff}, ${hintsOn})`);
     // the dash: Shift's press runs the ring amber, then it cools
     await page.keyboard.down('KeyW'); await page.waitForTimeout(800); await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(400);
     const d1 = await page.evaluate(() => ({ ink: document.querySelector('#lk-tplay .tp-slot.sk')?.dataset.ink, dash: window.__velia.tessiePlay.stats().ctl.dash }));

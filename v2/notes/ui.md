@@ -4,12 +4,12 @@ Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map 
 
 ## Setup (#9, 2026-11-14; one page, no tabs since 2026-12-03: ui/setup.js, ui/retiredSettings.js; hooks in front.js, sail.js, sim/boat.js, main.js quality.pin)
 
-Setup keeps only what a player must choose, on one page with no tab strip: **quality** (Auto, High, Battery; Battery stores `low`),
-**larger text**, and where Tessie is playable (`features.js` playTessie, a desktop) her **invert up/down**. `SETUP_ROWS` is the table;
-`REMOVED_ROWS` names every v1 row v2 takes off the page, with what the code does instead; `removeRows` takes them, the tab strip and
-the other panels off the card (v1's page at `/classic/` is untouched). `v2/tests/music.test.mjs` checks every v1 row is kept or
-removed; `v2/tests/pages/setup.page.mjs` reads the page at 1280 x 720, 844 x 390 and 390 x 844 and presses each kept row.
-The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?perfhud=`).
+Setup keeps one row, on one page with no tab strip: **quality** (Auto, High, Battery; Battery stores `low`). Larger text stays at
+the default size and Tessie's invert is off (a stored value of either is ignored: nothing reads it). `removeRows` takes every other
+row, the tab strip and the other panels off the card (v1's page at `/classic/` is untouched); a quality change acts at once
+(`applySetup`, `main.js quality.pin`). `v2/tests/setup-dedupe.test.mjs` checks the card keeps only `quality`;
+`v2/tests/pages/setup.page.mjs` reads the page at 1280 x 720, 844 x 390 and 390 x 844 and presses the row.
+The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?perfhud=`, `?musicpick=`).
 
 | Was | v2 now |
 |---|---|
@@ -19,16 +19,16 @@ The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?wor
 | steady hands | on except in Pro and a race (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
 | hints, words, button tips, skipper's voice | always on; the skill model quiets a learned line; `?words=` stays |
 | crew's net, gennaker, your sailing | no rows: a taken sheet stays with the player; the gennaker is auto; the skill model learns the player, PRO is "I race" |
-| key hints | the key legend until the H help panel replaces it |
+| key hints | the key legend, always on, until the H help panel replaces it |
 | sound, music, effects, music pick, boat radio | no rows: Conditions › Sound has mute (saved: `saveMute` in `ui/settingsStore.js`), play, next, volume; music always shuffles (`pickStore: null`); the buses are on; the boat's radio is off |
 | display, HUD, language | always auto, auto, English |
-| boat camera, performance stats | always close (`?boatcam=far` stays); off (`?perfhud=1` for a load) |
+| boat camera, performance stats | always close (`?boatcam=far` stays, no stored choice); off (`?perfhud=1` for a load) |
+| larger text, Tessie's invert | the default text size; invert off (no row, no stored key) |
 | race level | the race hub's aids dial |
 | quality | kept; a v1 `balanced` reads as Auto |
 
 **Stored values.** The store `lakeshore.settings.v1` is shared with `/classic/`, so nothing is cleared. `ui/retiredSettings.js`
-`v2Settings` (the page's one store, `ui/settingsStore.js`) reads each retired key as v2's value (`RETIRED_KEYS`): an old `crewTrim`,
-`shoalAssist`, `music` or `effects` "off" can no longer switch a rule off or silence v2 with no switch left. `sound` is still read as
+`v2Settings` (the page's one store, `ui/settingsStore.js`) reads only the retired keys the shared `src/` code still reads (`RETIRED_KEYS`: `crewTrim`, `edgeInstruments`, `keyHints`, `hud`, `music`, `profile`) as v2's value, so an old "off" cannot switch a rule off or silence v2 with no switch left. v2's own code holds the other values as constants. The shim has a delete condition in its header. `sound` is still read as
 stored (Conditions' mute writes it). `v2/tests/setup-dedupe.test.mjs`, `conditions-mute.test.mjs`.
 
 **Setup over the live lake (2026-11-28: ui/chart/mapScreen.js, ui/setupView.js, main.js, ui/sail.js; feature `setupScene`).** While
@@ -460,7 +460,7 @@ soon", like the lake and boat pages' "Soon" tiles and the language row's "(soon)
 itself stands over the lake. School has no pick in v1: hidden. The idle attract is v1's (45 s untouched on the card: the card
 slides aside and Cruise plays; a touch brings the card and the plan back; off in automated browsers and under `?attract=0`).
 
-**The settings v2 applies:** every Setup row acts (no disabled "soon" rows since 2026-11-19: the steady horizon, camera to kayaks and wind lines rows are off v2's page, `REMOVED_ROWS`): § Setup's rows. LOG
+**The settings v2 applies:** the one Setup row (quality) acts: § Setup. LOG
 opens v1's logbook (§ The logbook).
 
 **The first visit (owner, 2026-11-13: no staged minute in v2):** a new visitor (no stored settings) gets the returning visit's
@@ -752,8 +752,7 @@ golden `v2-binoculars` (aimed 1° up) is unchanged.
 
 ## Sail's three cameras (ui/views.js, sim/actionCam.js, ui/sail.js, render/shaders.js lensUv)
 
-Chase (the follow view: the close chase, or the far view by `?boatcam=far`; `?boatcam=close|far` and the store key
-`lakeshore.v2.boatcam` keep their names), Helm (the cockpit eye) and Action. C steps Chase → Helm → Action → Chase; the top bar's
+Chase (the follow view: the close chase, or the far view by `?boatcam=far`; `?boatcam=close|far`, no stored choice), Helm (the cockpit eye) and Action. C steps Chase → Helm → Action → Chase; the top bar's
 camera is Cruise's drop-down (the camera on screen on the button, the three under it), on a phone too. `?view=helm|action` opens
 there; any other view is Chase. **Action** is a sports camera on a rigid pole about 2.7 m off her leeward stern quarter, 1.2 m up,
 looking forward over the cabin top so the sail towers and the crew and the wake show: it rides her heel, pitch and heave (smoothed

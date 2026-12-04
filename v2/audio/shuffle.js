@@ -8,12 +8,10 @@
 //   const deck = createDeck({ pieces, seed });   deck.draw(favoured) → a piece url    (favoured: a song stem, or null)
 //   const s = new ShuffleScheduler({ seed, pieces });   on the audio clock (s): update, arrive, skip, ended, playing, cues
 //   favouredSong({ hour, windSpeed }) → the song the hour leans to
-//   loadPick(store), savePick(store, 'shuffle' | 'time')   (no Setup row: the page always starts on the shuffle)
 
 export const SHUFFLE = Object.freeze({
   overlapS: 5,      // the music is continuous (fix/marina-music): the next card starts this long before the one playing ends, inside its 6 s fade-out
   favour: 2,        // the hour's song: each of its two takes weighs this much in a draw, every other card 1
-  key: 'velia.musicPick.v1',
   picks: ['shuffle', 'time'],
   pick: 'shuffle',  // the default (owner, 2026-11-14)
 });
@@ -127,15 +125,3 @@ export class ShuffleScheduler {
   }
 }
 
-// Shuffle (default) or By time of day (the beds' scheduler, today's behaviour); its own key, as Regatta's
-// level (v2/sim/raceLevels.js), since v1's settings store keeps only v1's keys
-// the page's store (a browser's localStorage; none in node, where touching globalThis.localStorage only warns)
-export const pageStore = () => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; } };
-export function loadPick(store = pageStore()) {
-  try { const v = store?.getItem?.(SHUFFLE.key); return SHUFFLE.picks.includes(v) ? v : SHUFFLE.pick; } catch { return SHUFFLE.pick; }
-}
-export function savePick(store = pageStore(), pick) {
-  if (!SHUFFLE.picks.includes(pick)) return loadPick(store);
-  try { store?.setItem?.(SHUFFLE.key, pick); } catch { /* private mode: this page only */ }
-  return pick;
-}

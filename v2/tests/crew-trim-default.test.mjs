@@ -39,12 +39,12 @@ test('no flag: the crew trims the main; one W press takes it; 60 s idle does not
   run(B, 2); assert.equal(B.ctl.sheet, null, 'the crew trims again');
 });
 
-test('a stored crewTrim off (v1\'s choice) still starts with the crew on; the page\'s wiring leaves the boat alone', () => {
+test('a stored crewTrim off (v1\'s choice) still starts with the crew on; Setup\'s wiring leaves the boat alone', () => {
   const st = { m: new Map([['lakeshore.settings.v1', JSON.stringify({ _v: 2, crewTrim: false })]]), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); } };
   const raw = createSettings({ storage: st }), settings = v2Settings(raw);
   assert.equal(raw.get('crewTrim'), false); assert.equal(settings.get('crewTrim'), true);
   const B = boat();
-  applySetup({ settings: raw, B, ui: () => ({}), flags: {}, doc: null }).wire();
+  applySetup({ settings: raw });
   assert.equal(B.assists.crewTrim, true);
   run(B, 3); assert.equal(B.ctl.sheet, null);
 });

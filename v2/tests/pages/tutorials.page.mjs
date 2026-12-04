@@ -69,10 +69,10 @@ try {
     check(nx.shown[0] === 3 && /NAV/.test(nx.title), `${H}: next › opens chapter 4, NAV (${nx.title})`);
     const shell = await page.evaluate(() => { const L = document.querySelector('#lk-load'); return [L.scrollLeft, L.scrollTop]; });
     check(shell[0] === 0 && shell[1] === 0, `${H}: a button low in a chapter never scrolls the shell (${shell})`);
-    // the last chapter: Keys › opens the Keys page; Settings that help names Setup › Aids › your sailing (owner, 2026-11-21: no skill question, so no "show the welcome again")
+    // the last chapter: Keys › opens the Keys page; the setting that helps names Setup › quality (no skill question, so no "show the welcome again")
     await page.click('#lk-load .tu-li[data-to="11"]'); await wait(150);
     const set = await page.evaluate(() => { const c = document.querySelector('#lk-load .tu-c[data-ch="11"]'); const p = c?.querySelector('.tu-set'); return { line: p?.textContent || '', again: !!c?.querySelector('[data-act=welcome-again]') }; });
-    check(/Settings that help/.test(set.line) && /larger text/.test(set.line) && !set.again, `${H}: Settings that help, with your sailing and no welcome again, at the end (${JSON.stringify(set)})`);
+    check(/Setting that helps/.test(set.line) && /quality/.test(set.line) && !set.again, `${H}: the setting that helps, no welcome again, at the end (${JSON.stringify(set)})`);
     await page.click('#lk-load .tu-c[data-ch="11"] [data-go=keys]'); await wait(300);
     check(await page.evaluate(() => document.querySelector('#lk-load .pg.on')?.dataset.page === 'keys'), `${H}: Keys › opens the Keys page`);
 

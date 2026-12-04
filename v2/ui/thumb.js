@@ -158,11 +158,10 @@ html.lk-one-thumb .lk-tackb{display:none!important}
 //   lit: { sails, anchor, binoculars, radio, reef }, moor() → 'lines' | 'dawn' | null
 //   chart(), log(), view(), menu()   open the big chart, the logbook, the other view, the Menu card
 export function createThumb({ active = () => false, hidden = () => false, state = () => null, tack = null, sea = null, eng = null, assists = null, urlTrim = false,
-  run = () => {}, lit = {}, cue = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, settings = null, root = document.body } = {}) {
+  run = () => {}, lit = {}, cue = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, root = document.body } = {}) {
   const H = document.documentElement;
   let el = null, on = false, shownNow = null;
   let auto = urlTrim ? !!assists?.crewTrim : true;   // decision 2: the crew trims on an upright phone unless the URL says
-  settings?.on?.((k) => { if (k === 'crewTrim') auto = !!settings.get('crewTrim'); });   // Setup's own row still sets it
   const rope = new TouchSheet();
   const g = { id: null, x0: 0, y0: 0, x: 0, y: 0, kind: null };
   let steer = 0, pull = 0, drawerOpen = false;
@@ -320,7 +319,7 @@ export function createThumb({ active = () => false, hidden = () => false, state 
       H.classList.toggle('lk-one-thumb', on);
       if (on && !el) build();
       if (el) show(false);
-      if (assists && !on && !urlTrim && settings?.get) assists.crewTrim = !!settings.get('crewTrim');   // the other layouts: Setup's row again
+      if (assists && !on && !urlTrim) assists.crewTrim = true;   // the other layouts: the crew trims from the start (the default)
     }
     steer = 0; pull = 0;
     if (!on) return;
