@@ -123,7 +123,7 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-en.unseen .bs path:not(.wl),.lb-en.unseen .bs circle,.bs.ph path:not(.wl),.bs.ph circle{stroke-dasharray:4 3}
 .lb-en.unseen .bs path:not(.wl),.lb-en.unseen .bs circle{fill:none;opacity:.5}
 .bs.ph .hull,.bs.ph .cv{fill:none}
-.lb-es .lb-cancel{right:calc(-4px*var(--s));top:calc(-6px*var(--s));width:calc(40px*var(--s));height:calc(40px*var(--s))}
+.lb-es .lb-cancel{right:calc(2px*var(--s));top:calc(44px*var(--s));width:calc(40px*var(--s));height:calc(40px*var(--s))}
 .lb-et{min-width:0;display:flex;flex-direction:column;gap:calc(1px*var(--s))}
 .lb-et .n{font:500 calc(15px*var(--s))/1.2 'Velia Sub A',Georgia,serif}
 .lb-et .k,.lb-et .h,.lb-et .c,.lb-et .m{color:var(--lb-soft);line-height:1.3}
