@@ -92,15 +92,28 @@ try {
     await closeLog(page);
     await page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.show('tessie')); await page.waitForTimeout(700);
     const tabsT = await page.evaluate(() => [...document.querySelectorAll('.lk-log [role=tab]')].map((t) => t.dataset.tab));
-    check(tabsT.join() === 'bounty,skills,places,corners,lake', `her book: Bounty · Skills, then the common sections (${tabsT.join()})`);
+    check(tabsT.join() === 'bounty,boats,skills,places,corners,lake', `her book: Bounty · Boats · Skills, then the common sections (${tabsT.join()})`);
     const b = await tessieView(page);
     check(b?.section === 'bounty' && b.mark && b.lead === 'Level 4 · 52 / 70 XP · 2 points to spend', `the page: her mark and "Level 4 · 52 / 70 XP · 2 points to spend" (${JSON.stringify(b?.lead)})`);
     const em = b?.sets[0], sl = b?.sets[1];
-    check(em && em.rows.map((r) => r.id).join() === 'halcyon,sail,glass,kayak,set' && /9 wrecked · deepest from 9\.4 m · 2 unseen · first 2026-11-24/.test(em.rows[1].g) && em.rows[0].g === 'not yet' && /^3 splashed/.test(em.rows[3].g)
+    check(em && em.rows.map((r) => r.id).join() === 'halcyon,sail,glass,kayak,set' && em.rows[1].g === '9 wrecked' && em.rows[0].g === 'not yet' && /^3 splashed/.test(em.rows[3].g)
       && em.rows[4].t === '◇ The set · 3 of 4' && /^Emerald Bay\s*3 of 4$/.test(em.label ?? ''),
       `phase 6: the bounty by set, Emerald Bay's rows and its set row (${JSON.stringify([em?.label, em?.rows.map((r) => `${r.t}: ${r.g}`)])})`);
     check(sl && sl.rows.map((r) => r.id).join() === 'paddle,still,kayak,runabout,jetski,set' && sl.rows[5].t === '◇ The set · 1 of 5', `South Lake's rows and its set row, on the facing page (${JSON.stringify(sl?.rows.map((r) => `${r.t}: ${r.g}`))})`);
     check(b?.fits, 'the rows fit their pages');
+    // G1: the Boats tab: entries with sketches; the sail entry is met with the records moved off the Bounty row; an unseen one is dashed with a timetable hint only
+    await page.click('.lk-log [role=tab][data-tab=boats]'); await page.waitForTimeout(500);
+    const bt = await page.evaluate(() => { const E = [...document.querySelectorAll('.lk-log .lb-en')]; const one = (id) => E.find((e) => e.dataset.entry === id);
+      return { n: E.length, svgs: E.every((e) => e.querySelector('svg.bs')), sail: one('sail')?.innerText ?? '', sailState: one('sail')?.dataset.state, cruiser: one('cruiser')?.innerText ?? '', cruiserState: one('cruiser')?.dataset.state, lead: !!document.querySelector('.lk-log .lb-lead') }; });
+    check(bt.n >= 2 && bt.svgs && bt.sailState === 'met' && /9 wrecked · deepest from 9\.4 m · 2 unseen/.test(bt.sail) && /first 2026-11-24/.test(bt.sail), `Boats: the sail entry is met, the records moved here (${JSON.stringify(bt.sail)})`);
+    check(bt.cruiserState === 'unseen' && /Out 06:00–20:30 · Ski Run/.test(bt.cruiser) && !/Now|off Stateline/.test(bt.cruiser), `Boats: an unseen entry shows its timetable hint, no position (${JSON.stringify(bt.cruiser)})`);
+    if (process.env.TESSIE_BOATS_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.TESSIE_BOATS_SHOT }); }
+    if (process.env.TESSIE_BOATS_SHOT2) {
+      await page.locator('.lk-log .lb-en[data-entry=sail]').screenshot({ path: process.env.TESSIE_BOATS_CLOSE });
+      await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500); await page.screenshot({ path: process.env.TESSIE_BOATS_SHOT2 });
+      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(400);
+    }
+    await page.click('.lk-log [role=tab][data-tab=bounty]'); await page.waitForTimeout(400);
     if (process.env.TESSIE_RPG_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.TESSIE_RPG_SHOT }); }   // the bounty spread, as drawn
     await page.click('.lk-log [role=tab][data-tab=skills]'); await page.waitForTimeout(600);
     let k = await tessieView(page);
@@ -462,7 +475,9 @@ try {
     check(await line('^Cheat off\\.$'), 'the code again: "Cheat off."');
     await page.waitForTimeout(400);
     check((await ranks()) === 'dash:1,sonar:1,lure:L,nimble:L,pounce:L' && !(await page.evaluate(() => window.__velia.tessiePlay.stats().rpg.cheat)), `cheat off: the save's ranks back (${await ranks()})`);
-    check((await page.evaluate(() => localStorage.getItem('lakeshore.tessie.bounty.v1'))) === raw0, 'cheat off: the save still as seeded');
+    // the Boats tab's seen list may grow once the cheat is off (a boat passed close) and that write re-derives the seed's level and points (its level 4 does not match its XP): everything else stays as seeded
+    const sansSeen = (raw) => { const j = JSON.parse(raw); return JSON.stringify([j.xp, j.ranks, j.trials, j.sets, j.byType.sail, j.byType.glass, j.byType.kayak]); };   // what the seed set, not the write's layout
+    check(sansSeen(await page.evaluate(() => localStorage.getItem('lakeshore.tessie.bounty.v1'))) === sansSeen(raw0), 'cheat off: the save still as seeded (its XP, ranks, trials and rows)'); if (process.env.DBG) console.log('DBG', await page.evaluate(() => localStorage.getItem('lakeshore.tessie.bounty.v1')), raw0);
     check(errors.length === 0, `cheat: no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

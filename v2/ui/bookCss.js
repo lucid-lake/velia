@@ -112,6 +112,24 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-chip{display:inline-block;font-weight:500;letter-spacing:.04em;color:var(--lb-soft);border:1px solid var(--lb-col);border-radius:calc(9px*var(--s));padding:0 calc(7px*var(--s));margin-left:calc(6px*var(--s))}
 /* rows: words, corners, bounty, skills, facts */
 .lb-rows{display:flex;flex-direction:column;padding-right:calc(6px*var(--s))}
+/* the Boats tab: an entry is a side sketch (dashed until seen, and while its sheet is a placeholder) beside its lines */
+.lb-ens{display:flex;flex-direction:column;padding-right:calc(6px*var(--s))}
+.lb-en{display:flex;gap:calc(10px*var(--s));align-items:flex-start;padding:calc(6px*var(--s)) 0;border-bottom:1px solid var(--lb-rule);min-height:calc(100px*var(--s));box-sizing:border-box}
+.lb-es{position:relative;flex:0 0 calc(104px*var(--s));padding-top:calc(4px*var(--s))}
+.lb-es .bs{width:100%;height:auto;display:block;color:var(--lb-ink);overflow:visible}
+.bs path,.bs circle{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.bs .wl{stroke:var(--lb-stamp);stroke-width:1;opacity:.45}
+.bs .hull{fill:var(--lb-paper2)}.bs .cv{fill:var(--lb-soft);stroke-width:1}.bs .stripe{stroke:var(--lb-stamp);stroke-width:2}
+.lb-en.unseen .bs path:not(.wl),.lb-en.unseen .bs circle,.bs.ph path:not(.wl),.bs.ph circle{stroke-dasharray:4 3}
+.lb-en.unseen .bs path:not(.wl),.lb-en.unseen .bs circle{fill:none;opacity:.5}
+.bs.ph .hull,.bs.ph .cv{fill:none}
+.lb-es .lb-cancel{right:calc(2px*var(--s));top:calc(44px*var(--s));width:calc(40px*var(--s));height:calc(40px*var(--s))}
+.lb-et{min-width:0;display:flex;flex-direction:column;gap:calc(1px*var(--s))}
+.lb-et .n{font:500 calc(15px*var(--s))/1.2 'Velia Sub A',Georgia,serif}
+.lb-et .k,.lb-et .h,.lb-et .c,.lb-et .m{color:var(--lb-soft);line-height:1.3}
+.lb-et .h{color:var(--lb-faint);color:var(--lb-soft)}
+.lb-et .m{color:var(--lb-stamp)}
+.lb-en.unseen .n{color:var(--lb-soft)}
 .lb-r{display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(26px*var(--s));padding:calc(5px*var(--s)) 0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);line-height:1.25}
 .lb-r .t{flex:0 0 46%;font-weight:500;min-width:0}
 .lb-r .g{flex:1;min-width:0;color:var(--lb-soft)}

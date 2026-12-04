@@ -111,7 +111,7 @@ test('the save round trip: _v, every field kept, a fresh holder reads the same; 
   T.spend('dash');
   const raw = JSON.parse(st.map.get(BOUNTY.key));
   assert.equal(raw._v, 4, '_v 4: runabouts by hull, pontoon and paddleboard rows');
-  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'sets', 'trials', 'xp']);
+  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'seen', 'sets', 'trials', 'xp']);
   assert.deepEqual(Object.keys(raw.ranks), ['dash', 'sonar', 'lure', 'nimble', 'pounce']); assert.deepEqual(Object.keys(raw.trials), ['sonar', 'lure', 'pounce'], 'Nimble has no free tries');
   assert.deepEqual(raw.byType.glass, { wrecked: 1, splashed: 0, first: '2026-11-26', deepestM: 9.6, unseen: 1, fastestS: 4.2 });
   assert.equal(raw.byType.kayak.first, '2026-11-27');
@@ -131,11 +131,11 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.match(levelLine(normalise({ _v: 1, xp: 1100 })), /^Level 20 · 1100 XP · the Lake’s legend · 19 points to spend$/);
   const st = memStore(), T = createTessieBounty({ storage: st }), P = tessiePage({ bounty: T, mark: '<svg></svg>' });
   T.score({ kind: 'sail', depthM: 9.4 }, { day: '2026-11-26' }); T.score({ kind: 'kayak', splash: true }, { day: '2026-11-26' });
-  let [b, south, k] = P.views();
+  let [b, south, , k] = P.views();   // the Boats view sits between the sets and the skills (G1)
   assert.deepEqual([b.id, south.id, k.id], ['emerald', 'south', 'skills'], 'phase 6: the bounty by set, a view each, then the skills');
   assert.deepEqual(b.rows.map((r) => r.id), ['halcyon', 'sail', 'glass', 'kayak', 'set'], 'Emerald Bay: its types (no rival row: phase 6b), then the set');
   assert.deepEqual(south.rows.map((r) => r.id), ['paddle', 'still', 'kayak', 'runabout', 'jetski', 'set']);
-  assert.match(b.rows[1].g, /1 wrecked · deepest from 9\.4 m · 1 unseen · first 2026-11-26/); assert.equal(b.rows[1].got, true);
+  assert.match(b.rows[1].g, /^1 wrecked$/); assert.equal(b.rows[1].got, true);
   assert.equal(b.rows[0].g, 'not yet'); assert.match(b.rows[3].g, /^1 splashed/);
   assert.equal(b.rows[4].t, '◇ The set · 2 of 4'); assert.equal(b.rows[4].got, false);
   assert.match(b.label, /^Emerald Bay<i>2 of 4<\/i>$/);
@@ -144,7 +144,7 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.match(k.rows[2].g, /after Sonar/);
   assert.equal(P.press('lure'), false, 'out of order: nothing spent');
   assert.equal(P.press('sonar'), true); assert.equal(P.press('sonar'), false, 'no point left');
-  [, , k] = P.views();
+  [, , , k] = P.views();
   assert.equal(T.state().ranks.sonar, 1); assert.equal((k.rows[1].t.match(/pip on/g) ?? []).length, 1); assert.equal(k.rows.every((r) => !r.press), true);
 });
 

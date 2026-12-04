@@ -62,6 +62,7 @@ export function cheatBounty(real, { on = () => false, storage = null } = {}) {
     spend: (id) => { const s = read(); return s ? { ok: false, why: 'max', state: s } : real.spend(id); },
     trial: (id) => { const s = read(); return s ? { ok: false, why: 'unlocked', left: s.trials[id] ?? 0, state: s } : real.trial(id); },
     trialsLeft: (id) => (read() ? 0 : real.trialsLeft(id)),
+    see: (id) => (read() ? false : real.see?.(id) ?? false),   // the Boats tab's seen list: never written under the cheat (the save stays byte for byte)
     clearMoved: () => (read() ? false : real.clearMoved?.() ?? false),
   };
 }
