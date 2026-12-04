@@ -150,9 +150,7 @@ import { createPlaceParts } from './render/places/placeParts.js';   // the tea h
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
 import { ANCHORED_BOATS } from './sim/anchoredBoats.js';   // boats at anchor in the bay (desktop and tablet: src/core/features.js anchoredBoats)
-import { freeBerths, createBerthMark, dashSegments, insideBasin, BERTH_MARK, createDockRule, rateDocking, DOCKED } from './sim/berthMark.js';
-import { hullOutline } from '../src/sim/boat/tackle.js';
-import { DOCK_LOOK } from './sim/camTilt.js';   // docking phase 2: the berth seen and heard
+import { createHarbourDock } from './living/harbourDock.js';   // docking phase 2: the berth seen and heard, the docked rule
 import { segAt as tourSegAt } from './sim/tourBoat.js';   // the hunts: the glass boat out on her open-lake segments
 import { createHunts } from './regatta/hunts.js';   // the cups' hunts: Chart the Bay, Chart the Mouth
 import { hasFrom } from './sim/racePlaces.js';   // the place races' device needs (the hub, the chart's pins)   // the glass boat, "Velia Travel", and her clear kayaks (desktop and tablet: src/core/features.js glassBoat)
@@ -967,54 +965,9 @@ async function boot() {
   };
   // the harbour's frame inputs (render/harbour.js update): the sim's time, her own lines
   const hbWind = { t: 0, dyn: null }, hbDyn = { pose: null, lines: null, toWorld: hullToWorld, mark: null };
-  // the berth seen (docking): the berth's dashed outline on the water at the nearest free berth (the plan's slips and alongside berths less
-  // the neighbours' slips); its dashes ride the drawn water, never thinner than 2 px at the eye. The docked rule (sim/berthMark.js
-  // createDockRule): stopped in a free berth, the crew ties up, the engine stops, "Docked." and the logbook's line
-  const berthMark = sea ? createBerthMark([]) : null;
-  const dockRule = sea ? createDockRule({ outline: hullOutline(15) }) : null;
-  let dockBasin = null;   // the plan's enclosure (the dock look only inside it)
-  if (berthMark) import('./assets/towns/harbour.json').then((m) => { dockBasin = (m.default ?? m).enclosure ?? null; const fb = freeBerths(m.default ?? m, { occupied: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip.id) : [] }); berthMark.setBerths(fb); dockRule.setBerths(fb); }).catch((e) => errors.push(`berths: ${e?.message ?? e}`));
-  let dockBt = null, dockMode = 'docked';
-  // each frame: a new approach at each cast-off; docked once the rule holds (the crew's tieUp, the engine stopped, the line, the log)
-  const dockFrame = () => {
-    if (!dockRule || !B || player.played) return;
-    const tk = sea.tackle, dt = dockBt == null ? 0 : Math.max(0, B.t - dockBt); dockBt = B.t;
-    if (tk.mode !== dockMode) { if (dockMode === 'docked' && tk.mode === 'free') dockRule.reset(); dockMode = tk.mode; }
-    const at = dockRule.update(B.state, dt, { tk, free: tk.mode === 'free' && !sea.berthed, stillS: sailHome?.running ? DOCKED.pilotStillS : DOCKED.stillS });   // the pilot's crew has a line ready
-    if (!at || !tk.tieUp(B.state).ok) return;
-    dockMode = 'docked';
-    if (sea.engine.on) { sea.engine.setLever(0); sea.engine.stop(); }
-    const rating = rateDocking(dockRule.speeds);
-    lastDocking = { berth: `${at.kind} ${at.id}`, rating, t: B.t, pilot: !!sailHome?.running };
-    sea.hooks.say?.('docked', '', '');
-    m4.logbook?.api?.challenges?.docked?.(rating, B.t);
-    if (m4.logbook?.logbook?.isOpen) m4.logbook.logbook.refreshSeamanship();
-    dockRule.reset();
-  };
-  let lastDocking = null;
-  const markY = (x, z) => { const v = water.heightAt(x, z); return (Number.isFinite(v) ? v : 0) + BERTH_MARK.lift; };
-  const hbMark = { segs: [], width: BERTH_MARK.widthM, y: markY, berth: null };
-  const harbourFrame = (eye, focal) => {
-    hbWind.t = B?.t ?? 0;
-    const tk = sea?.tackle?.state;
-    let mark = null;
-    if (berthMark && B && tk && !player.played) {
-      const b = berthMark.update(B.state, { docked: tk.mode === 'docked' || !!sea.berthed });
-      if (b) {
-        if (hbMark.berth !== b) { hbMark.segs = dashSegments(b.corners); hbMark.berth = b; }
-        const d = eye ? Math.hypot(eye[0] - b.x, eye[1], eye[2] - b.z) : 0;
-        const sinE = Math.max(BERTH_MARK.minSin, d > 0 ? Math.abs(eye[1]) / d : 1);   // the stroke lies flat: seen at a low angle it foreshortens
-        hbMark.width = Math.max(BERTH_MARK.widthM, focal > 0 ? BERTH_MARK.minPx * d / (focal * sinE) : 0);   // the 2 px floor on screen
-        mark = hbMark;
-      }
-    }
-    if (berthMark && B) B.dockLook = !!mark && (B.state.sog ?? 0) < DOCK_LOOK.offMs && insideBasin(dockBasin, B.state.x, B.state.z);   // the dock look: up and back while the outline shows (sim/camTilt.js)
-    if (B && tk && (tk.lines.length || mark) && !player.played) {
-      hbDyn.pose = B.pose; hbDyn.lines = tk.mode === 'docked' ? tk.lines : null;
-      hbDyn.mark = mark; hbWind.dyn = hbDyn;
-    } else hbWind.dyn = null;
-    return hbWind;
-  };   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
+  // the berth seen and the docked rule (v2/living/harbourDock.js): the outline, the crew's tie-up, the logbook's line
+  const dock = createHarbourDock({ B, sea, played: () => player.played, pilotHome: () => !!sailHome?.running, heightAt: water.heightAt, logbook: () => m4.logbook, errors });
+  const { berthMark, dockRule, harbourFrame } = dock;   // the harbour start: tied up in the slip from the first frame (held there until the piers below are in)
   if (sea) { B.sea = sea; import('./assets/towns/piers.json').then((m) => sea.setPiers(piersOf(m.default ?? m))).catch((e) => errors.push(`piers: ${e?.message ?? e}`)); }
   // --- end #8, #14 ---
   // --- channel markers (BACKLOG "Channel markers"; v2/sim/channelMarks.js): Emerald Bay's entrance buoys and the bay's no-wake buoys
@@ -1653,7 +1606,7 @@ async function boot() {
     anchorEvents = sea ? sea.drain() : anchorEvents;
     // docking phase 2: a pier contact's sound (the tackle's events, their closing speed): the hull's thud
     if (sea?.tackle?.drainContacts) for (const e of sea.tackle.drainContacts()) { beds?.cue('thud', { v: e.v, mat: 'wood' }); dockRule?.contact(e.v); }
-    dockFrame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
+    dock.frame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
@@ -2082,7 +2035,7 @@ async function boot() {
   hook.setMooredDraw = (on) => { mooredOn = !!on; };   // the in-page A/B: the moored fleet's update and draw off and on in place
   hook.harbour = harbourR;   // the harbour in detail: stats, mesh, near
   hook.berthMark = berthMark;   // the berth outlined now (shown), the free berths
-  hook.docking = { get last() { return lastDocking; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
+  hook.docking = { get last() { return dock.last; }, get rule() { return dockRule; } };   // the last docking: { berth, rating, t, pilot }
   hook.opening = opening; hook.birthCam = birthCam; hook.sailOut = () => sailOut;   // the harbour pilot (sim/sailOut.js): state, why, startT, doneT
   hook.calmStart = () => calmStart();   // Tessie held quiet: the pilot running, or under SAIL_OUT.calmS since the hand-over
   hook.sailHome = () => sailHome;   // the harbour pilot home (sim/sailHome.js): state, why
