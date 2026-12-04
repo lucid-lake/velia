@@ -235,7 +235,13 @@ export const inkFor = (L) => (L > GROUND_INK.split ? { ink: GROUND_INK.dark, hal
 export const NAME_EVEN_C = 3;
 const LUM_DARK = relLum(GROUND_INK.dark), LUM_LIGHT = relLum(GROUND_INK.light);
 const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-export function nameInk(ls) {
+// only: 'light' or 'dark' reads the one ink alone (a start's name by its kind): its worst contrast in min
+export function nameInk(ls, only = null) {
+  if (only && ls?.length) {
+    let m = Infinity;
+    for (const L of ls) m = Math.min(m, contrast(L, only === 'light' ? LUM_LIGHT : LUM_DARK));
+    return only === 'light' ? { ink: GROUND_INK.light, halo: GROUND_INK.dark, min: m } : { ink: GROUND_INK.dark, halo: GROUND_INK.light, min: m };
+  }
   if (!ls?.length) return { ink: GROUND_INK.dark, halo: GROUND_INK.light, min: Infinity };
   let sd = 0, sl = 0, md = Infinity, ml = Infinity;
   for (const L of ls) { const d = contrast(L, LUM_DARK), l = contrast(L, LUM_LIGHT); sd += Math.min(d, NAME_EVEN_C); sl += Math.min(l, NAME_EVEN_C); md = Math.min(md, d); ml = Math.min(ml, l); }

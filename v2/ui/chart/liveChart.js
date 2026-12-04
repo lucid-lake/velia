@@ -60,7 +60,8 @@ import { REFUSALS } from '../birthplaceCard.js';
 import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg } from './tessieGlyph.js';
 import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
-import { drawHarbourGlyph, harbourRingR } from './harbourGlyph.js';   // the harbour's pin: a mooring cleat in a ring (the start tied up in a slip)
+import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
+import { drawStartPin, startPinSize, startPinSpots, startPinSvg } from './startPin.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
@@ -361,7 +362,20 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // ---- the inks: picked from the ground's tone under a mark (ground.js groundLum over the terrain's heights), never read back from
   // the canvas. Without a height field (a test's bare chart) every mark takes the navy ink on its cream outline, which reads anywhere
   const heightAt = typeof ground?.heightAt === 'function' ? ground.heightAt : null;
-  const lumAtWorld = (x, z) => { if (!heightAt) return null; let h; try { h = heightAt(x, z); } catch { return null; } return Number.isFinite(h) ? groundLum(h) : null; };
+  // the ground's luminance at a world spot: the palette's tone at its height, on land dimmed or lifted by the hillshade the ground is drawn
+  // with (lit from the north-west, the slope over 30 m, exaggerated), so a shaded slope reads dark and a lit one pale
+  const LIGHT = [-0.5, 0.70710678, -0.5], SHADE_STEP = 30;
+  const lumAtWorld = (x, z) => {
+    if (!heightAt) return null;
+    let h; try { h = heightAt(x, z); } catch { return null; }
+    if (!Number.isFinite(h)) return null;
+    const L = groundLum(h);
+    if (h < 3) return L;
+    let hx0, hx1, hz0, hz1; try { hx0 = heightAt(x - SHADE_STEP, z); hx1 = heightAt(x + SHADE_STEP, z); hz0 = heightAt(x, z - SHADE_STEP); hz1 = heightAt(x, z + SHADE_STEP); } catch { return L; }
+    if (![hx0, hx1, hz0, hz1].every(Number.isFinite)) return L;
+    const k = 1.6 / (2 * SHADE_STEP), nx = -(hx1 - hx0) * k, nz = -(hz1 - hz0) * k, sh = (nx * LIGHT[0] + LIGHT[1] + nz * LIGHT[2]) / Math.hypot(nx, 1, nz);
+    return L * Math.min(1.5, Math.max(0.2, sh / LIGHT[1])) ** 2.2;
+  };
   const INK_DARK = Object.freeze({ ink: NAVY, halo: CREAM });
   // the mean luminance over n sample points (px, py: css px of the view) → its ink pair
   let inkWhole = true;   // the last inkOver read every point (else it is not kept)
@@ -423,7 +437,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the whole lake: each start named by its place (Tahoe City, Sand Harbor, Zephyr Cove; one name for a place's starts: Emerald Bay,
     // South Lake Tahoe), set off the place's pins, before every other name; the place's static name gives way to it
     if (overview) {
-      const pl = placeLabels(rows, vv.mpp, (r) => (r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : lens.id === 'tessie' ? 10 : 8), kindAt), have = new Set(pl.map((n) => n.text));
+      const pl = placeLabels(rows, vv.mpp, (r) => (lens.id === 'tessie' ? (r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : 10) : pinS().R), kindAt, lens.id === 'tessie' ? null : { s: pinS(), fs: fontSize({ must: true }) }), have = new Set(pl.map((n) => n.text));
       for (let i = out.length - 1; i >= 0; i--) if (have.has(out[i].text)) out.splice(i, 1);
       out.push(...pl);
     }
@@ -434,11 +448,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // lit one first; in play and the hub class B but the lit one
       // its name off its own mark: 5 px past it to the side, a line's half height and the layout's pad past it above and below (her dive
       // spot's ring and the harbour's are wider)
-      if (r.kind === 'birthplace') { const k = lens.id === 'tessie' || r.harbour ? 10 : 8, o = k + 8 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17;
+      if (r.kind === 'birthplace') { const k = 10, o = k + 8 + (lens.id === 'tessie' ? 1 : 0), oy = k + 17, tp = lens.id !== 'tessie', ps = pinS(), sp = tp ? startPinSpots(ps, fontSize({ must: true })) : null;
         // closer in, its own name alone (no logo after it: the pin and the name's size mark a start; the card that opens on it carries the activity logos)
         const big = r.lit || curMode === 'entrance' || lens.id === 'tessie';
         out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: big ? 'A' : 'B', pri: r.lit ? -2 : curMode === 'entrance' ? -1.5 : 0, kind: kindAt(r.x, r.z), near: START_NEAR,
-          must: true, short: shortName(r.name), dx: o, dy: 0, align: 'left', poi: r.id, altPx: pinSpots(o, oy) }); }   // a pin's name: right, else its other sides and further out; it moves a lesser name off before it shortens
+          must: true, short: shortName(r.name), dx: tp ? sp[0][0] : o, dy: tp ? sp[0][1] : 0, ...(tp ? { nearDy: -(ps.H - ps.R) } : {}), align: 'left', poi: r.id,
+          altPx: tp ? sp : pinSpots(o, oy) }); }   // a pin's name: beside its head, else its other sides and further out (never under the tip); it moves a lesser name off before it shortens
       else if (r.kind === 'corner') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'C', kind: 'water', dx: 9, dy: 0, align: 'left', poi: r.id, altPx: [[0, 13, 'center'], [0, -13, 'center'], [-9, 0, 'right']] });
       else if (r.kind === 'anchorage') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: r.picked ? 'A' : 'B', kind: 'water', dx: 11, dy: 0, align: 'left', poi: r.id });
       else if (r.kind === 'racePin') out.push({ id: `n-${r.id}`, text: r.name, x: r.x, z: r.z, cls: 'A', kind: 'water', dx: 14, dy: 0, align: 'left', poi: r.id, altPx: [[0, 20, 'center'], [0, -20, 'center'], [-14, 0, 'right']] });
@@ -466,7 +481,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // ---- drawing ----
   const stats = { draws: 0, groundDraws: 0, ms: [], max: 0, touchMax: 0, touchSum: 0, smoothing: null, inkSamples: 0 };   // inkSamples: the height reads the inks took (a work count)   // smoothing: the last ground raster's image filtering
-  const { inkForBox, inkForName } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
+  const { inkForBox, inkForName, evenSpot } = createNameGround(lumAtWorld, stats);   // a name's ink, and how well one ink reads at a spot
   const drawn = { notes: [], pois: [], labels: [], ground: 'none', wide: false, stateLine: false, sheets: [], navLine: [], routeLine: [], lay: [], nById: new Map() };
   const route = createRouteLayer({ el, rgba, uiFont: UI, nameSprite, sprites, dpr: () => dpr, inkForBox: (...a) => inkForBox(...a), ctlKeep: () => ctlKeep(), reduced, onPill: async (action) => {
     let result; try { result = await act[action](); } catch { result = { ok: false, why: 'unknown' }; } closeCard(); refreshRows(); dirty = true; emit('action', { row: null, action, result: result ?? { ok: false, why: 'unknown' } }); } });
@@ -482,6 +497,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the names' sizes, sprite keys, classes and the boat use that one answer
   let touchNow = false, touchAt = -Infinity;
   const ctlKeep = createCtlKeep(ctl, () => `${W}|${H}|${touchNow ? 1 : 0}|${el.dataset && 'touch' in el.dataset ? 1 : 0}`);   // no name under the controls
+  const pinS = () => startPinSize(touchNow);   // a start's pin now: 22 px tall on a pointer, 26 on a finger
+  const isPin = (r) => r.kind === 'birthplace' && (r.harbour || lens.id !== 'tessie');   // Tessie's view keeps her dive spots' ring and logo
   function fontSize(n, t = touchNow) {
     if (n.lake) return t ? 17 : 18;   // the lake's own name: the one large water name
     if (isStart(n)) return (t ? 15 : 14) * (n.scale ?? 1);   // a start's place name: the largest after the lake's; then towns; resorts and minor names smallest
@@ -591,16 +608,12 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     switch (r.kind) {
       case 'birthplace': {   // a small compass-point mark; the chosen one brass with a filled heart
         const c = r.lit ? A : I;
-        if (r.harbour) { drawHarbourGlyph(g, x, y, HARBOUR_PX, c(0.95), rgba(bg, 0.55)); break; }   // the harbour (a berth start): the cleat in its ring
-        if (lens.id === 'tessie') {   // her dive spot: her small logo in a ring (the chosen one amber)
+        if (lens.id === 'tessie' && !r.harbour) {   // her dive spot: her small logo in a ring (the chosen one amber)
           g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.62); g.fill(); g.lineWidth = 1.3; g.strokeStyle = c(0.95); g.stroke();
           drawTessieGlyph(g, x - tessieGlyphWidth(7.5) / 2, y + 3.9, 7.5, c(0.98), 1.2);
           break;
         }
-        g.beginPath(); g.arc(x, y, 6.5, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.55); g.fill();
-        g.lineWidth = 1.3; g.strokeStyle = c(0.95); g.beginPath(); g.arc(x, y, 4.6, 0, Math.PI * 2); g.stroke();
-        g.beginPath(); for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(x + dx * 4.6, y + dy * 4.6); g.lineTo(x + dx * 8, y + dy * 8); } g.lineWidth = 1; g.stroke();
-        g.beginPath(); g.arc(x, y, r.lit ? 2.4 : 1.6, 0, Math.PI * 2); g.fillStyle = c(0.95); g.fill();
+        drawStartPin(g, x, y, pinS(), { lit: !!r.lit, harbour: !!r.harbour });   // the teardrop: its tip on the start's point
         break;
       }
       case 'anchorage': {   // a chart's anchorage symbol, in the ink; lit (the anchorage cue): a size up with a fine amber ring
@@ -644,7 +657,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       case 'channel': if (!lifted) return; break;
       default: { g.beginPath(); g.rect(x - 1.6, y - 1.6, 3.2, 3.2); cased(0.85, 1); }
     }
-    if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : lens.id === 'tessie' ? 13 : 11.5) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
+    if (lifted && isPin(r)) { const ps = pinS(); g.beginPath(); g.arc(x, y - (ps.H - ps.R), ps.R + 4.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.2; g.stroke(); }
+    else if (lifted) { g.beginPath(); g.arc(x, y, r.kind === 'birthplace' ? (r.harbour ? harbourRingR(HARBOUR_PX) + 2.5 : 13) : r.kind === 'racePin' ? 13 : 9.5, 0, Math.PI * 2); g.strokeStyle = rgba(TOKENS.amber, 0.95); g.lineWidth = 1.1; g.stroke(); }
   }
   // the scale bar's length in nautical miles (the nearest of ¼, ½, 1 … to 110 px) and its place, with north beside it, bottom-right
   const showTitle = () => size !== 'card' && curMode !== 'entrance';   // the entrance's caption and credit are the page's own (the lake fact, the OpenStreetMap line)
@@ -745,6 +759,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.globalAlpha = 1;
       if (!want) continue;   // fading out: drawn, but no longer a point (no hit, no room kept)
       pois.push({ id: r.id, kind: r.kind, px: +x.toFixed(1), py: +y.toFixed(1), ...(r.mark ? { mark: r.mark } : {}) });
+      if (isPin(r)) { const ps = pinS(); keep.push([x - ps.R - 2, y - ps.H - 2, x + ps.R + 2, y + 2]); continue; }   // the teardrop's own box: the tip on the point, the head above it
       const kr = r.harbour ? Math.ceil(harbourRingR(HARBOUR_PX)) : r.kind === 'birthplace' && lens.id === 'tessie' ? 10 : { birthplace: 8, anchorage: 6, place: 4, buoy: 5, raceMark: 5, barge: 6, racePin: 10, corner: 8, second: 8 }[r.kind];   // a point's own mark, kept clear of names
       if (kr && !LABEL_OF[r.id]) keep.push([x - kr, y - kr, x + kr, y + kr]);   // a place with its own name nearby (the island): its name may pass close
     }
@@ -766,7 +781,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     // left: past the panel; clear: a land name on land, a water name on water
     const lay = layoutLabels(nl, (x, z, o) => v.toPx(x, z, o), meas, { w: W, h: H, left: ins.left, mpp, maxClass: mc, keep, cx: v.cx, cz: v.cz,
-      clear: heightAt && onLand(heightAt, v) });
+      clear: heightAt && onLand(heightAt, v), even: heightAt ? (l, b, pad, rx) => evenSpot(l, b, pad, v, rx) : null });
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
     // the soundings (the closest zoom, or Depth's ring tier at B): numerals never under a name or a point (sailorLayer.js)
     sailor.stamp(g, v, W, H, mpp, { keep, lay, nById, closest: classVisible('C', mpp, mc) && !touchNow });
@@ -879,7 +894,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
     if (curMode === 'entrance' && r.kind !== 'birthplace') pendingDest = (r.action ?? r.actions?.[0]) === 'startNear' ? destOf(r) : null;
-    cardT.textContent = r.name; cardLg.innerHTML = r.kind === 'birthplace' ? `${sailGlyphSvg('sg', 17)}${r.mark ? tessieGlyphSvg('tg', 17, 1.5) : ''}` : ''; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
+    cardT.textContent = r.name; cardLg.innerHTML = r.kind === 'birthplace' ? `${startPinSvg('pn', 20, { lit: !!r.lit, harbour: !!r.harbour })}${sailGlyphSvg('sg', 17)}${r.mark ? tessieGlyphSvg('tg', 17, 1.5) : ''}` : ''; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
     const first = r.action ?? r.actions?.[0] ?? null;
     cardGo.hidden = !first; cardGo.textContent = first ? WORDS[first] : ''; cardGo.dataset.act = first ?? ''; card.dataset.first = first ?? '';   // the entrance's Start nearby and sail here: a wider card, the button on one line
     cardMore.replaceChildren(...(r.actions ?? []).slice(1).map((a) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.act = a; b.textContent = WORDS[a]; return b; }));
@@ -977,7 +992,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the boat on the play map: a press on her resumes sailing from where she is (the page's close, as Esc); a pointer cursor over her
   const boatHit = (px, py) => { const b = curMode === 'play' ? who() : null; if (!b || !Number.isFinite(b.x)) return false; const q = visView().toPx(b.x, b.z, [0, 0]); return Math.hypot(q[0] - px, q[1] - py) <= (touch() ? 34 : 26); };
   const rowHitR = (row) => (row.kind === 'anchorage' ? HIT_PX.anchorage[touch() ? 'touch' : 'mouse'] : null);   // the anchorage: about its glyph, the same px at every zoom
-  const hitAt = (px, py) => hitTest(rows, (x, z, o) => visView().toPx(x, z, o), px, py, hitR(), view.mpp, maxClass(), rowHitR);
+  const hitAt = (px, py) => hitTest(rows, (x, z, o) => visView().toPx(x, z, o), px, py, hitR(), view.mpp, maxClass(), rowHitR, (r) => (isPin(r) ? -pinS().H / 2 : 0));
   function setHover(r) { const id = r?.id ?? null; if (id === hover) return; hover = id; cv.style.cursor = id ? 'pointer' : ''; dirty = true; emit('hover', r ?? null); }
   const fingers = new Map();
   let press = null, pinch = null, lastTap = null, lastPin = null;

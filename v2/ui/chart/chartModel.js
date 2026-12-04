@@ -29,6 +29,7 @@ import { GROUND, EXTENT } from './ground.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { regionsOf, regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
+import { startPinSpots } from './startPin.js';   // a start's name spots off its teardrop pin
 
 // metres per pixel of each zoom class's threshold: a name of class B shows at mpp ≤ 6, class C at mpp ≤ 2.5
 export const ZOOM_CLASS = Object.freeze({ A: Infinity, B: 6, C: 2.5 });
@@ -221,7 +222,7 @@ export const placeOf = (b) => (b?.region && PLACES.get(b.region)) || b?.name || 
 // Zephyr Cove; one name for a place's starts: Emerald Bay, South Lake Tahoe), set off past the place's pins' own marks (kr(row): a mark's
 // radius px, the harbour's ring the widest), before every other name (pri -2.5, the lit start's place -3, in amber); a three-word place
 // may fall back to its first two words (South Lake) where the whole name fits no spot. pois: the pins it names (a hover on one lifts it)
-export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land') {
+export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land', pin = null) {
   const groups = new Map();
   for (const r of rows) if (r.kind === 'birthplace') { const k = r.place || r.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
   const out = [];
@@ -229,8 +230,14 @@ export function placeLabels(rows, mpp, kr = () => 8, kindOf = () => 'land') {
     const x = rs.reduce((a, r) => a + r.x, 0) / rs.length, z = rs.reduce((a, r) => a + r.z, 0) / rs.length, lit = rs.some((r) => r.lit);
     const o = 8 + Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp + kr(r))), oy = 17 + Math.max(...rs.map((r) => Math.abs(r.z - z) / mpp + kr(r)));
     const words = text.split(' ');
-    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: kindOf(x, z), near: START_NEAR, lit, pois: rs.map((r) => r.id),
-      must: true, dx: o, dy: 0, align: 'left', altPx: pinSpots(o, oy) });
+    let spots = pinSpots(o, oy), nearDy = 0, dx = o, near = START_NEAR;
+    if (pin) {   // the teardrop pins (startPin.js): the name beside the head of the group's pins, none under a tip; spread: how far the pins lie from the middle
+      const spread = Math.max(...rs.map((r) => Math.abs(r.x - x) / mpp)), north = Math.max(0, ...rs.map((r) => (z - r.z) / mpp));
+      spots = startPinSpots(pin.s, pin.fs).map(([sx, sy, al]) => [al === 'left' ? sx + spread : al === 'right' ? sx - spread : sx, al === 'center' ? sy - north : sy, al]);
+      nearDy = -(pin.s.H - pin.s.R); dx = spots[0][0]; near += spread;   // the name stands off the group's outer pin, so its reach grows by the spread
+    }
+    out.push({ id: `n-place-${text.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, text, ...(words.length > 2 ? { short: words.slice(0, 2).join(' ') } : {}), x, z, cls: 'A', pri: lit ? -3 : -2.5, kind: kindOf(x, z), near, lit, pois: rs.map((r) => r.id),
+      must: true, dx, dy: pin ? spots[0][1] : 0, align: 'left', ...(nearDy ? { nearDy } : {}), altPx: spots });
   }
   return out;
 }
@@ -336,13 +343,14 @@ export function aimOf(row, boat = null) {
 export const poiShown = (row, mpp, maxClass = 'C') => row.lit || row.picked || classVisible(row.zoomClass, mpp, row.zoomClass === 'A' ? 'A' : maxClass);
 
 // rOf(row): a row's own radius in px (null: r), e.g. the anchorage's small one
-export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null) {
+// offOf(row) → dy px: the hit point's offset from the row's point (a start's pin: its body's middle, above the tip)
+export function hitTest(rows, toPx, px, py, r = HIT_PX.mouse, mpp = 1, maxClass = 'C', rOf = null, offOf = null) {
   let hit = null, hd = Infinity;
   const q = [0, 0];
   for (const row of rows) {
     if (!poiShown(row, mpp, maxClass)) continue;
     toPx(row.x, row.z, q);
-    const d = Math.hypot(q[0] - px, q[1] - py);
+    const d = Math.hypot(q[0] - px, q[1] + (offOf?.(row) ?? 0) - py);
     if (d >= (rOf?.(row) ?? r)) continue;
     if (d < hd || (d === hd && hit && row.zoomClass < hit.zoomClass)) { hd = d; hit = row; }
   }
@@ -376,6 +384,8 @@ export function namesNear(list, v, w, h, margin = NEAR_PX) {
 // best (a spot straddling deep water and pale land reads on neither with one ink)
 // the spots round a land name's point (px: dx, dy, align) tried after its own, nearest first, so a name on the shore finds the land side
 const LAND_RING = Object.freeze([[16, 0, 'left'], [-16, 0, 'right'], [0, -16, 'center'], [0, 16, 'center'], [30, -14, 'left'], [30, 14, 'left'], [-30, -14, 'right'], [-30, 14, 'right'], [50, 0, 'left'], [-50, 0, 'right'], [0, 32, 'center'], [-30, 32, 'right'], [0, 50, 'center'], [-30, 50, 'right']].map((e) => Object.freeze(e)));
+// even(l, box, pad, relaxed) → the worst contrast of the name's ink over the ground at a spot (Infinity: no judgement). A start's name
+// (l.must with l.near) takes a spot that reads at evenMin or more before any that does not: shrunk to 0.85 first, then moved
 export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxClass = 'C', keep = [], cx = 0, cz = 0, pad = 4, clear = null, even = null, evenMin = 3 } = {}) {
   const boxes = keep.map((b) => [...b]), boxOf = boxes.map(() => -1), out = [], q = [0, 0], pq = [0, 0];   // boxOf: the out index of the name a box is, -1 a kept box
   const cand = labels.filter((l) => classVisible(l.cls, mpp, maxClass))
@@ -403,7 +413,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       const lx = align === 'left' ? q[0] : align === 'right' ? q[0] - bw : q[0] - bw / 2;
       const b = [lx - pad, q[1] - bh / 2 - pad, lx + bw + pad, q[1] + bh / 2 + pad];
       if (b[0] < left || b[2] > w || b[1] < 0 || b[3] > h) continue;   // wholly on the free chart, never cut by its edge or under the panel (left px)
-      if (maxD < Infinity) { toPx(l.x, l.z, pq); if (Math.hypot(Math.max(b[0] + pad - pq[0], 0, pq[0] - (b[2] - pad)), Math.max(b[1] + pad - pq[1], 0, pq[1] - (b[3] - pad))) > maxD) continue; }   // a start's name within maxD px of its pin
+      if (maxD < Infinity) { toPx(l.x, l.z, pq); pq[1] += l.nearDy ?? 0; if (Math.hypot(Math.max(b[0] + pad - pq[0], 0, pq[0] - (b[2] - pad)), Math.max(b[1] + pad - pq[1], 0, pq[1] - (b[3] - pad))) > maxD) continue; }   // a start's name within maxD px of its pin
       if (clear && !relaxed.has(l.id) && !clear(l, b)) continue;
       const np = Math.max(1, Math.ceil(m.w / m.h));
       const parts = a ? Array.from({ length: np }, (_, i) => {
@@ -414,7 +424,7 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
       let blocked = false;
       for (let i = 0; i < boxes.length && !blocked; i++) if (parts.some((p) => hits(p, boxes[i]))) { const o = boxOf[i]; if (!mode || o < 0 || (mode === 1 && out[o].must)) blocked = true; else by.add(o); }
       if (blocked) continue;
-      const c = judge ? even(l, b, pad) : Infinity;
+      const c = judge ? even(l, b, pad, relaxed.has(l.id)) : Infinity;
       const s = { c, parts, at: [q[0], q[1], align], by };
       if (mode === 2) { list.push(s); continue; }
       if (!mode && c >= evenMin) return { ...s, first };
@@ -458,14 +468,19 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     const sized = texts.map((t) => [t, measure(t === l.text ? l : { ...l, text: t })]);
     // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
     // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
-    const nearTiers = () => {
-      for (const mode of [0, 1]) for (const [sc, cap] of [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
+    // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
+    const nearTiers = (strict = false, far = false) => {
+      for (const mode of [0, 1]) for (const [sc, cap] of far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]]) {
         const mm = sc === 1 ? sized[0][1] : { ...measure({ ...l, scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
-        if (r.at) { for (const o of r.by) drop(o); put(idx, l, l.text, mm, r); return true; }
+        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, l.text, mm, r); return true; }
       }
       return false;
     };
     if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
+      if (even && nearTiers(true)) return true;   // on its own ground where the ink reads
+      if (even && clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers(true)) return true; relaxed.delete(l.id); }   // else on any ground where the ink that fits it reads
+      if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
+      if (even && clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers(true, true)) return true; relaxed.delete(l.id); }
       if (nearTiers()) return true;
       if (clear && !relaxed.has(l.id)) { relaxed.add(l.id); if (nearTiers()) return true; relaxed.delete(l.id); }
     }

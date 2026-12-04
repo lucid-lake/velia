@@ -82,13 +82,15 @@ test('no name under the map\'s controls: the whole lake on a 1280, a 1920 and a 
   assert.ok(bare.some((L) => CTL['1280x800'].some((c) => hit(box(L), c))), 'a name under the controls when they are not kept');
 });
 
-test('a water start is cream wherever its name falls: relaxed onto pale ground it keeps the cream, with a soft navy glow', async () => {
+test('a start\'s name relaxed onto ground its kind does not own takes the ink that reads there: navy on pale ground, cream on a shaded slope and on deep water', async () => {
   const { createNameGround } = await import('../ui/chart/nameRoom.js');
   const v = chartView({ cx: 0, cz: 0, mpp: 1, w: 800, h: 600 });
   const L = { x: 400, y: 300, w: 80, h: 16, align: 'left', relaxed: true };
   const water = { id: 'n-bp-x', kind: 'water', x: 0, z: 0 };
-  const onLand = createNameGround(() => LAND, { inkSamples: 0 }).inkForName(L, water, v);
-  assert.deepEqual(onLand.ink, GROUND_INK.light); assert.deepEqual(onLand.halo, GROUND_INK.dark); assert.ok(onLand.glow > 0);
+  const onLand = createNameGround(() => LAND * 0.15, { inkSamples: 0 }).inkForName(L, water, v);
+  assert.deepEqual(onLand.ink, GROUND_INK.light);
+  const sand = createNameGround(() => LAND, { inkSamples: 0 }).inkForName(L, water, v);
+  assert.deepEqual(sand.ink, GROUND_INK.dark, 'pale ground: navy reads, cream would not');
   const onWater = createNameGround(() => DEEP, { inkSamples: 0 }).inkForName(L, water, v);
   assert.deepEqual(onWater.ink, GROUND_INK.light);
   const land = createNameGround(() => LAND, { inkSamples: 0 }).inkForName(L, { ...water, kind: 'land' }, v);
