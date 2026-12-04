@@ -131,3 +131,12 @@ fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, 
   *A = mix(*A, dg, cut);
   *fshare = *fshare * (1.0 - clamp(max(w, cut), 0.0, 1.0));
 }`;
+// a start's own far stand (format.js START_STAND): its weight at xz, h m above the lake (startStandW); boxes empty: no function
+export const startStandWgsl = (boxes) => (boxes.length ? `
+fn startStand(xz: vec2f, h: f32) -> f32 {
+  let n = twN(xz / 700.0 + vec2f(1.7, 4.2)) * ${SKI_FOREST.warp.toFixed(1)};
+  var w = 0.0;
+${boxes.map(([x0, z0, x1, z1, out, k, lowM]) => `  { let d = min(min(xz.x - ${x0.toFixed(1)}, ${x1.toFixed(1)} - xz.x), min(xz.y - ${z0.toFixed(1)}, ${z1.toFixed(1)} - xz.y)) + n;
+    w = max(w, ${k.toFixed(3)} * smoothstep(${(-out).toFixed(1)}, ${SKI_FOREST.edge.toFixed(1)}, d) * smoothstep(${lowM.toFixed(1)}, ${(lowM + 15).toFixed(1)}, h)); }`).join('\n')}
+  return w;
+}` : '');

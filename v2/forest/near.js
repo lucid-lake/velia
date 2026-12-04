@@ -26,11 +26,12 @@ export function nearAt(level, N = NEAR.desktop) {
   return k == null ? null : { ...N, px0: N.px0 * k, px1: N.px1 * k };
 }
 export const NEAR_CAP_MAX = 2048;   // the sort's workgroup array (2048 keys, 8 kB)
-// a near key: the layer (bits 28–31), the distance (log2 of metres × DIST_Q, bits 18–27: nearest first, so the depth test
-// turns the trees behind away before their needles are cut), the card's slot in the visible list (bits 0–17: cap ≤ 2^18)
+// a near key: the layer (bits 27–31: up to 32 atlas layers), the distance (log2 of metres × DIST_Q, bits 18–26, up to about 1.2 km:
+// nearest first, so the depth test turns the trees behind away before their needles are cut), the card's slot in the visible list
+// (bits 0–17: cap ≤ 2^18)
 export const SLOT_BITS = 18;
-export const LAYER_SHIFT = 28;
-export const DIST_Q = 100;
+export const LAYER_SHIFT = 27;
+export const DIST_Q = 50;
 
 // the share of the mesh at a tree h m tall, d m from the eye, on a screen of focal length focalPx (px): 0 a card, 1 the mesh
 export function nearWeight(h, d, focalPx, N = NEAR.desktop) {

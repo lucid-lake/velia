@@ -120,7 +120,7 @@ test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts 
 
 
 test('the cove\'s look: a warm Jeffrey pine stand in its box only, a sand shelf with few stones but off the granite point, proud boulders on the point', async () => {
-  const { standTone, warmAt, WARM, vary, varietyOf, VARIETY } = await import('../forest/variety.js');
+  const { standTone, warmAt, WARM, vary, varietyOf, VARIETY, JEFFREY_DATA } = await import('../forest/variety.js');
   const { REGIONS } = await import('../forest/lod.js');
   const { bedSand, SAND_BED, GRANITE, SHORE_INLAND, rockSlot, ROCKS } = await import('../terrain/rocks-rules.js');
   // the stand's warm tone: full at the beach, exactly none at the approved places (the bay, the marina, Ski Run) and past the soft edge
@@ -132,7 +132,7 @@ test('the cove\'s look: a warm Jeffrey pine stand in its box only, a sand shelf 
   // four in five firs and cedars stand as pines there; none change by default
   const V = varietyOf(REGIONS['zephyr-cove']);
   assert.equal(VARIETY.pine, 0); assert.equal(V.pine, 0.8);
-  const run = (Vx, layer) => { let pines = 0; for (let i = 0; i < 400; i++) { const o = vary({ x: 13200 + i, z: -5900, y: 30, steep: 0.05, c: new Array(11).fill(0), h: 20, r: 2, layer, p: 0, u: (k) => ((i * 0.6180339887 + k * 0.137) % 1) }, Vx); if (!o.why && o.layer === 0) pines++; } return pines; };
+  const run = (Vx, layer) => { let pines = 0; for (let i = 0; i < 400; i++) { const o = vary({ x: 13200 + i, z: -5900, y: 30, steep: 0.05, c: new Array(11).fill(0), h: 20, r: 2, layer, p: 0, u: (k) => ((i * 0.6180339887 + k * 0.137) % 1) }, Vx); if (!o.why && (o.layer === 0 || Object.values(JEFFREY_DATA).includes(o.layer))) pines++; } return pines; };   // (a Jeffrey pine is a pine)
   assert.equal(run({ ...VARIETY, lodgeShore: 0 }, 2), 0);
   const n = run({ ...V, lodgeShore: 0 }, 2); assert.ok(n > 260 && n < 380, `pines of 400 firs: ${n}`);
   // the sand shelf's 3D stones: a few on the sand, all of them in the ring off the north point, untouched outside the box and on other levels
