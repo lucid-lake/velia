@@ -1261,7 +1261,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       // Sightings: her notes alone; one out of view is glided to (no card: a note is not a point)
       showNotes: () => { refreshRows(); dirty = true; const t = notes[0]; if (!t) return; const q = visView().toPx(t.x, t.z, [0, 0]); if (q[0] < ins.left + 40 || q[0] > W - ins.right - 40 || q[1] < 60 || q[1] > H - 60) { following = false; glide({ ...centreFor(t.x, t.z, view.mpp, ins), mpp: view.mpp }, CHART_TIMING.focusS); } },
       closeCard: () => closeCard() }, ux);
-    uxApi.setPills?.(lens.pills);
+    uxApi.setLens?.(lens.id);
     uxApi.setInset(ins.left);
     windOv = createWindStreaks({ el, after: cv, view: () => (W > 0 ? { cx: view.cx, cz: view.cz, mpp: view.mpp, w: W, h: H } : null), water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
       windAt: (x, z) => { const f = src('windAt', null); return f ? f(x, z) : null; }, ready: () => !!src('windAt', null),
@@ -1294,7 +1294,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the activity's lens (chartLenses.js): its pins, pills, mark and verb; the map screen glides to its frame
     setLens(l) {
       const next = l ?? LENSES.sail; if (next === lens) return;
-      lens = next; closeCard(); uxApi?.setPills?.(lens.pills); refreshRows(); dirty = true;   // her lens: Sail's one-time line ('Click the water to sail there') goes with Sail's lens
+      lens = next; closeCard(); uxApi?.setLens?.(lens.id); refreshRows(); dirty = true;   // her lens: Sail's one-time line ('Click the water to sail there') goes with Sail's lens
       rc.title = lens.glyph === 'tessie' ? 'Back to Tessie (Home)' : 'Back to the boat (Home)'; rc.setAttribute('aria-label', lens.glyph === 'tessie' ? 'Back to Tessie' : 'Back to the boat');
     },
     get lens() { return lens; },
