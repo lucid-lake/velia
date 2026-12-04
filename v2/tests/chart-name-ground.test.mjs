@@ -61,7 +61,7 @@ const CTL = {
 };
 function wholeLake(w, h, left, ctl, { size = 'menu', ground = FAR.box, far = true } = {}) {
   const ins = { left, right: 0, top: 0, bottom: 0 };
-  const mpp = zoomRange(w, h, size, undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size, insets: ins, hold: true });
+  const mpp = zoomRange(w, h, size, undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size, insets: ins });
   const v = chartView({ ...c, w, h }), q = [0, 0];
   const rows = buildPois({ birthplaces: starts, current: 'fannette' }, { mode: 'entrance' });
   const keep = rows.map((r) => { v.toPx(r.x, r.z, q); const k = kr(r); return [q[0] - k, q[1] - k, q[0] + k, q[1] + k]; }).concat(ctl);

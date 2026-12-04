@@ -65,7 +65,7 @@ import { sailGlyphSvg } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSpots, startPinSvg } from './startPin.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, zoomRange, centreFor, classVisible,
+import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, namesFor, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, nameRank, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, placeLabels, pinSpots, shortName, START_NEAR, FANNETTE_BOX, islandSpots, activeCorners, DEEPEST } from './chartModel.js';
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE } from './edgePan.js';
@@ -329,7 +329,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // sides, Palisades and Alpine Meadows west of the extent) at the zooms that show them; the zoom range stays the extent's; a phone
   // keeps the extent
   // (east and west only: north and south the far ground ends with the extent's strip, so the pan keeps the extent's)
-  const PAN = pistesOn ? Object.values(pisteBoxes).reduce((b, B) => ({ ...b, x0: Math.min(b.x0, B.x0 - 600), x1: Math.max(b.x1, B.x1 + 600) }), { ...EXTENT.box }) : null;
+  const PAN = panBoxFor(coverBox(wideBake?.box, wideTier === 'lite' ? WIDE.fadeM : FAR.fadeM), pistesOn ? Object.values(pisteBoxes) : []);   // the drawn ground's reach and the resorts': a pan stops there
   const farNamesOn = () => wideTier !== 'lite' && !!wideOf() && view.mpp >= FAR_NAME_MPP;
   function wantSheets() {
     const v = { ...view }, lit = litAt();
@@ -1275,9 +1275,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   layout();
   {
     const b = boat(), r = zoomRange(W, H, size, undefined, freeIns());
-    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
-    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
-    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN, hold: true });
+    if (view0?.center) view = clampView({ cx: view0.center.x, cz: view0.center.z, mpp: view0.mpp ?? r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else if (b && S.follow) view = clampView({ ...centreFor(b.x, b.z, Math.min(3.2, r.max), ins), mpp: Math.min(3.2, r.max) }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
+    else view = clampView({ cx: 700, cz: -560, mpp: r.max }, { w: W, h: H, size, insets: freeIns(), pan: PAN });
   }
   if (touch()) el.dataset.touch = ''; else delete el.dataset.touch;
   // the mock (ux): mounted only when asked; reads the chart through these few calls

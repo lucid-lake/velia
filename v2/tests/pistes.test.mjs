@@ -102,13 +102,13 @@ test('the patches and the seam: a 12 m patch a resort over its runs; two seam ba
 
 // the view may pan over the resorts (past the extent) at the zooms that show their runs; the zoom range and the overview do not change
 test('clampView with a pan box: Heavenly\'s east side and Palisades reachable close up; the whole-lake view unchanged', async () => {
-  const { clampView, zoomRange, SHORE } = await import('../ui/chart/chartModel.js');
+  const { clampView, zoomRange } = await import('../ui/chart/chartModel.js');
   const ins = { left: 300, right: 0, top: 0, bottom: 0 };
   const pan = PISTE_BAKE.resorts.reduce((b, B) => ({ x0: Math.min(b.x0, B.box.x0 - 600), z0: Math.min(b.z0, B.box.z0 - 600), x1: Math.max(b.x1, B.box.x1 + 600), z1: Math.max(b.z1, B.box.z1 + 600) }), { ...EXTENT.box });
   const o = { w: 1280, h: 720, size: 'menu', insets: ins };
   const east = clampView({ cx: 30000, cz: 1500, mpp: 6 }, { ...o, pan }), eastOld = clampView({ cx: 30000, cz: 1500, mpp: 6 }, o);
   assert.ok(east.cx + 640 * 6 >= 19000, `Heavenly's east edge in view (${east.cx})`);
-  assert.ok(eastOld.cx <= SHORE.x1 + 1e-6 && east.cx > eastOld.cx, 'without the pan box: the shore\'s reach, no further');
+  assert.ok(eastOld.cx + 640 * 6 <= EXTENT.box.x1 + 1e-6 && east.cx > eastOld.cx, 'without the pan box: the extent\'s edge, no further');
   const west = clampView({ cx: -30000, cz: -26000, mpp: 6 }, { ...o, pan });
   assert.ok(west.cx + (300 - 640) * 6 <= -16000, `Palisades' west edge in view (${west.cx})`);
   const r = zoomRange(1280, 720, 'menu', undefined, ins);
