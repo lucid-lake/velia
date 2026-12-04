@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { SERVICE_SITES, SERVICES, placeServices, serviceLine, nameDx, drawSite, withApproach } from '../ui/chart/services.js';
 import { buildPois, chartView, actionFor } from '../ui/chart/chartModel.js';
 import { EXTENT } from '../ui/chart/ground.js';
-import { readSailorRows, SAILOR_ROWS } from '../ui/chart/mapUx.js';
-import { LAYER_HINTS, LAYER_ICONS } from '../ui/chart/layerIcons.js';
+import { readSailorRows } from '../ui/chart/mapUx.js';
+import { LAYERS, layerRow } from '../ui/chart/layerIcons.js';
 import { worldToLonLat } from '../../src/sim/geo.js';
 
 const MAIN = new Set(['marina', 'ramp', 'cg']), MORE = new Set(['fuel', 'ramp', 'pumpout']);
@@ -101,12 +101,13 @@ test('drawing: the main mark always, a fuel dock pump only at the closest zoom',
 });
 
 test('the Services row: last in the switch, off by default, its label, a stored on remembered', () => {
-  assert.equal(SAILOR_ROWS.at(-1).id, 'services');
+  assert.equal(LAYERS.filter((l) => l.kind === 'toggle').at(-1).id, 'services');
+  assert.deepEqual([layerRow('services').default, layerRow('services').lenses], [false, ['boat']]);
   assert.equal(readSailorRows(null).services, false);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ services: true }) }).services, true);
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ depth: false }) }).services, false, 'a stored set from before the row: off');
-  assert.equal(LAYER_HINTS.services, 'marinas, fuel and ramps');
-  assert.match(LAYER_ICONS.services, /<path d="/);
+  assert.equal(layerRow('services').hint, 'marinas, fuel and ramps');
+  assert.match(layerRow('services').icon, /<path d="/);
 });
 
 test('the approach: the nearest water deep enough off each site, where Sail here aims; none without a bed', () => {

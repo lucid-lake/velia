@@ -1,7 +1,8 @@
 // the map's cursor reading, layers and wake (v2/ui/chart/mapUx.js): where the reading sits, the magnet, the reading, the layers, the wake store.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readingAt, snapTo, readout, distWords, dmLine, layerOf, LAYERS, RACES_LAYER, barLayers, nearestOf, createWakeStore, UX } from '../ui/chart/mapUx.js';
+import { readingAt, snapTo, readout, distWords, dmLine, layerOf, barLayers, nearestOf, createWakeStore, UX } from '../ui/chart/mapUx.js';
+import { LAYERS } from '../ui/chart/layerIcons.js';
 import { buildPois, poiShown, hitTest } from '../ui/chart/chartModel.js';
 
 test('the cursor\'s reading sits beside the pointer, flips at the far edges, never under the open panel', () => {
@@ -28,16 +29,16 @@ test('the reading: bearing true and distance from the boat; the position without
 });
 
 test('the bar by mode: exactly Birthplaces · Anchorages in Sail and Cruise; Regatta adds Races; no All, no Marks (owner 2026-11-25)', () => {
-  assert.deepEqual(barLayers(false).map((l) => l.word), ['Starts', 'Anchorages']);
-  assert.deepEqual(barLayers(true).map((l) => l.word), ['Starts', 'Anchorages', 'Races']);
-  assert.deepEqual(LAYERS.map((l) => l.id), ['birthplaces', 'anchorages']);
-  for (const w of [...barLayers(true)].map((l) => l.word.toLowerCase())) assert.ok(!/^(all|marks|places|wildlife|your wake)$/.test(w), w);
+  assert.deepEqual(barLayers('boat', false).map((l) => l.word), ['Starts', 'Anchorages']);
+  assert.deepEqual(barLayers('boat', true).map((l) => l.word), ['Starts', 'Anchorages', 'Races']);
+  assert.deepEqual(LAYERS.filter((l) => l.kind === 'choice' && l.lenses.includes('boat') && !l.regatta).map((l) => l.id), ['birthplaces', 'anchorages']);
+  for (const w of [...barLayers('boat', true)].map((l) => l.word.toLowerCase())) assert.ok(!/^(all|marks|places|wildlife|your wake)$/.test(w), w);
 });
 
 test('only birthplaces, anchorages and the race pins are in a chip; every other kind keeps drawing by the zoom rules', () => {
   assert.equal(layerOf('birthplace'), 'birthplaces');
   assert.equal(layerOf('anchorage'), 'anchorages');
-  assert.equal(layerOf('racePin'), RACES_LAYER.id);
+  assert.equal(layerOf('racePin'), 'races');
   for (const k of ['place', 'corner', 'area', 'buoy', 'channel', 'raceMark', 'barge', 'wake']) assert.equal(layerOf(k), null, k);
   const rows = buildPois({ birthplaces: [{ id: 'a', name: 'A', x: 0, z: 0 }], places: [{ id: 'p', name: 'P', x: 9, z: 9 }], aids: [{ id: 'b', x: 5, z: 5, number: '1' }],
     areas: [{ id: 't', name: 'T', x: 50, z: 50, r: 10 }], barges: [{ x: 1, z: 1 }], corners: [{ id: 'c', name: 'C', x: 2, z: 2 }] }, { mode: 'play' });
@@ -70,7 +71,7 @@ test('where to: the nearest place or anchorage to the boat, the next on a second
     { id: 'pl-a', kind: 'birthplace', x: 0, z: -400 }, { id: 'pl-b', kind: 'birthplace', x: 0, z: 100 }, { id: 'bp-far', kind: 'birthplace', x: 0, z: 50, far: true },
     { id: 'cn-1', kind: 'corner', x: 0, z: 10 }, { id: 'ar-t', kind: 'area', x: 0, z: 3 }, { id: 'bu-1', kind: 'buoy', x: 0, z: 1 },
   ];
-  const boat = { x: 0, z: 0 }, A = LAYERS[1].kinds, P = LAYERS[0].kinds;
+  const boat = { x: 0, z: 0 }, A = LAYERS.find((l) => l.id === 'anchorages').kinds, P = LAYERS.find((l) => l.id === 'birthplaces').kinds;
   assert.equal(nearestOf(rows, A, boat, 0).id, 'an-near');
   assert.equal(nearestOf(rows, A, boat, 1).id, 'an-far', 'the second tap: the next nearest');
   assert.equal(nearestOf(rows, A, boat, 2).id, 'an-near', 'and round again');
