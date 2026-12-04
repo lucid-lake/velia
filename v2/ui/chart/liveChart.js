@@ -65,7 +65,8 @@ import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg, drawTessieTop } from
 import { sailGlyphSvg, sloopPath } from './sailGlyph.js';
 import { nameSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
-import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
+import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
+import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
 import { SIZES, BOOKMARKS, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
 import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
@@ -661,17 +662,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (key !== sndKey) { sndKey = key; sndList = [...GROUND_BAKE.soundings, ...lazy.flatMap((S) => SHEET_BAKE[S.id]?.soundings ?? [])].map(([x, z, d]) => [x, z, String(d)]); }
     return sndList;
   }
-  // a note's hairline: a fine dashed line from its spot (a small cross, not a ring) to the note's near edge, in the note's ink on its outline
-  function drawNoteLeader(g, v, n, L, k, a) {
-    v.toPx(n.x, n.z, P);
-    const sx = P[0], sy = P[1], al = L.align ?? n.align, ex = al === 'right' ? L.x + 2 : L.x - 2, ey = L.y + (L.y < sy ? L.h * 0.3 : -L.h * 0.3);
-    const path = () => { g.beginPath(); g.moveTo(sx - 2.6, sy - 2.6); g.lineTo(sx + 2.6, sy + 2.6); g.moveTo(sx + 2.6, sy - 2.6); g.lineTo(sx - 2.6, sy + 2.6); };
-    g.save(); g.globalAlpha = a * NOTE_INK; g.lineCap = 'round';
-    g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx + (ex > sx ? 4 : -4), sy + (ey > sy ? 4 : -4)); g.lineTo(ex, ey);
-    g.strokeStyle = rgba(rimOf(k), 0.55); g.lineWidth = 2.6; g.stroke(); g.strokeStyle = rgba(k.ink, 0.9); g.lineWidth = 1; g.stroke();
-    g.setLineDash([]); if (!n.sym) { path(); g.strokeStyle = rgba(rimOf(k), 0.6); g.lineWidth = 3; g.stroke(); path(); g.strokeStyle = rgba(k.ink, 0.95); g.lineWidth = 1.2; g.stroke(); }
-    g.restore();
-  }
   // a list of boxes or points as one number (a layout's key: the room the names keep clear of)
   const sig = (bs) => { let k = bs.length; for (const b of bs) for (let i = 0; i < b.length; i++) k = (k * 31 + Math.round(b[i] * 2)) | 0; return k; };
   let layoutKey = '', layout0 = [];
@@ -806,7 +796,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       wm.push(labelBox(L, n));
       const k = n.lake ? LAKE_INK : inkForName(L, n, v), s = spriteOf(n.resort ? { ...n, peak: L.align === 'right' ? 'r' : 'l' } : n, k.ink, k.halo, lit, k.glow ?? 0);
       const base = (n.note ? NOTE_INK : lifted || lit ? INK.lifted : INK[n.kind === 'land' ? 'land' : 'water']) * (n.far ? FAR_INK : 1) * (nameRank(n)?.ink ?? 1);
-      if (n.note) drawNoteLeader(g, v, n, L, k, a);
+      if (n.note || (L.lead && n.must)) {   // a sighting's dashed leader; a start's name past a narrow cove's ridge: a hairline from its pin's head
+        v.toPx(n.x, n.z, P);
+        const look = n.note ? { alpha: a * NOTE_INK, r: 4, dash: true, cross: !n.sym } : { alpha: a * INK.water, r: pinS().R + 2 };
+        drawLeader(g, [P[0], P[1] + (n.note ? 0 : n.nearDy ?? 0)], { ...L, align: L.align ?? n.align }, { ink: k.ink, rim: rimOf(k), ...look });
+      }
       row.ink = k.ink === NAVY ? 'navy' : k.ink === CREAM ? 'cream' : k.ink === WHITE ? 'white' : 'amber'; row.align = L.align ?? n.align ?? 'center'; row.angle = n.angle ?? 0;   // the ink it took (a probe's contrast check)
       g.save(); g.globalAlpha = a * base;
       g.translate(L.x, L.y); if (n.angle) g.rotate((n.angle * Math.PI) / 180);

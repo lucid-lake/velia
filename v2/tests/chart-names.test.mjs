@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildNames, markSpots, MARK, labelled } from '../ui/chart/chartNames.js';
-import { NAMES, buildPois } from '../ui/chart/chartModel.js';
+import { NAMES, buildPois, layoutLabels, START_NEAR, START_TIERS } from '../ui/chart/chartModel.js';
 import { SHEETS, EXTENT, smoothShelf, SHELF } from '../ui/chart/ground.js';
 import { PATCH_BAKE } from '../ui/chart/sheetData.js';
 import { RIVER_BAKE } from '../ui/chart/riversData.js';
@@ -72,4 +72,18 @@ test('the sheets\' paint smooths the lake grid\'s filled shelf: the fans go, the
   assert.deepEqual(row(none), row(bed), 'a finer level\'s bed is its own');
   assert.equal(all(100, 600), 10, 'land stays land'); assert.equal(all(-1000, 3000), -200, `deeper than ${SHELF.fadeM} m: its own`);
   for (let x = -50; x < 0; x += 5) assert.ok(all(x, 600) < 0, 'water at the shore stays water');
+});
+
+// a start's name in a narrow cove: no spot reads within 3 times its reach, only past the ridge (5 times): it takes that spot and carries
+// a leader to its pin; a name that reads at its pin has none
+test('a start\'s name set past a narrow cove\'s ridge carries a leader to its pin; one at its pin does not', () => {
+  const toPx = (x, z, o) => { o[0] = x; o[1] = z; return o; }, measure = (n) => ({ w: String(n.text).length * 8 * (n.scale ?? 1), h: 18 });
+  const spots = [[13, 0, 'left'], [-13, 0, 'right'], [13 + 40, 0, 'left'], [13 + 60, 0, 'left']];
+  const name = (id, x) => ({ id, text: 'Off Fannette', x, z: 200, cls: 'A', kind: 'water', must: true, near: START_NEAR, dx: 13, dy: 0, align: 'left', altPx: spots });
+  const ridge = (l, b) => (l.id === 'n-cove' && b[0] - l.x < START_NEAR * START_TIERS.far[0][1] + 13 ? 1 : 9);   // the cove's spots: ink that never reads
+  const lay = layoutLabels([name('n-cove', 100), name('n-open', 500)], toPx, measure, { w: 800, h: 400, mpp: 2, even: ridge, evenMin: 3 });
+  const cove = lay.find((L) => L.id === 'n-cove'), open = lay.find((L) => L.id === 'n-open');
+  assert.ok(cove.shown && cove.x - 100 > START_NEAR * START_TIERS.far[0][1], `the cove's name past the ridge (${cove.x - 100} px out)`);
+  assert.equal(cove.lead, true, 'it carries a leader to its pin');
+  assert.ok(open.shown && open.x - 500 <= START_NEAR && !open.lead, 'a name at its pin: no leader');
 });

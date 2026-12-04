@@ -21,7 +21,7 @@
 //   hitTest(rows, toPx, px, py, r, mpp, maxClass, rOf) → the nearest shown row within r px (rOf(row): its own), or null
 //   nearestStart(list, p)                      → the birthplace nearest p (Start nearby and sail here)
 //   walkOrder(rows, cx, cz, mpp)               → the shown rows, nearest the centre first (the Tab walk)
-//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
+//   layoutLabels(labels, toPx, measure, o)     → [{ id, x, y, w, h, shown, lead }]: by class, then by distance to the centre, no overlaps, clear of o.left (the panel);
 //                                              o.clear(label, box): a spot's own test (a resort's name only on land)
 //                                              o.even(label, box, pad): its ink's worst contrast there; a spot under o.evenMin waits for the others
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
@@ -264,6 +264,9 @@ export function activeCorners(cs, mode) {
 }
 // px: a start's name is set within this of its pin's edge (chartModel.js layoutLabels' tiers); the second tier allows twice it
 export const START_NEAR = 16;
+// a start's name's reaches, in START_NEAR: [scale, reach]: near (whole size, then 0.85, then twice as far), far (3 times), wide (5 times:
+// a narrow cove's name on its own ground past the ridge; it then carries a leader to its pin, out.lead, drawn by liveChart.js)
+export const START_TIERS = Object.freeze({ near: [[1, 1], [0.85, 1], [1, 2], [0.85, 2]], far: [[1, 3], [0.85, 3]], wide: [[1, 5]] });
 export const namesFor = (birthplaces = []) => { const bp = new Set(birthplaces.map((b) => String(b.name).toLowerCase())); return NAMES.filter((n) => !bp.has(n.text.toLowerCase())); };
 
 // ---- the points of interest: one list from what the page has ----
@@ -456,8 +459,8 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     if (!out[o].must) dropped.push(o);
   }
   function put(idx, l, text, m, r) {
-    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale;
-    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
+    delete out[idx].text; delete out[idx].relaxed; delete out[idx].scale; delete out[idx].lead;
+    Object.assign(out[idx], { x: r.at[0], y: r.at[1], w: m.w, h: m.h, shown: true, align: r.at[2], ...(m.scale ? { scale: m.scale } : {}), ...(r.lead ? { lead: true } : {}), ...(relaxed.has(l.id) ? { relaxed: true } : {}), ...(text !== l.text ? { text } : {}) });
     for (const p of r.parts) { boxes.push(p); boxOf.push(idx); }
   }
   // a name at out[idx]: the whole name at its spots; a must name (a start's) then by moving lesser names off, then by moving another
@@ -491,22 +494,21 @@ export function layoutLabels(labels, toPx, measure, { w, h, left = 0, mpp, maxCl
     // a start's name stays at its pin (l.near px, the layout's tiers): whole size close in, then 0.85 size close in, then wider; only then
     // the spots further out. mode 0 (free spots) across the tiers first, then mode 1 (moving a lesser name off)
     // strict: only a spot where the ink reads (evenMin); the first pass is strict, the last takes the best reading spot there is
-    const nearTiers = (strict = false, far = false, ti = 0) => {
-      const tiers = far === 'wide' ? [[1, l.near * 5]] : far ? [[1, l.near * 3], [0.85, l.near * 3]] : [[1, l.near], [0.85, l.near], [1, l.near * 2], [0.85, l.near * 2]];
-      for (const mode of [0, 1]) for (const [sc, cap] of tiers) {
-        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, cap);
-        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, r); return true; }
+    const nearTiers = (strict = false, reach = 'near', ti = 0) => {
+      for (const mode of [0, 1]) for (const [sc, k] of START_TIERS[reach]) {
+        const mm = sc === 1 ? sized[ti][1] : { ...measure({ ...l, ...(ti ? { text: sized[ti][0] } : {}), scale: sc }), scale: sc }, r = place(l, mm, mode, l.near * k);
+        if (r.at && (!strict || r.c >= evenMin)) { for (const o of r.by) drop(o); put(idx, l, sized[ti][0], mm, { ...r, lead: reach === 'wide' }); return true; }
       }
       return false;
     };
     if (l.must && l.near && !only) {   // on its own ground first; else on any ground, still at the pin (the ink then follows the ground)
       if (even && nearTiers(true)) return true;   // on its own ground where the ink reads
-      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, false, t))) return true;   // else on any ground where the ink that fits it reads
-      if (even && nearTiers(true, true)) return true;   // else a little further out where it reads (3 times the reach)
-      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, true, t))) return true;
-      if (even && nearTiers(true, 'wide')) return true;   // a narrow cove: on its own ground on the head's row past the ridge, where it reads
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, 'near', t))) return true;   // else on any ground where the ink that fits it reads
+      if (even && nearTiers(true, 'far')) return true;   // else a little further out where it reads (3 times the reach)
+      if (even && clear && !relaxed.has(l.id) && offGround((t) => nearTiers(true, 'far', t))) return true;
+      if (even && nearTiers(true, 'wide')) return true;   // a narrow cove: on its own ground past the ridge, where it reads, a leader to its pin
       if (nearTiers()) return true;
-      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, false, t))) return true;
+      if (clear && !relaxed.has(l.id) && offGround((t) => nearTiers(false, 'near', t))) return true;
     }
     for (const [t, m] of sized) {
       for (const mode of l.must ? [0, 1] : [0]) {
