@@ -905,7 +905,7 @@ ${ground ? `    // a start's own ground: the floor between the cards lies in the
           var grain = 0.0; if (gw > 0.0) { grain = (vnoise(p.xz / 14.0) - 0.5) * 0.5 + (vnoise(p.xz / 45.0 + vec2f(7.1, 3.3)) - 0.5) * 0.4; }
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
           Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
-          Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches
+          Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches${ground?.crownVar > 0 ? '\n          Ac *= crownPatch(p.xz);   // a start\'s own stands of light and dark, of fir and pine (the cards\' crownK)' : ''}
           // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
           let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `

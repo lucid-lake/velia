@@ -31,10 +31,13 @@
 //     glade     small meadow and brush clearings (50-150 m: a 180 m and a 60 m noise past 0.7 to 0.78): up to this share of the
 //               stand removed there, so a far hill shows real clearings; the terrain paints the same patches dry meadow and manzanita
 //               (startGroundWgsl); 0 (the default) none
-//     outcrop   [share, scale m, lowM]: granite outcrops on any face (a scale-m noise and its third past 0.66 to 0.74, more on the
-//               steeper ground, none under lowM m above the lake): up to share of the stand removed there, the terrain's granite in
+//     outcrop   [share, scale m, lowM, lo]: granite outcrops on any face (a scale-m noise and its third past lo to lo + 0.08, lo
+//               0.66 by default; more on the steeper ground, none under lowM m above the lake): up to share of the stand removed there, the terrain's granite in
 //               the same patches; null (the default) none
 //     hJit      each tree's height × 1 ± this (its own hash): no combed, even skyline of equal tips; 0 (the default) none
+//     firPatch  stands of fir and stands of pine (a 250 m noise): in a fir stand this share of the pines stand as white firs, in a
+//               pine stand this share of the white firs as pines, so a mixed slope reads in dark blue-green and olive patches; 0
+//               (the default) none
 //   every tree (lidar and rules, the cards and the near meshes):
 //     lean      the most a stem leans (m across per m up), most trees far less
 //     crownJit  crown width × 1 ± this per tree
@@ -52,7 +55,7 @@ export const VARIETY = Object.freeze({
   lodgeShore: 0.35, shoreM: 25,
   aspen: 0, aspenM: 60, pine: 0,
   snagExtra: 0, hStand: 0.22, clumpM: 45, jeffrey: 0, jeffreyR: Object.freeze([1, 1, 1]), yardThin: 0, under: 0,
-  glade: 0, outcrop: null, hJit: 0,
+  glade: 0, outcrop: null, hJit: 0, firPatch: 0,
   lean: 0.05, crownJit: 0.14, crownVar: 0, bark: null,
 });
 export const TONE = Object.freeze({ value: 0.12, hue: 0.07, scale: 380 });
@@ -89,11 +92,13 @@ export const openAt = (x, z, V = VARIETY) => {
 };
 // a clearing's core at (x, z): 0..1 of the stand removed (the openings' own noise, past its 0.68-0.76 band)
 export const gladeAt = (x, z, V = VARIETY) => (V.glade > 0 ? V.glade * sstep(0.7, 0.78, 0.6 * vnoise(x / 180, z / 180, 41) + 0.4 * vnoise(x / 60, z / 60, 42)) : 0);
+// the fir stands' noise at (x, z): past 0.6 a fir stand, under 0.4 a pine stand
+export const firStandAt = (x, z) => vnoise(x / 250, z / 250, 43);
 // a granite outcrop at (x, z), y m above the lake, on a slope of steep (m / m): 0..1 of the stand removed
 export const outcropAt = (x, z, y, steep, V = VARIETY) => {
   if (!V.outcrop) return 0;
-  const [k, s, lowM] = V.outcrop;
-  return k * sstep(0.66, 0.74, 0.62 * vnoise(x / s, z / s, 36) + 0.38 * vnoise(x / (s / 3), z / (s / 3), 37)) * sstep(lowM, lowM + 40, y) * (0.45 + 0.55 * sstep(0.12, 0.45, steep));
+  const [k, s, lowM, lo = 0.66] = V.outcrop;
+  return k * sstep(lo, lo + 0.08, 0.62 * vnoise(x / s, z / s, 36) + 0.38 * vnoise(x / (s / 3), z / (s / 3), 37)) * sstep(lowM, lowM + 40, y) * (0.45 + 0.55 * sstep(0.12, 0.45, steep));
 };
 // granite breaking the canopy at (x, z) on a slope of steep (m / m): 0..1 of the stand removed
 export const rockAt = (x, z, steep, V = VARIETY) => V.rock * sstep(V.rockSlope[0], V.rockSlope[1], steep) * sstep(0.38, 0.62, vnoise(x / 90, z / 90, 23));
@@ -133,6 +138,7 @@ export function vary({ x, z, y, steep, c, h, r, layer, u, p = 1 }, V = VARIETY) 
   let L = layer, H = h * standH(x, z, V), R = r;
   if (V.hJit > 0) H *= 1 + V.hJit * (2 * u(35) - 1);
   if (L >= 2 && L <= 4 && u(27) < V.pine) L = 0;
+  if (V.firPatch > 0 && (L === 0 || L === 2) && u(36) < V.firPatch) { const f = firStandAt(x, z); if (L === 0 && f > 0.6) L = 2; else if (L === 2 && f < 0.4) L = 0; }
   if (L !== 5) {
     const wet = wetAt(c, y, steep, V);
     if (V.aspen > 0 && u(23) < V.aspen * wet * sstep(0.42, 0.62, vnoise(x / 70, z / 70, 25))) { L = ASPEN_DATA; H = Math.min(H, 7 + 13 * u(25)); }
@@ -172,7 +178,8 @@ fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) ->
   var H = f32(p & 1023u) * 0.1 * (1.0 + ${V.hStand.toFixed(4)} * (2.0 * lnoise(x / 300.0, z / 300.0, 24) - 1.0));${V.hJit > 0 ? `
   H *= 1.0 + ${V.hJit.toFixed(4)} * (2.0 * cellHash(ci, cj, 35) - 1.0);` : ''}
   ${V.jeffrey > 0 ? 'var' : 'let'} r = f32((p >> 10u) & 255u) * 0.1;
-  if (L >= 2u && L <= 4u && cellHash(ci, cj, 27) < ${V.pine.toFixed(4)}) { L = 0u; }
+  if (L >= 2u && L <= 4u && cellHash(ci, cj, 27) < ${V.pine.toFixed(4)}) { L = 0u; }${V.firPatch > 0 ? `
+  if ((L == 0u || L == 2u) && cellHash(ci, cj, 36) < ${V.firPatch.toFixed(4)}) { let f = lnoise(x / 250.0, z / 250.0, 43); if (L == 0u && f > 0.6) { L = 2u; } else if (L == 2u && f < 0.4) { L = 0u; } }` : ''}
   if (L != 5u) {
     let wet = vWet(c, y, steep);
     if (${V.aspen.toFixed(4)} > 0.0 && cellHash(ci, cj, 23) < ${V.aspen.toFixed(4)} * wet * smoothstep(0.42, 0.62, lnoise(x / 70.0, z / 70.0, 25))) { L = ${ASPEN_DATA}u; H = min(H, 7.0 + 13.0 * cellHash(ci, cj, 25)); }
@@ -189,15 +196,23 @@ fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) ->
 // the clearings' and the outcrops' WGSL (one rule for the scatter and the terrain); nz: the caller's lattice noise (x, z, seed)
 export const gladeWgsl = (V, nz) => `fn vGlade(x: f32, z: f32) -> f32 { return ${V.glade.toFixed(4)} * smoothstep(0.7, 0.78, 0.6 * ${nz}(x / 180.0, z / 180.0, 41) + 0.4 * ${nz}(x / 60.0, z / 60.0, 42)); }
 `;
-export const outcropWgsl = (V, nz) => { const [k, s, lowM] = V.outcrop; return `fn vOutcrop(x: f32, z: f32, y: f32, steep: f32) -> f32 {
-  return ${k.toFixed(4)} * smoothstep(0.66, 0.74, 0.62 * ${nz}(x / ${s.toFixed(1)}, z / ${s.toFixed(1)}, 36) + 0.38 * ${nz}(x / ${(s / 3).toFixed(3)}, z / ${(s / 3).toFixed(3)}, 37))
+export const outcropWgsl = (V, nz) => { const [k, s, lowM, lo = 0.66] = V.outcrop; return `fn vOutcrop(x: f32, z: f32, y: f32, steep: f32) -> f32 {
+  return ${k.toFixed(4)} * smoothstep(${lo.toFixed(3)}, ${(lo + 0.08).toFixed(3)}, 0.62 * ${nz}(x / ${s.toFixed(1)}, z / ${s.toFixed(1)}, 36) + 0.38 * ${nz}(x / ${(s / 3).toFixed(3)}, z / ${(s / 3).toFixed(3)}, 37))
     * smoothstep(${lowM.toFixed(1)}, ${(lowM + 40).toFixed(1)}, y) * (0.45 + 0.55 * smoothstep(0.12, 0.45, steep));
 }
 `; };
+// the stands' patch of light and dark (a 170 m and a 55 m noise) and, with firPatch, the fir stands' blue-green against the pine
+// stands' olive: × the crowns (crownK) and the far canopy over the same ground (needs stNoise: STAND_TONE_WGSL)
+export const crownPatchWgsl = (V) => `fn crownPatch(xz: vec2f) -> vec3f {
+  let pt = stNoise(xz.x / 170.0, xz.y / 170.0, 38) * 0.65 + stNoise(xz.x / 55.0, xz.y / 55.0, 39) * 0.35;
+  ${V.firPatch > 0 ? 'let hue = mix(vec3f(1.12, 1.08, 0.88), vec3f(0.8, 0.88, 1.02), smoothstep(0.4, 0.6, stNoise(xz.x / 250.0, xz.y / 250.0, 43)));' : 'let hue = vec3f(1.0);'}
+  return hue * (1.0 + ${(V.crownVar * 1.5).toFixed(4)} * (2.0 * pt - 1.0));
+}
+`;
 // the terrain's part of a start's ground (render/terrain.js): the clearings and the outcrops the scatter leaves open, or null (every
 // other start: the terrain's text unchanged)
-export const startGroundOf = (R) => { const V = varietyOf(R); return V.glade > 0 || V.outcrop ? Object.freeze({ glade: V.glade, outcrop: V.outcrop }) : null; };
-export const startGroundWgsl = (G) => (G ? `${G.glade > 0 ? gladeWgsl(G, 'stNoise') : 'fn vGlade(x: f32, z: f32) -> f32 { return 0.0; }\n'}${G.outcrop ? outcropWgsl(G, 'stNoise') : 'fn vOutcrop(x: f32, z: f32, y: f32, steep: f32) -> f32 { return 0.0; }\n'}` : '');
+export const startGroundOf = (R) => { const V = varietyOf(R); return V.glade > 0 || V.outcrop ? Object.freeze({ glade: V.glade, outcrop: V.outcrop, crownVar: V.crownVar, firPatch: V.firPatch }) : null; };
+export const startGroundWgsl = (G) => (G ? `${G.crownVar > 0 ? crownPatchWgsl(G) : ''}${G.glade > 0 ? gladeWgsl(G, 'stNoise') : 'fn vGlade(x: f32, z: f32) -> f32 { return 0.0; }\n'}${G.outcrop ? outcropWgsl(G, 'stNoise') : 'fn vOutcrop(x: f32, z: f32, y: f32, steep: f32) -> f32 { return 0.0; }\n'}` : '');
 
 // the draw's per-tree variety (render/forest.js; needs hash01): the lean (m across per m up, world xz) and the crown's factor
 export const varietyDrawWgsl = (V = VARIETY) => `
@@ -215,9 +230,9 @@ fn crownK(seed: u32, dl: u32, xz: vec2f) -> vec3f {
   if (dl == ${JEFFREY_DATA.old}u) { k *= vec3f(1.05, 1.0, 0.86) * 0.97; }   // an old Jeffrey: a sparse, grey-olive crown
   else if (dl == ${JEFFREY_DATA.young}u) { k *= vec3f(0.92, 1.02, 0.96); }   // a young one: a deeper, denser green
   else if (dl == 2u) { k *= vec3f(0.8, 0.88, 1.06); }   // a white fir: a dark blue-green cone
-  let pt = stNoise(xz.x / 170.0, xz.y / 170.0, 38) * 0.65 + stNoise(xz.x / 55.0, xz.y / 55.0, 39) * 0.35;
-  return k * (1.0 + ${(V.crownVar * 1.3).toFixed(4)} * (2.0 * pt - 1.0));
-}` : ''}
+  return k * crownPatch(xz);
+}
+${crownPatchWgsl(V)}` : ''}
 fn standK(xz: vec2f) -> vec3f { return ${V.tone === false ? 'vec3f(1.0)' : 'standTone(xz)'}; }   // (the A/B's flat stand: tone false)`;
 
 // the stand's tone at (x, z) (world m): × the needles' albedo (the cards', the near trees' and the far canopy's: one rule).

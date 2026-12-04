@@ -55,7 +55,7 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top, but with
     // clearings and granite knobs on the hills (glade, outcrop), crowns of their own colour and height, grey red-brown stems
     variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.25, clump: 0.25, clumpM: 30, hStand: 0.15, jeffrey: 0.5, jeffreyR: Object.freeze([1.0, 1.1, 1.3]), yardThin: 0.15, under: 0.3,
-      glade: 0.85, outcrop: Object.freeze([0.8, 110, 35]), hJit: 0.22, crownVar: 0.14, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
+      glade: 0.85, outcrop: Object.freeze([0.95, 260, 60, 0.6]), hJit: 0.35, snagExtra: 0.03, firPatch: 0.7, crownVar: 0.18, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Sand Harbor: its hills stand 200 m to 2 km from the start, inside the cards' near range, so the rules' stand there is the
   // look (the canopy's far colour never takes over): a smaller box (5.1 x 6.1 km: the shore and the ridge east of the harbour) at 6.4 m cells, the bay's
