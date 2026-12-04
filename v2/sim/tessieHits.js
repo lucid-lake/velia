@@ -43,7 +43,7 @@ export const HITS = Object.freeze({
   splashGraceS: 6,           // s a splashed paddle-wheeler is no target: she never goes over, so every strike after this counts again
   rockGraceS: 20,            // s a rocked or soaked boat is no target, counted from the end of its drift
   driftS: Object.freeze({ power: 7, pontoon: 7, glass: 5 }),   // s the reaction lasts before that grace starts (heel, engine stopped, drift)
-  rockDeg: 22, cruiserDeg: 15, cruiserL: 8, pontoonDeg: 10, glassDeg: 5,   // the heels (clip-judged caps): a runabout, the cruiser kit (L >= cruiserL m), a pontoon, Velia Travel
+  glassDeg: 5,               // deg: Velia Travel's soak heel (a runabout's and a pontoon's caps are powerTraffic.js POWER.rock)
   spookM: 20,                // m: a breach, a fall or a surfacing this near a kayak splashes and spooks it
   rollK: 1.3,                // × the boat's displacement × GM (the revenge's tail sweep, REVENGE.rollK)
   holdS: 12,                 // s the knocked sailboat's crew lets the sheets fly and the helm go (Regatta's holdControls)
@@ -61,8 +61,6 @@ export const HITS = Object.freeze({
 const DEG = Math.PI / 180;
 import { wrap } from '../../src/sim/core/math.js';
 // what a breach, a fall or a surfacing near it only splashes and spooks (never a hit): the kayaks and the stand-up paddleboards
-// the heel a rock or soak peaks at for a hull (deg): a runabout 22, the cruiser kit 15, a pontoon 10, Velia Travel 5; null: no such hit
-export function heelCapFor(kind, L = 0, K = HITS) { return kind === 'power' ? (L >= K.cruiserL ? K.cruiserDeg : K.rockDeg) : kind === 'pontoon' ? K.pontoonDeg : kind === 'glass' ? K.glassDeg : null; }
 // her clearance ellipse's half-axes round a runabout or a pontoon: its own length and beam plus her margin (the cruiser kit is bigger than the old 4.0 x 1.9 m)
 export const hullR = (b) => [(b.L ?? 6.6) / 2 + 0.7, (b.B ?? 2.5) / 2 + 0.6];
 export const SPOOKABLE = Object.freeze(['kayak', 'sup']);

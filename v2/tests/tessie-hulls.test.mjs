@@ -3,8 +3,8 @@
 // paddleboarders and jet skis splashed. Scoring is by hull; the South Lake set counts only South Lake runabouts; a _v 3 save migrates.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTessieHits, hitRule, HIT_RULE, heelCapFor, hullR, graceFor, HITS } from '../sim/tessieHits.js';
-import { createPowerTraffic, homeOf } from '../living/powerTraffic.js';
+import { createTessieHits, hitRule, HIT_RULE, hullR, graceFor, HITS } from '../sim/tessieHits.js';
+import { createPowerTraffic, homeOf, heelCapFor } from '../living/powerTraffic.js';
 import { createTourBoat } from '../sim/tourBoat.js';
 import { BOUNTY, BOUNTY_KIND, TYPES, SETS, blankSave, scoreInto, setProgress, migrate, normalise } from '../sim/tessieBounty.js';
 
@@ -18,7 +18,7 @@ test('the rules by hull: sail, halcyon and kayak go over; runabouts rock; pontoo
   assert.deepEqual([HIT_RULE.sail, HIT_RULE.halcyon, HIT_RULE.kayak, HIT_RULE.anchored], ['knock', 'knock', 'capsize', 'knock']);
   assert.deepEqual([HIT_RULE.power, HIT_RULE.pontoon, HIT_RULE.glass, HIT_RULE.paddle], ['rock', 'soak', 'soak', 'soak']);
   assert.deepEqual([hitRule('sup'), hitRule('jetski'), hitRule('still')], ['splash', 'splash', null]);
-  assert.equal(heelCapFor('power', 6.6), 22); assert.equal(heelCapFor('power', 8.8), 15); assert.equal(heelCapFor('pontoon', 7.2), 10); assert.equal(heelCapFor('glass', 12.2), 5); assert.equal(heelCapFor('sail'), null);
+  assert.equal(heelCapFor(false, 6.6), 22); assert.equal(heelCapFor(false, 8.8), 15); assert.equal(heelCapFor(true, 7.2), 10); assert.equal(HITS.glassDeg, 5);
 });
 
 test('a runabout is rocked to about 22 degrees, never knocked down: the engine stops, she drifts, then idles away and planes once clear', () => {

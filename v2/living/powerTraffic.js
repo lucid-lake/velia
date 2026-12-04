@@ -26,7 +26,6 @@
 //   T.targets() → Tessie's entries;  T.hit(id, rule, side) → bool;  T.emitters(focus) → their wakes (render/vesselWake.js)
 import { routeLoop, pointAt } from '../sim/tourBoat.js';
 import { createMarkBodies } from '../sim/channelMarks.js';
-import { heelCapFor } from '../sim/tessieHits.js';
 import { pierDistance } from '../sim/paddleWheeler.js';
 import { evadeHeading, BUSY, hash01 } from './busyLake.js';
 import { wrap } from '../../src/sim/core/math.js';
@@ -51,12 +50,15 @@ export const POWER = Object.freeze({
   knock: Object.freeze({ peakDeg: 38, upS: 0.5, rightS: 3.5, holdS: 6 }), duckS: 2.2,
   // a runabout is rocked, a pontoon soaked: heel to the hull's cap (tessieHits.js heelCapFor), engine stopped, a drift, then
   // idling away from her at idleKn until she is clearM off (then she planes again)
-  rock: Object.freeze({ upS: 0.6, rightS: 2.6, holdS: 3.0, idleKn: 5, clearM: 80 }),
+  // peak heels (clip-judged caps): a runabout 22 degrees, the cruiser kit (length from cruiserL) 15, a pontoon 10
+  rock: Object.freeze({ upS: 0.6, rightS: 2.6, holdS: 3.0, idleKn: 5, clearM: 80, rockDeg: 22, cruiserDeg: 15, cruiserL: 8, pontoonDeg: 10 }),
   tiers: Object.freeze({ full: 3, lite: 2, phone: 1, off: 0 }),   // boats out at once (prio order; the jet ski and the near runabout first)
   trailDt: 0.25, trailKeep: 24,
 });
 
 // a row's loop for the timetable: [x, z] or { at, slow } → { at, fast } (tourBoat.js routeLoop's shape: fast = not slow)
+// the heel a rock or soak peaks at (deg): by hull
+export const heelCapFor = (pontoon, L = 0, K = POWER) => (pontoon ? K.rock.pontoonDeg : L >= K.rock.cruiserL ? K.rock.cruiserDeg : K.rock.rockDeg);
 // a craft's home start: a row's own home, else the Tahoe City boats (tc-) and the rest South Lake's (Ski Run, Lakeside, Zephyr Cove)
 export const homeOf = (row) => row.home ?? (String(row.id).startsWith('tc-') ? 'tahoe-city' : 'south');
 export const loopOfRow = (row) => routeLoop((row.route ?? []).map((e) => (Array.isArray(e) ? { at: e, fast: true } : { at: e.at, fast: !e.slow })));
@@ -254,7 +256,7 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
       // a runabout is rocked (22 deg; the cruiser kit 15), a pontoon soaked (10); water over the low side, engine stopped, a drift, then she idles off
       if ((rule === 'rock' || rule === 'soak') && b.kind === 'power') {
         const kind = b.row.hullType === 'pontoon' ? 'pontoon' : 'power';
-        b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = rule; b.knockPeak = heelCapFor(kind, b.C.length); b.evade = null; b.idleOff = false; stats.knocks++; return true;
+        b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = rule; b.knockPeak = heelCapFor(kind === 'pontoon', b.C.length); b.evade = null; b.idleOff = false; stats.knocks++; return true;
       }
       if (rule === 'splash') { b.duckT = 0; b.v *= 0.55; stats.splashes++; return true; }
       return false;
