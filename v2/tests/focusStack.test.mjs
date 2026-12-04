@@ -86,12 +86,12 @@ test('a keyup goes to the layer that took the keydown, even after layers open or
   for (const ids of [['map'], ['menu', 'map'], ['map', 'book']]) {
     const { F, log, open } = build(ids);
     const e = ev('KeyW'); F.keydown(e);
-    const owner = e.focusLayer;
+    const taker = e.focusLayer;
     open.set('book', true); F.add({ id: 'book', modal: true, keys: WASD, onKey: () => {} });   // a modal comes up between press and release
-    open.set(owner, false);   // and the owner closes
+    open.set(taker, false);   // and the taker closes
     const u = up('KeyW'); F.keyup(u);
-    assert.deepEqual(log.filter((r) => r[0] === 'up'), [['up', owner, 'KeyW']], `${ids}: the release reaches ${owner}`);
-    assert.equal(F.owner('KeyW'), null, 'nothing held after the release');
+    assert.deepEqual(log.filter((r) => r[0] === 'up'), [["up", taker, "KeyW"]], `${ids}: the release reaches ${taker}`);
+    assert.equal(F.holder('KeyW'), null, 'nothing held after the release');
   }
   const { F } = build([]);
   const u = up('KeyQ'); F.keyup(u);

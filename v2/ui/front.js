@@ -65,7 +65,7 @@ export function markSoon(root, picks = pickStates(MODES), doc = globalThis.docum
 
 // LOG on the card (v1's shell): the card closes first, then the logbook opens (ui/logbook.js, v1's attachLogbook as Sail's
 // 'logbook' service); lit once it is up (until then v1's own italic "in Sail"); Esc's order is the focus stack's (the book over the
-// card closes first). CHART (owner 2026-11-17) opens the enlarged chart, as the top bar's Chart does. getUi: Sail's UI or null.
+// card closes first). CHART opens the enlarged chart, as the top bar's Chart does. getUi: Sail's UI or null.
 export function logLinks(getUi) {
   const log = () => getUi()?.services.get('logbook') ?? null;
   const chart = () => getUi()?.services.get('chart')?.chart?.toggle ?? null;   // mounted once the terrain has streamed

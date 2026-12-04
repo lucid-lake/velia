@@ -181,7 +181,7 @@ const focus = installFocusStack({ win: globalThis });   // first: its capture li
 const errors = [];
 const hook = createHook({ errors });
 let viewOpened = false;   // the first view open (firstViewOpen: the loading card's ready); the fireworks' idle build waits for it
-window.__velia = hook; hook.focus = focus;   // hook.focus: the page tests read the stack (top(), stack(), owner(code), who(code))
+window.__velia = hook; hook.focus = focus;   // hook.focus: the page tests read the stack (top(), stack(), holder(code), who(code))
 let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a pin, the race's next mark, Cruise's, Sail's mark): the Chart's nearest place reads it
 const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:

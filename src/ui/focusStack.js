@@ -17,7 +17,7 @@
 //     release() {},                     // a modal layer came up above it: drop held keys
 //   });
 //   h.remove();
-//   focus.top(), focus.has(id), focus.owner(code), focus.stack()   // the Keys page and the tests
+//   focus.top(), focus.has(id), focus.holder(code), focus.stack()   // the Keys page and the tests
 //   pageFocus()                         // the page's stack, or null (v1, unit tests): a module falls back to its own listener
 //   forBase(e)                          // a base listener (the boat's keys) acts on this key: no layer above took or swallowed it
 //
@@ -64,7 +64,7 @@ export const forBase = (e) => !e?.focusLayer || e.focusLayer === 'base';
 
 export function createFocusStack({ win = globalThis, fullscreen = () => escIsBrowsers() } = {}) {
   const layers = [];   // every added layer, in add order
-  const owners = new Map();   // code → the layer that took its keydown
+  const takers = new Map();   // code → the layer that took its keydown
   const watchers = new Set();
   let seq = 0, lastModal = null, installed = false, eat = false;
 
@@ -119,7 +119,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
       if (declares(l, e) && (!chord(e) || l.chords)) {
         let took = true;
         try { took = l.onKey?.(e) !== false; } catch (err) { took = true; globalThis.console?.error?.(err); }
-        if (took) { owners.set(e.code, l); mark(e, l.id); stopIt(e, l); return; }
+        if (took) { takers.set(e.code, l); mark(e, l.id); stopIt(e, l); return; }
       }
       if (l.ownTarget) { let own = false; try { own = !!l.ownTarget(t); } catch { own = false; } if (own) { mark(e, 'own'); return; } }
       if (modal(l)) { mark(e, l.id); return; }   // swallowed: nothing below hears it
@@ -128,15 +128,15 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
   }
   function keyup(e) {
     if (e.focusLayer !== undefined) return;
-    const l = owners.get(e.code);
+    const l = takers.get(e.code);
     if (!l) { mark(e, 'base'); return; }
-    owners.delete(e.code);
+    takers.delete(e.code);
     mark(e, l.id);
     try { l.onKeyUp?.(e); } catch (err) { globalThis.console?.error?.(err); }
   }
   function onBlur() {   // the window lost focus: every held key lets go where it was taken
-    for (const [code, l] of owners) { try { l.onKeyUp?.({ code, type: 'keyup', blur: true }); } catch { /* fine */ } }
-    owners.clear();
+    for (const [code, l] of takers) { try { l.onKeyUp?.({ code, type: 'keyup', blur: true }); } catch { /* fine */ } }
+    takers.clear();
   }
   function press(e) {
     if (e.type === 'pointerdown') {
@@ -167,7 +167,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
       layers.push(l);
       return {
         id: l.id,
-        remove() { const i = layers.indexOf(l); if (i >= 0) layers.splice(i, 1); for (const [c, o] of owners) if (o === l) owners.delete(c); },
+        remove() { const i = layers.indexOf(l); if (i >= 0) layers.splice(i, 1); for (const [c, o] of takers) if (o === l) takers.delete(c); },
         get present() { return layers.includes(l) && present(l); },
       };
     },
@@ -176,7 +176,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
     top() { return stack().at(-1)?.id ?? null; },
     has(id) { return stack().some((l) => l.id === id); },
     stack() { return stack().map((l) => l.id); },
-    owner(code) { return owners.get(code)?.id ?? null; },
+    holder(code) { return takers.get(code)?.id ?? null; },
     // who would take this keydown now (the Keys page, the tests): a layer's id, 'base', or the swallowing modal's id
     who(code, { target = null, shift = false } = {}) {
       const e = { code, key: code === 'Escape' ? 'Escape' : '', target, shiftKey: shift, type: 'keydown', repeat: false };
