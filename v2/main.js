@@ -99,7 +99,7 @@ import { streamPlan, pickVariant, packStages } from './terrain/levels.js';
 import { LENGTHS, SEA, fetchAt } from './sim/spectrum.js';
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
 import { pickDay, dayChoice, isHighlightDay } from '../src/sim/day.js';
-import { startRegionLevel, fetchLevel, shoreManifest, levelKeyOfBirth } from './terrain/region.js';   // a region's own detail level, fetched only for a start there
+import { startRegionLevel, fetchLevel, shoreManifest, levelKeyOfBirth, farMoveOf } from './terrain/region.js';   // a region's own detail level, fetched only for a start there
 import { showOn } from '../src/fireworks/share.js';
 import { inShowScene } from './sim/fireworksSite.js';
 import { CANVAS_VARIANTS, canvasVariant } from '../src/sim/boat/canvasHex.js';
@@ -1338,20 +1338,22 @@ async function boot() {
       if (cruise?.on && cruise.voyage) cruise.voyage.place(p.berth ? undefined : { ...p, speed: 2.5 }); else B.place(p);   // Cruise never motors: at the harbour it keeps its own start
       birthCam.set(pose); opening.set(cruise?.on ? null : pose);   // the hero on screen, then the chase eases back; a shore start sails along its shore again from here (Cruise keeps its own)
       if (!cruise?.on) relayGust(windField, p, { t: B.t, flags });   // the first gust ahead of the new pose (Sail's wind has one; Cruise's none)
-      plug('kayaks')?.relay(p);
-      stage?.quiet(BIRTH.quietS);
+      plug('kayaks')?.relay(p); stage?.quiet(BIRTH.quietS);
       const svc = m4.ui?.services;
       svc?.get?.('passage')?.replan?.();   // the leg to the player's own target from here (the target itself stays)
       svc?.get?.('captainTools')?.setLatch?.(false);   // the binoculars down
       Object.assign(startPose, p);   // Start again (after a knockdown) goes back here
       if (buildingsLoad) loadBuildings(p.x, p.z);   // a move into the south loads its buildings and lights (a set is fetched once)
-    },
+      m4.captain?.newStart?.(); },   // the radio: a new sail (the old start's call stops, the forecast comes again 20 s in)
   }) : null;
   // Cruise takes the player's own pick as the voyage's first pose; a first visit with no pick keeps Cruise's chooseStart
   cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   // the UI's view of the service: at the entrance a far pick is the start the card names and lights (current), though she has not moved
-  const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current) : t[k]) }) : null;
+  const farMove = farMoveOf({ waters: CURRENT_WATERS, levelKey, birthplaces, cruiseId: CRUISE.id, blocked: () => !!regatta?.on || (kdGame && kdGame.state !== 'sailing'), mode: () => modes.current, reload: reloadForPick,   // in play: another level's start reloads into it
+    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
+  const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current)
+    : k === 'moveTo' ? (id, opts) => { const st = m4.front?.home?.state, far = st === 'home' || st === 'company' ? null : farMove(id); return far ? Promise.resolve(far) : t.moveTo(id, opts); } : t[k]) }) : null;
   if (birthplaces) {
     // the card's pins (Phase 1b): a pick on the first card (the loading shell still over the lake) moves her there at once, no
     // veil; a move in play (the card's pins, the chart's Sail from here) is the veiled moveTo and leaves one logbook line

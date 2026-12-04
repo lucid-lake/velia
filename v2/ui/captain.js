@@ -246,6 +246,12 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     job = forecastJob({ wind: forecastWind(windField, B.t), t: B.t, terrain: fcTerrain });   // one time step a frame (≈ 3 ms each): a press never stalls a frame
     return true;
   }
+  // a move to another start is a new sail: what the radio was saying goes quiet (the bus eased out), channel 16, and the
+  // forecast comes again AUTO_FORECAST_S into the new sail, as on a fresh load there; the harbour's chatter waits its first gap
+  function newStart() {
+    stopRadio(); job = null; fc = null; hmCall = null; channel = '16'; shownFor = 0;
+    rt = 0; autoFc = false; nextChatter = CHATTER.firstS;
+  }
   const lcd = createLcd();
   const onAir = () => (hmCall && radio?.state.plan?.items[0]?.id === hmCall.tokens[0].id ? hmCall.text : fc?.text ?? '');
   function update(dt) {
@@ -334,7 +340,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   const offSettings = null;   // a stored 'vhf' never acts (the radio is always on)
 
   const api = {
-    bino, view, hud, camera, takeLook, update, listen, isOn, setOn, toggle, setLatch,
+    bino, view, hud, camera, takeLook, update, listen, isOn, setOn, toggle, setLatch, newStart,
     get latched() { return latched; }, click,
     // the zoom and the aim (the page tests, the stills): { mag, target, aim: { x, z, dist, bearing, land }, name }; zoomTo(mag) / zoomBy(±1)
     get zoom() { return { mag: +mag.toFixed(3), target: zoom.target, aim, name: dwell.named?.name ?? null, under: under?.name ?? null }; },
