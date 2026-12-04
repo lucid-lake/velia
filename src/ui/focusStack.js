@@ -96,6 +96,7 @@ export function createFocusStack({ win = globalThis, fullscreen = () => escIsBro
   }
 
   function keydown(e) {
+    eat = false;   // an eaten outside press that became a drag never clicked; a key starts fresh
     if (e.focusLayer !== undefined) return;   // dispatched already (a re-sent event)
     for (const w of watchers) { try { w(e); } catch { /* an observer never breaks the keys */ } }
     syncRelease();

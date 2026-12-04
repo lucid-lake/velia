@@ -21,6 +21,7 @@
 // stops an event. The non-skill lines (wind, look) run once per browser (localStorage 'lakeshore.hints.v2'); pass
 // { once: false } to run them every time, or ?hint=<state> on the page to pin a state.
 import { relabelCaps } from './keyLabels.js';
+import { forBase } from './focusStack.js';
 import { createSkills } from '../sail/skills.js';
 import { createWords } from './words.js';
 import { prepareLine, windOnScreen } from './subtitleWind.js';
@@ -259,6 +260,7 @@ export function createControlsHint({ root = document.body, state = () => null, o
 
   // ---- input watch (never consumes an event) ----
   const onKeyDown = (e) => {
+    if (!forBase(e)) return;   // a key a layer above took or swallowed is not the boat's use
     down.add(e.code); used.add(e.code); idle = 0;
     if (STEER.includes(e.code)) used.add('steer'); if (PULL.includes(e.code) || EASE.includes(e.code)) used.add('sheets'); if (!lean && WIND.includes(e.code)) used.add('wind');
     if (e.code === 'KeyH' && !holdH && !lean) { holdH = true; hFrom = e.isTrusted === true && !e.lkDock ? t : -Infinity; }

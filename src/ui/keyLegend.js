@@ -17,6 +17,7 @@
 //   countUse(counts, code, shift, keys)     // pure: the counts after one key press
 //   createKeyLegend({ services, settings, getMode, doc, storage })   // shell.js; .update() each frame, .dispose()
 import { profileFor } from '../core/profile.js';
+import { forBase } from './focusStack.js';
 import { ensureTokens } from './tokens.js';
 import { ensureEdgeStyle, EDGE } from './edgeStyle.js';
 import { FLAGS } from '../sim/core/flags.js';
@@ -262,7 +263,7 @@ export function createKeyLegend({ services, settings, getMode, doc = globalThis.
     if (e.key === '?' && !e.repeat && !six) { if (settings?.get?.('keyHints') !== false) recallUntil = now() + RECALL_S * 1000; return; }   // v2's six has no recall: the legend is always on
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !lineOf(e.code, e.shiftKey, keyMode())) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(doc.activeElement?.tagName ?? '')) return;
-    if (getMode() !== 'sail' || loadingUp() || (menuOpen() && e.code !== 'Escape')) return;
+    if (getMode() !== 'sail' || loadingUp() || !forBase(e) || (menuOpen() && e.code !== 'Escape')) return;
     counts = countUse(counts, e.code, e.shiftKey, keyMode());
     try { storage?.setItem(STORE_KEY, JSON.stringify(counts)); } catch { /* memory only */ }
   };
