@@ -116,7 +116,6 @@ try {
     const a = await page.evaluate(() => ({ pitch: window.__velia.m4.views.helmCam.horizon.pitch, roll: window.__velia.m4.views.helmCam.horizon.roll, stored: localStorage.getItem('velia.calmcam.v1') }));
     check(a.pitch === 0.08 && a.roll === 0.06 && a.stored === null, `reduce motion: the steadier horizon, nothing stored (${JSON.stringify(a)})`);
     await page.click('#lk-load .lk-link[data-go="settings"]'); await page.waitForTimeout(400);
-    await page.click('#lk-load #tab-set-sail'); await page.waitForTimeout(300);
     const row = await page.evaluate(() => ({ rows: document.querySelectorAll('#lk-load [data-set=calmCamera], #lk-load [data-calm]').length, text: /calm camera/i.test(document.getElementById('lk-load').textContent) }));
     check(row.rows === 0 && !row.text, `Setup has no calm camera row (${JSON.stringify(row)})`);
     await page.close();

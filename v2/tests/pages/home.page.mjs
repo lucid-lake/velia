@@ -73,21 +73,13 @@ try {
   const s1 = await st();
   check(viaBar && s1.open && s1.pg === 'settings', `the bar's Menu opens the card, its Setup row the Setup page (${JSON.stringify(s1)}; Menu opened it: ${viaBar})`);
 
-  // the settings reach what v2 has
-  const tab = async (k) => { await page.click(`#lk-load .pg.on [data-tab=${k}]`); await page.waitForTimeout(100); };
-  await tab('sail');
-  await tab('screen'); await page.click('#lk-load [data-r="hud:clear"]');
-  await page.waitForTimeout(200);
-  const r = await page.evaluate(() => { const U = window.__velia.m4.ui; return { hud: U.calm.mode, saved: JSON.parse(localStorage.getItem('lakeshore.settings.v1')) }; });
-  check(r.hud === 'clear', `the HUD Clear (${JSON.stringify({ ...r, saved: undefined })})`);
-  check(r.saved.hud === 'clear' && r.saved._v === 2, `saved in v1's store, format 2 (${JSON.stringify(r.saved)})`);
   // wind, weather and Pro are not Setup rows on v2 (owner 2026-11-17): the Conditions sheet and the cockpit's PRO hold them
   check(await page.evaluate(() => !document.querySelector('#lk-load [data-r^="wind:"], #lk-load [data-r^="weather:"], #lk-load [data-r^="pro:"]')), 'no wind, weather or Pro row on Setup');
 
-  // menu cards do not scroll: every Setup tab and the other pages at 1280 × 720
+  // menu cards do not scroll: Setup and the other pages at 1280 × 720
   const noScroll = async () => page.evaluate(() => { const b = document.querySelector('#lk-load .pg.on .pg-b') ?? document.querySelector('#lk-load .pg.on'); return b ? b.scrollHeight - b.clientHeight : -1; });
   const over = {};
-  for (const k of ['sail', 'aids', 'sound', 'screen']) { await tab(k); over[`setup:${k}`] = await noScroll(); }
+  over.setup = await noScroll();
   for (const g of ['keys', 'about']) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.click(g === 'about' ? '#lk-load .lk-foot .lk-news[data-go=about]' : `#lk-load .lk-link[data-go=${g}]`); await page.waitForTimeout(250); over[g] = await noScroll(); }
   check(Object.values(over).every((v) => v >= 0 && v <= 1), `no page body scrolls at 1280 × 720 (${JSON.stringify(over)})`);
 

@@ -4,8 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { markLine, createSailMark } from '../ui/sailMark.js';
-import { netWords, NET_STEPS } from '../ui/netRow.js';
-import { createSkills } from '../../src/sail/skills.js';
+import { createSkills, NET } from '../../src/sail/skills.js';
 
 test('the mark\'s line: set, moved, a finger\'s Tap, NAV already on', () => {
   assert.equal(markLine(false), 'Mark set. Click NAV to sail there.');
@@ -31,12 +30,11 @@ test('a double-click on the water: the line names NAV and the page is told to pu
   assert.equal(sets.length, 2, 'a clear is no set');
 });
 
-test('the crew\'s net on screen: the button says what it is now and steps the skill model\'s own cycle', () => {
+test('the crew\'s net steps the skill model\'s own cycle (no Setup row: the take-over keeps a taken sheet with the player)', () => {
   const sk = createSkills({ storage: null });
-  assert.deepEqual(NET_STEPS, ['auto', 12, 25, 'off']);
-  assert.match(netWords(sk), /^crew’s net: auto · 12 s$/);
-  assert.equal(sk.cycleNet(), 12); assert.equal(netWords(sk), 'crew’s net: 12 s');
-  assert.equal(sk.cycleNet(), 25); assert.equal(netWords(sk), 'crew’s net: 25 s');
-  assert.equal(sk.cycleNet(), 'off'); assert.equal(netWords(sk), 'crew’s net: off'); assert.equal(sk.netAfter, Infinity);
-  assert.equal(sk.cycleNet(), 'auto'); assert.match(netWords(sk), /auto/);
+  assert.deepEqual(NET.steps, ['auto', 12, 25, 'off']);
+  assert.equal(sk.netAfter, 12);
+  assert.equal(sk.cycleNet(), 12); assert.equal(sk.cycleNet(), 25);
+  assert.equal(sk.cycleNet(), 'off'); assert.equal(sk.netAfter, Infinity);
+  assert.equal(sk.cycleNet(), 'auto');
 });

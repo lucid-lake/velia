@@ -2,34 +2,34 @@
 
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
-## Setup's rows (#9, 2026-11-14: ui/setup.js; hooks in front.js, sail.js, sim/boat.js assists, main.js quality.pin)
+## Setup (#9, 2026-11-14; one page, no tabs since 2026-12-03: ui/setup.js, ui/retiredSettings.js; hooks in front.js, sail.js, sim/boat.js, main.js quality.pin)
 
-Every row of v1's Setup page acts on v2's systems, as v1's shell applies it (`src/shell.js` applyAudio, applyControls,
-applyQuality), or is disabled with v1's quiet italic "soon". The URL's own rows still win at the start (`?pilot=`, `?hand=`,
-`?shoal=`, `?words=`, `?quality=`). `v2/ui/setup.js` SETUP_ROWS is the table; `v2/tests/music.test.mjs` checks it covers every
-button on v1's page; `v2/tests/pages/setup.page.mjs` presses each row on the real page and reads its system back.
+Setup keeps one row, on one page with no tab strip: **quality** (Auto, High, Battery; Battery stores `low`). Larger text stays at
+the default size and Tessie's invert is off (a stored value of either is ignored: nothing reads it). `removeRows` takes every other
+row, the tab strip and the other panels off the card (v1's page at `/classic/` is untouched); a quality change acts at once
+(`applySetup`, `main.js quality.pin`). `v2/tests/setup-dedupe.test.mjs` checks the card keeps only `quality`;
+`v2/tests/pages/setup.page.mjs` reads the page at 1280 x 720, 844 x 390 and 390 x 844 and presses the row.
+The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?words=`, `?quality=`, `?boatcam=`, `?perfhud=`, `?musicpick=`).
 
-| Tab | Row | v2 |
-|---|---|---|
-| Sail | wind, weather, sailing (Pro) | no rows on v2 (owner 2026-11-17: Setup holds no duplicates; `REMOVED_ROWS`): the top bar's Conditions sheet, the cockpit's PRO |
-| Sail | crew trims | acts: the crew trims the main (`assists.crewTrim`: ctl.sheet null, the winch's nudge off), as v1's handOn |
-| Sail | auto-reef | no row on v2 (owner 2026-11-17): the reef selector A · 0 · 1 · 2 (`ui/autoReef.js`), per mode: Sail and Regatta 0, Cruise A |
-| Sail | shallow water | acts: v1's `src/sail/grounding.js` on v2's bottom (the assist bears away, the sounder, R.'s words); `setAssist` |
-| Aids | pilot | acts: off, the helm eases amidships when let go (v1's) |
-| Aids | hints | acts: the skipper's line hidden |
-| Aids | your sailing | acts: v1's applyProfile and the skill model's "I sail" |
-| Aids | words | acts: `words.mode` |
-| Aids | key hints, button tips | act (the legend reads the store each frame; tips as before) |
-| Aids | edge instruments | no row on v2 (2026-11-17): the nav column follows Pro; a stored `edgeInstruments` reads `auto` (`v2Settings`, `RETIRED_KEYS`), v1's value left in place |
-| Sound | sound, music, effects | act (§ The music); now shown on v2's Setup page |
-| Sound | music: shuffle, by time of day | v2's own row (`ui/musicRow.js`, under the sound switches): § The music, Shuffle |
-| Sound | radio | acts on the fireworks evening (shows with `?fireworks=1`, as v1) |
-| Sound | skipper's voice | acts: v1's spoken lines (three-free), `setEnabled` |
-| Screen | display | acts: `theme.set` (auto, day, night) |
-| Screen | HUD | acts (as before) |
-| Screen | text | acts: larger text (`theme.setLargeText`, the card too) |
-| Screen | language | acts: English; Chinese disabled "(soon)", as v1 |
-| Screen | quality | acts: auto (the ladder), High L0, Battery L2 (a saved Balanced: L1), held by `quality.pin(k)` in main.js (the ladder's public level and `applyLevel`; quality.js untouched); MSAA follows live (#31: § MSAA live); the cloud key and the boat's shadow wait for a reload; a saved pin starts the page at its level |
+| Was | v2 now |
+|---|---|
+| crew trims | on from the start (`assists.crewTrim` default true in `sim/boat.js`); the player's first W/S takes the main for the voyage (`takeOver`, no hand-back on idle time); a fresh start (`B.place`) gives it back; `?hand=1` keeps the sheets by hand. `v2/tests/crew-trim-default.test.mjs` |
+| shallow water | always on, Pro too (`?shoal=` for tests) |
+| your wake, forget | no button; the chart keeps the last 3 voyages (`ui/chart/mapUx.js` wake store) |
+| steady hands | on except in Pro and a race (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
+| hints, words, button tips, skipper's voice | always on; the skill model quiets a learned line; `?words=` stays |
+| crew's net, gennaker, your sailing | no rows: a taken sheet stays with the player; the gennaker is auto; the skill model learns the player, PRO is "I race" |
+| key hints | the key legend, always on, until the H help panel replaces it |
+| sound, music, effects, music pick, boat radio | no rows: Conditions › Sound has mute (saved: `saveMute` in `ui/settingsStore.js`), play, next, volume; music always shuffles (`pickStore: null`); the buses are on; the boat's radio is off |
+| display, HUD, language | always auto, auto, English |
+| boat camera, performance stats | always close (`?boatcam=far` stays, no stored choice); off (`?perfhud=1` for a load) |
+| larger text, Tessie's invert | the default text size; invert off (no row, no stored key) |
+| race level | the race hub's aids dial |
+| quality | kept; a v1 `balanced` reads as Auto |
+
+**Stored values.** The store `lakeshore.settings.v1` is shared with `/classic/`, so nothing is cleared. `ui/retiredSettings.js`
+`v2Settings` (the page's one store, `ui/settingsStore.js`) reads only the retired keys the shared `src/` code still reads (`RETIRED_KEYS`: `crewTrim`, `edgeInstruments`, `keyHints`, `hud`, `music`, `profile`) as v2's value, so an old "off" cannot switch a rule off or silence v2 with no switch left. v2's own code holds the other values as constants. The shim has a delete condition in its header. `sound` is still read as
+stored (Conditions' mute writes it). `v2/tests/setup-dedupe.test.mjs`, `conditions-mute.test.mjs`.
 
 **Pages over the live lake (ui/lakePage.js, ui/chart/mapScreen.js, main.js, ui/sail.js; feature `setupScene`).** On a desktop and
 a tablet every Help page on the card (Setup, Keys, What's new, Credits, About and its Send feedback) and the books that open in their
@@ -45,8 +45,6 @@ right edge kept left of 70 % of the width less 16 px): the Photobook fills that 
 so it has one look: navy pages with cream ink. A phone's pages fill the screen, so the lake stays paused under them (`setupScene` off:
 no extra frames). No URL flag.
 
-**Captures:** `renders/music/setup-{sail,aids,sound,screen}-v1-over-v2.jpg` (`node tools/v2-setup-stack.mjs --v1 … --v2 …`):
-the same card, rows and order; v2 adds only the two "soon" marks.
 
 ## The UI (M4: ui/*, render/cockpit.js, render/cockpit/*)
 v2 plays like v1's Sail with v1's UI: the same top bar, the same cream 3D cockpit with its dials and controls, the same
@@ -201,7 +199,7 @@ default (`?dials=cockpit`: the old dials in the coaming's ends with their raised
 
 **The trimmed coaming and the dials in the sky (owner, 2026-11-27; the default; `?cockpit=wide` the old coaming for one release):** the two dial pods, BINOS and VHF leave the 3D cockpit. `render/cockpit/lens.js dropConsoleTools` hides the two buttons and their words and folds their bezels; `render/cockpit/trim.js` ends the cockpit at the console's outer corner with the original finish: the front coaming is cut clean at 2.22 m out (the last station where it is still its own box, the cap level at 0.40 m), everything outboard folds away (the side panels with the cap's rise to 0.81 m, the tall walls, the sole beyond), and the coaming's own cross-sections (its teak cap with its rounded edge, the cream under it) are swept on: a short straight run, a quarter turn aft round a vertical axis, then closed with their own face. No hump, nothing outboard; both sides mirrored. **The binoculars** (`lens.js addLens`), 1.8 x a real pair, lie straight on the deck the winches stand on (nothing under them), between the jib winch and the wheel, as far from the centreline as the throttle lever's ball (mirrored): the big objectives forward, the barrels tapering to the small eyepieces and their rubber eyecups aft, toward the helm. **The peek:** each small eyepiece's glass (`lens_peek`, the cockpit shader's `peek` kind) shows the frame's centre at a 3.5 x narrower field (`PEEK`), with a vignette and a faint sheen; the cockpit's own small pass after the scene (`ck-peek`, main.js) filters that crop into a 96 x 96 texture every frame and the cockpit samples it a frame later (no second render; measured 0.02 ms of GPU time at 1920 x 1080, 0.01 ms at 1280 x 720, the pass's own share on the M5 Pro). The binoculars take the old button's roles (the eyecups light amber while the glasses are up, the armour glows under the pointer, the hit cell's anchor on them), so a click or B raises the glasses. **The VHF has no player control** (owner, 2026-11-27): no button, no PRO cell, no trim-panel switch, no Conditions-sheet VHF, no drawer cell, no Locker row, no key; `ui/captain.js` is always on (a stored `vhf` off is ignored) and speaks by itself. The dials stand in the sky under the bar (`ui/dialsSky.js`): the Chart top-left and the Coach top-right, mirrored, at 0.8 × `--lk-d`; the Pro panel steps inward beside the Chart and the performance panel beside the Coach, a third of a dial below the dials' top (clear of the skipper's line), so no combination overlaps; a tablet stacks the dials on the left; a phone is unchanged. Tests: `v2/tests/cockpitTrim.test.mjs`, `v2/tests/captain.test.mjs`, `v2/tests/pages/dialModules.page.mjs`, `captain.page.mjs`.
 
-**The two-boats cues (owner, 2026-11-27: "how can we visually not confuse ppl there are two boats and you are actually control the boat in front of you"):** cause and effect is already one state: the cockpit's wheel (`wheelAngle`), her rudder and her wheel (4 x, `render/boat.js`) all read `phys.state.rudderAngle` in the same frame, a winch's sheet moves her boom, the throttle her speed and wake; the close chase (`sim/camTilt.js BOAT_VIEW_CLOSE`, `sim/boat.js`) brings the chase to 1.15 hull lengths, 7° down, its yaw on her heading (0.25 s), so her transom spans about 335 px at 1280 × 720 and her turn reads at once. **It is the default Boat view in Sail and Regatta since 2026-11-27** (owner: "camera view use new view as default but give me a toggle to switch back if needed"); Regatta's chase is the same follow camera (its pre-start, beat and fly-over cameras are overlays on it and are unchanged); Cruise keeps v1's pose. Setup › Screen › boat camera (close · far, `ui/boatCamRow.js`, its own key `lakeshore.v2.boatcam`) switches at once; far is the view before (`BOAT_VIEW`). `?boatcam=close|far` wins for the start of a page. The close chase's speed camera widens the lens only (`speedDropK` 0: the far view's 0.6 m eye drop, 10 m from her, swung the horizon 0.75 px in a 5 s swell; `v2/tests/follow-steady.test.mjs` checks both views); its yaw follow waits while a hold has the chase off (the start's hero glance, `?camyaw`), under the anchor's bow look (its cap went 14 to 12°/s: the close chase reached 15.6°/s as she rounded up), and after a drag until the chase or the phone's recentre brings the view within 2° of her heading (a drag's look is never snapped back). In the marina the Boat view (close or far) becomes the marina view automatically (2026-11-28, after the sail-out's chase came in to 5.7 m of her and the crew went at the turn for the gap; a first try, the far view in the basin, stood 35 m off across the freestanding wall). Tied up, inside the berth's basin or within 25 m of it (`sea.berthed`, `sea.inBasin`, `sea.basin`; `camTilt.js BOAT_MARINA`, `marinaPick`, `marinaStep`, `marinaPose`) the eye stands 14 m from her, looking down from 22°, on her side of every wall: over the basin's water or a dock, never across or by a breakwater, never over land, with a clear line to her deck and cockpit (`marinaOk`). It takes the bearing nearest astern of her that passes, swinging round her (45°/s at most, eased) only over fair ground; where none can be reached it rises and looks further down (up to 80°, near the west arm on some winds). Clear of the gap it eases into the chosen view over 4 s (the hand-off about 33 m past the entrance), and back the same way; the Setup choice is unchanged. The wall rule (`wallRise`) lifts the eye, up to 6 m, so her sheer shows over a breakwater's 1.4 m crest; it never pulls the eye in (it used to, to 15 % of its distance). The eye's guard (`CAM_GUARD`, `guardPose`, last before the tilt) keeps every Boat-view pose at least 10.3 m from her middle, outside her hull and past the crew's 10 m on-board cut (`render/boat/crew.js crewShown`). Tests: `v2/tests/sail-out.test.mjs` (the eye along the whole exit: line of sight, hull width, guard), `v2/tests/cam-tilt.test.mjs`, `v2/tests/pages/sailOut.page.mjs`, `v2/tests/pages/boatCam.page.mjs`. The golden frames that frame a sky or a show (`v2-sail-wind`, `v2-fireworks`, `v2-storm`, `v2-rainbow`) are pinned to `?boatcam=far`; the default-view frames follow the close chase. Setup's row shares its line with the text row (the tab never scrolls). Tests: `v2/tests/boat-cam-row.test.mjs`, `v2/tests/cam-tilt.test.mjs`, `v2/tests/pages/boatCam.page.mjs`. (The cockpit's shared roll was tried behind a flag and dropped on 2026-11-27: the cockpit stays level.) One name: her transom carries "Halcyon" in gold italic on navy (`models/boat/hull.glb` name_letters); the console's nameplate (`render/cockpit/plate.js`, shader kind `plate`) carries it in the same colours on the PRO recess's closed cover, and leaves while PRO opens. The once-ever line "That's her ahead — the Halcyon. You're at her helm." is a lean-skipper TIP (`tip.helm.halcyon`, asked from `ui/sail.js` with the cockpit up; it waits for the first sail's intro). Tests: `v2/tests/pages/twoBoats.page.mjs`, `v2/tests/cockpitTrim.test.mjs`.
+**The two-boats cues (owner, 2026-11-27: "how can we visually not confuse ppl there are two boats and you are actually control the boat in front of you"):** cause and effect is already one state: the cockpit's wheel (`wheelAngle`), her rudder and her wheel (4 x, `render/boat.js`) all read `phys.state.rudderAngle` in the same frame, a winch's sheet moves her boom, the throttle her speed and wake; the close chase (`sim/camTilt.js BOAT_VIEW_CLOSE`, `sim/boat.js`) brings the chase to 1.15 hull lengths, 7° down, its yaw on her heading (0.25 s), so her transom spans about 335 px at 1280 × 720 and her turn reads at once. **It is the default Boat view in Sail and Regatta since 2026-11-27** (owner: "camera view use new view as default but give me a toggle to switch back if needed"); Regatta's chase is the same follow camera (its pre-start, beat and fly-over cameras are overlays on it and are unchanged); Cruise keeps v1's pose. `?boatcam=far` (no Setup row) is the view before (`BOAT_VIEW`). `?boatcam=close|far` wins for the start of a page. The close chase's speed camera widens the lens only (`speedDropK` 0: the far view's 0.6 m eye drop, 10 m from her, swung the horizon 0.75 px in a 5 s swell; `v2/tests/follow-steady.test.mjs` checks both views); its yaw follow waits while a hold has the chase off (the start's hero glance, `?camyaw`), under the anchor's bow look (its cap went 14 to 12°/s: the close chase reached 15.6°/s as she rounded up), and after a drag until the chase or the phone's recentre brings the view within 2° of her heading (a drag's look is never snapped back). In the marina the Boat view (close or far) becomes the marina view automatically (2026-11-28, after the sail-out's chase came in to 5.7 m of her and the crew went at the turn for the gap; a first try, the far view in the basin, stood 35 m off across the freestanding wall). Tied up, inside the berth's basin or within 25 m of it (`sea.berthed`, `sea.inBasin`, `sea.basin`; `camTilt.js BOAT_MARINA`, `marinaPick`, `marinaStep`, `marinaPose`) the eye stands 14 m from her, looking down from 22°, on her side of every wall: over the basin's water or a dock, never across or by a breakwater, never over land, with a clear line to her deck and cockpit (`marinaOk`). It takes the bearing nearest astern of her that passes, swinging round her (45°/s at most, eased) only over fair ground; where none can be reached it rises and looks further down (up to 80°, near the west arm on some winds). Clear of the gap it eases into the chosen view over 4 s (the hand-off about 33 m past the entrance), and back the same way; the Setup choice is unchanged. The wall rule (`wallRise`) lifts the eye, up to 6 m, so her sheer shows over a breakwater's 1.4 m crest; it never pulls the eye in (it used to, to 15 % of its distance). The eye's guard (`CAM_GUARD`, `guardPose`, last before the tilt) keeps every Boat-view pose at least 10.3 m from her middle, outside her hull and past the crew's 10 m on-board cut (`render/boat/crew.js crewShown`). Tests: `v2/tests/sail-out.test.mjs` (the eye along the whole exit: line of sight, hull width, guard), `v2/tests/cam-tilt.test.mjs`, `v2/tests/pages/sailOut.page.mjs`, (its page test went with the row). The golden frames that frame a sky or a show (`v2-sail-wind`, `v2-fireworks`, `v2-storm`, `v2-rainbow`) are pinned to `?boatcam=far`; the default-view frames follow the close chase. Tests: , `v2/tests/cam-tilt.test.mjs`, (its page test went with the row). (The cockpit's shared roll was tried behind a flag and dropped on 2026-11-27: the cockpit stays level.) One name: her transom carries "Halcyon" in gold italic on navy (`models/boat/hull.glb` name_letters); the console's nameplate (`render/cockpit/plate.js`, shader kind `plate`) carries it in the same colours on the PRO recess's closed cover, and leaves while PRO opens. The once-ever line "That's her ahead — the Halcyon. You're at her helm." is a lean-skipper TIP (`tip.helm.halcyon`, asked from `ui/sail.js` with the cockpit up; it waits for the first sail's intro). Tests: `v2/tests/pages/twoBoats.page.mjs`, `v2/tests/cockpitTrim.test.mjs`.
 
 **The Coach's boat, shared (2026-11-25):** `src/ui/captainView.js coachBoat({ svg, scale, coach, rows })` draws the boat group (the wedge, the plan, the arrow, the words) into any 100-unit SVG; the cockpit's dial mounts it inside its ring and adds its own hit strokes; the live map lays the same group turned to her heading (`v2/ui/chart/mapBoat.js`, `v2/notes/plan.md`). The plan's size is per drawing (the dial's three sizes, the map's own).
 
@@ -274,7 +272,7 @@ band (the frames at those hours are 0 px moved).
 only (a fine pointer, ≥ 1100 px), Sail, the cockpit up (off in the helm view, under the menu, the logbook or the keys list); the
 always lines W S · R F · Space · C; the moments (K reef, G wing on wing, J anchor and I engine near the shore, B binoculars with a
 landmark ahead: v1's landmarks from the logbook's baked world, `ui/logbookWorld.json`); a line dims after 3 uses, "?" recalls it
-for 8 s; Setup › Screen › key hints turns it off; `?keylegend=0|1`. v1 over v2 at the same pose: `renders/clock/legend-v1-over-v2.jpg`
+for 8 s; always on (Setup has no row); `?keylegend=0|1`. v1 over v2 at the same pose: `renders/clock/legend-v1-over-v2.jpg`
 (the same five lines, the same box: 1041, 428, 198 × 173 px).
 
 **Proof** (2026-11-13, the M5 Pro Mac, headless Chrome): `renders/clock/v2-clock-golden-dusk-helm.mp4` (15 s, 960 × 540, the
@@ -310,8 +308,7 @@ we bring them back in v2?" The right side is the key legend (above); this is the
 `src/ui/passage.js` run as they are** (three-free with `edgeStyle.js`; no `src/` edit), wired by `ui/nav.js` as v1's `shell.js`
 wires them: the `passage` service first, then the column; `ui/sail.js` calls `update()` each frame after the key legend.
 v1's rules: **empty for a regular player** (Pro off, no mark); Pro on (the PRO recess, the trim panel, `?pro=1`)
-brings COG · TWS · TWA | VMG · HEEL · RUD; a mark brings the passage block (MARK, DTW, BTW, TTG, XTE); Setup › Aids › edge
-instruments (auto | always | off, the page's one store) and `?navcol=0|1`; kept in the helm view and Instruments, gone under Clear,
+brings COG · TWS · TWA | VMG · HEEL · RUD; a mark brings the passage block (MARK, DTW, BTW, TTG, XTE); the nav column follows Pro (Setup has no row), `?navcol=0|1`; kept in the helm view and Instruments, gone under Clear,
 the menu, the logbook, the big chart, the keys list and the binoculars; fades with the Calm dashboard (calmHud.js's CSS). The
 numbers are v2's boat state (`B.phys.state`: v1's BoatPhysics, so the same fields: `cog`, `sog`, `trueWind`, `heel`,
 `rudderAngle`). Two hooks in `ui/sail.js`: the chart service gets v1's `state` getter (the passage reads Sail Pro's waypoint
@@ -470,7 +467,7 @@ soon", like the lake and boat pages' "Soon" tiles and the language row's "(soon)
 itself stands over the lake. School has no pick in v1: hidden. The idle attract is v1's (45 s untouched on the card: the card
 slides aside and Cruise plays; a touch brings the card and the plan back; off in automated browsers and under `?attract=0`).
 
-**The settings v2 applies:** every Setup row acts (no disabled "soon" rows since 2026-11-19: the steady horizon, camera to kayaks and wind lines rows are off v2's page, `REMOVED_ROWS`): § Setup's rows. LOG
+**The settings v2 applies:** the one Setup row (quality) acts: § Setup. LOG
 opens v1's logbook (§ The logbook).
 
 **The first visit (owner, 2026-11-13: no staged minute in v2):** a new visitor (no stored settings) gets the returning visit's
@@ -516,7 +513,7 @@ within 3 s of the first frame, automation, a new visitor's first visit: the card
 own start, the welcome's picks then ENTER; no WebGPU). Golden: `v2-home` (v1's home pose: a fresh browser's welcome on the card
 over the live lake, 90 frames of the film clock); `v2-first-visit` (the staged minute) is gone.
 
-**The source link (2026-11-24: ui/source.js).** v2's card has no language chip (the language stays a Setup › Screen row; v1's card
+**The source link (2026-11-24: ui/source.js).** v2's card has no language chip (English only, no row; v1's card
 keeps its chip). The card's foot carries one GitHub link to the repo instead, written into v2/index.html by tools/loading_shell.py:
 the GitHub mark (an inline SVG in the text's ink) and the word "GitHub", label "Velia on GitHub", a new tab. Its place in each layout:
 the desktop and tablet panel's foot reads Support Velia | GitHub | v0.8 | About (14 px type and mark, hairline dividers, 40 px rows,
@@ -762,8 +759,7 @@ golden `v2-binoculars` (aimed 1° up) is unchanged.
 
 ## Sail's three cameras (ui/views.js, sim/actionCam.js, ui/sail.js, render/shaders.js lensUv)
 
-Chase (the follow view: the close chase, or Setup › Screen › chase camera's far view; `?boatcam=close|far` and the store key
-`lakeshore.v2.boatcam` keep their names), Helm (the cockpit eye) and Action. C steps Chase → Helm → Action → Chase; the top bar's
+Chase (the follow view: the close chase, or the far view by `?boatcam=far`; `?boatcam=close|far`, no stored choice), Helm (the cockpit eye) and Action. C steps Chase → Helm → Action → Chase; the top bar's
 camera is Cruise's drop-down (the camera on screen on the button, the three under it), on a phone too. `?view=helm|action` opens
 there; any other view is Chase. **Action** is a sports camera on a rigid pole about 2.7 m off her leeward stern quarter, 1.2 m up,
 looking forward over the cabin top so the sail towers and the crew and the wake show: it rides her heel, pitch and heave (smoothed

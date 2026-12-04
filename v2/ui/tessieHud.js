@@ -19,7 +19,7 @@
 //   KEYS   the right edge above the sonar: Sail's key legend itself (the UI audit, owner 2026-11-21: src/ui/keyLegend.js's classes and CSS,
 //          lk-keys lk-edgepair six: its ink 60 % / 15 % learned, the --lk-mx margin, the edge foot (raised clear of the sonar), its one cap,
 //          SPC): Swim, Bite, Up / Down, View, Halcyon only (the skills' keys are on their slots; no level line, no title); each line
-//          dims after 3 uses and never hides; Setup › key hints off hides it, as Sail's; a desktop 1100 px wide or more only;
+//          dims after 3 uses and never hides; a desktop 1100 px wide or more only;
 //   LEVEL  the Tessie RPG (rpg): the action-bar pattern: a 6 px XP bar just over the skills row, as wide as the row, a round level badge
 //          ("LV" over the number) at its left with the bar through its middle (xpLayout); the points waiting an amber count on the badge;
 //          "7 / 25 XP" under the badge on hover, on a tap, and for 2.5 s after a gain (the fill flashing amber then); a new level pulses
@@ -173,8 +173,8 @@ export function sonarBlips(her, list = [], { rangeM = HUD.sonar.rangeM, max = HU
 export function legendLevels(counts = {}, lines = LEGEND) {
   return lines.map((l) => ({ ...l, level: (counts[l.id] ?? 0) >= HUD.learnAt ? 'learned' : 'full' }));
 }
-// is her legend on screen (pure): she is played, the layout has room (a desktop 1100 px or wider), Setup › key hints is on (Sail's rule)
-export const legendVisible = ({ shown = false, layout = null, keyHints = true } = {}) => !!shown && !!layout?.legend?.show && keyHints !== false;
+// is her legend on screen (pure): she is played, the layout has room (a desktop 1100 px or wider)
+export const legendVisible = ({ shown = false, layout = null } = {}) => !!shown && !!layout?.legend?.show;
 export const legendLineOf = (code, lines = LEGEND) => lines.find((l) => l.codes.includes(code))?.id ?? null;
 
 // a skill slot's look (pure) for its state ({ phase, k }): the ring's share and its ink
@@ -577,7 +577,7 @@ export function paintDive(el, R, { on = [false, false, false], dash = false } = 
 }
 
 // the DOM: the sonar, the skills row, the legend, made in the play's layer; returns { paint(frame), place(layout), count(code), el }
-export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, keyHints = () => true, rpg = false, reduced = () => false, map = null } = {}) {
+export function mountHud({ root, doc = globalThis.document, skills = [], storage = null, onSlot = null, onSlotUp = null, onGrow = null, rpg = false, reduced = () => false, map = null } = {}) {
   if (!root || !doc) return null;
   if (!doc.getElementById('lk-thud-css')) { const st = doc.createElement('style'); st.id = 'lk-thud-css'; st.textContent = HUD_CSS; doc.head.appendChild(st); }
   const sonar = doc.createElement('div'); sonar.className = 'tp-sonar tp-rd tp-hud'; sonar.setAttribute('aria-hidden', 'true'); sonar.innerHTML = SONAR_SVG(HUD.sonar.coneDeg * DEG);
@@ -759,8 +759,8 @@ export function mountHud({ root, doc = globalThis.document, skills = [], storage
       if (kid !== keyIds) { keyIds = kid; sonar.querySelector('.sk').innerHTML = K.map((r) => `<svg viewBox="-9 -9 18 18"><path class="bl${r.hollow ? ' o' : ''}" d="${blipPath(r.shape)}" transform="scale(${r.s})"/></svg><span>${r.label}</span>`).join(''); }
     },
     show(on) { shown = !!on; const els = [sonar, row, ...(xpEl ? [xpEl] : [])]; for (const e of [...els, legend]) e.toggleAttribute('data-off', !on); for (const e of els) e.hidden = !on; api.legendOn(); },
-    // the legend shows while she is played, on a wide desktop, with Setup › key hints on (Sail's legend's own setting)
-    legendOn() { let hints = true; try { hints = keyHints() !== false; } catch { /* */ } const on = legendVisible({ shown, layout: lay, keyHints: hints }); legend.hidden = !on; legend.classList.toggle('on', on); return on; },
+    // the legend shows while she is played, on a wide desktop
+    legendOn() { const on = legendVisible({ shown, layout: lay }); legend.hidden = !on; legend.classList.toggle('on', on); return on; },
     get layout() { return lay; },
     // the RPG's level badge and XP bar (rpg only), from the bounty's legend ({ level, k, xp, at, next, points }): the badge's number,
     // the fill at the share of this level, the points waiting on the badge; a gain flashes the fill amber and shows the numbers

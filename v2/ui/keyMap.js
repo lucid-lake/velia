@@ -28,8 +28,8 @@ const KEY_GROUPS = [
     { id: 'sheets', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], alt: ['↑', '↓'], v: 'both sails in, out', g: 'both sheets together', modes: SR },
     { id: 'furl', k: ['Y'], codes: ['KeyY'], v: 'sails up, down', modes: SR },
   ] },
-  // Pro (Setup › Sail › Pro, or the PRO lever): always shown, so a player sees what Pro adds; the header's PRO tag lights while it is on
-  { id: 'pro', title: 'Pro trim', pro: true, note: 'Pro on: Setup › Sail › Pro, or the PRO lever', rows: [
+  // Pro (the PRO lever): always shown, so a player sees what Pro adds; the header's PRO tag lights while it is on
+  { id: 'pro', title: 'Pro trim', pro: true, note: 'Pro on: the PRO lever', rows: [
     { id: 'jib', k: ['R', 'F'], codes: ['KeyR', 'KeyF'], v: 'jib or gennaker in, out',
       g: 'Pro only: the jib alone, or the gennaker while it flies. Hold F 1 s at the jib\'s full ease to hoist the gennaker; hold R 1 s at its full trim to douse it', modes: SR, pro: true },
     { id: 'trav', k: ['Q', 'E'], codes: ['KeyQ', 'KeyE'], v: '{traveller} down, up', modes: SR, pro: true },

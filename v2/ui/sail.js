@@ -13,8 +13,7 @@
 //   the wind             keys 1–4 and the bar's Wind picker → WindField.setLevel, as controllers/sail.js
 //   the day clock        v2/ui/dayClock.js: the bar's clock opens v1's time menu (src/ui/timeMenu.js), v1's night-sky line
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
-//   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; Setup's key
-//                        hints row; ?keylegend=0|1), v1's shell.js wiring
+//   the key legend       src/ui/keyLegend.js as it is (the edge pair's right block: desktop, Sail, the cockpit up; key hints always on; ?keylegend=0|1), v1's shell.js wiring
 //   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
 //                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
@@ -51,7 +50,7 @@ import { isCoarse } from '../../src/ui/touchMap.js';
 import { touchInit } from '../../src/ui/touchUi.js';
 import { deviceKindNow, deviceClasses, ALL_DEVICE_CLASSES } from '../../src/ui/device.js';
 import { createControlPanel } from '../../src/stations/sloop/controlPanel.js';
-import { steadyOn, steadyUrl, steadyChoice } from './steadyHands.js';   // steady hands: the let-go heading hold by profile (owner 2026-11-17)
+import { steadyOn, steadyUrl } from './steadyHands.js';   // steady hands: the let-go heading hold, on except in Pro and a race
 import { createPilot, createHelmHud } from './autopilot.js';   // the pilot pad in the cockpit's rudder-readout spot: the round assist key and AUTO's half-moon
 import { createAssist } from './assist.js';   // the one assist key: TACK, GYBE, FREE, REFLOAT by the boat's state (owner 2026-11-16)
 import { createSailPoints } from './sailPoints.js';   // 1–5: the points of sail (engine/activities.js, Sail's keys)
@@ -97,6 +96,7 @@ const HOME_WAIT = SAIL_HOME.waitAt;   // where NAV hands her to the harbour pilo
 import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the course tool's two kinds (the marks' sim is its own chunk: ui/course.js)
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
 import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest place before the destination
+import { saveMute } from './settingsStore.js';   // Conditions' mute is saved
 import { forBase } from '../../src/ui/focusStack.js';   // the boat's keys: only those no layer above took
 import { LAKE_ATTR } from './lakePage.js';   // a page over the live lake: the bar and the cockpit step aside
 
@@ -149,13 +149,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const skills = createSkills({ storage: store });
   const words = createWords({ storage: store, skills, mode: flags.words === 'sailor' ? 'sailor' : 'both' });
   services.provide('skills', skills); services.provide('words', words);
-  // the skipper's voice (v1's controllers/sail.js): on the music's voice bus, ducking the music; Setup's row turns it off. Not without
+  // the skipper's voice (v1's controllers/sail.js): on the music's voice bus, ducking the music; the Conditions mute silences it. Not without
   // the page's music (a ?filmui=1 film, ?music=0): text only
-  const voice = music ? createSkipperVoice({ audio: music.core, prefetch: true, base: new URL('audio/skipper/', document.baseURI).href, enabled: settings?.get('skipperVoice') !== false,
+  const voice = music ? createSkipperVoice({ audio: music.core, prefetch: true, base: new URL('audio/skipper/', document.baseURI).href,
     ...(touchDevice() ? { prefetchFirst: 3, prefetchRestGapMs: 4000 } : {}), blocked: () => services.get('captainTools')?.radio?.state?.playing === true }) : null;
   // the anchor's own lines (v2/ui/seamanship.js SEA_NOTES, voiced by tools/v2-sea-voice.py into audio/skipper-v2/): the same voice
-  // rules on their own folder; Setup's row turns both off; one never talks over the other
-  const seaVoice = music ? createSkipperVoice({ audio: music.core, base: new URL('audio/skipper-v2/', document.baseURI).href, enabled: settings?.get('skipperVoice') !== false,
+  // rules on their own folder; one never talks over the other
+  const seaVoice = music ? createSkipperVoice({ audio: music.core, base: new URL('audio/skipper-v2/', document.baseURI).href,
     blocked: () => services.get('captainTools')?.radio?.state?.playing === true }) : null;
   if (voice && seaVoice) { const set = voice.setEnabled.bind(voice); voice.setEnabled = (on) => { seaVoice.setEnabled(on); return set(on); }; }
   // a phone's quiet skipper (src/ui/phoneQuiet.js, owner 2026-11-16): trying to sail = sails up, not made fast, no engine, not aground
@@ -181,7 +181,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
   services.provide('lean', lean);
   const hint = createControlsHint({ services, state: () => phys.state, once, skills, words, proKeys: () => pro, pilot: () => B.assists?.pilot !== false, voice, phoneQuiet: lean,
-    lean: true });   // the lean key set (owner 2026-11-20): no H list (the key legend always shows the keys; Menu › Keys has them all), no H+5/6/7 (Setup › Aids has them), no "hold H" whisper
+    lean: true });   // the lean key set (owner 2026-11-20): no H list (the key legend always shows the keys; Menu › Keys has them all), no H+5/6/7, no "hold H" whisper
   // a line with no kind (the shared modules: the bar, the Calm HUD, the logbook's find, the marks, the kayaks, Tessie) gets one from
   // its text before the row sees it (leanSkipper.js textKind: a few tips and refusals, else chatter)
   { const note0 = hint.note, flash0 = hint.flash;
@@ -367,7 +367,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     return liveChartFlag(location.search, !!document.getElementById('lk-load'));
   }
   // the map's cursor reading, layers and wake: your wake kept per device, sampled each step below
-  let wakeStore = null, wakeRow = null;
+  let wakeStore = null;
   function mountLiveChart({ cp, track, courseTool, planLoad = () => Promise.resolve(null), getPlan = () => null }) {
     const sailPlan = () => (mode === 'cruise' ? null : getPlan());   // the passage plan (Cruise has none on the map)
     // line: a string, or null for the mark's own (markLine: "Mark set. NAV is sailing there."); NAV turns itself on (navToMark), and
@@ -480,7 +480,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (uxMod) {
         let ls = null; try { ls = globalThis.localStorage; } catch { /* blocked */ }
         wakeStore = uxMod.createWakeStore({ storage: ls }); services.provide('mapWake', wakeStore);
-        import('./wakeRow.js').then(({ mountWakeRow }) => { wakeRow = mountWakeRow(document.getElementById('lk-load'), { wake: wakeStore }); }).catch((e) => console.error(e));   // Setup › Sail › your wake: Forget
       }
       const places = [
         { id: 'fannette', name: 'Fannette Island', x: 0, z: 0, line: 'The only island in Lake Tahoe. A stone tea house on its summit.' },
@@ -683,7 +682,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // every function is the old cluster's own call (the dock, the seamanship, the Tack assist, the chart, the logbook, the views)
     if (station) {
       thumb = createThumb({ active: () => station.form === 'thumb', hidden: dashHidden, state: () => phys.state, tack: tackBtn, sea, eng, assists: B.assists, urlTrim: flags.hand != null,
-        run: (id) => dock.run(id), settings, onUse: used,
+        run: (id) => dock.run(id), onUse: used,
         lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A' },
         moor: () => seaUi?.moor() ?? null,
         chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
@@ -743,7 +742,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise; a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
-    sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => music.core.toggleMute() } : null,   // the sheet's sound on/off (M went)
+    sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
     swap: { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
@@ -860,9 +859,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         if (!glow && navGlowUntil > 0) navGlowUntil = -1;
         apHead?.glow?.(glow); flat?.glow?.(glow);
       }
-      // steady hands (ui/steadyHands.js): the let-go heading hold as the profile, its choice and Pro say; AUTO keeps its own while on,
-      // a race its aids
-      if (!world.race?.() && !pilot?.engaged && !points.active) { const sh = steadyOn({ profile: settings?.get?.('profile') ?? 'new', pro, choice: steadyChoice(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
+      // steady hands (ui/steadyHands.js): the let-go heading hold, on except in Pro and a race; AUTO keeps its own while on
+      if (!pilot?.engaged && !points.active) { const sh = steadyOn({ pro, race: !!world.race?.(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
       points.update(dt);   // the points of sail: the angle off the wind held on her tack (a hand on the helm takes over)
@@ -870,7 +868,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take('main'), jib: flat.take('jib'), mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
       trimPanel.update(dt); proRecess?.update(dt);
-      B.gennakerCrew = { mode: settings?.get?.('gennaker') ?? 'auto', race: !!world.race?.() };   // round 2: Setup › Aids › Gennaker, no flight in a race
+      B.gennakerCrew = { race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race
       const s = phys.state;
       // DRV-9, U13: the skill model sees the player's own hands, as v1's: the keys and fingers (main.js reads them before this
       // frame's UI), the wheel in the hand, the winches; and the gusts around the boat at 4 Hz (here and 150 m out either bow)
@@ -909,7 +907,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     },
     camera(dt, follow) { return views.pose(dt, follow, B.pose, B.helmLook); },
   };
-  const theme = createTheme({ sunElev: sun, setting: settings?.get('display') ?? 'auto', largeText: !!settings?.get('largeText') });   // Setup's display and text rows (v2/ui/setup.js)
+  const theme = createTheme({ sunElev: sun });   // display auto (red after sunset), normal text size
   ui.theme = theme;
   if (cockpit) cockpit.ready.then((r) => { if (r) { try { mountStation(r); } catch (e) { console.error(e); } } });
   else if (feature('flatControls').on) { try { mountFlat(); } catch (e) { console.error(e); } }

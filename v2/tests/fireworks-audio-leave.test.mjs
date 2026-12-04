@@ -6,8 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFireworksAudio, LEAVE_FADE_S } from '../audio/fireworks.js';
 
-function rig(want, { mode = 'sail', radio = false } = {}) {
-  const core = { attach() {}, claimMusic() {}, yieldMusic() {}, mode: () => mode, radioOn: () => radio };
+function rig(want, { mode = 'sail' } = {}) {
+  const core = { attach() {}, claimMusic() {}, yieldMusic() {}, mode: () => mode };
   const a = createFireworksAudio({ show: null, barges: [], scale: 1, core });
   const stops = [];
   let playing = want ? { want, name: want } : null;

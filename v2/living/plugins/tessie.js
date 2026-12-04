@@ -1,5 +1,4 @@
 // Tessie's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
-import { pageSettings } from '../../ui/settingsStore.js';   // her sound's switches, her key hints
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { DEG } from '../../engine/math.js';
 
@@ -100,7 +99,7 @@ export const TESSIE = {
         anchored: () => plugins.get('anchored') ?? null, chatter: () => c.flags?.chatter !== false,   // the RPG, phase 6: the boats at anchor as targets; the lookout's lines under ?chatter
         birthplaces: { moveTo: (id) => c.birthplaces?.moveTo(id) ?? Promise.resolve({ ok: false, why: 'unknown' }) },
         veil: (op, secs) => c.sea?.hooks?.veil?.(op, secs), canvas, mode: () => c.modeNow(), race: () => !!c.regatta?.on, knocked: () => !!c.kdGame && c.kdGame.state !== 'sailing',
-        reduced: () => reducedNow(), keyHints: () => pageSettings()?.get?.('keyHints') !== false,   // Setup › key hints: her legend as Sail's (the UI audit)
+        reduced: () => reducedNow(),
         services: () => c.m4.ui?.services ?? null, touch: () => c.feature('tessieTouch').on, headless: !!c.P.headless, rpg: c.flags?.tessierpg === true, cheat: c.flags?.tessiecheat === true, slowBreach: () => c.flags?.slowbreach !== false,   // the Tessie RPG (phase 1); phase 5: the Breach's slow clock (?slowbreach=0 off)
         waterAt: (x, z) => { const v = water.heightAt(x, z, { coarse: true }); return Number.isFinite(v) ? v : 0; }, floorAt: (x, z) => terrain.field.height(x, z), underOn: c.under,   // phase 2a: the eye under the water
         focal: () => 0.5 * (canvas.clientHeight || canvas.height) / Math.tan(0.5 * c.fovDeg * DEG),
@@ -109,7 +108,7 @@ export const TESSIE = {
       return playedTessie(side.play, t);   // the switch adds it to the played seam as 'tessie'
       });
     },
-    audio: (t, c, audio) => t.setAudio(audio, pageSettings()),   // her synthesised breath, water and splashes (living/tessie-sound.js)
+    audio: (t, c, audio) => t.setAudio(audio),   // her synthesised breath, water and splashes (living/tessie-sound.js)
     'sim.tessie': (t, c, dt) => t.step(dt, c.kView(), c.Q.level),
   },
   prime: { stage: 'tessie', paths: ['capture', 'filmui'], run: (t, c) => t.prime(c.kView()) },   // a capture only with ?tessie=

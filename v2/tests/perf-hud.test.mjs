@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
-import { PERF_HUD, PERF_LEVELS, MARK, createFrameMeter, perfLines, perfLevels, createLevelHold, createPipeWatch, perfHudAllowed, adapterName, perfHudSettings, createPerfHud, mountPerfRow } from '../ui/perfHud.js';
+import { PERF_HUD, PERF_LEVELS, MARK, createFrameMeter, perfLines, perfLevels, createLevelHold, createPipeWatch, perfHudAllowed, adapterName, createPerfHud } from '../ui/perfHud.js';
 import { cockpitUp } from '../ui/cockpitUp.js';
 import { POLICIES } from '../../src/core/features.js';
 import { V2_ROWS, parseV2Flags } from '../engine/flags.js';
@@ -124,12 +124,11 @@ test('the policy: a desktop only; never a capture, a film, a shot or an automate
   assert.equal(parseV2Flags('?perfhud=1').perfhud, '1'); assert.equal(parseV2Flags('').perfhud, null);
 });
 
-test('allowed: the policy, then the URL, then Setup (a stored off keeps it hidden; ?perfhud=1 wins for one load)', () => {
-  assert.equal(perfHudAllowed({ policy: true, stored: true }), true);
-  assert.equal(perfHudAllowed({ policy: true, stored: false }), false);
-  assert.equal(perfHudAllowed({ policy: true, stored: false, flag: '1' }), true);
-  assert.equal(perfHudAllowed({ policy: true, stored: true, flag: '0' }), false);
-  assert.equal(perfHudAllowed({ policy: false, stored: true, flag: '1' }), false);
+test('allowed: the policy and ?perfhud=1 only (no Setup row, no stored choice: a dev tool)', () => {
+  assert.equal(perfHudAllowed({ policy: true }), false);
+  assert.equal(perfHudAllowed({ policy: true, flag: '1' }), true);
+  assert.equal(perfHudAllowed({ policy: true, flag: '0' }), false);
+  assert.equal(perfHudAllowed({ policy: false, flag: '1' }), false);
 });
 
 test('the cockpit up: Sail and Regatta with the drawn cockpit; not folded, Clear, Instruments, Cruise, Tessie, under a menu; the helm view keeps it', () => {
@@ -144,28 +143,6 @@ test('the cockpit up: Sail and Regatta with the drawn cockpit; not folded, Clear
   assert.equal(cockpitUp({ ...up, stationShown: false }), false, 'a menu or a page over it');
   assert.equal(cockpitUp({ ...up, form: 'thumb' }), false, 'a phone (no drawn cockpit)');
   assert.equal(cockpitUp({ ...up, form: 'grid' }), false, 'the grid form');
-});
-
-test('Setup › Screen › performance stats: off by default; the choice persists in its own key; the row hears a change from elsewhere', () => {
-  const store = memStore();
-  const S = perfHudSettings(store);
-  assert.equal(S.on, false, 'off by default (a fresh profile)');
-  const tab = el('div'), text = el('div'); text.nextSibling = el('div');
-  tab.querySelector = (sel) => (sel === '[data-set="text"]' ? text : sel === '[data-set="perfhud"]' ? (tab.children.find((c) => c.dataset.set === 'perfhud') ?? null) : null);
-  const root = { querySelector: (sel) => (sel === '#tp-set-screen' ? tab : null) };
-  const R = mountPerfRow(root, { settings: S, doc: { createElement: el } });
-  assert.ok(R && R.row.dataset.set === 'perfhud');
-  assert.deepEqual(R.buttons.map((b) => [b.dataset.ph, b.attrs['aria-checked']]), [['on', 'false'], ['off', 'true']]);
-  R.row.listeners.click({ target: R.buttons[0], stopPropagation() {} });
-  assert.equal(S.on, true); assert.equal(R.buttons[0].attrs['aria-checked'], 'true');
-  assert.deepEqual(JSON.parse(store.getItem(PERF_HUD.key)), { on: true });
-  S.forget(); assert.equal(S.on, true, 'on, read back after a reload');
-  S.set(false);   // the panel's ×
-  assert.equal(R.buttons[1].attrs['aria-checked'], 'true', 'the row repaints when the × turns it off');
-  assert.deepEqual(JSON.parse(store.getItem(PERF_HUD.key)), { on: false });
-  S.forget(); assert.equal(S.on, false, 'read back from the store (a reload)');
-  assert.equal(mountPerfRow(root, { settings: S, doc: { createElement: el } }), null, 'once');
-  const fresh = memStore(); fresh.setItem(PERF_HUD.key, 'not json'); assert.equal(perfHudSettings(fresh).on, false, 'a broken value reads as off');
 });
 
 test('the panel: shown with the rule, hidden at once without it; the text at 3 Hz, never every frame; nothing painted while hidden', () => {

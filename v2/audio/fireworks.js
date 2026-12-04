@@ -48,7 +48,7 @@ export function createFireworksAudio({ show, barges, scale, seed = 1, phone = fa
   const audio = on ? core ?? createAudioCore() : null;
   const root = new URL(base, globalThis.document?.baseURI ?? 'http://localhost/').pathname;
   const mode = core?.mode ?? (() => 'sail');
-  const music = createFireworksMusic({ audio, base: `${root}music/`, mode, score: () => mode() === 'cruise', radioOn: core?.radioOn ?? (() => false) });   // v1's src/fireworks/world.js
+  const music = createFireworksMusic({ audio, base: `${root}music/`, mode, score: () => mode() === 'cruise', radioOn: () => false });   // v1's src/fireworks/world.js
   // the shells' sound needs the show's script: made with it (show null: later, by setShow, when the plug-in makes the show
   // off the boot path: v2/sim/lazyShow.js); the music needs no script and is made now (the radio plays all evening)
   let sound = null, sounds = [];
@@ -59,7 +59,6 @@ export function createFireworksAudio({ show, barges, scale, seed = 1, phone = fa
     sound = sounds[0];
   };
   setShow(show);
-  const radioOn = core?.radioOn ?? (() => false);
   let leaving = false, leaves = 0;
   return {
     audio, music, setShow,
@@ -76,7 +75,7 @@ export function createFireworksAudio({ show, barges, scale, seed = 1, phone = fa
       if (leaving) {
         leaving = false;
         const p = music.playing, m = mode();
-        if (p && p.want !== 'radio' && musicWant({ showT, hour, mode: m, score: m === 'cruise', radio: radioOn() }).want !== p.want) music.stop(LEAVE_FADE_S);
+        if (p && p.want !== 'radio' && musicWant({ showT, hour, mode: m, score: m === 'cruise', radio: false }).want !== p.want) music.stop(LEAVE_FADE_S);
       }
       music.update({ showT, hour }); music.prefetch(hour);
     },

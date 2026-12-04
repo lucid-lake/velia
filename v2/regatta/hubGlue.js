@@ -1,6 +1,6 @@
 // Regatta's hub glue (refactor round 3 C4: cut out of index.js createRegatta; one shared state R).
 // The front door: dealing hands (dealNow, deal, dealSel), select then go (select, go, racePlace, cupSail, cupGo, explore),
-// Custom (custom, raceCustom, dealForMe), the dials and levels (adjust, setLevel, heard), the hub's open (openHub) and its
+// Custom (custom, raceCustom, dealForMe), the dials and levels (adjust, setLevel), the hub's open (openHub) and its
 // camera behind the hub (hubBlend, hubPose; hubSm eases a new selection's frame, reset on each open).
 import { cupAt, isPlace, listCups, placeHand, raceInfo } from '../sim/racePlaces.js';
 import { PLACE_CUP, newPlaceCup, placeCupState, savePlaceCup } from './placeCup.js';
@@ -200,8 +200,6 @@ export function installHub(R) {
     if (B.driven) B.drive(null);
     R.build();   // a new session: the helper, the rivals' tier, the penalties of this level; back in the box at −0:45
   }
-  // a level saved elsewhere (Setup's row; the picker's own save comes back here too and is the level in force already)
-  function heard(e) { const d = e?.detail; if (d && LEVELS[d.level] && (d.level !== R.level || !!d.laylines !== R.laylinesOpt)) setLevel(d.level, d.laylines); }
 
   // step D1: behind the hub the camera shows the course, not only the boat: the start area and mark 1 from
   // behind the line, high enough for both, drifting slowly about their middle (HUB_CAM: ±0.22 rad, a breath at 0.12 rad/s, a little
@@ -245,5 +243,5 @@ export function installHub(R) {
     return { pos, target: [mx + lx * lead, 0, mz + lz * lead], fov: portrait ? 60 : HUB_CAM.fov, d };
   }
   Object.assign(R, { urlSeedFor, dealNow, hubModel, huntSel, startSel, dealSel, select, explore, openHub, makeHub, cupGo, cupNext, cupNew,
-    deal, custom, raceCustom, racePlace, cupSail, dealForMe, adjust, go, setLevel, heard, hubBlend });
+    deal, custom, raceCustom, racePlace, cupSail, dealForMe, adjust, go, setLevel, hubBlend });
 }

@@ -100,12 +100,7 @@ try {
     await page.evaluate(() => window.__velia.m4.ui.views.set('follow')); await page.waitForTimeout(1500);
     check((await legend(page)).on === true, 'back with the cockpit');
     await page.close();
-    // Setup's key hints off: no legend (v1's Settings > Screen > key hints)
-    const off = await open('mode=sail&hour=15&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full', { keyHints: false });
-    await frames(off.page, 30); await off.page.waitForTimeout(500);
-    check((await legend(off.page))?.on === false, 'Setup\'s key hints off: no legend');
-    await off.page.close();
-    check(errors.length === 0 && off.errors.length === 0, `no page errors (${[...errors, ...off.errors].join(' | ')})`);
+    check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
   }
 } finally {
   await browser.close();

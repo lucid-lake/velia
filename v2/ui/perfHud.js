@@ -13,12 +13,10 @@
 // coral value carries a small ▲ before it (colour-blind safe). A colour changes only once the new level has held for 1 s (no
 // flicker at a threshold); never flashing.
 // Cost: the frame feeds a fixed ring of 250 ms buckets (no allocation); the text is rebuilt 3 times a second, and only while shown.
-// Setup › Screen › performance stats: off by default (2026-11-25); its own stored key (the v1 store is shared with /classic/). ?perfhud=1 shows it
-// for one load whatever the stored value (captures, stills), ?perfhud=0 never. Off in a capture, a ?filmui film, a ?shot and an
-// automated browser unless ?perfhud=1 (the goldens never see it). A small × in the plate's top-right corner closes it: the same as
-// Setup's off (stored; the row repaints), and for this load even under ?perfhud=1. It sits in its own gutter right of the numbers.
+// The performance stats: a dev tool, off unless ?perfhud=1 shows it for one load (?perfhud=0 never; no Setup row, no stored choice). Off in a
+// capture, a ?filmui film, a ?shot and an automated browser unless ?perfhud=1 (the goldens never see it). A small × in the plate's
+// top-right corner closes it for this load. It sits in its own gutter right of the numbers.
 //   const hud = createPerfHud({ read, shown, diag, onClose })   hud.tick(now, dtMs) each drawn frame; hud.state; hud.el; hud.dispose()
-//   mountPerfRow(root, { settings })                     Setup's row
 export const PERF_HUD = Object.freeze({
   hz: 3,            // text updates a second (2-4 asked)
   bucketMs: 250,    // the ring's bucket
@@ -30,13 +28,11 @@ export const PERF_HUD = Object.freeze({
   closePx: 24,      // the ×'s hit area (a desktop pointer: 24 px or more); its gutter right of the numbers
   edge: 16,         // px from the right edge (the page's side gutter)
   adapterMax: 22,   // characters of the adapter's name
-  key: 'lakeshore.v2.perfhud',
 });
 
-// whether the page may show it at all: the policy (desktop, not a capture), the URL, then the player's stored choice
-export function perfHudAllowed({ policy = false, flag = null, stored = true } = {}) {
-  if (!policy || flag === '0') return false;
-  return flag === '1' ? true : stored !== false;
+// whether the page may show it at all: the policy (desktop, not a capture) and ?perfhud=1; no setting, off otherwise
+export function perfHudAllowed({ policy = false, flag = null } = {}) {
+  return !!policy && flag === '1';
 }
 // the frame meter: fixed buckets of 250 ms (frames, the intervals' sum, the longest); no allocation in feed()
 export function createFrameMeter({ bucketMs = PERF_HUD.bucketMs, buckets = PERF_HUD.buckets } = {}) {
@@ -214,44 +210,3 @@ export function createPerfHud({ read, shown = () => false, onClose = () => {}, d
   };
 }
 
-// the stored choice (off by default, 2026-11-25): its own key, as tessieSettings.js; on(fn) hears each change (the row, the panel)
-const pageStore = () => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; } };
-let shared = null;
-export function perfHudSettings(store = pageStore()) {
-  if (shared && shared.store === store) return shared;
-  let memo = null;
-  const read = () => {
-    if (memo != null) return memo;
-    let v = null; try { v = JSON.parse(store?.getItem?.(PERF_HUD.key) ?? 'null'); } catch { v = null; }
-    memo = !!(v && typeof v === 'object' && v.on === true);
-    return memo;
-  };
-  const fns = new Set();
-  const api = {
-    store,
-    get on() { return read(); },
-    set(v) { memo = !!v; try { store?.setItem?.(PERF_HUD.key, JSON.stringify({ on: memo })); } catch { /* private mode: this page only */ } for (const f of fns) f(memo); return memo; },
-    listen(f) { fns.add(f); return () => fns.delete(f); },
-    forget() { memo = null; },
-  };
-  shared = api;
-  return api;
-}
-
-// Setup › Screen › performance stats: on · off (the home card's row style, homePages.js setRow / opt), after the text row
-export function mountPerfRow(root, { settings = perfHudSettings(), doc = globalThis.document } = {}) {
-  const tab = root?.querySelector?.('#tp-set-screen');
-  if (!tab || tab.querySelector('[data-set="perfhud"]')) return null;
-  const row = doc.createElement('div');
-  row.className = 'set'; row.dataset.set = 'perfhud';
-  row.innerHTML = '<span class="k">performance stats</span><span class="v"><button class="opt" type="button" role="radio" data-ph="on" aria-checked="false">on</button><button class="opt" type="button" role="radio" data-ph="off" aria-checked="false">off</button></span>';
-  const after = tab.querySelector('[data-set="text"]');
-  if (after?.nextSibling) tab.insertBefore(row, after.nextSibling); else tab.appendChild(row);
-  const btns = [...row.querySelectorAll('[data-ph]')];
-  const paint = () => { const v = settings.on ? 'on' : 'off'; for (const b of btns) b.setAttribute('aria-checked', String(b.dataset.ph === v)); };
-  const click = (e) => { const b = e.target.closest?.('[data-ph]'); if (!b) return; e.stopPropagation(); settings.set(b.dataset.ph === 'on'); paint(); };
-  row.addEventListener('click', click);
-  const off = settings.listen?.(paint);   // the panel's × turns it off too
-  paint();
-  return { row, buttons: btns, paint, dispose() { off?.(); row.removeEventListener('click', click); row.remove(); } };
-}

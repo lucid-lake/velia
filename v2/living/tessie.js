@@ -144,7 +144,7 @@ export function createTessiePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     revengeCause() { return clockT - strikeAt < 6; },
     // the beds' level under the drone (1: as they are; REVENGE.dip at the drone's full)
     dip() { return Math.min(self.playDip, 1 - (1 - REVENGE.dip) * (revenge?.state.dip ?? 0)); },
-    setAudio(audio, settings = null) { if (!P.headless && audio) sound = createTessieSound({ audio, seed: P.seed, settings }); },   // settings: Setup's effects switch (the sound switch and M mute the master)
+    setAudio(audio) { if (!P.headless && audio) sound = createTessieSound({ audio, seed: P.seed }); },   // her synthesised sound on the page's effects bus
     eventLog, fx,
     async prime(view) {
       await load();

@@ -23,7 +23,7 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const DESK = { viewport: { width: 1280, height: 720 } };
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-const Q = 'mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&hm=0&chatter=0&music=0&tessie=0&birth=harbour&sailout=1';
+const Q = 'mode=sail&hour=13&seed=1&once=0&noload=1&fv=1&hm=0&chatter=0&music=0&tessie=0&birth=harbour&sailout=1&hand=1';
 const ENTRANCE = [12886.7, -568.1];
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });

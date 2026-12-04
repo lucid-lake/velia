@@ -75,7 +75,7 @@ the top bar's Music, Settings' music, the boat radio's marches on the fireworks 
 | the groove's swell | v1's boat engine fires `swell` after 8 s in the groove; `grooveSwell` (an open D chord, 8 s), once per 240 s, never over a piece | the engine in `recorded.js` now gets `audio: { groove }`, so the same event reaches the same scheduler |
 | the bar's Music | `src/musicControl.js` createBedMusic: Next song (a different piece now, 1.5 s fade), pause, the volume, the title in the bar | `music.player` to `createViewSwitch({ music })` |
 | Settings | sound (the master), music (the music bus 1.8), effects (the effects bus 0.6), M | `setMuted`, `setBus` on v2's context; the beds' own switches (bedsLive.js) as before; the birds' own context follows sound and M |
-| the boat radio | `src/fireworks/music.js` radioOn, Setup › Sound › radio (shows with `?fireworks=1`, as v1) | the fireworks' audio now joins the page's music bus through `createLateCore` (was its own context and a 0.9 music gain) |
+| the boat radio | `src/fireworks/music.js` radioOn, the radio is off on v2 (no row) | the fireworks' audio now joins the page's music bus through `createLateCore` (was its own context and a 0.9 music gain) |
 | the skipper's voice | `src/ui/skipperVoice.js`: each hint line spoken once, the music ducked −8 dB | on the music's voice bus, passed to the hint line (sail.js); Setup's row turns it off |
 | Cruise | `src/modes/chill/music.js` createMusic: the ten pieces as a seeded playlist, 4 s in, 6 s out, 6–18 s apart | `music.setMode('cruise')` (below) |
 
@@ -112,10 +112,9 @@ groove rules; nothing loads before the context, then the piece streams; the buse
 hand-over and back; the fireworks door; the shipped files) and `v2/tests/pages/setup.page.mjs` (ENTER at 20:30 streams a golden
 piece, the Music menu, Next song, pause, M).
 
-### Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; audio/shuffle.js, playlist.js, ui/musicRow.js)
+### Shuffle (owner, 2026-11-14: "Can we play songs randomly so users don't get bored?"; audio/shuffle.js, playlist.js)
 
-Setup › Sound › **music: shuffle | by time of day**, Shuffle by default, stored under its own key (`velia.musicPick.v1`: v1's
-settings store keeps only v1's keys; Regatta's level row does the same). By time of day is everything above, unchanged.
+The music **always shuffles** (2026-12-03: Setup has no Sound tab; `main.js` passes `pickStore: null`, so no stored pick is read). The beds' by-time-of-day scheduler stays for a race and as `music.setPick('time')`.
 
 | | Shuffle | By time of day (today's) |
 |---|---|---|
@@ -145,7 +144,7 @@ runs in a headless capture. **The fast clock:** `music.pace({ pieceS })` (a page
 
 **Tests:** `v2/tests/shuffle.test.mjs` (the deck covers all ten before a repeat, 300 seeds × 6 rounds; no song twice in a row across
 the reshuffle, 2000 seeds × 8 rounds; the weighting; each next card 5 s before the last one's end, measured on the engine; Next song; a race keeps v1's cues; Cruise's deck; the Setup row stored; a fixed seed's order) and
-`v2/tests/pages/shuffle.page.mjs` (three songs at the fast clock on the real page, their titles logged; Next song; the Sound tab's row).
+`v2/tests/pages/shuffle.page.mjs` (three songs at the fast clock on the real page, their titles logged; Next song).
 `setup.page.mjs` runs By time of day (the hour's entry piece).
 
 **Seams in src/ (v1's behaviour byte for byte, v1's tests and goldens unchanged):** `src/audio.js` exports `BUS_LEVELS` (createAudio's

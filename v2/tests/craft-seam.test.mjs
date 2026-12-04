@@ -29,7 +29,7 @@ const st = (p) => { const s = p.state; return [s.x, s.z, s.heading, s.u, s.v, s.
 
 function playerBoat() {
   const wind = { sample: (x, z, t) => { const v = steadyWind(6, 200)(x, z, t); return { vx: v.vx, vz: v.vz }; } };
-  const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind });
+  const B = createBoatSim({ crew: false, water: waterFor(() => 0), heightAt: () => -40, wind, flags: { hand: '1' } });
   const out = [];
   for (let i = 0; i < 600; i++) B.step(1 / 60, { steer: i < 300 ? 0.4 : -0.2, pull: 0 });
   out.push(st(B.phys));

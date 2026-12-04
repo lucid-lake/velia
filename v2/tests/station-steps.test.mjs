@@ -15,10 +15,10 @@ import { installDom, memStorage } from '../../tests/helpers/dom-helm.mjs';
 const DEG = Math.PI / 180;
 const steady = (ms, fromDeg) => ({ sample: (x, z, t) => { const v = steadyWind(ms, fromDeg)(x, z, t); return { vx: v.vx, vz: v.vz }; } });
 
-test('#30: N taps on a winch step move the main\'s sheet N × 2°, ▼ in and ▲ out (crew trim off)', () => {
+test('#30: N taps on a winch step move the main\'s sheet N × 2°, ▼ in and ▲ out (crew trim off, ?hand=1)', () => {
   const D = installDom({ width: 874, height: 402 });
   try {
-    const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(5, 200) });
+    const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(5, 200), flags: { hand: '1' } });
     assert.equal(B.assists.crewTrim, false, 'crew trim off: the hand holds the sheet');
     const st = createStation({ rig: null, state: () => B.state, coarse: true, once: false, storage: memStorage() });
     const frame = (dt = 1 / 60) => {

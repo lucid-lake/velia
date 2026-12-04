@@ -2,7 +2,7 @@
 // does: v1's loading screen (src/ui/loading.js; no reel), v1's home card and pages (src/ui/home.js, homePages.js), then Sail.
 // No staged first minute (owner, 2026-11-13: "in v2 we do not need that"; v1 keeps src/ui/firstVisit.js and firstStage.js): a
 // first visit gets the returning visit's door. No skill question either (owner, 2026-11-21: "remove the skill question"): a new
-// player starts as DEFAULT_PROFILE and changes it in Setup › Aids › your sailing (seedProfile; home.js runs with welcome: false).
+// player starts as DEFAULT_PROFILE and nothing on v2 changes it (seedProfile; home.js runs with welcome: false).
 // What differs is said here:
 //   frontGate({ flags, webdriver, resumeAt, now })  → bool: the home card waits for ENTER (v1's auto-install rule, as is)
 //   BOOT_STAGES                                      v2's boot steps → v1's loading stages (the bar's marks, the captions)
