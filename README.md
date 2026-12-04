@@ -45,8 +45,8 @@ Velia is a Lake Tahoe sim that runs in your browser: the real terrain, lake bed,
 
 <table>
 <tr>
-<td width="50%"><a href="docs/album/02-tessie-rising.jpg"><img src="docs/album/thumbs/02-tessie-rising.jpg" alt="Tessie rises out of the bay in Velia, water streaming off her neck, a sailboat ahead"></a></td>
-<td width="50%"><a href="docs/album/03-tessie-deep.jpg"><img src="docs/album/thumbs/03-tessie-deep.jpg" alt="Tessie swims under the surface in Velia, sun shafts in the blue water"></a></td>
+<td width="50%"><a href="docs/photobook/02-tessie-rising.jpg"><img src="docs/photobook/thumbs/02-tessie-rising.jpg" alt="Tessie rises out of the bay in Velia, water streaming off her neck, a sailboat ahead"></a></td>
+<td width="50%"><a href="docs/photobook/03-tessie-deep.jpg"><img src="docs/photobook/thumbs/03-tessie-deep.jpg" alt="Tessie swims under the surface in Velia, sun shafts in the blue water"></a></td>
 </tr>
 </table>
 
@@ -59,7 +59,7 @@ Lake Tahoe has a monster story. In Velia you can play it. Tessie is a creature m
 - **Tessie's Deep.** A Regatta race in her water. She hunts the fleet the whole race. Tack or bear away when she comes for you.
 - **The hunts.** Chart the Bay and Chart the Mouth: eight hidden corners each, found by sailing there. One of them is seeing Tessie.
 
-## Album
+## Photobook
 
 Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's first two are above.
 
@@ -143,7 +143,7 @@ git config core.hooksPath .githooks
 ## Credits and licence
 
 - **Code:** MIT ([`LICENSE`](LICENSE)), by Lucid Lake Studio.
-- **Album pictures** (`brand/stills/`, `docs/album/`): our own renders of the game, MIT. The Velia mark on the sails stays a trademark ([`NOTICE.md`](NOTICE.md)).
+- **Photobook pictures** (`brand/stills/`, `docs/photobook/`): our own renders of the game, MIT. The Velia mark on the sails stays a trademark ([`NOTICE.md`](NOTICE.md)).
 - **Third-party data, sounds, fonts and textures** keep their own licences: [`ATTRIBUTION.md`](ATTRIBUTION.md) lists each one, [`LICENSES/`](LICENSES/) holds the texts.
 - **Not covered by the MIT licence:** the AI-generated music (MusicAPI) and images (Gemini), and the Velia and Lucid Lake names and logos. They ship with the game; see [`NOTICE.md`](NOTICE.md).
 

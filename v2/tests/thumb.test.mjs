@@ -43,11 +43,10 @@ test('the throttle rail: ahead up, astern down, N a detent, the release on a not
 });
 
 // the coordinator's phone audit (2026-11-15, row 18): on the one-thumb controls the skipper names what is on screen, never the
-// wheel, the winches, the SAILS rocker or the lever they replace; the Keys card's finger sheet the same
-test('the skipper\'s touch lines and the finger sheet name the one-thumb controls', async () => {
+// wheel, the winches, the SAILS rocker or the lever they replace
+test('the skipper\'s touch lines name the one-thumb controls', async () => {
   const { createWords, PHRASES } = await import('../../src/ui/words.js');
   const { NOTES } = await import('../../src/ui/skipper.js');
-  const { THUMB_ROWS, V2_TOUCH_ROWS, keysPageHtml } = await import('../../src/ui/keysContent.js');
   const OLD = /\bwinch|\bwheel\b|helm strip|throttle|Tap Sails\b/i;
   const plain = (h) => h.replace(/<[^>]*>/g, '');
   const thumbW = createWords({ oneThumb: () => true, mode: 'both' }), sailorW = createWords({ oneThumb: () => true, mode: 'sailor' }), grid = createWords({ oneThumb: () => false });
@@ -61,7 +60,4 @@ test('the skipper\'s touch lines and the finger sheet name the one-thumb control
   assert.match(plain(grid.expand('§pull§', { touch: true })), /winch/, 'the cockpit and ?thumb=0 still say winch');
   assert.match(plain(thumbW.expand('§pull§', { mouse: true })), /pull the sails in/, 'a mouse never gets the thumb words');
   for (const [id, n] of Object.entries(NOTES)) if (n.touch && OLD.test(n.touch)) assert.ok(n.thumb && !OLD.test(n.thumb) && n.thumbSpeak, `note ${id}: a thumb line`);
-  for (const [a, b] of THUMB_ROWS) assert.ok(!OLD.test(`${a} ${b}`), `Keys › Touch row ${a}: ${b}`);
-  assert.ok(!V2_TOUCH_ROWS.some(([, b]) => /helm strip/.test(b)), 'v2 has no helm strip on any layout');
-  assert.match(keysPageHtml({ touch: true, rows: THUMB_ROWS }), /drag sideways low on the screen/);
 });

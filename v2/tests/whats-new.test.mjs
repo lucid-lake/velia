@@ -30,8 +30,8 @@ test('the v1 card (no news passed): v1\'s list and version only, none of v2\'s l
   assert.ok(page(html, 'news').includes(VERSION_LINE) && !page(html, 'news').includes(V2_NEWS.versionLine));
 });
 
-test('the v2 first paint (2026-11-17; 2026-11-18: Log reads Logbook, the panel adds Album): the row\'s buttons are Set sail Chart Logbook Album Keys Setup (2026-12-02: the go button names the pick from the first paint; the desktop panel shows Set sail SETUP KEYS ALBUM LOGBOOK, the phone CHART LOGBOOK ALBUM CONTROLS SETUP), the foot link is About, v1\'s page keeps ABOUT in the row and What\'s new in the foot', () => {
+test('the v2 first paint (2026-11-17; 2026-11-18: Log reads Logbook, the panel adds Photobook): the row\'s buttons are Set sail Chart Logbook Photobook Keys Setup (2026-12-02: the go button names the pick from the first paint; the desktop panel shows Set sail SETUP KEYS PHOTOBOOK LOGBOOK, the phone CHART LOGBOOK PHOTOBOOK CONTROLS SETUP), the foot link is About, v1\'s page keeps ABOUT in the row and What\'s new in the foot', () => {
   const words = (f) => { const h = readFileSync(new URL(f, import.meta.url), 'utf8'); return { row: [...h.match(/<nav class="lk-links"[^>]*>([\s\S]*?)<div class="lk-foot">/)[1].matchAll(/<button class="lk-link[^"]*"[^>]*>(?:<span class="pq">)?([^<]+)/g)].map((m) => m[1]), foot: h.match(/<button class="lk-news"[^>]*data-go="(\w+)"[^>]*><span class="t">([^<]+)</).slice(1) }; };
-  assert.deepEqual(words('../index.html'), { row: ['Set sail', 'Chart', 'Logbook', 'Album', 'Keys', 'Setup'], foot: ['about', 'About '] });
+  assert.deepEqual(words('../index.html'), { row: ['Set sail', 'Chart', 'Logbook', 'Photobook', 'Keys', 'Setup'], foot: ['about', 'About '] });
   assert.deepEqual(words('../../index.html'), { row: ['ENTER', 'Log', 'Keys', 'Setup', 'About'], foot: ['news', 'What’s new '] });
 });

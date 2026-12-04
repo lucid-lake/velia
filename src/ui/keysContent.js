@@ -75,22 +75,7 @@ export const TOUCH_ROWS = [
   ['Chart', 'tap the chart, top right'],
   ['Menu', 'tap ≡, top left'],
 ];
-// v2's finger sheets (front.js): sideways phones and tablets have no helm strip (the left half of the water is the tiller, v2/ui/touch.js);
-// an upright phone's one-thumb controls (v2/ui/thumb.js) name what is on screen: the steer zone low on the screen, the Auto
-// chip, the Tack / Gybe button, ⋯ and its drawer, the rail under motor
-export const V2_TOUCH_ROWS = [['Steer', 'drag the wheel, or drag on the left half of the water'], ...TOUCH_ROWS.slice(1)];
-export const THUMB_ROWS = [
-  ['Steer', 'drag sideways low on the screen'],
-  ['{tack|Tack}, {gybe|gybe}', 'tap the Tack or Gybe button'],
-  ['{trim|Trim}', 'Auto trims for you; drag low on the screen to take it: down pulls in, up eases'],
-  ['Motor', 'tap ⋯, Drive: Motor, then slide the rail'],
-  ['More', 'tap ⋯: sails, anchor, the chart and the rest'],   // no binoculars on a phone (owner 2026-11-15)
-  ['Look', 'two fingers to look, pinch to zoom'],
-];
-// (V2_TOUCH_ROWS shares TOUCH_ROWS' row arrays, so a setTouchRow reaches it too)
 const touchRows = (rows = TOUCH_ROWS) => rows.map(([a, b]) => `<div class="tr"><span class="kv">${a}</span><span class="ka">${b}</span></div>`).join('');
-// a page whose bar differs from v1's names its own places (v2's new top bar): setTouchRow('Chart', 'tap Menu on the top bar')
-export function setTouchRow(key, text) { const r = TOUCH_ROWS.find(([a]) => a === key); if (r) r[1] = text; }
 
 // The Keys page is a cheat card (owner, 2026-10-30: compact, no scroll), in tabs. Keys: the groups in two columns, one row =
 // caps | a plain verb (+ the sailing word, which glosses on hover); a plain note rides on the row's title; the wind and the
@@ -110,11 +95,7 @@ export const rowHtml = (r, seen = new Set()) => {
 const tab = (k, name, on, extra = '') => `<button class="tab${extra}" type="button" role="tab" id="tab-keys-${k}" aria-controls="tp-keys-${k}" aria-selected="${on}" data-tab="${k}">${name}</button>`;
 const panel = (k, body, on) => `<div class="tp" role="tabpanel" id="tp-keys-${k}" aria-labelledby="tab-keys-${k}" data-tp="${k}"${on ? '' : ' hidden'}>${body}</div>`;
 const two = (wide, narrow) => `<span class="lw">${wide}</span><span class="ln">${narrow}</span>`;
-// phone: the finger's Controls page alone (v2, owner 2026-11-15: "lots of desktop version info on the phone"): the touch rows,
-// no tabs, no cap, no pad line; v1's card keeps its Touch tab first (touch: true)
-export function keysPageHtml({ pro = false, touch = false, phone = false, rows = TOUCH_ROWS, proRows: proList = PRO.rows, table = null, cruise = false } = {}) {   // proRows: a page's own Pro rows (v1's card); table: a page's own key table (v2/ui/keyMap.js)
-  if (phone) return `<div class="kpage"><div class="hands phone" data-tp="touch">${touchRows(rows)}</div></div>`;
-  if (table) return tablePageHtml(table, { pro, cruise });
+export function keysPageHtml({ pro = false, touch = false, rows = TOUCH_ROWS, proRows: proList = PRO.rows } = {}) {   // proRows: a page's own Pro rows (v1's card)
   const byId = Object.fromEntries(GROUPS.map((g) => [g.id, g])), seen = new Set();
   const group = (id) => `<section class="ks"><h3 class="kh">${byId[id].title}</h3>${byId[id].rows.map((r) => rowHtml(r, seen)).join('')}</section>`;
   const cols = COLUMNS.map((c) => `<div class="kcol">${c.map(group).join('')}</div>`).join('');
@@ -135,27 +116,3 @@ const item = (r) => `${capsHtml(r.k)}<span class="label">${r.v}</span>${r.g ? `<
 const lines = (rows) => { const out = []; for (let i = 0; i < rows.length; i += 2) out.push(rows.slice(i, i + 2).map(item).join('<span class="dot">·</span>')); return out; };
 export const LIST_ROWS = GROUPS.flatMap((g) => lines(g.rows));
 export const PRO_ROWS = [...lines(PRO.rows), `<span class="label soft" style="margin-left:0">${PAD_LINE}</span>`];
-
-// A page's own key table (v2/ui/keyMap.js KEY_TABLE: { groups, columns, foot, pro, extra, hands }): the same card, tabs Keys
-// (a narrow window stacks its two columns) | each extra group (Cruise, lit while it sails) | Mouse, touch | Pro trim. A row's
-// alt keys (the arrows) and a plain note ride on its title; a term note shows quietly after the verb.
-const altNote = (r) => [r.alt ? `or ${r.alt.join(' ')}` : null, r.g && !isTerm(r.g) ? r.g : null].filter(Boolean).join('; ');
-const tRow = (r, seen) => {
-  const ess = seen && isEssential(r) && !seen.has(r.k.join(' ')) && (seen.add(r.k.join(' ')), true);
-  const note = altNote(r);
-  return `<div class="kr2" data-row="${r.id}"${note ? ` title="${plain(note)}"` : ''}>${ess ? filled(r.k) : capsHtml(r.k)}<span class="kv">${r.v}${isTerm(r.g) ? `<span class="kq"> · ${r.g}</span>` : ''}</span></div>`;
-};
-function tablePageHtml(T, { pro = false, cruise = false } = {}) {
-  const byId = Object.fromEntries(T.groups.map((g) => [g.id, g])), seen = new Set();
-  const group = (g, s) => `<section class="ks"><h3 class="kh">${g.title}</h3>${g.rows.map((r) => tRow(r, s)).join('')}</section>`;
-  const cols = T.columns.map((c) => `<div class="kcol">${c.map((id) => group(byId[id], seen)).join('')}</div>`).join('');
-  const foot = `<p class="kfoot">${T.foot.map((r) => `${(r.k[0] === 'Esc' || r.k[0] === 'H') ? filled(r.k) : capsHtml(r.k)}<span data-row="${r.id}"${altNote(r) ? ` title="${plain(altNote(r))}"` : ''}>${r.v}</span>`).join('')}</p>`;
-  const extra = (T.extra ?? []);
-  const all = [...T.groups.flatMap((g) => g.rows), ...(T.hands ?? []), ...extra.flatMap((g) => g.rows)];   // hands: the ways with no key (drag, wheel), on the Mouse, touch tab only
-  const hands = all.filter((r) => r.a).map((r) => `<div class="hr" data-row="${r.id}">${capsHtml(r.k)}<span class="kv">${r.v}</span><span class="ka">${r.a}</span></div>`).join('');
-  const proRows = T.pro.rows.map((r) => tRow(r)).join('');
-  const half = (g) => Math.ceil(g.rows.length / 2);
-  const extraPanel = (g) => `<div class="kcols">${[g.rows.slice(0, half(g)), g.rows.slice(half(g))].map((rs) => `<div class="kcol"><section class="ks">${rs.map((r) => tRow(r)).join('')}</section></div>`).join('')}</div>${g.note ? `<p class="kpad">${g.note}</p>` : ''}`;
-  return `<span class="tabs" role="tablist" aria-label="Keys">${tab('keys', 'Sail', true)}${extra.map((g) => tab(g.id, g.title, false, cruise && g.id === 'cruise' ? ' lit' : '')).join('')}${tab('hand', two('Mouse, touch', 'Touch'), false)}${tab('pro', two(T.pro.title, 'Pro'), false, pro ? ' lit' : '')}</span>`
-    + `<div class="kpage">${panel('keys', `<div class="kcols t2">${cols}</div>${foot}`, true)}${extra.map((g) => panel(g.id, extraPanel(g), false)).join('')}${panel('hand', `<div class="hands">${hands}</div>`, false)}${panel('pro', `<div class="kpro">${proRows}</div>`, false)}</div>`;
-}

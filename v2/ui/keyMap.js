@@ -1,109 +1,131 @@
-// v2's desktop keys in one table: every key the v2 page acts on, read from its handlers, so the Keys page (Menu › Keys,
-// front.js keysPageHtml) and the key legend say the same thing and say all of it. The LEAN set: a key stays only where a hand is
-// already on the keyboard and a trip to the mouse would lose the moment. The handlers: sim/controls.js (A/D ←/→ the helm, W/S ↑/↓
-// both sheets; Pro only: R/F the jib's own sheet, Q/E, Z/X, Shift+Z/X the trims), ui/keys.js (C, Space, P, 1–5), ui/seamanship.js
-// (I, + −, 0, J, Y, M), ui/captain.js (B), src/ui/calmHud.js (H: a tap folds the cockpit), src/ui/home.js (Esc), cruise/index.js
-// (Cruise's C, Shift+C, [ ], P); P is Photo in Sail too (ui/keys.js; src/sail/keys.js CRUISE_KEYMAP carries it).
-// Off the keyboard, on screen only: the jib's own sheet in basic (its winch), the chart (Menu on the top bar, the chart dial), L (the
-// logbook), O (VHF), sound, ` (the top bar's Cruise ⇄ Sail), the wind level (the Conditions sheet; 1–5 are Sail's points of sail),
-// K (REEF), WING (Pro); no key for the gennaker (the crew flies it; Pro's R/F trim it), none for a gybe alone (Space is the round key:
-// the tack upwind, the gybe downwind). The AUTO button has no key (ui/autopilot.js); a steering key takes the helm back from it.
-// A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyC' for a shifted one), v a short verb
-// (words.js markup glosses on hover), g a note on the row's title, a the mouse or touch way (the Mouse, touch tab).
-// modes: where it acts ('sail' covers Regatta: a race is Sail's page); pro: true only in Pro, false only without; act: the activity whose
-// own number keys the row is (engine/activities.js keys): 1–5 belong to an activity, never to the whole page, and T to the switch alone.
-import { PILOT_LABEL } from './pilotLabel.js';   // the autopilot button's name (NAV)
+// v2's keys and on-screen controls in one table: every key the v2 page acts on, read from its handlers, and the controls the Keys
+// page's picture points at. The Keys page (Menu › Keys, ui/keysPage.js), the cockpit's pills (ui/controlTips.js) and the tests read it,
+// so they say the same words. The LEAN set: a key stays only where a hand is already on the keyboard mid-manoeuvre. The handlers:
+// sim/controls.js (A/D ←/→ the helm, W/S ↑/↓ both sheets; Pro only: R/F the jib's own sheet, Q/E, Z/X, Shift+Z/X the trims),
+// ui/keys.js (C, Shift+C, Space, P, 1–5), ui/seamanship.js (I, + −, 0, J, Y, M), ui/captain.js (B), src/ui/home.js (Esc),
+// engine/activitySwitch.js (T), cruise/index.js (Cruise's C, Shift+C, [ ], P). H still folds the cockpit (src/ui/calmHud.js) but is
+// not listed: it becomes the help key.
+// Off the keyboard, on the picture only: the round key, NAV, the winches, the switch panel and the throttle (KEY_SCREEN); a phone's
+// flat controls (KEY_FLAT); the double-click mark (KEY_MARK). Obvious ways (drag to look, the wheel to zoom, the top bar) are not listed.
+// A row: k the caps shown, codes the KeyboardEvent codes it stands for ('Shift+KeyC' for a shifted one), alt more caps for the row's
+// title (the arrows), v a short verb (plain words; only the Pro trims carry words.js glossary markup), g a plain note on the row's title.
+// modes: where it acts ('sail' covers Regatta); pro: true only in Pro; act: the activity whose own number keys the row is
+// (engine/activities.js keys): 1–5 belong to an activity, never to the whole page, and T to the switch alone.
+import { KEY_PAN } from './chart/edgePan.js';
+import { PILOT_LABEL as NAV } from './pilotLabel.js';   // the autopilot button's name
 
 const SR = ['sail'], ALL = ['sail', 'cruise'];
+// the cameras C steps through, by mode (the view row's title)
+const CAMERAS = Object.freeze({ sail: ['Chase', 'Helm', 'Action'], cruise: ['Auto', 'Cinematic', 'Chase', 'Helm', 'Action'] });
 const KEY_GROUPS = [
   { id: 'helm', title: 'Helm', rows: [
-    { id: 'steer', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], alt: ['←', '→'], v: 'steer', g: `a hand on the helm lets ${PILOT_LABEL} go`, a: 'drag or scroll the wheel', modes: SR },
-    { id: 'tack', k: ['Space'], codes: ['Space'], v: 'tack or gybe', g: 'the round key: the whole manoeuvre for you by her point of sail, Tack upwind, Gybe downwind (nothing on a beam reach); Free out of irons, Refloat aground; again cancels', a: 'the round key on the wheel\'s hub', modes: SR },
-    { id: 'points', k: ['1–5'], codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], v: 'point of sail', g: '1 close-hauled, 2 beam reach, 3 broad reach, 4 heave to, 5 hold this wind angle; on the tack she is on, following the shifts; a hand on the helm takes over', modes: SR, act: 'sail' },
-    { id: 'auto', k: ['click'], codes: [], v: PILOT_LABEL, g: 'the crescent beside the round key holds her course, or sails to a mark set; no key', a: `the ${PILOT_LABEL} crescent`, modes: SR },
+    { id: 'steer', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], alt: ['←', '→'], v: 'steer', g: `a hand on the helm lets ${NAV} go`, modes: SR },
+    { id: 'tack', k: ['Space'], codes: ['Space'], v: 'tack or gybe', g: 'the round key: Tack upwind, Gybe downwind; Free out of irons, Refloat aground; again cancels', modes: SR },
+    { id: 'points', k: ['1–5'], codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], v: 'point of sail',
+      g: '1 close-hauled, 2 beam reach, 3 broad reach, 4 heave to, 5 hold this wind angle', modes: SR, act: 'sail' },
   ] },
   { id: 'sails', title: 'Sails', rows: [
-    { id: 'sheets', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], alt: ['↑', '↓'], v: 'both sails in, out', g: 'trim: both sheets together', a: 'drag a {winch}', modes: SR },
+    { id: 'sheets', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], alt: ['↑', '↓'], v: 'both sails in, out', g: 'both sheets together', modes: SR },
     { id: 'furl', k: ['Y'], codes: ['KeyY'], v: 'sails up, down', modes: SR },
   ] },
-  { id: 'engine', title: 'Engine, anchor, moor', rows: [
+  // Pro (Setup › Sail › Pro, or the PRO lever): always shown, so a player sees what Pro adds; the header's PRO tag lights while it is on
+  { id: 'pro', title: 'Pro trim', pro: true, note: 'Pro on: Setup › Sail › Pro, or the PRO lever', rows: [
+    { id: 'jib', k: ['R', 'F'], codes: ['KeyR', 'KeyF'], v: 'jib or gennaker in, out',
+      g: 'Pro only: the jib alone, or the gennaker while it flies. Hold F 1 s at the jib\'s full ease to hoist the gennaker; hold R 1 s at its full trim to douse it', modes: SR, pro: true },
+    { id: 'trav', k: ['Q', 'E'], codes: ['KeyQ', 'KeyE'], v: '{traveller} down, up', modes: SR, pro: true },
+    { id: 'twist', k: ['Z', 'X'], codes: ['KeyZ', 'KeyX'], v: '{twist} open, closed', modes: SR, pro: true },
+    { id: 'backstay', k: ['⇧Z', '⇧X'], codes: ['Shift+KeyZ', 'Shift+KeyX'], v: '{backstay} ease, on', modes: SR, pro: true },
+  ] },
+  { id: 'engine', title: 'Engine, moor', rows: [
     { id: 'engine', k: ['I'], codes: ['KeyI'], v: 'engine on, off', modes: SR },
-    { id: 'throttle', k: ['+', '−'], codes: ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'], v: 'ahead, {astern|astern|back}', g: 'held: a notch every 0.3 s; out of neutral it starts the engine', a: 'the throttle lever', modes: SR },
+    { id: 'throttle', k: ['+', '−'], codes: ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'], v: 'ahead, astern', g: 'held: a notch every 0.3 s; out of neutral it starts the engine', modes: SR },
     { id: 'neutral', k: ['0'], codes: ['Digit0'], v: 'neutral', modes: SR },
-    { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: '{anchor} down, up', g: 'at any speed: the crew looks at the bottom; a good spot, they stop her and let go; too deep or no room, the skipper says where', modes: SR },
-    { id: 'moor', k: ['M'], codes: ['KeyM'], v: 'moor, let go', g: 'at any speed: the crew looks round; a free ball in sight within about 60 m or a pier near, they slow her, bring her in and make her fast; farther, the skipper names the nearest ball; a hand on the helm or the lever stops them; moored, again lets go', a: 'the MOOR switch; a phone\'s MOOR button', modes: SR },
+    { id: 'anchor', k: ['J'], codes: ['KeyJ'], v: 'anchor down, up',
+      g: 'at any speed: the crew sounds the bottom; a good spot, they stop her and let go; too deep or no room, the skipper says where', modes: SR },
+    { id: 'moor', k: ['M'], codes: ['KeyM'], v: 'moor or let go',
+      g: 'at any speed: a free mooring ball within about 60 m or a pier near, the crew slows her, brings her in and makes her fast; farther, the skipper names the nearest ball; a hand on the helm or the lever stops them', modes: SR },
   ] },
   { id: 'view', title: 'View', rows: [
-    { id: 'view', k: ['C'], codes: ['KeyC'], v: 'next camera', g: 'Chase, {helm|Helm|wheel}, Action in turn', a: 'the camera on the top bar', modes: SR },
-    { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG; a phone has no Photo', a: 'Photo on the top bar, after Full', modes: SR },
-    { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there, a right-click removes the mark', a: 'drag aims, pinch zooms, tap sails there', modes: ALL },
-    { id: 'fold', k: ['H'], codes: ['KeyH'], v: 'cockpit down, up', g: 'a tap', modes: SR },
+    { id: 'view', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', cams: CAMERAS, modes: ALL },
+    { id: 'photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG', modes: ALL, feature: 'photo' },
+    { id: 'bino', k: ['B'], codes: ['KeyB'], v: 'binoculars', g: 'up, and again down; the mouse aims, scroll zooms, a click sails there', modes: ALL },
+  ] },
+  // Cruise (the autopilot sails): its own two keys; the header's note says how to take the helm back
+  { id: 'cruise', title: 'Cruise', note: 'any boat key takes the helm back', rows: [
+    { id: 'c-play', k: ['['], codes: ['BracketLeft'], v: 'music pause, play', modes: ['cruise'] },
+    { id: 'c-next', k: [']'], codes: ['BracketRight'], v: 'next piece', modes: ['cruise'] },
   ] },
 ];
-// the foot of the Keys tab: the menu
+// the two columns of the Sail tab
+const KEY_COLUMNS = Object.freeze([['helm', 'sails', 'pro'], ['engine', 'view', 'cruise']]);
+// the foot of both key tabs: the menu, then the activity switch where more than one activity is offered
 const KEY_FOOT = [
-  { id: 'menu', k: ['Esc'], codes: ['Escape'], v: 'menu and chart, as you left it; in the menu, back to the lake', g: 'first it closes whatever is open on top; the menu and the chart are one screen (on the map W A S D and the arrows move it)', a: 'Menu on the top bar, or the chart dial', modes: ALL },
+  { id: 'menu', k: ['Esc'], codes: ['Escape'], v: 'menu', g: 'first it closes whatever is open on top; the menu and the chart are one screen', modes: ALL },
 ];
-// Pro (Setup › Sail › Pro, or the PRO button): the trims the crew keeps in basic, and the jib's own sheet (basic: its winch)
-export const KEY_PRO = { id: 'pro', title: 'Pro trim', rows: [
-  { id: 'jib', k: ['R', 'F'], codes: ['KeyR', 'KeyF'], v: '{jib} or {gennaker} in, out', g: 'Pro only: the jib alone, or the gennaker while it flies. Hold F 1 s at the jib\'s full ease (wind behind 80°) to hoist the gennaker; hold R 1 s at its full trim to douse it. In basic the jib\'s own winch; the jib lead is the PRO panel\'s slider', modes: SR, pro: true },
-  { id: 'trav', k: ['Q', 'E'], codes: ['KeyQ', 'KeyE'], v: '{traveller} down, up', modes: SR, pro: true },
-  { id: 'twist', k: ['Z', 'X'], codes: ['KeyZ', 'KeyX'], v: '{twist} open, closed', modes: SR, pro: true },
-  { id: 'backstay', k: ['⇧Z', '⇧X'], codes: ['Shift+KeyZ', 'Shift+KeyX'], v: '{backstay} ease, on', modes: SR, pro: true },
+// the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it
+export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'activity',
+  g: 'a tap: back and forth between Sail and Tessie; hold T: the activity wheel', modes: ['sail', 'cruise', 'tessie'] };
+// the map's own keys (ui/chart/edgePan.js KEY_PAN; ui/chart/liveChart.js + −) and the book's (ui/book.js BOOK_KEYS): the foot's quiet line
+export const BOOK_KEYS = Object.freeze({ KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' });   // W A S D are the book's arrows
+const KEY_MAP = { id: 'map', title: 'On the map', rows: [
+  { id: 'map-move', k: ['W', 'A', 'S', 'D'], codes: Object.keys(KEY_PAN), v: 'move', modes: ['map'] },
+  { id: 'map-zoom', k: ['+', '−'], codes: ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'], v: 'zoom', modes: ['map'] },
 ] };
-// Cruise (the autopilot sails): its own keys; a boat key (steer, sheets, trims, engine, anchor, sails) takes the helm back
-const KEY_CRUISE = { id: 'cruise', title: 'Cruise', note: 'B binoculars and Esc work here too.', rows: [
-  { id: 'c-helm', k: ['A', 'D'], codes: [], v: 'take the helm', g: 'any boat key does: W S, I, J, Y …', modes: ['cruise'] },
-  { id: 'c-cam', k: ['C', '⇧C'], codes: ['KeyC', 'Shift+KeyC'], v: 'next, last camera', g: 'Auto, Cinematic, Chase, Helm, Action in turn', modes: ['cruise'] },
-  { id: 'c-photo', k: ['P'], codes: ['KeyP'], v: 'photo', g: 'a clean frame, no buttons, saved as a PNG', a: 'Photo on the top bar, after Full', modes: ALL.filter((m) => !SR.includes(m)) },
-  { id: 'c-next', k: [']'], codes: ['BracketRight'], v: 'next piece', modes: ['cruise'] },
-  { id: 'c-play', k: ['['], codes: ['BracketLeft'], v: 'music pause, play', modes: ['cruise'] },
-  { id: 'c-back', k: ['click'], codes: [], v: 'take the helm', a: 'tap Sail on the top bar', modes: ['cruise'] },
+const bookCodes = (dir) => Object.entries(BOOK_KEYS).filter(([, a]) => dir.test(a)).flatMap(([k, a]) => [k, a]);
+const KEY_BOOK = { id: 'book', title: 'In a book', rows: [
+  { id: 'book-page', k: ['A', 'D'], codes: bookCodes(/Left|Right/), v: 'turn the page', modes: ['book'] },
+  { id: 'book-tab', k: ['W', 'S'], codes: bookCodes(/Up|Down/), v: 'change tab', modes: ['book'] },
 ] };
-// the hands' own ways (no key): on the Mouse, touch tab only. First the mouse, plain (the water, the chart), then what the
-// audit moved off the keyboard, each with the control it keeps
-export const KEY_HANDS = [
-  { id: 'look', k: ['drag'], codes: [], v: 'look around', a: 'two fingers', modes: ALL },
-  { id: 'zoom', k: ['wheel'], codes: [], v: 'zoom', a: 'pinch', modes: ALL },
-  { id: 'mark', k: ['2×click'], codes: [], v: 'set the mark', g: `on the water or the chart; then click ${PILOT_LABEL} to sail there; on the mark: clear it`, a: `double-tap; then tap ${PILOT_LABEL}`, modes: SR },
-  { id: 'jib-hand', k: ['drag'], codes: [], v: '{jib} alone in, out', a: 'the jib\'s own winch', modes: SR },
-  { id: 'reef-hand', k: ['click'], codes: [], v: '{reef}', a: 'the REEF switch: A · 0 · 1 · 2', modes: SR },
-  { id: 'wind-hand', k: ['click'], codes: [], v: 'wind level 1 to 4', a: 'Conditions on the top bar', modes: SR },
-  { id: 'moor-hand', k: ['click'], codes: [], v: 'moor: ball or pier', a: 'the MOOR switch (down: moor, up: let go); a phone\'s MOOR button', modes: SR },
-  { id: 'log-hand', k: ['click'], codes: [], v: 'logbook', a: 'Menu › Logbook', modes: ALL },
-  { id: 'sound-hand', k: ['click'], codes: [], v: 'sound on, off', a: 'Conditions › Sound', modes: ALL },
-  { id: 'cruise-hand', k: ['click'], codes: [], v: 'Cruise ⇄ Sail', a: 'Cruise ⇄ on the top bar', modes: ALL },
-];
-// the phone's Controls page (Help › Controls on the flat controls, v2/ui/flat.js; a finger, no keys): what is on its screen, never a
-// wheel, a winch or a lever (fix 2026-11-18: it still read the cockpit's "drag the wheel", "drag a winch"). [what, how]
-export const FLAT_ROWS = [
-  ['Steer', 'drag the left ring'],
-  ['{tack|Tack}, {gybe|gybe}', 'tap the bottom-right corner'],
-  ['{trim|Trim}', 'drag the right ring: In or Ease'],
-  [PILOT_LABEL, 'tap the bottom-left corner'],
-  ['More', 'tap ⋯: sails, engine, anchor, Pro'],
-  ['Moor', 'tap MOOR: the crew picks up a ball nearby, or names the nearest'],
-  ['Look', 'drag the water; pinch to zoom'],
-  ['Cruise', 'tap Cruise ⇄ on the top bar'],
-  ['Menu, chart', 'tap Menu, top left: the chart is the menu'],
-];
-// Play as Tessie (living/tessiePlayer.js TESSIE_KEYS; the UI audit, owner 2026-11-21): her own tab, only where feature('playTessie') is on
-// (front.js keyTable); the boat's keys do nothing while you are her. T is the activity switch's (KEY_SWITCH), not hers. The words are her legend's (ui/tessieHud.js LEGEND).
-export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', note: 'Drag to look. Esc opens the menu.', rows: [
-  { id: 't-swim', k: ['WASD'], codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], alt: ['↑', '↓', '←', '→'], v: 'swim', g: 'about the camera: W away from it', modes: ['tessie'] },
+// Play as Tessie (living/tessiePlayer.js TESSIE_KEYS): her own tab, only where feature('playTessie') is on; the boat's keys do
+// nothing while you are her. T is the activity switch's, not hers. book: the line under her keys (her Book's tabs, ui/tessieLog.js)
+export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open her Book: bounty, Boats, Skills.', rows: [
+  { id: 't-swim', k: ['W', 'A', 'S', 'D'], codes: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], alt: ['↑', '↓', '←', '→'], v: 'swim',
+    g: 'about the camera: W away from it', modes: ['tessie'] },
   { id: 't-dash', k: ['1', '⇧'], codes: ['Digit1', 'ShiftLeft', 'ShiftRight'], v: 'dash', g: 'a burst of speed, then a cooldown', modes: ['tessie'], act: 'tessie' },
-  { id: 't-bite', k: ['Space', 'click'], codes: ['Space'], v: 'bite', g: 'Space, or a left click on the water', modes: ['tessie'] },   // no F (owner, 2026-11-24)
+  { id: 't-bite', k: ['Space', 'click'], codes: ['Space'], v: 'bite', g: 'Space, or a left click on the water', modes: ['tessie'] },
   { id: 't-updown', k: ['E', 'Q'], codes: ['KeyE', 'KeyQ'], v: 'up, down', g: 'held', modes: ['tessie'] },
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
 ] };
-// the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it. Listed where more than one
-// activity is offered (keyTable({ tessie }))
-export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'switch activity', g: 'a tap: back and forth between the last two (Sail, Tessie); hold T: the activity wheel, point at one and let go, or press its number (1 Sail, 2 Tessie); Esc cancels', modes: ['sail', 'cruise', 'tessie'] };
-const KEY_COLUMNS = [['helm', 'sails', 'view'], ['engine']];
-export const KEY_TABLE = { groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: KEY_FOOT, pro: KEY_PRO, extra: [KEY_CRUISE], hands: KEY_HANDS };
-// the Keys page's table for this device: Tessie's tab only where she is playable (src/core/features.js playTessie)
-const KEY_ACTIVITY = { id: 'activity', title: 'Activity', rows: [KEY_SWITCH] };   // under the engine's group, in the second column's free room
-export const keyTable = ({ tessie = false } = {}) => (tessie ? { ...KEY_TABLE, groups: [...KEY_TABLE.groups, KEY_ACTIVITY], columns: [KEY_COLUMNS[0], [...KEY_COLUMNS[1], KEY_ACTIVITY.id]], extra: [...KEY_TABLE.extra, KEY_TESSIE] } : KEY_TABLE);
-export const KEY_ROWS = [...KEY_GROUPS.flatMap((g) => g.rows), ...KEY_FOOT, ...KEY_PRO.rows, ...KEY_CRUISE.rows, ...KEY_HANDS];
+
+// The picture (Keys › On screen): the desktop and tablet cockpit's five numbered controls. tip: the CONTROL_TIPS rows whose elements
+// the dot marks (one box round them all), or sel: a selector of its own (the winches carry no pill); side: where the dot stands off
+// the box (l left, r right, t above), so it never covers the control or a neighbour's dot; key: the key row whose caps a keyboard
+// hand also sees; mouse / touch: the one line under the name for that hand.
+export const KEY_SCREEN = Object.freeze([
+  { n: 1, id: 'assist', side: 'l', tip: ['assist'], name: 'Round key', key: 'tack',
+    mouse: 'Says what it will do: Tack, Gybe, Free, Refloat. Click it.', touch: 'Says what it will do: Tack, Gybe, Free, Refloat. Tap it.' },
+  { n: 2, id: 'nav', side: 'r', tip: ['nav'], name: NAV, key: null, mouse: 'Holds her course, or sails to your mark.', touch: 'Holds her course, or sails to your mark.' },
+  { n: 3, id: 'winch', side: 'r', at: 0.72, sel: '.lk-helm .pad.winch[data-w=main]', name: 'Winches', key: 'sheets',
+    mouse: 'Drag down to pull in, up to ease. The jib\'s own winch trims the jib alone.', touch: 'Drag down to pull in, up to ease. The jib\'s own winch trims the jib alone.' },
+  { n: 4, id: 'switches', side: 'r', gap: 10, tip: ['sails', 'moorSwitch', 'anchor', 'reef'], name: 'Switches', key: null, mouse: 'SAILS · MOOR · ANCHOR · REEF. Flip one to act.',
+    touch: 'SAILS · MOOR · ANCHOR · REEF. Flip one to act.' },
+  { n: 5, id: 'lever', side: 'l', tip: ['throttle'], name: 'Throttle', key: 'throttle', also: ['engine'],
+    mouse: 'Push or pull. The button starts the engine.', touch: 'Slide it. The button starts the engine.' },
+]);
+// a phone's flat controls (ui/flat.js FLAT_TARGETS): four numbered controls, a finger only
+export const KEY_FLAT = Object.freeze([
+  { n: 1, id: 'flat-tack', side: 'r', tip: ['tack'], name: 'Round key', touch: 'Tack, Gybe, Free, Refloat. Tap it.' },
+  { n: 2, id: 'flat-auto', side: 'l', tip: ['auto'], name: NAV, touch: 'Holds her course, or sails to your mark.' },
+  { n: 3, id: 'flat-steer', side: 'r', tip: ['steer'], name: 'Steer ring', touch: 'Drag round the corner.' },
+  { n: 4, id: 'flat-sheet', side: 'l', tip: ['sheet'], name: 'Sheet ring', touch: 'Drag up to pull in, down to ease. Under engine it is the throttle.' },
+]);
+// the double-click inset's caption, by hand
+export const KEY_MARK = Object.freeze({ mouse: `Double-click the water or the chart: a mark. ${NAV} sails there.`, touch: `Double-tap the water or the chart: a mark. ${NAV} sails there.` });
+// the filled caps: the first keys a new sailor learns
+export const ESSENTIAL_IDS = Object.freeze(['steer', 'sheets', 'tack', 'menu']);
+
+// the Keys page's table for this device: the activity switch and Tessie's tab only where she is playable (src/core/features.js playTessie)
+export const keyTable = ({ tessie = false } = {}) => ({ groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: tessie ? [...KEY_FOOT, KEY_SWITCH] : KEY_FOOT,
+  quiet: [KEY_MAP, KEY_BOOK], tessie: tessie ? KEY_TESSIE : null });
+// every key the boat's page binds, as listed (the keys-help test holds it to the handlers)
+export const KEY_ROWS = [...KEY_GROUPS.flatMap((g) => g.rows), ...KEY_FOOT];
 // every row any table can show (the reserved-key test reads it)
-export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows];
+export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows, ...KEY_MAP.rows, ...KEY_BOOK.rows];
+// one lookup over every key row and every picture callout; an unknown id throws (a stale reader)
+const BY_ID = new Map();
+for (const r of [...ALL_KEY_ROWS, ...KEY_SCREEN, ...KEY_FLAT]) { if (BY_ID.has(r.id)) throw new Error(`keyMap: '${r.id}' twice`); BY_ID.set(r.id, r); }
+export function rowById(id) {
+  const r = BY_ID.get(id);
+  if (!r) throw new Error(`keyMap: no row '${id}'`);
+  return r;
+}

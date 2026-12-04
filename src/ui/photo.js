@@ -18,7 +18,7 @@ export function photoName(place, hourOfDay) {
   return `velia-${slug ? `${slug}-` : ''}${String(hh).padStart(2, '0')}-${String(mm).padStart(2, '0')}.png`;
 }
 
-// The save, shared with the Album's wallpaper buttons (v2/ui/album.js): the share sheet first when asked and the device can share this file,
+// The save, shared with the Photobook's wallpaper buttons (v2/ui/photobook.js): the share sheet first when asked and the device can share this file,
 // else a download through a link. The blob must be in hand (Safari wants share() inside the tap's user activation).
 // → { how: 'share' | 'download' }; a dismissed share sheet counts as shared (the player chose to cancel).
 export async function saveFile(blob, name, { share = false, doc = globalThis.document, nav = globalThis.navigator } = {}) {

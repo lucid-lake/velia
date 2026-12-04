@@ -6,8 +6,8 @@ import { createTipQueue, TESSIE_KEYS } from '../living/tessiePlayer.js';
 import { LINES } from '../sim/tessiePlay.js';
 import { createLeanSkipper, classOf, LEAN, TIP } from '../ui/leanSkipper.js';
 import { createPhoneQuiet } from '../../src/ui/phoneQuiet.js';
-import { keyTable, KEY_TABLE, KEY_TESSIE } from '../ui/keyMap.js';
-import { keysPageHtml } from '../../src/ui/keysContent.js';
+import { keyTable, KEY_TESSIE } from '../ui/keyMap.js';
+import { keysPageHtml } from '../ui/keysPage.js';
 import { ADVICE } from '../ui/loadWords.js';
 
 test('the top bar\'s activity button: the current activity\'s mark and name with the wheel glyph (it replaced Halcyon | Tessie)', async () => {
@@ -72,17 +72,17 @@ test('no status lines and whole short sentences: "Got them!" and "Next time…" 
 });
 
 test('the Keys page: a Tessie tab only where she is playable; every key she acts on is on it, T included', () => {
-  assert.equal(keyTable({ tessie: false }), KEY_TABLE);
-  assert.doesNotMatch(keysPageHtml({ table: keyTable({ tessie: false }) }), /data-tab="tessie"/);
-  const html = keysPageHtml({ table: keyTable({ tessie: true }) });
+  assert.equal(keyTable({ tessie: false }).tessie, null);
+  assert.doesNotMatch(keysPageHtml({ tessie: false }), /data-tab="tessie"/);
+  const html = keysPageHtml({ tessie: true });
   assert.match(html, /data-tab="tessie"[^>]*>Tessie</);
   for (const r of KEY_TESSIE.rows) assert.match(html, new RegExp(`data-row="${r.id}"`), r.id);
   const listed = new Set(KEY_TESSIE.rows.flatMap((r) => r.codes));
   assert.deepEqual([...TESSIE_KEYS].filter((c) => !listed.has(c)).sort(), [], 'every key of hers listed');
   assert.deepEqual([...listed].filter((c) => !TESSIE_KEYS.has(c)).sort(), [], 'every listed key acts');
   assert.ok(!KEY_TESSIE.rows.some((r) => r.codes.includes('KeyT')), 'T is not hers: the activity switch\'s');
-  assert.match(html, /data-row="switch"/, 'T, the activity switch, on the Sail tab where she is playable');
-  assert.doesNotMatch(keysPageHtml({ table: keyTable({ tessie: false }) }), /data-row="switch"/, 'one activity: no T');
+  assert.match(html, /data-row="switch"/, 'T, the activity switch, in the foot where she is playable');
+  assert.doesNotMatch(keysPageHtml({ tessie: false }), /data-row="switch"/, 'one activity: no T');
 });
 
 test('the phone\'s load advice is two short sentences', () => {

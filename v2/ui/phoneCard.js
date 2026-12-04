@@ -4,7 +4,7 @@
 //                     under them says the place and why (tap, no hover); the voyage line over it
 //   right, the thumb  the modes stacked in the right thumb's reach: Cruise and Regatta, and Sail, the filled one, in the bottom corner;
 //                     pills sized to their words (46 px, Sail 52 px; owner, 2026-11-19: "the 3 big buttons on the right side are too big")
-//   the ⋯ menu        Chart, Log, Album, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
+//   the ⋯ menu        Chart, Log, Photobook, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
 //   the edges         safe areas at both sides (a notch), nothing under 44 px, the text 15 px and up
 // First visit: one tap (Sail). Pick a place: two taps (a pin, Sail). In play: a pin (shows it), "Sail from here" (moves her).
 // The desktop card and the loading shell are untouched: every rule is under :root[data-f-phone-card=on].
@@ -87,7 +87,7 @@ ${P} .lk-card .lk-pmore{top:10px;right:16px;width:44px;height:44px;background:va
 ${P}[data-state=menu] .lk-card .lk-pmore{right:68px}
 ${P}[data-state=menu]:not([data-pg]) .lk-card .lk-x{top:10px;right:16px;width:44px;height:44px}
 ${P} .lk-card .lk-links .lk-go{display:none!important}
-${P} .lk-card .lk-links .lk-link.lk-alb{display:inline-flex!important}   /* Album, after Logbook in the ⋯ list */
+${P} .lk-card .lk-links .lk-link.lk-pb{display:inline-flex!important}   /* Photobook, after Logbook in the ⋯ list */
 ${P} .lk-card .lk-sup .lk-cup{display:none!important}
 ${P} .lk-card .lk-sup::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--brass);margin-right:8px}
 ${P} .lk-card .lk-news .t i{display:none!important}

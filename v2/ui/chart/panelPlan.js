@@ -122,13 +122,13 @@ ${F} .lk-sup:focus-visible,${F} .lk-gh:focus-visible,${F} .lk-ver:focus-visible,
 html[data-hand=touch] ${F} .lk-sup,html[data-hand=touch] ${F} .lk-gh,html[data-hand=touch] ${F} .lk-ver,html[data-hand=touch] ${F} .lk-news{min-height:44px}
 ${P} .lk-links{grid-template-columns:repeat(4,max-content)!important;justify-content:space-between!important;column-gap:0!important;padding:16px 1.5em 1em!important;grid-template-rows:auto auto 1fr!important}
 ${P} .lk-card .lk-links .lk-link[data-go=chart]{display:none!important}
-${P} .lk-card .lk-links .lk-link.lk-alb{display:inline-flex!important}
+${P} .lk-card .lk-links .lk-link.lk-pb{display:inline-flex!important}
 ${P} .lk-card .lk-links .lk-link[data-go=settings]{order:1}
 ${P} .lk-card .lk-links .lk-link[data-go=settings]::before{content:none!important}
 ${P} .lk-card .lk-links .lk-link[data-go=keys]{order:2}
-${P} .lk-card .lk-links .lk-link.lk-alb{order:3}
+${P} .lk-card .lk-links .lk-link.lk-pb{order:3}
 ${P} .lk-card .lk-links .lk-link[data-go=logbook]{order:4}
-${P} .lk-card .lk-links .lk-link[data-go=logbook]::before,${P} .lk-card .lk-links .lk-link[data-go=keys]::before,${P} .lk-card .lk-links .lk-link.lk-alb::before{content:''!important}
+${P} .lk-card .lk-links .lk-link[data-go=logbook]::before,${P} .lk-card .lk-links .lk-link[data-go=keys]::before,${P} .lk-card .lk-links .lk-link.lk-pb::before{content:''!important}
 ${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:15px!important;letter-spacing:.05em!important;padding-left:0!important;padding-right:0!important;white-space:nowrap;min-height:40px!important;height:40px!important}
 ${P} .lk-card .lk-links .lk-link:not(.lk-go)::before{left:calc(var(--xg,18px) / -2)!important}
 html[data-hand=touch] ${P} .lk-card .lk-links .lk-link:not(.lk-go){min-height:44px!important;height:44px!important}
@@ -189,7 +189,7 @@ ${P} .lk-hero .hs2{display:block;margin:0;font-size:calc(var(--lk-panel) * .039)
   background:var(--lk-glass-dense);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 8px 28px rgb(var(--lk-shade) / .45);
   color:var(--lk-ink);pointer-events:auto;font:400 15px/1 var(--lk-ui);animation:lk-condin .24s cubic-bezier(.2,0,0,1) both}
 #lk-load .lk-cond[hidden]{display:none}
-#lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Album, About): the map is its backdrop; its fact line sat over the wide pages' edge and the scale (2026-12-02) */
+#lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Photobook, About): the map is its backdrop; its fact line sat over the wide pages' edge and the scale (2026-12-02) */
 @keyframes lk-condin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #lk-load .lk-cond .seg{display:flex;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;overflow:hidden}
 #lk-load .lk-cond .seg button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 4px;cursor:pointer;font:400 15px/1 var(--lk-ui);color:var(--lk-ink);white-space:nowrap}
@@ -237,7 +237,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   }
   const R = (id) => led.querySelector(`[data-lr=${id}]`);
   // the DOM in the drawn order (2026-12-02), so Tab and the arrows walk what the eye reads: the activity row, the sub-mode pill (Just sail
-  // first), the start, the conditions; the links row Setup · Keys · Album · Logbook. dispose() puts the shared shell's order back.
+  // first), the start, the conditions; the links row Setup · Keys · Photobook · Logbook. dispose() puts the shared shell's order back.
   const order0 = [];
   const moveTo = (el, parent, before = null) => { if (!el || !parent) return; order0.push([el, el.parentNode, el.nextSibling]); parent.insertBefore(el, before); };
   if (pill) moveTo(pill, led, R('place'));
@@ -253,7 +253,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const tcap = pill ? doc.createElement('p') : null;
   if (tcap) { tcap.className = 'tcap'; tcap.textContent = TESSIE_CAPTION; pill.appendChild(tcap); }
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
-    for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-alb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Album, Logbook
+    for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
   // the side plate: one element, rebuilt for the row that opens it (waters · boat · start · conditions)
   const pl = doc.createElement('div'); pl.className = 'lk-cond'; pl.id = 'lk-cond'; pl.hidden = true; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Conditions');

@@ -19,8 +19,11 @@
 //   blob12 gpu (a coarse class: GPU_CLASSES in src/metrics.js; session_start and load_fail)
 //   blob13 why (load_fail: LOAD_WHY in src/metrics.js) · blob14 steps (load_fail: each stage's seconds, loadSteps)
 //   blob15 display (session_start: DISPLAY_MODES in src/metrics.js, browser | standalone | fullscreen; '' when not sent, as v1)
+//   blob16 err (load_fail: the error's name and message, scrubbed by errText in src/metrics.js and cleaned again here; '' before fix/load-fail)
+//   blob17 browser (every event: chrome | edge | safari | firefox | samsung | other | bot, coarse, no version; anything else is 'other'; '' from an old client)
+//   blob18 page (every event: v2 | classic; '' from an old client): reporting only, so load failures can be told apart (people or crawlers)
 //   double1 duration_s · double2 line · double3 place · double4 1 (a count that SUMs) · double5 ms (load_fail, load_late)
-import { EVENTS, LIMITS, GPU_CLASSES, FIRST_BEATS, LOAD_WHY, SUPPORT_SOURCES, DISPLAY_MODES, clean, fileOf } from '../../src/metrics.js';
+import { EVENTS, LIMITS, GPU_CLASSES, FIRST_BEATS, LOAD_WHY, SUPPORT_SOURCES, DISPLAY_MODES, BROWSERS, PAGES, clean, fileOf, errText } from '../../src/metrics.js';
 
 const MODES = new Set(['sail', 'cruise', 'regatta', 'school', 'fly']);
 const DEVICES = new Set(['phone', 'tablet', 'desktop']);
@@ -31,6 +34,11 @@ const BEATS = new Set(FIRST_BEATS);
 const WHYS = new Set(LOAD_WHY);
 const SOURCES = new Set(SUPPORT_SOURCES);
 const DISPLAYS = new Set(DISPLAY_MODES);
+const PAGE_SET = new Set(PAGES);
+const BROWSER_SET = new Set(BROWSERS);
+// reporting labels, any event: a value outside the list is 'other' (browser and page); a missing one stays empty (an old client)
+export const browserLabel = (v) => (v == null ? '' : typeof v === 'string' && BROWSER_SET.has(v) ? v : 'other');
+export const pageLabel = (v) => (v == null ? '' : typeof v === 'string' && PAGE_SET.has(v) ? v : 'other');
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python-requests/i;
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -58,7 +66,7 @@ export function pointOf(ev) {
   if (!ev || typeof ev !== 'object' || typeof ev.n !== 'string' || !(ev.n in EVENTS)) return null;
   const p = ev.p && typeof ev.p === 'object' && !Array.isArray(ev.p) ? ev.p : {};
   const s = (k, n) => (typeof p[k] === 'string' ? clean(p[k], n) : '');
-  const out = { event: ev.n, mode: '', device: '', backend: '', tier: '', lang: '', first_visit: '', detail: '', file: '', gpu: '', why: '', steps: '', display: '', duration_s: 0, line: 0, place: 0, ms: 0 };
+  const out = { event: ev.n, mode: '', device: '', backend: '', tier: '', lang: '', first_visit: '', detail: '', file: '', gpu: '', why: '', steps: '', display: '', err: '', browser: browserLabel(p.browser), page: pageLabel(p.page), duration_s: 0, line: 0, place: 0, ms: 0 };
   switch (ev.n) {
     case 'session_start':
       out.mode = label(MODES, p.mode); out.device = label(DEVICES, p.device); out.backend = label(BACKENDS, p.backend); out.tier = label(TIERS, p.tier);
@@ -70,7 +78,7 @@ export function pointOf(ev) {
     case 'session_end': out.duration_s = num(p.duration_s, 0, 86400); break;
     case 'load_fail':
       out.detail = s('stage', LIMITS.str); out.device = label(DEVICES, p.device); out.backend = label(BACKENDS, p.backend); out.gpu = label(GPUS, p.gpu);
-      out.why = label(WHYS, p.why); out.ms = num(p.ms, 0, 36e5);
+      out.why = label(WHYS, p.why); out.ms = num(p.ms, 0, 36e5); out.err = typeof p.err === 'string' ? errText(p.err) : '';
       out.steps = /^[a-z0-9:]{1,10} [0-9]{1,5}\.[0-9]\+?( [a-z0-9:]{1,10} [0-9]{1,5}\.[0-9]\+?)*$/i.test(p.steps ?? '') ? p.steps.slice(0, LIMITS.steps) : '';
       break;
     case 'load_late': out.ms = num(p.ms, 0, 36e5); break;
@@ -109,7 +117,7 @@ export async function handle(request, env, now = new Date()) {
   for (const o of points) {
     env.VELIA_EVENTS.writeDataPoint({
       indexes: [o.event],
-      blobs: [o.event, country, o.mode, o.device, o.backend, o.tier, o.lang, o.first_visit, uid, o.detail, o.file, o.gpu, o.why, o.steps, o.display],
+      blobs: [o.event, country, o.mode, o.device, o.backend, o.tier, o.lang, o.first_visit, uid, o.detail, o.file, o.gpu, o.why, o.steps, o.display, o.err, o.browser, o.page],
       doubles: [o.duration_s, o.line, o.place, 1, o.ms],
     });
   }

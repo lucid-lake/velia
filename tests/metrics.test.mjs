@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createMetrics, tracking, EVENTS, LIMITS, clean, fileOf, gpuClass, GPU_CLASSES, loadSteps, LOAD_WHY } from '../src/metrics.js';
+import { createMetrics, tracking, EVENTS, LIMITS, clean, fileOf, gpuClass, GPU_CLASSES, loadSteps, LOAD_WHY, errText } from '../src/metrics.js';
 import { handle, pointOf, uidOf, foreign } from '../functions/api/e.js';
 
 const live = { search: '', hostname: 'velia.lucidlakelabs.com' };
@@ -91,7 +91,7 @@ test('the function writes the expected fields', async () => {
   assert.equal(b.doubles[0], 61.5);
   assert.deepEqual([c.blobs[9], c.blobs[10], c.doubles[1]], ['x is undefined', '/assets/a.js', 9]);
   assert.equal(d.blobs[0], 'goal_reached');
-  assert.ok(env.pts.every((p) => p.doubles[3] === 1 && p.blobs.length === 15 && p.doubles.length === 5 && p.blobs[8] === a.blobs[8]), 'one uid per request');
+  assert.ok(env.pts.every((p) => p.doubles[3] === 1 && p.blobs.length === 18 && p.doubles.length === 5 && p.blobs[8] === a.blobs[8]), 'one uid per request');
 });
 
 test('load_fail says which visitors fail: device, backend and a coarse GPU class, each an enum (perf/shader-warmup)', async () => {
@@ -169,7 +169,7 @@ test('with no VELIA_SALT the uid is empty: no unsalted hash is written', async (
     if (salt === undefined) delete env.VELIA_SALT; else env.VELIA_SALT = salt;
     assert.equal((await handle(req({ v: 1, e: [{ n: 'set_sail', p: { mode: 'sail' } }, { n: 'goal_reached' }] }), env, day1)).status, 204);
     assert.equal(env.pts.length, 2, 'still counted');
-    assert.ok(env.pts.every((p) => p.blobs[8] === '' && p.blobs.length === 15), `uid empty (salt ${JSON.stringify(salt)})`);
+    assert.ok(env.pts.every((p) => p.blobs[8] === '' && p.blobs.length === 18), `uid empty (salt ${JSON.stringify(salt)})`);
   }
   const env = envWith();
   await handle(req({ v: 1, e: [{ n: 'set_sail' }] }), env, day1);
@@ -203,7 +203,7 @@ test('session_start\'s display: the client sends it, the function writes it as b
     { n: 'session_start', p: { mode: 'sail', display: 'browser' } }, { n: 'session_start', p: { mode: 'sail' } },
     { n: 'session_start', p: { mode: 'sail', display: 'kiosk', foo: 'bar' } }, { n: 'set_sail', p: { mode: 'sail', display: 'standalone' } }] }), env, day1);
   assert.deepEqual(env.pts.map((p) => p.blobs[14]), ['standalone', 'fullscreen', 'browser', '', '', ''], 'the three modes; none from v1; an unknown value and another event: empty');
-  assert.ok(env.pts.every((p) => p.blobs.length === 15 && !p.blobs.includes('bar')), 'an unknown field is never written');
+  assert.ok(env.pts.every((p) => p.blobs.length === 18 && !p.blobs.includes('bar')), 'an unknown field is never written');
 });
 
 test('no personal field exists anywhere: events, the function, the page', () => {
@@ -273,5 +273,33 @@ test('load_fail tells left from timed out from failed, with the ms and each stag
   assert.deepEqual([a.blobs[9], a.blobs[12], a.blobs[13], a.doubles[4]], ['sky:compile', 'left', steps, 25612.4]);
   assert.deepEqual([b.blobs[12], b.blobs[13], b.doubles[4]], ['', '', 0], 'an unknown why, a bad steps line and a negative ms are dropped');
   assert.deepEqual([c.blobs[0], c.doubles[4]], ['load_late', 41000]);
-  for (const w of LOAD_WHY) assert.match(w, /^[a-z]{4,8}$/);
+  for (const w of LOAD_WHY) assert.match(w, /^[a-z]{4,11}$/);
+});
+
+test('load_fail carries the error itself, scrubbed: name and message, no origin, no query, no email (fix/load-fail)', async () => {
+  // errText: an Error, a DOMException-like object, a string; every URL down to its path
+  assert.equal(errText(new TypeError('Failed to fetch dynamically imported module: https://velia.lucidlakelabs.com/assets/main-AbC123.js?_r=1733180000#x')),
+    'TypeError: Failed to fetch dynamically imported module: /assets/main-AbC123.js');
+  assert.equal(errText({ name: 'OperationError', message: 'requestDevice failed' }), 'OperationError: requestDevice failed');
+  assert.equal(errText('webgpu: requestDevice threw: chrome-extension://abcdefghijklmnop/inject.js broke'), 'webgpu: requestDevice threw: /inject.js broke');
+  assert.equal(errText(`sent by ${['someone', 'example.com'].join('@')} at http://x.test/p?token=secret`), 'sent by <email> at /p');
+  assert.equal(errText('pipeline "sky": entry point #3 missing?'), 'pipeline "sky": entry point #3 missing', 'a lone # or ? in words stays (only a trailing ? after a word goes)');
+  assert.equal(errText(null), ''); assert.equal(errText(undefined), '');
+  assert.ok(errText(new Error('x'.repeat(400))).length <= LIMITS.str);
+  const bad = { get name() { throw new Error('no'); } };
+  assert.equal(errText(bad), '', 'a getter that throws gives nothing, never a throw');
+  // the client keeps it on load_fail only
+  const r = rig();
+  r.m.track('load_fail', { stage: 'start:pipelines', why: 'error', err: 'TypeError: x is undefined', backend: 'webgpu', device: 'desktop', gpu: 'nvidia', ms: 1308 });
+  r.m.track('session_start', { mode: 'sail', err: 'nope' }); r.m.flush();
+  const [lf, ss] = r.events();
+  assert.equal(lf.p.err, 'TypeError: x is undefined');
+  assert.equal('err' in ss.p, false, 'no err on other events');
+  // the server: blob16, cleaned again (a raw URL sent by an old or hand-made client is cut to its path)
+  const env = envWith();
+  await handle(req({ v: 1, e: [lf, { n: 'load_fail', p: { stage: 'main', why: 'reload', err: 'Failed https://velia.lucidlakelabs.com/assets/a.js?q=1 ' + ['me', 'x.io'].join('@') } }, { n: 'load_fail', p: { stage: 'gpu:no-api', why: 'unsupported', err: 7 } }] }), env, day1);
+  const [a, b, c] = env.pts;
+  assert.deepEqual([a.blobs[9], a.blobs[12], a.blobs[15], a.blobs[11]], ['start:pipelines', 'error', 'TypeError: x is undefined', 'nvidia']);
+  assert.deepEqual([b.blobs[12], b.blobs[15]], ['reload', 'Failed /assets/a.js <email>']);
+  assert.deepEqual([c.blobs[12], c.blobs[15]], ['unsupported', ''], "'unsupported' is a why; a non-string err is dropped");
 });

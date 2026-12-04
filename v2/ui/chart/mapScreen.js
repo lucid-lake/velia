@@ -10,7 +10,8 @@
 //   gone      the chart stops (no frame loop)
 // Setup over the live lake (feature setupScene, a desktop and a tablet): while Setup is the page on the card, at home or in the menu,
 // the chart fades out and stops, and <html data-setup-scene> is set: the lake shows unblurred beside the card (ui/setupView.js turns the
-// camera so the boat sits there), so a change in Setup is seen at once. Its other pages and the card keep the chart. A phone's card
+// camera so the boat sits there), so a change in Setup is seen at once. The Photobook opens in the same place over the same lake
+// (#lk-load[data-over=photobook], ui/photobook.js). Its other pages and the card keep the chart. A phone's card
 // fills the screen, so it keeps the paused lake (setupScene off).
 // Desktop and tablet (data-map-card=panel): the host fills the shell and the card is the slim left panel (panelCss.js PANEL_CSS, in the page's first paint: tools/loading_shell.py). A phone
 // (data-map-card=box): the approved phone card (layout A, ui/phoneCard.js) stays; the chart takes the left box where its mini chart was.
@@ -145,10 +146,11 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   // a phone: the lake sleeps under the opaque menu (the render loop reads the attribute; main.js)
   function lake(paused) { html.toggleAttribute('data-lake-paused', !!paused); }
 
-  // Setup over the live lake: the chart out and stopped, the lake drawn, while Setup is the card's page at home or in the menu
+  // Setup over the live lake: the chart out and stopped, the lake drawn, while Setup is the card's page (or the Photobook sits in its place,
+  // #lk-load[data-over=photobook]: ui/photobook.js) at home or in the menu
   let sceneUp = false;
   function behind(s) {
-    const want = !!setupScene && root.dataset.pg === 'settings' && (s === 'home' || (s === 'menu' && !off()));
+    const want = !!setupScene && (root.dataset.pg === 'settings' || root.dataset.over === 'photobook') && (s === 'home' || (s === 'menu' && !off()));
     if (want) { chart.show(false); lake(false); }   // again after toMenu or toEntrance (each shows the chart)
     if (want === sceneUp) return;
     sceneUp = want;
@@ -168,7 +170,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     prev = s;
   }
   const mo = win.MutationObserver ? new win.MutationObserver(sync) : null;
-  mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-off', 'data-pg'] });
+  mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-off', 'data-pg', 'data-over'] });
   const ro = win.ResizeObserver ? new win.ResizeObserver(() => { if (!host.hidden) { chart.resize(); syncInsets(); } }) : null;
   ro?.observe(root); { const c = card(); if (c && !box) ro?.observe(c); }
 

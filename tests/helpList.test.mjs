@@ -1,4 +1,4 @@
-// v1's Help list keeps its own guide (src/ui/homePages.js TUTORIALS): v2 dropped its guide for the Album, v1 at /classic/ did not.
+// v1's Help list keeps its own guide (src/ui/homePages.js TUTORIALS): v2 dropped its guide for the Photobook, v1 at /classic/ did not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TUTORIALS, TUTORIALS_TOUCH, byHand } from '../src/ui/homePages.js';

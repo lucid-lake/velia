@@ -1,5 +1,5 @@
-// The book's frame (the Logbook's and the Album's): its size from the window, one page on a narrow screen. Split from book.js so the Album's
-// chunk takes the frame without the Logbook's records (v2/ui/album.js, v2/ui/book.js).
+// The Logbook's frame: its size from the window, one page on a narrow screen (v2/ui/book.js re-exports it). The Photobook sizes its own
+// book to Setup's place (v2/ui/photobook.js photobookLayout).
 export const BOOK = Object.freeze({ maxW: 760, maxH: 520, ratio: 760 / 520, wFrac: 0.7, hFrac: 0.8, oneBelowW: 720, oneBelowH: 480, oneMaxW: 680, oneMaxH: 520, tabW: 112, tabWOne: 92, minSpreadW: 680 });   // tabW, tabWOne: the level index tabs out of the fore-edge; under minSpreadW a page is too narrow for the log's five columns: one page
 
 // ---- the layout: from the window, live ----

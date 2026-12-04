@@ -169,6 +169,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const firstDue = () => mode === homeId() && flags.filmui !== true && !!settings?.get && settings.get('welcomed') === true && settings.get('introShown') === false;
   let helmLineAt = 3;   // s until the two-boats line is next offered
   const firstHints = createFirstHints();
+  // ?stillui=1 (tools/keys-stills.mjs): the Keys page's stills show the controls alone: no skipper's line, key legend or hover pill, no glow
+  const stillUi = parseV2Flags(globalThis.location?.search ?? '').stillui === true;
+  if (stillUi && !document.getElementById('lk-stillui-css')) {
+    const st = document.createElement('style'); st.id = 'lk-stillui-css';
+    st.textContent = '.lk-hint,.lk-keys,.lk-ntag{visibility:hidden!important}'; document.head.appendChild(st);
+  }
   services.provide('firstHints', firstHints);   // the page tests read its clocks
   let firstAskAt = 2, navGlowFrom = -1, navGlowUntil = -1;   // s until the NAV and irons lines are next offered; the clock (t) NAV's lamp is lit from and until
   const lean = createLeanSkipper({ phone: phoneQuiet, storage: store, busy: leanBusy, firstDue });
@@ -208,7 +214,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // the cockpit's switches (render/cockpit/rig.js): SAILS in the old key's recess, MOOR · ANCHOR · REEF on the panel; the engine's start / stop on
   // the lever's box. The control hints (ui/controlHints.js): each frame they say which switch is wanted (its lamp glows faintly) and when
   // the skipper's line should say so (once per situation)
-  const hints = sea ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
+  const hints = sea && !stillUi ? createControlHints({ sea, B, pilot: () => !!world.sailOut?.()?.running || !!world.sailHome?.()?.running || !!B.driven, race: () => !!world.raceOn?.() }) : null;
   let hintCue = { sails: false, engine: false };
   // the chart's anchorages (main.js: v2/sim/anchorages.json): hints on the chart only; the one she is inside drawn lit while the chart draws
   const anchorages = world.anchorages ?? [];
@@ -755,7 +761,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });
     if (!a) return;
     if (a.photo) { if (shot.on) shot.go(); return; }   // P: Photo (a clean frame; no key on a phone)
-    if (a.view) views.next();   // C: Chase → Helm → Action
+    if (a.view) views.next(a.view === 'back' ? -1 : 1);   // C: Chase → Helm → Action; Shift+C the other way
     else if (a.tack) { e.preventDefault(); if (assist) assist.press(); else tackBtn?.press?.(); }   // Space: the assist key's press (TACK, GYBE, FREE, REFLOAT)
     else if (a.point) { if (services.get('played')?.played) return; e.preventDefault(); points.press(a.point); }   // 1–5: the points of sail
     used();
@@ -836,7 +842,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
       const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;
-      {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
+      if (!stillUi) {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
         const st = phys.state, pl = services.get('pilot'), touchH = touchHand();
         const want = firstHints.step(dt, { sailing: sailing(), race: !!world.raceOn?.(), pilot: !!pl?.engaged || !!world.sailOut?.()?.running || !!world.sailHome?.()?.running,
           steering: helmHeld || !!hands?.steer, open: !sea?.inBasin && !sea?.berthed, mark: !!world.sailMark?.()?.mark,
