@@ -31,12 +31,12 @@
 // Phase 6a: the boats at anchor ('still', from a hit's 'anchored'), the paddle-wheeler (splashed) and a Regatta rival score; their rows were in
 // the save since phase 1, so its shape (and _v) is unchanged; setProgress(s, set) for the Logbook's set rows
 export const BOUNTY = Object.freeze({
-  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 3,   // _v 3: skills v2 (a _v 1 or 2 save migrates)
+  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 4,   // _v 3: skills v2 (a _v 1 or 2 save migrates); _v 4: runabouts by hull with a South Lake count, pontoon and paddleboard rows (a _v 3 save migrates)
   trials: 5,                   // free uses of each locked trial skill (Sonar, Lure, Pounce)
   // XP per wreck by type (the bounty's kinds: sail the busy lake's sailboats, halcyon your boat, rival a Regatta boat, glass the glass
   // boat, kayak a pair splashed or tipped, paddle the paddle-wheeler, still a boat at anchor; South Lake's traffic: runabout a runabout
   // knocked down, jetski the jet ski's rider splashed: he ducks, never in the water)
-  xp: Object.freeze({ kayak: 1, still: 2, sail: 3, halcyon: 4, rival: 5, glass: 6, paddle: 10, runabout: 3, jetski: 2 }),
+  xp: Object.freeze({ kayak: 1, still: 2, sail: 3, halcyon: 4, rival: 5, glass: 6, paddle: 10, runabout: 3, jetski: 2, pontoon: 3, sup: 1 }),
   hidden: 1.5, seen: 1.5, first: 3, set: 25,
   marked: 1.5, markedS: 30,    // a boat a Sonar ping marked or a Lure called in the last 30 s pays × 1.5 (the caller decides: hit.marked)
   repeatS: 120, repeatK: 0.5,  // the same boat wrecked again within 120 s: × 0.5 a time (a boat comes back from its 45 s grace; roaming boats
@@ -54,8 +54,10 @@ export const TYPES = Object.freeze([
   Object.freeze({ id: 'rival', name: 'Regatta rivals', live: false }),   // kept for the save's shape; in no set (phase 6b): rivals sail only in races, where she is never played
   Object.freeze({ id: 'still', name: 'Boats at anchor', live: true }),     // phase 6: knocked down at anchor (v2/sim/anchoredBoats.js knock)
   Object.freeze({ id: 'paddle', name: 'The paddle-wheeler', live: true, splash: true }),   // phase 6: her decks splashed (a 300 t hull is never knocked down)
-  Object.freeze({ id: 'runabout', name: 'South Lake runabouts', live: true }),
+  Object.freeze({ id: 'runabout', name: 'Runabouts', live: true }),
   Object.freeze({ id: 'jetski', name: 'Jet skis', live: true, splash: true }),
+  Object.freeze({ id: 'pontoon', name: 'Pontoons', live: true, splash: true }),   // soaked (heel up to 10 degrees), never knocked down
+  Object.freeze({ id: 'sup', name: 'Paddleboards', live: true, splash: true }),   // splashed: the paddler kneels
 ]);
 // a hit's kind (v2/sim/tessieHits.js) → its bounty type: each type under its own name (a Regatta rival too, whenever a hit names one),
 // but the runabouts are 'power' on the water and the boats at anchor 'anchored' (a 'still' hull is a moored decoration, never hit)
@@ -70,8 +72,10 @@ export const SETS = Object.freeze([
   Object.freeze({ id: 'south', name: 'South Lake', types: Object.freeze(['paddle', 'still', 'kayak', 'runabout', 'jetski']), kind: 'tip.tessie.legend.south', legend: 'The paddle-wheeler changed its route.' }),
 ]);
 // a set's progress in a save: { got (types with a wreck or a splash), of, done (earned) }
+// a set slot's count: the South Lake set's runabout slot counts only a runabout from a South Lake start (the Emerald Bay, Sand Harbor and Tahoe City boats never complete it)
+export const slotCount = (s, set, t) => (set.id === 'south' && t === 'runabout' ? s.byType.runabout?.south ?? 0 : (s.byType[t]?.wrecked ?? 0) + (s.byType[t]?.splashed ?? 0));
 export function setProgress(s, set) {
-  const got = set.types.filter((t) => (s.byType[t]?.wrecked ?? 0) + (s.byType[t]?.splashed ?? 0) > 0).length;
+  const got = set.types.filter((t) => slotCount(s, set, t) > 0).length;
   return { got, of: set.types.length, done: s.sets.includes(set.id) };
 }
 // the five skills in their slots' order: the unlock order too (skills v2: three actives, then two passives)
@@ -93,9 +97,9 @@ export function levelOf(xp) {
   while (L < BOUNTY.maxLevel && xp >= xpAt(L + 1)) L++;
   return L;
 }
-const blankType = () => ({ wrecked: 0, splashed: 0, first: null, deepestM: null, unseen: 0, fastestS: null });
+const blankType = (id) => ({ wrecked: 0, splashed: 0, ...(id === 'runabout' ? { south: 0 } : {}), first: null, deepestM: null, unseen: 0, fastestS: null });
 export function blankSave() {
-  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType()])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0 };
+  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType(t.id)])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0 };
 }
 const nat = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
 const numOrNull = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
@@ -109,7 +113,7 @@ export function normalise(raw) {
   s.xp = nat(raw.xp);
   for (const t of TYPES) {
     const r = raw.byType?.[t.id]; if (!r || typeof r !== 'object') continue;
-    s.byType[t.id] = { wrecked: nat(r.wrecked), splashed: nat(r.splashed), first: typeof r.first === 'string' ? r.first : null, deepestM: numOrNull(r.deepestM), unseen: nat(r.unseen), fastestS: numOrNull(r.fastestS) };
+    s.byType[t.id] = { wrecked: nat(r.wrecked), splashed: nat(r.splashed), ...(t.id === 'runabout' ? { south: r.south == null ? nat(r.wrecked) + nat(r.splashed) : nat(r.south) } : {}), first: typeof r.first === 'string' ? r.first : null, deepestM: numOrNull(r.deepestM), unseen: nat(r.unseen), fastestS: numOrNull(r.fastestS) };
   }
   let open = true;
   for (const id of SKILL_ORDER) {
@@ -134,6 +138,7 @@ export function migrate(rawBounty, rawKnocks) {
   if (rawBounty != null) { try { const j = typeof rawBounty === 'string' ? JSON.parse(rawBounty) : rawBounty;
     if (j && typeof j === 'object' && !Array.isArray(j)) {
       if (j._v === BOUNTY.v) return { save: normalise(j), migrated: false };
+      if (j._v === 3) return { save: normalise(j), migrated: true };   // _v 4: the runabout's South Lake count starts at its old total (nothing earned is lost; a done set stays done)
       if (j._v === 1 || j._v === 2 || (j._v == null && PLAUSIBLE.some((k) => k in j))) return toV3(j);   // skills v2: the old ranks come back as points
       if (j._v != null) return { save: normalise(j), migrated: false, frozen: true };   // an unknown (newer) _v: never written over
     }
@@ -164,6 +169,7 @@ export function scoreInto(s, hit, { day = null } = {}) {
   const marked = !!hit.marked;
   const mult = (hidden ? BOUNTY.hidden : 1) * (hit.seen ? BOUNTY.seen : 1) * (first ? BOUNTY.first : 1) * (marked ? BOUNTY.marked : 1) * BOUNTY.repeatK ** repeat;
   if (hit.splash) row.splashed++; else row.wrecked++;
+  if (kind === 'runabout' && (hit.home == null || hit.home === 'south')) row.south = (row.south ?? 0) + 1;
   if (first) row.first = day;
   row.deepestM = Math.max(row.deepestM ?? 0, +depthM.toFixed(1));
   if (hidden) row.unseen++;
@@ -171,7 +177,7 @@ export function scoreInto(s, hit, { day = null } = {}) {
   let xp = Math.max(1, Math.round(base * mult)), set = null;
   for (const S of SETS) {
     if (s.sets.includes(S.id) || !S.types.includes(kind)) continue;
-    if (S.types.every((t) => s.byType[t].wrecked + s.byType[t].splashed > 0)) { s.sets.push(S.id); xp += BOUNTY.set; set = S.id; }
+    if (S.types.every((t) => slotCount(s, S, t) > 0)) { s.sets.push(S.id); xp += BOUNTY.set; set = S.id; }
   }
   const was = levelOf(s.xp);
   s.xp += xp; s.level = levelOf(s.xp); s.points = s.level - 1 - spent(s.ranks);

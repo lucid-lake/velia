@@ -49,7 +49,7 @@ const breachRank = (everyS, windowM, spookM, besideKnock) => Object.freeze({ eve
 export const BREACH_RANKS = Object.freeze([null, breachRank(60, 3, HITS.spookM, false), breachRank(52, 4, HITS.spookM, false), breachRank(45, 5, 30, false), breachRank(40, 6, 30, true)]);
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const TARGET = new Set(['sail', 'glass', 'halcyon', 'power', 'jetski', 'paddle', 'anchored', 'rival', 'kayak']);   // the lock's (a kayak: she lands off it)
+const TARGET = new Set(['sail', 'glass', 'halcyon', 'power', 'pontoon', 'jetski', 'paddle', 'anchored', 'rival', 'kayak']);   // the lock's (a kayak: she lands off it)
 
 export function breachTarget(her, list = [], { lockId = null, hidden = false, depthAt = null, grace = null, K = BREACH } = {}) {
   if (!her) return null;

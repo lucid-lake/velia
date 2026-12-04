@@ -25,7 +25,7 @@
 //   H.holdOff(spine, L, list) → pushes her spine's frames out of the kayaks and the glass boat (horizontally, only where she is near the
 //                                surface): she never passes through them (the Halcyon and the lake's sailboats have the sim's own hold)
 //   H.rollK(P, side) → the roll moment (N·m) her weight on the rail gives a BoatPhysics boat (B.shove's maths: rollK × mass × g × GM)
-// list: [{ id, kind: 'sail' | 'glass' | 'halcyon' | 'kayak' | 'sup' | 'still' | 'power' | 'jetski' | 'paddle', x, z, heading, L, B, u (m/s ahead), bite (a kayak: a target) }]
+// list: [{ id, kind: 'sail' | 'glass' | 'halcyon' | 'kayak' | 'sup' | 'still' | 'power' | 'pontoon' | 'jetski' | 'paddle', x, z, heading, L, B, u (m/s ahead), bite (a kayak: a target) }]
 // ('sup': a stand-up paddleboard, South Lake's: splashed and spooked like a kayak, never a target and never knocked: its paddler wobbles and kneels, v2/sim/sup.js;
 // the spooked lists name it by id, so the coming bounty can count each kind)
 // ('still': at anchor or moored: never a target; a kayak without bite: the glass boat's, or one capsized already; 'anchored': a boat at
@@ -41,13 +41,16 @@ export const HITS = Object.freeze({
   hitM: 2.5,                 // m from the hull: her weight lands on its rail
   graceS: 45,                // s a knocked boat is no target (it rights and sails off)
   splashGraceS: 6,           // s a splashed paddle-wheeler is no target: she never goes over, so every strike after this counts again
+  rockGraceS: 20,            // s a rocked or soaked boat is no target, counted from the end of its drift
+  driftS: Object.freeze({ power: 7, pontoon: 7, glass: 5 }),   // s the reaction lasts before that grace starts (heel, engine stopped, drift)
+  rockDeg: 22, cruiserDeg: 15, cruiserL: 8, pontoonDeg: 10, glassDeg: 5,   // the heels (clip-judged caps): a runabout, the cruiser kit (L >= cruiserL m), a pontoon, Velia Travel
   spookM: 20,                // m: a breach, a fall or a surfacing this near a kayak splashes and spooks it
   rollK: 1.3,                // × the boat's displacement × GM (the revenge's tail sweep, REVENGE.rollK)
   holdS: 12,                 // s the knocked sailboat's crew lets the sheets fly and the helm go (Regatta's holdControls)
   kayakR: Object.freeze([2.4, 1.1]), supR: Object.freeze([2.1, 0.8]), glassR: Object.freeze([6.6, 2.4]),   // m: her clearance ellipses' half-axes (the hull plus her margin)
   powerR: Object.freeze([4.0, 1.9]), jetskiR: Object.freeze([2.2, 1.2]), paddleR: Object.freeze([24.5, 6.0]),   // the South Lake traffic's
   anchoredR: Object.freeze([4.6, 1.9]),   // a boat at anchor as a target (the RPG, phase 6): she never swims through one
-  underY: Object.freeze({ kayak: -1.2, sup: -1.0, glass: -1.6, power: -1.0, jetski: -0.6, paddle: -1.9, anchored: -1.6, still: -1.3 }),   // m: frames deeper than this pass under them
+  underY: Object.freeze({ kayak: -1.2, sup: -1.0, glass: -1.6, power: -1.0, pontoon: -1.0, jetski: -0.6, paddle: -1.9, anchored: -1.6, still: -1.3 }),   // m: frames deeper than this pass under them
   stillPad: 0.5,   // m round a moored hull ('still': its own length and beam): she never swims through one near the surface
   //, 2026-11-20, the numbers approved): the corners' hysteresis and the lock-on
   keep: Object.freeze({ m: 70, deg: 30, s: 0.5 }),
@@ -58,15 +61,19 @@ export const HITS = Object.freeze({
 const DEG = Math.PI / 180;
 import { wrap } from '../../src/sim/core/math.js';
 // what a breach, a fall or a surfacing near it only splashes and spooks (never a hit): the kayaks and the stand-up paddleboards
+// the heel a rock or soak peaks at for a hull (deg): a runabout 22, the cruiser kit 15, a pontoon 10, Velia Travel 5; null: no such hit
+export function heelCapFor(kind, L = 0, K = HITS) { return kind === 'power' ? (L >= K.cruiserL ? K.cruiserDeg : K.rockDeg) : kind === 'pontoon' ? K.pontoonDeg : kind === 'glass' ? K.glassDeg : null; }
+// her clearance ellipse's half-axes round a runabout or a pontoon: its own length and beam plus her margin (the cruiser kit is bigger than the old 4.0 x 1.9 m)
+export const hullR = (b) => [(b.L ?? 6.6) / 2 + 0.7, (b.B ?? 2.5) / 2 + 0.6];
 export const SPOOKABLE = Object.freeze(['kayak', 'sup']);
 const spookable = (b) => b.kind === 'kayak' || b.kind === 'sup';
-export const HIT_RULE = Object.freeze({ sail: 'knock', glass: 'knock', halcyon: 'knock', power: 'knock', jetski: 'splash', paddle: 'splash', kayak: 'capsize', anchored: 'knock', rival: 'knock' });
+export const HIT_RULE = Object.freeze({ sail: 'knock', glass: 'soak', halcyon: 'knock', power: 'rock', pontoon: 'soak', jetski: 'splash', sup: 'splash', paddle: 'soak', kayak: 'capsize', anchored: 'knock', rival: 'knock' });
 export const hitRule = (kind) => HIT_RULE[kind] ?? null;
 // how long a hit keeps a boat off the target list: a knockdown's 45 s; the paddle-wheeler (splashed, never knocked down) only splashGraceS
-export const graceFor = (kind, K = HITS) => (kind === 'paddle' ? K.splashGraceS : K.graceS);
-const isTarget = (k) => k === 'sail' || k === 'glass' || k === 'halcyon' || k === 'power' || k === 'jetski' || k === 'paddle' || k === 'anchored' || k === 'rival';
+export const graceFor = (kind, K = HITS) => (kind === 'paddle' ? K.splashGraceS : K.driftS[kind] != null ? K.driftS[kind] + K.rockGraceS : K.graceS);
+const isTarget = (k) => k === 'sail' || k === 'glass' || k === 'halcyon' || k === 'power' || k === 'pontoon' || k === 'jetski' || k === 'paddle' || k === 'anchored' || k === 'rival';
 // a boat she may lock on and bite: the sailboats, the glass boat, the Halcyon, and the lake's kayaks (bite: true)
-const targetable = (b) => isTarget(b.kind) || (b.kind === 'kayak' && !!b.bite);
+const targetable = (b) => isTarget(b.kind) || b.kind === 'sup' || (b.kind === 'kayak' && !!b.bite);
 // the distance from a point to a boat's hull as an oriented box (L × B about its middle)
 export function hullDist(px, pz, b) {
   const fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0), dx = px - b.x, dz = pz - b.z;
@@ -152,17 +159,18 @@ export function createTessieHits({ K = HITS } = {}) {
       const L = K.lock, spooked = [];
       let hit = null, best = Infinity;
       for (const b of list) {
-        if (b.kind === 'sup') { if (Math.hypot(b.x - h.x, b.z - h.z) <= K.spookM * 0.5) spooked.push(b.id); continue; }
+        if (b.kind === 'sup' && inGrace(b.id, t)) { if (Math.hypot(b.x - h.x, b.z - h.z) <= K.spookM * 0.5) spooked.push(b.id); continue; }
+        if (b.kind === 'sup' && Math.hypot(b.x - h.x, b.z - h.z) <= K.spookM * 0.5) spooked.push(b.id);
         if (b.kind === 'kayak' && (!b.bite || inGrace(b.id, t))) { if (Math.hypot(b.x - h.x, b.z - h.z) <= K.spookM * 0.5) spooked.push(b.id); continue; }
         if (b.kind === 'kayak' && Math.hypot(b.x - h.x, b.z - h.z) <= K.spookM * 0.5) spooked.push(b.id);
         if (!targetable(b) || inGrace(b.id, t)) continue;
         if ((h.y ?? 0) < -L.headUnderM) continue;   // her head deep under the hull: no bite on its rail
-        const locked = h.locked && h.targetId === b.id, ky = b.kind === 'kayak';
+        const locked = h.locked && h.targetId === b.id, ky = b.kind === 'kayak' || b.kind === 'sup';
         const d = hullDist(h.x, h.z, b), lim = ky ? (locked ? (h.kind === 'rising' ? L.kayakRiseM : L.kayakHitM) : L.kayakTouchM) : locked ? (h.kind === 'rising' ? L.footM : L.hitM) : L.touchM;   // the rising strike from under it: 3.5 m (its footprint)
         if (d <= lim && d < best) { best = d; hit = b; }
       }
       if (!hit) return { hit: null, side: 0, spooked };
-      if (hit.kind === 'kayak') { const i = spooked.indexOf(hit.id); if (i >= 0) spooked.splice(i, 1); }
+      if (hit.kind === 'kayak' || hit.kind === 'sup') { const i = spooked.indexOf(hit.id); if (i >= 0) spooked.splice(i, 1); }
       const rx = Math.cos(hit.heading ?? 0), rz = Math.sin(hit.heading ?? 0);
       const side = (h.x - hit.x) * rx + (h.z - hit.z) * rz >= 0 ? 1 : -1;
       grace.set(hit.id, t + graceFor(hit.kind, K)); count++;
@@ -191,7 +199,7 @@ export function createTessieHits({ K = HITS } = {}) {
       const N = spine.length / 8, ds = L / (N - 1);
       let most = 0;
       for (const b of list) {
-        const R = b.kind === 'kayak' ? K.kayakR : b.kind === 'sup' ? K.supR : b.kind === 'glass' ? K.glassR : b.kind === 'power' ? K.powerR : b.kind === 'jetski' ? K.jetskiR : b.kind === 'paddle' ? K.paddleR : b.kind === 'anchored' ? K.anchoredR : b.kind === 'still' && b.L ? [b.L / 2 + K.stillPad, (b.B ?? 2.5) / 2 + K.stillPad] : null; if (!R) continue;
+        const R = b.kind === 'kayak' ? K.kayakR : b.kind === 'sup' ? K.supR : b.kind === 'glass' ? K.glassR : b.kind === 'power' || b.kind === 'pontoon' ? hullR(b) : b.kind === 'jetski' ? K.jetskiR : b.kind === 'paddle' ? K.paddleR : b.kind === 'anchored' ? K.anchoredR : b.kind === 'still' && b.L ? [b.L / 2 + K.stillPad, (b.B ?? 2.5) / 2 + K.stillPad] : null; if (!R) continue;
         const under = K.underY[b.kind], fx = Math.sin(b.heading ?? 0), fz = -Math.cos(b.heading ?? 0);
         for (let i = 0; i < N; i++) {
           const o = i * 8, r = reach(i * ds);
