@@ -20,7 +20,7 @@
 //     hStand    stand age: heights × 1 ± this by a 300 m noise (young stands and old ones)
 //     clumpM    the grain's scale (m): 45 a coarse grain; 20-30 small clumps of three to seven trees with open ground between
 //     jeffrey   the share of the stand's pines drawn as the Jeffrey pines (forest/trees.js jeffrey, -old, -young; by height: under
-//               13 m young, past 30 m old, a hash spreading the edges), each crown × jeffreyR (young, mature, old): an open
+//               12 m young, past 34 m old, a hash spreading the edges), each crown × jeffreyR (young, mature, old): an open
 //               east-shore stand of big old pines over young growth; 0 (the default) none
 //     yardThin  with jeffrey: the share of the yard trees by the buildings (render/buildings.js yardTrees: every house's three to six
 //               pines at 20-35 m) left out; the rest keep their places, their heights spread to 0.45-1.3 x and their pines drawn as
@@ -89,7 +89,7 @@ export function underAt({ x, z, steep, u, veg = 1 }, V = VARIETY) {
   return { h, r: h * (0.9 + 0.5 * u(32)), layer: SHRUB_DATA, shrub: true };
 }
 // the Jeffrey pine of height H (m) for a slot's hashes u: its data layer and crown factor (the rule trees' and the yards')
-const jeffreyOf = (H, u, V) => { const s = H + 8 * (u(29) - 0.5), k = s < 13 ? 0 : s > 30 ? 2 : 1; return { L: [JEFFREY_DATA.young, JEFFREY_DATA.mature, JEFFREY_DATA.old][k], rk: V.jeffreyR[k] }; };
+const jeffreyOf = (H, u, V) => { const s = H + 8 * (u(29) - 0.5), k = s < 12 ? 0 : s > 34 ? 2 : 1; return { L: [JEFFREY_DATA.young, JEFFREY_DATA.mature, JEFFREY_DATA.old][k], rk: V.jeffreyR[k] }; };
 // a yard tree (render/buildings.js yardTrees: { x, z, h, r, layer }) in a region with Jeffrey pines: → the tree, or null (left out);
 // any other region keeps it as it is
 export function yardVary(t, V = VARIETY) {
@@ -154,7 +154,7 @@ fn vary(ci: i32, cj: i32, rec: vec4f, steep: f32, c: array<f32, 11>, pk: f32) ->
   }${V.jeffrey > 0 ? `
   if (L == 0u && cellHash(ci, cj, 28) < ${V.jeffrey.toFixed(4)}) {
     let s = H + 8.0 * (cellHash(ci, cj, 29) - 0.5);
-    if (s < 13.0) { L = ${JEFFREY_DATA.young}u; r *= ${V.jeffreyR[0].toFixed(4)}; } else if (s > 30.0) { L = ${JEFFREY_DATA.old}u; r *= ${V.jeffreyR[2].toFixed(4)}; } else { L = ${JEFFREY_DATA.mature}u; r *= ${V.jeffreyR[1].toFixed(4)}; }
+    if (s < 12.0) { L = ${JEFFREY_DATA.young}u; r *= ${V.jeffreyR[0].toFixed(4)}; } else if (s > 34.0) { L = ${JEFFREY_DATA.old}u; r *= ${V.jeffreyR[2].toFixed(4)}; } else { L = ${JEFFREY_DATA.mature}u; r *= ${V.jeffreyR[1].toFixed(4)}; }
   }` : ''}
   return vec4f(x, z, y, bitcast<f32>(packTree(max(4.0, H), r, L)));
 }`;

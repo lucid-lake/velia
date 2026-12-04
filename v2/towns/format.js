@@ -60,7 +60,7 @@ export const SKI_FOREST = Object.freeze({
 // ponderosa pine with white fir, granite outcrops and boulder fields, manzanita between (USFS Lake Tahoe Basin, NRCS F022AE);
 // the ridge behind Tahoe City: a denser mixed conifer stand, Jeffrey pine, white and red fir, granite on the crests.
 export const START_STAND = Object.freeze({
-  'sand-harbor': Object.freeze([Object.freeze([14700, -31500, 20500, -23500, 1100, 0.75, 12])]),
+  'sand-harbor': Object.freeze([Object.freeze([14700, -31500, 20500, -23500, 1100, 0.6, 12])]),
   'zephyr-cove': Object.freeze([Object.freeze([13600, -12500, 20500, -1000, 900, 0.7, 12])]),
   'tahoe-city': Object.freeze([Object.freeze([-7600, -33500, 2600, -24900, 900, 0.7, 12])]),
 });

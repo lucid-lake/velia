@@ -72,8 +72,8 @@ export const SHAPES = Object.freeze([...BASE_SHAPES,
   { id: 'aspen-place', cb: 0.36, rho: 0.21, R: 0.2, kind: 5, tiers: 11, droop: 0.0, trunk: 0.02, needle: [0.029, 0.039, 0.027], bark: [0.42, 0.42, 0.38] },
   // the Jeffrey pines (forest/trees.js): the pine's needles, a thicker stem (an old Jeffrey's trunk is 1 m and more), its bark a
   // darker cinnamon (the plates' deep fissures: the bare stems read red-brown in the stand's shade, not orange)
-  { id: 'jeffrey', cb: 0.33, rho: 0.24, R: 0.30, kind: 0, tiers: 11, droop: 0.12, trunk: 0.024, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
-  { id: 'jeffrey-old', cb: 0.37, rho: 0.28, R: 0.36, kind: 0, tiers: 9, droop: 0.12, trunk: 0.026, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
+  { id: 'jeffrey', cb: 0.39, rho: 0.22, R: 0.28, kind: 0, tiers: 11, droop: 0.12, trunk: 0.024, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
+  { id: 'jeffrey-old', cb: 0.49, rho: 0.25, R: 0.32, kind: 0, tiers: 9, droop: 0.12, trunk: 0.026, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
   { id: 'jeffrey-young', cb: 0.05, rho: 0.2, R: 0.25, kind: 0, tiers: 13, droop: 0.12, trunk: 0.02, needle: [0.030, 0.043, 0.036], bark: [0.16, 0.10, 0.075] },
 ].map(Object.freeze));
 if (SHAPES.length !== SPECIES.length || SHAPES.some((s, l) => s.id !== SPECIES[l].id) || SPECIES_LAYER.some((d, l) => (d >= N_LAYERS && !DATA_EXTRA.some((e) => e.layer === l && e.data === d)) || (l < N_LAYERS && d !== l))) throw new Error('forest: a shape per tree');
