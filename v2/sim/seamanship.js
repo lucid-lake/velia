@@ -149,6 +149,7 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
       if (berthed) { const was = tk.mode; castOff(); if (was === 'docked') return 'lines'; }
       const rel = tk.release(); if (rel) return rel;
       if (api.moorAssist?.running) { api.moorAssist.stop('lines'); return 'cancel'; }   // MOOR again while the crew brings her in stops them
+      if (stopping) return 'busy';   // the crew is stopping her for the anchor: one hand on the helm (J again lets it be)
       const m = tk.moor(phys.state); if (m.ok) return 'moored';
       const d = tk.tieUp(phys.state); if (d.ok) return 'docked';
       return withCrew((c) => c.moor());   // the crew looks round for a ball or a pier and acts (v2/sim/seaCrew.js)

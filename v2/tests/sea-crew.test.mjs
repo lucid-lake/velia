@@ -223,3 +223,33 @@ test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist,
   assert.ok(pre - base < 4, `allocates nothing: ${(pre - base).toFixed(2)} B a frame`);
   assert.ok(B.state.sog > 1);
 });
+
+test('one owner of the helm: ANCHOR mid-moor stops the moor assist and the anchor stop alone drives her; MOOR is refused while she stops for the anchor', async () => {
+  await loadCrewModule();
+  const none = { balls: createBallRegistry(), hulls: () => [] };
+  {
+    const balls = createBallRegistry(); balls.add({ x: 0, z: -58 });
+    const world = { balls, hulls: () => [] };
+    const { B, sea, said, run } = boat({ x: 0, z: 0, heading: 0, speed: 3, kn: 8, world, depth: () => 9 });
+    assert.equal(sea.actions.lines(), 'assist', JSON.stringify(said));
+    run(2);
+    assert.ok(sea.moorAssist.running, 'the crew is bringing her in');
+    assert.equal(sea.actions.anchor(), 'stopping');
+    assert.equal(sea.moorAssist.running, false, 'the moor assist let go of the helm');
+    assert.equal(sea.moorAssist.why, 'anchor');
+    assert.ok(sea.stopping, 'the anchor stop has her');
+    run(1);
+    assert.ok(sea.stopping && sea.moorAssist.state === 'taken', 'one controller from then on');
+    assert.ok(sea.engine.lever <= 0, 'the stop writes the lever (astern or neutral)');
+    const x0 = B.state.x, z0 = B.state.z;
+    assert.ok(run(60, () => sea.tackle.mode === 'anchor'), `anchored: ${said.map((q) => q.d || q.id).join(' | ')}`);
+    assert.ok(Math.hypot(B.state.x - x0, B.state.z - z0) < 200, 'stopped within the anchor stop distance');
+  }
+  {
+    const { sea, said } = boat({ x: 0, z: 0, heading: 0, speed: 3, kn: 8, world: none, depth: () => 9 });
+    assert.equal(sea.actions.anchor(), 'stopping');
+    assert.equal(sea.actions.lines(), 'busy', 'MOOR refused while the crew stops her for the anchor');
+    assert.equal(sea.moorAssist?.running ?? false, false);
+    assert.ok(sea.stopping, 'the anchor stop still has her');
+  }
+});
