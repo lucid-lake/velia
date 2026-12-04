@@ -171,7 +171,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     check(w4.w.running && w4.w.frames > 0 && w4.layers.wind === true, `wind: on again, the streaks run (${JSON.stringify({ running: w4.w.running, frames: w4.w.frames })})`);
   }
   {   // Services: off by default, its round button last in the column with its icon and label; on, South Lake's sites draw (a mark each, the
-      // fuel, ramp and pump-out beside it up close) and their names stand clear of every other name and pin; remembered across a reload; off again, gone
+      // fuel, ramp and pump-out beside it up close) and their names stand clear of every other name and pin; remembered; off again, gone (the reload is the wake's, below)
     const SV = '.lk-livechart .lkc-lsw [data-sailor=services]';
     const svState = () => page.evaluate(() => { const st = window.__velia.m4.ui.services.get('liveChart').state;
       const box = (l) => { const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - l.w : l.x - l.w / 2; return [x0, l.y - l.h / 2, x0 + l.w, l.y + l.h / 2]; };
@@ -193,16 +193,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await page.mouse.down(); await page.mouse.up(); await wait(page, 700);
     const on = await svState(), tipOn = await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').ux.tip);
     check(on.pressed === 'true' && tipOn === 'Services · on' && JSON.parse(on.stored).services === true, `services: a click turns it on, the label says so, it is remembered (${on.stored})`);
-    check(['sv-timber-cove', 'sv-ski-run', 'sv-el-dorado'].every((id) => on.pois.includes(id)) && on.names.length >= 2, `services: South Lake's sites drawn, named (${on.pois.join()} | ${on.names.join()})`);
+    check(['sv-timber-cove', 'sv-ski-run', 'sv-el-dorado'].every((id) => on.pois.includes(id)) && on.names.length >= 1 && on.names.every((n) => on.pois.includes(n.slice(2))), `services: South Lake's sites drawn, those with room named (${on.pois.join()} | ${on.names.join()})`);
     check(on.clashes.length === 0, `services: no site's name over another name, a pin or a buoy (${on.clashes.join(' ')})`);
     await page.mouse.move(700, 400); await wait(page, 300);
     await shot(page, 'services-south-lake');
-    // a reload keeps it on
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
-    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 60000 }); await wait(page, 1500);
-    const re = await svState();
-    check(re.pressed === 'true', `services: still on after a reload (${re.stored})`);
     await page.click(SV); await wait(page, 500);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 11000, z: 300 }, mpp: 2.2, animate: false })); await wait(page, 500);
     const gone = await svState();
@@ -513,7 +507,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   await page.evaluate(() => localStorage.removeItem('lakeshore.wake.v2'));
   await reload();   // a clean start
   await sail(0); await reload();
+  await page.evaluate(() => localStorage.setItem('lakeshore.chartLayers', JSON.stringify({ depth: true, marks: true, wind: true, services: true })));   // Services on, stored: the reload keeps it
   await sail(1); await reload();
+  check(await page.evaluate(() => document.querySelector('.lk-livechart .lkc-lsw [data-sailor=services]').getAttribute('aria-pressed') === 'true' && window.__velia.m4.ui.services.get('liveChart').ux.sailor.services === true), 'services: on survives a reload');
+  await page.evaluate(() => localStorage.removeItem('lakeshore.chartLayers'));
   let k = await keep();
   check(k.voyages === 2 && k.stored === 2, `wake: two reloaded voyages are both kept (${JSON.stringify(k)})`);
   await sail(2); await reload();
