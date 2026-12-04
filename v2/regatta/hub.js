@@ -568,7 +568,7 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
   if (!doc.getElementById('v2-regatta-hub-css')) { const st = doc.createElement('style'); st.id = 'v2-regatta-hub-css'; st.textContent = CSS; doc.head.appendChild(st); }
   const root = doc.createElement('div'); root.id = 'rgh'; root.hidden = true;
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Regatta');
-  const seg = (name, ids, label) => `<div class="seg" role="radiogroup" data-seg="${name}">${ids.map((id) => `<button type="button" role="radio" aria-checked="false" data-v="${id}">${esc(label(id))}</button>`).join('')}</div>`;
+  const seg = (name, ids, label) => `<div class="seg" role="radiogroup" data-own-keys="arrows" data-seg="${name}">${ids.map((id) => `<button type="button" role="radio" aria-checked="false" data-v="${id}">${esc(label(id))}</button>`).join('')}</div>`;
   root.innerHTML = `<div class="veil"></div>
 <div class="col">
   <div class="eb"><span class="e1"></span><span class="e2"></span><span class="e3"></span></div>
@@ -664,8 +664,8 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
       shape = key;
       const row = (r) => {
         const pk = r.cards
-          ? `<div class="cards" role="radiogroup" data-dial="course" aria-label="Course">${r.cards.map((c) => `<button type="button" class="card" role="radio" aria-checked="false" data-v="${esc(c.v)}"><span class="art">${cardImg(c.v, 'tile')}</span><span class="cn">${esc(c.name)}${c.laps > 1 ? ` <span class="x">× ${c.laps}</span>` : ''}</span><span class="cf"></span></button>`).join('')}</div>`
-          : r.pickers.map((p) => `<div class="opts" role="radiogroup" data-dial="${p.dial}" aria-label="${esc(r.label)}">${p.options.map((o) => `<button type="button" role="radio" aria-checked="false" data-v="${esc(o.v)}"></button>`).join('')}</div>`).join('');
+          ? `<div class="cards" role="radiogroup" data-own-keys="arrows" data-dial="course" aria-label="Course">${r.cards.map((c) => `<button type="button" class="card" role="radio" aria-checked="false" data-v="${esc(c.v)}"><span class="art">${cardImg(c.v, 'tile')}</span><span class="cn">${esc(c.name)}${c.laps > 1 ? ` <span class="x">× ${c.laps}</span>` : ''}</span><span class="cf"></span></button>`).join('')}</div>`
+          : r.pickers.map((p) => `<div class="opts" role="radiogroup" data-own-keys="arrows" data-dial="${p.dial}" aria-label="${esc(r.label)}">${p.options.map((o) => `<button type="button" role="radio" aria-checked="false" data-v="${esc(o.v)}"></button>`).join('')}</div>`).join('');
         const face = r.cards ? `<span class="art"></span><span class="vv"></span><span class="vf"></span><span class="ch">›</span>` : `<span class="vl">${esc(r.label)}</span><span class="vv"></span><span class="ch">›</span>`;
         return `<div class="r" data-row="${r.id}"><button type="button" class="val" aria-haspopup="true" aria-expanded="false" aria-label="${esc(r.label)}">${face}</button><div class="pk"><div class="pt"><span>${esc(r.label)}</span><button type="button" class="pick-x">Done</button></div>${pk}</div></div>`;
       };

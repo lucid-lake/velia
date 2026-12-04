@@ -24,8 +24,8 @@
 //   forBase(e)                          // a base listener (the boat's keys) acts on this key: no layer above took or swallowed it
 //
 // Dispatch of a keydown, in the window's capture phase before every other listener:
-//   1. A key typed into a field (input, select, textarea, contentEditable) or a widget that keeps the key (data-own-keys="ArrowUp …",
-//      a radiogroup's arrows) reaches no layer, except Esc. The widget's own listener gets it.
+//   1. A key typed into a field (input, select, textarea, contentEditable) or a widget that keeps the key (data-own-keys="ArrowUp …" or
+//      "arrows") reaches no layer, except Esc. The widget's own listener gets it.
 //   1b. A global's key goes to the global and to no layer, over every card: only the player's own press (trusted, not a pad's virtual
 //      key or the tool dock's), never a repeat (swallowed), never under Ctrl, Cmd or Alt (those pass on: Cmd+H is the system's). A layer
 //      that lists a global's key throws at add(); a '*' or function-keyed layer never sees it, as the global runs first.
@@ -60,11 +60,13 @@ export function isField(t) {
   if (tag !== 'INPUT') return false;
   return !/^(checkbox|radio|button|submit|reset|image|color|file)$/i.test(t.type ?? 'text');
 }
-// a widget that keeps this key: data-own-keys="ArrowUp ArrowDown" on it or an ancestor; a radiogroup keeps its arrows
+// a widget that keeps this key: data-own-keys="ArrowUp ArrowDown" on it or an ancestor; the word "arrows" stands for all four (a radiogroup
+// that moves its own choice says so: nothing is implied by its role)
 export function ownsKey(t, code) {
   const own = t?.closest?.('[data-own-keys]');
-  if (own && (own.getAttribute('data-own-keys') ?? '').split(/\s+/).includes(code)) return true;
-  return code.startsWith('Arrow') && !!t?.closest?.('[role=radiogroup]');
+  if (!own) return false;
+  const kept = (own.getAttribute('data-own-keys') ?? '').split(/\s+/);
+  return kept.includes(code) || (kept.includes('arrows') && code.startsWith('Arrow'));
 }
 export const forBase = (e) => !e?.focusLayer || e.focusLayer === 'base';
 // the player's own press of a key: not a script's, a pad's virtual key (src/sail/pads.js lkVirtual) or the tool dock's (lkDock)

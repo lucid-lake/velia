@@ -8,18 +8,10 @@ import { plateHtml, boatsShown, KIND_OF, CAPTIONS } from '../ui/chart/panelPlate
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
 test('every ledger row opens a plate kind; one conditions row (owner, 2026-11-20)', () => {
-  assert.deepEqual(KIND_OF, { waters: 'waters', place: 'start', cond: 'cond' });   // the vessel row has no plate (two buttons in the row)
+  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond' });   // the vessel row has no plate (two buttons in the row)
   const h = plateHtml('start', { births: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', disabled: true }] });
   assert.match(h, /data-pc="start:b"[^>]* disabled/, 'a shallow pin is greyed while Tessie is picked');
   assert.doesNotMatch(h, /data-pc="start:a"[^>]* disabled/);
-});
-
-test('Waters: Emerald Bay and a greyed More lakes later', () => {
-  const h = plateHtml('waters');
-  assert.deepEqual(keys(h), ['waters:emerald', 'waters:more']);
-  assert.match(h, /data-pc="waters:more"[^>]* disabled/);
-  assert.doesNotMatch(h, /data-pc="waters:emerald"[^>]* disabled/);
-  assert.match(h, />Waters</);
 });
 
 test('Boat: no plate any more (the row is two buttons); the boats’ words stay, Tessie only where she may be played', () => {

@@ -141,9 +141,12 @@ test('fields and own-key widgets reach no layer (Esc still does)', () => {
   assert.equal(log.length, 0); assert.equal(e.focusLayer, 'field'); assert.equal(forBase(e), false, 'typing never steers the boat');
   const x = ev('Escape', { target: input }); F.keydown(x);
   assert.deepEqual(log, [['esc', 'boat']], 'Esc in a field still acts');
-  const radio = { tagName: 'BUTTON', closest: (s) => (s === '[role=radiogroup]' ? {} : null) };
-  const r = ev('ArrowUp', { target: radio }); F.keydown(r);
-  assert.equal(r.focusLayer, 'own', 'the layers switch keeps its arrows'); assert.equal(r.stopped, 0);
+  const grp = { tagName: 'BUTTON', closest: (s) => (s === '[data-own-keys]' ? { getAttribute: () => 'arrows' } : null) };
+  const r = ev('ArrowUp', { target: grp }); F.keydown(r);
+  assert.equal(r.focusLayer, 'own', 'a group that says "arrows" keeps them'); assert.equal(r.stopped, 0);
+  const bare = ev('ArrowUp', { target: { tagName: 'BUTTON', closest: (s) => (s === '[role=radiogroup]' ? {} : null) } }); F.keydown(bare);
+  assert.equal(bare.focusLayer, 'map', 'a role alone keeps nothing: the keeping is opt-in');
+  assert.equal(ownsKey(grp, 'KeyA'), false, '"arrows" is the four arrows only');
   const own = { tagName: 'DIV', closest: (s) => (s === '[data-own-keys]' ? { getAttribute: () => 'ArrowUp ArrowDown' } : null) };
   const o = ev('ArrowDown', { target: own }); F.keydown(o); assert.equal(o.focusLayer, 'own');
   const o2 = ev('ArrowLeft', { target: own }); F.keydown(o2); assert.equal(o2.focusLayer, 'map', 'an undeclared key of the widget is the map\'s');

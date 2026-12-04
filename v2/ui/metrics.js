@@ -10,16 +10,11 @@
 //   sessionProps({ mode, signals, level, firstVisit, lang, display })   → session_start's fields (display: displayOf())
 export { startMetrics as startPageMetrics, track, gpuClass } from '../../src/metrics.js';
 import { gpuClass } from '../../src/metrics.js';
-import { formOf } from '../../src/core/profile.js';
 
 // v2's quality level → v1's tier labels (the server's enum: auto | high | balanced | low)
 export const tierOf = (level) => (level == null ? 'auto' : level <= 0 ? 'high' : level === 1 ? 'balanced' : 'low');
 // engine/quality.js readSignals' phone / tablet → v1's device labels (phone | tablet | desktop)
 export const deviceOf = (s = {}) => (s.phone ? 'phone' : s.tablet ? 'tablet' : 'desktop');
-// the device profile's form rule (src/core/profile.js formOf) from loose facts (the page itself reads profile.get().form)
-export function guessDevice({ ua = '', touch = 0, coarse = false, w = 1280, h = 720, platform = '' } = {}) {
-  return formOf({ ua, platform, touchPoints: touch, coarse, screenW: w, screenH: h });
-}
 // how the page was opened (session_start's display): a Home Screen launch in full screen or standalone (iOS:
 // navigator.standalone), else a browser tab
 export function displayOf({ win = globalThis } = {}) {

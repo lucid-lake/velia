@@ -93,7 +93,7 @@ const opt = (k, v, label) => `<button class="opt" type="button" role="${k === 't
 
 // the first-visit welcome: no header, no Esc chip; a choice per step, the default marked
 const welcomePage = (id, title, lead, choices) =>
-  `<section class="pg welcome" data-page="${id}" hidden><h2>${esc(title)}</h2><p class="wl">${esc(lead)}</p><div class="choices" role="radiogroup" aria-label="${esc(title)}">${choices.map((c) =>
+  `<section class="pg welcome" data-page="${id}" hidden><h2>${esc(title)}</h2><p class="wl">${esc(lead)}</p><div class="choices" role="radiogroup" data-own-keys="arrows" aria-label="${esc(title)}">${choices.map((c) =>
     `<button class="choice" type="button" role="radio" data-w="${esc(c.key)}" aria-checked="${c.def ? 'true' : 'false'}"><b>${esc(c.title)}</b><span>${esc(c.note)}</span></button>`).join('')}</div><p class="wskip">esc skips: new to it, take the helm</p></section>`;
 export const welcomeHtml = () => [
   welcomePage('welcome', 'How do you sail?', 'One tap. You can change it any time in Setup.', PROFILE_CHOICES.map((c) => ({ key: `profile:${c.id}`, title: c.title, note: c.note, def: c.id === 'new' }))),
@@ -127,8 +127,8 @@ export function pagesHtml({ waters, vessels, wChosen, vChosen, wSoon, vSoon, mar
   return helpNav() + [
     welcomeHtml(),
     // the chooser behind the card's one summary line (V2, owner 2026-11-06): the lake, then the boat, one page (its body scrolls)
-    page('waters', 'Lake and boat', `<h3 class="ch3">Lake</h3><div class="tiles" role="radiogroup" aria-label="Waters">${waterTiles(waters, wChosen, wSoon)}</div><h3 class="ch3">Boat</h3><div class="tiles" role="radiogroup" aria-label="Boat">${vesselTiles(vessels, vChosen, vSoon)}</div>`),
-    page('vessel', 'Boat', `<div class="tiles" role="radiogroup" aria-label="Boat">${vesselTiles(vessels, vChosen, vSoon)}</div>`),
+    page('waters', 'Lake and boat', `<h3 class="ch3">Lake</h3><div class="tiles" role="radiogroup" data-own-keys="arrows" aria-label="Waters">${waterTiles(waters, wChosen, wSoon)}</div><h3 class="ch3">Boat</h3><div class="tiles" role="radiogroup" data-own-keys="arrows" aria-label="Boat">${vesselTiles(vessels, vChosen, vSoon)}</div>`),
+    page('vessel', 'Boat', `<div class="tiles" role="radiogroup" data-own-keys="arrows" aria-label="Boat">${vesselTiles(vessels, vChosen, vSoon)}</div>`),
     '<section class="pg hs" data-page="help" hidden></section>',   // a phone's Help screen: the nav alone (home.js); a wider screen opens Tutorials beside it
     help('tutorials', 'Tutorials', TUTORIALS.map(([w, n, d]) => { const t = TUTORIALS_TOUCH[w], two = (i, x) => (t ? byHand(x, t[i]) : esc(x));
       return `<div class="credit"><span class="w">${two(0, w)}</span><span><span class="n">${two(1, n)}</span><span class="d">${two(2, d)}</span></span></div>`; }).join('')
@@ -166,7 +166,7 @@ export function pagesHtml({ waters, vessels, wChosen, vChosen, wSoon, vSoon, mar
       setRow('hud', 'HUD', ['full', 'calm', 'instruments', 'clear'].map((q) => opt('radio', `hud:${q}`, q)).join('')),
       setRow('text', 'text', opt('toggle', 'largeText', 'larger text')),
       setRow('lang', 'language', opt('radio', 'lang:en', 'English') + '<button class="opt" type="button" role="radio" aria-checked="false" disabled aria-disabled="true" lang="zh">中文 (soon)</button>'),   // also the card's corner (EN ▾); Chinese is P2
-      `<div class="set qset" data-set="quality"><span class="k">quality</span><span class="qcs" role="radiogroup" aria-label="Quality">${qCard('auto', 'Auto')}${qCard('high', 'High')}${qCard('low', 'Battery')}</span><span class="qnow" data-qnow role="status"></span></div>`,
+      `<div class="set qset" data-set="quality"><span class="k">quality</span><span class="qcs" role="radiogroup" data-own-keys="arrows" aria-label="Quality">${qCard('auto', 'Auto')}${qCard('high', 'High')}${qCard('low', 'Battery')}</span><span class="qnow" data-qnow role="status"></span></div>`,
     ].join(''))),
     // About: the studio, the plays note, the skipper's coffee line and the version (the old About list's rows are the nav's now)
     help('about', 'About', `<div class="studio">${mark}<span class="by">Velia is made by Zhao Lou at Lucid Lake Studio.</span></div>

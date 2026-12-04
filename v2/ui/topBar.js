@@ -213,7 +213,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   const camPill = lay.querySelector('.pill');
   let thumb = null;
   if (camPill) {
-    camPill.classList.add('cam'); camPill.setAttribute('role', 'radiogroup'); camPill.setAttribute('aria-label', 'Camera');
+    camPill.classList.add('cam'); camPill.setAttribute('role', 'radiogroup'); camPill.setAttribute('data-own-keys', 'arrows'); camPill.setAttribute('aria-label', 'Camera');
     camPill.insertAdjacentHTML('afterbegin', `<span class="ci" aria-hidden="true">${CAM}</span><span class="thumb" aria-hidden="true"></span>`);
     thumb = camPill.querySelector('.thumb');
     for (const sg of camPill.querySelectorAll('.seg')) sg.setAttribute('role', 'radio');
@@ -264,13 +264,13 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   sheet.innerHTML = `
     <section data-s="time"><h3><span>Time of day</span> <b class="tnow"></b></h3>
       <div class="sky"><svg class="strip" viewBox="0 0 280 44" aria-hidden="true"></svg>${fw ? `<button type="button" class="fw" data-t="fireworks" aria-label="Jump to the fireworks, ${fw.time}" data-tip="Jump to the fireworks">${fw.label}</button>` : ''}</div>
-      <div class="seg" role="radiogroup" aria-label="Time of day">${hourRows.map((r) => radio_(`data-t="${r.id}" aria-label="${r.name}"`, SEG_NAMES[r.id] ?? r.name)).join('')}</div>
-      ${moonRows.length ? `<div class="seg" role="radiogroup" aria-label="Moon">${moonRows.map((r) => radio_(`data-m="${r.id}"`, r.name)).join('')}</div>` : ''}</section>
+      <div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Time of day">${hourRows.map((r) => radio_(`data-t="${r.id}" aria-label="${r.name}"`, SEG_NAMES[r.id] ?? r.name)).join('')}</div>
+      ${moonRows.length ? `<div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Moon">${moonRows.map((r) => radio_(`data-m="${r.id}"`, r.name)).join('')}</div>` : ''}</section>
     ${wxRows.length ? `<section data-s="weather"><h3><span>Weather</span> <b class="xnow"></b></h3>
-      <div class="seg" role="radiogroup" aria-label="Weather">${wxRows.map((r) => radio_(`data-w="${r.id}"`, `${svg(WEATHER_ICONS[r.id] ?? '')}${r.name}`)).join('')}</div></section>` : ''}
+      <div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Weather">${wxRows.map((r) => radio_(`data-w="${r.id}"`, `${svg(WEATHER_ICONS[r.id] ?? '')}${r.name}`)).join('')}</div></section>` : ''}
     <section data-s="wind"><h3><span>Wind</span> <b class="wnow"></b></h3>
       <div class="wind"><svg class="dial" viewBox="0 0 76 76" aria-hidden="true"></svg>
-      <div class="seg g2" role="radiogroup" aria-label="Wind">${WIND_LEVELS.map((l, i) => radio_(`data-l="${i + 1}" aria-label="Wind ${i + 1} · ${l.name}, ${l.range}"`, `${l.name} <b>${l.range.replace(' kn', '')}</b>`)).join('')}</div></div></section>
+      <div class="seg g2" role="radiogroup" data-own-keys="arrows" aria-label="Wind">${WIND_LEVELS.map((l, i) => radio_(`data-l="${i + 1}" aria-label="Wind ${i + 1} · ${l.name}, ${l.range}"`, `${l.name} <b>${l.range.replace(' kn', '')}</b>`)).join('')}</div></div></section>
     <section data-s="sound"><h3><span>Sound</span> <b class="snow"></b></h3>
       <div class="snd">
         ${sound ? `<button type="button" class="rb mt" role="switch" aria-checked="true" aria-label="sound on or off">${svg(SI.vol)}</button>` : ''}

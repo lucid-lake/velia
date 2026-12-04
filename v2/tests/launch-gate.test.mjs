@@ -218,7 +218,7 @@ test('classic: v1\'s absolute asset URLs get the /classic prefix in JS, CSS and 
 
 // --- the play counts: v1's events and labels on v2 -----------------------------------------------------------------------
 test('metrics: v2 maps its facts to v1\'s session_start labels (the server\'s enums), plus how the page was opened (display)', async () => {
-  const { sessionProps, tierOf, deviceOf, guessDevice, displayOf } = await import('../ui/metrics.js');
+  const { sessionProps, tierOf, deviceOf, displayOf } = await import('../ui/metrics.js');
   const { EVENTS } = await import('../../src/metrics.js');
   const p = sessionProps({ mode: 'sail', signals: { phone: true, vendor: 'apple' }, level: 2, firstVisit: true, lang: 'en', display: 'standalone' });
   assert.deepEqual(Object.keys(p).sort(), [...EVENTS.session_start].sort(), 'exactly the event\'s fields');
@@ -231,8 +231,5 @@ test('metrics: v2 maps its facts to v1\'s session_start labels (the server\'s en
   assert.equal(displayOf({ win: win('', false) }), 'browser');
   assert.deepEqual([0, 1, 2, 3, null].map(tierOf), ['high', 'balanced', 'low', 'low', 'auto']);
   assert.equal(deviceOf({ tablet: true }), 'tablet'); assert.equal(deviceOf({}), 'desktop');
-  assert.equal(guessDevice({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile Safari' }), 'phone');
-  assert.equal(guessDevice({ ua: 'Mozilla/5.0 (Macintosh)', touch: 5 }), 'tablet');
-  assert.equal(guessDevice({ ua: 'Mozilla/5.0 (Windows NT 10.0)' }), 'desktop');
   for (const n of ['session_start', 'mode_change', 'gpu_lost', 'load_fail', 'regatta_finish', 'set_sail', 'session_end', 'js_error']) assert.ok(n in EVENTS, n);
 });

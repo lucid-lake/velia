@@ -86,22 +86,3 @@ export function showNotes(list = []) {
   return (list ?? []).filter((t) => Number.isFinite(t?.x) && Number.isFinite(t?.z) && t.text)
     .map((t) => ({ id: `fw-${t.id}`, x: t.x, z: t.z, text: t.text, cls: 'B', sym: true }));
 }
-
-// the legend's rows: what the chart draws now (the kinds of its shown points, the player's mark, the boat), in a fixed order
-export const LEGEND = Object.freeze([
-  ['you-sloop', 'You'], ['you-tessie', 'You, as Tessie'], ['second', 'The boat'],
-  ['birthplace', 'A start'], ['dive', 'A dive spot, 10 m or deeper'], ['seen', 'Tessie seen here'],
-  ['anchorage', 'An anchorage'], ['racePin', 'A race'], ['place', 'A place'], ['buoy', 'A buoy'], ['corner', 'A hunt\'s corner'],
-]);
-export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false, notes = false } = {}) {
-  const have = new Set();
-  for (const k of kinds) {
-    if (k === 'birthplace') have.add(lens.id === 'tessie' ? 'dive' : 'birthplace');
-    else if (k === 'area' || k === 'channel' || k === 'barge' || k === 'raceMark') continue;
-    else have.add(k);
-  }
-  if (player) have.add(lens.glyph === 'tessie' ? 'you-tessie' : 'you-sloop');
-  if (second) have.add('second');
-  if (notes) have.add('seen');
-  return LEGEND.filter(([id]) => have.has(id)).map(([id, word]) => ({ id, word }));
-}

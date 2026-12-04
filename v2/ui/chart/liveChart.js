@@ -982,11 +982,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (pinch && fingers.size >= 2) {
       const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, [px, py] = local({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
       const z = zoomAbout({ ...pinch.v0, w: W, h: H }, pinch.px, pinch.py, pinch.v0.mpp * (pinch.d0 / d));
-      setViewNow(panBy({ ...z, w: W, h: H }, px - pinch.px, py - pinch.py), { user: true }); hideHint();
+      setViewNow(panBy({ ...z, w: W, h: H }, px - pinch.px, py - pinch.py), { user: true });
       return;
     }
     if (press && e.pointerId === press.id) {
-      if (!press.moved && Math.hypot(e.clientX - press.cx, e.clientY - press.cy) > CHART_TIMING.tapPx) { press.moved = true; anim = null; setHover(null); el.setAttribute('data-drag', ''); hideHint(); }
+      if (!press.moved && Math.hypot(e.clientX - press.cx, e.clientY - press.cy) > CHART_TIMING.tapPx) { press.moved = true; anim = null; setHover(null); el.setAttribute('data-drag', ''); }
       if (press.moved) setViewNow(panBy(press.v0, e.clientX - press.cx, e.clientY - press.cy), { user: true });
       return;
     }
@@ -1019,7 +1019,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     setTimeout(() => { if (lastTap && lastTap.t === t && card.hidden && !destroyed) { lastTap = null; if (!openWater(p.px, p.py)) emit('water', null); } }, CHART_TIMING.dblMs + 30);   // a single tap on empty water: in play its card (Set as target, Add waypoint); else 'water'
   }
   function onWheel(e) {
-    e.preventDefault(); e.stopPropagation(); hideHint();
+    e.preventDefault(); e.stopPropagation();
     const [px, py] = local(e), base = anim?.to ?? view;
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     const mpp = base.mpp * Math.pow(2, clamp(dy, -240, 240) * 0.004);
@@ -1094,7 +1094,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function setEdge(dir) {
     if (dir === edgeDir) return;
     edgeDir = dir;
-    if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); hideHint(); }
+    if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); }
     else { delete el.dataset.edge; cv.style.cursor = ''; }
   }
   function stepEdge(dt) {   // the edge pan's policy (a live feature read) only while a pointer is on the map or gone out past an edge
@@ -1111,7 +1111,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest); panKeys() false (the card fading out): the helm's
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0 && !!panKeys();
-  const panCtl = attachKeyPan(keyPan, keyPanOn, { moved: () => hideHint(), focus: pageFocus(), own: (t) => el.contains(t), zoom: (dir) => stepZoom(dir > 0 ? 1 / 1.5 : 1.5) }), wantsPanKey = panCtl.wants;   // the page's focus stack: the 'map' layer (W A S D, the arrows, + −)
+  const panCtl = attachKeyPan(keyPan, keyPanOn, { focus: pageFocus(), own: (t) => el.contains(t), zoom: (dir) => stepZoom(dir > 0 ? 1 / 1.5 : 1.5) });   // the page's focus stack: the 'map' layer (W A S D, the arrows, + −)
   function stepKeys(dt) {
     const v = keyPan.step(dt, { on: keyPanOn() });
     if (!v.dir) return;
@@ -1202,14 +1202,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // the usage line: on screen the whole time the map is open, never faded; in play with Sail here on, the line that teaches the click comes first
   const HINT_DESK = 'Scroll to zoom \u00b7 drag or W A S D to move', HINT_TOUCH = 'Pinch to zoom \u00b7 drag to move';
-  const hideHint = () => {};   // the usage line stays: only the map closing hides it
   function showHint(t = touch()) {   // t: the frame's own touch answer (one read a frame)
     const sail = curMode === 'play' && sailHereOn();
     const text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;
     if (hintEl.textContent !== text) hintEl.textContent = text;
     hintEl.setAttribute('data-on', '');
   }
-  const stepZoom = (f) => { hideHint(); const base = anim?.to ?? view, cx = (W + ins.left - ins.right) / 2; glide(zoomAbout({ ...base, w: W, h: H }, cx, H / 2, base.mpp * f)); };
+  const stepZoom = (f) => { const base = anim?.to ?? view, cx = (W + ins.left - ins.right) / 2; glide(zoomAbout({ ...base, w: W, h: H }, cx, H / 2, base.mpp * f)); };
   zin.addEventListener('click', (e) => { e.stopPropagation(); stepZoom(1 / 1.5); });
   zout.addEventListener('click', (e) => { e.stopPropagation(); stepZoom(1.5); });
   for (const b of [zin, zout]) for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) b.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
@@ -1272,7 +1271,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get lens() { return lens; },
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
-    recentre, wantsPanKey, keyLayer: panCtl,   // keyLayer.onEsc: the map screen's Esc (its card, its popover) before the menu's; wantsPanKey: a key is the map's pan now
+    recentre, keyLayer: panCtl,   // keyLayer.onEsc: the map screen's Esc (its card, its popover) before the menu's
     show,
     setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)
