@@ -1,10 +1,12 @@
 // Help › About on the real v2 page (2026-11-18: "Contact, Support and About should be consolidated into one page"). On a desktop at
 // 1280 x 720 and 1280 x 650: Menu > Keys, then About in the Help nav; the nav holds Keys, Setup, What's new, Credits and About (the old guide,
-// Contact and Support are gone), the address and the Ko-fi link are there, nothing scrolls, Send feedback sits under About and Esc steps back.
+// Contact and Support are gone), the address and the Ko-fi link are there, nothing scrolls, Send feedback sits under About and Esc steps back;
+// About and Send feedback sit over the live lake as Setup does (ui/lakePage.js: no chart behind the card, the boat framed on the right).
 // On a phone (844 x 390): About as two tabs, neither scrolls, the Help nav fits; Controls (the flat controls' picture) names the rings and
 // the round key and fits with no scroll.
 // Run by `npm run test:pages:v2 -- about`, or node v2/tests/pages/about.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { lakeBehind, beside, overLake } from './lakeBehind.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -31,9 +33,11 @@ try {
     check(JSON.stringify(ab.nav) === JSON.stringify(['keys', 'settings', 'news', 'credits', 'about']) && ab.gone, `${H}: the Help nav (${ab.nav.join(' · ')}), no Contact or Support page`);
     check(ab.mail === 'contact@lucidlakelabs.com' && ab.ko === 'about', `${H}: About holds the address and the Ko-fi link (${ab.mail}, ${ab.ko})`);
     check(ab.over <= 1, `${H}: About fits, no scroll (${ab.over})`);
+    await wait(1500); { const b = await lakeBehind(page); check(overLake(b) && beside(b), `${H}: About over the live lake, no chart, the boat right of the card (hull x ${b.boatX} px, card right ${b.right} px)`); }
     await page.click('#lk-load .pg.on [data-go=feedback]'); await wait(250);
     const fb = await page.evaluate(() => ({ page: document.querySelector('#lk-load .pg.on')?.dataset.page, lit: document.querySelector('#lk-load .hnav .hn[aria-current=page]')?.dataset.go }));
     check(fb.page === 'feedback' && fb.lit === 'about', `${H}: Send feedback sits under About (${JSON.stringify(fb)})`);
+    check(overLake(await lakeBehind(page)), `${H}: Send feedback keeps the lake behind the card`);
     await page.keyboard.press('Escape'); await wait(250);
     check(await page.evaluate(() => document.querySelector('#lk-load .pg.on')?.dataset.page === 'about'), `${H}: Esc steps back to About`);
     check(errors.length === 0, `${H}: no page errors (${errors.slice(0, 2).join(' | ')})`);

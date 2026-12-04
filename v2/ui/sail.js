@@ -97,6 +97,7 @@ import { COURSE_KINDS } from '../../src/sim/marks/course.js';   // U15: the cour
 import { LAKE_BOX, LAKE_CHART } from './lakeBox.js';   // the whole lake's box and its chart square: the enlarged chart's lake zooms
 import { cheapestInsert } from './routeInsert.js';   // Add stop: the cheapest place before the destination
 import { forBase } from '../../src/ui/focusStack.js';   // the boat's keys: only those no layer above took
+import { LAKE_ATTR } from './lakePage.js';   // a page over the live lake: the bar and the cockpit step aside
 
 const tabStore = () => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
@@ -538,9 +539,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const trimPanel = createTrimPanel({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay, jibLead: ctl.jibLead, wing: !!ctl.jibSide }),
     set: (k, v) => { ctl[k] = v; used(); }, wing: () => { B.wing(); used(); }, vhf: null, shown: () => pro && trimPlaced(), step: 2 * TP_STEP });   // Pro's steps twice v1's (owner 2026-11-16)
   const logOpen = () => !!services.get('logbook')?.logbook?.isOpen;   // the logbook's card (ui/logbook.js): v1's stations and bar step aside under it
-  // the card is up: the in-play Menu card, or Setup over the live lake from the home card (ui/chart/mapScreen.js sets data-setup-scene;
-  // the chart hid the bar and the cockpit there until Setup showed the lake)
-  const cardUp = () => !!services.get('menu')?.isOpen || document.documentElement.hasAttribute('data-setup-scene');
+  // the card is up: the in-play Menu card, or a page over the live lake (ui/lakePage.js: Setup and the Help pages from the home card,
+  // a book over the card or in play; ui/chart/mapScreen.js sets the attribute): the bar and the cockpit step aside under it
+  const cardUp = () => !!services.get('menu')?.isOpen || document.documentElement.hasAttribute(LAKE_ATTR);
   const binoUp = () => !!tools()?.binoUp;   // v1's deck.binoUp: the bar and the station step aside under the glasses
   const chartBig = () => !!chart?.chart?.toggle?.big;   // U9: the enlarged chart takes the screen: the bar and the cockpit fade out and go inert (v1's deck switchShown, station dashHidden)
   const hubUp = () => document.documentElement.classList.contains('v2-rg-hub');   // Regatta's hub (v2/regatta/hub.js) holds the screen as a menu does

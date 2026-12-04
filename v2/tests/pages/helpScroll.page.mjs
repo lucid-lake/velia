@@ -3,8 +3,11 @@
 //   no page-number pills; What's new has a date per release, the newest open, the older folded; a tap opens and folds one
 //   only the right panel scrolls: the Help nav, the title and Esc keep their place; a wheel, PageDown/End or a touch swipe moves it
 //   a fade at the bottom edge while more is below (data-more), none at the end
+//   at 1280 × 720 both sit over the live lake as Setup does (ui/lakePage.js: no chart behind the card, the boat framed on the right);
+//   a sideways phone keeps its full-screen card (no page over the lake)
 // Run by `npm run test:pages:v2 -- helpScroll`, or node v2/tests/pages/helpScroll.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { lakeBehind, beside, overLake } from './lakeBehind.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -43,6 +46,9 @@ try {
       await page.waitForTimeout(700);
     };
     const press = (sel) => (touch ? page.tap(sel) : page.click(sel));
+    const lakeCheck = async (name) => { await page.waitForTimeout(1500); const b = await lakeBehind(page);   // the chart's fade, the camera's turn eased in
+      if (touch) check(!b.scene, `${vn}: ${name} keeps the phone's full-screen card (no page over the lake)`);
+      else check(overLake(b) && beside(b), `${vn}: ${name} over the live lake, no chart, the boat right of the card (hull x ${b.boatX} px, card right ${b.right} px)`); };
 
     // ---- What's new, from the card foot's About, then the Help nav (owner 2026-11-17: the foot link is About) ----
     // a phone's card (feature phoneCard, 2026-11-18) keeps its links and foot in the ⋯ menu: open it first
@@ -54,6 +60,7 @@ try {
     await page.waitForTimeout(700);
     let a = await look();
     check(a.pg === 'news' && a.scr && a.tabs === 0, `${vn}: What's new opens as one page, no page-number pills (${a.pg}, tabs ${a.tabs})`);
+    await lakeCheck('What\'s new');
     check(a.open.length >= 2 && a.open[0] && a.open.slice(1).every((o) => !o), `${vn}: the newest release open, the ${a.open.length - 1} older folded`);
     check(a.max > 0 === a.more, `${vn}: the bottom fade shows exactly when more is below (max ${a.max}, fade ${a.more})`);
     // a tap on an older date opens it; again folds it
@@ -97,6 +104,7 @@ try {
     a = await look();
     check(a.pg === 'credits' && a.scr && a.tabs === 0 && a.heads.length >= 5, `${vn}: Credits is one page grouped by topic, no pills (${a.heads.join(' · ')})`);
     check(a.top === 0 && a.max > 0 && a.more, `${vn}: Credits opens at the top with the fade on (${a.max} px below)`);
+    await lakeCheck('Credits');
     await swipe(400);
     s = await look();
     check(s.top > 40 && JSON.stringify([s.nav, s.title]) === JSON.stringify([a.nav, a.title]), `${vn}: Credits scrolls (${s.top} px) under the fixed nav and title`);

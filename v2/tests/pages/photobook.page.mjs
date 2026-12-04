@@ -11,6 +11,7 @@
 // Run by `npm run test:pages:v2 -- photobook`, or node v2/tests/pages/photobook.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { lakeBehind, beside } from './lakeBehind.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -22,7 +23,7 @@ const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOf
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const PERSON = (s) => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } };
-const st = (page) => page.evaluate(() => { const a = document.querySelector('.lk-photobook'); return { state: a?.dataset.state, section: a?.dataset.section, full: a?.hasAttribute('data-full'), form: a?.dataset.form, scene: document.documentElement.hasAttribute('data-setup-scene'), over: document.getElementById('lk-load')?.dataset.over ?? '',
+const st = (page) => page.evaluate(() => { const a = document.querySelector('.lk-photobook'); return { state: a?.dataset.state, section: a?.dataset.section, full: a?.hasAttribute('data-full'), form: a?.dataset.form, scene: document.documentElement.hasAttribute('data-lake-page'), over: document.getElementById('lk-load')?.dataset.over ?? '',
   book: (() => { const r = a?.querySelector('.lb-book')?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; })(), card: (() => { const c = document.querySelector('#lk-load .lk-card'); return c ? +getComputedStyle(c).opacity : null; })(),
   prints: [...(a?.querySelectorAll('.pb-print') ?? [])].map((p) => { const r = p.getBoundingClientRect(), m = getComputedStyle(p).transform; return { w: p.offsetWidth, h: p.offsetHeight, x: r.left, y: r.top, rot: m === 'none' ? 0 : Math.atan2(new DOMMatrix(m).b, new DOMMatrix(m).a) * 180 / Math.PI }; }),
   tabs: [...(a?.querySelectorAll('[role=tab]') ?? [])].map((t) => t.dataset.tab), mounts: [...(a?.querySelectorAll('[data-pic]') ?? [])].map((m) => m.dataset.pic),
@@ -50,6 +51,7 @@ try {
     let s = await st(page);
     check(JSON.stringify(s.tabs) === JSON.stringify(['emerald', 'dark']), `desktop: the tabs are Emerald Bay and After dark (${s.tabs})`);
     check(s.menu === 'home' && s.form === 'page' && s.scene && s.over === 'photobook' && s.card === 0, `desktop: the book is open from the menu over the live lake, the chart out and the Menu card aside (${JSON.stringify({ m: s.menu, f: s.form, scene: s.scene, over: s.over, card: s.card })})`);
+    await wait(1500); { const b = await lakeBehind(page); check(beside(b), `desktop: the boat framed right of the book (hull x ${b.boatX} px, book right ${b.right} px)`); }   // the camera's turn eased in
     const [bl, bt, br, bb] = s.book ?? [0, 0, 1280, 0];
     check(bl > 20 && bl < 90 && br <= 1280 * 0.58 && bt < 60 && bb > 690, `desktop: the book sits in Setup's place, left, the whole height, the right ${Math.round(100 - br / 12.8)} % of the screen left to the lake (${s.book?.map(Math.round)})`);
     const loaded = await page.evaluate(() => [...document.querySelectorAll('.lk-photobook .pb-print img')].map((i) => i.complete && i.naturalWidth > 0));

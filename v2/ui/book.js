@@ -1,13 +1,13 @@
-// The Logbook as a bound book: one book per activity, two skins of one look.
+// The Logbook as a bound book: one book per activity, navy pages with cream ink over the live lake.
 //   the boat's (Just sail, Cruise, Regatta) reads "The Log of Halcyon": Voyages · Moments · Seamanship · Words.
 //   Tessie reads "Tessie's Book": Bounty · Skills.
 //   Both carry the common sections after a gap on the fore-edge: Places · Corners · The lake.
 // Neither book shows the other's own pages: the activity is read at each open (the Menu card's pick while the card is up, else the
-// one played). The skin follows the surface under the book: sand paper with navy ink over the Menu card or the chart, navy pages
-// with cream ink over the live lake; it is set at each open and follows a chart that opens or closes under it (a 0.25 s fade).
+// one played).
 //
 // The book is sized from the window (at most about 70 % of its width and 80 % of its height, 760 × 520 px at the most, the page's
-// proportion kept) and reflows live on a resize; below 720 px wide or 480 px tall (and on a phone) it shows one page at a time.
+// proportion kept) and reflows live on a resize; below 720 px wide or 480 px tall (and on a phone) it shows one page at a time. On a
+// desktop and a tablet it opens in Setup's place (place(): ui/lakePage.js pagePlace), so the live lake and the boat show on its right.
 // Long lists scroll inside their page; the page itself never scrolls.
 //
 // Keys: Tab and Shift+Tab turn the pages through the whole book; ← → turn inside a section; ↑ ↓ walk the index tabs (or the
@@ -156,13 +156,13 @@ const chunk = (list, n) => { const out = []; n = Math.max(1, n); for (let k = 0;
 export function createLogBook({
   root = globalThis.document?.body, entries = () => [], chart = null, track = () => [], lastTrack = () => null, position = () => null,
   seamanship = null, words = null, corners = null, tessie = null, voyages = null, facts = [], names = [], notes = () => [],
-  activity = () => 'boat', skin = () => 'navy', menuRight = () => null, boatName = 'Halcyon', date = () => '2026-07-04',
+  activity = () => 'boat', place = () => null, boatName = 'Halcyon', date = () => '2026-07-04',
   onOpen = null, onClose = null, reducedMotion = null,
 } = {}) {
   const doc = globalThis.document;   // the page's document (the book mounts on its body)
   if (!doc.getElementById('lb-book-css')) { const st = doc.createElement('style'); st.id = 'lb-book-css'; st.textContent = uniqueFaces(BOOK_CSS); doc.head.appendChild(st); }
   const rm = () => reducedMotion ?? (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-  const el = doc.createElement('div'); el.className = 'lk-log lb'; el.dataset.state = 'closed'; el.dataset.skin = 'navy'; root.appendChild(el);
+  const el = doc.createElement('div'); el.className = 'lk-log lb'; el.dataset.state = 'closed'; root.appendChild(el);
   el.innerHTML = `<div class="lb-book" role="dialog" aria-modal="false" tabindex="-1" aria-describedby="lb-keys"><div class="lb-cover"></div>
     <div class="lb-spread" id="lb-pages" role="tabpanel"></div><div class="lb-ribbon" aria-hidden="true"></div>
     <div class="lb-tabs" role="tablist" aria-orientation="vertical"></div>
@@ -170,7 +170,7 @@ export function createLogBook({
     <span class="lb-sr" id="lb-keys">Tab turns the page; the left and right arrows turn inside a section; the up and down arrows move between sections; Escape closes.</span><span class="lb-sr" aria-live="polite"></span></div>`;
   const bookEl = el.querySelector('.lb-book'), spread = el.querySelector('.lb-spread'), tabsEl = el.querySelector('.lb-tabs'), ribbon = el.querySelector('.lb-ribbon'), live = el.querySelector('[aria-live]');
 
-  let state = 'closed', book = 'boat', secs = sectionsFor('boat'), sec = 0, sp = 0, lay = null, built = null, sig = '', sigT = 0, returnFocus = null, forced = null, lastSkin = null;
+  let state = 'closed', book = 'boat', secs = sectionsFor('boat'), sec = 0, sp = 0, lay = null, built = null, sig = '', sigT = 0, returnFocus = null, forced = null;
   const hasTessie = () => !!tessie;
   const title = () => (book === 'tessie' ? `${tessie?.name ?? 'Tessie'}’s Book` : `The Log of ${boatName}`);
 
@@ -408,8 +408,8 @@ export function createLogBook({
   function layout() {
     const win = doc.defaultView ?? globalThis, vw = win.innerWidth || 1280, vh = win.innerHeight || 720;
     const narrow = (doc.documentElement.dataset.screen ?? '').split(/\s+/).includes('narrow');
-    let mr = null; try { mr = menuRight(); } catch { mr = null; }
-    const L = bookLayout({ vw, vh, narrow, menuRight: mr });
+    let pl = null; try { pl = place(); } catch { pl = null; }
+    const L = bookLayout({ vw, vh, narrow, place: pl });
     el.style.setProperty('--s', String(L.s)); el.dataset.form = L.one ? 'one' : 'spread';
     Object.assign(bookEl.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.W}px`, height: `${L.H}px` });
     ribbon.style.left = L.one ? `${Math.round(10 * L.s)}px` : `${Math.round(L.W / 2 - 6.5 * L.s)}px`;
@@ -475,8 +475,7 @@ export function createLogBook({
   const onResize = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (state === 'closed') { lay = null; return; } if (layout()) { build(); draw(0); } }); };
   addEventListener('resize', onResize);
 
-  // ---- open, close, the skin ----
-  function setSkin(s) { const v = s === 'sand' ? 'sand' : 'navy'; if (v !== lastSkin) { el.dataset.skin = v; lastSkin = v; } }
+  // ---- open, close ----
   function chooseBook() {
     let a = forced; if (!a) { try { a = activity(); } catch { a = 'boat'; } }
     const b = a === 'tessie' && hasTessie() ? 'tessie' : 'boat';
@@ -487,7 +486,6 @@ export function createLogBook({
   function open({ section = null } = {}) {
     if (state === 'open' || state === 'opening') { if (section) toSection(section); return; }
     chooseBook();
-    el.style.setProperty('--lb-t', '0s'); setSkin(skin()); void el.offsetWidth; el.style.removeProperty('--lb-t');   // set at the open, no fade
     bookEl.setAttribute('aria-label', title());
     layout(); build();
     const fresh = seen ? allEntries().find((e) => e.foundAt && !seen.has(e.id)) : null;
@@ -518,10 +516,9 @@ export function createLogBook({
     open({ section: r.section && (r.book == null || r.book === (forced ?? book) || COMMON.includes(r.section)) ? r.section : null });
   }
   function refresh() { if (!built || state === 'closed') return; const keep = [secs[sec], sp]; build(); sec = Math.max(0, secs.indexOf(keep[0])); sp = keep[1]; draw(0); }
-  // each frame: the skin follows the surface; the pages redraw when a record changes (twice a second at most)
+  // each frame: the pages redraw when a record changes (twice a second at most)
   function update(t = (globalThis.performance?.now?.() ?? 0) / 1000) {
     if (state === 'closed') return;
-    let s; try { s = skin(); } catch { s = 'navy'; } setSkin(s);
     if (t - sigT > 0.5) { sigT = t; if (signature() !== sig) refresh(); }
   }
   function dispose() { offKeys(); removeEventListener('resize', onResize); el.remove(); }
@@ -530,7 +527,7 @@ export function createLogBook({
     el, open, close, toggle, show, update, refresh, dispose,
     get isOpen() { return state === 'open' || state === 'opening'; }, get state() { return state; },
     get page() { return secs[sec]; }, set page(p) { if (state === 'open' || state === 'opening') show(p); },   // closed: the next open starts afresh
-    get book() { return book; }, get section() { return secs[sec]; }, get spread() { return sp; }, get layout() { return lay; }, get skin() { return lastSkin; },
+    get book() { return book; }, get section() { return secs[sec]; }, get spread() { return sp; }, get layout() { return lay; },
     get sections() { return secs.slice(); }, get spreads() { return built ? built[sec].spreads.length : 0; },
     turn: (d = 1) => step(d),
   };

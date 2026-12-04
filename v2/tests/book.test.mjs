@@ -1,11 +1,12 @@
-// The Logbook as a bound book (v2/ui/book.js): one book per activity, the common sections in both, two skins by the surface under
-// it, sized from the window (a spread, or one page when the window is narrow or short), the keys. The browser half:
+// The Logbook as a bound book (v2/ui/book.js): one book per activity, the common sections in both, one navy look over the live lake,
+// sized from the window (a spread, or one page when the window is narrow or short) and placed in Setup's place, the keys. The browser half:
 // v2/tests/pages/logbook.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from '../../tests/helpers/dom-helm.mjs';
 import { bookLayout, BOOK, sectionsFor, COMMON, resolveShow, sketchSvg, summaryLine, createLogBook } from '../ui/book.js';
-import { skinFor, activityFor, cardUp } from '../ui/logbook.js';
+import { activityFor, cardUp } from '../ui/logbook.js';
+import { pagePlace, lakeShift } from '../ui/lakePage.js';
 import { createServices } from '../../src/sim/core/services.js';
 
 test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, the page\'s proportion; one page when narrow or short', () => {
@@ -25,8 +26,18 @@ test('the size comes from the window: at most 70 % by 80 % and 760 × 520 px, th
   assert.equal(bookLayout({ vw: 1920, vh: 1080, narrow: true }).one, true, 'a phone\'s screen: one page');
   const a = bookLayout({ vw: 1920, vh: 1080 }), b = bookLayout({ vw: 1200, vh: 760 });
   assert.ok(b.W <= a.W && b.s < a.s, 'a smaller window: a smaller book, smaller type');
-  const m = bookLayout({ vw: 1280, vh: 720, menuRight: 300 });
-  assert.ok(m.x >= 316, `over the Menu card: right of it (${m.x})`);
+});
+
+test('over the live lake: the book in Setup\'s place, its tabs left of the lake\'s share, so the boat shows on the right', () => {
+  for (const [vw, vh, spread] of [[1280, 720, true], [1440, 900, true], [1920, 1080, true], [1024, 768, false], [800, 600, false]]) {
+    const P = pagePlace(vw), L = bookLayout({ vw, vh, place: P }), right = L.x + L.W + (L.one ? BOOK.tabWOne : BOOK.tabW) * L.s;
+    assert.equal(L.one, !spread, `${vw}×${vh}: ${spread ? 'a spread' : 'one page'}`);
+    assert.equal(L.x, P.x, `${vw}×${vh}: its left edge is Setup's card's (${L.x})`);
+    assert.ok(right <= P.right + 1 && lakeShift(right, vw) > 0, `${vw}×${vh}: the tabs end at ${Math.round(right)} px, the lake framed right of them`);
+    assert.ok(L.y >= 0 && L.y + L.H <= vh, `${vw}×${vh}: inside the height`);
+  }
+  const ph = bookLayout({ vw: 844, vh: 390, narrow: true, place: pagePlace(844) });
+  assert.deepEqual(ph, bookLayout({ vw: 844, vh: 390, narrow: true }), 'a phone: its own full-screen book, the place ignored');
 });
 
 test('each activity sees its own book and the common sections, never the other\'s', () => {
@@ -42,7 +53,7 @@ test('each activity sees its own book and the common sections, never the other\'
   assert.deepEqual(resolveShow('tessie', { tessie: false }), { book: 'boat', section: 'voyages' }, 'no Tessie here: the Sail book');
 });
 
-test('the skin follows the surface: sand over the Menu card or the chart, navy over the live lake; the activity from the card or the played', () => {
+test('the activity: the card\'s pick while the card is up, else the one played; the voyage log rests under the card', () => {
   const D = installDom();
   try {
     const S = createServices();
@@ -50,12 +61,10 @@ test('the skin follows the surface: sand over the Menu card or the chart, navy o
     S.provide('menu', { get isOpen() { return menuOpen; } });
     S.provide('vesselPick', { get: () => pick });
     S.provide('played', { get as() { return as; } });
-    assert.equal(skinFor(S), 'navy', 'in play: navy');
-    menuOpen = true; assert.equal(skinFor(S), 'sand', 'the Menu card up: sand'); assert.equal(cardUp(S), true);
-    menuOpen = false; assert.equal(skinFor(S, { toggle: { pinned: true } }), 'sand', 'the chart open: sand');
-    document.documentElement.setAttribute('data-log-over', ''); assert.equal(skinFor(S), 'sand', 'opened over the card: sand');
+    assert.equal(cardUp(S), false, 'in play: no card');
+    menuOpen = true; assert.equal(cardUp(S), true, 'the Menu card up');
     pick = 'tessie'; assert.equal(activityFor(S), 'tessie', 'over the card: the card\'s pick');
-    document.documentElement.removeAttribute('data-log-over');
+    menuOpen = false;
     assert.equal(activityFor(S), 'boat', 'in play: the played (the boat)');
     as = 'tessie'; assert.equal(activityFor(S), 'tessie', 'in play as Tessie: her book');
   } finally { D?.uninstall?.(); }
@@ -68,16 +77,16 @@ test('the sketch and the summary line', () => {
   assert.equal(summaryLine({ dur: 46 * 60, dist: 5.8 * 1852, best: 6.4 * 0.514444 }), '46 min sailed · 5.8 nm · best 6.4 kn');
 });
 
-test('the book: opens on its activity\'s tabs, Tab turns through the whole book, Esc closes, the skin swaps live', () => {
+test('the book: opens on its activity\'s tabs, Tab turns through the whole book, Esc closes', () => {
   const D = installDom({ width: 1280, height: 720 });
   try {
-    let act = 'boat', sk = 'navy', opened = 0, closed = 0;
+    let act = 'boat', opened = 0, closed = 0;
     const entries = [{ id: 'island', kind: 'place', name: 'the island', foundAt: '2026-07-04T15:00:00Z', hour: 15.1, sound: 'wind in the ruin' }, { id: 'tack', kind: 'moment', name: 'first tack', foundAt: null }];
     const tessie = { name: 'Tessie', views: () => [{ id: 'emerald', label: 'Emerald Bay<i>1 of 4</i>', lead: '<span>Level 2</span>', rows: [{ id: 'a', t: '◆ Lake sailboats', g: '1 wrecked', got: true }] }, { id: 'skills', label: 'skills<i>1 point to spend</i>', lead: '', rows: [{ id: 'dash', t: 'Dash', g: 'press to unlock', press: true }] }], press: () => true };
-    const book = createLogBook({ entries: () => entries, tessie, activity: () => act, skin: () => sk, onOpen: () => opened++, onClose: () => closed++, reducedMotion: true });
+    const book = createLogBook({ entries: () => entries, tessie, activity: () => act, onOpen: () => opened++, onClose: () => closed++, reducedMotion: true });
     book.open();
     assert.equal(book.isOpen, true); assert.equal(opened, 1);
-    assert.equal(book.el.dataset.skin, 'navy');
+    assert.equal(book.el.dataset.skin, undefined, 'one look: no skin to swap');
     const tabs = () => [...book.el.querySelectorAll('[data-tab]')].map((t) => t.dataset.tab);
     assert.deepEqual(tabs(), sectionsFor('boat'), 'the Sail book\'s tabs');
     assert.equal(book.section, 'voyages', 'it opens on the voyages');
@@ -86,10 +95,9 @@ test('the book: opens on its activity\'s tabs, Tab turns through the whole book,
     const walked = new Set([book.section]);
     for (let i = 0; i < 30; i++) { dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab' })); walked.add(book.section); }
     assert.deepEqual([...walked].sort(), sectionsFor('boat').slice().sort(), 'Tab reaches every section and comes round');
-    sk = 'sand'; book.update(10); assert.equal(book.el.dataset.skin, 'sand', 'the chart opened under it: sand');
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
     assert.equal(book.isOpen, false, 'Esc closes'); assert.equal(closed, 1);
-    act = 'tessie'; sk = 'navy';
+    act = 'tessie';
     book.open();
     assert.deepEqual(tabs(), sectionsFor('tessie'), 'as Tessie: her book\'s tabs only');
     assert.equal(book.section, 'bounty');
