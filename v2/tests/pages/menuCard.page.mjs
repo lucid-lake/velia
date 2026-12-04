@@ -2,7 +2,7 @@
 // on the real v2 page, at 1280 × 800 (mouse, keys) and 390 × 844 (touch; the landscape page turned on its side):
 //   no "Play the classic version" row on the home card or the in-play Menu card (About has none either since 2026-11-19: launchGate.page.mjs)
 //   the desktop panel (owner, 2026-11-18: "bring back the ENTER / RESUME button"): Set sail under the mode pill, a mode press selects,
-//   Enter on a mode or Set sail starts it; in play Resume in the same place, the keyboard on it; the row SETUP KEYS TUTORIAL LOGBOOK
+//   Enter on a mode or Set sail starts it; in play Resume in the same place, the keyboard on it; the row SETUP KEYS ALBUM LOGBOOK
 //   the phone card has no ENTER button; desktop: Sail is lit, arrows move the lit mode, Enter starts it; phone: no lit mode, Enter does nothing (owner 2026-11-17, desktop part of 2026-11-15's ruling reversed); the in-play Menu card shows no Resume pill, and a × at its top-right
 //   one tap on another mode enters it: the mode changes and the card closes
 //   a tap on the current mode, Esc, the × and a tap on the world outside the card each close it with the mode unchanged
@@ -45,7 +45,7 @@ try {
     if (touch) { await page.tap('#lk-load .lk-pmore'); await page.waitForTimeout(250); }   // the phone card folds the row into its ⋯ menu (v2/ui/phoneCard.js)
     const row = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length && getComputedStyle(b).display !== 'none').map((b) => [b.getBoundingClientRect(), b.innerText.replace(/\s+/g, ' ').trim().toUpperCase()])
       .sort((p, q) => p[0].top - q[0].top || p[0].left - q[0].left).map((p) => p[1]).join(' '));
-    check(row === (touch ? 'CHART LOGBOOK CONTROLS SETUP' : 'SETUP KEYS TUTORIAL LOGBOOK'), `${vn}: the row is ${touch ? 'CHART LOGBOOK CONTROLS SETUP' : 'SETUP KEYS TUTORIAL LOGBOOK (owner, 2026-11-18)'}, About is the foot link (${row})`);
+    check(row === (touch ? 'CHART LOGBOOK ALBUM CONTROLS SETUP' : 'SETUP KEYS ALBUM LOGBOOK'), `${vn}: the row is ${touch ? 'CHART LOGBOOK ALBUM CONTROLS SETUP' : 'SETUP KEYS ALBUM LOGBOOK (2026-11-18)'}, About is the foot link (${row})`);
     check(await page.evaluate(() => document.querySelector('#lk-load .lk-foot .lk-news')?.dataset.go === 'about' && /About/.test(document.querySelector('#lk-load .lk-foot .lk-news').textContent)), `${vn}: the foot's right link is About`);
     if (touch) {
       await page.tap('#lk-load .lk-pmore'); await page.waitForTimeout(200);   // the ⋯ menu closed again

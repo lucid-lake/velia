@@ -2,7 +2,7 @@
 // follow the capture contract (headless freezes the clock and the governor).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseV2Flags, sceneParams, V2_ROWS, SHARED } from '../engine/flags.js';
+import { parseV2Flags, sceneParams, cloudStills, V2_ROWS, SHARED } from '../engine/flags.js';
 import { FLAG_TABLE } from '../../src/sim/core/flags.js';
 
 test('every shared row exists in v1\'s table; no v2 row shadows one', () => {
@@ -32,4 +32,10 @@ test('sceneParams: headless freezes the clock and turns the governor off; hour w
   assert.equal(sceneParams(parseV2Flags('?msaa=2')).msaa, 4, 'only 1 or 4');
   assert.equal(sceneParams(parseV2Flags('?gov=0')).gov, false);
   assert.equal(sceneParams(parseV2Flags('?hour=-1')).hour, 23);
+});
+
+test('cloudStills: the stills tool\'s ?cloudkey and ?cloudsteps rows reach the clouds, a bad value is ignored', () => {
+  assert.deepEqual(cloudStills(parseV2Flags('?cloudkey=8192,2048&cloudsteps=128')), { keySize: [8192, 2048], steps: 128 });
+  assert.deepEqual(cloudStills(parseV2Flags('?cloudkey=big&cloudsteps=0')), { keySize: null, steps: undefined });
+  assert.deepEqual(cloudStills(parseV2Flags('')), { keySize: null, steps: undefined });
 });

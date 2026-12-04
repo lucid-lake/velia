@@ -9,3 +9,8 @@
 # The 404 page is a miss, not a build file: never stored by a cache (a miss cached during a deploy would outlive it).
 /404.html
   Cache-Control: no-store
+# The Album's thumbnails and the wallpaper files: a new or replaced file shows at once (a first upload of a new path is otherwise cached for a week).
+/brand/album/*
+  Cache-Control: no-cache
+/brand/wallpapers/*
+  Cache-Control: no-cache

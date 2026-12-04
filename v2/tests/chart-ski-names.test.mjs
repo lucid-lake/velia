@@ -21,7 +21,7 @@ const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const FULL = { x0: FAR.box.x0 + FAR.fadeM, x1: FAR.box.x1 - FAR.fadeM, z0: FAR.box.z0, z1: FAR.box.z1 };   // a desktop's far ground (liveChart.js resortBox)
 function wholeLake(w, h, left, { mpp: mpp0 = null, ground = FULL, fs = FS, far = false, meas = measure } = {}) {
   const ins = { left, right: 0, top: 0, bottom: 0 };
-  const mpp = mpp0 ?? zoomRange(w, h, 'menu', undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size: 'menu', insets: ins });
+  const mpp = mpp0 ?? zoomRange(w, h, 'menu', undefined, ins).max, c = clampView({ cx: 0, cz: 0, mpp }, { w, h, size: 'menu', insets: ins, hold: true });
   const v = chartView({ ...c, w, h }), q = [0, 0];
   const keep = pins.map((p) => { v.toPx(p.x, p.z, q); return [q[0] - 8, q[1] - 8, q[0] + 8, q[1] + 8]; });
   const names = [...namesFor(pins), ...resortLabels(PISTE_BAKE, mpp, { box: ground, fs }), ...(far ? FAR_NAMES : [])];

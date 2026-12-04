@@ -87,13 +87,28 @@ export function zoomRange(w, h, size = 'play', box = EXTENT.box, insets = null) 
   return { min: Math.min(S.minMpp, hi), max: hi };
 }
 // pan: a wider box the view may pan over at closer zooms (the resorts past the extent on a device with the far ground: liveChart.js);
-// the zoom range and the whole-extent centring stay the extent's
-export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null } = {}) {
+// the zoom range stays the extent's.
+// The view holds inside the pan box (no paper at its edge) while it is narrower than that box. A wider view (a zoom where the lake's
+// width, or all of it, fits the free part) still moves: its centre may reach the lake's shore (the extent inset by SHORE_INSET, where
+// every start and every shoreline lies) on every axis, so the west or east shore can be brought to the middle at any zoom, the whole-lake
+// one too; what lies past the drawn ground is the far ground and the paper. The hold and the reach meet without a step (the range's end is
+// the nearer of the two), and a view is never moved to the middle on its own. In play (a view that follows the boat) the hold alone
+// applies, as before, and so does it for a first view (hold: true).
+export const SHORE_INSET = 1200;   // m: the extent less this on every side is the shore's reach (the lake lies inside it)
+export const SHORE = Object.freeze({ x0: EXTENT.box.x0 + SHORE_INSET, z0: EXTENT.box.z0 + SHORE_INSET, x1: EXTENT.box.x1 - SHORE_INSET, z1: EXTENT.box.z1 - SHORE_INSET });
+export function clampView(v, { w, h, size = 'play', box = EXTENT.box, insets = null, pan = null, hold = false } = {}) {
   const r = zoomRange(w, h, size, box, insets), mpp = clamp(v.mpp, r.min, r.max), P = pan ?? box;
   const fw = freeW(w, insets), off = (((insets?.left ?? 0) - (insets?.right ?? 0)) / 2) * mpp;   // the free part's centre, world m east of cx
-  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp;
-  const fx = box.x1 - box.x0 <= 2 * hw ? (box.x0 + box.x1) / 2 : clamp(v.cx + off, Math.min(box.x0, P.x0) + hw, Math.max(box.x1, P.x1) - hw);
-  const cz = box.z1 - box.z0 <= 2 * hh ? (box.z0 + box.z1) / 2 : clamp(v.cz, Math.min(box.z0, P.z0) + hh, Math.max(box.z1, P.z1) - hh);
+  const hw = (fw / 2) * mpp, hh = (h / 2) * mpp, reach = !hold && !(SIZES[size]?.follow);   // hold: a first view (the entrance's frame) stays inside the pan box, centred when it is wider
+  // c: the centre now; half: the view's half size; [p0, p1]: the pan box; [s0, s1]: the shore's reach; mid: where a play view too wide for
+  // the box sits
+  const axis = (c, half, p0, p1, s0, s1, mid) => {
+    let lo = p0 + half, hi = p1 - half;
+    if (reach) { lo = Math.min(lo, s0); hi = Math.max(hi, s1); }
+    return lo <= hi ? clamp(c, lo, hi) : mid;
+  };
+  const fx = axis(v.cx + off, hw, Math.min(box.x0, P.x0), Math.max(box.x1, P.x1), SHORE.x0, SHORE.x1, (box.x0 + box.x1) / 2);
+  const cz = axis(v.cz, hh, Math.min(box.z0, P.z0), Math.max(box.z1, P.z1), SHORE.z0, SHORE.z1, (box.z0 + box.z1) / 2);
   return { cx: fx - off, cz, mpp };
 }
 // the centre that puts the world point (x, z) at the middle of what the insets leave (a panel on the left: insets.left px)

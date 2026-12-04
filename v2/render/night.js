@@ -390,12 +390,13 @@ struct GV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
   return vec4f(v.col * exp(-r2 * 4.0) * step(r2, 1.0), 1.0);
 }`;
 
-export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', errors = [], place = null, fetchImpl = (u) => fetch(u), milkyWay = true }) {
+export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', errors = [], place = null, fetchImpl = (u) => fetch(u), milkyWay = true, mwMap = null }) {
+  const MWF = mwMap ?? { url: NIGHT_FILES.mw, size: NIGHT_FILES.mwSize };   // mwMap: ?mwmap=8k (stills: tools/stills/mw8k.mjs, untracked)
   const VF = STAGE.VERTEX | STAGE.FRAGMENT;
   const tex = (label, [w, h], format = 'rgba8unorm') => device.createTexture({ label, size: [w, h], format, usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });
   // milkyWay false (a phone: src/core/features.js): the maps are never fetched, 1 × 1 textures stand in and the band's
   // scale stays 0 (the sky and the water read no Milky Way); the stars, the moon and the lights are unchanged
-  const tMW = tex('night-milkyway', milkyWay ? NIGHT_FILES.mwSize : [1, 1], NIGHT_FILES.mwFormat), tMWt = tex('night-milkyway-tint', milkyWay ? NIGHT_FILES.tintSize : [1, 1]);
+  const tMW = tex('night-milkyway', milkyWay ? MWF.size : [1, 1], NIGHT_FILES.mwFormat), tMWt = tex('night-milkyway-tint', milkyWay ? NIGHT_FILES.tintSize : [1, 1]);
   const vMW = tMW.createView(), vMWt = tMWt.createView();
   const sMW = device.createSampler({ label: 'night-map', addressModeU: 'repeat', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   const NU = new Float32Array(20);
@@ -499,8 +500,8 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
         const base = document.baseURI;
         const bitmap = async (url) => { const r = await fetchImpl(new URL(url, base)); if (!r.ok) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); state.bytes += b.size; return createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
         const bytes = async (url) => { const r = await fetchImpl(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const a = new Uint8Array(await r.arrayBuffer()); state.bytes += a.byteLength; return a; };
-        const [mw, tint, st, li] = await Promise.all([milkyWay ? bitmap(NIGHT_FILES.mw) : null, milkyWay ? bitmap(NIGHT_FILES.tint) : null, bytes(new URL('../assets/night/stars.bin', import.meta.url)), bytes(new URL('../assets/night/lights.bin', import.meta.url))]);
-        if (mw) device.queue.copyExternalImageToTexture({ source: mw }, { texture: tMW }, NIGHT_FILES.mwSize);
+        const [mw, tint, st, li] = await Promise.all([milkyWay ? bitmap(MWF.url) : null, milkyWay ? bitmap(NIGHT_FILES.tint) : null, bytes(new URL('../assets/night/stars.bin', import.meta.url)), bytes(new URL('../assets/night/lights.bin', import.meta.url))]);
+        if (mw) device.queue.copyExternalImageToTexture({ source: mw }, { texture: tMW }, MWF.size);
         if (tint) device.queue.copyExternalImageToTexture({ source: tint }, { texture: tMWt }, NIGHT_FILES.tintSize);
         const S = decodeStars(st), L = decodeLights(li);
         state.stars = Math.min(S.count, CAPS.stars); state.lights = Math.min(L.count, CAPS.lights);

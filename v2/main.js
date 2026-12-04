@@ -6,7 +6,7 @@
 // pipelines (async, all) → the sky bake → the terrain's first stage → first frame → seal the registry → ready → stream.
 // M3: the sloop (v1's physics on src/sim, v2/sim/boat.js) floats on the readback surface and sails on the shared wind
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
-import { parseV2Flags, sceneParams } from './engine/flags.js';
+import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice, showNoGpu } from './engine/device.js';
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
@@ -394,11 +394,11 @@ async function boot() {
   const deckRow = (k, n) => (flags[k] != null && Number.isFinite(flags[k]) ? { [n]: flags[k] } : {});
   const cloudMode = feature('phoneClouds').tier;   // ?phoneclouds=full | off (a phone: off; src/core/features.js phoneClouds)
   const clouds = createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, seed: P.seed, on: flags.clouds !== false, errors, mode: cloudMode,
-    pixels: cloudPixels(Q.level, P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2)),   // the phone pass: L1 and L2 take the 1024 × 256 key
+    ...cloudStills(flags), pixels: cloudPixels(Q.level, P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2)),   // the phone pass: L1 and L2 take the 1024 × 256 key
     deck: { ...deckRow('cloudcov', 'coverage'), ...deckRow('cloudtype', 'type'), ...deckRow('cloudbase', 'base'), ...deckRow('cloudthick', 'thickness') } });
   // M5e: the night (render/night.js): the Milky Way's maps and the night record (the sky draw's group 2, the water's
   // mirror), the stars, the towns' lights and the boat's nav lights; its data streams after the first frame
-  const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn });   //: no Milky Way on a phone
+  const night = createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, errors, milkyWay: milkyWayOn, mwMap: flags.mwmap === '8k' ? { url: '/data/sky/milkyway-8k.png', size: [8192, 4096] } : null });   //: no Milky Way on a phone
   let nightOn = true;
   night.moon.setMode(flags.moon === 'full' ? 'full' : 'tonight');   // ?moon=full: the full moon at the same hour (sim/moon.js)
   // the Time of day sheet's Moon pick (v2/ui/topBar.js through the day clock's menu): the real phase, or the full moon's night
@@ -461,7 +461,7 @@ async function boot() {
   const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn });   //: the variation layer and the persistent foam   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
   const boatOn = flags.boat !== false;   // ?boat=0: the scene without it (the frame-time check)
-  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier, boomDetail: feature('boomDetail').on, ropes: feature('deckRopes').tier, bagColour: flags.bag || undefined, genn: flags.genn || '' }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
+  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier, boomDetail: feature('boomDetail').on, ropes: feature('deckRopes').tier, bagColour: flags.bag || undefined, genn: flags.genn || '', tellFloor: flags.tellfloor }) : null;   // the water under her: the keel over or under the drawn surface (render/boat/waterline.js)
   // M3b: v1's boat models (the packed GLBs, tools/v2-boat-pack.mjs), streamed after the first frame (a capture: before it)
   const modelOn = !!boatR;
   const modelUrls = Object.fromEntries(['hull', 'cockpit', 'hardware', 'wheel'].map((n) => [n, new URL(`models/boat/${n}.glb.gz`, document.baseURI).href]));
@@ -1142,7 +1142,7 @@ async function boot() {
   const weatherWind = createWeatherWind({ field: windField });
   const wlook = createWeatherLook({ force: flags.wlook ?? null });
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 }, sprayRig = feature('lensSpray').on ? createSprayLens() : null;   // sprayRig: the Action camera's spray drops (sim/actionCam.js)
-  const lensPolicy = feature('lensRain').on && stormOn;   //: no storm, no rain on the lens (a phone)
+  const lensPolicy = feature('lensRain').on && stormOn && flags.lensrain;   // ?lensrain=0: a dry lens (stills);   //: no storm, no rain on the lens (a phone)
   const camVel = [0, 0, 0]; let camWas = null, camT = null;   //: the rainbow's amount the composite draws (0 on a phone)
   storm.begin({ natural: flags.storms === 'natural' });
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped

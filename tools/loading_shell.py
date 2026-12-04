@@ -86,13 +86,11 @@ def boat_line(v):
 
 
 def still_places(L):
-    """One caption per loading still, as JSON for data-places: { id: [name, coords] }. An entry is a name (the lake's coordinates) or
-    { name, lat, lon }. A new still needs only its entry here (v2/ui/loadStills.js reads it when the still comes on)."""
+    """One caption per loading still, as JSON for data-places: { id: [name, coords] }, from the descriptor's stillRows (each row's own
+    name and camera lat/lon, the geo line's two lines). v2/ui/loadStills.js and the first paint's caption script read it."""
     out = {}
-    for sid, e in L.get("stillPlaces", {}).items():
-        e = {"name": e} if isinstance(e, str) else e
-        lat, lon = e.get("lat", L["lat"]), e.get("lon", L["lon"])
-        out[sid] = [f'{e["name"]} \u00b7 {L["region"]}', f'{dm(lat, "N", "S")} {dm(lon, "E", "W")}']
+    for e in L["stillRows"]:
+        out[e["id"]] = [f'{e["name"]} \u00b7 {L["region"]}', f'{dm(e["lat"], "N", "S")} {dm(e["lon"], "E", "W")}']
     return html_escape(json.dumps(out, ensure_ascii=True, separators=(",", ":")), quote=True)
 
 
@@ -339,19 +337,53 @@ def v2_navy_tokens(tokens):
 # throw, and the start stopped on the first reader. The head's script, before every module, puts a store held in memory in their
 # place (choices last this page only; v2/tests/blocked-storage.test.mjs)
 V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177.8vh)"
-# v2's first paint (v2/ui/loadStills.js): one still per load, the one the visit before saved (velia.stills.v1 { next }), the glass
-# boat on a first visit; only that one is preloaded. The img below the card reads the same pick (V2_STILL_IMG).
-STILL_IDS = ('glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow')   # the ids in v2/ui/loadStills.js LOAD_STILLS (a test checks they match)
-V2_STILL_JS = """      var S = 'glassboat';
-      try { var J = JSON.parse(localStorage.getItem('velia.stills.v1') || 'null'); if (J && /^(""" + "|".join(STILL_IDS) + """)$/.test(J.next)) S = J.next; } catch (e) { /* no storage: the glass boat */ }
-      H.dataset.still = S;
+# v2's first paint (v2/ui/loadStills.js pickStill is the same rule; v2/tests/load-stills.test.mjs runs this script against it): the
+# still a load shows. A load that carries a start (velia.pickOnLoad in sessionStorage, or ?birth= in the address) shows that start's
+# signature; the first load of a browser session (velia.stillsSession.v1 absent) a random still of the device's set; a later plain
+# load the saved birthplace's signature. ?still=<id> wins; an automated browser keeps the glass boat (?still=pick runs the rule).
+STILL_ROWS = LAKE["stillRows"]
+STILL_IDS = tuple(r["id"] for r in STILL_ROWS)   # the ids in v2/ui/loadStills.js LOAD_STILLS (a test checks they match)
+STILL_SIG = {r["start"]: r["id"] for r in STILL_ROWS if r.get("signature")}   # start id -> its signature still
+STILL_PHONE = tuple(r["id"] for r in STILL_ROWS if r.get("phone"))
+STILL_ALIAS = {"lakeside": "harbour", "tessie": "fannette", "vikingsholm": "fannette", "lake": "sand-harbor", "incline": "zephyr-cove", "zephyr-deep": "zephyr-cove"}   # v2/sim/birthplace.js BIRTH_ALIAS (a test checks)
+_STILL_JS = """      var S = 'glassboat', W = 'first', R = __STILL_R__;
+      try {
+        var ua = navigator.userAgent || '', sc = window.screen || {}, cn = navigator.connection || {}, co = false, qd = '';
+        try { co = matchMedia('(pointer:coarse)').matches; } catch (e) { /* no matchMedia */ }
+        try { qd = decodeURIComponent(q); } catch (e) { qd = q; }
+        var ph = /iPhone|iPod|Android.+Mobile|Mobile Safari|Windows Phone/i.test(ua) || ((navigator.maxTouchPoints > 0 || co) && Math.min(sc.width || 9999, sc.height || 9999) < 500) || /[?&]profile=[^&]*form:phone/.test(qd);
+        var ok = ph ? R.ph : R.ids;
+        if (ph && (cn.saveData || /(^|-)2g$|^3g$/.test(cn.effectiveType || ''))) ok = ['glassboat'];
+        var P = null, SS = null, KEY = 'velia.stillsSession.v1', seen = false, saved = '';
+        try { SS = sessionStorage; P = JSON.parse(SS.getItem('velia.pickOnLoad') || 'null'); seen = !!SS.getItem(KEY); } catch (e) { /* blocked: every plain load is a first one */ }
+        try { saved = (JSON.parse(localStorage.getItem('lakeshore.settings.v1') || 'null') || {}).birthplace || ''; } catch (e) { /* none */ }
+        var bm = /[?&]birth=([^&#]*)/.exec(qd), carried = (P && P.pick) || (bm ? bm[1] : '');
+        var om = /[?&]still=([^&#]*)/.exec(qd), ov = om ? om[1] : '';
+        var sig = function (start, as) {
+          if (as === 'tessie') return ok.indexOf('tessie') >= 0 ? 'tessie' : 'glassboat';
+          var id = R.sig[R.al[start] || start];
+          return id && ok.indexOf(id) >= 0 ? id : 'glassboat';
+        };
+        if (ov && ov !== 'pick' && R.ids.indexOf(ov) >= 0) { S = ov; W = 'override'; }
+        else if (navigator.webdriver && ov !== 'pick') { W = 'auto'; }
+        else {
+          if (carried || (P && P.as === 'tessie')) { S = sig(carried, P && P.as); W = 'start'; }
+          else if (!seen) { S = ok[Math.floor(Math.random() * ok.length)]; W = 'first'; }
+          else { S = sig(saved || R.first); W = 'later'; }
+          try { SS.setItem(KEY, '1'); } catch (e) { /* blocked */ }
+        }
+      } catch (e) { /* no pick: the glass boat */ }
+      H.dataset.still = S; H.dataset.stillWhy = W;
       try {   // the one preload (a stub document in the tests has none)
-        var P = '/brand/stills/load-' + S + '-', K = document.createElement('link');
-        K.rel = 'preload'; K.as = 'image'; K.href = P + '1920.webp'; K.setAttribute('fetchpriority', 'high');
-        K.setAttribute('imagesrcset', P + '960.webp 960w, ' + P + '1280.webp 1280w, ' + P + '1920.webp 1920w'); K.setAttribute('imagesizes', '""" + V2_STILL_SIZES + """');
+        var P2 = '/brand/stills/load-' + S + '-', K = document.createElement('link');
+        K.rel = 'preload'; K.as = 'image'; K.href = P2 + '1920.webp'; K.setAttribute('fetchpriority', 'high');
+        K.setAttribute('imagesrcset', P2 + '960.webp 960w, ' + P2 + '1280.webp 1280w, ' + P2 + '1920.webp 1920w'); K.setAttribute('imagesizes', '__SIZES__');
         document.head.appendChild(K);
       } catch (e) { /* no preload: the img below still loads it */ }
 """
+V2_STILL_JS = _STILL_JS.replace("__SIZES__", V2_STILL_SIZES).replace("__STILL_R__", json.dumps({"ids": list(STILL_IDS), "ph": list(STILL_PHONE), "sig": STILL_SIG, "al": STILL_ALIAS, "first": "fannette"}, separators=(",", ":")))
+# the caption: the picked still's geo line, printed with the first paint (an inline script right after the caption's element)
+V2_PLABEL_JS = '<script>(function () { try { var l = document.currentScript.previousElementSibling, p = JSON.parse(l.dataset.places)[document.documentElement.dataset.still]; if (p) { l.querySelector("b").textContent = p[0]; l.querySelector("span").textContent = p[1]; } } catch (e) { /* the default caption stays */ } })();</script>'
 V2_STILL_IMG = ('<img class="lk-still" alt="" width="1920" height="1080" decoding="async" fetchpriority="high" sizes="' + V2_STILL_SIZES + '" onload="this.classList.add(\'on\')" />'
   '<script>(function () { var i = document.currentScript.previousElementSibling, P = "/brand/stills/load-" + (document.documentElement.dataset.still || "glassboat") + "-"; i.srcset = P + "960.webp 960w, " + P + "1280.webp 1280w, " + P + "1920.webp 1920w"; i.src = P + "1920.webp"; })();</script>')
 V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies and site data): reading localStorage or sessionStorage throws, and every
@@ -491,10 +523,9 @@ def render(auto, v2=False):
         "__TOKENS__": "\n".join("    " + l if l else l for l in (ROOT / "src/ui/tokens.css").read_text().rstrip("\n").split("\n")),
     }
     if v2:   # v2 only (owner 2026-11-17): the row reads CHART LOG KEYS SETUP; the foot's right link is About, not What's new (it stays in the Help nav and About)
-        # owner 2026-11-18: Log reads Logbook (a voyage logbook, not a programmer's log); the desktop panel's row is SETUP · KEYS · TUTORIAL · LOGBOOK
-        # (CHART and TUTORIAL are hidden by CSS where they do not belong: v2/ui/menuCard.js, v2/ui/chart/panelPlan.js)
-        body = sub1(body, '<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button>', "v2 nav: Chart and Logbook")
-        body = sub1(body, '<button class="lk-link" type="button" data-go="settings">Setup</button>', '<button class="lk-link" type="button" data-go="settings">Setup</button><button class="lk-link lk-tut" type="button" data-go="tutorials">Tutorial</button>', "v2 nav: Tutorial")
+        # 2026-11-18: Log reads Logbook (a voyage logbook, not a programmer's log); the desktop panel's row is SETUP · KEYS · ALBUM · LOGBOOK
+        # (CHART and ALBUM are hidden by CSS where they do not belong: v2/ui/menuCard.js, v2/ui/chart/panelPlan.js, v2/ui/phoneCard.js)
+        body = sub1(body, '<button class="lk-link" type="button" data-go="logbook">Log</button>', '<button class="lk-link" type="button" data-go="chart">Chart</button><button class="lk-link" type="button" data-go="logbook">Logbook</button><button class="lk-link lk-alb" type="button" data-go="album">Album</button>', "v2 nav: Chart, Logbook and Album")   # Album sits after Logbook in the source (the phone's list); the panel orders its own row
         body = sub1(body, '<button class="lk-link" type="button" data-go="about">About</button>', "", "v2 nav: About out")
         body = sub1(body, r'<button class="lk-news" type="button" data-go="news" data-from="home" aria-label="[^"]*"><span class="t">What’s new ', '<button class="lk-news" type="button" data-go="about" data-from="home" aria-label="About"><span class="t">About ', "v2 foot: About link", regex=True)
     if v2:   # v2 only (owner 2026-11-18): no hero line on the card (owner 2026-11-24: no "Free · no sign-up" on it either)
@@ -518,6 +549,7 @@ def render(auto, v2=False):
         head = sub1(head, "      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, "v2 head: the still script")
         head = sub1(head, r'  <link rel="preload" as="image" href="/brand/stills/reel-golden-1920\.webp"[^\n]*\n', "", "v2 head: the golden preload", regex=True)
         body = sub1(body, r'<img class="lk-still"[^>]*/>', lambda m: V2_STILL_IMG, "v2 card: the still img", regex=True)
+        body = sub1(body, r'(<div class="lk-plabel"[^\n]*</div>)', lambda m: m.group(1) + V2_PLABEL_JS, "v2 card: the still's caption", regex=True)
     head = sub1(head, "__V2_OUT_CSS__\n", V2_OUT_CSS + "\n" + V2_STILL_CAP_CSS + "\n" + V2_CARD_CSS + "\n" + V2_GH_CSS + "\n" + V2_BRAND_CSS + "\n" + V2_SAND_CSS + "\n" if v2 else "", "the __V2_OUT_CSS__ line")
     if v2:   # the language chip's rules (the shared shell's) leave v2's page with the chip
         head = "\n".join(l for l in head.split("\n") if "lk-lang" not in l and "/* the language (owner" not in l and "/* the language: text only" not in l)   # a whole line: v1's pages keep no blank line

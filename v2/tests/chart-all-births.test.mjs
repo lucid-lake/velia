@@ -32,7 +32,7 @@ const BOX = [[611, 228], [451, 213]].map(([w, h]) => ({ name: `box ${w}x${h}`, w
 function landed(list, s) {
   const f = frameBirthplaces(list, s);
   assert.ok(f, `${s.name}: a frame`);
-  const v = clampView({ cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: s.w, h: s.h, size: s.size, insets: s.insets });
+  const v = clampView({ cx: f.center.x, cz: f.center.z, mpp: f.mpp }, { w: s.w, h: s.h, size: s.size, insets: s.insets, hold: true });
   const cv = chartView({ ...v, w: s.w, h: s.h });
   return { v, rows: buildPois({ birthplaces: list }, { mode: 'entrance' }).map((r) => ({ ...r, px: cv.toPx(r.x, r.z) })) };
 }
