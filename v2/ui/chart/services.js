@@ -8,10 +8,11 @@
 //     left out where it would touch a nearer-ranked one (the whole lake: Tahoe Vista's ramp under North Tahoe Marina); companions (fuel, ramp,
 //     pump-out) beside the main mark only at the closest zoom (mpp <= SERVICES.extraMpp)
 //   drawSite(g, kinds, x, y, k, mpp, font): the main mark and, up close, its companions; nameDx(kinds): the name's spot past them
+//   withApproach(sites, depth): each site with `at`, the nearest water SERVICES.approachM deep off it (where Sail here and Set as target aim)
 import { lonLatToWorld } from '../../../src/sim/geo.js';
 import { drawService } from './sailorGlyphs.js';
 
-export const SERVICES = Object.freeze({ extraMpp: 2.5, mainPx: 14, extraPx: 12, gapPx: 3, minPx: 18 });
+export const SERVICES = Object.freeze({ extraMpp: 2.5, mainPx: 14, extraPx: 12, gapPx: 3, minPx: 18, approachM: 4, approachMaxM: 600, approachStepM: 20 });
 const CSP = (id) => `https://ohp.parks.ca.gov/BoatingFacilities/f/${id}`;
 const RANK = { cg: 0, marina: 1, ramp: 2 };
 // lat, lon: the OSM feature's centre (a way's centre, a node's position, or a pier's shore end for a marina whose basin OSM maps only as piers)
@@ -87,4 +88,27 @@ export function nameDx(kinds) {
   const h = SERVICES.mainPx / 2, r = (kinds.length > 1 ? extraAt(kinds.length - 2) + SERVICES.extraPx / 2 : h) + 5, l = -(h + 5);
   return { kind: 'land', dx: r, dy: 0, align: 'left', altPx: [[l, 0, 'right'], [0, -(h + 9), 'center'], [0, h + 9, 'center'], [r, -14, 'left'], [r, 14, 'left'], [l, -14, 'right'], [l, 14, 'right'],
     [0, -(h + 25), 'center'], [0, h + 25, 'center'], [r + 16, 0, 'left'], [l - 16, 0, 'right']] };
+}
+
+// the approach: rings of 16 bearings every approachStepM out to approachMaxM, the first point at least approachM deep (depth(x, z): metres of
+// water, 0 or less on land); none found (no bed loaded yet): the site keeps no `at` and is tried again on the next call. Found points are kept
+const approaches = new WeakMap();
+export function withApproach(sites, depth) {
+  if (typeof depth !== 'function') return sites;
+  let memo = approaches.get(depth);
+  if (!memo) { memo = new Map(); approaches.set(depth, memo); }
+  const S = SERVICES;
+  return sites.map((st) => {
+    if (!memo.has(st.id)) {
+      search: for (let r = S.approachStepM; r <= S.approachMaxM; r += S.approachStepM) {
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2, x = st.x + Math.sin(a) * r, z = st.z - Math.cos(a) * r;
+          let d = null; try { d = depth(x, z); } catch { d = null; }
+          if (Number.isFinite(d) && d >= S.approachM) { memo.set(st.id, { x: Math.round(x), z: Math.round(z) }); break search; }
+        }
+      }
+    }
+    const at = memo.get(st.id);
+    return at ? { ...st, at } : st;
+  });
 }

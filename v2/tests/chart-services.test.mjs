@@ -2,7 +2,7 @@
 // companions only up close, names clear of the companions; its row in the layer switch is off by default and remembered.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SERVICE_SITES, SERVICES, placeServices, serviceLine, nameDx, drawSite } from '../ui/chart/services.js';
+import { SERVICE_SITES, SERVICES, placeServices, serviceLine, nameDx, drawSite, withApproach } from '../ui/chart/services.js';
 import { buildPois, chartView, actionFor } from '../ui/chart/chartModel.js';
 import { EXTENT } from '../ui/chart/ground.js';
 import { readSailorRows, SAILOR_ROWS } from '../ui/chart/mapUx.js';
@@ -100,4 +100,15 @@ test('the Services row: last in the switch, off by default, its label, a stored 
   assert.equal(readSailorRows({ getItem: () => JSON.stringify({ depth: false }) }).services, false, 'a stored set from before the row: off');
   assert.equal(LAYER_HINTS.services, 'fuel, ramps, pump-outs');
   assert.match(LAYER_ICONS.services, /<path d="/);
+});
+
+test('the approach: the nearest water deep enough off each site, where Sail here aims; none without a bed', () => {
+  const depth = (x, z) => (z < 0 ? 10 : -1);   // water north of z = 0
+  const shore = { ...SERVICE_SITES[0], id: 't', x: 0, z: 100 };
+  const [a] = withApproach([shore], depth);
+  assert.ok(a.at && a.at.z < 0 && Math.hypot(a.at.x, a.at.z - 100) <= 120, `north, just past the shore: ${JSON.stringify(a.at)}`);
+  assert.equal(withApproach([shore], () => -5)[0].at, undefined, 'all land: no approach');
+  assert.equal(withApproach([shore], null)[0], shore, 'no depth source: the site as it is');
+  const rows = buildPois({ services: withApproach([shore], depth) }, { mode: 'play' });
+  assert.deepEqual(rows[0].at, a.at, 'the row carries it (aimOf reads row.at)');
 });

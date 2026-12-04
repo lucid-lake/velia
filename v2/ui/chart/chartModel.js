@@ -317,7 +317,7 @@ export function actionFor(kind, mode = 'play') {
 // areas: [{ id, name, x, z, r, line }], aids: [{ id, x, z, number, lightText, colour }], channel: { pts, line } | null,
 // barges: [{ x, z, line, at: { x, z } }], raceMarks: [{ id, x, z, line }], racePins: [{ id, name, x, z, no, line }],
 // corners: [{ id, hunt, name, x, z, found, line }] (the cups' hunts, v2/regatta/hunts.js: ◇ until found, filled after; a card only),
-// services: [{ id, name, x, z, kinds, line }] (services.js SERVICE_SITES, while the Services layer is on) }
+// services: [{ id, name, x, z, kinds, line, at? }] (services.js SERVICE_SITES with their approach, while the Services layer is on) }
 export function buildPois(src = {}, { mode = 'play' } = {}) {
   const rows = [];
   const add = (r) => rows.push({ ...r, zoomClass: r.zoomClass ?? KINDS[r.kind].cls, action: actionFor(r.kind, mode) });
@@ -337,7 +337,7 @@ export function buildPois(src = {}, { mode = 'play' } = {}) {
   for (const [i, b] of (src.barges ?? []).entries()) add({ id: `bg-${i}`, kind: 'barge', x: b.x, z: b.z, name: 'The show barges', line: b.line ?? '', at: b.at ?? null });
   for (const m of src.racePins ?? []) add({ id: `rp-${m.id}`, ref: m.id, kind: 'racePin', x: m.x, z: m.z, name: m.name, no: m.no ?? null, line: m.line ?? '' });
   for (const m of src.raceMarks ?? []) add({ id: `rm-${m.id}`, ref: m.id, kind: 'raceMark', x: m.x, z: m.z, name: m.name ?? 'Mark', line: m.line ?? '' });
-  for (const m of src.services ?? []) add({ id: `sv-${m.id}`, ref: m.id, kind: 'service', x: m.x, z: m.z, name: m.name, line: m.line, kinds: m.kinds });
+  for (const m of src.services ?? []) add({ id: `sv-${m.id}`, ref: m.id, kind: 'service', x: m.x, z: m.z, name: m.name, line: m.line, kinds: m.kinds, ...(m.at ? { at: m.at } : {}) });
   for (const c of src.corners ?? []) add({ id: `cn-${c.id}`, ref: c.id, kind: 'corner', x: c.x, z: c.z, name: c.name, line: c.line ?? '', found: !!c.found, hunt: c.hunt ?? null });
   return rows;
 }

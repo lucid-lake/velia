@@ -56,7 +56,7 @@ import { PISTE_BAKE } from './pistesData.js';
 import { createSailorLayer } from './sailorLayer.js';
 import { createFarLoad, thriftyNet } from './farLoad.js';   // the far ground: fetched when idle, small copy first, faded in
 import { createWindStreaks, drawStations, waterIn } from './windStreaks.js';   // the Wind row: streaks over the water (their own canvas) and the lake buoys' arrows
-import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { SERVICE_SITES, placeServices, drawSite, nameDx } from './services.js';   // the marks' buoys; the Services row's sites
+import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { SERVICE_SITES, placeServices, drawSite, nameDx, withApproach } from './services.js';   // the marks' buoys; the Services row's sites
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
@@ -414,7 +414,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const bp = services?.get?.('birthplace');
     const list = bp ? bp.list().filter((r) => !r.locked) : [];
     rows = buildPois({ birthplaces: list, current: bp?.current ?? null, anchorages: src('anchorages', []), aids: src('aids', []), places: src('places', []),
-      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), services: uxApi?.sailor?.services ? SERVICE_SITES : [], corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) }, { mode: curMode });   // the corners of a hunt that is on (below), not at the entrance (no lake yet)
+      areas: src('areas', []), beTessie: !!src('beTessie', false), channel: src('channel', null), barges: src('barges', []), raceMarks: src('raceMarks', []), racePins: src('racePins', []), services: uxApi?.sailor?.services ? withApproach(SERVICE_SITES, sources.depth) : [], corners: curMode === 'entrance' ? [] : activeCorners(src('corners', []), curMode) }, { mode: curMode });   // the corners of a hunt that is on (below), not at the entrance (no lake yet)
     uxApi?.setRaces?.(rows.some((r) => r.kind === 'racePin'));   //: the Races layer is in the bar only while the page has pins (Regatta)
     if (lens !== LENSES.sail) {
       const depth = sources.depth ? (x, z) => { const k = `${Math.round(x)}|${Math.round(z)}`; let d = depthMemo.get(k); if (d === undefined) { try { d = sources.depth(x, z); } catch { d = null; } if (depthMemo.size > 400) depthMemo.clear(); depthMemo.set(k, d); } return d; } : null;
