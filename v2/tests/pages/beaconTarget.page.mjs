@@ -5,7 +5,7 @@
 //            (before Sail route), and Sail route (its pin's card) keeps it; Plan route on the open lake past the bay's bar (the whole-lake chart,
 //            through the entrance channel) is a waypoint, the beacon on
 //            it; a double-tap on the water near the boat (most of the water in the chase view is within 40 m) lights the beacon
-//            at least 140 m out on that bearing, no autopilot
+//            at least 140 m out on that bearing and turns NAV on
 //   Cruise   the live map, the water's card, Set as target: the navigator's mark (the autopilot closes it) and the beacon on it; a
 //            tap on the mark, its card's Clear target, clears it; a double-tap on the water lights the beacon
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/beaconTarget.page.mjs --base http://127.0.0.1:<port>
@@ -143,7 +143,7 @@ try {
       await dbl(o, vp.width * 0.5, vp.height * spot.fy); await o.page.waitForTimeout(700);
       const d = await beacon(o.page);
       check(d.lit && d.kind === 'sail' && d.fromBoat > 140, `${at} Sail: a double-tap on the water near the boat lights the beacon out on its bearing (${d.phase}/${d.kind}, ${Math.round(d.fromBoat)} m)`);
-      check(await o.page.evaluate(() => window.__velia.boat.sim.driven !== true), `${at} Sail: the double-tap mark, no autopilot`);
+      check(await o.page.evaluate(() => window.__velia.m4.ui.services.get('pilot')?.engaged === true), `${at} Sail: the double-tap mark turns NAV on, so she heads there at once`);
       check(o.errors.length === 0, `${at} Sail (start): no page errors (${o.errors.join(' | ')})`);
       await o.page.close();
     }
