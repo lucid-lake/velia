@@ -16,7 +16,7 @@ The URL's own rows still win at the start (`?pilot=`, `?hand=`, `?shoal=`, `?wor
 | crew trims | on from the start (`assists.crewTrim` default true in `sim/boat.js`); the player's first W/S takes the main for the voyage (`takeOver`, no hand-back on idle time); a fresh start (`B.place`) gives it back; `?hand=1` keeps the sheets by hand. `v2/tests/crew-trim-default.test.mjs` |
 | shallow water | always on, Pro too (`?shoal=` for tests) |
 | your wake, forget | no button; the chart keeps the last 3 voyages (`ui/chart/mapUx.js` wake store) |
-| steady hands | on except in Pro and a race (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
+| steady hands | on except in a race, Pro on or off (`ui/steadyHands.js` steadyOn); `?pilot=` pins it |
 | hints, words, button tips, skipper's voice | always on; the skill model quiets a learned line; `?words=` stays |
 | crew's net, gennaker, your sailing | no rows: a taken sheet stays with the player; the gennaker is auto; the skill model learns the player, PRO is "I race" |
 | key hints | no row: the keys panel (H or its tab) shows the keys; a stored off starts it closed, once |

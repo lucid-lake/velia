@@ -1,4 +1,4 @@
-// Steady hands (the quiet helmsman; v2/ui/steadyHands.js, the hold in v2/sim/boat.js): the code decides it, no Setup row. On, except in Pro and
+// Steady hands (the quiet helmsman; v2/ui/steadyHands.js, the hold in v2/sim/boat.js): the code decides it, no Setup row. On, except
 // in a race; ?pilot= pins it; on, with no input in Sail's default wind she holds the heading she had within 5° for 60 s; off, she wanders;
 // any steer input takes over at once and the hold restarts on the new heading.
 import test from 'node:test';
@@ -25,11 +25,10 @@ function sailBoat(profile = 'new', { crew = true } = {}) {
 }
 const run = (B, s, inp = { steer: 0, pull: 0 }, f = null) => { for (let i = 0; i < 60 * s; i++) { B.step(1 / 60, inp, 1 / 60); f?.(B.phys.state, i / 60); } };
 
-test('the policy: on, off in Pro and in a race; ?pilot= pins it', () => {
+test('the policy: on, off in a race; ?pilot= pins it', () => {
   assert.equal(steadyOn({}), true);
-  assert.equal(steadyOn({ pro: true }), false, 'Pro: off');
   assert.equal(steadyOn({ race: true }), false, 'a race: off');
-  assert.equal(steadyOn({ pro: true, race: true, url: true }), true, '?pilot=1 pins it on');
+  assert.equal(steadyOn({ race: true, url: true }), true, '?pilot=1 pins it on');
   assert.equal(steadyOn({ url: false }), false, '?pilot=0 pins it off');
   assert.deepEqual([steadyUrl({}), steadyUrl({ pilot: '0' }), steadyUrl({ pilot: '1' })], [null, false, true]);
   assert.equal(STEADY.rampS, STEADY_RAMP_S, 'the grip\'s ramp is one number');
@@ -46,16 +45,17 @@ test('steady hands on (the default, Sail\'s default wind): let go, she holds the
   assert.ok(worst <= 5 * DEG, `the worst ${(worst / DEG).toFixed(1)}° off the held heading over 60 s`);
 });
 
-test('steady hands off (Pro, a race, ?pilot=0): let go, the helm eases amidships and she wanders off her heading', () => {
-  for (const [profile, pro] of [['race', false], ['new', true]]) {
+test('steady hands off (a race, ?pilot=0): let go, the helm eases amidships and she wanders off her heading', () => {
+  for (const [profile, url] of [['race', null], ['new', false]]) {
     const B = sailBoat(profile, { crew: profile === 'new' });
-    B.pro = pro; B.setPilot(steadyOn({ pro, race: profile === 'race' }));
-    assert.equal(B.assists.pilot, false, `${profile}${pro ? ' + Pro' : ''}: off`);
+    B.setPilot(steadyOn({ race: profile === 'race', url }));
+    const label = `${profile}${url === false ? ' + ?pilot=0' : ''}`;
+    assert.equal(B.assists.pilot, false, `${label}: off`);
     run(B, 2);
     const h0 = B.phys.state.heading; let worst = 0;
     run(B, 60, undefined, (s) => { worst = Math.max(worst, Math.abs(wrap(s.heading - h0))); });
     assert.equal(B.holdHeading, null, 'nothing held');
-    assert.ok(worst > 8 * DEG, `${profile}${pro ? ' + Pro' : ''}: she wanders ${(worst / DEG).toFixed(0)}° with no helmsman`);
+    assert.ok(worst > 8 * DEG, `${label}: she wanders ${(worst / DEG).toFixed(0)}° with no helmsman`);
   }
 });
 

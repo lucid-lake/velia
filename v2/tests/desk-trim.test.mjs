@@ -72,7 +72,7 @@ test('the Pro keys: the traveller, the vang, the backstay and the jib lead at tw
   assert.equal(PRO_RATE, 2 * PRO.rate);
   const sweep = (key, axis, lo, hi) => {
     const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(15 * KN, 200) });
-    B.settle(5); B.pro = true; B.ctl[key] = lo;
+    B.settle(5); B.ctl[key] = lo;
     let n = 0;
     while ((B.ctl[key] ?? lo) < hi - 1e-9 && n++ < 600) B.step(1 / 60, { steer: 0, pull: 0, trim: { [axis]: 1 } });
     return n / 60;

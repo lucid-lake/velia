@@ -1,5 +1,5 @@
 // The v1-vs-v2 audit's sim and controls rows, on v2's boat with
-// no browser: the trim keys reach the boat (DRV-1, DRV-2; U1–U3), Pro reaches the boat (DRV-3), the tack carry (DRV-5), the URL's
+// no browser: the trim keys reach the boat (DRV-1, DRV-2; U1–U3), the pilot's let-go course, the tack carry (DRV-5), the URL's
 // assists (DRV-6), the pilot switch (DRV-7; U11), a new start keeps Setup's rows and frees the sheets (DRV-8), the island grounds
 // as rock (ENG-2), the dawn wait reads the unwrapped hour (ENG-6). The mode switch: mode-switch.test.mjs; the browser half:
 // v2/tests/pages/modeSwitch.page.mjs.
@@ -38,7 +38,7 @@ test('keys: the trim keys are v1\'s (R/F the jib sheet, Shift+R/F the lead, Q/E 
 
 test('DRV-1, U2: Q and Z move the traveller and the twist at v2\'s PRO_RATE (twice v1\'s PRO.rate: −0.60, +0.60 in 0.6 s), with PRO on or off; Shift+R/F the lead', () => {
   const B = boat(); hold(B, 1, keys());
-  B.pro = true; B.ctl.traveller = 0; B.ctl.twist = 0; B.ctl.backstay = 0; B.ctl.jibLead = 0;
+  B.ctl.traveller = 0; B.ctl.twist = 0; B.ctl.backstay = 0; B.ctl.jibLead = 0;
   assert.equal(PRO_RATE, 2 * PRO.rate);
   hold(B, 0.6, keys('KeyQ'));
   assert.ok(Math.abs(B.ctl.traveller + PRO_RATE * 0.6) < 0.03, `traveller ${B.ctl.traveller}`);
@@ -50,7 +50,7 @@ test('DRV-1, U2: Q and Z move the traveller and the twist at v2\'s PRO_RATE (twi
   assert.equal(B.ctl.jibLead, jl, 'F alone eases the jib sheet; the lead stays');
   hold(B, 0.3, keys('ShiftLeft', 'KeyF')); assert.ok(B.ctl.jibLead > jl + 0.2, `Shift+F: the lead aft (${B.ctl.jibLead})`);
   hold(B, 0.6, keys('ShiftLeft', 'KeyR')); assert.ok(B.ctl.jibLead < jl, `Shift+R: the lead forward (${B.ctl.jibLead})`);
-  const C = boat(); hold(C, 1, keys()); C.ctl.traveller = null; assert.equal(C.pro, false);
+  const C = boat(); hold(C, 1, keys()); C.ctl.traveller = null;
   hold(C, 0.6, keys('KeyQ'));
   assert.ok(Math.abs(C.ctl.traveller + PRO_RATE * 0.6) < 0.03, `PRO off: Q moves the traveller too (${C.ctl.traveller})`);
 });
@@ -64,8 +64,7 @@ test('the four trims keep the sheets\' crew-trim rule, one each, and Pro never m
   hold(B, 0.5, keys('KeyQ')); assert.ok(B.owned.traveller && B.ctl.traveller < -0.3, `Q: the traveller is the hand's (${B.ctl.traveller})`);
   B.setTrim('jibLead', 0.4); hold(B, 0.2, keys()); assert.ok(B.owned.jibLead && B.ctl.jibLead === 0.4, 'the PRO recess or the panel: the lead is the hand\'s, held');
   assert.ok(!B.owned.twist && !B.owned.backstay, 'the other two still the crew\'s');
-  const s0 = snap();
-  for (const on of [true, false, true, false]) { B.pro = on; hold(B, 0.2, keys()); assert.equal(snap(), s0, `Pro ${on ? 'on' : 'off'}: every trim and holder unchanged`); }
+  const s0 = snap(); hold(B, 0.8, keys()); assert.equal(snap(), s0, 'idle: every trim and holder unchanged (Pro reaches none: pro-visual.test.mjs)');
   B.assists.crewTrim = false; B.setTrim('twist', -0.5); B.assists.crewTrim = true; hold(B, 0.1, keys());
   assert.equal(B.ctl.twist, null, 'set with crew trim off, the twist goes back to the crew when crew trim is on again, as the sheets do');
   B.handBack(); hold(B, 0.1, keys());
@@ -84,33 +83,29 @@ test('DRV-2, U1, U3: R pulls the jib\'s own sheet in basic and Pro (v1: 0 → �
   const side = B.wing();
   assert.equal(Math.abs(side), 1); assert.equal(side, -Math.sign(B.state.boomAngle || 1), 'the jib out opposite the boom');
   assert.equal(B.wing(), 0, 'and back');
-  B.pro = true; const lead0 = B.ctl.jibLead, jt = B.ctl.jibTrim;
+  const lead0 = B.ctl.jibLead, jt = B.ctl.jibTrim;
   hold(B, 1, keys('KeyR'));
-  assert.ok(B.ctl.jibTrim < jt - 0.2, 'v2: in Pro R is still the jib sheet (owner 2026-11-16)'); assert.equal(B.ctl.jibLead, lead0, 'the lead untouched (the PRO panel\'s)');
+  assert.ok(B.ctl.jibTrim < jt - 0.2, 'v2: R is the jib sheet'); assert.equal(B.ctl.jibLead, lead0, 'the lead untouched (the PRO panel\'s)');
 });
 
-test('DRV-3: the boat knows Pro: let go head to wind, the Pro pilot holds the heading she is on, basic bears away to 40°', () => {
-  for (const pro of [false, true]) {
-    const B = boat({ heading: 15, windFrom: 0, speed: 2 }); B.pro = pro;
-    hold(B, 0.5, keys(), { steer: -1 }); hold(B, 1 / 60, keys());
-    const h = B.state.heading, held = B.holdHeading;
-    if (pro) assert.ok(Math.abs(held - h) < 0.5 * DEG, 'Pro: the heading as left');
-    else assert.ok(Math.abs(held - h) > 5 * DEG, `basic: bears away (${(held / DEG).toFixed(1)}° vs ${(h / DEG).toFixed(1)}°)`);
-  }
+test('the pilot\'s let-go course: let go head to wind, she bears away to 40° (never held in irons)', () => {
+  const B = boat({ heading: 15, windFrom: 0, speed: 2 });
+  hold(B, 0.5, keys(), { steer: -1 }); hold(B, 1 / 60, keys());
+  const h = B.state.heading, held = B.holdHeading;
+  assert.ok(Math.abs(held - h) > 5 * DEG, `bears away (${(held / DEG).toFixed(1)}° vs ${(h / DEG).toFixed(1)}°)`);
 });
 
-test('DRV-5: a beginner\'s tack let go mid-turn is carried through; in Pro the pilot takes her back', () => {
-  const run = (pro) => {
-    const B = boat({ heading: 45, windFrom: 0, speed: 3.5, windKn: 12 }); B.pro = pro;
+test('DRV-5: a tack let go mid-turn is carried through', () => {
+  const run = () => {
+    const B = boat({ heading: 45, windFrom: 0, speed: 3.5, windKn: 12 });
     hold(B, 3, keys());
     let t = 0; while (Math.abs(B.state.trueWind.angle) > 25 * DEG && t < 6) { hold(B, 1 / 60, keys(), { steer: -1 }); t += 1 / 60; }
     hold(B, 8, keys());
     return { twa: B.state.trueWind.angle / DEG, rudder: B.ctl.rudder };
   };
-  const basic = run(false), pro = run(true);
-  assert.ok(basic.twa > 0, `basic: carried through the eye of the wind (TWA ${basic.twa.toFixed(1)}°, from port before)`);
+  const basic = run();
+  assert.ok(basic.twa > 0, `carried through the eye of the wind (TWA ${basic.twa.toFixed(1)}°, from port before)`);
   assert.ok(basic.rudder < -0.5, 'the carry keeps the helm over');
-  assert.ok(pro.twa < 0, `Pro: no carry, the pilot holds her on the old tack (TWA ${pro.twa.toFixed(1)}°)`);
 });
 
 test('DRV-6: ?pilot=0 starts the pilot off and ?hand=0 gives the main to the crew (the page\'s flags carry both)', () => {

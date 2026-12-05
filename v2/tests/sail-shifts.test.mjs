@@ -124,11 +124,10 @@ test('the new sailor: the crew trims through every shift, the sails never stop d
 test('Cruise and Regatta keep their wind: no profile there; off is the lake\'s own shifts bit for bit; a pattern wins', () => {
   const settings = { get: (k) => ({ profile: 'race', welcomed: true })[k] };
   assert.equal(sailShiftProfile({ mode: 'cruise', settings }), null);
-  assert.equal(sailShiftProfile({ mode: 'regatta', settings, pro: true }), null);
+  assert.equal(sailShiftProfile({ mode: 'regatta', settings }), null);
   assert.equal(sailShiftProfile({ mode: 'sail', settings }), 'race');
   assert.equal(sailShiftProfile({ mode: 'sail', settings: { get: (k) => ({ profile: 'new', welcomed: true })[k] } }), 'new');
   assert.equal(sailShiftProfile({ mode: 'sail', settings: { get: (k) => ({ profile: 'new', welcomed: false })[k] } }), 'sail', 'not asked yet: the default');
-  assert.equal(sailShiftProfile({ mode: 'sail', settings: { get: (k) => ({ profile: 'sail', welcomed: true })[k] }, pro: true }), 'race', 'Pro on');
   assert.equal(sailShiftProfile({ flags: { windshift: 'new' }, mode: 'sail', settings }), 'new');
   assert.equal(sailShiftProfile({ flags: { shifts: false }, mode: 'sail' }), null);
   // a Cruise field (no profile, 'off'), and Sail's field with the profile set to null and eased out, are the lake's own wind exactly
