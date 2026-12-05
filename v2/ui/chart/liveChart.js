@@ -67,7 +67,7 @@ import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn 
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
+import { chartAriaLabel, SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
 import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
@@ -129,7 +129,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   el.classList.add('lkc');
   el.tabIndex = 0;
   el.setAttribute('role', 'application');
-  el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
+  el.setAttribute('aria-label', chartAriaLabel());
   const cv = document.createElement('canvas'); el.appendChild(cv);
   const card = document.createElement('div'); card.className = 'lkc-card'; card.hidden = true; card.setAttribute('role', 'dialog');
   card.innerHTML = '<span class="hd"><b class="t"></b><span class="lg"></span></span><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';

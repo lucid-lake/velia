@@ -20,7 +20,7 @@
 import { createChart, chartActions, CHART_TIMING } from './liveChart.js';
 import { centreFor, frameBirthplaces } from './chartModel.js';
 import { mountPanelPlan, DEEP_M } from './panelPlan.js';
-import { LENSES, lensOf, frameBox } from './chartLenses.js';   // the activity's lens: picking one glides the chart to its frame
+import { LENSES, lensOf, lensStarts } from './chartLenses.js';   // the activity's lens: picking one glides the chart to its frame
 
 const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: the map's pending destination across a start's reload (main.js writes it)
 const ZOOM_IN_S = 0.9;       // the entrance's zoom into the pin
@@ -83,13 +83,6 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const insets = () => ({ left: panelPx(), right: 0, top: 0, bottom: 0 });
   const syncInsets = () => { const l = panelPx(); host.style.setProperty('--lk-panel-in', `${l}px`); chart.setInsets({ left: l }); return l; };
 
-  // the starts near the chosen one inside what the panel leaves (the entrance's first view; chartModel.js FRAME.nearM): the region table's
-  // the lens's frame: Sail's the starts near the chosen one (today's first view), Tessie's Emerald Bay, in what the panel leaves
-  function frameOf(L = chart.lens) {
-    if (!L?.frame) return fitPins();
-    const { w, h, size } = chart.state;
-    return frameBox(L.frame, { w, h, insets: insets(), range: chart.range() });
-  }
   // the activity picked: the chart takes its lens; at the entrance it glides to the lens's frame (0.9 s; a cut with reduced motion, the
   // chart's own glide). The page opens on Sail and nothing glides on load; a quiet pick (the play's swap) only sets the lens
   let lensId = LENSES.sail.id;
@@ -100,18 +93,22 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     if (L.id === lensId) return;
     lensId = L.id; chart.setLens(L);
     if (quiet || host.hidden || st() !== 'home') return;
-    const v = frameOf(L); if (v) chart.setView({ ...v, animate: true, duration: LENS_S });
+    const v = fitPins(L); if (v) chart.setView({ ...v, animate: true, duration: LENS_S });
   }
-  function fitPins() {
-    const { w, h, size } = chart.state, list = bp()?.list?.() ?? [], cur = list.find((r) => r.id === bp()?.current) ?? list.find((r) => r.id === bp()?.chosen) ?? null;
-    return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur, range: chart.range() });
+  // the lens's frame, one rule for every lens: the padded box of the lens's starts near the chosen one (Sail's every start, Tessie's her dive
+  // spots; chartModel.js frameBirthplaces, FRAME.nearM), in what the panel leaves. A lake with no dive spot frames every start
+  function fitPins(L = chart.lens) {
+    const { w, h, size } = chart.state, all = bp()?.list?.() ?? [];
+    const dive = lensStarts(all, L, { depth: deepAt, deepM: DEEP_M }), list = dive.length ? dive : all;
+    const cur = all.find((r) => r.id === bp()?.current) ?? all.find((r) => r.id === bp()?.chosen) ?? null;
+    return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur, nearM: L?.nearM, range: chart.range() });
   }
   function toEntrance() {
     entrance = true;
     chart.setMode('entrance'); chart.setSize(box ? 'card' : 'menu'); chart.setGlass(1);
     { const b = plan?.boat ?? 'halcyon', L = box ? LENSES.sail : lensOf(b); lensId = L.id; chart.setLens(L); }
     syncInsets(); host.hidden = false; chart.show(true); fact?.show(true);
-    const v = frameOf(); if (v) chart.setView({ ...v, animate: false });
+    const v = fitPins(); if (v) chart.setView({ ...v, animate: false });
     lake(false);
   }
   let lastMpp = box ? MENU_MPP_BOX : MENU_MPP;
@@ -125,7 +122,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   }
   function centreOnBoat(animate) {
     const b = me(), w = chart.state.w, h = chart.state.h;
-    if (!b || !w) { const v = frameOf(); if (v) chart.setView({ ...v, animate: false }); return; }
+    if (!b || !w) { const v = fitPins(); if (v) chart.setView({ ...v, animate: false }); return; }
     const { min, max } = chart.range(), mpp = clamp(lastMpp, min ?? 1.2, max ?? 6.5), c = centreFor(b.x, b.z, mpp, insets());
     chart.setView({ center: { x: c.cx, z: c.cz }, mpp, animate: false });
     chart.recentre();   // follows her from here (the chip returns after a pan); she is already where the glide ends: nothing moves
@@ -194,7 +191,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     // the card's CHART: every birthplace at the entrance, the boat in the menu
     showAll() {
       if (host.hidden) return;
-      if (entrance) { const v = frameOf(); if (v) chart.setView({ ...v, animate: true, duration: CHART_TIMING.glideS }); } else centreOnBoat(true);
+      if (entrance) { const v = fitPins(); if (v) chart.setView({ ...v, animate: true, duration: CHART_TIMING.glideS }); } else centreOnBoat(true);
     },
     plan, fact,
     get lens() { return chart.lens?.id ?? LENSES.sail.id; },

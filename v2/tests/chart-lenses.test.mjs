@@ -1,9 +1,9 @@
-// The chart's lenses (v2/ui/chart/chartLenses.js): each activity a lens on the one chart, with its frame, its two pills, its pins and
+// The chart's lenses (v2/ui/chart/chartLenses.js): each activity a lens on the one chart, with its starts, its two pills, its pins and
 // its one card verb; the legend lists only what the chart draws. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, frameBox, legendRows, sightingNotes } from '../ui/chart/chartLenses.js';
-import { buildPois, ACTION_WORDS } from '../ui/chart/chartModel.js';
+import { LENSES, lensOf, lensRows, lensStarts, legendRows, sightingNotes } from '../ui/chart/chartLenses.js';
+import { buildPois, ACTION_WORDS, frameBirthplaces, chartAriaLabel, chartRegions } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf } from '../ui/chart/mapUx.js';
 import { LAYERS, layersFor } from '../ui/chart/layerIcons.js';
 
@@ -65,13 +65,33 @@ test('Sightings: a note on the chart, never a point (no row, so no ring, card or
   assert.ok(rows.every((r) => r.kind !== 'birthplace' || r.action === 'swim'), 'the dive spots stay the only round marks with an action');
 });
 
-test('frameBox: Emerald Bay fills what the panel leaves, about 3 m a pixel at 1280 x 720', () => {
-  const v = frameBox(LENSES.tessie.frame, { w: 1280, h: 720, insets: { left: 300 }, range: { min: 1.2, max: 160 } });
-  assert.ok(v.mpp > 2 && v.mpp < 4, `mpp ${v.mpp}`);
-  const freeCx = v.center.x + ((300 + 24 - 24) / 2) * v.mpp;   // the free part's centre: the panel pushes it east
-  assert.ok(Math.abs(freeCx - 400) < 1, 'the bay is centred in the free part');
-  const B = LENSES.tessie.frame, halfW = ((1280 - 300 - 48) / 2) * v.mpp;
-  assert.ok(B.x1 - B.x0 <= 2 * halfW + 1, 'the whole bay is in view');
+test('Tessie\'s frame is the box of her dive spots near the chosen one: a deep start outside Emerald Bay is inside it', () => {
+  const list = [
+    { id: 'fannette', x: 210, z: 50 }, { id: 'narrows', x: 800, z: -910 }, { id: 'harbour', x: 12897, z: -553 },   // the harbour is shallow
+    { id: 'tahoe-city', x: -2000, z: -20000 }, { id: 'ski-run', x: 6000, z: -8000 },   // deep, 8 km off: Sail's frame holds it, Tessie's does not
+  ];
+  const depth = (x, z) => (x === 12897 ? 3 : 40);
+  assert.deepEqual(lensStarts(list, LENSES.sail, { depth, deepM: 10 }).map((r) => r.id), list.map((r) => r.id), 'Sail frames every start');
+  assert.deepEqual(lensStarts(list, LENSES.tessie, { depth, deepM: 10 }).map((r) => r.id), ['fannette', 'narrows', 'tahoe-city', 'ski-run'], 'Tessie frames her dive spots');
+  const view = { w: 1280, h: 720, insets: { left: 300 }, range: { min: 1.2, max: 160 } };
+  const inside = (v, r) => {
+    const l = v.center.x + (300 - 1280 / 2) * v.mpp, rt = v.center.x + (1280 / 2) * v.mpp, t = v.center.z - (720 / 2) * v.mpp, bt = v.center.z + (720 / 2) * v.mpp;
+    return r.x >= l && r.x <= rt && r.z >= t && r.z <= bt;
+  };
+  const away = frameBirthplaces(lensStarts(list, LENSES.tessie, { depth, deepM: 10 }), { ...view, near: list[3], nearM: LENSES.tessie.nearM });
+  assert.ok(inside(away, list[3]), 'a deep start far from the bay is in its own frame');
+  assert.ok(!inside(away, list[0]), 'and the bay is not the frame');
+  const bay = frameBirthplaces(lensStarts(list, LENSES.tessie, { depth, deepM: 10 }), { ...view, near: list[0], nearM: LENSES.tessie.nearM });
+  assert.ok(inside(bay, list[0]) && inside(bay, list[1]), 'at the bay both its dive spots are in the frame');
+  assert.ok(!inside(bay, list[4]), 'a deep start 8 km off is past her reach');
+  assert.ok(!inside(bay, list[2]), 'the shallow harbour does not widen it');
+});
+
+test('the chart\'s aria-label names the regions that have starts on it', () => {
+  assert.match(chartAriaLabel(['Emerald Bay', 'South Lake Tahoe', 'Sand Harbor']), /^Chart of Emerald Bay, South Lake Tahoe and Sand Harbor: /);
+  assert.match(chartAriaLabel(['Emerald Bay']), /^Chart of Emerald Bay: /);
+  assert.deepEqual(chartRegions(), ['Emerald Bay', 'South Lake Tahoe', 'Zephyr Cove', 'Tahoe City', 'Sand Harbor']);
+  assert.ok(chartAriaLabel().startsWith('Chart of Emerald Bay, South Lake Tahoe, Zephyr Cove, Tahoe City and Sand Harbor: '));
 });
 
 test('the legend lists only what is drawn, in the lens\'s words', () => {
