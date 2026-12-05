@@ -216,6 +216,22 @@ test('the streaks keep clear of the drawn names, soundings and arrows (their box
   assert.equal(o.stats().masked, 2, 'a box wholly off the canvas is skipped');
 });
 
+test('a still field is painted again when any box of the mask moves, however the boxes sum', () => {
+  const q = []; let t = 0, paints = 0;
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'clearRect' ? (...a) => { if (a[2] === V.w) paints++; } : () => {}), set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  let boxes = [[100, 100, 180, 114], [600, 300, 640, 320]];
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...V }), windAt: () => ({ vx: 4, vz: 1, speed: 4.1 }), mask: () => boxes,
+    on: () => true, open: () => true, reduced: () => true, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  o.sync(); for (let i = 0; i < 400 && q.length; i++) { t += 17; q.shift()(); }
+  assert.equal(o.stats().stills, 1);
+  const n0 = paints; o.remask(); assert.equal(paints, n0, 'the same boxes: no repaint');
+  boxes = [[103, 99, 183, 113], [600, 300, 640, 320]];   // +3 in x, -1 in y: the old weighted sum (x0 + 3 y0 + 7 x1 + 11 y1) did not move
+  o.remask(); assert.equal(paints, n0 + 1, 'a box moved +3 and -1: repainted');
+  o.remask(); assert.equal(paints, n0 + 1, 'and once');
+  boxes = [[103, 99, 183, 113]]; o.remask(); assert.equal(paints, n0 + 2, 'a box gone: repainted');
+});
+
 test('the loop\'s rate follows the streaks\' speed on screen: 20 Hz in a light breeze, 30 Hz in a strong one', () => {
   assert.equal(loopHz(4 * KN), 20); assert.equal(loopHz(30 * KN), 30);
   const k = loopHz(12 * KN); assert.ok(k > 20 && k < 30, `${k} Hz at 12 kn`);

@@ -184,6 +184,10 @@ export function createStreakField({ seed = 1, cap = STREAK.caps.full } = {}) {
   };
 }
 
+// a mask's boxes as whole px, flat: two masks are the same when every number is (no hash, so no two different masks can pass for one)
+const maskOf = (boxes) => { const a = []; for (const b of boxes) a.push(Math.round(b[0]), Math.round(b[1]), Math.round(b[2]), Math.round(b[3])); return a; };
+const sameMask = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+
 // ---- the overlay: one canvas over the chart's, one loop that runs only while it has something to show ----
 // mask() → [[x0, y0, x1, y1]] in css px: the drawn names, soundings and station arrows; streaks are cleared from them (plus maskPad), so the
 // layer never runs over a word. tone(x, z) → bool: the ground there is pale (a navy streak, not cream).
@@ -200,6 +204,7 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   const field = createStreakField({ seed, cap: STREAK.caps.full });
   const ms = [], gridMs = [], st = { frames: 0, loops: 0, drawn: 0, maxDrawn: 0, stills: 0, stillSlices: 0, masked: 0, sleeps: 0 };
   let h = 0, running = false, last = 0, next = 0, sinceRefresh = 1e9, size = '', g2 = null;
+  let painted = [];   // the mask the canvas was last painted round, whole px; remask() compares the chart's boxes with it
   let sh = 0, stillKey = '', stillDone = false;   // reduced motion: the frame asked for the next slice, the view the still field is for, whether its grid is whole
   const push = (a, v, nmax = 120) => { a.push(v); if (a.length > nmax) a.shift(); };
   // the view the grid was sampled over and the wind then at its middle and two corners: the grid holds (it is read in world metres) until
@@ -240,6 +245,7 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     }
     // the words, soundings and arrows the chart drew keep their room: clear the streaks from their boxes
     const boxes = mask?.() ?? [], pad = STREAK.maskPad; let k = 0;
+    painted = maskOf(boxes);
     for (const b of boxes) { if (b[2] < 0 || b[0] > v.w || b[3] < 0 || b[1] > v.h) continue; g.clearRect(b[0] - pad, b[1] - pad, b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad); k++; }
     st.drawn = drawn; st.masked = k; st.maxDrawn = Math.max(st.maxDrawn, drawn);
     push(ms, now() - t0);
@@ -302,8 +308,12 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
       stopStill(); stillKey = ''; stillDone = false;
       if (!running) { running = true; last = 0; next = 0; sinceRefresh = 1e9; st.loops++; h = raf(frame); }
     },
-    // the chart's drawn words moved (a name faded in, a pan): a still field is painted again round them; the loop paints every frame anyway
-    remask() { if (cv && stillDone && !running && want()) { const v = view(); if (v && v.w > 0) paint(v, true); } },
+    // the chart calls this each frame it draws: a still field is painted again when any box of the mask is not as it was painted (a name
+    // faded in, a pan moved one by a pixel); the loop paints every frame anyway
+    remask() {
+      if (!cv || !stillDone || running || !want() || sameMask(maskOf(mask?.() ?? []), painted)) return;
+      const v = view(); if (v && v.w > 0) paint(v, true);
+    },
     get running() { return running; },
     canvas: cv,
     field, grid,
