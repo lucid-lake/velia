@@ -10,7 +10,6 @@
 //   headless (the default pin): the scene only, renderOnce() × 30 on a frozen scene clock;
 //   pending: true: a new frame with no reference yet (the owner has not seen it): captured and listed as pend, never a failure;
 //   a reference makes it an ordinary frame (drop the field at the bless)
-//   recipe: a headless frame set up in the page first (RECIPES below: the birds placed by the director's cues);
 //   live UI: `film` (a ?filmui=1 page: the HUD, the shell, the staged first visit) runs on Playwright's fake clock, paused
 //     and stepped in lockstep with filmFrame(dt), so the UI's own timers and rAF see the same time every run; `person`
 //     hides navigator.webdriver (the page then acts as for a visitor: the staged first visit plays); `waitState` (the home
@@ -59,43 +58,8 @@ if (EXTRA && bless) { console.error('--extra is a check only, never with --bless
 const urlOf = (f) => `${BASE}/?${f.query}${pinOf(f) ? '&' + pinOf(f) : ''}${typeof EXTRA === 'string' ? '&' + EXTRA : ''}`;
 const publicUrl = (f) => `http://127.0.0.1:${V2 ? 5174 : 5173}/?${f.query}${pinOf(f) ? '&' + pinOf(f) : ''}`;
 
-// a headless frame set up in the page before its renders (frames.json "recipe"); plain data and maths on the scene clock
-const RECIPES = {
-  // the birds (src/birds/, ?birds=1&film=1): the bald eagle, the osprey and the gulls' flock placed by the director's cues
-  // 80–160 m off the bow (the birds keep 40 m from any camera), the camera on deck with a long lens on them, the sky
-  // behind; 12 film steps on the scene clock so the wings are mid-beat (the shape of tools/birds_director.js)
-  birds: async () => {
-    const L = window.__lakeshore, B = L.core.birds, s = L.boat.phys.state;
-    const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), sx = -fz, sz = fx;
-    const at = (fwd, side, y) => [s.x + fx * fwd + sx * side, y, s.z + fz * fwd + sz * side];
-    const eye = at(5, -3, 2.4), yaw = Math.atan2(fx, fz);   // on the foredeck to port, the sails behind the lens
-    B.cue('place', { who: 'eagle', pos: at(84, -34, 24), yaw: yaw + 1.3 });
-    B.cue('place', { who: 'hunter', pos: at(100, -24, 30), yaw: yaw - 1.1 });
-    const g = at(150, -50, 0); B.cue('flock', { x: g[0], z: g[2], y: 40 });
-    for (let k = 0; k < 12; k++) {
-      L.film.step(1 / 30); B.update(L.core.time, L.camera);
-      const e = B.find('eagle').pos, h = B.find('hunter').pos;   // the lens on the two raptors (a long lens, as the birds film)
-      L.film.pose({ pos: eye, target: [(e[0] + h[0]) / 2, (e[1] + h[1]) / 2 + 2, (e[2] + h[2]) / 2], fov: 11 }); await L.renderOnce();
-    }
-  },
-  // v2's birds (v2/sim/birds.js, ?birds=1 with ?campos pinning the camera): v1's recipe above, the same cues and lens, on
-  // v2's hook (__velia.birds.frame: a film step on the scene clock, then the camera aimed at the two raptors)
-  'birds-v2': async () => {
-    const V = window.__velia, B = V.birds.sim, s = V.boat.state;
-    const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), sx = -fz, sz = fx;
-    const at = (fwd, side, y) => [s.x + fx * fwd + sx * side, y, s.z + fz * fwd + sz * side];
-    const eye = at(5, -3, 2.4), yaw = Math.atan2(fx, fz);
-    B.cue('place', { who: 'eagle', pos: at(84, -34, 24), yaw: yaw + 1.3 });
-    B.cue('place', { who: 'hunter', pos: at(100, -24, 30), yaw: yaw - 1.1 });
-    const g = at(150, -50, 0); B.cue('flock', { x: g[0], z: g[2], y: 40 });
-    for (let k = 0; k < 12; k++) {
-      await V.birds.frame(1 / 30, (sim) => { const e = sim.find('eagle').pos, h = sim.find('hunter').pos; return { pos: eye, target: [(e[0] + h[0]) / 2, (e[1] + h[1]) / 2 + 2, (e[2] + h[2]) / 2], fov: 11 }; });
-    }
-  },
-};
-
 // a frame's wall budget: past it the frame's page is closed and the frame is "not shot" (a page.evaluate has no time-out of
-// its own: a hung film frame or recipe stopped the whole run); generous, as a loaded GPU takes minutes for a film frame
+// its own: a hung film frame stopped the whole run); generous, as a loaded GPU takes minutes for a film frame
 const FRAME_BUDGET_S = 900;
 const live = { page: null };   // the page being shot (closed when its frame runs out of budget)
 const FILM_EPOCH = Date.parse('2026-06-15T18:45:00-07:00');   // the fake clock's start (the page's Date; the scene's hour is pinned anyway)
@@ -129,7 +93,6 @@ async function shoot(f, tag) {
       await page.waitForFunction(() => { const i = document.querySelector('#lk-load .lk-still'); return !i || (i.complete && i.naturalWidth > 0); }, null, { timeout: 60000 });   // the still (a lazy image elsewhere never loads)
     } else {
       await page.waitForFunction((h) => window[h]?.renderOnce, HOOK, { timeout: 120000 });
-      if (f.recipe) await page.evaluate(RECIPES[f.recipe]);
       // one display frame before each render: three's node frame (its FRAME-type updates, such as the temporal clouds'
       // history and jitter step, src/clouds.js) advances on the page's own rAF, so back-to-back renders shared a frame
       // id and the clouds stepped 22-26 times in 30 renders by the wall clock (the storm's two-state deck, 2026-11-06)

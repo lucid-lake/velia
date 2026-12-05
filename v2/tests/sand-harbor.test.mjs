@@ -1,7 +1,7 @@
 // Sand Harbor (the east shore's start in place of Rubicon Point's; Lake Tahoe-Nevada State Park): the sand-harbor row's birthplace,
 // its own 4 m level and photo (terrain/sandharbor: tools/terrain/build_tahoe.py --region sandharbor, tools/ground/build_naip.py
 // --levels sandharbor, tools/v2-photo-tiles.mjs --region sandharbor), loaded only for that start, its look layers by the level's key
-// (the forest's box, the rocks' box and shore band, the shore-break bake), its boulder piles (render/places/sandHarbor.js), its
+// (the forest's box, the rocks' box and shore band, the shore-break bake), its boulder piles (render/granite.js, the rows in render/places/sandHarborBoulders.js), its
 // paddlers and put-ins, and an old saved `lake` landing here. Behaviour, not source text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import { rocksFor, ROCKS } from '../terrain/rocks-rules.js';
 import { shoreFile, SHORE_FILE } from '../render/shore.js';
 import { forestRegion, regionSlots, REGION } from '../forest/lod.js';
 import { setsFor } from '../towns/buildings.js';
-import { sandHarborFor, sandHarborParts, boulderMesh } from '../render/places/sandHarbor.js';
+import { graniteFor } from '../render/granite.js';
 import { BOULDERS, CLUSTER_IDS } from '../render/places/sandHarborBoulders.js';
 import { regionDepth, checkRows, bakedDepth } from '../../tools/birthplace-check.mjs';
 import { polyline } from '../../src/sim/kayaks/routes.js';
@@ -98,7 +98,7 @@ test('region loading: only the Sand Harbor start loads its level and its look; t
   for (const id of ['fannette', 'narrows', 'ski-run', 'harbour']) {
     const key = levelKeyOfBirth(W, id);
     assert.notEqual(key, 'sand-harbor');
-    assert.equal(sandHarborFor(key), null, `${id}: no boulders fetched`);
+    assert.equal(graniteFor(key), null, `${id}: no boulders fetched`);
     if (key === 'bay') { assert.deepEqual(rocksFor(key).box, ROCKS.box); assert.equal(shoreFile(key), SHORE_FILE); assert.equal(rocksFor(key).shore, ROCKS.shore); }
   }
 });
@@ -113,17 +113,6 @@ test('the boulders: a fresh placement on the shipped level; each on the shore or
     assert.ok(y + 0.6 * r > -4.5, `(${x}, ${z}): its top within 4.5 m of the surface (a block seen through the clear water, darker with depth)`);
     assert.ok(Math.hypot(x - PIN.x, z - PIN.z) > 40, 'none at the start (its clear-water floor)');
   }
-  const { parts, stats } = sandHarborParts();
-  assert.ok(stats.triangles < 40000, `${stats.triangles} triangles`);
-  for (const p of parts) { assert.equal(p.pos.length, p.nrm.length); assert.ok(p.idx.every((i) => i < p.pos.length / 3)); }
-  // a boulder's faces wind counter-clockwise from outside and its corner normals point out from its centre (smooth-shaded)
-  const m = boulderMesh(BOULDERS[0]), [bx, by, bz] = BOULDERS[0], P = (i) => [m.pos[3 * i] - bx, m.pos[3 * i + 1] - by, m.pos[3 * i + 2] - bz];
-  for (let k = 0; k < m.idx.length; k += 3) {
-    const A = P(m.idx[k]), B = P(m.idx[k + 1]), C = P(m.idx[k + 2]), u = B.map((v, q) => v - A[q]), w = C.map((v, q) => v - A[q]);
-    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], c = A.map((v, q) => (v + B[q] + C[q]) / 3);
-    assert.ok(n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > 0, `face ${k / 3} outward`);
-  }
-  for (let i = 0; i < m.pos.length / 3; i++) { const p = P(i); assert.ok(p[0] * m.nrm[3 * i] + p[1] * m.nrm[3 * i + 1] + p[2] * m.nrm[3 * i + 2] > 0, `corner ${i}'s normal outward`); }
 });
 
 test('the opening pile: a heap stacked over the water on Sand Point\'s west face, a sparse stand of pines over it', async () => {

@@ -1,8 +1,8 @@
 // The chart's lenses (v2/ui/chart/chartLenses.js): each activity a lens on the one chart, with its starts, its two pills, its pins and
-// its one card verb; the legend lists only what the chart draws. Behaviour only: the module's output.
+// its one card verb. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, lensStarts, legendRows, sightingNotes } from '../ui/chart/chartLenses.js';
+import { LENSES, lensOf, lensRows, lensStarts, sightingNotes } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS, frameBirthplaces, chartAriaLabel, chartRegions } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf } from '../ui/chart/mapUx.js';
 import { LAYERS, layersFor } from '../ui/chart/layerIcons.js';
@@ -92,14 +92,6 @@ test('the chart\'s aria-label names the regions that have starts on it', () => {
   assert.match(chartAriaLabel(['Emerald Bay']), /^Chart of Emerald Bay: /);
   assert.deepEqual(chartRegions(), ['Emerald Bay', 'South Lake Tahoe', 'Zephyr Cove', 'Tahoe City', 'Sand Harbor']);
   assert.ok(chartAriaLabel().startsWith('Chart of Emerald Bay, South Lake Tahoe, Zephyr Cove, Tahoe City and Sand Harbor: '));
-});
-
-test('the legend lists only what is drawn, in the lens\'s words', () => {
-  assert.deepEqual(legendRows({ kinds: ['birthplace', 'anchorage'], lens: LENSES.sail }).map((r) => r.id), ['birthplace', 'anchorage']);
-  assert.deepEqual(legendRows({ kinds: ['birthplace', 'second'], lens: LENSES.tessie, player: true, second: true, notes: true }).map((r) => r.id), ['you-tessie', 'second', 'dive', 'seen']);
-  assert.deepEqual(legendRows({ kinds: [], lens: LENSES.tessie, notes: true }).map((r) => r.word), ['Tessie seen here']);
-  assert.deepEqual(legendRows({ kinds: ['birthplace'], lens: LENSES.tessie }).map((r) => r.id), ['dive'], 'no note drawn, no note row');
-  assert.deepEqual(legendRows({ kinds: [], lens: LENSES.sail }), []);
 });
 
 test('the bar\'s chips follow the lens; Races joins only Sail\'s, in Regatta', () => {

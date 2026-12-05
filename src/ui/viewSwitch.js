@@ -412,7 +412,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   };
   if (windPick && windBtn) {
     windBtn.setAttribute('aria-haspopup', 'true'); windBtn.setAttribute('aria-expanded', 'false');
-    pick = document.createElement('div'); pick.className = 'lk-windpick'; pick.hidden = true; pick.setAttribute('role', 'radiogroup'); pick.setAttribute('aria-label', 'Wind');
+    pick = document.createElement('div'); pick.className = 'lk-windpick'; pick.hidden = true; pick.setAttribute('role', 'radiogroup'); pick.setAttribute('data-own-keys', 'arrows'); pick.setAttribute('aria-label', 'Wind');
     pick.innerHTML = WIND_LEVELS.map((l, i) => `<button type="button" role="radio" aria-checked="false" data-level="${i + 1}"><b>${i + 1}</b><span>${l.name}</span><i>${l.range}</i></button>`).join('');
     pick.addEventListener('pointerdown', (e) => e.stopPropagation());
     for (const b of pick.querySelectorAll('button')) b.addEventListener('click', (e) => { e.stopPropagation(); windPick.set(+b.dataset.level); paintWind(); closeWind(); b.blur(); });

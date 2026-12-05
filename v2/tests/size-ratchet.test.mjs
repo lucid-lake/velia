@@ -14,7 +14,7 @@ const CHART_LIMIT = 160;
 const CEILING = {
   'main.js': { lines: 2239, long: 70, bytes: 267989 },
   'living/tessiePlayer.js': { lines: 1461, long: 24 },
-  'ui/chart/liveChart.js': { lines: 1325, long: 8, bytes: 114270 },
+  'ui/chart/liveChart.js': { lines: 1324, long: 8, bytes: 113728 },
   'render/boat.js': { lines: 1418, long: 21 },
 };
 

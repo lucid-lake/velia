@@ -1,6 +1,6 @@
 // Sand Harbor's boulder piles (the east shore's signature: rounded granite blocks of 1-4 m piled at the water on Sand Point,
 // standing in the clear shallows off it, down its north face into Divers Cove and on the boulder islet north of the boat ramp), placed
-// on the shipped 4 m level (terrain/sandharbor) and written as a data module for render/places/sandHarbor.js. Where they stand:
+// on the shipped 4 m level (terrain/sandharbor) and written as a data module for render/granite.js. Where they stand:
 // OpenStreetMap's bare rock and the point's knoll (© OpenStreetMap contributors, ODbL), the photos' piles (research: the park's
 // public photos). Deterministic: u32 hashes, no Math.random.
 //   node tools/v2-sandharbor-boulders.mjs [--check]

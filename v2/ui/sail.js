@@ -572,7 +572,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   let dialModules = null;   // made below, once calm is
   let ckUp = false;   // the cockpit up this frame (ui/cockpitUp.js; ui.cockpitUp)
-  const dashHidden = () => !sailing() || !!services.get('played')?.played || cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
+  const dashHidden = () => !sailing() || !!services.get('played')?.played || cardUp() || logOpen() || binoUp() || chartBig() || hubUp();
   // quiet: the one-thumb controls (thumb.js) never fade, so "Tap to show the helm" is stale there; ?thumb=0's grid still fades and keeps it
   const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-one-thumb') || document.documentElement.classList.contains('lk-flat'), foldKey: false });   // H is the keys panel's (ui/keyHelp.js); the fold tabs fold
   if (dialMods) dialModules = createDialModules({ calm, inMode: () => showsDials(world.modeId?.() ?? homeId()), played: () => !!services.get('played')?.played, open: { chart: () => openChartPage(), log: () => openLogPage() } });
@@ -701,7 +701,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // the phone's Auto is the desktop's AUTO (owner 2026-11-16): the same pilot, so a double-tap mark or a chart target is sailed to
     pilot = createPilot({ B, target: () => world.navTarget?.() ?? null, nav: () => world.autoNav?.() ?? null, tack: assist, say: pilotSay, tip: pilotTip, note: pilotNote, label: pointLabel, harbour: () => (world.sailHome?.()?.running ? world.sailHome() : world.sailOut?.() ?? null) });
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
-    const overlay = () => cardUp() || logOpen() || hint.current === 'keys' || binoUp() || chartBig() || hubUp();
+    const overlay = () => cardUp() || logOpen() || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
       tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
@@ -760,7 +760,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 
-  // the keys this page owns beside the boat's (main.js: A/D ←/→, W/S ↑/↓, R/F): C, Space, N and P (H is the keys panel's; the lean set)
+  // the keys this page owns beside the boat's (the boat's: the key map, v2/ui/keys.js): C the camera, Space the assist, N the pilot, P a photo
   addEventListener('keydown', (e) => {
     if (e.lkVirtual || !forBase(e)) return;
     const a = keyAction({ code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, typing: /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') });

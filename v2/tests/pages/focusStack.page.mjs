@@ -1,5 +1,6 @@
 // The input focus stack on the real v2 page (src/ui/focusStack.js): one layer has each key.
 //   - the entrance: the map behind the panel is the top layer over the menu; D pans it
+//   - a radiogroup keeps its arrows only where the markup says so (data-own-keys)
 //   - the book over the chart: the arrows and W A S D turn the book, the map does not move, nothing else hears them; Esc closes the
 //     book only (the menu stays), then the map pans again
 //   - in play: the boat is the base; the book open in play swallows Space and the arrows (the rudder stays); Esc closes it
@@ -35,6 +36,8 @@ try {
   // the entrance: the map over the menu
   let a = await snap();
   check(a.top === 'map' && a.stack.includes('menu'), `the entrance: the map is the top layer over the menu (${a.stack.join(' > ')})`);
+  const groups = await page.evaluate(() => [...document.querySelectorAll('[role=radiogroup]')].map((g) => g.getAttribute('data-own-keys')));
+  check(groups.length > 0 && groups.every((k) => k === 'arrows'), `every radiogroup on the page says it keeps its arrows (${groups.length} groups: opt-in, never implied by the role)`);
   await hold('KeyD'); let b = await snap();
   check(b.cx - a.cx > 30, `D pans the map east (${(b.cx - a.cx).toFixed(1)} m)`);
 

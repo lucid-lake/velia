@@ -98,18 +98,6 @@ test('the keys: while the map is open the boat hears no steer or sheet key; clos
   key('keyup', 'KeyA'); assert.ok(!boatKeys.has('KeyA'), 'the release reaches the helm');
 });
 
-test('the keys: wants() claims a pan key while the map is on (for the menu\'s key stop), a release only of a held key', () => {
-  const pan = createKeyPan(); let open = true;
-  const h = keyPanHandlers(pan, () => open);
-  const ev = (type, code, o = {}) => ({ type, code, ctrlKey: false, metaKey: false, altKey: false, target: null, ...o });
-  assert.ok(h.wants(ev('keydown', 'KeyD')) && h.wants(ev('keydown', 'ArrowLeft')));
-  assert.ok(!h.wants(ev('keydown', 'KeyN')) && !h.wants(ev('keydown', 'KeyD', { ctrlKey: true })) && !h.wants(ev('keydown', 'KeyD', { target: { tagName: 'INPUT' } })));
-  assert.ok(!h.wants(ev('keyup', 'KeyD')), 'a release of a key not held is not ours');
-  h.down(ev('keydown', 'KeyD', { preventDefault() {}, stopImmediatePropagation() {} }));
-  assert.ok(h.wants(ev('keyup', 'KeyD')), 'the release of a held key is ours');
-  open = false; assert.ok(!h.wants(ev('keydown', 'KeyW')), 'the map off (the cockpit dial): the helm\'s');
-});
-
 test('the widest zoom is the lesser of the whole lake and the zoom at which the drawn ground fills the box: no band on a phone, a desktop unchanged', () => {
   const B = EXTENT.box, fillOf = (w, h, c) => Math.min((c.x1 - c.x0) / w, (c.z1 - c.z0) / h);
   for (const [tier, bake, fade, boxes] of [['phone', WIDE_BAKE.phone.box, WIDE.fadeM, [[611, 228, 0], [844, 390, 0], [667, 375, 0]]], ['full', FAR_BAKE.full.box, FAR.fadeM, [[1280, 720, 300], [1920, 1080, 300]]]]) {
