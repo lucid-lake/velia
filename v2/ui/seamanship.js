@@ -199,7 +199,8 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   services.provide('seamanship', api);   // v1's service: the logbook's anchoredNow ("at anchor"), the VHF's anchored
   return {
     // the cockpit's states (v1's stations/sloop/index.js cockpitStates): the ANCHOR rocker, MOOR (or DAWN) on the cap
-    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored', moor: moorSpec.lit() }),
+    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, moor: moorSpec.lit(),
+      anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored' }),
     moorSpec,   // MOOR's one spec: { lit(), press() } (the flat pill, the phone's Moor cell)
     // the Moor cell's push: DAWN at anchor after dark (MOOR does nothing there), else the lines
     moor: () => (dock.spec?.('dawn') && dock.visible?.('dawn') ? 'dawn' : dock.spec?.('lines') && dock.visible?.('lines') ? 'lines' : null),

@@ -146,6 +146,8 @@ export function createMooredBodies(fleet, { onBump = null, K = MOORED_BODY } = {
   }
   // the empty balls, live: a ball row's pose is its station (mooredFleet.js pose), so her place is the row's plus the body's give
   const balls = [];
-  rows.forEach((r, i) => { if (r.kind === 'ball') balls.push({ id: `fleet-${balls.length}`, i, fleet: true, x0: r.x, z0: r.z, get x() { return r.x + st[i].ox; }, get z() { return r.z + st[i].oz; } }); });
+  rows.forEach((r, i) => {
+    if (r.kind === 'ball') balls.push({ id: `fleet-${balls.length}`, i, fleet: true, x0: r.x, z0: r.z, get x() { return r.x + st[i].ox; }, get z() { return r.z + st[i].oz; } });
+  });
   return { post, offset, near, circles, stats, balls, get active() { return active.size; }, set onBump(f) { onBump = f; } };
 }

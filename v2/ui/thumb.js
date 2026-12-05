@@ -158,7 +158,7 @@ html.lk-one-thumb .lk-tackb{display:none!important}
 //                     dark; on while lit.moor: the crew bringing her in or made fast, v2/ui/seamanship.js moorSpecOf)
 //   chart(), log(), view(), menu()   open the big chart, the logbook, the other view, the Menu card
 // the drawer's lit cells (pure): Reef as the reef, Moor as MOOR is (lit.moor: the seamanship's one spec) while it shows Moor, never as
-// DAWN; no VHF cell (the radio speaks by itself); no binoculars cell on a phone (2026-11-15)
+// DAWN; no VHF cell (the radio speaks by itself); no binoculars cell on a phone
 export const drawerCells = (lit, m) => ({ reef: !!lit.reef?.(), moor: m === 'lines' && !!lit.moor?.() });
 export function createThumb({ active = () => false, hidden = () => false, state = () => null, tack = null, sea = null, eng = null, assists = null, urlTrim = false,
   run = () => {}, lit = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, root = document.body } = {}) {
