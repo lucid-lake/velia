@@ -63,7 +63,8 @@ export function createMoorAssist({ B, sea, depthAt = () => 10, others = () => []
   const near = (x, z, r) => (others(x, z, r) ?? []).filter((o) => !(ball && Math.hypot(o.x - ball.x, o.z - ball.z) < 0.8));
   const clearOf = (x, z, rad, list) => list.every((o) => Math.hypot(o.x - x, o.z - z) - o.r >= rad);
   // the structures near a point: every one (the obstacles: piers, fingers, breakwaters), or those she can lie alongside (tie: no breakwater, no gangway)
-  const piersNear = (x, z, r, tie = false) => (tk().piers ?? []).filter((p) => (!tie || (p.kind !== 'breakwater' && p.kind !== 'gangway')) && pierDistance(p, x, z).d < r);
+  // (the tackle's piersNear: its boxes first, never a scan of the lake's 3,500 piers)
+  const piersNear = (x, z, r, tie = false) => { const out = tk().piersNear(x, z, r, []); return tie ? out.filter((p) => p.kind !== 'breakwater' && p.kind !== 'gangway') : out; };
   // a straight leg sampled every 2 m: deep enough, clear of other hulls and balls, clear of the piers (except the one she goes to, at the end)
   function legClear(a, b, list, piers, endPier = null) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 2));

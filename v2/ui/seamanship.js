@@ -136,6 +136,12 @@ export function seaKey({ code, repeat = false, ctrlKey = false, metaKey = false,
 }
 export const isLeverKey = (code) => !!LEVER_KEYS[code];
 
+// MOOR's one spec (pure: the seamanship only): lit() while the crew brings her in (sea.moorAssist) or she is made fast (on a ball,
+// alongside, berthed in her slip); press() the crew's MOOR (sea.actions.lines: the look round, let go, cast off, or stop the crew)
+export const moorSpecOf = (sea) => ({
+  lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed || !!sea.moorAssist?.running,
+  press: () => sea.actions.lines(),
+});
 export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, used = () => {}, doc = globalThis.document, statusLine = false, speak = null, moorSwitch = () => true }) {
   // v2's own clips (audio/skipper-v2/: tools/v2-sea-voice.py), spoken only once the row shows the line
   const win = doc?.defaultView ?? globalThis, clockS = () => (win.performance?.now?.() ?? 0) / 1000;
@@ -166,10 +172,13 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   dock.register({ id: 'sails', key: 'Y', name: 'sails up / down', icon: icon('sails'), order: 30, action: () => { sea.actions.sails(); used(); }, lit: () => (sea.ctl.furl ?? 0) < 0.5 });
   dock.register({ id: 'anchor', key: 'J', name: 'anchor', icon: icon('anchor'), order: 31, action: () => { sea.actions.anchor(); used(); }, lit: () => (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored' });   // on a ball picked up with J: lit too, J lets it go
   dock.register({ id: 'engine', key: 'I', name: 'engine', icon: icon('engine'), order: 33, action: () => { sea.actions.engine(); used(); }, lit: () => eng.on, badge: () => (eng.on ? (eng.gear > 0 ? '▲' : eng.gear < 0 ? '▼' : '·') : '') });
-  // MOOR, always there: the cockpit's toggle (controlPanel.js COCKPIT_ONLY: DOWN moors to a ball or a pier, UP lets go or casts off)
-  // where moorSwitch() (the desktop cockpit), else the phone's and the grid's small MOOR push ('lines')
-  dock.register({ id: 'lines', key: 'M', name: 'moor / let go', icon: icon('lines'), order: 46, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked', visible: () => !moorSwitch() });
-  dock.register({ id: 'moor', key: 'M', name: 'moor / let go', icon: icon('lines'), order: 31.5, action: () => { sea.actions.lines(); used(); }, lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed, visible: () => !!moorSwitch() });
+  // MOOR, always there, from one spec (moorSpec): lit while the crew brings her in and while she is made fast (on a ball, alongside,
+  // berthed). The cockpit's toggle (controlPanel.js COCKPIT_ONLY: DOWN moors to a ball or a pier, UP lets go or casts off) where
+  // moorSwitch() (the desktop cockpit), else the grid's small MOOR push under the shared panel's id 'lines'; the flat pill and the
+  // phone's Moor cell read the same spec (v2/ui/sail.js)
+  const moorSpec = moorSpecOf(sea), moorRow = { key: 'M', name: 'moor / let go', icon: icon('lines'), action: () => { moorSpec.press(); used(); }, lit: moorSpec.lit };
+  dock.register({ ...moorRow, id: 'lines', order: 46, visible: () => !moorSwitch() });
+  dock.register({ ...moorRow, id: 'moor', order: 31.5, visible: () => !!moorSwitch() });
   dock.register({ id: 'dawn', key: '', name: 'wait for dawn', icon: icon('dawn'), order: 45.5, action: () => { sea.actions.sunrise(); used(); }, visible: () => sea.dawnUp() });
   const typing = () => /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   addEventListener('keydown', (e) => {
@@ -190,7 +199,8 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   services.provide('seamanship', api);   // v1's service: the logbook's anchoredNow ("at anchor"), the VHF's anchored
   return {
     // the cockpit's states (v1's stations/sloop/index.js cockpitStates): the ANCHOR rocker, MOOR (or DAWN) on the cap
-    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored', moor: sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed }),
+    toggles: () => ({ sails: (sea.furlWant ?? sea.ctl.furl ?? 0) < 0.5, anchor: (sea.tackle.mode === 'anchor' && sea.tackle.state.anchor.phase !== 'stowed') || sea.tackle.mode === 'moored', moor: moorSpec.lit() }),
+    moorSpec,   // MOOR's one spec: { lit(), press() } (the flat pill, the phone's Moor cell)
     // the Moor cell's push: DAWN at anchor after dark (MOOR does nothing there), else the lines
     moor: () => (dock.spec?.('dawn') && dock.visible?.('dawn') ? 'dawn' : dock.spec?.('lines') && dock.visible?.('lines') ? 'lines' : null),
     // the panel's rocker progress (v1's anP): the chain out (or in) of its target

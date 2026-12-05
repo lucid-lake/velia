@@ -144,7 +144,8 @@ import { CHANNEL } from './terrain/channel.js';
 import { createNavAids } from './render/navAids.js';
 import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the Boat Camp's mooring balls
-import { resolveMoorings, MOOR_V2, DOCK_V2, layBalls, worldHulls } from './sim/moorings.js';
+import { resolveMoorings, MOOR_V2, DOCK_V2, worldHulls, alongside } from './sim/moorings.js';
+import { createBallRegistry } from './sim/ballRegistry.js';
 import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
 import { createPlaceParts } from './render/places/placeParts.js';   // the tea house, the Rubicon light, a level's granite boulders
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
@@ -527,6 +528,7 @@ async function boot() {
   const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
     tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's shade on the bed
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
+  const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
@@ -592,7 +594,7 @@ async function boot() {
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },
     get fovDeg() { return fovDeg; }, set fovDeg(v) { fovDeg = v; }, get livingNow() { return livingNow; }, get stage() { return stage; }, get birdBeat() { return birdBeat; },
-    get ballBodies() { return ballBodies; }, get mooredBodies() { return mooredBodies; }, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, activities, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
+    get ballBodies() { return ballBodies; }, get mooredBodies() { return mooredBodies; }, worldBalls, get raceProps() { return raceProps; }, raceKit: (...a) => raceKit(...a), player, activities, tessieOn, tessieModP, canvas, get Q() { return Q; }, get cruise() { return cruise; }, get sea() { return sea; }, get kdGame() { return kdGame; }, get birthplaces() { return birthplaces; }, get viewProj() { return viewProj; }, get modeNow() { return modeNow; }, get kView() { return kView; }, get L() { return L; }, get PG() { return PG; } };
   const plugins = createPluginList(LAKE_PLUGINS, PLUGIN_ORDER, plugCtx), plug = plugins.get;
   // --- kayaks: living/lakePlugins.js KAYAKS (two pipelines declared now; the shore grids and the asset stream after the first
   // frame, a capture: before it) ---
@@ -921,8 +923,8 @@ async function boot() {
   const anchorages = (ANCHORAGES.spots ?? []).map(([x, z, depth, shelter, name]) => ({ x, z, depth, shelter, name }));   // the anchor seen: the chart's anchorages
   // the mooring balls as bodies (they bob, a bump shoves them; the crew picks one up on MOOR's press: v2/sim/moorings.js MOOR_V2)
   const ballBodies = createMarkBodies(moorings, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: 'sand' }) });
-  // the world's balls (sim/ballRegistry.js): the Boat Camp's bodies and, where the moored fleet is laid, its empty buoys; the hulls the crew looks round (on a press only)
-  const worldBalls = layBalls(ballBodies.bodies, flags.moored ? moored.fleet.rows : []), hullsNear = worldHulls({ fleet: flags.moored ? mooredBodies : null, anchored: () => (feature('anchoredBoats').on ? ANCHORED_BOATS : []) });
+  worldBalls.lay(ballBodies.bodies);   // the Boat Camp's balls, their live bobbing selves
+  const hullsNear = worldHulls(() => (flags.moored ? mooredBodies : null), () => plug('anchored'));   // the hulls the crew looks round, as they lie now
   const sea = B ? createSeamanship({ B, depthAt: (x, z) => -terrain.field.height(x, z), clock, sun: () => sunNow.elevDeg, timeScale: P.headless ? 1 : P.speed, balls: worldBalls, M: MOOR_V2, D: DOCK_V2, world: { hulls: hullsNear, race: () => !!regatta?.on, busy: () => !!(cruise?.on || player.played || sailHome?.running || sailOut?.running) } }) : null;   // the bow look runs with Calm camera too (a slow ease under 15°/s)
   if (sea && anchorGear) sea.hang = true;   // the gear drawn close: the anchor hangs under the roller (its splash there)
   if (sea && startPose.berth) sea.berth(startPose.berth);
@@ -1024,7 +1026,7 @@ async function boot() {
       if (tessie?.revenge?.active) return 'tessie';   // TK: her revenge holds the stage
       if (m4.ui?.chart?.chart?.toggle?.big) return 'chart';
       if (Math.abs(s.yawRate ?? 0) > 5 * DEG || B.carryKeep) return 'tacking';
-      if (sea && (sea.moorAssist?.running || sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || sea.tackle.state.pierGap < 15)) return 'docking';
+      if (sea && (sea.moorAssist?.running || sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || alongside(sea.tackle))) return 'docking';
       { const K = plug('kayaks'); if (K?.fleet && K.fleet.marks().some((m) => Math.hypot(m.x - s.x, m.z - s.z) < 45)) return 'kayaks'; }
       return null;
     },

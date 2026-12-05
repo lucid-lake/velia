@@ -127,8 +127,9 @@ height and size, their placards on one baseline: a **MOOR toggle** of SAILS' kin
 the assisted moor, `sim/moorAssist.js`: a free ball in sight within 60 m or a pier within 25 m, at any speed, the crew slows her and brings
 her in on the engine and the helm and the tackle picks up the pennant or makes the lines fast (`MOOR_V2`: 6 m hook; `DOCK_V2`: 3 m lines);
 a hand on the helm or the lever stops them; farther, the skipper names the nearest free ball, or "No free ball in sight"; up, let go, or
-cast off in the slip; no lamp asks for it, lit while she is made fast and glowing while the crew brings her in; a phone's flat controls
-always show a Moor pill left of "⋯", as the anchor's control), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
+cast off in the slip; no lamp asks for it; lit while the crew brings her in and while she is made fast; a phone's flat controls
+always show a Moor pill left of "⋯", as the anchor's control. Every MOOR surface reads one spec, `ui/seamanship.js moorSpecOf` (lit,
+press): the cockpit's rocker, the grid's push, the flat pill and the upright phone's Moor cell), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
 cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the

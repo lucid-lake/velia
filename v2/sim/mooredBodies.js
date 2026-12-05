@@ -9,7 +9,11 @@
 //   const MB = createMooredBodies(fleet, { onBump })   fleet: createMooredFleet(rows) (its rows and its pose: a buoy boat's swing)
 //   MB.post(S, dt, t)   the boat's tick (sea.addPost): the player's hull S { x, z, heading, u, v, r… } against the bodies near it
 //   MB.offset(i) → { ox, oz, yaw, roll } the body's give from her station (the draw adds it; zeros at rest)
-//   MB.near(x, z, r, out) → [{ x, z, r, heading, L, B, kind, i }] the moored hulls within r (the traffic's keep-clear, Tessie's list)
+//   MB.near(x, z, r, out) → [{ x, z, r, heading, L, B, kind, i }] the moored hulls within r, never an empty ball (the traffic's
+//                         keep-clear, Tessie's list, the crew's look: v2/sim/moorings.js worldHulls)
+//   MB.balls → [{ id, i, fleet, x0, z0, x, z }] the empty balls as the world's ball registry holds them (v2/sim/ballRegistry.js: the
+//              only index of balls): one object a ball, its x, z read live (her station plus the body's give), so the crew aims at the
+//              drawn ball
 //   MB.circles(i, out) → her circles now [[x, z, r] …]
 import { OUTLINE_POLY, outlineDistance, toBody, invMass, push, pointVel } from '../../src/sim/race/contact.js';
 import { KIND_DIMS } from './mooredFleet.js';
@@ -130,13 +134,18 @@ export function createMooredBodies(fleet, { onBump = null, K = MOORED_BODY } = {
   function near(x, z, r, out = []) {
     out.length = 0; query(x, z, r, cand);
     for (const i of cand) {
-      const row = rows[i], p = at(i);
+      const row = rows[i];
+      if (row.kind === 'ball') continue;   // an empty ball is the ball registry's (balls below)
+      const p = at(i);
       if ((p.x - x) ** 2 + (p.z - z) ** 2 > r * r) continue;
       const D = KIND_DIMS[row.kind], e = (nearPool[out.length] ??= {});
-      e.i = i; e.kind = row.kind; e.x = p.x; e.z = p.z; e.heading = p.hd; e.L = D.L * row.scale; e.B = D.B * row.scale; e.r = row.kind === 'ball' ? K.ballR : e.L / 2;
+      e.i = i; e.kind = row.kind; e.x = p.x; e.z = p.z; e.heading = p.hd; e.L = D.L * row.scale; e.B = D.B * row.scale; e.r = e.L / 2;
       out.push(e);
     }
     return out;
   }
-  return { post, offset, near, circles, stats, get active() { return active.size; }, set onBump(f) { onBump = f; } };
+  // the empty balls, live: a ball row's pose is its station (mooredFleet.js pose), so her place is the row's plus the body's give
+  const balls = [];
+  rows.forEach((r, i) => { if (r.kind === 'ball') balls.push({ id: `fleet-${balls.length}`, i, fleet: true, x0: r.x, z0: r.z, get x() { return r.x + st[i].ox; }, get z() { return r.z + st[i].oz; } }); });
+  return { post, offset, near, circles, stats, balls, get active() { return active.size; }, set onBump(f) { onBump = f; } };
 }

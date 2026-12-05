@@ -11,7 +11,9 @@
 // A line fires once when its situation begins (after its wait), and not again for the same situation until it has ended and COOL_S
 // passed; the glow holds while the situation does. Using the control ends the situation (the sails up, the engine running). Never in a
 // race, never while a pilot drives, never while the crew is at work (stopping her, bringing her in, made fast).
-export const HINT = Object.freeze({ PIER_M: 15, COOL_S: 90, SAILS_WAIT_S: 8, DRIFT_MS: 0.4, DRIFT_S: 12 });
+import { alongside } from '../sim/moorings.js';
+
+export const HINT = Object.freeze({ COOL_S: 90, SAILS_WAIT_S: 8, DRIFT_MS: 0.4, DRIFT_S: 12 });
 export const HINT_IDS = Object.freeze(['sails', 'engine']);
 const LINE = Object.freeze({ sails: 'sailsHint', engine: 'engineHint' });
 
@@ -22,7 +24,7 @@ export function hintWants({ sea, B, pilot = false, race = false }) {
   const s = B.phys?.state ?? B.state ?? {}, free = tk.mode === 'free' && !sea.stopping && !sea.berthed && !sea.weighing && !sea.moorAssist?.running;
   if (!free) return out;
   const down = (sea.furlWant ?? B.ctl?.furl ?? 0) >= 0.5 && (s.furl ?? B.ctl?.furl ?? 0) >= 0.5, engineOn = !!sea.engine?.on;
-  const clear = !sea.inBasin && (tk.state?.pierGap ?? Infinity) >= HINT.PIER_M;   // clear of the basin and of any pier (alongside, MOOR is the thing)
+  const clear = !sea.inBasin && !alongside(tk);   // clear of the basin and of any pier (alongside, MOOR is the thing)
   out.sails = down && clear;
   out.engine = down && !engineOn && clear && (s.sog ?? 0) < HINT.DRIFT_MS;
   return out;
