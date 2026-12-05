@@ -208,10 +208,12 @@ try {
   check(t.errors.length === 0, `tessie: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
   await t.ctx.close();
 
-  // ---- Tessie's Deep with the Tessie RPG (?tessierpg=1 and a bounty save with Dash rank 2, Tail Surge, Breach): her attacks are your
+  // ---- Tessie's Deep with the Tessie RPG (?tessierpg=1 and a current-format bounty save with Dash rank 2 and Pounce rank 2, which gives the Tail Surge): her attacks are your
   // ranks, aimed at you, alternating with today's strike: the dash, a strike, then the surge (her slap's wave heels the boat, never a
   // knockdown; a knock from the strike before it does not count) ----
-  const SAVE = { _v: 2, xp: 1100, ranks: { dash: 2, lure: 1, sonar: 1, surge: 2, breach: 1 } };
+  // _v 4 (skills v2: Pounce gives the surge, and a rank needs every slot before it open). A _v 1 or 2 save with surge/breach ranks migrates
+  // to points with no ranks (v2/sim/tessieBounty.js toV3), so her acts would be the Dash alone and the surge would never come.
+  const SAVE = { _v: 4, xp: 1100, ranks: { dash: 2, sonar: 1, lure: 1, nimble: 1, pounce: 2 } };
   const rp = await open('&course=tessies-deep&tessie=1&tessierpg=1', undefined, { 'lakeshore.tessie.bounty.v1': JSON.stringify(SAVE) });
   const okWarn = await sailUntil(rp.page, (r) => r.deep.state.n >= 1 && r.deep.state.phase === 'warn', 200, 0.5);
   const a1 = await rp.page.evaluate(() => { const r = window.__velia.regatta.r; return { act: r.deep.state.act, target: r.deep.state.target, line: r.coach?.line?.text ?? '' }; });

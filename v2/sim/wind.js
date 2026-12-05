@@ -58,16 +58,16 @@ export function relayGust(field, pose, { t = 0, flags = {}, waters = CURRENT_WAT
 
 // Sail's wind shifts by the player's experience (owner, 2026-11-17; src/sim/sail-shifts.js on the one WindField): which profile
 // blows now. ?windshift=new|sail|race wins (0 or off: none, the lake's own shifts as before; ?shifts=0 turns both off); Cruise
-// and Regatta: none (the autopilot sails Cruise's own wind, a race its pattern); Pro or the "I race" profile: race; the
-// "New to it" profile, once the welcome was answered: new; else sail (the default: an experienced sailor).
-//   settings: the page's store (src/ui/settings.js: profile, welcomed); pro: Pro is on now
-export function sailShiftProfile({ flags = {}, mode = 'sail', settings = null, pro = false } = {}) {
+// and Regatta: none (the autopilot sails Cruise's own wind, a race its pattern); the "I race" profile: race; the
+// "New to it" profile, once the welcome was answered: new; else sail (the default: an experienced sailor). Pro on or off blows the same wind (Pro only shows the panel and the dial).
+//   settings: the page's store (src/ui/settings.js: profile, welcomed)
+export function sailShiftProfile({ flags = {}, mode = 'sail', settings = null } = {}) {
   const f = flags.windshift;
   if (flags.shifts === '0' || flags.shifts === false || flags.shifts === 0) return null;
   if (f != null && f !== '') return ['new', 'sail', 'race'].includes(String(f)) ? String(f) : null;
   if (mode !== 'sail') return null;
   const profile = settings?.get?.('profile');
-  if (pro || profile === 'race') return 'race';
+  if (profile === 'race') return 'race';
   if (profile === 'new' && settings?.get?.('welcomed')) return 'new';
   return 'sail';
 }

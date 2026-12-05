@@ -19,7 +19,7 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 const S = (page) => page.evaluate(() => {
   const V = window.__velia, B = V.boat.sim, ui = V.m4.ui, c = V.cruise.c, r = V.regatta.r, s = B.state;
   let stored = null; try { stored = JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').proMode ?? null; } catch { /* none */ }
-  return { mode: V.mode.now(), speed: V.mode.speed(), rate: V.clock.rate, pro: ui.pro, boatPro: B.pro, engineSame: V.sea.engine === B.phys.engine,
+  return { mode: V.mode.now(), speed: V.mode.speed(), rate: V.clock.rate, pro: ui.pro, engineSame: V.sea.engine === B.phys.engine,
     stormS0: V.weatherMenu?.stormS0 ?? null, cruiseOn: !!c?.on, handed: !!c?.handed, raceOn: !!r?.on, driven: B.driven, pilot: B.assists.pilot, x: s.x, z: s.z, t: B.t,
     line: c?.line?.text ?? '', jibTrim: B.ctl.jibTrim ?? 0, jibSide: B.ctl.jibSide, traveller: B.ctl.traveller, stored,
     trims: JSON.stringify(['traveller', 'twist', 'backstay', 'jibLead'].map((k) => [k, B.ctl[k], B.owned[k]])),
@@ -68,7 +68,7 @@ try {
 
   // ---------------- Sail ----------------
   const a = await S(page);
-  check(a.mode === 'sail' && a.speed === 2 && a.rate > 1 && !a.pro && !a.boatPro && a.engineSame, `Sail: 2 ×, the day clock (rate ${a.rate.toFixed(1)}), Pro off (${JSON.stringify({ mode: a.mode, speed: a.speed, pro: a.pro })})`);
+  check(a.mode === 'sail' && a.speed === 2 && a.rate > 1 && !a.pro && a.engineSame, `Sail: 2 ×, the day clock (rate ${a.rate.toFixed(1)}), Pro off (${JSON.stringify({ mode: a.mode, speed: a.speed, pro: a.pro })})`);
   await hold(page, 'd', 1500); await hold(page, 'w', 900);
   const a1 = await S(page);
   check(a1.counts.steeredEver && a1.counts.sheetFirstAt != null, `DRV-9, U13: the lessons see key steering and the sheet (${JSON.stringify({ steered: a1.counts.steeredEver, sheet: a1.counts.sheetFirstAt })})`);
@@ -78,13 +78,13 @@ try {
   await page.keyboard.press('g'); await page.waitForTimeout(100);
   const a3 = await S(page);
   check(a3.jibSide === 0 || a3.jibSide == null, `: G does not wing the jib out (${a3.jibSide})`);
-  // Pro by the player's own switch: on the boat and saved; the trim keys move the traveller
+  // Pro by the player's own switch: saved, the boat's pilot untouched; the trim keys move the traveller
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
   await page.waitForTimeout(100);
   const p0 = await S(page); await hold(page, 'q', 1000); const p1 = await S(page);
   await hold(page, 'f', 500); const pf1 = await S(page); await hold(page, 'r', 500); const pr1 = await S(page);
   check(pf1.jibTrim > p1.jibTrim + 0.1 && pr1.jibTrim < pf1.jibTrim - 0.1, `DRV-2, U1: F eases and R pulls the jib sheet in Pro too (${p1.jibTrim.toFixed(2)} → ${pf1.jibTrim.toFixed(2)} → ${pr1.jibTrim.toFixed(2)})`);
-  check(p0.pro && p0.boatPro && p0.stored === true, `CAP-2, U6, DRV-3: the PRO switch reaches the boat and is saved (${JSON.stringify({ pro: p0.pro, boat: p0.boatPro, stored: p0.stored })})`);
+  check(p0.pro && p0.stored === true && p0.pilot === a3.pilot, `CAP-2, U6: the PRO switch is saved and leaves the boat's pilot as it was (${JSON.stringify({ pro: p0.pro, stored: p0.stored, pilot: [a3.pilot, p0.pilot] })})`);
   check(p1.traveller < (p0.traveller ?? 0) - 0.2, `DRV-1, U2: Q moves the traveller in Pro (${p0.traveller} → ${p1.traveller?.toFixed(2)})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
   const p2 = await S(page);
@@ -98,8 +98,7 @@ try {
   const p3 = await S(page);
   check(p3.pro, `CAP-3, U7: a settings write of proMode = true turns Pro on live (${p3.pro})`);
   await page.evaluate(() => window.__velia.settings().set('proMode', false));
-  // H held + 6: steady hands (B.assists.pilot; ui/steadyHands.js). Pro keeps it off and the page sets it again from the profile on
-  // its next frame, so read the baseline once Pro off has reached the boat (read at once, it was Pro's stale off)
+  // H held + 6: steady hands (B.assists.pilot; ui/steadyHands.js), the page's rule each frame
   await page.waitForTimeout(300);
   const h0 = await S(page);
   await page.keyboard.down('h'); await page.waitForTimeout(300); await page.keyboard.press('6'); await page.waitForTimeout(100); await page.keyboard.up('h');

@@ -77,7 +77,7 @@ import { createWeatherLook, createLensWater, fillLookRecord } from './sim/weathe
 import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
 import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
-import { createModeSwitch, proWanted } from './ui/modeSwitch.js';
+import { createModeSwitch } from './ui/modeSwitch.js';
 import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
 const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's start on another level's pin (the reload sails from there)
 const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: { x, z, name } the map's pending destination across a start's reload (ui/chart/mapScreen.js DEST_KEY)
@@ -852,7 +852,7 @@ async function boot() {
   // (setTerrain takes a heightAt; v1's shore-distance and cover are not needed by it). ?wind= sets v1's level,
   // ?windspeed/?winddir pin a steady base (v1's world.js)
   // Sail's wind shifts by the player's experience (owner, 2026-11-17; v2/sim/wind.js sailShiftProfile, src/sim/sail-shifts.js): the
-  // profile at boot, then each frame (windNowAt) as the mode, Setup's profile or Pro change; 'off' in Cruise and Regatta
+  // profile at boot, then each frame (windNowAt) as the mode or Setup's profile change; 'off' in Cruise and Regatta
   // the birthplace (73 § 2; owner, 2026-11-18): a Sail page starts at the saved pick, ?birth=, or Lakeside Marina on
   // a first visit (tied up in its slip), else on a reach off the live wind (below, once the field exists); ?start= / ?heading= alone pin today's pose (the
   // goldens, the page tests). Cruise and Regatta keep their own starts (Cruise takes a chosen pick: cruiseBirth below)
@@ -862,8 +862,8 @@ async function boot() {
   const birthRow = birthAt ? listBirthplaces(CURRENT_WATERS).find((r) => r.id === birthAt.id) : null;
   const sailBirth = !!birthRow && !cruiseBoot && !raceBoot;
   const startPin = sailBirth ? { x: birthRow.x, z: birthRow.z, headingDeg: START.headingDeg } : { ...START, ...startPose0() };   // the first gust's provisional pose (relaid below on the rule's heading)
-  let modeNow = () => bootId, proNow = () => proWanted(flags, pageSettings());
-  const shiftNow = () => sailShiftProfile({ flags, mode: modeNow(), settings: pageSettings(), pro: proNow() });
+  let modeNow = () => bootId;
+  const shiftNow = () => sailShiftProfile({ flags, mode: modeNow(), settings: pageSettings() });
   const windField = P.windSpeed != null || P.windDir != null
     ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, base: { ...(P.windDir != null ? { dirDeg: P.windDir } : {}), ...(P.windSpeed != null ? { speedMs: P.windSpeed } : {}) } })
     : cruiseBoot ? new WindField({ seed: P.seed, bay: CURRENT_WATERS.windBay, ...cruiseWind(flags, P.hour), sailShifts: 'off' })   // Cruise: v1's Cruise wind (Tahoe's day; ?wind= its level: src/modes/chill/index.js coreOptions)
@@ -1243,7 +1243,7 @@ async function boot() {
     if (!show) return;
     const s = B.state; B.place({ x: s.x, z: s.z, headingDeg: show.facing(s.x, s.z, windField.dirAt(s.x, s.z, clock.t)), speed: Math.max(0, s.u ?? 0) });
   });
-  modeNow = () => modes.current; proNow = () => (m4.ui ? !!B?.pro : proWanted(flags, pageSettings()));   // Sail's shifts follow the live mode and Pro (Sail's UI holds it once it is in)
+  modeNow = () => modes.current;   // Sail's shifts follow the live mode
   // the reef selector, one state per mode (ui/autoReef.js): the mode's saved or default value on the boat; a change is saved for the mode on screen
   const reefStore = createReefStore();
   if (B) { B.setReef(reefStore.get(modes.now()), { silent: true }); B.onReef = (v) => reefStore.set(modes.now(), v); }

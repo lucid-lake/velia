@@ -14,9 +14,9 @@ import { helpModel } from '../ui/keyHelp.js';
 const DEG = Math.PI / 180, DT = 1 / 60;
 const steady = (ms, d) => ({ sample: (x, z, t) => { const v = steadyWind(ms, d)(x, z, t); return { vx: v.vx, vz: v.vz }; } });
 const K = (...c) => keysToTrim(new Set(c));
-function boat(pro, trim = DESK_TRIM) {
+function boat(trim = DESK_TRIM) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: steady(15 * KN, 200), trim });
-  B.settle(15); B.pro = pro;
+  B.settle(15);
   for (let i = 0; i < 30; i++) B.step(DT, { steer: 0, pull: 0 });
   return B;
 }
@@ -24,8 +24,8 @@ const hold = (B, s, trim) => { for (let i = 0; i < Math.round(s / DT); i++) B.st
 const clew = (B) => jibPoint(1, 0, sailParams(drawnPose(B.pose)).jib);
 const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-for (const pro of [false, true]) test(`${pro ? 'Pro' : 'basic'}: R pulls the jib sheet in, F eases it; the drawn clew moves more than 30 cm each way at 15 kn`, () => {
-  const B = boat(pro);
+test('R pulls the jib sheet in, F eases it; the drawn clew moves more than 30 cm each way at 15 kn', () => {
+  const B = boat();
   const s0 = B.state.jibSheet, c0 = clew(B);
   hold(B, 1, K('KeyF'));
   const s1 = B.state.jibSheet, c1 = clew(B);
@@ -35,11 +35,11 @@ for (const pro of [false, true]) test(`${pro ? 'Pro' : 'basic'}: R pulls the jib
   const s2 = B.state.jibSheet, c2 = clew(B);
   assert.ok(s2 < s0 - 10 * DEG, `R pulls in: ${(s2 / DEG).toFixed(1)}°`);
   assert.ok(d(c0, c2) > 0.3, `the drawn clew in ${(d(c0, c2) * 100).toFixed(0)} cm`);
-  if (pro) assert.equal(B.ctl.jibLead, null, 'the lead untouched by R/F');
+  assert.equal(B.ctl.jibLead, null, 'the lead untouched by R/F');
 });
 
 test('the desk\'s held jib winch: faster than v1\'s (a phone keeps v1\'s)', () => {
-  const run = (trim) => { const B = boat(false, trim); const j0 = B.ctl.jibTrim ?? 0; hold(B, 0.4, K('KeyR')); return (j0 - B.ctl.jibTrim) / DEG; };   // R: F stops 16° past the crew's match (the hand's range)
+  const run = (trim) => { const B = boat(trim); const j0 = B.ctl.jibTrim ?? 0; hold(B, 0.4, K('KeyR')); return (j0 - B.ctl.jibTrim) / DEG; };   // R: F stops 16° past the crew's match (the hand's range)
   const desk = run(DESK_TRIM), phone = run(null);
   assert.ok(desk > phone * 1.25, `0.4 s of R: desk ${desk.toFixed(1)}°, phone ${phone.toFixed(1)}°`);
 });
@@ -54,7 +54,7 @@ test('the keys panel: R F the jib, shown with PRO on or off, no PRO tag; the jib
 });
 
 test('the jib follows the main\'s W/S until R/F first works it; from then W/S move the main alone', () => {
-  const B = boat(false);
+  const B = boat();
   const pull = (s, p) => { for (let i = 0; i < Math.round(s / DT); i++) B.step(DT, { steer: 0, pull: p, trim: null }); };   // the hands let go of R/F
   const j0 = B.state.jibSheet; pull(1.5, -1);
   assert.ok(B.state.jibSheet > j0 + 3 * DEG, `before R/F: S eases the jib with the main (${(j0 / DEG).toFixed(1)}° → ${(B.state.jibSheet / DEG).toFixed(1)}°)`);

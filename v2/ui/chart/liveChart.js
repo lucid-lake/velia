@@ -67,7 +67,7 @@ import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn 
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
+import { chartAriaLabel, SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
 import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
@@ -129,7 +129,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   el.classList.add('lkc');
   el.tabIndex = 0;
   el.setAttribute('role', 'application');
-  el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
+  el.setAttribute('aria-label', chartAriaLabel());
   const cv = document.createElement('canvas'); el.appendChild(cv);
   const card = document.createElement('div'); card.className = 'lkc-card'; card.hidden = true; card.setAttribute('role', 'dialog');
   card.innerHTML = '<span class="hd"><b class="t"></b><span class="lg"></span></span><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';
@@ -377,7 +377,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const nk = JSON.stringify(notes); if (nk !== notesKey) { notesKey = nk; notesVer++; }
     named = labelled(rows, NAMES); nameOf = new Map([...named].map(([k, n]) => [n, k]));   // a place point that has one of the names, both ways
   }
-  let windOv = null, windKey = '', windMask = [], windMaskKey = 0;
+  let windOv = null, windKey = '', windMask = [];
   // the Wind row's overlay follows the layer, the map being open and the view: told on each of those (cheap when nothing changed)
   const windSync = () => {   // told only when one of these changes; its own loop runs the streaks between
     const k = `${shown}|${!!uxApi?.sailor?.wind}|${!!src('windAt', null)}|${!!reduced()}|${size}|${W}x${H}|${view.cx | 0}|${view.cz | 0}|${view.mpp.toFixed(2)}`;
@@ -786,7 +786,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     if (route.draw(g, v, dt)) fading = true;   // the legs' labels, over the names
     drawn.labels = out; drawn.lay = lay; drawn.nById = nById;
-    windMask = wm; if (windOv) { let k = wm.length; for (const b of wm) k += Math.round(b[0] + b[1] * 3 + b[2] * 7 + b[3] * 11); if (k !== windMaskKey) { windMaskKey = k; windOv.remask(); } }
+    windMask = wm; windOv?.remask();
     drawn.notes = notes.map((t) => { const l = out.find((o) => o.id === `n-${t.id}`); v.toPx(t.x, t.z, P); return { id: t.id, text: t.text, px: +P[0].toFixed(1), py: +P[1].toFixed(1), shown: !!l?.shown && (l.alpha ?? 0) > 0 }; });
     // the boat: the sloop in binnacle amber on a dark under-stroke, the one-minute vector ahead (both only while the map's boat layer is off)
     if (b) {
