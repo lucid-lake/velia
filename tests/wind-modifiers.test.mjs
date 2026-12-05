@@ -1,11 +1,18 @@
 // The wind field's modifiers (src/wind-modifiers.js, refactor Phase 2 step 4): the gust cells and the storm's outflow
 // run as a list, in order, on sample(), gustAt(), toTexture() and the worker's field, with the numbers main computed
 // before the list (tests/fixtures/wind-modifiers.json, recorded at 5f239e7: sha-256 of the exact doubles and floats).
+// sample() and gustAt() are doubles straight from Math.sin, Math.exp …: their sha-256 holds on a runtime with the
+// recording Mac's Math bits (tests/helpers/math-bits.mjs); elsewhere they compare by weighted sums (tools/near.mjs) within
+// 1e-12 of each grid's Σ|x| (on Linux x64 one number of a grid differs, by 1.1e-16 of itself). The sums are the fixture's
+// sampleSums, written by --write-sums only on a run whose hashes are the fixture's. The textures are float32 and half
+// floats, which round the last bits away: they keep their sha-256 on every machine.
 // Run: node --test tests/wind-modifiers.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { weightedSums, sumsDiff } from '../tools/near.mjs';
+import { SAME_BITS, nearNote } from './helpers/math-bits.mjs';
 import { makeTerrain } from '../src/sim/terrain.js';
 import { WindField, dayWind } from '../src/sim/wind.js';
 import { WIND_MODIFIERS, gustCells, stormOutflow } from '../src/sim/wind-modifiers.js';
@@ -13,17 +20,35 @@ import { stormWindAt, applyStorm } from '../src/sim/weather/stormWind.js';
 import { windState, applyWindState, fillWindTexture, newWindBuffers } from '../src/sim/wind-texture.js';
 import { CONFIGS, GRID, TIMES, TEX } from './fixtures/wind-modifiers.cases.mjs';
 
-const MAIN = JSON.parse(readFileSync(new URL('./fixtures/wind-modifiers.json', import.meta.url), 'utf8'));
+const FIXTURE_URL = new URL('./fixtures/wind-modifiers.json', import.meta.url);
+const MAIN = JSON.parse(readFileSync(FIXTURE_URL, 'utf8'));
 const terrain = makeTerrain({ seed: 1 });
 const hash = (a) => createHash('sha256').update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest('hex');
+const samples = (f, t) => {
+  const a = new Float64Array(GRID.length * 5);
+  GRID.forEach(([x, z], k) => { const s = f.sample(x, z, t); a.set([s.vx, s.vz, s.speed, s.dirDeg, f.gustAt(x, z, t)], 5 * k); });
+  return a;
+};
+
+if (process.argv.includes('--write-sums')) {
+  for (const c of CONFIGS) {
+    const f = c.make({ WindField, dayWind, terrain }), rec = MAIN[c.name];
+    const grids = TIMES.map((t) => samples(f, t));
+    if (grids.some((a, n) => hash(a) !== rec.samples[n])) { console.error(`${c.name}: not the fixture's samples, nothing written`); process.exit(1); }
+    rec.sampleSums = grids.map((a) => weightedSums(a));
+  }
+  writeFileSync(FIXTURE_URL, JSON.stringify(MAIN));
+  process.exit(0);
+}
 
 for (const c of CONFIGS) {
-  test(`the wind is main's, bit for bit, over a grid and over time: ${c.name}`, () => {
+  test(`the wind is main's, ${SAME_BITS ? 'bit for bit' : 'within 1e-12 by sums'}, over a grid and over time: ${c.name}`, (tc) => {
     const f = c.make({ WindField, dayWind, terrain }), rec = MAIN[c.name];
+    if (!SAME_BITS) tc.diagnostic(nearNote('sample() and gustAt()', 'by weighted sums within 1e-12 of each grid\'s Σ|x|'));
     TIMES.forEach((t, n) => {
-      const a = new Float64Array(GRID.length * 5);
-      GRID.forEach(([x, z], k) => { const s = f.sample(x, z, t); a.set([s.vx, s.vz, s.speed, s.dirDeg, f.gustAt(x, z, t)], 5 * k); });
-      assert.equal(hash(a), rec.samples[n], `sample() and gustAt() at t = ${t}`);
+      const a = samples(f, t);
+      if (SAME_BITS) assert.equal(hash(a), rec.samples[n], `sample() and gustAt() at t = ${t}`);
+      else assert.equal(sumsDiff([weightedSums(a)], [rec.sampleSums[n]]), null, `sample() and gustAt() at t = ${t}`);
       assert.equal(hash(f.toTexture(TEX.size, TEX.extent, t, TEX.cx, TEX.cz)), rec.tex[n], `toTexture() at t = ${t}`);
       // the worker's path: a second field set to this one's state
       const w = new WindField({ seed: f.seed }); if (c.terrain) w.setTerrain(terrain.heightAt);
