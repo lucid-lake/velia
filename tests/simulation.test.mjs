@@ -11,7 +11,8 @@ import { CONTROLS, DT, steadyWind } from '../src/sim/boat.js';
 import { runSail, replaySail } from './helpers/sim-sail.mjs';
 import { runRegatta, regattaFleet } from './helpers/sim-regatta.mjs';
 import { fixture } from './helpers/cases-sim.mjs';
-import { firstDiff, recorder } from './helpers/sim-record.mjs';
+import { firstDiff, recorder, marksDiff } from './helpers/sim-record.mjs';
+import { SAME_BITS, nearNote } from './helpers/math-bits.mjs';
 
 test('the stepper: whole ticks, the remainder carried, alpha = remainder × 60 as the modes computed it', () => {
   const st = createStepper();
@@ -37,7 +38,7 @@ test('plain data: −0, ±Infinity and NaN keep their bits through the JSON text
 });
 
 const K = 4300;   // 72 s in: under engine at full ahead with the sails down, a reef in, pro trim set, the wind's level-4 front in flight
-test('Sail: serialise the state at 72 s, restore it, step: the same next state, then main\'s run to the end', () => {
+test('Sail: serialise the state at 72 s, restore it, step: the same next state, then main\'s run to the end', (t) => {
   const run = runSail({ seed: 1, keepInputs: true });
   const a = replaySail(run, { at: K }), b = replaySail(run, { at: K });   // two copies of the world, up to the same tick
   const text = encodeState(a.sim.snapshot());
@@ -51,7 +52,15 @@ test('Sail: serialise the state at 72 s, restore it, step: the same next state, 
   assert.equal(encodeState(c.snapshot()), encodeState(a.sim.snapshot()), 'the whole next state, bit for bit');
   const rest = replaySail(run, { from: c, wind: b.wind });
   const want = fixture('sail')[1];
-  assert.equal(rest.rows, want.rows.slice((K + 1) * 8), 'on to 120 s as main sailed it');
+  if (SAME_BITS) assert.equal(rest.rows, want.rows.slice((K + 1) * 8), 'on to 120 s as main sailed it');
+  else {
+    // other Math bits (tests/helpers/math-bits.mjs): the restored run goes on as this machine's unbroken run, bit for bit,
+    // and that run is main's within NEAR_REL at every 10 s mark
+    const whole = replaySail(run);
+    assert.equal(rest.rows, whole.rows.slice((K + 1) * 8), 'on to 120 s as the unbroken run');
+    assert.equal(marksDiff(whole, want), null, 'the unbroken run as main sailed it');
+    t.diagnostic(nearNote('the run to 120 s against main\'s'));
+  }
 });
 
 test('Regatta: the two-boat fleet serialised mid-race steps on as the original', () => {
