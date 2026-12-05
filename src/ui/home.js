@@ -64,9 +64,8 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   escFirst = () => false,   // true: a page over the game takes Esc first (the shell: the logbook, the pinned chart, the raised binoculars)
   voyage = null,   // v2: the card's voyage line as { waters, vessel, place }: "Emerald Bay · Halcyon 28 ft · Off Fannette ›"; none: v1's "Emerald Bay · Lake Tahoe · Halcyon · 28 ft"
   inside = () => false,   // v2: true for a target that belongs to the card though it is not in it (the live map behind the panel): a press there does not close the menu
-  mapKeys = () => false,   // v2: true when the key is for the live map behind the panel (its host has the focus): the keys reach it (Tab walks its points, Enter opens one, arrows pan, + and − zoom)
   menuEsc = () => false,   // v2: true when the live map took Esc first (it closed its own card); the menu stays
-  focus = null,   // v2: the page's focus stack (src/ui/focusStack.js): the card is its modal 'menu' layer and Esc in play opens it from the base; escFirst and mapKeys are then the stack's order. v1: none, the window's listeners below
+  focus = null,   // v2: the page's focus stack (src/ui/focusStack.js): the card is its modal 'menu' layer and Esc in play opens it from the base; escFirst is then the stack's order. v1: none, the window's listeners below
   feedbackFrom = 'contact',   // the page Send feedback sits under (its nav row lit, Esc's way back): v1's Contact; v2 folds Contact into About (v2/ui/aboutPage.js)
   modeSelects = () => false,   // v2's panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): true while the card is the desktop or tablet panel: a mode press selects it (Sail first, else the mode last entered), the card's go button starts it; in play the go button is Resume
   remembered = () => null,   // with modeSelects: the mode the player last entered (settings lastMode), lit first on the entrance unless ?mode= names one
@@ -325,7 +324,6 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
       e.stopImmediatePropagation(); open(); return;
     }
     if (!live()) return;
-    if (st !== 'attract' && mapKeys(e)) return;
     e.stopImmediatePropagation();   // typing in the form never reaches the boat
     keyOnCard(e);
   };

@@ -1,9 +1,10 @@
 // The chart's lenses: one chart of the whole lake, and each activity a lens on it (its key area, its pins and its one card
 // verb). Picking an activity glides the chart to its frame (mapScreen.js setLens); the page still opens on Sail with nothing gliding.
 // Pure data and small reads: no DOM, no canvas, no imports from the activities (the chart gets a lens as data through its sources).
-//   LENSES[id]          { id, name, line, frame, kinds, glyph, vector, wind, routes, second, deepOnly, actions }
-//     frame             null: the starts near the chosen one (chartModel.js frameBirthplaces, today's first view); else a world box
-//                       { x0, x1, z0, z1 } (m) fitted into what the panel leaves
+//   LENSES[id]          { id, name, line, nearM, kinds, glyph, vector, wind, routes, second, deepOnly, actions }
+//                       (every lens frames by one rule: the padded box of its own starts near the chosen one, chartModel.js
+//                       frameBirthplaces over lensStarts; no lens holds a box of its own)
+//     nearM             how far from the chosen start its frame reaches, m (absent: chartModel.js FRAME.nearM; Tessie's: a dive spot's neighbours in her bay)
 //     (the bar's chips and toggles are not here: the layer table, layerIcons.js LAYERS, lists the lens ids each layer shows in)
 //     kinds             the point kinds the lens draws (null: every kind, as before lenses); a lit point always shows
 //     glyph             the player's mark: 'sloop' (today's) or 'tessie' (a top view: a head and three humps, turning with her heading)
@@ -14,7 +15,7 @@
 //     actions(kind, mode, row, env)   the card's action, or undefined to keep chartModel.js actionFor; env { depth(x, z), deepM }
 //   lensOf(activity)    'halcyon' | 'boat' → LENSES.sail (its id 'boat': the played seam's word); 'tessie' → LENSES.tessie; else LENSES.sail
 //   lensRows(rows, lens, env)   the rows the lens draws (its kinds; deepOnly drops shallow starts), each with the lens's action
-//   frameBox(box, { w, h, insets, size })   → { center, mpp } for a lens with a box frame (chartModel.js zoomRange caps it)
+//   lensStarts(list, lens, env)   the starts the lens frames: every one, or only the deep ones for a deepOnly lens
 //   OVERVIEW_MPP        past this many metres a pixel the chart is the overview: each start named by its place, no activity logo
 export const OVERVIEW_MPP = 30;
 export const DEEP_M_DEFAULT = 10;
@@ -26,12 +27,12 @@ const deepEnough = (row, env) => {
 
 export const LENSES = Object.freeze({
   sail: Object.freeze({
-    id: 'boat', name: 'Sail', frame: null,
+    id: 'boat', name: 'Sail',
     kinds: null, glyph: 'sloop', vector: true, wind: true, routes: true, second: null, deepOnly: false,
     actions: () => undefined,
   }),
   tessie: Object.freeze({
-    id: 'tessie', name: 'Tessie', frame: Object.freeze({ x0: -900, x1: 1700, z0: -1300, z1: 500 }),   // Emerald Bay, about 3.3 m a pixel beside the panel
+    id: 'tessie', name: 'Tessie', nearM: 2500,
     kinds: Object.freeze(['birthplace', 'place', 'second']),
     glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true,
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back
@@ -62,14 +63,9 @@ export function lensRows(rows, lens, env = {}, mode = 'play') {
   return out;
 }
 
-export function frameBox(B, { w, h, insets = {}, range = null, margin = 24 } = {}) {
-  if (!B || !w || !h) return null;
-  const l = (insets.left ?? 0) + margin, r = (insets.right ?? 0) + margin, t = (insets.top ?? 0) + margin + 40, b = (insets.bottom ?? 0) + margin;   // 40: the pill bar
-  const fw = Math.max(120, w - l - r), fh = Math.max(120, h - t - b);
-  let mpp = Math.max((B.x1 - B.x0) / fw, (B.z1 - B.z0) / fh);
-  if (range) mpp = Math.min(range.max, Math.max(range.min, mpp));
-  const cx = (B.x0 + B.x1) / 2 - ((l - r) / 2) * mpp, cz = (B.z0 + B.z1) / 2 - ((t - b) / 2) * mpp;
-  return { center: { x: cx, z: cz }, mpp };
+// the starts a lens frames (list: [{ x, z, ... }], the service's): all of them, or for a deepOnly lens the dive spots (deep enough)
+export function lensStarts(list, lens, env = {}) {
+  return lens?.deepOnly ? (list ?? []).filter((r) => deepEnough(r, env)) : (list ?? []);
 }
 
 // Tessie's sightings as notes written on the chart (no point, no card, no hit): [{ x, z, text? }] → [{ id, x, z, text }]; the words
@@ -85,23 +81,4 @@ export function sightingNotes(list = []) {
 export function showNotes(list = []) {
   return (list ?? []).filter((t) => Number.isFinite(t?.x) && Number.isFinite(t?.z) && t.text)
     .map((t) => ({ id: `fw-${t.id}`, x: t.x, z: t.z, text: t.text, cls: 'B', sym: true }));
-}
-
-// the legend's rows: what the chart draws now (the kinds of its shown points, the player's mark, the boat), in a fixed order
-export const LEGEND = Object.freeze([
-  ['you-sloop', 'You'], ['you-tessie', 'You, as Tessie'], ['second', 'The boat'],
-  ['birthplace', 'A start'], ['dive', 'A dive spot, 10 m or deeper'], ['seen', 'Tessie seen here'],
-  ['anchorage', 'An anchorage'], ['racePin', 'A race'], ['place', 'A place'], ['buoy', 'A buoy'], ['corner', 'A hunt\'s corner'],
-]);
-export function legendRows({ kinds = [], lens = LENSES.sail, player = false, second = false, notes = false } = {}) {
-  const have = new Set();
-  for (const k of kinds) {
-    if (k === 'birthplace') have.add(lens.id === 'tessie' ? 'dive' : 'birthplace');
-    else if (k === 'area' || k === 'channel' || k === 'barge' || k === 'raceMark') continue;
-    else have.add(k);
-  }
-  if (player) have.add(lens.glyph === 'tessie' ? 'you-tessie' : 'you-sloop');
-  if (second) have.add('second');
-  if (notes) have.add('seen');
-  return LEGEND.filter(([id]) => have.has(id)).map(([id, word]) => ({ id, word }));
 }

@@ -8,6 +8,7 @@
 //   tk.drop(state) / tk.weigh() / tk.moor(state) / tk.release() / tk.tieUp(state) / tk.fenders(on)
 //   tk.state → { mode, anchor: {...}, ball, lines, fenders, near, ... }
 //   tk.drainContacts() → [{ kind: 'pier', v, fenders, x, z }]: the pier contacts since the last drain (docking phase 2: the sound)
+//   tk.piersNear(x, z, r, out) → out: the piers whose edge lies within r of a point (their boxes first: no scan of every pier)
 //
 // Frames: world x east, z south, m; heading clockwise from north (−z); the body frame x forward, y starboard
 // (src/boat.js). The force is returned in the body frame { X, Y, N }.
@@ -305,17 +306,21 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
     BOX[i * 4 + 2] = Math.min(g.az, bz) - hz - SLACK; BOX[i * 4 + 3] = Math.max(g.az, bz) + hz + SLACK;
   });
   const q0 = { d: 0, nx: 0, nz: 0, cx: 0, cz: 0 };   // the scratch distance (one per tackle; nothing holds it across calls)
-  // the piers within r + the hull's length of the boat's centre: into `list` (and their frames into `frames`)
-  function nearInto(s, r, list, frames) {
-    const R = r + HULL.loa, x = s.x, z = s.z;
-    list.length = 0; frames.length = 0;
+  // the piers whose edge lies within R of (x, z): into `list` (and, given, their frames into `frames`); the box test first, so a
+  // question reads four numbers a pier and measures only the few the box lets through (no allocation)
+  function scanInto(x, z, R, list, frames) {
+    list.length = 0; if (frames) frames.length = 0;
     for (let i = 0; i < F.length; i++) {
       const o = i * 4;
       if (x < BOX[o] - R || x > BOX[o + 1] + R || z < BOX[o + 2] - R || z > BOX[o + 3] + R) continue;
-      if (pierDistInto(F[i], x, z, q0).d < R) { list.push(piers[i]); frames.push(F[i]); }
+      if (pierDistInto(F[i], x, z, q0).d < R) { list.push(piers[i]); if (frames) frames.push(F[i]); }
     }
     return list;
   }
+  // the piers within r + the hull's length of the boat's centre: into `list` (and their frames into `frames`)
+  const nearInto = (s, r, list, frames) => scanInto(s.x, s.z, r + HULL.loa, list, frames);
+  // the piers whose edge lies within r of a point, into out (cleared): the crew's look (v2/sim/moorAssist.js), in the piers' order
+  const piersNear = (x, z, r, out = []) => scanInto(x, z, r, out, null);
   const nearPiers = (s, r = 40) => nearInto(s, r, [], []);
   const extList = [], extFrames = [], postList = [], postFrames = [];
   function contactForce(s, list, frames, dt = 0) {
@@ -437,7 +442,7 @@ export function createTackle({ depthAt = () => 10, balls = [], piers = [], dims 
   }
 
   return {
-    ext, post, drop, weigh, setScope, canDrop, moor, canMoor, release, tieUp, canTie, nearestBall, hullGap, bow,
+    ext, post, drop, weigh, setScope, canDrop, moor, canMoor, release, tieUp, canTie, nearestBall, hullGap, bow, piersNear,
     drainContacts() { return contacts.length ? contacts.splice(0) : NO_CONTACTS; },
     fenders(on) { st.fendersAuto = on == null; if (on != null) st.fenders = !!on; },
     get state() { return st; }, get mode() { return st.mode; }, piers, balls,

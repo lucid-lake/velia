@@ -130,13 +130,16 @@ export function boatMark(b, box = EXTENT.box) {
 // leave less a margin a side, 12 % more round them, at the size's zoom range; centred in that free part. The margins (px):
 //   panel   the desktop's and the tablet's map beside the panel: 95 each side for the names, 75 top and bottom (the layer bar, the fact)
 //   card    a phone's box: 24 on the left, 76 on the right (its layers, + and − column, 44 px buttons), 28 top and bottom
-// With the whole lake (2026-12-02) the frame holds the starts near the chosen one (near: { x, z }, within FRAME.nearM, 13 km): Off Fannette's
+// With the whole lake (2026-12-02) the frame holds the starts near the chosen one
+// (near: { x, z }, within nearM, FRAME.nearM 13 km unless a lens sets its own): Off Fannette's
 // view is the south half's (the bay's two, Off Ski Run and Lakeside Marina; Zephyr Cove, 13.9 km, past it); a north or east start frames
 // the starts near it (Off Tahoe City and Sand Harbor, 17 km apart, each alone); a zoom out shows the rest. No near: every start
 export const FRAME = Object.freeze({ panel: Object.freeze({ l: 95, r: 95, t: 75, b: 75 }), card: Object.freeze({ l: 24, r: 76, t: 28, b: 28 }), k: 1.12, nearM: 13000 });
-export function frameBirthplaces(list, { w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null, cover = null, range = null } = {}) {
+export function frameBirthplaces(list, {
+  w, h, insets = {}, size = 'menu', card = false, box = EXTENT.box, near = null, nearM = FRAME.nearM, cover = null, range = null,
+} = {}) {
   const ok = (list ?? []).filter((r) => !r.locked && Number.isFinite(r.x) && Number.isFinite(r.z));
-  const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= FRAME.nearM) : ok;
+  const close = near && Number.isFinite(near.x) && Number.isFinite(near.z) ? ok.filter((r) => Math.hypot(r.x - near.x, r.z - near.z) <= nearM) : ok;
   const pts = (close.length ? close : ok).map((r) => edgePoint(r.x, r.z, box));
   if (!pts.length || !w) return null;
   const m = card ? FRAME.card : FRAME.panel;
@@ -234,6 +237,12 @@ export const STATE_LINE = Object.freeze([[8654, -49502], [8666, -38399], [8678, 
 // a start's place: its region's name (Off Fannette and The narrows: Emerald Bay; Off Ski Run and Lakeside Marina: South Lake Tahoe), the
 // name the whole-lake view gives its pin (liveChart.js names)
 const PLACES = new Map(regionsOf(CURRENT_WATERS).map((r) => [r.id, r.name]));
+// the chart's own words for itself, built from the regions that have starts on it (Emerald Bay and South Lake Tahoe, ...; the lake's open water has none)
+export const chartRegions = (waters = CURRENT_WATERS) => regionsOf(waters).filter((r) => r.birthplaces?.length).map((r) => r.name);
+export function chartAriaLabel(names = chartRegions()) {
+  const of = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'the lake';
+  return `Chart of ${of}: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one`;
+}
 export const placeOf = (b) => (b?.region && PLACES.get(b.region)) || b?.name || '';
 // one name a place (owner, 2026-11-18): a static name whose place is also a birthplace (Vikingsholm) gives way to the pin's own label
 // The whole lake's pin names (the overview, past OVERVIEW_MPP m a pixel): each start named by its place (row.place: Tahoe City, Sand Harbor,

@@ -528,12 +528,10 @@ export function createSeamanship({ B, depthAt = () => 10, piers = [], balls = cr
     pilots: [],   // the harbour pilots' running() checks: the engine is theirs while one runs
     letGo, balls,   // balls: the world's ball registry (the page test reads it through window.__velia.sea)
     get tackle() { return tk; }, get t() { return now.t; },
-    // more hooks after each physics tick (v1's addPost: Sail's practice marks, ui/course.js); the env is re-wired so the tick runs them
-    addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) { posts.splice(i, 1); wire(); } }; },
-    // the piers, once their file is in (the env re-wired on the new tackle; nothing else changes)
-    // an outside hook after each physics tick, after the tackle's (v1's addPost: the show's solids, L3); the env re-wired so
-    // the tick runs it. Returns its remover
+    // an outside hook after each physics tick, after the tackle's (v1's addPost: Sail's practice marks, ui/course.js; the show's solids,
+    // L3); the env is re-wired so the tick runs it. Returns its remover
     addPost(f) { posts.push(f); wire(); return () => { const i = posts.indexOf(f); if (i >= 0) posts.splice(i, 1); wire(); }; },
+    // the piers, once their file is in (the env re-wired on the new tackle; nothing else changes)
     setPiers(list, ballsIn = tackleIn.balls) { if (tk.mode !== 'free') return false; tackleIn = { ...tackleIn, balls: ballsIn, piers: list }; tk = createTackle({ dims, depthAt, A: AN0, ...tackleIn }); wire(); return true; },
     // a fresh boat (B.place: Cruise's start, Sail's from the card; v1 builds a new boat and a new seamanship there): the anchor
     // and its rode aboard, the lines in, the lever's repeat, the furl, the arrival and the dawn wait cleared. Without it a boat

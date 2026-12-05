@@ -67,7 +67,7 @@ import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn 
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
 import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
-import { SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
+import { chartAriaLabel, SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
 import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartNames.js';   // the names from the rows, ranked by place kind; the islands
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
@@ -129,7 +129,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   el.classList.add('lkc');
   el.tabIndex = 0;
   el.setAttribute('role', 'application');
-  el.setAttribute('aria-label', 'Chart of Emerald Bay and South Lake: drag, W A S D or the arrow keys to pan, wheel or plus and minus to zoom, Tab walks the places, Enter opens one');
+  el.setAttribute('aria-label', chartAriaLabel());
   const cv = document.createElement('canvas'); el.appendChild(cv);
   const card = document.createElement('div'); card.className = 'lkc-card'; card.hidden = true; card.setAttribute('role', 'dialog');
   card.innerHTML = '<span class="hd"><b class="t"></b><span class="lg"></span></span><span class="w"></span><button type="button" class="go"></button><span class="more"></span><i class="say" role="status" aria-live="polite"></i>';
@@ -377,7 +377,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const nk = JSON.stringify(notes); if (nk !== notesKey) { notesKey = nk; notesVer++; }
     named = labelled(rows, NAMES); nameOf = new Map([...named].map(([k, n]) => [n, k]));   // a place point that has one of the names, both ways
   }
-  let windOv = null, windKey = '', windMask = [], windMaskKey = 0;
+  let windOv = null, windKey = '', windMask = [];
   // the Wind row's overlay follows the layer, the map being open and the view: told on each of those (cheap when nothing changed)
   const windSync = () => {   // told only when one of these changes; its own loop runs the streaks between
     const k = `${shown}|${!!uxApi?.sailor?.wind}|${!!src('windAt', null)}|${!!reduced()}|${size}|${W}x${H}|${view.cx | 0}|${view.cz | 0}|${view.mpp.toFixed(2)}`;
@@ -786,7 +786,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     if (route.draw(g, v, dt)) fading = true;   // the legs' labels, over the names
     drawn.labels = out; drawn.lay = lay; drawn.nById = nById;
-    windMask = wm; if (windOv) { let k = wm.length; for (const b of wm) k += Math.round(b[0] + b[1] * 3 + b[2] * 7 + b[3] * 11); if (k !== windMaskKey) { windMaskKey = k; windOv.remask(); } }
+    windMask = wm; windOv?.remask();
     drawn.notes = notes.map((t) => { const l = out.find((o) => o.id === `n-${t.id}`); v.toPx(t.x, t.z, P); return { id: t.id, text: t.text, px: +P[0].toFixed(1), py: +P[1].toFixed(1), shown: !!l?.shown && (l.alpha ?? 0) > 0 }; });
     // the boat: the sloop in binnacle amber on a dark under-stroke, the one-minute vector ahead (both only while the map's boat layer is off)
     if (b) {
@@ -982,11 +982,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (pinch && fingers.size >= 2) {
       const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, [px, py] = local({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
       const z = zoomAbout({ ...pinch.v0, w: W, h: H }, pinch.px, pinch.py, pinch.v0.mpp * (pinch.d0 / d));
-      setViewNow(panBy({ ...z, w: W, h: H }, px - pinch.px, py - pinch.py), { user: true }); hideHint();
+      setViewNow(panBy({ ...z, w: W, h: H }, px - pinch.px, py - pinch.py), { user: true });
       return;
     }
     if (press && e.pointerId === press.id) {
-      if (!press.moved && Math.hypot(e.clientX - press.cx, e.clientY - press.cy) > CHART_TIMING.tapPx) { press.moved = true; anim = null; setHover(null); el.setAttribute('data-drag', ''); hideHint(); }
+      if (!press.moved && Math.hypot(e.clientX - press.cx, e.clientY - press.cy) > CHART_TIMING.tapPx) { press.moved = true; anim = null; setHover(null); el.setAttribute('data-drag', ''); }
       if (press.moved) setViewNow(panBy(press.v0, e.clientX - press.cx, e.clientY - press.cy), { user: true });
       return;
     }
@@ -1019,7 +1019,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     setTimeout(() => { if (lastTap && lastTap.t === t && card.hidden && !destroyed) { lastTap = null; if (!openWater(p.px, p.py)) emit('water', null); } }, CHART_TIMING.dblMs + 30);   // a single tap on empty water: in play its card (Set as target, Add waypoint); else 'water'
   }
   function onWheel(e) {
-    e.preventDefault(); e.stopPropagation(); hideHint();
+    e.preventDefault(); e.stopPropagation();
     const [px, py] = local(e), base = anim?.to ?? view;
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     const mpp = base.mpp * Math.pow(2, clamp(dy, -240, 240) * 0.004);
@@ -1094,7 +1094,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   function setEdge(dir) {
     if (dir === edgeDir) return;
     edgeDir = dir;
-    if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); hideHint(); }
+    if (dir) { el.dataset.edge = dir; setHover(null); cv.style.cursor = edgeCursor(dir); }
     else { delete el.dataset.edge; cv.style.cursor = ''; }
   }
   function stepEdge(dt) {   // the edge pan's policy (a live feature read) only while a pointer is on the map or gone out past an edge
@@ -1111,7 +1111,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // boat's and Tessie's never hear them (stopped in the window's capture phase); their release passes (a key held before stays honest); panKeys() false (the card fading out): the helm's
   const keyPan = createKeyPan();
   const keyPanOn = () => shown && !destroyed && size !== 'play' && W > 0 && !!panKeys();
-  const panCtl = attachKeyPan(keyPan, keyPanOn, { moved: () => hideHint(), focus: pageFocus(), own: (t) => el.contains(t), zoom: (dir) => stepZoom(dir > 0 ? 1 / 1.5 : 1.5) }), wantsPanKey = panCtl.wants;   // the page's focus stack: the 'map' layer (W A S D, the arrows, + −)
+  const panCtl = attachKeyPan(keyPan, keyPanOn, { focus: pageFocus(), own: (t) => el.contains(t), zoom: (dir) => stepZoom(dir > 0 ? 1 / 1.5 : 1.5) });   // the page's focus stack: the 'map' layer (W A S D, the arrows, + −)
   function stepKeys(dt) {
     const v = keyPan.step(dt, { on: keyPanOn() });
     if (!v.dir) return;
@@ -1202,14 +1202,13 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
 
   // the usage line: on screen the whole time the map is open, never faded; in play with Sail here on, the line that teaches the click comes first
   const HINT_DESK = 'Scroll to zoom \u00b7 drag or W A S D to move', HINT_TOUCH = 'Pinch to zoom \u00b7 drag to move';
-  const hideHint = () => {};   // the usage line stays: only the map closing hides it
   function showHint(t = touch()) {   // t: the frame's own touch answer (one read a frame)
     const sail = curMode === 'play' && sailHereOn();
     const text = sail ? (t ? 'Tap the water to sail there \u00b7 pinch to zoom' : 'Click the water to sail there \u00b7 scroll to zoom') : t ? HINT_TOUCH : HINT_DESK;
     if (hintEl.textContent !== text) hintEl.textContent = text;
     hintEl.setAttribute('data-on', '');
   }
-  const stepZoom = (f) => { hideHint(); const base = anim?.to ?? view, cx = (W + ins.left - ins.right) / 2; glide(zoomAbout({ ...base, w: W, h: H }, cx, H / 2, base.mpp * f)); };
+  const stepZoom = (f) => { const base = anim?.to ?? view, cx = (W + ins.left - ins.right) / 2; glide(zoomAbout({ ...base, w: W, h: H }, cx, H / 2, base.mpp * f)); };
   zin.addEventListener('click', (e) => { e.stopPropagation(); stepZoom(1 / 1.5); });
   zout.addEventListener('click', (e) => { e.stopPropagation(); stepZoom(1.5); });
   for (const b of [zin, zout]) for (const ty of ['pointerdown', 'pointerup', 'wheel', 'dblclick']) b.addEventListener(ty, (e) => e.stopPropagation(), { passive: ty !== 'wheel' });
@@ -1272,7 +1271,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get lens() { return lens; },
     setGlass(a = 1) { glass = clamp(+a || 0, 0.5, 1); el.toggleAttribute('data-glass', glass < 1); dirty = true; },   // the ground at this opacity (the host's CSS blurs the lake behind it)
     get following() { return following; },
-    recentre, wantsPanKey, keyLayer: panCtl,   // keyLayer.onEsc: the map screen's Esc (its card, its popover) before the menu's; wantsPanKey: a key is the map's pan now
+    recentre, keyLayer: panCtl,   // keyLayer.onEsc: the map screen's Esc (its card, its popover) before the menu's
     show,
     setMode(m) { curMode = m; refreshRows(); closeCard(); if (m !== 'entrance') pendingDest = null; dirty = true; },
     carryDest(d) { pendingDest = d && Number.isFinite(d.x) ? { id: null, x: d.x, z: d.z, name: d.name ?? '' } : null; },   // carried across a start's reload (mapScreen.js)

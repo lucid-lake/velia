@@ -34,6 +34,8 @@ check(s.lens === 'boat' && s.chips.join(' · ') === 'Starts · Anchorages', `loa
 const v0 = s.view; await t.wait(1000); s = await st();
 check(Math.abs(s.view.mpp - v0.mpp) < 1e-6 && Math.abs(s.view.cx - v0.cx) < 1e-3, `load: nothing glides (${v0.mpp.toFixed(2)} → ${s.view.mpp.toFixed(2)} m/px)`);
 check(s.view.mpp > 10 && s.view.mpp < 30, `load: framed on the starts as before (${s.view.mpp.toFixed(1)} m/px)`);
+const aria = await lc(() => document.querySelector('.lk-livechart[role=application]').getAttribute('aria-label'));
+check(/^Chart of Emerald Bay, South Lake Tahoe, Zephyr Cove, Tahoe City and Sand Harbor: /.test(aria), `load: the chart's label names its regions (${aria.slice(0, 80)})`);
 
 await page.click('#lk-load button[data-vb=tessie]');
 await chartUntil('pick: the glide under way', '(s, m) => s.view.mpp !== m', v0.mpp);

@@ -11,7 +11,8 @@ import { createBoatSim, waterFor, KN } from '../sim/boat.js';
 import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
 await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind } from '../../src/sim/boat.js';
-import { resolveMoorings, MOOR_V2, layBalls } from '../sim/moorings.js';
+import { resolveMoorings, MOOR_V2 } from '../sim/moorings.js';
+import { createBallRegistry } from '../sim/ballRegistry.js';
 import { createMarkBodies, markPose } from '../sim/channelMarks.js';
 import { anchorageCue, CUE } from '../sim/anchorages.js';
 import { createAnchoredBoats, ANCHORED_BOATS, ANCHORED, swingStep, swingRadius } from '../sim/anchoredBoats.js';
@@ -41,7 +42,7 @@ const flat = waterFor(() => 0);
 function boat({ depth = 8, heading = 90, speed = 0, balls = [] } = {}) {
   const B = createBoatSim({ water: flat, heightAt: () => -depth, wind: steady(0.02 * KN, 0), start: { x: 0, z: 0, headingDeg: heading, speed } });
   const said = [];
-  const sea = createSeamanship({ B, depthAt: () => depth, say: (id, k, d) => said.push({ id, d }), timeScale: 1, balls: layBalls(balls), M: MOOR_V2 });
+  const sea = createSeamanship({ B, depthAt: () => depth, say: (id, k, d) => said.push({ id, d }), timeScale: 1, balls: createBallRegistry().lay(balls), M: MOOR_V2 });
   B.sea = sea;
   const run = (secs) => { for (let i = 0; i < Math.round(secs * 60); i++) B.step(1 / 60, { steer: 0, pull: 0 }); return B.state; };
   return { B, sea, said, run };
@@ -213,7 +214,7 @@ test('the boats at anchor in the boat\'s tick: swung by the wind, deterministic,
   assert.ok(bumped >= 1, 'a bump');
   assert.ok(maxOff > 0.05 && maxOff <= ANCHORED.rode.maxOff + 1e-6, `she gives ${maxOff.toFixed(2)} m, no more`);
   AB.active = false;
-  assert.equal(AB.near([b.x, 0, b.z]).length, 0, 'a race: none drawn');
+  assert.equal(AB.near(b.x, b.z, 50).length, 0, 'a race: no hull for the crew to keep clear of');
   assert.equal(AB.lights(new Float32Array(64), 0, { sunElevDeg: -20 }), 0, 'a race: no riding lights');
   AB.active = true;
   const out = new Float32Array(64);

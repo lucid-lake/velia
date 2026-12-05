@@ -1,8 +1,7 @@
 // The panel's float plan (owner, 2026-11-18: "the left side is blank … we need a good, scalable design for the left side card"; the
 // pick of renders/panel-scalable option A). On the desktop and tablet panel (mapScreen.js, data-map-card=panel) the voyage line
 // becomes a short ledger of rows, one thing a player may change per row, each with its own small mark instead of a label:
-//   (the waters)             no row while there is one lake (2026-12-02: the header names the lake; it was a plain label);
-//                            WATERS_OPENS brings the Waters row and plate back when a second lake exists
+//   (no waters row)         one lake: the header names it; a second lake adds a row and a plate then
 //   [⛵ Sail    ] [~ Tessie          ]   the activity row (2026-12-02; was the vessel row): two 48 px two-line buttons, a mark, the
 //   [a 28 ft sloop] [the lake monster ]   name and its line, the chosen one lit amber; a press picks at once (no plate). Where
 //                            feature('playTessie') is off (a phone) Halcyon alone, a plain label
@@ -13,7 +12,7 @@
 // The other rows open the same small glass plate beside the panel (owner, 2026-11-20; the plates' words and
 // markup are panelPlates.js): Waters, Boat and Start each their own, the clock and weather rows the top bar's three quick picks (Time of
 // day, Weather, Wind: one segmented bar each under a caption, the lit part amber). One plate at a time; it closes on Esc, a press
-// outside, a second press on its row, or a pick that completes it (waters, boat, start; the conditions stay for more than one pick). Later rows join by data, never by a new screen: an activity row ("Sail · Kayak")
+// outside, a second press on its row, or a pick that completes it (boat, start; the conditions stay for more than one pick). Later rows join by data, never by a new screen: an activity row ("Sail · Kayak")
 // when a second activity exists, the lake word growing to "Lake Tahoe · Emerald Bay" when a second region opens.
 // The panel's art also lives here: the N3 card's gold compass rose (top right) and its lighthouse coast (bottom left, sized to the
 // free gap between the page links and the foot, gone when the gap is short), both behind the glass and clear of the text.
@@ -34,7 +33,6 @@ const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) %
 const ART = '/brand/card/card-art-navy-1.webp';
 const ART_MIN_GAP = 64;   // px: under this the lighthouse coast stays away (a short window)
 const TIME_NAMES = { golden: 'Golden' };   // the top bar's segment names (topBar.js SEG_NAMES)
-export const WATERS_OPENS = false;   // the Waters plate: back when a second lake exists (owner, 2026-11-20)
 // each sub-mode's one plain line (the pill cell's title, shown on a long press, and its aria-description; Just sail needs none)
 export const SUB_LINES = Object.freeze({ cruise: 'Autopilot and music. Just watch.', regatta: 'Race other boats.', school: 'Learn to sail, step by step.' });
 export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's words in the panel (the shell keeps Sail)
@@ -43,7 +41,6 @@ export const DEEP_M = 10;            // m: the pins Tessie may start from (her b
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const MARKS = {
-  waters: ic('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   // the activity marks at 20 px (2026-12-02: the old ones read as a warning sign and a chart line): a sloop with a curved main and jib apart
   // from the mast and a rounded hull; Tessie's neck and head over two humps above a wave line
   vessel: ic('<path d="M11 3v14"/><path d="M12.2 4.2c3 2.6 5.2 6.4 5.9 10.8h-5.9z"/><path d="M9.8 6.8c-1.8 2.3-3.2 5.1-3.8 8.2h3.8z"/><path d="M3.5 17.5h17c-.9 2-2.7 3.2-4.8 3.2H8.3c-2.1 0-3.9-1.2-4.8-3.2z"/>'),
@@ -155,8 +152,7 @@ ${P} .lk-card .lk-pick[aria-checked=true]::before{content:none!important}
    sub-mode pill (Just sail · Cruise · Regatta) runs the grid's full width in three equal thirds, 6 px under it. One amber for the
    selected at every level, a 2 px cream focus ring (never amber). */
 ${P} .lk-ledger{display:contents}
-${P} .lk-ledger .lr[data-lr=waters]{order:3;margin-top:18px}
-${P} .lk-ledger .lr.vs:first-child{margin-top:11px}   /* no waters row (one lake): the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
+${P} .lk-ledger .lr.vs:first-child{margin-top:11px}   /* one lake, no waters row: the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
 ${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4}
 ${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;min-height:36px;width:100%}
 ${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
@@ -213,8 +209,8 @@ export function ledgerHtml({ place = '', cond = '' } = {}) {
   const row = (id, label, v = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${POP}${v ? '' : ' hidden'}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v">${esc(v)}</span><i class="ch" aria-hidden="true">›</i></button>`;
   // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
   const vb = (id, name, sub, on) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${name}, ${sub}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span class="nm"><b>${name}</b><small>${sub}</small></span></button>`;
-  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop', true)}${vb('tessie', 'Tessie', 'the lake monster', false)}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
-  return `<div class="lk-ledger" role="group" aria-label="Voyage">${WATERS_OPENS ? row('waters', 'Waters') : ''}${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
+  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop', true)}${vb('tessie', 'Tessie', 'the lake monster', false)}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
+  return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
 }
 
 export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
@@ -227,7 +223,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
 
   // the ledger, before the mode row (the voyage line stays in the DOM for v1's page code and the phone, hidden on the panel)
   // the page's first paint carries the ledger already (tools/loading_shell.py writes ledgerHtml into v2/index.html): it is taken as it is
-  const IDS = WATERS_OPENS ? ['waters', 'place', 'cond'] : ['place', 'cond'];
+  const IDS = ['place', 'cond'];
   const pill = plan.querySelector('.lk-row.plan');
   let led = plan.querySelector(':scope > .lk-ledger');
   const own = !led;   // drawn here (a page without the first paint's ledger): dispose() takes it away again
@@ -255,12 +251,12 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
     for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
-  // the side plate: one element, rebuilt for the row that opens it (waters · boat · start · conditions)
+  // the side plate: one element, rebuilt for the row that opens it (boat · start · conditions)
   const pl = doc.createElement('div'); pl.className = 'lk-cond'; pl.id = 'lk-cond'; pl.hidden = true; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Conditions');
   root.appendChild(pl);
   let opener = null, boat = 'halcyon', modeBefore = null;   // modeBefore: the mode lit when Tessie was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
-  const LABEL = { waters: 'Waters', boat: 'Boat', start: 'Start', cond: 'Conditions' };
+  const LABEL = { boat: 'Boat', start: 'Start', cond: 'Conditions' };
   function buildPlate(k) {
     const c = cond();
     const d = { tessie: !!showTessie?.(), births: (bp()?.list?.() ?? []).filter((r) => !r.locked).map((r) => ({ id: r.id, name: r.name, mark: r.mark ?? '', disabled: boat === 'tessie' && !deepOk(r) })) };
@@ -277,7 +273,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   function paintPlate() {
     if (pl.hidden) return;
     const c = cond(), s = bp();
-    const now = { time: c?.time?.current?.() ?? null, weather: c?.weather?.current?.() ?? null, wind: String(c?.level?.() ?? ''), waters: 'emerald', boat, start: s ? (s.current ?? (s.chosen)) : null };
+    const now = { time: c?.time?.current?.() ?? null, weather: c?.weather?.current?.() ?? null, wind: String(c?.level?.() ?? ''), boat, start: s ? (s.current ?? (s.chosen)) : null };
     for (const b of pl.querySelectorAll('[data-pc]')) { const [k, id] = b.dataset.pc.split(':'); b.setAttribute('aria-checked', String(now[k] === id)); }
   }
   function placePlate() {
@@ -313,7 +309,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   pl.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-pc]'); if (!b || b.disabled) return;
     const [k, id] = b.dataset.pc.split(':'), c = cond();
-    if (k === 'waters') { closePlate(true); return; }   // Emerald Bay is the one lake (the greyed cell is disabled)
     if (k === 'start') { closePlate(false); pickStart(id); return; }
     if (!c) return;
     if (k === 'time') c.time?.pick?.(id);
@@ -345,7 +340,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const goBtn = root.querySelector('.lk-links .lk-go');
   goBtn?.addEventListener('click', () => { if (boat === 'tessie' && root.dataset.state === 'home') root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.(); }, true);
 
-  // a row opens (or closes) its plate; the rows carry no page link any more (the waters choice lives in its plate); the vessel's two
+  // a row opens (or closes) its plate; the rows carry no page link any more ; the vessel's two
   // buttons pick at once (setBoat and onBoat, as the old plate's pick)
   led.addEventListener('click', (e) => {
     const v = e.target.closest?.('button[data-vb]');
@@ -370,7 +365,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
   function paint() {
     const set = (id, v) => { const el = R(id); if (!el) return; el.hidden = !v; const s = el.querySelector('.v'); if (s.textContent !== v) s.textContent = v; };
-    if (WATERS_OPENS) set('waters', text('[data-v=waters]'));
     // the vessel: the two buttons where Tessie may be played, the chosen one filled; else Halcyon, a plain label
     { const two = !!showTessie?.(), seg = R('vessel'), one = R('vessel1');
       seg.hidden = !two; one.hidden = two; one.querySelector('.v').textContent = text('[data-v=vessel]') || 'Halcyon';

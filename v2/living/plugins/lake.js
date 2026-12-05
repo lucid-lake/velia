@@ -13,7 +13,7 @@ export const lakeOf = (c) => {
     nearPoses: Array.from({ length: MAX_NEAR_RIVALS }, () => ({})), lakePoses: [], items: [], lodOut: [], lodPts: [], lodSt: lodState(), n: { near: 0, mid: 0, far: 0, fading: 0, anchored: 0 }, floatT: null, floats: null, art: new Map(), view: { eye: null, focalPx: 0 }, mp: { key: null } });
   return k;
 };
-const BUSY_DRAW_M = 2600;   // the lake's draw distance (v2/sim/anchoredBoats.js ANCHORED.drawM: the bay's length); a boat fades out past it
+const BUSY_DRAW_M = 2600;   // the lake's draw distance (the bay's length: a boat this far is a few pixels); a boat fades out past it
 const LAKE_BANDS = Object.freeze({ full: Object.freeze({ ...LOD_BANDS.mac, drawM: BUSY_DRAW_M }), lite: Object.freeze({ ...LOD_BANDS.lite, drawM: BUSY_DRAW_M }) });
 const rgbaOf = (hex) => { const h = parseInt(String(hex).replace('#', ''), 16); return (0xff000000 | ((h & 255) << 16) | (h & 0xff00) | ((h >> 16) & 255)) >>> 0; };   // render/raceProps.js rgbaOf (its chunk loads later)
 // the lake's boats on the slots and the props, once a frame (no race on). f: the frame's fill record (main.js F: dt)

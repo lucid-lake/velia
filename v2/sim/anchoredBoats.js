@@ -11,7 +11,8 @@
 // stand down (none drawn, no bodies). Pure: no DOM, no GPU; deterministic (the sim clock only).
 //   const AB = createAnchoredBoats(rows, { depthAt, balls })        rows: ANCHORED_BOATS; balls: the moorings' bodies (a 'ball' row)
 //   AB.post(S, dt, t, windFromDeg(x, z))   the boat's tick (sea.addPost): the swing, the hull circles, the bump
-//   AB.near(eye, max) → the boats within ANCHORED.drawM of the eye, nearest first: [{ boat, d }]
+//   AB.near(x, z, r, out) → [{ x, z, r, heading, L, B, kind, i }] her hull now within r (swung on her rode, on a ball, in a slip; a
+//                         bump's give included), in v2/sim/mooredBodies.js near's shape (the crew's look: v2/sim/moorings.js worldHulls)
 //   AB.lights(out, o, { sunElevDeg, heightAt, mastHead }) → n glow records (GLOW_FLOATS each)
 //   AB.active = false: a race (nothing stepped, drawn or bumped)
 //   AB.targets() → play as Tessie's view of them (the RPG, phase 6: kind 'anchored', a target; not one already knocked down; never a
@@ -31,7 +32,6 @@ export const ANCHORED = Object.freeze({
   tauS: 22,                  // s: her bearing from the anchor eases toward downwind this fast (a big shift: 1–2 min to lie to it)
   sheerDeg: 16, yawDeg: 9,   // her sheer either side of downwind, and the bow's yaw ahead of the swing
   sheerS: Object.freeze([48, 74]),   // the sheer's period (s), per boat between these (her phase too: no two in step)
-  drawM: 2600,               // m: drawn within this of the eye (the bay's length; a boat this far is a few pixels)
   hull: Object.freeze([[2.7, 1.05], [0, 1.5], [-2.65, 1.25]]),   // the circles: m forward of her middle, radius m
   circleKg: 2600,            // each circle's mass (three: a heavier boat than the player's 3,765 kg, so she gives only a little)
   rode: Object.freeze({ period: 7, tau: 2.6, maxOff: 1.4 }),   // the circles' pull back to her swing (s, s, m: the most a bump shoves her)
@@ -129,15 +129,19 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
     for (const b of boats) { b.ox = 0; b.oz = 0; }
     for (let i = 0; i < circles.length; i++) { const b = boats[circles[i].boat], body = bs[i]; b.ox += (body.x - body.x0) / K.hull.length; b.oz += (body.z - body.z0) / K.hull.length; }
   }
-  // the boats to draw: within drawM of the eye, nearest first, at most max
-  const nearOut = [];
-  function near(eye, max = 5) {
-    nearOut.length = 0;
-    if (!active) return nearOut;
-    for (const b of boats) { const d = Math.hypot(b.x - eye[0], b.z - eye[2]); if (d < K.drawM) nearOut.push({ boat: b, d }); }
-    nearOut.sort((p, q) => p.d - q.d);
-    if (nearOut.length > max) nearOut.length = max;
-    return nearOut;
+  // the hulls within r of a point, where each lies now: her middle (her swing plus a bump's give) and half her length round it
+  const nearPool = [];
+  function near(x, z, r, out = []) {
+    out.length = 0;
+    if (!active) return out;
+    for (let i = 0; i < boats.length; i++) {
+      const b = boats[i], hx = b.x + b.ox, hz = b.z + b.oz;
+      if ((hx - x) ** 2 + (hz - z) ** 2 > r * r) continue;
+      const e = (nearPool[out.length] ??= {});
+      e.i = i; e.kind = 'sloop'; e.x = hx; e.z = hz; e.heading = b.heading; e.L = K.knock.L; e.B = K.knock.B; e.r = K.knock.L / 2;
+      out.push(e);
+    }
+    return out;
   }
   // the riding lights: the masthead (mastHead: the hull frame's point, y up from the waterline) over her drawn place, by the night's
   // ramp (0 by day: nothing written)
