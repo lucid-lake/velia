@@ -24,8 +24,9 @@ async function shot(q) {
 }
 try {
   // Ultra's foam on the wind-4 whitecaps: bright foam pixels in the open water round the boat (none of the glint: noon, the
-  // sun high behind the camera's side)
-  const w4 = await shot('hour=13&wind=4&settle=20');
+  // sun high behind the camera's side). The marina's start (?birth=harbour): the first visit's default moved to Off Fannette
+  // on 2026-12-02 (feat(start) 7c422c87); from there this frame read 0.00-0.02 % foam, the marina reach 4.86 %
+  const w4 = await shot('hour=13&wind=4&settle=20&birth=harbour');
   let bright = 0, n = 0;
   for (let y = Math.floor(0.55 * H); y < Math.floor(0.95 * H); y++) for (let x = 0; x < W; x++) { if (x > 0.3 * W && x < 0.7 * W) continue; const i = (y * W + x) * 4; n++; if (Math.min(w4.png.data[i], w4.png.data[i + 1], w4.png.data[i + 2]) > 150) bright++; }
   check(!w4.errors.length, `wind 4: no page errors (${w4.errors.slice(0, 2).join(' | ')})`);
