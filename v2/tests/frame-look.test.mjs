@@ -3,7 +3,7 @@
 // published curve values; the sky match's numbers; the frame's look row.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeSrgb, gradeLutData, gradeStrength, skyStrength, GRADE, SKY, SKY_MATCH, agx, AGX_WGSL, SKY_CURVE_WGSL, toSrgb } from '../render/grade.js';
+import { gradeSrgb, gradeLutData, gradeStrength, skyStrength, GRADE, SKY, SKY_MATCH, agx, AGX_WGSL, SKY_CURVE_WGSL, toSrgb, srgbToLab, skyNoonShare, gradeAt, noonStep, NOON_GRADE } from '../render/grade.js';
 import * as V1 from '../../classic/src/core/grade.js';
 import { FRAME_FIELDS } from '../engine/uniforms.js';
 import { parseV2Flags } from '../engine/flags.js';
@@ -35,4 +35,36 @@ test('the sky match: v1\'s polariser over it is the fitted whole-sky curve (lum 
   assert.match(SKY_CURVE_WGSL, /fn skyMatch/); assert.match(SKY_CURVE_WGSL, /fn polarSky/);
   assert.deepEqual(FRAME_FIELDS.find(([n]) => n === 'look'), ['look', 'vec4f', 4]);   // the spume's and the wind's rows follow it
   assert.equal(parseV2Flags('?grade=0').grade, '0');
+});
+
+// the noon sky (render/grade.js SKY_MATCH.noon, NOON_GRADE): refit to phone photos of the lake at noon; the low sun, the twilight
+// and the night keep v1's match and v1's LUT bytes
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const labHue = (rgb) => { const [, a, b] = srgbToLab(rgb); return (Math.atan2(b, a) * 180 / Math.PI + 360) % 360; };
+test('the noon share: none with the sun low (07:00, the golden hour, the night), full with it high; the LUT steps in 1/32', () => {
+  assert.equal(skyNoonShare(12), 0); assert.equal(skyNoonShare(-10), 0); assert.equal(skyNoonShare(SKY_MATCH.noon.deg[0]), 0);
+  assert.equal(skyNoonShare(SKY_MATCH.noon.deg[1]), 1); assert.equal(skyNoonShare(73), 1);
+  let prev = 0; for (let e = 15; e <= 45; e += 0.5) { const n = skyNoonShare(e); assert.ok(n >= prev - 1e-12); prev = n; }
+  assert.equal(noonStep(0), 0); assert.equal(noonStep(1), 1); assert.equal(noonStep(0.51), 16 / 32); assert.equal(noonStep(0.004), 0);
+  // the noon fit darkens the sky into the tone curve and saturates it (the photos' upper sky is deep, the old one light and cyan)
+  assert.ok(SKY_MATCH.noon.lum * SKY.lum < SKY_MATCH.lum * SKY.lum && SKY_MATCH.noon.sat * SKY.sat > SKY_MATCH.sat * SKY.sat);
+  assert.match(SKY_CURVE_WGSL, /F\.skyNoon\.x/);
+  assert.deepEqual(FRAME_FIELDS.find(([n]) => n === 'skyNoon'), ['skyNoon', 'vec4f', 4]);
+});
+
+test('the noon grade: v1\'s LUT bytes at share 0; at noon the light sky blues turn toward ultramarine, the navy and the pale horizon stay', () => {
+  assert.equal(gradeAt(0), GRADE);
+  assert.deepEqual(gradeLutData(gradeAt(0)), V1.gradeLutData());
+  const G1 = gradeAt(1);
+  assert.equal(G1.lightTurn.turn, NOON_GRADE.turn);
+  // the old noon sky (v1's fit drew 15° up #3A92C4, at the top of a portrait frame #0575AD): turned past v1's hue (sRGB's gamut clips some of the 22°)
+  for (const h of ['#3A92C4', '#0575AD']) { const c = hexRgb(h), d = labHue(gradeSrgb(c, G1)) - labHue(gradeSrgb(c)); assert.ok(d > 6, `${h} turned ${d.toFixed(1)}°`); }
+  // the deep water (the noon follow camera's navy, the design language's #183461): v1's colour; the pale horizon (chroma about
+  // 20) only a little of the turn
+  for (const [h, tol] of [['#073B69', 2], ['#183461', 2], ['#9FC6D9', 6], ['#89BADB', 6]]) {
+    const c = hexRgb(h), a = gradeSrgb(c, G1), b = gradeSrgb(c);
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < tol / 255), `${h}: ${a.map((v) => Math.round(v * 255))} against ${b.map((v) => Math.round(v * 255))}`);
+  }
+  // a grey stays grey and the warm colours keep v1's
+  for (const c of [[0.5, 0.5, 0.5], [0.8, 0.5, 0.3], [0.3, 0.6, 0.2]]) { const a = gradeSrgb(c, G1), b = gradeSrgb(c); assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 1e-9)); }
 });

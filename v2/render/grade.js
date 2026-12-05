@@ -52,7 +52,10 @@ export function gradeSrgb(rgb, G = GRADE) {
   const k = (wb * G.chroma.blue + wc * G.chroma.cyan + wg * G.chroma.green + ww * G.chroma.warm) / Math.max(wb + wc + wg + ww, 1e-6);
   const gain = 1 + (k - 1) * Math.min(1, C / 6);
   const C2 = Math.min(C * gain, 80);
-  const h2 = h + G.blueTurn * wb * Math.min(1, C / 6);
+  // the noon grade's turn (gradeAt): the light, saturated blues only (L* over lightTurn.L, chroma over lightTurn.C), so the
+  // deep water keeps v1's hue and the pale horizon and the far ridges their cyan-grey
+  const T = G.lightTurn, lt = T ? T.turn * smooth01(T.L[0], T.L[1], L) * smooth01(T.C[0], T.C[1], C) : 0;
+  const h2 = h + (G.blueTurn + lt) * wb * Math.min(1, C / 6);
   Ls -= G.subtractive * (C2 - C);
   const [s0, s1] = G.shoulder;
   if (Ls > s0) Ls = s0 + (s1 - s0) * Math.tanh((Ls - s0) / (s1 - s0));
@@ -70,6 +73,25 @@ export function gradeLutData(G = GRADE) {
   return out;
 }
 const smooth01 = (lo, hi, x) => { const k = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
+// The noon grade: with the sun high the LUT turns the light, saturated blues (L* over L[0], fully over L[1]; chroma likewise
+// over C) a further `turn` degrees, from v1's cyan toward ultramarine. AgX squeezes a bright blue's blue channel harder than its green, so the noon sky left the
+// tone curve cyan of the atmosphere's own hue, and v1's −10° turn added more (Lab hue 253–260 against 279–285 in phone photos
+// of the lake at noon). The deep water (L* about 13–24), the pale horizon and the far ridges (chroma about 20) keep v1's turn. gradeAt(n) is the grade at the noon
+// share n (skyNoonShare); main.js re-bakes the LUT when n moves a step (1/steps), so the low sun, the twilight and the night
+// keep v1's LUT bytes exactly
+export const NOON_GRADE = Object.freeze({ turn: 22, L: [25, 35], C: [18, 32], steps: 32 });
+export const gradeAt = (n, G = GRADE, N = NOON_GRADE) => (n > 0 ? { ...G, lightTurn: { turn: N.turn * Math.min(1, n), L: N.L, C: N.C } } : G);
+export const noonStep = (n, N = NOON_GRADE) => Math.round(Math.min(1, Math.max(0, n)) * N.steps) / N.steps;
+// the LUT texture's writer (main.js): v1's grade at load, re-baked when the noon share moves a step (≈ 1 ms on the CPU, no GPU cost)
+export function lutBaker(device, tex, G = GRADE) {
+  let last = -1;
+  const bake = (n) => {
+    const k = noonStep(n); if (k === last) return; last = k;
+    device.queue.writeTexture({ texture: tex }, gradeLutData(gradeAt(k, G)), { bytesPerRow: G.size * 4, rowsPerImage: G.size }, [G.size, G.size, G.size]);
+  };
+  bake(0);
+  return bake;
+}
 export const gradeStrength = (elevDeg, G = GRADE) => G.night + (1 - G.night) * smooth01(G.dayDeg[0], G.dayDeg[1], elevDeg);
 export const skyStrength = (elevDeg, S = SKY) => smooth01(S.dayDeg[0], S.dayDeg[1], elevDeg);
 
@@ -106,7 +128,15 @@ fn agx(x0: vec3f) -> vec3f {
 // the day exposure on noon cam E's samples (beside the clouds, the horizon, 30° up; tools/v2-cloud-colour.mjs): the whole
 // curve lum 2.1, sat 1.2 (v1's polariser 0.53 and 1.6 over the match). At F.look.w (main.js skyMatchStrength: full with the
 // sun over 8°, none under −2°: the night's airglow sky is v2's own; the sunset gets most of it, as v1's 20:00 sky).
-export const SKY_MATCH = Object.freeze({ lum: 1.62 / SKY.lum, sat: 1.2 / SKY.sat, dayDeg: [-2, 8] });
+// `noon`: with the sun high (its share F.skyNoon.x, skyNoonShare: none under deg[0], full over deg[1]) the match is refit to
+// phone photos of the lake at noon from the west shore (sky 28° up #0B346C, 15° up #2D5FA1, the horizon #89BADB; v1's fit
+// drew #0575AD, #3A92C4, #9FC6D9: light and cyan). The noon sky enters the tone curve at 0.9 × the atmosphere's luminance,
+// chroma × 1.3 (both over the polariser), with the noon grade's blue turn (NOON_GRADE): the upper sky deepens and keeps the
+// atmosphere's hue. Fitted through AgX and the LUT on a grade=0 capture's radiance (AgX inverted); the horizon stays a little
+// under the photos' (75 against 86: one uniform gain cannot also lift it, and the phone's own tone mapping steepens its sky)
+export const SKY_MATCH = Object.freeze({ lum: 1.62 / SKY.lum, sat: 1.2 / SKY.sat, dayDeg: [-2, 8],
+  noon: Object.freeze({ lum: 0.9 / SKY.lum, sat: 1.3 / SKY.sat, deg: [20, 40] }) });
+export const skyNoonShare = (elevDeg, M = SKY_MATCH) => smooth01(M.noon.deg[0], M.noon.deg[1], elevDeg);
 // The twilight lift (owner, 2026-11-19,: the dusk and dawn sky and water read 3-4 x too dark, their hue right):
 // the match's fade under -2 deg took v1's 3 x sky gain away just as the sky's own light went, so the blue hour fell to a night-ish
 // navy (zenith L 11-15 against the wallpaper's 48). Through the twilight the sky keeps `sky` of the match (value only: the hue is
@@ -139,11 +169,17 @@ fn skyCurve(c: vec3f, lum: f32, sat: f32, k: f32) -> vec3f {
 // § 8.1's "a deep blue at the zenith, lighter toward the horizon"; the tree line stays a silhouette against the low sky); dy: the view's sine
 fn skyMatch(c: vec3f, dy: f32) -> vec3f {
   if (F.look.w < 0.0) { return c * (1.0 + F.look.w * mix(${TWILIGHT.horizon.toFixed(2)}, 1.0, smoothstep(0.0, ${TWILIGHT.horizonSin.toFixed(2)}, dy))); }
-  return skyCurve(c, ${SKY_MATCH.lum.toFixed(4)}, ${SKY_MATCH.sat.toFixed(4)}, F.look.w);
+  return skyCurve(c, matchLum(), matchSat(), F.look.w);
 }
+fn matchLum() -> f32 { return mix(${SKY_MATCH.lum.toFixed(4)}, ${SKY_MATCH.noon.lum.toFixed(4)}, F.skyNoon.x); }
+fn matchSat() -> f32 { return mix(${SKY_MATCH.sat.toFixed(4)}, ${SKY_MATCH.noon.sat.toFixed(4)}, F.skyNoon.x); }
 // the water's mirror: the match at grazing rays, none toward the vertical (MIRROR_SKY: the reflected ray's elevation sine); ÷ the
-// water's keep (F.look.x, sim/exposure.js waterKeep): the mirror shows the drawn sky at the frame's exposure
-fn mirrorSky(c: vec3f, ry: f32) -> vec3f { return skyCurve(c, ${SKY_MATCH.lum.toFixed(4)} / select(1.0, F.look.x, F.look.x > 0.0), ${SKY_MATCH.sat.toFixed(4)}, max(F.look.w, 0.0) * (1.0 - smoothstep(${MIRROR_SKY.full.toFixed(3)}, ${MIRROR_SKY.none.toFixed(3)}, ry))); }
+// water's keep (F.look.x, sim/exposure.js waterKeep): the mirror shows the drawn sky at the frame's exposure. With the sun high
+// (F.skyNoon.x) it takes the polariser's curve too, so a grazing reflection is the sky as drawn (v1 mirrored its sky without
+// the polariser, which under the noon fit left the far water a pale grey under a deep sky)
+fn mirrorSky(c: vec3f, ry: f32) -> vec3f { let g = 1.0 - smoothstep(${MIRROR_SKY.full.toFixed(3)}, ${MIRROR_SKY.none.toFixed(3)}, ry);
+  let m = skyCurve(c, matchLum() / select(1.0, F.look.x, F.look.x > 0.0), matchSat(), max(F.look.w, 0.0) * g);
+  return skyCurve(m, ${SKY.lum.toFixed(2)}, ${SKY.sat.toFixed(2)}, F.look.z * g * F.skyNoon.x); }
 // v1's polariser on the true sky: Y × lum, chroma round Y × sat, at F.look.z (main.js: skyStrength by the sun's height;
 // 0 under ?grade=0 | lut)
 fn polarSky(c: vec3f) -> vec3f { return skyCurve(c, ${SKY.lum.toFixed(2)}, ${SKY.sat.toFixed(2)}, F.look.z); }`;
