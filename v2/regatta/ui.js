@@ -334,6 +334,12 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   // R4: the ladder: place, colour chip, name, sail number, the gap to the leader; the player's row amber. Rows are built
   // when the order changes; the gaps' text when it changes. Phone upright: folded to "2nd of 6 · +38 m" (a tap opens it)
   let fleetKey = '', rowEls = [], meGap = '';
+  // the board's foot, for the keys panel that hangs below it (ui/keyHelp.js reads --lk-fleet-bottom): written when the board changes size, folds, hides
+  // or the window resizes; 0 while it is hidden
+  const root_ = doc.documentElement, win_ = doc.defaultView ?? globalThis;
+  const fleetFoot = () => { const r = fleetEl.offsetParent !== null ? Math.ceil(fleetEl.getBoundingClientRect().bottom) : 0; root_.style.setProperty('--lk-fleet-bottom', `${r}px`); };
+  const fleetWatch = typeof win_.ResizeObserver === 'function' ? new win_.ResizeObserver(fleetFoot) : null;
+  fleetWatch?.observe(fleetEl); win_.addEventListener?.('resize', fleetFoot);
   fleetEl.addEventListener('click', (e) => { e.stopPropagation(); fleetEl.classList.toggle('open'); });
   function fleet(list, clock, head = null) {
     const k = list.map((r) => r.id).join(',') + (clock < 0 ? 'p' : 'r');
@@ -436,7 +442,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     get pickerOpen() { return !pick.hidden; }, get resultsOpen() { return !res.hidden; },
     helperButton(show) { help.hidden = !show; },
     preview(on) { root.classList.toggle('pv', !!on); },   // the course preview playing: the tags, the fleet and the picker stand aside
-    dispose() { ask(false); askLayer?.remove(); root.remove(); doc.documentElement.classList.remove('v2-regatta'); },
+    dispose() { ask(false); askLayer?.remove(); fleetWatch?.disconnect(); win_.removeEventListener?.('resize', fleetFoot); root_.style.removeProperty('--lk-fleet-bottom'); root.remove(); doc.documentElement.classList.remove('v2-regatta'); },
     ask, get asking() { return !lq.hidden; },   // Leave race? shown (the watch's Leave while the race is in progress)
   };
 }

@@ -10,20 +10,24 @@
 //                             PRO rows only while facts.pro (the keys work either way); more than HELP.maxRows throws
 //                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
-//   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc, raf });   ui/sail.js; raf: it updates itself each
-//   animation frame (a card over a paused lake still gets its rows); without raf the host calls help.update(). stats(): the stats
-//   panel's rows (ui/perfHud.js createPerfHud: el, show(on)) or null (no stats button until it is there)
+//   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc });   ui/sail.js. It runs on events, never a loop of
+//   its own: the rows are made again when the focus stack changes (focus.onChange: a card opens, closes), on a resize, on open, and when
+//   help.frame() (the sail frame step) sees the page's facts differ (the boat, Cruise or Tessie, PRO, the wheel, hidden, the race board's
+//   foot --lk-fleet-bottom); the boat's moments are sampled there, 4 times a second, only while the keys panel is open and she sails.
+//   stats(): the stats panel's rows (ui/perfHud.js createPerfHud: el, show(on)) or null (no stats button until it is there)
 //   help.open() / close() / toggle() (the keys panel); help.openStats() / closeStats() / toggleStats(); help.panel, help.isOpen,
-//   help.statsOpen, help.context, help.el (the keys plate), help.tab, help.statsEl, help.statsTab, help.dispose()
+//   help.statsOpen, help.context, help.el (the keys plate), help.tab, help.statsEl, help.statsTab, help.update() (make the rows now),
+//   help.frame(), help.dispose()
 // H arrives through the focus stack as a global (src/ui/focusStack.js global): over the book, the menu and the wheel; never typed into a
-// field, never a repeat or a chord. The tab is a plain clickable control, out of the Tab order, so Space and Enter stay the game's.
+// field, never a repeat or a chord. Only while the panel is on (features keyHelp, `live`): off, H goes to the layers and the page as any key. The tab is a plain clickable control, out of the Tab order, so Space and Enter stay the game's.
 // Every row is the Keys page's row by id (ui/keyMap.js KEY_PANEL): one table, no copies.
 import { KEY_PANEL, rowById } from './keyMap.js';
 import { LAYER_ORDER } from '../../src/ui/focusStack.js';
-import { capFace, stepMoments } from '../../src/ui/keyLegend.js';
-import { capLabel } from '../../src/ui/keyLabels.js';
+import { stepMoments } from '../../src/ui/moments.js';
+import { capFace, capLabel } from '../../src/ui/keyLabels.js';
 import { sharedTips } from '../../src/ui/tips.js';
 import { feature as pageFeature } from '../../src/core/features.js';
+import { profile as pageProfile } from '../../src/core/profile.js';
 import { ensureTokens } from '../../src/ui/tokens.js';
 
 // row: the row pitch where there is room, minRow the tightest it goes (place(): the most rows, PRO's too, fit between the Coach's dial
@@ -123,13 +127,26 @@ button.lk-help-tab.st{top:calc(var(--lk-help-top) - ${2 * (HELP.tab.gap + HELP.t
 @media (prefers-reduced-motion:reduce){.lk-help,.lk-help[hidden]{transform:none;transition:opacity ${HELP.fadeMs / 2}ms linear,visibility 0s linear ${HELP.fadeMs / 2}ms}.lk-help dl{transition:none}}`;
 
 // facts(): { played, cruise, pro, wheel, sailing (the boat's moments are read), stack } (the page's live facts); hidden(): nothing
-// should be on screen (loading, the attract reel, a page over the live lake); moments(t): the boat's moment facts (keyLegend.js readMoments)
+// should be on screen (loading, the attract reel, a page over the live lake); moments(): the boat's moment facts (src/ui/moments.js readMoments)
 export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () => false, moments = null, storage, settings = null, stats = () => null, doc = globalThis.document,
-  feature = pageFeature, now = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000, raf = null, tips = null } = {}) {
+  feature = pageFeature, now = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000, tips = null, profile = pageProfile } = {}) {
   if (storage === undefined) { try { storage = globalThis.localStorage; } catch { storage = null; } }
-  let panel = loadPanel(storage, settings), el = null, tab = null, dl = null, last = '', ctx = null, mom = { on: {}, since: {} }, momAt = -1e9, swapT = 0;
+  let panel = loadPanel(storage, settings), el = null, tab = null, dl = null, last = '', ctx = null, mom = { on: {}, since: {} }, momAt = -1e9, swapT = 0, seen = '';
   let sEl = null, sTab = null, S = null, gone = true, painted = false;   // the stats plate, its button, its rows (ui/perfHud.js); gone: the area is out of the way
   const live = () => { try { return feature('keyHelp').on; } catch { return false; } };
+  const fleetFoot = () => doc.documentElement?.style?.getPropertyValue?.('--lk-fleet-bottom') ?? '';   // regatta/ui.js sets it as the board changes
+  const win = doc.defaultView ?? globalThis;
+  // the boat's moments, at most every HELP.momentS: only while the keys panel is open, on screen and she sails (Cruise and Tessie have none)
+  function sample() {
+    const f = facts() ?? {}, t = now();
+    if (panel !== 'help' || gone || !f.sailing || !moments || t - momAt < HELP.momentS) return false;
+    momAt = t;
+    const m = moments(); if (!m) return false;
+    const was = mom.on; mom = stepMoments(mom, m, t);
+    return Object.keys(mom.on).some((k) => mom.on[k] !== !!was[k]);
+  }
+  // what the rows depend on that has no event of its own: the page's facts, whether it is hidden, the race board's foot and the layers (whether the panel is on at all: the device profile's change)
+  const dependsOn = () => { const f = facts() ?? {}; return [hidden(), f.played, f.cruise, f.pro, f.wheel, f.sailing, fleetFoot(), (f.stack ?? focus?.stack?.() ?? []).join('>')].join('|'); };
   function build() {
     ensureTokens();
     tips ??= doc === globalThis.document ? sharedTips(doc) : null;   // the page's one hover pill (the cockpit's and the top bar's); none for a test's own document
@@ -173,7 +190,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
     }
     S?.show(panel === 'stats' && !gone);   // the stats sample only while their panel is open and on screen
   }
-  function setPanel(p) { if (p === panel) return; panel = p; savePanel(storage, p); paintState(); }
+  function setPanel(p) { if (p === panel) return; panel = p; savePanel(storage, p); paintState(); if (p === 'help') { momAt = -1e9; sample(); api.update(); } else mom = { on: {}, since: {} }; }
   function rowsHtml(rows) {
     return rows.map((r) => {
       const g = r.gap ? ' class="gap"' : '';
@@ -191,7 +208,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
   // of them end above the screen's bottom margin (the right column below the dial; the cockpit is the middle's)
   const probe = (expr) => { const p = doc.createElement('i'); p.style.cssText = `position:fixed;left:0;width:0;height:0;top:${expr}`; doc.body.appendChild(p); const y = p.getBoundingClientRect?.().top ?? 0; p.remove(); return y; };
   function place() {
-    const fleet = doc.querySelector?.('#rg .fleet'), fb = fleet && fleet.offsetParent !== null ? fleet.getBoundingClientRect().bottom : 0;
+    const fb = probe('var(--lk-fleet-bottom, 0px)');   // a race's fleet board: its foot (regatta/ui.js), 0 outside a race
     const tabs = 2 * (HELP.tab.h + HELP.tab.gap);   // the two buttons above the plates
     const coach = `calc(var(--lk-cap-top, 58px) + ${34.5 + tabs}px + 0.696 * var(--lk-skd, -200px))`;
     const floor = Math.max(Math.ceil(fb) + 12 + tabs, 70 + tabs, Math.ceil(probe(coach))), foot = probe('calc(100vh - var(--lk-edge-foot, 120px))');
@@ -220,13 +237,11 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       for (const e of [el, tab, sEl, sTab]) e?.classList.toggle('gone', g);
       if (g !== gone || !painted) { gone = g; painted = true; paintState(); }
       if (gone) { last = ''; return; }
-      const f = facts() ?? {}, t = now();
-      if (f.sailing && moments && t - momAt >= HELP.momentS) { momAt = t; const m = moments(); if (m) mom = stepMoments(mom, m, t); }
+      const f = facts() ?? {};
       if (!f.sailing) mom = { on: {}, since: {} };
       const m = helpModel(f.stack ?? focus?.stack?.() ?? [], { ...f, on: mom.on, feature: (n) => { try { return feature(n).on; } catch { return false; } } });
-      const fleetKey = doc.querySelector?.('#rg .fleet') ? Math.round((t * 4)) : 0;   // a race: the fleet board grows, so the top is checked at 4 Hz
-      const win = doc.defaultView ?? globalThis, size = `${win.innerWidth ?? 0}x${win.innerHeight ?? 0}`;   // a resize places it again (the row pitch is px)
-      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${fleetKey}|${size}`;
+      const size = `${win.innerWidth ?? 0}x${win.innerHeight ?? 0}`;   // a resize places it again (the row pitch is px)
+      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${size}|${fleetFoot()}`;
       if (key === last) return;
       const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
       last = key; ctx = m.ctx;
@@ -238,11 +253,19 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
         swapT = setTimeout(() => { dl.innerHTML = html; el.classList.remove('swap'); }, HELP.swapMs);
       } else dl.innerHTML = html;
     },
-    dispose() { ended = true; clearTimeout(swapT); reg?.remove(); S?.show(false); for (const e of [el, tab, sEl, sTab]) e?.remove(); el = tab = sEl = sTab = null; },
+    // the sail frame step: the rows again when what they depend on differs (a string compare of a few reads, no DOM write), the moments
+    frame() {
+      const d = dependsOn();
+      if (d !== seen) { seen = d; refresh(); }
+      else if (sample()) refresh();
+    },
+    dispose() { clearTimeout(swapT); reg?.remove(); offChange?.(); offProfile?.(); win?.removeEventListener?.('resize', onResize); S?.show(false); for (const e of [el, tab, sEl, sTab]) e?.remove(); el = tab = sEl = sTab = null; },
   };
-  const reg = focus?.global?.({ id: 'keyHelp', code: HELP.code, onKey: () => { if (live() && !hidden()) api.toggle(); } }) ?? null;   // hidden (loading, a page over the lake): H changes nothing
-  let ended = false;
-  const tick = () => { if (ended) return; try { api.update(); } catch (e) { globalThis.console?.error?.(e); } raf(tick); };
-  if (raf) raf(tick);
+  const reg = focus?.global?.({ id: 'keyHelp', code: HELP.code, active: live, onKey: () => { if (!hidden()) api.toggle(); } }) ?? null;   // hidden (loading, a page over the lake): H changes nothing
+  const refresh = () => { try { api.update(); } catch (e) { globalThis.console?.error?.(e); } };
+  const offChange = focus?.onChange?.(refresh) ?? null;
+  const onResize = () => refresh();
+  win?.addEventListener?.('resize', onResize);
+  const offProfile = profile?.on?.('change', refresh) ?? null;   // an input change (a finger on a keyboard's page) turns the panel on or off
   return api;
 }

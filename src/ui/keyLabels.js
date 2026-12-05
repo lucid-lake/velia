@@ -22,6 +22,9 @@ export function capLabel(k) {
   return layoutLabel(code, k);
 }
 
+// a cap's face on v2's edge rows (the keys panel, Tessie's skill slots): Space reads SPC
+export const capFace = (k) => (k === 'Space' ? 'SPC' : k);
+
 export function relabelCaps(root) {
   try {
     const apply = () => {
