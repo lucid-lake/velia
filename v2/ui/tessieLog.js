@@ -5,10 +5,10 @@
 // every one is in", or once complete "Set complete · +25 XP" with its legend line). A press on a
 // skill row that can take a point spends it there; a locked skill's row says its free tries left ("4 free tries left") (v2/sim/tessieBounty.js: an unlock costs a point, Lure → Sonar → Surge → Breach, rank 4
 // the cap). The text is built here, pure (no DOM): the logbook draws it.
-//   const src = tessiePage({ bounty: createTessieBounty({ storage }) });   createLogbook({ …, tessie: src })
+//   const src = tessiePage({ bounty: createTessieBounty({ storage }), facts });   // facts: the craft tables from living/ (sim/tessieGuide.js)   createLogbook({ …, tessie: src })
 import { TYPES, SETS, SKILL_ORDER, SKILL_NAMES, BOUNTY, legendOf, canSpend, trialsLeft, setProgress, splashType } from '../sim/tessieBounty.js';
 import { tessieMarkSvg } from './tessieMark.js';
-import { guideEntries } from '../sim/tessieGuide.js';
+import { guideEntries, ENTRIES } from '../sim/tessieGuide.js';
 import { SKETCHES } from './boatSketches.js';
 export { createTessieBounty } from '../sim/tessieBounty.js';   // m4.js makes the page's store from this chunk
 
@@ -47,7 +47,7 @@ export function skillRow(s, id) {
   return { id, t: `${SKILL_NAMES[id]}${pips(rank)}`, g, got: rank > 0, press: !why };
 }
 // the logbook's tessie source: views read the store afresh each time; press(id) spends a point
-export function tessiePage({ bounty, name = 'Tessie', mark = tessieMarkSvg() } = {}) {
+export function tessiePage({ bounty, facts, name = 'Tessie', mark = tessieMarkSvg() }) {
   const lead = (s) => `${mark}<span>${levelLine(s)}</span>`;
   return {
     name,
@@ -57,8 +57,8 @@ export function tessiePage({ bounty, name = 'Tessie', mark = tessieMarkSvg() } =
         ...SETS.map((set) => { const p = setProgress(s, set);
           return { id: set.id, label: `${set.name}<i>${p.done ? 'set complete' : `${p.got} of ${p.of}`}</i>`, lead: lead(s),
             rows: [...set.types.map((id) => bountyRow(typeOf(id), s.byType[id])), setRow(s, set)] }; }),
-        { id: 'boats', label: `Boats<i>${guideEntries(s).filter((e) => e.state !== 'unseen').length} of ${guideEntries(s).length} seen</i>`, lead: lead(s),
-          entries: guideEntries(s, splashType).map((e) => ({ ...e, sketch: SKETCHES[e.sketch] ?? '' })) },
+        { id: 'boats', label: `Boats<i>${guideEntries(s, splashType, facts).filter((e) => e.state !== 'unseen').length} of ${ENTRIES.length} seen</i>`, lead: lead(s),
+          entries: guideEntries(s, splashType, facts).map((e) => ({ ...e, sketch: SKETCHES[e.sketch] ?? '' })) },
         { id: 'skills', label: `skills<i>${plural(s.points, 'point')} to spend</i>`, lead: lead(s), rows: SKILL_ORDER.map((id) => skillRow(s, id)) },
       ];
     },

@@ -104,9 +104,9 @@ try {
     // G1: the Boats tab: entries with sketches; the sail entry is met with the records moved off the Bounty row; an unseen one is dashed with a timetable hint only
     await page.click('.lk-log [role=tab][data-tab=boats]'); await page.waitForTimeout(500);
     const bt = await page.evaluate(() => { const E = [...document.querySelectorAll('.lk-log .lb-en')]; const one = (id) => E.find((e) => e.dataset.entry === id);
-      return { n: E.length, svgs: E.every((e) => e.querySelector('svg.bs')), sail: one('sail')?.innerText ?? '', sailState: one('sail')?.dataset.state, cruiser: one('cruiser')?.innerText ?? '', cruiserState: one('cruiser')?.dataset.state, lead: !!document.querySelector('.lk-log .lb-lead') }; });
+      return { n: E.length, svgs: E.every((e) => e.querySelector('svg.bs')), sail: one('sail')?.innerText ?? '', sailState: one('sail')?.dataset.state, runabout: one('runabout')?.innerText ?? '', runaboutState: one('runabout')?.dataset.state, lead: !!document.querySelector('.lk-log .lb-lead') }; });
     check(bt.n >= 2 && bt.svgs && bt.sailState === 'met' && /9 wrecked · deepest from 9\.4 m · 2 unseen/.test(bt.sail) && /first 2026-11-24/.test(bt.sail), `Boats: the sail entry is met, the records moved here (${JSON.stringify(bt.sail)})`);
-    check(bt.cruiserState === 'unseen' && /Out 06:00–20:30 · Ski Run/.test(bt.cruiser) && !/Now|off Stateline/.test(bt.cruiser), `Boats: an unseen entry shows its timetable hint, no position (${JSON.stringify(bt.cruiser)})`);
+    check(bt.runaboutState === 'unseen' && /Out 09:00–19:30 · South Lake/.test(bt.runabout) && !/Now|off Stateline/.test(bt.runabout), `Boats: an unseen entry shows its timetable hint from the busy lake's day, no position (${JSON.stringify(bt.runabout)})`);
     if (process.env.TESSIE_BOATS_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.TESSIE_BOATS_SHOT }); }
     if (process.env.TESSIE_BOATS_SHOT2) {
       await page.locator('.lk-log .lb-en[data-entry=sail]').screenshot({ path: process.env.TESSIE_BOATS_CLOSE });

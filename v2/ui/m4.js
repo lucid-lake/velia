@@ -22,7 +22,7 @@ import { fail as bootFail } from '../engine/bootFail.js';   // a UI chunk that f
 // (a ?filmui=1 page builds them only when the row is there: tools/v2-captain-film.mjs)
 export const binoFlag = (v) => { if (v == null || v === '' || v === '0') return false; const a = String(v).split(',').map(parseFloat); return a.length === 2 && a.every(Number.isFinite) ? a : true; };
 
-export function createM4({ flags, P, errors = [], cockpit = null }) {
+export function createM4({ flags, P, errors = [], cockpit = null, craft }) {
   let views = null, ui = null, rig = cockpit?.rig ?? null, B = null, front = null, log = null, first = null, lastPose = null, lastSun = null, aspect = 16 / 9, captain = null;
   const live = !P.headless;
   const frames = [];   // onAfterFrame's callbacks
@@ -65,7 +65,7 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
       logReady = uiReady.then((u) => (u && flags.filmui !== true ? Promise.all([import('./logbook.js'), rpg ? import('./tessieLog.js') : null]) : null)).then((mm) => {
         if (!mm) return null;
         const [m, tl] = mm;
-        log = m.createV2Logbook({ ui, B, terrain, clock, windField, tessie: tl ? tl.tessiePage({ bounty: tl.createTessieBounty({ storage: (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() }) }) : null, view: () => (lastPose ? { pos: lastPose.pos, target: lastPose.target, fov: lastPose.fov, aspect } : null), sun: () => lastSun });
+        log = m.createV2Logbook({ ui, B, terrain, clock, windField, tessie: tl ? tl.tessiePage({ facts: craft, bounty: tl.createTessieBounty({ storage: (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() }) }) : null, view: () => (lastPose ? { pos: lastPose.pos, target: lastPose.target, fov: lastPose.fov, aspect } : null), sun: () => lastSun });
         front?.home?.paint?.();   // LOG lit on the card
         return log;
       }).catch((e) => { errors.push(`logbook: ${e?.stack ?? e}`); console.error(e); return null; });

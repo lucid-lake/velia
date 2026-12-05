@@ -20,6 +20,7 @@ import { BOUNTY, BOUNTY_KIND, SETS, TYPES, blankSave, scoreInto, migrate, normal
 import { WARY, waryOf, chatterLine, CHATTER } from '../sim/tessieWary.js';
 import { classOf } from '../ui/leanSkipper.js';
 import { tessiePage } from '../ui/tessieLog.js';
+import { CRAFT } from './helpers/craftFacts.mjs';
 import { wrap } from '../../src/sim/core/math.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -243,7 +244,7 @@ test('a set completed: + 25 XP once, its legend line asked once on the skipper\'
   assert.ok(S1.rpg.waiting.includes('tip.tessie.legend.south'), 'the legend line waits for the skipper\'s line');
   assert.deepEqual(rg.P.bounty.state().sets, ['south']);
   // the Logbook: the South Lake view says the set is complete, with its line
-  const v = tessiePage({ bounty: rg.P.bounty, mark: '' }).views().find((x) => x.id === 'south');
+  const v = tessiePage({ bounty: rg.P.bounty, facts: CRAFT, mark: '' }).views().find((x) => x.id === 'south');
   assert.match(v.label, /set complete/);
   assert.deepEqual(v.rows.at(-1), { id: 'set', t: `◆ Set complete · +${BOUNTY.set} XP`, g: 'The paddle-wheeler changed its route.', got: true });
 });

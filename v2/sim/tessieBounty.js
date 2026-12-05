@@ -32,12 +32,12 @@
 // Phase 6a: the boats at anchor ('still', from a hit's 'anchored'), the paddle-wheeler (splashed) and a Regatta rival score; their rows were in
 // the save since phase 1, so its shape (and _v) is unchanged; setProgress(s, set) for the Logbook's set rows
 export const BOUNTY = Object.freeze({
-  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 4,   // _v 3: skills v2 (a _v 1 or 2 save migrates); _v 4: runabouts by hull with a South Lake count, pontoon and paddleboard rows (a _v 3 save migrates)
+  key: 'lakeshore.tessie.bounty.v1', knocksKey: 'lakeshore.tessie.knocks.v1', v: 4,   // _v 3: skills v2 (a _v 1 or 2 save migrates); _v 4: runabouts by hull with a South Lake count, a paddleboard row (a _v 3 save migrates)
   trials: 5,                   // free uses of each locked trial skill (Sonar, Lure, Pounce)
   // XP per wreck by type (the bounty's kinds: sail the busy lake's sailboats, halcyon your boat, rival a Regatta boat, glass the glass
   // boat, kayak a pair splashed or tipped, paddle the paddle-wheeler, still a boat at anchor; South Lake's traffic: runabout a runabout
   // knocked down, jetski the jet ski's rider splashed: he ducks, never in the water)
-  xp: Object.freeze({ kayak: 1, still: 2, sail: 3, halcyon: 4, rival: 5, glass: 6, paddle: 10, runabout: 3, jetski: 2, pontoon: 3, sup: 1 }),
+  xp: Object.freeze({ kayak: 1, still: 2, sail: 3, halcyon: 4, rival: 5, glass: 6, paddle: 10, runabout: 3, jetski: 2, sup: 1 }),
   hidden: 1.5, seen: 1.5, first: 3, set: 25,
   marked: 1.5, markedS: 30,    // a boat a Sonar ping marked or a Lure called in the last 30 s pays × 1.5 (the caller decides: hit.marked)
   repeatS: 120, repeatK: 0.5,  // the same boat wrecked again within 120 s: × 0.5 a time (a boat comes back from its 45 s grace; roaming boats
@@ -57,7 +57,6 @@ export const TYPES = Object.freeze([
   Object.freeze({ id: 'paddle', name: 'The paddle-wheeler', live: true, splash: true }),   // phase 6: her decks splashed (a 300 t hull is never knocked down)
   Object.freeze({ id: 'runabout', name: 'Runabouts', live: true }),
   Object.freeze({ id: 'jetski', name: 'Jet skis', live: true, splash: true }),
-  Object.freeze({ id: 'pontoon', name: 'Pontoons', live: true, splash: true }),   // soaked (heel up to 10 degrees), never knocked down
   Object.freeze({ id: 'sup', name: 'Paddleboards', live: true, splash: true }),   // splashed: the paddler kneels
 ]);
 // a hit's kind (v2/sim/tessieHits.js) → its bounty type: each type under its own name (a Regatta rival too, whenever a hit names one),

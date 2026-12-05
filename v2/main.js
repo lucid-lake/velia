@@ -146,7 +146,8 @@ import { lonLatToWorld } from '../src/sim/geo.js';
 import MOORINGS from './sim/moorings.json';   // the Boat Camp's mooring balls
 import { resolveMoorings, MOOR_V2, DOCK_V2, worldHulls, alongside } from './sim/moorings.js';
 import { createBallRegistry } from './sim/ballRegistry.js';
-import { REGIONS, activeRegions, regionsWithBirthplaces } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { REGIONS, activeRegions, regionsWithBirthplaces, BUSY, KAYAK_LIFE } from './living/busyLake.js';   // the busy lake: cruising sailboats and the regions' kayakers (src/core/features.js busyLake, regionKayaks)
+import { POWER } from './living/powerTraffic.js';
 import { createPlaceParts } from './render/places/placeParts.js';   // the tea house, the Rubicon light, a level's granite boulders
 import { createBirthCam, createOpening } from './sim/birthCam.js';   // a start's opening glance and shot; the input over them
 import { clearZones, createStoneRegion } from './sim/bedBoulders.js';   // feat/v2-boulders-3d: the zones the bed's 3D stones keep clear
@@ -640,7 +641,7 @@ async function boot() {
   const cockpitOn = boatOn && !P.headless && flags.panel !== 'dom' && !phoneFlat;
   lmFact('phoneFlat', !!phoneFlat);
   const cockpit = cockpitOn ? createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, defer: true }) : null;
-  const m4 = createM4({ flags, P, errors, cockpit });
+  const m4 = createM4({ flags, P, errors, cockpit, craft: { day: BUSY.day, kayakHours: KAYAK_LIFE.hours, rockDeg: POWER.rock.rockDeg } });   // the craft tables Tessie's Boats guide reads (sim/tessieGuide.js)
   // the short arrival (owner, 2026-11-27; ui/arrival.js): once a page load, on the home card's first entry into Sail or Cruise, the camera
   // eases from a wider start into the Boat view (placeCamera); the HUD and the controls are up from the first frame
   const arrival = createArrival({ enabled: feature('arrival').on, reduced: () => reducedNow() });
