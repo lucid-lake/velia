@@ -7,6 +7,8 @@
 // Pure: no DOM, no GPU; no work of its own (no tick).
 //   const R = createBallRegistry()
 //   R.add(ball) → ball   ball: { x, z, x0?, z0?, id? } (a body's own object: its live x, z are read, never copied)
+//   R.lay(balls) → R     each of a source's balls added (the Boat Camp's bodies, v2/sim/channelMarks.js; the moored fleet's empty
+//                        balls, v2/sim/mooredBodies.js balls)
 //   R.near(x, z, r, out) → out: the balls (free and taken) whose live centre is within r, into out (cleared; no allocation once warm)
 //   R.nearest(x, z, r, free) → { ball, d } | null: the nearest within r (free only by default)   (the tackle's nearestBall)
 //   R.size   R.cellsRead (the last query's cells: the scale test)
@@ -41,6 +43,7 @@ export function createBallRegistry({ cellM = BALLS.cellM, coarseM = BALLS.coarse
   const keepNearest = (b) => { if (qFree && b.boat) return; const d = Math.hypot(b.x - qx, b.z - qz); if (d <= qr && d < hit.d) { hit.d = d; hit.ball = b; } };
   return {
     add(ball) { const x = ball.x0 ?? ball.x, z = ball.z0 ?? ball.z; fine.add(ball, x, z); coarse.add(ball, x, z); size++; return ball; },
+    lay(balls) { for (const b of balls) this.add(b); return this; },
     near(x, z, r, out = []) { out.length = 0; qx = x; qz = z; qr = r; qOut = out; cellsRead = gridFor(r).each(x, z, r, pushNear); qOut = null; return out; },
     nearest(x, z, r = BALLS.reachM, free = true) {
       qx = x; qz = z; qr = r; qFree = free; hit.ball = null; hit.d = Infinity;

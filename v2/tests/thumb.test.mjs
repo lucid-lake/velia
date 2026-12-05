@@ -2,7 +2,8 @@
 // v2/tests/pages/phoneControls.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { THUMB, actionFor, dragKind, arcDeg, railLever, railY, railSnap } from '../ui/thumb.js';
+import { THUMB, actionFor, dragKind, arcDeg, railLever, railY, railSnap, drawerCells } from '../ui/thumb.js';
+import { moorSpecOf } from '../ui/seamanship.js';
 import { tillerFromDrag } from '../ui/touch.js';
 import { HELM_IN } from '../../src/stations/sloop/helmInput.js';
 
@@ -60,4 +61,16 @@ test('the skipper\'s touch lines name the one-thumb controls', async () => {
   assert.match(plain(grid.expand('§pull§', { touch: true })), /winch/, 'the cockpit and ?thumb=0 still say winch');
   assert.match(plain(thumbW.expand('§pull§', { mouse: true })), /pull the sails in/, 'a mouse never gets the thumb words');
   for (const [id, n] of Object.entries(NOTES)) if (n.touch && OLD.test(n.touch)) assert.ok(n.thumb && !OLD.test(n.thumb) && n.thumbSpeak, `note ${id}: a thumb line`);
+});
+
+test('the drawer\'s Moor cell is lit as MOOR is: while the crew brings her in and while she is made fast; never as DAWN', () => {
+  const sea = { tackle: { mode: 'free' }, berthed: false, moorAssist: null };
+  const lit = { moor: moorSpecOf(sea).lit, reef: () => false };
+  assert.equal(drawerCells(lit, 'lines').moor, false, 'free, nobody at work: off');
+  sea.moorAssist = { running: true }; assert.equal(drawerCells(lit, 'lines').moor, true, 'the crew brings her in: on');
+  sea.moorAssist = { running: false };
+  for (const mode of ['moored', 'docked']) { sea.tackle.mode = mode; assert.equal(drawerCells(lit, 'lines').moor, true, `${mode}: on`); }
+  sea.tackle.mode = 'free'; sea.berthed = true; assert.equal(drawerCells(lit, 'lines').moor, true, 'berthed in her slip: on');
+  assert.equal(drawerCells(lit, 'dawn').moor, false, 'the cell shows DAWN: never lit as MOOR');
+  assert.equal(drawerCells({ reef: () => true }, 'lines').reef, true);
 });

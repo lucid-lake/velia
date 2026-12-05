@@ -154,8 +154,12 @@ html.lk-one-thumb .lk-tackb{display:none!important}
 //   state()           the boat's state; tack: tackButton.js's object; sea, eng: the seamanship and its engine
 //   assists           v2/sim/boat.js's assists (crewTrim); urlTrim: the URL's ?hand holds the trim
 //   run(id)           the dock's action (sails, anchor, binoculars, radio, reef, lines, dawn)
-//   lit: { sails, anchor, binoculars, radio, reef }, moor() → 'dawn' | 'lines' (the Moor cell: always there, DAWN at anchor after dark)
+//   lit: { sails, anchor, binoculars, radio, reef, moor }, moor() → 'dawn' | 'lines' (the Moor cell: always there, DAWN at anchor after
+//                     dark; on while lit.moor: the crew bringing her in or made fast, v2/ui/seamanship.js moorSpecOf)
 //   chart(), log(), view(), menu()   open the big chart, the logbook, the other view, the Menu card
+// the drawer's lit cells (pure): Reef as the reef, Moor as MOOR is (lit.moor: the seamanship's one spec) while it shows Moor, never as
+// DAWN; no VHF cell (the radio speaks by itself); no binoculars cell on a phone
+export const drawerCells = (lit, m) => ({ reef: !!lit.reef?.(), moor: m === 'lines' && !!lit.moor?.() });
 export function createThumb({ active = () => false, hidden = () => false, state = () => null, tack = null, sea = null, eng = null, assists = null, urlTrim = false,
   run = () => {}, lit = {}, moor = () => null, chart = () => {}, log = () => {}, view = () => {}, menu = () => {}, onUse = () => {}, root = document.body } = {}) {
   const H = document.documentElement;
@@ -293,7 +297,7 @@ export function createThumb({ active = () => false, hidden = () => false, state 
   function drawerFrame(force = false) {
     const motor = !!eng?.on, m = moor();
     const st = { sails: lit.sails?.() ? 0 : 1, anchor: lit.anchor?.() ? 1 : 0, drive: motor ? 1 : 0, trim: auto ? 0 : 1 };
-    const cells = { reef: !!lit.reef?.() };   // no VHF cell (the radio speaks by itself); no binoculars on a phone (owner 2026-11-15: "binoculars is not needed for phone")
+    const cells = drawerCells(lit, m);
     const key = JSON.stringify([st, cells, m]);
     if (!force && key === drawerKey.v) return;
     drawerKey.v = key;

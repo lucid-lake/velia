@@ -1,5 +1,5 @@
 // The crew on a press (v2/sim/seaCrew.js) on the real lake in node: the planner's depth chart, the world's balls as the page lays them
-// (the Boat Camp's bodies and the moored fleet's empty buoys, v2/sim/moorings.js layBalls) and the fleet's hulls. At every start a press
+// (the Boat Camp's bodies and the moored fleet's live empty buoys, in v2/sim/ballRegistry.js) and the live hulls (v2/sim/moorings.js worldHulls). At every start a press
 // of MOOR by a free ball in sight moors her from sailing speed; from the start itself it names the nearest ball, or says none is in sight;
 // a ball taken on the way makes her go for the next or give her back with a line; ANCHOR looks at the bottom (a good spot, too deep, too
 // near the shore, other boats); the look costs the same with 0, 1k or 10k more balls on the lake; and while she simply sails nothing of
@@ -14,11 +14,11 @@ import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
 import { SENSE } from '../sim/seaCrew.js';
 import { MOOR_ASSIST } from '../sim/moorAssist.js';
 import { createBallRegistry } from '../sim/ballRegistry.js';
-import { resolveMoorings, MOOR_V2, DOCK_V2, layBalls, worldHulls } from '../sim/moorings.js';
+import { resolveMoorings, MOOR_V2, DOCK_V2, worldHulls } from '../sim/moorings.js';
 import { createMarkBodies } from '../sim/channelMarks.js';
 import { rowsOf, createMooredFleet } from '../sim/mooredFleet.js';
 import { createMooredBodies } from '../sim/mooredBodies.js';
-import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
+import { ANCHORED_BOATS, createAnchoredBoats } from '../sim/anchoredBoats.js';
 import { listBirthplaces } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { decodePlanGrid, planChart } from '../ui/planChart.js';
@@ -32,10 +32,13 @@ const ROWS = rowsOf(json('../assets/towns/moored.json'));
 const STARTS = Object.fromEntries(listBirthplaces(CURRENT_WATERS, { all: true }).map((b) => [b.id, b]));
 const DEG = Math.PI / 180;
 
-// the lake as the page lays it: the Boat Camp's bodies and the fleet's empty balls in one registry, the fleet's hulls and the boats at anchor
+// the lake as the page lays it: the fleet's live empty balls and the Boat Camp's bodies in one registry; the fleet's hulls and the boats
+// at anchor where each lies (swung to the wind once: a fresh page's boats have lain there all day)
 function lake() {
-  const camp = createMarkBodies(resolveMoorings(json('../sim/moorings.json'))).bodies;
-  return { balls: layBalls(camp, ROWS), hulls: worldHulls({ fleet: createMooredBodies(createMooredFleet(ROWS)), anchored: () => ANCHORED_BOATS }) };
+  const camp = createMarkBodies(resolveMoorings(json('../sim/moorings.json'))).bodies, MB = createMooredBodies(createMooredFleet(ROWS));
+  const AB = createAnchoredBoats(ANCHORED_BOATS, { depthAt, balls: camp });
+  AB.post({ x: 1e6, z: 1e6, heading: 0, u: 0, v: 0, r: 0 }, 1 / 60, 0, () => 225);
+  return { balls: createBallRegistry().lay(MB.balls).lay(camp), hulls: worldHulls(() => MB, () => AB), MB, AB };
 }
 function boat({ x, z, heading, speed = 3, kn = 10, from = heading + 90, world = lake(), depth = depthAt } = {}) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: (px, pz) => -depth(px, pz), wind: { sample: (px, pz, t) => steadyWind(kn * KN, ((from % 360) + 360) % 360)(px, pz, t) }, start: { x, z, headingDeg: heading, speed } });
@@ -52,13 +55,14 @@ test('every start: a press of MOOR near a free ball in sight moors her from sail
   await loadCrewModule();
   const L = lake();
   for (const id of ['fannette', 'ski-run', 'tahoe-city', 'zephyr-cove']) {
-    const st = STARTS[id], ball = free(L, st.x, st.z, 2000)[0];
-    assert.ok(ball, `${id}: a free ball within 2 km`);
-    // she sails toward the ball's side from 45 m off it, in water clear of the land and the fleet
+    const st = STARTS[id], near = free(L, st.x, st.z, 2000);
+    assert.ok(near.length, `${id}: a free ball within 2 km`);
+    // she sails toward a ball's side from 45 m off it (the nearest ball with such a spot), in water clear of the land, her way in and the
+    // water she slows in clear of every hull where it lies (the boat on Boat Camp ball 2 among them)
     let spot = null;
-    for (let k = 0; k < 24 && !spot; k++) {
-      const a = (k * 15 + 180) * DEG, x = ball.x + Math.sin(a) * 45, z = ball.z - Math.cos(a) * 45;
-      if (depthAt(x, z) >= 4 && L.hulls(x, z, 12).length === 0 && L.balls.near(x, z, 10, []).length === 0) spot = { x, z, heading: (Math.atan2(ball.x - x, -(ball.z - z)) / DEG + 20 + 360) % 360 };
+    for (const b of near.slice(0, 12)) for (let k = 0; k < 24 && !spot; k++) {
+      const a = (k * 15 + 180) * DEG, x = b.x + Math.sin(a) * 45, z = b.z - Math.cos(a) * 45;
+      if (depthAt(x, z) >= 4 && L.hulls((x + b.x) / 2, (z + b.z) / 2, 30).length === 0 && L.balls.near(x, z, 10, []).length === 0) spot = { x, z, heading: (Math.atan2(b.x - x, -(b.z - z)) / DEG + 20 + 360) % 360 };
     }
     assert.ok(spot, `${id}: open water 45 m off the ball`);
     const { B, sea, said, run } = boat({ ...spot, world: L });
@@ -212,7 +216,7 @@ test('the look scales with what is near, not with the lake: the same cells and t
 test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist, and the seamanship\'s frame allocates nothing', () => {
   // a fresh module graph is not needed: the seamanship never makes a crew before a press (the module may be loaded by another test)
   const camp = createMarkBodies(resolveMoorings(json('../sim/moorings.json'))).bodies.map((b) => ({ ...b, x: b.x - 290, z: b.z + 520 }));
-  const { B, sea, run } = boat({ x: 0, z: 0, heading: 90, speed: 3, world: { balls: layBalls(camp, []), hulls: () => [] }, depth: () => 8 });
+  const { B, sea, run } = boat({ x: 0, z: 0, heading: 90, speed: 3, world: { balls: createBallRegistry().lay(camp), hulls: () => [] }, depth: () => 8 });
   run(60);
   assert.equal(sea.crew, null, 'no crew made'); assert.equal(sea.moorAssist, null, 'no assist');
   const per = (f, n = 200000) => { for (let i = 0; i < 20000; i++) f(); const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) f(); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };

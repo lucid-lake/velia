@@ -652,9 +652,13 @@ already shared (`src/sim/boat/engine.js` inside BoatPhysics); what v2 lacked was
   `tackleEnv` (the bottom's hooks while free). On the anchor or the lines the helm goes amidships and she swings (controllers/sail.js:
   `v2/sim/boat.js hands()`). The piers v1 collides with and ties up to are v1's own `piersFrom` on v1's layouts, baked once
   (`tools/v2-tackle-bake.mjs` → `v2/assets/towns/piers.json`, 3,552 rectangles, 173 kB, its own chunk after the first frame; the test
-  demands the bake's bytes). v1 has no mooring balls; v2 has the Boat Camp's 22 and the moored fleet's empty buoys (`sim/moorings.js layBalls`:
-  each source lays its balls in the world's ball registry, `sim/ballRegistry.js`, a grid by place; the tackle picks one up within 6 m of
-  the bow under 0.8 m/s), and boats at anchor in the bay's anchorages on desktop and tablet (`sim/anchoredBoats.js`).
+  demands the bake's bytes). v1 has no mooring balls; v2 has the Boat Camp's 22 and the moored fleet's empty buoys (each
+  source lays its own live ball objects in the world's ball registry, `sim/ballRegistry.js` `lay`, a grid by place and the only index
+  of balls: the crew, the traffic and Tessie read balls there; `mooredBodies.near` answers hulls only; the tackle picks one up within 6 m
+  of the bow under 0.8 m/s), and boats at anchor in the bay's anchorages on desktop and tablet (`sim/anchoredBoats.js`). The hulls the
+  crew keeps clear of are read live (`sim/moorings.js worldHulls`: each body set's `near(x, z, r, out)`, the moored fleet's and the
+  boats at anchor where they lie, on a ball and in a slip too); the crew's pier look is the tackle's `piersNear` (its boxes first).
+  "Alongside" is one rule, `sim/moorings.js alongside` (the tackle's pier gap under 15 m): the show's docking and the control hints.
 - **The crew on a press (ANCHOR and MOOR, `sim/seaCrew.js`):** both are always pressable at any speed; the press loads the crew's module
   (`loadCrewModule`, a dynamic import: nothing of it loads or runs while she simply sails; its tick returns at once unless the crew is
   bringing her in, then it looks round 4 times a second). MOOR: the free balls in sight round the bow (the registry's cells near her;

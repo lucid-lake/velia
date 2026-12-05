@@ -680,7 +680,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     if (station) {
       thumb = createThumb({ active: () => station.form === 'thumb', hidden: dashHidden, state: () => phys.state, tack: tackBtn, sea, eng, assists: B.assists, urlTrim: flags.hand != null,
         run: (id) => dock.run(id), onUse: used,
-        lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A' },
+        lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A', moor: () => !!seaUi?.moorSpec.lit() },
         moor: () => seaUi?.moor() ?? null,
         chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
            if (tg) { tg.shown = true; tg.pin(); } },
@@ -705,8 +705,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
       tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
-      // MOOR: always there, as the anchor's control (the crew looks round on the press: v2/sim/seaCrew.js); lit while made fast or coming in
-      moor: sea ? { lit: () => { const m = sea.tackle.mode; return m === 'moored' || m === 'docked' || !!sea.moorAssist?.running; }, press: () => { sea.actions.lines(); used(); } } : null,
+      // MOOR: always there, as the anchor's control (the crew looks round on the press: v2/sim/seaCrew.js); the seamanship's one spec
+      moor: seaUi ? { lit: seaUi.moorSpec.lit, press: () => { seaUi.moorSpec.press(); used(); } } : null,
       pro: { on: () => pro, set: (v) => setPro(v, { user: true }) },
       chart: () => { const tg = chart?.chart?.toggle; if (tg) { tg.shown = true; tg.pin(); } },
       takeHelm: () => world.takeHelm?.() });

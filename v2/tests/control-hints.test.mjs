@@ -12,7 +12,8 @@ import { createBoatSim, waterFor, KN } from '../sim/boat.js';
 import { createSeamanship, piersOf, loadCrewModule } from '../sim/seamanship.js';
 await loadCrewModule();   // the crew's module (ANCHOR's and MOOR's look round), as a first press loads it on the page
 import { steadyWind } from '../../src/sim/boat.js';
-import { MOOR_V2, layBalls } from '../sim/moorings.js';
+import { MOOR_V2, alongside, ALONGSIDE_M } from '../sim/moorings.js';
+import { createBallRegistry } from '../sim/ballRegistry.js';
 import { listBirthplaces, birthPose } from '../sim/birthplace.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { createControlHints, hintWants, HINT } from '../ui/controlHints.js';
@@ -28,7 +29,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function boat({ depth = 8, speed = 0, balls = [], piers = [], start = null } = {}) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -depth, wind: { sample: (x, z, t) => steadyWind(0.02 * KN, 0)(x, z, t) }, start: start ?? { x: 0, z: 0, headingDeg: 90, speed } });
   const said = [];
-  const sea = createSeamanship({ B, depthAt: () => depth, say: (id) => said.push(id), timeScale: 1, balls: layBalls(balls), piers, M: MOOR_V2 });
+  const sea = createSeamanship({ B, depthAt: () => depth, say: (id) => said.push(id), timeScale: 1, balls: createBallRegistry().lay(balls), piers, M: MOOR_V2 });
   B.sea = sea;
   const run = (secs) => { for (let i = 0; i < Math.round(secs * 60); i++) B.step(1 / 60, { steer: 0, pull: 0 }); };
   let t = 0;
@@ -85,6 +86,17 @@ test('the harbour start: tied up in the slip nothing is wanted; after the cast-o
   assert.equal(sea.berthed, false); assert.ok(said.includes('castOff'));
   assert.deepEqual(hintWants({ sea, B }), { sails: false, engine: false }, 'alongside: no hint (MOOR ties her up again)');
   assert.equal(sea.actions.lines(), 'docked', 'MOOR down by the pier: the lines on again');
+});
+
+test('one alongside rule: the tackle\'s pier gap under ALONGSIDE_M; the hints read it (SAILS and the engine stand down by a pier)', () => {
+  assert.equal(alongside({ state: { pierGap: ALONGSIDE_M - 0.01 } }), true);
+  assert.equal(alongside({ state: { pierGap: ALONGSIDE_M } }), false);
+  assert.equal(alongside({ state: {} }), false, 'no pier known: not alongside');
+  assert.equal(alongside(null), false);
+  // a boat with her sails down, adrift and the engine off, 1 m inside and 1 m outside the rule: the hint only clear of it
+  const want = (gap) => hintWants({ sea: { tackle: { mode: 'free', state: { pierGap: gap } }, furlWant: 1, engine: { on: false } }, B: { phys: { state: { furl: 1, sog: 0 } } } });
+  assert.deepEqual(want(ALONGSIDE_M - 1), { sails: false, engine: false }, 'alongside: MOOR is the thing');
+  assert.deepEqual(want(ALONGSIDE_M + 1), { sails: true, engine: true }, 'clear of the pier: SAILS and the engine');
 });
 
 test('the lines are repeatable tips for the lean skipper; the words name the switch; none is voiced', () => {

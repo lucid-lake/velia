@@ -1,13 +1,24 @@
 // Tessie's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { DEG } from '../../engine/math.js';
+import { KIND_DIMS } from '../../sim/mooredFleet.js';
 
-// the moored fleet as Tessie sees it (v2/sim/tessieHits.js 'still': never a target, held off near the surface, passed under when deep)
-const MOORED_TESS = new WeakMap();
+// the moored fleet and the balls as Tessie sees them (v2/sim/tessieHits.js 'still': never a target, held off near the surface, passed
+// under when deep): the hulls from v2/sim/mooredBodies.js near, the balls from the world's ball registry (v2/sim/ballRegistry.js)
+const MOORED_TESS = new WeakMap(), BALL = KIND_DIMS.ball;   // a ball's size (m)
 const mooredTess = (c) => {
   const MB = c.mooredBodies; if (!MB) return null;
   let T = MOORED_TESS.get(MB);
-  if (!T) { const list = []; T = { targets: () => { const e = c.eye; if (!e) return []; MB.near(e[0], e[2], 400, list); return list.map((q) => ({ id: `m:${q.i}`, kind: 'still', x: q.x, z: q.z, heading: q.heading, L: q.L, B: q.B, u: 0 })); } }; MOORED_TESS.set(MB, T); }
+  if (!T) {
+    const list = [], balls = [];
+    T = { targets: () => {
+      const e = c.eye; if (!e) return [];
+      const out = MB.near(e[0], e[2], 400, list).map((q) => ({ id: `m:${q.i}`, kind: 'still', x: q.x, z: q.z, heading: q.heading, L: q.L, B: q.B, u: 0 }));
+      if (c.worldBalls) for (const b of c.worldBalls.near(e[0], e[2], 400, balls)) out.push({ id: `m:${b.id}`, kind: 'still', x: b.x, z: b.z, heading: 0, L: BALL.L, B: BALL.B, u: 0 });
+      return out;
+    } };
+    MOORED_TESS.set(MB, T);
+  }
   return T;
 };
 

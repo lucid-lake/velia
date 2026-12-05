@@ -2,15 +2,20 @@
 // crew's look round, v2/sim/seaCrew.js): by a free ball or a pier the crew brings her in on the engine and the helm, from a crawl or from
 // sailing speed (rounded up and her way backed off first), then the tackle's own moor() or tieUp() makes her fast; again lets go. It
 // refuses in a race, under another hand and while held, with the skipper's reason; it never grounds or passes another hull; a hand on
-// the helm or the lever stops it; the moored fleet's empty balls (Zephyr Cove's) are laid in the world's registry.
+// the helm or the lever stops it; the moored fleet's empty balls (Zephyr Cove's) are laid live in the world's registry; the boats at anchor
+// block a way in where their hulls lie, not at their anchors; the tackle's piersNear is the brute-force scan's set.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
-import { createSeamanship, loadCrewModule } from '../sim/seamanship.js';
+import { createSeamanship, loadCrewModule, piersOf } from '../sim/seamanship.js';
 import { MOOR_ASSIST } from '../sim/moorAssist.js';
-import { MOOR_V2, DOCK_V2, layBalls, worldHulls } from '../sim/moorings.js';
-import { rowsOf } from '../sim/mooredFleet.js';
+import { MOOR_V2, DOCK_V2, worldHulls } from '../sim/moorings.js';
+import { createBallRegistry } from '../sim/ballRegistry.js';
+import { rowsOf, createMooredFleet } from '../sim/mooredFleet.js';
+import { createMooredBodies } from '../sim/mooredBodies.js';
+import { createAnchoredBoats, ANCHORED } from '../sim/anchoredBoats.js';
+import { createTackle, pierDistance } from '../../src/sim/boat/tackle.js';
 import { seaKey, MOOR_NOTES } from '../ui/seamanship.js';
 import { LEAN_CLASS } from '../ui/leanSkipper.js';
 import { keeps } from '../../src/ui/phoneQuiet.js';
@@ -18,11 +23,11 @@ import { steadyWind } from '../../src/sim/boat.js';
 await loadCrewModule();   // the crew's module, as a first press loads it on the page
 
 // a boat on flat water at the origin; balls, piers, hulls ({ x, z, r }) and a depth function
-function rig({ x = 0, z = 0, heading = 0, speed = 0.5, kn = 8, from = 0, balls = [], piers = [], others = [], depthAt = () => 8, race = false } = {}) {
+function rig({ x = 0, z = 0, heading = 0, speed = 0.5, kn = 8, from = 0, balls = [], piers = [], others = [], hulls = null, depthAt = () => 8, race = false } = {}) {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: (x, z) => -depthAt(x, z), wind: { sample: (x, z, t) => steadyWind(kn * KN, from)(x, z, t) }, start: { x, z, headingDeg: heading, speed } });
   const said = [], R = { race };
-  const sea = createSeamanship({ B, depthAt, timeScale: 1, balls: layBalls(balls), piers, M: MOOR_V2, D: DOCK_V2, say: (id) => said.push(id),
-    world: { hulls: (x, z, r) => others.filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r), race: () => R.race } });
+  const sea = createSeamanship({ B, depthAt, timeScale: 1, balls: createBallRegistry().lay(balls), piers, M: MOOR_V2, D: DOCK_V2, say: (id) => said.push(id),
+    world: { hulls: hulls ?? ((x, z, r) => others.filter((o) => Math.hypot(o.x - x, o.z - z) < r + o.r)), race: () => R.race } });
   B.sea = sea;
   const track = { minDepth: Infinity, minOther: Infinity };
   const A = () => sea.moorAssist;
@@ -155,13 +160,52 @@ test('alongside a pier: she joins the face\'s line and stops on it; the crew\'s 
   }
 });
 
-test('the moored fleet\'s empty balls are laid in the world\'s registry: Zephyr Cove\'s buoy field is found there; its hulls are the crew\'s obstacles', () => {
+test('the moored fleet\'s empty balls are laid in the world\'s registry live: Zephyr Cove\'s field is found there, and a bumped ball is where it is drawn', () => {
   const rows = rowsOf(JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8')));
-  const reg = layBalls([], rows);
+  const fleet = createMooredFleet(rows), MB = createMooredBodies(fleet), reg = createBallRegistry().lay(MB.balls);
   assert.equal(reg.size, rows.filter((r) => r.kind === 'ball').length);
   const zephyr = reg.near(12800, -6300, 1800, []);
   assert.ok(zephyr.length >= 20, `Zephyr Cove's empty balls (${zephyr.length})`);
-  // the hulls round a point: the fleet's boats (never its balls) and the boats at anchor
-  const h = worldHulls({ fleet: { near: () => [{ x: 1, z: 1, r: 3, kind: 'sloop' }, { x: 2, z: 0, r: 0.3, kind: 'ball' }] }, anchored: () => [{ at: [0, 5] }, { at: [99, 0] }] })(0, 0, 10);
-  assert.deepEqual(h.map((q) => q.r), [3, 5]);
+  assert.equal(MB.near(12800, -6300, 1800, []).filter((e) => e.kind === 'ball').length, 0, 'the fleet\'s hulls: never a ball (the registry has them)');
+  // the player's hull runs over one: the ball is shoved on its rode, and the registry's ball is where the ball is drawn (her station plus the give)
+  const ball = zephyr[0], i = ball.i, S = { x: ball.x0, z: ball.z0 + 3, heading: 0, u: 1.5, v: 0, r: 0, yawRate: 0 };
+  for (let k = 0; k < 90; k++) { MB.post(S, 1 / 60, k / 60); S.z -= 1.5 / 60; }
+  const pose = fleet.pose(i, () => 0, {}), off = MB.offset(i, {});
+  assert.ok(Math.hypot(off.ox, off.oz) > 0.05, `the ball is shoved (${off.ox.toFixed(2)}, ${off.oz.toFixed(2)} m)`);
+  assert.equal(ball.x, pose.x + off.ox); assert.equal(ball.z, pose.z + off.oz);
+  const found = reg.nearest(pose.x + off.ox, pose.z + off.oz, 0.01, false);
+  assert.equal(found?.ball, ball, 'the crew aims at the drawn ball: its live place');
+});
+
+test('the crew keeps clear of the boats at anchor where they lie: one swung 30 m from her anchor blocks a way in through her hull, not one through her anchor', () => {
+  const depth = 30 / (Math.sqrt(ANCHORED.scope ** 2 - 1) * ANCHORED.catenary);   // her swing circle: 30 m
+  // the wind from the north: she lies 30 m south of her anchor (phase 0 at t 0: no sheer); the boat at the origin heads north for a ball 40 m off
+  const lay = (at) => { const AB = createAnchoredBoats([{ id: 'a', at, phase: 0 }], { depthAt: () => depth }); AB.post({ x: 1e5, z: 1e5, heading: 0, u: 0, v: 0, r: 0 }, 1 / 60, 0, () => 0); return AB; };
+  {
+    const AB = lay([0, -50]);   // her hull 20 m ahead, on the way; her anchor beyond the ball
+    assert.ok(Math.abs(AB.boats[0].z + 20) < 0.01 && Math.abs(AB.boats[0].x) < 0.01, `she lies at (${AB.boats[0].x.toFixed(1)}, ${AB.boats[0].z.toFixed(1)})`);
+    const { sea, said } = rig({ balls: [{ x: 0, z: -40 }], hulls: worldHulls(() => AB) });
+    assert.notEqual(sea.actions.lines(), 'assist', 'her hull on the way: no way in'); assert.ok(said.some((id) => id === 'moorBlocked' || id === 'moorNone'), said.join());
+  }
+  {
+    const AB = lay([0, -20]);   // her anchor on the way; her hull swung 30 m south, astern of the boat
+    const { sea, A } = rig({ balls: [{ x: 0, z: -40 }], hulls: worldHulls(() => AB) });
+    assert.equal(sea.actions.lines(), 'assist', `the way over her anchor is clear (${A()?.why})`);
+  }
+  {
+    const AB = lay([0, -50]); AB.active = false;   // a race: none laid
+    assert.deepEqual(worldHulls(() => AB, () => null)(0, -20, 30), [], 'stood down or not made: no hulls');
+  }
+});
+
+test('the tackle\'s piersNear answers what the brute-force scan of piers.json does', () => {
+  const piers = piersOf(JSON.parse(readFileSync(new URL('../assets/towns/piers.json', import.meta.url), 'utf8')));
+  assert.ok(piers.length > 3000, `the lake's piers (${piers.length})`);
+  const tk = createTackle({ piers }), out = [];
+  const pts = [[12880, -620], [12900, -520], [-2525, -24000], [12735, -6125], [0, 0], [6000, -14000]];
+  for (const [x, z] of pts) for (const r of [5, 25, 45, 200]) {
+    const brute = piers.filter((p) => pierDistance(p, x, z).d < r);
+    assert.deepEqual(tk.piersNear(x, z, r, out), brute, `(${x}, ${z}) within ${r} m: ${brute.length}`);
+  }
+  assert.ok(pts.some(([x, z]) => tk.piersNear(x, z, 45, out).length > 3), 'a harbour has several');
 });
