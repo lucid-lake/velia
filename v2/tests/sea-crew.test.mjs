@@ -220,9 +220,12 @@ test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist,
   run(60);
   assert.equal(sea.crew, null, 'no crew made'); assert.equal(sea.moorAssist, null, 'no assist');
   assert.ok(B.state.sog > 1);
-  // the allocation count is V8's running total (v8.getHeapStatistics().total_allocated_bytes, Node 25+); a runtime without
-  // it skips the count by name rather than pass on NaN
-  if (typeof v8.getHeapStatistics().total_allocated_bytes !== 'number') { t.skip(`no v8 total_allocated_bytes on Node ${process.versions.node}: the allocation count needs Node 25+`); return; }
+  // the allocation count is V8's running total (v8.getHeapStatistics().total_allocated_bytes: Node 26 has it, Node 24 not);
+  // a runtime without it skips the count by name rather than pass on NaN
+  if (typeof v8.getHeapStatistics().total_allocated_bytes !== 'number') {
+    t.skip(`no v8 total_allocated_bytes on Node ${process.versions.node}: the allocation count needs a Node that reports it (26 does)`);
+    return;
+  }
   const per = (f, n = 200000) => { for (let i = 0; i < 20000; i++) f(); const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) f(); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };
   let x = 0;
   const base = per(() => { x += 1; });   // the counter's own floor
