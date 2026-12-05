@@ -70,7 +70,8 @@ try {
     const link = await page.evaluate(() => ({ about: !!document.querySelector('#lk-load .pg[data-page=about] [data-lr-link]'), row: !!document.querySelector('#tp-set-screen [data-set=loadReport]') }));
     check(!link.about && !link.row, `About has no Loading report link (owner 2026-11-19), Setup › Screen no row (${JSON.stringify(link)})`);
     await page.click('#lk-load .lk-foot .lk-news[data-go=about]'); await page.waitForTimeout(300);
-    { const bx = await page.locator('#lk-load .pg[data-page=about] .stamp-b').boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up(); }   // the long press on About's version still opens it
+    { const loc = page.locator('#lk-load .pg[data-page=about] .stamp-b'); let bx = await loc.boundingBox(); for (let i = 0; i < 40; i++) { await page.waitForTimeout(100); const b2 = await loc.boundingBox(); const still = Math.abs(b2.y - bx.y) < 0.5 && Math.abs(b2.x - bx.x) < 0.5; bx = b2; if (still) break; }   // About's page is still easing in 300 ms after the tap: press where the version line settles
+    await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up(); }   // the long press on About's version still opens it
     await page.waitForSelector('#lk-lr .lr-card', { timeout: 20000 });
     const r = await page.evaluate(() => window.__veliaLoadReport.report);
     check(r.main.source === 'none' && r.totals.done && r.stages.some((s) => s.name === 'pipelines'), `the row's report: this load's stages, no recorder (${r.blocker.text})`);

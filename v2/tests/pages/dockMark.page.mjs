@@ -65,7 +65,7 @@ try {
     check(await until(page, () => !!window.__velia.berthMark.shown, null, 5000), 'back in slow, 10 m astern of her berth: the outline shows');
     await page.waitForTimeout(500);
     s = await st(page);
-    check(s.shown === 'alongside 0' && s.dyn > 100 && s.draws === 2, `the outline at her berth, in the harbour's dynamic draw (${s.shown}; ${s.dyn} verts, ${s.draws} draws)`);
+    check(s.shown === 'alongside 0' && s.dyn > 100 && s.draws === 3, `the outline at her berth, in the harbour's dynamic draw (static, outline, contact shade) (${s.shown}; ${s.dyn} verts, ${s.draws} draws)`);
     await until(page, () => window.__velia.boat.sim.dockK === 1, null, 3000); s = await st(page);
     check(s.dockK === 1, `the dock look: the Boat view up and back while the outline shows (weight ${s.dockK})`);
     await placeAt(page, -30, -30, 200, 1.0);
