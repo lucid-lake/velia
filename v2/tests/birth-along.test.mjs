@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
-import { birthPose, alongHeading, createBirthplaces, BIRTH } from '../sim/birthplace.js';
+import { birthPose, alongHeading, BIRTH } from '../sim/birthplace.js';
 import { createBirthCam, createOpening } from '../sim/birthCam.js';
 import { W, ROWS, SHORE, base, depthOf, bearing, wrap180, sail, stubCam, windFor, poseIn } from './helpers/shoreStarts.mjs';
 
@@ -75,10 +75,9 @@ test('input yields at once: a hand ends the opening and yields the camera; a dra
   assert.equal(r.endWhy, 'hand');
   assert.ok(r.endAt <= 0.5 + 1.5 / 60, `ended at ${r.endAt.toFixed(2)} s`);
   assert.ok(r.cam.yields >= 1, 'the camera yielded');
-  assert.equal(r.O.stale(), false, 'a hand: she is the player\'s, never put back');
+  assert.equal(r.O.active, false, 'a hand: the opening is over');
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind: { sample: (x, z, t) => steadyWind(4, 200)(x, z, t) }, start: pose });
   const cam = stubCam(), O = createOpening({ B, cam }); O.set(pose);
-  assert.equal(O.stale(), true, 'under the home card she sails on unseen: the entry puts her back');
   assert.equal(O.step({ orbit: [0.2, 0] }), null);
   assert.equal(cam.yields, 1, 'a drag yields the camera');
   assert.equal(O.active, true, 'and leaves her sailing');
@@ -87,18 +86,40 @@ test('input yields at once: a hand ends the opening and yields the camera; a dra
   const cam3 = stubCam(), O3 = createOpening({ B, cam: cam3 }); O3.set(pose); O3.step({ zoom: 1.2 });
   assert.equal(cam3.yields, 1, 'a zoom yields the camera');
   const O4 = createOpening({ B, cam: stubCam() }); O4.set({ ...pose, rule: 'reach' });
-  assert.equal(O4.stale(), false, 'a start that is not a shore start is never put back');
+  assert.equal(O4.active, false, 'a start that is not a shore start has no opening to end');
 });
 
-test('the page\'s own re-place of a start is silent: its moved event says so (main.js leaves the logbook alone)', async () => {
-  const seen = [];
-  const bp = createBirthplaces({ waters: W, windAt: () => 200, depthAt: base.depthAt, place: () => {} });
-  bp.on('moved', (e) => seen.push(e));
-  await bp.moveTo('sand-harbor', { instant: true, silent: true });
-  await bp.moveTo('sand-harbor', { instant: true });
-  assert.equal(seen.length, 2);
-  assert.equal(seen[0].silent, true);
-  assert.equal(!!seen[1].silent, false);
+test('the opening holds her on her spot until the entry: the entry shows the pose the card showed, and her run starts there', () => {
+  const id = 'sand-harbor', wind = windFor('real', 200, 4), pose = poseIn(id, wind);
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind, start: pose });
+  const O = createOpening({ B, cam: stubCam() }); O.set(pose);
+  B.settle(5);   // a capture's settle: under way on her spot
+  for (let i = 0; i < 600; i++) { O.step({}); B.step(1 / 60, { steer: 0, pull: 0 }); }   // 10 s under the home card
+  assert.ok(B.state.x === pose.x && B.state.z === pose.z, `on her spot at the entry (${(B.state.x - pose.x).toFixed(2)}, ${(B.state.z - pose.z).toFixed(2)} m off)`);
+  assert.ok(B.state.sog > 1, `under way on it (${B.state.sog.toFixed(2)} m/s)`);
+  assert.ok(Math.abs(wrap180(B.state.heading * 180 / Math.PI - pose.headingDeg)) < 3, 'on the start heading');
+  O.enter();
+  for (let i = 0; i < 300; i++) { O.step({}); B.step(1 / 60, { steer: 0, pull: 0 }); }
+  const run = Math.hypot(B.state.x - pose.x, B.state.z - pose.z), along = Math.abs(wrap180(bearing(pose.x, pose.z, B.state.x, B.state.z) - pose.headingDeg));
+  assert.ok(run > 5 && along < 10, `from the entry she sails on along her line (${run.toFixed(1)} m, ${along.toFixed(0)}° off it)`);
+  O.set(pose);
+  for (let i = 0; i < 60; i++) B.step(1 / 60, { steer: 0, pull: 0 });
+  assert.ok(Math.hypot(B.state.x - pose.x, B.state.z - pose.z) > 0.5, 'a start set after the entry (a move while sailing) is never held');
+});
+
+test('a hand under the home card frees her at once; a start that is not a shore start is never held', () => {
+  const id = 'zephyr-cove', wind = windFor('real', 200, 4), pose = poseIn(id, wind);
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind, start: pose });
+  const O = createOpening({ B, cam: stubCam() }); O.set(pose);
+  for (let i = 0; i < 60; i++) B.step(1 / 60, { steer: 0, pull: 0 });
+  assert.ok(B.state.x === pose.x && B.state.z === pose.z, 'held');
+  assert.equal(O.step({ steer: 1 }), 'hand');
+  for (let i = 0; i < 60; i++) B.step(1 / 60, { steer: 1, pull: 0 });
+  assert.ok(Math.hypot(B.state.x - pose.x, B.state.z - pose.z) > 0.5, 'the hand has her: she sails');
+  const B2 = createBoatSim({ water: waterFor(() => 0), heightAt: () => -20, wind, start: pose });
+  createOpening({ B: B2, cam: stubCam() }).set({ ...pose, rule: 'reach' });
+  for (let i = 0; i < 60; i++) B2.step(1 / 60, { steer: 0, pull: 0 });
+  assert.ok(Math.hypot(B2.state.x - pose.x, B2.state.z - pose.z) > 0.5, 'a reach start sails from birth');
 });
 
 test('the opening camera yields to input at once: the follow chase on, the glance ended, on the frame of the input', () => {

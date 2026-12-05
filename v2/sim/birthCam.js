@@ -50,14 +50,16 @@ export function createBirthCam({ B, holdS, off = () => false, headless = false, 
 
 // The opening as main.js runs it: the start's camera above and the player's input over it. Any input (a drag, a zoom, another view, a
 // hand on her: the helm, a sheet, a winch, a driver such as NAV or the pilots) yields the camera at once; a hand ends the opening. The
-// shore starts (rule 'along' or 'away') sail themselves along the shore from birth; the sim runs under the home card, where she goes on
-// sailing before anyone saw her: until a hand is on her, the page's entry puts her back on the start, silently (main.js 'lakeshore:entered').
-//   const O = createOpening({ B, cam, viewK })   O.set(pose)   O.step(hands) → null | 'hand'   O.active (no hand yet on a shore start)   O.stale() → bool
+// shore starts (rule 'along' or 'away') sail themselves along the shore; until the page's entry (enter: the home card's Set sail, or a
+// capture's first frame) she sails on her spot (B.holdAt), so the entry shows the pose the card showed, the same at every visit, and
+// her run along the shore starts there. A start set after the entry (a move while sailing) is never held; a hand frees her at once.
+//   const O = createOpening({ B, cam, viewK })   O.set(pose)   O.enter()   O.step(hands) → null | 'hand'   O.active (no hand yet on a shore start)
 export function createOpening({ B, cam, viewK = () => 0 } = {}) {
-  let on = false, seen = B?.handCount ?? 0;
+  let on = false, entered = false, seen = B?.handCount ?? 0;
   return {
     get active() { return on; },
-    set(pose) { on = !!B && (pose?.rule === 'along' || pose?.rule === 'away'); seen = B?.handCount ?? 0; },
+    set(pose) { on = !!B && (pose?.rule === 'along' || pose?.rule === 'away'); seen = B?.handCount ?? 0; if (B && !entered) B.holdAt(on ? pose : null); },
+    enter() { entered = true; B?.holdAt(null); },
     step(h = {}) {
       if (!B) return null;
       const n = B.handCount, moved = n !== seen; seen = n;
@@ -65,9 +67,8 @@ export function createOpening({ B, cam, viewK = () => 0 } = {}) {
       const hand = moved || !!B.driven || !!h.steer || !!h.pull || !!(h.trim && Object.values(h.trim).some(Boolean));
       const look = !!(h.orbit && (h.orbit[0] || h.orbit[1])) || (!!h.zoom && h.zoom !== 1) || viewK() > 0;
       if (hand || look) cam.yieldTo();   // the camera is the player's now
-      if (hand && on) { on = false; return 'hand'; }
+      if (hand && on) { on = false; B.holdAt(null); return 'hand'; }
       return null;
     },
-    stale: () => on,
   };
 }

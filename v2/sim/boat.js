@@ -140,13 +140,16 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // eased onto her side (CAPSIZE_HOLD.lieDeg, a slow bob), her way and her swing die, and she drifts slowly with the wind; never righting
   // until a fresh start (B.place) or B.capsize(false)
   let capS = null;
+  // the opening's hold (B.holdAt): a shore start sails on her spot under the home card, way on and sails drawing, her x and z kept at
+  // the start's, so the entry shows the pose the card showed; null: she sails free (a fresh start, B.place, is free)
+  let held = null;
   const holdCapsize = (dt) => { const s = phys.state, H = CAPSIZE_HOLD, want = capS.side * (H.lieDeg + H.bobDeg * Math.sin(simT * 0.7)) * DEG;
     s.heel += (want - s.heel) * Math.min(1, dt / H.easeS); phys.p = 0;
     const k = Math.max(0, 1 - dt / H.stopS); s.u *= k; s.v *= k; s.yawRate = (s.yawRate ?? 0) * k; if (phys.r != null) phys.r *= k;
     const w = windAt(s.x, s.z, simT); s.x += w.vx * H.drift * dt; s.z += w.vz * H.drift * dt; };
   const shoveK = (tt) => { const g = shoveS; if (!g) return 0; const u = tt - g.t0; if (u <= 0) return 0; if (u >= g.riseS + g.holdS + g.fallS) { shoveS = null; return 0; } return g.K * (u < g.riseS ? u / g.riseS : u < g.riseS + g.holdS ? 1 : 1 - (u - g.riseS - g.holdS) / g.fallS); };
   const sim = { get t() { return simT; }, get acc() { return stepper.acc; }, get alpha() { return stepper.alpha; },
-    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (crewW && !capS) phys.p += crewW.step(DT, phys.state) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
+    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (crewW && !capS) phys.p += crewW.step(DT, phys.state) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); if (held) { phys.state.x = held.x; phys.state.z = held.z; } simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
   // the camera: v1's follow camera, its length unit the craft's; ?campitch, ?camdist and ?camyaw as v1's hull frame reads them
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
@@ -554,6 +557,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // Sail's lever starts out of N as v1's does (the autopilot's last throttle left on a stopped engine blocked the start)
     drive(fn, { sea = false } = {}) { driver = fn ?? null; driverSea = !!driver && sea; if (!driver) { holdHeading = phys.state.heading; ctl.throttle = null; if (!phys.engine.on) phys.engine.setLever(0); } return B; },
     get driven() { return !!driver; },
+    holdAt(at) { held = at ? { x: at.x, z: at.z } : null; return B; },   // the opening's hold (above): { x, z } or null
     drivenBy(fn) { return !!fn && driver === fn; },   // who holds the autopilot hook (Tessie's flee must not detach Cruise's)
     // Cruise's start (v1 builds a fresh boat at the mode's pose): the same objects, a fresh physics, the follow camera behind
     // her, the wake's trail cleared; the hands start fresh (the pilot on her heading)
@@ -565,7 +569,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const eng = phys.engine, fresh = craftOf(vessel).createPhysics({ x, z, heading: h, speed, vessel, ...kdParams });   // the knockdown's model too (it was dropped: Start again and a birthplace move sailed on the small-angle model, never knocked down)
       Object.assign(phys, fresh); phys.engine = Object.assign(eng, fresh.engine);
       ride.wake?.reset?.();
-      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; marinaE = 0; marinaHeld = null; marinaLast = null; marinaFree = false; marinaPrev = null; marinaVel[0] = 0; marinaVel[1] = 0; dockK = 0; dockHeld = false; wallUp = 0; B.pilotHolds = false;
+      camSlowReset(); speedCam.reset(); closeHold = false; marinaK = null; marinaE = 0; marinaHeld = null; marinaLast = null; marinaFree = false; marinaPrev = null; marinaVel[0] = 0; marinaVel[1] = 0; dockK = 0; dockHeld = false; wallUp = 0; B.pilotHolds = false; held = null;
       Object.assign(follow, new FollowCamera({ hull: sloopCameras(vessel).follow.hull, x, z, heading: h, pitchDeg: num(flags.campitch), dist: num(flags.camdist), pose: sailPose }));
       if (flags.camyaw != null && num(flags.camyaw) != null) { follow.yaw = h + num(flags.camyaw) * DEG; follow.chase = false; }   // ?camyaw= holds through a new start (a film's)
       // DRV-8: Setup's rows on ctl (auto-reef) survive the new start; a fresh let-fly (no sheet left flying) and a fresh carry
@@ -593,10 +597,9 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     // The settle runs the boat's clock `seconds` ahead of the waves' (the readback holds one moment of the sea), so she sails over a
     // frozen sea: its slopes' surge and its orbital current pushed one way for seconds, and on the big sea's back slopes she slid
     // astern (−1.7 m/s after 20 s, 2026-11-24). She settles on the wind and the helm alone and meets the moving sea at the first frame
-    // keepAt: she settles under way, then stands on the start's spot again (a shore start: her settled way on, along the shore, where a
-    // player first sees her, not `seconds` further along it)
-    settle(seconds, { keepAt = false } = {}) {
-      const n = Math.round(seconds * 60), x0 = phys.state.x, z0 = phys.state.z;
+    // A held start (B.holdAt: a shore start) settles under way on her spot, where a player first sees her
+    settle(seconds) {
+      const n = Math.round(seconds * 60);
       const helm = new Helm({ rudderMaxDeg: phys.P.rudder.maxDeg });
       const sea0 = envObj.sea, cur0 = envObj.currentAt;
       envObj.sea = null; envObj.currentAt = null;
@@ -607,7 +610,6 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
           pose = ride.step(null, phys.state, simT, DT);
         }
       } finally { envObj.sea = sea0; envObj.currentAt = cur0; }
-      if (keepAt) { phys.state.x = x0; phys.state.z = z0; pose = ride.step(null, phys.state, simT, 0); }
       holdHeading = heading0; hand.sheet = null;   // the hands start fresh: the crew's trim, the pilot on the start heading
       camSlowReset(pose);
       for (let i = 0; i < 120; i++) follow.update(1 / 60, camPose(pose, 1 / 60));

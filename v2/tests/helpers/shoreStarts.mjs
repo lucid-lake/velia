@@ -52,7 +52,7 @@ export function sail(id, windFrom, ms, { kind = 'real', seed = 1, assist = true,
   const g = attachGrounding({ flags: {} }, { phys: B.phys, ground: B.ground, groundTerrain: B.groundTerrain }, {});
   if (!assist) g.setAssist(false);
   B.assists.shoal = (dt, o) => g.update(dt, o);
-  const cam = stubCam(), O = createOpening({ B, cam }); O.set(pose);
+  const cam = stubCam(), O = createOpening({ B, cam }); O.set(pose); O.enter();   // the run from the entry (Set sail)
   let minDepth = Infinity, minMark = Infinity, endAt = null, endWhy = null, aground = false, assistS = 0;
   for (let i = 0; i < secs * 60; i++) {
     const t = i / 60, steer = steerAt != null && t >= steerAt && t < steerAt + 2 ? 1 : 0;
