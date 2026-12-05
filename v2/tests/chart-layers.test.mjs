@@ -80,6 +80,15 @@ test('a toggle turned off in Sail stays off through Tessie\'s lens and in storag
   assert.deepEqual(readSailorRows(m.storage), { depth: true, marks: true, wind: false, services: true });
 });
 
+test('a stored toggle state survives a reload: a new switch on the same storage reads it back', () => {
+  const m = mount();
+  m.button('services').click(); m.button('wind').click();
+  const again = mount({ storage: m.storage });
+  assert.equal(again.ux.sailor.services, true);
+  assert.equal(again.ux.sailor.wind, false);
+  assert.equal(again.ux.sailor.depth, true);
+});
+
 test('the chips and toggles come from the table: every layer shows in at least one lens, and a choice opens a card only where the table says', () => {
   for (const l of LAYERS) assert.ok(l.lenses.length > 0, l.id);
   const m = mount();

@@ -476,10 +476,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     document.documentElement.classList.add('lk-livechart-on');
     if (!document.getElementById('lk-livechart-host-css')) { const st = document.createElement('style'); st.id = 'lk-livechart-host-css';
       st.textContent = 'html.lk-livechart-on .lk-chart .big{display:none!important}.lk-livechart[hidden]{display:none}'; document.head.appendChild(st); }
-    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), import('./chart/mapUx.js'), import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, placesMod, modelMod]) => {
+    Promise.all([import('./chart/mapScreen.js'), import('../stage/areas.js'), import('../terrain/channel.js'), import('./chart/mapUx.js'), import('./chart/wakeStore.js'), import('../sim/racePlaces.js'), import('./chart/chartModel.js')]).then(([{ mountMapScreen }, { areaOf }, { CHANNEL }, uxMod, { createWakeStore }, placesMod, modelMod]) => {
       if (uxMod) {
         let ls = null; try { ls = globalThis.localStorage; } catch { /* blocked */ }
-        wakeStore = uxMod.createWakeStore({ storage: ls }); services.provide('mapWake', wakeStore);
+        wakeStore = createWakeStore({ storage: ls }); services.provide('mapWake', wakeStore);
       }
       const places = [
         { id: 'fannette', name: 'Fannette Island', x: 0, z: 0, line: 'The only island in Lake Tahoe. A stone tea house on its summit.' },
