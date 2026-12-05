@@ -99,9 +99,9 @@ const v3 = (a) => `vec3f(${a.map(f).join(', ')})`;
 export const CARD_CUT = 0.6;
 // T1: sunSide (the sun on the lit side, × 1.3), tips (the outer sprays' extra sun), skyFloor (the sky the crown's deepest sees)
 // 2026-12-02: the light through the needles less yellow, the lit side and tips quieter, the crown's inside darker (its own shade)
-// farNight: the far crowns' night lift (render/sky.js farTreeNight, NIGHT.farTree) × this on the needles: the 2026-12-02 needles
-// (about two thirds of the old green) took the far tree line at 21:36 from 13 to 5 green, near black again; this puts the
-// needles' night light back where fix/night-trees set it (a very dark green against the water and the sky: 2,13,19 on terrainShadow's
+// farNight: the far crowns' night lift (render/sky.js farTreeNight, NIGHT.farTree) × this on the needles: the darker needles
+// (about two thirds of the earlier green) need it to keep the far tree line at 21:36 off black; it puts the
+// needles' night light where NIGHT.farTree aims (a very dark green against the water and the sky: 2,13,19 on terrainShadow's
 // night box, still a silhouette at 0.53 of the sky's luma); stems and snags keep a quarter; dusk and day unchanged (× the night squared)
 export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8 });
 
