@@ -172,7 +172,9 @@ export function wholeLakeView({ w, h, insets = {}, size = 'menu', box = EXTENT.b
   const P = cover ? { x0: Math.min(box.x0, cover.x0), x1: Math.max(box.x1, cover.x1), z0: Math.min(box.z0, cover.z0), z1: Math.max(box.z1, cover.z1) } : box;
   const x = (lake.x0 + lake.x1) / 2, z = (lake.z0 + lake.z1) / 2;
   // the view (the free part plus the shift of the controls' share) lies inside the drawn ground on each side
-  const reach = Math.min((x - P.x0) / (fw / 2 + r / 2), (P.x1 - x) / (fw / 2 + r / 2), (z - P.z0) / (h / 2), (P.z1 - z) / (h / 2));
+  // (east and west only where the drawn cover is known; the range's widest already holds the cover's fill)
+  const ew = cover ? Math.min((x - P.x0) / (fw / 2 + r / 2), (P.x1 - x) / (fw / 2 + r / 2)) : Infinity;
+  const reach = Math.min(ew, (z - P.z0) / (h / 2), (P.z1 - z) / (h / 2));
   const mpp = clamp(Math.min(max, reach), min, max), c = centreFor(x, z, mpp, { left: l, right: r });
   return { center: { x: c.cx, z: c.cz }, mpp };
 }
