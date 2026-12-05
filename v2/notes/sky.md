@@ -645,7 +645,8 @@ moon's share); and AgX's tone curve lifts the shadows where ACES keeps them dark
 - the far tree line's night lift (fix/night-trees): with the world's sky light at the drawn sky's share (fix/snowline) the forest across
   the water read pure black at 21:36 (0,0,3); `NIGHT.farTree` (lift 0.16, ramped in over 150–450 m, × the night's level squared) lights the
   far crowns and canopy only (render/sky.js `farTreeNight`; stems a quarter), so the tree line reads a very dark green (1,13,14 against the sky's
-  9,22,43 and the water's 2,14,35); dusk, day and the near trees unchanged;
+  9,22,43 and the water's 2,14,35); dusk, day and the near trees unchanged; the 2026-12-02 darker needles took it back to 5 green, so the
+  needles take that lift × `TREE_LIGHT.farNight` 1.8 (render/forest.js; 2,13,19, luma 11.1 against the sky's 20.8);
 - the night deck toward v1's (feat/v2-night-clouds, owner 2026-11-18): the air between the eye and the deck takes the
   airglow at `NIGHT.cloudHaze` 0.08 (the drawn sky's share; the whole glow made the far deck glow blue over the clear sky),
   the moon's glow whole, the town domes at `NIGHT.cloudDomes` 0.3 at the cloud's own height (render/clouds.js `cloudHazeSky`;
