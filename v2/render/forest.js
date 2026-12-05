@@ -99,7 +99,11 @@ const v3 = (a) => `vec3f(${a.map(f).join(', ')})`;
 export const CARD_CUT = 0.6;
 // T1: sunSide (the sun on the lit side, × 1.3), tips (the outer sprays' extra sun), skyFloor (the sky the crown's deepest sees)
 // 2026-12-02: the light through the needles less yellow, the lit side and tips quieter, the crown's inside darker (its own shade)
-export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16 });
+// farNight: the far crowns' night lift (render/sky.js farTreeNight, NIGHT.farTree) × this on the needles: the darker needles
+// (about two thirds of the earlier green) need it to keep the far tree line at 21:36 off black; it puts the
+// needles' night light where NIGHT.farTree aims (a very dark green against the water and the sky: 2,13,19 on terrainShadow's
+// night box, still a silhouette at 0.53 of the sky's luma); stems and snags keep a quarter; dusk and day unchanged (× the night squared)
+export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8 });
 
 const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
@@ -619,7 +623,7 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   let tip = smoothstep(0.45, 0.85, B.y) * thin * select(1.0, 0.0, layer == 6u);
   let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2))
         + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
-        + (nightLand() + farTreeNight(wt) * (0.25 + 0.75 * thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
+        + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
   // the light through the needles: seen against the sun, a spray's fringe is a warm green
   let trans = alb * ${v3(TREE_LIGHT.trans)} * SUN * (thin * sh * saturate(-ndl) * (0.35 + 0.65 * back));
   // fix(v2) mountains: v1's trees step back with the ground (src/trees.js depthTint(lit, root, uFar)): richer and darker

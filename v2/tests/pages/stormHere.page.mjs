@@ -71,7 +71,9 @@ try {
     check(Math.hypot(g1.x - at0.x, g1.z - at0.z) < 200, `live: the Storm pick kept her in the bay (${at0.x.toFixed(0)}, ${at0.z.toFixed(0)} → ${g1.x.toFixed(0)}, ${g1.z.toFixed(0)})`);
     check(g1.inside && !g1.far, 'live: the map draws her where she is');
     await closeMap(page);
-    await page.evaluate(() => window.__velia.boat.sim.place({ x: 3000, z: -25000, headingDeg: 0, speed: 2 }));
+    // 0.8 km north of the paper's edge (ui/chart/ground.js EXTENT: z from -35,200 since feat(map) fd038fcd made the chart the
+    // whole lake; -25,000 is now off Tahoe City, on the paper, and drew her in the middle)
+    await page.evaluate(() => window.__velia.boat.sim.place({ x: 3000, z: -36000, headingDeg: 0, speed: 2 }));
     await page.waitForTimeout(800);
     await openMap(page);
     const g2 = await glyph();

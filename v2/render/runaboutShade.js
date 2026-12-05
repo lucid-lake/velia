@@ -87,7 +87,7 @@ fn rbSurf(sl: u32, lp: vec3f, oy: f32, wear: f32, own: f32) -> RbS {
     case ${S.line}u, ${S.pennant}u: {   // double-braid nylon: sun-greyed white (the pennant navy-flecked), the braid's twill, green slime toward the ball
       let braid = abs(fract((lp.x + lp.z) * 70.0 + lp.y * 70.0) - 0.5);
       r.alb = select(vec3f(0.66, 0.64, 0.58), vec3f(0.5, 0.5, 0.48), sl == ${S.pennant}u) * (0.82 + 0.3 * braid);
-      if (sl == ${S.pennant}u) { r.alb = mix(r.alb, vec3f(0.12, 0.13, 0.08), smoothstep(0.75, 0.45, lp.y) * 0.7); }
+      if (sl == ${S.pennant}u) { r.alb = mix(r.alb, vec3f(0.12, 0.13, 0.08), (1.0 - smoothstep(0.45, 0.75, lp.y)) * 0.7); }
       r.rough = 0.88; r.spK = 0.18;
     }
     case ${S.cowl}u: {   // the cowling's clear-coated paint (rbCowl: black, charcoal, a maker's white or grey), the wrap-round graphic band under
