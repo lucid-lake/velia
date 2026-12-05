@@ -30,3 +30,30 @@ export function nearDiff(actual, expected, { rel = 1e-8 } = {}) {
   };
   return walk(actual, expected, '$');
 }
+
+// A golden too big to keep number by number (a sweep of 224k points, a grid over time) keeps a few weighted sums of each
+// chunk instead: Σ|x| and Σ wᵢx for K fixed weight sets (w in [1, 2), from the index by integer hashing, so no Math call
+// and the same weights on every machine). sumsDiff compares them within rel × the chunk's Σ|x|: last-bit noise in a few
+// hundred numbers moves a sum by about 1e-16 of Σ|x|; one number moved by more than rel × Σ|x| moves it by that much.
+//   weightedSums(values, K = 4) → [Σ|x|, Σ w₁x, …]       sumsDiff(actual, expected, { rel = 1e-12 }) → null or why
+export function weightedSums(values, K = 4) {
+  const out = new Array(K + 1).fill(0);
+  for (let i = 0; i < values.length; i++) {
+    const x = values[i];
+    out[0] += Math.abs(x);
+    for (let k = 0; k < K; k++) out[k + 1] += (1 + (Math.imul(i + 1, 0x9e3779b1 + 2 * k) >>> 0) / 4294967296) * x;
+  }
+  return out;
+}
+export function sumsDiff(actual, expected, { rel = 1e-12 } = {}) {
+  if (actual.length !== expected.length) return `${actual.length} chunks vs ${expected.length}`;
+  for (let c = 0; c < expected.length; c++) {
+    const a = actual[c], e = expected[c], tol = rel * Math.max(1, Math.abs(e[0]));
+    if (a.length !== e.length) return `chunk ${c}: ${a.length} sums vs ${e.length}`;
+    for (let k = 0; k < e.length; k++) {
+      const d = Math.abs(a[k] - e[k]);
+      if (!(d <= tol)) return `chunk ${c} sum ${k}: ${a[k]} vs ${e[k]} (off by ${d}, allowed ${tol})`;
+    }
+  }
+  return null;
+}

@@ -3,6 +3,8 @@
 // mismatch names the field and the second. tests/fixtures/sim-*.json hold the rows main made before the shared stepper
 // and the Simulation (tools/sim-record.mjs writes them; tests/sim-determinism.test.mjs and tests/slow/ compare).
 import { createHash } from 'node:crypto';
+import { nearDiff } from '../../tools/near.mjs';
+import { NEAR_REL } from './math-bits.mjs';
 
 // position, heading, heel, speed, the helm and the sail state (sheets, sails' angles and fill, reef, furl, pro trim, engine)
 export const FIELDS = ['x', 'z', 'heading', 'heel', 'pitch', 'heave', 'u', 'v', 'yawRate', 'sog', 'cog', 'rudderAngle',
@@ -46,4 +48,13 @@ export function firstDiff(got, want) {
     }
   }
   return null;
+}
+
+// the cross-machine compare (tests/helpers/math-bits.mjs): the tick count and every 10 s mark's numbers within NEAR_REL
+export function marksDiff(got, want) {
+  if (got.ticks !== want.ticks) return `ticks ${got.ticks} != ${want.ticks}`;
+  const d = nearDiff(got.marks, want.marks, { rel: NEAR_REL });
+  if (!d) return null;
+  const m = /^\$\[(\d+)\]\[(\d+)\]/.exec(d);
+  return m && +m[2] >= 2 ? `at ${want.marks[+m[1]][0] / 60} s, ${FIELDS[+m[2] - 2]}: ${d}` : d;
 }
