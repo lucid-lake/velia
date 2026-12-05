@@ -137,7 +137,7 @@ try {
   // ---------------- Sail left her at anchor, then the card's Cruise: she sails from Cruise's start at v1's pace within 30 s ----------------
   // (BACKLOG-v2 #58: place() called a seamanship reset that did not exist; the old tackle flung her km off and held her there)
   {
-    const { page, errors } = await open('mode=sail&once=0&seed=1&kayaks=0&attract=0&start=1200,-1050&heading=251', { person: true });
+    const { page, errors } = await open('mode=sail&once=0&seed=1&kayaks=0&attract=0&start=1200,-1050&heading=251&windspeed=3&winddir=170', { person: true });
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front && window.__velia.m4.ui, null, { timeout: 240000 });
     await page.waitForFunction(() => window.__velia._stats().terrain.streamed, null, { timeout: 240000 });
     // the boat stopped in Sail, the sails down, the anchor let go until it holds
