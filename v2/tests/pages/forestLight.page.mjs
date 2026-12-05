@@ -1,7 +1,11 @@
 // T1: the forest cards are not one flat green. On a pinned headless frame of the near shore (the owner's
 // complaint pose, 13:00), the cards' own pixels (the frame with the cards drawn against the same frame without them:
 // __velia.setForestDraw) must show a sun side and a shade side: their luminance spread (p90 / p10) is wide, the lit
-// crowns' brightest tenth well above the median, and the trees differ in hue (the per-tree hue: the spread of g / (r + b)).
+// crowns' brightest tenth well above the median, and no lime: the lit needles' greenest tenth (g / (r + b)) stays under
+// the 2026-12-02 lime-green look's (feat(forest) 1b49b6f0: darker, greyer needles, a per-tree hue of 4 % that never leans
+// yellow-green, less yellow through the needles). That look also ends the old "hue spread over 0.55" read: its 1.02 was the
+// lime highlights (p90 1.52); the new look reads 0.49 with or without the per-tree hue and with one needle colour for
+// every species (0.51), so a hue spread here measures the light, not the trees.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/forestLight.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -38,7 +42,7 @@ try {
   const spread = q(lum, 0.9) / Math.max(1, q(lum, 0.1));
   check(spread > 5.0, `a sun side and a shade side: card luminance p90 / p10 = ${spread.toFixed(2)} (> 5.0; p10 ${q(lum, 0.1).toFixed(0)}, p50 ${q(lum, 0.5).toFixed(0)}, p90 ${q(lum, 0.9).toFixed(0)})`);
   check(q(lum, 0.9) - q(lum, 0.5) > 25, `lit crowns stand out: p90 − p50 = ${(q(lum, 0.9) - q(lum, 0.5)).toFixed(0)} (> 25)`);
-  check(q(hue, 0.9) - q(hue, 0.1) > 0.55, `not one green: the hue (g / (r + b)) spans ${(q(hue, 0.9) - q(hue, 0.1)).toFixed(2)} p10–p90 (> 0.55; one tint per species read 0.49 before T1)`);
+  check(q(hue, 0.9) < 1.25, `no lime: the needles' greenest tenth g / (r + b) = ${q(hue, 0.9).toFixed(2)} p90 (< 1.25; the lime-green look before 2026-12-02 read 1.52, p10–p90 ${(q(hue, 0.1)).toFixed(2)}–${q(hue, 0.9).toFixed(2)})`);
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
