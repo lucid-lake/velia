@@ -213,19 +213,22 @@ test('the look scales with what is near, not with the lake: the same cells and t
   assert.ok(rows[2].us < 2 * rows[0].us + 20 && rows[2].usNear < 2 * rows[0].usNear + 5, `flat: ${rows.map((r) => `${r.us}/${r.usNear}`).join(' · ')} µs`);
 });
 
-test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist, and the seamanship\'s frame allocates nothing', () => {
+test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist, and the seamanship\'s frame allocates nothing', (t) => {
   // a fresh module graph is not needed: the seamanship never makes a crew before a press (the module may be loaded by another test)
   const camp = createMarkBodies(resolveMoorings(json('../sim/moorings.json'))).bodies.map((b) => ({ ...b, x: b.x - 290, z: b.z + 520 }));
   const { B, sea, run } = boat({ x: 0, z: 0, heading: 90, speed: 3, world: { balls: createBallRegistry().lay(camp), hulls: () => [] }, depth: () => 8 });
   run(60);
   assert.equal(sea.crew, null, 'no crew made'); assert.equal(sea.moorAssist, null, 'no assist');
+  assert.ok(B.state.sog > 1);
+  // the allocation count is V8's running total (v8.getHeapStatistics().total_allocated_bytes, Node 25+); a runtime without
+  // it skips the count by name rather than pass on NaN
+  if (typeof v8.getHeapStatistics().total_allocated_bytes !== 'number') { t.skip(`no v8 total_allocated_bytes on Node ${process.versions.node}: the allocation count needs Node 25+`); return; }
   const per = (f, n = 200000) => { for (let i = 0; i < 20000; i++) f(); const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) f(); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };
   let x = 0;
   const base = per(() => { x += 1; });   // the counter's own floor
   const pre = per(() => sea.pre(1 / 60));
   console.log(`# sea.pre while sailing past a mooring field: ${(pre - base).toFixed(2)} B a frame over the floor (${base.toFixed(2)})`);
   assert.ok(pre - base < 4, `allocates nothing: ${(pre - base).toFixed(2)} B a frame`);
-  assert.ok(B.state.sog > 1);
 });
 
 test('one owner of the helm: ANCHOR mid-moor stops the moor assist and the anchor stop alone drives her; MOOR is refused while she stops for the anchor', async () => {
