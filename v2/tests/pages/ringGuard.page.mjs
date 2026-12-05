@@ -5,7 +5,7 @@
 //   - a press that starts up to 28 px outside each ring's drawn outer edge (and on the strip under the notch) moves that ring, and the
 //     canvas never sees the finger (no pointerdown on it, the camera not moved)
 //   - a ring drag that slides off the ring, out over the water, keeps the ring until the finger lifts; the camera never moves
-//   - a tap 20 px past the sheet ring's top half nudges the sheet in 2°
+//   - a tap 20 px past the sheet ring's top half eases the sheet 2° (down pulls in, up eases)
 //   - a drag on the open water still turns the view; a second and third finger pinching the water never stop an active steer drag
 //   - the corner quarters and "⋯" still tap (Auto; a tap in the screen's very corner is Auto's; ⋯ opens the drawer)
 // --shots <dir>: a still with the zones overlaid (debug) per screen; --clip <dir>: a short clip with touch dots at 844 × 390.
@@ -110,16 +110,16 @@ try {
     // the strip between the screen's edge and the steer ring (the notch side): a press there steers too
     { const s0 = await F(); const y0 = L.pl.y - L.steer.r, up = await drag(line(Math.max(2, L.pl.x - 30), y0, Math.max(2, L.pl.x - 30) + 30, y0 - 50, 10), 900); const s1 = await F(); await up(); const s2 = await F();
       check(s1.helm !== null && camStill(s0, s2), `${name}: a press on the edge strip beside the steer ring takes the ring (helm ${s1.helm?.toFixed(2)}), never the camera`); }
-    // the sheet ring, pressed outside its drawn edge: a drag up pulls in, down eases
+    // the sheet ring, pressed outside its drawn edge: a drag down pulls in, up eases (the sheet ring: down pulls in, as a sailor hauls)
     for (const [a, out] of [[20, Math.min(28, outR)], [50, Math.min(20, outR)]]) {
       const s0 = await F();
       let up = await drag(arc(L.pr, L.main.r1 + out, a, a + 25), 300); const s1 = await F(); await up();
       up = await drag(arc(L.pr, L.main.r1 + out, a + 25, a - 5), 300); const s2 = await F(); await up(); const s3 = await F();
-      check(s1.sheet < s0.sheet - 8 && s2.sheet > s1.sheet + 8 && camStill(s0, s3), `${name}: ${out.toFixed(0)} px outside the sheet ring at ${a}°, up pulls in and down eases (${s0.sheet.toFixed(1)}° → ${s1.sheet.toFixed(1)}° → ${s2.sheet.toFixed(1)}°), the camera untouched (canvas presses ${s3.downs - s0.downs})`);
+      check(s1.sheet > s0.sheet + 8 && s2.sheet < s1.sheet - 8 && camStill(s0, s3), `${name}: ${out.toFixed(0)} px outside the sheet ring at ${a}°, up eases and down pulls in (${s0.sheet.toFixed(1)}° → ${s1.sheet.toFixed(1)}° → ${s2.sheet.toFixed(1)}°), the camera untouched (canvas presses ${s3.downs - s0.downs})`);
     }
-    // a tap 20 px past the sheet ring's top half nudges in 2°
+    // a tap 20 px past the sheet ring's top half nudges out 2° (the top eases)
     { const n0 = await F(); await tap(ptAt(L.pr, L.main.a1 - 12, L.main.r1 + Math.min(20, outR))); const n1 = await F();
-      check(Math.abs(n0.sheet - n1.sheet - 2) < 0.6 && camStill(n0, n1), `${name}: a tap just past the sheet ring's top half nudges in 2° (${n0.sheet.toFixed(1)} → ${n1.sheet.toFixed(1)}), no camera`); }
+      check(Math.abs(n1.sheet - n0.sheet - 2) < 0.6 && camStill(n0, n1), `${name}: a tap just past the sheet ring's top half eases 2° (${n0.sheet.toFixed(1)} → ${n1.sheet.toFixed(1)}), no camera`); }
     // a steer drag that slides off the ring, out over the water, keeps the ring until the finger lifts
     {
       await page.evaluate(() => window.__velia.boat.sim.setPilot(false));
@@ -136,7 +136,7 @@ try {
       check(s2.helm === null, `${name}: the lift ends it`);
       const m0 = await F();
       const up2 = await drag([...arc(L.pr, L.main.r, 30, 40, 3), ...line(ptAt(L.pr, 40, L.main.r)[0], ptAt(L.pr, 40, L.main.r)[1], L.w * 0.75, L.h * 0.12, 14)], 300); const m1 = await F(); await up2(); const m2 = await F();
-      check(m1.sheet < m0.sheet - 5 && camStill(m0, m2), `${name}: a sheet drag that leaves the ring keeps trimming (${m0.sheet.toFixed(1)}° → ${m1.sheet.toFixed(1)}°), no camera`);
+      check(m1.sheet > m0.sheet + 5 && camStill(m0, m2), `${name}: a sheet drag that leaves the ring keeps easing (${m0.sheet.toFixed(1)}° → ${m1.sheet.toFixed(1)}°), no camera`);
     }
     // a second and third finger pinching the water never take an active steer drag
     {

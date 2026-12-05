@@ -32,6 +32,8 @@ async function open(opt, query = '?mode=sail&hour=15&seed=1&attract=0&chartgroun
   await page.goto(`${BASE}/${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui && window.__velia.m4.front?.birthplaceCard && window.__velia.m4.ui.services.get('mapScreen'), null, { timeout: 240000 });
   await page.waitForFunction(() => document.getElementById('lk-load').dataset.build !== 'wait', null, { timeout: 240000 });
+  // the home card fades in after the first-paint wash (about 5 s on a cold page); a tap on it before that makes the page scroll to the button
+  await page.waitForFunction(() => { const c = document.querySelector('#lk-load .lk-card'); return !!c && +getComputedStyle(c).opacity >= 0.99; }, null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   return { ctx, page, errors };
 }
