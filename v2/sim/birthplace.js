@@ -182,10 +182,9 @@ export function resolveStart({ flags = {}, settings = null, waters, seed = 1 } =
 //   bp.chosen              the saved pick: an id (an old 'random' reads as the first row)
 //   bp.pick(id)            remember it (settings 'birthplace'; the next load starts there): → the row, or null for an unknown id
 //   bp.pose(id)            the pose from that row now (the live wind)
-//   bp.moveTo(id, { instant, silent }) the move under the time pick's veil (0.35 s out, 0.05 s held, 0.45 s in; reduced motion or no veil:
+//   bp.moveTo(id, { instant }) the move under the time pick's veil (0.35 s out, 0.05 s held, 0.45 s in; reduced motion or no veil:
 //                          at once): → a promise of { ok, id, pose } or { ok: false, why } ('race', 'knockdown', 'moving', 'unknown')
-//   bp.on('moved' | 'pick', fn) → off()   moved: { id, name, pose, from, silent }; pick: { id, pick } (silent: moveTo's { silent },
-//                          the page's own re-place of the start, not the player's move: no logbook line)
+//   bp.on('moved' | 'pick', fn) → off()   moved: { id, name, pose, from }; pick: { id, pick }
 //   bp.step(dt)            each real frame (the veil's timing), before the frame draws
 //   bp.moving              a move's veil is under way
 // windAt(x, z) → the true wind's FROM degrees there now; depthAt(x, z) → m; showAt(x, z) → the show's facing or null (outside its
@@ -203,7 +202,7 @@ export function createBirthplaces({ waters, settings = null, seed = 1, current =
     const pose = poseOf(m.row), from = cur;
     place(pose);
     cur = m.row.id;
-    emit('moved', { id: m.row.id, name: m.row.name, pose, from, ...(m.silent ? { silent: true } : {}) });
+    emit('moved', { id: m.row.id, name: m.row.name, pose, from });
     m.resolve({ ok: true, id: m.row.id, pose });
   }
   const self = {
@@ -218,7 +217,7 @@ export function createBirthplaces({ waters, settings = null, seed = 1, current =
       return rows().find((r) => r.id === id);
     },
     pose(id) { const r = rows().find((x) => x.id === id); return r ? poseOf(r) : null; },
-    moveTo(id, { instant = false, silent = false } = {}) {   // instant: no veil (the first card: the world is under the loading shell, nobody sees the move)
+    moveTo(id, { instant = false } = {}) {   // instant: no veil (the first card: the world is under the loading shell, nobody sees the move)
       if (move) return Promise.resolve({ ok: false, why: 'moving' });
       const why = canMove();
       if (why) return Promise.resolve({ ok: false, why });
@@ -226,7 +225,7 @@ export function createBirthplaces({ waters, settings = null, seed = 1, current =
       if (!row) return Promise.resolve({ ok: false, why: 'unknown' });
       settings?.set?.('birthplace', id);   // the last pick is remembered
       return new Promise((resolve) => {
-        const m = { row, resolve, phase: 'out', s: 0, silent };
+        const m = { row, resolve, phase: 'out', s: 0 };
         if (instant || !veil || !hasVeil() || reduced()) { land(m); return; }
         move = m; veil(1, BIRTH.veil.outS);
       });
