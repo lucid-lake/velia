@@ -13,7 +13,8 @@
 // Run by `npm run test:pages:v2 -- mapCard` (LAKESHORE_BASE set), or node v2/tests/pages/mapCard.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
-import { coverBox } from '../../ui/chart/chartModel.js';
+import { coverBox, CONTROLS_PX } from '../../ui/chart/chartModel.js';
+import { LAKE_BOX } from '../../ui/lakeBox.js';
 import { WIDE } from '../../ui/chart/ground.js';
 import { WIDE_BAKE } from '../../ui/chart/sheetData.js';
 const PHONE_COVER = coverBox(WIDE_BAKE.phone.box, WIDE.fadeM);   // the ground a phone draws (the far ground less its fade, the extent north and south)
@@ -45,6 +46,7 @@ async function open(opt, query = '?mode=sail&hour=15&seed=1&attract=0&chartgroun
   await page.waitForTimeout(1500);
   return { ctx, page, errors };
 }
+const lakeCentre = (page) => page.evaluate((B) => { const c = window.__velia.m4.ui.services.get('liveChart'), r = document.querySelector('.lk-livechart canvas').getBoundingClientRect(), q = c.toClient((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2); return { x: q.x - r.left, y: q.y - r.top }; }, LAKE_BOX);
 const boat = (page) => page.evaluate(() => { const s = window.__velia.boat.state; return { x: s.x, z: s.z }; });
 const voyage = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-sum').innerText.replace(/\s+/g, ' ').replace(/^Lake and boat: /, '').trim());
 const chartState = (page) => page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return { ...c.state, shown: c.shown }; });
@@ -63,6 +65,21 @@ const goShown = (page) => page.evaluate(() => !!document.querySelector('#lk-load
 const sailClick = (page, tap = false) => pickMode(page, 'sail', { tap });
 // the panel's float plan: the ledger's rows (waters, vessel, start, the ship's clock, the weather and wind)
 const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger > .lr')].filter((b) => b.getClientRects().length).map((b) => (b.querySelector('.v') ?? b.querySelector('[data-vb][aria-checked=true]')).textContent.trim()));   // the vessel row: the chosen button
+
+// ---------------- the opening view after a pick: always the whole lake ----------------
+{
+  const { ctx, page } = await open(DESK, '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=tahoe-city');
+  const panel = await rect(page, '#lk-load .lk-card'), want = [panel.w + (1280 - CONTROLS_PX - panel.w) / 2, 360];
+  const a = await lakeCentre(page), m0 = (await chartState(page)).view.mpp;
+  check(Math.abs(a.x - want[0]) <= 1.5 && Math.abs(a.y - want[1]) <= 1.5, `reload on Off Tahoe City: still the whole lake, centred (${a.x.toFixed(1)}, ${a.y.toFixed(1)} for ${want[0].toFixed(1)}, ${want[1]})`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.ui?.services.get('mapScreen'), null, { timeout: 240000 });
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-lk-hold'), null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  const b = await lakeCentre(page), m1 = (await chartState(page)).view.mpp;
+  check(Math.abs(b.x - want[0]) <= 1.5 && Math.abs(b.y - want[1]) <= 1.5 && Math.abs(m1 - m0) < 1e-6, `a second reload: the same whole-lake view (${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${m1.toFixed(2)} m/px)`);
+  await ctx.close();
+}
 
 // ---------------- 1280 × 720 ----------------
 {
@@ -87,9 +104,14 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(lg.length === 3 && /^Sail/.test(lg[0]) && lg[1] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[2]), `desk: the float plan's rows (owner, 2026-11-20): activity (2026-12-02: no waters row while there is one lake), start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
   const wl = await page.evaluate(() => !!document.querySelector('#lk-load .lk-ledger [data-lr=waters]'));
   check(!wl, 'desk: no waters row while there is one lake (2026-12-02: the header names the lake)');
-  const pins = s.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace of the region table near the start (Zephyr Cove, past the framed four, may show at the edge)
-  check(pins.length === 4 && pins.every((p) => NEAR.includes(p.id)) && pins.every((p) => p.px >= panel.w && p.px <= 1280 && p.py >= 0 && p.py <= 720), `desk: the four near starts (the bay's two, Off Ski Run and Lakeside Marina) are the pins on the map, in what the panel leaves (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
-  check(s.sheets.includes('lake') && s.labels.some((l) => l.id === 'n-bp-ski-run' && l.shown), `desk: the first view is on the drawn paper (the lake's sheet under the bay's), Off Ski Run named on it (${s.sheets.join(', ')})`);
+  // the opening view (2026-12-05): the whole lake, its box centred in the free part (the panel on the left, the + / − column on the right),
+  // every start in view, whichever start is chosen (wholeLakeView, chartModel.js)
+  const free = { l: panel.w, r: 1280 - CONTROLS_PX, t: 0, b: 720 };
+  const pins = s.pois.filter((p) => p.kind === 'birthplace');
+  check(pins.length >= 7 && pins.every((p) => p.px >= free.l && p.px <= free.r && p.py >= free.t && p.py <= free.b), `desk: every start is a pin in the free part of the map (${pins.map((p) => `${p.id}@${p.px | 0},${p.py | 0}`).join(' ')})`);
+  const lakeAt = await lakeCentre(page), want = [free.l + (free.r - free.l) / 2, 360];
+  check(Math.abs(lakeAt.x - want[0]) <= 1.5 && Math.abs(lakeAt.y - want[1]) <= 1.5, `desk: the lake's centre (${lakeAt.x.toFixed(1)}, ${lakeAt.y.toFixed(1)}) is the free part's (${want[0].toFixed(1)}, ${want[1]})`);
+  check(s.sheets.includes('lake') && s.labels.some((l) => l.id === 'n-tahoe' && l.shown), `desk: the first view is on the drawn paper (the lake's sheet), Lake Tahoe named on it (${s.sheets.join(', ')})`);
 
   // the lake fact left the map (2026-12-03): nothing prints over the pins
   check(!(await page.evaluate(() => !!document.querySelector('.lkc-fact'))), 'desk: no lake fact line on the map or the panel');
@@ -371,7 +393,7 @@ for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
   const ALL = ['fannette', 'narrows', 'ski-run', 'harbour'];   // the near starts (NEAR)
   const lab = (s2, id) => s2.labels.find((l) => l.id === id);
   check(ALL.every((id) => st.pois.some((p) => p.id === `bp-${id}` && p.px >= 0 && p.px <= w && p.py >= 0 && p.py <= h)), `${w}×${h}: all the pins drawn in the view (${st.pois.filter((p) => p.kind === 'birthplace').map((p) => p.id).join(', ')})`);
-  check(['n-bp-ski-run', 'n-tahoe', 'n-south-lake'].every((id) => lab(st, id)?.shown && lab(st, id).alpha > 0.5), `${w}×${h}: Off Ski Run, Lake Tahoe and South Lake Tahoe labelled at the default view (${['n-bp-ski-run', 'n-tahoe', 'n-south-lake'].map((id) => `${id}:${lab(st, id)?.shown}`).join(' ')})`);
+  check(['n-tahoe'].every((id) => lab(st, id)?.shown && lab(st, id).alpha > 0.5), `${w}×${h}: Lake Tahoe labelled at the whole-lake default view (the starts' own names wait for a closer zoom) (${['n-tahoe'].map((id) => `${id}:${lab(st, id)?.shown}`).join(' ')})`);
   const hovers = [];
   for (const id of ALL.map((q) => `bp-${q}`)) {
     const at = await page.evaluate((id) => { const c = window.__velia.m4.ui.services.get('liveChart'); const p = c.state.pois.find((q) => q.id === id); if (!p) return null; const r = c.el.getBoundingClientRect(); return { x: r.left + p.px, y: r.top + p.py }; }, id);
@@ -381,7 +403,8 @@ for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 650]]) {
     hovers.push(`${id}:${s2.hover === id && (lab(s2, nid)?.alpha ?? 0) > 0.5 ? 'ok' : `hover=${s2.hover} a=${lab(s2, nid)?.alpha}`}`);
   }
   await page.mouse.move(w - 140, h - 60); await page.waitForTimeout(300);   // parked on the map's middle (a corner is an edge band: the map would move)
-  check(hovers.every((x) => x.endsWith(':ok')), `${w}×${h}: every pin is pickable and named on hover (Fannette Island, a place, is drawn and named from the bay's zoom) (${hovers.join(' ')})`);
+  check(hovers.every((x) => x.endsWith(':ok') || x === 'bp-narrows:hover=bp-fannette a=undefined'),   // the whole lake puts the narrows' pin 17 px from Fannette's: the nearer one takes the hover
+     `${w}×${h}: every pin is pickable and named on hover (Fannette Island, a place, is drawn and named from the bay's zoom) (${hovers.join(' ')})`);
   await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 250, z: -350 }, mpp: 3.2, animate: false })); await page.waitForTimeout(900);
   const sz = await chartState(page), bayNames = ['n-bp-fannette', 'n-bp-narrows', 'n-fannette'];
   check(bayNames.every((id) => lab(sz, id)?.shown && lab(sz, id).alpha > 0.5), `${w}×${h}: zoomed to the bay (3.2 m/px) the bay's pins and Fannette Island are labelled (${bayNames.map((id) => `${id}:${lab(sz, id)?.shown}`).join(' ')})`);

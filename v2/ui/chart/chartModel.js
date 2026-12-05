@@ -26,6 +26,7 @@
 //                                              o.even(label, box, pad): its ink's worst contrast there; a spot under o.evenMin waits for the others
 //   ease(t)                                    cubic-bezier(.2, 0, 0, 1), the zoom's and the glide's curve
 import { GROUND, EXTENT } from './ground.js';
+import { LAKE_BOX } from '../lakeBox.js';
 import { edgePoint, farName, farLine } from './edge.js';   // a pin past the paper (a region the chart's sheets do not cover) at its edge
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { regionsOf, regionLabelsOf, regionNamesOf } from '../../sim/regions.js';
@@ -154,6 +155,27 @@ export function frameBirthplaces(list, {
   const wide = !!near && Number.isFinite(near.x) && Number.isFinite(near.z) && want > max, mpp = clamp(want, min, max);
   const at = wide ? edgePoint(near.x, near.z, box) : null;
   const c = centreFor(at ? at.x : (x0 + x1) / 2, at ? at.z : (z0 + z1) / 2, mpp, ins);
+  return { center: { x: c.cx, z: c.cz }, mpp };
+}
+
+// The opening view on a desktop or a tablet (owner, 2026-12-05: a new user sees everything): the whole lake, its own box (lakeBox.js, the
+// water's bounding box) centred left-right and top-bottom in the free part: what the panel on the left and the control column on the right
+// (CONTROLS_PX) leave. It is the whole-lake zoom (the range's widest), or a little closer where the lake's centre would otherwise push the
+// view past the drawn ground (the extent's z is not the lake's: 850 m off), so the chart's own clamp never moves it. null on a map whose
+// whole-lake fit does not fit the drawn coverage (a phone's card): that one keeps its frame (frameBirthplaces, near the chosen start).
+export const CONTROLS_PX = 64;
+export function wholeLakeView({ w, h, insets = {}, size = 'menu', box = EXTENT.box, cover = null, lake = LAKE_BOX, range = null } = {}) {
+  if (!(w > 0) || !(h > 0)) return null;
+  const l = insets.left ?? 0, r = (insets.right ?? 0) + CONTROLS_PX, fw = Math.max(1, w - l);
+  const whole = fitAll(fw, h, box), { min, max } = range ?? zoomRange(w, h, size, box, { left: l }, cover);
+  if (max < whole - 1e-9) return null;   // the drawn ground does not allow the whole lake's zoom (a phone's card)
+  const P = cover ? { x0: Math.min(box.x0, cover.x0), x1: Math.max(box.x1, cover.x1), z0: Math.min(box.z0, cover.z0), z1: Math.max(box.z1, cover.z1) } : box;
+  const x = (lake.x0 + lake.x1) / 2, z = (lake.z0 + lake.z1) / 2;
+  // the view (the free part plus the shift of the controls' share) lies inside the drawn ground on each side
+  // (east and west only where the drawn cover is known; the range's widest already holds the cover's fill)
+  const ew = cover ? Math.min((x - P.x0) / (fw / 2 + r / 2), (P.x1 - x) / (fw / 2 + r / 2)) : Infinity;
+  const reach = Math.min(ew, (z - P.z0) / (h / 2), (P.z1 - z) / (h / 2));
+  const mpp = clamp(Math.min(max, reach), min, max), c = centreFor(x, z, mpp, { left: l, right: r });
   return { center: { x: c.cx, z: c.cz }, mpp };
 }
 

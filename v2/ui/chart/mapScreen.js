@@ -18,7 +18,7 @@
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, chartActions, CHART_TIMING } from './liveChart.js';
-import { centreFor, frameBirthplaces } from './chartModel.js';
+import { centreFor, frameBirthplaces, wholeLakeView } from './chartModel.js';
 import { mountPanelPlan, DEEP_M } from './panelPlan.js';
 import { LENSES, lensOf, lensStarts } from './chartLenses.js';   // the activity's lens: picking one glides the chart to its frame
 
@@ -103,12 +103,17 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
     const cur = all.find((r) => r.id === bp()?.current) ?? all.find((r) => r.id === bp()?.chosen) ?? null;
     return frameBirthplaces(list, { w, h, insets: insets(), size, card: box, near: cur, nearM: L?.nearM, range: chart.range() });
   }
+  // the opening view: the whole lake centred in the free part (desktop and tablet), never on the chosen start; a phone's card keeps fitPins
+  function openView() {
+    const { w, h, size } = chart.state, v = box ? null : wholeLakeView({ w, h, insets: insets(), size, range: chart.range() });
+    return v ?? fitPins();
+  }
   function toEntrance() {
     entrance = true;
     chart.setMode('entrance'); chart.setSize(box ? 'card' : 'menu'); chart.setGlass(1);
     { const b = plan?.boat ?? 'halcyon', L = box ? LENSES.sail : lensOf(b); lensId = L.id; chart.setLens(L); }
     syncInsets(); host.hidden = false; chart.show(true); fact?.show(true);
-    const v = fitPins(); if (v) chart.setView({ ...v, animate: false });
+    const v = openView(); if (v) chart.setView({ ...v, animate: false });
     lake(false);
   }
   let lastMpp = box ? MENU_MPP_BOX : MENU_MPP;

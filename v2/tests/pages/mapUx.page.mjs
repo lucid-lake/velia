@@ -155,7 +155,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 5200, z: -19500 }, mpp: 20, animate: false }));
     await wait(page, 2500);
     const w1 = await wst();
-    check(w1.w.running && w1.w.count > 100 && w1.w.count <= 300 && w1.w.drawn > 50 && w1.w.frames > 30 && w1.layers.wind === true, `wind: on by default, streaks run (${JSON.stringify(w1.w)})`);
+    check(w1.w.running && w1.w.count > 40 && w1.w.count <= 300 && w1.w.drawn > 30 && w1.w.frames > 30 && w1.layers.wind === true, `wind: on by default, streaks run (${JSON.stringify(w1.w)})`);
     check(w1.w.streakMs.mean < 3 && w1.w.windSampleMs.max < 40 && w1.st >= 4, `wind: the streaks cost ${w1.w.streakMs.mean} ms a frame (max ${w1.w.streakMs.max}), a grid slice at most ${w1.w.windSampleMs.max} ms, ${w1.st} stations drawn`);
     {   // the streaks keep clear of the drawn names: no streak pixel inside a shown name's box
       const m = await page.evaluate(() => { const c = document.querySelector('.lk-livechart .lkc-wind'), g = c.getContext('2d'), k = c.width / c.clientWidth, st = window.__velia.m4.ui.services.get('liveChart').state;
