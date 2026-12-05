@@ -91,22 +91,28 @@ test('the beginner\'s tack carry: a tack let go mid-turn is carried through, Pro
   assert.ok(twaEnd < 0, `carried through onto the new tack (heading ${(twaEnd / DEG).toFixed(1)}°)`);
 });
 
-test('the let-fly hand-off: the main eased to its stop, the jib let fly and both ground back, Pro on or off the same hand-off', () => {
+test('the let-fly hand-off: dragged past the stops, let fly, ground back and drawing again, Pro on or off the same hand-off', () => {
   const make = () => ({ B: createBoatSim({ water: waterFor(() => 0), wind: steady(12, 0), start: { x: 0, z: 0, headingDeg: 60, speed: 3 }, flags: { hand: '1' } }) });
   const fly = (side) => ({ main: side === 'main', jib: side === 'jib' });
+  const at = (t, s) => Math.round(t / DT) === Math.round(s / DT);
   const inputs = (t) => {
-    const f = Math.round(t / DT);
     if (t >= 3 && t < 8) return { station: { main: -0.03 } };   // the main's winch dragged out, on past its stop
-    if (f === Math.round(10 / DT)) return { station: { fly: fly('jib') } };   // the jib let fly, the main in
-    if (f === Math.round(25 / DT)) return { station: { fly: fly('main') } };
-    if (f === Math.round(35 / DT)) return { station: { fly: fly('jib') } };
-    if (f === Math.round(45 / DT)) return { station: { fly: fly('main') } };
+    if (t >= 8 && t < 8.3) return { pull: 1 };   // the main sheeted in off its stop: eased, a setting of the player's own
+    if (at(t, 10)) return { station: { fly: fly('jib') } };   // the jib let fly with the main in: the crew keeps the main trimmed
+    if (at(t, 12)) return { station: { fly: fly('main') } };
+    if (at(t, 20)) return { station: { fly: fly('jib') } };   // a click on the free jib: ground back, then the crew takes it once it draws
+    if (at(t, 24)) return { station: { fly: fly('main') } };   // a click on the free main: ground back
+    if (t >= 30 && t < 31.5) return { station: { jib: -0.03 } };   // the jib's winch dragged out, on past its stop (the jib is the hand's now)
+    if (at(t, 33)) return { station: { fly: fly('jib') } };   // let fly from its stop (the setting it flew from)
+    if (at(t, 42)) return { station: { fly: fly('jib') } };   // ground back: in from the stop to the crew's match, until it draws
     if (t >= 50 && t < 52) return { pull: 1 };
     return {};
   };
   const off = proChangesNothing(make, inputs, 'let fly');
   assert.ok(off.some((r) => r[19] === true), 'the jib flew');
   assert.ok(off.some((r) => r[18] === true), 'the main flew');
+  const jibAt = (s) => off[Math.round(s / DT)][9];
+  assert.ok(jibAt(45) < jibAt(42.05) - 0.05, `the owned jib ground back in (${jibAt(42.05).toFixed(3)} → ${jibAt(45).toFixed(3)} rad)`);
 });
 
 test('Sail\'s wind shifts: Pro on or off the same profile blows (the player\'s experience picks it)', () => {

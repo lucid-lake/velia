@@ -309,9 +309,10 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     if (fr?.sheet != null) ctl.sheet = fr.sheet;   // FREE: the main eased right out (the player's or the crew's sheet back after it)
     fly.after(dt, io(), inp);
     // once the jib is the hand's, its sheet stays where the hand left it: the crew's match (src/sim/boat.js jibMatch) moves with the
-    // main's W/S, so the jib's own trim takes that out each tick; R/F (or its winch) set a new place; a let fly lets it go
+    // main's W/S, so the jib's own trim takes that out each tick; R/F (or its winch) set a new place; a let fly lets it go, and
+    // the winch grinding a freed jib back in (fly.grind.jib) moves the place with it
     if (owned.jib && !ctl.jibFree && !gkHead && s.jibMatch != null) {   // the gennaker flying: the jib is rolled away, R/F are its sheet's
-      if (station.jib || jibDir || jibAbs == null) jibAbs = s.jibMatch + (ctl.jibTrim ?? 0);
+      if (station.jib || jibDir || jibAbs == null || fly.grind.jib) jibAbs = s.jibMatch + (ctl.jibTrim ?? 0);
       else ctl.jibTrim = Math.max(jr0.lower, Math.min(jr0.upper, jibAbs - s.jibMatch));
     } else jibAbs = null;
     if (tr) {
