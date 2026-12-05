@@ -34,7 +34,7 @@
     "@takram/three-atmosphere": "0.19.1",
     "@takram/three-geospatial": "0.9.1",
     "astronomy-engine": "2.1.19",
-    "three": "0.184.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "pixelmatch": "7.1.0",
