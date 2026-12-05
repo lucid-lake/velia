@@ -10,21 +10,38 @@ export const WAKE = Object.freeze({ stepM: 12, jumpM: 90, maxPts: 8000, saveEver
 // jump of more than wakeJumpM). The newest wakeVoyages voyages are kept, oldest first; older ones are dropped from storage. Storage
 // 'lakeshore.wake.v2' = { v: 2, voyages: [{ t, s: segments }] }; the v1 key (a bare array of segments, no times) is read once as one old
 // voyage and removed on the next save. The point cap (max) is over all voyages, the oldest voyage's oldest points going first.
-export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', oldKey = 'lakeshore.wake.v1', max = WAKE.maxPts, keep = WAKE.voyages, now = () => Date.now() } = {}) {
+export function createWakeStore({
+  storage = null, key = 'lakeshore.wake.v2', oldKey = 'lakeshore.wake.v1', max = WAKE.maxPts, keep = WAKE.voyages, now = () => Date.now(),
+} = {}) {
   const sailed = (o) => o.segs.some((s) => s.length >= 2);   // a voyage that never made a step is not one
-  const clean = (list) => (Array.isArray(list) ? list.filter((s) => Array.isArray(s)).map((s) => s.filter((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(([x, z]) => [Math.round(x), Math.round(z)])).filter((s) => s.length) : []);
+  const goodPoint = (p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const clean = (list) => (Array.isArray(list)
+    ? list.filter((s) => Array.isArray(s)).map((s) => s.filter(goodPoint).map(([x, z]) => [Math.round(x), Math.round(z)])).filter((s) => s.length)
+    : []);
   let vs = [];   // [{ t, segs }], oldest first
   try {
     const raw = storage?.getItem(key);
-    if (raw) { const v = JSON.parse(raw); if (Array.isArray(v?.voyages)) vs = v.voyages.map((o) => ({ t: Number(o?.t) || 0, segs: clean(o?.s) })).filter(sailed); }
-    else { const old = storage?.getItem(oldKey); if (old) { const segs = clean(JSON.parse(old)); if (segs.some((s) => s.length >= 2)) vs = [{ t: 0, segs }]; } }   // v1: everything stored is one old voyage
+    if (raw) {
+      const v = JSON.parse(raw);
+      if (Array.isArray(v?.voyages)) vs = v.voyages.map((o) => ({ t: Number(o?.t) || 0, segs: clean(o?.s) })).filter(sailed);
+    } else {
+      const old = storage?.getItem(oldKey);
+      if (old) {   // v1: everything stored is one old voyage
+        const segs = clean(JSON.parse(old));
+        if (segs.some((s) => s.length >= 2)) vs = [{ t: 0, segs }];
+      }
+    }
   } catch { vs = []; }
   vs = vs.slice(-keep);
-  let started = false, pend = null, unsaved = 0, version = 0, last = null;   // started: this session has its own voyage yet; pend: its first point before the second
+  // started: this session has its own voyage yet; pend: its first point before the second
+  let started = false, pend = null, unsaved = 0, version = 0, last = null;
   const count = () => vs.reduce((n, o) => n + o.segs.reduce((m, s) => m + s.length, 0), 0);
   function save() {
     unsaved = 0;
-    try { storage?.setItem(key, JSON.stringify({ v: 2, voyages: vs.map((o) => ({ t: o.t, s: o.segs })) })); storage?.removeItem?.(oldKey); } catch { /* full or blocked: the wake lives for this visit */ }
+    try {
+      storage?.setItem(key, JSON.stringify({ v: 2, voyages: vs.map((o) => ({ t: o.t, s: o.segs })) }));
+      storage?.removeItem?.(oldKey);
+    } catch { /* full or blocked: the wake lives for this visit */ }
   }
   function trim() {
     let n = count();
@@ -57,7 +74,10 @@ export function createWakeStore({ storage = null, key = 'lakeshore.wake.v2', old
     },
     // a list of segments is one voyage; seedVoyages takes a list of those, oldest first
     seed(list) { this.seedVoyages([list]); },
-    seedVoyages(lists) { vs = lists.map((l) => ({ t: 0, segs: clean(l) })).filter((o) => o.segs.length).slice(-keep); started = false; pend = null; last = null; version++; trim(); save(); },
+    seedVoyages(lists) {
+      vs = lists.map((l) => ({ t: 0, segs: clean(l) })).filter((o) => o.segs.length).slice(-keep);
+      started = false; pend = null; last = null; version++; trim(); save();
+    },
     clear() { vs = []; started = false; pend = null; last = null; version++; save(); },
     save,
   };
