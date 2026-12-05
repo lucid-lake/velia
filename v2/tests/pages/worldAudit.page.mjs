@@ -50,7 +50,7 @@ try {
     const r = await page.evaluate(async () => {
       const h = window.__velia;
       for (let i = 0; i < 40; i++) await h.renderOnce();
-      return { fw: h.fireworks?.stats?.() ?? null, solids: h.fireworks?.solids?.bodies?.filter((b) => b.on).length ?? 0, sites: h.fireworks?.sites?.length ?? 0 };
+      return { fw: h.fireworks?.stats?.() ?? null, solids: h.fireworks?.solids?.bodies?.filter((b) => b.on).length ?? 0, sites: h.fireworks?.sites?.length ?? 0, barges: h.fireworks?.sites?.reduce((n, q) => n + (q.barges?.length ?? 0), 0) ?? 0 };
     });
     const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
     let red = 0;
@@ -66,7 +66,10 @@ try {
     await page.close();
     check(!errors.length, `night: no page errors (${errors.slice(0, 2).join(' | ')})`);
     check(red >= 40, `A1: the red bow light's halo at v1's size (${red} red pixels; v1 148, before 5)`);
-    check(r.fw?.solid === true && r.sites >= 1 && r.solids === 6 * r.sites, `L3: the barges, tugs and patrol boats solid in their evening, six a show (${r.solids} bodies on, ${r.sites} shows, solid ${r.fw?.solid})`);   // two shows since South Lake's own (the mouth's and Stateline's)
+    // three bodies a barge (sim/solids.js propBodies: the barge with its pushboat, two patrol boats): the mouth's and Stateline's
+    // shows two barges each, the north shore's one each (sim/fireworksSite.js northSite), in the map since the chart became the
+    // whole lake (feat(map) fd038fcd: Tahoe City and Incline Village) — four shows, 18 bodies, not six a show
+    check(r.fw?.solid === true && r.sites >= 1 && r.barges >= r.sites && r.solids === 3 * r.barges, `L3: the barges, tugs and patrol boats solid in their evening, three a barge (${r.solids} bodies on, ${r.barges} barges over ${r.sites} shows, solid ${r.fw?.solid})`);
     check(m.ok && m.pennant === 8, `A2: moored, the pennant's 8 points drawn (${m.pennant})`);
   }
 } finally { await browser.close(); }
