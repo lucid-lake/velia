@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { visible, legendLevels, countUse, loadCounts, linesFor, lineOf, LINES, LINE_OF, LEARN_AT, STORE_KEY, MIN_WIDTH,
-  legendLines, stepMoments, readMoments, momentFlags, landmarkSignal, shoreDistance, ALL_LINES, CONTEXT_LINES } from '../src/ui/keyLegend.js';
+  legendLines, ALL_LINES, CONTEXT_LINES } from '../src/ui/keyLegend.js';
+import { stepMoments, readMoments, momentFlags, landmarkSignal, shoreDistance } from '../src/ui/moments.js';
 import { KEYMAP, MODES } from '../src/sail/keys.js';
 import { SETTINGS, createSettings } from '../src/ui/settings.js';
 

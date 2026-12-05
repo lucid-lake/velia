@@ -274,7 +274,7 @@ on top of the focus stack, on the right edge. One navy glass plate (`--lk-glass`
 most nine rows hanging from a fixed top, and a 36 px glass button on the screen's right edge above the plate's top: × while open, H while
 closed, the same spot. H (a focus-stack global: over every card, never typed into a field, no repeat, no chord, no pad or dock key) or a
 click on the tab opens and closes it; the tab is out of the Tab order, so Space stays the round key. Rows by context, each a Keys page
-row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C, TARGET (the double-click on the water, `KEY_MARK`: a mouse cap "2×"); B, I, J lit by the moments of `src/ui/keyLegend.js` `readMoments`, M moor always;
+row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C, TARGET (the double-click on the water, `KEY_MARK`: a mouse cap "2×"); B, I, J lit by the moments of `src/ui/moments.js` `readMoments`, M moor always;
 then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the Menu's map, the binoculars, and Esc for any
 other card (the T wheel only once drawn). Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
 Out of the way while loading, on the first card and on a page over the live lake (Setup, Keys, the Logbook: the boat beside the card).

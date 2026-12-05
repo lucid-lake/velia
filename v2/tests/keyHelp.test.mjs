@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { createFocusStack, LAYER_ORDER } from '../../src/ui/focusStack.js';
 import { helpModel, contextOf, CONTEXT_OF, OWNER_OF, KNOWN_PLACES, HELP, loadPanel, savePanel, createKeyHelp } from '../ui/keyHelp.js';
 import { KEY_PANEL, KEY_MARK, BOOK_KEYS, rowById } from '../ui/keyMap.js';
+import { momentFlags } from '../../src/ui/moments.js';
 import { KEY_PAN } from '../ui/chart/edgePan.js';
 import { TESSIE_KEYS } from '../living/tessiePlayer.js';
 
@@ -305,4 +306,69 @@ test('the toggle button sits above the plate at its top-right: its gap is 6 to 8
   assert.ok(/button\.lk-help-tab\{[^}]*top:calc\(var\(--lk-help-top\) - /.test(src), 'the button hangs above the plate top');
   assert.equal((src.match(/backdrop-filter:var\(--lk-help-blur\)/g) ?? []).length, 4, 'both glass, prefixed too');
   assert.ok(/@supports not \(\(backdrop-filter/.test(src), 'a solid fallback');
+});
+
+// ---- B10: events, not a loop; H only while the panel is on; one moment vocabulary ----
+const memStore = () => { const mem = new Map(); return { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }; };
+
+test('with the panel off, H is no global: it reaches the next listener; on, it is the panel\'s and reaches no layer', () => {
+  for (const on of [false, true]) {
+    const F = createFocusStack({ win: null, fullscreen: () => false }), got = [];
+    F.add({ id: 'base', keys: [], onKey: () => got.push('base') });
+    const help = createKeyHelp({ focus: F, doc: fakeDoc(), storage: memStore(), feature: () => ({ on }), facts: () => ({ stack: ['base'] }) });
+    const e = ev('KeyH'); F.keydown(e);
+    if (on) { assert.equal(e.stopped > 0 && e.prevented > 0, true, 'on: eaten'); assert.equal(e.focusLayer, 'keyHelp'); assert.equal(F.who('KeyH'), 'keyHelp'); }
+    else { assert.equal(e.stopped, 0, 'off: not stopped'); assert.equal(e.prevented, 0, 'off: not prevented'); assert.equal(e.focusLayer, 'base', 'off: the base\'s, as any key'); assert.equal(F.who('KeyH'), 'base'); }
+    help.dispose();
+  }
+});
+
+test('no animation frame runs for the panel: opening, closing, and frames with nothing new make none, and the moments are read only while open and sailing', () => {
+  const was = globalThis.requestAnimationFrame; let rafs = 0; globalThis.requestAnimationFrame = () => { rafs++; return 0; };
+  try {
+    const F = createFocusStack({ win: null, fullscreen: () => false }); F.add({ id: 'base', keys: [] });
+    let t = 100, reads = 0, sailing = true, wind = 5;
+    const doc = fakeDoc();
+    const help = createKeyHelp({ focus: F, doc, storage: memStore(), feature: () => ({ on: true }), now: () => t, facts: () => ({ sailing, stack: F.stack() }),
+      moments: () => { reads++; return { windKn: wind, shoreM: Infinity, depthM: 80 }; } });
+    help.frame(); assert.equal(help.isOpen, true);
+    const lit = () => /class="lit"/.test(help.el.firstChild.innerHTML);
+    for (let i = 0; i < 40; i++) { t += 0.0333; help.frame(); }
+    assert.ok(reads >= 1 && reads <= 6, `open and sailing: sampled at 4 Hz, not per frame (${reads} reads in 1.3 s)`);
+    help.close(); reads = 0;
+    for (let i = 0; i < 40; i++) { t += 0.0333; help.frame(); }
+    assert.equal(reads, 0, 'closed: no moments read');
+    help.open(); assert.equal(reads, 1, 'open: one read at once'); reads = 0;
+    sailing = false; help.frame(); for (let i = 0; i < 40; i++) { t += 0.0333; help.frame(); }
+    assert.equal(reads, 0, 'not sailing (Cruise, Tessie): no moments read');
+    assert.equal(rafs, 0, 'no requestAnimationFrame at all'); assert.equal(lit(), false);
+    help.dispose();
+  } finally { globalThis.requestAnimationFrame = was; }
+});
+
+test('the rows follow the stack on focus events (a layer added, a key or a press settled); a frame with the same facts remakes nothing', async () => {
+  const F = createFocusStack({ win: null, fullscreen: () => false }); F.add({ id: 'base', keys: [] });
+  let open = false; F.add({ id: 'book', modal: true, keys: [], active: () => open });
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const help = createKeyHelp({ focus: F, doc: fakeDoc(), storage: memStore(), feature: () => ({ on: true }), facts: () => ({}) });
+  help.update(); assert.equal(help.context, 'boat');
+  open = true; F.keydown(ev('KeyX')); assert.equal(help.context, 'boat', 'a key settles on the next turn, not inside the handler');
+  await settle(); assert.equal(help.context, 'dialog', 'settled: the card is on top, no frame needed');
+  open = false; F.press({ type: 'click', target: null }); await settle(); assert.equal(help.context, 'boat', 'a press settles too');
+  const h = help.el.firstChild; let writes = 0; const html = h.innerHTML; Object.defineProperty(h, 'innerHTML', { get: () => html, set: () => { writes++; } });
+  for (let i = 0; i < 21; i++) help.frame();
+  assert.equal(writes, 0, 'unchanged facts: no row is written');
+  const seen = []; const off = F.onChange((ids) => seen.push(ids.join('>')));
+  const L = F.add({ id: 'ask', modal: true, keys: [] }); assert.deepEqual(seen, ['base>ask'], 'a layer added is told at once'); L.remove(); assert.equal(seen.at(-1), 'base', 'and removed');
+  F.add({ id: 'sheet', at: 'sheet', keys: [], active: () => false }); assert.equal(seen.length, 2, 'a layer not present changes nothing: nothing told');
+  off(); help.dispose();
+});
+
+test('KEY_PANEL.lit names only moments of the one flag set (momentFlags), and the panel lights a cap from it', () => {
+  const flags = new Set(Object.keys(momentFlags({})));
+  const lit = Object.values(KEY_PANEL).flat().filter((p) => p.lit).map((p) => p.lit);
+  assert.ok(lit.length > 0);
+  for (const k of lit) assert.ok(flags.has(k), `${k} is a moment flag`);
+  const m = helpModel(['base'], { on: { shore: true } });
+  assert.deepEqual(m.rows.filter((r) => r.lit).map((r) => r.id), ['anchor', 'moor']);
 });

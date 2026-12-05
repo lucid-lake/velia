@@ -45,7 +45,7 @@
 import { SLOT_COUNT, slotLabel } from '../sim/tessieSkills.js';
 import { BOUNTY, BOUNTY_KIND } from '../sim/tessieBounty.js';
 import { dialSpotCss, dialSpotsPx } from './activityDials.js';
-import { capFace } from '../../src/ui/keyLegend.js';
+import { capFace } from '../../src/ui/keyLabels.js';
 export const HUD = Object.freeze({
   margin: 22, dial: 132, slot: 64, gap: 12, slots: 4,
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
