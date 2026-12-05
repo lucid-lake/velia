@@ -49,9 +49,8 @@ try {
     check(/22:3\d/.test(c.bar), `the bar's clock follows ("${c.bar}")`);
     // the theme looks at the sun twice a second (src/ui/theme.js update: every 0.5 s of frame time), so the 30 frames above
     // (about 0.5 s) land on either side of its next look: wait for that look (up to 1.5 s), no longer
-    const themeAt = Date.now();
     const theme = await page.waitForFunction(() => document.documentElement.dataset.lkTheme === 'night', null, { timeout: 1500 }).then(() => 'night', () => page.evaluate(() => document.documentElement.dataset.lkTheme));
-    check(theme === 'night', `the theme switches to night within its next look: the instruments' flag (data-lk-theme=${theme}, ${Date.now() - themeAt} ms after the 30 frames)`);
+    check(theme === 'night', `the theme switches to night within its next look: the instruments' flag (data-lk-theme=${theme})`);
     check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lk-brand-navy').trim()) === '28 35 64', 'the DOM stays navy and cream at night: the day tokens (owner, 2026-11-19; nightPages.page.mjs reads the sheets)');
     check(Math.abs(c.rate - 10) < 0.5, `Sail's night at the day's rate: ${c.rate.toFixed(2)} game s per sim s (the day's 10; no quick night, owner 2026-11-15)`);
     const seen = new Set();
