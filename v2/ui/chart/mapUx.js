@@ -214,7 +214,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
   }
   function clear() { if (!only) return false; only = null; n = 0; syncBar(); ctx.closeCard?.(); ctx.redraw(); return true; }   // the choice's card goes with it
   if (layers) {
-    sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup'); sw.setAttribute('data-own-keys', 'arrows'); sw.setAttribute('aria-label', 'Chart layers');
+    sw = document.createElement('div'); sw.className = 'lkc-lsw'; sw.setAttribute('role', 'radiogroup');
+    sw.setAttribute('data-own-keys', 'arrows'); sw.setAttribute('aria-label', 'Chart layers');
     if (sailor) {
       tgBox = document.createElement('div'); tgBox.className = 'lkc-tg'; tgBox.setAttribute('role', 'group'); tgBox.setAttribute('aria-label', 'Chart marks');
       for (const r of TOGGLES) {
