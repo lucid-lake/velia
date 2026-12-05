@@ -912,7 +912,7 @@ async function boot() {
   if (B && feature('flatControls').on) B.setFlat(true);   // a phone's flat controls: the Boat view's flat pose (sim/camTilt.js BOAT_VIEW_FLAT: the masthead under the taller top bar)
   const birthCam = createBirthCam({ B, holdS: birthRow?.camHoldS ?? BIRTH.camHoldS, off: () => flags.camyaw != null, headless: P.headless });   // the hero over 35° off the bow: turned to it for the row's hold, then the chase (sim/birthCam.js)
   birthCam.set(birthPose0);
-  const opening = createOpening({ B, cam: birthCam, viewK: () => m4?.views?.k ?? 0 }); opening.set(birthPose0);   // a shore start sails along the shore from the entry (held on her spot under the card); any input yields the camera
+  const opening = createOpening({ B, cam: birthCam, viewK: () => m4?.views?.k ?? 0 }); opening.set(birthPose0);   // a shore start sails along the shore from the entry (held under the card); any input yields the camera
   // audit W4: v1's gust payoff (controllers/sail.js: createGustFx; ?gustfx=0 off, as the gust cells): Sail and Regatta, not Cruise
   const gust = B ? createGust({ on: flags.gustfx == null || (flags.gustfx !== false && flags.gustfx !== '0' && flags.gustfx !== 0), reduced: () => !P.headless && reducedNow() }) : null;
   let gustNow = gust ? gust.last : null;
@@ -2093,9 +2093,8 @@ async function boot() {
       // Cruise (v1's capture: the boat at Cruise's start, settled on her heading, then ?chillsettle= s sailed and directed)
       if (cruiseBoot) { const c = await cruiseLoad(); await c.ready; const sp = c.voyage.place(); Object.assign(startPose, { x: sp.x, z: sp.z, headingDeg: sp.headingDeg }); }
       if (raceBoot) { const r = await regattaLoad(); await r.enter(); r.settle(Number.isFinite(parseFloat(flags.racet)) ? parseFloat(flags.racet) : 0); }   // Regatta: in the box, then ?racet= s of the race sailed (the helper, ?autoplay's pro)
-      else B.settle(Number.isFinite(parseFloat(flags.settle)) ? parseFloat(flags.settle) : 20);   // a shore start: settled under way on her spot (the opening's hold)
-      opening.enter();   // a capture has no card: its first frame is the entry
-      if (cruise) { cruise.start(); cruise.settle(); }
+      else B.settle(Number.isFinite(parseFloat(flags.settle)) ? parseFloat(flags.settle) : 20);   // a shore start: settled under way on her spot (the opening's hold); a capture has no card: the entry is its first frame
+      opening.enter(); if (cruise) { cruise.start(); cruise.settle(); }
       if (followOn) placeCamera(1);
       await plugins.prime('boat', 'capture');   // kayaks: the shore grids and the asset in, the fleet made, the first pair laid in view (v1's capture start)
       feelFrame();   // the speed feel's lee foam for the first frame (the settled pose)
