@@ -14,7 +14,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 
-const URL_Q = 'hour=15&wind=2&hud=full&filmui=1&once=0&seed=1';   // v2-hud-full's URL (v2/golden/frames.json)
+const URL_Q = 'hour=15&wind=2&hud=full&filmui=1&once=0&seed=1';   // the full-HUD pose
 const EPOCH = Date.parse('2026-06-15T18:45:00-07:00');            // tools/goldens.mjs FILM_EPOCH
 const N = 60;                                                     // film frames (2 s of play, 4 s of sim at the 2 × game speed)
 
