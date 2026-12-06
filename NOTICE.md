@@ -53,4 +53,4 @@ Images, made with Google Gemini, under Google's terms for Gemini:
 - `brand/dial/dial-glass.webp`: the wind dial's glass grain.
 - `golden/concept/look-02.png`, `golden/concept/look-03.png`, `golden/concept/look-05.png`, `golden/concept/target-04.png`: concept frames, kept as look references.
 
-Renders of the game that show these images (the same terms apply to the parts they show): `golden/home.png`, `v2/golden/v2-home.png`.
+Renders of the game that show these images (the same terms apply to the parts they show): `v2/golden/v2-home.png`.

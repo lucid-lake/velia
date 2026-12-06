@@ -70,8 +70,35 @@ export function sail(id, windFrom, ms, { kind = 'real', seed = 1, assist = true,
 // (bad: each run that broke a rule: aground; under the keel's water (keelM + keelMarginM); inside clearM of a mark; a heading off the
 // shore's line or under minOffDeg off the wind at birth; the rule not along)
 export function sweepStart(id, { winds = SWEEP.winds, speeds = SWEEP.speeds, kinds = ['real', 'up', 'down'] } = {}) {
+  const runs = [];
+  for (const assist of [true, false]) for (const kind of kinds) for (const ws of speeds) for (const w of winds) runs.push({ assist, kind, ws, w });
+  return checkRuns(id, runs);
+}
+// the shore's side of a start: of the two bearings square to its shore line, the one with the shallower water 200 m out
+export function shoreSideDeg(id) {
+  const row = ROWS.find((r) => r.id === id), sd = row.along.shoreDeg, at = (b) => depthOf[id](row.x + Math.sin(b * DEG) * 200, row.z - Math.cos(b * DEG) * 200);
+  return at(sd + 90) < at(sd + 270) ? (sd + 90) % 360 : (sd + 270) % 360;
+}
+// the fast suite's sample of the sweep (v2/tests/birth-along-<start>.test.mjs; the whole sweep runs in v2/tests/slow/birth-along-<start>.slow.mjs):
+// the runs nearest each rule's edge, by where the rule and the sim put them, on the sweep's own 5° grid
+//   band: 12 m/s (the farthest she sails in the minute, so the deepest into the shoal or the moorings), every 5° wind from within 50°
+//         of the shore's side: over all 72 winds at 3 and 12 m/s, every kind, assist on and off, each start's 8 tightest runs for least
+//         depth and for the mark gap are 12 m/s winds in this band, and a start moved toward its shore breaks here first; the band holds
+//         the 50° rule edges and the 90° point where the two directions swap; each kind of wind, the assist off (it acts only in shoal
+//         water: on and off sail the same track in every run of that sweep), and Sail's own wind with the assist on
+//   edges: the same 50° edges and swap on the far half (the other direction's), 12 m/s, each kind, the assist off
+//   light: 3 m/s at the edges and both swaps (the least way on, the opening's hold the longest share of the minute), each kind
+export function sampleRuns(id) {
+  const side = shoreSideDeg(id), grid = (rel) => (Math.round((side + rel) / 5) * 5 + 720) % 360, kinds = ['real', 'up', 'down'], runs = [];
+  for (const w of SWEEP.winds.filter((x) => Math.abs(wrap180(x - side)) <= 50)) { for (const kind of kinds) runs.push({ assist: false, kind, ws: 12, w }); runs.push({ assist: true, kind: 'real', ws: 12, w }); }
+  for (const rel of [140, 180, 220]) for (const kind of kinds) runs.push({ assist: false, kind, ws: 12, w: grid(rel) });
+  for (const rel of [-40, 0, 40, 180]) for (const kind of kinds) runs.push({ assist: false, kind, ws: 3, w: grid(rel) });
+  return runs;
+}
+// each run (assist, kind, ws m/s, w from-degrees) sailed and checked against every rule → { rows, bad }
+export function checkRuns(id, runs) {
   const rows = [], bad = [], floor = BIRTH.keelM + SWEEP.keelMarginM;
-  for (const assist of [true, false]) for (const kind of kinds) for (const ws of speeds) for (const w of winds) {
+  for (const { assist, kind, ws, w } of runs) {
     const r = sail(id, w, ws, { kind, assist }), tag = `${id} assist ${assist ? 'on' : 'off'} ${kind} ${ws} m/s ${w}°`, o = Math.abs(wrap180(r.pose.headingDeg - r.wind0));
     rows.push({ id, assist, kind, ws, w, rule: r.pose.rule, minDepth: r.minDepth, minMark: r.minMark, aground: r.aground });
     if (r.pose.rule !== 'along') bad.push(`${tag}: rule ${r.pose.rule}`);
