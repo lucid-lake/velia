@@ -1,7 +1,7 @@
 // A shore start (Off Tahoe City, Zephyr Cove, Sand Harbor): born sailing along its shore's line in every wind, a reach or a run (the
 // direction 50° or more off the wind nearest a reach), never close-hauled or in irons; the opening camera off her water-side quarter,
 // the shore beyond her, the same angle at every shore start. The approved starts keep main's reach rule bit for bit. The opening yields its camera to any
-// input at once. The sweeps over every wind in Sail's own wind: birth-along-<start>.test.mjs (fast), v2/tests/slow/birth-along.slow.mjs (every speed).
+// input at once. The sweeps over every wind in Sail's own wind: birth-along-<start>.test.mjs (a sample, fast), v2/tests/slow/birth-along-<start>.slow.mjs (every wind and speed).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
