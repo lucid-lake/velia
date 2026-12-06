@@ -58,6 +58,7 @@ export const V2_ROWS = Object.freeze([
   str('tourt', 'the glass boat\'s timetable pinned: s into her loop (0: arriving at the head of the bay\'s stop; v2/sim/tourBoat.js tourPhase) in place of the clock\'s natural schedule (the evidence\'s stills)'),
   str('bag', 'the stowed main\'s lazy bag colour (render/boat/boomBag.js): ?bag=canvas the boat\'s canvas (the dodger\'s), =navy navy'),
   str('ropes', 'Halcyon\'s loose ropes (v2/render/boat/deckRopes.js; src/core/features.js deckRopes): ?ropes=off none (the A/B), =lite the phone\'s set, =full the desktop\'s'),
+  str('sloopdetail', 'the player\'s sloop seen close (src/core/features.js sloopDetail): the sails\' wear and leech flutter, the broken water at her lee bow; ?sloopdetail=0 off (a phone\'s look), =1 on (a phone too)'),
   str('boomdetail', 'the boom\'s fine parts seen close (src/core/features.js boomDetail): ?boomdetail=0 off (a phone\'s boom and bag without them), =1 on (a phone too)'),
   str('anchordetail', 'the ground tackle seen close (src/core/features.js anchorDetail): ?anchordetail=0 off (a phone\'s plain anchor and line), =1 on (a phone too)'),
   str('granite', 'Fannette Island\'s granite look (src/core/features.js islandGranite): ?granite=full the detailed rock, =lite the colours alone (a phone\'s), =off the photo alone (the A/B)'),

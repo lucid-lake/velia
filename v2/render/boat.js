@@ -22,7 +22,7 @@ import { buildHull, buildFoils, buildRigParts, carbonSpars, sailGrid, fillSail, 
 import { createBoatModels, LOD as MODEL_LOD } from './boatModels.js';
 import { bagMesh, refillBag, bagOpen, BAG_OPEN, BAG_DEFAULT } from './boat/boomBag.js';   // the stowed main's lazy bag (the boom's hero detail)
 import { rivalSailKey, sailDescInto } from './boat/midSloop.js';
-import { createBoatDetails, TELL } from './boat/telltales.js';
+import { createBoatDetails, TELL } from './boat/telltales.js'; import { SAIL_WEAR_WGSL, WEAR_WGSL, sailW } from './boat/sailWear.js';   // sloopDetail: the sails' leech and age
 import { deckRopesMesh, mainTailLive, refillMainTail } from './boat/deckRopes.js';   // Halcyon's loose ropes (the player's boat only)
 const TELL_SEGS = TELL.segs;   // a yarn's segments: its index count is segs × 6
 import { createBoatInstruments } from './boatInstruments.js';
@@ -521,7 +521,7 @@ fn ropeLook(v: V, n0: vec3f, Vd: vec3f) -> RopeL {
 }`;
 
 export const gkLookId = (genn) => (genn === 'old' ? '' : GK_LOOKS[genn] ? genn : 'a');   // ?genn: '' / unknown → a
-export const CLOTH_WGSL = (fs, genn = '') => `diagnostic(off, derivative_uniformity);
+export const CLOTH_WGSL = (fs, genn = '', wear = false) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -533,7 +533,7 @@ ${LIGHT_FN}
 const CREAM = vec3f(${CLOTH.color.join(", ")}); const GK_NAVY = vec3f(${GK_CLOTH.navy.join(', ')}); const GK_BRASS = vec3f(${GK_CLOTH.brass.join(', ')}); const CALB = ${CLOTH.albedo}; const ROUGH = ${CLOTH.roughness}; const CTAU = ${CLOTH.transmit}; const FLUTTER = ${CLOTH.flutter};
 const CLOTH_AMB_K = ${CLOTH_AMB.k}; const CLOTH_AMB_D = ${CLOTH_AMB.d}; const CLOTH_AMB_BW = ${CLOTH_AMB.back.w}; const CLOTH_AMB_BP = ${CLOTH_AMB.back.p}; const CLOTH_AMB_BS = ${CLOTH_AMB.back.sunY};
 ${gkLookDecl(gkLookId(genn))}
-const UVSTRIP = vec3f(${UV_STRIP.map((x) => x.toFixed(5)).join(', ')}); const CAMBER = ${CLOTH.camberShade};
+const UVSTRIP = vec3f(${UV_STRIP.map((x) => x.toFixed(5)).join(', ')}); const CAMBER = ${CLOTH.camberShade};${wear ? SAIL_WEAR_WGSL(RIG.battens) : ''}
 // the mainsail's graphics (render/sailArt.js; Mix, 2026-11-18): the shared glyph atlas, composed per fragment in the cloth's metres
 @group(2) @binding(4) var tArt: texture_2d<f32>;
 @group(2) @binding(5) var sArt: sampler;
@@ -552,10 +552,10 @@ fn clothVs(p: vec3f, n: vec3f, uv: vec2f, met: vec2f, fln: vec3f, tu: vec3f) -> 
   let chord = max(met.x / max(uv.x, 1e-3), 0.05);
   let w = wavePair(uv.x, uv.y, M.p.y);
   let a = ampAt(uv.x, luff);
-  let pl = p + n * (a * FLUTTER * chord * w.x);
+${WEAR_WGSL.pl(wear)}
   let wp = M.m * vec4f(pl, 1.0);
   var o: V; o.pos = F.viewProj * wp; o.world = wp.xyz; o.n = (M.n * vec4f(n, 0.0)).xyz; o.uv = uv; o.met = met; o.fn_ = (M.n * vec4f(fln, 0.0)).xyz;
-  o.tu = (M.n * vec4f(tu, 0.0)).xyz; o.slope = a * w.y * FLUTTER;   // v1: the normal tilted by the wave's slope along the chord
+  o.tu = (M.n * vec4f(tu, 0.0)).xyz; o.slope = a * w.y * FLUTTER${WEAR_WGSL.slope(wear)};   // v1: the normal tilted by the wave's slope along the chord
   return o;
 }
 fn band(x: f32, w: f32) -> f32 { return 1.0 - smoothstep(w, w + max(fwidth(x), 1e-4), x); }
@@ -630,7 +630,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let crx = sin(sx * 13.1 + sin(h * 4.3) * 2.0) * sin(h * 9.7 + sx * 2.1);
   let cry = sin(h * 15.7 + sin(sx * 5.9) * 1.7) * sin(sx * 7.3 - h * 1.3);
   let tl = tU * (wx * fine * 0.06 + crx * 0.035) + tV * (wy * fine * 0.06 + cry * 0.035);
-  let n = normalize(nc + tl - tU * v.slope) * fd;
+${WEAR_WGSL.n(wear)}
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
   let sh = shadowAt(v.world, nl);
@@ -695,7 +695,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
     var a2 = cc * CALB * across * (1.0 - min(layers, 2.0) * 0.06) * (1.0 - pockets * 0.10) * (1.0 - reefPts * 0.45);
     a2 = a2 * (1.0 - thr * max(scr, 0.0) * 0.18) + vec3f(0.05) * thr * max(-scr, 0.0);
     a2 = a2 * (1.0 - rad * 0.14);
-    a2 = mix(a2, select(UVSTRIP, vec3f(0.035), scr != 0.0), uvStrip);   // the jib's UV strip: the canvas on Dacron, graphite on a laminate
+${WEAR_WGSL.alb(wear)}    a2 = mix(a2, select(UVSTRIP, vec3f(0.035), scr != 0.0), uvStrip);   // the jib's UV strip: the canvas on Dacron, graphite on a laminate
     let lumA = dot(inkA, vec3f(0.2126, 0.7152, 0.0722)); let lumB = dot(inkB, vec3f(0.2126, 0.7152, 0.0722));
     let lumC = dot(cc, vec3f(0.2126, 0.7152, 0.0722));
     a2 = a2 * (1.0 - clamp(ct * 1.6 * (iF.x * max(lumC - lumA, 0.0) + iF.y * max(lumC - lumB, 0.0)) / max(lumC, 0.05), 0.0, 0.6));
@@ -704,7 +704,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
     let fl = mix(vec3f(1.0), inkA * 0.25, iN.x) * mix(vec3f(1.0), inkA * 0.25, iF.x) * mix(vec3f(1.0), inkB * 0.3, iN.y) * mix(vec3f(1.0), inkB * 0.3, iF.y);
     col = a2 / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // fix(v2) boat night light: her own lights on the print too
     col += ggxSpec(n, V, s, cr, F0) * eSun * sh + moonSpecAt(n, V, cr, F0);
-    col += skyMirror(R) * fres * (1.0 - 0.7 * cr);
+    col += skyMirror(R) * fres * (1.0 - 0.7 * cr)${WEAR_WGSL.mirror(wear)};
     col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * cc * fl;
     col += (1.0 - day) * ct * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam) / PI * cc * fl;   // the night light through the printed cloth (thru's, by its cloth)
   }
@@ -794,7 +794,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full', tellFloor = true }) {   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full', tellFloor = true, sloopDetail = false }) {   // sloopDetail: src/core/features.js (compiled only where on)   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -930,7 +930,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   const f2 = (loc) => ({ arrayStride: 8, attributes: [{ shaderLocation: loc, offset: 0, format: 'float32x2' }] });
   const f1 = (loc) => ({ arrayStride: 4, attributes: [{ shaderLocation: loc, offset: 0, format: 'float32' }] });
   const depth = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' };
-  const mSolid = reg.shader('boat-solid', SOLID_WGSL(frameStruct)), mCloth = reg.shader('boat-cloth', CLOTH_WGSL(frameStruct, genn)), mRib = reg.shader('boat-ribbon', RIBBON_WGSL(frameStruct));
+  const mSolid = reg.shader('boat-solid', SOLID_WGSL(frameStruct)), mCloth = reg.shader('boat-cloth', CLOTH_WGSL(frameStruct, genn, sloopDetail)), mRib = reg.shader('boat-ribbon', RIBBON_WGSL(frameStruct));
   reg.add('boat-solid', { layout, vertex: { module: mSolid, entryPoint: 'vs', buffers: [f3(0), f3(1), f3(2), f2(3)] }, fragment: { module: mSolid, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back' }, depthStencil: depth, multisample: { count: msaa } });
   if (under) {   // phase 2a: the solid's under-water twin (its own module; the deferred 'under' group)
@@ -988,7 +988,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   const MAST_TRUCK = [0, HULL.mastStepY + dims.RIG.mastTop + 0.05, HULL.mastStepZ];   // the anchor light (main.js MAST_HEAD)
   const pin = [0, parts.rig.S.gooseneck, parts.rig.S.goosenZ];
   let lineCount = 0, sailFills = 0, cpuMs = 0, drawnTriangles = 0;
-  const lineBuf = [];
+  const lineBuf = [], SAILW = { main: new Float32Array(PATCH_FLOATS), jib: new Float32Array(PATCH_FLOATS) };   // SAILW: sloopDetail's sail records (boat/sailWear.js sailW)
   // the normal matrix: for a rotation + translation the upper 3 × 3 of the model itself
   const writeSlot = (slot, m, p, q, r = R0, w = null) => {
     const o = (STRIDE / 4) * slot;
@@ -1222,7 +1222,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         if (kd?.flog > 0) { luff = Math.max(luff, kd.flog); luffTop = Math.max(luffTop, kd.flog); }   // K2: the sails flogging as the rig meets the water
         const ds = DSAILS[s.name]; ds.g = s.g; ds.luff = luff; ds.luffTop = luffTop;
         ds.shown = s.name === 'main' ? (d.drop ?? 0) < 0.3 : (d.furl ?? 0) < 0.6 && s.hoist > 1;
-        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR[0]);   // both sails in her cloth; the print on the main
+        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR[0], sloopDetail ? sailW(pose, s.name === 'main', SAILW[s.name]) : null);   // her cloth; the main's print
       }
       //: the gennaker while it is up (its shape refilled when the physics' hoist, fill, side or chord move)
       const gd = gkDesc(pose);

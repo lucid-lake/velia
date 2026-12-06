@@ -48,6 +48,14 @@ const UNIFORM_FLOATS = 44;   // WakeU: 11 vec4 (the speed feel's lee foam: the 7
 // transom it trails (m; the foam map's strip takes over); width: its reach out from the lee waterline (m) amidships and aft;
 // streak, speck: the lanes' and the flecks' noise across and along (1/m): solid by the hull, torn lanes and flecks outboard; gain: its foam at full strength (the water's wake foam is at most 0.85)
 export const LEE_FOAM = Object.freeze({ fwd: [0.2, 0.4], aftM: 6, width: [0.3, 1.1], streak: [3.2, 0.5], speck: [9, 2.2], gain: 0.85 });
+// sloopDetail (src/core/features.js: a desktop or a tablet): the broken bow wave seen from the Chase view. The bow wave's crest peels off the
+// lee shoulder and runs aft and outward as a broken white ridge past the quarter (a real sloop going to windward trails it by the lee
+// quarter; the windward one is weaker). start: where it leaves the hull (share of the waterline from the bow);
+// angle: its spread off the hull (rad); aftM: how far past the transom it runs; width: the ridge's half-width (m) near and far;
+// speed: the hull's speed (m/s) over which it forms (the lee side's full with the heel's lee foam); windward: the windward
+// share; the lanes' noise across and along (1/m); the bubbles' two scales (lace, 1/m) and what the thinnest foam keeps (air); gain:
+// its foam at full strength
+export const BOW_PEEL = Object.freeze({ start: 0.22, angle: 0.22, aftM: 3, width: [0.14, 0.4], speed: [1.6, 3.2], windward: 0.12, streak: [2.4, 0.9], lace: [6, 15], air: 0.08, gain: 0.75 });
 // the WebGPU flags (node runs this module in the tests on a fake device)
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
 const TEX = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
@@ -176,7 +184,7 @@ fn mxNoise(p: vec2f) -> f32 {
 // the water's reads (render/water.js binds the two maps and the uniform in its group 2 at `base`)
 // the two maps live in one storage buffer (four f16 a texel, packed), read with a bilinear tap by hand: the water's
 // fragment stage is at WebGPU's 16 sampled textures (the night's maps took the last), so the wake takes no texture slot
-export const WAKE_READ_WGSL = (base, { kelvin, foam, creature = 0, vessel = 0 } = WAKE_SIZES.full) => `${WAKE_STRUCT}
+export const WAKE_READ_WGSL = (base, { kelvin, foam, creature = 0, vessel = 0, broken = false } = WAKE_SIZES.full) => `${WAKE_STRUCT}
 @group(2) @binding(${base}) var<storage, read> WAKEM: array<vec2u>;
 @group(2) @binding(${base + 1}) var<uniform> WAKEU: WakeU;
 fn wakeTexel(i: u32) -> vec4f { let q = WAKEM[i]; return vec4f(unpack2x16float(q.x), unpack2x16float(q.y)); }
@@ -190,7 +198,12 @@ fn wakeMap(o: u32, S: u32, uv: vec2f) -> vec4f {
 }
 const WAKE_KS = ${kelvin}u; const WAKE_FS = ${foam}u; const WAKE_CS = ${creature}u;   // Tessie's creature map (0: none on this page)
 const WAKE_VS = ${vessel}u;   // the vessels' map (render/vesselWake.js; 0: none on this page)
-${MX_NOISE_WGSL}
+${MX_NOISE_WGSL}${broken ? `
+// sloopDetail: churned water is aerated: its cover thinned by bubbles at two scales near the eye, its mean far off (BOW_PEEL.lace, air)
+fn wakeAir(xz: vec2f, fp: f32) -> f32 {
+  let b = smoothstep(-0.15, 0.35, mxNoise(xz * ${BOW_PEEL.lace[0].toFixed(1)}) + 0.5 * mxNoise(xz * ${BOW_PEEL.lace[1].toFixed(1)} + vec2f(4.1, 2.3)));
+  return mix(1.0, ${BOW_PEEL.air.toFixed(2)} + ${(1 - BOW_PEEL.air).toFixed(2)} * b, 1.0 - smoothstep(0.03, 0.12, fp));
+}` : ''}
 const WAKE_BWL = ${WAKE.bwl}; const WAKE_CALM = ${WAKE_CALM};
 const WAKE_GLOW = vec3f(${WAKE_GLOW.map((x) => x.toFixed(6)).join(', ')});   // M3: Tessie's night wake, pale teal (HDR radiance at full glow)
 const WAKE_RESP = array<f32, 4>(${WAKE_RESP.map((x) => x.toFixed(4)).join(', ')});
@@ -265,10 +278,34 @@ fn wakeAt(xz: vec2f, fp: f32) -> WakeS {
       let n = mxNoise(vec2f(cl * ${LEE_FOAM.streak[0]}, along * ${LEE_FOAM.streak[1]}));
       let sp = mxNoise(vec2f(cl * ${LEE_FOAM.speck[0]}, along * ${LEE_FOAM.speck[1]}));
       let v = n * 1.5 + sp * 0.6 + band * 0.8 - 0.9 + 0.3 * WAKEU.lee.x;
-      o.roll = max(o.roll, ${LEE_FOAM.gain} * WAKEU.lee.x * smoothstep(0.0, 0.3, v) * sqrt(band) * ends);
+      o.roll = max(o.roll, ${LEE_FOAM.gain} * WAKEU.lee.x * smoothstep(0.0, 0.3, v) * sqrt(band) * ends${broken ? ' * wakeAir(xz + vec2f(7.7, 3.9), fp)' : ''});
     }
   }
-  return o;
+${broken ? `  // sloopDetail: the bow wave's broken crest peeling off the shoulder, aft and outward past the quarter (BOW_PEEL); lee.z the lee side,
+  // the heel's share from the lee foam's wet and strength (lee.x/lee.y carry the heel and speed already: none upright and slow)
+  let pk = smoothstep(${BOW_PEEL.speed[0].toFixed(2)}, ${BOW_PEEL.speed[1].toFixed(2)}, U);
+  if (pk > 0.0 && a > L * ${BOW_PEEL.start.toFixed(2)} && a < L + ${BOW_PEEL.aftM.toFixed(1)}) {
+    let side = select(-1.0, 1.0, c * WAKEU.lee.z >= 0.0);   // +1 on the lee side
+    let heelK = max(WAKEU.lee.x, 0.0);
+    let k = pk * select(${BOW_PEEL.windward.toFixed(2)}, mix(0.6, 1.0, min(heelK * 2.0, 1.0)), side > 0.0);
+    let da = a - L * ${BOW_PEEL.start.toFixed(2)};
+    let hb0 = Bm * 0.5 * WAKE_BWL * sqrt(${BOW_PEEL.start.toFixed(2)} * 2.0);
+    let ridge = hb0 + da * ${Math.tan(BOW_PEEL.angle).toFixed(4)};   // the crest's offset out from the centreline here
+    let sl2 = clamp(da / (L * ${(1 - BOW_PEEL.start).toFixed(2)} + ${BOW_PEEL.aftM.toFixed(1)}), 0.0, 1.0);
+    let hw = mix(${BOW_PEEL.width[0].toFixed(2)}, ${BOW_PEEL.width[1].toFixed(2)}, sl2);
+    let d = abs(abs(c) - ridge);
+    if (d < hw * 1.6) {
+      let along = a - U * WAKEU.dims.w;   // the water's own frame: the tufts stay put as she passes
+      let n1 = mxNoise(vec2f(abs(c) * ${BOW_PEEL.streak[0].toFixed(2)}, along * ${BOW_PEEL.streak[1].toFixed(2)}));
+      let n2 = mxNoise(vec2f(abs(c) * 7.0 + 3.1, along * 2.3));
+      let core = 1.0 - smoothstep(0.2 * hw, hw * 1.6, d);
+      let v = core * 1.0 + n1 * 1.1 + n2 * 0.5 - 0.58 - 0.5 * sl2;   // tufts, breaking up as it runs aft
+      let ends = smoothstep(0.0, 0.6, da) * (1.0 - smoothstep(L + ${(BOW_PEEL.aftM * 0.4).toFixed(1)}, L + ${BOW_PEEL.aftM.toFixed(1)}, a));
+      let lace = wakeAir(xz + vec2f(2.9, 8.3), fp);   // aerated, not a sheet
+      o.roll = max(o.roll, ${BOW_PEEL.gain} * k * smoothstep(0.0, 0.4, v) * ends * lace);
+    }
+  }
+` : ''}  return o;
 }
 // a point's place along and across the track for the lanes' noise: its offset from the boat in the heading's frame plus
 // the frame's origin (createLaneFrame), so a heading wobble moves the lanes by the point's distance from her, not from the
@@ -302,7 +339,9 @@ fn wakeFoamVisible(xz: vec2f, foam: f32, t: f32, churn: f32, fp: f32) -> f32 {
   let n = foamProc(xz, fp) + lanes * 0.18 + speck * 0.06 * (1.0 - smoothstep(0.05, 0.2, fp)) + (churn - 0.5) * 0.1;
   let thr = ${WAKE_FOAM.thr[0].toFixed(3)} + (1.0 - min(foam, 1.0)) * ${WAKE_FOAM.thr[1].toFixed(3)};   // the map's strength runs over 1 by the transom (the strip and the wash summed): never under the full-strength threshold
   let w = 0.07 + 0.16 * smoothstep(0.05, 0.3, fp);
-  return smoothstep(thr - w, thr + w, n) * smoothstep(${WAKE_FOAM.cut[0].toFixed(3)}, ${WAKE_FOAM.cut[1].toFixed(3)}, foam) * mix(0.55, 0.9, smoothstep(0.6, 1.0, foam));
+${broken ? `  // sloopDetail: the churned water is aerated, not a sheet: bubbles and thin places through it near the eye (BOW_PEEL.lace), faded to its mean far off
+  let air = wakeAir(xz, fp);
+  return smoothstep(thr - w, thr + w, n) * smoothstep(${WAKE_FOAM.cut[0].toFixed(3)}, ${WAKE_FOAM.cut[1].toFixed(3)}, foam) * mix(0.55, 0.9, smoothstep(0.6, 1.0, foam)) * air;` : `  return smoothstep(thr - w, thr + w, n) * smoothstep(${WAKE_FOAM.cut[0].toFixed(3)}, ${WAKE_FOAM.cut[1].toFixed(3)}, foam) * mix(0.55, 0.9, smoothstep(0.6, 1.0, foam));`}
 }
 // the wake foam's colour: albedo ${WAKE_FOAM.albedo} under the sky and the sun, shaded a little by the normal (v1's)
 fn wakeFoamColour(n: vec3f, s: vec3f, eSky: vec3f, eSun: vec3f) -> vec3f {
@@ -351,11 +390,11 @@ struct SV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', variant = 'full',
-  on = true, sprayOn = true, length = 7.26, beam = 3.15, knobs = {}, creature = 0, vessel = 0 } = {}) {
+  on = true, sprayOn = true, length = 7.26, beam = 3.15, knobs = {}, creature = 0, vessel = 0, broken = false } = {}) {   // broken: src/core/features.js sloopDetail (BOW_PEEL, the strip aerated)
   // vessel: the other boats' map's texels a side (render/vesselWake.js: 192 on a desktop or tablet page with the glass boat; 0 elsewhere)
   // creature: Tessie's map's texels a side (128 on a desktop page that loads her: living/tessie-policy.js; 0 elsewhere: the
   // buffer and the water's read stay as they were)
-  const sizes = { ...WAKE_SIZES[variant === 'phone' ? 'phone' : 'full'], creature, vessel };
+  const sizes = { ...WAKE_SIZES[variant === 'phone' ? 'phone' : 'full'], creature, vessel, broken: !!broken };
   const track = createWakeTrack({ length, beam });
   const lanes = createLaneFrame();   // the strip's lanes turn about the boat (fix(v2) stern flash)
   const NPTS = track.trailN + 1;
