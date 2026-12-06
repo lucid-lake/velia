@@ -30,7 +30,7 @@ if (argv.includes('--help') || argv.includes('-h')) {
 const load = () => loadavg().map((x) => x.toFixed(1)).join(' ');
 const appAt = argv.indexOf('--app'), V2 = appAt >= 0 && argv[appAt + 1] === 'v2', APP = V2 ? 'v2' : 'v1';
 const words = argv.filter((a, i) => !a.startsWith('--') && !(appAt >= 0 && i === appAt + 1));
-const FILE_TIMEOUT_MS = 30 * 60 * 1000;   // a loaded GPU can take minutes per capture set
+const FILE_TIMEOUT_MS = +(process.env.LAKESHORE_PAGE_FILE_S || 30 * 60) * 1000;   // a loaded GPU can take minutes per capture set; LAKESHORE_PAGE_FILE_S sets it (tools/gate.sh)
 
 const vite = await startVite({ v2: V2, tag: 'pages' });   // LAKESHORE_PORT: a fixed port (a helper's own range)
 const BASE = vite.base, stop = vite.stop;
@@ -48,7 +48,7 @@ const runFile = (f) => new Promise((ok) => {
     cwd: ROOT, stdio: 'inherit',
     env: { ...process.env, LAKESHORE_BASE: BASE, LAKESHORE_STRICT: STRICT ? '1' : '', LAKESHORE_APP: APP },
   });
-  const timer = setTimeout(() => { console.log(`FAIL  ${f}: no exit after ${FILE_TIMEOUT_MS / 60000} min, stopped`); child.kill('SIGTERM'); }, FILE_TIMEOUT_MS);
+  const timer = setTimeout(() => { console.log(`FAIL  ${f}: no exit after ${FILE_TIMEOUT_MS / 1000} s, stopped`); child.kill('SIGTERM'); }, FILE_TIMEOUT_MS);
   child.on('exit', (c, s) => { clearTimeout(timer); ok(c ?? (s ? 1 : 0)); });
 });
 try {

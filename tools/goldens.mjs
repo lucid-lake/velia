@@ -59,8 +59,9 @@ const urlOf = (f) => `${BASE}/?${f.query}${pinOf(f) ? '&' + pinOf(f) : ''}${type
 const publicUrl = (f) => `http://127.0.0.1:${V2 ? 5174 : 5173}/?${f.query}${pinOf(f) ? '&' + pinOf(f) : ''}`;
 
 // a frame's wall budget: past it the frame's page is closed and the frame is "not shot" (a page.evaluate has no time-out of
-// its own: a hung film frame stopped the whole run); generous, as a loaded GPU takes minutes for a film frame
-const FRAME_BUDGET_S = 900;
+// its own: a hung film frame stopped the whole run); generous, as a loaded GPU takes minutes for a film frame. LAKESHORE_FRAME_S
+// sets it (tools/gate.sh: a short budget on an awake Mac, so a stuck capture fails in minutes)
+const FRAME_BUDGET_S = +(process.env.LAKESHORE_FRAME_S || 900);
 const live = { page: null };   // the page being shot (closed when its frame runs out of budget)
 const FILM_EPOCH = Date.parse('2026-06-15T18:45:00-07:00');   // the fake clock's start (the page's Date; the scene's hour is pinned anyway)
 async function shoot(f, tag) {
