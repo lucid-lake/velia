@@ -9,7 +9,7 @@
 # run in the background while the GPU lanes (goldens:v2, dist-smoke after the build, goldens:v1, pages) run one at a time.
 # Each lane has a hard wall budget (LANE_S below; the pages lane PAGE_S per file); past it the lane is stopped and reads TIMEOUT. A golden
 # frame gets FRAME_S and a page file PAGE_S. The gate holds the Mac awake (caffeinate): a sleeping Mac froze lanes for many minutes.
-# When the load is low at the start the fast lanes' duration lint gates (tools/test-lane.mjs: a fast test over 15 s fails).
+# When the load is low at the start the fast lanes' duration lint gates (tools/test-lane.mjs: 15 s alone, 30 s here beside the other lanes).
 #   bash tools/gate.sh [--base <rev>] [--twice] [--v1|--no-v1] [--pages "name1 name2"] [--skip-goldens]
 #   --base   the rev to diff for "did src/, classic/ or tests/ change" (default the sha in renders/last-gate-sha when it names a commit,
 #            else HEAD~1, i.e. the merge's first parent when run after a merge)
@@ -60,8 +60,10 @@ echo "== gate $(date '+%F %T') $(git rev-parse --short HEAD) base $BASE v1 $V1" 
 echo "uptime: $(uptime)" | tee -a "$LOG"
 cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc)
 load1=$(uptime | sed -E 's/.*load averages?: *([0-9.]+).*/\1/')
-# a quiet machine: the duration lint gates (a loaded Mac stretches wall times; then it only reports)
+# a quiet machine: the duration lint gates (a loaded Mac stretches wall times; then it only reports). Beside the build and the GPU
+# lanes a test takes up to 2.5 times its time alone (the slowest, 6 s alone, took 14.6 s), so the limit here is 30 s: 12 s alone
 if awk -v l="$load1" -v c="$cores" 'BEGIN { exit !(l < c / 3) }'; then export LAKESHORE_DURATION_STRICT=1; lint=gated; else lint="reported (load $load1)"; fi
+export LAKESHORE_LANE_LIMIT_S=${LAKESHORE_LANE_LIMIT_S:-30}
 echo "duration lint: $lint" >> "$LOG"
 LANE_S=300 PAGE_S=300 FRAME_S=120   # a lane's wall budget; a page file's; a golden frame's (s)
 export LAKESHORE_FRAME_S=$FRAME_S LAKESHORE_PAGE_FILE_S=$PAGE_S

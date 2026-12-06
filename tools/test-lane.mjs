@@ -13,7 +13,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // the slowest fast test (regatta-r4's pack by skill) takes 6 s alone and 11 s inside the full parallel v2 run at load 5;
-// LAKESHORE_LANE_LIMIT_S overrides it (a check of the lint itself)
+// LAKESHORE_LANE_LIMIT_S overrides it (tools/gate.sh: 30 s, as the other lanes run beside it)
 const LIMIT_S = +(process.env.LAKESHORE_LANE_LIMIT_S || 15);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [lane, ...globs] = process.argv.slice(2);
