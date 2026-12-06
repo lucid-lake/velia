@@ -139,6 +139,17 @@ curves inverted per pixel; scripts in `renders/v2-frame-look/scr/`):
 - **The sky match** (`SKY_MATCH`): v2's sky radiance × 3.06 in luminance, chroma × 0.75 round it, then v1's polariser in
   the sky draw (the whole curve lum 1.62, sat 1.2, fitted through AgX and the LUT on noon cam E's samples at the day
   exposure), full with the sun over 8°, none under −2° (the night's airglow sky is v2's own).
+- **The noon sky** (`SKY_MATCH.noon`, `NOON_GRADE`, F.skyNoon.x by `skyNoonShare`: none under the sun's 20°, full over 40°):
+  refit to phone photos of the lake at noon from the west shore. The whole curve at noon is lum 0.9, sat 1.3, and the LUT
+  turns the light, saturated blues (L* over 25–35, chroma over 18–32) 22° further toward ultramarine (`gradeAt`; main.js
+  re-bakes the LUT in 1/32 steps of the share). Measured on a portrait capture at the photos' framing: the sky 28° up went
+  #0575AD → #104B8C (photo #0B346C), 15° up #3A92C4 → #3266A4 (#2D5FA1), the horizon #9FC6D9 → #76A4BD (#89BADB), the far
+  lake seen from 760 m up #4D7793 → #3F6E8D (#345F8C). The cause of the old cyan: AgX squeezes a bright blue's blue
+  channel harder than its green, and v1's −10° turn added more; the atmosphere's own radiance has the photos' hue. The deep
+  water (L* under 25), the pale horizon and the far ridges keep v1's turn. With the sun high the mirror also takes the
+  polariser's curve at grazing rays (the sky as drawn); the low sun, the twilight, the night and the storm at the golden
+  hour render byte for byte as before. The horizon stays under the photos' (74 against 86): one gain cannot lift it and
+  deepen the zenith, and the phone's own tone mapping steepens its sky.
 - **The navy kept** (`waterKeep`, F.look.x): the water's surface and its column past the shelf (render/bed.js, over the
   shelf tint's 6–16 m) are never exposed brighter than M2 exposed them: × min(1, M2's factor / v1's) = 0.765 at noon, 0.91
   at 09:00, 1 from the afternoon on and at night. The shelf, the land and the boat take the new exposure. A tint on the

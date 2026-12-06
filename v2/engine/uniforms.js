@@ -36,6 +36,7 @@ export const FRAME_FIELDS = Object.freeze([
   // storm round 2 (appended: every earlier offset holds, the slot stays 512 B)
   ['track', 'vec4f', 4],      // the storm cell's drift (unit x, z: the one wind's steering flow, v2/sim/storm.js), 0, 0
   ['mist', 'vec4f', 4],       // the spray mist (v2/sim/mist.js): the level's amount (0 off), 0, the wisps' drift x, z (m)
+  ['skyNoon', 'vec4f', 4],    // the noon sky's share (render/grade.js skyNoonShare: the high sun's match and mirror), 0, 0, 0
 ]);
 
 export function makeLayout(fields = FRAME_FIELDS, align = 256) {

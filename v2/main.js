@@ -28,7 +28,7 @@ import { createPacer } from './engine/pacer.js'; import { createFrameDriver, use
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
 import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
-import { gradeLutData, gradeStrength, skyStrength, skyMatchStrength, GRADE } from './render/grade.js';   // fix(v2) frame look: v1's camera
+import { lutBaker, gradeStrength, skyStrength, skyMatchStrength, skyNoonShare, GRADE } from './render/grade.js';   // fix(v2) frame look: v1's camera
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
@@ -347,7 +347,7 @@ async function boot() {
   const hdrBGLs = new Map(msaaCounts.map((n) => [n, device.createBindGroupLayout({ label: `hdr@${n}x`, entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled: n > 1 } }] })]));   // M5e: the scene's depth for the storm's grade
   // fix(v2) frame look: v1's noon grade as a 17³ 3D texture (render/grade.js gradeLutData: computed here, ≈ 1 ms, no fetch), group 2 of the composite
   const lutTex = device.createTexture({ label: 'grade-lut', size: [GRADE.size, GRADE.size, GRADE.size], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-  device.queue.writeTexture({ texture: lutTex }, gradeLutData(), { bytesPerRow: GRADE.size * 4, rowsPerImage: GRADE.size }, [GRADE.size, GRADE.size, GRADE.size]);
+  const bakeLut = lutBaker(device, lutTex);   // re-baked by the noon share
   // the post chain (2026-11-18, render/bloom.js): the bloom's mip 0 (binding 2) and the post uniform (binding 3) ride the same group
   const lutBGL = device.createBindGroupLayout({ label: 'grade-lut', entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
     { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
@@ -1680,7 +1680,7 @@ async function boot() {
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
-    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
+    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg)); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
     const shadeNow = storm.fillFrame(U, eye, lookNow.haze);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
     { // the camera's own velocity on the scene clock (the rain's streaks lie along the drops' motion past it; the air on the lens)
       const dtc = camT == null ? 0 : clock.t - camT; camT = clock.t;
