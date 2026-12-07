@@ -91,7 +91,7 @@ function channelLane(way = 'out', C = CHANNEL, keep = TOUR_LANE_M) {
   return out;
 }
 const R_ = (at, o = {}) => Object.freeze({ at: Object.freeze(at.map((v) => Math.round(v * 10) / 10)), ...o });
-export const TOUR_HOME = Object.freeze({ id: 'keys', at: Object.freeze([7974, 1694]) });   // her berth at the Keys' lake pier
+export const TOUR_HOME = Object.freeze({ id: 'keys', at: Object.freeze([7987, 1697]) });   // her berth alongside the Keys' lake pier (its south-west side)
 export const TOUR_ROUTE = Object.freeze([
   R_(TOUR_HOME.at, { stop: TOUR_HOME.id, name: 'her berth at the Tahoe Keys' }),
   // out of the Keys at 5 mph, then west across the south of the lake to the bay's mouth

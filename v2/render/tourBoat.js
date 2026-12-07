@@ -359,7 +359,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
       put(slot, tmpRows, P0, P1); slot++; nKayak++; if (!k.crew) nEmpty++;
       // its paddlers: the kayaks' skin pipeline, posed from its stroke (the rest gait while towed or tied)
       const share = kayakRender?.share;
-      if (k.crew && clips && share && figs.length < MAX_FIGURES && K.length * focalPx / Math.max(1, dk) >= FIGURE_PX && ensureFigs(share)) {
+      if (k.crew && !b.home && clips && share && figs.length < MAX_FIGURES && K.length * focalPx / Math.max(1, dk) >= FIGURE_PX && ensureFigs(share)) {
         const base = figs.length * SLOTS, look = k.look;
         if (k.st) k.st.body.roll = -0.9 * roll;
         clips.pose(look.sex, k.a.w, k.a.phase, figPal.subarray(base * 12, (base + SLOTS) * 12), k.st?.body ?? null);

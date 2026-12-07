@@ -101,7 +101,7 @@ test('the paddle-wheelers\' laps: each leg in 4 m of water and 80 m off the shor
   }
 });
 
-test('the night berths: at 23:00 the paddle-wheelers lie at their piers and Velia Travel at her Keys berth, no running lights, her lights off, her paddlers aboard; she leaves at her first departure', () => {
+test('the night berths: at 23:00 the paddle-wheelers lie at their piers and Velia Travel at her Keys berth, no running lights, her lights off, her kayaks tied (none cast off); she leaves at her first departure', () => {
   const out = new Float32Array(256);
   for (const id of ['paddle', 'paddle-zephyr']) {
     const t = row(id), S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: life(id), hour: 23, seed: 2, K: paddleRunFor(t), depthAt: () => 20 });
@@ -114,7 +114,7 @@ test('the night berths: at 23:00 the paddle-wheelers lie at their piers and Veli
   const G = life('glass'), T = createTourBoat({ depthAt: () => 20, hour: 23, seed: 2, life: G });
   assert.ok(T.boat.home && Math.hypot(T.boat.x - TOUR_HOME.at[0], T.boat.z - TOUR_HOME.at[1]) < 1, 'Velia Travel at her berth');
   for (let i = 0; i < 1200; i++) T.post(null, 0.5, i * 0.5, () => 240, { hour: 23 + i / 7200 });
-  assert.ok(T.boat.home && T.kayaks.every((k) => !k.free), 'her paddlers stay aboard at her berth');
+  assert.ok(T.boat.home && T.kayaks.every((k) => !k.free), 'her kayaks stay tied at her berth');
   assert.equal(T.lights(out, 0, { sunElevDeg: -25 }), 0, 'no lights at her berth');
   // morning: she casts off at her first departure and is under way on her tour
   const M = createTourBoat({ depthAt: () => 20, hour: 8.9, seed: 2, life: G });

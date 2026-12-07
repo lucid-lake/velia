@@ -140,7 +140,7 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   on time and a frozen capture keeps her where her timetable put her. A run outlives the clock's hour (the clock runs faster than the
   boats): she comes home late, never cut short.
 - Velia Travel: home at the Keys' lake pier (TOUR_HOME), tours 09:00, 12:30, 16:15 and a sunset run 18:45 (108 minutes each: the Keys
-  to the bay at 11 kn, the bay at 4 kn, the two stops); at her berth her paddlers stay aboard and her lights are off. Her first-birth
+  to the bay at 11 kn, the bay at 4 kn, the two stops); at her berth her clear kayaks lie tied and empty (render/tourBoat.js draws no paddler) and her lights are off. Her first-birth
   shift (birthPhase from/to) stays inside the run she is on; boarding or at home she stays at the Keys. The tours are timed to keep 10
   minutes or more from Zephyr Cove's paddle-wheeler in the bay's channel (lake-life.test.mjs).
 - Cost: a craft at home is not stepped; the paddle-wheeler and the glass boat are not made at a start their laps never come near (the
