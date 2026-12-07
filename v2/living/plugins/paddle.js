@@ -1,28 +1,29 @@
 // The paddle-wheeler's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
 import { createPaddlePlugin } from '../paddleWheeler.js';
-import { trafficOf } from '../../sim/regions.js';
+import { trafficOf, castOf } from '../../sim/regions.js';
 import { paddleRowFor } from '../../sim/paddleWheeler.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
-import { birthIn } from './shared.js';
+import { birthIn, startCentre } from './shared.js';
 
-// the paddle-wheeler (South Lake's birthplace, phase C): a generic 46 m stern-wheeler, one model for every paddle-wheeler on the lake;
-// one pipeline and one draw in the boat effects' group, the vessels' wake map (hers or the nearest runabout's; yielding it to the glass
-// boat when hers is live), her nav lights. In play she runs her route (the south-lake region's traffic row of kind 'paddle': Ski Run ↔
-// off Emerald Bay) on every start, drawn wherever her route lies within the draw distance; a first birth in her region meets her
-// within 2 minutes; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js paddleWheeler: full on a desktop or
-// a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
-// her row: the start's region's own paddle row when it has one (Zephyr Cove: her home pier there), else the first (South Lake's)
-const paddleRow = (c = null) => paddleRowFor(trafficOf(CURRENT_WATERS, 'paddle'), c?.levelKey);
+// the paddle-wheeler: a generic 46 m stern-wheeler, one model for every paddle-wheeler on the lake; one pipeline and one draw in the
+// boat effects' group, the vessels' wake map (hers or the nearest runabout's; yielding it to the glass boat when hers is live), her
+// nav lights. In play she keeps her cast row's day (v2/sim/lakeLife.js: her home pier, her departures, her laps); a first birth in her
+// region meets her within 2 minutes when she is out; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js
+// paddleWheeler: full on a desktop or a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
+// her row: the start's region's own paddle row (her home pier there), else the row whose laps come within her draw distance of the
+// start's region (Emerald Bay: Zephyr Cove's boat on her bay run), else none (Tahoe City and the north: nothing made)
+const paddleRow = (c = null) => paddleRowFor(trafficOf(CURRENT_WATERS, 'paddle'), c?.levelKey, startCentre(c));
+const castRow = (row) => castOf(CURRENT_WATERS).find((r) => r.id === row?.id) ?? null;
 export const PADDLE = {
   id: 'paddle', group: 'boatfx', createAt: 'living', statsAt: 'lake',
-  on: (c) => c.boatOn && c.feature('paddleWheeler').tier !== 'off',
-  create: (c) => createPaddlePlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, flags: c.flags, tier: c.feature('paddleWheeler').tier, wake: c.wake, row: paddleRow(c) }),
+  on: (c) => c.boatOn && c.feature('paddleWheeler').tier !== 'off' && (c.flags?.paddle != null || !!paddleRow(c)),
+  create: (c) => createPaddlePlugin({ cast: castRow(paddleRow(c)), device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, flags: c.flags, tier: c.feature('paddleWheeler').tier, wake: c.wake, row: paddleRow(c) }),
   at: {
     boat: (p, c) => {
       const { B } = c;
       if (!B) return;
       p.attach({ depthAt: (x, z) => -c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: birthIn(c, paddleRow(c)?.region), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
-      B.sea?.addPost?.((st, dt) => p.post(dt, st));
+      B.sea?.addPost?.((st, dt) => p.post(dt, st, c.clock.hourUnwrapped));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)
     'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),

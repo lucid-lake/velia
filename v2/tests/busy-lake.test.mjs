@@ -14,7 +14,7 @@ import { createBusyLake, spawnOf, activeRegions, regionsWithBirthplaces, evadeHe
 import { birthPose } from '../sim/birthplace.js';
 import { dayWind } from '../../src/sim/wind.js';
 import { lakeTerrain } from '../sim/lake.js';
-import { createTourBoat, birthPhase, routeLoop, pointAt } from '../sim/tourBoat.js';
+import { createTourBoat, birthPhase, routeLoop, pointAt, tourTimetable } from '../sim/tourBoat.js';
 import { createKayakFleet } from '../sim/kayaks.js';
 import { polyline } from '../../src/sim/kayaks/routes.js';
 import { ANCHORED_BOATS } from '../sim/anchoredBoats.js';
@@ -179,11 +179,12 @@ test('the glass boat and her kayaks: the lake\'s boats keep clear of them, and s
   assert.ok(worst > 20, `the closest to the glass boat: ${worst.toFixed(1)} m`);
   // the glass boat with a sailboat dead ahead of her on her route: she slows (her yield), as she does for the player
   const { createTourBoat } = await import('../sim/tourBoat.js');
-  const T = createTourBoat({ depthAt: () => 20, hour: 13, seed: 1 });
+  const RUN = tourTimetable().rows.find((r) => r.stop === 'head').t0 + 400;   // under way from the head of the bay to Fannette
+  const T = createTourBoat({ depthAt: () => 20, tauS: RUN, seed: 1 });
   for (let i = 0; i < 60 * 5; i++) T.post(null, 1 / 60, i / 60);
-  const runFor = (others) => { const T2 = createTourBoat({ depthAt: () => 20, hour: 13, seed: 1 }); let y = 0; for (let i = 0; i < 60 * 40; i++) { if (i === 60 * 5 && T2.boat.mode === 'run') { const h = T2.boat.heading; T2.setOthers(others(T2, h)); } T2.post(null, 1 / 60, i / 60); if (T2.boat.yielding) y++; } return y; };
+  const runFor = (others) => { const T2 = createTourBoat({ depthAt: () => 20, tauS: RUN, seed: 1 }); let y = 0; for (let i = 0; i < 60 * 40; i++) { if (i === 60 * 5 && T2.boat.mode === 'run') { const h = T2.boat.heading; T2.setOthers(others(T2, h)); } T2.post(null, 1 / 60, i / 60); if (T2.boat.yielding) y++; } return y; };
   const ahead = (T2, h) => [{ x: T2.boat.x + Math.sin(h) * 30, z: T2.boat.z - Math.cos(h) * 30 }];
-  assert.equal(T.boat.mode, 'run', 'at 13:00 she is under way');
+  assert.equal(T.boat.mode, 'run', 'she is under way');
   assert.ok(runFor(ahead) > 0, 'she yields to a sailboat ahead');
   assert.equal(runFor(() => null), 0, 'and not with nobody about');
 });
@@ -361,7 +362,7 @@ test('the kayakers\' first birth: from every birthplace, whatever the wind, a pa
 
 test('a rebirth: nothing teleports — the glass boat and every kayaker move on continuously across the player\'s jump to another birthplace', () => {
   // the glass boat: her place moves by no more than her speed each tick while the player jumps from Tessie's water to the open lake
-  const T = createTourBoat({ depthAt, tauS: 1200, seed: 1 });
+  const T = createTourBoat({ depthAt, tauS: tourTimetable().rows.find((r) => r.stop === 'head').t0 + 1200, seed: 1 });
   let S = still(BIRTHPLACES[0].x, BIRTHPLACES[0].z), prev = [T.boat.x, T.boat.z], worstT = 0;
   for (let i = 1; i <= 30 * 60; i++) {
     if (i === 30 * 20) S = still(2300, -1400);   // the move (the veil)

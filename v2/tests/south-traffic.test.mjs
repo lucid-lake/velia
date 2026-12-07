@@ -159,7 +159,8 @@ test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
 
 // ---- the runabouts and the jet ski ----
 const ROWS = trafficOf(WATERS).filter((r) => r.region === 'south-lake');   // the page's rows on a south start (Zephyr Cove's: zephyr.test.mjs)
-const traffic = (o = {}) => createPowerTraffic({ rows: ROWS, seed: 1, hour: 15, depthAt, piers: PIERS, ...o });
+// at 13:00 all three are out (their cast rows' hours: v2/sim/lakeLife.js)
+const traffic = (o = {}) => createPowerTraffic({ rows: ROWS, seed: 1, hour: 13, depthAt, piers: PIERS, ...o });
 test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 15–23 kn, the jet ski cruising 12–18 kn with bursts to 25; the runabouts idle out of the no-wake water and plane up (bow up over the hump, then flatter); the jet ski weaves', () => {
   const T = traffic();
   assert.deepEqual(T.boats.map((b) => b.kind).sort(), ['jetski', 'power', 'power']);
@@ -169,11 +170,11 @@ test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 1
     assert.ok(b.row.kn[0] >= 15 && b.row.kn[1] <= 25);
   }
   // a runabout from the channel mouth: 5 kn on the slow leg, then the throttle: the bow rises past 5° over the hump, settles under 3.5° planing
-  const row = ROWS.find((r) => r.id === 'runabout-a'), T2 = createPowerTraffic({ rows: [row], seed: 1, hour: 15, depthAt });
+  const row = ROWS.find((r) => r.id === 'runabout-a'), T2 = createPowerTraffic({ rows: [row], seed: 1, hour: 13, depthAt });
   const b = T2.boats[0]; Object.assign(b, { s: 0, x: 8020, z: 1440, heading: Math.atan2(-170, 390), v: 5 * KN });
   let humpMax = 0, planeTrim = null, vmax = 0, slowSeen = false;
   for (let i = 0; i < 150 * 20; i++) {
-    T2.post(null, 0.05, i * 0.05, { hour: 15 });
+    T2.post(null, 0.05, i * 0.05, { hour: 13 });
     const kn = b.v / KN; vmax = Math.max(vmax, kn);
     if (b.s < 300 && kn < 6) slowSeen = true;
     if (kn > 8 && kn < 14) humpMax = Math.max(humpMax, b.trim / DEG);
@@ -244,17 +245,17 @@ test('they give way to the paddle-wheeler (her right of way) and to each other; 
 });
 
 test('deterministic by ?hour and ?seed; the tiers: 3 boats full, 2 lite (the jet ski and the runabout past Ski Run), 1 on a phone', () => {
-  const run = (o) => { const T = traffic(o); for (let i = 0; i < 400; i++) T.post(null, 0.05, i * 0.05, { hour: 15 }); return T.boats.map((b) => [b.id, +b.x.toFixed(5), +b.z.toFixed(5), +b.v.toFixed(5)]); };
+  const run = (o) => { const T = traffic(o); for (let i = 0; i < 400; i++) T.post(null, 0.05, i * 0.05, { hour: 13 }); return T.boats.map((b) => [b.id, +b.x.toFixed(5), +b.z.toFixed(5), +b.v.toFixed(5)]); };
   assert.deepEqual(run({}), run({}));
   assert.notDeepEqual(run({}), run({ seed: 2 }));
   assert.notDeepEqual(run({}), run({ hour: 11 }));
-  const live = (tier) => { const T = traffic({ tier }); T.post(null, 0.05, 0, { hour: 15 }); return T.live.map((b) => b.id).sort(); };
+  const live = (tier) => { const T = traffic({ tier }); T.post(null, 0.05, 0, { hour: 13 }); return T.live.map((b) => b.id).sort(); };
   assert.equal(live('full').length, 3); assert.deepEqual(live('lite'), ['jetski', 'runabout-b']); assert.deepEqual(live('phone'), ['jetski']); assert.equal(live('off').length, 0);
 });
 
 test('Tessie: power and jetski are targets; a runabout is knocked down (heeled hard, righted, on her way); the jet ski\'s rider is splashed only (he ducks, never in the water)', () => {
   assert.equal(HIT_RULE.power, 'rock'); assert.equal(hitRule('jetski'), 'splash'); assert.equal(hitRule('paddle'), 'soak'); assert.equal(hitRule('still'), null);
-  const T = traffic(); T.post(null, 0.05, 0, { hour: 15 });
+  const T = traffic(); T.post(null, 0.05, 0, { hour: 13 });
   const list = T.targets(); assert.deepEqual(list.map((e) => e.kind).sort(), ['jetski', 'power', 'power']);
   const H = createTessieHits(), r = list.find((e) => e.kind === 'power');
   const n = { x: r.x - Math.sin(r.heading) * 30, z: r.z + Math.cos(r.heading) * 30, psi: r.heading };
@@ -266,13 +267,13 @@ test('Tessie: power and jetski are targets; a runabout is knocked down (heeled h
   // the knockdown: heeled past 30°, upright again and under way within 12 s
   const b = T.boats.find((o) => o.id === r.id);
   assert.equal(T.hit(b.id, 'knock', 1), true);
-  let peak = 0; for (let i = 0; i < 12 * 20; i++) { T.post(null, 0.05, 0.05 * (i + 1), { hour: 15 }); peak = Math.max(peak, Math.abs(b.heel)); }
+  let peak = 0; for (let i = 0; i < 12 * 20; i++) { T.post(null, 0.05, 0.05 * (i + 1), { hour: 13 }); peak = Math.max(peak, Math.abs(b.heel)); }
   assert.ok(peak > 30 * DEG, `heeled ${(peak / DEG).toFixed(0)}°`); assert.ok(Math.abs(b.heel) < 12 * DEG && b.knockT == null, 'righted');
   // the jet ski: knock refused, splash ducks the rider and slows her; never capsized
   const j = T.boats.find((o) => o.kind === 'jetski');
   assert.equal(T.hit(j.id, 'knock'), false, 'no knockdown for the jet ski');
   const v0 = j.v; assert.equal(T.hit(j.id, 'splash'), true); assert.ok(j.v < v0);
-  let duck = 0, heel = 0; for (let i = 0; i < 60; i++) { T.post(null, 0.05, 20 + 0.05 * i, { hour: 15 }); duck = Math.max(duck, j.duck); heel = Math.max(heel, Math.abs(j.heel)); }
+  let duck = 0, heel = 0; for (let i = 0; i < 60; i++) { T.post(null, 0.05, 20 + 0.05 * i, { hour: 13 }); duck = Math.max(duck, j.duck); heel = Math.max(heel, Math.abs(j.heel)); }
   assert.ok(duck > 0.8 && heel < 25 * DEG, `the rider ducks (${duck.toFixed(2)}), the ski stays upright (${(heel / DEG).toFixed(0)}°)`);
   // her clearance ellipses: Tessie's body never passes through them
   const spine = new Float32Array(8 * 4); for (let i = 0; i < 4; i++) { spine[i * 8] = j.x; spine[i * 8 + 1] = -0.2; spine[i * 8 + 2] = j.z + i * 0.3; }
@@ -333,13 +334,14 @@ test('their engines: one voice on the nearest boat, faint at 300 m, silent past 
 // ---- the region's loading and the policies ----
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, gpu), doc: null }).configure({ headless, flags }).feature('powerBoats').tier;
-test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); the paddle-wheeler on every start; the power tiers by device', () => {
+test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); a paddle-wheeler where one comes in sight (none on the north shore); the power tiers by device', () => {
   const row = LAKE_PLUGINS.find((p) => p.id === 'power'), pad = LAKE_PLUGINS.find((p) => p.id === 'paddle');
-  const ctx = (levelKey, tiers = {}) => ({ boatOn: true, levelKey, feature: (n) => ({ tier: tiers[n] ?? 'full' }) });
+  const ctx = (levelKey, tiers = {}) => ({ boatOn: true, levelKey, flags: {}, feature: (n) => ({ tier: tiers[n] ?? 'full' }) });
   assert.equal(row.on(ctx('south-lake')), true);
   assert.equal(row.on(ctx('bay')), false, 'a bay start: none');
   assert.equal(row.on(ctx('south-lake', { powerBoats: 'off' })), false);
-  assert.equal(pad.on(ctx('bay')), true, 'the paddle-wheeler on a bay start too (her route in view from the bay\'s mouth)');
+  assert.equal(pad.on(ctx('bay')), true, 'a paddle-wheeler on a bay start too (Zephyr Cove\'s, on her Emerald Bay run)');
+  assert.equal(pad.on(ctx('tahoe-city')), false, 'none on the north shore: no paddle row comes within her draw distance');
   for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'phone'], ['androidSideways', 2, 'phone']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
   assert.equal(tierOf('iphoneTurned', 1, {}, true), 'full', 'a capture: full');
   assert.equal(tierOf('desktop', 0, { power: '0' }), 'off'); assert.equal(tierOf('desktop', 0, { power: 'phone' }), 'phone');

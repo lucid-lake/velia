@@ -11,7 +11,8 @@ import { BOUNTY, BOUNTY_KIND, TYPES, SETS, blankSave, scoreInto, setProgress, mi
 const DEG = Math.PI / 180, KN = 0.514444;
 const ROW = (o) => ({ id: 'r', kind: 'power', prio: 1, hull: '#fff', stripe: '#124', kn: [16, 20], route: [[0, 0], [600, 0], [600, 400], [0, 400]], ...o });
 const deep = () => 40;
-const rig = (rows) => createPowerTraffic({ rows, seed: 1, hour: 15, depthAt: deep, piers: [] });
+// out all day (a cast row each: v2/sim/lakeLife.js): the hull rules, not the hours, are under test
+const rig = (rows) => createPowerTraffic({ rows, cast: rows.map((r) => ({ id: r.id, home: { kind: 'dock', at: [0, 0], name: 'a dock' }, out: [['00:00', '24:00']], story: 'a test craft' })), seed: 1, hour: 15, depthAt: deep, piers: [] });
 const run = (T, b, s, t0 = 0, player = null) => { let peak = 0, vmin = Infinity, t = t0; for (let i = 0; i < s * 20; i++) { t += 0.05; T.post(player, 0.05, t, { hour: 15 }); peak = Math.max(peak, Math.abs(b.heel)); vmin = Math.min(vmin, b.v); } return { peak, vmin, t }; };
 
 test('the rules by hull: sail, halcyon and kayak go over; runabouts rock; the glass boat soaks; the paddle-wheeler soaks; boards and jet skis splash', () => {

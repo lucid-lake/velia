@@ -10,7 +10,7 @@ import { POWER } from '../living/powerTraffic.js';
 import { SUP } from '../sim/sup.js';
 import { HITS } from '../sim/tessieHits.js';
 import { PADDLE_HIT } from '../sim/paddleWheeler.js';
-import { tourTimetable } from '../sim/tourBoat.js';
+import { hoursOf, clockText } from '../sim/lakeLife.js';
 import { ENTRIES, SEEN_KIND, guideEntries, stateOf, stampOf } from '../sim/tessieGuide.js';
 import { tessiePage } from '../ui/tessieLog.js';
 import { SKETCHES } from '../ui/boatSketches.js';
@@ -35,17 +35,30 @@ test('every entry has a sketch; the glass boat, the paddle-wheeler and the jet s
   assert.equal(guideEntries({ byType: {}, seen: [] }, undefined, F).some((e) => 'soon' in e), false);
 });
 
-test('each hint and heel line is built from the craft tables: the hours rows, POWER.rock, HITS.glassDeg, the tour timetable', () => {
-  const by = (id) => guideEntries({ byType: {}, seen: [] }, undefined, F).find((e) => e.id === id), clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
-  const span = ([a, b]) => `Out ${clock(a)}\u2013${clock(b)}`;
-  for (const id of ['sail', 'runabout', 'jetski']) assert.ok(by(id).hint.startsWith(span(BUSY.day)), `${id}: ${by(id).hint}`);
+test('each hint and heel line is built from the craft tables: the hours rows, POWER.rock, HITS.glassDeg, the cast\'s timetables', () => {
+  const by = (id) => guideEntries({ byType: {}, seen: [] }, undefined, F).find((e) => e.id === id);
+  const span = ([a, b]) => `Out ${clockText(a)}\u2013${clockText(b)}`;
+  assert.ok(by('sail').hint.startsWith(span(BUSY.day)), by('sail').hint);
   assert.ok(by('kayak').hint.startsWith(span(KAYAK_LIFE.hours)), by('kayak').hint);
   assert.ok(by('sup').hint.startsWith(span(SUP.hours)), by('sup').hint);
   assert.equal(span(BUSY.day), 'Out 09:00\u201319:30'); assert.equal(span(SUP.hours), 'Out 08:30\u201319:00');
+  // the power craft: their cast rows' earliest and latest hours out, and where they live
+  for (const [id, kind] of [['runabout', 'power'], ['jetski', 'jetski']]) {
+    const rows = F.cast.filter((c) => c.kind === kind), w = rows.flatMap((c) => c.out.map(([a, b]) => [hoursOf(a), hoursOf(b)]));
+    assert.ok(rows.length >= 3, `${kind}: ${rows.length} cast rows`);
+    assert.ok(by(id).hint.startsWith(span([Math.min(...w.map((x) => x[0])), Math.max(...w.map((x) => x[1]))])), `${id}: ${by(id).hint}`);
+    for (const c of rows) assert.ok(by(id).hint.includes(c.place), `${id}: ${c.place}`);
+  }
+  // the big boats: their departures, from the cast's runs
+  const glass = F.cast.find((c) => c.id === 'glass');
+  for (const r of glass.runs) assert.ok(by('glass').hint.includes(r.dep), `glass: ${r.dep} in ${by('glass').hint}`);
+  assert.ok(by('glass').hint.includes(glass.home.name), by('glass').hint);
+  for (const c of F.cast.filter((x) => x.kind === 'paddle')) for (const r of c.runs) assert.ok(by('paddle').hint.includes(r.dep), `paddle: ${c.id} ${r.dep}`);
+  // a changed table changes the page
+  const F2 = { ...F, cast: F.cast.map((c) => (c.id === 'glass' ? { ...c, runs: [{ dep: '10:10' }] } : c)) };
+  assert.match(guideEntries({ byType: {}, seen: [] }, undefined, F2).find((e) => e.id === 'glass').hint, /10:10$/);
   assert.equal(by('runabout').can, `Rock her: she heels up to ${POWER.rock.rockDeg}\u00b0`);
   assert.match(by('glass').can, new RegExp(`up to ${HITS.glassDeg}\u00b0$`)); assert.match(by('paddle').can, new RegExp(`${PADDLE_HIT.heelDeg}\u00b0$`));
-  assert.match(by('glass').hint, new RegExp(`a lap about every ${Math.round(tourTimetable().period / 60)} min`));
-  assert.ok(Math.round(tourTimetable().period / 60) > 0);
 });
 
 test('seen and met: unseen shows no story, seen shows it, a wreck makes it met with the records and its first day', () => {

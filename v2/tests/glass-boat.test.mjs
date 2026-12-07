@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { createTourBoat, routeLoop, pointAt, tourTimetable, tourPhase, yieldTo, segAt, TOUR, TOUR_ROUTE, TOUR_LANE_M, KAYAKS } from '../sim/tourBoat.js';
+import { createTourBoat, routeLoop, pointAt, tourTimetable, tourPhase, yieldTo, segAt, TOUR, TOUR_ROUTE, TOUR_LANE_M, TOUR_HOME, KAYAKS } from '../sim/tourBoat.js';
+import { pierDistance } from '../sim/paddleWheeler.js';
 import { buildPontoon, buildPontoonGlass, buildKayakShell, buildKayakFrame, buildTourMeshes, PONTOON, CLEAR_KAYAK, VF, SLOT } from '../render/tourBoatMesh.js';
 import { createBoatSim, waterFor, KN } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
@@ -40,6 +41,7 @@ const depthAt = (x, z) => chart().depthAt(x, z);
 const K = TOUR.clear;
 const CHANNEL_LEN = channelAt(CHANNEL.pts.at(-1)[0], CHANNEL.pts.at(-1)[1], CHANNEL).length;
 const DT = 1 / 30;
+const HEAD = tourTimetable().rows.find((r) => r.stop === 'head').t0;   // her timetable's second at the head of the bay's stop (her lap starts at her berth)
 
 // ---- the route ----
 test('her route: through the entrance channel only on its starboard lane (between the buoys), clear of every start, the moorings and the boats at anchor; her stops off the Regatta courses; in good water off the shore', () => {
@@ -74,8 +76,11 @@ test('her route: through the entrance channel only on its starboard lane (betwee
     if (ch.d > 40) assert.ok(chart().shoreAt(p.x, p.z) >= K.shoreM, `${chart().shoreAt(p.x, p.z).toFixed(0)} m off the shore at s ${s}`);
   }
   // the stops: over clear shallows (2.5–7 m: the bed seen), the start further off (her kayakers' ring still clear of a start's lane)
-  assert.deepEqual(loop.stops.map((s) => s.id), ['head', 'fannette']);
-  for (const st of loop.stops) {
+  assert.deepEqual(loop.stops.map((s) => s.id), [TOUR_HOME.id, 'head', 'fannette']);
+  const home = loop.stops[0], piers = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/piers.json'), 'utf8')).piers;
+  assert.ok(depthAt(home.at[0], home.at[1]) >= K.depthM + 0.5 && pierDistance(piers, home.at[0], home.at[1]) <= 25, 'her berth: alongside a Keys pier, in water');
+  const stops = loop.stops.slice(1);   // the tour's stops (her berth is home, not a stop of the tour)
+  for (const st of stops) {
     const d = depthAt(st.at[0], st.at[1]);
     assert.ok(d >= 2.5 && d <= 7, `${st.id}: ${d.toFixed(1)} m (clear shallows)`);
     for (const s2 of starts) {
@@ -86,7 +91,7 @@ test('her route: through the entrance channel only on its starboard lane (betwee
     for (const c of courses) for (const q of c.pts) assert.ok(Math.hypot(q[0] - st.at[0], q[1] - st.at[1]) >= K.courseStopM, `${st.id} stop from ${c.id}`);
   }
   // the paddlers' ring at each stop holds water too (most of it: the goals are picked only where depthM + 0.5 is)
-  for (const st of loop.stops) {
+  for (const st of stops) {
     let wet = 0, n = 0;
     for (let a = 0; a < 360; a += 15) for (const r of TOUR.kayak.roam) { n++; if (depthAt(st.at[0] + Math.sin(a * Math.PI / 180) * r, st.at[1] - Math.cos(a * Math.PI / 180) * r) >= K.depthM + 0.5) wet++; }
     assert.ok(wet / n >= 0.5, `${st.id}: ${wet} of ${n} ring points wet`);
@@ -98,7 +103,7 @@ test('her timetable: two stops of 3–5 minutes, 4 kn in the bay (never over 4.3
   const tt = tourTimetable();
   for (const r of tt.rows) assert.ok(r.stopS >= 180 && r.stopS <= 300, `${r.stop}: ${r.stopS} s`);
   assert.ok(Math.abs(tt.speedMs - 4 * KN) < 1e-9);
-  const T = createTourBoat({ depthAt, tauS: 0 });   // at the head of the bay's stop, its start
+  const T = createTourBoat({ depthAt, tauS: HEAD });   // at the head of the bay's stop, its start
   let t = 0, prevMode = T.boat.mode, stopT0 = 0, vmax = 0, amax = 0, vPrev = 0, vBay = 0;
   const stops = [];
   for (let i = 0; i < Math.round(1.25 * tt.period / DT); i++) {
@@ -135,7 +140,7 @@ test('the natural schedule: the hour and the seed place her (deterministic), oft
 const steady = (ms, fromDeg) => ({ sample: (x, z, t) => steadyWind(ms, fromDeg)(x, z, t) });
 test('she yields: a player on her route ahead slows and bends her away (never within her stop distance), and she gets past; abeam or astern she holds on', () => {
   // the run out from the head of the bay: the player sits on her line 110 m ahead
-  const T = createTourBoat({ depthAt, tauS: 270 + 30 });
+  const T = createTourBoat({ depthAt, tauS: HEAD + 270 + 30 });
   const loop = T.loop, sP = T.boat.s + 110, p = pointAt(loop, sP), S = { x: p.x, z: p.z, heading: 0 };
   let minD = Infinity, slowed = false, t = 0;
   for (let i = 0; i < Math.round(240 / DT); i++) { t += DT; T.post(S, DT, t, () => 240); minD = Math.min(minD, Math.hypot(T.boat.x - S.x, T.boat.z - S.z)); if (T.boat.v < 1.0 && T.boat.yielding) slowed = true; }
@@ -154,7 +159,7 @@ test('she yields: a player on her route ahead slows and bends her away (never wi
 
 test('the bump: the player\'s boat driven into her at 1.5 m/s bumps softly (an impulse both ways); she gives a little and comes back', () => {
   const flat = waterFor(() => 0);
-  const T = createTourBoat({ depthAt, tauS: 600 });   // at the Fannette stop
+  const T = createTourBoat({ depthAt, tauS: HEAD + 600 });   // at the Fannette stop
   const b = T.boat, hd = b.heading + Math.PI / 2;   // the player comes at her beam
   const sim = createBoatSim({ water: flat, heightAt: () => -10, wind: steady(0.02 * KN, 0), start: { x: b.x - Math.sin(hd) * 14, z: b.z + Math.cos(hd) * 14, headingDeg: hd * 180 / Math.PI, speed: 1.5 } });
   let t = 0, maxOff = 0;
@@ -167,7 +172,7 @@ test('the bump: the player\'s boat driven into her at 1.5 m/s bumps softly (an i
 // ---- the kayaks ----
 test('the kayaks: two empty, three crewed (one a tandem); at a stop the paddlers roam near her and tie on before she leaves; none inside her hull; towed astern underway', () => {
   assert.deepEqual(KAYAKS.map((k) => k.crew), [0, 0, 2, 1, 1]);
-  const T = createTourBoat({ depthAt, tauS: 502 + 5 });   // just arrived at Fannette
+  const T = createTourBoat({ depthAt, tauS: HEAD + 502 + 5 });   // just arrived at Fannette
   let t = 0, maxRoam = 0, inside = 0, emptyFar = 0, roamed = false;
   const hl = TOUR.length / 2, hw = TOUR.beam / 2;
   for (let i = 0; i < Math.round(420 / DT); i++) {
@@ -193,7 +198,7 @@ test('the kayaks: two empty, three crewed (one a tandem); at a stop the paddlers
 });
 
 test('her nav lights: none by day; at night the all-round white and the sidelights, red seen only from port, green only from starboard', () => {
-  const T = createTourBoat({ depthAt, tauS: 600 }), out = new Float32Array(8 * GLOW_FLOATS);
+  const T = createTourBoat({ depthAt, tauS: HEAD + 600 }), out = new Float32Array(8 * GLOW_FLOATS);
   assert.equal(T.lights(out, 0, { sunElevDeg: 30 }), 0);
   const b = T.boat, fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
   const port = [b.x + fz * 50, 2, b.z - fx * 50], stbd = [b.x - fz * 50, 2, b.z + fx * 50];
@@ -262,7 +267,7 @@ test('the policy (owner, 2026-11-18): a desktop or a tablet, full at L0–L1 and
 
 // ---- her wake (owner, 2026-11-18) ----
 test('her wake: the V, the prop wash and the bows\' foam by her speed; none at a stop once it fades (≤ 40 s); a swirl as she slows into one; the kayaks\' small wakes', () => {
-  const T = createTourBoat({ depthAt, tauS: 0 });   // the head of the bay's stop, its start: she leaves after 270 s
+  const T = createTourBoat({ depthAt, tauS: HEAD });   // the head of the bay's stop, its start: she leaves after 270 s
   const focus = () => ({ x: T.boat.x, z: T.boat.z, fx: Math.sin(T.boat.heading), fz: -Math.cos(T.boat.heading) });
   let t = 0;
   const run = (s, each) => { for (let i = 0; i < Math.round(s / DT); i++) { t += DT; T.post(null, DT, t, () => 240); each?.(); } };
@@ -324,7 +329,7 @@ test('her wake on the GPU: the vessels\' map after the creature map in the wake\
   const disp = [], c = { dispatches: 0 }, pass = { setPipeline() {}, setBindGroup() {}, dispatchWorkgroups: (...a) => disp.push(a) };
   VW.update(null, null); VW.run(pass, c);
   assert.equal(c.dispatches, 0); assert.equal(wake.vessel.on, 0);
-  const T = createTourBoat({ depthAt, tauS: 400 });
+  const T = createTourBoat({ depthAt, tauS: HEAD + 400 });
   for (let i = 0; i < 30 / DT; i++) T.post(null, DT, i * DT, () => 240);
   VW.update(T.emitters(), { x: T.boat.x, z: T.boat.z, fx: Math.sin(T.boat.heading), fz: -Math.cos(T.boat.heading) }, 30); VW.run(pass, c);
   assert.equal(c.dispatches, 1); assert.deepEqual(disp.at(-1), [VESSEL.size / 8, VESSEL.size / 8]); assert.equal(wake.vessel.on, 1);

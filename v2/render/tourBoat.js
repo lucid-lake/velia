@@ -337,7 +337,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const b = T.boat, bx = b.x + b.ox, bz = b.z + b.oz, d = Math.hypot(bx - eye[0], bz - eye[2]);
     if (d > TOUR.drawM) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
     shown = true;
-    const night = navLevel(sunElevDeg), sunUp = Math.max(0, Math.min(1, (sunElevDeg + 2) / 8));
+    const night = b.home ? 0 : navLevel(sunElevDeg), sunUp = Math.max(0, Math.min(1, (sunElevDeg + 2) / 8));
     // the pontoon: heave, pitch and roll from the drawn water under her ends and sides (a 12 t pontoon rides them softly)
     const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = 4.5, B2 = 1.6;
     const yb = heightAt(bx + fx * L2, bz + fz * L2), ys = heightAt(bx - fx * L2, bz - fz * L2), yS = heightAt(bx - fz * B2, bz + fx * B2), yP = heightAt(bx + fz * B2, bz - fx * B2);
