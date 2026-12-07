@@ -37,18 +37,23 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
   const C = createBoatCrew();
   const looks = { helm: { ...pickLook(CREW_LOOKS.helm.seed, CREW_LOOKS.helm.o), ...CREW_LOOKS.helm.kit }, crew: { ...pickLook(CREW_LOOKS.crew.seed, CREW_LOOKS.crew.o), ...CREW_LOOKS.crew.kit } };
   const WHO = ['helm', 'crew'];
-  let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null;
+  let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, bgLights = null;
   const rows = new Float32Array(12), figs = [];
   const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', act: '', tail: 0, gust: '', boat: '' };
-  const ensure = (share, clips) => {
+  // lights: the hull's Shadow record (render/boat.js crewFrame.lights): her nav lenses and her own deck light light the crew as
+  // they light her (render/kayaks.js COMMON aboard); without it the figures take none, as a kayaker
+  const ensure = (share, clips, lights) => {
     if (!share || !clips) return false;
-    if (rig && rigClips === clips && bg && bgl === share.skinBGL) return true;
-    rig = createFigureRig(kayakRender.json, clips); rigClips = clips;
-    pal = new Float32Array(2 * SLOTS * 12); ins = new Float32Array(2 * IREC * 4); insU = new Uint32Array(ins.buffer);
-    palBuf = device.createBuffer({ label: 'crew-palette', size: pal.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    insBuf = device.createBuffer({ label: 'crew-instances', size: ins.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    bgl = share.skinBGL;
-    bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: palBuf } }, { binding: 1, resource: { buffer: insBuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }] });
+    const L = lights ?? share.afloat;
+    if (rig && rigClips === clips && bg && bgl === share.skinBGL && bgLights === L) return true;
+    if (!(rig && rigClips === clips)) {
+      rig = createFigureRig(kayakRender.json, clips); rigClips = clips;
+      pal = new Float32Array(2 * SLOTS * 12); ins = new Float32Array(2 * IREC * 4); insU = new Uint32Array(ins.buffer);
+      palBuf = device.createBuffer({ label: 'crew-palette', size: pal.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      insBuf = device.createBuffer({ label: 'crew-instances', size: ins.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    }
+    bgl = share.skinBGL; bgLights = L;
+    bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: palBuf } }, { binding: 1, resource: { buffer: insBuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }, { binding: 5, resource: { buffer: L } }] });
     return true;
   };
   // a WORLD direction toward (x, z) from the hull's origin, in the HULL frame (the hull's matrix's axes: x starboard, y up, z aft)
@@ -75,7 +80,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     const why = crewShown({ helmK, distM: d, maxM: lim.maxM, nearM: action > 0.5 ? CREW_NEAR.actionM : CREW_NEAR.m });
     if (why) { stats.hidden = why; perfAdd(c0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips;
-    if (!ensure(share, clips)) { stats.hidden = 'asset'; return; }
+    if (!ensure(share, clips, frame.lights)) { stats.hidden = 'asset'; return; }
     // the hull's rows (column-major mat4 → three rows of a 3 × 4)
     for (let r = 0; r < 3; r++) { rows[r * 4] = M[r]; rows[r * 4 + 1] = M[4 + r]; rows[r * 4 + 2] = M[8 + r]; rows[r * 4 + 3] = M[12 + r]; }
     const px = 1.75 * focal / Math.max(1, d);   // a standing figure's height on screen

@@ -15,7 +15,7 @@ import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a
 import { underPipe } from './underState.js';
 import { SEEN } from './underwater.js';   // the mirrors' sway and wind (render/boat.js's mirror terms)
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
-import { BOAT_LIGHT_WGSL } from './boat.js';
+import { boatLightWgsl, navLightWgsl, SHADOW_U_FLOATS } from './boat.js';
 import { parseKayakAsset, CLASSES } from './kayak/asset.js';
 import { createClips, poseRows } from '../sim/kayak-clip.js';
 import { mulRows, invRigid, blendRows } from '../sim/kayak-rigid.js';
@@ -33,7 +33,10 @@ const PAL_SLOTS = MAX_FULL * SLOTS + MAX_MID * 2;
 const FAR_REC = 3;                          // vec4 per far record
 const DEG = Math.PI / 180;
 
-export const COMMON = (fs) => `diagnostic(off, derivative_uniformity);
+// aboard (the skin pipeline only): a figure may stand on the player's boat and take her own night light, read from her Shadow
+// record (render/boat.js navLightWgsl, ownNightLight; @group(2) @binding(5)): her nav lenses and her deck light, as her hull
+// takes them. A figure elsewhere binds AFLOAT_LIGHTS (all zero: no lens lit, no deck light), so it draws as before, bit for bit
+export const COMMON = (fs, { aboard = false } = {}) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -57,7 +60,11 @@ fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
   return d * f * vis * nl;
 }
-${BOAT_LIGHT_WGSL}
+${aboard ? `struct BoatLights { vp: mat4x4f, dir: vec4f, nav: array<vec4f, 4> }
+@group(2) @binding(5) var<uniform> BL: BoatLights;
+${navLightWgsl('BL')}
+fn aboardLightAt(p: vec3f, n: vec3f) -> vec3f { return navLightAt(p, n); }` : 'fn aboardLightAt(p: vec3f, n: vec3f) -> vec3f { return vec3f(0.0); }'}
+${boatLightWgsl({ own: aboard ? 'BL.nav[3].w' : false })}
 const KAYAK_SKY_DESAT = ${LAND_SKY.desat.toFixed(2)};
 fn shade(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f32) -> vec3f { return shadeM(world, nIn, alb, rough, metal, sheen, 0.0, 0.0); }
 // fabric (0-1): cloth is matte: its sun highlight and sky mirror mostly go, a soft desaturated sheen at the grazing edge carries
@@ -80,7 +87,7 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
   let sunD = nl + max(nlW - nl, 0.0) * vec3f(1.0, 0.52, 0.38);   // the wrap's extra light, warm (the terminator's red)
-  let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky);
+  let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky + aboardLightAt(world, n));   // + the boat's lenses on a figure aboard (as her hull: render/boat.js)
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);
@@ -219,7 +226,7 @@ fn kitOf(j: vec4u, w: vec4f) -> vec2f {
   return min(g, vec2f(1.0));
 }`;
 
-export const SKIN_WGSL = (fs) => `${COMMON(fs)}
+export const SKIN_WGSL = (fs) => `${COMMON(fs, { aboard: true })}
 @group(2) @binding(0) var<storage, read> PAL: array<vec4f>;
 @group(2) @binding(1) var<storage, read> INS: array<vec4f>;
 struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f }
@@ -433,8 +440,10 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
   const palData = new Float32Array(PAL_SLOTS * 12), insData = new Float32Array(INST * IREC * 4), insU32 = new Uint32Array(insData.buffer), farData = new Float32Array(MAX_FAR * FAR_REC * 4);
   const shEntries = [{ binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }];
   const shRes = [{ binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }];
-  const skinBGL = device.createBindGroupLayout({ label: 'kayak-skin', entries: [{ binding: 0, visibility: VX, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, ...shEntries] });
-  const skinBG = device.createBindGroup({ layout: skinBGL, entries: [{ binding: 0, resource: { buffer: pal } }, { binding: 1, resource: { buffer: ins } }, ...shRes] });
+  // binding 5: the boat lights a figure aboard takes (COMMON aboard): the player's boat's Shadow record, or afloat (zeros) for everyone else
+  const afloat = device.createBuffer({ label: 'kayak-afloat-lights', size: SHADOW_U_FLOATS * 4, usage: GPUBufferUsage.UNIFORM });
+  const skinBGL = device.createBindGroupLayout({ label: 'kayak-skin', entries: [{ binding: 0, visibility: VX, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, ...shEntries, { binding: 5, visibility: FR, buffer: { type: 'uniform' } }] });
+  const skinBG = device.createBindGroup({ layout: skinBGL, entries: [{ binding: 0, resource: { buffer: pal } }, { binding: 1, resource: { buffer: ins } }, ...shRes, { binding: 5, resource: { buffer: afloat } }] });
   const farBGL = device.createBindGroupLayout({ label: 'kayak-far', entries: [{ binding: 0, visibility: VX, buffer: { type: 'read-only-storage' } }, ...shEntries] });
   const farBG = device.createBindGroup({ layout: farBGL, entries: [{ binding: 0, resource: { buffer: far } }, ...shRes] });
   const pl = (...g) => device.createPipelineLayout({ bindGroupLayouts: g });
@@ -500,7 +509,7 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
     stats, MAX_FULL,
     // the glass boat's paddlers (v2/render/tourBoat.js) draw on this pipeline with their own palette and records: the layout, the
     // asset's buffers and parts, the record writer, the colours
-    get share() { return asset ? { skinBGL, vb, ib, parts, writeInst, colours } : null; },
+    get share() { return asset ? { skinBGL, vb, ib, parts, writeInst, colours, afloat } : null; },
     get clips() { return clips; }, get ready() { return !!asset; },
     // fetch + parse + upload the asset (≈ 1 MB gzip); returns the clips for the fleet
     load(url) {
