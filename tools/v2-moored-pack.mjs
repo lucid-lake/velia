@@ -23,7 +23,9 @@ export async function mooredInputs() {
   const read = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf8'));
   const { trafficOf } = await import('../v2/sim/regions.js');
   const { MOORED } = await import('../v2/sim/mooredFleet.js');
-  const keepOut = trafficOf(CURRENT_WATERS).filter((r) => r.kind === 'paddle').map((r) => ({ pts: r.route.map((q) => (Array.isArray(q) ? q : q.at)), m: MOORED.buoy.laneM }));   // the paddle-wheeler's lane
+  const { paddleLaps } = await import('../v2/sim/paddleWheeler.js');
+  // the paddle-wheelers' lanes: every lap, closed (its last leg back to her pier)
+  const keepOut = trafficOf(CURRENT_WATERS).filter((r) => r.kind === 'paddle').flatMap((r) => Object.values(paddleLaps(r)).map((lap) => ({ pts: [...lap, lap[0]].map((q) => q.at), m: MOORED.buoy.laneM })));
   const { listBirthplaces } = await import('../v2/sim/birthplace.js');
   for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) if (!b.berth) keepOut.push({ pts: [[b.x, b.z], [b.x, b.z]], m: MOORED.buoy.startM });   // a start's own water
   // the south shore's buoys, then Tahoe City's and its marina's slips, then Zephyr Cove's (appended: earlier rows keep their places and their hashed looks)

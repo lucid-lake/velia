@@ -15,11 +15,12 @@
 // the jet ski once so each passes in view within a minute (birthS: cheat on when, never on motion). Power gives way: each keeps clear
 // of the player, the paddle-wheeler (she has right of way), the sailboats (power gives way to sail) and the kayakers: an evasion turn
 // (busyLake.js evadeHeading, no no-go cone for an engine) and a slow-down when a pass would still be close, never into shoal water
-// or a pier. The player meets a soft hull (two circles each: v2/sim/channelMarks.js createMarkBodies). They are out in the day only
-// (BUSY.day) and stand down in a race. Tessie (v2/sim/tessieHits.js): a runabout may be knocked down (heeled hard, the engine cut, she
+// or a pier. The player meets a soft hull (two circles each: v2/sim/channelMarks.js createMarkBodies). Each is out in her cast row's
+// hours (v2/sim/lakeLife.js: a home, her hours out, a story; busiest at dusk), leaving for home and coming out only out of the
+// player's sight (swapM), at most the tier's count at once; they stand down in a race. Tessie (v2/sim/tessieHits.js): a runabout may be knocked down (heeled hard, the engine cut, she
 // rights and goes on); the jet ski's rider is splashed only (he ducks and slows; nobody goes in the water).
 // Pure: no DOM, no GPU, no Math.random, no wall clock (the seed, the hour and the sim clock only).
-//   const T = createPowerTraffic({ rows, seed, hour, birth, depthAt, piers, tier, onBump })
+//   const T = createPowerTraffic({ rows, cast, seed, hour, birth, depthAt, piers, tier, onBump })   cast: the cast rows (castOf: their hours out)
 //   T.post(S, dt, t, { hour, race, others })   the tick (sea.addPost); others: [{ x, z, heading, u, m }] kept clear of (the paddle-
 //                                               wheeler's m is her length, the sailboats', the kayakers')
 //   T.boats → [{ id, kind, x, z, heading, v, heel, trim, plane, live, duck, row }]   T.live → the boats out now
@@ -27,16 +28,22 @@
 import { routeLoop, pointAt } from '../sim/tourBoat.js';
 import { createMarkBodies } from '../sim/channelMarks.js';
 import { pierDistance } from '../sim/paddleWheeler.js';
-import { evadeHeading, BUSY, hash01 } from './busyLake.js';
+import { evadeHeading, hash01 } from './busyLake.js';
+import { lifeOf, outAt } from '../sim/lakeLife.js';
+import { castOf } from '../sim/regions.js';
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { wrap } from '../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, KN = 0.514444;
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
+// slowKn: the no-wake speed, 5 mph (4.3 kn): within 600 ft (183 m) of the shore and in Emerald Bay every leg is `slow`
+// (v2/tests/lake-life.test.mjs checks the routes); swapM: a craft leaves for home or comes out only this far from the player
 export const POWER = Object.freeze({
-  power: Object.freeze({ length: 6.6, beam: 2.5, slowKn: 5, accel: 1.1, decel: 1.4, yawFast: 12, yawSlow: 18, bankDeg: 11, bankK: 0.95, look: 34,
+  swapM: 700,
+  power: Object.freeze({ length: 6.6, beam: 2.5, slowKn: 4.3, accel: 1.1, decel: 1.4, yawFast: 12, yawSlow: 18, bankDeg: 11, bankK: 0.95, look: 34,
     trimHumpDeg: 7, trimPlaneDeg: 2.6, humpKn: 11, planeKn: 17, hull: Object.freeze([[1.7, 1.25], [-1.7, 1.25]]), circleKg: 900 }),
-  jetski: Object.freeze({ length: 3.2, beam: 1.2, slowKn: 5, accel: 0.9, decel: 0.8, ease: 2.5, yawFast: 14, yawSlow: 20, bankDeg: 14, bankK: 1.3, lean: 0.6, look: 24,
+  jetski: Object.freeze({ length: 3.2, beam: 1.2, slowKn: 4.3, accel: 0.9, decel: 0.8, ease: 2.5, yawFast: 14, yawSlow: 20, bankDeg: 14, bankK: 1.3, lean: 0.6, look: 24,
     trimHumpDeg: 5.5, trimPlaneDeg: 3.5, humpKn: 9, planeKn: 14, hull: Object.freeze([[0.7, 0.75], [-0.8, 0.75]]), circleKg: 380 }),
   // the jet ski's rooster tail off the pump (droplets for the splash system, living/kayaks-splash.js): per second at full rate, from k 0 at
   // fromKn to 1 at fullKn; the throw aft and up (m/s, at k 1), the droplets' size (m) and life (s)
@@ -48,17 +55,15 @@ export const POWER = Object.freeze({
   birth: Object.freeze({ withinS: 90, nearM: 450, minM: 250, closeM: 80, speeds: Object.freeze([2, 3.25, 4.5]), stepM: 40, probeS: 5 }),
   // Tessie: a runabout knocked down heels to peakDeg over upS, cut engine, righted over rightS, idles holdS; the jet ski's rider ducks duckS
   knock: Object.freeze({ peakDeg: 38, upS: 0.5, rightS: 3.5, holdS: 6 }), duckS: 2.2,
-  // a runabout is rocked, a pontoon soaked: heel to the hull's cap (tessieHits.js heelCapFor), engine stopped, a drift, then
+  // a runabout is rocked: heel to rockDeg, engine stopped, a drift, then
   // idling away from her at idleKn until she is clearM off (then she planes again)
-  // peak heels (clip-judged caps): a runabout 22 degrees, the cruiser kit (length from cruiserL) 15, a pontoon 10
-  rock: Object.freeze({ upS: 0.6, rightS: 2.6, holdS: 3.0, idleKn: 5, clearM: 80, rockDeg: 22, cruiserDeg: 15, cruiserL: 8, pontoonDeg: 10 }),
+  // the peak heel (clip-judged cap): a runabout 22 degrees
+  rock: Object.freeze({ upS: 0.6, rightS: 2.6, holdS: 3.0, idleKn: 5, clearM: 80, rockDeg: 22 }),
   tiers: Object.freeze({ full: 3, lite: 2, phone: 1, off: 0 }),   // boats out at once (prio order; the jet ski and the near runabout first)
   trailDt: 0.25, trailKeep: 24,
 });
 
 // a row's loop for the timetable: [x, z] or { at, slow } → { at, fast } (tourBoat.js routeLoop's shape: fast = not slow)
-// the heel a rock or soak peaks at (deg): by hull
-export const heelCapFor = (pontoon, L = 0, K = POWER) => (pontoon ? K.rock.pontoonDeg : L >= K.rock.cruiserL ? K.rock.cruiserDeg : K.rock.rockDeg);
 // a craft's home start: a row's own home; else the Tahoe City boats (tc-); else a row in a region outside South Lake's (Emerald Bay, Sand
 // Harbor...) is that region's, so it never counts toward South Lake; the rest (no region, South Lake, Zephyr Cove) is South Lake's
 const SOUTH_REGIONS = ['south-lake', 'zephyr-cove'];
@@ -109,14 +114,16 @@ export function roosterTail(b, dt, rnd, spawn, water = 0, K = POWER) {
   return n;
 }
 
-export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = null, depthAt = () => 20, piers: piers0 = [], tier = 'full', onBump = null, K = POWER } = {}) {
+export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), seed = 1, hour = 13, birth = null, depthAt = () => 20, piers: piers0 = [], tier = 'full', onBump = null, K = POWER } = {}) {
   const cap = K.tiers[tier] ?? K.tiers.full;
   let piers = piers0;
   const list = rows.filter((r) => r.kind === 'power' || r.kind === 'jetski').slice().sort((a, b) => (a.prio ?? 0) - (b.prio ?? 0) || (a.id < b.id ? -1 : 1));
   const stats = { evades: 0, slows: 0, shore: 0, knocks: 0, splashes: 0, contacts: 0, stepUs: 0, births: 0 };
   const nearPiers = (loop) => piers.filter((p) => loop.seg.some((g) => { const dx = g.b[0] - g.a[0], dz = g.b[1] - g.a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - g.a[0]) * dx + (p[1] - g.a[1]) * dz) / L2)); return Math.hypot(p[0] - g.a[0] - dx * t, p[1] - g.a[1] - dz * t) < 500; }));
+  const lives = new Map(cast.map((c) => [c.id, lifeOf(c)]));
+  const outNow = (b, hr) => !!b.life && outAt(b.life, hr);
   const boats = list.map((row, i) => {
-    const C = row.length || row.beam ? { ...K[row.kind], ...(row.length ? { length: row.length } : {}), ...(row.beam ? { beam: row.beam } : {}) } : K[row.kind], loop = loopOfRow(row);   // a row may name its own hull size (the cruiser kit, a pontoon)
+    const C = row.length || row.beam ? { ...K[row.kind], ...(row.length ? { length: row.length } : {}), ...(row.beam ? { beam: row.beam } : {}) } : K[row.kind], loop = loopOfRow(row);   // a row may name its own hull size (the wake boat's)
     let s = clockS(row, loop, seed, hour);
     // a first birth in her region: the jet ski and the runabout whose loop comes nearest pass in view within a minute
     const bs = birth ? birthS(row, loop, birth, { seed, K }) : null;
@@ -124,13 +131,25 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     const p = aimAt(row, loop, s), q = aimAt(row, loop, s + 3), seg = loop.seg.find((g) => s >= g.s0 && s <= g.s0 + g.L) ?? loop.seg[0];
     const v0 = (seg.fast ? meanKn(row) : C.slowKn) * KN;
     const b = { id: row.id, kind: row.kind, row, C, loop, i, s, x: p.x, z: p.z, heading: Math.atan2(q.x - p.x, -(q.z - p.z)), v: v0, yawRate: 0, heel: 0, trim: 0, plane: 0,
-      lap: 0, lapKn: null, live: i < cap, evade: null, evadeUntil: -1, avoidT: (i * 0.07) % K.avoid.everyS, slowK: 1, knockT: null, knockSide: 0, knockPeak: null, knockRule: 'knock', idleOff: false, duckT: null, duck: 0,
+      lap: 0, lapKn: null, live: false, life: lives.get(row.id) ?? null, evade: null, evadeUntil: -1, avoidT: (i * 0.07) % K.avoid.everyS, slowK: 1, knockT: null, knockSide: 0, knockRule: 'knock', idleOff: false, duckT: null, duck: 0,
       trail: [], trailT: 0, piers: nearPiers(loop), bodies: null, circles: null, born: bs != null };
     b.lapKn = row.kn ? row.kn[0] + (row.kn[1] - row.kn[0]) * hash01(seed, strHash(row.id) + 1) : 18;
     b.circles = C.hull.map(([f, r], k) => ({ id: `${row.id}:${k}`, f, x: b.x, z: b.z, r, mass: C.circleKg }));
     b.bodies = createMarkBodies(b.circles, { onBump, rode: { period: 4, tau: 1.2, maxOff: 0.4 } });
     return b;
   });
+  // who is out: the craft in their hours, in table order, up to the tier's count; a change waits until she is swapM from the player
+  // (she leaves for home and comes out where nobody sees it), except on the first look
+  function pickLive(hr, race, S, first) {
+    let n = 0;
+    for (const b of boats) {
+      const want = !race && n < cap && outNow(b, hr);
+      if (race) b.live = false;
+      else if (want !== b.live && (first || !S || Math.hypot(b.x - S.x, b.z - S.z) > K.swapM)) b.live = want;
+      if (b.live) n++;
+    }
+  }
+  pickLive(hour, false, null, true);
   let ticks = 0;
   const clearOf = (b) => (h, _secs, st) => { for (const d of K.clear.lookM) { const x = st.x + Math.sin(h) * d, z = st.z - Math.cos(h) * d; if (depthAt(x, z) < K.clear.depthM || (b.piers.length && pierDistance(b.piers, x, z, 200) < K.clear.pierM)) return false; } return true; };
   const threats = [];
@@ -151,7 +170,7 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     const C = b.C, st = b;
     // Tessie's knockdown (a runabout): heeled hard, the engine cut, righted, a few seconds at idle
     if (b.knockT != null) {
-      b.knockT += dt; const rocked = b.knockRule !== 'knock', k = rocked ? { ...K.rock, peakDeg: b.knockPeak } : K.knock, u = b.knockT;
+      b.knockT += dt; const rocked = b.knockRule !== 'knock', k = rocked ? { ...K.rock, peakDeg: K.rock.rockDeg } : K.knock, u = b.knockT;
       const peak = k.peakDeg * DEG * b.knockSide;
       b.heel = u < k.upS ? peak * smooth(0, k.upS, u) : peak * Math.max(0, 1 - (u - k.upS) / k.rightS) ** 2 * Math.cos(Math.min(1, (u - k.upS) / k.rightS) * Math.PI * 1.5);
       b.v = Math.max(0, b.v - 3 * dt);
@@ -230,11 +249,9 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     if (!(dt > 0)) return;
     const t0 = globalThis.performance?.now?.() ?? 0;
     ticks++;
-    const day = hr >= BUSY.day[0] && hr < BUSY.day[1];
+    pickLive(hr, race, S, false);
     for (const b of boats) {
-      const on = b.i < cap && day && !race;
-      if (!on) { b.live = false; continue; }
-      b.live = true;
+      if (!b.live) continue;
       step(b, dt, S, others, t);
       record(b, dt);
       // the soft hull: the player's hull against her circles
@@ -250,15 +267,14 @@ export function createPowerTraffic({ rows = [], seed = 1, hour = 13, birth = nul
     get live() { return boats.filter((b) => b.live); },
     setPiers(list) { piers = list ?? []; for (const b of boats) b.piers = nearPiers(b.loop); },   // the piers (their file arrives after the start)
     // Tessie's view (v2/sim/tessieHits.js kinds 'power' and 'jetski')
-    targets() { const out = []; for (const b of boats) if (b.live) out.push({ id: b.id, kind: b.row.hullType === 'pontoon' && b.kind === 'power' ? 'pontoon' : b.kind, home: homeOf(b.row), x: b.x, z: b.z, heading: b.heading, u: b.v, L: b.C.length, B: b.C.beam }); return out; },
+    targets() { const out = []; for (const b of boats) if (b.live) out.push({ id: b.id, kind: b.kind, home: homeOf(b.row), x: b.x, z: b.z, heading: b.heading, u: b.v, L: b.C.length, B: b.C.beam }); return out; },
     // a hit: 'knock' a runabout (heeled, righted); 'splash' the jet ski's rider (he ducks; never in the water)
     hit(id, rule = 'splash', side = 1) {
       const b = boats.find((o) => o.id === id && o.live); if (!b) return false;
       if (rule === 'knock' && b.kind === 'power') { b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = 'knock'; b.evade = null; stats.knocks++; return true; }
-      // a runabout is rocked (22 deg; the cruiser kit 15), a pontoon soaked (10); water over the low side, engine stopped, a drift, then she idles off
-      if ((rule === 'rock' || rule === 'soak') && b.kind === 'power') {
-        const kind = b.row.hullType === 'pontoon' ? 'pontoon' : 'power';
-        b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = rule; b.knockPeak = heelCapFor(kind === 'pontoon', b.C.length); b.evade = null; b.idleOff = false; stats.knocks++; return true;
+      // a runabout is rocked (22 deg); water over the low side, engine stopped, a drift, then she idles off
+      if (rule === 'rock' && b.kind === 'power') {
+        b.knockT = 0; b.knockSide = side >= 0 ? 1 : -1; b.knockRule = rule; b.evade = null; b.idleOff = false; stats.knocks++; return true;
       }
       if (rule === 'splash') { b.duckT = 0; b.v *= 0.55; stats.splashes++; return true; }
       return false;

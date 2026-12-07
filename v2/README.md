@@ -128,14 +128,14 @@ The switch owns T and nothing else may bind it (`tests/activity-switch.test.mjs`
 One row per region of the lake, in the lake profile (`CURRENT_WATERS.regions`), holds everything keyed by region: `id`, `name`,
 `centre` + `radiusM` (the traffic's circle: the region the player is in), `area` (the cup's boxes `[x0, x1, z0, z1]`, null an open
 side; `null` = the rest of the lake), `neighbours`, `keepOut`, `label` (the chart's name), `birthplaces`, `kayaks` (lanes),
-`launchSpots`, `boats` (its cruising sailboats: the count is their number), `traffic` (its power-driven boats: the paddle-wheeler, runabouts, a jet ski; `living/powerTraffic.js`), `cup` (`id`, `name`, `line`, `races`, `hunt`, `huntName`),
+`launchSpots`, `boats` (its cruising sailboats: the count is their number), `traffic` (its power-driven boats: the paddle-wheeler, runabouts, a jet ski; `living/powerTraffic.js`), `cast` (the timetabled craft whose home it is: home, departures or hours out, story; `sim/lakeLife.js`), `cup` (`id`, `name`, `line`, `races`, `hunt`, `huntName`),
 `names` (more chart names: its towns and marinas) and `level` (its own detail level: `{ dir, full, phone, photo }`, the folder
 under `terrain/` and its manifests; `terrain/region.js`).
 Today: `emerald-bay` (2 birthplaces, 5 lanes, 4 put-ins, 5 boats, the Emerald Bay cup), `tahoe-west` (named Lake Tahoe: 1
 birthplace, 3 lanes, 3 put-ins, 3 boats, The Mouth) and `south-lake` (South Lake Tahoe: 1 birthplace, Off Ski Run; its level
-`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: the paddle-wheeler, two runabouts and a jet ski), the east
+`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: two runabouts and a jet ski), the east
 shore's `zephyr-cove` (Zephyr Cove: its level `terrain/zephyr/`, its traffic: the paddle-wheeler's home run to Emerald Bay, two
-runabouts and a jet ski; the paddle-wheeler runs the start's region's row, else South Lake's), and the north shore's `tahoe-city`
+runabouts and a jet ski; a start makes the paddle-wheeler of its region's row, else the one whose laps come in sight, else none), and the north shore's `tahoe-city`
 (Off Tahoe City) and `incline-village` (no start since Zephyr Cove took its place; its level and scenery kept), each with its own
 4 m level, no traffic yet.
 

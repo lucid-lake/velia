@@ -16,7 +16,7 @@ import { createPowerSound } from './powerBoats-sound.js';
 
 export const WAKE_M = 900;   // m: their wakes are written while one is this near the eye
 
-export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', rows = [], wake = null, ownWake = false, headless = false, kayaks = null }) {
+export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', rows = [], cast = undefined, wake = null, ownWake = false, headless = false, kayaks = null }) {
   if (!rows.some((r) => r.kind === 'power' || r.kind === 'jetski')) return null;
   const R = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', kayakRender: kayaks?.render ?? null });   // kayaks: the kayaks' plug-in (its figure for the skippers near)
   const VW = ownWake && tier === 'full' ? createVesselWake({ device, reg, wake, name: 'power-wake' }) : null;
@@ -27,7 +27,7 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
   const self = {
     on: true, render: R, get sim() { return T; },
     attach({ seed = 1, hour = 13, birth = null, depthAt = () => 20, onBump = null } = {}) {
-      T = createPowerTraffic({ rows, seed, hour, birth, depthAt, tier, onBump });
+      T = createPowerTraffic({ rows, cast, seed, hour, birth, depthAt, tier, onBump });
       rnd = mulberry32((Math.imul(seed | 0, 2654435761) + 77) >>> 0);
       import('../assets/towns/piers.json').then((m) => T.setPiers?.((m.default ?? m).piers ?? [])).catch(() => {});   // the piers kept clear of (the page's own file)
       return self;

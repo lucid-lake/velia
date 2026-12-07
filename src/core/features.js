@@ -259,8 +259,8 @@ export const POLICIES = Object.freeze({
       if (f === 'lite') return 'lite';
       if (phoneOnly(p, c)) return 'off';
       return !c.headless && lite(p) ? 'lite' : 'full'; } },
-  // --- the paddle-wheeler (South Lake's birthplace, phase C): a generic 46 m stern-wheeler (v2/sim/paddleWheeler.js) on her route,
-  // Ski Run ↔ off Emerald Bay, on every start (drawn wherever her route lies within the draw distance); ?paddle=x,z,heading[,kn] places
+  // --- the paddle-wheeler: a generic 46 m stern-wheeler (v2/sim/paddleWheeler.js) on her day from Zephyr Cove (v2/sim/lakeLife.js), at
+  // every start her laps come near (drawn wherever she lies within the draw distance); ?paddle=x,z,heading[,kn] places
   // her straight for review. full: every LOD and the vessels' wake map (a desktop or a tablet at L0-L1: the tablet rule); lite: the
   // mid and far LODs only, drawn half as far, no wake map (L2-L3 and a phone) ---
   paddleWheeler: { fixed: true, axes: 'form, gpu', aliases: '?paddle=0 (off), ?paddle=x,z,heading[,kn] (placed for review), ?profile=form:phone',

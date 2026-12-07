@@ -1,25 +1,27 @@
 // The glass boat (owner, 2026-11-18: "To gradually make the busy lake happen, the next thing to add is Tahoe's signature glass boat";
 //): "Velia Travel", a clear-view tour pontoon (10.7 m, twin tubes, a white flat roof on posts, windowed
-// sides, a glass viewing panel in the deck, twin outboards) on a tour from the open lake into Emerald Bay and back (owner, 2026-11-19:
-// the South Lake Tahoe tours' way; TOUR_ROUTE): 11 kn on the open lake, 4 kn in the bay and its channel (its starboard lane); a first
-// birth places her to be seen within a minute (birthPhase), a move never does; stopping 4.5 minutes over the
+// sides, a glass viewing panel in the deck, twin outboards) on a tour from her berth at the Tahoe Keys into Emerald Bay and back (the
+// South Lake Tahoe tours' way; TOUR_ROUTE): 11 kn on the open lake, 4 kn in the no-wake water, the bay and its channel (its starboard
+// lane); a first birth places her within the tour she is on to be seen within a minute (birthPhase), a move never does; stopping 4.5 minutes over the
 // clear shallows at the head of the bay (Vikingsholm) and off Fannette Island's west shoal. Her deck stays empty (owner, 2026-11-18).
 // Five clear kayaks ride with her: underway all five towed astern on painters (the paddlers sit at rest in theirs); at a stop the two
 // empty ones lie tied alongside and the three with paddlers (one a tandem pair) cast off and paddle round her on v1's own paddling
 // (src/sim/kayaks/agent.js steerTo + stepHull, v2/sim/kayak-stroke.js strokeStep: the blade held, the hull moving up to it), rest and
 // drift, and come back to tie on before she leaves. Desktop and tablet only, scaled by the GPU level (src/core/features.js glassBoat).
-// A natural schedule (owner, 2026-11-18: "not staged by the birth camera angle — make it natural; it's a busy lake"): where she is on
-// her loop when a page opens comes from the clock of day and the seed (tourPhase), so she is somewhere plausible on the bay at any
-// moment, often at a stop; from there she moves as a real boat: eased speed, pure-pursuit steering at a pontoon's yaw rate, braking
+// A natural schedule (owner, 2026-11-18: "not staged by the birth camera angle — make it natural; it's a busy lake"): where she is when a
+// page opens comes from her day (her cast row's departures: v2/sim/lakeLife.js; at her berth between tours and at night) at the clock's
+// hour (tourPhase; without a day, her loop on the clock and the seed); from there she moves as a real boat: eased speed, pure-pursuit steering at a pontoon's yaw rate, braking
 // into a stop (cheat on where and when, never on motion). She yields to the player (COLREGs rule 8: slows and bends her route away;
 // stops if the player is close ahead; creeps past once she has turned clear) and the player can bump her softly (her hull as four light
 // circles on short rodes: v2/sim/channelMarks.js createMarkBodies, as v2/sim/anchoredBoats.js). Her route stands clear of the entrance
 // channel, every birthplace's start, the Sail start, the moorings, the boats at anchor and the Regatta courses
 // (v2/tests/glass-boat.test.mjs); in a race she stands down (nothing stepped or drawn).
 // Pure: no DOM, no GPU; deterministic (the clock's hour and the seed place her; the sim clock's dt moves her; seeded paddlers).
-//   const T = createTourBoat({ depthAt, onBump, hour, seed, clips })   clips: the paddlers' baked clips once the kayak asset is in
-//                                         (null: the hull model's mean force and v1's gait rates, as the fleet's mid tier)
-//   T.post(S, dt, t, windFromDeg(x, z))   the boat's tick (sea.addPost): her run or stop, the yield, the kayaks, the bump
+//   const T = createTourBoat({ depthAt, onBump, hour, seed, tauS, life, clips })   clips: the paddlers' baked clips once the kayak asset is in
+//                                         (null: the hull model's mean force and v1's gait rates, as the fleet's mid tier); life: her
+//                                         cast row's day (lakeLife.js lifeOf, { lapS: tourLapS }): at her berth between tours
+//   T.post(S, dt, t, windFromDeg(x, z), { hour })   the boat's tick (sea.addPost): her run or stop, the yield, the kayaks, the bump;
+//                                         hour: the day clock now (unwrapped), which sends her out from her berth at a departure
 //   T.setClips(clips)                     the asset arrived: the paddlers' strokes from now on
 //   T.boat { x, z, heading, v, mode, stop, stopLeft, lat, yielding }   T.kayaks [{ x, z, heading, led, crew, a, st, trail }]   T.wake
 //   T.trail: her wake's record (render/vesselWake.js emitters): newest first every TRAIL.dt s, { age, x, z, fx, fz, v, churn }; churn: the
@@ -36,6 +38,7 @@ import { steerTo, stepHull, HULL, GAIT } from '../../src/sim/kayaks/agent.js';
 import { createStroke, strokeStep, meanForce } from './kayak-stroke.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { CURIOUS as LURE, lookCourse, lookSide } from './curious.js';   // play as Tessie's Lure (not her code: a phone loads this)
+import { lifeAt, nextDep } from './lakeLife.js';
 
 const DEG = Math.PI / 180, KN = 0.514444;
 import { wrap as wrapPi } from '../../src/sim/core/math.js';
@@ -71,15 +74,13 @@ export const TOUR = Object.freeze({
   light: Object.freeze({ size: NAV_GLOW.size * 0.85, radiance: NAV_GLOW.radiance }),
 });
 
-// her loop (world m): the head of the bay's turquoise shallows off Vikingsholm, out to Fannette
-// Island's west shoal (4–6 m over boulders), then back by the bay's west side, west of the boats at anchor. Two stops; the rest are
-// turning points.
-// The open lake (owner, 2026-11-19: "real glass-bottom boats depart from Heavenly [South Lake Tahoe] or Kings Beach, so even in open
-// water we might see it"): as the South Lake Tahoe tours do, she comes up the west shore from the open lake, enters the bay by the
-// entrance channel (keeping to its starboard side, red right returning), stops at the head of the bay and off Fannette, and leaves the
-// same way; past our modelled water she turns back (a loop off the mouth, north-east of the open-lake birthplace). `fast` marks a
-// segment outside the bay (from that point to the next): she runs at fastKn there; inside the bay, the channel included, the 5 mph rule
-// (speedKn). The channel's lanes are the channel line offset to starboard of her way (laneM: the buoys stand 24 m off the line).
+// her tour (world m), one lap from her berth at the Tahoe Keys and back, as the South Lake Tahoe tours run: out of the Keys at the no-wake
+// speed, across the south of the lake at fastKn (183 m or more off the shore), into the bay by the entrance channel (keeping to its
+// starboard side, red right returning), stops at the head of the bay's turquoise shallows off Vikingsholm and off Fannette Island's west
+// shoal (4–6 m over boulders), then out the same way and home. `fast` marks a segment outside the no-wake water (from that point to the
+// next): she runs at fastKn there; inside the bay, the channel and within 183 m of the shore the 5 mph rule (speedKn). Her day (when
+// she leaves her berth) is her cast row's (v2/sim/lakeLife.js). The channel's lanes are the channel line offset to starboard of her way
+// (laneM: the buoys stand 24 m off the line).
 export const TOUR_LANE_M = 8;
 function channelLane(way = 'out', C = CHANNEL, keep = TOUR_LANE_M) {
   const P = way === 'out' ? C.pts : [...C.pts].reverse(), out = [];
@@ -90,23 +91,26 @@ function channelLane(way = 'out', C = CHANNEL, keep = TOUR_LANE_M) {
   return out;
 }
 const R_ = (at, o = {}) => Object.freeze({ at: Object.freeze(at.map((v) => Math.round(v * 10) / 10)), ...o });
+export const TOUR_HOME = Object.freeze({ id: 'keys', at: Object.freeze([7987, 1697]) });   // her berth alongside the Keys' lake pier (its south-west side)
 export const TOUR_ROUTE = Object.freeze([
+  R_(TOUR_HOME.at, { stop: TOUR_HOME.id, name: 'her berth at the Tahoe Keys' }),
+  // out of the Keys at 5 mph, then west across the south of the lake to the bay's mouth
+  R_([7880, 1530]), R_([7800, 1340], { fast: true }), R_([4600, -150], { fast: true }), R_([2350, -1520], { fast: true }), R_([1900, -1480]),
+  // in: the channel's starboard side, up the bay south of the moorings and round the island's north to the head
+  ...channelLane('in').map((p) => R_(p)),
+  R_([1020, -800]), R_([880, -740]), R_([680, -450]), R_([330, -270]), R_([-40, -180]),
+  R_([-170, -60]),
+  R_([-300, -20]),
+  R_([-360, 205]),
   R_([-356, 388], { stop: 'head', name: 'the head of the bay' }),
   R_([-350, 250]),
   R_([-285, 105]),
   R_([-140, 60], { stop: 'fannette', name: 'off Fannette Island' }),
   // out: north of the island, south of the Boat Camp's moorings, down the bay to the narrows and out through the channel
   R_([-60, -200]), R_([300, -300]), R_([650, -480]), R_([860, -770]), R_([1000, -840]),
-  ...channelLane('out').map((p, i, a) => R_(p, i === a.length - 1 ? { fast: true } : {})),
-  // the open lake: north-east off the mouth, a turn past the open-lake birthplace's water, back to the channel's lake end
-  R_([1950, -1450], { fast: true }), R_([2250, -1650], { fast: true }), R_([2600, -1600], { fast: true }), R_([2700, -1850], { fast: true }),
-  R_([2300, -1950], { fast: true }), R_([1900, -1700], { fast: true }),
-  // in: the channel's other side, back up the bay south of the moorings and round the island's north to the head
-  ...channelLane('in').map((p) => R_(p)),
-  R_([1020, -800]), R_([880, -740]), R_([680, -450]), R_([330, -270]), R_([-40, -180]),
-  R_([-170, -60]),
-  R_([-300, -20]),
-  R_([-360, 205]),
+  ...channelLane('out').map((p) => R_(p)),
+  // home: clear of the shore's no-wake water, east across the lake (south of her way out) and in to the Keys at 5 mph
+  R_([1950, -1530], { fast: true }), R_([4800, -350], { fast: true }), R_([7650, 1300]), R_([7830, 1560]),
 ]);
 
 // her wake's record (render/vesselWake.js): a sample every dt s, kept keep s (the wash's 36 s and the V's 24 s), the kayaks' kayakKeep s
@@ -214,10 +218,11 @@ export function tourPhase(hour, seed = 1, loop = routeLoop(), K = TOUR, tauS = n
 // underway on her route or at a stop. Among the seconds that qualify the seed picks one; none qualify: the nearest pass. A rebirth
 // never calls this (she stays where she is on her loop).
 export function placeAt(ph, loop) { if (ph.mode === 'stop') return { x: ph.row.at[0], z: ph.row.at[1] }; const p = pointAt(loop, ph.s); return { x: p.x, z: p.z }; }
-export function birthPhase(birth, { seed = 1, loop = routeLoop(), K = TOUR, visM = 1000, minM = 150, withinS = 60, stepS = 10, los = null } = {}) {
+// (from, to: the seconds of her timetable she may be placed at: the lap she is on, her berth's stop excluded; null: the whole loop)
+export function birthPhase(birth, { seed = 1, loop = routeLoop(), K = TOUR, visM = 1000, minM = 150, withinS = 60, stepS = 10, los = null, from = 0, to = null } = {}) {
   const tt = tourTimetable(loop, K), ok = [], probe = [0, 20, 40, withinS];
   let best = null, bestD = Infinity;
-  for (let tau = 0; tau < tt.period; tau += stepS) {
+  for (let tau = from; tau < (to ?? tt.period); tau += stepS) {
     let d0 = Infinity, dmin = Infinity;
     for (const dt of probe) {
       const p = placeAt(tourPhase(0, seed, loop, K, tau + dt), loop), d = Math.hypot(p.x - birth.x, p.z - birth.z);
@@ -256,15 +261,29 @@ export function yieldTo(boat, S, K = TOUR) {
 // a paddler's agent for v1's hull model (src/sim/kayaks/agent.js): the fields steerTo and stepHull read
 const agentOf = (x, z, heading) => ({ x, z, heading, v: 0, r: 0, turning: 0, intent: { throttle: 0, turn: 0 }, w: Object.fromEntries(GAITS.map((g) => [g, g === 'rest' ? 1 : 0])), wm: Object.fromEntries(GAITS.map((g) => [g, g === 'rest' ? 1 : 0])), phase: 0, look: null, roll: 0 });
 
-export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump = null, hour = 13, seed = 1, tauS = null, K = TOUR, kayaks: nK = KAYAKS.length, clips: clips0 = null } = {}) {
+// her day at an hour (life: lakeLife.js lifeOf of her cast row): { st (lifeAt), tau (the second of her lap she is at: her berth while
+// at home), lap: { from, to } the seconds of the lap she is on (the first birth's shift stays inside it; null at home) }
+export function tourDay(life, hour, loop = routeLoop(), K = TOUR) {
+  const tt = tourTimetable(loop, K), homeS = tt.rows[0].stopS, st = lifeAt(life, hour);
+  return st.state === 'run' ? { st, tau: homeS + st.tIn, lap: { from: homeS, to: tt.period } } : { st, tau: 1, lap: null };
+}
+// a lap's running time (s, her berth's stop excluded): what lakeLife.js times her runs with
+export const tourLapS = (loop = routeLoop(), K = TOUR) => { const tt = tourTimetable(loop, K); return tt.period - tt.rows[0].stopS; };
+
+export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump = null, hour = 13, seed = 1, tauS = null, life = null, K = TOUR, kayaks: nK = KAYAKS.length, clips: clips0 = null } = {}) {
   const loop = routeLoop(route), vc = K.speedKn * KN, P = K.kayak;
-  let clips = clips0;
-  // a fresh page: where her timetable puts her at this hour for this seed (a natural schedule, never aimed at the start's camera)
-  const ph = tourPhase(hour, seed, loop, K, tauS), stIdx = loop.stops.findIndex((s) => s.id === ph.row.stop);
+  let clips = clips0, hourNow = hour;
+  // a fresh page: where her day puts her at this hour (at her berth, or that second of her lap; tauS: a pinned or shifted second);
+  // without a day, her loop on the clock and the seed (a natural schedule, never aimed at the start's camera)
+  const day = life ? tourDay(life, hour, loop, K) : null;
+  const ph = tourPhase(hour, seed, loop, K, tauS ?? day?.tau ?? null), stIdx = loop.stops.findIndex((s) => s.id === ph.row.stop);
   const pAt = pointAt(loop, ph.mode === 'stop' ? ph.s - 1 : ph.s), here = ph.mode === 'stop' ? { x: ph.row.at[0], z: ph.row.at[1] } : pAt;
   const boat = { x: here.x, z: here.z, heading: Math.atan2(pAt.dx, -pAt.dz), v: ph.v, s: ph.s, mode: ph.mode, stop: ph.mode === 'stop' ? ph.row.stop : null,
     stopIdxAt: stIdx, stopIdx: (stIdx + 1) % loop.stops.length, stopTotal: ph.row.stopS, stopLeft: ph.mode === 'stop' ? Math.max(1, ph.row.stopS - ph.tIn) : 0,
-    lat: 0, latSide: 0, clearT: 0, yieldT: 0, yielding: false, slow: 1, ox: 0, oz: 0, heel: 0 };   // heel: Tessie's knock (rad, + starboard down)
+    lat: 0, latSide: 0, clearT: 0, yieldT: 0, yielding: false, slow: 1, ox: 0, oz: 0, heel: 0, home: false, due: null };   // heel: Tessie's knock (rad, + starboard down); home: at her berth till `due` (h)
+  // at her berth between tours and at night: the lines in, the paddlers aboard, no lights; away when the day clock reaches `due`
+  const holdHome = (due) => { boat.home = true; boat.due = due; boat.stopLeft = Infinity; };
+  if (day && day.st.state !== 'run' && tauS == null) holdHome(day.st.due);
   let knockS = null;   // { side, t: s since her weight landed }
   const kayaks = KAYAKS.slice(0, nK).map((row, i) => {
     const look = row.crew ? pickLook(row.seed + seed * 31) : null, look2 = row.crew === 2 ? pickLook(row.seed + 77 + seed * 31, { sex: look.sex }) : null;   // the tandem's bow paddler: the stern's stroke, so the same figure
@@ -291,7 +310,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     }
     k.leg++; return [boat.x + Math.sin(boat.heading + Math.PI) * P.roam[0], boat.z - Math.cos(boat.heading + Math.PI) * P.roam[0]];
   }
-  const castOffDue = () => boat.mode === 'stop' && spread > 0.95 && boat.stopLeft > P.backS + 30;
+  const castOffDue = () => boat.mode === 'stop' && !boat.home && spread > 0.95 && boat.stopLeft > P.backS + 30;
   // lay the kayaks out at once (a fresh page: her timetable has run a while): the paddlers out on the ring mid-stop, else on their lines
   function layKayaks(windFromDeg) {
     const dwx = -Math.sin(windFromDeg * DEG), dwz = Math.cos(windFromDeg * DEG), m = spread * spread * (3 - 2 * spread);
@@ -344,12 +363,14 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
   let wakeT = 0, active = true, ticks = 0, laid = false, others = null;
   const stats = { yields: 0, stops: 0, castOff: 0, tiedOn: 0 };
 
+  let simS = 0;   // s stepped (the day clock's stand-in when the caller gives no hour)
   let holdLeft = 0;   // Glass Boat Chase (chase()): held at her stop until the gun, then away on her route
   let curious = null;   // Tessie's Lure: { x, z, left } (s)
   function steer(dt, S) {
     if (holdLeft > 0) { holdLeft -= dt; boat.v = 0; return; }
     if (boat.mode === 'stop') {
       boat.v = Math.max(0, boat.v - K.decel * dt);
+      if (boat.home && hourNow >= boat.due) { boat.home = false; boat.due = null; boat.stopLeft = 0; }
       boat.stopLeft -= dt;
       // she leaves once the time is up, every paddler is tied on again (they head back backS before) and the lines are in
       if (boat.stopLeft <= 0 && kayaks.every((k) => !k.free) && spread < 0.02) { boat.mode = 'run'; boat.s = (loop.stops[boat.stopIdxAt].s + 0.5) % loop.length; boat.stop = null; }
@@ -407,6 +428,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     boat.s = projectOn(loop, boat.x, boat.z, boat.s, 30);
     if (dStop < K.arriveM * 2 && boat.v < 0.4) {
       boat.mode = 'stop'; boat.stop = nx.id; boat.stopTotal = boat.stopLeft = K.stopS[nx.id] ?? 240; boat.stopIdxAt = boat.stopIdx; boat.stopIdx = (boat.stopIdx + 1) % loop.stops.length; stats.stops++;
+      if (life && boat.stopIdxAt === 0) holdHome(nextDep(life, hourNow).dep);   // home from her tour: at her berth till the next
     }
   }
   // a crewed kayak paddling free: toward its goal on v1's steering and hull model, the stroke on the clips when they are in; at the
@@ -466,7 +488,8 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     }
     separate(S);
   }
-  function post(S, dt, t = 0, windFromDeg = () => 270) {
+  function post(S, dt, t = 0, windFromDeg = () => 270, { hour: hr = null } = {}) {
+    if (dt > 0) { simS += dt; hourNow = hr ?? hour + simS / 3600; }
     if (knockS && dt > 0) { knockS.t += dt; boat.heel = knockHeel(knockS.t, knockS.side, K, knockS.peakDeg); if (knockS.t > (K.knock ?? TOUR.knock).rightS + (K.knock ?? TOUR.knock).upS) { knockS = null; boat.heel = 0; } }
     if (!active) return;
     ticks++;
@@ -509,7 +532,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
   const LENS = Object.freeze([{ at: [-4.9, 3.78, 0], c: [1.0, 0.95, 0.85], kind: 'all' }, { at: [4.98, 1.58, -1.85], c: [1.0, 0.22, 0.16], kind: 'red' }, { at: [4.98, 1.58, 1.85], c: [0.2, 1.0, 0.45], kind: 'green' }]);   // (her frame: m forward, m up, m to starboard; render/tourBoatMesh.js: the pole over the roof's after edge, the housings on the bow rail)
   function lights(out, o, { sunElevDeg = 90, eye = [0, 0, 0], heightAt = () => 0 } = {}) {
     const level = navLevel(sunElevDeg);
-    if (!active || !(level > 0)) return 0;
+    if (!active || !(level > 0) || boat.home) return 0;   // at her berth: no lights
     const cap = Math.floor((out.length - o) / GLOW_FLOATS), fx = Math.sin(boat.heading), fz = -Math.cos(boat.heading), x0 = boat.x + boat.ox, z0 = boat.z + boat.oz, y0 = heightAt(x0, z0);
     let n = 0;
     for (const L of LENS) {
@@ -543,7 +566,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     chase({ stop = 'fannette', holdS = 0, preS = 0 } = {}) {
       const i = Math.max(0, loop.stops.findIndex((x) => x.id === stop)), st = loop.stops[i], p = pointAt(loop, st.s + 1);
       Object.assign(boat, { x: st.at[0], z: st.at[1], heading: Math.atan2(p.dx, -p.dz), v: 0, s: (st.s + 0.5) % loop.length, mode: 'run', stop: null, stopIdxAt: i, stopIdx: (i + 1) % loop.stops.length,
-        stopLeft: 0, lat: 0, latSide: 0, clearT: 0, yieldT: 0, yielding: false, slow: 1, ox: 0, oz: 0 });
+        stopLeft: 0, lat: 0, latSide: 0, clearT: 0, yieldT: 0, yielding: false, slow: 1, ox: 0, oz: 0, home: false, due: null });
       spread = 0; for (const k of kayaks) { k.free = false; k.goal = null; k.trail.length = 0; }
       wake.length = 0; trail.length = 0; wakeT = 0; trailT = 0; vPrev = 0; laid = false; ticks = 0;
       holdLeft = Math.max(0, holdS); active = true;

@@ -337,7 +337,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const b = T.boat, bx = b.x + b.ox, bz = b.z + b.oz, d = Math.hypot(bx - eye[0], bz - eye[2]);
     if (d > TOUR.drawM) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
     shown = true;
-    const night = navLevel(sunElevDeg), sunUp = Math.max(0, Math.min(1, (sunElevDeg + 2) / 8));
+    const night = b.home ? 0 : navLevel(sunElevDeg), sunUp = Math.max(0, Math.min(1, (sunElevDeg + 2) / 8));
     // the pontoon: heave, pitch and roll from the drawn water under her ends and sides (a 12 t pontoon rides them softly)
     const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = 4.5, B2 = 1.6;
     const yb = heightAt(bx + fx * L2, bz + fz * L2), ys = heightAt(bx - fx * L2, bz - fz * L2), yS = heightAt(bx - fz * B2, bz + fx * B2), yP = heightAt(bx + fz * B2, bz - fx * B2);
@@ -359,7 +359,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
       put(slot, tmpRows, P0, P1); slot++; nKayak++; if (!k.crew) nEmpty++;
       // its paddlers: the kayaks' skin pipeline, posed from its stroke (the rest gait while towed or tied)
       const share = kayakRender?.share;
-      if (k.crew && clips && share && figs.length < MAX_FIGURES && K.length * focalPx / Math.max(1, dk) >= FIGURE_PX && ensureFigs(share)) {
+      if (k.crew && !b.home && clips && share && figs.length < MAX_FIGURES && K.length * focalPx / Math.max(1, dk) >= FIGURE_PX && ensureFigs(share)) {
         const base = figs.length * SLOTS, look = k.look;
         if (k.st) k.st.body.roll = -0.9 * roll;
         clips.pose(look.sex, k.a.w, k.a.phase, figPal.subarray(base * 12, (base + SLOTS) * 12), k.st?.body ?? null);

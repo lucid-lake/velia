@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { CURRENT_WATERS as W } from '../../src/sim/waters/current.js';
-import { birthplaceRows, trafficOf } from '../sim/regions.js';
+import { birthplaceRows, trafficOf, castOf } from '../sim/regions.js';
 import { levelOfBirth, levelKeyOfBirth, levelFiles } from '../terrain/region.js';
 import { chooseBirthplace, listBirthplaces } from '../sim/birthplace.js';
-import { paddleRowFor, paddleRoute, paddleRunFor, createPaddleWheeler } from '../sim/paddleWheeler.js';
+import { paddleRowFor, paddleRoute, paddleRunFor, paddleLaps, paddleLapS, createPaddleWheeler } from '../sim/paddleWheeler.js';
+import { lifeOf } from '../sim/lakeLife.js';
 import { decodeShore, shoreSetsFor, SHORE_SETS, inArea, MESH } from '../towns/format.js';
 import { setsFor } from '../towns/buildings.js';
 import { forestRegion, REGION } from '../forest/lod.js';
@@ -63,16 +64,22 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   assert.ok(!setsFor(1200, -1050).includes('south'), 'Emerald Bay: no south set');
 });
 
-test('the paddle-wheeler: a Zephyr Cove start runs her home row (the cove\'s pier, Emerald Bay and back); every other start South Lake\'s', () => {
-  const rows = trafficOf(W, 'paddle');
+test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down the south shore past Ski Run into Emerald Bay and back; a dinner lap to Cave Rock) for the cove\'s, South Lake\'s and the bay\'s starts; the north shore none', () => {
+  const rows = trafficOf(W, 'paddle'), centre = (id) => W.regions.find((r) => r.id === id).centre;
   assert.equal(paddleRowFor(rows, 'zephyr-cove').id, 'paddle-zephyr');
-  for (const k of ['bay', 'south-lake', 'tahoe-west', 'tahoe-city', undefined]) assert.equal(paddleRowFor(rows, k).id, 'paddle', `${k}`);
-  const r = paddleRoute(paddleRowFor(rows, 'zephyr-cove'));
-  const stop = r.find((p) => p.stop);
-  assert.ok(segD(stop.at, ...PIER) < 45, 'her stop off the pier head');
-  assert.ok(r.some((p) => Math.hypot(p.at[0] - 3500, p.at[1] + 2000) < 700), 'her turn off Emerald Bay\'s mouth');
-  let len = 0; for (let i = 0; i < r.length; i++) { const a = r[i].at, b = r[(i + 1) % r.length].at; len += Math.hypot(b[0] - a[0], b[1] - a[1]); }
-  assert.ok(len > 18000 && len < 26000, `${len.toFixed(0)} m: the real cruise's run (about 45 min each way at 8 kn)`);
+  assert.equal(paddleRowFor(rows, 'south-lake', centre('south-lake')).id, 'paddle-zephyr', 'South Lake sees her pass off Ski Run');
+  assert.equal(paddleRowFor(rows, 'bay', centre('emerald-bay')).id, 'paddle-zephyr', 'the bay sees Zephyr Cove\'s boat on her bay run');
+  for (const k of ['tahoe-city', 'sand-harbor', 'incline-village']) assert.equal(paddleRowFor(rows, k, centre(k)), null, `${k}: none`);
+  const laps = paddleLaps(paddleRowFor(rows, 'zephyr-cove'));
+  assert.deepEqual(Object.keys(laps).sort(), ['dinner', 'main']);
+  for (const [k, r] of Object.entries(laps)) {
+    assert.ok(segD(r[0].at, ...PIER) < 45 && r[0].stop === 'pier', `${k}: from her stop off the pier head`);
+    let len = 0; for (let i = 0; i < r.length; i++) { const a = r[i].at, b = r[(i + 1) % r.length].at; len += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    if (k === 'main') assert.ok(len > 30000 && len < 42000, `${len.toFixed(0)} m: the run to Emerald Bay and back by the south shore`);
+    else assert.ok(len > 6000 && len < 12000, `${len.toFixed(0)} m: the dinner run up the shore and back`);
+  }
+  assert.ok(laps.main.some((p) => Math.hypot(p.at[0] + 280, p.at[1] - 250) < 150), 'her turn under Vikingsholm, inside the bay');
+  assert.ok(laps.dinner.some((p) => p.stop === 'caverock') && laps.dinner.some((p) => p.stop === 'cove'), 'off Cave Rock, then off the cove');
 });
 
 test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boats of the real mix on most, clear of the start and the paddle-wheeler\'s run', async () => {
@@ -83,10 +90,10 @@ test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boa
   for (const k of ['bowrider', 'wake', 'pontoon', 'cruiser']) assert.ok(kinds.has(k), `a ${k}`);
   const cove = boats.filter((r) => r.z > -6450 && r.z < -5600 && r.x > 12500);
   assert.ok(cove.length >= 40 && cove.length <= 60, `${cove.length} boats in the cove (48 on their balls)`);
-  const route = paddleRoute(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove')).map((p) => p.at);
+  const laps = Object.values(paddleLaps(paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove'))).map((l) => l.map((p) => p.at));
   for (const r of rows) {
     assert.ok(Math.hypot(r.x - ROW.x, r.z - ROW.z) >= 50, 'off the start (a boat\'s swing)');
-    for (let i = 0; i + 1 < route.length; i++) assert.ok(segD([r.x, r.z], route[i], route[i + 1]) >= 44, 'off her run');
+    for (const route of laps) for (let i = 0; i + 1 < route.length; i++) assert.ok(segD([r.x, r.z], route[i], route[i + 1]) >= 44, `off her run (${r.x.toFixed(0)}, ${r.z.toFixed(0)})`);
   }
 });
 
@@ -106,18 +113,19 @@ test('the cove\'s shore file holds its other piers; the paddle-wheeler\'s pier, 
   for (const g of P.groups) { assert.ok(g[2] > 0.4 && g[2] < 3.3, 'on the sand'); assert.ok(segD([g[0], g[1]], ...PIER) >= 9, 'clear of the pier'); }
 });
 
-test('a Zephyr Cove start meets the paddle-wheeler lying at her pier; she casts off within her 5 minute stop and runs her route', () => {
-  const row = paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove');
-  const S = createPaddleWheeler({ route: paddleRoute(row), hour: 13, seed: 1, birth: { x: ROW.x, z: ROW.z, headingDeg: 95, look: ROW.look }, birthAt: row.birthAt, K: paddleRunFor(row), depthAt: () => 20 });
-  assert.equal(S.boat.mode, 'stop'); assert.ok(segD([S.boat.x, S.boat.z], ...PIER) < 45, 'at the pier head');
-  assert.ok(S.boat.stopLeft > 200 && S.boat.stopLeft <= 300, `${S.boat.stopLeft} s left at the pier`);
-  for (let i = 0; i < 400 * 10; i++) S.post(0.1, null);
-  assert.equal(S.boat.mode, 'run'); assert.ok(S.boat.v > 1, 'under way');
-  // every other start: South Lake's row and its birth rule, unchanged
-  const south = paddleRowFor(trafficOf(W, 'paddle'), 'south-lake');
-  assert.equal(south.birthAt, undefined); assert.equal(paddleRunFor(south).stopS.pier, 90);
+test('a Zephyr Cove start at 10:45 meets the paddle-wheeler at her pier, boarding; at 11:00 she casts off and runs her route; at night she lies there with no running lights', () => {
+  const row = paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove'), life = lifeOf(castOf(W).find((c) => c.id === row.id), { lapS: paddleLapS(row) });
+  const make = (hour) => createPaddleWheeler({ route: paddleRoute(row), laps: paddleLaps(row), life, hour, seed: 1, birth: { x: ROW.x, z: ROW.z, headingDeg: 95, look: ROW.look }, K: paddleRunFor(row), depthAt: () => 20 });
+  const S = make(10.75);
+  assert.equal(S.boat.mode, 'stop'); assert.ok(S.boat.home, 'at home'); assert.ok(segD([S.boat.x, S.boat.z], ...PIER) < 45, 'at the pier head');
+  for (let i = 0; i < 300; i++) S.post(0.1, null, { hour: 10.75 + i / 36000 });
+  assert.equal(S.boat.mode, 'stop', 'still boarding before 11:00');
+  for (let i = 0; i < 1200; i++) S.post(0.1, null, { hour: 11.0 + i / 36000 });
+  assert.equal(S.boat.mode, 'run'); assert.ok(S.boat.v > 1, 'under way'); assert.ok(!S.boat.home);
+  const N = make(22.5), out = new Float32Array(64);
+  assert.ok(N.boat.home && N.boat.mode === 'stop', 'at her pier at night'); assert.equal(N.lights(out, 0, { sunElevDeg: -20 }), 0, 'no running lights alongside');
+  assert.ok(N.boat.due > 24 + 10.9 && N.boat.due < 24 + 11.1, `next out tomorrow at 11:00 (${N.boat.due})`);
 });
-
 
 test('the cove\'s look: a warm Jeffrey pine stand in its box only, a sand shelf with few stones but off the granite point, proud boulders on the point', async () => {
   const { standTone, warmAt, WARM, vary, varietyOf, VARIETY, JEFFREY_DATA } = await import('../forest/variety.js');

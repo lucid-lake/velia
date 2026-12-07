@@ -13,8 +13,8 @@ import { poseRows } from '../sim/kayak-clip.js';
 import { PADDLE } from '../sim/paddleWheeler.js';
 import { navLevel } from '../sim/night.js';
 
-const REC = 4;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, 0)
-export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]) });   // the lit panes at full night
+const REC = 4;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier)
+export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), BOOT = lin(0x7a1712), WHEEL = lin(0x9a1d16);
 export const ZEPHYR_PIER = Object.freeze([13080, -5900]);   // Zephyr Cove's pier (world x, z): her home water
@@ -66,7 +66,7 @@ fn aoWall(y: f32) -> f32 {
 fn along(lp: vec3f, ln: vec3f) -> f32 { return select(lp.x, lp.z, abs(ln.x) > abs(ln.z)); }
 fn lit(v: PV) -> vec3f {
   let p0 = PI_[3u];
-  let night = p0.x; let lp = v.lp;
+  let night = p0.x; let lp = v.lp; let run = 1.0 - p0.w;
   // the derivatives first (uniform flow): a pixel along a wall and up it
   let u = along(lp, v.ln);
   let aaU = max(fwidth(u), 1e-4); let aaY = max(fwidth(lp.y), 1e-4);
@@ -102,7 +102,7 @@ fn lit(v: PV) -> vec3f {
       let h = th3(vec3f(pane, level, 7.0)); let h2 = th3(vec3f(pane * 1.7, level, 3.0));
       let on = step(1.0 - ${WINDOW_LIGHT.litShare.toFixed(2)}, h) * step(0.18, th3(vec3f(floor(pane / 4.0), level, 11.0)));   // whole cabins dark now and then
       alb = mix(vec3f(0.012, 0.014, 0.017), vec3f(0.8, 0.795, 0.77), frame); rough = mix(0.04, 0.35, frame); spK = 1.0;
-      emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame);
+      emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame) * mix(${WINDOW_LIGHT.home.toFixed(2)}, 1.0, run);
     }
     case ${SLOT.rail}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.95 + 0.05 * hi); rough = 0.38; }
     case ${SLOT.railBand}u: {   // the mid LOD's railing: posts every 1.6 m, a top rail and a mid rail, cut out of a band
@@ -127,9 +127,9 @@ fn lit(v: PV) -> vec3f {
       let stripe = 1.0 - smoothstep(0.11 - aaY, 0.11 + aaY, abs(fv - 0.5));
       alb = mix(${v3(NAVY)}, ${v3(CREAM, 0.85)}, stripe); rough = 0.85; spK = 0.3;
     }
-    case ${SLOT.lensW}u: { alb = vec3f(0.55); rough = 0.1; emit = vec3f(1.0, 0.95, 0.85) * 6.0 * night; }
-    case ${SLOT.lensR}u: { alb = vec3f(0.3, 0.035, 0.03); rough = 0.1; emit = vec3f(1.0, 0.22, 0.16) * 6.0 * night; }
-    case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night; }
+    case ${SLOT.lensW}u: { alb = vec3f(0.55); rough = 0.1; emit = vec3f(1.0, 0.95, 0.85) * 6.0 * night * run; }
+    case ${SLOT.lensR}u: { alb = vec3f(0.3, 0.035, 0.03); rough = 0.1; emit = vec3f(1.0, 0.22, 0.16) * 6.0 * night * run; }
+    case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night * run; }
     case ${SLOT.guard}u: {   // the decks' fascias and the wheel's beams: white, a navy rub strake low on the guards
       alb = vec3f(0.8, 0.795, 0.77) * (0.95 + 0.05 * hi); rough = 0.36;
       let rub = step(${f(SHAPE.guard.y0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(SHAPE.guard.y0 + 0.13)} - aaY, ${f(SHAPE.guard.y0 + 0.13)} + aaY, lp.y));
@@ -180,7 +180,7 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
     poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 - (b.heel ?? 0) }, rows);   // a hit's roll (the sim's heel, + starboard down; poseRows' roll + lifts starboard)
     inst.set(rows, 0);
-    inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lod === 'near' ? 0 : lod === 'mid' ? 1 : 2; inst[15] = 0;
+    inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lod === 'near' ? 0 : lod === 'mid' ? 1 : 2; inst[15] = b.home ? 1 : 0;
     device.queue.writeBuffer(ibuf, 0, inst);
     shown = true; stats.lod = lod; stats.night = +inst[12].toFixed(2); stats.y = +((yb + ys + yS + yP) / 4).toFixed(3);
   }

@@ -1,7 +1,16 @@
-// What several rows of the living lake's plug-in list share: a first birth in a region, the moored fleet the traffic keeps clear of.
+// What several rows of the living lake's plug-in list share: a first birth in a region, the start's region's centre, the moored fleet
+// the traffic keeps clear of.
+import { regionsOf } from '../../sim/regions.js';
+import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 
-// a first birth in the region: where the player starts (the paddle-wheeler's and the runabouts' first pass)
-export const birthIn = (c, region) => (c.sailBirth && c.birthRow?.region === region ? { x: c.startPose.x, z: c.startPose.z, headingDeg: c.startPose.headingDeg ?? 0, look: c.birthRow.look ?? null } : null);
+// the centre of the start's region (its level's key; the bay's level: the first region without a level of its own): where a craft
+// that never comes near it is not made (her route out of sight of every start there costs nothing)
+export const startCentre = (c) => { const rows = regionsOf(CURRENT_WATERS); return (rows.find((r) => r.id === c?.levelKey) ?? rows.find((r) => !r.level))?.centre ?? null; };
+
+// a first birth: where the player starts (the paddle-wheeler's first-minute pass at any start she comes near); birthIn: only a first
+// birth in that region (the runabouts' first pass)
+export const firstBirth = (c) => (c.sailBirth ? { x: c.startPose.x, z: c.startPose.z, headingDeg: c.startPose.headingDeg ?? 0, look: c.birthRow?.look ?? null } : null);
+export const birthIn = (c, region) => (c.birthRow?.region === region ? firstBirth(c) : null);
 
 // the moored hulls near the eye (v2/sim/mooredBodies.js near) and the balls (the world's ball registry, v2/sim/ballRegistry.js: the
 // only index of balls): the traffic keeps clear of them as of a boat at anchor; read twice a second (they barely move), the same list

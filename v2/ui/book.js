@@ -292,13 +292,13 @@ export function createLogBook({
   const entryHtml = (e) => `<div class="lb-en ${e.state}${e.ph ? ' ph' : ''}" role="listitem" data-entry="${esc(e.id)}" data-state="${e.state}"><div class="lb-es">${e.sketch}${e.stamp ? `<span class="lb-cancel" aria-hidden="true"><b>${esc(e.stamp.d)}</b>${esc(e.stamp.m)}</span>` : ''}</div>`
     + `<div class="lb-et"><span class="n">${esc(e.name)}</span><span class="k">${esc(e.kind)}</span><span class="h">${esc(e.hint)}</span><span class="c">${esc(e.can)}</span>`
     + `${e.story ? `<span class="s lb-hand">${esc(e.story)}</span>` : '<span class="s lb-hand">…</span>'}`
-    + `${e.count ? `<span class="m">${esc([e.count, ...e.records, ...(e.first ? [`first ${e.first}`] : [])].join(' · '))}</span>` : e.soon ? '<span class="m">not on the water yet</span>' : ''}</div></div>`;
+    + `${e.count ? `<span class="m">${esc([e.count, ...e.records, ...(e.first ? [`first ${e.first}`] : [])].join(' · '))}</span>` : ''}</div></div>`;
   // the entries' pages, filled by an estimate of each one's height (its lines wrap at the text column; a met entry carries its records)
   function fitEntries(list, C) {
     const s = lay.s, cpl = Math.max(14, Math.floor((lay.pageW - 114 * s) / (5.9 * s)));
     const rows = (t, k = 1) => Math.max(1, Math.ceil(String(t ?? '').length / (cpl * k)));
     const high = (e) => 17.5 * s * (1 + rows(e.kind) + rows(e.hint) + rows(e.can) + rows(e.story ?? '…', 0.86)
-      + (e.count ? rows([e.count, ...e.records, e.first ? `first ${e.first}` : ''].join(' · ')) : e.soon ? 1 : 0)) + 14 * s;
+      + (e.count ? rows([e.count, ...e.records, e.first ? `first ${e.first}` : ''].join(' · ')) : 0)) + 14 * s;
     const pages = [[]]; let used = 0;
     for (const e of list) { const h = Math.max(100 * s, high(e)); if (used + h > lay.bodyH && pages.at(-1).length) { pages.push([]); used = 0; } pages.at(-1).push(e); used += h; }
     return pages;

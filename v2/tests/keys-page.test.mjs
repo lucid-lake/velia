@@ -14,6 +14,7 @@ import { CONTROL_TIPS } from '../ui/controlTips.js';
 import { FLAT_TARGETS } from '../ui/flat.js';
 import { createWords } from '../../src/ui/words.js';
 import { tessiePage, createTessieBounty } from '../ui/tessieLog.js';
+import { CRAFT } from './helpers/craftFacts.mjs';
 import { SETS } from '../sim/tessieBounty.js';
 
 const V2 = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,7 +114,7 @@ test('a finger: the picture alone, no caps; a phone its five flat controls and t
 });
 
 test('Tessie\'s Book line names her Book\'s tabs', () => {
-  const views = tessiePage({ bounty: createTessieBounty({}) }).views();
+  const views = tessiePage({ bounty: createTessieBounty({}), facts: CRAFT }).views();
   const sets = new Set(SETS.map((s) => s.id));
   const names = [...new Set(views.map((v) => (sets.has(v.id) ? 'bounty' : v.id[0].toUpperCase() + v.id.slice(1))))];
   assert.equal(KEY_TESSIE.book, `Her dials open her Book: ${names.join(', ')}.`);
