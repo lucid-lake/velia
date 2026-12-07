@@ -313,6 +313,10 @@ click on the set (it asks for the forecast; v2 has no helm pick yet: O and the P
 A helmsman and one crew on the player's boat, the kayakers' figure (render/figureRig.js) on their skin pipeline: two indexed draws,
 posed in the HULL frame and carried by the hull's matrix (`boat.crewFrame`), so they heel, pitch and heave with her. Every mode the
 boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
+- **Lit as she is at night**: the crew's skin draws bind the hull's Shadow record (`crewFrame.lights`) at `@group(2) @binding(5)`
+  (`render/kayaks.js` COMMON `aboard`), so her nav lenses (`navLightWgsl`, one function for hull and crew) and her own deck light
+  (`BOAT_LIGHT.own`, its share in `nav[3].w`) reach them as they reach her. Every other skin figure binds the kayaks' all-zero
+  record (`share.afloat`) and takes none, bit for bit as before. By day both terms are 0.
 - **Balance is dynamic** (round 2, 2026-11-27): each chest is an actively balanced pendulum on its hips. Its lean in the world,
   across and fore-and-aft, is a spring-damper (`BAL`: helmsman ω 4.6 rad/s, ζ 0.42; crew ω 3.8, ζ 0.5) toward the share of the heel
   and pitch a sailor takes out (helmsman 78 % / 60 %, seated crew 50 % / 40 %), pushed by what the hips feel: the roll's

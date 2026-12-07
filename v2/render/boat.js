@@ -52,7 +52,7 @@ export const NAV_LIGHT = Object.freeze({ k: 0.12, reach: 6, edge: 4, soft: 0.2 }
 export const SHADOW_U_FLOATS = 20 + 16;   // the Shadow record: vp, dir, nav[4]
 const NAV_ROWS = Object.freeze([['bow', 0], ['stern', 4], ['anchor', 8]]);
 // writes the lenses into the Shadow record's nav rows: world points by the hull's matrix M (column-major), each lit row's level
-// (v1's navLevel: sunset to sunrise), the hull's forward flattened in row 3
+// (v1's navLevel: sunset to sunrise), the hull's forward flattened in row 3 (its w: 1, her own deck light on the crew aboard)
 export function navLightsInto(u, M, sunElevDeg, anchored, H, mast) {
   const lv = navLevel(sunElevDeg), lit = NAV_MODES[anchored ? 'anchor' : 'sailing'];
   const pts = { bow: [H.navBow[0], H.navBow[1], H.navBow[2] - 0.05], stern: [H.navStern[0], H.navStern[1], H.navStern[2] + 0.05], anchor: mast };
@@ -62,7 +62,7 @@ export function navLightsInto(u, M, sunElevDeg, anchored, H, mast) {
     u[i + 3] = lit.includes(k) ? lv : 0;
   }
   const fx = -M[8], fz = -M[10], fl = Math.hypot(fx, fz) || 1;   // the hull frame's z runs aft
-  u[32] = fx / fl; u[33] = 0; u[34] = fz / fl; u[35] = 0;
+  u[32] = fx / fl; u[33] = 0; u[34] = fz / fl; u[35] = 1;   // w: the share of her own deck light (BOAT_LIGHT.own) a figure aboard takes (render/kayaks.js aboard)
   return u;
 }
 export const CLOTH = Object.freeze({ color: [0.8632, 0.7913, 0.6445], albedo: 0.80, roughness: 0.72, transmit: 0.22, panelM: { main: 1.05, jib: 0.95 }, flutter: 0.06, camberShade: 0.6 });   // #EFE6D2 linear (v1's sails.js CLOTH)
@@ -155,7 +155,7 @@ export { rivalSailKey };
 const DPOSE = {};   // the drawn pose, reused each frame (boat/drawnTrim.js)
 let crewTail = null;   // the crew's hand on the jib sheet's tail (setCrewTail), last frame's
 const tailOut = { name: 'jibsheet-tail', points: [], diameterM: 0.010, color: null };   // its line (mesh.js tailLine), reused
-const CREWF = { M: null, heel: 0, pitch: 0, boom: 0, rudder: 0, heave: 0, u: 0, yawRate: 0, sheet: 0, jibSheet: 0, jibFill: 1, furl: 0, awa: 0, aws: 0, gust: null, boat: null, dock: null };   // the crew's frame (crewFrame), reused (gust, boat, dock: the crew's plug-in fills them)
+const CREWF = { M: null, heel: 0, pitch: 0, boom: 0, rudder: 0, heave: 0, u: 0, yawRate: 0, sheet: 0, jibSheet: 0, jibFill: 1, furl: 0, awa: 0, aws: 0, gust: null, boat: null, dock: null, lights: null };   // the crew's frame (crewFrame), reused (gust, boat, dock: the crew's plug-in fills them)
 export const SWAP_S = 0.5;   // the dissolve from the M3 hull to v1's models (s, live pages only; a capture starts with the models)
 const STRIDE = 256;   // one Model record a slot (all 256 B used: m, n, p, q, r, w[5])
 export const MODEL_BYTES = 256;   // the Model struct's size (m, n, p, q, r, w[5]): every layout that binds it says so
@@ -197,8 +197,9 @@ const dayY = (deg) => Math.sin(deg * Math.PI / 180).toFixed(5);
 // the hemisphere it sees, plus, for a surface facing sideways, the sky's own radiance in its direction over half its
 // hemisphere (the horizon band is brighter than the zenith: a sail edge-on to the sun still reads cream, as v1's), and
 // the lake's upwelling under it. Shared by the boat, the cockpit, the gear and the kayaks (render/kayaks.js)
-const OWN_LIGHT_BODY = `let k = 1.0 - smoothstep(${dayY(BOAT_LIGHT.own.deg[1])}, ${dayY(BOAT_LIGHT.own.deg[0])}, normalize(F.sun.xyz).y);
-  return vec3f(${BOAT_LIGHT.own.colour.map((c) => (c * BOAT_LIGHT.own.level).toFixed(5)).join(', ')}) * (k * (0.55 + 0.45 * (0.5 + 0.5 * clamp(n.y, -1.0, 1.0))));`;
+// own (boatLightWgsl): true her shaders, false none, or a WGSL expression for its share (a figure aboard: render/kayaks.js)
+const ownLightBody = (share) => `let k = 1.0 - smoothstep(${dayY(BOAT_LIGHT.own.deg[1])}, ${dayY(BOAT_LIGHT.own.deg[0])}, normalize(F.sun.xyz).y);
+  return vec3f(${BOAT_LIGHT.own.colour.map((c) => (c * BOAT_LIGHT.own.level).toFixed(5)).join(', ')}) * (k * (0.55 + 0.45 * (0.5 + 0.5 * clamp(n.y, -1.0, 1.0))))${share ? ` * ${share}` : ''};`;
 export function boatLightWgsl({ own = false } = {}) { return `
 const STORM_BOAT_SKY = ${STORM_BOAT_SKY.toFixed(2)};
 // 1 by day, 0 by night: the land's own fade (render/sky.js landSky)
@@ -236,13 +237,35 @@ fn moonSpecAt(n: vec3f, v: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let e = ${BOAT_LIGHT.moon.spec.toFixed(4)} * moonShare() * transAt(Rg + F.sky.z, l.y) * F.storm.y * (1.0 - boatDay());
   return vec3f(${BOAT_LIGHT.moon.colour.map((c) => c.toFixed(3)).join(', ')}) * (D * Fr * (0.25 / (vh * vh)) * nl * e);
 }
-// the boat's own deck light (BOAT_LIGHT.own): the boat's shaders only; others (the kayaks, the race props) take none
+// the boat's own deck light (BOAT_LIGHT.own): the boat's shaders and the figures aboard her; others (the kayaks, the race props) take none
 fn ownNightLight(n: vec3f) -> vec3f {
-  ${own ? OWN_LIGHT_BODY : 'return vec3f(0.0);'}
+  ${own ? ownLightBody(typeof own === 'string' ? own : '') : 'return vec3f(0.0);'}
 }`; }
 export const BOAT_LIGHT_WGSL = boatLightWgsl();
 export const BOAT_OWN_LIGHT_WGSL = boatLightWgsl({ own: true });
 
+// her nav lights (NAV_LIGHT) from a record laid out as her Shadow (u: its WGSL name; the hull reads SH, the crew aboard the same buffer): each lit lens
+// (u.nav, level in w) an inverse square to NAV_LIGHT.reach in its COLREGs sector (bow red to port, green to starboard; stern white astern; anchor all round)
+export const navLightWgsl = (u) => `
+const NAV_K = ${NAV_LIGHT.k.toFixed(4)}; const NAV_REACH = ${NAV_LIGHT.reach.toFixed(2)}; const NAV_EDGE = ${(NAV_LIGHT.edge / 2).toFixed(2)}; const NAV_SOFT2 = ${(NAV_LIGHT.soft * NAV_LIGHT.soft).toFixed(4)};
+fn navCut(x: f32) -> f32 { return smoothstep(-NAV_EDGE, NAV_EDGE, x); }
+fn navLightAt(p: vec3f, n: vec3f) -> vec3f {
+  let f = ${u}.nav[3].xyz; let st = vec3f(-f.z, 0.0, f.x);
+  var e = vec3f(0.0);
+  for (var i = 0; i < 3; i++) {
+    let L = ${u}.nav[i];
+    if (L.w <= 0.0) { continue; }
+    let d = p - L.xyz; let r2 = dot(d, d); let r = sqrt(r2);
+    if (r > NAV_REACH || r < 1e-4) { continue; }
+    let fall = L.w * NAV_K / (r2 + NAV_SOFT2) * (1.0 - smoothstep(0.6 * NAV_REACH, NAV_REACH, r)) * max(dot(n, -d / r), 0.0);
+    let b = degrees(atan2(dot(d, st), dot(d, f)));   // the bearing from the bow, + to starboard
+    var c = vec3f(1.0, 0.95, 0.85);
+    if (i == 0) { c = vec3f(1.0, 0.22, 0.16) * navCut(-b) * navCut(112.5 + b) + vec3f(0.2, 1.0, 0.45) * navCut(b) * navCut(112.5 - b); }
+    else if (i == 1) { c = c * navCut(abs(b) - 112.5); }
+    e += c * fall;
+  }
+  return e;
+}`;
 const LIGHT_FN = `
 // the sun's irradiance across its rays at the camera's altitude (zero below the horizon), the sky's on level ground
 fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y; }   // M5e: × the storm cell's shade at the eye
@@ -258,29 +281,7 @@ fn shadowAt(p: vec3f, nl: f32) -> f32 {
   s += textureSampleCompare(tShadow, sShadow, uv + vec2f(-0.5, 0.5) * d, lp.z - bias);
   s += textureSampleCompare(tShadow, sShadow, uv + vec2f(0.5, 0.5) * d, lp.z - bias);
   return s * 0.25;
-}
-// fix(v2) boat night light: the boat's own navigation lights on her (NAV_LIGHT): each lit lens (SH.nav, level in w) an inverse
-// square to NAV_LIGHT.reach, in its COLREGs sector in the hull's frame (the bow's red to port, green to starboard; the stern's
-// white astern; the anchor light all round); 0 by day (their level) and on every boat but the player's within the reach
-const NAV_K = ${NAV_LIGHT.k.toFixed(4)}; const NAV_REACH = ${NAV_LIGHT.reach.toFixed(2)}; const NAV_EDGE = ${(NAV_LIGHT.edge / 2).toFixed(2)}; const NAV_SOFT2 = ${(NAV_LIGHT.soft * NAV_LIGHT.soft).toFixed(4)};
-fn navCut(x: f32) -> f32 { return smoothstep(-NAV_EDGE, NAV_EDGE, x); }
-fn navLightAt(p: vec3f, n: vec3f) -> vec3f {
-  let f = SH.nav[3].xyz; let st = vec3f(-f.z, 0.0, f.x);
-  var e = vec3f(0.0);
-  for (var i = 0; i < 3; i++) {
-    let L = SH.nav[i];
-    if (L.w <= 0.0) { continue; }
-    let d = p - L.xyz; let r2 = dot(d, d); let r = sqrt(r2);
-    if (r > NAV_REACH || r < 1e-4) { continue; }
-    let fall = L.w * NAV_K / (r2 + NAV_SOFT2) * (1.0 - smoothstep(0.6 * NAV_REACH, NAV_REACH, r)) * max(dot(n, -d / r), 0.0);
-    let b = degrees(atan2(dot(d, st), dot(d, f)));   // the bearing from the bow, + to starboard
-    var c = vec3f(1.0, 0.95, 0.85);
-    if (i == 0) { c = vec3f(1.0, 0.22, 0.16) * navCut(-b) * navCut(112.5 + b) + vec3f(0.2, 1.0, 0.45) * navCut(b) * navCut(112.5 - b); }
-    else if (i == 1) { c = c * navCut(abs(b) - 112.5); }
-    e += c * fall;
-  }
-  return e;
-}
+}${navLightWgsl('SH')}
 fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let a2 = max(rough * rough * rough * rough, 1e-4);
   let h = normalize(v + l);
@@ -1122,10 +1123,9 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     },
     get rivals() { return { n: nRivals, fills: rivalFills, shadows: rivalShadowN, max: MAX_NEAR_RIVALS, slots: rivals.map((r) => r.boat) }; },
     get triangles() { return drawnTriangles; },
-    // the crew's frame (render/boatCrew.js): the hull's matrix this frame and the drawn boom, rudder, heel and
-    // pitch, the heave, the speed and the yaw rate the people on board move to and balance against, the sheets' angles (a trim: the
-    // crew to the winch) (null before the first update)
-    get crewFrame() { if (DPOSE.x == null) return null; CREWF.M = Mroot; CREWF.heel = DPOSE.heel ?? 0; CREWF.pitch = DPOSE.pitch ?? 0; CREWF.boom = DPOSE.boomAngle ?? 0; CREWF.rudder = DPOSE.rudderAngle ?? 0; CREWF.heave = DPOSE.heave ?? 0; CREWF.u = DPOSE.u ?? 0; CREWF.yawRate = DPOSE.yawRate ?? 0; CREWF.sheet = (DPOSE.mainSheet ?? 0) + (DPOSE.jibSheet ?? 0); CREWF.jibSheet = DPOSE.jibSheet ?? 0; CREWF.jibFill = DPOSE.jibFill ?? 1; CREWF.furl = DPOSE.furl ?? 0; CREWF.awa = DPOSE.apparentWind?.angle ?? 0; CREWF.aws = DPOSE.apparentWind?.speed ?? 0; return CREWF; },
+    // the crew's frame (render/boatCrew.js): the hull's matrix, the drawn boom, rudder, heel, pitch and heave, the speed and yaw rate they balance
+    // against, the sheets' angles (a trim: the crew to the winch), lights: her Shadow record (her lenses and deck light on them) (null before the first update)
+    get crewFrame() { if (DPOSE.x == null) return null; CREWF.M = Mroot; CREWF.heel = DPOSE.heel ?? 0; CREWF.pitch = DPOSE.pitch ?? 0; CREWF.boom = DPOSE.boomAngle ?? 0; CREWF.rudder = DPOSE.rudderAngle ?? 0; CREWF.heave = DPOSE.heave ?? 0; CREWF.u = DPOSE.u ?? 0; CREWF.yawRate = DPOSE.yawRate ?? 0; CREWF.sheet = (DPOSE.mainSheet ?? 0) + (DPOSE.jibSheet ?? 0); CREWF.jibSheet = DPOSE.jibSheet ?? 0; CREWF.jibFill = DPOSE.jibFill ?? 1; CREWF.furl = DPOSE.furl ?? 0; CREWF.awa = DPOSE.apparentWind?.angle ?? 0; CREWF.aws = DPOSE.apparentWind?.speed ?? 0; CREWF.lights = sbuf; return CREWF; },
     // the crew's hand on the working jib sheet's tail (render/boat/crew.js C.tail(): { end, side } in the HULL frame, or null): drawn
     // from that side's winch to her hand, its loose end on the sole, in the next frame's line set
     setCrewTail(t) { crewTail = t && t.end ? t : null; },
