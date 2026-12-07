@@ -3,12 +3,12 @@ import { createPaddlePlugin } from '../paddleWheeler.js';
 import { trafficOf, castOf } from '../../sim/regions.js';
 import { paddleRowFor } from '../../sim/paddleWheeler.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
-import { birthIn, startCentre } from './shared.js';
+import { firstBirth, startCentre } from './shared.js';
 
 // the paddle-wheeler: a generic 46 m stern-wheeler, one model for every paddle-wheeler on the lake; one pipeline and one draw in the
 // boat effects' group, the vessels' wake map (hers or the nearest runabout's; yielding it to the glass boat when hers is live), her
-// nav lights. In play she keeps her cast row's day (v2/sim/lakeLife.js: her home pier, her departures, her laps); a first birth in her
-// region meets her within 2 minutes when she is out; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js
+// nav lights. In play she keeps her cast row's day (v2/sim/lakeLife.js: her home pier, her departures, her laps); a first birth at any
+// start she comes near meets her within a minute when her run passes it; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js
 // paddleWheeler: full on a desktop or a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
 // her row: the start's region's own paddle row (her home pier there), else the row whose laps come within her draw distance of the
 // start's region (Emerald Bay: Zephyr Cove's boat on her bay run), else none (Tahoe City and the north: nothing made)
@@ -22,7 +22,7 @@ export const PADDLE = {
     boat: (p, c) => {
       const { B } = c;
       if (!B) return;
-      p.attach({ depthAt: (x, z) => -c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: birthIn(c, paddleRow(c)?.region), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
+      p.attach({ depthAt: (x, z) => -c.terrain.field.height(x, z), hour: c.clock.hour, seed: c.P.seed, birth: firstBirth(c), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
       B.sea?.addPost?.((st, dt) => p.post(dt, st, c.clock.hourUnwrapped));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)

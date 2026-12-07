@@ -6,7 +6,7 @@
 //   a phone      ?profile=form:phone: never L0
 //   lake life    the craft keep their cast rows' day (v2/sim/lakeLife.js): Zephyr Cove at 10:45 the paddle-wheeler at her pier boarding,
 //                at 18:45 (the default hour) out on her dinner run with the cove's power craft out; Ski Run at 23:00 the paddle-wheeler
-//                at her pier and Velia Travel at her Keys berth, no power craft out; Tahoe City makes neither big boat
+//                home at Zephyr Cove's pier and Velia Travel at her Keys berth, no power craft out; Tahoe City makes neither big boat
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/busyLake.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -50,7 +50,7 @@ try {
   {
     const { page, errors, paddle } = await open('birth=zephyr-cove', 10.75);
     check(!errors.length, `Zephyr Cove 10:45: no page errors (${errors.slice(0, 2).join(' | ')})`);
-    check(paddle?.home === true && paddle?.mode === 'stop' && Math.hypot(paddle.x - 12990, paddle.z + 5932) < 5, `Zephyr Cove 10:45: the paddle-wheeler at her pier, boarding (${JSON.stringify(paddle && { home: paddle.home, x: paddle.x, z: paddle.z })})`);
+    check(paddle?.home === true && paddle?.mode === 'stop' && Math.hypot(paddle.x - 13023.5, paddle.z + 5916.2) < 5, `Zephyr Cove 10:45: the paddle-wheeler alongside her pier head, boarding (${JSON.stringify(paddle && { home: paddle.home, x: paddle.x, z: paddle.z })})`);
     await page.close();
   }
   {
@@ -61,7 +61,7 @@ try {
   }
   {
     const { page, s, paddle, tour } = await open('birth=ski-run&power=full', 23);
-    check(paddle?.home === true && Math.hypot(paddle.x - 12140, paddle.z - 215) < 5, `Ski Run 23:00: the paddle-wheeler at her pier (${JSON.stringify(paddle && { home: paddle.home, x: paddle.x, z: paddle.z })})`);
+    check(paddle?.home === true && Math.hypot(paddle.x - 13023.5, paddle.z + 5916.2) < 5, `Ski Run 23:00: the lake's paddle-wheeler home at Zephyr Cove's pier (Ski Run has none of its own) (${JSON.stringify(paddle && { home: paddle.home, x: paddle.x, z: paddle.z })})`);
     check(tour?.home === true && tour?.stop === 'keys', `Ski Run 23:00: Velia Travel at her Keys berth (${JSON.stringify(tour && { home: tour.home, stop: tour.stop })})`);
     check((s?.live ?? 0) === 0, `Ski Run 23:00: no power craft out (${s?.live} live)`);
     await page.close();

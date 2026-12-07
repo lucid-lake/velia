@@ -133,7 +133,7 @@ side; `null` = the rest of the lake), `neighbours`, `keepOut`, `label` (the char
 under `terrain/` and its manifests; `terrain/region.js`).
 Today: `emerald-bay` (2 birthplaces, 5 lanes, 4 put-ins, 5 boats, the Emerald Bay cup), `tahoe-west` (named Lake Tahoe: 1
 birthplace, 3 lanes, 3 put-ins, 3 boats, The Mouth) and `south-lake` (South Lake Tahoe: 1 birthplace, Off Ski Run; its level
-`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: the paddle-wheeler, two runabouts and a jet ski), the east
+`terrain/south/`, 4 m on a desktop and 8 m on a phone; its traffic: two runabouts and a jet ski), the east
 shore's `zephyr-cove` (Zephyr Cove: its level `terrain/zephyr/`, its traffic: the paddle-wheeler's home run to Emerald Bay, two
 runabouts and a jet ski; a start makes the paddle-wheeler of its region's row, else the one whose laps come in sight, else none), and the north shore's `tahoe-city`
 (Off Tahoe City) and `incline-village` (no start since Zephyr Cove took its place; its level and scenery kept), each with its own

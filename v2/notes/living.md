@@ -139,7 +139,7 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
 - At home a big boat holds her stop until the day clock (`hourUnwrapped`) reaches her next departure, so a time-lapse day sends her out
   on time and a frozen capture keeps her where her timetable put her. A run outlives the clock's hour (the clock runs faster than the
   boats): she comes home late, never cut short.
-- Velia Travel: home at the Keys' lake pier (TOUR_HOME), tours 09:00, 12:30, 16:15 and a sunset run 18:45 (108 minutes each: the Keys
+- Velia Travel: home at the Keys' lake pier (TOUR_HOME), tours 09:00, 12:45, 16:15 and a sunset run 18:45 (108 minutes each: the Keys
   to the bay at 11 kn, the bay at 4 kn, the two stops); at her berth her clear kayaks lie tied and empty (render/tourBoat.js draws no paddler) and her lights are off. Her first-birth
   shift (birthPhase from/to) stays inside the run she is on; boarding or at home she stays at the Keys. The tours are timed to keep 10
   minutes or more from Zephyr Cove's paddle-wheeler in the bay's channel (lake-life.test.mjs).
@@ -154,24 +154,28 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   navy-and-cream stern flag and a dark-red stern wheel turned in the vertex shader by her speed (about 15.7 rpm at 8 kn).
 - One pipeline (`paddle-solid`, boat effects' group) and one draw a frame. LODs by distance: near within 330 m (10,368 triangles), mid to
   1.5 km (2,104), far to 7 km (592). The lite tier (L2-L3, a phone) never takes near and stops at 3.5 km.
-- Her laps: a region's `traffic` row of kind `paddle` (src/waters/tahoe-emerald.json; sim/regions.js trafficOf), each lap from her home
-  pier and back (`route`, plus named `laps`). Ski Run's boat (South Lake): north-east round the deep water off Stateline, west along the
-  shore to a slow turn 2 km off Emerald Bay's mouth and back, 21 km, about 98 minutes. Zephyr Cove's boat: down the lake to Emerald Bay,
-  in through the entrance channel on its line (its 4 m floor; her 1.5 m draft), round west of Fannette, a turn under Vikingsholm and out
-  again, 30 km, about 159 minutes; her `dinner` lap runs up the east shore to a 40-minute stop off Cave Rock and a 60-minute stop off
-  the cove, about 152 minutes. Every leg in 4 m and 80 m off the shore, 60 m off every start (busy-lake.test.mjs, lake-life.test.mjs),
-  25 m or more off every pier; within 183 m of the shore and in all of Emerald Bay at 4 kn (the no-wake water).
-- Her day: her cast row (sim/lakeLife.js, below): she lies at her pier (no running lights, her deck lights dimmed to a third) until a
-  departure, runs one lap, and lies there again till the next; at night she is home. A first birth in her region shifts her place once
-  within the lap she is on (paddleBirthTau from/to): she starts 300 m off or more and comes within 400 m of the player's reach at 2,
-  3.25 and 4.5 m/s inside 120 s (cheat on when, never on motion); at her pier she stays there. Moves as a 300 t boat: 0.055 m/s² up,
+- Her laps: the one `traffic` row of kind `paddle` (Zephyr Cove's; src/waters/tahoe-emerald.json, sim/regions.js trafficOf), each lap from
+  her pier and back (`route`, plus named `laps`). Her home: alongside the pier head's outer face (the place plan's T head,
+  assets/towns/place-zephyr.json), bow south, reached by a 45 m turn off the lane north of the pier. The main lap: west out of the cove,
+  down the east shore, west along the south shore 175 m north of the Off Ski Run pin (1.3 km off Ski Run Marina's pier), to Emerald Bay,
+  in through the entrance channel on its line (its 4 m floor; her 1.5 m draft), round west of Fannette, a turn under Vikingsholm and
+  out, then back along the south shore 1.7 km off Ski Run: 38 km, about 167 minutes, two passes off Ski Run a run. Her `dinner` lap runs
+  up the east shore to a 40-minute stop off Cave Rock and a 60-minute stop off the cove, about 152 minutes. Every leg in 4 m and 80 m off
+  the shore (alongside her own pier excepted), 60 m off every start (busy-lake.test.mjs, lake-life.test.mjs); within 183 m of the shore
+  and in all of Emerald Bay at 4 kn (the no-wake water). The moored pack keeps every buoy 45 m off every lap (tools/v2-moored-pack.mjs).
+  Ski Run has no paddle-wheeler of its own.
+- Her day: her cast row (sim/lakeLife.js, below): out 11:00 and 14:30 (boarding 30 minutes before), the dinner lap 17:50; she lies at her
+  pier (no running lights, her deck lights dimmed to a third) between runs and at night. A hero passes within the first minute at a
+  start: a first birth at any start she is made for, while her run is out, shifts her once within that run (paddleBirthTau from/to):
+  she starts 300 m off or more and comes within 400 m of the player's reach at 2, 3.25 and 4.5 m/s inside 60 s (cheat on when, never
+  on motion); at her pier, or with no pass in that run (her dinner lap seen from Ski Run), she stays where her timetable has her. Moves as a 300 t boat: 0.055 m/s² up,
   0.05 down (0.15 with the wheel backed), 2.6°/s at most, braking into a stop.
 - Right of way: the lake's sailboats keep clear of her (busyLake BUSY.avoid.paddleM 70 m from her middle), the glass boat yields to
   her, the runabouts and the jet ski give way (powerTraffic POWER.avoid.paddleM 75 m). She keeps clear of the player only: the glass
   boat's yield scaled to her size (a 230 m box ahead, a stop 58 m from her middle, her course bent 45–110 m away, never into water under
   3.7 m or within 35 m of a pier), and the player meets a solid hull (seven 45 t circles, channelMarks createMarkBodies).
-- Which boat a start makes (sim/paddleWheeler.js paddleRowFor): its region's own; else the row whose laps come within her 7 km draw
-  distance of the region's centre (the bay: Zephyr Cove's, on her bay run); else none (the north shore makes nothing). `?paddle=0` off;
+- Which starts make her (sim/paddleWheeler.js paddleRowFor): her own region's; else where her laps come within her 7 km draw distance of
+  the region's centre (South Lake, the bay); else none (the north shore makes nothing). `?paddle=0` off;
   `?paddle=x,z,heading[,kn]` still places her straight for review.
 - She rides the drawn water (the mean of four points, a share of its slope), her nav lights are glow records, and the vessels' map
   (render/vesselWake.js, full tier) follows the nearest vessel to the eye: her, or a South Lake runabout nearer; it yields to the glass

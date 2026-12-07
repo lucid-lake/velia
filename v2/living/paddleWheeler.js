@@ -3,8 +3,8 @@
 // (v2/render/paddleWheeler.js: one pipeline, one draw), the vessels' wake map (render/vesselWake.js, the full tier only: hers, or the
 // South Lake runabouts' when one of them is nearer the eye: living/powerBoats.js wakeEmitters) and her nav lights in the night's glow
 // records. In play she runs her traffic row's laps from her home pier on her timetable (the far LOD is a few hundred triangles; the
-// model is built by code, no fetch); a first birth in her region shifts her once within the lap she is on so the player meets her
-// within 2 minutes. ?paddle=x,z,heading[,kn] places her straight along a heading instead (the model's review row).
+// model is built by code, no fetch); a first birth at the start shifts her once within the run she is on so the player meets her
+// within a minute (when that run passes the start). ?paddle=x,z,heading[,kn] places her straight along a heading instead (the model's review row).
 //   const PW = createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier, wake, row, cast })
 //   PW.attach({ depthAt, hour, seed, birth, onBump })   once the boat exists;   PW.post(dt, player, hour)   the boat's tick (hour: the day
 //   clock, unwrapped)

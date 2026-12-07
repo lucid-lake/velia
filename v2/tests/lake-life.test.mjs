@@ -86,7 +86,7 @@ test('the no-wake water: every leg of every timetabled craft within 600 ft (183 
   assert.ok(n > 1000, `${n} samples`);
 });
 
-test('the paddle-wheelers\' laps: each leg in 4 m of water and 80 m off the shore (the bay\'s channel: on its 4 m floor), 60 m off every start; her pier stop first', () => {
+test('the paddle-wheeler\'s laps: each leg in 4 m of water and 80 m off the shore (the bay\'s channel: on its 4 m floor; alongside her own pier head), 60 m off every start; her pier stop first', () => {
   const C = chart(), starts = birthplaceRows(W);
   for (const t of TRAFFIC.filter((r) => r.kind === 'paddle')) for (const [k, lap] of Object.entries(paddleLaps(t))) {
     assert.equal(lap[0].stop, 'pier', `${t.id}:${k} starts at her pier`);
@@ -94,16 +94,17 @@ test('the paddle-wheelers\' laps: each leg in 4 m of water and 80 m off the shor
       const a = lap[i].at, b = lap[(i + 1) % lap.length].at, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       for (let d = 0; d <= L; d += 20) {
         const x = a[0] + (b[0] - a[0]) * d / L, z = a[1] + (b[1] - a[1]) * d / L;
-        assert.ok(C.depthAt(x, z) >= 4 && C.shoreAt(x, z) >= 80, `${t.id}:${k} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m, ${C.shoreAt(x, z).toFixed(0)} m off`);
+        const alongside = Math.hypot(x - lap[0].at[0], z - lap[0].at[1]) < 60;   // alongside her own pier head (the pier is about 100 m long)
+        assert.ok(C.depthAt(x, z) >= 4 && (alongside || C.shoreAt(x, z) >= 80), `${t.id}:${k} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m, ${C.shoreAt(x, z).toFixed(0)} m off`);
         for (const s of starts) assert.ok(Math.hypot(x - s.x, z - s.z) >= 60, `${t.id}:${k} leg ${i} by the ${s.id} start`);
       }
     }
   }
 });
 
-test('the night berths: at 23:00 the paddle-wheelers lie at their piers and Velia Travel at her Keys berth, no running lights, her lights off, her kayaks tied (none cast off); she leaves at her first departure', () => {
+test('the night berths: at 23:00 the paddle-wheeler lies alongside her pier and Velia Travel at her Keys berth, no running lights, her lights off, her kayaks tied (none cast off); she leaves at her first departure', () => {
   const out = new Float32Array(256);
-  for (const id of ['paddle', 'paddle-zephyr']) {
+  for (const id of ['paddle-zephyr']) {
     const t = row(id), S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: life(id), hour: 23, seed: 2, K: paddleRunFor(t), depthAt: () => 20 });
     assert.ok(S.boat.home && S.boat.mode === 'stop', `${id}: at home`);
     assert.ok(Math.hypot(S.boat.x - t.route[0].at[0], S.boat.z - t.route[0].at[1]) < 1, `${id}: at her pier`);
@@ -125,22 +126,22 @@ test('the night berths: at 23:00 the paddle-wheelers lie at their piers and Veli
 
 test('home from a run: a paddle-wheeler that comes alongside her pier waits there for her next departure (her lap for it), then runs it', () => {
   const t = row('paddle-zephyr'), L = life('paddle-zephyr');
-  // the main lap's last minutes at 13:30 (out 11:00): she arrives, lies there; 17:45 takes her out on the dinner lap
+  // the main lap's last minutes (out 11:00): she arrives, lies there; 17:50 takes her out on the dinner lap
   const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 11 + (L.runs[0].end - 11) - 0.05, seed: 1, K: paddleRunFor(t), depthAt: () => 20 });
   assert.equal(S.lap, 'main');
   let h = L.runs[0].end - 0.05;
   for (let i = 0; i < 6000 && !S.boat.home; i++) { h += 0.5 / 3600; S.post(0.5, null, { hour: h }); }
   assert.ok(S.boat.home, 'home'); assert.ok(Math.abs(S.boat.due - 14.5) < 1e-9, 'till 14:30');
-  for (let i = 0; i < 20; i++) S.post(0.5, null, { hour: 17.8 });   // the clock past 14:30 and 17:45 (time-lapse): she leaves on the 14:30's lap
+  for (let i = 0; i < 20; i++) S.post(0.5, null, { hour: 17.8 });   // the clock past 14:30 (time-lapse): she leaves on the 14:30's lap
   assert.ok(!S.boat.home);
   const D = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 17.6, seed: 1, K: paddleRunFor(t), depthAt: () => 20 });
   assert.equal(D.lap, 'dinner', 'boarding for the dinner run: her next lap is the dinner lap');
-  for (let i = 0; i < 400; i++) D.post(0.5, null, { hour: 17.75 + i / 7200 });
+  for (let i = 0; i < 400; i++) D.post(0.5, null, { hour: 17.85 + i / 7200 });
   assert.equal(D.lap, 'dinner'); assert.equal(D.boat.mode, 'run');
 });
 
 test('a busy dusk at the default start (18:45): the big boats are out, and at 19:00 each start\'s power craft are as many as at noon', () => {
-  for (const id of ['paddle', 'paddle-zephyr', 'glass']) assert.equal(lifeAt(life(id), 18.75).state, 'run', `${id} out at 18:45`);
+  for (const id of ['paddle-zephyr', 'glass']) assert.equal(lifeAt(life(id), 18.75).state, 'run', `${id} out at 18:45`);
   for (const region of ['south-lake', 'zephyr-cove', 'tahoe-city']) {
     const rows = TRAFFIC.filter((t) => t.region === region && t.kind !== 'paddle');
     const count = (h) => { const T = createPowerTraffic({ rows, cast: CAST, hour: h, depthAt: () => 20 }); return T.live.length; };

@@ -9,13 +9,14 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { createPaddleWheeler, paddleRoute, paddleBirthTau, pierDistance, PADDLE, PADDLE_RUN } from '../sim/paddleWheeler.js';
-import { routeLoop } from '../sim/tourBoat.js';
+import { createPaddleWheeler, paddleRoute, paddleLaps, paddleLapS, paddleRunFor, paddleBirthTau, pierDistance, PADDLE, PADDLE_RUN } from '../sim/paddleWheeler.js';
+import { lifeOf, lifeAt } from '../sim/lakeLife.js';
+import { routeLoop, pointAt } from '../sim/tourBoat.js';
 import { createPowerTraffic, POWER, loopOfRow, roosterTail } from '../living/powerTraffic.js';
 import { nearestVoice, powerGain } from '../living/powerBoats-sound.js';
 import { buildCraft, buildCraftMeshes, SLOT, VF, lodFor, DRAW_M, JET } from '../render/smallCraftMesh.js';
 import { createTessieHits, hitRule, HIT_RULE } from '../sim/tessieHits.js';
-import { trafficOf, birthplaceRows } from '../sim/regions.js';
+import { trafficOf, birthplaceRows, castOf } from '../sim/regions.js';
 import { birthPose } from '../sim/birthplace.js';
 import { dayWind } from '../../src/sim/wind.js';
 import { decodePlanGrid, planChart } from '../ui/planChart.js';
@@ -32,7 +33,11 @@ const PIERS = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/piers.json'
 let chartC = null;
 const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(resolve(ROOT, 'v2/ui/planChart.bin'))))), chartInputs(JSON.parse(readFileSync(resolve(ROOT, 'v2/cruise/chartWorld.json'), 'utf8')))));
 const depthAt = (x, z) => chart().depthAt(x, z);
-const PADDLE_ROW = trafficOf(WATERS, 'paddle')[0], ROUTE = paddleRoute(PADDLE_ROW);
+// the lake's paddle-wheeler (Zephyr Cove's): her run to Emerald Bay passes Off Ski Run on the way out and back
+const PADDLE_ROW = trafficOf(WATERS, 'paddle')[0], ROUTE = paddleRoute(PADDLE_ROW), LAPS = paddleLaps(PADDLE_ROW), PK = paddleRunFor(PADDLE_ROW);
+const LIFE = lifeOf(castOf(WATERS).find((c) => c.id === PADDLE_ROW.id), { lapS: paddleLapS(PADDLE_ROW) });
+const HOME = ROUTE[0].at;
+const paddle = (o) => createPaddleWheeler({ route: ROUTE, laps: LAPS, life: LIFE, K: PK, depthAt, ...o });
 const SKI = birthplaceRows(WATERS).find((b) => b.id === 'ski-run');
 const KN = 0.514444, DEG = Math.PI / 180;
 const poseAt = (hour, seed) => birthPose(SKI, { windDeg: dayWind(hour, { seed }).dirDeg, depthAt });
@@ -50,42 +55,52 @@ const hullGap = (a, aL, aB, b, bL = 8.5, bB = 3) => {
 };
 
 // ---- the paddle-wheeler ----
-test('her route: Ski Run\'s pier ↔ off Emerald Bay, about 21 km round with one stop off the pier head; 8 kn in open water, 4 kn on the slow legs; unnamed', () => {
-  const loop = routeLoop(ROUTE);
-  assert.ok(loop.length > 19000 && loop.length < 24000, `${loop.length.toFixed(0)} m`);
-  assert.deepEqual(loop.stops.map((s) => s.id), ['pier']);
-  const pier = loop.stops[0].at, head = [12196, 295];   // the pier's head (v2/assets/towns/piers.json)
-  assert.ok(Math.hypot(pier[0] - head[0], pier[1] - head[1]) < 120, 'the stop sits off the pier head');
-  const far = ROUTE.reduce((m, r) => Math.min(m, Math.hypot(r.at[0] - 1685, r.at[1] + 1270)), Infinity);
-  assert.ok(far < 2200, `she turns within ${far.toFixed(0)} m of Emerald Bay's mouth`);
+test('her run: one paddle-wheeler on the south of the lake (Zephyr Cove\'s); her run to Emerald Bay passes about 1 km off Ski Run out and back, twice a day (4 passes); 8 kn in open water, 4 kn on the slow legs; unnamed', () => {
+  assert.equal(trafficOf(WATERS, 'paddle').length, 1, 'Ski Run\'s own paddle-wheeler is retired');
+  assert.equal(PADDLE_ROW.region, 'zephyr-cove');
+  const loop = routeLoop(ROUTE), marina = [12140, 215];   // Ski Run Marina's pier
+  assert.ok(loop.length > 32000 && loop.length < 42000, `${loop.length.toFixed(0)} m`);
+  // the passes: her line within 2 km of Ski Run Marina's pier (out 1.3 km, back 1.7 km), at least once out and once back, on each Emerald Bay run of her day
+  const passes = [];
+  for (let s = 0, near = false; s < loop.length; s += 25) { const p = pointAt(loop, s), d = Math.hypot(p.x - marina[0], p.z - marina[1]); if (d < 2000 && !near) passes.push(s); near = d < 2000; }
+  assert.equal(passes.length, 2, `${passes.length} passes a run`);
+  const runs = LIFE.runs.filter((r) => r.lap === 'main');
+  assert.equal(runs.length * passes.length, 4, 'four passes a day');
   assert.equal(PADDLE_RUN.fastKn, 8); assert.equal(PADDLE_RUN.speedKn, 4);
-  assert.ok(!JSON.stringify(PADDLE_ROW).match(/Queen|Dixie|Rose|Zephyr/), 'no real vessel\'s name');
+  assert.ok(!JSON.stringify(PADDLE_ROW).match(/Queen|Dixie|Rose/), 'no real vessel\'s name');
 });
 
-test('met within 2 minutes from the Ski Run start: at the morning and afternoon winds and three seeds she starts 300 m off or more and comes within 400 m of the player\'s reach (every speed he may make) inside 120 s', () => {
+test('a hero passes within the first minute: a first birth at Off Ski Run while her Emerald Bay run is out places her within that run so she starts 300 m off or more and comes within 400 m of the player\'s reach (every speed he may make) inside 60 s', () => {
   const t0 = performance.now();
-  for (const hour of [10, 15, 17.5]) for (const seed of [1, 7, 42]) {
+  for (const hour of [11.2, 13.3, 15, 16.5]) for (const seed of [1, 7, 42]) {
+    assert.equal(lifeAt(LIFE, hour).state, 'run', `${hour} h: out on her run`);
     const pose = poseAt(hour, seed), birth = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
     for (const u of [2, 3.25, 4.5]) {
-      const S = createPaddleWheeler({ route: ROUTE, hour, seed, birth, depthAt });
+      const S = paddle({ hour, seed, birth });
       const h = pose.headingDeg * DEG, d0 = Math.hypot(S.boat.x - pose.x, S.boat.z - pose.z);
       assert.ok(d0 >= 300, `${hour} h seed ${seed}: she starts ${d0.toFixed(0)} m off`);
       let dmin = Infinity;
-      for (let i = 1; i <= 120 * 10; i++) { S.post(0.1); const t = i * 0.1; dmin = Math.min(dmin, Math.hypot(S.boat.x - pose.x - Math.sin(h) * u * t, S.boat.z - pose.z + Math.cos(h) * u * t)); }
-      assert.ok(dmin <= 400, `${hour} h seed ${seed} at ${u} m/s: nearest ${dmin.toFixed(0)} m in 2 minutes`);
+      for (let i = 1; i <= 60 * 10; i++) { S.post(0.1, null, { hour }); const t = i * 0.1; dmin = Math.min(dmin, Math.hypot(S.boat.x - pose.x - Math.sin(h) * u * t, S.boat.z - pose.z + Math.cos(h) * u * t)); }
+      assert.ok(dmin <= 400, `${hour} h seed ${seed} at ${u} m/s: nearest ${dmin.toFixed(0)} m in the first minute`);
     }
   }
-  budget(performance.now() - t0, 4000, 'nine births, 27 two-minute runs');
+  // not out on a run that passes here: no shift (at her pier she stays there; on her dinner run she stays up the east shore)
+  for (const hour of [10.5, 18.75]) {
+    const pose = poseAt(hour, 1), b = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
+    const A = paddle({ hour, seed: 1, birth: b }), B = paddle({ hour, seed: 1 });
+    assert.deepEqual([A.boat.x, A.boat.z], [B.boat.x, B.boat.z], `${hour} h: her timetable's place`);
+  }
+  budget(performance.now() - t0, 4000, 'twelve births, 36 one-minute runs');
 });
 
-test('the cheat is on when, not on motion: without the birth shift she is not met within 2 minutes; with it she runs at 8 kn or less, turns at 2.6°/s or less and eases her speed (no jumps)', () => {
-  const pose = poseAt(15, 1), birth = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
-  const meet = (b) => { const S = createPaddleWheeler({ route: ROUTE, hour: 15, seed: 1, birth: b, depthAt }); let d = Infinity; for (let i = 0; i < 1200; i++) { S.post(0.1); d = Math.min(d, Math.hypot(S.boat.x - pose.x, S.boat.z - pose.z)); } return d; };
-  assert.ok(meet(null) > 400, `no shift: nearest ${meet(null).toFixed(0)} m (the clock alone puts her elsewhere)`);
-  const S = createPaddleWheeler({ route: ROUTE, hour: 15, seed: 1, birth, depthAt });
+test('the cheat is on when, not on motion: without the birth shift she is not met within a minute; with it she runs at 8 kn or less, turns at 2.6°/s or less and eases her speed (no jumps)', () => {
+  const pose = poseAt(16.5, 1), birth = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
+  const meet = (b) => { const S = paddle({ hour: 16.5, seed: 1, birth: b }); let d = Infinity; for (let i = 0; i < 600; i++) { S.post(0.1, null, { hour: 16.5 }); d = Math.min(d, Math.hypot(S.boat.x - pose.x, S.boat.z - pose.z)); } return d; };
+  assert.ok(meet(null) > 400, `no shift: nearest ${meet(null).toFixed(0)} m (her timetable alone puts her elsewhere)`);
+  const S = paddle({ hour: 16.5, seed: 1, birth });
   let last = { h: S.boat.heading, v: S.boat.v }, vmax = 0, rmax = 0, amax = 0;
   for (let i = 0; i < 20 * 60 * 10; i++) {
-    S.post(0.1);
+    S.post(0.1, null, { hour: 16.5 });
     vmax = Math.max(vmax, S.boat.v);
     rmax = Math.max(rmax, Math.abs(Math.atan2(Math.sin(S.boat.heading - last.h), Math.cos(S.boat.heading - last.h))) / 0.1);
     amax = Math.max(amax, Math.abs(S.boat.v - last.v) / 0.1);
@@ -96,15 +111,15 @@ test('the cheat is on when, not on motion: without the birth shift she is not me
   assert.ok(amax <= PADDLE_RUN.decel * PADDLE_RUN.hardDecel + 1e-6, `speed change ${amax.toFixed(3)} m/s²`);
 });
 
-test('a whole round (about 100 minutes): deep water under her and her look ahead, never within 25 m of a pier, the stop off the pier head made and left', () => {
-  const S = createPaddleWheeler({ route: ROUTE, hour: 12, seed: 3, depthAt, piers: PIERS });
+test('a whole round (about 170 minutes): deep water under her and her look ahead, never within 25 m of a pier but her own, alongside her pier head and away again', () => {
+  const S = createPaddleWheeler({ route: ROUTE, hour: 12, seed: 3, depthAt, piers: PIERS, K: PK });
   const T = S.timetable().period;
   let dmin = Infinity, pmin = Infinity, stops = 0, wasStop = S.boat.mode === 'stop';
   for (let t = 0; t < T + 60; t += 0.25) {
     S.post(0.25);
     const fx = Math.sin(S.boat.heading), fz = -Math.cos(S.boat.heading);
     for (const f of [-20, 0, 20]) dmin = Math.min(dmin, depthAt(S.boat.x + fx * f, S.boat.z + fz * f));
-    pmin = Math.min(pmin, pierDistance(PIERS, S.boat.x, S.boat.z, 300) - PADDLE.beam / 2);
+    if (Math.hypot(S.boat.x - HOME[0], S.boat.z - HOME[1]) > 120) pmin = Math.min(pmin, pierDistance(PIERS, S.boat.x, S.boat.z, 300) - PADDLE.beam / 2);   // her own landing: alongside
     if (S.boat.mode === 'stop' && !wasStop) stops++;
     wasStop = S.boat.mode === 'stop';
   }
@@ -115,8 +130,8 @@ test('a whole round (about 100 minutes): deep water under her and her look ahead
 
 test('the player is kept clear of: parked on her course or crossing her bow, she slows, backs her wheel and bends away; her hull never touches his', () => {
   const loop = routeLoop(ROUTE);
-  // parked on her line at six places round the route (open water, near the pier, the Emerald turn)
-  for (const sAt of [800, 3000, 7500, 10500, 15000, loop.length - 300]) {
+  // parked on her line at six places round the route (open water, off Ski Run, in the bay, near her pier)
+  for (const sAt of [1500, 6000, 9000, 17000, 26000, loop.length - 600]) {
     const S = createPaddleWheeler({ route: ROUTE, hour: 12, seed: 1, depthAt, piers: PIERS });
     // lay her 600 m before the place on her own route, under way
     const s = (sAt - 600 + loop.length) % loop.length;
@@ -146,7 +161,7 @@ test('deterministic: the same ?hour and ?seed lay her and run her the same; anot
   assert.notDeepEqual(run(15, 1), run(11, 1));
   const b = { x: SKI.x, z: SKI.z, headingDeg: 95 };
   assert.deepEqual(run(15, 4, b), run(15, 4, b), 'a birth: the same shift');
-  assert.equal(paddleBirthTau(b, { seed: 4, loop: routeLoop(ROUTE) }), paddleBirthTau(b, { seed: 4, loop: routeLoop(ROUTE) }));
+  assert.equal(paddleBirthTau(b, { seed: 4, loop: routeLoop(ROUTE), K: PK }), paddleBirthTau(b, { seed: 4, loop: routeLoop(ROUTE), K: PK }));
 });
 
 test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
