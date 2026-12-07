@@ -215,22 +215,14 @@ Bands overlap, so a dense heap darkens its own floor. The vertex colour adds rop
 - GPU time at 1600 × 900, headless, round 1 off / round 3 on: follow 11.34 / 11.67 ms, helm 11.36 / 10.80 ms. That is within the
   run-to-run noise under load (8–11); an ABBA run on a quiet machine is still owed.
 
-### The sloop seen close from the Chase view (render/boat/sailWear.js, render/wake.js BOW_PEEL; src/core/features.js sloopDetail)
-Only what the default Chase view shows at 1280 x 720 (the close chase, about 10 m astern and 3 m up, the main about 200 px wide):
-- **The sails sailed:** the player's main and jib (their records' w[0].x; the rivals keep 0) carry a laminate's age, procedural in the
-  cloth's metres: crinkles (short creases in every direction, two sizes), fold lines across the main where it flakes on the boom,
-  stretch lines fanning from the clew and the head, grime along the foot, the luff's slides and the lower leech, dirt in the
-  tri-radial seams, a warmer duller grey, rougher (the sky's mirror broken by the creases: a laminate seen from astern is mostly
-  that mirror, so the albedo alone did not show). Every line is coverage-true and fades to its mean past 3-5 cm a pixel. Back-lit
-  (18:45) the creases block the light through and read dark, as a real one's.
-- **The leech's flutter:** `leechFlutter({ aws, aoa, fill })` from the physics' top band: none under 2.5 m/s apparent, full by 9;
-  an eased main (a low angle of attack) up to 7 cm, sheeted hard 55 % of that (a sailed leech still buzzes), luffing more; 2.5 Hz +
-  0.35 Hz per m/s, at most 7 Hz. A wave up the aft 14 % of the chord, held still beside each batten; the jib's a third.
+### The broken water at her lee bow (render/wake.js BOW_PEEL; src/core/features.js brokenWater)
+Seen from the default Chase view (the close chase, about 10 m astern and 3 m up). The sails are as they were before the 2026-12-05
+sail-wear change: that wear and the leech's flutter were reversed on request (2026-12-06), and only the water stayed.
 - **The broken water:** the bow wave's crest peels off the lee shoulder and runs aft and out past the quarter as torn tufts
   (`BOW_PEEL`, from the hull's speed and the speed feel's lee foam; the windward one 12 %), and the churned strip and the lee foam
   are aerated (`wakeAir`: bubbles at two scales near the eye, the mean far off) instead of solid white sheets.
 - **Cost:** no new draw, texture, buffer or pipeline; shader code only, compiled only where the feature is on. A phone (and
-  `?profile=form:phone`) compiles exactly the old WGSL. `?sloopdetail=0|1`. Tests: `tests/sail-wear.test.mjs`.
+  `?profile=form:phone`) compiles exactly the old WGSL. `?brokenwater=0|1`. Tests: `tests/broken-water.test.mjs`.
 
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real
