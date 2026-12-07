@@ -180,13 +180,11 @@ export const POLICIES = Object.freeze({
   deckRopes: { fixed: true, axes: 'form', aliases: '?ropes=full|lite|off (the A/B), ?profile=form:phone',
     why: 'the loose ropes on the player\'s boat (sheet heaps, hung coils, clutch tails) inside 24 m: full on a tablet or a desktop, lite (fewer segments and coils) on a phone; one pipeline (their contact shade), no texture',
     tier: (p, c) => (['full', 'lite', 'off'].includes(c.flags.ropes) ? c.flags.ropes : phoneOnly(p, c) ? 'lite' : 'full') },
-  // --- the player's sloop seen close from the Chase view (v2/render/boat/sailWear.js, v2/render/wake.js): the main and jib sailed (creases,
-  // crinkles, stretch lines, grime, a duller film), the leech's flutter from the physics' trim and wind, and the broken water at her lee
-  // bow streaming aft. A desktop or a tablet; a phone compiles none of it (the cloth's and the water's shaders as before: 0 draws,
-  // 0 textures, 0 pipelines more) ---
-  sloopDetail: { fixed: true, axes: 'form', aliases: '?sloopdetail=0 (off), ?sloopdetail=1 (on, a phone too), ?profile=form:phone',
-    why: 'the player\'s sails sailed (creases, grime, the leech\'s flutter from the trim) and the broken water streaming aft from her lee bow, on a tablet or a desktop (no new draw, texture or pipeline); a phone compiles none of it',
-    tier: (p, c) => (c.flags.sloopdetail === '0' ? 'off' : c.flags.sloopdetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- the broken water at the player's lee bow seen from the Chase view (v2/render/wake.js BOW_PEEL): the bow wave's crest peels off aft and the
+  // churned strip and the lee foam are aerated. A desktop or a tablet; a phone compiles the water's shader as before (0 draws, 0 textures, 0 pipelines more) ---
+  brokenWater: { fixed: true, axes: 'form', aliases: '?brokenwater=0 (off), ?brokenwater=1 (on, a phone too), ?profile=form:phone',
+    why: 'the broken water streaming aft from her lee bow (the crest torn into tufts, the churned strip and lee foam aerated), on a tablet or a desktop (no new draw, texture or pipeline); a phone keeps the solid sheets',
+    tier: (p, c) => (c.flags.brokenwater === '0' ? 'off' : c.flags.brokenwater === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   anchorDetail: { fixed: true, axes: 'form', aliases: '?anchordetail=0 (off), ?anchordetail=1 (on, a phone too), ?profile=form:phone',
     why: 'the anchor model, the chain as links on its catenary, the windlass and roller detail (1 pipeline, about 600 links near the eye) on a tablet or a desktop; a phone keeps the plain anchor and line',
     tier: (p, c) => (c.flags.anchordetail === '0' ? 'off' : c.flags.anchordetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
