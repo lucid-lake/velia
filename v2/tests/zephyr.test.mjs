@@ -64,7 +64,7 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   assert.ok(!setsFor(1200, -1050).includes('south'), 'Emerald Bay: no south set');
 });
 
-test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down the south shore past Ski Run into Emerald Bay and back; a dinner lap to Cave Rock) for the cove\'s, South Lake\'s and the bay\'s starts; the north shore none', () => {
+test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down the south shore past Ski Run into Emerald Bay and back; a dinner lap to a stop off Ski Run) for the cove\'s, South Lake\'s and the bay\'s starts; the north shore none', () => {
   const rows = trafficOf(W, 'paddle'), centre = (id) => W.regions.find((r) => r.id === id).centre;
   assert.equal(paddleRowFor(rows, 'zephyr-cove').id, 'paddle-zephyr');
   assert.equal(paddleRowFor(rows, 'south-lake', centre('south-lake')).id, 'paddle-zephyr', 'South Lake sees her pass off Ski Run');
@@ -76,10 +76,10 @@ test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down 
     assert.ok(segD(r[0].at, ...PIER) < 45 && r[0].stop === 'pier', `${k}: from her stop off the pier head`);
     let len = 0; for (let i = 0; i < r.length; i++) { const a = r[i].at, b = r[(i + 1) % r.length].at; len += Math.hypot(b[0] - a[0], b[1] - a[1]); }
     if (k === 'main') assert.ok(len > 30000 && len < 42000, `${len.toFixed(0)} m: the run to Emerald Bay and back by the south shore`);
-    else assert.ok(len > 6000 && len < 12000, `${len.toFixed(0)} m: the dinner run up the shore and back`);
+    else assert.ok(len > 8000 && len < 14000, `${len.toFixed(0)} m: the dinner run down the east shore to Ski Run and back`);
   }
   assert.ok(laps.main.some((p) => Math.hypot(p.at[0] + 280, p.at[1] - 250) < 150), 'her turn under Vikingsholm, inside the bay');
-  assert.ok(laps.dinner.some((p) => p.stop === 'caverock') && laps.dinner.some((p) => p.stop === 'cove'), 'off Cave Rock, then off the cove');
+  assert.ok(laps.dinner.some((p) => p.stop === 'shore'), 'a stop off Ski Run');
 });
 
 test('the buoy field: TRPA\'s 2016 buoys round the cove in the moored fleet, boats of the real mix on most, clear of the start and the paddle-wheeler\'s run', async () => {

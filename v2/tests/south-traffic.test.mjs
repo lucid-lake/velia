@@ -84,7 +84,7 @@ test('a hero passes within the first minute: a first birth at Off Ski Run while 
       assert.ok(dmin <= 400, `${hour} h seed ${seed} at ${u} m/s: nearest ${dmin.toFixed(0)} m in the first minute`);
     }
   }
-  // not out on a run that passes here: no shift (at her pier she stays there; on her dinner run she stays up the east shore)
+  // not out on a run that passes here: no shift (at her pier she stays there; on her dinner run she lies where her timetable has her, off Ski Run)
   for (const hour of [10.5, 18.75]) {
     const pose = poseAt(hour, 1), b = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
     const A = paddle({ hour, seed: 1, birth: b }), B = paddle({ hour, seed: 1 });
