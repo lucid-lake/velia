@@ -84,8 +84,8 @@ test('a hero passes within the first minute: a first birth at Off Ski Run while 
       assert.ok(dmin <= 400, `${hour} h seed ${seed} at ${u} m/s: nearest ${dmin.toFixed(0)} m in the first minute`);
     }
   }
-  // not out on a run that passes here: no shift (at her pier she stays there; on her dinner run she lies where her timetable has her, off Ski Run)
-  for (const hour of [10.5, 18.75]) {
+  // not out on a run that passes here: no shift (at her pier she stays there; the 18:45 dinner stop is inside the rule's reach: v2/tests/dinner-route.test.mjs)
+  for (const hour of [10.5]) {
     const pose = poseAt(hour, 1), b = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
     const A = paddle({ hour, seed: 1, birth: b }), B = paddle({ hour, seed: 1 });
     assert.deepEqual([A.boat.x, A.boat.z], [B.boat.x, B.boat.z], `${hour} h: her timetable's place`);
