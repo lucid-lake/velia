@@ -159,7 +159,7 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   assets/towns/place-zephyr.json), bow south, reached by a 45 m turn off the lane north of the pier. The main lap: west out of the cove,
   down the east shore, west along the south shore 175 m north of the Off Ski Run pin (1.3 km off Ski Run Marina's pier), to Emerald Bay,
   in through the entrance channel on its line (its 4 m floor; her 1.5 m draft), round west of Fannette, a turn under Vikingsholm and
-  out, then back along the south shore 1.7 km off Ski Run: 38 km, about 167 minutes, two passes off Ski Run a run. Her `dinner` lap runs down the east shore to a 57-minute stop off Ski Run (11400, -2400: 1.58 km from the Off Ski Run start, NNW, no pass within the first-birth rule's reach, so she lies where her timetable has her at 18:45) and home, about 98 minutes. Every leg in 4 m and 80 m off
+  out, then back along the south shore 1.7 km off Ski Run: 38 km, about 167 minutes, two passes off Ski Run a run. Her `dinner` lap runs down the east shore to a stop off Ski Run (12118, -557: 450 m from the Off Ski Run start, 41 degrees right of the default heading, so she shows in the view's right third at 18:45; the first-minute rule may shift her within the lap but keeps her 300 to 900 m off) and home, about 120 minutes. Every leg in 4 m and 80 m off
   the shore (alongside her own pier excepted), 60 m off every start (busy-lake.test.mjs, lake-life.test.mjs); within 183 m of the shore
   and in all of Emerald Bay at 4 kn (the no-wake water). The moored pack keeps every buoy 45 m off every lap (tools/v2-moored-pack.mjs).
   Ski Run has no paddle-wheeler of its own.
