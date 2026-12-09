@@ -291,7 +291,9 @@ const JE_GLOW = ${SURF.jelly.glow.toFixed(4)}; const JE_P0 = ${SURF.jelly.peak[0
 const JE_BLEND = ${SURF.jelly.blend.toFixed(4)}; const JE_LIFT = ${SURF.jelly.lift.toFixed(3)}; const JE_MAX = ${SURF.jelly.max.toFixed(3)};
 const SU_GFLOOR = ${SURF.glintFloor.toFixed(4)}; const SU_FACETS = ${SURF.facets.toFixed(1)}; const SU_RATE = ${SURF.rate.toFixed(3)};
 const SU_MMAX = ${SURF.mMax.toFixed(2)}; const SU_CELL = ${SURF.cellLog.toFixed(1)};
-const SP_CELL = ${SURF.spark.cell.toFixed(1)}; const SP_R = ${SURF.spark.r.toFixed(3)}; const SP_RMIN = ${SURF.spark.rMin.toFixed(3)}; const SP_SOFT = ${SURF.spark.soft.toFixed(3)}; const SP_EMAX = ${SURF.spark.softMax.toFixed(3)}; const SP_D0 = ${SURF.spark.dense[0].toFixed(2)}; const SP_D1 = ${SURF.spark.dense[1].toFixed(2)}; const SP_GMAX = ${SURF.spark.gainMax.toFixed(1)};
+const SP_CELL = ${SURF.spark.cell.toFixed(1)}; const SP_R = ${SURF.spark.r.toFixed(3)}; const SP_RMIN = ${SURF.spark.rMin.toFixed(3)};
+const SP_SOFT = ${SURF.spark.soft.toFixed(3)}; const SP_EMAX = ${SURF.spark.softMax.toFixed(3)}; const SP_GMAX = ${SURF.spark.gainMax.toFixed(1)};
+const SP_D0 = ${SURF.spark.dense[0].toFixed(2)}; const SP_D1 = ${SURF.spark.dense[1].toFixed(2)};
 const SU_GFULL = ${SURF.glitterFull.toFixed(2)}; const SU_GN0 = ${SURF.glitterNear[0].toFixed(1)}; const SU_GN1 = ${SURF.glitterNear[1].toFixed(1)}; const SU_MASK = ${SURF.maskFloor.toFixed(3)};
 const SU_FCELL = ${SURF.foldCell.toFixed(3)}; const SU_FR_C = ${Math.cos(SURF.foldRot).toFixed(6)}; const SU_FR_S = ${Math.sin(SURF.foldRot).toFixed(6)}; const SU_FEDGE = ${SURF.foldEdge.toFixed(3)};
 const SU_FCY0 = ${SURF.foldCycle[0].toFixed(2)}; const SU_FCY1 = ${SURF.foldCycle[1].toFixed(2)}; const SU_FO0 = ${SURF.foldOpen[0].toFixed(3)}; const SU_FO1 = ${SURF.foldOpen[1].toFixed(3)}; const SU_FOF = ${SURF.foldOpen[2].toFixed(3)};
