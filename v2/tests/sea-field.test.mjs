@@ -69,7 +69,7 @@ test('a live page\'s spread build (a budget a frame) gives the capture\'s map, b
 test('the shader\'s side declares its two bindings and the gains function', () => {
   const w = SEA_FIELD_WGSL(10);
   assert.match(w, /@binding\(10\) var<uniform> SF: SeaField/); assert.match(w, /@binding\(11\) var tFetch: texture_2d<f32>/);
-  assert.match(w, /fn seaGains\(x: f32, z: f32, dmp: vec2f\) -> vec4f/); assert.match(w, /fn seaDamp\(depth: f32\) -> vec2f/);
+  assert.match(w, /fn seaGains\(x: f32, z: f32, dmp: vec2f\) -> vec4f/); assert.match(w, /fn seaDamp\(d: f32, sD: f32\) -> vec2f/);
 });
 
 // the real sea (2026-11-27): the field takes the state (no SEA_FEEL, the law's place weights), so the sea it draws away from

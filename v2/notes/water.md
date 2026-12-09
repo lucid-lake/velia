@@ -462,6 +462,19 @@ water. Folded into the water's fragment, after the aerial read: no pass, no pipe
 - Tests: `v2/tests/storm-track.test.mjs` (none under the onset, the storm's share, the gust; the drift along the wind; the
   ladder, Reduced Motion, the flag; the WGSL takes the JS numbers).
 
+## The swell on the bed it feels (2026-12-08: v2/sim/seaField.js swellDepth, SWELL_FEEL, gainsOver; render/water.js seaFeel)
+
+The long swell's damping (the 600 m tile, `DAMP.swell` 2-14 m) reads the bed's mean over a disc of 16 m (8 taps on a golden-angle
+spiral, each clamped to 2-14 m), the disc grown to 1.5 cells where the mesh is coarser; the chop keeps the point's depth, and the
+swell dies at the waterline with it. Read at one point, the swell switched from about 60 % to 10 % across Sand Harbor's survey
+edge, where the bed drops 4 to 14 m within one 4 m texel along 2 km of shore: a hard seam in the waves between the turquoise
+shallows and the deep, and a coarse cell's vertices sliding over that step as the eye moved switched the whole cell. The swell's
+gain now moves at most 0.055 a metre over the region (0.224 before; `v2/tests/water-seam.test.mjs`). Land and water past 100 m
+read no taps. The phone's lite water keeps the point's depth (its frame time first); the CPU surface follows the drawn variant.
+Cost on the M5 Pro, Sand Harbor 18:45, headless, ABBA ×2 at load 16-20: the scene pass 4.45 → 4.87 ms, the frame median
+13.4 → 14.0 ms. The bed's own step (the colour line where the bed shows through) is in the terrain data: the survey's edge
+meets the aerial's depth cap with a 6 m feather only (tools/terrain/build_tahoe.py seamless_bed).
+
 ## The real sea (2026-11-27: v2/sim/spectrum.js SEA_STATES.real, seaWeights st.law; v2/sim/seaField.js; ?sea=)
 
 **The ask:** the Boat view is now a close chase camera (about 1.15 hull lengths astern, 2.7 m up), so the sea no longer needs
