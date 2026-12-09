@@ -189,12 +189,21 @@ test('the big boats keep apart in Emerald Bay\'s channel: on their timetables Ve
   }
 });
 
+test('no timetable is cut short: every lap\'s run plan reaches its next stop, however long the run (Zephyr Cove\'s main lap runs past 10,000 s)', () => {
+  let longest = 0;
+  for (const t of TRAFFIC.filter((r) => r.kind === 'paddle')) for (const [k, lap] of Object.entries(paddleLaps(t))) {
+    const tt = tourTimetable(routeLoop(lap), paddleRunFor(t));
+    for (const r of tt.rows) { assert.ok(Math.abs(r.plan.at(r.runS)[0] - r.runM) < 0.5, `${t.id}:${k} from ${r.stop}: ${r.plan.at(r.runS)[0].toFixed(0)} of ${r.runM.toFixed(0)} m`); longest = Math.max(longest, r.runS); }
+  }
+  assert.ok(longest > 10000, `the longest run ${longest.toFixed(0)} s`);
+});
+
 // ---- the north shore's paddle-wheeler (Tahoe City) ----
 // her home: the real boat's pier, the Lighthouse Shopping Center's (California State Lands Commission, 2006: the real boat has run
 // from it since 1994), in the piers file from OpenStreetMap; the head runs 043/223 degrees, its lake face to the south-east
 const TC_HEAD = Object.freeze([[-2957.693, -24292.317], [-2980.473, -24268.042]]);
 const headingDeg = (h) => ((h * 180 / Math.PI) % 360 + 360) % 360;
-test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s lake face, bow along it; four runs a day (Emerald Bay at ten, the west shore\'s estates, the north shore, the Fourth\'s fireworks run); home from Emerald Bay about 13:30, warped alongside', async () => {
+test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s lake face, bow along it; four runs a day (Emerald Bay at 09:45, the west shore\'s estates, the north shore, the Fourth\'s fireworks run); home from Emerald Bay soon after 13:00, warped alongside', async () => {
   const t = row('paddle-tc'), L = life('paddle-tc'), berth = t.route[0].at;
   assert.equal(t.region, 'tahoe-city'); assert.equal(CAST.find((c) => c.id === 'paddle-tc').home.kind, 'pier');
   // the berth: on the head's lake side, 6-9 m off its line (her half beam, the fenders, half the deck), within its length
@@ -204,8 +213,8 @@ test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s 
   assert.ok(along > 0 && along < Math.hypot(b[0] - a[0], b[1] - a[1]), `${along.toFixed(1)} m along the head`);
   assert.ok(pierDistance(PIERS, berth[0], berth[1]) < 10, 'the head is in the piers file');
   const faceDeg = headingDeg(Math.atan2(ux, -uz)), par = (h) => Math.min(Math.abs(((h - faceDeg + 540) % 360) - 180), Math.abs(((h - faceDeg + 360) % 360) - 180));
-  assert.deepEqual(L.runs.map((r) => [clockText(r.dep), r.lap]), [['10:00', 'main'], ['14:00', 'estates'], ['16:30', 'north'], ['19:00', 'fireworks']]);
-  assert.ok(Math.abs(L.runs[0].end - 13.5) < 0.25, `home from Emerald Bay at ${clockText(L.runs[0].end)}`);
+  assert.deepEqual(L.runs.map((r) => [clockText(r.dep), r.lap]), [['09:45', 'main'], ['14:00', 'estates'], ['16:30', 'north'], ['18:40', 'fireworks']]);
+  assert.ok(L.runs[0].end > 13 && L.runs[0].end < 13.5, `home from Emerald Bay at ${clockText(L.runs[0].end)}`);
   // at her pier (born at home): alongside, bow along the face
   const H = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 9, seed: 1, K: paddleRunFor(t), depthAt: () => 20 });
   assert.ok(H.boat.home && par(headingDeg(H.boat.heading)) < 3, `at home ${headingDeg(H.boat.heading).toFixed(0)} degrees, the face ${faceDeg.toFixed(0)}`);
@@ -221,20 +230,21 @@ test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s 
   assert.ok(Math.abs(S.boat.due - 14) < 1e-9, 'till her 14:00');
 });
 
-test('the north-shore paddle-wheeler at the default start (Off Tahoe City, 18:45): boarding at her pier in clear sight, 400-900 m off and within 35 degrees of the start\'s view line, open water between; away at 19:00', async () => {
+test('the north-shore paddle-wheeler at the default start (Off Tahoe City, 18:45): under way on her evening run 450-650 m off, in the right third of the opening view (the start\'s camera line: her heading and the camera\'s turn), clear of the frame\'s middle and edge, about 5 degrees wide or more, open water between', async () => {
   const t = row('paddle-tc'), L = life('paddle-tc'), TC = birthplaceRows(W).find((b) => b.id === 'tahoe-city');
-  const lv = (await regionDepths())['tahoe-city'];
-  assert.equal(lifeAt(L, 18.75).state, 'boarding');
-  const look = headingDeg(Math.atan2(TC.look[0] - TC.x, -(TC.look[1] - TC.z)));
+  const lv = (await regionDepths())['tahoe-city'], { birthPose } = await import('../sim/birthplace.js'), { dayWind } = await import('../../src/sim/wind.js');
+  assert.equal(lifeAt(L, 18.75).lap, 'fireworks'); assert.equal(lifeAt(L, 18.75).state, 'run');
+  const HALF = 36.3;   // half the opening view's width at 16:9 (the follow camera's 44.8 degrees tall), degrees
   for (const seed of [1, 2, 3]) {
-    const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 18.75, seed, K: paddleRunFor(t), depthAt: lv.depthAt, birth: { x: TC.x, z: TC.z, headingDeg: 355, look: TC.look } });
-    const b = S.boat, d = Math.hypot(b.x - TC.x, b.z - TC.z), off = ((headingDeg(Math.atan2(b.x - TC.x, -(b.z - TC.z))) - look + 540) % 360) - 180;
-    assert.ok(b.home && b.mode === 'stop', `seed ${seed}: at her pier`);
-    assert.ok(d >= 400 && d <= 900, `seed ${seed}: ${d.toFixed(0)} m off`);
-    assert.ok(Math.abs(off) <= 35, `seed ${seed}: ${off.toFixed(0)} degrees off the view line`);
-    for (let k = 1; k < 40; k++) assert.ok(lv.depthAt(TC.x + (b.x - TC.x) * k / 40, TC.z + (b.z - TC.z) * k / 40) > 1, `seed ${seed}: shore between`);
-    let h = 18.75; for (let i = 0; i < 1500; i++) { h += 1 / 3600; S.post(1, null, { hour: h }); }
-    assert.ok(!S.boat.home && S.lap === 'fireworks' && S.boat.v > 1, `seed ${seed}: away on the evening run at ${clockText(h)}`);
+    const pose = birthPose(TC, { windDeg: dayWind(18.75, { seed }).dirDeg, depthAt: lv.depthAt }), cam = pose.headingDeg + (pose.camYawDeg || 0);
+    const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 18.75, seed, K: paddleRunFor(t), depthAt: lv.depthAt, birth: { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: TC.look } });
+    const b = S.boat, d = Math.hypot(b.x - pose.x, b.z - pose.z), brg = Math.atan2(b.x - pose.x, -(b.z - pose.z)), off = ((headingDeg(brg) - cam + 540) % 360) - 180;
+    const rel = b.heading - brg, wide = Math.atan((46 * Math.abs(Math.sin(rel)) + 10 * Math.abs(Math.cos(rel))) / d) * 180 / Math.PI;
+    assert.ok(!b.home && b.mode === 'run' && b.v > 1, `seed ${seed}: under way`);
+    assert.ok(d >= 450 && d <= 650, `seed ${seed}: ${d.toFixed(0)} m off`);
+    assert.ok(off >= HALF / 3 + 2 && off <= HALF - wide / 2, `seed ${seed}: ${off.toFixed(1)} degrees right of the view's middle (the right third: ${(HALF / 3).toFixed(1)} to ${HALF})`);
+    assert.ok(wide >= 5, `seed ${seed}: ${wide.toFixed(1)} degrees wide`);
+    for (let k = 1; k < 40; k++) assert.ok(lv.depthAt(pose.x + (b.x - pose.x) * k / 40, pose.z + (b.z - pose.z) * k / 40) > 1, `seed ${seed}: shore between`);
   }
 });
 

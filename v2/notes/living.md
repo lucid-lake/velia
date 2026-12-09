@@ -161,7 +161,7 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   assets/towns/place-zephyr.json), bow south, reached by a 45 m turn off the lane north of the pier. The main lap: west out of the cove,
   down the east shore, west along the south shore 175 m north of the Off Ski Run pin (1.3 km off Ski Run Marina's pier), to Emerald Bay,
   in through the entrance channel on its line (its 4 m floor; her 1.5 m draft), round west of Fannette, a turn under Vikingsholm and
-  out, then back along the south shore 1.7 km off Ski Run: 38 km, about 167 minutes, two passes off Ski Run a run. Her `dinner` lap runs down the east shore to a stop off Ski Run (12118, -557: 450 m from the Off Ski Run start, 41 degrees right of the default heading, so she shows in the view's right third at 18:45; the first-minute rule may shift her within the lap but keeps her 300 to 900 m off) and home, about 120 minutes. Every leg in 4 m and 80 m off
+  out, then back along the south shore 1.7 km off Ski Run: 38 km at 10 kn in open water (`fastKn`), about 168 minutes, two passes off Ski Run a run. Her `dinner` lap runs down the east shore to a stop off Ski Run (12118, -557: 450 m from the Off Ski Run start, 41 degrees right of the default heading, so she shows in the view's right third at 18:45; the first-minute rule may shift her within the lap but keeps her 300 to 900 m off) and home, about 111 minutes. Every leg in 4 m and 80 m off
   the shore (alongside her own pier excepted), 60 m off every start (busy-lake.test.mjs, lake-life.test.mjs); within 183 m of the shore
   and in all of Emerald Bay at 4 kn (the no-wake water). The moored pack keeps every buoy 45 m off every lap (tools/v2-moored-pack.mjs).
   Ski Run has no paddle-wheeler of its own.
@@ -173,11 +173,13 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   Laps: `main` to Emerald Bay down the west shore (about 1.5 km off Homewood, round Rubicon), in through the channel on Zephyr Cove's
   line, a 4-minute stop off Fannette (470, -120) and out, home by the same shore (55 km, 205 minutes); `estates` down the west shore to
   a 10-minute turn off Sugar Pine Point (80 minutes); `north` along the north shore past Dollar Point to a 10-minute stop off Tahoe
-  Vista (84 minutes); `fireworks` (the Fourth's evening run) a 75-minute stop off Homewood for the sunset, then 60 minutes off the town
-  (-2750, -22650: 825 m from Tahoe City's fireworks barge) through the 21:30 show, home at 22:02 (182 minutes).
-- Tahoe City's day: out 10:00 (Emerald Bay, home 13:26), 14:00, 16:30 and 19:00 (boarding 20 minutes before), in Emerald Bay 11:25 to
-  11:59 (Zephyr Cove's boat enters at 12:12: 11.5 minutes apart in the channel). At the Off Tahoe City start at 18:45 she is boarding at
-  her pier, 518 m off, 28 degrees right of the start's view line; she leaves at 19:00.
+  Vista (84 minutes); `fireworks` (the Fourth's evening run) first along the town's shore east of her pier, about 520 m off the Off
+  Tahoe City start (kept beyond the first-minute rule's reach except there, so a first birth at 18:45 places her there, under way in
+  the opening view's right third), round to the east and south to a 95-minute stop off Homewood for the sunset, then 60 minutes off the
+  town (-2750, -22650: 825 m from Tahoe City's fireworks barge) through the 21:30 show, home at 22:03 (203 minutes).
+- Tahoe City's day: out 09:45 (Emerald Bay, home 13:11), 14:00, 16:30 and 18:40 (boarding 20 minutes before), in Emerald Bay 11:10 to
+  11:44 (Zephyr Cove's boat enters at 12:00: 14.5 minutes apart in the channel). At the Off Tahoe City start at 18:45 she is under way
+  on her evening run along the town's shore, 508 to 520 m off, 15 to 22 degrees right of the opening view's middle (its right third).
 - Zephyr Cove's day: her cast row (sim/lakeLife.js, below): out 11:00 and 14:30 (boarding 30 minutes before), the dinner lap 17:50; she lies at her
   pier (no running lights, her deck lights dimmed to a third) between runs and at night. A hero passes within the first minute at a
   start: a first birth at any start she is made for, while her run is out, shifts her once within that run (paddleBirthTau from/to):
