@@ -8,8 +8,10 @@
 //   - at the shore starts also a drag on the water (the camera yields within 2 frames of the drag's first move), the sheet keys (the
 //     hand on the main within 2 frames) and the camera key: the pick dips to dark (ui/camDip.js), the view cuts on the dark frame
 //     (CAM_DIP.outS after the key) and the opening has yielded by the first frame that fades back in
-//   - a phone (landscape, touch): the flat controls' steer arc swept at 0.3 s is a hand on the helm within 2 frames, the rudder after it
+//   - a phone (landscape, touch): the flat controls' steer arc swept at 0.3 s is a hand on the helm within 2 frames of the press, the
+//     rudder after it
 //   - the approved starts (Off Fannette, Lakeside Marina, Off Ski Run): a steering key at 0.3 s moves the rudder within 2 frames
+// A frame is one the page drew (a phone draws every 2nd vsync of 60 Hz), counted from the input's first event
 // Run by `npm run test:pages:v2 -- openingTakeover`, or node v2/tests/pages/openingTakeover.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
@@ -22,18 +24,26 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, profile: 'sail' })); sessionStorage.setItem('seeded', '1'); } } catch { /* blocked */ } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-// the first input's time (any key, pointer or touch, in the window's capture phase before anyone else's) and a sample each frame
+// the first input's time (any key, a finger's press, a pointer's or finger's move, in the window's capture phase before anyone else's)
+// and a sample each frame the page draws
 const PROBE = () => {
   window.__inAt = null;
-  for (const t of ['keydown', 'pointermove', 'touchmove']) addEventListener(t, (e) => { if (window.__inAt == null && window.__armed && (t !== 'pointermove' || e.buttons)) window.__inAt = performance.now(); }, true);   // a pointer's move with a button down (a drag), not a hover
+  // a pointer's move with a button down (a drag), not a hover; a finger's press (the steer ring takes the helm on it)
+  for (const t of ['keydown', 'touchstart', 'pointermove', 'touchmove']) {
+    addEventListener(t, (e) => { if (window.__inAt == null && window.__armed && (t !== 'pointermove' || e.buttons)) window.__inAt = performance.now(); }, true);
+  }
 };
+// a sample on each frame the page drew (its frame count grew: a phone draws every 2nd vsync, engine/pacer.js), after the page's own
+// frame in the same callback
 const LOG = () => {
-  const V = window.__velia; V.__log = [];
+  const V = window.__velia; V.__log = []; let seen = V.frames;
   const f = () => {
+    requestAnimationFrame(f);
+    if (V.frames === seen) return;
+    seen = V.frames;
     const B = V.boat.sim, s = B.phys.state, row = B.row();
     V.__log.push({ t: performance.now(), hd: s.heading * 180 / Math.PI, rud: row.rudder, sheet: row.sheetDeg, hand: B.handCount, chase: B.follow.chase, cam: V.birthCam.active, open: V.opening.active,
       yaw: ((((B.follow.yaw - s.heading) * 180 / Math.PI) + 540) % 360) - 180, view: V.m4?.views?.k ?? 0, flat: V.m4?.ui?.flat?.helm ?? null, card: document.getElementById('lk-load')?.dataset.state });
-    requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
 };
@@ -72,7 +82,7 @@ async function run(id, input, { phone = false } = {}) {
   const after = r.log.filter((q) => q.t >= (r.at ?? Infinity));
   return { before, after, errors, at: r.at };
 }
-// the index of the first frame after the input where ok(frame) holds (0 = the first frame drawn after the input), or null
+// the index of the first frame the page drew after the input where ok(frame) holds (0 = the first one), or null
 const firstAt = (frames, ok) => { const i = frames.findIndex(ok); return i < 0 ? null : i; };
 const fmt = (i) => (i == null ? 'never' : `frame ${i + 1}`);
 const dh = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
