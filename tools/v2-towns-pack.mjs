@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { encodeMask, encodeShore, decodeShore, filterShore, filterMask, RASTER, MESH, CHUNK, matByte, SHORE_SETS, inArea } from '../v2/towns/format.js';
 import { inflate, unpredict, metres } from '../v2/terrain/decode.js';
-import { TC_MARINA_BOX as TC_MARINA } from '../v2/towns/buildings.js';
+import { TC_MARINA_BOX as TC_MARINA, inTcPier } from '../v2/towns/buildings.js';
 import { nearDiff } from './near.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -120,7 +120,7 @@ export async function packTowns() {
   // (v1's floats 0.9 m over the water; seen through Tahoe's clear water from the boat it read as a hovering slab)
   const SR = SHORE_REGION, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const D = L.piers.data;
-  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, tcSkipped = 0, zephyrSkipped = 0;
+  let decks = 0, breakwaters = 0, inland = 0, southSkipped = 0, tcSkipped = 0, tcPierSkipped = 0, zephyrSkipped = 0;
   const SOUTH = SHORE_SETS.south, ZEPHYR = SHORE_SETS.zephyr;
   for (let k = 0; k < L.piers.count; k++) {
     const o = k * 7, x = D[o], y = D[o + 1], z = D[o + 2], len = D[o + 3], wid = D[o + 4], yaw = D[o + 5], kind = D[o + 6];
@@ -130,6 +130,8 @@ export async function packTowns() {
     // Tahoe City Marina: its floating docks, fingers and breakwater are the tahoecity buildings set's (tools/v2-buildings-pack.mjs
     // tahoeCityRecords: thin decks from OSM's lines, the boats in their slips); v1's wide decks there covered the slips
     { const TB = TC_MARINA; if (x > TB[0] && x < TB[1] && z > TB[2] && z < TB[3]) { tcSkipped++; continue; } }
+    // the Lighthouse Center's pier is the Tahoe City place's (render/placeMesh.js: its walk on capped bents, the L head, its slips)
+    if (inTcPier(x, z)) { tcPierSkipped++; continue; }
     // a segment wholly over ground more than 8 m above the lake is an inland boardwalk OSM tags as a pier (v1 floats a deck
     // 1.2 m over the hillside there): left out
     { const ca = Math.cos(yaw), sa = Math.sin(yaw); let low = Infinity;
@@ -245,7 +247,7 @@ export async function packTowns() {
   const mask = encodeMask([crop(L.fine, [0, 1], RASTER.FINE), crop(L.mask, [1], RASTER.SKI)]);
   const files = { 'shore.vsh.gz': gzipSync(shore, { level: 9 }), 'mask.vtm.gz': gzipSync(mask, { level: 9 }),
     'shore-phone.vsh.gz': gzipSync(filterShore(shore), { level: 9 }), [SOUTH.file]: gzipSync(southShore, { level: 9 }), [ZEPHYR.file]: gzipSync(zephyrShore, { level: 9 }), 'mask-phone.vtm.gz': gzipSync(filterMask(mask, [RASTER.FINE]), { level: 9 }) };
-  const counts = { south, southBytes: southShore.length, zephyr: ZEPHYR_SET.stats, zephyrBytes: zephyrShore.length, decks, breakwaters, inland, piers: SH.piers.length, piles, boathouses: bhs, marina: south.marina ?? 0, instances: insts.reduce((s, l) => s + l.length, 0) };
+  const counts = { south, southBytes: southShore.length, zephyr: ZEPHYR_SET.stats, zephyrBytes: zephyrShore.length, decks, breakwaters, inland, tcPier: tcPierSkipped, piers: SH.piers.length, piles, boathouses: bhs, marina: south.marina ?? 0, instances: insts.reduce((s, l) => s + l.length, 0) };
   return { files, raw: { shore: shore.length, mask: mask.length }, counts, layout: L, shoreline: SH };
 }
 

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { shorePlan } from './v2-harbour-bake.mjs';
 import { houseRing } from '../v2/render/harbourMesh.js';
 import { GRANITE } from '../v2/terrain/rocks-rules.js';
+import { TC_PIER } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const PLACE_FILES = Object.freeze({ zephyr: resolve(ROOT, 'v2/assets/towns/place-zephyr.json'), tahoecity: resolve(ROOT, 'v2/assets/towns/place-tahoecity.json') });
@@ -135,6 +136,11 @@ export const TAHOE_CITY = Object.freeze({
   deckY: 0.45, walkW: 1.6, breakW: 3.2, fingerW: 1.1, finger: Object.freeze([3, 12]), tipCos: 0.72, endM: 1.8, pileM: 14, tipShare: 0.22,   // a finger's two edges: 3 to 12 m, under 44° apart
   lakeDir: Object.freeze([0.5, 0.866]),   // toward the open lake from the town's front (unit, world x and z)
   fuel: Object.freeze({ at: [-3058, -24210], dir: [0.715, 0.699], len: 24, wid: 9, linkM: 20 }),   // the float itself (the aerial's pale platform is it and the boats on it)
+  // the Lighthouse Center's pier (v2/towns/buildings.js TC_PIER: OSM's outline): a timber walk out to an L head that runs north-west
+  // off its end, the slips' fingers on the head's shore side (OSM's five, the last along the head's far end), the lake face along
+  // which the north-shore paddle-wheeler lies. walkU: the walk's middle along the head from its corner; along: the head's depth in
+  // from its face; fingers: each one's middle along the head (m), their length past the head and width; bay: the bents' spacing
+  lpier: Object.freeze({ walkW: 2.4, walkU: 1.3, along: 3.6, deckY: 1.2, bay: 4.4, bayJit: 0.6, shoreM: 14, fingers: Object.freeze([9.6, 15.2, 20.9, 27.3, 32.8]), fingerL: 6.3, fingerW: 1.0 }),
   hut: Object.freeze({ at: [-3490, -23719], dir: unit(-3479 + 3612, -23714 + 23765), w: 6, d: 4.5, h: 2.6, y: 1.2 }),   // the Commons pier's shed at its lake end
   // the waterfront's buildings behind the marina (OSM's footprints: centre, length, width, the long axis' yaw as the buildings set
   // reads it; the 2022 aerial's roofs: green metal on the marina's L-shaped lodge and the long building beside it). What they look
@@ -228,6 +234,23 @@ export function yardOf(g, B, k, wings, Y = YARD) {
   return { o: [r2(o[0]), r2(o[1])], e: [r3(e[0]), r3(e[1])], step: Y.step, nu, nv, h, lawn, gravel, sign };
 }
 
+// the Lighthouse pier's plan (g: the ground over the lake, m): its frame (the walk's root a, the way out e, the head's face corner and
+// its run along ez), the walk's bents with their beds, the deck's landward end, the head's rows of piles and its fingers with their beds
+export function lighthousePier(g, Q, P = TC_PIER) {
+  const [f0, f1] = P.face, across = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]), ez = unit(f1[0] - f0[0], f1[1] - f0[1]), e = [ez[1], -ez[0]];   // e: out to the lake, square to the face
+  const mid = [f0[0] + ez[0] * Q.walkU, f0[1] + ez[1] * Q.walkU], L = (mid[0] - P.root[0]) * e[0] + (mid[1] - P.root[1]) * e[1];
+  const a = [mid[0] - e[0] * L, mid[1] - e[1] * L], at = (s) => [a[0] + e[0] * s, a[1] + e[1] * s];
+  let s0 = -Q.shoreM; for (let s = 0; s >= -Q.shoreM; s -= 0.5) if (g(...at(s)) >= Q.deckY - 0.2) { s0 = s; break; }
+  const bents = [];
+  for (let s = s0 + 1.2, k = 0; s <= L - Q.along + 1e-6; s += Q.bay + (hash(8900 + k, 1) - 0.5) * Q.bayJit, k++) { const gy = g(...at(s)); if (gy > Q.deckY - 0.55) continue; bents.push([r2(s), r2(Math.max(-8, gy))]); }
+  const hat = (u, w) => [f0[0] + ez[0] * u - e[0] * w, f0[1] + ez[1] * u - e[1] * w];   // w: in from the face
+  const rows = [];   // the head's piles: its face row and its back row, every bay
+  for (let u = 0.5, k = 0; u <= across - 0.4; u += Q.bay + (hash(9000 + k, 1) - 0.5) * Q.bayJit, k++) for (const w of [0.25, Q.along - 0.25]) rows.push([r2(u), w, r2(Math.max(-8, g(...hat(u, w))))]);
+  const fingers = Q.fingers.map((u) => [u, r2(Math.max(-8, g(...hat(u, Q.along + Q.fingerL))))]);
+  return { a: [r2(a[0]), r2(a[1])], dir: [r3(e[0]), r3(e[1])], len: r2(L), from: r2(s0), width: Q.walkW, deckY: Q.deckY, bents,
+    head: { face: [r2(f0[0]), r2(f0[1])], across: r2(across), along: Q.along, walkU: Q.walkU, piles: rows, fingers, fingerL: Q.fingerL, fingerW: Q.fingerW } };
+}
+
 export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
   const g = (x, z) => -depthAt(x, z);
   const lines = [...new Set(segs.map((s) => s.line))];
@@ -290,6 +313,7 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
   }
   for (const su of [-1, 1]) for (const sv of [-1, 1]) pile(F.at[0] + fd[0] * su * (F.len / 2 - 1.5) - fd[1] * sv * (F.wid / 2 + 0.3), F.at[1] + fd[1] * su * (F.len / 2 - 1.5) + fd[0] * sv * (F.wid / 2 + 0.3), 2.6);
   const H = K.hut, hut = { x: H.at[0], z: H.at[1], dir: [r3(H.dir[0]), r3(H.dir[1])], w: H.w, d: H.d, h: H.h, y: H.y };
+  const lpier = lighthousePier(g, K.lpier);
   const groups = beachGroups(g, K.beach, { seed: 9500 });
   // Commons Beach's picnic tables under market umbrellas: behind the sand, on gentle ground, one every 30 m or so
   const picnic = [];
@@ -301,7 +325,7 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     picnic.push([r2(x), r2(z), r2(gy), r3(Math.cos(a)), r3(Math.sin(a)), 2 + (k % 4)]);
   }
   return { v: 1, id: 'tahoecity', note: 'Tahoe City: the marina\'s docks (OpenStreetMap, ODbL), its fuel dock (USGS NAIP 2022, public domain), Commons Beach\'s groups; tools/v2-places-bake.mjs',
-    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, groups, picnic,
+    frame: { origin: K.origin }, deckY: K.deckY, walkW: K.walkW, breakW: K.breakW, fingerW: K.fingerW, docks, fingers, walks, breakwater, piles, fuel, hut, lpier, groups, picnic,
     buildings: K.buildings.map((B, k) => { const wings = lodgeWings(g, B, k); return { style: B.style, wings, yard: yardOf(g, B, k, wings) }; }) };
 }
 

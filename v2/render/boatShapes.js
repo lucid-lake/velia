@@ -77,18 +77,19 @@ function furled(B, a, b, { n, seg, r0 = 0.065, r1 = 0.014 }) {
   B.loft(rings, SLOT.sail, { capEnd: true });
   if (seg >= 6) B.cyl([0, 1, 2].map((j) => a[j] + e[j] * 0.015), [0, 1, 2].map((j) => a[j] + e[j] * 0.032), 0.07, seg + 1, SLOT.spar, { cap: true });
 }
-// the main under its cover on the boom: a long canvas sausage on top of the boom from the mast to near the boom's end, deeper forward
-// where the sail's luff and headboard stack, a collar round the mast
+// the main under its cover on the boom: a long canvas sausage over the boom from the mast to near the boom's end, its skirt wrapped
+// down round the boom's sides to its foot (a cover sat on top of the boom left a pale line of spar under it, and at 60 m it read as
+// a navy log floating over her), deeper forward where the sail's luff and headboard stack, a collar round the mast
 function sailCover(B, n, seg) {
-  const pin = rigToHull(MID.pin), L = R28.boom.length, y0 = pin[1] + R28.boom.depth / 2, rings = [];
+  const pin = rigToHull(MID.pin), L = R28.boom.length, y0 = pin[1] - R28.boom.depth * 0.45, rings = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n, z = pin[2] + 0.05 + (L - 0.45) * t, h = 0.36 - 0.2 * t, w = 0.2 - 0.09 * t;
+    const t = i / n, z = pin[2] + 0.02 + (L - 0.42) * t, h = 0.36 - 0.2 * t + R28.boom.depth * 0.95, w = 0.2 - 0.09 * t;
     rings.push(Array.from({ length: seg }, (_, j) => { const a = j / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [w * Math.sign(c) * Math.abs(c) ** 0.8, y0 + h / 2 + h / 2 * Math.sign(s) * Math.abs(s) ** 0.8, z]; }));
   }
   B.loft(rings, SLOT.canvas, { capEnd: true });
   const r0 = rings[0], c0 = r0.reduce((m, p) => [m[0] + p[0] / seg, m[1] + p[1] / seg, m[2] + p[2] / seg], [0, 0, 0]);
   for (let j = 0; j < seg; j++) B.tri(c0, r0[(j + 1) % seg], r0[j], SLOT.canvas);
-  if (seg >= 8) B.cyl([0, y0 + 0.05, STEP[2]], [0, y0 + 0.55, STEP[2]], 0.12, seg, SLOT.canvas, { cap: true, r1: 0.1 });   // the mast collar
+  B.cyl([0, y0 + 0.05, STEP[2]], [0, y0 + 0.6, STEP[2]], 0.12, seg, SLOT.canvas, { cap: true, r1: 0.1 });   // the mast collar
 }
 // the standing rigging (thin wire): the forestay, the split backstay to the stern's corners, the cap shrouds over the spreaders and the
 // lowers to the inboard chainplates
@@ -148,14 +149,18 @@ function c28Far(B, lv) {
   } else B.quad([0, pin[1] - 0.05, pin[2]], [0, pin[1] + 0.35, pin[2]], [0, pin[1] + 0.2, pin[2] + L], [0, pin[1] - 0.05, pin[2] + L], SLOT.canvas);
 }
 // the dodger's front and sides down to the cabin top (the mid boat draws its canvas roof alone: render/boat/midSloop.js), its front's
-// windows at L0
+// windows at L0. Its foot sits on the trunk's top along its edge (f of the half-beam in, the deck's own camber there), so no lake
+// shows under it: set outboard of the trunk, over the side deck, it read as a navy box floating over her at 60 m
 function dodger(B, lv) {
-  const top = [[-0.95, 2.12], [-0.5, 2.18], [0, 2.2], [0.5, 2.18], [0.95, 2.12]], zf = 0.63, za = 1.38, zb = -0.2, yb = 1.44;
+  const S = hullShape(D), f = 0.42, zf = 0.63, za = 1.38, zb = -0.2, zc = 1.15;   // zc: the foot's aft end (the trunk's top ends aft of it)
+  const foot = (z, k) => { const y = -z, w = f * S.halfBeamSheer(y); return [k * w, S.deck(y, Math.abs(k) * f) - 0.005, z]; };
+  const top = [[-0.95, 2.12], [-0.5, 2.18], [0, 2.2], [0.5, 2.18], [0.95, 2.12]].map(([x, y]) => [x * (foot(zf, 1)[0] + 0.12) / 0.95, y]);
   for (let j = 0; j < top.length - 1; j++) {
-    const [x0, y0] = top[j], [x1, y1] = top[j + 1];
-    B.quad([x0 * 0.92, yb, zb], [x1 * 0.92, yb, zb], [x1, y1, zf], [x0, y0, zf], lv === 0 && j > 0 && j < 3 ? SLOT.glass : SLOT.canvas);
+    const [x0, y0] = top[j], [x1, y1] = top[j + 1], b0 = foot(zb, x0 / top.at(-1)[0]), b1 = foot(zb, x1 / top.at(-1)[0]);
+    B.quad(b0, b1, [x1, y1, zf], [x0, y0, zf], lv === 0 && j > 0 && j < 3 ? SLOT.glass : SLOT.canvas);
   }
-  for (const sx of [-1, 1]) { const a = [sx * 0.95, 2.12, zf], b = [sx * 0.95, 2.12, za], c = [sx * 0.98, yb, za + 0.05], d = [sx * 0.875, yb, zb]; if (sx > 0) B.quad(d, c, b, a, SLOT.canvas); else B.quad(a, b, c, d, SLOT.canvas); }
+  const wt = top.at(-1)[0];
+  for (const sx of [-1, 1]) { const a = [sx * wt, 2.12, zf], b = [sx * wt, 2.12, za], c = foot(zc, sx), d = foot(zb, sx); if (sx > 0) B.quad(d, c, b, a, SLOT.canvas); else B.quad(a, b, c, d, SLOT.canvas); }
 }
 // what reads of her topsides and trunk at range: the long smoked windows down each side of the cabin trunk, the black rub rail under
 // the sheer (each a strip a hair outside the surface it lies on)

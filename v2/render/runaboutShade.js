@@ -21,6 +21,8 @@ export function rbFlags(kind, { slip, phase }) {
 // line; every other part is cut 4 cm under it as before.
 export const SUBMERGED = Object.freeze({ k: Object.freeze([0.42, 0.075, 0.05]), body: Object.freeze([0.012, 0.085, 0.115]), cut: -0.04,
   keep: Object.freeze([S.hull, S.tube, S.leg, S.prop]) });
+// m: the bimini frame's tube radius (render/runaboutMesh.js, render/boatShapes.js: 13-18 mm), the floor's reference
+export const RB_TUBE_R = 0.014;
 export const RB_WGSL = `
 fn rbKeepUnder(sl: u32) -> bool { return ${SUBMERGED.keep.map((k) => `sl == ${k}u`).join(' || ')}; }
 // the apparent depth's share for a point under the surface at w0 (the surface over it) seen from the eye: d cos(view) / (n cos(the
@@ -47,6 +49,22 @@ fn rbHidden(sl: u32, fl: u32) -> bool {
   if (sl == ${S.bimini}u || sl == ${S.biminiTube}u) { return (fl & ${RB_FLAG.up}u) == 0u; }
   if (sl == ${S.boot}u || sl == ${S.bootTube}u) { return (fl & ${RB_FLAG.folded}u) == 0u; }
   return false;
+}
+// a bimini's frame never thinner than a pixel and a half across: a 26-36 mm tube is under two pixels from about 15 m out, where its
+// lit and shaded sides, a pixel each, trade places step by step up the slanted post and read as a striped pole. Each vertex is pushed
+// out along its own normal (a tube's is radial) to that floor, and a tube two or three pixels across is shaded as one tone, its normal
+// turned to the eye (the furled genoa's fix, render/mooredCraft.js). r0-r2: her pose's rows (mesh to world, × her scale)
+fn rbThin(p: vec3f, n: vec3f, sl: u32, r0: vec4f, r1: vec4f, r2: vec4f) -> RbV {
+  var o: RbV; o.q = p; o.n = n;
+  if (sl != ${S.biminiTube}u && sl != ${S.bootTube}u) { return o; }
+  let w0 = vec3f(dot(r0, vec4f(p, 1.0)), dot(r1, vec4f(p, 1.0)), dot(r2, vec4f(p, 1.0)));
+  let cw = (F.viewProj * vec4f(w0, 1.0)).w; let fy = length(vec3f(F.viewProj[0][1], F.viewProj[1][1], F.viewProj[2][1]));
+  let rmin = 0.75 * 2.0 * cw / (fy * F.res.y) / length(r0.xyz);
+  o.q = p + n * max(rmin - ${RB_TUBE_R.toFixed(3)}, 0.0);
+  let vw = normalize(F.cam.xyz - w0); let vl = vw.x * r0.xyz + vw.y * r1.xyz + vw.z * r2.xyz;
+  let fl = 1.0 - smoothstep(1.5 * rmin, 3.0 * rmin, ${RB_TUBE_R.toFixed(3)});
+  if (dot(vl, vl) > 1e-8) { o.n = normalize(mix(n, normalize(vl), fl)); }
+  return o;
 }
 // the drive about its pivot (x axis), the leg swung aft and up clear of the water; a hidden part folds to a point under the hull
 fn rbPose(p: vec3f, n: vec3f, sl: u32, m: vec4f) -> RbV {

@@ -23,7 +23,7 @@ const DEG = Math.PI / 180;
 export const HULLS = Object.freeze({
   bowrider: Object.freeze({ L: 6.6, B: 2.5, sheer: 0.78, sheerBow: 0.2, sheerRun: 0.62, keel: -0.3, forefoot: 0.5, footRun: 0.34, deadrise: 20, deadriseBow: 50, chine: 0.88, entry: 0.44, chineEntry: 0.6, rake: 0.8, round: 0.1, crown: 0.06, cove: Object.freeze([0.12, 0.22]), strakes: true }),
   wake: Object.freeze({ L: 7.0, B: 2.59, sheer: 0.9, sheerBow: 0.2, sheerRun: 0.55, keel: -0.34, forefoot: 0.46, footRun: 0.3, deadrise: 21, deadriseBow: 46, chine: 0.9, entry: 0.5, chineEntry: 0.62, rake: 0.5, round: 0.12, crown: 0.06, cove: Object.freeze([0.1, 0.2]), strakes: true }),
-  cruiser: Object.freeze({ L: 8.8, B: 2.95, sheer: 1.05, sheerBow: 0.4, sheerRun: 0.6, keel: -0.5, forefoot: 0.62, footRun: 0.32, deadrise: 19, deadriseBow: 46, chine: 0.88, entry: 0.42, chineEntry: 0.58, rake: 0.7, round: 0.13, crown: 0.08, cove: Object.freeze([0.14, 0.3]), strakes: true }),
+  cruiser: Object.freeze({ L: 8.8, B: 2.95, sheer: 1.05, sheerBow: 0.4, sheerRun: 0.6, keel: -0.5, forefoot: 0.62, footRun: 0.32, deadrise: 19, deadriseBow: 50, chine: 0.88, entry: 0.5, chineEntry: 0.66, rake: 0.7, round: 0.13, crown: 0.08, cove: Object.freeze([0.14, 0.3]), strakes: true }),
 });
 export const HULL_OF = Object.freeze({ bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
 const WELLS = {

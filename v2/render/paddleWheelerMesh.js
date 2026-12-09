@@ -14,7 +14,7 @@ import { PADDLE } from '../sim/paddleWheeler.js';
 
 export { VF };
 export const SLOT = Object.freeze({ hull: 0, deck: 1, cabin: 2, window: 3, rail: 4, railBand: 5, dark: 6, stack: 7, under: 8, flag: 9,
-  lensW: 10, lensR: 11, lensG: 12, guard: 13, wheel: 20, wheelDark: 21 });
+  lensW: 10, lensR: 11, lensG: 12, guard: 13, fender: 14, line: 15, crown: 16, wheel: 20, wheelDark: 21 });
 export const LOD_M = Object.freeze({ near: 330, mid: 1500, hyst: 0.06 });   // m: the near LOD within near, mid within mid, far beyond
 export const DRAW_M = Object.freeze({ full: 7000, lite: 3500 });            // m: drawn this far (lite: a phone or a weak GPU)
 

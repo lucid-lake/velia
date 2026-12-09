@@ -16,7 +16,7 @@ import { waterplane } from './loft.js';
 import { MOTOR, HULLS as RB_HULLS, HULL_OF, RUNABOUT_LOD } from './runaboutMesh.js';
 const RUNABOUT_LOD_CAP = RUNABOUT_LOD.cap0;
 import { RB_WGSL, rbFlags, SUBMERGED, RB_FLAG } from './runaboutShade.js';
-import { BOAT_LOOK_WGSL, wearAt } from './boatLook.js';
+import { BOAT_LOOK, BOAT_LOOK_WGSL, wearAt } from './boatLook.js';
 import { createMooredFleet, PALETTE, KIND_DIMS } from '../sim/mooredFleet.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { frustumPlanes } from '../terrain/quadtree.js';
@@ -46,10 +46,10 @@ export function bedShade(kind, g, waterY, d) {
   return Number.isFinite(depth) && depth > 0.3 && depth < MOORED_SHADE.maxDepthM ? [g, depth] : null;
 }   // m: drawn within; her ride on the water's slope within rideM
 // her contact with the water, drawn over the surface after it (desktop: the full tier): the dark line where hull meets water, the
-// skylight her flare takes off the water beside her, the topsides in the surface by Fresnel (× reflK, fading up them over reflH m and
-// broken by the wavelets: the contact, not a mirror), a slow ring of ripples; within nearM of the eye, reach m round her plan (a ball's ballReach), drawn lift m
+// skylight her flare takes off the water beside her, the topsides in the surface by Fresnel (× reflK, at most reflMax, fading up them
+// over reflH m and out from her side over reflOut m, broken and blurred by the wavelets: the contact, not a mirror), a slow ring of ripples; within nearM of the eye, reach m round her plan (a ball's ballReach), drawn lift m
 // over her waterline (the waves' crests) and laid on it by the eye's ray
-export const MOORED_CONTACT = Object.freeze({ nearM: 220, reach: 3.0, ballReach: 0.8, lift: 0.1, reflH: 1.2, reflK: 1.8, line: 0.6, ao: 0.45, aoM: 0.6, ripple: 0.3 });
+export const MOORED_CONTACT = Object.freeze({ nearM: 220, reach: 3.0, ballReach: 0.8, lift: 0.1, reflH: 0.9, reflK: 1.2, reflMax: 0.55, reflOut: 1.5, line: 0.6, ao: 0.45, aoM: 0.6, ripple: 0.3 });
 // each kind's waterplane on WP_N + 1 stations even in z: [z, half-beam, sheer height] (render/loft.js waterplane; the pontoon's tubes
 // as one plan, the ball a circle); WP_Z its first and last z
 export const WP_N = 16;
@@ -96,6 +96,7 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // a runabout's parts shown or folded per instance, her drive tilted clear of the water (render/runaboutShade.js)
   let rb = rbPose(q, nq, sl, CI[ii * ${REC}u + 7u]); var lpv = p;
   if (any(rb.q != q)) { lpv = rb.q; } q = rb.q; nq = rb.n;
+  if (q.y > -8.0) { let th = rbThin(q, nq, sl, r0, r1, r2); q = th.q; nq = th.n; }   // a bimini's frame never under a pixel and a half
   let p4 = vec4f(q, 1.0); let n4 = vec4f(nq, 0.0);
   var wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   // a part under her waterline is seen through the surface: the scene is drawn without refraction, so it is raised to where the eye
@@ -314,19 +315,26 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var refl = vec3f(0.0); var aR = 0.0;
   if (hit > 0.0) {
     let ys = wpAt(k, zq).y;
-    if (h < ys) {
-      var alb = p0.rgb;
-      let cv = WP_COVE[k]; if (cv.x >= 0.0 && h > ys - cv.y && h < ys - cv.x) { alb = p1.rgb; }
-      if (p1.w >= 0.0 && h > p1.w && h < p2.w) { alb = p1.rgb; }
-      if (h > ys - 0.07) { alb = vec3f(0.03); }   // the rubrail
-      if (k == ${MOORED_KINDS.indexOf('pontoon')}u && h < ${f(G.pontoon.deckY)}) { alb = select(vec3f(0.04), vec3f(0.45, 0.46, 0.47), h < ${f(G.pontoon.tubeY + 0.24)}); }
-      alb *= mix(1.0, 0.6, 1.0 - smoothstep(0.03, 0.09, h)) * (1.0 - 0.25 * wear);   // the wet band at her waterline, her years
-      let nS = normalize(vec3f(-Dr.x, 0.0, -Dr.z) + vec3f(1e-5, 0.0, 0.0)); let s = normalize(F.sun.xyz);
-      refl = alb * (sunPerp() * max(dot(nS, s), 0.0) + ambientAt(nS)) / PI;
-      // broken by the wavelets into short bright and dark dashes along the surface (each facet tips the ray off her or onto her)
-      let dash = 0.55 + 0.9 * blN3(vec3f(P.x * 1.4 + P.z * 0.3, tt * 0.9, P.z * 7.0 - P.x * 1.1));
-      aR = min(fres * ${f(MOORED_CONTACT.reflK)} * dash, 0.75) * exp(-h / ${f(MOORED_CONTACT.reflH)}) * (1.0 - smoothstep(0.6 * reach, reach, h / max(tanA, 1e-3)));
-    }
+    // her topsides as the gelcoat paints them (never brighter than the hull itself: blGelcoat's cap), the cove stripe and the band,
+    // the dark rubrail, the wet band at her waterline; each band's edge soft over the wavelets' wobble (a hard test there broke the
+    // mirror's far edge into steps)
+    let hw = 0.03 + 0.04 * abs(wob);
+    var alb = p0.rgb;
+    let cv = WP_COVE[k]; if (cv.x >= 0.0) { alb = mix(alb, p1.rgb, smoothstep(ys - cv.y - hw, ys - cv.y + hw, h) * (1.0 - smoothstep(ys - cv.x - hw, ys - cv.x + hw, h))); }
+    if (p1.w >= 0.0) { alb = mix(alb, p1.rgb, smoothstep(p1.w - hw, p1.w + hw, h) * (1.0 - smoothstep(p2.w - hw, p2.w + hw, h))); }
+    alb = mix(alb, vec3f(0.03), smoothstep(ys - 0.07 - hw, ys - 0.07 + hw, h));   // the rubrail
+    if (k == ${MOORED_KINDS.indexOf('pontoon')}u && h < ${f(G.pontoon.deckY)}) { alb = select(vec3f(0.04), vec3f(0.45, 0.46, 0.47), h < ${f(G.pontoon.tubeY + 0.24)}); }
+    let la = dot(alb, vec3f(0.2126, 0.7152, 0.0722)); alb *= min(1.0, mix(${f(BOAT_LOOK.gelcoatMax[0])}, ${f(BOAT_LOOK.gelcoatMax[1])}, wear) / max(la, 1e-4));
+    alb *= mix(1.0, 0.55, 1.0 - smoothstep(0.06, ${f(BOAT_LOOK.wetM[1])}, h)) * (1.0 - 0.25 * wear);   // the wet band at her waterline, her years
+    let nS = normalize(vec3f(-Dr.x, 0.0, -Dr.z) + vec3f(1e-5, 0.0, 0.0)); let s = normalize(F.sun.xyz);
+    refl = alb * (sunPerp() * max(dot(nS, s), 0.0) + ambientAt(nS)) / PI;
+    // broken by the wavelets into short bright and dark dashes along the surface (each facet tips the ray off her or onto her), and
+    // blurred by them: a small hull's mirror in a wind-rippled lake is a short, soft smear under her, strongest at the waterline,
+    // gone a hand under her sheer and within a metre or so out from her side (the ripples' roughness), never a hard slab
+    let dash = smoothstep(0.2, 0.75, blN3(vec3f(P.x * 1.4 + P.z * 0.3, tt * 0.9, P.z * 7.0 - P.x * 1.1)) * 0.7 + 0.45 * blN3(vec3f(P.x * 4.1, tt * 1.7, P.z * 4.1)));
+    let offS = h / max(tanA, 1e-3);
+    aR = min(fres * ${f(MOORED_CONTACT.reflK)} * dash, ${f(MOORED_CONTACT.reflMax)}) * exp(-h / ${f(MOORED_CONTACT.reflH)})
+      * (1.0 - smoothstep(0.35 * ys, ys + 0.05, h)) * exp(-offS / ${f(MOORED_CONTACT.reflOut)}) * (1.0 - smoothstep(0.6 * reach, reach, offS));
   }
   // the dark line where she meets the water, the skylight her flare takes off the water beside her
   let line = (1.0 - smoothstep(0.0, 0.12 + 2.0 * fw, dist)) * ${f(MOORED_CONTACT.line)};
