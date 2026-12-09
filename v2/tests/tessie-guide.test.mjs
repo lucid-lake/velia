@@ -40,8 +40,14 @@ test('each hint and heel line is built from the craft tables: the hours rows, PO
   const span = ([a, b]) => `Out ${clockText(a)}\u2013${clockText(b)}`;
   assert.ok(by('sail').hint.startsWith(span(BUSY.day)), by('sail').hint);
   assert.ok(by('kayak').hint.startsWith(span(CRAFT.kayakHours)), by('kayak').hint);   // the kayakers' sessions, first out to last home
-  assert.ok(by('sup').hint.startsWith(span(SUP.hours)), by('sup').hint);
-  assert.equal(span(BUSY.day), 'Out 09:00\u201319:30'); assert.equal(span(SUP.hours), 'Out 08:30\u201319:00');
+  // the paddleboards: their cast rows' first hour out to their last in (the rows run into the evening), and where they live
+  const sups = F.cast.filter((c) => c.kind === 'sup'), sw = sups.flatMap((c) => c.out.map(([a, b]) => [hoursOf(a), hoursOf(b)]));
+  assert.ok(sups.length >= 3, `sup: ${sups.length} cast rows`);
+  assert.ok(by('sup').hint.startsWith(span([Math.min(...sw.map((x) => x[0])), Math.max(...sw.map((x) => x[1]))])), by('sup').hint);
+  for (const c of sups) assert.ok(by('sup').hint.includes(c.place), `sup: ${c.place}`);
+  assert.ok(by('sup').hint.startsWith('Out 08:30\u201320:30'), by('sup').hint);
+  assert.equal(guideEntries({ byType: {}, seen: [] }, undefined, { ...F, cast: [] }).find((e) => e.id === 'sup').hint.slice(0, 15), span(SUP.hours));   // no rows: the day's
+  assert.equal(span(BUSY.day), 'Out 09:00\u201319:30');
   // the power craft: their cast rows' earliest and latest hours out, and where they live
   for (const [id, kind] of [['runabout', 'power'], ['jetski', 'jetski']]) {
     const rows = F.cast.filter((c) => c.kind === kind), w = rows.flatMap((c) => c.out.map(([a, b]) => [hoursOf(a), hoursOf(b)]));

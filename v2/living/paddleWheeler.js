@@ -10,7 +10,7 @@
 //   clock, unwrapped)
 //   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra })   once a frame (extra(eye): the runabouts' wakes);   PW.runWater(pass, c)
 //   PW.draw(pass, c)   PW.lights(out, o, opts)   PW.stats()
-import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor, paddleLaps, paddleLapS } from '../sim/paddleWheeler.js';
+import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor, paddleLaps, paddleLapS, paddleDims } from '../sim/paddleWheeler.js';
 import { lifeOf } from '../sim/lakeLife.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createVesselWake } from '../render/vesselWake.js';
@@ -20,14 +20,16 @@ const WAKE_M = 1500;   // m: her wake's map is written while she is this near th
 export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full', wake = null, row = null, cast = null }) {
   const pose = parsePaddle(flags.paddle), route = pose ? null : paddleRoute(row);
   if (!pose && !(route?.length > 1)) return null;   // no placement and no route: no boat
-  const R = createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
+  // her boat: the row's own variant (the north shore's two-deck boat) where the page draws the new shapes (?boatshapes=1), else the 46 m boat
+  const variant = flags.boatshapes && (pose ? pose.variant : row?.variant) === '2deck' ? '2deck' : '3deck', dims = paddleDims(variant);
+  const R = createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, variant });
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake, name: 'paddle-wake' }) : null;
   let S = null, lastEye = [0, 0, 0], simT = 0, active = true, wakeOf = null;
   const self = {
     on: true,   // the harness's A/B (hook.paddle.on)
-    get sim() { return S; }, render: R, pose, route, hasWake: !!VW,
+    get sim() { return S; }, render: R, pose, route, variant, hasWake: !!VW,
     attach({ depthAt = null, hour = 13, seed = 1, birth = null, onBump = null } = {}) {
-      S = pose ? createPaddleWheeler({ ...pose, depthAt }) : createPaddleWheeler({ route, laps: paddleLaps(row), life: cast ? lifeOf(cast, { lapS: paddleLapS(row) }) : null, hour, seed, birth, depthAt, onBump, K: paddleRunFor(row) });
+      S = pose ? createPaddleWheeler({ x: pose.x, z: pose.z, headingDeg: pose.headingDeg, kn: pose.kn, depthAt, P: dims }) : createPaddleWheeler({ route, laps: paddleLaps(row), life: cast ? lifeOf(cast, { lapS: paddleLapS(row) }) : null, hour, seed, birth, depthAt, onBump, K: paddleRunFor(row, variant), P: dims });
       if (!pose) import('../assets/towns/piers.json').then((m) => S.setPiers?.((m.default ?? m).piers ?? [])).catch(() => {});   // the piers she keeps off
       return self;
     },
@@ -53,7 +55,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     draw(pass, c) { if (S && active) R.draw(pass, c); },
     lights(out, o, opts) { return S && active ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     get wakeStats() { return VW?.stats ?? null; },
-    stats() { return S ? { tier, routed: !!S.routed, mode: S.boat.mode, home: !!S.boat.home, lap: S.lap, x: Math.round(S.boat.x), z: Math.round(S.boat.z), headingDeg: +(S.boat.heading * 180 / Math.PI).toFixed(1), v: +S.boat.v.toFixed(2), wheelRpm: +(S.boat.wheelRate * 60 / (2 * Math.PI)).toFixed(1), yielding: !!S.boat.yielding, tau: S.stats.tau, shoal: S.stats.shoal, wakeOf, render: { ...R.stats }, wake: VW?.stats ? { ...VW.stats } : null } : null; },
+    stats() { return S ? { tier, variant, routed: !!S.routed, mode: S.boat.mode, home: !!S.boat.home, lap: S.lap, x: Math.round(S.boat.x), z: Math.round(S.boat.z), headingDeg: +(S.boat.heading * 180 / Math.PI).toFixed(1), v: +S.boat.v.toFixed(2), wheelRpm: +(S.boat.wheelRate * 60 / (2 * Math.PI)).toFixed(1), yielding: !!S.boat.yielding, tau: S.stats.tau, shoal: S.stats.shoal, wakeOf, render: { ...R.stats }, wake: VW?.stats ? { ...VW.stats } : null } : null; },
   };
   return self;
 }

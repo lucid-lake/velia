@@ -55,19 +55,20 @@ export async function packMoored(I = null) {
 // level, render/mooredCraftMesh.js levelFor, the runabouts' L0 only for the nearest few, capL0; balls included), never above the
 // fleet's count before the busy dusk's thinning, with its old two-level meshes.
 export const TODAY_START_TRIS = Object.freeze({ fannette: 0, narrows: 0, 'ski-run': 23872, harbour: 84424, 'zephyr-cove': 99263, 'tahoe-city': 62238, 'sand-harbor': 0 });
-export async function startTriangles(rows) {
-  const { buildMooredMeshes, levelsOf, levelFor, capL0, RUNABOUT_KINDS } = await import('../v2/render/mooredCraftMesh.js');
+// shapes: with the new boat shapes (?boatshapes=1: the sloop and the pontoon in four levels, render/boatShapes.js)
+export async function startTriangles(rows, { shapes = false } = {}) {
+  const { buildMooredMeshes, levelsOf, levelFor, capL0, bandedKind } = await import('../v2/render/mooredCraftMesh.js');
   const { MOORED_DRAW } = await import('../v2/render/mooredCraft.js');
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { listBirthplaces } = await import('../v2/sim/birthplace.js');
-  const { runs } = buildMooredMeshes(), out = {}, tri = (r, lv) => runs[`${r.kind}-${levelsOf(r.kind)[lv]}`].count / 3;
+  const { runs } = buildMooredMeshes({ shapes }), out = {}, tri = (r, lv) => runs[`${r.kind}-${levelsOf(r.kind, shapes)[lv]}`].count / 3;
   for (const b of listBirthplaces(CURRENT_WATERS, { all: true })) {
     const p = b.berth ? [b.berth.x, b.berth.z] : [b.x, b.z], band = { b60: 0, b300: 0, b1200: 0, b3500: 0 }, d = new Float64Array(rows.length), want0 = [];
     let tris = 0, balls = 0;
     rows.forEach((r, i) => {
       d[i] = Math.hypot(r.x - p[0], r.z - p[1]); if (d[i] > MOORED_DRAW.full) return;
-      const lv = levelFor(r.kind, d[i]);
-      if (RUNABOUT_KINDS.includes(r.kind) && lv === 0) want0.push(i); else tris += tri(r, lv);
+      const lv = levelFor(r.kind, d[i], null, false, shapes);
+      if (bandedKind(r.kind, shapes) && lv === 0) want0.push(i); else tris += tri(r, lv);
       if (r.kind === 'ball') { balls++; return; }
       band[d[i] <= 60 ? 'b60' : d[i] <= 300 ? 'b300' : d[i] <= 1200 ? 'b1200' : 'b3500']++;
     });
@@ -93,6 +94,10 @@ async function main() {
     const today = TODAY_START_TRIS[id] ?? 0; if (t.tris > today) bad.push(id);
     console.log(`${id.padEnd(14)} ${String(t.tris).padStart(8)} / ${String(today).padStart(6)}   ${t.b60} / ${t.b300} / ${t.b1200} / ${t.b3500}   ${t.balls}${t.tris > today ? '   OVER' : ''}`);
   }
+  // the same with the new boat shapes (?boatshapes=1): held to the same line
+  const T2 = await startTriangles(boats.map((b) => ({ x: b.x, z: b.z, kind: b.kind })), { shapes: true });
+  console.log('with the new boat shapes (?boatshapes=1):');
+  for (const [id, t] of Object.entries(T2)) { const today = TODAY_START_TRIS[id] ?? 0; if (t.tris > today) bad.push(`${id} (shapes)`); console.log(`${id.padEnd(14)} ${String(t.tris).padStart(8)} / ${String(today).padStart(6)}${t.tris > today ? '   OVER' : ''}`); }
   if (bad.length) { console.log(`moored triangles above today's at: ${bad.join(', ')}`); process.exit(1); }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -8,9 +8,10 @@
 //   PR.update(S, { eye, heightAt, sunElevDeg })   once a frame (S: the sim; null: nothing drawn)
 //   PR.draw(pass, c)                              before the water (the boats' order)
 import { COMMON } from './kayaks.js';
-import { buildPaddleMeshes, VF, SLOT, DRAW_M, lodFor, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
+import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
+import { buildPaddleTwo, lodForTwo, SHAPE_TWO, WINDOW_BANDS_TWO, RAIL_DECKS_TWO } from './paddleTwoMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
-import { PADDLE } from '../sim/paddleWheeler.js';
+import { PADDLE, PADDLE_TWO } from '../sim/paddleWheeler.js';
 import { navLevel } from '../sim/night.js';
 
 const REC = 4;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier)
@@ -21,9 +22,18 @@ export const ZEPHYR_PIER = Object.freeze([13080, -5900]);   // Zephyr Cove's pie
 const v3 = (a, k = 1) => `vec3f(${a.map((x) => (x * k).toFixed(4)).join(', ')})`;
 const f = (x) => x.toFixed(3);
 
-const PADDLE_WGSL = (fs) => `${COMMON(fs)}
+// each boat's drawing: her dims, massing, window bands, railed decks, the walls that take the decks' shade, her rub strake's foot, her
+// flag's foot, her paint (dark: a black hull and black stacks, the two-deck boat's), her meshes and her LOD bands
+const ao2 = (S, keys) => keys.map((k) => [S[k].y0, S[k].y1]);
+export const PADDLE_VARIANTS = Object.freeze({
+  '3deck': Object.freeze({ P: PADDLE, S: SHAPE, WB: WINDOW_BANDS, RD: RAIL_DECKS, cabins: ao2(SHAPE, ['cabin1', 'cabin2', 'pilot']), guardY0: SHAPE.guard.y0, flagY0: SHAPE.flag.y1 - 0.08 - SHAPE.flag.h, dark: false,
+    build: (lod) => buildPaddle({ lod }), lodFor, ride: Object.freeze([17, 4.2]) }),
+  '2deck': Object.freeze({ P: PADDLE_TWO, S: SHAPE_TWO, WB: WINDOW_BANDS_TWO, RD: RAIL_DECKS_TWO, cabins: ao2(SHAPE_TWO, ['cabin1', 'pilot']), guardY0: SHAPE_TWO.rub.y0, flagY0: SHAPE_TWO.flag.y1 - 0.06 - SHAPE_TWO.flag.h, dark: true,
+    build: (lod) => buildPaddleTwo({ lod }), lodFor: lodForTwo, ride: Object.freeze([7.5, 2.8]) }),
+});
+const PADDLE_WGSL = (fs, V = PADDLE_VARIANTS['3deck']) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> PI_: array<vec4f>;
-const AY = ${f(PADDLE.wheel.y)}; const AZ = ${f(PADDLE.wheel.z)};
+const AY = ${f(V.P.wheel.y)}; const AZ = ${f(V.P.wheel.z)};
 struct PV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) ln: vec3f, @location(4) @interpolate(flat) slot: u32 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> PV {
   let r0 = PI_[ii * ${REC}u]; let r1 = PI_[ii * ${REC}u + 1u]; let r2 = PI_[ii * ${REC}u + 2u]; let p0 = PI_[ii * ${REC}u + 3u];
@@ -58,8 +68,8 @@ fn shadeP(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32) 
 // deck and up under the deck that overhangs it, the hull's topsides under the guards' overhang
 fn aoWall(y: f32) -> f32 {
   var a = 1.0;
-  ${[[SHAPE.cabin1.y0, SHAPE.cabin1.y1], [SHAPE.cabin2.y0, SHAPE.cabin2.y1], [SHAPE.pilot.y0, SHAPE.pilot.y1]].map(([f0, c0]) => `if (y > ${f(f0 - 0.02)} && y < ${f(c0 + 0.02)}) { a = 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.7, y - ${f(f0)})) - 0.34 * (1.0 - smoothstep(0.0, 1.0, ${f(c0)} - y)); }`).join(' ')}
-  if (y < ${f(SHAPE.guard.y0 + 0.01)}) { a = 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.6, ${f(SHAPE.guard.y0)} - y)); }
+  ${V.cabins.map(([f0, c0]) => `if (y > ${f(f0 - 0.02)} && y < ${f(c0 + 0.02)}) { a = 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.7, y - ${f(f0)})) - 0.34 * (1.0 - smoothstep(0.0, 1.0, ${f(c0)} - y)); }`).join(' ')}
+  if (y < ${f(V.guardY0 + 0.01)}) { a = 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.6, ${f(V.guardY0)} - y)); }
   return a;
 }
 // the coordinate along a wall (its side: along her; its end: across her)
@@ -83,7 +93,7 @@ fn lit(v: PV) -> vec3f {
       alb = vec3f(0.79, 0.785, 0.76) * (0.95 + 0.05 * hi) * (1.0 - 0.08 * streak) + vec3f(0.03, 0.02, 0.01) * streak;
       rough = 0.32 + 0.1 * lo; spK = 0.8;
       let boot = 1.0 - smoothstep(0.34 - aaY, 0.34 + aaY, lp.y);
-      alb = mix(alb, ${v3(BOOT, 0.9)} * (0.9 + 0.1 * lo), boot);
+      ${V.dark ? 'alb = vec3f(0.035, 0.036, 0.04) * (0.9 + 0.1 * hi) + vec3f(0.02, 0.014, 0.008) * streak; rough = 0.4;' : `alb = mix(alb, ${v3(BOOT, 0.9)} * (0.9 + 0.1 * lo), boot);`}
       alb = mix(alb, vec3f(0.12, 0.11, 0.08), (1.0 - smoothstep(0.0, 0.07, lp.y)) * 0.6);
     }
     case ${SLOT.deck}u: { alb = vec3f(0.36, 0.37, 0.35) * (0.9 + 0.1 * lo); rough = 0.8; spK = 0.4; }   // grey deck paint
@@ -96,7 +106,7 @@ fn lit(v: PV) -> vec3f {
       let mull = 1.0 - smoothstep(0.06 - aaU, 0.06 + aaU, d);
       // the band's own top and bottom frame (each band's heights: render/paddleWheelerMesh.js WINDOW_BANDS)
       var fy = 9.0;
-      ${WINDOW_BANDS.map(([a, b]) => `if (lp.y > ${f(a - 0.05)} && lp.y < ${f(b + 0.05)}) { fy = min(lp.y - ${f(a)}, ${f(b)} - lp.y); }`).join('\n      ')}
+      ${V.WB.map(([a, b]) => `if (lp.y > ${f(a - 0.05)} && lp.y < ${f(b + 0.05)}) { fy = min(lp.y - ${f(a)}, ${f(b)} - lp.y); }`).join('\n      ')}
       let frame = max(mull, 1.0 - smoothstep(0.07 - aaY, 0.07 + aaY, fy));
       let pane = floor(u / pw); let level = floor(lp.y / 2.6);
       let h = th3(vec3f(pane, level, 7.0)); let h2 = th3(vec3f(pane * 1.7, level, 3.0));
@@ -107,23 +117,23 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.rail}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.95 + 0.05 * hi); rough = 0.38; }
     case ${SLOT.railBand}u: {   // the mid LOD's railing: posts every 1.6 m, a top rail and a mid rail, cut out of a band
       var hh = -1.0;
-      ${RAIL_DECKS.map((d) => `if (lp.y > ${f(d - 0.02)} && lp.y < ${f(d + SHAPE.railH + 0.04)}) { hh = lp.y - ${f(d)}; }`).join('\n      ')}
+      ${V.RD.map((d) => `if (lp.y > ${f(d - 0.02)} && lp.y < ${f(d + V.S.railH + 0.04)}) { hh = lp.y - ${f(d)}; }`).join('\n      ')}
       let fr = fract(u / 1.6); let dp = min(fr, 1.0 - fr) * 1.6;
       let wy = max(aaY * 0.75, 0.035); let wp = max(aaU * 0.75, 0.025);
-      let keep = hh > ${f(SHAPE.railH)} - wy * 2.0 || abs(hh - ${f(SHAPE.railH / 2)}) < wy || dp < wp;
+      let keep = hh > ${f(V.S.railH)} - wy * 2.0 || abs(hh - ${f(V.S.railH / 2)}) < wy || dp < wp;
       if (!keep) { discard; }
       alb = vec3f(0.8, 0.8, 0.78); rough = 0.4;
     }
     case ${SLOT.dark}u: { alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo); rough = 0.5; }
     case ${SLOT.stack}u: {   // the stacks: white, a dark-red band under the black crown, soot on the top
       alb = vec3f(0.8, 0.79, 0.76) * (0.95 + 0.05 * hi); rough = 0.35;
-      let band = smoothstep(${f(SHAPE.stacks.y1 - 0.75)} - aaY, ${f(SHAPE.stacks.y1 - 0.75)} + aaY, lp.y) * (1.0 - smoothstep(${f(SHAPE.stacks.y1 - 0.35)} - aaY, ${f(SHAPE.stacks.y1 - 0.35)} + aaY, lp.y));
-      alb = mix(alb, ${v3(BOOT)}, band);
-      alb = mix(alb, vec3f(0.1, 0.095, 0.09), smoothstep(${f(SHAPE.stacks.y1 - 0.3)}, ${f(SHAPE.stacks.y1)}, lp.y) * 0.8);
+      let band = smoothstep(${f(V.S.stacks.y1 - 0.75)} - aaY, ${f(V.S.stacks.y1 - 0.75)} + aaY, lp.y) * (1.0 - smoothstep(${f(V.S.stacks.y1 - 0.35)} - aaY, ${f(V.S.stacks.y1 - 0.35)} + aaY, lp.y));
+      ${V.dark ? 'alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo);' : `alb = mix(alb, ${v3(BOOT)}, band);`}
+      alb = mix(alb, vec3f(0.1, 0.095, 0.09), smoothstep(${f(V.S.stacks.y1 - 0.3)}, ${f(V.S.stacks.y1)}, lp.y) * 0.8);
     }
     case ${SLOT.under}u: { alb = vec3f(0.66, 0.66, 0.64) * (0.95 + 0.05 * lo); rough = 0.6; ao = select(1.0, 0.62, v.ln.y < -0.5); }   // the decks' undersides (shaded: a deck over them), the roofs
     case ${SLOT.flag}u: {   // a plain flag: navy, a cream stripe across its middle (no ensign, no marks)
-      let fv = (lp.y - ${f(SHAPE.flag.y1 - 0.08 - SHAPE.flag.h)}) / ${f(SHAPE.flag.h)};
+      let fv = (lp.y - ${f(V.flagY0)}) / ${f(V.S.flag.h)};
       let stripe = 1.0 - smoothstep(0.11 - aaY, 0.11 + aaY, abs(fv - 0.5));
       alb = mix(${v3(NAVY)}, ${v3(CREAM, 0.85)}, stripe); rough = 0.85; spK = 0.3;
     }
@@ -132,7 +142,7 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night * run; }
     case ${SLOT.guard}u: {   // the decks' fascias and the wheel's beams: white, a navy rub strake low on the guards
       alb = vec3f(0.8, 0.795, 0.77) * (0.95 + 0.05 * hi); rough = 0.36;
-      let rub = step(${f(SHAPE.guard.y0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(SHAPE.guard.y0 + 0.13)} - aaY, ${f(SHAPE.guard.y0 + 0.13)} + aaY, lp.y));
+      let rub = step(${f(V.guardY0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(V.guardY0 + 0.13)} - aaY, ${f(V.guardY0 + 0.13)} + aaY, lp.y));
       alb = mix(alb, ${v3(NAVY)} * 1.2, rub);
     }
     case ${SLOT.wheel}u: {   // the wheel: dark-red paint, worn, wet low down (just out of the water)
@@ -149,9 +159,10 @@ fn lit(v: PV) -> vec3f {
 }
 @fragment fn fs(v: PV) -> @location(0) vec4f { return finish(lit(v), v.pos.xy, v.world); }`;
 
-export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full' }) {
+export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', variant = '3deck' }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildPaddleMeshes();
+  const V = PADDLE_VARIANTS[variant] ?? PADDLE_VARIANTS['3deck'];
+  const mesh = V === PADDLE_VARIANTS['3deck'] ? buildPaddleMeshes() : paddleMeshesOf(V);
   const vb = device.createBuffer({ label: 'paddle-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
   const inst = new Float32Array(REC * 4);
@@ -159,7 +170,7 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   const bgl = device.createBindGroupLayout({ label: 'paddle', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }] });
-  const mod = reg.shader('paddle', PADDLE_WGSL(frameStruct));
+  const mod = reg.shader(V === PADDLE_VARIANTS['3deck'] ? 'paddle' : 'paddle-2deck', PADDLE_WGSL(frameStruct, V));
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] };
   reg.add('paddle-solid', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
@@ -173,10 +184,10 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
     stats.distM = Math.round(d);
     if (d > drawM) { stats.lod = null; lod = null; return; }
-    lod = lodFor(d, lod, { lite });
+    lod = V.lodFor(d, lod, { lite });
     // her ride on the drawn water: the mean of four points (her ends and her guards), a 300 t hull's pitch and roll a share of the slope;
     // Tessie's hit adds its own roll (v2/sim/paddleWheeler.js PADDLE_HIT)
-    const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = 17, B2 = 4.2;
+    const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), [L2, B2] = V.ride;
     const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
     poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 - (b.heel ?? 0) }, rows);   // a hit's roll (the sim's heel, + starboard down; poseRows' roll + lifts starboard)
     inst.set(rows, 0);
@@ -191,5 +202,14 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     pass.draw(run.count, 1, run.first, 0);
     c.calls++; c.triangles += run.count / 3; stats.calls = 1; stats.triangles = run.count / 3;
   }
-  return { update, draw, stats, mesh, get pose() { return shown ? rows : null; } };
+  return { update, draw, stats, mesh, variant, get pose() { return shown ? rows : null; } };
+}
+
+// a variant's LODs in one vertex set: { data, runs: { near, mid, far: { first, count } } }
+export function paddleMeshesOf(V) {
+  const parts = { near: V.build('near'), mid: V.build('mid'), far: V.build('far') };
+  const data = new Float32Array(Object.values(parts).reduce((k, a) => k + a.length, 0)), runs = {};
+  let o = 0;
+  for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
+  return { data, runs };
 }

@@ -53,9 +53,9 @@ export function hullSheer(z) {
   return s;
 }
 // a superellipse ring in the xz plane at height y (half-widths a across, b along, exponent e), n points
-const sring = (cx, y, cz, a, b, e = 4, n = 16) => Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [cx + a * Math.sign(c) * Math.abs(c) ** (2 / e), y, cz + b * Math.sign(s) * Math.abs(s) ** (2 / e)]; });
+export const sring = (cx, y, cz, a, b, e = 4, n = 16) => Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [cx + a * Math.sign(c) * Math.abs(c) ** (2 / e), y, cz + b * Math.sign(s) * Math.abs(s) ** (2 / e)]; });
 
-function geo() {
+export function geo() {
   const B = builder();
   const { norm } = B;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -83,7 +83,7 @@ function geo() {
 }
 
 // the railing along an outline (closed or open polyline at deck height y): near: posts and two rails; mid: one band the shader cuts
-function railing(G, pts, { lod, closed = true, step = 1.6 }) {
+export function railing(G, pts, { lod, closed = true, step = 1.6 }) {
   const { B } = G, H = SHAPE.railH;
   const P = closed ? [...pts, pts[0]] : pts;
   if (lod === 'mid') {

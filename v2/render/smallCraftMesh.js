@@ -10,6 +10,7 @@ import { builder, VF } from './tourBoatMesh.js';
 import { BOAT_SLOT, pillow } from './loft.js';
 import { buildRunabout, RUN_KITS, lodBand, runKey, DIMS as RB_DIMS } from './runaboutMesh.js';
 import { buildMoored, PONTOON } from './mooredCraftMesh.js';
+import { buildTritoon, TRITOON } from './boatShapes.js';
 import { POWER } from '../living/powerTraffic.js';
 
 export { VF };
@@ -25,8 +26,12 @@ export const kitOf = (row) => (CRAFT_KITS.includes(row?.kit) ? row.kit : 'bowrid
 // a kit's length and beam (m)
 export const KIT_DIMS = Object.freeze(Object.fromEntries(CRAFT_KITS.map((k) => [k, Object.freeze(k === 'pontoon' ? { L: PONTOON.L, B: PONTOON.B } : { L: RB_DIMS[k].L, B: RB_DIMS[k].B })])));
 
-export function buildCraft(kind, { lod = 'near', kit = 'bowrider' } = {}) {
+// the tri-toon's length and beam (the rentals' and day boats' pontoon where the page draws the new shapes, ?boatshapes=1)
+export const TRITOON_DIMS = Object.freeze({ L: TRITOON.L, B: TRITOON.B });
+// shapes: the pontoon as the tri-toon under way (render/boatShapes.js) at its four levels
+export function buildCraft(kind, { lod = 'near', kit = 'bowrider', shapes = false } = {}) {
   const l = typeof lod === 'number' ? lod : +String(lod).slice(1);
+  if (kind === 'power' && kit === 'pontoon' && shapes) return buildTritoon(l, { use: 'run' });
   if (kind === 'power' && kit === 'pontoon') return buildMoored('pontoon', { lod: l < 2 ? 'near' : 'far' });
   if (kind === 'power') return buildRunabout(kit, { lod: l, use: 'run' });
   const B = builder();
@@ -161,9 +166,9 @@ function jetSki(B, near) {
 }
 
 // every kind's levels packed in one vertex set: the runabout's kits at L0..L3 (`power:<kit>-L<n>`), the jet ski near and far
-export function buildCraftMeshes() {
+export function buildCraftMeshes({ shapes = false } = {}) {
   const parts = {};
-  for (const kit of CRAFT_KITS) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit });
+  for (const kit of CRAFT_KITS) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit, shapes });
   for (const lod of ['near', 'far']) parts[`jetski-${lod}`] = buildCraft('jetski', { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;

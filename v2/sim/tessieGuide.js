@@ -10,7 +10,7 @@ import { hoursOf, clockText } from './lakeLife.js';
 export const SEEN_KIND = Object.freeze({ sail: 'sail', halcyon: 'halcyon', anchored: 'still', power: 'runabout', glass: 'glass', paddle: 'paddle', kayak: 'kayak', jetski: 'jetski', sup: 'sup' });
 export const NEAR_SEEN_M = 60;   // m: a boat this close, with her at the surface, is seen (the aim corners' reach)
 // Each hint and heel line reads the craft's own table, so a changed hour or cap changes the page. The tables of this layer are read here
-// (SUP.hours, HITS.glassDeg, PADDLE_HIT.heelDeg); the rest come in as `facts` { day: BUSY.day (sail), kayakHours: KAYAK_LIFE.hours,
+// (SUP.hours: the boards' hours without a cast row; HITS.glassDeg, PADDLE_HIT.heelDeg); the rest come in as `facts` { day: BUSY.day (sail), kayakHours: KAYAK_LIFE.hours,
 // rockDeg: POWER.rock.rockDeg, cast: lakeLife.js castFacts(waters) (the timetabled craft's day) }, made by living/craftFacts.js.
 const ofKind = (F, k) => (F.cast ?? []).filter((c) => c.kind === k);
 const placesOf = (rows) => [...new Set(rows.map((c) => c.place))].join(', ');
@@ -34,7 +34,7 @@ export const ENTRIES = Object.freeze([
   { id: 'kayak', name: 'Kayak pairs', kind: 'Kayak', size: '3.4 m', sketch: 'kayak', type: 'kayak',
     hint: (F) => `${out(F.kayakHours)} · every start`, can: () => 'Tip her over, or splash a guided group', story: 'Two paddles in step, until they are not.' },
   { id: 'sup', name: 'Paddleboards', kind: 'Stand-up paddleboard', size: '3.4 m', sketch: 'sup', type: 'sup',
-    hint: () => `${out(SUP.hours)} · slow loops off the beaches · Ski Run, Tahoe City`, can: () => 'Splash her: the paddler kneels, never in the water', story: 'One paddle, one pose, and a firm opinion about balance.' },
+    hint: (F) => { const rows = ofKind(F, 'sup'), w = rows.flatMap((c) => (c.out ?? []).map(([a, b]) => [hoursOf(a), hoursOf(b)])); return w.length ? `${out([Math.min(...w.map((x) => x[0])), Math.max(...w.map((x) => x[1]))])} · slow loops off the beaches · ${placesOf(rows)}` : `${out(SUP.hours)} · slow loops off the beaches`; }, can: () => 'Splash her: the paddler kneels, never in the water', story: 'One paddle, one pose, and a firm opinion about balance.' },
   { id: 'jetski', name: 'Jet skis', kind: 'Jet ski', size: '3.2 m', sketch: 'jetski', type: 'jetski', ph: true,
     hint: (F) => outOf(F, 'jetski'), can: () => 'Splash the rider (never in the water)', story: 'One hour on the hire sheet, all of it at full throttle.' },
 ]);

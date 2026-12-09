@@ -232,6 +232,23 @@ test('the review row: ?paddle=x,z,heading[,kn] parses to a pose (8 kn by default
   assert.equal(p2.draws.length, 0, 'a race: not drawn');
 });
 
+test('the two-deck boat only with ?boatshapes=1: the review row\'s fifth field or the row\'s variant; the 46 m boat otherwise', async () => {
+  const G = fakeGpu();
+  const on = createPaddlePlugin({ ...G.base, flags: { paddle: '0,0,90,8,2deck', boatshapes: true } });
+  const off = createPaddlePlugin({ ...fakeGpu().base, flags: { paddle: '0,0,90,8,2deck', boatshapes: false } });
+  assert.equal(on.variant, '2deck'); assert.equal(off.variant, '3deck');
+  await G.reg.buildAll();
+  on.attach({}); for (let i = 0; i < 30; i++) on.post(1 / 30);
+  assert.ok(Math.abs(on.sim.targets()[0].L - 19.6) < 0.01, 'her own hit box');
+  on.fill([60, 2, 0], 40, { heightAt: () => 0 }); const p = passRec(), c = { calls: 0, triangles: 0 }; on.draw(p, c);
+  assert.equal(p.draws.length, 1); assert.equal(on.stats().render.lod, 'near'); assert.ok(c.triangles < 7500, `${c.triangles} triangles`);
+  const W = (await import('../../src/waters/tahoe-emerald.json', { with: { type: 'json' } })).default;
+  const tc = W.regions.flatMap((r) => r.traffic ?? []).find((r) => r.id === 'paddle-tc'), zc = W.regions.flatMap((r) => r.traffic ?? []).find((r) => r.id === 'paddle-zephyr');
+  assert.equal(tc.variant, '2deck'); assert.equal(zc.variant, undefined, 'Zephyr Cove keeps the 46 m boat');
+  assert.equal(createPaddlePlugin({ ...fakeGpu().base, flags: {}, row: tc }).variant, '3deck', 'the flag off: the 46 m boat on her row');
+  assert.equal(createPaddlePlugin({ ...fakeGpu().base, flags: { boatshapes: true }, row: tc }).variant, '2deck');
+});
+
 test('unnamed: no name, no lettering slot, no real boat\'s name in her rows', () => {
   assert.equal(PADDLE.name, null);
   assert.ok(!Object.keys(SLOT).some((k) => /name|text|glyph|letter|logo|livery/i.test(k)), Object.keys(SLOT).join());

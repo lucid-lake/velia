@@ -3,7 +3,7 @@
 //   const F = createSupFleet({ slots, hour, storm, heightAt })
 //     slots: [{ id, path (src/sim/kayaks/routes.js polyline: at(s) → { x, z, heading }, length), s0, seed, board, pfd, cap, skin, region }]
 //   F.step(dt)          the boards along their lanes (0.85 m/s, a stroke every 3.1 s, the blade's side changed every 3 to 5 strokes), the balance sway, the
-//                       splashes' wobble; out only in the day (SUP.hours) and never in a storm
+//                       splashes' wobble; out in her cast row's hours (else the day's, SUP.hours) and never in a storm
 //   F.spook(x, z, r)    Tessie's splash (a breach or a surfacing within r m, default SUP.spookM): each board within r wobbles for SUP.wobbleS,
 //                       drops to kneel on the deck, holds SUP.holdS, then stands again (SUP.riseS). The paddler never leaves the board:
 //                       the body's roll is capped (supPose BODY.rollMax) and the feet, knees and hips are tied to the deck
@@ -35,6 +35,7 @@ export function createSupFleet({ slots = [], hour = () => 13, storm = () => fals
     return { slot, i, s: slot.s0, x: p.x, z: p.z, heading: p.heading, v: SUP.speedMs, u: hash01(slot.seed ?? 1, 3), side: hash01(slot.seed ?? 1, 5) < 0.5 ? 1 : -1, k: 0, roll: 0, shift: 0, amp: 0,
       swayPh: pr * TAU, wobbleT: 0, wobbleUntil: -1, kneelUntil: -1, holdS: SUP.holdS[0] + (SUP.holdS[1] - SUP.holdS[0]) * hash01(slot.seed ?? 1, 17), pose: newPose(), out: false, caught: false, run: 3 + Math.floor(hash01(slot.seed ?? 1, 23) * 3), left: 1 + Math.floor(hash01(slot.seed ?? 1, 29) * 3) };
   });
+  // a board with a cast row keeps its row's hours (they run past SUP.hours into the evening); one without, the day's
   const inDay = () => { const h = hour(); return !storm() && h >= SUP.hours[0] && h < SUP.hours[1]; };
   const sm = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
   const state = { spooks: 0 };
@@ -42,10 +43,10 @@ export function createSupFleet({ slots = [], hour = () => 13, storm = () => fals
   function step(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1); time += dt; splash.length = 0; tips.clear();
-    const day = inDay(), h = hour(), first = !stepped; stepped = true;
+    const day = inDay(), calm = !storm(), h = hour(), first = !stepped; stepped = true;
     for (const b of boards) {
-      const wantOut = day && (!b.slot.out || b.slot.out(h));
-      if (!day) b.out = false;
+      const wantOut = b.slot.out ? calm && b.slot.out(h) : day;
+      if (!calm || (!b.slot.out && !day)) b.out = false;
       else if (wantOut !== b.out && (first || farFrom(b.x, b.z))) b.out = wantOut;
       if (!b.out) continue;
       // the splash's state: a wobble, then down on the knees, then up again (the kneel eases toward its target: no pop when a second splash lands)
