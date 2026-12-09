@@ -52,23 +52,26 @@ test('the fleet: 5 rivals by default (6 boats, owner 2026-11-14), never more; ea
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) assert.ok(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z) > 8, `boxes ${i} and ${j} apart`);
 });
 
-test('the pack is kept by skill: each rival\'s skill is fixed for the race (no rubber band, no catch-up), the finish inside a band', () => {
-  const { S, log, skills } = fleetRace({ seed: 2 });
-  S.rivals.forEach((r, i) => assert.deepEqual([...skills[i]], [skillFor('easy', r.id)], `${r.name}'s skill never moved with its place`));
-  // the same race starts clean (never over early, all started within 12 s of the gun) and rounds every mark (Beginner; seed 1 in
-  // v2/tests/slow/regatta-r4.slow.mjs)
-  assert.equal(log.filter((e) => e.type === 'ocs' && e.id !== 'me').length, 0, 'no rival over early');
-  for (const r of S.rivals) {
-    const st = log.find((e) => e.type === 'started' && e.id === r.id);
-    assert.ok(st && st.delayS >= 0 && st.delayS < 12, `${r.name} started ${st?.delayS?.toFixed(1)} s after the gun`);
-    assert.deepEqual(log.filter((e) => e.type === 'rounded' && e.id === r.id).map((e) => e.mark), ['W', 'I'], `${r.name} rounded both marks`);
+test('the pack is kept by skill (fast sample): each rival\'s skill is fixed for the race, whatever its place (no rubber band, no catch-up); the rivals start clean; the band holds', () => {
+  // The races nearest the band's edge on its start rule: the sweep's two latest starts (seed 2 at 190° and at 250°: the last rival
+  // leaves 9.7 s and 9.8 s after the gun, the limit being 12 s). Sailed 80 s, enough for the fleet to string out and the places to
+  // change; the finish band (the spread inside the winner's own time) is checked on the full race in v2/tests/slow/regatta-r4.slow.mjs.
+  for (const dir of [190, 250]) {
+    const { S, log, skills } = fleetRace({ seed: 2, dir, maxS: 80 - 45 });
+    S.rivals.forEach((r, i) => assert.deepEqual([...skills[i]], [skillFor('easy', r.id)], `dir ${dir}: ${r.name}'s skill never moved with its place`));
+    assert.equal(log.filter((e) => e.type === 'ocs' && e.id !== 'me').length, 0, `dir ${dir}: no rival over early`);
+    for (const r of S.rivals) {
+      const st = log.find((e) => e.type === 'started' && e.id === r.id);
+      assert.ok(st && st.delayS >= 0 && st.delayS < 12, `dir ${dir}: ${r.name} started ${st?.delayS?.toFixed(1)} s after the gun`);
+    }
+    // the fleet has strung out (so a catch-up would have had something to act on)
+    const prog = S.rivals.map((r) => S.race.view(r.id)).filter((v) => v.status !== 'finished');
+    assert.ok(prog.length >= 4, `dir ${dir}: the fleet is still racing`);
   }
-  // the band: the spread of the skills is small round the tier (0.10 in all), the fleet finishes within the winner's own time again
+  // the band: the spread of the skills is small round the tier (0.10 in all)
+  const { S } = fleetRace({ seed: 2, maxS: -45 });
   const sk = S.rivals.map((r) => r.brain.base);
   assert.ok(Math.max(...sk) - Math.min(...sk) <= 0.1 + 1e-9 && Math.abs(sk.reduce((a, b) => a + b) / sk.length - FLEET_TIER.easy) < 0.03, JSON.stringify(sk));
-  const fin = log.filter((e) => e.type === 'finished' && e.id !== 'me').map((e) => e.t);
-  assert.equal(fin.length, 5);
-  assert.ok(Math.max(...fin) - Math.min(...fin) < Math.min(...fin), `spread ${(Math.max(...fin) - Math.min(...fin)).toFixed(0)} s vs the winner's ${Math.min(...fin).toFixed(0)} s`);
   // v1's band, called with any gap, leaves the skill alone (behind by 40 lengths, ahead by 40, on the last leg or not)
   const r = new FleetRival({ course: ISLAND, skill: 0.5, windAt: steadyWind(5, 210) });
   for (const g of [-40, -5, 0, 5, 40]) { r.band(60, g); assert.equal(r.sk.skill, 0.5, `gap ${g}`); }

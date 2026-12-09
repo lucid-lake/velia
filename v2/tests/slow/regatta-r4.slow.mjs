@@ -1,4 +1,5 @@
-// The slow half of v2/tests/regatta-r4.test.mjs (refactor round 3, the Regatta test diet; npm run test:v2:slow): the rivals start clean and round every mark on seed 1 (the fast suite's pack test checks the same on seed 2).
+// The slow half of v2/tests/regatta-r4.test.mjs (refactor round 3, the Regatta test diet; npm run test:v2:slow).
+// The pack test moved here whole: its race to the finish took 9-30 s. The rivals start clean and round every mark on seed 1.
 // Regatta R4 on v2 (BACKLOG-v2 #12, § 8, § 10.5): the fleet. No browser: the 6-boat cap with the full fleet by
 // default; the rivals start clean from their boxes and round the marks; the pack is kept by skill (each rival's skill fixed for the
 // race, whatever its place: no rubber band, nothing that speeds a boat up when behind) and finishes inside a band; the right of way
@@ -56,3 +57,25 @@ test('the rivals start clean (never over early, all started within 12 s of the g
   }
 });
 
+test('the pack is kept by skill, sailed to the finish: each rival\'s skill is fixed for the race (no rubber band, no catch-up), the finish inside a band', () => {
+  const { S, log, skills } = fleetRace({ seed: 2 });
+  S.rivals.forEach((r, i) => assert.deepEqual([...skills[i]], [skillFor('easy', r.id)], `${r.name}'s skill never moved with its place`));
+  // the same race starts clean (never over early, all started within 12 s of the gun) and rounds every mark (Beginner)
+  assert.equal(log.filter((e) => e.type === 'ocs' && e.id !== 'me').length, 0, 'no rival over early');
+  for (const r of S.rivals) {
+    const st = log.find((e) => e.type === 'started' && e.id === r.id);
+    assert.ok(st && st.delayS >= 0 && st.delayS < 12, `${r.name} started ${st?.delayS?.toFixed(1)} s after the gun`);
+    assert.deepEqual(log.filter((e) => e.type === 'rounded' && e.id === r.id).map((e) => e.mark), ['W', 'I'], `${r.name} rounded both marks`);
+  }
+  // the band: the spread of the skills is small round the tier (0.10 in all), the fleet finishes within the winner's own time again
+  const sk = S.rivals.map((r) => r.brain.base);
+  assert.ok(Math.max(...sk) - Math.min(...sk) <= 0.1 + 1e-9 && Math.abs(sk.reduce((a, b) => a + b) / sk.length - FLEET_TIER.easy) < 0.03, JSON.stringify(sk));
+  const fin = log.filter((e) => e.type === 'finished' && e.id !== 'me').map((e) => e.t);
+  assert.equal(fin.length, 5);
+  assert.ok(Math.max(...fin) - Math.min(...fin) < Math.min(...fin), `spread ${(Math.max(...fin) - Math.min(...fin)).toFixed(0)} s vs the winner's ${Math.min(...fin).toFixed(0)} s`);
+  // v1's band, called with any gap, leaves the skill alone (behind by 40 lengths, ahead by 40, on the last leg or not)
+  const r = new FleetRival({ course: ISLAND, skill: 0.5, windAt: steadyWind(5, 210) });
+  for (const g of [-40, -5, 0, 5, 40]) { r.band(60, g); assert.equal(r.sk.skill, 0.5, `gap ${g}`); }
+  // the levels' tiers stay in v1's order
+  assert.ok(skillFor('easy', 'tern') < skillFor('medium', 'tern') && skillFor('medium', 'tern') < skillFor('hard', 'tern'));
+});
