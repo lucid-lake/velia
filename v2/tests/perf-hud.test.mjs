@@ -162,15 +162,15 @@ test('the cost: the open frame\'s part (the meter) stays far under 0.05 ms', () 
 test('the quality buttons: Setup\'s Auto · High · Battery on the one saved setting; a pick here pins live and repaints Setup, a pick in Setup shows here; kept across a reload; arrows move it', async () => {
   const { createSettings } = await import('../../src/ui/settings.js');
   const { v2Settings } = await import('../ui/retiredSettings.js');
-  const { applySetup } = await import('../ui/setup.js');
-  const { qualityCard, QUALITY_CARDS } = await import('../../src/ui/qualityCards.js');
+  const { applySetup, statsQuality } = await import('../ui/setup.js');
+  const { QUALITY_CARDS } = await import('../../src/ui/qualityCards.js');
   const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
   const settings = v2Settings(createSettings({ storage }));
   settings.set('quality', 'auto');
   const pins = []; let setupPaints = 0;
   applySetup({ settings, quality: { pin: (k) => pins.push(k) }, changed: () => setupPaints++ });
   const doc = fakeDoc();
-  const H = createPerfHud({ doc, read: reader().read, quality: { get: () => qualityCard(settings.get('quality')), set: (k) => settings.set('quality', k), now: () => 'High' } });
+  const H = createPerfHud({ doc, read: reader().read, quality: statsQuality(settings, () => ({ id: 0, pending: [] })) });   // the page's own adapter (main.js), the ladder at L0
   const grp = H.el.children[0].children[1], btns = grp.children;
   assert.deepEqual(btns.map((b) => b.dataset.q), QUALITY_CARDS.map(([k]) => k), 'Setup\'s three choices, in its order');
   assert.equal(grp.attrs.role, 'radiogroup'); assert.equal(grp.attrs['aria-label'], 'Quality'); assert.match(grp.attrs['data-own-keys'], /arrows/);
