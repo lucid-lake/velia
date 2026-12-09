@@ -26,7 +26,7 @@ import { BOULDERS as SAND_HARBOR_ROWS } from './places/sandHarborBoulders.js';
 export const GRANITE_MESH = new URL('../assets/boulders/granite.gbm.gz', import.meta.url);
 export const GRANITE_ATLAS = new URL('../assets/boulders/granite.webp', import.meta.url);
 export const GRANITE = Object.freeze({
-  lodM: Object.freeze([60, 240]),   // m: LOD0 nearer than the first, LOD1 to the second, LOD2 past it (a 2 m block at 240 m is 12 px: its 160 triangles hold its outline)
+  lodM: Object.freeze([90, 240]),   // m: LOD0 nearer than the first, LOD1 to the second, LOD2 past it (a 2 m block at 240 m is 12 px: its 160 triangles hold its outline; LOD1's 600 read as cut facets on a 4 m block inside 90 m)
   moveM: 3,                         // m: the buckets are rebuilt when the eye moves this far
   tilt: 0.16,                       // rad: the most a block leans
   squash: Object.freeze([0.75, 1.15]),   // its height × this (one scan reads as several blocks)
@@ -34,6 +34,7 @@ export const GRANITE = Object.freeze({
   // a cool grey in shade; no warm cast), the stain above the waterline and the wet darkening
   pale: Object.freeze([0.34, 0.336, 0.325]), dark: Object.freeze([0.075, 0.074, 0.071]),
   stain: Object.freeze([0.29, 0.235, 0.17]), wetK: 0.55,
+  round: 0.65,                      // the share of the block's ellipsoid in its shading normal (the scan's facets keep the rest)
   sites: Object.freeze({ 'sand-harbor': Object.freeze({ id: 'sand-harbor', rows: SAND_HARBOR_ROWS }) }),
 });
 export const graniteFor = (levelKey, G = GRANITE) => G.sites[levelKey] ?? null;
@@ -79,7 +80,7 @@ export function graniteInstances(rows, nVar, heights = null, G = GRANITE) {
     const mul = (A, B) => [0, 1, 2].map((c) => [0, 1, 2].map((rr) => A[0][rr] * B[c][0] + A[1][rr] * B[c][1] + A[2][rr] * B[c][2]));
     const Rm = mul(Rz, mul(Rx, Ry)), S = [r, r * sq, r];
     const m = [...Rm[0].map((q) => q * S[0]), ...Rm[1].map((q) => q * S[1]), ...Rm[2].map((q) => q * S[2]), x, base, z];
-    return { v, m, tone, base, top: base + h };
+    return { v, m, tone, base, top: base + h, hv: heights?.[v] ?? 1 };
   });
 }
 
@@ -103,14 +104,19 @@ ${SHADOW_READ('tShadowT', 'sShadowT')}
 ${MX_NOISE_WGSL}
 ${MX_NOISE3_WGSL}
 const W_K = ${v3(WATER_K)}; const W_RINF = ${v3(WATER_K.map((k, c) => WATER_B[c] / (2 * k)))};
-const G_PALE = ${v3(G.pale)}; const G_DARK = ${v3(G.dark)}; const G_STAIN = ${v3(G.stain)}; const G_WET = ${G.wetK.toFixed(3)};
+const G_ROUND = ${G.round.toFixed(3)}; const G_PALE = ${v3(G.pale)}; const G_DARK = ${v3(G.dark)}; const G_STAIN = ${v3(G.stain)}; const G_WET = ${G.wetK.toFixed(3)};
 struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) c0: vec4f, @location(4) c1: vec4f, @location(5) c2: vec4f, @location(6) t: vec4f }
-struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) k: vec4f }
+struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) k: vec4f, @location(4) nE: vec3f }
 @vertex fn vs(v: VI) -> VO {
   let M = mat3x3f(v.c0.xyz, v.c1.xyz, v.c2.xyz);
   let w = M * v.p + v.t.xyz;
   var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w;
-  o.n = normalize(M * (v.n / vec3f(dot(v.c0.xyz, v.c0.xyz), dot(v.c1.xyz, v.c1.xyz), dot(v.c2.xyz, v.c2.xyz))));   // the inverse-transpose of R·S
+  let s2 = vec3f(dot(v.c0.xyz, v.c0.xyz), dot(v.c1.xyz, v.c1.xyz), dot(v.c2.xyz, v.c2.xyz));
+  o.n = normalize(M * (v.n / s2));   // the inverse-transpose of R·S
+  // the block's own rounded body: the normal of the ellipsoid through the scan (unit radius across, its height t.w up, centred at
+  // 0.45 of it), so the light rolls round the whole block as weathered granite does, not facet by facet
+  let hv = max(v.t.w, 0.2); let q = (v.p - vec3f(0.0, 0.45 * hv, 0.0)) / vec3f(1.0, 0.25 * hv * hv, 1.0);
+  o.nE = normalize(M * (q / s2) + vec3f(0.0, 1e-5, 0.0));
   o.uv = v.uv; o.k = vec4f(v.c0.w, v.c1.w, v.c2.w, v.p.y);   // tone, base, top, the scan's own height up its body
   return o;
 }
@@ -120,7 +126,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
 }
 ${SHORE_LIGHT_WGSL}
 @fragment fn fs(v: VO) -> @location(0) vec4f {
-  let p = v.world; let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - p); let n = normalize(v.n);
+  let p = v.world; let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - p); let n = normalize(mix(normalize(v.n), normalize(v.nE), G_ROUND));
   let d = textureSample(tDetail, sDetail, v.uv).r;
   // the granite: the scan's grain between the cracks' grey and the pale face, a block's own tone (± 8 %), a slow mottling
   let dc = pow(d, 1.5);   // the cracks and the grain read (a flat pale block read as snow)
@@ -128,7 +134,10 @@ ${SHORE_LIGHT_WGSL}
   // the contact shade where a block meets the sand or its neighbour (its lowest fifth), the stain in a ragged band above the water,
   // the wet line under the lap of the water (to about 0.3 m over the surface)
   let up = (p.y - v.k.y) / max(v.k.z - v.k.y, 0.05);
-  A *= mix(0.55, 1.0, smoothstep(0.0, 0.22, up));
+  A *= mix(0.42, 1.0, smoothstep(0.0, 0.25, up));
+  // weathering: the tops and the open faces stained a pale buff by the iron in the feldspar (the park's photos: grey-white with warm
+  // patches), the undersides and the crevices keeping the cool grey
+  A = mix(A, A * vec3f(1.1, 1.0, 0.84), smoothstep(0.35, 0.8, mxNoise3(p * 0.22 + vec3f(5.0)) * 0.5 + 0.5) * smoothstep(-0.2, 0.6, n.y) * 0.8);
   let band = (1.0 - smoothstep(0.4, 1.6, p.y)) * smoothstep(-0.6, 0.0, p.y) * smoothstep(0.2, 0.6, mxNoise3(p * vec3f(0.6, 2.5, 0.6)) * 0.5 + 0.5);
   A = mix(A, G_STAIN * (0.6 + 0.6 * d), band * 0.45);
   let wet = 1.0 - smoothstep(0.12, 0.32 + 0.08 * mxNoise3(p * 1.7), p.y);
@@ -138,7 +147,9 @@ ${SHORE_LIGHT_WGSL}
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
   let eSky = LIGHT.sky.rgb + nightLand();
   let eSun = sunAt(p.y, s) * nl * shadow;
-  let sky = (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
+  // the sky a block's face sees: half the dome on a side, little under an overhang, less toward the sand it sits in and a neighbour
+  let skyAo = mix(0.38, 1.0, smoothstep(-0.7, 0.6, n.y)) * mix(0.6, 1.0, smoothstep(0.0, 0.35, up)) * mix(0.7, 1.0, dc);
+  let sky = (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K * skyAo;
   let neutral = vec3f(dot(sky, vec3f(0.2126, 0.7152, 0.0722))) * vec3f(1.0, 1.0, 0.98);
   let spec = shoreSpec(n, V, s, A, rough, 0.0, eSun);
   var lit = A * (eSun + mix(sky, neutral, 0.85)) / PI + mix(spec, vec3f(dot(spec, vec3f(0.2126, 0.7152, 0.0722))), 0.85);
@@ -236,7 +247,7 @@ export function createGranite({ device, reg, frameBGL, frameStruct, sky, shadow,
         idata[o] = m[0]; idata[o + 1] = m[1]; idata[o + 2] = m[2]; idata[o + 3] = b.tone;
         idata[o + 4] = m[3]; idata[o + 5] = m[4]; idata[o + 6] = m[5]; idata[o + 7] = b.base;
         idata[o + 8] = m[6]; idata[o + 9] = m[7]; idata[o + 10] = m[8]; idata[o + 11] = b.top;
-        idata[o + 12] = m[9]; idata[o + 13] = m[10]; idata[o + 14] = m[11]; idata[o + 15] = 1;
+        idata[o + 12] = m[9]; idata[o + 13] = m[10]; idata[o + 14] = m[11]; idata[o + 15] = b.hv;
         k++;
       }
       const r = ranges[Math.floor(bi / 3)][bi % 3];
