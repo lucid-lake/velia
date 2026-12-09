@@ -121,7 +121,12 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a = mix(m.a, hexLin(0x6e6a60u), smoothstep(0.65, 0.9, nz(p.xz * 18.0)) * 0.4);
       m.rough = 0.7; m.spec = 0.7;
     }
-    case ${P.metal}u: { m.a = hexLin(0xc8cbcdu); m.rough = 0.3; m.metal = 0.85; m.spec = 1.3; }   // cast aluminium: the cleats, the gangways
+    case ${P.metal}u: {   // cast aluminium gone dull: the cleats, the gangways; a grey oxide film, darker and blotched where hands, ropes and
+                          // the weather have had it, the polish only on the horns' rope-worn tops (never a bright plastic grey)
+      let ox = smoothstep(0.35, 0.8, nz(p.xz * 22.0 + vec2f(p.y * 30.0)));
+      m.a = hexLin(0x8a8c8au) * (0.7 + 0.2 * nz(p.xz * 60.0 + vec2f(p.y * 70.0))) * (1.0 - 0.3 * ox);
+      m.rough = 0.5 + 0.2 * ox; m.metal = 0.6; m.spec = 0.7;
+    }
     case ${P.pedestal}u: { m.a = hexLin(0xa8a49au) * (0.88 + 0.14 * nz(p.xz * 9.0 + vec2f(p.y * 5.0))); m.rough = 0.6; }   // grey composite, sun-chalked
     case ${P.bumper}u: { m.a = hexLin(0xbdbab1u) * (0.85 + 0.15 * nz(p.xz * 12.0 + vec2f(p.y * 8.0))); m.rough = 0.5; }   // the docks' corner bumpers: vinyl gone grey with grime
     case ${P.line}u: {   // a white double-braid dock line with a navy tracer: the braid's herringbone along it (filtered when small), a satin sheen

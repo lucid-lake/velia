@@ -1,4 +1,4 @@
-// The new moored and rental boat shapes (behind ?boatshapes=1: v2/engine/flags.js boatshapes), all by code in the small boats' vertex
+// The moored and rental boat shapes, all by code in the small boats' vertex
 // layout and slots (render/loft.js BOAT_SLOT): the moored sailboat as the Catalina 28 Mk II the player sails and races, and the pontoon
 // as a 23 ft tri-toon with its bimini up. Each in four levels by distance (render/runaboutMesh.js lodBand: L0 to 60 m, the nearest six
 // only; L1 to 300 m; L2 to 1,200 m; L3 beyond), each level under its triangle budget (SHAPE_LOD). Shape and proportion only: the
@@ -33,7 +33,7 @@ const STEP = [0, H28.mastStepY, H28.mastStepZ];
 const rigToHull = (p) => [STEP[0] + p[0], STEP[1] + p[1], STEP[2] + p[2]];
 export const C28 = Object.freeze({
   L: H28.loa, B: H28.beam,
-  stripe: Object.freeze([0.11, 0.17]),                 // her boot stripe (m over the waterline): the instance's stripe colour
+  stripe: Object.freeze([0.13, 0.23]),                 // her boot stripe (m over the waterline, 10 cm): the instance's stripe colour
   sheer: H28.sideDeckY,                                // the side deck's height (her well's top for the shader's hollow)
   top: H28.mastStepY + R28.mastTop,                    // the truck over the water
   // the forestay from the furler's drum to the masthead tang (the shader's furled-jib strip runs along it)
@@ -52,7 +52,10 @@ function midInto(B) {
     const part = v[i + 7];
     if (part === MID_PART.node) continue;
     const boom = part === MID_PART.boom, p = boom ? [pin[0] + v[i], pin[1] + v[i + 1], pin[2] + v[i + 2]] : [v[i], v[i + 1], v[i + 2]];
-    B.push(p, [v[i + 3], v[i + 4], v[i + 5]], MID_TO_SLOT[v[i + 6]] ?? SLOT.hull);
+    // the mid boat's hull normals face in (its own pipeline lights both faces); turned out here, so her topsides take their paint and
+    // the sky by their real angle instead of the silhouette's grazing mirror
+    const k = v[i + 6] === MID_SLOT.hull ? -1 : 1;
+    B.push(p, [k * v[i + 3], k * v[i + 4], k * v[i + 5]], MID_TO_SLOT[v[i + 6]] ?? SLOT.hull);
   }
 }
 // a foil under the hull: a tapered slab from its root to its tip, rounded at its leading edge when fine (six sides), its tip closed
@@ -196,9 +199,7 @@ function rope(B, a, b, s, r, seg, slot, n) {
 }
 export function buildTritoon(lv, { use = 'moored' } = {}) {
   const B = builder(), T = TRITOON, moored = use === 'moored', hw = T.B / 2, dy = T.deckY, fy = dy + T.fenceH, z0 = -T.deckL / 2, z1 = T.deckL / 2;
-  // the run use draws in the power craft's pipeline (render/smallCraft.js), which has no tube or canvas material: its tubes take the
-  // metal, its bimini the dark vinyl
-  const S = moored ? { tube: SLOT.tube, bimini: SLOT.bimini, frame: SLOT.biminiTube } : { tube: SLOT.metal, bimini: SLOT.seatDark, frame: SLOT.metal };
+  const S = { tube: SLOT.tube, bimini: SLOT.bimini, frame: SLOT.biminiTube };
   if (lv === 3) {
     B.box(-hw, dy - 0.25, z0, hw, fy, z1 - 0.6, SLOT.hull, { bottom: false });
     B.quad([-T.bimini.half, T.bimini.y, T.bimini.z0], [T.bimini.half, T.bimini.y, T.bimini.z0], [T.bimini.half, T.bimini.y, T.bimini.z1], [-T.bimini.half, T.bimini.y, T.bimini.z1], S.bimini);

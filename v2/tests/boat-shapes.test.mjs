@@ -1,11 +1,11 @@
-// The new boat shapes (?boatshapes=1, off by default): the moored Catalina 28, the tri-toon (moored and under way) and the north shore's
-// two-deck paddle-wheeler: their sizes against their sources, every level under its locked triangle budget, and the default page
-// unchanged (the flag off draws the old meshes).
+// The boat shapes: the moored Catalina 28, the tri-toon (moored and under way) and the north shore's two-deck paddle-wheeler: their
+// sizes against their sources, every level under its locked triangle budget, and the page drawing them (no other moored sloop or
+// pontoon mesh left).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShape, buildC28, buildTritoon, SHAPE_LOD, C28, TRITOON, triangles, VF } from '../render/boatShapes.js';
-import { buildMooredMeshes, levelsOf, levelFor, bandedKind, mooredGeom, MOORED_KINDS } from '../render/mooredCraftMesh.js';
-import { waterplanesFor, WATERPLANES, tritoonMotor } from '../render/mooredCraft.js';
+import { buildMooredMeshes, levelsOf, levelFor, bandedKind, DIMS } from '../render/mooredCraftMesh.js';
+import { WATERPLANES, tritoonMotor } from '../render/mooredCraft.js';
 import { buildCraftMeshes, buildCraft } from '../render/smallCraftMesh.js';
 import { buildPaddleTwo, LOD_TWO, lodForTwo, SHAPE_TWO } from '../render/paddleTwoMesh.js';
 import { PADDLE_VARIANTS } from '../render/paddleWheeler.js';
@@ -27,11 +27,9 @@ function box(a, keep = null) {
 }
 const finite = (a) => a.every((x) => Number.isFinite(x));
 
-test('the flag: ?boatshapes=1 only, off by default', () => {
-  assert.equal(parseV2Flags('').boatshapes, false);
-  assert.equal(parseV2Flags('?boatshapes=1').boatshapes, true);
-  assert.equal(parseV2Flags('?boatshapes=true').boatshapes, false);
-  assert.ok(V2_ROWS.find((r) => r.name === 'boatshapes').doc.includes('off by default'));
+test('no shapes flag: the page draws the boat shapes by default', () => {
+  assert.equal('boatshapes' in parseV2Flags('?boatshapes=1'), false);
+  assert.ok(!V2_ROWS.some((r) => r.name === 'boatshapes'));
 });
 
 test('every level of every new shape stays under its locked budget; L3 a sliver; no NaN', () => {
@@ -59,7 +57,7 @@ test('the Catalina 28: the player\'s boat\'s own length, beam, truck and draft; 
   assert.ok(C28.stay.stem[2] < -3.9 && C28.stay.head[1] > 11.5, JSON.stringify(C28.stay));
 });
 
-test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in long, the bimini up 2 m over the deck; run use carries no mooring gear', () => {
+test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in long, the bimini up 2 m over the deck; run use carries no mooring gear, its tubes and canvas their own', () => {
   const a = buildTritoon(0, { use: 'moored' }), r = buildTritoon(0, { use: 'run' });
   const deck = box(a, (s) => s === BOAT_SLOT.deck).b;
   assert.ok(Math.abs((deck[3] - deck[0]) - 2.59) < 0.01 && Math.abs((deck[5] - deck[2]) - 7.06) < 0.01, `deck ${(deck[3] - deck[0]).toFixed(2)} × ${(deck[5] - deck[2]).toFixed(2)}`);
@@ -69,7 +67,8 @@ test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in l
   const top = box(a, (s) => s === BOAT_SLOT.bimini).b;
   assert.ok(Math.abs(top[4] - (TRITOON.deckY + 2.0)) < 0.1, `bimini top ${top[4].toFixed(2)} m`);
   const ms = box(a).slots, rs = box(r).slots;
-  for (const s of ['fender', 'line', 'pennant', 'bimini', 'biminiTube', 'tube']) { assert.ok(ms.has(BOAT_SLOT[s]), `moored: ${s}`); assert.ok(!rs.has(BOAT_SLOT[s]), `run: no ${s} (the power craft's pipeline draws every slot)`); }
+  for (const s of ['fender', 'line', 'pennant']) { assert.ok(ms.has(BOAT_SLOT[s]), `moored: ${s}`); assert.ok(!rs.has(BOAT_SLOT[s]), `run: no ${s} (the power craft's pipeline draws every slot)`); }
+  for (const s of ['bimini', 'biminiTube', 'tube']) assert.ok(ms.has(BOAT_SLOT[s]) && rs.has(BOAT_SLOT[s]), `${s} in both uses (the canvas and the brushed tubes under way too)`);
   for (const s of ['cowl', 'leg', 'prop']) assert.ok(ms.has(BOAT_SLOT[s]) && rs.has(BOAT_SLOT[s]), `the outboard's ${s}`);
   // moored: the outboard tilts up about its pivot (the runabouts' tilt), a slip's fenders or a ball's pennant, most biminis up
   const m = tritoonMotor({ heading: 30, phase: 0.01 }), mb = tritoonMotor({ heading: null, phase: 0.01 });
@@ -103,30 +102,27 @@ test('the two-deck boat: her operator\'s 19.6 m and 6.1 m, two decks, twin stack
   assert.deepEqual(parsePaddle('1,2,3,4'), { x: 1, z: 2, headingDeg: 3, kn: 4 });
 });
 
-test('the default page draws the old meshes: the flag off changes no moored level, run, waterplane or craft mesh', () => {
-  assert.deepEqual(levelsOf('sloop'), ['near', 'far']); assert.deepEqual(levelsOf('pontoon'), ['near', 'far']);
-  assert.deepEqual(levelsOf('sloop', true), ['L0', 'L1', 'L2', 'L3']);
-  assert.equal(bandedKind('sloop'), false); assert.equal(bandedKind('sloop', true), true); assert.equal(bandedKind('ball', true), false);
-  assert.equal(levelFor('sloop', 100), 0); assert.equal(levelFor('sloop', 100, null, false, true), 1);
-  const off = buildMooredMeshes(), on = buildMooredMeshes({ shapes: true });
-  for (const k of MOORED_KINDS.filter((x) => x !== 'sloop' && x !== 'pontoon')) for (const l of levelsOf(k)) assert.equal(on.runs[`${k}-${l}`].count, off.runs[`${k}-${l}`].count, `${k}-${l} unchanged`);
-  assert.ok(!('sloop-L0' in off.runs) && 'sloop-L0' in on.runs && 'pontoon-L3' in on.runs);
-  assert.deepEqual(waterplanesFor(false), WATERPLANES);
-  const wp = waterplanesFor(true), hb = Math.max(...wp.sloop.map((p) => p[1]));
+test('the moored fleet draws the shapes: the sloop and the pontoon in four levels, the Catalina\'s waterline, the tri-toon under way', () => {
+  for (const k of ['sloop', 'pontoon']) { assert.deepEqual(levelsOf(k), ['L0', 'L1', 'L2', 'L3']); assert.equal(bandedKind(k), true); }
+  assert.deepEqual(levelsOf('ball'), ['near', 'far']); assert.equal(bandedKind('ball'), false);
+  assert.equal(levelFor('sloop', 100), 1);
+  const m = buildMooredMeshes();
+  assert.ok('sloop-L0' in m.runs && 'pontoon-L3' in m.runs && !('sloop-near' in m.runs) && !('pontoon-far' in m.runs));
+  assert.equal(m.runs['sloop-L0'].count, buildShape('sloop', 0, { use: 'moored' }).length / VF);
+  const hb = Math.max(...WATERPLANES.sloop.map((p) => p[1]));
   assert.ok(Math.abs(2 * hb - DEFAULT_DIMS.HULL.beam * 0.86) < 0.1, `the Catalina's waterline beam ${(2 * hb).toFixed(2)}`);
-  assert.ok(wp.sloop.every((p, i) => i === 0 || p[0] > wp.sloop[i - 1][0]), 'stern to stem in z');
-  assert.equal(mooredGeom(false).DIMS.sloop.L, 7.6); assert.equal(mooredGeom(true).DIMS.sloop.L, C28.L);
-  const cOff = buildCraftMeshes(), cOn = buildCraftMeshes({ shapes: true });
-  for (const k of Object.keys(cOff.runs)) if (!k.includes('pontoon')) assert.equal(cOn.runs[k].count, cOff.runs[k].count, `${k} unchanged`);
-  assert.equal(cOn.runs['power:pontoon-L0'].count, buildCraft('power', { lod: 0, kit: 'pontoon', shapes: true }).length / VF);
-  assert.notEqual(cOn.runs['power:pontoon-L0'].count, cOff.runs['power:pontoon-L0'].count);
+  assert.ok(WATERPLANES.sloop.every((p, i) => i === 0 || p[0] > WATERPLANES.sloop[i - 1][0]), 'stern to stem in z');
+  assert.equal(DIMS.sloop.L, C28.L); assert.equal(DIMS.pontoon.L, TRITOON.L);
+  const c = buildCraftMeshes();
+  assert.equal(c.runs['power:pontoon-L0'].count, buildCraft('power', { lod: 0, kit: 'pontoon' }).length / VF);
+  assert.equal(c.runs['power:pontoon-L0'].count, buildTritoon(0, { use: 'run' }).length / VF);
 });
 
-test('the moored cost bound holds with the new shapes: each start\'s moored triangles under today\'s line', async () => {
+test('the moored cost bound holds with the shapes: each start\'s moored triangles under today\'s line', async () => {
   const { startTriangles, TODAY_START_TRIS } = await import('../../tools/v2-moored-pack.mjs');
   const { readFileSync } = await import('node:fs');
   const d = JSON.parse(readFileSync(new URL('../assets/towns/moored.json', import.meta.url), 'utf8'));
   const rows = d.boats.map((b) => ({ x: b[0], z: b[1], kind: typeof b[3] === 'string' ? b[3] : d.kinds[b[3]] }));
-  const T = await startTriangles(rows, { shapes: true });
+  const T = await startTriangles(rows);
   for (const [id, t] of Object.entries(T)) assert.ok(t.tris <= (TODAY_START_TRIS[id] ?? 0), `${id}: ${t.tris} > ${TODAY_START_TRIS[id]}`);
 });

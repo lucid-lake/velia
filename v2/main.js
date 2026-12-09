@@ -526,7 +526,7 @@ async function boot() {
   // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
   // they ride the drawn water, the buoy boats lie to the wind
   const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
-    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z), shapes: flags.boatshapes }));   // groundAt: each boat's bed shade
+    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's bed shade
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
   const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)

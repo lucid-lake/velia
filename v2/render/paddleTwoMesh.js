@@ -1,5 +1,5 @@
-// The north shore's two-deck paddle-wheeler (v2/sim/paddleWheeler.js PADDLE_TWO; drawn where the page draws the new boat shapes,
-// ?boatshapes=1): a generic, unnamed 19.6 m excursion boat, built by code in the 46 m boat's layout and slots
+// The north shore's two-deck paddle-wheeler (v2/sim/paddleWheeler.js PADDLE_TWO; Tahoe City's row, variant '2deck'): a generic,
+// unnamed 19.6 m excursion boat, built by code in the 46 m boat's layout and slots
 // (render/paddleWheelerMesh.js), three LODs in one vertex set, each drawn in one call:
 //   near  (within LOD_TWO.near): the hull lofted through 28 stations with her sheer rising to a full bow, the rub rail, the main deck's
 //         saloon with its window band (open foredeck ahead of it), the top deck over it reaching forward on two posts, the pilot house

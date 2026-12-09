@@ -8,7 +8,8 @@ import { SUBMERGED } from '../render/runaboutShade.js';
 import { bedShade, MOORED_SHADE, WATERPLANES, WP_N, MOORED_CONTACT, fadeShare, MOORED_FADE } from '../render/mooredCraft.js';
 import { waterplane } from '../render/loft.js';
 import { HULLS as RB_HULLS } from '../render/runaboutMesh.js';
-import { MOORED_KINDS, PONTOON } from '../render/mooredCraftMesh.js';
+import { MOORED_KINDS } from '../render/mooredCraftMesh.js';
+import { TRITOON } from '../render/boatShapes.js';
 
 test('the parts under the line: the hull, the drive and the tubes go on down; deck gear, fenders and seats are cut', () => {
   for (const s of [SLOT.hull, SLOT.leg, SLOT.prop, SLOT.tube]) assert.ok(SUBMERGED.keep.includes(s), `slot ${s} drawn under the water`);
@@ -24,16 +25,16 @@ test('the water over a submerged part: red goes first, so a white hull turns blu
   assert.ok(SUBMERGED.body[2] > SUBMERGED.body[1] && SUBMERGED.body[1] > SUBMERGED.body[0], 'the in-scatter is the lake blue');
 });
 
-test('the sloop has her fin keel and spade rudder under the water at both levels (a 25 ft sloop draws about 1.4 m)', () => {
-  for (const lod of ['near', 'far']) {
+test('the Catalina 28 has her fin keel and spade rudder under the water at her two near levels (she draws 1.60 m)', () => {
+  for (const lod of ['L0', 'L1']) {
     const v = buildMoored('sloop', { lod });
     let minY = 0, rudder = false;
     for (let i = 0; i < v.length; i += VF) {
       if (v[i + 6] !== SLOT.hull) continue;
       minY = Math.min(minY, v[i + 1]);
-      if (v[i + 1] < -0.8 && v[i + 2] > 2.8) rudder = true;
+      if (v[i + 1] < -0.8 && v[i + 2] > 2.4) rudder = true;
     }
-    assert.ok(minY < -1.3 && minY > -1.6, `${lod}: the fin's tip at ${minY.toFixed(2)} m`);
+    assert.ok(minY < -1.5 && minY > -1.7, `${lod}: the fin's tip at ${minY.toFixed(2)} m`);
     assert.ok(rudder, `${lod}: the rudder aft`);
   }
 });
@@ -69,7 +70,7 @@ test('the contact plans: every kind on even stations, a ball a 0.25 m circle, th
     assert.ok(st.every((p) => p.every(Number.isFinite) && p[1] >= 0 && p[2] > 0), k);
   }
   assert.ok(Math.abs(Math.max(...WATERPLANES.ball.map((p) => p[1])) - 0.247) < 0.01);
-  assert.ok(Math.abs(Math.max(...WATERPLANES.pontoon.map((p) => p[1])) - (PONTOON.tubeX + 0.31)) < 1e-9);
+  assert.ok(Math.abs(Math.max(...WATERPLANES.pontoon.map((p) => p[1])) - (TRITOON.tubeX + TRITOON.tubeR)) < 1e-9);
   assert.ok(MOORED_CONTACT.reach > 1 && MOORED_CONTACT.nearM <= 300 && MOORED_CONTACT.lift > 0 && MOORED_CONTACT.lift < 0.2);
 });
 

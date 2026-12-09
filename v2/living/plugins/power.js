@@ -16,7 +16,7 @@ const POWER_SIDE = new WeakMap();
 export const POWER_BOATS = {
   id: 'power', group: 'boatfx', createAt: 'living', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('powerBoats').tier !== 'off' && powerRows(c).length > 0,
-  create: (c) => createPowerPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, tier: c.feature('powerBoats').tier, kayaks: c.plugins.get('kayaks'), rows: powerRows(c), anchored: c.feature('anchoredBoats').on, wake: c.wake, ownWake: !c.plugins.get('paddle')?.hasWake, headless: !!c.P.headless, shapes: !!c.flags?.boatshapes }),
+  create: (c) => createPowerPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, tier: c.feature('powerBoats').tier, kayaks: c.plugins.get('kayaks'), rows: powerRows(c), anchored: c.feature('anchoredBoats').on, wake: c.wake, ownWake: !c.plugins.get('paddle')?.hasWake, headless: !!c.P.headless }),
   at: {
     boat: (p, c) => {
       const { B } = c;
@@ -40,6 +40,7 @@ export const POWER_BOATS = {
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // their own map (only when the paddle-wheeler has none)
     'fill.boats': (p, c, f) => p.fill(f.eye, { focal: f.focal, heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, spectators: f.race && c.regatta?.placeRace && c.feature('anchoredBoats').on ? spectatorBoats(c.regatta.placeRace.id, (x, z) => c.windField.dirAt(x, z, c.clock.t)) : null, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on || !!c.plugins.get('paddle')?.hasWake }),
     'scene.solid3': (p, c, pass, cc, s) => { if (c.PG.boatfx) p.draw(pass, cc); },   // in a race: the spectators only (fill's race list)
+    'scene.water': (p, c, pass, cc, s) => { if (c.PG.boatfx && c.L.water && !s.uw) p.drawContact(pass, cc); },   // their contact with the surface
     'night.lights': (p, c, n, out, o) => (o.on && p.sim ? n + p.sim.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // the boats at anchor's riding lights (0 by day)
   },
   stats: (p) => ({ power: p?.stats() ?? null }),

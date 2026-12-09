@@ -222,12 +222,12 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   (render/vesselWake.js, full tier) follows the nearest vessel to the eye: her, or a South Lake runabout nearer; it yields to the glass
   boat while the glass boat's is live.
 - Tessie: kind `paddle` (sim/tessieHits.js HIT_RULE): a target, splashed only (a 46 m hull is never knocked down).
-- The new boat shapes (`?boatshapes=1`, off by default, review only): a row's `variant: '2deck'` (Tahoe City's) draws the two-deck
+- A row's `variant: '2deck'` (Tahoe City's) draws the two-deck
   boat (render/paddleTwoMesh.js, sim PADDLE_TWO: 19.6 × 6.1 m, a black hull, the main deck's saloon, the open top deck with the pilot
   house and twin black stacks forward, the gangway boom over the bow, a decorative wheel on each quarter; near within 140 m at 5,702
   triangles, mid to 700 m at 1,544, far at 380). Her hit box, hull circles (five), lights and wash take her size. `?paddle=x,z,h,kn,2deck`
   places her for review. The pipeline's shader takes the variant's heights (render/paddleWheeler.js PADDLE_VARIANTS). Her berth at the
-  Lighthouse pier keeps the 46 m boat's line (7.3 m off the face), so she lies about 4 m off it until the berths are re-fitted.
+  Lighthouse pier keeps her quarter wheels (3.54 m out) 0.1 m clear of the head's deck (src/waters/tahoe-emerald.json, paddle-tc), so she lies alongside.
 
 ## South Lake's power traffic (living/powerTraffic.js, living/powerBoats.js, living/powerBoats-sound.js, render/smallCraft.js, render/smallCraftMesh.js, render/runaboutMesh.js)
 
