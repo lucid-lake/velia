@@ -6,7 +6,7 @@
 // Made only for a start in South Lake (the region's level loaded: ctx.levelKey 'south-lake'); a bay start makes nothing.
 //   const PB = createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, rows, wake, ownWake })
 //   PB.attach({ seed, hour, birth, depthAt, onBump })   PB.post(S, dt, t, { hour, race, others })   PB.fill(eye, { heightAt, race })
-//   PB.wakeEmitters(eye) → { emitters, focus, d } | null   PB.draw(pass, c)   PB.runWater(pass, c)   PB.setAudio(audio)   PB.stats()
+//   PB.wakeEmitters(eye) → { emitters, focus, d } | null   PB.draw(pass, c)   PB.drawContact(pass, c) (after the water)   PB.runWater(pass, c)   PB.setAudio(audio)   PB.stats()
 import { createPowerTraffic, roosterTail, POWER } from './powerTraffic.js';
 import { createKayakSplash } from './kayaks-splash.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
@@ -58,6 +58,7 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     },
     runWater(pass, c) { if (active) VW?.run(pass, c); },
     draw(pass, c) { if (specOn) R.draw(pass, c); else if (T && active) { R.draw(pass, c); SP?.draw(pass, c); } },
+    drawContact(pass, c) { if (specOn || (T && active)) R.drawContact(pass, c); },   // after the water: each hull's contact line, foam and wash
     setAudio(audio) { if (!headless && audio) sound = createPowerSound({ audio }); },
     get wakeStats() { return VW?.stats ?? null; },
     stats() { return T ? { tier, live: T.live.length, boats: T.boats.map((b) => ({ id: b.id, x: Math.round(b.x), z: Math.round(b.z), headingDeg: Math.round(b.heading * 180 / Math.PI), kn: +(b.v / 0.514444).toFixed(1), plane: +b.plane.toFixed(2), live: b.live, phase: b.phase, docked: b.docked })), stepUs: +T.stats.stepUs.toFixed(1), evades: T.stats.evades, slows: T.stats.slows, render: { ...R.stats }, spray: SP ? { ...SP.stats } : null } : null; },

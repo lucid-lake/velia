@@ -79,11 +79,12 @@ test('the model: a sheer that rises to the bow, a fine entry, the wheel aft of h
   }
 });
 
-test('one pipeline, one draw a frame: the LOD for her distance (near within 330 m on the full tier), nothing past the draw distance; the lite tier never takes near and stops at half the distance', async () => {
+test('one solid pipeline, one draw a frame: the LOD for her distance (near within 330 m on the full tier), nothing past the draw distance; the lite tier never takes near and stops at half the distance', async () => {
   for (const tier of ['full', 'lite']) {
     const G = fakeGpu();
     const R = createPaddleRender({ ...G.base, tier });
-    assert.equal(await G.reg.buildAll(), 1); assert.deepEqual(G.reg.names(), ['paddle-solid']); assert.deepEqual(G.errors, []);
+    const names = tier === 'full' ? ['paddle-solid', 'paddle-contact'] : ['paddle-solid'];   // the full tier: her contact with the water too (render/boatContact.js)
+    assert.equal(await G.reg.buildAll(), names.length); assert.deepEqual([...G.reg.names()].sort(), [...names].sort()); assert.deepEqual(G.errors, []);
     const S = createPaddleWheeler({ x: 0, z: 0, headingDeg: 90, kn: 0 });
     const seen = {};
     for (const d of [60, 300, 400, 1400, 1600, 3400, 3600, 6900, 7100]) {

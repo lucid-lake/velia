@@ -79,6 +79,15 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let r0 = CI[ii * ${REC}u]; let r1 = CI[ii * ${REC}u + 1u]; let r2 = CI[ii * ${REC}u + 2u];
   var q = p; let sl = u32(slot + 0.5);
   var nq = n;
+  if (sl == ${SLOT.sail}u) {
+    // the furled genoa never thinner than a pixel and a half across: under it the roll breaks into dashes along the forestay
+    let e3 = normalize(vec3f(${G.stay.head.map((c, i) => f(c - G.stay.stem[i])).join(', ')})); let s0 = vec3f(${G.stay.stem.map(f).join(', ')});
+    let al = dot(q - s0, e3); let rv = q - s0 - al * e3; let rl = length(rv);
+    let w0 = vec3f(dot(r0, vec4f(q, 1.0)), dot(r1, vec4f(q, 1.0)), dot(r2, vec4f(q, 1.0)));
+    let cw = (F.viewProj * vec4f(w0, 1.0)).w; let fy = length(vec3f(F.viewProj[0][1], F.viewProj[1][1], F.viewProj[2][1]));
+    let rmin = 0.75 * 2.0 * cw / (fy * F.res.y) / length(r0.xyz);
+    if (rl > 1e-5 && rl < rmin) { q = s0 + al * e3 + rv * (rmin / rl); }
+  }
   // a runabout's parts shown or folded per instance, her drive tilted clear of the water (render/runaboutShade.js)
   let rb = rbPose(q, nq, sl, CI[ii * ${REC}u + 7u]); var lpv = p;
   if (any(rb.q != q)) { lpv = rb.q; } q = rb.q; nq = rb.n;
@@ -121,15 +130,19 @@ fn litM(v: CV) -> vec3f {
   switch (v.slot) {
     case ${SLOT.hull}u, ${SLOT.tube}u, ${SLOT.stripe}u: {
       // gelcoat in the instance's colours (render/boatLook.js), its stripe band; the pontoon's tubes brushed aluminium
-      if (v.slot == ${SLOT.tube}u) { alb = vec3f(0.62, 0.63, 0.64) * (0.92 + 0.1 * blN3(lp * vec3f(2.0, 8.0, 0.4))); rough = 0.38; metal = 0.85; spK = 0.8; }
+      if (v.slot == ${SLOT.tube}u) { let t = blTube(lp, wear, own, aaY); alb = t.alb; rough = t.rough; metal = t.metal; spK = t.spK; }
       else {
-        let band = select(smoothstep(p1.w - aaY, p1.w + aaY, lp.y) * (1.0 - smoothstep(p2.w - aaY, p2.w + aaY, lp.y)), 1.0, v.slot == ${SLOT.stripe}u);   // the band by height, or the runabout's cove stripe (its own slot)
+        var band = select(smoothstep(p1.w - aaY, p1.w + aaY, lp.y) * (1.0 - smoothstep(p2.w - aaY, p2.w + aaY, lp.y)), 1.0, v.slot == ${SLOT.stripe}u);   // the band by height, or the runabout's cove stripe (its own slot)
+        if (u32(p0.w) == ${MOORED_KINDS.indexOf('sloop')}u) {   // the Catalina's cove stripe a hand under her sheer (her boot stripe is the band)
+          let ys = wpAt(${MOORED_KINDS.indexOf('sloop')}u, lp.z).y; let aaS = aaY * 1.5;
+          band = max(band, smoothstep(ys - 0.2 - aaS, ys - 0.2 + aaS, lp.y) * (1.0 - smoothstep(ys - 0.14 - aaS, ys - 0.14 + aaS, lp.y)));
+        }
         let g = blGelcoat(mix(p0.rgb, p1.rgb, band) * (0.95 + 0.07 * blN3(lp * 1.7 + vec3f(seed * 9.0))), wear, own, lp, band, p3.w);
         alb = g.alb; rough = g.rough; spK = g.spK;
+        var wls: BlS; wls.alb = alb; wls.rough = rough; wls.spK = spK; wls.metal = metal;
+        wls = blWaterline(wls, lp, wear, own, aaY); alb = wls.alb; rough = wls.rough; spK = wls.spK;
+        let pe = blPeel(n, v.world, lp, own, rough); n = pe.xyz; rough = pe.w;
       }
-      var wls: BlS; wls.alb = alb; wls.rough = rough; wls.spK = spK; wls.metal = metal;
-      wls = blWaterline(wls, lp, wear, own, aaY); alb = wls.alb; rough = wls.rough; spK = wls.spK;
-      if (v.slot != ${SLOT.tube}u) { let pe = blPeel(n, v.world, lp, own, rough); n = pe.xyz; rough = pe.w; }
     }
     case ${SLOT.deck}u: {   // moulded non-skid, faded under a few pixels into roughness
       let g = abs(fract(vec2f(lp.x + lp.z, lp.x - lp.z) * 28.0) - 0.5); let fw = max(fwidth(lp.x * 28.0), 1e-3);

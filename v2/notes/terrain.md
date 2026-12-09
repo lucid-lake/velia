@@ -1110,8 +1110,8 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
   Zephyr (part `sign`: a routed border and two lines of letter-like marks, no words or names).
 - **The lots' cars** at both places: dark, dusty colours (a white or a blue box in a row glowed through the pines); Zephyr's lots
   0.55 full.
-- **The paddle-wheeler's white** is her own everywhere; seen from within about 2 km of Zephyr's pier (the camera's distance, fading
-  out to 2.6 km) her whites are 0.86 of it (`paddleWheeler.js` `ZEPHYR_PIER`).
+- **The paddle-wheeler's white** is the lake's gelcoat at a working boat's wear (`render/boatLook.js`, `paddleWheeler.js`
+  `PADDLE_WEAR`), the same from every water.
 - **Cost** (the triangles of the full tier): Zephyr about 84k (15k in the far range), Tahoe City about 113k (53k far); the plans
   12 kB and 51 kB before gzip. In-page ABBA at 2560 x 1600 on the M5 Pro Mac (headless Chrome, the places' draws off and on in
   place, 6 rounds of 120 frames, the load average 11 to 36 with other work on the GPU): +0.11 ms at Zephyr's start, +0.86 ms and

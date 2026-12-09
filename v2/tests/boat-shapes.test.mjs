@@ -57,7 +57,7 @@ test('the Catalina 28: the player\'s boat\'s own length, beam, truck and draft; 
   assert.ok(C28.stay.stem[2] < -3.9 && C28.stay.head[1] > 11.5, JSON.stringify(C28.stay));
 });
 
-test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in long, the bimini up 2 m over the deck; run use carries no mooring gear', () => {
+test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in long, the bimini up 2 m over the deck; run use carries no mooring gear, its tubes and canvas their own', () => {
   const a = buildTritoon(0, { use: 'moored' }), r = buildTritoon(0, { use: 'run' });
   const deck = box(a, (s) => s === BOAT_SLOT.deck).b;
   assert.ok(Math.abs((deck[3] - deck[0]) - 2.59) < 0.01 && Math.abs((deck[5] - deck[2]) - 7.06) < 0.01, `deck ${(deck[3] - deck[0]).toFixed(2)} × ${(deck[5] - deck[2]).toFixed(2)}`);
@@ -67,7 +67,8 @@ test('the tri-toon: 8 ft 6 in beam, a 23 ft deck, three 25 in tubes 22 ft 3 in l
   const top = box(a, (s) => s === BOAT_SLOT.bimini).b;
   assert.ok(Math.abs(top[4] - (TRITOON.deckY + 2.0)) < 0.1, `bimini top ${top[4].toFixed(2)} m`);
   const ms = box(a).slots, rs = box(r).slots;
-  for (const s of ['fender', 'line', 'pennant', 'bimini', 'biminiTube', 'tube']) { assert.ok(ms.has(BOAT_SLOT[s]), `moored: ${s}`); assert.ok(!rs.has(BOAT_SLOT[s]), `run: no ${s} (the power craft's pipeline draws every slot)`); }
+  for (const s of ['fender', 'line', 'pennant']) { assert.ok(ms.has(BOAT_SLOT[s]), `moored: ${s}`); assert.ok(!rs.has(BOAT_SLOT[s]), `run: no ${s} (the power craft's pipeline draws every slot)`); }
+  for (const s of ['bimini', 'biminiTube', 'tube']) assert.ok(ms.has(BOAT_SLOT[s]) && rs.has(BOAT_SLOT[s]), `${s} in both uses (the canvas and the brushed tubes under way too)`);
   for (const s of ['cowl', 'leg', 'prop']) assert.ok(ms.has(BOAT_SLOT[s]) && rs.has(BOAT_SLOT[s]), `the outboard's ${s}`);
   // moored: the outboard tilts up about its pivot (the runabouts' tilt), a slip's fenders or a ball's pennant, most biminis up
   const m = tritoonMotor({ heading: 30, phase: 0.01 }), mb = tritoonMotor({ heading: null, phase: 0.01 });

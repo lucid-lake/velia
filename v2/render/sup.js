@@ -57,8 +57,11 @@ fn skinOf(bi: u32) -> vec3f { let w = SC[bi * 3u + 2u].w; return mix(vec3f(0.62,
       // stance (diamond-grooved, a raised kick ridge at its tail), the carry handle's dark recess at the middle, the leash plug at the tail
       let aaX = max(fwidth(lp.x), 1e-4); let aaZ = max(fwidth(lp.z), 1e-4);
       let deck = smoothstep(0.3, 0.7, -normalize(v.ln).y);   // (the loft winds its normals in)
-      alb = mix(vec3f(0.86, 0.86, 0.84), bc, deck); rough = 0.2; sheen = 0.0;
-      let ln = -normalize(v.ln); let rail = smoothstep(0.55, 0.95, abs(ln.x)); alb = mix(alb, vec3f(0.9, 0.9, 0.88), rail * 0.7);
+      alb = mix(vec3f(0.74, 0.74, 0.72), bc, deck); rough = 0.3; sheen = 0.0;   // a rental board's epoxy, scuffed out of its gloss
+      let ln = -normalize(v.ln); let rail = smoothstep(0.55, 0.95, abs(ln.x)); alb = mix(alb, vec3f(0.76, 0.76, 0.74), rail * 0.7);
+      // the rail wet a hand up from the water (darker, glossy), the scuffs along it where paddles knock
+      let wetR = rail * (1.0 - smoothstep(0.02, 0.07, v.world.y - v.wy));
+      alb *= 1.0 - 0.35 * wetR; rough = mix(rough, 0.1, wetR);
       let onTop = step(0.6, ln.y);
       let pad = (1.0 - smoothstep(0.24 - aaX, 0.24 + aaX, abs(lp.x))) * smoothstep(-0.62 - aaZ, -0.62 + aaZ, lp.z) * (1.0 - smoothstep(0.78 - aaZ, 0.78 + aaZ, lp.z)) * onTop;
       let g = vec2f(lp.x + lp.z, lp.x - lp.z) / 0.045; let gd = min(abs(fract(g.x) - 0.5), abs(fract(g.y) - 0.5)) * 0.045;

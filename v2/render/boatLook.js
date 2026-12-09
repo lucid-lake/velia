@@ -4,11 +4,14 @@
 //   blH3, blN3              a hash and a value noise (the materials' own, so every pipeline draws the same grain)
 //   blGelcoat               a gelcoat by her wear (0 the showroom's terms, 1 a hard-used boat): chalked, yellowed, each boat's own white,
 //                           grime runs from the rub rail, blots, the uneven sheen
-//   blWaterline             the band where she meets the lake: the wet band the ripples keep wet, the scum line over it
+//   blWaterline             the band where she meets the lake, from the water up: the antifouling under it (seen through the clear
+//                           water), the wet band the ripples keep wet, the scum line, and the contact tone that carries the line at
+//                           range (at least two pixels tall: a far hull sits in the water, never on it)
+//   blTube                  a pontoon's brushed aluminium tube, its olive stain and scum at the water
 //   blPeel                  the gelcoat's surface: the laminate's long waves and the orange peel, faded by the pixel's size
 //   blCanvas                acrylic canvas: a weave faded to its mean, bleached tops, stained hollows, a cover's seams and snaps, a
 //                           bimini's panels
-//   blStainless             polished 316 stainless mirroring the sky, its water spots and the odd tea-stain at a weld
+//   blStainless             polished 316 stainless mirroring the sky (never silver), its water spots and the odd tea-stain at a weld
 // Frame: lp is the part's mesh point (y up from her waterline, z aft), metres; own her own number (0-1); wear 0-1.
 
 // A working lake's fleet, never a showroom's: every boat carries wear (her own number between the shares). Inside these boxes (world
@@ -17,12 +20,37 @@ export const BOAT_WEAR = Object.freeze({ boxes: Object.freeze([Object.freeze([-6
 // a boat's wear from where she lives and her own number (r: { x, z, phase 0-1, kind }); a mooring ball none
 export const wearAt = (r) => { if (r.kind === 'ball') return 0; const s = BOAT_WEAR.boxes.some((b) => r.x > b[0] && r.x < b[2] && r.z > b[1] && r.z < b[3]) ? BOAT_WEAR.share : BOAT_WEAR.light; return +(s[0] + (s[1] - s[0]) * r.phase).toFixed(3); };
 
+// a craft's wear from her traffic row (a moving boat: her id's own number, her route's first point as where she lives; a hire craft,
+// a jet ski or a rental pontoon, hard-used: `rental`)
+const RENTAL_WEAR = Object.freeze([0.5, 0.8]);
+export function wearOfRow(row, { rental = false } = {}) {
+  const id = String(row?.id ?? ''), h = (id.split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 1000) / 1000;
+  if (rental) return +(RENTAL_WEAR[0] + (RENTAL_WEAR[1] - RENTAL_WEAR[0]) * h).toFixed(3);
+  const p = row?.route?.[0], at = Array.isArray(p) ? p : p?.at ?? [0, 0];
+  return wearAt({ x: at[0], z: at[1], phase: h, kind: row?.kind });
+}
+// The lake's palette for what every boat shares: the gelcoat's brightest (linear: a new boat's, an old one's), the scum line's height
+// (m: new, old), the contact tone's floor (m) and its pixels, the antifouling paints (sRGB hex) and the canvas colours with their shares
+// (sun-faded acrylic: navy, burgundy, charcoal, tan, grey)
+export const BOAT_LOOK = Object.freeze({
+  gelcoat: '#ECEBE4', gelcoatMax: Object.freeze([0.74, 0.62]),
+  scumM: Object.freeze([0.03, 0.05]), contactM: 0.05, contactPx: 2.5,
+  antifoul: Object.freeze(['#1C2340', '#18191B', '#6E1F1A', '#24382A']),
+  canvas: Object.freeze([Object.freeze(['#1F2D4A', 0.4]), Object.freeze(['#5A2228', 0.15]), Object.freeze(['#3A3B3D', 0.15]), Object.freeze(['#8C7A5E', 0.15]), Object.freeze(['#7D8084', 0.15])]),
+});
+const lin = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
+const v3 = (hex) => `vec3f(${lin(hex).map((c) => c.toFixed(4)).join(', ')})`;
+
 export const BOAT_LOOK_WGSL = `
 fn blH3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn blN3(p: vec3f) -> f32 { let i = floor(p); let u = fract(p); let s = u * u * (3.0 - 2.0 * u);
   return mix(mix(mix(blH3(i), blH3(i + vec3f(1.0, 0.0, 0.0)), s.x), mix(blH3(i + vec3f(0.0, 1.0, 0.0)), blH3(i + vec3f(1.0, 1.0, 0.0)), s.x), s.y),
              mix(mix(blH3(i + vec3f(0.0, 0.0, 1.0)), blH3(i + vec3f(1.0, 0.0, 1.0)), s.x), mix(blH3(i + vec3f(0.0, 1.0, 1.0)), blH3(i + vec3f(1.0, 1.0, 1.0)), s.x), s.y), s.z); }
 struct BlS { alb: vec3f, rough: f32, spK: f32, metal: f32 }
+// a boat's canvas colour by her own number (BOAT_LOOK.canvas, by the shares)
+fn blCanvasOf(own: f32) -> vec3f {
+  ${(() => { let a = 0; return BOAT_LOOK.canvas.map(([hex, sh], i) => { a += sh; return i < BOAT_LOOK.canvas.length - 1 ? `if (own < ${a.toFixed(3)}) { return ${v3(hex)}; }` : `return ${v3(hex)};`; }).join(' '); })()}
+}
 // gelcoat: alb0 the paint (the hull's colour, its stripe band mixed in: band 1 on it), top the rub rail's height (m: where the runs of
 // grime start); matte with a gentle sheen
 fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) -> BlS {
@@ -51,18 +79,40 @@ fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) 
     alb *= 1.0 - 0.07 * wear * (1.0 - chalk);
     s.alb = alb;
   }
+  // never toy white: a new boat's gelcoat no brighter than ${BOAT_LOOK.gelcoatMax[0]} (linear), an old one's ${BOAT_LOOK.gelcoatMax[1]}
+  let l = dot(s.alb, vec3f(0.2126, 0.7152, 0.0722)); let cap = mix(${BOAT_LOOK.gelcoatMax[0].toFixed(3)}, ${BOAT_LOOK.gelcoatMax[1].toFixed(3)}, wear);
+  s.alb *= min(1.0, cap / max(l, 1e-4));
   return s;
 }
-// the waterline: the wet band the ripples keep wet (a hand over the line, ragged), the scum line over it (1.2 cm, wider on an older
-// boat), the hull dark and glossy under it where the water laps (aaY: a pixel in lp.y)
+// the waterline, from the water up (aaY: a pixel in lp.y): under it the antifouling in her own paint (navy, black, red or green; matte,
+// seen through the clear water), the wet band the ripples keep wet (6-12 cm, ragged; dark and glossy), the scum line over it (3 cm on
+// a new boat, 5 cm on an old one), and the contact tone: the shaded tuck where she meets the lake, at least contactPx pixels tall, so
+// a hull at 60-200 m still sits in the water
 fn blWaterline(s0: BlS, lp: vec3f, wear: f32, own: f32, aaY: f32) -> BlS {
   var s = s0;
-  let lap = 0.09 + 0.05 * blN3(vec3f(lp.z * 3.0, 0.0, own * 7.0));
-  let wl = 1.0 - smoothstep(0.0, lap + aaY, lp.y);
-  let sw = 0.012 + 0.03 * wear;
-  let scum = (1.0 - smoothstep(sw - aaY, sw + aaY, abs(lp.y - lap - sw))) * (0.55 + 0.45 * blN3(lp * vec3f(6.0, 1.0, 6.0) + vec3f(own * 3.0)));
-  s.alb = mix(s.alb, vec3f(0.24, 0.21, 0.13), 0.55 * scum);
-  s.alb = s.alb * (1.0 - 0.4 * wl); s.rough = mix(s.rough, 0.12, wl); s.spK = mix(s.spK, 1.0, wl);
+  let k = fract(own * 3.7);
+  let af = select(select(select(${v3(BOAT_LOOK.antifoul[3])}, ${v3(BOAT_LOOK.antifoul[2])}, k < 0.75), ${v3(BOAT_LOOK.antifoul[1])}, k < 0.6), ${v3(BOAT_LOOK.antifoul[0])}, k < 0.4);
+  let under = 1.0 - smoothstep(-0.03 - aaY, -0.03 + aaY, lp.y);
+  s.alb = mix(s.alb, af * (0.85 + 0.2 * blN3(lp * vec3f(3.0, 1.0, 3.0) + vec3f(own * 5.0))), under); s.rough = mix(s.rough, 0.7, under); s.spK = mix(s.spK, 0.3, under);
+  let lap = 0.06 + 0.06 * blN3(vec3f(lp.z * 3.0, 0.0, own * 7.0));
+  let wl = (1.0 - smoothstep(0.0, lap + aaY, lp.y)) * (1.0 - under);
+  let sw = 0.5 * mix(${BOAT_LOOK.scumM[0].toFixed(3)}, ${BOAT_LOOK.scumM[1].toFixed(3)}, wear);
+  let scum = (1.0 - smoothstep(sw - aaY, sw + aaY, abs(lp.y - lap - sw))) * (0.6 + 0.4 * blN3(lp * vec3f(6.0, 1.0, 6.0) + vec3f(own * 3.0)));
+  s.alb = mix(s.alb, vec3f(0.17, 0.15, 0.09), 0.7 * scum * (1.0 - under));
+  s.alb = s.alb * (1.0 - 0.55 * wl); s.rough = mix(s.rough, 0.12, wl); s.spK = mix(s.spK, 1.0, wl);
+  let ct = (1.0 - smoothstep(0.0, max(${BOAT_LOOK.contactM.toFixed(3)}, ${BOAT_LOOK.contactPx.toFixed(2)} * aaY), lp.y)) * (1.0 - under);
+  s.alb *= 1.0 - 0.7 * ct; s.spK *= 1.0 - 0.6 * ct;
+  return s;
+}
+// a pontoon's tube: brushed aluminium (a fine grain along it), dulled and oxidised by wear, an olive stain and the scum at the water
+fn blTube(lp: vec3f, wear: f32, own: f32, aaY: f32) -> BlS {
+  var s: BlS;
+  s.alb = vec3f(0.52, 0.53, 0.54) * (0.9 + 0.1 * blN3(lp * vec3f(2.0, 60.0, 0.4))) * (1.0 - 0.15 * wear * blN3(lp * vec3f(1.0, 3.0, 0.6) + vec3f(own * 7.0)));
+  s.rough = 0.34 + 0.18 * wear; s.metal = 0.85; s.spK = 0.75;
+  let stain = (1.0 - smoothstep(0.02, 0.16 + 0.06 * blN3(vec3f(lp.z * 2.0, 0.0, own * 9.0)), lp.y)) * (0.4 + 0.5 * wear);
+  s.alb = mix(s.alb, vec3f(0.16, 0.16, 0.09), stain); s.metal = mix(s.metal, 0.2, stain); s.rough = mix(s.rough, 0.6, stain);
+  let ct = 1.0 - smoothstep(0.0, max(${BOAT_LOOK.contactM.toFixed(3)}, ${BOAT_LOOK.contactPx.toFixed(2)} * aaY), lp.y);
+  s.alb *= 1.0 - 0.6 * ct;
   return s;
 }
 // the gelcoat's surface: a moulded hull's long waves in the reflections (the laminate printing through, 0.6 m) and the orange peel's
@@ -88,27 +138,27 @@ fn blCanvas(colour: vec3f, wear: f32, own: f32, lp: vec3f, nv: vec3f, covered: b
       let fz = max(fwidth(lp.z), 1e-4); let fx = max(fwidth(lp.x), 1e-4);
       let seamZ = 1.0 - smoothstep(0.012, 0.02 + fz, abs(fract(lp.z / 1.3 + own) - 0.5) * 1.3);
       let seamX = (1.0 - smoothstep(0.012, 0.02 + fx, abs(lp.x))) * up;
-      alb *= 1.0 - 0.3 * max(seamZ, seamX) * (1.0 - smoothstep(0.02, 0.08, max(fz, fx)));
+      alb *= 1.0 - 0.35 * max(seamZ, seamX) * (1.0 - smoothstep(0.02, 0.08, max(fz, fx)));
       let hem = 1.0 - up; let snap = (1.0 - smoothstep(0.012, 0.02 + fz, abs(fract(lp.z / 0.32) - 0.5) * 0.32)) * hem * (1.0 - smoothstep(0.01, 0.04, fz));
       alb = mix(alb * (1.0 - 0.18 * hem), vec3f(0.5, 0.5, 0.48), snap * 0.8);
     }
   }
   if (bimini) {
-    let fz = max(fwidth(lp.z), 1e-4); let up = smoothstep(0.4, 0.8, abs(nv.y)); let fade = 1.0 - smoothstep(0.015, 0.06, fz);
+    let fz = max(fwidth(lp.z), 1e-4); let up = smoothstep(0.4, 0.8, abs(nv.y)); let fade = 1.0 - smoothstep(0.02, 0.07, fz);
     let lap = abs(fract(lp.z / 0.62 + 0.5 + own) - 0.5) * 0.62;
-    let seam = (1.0 - smoothstep(0.008, 0.016 + fz, lap)) * fade; let stitch = (1.0 - smoothstep(0.0, 0.004 + fz, abs(lap - 0.022))) * fade;
-    alb *= (1.0 - 0.22 * seam * up) * (1.0 - 0.15 * stitch * up);
+    let seam = (1.0 - smoothstep(0.01, 0.02 + fz, lap)) * fade; let stitch = (1.0 - smoothstep(0.0, 0.005 + fz, abs(lap - 0.026))) * fade;
+    alb *= (1.0 - 0.32 * seam * up) * (1.0 - 0.2 * stitch * up);
     alb *= 1.0 - 0.14 * (1.0 - up);
   }
   s.alb = alb;
   return s;
 }
-// polished 316 stainless: the sky sharp in it; on a worn boat a film of water spots and the odd tea-stain of rust at a weld
+// polished 316 stainless: the sky in it, a darker metal than a mirror (never silver); on a worn boat a film of water spots and the odd tea-stain of rust at a weld
 fn blStainless(lp: vec3f, wear: f32, own: f32) -> BlS {
-  var s: BlS; s.alb = vec3f(0.78, 0.79, 0.81); s.rough = 0.1; s.metal = 0.95; s.spK = 1.0;
+  var s: BlS; s.alb = vec3f(0.64, 0.65, 0.66); s.rough = 0.14; s.metal = 0.95; s.spK = 1.0;
   if (wear > 0.0) {
     let spot = smoothstep(0.55, 0.85, blN3(lp * 40.0 + vec3f(own * 9.0)));
-    s.rough = 0.1 + 0.16 * spot + 0.06 * wear; s.alb = mix(s.alb, vec3f(0.55, 0.42, 0.3), 0.25 * wear * smoothstep(0.7, 0.95, blN3(lp * 11.0 + vec3f(own * 4.0))));
+    s.rough = 0.14 + 0.16 * spot + 0.06 * wear; s.alb = mix(s.alb, vec3f(0.55, 0.42, 0.3), 0.25 * wear * smoothstep(0.7, 0.95, blN3(lp * 11.0 + vec3f(own * 4.0))));
   }
   return s;
 }

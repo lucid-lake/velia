@@ -9,7 +9,7 @@
 //   PW.attach({ depthAt, hour, seed, birth, onBump })   once the boat exists;   PW.post(dt, player, hour)   the boat's tick (hour: the day
 //   clock, unwrapped)
 //   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra })   once a frame (extra(eye): the runabouts' wakes);   PW.runWater(pass, c)
-//   PW.draw(pass, c)   PW.lights(out, o, opts)   PW.stats()
+//   PW.draw(pass, c)   PW.drawContact(pass, c) (after the water)   PW.lights(out, o, opts)   PW.stats()
 import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor, paddleLaps, paddleLapS, paddleDims } from '../sim/paddleWheeler.js';
 import { lifeOf } from '../sim/lakeLife.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
@@ -53,6 +53,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     },
     runWater(pass, c) { if (active) VW?.run(pass, c); },
     draw(pass, c) { if (S && active) R.draw(pass, c); },
+    drawContact(pass, c) { if (S && active) R.drawContact(pass, c); },   // after the water: her contact line, rest ring, bow wave and wash
     lights(out, o, opts) { return S && active ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     get wakeStats() { return VW?.stats ?? null; },
     stats() { return S ? { tier, variant, routed: !!S.routed, mode: S.boat.mode, home: !!S.boat.home, lap: S.lap, x: Math.round(S.boat.x), z: Math.round(S.boat.z), headingDeg: +(S.boat.heading * 180 / Math.PI).toFixed(1), v: +S.boat.v.toFixed(2), wheelRpm: +(S.boat.wheelRate * 60 / (2 * Math.PI)).toFixed(1), yielding: !!S.boat.yielding, tau: S.stats.tau, shoal: S.stats.shoal, wakeOf, render: { ...R.stats }, wake: VW?.stats ? { ...VW.stats } : null } : null; },

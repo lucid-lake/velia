@@ -29,6 +29,7 @@ export const PADDLE = {
     'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),
     'night.lights': (p, c, n, out, o) => (o.on && !c.regatta?.on ? n + p.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // her nav lights (0 by day)
     'scene.solid3': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx) p.draw(pass, cc); },   // her hull, decks and wheel (opaque, one draw)
+    'scene.water': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx && c.L.water && !s.uw) p.drawContact(pass, cc); },   // her contact with the surface
   },
   stats: (p) => ({ paddle: p?.stats() ?? null }),
   hook: (p) => ({ paddle: p }),

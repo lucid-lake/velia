@@ -33,7 +33,7 @@ const RECORDED = {
   'scene.solid': ['kayaks', 'crew', 'tessie'],
   'scene.solid2': ['birds', 'fireworks', 'heli'],
   'scene.solid3': ['tour', 'paddle', 'power'],
-  'scene.water': ['birds', 'tour'],
+  'scene.water': ['birds', 'tour', 'paddle', 'power'],
   'scene.mirror': ['kayaks', 'tessie'],
   'scene.light': ['fireworks'],
   'scene.clear': ['tour', 'heli'],
