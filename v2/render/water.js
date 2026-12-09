@@ -757,10 +757,16 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
   if (suOn(${SURF_BITS.glint}u)) {
-    let gg = glintGGX(n, V, s, glintSigma2(sigma2, F.wind.x)); glintL = gg.x;
+    let ga2 = glintSigma2(sigma2, F.wind.x); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
     // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
-    // roll-off below acts on a facet (a near path a field of sparks on dark water, a far one a band); the phone's too
-    if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) { glintL *= sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w), F.cam.w); }
+    // roll-off below acts on a facet (a near path a scatter of sparks on dark water, a far one a band); the phone's too. The
+    // sparks follow the waves (sparkWave: a sharper lobe over the pixel's normal, its mean the broad one's), drawn out along the
+    // view at a grazing look
+    if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
+      let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
+      let vh2 = V.xz / max(length(V.xz), 1e-4);
+      glintL *= wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y));
+    }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's

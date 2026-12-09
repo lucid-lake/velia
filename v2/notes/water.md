@@ -337,14 +337,20 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    the JS twins; `waterSurface.page.mjs`: the 09:00 marina frame with and without the glitter, pixels moved over 6 levels
    1.6 % → 0.001 %). The dusk path's broad edges draw smoother and a little brighter (their dim tiles gone).
 
-   **The sun's glint is gathered into facets** (`sunSpark`, `SURF.spark`, 2026-12-09; the glitter above is now the moon's). The
+   **The sun's glint is gathered into facets** (`sunSpark`, `sparkWave`, `SURF.spark`; the glitter above is now the moon's). The
    lobe's mean over a pixel in a broad low-sun path is 4 to 25 times the roll-off's knee, while a near pixel there expects 0.1 to
    1 facet. Rolled off as a mean, the whole path sat at the roll-off's ceiling: one flat, blown-out white sheet (55,000 px Off
-   Fannette at 18:45, desktop and phone; the glitter's variation was applied before the roll-off and flattened by it). Now a
-   world cell of 4 to 8 footprints is lit with the chance a facet falls in it (1 − e^−λ) and holds one round spot (radius 0.10
-   to 0.18 of the cell, soft over 0.7 footprint) carrying the cell's light, so the roll-off acts on a facet; a cell expecting
-   2 to 16 facets fills evenly. The mean over cells stays the lobe's (`v2/tests/sun-spark.test.mjs`): a near path is sparks on
-   dark water, a far one a band.
+   Fannette at 18:45). Now a world cell of 4 to 8 footprints (turned 0.55 rad off the world's axes) is lit softly with the chance
+   a facet falls in it (1 − e^−λ) and holds one spot anywhere in it; a pixel reads its cell and the 3 nearest, so the sparks
+   scatter as a Poisson field. One spot a cell held off its edges read as a dot grid in rows: its spacing's spectrum peaked at
+   about 600 at the cell's period, now about 10, as noise does. Each spot carries the cell's light × a long-tailed weight
+   ((−ln u)^1.5 / Γ(2.5): the 90th percentile spark about 10 × the median's), a radius of 0.10 to 0.26 cell, drawn out along the
+   view up to 1.5 × at a grazing look, and lives on its own clock (0.8 / s ± 40 %, rising and fading as 2 sin²), drawing a new
+   place as it fades out. The sparks follow the waves: the broad lobe is turned into one 0.55 × as narrow over the pixel's own
+   normal, rescaled by the two lobes' means over the resolved slopes (`sparkWave`), so the light sits on the faces turned to the
+   sun and the far band breaks into the waves' crests and troughs instead of a smooth cream sheet. A cell expecting 3 to 20
+   facets fills evenly. The mean over cells stays the lobe's (`v2/tests/sun-spark.test.mjs`, with the lattice test). Off Fannette
+   at 18:45 the path's mean is 4.5 % (High) to 6 % (Battery) under the one-spot cells', its white 2.6 % of the water (3.3 %).
 
 **The phone path** (L2, L3: the lite water) takes all of it, the sun's facets too, but the moon's glitter and the foam
 pattern's coarse tap (one tap for two).
