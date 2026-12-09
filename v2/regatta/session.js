@@ -21,6 +21,8 @@
 //   createRegattaSession({ …, event: 'pursuit', meSkill })   S.event, S.slots, S.skills
 // The rounding (owner 2026-11-17): round: the level ('beginner' | 'club': rounding.js's rounding line for every boat; 'pro' or null:
 // the real rule, v1's CourseTracker).   createRegattaSession({ …, round: 'club' })   S.round
+// meAuto: a sailor of the fleet's mind sails the player's boat (?autoplay): a pair pressed against her hull slips apart as two
+// rivals do (TOUCH.glueN, TOUCH.slipS); with a hand at her helm (the default) her hull never lets a rival through.
 // A place race (course.place set, v2/sim/racePlaces.js): the course is pinned, so its start line may face any point of
 // sail; every boat is laid already sailing on her lane (the line's square, or close-hauled when that is in irons: placeLane), each
 // lane held by a skipper until the gun (createLaneHold), and the gun waits for the first bow at every level (no one over early). The
@@ -117,7 +119,7 @@ export function createLaneHold({ heading, windAt, vessel, seed = 1 }) {
   };
 }
 
-export function createRegattaSession({ course, me, rivals = RACE.rivals, windAt, depthAt = null, seed = 1, prestartS = RACE.prestartS, tier = 'medium', forgiving = true, helper = true, onPlace = null, t0 = 0, flying = false, pace = 1, gunWaits = false, event = 'fleet', meSkill = null, round = null } = {}) {
+export function createRegattaSession({ course, me, rivals = RACE.rivals, windAt, depthAt = null, seed = 1, prestartS = RACE.prestartS, tier = 'medium', forgiving = true, helper = true, onPlace = null, t0 = 0, flying = false, pace = 1, gunWaits = false, event = 'fleet', meSkill = null, round = null, meAuto = false } = {}) {
   const pursuit = event === 'pursuit', match = event === 'match', place = !!course.place;
   if (pursuit || place) flying = true;
   if (place) gunWaits = true;   // a pursuit's gate: every boat comes in sailing, each at her own time
@@ -288,12 +290,14 @@ export function createRegattaSession({ course, me, rivals = RACE.rivals, windAt,
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const A = all[i].phys.state, Bs = all[j].phys.state;
       // a pair touching again and again (TOUCH.glueN touches in about 8 s: two rivals pressed together, both steering away the same way) is let slip apart for
-      // TOUCH.slipS: in a fleet such pairs sailed glued for minutes (measured); the touch is still judged once
+      // TOUCH.slipS: in a fleet such pairs sailed glued for minutes (measured); the touch is still judged once. A pair with the player's
+      // hull never slips while a hand sails her (the player steers clear); with a sailor of the fleet's mind at her helm (meAuto:
+      // ?autoplay) it slips as two rivals do: her penalty turn pressed against a rival never closed, both sailing off glued to the time limit
       const pk = i * 8 + j;
       if (slipUntil[pk] > S.t) continue;
       let touchNow = false;
       if (Math.abs(A.x - Bs.x) < 10 && Math.abs(A.z - Bs.z) < 10 && hullContact(A, Bs)) {
-        glue[pk] = (glue[pk] ?? 0) + 1; if (i > 0 && glue[pk] > TOUCH.glueN) { slipUntil[pk] = S.t + TOUCH.slipS; glue[pk] = 0; }
+        glue[pk] = (glue[pk] ?? 0) + 1; if ((i > 0 || meAuto) && glue[pk] > TOUCH.glueN) { slipUntil[pk] = S.t + TOUCH.slipS; glue[pk] = 0; }
         stats.contacts++; { const k = `${all[i] === me ? 'me' : all[i].id}-${all[j].id}`; stats.pairs[k] = (stats.pairs[k] ?? 0) + 1; }
         // a touch after the gun: the boat at fault (port gives way to starboard, windward to leeward) owes a turn (Club, Pro: rules.js
         // touch; Beginner forgives), once in TOUCH.gapS for a pair that stays in contact

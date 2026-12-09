@@ -116,7 +116,8 @@ camera, the lines and props).
   boat at fault a turn at Club and Pro (`rules.js touch`; Beginner forgives); v1's 8 m meeting distance is off for the fleet
   (`createRace({ meetM: 0 })`: two lanes 8 m apart gave a turn every start) and a 360 has 120 s (`turnS`: this keelboat's turn takes
   55–90 s; v1's 60 s never closed). A rival owing a turn first sails clear of the nearest boat (≤ 8 s), then spins on its own helm.
-  Two rivals pressed together (25 touches in about 8 s) slip apart for 8 s.
+  Two rivals pressed together (25 touches in about 8 s) slip apart for 8 s. The player's hull never lets a rival through
+  while a hand sails her; with `?autoplay` (the fleet's mind at her helm) that pair slips the same way.
 - **The level of detail** (`lod.js`; by size on the screen and crossfaded, 2026-11-28; was by distance with a cut, the race fixes
   2026-11-18): a boat's band is her height on the screen, `BOAT_H_M` 12.6 m (the waterline to the masthead) × the view's focal length
   in CSS px over her distance from the eye, so the binoculars and the zoom move it. Near from 72 px, mid again under 60 px; far under

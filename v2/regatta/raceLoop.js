@@ -68,15 +68,15 @@ export function installRaceLoop(R) {
     // a hand's flying start (setup.js: prestartS 0): the fleet already sailing at the line, the countdown in real seconds at the hand's
     // pace; the gun waits for the first bow at Beginner and Club (no over early), Pro judges early as OCS. The URL's race keeps the box
     const flying = isFlying(R.hand);
+    // ?autoplay=1: v1's pro sails her after the start; R4: &autotier=easy|medium|hard puts her in the pack for the stills and the film
+    const autoOn = flags.autoplay === '1' || flags.autoplay === true, autoTier = autoOn ? (['easy', 'medium', 'hard'].includes(flags.autotier) ? flags.autotier : 'pro') : null;
     floats.reset(); R.floatT = null;   // the new fleet's floats start on the water
     R.S = createRegattaSession({ course: R.course, me: { phys: B.phys, name: 'You' }, rivals: R.hand?.rivals ?? rivals, windAt: R.baseWind, depthAt, seed: R.hand?.raceSeed ?? seed, prestartS: R.hand?.prestartS || RACE.prestartS, t0: B.t, tier: R.aids.tier, forgiving: R.aids.forgiving, helper: R.aids.helper,
-      flying, pace: R.aids.pace ?? R.hand?.pace ?? 2, gunWaits: flying && R.aids.level !== 'pro', event: R.hand?.event ?? 'fleet', meSkill: FLEET_TIER[PRESETS[R.aids.level]?.skill] ?? FLEET_TIER.medium, round: R.aids.level,
+      flying, pace: R.aids.pace ?? R.hand?.pace ?? 2, gunWaits: flying && R.aids.level !== 'pro', event: R.hand?.event ?? 'fleet', meSkill: FLEET_TIER[PRESETS[R.aids.level]?.skill] ?? FLEET_TIER.medium, round: R.aids.level, meAuto: autoOn,
       onPlace: (p) => { B.place({ x: p.x, z: p.z, headingDeg: p.heading / DEG, speed: p.speed }); R.S && (R.S.t = B.t); } });
     B.place({ x: R.S.me0.x, z: R.S.me0.z, headingDeg: R.S.me0.heading / DEG, speed: R.S.me0.speed });
     R.S.t = B.t;
     R.env.windAt = R.S.meWind;
-    // ?autoplay=1: v1's pro sails her after the start; R4: &autotier=easy|medium|hard puts her in the pack for the stills and the film
-    const autoOn = flags.autoplay === '1' || flags.autoplay === true, autoTier = autoOn ? (['easy', 'medium', 'hard'].includes(flags.autotier) ? flags.autotier : 'pro') : null;
     // (=1: v1's pro Rival, as R3; a named tier: the fleet's own mind at that tier, which rounds the windward mark: v1's medium did not)
     R.auto = autoTier === 'pro' ? new Rival({ course: R.course, tier: 'pro', seed: seed + 11, windAt: R.S.meWind, vessel: B.phys.vessel })
       : autoTier ? new FleetRival({ course: R.course, tier: autoTier, skill: skillFor(autoTier, 'tern'), seed: seed + 11, windAt: R.S.meWind, vessel: B.phys.vessel }) : null;
