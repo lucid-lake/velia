@@ -49,7 +49,7 @@
         (window.__veliaMemStore = window.__veliaMemStore || {})[k] = true;   // a reload empties it (v2/main.js reloadForPick: the pick rides in the address)
       });
       var q = location.search, H = document.documentElement;
-      var S = 'glassboat', W = 'first', R = {"ids":["glassboat","emerald","fireworks","tessie","milkyway","rainbow"],"ph":["glassboat","emerald"],"sig":{"fannette":"emerald","narrows":"fireworks"},"al":{"lakeside":"harbour","tessie":"fannette","vikingsholm":"fannette","lake":"sand-harbor","incline":"zephyr-cove","zephyr-deep":"zephyr-cove"},"first":"fannette"};
+      var S = 'glassboat', W = 'first', R = {"ids":["glassboat","emerald","fireworks","tessie","milkyway","rainbow","skirun","lakeside","zephyr","sandharbor","tahoecity"],"ph":["glassboat","emerald","skirun","lakeside","zephyr","sandharbor","tahoecity"],"sig":{"fannette":"emerald","narrows":"fireworks","ski-run":"skirun","harbour":"lakeside","zephyr-cove":"zephyr","sand-harbor":"sandharbor","tahoe-city":"tahoecity"},"al":{"lakeside":"harbour","tessie":"fannette","vikingsholm":"fannette","lake":"sand-harbor","incline":"zephyr-cove","zephyr-deep":"zephyr-cove"},"first":"fannette"};
       try {
         var ua = navigator.userAgent || '', sc = window.screen || {}, cn = navigator.connection || {}, co = false, qd = '';
         try { co = matchMedia('(pointer:coarse)').matches; } catch (e) { /* no matchMedia */ }
@@ -1102,7 +1102,9 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 #lk-load .lk-cond.cc .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 #lk-load .lk-cond.cc .st[disabled]{cursor:not-allowed;opacity:.45}
 html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
-:is(#lk-load,.lk-view) .cc{--ink:28 35 64;--paper:228 218 198;--amb:247 192 96;--rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
+:is(#lk-load,.lk-view) .cc{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);
+  --amb:var(--cc-state,247 192 96);--on-amb:var(--cc-on-state,28 35 64);
+  --rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
   font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em}
 :is(#lk-load,.lk-view) .cc button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 :is(#lk-load,.lk-view) .cc button:focus-visible{outline:2px solid rgb(var(--ink));outline-offset:2px;border-radius:6px}
@@ -1131,7 +1133,7 @@ html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
 :is(#lk-load,.lk-view) .cc .mk:hover{color:rgb(var(--ink))}
 :is(#lk-load,.lk-view) .cc .mk[aria-checked=true]{color:rgb(var(--ink))}
 :is(#lk-load,.lk-view) .cc .mk[aria-checked=true]::before{content:'';flex:none;width:6px;height:6px;margin-right:5px;border-radius:50%;background:rgb(var(--amb));
-  box-shadow:0 0 0 1px rgb(var(--ink) / .55)}
+  box-shadow:0 0 0 1px rgb(var(--on-amb) / .55)}
 :is(#lk-load,.lk-view) .cc .fw{position:absolute;right:0;top:-2px;padding:2px 2px 4px;font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;
   color:rgb(var(--ink) / .8);white-space:nowrap}
 :is(#lk-load,.lk-view) .cc .fw:hover,:is(#lk-load,.lk-view) .cc .fw.on{color:rgb(var(--ink))}
@@ -1141,7 +1143,8 @@ html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
 :is(#lk-load,.lk-view) .cc .rb svg{width:20px;height:20px}
 :is(#lk-load,.lk-view) .cc .moon .rb{width:28px;height:28px}:is(#lk-load,.lk-view) .cc .moon .rb svg{width:18px;height:18px}
 :is(#lk-load,.lk-view) .cc button.rb:hover,:is(#lk-load,.lk-view) .cc .wx:hover .rb{background:rgb(var(--ink) / .08)}
-:is(#lk-load,.lk-view) .cc button.rb[role=radio][aria-checked=true],:is(#lk-load,.lk-view) .cc .wx[aria-checked=true] .rb{background:rgb(var(--amb));box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
+:is(#lk-load,.lk-view) .cc button.rb[role=radio][aria-checked=true],:is(#lk-load,.lk-view) .cc .wx[aria-checked=true] .rb{background:rgb(var(--amb));color:rgb(var(--on-amb));
+  box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
 :is(#lk-load,.lk-view) .cc button.rb:focus-visible{border-radius:50%}
 :is(#lk-load,.lk-view) .cc .wxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 :is(#lk-load,.lk-view) .cc .wx{display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 0}
@@ -1161,7 +1164,7 @@ html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
 :is(#lk-load,.lk-view) .cc .lv .rg{font:400 13px/1 var(--lk-ui);font-variant-numeric:tabular-nums;opacity:.9;white-space:nowrap}
 :is(#lk-load,.lk-view) .cc .lv:hover{color:rgb(var(--ink))}
 :is(#lk-load,.lk-view) .cc .lv[aria-checked=true]{color:rgb(var(--ink))}
-:is(#lk-load,.lk-view) .cc .lv[aria-checked=true] .fb{background:rgb(var(--amb))}
+:is(#lk-load,.lk-view) .cc .lv[aria-checked=true] .fb{background:rgb(var(--amb));color:rgb(var(--on-amb))}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .mk{height:44px}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .sky{height:124px}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .sky.bare{height:110px}
@@ -1340,7 +1343,7 @@ html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
       </div>
       </nav>
     </div>
-    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Velia Travel \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;The narrows \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b005\u2032 W&quot;],&quot;tessie&quot;:[&quot;Off Baldwin Beach \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b003\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b004\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 120\u00b004\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div><script>(function () { try { var l = document.currentScript.previousElementSibling, p = JSON.parse(l.dataset.places)[document.documentElement.dataset.still]; if (p) { l.querySelector("b").textContent = p[0]; l.querySelector("span").textContent = p[1]; } } catch (e) { /* the default caption stays */ } })();</script>
+    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Velia Travel \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;The narrows \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b005\u2032 W&quot;],&quot;tessie&quot;:[&quot;Off Baldwin Beach \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b003\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b004\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 120\u00b004\u2032 W&quot;],&quot;skirun&quot;:[&quot;Off Ski Run \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 119\u00b058\u2032 W&quot;],&quot;lakeside&quot;:[&quot;Lakeside Marina \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 119\u00b057\u2032 W&quot;],&quot;zephyr&quot;:[&quot;Zephyr Cove \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 119\u00b057\u2032 W&quot;],&quot;sandharbor&quot;:[&quot;Sand Harbor \u00b7 Lake Tahoe&quot;,&quot;39\u00b012\u2032 N 119\u00b056\u2032 W&quot;],&quot;tahoecity&quot;:[&quot;Off Tahoe City \u00b7 Lake Tahoe&quot;,&quot;39\u00b010\u2032 N 120\u00b008\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div><script>(function () { try { var l = document.currentScript.previousElementSibling, p = JSON.parse(l.dataset.places)[document.documentElement.dataset.still]; if (p) { l.querySelector("b").textContent = p[0]; l.querySelector("span").textContent = p[1]; } } catch (e) { /* the default caption stays */ } })();</script>
     <script>(function () { try { var p = document.currentScript.previousElementSibling, m = JSON.parse(p.dataset.places || '{}')[document.documentElement.dataset.still]; if (m) { p.firstChild.textContent = m[0]; p.lastChild.textContent = m[1]; } } catch (e) { /* the lake's own caption stays */ } })();</script>
     <div class="lk-veil"></div>
     <div class="lk-tab" role="status"><span class="lk-k"><span class="cap">any key</span> for the float plan</span><span class="lk-t">tap for the float plan</span></div>

@@ -59,7 +59,7 @@ try {
     await ctx.close();
   }
   { // a reload into Off Fannette, a reload into The narrows (saved start), each with its caption
-    for (const [start, id, name] of [['fannette', 'emerald', 'Emerald Bay'], ['narrows', 'fireworks', 'The narrows'], ['ski-run', 'glassboat', 'Velia Travel']]) {
+    for (const [start, id, name] of [['fannette', 'emerald', 'Emerald Bay'], ['narrows', 'fireworks', 'The narrows'], ['ski-run', 'skirun', 'Off Ski Run'], ['sand-harbor', 'sandharbor', 'Sand Harbor']]) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await open(ctx, '?seed=1', [[PERSON], [SAVED, start]]);
       await page.reload({ waitUntil: 'domcontentloaded' });   // the first load set the key; this is the plain reload

@@ -14,7 +14,12 @@
     {"id": "fireworks", "name": "The narrows", "lat": 38.9623, "lon": -120.0912, "start": "narrows", "signature": true, "phone": false, "theme": "July 4th", "photobook": {"tab": "dark", "slug": "narrows-fireworks", "title": "The July 4th fireworks over the narrows"}},
     {"id": "tessie", "name": "Off Baldwin Beach", "lat": 38.9688, "lon": -120.0548, "signature": false, "phone": false, "theme": "Tessie", "photobook": {"tab": "emerald", "slug": "tessie-last-light", "title": "Tessie at last light"}},
     {"id": "milkyway", "name": "Off Emerald Bay", "lat": 38.9684, "lon": -120.0655, "signature": false, "phone": false, "theme": "night", "photobook": {"tab": "dark", "slug": "milky-way", "title": "The Milky Way over the water"}},
-    {"id": "rainbow", "name": "Off Rubicon Point", "lat": 39.0002, "lon": -120.0697, "signature": false, "phone": false, "theme": "storm", "photobook": {"tab": "emerald", "slug": "double-rainbow", "title": "A double rainbow"}}
+    {"id": "rainbow", "name": "Off Rubicon Point", "lat": 39.0002, "lon": -120.0697, "signature": false, "phone": false, "theme": "storm", "photobook": {"tab": "emerald", "slug": "double-rainbow", "title": "A double rainbow"}},
+    {"id": "skirun", "name": "Off Ski Run", "lat": 38.9622, "lon": -119.9646, "start": "ski-run", "signature": true, "phone": true, "theme": "dusk", "photobook": {"tab": "south", "slug": "off-ski-run-dusk", "title": "Stateline's lights at dusk, off Ski Run"}},
+    {"id": "lakeside", "name": "Lakeside Marina", "lat": 38.9599, "lon": -119.951, "start": "harbour", "signature": true, "phone": true, "theme": "evening", "photobook": {"tab": "south", "slug": "lakeside-marina-tallac", "title": "Lakeside Marina, Mount Tallac beyond"}},
+    {"id": "zephyr", "name": "Zephyr Cove", "lat": 39.006, "lon": -119.9527, "start": "zephyr-cove", "signature": true, "phone": true, "theme": "evening", "photobook": {"tab": "zephyr", "slug": "zephyr-cove-pier", "title": "The paddle-wheeler at Zephyr Cove's pier"}},
+    {"id": "sandharbor", "name": "Sand Harbor", "lat": 39.1998, "lon": -119.9366, "start": "sand-harbor", "signature": true, "phone": true, "theme": "day", "photobook": {"tab": "sand", "slug": "sand-harbor-point", "title": "Sand Point and the turquoise shelf"}},
+    {"id": "tahoecity", "name": "Off Tahoe City", "lat": 39.1703, "lon": -120.1284, "start": "tahoe-city", "signature": true, "phone": true, "theme": "evening", "photobook": {"tab": "tahoe", "slug": "off-tahoe-city-evening", "title": "Evening sun off Tahoe City"}}
   ],
   "stills": {
     "hero": "/brand/stills/reel-golden-1920.webp",

@@ -1,5 +1,6 @@
 // The loading page's stills: real engine frames (brand/stills/load-<id>-{960,1280,1920}.webp, captured headless with no
-// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat, Emerald Bay, the fireworks, Tessie at last light, the Milky Way, the double rainbow); the other files stay in
+// HUD). Only the stills that meet the wallpaper bar are in the turn (the glass boat, Emerald Bay, the fireworks, Tessie at last light, the Milky Way, the double rainbow,
+// and one signature for each of the other five starts: Off Ski Run, Lakeside Marina, Zephyr Cove, Sand Harbor, Off Tahoe City); the other files stay in
 // brand/stills but out of the turn and out of the build (v2/vite.config.js copies only LOAD_STILLS). One still per load, picked by
 // the first-paint script in index.html (tools/loading_shell.py V2_STILL_JS; pickStill below is the same rule, and a test runs the
 // script against it) and preloaded alone:
@@ -7,7 +8,7 @@
 //   the first load of a browser session shows any still the device may show, at random
 //   a later plain load (F5, a duplicated tab) shows the saved birthplace's signature
 //   a start with no signature of its own, and a Tessie dive-in on a phone, show the glass boat
-// A phone shows only the stills marked for phones (the glass boat, Emerald Bay); Save-Data or a 2g/3g link keeps it to the glass boat.
+// A phone shows only the stills marked for phones (the glass boat and the daytime and dusk signatures, at 960 or 1280); Save-Data or a 2g/3g link keeps it to the glass boat.
 // Only a random first load rotates: a slow load (still running after ROTATE.afterMs) cross-fades through the others every
 // ROTATE.everyMs; a load into a start holds its signature. Every still has its own caption (the geo line, bottom right: place over
 // the camera's own latitude and longitude, from the descriptor's stillRows via the shell's data-places).
@@ -17,9 +18,9 @@
 //   rotates({ saveData, effectiveType, reducedMotion, automated })   may a slow load rotate at all
 //   installLoadStills({ root, fireworks, … })   the page: captions the first still, rotates on a slow first load
 // Adding a still: its three webp files in brand/stills, a row in src/waters/tahoe-emerald.json stillRows, then its id here (a test checks the three agree).
-export const LOAD_STILLS = Object.freeze(['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow']);
-export const PHONE_STILLS = Object.freeze(['glassboat', 'emerald']);   // a phone: the stills a phone may show (stillRows phone: true)
-export const SIGNATURE = Object.freeze({ fannette: 'emerald', narrows: 'fireworks' });   // start id → its signature still (stillRows signature: true)
+export const LOAD_STILLS = Object.freeze(['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', 'skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity']);
+export const PHONE_STILLS = Object.freeze(['glassboat', 'emerald', 'skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity']);   // a phone: the stills a phone may show (stillRows phone: true)
+export const SIGNATURE = Object.freeze({ fannette: 'emerald', narrows: 'fireworks', 'ski-run': 'skirun', harbour: 'lakeside', 'zephyr-cove': 'zephyr', 'sand-harbor': 'sandharbor', 'tahoe-city': 'tahoecity' });   // start id → its signature still (stillRows signature: true)
 export const STILL_ALIAS = Object.freeze({ lakeside: 'harbour', tessie: 'fannette', vikingsholm: 'fannette', lake: 'sand-harbor', incline: 'zephyr-cove', 'zephyr-deep': 'zephyr-cove' });   // v2/sim/birthplace.js BIRTH_ALIAS
 export const FIRST_STILL = 'glassboat';
 export const FIRST_START = 'fannette';   // v2/sim/birthplace.js BIRTH.first

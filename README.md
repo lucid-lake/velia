@@ -78,6 +78,23 @@ Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's fir
 </tr>
 </table>
 
+One picture for each start around the lake:
+
+<table>
+<tr>
+<td><a href="brand/stills/load-skirun-1920.webp"><img src="brand/stills/load-skirun-1280.webp" alt="A sailboat off Ski Run at dusk, the Stateline lights on the water and the Heavenly gondola climbing the dark mountain" width="100%"></a><br><sub>Off Ski Run at dusk.</sub></td>
+<td><a href="brand/stills/load-lakeside-1920.webp"><img src="brand/stills/load-lakeside-1280.webp" alt="Lakeside Marina's docks and masts in the evening, the old pilings in the water and Mount Tallac across the lake" width="100%"></a><br><sub>Lakeside Marina, Mount Tallac beyond.</sub></td>
+</tr>
+<tr>
+<td><a href="brand/stills/load-zephyr-1920.webp"><img src="brand/stills/load-zephyr-1280.webp" alt="Zephyr Cove in the evening: the paddle-wheeler at her pier, sailboats on their buoys and the long beach under tall pines" width="100%"></a><br><sub>The paddle-wheeler at Zephyr Cove.</sub></td>
+<td><a href="brand/stills/load-sandharbor-1920.webp"><img src="brand/stills/load-sandharbor-1280.webp" alt="Sand Harbor from above: Sand Point's pines and granite boulders, the turquoise shelf and a sailboat over the deep blue" width="100%"></a><br><sub>Sand Point and the turquoise shelf.</sub></td>
+</tr>
+<tr>
+<td><a href="brand/stills/load-tahoecity-1920.webp"><img src="brand/stills/load-tahoecity-1280.webp" alt="A sailboat off Tahoe City, the evening sun on the water and the waterfront under the pines" width="100%"></a><br><sub>Evening sun off Tahoe City.</sub></td>
+<td></td>
+</tr>
+</table>
+
 ## Run
 
 You need Node.js 24 or newer, Python 3 (`python3`, for a few checks in `npm test`) and a browser with WebGPU.
