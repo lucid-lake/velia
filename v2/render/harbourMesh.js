@@ -455,32 +455,11 @@ function car(S, x, y, z, yaw, code) {
   }
   for (const u of [-1.35, 1.35]) for (const sd of [-1, 1]) { const c = W(u, 0, sd * (hw - 0.05)); box(S, c[0], c[2], y, y + 0.64, f, 0.32, 0.12, { top: PART.tyre, side: PART.tyre }); }
 }
-// an umbrella and a picnic table under it on the patio
-function patioSet(S, x, y, z, e, code) {
+// a picnic table and its benches on the patio (no umbrellas: none is recorded at the real grill)
+function patioSet(S, x, y, z, e) {
   box(S, x, z, y + 0.7, y + 0.76, e, 0.9, 0.4, { top: PART.timber, side: PART.timber });
   for (const s of [-1, 1]) box(S, x - e[1] * 0.65 * s, z + e[0] * 0.65 * s, y + 0.42, y + 0.46, e, 0.9, 0.14, { top: PART.timber, side: PART.timber });
   for (const s of [-0.7, 0.7]) box(S, x + e[0] * s, z + e[1] * s, y, y + 0.7, e, 0.05, 0.3, { top: null, side: PART.timber });
-  cyl(S, x, z, [y, y + 2.4], 0.02, 6, PART.trim);   // the pole (a dark finish)
-  // a market umbrella: eight ribs, the canvas taut between them (each panel its own facet, the rib a ridge), a scalloped valance
-  // round the rim, the underside seen from below (its own faces), a finial; the cloth: sun-faded canvas (code: its colour)
-  const R = 1.25, top = y + 2.55, rim = y + 2.2, n8 = 8;
-  const rib = [], mid = [];
-  for (let i = 0; i <= n8; i++) { const a = (i / n8) * Math.PI * 2; rib.push([x + Math.cos(a) * R, rim, z + Math.sin(a) * R]); const b = a + Math.PI / n8; mid.push([x + Math.cos(b) * R * 0.94, rim + 0.04, z + Math.sin(b) * R * 0.94]); }
-  for (let i = 0; i < n8; i++) {
-    const A = rib[i], B = mid[i], C = rib[i + 1];
-    for (const [p, q] of [[A, B], [B, C]]) {
-      const nn = norm3(cross(sub(q, [x, top, z]), sub(p, [x, top, z]))), up = nn[1] < 0 ? nn.map((v) => -v) : nn;
-      const k = [S.vert([x, top, z], up, PART.canopy, 1, code, 0, 0), S.vert(p, up, PART.canopy, 1, code, p[0] - x, p[2] - z), S.vert(q, up, PART.canopy, 1, code, q[0] - x, q[2] - z)];
-      S.tri(k[0], k[1], k[2], up);
-      const dn = up.map((v) => -v), kd = [S.vert([x, top - 0.02, z], dn, PART.canopy, 0.55, code, 0, 0), S.vert([p[0], p[1] - 0.01, p[2]], dn, PART.canopy, 0.7, code, 0, 0), S.vert([q[0], q[1] - 0.01, q[2]], dn, PART.canopy, 0.7, code, 0, 0)];
-      S.tri(kd[0], kd[1], kd[2], dn);
-      // the valance: a 13 cm flap hanging from the rim, both faces
-      const out = norm3([(p[0] + q[0]) / 2 - x, 0, (p[2] + q[2]) / 2 - z]);
-      S.quad([[p[0], p[1] - 0.13, p[2]], [q[0], q[1] - 0.13, q[2]], q, p], out, PART.canopy, [[0, 0], [1, 0], [1, 1], [0, 1]], [0.8, 0.8, 1, 1], code);
-      S.quad([p, q, [q[0], q[1] - 0.13, q[2]], [p[0], p[1] - 0.13, p[2]]], out.map((v) => -v), PART.canopy, [[0, 1], [1, 1], [1, 0], [0, 0]], [0.6, 0.6, 0.6, 0.6], code);
-    }
-  }
-  box(S, x, z, top - 0.02, top + 0.1, [1, 0], 0.03, 0.03, { top: PART.trim, side: PART.trim });   // the finial
 }
 // a marine fuel dispenser on the dock: a cast plinth, the enamelled cabinet (code 0: chalked off-white, its panel seams, a faded
 // maroon band, grime and rust at the foot), the head over it (code 1: a dark bezel) with a display window either side (the lamp
@@ -525,7 +504,7 @@ function shoreBuildings(S, sh, T, counts, later = []) {
     if (b.kind === 'pavilion') {
       // the beach grill's pavilion (NAIP's dark hip roof): one storey of board-and-batten on a stone base under a steep hip roof
       // (8/12, eaves 1.0 m all round), a stone chimney at the land end; its lake end (−e, toward the basin) a wall of glass doors
-      // opening onto a timber patio with tables and umbrellas, railed on its three open sides
+      // opening onto a timber patio with tables, railed on its three open sides
       const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, hip: true, pitch: 8 / 12, ohE: 1.0, chimney: { side: 1, v: -2.5 }, win: { front: 3.4, back: 3.0 }, bigEnd: { side: -1, n: 5 }, door: { u: b.w * 0.22, w: 1.8, h: 2.3, side: 1 } });
       const dep = 6.5, hw = b.w / 2, hd = b.d / 2 - 0.5, yP = b.y - 0.05;
       const c = H.P(-hw - dep / 2, 0, 0);
@@ -535,7 +514,7 @@ function shoreBuildings(S, sh, T, counts, later = []) {
       railingTimber(S, [r0[0], r0[2]], [r1[0], r1[2]], yP, full);
       railingTimber(S, [r1[0], r1[2]], [r2[0], r2[2]], yP, full);
       railingTimber(S, [r2[0], r2[2]], [r3[0], r3[2]], yP, full);
-      if (full) for (const [du, dv, code] of [[-2.0, -3.6, 2], [-2.2, 0.2, 3], [-2.0, 4.0, 4], [-4.9, -1.8, 5], [-4.9, 2.2, 2]]) { const p = H.P(-hw + du, 0, dv); patioSet(S, p[0], yP, p[2], e, code); }
+      if (full) for (const [du, dv] of [[-2.0, -3.6], [-2.2, 0.2], [-2.0, 4.0], [-4.9, -1.8], [-4.9, 2.2]]) { const p = H.P(-hw + du, 0, dv); patioSet(S, p[0], yP, p[2], e); }
       dress(S, b, T);
       counts.buildings++;
     } else if (b.kind === 'restrooms') {
@@ -568,7 +547,7 @@ function shoreBuildings(S, sh, T, counts, later = []) {
       dress(S, b, T);
       counts.buildings++;
     } else if (b.kind === 'grill') {
-      // the Beach Patio and Grill: an order window in a small timber hut, its patio deck on the sand with tables and umbrellas
+      // the Beach Patio and Grill: an order window in a small timber hut, its patio deck on the sand with tables
       const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.75, ohE: 0.6, ohR: 0.4, win: { back: 2.0 }, door: { u: 1.6, w: 0.9, h: 2.1, side: 1 } });
       { // the order window: a wide opening with a hinged awning propped over it and a counter under it
         const w0 = -1.6, w1 = 0.8, sg = -1, c = H.P((w0 + w1) / 2, 0, sg * (b.d / 2 + 0.15));
@@ -581,7 +560,7 @@ function shoreBuildings(S, sh, T, counts, later = []) {
       const yP = b.base + 0.5;
       box(S, c[0], c[2], b.base - 0.2, yP, e, 6, 3.8, { top: PART.terrace, side: PART.timber });
       { const st = H.P(0, 0, -(b.d / 2 + 4.5 + 3.8 + 0.25)); box(S, st[0], st[2], b.base - 0.2, yP - 0.2, e, 2.0, 0.3, { top: PART.terrace, side: PART.timber }); }
-      if (T.cleatsPerFinger >= 4) for (const [du, dv, code] of [[-3.8, -1.6, 2], [0, -1.6, 3], [3.8, -1.6, 4], [-1.9, 1.5, 5], [1.9, 1.5, 2]]) { const p = H.P(du, 0, -(b.d / 2 + 4.5) + dv); patioSet(S, p[0], yP, p[2], e, code); }
+      if (T.cleatsPerFinger >= 4) for (const [du, dv] of [[-3.8, -1.6], [0, -1.6], [3.8, -1.6], [-1.9, 1.5], [1.9, 1.5]]) { const p = H.P(du, 0, -(b.d / 2 + 4.5) + dv); patioSet(S, p[0], yP, p[2], e); }
       dress(S, b, T);
       counts.buildings++;
     } else { house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 0, pitch: 0.6, ohE: 0.35, ohR: 0.25, door: { u: 0, w: 1.0, h: 2.0, side: 1 } }); dress(S, b, T); }

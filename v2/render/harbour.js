@@ -241,7 +241,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.rough = 0.72; m.metal = 0.1; m.spec = 0.55;
       }
     }
-    case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band), the patio's umbrellas (2 to 5: their cloth)
+    case ${P.canopy}u: {   // the fuel canopy (code 1: its navy band)
       m.a = hexLin(0xaeaaa0u) * (0.9 + 0.1 * nz(p.xz * 2.0)); m.rough = 0.6;
       if (code == 1u && (*n).y < 0.5) {   // the canopy's fascia: a sun-faded navy panel, chalky, grime runs from its top edge
         // (2026-12-02: the navy still read blue-grey in the sun) a dark umber band, its paint faded in broad patches, rust weeping
@@ -253,13 +253,6 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         m.a = mix(m.a, hexLin(0x4a2a18u), weep * 0.55);
         m.a = mix(m.a, m.a * 0.6, smoothstep(0.5, 0.85, nz(fu * vec2f(4.0, 1.5))) * 0.5);
         m.rough = 0.8; m.spec = 0.4;
-      }
-      if (code >= 2u) {   // the patio umbrellas' canvas: sun-faded acrylic, paler on top than under, the weave, grime along the rim
-        var cloth = hexLin(0x2c3a4bu); if (code == 3u) { cloth = hexLin(0xbcb093u); } else if (code == 4u) { cloth = hexLin(0x86402fu); } else if (code == 5u) { cloth = hexLin(0x3c574au); }
-        let topside = smoothstep(-0.2, 0.3, (*n).y);
-        cloth = mix(cloth, desat(cloth, 0.45) * 1.15 + vec3f(0.01), topside * 0.4);
-        m.a = cloth * (0.9 + 0.12 * nz(p.xz * 2.5)) * (1.0 - 0.06 * seam(p.x * 3.0 + p.z * 3.0, 0.05, 0.02));
-        m.rough = 0.92; m.spec = 0.25;
       }
     }
     case ${P.car}u: {   // a car's paint (code: eight common colours), dark glass over the waist line, a dark sill
@@ -400,23 +393,31 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       m.a *= 1.0 - 0.25 * smoothstep(0.78, 0.95, nz(uv * 22.0 + vec2f(p.y * 9.0)));   // chips and pits
       m.a = mix(m.a, m.a * 0.55, wet); m.rough = 0.9;
     }
-    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (code 1: in the geometry; else turned in the normal), the coating worn
-                          // through to rust in runs down from the cap and along the interlocks, the lake's pale ring above the water,
-                          // the wet band and a thin film of algae at the line, silted under the water
+    case ${P.sheet}u: {   // steel sheet piles: the pans every 0.6 m (code 1: in the geometry; else turned in the normal). Decades of weather
+                          // seen from the water: the coating gone to an even brown-grey, rusted through in broad patches metres long (one
+                          // weathering field along the wall, never a colour per pan), an orange rust band in the splash zone, fine runs
+                          // from the cap and the interlocks only where a pixel resolves them; the lake's pale ring above the water, the
+                          // wet band and a thin film of algae at the line, silted under the water
       let u = uv.x / 0.6; let f = fract(u) * 2.0 - 1.0; let fw = fwidth(u);
       if (code == 0u) {
         let bend = sign(f) * smoothstep(0.55, 0.85, abs(f)) * 0.5 * (1.0 - smoothstep(0.2, 0.5, fw));
         *n = normalize(*n + bend * normalize(cross(vec3f(0.0, 1.0, 0.0), *n)));
       }
+      let fine = 1.0 - smoothstep(0.15, 0.45, fwidth(uv.x * 3.0));   // the runs and interlocks resolved (fades out from across the basin)
       let top = 1.0 - smoothstep(0.0, 1.0, (0.85 - p.y) / 1.0);   // near the cap (the cap's foot at about 0.85 m over the lake)
-      m.a = hexLin(0x2f3334u) * (0.8 + 0.3 * nz(vec2f(uv.x * 1.5, p.y * 0.4)));   // the dark coating, uneven
-      // rust: narrow runs hanging from the cap and the interlocks (the pans' corners), longer in some columns, bleeding orange-brown
-      let col = floor(uv.x * 9.0); let runL = 0.3 + 1.2 * hh(vec2f(col, 2.0));
-      let inter = 1.0 - smoothstep(0.0, 0.25, min(fract(u), 1.0 - fract(u)) * 2.0);   // at the interlocks
-      let run = smoothstep(0.5, 0.85, nz(vec2f(uv.x * 9.0, p.y * 0.35 + hh(vec2f(col, 4.0)) * 9.0))) * (1.0 - smoothstep(0.0, runL, 0.85 - p.y));
-      let rust = clamp(max(run, inter * 0.25 * nz(vec2f(uv.x * 2.0, p.y * 1.3))) + top * 0.35 * nz(vec2f(uv.x * 6.0, p.y * 3.0)), 0.0, 1.0);
-      let rustC = mix(hexLin(0x5a2e17u), hexLin(0x8a4a22u), nz(vec2f(uv.x * 8.0, p.y * 2.0)));
-      m.a = mix(m.a, rustC, rust * 0.85);
+      // the weathered coating: a brown-grey, mottled over metres along the wall and a little up it
+      let mott = nz(vec2f(uv.x * 0.22, p.y * 0.6)) * 0.65 + nz(vec2f(uv.x * 0.9, p.y * 1.4 + 2.0)) * 0.35;
+      m.a = mix(hexLin(0x2c2a28u), hexLin(0x3e352eu), smoothstep(0.25, 0.8, mott)) * (0.9 + 0.12 * nz(vec2f(uv.x * 2.3, p.y * 3.0)));
+      // rust through the coating: broad patches (5-15 m along), deepest in the splash zone, a dull iron oxide, not a bright orange
+      let patchR = smoothstep(0.45, 0.8, nz(vec2f(uv.x * 0.11 + 3.0, p.y * 0.35)) * 0.7 + nz(vec2f(uv.x * 0.5, p.y * 0.9)) * 0.3);
+      let splash = smoothstep(-0.1, 0.15, p.y) * (1.0 - smoothstep(0.45, 0.9 + 0.2 * nz(vec2f(uv.x * 0.3, 7.0)), p.y));
+      // the fine runs: thin streaks hanging from the cap, each its own length, faint; the interlocks' crevices hold a little more
+      let col = floor(uv.x * 9.0); let runL = 0.3 + 1.0 * hh(vec2f(col, 2.0));
+      let inter = 1.0 - smoothstep(0.0, 0.25, min(fract(u), 1.0 - fract(u)) * 2.0);
+      let run = smoothstep(0.6, 0.9, nz(vec2f(uv.x * 9.0, p.y * 0.35 + hh(vec2f(col, 4.0)) * 9.0))) * (1.0 - smoothstep(0.0, runL, 0.85 - p.y));
+      let rust = clamp(patchR * 0.45 + splash * 0.3 + (run * 0.3 + inter * 0.1) * fine + top * 0.1, 0.0, 1.0);
+      let rustC = mix(hexLin(0x44301fu), hexLin(0x5e3b24u), nz(vec2f(uv.x * 1.7, p.y * 2.0)));
+      m.a = mix(m.a, rustC, rust * 0.6);
       // the lake's ring: a pale band of dried silt and lime the falling lake leaves, 0.25 to 0.8 m over the water, streaked
       let ring = smoothstep(0.18, 0.26, p.y) * (1.0 - smoothstep(0.34, 0.46 + 0.1 * nz(vec2f(uv.x * 0.8, 1.0)), p.y));
       m.a = mix(m.a, hexLin(0x9a9584u) * (0.8 + 0.3 * nz(vec2f(uv.x * 2.5, p.y * 6.0))), ring * 0.4 * (0.5 + 0.5 * nz(vec2f(uv.x * 0.6, 3.0))));
