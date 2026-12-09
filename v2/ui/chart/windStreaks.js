@@ -22,6 +22,7 @@ export const STREAK = Object.freeze({
   nx: 32, nz: 20,                     // the wind grid's samples over the view (640)
   sliceMs: 0.5, refreshS: 0.5,        // the grid is sampled in slices of at most sliceMs (a frame's share), looked at every refreshS (2 Hz)
   movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s)
+  leaveFrac: 0.5,                     // a fill in flight is dropped when the view has zoomed, or moved this share of its shorter side
   lifeS: Object.freeze([2, 4]), fadeS: 0.4,
   kn: Object.freeze([6, 30]),         // the knots the look runs over: below the first it is faint and slow, above the last it is full
   pxS: Object.freeze([10, 70]), pxSMin: 4,   // drift (px/s) at 6 and at 30 kn; below 6 kn it falls in step with the knots down to pxSMin
@@ -219,6 +220,12 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     if (!g || v.mpp !== g.v.mpp || v.w !== g.v.w || v.h !== g.v.h || Math.hypot(v.cx - g.v.cx, v.cz - g.v.cz) / v.mpp >= STREAK.movePx) return true;
     return probes(g.v).some((w, i) => { const o = g.wind[i]; return !w !== !o || (w && Math.hypot(w[0] - o[0], w[1] - o[1]) >= STREAK.windMs); });
   };
+  // a fill in flight is for the view it began on. One the map has left (a zoom, a resize, or leaveFrac of the view away: the whole lake's
+  // fill when the chart opens on the boat) is dropped for the view shown, so no slice samples water that is not on the map
+  const left = (v) => {
+    const g = lastGrid?.v;
+    return !g || v.mpp !== g.mpp || v.w !== g.w || v.h !== g.h || Math.hypot(v.cx - g.cx, v.cz - g.cz) / v.mpp >= STREAK.leaveFrac * Math.min(v.w, v.h);
+  };
   const want = () => !!cv && !!windAt && !!ready() && !!on() && !!open();
   function fit(v) {
     const d = Math.min(2, dpr()), w = Math.round(v.w * d), hh = Math.round(v.h * d), key = `${w}x${hh}`;
@@ -259,9 +266,11 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     next = Math.max(next + 1000 / loopHz(grid.meanSpeed()), t);
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 30; last = t;
     sinceRefresh += dt;
-    if (!grid.refreshing && (!grid.ready || sinceRefresh >= STREAK.refreshS)) {   // the grid sleeps while the view and the wind are still
+    // the grid sleeps while the view and the wind are still; a fill in flight goes on unless the map has left the view it is for
+    const due = sinceRefresh >= STREAK.refreshS;
+    if (grid.refreshing ? due && left(v) : !grid.ready || due) {
       sinceRefresh = 0;
-      if (!grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: probes(v) }; grid.refresh(v); } else st.sleeps++;
+      if (grid.refreshing || !grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: probes(v) }; grid.refresh(v); } else st.sleeps++;
     }
     const g0 = now(); if (grid.step(STREAK.sliceMs)) push(gridMs, now() - g0);
     if (grid.usable) {

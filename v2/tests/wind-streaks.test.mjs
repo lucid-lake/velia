@@ -202,6 +202,32 @@ test('reduced motion: the still field is sampled in slices over frames, never 64
   assert.equal(calls, 640); assert.equal(o.stats().stills, 2, 'refreshed at once after the pan, not after a second');
 });
 
+test('a fill in flight is dropped when the map leaves its view: the samples go to the view shown, a small drift keeps the fill', () => {
+  let t = 0; const at = [];
+  const q = []; const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  const LAKE = { cx: 5000, cz: -15000, mpp: 56, w: 1280, h: 720 }, BOAT = { cx: 400, cz: -400, mpp: 3.2, w: 1280, h: 720 };
+  let view = { ...LAKE };
+  const inView = (p, v) => Math.abs(p[0] - v.cx) <= (v.w / 2) * v.mpp && Math.abs(p[1] - v.cz) <= (v.h / 2) * v.mpp;
+  const windAt = (x, z) => { at.push([x, z]); t += 8; return { vx: 4, vz: 1, speed: 4.1 }; };   // each sample as slow as a cold tile
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...view }), windAt,
+    on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  const frames = (n) => { for (let i = 0; i < n && q.length; i++) { t += 33; q.shift()(); } };
+  o.sync(); frames(40);
+  assert.ok(o.grid.refreshing && o.grid.filled < 100, `the whole lake's fill is in flight (${o.grid.filled} nodes)`);
+  // the boat's drift across the same view: the fill goes on from where it was
+  const n0 = o.grid.filled; view = { ...LAKE, cx: LAKE.cx + 30 * LAKE.mpp }; frames(40);
+  assert.ok(o.grid.filled > n0 + 20, `a 30 px drift keeps the fill (${n0} → ${o.grid.filled} nodes)`);
+  // the chart opens on the boat: within the next look (refreshS) every sample is in the boat's view
+  view = { ...BOAT }; frames(Math.ceil(STREAK.refreshS * 1000 / 33) + 1); at.length = 0; frames(60);
+  const grid = at.filter((p) => !(p[0] === BOAT.cx && p[1] === BOAT.cz));   // the three probes of a look are the view's centre and corners
+  assert.ok(grid.length > 30 && grid.every((p) => inView(p, BOAT)), `${grid.length} samples, all in the view shown`);
+  frames(2000);
+  assert.ok(o.grid.ready && !o.grid.refreshing, 'the boat\'s view fills whole');
+  assert.ok(at.every((p) => inView(p, BOAT)), 'nothing sampled on the lake the map has left');
+  o.destroy();
+});
+
 test('the streaks keep clear of the drawn names, soundings and arrows (their boxes are cleared)', () => {
   const cleared = [];
   const ctx = new Proxy({}, { get: (t, k) => (k === 'clearRect' ? (...a) => cleared.push(a) : () => {}), set: () => true });
