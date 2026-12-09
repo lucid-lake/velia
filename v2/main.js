@@ -469,7 +469,7 @@ async function boot() {
   const exhaustFx = flags.boat !== false ? inGroup('boatfx', () => createExhaustFx({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat })) : null;
   const shoreMirror = createShoreMirrorTarget(device);   // #41c: the shore's mirror (the towns fill it in the aerial pass; the water reads it)
   // #56 M3: the shore field (render/shore.js): its buffer and the spray's pipeline now, the baked field after the first frame
-  const shore = inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, file: shoreFile(levelKey), cap: shoreCap(levelKey) }));
+  const shore = !feature('shoreField').on ? null : inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, file: shoreFile(levelKey), cap: shoreCap(levelKey) }));
   let shoreLoad = null;
   const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn });   //: the variation layer and the persistent foam   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
@@ -497,9 +497,9 @@ async function boot() {
   if (rocks) { let cp = false; graph.onBeforeSubmit((enc) => { cp = rocksOn() && rocks.copyCount(enc); }); graph.onAfterSubmit(() => { if (cp) rocks.afterSubmit(cp); }); }   // the boulders receive the shadow and do not cast (a 1 m rock in a 2.4 m texel map shadowed itself)
   terrain.setLook({ fine: LEVELS[Q.level].bedFine });   // the phone pass: L2 takes v1's phone path in the shallows
   terrain.attach({ slope: water.slope.createView({ dimension: '2d-array' }), shadow: tshadow.view, sShadow: tshadow.sampler, shadowU: tshadow.buffer, photo: ground.photoView, detail: ground.detailView });
-  // ultra M2: the sun's caustics on the bed (render/caustics.js: Ultra-Water's splat of the 12 m cascade), their own pass
-  // after the water's sim; the bed reads their texture
-  const caustics = createCaustics({ device, reg, slope: water.slope, onView: (v) => { terrain.attach({ caustic: v }); rocks?.attachCaustic(v); } });
+  // ultra M2: the caustics on the bed (render/caustics.js), a pass after the water's sim; none on a phone (the bed's flat light)
+  if (!feature('caustics').on) terrain.setLook({ caustics: 0 });
+  const caustics = !feature('caustics').on ? null : createCaustics({ device, reg, slope: water.slope, onView: (v) => { terrain.attach({ caustic: v }); rocks?.attachCaustic(v); } });
   hook.caustics = caustics;
   hook.setCaustics = (on) => { caustics?.setLook({ on: !!on }); terrain.setLook({ caustics: on ? 1 : 0 }); };   // the in-page A/B (tools/v2-caustics.mjs ab): the splat and the bed's tap off and on
   const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)

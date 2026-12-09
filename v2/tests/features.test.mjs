@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'pro', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
+const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
@@ -238,15 +238,15 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
 // the phone is a demo, the iPad gets the cockpit (owner, 2026-12-08: "the phone probably should set quality as battery by default";
 // the iPad: "And also change the default quality to battery")
 const WANT_D = {
-  //                qualityDefault batteryLadder pixelRaise forestThin extraModes
-  ipadTrackpad:    ['low',  'held',    'on', 'off', 'on'],
-  touchLaptop:     ['auto', 'held',    'off', 'off', 'on'],
-  smallDesktop:    ['auto', 'held',    'off', 'off', 'on'],
-  iphoneTurned:    ['low',  'ceiling', 'off', 'on', 'off'],
-  androidSideways: ['low',  'ceiling', 'off', 'on', 'off'],
-  desktop:         ['auto', 'held',    'off', 'off', 'on'],
+  //                qualityDefault batteryLadder pixelRaise forestThin extraModes pro caustics shoreField
+  ipadTrackpad:    ['low',  'held',    'on', 'off', 'on', 'on', 'on', 'on'],
+  touchLaptop:     ['auto', 'held',    'off', 'off', 'on', 'on', 'on', 'on'],
+  smallDesktop:    ['auto', 'held',    'off', 'off', 'on', 'on', 'on', 'on'],
+  iphoneTurned:    ['low',  'ceiling', 'off', 'on', 'off', 'off', 'off', 'off'],
+  androidSideways: ['low',  'ceiling', 'off', 'on', 'off', 'off', 'off', 'off'],
+  desktop:         ['auto', 'held',    'off', 'off', 'on', 'on', 'on', 'on'],
 };
-const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise', 'forestThin', 'extraModes'];
+const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise', 'forestThin', 'extraModes', 'pro', 'caustics', 'shoreField'];
 test('the six devices: the phone demo and the iPad (Battery by default on a phone and a tablet, a ceiling on a phone, no pixel raise on a phone)', () => {
   for (const [dev, want] of Object.entries(WANT_D)) {
     const { f } = make(dev, LEVEL[dev]);

@@ -408,6 +408,14 @@ export const POLICIES = Object.freeze({
   gennakerCloth: { fixed: true, axes: 'form, gpu', aliases: '?gennaker=1 (a capture: full)',
     why: 'the gennaker\'s cloth grid: full (28 x 48, 2,688 triangles) on a desktop or a tablet at L0-L1 and in a capture; lite (14 x 24, 672 triangles: the same shape, a quarter of the refill) on a phone or at L2-L3. Every device flies it',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
+  // two water passes a phone pays for and does not show: at its Battery level neither changes more than 600 of the frame's 3 M
+  // pixels at the starts; the caustics cost 0.07-0.08 ms of GPU work, the shore 0.04-0.05 ms
+  caustics: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the sun\'s caustics on the bed (render/caustics.js: their splat pass and texture) on a desktop or a tablet; none on a phone (the bed keeps flat light)',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
+  shoreField: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the shore field (render/shore.js: the breakers, the swash and the wet sand on the water, the spray, its baked file) on a desktop or a tablet; none on a phone',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   shoreSpray: { fixed: false, axes: 'gpu', aliases: '?levers=lite (main.js pins it)',
     why: 'the shore\'s lite train (one train, no lean, lace or spray) at L2-L3',
     tier: (p) => (p.gpu != null && p.gpu >= 2 ? 'lite' : 'full') },
