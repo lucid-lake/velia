@@ -171,6 +171,7 @@ try {
     const lv = await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-l]')].find((x) => x.classList.contains('on'))?.dataset.l);
     check(lv === '1', `Wind: Light sets the level (lit row ${lv}, was ${lv0})`);
     check(await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-w]')].find((x) => x.classList.contains('on'))?.dataset.w) === 'clear', 'Weather: Clear is the lit row at start');
+    await page.waitForTimeout(600);   // the round buttons fade their fill over .25 s
     {   // the chosen state is cream with a navy icon on the navy sheet, never amber (the home plate keeps its amber)
       const st = await page.evaluate(() => { const q = (s) => document.querySelector('.lk-cond:not([hidden]) ' + s), c = (e, k) => e && getComputedStyle(e)[k];
         const rb = q('button.rb[role=radio][aria-checked=true]'), mk = q('.mk[aria-checked=true]');

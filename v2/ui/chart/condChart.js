@@ -1,6 +1,7 @@
 // The conditions drawn the chart's way: one drawing for the two surfaces that set them, the in-game Conditions sheet (v2/ui/topBar.js)
 // and the home card's conditions plate (panelPlates.js). Two papers by token: sand with navy ink (the home plate),
-// navy with cream ink (the in-game sheet; --cc-ink, --cc-paper). Hairlines, the layer icons' hand, the state colour (amber on the sand plate, cream on navy: --cc-state) only for what is chosen. Three strips, sky → water:
+// navy with cream ink (the in-game sheet; --cc-ink, --cc-paper). Hairlines, the layer icons' hand,
+// the state colour (amber on the sand plate, cream on navy: --cc-state) only for what is chosen. Three strips, sky → water:
 //   time      an engraved sun arc over a 0–24 h horizon: hour ticks, the figures 00 06 12 18 24, the sun now on its arc, and the four
 //             picks (Dawn · Midday · Golden · Night) as marks on the horizon at their hours, each a radio with its name in small caps
 //             under it; the in-game sheet adds the fireworks' starburst at the show's hour and the moon pair at the night end
