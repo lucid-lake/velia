@@ -790,9 +790,21 @@ looking forward over the cabin top so the sail towers and the crew and the wake 
 0.12 s, no shake), takes the leeward side from the true wind and, once the wind is 12° across after a tack or gybe, swings round
 her transom to the new quarter in 1.6 s; never under 0.6 m over her heave. Its lens is a mild fisheye in the composite (k 0.13: the
 corners stay, the middle 13 % larger), none under the binoculars. A move into or out of Action is 1.1 s, eased from the pose on
-screen; Action counts as no helm view (the cockpit stays as on Chase). The crew's on-board cut is 4 m under it (10 m otherwise:
+screen (a capture or a test with the dip off; the player's pick dips, below); Action counts as no helm view (the cockpit stays as on Chase). The crew's on-board cut is 4 m under it (10 m otherwise:
 `render/boat/crew.js CREW_NEAR`); knocked down past 45° it cuts to Chase, as Helm does; the drag looks round (60°, back after 3 s).
 Tests: `v2/tests/action-cam.test.mjs`, `v2/tests/pages/topBar.page.mjs`.
+
+**The pick's dip cut** (`ui/camDip.js`; `ui/views.js` setDip, `ui/m4.js`, `cruise/index.js` pick). On a live page the player's pick
+of camera (the bar's menu, C, Cruise's pad) never flies the eye: the 3D view fades to dark over 0.15 s on the sunrise veil's twin layer (z 9:
+over the canvas, under the bar and the HUD at 10; its own element, so a dip never cuts short a sunrise or birthplace fade), the camera cuts to the new camera's settled pose on the fully dark frame (the
+helm and pulpit cameras reset, the speed camera set to its amount: `B.settleCam`), and the view fades back in over 0.25 s. The
+pick shows on the bar at once (`views.view`); `views.shown` is the camera on screen. Rapid picks retarget (the newest wins; a pick
+back fades in with no cut; a pick during the fade in dips again from the darkness on screen). Reduce Motion: a plain cut. The
+frame does nothing when no dip runs (the veil is written only on a change). Not dipped, on purpose: the knockdown's cut to Chase
+(already a cut), the Sail ⇄ Cruise hand-over's ease, Auto's own moves and the director's cuts, the start's opening shots, Tessie's
+glide and veil, the birthplace and time-pick veils, the anchor's arrival, the marina and dock looks, the speed camera, the trim
+nudge, the drag and the wheel. A capture (`?headless`, `?view=`) never picks, so it never dips. Tests: `v2/tests/cam-dip.test.mjs`,
+`v2/tests/pages/camDip.page.mjs`.
 
 ## Cruise's five cameras and Photo on the bar (cruise/cameras.js, cruise/voyage.js, ui/topBar.js)
 

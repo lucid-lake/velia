@@ -12,10 +12,15 @@
 //   The Helm view holds the horizon, always (no setting): the view keeps 20 % of the hull's slow pitch and 15 % of its slow heel
 //   (2.5 s low-pass), the eye's wave bob out to ± 0.15 m; the cockpit heels and pitches in the frame. The OS's Reduce Motion holds
 //   HORIZON_REDUCED (steadier still). V.helmCam.horizon → the numbers in force. Action is fixed to her port stern pulpit: her heel, pitch and heave exactly.
+//   The dip (V.setDip(true): a live page with a veil; ./camDip.js): the player's pick never flies the eye. set() fades the view
+//   to dark, cuts to the new camera's settled pose on the dark frame (onCut(fn) hears it, so the page settles its own eases),
+//   and fades back in. V.view is the pick at once (the menu, the status line); V.shown the camera on screen; V.dark the veil's
+//   opacity. Reduce Motion: a plain cut. Off (a capture, the unit tests): set() is the eased move above.
 import { ViewBlend, blendPose, ease } from '../../src/boat/viewBlend.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
 import { HORIZON, HORIZON_REDUCED, HelmHorizonCamera, reducedNow } from '../sim/steadyCamera.js';
 import { createActionCam } from '../sim/actionCam.js';
+import { createCamDip } from './camDip.js';
 
 export const VIEWS = Object.freeze(['follow', 'helm', 'action']);
 // the player's words for them (the top bar's camera menu, the status line, the keys)
@@ -42,17 +47,38 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
   const blend = new ViewBlend(view === 'helm' ? 'helm' : 'follow');
   // Action's layer: ak 0 (the pair under it) … 1 (the pulpit camera), dir its move
   let ak = view === 'action' ? 1 : 0, adir = 0;
-  let followPose = null, lastBoat = null, onSet = null;
+  let followPose = null, lastBoat = null, onSet = null, onCut = null, dipOn = false;
+  // a cut to v at its settled pose: the helm camera's filters and the pulpit camera start from this frame's boat, no ease after
+  const settle = (v) => {
+    if (v === 'helm') helmCam.reset();
+    if (v === 'action') actionCam.reset();
+    V.cut(v, { keepDip: true });
+    onCut?.(v);
+  };
+  const dip = createCamDip({ apply: settle, reduced });
   const V = {
     helmCam, actionCam, blend,
-    get view() { return view; },
+    get view() { return dip.want ?? view; },
+    get shown() { return view; },
+    get dark() { return dip.dark; },
+    get dipping() { return dip.active; },
+    setDip(on) { dipOn = !!on; if (!dipOn) dip.reset(); return V; },
+    dropDip() { dip.reset(); },   // another camera has the screen (Cruise): the pick stays as it is on screen
+    onCut(fn) { onCut = fn; },
     get k() { return blend.k * (1 - ease(ak)); },
     get actionK() { return ease(ak); },
     get moving() { return (blend.k > 0 && blend.k < 1) || adir !== 0; },
     onChange(fn) { onSet = fn; },
     // deck.setView: a move from the camera's place now, slower when the chase had orbited away from astern
-    set(v) {
-      if (!VIEWS.includes(v) || v === view) return view;
+    // { dip: false }: the eased move even when the dip is on (Cruise's hand-over carries its own ease)
+    set(v, { dip: dipIt = true } = {}) {
+      if (!VIEWS.includes(v)) return V.view;
+      if (dipOn && dipIt) {
+        const was = V.view, r = dip.request(v, view);
+        if (V.view !== was) onSet?.(V.view);
+        return r === 'same' ? view : V.view;
+      }
+      if (v === view) return view;
       const was = view;
       view = v;
       if (v === 'action') { if (ak === 0) actionCam.reset(); adir = 1; }
@@ -68,11 +94,12 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
       return view;
     },
     // C: the next camera, Chase → Helm → Action → Chase
-    next() { return V.set(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]); },
+    next() { return V.set(VIEWS[(VIEWS.indexOf(V.view) + 1) % VIEWS.length]); },
     toggle() { return V.next(1); },
     // a cut, no move (K2: knocked down past 45° the Helm and Action views cut to Chase: a 90° horizon makes people sick)
-    cut(v) {
+    cut(v, { keepDip = false } = {}) {
       if (!VIEWS.includes(v)) return view;
+      if (!keepDip) dip.cancel();   // a cut of its own (the knockdown) wins over a pick still fading out
       const was = view; view = v;
       if (v === 'action') { ak = 1; adir = 0; } else { ak = 0; adir = 0; blend.jump(v); }
       if (was !== v) onSet?.(view);
@@ -83,6 +110,7 @@ export function createViews({ vessel, view: start = 'follow', followYaw = () => 
     // Action's layer over it
     pose(dt, follow, boat, { look = null, zoom = 1, twa = null } = {}) {
       followPose = follow; lastBoat = boat;
+      if (dip.active) dip.step(dt, view);   // before the pose: the dark frame is the cut's frame
       helmCam.horizon = reduced() ? HORIZON_REDUCED : HORIZON;   // read live: the filters keep their state, so the switch never pops
       const helmP = view === 'helm' || blend.k > 0 ? helmCam.update(dt, boat, { look: view === 'helm' ? look : null, zoom: view === 'helm' ? zoom : 1 }) : null;
       blend.step(dt);

@@ -60,6 +60,7 @@ import { createTrimPanel, STEP as TP_STEP } from '../../src/stations/sloop/trimP
 import { LEVEL_BLOW } from '../../src/sim/wind.js';
 import { createStation } from './station.js';
 import { createViews, VIEWS, VIEW_WORDS, ACTION_ICON } from './views.js';
+import { createVeilPaint } from './camDip.js';   // the camera pick's dip on the sunrise veil's twin layer
 import { keyAction } from './keys.js';
 import { barCap } from './keyMap.js';   // the top bar's "(K)": only keys Sail binds
 import { createTheme } from '../../src/ui/theme.js';   // M5e: the instruments' night palette after sunset (auto: −1° / +1° hysteresis)
@@ -708,6 +709,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     say: (text) => viewSwitch?.say?.(text),   // no target for the show: no chart destination, no beacon on the jump (owner, 2026-11-18)
     veil: sea?.hooks?.veil ? (op, s) => sea.hooks.veil(op, s) : null,   // a pick jumps under a short fade (owner, 2026-11-18): the sunrise's veil (ui/seamanship.js)
     reduced: () => reducedNow() });   // reduced motion: an instant cut
+  // the camera pick's dip (ui/camDip.js): a pick of camera (the bar's menu, C, the phone's buttons) fades the 3D view to dark,
+  // cuts, fades back in, on the sunrise veil's twin layer (over the view, under the bar and the HUD); m4.js and Cruise paint it
+  const camVeil = sea?.hooks?.dip ? createVeilPaint((op) => sea.hooks.dip(op)) : null;
+  if (camVeil) views.setDip(true);
   // the top bar (deck.mountBar)
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
   const viewSwitch = createViewSwitch({
@@ -811,7 +816,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   // the chart's grid needs the whole terrain: mounted when the stream is done (a capture: at once)
   const ui = {
-    services, views, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyHelp, voice, grounding, music, seaUi,
+    services, views, camVeil, station, calm, hint, viewSwitch, captain, panel, throttle, tackBtn, proRecess, trimPanel, skills, words, pads, dayClock, keyHelp, voice, grounding, music, seaUi,
     get cockpitUp() { return ckUp; },   // ui/cockpitUp.js: the cockpit up this frame
     get chart() { return chart; }, get course() { return sailCourse; }, get assist() { return assist; }, get status() { return statusNow; },
     mountChart, setLevel, setPro, get pro() { return pro; }, weather, anchorages,   // anchorages: the chart's hints (the dial's nearest place reads them)
