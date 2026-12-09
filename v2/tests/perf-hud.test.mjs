@@ -43,7 +43,7 @@ test('the meter: FPS over about the last second, the mean interval, the worst fr
 test('the rows: short ones, cream at today\'s normal; a ▲ before an amber or coral value; GPU time only where the device has the timer', () => {
   const n = { fps: 59.6, ms: 16.8, worst: 24.12, level: 0, scale: 1, draws: 238, tris: 1.8e6, pipes: 233, mb: 718.4, adapter: 'Apple metal-3', gpuMs: null };
   const L = perfLines(n);
-  assert.deepEqual(L.map((l) => l[0]), ['FPS', 'Frame', 'Worst', 'Quality', 'Draws', 'Triangles', 'Memory', 'Device']);
+  assert.deepEqual(L.map((l) => l[0]), ['FPS', 'Frame', 'Worst', 'Level', 'Draws', 'Triangles', 'Memory', 'Device']);
   assert.deepEqual(L.map((l) => l[1]), ['60', '16.8 ms', '24.1 ms', 'L0 · 1.00×', '238', '1.8M', '718 MB', 'Apple metal-3']);
   assert.deepEqual(L.map((l) => l[2]), [0, 0, 0, 0, 0, 0, 0, 0], 'today\'s typical numbers read all cream');
   const A = perfLines({ ...n, fps: 42 });
@@ -115,7 +115,7 @@ const reader = () => { let reads = 0; return { get reads() { return reads; }, re
 
 test('the rows: shown while open, the text at 3 Hz, never every frame; closed: nothing runs at all (no meter, no read, no paint)', () => {
   const R = reader(), H = createPerfHud({ doc: fakeDoc(), read: R.read });
-  assert.equal(H.el.tagName, 'dl'); assert.equal(H.shown, false, 'starts closed');
+  assert.equal(H.el.tagName, 'div'); assert.equal(H.rows.tagName, 'dl'); assert.equal(H.el.children.length, 1, 'no quality given: the rows alone'); assert.equal(H.shown, false, 'starts closed');
   let t = 0;
   for (let i = 0; i < 300; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   assert.deepEqual([H.state.ticks, H.state.paints, R.reads], [0, 0, 0], 'closed: zero cost');
@@ -126,7 +126,7 @@ test('the rows: shown while open, the text at 3 Hz, never every frame; closed: n
   assert.ok(s.paints >= 29 && s.paints <= 31, `about 3 paints a second (${s.paints} in 10 s)`);
   assert.equal(R.reads, s.paints, 'the numbers are read only for a paint');
   assert.equal(s.lines[0][1], '60'); assert.equal(s.lines[1][1], '16.7 ms');
-  assert.equal(H.el.children.length, 16, 'eight rows (no GPU timer here): a label and a value each');
+  assert.equal(H.rows.children.length, 16, 'eight rows (no GPU timer here): a label and a value each');
   H.show(false); const p0 = s.paints, r0 = R.reads;
   for (let i = 0; i < 300; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   s = H.state;
@@ -134,7 +134,7 @@ test('the rows: shown while open, the text at 3 Hz, never every frame; closed: n
   H.show(true); t += 1000 / 60; H.tick(t, 1000 / 60);
   assert.equal(H.state.paints, p0 + 1, 'painted at once when it opens again');
   // the same text is not written twice (a DOM write only on a change)
-  const fpsCell = H.el.children[1].children[0], w0 = fpsCell.writes;
+  const fpsCell = H.rows.children[1].children[0], w0 = fpsCell.writes;
   for (let i = 0; i < 120; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   assert.equal(fpsCell.writes, w0, 'a steady 60 fps writes nothing new');
 });
@@ -144,9 +144,9 @@ test('GPU time: a ninth row where the device has the timer', () => {
   const H = createPerfHud({ doc: fakeDoc(), read: () => ({ level: 0, scale: 1, draws: 1, tris: 1, pipes: 1, mb: 1, adapter: 'x', gpuMs: g }) });
   H.show(true); let t = 0;
   for (let i = 0; i < 30; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
-  assert.equal(H.el.children.length, 16);
+  assert.equal(H.rows.children.length, 16);
   g = 3.21; for (let i = 0; i < 30; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
-  assert.equal(H.el.children.length, 18); assert.deepEqual(H.state.lines[3].slice(0, 2), ['GPU time', '3.2 ms']);
+  assert.equal(H.rows.children.length, 18); assert.deepEqual(H.state.lines[3].slice(0, 2), ['GPU time', '3.2 ms']);
 });
 
 test('the cost: the open frame\'s part (the meter) stays far under 0.05 ms', () => {
@@ -156,4 +156,56 @@ test('the cost: the open frame\'s part (the meter) stays far under 0.05 ms', () 
   for (let i = 0; i < 3000; i++) { t += 1000 / 60; H.tick(t, 1000 / 60); }
   const s = H.state;
   budget(s.msPerTick, 0.05, 'the stats a frame'); budget(s.msPerPaint, 0.5, 'the stats a paint');
+});
+
+// the quality strip: Setup's choices on the same saved setting, both ways, kept across a reload; a radiogroup the keys move
+test('the quality buttons: Setup\'s Auto · High · Battery on the one saved setting; a pick here pins live and repaints Setup, a pick in Setup shows here; kept across a reload; arrows move it', async () => {
+  const { createSettings } = await import('../../src/ui/settings.js');
+  const { v2Settings } = await import('../ui/retiredSettings.js');
+  const { applySetup } = await import('../ui/setup.js');
+  const { qualityCard, QUALITY_CARDS } = await import('../../src/ui/qualityCards.js');
+  const mem = new Map(), storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  const settings = v2Settings(createSettings({ storage }));
+  settings.set('quality', 'auto');
+  const pins = []; let setupPaints = 0;
+  applySetup({ settings, quality: { pin: (k) => pins.push(k) }, changed: () => setupPaints++ });
+  const doc = fakeDoc();
+  const H = createPerfHud({ doc, read: reader().read, quality: { get: () => qualityCard(settings.get('quality')), set: (k) => settings.set('quality', k), now: () => 'High' } });
+  const grp = H.el.children[0].children[1], btns = grp.children;
+  assert.deepEqual(btns.map((b) => b.dataset.q), QUALITY_CARDS.map(([k]) => k), 'Setup\'s three choices, in its order');
+  assert.equal(grp.attrs.role, 'radiogroup'); assert.equal(grp.attrs['aria-label'], 'Quality'); assert.match(grp.attrs['data-own-keys'], /arrows/);
+  assert.ok(btns.every((b) => b.attrs.role === 'radio'), 'each a radio');
+  const checked = () => btns.filter((b) => b.attrs['aria-checked'] === 'true').map((b) => b.dataset.q);
+  // closed: nothing painted, nothing listening
+  settings.set('quality', 'high'); settings.set('quality', 'auto'); pins.length = 0;
+  assert.deepEqual(checked(), [], 'closed: no paint');
+  H.show(true);
+  assert.deepEqual(checked(), ['auto'], 'open: the saved choice at once');
+  assert.equal(btns[0].tabIndex, 0); assert.equal(btns[1].tabIndex, -1, 'Tab reaches the chosen one only');
+  let t = 0; H.tick(t += 16, 16);
+  assert.equal(H.state.quality.now, 'Now: High', 'the tier in force, in Setup\'s words');
+  // a pick here: the saved setting, pinned live (Setup's own listener), Setup repainted
+  const p0 = setupPaints; let stopped = false;
+  btns[1].listeners.click({ stopPropagation: () => { stopped = true; }, detail: 1 });
+  assert.equal(settings.get('quality'), 'high'); assert.deepEqual(pins, [0], 'High holds L0 at once'); assert.ok(setupPaints > p0, 'Setup repaints');
+  assert.deepEqual(checked(), ['high']); assert.ok(stopped, 'the press closes no card');
+  // a pick in Setup: shown here at the next paint
+  settings.set('quality', 'low');
+  for (let i = 0; i < 30; i++) H.tick(t += 16, 16);
+  assert.deepEqual(checked(), ['low'], 'Setup\'s Battery shows here'); assert.equal(pins.at(-1), 2, 'Battery holds L2');
+  // a reload: the same store reads the pick
+  assert.equal(v2Settings(createSettings({ storage })).get('quality'), 'low', 'kept across a reload');
+  // the keys: an arrow moves and picks (wrapping), Space picks the focused one; the game never sees them
+  let prevented = 0; const key = (code) => grp.listeners.keydown({ code, preventDefault: () => prevented++, stopPropagation() {} });
+  doc.activeElement = btns[2]; key('ArrowRight');
+  assert.equal(settings.get('quality'), 'auto', 'ArrowRight from Battery wraps to Auto');
+  doc.activeElement = btns[0]; key('ArrowLeft'); assert.equal(settings.get('quality'), 'low', 'ArrowLeft wraps back');
+  doc.activeElement = btns[1]; key('Space'); assert.equal(settings.get('quality'), 'high', 'Space picks the focused one');
+  assert.equal(prevented, 3);
+  key('KeyW'); assert.equal(prevented, 3, 'other keys pass on');
+  // closed again: a change in Setup writes nothing until it opens
+  H.show(false); const w = btns[2].attrs['aria-checked'];
+  settings.set('quality', 'low'); for (let i = 0; i < 30; i++) H.tick(t += 16, 16);
+  assert.equal(btns[2].attrs['aria-checked'], w, 'closed: untouched');
+  H.show(true); assert.deepEqual(checked(), ['low'], 'and right the moment it opens');
 });

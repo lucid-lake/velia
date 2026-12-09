@@ -90,6 +90,8 @@ import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> 
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
 import { actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
 import { createPerfHud, adapterName } from './ui/perfHud.js';   // the system stats (the keys panel's stats button)
+import { qualityStatus } from './ui/setup.js';   // the stats' quality buttons: Setup's "Now:" words
+import { qualityCard } from '../src/ui/qualityCards.js';
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -1503,8 +1505,8 @@ async function boot() {
     prebuild: () => msaaPrebuild() };   // #31: the other counts' pipelines now (the page tests; a live page builds them after the settle)
   // Setup's quality row (v2/ui/setup.js, v1's settings 'quality'): pin(k) holds level k (the ladder waits), pin(null) is auto: the
   // ladder's level again (it measures from there), or the start's own pick when the ladder is off (?gov=0); MSAA follows live (#31)
-  let qHold = ceilOf(qSetup) ? null : qSetup; hook.quality.pin = (k) => {
-    const c = k == null ? null : Math.max(0, Math.min(LEVELS.length - 1, k | 0)), ceil = ceilOf(c); ladder.setFloor(ceil ? c : 0);
+  let qHold = ceilOf(qSetup) ? null : qSetup, qPicked; hook.quality.pin = (k) => {   // qPicked: the level a pick in play held (null: auto), for the stats' colour
+    const c = k == null ? null : Math.max(0, Math.min(LEVELS.length - 1, k | 0)), ceil = ceilOf(c); ladder.setFloor(ceil ? c : 0); qPicked = c;
     if (c != null) { qHold = ceil ? null : c; if (ceil) ladder.force(c, performance.now()); applyLevel(c, `Setup: quality ${ceil ? 'at most' : 'held at'} L${c}`, false); }
     else { qHold = null; const a = ladder.phase === 'off' ? (Q.source === 'pinned' ? Q.level : qStart0.level) : ladder.level; applyLevel(a, `Setup: auto (L${a})`, false); }
     return Q.level;
@@ -2162,9 +2164,12 @@ async function boot() {
   // the system stats (ui/perfHud.js): the keys panel's stats button (ui/keyHelp.js, through the UI's 'perfStats' service) opens them in
   // its place; the frame feeds the meter and the text is rebuilt 3 times a second only while they are open. GPU time where the device has the timer
   const perfNow = { fps: 0, ms: 0, worst: 0, level: 0, pinned: false, pipeLate: false, scale: 1, draws: 0, tris: 0, pipes: 0, mb: 0, adapter: adapterName(gpu.info), gpuMs: null };
+  // its quality buttons are Setup's row: the same saved setting (Setup's listener, ui/setup.js applySetup, pins the level), the same "Now:" words
+  const qSettings = pageSettings(), qNow = qualityStatus({ state: () => hook.quality?.state ?? null }, qSettings);
   const perfHud = P.headless ? null : createPerfHud({
+    quality: { get: () => qualityCard(qSettings.get('quality')), set: (k) => qSettings.set('quality', k), now: () => qNow.active().replace(/^auto: /, '') },
     read: () => { const g = graph.gpuMs();
-      perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || Q.source === 'setup'; perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
+      perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || (qPicked === undefined ? Q.source === 'setup' : qPicked != null); perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } });
   if (perfHud) m4.uiReady.then((u) => u?.services?.provide?.('perfStats', perfHud)).catch(() => {});
   hook.perfHud = perfHud;

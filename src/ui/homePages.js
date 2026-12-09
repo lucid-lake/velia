@@ -7,6 +7,7 @@ import { CONTACT, FEEDBACK, RATINGS, techLines } from './feedback.js';
 import { SUPPORT, CUP_ICON, supportLink } from './support.js';
 import { EXPORT_NOTE } from './playtest.js';
 import { PROFILE_CHOICES } from './profile.js';
+import { QUALITY_CARDS, QICON } from './qualityCards.js';
 import { NEWS, VERSION_LINE, newsReleases, prettyDate } from './news.js';   // v1's list; v2 passes its own (v2/ui/news.js)
 
 export const ICONS = {   // hairline vectors on a 24 grid (the ≡ mark and the pages' small marks)
@@ -59,13 +60,7 @@ export const TUTORIALS = [
 ];
 // a finger's words for a row whose desktop words name a key (owner 2026-11-15): [title, line, where]
 export const TUTORIALS_TOUCH = { 'Every key': ['Controls', 'What to tap and drag.', 'Controls in this sheet.'] };
-// the quality cards (Settings, Screen): Auto · High · Battery. Battery pins the lightest tier (Low); a Balanced pin
-// (?quality=balanced, or one saved before) shows on the Battery card. Auto reads the device: a strong Mac starts at High.
-const QICON = {
-  auto: '<path d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path d="M12 16l3.6-4.4"/><path d="M7 16h.01M17 16h.01M12 8.5v.01"/>',
-  high: '<path d="M3 18l6-9 4 5.5 2.5-3L21 18Z"/><circle cx="17" cy="6.5" r="1.8"/>',
-  low: '<rect x="3.5" y="8" width="15" height="8.5" rx="1.6"/><path d="M20.5 11v2.5"/><path d="M6.5 11v2.6"/>',
-};
+// the quality cards (Settings, Screen): one table with the stats panel's (qualityCards.js)
 const qCard = (k, label) => `<button class="qc" type="button" role="radio" data-r="quality:${k}" aria-checked="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${QICON[k]}</svg><b>${esc(label)}</b></button>`;
 
 function waterTiles(list, chosen, soon) {   // the Waters page's tiles
@@ -166,7 +161,7 @@ export function pagesHtml({ waters, vessels, wChosen, vChosen, wSoon, vSoon, mar
       setRow('hud', 'HUD', ['full', 'calm', 'instruments', 'clear'].map((q) => opt('radio', `hud:${q}`, q)).join('')),
       setRow('text', 'text', opt('toggle', 'largeText', 'larger text')),
       setRow('lang', 'language', opt('radio', 'lang:en', 'English') + '<button class="opt" type="button" role="radio" aria-checked="false" disabled aria-disabled="true" lang="zh">中文 (soon)</button>'),   // also the card's corner (EN ▾); Chinese is P2
-      `<div class="set qset" data-set="quality"><span class="k">quality</span><span class="qcs" role="radiogroup" data-own-keys="arrows" aria-label="Quality">${qCard('auto', 'Auto')}${qCard('high', 'High')}${qCard('low', 'Battery')}</span><span class="qnow" data-qnow role="status"></span></div>`,
+      `<div class="set qset" data-set="quality"><span class="k">quality</span><span class="qcs" role="radiogroup" data-own-keys="arrows" aria-label="Quality">${QUALITY_CARDS.map(([k, l]) => qCard(k, l)).join('')}</span><span class="qnow" data-qnow role="status"></span></div>`,
     ].join(''))),
     // About: the studio, the plays note, the skipper's coffee line and the version (the old About list's rows are the nav's now)
     help('about', 'About', `<div class="studio">${mark}<span class="by">Velia is made by Zhao Lou at Lucid Lake Studio.</span></div>

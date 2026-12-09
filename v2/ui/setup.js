@@ -1,7 +1,7 @@
 // Setup on v2: one page, no tabs, with the one thing a player chooses: the graphics quality (Auto, High, Battery). Every other v1 row
 // is a rule in the code; v1's page (/classic/) keeps them all.
 //   removeRows(root)                        takes the other rows and the tab strip off the card (front.js, once); the low-window fit CSS
-//   applySetup({ settings, quality })       a quality change acts at once (main.js quality.pin); .dispose()
+//   applySetup({ settings, quality, changed })   a quality change, from Setup or the stats panel, acts at once (main.js quality.pin); .dispose()
 //   qualityLevel('balanced') → 1            Setup's quality → the ladder's level (engine/quality.js pinnedLevel), null for auto
 //   qualityStatus(quality, settings)        the card's "Now: …" line and its Auto card's reset
 import { pinnedLevel } from '../engine/quality.js';
@@ -48,11 +48,12 @@ function fitCss(doc) {
 // Setup's quality → the ladder's level: high L0, balanced L1, low L2 (engine/quality.js pinnedLevel, v1's words); auto → null
 export const qualityLevel = (q) => (q === 'auto' ? null : pinnedLevel(q));
 
-// quality: { pin(k) } (main.js): a change of the row holds that level (the ladder waits); auto lets it measure again
-export function applySetup({ settings: raw, quality = null } = {}) {
+// quality: { pin(k) } (main.js): a change of the row, here or in the stats panel (perfHud.js: the same setting), holds that level
+// (the ladder waits); auto lets it measure again. changed(): the card repaints its cards and "Now:" line (home.js paint)
+export function applySetup({ settings: raw, quality = null, changed = null } = {}) {
   if (!raw) return null;
   const settings = v2Settings(raw);   // a stored v1 "balanced" reads as auto
-  const off = raw.on?.((k) => { if (k === 'quality') quality?.pin?.(qualityLevel(settings.get('quality'))); });
+  const off = raw.on?.((k) => { if (k === 'quality') { quality?.pin?.(qualityLevel(settings.get('quality'))); changed?.(); } });
   return { dispose: () => off?.() };
 }
 

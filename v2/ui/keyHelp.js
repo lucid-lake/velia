@@ -1,7 +1,7 @@
 // The keys panel and the system stats: two panels in one place, flush to the screen's right edge, one open at a time. The keys panel
 // shows the keys for what is on top now (H or a click on its button); the stats panel the performance numbers (ui/perfHud.js; its
-// button only, no key). Each is one navy glass plate (the word on the left, the caps on the right) hanging from a fixed top, and each
-// has one small glass button, flush to the screen's right edge like the plates: the stats button directly above the H button, above
+// button only, no key). The keys panel is a navy glass plate (the word on the left, the caps on the right), the stats panel navy paper
+// in the Conditions sheet's language (the quality buttons, then the numbers); both hang from one fixed top, and each has one small glass button, flush to the screen's right edge like the plates: the stats button directly above the H button, above
 // the plates' top-right corner. The open panel's button shows ×, the other its own icon (H, a small bar chart); both closed: both
 // icons. Opening one closes the other. It is independent of the cockpit: the fold, the Calm fade and the helm view never open, close
 // or move it. Where a keyboard is the hand only (src/core/features.js keyHelp: never finger-only). The keys panel is open on the first
@@ -14,7 +14,7 @@
 //   its own: the rows are made again when the focus stack changes (focus.onChange: a card opens, closes), on a resize, on open, and when
 //   help.frame() (the sail frame step) sees the page's facts differ (the boat, Cruise or Tessie, PRO, the wheel, hidden, the race board's
 //   foot --lk-fleet-bottom); the boat's moments are sampled there, 4 times a second, only while the keys panel is open and she sails.
-//   stats(): the stats panel's rows (ui/perfHud.js createPerfHud: el, show(on)) or null (no stats button until it is there)
+//   stats(): the stats panel's body (ui/perfHud.js createPerfHud: el, show(on)) or null (no stats button until it is there)
 //   help.open() / close() / toggle() (the keys panel); help.openStats() / closeStats() / toggleStats(); help.panel, help.isOpen,
 //   help.statsOpen, help.context, help.el (the keys plate), help.tab, help.statsEl, help.statsTab, help.update() (make the rows now),
 //   help.frame(), help.dispose()
@@ -121,9 +121,34 @@ button.lk-help-tab:hover{background:var(--lk-help-glass-hi);border-color:rgb(var
 :root[data-f-finger-targets=on] button.lk-help-tab::after{content:"";position:absolute;inset:-5px 0 -5px -9px}   /* a finger's 44 px hit area round the 36 px tab (a tablet) */
 button.lk-help-tab.st{top:calc(var(--lk-help-top) - ${2 * (HELP.tab.gap + HELP.tab.h)}px)}
 .lk-help kbd svg.ms{width:.62em;height:.86em;margin-right:.22em;fill:none;stroke:currentColor;stroke-width:1.3}
-.lk-help.stats kbd{display:block;width:8.6em;padding:0 .4em;line-height:calc(min(1.9em,calc(var(--lk-help-row,${HELP.row}px) - 4px)) - 2 * var(--lk-line));text-align:center;text-transform:none;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lk-help.stats kbd.amber{color:rgb(var(--lk-amber));border-color:rgb(var(--lk-amber) / .8)}
-.lk-help.stats kbd.coral{color:rgb(240 140 120);border-color:rgb(240 140 120 / .8)}
+/* the stats plate: the in-game Conditions sheet's language (topBar.js .lk-cond, chart/condChart.js COND_CSS): navy paper, cream ink,
+   hairline rules, Jost small caps names, Atkinson tabular figures; the chosen quality a cream fill with navy ink */
+.lk-help.stats{--st-ink:239 230 210;--st-paper:28 35 64;width:calc(240px + 16px + var(--lk-mx));padding:12px var(--lk-mx) 12px 16px;
+  background:rgb(var(--st-paper));-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid rgb(var(--st-ink) / .28);border-right:0;border-radius:14px 0 0 14px;
+  box-shadow:0 6px 24px rgb(8 12 28 / .55);color:rgb(var(--st-ink));font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em;text-transform:none}
+.lk-help.stats h3{all:unset;display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;margin:0 0 8px}
+.lk-help.stats h3>span,.lk-help.stats .nm,.lk-help.stats dt{font:500 14px/1.2 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+.lk-help.stats h3 b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 14px/1.2 var(--lk-ui);font-variant-numeric:tabular-nums;opacity:.86}
+.lk-help.stats .qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lk-help.stats .qb{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.lk-help.stats .rb{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(var(--st-ink) / .34);transition:background-color .25s}
+.lk-help.stats .rb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lk-help.stats .nm{opacity:.8;white-space:nowrap}
+.lk-help.stats .qb:hover .rb{background:rgb(var(--st-ink) / .08)}
+.lk-help.stats .qb[aria-checked=true] .rb{background:rgb(var(--st-ink));color:rgb(var(--st-paper));box-shadow:inset 0 0 0 1px rgb(var(--st-ink) / .55)}
+.lk-help.stats .qb[aria-checked=true] .nm{opacity:1}
+.lk-help.stats .qb:focus-visible{outline:none}.lk-help.stats .qb:focus-visible .rb{outline:2px solid rgb(var(--st-ink));outline-offset:2px}
+:root[data-f-finger-targets=on] .lk-help.stats .rb{width:44px;height:44px}
+.lk-help.stats dl{grid-template-columns:auto minmax(0,1fr);column-gap:0}
+.lk-help.stats .sq+dl{margin-top:10px;padding-top:4px;border-top:1px solid rgb(var(--st-ink) / .22)}
+.lk-help.stats dt,.lk-help.stats dd{height:min(26px,var(--lk-help-row,26px))}
+.lk-help.stats dt{padding-right:16px;color:rgb(var(--st-ink) / .8)}
+.lk-help.stats dd{justify-content:flex-end;min-width:0;color:rgb(var(--st-ink))}
+.lk-help.stats :is(dt,dd).gap{margin-top:4px;border-top:1px solid rgb(var(--st-ink) / .22)}
+.lk-help.stats .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lk-help.stats .v.amber{color:rgb(var(--lk-amber))}
+.lk-help.stats .v.coral{color:rgb(240 140 120)}
+@media (prefers-reduced-motion:reduce){.lk-help.stats .rb{transition:none}}
 :is(.lk-help,button.lk-help-tab).gone{display:none!important}
 @media (prefers-reduced-motion:reduce){.lk-help,.lk-help[hidden]{transform:none;transition:opacity ${HELP.fadeMs / 2}ms linear,visibility 0s linear ${HELP.fadeMs / 2}ms}.lk-help dl{transition:none}}`;
 
@@ -167,7 +192,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
     b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); act(); });
     return b;
   }
-  // the stats plate and its button, once the stats rows are there: the keys plate's glass and place
+  // the stats plate and its button, once the stats body is there: the keys plate's place, the Conditions sheet's paper (CSS above)
   function buildStats() {
     sEl = doc.createElement('div'); sEl.className = 'lk-help stats'; sEl.id = 'lk-stats'; sEl.setAttribute('role', 'region'); sEl.setAttribute('aria-label', LABEL.stats);
     sEl.appendChild(S.el);

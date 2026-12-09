@@ -142,7 +142,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   });
   removeRows(root);   // Setup is one page with the quality row; every other row is the code's rule; v1's page keeps them
   const soon = markSoon(root);
-  applySetup({ settings, quality });   // the quality row acts the moment it changes
+  applySetup({ settings, quality, changed: () => home.paint() });   // the quality row acts the moment it changes (Setup's or the stats panel's), and Setup shows it
   // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
   // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }

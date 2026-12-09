@@ -1,11 +1,13 @@
-// The system stats: the numbers the stats button (ui/keyHelp.js, above the keys panel's H button) shows in the keys panel's place and
-// glass, as rows like the keys panel's (the label on the left, the value on the right in a cap). Desktop only, where the keys panel is
-// (src/core/features.js keyHelp); no key. Calm, not shouting: cream ink, tabular numbers.
+// The system stats: the panel the stats button (ui/keyHelp.js, above the keys panel's H button) opens in the keys panel's place. On top,
+// the graphics quality as three round buttons (Auto · High · Battery: Setup's choices, the same saved setting) with the tier in force
+// ("Now: High", Setup's words); under it the numbers, label on the left and value on the right, in groups parted by hairlines. It is
+// drawn in the in-game Conditions sheet's language (navy paper, cream ink, Jost small caps names, Atkinson tabular figures, the chosen
+// choice a cream fill with navy ink). Where the keys panel is (src/core/features.js keyHelp); no key opens it.
 //   FPS        60                the frames over the last second
 //   Frame      16.7 ms           their mean interval
 //   Worst      24.1 ms           the longest frame interval of the last 5 s
 //   GPU time   2.6 ms            the GPU timer's last frame, where the device has timestamps
-//   Quality    L1 · 0.85×        the ladder's level and the governor's render scale (engine/quality.js, engine/governor.js)
+//   Level      L1 · 0.85×        the ladder's level and the governor's render scale (engine/quality.js, engine/governor.js)
 //   Draws      312               the last frame's draw calls (engine/frame.js counters)
 //   Triangles  4.4M              its triangles
 //   Memory     412 MB            the GPU memory v2 asked for (engine/device.js tallyMemory: an estimate, the swap chain aside)
@@ -13,10 +15,14 @@
 // Colour: each value is cream (normal), amber (watch) or a soft coral (a problem), by PERF_LEVELS below; an amber or coral value
 // carries a small ▲ before it (colour-blind safe). A colour changes only once the new level has held for 1 s (no flicker at a
 // threshold); never flashing.
-// Cost: nothing while the panel is closed (no meter, no read, no paint). Open: the frame feeds a fixed ring of 250 ms buckets (no
-// allocation) and the text is rebuilt 3 times a second, each cell written only on a change.
-//   const hud = createPerfHud({ read })   hud.el (the rows: a <dl> the keys panel's stats plate holds); hud.show(on) (the keys panel);
+// Cost: nothing while the panel is closed (no meter, no read, no paint, no listener). Open: the frame feeds a fixed ring of 250 ms
+// buckets (no allocation) and the text and the quality buttons are brought up to date 3 times a second, each cell written only on a
+// change, so a pick made in Setup shows here at the next paint, and a pick here is the setting Setup reads.
+//   const hud = createPerfHud({ read, quality })   quality: { get() → 'auto' | 'high' | 'low', set(k), now() → "High" } or null (no buttons)
+//   hud.el (the plate's body: the quality strip and the rows), hud.rows (the rows' <dl>), hud.show(on) (the keys panel);
 //   hud.tick(now, dtMs) each drawn frame (returns at once while closed); hud.shown; hud.state; hud.dispose()
+import { QUALITY_CARDS, QICON } from '../../src/ui/qualityCards.js';
+
 const PERF_HUD = Object.freeze({
   hz: 3,            // text updates a second (2-4 asked)
   bucketMs: 250,    // the ring's bucket
@@ -75,8 +81,10 @@ export const PERF_LEVELS = Object.freeze({
 });
 const over = (v, t) => (v > t.coral ? 2 : v > t.amber ? 1 : 0);
 // the rows, in order (GPU time only where the device has the timer)
-export const PERF_ROWS = Object.freeze([['fps', 'FPS'], ['frame', 'Frame'], ['worst', 'Worst'], ['gpu', 'GPU time'], ['quality', 'Quality'],
+export const PERF_ROWS = Object.freeze([['fps', 'FPS'], ['frame', 'Frame'], ['worst', 'Worst'], ['gpu', 'GPU time'], ['quality', 'Level'],
   ['draws', 'Draws'], ['tris', 'Triangles'], ['memory', 'Memory'], ['device', 'Device']]);
+// the rows that open a group (a hairline above): the frames, the scene, the device
+export const PERF_GROUPS = Object.freeze(['Level', 'Device']);
 // the raw level of each row, by PERF_ROWS' order (pure): n as perfLines' plus pinned (the player or the URL holds the level: not the
 // governor's) and pipeLate (a pipeline built after the load settled, within the last 5 s: the draws' amber)
 export function perfLevels(n, T = PERF_LEVELS) {
@@ -129,18 +137,62 @@ export function perfLines(n, levels = perfLevels(n)) {
 }
 
 // read(): the live numbers (main.js), called only when the text is due, and only while the panel is open
-export function createPerfHud({ read, hz = PERF_HUD.hz, doc = globalThis.document, clock = () => performance.now() } = {}) {
-  const el = doc.createElement('dl');
-  el.className = 'lk-stats-rows'; el.dataset.perf = '';
+export function createPerfHud({ read, quality = null, hz = PERF_HUD.hz, doc = globalThis.document, clock = () => performance.now() } = {}) {
+  const el = doc.createElement('div'); el.className = 'lk-stats-body';
+  const dl = doc.createElement('dl');
+  dl.className = 'lk-stats-rows'; dl.dataset.perf = '';
   const every = 1000 / hz, CLS = ['', 'amber', 'coral'], cells = [];
   let on = false, meter = null, hold = null, pipes = null, due = 0, paints = 0, ticks = 0, costMs = 0, paintMs = 0, last = null;
-  // a row each line: the label, and the value in a cap; built again only when the count changes (the GPU timer's row comes or goes)
+  // the quality strip: Setup's three choices as round buttons in a radiogroup (arrows move and pick, Space or Enter picks, Tab reaches
+  // the chosen one); a mouse press leaves the focus where it was, so Space stays the boat's
+  const Q = { now: null, btns: [], chosen: null, nowText: null };
+  if (quality) {
+    const sec = doc.createElement('section'); sec.className = 'sq';
+    const h = doc.createElement('h3'), cap = doc.createElement('span'), now = doc.createElement('b');
+    cap.textContent = 'Quality'; now.setAttribute('role', 'status'); h.append(cap, now);
+    const grp = doc.createElement('div'); grp.className = 'qs';
+    grp.setAttribute('role', 'radiogroup'); grp.setAttribute('aria-label', 'Quality'); grp.setAttribute('data-own-keys', 'arrows Space Enter Home End');
+    for (const [k, label] of QUALITY_CARDS) {
+      const b = doc.createElement('button'); b.type = 'button'; b.className = 'qb'; b.dataset.q = k; b.tabIndex = -1;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false'); b.setAttribute('data-focus-global', '');
+      const rb = doc.createElement('span'); rb.className = 'rb'; rb.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${QICON[k]}</svg>`;
+      const nm = doc.createElement('span'); nm.className = 'nm'; nm.textContent = label;
+      b.append(rb, nm);
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', (e) => { e.stopPropagation(); pick(k); if (e.detail > 0) b.blur?.(); });
+      grp.appendChild(b); Q.btns.push(b);
+    }
+    grp.addEventListener('keydown', (e) => {
+      const i = Q.btns.findIndex((b) => b === doc.activeElement), n = Q.btns.length;
+      if (i < 0) return;
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.code];
+      if (to != null) { const j = (to + n) % n; pick(QUALITY_CARDS[j][0]); Q.btns[j].focus?.(); }
+      else if (e.code === 'Space' || e.code === 'Enter') pick(QUALITY_CARDS[i][0]);
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    });
+    sec.append(h, grp); el.appendChild(sec); Q.now = now;
+  }
+  el.appendChild(dl);
+  function paintQuality() {
+    if (!quality) return;
+    const k = quality.get?.() ?? null;
+    if (k !== Q.chosen) {
+      Q.chosen = k;
+      for (const b of Q.btns) { const c = b.dataset.q === k; b.setAttribute('aria-checked', String(c)); b.tabIndex = c ? 0 : -1; }
+      if (!Q.btns.some((b) => b.tabIndex === 0) && Q.btns[0]) Q.btns[0].tabIndex = 0;
+    }
+    const a = quality.now?.() ?? '', t = a ? `Now: ${a}` : '';
+    if (t !== Q.nowText) { Q.nowText = t; Q.now.textContent = t; }
+  }
+  function pick(k) { quality?.set?.(k); paintQuality(); due = 0; }   // the "Now:" line follows at the next frame
+  // a row each line: the label, and the value; built again only when the count changes (the GPU timer's row comes or goes)
   function rows(k) {
     if (cells.length === k) return;
-    el.textContent = ''; cells.length = 0;
+    dl.textContent = ''; cells.length = 0;
     for (let r = 0; r < k; r++) {
-      const dt = doc.createElement('dt'), dd = doc.createElement('dd'), v = doc.createElement('kbd');
-      dd.appendChild(v); el.append(dt, dd); cells.push({ dt, v });
+      const dt = doc.createElement('dt'), dd = doc.createElement('dd'), v = doc.createElement('span');
+      v.className = 'v'; dd.appendChild(v); dl.append(dt, dd); cells.push({ dt, dd, v });
     }
   }
   function paint(now) {
@@ -151,20 +203,21 @@ export function createPerfHud({ read, hz = PERF_HUD.hz, doc = globalThis.documen
     rows(lines.length);
     for (let r = 0; r < lines.length; r++) {
       const [kt, vt, lv] = lines[r], c = cells[r], cl = CLS[lv];
-      if (c.dt.textContent !== kt) c.dt.textContent = kt;
+      if (c.dt.textContent !== kt) { c.dt.textContent = kt; const g = PERF_GROUPS.includes(kt); c.dt.classList.toggle('gap', g); c.dd.classList.toggle('gap', g); }
       if (c.v.textContent !== vt) c.v.textContent = vt;
       if (c.v.dataset.level !== cl) { c.v.dataset.level = cl; c.v.classList.toggle('amber', cl === 'amber'); c.v.classList.toggle('coral', cl === 'coral'); }
     }
+    paintQuality();
     last = lines; paints++;
   }
   return {
-    el,
-    // open: a fresh meter and hold (the numbers start from the open); closed: nothing runs
+    el, rows: dl,
+    // open: a fresh meter and hold (the numbers start from the open), the quality as saved now; closed: nothing runs
     show(s) {
       s = !!s;
       if (s === on) return;
       on = s;
-      if (s) { meter = createFrameMeter(); hold = createLevelHold(PERF_ROWS.length); pipes = createPipeWatch(); due = 0; }
+      if (s) { meter = createFrameMeter(); hold = createLevelHold(PERF_ROWS.length); pipes = createPipeWatch(); due = 0; paintQuality(); }
       else meter = hold = pipes = null;
     },
     tick(now, dtMs) {
@@ -176,7 +229,7 @@ export function createPerfHud({ read, hz = PERF_HUD.hz, doc = globalThis.documen
     },
     get shown() { return on; },
     // the panel's own cost: the mean ms a frame while open (the meter) and a paint (the text); ticks counts the open frames only
-    get state() { return { shown: on, paints, ticks, msPerTick: ticks ? costMs / ticks : 0, msPerPaint: paints ? paintMs / paints : 0, hz, lines: last ? last.map((l) => [...l]) : null }; },
+    get state() { return { shown: on, paints, ticks, msPerTick: ticks ? costMs / ticks : 0, msPerPaint: paints ? paintMs / paints : 0, hz, lines: last ? last.map((l) => [...l]) : null, quality: quality ? { chosen: Q.chosen, now: Q.nowText } : null }; },
     dispose() { on = false; el.remove(); },
   };
 }
