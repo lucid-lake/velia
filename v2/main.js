@@ -82,7 +82,7 @@ import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/
 const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's start on another level's pin (the reload sails from there)
 const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: { x, z, name } the map's pending destination across a start's reload (ui/chart/mapScreen.js DEST_KEY)
 const ENTER_KEY = 'velia.enterOnLoad';   // sessionStorage: { mode, hour } of a mode entered from the first card on another level   // the mode table (refactor round 3 C1)   // the mode switch's rules (Sail | Cruise | Regatta; ` )
-import { createTouch, TOUCH_CSS } from './ui/touch.js';
+import { createTouch } from './ui/touch.js';
 import { profile } from '../src/core/profile.js';   // the device profile: input, form, screen, gpu, quirks (the only reader of device facts)
 import { createStageDirector } from './stage/director.js';   // the opening stage and the showcase list: one director for every act
 import { areaOf, distToArea } from './stage/areas.js';   // the stage's named areas (an act's nearby row: Tessie by her water)
@@ -1033,19 +1033,17 @@ async function boot() {
     },
   }) : null;
   // --- end stage ---
-  // the hands: v1's keys (A/D ←/→ the helm, W/S ↑/↓ the sheets), the phone's strip and buttons, v1's one-finger tiller and rope on the water
+  // the hands: v1's keys (A/D ←/→ the helm, W/S ↑/↓ the sheets); a finger on the water looks (the cockpit and the flat controls steer and trim)
   const keys = new Set();
   if (B && !P.headless) {
     addEventListener('keydown', (e) => { if (!forBase(e)) return; if (CODES.includes(e.code)) { keys.add(e.code); e.preventDefault(); } else if (HELD_CODES.includes(e.code) && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) keys.add(e.code); });   // DRV-1: the trim keys and Shift held too (not the page's own: no preventDefault)
     addEventListener('keyup', (e) => { keys.delete(e.code); });
     addEventListener('blur', () => keys.clear());
   }
-  const touchOn = feature('touchHands').on;   // src/core/features.js: a finger's canvas hands (?touch=1|0)
-  if (touchOn) { const st = document.createElement('style'); st.textContent = TOUCH_CSS; document.head.appendChild(st); document.body.classList.add('hands'); }
   // the phone pass: iOS Safari ignores the viewport's maximum-scale; its own pinch (gesturestart, Safari only) is stopped so a
   // two-finger look over a button never zooms the page (touch-action: none on the canvas covers the rest)
   if (!P.headless) for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-  const hands = B ? createTouch({ canvas, show: touchOn, oneLook: () => document.documentElement.classList.contains('lk-flat') }) : null;   // a phone's flat controls: one finger on the water looks
+  const hands = B ? createTouch({ canvas, oneLook: () => !document.documentElement.classList.contains('lk-one-thumb') }) : null;   // one finger on the water looks (the upright phone's thumb keeps v1's tiller and rope)
   const handsNow = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
   function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
   // the camera: the follow camera on the boat unless the URL pins v1's preset or a viewpoint (?cam, ?campos: the goldens)

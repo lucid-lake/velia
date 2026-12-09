@@ -4,10 +4,10 @@
 //   Tessie     her keys and one line about her Book, where she is playable
 //   On screen  a picture, not a table: a captured cockpit still with numbered dots on its controls and a legend, beside a second still
 //              of a double-click target on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)
-// Both key tabs share a foot: Esc menu, H keys panel (and T activity), then a quiet line with the map's and the book's keys. A touch hand gets the
-// picture alone, with no tab strip and no key caps: an iPad its cockpit, a phone its flat controls. The stills load only when the
+// Both key tabs share a foot: Esc menu, H keys panel (and T activity), then a quiet line with the map's and the book's keys. A phone's flat controls get
+// their picture alone, with no tab strip and no key caps (a tablet runs the cockpit: the desktop's page). The stills load only when the
 // picture is on screen (lazy images inside a hidden panel are not fetched).
-//   keysPageHtml({ hand: 'keys' | 'touch', layout: 'cockpit' | 'flat', tessie, played, photo }) → HTML
+//   keysPageHtml({ hand: 'keys' | 'touch', tessie, played, photo, bino }) → HTML   (touch: the phone's flat controls; bino: the binoculars' callout)
 //   (front.js runs it through words.expand, which turns the trims' {term} into its glossed word)
 import { keyTable, KEY_SCREEN, KEY_FLAT, KEY_MARK, ESSENTIAL_IDS, rowById } from './keyMap.js';
 import SHOTS from '../assets/keys/manifest.json' with { type: 'json' };
@@ -64,15 +64,15 @@ function gesture(at, hand) {
     : `<ellipse class="kptr" cx="${cx + 9}" cy="${cy + 13}" rx="6" ry="8" transform="rotate(-24 ${cx + 9} ${cy + 13})"/>`;
   return `<svg class="kgest" viewBox="0 0 150 96" aria-hidden="true"><g class="krings">${rings}</g>${hand1}<text x="${cx + 15}" y="${cy - 8}">2×</text></svg>`;
 }
-function screenHtml(hand, layout) {
-  const flat = layout === 'flat', cs = (flat ? KEY_FLAT : KEY_SCREEN).filter((c) => hand === 'keys' || !c.keysOnly), S = SHOTS[flat ? 'phone' : 'desktop'] ?? {};
+function screenHtml(hand, bino) {
+  const flat = hand === 'touch', cs = (flat ? KEY_FLAT : KEY_SCREEN).filter((c) => bino || !c.keysOnly), S = SHOTS[flat ? 'phone' : 'desktop'] ?? {};
   const [w, h] = S.size ?? [16, 5], src = flat ? SHOT_URL.phone : SHOT_URL.cockpit;
   const alt = flat ? 'The phone\'s controls on the lake, numbered' : 'The cockpit, numbered: the round key, NAV, the winches, the switch panel, the throttle, PRO, the binoculars';
-  const [col1, col2] = legend(cs, flat ? 'touch' : hand);
+  const [col1, col2] = legend(cs, hand);
   const mark = flat ? SHOTS.markPhone : SHOTS.mark, msrc = flat ? SHOT_URL.markPhone : SHOT_URL.mark;
   const inset = `<figure class="kinset"><span class="kinset-pic"><img src="${msrc}" alt="A target's beam of light on the water" width="150" height="96" loading="lazy" decoding="async">`
-    + `${gesture(mark?.at, flat ? 'touch' : hand)}</span>`
-    + `<figcaption>${KEY_MARK[flat || hand === 'touch' ? 'touch' : 'mouse']}</figcaption></figure>`;
+    + `${gesture(mark?.at, hand)}</span>`
+    + `<figcaption>${KEY_MARK[flat ? 'touch' : 'mouse']}</figcaption></figure>`;
   const shot = `<figure class="kshot" style="aspect-ratio:${w} / ${h}"><img src="${src}" alt="${alt}" width="${w}" height="${h}" loading="lazy" decoding="async">${dots(cs, S.boxes)}</figure>`;
   // a phone: the still with the double-tap under it, the legend beside them, so a sideways screen holds it all with no scroll
   if (flat) return `<div class="kscreen flat"><div class="kpic">${shot}${inset}</div><ol class="klegend">${col1}${col2}</ol></div>`;
@@ -80,8 +80,8 @@ function screenHtml(hand, layout) {
     + `<div class="kunder"><ol class="klegend">${col1}</ol><div class="kcol2"><ol class="klegend" start="${Math.ceil(cs.length / 2) + 1}">${col2}</ol>${inset}</div></div></div>`;
 }
 
-export function keysPageHtml({ hand = 'keys', layout = 'cockpit', tessie = false, played = false, photo = true } = {}) {
-  if (hand === 'touch') return `<div class="kpage">${screenHtml('touch', layout)}</div>`;   // a finger: the picture alone, no tabs, no caps
+export function keysPageHtml({ hand = 'keys', tessie = false, played = false, photo = true, bino = hand === 'keys' } = {}) {
+  if (hand === 'touch') return `<div class="kpage">${screenHtml('touch', bino)}</div>`;   // the phone's flat controls: the picture alone, no tabs, no caps
   const T = keyTable({ tessie });
   const byId = Object.fromEntries(T.groups.map((g) => [g.id, { ...g, rows: g.rows.filter((r) => photo || r.feature !== 'photo') }]));
   const cols = T.columns.map((c) => `<div class="kcol">${c.map((id) => group(byId[id])).join('')}</div>`).join('');
@@ -91,7 +91,7 @@ export function keysPageHtml({ hand = 'keys', layout = 'cockpit', tessie = false
   const tabs = tab('keys', 'Sail', first === 'keys') + (T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : '') + tab('screen', two('On screen', 'Screen'), false);
   return `<span class="tabs" role="tablist" aria-label="Keys">${tabs}</span>`
     + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}`
-    + `${panel('screen', screenHtml(hand, layout), false)}</div>`;
+    + `${panel('screen', screenHtml(hand, bino), false)}</div>`;
 }
 
 // v2's Keys CSS, over the card's shared page rules (src/ui/homePages.js: .kcols, .kh, .kr2, .cap, .kv, the tabs)

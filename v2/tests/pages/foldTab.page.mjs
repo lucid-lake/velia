@@ -104,7 +104,7 @@ try {
   await page.close();
   // ---------------- a phone sideways ----------------
   // Since (owner, 2026-11-16) a phone has no 3D cockpit, so nothing folds there: the finger's mark and strip went with it
-  // (a tablet has no cockpit either; the desktop case above keeps the fold). The phone keeps the flat controls, never a fold tab.
+  // (a tablet runs the desktop's cockpit and its fold: tabletCockpit.page.mjs). The phone keeps the flat controls, never a fold tab.
   {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });

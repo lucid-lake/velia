@@ -622,8 +622,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     onTool: (id) => { if (id !== 'radio') dock.run(id); }, lit: proLit, onUse: () => used(),
     demo: demoAllowed({ flags, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), storage: tabStore() }),
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)
-  // the panel's switches: in the cockpit, and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form);
-  // a station with no form (a tablet) keeps M3's helm strip and no panel
+  // the panel's switches: in the cockpit (a desktop, a tablet), and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form)
   panel = rig ? createControlPanel({ dock, hidden: () => dashHidden() || !['cockpit', 'grid'].includes(station?.form), onPress: () => {}, dawnFirst: true, words: { pro: 'PRO' },   // one word for the trims' switch: PRO
     lit: { sails: () => furlWantNow() >= 0.5, anchor: () => !!seaUi?.toggles().anchor, moor: () => !!seaUi?.toggles().moor, binoculars: binoLit, pro: () => pro },
     progress: { sails: () => { const f = phys.state.furl ?? 0, w = furlWantNow(); return Math.abs(f - w) > 0.03 ? (w >= 0.5 ? f : 1 - f) : null; }, anchor: () => seaUi?.anchorProgress() ?? null,
@@ -641,7 +640,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     tack: { offer: !!tackBtn?.offer, active: !!tackBtn?.active, kind: tackBtn?.kind },
   });
   station = rig ? createStation({ rig, state: () => phys.state, furl: () => ctl.furl ?? 0, hidden: dashHidden, helmView: () => views.view === 'helm' || views.k > 0.5,
-    onUse: used, coarse: isCoarse(), once, flags, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
+    onUse: used, once, flags, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
     panelRect: (lay) => { panel?.place(lay.panel, lay.form, lay); throttle?.place(lay.thr, { word: lay.word, knob: lay.knob, eng: lay.eng, steps: lay.steps, litAt: lay.litAt, form: lay.form === 'cockpit' ? 'cockpit' : null }); trimPanel.place(lay.trim); trimLay = lay; },
     jibOn: () => true, fade: () => calm.slotTargets ?? null, free: () => B.free, cockpit: cockpitStates, calm: () => calm, pro: proRecess, exposure,
     open: { chart: openChartPage, log: openLogPage } }) : null;   // the cockpit's dials open their pages (owner 2026-11-17): the chart dial the chart, the wind dial the logbook

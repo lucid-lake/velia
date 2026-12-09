@@ -6,12 +6,12 @@
 // (letFly.js), the layout (helmLayout.js), the CSS (helmStyle.js), the fold mark (foldButton.js), the PRO recess's layout
 // (proRecess.js) and the dial faces (dialFaces.js). The DOM is helmStation's (the same classes, ids and aria), so v1's
 // page tests read it the same way.
-//   const st = createStation({ rig, state, furl, hidden, helmView, onUse, cue, coarse, once, panelRect, jibOn, fade, free, cockpit, calm, pro, exposure });
+//   const st = createStation({ rig, state, furl, hidden, helmView, onUse, cue, once, panelRect, jibOn, fade, free, cockpit, calm, pro, exposure });
 //   st.update(dt)  st.steer  st.take(side)  st.takeFly(side)  st.hold(side)  st.trim(side, dir)  st.rects  st.cockpit  st.instruments
 // The grid form (BACKLOG-v2 #2, #46): an upright phone draws the wheel and the winches each in its own small 3D slot, v1's
 // portrait layout (helmLayout.js portraitLayout) and v1's slot cameras (helmStation.js wheelCam and each winch's cam, SLOT_CAMS
-// below), from the same baked items (render/cockpit.js setSlots). What v1's helmStation has that this has not: a tablet's
-// grid (a tablet keeps no station: M3's helm strip, v2/ui/touch.js) and the old DOM row (?panel=dom).
+// below), from the same baked items (render/cockpit.js setSlots). A tablet runs the desktop's cockpit (its full-screen frame lays out
+// as a desktop: the wheel, the winches and the steps take a finger). What v1's helmStation has that this has not: the old DOM row (?panel=dom).
 import { ensureTokens } from '../../src/ui/tokens.js';
 import { HELM_IN, WinchGesture, WheelGesture, StepHold, sailState, drumAngle, wheelAngle, scrollSheet, wheelScroll, JIB_DRUM_PER_SHEET } from '../../src/stations/sloop/helmInput.js';
 import { FlyPress } from '../../src/sim/sail/letFly.js';
@@ -94,7 +94,7 @@ export function cockpitRects(rig, { w, h, moor = null }) {
 }
 
 export function createStation({ rig, state, furl = () => 0, hidden = () => false, helmView = () => false, onUse = () => {}, cue = () => {},
-  coarse = false, once = true, storage = globalThis.localStorage ?? null, root = document.body, panelRect = null, jibOn = () => true,
+  once = true, storage = globalThis.localStorage ?? null, root = document.body, panelRect = null, jibOn = () => true,
   fade = () => null, free = () => null, cockpit: ckIn = null, calm = () => null, pro = null, exposure = () => 1, flags = {}, thumb: thumbOn = true,
   open = null } = {}) {
   ensureTokens();
@@ -237,7 +237,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   function relayout() {
     measure();
     const m = measured;
-    lay = helmLayout({ w: innerWidth, h: innerHeight, d: m.d, by: m.by, mx: m.mx, coarse, inset: m.inset, jib: !!jibOn(), rowH: m.rowH, top: m.top, trimAt: 'top' });
+    lay = helmLayout({ w: innerWidth, h: innerHeight, d: m.d, by: m.by, mx: m.mx, inset: m.inset, jib: !!jibOn(), rowH: m.rowH, top: m.top, trimAt: 'top' });
     el.style.setProperty('--lk-hu', `${lay.u.toFixed(3)}px`);
     const form = stationForm(lay.kind, { cockpit: cockpitOn, rig: !!rig, thumb: thumbOn });
     if (form !== mounted) { mounted = form; H.classList.toggle('lk-cockpit', form === 'cockpit'); H.classList.toggle('lk-slots', form === 'grid'); }

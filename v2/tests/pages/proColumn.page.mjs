@@ -1,7 +1,7 @@
 // The Pro column's layout on phones (fix/v2-pro-slider, 2026-11-14; the owner's iPhone 16 Pro upright drew the PRO slider panel,
 // TRAVELLER / TWIST / WING, at 0,0 over the top bar and its buttons). With Pro on and ?diag=1, at each phone size:
 //   - the pro trim panel (src/stations/sloop/trimPanel.js, .lk-tp): when shown (.in) its box intersects none of the top bar
-//     (.lk-view), the helm strip (#hands), the instruments (.lk-cv, the cockpit's .lk-inst) or the diag panel (#diag); upright
+//     (.lk-view), the instruments (.lk-cv, the cockpit's .lk-inst) or the diag panel (#diag); upright
 //     it is not shown at all (v1 never places it on an upright phone either: its layout has no trim rect)
 //   - no left-edge column on a phone (the nav column went on 2026-11-25) and no Pro instruments panel (gone everywhere since
 //     2026-11-28: PRO's numbers live on the dials, and a phone's dials stay light: src/core/features.js proDials)
@@ -39,7 +39,7 @@ try {
         upright: innerHeight > innerWidth,
         tp: tp && tp.classList.contains('in') && seen(tp) ? box(tp) : null,
         nav: !!document.querySelector('.lk-nav'), proi: [...document.querySelectorAll('.lk-proi')].some(seen),
-        bar: all('.lk-view'), hands: all('#hands'), inst: all('.lk-cv, .lk-inst'), diag: all('#diag'),
+        bar: all('.lk-view'), inst: all('.lk-cv, .lk-inst'), diag: all('#diag'),
         sal: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lk-sal')) || 0, iw: innerWidth, ih: innerHeight,
       };
     });
@@ -49,8 +49,8 @@ try {
     check(L.bar.length > 0, `${name}: the top bar is drawn`);
     if (L.upright) check(!L.tp, `${name}: upright, the pro trim panel is not shown (v1 never places it there)${L.tp ? ` (at ${Math.round(L.tp.x)},${Math.round(L.tp.y)})` : ''}`);
     if (L.tp) {
-      const h1 = hits(L.tp, [...L.bar, ...L.hands, ...L.inst, ...L.diag]);
-      check(h1.length === 0, `${name}: the pro trim panel clears the top bar, helm strip, instruments and diag (${h1.join(', ') || 'clear'})`);
+      const h1 = hits(L.tp, [...L.bar, ...L.inst, ...L.diag]);
+      check(h1.length === 0, `${name}: the pro trim panel clears the top bar, instruments and diag (${h1.join(', ') || 'clear'})`);
     }
     check(!L.nav && !L.proi, `${name}: no left-edge column and no Pro instruments panel on a phone (nav ${L.nav}, panel ${L.proi})`);
     // a phone's flat controls (v2/ui/flat.js): Pro's own panel opens from ⋯, inside the screen and clear of the top bar

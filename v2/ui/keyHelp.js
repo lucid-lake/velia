@@ -118,6 +118,7 @@ button.lk-help-tab{all:unset;position:fixed;z-index:calc(var(--lk-z-card) + 2);r
   transition:background-color .15s linear,border-color .15s linear}
 button.lk-help-tab svg{display:block;width:12px;height:12px;fill:none;stroke:rgb(var(--lk-cream) / .9);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 button.lk-help-tab:hover{background:var(--lk-help-glass-hi);border-color:rgb(var(--lk-cream) / .4)}
+:root[data-f-finger-targets=on] button.lk-help-tab::after{content:"";position:absolute;inset:-4px 0 -4px -8px}   /* a finger's 44 px hit area round the 36 px tab (a tablet) */
 button.lk-help-tab.st{top:calc(var(--lk-help-top) - ${2 * (HELP.tab.gap + HELP.tab.h)}px)}
 .lk-help kbd svg.ms{width:.62em;height:.86em;margin-right:.22em;fill:none;stroke:currentColor;stroke-width:1.3}
 .lk-help.stats kbd{display:block;width:8.6em;padding:0 .4em;line-height:calc(min(1.9em,calc(var(--lk-help-row,${HELP.row}px) - 4px)) - 2 * var(--lk-line));text-align:center;text-transform:none;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

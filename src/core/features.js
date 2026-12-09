@@ -16,7 +16,7 @@ import { toFlags } from '../sim/core/flags.js';
 // THE TABLET RULE (owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power"): a tablet (an iPad asking for desktop
 // sites too) is a desktop for every FEATURE; only a phone is not. The GPU level then scales it exactly as it scales a desktop (the
 // ladder's L0-L1 full, L2-L3 the lite tiers). A row reads desktopLike(p) and, where it scales, lite(p); never p.form directly.
-// Layout and input rows (flatControls, touchHands, fingerTargets, cockpitModel, phoneCard, deskTrim, binoculars, deskEnter) are
+// Layout and input rows (flatControls, fingerTargets, cockpitModel, phoneCard, deskTrim, binoculars, deskEnter) are
 // about the screen and the finger, not features: they keep their own axes. Memory rows keep the tablet's lite tier and say so
 // (terrainSet is the one).
 const desktopLike = (p) => p.form !== 'phone';
@@ -62,16 +62,13 @@ export const POLICIES = Object.freeze({
   flatControls: { fixed: true, axes: 'input, screen', aliases: '?portrait=1 (off)',
     why: 'the flat glass controls on a finger-only, phone-sized frame; never in a capture',
     tier: (p, c) => (!c.headless && p.input === 'touch' && p.screen !== 'full' && c.flags.portrait !== '1' ? 'on' : 'off') },
-  touchHands: { fixed: true, axes: 'input, form', aliases: '?touch=1|0',
-    why: 'a finger\'s hands on the canvas (the drag, the pinch): finger-only, or a tablet with a trackpad; never in a capture',
-    tier: (p, c) => (c.flags.touch === '1' ? 'on' : c.flags.touch === '0' || c.headless ? 'off' : p.input === 'touch' || (p.input === 'mixed' && p.form !== 'desktop') ? 'on' : 'off') },
   // --- CSS: a finger may tap here (the 44 px targets the stylesheets' finger rules give; was @media (pointer: coarse)) ---
   fingerTargets: { fixed: false, axes: 'input, form', aliases: '?touch=1|0',
     why: 'finger-sized targets on a finger-only device, a phone or a tablet (an iPad with a trackpad too); a touch laptop keeps the desktop\'s',
     tier: (p) => (p.input === 'touch' || p.form !== 'desktop' ? 'on' : 'off') },
-  deskTrim: { fixed: true, axes: 'input', aliases: '',
-    why: 'the desk\'s sheet rates (a held winch\'s pull, the ease) for keys or mixed input; not with the flat controls',
-    tier: (p, c, m, get) => (p.input !== 'touch' && get('flatControls') !== 'on' ? 'on' : 'off') },
+  deskTrim: { fixed: true, axes: 'form', aliases: '',
+    why: 'the desk\'s sheet rates (a held winch\'s pull, the ease) on a desktop or a tablet (the iPad runs the cockpit); not on a phone or with the flat controls',
+    tier: (p, c, m, get) => (p.form !== 'phone' && get('flatControls') !== 'on' ? 'on' : 'off') },
   // --- what a finger-only device never gets ---
   binoculars: { fixed: true, axes: 'input', aliases: '',
     why: 'no binoculars for a finger-only device (every way in hidden); keys and mixed keep them',
@@ -388,11 +385,11 @@ export const POLICIES = Object.freeze({
   phoneClouds: { fixed: true, axes: 'form', aliases: '?phoneclouds=full|off, ?profile=form:phone',
     why: 'the clouds (the live march into the sky key: 5 compute pipelines, about 15 MB of textures) on a tablet or a desktop; a phone\'s sky stays clear',
     tier: (p, c) => (c.flags.phoneclouds === 'full' ? 'full' : c.flags.phoneclouds === 'off' ? 'off' : phoneOnly(p, c) ? 'off' : 'full') },
-  // v2's keys panel and its H tab (v2/ui/keyHelp.js) where a keyboard is the hand: keys or mixed input (an iPad with a keyboard too);
-  // never finger-only. Live: a keyboard that joins mid-visit brings the tab
-  keyHelp: { fixed: false, axes: 'input', aliases: '?keyhelp=0|1',
-    why: 'the keys panel and its H tab where a keyboard is the hand: keys or mixed input (an iPad with a keyboard too); never finger-only, never in a capture',
-    tier: (p, c) => (c.flags.keyhelp === '1' ? 'on' : c.flags.keyhelp === '0' || c.headless ? 'off' : p.input !== 'touch' ? 'on' : 'off') },
+  // v2's keys panel and its H tab (v2/ui/keyHelp.js): the desktop's help wherever the cockpit is (a desktop, a tablet; its H tab is a
+  // tap target); a phone's flat controls keep their own. Live: a keyboard that joins brings the tab
+  keyHelp: { fixed: false, axes: 'input, form', aliases: '?keyhelp=0|1',
+    why: 'the keys panel and its H tab on a desktop or a tablet (keys, mixed or a finger: the iPad runs the cockpit); never on a finger-only phone, never in a capture',
+    tier: (p, c) => (c.flags.keyhelp === '1' ? 'on' : c.flags.keyhelp === '0' || c.headless ? 'off' : p.input !== 'touch' || p.form === 'tablet' ? 'on' : 'off') },
   // Photo (the top bar's button after Full, the P key, src/ui/photo.js's clean frame saved as a PNG) in Sail and in Cruise on a tablet or
   // a desktop; a phone has no button and no function
   photo: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
@@ -424,8 +421,7 @@ export const POLICIES = Object.freeze({
   fleetDetail: { fixed: false, axes: 'form, gpu', aliases: '',
     why: 'the sailboats\' full-detail budget (Regatta\'s rivals, the lake\'s cruising boats and the boats at anchor): every boat 72 px tall or more on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite). The rest draw the middle boat',
     tier: (p) => (lite(p) ? 'lite' : 'full') },
-  // --- the quality (owner, 2026-12-08: "the phone probably should set quality as battery by default"; the iPad: "And also change the
-  // default quality to battery"): Setup's quality row when the player has saved none (v2/ui/retiredSettings.js), the phone's Battery as a
+  // --- the quality: Setup's quality row when the player has saved none (v2/ui/retiredSettings.js), the phone's Battery as a
   // ceiling the ladder may step under, and the 30 fps pixel raise a tablet keeps (v2/engine/quality.js MOBILE30_CAPS) ---
   qualityDefault: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
     why: 'Setup\'s quality when none is saved: Battery (L2) on a phone or a tablet, Auto on a desktop; a saved choice wins',
