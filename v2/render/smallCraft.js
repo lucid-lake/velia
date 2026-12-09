@@ -20,6 +20,7 @@ import { IREC, SLOTS } from './kayaks.js';
 
 const REC = 7;      // vec4 per instance: three rows of her pose, (hull rgb, duck), (stripe rgb, kind 0 runabout / 1 jet ski), (the rider's lean, its pivot y, z, 1: the kayakers' figure drawn in place of hers), (her wear, her own number, 0, 0)
 export const CRAFT_FIG = Object.freeze({ max: 3, px: 40, detailPx: 160 });   // the skippers and riders drawn as the kayakers' figure while their craft is ≥ px long on screen
+const WET_CUT = 0.35;   // a planing hull's share of her length (each half) clear of the water at her bow
 const MAX = 24;     // instances (a region's traffic, its docked craft and its boats at anchor)
 const f = (x) => x.toFixed(3);
 const lin = (hex) => { const v = parseInt(String(hex).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
@@ -39,6 +40,7 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     q = vec3f(d.x * c - d.y * s, p2.y + d.x * s + d.y * c, q.z); m = vec3f(m.x * c - m.y * s, m.x * s + m.y * c, m.z);
     q = q + vec3f(0.0, -0.22, -0.08) * p0.w * smoothstep(0.0, 0.9, q.y - p2.y + 0.6);
   }
+  { let th = rbThin(q, m, u32(slot + 0.5), r0, r1, r2); q = th.q; m = th.n; }   // a bimini's frame never under a pixel and a half (render/runaboutShade.js)
   let p4 = vec4f(q, 1.0); let n4 = vec4f(m, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   var o: CV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = q; o.slot = u32(slot + 0.5); o.ii = ii; return o;
@@ -196,7 +198,10 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         const ride = 1 - 0.5 * (b.plane ?? 0);
         poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4 + 0.1 * (b.plane ?? 0), z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.8 * ride + (b.trim ?? 0), roll: Math.atan2(yS - yP, 2 * B2) * 0.7 * ride - (b.heel ?? 0) }, rows);
         const o = n * REC * 4; inst.set(rows, o);
-        rec.x = b.x; rec.y = (yb + ys + yS + yP) / 4; rec.z = b.z; rec.heading = b.heading; rec.halfL = H.L / 2; rec.halfB = H.B / 2; rec.v = b.v ?? 0; contact?.set(n, rec);
+        // her contact on the plane she wets: planing, her bow rides clear and only her aft run is in the lake (wetCut of her length
+        // off the bow), so the bow wave starts where her hull meets the water, not a metre ahead of it under her lifted forefoot
+        const cut = WET_CUT * (b.plane ?? 0) * H.L / 2;
+        rec.x = b.x - fx * cut; rec.y = (yb + ys + yS + yP) / 4; rec.z = b.z - fz * cut; rec.heading = b.heading; rec.halfL = H.L / 2 - cut; rec.halfB = H.B / 2; rec.v = b.v ?? 0; contact?.set(n, rec);
         let c = colours.get(b.id); if (!c) colours.set(b.id, c = { hull: lin(b.row?.hull ?? '#f3f1ea'), stripe: lin(b.row?.stripe ?? '#1d3557') });
         inst[o + 12] = c.hull[0]; inst[o + 13] = c.hull[1]; inst[o + 14] = c.hull[2]; inst[o + 15] = b.duck ?? 0;
         inst[o + 16] = c.stripe[0]; inst[o + 17] = c.stripe[1]; inst[o + 18] = c.stripe[2]; inst[o + 19] = b.kind === 'jetski' ? 1 : 0;

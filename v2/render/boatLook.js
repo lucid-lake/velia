@@ -30,11 +30,12 @@ export function wearOfRow(row, { rental = false } = {}) {
   return wearAt({ x: at[0], z: at[1], phase: h, kind: row?.kind });
 }
 // The lake's palette for what every boat shares: the gelcoat's brightest (linear: a new boat's, an old one's), the scum line's height
-// (m: new, old), the contact tone's floor (m) and its pixels, the antifouling paints (sRGB hex) and the canvas colours with their shares
+// (m: new, old), the wet band's ragged top (m over her waterline, low to high: the drawn water's chop climbs her a hand, so the band
+// and the scum over it stand clear of the drawn surface, not under it), the contact tone's floor (m) and its pixels, the antifouling paints (sRGB hex) and the canvas colours with their shares
 // (sun-faded acrylic: navy, burgundy, charcoal, tan, grey)
 export const BOAT_LOOK = Object.freeze({
   gelcoat: '#ECEBE4', gelcoatMax: Object.freeze([0.74, 0.62]),
-  scumM: Object.freeze([0.03, 0.05]), contactM: 0.05, contactPx: 2.5,
+  scumM: Object.freeze([0.03, 0.05]), wetM: Object.freeze([0.12, 0.2]), contactM: 0.05, contactPx: 2.5,
   antifoul: Object.freeze(['#1C2340', '#18191B', '#6E1F1A', '#24382A']),
   canvas: Object.freeze([Object.freeze(['#1F2D4A', 0.4]), Object.freeze(['#5A2228', 0.15]), Object.freeze(['#3A3B3D', 0.15]), Object.freeze(['#8C7A5E', 0.15]), Object.freeze(['#7D8084', 0.15])]),
 });
@@ -85,8 +86,8 @@ fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) 
   return s;
 }
 // the waterline, from the water up (aaY: a pixel in lp.y): under it the antifouling in her own paint (navy, black, red or green; matte,
-// seen through the clear water), the wet band the ripples keep wet (6-12 cm, ragged; dark and glossy), the scum line over it (3 cm on
-// a new boat, 5 cm on an old one), and the contact tone: the shaded tuck where she meets the lake, at least contactPx pixels tall, so
+// seen through the clear water), the wet band the ripples keep wet (wetM: 12-20 cm, ragged, so it stands over the drawn chop; dark
+// and glossy), the scum line over it (3 cm on a new boat, 5 cm on an old one), and the contact tone: the shaded tuck where she meets the lake, at least contactPx pixels tall, so
 // a hull at 60-200 m still sits in the water
 fn blWaterline(s0: BlS, lp: vec3f, wear: f32, own: f32, aaY: f32) -> BlS {
   var s = s0;
@@ -94,11 +95,12 @@ fn blWaterline(s0: BlS, lp: vec3f, wear: f32, own: f32, aaY: f32) -> BlS {
   let af = select(select(select(${v3(BOAT_LOOK.antifoul[3])}, ${v3(BOAT_LOOK.antifoul[2])}, k < 0.75), ${v3(BOAT_LOOK.antifoul[1])}, k < 0.6), ${v3(BOAT_LOOK.antifoul[0])}, k < 0.4);
   let under = 1.0 - smoothstep(-0.03 - aaY, -0.03 + aaY, lp.y);
   s.alb = mix(s.alb, af * (0.85 + 0.2 * blN3(lp * vec3f(3.0, 1.0, 3.0) + vec3f(own * 5.0))), under); s.rough = mix(s.rough, 0.7, under); s.spK = mix(s.spK, 0.3, under);
-  let lap = 0.06 + 0.06 * blN3(vec3f(lp.z * 3.0, 0.0, own * 7.0));
-  let wl = (1.0 - smoothstep(0.0, lap + aaY, lp.y)) * (1.0 - under);
+  let lap = ${BOAT_LOOK.wetM[0].toFixed(3)} + ${(BOAT_LOOK.wetM[1] - BOAT_LOOK.wetM[0]).toFixed(3)} * blN3(vec3f(lp.z * 3.0, 0.0, own * 7.0));
+  // a band, not a fade: wet to its ragged top (a little darker low down, where the lake never lets it dry), then dry gelcoat
+  let wl = (1.0 - smoothstep(lap - 0.012 - aaY, lap + aaY, lp.y)) * mix(0.75, 1.0, 1.0 - clamp(lp.y / lap, 0.0, 1.0)) * (1.0 - under);
   let sw = 0.5 * mix(${BOAT_LOOK.scumM[0].toFixed(3)}, ${BOAT_LOOK.scumM[1].toFixed(3)}, wear);
-  let scum = (1.0 - smoothstep(sw - aaY, sw + aaY, abs(lp.y - lap - sw))) * (0.6 + 0.4 * blN3(lp * vec3f(6.0, 1.0, 6.0) + vec3f(own * 3.0)));
-  s.alb = mix(s.alb, vec3f(0.17, 0.15, 0.09), 0.7 * scum * (1.0 - under));
+  let scum = (1.0 - smoothstep(sw - aaY, sw + aaY, abs(lp.y - lap - 0.5 * sw))) * (0.6 + 0.4 * blN3(lp * vec3f(6.0, 1.0, 6.0) + vec3f(own * 3.0)));
+  s.alb = mix(s.alb, vec3f(0.17, 0.14, 0.07), 0.75 * scum * (1.0 - under));
   s.alb = s.alb * (1.0 - 0.55 * wl); s.rough = mix(s.rough, 0.12, wl); s.spK = mix(s.spK, 1.0, wl);
   let ct = (1.0 - smoothstep(0.0, max(${BOAT_LOOK.contactM.toFixed(3)}, ${BOAT_LOOK.contactPx.toFixed(2)} * aaY), lp.y)) * (1.0 - under);
   s.alb *= 1.0 - 0.7 * ct; s.spK *= 1.0 - 0.6 * ct;

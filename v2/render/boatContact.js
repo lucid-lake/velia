@@ -14,9 +14,11 @@ import { BOAT_LOOK_WGSL } from './boatLook.js';
 // reach: m round her plan; line: the contact line's darkness and px its floor (pixels); ao and aoM: the flare's shade and its fall-off
 // (m); ring: the rest ring's foam (alpha) and its band (m off her side); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
 // Kelvin angle) and length (s of travel); wash: the quarter wash's foam and its length (m + s of travel); full: m/s by which the wave
-// and the wash are full (a planing runabout, 5 m/s, and up)
+// and the wash are full (a planing runabout, 5 m/s, and up); lift: m the quad rides over her waterline (each pixel is laid back onto
+// it along the eye's ray); sunFloor: the foam's share of the sun when it is low (a volume, not a
+// sheet)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
-  bow: 0.8, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.04 });
+  bow: 0.95, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.1, sunFloor: 0.35 });
 const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, 0)
 const f = (x) => x.toFixed(3);
 
@@ -41,7 +43,11 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
 }
 @fragment fn fs(v: TV) -> @location(0) vec4f {
   let a = BR[v.ii * ${REC}u]; let b = BR[v.ii * ${REC}u + 1u];
-  let A = axes(a.w); let d = v.world.xz - a.xz;
+  // the eye's ray onto the plane of her waterline (the quad rides lift m over it, over the drawn chop's crests, which hid most of a
+  // quad laid at the mean surface: the bow wave read faint and patchy)
+  let D = normalize(v.world - F.cam.xyz); if (D.y > -1e-3) { discard; }
+  let P = F.cam.xyz + D * ((a.y - F.cam.y) / D.y);
+  let A = axes(a.w); let d = P.xz - a.xz;
   let x = dot(d, A[0]); let z = -dot(d, A[1]);   // across, aft (the bow at z = -half length)
   let hl = b.x; let hb = b.y; let sp = b.z; let k = smoothstep(0.4, ${f(BOAT_CONTACT.full)}, sp);
   // her plan: full beam aft, drawn in to a point at the stem (the moored fleet's bed shade's plan)
@@ -55,22 +61,34 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   let aD = line + ao * (1.0 - line);
   // foam: at rest a ring that breathes with the ripples, broken (never a solid band); under way the bow wave along her forward sides
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
-  let n = blN3(vec3f(v.world.x * 2.6, tt * 0.5, v.world.z * 2.6));
+  let n = blN3(vec3f(P.x * 2.6, tt * 0.5, P.z * 2.6));
   let ring = smoothstep(0.0, ${f(BOAT_CONTACT.ringM[0])}, dist) * (1.0 - smoothstep(${f(BOAT_CONTACT.ringM[0])}, ${f(BOAT_CONTACT.ringM[1])}, dist))
     * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * (1.0 - k);
-  let s = z + hl;   // m aft of her stem
+  let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
+  // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
-  let bowAlong = exp(-dist / (0.12 + 0.05 * sp)) * (1.0 - smoothstep(0.0, 0.4 * hl + 0.5 * sp, max(s, 0.0)));
-  let arm = exp(-abs(dist - ${f(BOAT_CONTACT.spread)} * max(s, 0.0)) / (0.18 + 0.04 * max(s, 0.0))) * exp(-max(s, 0.0) / (2.0 + ${f(BOAT_CONTACT.bowS)} * sp)) * step(0.0, s);
-  let bow = max(bowAlong, arm * 0.7) * smoothstep(0.25, 0.85, n2) * ${f(BOAT_CONTACT.bow)} * k;
+  let n3 = blN3(vec3f(s * 5.3 - tt * sp * 0.9, dist * 9.0, x * 0.7 + tt * 1.3));
+  let grain = 0.6 * n2 + 0.5 * n3;
+  // the foam ends inside her quad (the vertex stage's reach), never on its straight edge: a long arm cut there read as a slab's hard,
+  // stepped far side
+  let kq = clamp(sp / ${f(BOAT_CONTACT.full)}, 0.0, 1.0);
+  let sideQ = hb + ${f(BOAT_CONTACT.reach)} + ${f(BOAT_CONTACT.spread)} * sp * ${f(BOAT_CONTACT.bowS)} * kq; let aftQ = hl + ${f(BOAT_CONTACT.reach)} + (${f(BOAT_CONTACT.washM)} + sp * ${f(BOAT_CONTACT.washS)}) * kq;
+  let edge = (1.0 - smoothstep(0.6 * sideQ, 0.95 * sideQ, abs(x))) * (1.0 - smoothstep(0.6 * aftQ, 0.95 * aftQ, z));
+  // the bow wave: a white roll hugging her forward sections (a hand ahead of the stem at most, the cushion), and its two arms out at
+  // the Kelvin angle, thin crests that thin and fade aft
+  let bowAlong = 1.3 * exp(-dist / (0.2 + 0.05 * sp)) * exp(min(s, 0.0) / 0.25) * (1.0 - smoothstep(0.2 * hl, 0.4 * hl + 0.3 * sp, sf));
+  let arm = exp(-abs(dist - ${f(BOAT_CONTACT.spread)} * sf) / (0.12 + 0.03 * sf)) * exp(-sf / (2.0 + ${f(BOAT_CONTACT.bowS)} * sp)) * step(0.0, s);
+  let bow = max(bowAlong * smoothstep(0.15, 0.6, grain), arm * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(BOAT_CONTACT.bow)} * k * edge;
   let za = z - hl;   // m aft of her transom
   let washL = ${f(BOAT_CONTACT.washM)} + ${f(BOAT_CONTACT.washS)} * sp;
   let wash = step(0.0, za) * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * smoothstep(0.3, 0.75, n2) * ${f(BOAT_CONTACT.wash)} * k;
+    * smoothstep(0.3, 0.75, grain) * ${f(BOAT_CONTACT.wash)} * k * edge;
   // sub-pixel foam fades to its mean, not to sparkle
   let foam = clamp(ring + bow + wash, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+  // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
+  // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);
-  let col = (sunPerp() * max(sd.y, 0.0) * 0.85 + ambientAt(up)) / PI * 0.8;
+  let col = (sunPerp() * (${f(BOAT_CONTACT.sunFloor)} + (1.0 - ${f(BOAT_CONTACT.sunFloor)}) * max(sd.y, 0.0)) * smoothstep(-0.02, 0.05, sd.y) * 0.85 + ambientAt(up)) / PI * 0.8;
   return vec4f(col * foam, foam + aD * (1.0 - foam));
 }`;
 
