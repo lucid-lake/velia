@@ -112,6 +112,10 @@ test('a phone: its flat controls\' picture alone, no caps, its five controls and
   const desk = keysPageHtml({});
   assert.match(text(desk), new RegExp(KEY_MARK.mouse.slice(0, 20))); assert.match(desk, /class="caps"><span class="cap[^"]*" data-k="Space"/, 'a keyboard sees the round key\'s cap');
   assert.match(desk, /loading="lazy"/, 'the stills wait until On screen opens');
+  // a finger on a tablet reads the desktop's page with a finger's words: tap, a fingertip, the double-tap; a desk never does
+  const tab = text(keysPageHtml({ bino: false, finger: true }));
+  assert.match(tab, /Refloat\. Tap it\./); assert.match(tab, new RegExp(KEY_MARK.touch.slice(0, 20))); assert.doesNotMatch(tab, /click/i, 'no click on a finger\'s tablet');
+  assert.match(text(desk), /Refloat\. Click it\./); assert.doesNotMatch(text(desk), /Tap it/);
 });
 
 test('Tessie\'s Book line names her Book\'s tabs', () => {

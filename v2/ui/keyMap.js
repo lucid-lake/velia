@@ -106,11 +106,11 @@ export const KEY_PANEL = Object.freeze({
 // The picture (Keys › On screen): the desktop and tablet cockpit's numbered controls (one page for both: a tablet runs the desktop's cockpit). tip: the CONTROL_TIPS rows whose elements the dot
 // marks (one box round them all), or sel: a selector of its own; side: where the dot stands off the box (l left, r right, t above), so it
 // never covers the control or a neighbour's dot; key: the key row whose caps a keyboard hand also sees, also: more rows' caps after
-// them; mouse: the one line under the name; keysOnly: shown only where the binoculars are (a finger-only tablet has none). One drag direction: down
+// them; mouse: the one line under the name (tap: a finger's, on a tablet, where it differs); keysOnly: shown only where the binoculars are (a finger-only tablet has none). One drag direction: down
 // pulls a sheet in, here and on a phone.
 export const KEY_SCREEN = Object.freeze([
   { n: 1, id: 'assist', side: 'l', tip: ['assist'], name: 'Round key', key: 'tack',
-    mouse: 'Says what it will do: Tack, Gybe, Free, Refloat. Click it.' },
+    mouse: 'Says what it will do: Tack, Gybe, Free, Refloat. Click it.', tap: 'Says what it will do: Tack, Gybe, Free, Refloat. Tap it.' },
   { n: 2, id: 'pilot', side: 'r', tip: ['nav'], name: NAV, key: 'nav', mouse: 'Holds her course, or sails to your target.' },
   { n: 3, id: 'winch', side: 'r', at: 0.72, sel: '.lk-helm .pad.winch[data-w=main]', name: 'Winches', key: 'main', also: ['jib'],
     mouse: 'MAIN, JIB. Drag down to pull in.' },
@@ -118,7 +118,7 @@ export const KEY_SCREEN = Object.freeze([
     mouse: 'SAILS, MOOR, ANCHOR flip. REEF: push.' },
   { n: 5, id: 'lever', side: 'l', tip: ['throttle'], name: 'Throttle', key: 'throttle', mouse: 'Push or pull.' },
   { n: 6, id: 'pro', side: 't', at: 0.12, tip: ['pro'], name: 'PRO', key: null,
-    mouse: 'Shows the trims. Their keys work with it off.' },
+    mouse: 'Shows the trims. Their keys work with it off.', tap: 'Shows the trims: traveller, twist, backstay, jib lead.' },
   { n: 7, id: 'binos', side: 't', tip: ['binoculars'], name: 'Binoculars', key: 'bino', mouse: 'Up, and again down.', keysOnly: true },   // keysOnly: a finger has no binoculars (src/core/features.js)
 ]);
 // a phone's flat controls (ui/flat.js FLAT_TARGETS): five numbered controls, a finger only
