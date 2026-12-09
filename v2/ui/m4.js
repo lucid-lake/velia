@@ -29,6 +29,8 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
   let failed = 0, uiReady = Promise.resolve(null), frontReady = Promise.resolve(null), logReady = Promise.resolve(null), captainReady = Promise.resolve(null), chartWanted = false;
   const fail = (e) => { if (failed++ < 3) { errors.push(`m4 ui: ${e?.stack ?? e}`); console.error(e); } };
   const chain = (dt, follow) => { const p = views ? views.pose(dt, follow, B.pose, { look: B.helmLook?.look ?? null, zoom: B.helmLook?.zoom ?? 1, twa: B.state?.trueWind?.angle ?? null }) : follow; return B?.sea ? B.sea.camera(dt, p) : p; };   // #8: the anchoring's arrival (v1's wide shot) over the views
+  // the camera pick's dip (ui/camDip.js): the veil written only while a dip runs or until it has faded out
+  const paintDip = () => { const v = ui?.camVeil; if (v && (views.dipping || v.last > 0)) v.paint(views.dark); };
   const m4 = {
     get ui() { return ui; }, get uiReady() { return uiReady; }, get captain() { return captain; }, get captainReady() { return captainReady; }, get logbook() { return log; }, get firstSail() { return first; }, get logReady() { return logReady; }, get front() { return front; }, get frontReady() { return frontReady; },
     mountChart({ plan = true } = {}) { chartWanted = true; const c = ui?.mountChart(); return plan ? c?.planReady ?? null : null; },   // plan false (a live page): the planner waits for the chart's first opening
@@ -37,7 +39,8 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
     attach({ B: b, windField, clock, terrain, canvas, exposure = () => 1, sun = () => 20, weather = null, audio = null, day = {}, music = null, quality = null, modes = null, world = {} }) {   // music: v2/audio/music.js; quality: main.js's Setup pin; modes: the page's mode switch (v2/cruise via main.js: { current, go(id) })   // day: the day clock's page facts (v2/ui/dayClock.js)
       B = b;
       views = createViews({ vessel: B.vessel, view: flags.view === 'helm' || flags.view === 'action' ? flags.view : 'follow', followYaw: () => B.follow.yaw });
-      B.viewOf = () => views.view;   // the hands' look goes to the camera that is the view (v2/sim/boat.js camera())
+      B.viewOf = () => views.shown;   // the camera on screen (a pick waits for the dip's dark frame: ui/views.js)
+      views.onCut((v) => B.settleCam?.(v));   // the dip's cut: the Boat view's own eases settled for the new camera   // the hands' look goes to the camera that is the view (v2/sim/boat.js camera())
       B.onKdCut = () => views.cut('follow');   // K2: knocked down past 45°, the Helm and Action views cut to Chase (v2/sim/knockdownFx.js)
       if (!live) return m4;
       // the settings store and the front door (the home card and its welcome): their own chunk, fetched beside Sail's UI
@@ -92,9 +95,9 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
     afterFrame(canvas) { if (log) try { log.afterFrame(canvas); } catch (e) { fail(e); } if (frames.length) for (const fn of frames.splice(0)) try { fn(canvas); } catch (e) { fail(e); } },
     onAfterFrame(fn) { frames.push(fn); },   // Cruise's Photo (src/ui/photo.js takePhoto's afterFrame): fn(canvas) after the next frame
     // Cruise's camera (v2/cruise: the rig's pose in place of the views'): the binoculars over it, as over the views
-    overlay(dt, p) { return (lastPose = captain ? captain.camera(dt, p, lastSun) : p); },
+    overlay(dt, p) { if (views?.dipping) views.dropDip(); return (lastPose = captain ? captain.camera(dt, p, lastSun) : p); },
     afterStep(dt, hands) { if (ui) try { ui.after(dt, hands); } catch (e) { fail(e); } },
-    camera(dt, follow) { const p = chain(dt, follow); return (lastPose = captain ? captain.camera(dt, p, lastSun) : p); },   // #5: the binoculars over the views
+    camera(dt, follow) { const p = chain(dt, follow); paintDip(); return (lastPose = captain ? captain.camera(dt, p, lastSun) : p); },   // #5: the binoculars over the views
     fill(o) { lastSun = o.sun; if (o.w && o.h) aspect = o.w / o.h; cockpit?.fill(o); },
     drawOpaque(pass, c) { cockpit?.drawOpaque(pass, c); },
     drawBlend(pass, c) { cockpit?.drawBlend(pass, c); },

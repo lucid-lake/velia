@@ -417,6 +417,9 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     get speedCam() { return speedCam.amount; },
     get camState() { return camState; },   // the heel and heading the camera reads (slow: CAM_SLOW), for the page's lean
     speedFeel: true,
+    // a camera pick's cut (ui/views.js onCut, on the dip's dark frame): the speed camera at its settled amount for the view cut
+    // to, so the new view opens at rest instead of easing in from the old view's amount
+    settleCam(v) { speedCam.reset(B.speedFeel && !reducedNow() && !driver && v !== 'helm' ? speedK(sogF.value ?? phys.state.sog ?? 0) : 0); },
     // G and the trim panel's WING (DRV-2, v1's controllers/sail.js): the jib held out opposite the boom, and back
     wing() { ctl.jibSide = ctl.jibSide ? 0 : -Math.sign(phys.state.boomAngle || 1); carryJib = false; return ctl.jibSide; },
     // the gennaker (round 2: no key, the crew flies it: gennakerCrew.js): on true up, false down, absent the other way
