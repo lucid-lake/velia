@@ -248,14 +248,14 @@ async function boot() {
   const qKey = gpuKey(signals);
   const desk = !signals.phone && !signals.tablet;   // fix(v2) desktop quality: a desk page's budget is held at 60 fps (engine/governor.js frameBudget)
   const deskCaps = desk && !P.headless;   // and its L0 draws up to DESK_MAXPX (engine/quality.js levelCaps); never in a capture (the goldens)
-  const capsOpts = { desk: deskCaps, raise: !desk && !P.headless && feature('pixelRaise').on };   // perf(v2) phone 30 fps: a live tablet's L2 and L3 draw more pixels (MOBILE30_CAPS); a phone keeps the level's caps
-  const qSetup = P.headless || (flags.quality ?? profile.forced().gpu) != null ? null : pinnedLevel(pageSettings().get('quality'));   // Setup's quality row, saved (high L0, balanced L1, low L2; auto: the ladder; none saved: the registry's qualityDefault); the URL wins, as v1's flags
-  const ceilOf = (k) => k != null && k >= 2 && feature('batteryLadder').tier === 'ceiling';   // a phone's Battery is a ceiling: the ladder may step under it, never above
+  const capsOpts = { desk: deskCaps, raise: !desk && !P.headless && feature('pixelRaise').on };   // a tablet's 30 fps pixel raise
+  const qSetup = P.headless || (flags.quality ?? profile.forced().gpu) != null ? null : pinnedLevel(pageSettings().get('quality'));   // Setup's row (high L0, balanced L1, low L2; auto: the ladder; unsaved: features qualityDefault); the URL wins
+  const ceilOf = (k) => k != null && k >= 2 && feature('batteryLadder').tier === 'ceiling';   // a phone's Battery: a ceiling, not a hold
   // perf(v2) iOS pipelines: the last load's pipeline build on this GPU (a slow compiler is not sent on a retry)
   const lastBuildMs = (() => { try { const o = JSON.parse(storage?.getItem?.(PIPE_STORE) ?? 'null'); return o?.gpu === qKey && Number.isFinite(o.ms) ? o.ms : null; } catch { return null; } })();
   profile.setQuirk('slow-compiler', lastBuildMs > RETRY_SLOW_MS);   // the device profile's slow-compiler quirk (iPhone WebKit: one pipeline at a time)
   const qStart0 = startLevel({ pinned: pinnedLevel(flags.quality ?? profile.forced().gpu), headless: P.headless, stored: P.headless ? null : readStored(storage, qKey), guess: guessLevel(signals), lastBuildMs, slowCompiler: !feature('levelRetry').on });
-  const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: ceilOf(qSetup) ? `Setup: quality at most L${qSetup}` : `Setup: quality held at L${qSetup}` } : qStart0;
+  const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality ${ceilOf(qSetup) ? 'at most' : 'held at'} L${qSetup}` } : qStart0;
   const qExplicit = new Set(new URLSearchParams(location.search).keys());
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
   levelRef = qStart.level;
@@ -1033,7 +1033,7 @@ async function boot() {
     },
   }) : null;
   // --- end stage ---
-  // the hands: v1's keys (A/D ←/→ the helm, W/S ↑/↓ the sheets); a finger on the water looks (the cockpit and the flat controls steer and trim)
+  // the hands: v1's keys (A/D ←/→ the helm, W/S ↑/↓ the sheets); a finger on the water looks
   const keys = new Set();
   if (B && !P.headless) {
     addEventListener('keydown', (e) => { if (!forBase(e)) return; if (CODES.includes(e.code)) { keys.add(e.code); e.preventDefault(); } else if (HELD_CODES.includes(e.code) && !e.ctrlKey && !e.metaKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) keys.add(e.code); });   // DRV-1: the trim keys and Shift held too (not the page's own: no preventDefault)
@@ -1043,7 +1043,7 @@ async function boot() {
   // the phone pass: iOS Safari ignores the viewport's maximum-scale; its own pinch (gesturestart, Safari only) is stopped so a
   // two-finger look over a button never zooms the page (touch-action: none on the canvas covers the rest)
   if (!P.headless) for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-  const hands = B ? createTouch({ canvas, oneLook: () => !document.documentElement.classList.contains('lk-one-thumb') }) : null;   // one finger on the water looks (the upright phone's thumb keeps v1's tiller and rope)
+  const hands = B ? createTouch({ canvas, oneLook: () => !document.documentElement.classList.contains('lk-one-thumb') }) : null;   // the upright thumb keeps v1's tiller and rope
   const handsNow = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
   function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
   // the camera: the follow camera on the boat unless the URL pins v1's preset or a viewpoint (?cam, ?campos: the goldens)
@@ -1501,11 +1501,10 @@ async function boot() {
     prebuild: () => msaaPrebuild() };   // #31: the other counts' pipelines now (the page tests; a live page builds them after the settle)
   // Setup's quality row (v2/ui/setup.js, v1's settings 'quality'): pin(k) holds level k (the ladder waits), pin(null) is auto: the
   // ladder's level again (it measures from there), or the start's own pick when the ladder is off (?gov=0); MSAA follows live (#31)
-  let qHold = ceilOf(qSetup) ? null : qSetup;   // a ceiling is not a hold: the ladder runs under it
-  hook.quality.pin = (k) => {
-    if (k != null && ceilOf(k)) { qHold = null; const c = Math.max(0, Math.min(LEVELS.length - 1, k | 0)); ladder.setFloor(c); ladder.force(c, performance.now()); applyLevel(c, `Setup: quality at most L${c}`, false); }
-    else if (k != null) { ladder.setFloor(0); qHold = Math.max(0, Math.min(LEVELS.length - 1, k | 0)); applyLevel(qHold, `Setup: quality held at L${qHold}`, false); }
-    else { ladder.setFloor(0); qHold = null; const a = ladder.phase === 'off' ? (Q.source === 'pinned' ? Q.level : qStart0.level) : ladder.level; applyLevel(a, `Setup: auto (L${a})`, false); }
+  let qHold = ceilOf(qSetup) ? null : qSetup; hook.quality.pin = (k) => {
+    const c = k == null ? null : Math.max(0, Math.min(LEVELS.length - 1, k | 0)), ceil = ceilOf(c); ladder.setFloor(ceil ? c : 0);
+    if (c != null) { qHold = ceil ? null : c; if (ceil) ladder.force(c, performance.now()); applyLevel(c, `Setup: quality ${ceil ? 'at most' : 'held at'} L${c}`, false); }
+    else { qHold = null; const a = ladder.phase === 'off' ? (Q.source === 'pinned' ? Q.level : qStart0.level) : ladder.level; applyLevel(a, `Setup: auto (L${a})`, false); }
     return Q.level;
   };
   let sweep = null;   // perf(v2) phone: ?diag=2's sweep (below)
