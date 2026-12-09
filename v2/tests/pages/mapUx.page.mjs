@@ -15,6 +15,7 @@
 //             mark and NAV sails to it; Plan route and Make this the destination draw the route: numbered pins, each leg's label on the map, the pill's totals,
 //             no list in the menu card; a pin's card removes its stop; Space on the pill's focused Sail route sails it (the map keeps its
 //             keys off the pill); the pill's Clear clears it; on land both refuse
+//   full      the map's Full screen button over + and − (the top bar's Full toggle, one shared state): enters, follows the top bar and Esc, hidden without the API
 //   phone     the same switch (44 px wide) in the same place; a choice works
 // Every page runs on the test clock (lib/harness.mjs), the chart's own loop (its glides, the edge pan) on the same frames. A wait is
 // test time and at least as much wall time (pause: CSS and the flashes' timers). A sim-paced wait (the short sail, NAV) is bounded in
@@ -106,15 +107,15 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
         family: cs.every((c) => c.borderRadius === zs.borderRadius && c.boxShadow.includes('10px') && c.borderTopWidth === zs.borderTopWidth), gaps, toZoom: +(zr.y - rs.at(-1).bottom).toFixed(1),
         icons: bs.every((x) => x.querySelector('svg') && !x.textContent.trim()), names: bs.map((x) => `${x.getAttribute('role') ?? ''}:${x.getAttribute('aria-label')}`), titles: bs.filter((x) => x.title).length,
         radios: bs.filter((x) => x.dataset.layer).map((x) => x.getAttribute('aria-checked')).join(), under: [...document.querySelectorAll('.lk-livechart .lkc-ctl button')].filter((x) => x.offsetHeight > 0).map((x) => x.dataset.under) }; });
-    check(g.n === 6 && g.sizes.every((q) => q === `${g.zw}x${g.zw}`) && g.dx < 0.5 && g.family && g.gaps.every((x) => x === g.gaps[0]) && g.toZoom >= g.gaps[0] && g.toZoom <= 16 && g.icons && g.titles === 0
-      && g.names.join() === 'radio:Starts,radio:Anchorages,:Depth,:Marks,:Wind,:Services' && g.radios === 'false,false' && g.under.every((u) => u === 'water' || u === 'land'),
-      `layers: six round icon buttons the zoom buttons' size and style, evenly stacked over +, named for screen readers, every one tinted (${JSON.stringify(g)})`);
+    check(g.n === 7 && g.sizes.every((q) => q === `${g.zw}x${g.zw}`) && g.dx < 0.5 && g.family && g.gaps.every((x) => x === g.gaps[0]) && g.toZoom >= g.gaps[0] && g.toZoom <= 16 && g.icons && g.titles === 0
+      && g.names.join() === 'radio:Starts,radio:Anchorages,:Depth,:Marks,:Wind,:Services,:Full screen' && g.radios === 'false,false' && g.under.every((u) => u === 'water' || u === 'land'),
+      `layers: six round icon buttons and Full screen last the zoom buttons' size and style, evenly stacked over +, named for screen readers, every one tinted (${JSON.stringify(g)})`);
   }
   {   // Depth and Marks: two toggle rows under the two choices, both on, each a real toggle that hides its layer; the choice is remembered
     const rows = () => page.evaluate(() => { const bs = [...document.querySelectorAll('.lk-livechart .lkc-lsw [data-sailor]')]; return { names: bs.map((b) => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`), shown: bs.every((b) => b.offsetHeight > 20 && !b.closest('[hidden]')), stored: localStorage.getItem('lakeshore.chartLayers') }; });
     const r0 = await rows();
     const tw = await page.evaluate(() => [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].map((b) => b.getAttribute('aria-label')).join(' · '));
-    check(tw === 'Starts · Anchorages · Depth · Marks · Wind · Services', `the layer buttons, in order: ${tw}`);
+    check(tw === 'Starts · Anchorages · Depth · Marks · Wind · Services · Full screen', `the layer buttons, in order: ${tw}`);
     check(r0.names.join() === 'Depth:true,Marks:true,Wind:true,Services:false' && r0.shown, `sailor rows: Depth and Marks on, Wind on, Services off by default, in the same vertical switch (${JSON.stringify(r0)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 1000, z: -900 }, mpp: 3, animate: false }));
     await until(page, 'the sailor layer loaded', () => window.__velia.m4.ui.services.get('liveChart').stats().sailor.loaded);
@@ -184,7 +185,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
       const pins = st.pois.filter((p) => p.kind === 'birthplace' || p.kind === 'buoy').map((p) => [p.px - 6, p.py - 6, p.px + 6, p.py + 6]);
       return { pois: st.pois.filter((p) => p.kind === 'service').map((p) => p.id), names: sv.map((l) => l.id), clashes: sv.flatMap((l) => [...other.filter((o) => hit(box(l), box(o))).map((o) => `${l.id}/${o.id}`), ...pins.filter((q) => hit(box(l), q)).map(() => `${l.id}/pin`)]),
         stored: localStorage.getItem('lakeshore.chartLayers'), pressed: document.querySelector('.lk-livechart .lkc-lsw [data-sailor=services]').getAttribute('aria-pressed') }; });
-    const btn = await page.evaluate((q) => { const b = document.querySelector(q), r = b.getBoundingClientRect(), all = [...document.querySelectorAll('.lk-livechart .lkc-lsw button')].filter((x) => x.offsetHeight > 0);
+    const btn = await page.evaluate((q) => { const b = document.querySelector(q), r = b.getBoundingClientRect(), all = [...document.querySelectorAll('.lk-livechart .lkc-lsw button:not([data-full])')].filter((x) => x.offsetHeight > 0);
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, last: all.at(-1) === b, svg: !!b.querySelector('svg path'), words: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }; }, SV);
     check(btn.last && btn.svg && btn.words === '' && btn.pressed === 'false', `services: the last round button, an icon and no words, off by default (${JSON.stringify(btn)})`);
     await page.evaluate(() => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: 11000, z: 300 }, mpp: 2.2, animate: false })); await wait(page, 600);
@@ -578,6 +579,47 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   check(z3.tier === 'lite' && z3.far.wide && !reqC.some((u) => /far-sunlit|far-tablet|far-seam/.test(u)), `zoom out on Save-Data: the small copy alone (${z3.tier}; fetched ${reqC.join(',')})`);
   await c.ctx.close();
 }
+// ---------------- Full screen on the map: the top bar's Full toggle, one shared state ----------------
+{
+  const FB = '.lk-livechart .lkc-lsw button[data-full]', TOP = '.xt[data-x=fullscreen]';
+  const st = (page) => page.evaluate(([f, t]) => { const b = document.querySelector(f), tb = document.querySelector(t); return { fs: !!document.fullscreenElement, mapPressed: b?.getAttribute('aria-pressed'), mapLabel: b?.getAttribute('aria-label'), topPressed: tb?.getAttribute('aria-pressed'), topWord: tb?.querySelector('.w')?.textContent, mapIcon: b?.querySelector('path')?.getAttribute('d') }; }, [FB, TOP]);
+  // headless Chrome refuses requestFullscreen ("not granted"): the page's own Fullscreen API is stood in for by a fake that keeps document.fullscreenElement
+  // and fires fullscreenchange as the browser does (Esc = the browser calling exitFullscreen); the code under test (the shared toggle) is the real one
+  const FAKE = () => { let fe = null; const ch = () => document.dispatchEvent(new Event('fullscreenchange'));
+    Object.defineProperty(Document.prototype, 'fullscreenElement', { get: () => fe, configurable: true });
+    Element.prototype.requestFullscreen = function () { fe = this; ch(); return Promise.resolve(); };
+    Document.prototype.exitFullscreen = function () { fe = null; ch(); return Promise.resolve(); }; };
+  const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 720 } }, Q, FAKE);
+  const g = await page.evaluate((q) => { const b = document.querySelector(q), z = document.querySelector('.lk-livechart .lkc-zb'), r = b?.getBoundingClientRect(), zr = z.getBoundingClientRect(), cs = b && getComputedStyle(b), zs = getComputedStyle(z);
+    return b ? { w: r.width, h: r.height, above: r.bottom <= zr.top, radius: cs.borderRadius, ring: cs.borderTopColor === zs.borderTopColor, bg: cs.backgroundColor === zs.backgroundColor, hidden: b.hidden || r.width === 0 } : null; }, FB);
+  check(g && !g.hidden && g.w === 32 && g.h === 32 && g.above && g.ring && g.bg, `map Full: a 32 px round button above + and − in their ring and glass (${JSON.stringify(g)})`);
+  const s0 = await st(page);
+  check(s0.fs === false && s0.mapPressed === 'false' && s0.topPressed === 'false', `map Full: off at the start, the top bar's Full agrees (${JSON.stringify(s0)})`);
+  await glideMouse(page, ...(await page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, FB)), 4);
+  await wait(page, 400);
+  const tip = await page.evaluate(() => { const t = document.querySelector('.lk-livechart .lkc-tip'); return { on: t.hasAttribute('data-on'), word: t.querySelector('b').textContent, d: t.querySelector('.d').textContent, state: t.querySelector('i').textContent }; });
+  check(tip.on && tip.word === 'Full screen' && tip.d === 'whole window' && tip.state === 'off', `map Full: the hover label reads "Full screen — whole window · off" (${JSON.stringify(tip)})`);
+  await shot(page, '16-map-full-hover');
+  await page.click(FB); await wait(page, 800);
+  const s1 = await st(page);
+  check(s1.fs && s1.mapPressed === 'true' && s1.mapLabel === 'Exit full screen' && s1.topPressed === 'true' && s1.topWord === 'Exit' && s1.mapIcon !== s0.mapIcon, `map Full: a click enters full screen; the button and the top bar's Full both follow (${JSON.stringify(s1)})`);
+  await page.evaluate(() => document.exitFullscreen()); await wait(page, 800);   // what Esc does: the browser leaves, the page hears fullscreenchange
+  const s2 = await st(page);
+  check(!s2.fs && s2.mapPressed === 'false' && s2.topPressed === 'false' && s2.mapIcon === s0.mapIcon, `map Full: the browser leaving full screen (Esc) puts both back (${JSON.stringify(s2)})`);
+  await page.evaluate((t) => document.querySelector(t).click(), TOP); await wait(page, 800);
+  const s3 = await st(page);
+  check(s3.fs && s3.mapPressed === 'true', `map Full: the top bar's Full enters full screen and the map button follows (${JSON.stringify(s3)})`);
+  await page.click(FB); await wait(page, 800);
+  const s4 = await st(page);
+  check(!s4.fs && s4.topPressed === 'false', `map Full: the map button leaves it again (${JSON.stringify(s4)})`);
+  check(errors.length === 0, `map Full: no page errors (${errors.slice(0, 3).join(' | ')})`);
+  await ctx.close();
+  // where the API is missing (iPhone Safari): no button
+  const m = await open({ viewport: { width: 1280, height: 720 } }, Q, () => { for (const o of [Element.prototype, Document.prototype]) for (const k of ['requestFullscreen', 'webkitRequestFullscreen', 'exitFullscreen', 'webkitExitFullscreen']) Object.defineProperty(o, k, { value: undefined, configurable: true }); });
+  const gone = await m.page.evaluate((q) => { const b = document.querySelector(q); return { present: !!b, shown: !!b && b.getClientRects().length > 0 }; }, FB);
+  check(gone.shown === false, `map Full: hidden where the Fullscreen API is missing (${JSON.stringify(gone)})`);
+  await m.ctx.close();
+}
 // ---------------- a phone: the box's layers switch ----------------
 {
   const { ctx, page, errors } = await open({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
@@ -587,6 +629,7 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
     return e ? { w: r.width, top: Math.round(r.top - box.top), inBox: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, minH: Math.min(...bs.map((q) => q.height)), ids: [...e.querySelectorAll('button[data-layer]')].map((x) => x.dataset.layer).join(), first: !!document.querySelector('.lk-livechart .lkc-ctl > .lkc-lsw:first-child') } : null; });
   check(b && b.w >= 44 && b.minH >= 42 && b.inBox && b.first && b.ids === 'birthplaces,anchorages', `phone: the same switch over + and −, 44 px wide, each choice 42 px or more, inside the box (${JSON.stringify(b)})`);
   check((await lc(page)).edge?.on === false, 'phone: no edge pan (a finger has no hover)');
+  check(await page.evaluate(() => !document.querySelector('.lk-livechart .lkc-lsw button[data-full]')), 'phone: no map Full button (the mapFull policy)');
   await shot(page, '15-phone-wake-layers-switch');
   const t = await page.evaluate(() => { const r = document.querySelector('.lkc-lsw button[data-layer=anchorages]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.touchscreen.tap(t.x, t.y); await wait(page, 400);

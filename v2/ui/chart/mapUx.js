@@ -16,7 +16,9 @@
 // DOM and no wall clock: v2/tests/map-ux.test.mjs reads them. The wake store is wakeStore.js.
 import { worldToLonLat } from '../../../src/sim/geo.js';
 import { HIT_PX } from './chartModel.js';
-import { layerIconSvg, layerRow, layersFor, LAYERS } from './layerIcons.js';
+import { layerIconSvg, fullIconSvg, layerRow, layersFor, LAYERS } from './layerIcons.js';
+import { feature } from '../../../src/core/features.js';
+import { sharedFullscreen } from '../../../src/ui/fullscreen.js';   // the top bar's Full is this same instance: one state for both
 
 export const UX = Object.freeze({ snapPx: 22, wakeFade: [1, 0.6, 0.3] });
 // The layers are one table (layerIcons.js LAYERS): the bar's chips are the lens's choices (Sail: Starts · Anchorages, Regatta adds Races;
@@ -91,6 +93,11 @@ const CSS = `
   background:#F7C060;box-shadow:0 0 0 1px rgb(28 35 64 / .7),0 0 4px rgb(247 192 96 / .55)}
 .lkc[data-touch] .lkc-lsw button[aria-pressed=true]::after{width:9px;height:9px;top:0;right:0}
 .lkc .lkc-lsw button[aria-pressed=false] svg{opacity:.55}
+/* Full screen: a plain action, no pip and no dimming; shown only where the Fullscreen API is */
+.lkc .lkc-lsw button[data-full]::after{display:none}
+.lkc .lkc-lsw button[data-full] svg{opacity:1}
+.lkc .lkc-lsw .lkc-fs{display:flex;flex-direction:column;align-items:center}
+.lkc .lkc-lsw .lkc-fs[hidden],.lkc .lkc-lsw .lkc-fs button[hidden]{display:none}
 .lkc .lkc-lsw button[aria-pressed=false]:is(:hover,:focus-visible) svg{opacity:.85}
 .lkc .lkc-lsw .lkc-tg button[hidden],.lkc .lkc-lsw .lkc-tg button[data-nofit]{display:none}
 .lkc[data-touch] .lkc-lsw button{width:44px;height:44px}
@@ -120,16 +127,17 @@ export function readSailorRows(storage) {
 
 // the DOM half: mounted by createChart when ux is on. ctx gives it the chart's own reads.
 //   ctx: { el, ctl (the + / − column: the layers switch joins its top), rgba, ink(), touch(), reduced(), insets(), boat(), panning() (the map moving at its edge), toWorld(px, py), points() → [{ id, px, py }], hover(id|null), redraw(), whereTo(kinds|null, n) }
-export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sailor = true, storage = undefined } = {}) {
+export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sailor = true, storage = undefined, fullscreen = sharedFullscreen(), full = feature('mapFull').on } = {}) {
   const { el } = ctx;
   if (!document.getElementById('lk-mapux-css')) { const s = document.createElement('style'); s.id = 'lk-mapux-css'; s.textContent = CSS; document.head.appendChild(s); }
+  let offFs = null;
   let lensId = 'boat', races = false;   // the lens (chartLenses.js) and whether Regatta is the mode (the table's `regatta` rows join)
   let active = barLayers(lensId, races);   // the choices now: the lens's, Regatta adding Races to Sail's
   let only = null;   // null: the normal view; else the one choice's id (a layer alone); n: how many times it was tapped in a row (the nearest, the next nearest)
   let n = 0;
   // ---- the layers: a column of round buttons over + and − (desktop and phone alike), the lens's two choices then the toggles
   // Depth · Marks · Wind · Services, each its icon; the name and state in a label beside it (hover, keyboard focus, a tap's flash); no bar, no popover ----
-  let sw = null, tgBox = null, tip = null, tipFor = null, tipTimer = 0, lastPtr = 'mouse';
+  let sw = null, tgBox = null, fsBox = null, fsBtn = null, tip = null, tipFor = null, tipTimer = 0, lastPtr = 'mouse';
   const store = storage === undefined ? (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })() : storage;
   const cur = readSailorRows(store), tg = new Map();   // cur: the toggles now, by id (one object, never replaced)
   const inLens = (id) => layersFor(lensId, races).some((l) => l.id === id);   // a toggle the lens does not show is hidden and off the chart, its state kept
@@ -156,6 +164,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
       btns.set(l.id, b); sw.appendChild(b);
     }
     if (tgBox) sw.appendChild(tgBox);
+    if (fsBox) sw.appendChild(fsBox);   // Full screen last, nearest the + / - column
     syncBar();
     if (had) (btns.get(only) ?? btns.values().next().value)?.focus();
   }
@@ -178,11 +187,13 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     }
   }
   // the label: one pill for the column, beside the button it names (its right edge 10 px left of the column, its middle on the button's)
-  const stateOf = (b) => (b.dataset.sailor ? b.getAttribute('aria-pressed') === 'true' : b.getAttribute('aria-checked') === 'true');
+  const stateOf = (b) => ((b.dataset.sailor || b.hasAttribute('data-full')) ? b.getAttribute('aria-pressed') : b.getAttribute('aria-checked')) === 'true';
   function tipText(b) {
     if (!tip) return;
     const on = stateOf(b), w = tip.firstChild, st = tip.lastChild;
-    w.textContent = b.dataset.word ?? ''; tip.children[1].textContent = layerRow(b.dataset.layer ?? b.dataset.sailor)?.hint ?? ''; st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
+    w.textContent = b.dataset.word ?? '';
+    tip.children[1].textContent = b.dataset.hint ?? layerRow(b.dataset.layer ?? b.dataset.sailor)?.hint ?? '';
+    st.textContent = on ? 'on' : 'off'; st.toggleAttribute('data-lit', on);
   }
   function showTip(b, ms = 0) {
     if (!tip || !b || b.hidden || !el.contains(b)) return;
@@ -198,7 +209,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     if (!tip || (b && tipFor !== b)) return;
     clearTimeout(tipTimer); tipTimer = 0; tipFor = null; tip.removeAttribute('data-on');
   }
-  const btnOf = (e) => e.target?.closest?.('button[data-layer],button[data-sailor]') ?? null;
+  const btnOf = (e) => e.target?.closest?.('button[data-layer],button[data-sailor],button[data-full]') ?? null;
   function toggle(id) {
     cur[id] = !cur[id]; syncSailor();
     try { store?.setItem(SAILOR_KEY, JSON.stringify(cur)); } catch { /* blocked or full: the rows last for this visit */ }
@@ -225,12 +236,27 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
       }
       syncSailor();
     }
+    if (full) {   // Full screen: the top bar's Full (src/ui/fullscreen.js, one shared instance); hidden where the API is missing (an iPhone)
+      fsBox = document.createElement('div'); fsBox.className = 'lkc-fs'; fsBox.setAttribute('role', 'group'); fsBox.setAttribute('aria-label', 'Full screen');
+      fsBtn = document.createElement('button'); fsBtn.type = 'button'; fsBtn.dataset.full = ''; fsBtn.tabIndex = -1;
+      fsBtn.dataset.word = 'Full screen'; fsBtn.dataset.hint = 'whole window';
+      fsBox.appendChild(fsBtn);
+      const paintFs = () => {
+        const on = fullscreen.active(), ok = fullscreen.supported();
+        fsBox.hidden = fsBtn.hidden = !ok;
+        fsBtn.setAttribute('aria-pressed', String(on)); fsBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+        fsBtn.innerHTML = fullIconSvg(on);
+        if (tipFor === fsBtn) tipText(fsBtn);
+        fit();
+      };
+      offFs = fullscreen.on(paintFs); paintFs();
+    }
     fillBar();
     sw.addEventListener('click', (e) => {
       const b = btnOf(e), sid = b?.dataset?.sailor, id = b?.dataset?.layer;
       if (!b) return;
       e.stopPropagation();
-      if (sid) toggle(sid); else pick(id);
+      if (b.hasAttribute('data-full')) fullscreen.toggle(); else if (sid) toggle(sid); else pick(id);
       if (lastPtr === 'touch' || ctx.touch()) showTip(b, 1200);   // a finger has no hover: the label flashes
       else if (tipFor === b) tipText(b);
       lastPtr = 'mouse';
@@ -244,7 +270,8 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     // the keys: the arrows move between the two (focus only), Enter or Space picks (the button's own click), Esc clears (back to the
     // normal view; with nothing lit it goes on to the chart: the card's close, then the screen's)
     sw.addEventListener('keydown', (e) => {
-      const list = [...btns.values(), ...[...tg.values()].filter((b) => !b.hidden && !b.hasAttribute('data-nofit'))], at = list.indexOf(document.activeElement);
+      const tgs = [...tg.values()].filter((b) => !b.hidden && !b.hasAttribute('data-nofit'));
+      const list = [...btns.values(), ...tgs, ...(fsBtn && !fsBtn.hidden ? [fsBtn] : [])], at = list.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault(); e.stopPropagation();
         const k = (at + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
@@ -338,7 +365,7 @@ export function mountMapUx(ctx, { wake = null, layers = true, cursor = true, sai
     setInset(px) { el.style.setProperty('--lkc-in', `${px}px`); },
     show(v) { shown = !!v; if (sw) sw.hidden = !shown; if (shown) { fit(); kick(); } else { hideTip(); ptr = null; snap = null; drawReading(); } },
     get tip() { return tip?.hasAttribute('data-on') ? `${tip.firstChild.textContent} \u00b7 ${tip.lastChild.textContent}` : null; },   // the label's words while it shows
-    destroy() { ro?.disconnect(); shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); sw?.remove(); hideTip(); tip?.remove(); },
+    destroy() { ro?.disconnect(); shown = false; if (raf) cancelAnimationFrame(raf); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerleave', onLeave); xc.remove(); offFs?.(); sw?.remove(); hideTip(); tip?.remove(); },
   };
 }
 
