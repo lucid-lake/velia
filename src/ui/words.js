@@ -85,49 +85,40 @@ export const WATCH = [
 export const termsIn = (text) => WATCH.filter(([, re]) => re.test(text)).map(([id]) => id);
 
 // ---- phrases: the hint labels. skill: the mastery skill whose level fades it; plain + term for a newcomer ('both'),
-// sailor for the learned and the pro (and the "sailor's only" setting). mouse*: the same line phrased for the mouse. thumb*: a touch
-// line on v2's upright-phone one-thumb controls (v2/ui/thumb.js: no wheel, no winches; the steer zone low on the screen, down pulls in).
+// sailor for the learned and the pro (and the "sailor's only" setting). mouse*: the same line phrased for the mouse.
 // flat*: a touch line on v2's phone flat controls (v2/ui/flat.js: the steer ring, the sheet ring with In at its top, Tack in the corner).
 export const PHRASES = {
   pull:   { skill: 'trim', plain: 'pull the sails in', term: 'trim', sailor: '{trim} the {sheet|sheets}',
             touch: 'drag a {winch} down', touchSailor: 'drag a {winch} down to {trim}',
-            thumb: 'drag down low on the screen', thumbSailor: 'drag down low on the screen to {trim}',
             flat: 'drag the sheet ring up', flatSailor: 'drag the sheet ring up to {trim}' },
   ease:   { skill: 'trim', plain: 'ease the sails out', term: 'ease', sailor: '{ease} the {sheet|sheets}',
             touch: 'drag a {winch} up', touchSailor: 'drag a {winch} up to {ease}',
-            thumb: 'drag up low on the screen', thumbSailor: 'drag up low on the screen to {ease}',
             flat: 'drag the sheet ring down', flatSailor: 'drag the sheet ring down to {ease}' },
   irons:  { skill: 'nogo', plain: 'turn away from the wind', term: 'bear-away', sailor: '{bear-away|bear away}, you are {in-irons|in irons}',
             mouse: 'the water off the wind', mouseSailor: 'the water, to {bear-away|bear away}',
             touch: 'drag the wheel off the wind', touchSailor: 'drag the wheel to {bear-away|bear away}',
-            thumb: 'drag sideways low on the screen, off the wind', thumbSailor: 'drag sideways low on the screen to {bear-away|bear away}',
             flat: 'tap Free', flatSailor: 'tap Free' },   // the phone's assist corner reads Free in irons (v2/ui/assist.js; owner 2026-11-16)
   steer:  { skill: 'steering', plain: 'steer', term: 'helm', sailor: 'take the {helm}',
             mouse: 'the water to steer there', mouseSailor: 'the water, a course for the {helm}',
             touch: 'drag the wheel', touchSailor: 'drag the wheel, a course for the {helm}',
-            thumb: 'drag sideways low on the screen', thumbSailor: 'drag sideways low on the screen, a course for the {helm}',
             flat: 'drag the steer ring', flatSailor: 'drag the steer ring, a course for the {helm}' },
   tack:   { skill: 'tacking', plain: 'steer through faster', term: 'tack', sailor: '{tack} through the wind faster',
             mouse: 'the water across the wind, past it', mouseSailor: 'the water across the wind, to {tack}',
             touch: 'tap {tack|Tack}, or drag the wheel across', touchSailor: 'tap {tack|Tack}',
-            thumb: 'tap {tack|Tack}', thumbSailor: 'tap {tack|Tack}',
             flat: 'tap {tack|Tack} in the corner', flatSailor: 'tap {tack|Tack}' },
   gybe:   { skill: 'gybing', plain: 'pull in, then steer gently downwind', term: 'gybe', sailor: '{sheet|sheet} in, then {gybe} gently',
             mouse: 'the sail line in, then click gently downwind', mouseSailor: 'the sail line in, then click gently to {gybe}',
             touch: 'drag a {winch} down, then tap {gybe|Gybe}', touchSailor: 'drag a {winch} down, then tap {gybe|Gybe}',
-            thumb: 'drag down low on the screen, then tap {gybe|Gybe}', thumbSailor: 'drag down low on the screen, then tap {gybe|Gybe}',
             flat: 'drag the sheet ring up, then tap {gybe|Gybe}', flatSailor: 'drag the sheet ring up, then tap {gybe|Gybe}' },
   heavy:  { skill: 'heavy', plain: 'ease in a strong puff', term: 'gust', sailor: '{ease} in a {gust}',
             mouse: 'the sail line out in a strong puff', mouseSailor: 'the sail line out to {ease} in a {gust}',
             touch: 'drag a {winch} up in a strong puff', touchSailor: 'drag a {winch} up to {ease} in a {gust}',
-            thumb: 'drag up low on the screen in a strong puff', thumbSailor: 'drag up low on the screen to {ease} in a {gust}',
             flat: 'drag the sheet ring down in a strong puff', flatSailor: 'drag the sheet ring down to {ease} in a {gust}' },
   gusts:  { skill: 'gusts', plain: 'dark water = wind', term: 'gust', sailor: 'dark water is a {gust}',
             mouse: 'dark water = wind', mouseSailor: 'dark water is a {gust}' },
   groove: { skill: 'groove', plain: 'tune the sails until the boat locks in', term: 'groove', sailor: '{trim} to the {groove}',
             mouse: 'the sail line until the boat locks in', mouseSailor: 'the sail line until you find the {groove}',
             touch: 'tap the {winch|winches} until the boat locks in', touchSailor: 'tap the {winch|winches} until you find the {groove}',
-            thumb: 'drag up or down low on the screen until the boat locks in', thumbSailor: 'drag up or down low on the screen until you find the {groove}',
             flat: 'drag the sheet ring until the boat locks in', flatSailor: 'drag the sheet ring until you find the {groove}' },
   sheets: { skill: 'trim', plain: 'pull in for power, ease out to slow', term: 'trim', sailor: '{trim}: in for power, {ease} to slow' },
 };
@@ -140,11 +131,9 @@ export const stripMarkup = (s) => String(s).replace(/§[a-z]+§/g, '').replace(/
 export function markupIds(s) { const out = []; String(s).replace(/\{([a-z-]+)(?:\|[^}]*)?\}/g, (_, id) => out.push(id)); return out; }
 export const phraseKeys = (s) => { const out = []; String(s).replace(/§([a-z]+)§/g, (_, k) => out.push(k)); return out; };
 
-// oneThumb(): v2's one-thumb controls are up (html.lk-one-thumb, v2/ui/thumb.js): a touch line then says its thumb* wording
-const thumbClass = () => !!globalThis.document?.documentElement?.classList?.contains('lk-one-thumb');
 // onFlat(): v2's phone flat controls are up (html.lk-flat, v2/ui/flat.js): a touch line then says its flat* wording
 const flatClass = () => !!globalThis.document?.documentElement?.classList?.contains('lk-flat');
-export function createWords({ storage = null, skills = null, mode = 'both', oneThumb = thumbClass, onFlat = flatClass } = {}) {
+export function createWords({ storage = null, skills = null, mode = 'both', onFlat = flatClass } = {}) {
   let save = { v: 1, met: {} };
   try { const raw = storage?.getItem(SAVE_KEY); if (raw) { const j = JSON.parse(raw); if (j && j.v === 1 && j.met) save = { v: 1, met: { ...j.met } }; } } catch { /* corrupt or absent: start clean */ }
   const persist = () => { try { storage?.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private or full: memory only */ } };
@@ -178,16 +167,16 @@ export function createWords({ storage = null, skills = null, mode = 'both', oneT
 
   // html for a string with §phrases§ and {terms}; { mouse } picks the mouse phrasing, { touch } the finger's (a phrase with no touch
   // wording says its plain one: no key is ever named on a touch device); { meet: true } records what it shows
-  function expand(str, { mouse = false, touch = false, thumb = null, flat = null, meetTerms = false } = {}) {
+  function expand(str, { mouse = false, touch = false, flat = null, meetTerms = false } = {}) {
     const met = (id) => { if (meetTerms) meet(id); };
-    const fl = touch && (flat ?? onFlat()), th = touch && !fl && (thumb ?? oneThumb());
+    const fl = touch && (flat ?? onFlat());
     let out = String(str).replace(/§([a-z]+)§/g, (_, key) => {
       const p = PHRASES[key]; if (!p) return key;
       if (phraseLevel(p) === 'plain') {
         met(p.term);
-        return esc(fl && p.flat ? p.flat : th && p.thumb ? p.thumb : touch && p.touch ? p.touch : mouse && p.mouse ? p.mouse : p.plain);   // no trailing "· trim" tag (owner, 2026-11-05: the sentence says it)
+        return esc(fl && p.flat ? p.flat : touch && p.touch ? p.touch : mouse && p.mouse ? p.mouse : p.plain);   // no trailing "· trim" tag (owner, 2026-11-05: the sentence says it)
       }
-      return expandInline(fl && p.flatSailor ? p.flatSailor : th && p.thumbSailor ? p.thumbSailor : touch && p.touchSailor ? p.touchSailor : mouse && p.mouseSailor ? p.mouseSailor : p.sailor, true, met);
+      return expandInline(fl && p.flatSailor ? p.flatSailor : touch && p.touchSailor ? p.touchSailor : mouse && p.mouseSailor ? p.mouseSailor : p.sailor, true, met);
     });
     out = expandInline(out, false, met);
     return out;

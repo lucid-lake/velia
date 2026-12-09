@@ -35,7 +35,7 @@ test('the wheel, the winches, the lever and the switches\' cells land on v1\'s (
   for (const k of ['wheel', 'jib', 'main', 'thr']) near(R[k], V1[k], k);
   assert.equal(R.tack, undefined, 'no TACK cell on the cap (TACK is the helm readout\'s button)');
   for (const k of Object.keys(V1.cells)) near(R.cells[k], V1.cells[k], `cells.${k}`);
-  assert.equal(WHEEL_PAD.cockpit, 1.15, 'the drag pad reaches past the rim (fix/wheel-rim-drag)');
+  assert.equal(WHEEL_PAD, 1.15, 'the drag pad reaches past the rim (fix/wheel-rim-drag)');
 });
 
 test('the PRO recess\'s cells and BINOS / VHF land on v1\'s', async () => {

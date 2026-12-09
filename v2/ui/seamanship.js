@@ -153,12 +153,11 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
     const N = noteOf(id); if (!N) return;
     arm(id);
     if (N.status && statusLine) return;   // the status line says it (ui/sail.js)
-    const touch = !!services.get('modality')?.touch, th = touch && !!N.thumb && !!doc?.documentElement?.classList?.contains('lk-one-thumb');   // the one-thumb controls (thumb.js)
+    const touch = !!services.get('modality')?.touch;
     const f = touch && N.touch;
     const fl = touch && !!N.flat && !!doc?.documentElement?.classList?.contains('lk-flat');   // the phone's flat controls (flat.js)
     const kind = { kind: `sea.${id}` };   // a phone keeps only the ones src/ui/phoneQuiet.js lists
     if (fl) { hint?.note?.(N.flat.replace('{d}', d), '', N.flatSpeak ?? N.flat, kind); return; }
-    if (th) { hint?.note?.(N.thumb.replace('{d}', d), '', N.thumbSpeak ?? N.thumb, kind); return; }
     hint?.note?.((f ? N.touch : N.text).replace('{d}', d), f ? '' : key, f ? N.touchSpeak ?? N.touch : N.speak, kind);
   };
   // the pure half's voice, the controls' click and the sunrise veil go through this page

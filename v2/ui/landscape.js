@@ -16,8 +16,7 @@
 //     <link> sheets are turned as they arrive; turning the phone back restores each rule's own text.
 //   - the first paint: earlyTurn, written into index.html's <head> by v2/vite.config.js, turns the page and flips the sheets
 //     before the first paint; the module carries on from there.
-// ?portrait=1 (engine/flags.js) keeps the upright layouts for one release, as before this ruling; a tablet and a desktop never
-// turn. A test or a tool reaches window.__veliaTurn: { rotated(), toScreen(x, y), toLayout(x, y), screenRect(el) }.
+// A tablet and a desktop never turn. A test or a tool reaches window.__veliaTurn: { rotated(), toScreen(x, y), toLayout(x, y), screenRect(el) }.
 import { readFacts, LIMITS } from '../../src/core/profile.js';
 
 export const PHONE_SHORT = LIMITS.phoneShort;   // src/core/profile.js: a short side under 500 px is a phone (turnKit keeps its own 500: it is inlined)
@@ -27,8 +26,8 @@ export const PHONE_SHORT = LIMITS.phoneShort;   // src/core/profile.js: a short 
 // mis-laid page for seconds on a slow phone otherwise). Nothing in it may refer to anything outside it.
 export function turnKit() {
   const SHORT = 500;
-  // a phone held upright (a coarse pointer, taller than wide, short side under 500 px), unless ?portrait=1
-  const rotatedFor = ({ w, h, coarse, portrait = false }) => !portrait && !!coarse && h > w && Math.min(w, h) < SHORT;
+  // a phone held upright (a coarse pointer, taller than wide, short side under 500 px)
+  const rotatedFor = ({ w, h, coarse }) => !!coarse && h > w && Math.min(w, h) < SHORT;
   // the body is rotate(90deg) translateY(-100%) about its top-left corner, W the screen's (upright) width
   const toLayout = (sx, sy, W) => [sy, W - sx];
   const toScreen = (lx, ly, W) => [W - ly, lx];
@@ -80,7 +79,7 @@ export const { rotatedFor, toLayout, toScreen, rectToLayout, flipMedia, flipDecl
 export function earlyTurn(kit) {
   const H = document.documentElement, w = innerWidth, h = innerHeight;
   const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  if (!kit.rotatedFor({ w, h, coarse, portrait: /[?&]portrait=1\b/.test(location.search) })) return;
+  if (!kit.rotatedFor({ w, h, coarse })) return;
   H.classList.add('lk-rot'); H.style.setProperty('--lk-rw', `${h}px`); H.style.setProperty('--lk-rh', `${w}px`);
   const orig = window.__veliaTurnOrig = new WeakMap();
   const done = window.__veliaTurnFlipped = new WeakMap(), keep = [...document.querySelectorAll('style[data-lk-keep]')].map((e) => e.sheet);
@@ -93,7 +92,7 @@ export function earlyTurn(kit) {
 
 let installed = null;
 
-export function installLandscape({ win = globalThis, doc = globalThis.document, portrait = false } = {}) {
+export function installLandscape({ win = globalThis, doc = globalThis.document } = {}) {
   if (installed) return installed;
   if (!doc?.documentElement || typeof win.matchMedia !== 'function') return null;
   const H = doc.documentElement;
@@ -129,7 +128,7 @@ export function installLandscape({ win = globalThis, doc = globalThis.document, 
   }) : null;
 
   const sync = () => {
-    const now = rotatedFor({ w: W(), h: Hh(), coarse: coarse(), portrait });
+    const now = rotatedFor({ w: W(), h: Hh(), coarse: coarse() });
     if (now) { H.style.setProperty('--lk-rw', `${Hh()}px`); H.style.setProperty('--lk-rh', `${W()}px`); }
     if (now === rot && H.classList.contains('lk-rot') === now && H.classList.contains('lk-rot-css') === now) return;
     rot = now;
@@ -142,7 +141,7 @@ export function installLandscape({ win = globalThis, doc = globalThis.document, 
   };
 
   // the frame: patched once (only where a phone can be turned: a coarse pointer); every getter reads the native one unless turned
-  const patched = coarse() && !portrait;
+  const patched = coarse();
   if (patched) {
     const getter = (proto, k, fn) => {
       const d = proto && Object.getOwnPropertyDescriptor(proto, k);
@@ -197,7 +196,6 @@ export function installLandscape({ win = globalThis, doc = globalThis.document, 
 
   installed = {
     rotated: () => rot,
-    portrait,
     toScreen: (x, y) => (rot ? toScreen(x, y, W()) : [x, y]),
     toLayout: (x, y) => (rot ? toLayout(x, y, W()) : [x, y]),
     screenRect: (el) => nativeRect.call(el),
@@ -209,9 +207,9 @@ export function installLandscape({ win = globalThis, doc = globalThis.document, 
 
 // on entering a mode on an upright phone (a tap: the gesture both APIs need): full screen, then the landscape lock (Android; Chrome locks
 // only in full screen). Where either is refused (an iPhone has neither), the CSS turn above stands. Failures are silent.
-export function enterLandscape({ win = globalThis, doc = globalThis.document, portrait = !!installed?.portrait } = {}) {
+export function enterLandscape({ win = globalThis, doc = globalThis.document } = {}) {
   try {
-    if (portrait || !installed?.rotated()) return false;   // only a turned page (an upright phone): a sideways phone is landscape already
+    if (!installed?.rotated()) return false;   // only a turned page (an upright phone): a sideways phone is landscape already
     const s = win.screen, short = Math.min(s?.width ?? 0, s?.height ?? 0);
     if (!(short > 0 && short < PHONE_SHORT)) return false;
     const el = doc.documentElement, req = el.requestFullscreen ?? el.webkitRequestFullscreen;

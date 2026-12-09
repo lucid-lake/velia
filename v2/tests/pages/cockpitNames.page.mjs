@@ -35,13 +35,13 @@ async function open(ctx, query) {
 const TAGS = () => [...document.querySelectorAll('.lk-helm .grp[data-w], .lk-tackb')].map((e) => { const cs = getComputedStyle(e, '::after'); return cs.content !== 'none' && cs.content !== 'normal' && cs.content !== '""' && cs.display !== 'none'; }).some(Boolean);
 // every control's box (the pads, the instruments, the fold tab, the PRO cells, TACK)
 const BOXES = () => [...document.querySelectorAll('.lk-helm .pad, .lk-helm .grp, .lk-helm button.lk-inst, .lk-helm button.lk-fold, .lk-pro .c, .lk-tackb')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(','); }).join(' | ');
-// the baked asset's vertices (the file the page drew: the desktop or the phone asset, told apart by its vertex count), the rig and a
+// the baked asset's vertices (the file the page drew: the desktop asset, checked by its vertex count), the rig and a
 // projector to css px through the rig's view-projection (rig.js toScreen)
 async function CKV() {
   const rig = window.__velia.m4.cockpit.rig, n = rig.json.layout.vertexCount;
   if (!window.__ckPos || window.__ckPos.n !== n) {
     const { parseCockpit } = await import('/render/cockpit/asset.js');
-    for (const f of ['desktop', 'phone']) {
+    for (const f of ['desktop']) {
       const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${f}.ckb.gz`)).arrayBuffer()));
       if (rig.json.trim && f === 'desktop') {   // the trimmed coaming and the binoculars on deck: the page's own edits (render/cockpit.js)
         const L = await import('/render/cockpit/lens.js'), { trimCockpit } = await import('/render/cockpit/trim.js');

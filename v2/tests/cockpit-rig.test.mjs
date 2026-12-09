@@ -54,8 +54,8 @@ test('set(): the toggles\' bats, the lever, the fold, the PRO cover and the slid
   assert.ok(Math.abs(rig.nodes[sl.car].p[0] - (a.json.nodes[sl.car].p[0] + 0.5 * sl.travel)) < 1e-9);
 });
 
-test('phone 844×390: the phone lens puts the hub at 98.5 %', async () => {
-  const { rig } = await load('phone');
+test('a phone-sized desktop window, 844×390: the phone lens puts the hub at 98.5 %', async () => {
+  const { rig } = await load('desktop');
   rig.layout({ w: 844, h: 390, phone: true });
   assert.ok(Math.abs(rig.project('hub').y - 0.985 * 390) < 1.5);
 });

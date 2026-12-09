@@ -3,10 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rotatedFor, toLayout, toScreen, rectToLayout, flipMedia, flipDecls, flipRules } from '../ui/landscape.js';
 
-test('rotatedFor: only a touch phone held upright turns; ?portrait=1, sideways phones, tablets and desktops do not', () => {
+test('rotatedFor: only a touch phone held upright turns; sideways phones, tablets and desktops do not', () => {
   assert.equal(rotatedFor({ w: 390, h: 844, coarse: true }), true);
   assert.equal(rotatedFor({ w: 402, h: 874, coarse: true }), true);
-  assert.equal(rotatedFor({ w: 390, h: 844, coarse: true, portrait: true }), false, '?portrait=1');
   assert.equal(rotatedFor({ w: 844, h: 390, coarse: true }), false, 'sideways');
   assert.equal(rotatedFor({ w: 820, h: 1180, coarse: true }), false, 'an iPad upright');
   assert.equal(rotatedFor({ w: 390, h: 844, coarse: false }), false, 'a narrow desktop window');

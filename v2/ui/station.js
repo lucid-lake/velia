@@ -8,17 +8,16 @@
 // page tests read it the same way.
 //   const st = createStation({ rig, state, furl, hidden, helmView, onUse, cue, once, panelRect, jibOn, fade, free, cockpit, calm, pro, exposure });
 //   st.update(dt)  st.steer  st.take(side)  st.takeFly(side)  st.hold(side)  st.trim(side, dir)  st.rects  st.cockpit  st.instruments
-// The grid form (BACKLOG-v2 #2, #46): an upright phone draws the wheel and the winches each in its own small 3D slot, v1's
-// portrait layout (helmLayout.js portraitLayout) and v1's slot cameras (helmStation.js wheelCam and each winch's cam, SLOT_CAMS
-// below), from the same baked items (render/cockpit.js setSlots). A tablet runs the desktop's cockpit (its full-screen frame lays out
-// as a desktop: the wheel, the winches and the steps take a finger). What v1's helmStation has that this has not: the old DOM row (?panel=dom).
+// A tablet runs the desktop's cockpit (its full-screen frame lays out as a desktop: the wheel, the winches and the steps take a
+// finger); a phone has no station (ui/flat.js). What v1's helmStation has that this has not: its upright-phone grid and the old DOM
+// row (?panel=dom).
 import { ensureTokens } from '../../src/ui/tokens.js';
 import { HELM_IN, WinchGesture, WheelGesture, StepHold, sailState, drumAngle, wheelAngle, scrollSheet, wheelScroll, JIB_DRUM_PER_SHEET } from '../../src/stations/sloop/helmInput.js';
 import { FlyPress } from '../../src/sim/sail/letFly.js';
-import { COCKPIT, COCKPIT_PHONE } from '../../src/stations/sloop/cockpitView.js';
+import { COCKPIT } from '../../src/stations/sloop/cockpitView.js';
 import { proLayout } from '../../src/stations/sloop/proRecess.js';
 import { createDialFaces, FaceClock, FACES, windKey, windRead, chartKey } from '../../src/stations/sloop/dialFaces.js';
-import { helmLayout, cockpitKind } from '../../src/stations/sloop/helmLayout.js';
+import { helmLayout } from '../../src/stations/sloop/helmLayout.js';
 import { CSS } from '../../src/stations/sloop/helmStyle.js';   // v1's helm CSS (its .leaf rules match nothing here: v2 draws no sail flag, owner 2026-11-16: the telltales on the sails do that job)
 import { createFoldTab, foldTabX, FOLD_TAB } from './foldTab.js';   // the fold tabs at the coaming's two ends (owner 2026-11-16 left; 2026-11-18 both corners; was foldButton.js's mark on the hub)
 import { CALM, Glide } from '../../src/ui/calmHud.js';
@@ -26,27 +25,14 @@ import { reducedNow } from '../sim/steadyCamera.js';   // Reduce Motion: the OS'
 
 const DEG = Math.PI / 180;
 // helmStation.js's numbers (copied: that module imports three)
-export const WHEEL_PAD = { slot: 0.88, cockpit: 1.15 };
+export const WHEEL_PAD = 1.15;   // the wheel's hit pad over its rim's projected circle
 export const WINCHES = {
   main: { x: 0.55, z: 1.22, r: 0.09, y0: 1.33, y1: 1.535, drum: [0.047, 0.065, 0.105], handle: 0.12 },
   jib: { x: 1.33, z: 2.65, r: 0.118, y0: 1.18, y1: 1.41, drum: [0.054, 0.085, 0.125], handle: 0.14 },
 };
 const HINT_KEY = 'lakeshore.helm.v1';
-// v1's slot cameras (helmStation.js, copied: that module imports three), in each item's own frame: the wheel nearly face-on, tilted
-// back 12° at 2.5 m (22° lens); each winch from aft and above, the handle's whole sweep in the frame (30° lens, the drum's top at
-// 0.8 of its height in the frame's centre)
-const winchCam = (spec) => {
-  const reach = Math.max(spec.handle, spec.r) * 1.3, dist = reach / Math.tan(15 * DEG), top = spec.y1 - spec.y0;
-  return { eye: [0.05 * dist, top * 0.8 + dist * Math.sin(64 * DEG), dist * Math.cos(64 * DEG)], target: [0, top * 0.8, 0], fovDeg: 30, near: 0.02, far: 10 };
-};
-export const SLOT_CAMS = Object.freeze({
-  wheel: { eye: [0, Math.sin(12 * DEG) * 2.5, Math.cos(12 * DEG) * 2.5], target: [0, 0, 0], fovDeg: 22, near: 0.1, far: 20 },
-  jib: winchCam(WINCHES.jib), main: winchCam(WINCHES.main),
-});
-// the form for a device kind: the cockpit (a desktop, a phone sideways), the one-thumb controls on an upright phone (
-// owner 2026-11-15: v2/ui/thumb.js; the station itself draws nothing then), the grid with ?thumb=0 (v1's portrait slots), else none
-export const stationForm = (kind, { cockpit = true, rig = true, thumb = true } = {}) => (!rig || !cockpit ? 'none' : cockpitKind(kind) ? 'cockpit' : kind === 'phone-port' ? (thumb ? 'thumb' : 'grid') : 'none');
-const drawnForm = (f) => f === 'cockpit' || f === 'grid';   // the forms the station draws (the thumb's controls are their own)
+// the form: the cockpit wherever the page has one (a desktop, a tablet; a phone has none: ui/flat.js), else none
+export const stationForm = ({ cockpit = true, rig = true } = {}) => (rig && cockpit ? 'cockpit' : 'none');
 // BACKLOG-v2 #30: a finger's ▲ ▼ steps stay up. helmStyle.js shows the cockpit's steps only while the pointer is over that winch
 // ("a desktop; touch layouts keep theirs"), but its rule caught the touch row too: the 44 px steps sat at opacity 0 with no
 // pointer events, so a tap on "pull in" fell through to the canvas (and on the jib's side onto the thumb's steering zone) and the
@@ -95,8 +81,7 @@ export function cockpitRects(rig, { w, h, moor = null }) {
 
 export function createStation({ rig, state, furl = () => 0, hidden = () => false, helmView = () => false, onUse = () => {}, cue = () => {},
   once = true, storage = globalThis.localStorage ?? null, root = document.body, panelRect = null, jibOn = () => true,
-  fade = () => null, free = () => null, cockpit: ckIn = null, calm = () => null, pro = null, exposure = () => 1, flags = {}, thumb: thumbOn = true,
-  open = null } = {}) {
+  fade = () => null, free = () => null, cockpit: ckIn = null, calm = () => null, pro = null, exposure = () => 1, flags = {}, open = null } = {}) {
   ensureTokens();
   if (!document.getElementById('lk-helm-css')) { const st = document.createElement('style'); st.id = 'lk-helm-css'; st.textContent = CSS + TOUCH_STEPS_CSS + COCKPIT_WHOLE_CSS + INST_PAGE_CSS; document.head.appendChild(st); }
   const H = document.documentElement;
@@ -239,18 +224,15 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     const m = measured;
     lay = helmLayout({ w: innerWidth, h: innerHeight, d: m.d, by: m.by, mx: m.mx, inset: m.inset, jib: !!jibOn(), rowH: m.rowH, top: m.top, trimAt: 'top' });
     el.style.setProperty('--lk-hu', `${lay.u.toFixed(3)}px`);
-    const form = stationForm(lay.kind, { cockpit: cockpitOn, rig: !!rig, thumb: thumbOn });
-    if (form !== mounted) { mounted = form; H.classList.toggle('lk-cockpit', form === 'cockpit'); H.classList.toggle('lk-slots', form === 'grid'); }
-    el.hidden = !drawnForm(form);
-    if (form !== 'grid') rig?.setSlots?.(null);
-    if (form !== 'cockpit') { H.classList.remove('lk-dials-in', 'lk-raise-chart', 'lk-raise-wind'); for (const b of Object.values(instBtn)) b.hidden = true; for (const fb of foldBtns) fb.place({ show: false }); pro?.place(null); rig?.show?.(false); }
-    if (form === 'grid') { gridLayout(); return; }
-    if (form !== 'cockpit') return;
+    const form = stationForm({ cockpit: cockpitOn, rig: !!rig });
+    if (form !== mounted) { mounted = form; H.classList.toggle('lk-cockpit', form === 'cockpit'); }
+    el.hidden = form !== 'cockpit';
+    if (form !== 'cockpit') { H.classList.remove('lk-dials-in', 'lk-raise-chart', 'lk-raise-wind'); for (const b of Object.values(instBtn)) b.hidden = true; for (const fb of foldBtns) fb.place({ show: false }); pro?.place(null); rig?.show?.(false); return; }
     rig.show?.(true);
     cockpitLayout();
   }
   function placeDom() {
-    const grid = mounted === 'grid', pk = grid ? WHEEL_PAD.slot : WHEEL_PAD.cockpit, wr = lay.wheel;
+    const pk = WHEEL_PAD, wr = lay.wheel;
     css(wheelPad, { x: wr.x + wr.w * (1 - pk) / 2, y: wr.y + wr.h * (1 - pk) / 2, w: wr.w * pk, h: wr.h * pk });
     for (const side of ['jib', 'main']) {
       const r = lay[side];
@@ -271,8 +253,8 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
       tapes[side].style.left = `${r.x + r.w / 2}px`; tapes[side].style.top = `${r.y + r.h + 1}px`;
       ros[side].style.left = `${r.x + r.w / 2}px`; ros[side].style.top = `${r.y + 2 * lay.u}px`;
     }
-    rd.style.left = `${wr.x + wr.w / 2}px`; rd.style.top = `${grid ? wr.y + wr.h * 0.66 : wr.y + wr.h * 0.3}px`;
-    const hubAt = (!grid && scr.wheel) || { x: wr.x + wr.w / 2, y: wr.y + wr.h / 2 };
+    rd.style.left = `${wr.x + wr.w / 2}px`; rd.style.top = `${wr.y + wr.h * 0.3}px`;
+    const hubAt = scr.wheel || { x: wr.x + wr.w / 2, y: wr.y + wr.h / 2 };
     apHud.style.left = `${Math.round(hubAt.x)}px`; apHud.style.top = `${Math.round(hubAt.y)}px`; apHud.dataset.rim = String(wr.w / 2);   // the pilot pad: its key on the hub's centre (whole px: crisp edges), sized to the rim (ui/autopilot.js)
   }
 
@@ -313,7 +295,6 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   const phoneNow = () => lay?.kind === 'phone-land';
   function cockpitLayout() {
     const { view, rect } = rig.layout({ w: innerWidth, h: innerHeight, phone: phoneNow() });
-    rig.setMaxPx?.(phoneNow() ? COCKPIT_PHONE.maxPx : 4096);
     ckKey = '';
     const u = lay.u, trw = 200 * u, th2 = 96 * u;
     Object.assign(lay, { form: 'cockpit', steps: true, cockpit: { rect, wheelTop: Math.round(view.wheelTop), subBottom: Math.round(view.subBottom), capY: Math.round(view.capY) },
@@ -323,37 +304,6 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     H.classList.toggle('lk-dials-in', dialsMode === 'in');
     cockpitFrame(true);
     instFrame(true);
-  }
-  // the grid form (an upright phone): v1's portrait rects as they are (helmLayout), the slots' cameras from them; the hit layer
-  // and the panel's places once per layout (the rects never move with the boat)
-  function gridLayout() {
-    rig.layout({ w: innerWidth, h: innerHeight, phone: false });   // the renderer's frame uniforms want a view; the cockpit itself stays hidden
-    ckKey = '';
-    placeDom(); panelRect?.(lay);
-    gridFrame(true);
-  }
-  let slotKey = '';
-  function gridFrame(force = false) {
-    const key = JSON.stringify([lay.wheel, lay.jib, lay.main]);
-    if (force || key !== slotKey) {
-      slotKey = key;
-      for (const k of ['wheel', 'jib', 'main']) if (lay[k]) rig.slotCam(k, SLOT_CAMS[k], lay[k]);
-    }
-    // the screen points the gestures need (helmStation update(): the item's origin, the drum's top, the grip; r half the rect)
-    scr.wheel = rig.projectSlot('wheel', 'wheel.item', [0, 0, 0]);
-    for (const side of ['jib', 'main']) {
-      if (!lay[side]) { scr[side] = null; continue; }
-      const top3 = WINCHES[side].y1 - WINCHES[side].y0;
-      scr[side] = { c: rig.projectSlot(side, `winch.${side}.item`, [0, top3, 0]), grip: rig.projectSlot(side, `winch.${side}.spin`, rig.grip(side)), r: lay[side].w / 2 };
-    }
-  }
-  function gridUpdate(hv) {
-    gridFrame();
-    const on = (k) => shown && op[k] > 0.004 && !!lay?.[k];
-    const list = [];
-    if (on('wheel') && !hv) list.push(rig.slotCam('wheel', SLOT_CAMS.wheel, lay.wheel));
-    for (const side of ['jib', 'main']) if (on(side)) list.push(rig.slotCam(side, SLOT_CAMS[side], lay[side]));
-    rig.setSlots?.(list);
   }
   // the hit layer from the rig's anchors, each frame (pure maths: the rig's matrices; styles written only on a change)
   function cockpitFrame(force = false) {
@@ -408,19 +358,18 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   function update(dt) {
     t += dt;
     const s = state();
-    shown = !!s && !hidden() && drawnForm(mounted);
+    shown = !!s && !hidden() && mounted === 'cockpit';
     // the cockpit's draw follows the station (v1's hud slot: no rect while hidden, so nothing renders): under the Menu card, the
     // logbook, the keys list (sail.js dashHidden), the 3D cockpit is not drawn
     if (mounted === 'cockpit') rig.show?.(shown);
     el.classList.toggle('off', !shown);
     el.classList.toggle('cockpit', mounted === 'cockpit');
-    if (mounted === 'grid' && !shown) rig.setSlots?.(null);
     const f = fade();
     op = { wheel: f?.wheel ?? 1, jib: f?.jib ?? 1, main: f?.main ?? 1 };
     const hv = helmView();
     wheelPad.classList.toggle('gone', hv); rd.classList.toggle('gone', hv);
     if (steer != null && scrollSteerUntil > 0 && t > scrollSteerUntil && wheelPid == null) { steer = null; scrollSteerUntil = -9; }
-    if (!s || !drawnForm(mounted)) return;
+    if (!s || mounted !== 'cockpit') return;
     const wa = wheelAngle(s.rudderAngle ?? 0);
     rig.wheel(wa);
     wheelPad.setAttribute('aria-valuenow', String(Math.round((s.rudderAngle ?? 0) / DEG)));
@@ -451,7 +400,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
       pads[side].setAttribute('aria-valuenow', String(Math.round(sheets[side] / DEG)));
       pads[side].setAttribute('aria-valuetext', `${Math.round(sheets[side] / DEG)} degrees, ${{ draw: 'drawing', luff: 'luffing', stall: 'stalled', off: 'sails down' }[st]}${F[side] ? ', let fly' : ''}`);
     }
-    if (mounted === 'cockpit') cockpitUpdate(dt, s, hv); else gridUpdate(hv);
+    cockpitUpdate(dt, s, hv);
   }
   function cockpitUpdate(dt, s, hv) {
     const t0 = performance.now();
@@ -593,9 +542,8 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     raise(side, on = true) { if (inst[side]) { inst[side].pin = !!on; if (!on) inst[side].until = -9; } },
     get dials() { return mounted === 'cockpit' ? dialsMode : null; },
     get cockpitAble() { return cockpitOn; },
-    get form() { return mounted; },   // 'cockpit' | 'grid' | 'thumb' | 'none'
-    get slots() { return mounted === 'grid' ? { wheel: lay?.wheel ?? null, jib: lay?.jib ?? null, main: lay?.main ?? null } : null; },
+    get form() { return mounted; },   // 'cockpit' | 'none'
     get windGrown() { return windGrow; }, get foldTab() { return foldTab; }, get foldTabs() { return foldTabs; }, get apHud() { return apHud; },
-    dispose() { rig?.setSlots?.(null); H.classList.remove('lk-slots', 'lk-cockpit', 'lk-dials-in', 'lk-raise-chart', 'lk-raise-wind'); pro?.place(null); removeEventListener('resize', relayout); removeEventListener('pointerdown', cvDown, { capture: true }); removeEventListener('click', cvClick); ro?.disconnect(); el.remove(); },
+    dispose() { H.classList.remove('lk-cockpit', 'lk-dials-in', 'lk-raise-chart', 'lk-raise-wind'); pro?.place(null); removeEventListener('resize', relayout); removeEventListener('pointerdown', cvDown, { capture: true }); removeEventListener('click', cvClick); ro?.disconnect(); el.remove(); },
   };
 }

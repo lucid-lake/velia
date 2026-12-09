@@ -13,6 +13,5 @@ test('the cockpit up: Sail and Regatta with the drawn cockpit; not folded, Clear
   assert.equal(cockpitUp({ ...up, modeDials: false }), false, 'Cruise');
   assert.equal(cockpitUp({ ...up, played: true }), false, 'Tessie');
   assert.equal(cockpitUp({ ...up, stationShown: false }), false, 'a menu or a page over it');
-  assert.equal(cockpitUp({ ...up, form: 'thumb' }), false, 'a phone (no drawn cockpit)');
-  assert.equal(cockpitUp({ ...up, form: 'grid' }), false, 'the grid form');
+  assert.equal(cockpitUp({ ...up, form: 'none' }), false, 'no drawn cockpit (a phone)');
 });

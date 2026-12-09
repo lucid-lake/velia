@@ -76,7 +76,7 @@ import { mistDrift, mistLevel, mistFlagOf } from './sim/mist.js';   // storm rou
 import { createWeatherLook, createLensWater, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
 import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
-import { keysToAxes, keysToTrim, sumHands, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
+import { keysToAxes, keysToTrim, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
 import { createModeSwitch } from './ui/modeSwitch.js';
 import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
 const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's start on another level's pin (the reload sails from there)
@@ -1043,9 +1043,9 @@ async function boot() {
   // the phone pass: iOS Safari ignores the viewport's maximum-scale; its own pinch (gesturestart, Safari only) is stopped so a
   // two-finger look over a button never zooms the page (touch-action: none on the canvas covers the rest)
   if (!P.headless) for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-  const hands = B ? createTouch({ canvas, oneLook: () => !document.documentElement.classList.contains('lk-one-thumb') }) : null;   // the upright thumb keeps v1's tiller and rope
+  const hands = B ? createTouch({ canvas }) : null;
   const handsNow = { steer: 0, pull: 0, orbit: null, zoom: 0, trim: null };
-  function readHands(dt = 0) { const k = keysToAxes(keys), h = hands.read(dt), s = sumHands(k, h); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
+  function readHands() { const s = keysToAxes(keys), h = hands.read(); handsNow.steer = s.steer; handsNow.pull = s.pull; handsNow.orbit = h.orbit; handsNow.zoom = h.zoom; handsNow.trim = keysToTrim(keys); return m4.takeLook(handsNow); }   // DRV-1, DRV-2: R/F, Shift+R/F and the trim keys (Pro on or off)   // #5: the drag aims the binoculars while they are up
   // the camera: the follow camera on the boat unless the URL pins v1's preset or a viewpoint (?cam, ?campos: the goldens)
   const pose = cameraPose(flags);
   const followOn = !!B && flags.cam == null && flags.campos == null;
@@ -1801,7 +1801,7 @@ async function boot() {
     const t = performance.now();
     // the hands first, then Sail's screen with them (root cause 2 of the v1-vs-v2 audit: the screen stepped before the keys were
     // read and never got them; DRV-9, U13: the skill model sees the keys and fingers)
-    const h = P.headless ? handsNow : readHands(dt);
+    const h = P.headless ? handsNow : readHands();
     arrival.step(P.headless ? n * clock.dt : dt);   // the short arrival's clock
     intro.step(dt);   // the marina overview's clock
     if (intro.playing && ((h.orbit && (h.orbit[0] || h.orbit[1])) || (h.zoom && h.zoom !== 1))) intro.cancel();   // a drag or a zoom during the overview: the camera is the player's (it eases into the live Boat view); the pilot goes on

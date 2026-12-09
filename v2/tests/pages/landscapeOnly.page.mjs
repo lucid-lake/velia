@@ -10,7 +10,6 @@
 //                  the destination there (the route cards since 2026-12-01)
 //                - a sweep on the flat steer arc turns the rudder the same way on both phones; one finger on the water never steers
 //   first paint the turn and the stylesheet flips are in place before any module runs (ui/landscape.js earlyTurn, inline)
-//   ?portrait=1  the upright layouts for one release: no turn, the page's frame 390 × 844
 // Run by `npm run test:pages:v2 -- landscapeOnly`, or node v2/tests/pages/landscapeOnly.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { enterFromCard, openMap, closeMap, waterAct } from './liveMap.mjs';
@@ -163,15 +162,6 @@ try {
   }
   check(seen['upright:look'] === seen['sideways:look'], `the same drag turns the camera the same way on both phones (${seen['upright:look']}, ${seen['sideways:look']})`);
   check(seen['upright:wheel'] === seen['sideways:wheel'], `the same sweep turns the rudder the same way on both phones (${seen['upright:wheel']}, ${seen['sideways:wheel']})`);
-
-  // ?portrait=1: the upright layouts, unturned
-  {
-    const o = await open(PROFILES[0][1], '&portrait=1');
-    const s = await o.page.evaluate(() => ({ rot: document.documentElement.classList.contains('lk-rot'), iw: innerWidth, ih: innerHeight, port: /\bportrait\b/.test(document.documentElement.dataset.screen ?? ''), form: window.__velia.m4.ui.station?.form }));
-    check(!s.rot && s.iw === 390 && s.ih === 844 && s.port && s.form !== 'cockpit', `?portrait=1: the upright layouts, no turn (${JSON.stringify(s)})`);
-    check(o.errors.length === 0, `?portrait=1: no page errors (${o.errors.join(' | ')})`);
-    await o.ctx.close();
-  }
 } finally {
   await browser.close();
 }

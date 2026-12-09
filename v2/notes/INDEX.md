@@ -46,7 +46,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The UI (M4: ui/*, render/cockpit.js, render/cockpit/*) | `ui.md` |
 | Phones are landscape-only (owner ruling 2026-11-15; ui/landscape.js, ui/landscapeBoot.js, index.html's turn rule) | `phone.md` |
 | A phone's flat controls (option C, owner 2026-11-16: ui/flat.js) | `phone.md` |
-| The phone's controls (BACKLOG-v2 #2, #52, 2026-11-14: ui/touch.js, ui/station.js, render/cockpit.js setSlots, render/cockpit/rig.js slotCam) | `phone.md` |
+| The phone's controls | `phone.md` |
 | The day clock and the keys panel (2026-11-13: engine/clock.js, engine/flags.js clockParams, ui/dayClock.js, ui/sail.js) | `ui.md` |
 | The nav column (2026-11-13: ui/nav.js, ui/sail.js) | `ui.md` |
 | The passage plan (2026-11-14: ui/plan.js, ui/planChart.js, ui/planChart.bin, ui/sail.js) | `ui.md` |

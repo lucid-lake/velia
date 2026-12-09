@@ -21,15 +21,15 @@ const make = (dev, gpu, ctx = {}, search = '') => {
 // the levels each device boots at (engine/quality.js guessLevel): a Mac L0, an integrated laptop L1, an iPad L1, an iPhone L1, a mid Android L2
 const LEVEL = { ipadTrackpad: 1, touchLaptop: 1, smallDesktop: 0, iphoneTurned: 1, androidSideways: 2, desktop: 0 };
 const WANT = {
-  //                terrainSet townsTier birdsTier kayaksTier fireworksTier cockpitModel cockpitMaterials flatControls glassBoat (2026-11-18: a tablet as a desktop, by the GPU level; never a phone)
-  ipadTrackpad:    ['phone', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full'],   // L1: a tablet by its level, like a desktop (2026-11-18)
-  touchLaptop:     ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
-  smallDesktop:    ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
-  iphoneTurned:    ['phone', 'lite', 'low', 'off', 'phone', 'phone', 'lite', 'on', 'off', 'none', 'none'],
-  androidSideways: ['phone', 'lite', 'low', 'off', 'phone', 'phone', 'lite', 'on', 'off', 'none', 'none'],
-  desktop:         ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
+  //                terrainSet townsTier birdsTier kayaksTier fireworksTier cockpitMaterials flatControls glassBoat (2026-11-18: a tablet as a desktop, by the GPU level; never a phone)
+  ipadTrackpad:    ['phone', 'full', 'high', 'full', 'desktop', 'full', 'off', 'full'],   // L1: a tablet by its level, like a desktop (2026-11-18)
+  touchLaptop:     ['full', 'full', 'high', 'full', 'desktop', 'full', 'off', 'full', 'full', 'full'],
+  smallDesktop:    ['full', 'full', 'high', 'full', 'desktop', 'full', 'off', 'full', 'full', 'full'],
+  iphoneTurned:    ['phone', 'lite', 'low', 'off', 'phone', 'lite', 'on', 'off', 'none', 'none'],
+  androidSideways: ['phone', 'lite', 'low', 'off', 'phone', 'lite', 'on', 'off', 'none', 'none'],
+  desktop:         ['full', 'full', 'high', 'full', 'desktop', 'full', 'off', 'full', 'full', 'full'],
 };
-const NAMES = ['terrainSet', 'townsTier', 'birdsTier', 'kayaksTier', 'fireworksTier', 'cockpitModel', 'cockpitMaterials', 'flatControls', 'glassBoat'];
+const NAMES = ['terrainSet', 'townsTier', 'birdsTier', 'kayaksTier', 'fireworksTier', 'cockpitMaterials', 'flatControls', 'glassBoat'];
 
 test('the six devices: every feature\'s tier', () => {
   for (const [dev, want] of Object.entries(WANT)) {
@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
+const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
@@ -81,7 +81,6 @@ test('the tablet rule: a tablet at L0 takes the full tiers and every hero featur
     for (const [n, w] of Object.entries(LITE)) assert.equal(b.feature(n).tier, w, `${tab} L3 ${n}`);
     // the memory row: a tablet keeps the phone grid set at every level; layout rows follow the screen and the finger
     assert.equal(a.feature('terrainSet').tier, 'phone', `${tab} terrainSet (memory)`); assert.equal(b.feature('terrainSet').tier, 'phone');
-    assert.equal(a.feature('cockpitModel').tier, 'full', `${tab} cockpitModel: a full frame`);
     assert.equal(a.feature('phoneCard').tier, 'off', `${tab} phoneCard`);
     assert.equal(a.feature('fingerTargets').tier, 'on', `${tab} fingerTargets`);
   }
@@ -287,15 +286,19 @@ test('a weak desktop GPU (L2) takes the lite assets; a capture never does', () =
   for (const n of ['terrainSet', 'townsTier', 'kayaksTier', 'fireworksTier', 'flatControls']) assert.match(cap.feature(n).tier, /full|high|desktop|off/, `capture ${n}`);
 });
 
-test('the old URL flags are aliases: ?terrain, ?touch, ?portrait', () => {
+test('the old URL flags are aliases: ?terrain, ?touch', () => {
   assert.equal(make('desktop', 0, { flags: { terrain: 'phone' } }).f.feature('terrainSet').tier, 'phone');
   assert.equal(make('desktop', 0, { flags: { terrain: 'phone' } }).f.feature('townsTier').tier, 'lite');
   assert.equal(make('desktop', 0, { headless: true, flags: { touch: '1' } }).f.feature('fireworksTier').tier, 'phone', 'the phone golden: ?touch=1');
-  assert.equal(make('iphoneTurned', 1, { flags: { portrait: '1' } }).f.feature('flatControls').tier, 'off');
   assert.equal(make('desktop', 0, { flags: { birddive: '0' } }).f.feature('ospreyDive').tier, 'off', '?birddive=0: no dive, no splash');
   assert.equal(make('desktop', 3).f.feature('ospreyDive').tier, 'off', 'off at L3');
   assert.equal(make('desktop', 2).f.feature('ospreyDive').tier, 'on', 'on at L2');
   assert.equal(make('desktop', 0, {}, '?profile=form:phone,input:touch,screen:compact').f.feature('flatControls').tier, 'on', '?profile= forces the device');
+  // the flat controls on every phone (no upright cockpit or grid is left) and on a tablet's phone-sized frame, whatever the input
+  assert.equal(make('desktop', 0, {}, '?profile=form:phone,input:mixed,screen:full').f.feature('flatControls').tier, 'on', 'a phone with a mouse');
+  assert.equal(make('desktop', 0, {}, '?profile=form:tablet,input:mixed,screen:compact').f.feature('flatControls').tier, 'on', 'a tablet in a narrow split view');
+  assert.equal(make('desktop', 0, {}, '?profile=form:tablet,input:mixed,screen:full').f.feature('flatControls').tier, 'off', 'a full tablet: the cockpit');
+  assert.equal(make('desktop', 0, {}, '?profile=input:keys,screen:compact').f.feature('flatControls').tier, 'off', 'a desktop window dragged small: the cockpit');
 });
 
 test('fixed at build: a level step after the first read keeps an asset tier', () => {

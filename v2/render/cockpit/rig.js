@@ -6,11 +6,10 @@
 //   const rig = createCockpitRig(json, { coverFrames })
 //   rig.layout({ w, h, phone }) → { view, rect }; rig.set(states, dt) → moved; rig.wheel(a); rig.winch(side, { drum, fly, run }); rig.heading(h)
 //   rig.project(name) | rig.projectRest(name) | rig.projectPart(role, [x, y, z]) → { x, y } css px
-//   rig.slotCam(key, cam, rect) → { vp, camPos, yaw, root, rect }; rig.projectSlot(key, role, [x, y, z]) → { x, y } css px (an upright phone's slots)
 //   rig.world (Float32Array 16 × nodes), rig.drawn (visible per node), rig.matOf (material per mesh), rig.matState (per material)
 import { composeNodes, setRotation } from './asset.js';
 import { COCKPIT, cockpitView } from '../../../src/stations/sloop/cockpitView.js';
-import { perspectiveReversed, multiply, mat4, lookDir } from '../../engine/math.js';
+import { perspectiveReversed, multiply, mat4 } from '../../engine/math.js';
 
 const DEG = Math.PI / 180;
 export const LAMP_LIFT = 0.003;   // m: a switch lamp's lift off its plate (below)
@@ -251,41 +250,9 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
     for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (view.y(at(m)) < view.h * 0.97) lo = m; else hi = m; }
     return lo;
   }
-  // ---- an upright phone's slots (helmStation.js's grid form: the wheel and each winch alone in its own small view) ----
-  // v1 renders its own wheel and winch items there through a camera fixed in the item's frame (wheelCam, the winch's cam). The
-  // bake keeps those items (hud:wheel, hud:winch-jib, hud:winch-main) inside the cockpit, so a slot is the same item seen
-  // through v1's camera placed in that item's frame: eye, target and up through the item's world matrix, near and far by its
-  // scale. yaw: the item's turn in the cockpit frame (the light turns by heading + yaw, as v1's item turns by −heading alone)
-  const itemNode = { wheel: base[R.wheelSpin].parent, jib: R.winch.jib.item, main: R.winch.main.item };
-  const slotStore = {};
-  function slotCam(key, cam, rect) {
-    compose();
-    const i = itemNode[key], o = 16 * i, m = world;
-    const eye = pointOf(m, o, cam.eye), tg = pointOf(m, o, cam.target);
-    const sc = Math.hypot(m[o], m[o + 1], m[o + 2]) || 1;
-    const up = [m[o + 4] / sc, m[o + 5] / sc, m[o + 6] / sc];
-    const fx = tg[0] - eye[0], fy = tg[1] - eye[1], fz = tg[2] - eye[2], fl = Math.hypot(fx, fy, fz) || 1;
-    const S = slotStore[key] ??= { view: mat4(), proj: mat4(), vp: mat4(), camPos: [0, 0, 0], yaw: 0, root: i, rect: null, key };
-    lookDir(S.view, eye, [fx / fl, fy / fl, fz / fl], up);
-    perspectiveReversed(S.proj, cam.fovDeg * DEG, rect.w / Math.max(1, rect.h), cam.near * sc, cam.far * sc);
-    multiply(S.vp, S.proj, S.view);
-    S.camPos[0] = eye[0]; S.camPos[1] = eye[1]; S.camPos[2] = eye[2];
-    S.yaw = Math.atan2(m[o + 8], m[o + 10]); S.rect = { ...rect };
-    return S;
-  }
-  // a point in a node's own frame (role as projectPart's, or 'wheel.item') onto its slot's rect, css px
-  function projectSlot(key, role, p = [0, 0, 0]) {
-    compose();
-    const S = slotStore[key]; if (!S) return null;
-    const [kind, side, part] = role.split('.');
-    const i = kind === 'winch' ? R.winch[side][part] : kind === 'wheel' ? itemNode.wheel : R[role];
-    const q = pointOf(world, 16 * i, p), v = S.vp;
-    const cx = v[0] * q[0] + v[4] * q[1] + v[8] * q[2] + v[12], cy = v[1] * q[0] + v[5] * q[1] + v[9] * q[2] + v[13], cw = v[3] * q[0] + v[7] * q[1] + v[11] * q[2] + v[15];
-    return { x: S.rect.x + (cx / cw + 1) / 2 * S.rect.w, y: S.rect.y + (1 - cy / cw) / 2 * S.rect.h };
-  }
   const grip = (side) => R.winch[side].grip;
   return {
-    json, nodes, world, visible, matOf, matState, dirty, coverPos, compose, layout, slotCam, projectSlot, itemNode, set, wheel, winch, heading, project, projectRest, projectPart, projectNode, peekSink, grip, cover,
+    json, nodes, world, visible, matOf, matState, dirty, coverPos, compose, layout, set, wheel, winch, heading, project, projectRest, projectPart, projectNode, peekSink, grip, cover,
     get view() { return view; }, get rect() { return rect; }, get vp() { return vp; }, get camPos() { return camPos; }, get headingNow() { return headingNow; }, get phone() { return phoneNow; },
     get anchorNames() { return Object.keys(A); }, has: (n) => A[n] != null,
     parts: { inst: !!R.inst, pro: !!R.pro }, get count() { return { tris: json.tris, meshes: json.meshes.length }; },

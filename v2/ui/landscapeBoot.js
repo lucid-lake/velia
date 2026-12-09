@@ -7,6 +7,6 @@ import { parseV2Flags } from '../engine/flags.js';
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   const f = parseV2Flags(location.search);
-  installLandscape({ portrait: f.portrait === '1' });   // ?portrait=1: the upright layouts, for one release
+  installLandscape();
   installScreenFit({ fit: f.fit === 'cover' || f.fit === 'bars' ? f.fit : null });
 }

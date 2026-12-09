@@ -16,7 +16,7 @@ import { toFlags } from '../sim/core/flags.js';
 // THE TABLET RULE (owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power"): a tablet (an iPad asking for desktop
 // sites too) is a desktop for every FEATURE; only a phone is not. The GPU level then scales it exactly as it scales a desktop (the
 // ladder's L0-L1 full, L2-L3 the lite tiers). A row reads desktopLike(p) and, where it scales, lite(p); never p.form directly.
-// Layout and input rows (flatControls, fingerTargets, cockpitModel, phoneCard, deskTrim, binoculars, deskEnter) are
+// Layout and input rows (flatControls, fingerTargets, phoneCard, deskTrim, binoculars, deskEnter) are
 // about the screen and the finger, not features: they keep their own axes. Memory rows keep the tablet's lite tier and say so
 // (terrainSet is the one).
 const desktopLike = (p) => p.form !== 'phone';
@@ -52,16 +52,13 @@ export const POLICIES = Object.freeze({
   fireworksTier: { fixed: true, axes: 'form, gpu', aliases: '?touch=1 (phone), ?touch=0 (desktop)',
     why: 'v1\'s phone show (half the stars, no streaks) on a phone or at L2-L3 (a tablet by its level); never in a capture',
     tier: (p, c) => (c.flags.touch === '1' || (c.flags.touch !== '0' && !c.headless && lite(p)) ? 'phone' : 'desktop') },
-  cockpitModel: { fixed: true, axes: 'form, screen', aliases: '',
-    why: 'the cockpit\'s phone bake on a phone-sized frame of a phone or tablet (a phone loads a cockpit only with ?portrait=1)',
-    tier: (p) => (p.form !== 'desktop' && p.screen !== 'full' ? 'phone' : 'full') },
   cockpitMaterials: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'v1\'s lite cockpit materials (no print-through, grain relief or knurl) on a phone or at L2-L3 (a tablet by its level)',
     tier: (p) => (lite(p) ? 'lite' : 'full') },
   // --- the controls: fixed (a phone never loads the cockpit's asset) ---
-  flatControls: { fixed: true, axes: 'input, screen', aliases: '?portrait=1 (off)',
-    why: 'the flat glass controls on a finger-only, phone-sized frame; never in a capture',
-    tier: (p, c) => (!c.headless && p.input === 'touch' && p.screen !== 'full' && c.flags.portrait !== '1' ? 'on' : 'off') },
+  flatControls: { fixed: true, axes: 'form, input, screen', aliases: '',
+    why: 'the flat glass controls on a phone (any input), and on a phone-sized frame of a tablet or of a finger-only device; never in a capture',
+    tier: (p, c) => (!c.headless && (p.form === 'phone' || (p.screen !== 'full' && (p.form === 'tablet' || p.input === 'touch'))) ? 'on' : 'off') },
   // --- CSS: a finger may tap here (the 44 px targets the stylesheets' finger rules give; was @media (pointer: coarse)) ---
   fingerTargets: { fixed: false, axes: 'input, form', aliases: '?touch=1|0',
     why: 'finger-sized targets on a finger-only device, a phone or a tablet (an iPad with a trackpad too); a touch laptop keeps the desktop\'s',
