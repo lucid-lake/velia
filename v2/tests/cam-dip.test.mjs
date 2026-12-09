@@ -54,9 +54,9 @@ test('Reduce Motion: a plain cut, no fade', () => {
 });
 
 test('the veil paint writes only on a change', () => {
-  const w = [], p = createVeilPaint((op, s) => w.push([op, s]));
+  const w = [], p = createVeilPaint((op) => w.push(op));
   p.paint(0); p.paint(0.5); p.paint(0.5); p.paint(1); p.paint(0);
-  assert.deepEqual(w, [[0.5, 0], [1, 0], [0, 0]]);
+  assert.deepEqual(w, [0.5, 1, 0]);
 });
 
 for (const [from, to] of [['follow', 'helm'], ['helm', 'action'], ['action', 'follow'], ['follow', 'action'], ['helm', 'follow']]) {

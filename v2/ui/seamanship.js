@@ -163,8 +163,13 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   // the pure half's voice, the controls' click and the sunrise veil go through this page
   const veilEl = doc?.createElement?.('div');
   if (veilEl) { veilEl.style.cssText = 'position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;z-index:9;transition:opacity 1.6s cubic-bezier(.4,0,.6,1)'; doc.body.appendChild(veilEl); }
+  // the camera pick's dip (ui/camDip.js): the veil's twin on the same layer, so a dip never cuts short a sunrise or a birthplace
+  // fade (two dark layers only add up, never reveal); written by the frame with no transition
+  const dipEl = veilEl ? doc.createElement('div') : null;
+  if (dipEl) { dipEl.dataset.veil = 'dip'; dipEl.style.cssText = 'position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;z-index:9'; doc.body.appendChild(dipEl); }
   const api = sea;
-  Object.assign(sea.hooks, { say, veil: (op, s) => { if (!veilEl) return; veilEl.style.transition = `opacity ${s}s cubic-bezier(.4,0,.6,1)`; veilEl.style.opacity = String(op); } });
+  Object.assign(sea.hooks, { say, veil: (op, s) => { if (!veilEl) return; veilEl.style.transition = `opacity ${s}s cubic-bezier(.4,0,.6,1)`; veilEl.style.opacity = String(op); },
+    dip: dipEl ? (op) => { dipEl.style.opacity = String(op); } : null });
   const icon = (k) => icons[k] ?? SEA_ICONS[k] ?? icons.pro;
   const eng = sea.engine;
   // v1's dock rows (seamanship.js): the panel's rockers and push-buttons read them (controlPanel.js), the key legend their keys
@@ -206,6 +211,6 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
     // the panel's rocker progress (v1's anP): the chain out (or in) of its target
     anchorProgress: () => { const a = sea.tackle.state.anchor; if (['falling', 'down'].includes(a.phase)) return Math.min(1, a.out / Math.max(1, a.target)); if (['weighing', 'up'].includes(a.phase)) return 1 - Math.min(1, a.out / Math.max(1, a.target)); return null; },
     say, armVoice: arm,   // armVoice(id): the voice waits again for the row to show the line (ui/sail.js: the holding line's retry)
-    dispose() { veilEl?.remove(); services.remove?.('seamanship'); },
+    dispose() { veilEl?.remove(); dipEl?.remove(); services.remove?.('seamanship'); },
   };
 }

@@ -71,7 +71,7 @@ html:not(.v2-cruise) .lk-view.cruisecam{display:none!important}
 export function createCruise({ B, windField, clock, terrain, kayaks = null, tBase, manifest, flags, P, m4 = null, canvas = null, sun = () => ({ elevDeg: 20, x: 0, y: 1, z: 0 }), aspect = () => 16 / 9, view = () => null, hands = () => null, onMode = () => {}, music: pageMusic = null, weather = null, stars = () => null, birth = () => null, played = () => false }) {   // birth(): the player's birthplace pose or null (v2/sim/birthplace.js; main.js)   // stars(): { band, coverage, storm, sun } (main.js: the night's levels) for v1's night-sky line   // weather: the Weather menu's state (ENG-5: Cruise's own Storm landing second)   // music: the page's (v2/audio/music.js; null on a capture)
   const live = !P.headless;
   const errors = [];
-  // the player's pick of camera (the bar's menu, C, the pad): a dip (ui/camDip.js) on a live page with Sail's veil, the cut to
+  // the player's pick of camera (the bar's menu, C, the pad): a dip (ui/camDip.js) on a live page with Sail's dip layer, the cut to
   // the new camera's settled pose (V.choose instant) on the dark frame; Auto's own moves and the director's cuts are untouched
   const dip = createCamDip({ apply: (c) => V?.choose(c, { instant: true }), reduced: reducedNow });
   const camVeil = () => (live ? m4?.ui?.camVeil ?? null : null);

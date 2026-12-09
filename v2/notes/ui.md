@@ -795,8 +795,8 @@ screen (a capture or a test with the dip off; the player's pick dips, below); Ac
 Tests: `v2/tests/action-cam.test.mjs`, `v2/tests/pages/topBar.page.mjs`.
 
 **The pick's dip cut** (`ui/camDip.js`; `ui/views.js` setDip, `ui/m4.js`, `cruise/index.js` pick). On a live page the player's pick
-of camera (the bar's menu, C, Cruise's pad) never flies the eye: the 3D view fades to dark over 0.15 s on the sunrise veil (z 9:
-over the canvas, under the bar and the HUD at 10), the camera cuts to the new camera's settled pose on the fully dark frame (the
+of camera (the bar's menu, C, Cruise's pad) never flies the eye: the 3D view fades to dark over 0.15 s on the sunrise veil's twin layer (z 9:
+over the canvas, under the bar and the HUD at 10; its own element, so a dip never cuts short a sunrise or birthplace fade), the camera cuts to the new camera's settled pose on the fully dark frame (the
 helm and pulpit cameras reset, the speed camera set to its amount: `B.settleCam`), and the view fades back in over 0.25 s. The
 pick shows on the bar at once (`views.view`); `views.shown` is the camera on screen. Rapid picks retarget (the newest wins; a pick
 back fades in with no cut; a pick during the fade in dips again from the darkness on screen). Reduce Motion: a plain cut. The

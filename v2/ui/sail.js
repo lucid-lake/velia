@@ -60,7 +60,7 @@ import { createTrimPanel, STEP as TP_STEP } from '../../src/stations/sloop/trimP
 import { LEVEL_BLOW } from '../../src/sim/wind.js';
 import { createStation } from './station.js';
 import { createViews, VIEWS, VIEW_WORDS, ACTION_ICON } from './views.js';
-import { createVeilPaint } from './camDip.js';   // the camera pick's dip on the sunrise veil
+import { createVeilPaint } from './camDip.js';   // the camera pick's dip on the sunrise veil's twin layer
 import { keyAction } from './keys.js';
 import { barCap } from './keyMap.js';   // the top bar's "(K)": only keys Sail binds
 import { createTheme } from '../../src/ui/theme.js';   // M5e: the instruments' night palette after sunset (auto: −1° / +1° hysteresis)
@@ -710,8 +710,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     veil: sea?.hooks?.veil ? (op, s) => sea.hooks.veil(op, s) : null,   // a pick jumps under a short fade (owner, 2026-11-18): the sunrise's veil (ui/seamanship.js)
     reduced: () => reducedNow() });   // reduced motion: an instant cut
   // the camera pick's dip (ui/camDip.js): a pick of camera (the bar's menu, C, the phone's buttons) fades the 3D view to dark,
-  // cuts, fades back in, on the sunrise veil (over the view, under the bar and the HUD); m4.js and Cruise paint it
-  const camVeil = sea?.hooks?.veil ? createVeilPaint((op, s) => sea.hooks.veil(op, s)) : null;
+  // cuts, fades back in, on the sunrise veil's twin layer (over the view, under the bar and the HUD); m4.js and Cruise paint it
+  const camVeil = sea?.hooks?.dip ? createVeilPaint((op) => sea.hooks.dip(op)) : null;
   if (camVeil) views.setDip(true);
   // the top bar (deck.mountBar)
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it

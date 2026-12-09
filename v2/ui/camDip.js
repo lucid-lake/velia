@@ -18,7 +18,6 @@ export function createCamDip({ apply, reduced = () => false, D = CAM_DIP } = {})
   let k = 0, phase = null, want = null;   // k: the darkness before the ease (linear in time); phase: 'out' | 'in' | null
   const dip = {
     get dark() { return smooth(k); },
-    get raw() { return k; },
     get phase() { return phase; },
     get want() { return want; },
     get active() { return phase !== null; },
@@ -53,11 +52,11 @@ export function createCamDip({ apply, reduced = () => false, D = CAM_DIP } = {})
 }
 
 // the page's side: the veil's opacity written only when it changes (the frame writes nothing while no dip runs).
-// veil(op, secs): the sunrise veil (ui/seamanship.js sea.hooks.veil), over the 3D view and under the bar and the HUD
+// veil(op): the dip layer (ui/seamanship.js sea.hooks.dip: the sunrise veil's twin, over the 3D view, under the bar and the HUD)
 export function createVeilPaint(veil) {
   let last = 0;
   return {
     get last() { return last; },
-    paint(d) { const v = Math.round(Math.min(1, Math.max(0, d)) * 1000) / 1000; if (v === last) return; last = v; veil(v, 0); },
+    paint(d) { const v = Math.round(Math.min(1, Math.max(0, d)) * 1000) / 1000; if (v === last) return; last = v; veil(v); },
   };
 }

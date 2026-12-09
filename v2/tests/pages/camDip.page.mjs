@@ -1,8 +1,8 @@
 // The camera pick's dip cut on the real v2 page and the test clock (v2/ui/camDip.js, v2/ui/views.js, v2/cruise/index.js):
-//   Sail: C (Chase → Helm → Action → Chase) and the camera menu's pick never fly the eye: the veil (the sunrise veil, under the bar)
+//   Sail: C (Chase → Helm → Action → Chase) and the camera menu's pick never fly the eye: the dip layer (the sunrise veil's twin, under the bar)
 //   darkens over about 0.15 s, the eye jumps once on a fully dark frame and holds still against the boat after it, and the
 //   veil clears over about 0.25 s; two presses in one frame make one dip and one jump, to the second pick; the top bar stays
-//   above the veil; with no pick the veil is never written
+//   above the veil; with no pick the veil is never written; a pick under a sunrise or birthplace fade leaves that veil alone
 //   Cruise: the bar's camera pick (C) dips and cuts the same way
 // Run by `npm run test:pages:v2 -- camDip`, or node v2/tests/pages/camDip.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
@@ -15,7 +15,7 @@ const FRAME = 1 / 30;   // the test clock's frame
 // as painted, the camera on screen
 const RECORD = (which) => {
   const V = window.__velia, m4 = V.m4, own = m4[which].bind(m4);
-  const veil = [...document.body.children].find((e) => e.tagName === 'DIV' && e.style.zIndex === '9' && /5, 8, 11|05080b/i.test(e.style.background));
+  const veil = document.querySelector('body > div[data-veil="dip"]');
   window.__dipVeil = veil ?? null;
   window.__dipLog = [];
   window.__dipWrites = 0;
@@ -79,6 +79,16 @@ try {
   await t.sailFor(0.5);
   const w2 = await t.eval(() => window.__dipWrites, null, 'writes');
   h.check(!w1 && w2 === 0, `Sail: after the dip the frame writes nothing (${w2} writes)`);
+  // a scripted fade up (the sunrise wait, a birthplace jump: sea.hooks.veil) and a pick under it: the dip never writes that veil
+  const held = await t.eval(() => {
+    const sun = [...document.body.children].find((e) => e.tagName === 'DIV' && e.style.zIndex === '9' && e.dataset.veil !== 'dip');
+    window.__sunVeil = sun ?? null; window.__velia.sea.hooks.veil(1, 0); return !!sun;
+  }, null, 'sunrise veil up');
+  await t.page.keyboard.press('KeyC');
+  const sunOps = [];
+  for (let i = 0; i < 18; i++) { await t.sailFor(FRAME); sunOps.push(await t.eval(() => parseFloat(window.__sunVeil?.style.opacity ?? 'NaN'), null, 'sunrise op')); }
+  h.check(held && sunOps.every((o) => o === 1), `Sail: a pick under a scripted fade leaves the sunrise veil at 1 (${[...new Set(sunOps)].join(', ')})`);
+  await t.eval(() => window.__velia.sea.hooks.veil(0, 0), null, 'sunrise veil down');
   h.check(t.errors.length === 0, `Sail: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
   await t.close();
 
