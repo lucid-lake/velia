@@ -85,6 +85,6 @@ test('the Keys page: a Tessie tab only where she is playable; every key she acts
   assert.doesNotMatch(keysPageHtml({ tessie: false }), /data-row="switch"/, 'one activity: no T');
 });
 
-test('the phone\'s load advice is two short sentences', () => {
-  assert.deepEqual([...ADVICE.tab], ['Add Velia to your Home Screen.', 'A computer runs it best.']);
+test('the phone\'s load advice is two short sentences, the second the phone card\'s invitation to the desktop', () => {
+  assert.deepEqual([...ADVICE.tab], ['Add Velia to your Home Screen.', 'A demo. The full game is on a computer.']);
 });

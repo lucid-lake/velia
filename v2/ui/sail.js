@@ -741,7 +741,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
-    swap: { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
+    swap: feature('extraModes').on && { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
   // top bar's own quick picks (the time menu's cut under its fade, the Weather menu, the wind's level)

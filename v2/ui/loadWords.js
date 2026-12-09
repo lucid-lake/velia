@@ -21,8 +21,8 @@ export const HOLD_MAX_MS = 20000;     // the hold never outlasts this from the f
 export const HOLD_LINE = 'The chart · map and controls';   // the hold waits on Sail's UI chunk and the map's layout (ui/loadLines.js tone)
 // each 60 characters or fewer a line (two lines at most on a sideways phone)
 export const ADVICE = Object.freeze({
-  tab: ['Add Velia to your Home Screen.', 'A computer runs it best.'],   // the UI audit (owner, 2026-11-21): short sentences
-  app: ['A computer runs Velia best.'],
+  tab: ['Add Velia to your Home Screen.', 'A demo. The full game is on a computer.'],   // short sentences; the second is the phone card's own line
+  app: ['A demo. The full game is on a computer.'],
 });
 export const adviceLines = ({ standalone = false } = {}) => (standalone ? ADVICE.app : ADVICE.tab);
 

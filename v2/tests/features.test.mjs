@@ -239,15 +239,15 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
 // the phone is a demo, the iPad gets the cockpit (owner, 2026-12-08: "the phone probably should set quality as battery by default";
 // the iPad: "And also change the default quality to battery")
 const WANT_D = {
-  //                qualityDefault batteryLadder pixelRaise forestThin
-  ipadTrackpad:    ['low',  'held',    'on', 'off'],
-  touchLaptop:     ['auto', 'held',    'off', 'off'],
-  smallDesktop:    ['auto', 'held',    'off', 'off'],
-  iphoneTurned:    ['low',  'ceiling', 'off', 'on'],
-  androidSideways: ['low',  'ceiling', 'off', 'on'],
-  desktop:         ['auto', 'held',    'off', 'off'],
+  //                qualityDefault batteryLadder pixelRaise forestThin extraModes
+  ipadTrackpad:    ['low',  'held',    'on', 'off', 'on'],
+  touchLaptop:     ['auto', 'held',    'off', 'off', 'on'],
+  smallDesktop:    ['auto', 'held',    'off', 'off', 'on'],
+  iphoneTurned:    ['low',  'ceiling', 'off', 'on', 'off'],
+  androidSideways: ['low',  'ceiling', 'off', 'on', 'off'],
+  desktop:         ['auto', 'held',    'off', 'off', 'on'],
 };
-const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise', 'forestThin'];
+const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise', 'forestThin', 'extraModes'];
 test('the six devices: the phone demo and the iPad (Battery by default on a phone and a tablet, a ceiling on a phone, no pixel raise on a phone)', () => {
   for (const [dev, want] of Object.entries(WANT_D)) {
     const { f } = make(dev, LEVEL[dev]);

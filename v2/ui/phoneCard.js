@@ -2,8 +2,8 @@
 // src/core/features.js: a phone, landscape-only). Not the desktop card shrunk: the same parts, laid out from the hands in.
 //   left, the chart   the mini chart fills the left 58 %: five big pins (44 px or more), the lit one with the sloop on it, a plain line
 //                     under them says the place and why (tap, no hover); the voyage line over it
-//   right, the thumb  the modes stacked in the right thumb's reach: Cruise and Regatta as small-caps words with a hairline between, and
-//                     Sail, the filled one, in the bottom corner (44 px rows, Sail 48 px)
+//   right, the thumb  Sail, the filled one, in the bottom corner (48 px); the phone is a demo of the sailing, so it has no Cruise or
+//                     Regatta pill: above Sail one quiet line says the full game is on a computer (DEMO_LINE)
 //   the ⋯ menu        Chart, Log, Photobook, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
 //   the edges         safe areas at both sides (a notch), nothing under 44 px, the text 15 px and up
 // First visit: one tap (Sail). Pick a place: two taps (a pin, Sail). In play: a pin (shows it), "Sail from here" (moves her).
@@ -28,9 +28,8 @@ ${P} .lk-card .lk-row .v.picks{display:flex;flex-direction:column;gap:8px;width:
 ${P} .lk-card .lk-pick{width:100%;height:46px;min-height:46px;border:1px solid var(--hair);border-radius:23px;background:var(--back);font-size:16px;letter-spacing:.05em}
 ${P} .lk-card .lk-pick + .lk-sep + .lk-pick{border-left:1px solid var(--hair)}
 ${P} .lk-card .lk-sep{display:none}
-${P} .lk-card .lk-pick[data-mode=cruise]{order:1}
-${P} .lk-card .lk-pick[data-mode=regatta]{order:2}
-${P} .lk-card .lk-pick[data-mode=sail]{order:3;height:52px;min-height:52px;border-radius:26px;font-size:19px;letter-spacing:.12em;font-weight:var(--lk-medium);text-shadow:none;border:2px solid var(--brass);color:var(--paper);background:var(--brass)}
+${P} .lk-card .lk-pick:not([data-mode=sail]){display:none}   /* the demo: Sail alone */
+${P} .lk-card .lk-pick[data-mode=sail]{height:52px;min-height:52px;border-radius:26px;font-size:19px;letter-spacing:.12em;font-weight:var(--lk-medium);text-shadow:none;border:2px solid var(--brass);color:var(--paper);background:var(--brass)}
 ${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:var(--brass);color:var(--paper)}
 ${P}[data-build=wait] .lk-card .lk-pick[data-mode=sail]{opacity:.62}
 ${P} .lk-card .lk-pick{text-shadow:none}
@@ -79,10 +78,8 @@ ${P} .lk-card .lk-livechart :is(.lkc-ctl,.lkc-lsw,.lkc-tg){gap:4px;margin:0}${P}
 ${P} .lk-card .lk-livechart .lkc-hint{display:none}   /* "Pinch to zoom" crossed the north arrow and the scale; the controls say it */
 ${P} .lk-card .lk-row.plan{right:16px;bottom:16px;width:var(--lk-rc);padding:0}
 ${P} .lk-card .lk-row .v.picks{gap:8px}
-/* Cruise and Regatta: the chart's small-caps words in the thumb's reach, a hairline between, no capsule (SAIL is the card's one fill) */
-${P} .lk-card .lk-pick{height:44px;min-height:44px;border:0;border-radius:0;background:none;font:500 17px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;color:rgb(var(--ink3) / .86)}
-${P} .lk-card .lk-pick[data-mode=regatta]{border-top:1px solid rgb(var(--ink3) / .22)}
 ${P} .lk-card .lk-pick[data-mode=sail],${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{height:48px;min-height:48px;border:0;border-radius:24px;background:var(--navy);color:var(--paper);font:500 16px/1 var(--lk-ui);letter-spacing:.2em;text-transform:uppercase}
+${P} .lk-card .lk-pdemo{position:absolute;right:16px;bottom:76px;width:var(--lk-rc);margin:0;font:italic 400 15px/1.3 var(--lk-ui);letter-spacing:.01em;color:var(--navy);opacity:.8;text-align:center}
 ${P} .lk-card .lk-pick:focus-visible{outline:none}
 ${P}[data-kbd] .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy);outline-offset:3px}
 ${P} .lk-card .lk-pmore{top:10px;right:16px;width:44px;height:44px;background:var(--lk-glass-dense,var(--back));border:1px solid var(--lk-glass-edge,var(--hair))}
@@ -112,6 +109,9 @@ ${P} .lk-card .lk-hero .hs2{display:flex;align-items:center;height:44px;font-siz
 ${P} .lk-card .lk-sum [data-v=waters],${P} .lk-card .lk-sum [data-v=waters] + .dot{display:none}
 @media (prefers-reduced-motion:reduce){${P}[data-state=home] .lk-card{animation:none}}`;
 
+// the invitation to the desktop, on every visit (the phone is a demo of the game)
+export const DEMO_LINE = 'A demo. The full game is on a computer.';
+
 export function mountPhoneCard(root, { doc = globalThis.document, liveChart = false } = {}) {
   const card = root?.querySelector?.('.lk-card');
   if (!card || card.querySelector('.lk-pmore')) return null;
@@ -127,6 +127,8 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   const b = doc.createElement('button'); b.type = 'button'; b.className = 'lk-pmore'; b.setAttribute('aria-label', 'More'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-haspopup', 'true');
   b.innerHTML = '<span aria-hidden="true">⋯</span>';
   card.appendChild(b);
+  const demo = doc.createElement('p'); demo.className = 'lk-pdemo'; demo.textContent = DEMO_LINE;
+  card.appendChild(demo);
   const set = (on) => { if (on) root.dataset.pmore = ''; else delete root.dataset.pmore; b.setAttribute('aria-expanded', String(!!on)); };
   b.addEventListener('click', (e) => { e.stopPropagation(); set(!root.hasAttribute('data-pmore')); });
   // a link or a mode closes the list; so does a press anywhere else on the card
@@ -134,5 +136,5 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   root.addEventListener('click', onClick, true);
   const mo = doc.defaultView?.MutationObserver ? new doc.defaultView.MutationObserver(() => { if (root.dataset.state !== 'home' && root.dataset.state !== 'menu') set(false); }) : null;
   mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-pg'] });
-  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); if (sail && sailWord != null) sail.textContent = sailWord; } };
+  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); demo.remove(); if (sail && sailWord != null) sail.textContent = sailWord; } };
 }
