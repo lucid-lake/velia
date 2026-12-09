@@ -18,7 +18,8 @@
 //      foam tinted by the water under it, the sun through thin foam. v2's coverage density and its wind ramp stay.
 //   6. Ultra's crest subsurface: sun through thin crests seen against the sun (its k1 term, the crest's height in Hs units).
 //   7. Ultra's glint: its height-correlated Smith term over the slope variance from the mips (on v1's Beckmann lobe: GGX's tails
-//      greyed the navy), its facet glitter with the twinkle smoothed (a slow crossfade, a capped count, cells of 4 px and more), rolled off as before.
+//      greyed the navy), gathered into the sun's facets the pixel holds (sunSpark: each rolled off as a facet, not as their mean),
+//      rolled off as before. The moon keeps Ultra's facet glitter with the twinkle smoothed (a slow crossfade, a capped count, cells of 4 px and more).
 //   8. web-ocean-3d's backlit crest glow (bit crest; off: Ultra's k1 of step 6 in its place) and its wave body,
 //      the "jelly" (bit jelly): SURF.crest and SURF.jelly below. Port of web-ocean-3d (MIT, LICENSES/web-ocean-3d-MIT.txt).
 // Not here: step 4 (gust patches and v1's two fine gust ripples) is the spume and wind helper's (W1).
@@ -51,11 +52,17 @@ export const SURF = Object.freeze({
   // the foam's density: (J0 − turbulence) / span; the turbulence recovers at rec / s (Ultra's 0.7 on an ocean whose folds run
   // 0.8 deep; a lake's run 0.1 deep, so the memory is slower, for Ultra's half-second of erosion from solid to lace)
   foamSpan: 0.05, foamRec: 0.1,
+  // longK: the long (600 and 85 m) tiles' folds steepen the 12 m waves riding them, so a 12 m cell breaks sooner on a long crest
+  // and later in its trough: its turbulence read as jS + longK (jL − 1). The long folds never cap by themselves: their folds are
+  // metres wide and last as long as the crest passes, so they drew 10 m solid white slabs with holes, steady in every frame.
+  // 0.25: at 8 m/s the 85 m tile's deepest 1 % sits 0.15 under 1, so a long crest lowers a cell's turbulence by 0.04 (the 12 m
+  // tile's 1 % to about its 2 % quantile); at 0.5 one cap on a long crest still grew to 4 m of solid white
+  longK: 0.25,
   foamTint: Object.freeze([0.62, 0.78, 0.82]), foamBright: 0.85,
   // the crest's light (Ultra's uSSS.x = 1.6; the crest's height: η / Hs × crestM, a demo-ocean crest's metres; v1's thin-crest gain)
   sssPeak: 1.6, crestM: 3.0, thin: 2.2,
-  // the glint (Ultra's GGX floor 0.015; FACETS 2e4 per m²); the twinkle smoothed: 0.4 draws a second (Ultra 3), crossfaded,
-  // the count's ratio capped at 3 (Ultra 300), cells 4 footprints and up (Ultra 2), weight 0.35 (Ultra 0.6).
+  // the glint (Ultra's GGX floor 0.015; FACETS 2e4 per m²); the moon's glitter: the twinkle smoothed, 0.4 draws a second (Ultra 3),
+  // crossfaded, the count's ratio capped at 3 (Ultra 300), cells 4 footprints and up (Ultra 2); glitterNear its fade-in (m)
   // glitterFull: the facets a cell must expect (its Poisson mean) for its count to show in full. A cell is 8 to 16 footprints
   // along the view and many more across it at a grazing look, so a cell drawn at its count is a flat block on screen. One that
   // expects under a facet is mostly empty with a rare one or two: the empty cells dimmed the glint to 0.65 and the lit ones
@@ -78,7 +85,26 @@ export const SURF = Object.freeze({
   // the scatter hue at the sky's own brightness, over the mirror as well as the body (peak: where on the wave it starts and is
   // full, height over Hs; cross: the lobe's share cross-lit; blend, max: how far). The deep navy is the trough's colour
   jelly: Object.freeze({ relief: 3.0, reliefClamp: Object.freeze([0.4, 1.6]), trough: 0.3, glow: 0.9, peak: Object.freeze([0.12, 0.75]), cross: 0.32, blend: 0.32, lift: 1.0, max: 0.5 }),
-  glintFloor: 0.015, facets: 2e4, rate: 0.4, mMax: 3, cellLog: 2, glitter: 0.35, glitterNear: Object.freeze([4, 30]), glitterFull: 6,
+  glintFloor: 0.015, facets: 2e4, rate: 0.4, mMax: 3, cellLog: 2, glitterNear: Object.freeze([4, 30]), glitterFull: 6,
+  // the sun's facets (sunSpark): its glint is the sun's mirror image in the facets the pixel holds, each as bright as the sun, so
+  // the roll-off acts on a facet, never on their mean (rolled off as a mean, a broad low-sun path sat at the ceiling: one flat
+  // white sheet). The facets are a Poisson-like scatter, not a lattice: one round spot of a world cell (2^cell footprints, the
+  // cells turned rot rad off the world's axes) may sit anywhere in it, so a pixel reads its own cell and the 3 nearest (a spot
+  // never reaches past half a cell); with one spot a cell held off its edges by its radius, the near path read as a dot grid in
+  // rows. A cell is lit with the chance a facet falls in it, 1 − e^−λ, softly (litW: a facet turning in or out of
+  // the sun grows or fades, never pops, as the pixel's λ moves with the wave); its spot carries the cell's light × a long-tailed
+  // weight, (−ln u)^1.5 / Γ(2.5) (mean 1: a few bright sparks, many faint), its radius rMin r to r of the cell (edge soft over soft × the
+  // footprint, at most softMax of the cell), stretched along the view by up to stretch at a grazing look (a facet's glint drawn
+  // out toward the horizon); it lives on its own clock (rate per s, ± rateJit), rising and fading as 2 sin²(π u), and draws a
+  // new place at each fade's end. A cell expecting dense facets (λ over dense[0] to dense[1]) fills evenly. gainMax bounds a
+  // lone spark in the lobe's far tail. The mean over cells stays the lobe's. The moon keeps the glitter above
+  // the waves (sparkWave): the glint's lobe is floored broad (glintSigma2: half the clean sea's slopes), so on the resolved waves
+  // its light barely followed the facets' tilt and the sparks sat evenly on crest and trough. The sparks follow a lobe sharp × as
+  // narrow over the pixel's own normal, rescaled by the two lobes' means over the resolved slopes (res × the clean sea's per-axis
+  // slope variance less the pixel's unresolved), so the path keeps its breadth and brightness and its light sits on the faces
+  // turned to the sun; at most waveMax × the mean
+  spark: Object.freeze({ cell: 2, rot: 0.55, r: 0.26, rMin: 0.4, soft: 0.7, softMax: 0.1, stretch: 1.5, dense: Object.freeze([3, 20]), gainMax: 400,
+    rate: 0.8, rateJit: 0.4, litW: 0.15, sharp: 0.55, res: 1.0, waveMax: 10 }),
   // the whitecaps' folds of the 12 m tile read through world cells (foldCells): every copy of the tile folded in step, so its
   // foam drew white dots on a 12 m lattice that flashed together (seen at dusk, 2026-11-15). Cells of 6.1 m (no common
   // period with any tile), turned 0.55 rad off the tile's axes, each reading the tile at its own random place; the fold fades
@@ -90,11 +116,12 @@ export const SURF = Object.freeze({
   foldFar: Object.freeze([0.3, 1.5, 0.5]),
   // the whitecaps' J0: the 12 m tile's own quantile every j0Every-th read (every 4th texel), glided to at j0Ease a read, at
   // (at 7.7 m/s) coverK / foldShare of Monahan's W: foldShare gives back what the cells' edges, clocks and far fade hold back and what the
-  // old J0 drew over its aim (its stale reads sat high: ≈ 0.6 % of the tile under it, not 0.17 %); 0.17 keeps the whitecaps'
-  // pixels within 5 % of before over 3 s at 13:00, 15 kn, the follow camera. capLaw: the share follows the wind as the old J0
+  // old J0 drew over its aim (its stale reads sat high: ≈ 0.6 % of the tile under it, not 0.17 %), and since the long tiles' folds
+  // no longer cap by themselves (longK) the share they drew: 0.065 keeps the whitecaps' pixels at 1.67 % of the water (1.60 % with
+  // the long folds' slabs, 0.28 % without them at 0.17) over 3 s at 13:00, 15.4 kn, the Boat view on the open lake. capLaw: the share follows the wind as the old J0
   // did in practice, not Monahan's U^3.41 (its few texels and stale reads flattened the law): as tuned at 7.7 m/s, × (U / 7.7);
   // the whitecaps' pixels at 10 m/s are then 1.2× before (2.3× at U^3.41)
-  foldShare: 0.17, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
+  foldShare: 0.065, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
 });
 // the foam texture: Ultra bakes 512² RGBA8; the water's fragment stage is at WebGPU's 16 sampled textures, so v2 bakes it at
 // 256² into one more layer of the slope array (render/water.js: layer FOAM_LAYER = the cascades' count, never written by the
@@ -103,6 +130,7 @@ export const FOAM_TEX = 256;
 
 const sat = (x) => Math.min(Math.max(x, 0), 1);
 import { smooth } from '../../src/sim/core/math.js'; export { smooth };
+import { AA } from './water-aa.js';
 // 2: the slope gain of a tile whose bay share is s
 export const slopeBoost = (share, k = SURF.baySlope) => Math.sqrt(1 + (k * k - 1) * sat(share));
 // 3: the short tiles' modulation at height eta (m) on a sea of significant height hs (m)
@@ -144,6 +172,9 @@ export function whitecapJ0Field(f, o, n, stride, share, hist) {
 }
 // Ultra's foam density from the fold's depth under J0 (the turbulence: the Jacobian, recovering from a fold at rec / s: its age)
 export const foamDensity = (jac, j0) => sat((j0 - jac) / SURF.foamSpan);
+// a whitecap's density (the shader's capDens): the 12 m cell's turbulence jS (foldCells x) and its weight open (y), steepened by
+// the long tiles' turbulence jL here (SURF.longK); J0 the 12 m tile's own quantile
+export const capDensity = (jS, open, jL, j0) => sat((j0 - (jS + SURF.longK * (jL - 1))) / SURF.foamSpan) * open;
 // 5: the JS twin of foldCells' cell and weight: the tile coordinate (m, in [0, L)) the point at world x, z reads for the
 // whitecaps' fold, and the fold's weight there (0 at a cell's edge, 1 inside); the hash is the shader's suHash12 (f32 there)
 const hash12 = (x, y) => { let a = fract(x * 0.1031), b = fract(y * 0.1031), c = fract(x * 0.1031); const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fract((a + b) * c); };
@@ -183,6 +214,52 @@ export function glitterAt(x, z, fw, per, t) {
     m += (j === 0 ? 1 - (lf - l0) : lf - l0) * glitterGain(n0 + (n1 - n0) * f * f * (3 - 2 * f), lam);
   }
   return m;
+}
+// the JS twins of suFacetsPer and sunSpark (SURF.spark; the hash is suHash12, f32 there): the facets a square metre, and the
+// sun's facet gain at world (x, z) for a footprint fw (m), per facets a square metre, at time t (s)
+export const facetsPer = (D, nh, vh) => SURF.facets * D * nh * 6.8e-5 / (4 * Math.max(vh, 0.05));
+// the mean of a soft lit test, clamp((cov − u) / 2w + 1/2), over u uniform in [0, 1] (sunSpark divides by it: its mean stays 1)
+export const litMean = (c, w) => (c < w ? (c + w) ** 2 / (4 * w) : c > 1 - w ? 1 - (1 + w - c) ** 2 / (4 * w) : c);
+// vd: the view's horizontal direction (unit, world x z), gz: the grazing share (0 overhead, 1 at the horizon)
+export function sunSparkAt(x, z, fw, per, t, vd = [0, 1], gz = 0) {
+  const S = SURF.spark, lf = Math.log2(Math.max(fw, 1e-3)) + S.cell, l0 = Math.floor(lf);
+  const sm = (a, b, v) => { const u = Math.min(Math.max((v - a) / (b - a), 0), 1); return u * u * (3 - 2 * u); };
+  const cr = Math.cos(S.rot), sr = Math.sin(S.rot), rx = x * cr + z * sr, rz = -x * sr + z * cr;
+  const vx = vd[0] * cr + vd[1] * sr, vz = -vd[0] * sr + vd[1] * cr, st = 1 + (S.stretch - 1) * gz;
+  let m = 0;
+  for (let j = 0; j < 2; j++) {
+    const l = l0 + j, sz = 2 ** l, px = rx / sz, pz = rz / sz, lam = per * sz * sz;
+    const cov = Math.max(1 - Math.exp(-lam), 1e-6), dense = sm(S.dense[0], S.dense[1], lam), lm = litMean(cov, S.litW);
+    const e = Math.min(Math.max(S.soft * fw / sz, 0.02), S.softMax);
+    const bx = Math.floor(px - 0.5), bz = Math.floor(pz - 0.5);
+    let g = 0;
+    for (let k = 0; k < 4; k++) {
+      const cx = bx + (k & 1), cz = bz + (k >> 1), kx = cx + l * 17.17, kz = cz + l * 17.17;
+      const tt = t * S.rate * (1 + S.rateJit * (2 * hash12(kx * 0.91 + 2.3, kz * 0.91 + 2.3) - 1)) + hash12(kx, kz) * 64;
+      const it = Math.floor(tt), env = 2 * Math.sin(Math.PI * (tt - it)) ** 2;
+      const hx = kx + it * 3.7, hz = kz + it * 5.3;
+      const lit = Math.min(Math.max((cov - hash12(hx * 1.31, hz * 1.31)) / (2 * S.litW) + 0.5, 0), 1);
+      if (lit <= 0) continue;
+      const ux = hash12(hx + 0.7, hz + 0.7), uz = hash12(hx * 0.77 + 3.1, hz * 0.77 + 3.1);
+      const r = S.r * (S.rMin + (1 - S.rMin) * hash12(hx * 1.91 + 5.3, hz * 1.91 + 5.3));
+      const wt = (-Math.log(Math.max(hash12(hx * 2.31 + 1.9, hz * 2.31 + 1.9), 1e-3))) ** 1.5 / 1.32934;
+      const dx = px - cx - ux, dz = pz - cz - uz, da = dx * vx + dz * vz, db = -dx * vz + dz * vx;
+      const spot = (1 - sm(r - e, r + e, Math.hypot(da / st, db))) / (Math.PI * (r * r + 0.2 * e * e) * st);
+      g += lit * Math.min(spot * wt * env / lm, S.gainMax);
+    }
+    m += (j === 0 ? 1 - (lf - l0) : lf - l0) * ((1 - dense) * g + dense);
+  }
+  return m;
+}
+// sparkWave's JS twin: the gain on the broad lobe that turns it to the sharp one over the pixel's normal, the means matched over
+// the resolved slopes. nh: n · h, hy: h's height (n · h of the flat sea), a2: the broad lobe's mean-square slope, s2: the pixel's
+// unresolved per-axis slope variance, windMs: the wind
+export function sparkWave(nh, hy, a2, s2, windMs) {
+  const S = SURF.spark, as = S.sharp * a2;
+  const sr = Math.max(S.res * (0.5 * (AA.cox[0] * Math.max(windMs, AA.minWind) + AA.cox[1]) - s2), 0);
+  const t2n = (1 - nh * nh) / Math.max(nh * nh, 1e-4), t20 = (1 - hy * hy) / Math.max(hy * hy, 1e-4);
+  const lg = -t2n * (1 / as - 1 / a2) + Math.log(a2 / as) + Math.log((as + 2 * sr) / (a2 + 2 * sr)) + t20 * (1 / (as + 2 * sr) - 1 / (a2 + 2 * sr));
+  return Math.exp(Math.min(lg, Math.log(S.waveMax)));
 }
 // the whitecaps' cover at a pattern value p: Ultra's erosion of the density, its solid-foam opacity, the wind's share
 export function capCover(jac, j0, U, p, fh = 0.5) {
@@ -232,6 +309,7 @@ const SU_MTF = ${SURF.mtf.toFixed(3)}; const SU_MTF_LO = ${SURF.mtfLo.toFixed(3)
 const SU_NEAR0 = ${SURF.nearRay[0].toFixed(3)}; const SU_NEAR1 = ${SURF.nearRay[1].toFixed(3)};
 const SU_FS0 = ${SURF.foamScale[0].toFixed(4)}; const SU_FS1 = ${SURF.foamScale[1].toFixed(4)}; const SU_FOFF = ${SURF.foamOff.toFixed(3)};
 const SU_FM0 = ${SURF.foamMix[0].toFixed(3)}; const SU_FM1 = ${SURF.foamMix[1].toFixed(3)};
+const SU_LONGK = ${SURF.longK.toFixed(3)};
 const SU_FB0 = ${SURF.foamBias[0].toFixed(3)}; const SU_FB1 = ${SURF.foamBias[1].toFixed(3)}; const SU_FSPAN = ${SURF.foamSpan.toFixed(4)};
 const SU_ON0 = ${SURF.onset[0].toFixed(2)}; const SU_ON1 = ${SURF.onset[1].toFixed(2)};
 const SU_LIGHT = vec3f(${SURF.lightCap.map((v) => v.toFixed(2)).join(', ')});
@@ -244,7 +322,14 @@ const JE_RELIEF = ${SURF.jelly.relief.toFixed(3)}; const JE_RLO = ${SURF.jelly.r
 const JE_GLOW = ${SURF.jelly.glow.toFixed(4)}; const JE_P0 = ${SURF.jelly.peak[0].toFixed(3)}; const JE_P1 = ${SURF.jelly.peak[1].toFixed(3)}; const JE_CROSS = ${SURF.jelly.cross.toFixed(3)};
 const JE_BLEND = ${SURF.jelly.blend.toFixed(4)}; const JE_LIFT = ${SURF.jelly.lift.toFixed(3)}; const JE_MAX = ${SURF.jelly.max.toFixed(3)};
 const SU_GFLOOR = ${SURF.glintFloor.toFixed(4)}; const SU_FACETS = ${SURF.facets.toFixed(1)}; const SU_RATE = ${SURF.rate.toFixed(3)};
-const SU_MMAX = ${SURF.mMax.toFixed(2)}; const SU_CELL = ${SURF.cellLog.toFixed(1)}; const SU_GLITTER = ${SURF.glitter.toFixed(3)};
+const SU_MMAX = ${SURF.mMax.toFixed(2)}; const SU_CELL = ${SURF.cellLog.toFixed(1)};
+const SP_CELL = ${SURF.spark.cell.toFixed(1)}; const SP_R = ${SURF.spark.r.toFixed(3)}; const SP_RMIN = ${SURF.spark.rMin.toFixed(3)};
+const SP_SOFT = ${SURF.spark.soft.toFixed(3)}; const SP_EMAX = ${SURF.spark.softMax.toFixed(3)}; const SP_GMAX = ${SURF.spark.gainMax.toFixed(1)};
+const SP_D0 = ${SURF.spark.dense[0].toFixed(2)}; const SP_D1 = ${SURF.spark.dense[1].toFixed(2)};
+const SP_ROT_C = ${Math.cos(SURF.spark.rot).toFixed(6)}; const SP_ROT_S = ${Math.sin(SURF.spark.rot).toFixed(6)}; const SP_STRETCH = ${SURF.spark.stretch.toFixed(3)};
+const SP_RATE = ${SURF.spark.rate.toFixed(3)}; const SP_RJIT = ${SURF.spark.rateJit.toFixed(3)}; const SP_LITW = ${SURF.spark.litW.toFixed(3)};
+const SP_COX_A = ${AA.cox[0]}; const SP_COX_B = ${AA.cox[1]}; const SP_MINW = ${AA.minWind.toFixed(2)};
+const SP_SHARP = ${SURF.spark.sharp.toFixed(3)}; const SP_RES = ${SURF.spark.res.toFixed(3)}; const SP_LWMAX = ${Math.log(SURF.spark.waveMax).toFixed(5)};
 const SU_GFULL = ${SURF.glitterFull.toFixed(2)}; const SU_GN0 = ${SURF.glitterNear[0].toFixed(1)}; const SU_GN1 = ${SURF.glitterNear[1].toFixed(1)}; const SU_MASK = ${SURF.maskFloor.toFixed(3)};
 const SU_FCELL = ${SURF.foldCell.toFixed(3)}; const SU_FR_C = ${Math.cos(SURF.foldRot).toFixed(6)}; const SU_FR_S = ${Math.sin(SURF.foldRot).toFixed(6)}; const SU_FEDGE = ${SURF.foldEdge.toFixed(3)};
 const SU_FCY0 = ${SURF.foldCycle[0].toFixed(2)}; const SU_FCY1 = ${SURF.foldCycle[1].toFixed(2)}; const SU_FO0 = ${SURF.foldOpen[0].toFixed(3)}; const SU_FO1 = ${SURF.foldOpen[1].toFixed(3)}; const SU_FOF = ${SURF.foldOpen[2].toFixed(3)};
@@ -274,6 +359,7 @@ fn smithMask(nv: f32, m2: f32) -> f32 {
   let lam = (erf - 1.0) * 0.5 + ex / (am * 3.5449077);
   return max(1.0 / (lam + 1.0), SU_MASK);
 }
+fn capDens(jS: f32, open: f32, jL: f32, j0: f32) -> f32 { return clamp((j0 - (jS + SU_LONGK * (jL - 1.0))) / SU_FSPAN, 0.0, 1.0) * open; }   // capDensity's twin
 fn foamCover(d: f32, p: f32) -> f32 { return select(0.0, smoothstep(SU_FB0 - d, SU_FB1 - d, p) * sqrt(d), d > 0.0); }
 // Ultra's sun lobe: its height-correlated Smith visibility, Schlick and floor (α ≥ 0.015: the sun a small area light) over
 // the total mean-square slope a2; the distribution v1's Beckmann, not Ultra's GGX: GGX's long tails greyed the whole noon sea
@@ -311,6 +397,55 @@ fn glitter(xz: vec2f, fw: f32, D: f32, nh: f32, vh: f32, t: f32) -> f32 {
     m += select(lf - l0, 1.0 - (lf - l0), j == 0) * suGlitterGain(mix(n0, n1, smoothstep(0.0, 1.0, tt - it)), lam);
   }
   return m;
+}
+// the facets a square metre that mirror the sun toward the eye: the lobe's D over the sun's solid angle (6.8e-5 sr)
+fn suFacetsPer(D: f32, nh: f32, vh: f32) -> f32 { return SU_FACETS * D * nh * 6.8e-5 / (4.0 * max(vh, 0.05)); }
+// the sun's facets (SURF.spark; sunSparkAt is its JS twin): the gain on the lobe's mean at world xz (m) for a footprint fw (m),
+// per facets a square metre, time t (s), vd the view's horizontal direction, gz the grazing share; mean 1 over cells. Two cell
+// sizes blended by the footprint; a pixel reads its cell and the 3 nearest (a spot sits anywhere in its cell: no lattice)
+fn suLitMean(c: f32) -> f32 {
+  let w = SP_LITW;
+  if (c < w) { return (c + w) * (c + w) / (4.0 * w); }
+  if (c > 1.0 - w) { return 1.0 - (1.0 + w - c) * (1.0 + w - c) / (4.0 * w); }
+  return c;
+}
+fn sunSpark(xz: vec2f, fw: f32, per: f32, t: f32, vd: vec2f, gz: f32) -> f32 {
+  let lf = log2(max(fw, 1e-3)) + SP_CELL; let l0 = floor(lf);
+  let rp = vec2f(xz.x * SP_ROT_C + xz.y * SP_ROT_S, -xz.x * SP_ROT_S + xz.y * SP_ROT_C);
+  let vq = vec2f(vd.x * SP_ROT_C + vd.y * SP_ROT_S, -vd.x * SP_ROT_S + vd.y * SP_ROT_C); let st = 1.0 + (SP_STRETCH - 1.0) * gz;
+  var m = 0.0;
+  for (var j = 0; j < 2; j++) {
+    let l = l0 + f32(j); let sz = exp2(l); let p = rp / sz; let lam = per * sz * sz;
+    let cov = max(1.0 - exp(-lam), 1e-6); let dense = smoothstep(SP_D0, SP_D1, lam); let lm = suLitMean(cov);
+    let e = clamp(SP_SOFT * fw / sz, 0.02, SP_EMAX); let b = floor(p - 0.5);
+    var g = 0.0;
+    for (var k = 0; k < 4; k++) {
+      let cell = b + vec2f(f32(k & 1), f32(k >> 1)); let key = cell + l * 17.17;
+      let tt = t * SP_RATE * (1.0 + SP_RJIT * (2.0 * suHash12(key * 0.91 + 2.3) - 1.0)) + suHash12(key) * 64.0;
+      let it = floor(tt); let sn = sin(3.14159265 * (tt - it)); let env = 2.0 * sn * sn;
+      let hk = key + it * vec2f(3.7, 5.3);
+      let lit = clamp((cov - suHash12(hk * 1.31)) / (2.0 * SP_LITW) + 0.5, 0.0, 1.0);
+      if (lit <= 0.0) { continue; }
+      let c = vec2f(suHash12(hk + 0.7), suHash12(hk * 0.77 + 3.1));
+      let r = SP_R * mix(SP_RMIN, 1.0, suHash12(hk * 1.91 + 5.3));
+      let wt = pow(-log(max(suHash12(hk * 2.31 + 1.9), 1e-3)), 1.5) / 1.32934;
+      let d = p - cell - c; let da = dot(d, vq); let db = d.y * vq.x - d.x * vq.y;
+      let spot = (1.0 - smoothstep(r - e, r + e, length(vec2f(da / st, db)))) / (3.14159265 * (r * r + 0.2 * e * e) * st);
+      g += lit * min(spot * wt * env / lm, SP_GMAX);
+    }
+    m += select(lf - l0, 1.0 - (lf - l0), j == 0) * mix(g, 1.0, dense);
+  }
+  return m;
+}
+// the sparks on the waves (SURF.spark, sparkWave's twin): the gain that turns the broad lobe (mean-square slope a2) into one
+// SP_SHARP × as narrow over the pixel's normal (nh = n · h; hy = h's height), the two lobes' means matched over the resolved
+// slopes (the clean sea's per-axis variance less the unresolved s2), so the light sits on the facets turned to the sun
+fn sparkWave(nh: f32, hy: f32, a2: f32, s2: f32, windMs: f32) -> f32 {
+  let as2 = SP_SHARP * a2;
+  let sr = max(SP_RES * (0.5 * (SP_COX_A * max(windMs, SP_MINW) + SP_COX_B) - s2), 0.0);
+  let t2n = (1.0 - nh * nh) / max(nh * nh, 1e-4); let t20 = (1.0 - hy * hy) / max(hy * hy, 1e-4);
+  let lg = -t2n * (1.0 / as2 - 1.0 / a2) + log(a2 / as2) + log((as2 + 2.0 * sr) / (a2 + 2.0 * sr)) + t20 * (1.0 / (as2 + 2.0 * sr) - 1.0 / (a2 + 2.0 * sr));
+  return exp(min(lg, SP_LWMAX));
 }
 // the whitecaps' fold on the 12 m tile (SURF.foldCell): x the turbulence at the cell's own place in the tile (1: no fold),
 // y the weight on its foam's density (0 at the cell's edges and while its clock holds the fold back, 1 open); xz the warped

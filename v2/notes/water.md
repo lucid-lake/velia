@@ -312,6 +312,13 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    (J0 − turbulence) / 0.05, and under M1 the turbulence recovers at 0.1 / s (Ultra's 0.7 suits an ocean whose folds run 0.8
    deep; the lake's run 0.1), so a cap erodes from solid to lace in about half a second. At wind 4 (the follow camera, 13:00)
    0.6 % of the open water's pixels read white (v1 0.1 %: thin streaks; 1.0 × W drew 3.2 %).
+   **The turbulence is the 12 m cell's, steepened by the long waves** (`capDensity`, `SURF.longK` 0.25): jS + 0.25 (jL − 1),
+   jS the 12 m tile's fold through its world cells, jL the 600 and 85 m tiles'. The long tiles' folds once capped by themselves
+   under the same J0: their folds are metres wide and last as long as a crest passes, so at 16 kn they drew 10 m solid white
+   slabs with holes, steady in every frame of the Sand Harbor low chase (largest white piece 2,129 px; now about 190 px). The
+   foam map's injection (`v2/render/web-ocean/foamMap.js`) takes the same rule. The share the slabs drew goes back to the
+   12 m cells (`SURF.foldShare` 0.17 → 0.065): at 13:00, 15.4 kn on the open lake the caps cover 1.67 % of the water over 3 s
+   (main 1.60 % with the slabs; 0.28 % without them at the old share), as many small caps instead of a few slabs.
 6. **Ultra's crest subsurface** (its k1): 1.6 × the crest's height × (sun · −view)^4 × ((1 − n · sun) / 2)^3, the height as
    η / Hs × 3 m (a lake's crest is a tenth of Ultra's ocean's), × (1 + 2.2 where the crest folds: v1's thin-crest gain), in the
    body's own colour per unit light, against the sun only.
@@ -330,8 +337,23 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    the JS twins; `waterSurface.page.mjs`: the 09:00 marina frame with and without the glitter, pixels moved over 6 levels
    1.6 % → 0.001 %). The dusk path's broad edges draw smoother and a little brighter (their dim tiles gone).
 
-**The phone path** (L2, L3: the lite water) takes all of it but the glitter (its cells are under a pixel at 0.6 Mpx) and the
-foam pattern's coarse tap (one tap for two).
+   **The sun's glint is gathered into facets** (`sunSpark`, `sparkWave`, `SURF.spark`; the glitter above is now the moon's). The
+   lobe's mean over a pixel in a broad low-sun path is 4 to 25 times the roll-off's knee, while a near pixel there expects 0.1 to
+   1 facet. Rolled off as a mean, the whole path sat at the roll-off's ceiling: one flat, blown-out white sheet (55,000 px Off
+   Fannette at 18:45). Now a world cell of 4 to 8 footprints (turned 0.55 rad off the world's axes) is lit softly with the chance
+   a facet falls in it (1 − e^−λ) and holds one spot anywhere in it; a pixel reads its cell and the 3 nearest, so the sparks
+   scatter as a Poisson field. One spot a cell held off its edges read as a dot grid in rows: its spacing's spectrum peaked at
+   about 600 at the cell's period, now about 10, as noise does. Each spot carries the cell's light × a long-tailed weight
+   ((−ln u)^1.5 / Γ(2.5): the 90th percentile spark about 10 × the median's), a radius of 0.10 to 0.26 cell, drawn out along the
+   view up to 1.5 × at a grazing look, and lives on its own clock (0.8 / s ± 40 %, rising and fading as 2 sin²), drawing a new
+   place as it fades out. The sparks follow the waves: the broad lobe is turned into one 0.55 × as narrow over the pixel's own
+   normal, rescaled by the two lobes' means over the resolved slopes (`sparkWave`), so the light sits on the faces turned to the
+   sun and the far band breaks into the waves' crests and troughs instead of a smooth cream sheet. A cell expecting 3 to 20
+   facets fills evenly. The mean over cells stays the lobe's (`v2/tests/sun-spark.test.mjs`, with the lattice test). Off Fannette
+   at 18:45 the path's mean is 4.5 % (High) to 6 % (Battery) under the one-spot cells', its white 2.6 % of the water (3.3 %).
+
+**The phone path** (L2, L3: the lite water) takes all of it, the sun's facets too, but the moon's glitter and the foam
+pattern's coarse tap (one tap for two).
 
 **Spectra** ('s method, `node tools/v2-water-m1.mjs spectra`; 1280 × 720, the same crops; v1 / before / after):
 

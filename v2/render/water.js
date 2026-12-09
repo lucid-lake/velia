@@ -751,14 +751,22 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let rCam = Rg + F.sky.z;
   let sunPerp = F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
   // the glint over a lobe never narrower than half the clean sea's for the wind (a glitter path stays broad from the
-  // sub-pixel ripples), rolled off softly toward 4 × the sky's luminance round the sun: no facet blows a pixel to white
-  // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance, its facet glitter with the twinkle smoothed
-  // (render/water-surface.js); m1 off: v1's Beckmann lobe
+  // sub-pixel ripples), its light gathered into the sun's facets the pixel holds and each rolled off softly toward 4 × the sky's
+  // luminance round the sun (rolled off as a mean, a broad low-sun path sat at the ceiling: one flat white sheet)
+  // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance (render/water-surface.js); m1 off: v1's Beckmann lobe
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
   if (suOn(${SURF_BITS.glint}u)) {
-    let gg = glintGGX(n, V, s, glintSigma2(sigma2, F.wind.x)); glintL = gg.x;
-    ${lite ? '// the lite water (L2, L3): no glitter (its cells are under a pixel at the phone\'s 0.6 Mpx)' : 'if (glintL > 0.01 && suOn(' + SURF_BITS.glitter + 'u)) { glintL *= mix(1.0, glitter(v.uv0, fwUV, gg.y, gg.z, gg.w, F.cam.w), SU_GLITTER * smoothstep(SU_GN0, SU_GN1, dist)); }'}
+    let ga2 = glintSigma2(sigma2, F.wind.x); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
+    // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
+    // roll-off below acts on a facet (a near path a scatter of sparks on dark water, a far one a band); the phone's too. The
+    // sparks follow the waves (sparkWave: a sharper lobe over the pixel's normal, its mean the broad one's), drawn out along the
+    // view at a grazing look
+    if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
+      let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
+      let vh2 = V.xz / max(length(V.xz), 1e-4);
+      glintL *= wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y));
+    }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
@@ -795,7 +803,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     var fmFilm = 0.0;   // waterDetail: the remembered foam's thin film (web-ocean's translucent margin), over the eroded caps
     if (windF > 0.0) {
       let fc = foldCells(v.uv0 + w, F.water[2], 2, fgx, fgy, v.damp.y, F.cam.w);   // the cell's weight on the density: the foam erodes as it closes
-      dens = max(clamp((SU.share.w - jacL) / SU_FSPAN, 0.0, 1.0), clamp((SU.share.w - fc.x) / SU_FSPAN, 0.0, 1.0) * fc.y);
+      dens = capDens(fc.x, fc.y, jacL, SU.share.w);   // the long waves' folds steepen the 12 m cell's, never cap alone (SURF.longK)
       ${detail && !lite ? `// waterDetail, fix 2 (web-ocean's foam map, MIT): the caps' foam remembered where it broke, fading over seconds, drifting
       // downwind; aged foam (no freshness left) broken into wind-aligned streaks, fresh foam dense (its read); never more than
       // the density's own ceiling, so the caps' share and their shading stay v2's; the depth's calm as the caps'

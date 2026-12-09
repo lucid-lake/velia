@@ -4,8 +4,8 @@
 // toroidal clipmap levels, the semi-Lagrangian drift, the decay, the injection, growth and freshness) and the shading's
 // read (the two levels blended by the Chebyshev distance, the aged foam broken into wind-aligned streaks, fresh foam dense).
 // Ours: storage buffers, not textures (the water's fragment stage is at the 16 sampled textures' limit), read bilinear by hand;
-// the injection is v2's own whitecap density (the 600 and 85 m tiles' folds and the 12 m tile's fold cells under J0,
-// render/water-surface.js), so the foam's share for the wind stays the one the owner approved; the map only gives it a memory.
+// the injection is v2's own whitecap density (the 12 m tile's fold cells under J0, steepened by the 600 and 85 m tiles' folds:
+// render/water-surface.js capDensity), so the foam's share for the wind stays the one the owner approved; the map only gives it a memory.
 //   createFoamMap({ device, reg, frameBGL, frameStruct, dispView, sampler, surfBuf, headWgsl }) → { layoutEntries(b), entries(b, parity),
 //     readWgsl(b), run(pass, c, frameBG, offset, cam, t), reset(), parity }
 export const FOAM_MAP = Object.freeze({
@@ -46,7 +46,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let lo = sn.xy - vec2i(RES / 2);
   let g = vec2i(lo.x + wrapI(i32(id.x) - lo.x), lo.y + wrapI(i32(id.y) - lo.y));   // the world texel this slot holds now
   let p = (vec2f(g) + 0.5) * ts;
-  // v2's whitecap density here (render/water.js fs: the long tiles' folds; the 12 m tile's fold cells), over the texel's footprint
+  // v2's whitecap density here (render/water.js fs: the 12 m tile's fold cells, steepened by the long tiles'), over the texel's footprint
   let w = warpOf(p.x, p.y);
   var jacL = 1.0;
   for (var c = 0u; c < 2u; c++) {
@@ -54,7 +54,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     jacL = min(jacL, textureSampleLevel(tDisp, sRep, xz / L, i32(c), log2(max(ts * 256.0 / L, 1.0))).w);
   }
   let fc = foldCells(p + w, F.water[2], 2, vec2f(ts, 0.0), vec2f(0.0, ts), 1.0, F.cam.w);
-  let inject = max(clamp((SU.share.w - jacL) / SU_FSPAN, 0.0, 1.0), clamp((SU.share.w - fc.x) / SU_FSPAN, 0.0, 1.0) * fc.y);
+  let inject = capDens(fc.x, fc.y, jacL, SU.share.w);   // the fs's own rule: the long folds steepen the 12 m cells', never cap alone
   // last frame's foam, carried downwind (semi-Lagrangian: read where this texel's water was a frame ago)
   let plo = sn.zw - vec2i(RES / 2);
   var prev = vec2f(0.0);
