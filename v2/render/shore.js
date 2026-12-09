@@ -47,7 +47,7 @@ const SH_H = ${PARAM_WORDS}u;
 const SH_DIN = ${SHORE.dIn.toFixed(2)}; const SH_LAND = ${SHORE.landMax.toFixed(2)}; const SH_G = 9.81;
 const SH_AMP = ${SHORE.ampK.toFixed(3)}; const SH_SECOND = ${SHORE.second.toFixed(3)}; const SH_GAMMA = ${SHORE.gamma.toFixed(3)};
 const SH_BLO = ${SHORE.breakLo.toFixed(3)}; const SH_BA0 = ${SHORE.breakAmp[0].toFixed(4)}; const SH_BA1 = ${SHORE.breakAmp[1].toFixed(4)};
-const SH_LEE = ${SHORE.lee.toFixed(3)}; const SH_GR0 = ${SHORE.group[0].toFixed(3)}; const SH_GR1 = ${SHORE.group[1].toFixed(3)};
+const SH_CRS = ${SHORE.crest[0].toFixed(3)}; const SH_CRK = ${SHORE.crest[1].toFixed(3)}; const SH_LEE = ${SHORE.lee.toFixed(3)}; const SH_GR0 = ${SHORE.group[0].toFixed(3)}; const SH_GR1 = ${SHORE.group[1].toFixed(3)};
 const SH_STEEP = ${SHORE.steep.toFixed(3)}; const SH_R0 = ${SHORE.runup[0].toFixed(3)}; const SH_R1 = ${SHORE.runup[1].toFixed(3)};
 const SH_DRY = ${SHORE.dryS.toFixed(2)}; const SH_DMIN = ${SHORE_BAKE.dMin.toFixed(3)}; const SH_Q6 = ${Q6}.0;
 fn shF(i: u32) -> f32 { return bitcast<f32>(SH[i]); }
@@ -102,7 +102,10 @@ fn shoreWaves(xz: vec2f, d: f32, hs: f32, t: f32, tx: ShTex) -> ShW {
   if (tx.fade <= 0.0 || d > SH_DIN) { return o; }
   let dir = tx.dir; o.dir = dir;
   let expo = shExpo(dir);
-  let env = (1.0 - smoothstep(SH_DIN * 0.45, SH_DIN, d)) * smoothstep(-0.05, 0.08, d) * smoothstep(0.1, 0.45, tx.fade);
+  // the trains feel the bed only shoreward of half the sea's deep-water wavelength (a light wind's short sea shoals in a narrow
+  // band at the beach, never as rings across a wide shelf), and never past SH_DIN
+  let wl = shF(${P.w0}u); let dOut = min(SH_DIN, PI * SH_G / max(wl * wl, 1e-3));
+  let env = (1.0 - smoothstep(dOut * 0.45, dOut, d)) * smoothstep(-0.05, 0.08, d) * smoothstep(0.1, 0.45, tx.fade);
   if (env <= 0.0) { return o; }
   let group = shGroup(xz, t); let np = shPhase(xz);
   var pinch = 0.85;
@@ -115,7 +118,8 @@ fn shoreWaves(xz: vec2f, d: f32, hs: f32, t: f32, tx: ShTex) -> ShW {
     let k = w / cel;
     let L0 = 2.0 * PI * SH_G / (w * w);
     let green = min(1.6, max(1.0, pow(max(d, 0.05) / (0.06 * L0), -0.25)));
-    let aFree = SH_AMP * hs * select(SH_SECOND, 1.0, i == 0u) * env * expo * group * tx.rt * green;
+    let crest = 1.0 - SH_CRK * (1.0 - smoothstep(0.25, 0.7, shNoise(vec2f(xz.x * SH_CRS + t * 0.05, xz.y * SH_CRS + f32(i) * 13.0))));   // a wind sea's crests are short
+    let aFree = SH_AMP * hs * select(SH_SECOND, 1.0, i == 0u) * env * expo * group * tx.rt * green * crest;
     let amax = SH_GAMMA * max(d, 0.0) * select(0.5, 1.0, i == 0u);
     let a = min(aFree, amax);
     let ph = w * (tau + t) + np * select(1.37, 1.0, i == 0u) + f32(i) * 2.1;

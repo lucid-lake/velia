@@ -60,6 +60,7 @@ export const SHORE = Object.freeze({
   whiteWind: Object.freeze([3.2, 5.2]),     // m/s: the shore's whitewater fades in over this wind (owner: a calm day laps, more lapping than surf)
   lee: 0.12,           // the train on a shore facing away from the wind (its exposure's floor: a lake's lee shore laps)
   group: Object.freeze([0.55, 0.45]),        // the sets: base + share of a slow noise
+  crest: Object.freeze([0.09, 0.8]),         // short crests (a lake's wind sea, not a swell's long lines): a noise's scale (1/m) and its share of the train
   steep: 1.0,          // Ultra's steepness (its uShoreWave.w)
   runup: Object.freeze([0.02, 0.6]),         // m: the swash's height range (0.75 of Stockdon's R2: a typical swash, not the 2 % one)
   dryS: 5,             // s: the wet sand dries (Ultra)
@@ -117,7 +118,8 @@ export function shoreWaves(x, z, d, hs, t, tex, p, { lite = false } = {}) {
   if (!tex || tex.fade <= 0 || d > SHORE.dIn) return o;
   const dirX = tex.dx, dirZ = tex.dz; o.dirX = dirX; o.dirZ = dirZ;
   const expo = SHORE.lee + (1 - SHORE.lee) * smooth(-0.2, 0.7, dirX * p.dirX + dirZ * p.dirZ);
-  const env = (1 - smooth(SHORE.dIn * 0.45, SHORE.dIn, d)) * smooth(-0.05, 0.08, d) * smooth(0.1, 0.45, tex.fade);   // the fade gates (a shock, an unclean coast); it never thins a clean front
+  const dOut = Math.min(SHORE.dIn, Math.PI * G / Math.max(p.w0 * p.w0, 1e-3));   // half the sea's deep-water wavelength: a short sea shoals only near the beach
+  const env = (1 - smooth(dOut * 0.45, dOut, d)) * smooth(-0.05, 0.08, d) * smooth(0.1, 0.45, tex.fade);   // the fade gates (a shock, an unclean coast); it never thins a clean front
   if (env <= 0) return o;
   const group = groupAt(x, z, t), np = noisePhase(x, z);
   let pinch = 0.85;
@@ -129,7 +131,8 @@ export function shoreWaves(x, z, d, hs, t, tex, p, { lite = false } = {}) {
     const k = w / cel;
     const L0 = 2 * Math.PI * G / (w * w);
     const green = Math.min(1.6, Math.max(1, Math.pow(Math.max(d, 0.05) / (0.06 * L0), -0.25)));
-    const aFree = SHORE.ampK * hs * (i === 0 ? 1 : SHORE.second) * env * expo * group * tex.rt * green;
+    const crest = 1 - SHORE.crest[1] * (1 - smooth(0.25, 0.7, vnoise(x * SHORE.crest[0] + t * 0.05, z * SHORE.crest[0] + i * 13)));   // a wind sea's crests are short
+    const aFree = SHORE.ampK * hs * (i === 0 ? 1 : SHORE.second) * env * expo * group * tex.rt * green * crest;
     const amax = SHORE.gamma * Math.max(d, 0) * (i === 0 ? 1 : 0.5);
     const a = Math.min(aFree, amax);
     const ph = w * (tau + t) + np * (i === 0 ? 1 : 1.37) + i * 2.1;
