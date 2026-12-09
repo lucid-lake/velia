@@ -23,7 +23,7 @@
 // Pure parts (switchVisible, Nudge): tests/viewSwitch.test.mjs.
 import { ensureTokens } from './tokens.js';
 import { ICONS } from './toolDock.js';
-import { createFullscreen } from './fullscreen.js';
+import { sharedFullscreen } from './fullscreen.js';
 import { track } from '../metrics.js';
 import { sharedTips } from './tips.js';
 import { shipClock, widest } from './shipClock.js';
@@ -272,7 +272,7 @@ export const CRUISE_ICON = '<path d="M5 12a7 7 0 0 1 12-5M19 12a7 7 0 0 1-12 5"/
 // on the segment 'helm' (Sail only). Cruise passes its five cameras (src/modes/chill/index.js).
 export function createViewSwitch({ root = document.body, view, set, hidden = () => false, quiet = () => true,
   modality = () => 'mouse', once = true, storage = globalThis.localStorage ?? null, moveS = 1,
-  segments = SEGS, label = 'view', tip = null, nudge: nudgeOn = true, cruise = null, log = null, windPick = null, music = null, subtitle = null, fullscreen = createFullscreen(),
+  segments = SEGS, label = 'view', tip = null, nudge: nudgeOn = true, cruise = null, log = null, windPick = null, music = null, subtitle = null, fullscreen = sharedFullscreen(),
   services = null, titles = false, extras: only = null, fullscreenOnPhone = false, fullKey = true,
   clock = null, clockMenu = null, weatherMenu = null, views = null, primary = null, locker = null, keyCap = (k) => k, sound = null } = {}) {   // keyCap(k): the cap a label's "(K)" names, '' where the page binds no such key (v2: ui/keyMap.js barCap); sound: { toggle } the Music menu's mute (v2; v1's mute presses M)   // locker: lockerMenu() (toolDock.js): a mode with no cockpit keeps the passenger's gear in one menu after the view slot (Cruise)
    // views: { cameras: [[id, icon, word], …], get, set }: more views than a pill holds (Cruise's five cameras), one button named for the one on screen and a menu under it; primary: { word, icon, label, go }: the one pill beside it (Cruise's Take the helm)   // weatherMenu: { rows, current, pick } (src/weather/weatherMenu.js): a Weather button after Wind, its symbol the weather now, the same menu under it   // clockMenu: { rows: [{ id, name }], current: () => id | null, pick: (id) => … } (timeMenu.js): the clock opens it; without it the clock is a plain readout   // clock: { hour: () => the game's hour of day (or null), date: () => 'YYYY-MM-DD' (the map's day) }: the ship's clock at the bar's end (shipClock.js)   // services: the page's registry (src/core/services.js): the shell's menu, the mode for the metrics; titles: kept for the callers, unused since Solaria stage 1 (no browser tooltip on any button: the page's one tip names each, tips.js)

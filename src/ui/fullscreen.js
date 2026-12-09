@@ -38,3 +38,10 @@ export function createFullscreen(doc = globalThis.document, now = () => Date.now
 }
 export const escIsBrowsers = (doc = globalThis.document, now = Date.now()) => !!(doc?.fullscreenElement ?? doc?.webkitFullscreenElement) || now - leftAt < LEFT_MS;
 export const markLeft = (t = Date.now()) => { leftAt = t; };   // tests
+// ONE instance per document, shared by every Full button (the top bar's, the map's): the same state, so each follows the other and Esc
+const SHARED = new WeakMap();
+export function sharedFullscreen(doc = globalThis.document) {
+  if (!doc) return createFullscreen(doc);
+  let f = SHARED.get(doc); if (!f) { f = createFullscreen(doc); SHARED.set(doc, f); }
+  return f;
+}

@@ -61,7 +61,9 @@ export const layersFor = (lensId, regatta = false, kind = null) => LAYERS.filter
 // the icon's svg for a layer id (an unknown id: an empty svg; the button's label still names it). The drawings sit on the 24-unit grid
 // of the chart's other controls (scaled from 20 units), the stroke 1.7 on that grid. Size and fill are inline: the page shell's
 // "#lk-load svg" rule (fill and width) would win over a class
-export function layerIconSvg(id) {
-  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="fill:none;width:var(--lsw-ic,20px);height:var(--lsw-ic,20px)">'
-    + `<g transform="scale(1.2)" stroke="${ink}" stroke-width="1.417" stroke-linecap="round" stroke-linejoin="round">${ROW[id]?.icon ?? ''}</g></svg>`;
-}
+const svgOf = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="fill:none;width:var(--lsw-ic,20px);height:var(--lsw-ic,20px)">'
+  + `<g transform="scale(1.2)" stroke="${ink}" stroke-width="1.417" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
+export const layerIconSvg = (id) => svgOf(ROW[id]?.icon ?? '');
+// Full screen (the map's own button, not a layer): four corner brackets pointing out to enter, in to leave; the same hand and grid
+const FULL_IN = '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>', FULL_OUT = '<path d="M7 3v4H3M13 3v4h4M17 13h-4v4M3 13h4v4"/>';
+export const fullIconSvg = (on) => svgOf(on ? FULL_OUT : FULL_IN);

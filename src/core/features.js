@@ -398,6 +398,11 @@ export const POLICIES = Object.freeze({
   photo: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
     why: 'Photo (a clean frame saved as a PNG: the top bar\'s button after Full, the P key) in Sail and Cruise on a tablet or a desktop; a phone has neither the button nor the function',
     tier: (p) => (desktopLike(p) ? 'on' : 'off') },
+  // Full screen on the map (the home map's round button over + and -, v2/ui/chart/mapUx.js, the same toggle as the top bar's Full): a tablet or a
+  // desktop; a phone's map box has no room for it (and an iPhone has no Fullscreen API: the button also hides itself where it is missing)
+  mapFull: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the map Full screen button (the same toggle as the top bar Full) on a tablet or a desktop; a phone map box keeps the two choices and + / -',
+    tier: (p) => (desktopLike(p) ? 'on' : 'off') },
   // The Action camera is a sports camera: spray that reaches its lens leaves drops on the glass (render/weatherLook.js
   // lensRain in the plain composite too, fed by v2/sim/actionCam.js lensSpray). Its code is in the composite's every variant, so a phone
   // and L2-L3 never build it
