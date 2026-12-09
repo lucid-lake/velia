@@ -119,7 +119,7 @@ fn shoreWaves(xz: vec2f, d: f32, hs: f32, t: f32, tx: ShTex) -> ShW {
     let amax = SH_GAMMA * max(d, 0.0) * select(0.5, 1.0, i == 0u);
     let a = min(aFree, amax);
     let ph = w * (tau + t) + np * select(1.37, 1.0, i == 0u) + f32(i) * 2.1;
-    let c = 0.5 + 0.5 * cos(ph); let s = sin(ph);
+    let c = clamp(0.5 + 0.5 * cos(ph), 0.0, 1.0); let s = sin(ph);   // clamped: a GPU's cos may pass −1 at the trough, and pow() of a negative is NaN
     let cp = pow(c, 0.6);
     let gam = aFree / max(SH_GAMMA * max(d, 0.01), 1e-4);
     let cycle = floor((ph + PI) / (2.0 * PI));
