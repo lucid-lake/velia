@@ -1,7 +1,8 @@
 // The starts' look (Lakeside Marina, Sand Harbor): the beach grill's patio has tables and no umbrellas; the rental fleet is a
 // batch in a few worn colours; a short sea shoals only near the beach and its crests are short (no rings across a wide shelf);
 // a light breeze thins the caps; the granite blocks carry their own height for the rounded shading; Heavenly's runs are toned
-// toward the forest outside a stand; Sand Harbor's far stand reaches the ridges south of the point.
+// toward the forest outside a stand; Sand Harbor's far stand reaches the ridges south of the point; the launch ramp's head stays
+// under its bank.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -70,6 +71,7 @@ test('the granite blocks carry their scan\'s height (the rounded shading\'s elli
 test('Heavenly\'s runs (outside any stand) are toned toward the forest: darker than the paint, lighter than a stand\'s runs, greenest in green', () => {
   for (let c = 0; c < 3; c++) assert.ok(SKI_RUN.lake[c] < 1 && SKI_RUN.lake[c] > SKI_RUN.shade[c]);
   assert.ok(SKI_RUN.lake[1] > SKI_RUN.lake[0] && SKI_RUN.lake[1] > SKI_RUN.lake[2]);
+  assert.ok(Math.max(...SKI_RUN.lake) < 0.5, 'a dull grass a step over the forest, not a lit glyph (0.76 drew the runs at twice its brightness)');
   assert.ok(SKI_RUN.lakeEdge[1] - SKI_RUN.lakeEdge[0] > SKI_RUN.edge[1] - SKI_RUN.edge[0], 'a softer edge');
 });
 
@@ -77,4 +79,14 @@ test('Sand Harbor\'s far stand reaches the Carson Range south of the point (Marl
   const B = startStandOf('sand-harbor');
   assert.ok(startStandW(B, 17000, -15000, 400) > 0.5, 'the ridge above Glenbrook');
   assert.equal(startStandW(B, 17000, -15000, 5), 0, 'not on the shore');
+});
+
+test('the launch ramp\'s head sits under the bank at both top corners (no corner of the slab stands out of a cross-sloped bank)', async () => {
+  const { lakesidePlan, LAKESIDE } = await import('../../tools/v2-harbour-bake.mjs');
+  const [ax, az] = LAKESIDE.ramp.a, [bx, bz] = LAKESIDE.ramp.b, L = Math.hypot(bx - ax, bz - az), ez = [-(bz - az) / L, (bx - ax) / L];
+  // a bank 2.4 m up at the ramp's head, falling 0.04 m a metre across it (the real one's tilt from the 4 m level) and toward the lake
+  const ground = (x, z) => 2.4 + 0.04 * ((x - ax) * ez[0] + (z - az) * ez[1]) - 0.14 * Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L);
+  const P = lakesidePlan((x, z) => -ground(x, z));
+  const hw = LAKESIDE.ramp.width / 2, low = Math.min(...[-1, 1].map((sd) => ground(ax + ez[0] * hw * sd, az + ez[1] * hw * sd)));
+  assert.ok(P.ramp.yA <= low - 0.05 && P.ramp.yA >= low - 0.15, `head ${P.ramp.yA} against the low corner's ground ${low.toFixed(2)}`);
 });

@@ -136,7 +136,11 @@ export function lakesidePlan(depthAt, K = LAKESIDE) {
     } }
   const entrance = { a: pt(K.freeWall[1]), b: pt(K.northDock.b), centre: pt(lerp(K.freeWall[1], K.northDock.b, 0.5)) };
   const enclosure = [K.basin.NW, K.freeWall[1], K.northDock.b, K.northDock.a, K.basin.NE, K.basin.SE, K.basin.SW].map(pt);
-  const ramp = { a: pt(K.ramp.a), b: pt(K.ramp.b), width: K.ramp.width, yA: r2(Math.max(0.6, -depthAt(...K.ramp.a))), yB: -1.4 };
+  // the ramp's head at the lower of its two top corners' ground, 10 cm under it: the bank falls across the ramp, and a head set on
+  // its centre's ground left the low corner's slab standing out of the dirt as a pale triangle
+  const rE = unit(K.ramp.b[0] - K.ramp.a[0], K.ramp.b[1] - K.ramp.a[1]), rHw = K.ramp.width / 2;
+  const rHead = Math.min(...[-1, 1].map((sd) => -depthAt(K.ramp.a[0] - rE[1] * rHw * sd, K.ramp.a[1] + rE[0] * rHw * sd)));
+  const ramp = { a: pt(K.ramp.a), b: pt(K.ramp.b), width: K.ramp.width, yA: r2(Math.max(0.6, rHead - 0.1)), yB: -1.4 };
   const shore = shorePlan(depthAt, K.shore);
   const t = unit(0.39, -0.92), n = [r4(t[1]), r4(-t[0])];
   return {
