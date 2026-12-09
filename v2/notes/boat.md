@@ -407,7 +407,8 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   - **Room.** As she passes within 1.1 m in front of him he comes up off the wheel (6°), his hips 7 cm back, his eyes on her; beside him
     (the walk to her winch), 4 cm to the other side. His small business waits while she moves.
   - **The boom in a gybe.** A boom swinging faster than 1.2 rad/s and within 0.5 s of the centreline (or just past it): both heads go
-    down, his knees 5 cm, her chest forward on her seat. A tack's slower boom is no duck.
+    down, his knees 8 cm, her chest forward on her seat. Only with the wind abaft 100°: a tack's boom, however fast it flogs, is no duck
+    (the first takes ducked both through every tack).
   - **The look.** After she sits down from a tack or a gybe (1.1 s after), after a gust ridden out (the heel 6° over its 5 s mean past
     14°, then 4° back off its peak and within 3° of where it began), after the gennaker is set and after the ball is picked up: they look at each other, the one
     0.8–1.4 s, the other's eyes round 0.4–0.9 s later. On a quiet reach one such look every 40–90 s (the first after 9–16 s). Her
@@ -416,7 +417,7 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
     look round, the two never turn to the same thing within 0.35 s. His look round is his own (the bow 36 %, the jib 30 %, upwind 18 %,
     the main 16 %) and a moving sheet does not hold his eyes as it holds hers.
   - **He lives while the player steers.** His business runs with the helm under 0.45 and moving slower than 0.5/s, through a sea's slams, waiting only
-    for a hard roll or a gust on him (it needed the helm amidships and no firming before: in 6 m/s of wind the slams kept him firm for
+    for a hard roll, a gust on him, a look between the two, her point, and 6 s after her arm goes up at the ball (his hand to his cap a second after her arm read as an echo) (it needed the helm amidships and no firming before: in 6 m/s of wind the slams kept him firm for
     minutes and he never moved): besides the cap, the hand by his thigh, the shift and the wake, a
     hand on his hip with the elbow out for 5–12 s (the leeward one; the steering hand never regrips meanwhile), his weight on one leg
     for 6–11 s (hips 7.5 cm over, the other foot 6 cm ahead), a look up the main's leech, a look over the windward shoulder. His
@@ -424,12 +425,15 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   - **The gennaker by hand** (`WATCH` 'haul'). When the crew's hoist is 3.2 s away (`hoist.inS`, from sim/gennakerCrew.js's
     own clock; the hoist's timing is untouched) she walks to the forward end of the footwell, to starboard, facing the bow, and hauls
     the halyard hand over hand at the cabin top's halyard winch (cockpit.json `winch_halyard_S`, under the sprayhood's aft edge) at
-    1.5 pulls a second while the hoist runs (each pull ends by her ribs, the elbow driven back), her back rocking 11° with it; he glances up at it; then her seat, then the look. The same
+    1.1 pulls a second for each hand while the hoist runs (each pull ends by her ribs, the elbow driven back), her back rocking 14° and her
+    shoulders turning 16° with each hand, her hips 3.5 cm down and 5 cm back as her weight comes on the rope, the outboard foot 14 cm
+    back (review round: 3 short pulls a second with square shoulders read as two people standing with their elbows out); he glances up at it; then her seat, then the look. The same
     for the douse. If the player heads up before the hoist she stands by, then goes back to her seat.
   - **Coming up to a ball** (MOOR, `WATCH` 'look'). She no longer sits on the engine seat with her back to it: she stands forward in
-    the footwell on her own side facing the bow, the outboard hand on the sprayhood's frame, the other on the cabin top's edge, her
-    head on the ball; the arm on the ball's side points at it (inside 18 m all the way; farther, 2.6 s every 6–9 s; never at a ball
-    abaft her), and goes straight up for 1.6 s when the pennant is aboard. He looks at the ball, and at her every 6–10 s. Then the
+    the footwell on her own side facing the bow, the outboard foot 14 cm back, the outboard hand down by her hip in quiet water and on the sprayhood's
+    frame, 8 cm under her shoulder, when the boat throws her (held on the frame all the way in, the arm stood out from her side for 45 s: a wave, from astern), the other on the cabin top's edge, her weight going from foot
+    to foot, her head on the ball, her chest forward over the cabin top as the ball comes inside 14 m (9° at 5 m), up again as it is made; the arm on the ball's side points at it (inside 18 m all the way; farther, 2.6 s every 6–9 s; never at a ball
+    abaft her, never more than 60° off the bow: her head and chest turn the rest, so her two arms never stand out level), and goes straight up for 1.6 s when the pennant is aboard. He looks at the ball, and at her every 6–10 s. Then the
     look, then her engine seat. ANCHOR has no such lookout yet (the drop spot is not told to the figures).
   - **A second settle.** 0.6–1.2 s after she sits a smaller one follows the landing's bounce (the chest sways, the hips lift 2 cm). In a
     long sit she changes her seat now and then (`lean`: up out of the hike a moment; flat, forward toward her knees).
@@ -441,7 +445,8 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   - **Checks:** `tests/crew-couple.test.mjs` (a 2-minute reach with a wandering helm: 0 crossings; a gust: she stays, and leaves the
     winch within 2.2 s; the call's order; his room and no touch; the look within 3 s of her landing; 5 minutes of gusts and boats
     with no twin look; his business and his steering hand; the gybe's duck; the hoist by hand and the stand-down; the lookout, the
-    point within 20° of the ball, the arm up; the same from the same inputs); `tests/pages/crewCouple.page.mjs` on the live page (both aboard, no job told while she simply
+    point within 20° of the ball, the arm up; read from astern: no duck in a tack with a flogging boom, the point inside 62° of the bow, the
+    frame hand under her shoulder, none of his business in the 5 s after the ball is made; the same from the same inputs); `tests/pages/crewCouple.page.mjs` on the live page (both aboard, no job told while she simply
     sails, M: her lookout and his eyes on the ball, then her engine seat).
 - **Hold on:** past 30° of heel, or a roll faster than 30°/s past 12° (a strike), both grip with effort: the crew's hands on the
   coaming top drawn in, elbows bent and out, her hips pulled toward it and the chest hunched to the grip, harder as she rolls; both

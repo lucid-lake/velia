@@ -205,6 +205,22 @@ test('coming up to a ball: on her feet forward, facing the bow, her arm out at t
   assert.ok(C.state.couple.said.includes('made'), 'the look when it is made'); assert.ok(satT > 27, `then her seat (${satT.toFixed(1)} s)`);
 });
 
+test('read from astern: a tack\'s flogging boom is no duck; the lookout\'s arms never spread level; his hand stays down after her arm goes up', () => {
+  // a tack with the boom slamming across (4 rad/s): the wind is forward of the beam, so no one ducks
+  let d = 0; run(12, (t) => base({ heel: 0, awa: -0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, (t - 6) / 0.4))), boom: 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, (t - 6) / 0.4))), call: t > 5 && t < 9 ? { kind: 'tack' } : null }), (C) => { d = Math.max(d, C.state.bduck); });
+  assert.ok(d < 0.05, `no duck (${d.toFixed(2)})`);
+  // the ball 80° off the starboard bow, she on the port side: the pointing arm stays inside 62° of the bow, the frame hand under her shoulder
+  let seen = 0, worst = 0, high = -Infinity, acts = 0;
+  const a = 80 * DEG, moor = (t) => (t > 4 ? { on: t < 30, dir: [Math.sin(a), -0.03, -Math.cos(a)], dist: 12, made: t >= 30 } : null);
+  const C = run(44, (t) => base({ heel: 0, boom: 0.02, awa: -0.2, aws: 3, furl: t > 6 ? 1 : 0, dock: { docked: false, side: 0, motoring: t > 5 }, moor: moor(t) }), (C, t) => {
+    const s = C.state;
+    if (!s.mv && s.at.k === 'watch' && s.mpoint > 0.995 && t < 29) { const T = C.targets('crew', 1), sh = [T.hip[0] + 0.17, T.hip[1] + 0.48, T.hip[2] - 0.05]; seen++; worst = Math.max(worst, Math.atan2(Math.abs(T.hands[1][0] - sh[0]), -(T.hands[1][2] - sh[2])) / DEG); high = Math.max(high, T.hands[0][1] - sh[1]); }
+    if (t > 30 && t < 35.5 && s.helmMind.idle.act) acts++;
+  });
+  assert.ok(seen > 60, 'she pointed'); assert.ok(worst < 62, `the point ${worst.toFixed(0)}° off the bow at most`); assert.ok(high < -0.03, `the frame hand ${(-high * 100).toFixed(0)} cm under her shoulder`);
+  assert.equal(acts, 0, 'no business of his in the 5 s after the ball is made'); assert.ok(C.state.couple.said.includes('made'));
+});
+
 test('the rules name the new jobs; the couple\'s beats and both poses are the same from the same inputs', () => {
   assert.ok(CREW_RULES.some((r) => r.reason === 'hoist') && CREW_RULES.some((r) => r.reason === 'moor'));
   assert.ok(crewMayCross('hoist', { furled: false }) && !crewMayCross('hoist', { furled: true }) && crewMayCross('moor', { docked: false }) && !crewMayCross('moor', { docked: true }));
