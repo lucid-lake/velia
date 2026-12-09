@@ -171,6 +171,14 @@ try {
     const lv = await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-l]')].find((x) => x.classList.contains('on'))?.dataset.l);
     check(lv === '1', `Wind: Light sets the level (lit row ${lv}, was ${lv0})`);
     check(await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-w]')].find((x) => x.classList.contains('on'))?.dataset.w) === 'clear', 'Weather: Clear is the lit row at start');
+    {   // the chosen state is cream with a navy icon on the navy sheet, never amber (the home plate keeps its amber)
+      const st = await page.evaluate(() => { const q = (s) => document.querySelector('.lk-cond:not([hidden]) ' + s), c = (e, k) => e && getComputedStyle(e)[k];
+        const rb = q('button.rb[role=radio][aria-checked=true]'), mk = q('.mk[aria-checked=true]');
+        return { bg: c(rb, 'backgroundColor'), fg: c(rb, 'color'), dot: mk && getComputedStyle(mk, '::before').backgroundColor, cnt: document.querySelectorAll('.lk-cond:not([hidden]) .md.on').length }; });
+      check(st.bg === 'rgb(239, 230, 210)' && st.fg === 'rgb(28, 35, 64)', `the sheet's chosen round button is cream with a navy icon (${st.bg} / ${st.fg})`);
+      check(!st.dot || st.dot === 'rgb(239, 230, 210)', `the chosen time mark's dot is cream (${st.dot})`);
+      check(!/247, 192/.test(JSON.stringify(st)), 'no amber in the in-game sheet\'s chosen state');
+    }
     await sheetClick(page, '[data-w="fair"]');
     check(await page.evaluate(() => window.__velia.weatherMenu?.current?.() === 'fair'), 'Weather: Fair sets the sky (weatherMenu.current() = fair)');
     await sheetClick(page, '[data-w="clear"]');
