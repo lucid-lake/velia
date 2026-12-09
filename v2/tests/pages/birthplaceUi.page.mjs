@@ -1,5 +1,5 @@
 // The birthplaces' UI on the real v2 page (Phase 1b, on the live map since Phase 2b; v2/ui/chart/mapScreen.js, liveChart.js, phoneCard.js):
-//   1280 × 720, mouse   the live map behind the panel: seven pins (the bay's two, South Lake's Off Ski Run and Lakeside Marina, the north shore's two, Sand Harbor) and no Surprise me, the first visit's
+//   1280 × 720, mouse   the live map behind the panel opens on the whole lake: every start is a pin (seven or more) and no Surprise me, the first visit's
 //                       Off Fannette lit (the float plan's start row names it, she is there on open water), Tessie's small mark on Off Fannette's pin; then on a bay
 //                       page (?birth=fannette: a pick on another detail level reloads the page) hover lifts the name; a click picks Off Fannette (the start row
 //                       updates, she is there at once) and opens its card, Sail enters and she starts at that birthplace
@@ -52,9 +52,10 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
 {
   const { ctx, page, errors } = await open(DESK);
   const s0 = await chartState(page);
-  const pins = s0.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr'));   // every birthplace in the first view (Zephyr Cove, past the framed five, may show at its edge)
+  const pins = s0.pois.filter((p) => p.kind === 'birthplace');   // the desktop map opens on the whole lake: every start is in the first view
+  const starts = await page.evaluate(() => window.__velia.m4.ui.services.get('birthplace').list().map((r) => r.id));
   const sur = await page.evaluate(() => document.querySelectorAll('.lk-livechart .lkc-surprise, .lk-bp [data-id=random]').length + ([...document.querySelectorAll('#lk-load button')].filter((b) => /surprise/i.test(b.textContent + b.getAttribute('aria-label'))).length));
-  check(pins.length === 4 && sur === 0, `desk: the four starts near Off Fannette on the map (the north shore's two and Sand Harbor past the first view) and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
+  check(starts.length >= 7 && starts.every((id) => pins.some((p) => p.id === `bp-${id}`)) && pins.length === starts.length && sur === 0, `desk: every start is a pin on the map's first view (${starts.length} starts) and no Surprise me (${pins.map((p) => p.id).join(', ')}; ${sur})`);
   check(await page.evaluate(() => window.__velia.birthplaces.current === 'fannette'), `desk: the first visit's Off Fannette is the lit pin (${await page.evaluate(() => window.__velia.birthplaces.current)})`);
   check(await startRow(page) === 'Off Fannette', `desk: the float plan's start row (${await startRow(page)})`);
   check(near(await boat(page), ROW.fannette) && !(await page.evaluate(() => !!window.__velia.sea?.berthed)), `desk: she is Off Fannette on open water, not tied up (${JSON.stringify(await boat(page))})`);
@@ -147,7 +148,8 @@ const showPin = (page, id, mpp = 3.5) => page.evaluate(({ id, mpp }) => { const 
   const s0 = await chartState(page);
   check(m.phone === 'on', 'phone: the phone card is on (feature phoneCard)');
   check(s0.pois.filter((p) => p.kind === 'birthplace' && !p.id.startsWith('bp-zephyr')).length === 4 && m.sur === 0, `phone: the four near pins on the map and no Surprise me (${m.sur})`);
-  check(m.modes.every(([, w, h, ins]) => w >= 44 && h >= 44 && ins) && m.modes.find((r) => r[0] === 'sail')[2] >= 44 && m.modes.every(([, , h]) => h <= 56), `phone: the modes are compact pills (44 to 56 px; owner 2026-11-19: too big), Sail the tallest (${JSON.stringify(m.modes)})`);
+  const shownModes = m.modes.filter(([, w, h]) => w > 0 && h > 0);   // a phone plays Sail alone: Cruise and Regatta are not drawn on its card
+  check(shownModes.length === 1 && shownModes[0][0] === 'sail' && shownModes.every(([, w, h, ins]) => w >= 44 && h >= 44 && h <= 56 && ins), `phone: Sail is the one mode on the card, a compact pill (44 to 56 px) inside the screen (${JSON.stringify(m.modes)})`);
   const links = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-load .lk-links')).display);
   check(links === 'none', 'phone: Chart, Log, Controls, Setup, About and Support are folded away');
   await page.tap('#lk-load .lk-pmore'); await page.waitForTimeout(300);

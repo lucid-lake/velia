@@ -6,10 +6,11 @@
 //   Cruise   Menu · Full · Photo │ Sail ⇄ │ Auto ▾ │ Conditions: no Take the helm, no Locker; the camera menu lists Auto · Cinematic ·
 //            Chase · Helm · Action only (no Glasses, no Photo) and picks; C loops the five; Photo (Full's style) takes a clean frame;
 //            no VHF switch in the sheet (the radio speaks by itself)
-//   phones   upright (390 × 844) and sideways (844 × 390), Sail and Cruise: only Menu, the mode button, the view and Conditions (no Photo: a phone has
-//            neither the button nor the function, src/core/features.js 'photo');
-//            Conditions; no dev label and no key hints; Cruise's camera menu the five cameras; nothing with words or an icon drawn over or
-//            under the bar's box, with a 47 px notch too
+//   phones   upright (390 × 844) and sideways (844 × 390): a phone plays Sail alone, so only Menu, the view and Conditions (no mode
+//            button: src/core/features.js 'extraModes'; no Photo: neither the button nor the function, 'photo'); no dev label and no
+//            key hints; nothing with words or an icon drawn over or under the bar's box, with a 47 px notch too
+//   a tablet's phone-sized frame (?profile=form:tablet at the same sizes) plays every mode: Cruise's bar there is Menu · Photo · the
+//            activity · Cruise (lit) · the view · Conditions, its camera menu the five cameras, nothing over or under the bar
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
 //            while music plays; no caret, aria-expanded kept) and in the sheet (Time · Weather · Wind · Sound); one segmented bar for
 //            the hours (Dawn · Midday · Golden · Night) and for the weather; every header shows its value; no mute button; no scroll at
@@ -280,18 +281,24 @@ try {
     check(errors.length === 0, `Cruise: no page errors (${errors.join(' | ')})`);
     await page.close();
   }
-  // ---------------- phones: the fewest controls, nothing over or under the bar ----------------
-  for (const [mode, w, h, sat] of [['sail', 390, 844, 0], ['cruise', 390, 844, 0], ['sail', 844, 390, 0], ['cruise', 844, 390, 0], ['sail', 375, 667, 0], ['sail', 390, 844, 47], ['sail', 844, 390, 47]]) {
-    const { page, errors } = await open('', mode, { w, h, phone: true, sat });
+  // ---------------- phones: the fewest controls, nothing over or under the bar; a phone plays Sail alone, so Cruise's bar at these
+  // sizes is a tablet's phone-sized frame (a narrow split view) ----------------
+  for (const [mode, w, h, sat, tablet] of [['sail', 390, 844, 0], ['cruise', 390, 844, 0, true], ['sail', 844, 390, 0], ['cruise', 844, 390, 0, true], ['sail', 375, 667, 0], ['sail', 390, 844, 47], ['sail', 844, 390, 47]]) {
+    const { page, errors } = await open(tablet ? 'profile=form:tablet' : '', mode, { w, h, phone: true, sat });
     await page.evaluate(() => dispatchEvent(new Event('resize'))); await page.waitForTimeout(600);
-    const b = await bar(page), view = 'views';
-    const at = `${mode} ${w}×${h}${sat ? `, a ${sat} px notch` : ''}`;
-    const want = ['menu', 'mode', view, 'cond'];   // no Photo on a phone, in either mode
-    check(b?.nb && JSON.stringify(b.items) === JSON.stringify(want), `${at}: Menu · Cruise/Sail · the view · Conditions only, no Photo (${b?.items.join(' · ')})`);
-    check(await page.evaluate(() => !document.querySelector('.xt[data-x=photo]') && !document.getElementById('lk-photo-css')), `${at}: no Photo button in the page at all`);
-    await page.keyboard.press('KeyP'); await page.waitForTimeout(700);
-    check(await page.evaluate(() => !document.documentElement.classList.contains('lk-photo') && !document.getElementById('lk-photo-css')), `${at}: P does nothing on a phone (no Photo function)`);
-    check(b.items.includes('mode') && b.words.concat(b.items).length > 0, `${at}: the mode switch is on the phone's top bar, not in the ⋯ menu`);
+    const b = await bar(page);
+    const at = `${tablet ? 'a tablet\'s frame, ' : ''}${mode} ${w}×${h}${sat ? `, a ${sat} px notch` : ''}`;
+    const modeBtns = await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).map((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true'));
+    if (tablet) {
+      check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'photo', 'act', 'mode', 'views', 'cond']), `${at}: Menu · Photo · the activity · Cruise · the view · Conditions (${b?.items.join(' · ')})`);
+      check(modeBtns.length === 1 && modeBtns[0], `${at}: the Cruise button is on the bar, lit (${JSON.stringify(modeBtns)})`);
+    } else {
+      check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'views', 'cond']), `${at}: Menu · the view · Conditions only, no mode button, no Photo (${b?.items.join(' · ')})`);
+      check(await page.evaluate(() => !document.querySelector('.xt[data-x=photo]') && !document.getElementById('lk-photo-css')), `${at}: no Photo button in the page at all`);
+      await page.keyboard.press('KeyP'); await page.waitForTimeout(700);
+      check(await page.evaluate(() => !document.documentElement.classList.contains('lk-photo') && !document.getElementById('lk-photo-css')), `${at}: P does nothing on a phone (no Photo function)`);
+      check(modeBtns.length === 0 && await page.evaluate(() => window.__velia.mode.now()) === 'sail', `${at}: no mode button anywhere on a phone, it plays Sail (${modeBtns.length} shown)`);
+    }
     const label = await page.evaluate(() => { const l = document.getElementById('label'); return !!l && l.checkVisibility(); });
     const keys = await page.evaluate(() => /\b[AWSD]\/[AWSD]\b|\bW\/S\b|\bA\/D\b/.test(document.body.innerText));
     check(!label && !keys, `${at}: no dev label and no key hints on the screen (label ${label}, keys ${keys})`);
@@ -304,7 +311,7 @@ try {
       await page.locator('.lk-timepick:not([hidden]) button[data-id=helm]').tap(); await page.waitForTimeout(400);
       check(await page.evaluate(() => window.__velia.m4.views?.view) === 'helm', `${at}: a tap on Helm picks it`);
     }
-    if (mode === 'cruise' && !sat) {   // the phone: the same five cameras
+    if (mode === 'cruise' && !sat) {   // the same five cameras in a phone-sized frame
       await page.locator('.lk-view:not(.off) .xt[data-x=views]').filter({ visible: true }).first().tap(); await page.waitForTimeout(300);
       const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => x.textContent.trim())));
       check(rows.join('|') === 'Auto|Cinematic|Chase|Helm|Action', `${at}: the camera menu lists the five cameras (${rows.join(' | ')})`);
@@ -312,8 +319,9 @@ try {
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();
   }
-  // ---------------- the sheet fits with no scroll (desktop 1280 × 720 and 800, a sideways phone 844 × 390), Sail and Cruise ----------------
-  for (const [mode, w, h, phone] of [['sail', 1280, 720, false], ['cruise', 1280, 720, false], ['sail', 1280, 800, false], ['sail', 844, 390, true], ['cruise', 844, 390, true]]) {
+  // ---------------- the sheet fits with no scroll (desktop 1280 × 720 and 800 in Sail and Cruise, a sideways phone 844 × 390 in Sail:
+  // a phone plays no Cruise) ----------------
+  for (const [mode, w, h, phone] of [['sail', 1280, 720, false], ['cruise', 1280, 720, false], ['sail', 1280, 800, false], ['sail', 844, 390, true]]) {
     const { page, errors } = await open('hour=18.84', mode, { w, h, phone });
     await page.evaluate(() => { const p = window.__velia.music?.player; if (p?.off) p.turnOn?.(); if (p?.paused) p.toggle?.(); });
     if (phone) await page.locator('.lk-view:not(.off) .xt[data-x=cond]').filter({ visible: true }).first().tap(); else await click(page, '.xt[data-x=cond]');
@@ -322,7 +330,7 @@ try {
     check(!!r && r.scroll <= 0 && r.bottom <= r.vh && r.right <= r.vw, `${at}: the sheet fits, no scroll (scroll ${r?.scroll}, bottom ${Math.round(r?.bottom)} of ${r?.vh})`);
     check(!!r && !r.cut.length && !r.hit.length, `${at}: no text cut, no two choices overlap, none outside the sheet (${r?.cut.join(', ')} ${r?.hit.join(', ')})`);
     const fwPick = await page.evaluate(() => ({ btn: !!document.querySelector('.lk-cond:not([hidden]) [data-t=fireworks], .lk-cond:not([hidden]) .fw'), text: document.querySelector('.lk-cond:not([hidden])')?.innerText ?? '', hours: [...document.querySelectorAll('.lk-cond:not([hidden]) .mks [data-t]')].map((b) => b.textContent.trim()).join('|') }));
-    check(phone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn, `${at}: ${phone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet (owner, 2026-11-19), the four cuts stay' : 'desktop keeps the ✳ Fireworks pick'} (${fwPick.hours})`);
+    check(phone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn, `${at}: ${phone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet, the four cuts stay' : 'desktop keeps the ✳ Fireworks pick'} (${fwPick.hours})`);
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();
   }

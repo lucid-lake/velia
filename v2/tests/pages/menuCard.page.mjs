@@ -4,7 +4,8 @@
 //   the desktop panel (owner, 2026-11-18: "bring back the ENTER / RESUME button"): Set sail under the mode pill, a mode press selects,
 //   Enter on a mode or Set sail starts it; in play Resume in the same place, the keyboard on it; the row SETUP KEYS PHOTOBOOK LOGBOOK
 //   the phone card has no ENTER button; desktop: Sail is lit, arrows move the lit mode, Enter starts it; phone: no lit mode, Enter does nothing (owner 2026-11-17, desktop part of 2026-11-15's ruling reversed); the in-play Menu card shows no Resume pill, and a × at its top-right
-//   one tap on another mode enters it: the mode changes and the card closes
+//   desktop: one press on another mode enters it: the mode changes and the card closes; a phone plays Sail alone, so its Menu card
+//   draws no Cruise or Regatta
 //   a tap on the current mode, Esc, the × and a tap on the world outside the card each close it with the mode unchanged
 //   the keyboard: the card opens on the lit mode; Enter on it closes the card, arrows + Enter on another mode enter it
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/menuCard.page.mjs --base http://127.0.0.1:<port>
@@ -124,15 +125,22 @@ try {
     check(await closed() && (await look()).mode === 'sail', `${vn}: Esc closes the map's card, then the menu, still Sail`);
     }
 
-    // one tap on another mode enters it at once
-    await openMenu();
-    await press('#lk-load .lk-pick[data-mode=cruise]');
-    const c1 = await closed();
-    await page.waitForFunction(() => window.__velia.mode.now() === 'cruise', null, { timeout: 15000 }).catch(() => {});
-    check(c1 && (await look()).mode === 'cruise', `${vn}: one tap on Cruise enters Cruise and closes the card (${JSON.stringify(await look())})`);
-    await page.waitForTimeout(1200);
+    if (touch) {
+      // a phone plays Sail alone: its Menu card draws no other mode to tap
+      await openMenu();
+      const drawn = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-pick')].filter((b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden').map((b) => b.dataset.mode).join());
+      check(drawn === 'sail', `${vn}: the Menu card draws Sail alone, no Cruise or Regatta (${drawn})`);
+      await press('#lk-load .lk-x');
+      check(await closed() && (await look()).mode === 'sail', `${vn}: the × closes it, still Sail`);
+    } else {
+      // one press on another mode enters it at once
+      await openMenu();
+      await press('#lk-load .lk-pick[data-mode=cruise]');
+      const c1 = await closed();
+      await page.waitForFunction(() => window.__velia.mode.now() === 'cruise', null, { timeout: 15000 }).catch(() => {});
+      check(c1 && (await look()).mode === 'cruise', `${vn}: one press on Cruise enters Cruise and closes the card (${JSON.stringify(await look())})`);
+      await page.waitForTimeout(1200);
 
-    if (!touch) {
       // the keyboard: the lit mode first; Enter on it goes back; arrows + Enter on another mode enter it
       await openMenu(); await page.waitForTimeout(200);
       const f = await page.evaluate(() => document.activeElement?.dataset?.mode ?? document.activeElement?.className);
