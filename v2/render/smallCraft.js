@@ -7,8 +7,8 @@
 //   SC.update(boats, { eye, heightAt })   once a frame (boats: the sim's live boats; [] draws nothing)
 //   SC.draw(pass, c)                      before the water (the boats' order)
 import { COMMON } from './kayaks.js';
-import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey } from './smallCraftMesh.js';
-import { HELM, HULLS as RB_HULLS } from './runaboutMesh.js';
+import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey, KIT_DIMS } from './smallCraftMesh.js';
+import { HELM, HULLS as RB_HULLS } from './runaboutMesh.js';   // HELM: the kits with an open helm (the cruiser's and the pontoon's skippers are not drawn)
 import { RB_WGSL } from './runaboutShade.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { createFigureRig } from './figureRig.js';
@@ -17,7 +17,7 @@ import { IREC, SLOTS } from './kayaks.js';
 
 const REC = 6;      // vec4 per instance: three rows of her pose, (hull rgb, duck), (stripe rgb, kind 0 runabout / 1 jet ski), (the rider's lean, its pivot y, z, 1: the kayakers' figure drawn in place of hers)
 export const CRAFT_FIG = Object.freeze({ max: 3, px: 40, detailPx: 160 });   // the skippers and riders drawn as the kayakers' figure while their craft is ≥ px long on screen
-const MAX = 8;      // instances (the region's traffic is 3)
+const MAX = 24;     // instances (a region's traffic, its docked craft and its boats at anchor)
 const f = (x) => x.toFixed(3);
 const lin = (hex) => { const v = parseInt(String(hex).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
 
@@ -177,7 +177,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const first = n;
       for (const b of list) {
         if (n >= MAX) break;
-        const kit = kitOf(b.row), H = b.kind === 'power' ? RB_HULLS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
+        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
         const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
         // a light hull follows the water more than the paddle-wheeler; planing she skims (a share of the slope, lifted out a little)
         const ride = 1 - 0.5 * (b.plane ?? 0);
@@ -189,7 +189,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         inst[o + 20] = b.kind === 'jetski' ? (b.lean ?? 0) : 0; inst[o + 21] = b.kind === 'jetski' ? JET.seatTop : 1; inst[o + 22] = JET.seatZ; inst[o + 23] = 0;
         // near and big enough: the kayakers' figure at her helm (hers folds away in the shader)
         const px = H.L * focal / Math.max(1, Math.hypot(b.x - eye[0], b.z - eye[2]));
-        if (figOk && near && nFig < FMAX && px >= CRAFT_FIG.px) {
+        if (figOk && near && nFig < FMAX && px >= CRAFT_FIG.px && !b.docked && (b.kind === 'jetski' || HELM[kit])) {
           const lk = lookOf(b), sc = rig.scale(lk.sex), base = nFig * SLOTS, duck = b.duck ?? 0;
           rig.pose(lk.sex, targets(b.kind, kit, sc, duck), figPal, base * 12);
           if (b.kind === 'jetski' && b.lean) {   // her lean into the turn about the seat (the shader's own turn for her figure)

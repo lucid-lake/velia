@@ -249,7 +249,7 @@ test('every route on the chart: each leg in 4 m of water or more and 80 m off th
 test('every traffic route on the chart: each leg (the jet ski\'s weave both sides) in 4 m of water or more and 80 m off the shore, outside every keep-out disc and 250 m off every start (a paddle-wheeler 60 m)', () => {
   const C = chart(), rows = trafficOf(WATERS), discs = WATERS.regions.flatMap((r) => r.keepOut ?? []);
   assert.ok(rows.length >= 4 && ['paddle', 'power', 'jetski'].every((k) => rows.some((r) => r.kind === k)), rows.map((r) => r.id).join());
-  for (const b of rows) {
+  for (const b of rows.filter((r) => !r.anchor)) {   // (a day boat's way in to her anchor: lake-life.test.mjs, in the no-wake water)
     const R = b.route.map((e) => (Array.isArray(e) ? e : e.at)), off = b.weave ? [-b.weave[0], 0, b.weave[0]] : [0];
     for (let i = 0; i < R.length; i++) {
       const a = R[i], c = R[(i + 1) % R.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), nx = -(c[1] - a[1]) / L, nz = (c[0] - a[0]) / L;
@@ -300,7 +300,7 @@ test('the regions\' kayakers: every birthplace has a lane wholly in sight (600 m
   // the sailboats' way (owner, 2026-11-21): busy, mostly pairs; a few per region, the fleet's cost small (renders/kayak-lanes/cost.mjs)
   for (const r of LIFE_REGIONS) {
     const n = residentKayaks([r], [{ region: r.id }], { seed: 1, hour: 13, polyline }).length, pairs = r.kayaks.filter((k) => k.mate).length;
-    assert.ok(n >= 4 && n <= 10, `${r.id}: ${n} kayakers`);
+    assert.ok(n >= 4 && n <= 12, `${r.id}: ${n} kayakers`);   // (Sand Harbor's guided tour: a guide and five)
     assert.ok(pairs * 2 >= n - pairs * 2, `${r.id}: at least half of them in pairs (${pairs} pairs of ${n} kayakers)`);
   }
   const anch = ANCHORED_BOATS.filter((a) => a.at);
@@ -316,16 +316,19 @@ test('the regions\' kayakers: every birthplace has a lane wholly in sight (600 m
     assert.ok(whole.length >= 1, `${b.id}: a kayaker always in sight (lanes: ${whole.map((l) => l.k.id).join(', ') || 'none'})`);
   }
   // the clock and the seed place them (a reload: a new place on the same lanes); the same twice
-  const a = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 13, polyline, loaded: 'south-lake' }), b = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 13, polyline, loaded: 'south-lake' }), c = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 13.1, polyline, loaded: 'south-lake' });
+  // (13:50: a session of each of South Lake's lanes, the goal's rest behind them all at 14:00)
+  const a = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 13.95, polyline, loaded: 'south-lake' }), b = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 13.95, polyline, loaded: 'south-lake' }), c = residentKayaks(REGIONS, BIRTHPLACES, { seed: 1, hour: 14.05, polyline, loaded: 'south-lake' });
   assert.deepEqual(a.map((s) => s.s0), b.map((s) => s.s0));
   assert.notDeepEqual(a.map((s) => s.s0), c.map((s) => s.s0), 'six minutes later: further along');
-  assert.ok(a.every((s) => s.resident && !s.route.rests.length), 'they paddle (no rests)');
+  // a session's two rests: at its goal, and on the beach at its end (she waits there till she is retired out of sight)
+  assert.ok(a.every((s) => s.resident && s.out && s.route.rests.length === 2 && s.route.rests[1].s > s.route.path.length - 2), 'sessions: the goal\'s rest and the beach');
   // a pair: two kayakers of one group on one lane, the mate apartM behind (v1's mind keeps a group paddling together)
   for (const k of REGIONS.filter((r) => regionLoaded(r, 'south-lake')).flatMap((r) => r.kayaks ?? []).filter((k) => k.mate)) {   // (the ones a south start loads: a level's own region lives only on its start)
     const two = a.filter((s) => s.route.id === k.id), L = two[0].route.path.length;
     assert.equal(two.length, 2, `${k.id}: a pair`);
     assert.ok(two.every((s) => s.group === k.id) && two[0].colour !== two[1].colour, `${k.id}: one group, two hulls`);
-    assert.ok(Math.abs(((two[0].s0 - two[1].s0) % L + L) % L - KAYAK_LIFE.apartM) < 1e-6, `${k.id}: the mate ${KAYAK_LIFE.apartM} m behind`);
+    const on = two[0].out(13.95) ? two[0].at(13.95) : null;   // on a session past its first 6 m: the mate apartM behind on its path
+    if (on && on.s0 >= KAYAK_LIFE.apartM) assert.ok(Math.abs(((two[0].s0 - two[1].s0) % L + L) % L - KAYAK_LIFE.apartM) < 1e-6, `${k.id}: the mate ${KAYAK_LIFE.apartM} m behind`);
   }
   // a region with no birthplace owns none (and no level that lives always: Sand Harbor's paddlers without its start)
   assert.equal(residentKayaks(REGIONS, BIRTHPLACES.filter((p) => p.region !== 'sand-harbor'), { seed: 1, hour: 13, polyline, loaded: 'sand-harbor' }).filter((s) => s.region === 'sand-harbor').length, 0);
@@ -382,7 +385,7 @@ test('a rebirth: nothing teleports — the glass boat and every kayaker move on 
   const F = createKayakFleet({ terrain, seed: 1, boat: () => boat, hour: () => 13, residents: slots, dayOff: true });
   const cam = (b) => ({ x: b.x, z: b.z - 12, fwdX: 0, fwdZ: -1, hHalf: 0.6 });
   F.step(1 / 30, cam(boat));
-  assert.equal(F.marks().length, slots.length, 'every region\'s kayakers out from the start, wherever the camera is');
+  assert.equal(F.marks().length, slots.filter((s) => !s.out || s.out(13)).length, 'every region\'s kayakers on a session out from the start, wherever the camera is');
   let prevK = F.marks(), worstK = 0;
   for (let i = 1; i <= 30 * 40; i++) {
     if (i === 30 * 15) boat = { ...boat, x: 2300, z: -1400 };   // the move

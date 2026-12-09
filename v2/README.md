@@ -128,7 +128,7 @@ The switch owns T and nothing else may bind it (`tests/activity-switch.test.mjs`
 One row per region of the lake, in the lake profile (`CURRENT_WATERS.regions`), holds everything keyed by region: `id`, `name`,
 `centre` + `radiusM` (the traffic's circle: the region the player is in), `area` (the cup's boxes `[x0, x1, z0, z1]`, null an open
 side; `null` = the rest of the lake), `neighbours`, `keepOut`, `label` (the chart's name), `birthplaces`, `kayaks` (lanes),
-`launchSpots`, `boats` (its cruising sailboats: the count is their number), `traffic` (its power-driven boats: the paddle-wheeler, runabouts, a jet ski; `living/powerTraffic.js`), `cast` (the timetabled craft whose home it is: home, departures or hours out, story; `sim/lakeLife.js`), `cup` (`id`, `name`, `line`, `races`, `hunt`, `huntName`),
+`launchSpots`, `boats` (its cruising sailboats: the count is their number), `traffic` (its power-driven boats: the paddle-wheeler, runabouts, jet skis, the charter, rental pontoons, the day boats at anchor (`anchor`); `living/powerTraffic.js`), `cast` (the timetabled craft whose home it is: home, its way out, departures, hours out or hire sessions, story; its kayak lanes' sessions and its paddleboards' hours (`drives`); `sim/lakeLife.js`, `sim/paddleSessions.js`), `cup` (`id`, `name`, `line`, `races`, `hunt`, `huntName`),
 `names` (more chart names: its towns and marinas) and `level` (its own detail level: `{ dir, full, phone, photo }`, the folder
 under `terrain/` and its manifests; `terrain/region.js`).
 Today: `emerald-bay` (2 birthplaces, 5 lanes, 4 put-ins, 5 boats, the Emerald Bay cup), `tahoe-west` (named Lake Tahoe: 1

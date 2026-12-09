@@ -17,6 +17,7 @@ import { channelAt } from '../terrain/channel.js';
 import { decodePlanGrid, planChart } from '../ui/planChart.js';
 import { chartInputs } from '../cruise/chartRows.js';
 import { regionDepths } from '../../tools/birthplace-check.mjs';
+import { laneDay } from '../living/busyLake.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const W = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8'));
@@ -24,7 +25,9 @@ const PIERS = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/piers.json'
 let chartC = null;
 const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(resolve(ROOT, 'v2/ui/planChart.bin'))))), chartInputs(JSON.parse(readFileSync(resolve(ROOT, 'v2/cruise/chartWorld.json'), 'utf8')))));
 const CAST = castOf(W), TRAFFIC = trafficOf(W), row = (id) => TRAFFIC.find((t) => t.id === id);
-const lapSOf = (c) => (c.id === 'glass' ? () => tourLapS() : row(c.id)?.kind === 'paddle' ? paddleLapS(row(c.id)) : () => 0);
+const LANES = new Map(W.regions.flatMap((r) => [...(r.kayaks ?? []), ...(r.sups ?? [])].map((k) => [k.id, k])));
+const LANE_IDS = { kayak: W.regions.flatMap((r) => (r.kayaks ?? []).map((k) => k.id)), sup: W.regions.flatMap((r) => (r.sups ?? []).map((k) => k.id)) };
+const lapSOf = (c) => (c.drives === 'kayak' ? ((d) => () => d.plan.runS)(laneDay(LANES.get(c.id), c)) : c.id === 'glass' ? () => tourLapS() : row(c.id)?.kind === 'paddle' ? paddleLapS(row(c.id)) : () => 0);
 const life = (id) => { const c = CAST.find((x) => x.id === id); return lifeOf(c, { lapS: lapSOf(c) }); };
 const PIER_FLOOR_M = 2.9;   // m of water on a paddle-wheeler's pier approach (the level's), her 1.5 m draft and 1.4 m under her
 const NO_WAKE = Object.freeze({ shoreM: 183, mph5Kn: 5 * 0.868976 });   // 600 ft; 5 mph in knots
@@ -32,11 +35,12 @@ const BAY = Object.freeze({ centre: W.regions.find((r) => r.id === 'emerald-bay'
 const inBay = (x, z) => Math.hypot(x - BAY.centre[0], z - BAY.centre[1]) < BAY.r;
 
 test('the table: every power-driven craft (the paddle-wheelers, Velia Travel, the runabouts, the jet skis) has a cast row with a home, a timetable and a story; no faults; no two share a home', async () => {
-  assert.deepEqual(castProblems(CAST, { lapS: lapSOf, traffic: TRAFFIC }), []);
+  assert.deepEqual(castProblems(CAST, { lapS: lapSOf, traffic: TRAFFIC, lanes: LANE_IDS }), []);
   const ids = new Set(CAST.map((c) => c.id));
   for (const t of TRAFFIC) assert.ok(ids.has(t.id), `${t.id}: a cast row`);
   assert.ok(ids.has('glass'), 'Velia Travel');
-  for (const c of CAST) assert.ok(['pier', 'berth', 'slip', 'ball', 'dock'].includes(c.home.kind) && c.home.name, `${c.id}: ${c.home.kind}`);
+  for (const c of CAST) assert.ok(['pier', 'berth', 'slip', 'ball', 'dock', 'beach', 'away'].includes(c.home.kind) && c.home.name, `${c.id}: ${c.home.kind}`);
+  for (const k of ['kayak', 'sup']) for (const id of LANE_IDS[k]) assert.ok(CAST.some((c) => c.id === id && c.drives === k), `${id}: its cast row`);
   // the check finds a shared home, a run with no time to get home, a craft with neither runs nor hours out
   const g = CAST.find((c) => c.id === 'glass'), r = CAST.find((c) => c.id === 'runabout-a');
   assert.ok(castProblems([g, { ...r, home: { ...r.home, at: [g.home.at[0] + 3, g.home.at[1]] } }], { lapS: lapSOf, traffic: TRAFFIC }).some((p) => /shares/.test(p)));
@@ -46,7 +50,13 @@ test('the table: every power-driven craft (the paddle-wheelers, Velia Travel, th
   // the homes are real places: the big boats' at a pier, the moored craft's at a moored row
   const { rowsOf } = await import('../sim/mooredFleet.js');
   const moored = rowsOf(JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/moored.json'), 'utf8')));
+  const spots = W.regions.flatMap((r) => r.launchSpots ?? []), starts = birthplaceRows(W);
   for (const c of CAST) {
+    // a paddler's beach is a put-in; a day boat from away lies 2 km or more from every start (beyond what the page simulates)
+    if (c.home.kind === 'beach') { assert.ok(spots.some((p) => Math.hypot(p.at[0] - c.home.at[0], p.at[1] - c.home.at[1]) < 1), `${c.id}: a put-in`); continue; }
+    if (c.home.kind === 'away') { assert.ok(starts.every((p) => Math.hypot(p.x - c.home.at[0], p.z - c.home.at[1]) >= 2000), `${c.id}: away`); continue; }
+    // a home that is a moored row says so (her row is hidden while she is out), and one that says so is
+    if (c.home.moored) assert.ok(moored.some((m) => m.kind !== 'ball' && Math.hypot(m.x - c.home.at[0], m.z - c.home.at[1]) < 1), `${c.id}: her moored row`);
     // a paddle-wheeler lies off her pier's head (her stop is clear of its piles; the landing's own pier is the place plan's, not in the
     // piers file); the rest at a pier, a dock or a Keys slip, or on a moored row
     const pierM = c.home.kind === 'pier' ? 120 : 60;
@@ -74,7 +84,7 @@ test('the no-wake water: every leg of every timetabled craft within 600 ft (183 
   const C = chart();
   assert.ok(POWER.power.slowKn <= NO_WAKE.mph5Kn && POWER.jetski.slowKn <= NO_WAKE.mph5Kn && PADDLE_RUN.speedKn <= NO_WAKE.mph5Kn && TOUR.speedKn <= NO_WAKE.mph5Kn);
   const routes = [['glass', routeLoop(TOUR_ROUTE)]];
-  for (const t of TRAFFIC) for (const [k, r] of Object.entries(t.kind === 'paddle' ? paddleLaps(t) : { main: null })) routes.push([`${t.id}:${k}`, r ? routeLoop(r) : loopOfRow(t)]);
+  for (const t of TRAFFIC.filter((r) => !r.anchor)) for (const [k, r] of Object.entries(t.kind === 'paddle' ? paddleLaps(t) : { main: null })) routes.push([`${t.id}:${k}`, r ? routeLoop(r) : loopOfRow(t)]);
   let n = 0;
   for (const [id, loop] of routes) for (const g of loop.seg) {
     if (!g.fast) continue;

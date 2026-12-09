@@ -173,7 +173,8 @@ test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
 });
 
 // ---- the runabouts and the jet ski ----
-const ROWS = trafficOf(WATERS).filter((r) => r.region === 'south-lake');   // the page's rows on a south start (Zephyr Cove's: zephyr.test.mjs)
+// the Keys runabouts and Ski Run's jet ski (the page also makes the charter and the evening boats: lake-life.test.mjs)
+const ROWS = trafficOf(WATERS).filter((r) => r.region === 'south-lake' && ['runabout-a', 'runabout-b', 'jetski'].includes(r.id));
 // at 13:00 all three are out (their cast rows' hours: v2/sim/lakeLife.js)
 const traffic = (o = {}) => createPowerTraffic({ rows: ROWS, seed: 1, hour: 13, depthAt, piers: PIERS, ...o });
 test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 15–23 kn, the jet ski cruising 12–18 kn with bursts to 25; the runabouts idle out of the no-wake water and plane up (bow up over the hump, then flatter); the jet ski weaves', () => {
@@ -201,10 +202,11 @@ test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 1
   assert.ok(vmax >= 15 && vmax <= 23.5, `top ${vmax.toFixed(1)} kn`);
   // the jet ski: a recreational pace (cruising 12–18 kn most of the time, bursts to 23–25 kn), gentle S-curves (her heading swings
   // either way at 3°/s or more, never past 16°/s), the speed eased (under 1 m/s² of change), bow up at speed, rolled into the curves
-  const J = createPowerTraffic({ rows: [ROWS.find((r) => r.kind === 'jetski')], seed: 1, hour: 15, depthAt }), j = J.boats[0];
+  // (15:15: on her loop, a quarter of an hour into her hour on the hire sheet)
+  const J = createPowerTraffic({ rows: [ROWS.find((r) => r.kind === 'jetski')], seed: 1, hour: 15.25, depthAt }), j = J.boats[0];
   let left = 0, right = 0, jmax = 0, ymax = 0, amax = 0, cruise = 0, n = 0, last = j.v, trimAt = 0, heelMax = 0, leanMax = 0;
   for (let i = 0; i < 600 * 20; i++) {
-    J.post(null, 0.05, i * 0.05, { hour: 15 });
+    J.post(null, 0.05, i * 0.05, { hour: 15.25 });
     if (i < 200) { last = j.v; continue; }
     const kn = j.v / KN; n++; if (kn >= 11.5 && kn <= 18.5) cruise++;
     if (j.yawRate > 3 * DEG) right++; if (j.yawRate < -3 * DEG) left++;
@@ -322,7 +324,8 @@ test('the models: the runabout (render/runaboutMesh.js) under way at its four le
   assert.ok(at((x, y, z, s) => s === SLOT.glass && Math.abs(x) > 0.3 && y > 0.6), 'a mirror pair');
   assert.ok(at((x, y, z, s) => s === SLOT.glove && y > JET.barY - 0.1 && Math.abs(z - JET.barZ) < 0.1), 'hands on the bars');
   assert.ok(at((x, y, z, s) => s === SLOT.helmet && y > 1.2), 'a helmet');
-  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['power:bowrider-L0', 'power:bowrider-L1', 'power:bowrider-L2', 'power:bowrider-L3', 'power:wake-L0', 'power:wake-L1', 'power:wake-L2', 'power:wake-L3', 'jetski-near', 'jetski-far']);
+  // the kits that go out: the bowrider, the wake boat, the charter's cruiser and the pontoon (the moored fleet's own), four levels each
+  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['bowrider', 'wake', 'cruiser', 'pontoon'].flatMap((k) => [0, 1, 2, 3].map((l) => `power:${k}-L${l}`)).concat(['jetski-near', 'jetski-far']));
   assert.equal(lodFor('power', 40), 0); assert.equal(lodFor('power', 100), 1); assert.equal(lodFor('power', 310, 1), 1); assert.equal(lodFor('power', 310), 2); assert.equal(lodFor('power', 40, null, { noL0: true }), 1);
   assert.equal(lodFor('jetski', 100), 'near'); assert.equal(lodFor('jetski', 210, 'near'), 'near'); assert.equal(lodFor('jetski', 210), 'far');
   assert.ok(DRAW_M.lite.power < DRAW_M.full.power);
@@ -353,7 +356,8 @@ test('loaded on selection: the runabouts and the jet ski only for a South Lake s
   const row = LAKE_PLUGINS.find((p) => p.id === 'power'), pad = LAKE_PLUGINS.find((p) => p.id === 'paddle');
   const ctx = (levelKey, tiers = {}) => ({ boatOn: true, levelKey, flags: {}, feature: (n) => ({ tier: tiers[n] ?? 'full' }) });
   assert.equal(row.on(ctx('south-lake')), true);
-  assert.equal(row.on(ctx('bay')), false, 'a bay start: none');
+  assert.equal(row.on(ctx('bay')), true, 'a bay start: the bay\'s day boats at anchor (no traffic of its own)');
+  assert.equal(row.on(ctx('incline-village')), false, 'Incline: none');
   assert.equal(row.on(ctx('south-lake', { powerBoats: 'off' })), false);
   assert.equal(pad.on(ctx('bay')), true, 'a paddle-wheeler on a bay start too (Zephyr Cove\'s, on her Emerald Bay run)');
   assert.equal(pad.on(ctx('tahoe-city')), true, 'the north shore: Tahoe City\'s own paddle-wheeler');

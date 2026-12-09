@@ -9,6 +9,9 @@
 //                home at Zephyr Cove's pier and Velia Travel at her Keys berth, no power craft out; Tahoe City at 18:45 its own
 //                paddle-wheeler under way on her evening run 450-650 m off the start, and no glass boat; at 13:05 she is on her way
 //                home from Emerald Bay
+//   small craft  Sand Harbor at 12:00: the day boats anchored off the coves (runabouts and a pontoon drawn); Zephyr Cove at 13:15: a rental
+//                pontoon out from the pier; Ski Run at 22:00: the jet ski drawn at her dock, none out; a place race (Tea House Run): its three
+//                spectator boats drawn, nothing else of the power craft
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/busyLake.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -33,7 +36,7 @@ try {
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     const keys = Object.keys(s?.render?.groups ?? {});
     check(keys.some((k) => /^power:bowrider-L[0-3]$/.test(k)), `South Lake's runabouts draw as the runabout's kit and levels (${keys.join(' ')})`);
-    check(keys.every((k) => /^power:(bowrider|wake)-L[0-3]$|^jetski-(near|far)$/.test(k)), 'no old runabout mesh');
+    check(keys.every((k) => /^power:(bowrider|wake|cruiser|pontoon)-L[0-3]$|^jetski-(near|far)$/.test(k)), 'no old runabout mesh (the kits: bowrider, wake, the charter cruiser, the pontoon)');
     check((s?.live ?? 0) >= 2, `the traffic out at 13:00 (${s?.live} live)`);
     await page.close();
   }
@@ -79,6 +82,33 @@ try {
   {
     const { page, paddle } = await open('birth=tahoe-city', 13.08);
     check(paddle?.home === false && paddle?.lap === 'main' && Math.hypot(paddle.x + 2963.8, paddle.z + 24275.2) < 2500, `Tahoe City 13:05: on her way home from Emerald Bay (${JSON.stringify(paddle && { home: paddle.home, lap: paddle.lap, x: paddle.x, z: paddle.z })})`);
+    await page.close();
+  }
+  {
+    const { page, errors, s } = await open('birth=sand-harbor&power=full', 12);
+    check(!errors.length, `Sand Harbor 12:00: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    const anc = (s?.boats ?? []).filter((b) => b.phase === 'anchored'), keys = Object.keys(s?.render?.groups ?? {});
+    check(anc.length >= 4, `Sand Harbor 12:00: the day boats anchored off the coves (${anc.length}: ${anc.map((b) => b.id).join(' ')})`);
+    check(keys.some((k) => /^power:pontoon-L[0-3]$/.test(k)) && keys.some((k) => /^power:(bowrider|wake)-L[0-3]$/.test(k)), `Sand Harbor 12:00: runabouts and a pontoon drawn (${keys.join(' ')})`);
+    await page.close();
+  }
+  {
+    const { page, s } = await open('birth=zephyr-cove&power=full', 13.25);
+    const p = (s?.boats ?? []).filter((b) => /^pontoon-zephyr/.test(b.id) && b.live);
+    check(p.length >= 1, `Zephyr Cove 13:15: a rental pontoon out (${p.map((b) => `${b.id} ${b.phase}`).join(' ')})`);
+    await page.close();
+  }
+  {
+    const { page, s } = await open('birth=ski-run&power=full', 22);
+    const j = (s?.boats ?? []).find((b) => b.id === 'jetski');
+    check(j?.docked === true && j?.live === false && (s?.render?.shown ?? 0) >= 1, `Ski Run 22:00: the jet ski made fast at her dock, drawn (${JSON.stringify(j && { docked: j.docked, live: j.live, shown: s?.render?.shown })})`);
+    await page.close();
+  }
+  {
+    const { page, errors, s } = await open('mode=regatta&course=tea-house-run', 15);
+    check(!errors.length, `Tea House Run: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    const keys = Object.keys(s?.render?.groups ?? {}), n = Object.values(s?.render?.groups ?? {}).reduce((a, b) => a + b, 0);
+    check(n === 3 && keys.some((k) => /pontoon/.test(k)), `Tea House Run: its three spectator boats drawn, no traffic (${n}: ${keys.join(' ')})`);
     await page.close();
   }
 } finally { await browser.close(); }

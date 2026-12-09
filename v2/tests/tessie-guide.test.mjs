@@ -39,7 +39,7 @@ test('each hint and heel line is built from the craft tables: the hours rows, PO
   const by = (id) => guideEntries({ byType: {}, seen: [] }, undefined, F).find((e) => e.id === id);
   const span = ([a, b]) => `Out ${clockText(a)}\u2013${clockText(b)}`;
   assert.ok(by('sail').hint.startsWith(span(BUSY.day)), by('sail').hint);
-  assert.ok(by('kayak').hint.startsWith(span(KAYAK_LIFE.hours)), by('kayak').hint);
+  assert.ok(by('kayak').hint.startsWith(span(CRAFT.kayakHours)), by('kayak').hint);   // the kayakers' sessions, first out to last home
   assert.ok(by('sup').hint.startsWith(span(SUP.hours)), by('sup').hint);
   assert.equal(span(BUSY.day), 'Out 09:00\u201319:30'); assert.equal(span(SUP.hours), 'Out 08:30\u201319:00');
   // the power craft: their cast rows' earliest and latest hours out, and where they live

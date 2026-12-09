@@ -21,14 +21,15 @@ export const supsLoaded = (loaded, regions = REGIONS) => regions.some((r) => r.l
 
 export function createSupSystem({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', kayakRender = null }) {
   const R = createSupRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender, tier });
-  let fleet = null, tessieState = () => null, heightAt = () => 0;
+  let fleet = null, tessieState = () => null, heightAt = () => 0, eyeAt = null;
+  const FAR_M = 400;   // m from the eye: a board goes out or comes in only past this (her hours: her cast row's)
   const self = {
     render: R, tier, on: true,   // the harness's A/B (hook.kayaks.sup.on: the boards' draws with and without, one page)
     get fleet() { return fleet; },
     attach({ clock, water, storm = () => false, tessie = () => null, loaded = null, seed = 1 }) {
       const slots = residentSups(REGIONS, listBirthplaces(CURRENT_WATERS), { seed, hour: clock.hour, polyline, loaded, max: SUP_MAX[tier] ?? SUP_MAX.full });
       heightAt = (x, z) => water.heightAt(x, z);
-      fleet = createSupFleet({ slots, hour: () => clock.hour, storm, heightAt });
+      fleet = createSupFleet({ slots, hour: () => clock.hour, storm, heightAt, farFrom: (x, z) => !eyeAt || Math.hypot(x - eyeAt[0], z - eyeAt[2]) > FAR_M });
       tessieState = tessie;
       return self;
     },
@@ -41,7 +42,7 @@ export function createSupSystem({ device, reg, frameBGL, frameStruct, sky, shado
       if (kfleet?.splash) for (const e of fleet.splash) kfleet.splash.push(e);
       if (kfleet?.tips) for (const [k, v] of fleet.tips) kfleet.tips.set(k, v);
     },
-    fill(eye, focalPx = 1000) { if (fleet && self.on) R.update(fleet.boards, { eye, heightAt, focalPx }); else R.update(null); },
+    fill(eye, focalPx = 1000) { eyeAt = eye; if (fleet && self.on) R.update(fleet.boards, { eye, heightAt, focalPx }); else R.update(null); },
     draw(pass, c) { if (self.on) R.draw(pass, c); },
     spook: (x, z, r) => fleet?.spook(x, z, r) ?? 0,
     marks: () => fleet?.marks() ?? [],

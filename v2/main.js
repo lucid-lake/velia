@@ -1623,7 +1623,7 @@ async function boot() {
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
     harbourR.update(eye, viewProj, harbourFrame(eye, 0.5 * h / Math.tan(0.5 * fovDeg * DEG)));   // Lakeside Marina: its level for the eye's distance
-    moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && !regatta?.on, bodies: mooredBodies }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
+    moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && !regatta?.on, bodies: mooredBodies, hide: plug('power')?.sim?.away() ?? null }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
     buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     granite?.update(eye);   // the granite boulders' LOD buckets (rewritten only when the eye moves)

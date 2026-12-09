@@ -104,7 +104,9 @@ test('the fleet tables draw it: the moored kinds are its kits (the same meshes),
   assert.ok(!Object.keys(M.runs).some((k) => /^(bowrider|covered|wake|cruiser)-(near|far)$/.test(k)), 'no near/far runabout meshes');
   const C = buildCraftMeshes(), power = trafficOf(CURRENT_WATERS, 'power');
   assert.ok(power.length >= 6);
-  for (const r of power) for (let l = 0; l < 4; l++) assert.equal(C.runs[craftKey('power', kitOf(r), l)].count / 3, tris(buildRunabout(kitOf(r), { lod: l, use: 'run' })), `${r.id} L${l}`);
+  // (a pontoon: the moored fleet's own pontoon mesh; the rest the runabout's kits, the charter's cruiser too)
+  for (const r of power.filter((q) => kitOf(q) !== 'pontoon')) for (let l = 0; l < 4; l++) assert.equal(C.runs[craftKey('power', kitOf(r), l)].count / 3, tris(buildRunabout(kitOf(r), { lod: l, use: 'run' })), `${r.id} L${l}`);
+  for (const l of [0, 1, 2, 3]) assert.equal(C.runs[craftKey('power', 'pontoon', l)].count / 3, M.runs[`pontoon-${l < 2 ? 'near' : 'far'}`].count / 3, `pontoon L${l}`);
   assert.ok(power.some((r) => kitOf(r) === 'wake'), 'a wake boat out under way');
   assert.ok(!Object.keys(C.runs).some((k) => k === 'power-near' || k === 'power-far'));
   const rows = rowsOf(JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/moored.json'), 'utf8')));

@@ -80,7 +80,11 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
   const LODQ = lodFor(phone ? { phone: true } : null);
   const b0 = boat(), start = start0 ?? (b0 && Number.isFinite(b0.x) ? { x: b0.x, z: b0.z, heading: b0.heading } : null);   // v1: the boat at the fleet's attach (Sail's start)
   const slots = mode === 'off' || dayOff ? [] : planFleet({ seed, terrain, start });
-  const residentsOut = () => { const h = hour(); return mode === 'off' || storm() || !(h >= residentHours[0] && h < residentHours[1]) ? [] : residents; };
+  // the residents out now: a lane's pair on one of its sessions (slot.out(hour): its cast row, v2/sim/lakeLife.js), else the day's hours
+  const residentsOut = () => { const h = hour(); if (mode === 'off' || storm()) return []; return residents.filter((r) => (r.out ? r.out(h) : h >= residentHours[0] && h < residentHours[1])); };
+  // a session's kayaker let out later: her place on the session's path at the clock (slot.at), not where the fleet was made
+  const dayNow = () => { const h = hour(); return mode !== 'off' && !storm() && h >= residentHours[0] && h < residentHours[1]; };   // the day (a launch, a launched pair kept out)
+  const fresh = (s) => { if (!s.at) return s; const p = s.at(hour()); s.s0 = p.s0; s.restLeft = p.restLeft; return s; };
   const live = new Map();   // id → { a, m, slot, tier, look, d, ph (the drawn stroke's phase), st (the full tier's stroke), shell }
   const cam = { x: 0, z: 0, fwdX: 0, fwdZ: -1, hHalf: 0.6 };
   let windMs = null, time = 0, lastCheck = -1e9;
@@ -342,11 +346,11 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       lastCheck = time;
       const w = wind(); windMs = windMs == null ? w : windMs + (w - windMs) * 0.1;
       const want = new Set(wanted().map((s) => s.id));
-      for (const s of [...residents, ...slots]) if (want.has(s.id) && !live.has(s.id)) { const p = s.route.path.at(s.s0); if (distTo(p.x, p.z) > SPAWN_CLEAR_M) spawn(s); }
+      for (const s of [...residents, ...slots]) if (want.has(s.id) && !live.has(s.id)) { fresh(s); const p = s.route.path.at(s.s0); if (distTo(p.x, p.z) > SPAWN_CLEAR_M) spawn(s); }
       for (const [id, it] of live) if (!want.has(id) && !launched.has(id) && it.d > RETIRE_M) retire(id);
       // the launched pairs (round B) leave once past the course (route.past) or home again (a lap of their loop), out of the view and popM
       // from the camera; at night or in a storm (no residents out) that is not waited for
-      const out = residentsOut().length > 0;
+      const out = dayNow();
       for (const [id, L] of launched) {
         const it = live.get(id); if (!it) { launched.delete(id); continue; }
         const cx = it.a.x - cam.x, cz = it.a.z - cam.z, off = Math.abs(Math.atan2(cx * cam.fwdZ - cz * cam.fwdX, cx * cam.fwdX + cz * cam.fwdZ));
@@ -357,7 +361,7 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
     // round B: a pair launched from shore when none has been near the player for the launcher's time (desktop and tablet: the residents)
     if (launcher) {
       const pl = player ? player() : boat();
-      const slotsNew = launcher.tick(dt, { player: pl && Number.isFinite(pl.x) ? pl : null, cam, marks: marks(), allow: mode !== 'off' && residentsOut().length > 0 && !!launchOk() });
+      const slotsNew = launcher.tick(dt, { player: pl && Number.isFinite(pl.x) ? pl : null, cam, marks: marks(), allow: dayNow() && !!launchOk() });
       if (slotsNew) for (const s of slotsNew) { spawn(s); launched.set(s.id, { region: s.region, group: s.group, at: time }); }
     }
     { const T = tessie(); herNow = T && T.pts && T.pts.length ? T.pts : null; }
