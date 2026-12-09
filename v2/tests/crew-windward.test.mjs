@@ -85,7 +85,7 @@ test('drawn where counted: his hips and hers in the drawing against the roll\'s 
     if (t < 100) { const g = t >= 80 ? { deploy: Math.min(1, Math.max(0, (t - 81) / 4)), want: true, inS: null } : { deploy: 0, want: false, inS: t > 76 ? Math.max(0, 80 - t) : null }; return base({ heel: -9 * DEG, boom: -0.6, awa: 1.3, hoist: g }); }
     return base({ heel: 1 * DEG, boom: 0, awa: 0.6, aws: 4, furl: 1, engine: true, moor: t > 104 ? { on: true, dir: [0, 0, -1], dist: 40, made: false } : null });
   };
-  const ctx = (p, t) => ({ moor: !!p.moor?.on, hoist: p.hoist ? { deploy: p.hoist.deploy, want: p.hoist.want, inS: p.hoist.inS } : null, jibHand: false, engine: !!p.engine });
+  const ctx = (p, t) => ({ moor: !!p.moor?.on, hoist: p.hoist ? { deploy: p.hoist.deploy, want: p.hoist.want, inS: p.hoist.inS } : null, jibHand: false, engine: !!p.engine, call: p.call?.kind ?? null });
   const W = createCrewWeight(), err = { helmRest: 0, helmSeat: 0, helmMove: [], crewRest: [], crewJob: {} };
   let seatedT = null;
   run(124, pose, (C, t) => {
@@ -133,12 +133,15 @@ test('the posed figure seated: his inboard hand on the rim in reach, the other o
   const rimGap = d3(wrist(inH), T.hands[inH]), toRim = Math.abs(Math.hypot(T.hands[inH][0] - HALCYON.wheel.at[0], T.hands[inH][1] - HALCYON.wheel.at[1]) - HALCYON.wheel.r);
   console.log(`seated (side ${sd}): hips ${T.hip.map((v) => v.toFixed(2))}, rim hand target ${T.hands[inH].map((v) => v.toFixed(2))}, wrist off its target ${(rimGap * 100).toFixed(1)} cm; feet ${T.feet.map((f) => f.map((v) => v.toFixed(2)).join(',')).join(' / ')}`);
   assert.ok(rimGap < 0.05, `the posed wrist reaches the rim (${(rimGap * 100).toFixed(1)} cm short)`); assert.ok(toRim < 0.06);
-  const out = T.hands[1 - inH]; assert.ok(Math.abs(out[0]) > HALCYON.coamingX[0] - 0.05 && Math.abs(out[1] - HALCYON.coamingTop) < 0.15, 'the outboard hand on the coaming');
+  const out = T.hands[1 - inH]; assert.ok(Math.hypot(out[0] - T.hip[0], out[2] - T.hip[2]) < 0.3 && out[1] - T.hip[1] > 0.02 && out[1] - T.hip[1] < 0.2, `the outboard hand resting on his thigh (${out.map((v) => v.toFixed(2))})`);
+  { const H = run(16, (t) => base(t > 15 ? { heel: 34 * DEG } : {})), o = H.targets('helm', 1).hands[1 - inH]; assert.ok(Math.abs(o[0]) > HALCYON.coamingX[0] - 0.12 && Math.abs(o[1] - HALCYON.coamingTop) < 0.15, `holding on: the outboard hand on the coaming (${o.map((v) => v.toFixed(2))})`); }
   for (const f of T.feet) { assert.ok(!(Math.abs(f[0]) < 0.3 && f[2] > 2.4 && f[2] < 2.8), 'clear of the pedestal'); assert.ok(Math.abs(f[0]) < HALCYON.seatX[0] + 0.2, 'on the sole'); }
   const ankL = bone(Jh, /^foot_l$/), ankR = bone(Jh, /^foot_r$/), pel = bone(Jh, /^pelvis$/);
   assert.ok(Math.min(ankL[1], ankR[1]) < HALCYON.sole + 0.15 && pel[1] > HALCYON.seat, 'seated on the seat, feet on the sole');
   const her = C.targets('crew', 1).hip, gap = Math.hypot(her[0] - T.hip[0], her[2] - T.hip[2]);
-  assert.ok(Math.sign(her[0]) === sd && gap < 0.95 && gap > 0.5, `beside her on the high side (${gap.toFixed(2)} m between the hips)`);
+  assert.ok(Math.sign(her[0]) === sd && gap < 1.35 && gap > 0.5, `beside her on the high side (${gap.toFixed(2)} m between the hips)`);
+  // (she up on the coaming forward of him, outboard of his hips and above them: from astern both show)
+  assert.ok(Math.abs(her[0]) - Math.abs(T.hip[0]) > 0.25 && her[1] - T.hip[1] > 0.12 && T.hip[2] - her[2] > 0.9, `she sits up on the coaming forward of him (hips ${her.map((v) => v.toFixed(2))})`);
 });
 
 test('moving to the seat and back: a few steps, each foot planted while it bears weight (no slide), never a leap', () => {
