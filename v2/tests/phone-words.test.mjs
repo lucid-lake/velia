@@ -33,11 +33,11 @@ test('binoculars: every way in is hidden for a finger (the PANEL cell, the cockp
   for (const sel of ['.c[data-id=binoculars]', '.lk-dock .it[data-id=binoculars]', '[data-id=binoculars]', '[data-id=glasses]']) assert.ok(HAND_CSS.includes(sel), sel);
   assert.match(HAND_CSS, /^:root\[data-f-binoculars=off\]/, 'only where the registry turns them off (a finger-only device: src/core/features.js)');
   assert.ok(![...KEY_FLAT, ...KEY_SCREEN.filter((c) => !c.keysOnly)].some((c) => /binoc|glasses/i.test(`${c.name} ${c.touch}`)), 'no picture callout a finger sees names them');
-  assert.doesNotMatch(keysPageHtml({ hand: 'touch', layout: 'cockpit' }), /data-callout="binos"/, 'the iPad picture has no binoculars dot');
+  assert.doesNotMatch(keysPageHtml({ bino: false }), /data-callout="binos"/, 'a finger-only tablet\'s cockpit picture has no binoculars dot');
 });
 
 test('the Keys page for a finger: the picture alone, no tab, no cap; a keyboard keeps its tabs', () => {
-  const p = keysPageHtml({ hand: 'touch', layout: 'flat', pro: true });
+  const p = keysPageHtml({ hand: 'touch', pro: true });
   assert.doesNotMatch(p, /role="tab"/); assert.doesNotMatch(p, /class="cap/);
   assert.equal((p.match(/<li data-callout=/g) ?? []).length, KEY_FLAT.length, 'one legend line per flat control');
   assert.match(text(p), /Double-tap the water/);

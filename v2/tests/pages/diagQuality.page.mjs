@@ -30,7 +30,7 @@ try {
   }
   // each level pinned on a DPR-3 phone, upright: the caps, MSAA, the panel
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
-  const expect = [{ px: 780 * 1688, msaa: 4, every: 4 }, { px: 1.2e6, msaa: 4, every: 8 }, { px: 0.95e6, msaa: 1, every: 12 }, { px: 0.6e6, msaa: 1, every: 24 }];   // perf(v2) phone 30 fps: a live phone's L2 and L3 (MOBILE30_CAPS)
+  const expect = [{ px: 780 * 1688, msaa: 4, every: 4 }, { px: 1.2e6, msaa: 4, every: 8 }, { px: 0.7e6, msaa: 1, every: 12 }, { px: 0.45e6, msaa: 1, every: 24 }];   // a phone keeps the level's own caps at L2 and L3 (the raise is a tablet's)
   for (const k of [0, 1, 2, 3]) {
     const p = await ctx.newPage();
     await p.goto(`${BASE}/?hour=13&seed=1&diag=1&quality=${k}`, { waitUntil: 'load' }); await ready(p);

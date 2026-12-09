@@ -76,7 +76,7 @@ test('no removed key on any tab, and no key twice on one tab', () => {
 });
 
 test('the rendered page: no markup inside an attribute, no glossary braces in the text, underlines only on the PRO trims\' words', () => {
-  for (const o of [{ tessie: true }, { hand: 'touch' }, { hand: 'touch', layout: 'flat' }]) {
+  for (const o of [{ tessie: true }, { hand: 'touch' }, { bino: false }]) {
     const h = expand(keysPageHtml(o));
     for (const [, v] of h.matchAll(/="([^"]*)"/g)) assert.doesNotMatch(v, /[<>]/, `an attribute holds markup: ${v}`);
     assert.doesNotMatch(text(h), /[{}|]/, 'glossary markup left in the text');
