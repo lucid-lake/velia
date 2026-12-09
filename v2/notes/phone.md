@@ -421,8 +421,8 @@ Goldens run at L0 with `?gov=0` and a fixed scale: unchanged (0 px).
 ## Phones are landscape-only (owner ruling 2026-11-15; ui/landscape.js, ui/landscapeBoot.js, index.html's turn rule)
 A phone held upright shows the landscape page turned 90° on its side (the home indicator on the right); a phone held sideways
 shows it as it is; a tablet and a desktop never turn. The technique is Abyssal Garden's (MIT, `ATTRIBUTION.md`). The pieces:
-- **The rule.** `rotatedFor`: a coarse pointer, taller than wide, a short side under 500 px (`src/ui/device.js`'s phone), and
-  no `?portrait=1`. `index.html`'s `data-lk-keep` style turns the body under `html.lk-rot` (`rotate(90deg) translateY(-100%)`
+- **The rule.** `rotatedFor`: a coarse pointer, taller than wide, a short side under 500 px (`src/ui/device.js`'s phone).
+  `index.html`'s `data-lk-keep` style turns the body under `html.lk-rot` (`rotate(90deg) translateY(-100%)`
   about the top-left, sized `--lk-rw` × `--lk-rh`, the screen's height × width).
 - **The first paint.** `earlyTurn` sets `html.lk-rot` and flips the stylesheets the page starts with before the first paint:
   `v2/vite.config.js` (`landscapeTurn`) writes `(earlyTurn)((turnKit)())` as an inline script at the end of `<head>` (the
@@ -437,10 +437,8 @@ shows it as it is; a tablet and a desktop never turn. The technique is Abyssal G
   drag to look and the pinch (`ui/touch.js`), the one-finger tiller and rope (left / right half), the double-tap marks
   (`ui/sailMark.js`, Cruise's `markAt`), the chart's taps and drags (`src/ui/chartplotter.js`), the cockpit's wheel, winches,
   rockers, lever, trim and Pro tracks (`ui/station.js`, `src/stations/sloop/*`), the fold button, the Conditions sheet's dial and
-  sun strip and its placement (`ui/topBar.js`), the bar's menus (`src/ui/viewSwitch.js`), the sheet swipes and rails of
-  `ui/thumb.js` under `?portrait=1`, the Regatta labels' placement (`regatta/ui.js`), the cockpit's bake and slot sizes
-  (`render/cockpit.js`), `deviceKind` (so a turned phone is `phone-land`: `lk-phone-l`, the cockpit form). The getters are patched
-  only on a coarse-pointer page without `?portrait=1`, and read the native values unless turned. The browser's own hit testing
+  sun strip and its placement (`ui/topBar.js`), the bar's menus (`src/ui/viewSwitch.js`), the Regatta labels' placement (`regatta/ui.js`), `deviceKind` (so a turned phone is `phone-land`: `lk-phone-l`, the cockpit form). The getters are patched
+  only on a coarse-pointer page, and read the native values unless turned. The browser's own hit testing
   follows the CSS transform by itself. Tests and tools: `window.__veliaTurn` (`rotated()`, `toScreen(x, y)`, `toLayout(x, y)`,
   `screenRect(el)`): a page test plans in the layout frame and taps at `toScreen` (the identity unturned).
 - **The stylesheets.** They were written for a viewport, so while turned every sheet is turned in place (`flipRules`): size
@@ -455,22 +453,20 @@ shows it as it is; a tablet and a desktop never turn. The technique is Abyssal G
   `matchMedia` calls with size features are not flipped (v2 has none: only `pointer` and `prefers-reduced-motion`).
 - **On entering a mode on an upright phone** (`front.js` onMode, a tap; a turned page only, a sideways phone is left alone): `enterLandscape` asks for full screen, then
   `screen.orientation.lock('landscape')` (Android Chrome); refusals are silent and the turned page stands (iPhone).
-- **`?portrait=1`** (engine/flags.js): the upright layouts as before the ruling (the one-thumb controls, `?thumb=0`'s slots,
-  the portrait cards), for one release; then they are deleted.
 - Checks: `tests/pages/cockpitDrawn.page.mjs` (turned + standalone at 390 × 844, 393 × 852, 402 × 874 with innerHeight short by the
   status bar, turned + Safari, sideways + both: the canvas is the frame, the cockpit drawn inside it, a tap on each drawn switch
   reaches it), `tests/landscape.test.mjs` (the rule, the maths, the flips), `tests/pages/landscapeOnly.page.mjs` (an upright
-  390 × 844 touch phone turned, its frame and canvas 844 × 390, the cockpit; a two-finger look, the one-finger tiller's halves, a
-  double-tap mark, a chart tap and a wheel drag land under the finger and match the sideways phone; `?portrait=1` unturned).
+  390 × 844 touch phone turned, its frame and canvas 844 × 390, the flat controls; a look, a double-tap mark, a chart tap and a
+  steer-ring sweep land under the finger and match the sideways phone).
 
 ## A phone's flat controls (option C, owner 2026-11-16: ui/flat.js)
-A touch phone (a coarse pointer, short side under 500 px, not `?portrait=1`) has no 3D cockpit: `main.js` never
+A phone (and a tablet's phone-sized frame) has no 3D cockpit (`flatControls`, src/core/features.js): `main.js` never
 creates or fetches it there, so `ui/sail.js` mounts no station, panel, lever column or PRO recess and calls `mountFlat()` instead.
 iPad and desktop keep the cockpit (a narrow mouse window too). Everything calls the code the cockpit used: the steer ring's drag is the
 wheel in the hand (`B.station({ helm })`), the sheet rings' drags and taps the winches' direct hand (`B.station({ main, jib })`,
-rad, + = in; `flat.take()`), the throttle ring and Stop the seamanship's lever, Tack `tackButton.js`'s TackAssist (its pill hidden), the drawer the dock and the seamanship, Pro `setPro` and `B.ctl`. Auto is the pilot holding the
+rad, + = in; `flat.take()`), the throttle ring and Stop the seamanship's lever, Tack `tackButton.js`'s TackAssist (its pill hidden), the drawer the dock, the seamanship and the crew's trim. No Pro on a phone (`src/core/features.js` `pro`): no Pro row or panel, the reef automatic, one ring for the sheets (no Split). Auto is the pilot holding the
 heading she has now (`B.holdCourse`, new in `sim/boat.js`; any steer on the arc calls `B.setPilot(false)`). One finger on the
-water looks (`createTouch({ oneLook })`, 6 px slop so a tap stays a tap); FLAT.returnS (3 s) after the last finger the follow
+water looks (`createTouch`, 6 px slop so a tap stays a tap); FLAT.returnS (3 s) after the last finger the follow
 camera eases back over FLAT.easeS (0.8 s, smootherstep) by writing `B.follow`'s yaw, pitch, distance and look. The game's own
 small chart and wind dial are shrunk into the top corners by CSS variables. Regatta: `world.race()` (main.js) gives the race's
 view and plates; the clock and the readout lines are read from the race's watch, which is hidden; `regatta/ui.js` folds the
@@ -480,55 +476,15 @@ fleet to a chip and keeps its tags off `.fl-plate`. Cruise: `world.takeHelm()`.
   carries `z-index: 1` (Chrome drew it under a backdrop-filtered sibling otherwise); one ring is the sheet and, under motor, the throttle.
 - `flatLayout()` (pure) places every piece at 844 × 390 and 844 × 340 with or without an iPhone's safe area; `tests/flat.test.mjs`
   holds it to no shared pixel (`overlaps()`), 44 px targets, quarters ≥ 60 px, the rings 8 px round them, "⋯" 24 px from either ring; `tests/pages/phoneButtons.page.mjs`
-  drives it with real touches (sideways and the turned standalone page) and checks the Sail, Pro, Split + motor, Recentre,
-  Regatta pre-start / racing / tower / results and Cruise (with the Conditions sheet) screens for overlaps on screen.
+  drives it with real touches (sideways and the turned standalone page) and checks the Sail, the drawer, the motor, Recentre,
+  Regatta pre-start / racing / tower / results and Cruise (with the Conditions sheet) screens for overlaps on screen; those two on a
+  tablet's phone-sized frame, since a phone plays Sail alone (`extraModes`: no URL, reload or switch opens Cruise or Regatta).
 - Removed with it: the phone's cockpit hit hacks in `ui/station.js` (the spread finger cells, the left-thumb steering zone, the
-  lever strip, the idle-fade live cells, `PHONE_TOUCH_CSS`), `cockpitTouch.page.mjs`. Kept: the cockpit's phone lens and bake
-  (`render/cockpit*`, used by a narrow mouse window), `?portrait=1`'s upright layouts (they still load the cockpit).
+  lever strip, the idle-fade live cells, `PHONE_TOUCH_CSS`), `cockpitTouch.page.mjs`; later the phone bake (a narrow mouse window
+  draws the desktop bake through the phone lens) and the upright layouts.
 
-## The phone's controls (BACKLOG-v2 #2, #52, 2026-11-14: ui/touch.js, ui/station.js, render/cockpit.js setSlots, render/cockpit/rig.js slotCam)
-v2's phone now takes v1's hands. Measured on v1's own page under Playwright's touch emulation (402 × 874 and 390 × 844 at DPR 3,
-`renders/v2-phone-controls/tmp/measure-v1.mjs`) and held to it by `tests/phone-controls.test.mjs` and
-`tests/pages/phoneControls.page.mjs`.
-
-- **One finger on the water (v1's `src/sail/pads.js`, its `TOUCH` and `TouchSheet` imported).** The left half of the canvas is
-  the helm, a tiller: steer = the finger's offset from where it landed ÷ (0.12 × the width), held while the finger stays,
-  clamped at ±1 (0.06 of the width is half helm: v1 turned its rudder −0.008 → +0.212 rad in 1.5 s, v2 the same within
-  0.18–0.26 rad). The right half is the sheet, a rope: each move adds dy × 200 / (0.25 × the height) to v1's TouchSheet, hauled
-  at most at the winch's full rate (a finger held still holds the sheet; down pulls in, up eases). A second finger turns both
-  off until every finger is up: two fingers look and pinch (v1's `TwoFinger`). Dead zone: nothing starts within 24 px of the
-  bottom edge (the phone's own swipe). One finger no longer looks (v1 never did). Not ported: v1's one-finger tap that sets a
-  course, and the `?lefty=1` row (the option is in `createTouch`, no URL row yet).
-- **An upright phone: the one-thumb controls (owner 2026-11-15; `v2/ui/thumb.js`).** `stationForm('phone-port')` is
-  `'thumb'`: the station draws nothing and flat navy buttons take the bottom band: a steer zone in the lower third (a sideways
-  drag is the water's tiller, `tillerFromDrag`; a vertical drag of 12 px first is v1's rope and turns Auto trim off), a thin
-  rudder arc, one action button (Tack / Gybe through `tackButton.js`'s TackAssist, Sails up with the sails down), the Auto chip
-  (`B.assists.crewTrim`, on by default there), and "⋯" for a drawer with every other function (the dock's actions, the chart,
-  the logbook, the views, the Menu card). Under motor a throttle rail (▲ N ▼, a drag, the release on a notch) replaces the
-  action button. `html.lk-one-thumb` hides the Tack pill and M3's strip. The grid form below is kept behind `?thumb=0`
-  The drawer's pairs are 72 px wide (Trim reads Auto | Manual; every label whole at 375 and 390 px). The Calm HUD's one-time
-  "Tap to show the helm" stays quiet on these controls (they never fade; `createCalmHud({ quiet })`); `?thumb=0` keeps it.
-  The skipper's touch lines say their `thumb` wording here (`words.js` PHRASES `thumb`/`thumbSailor`, `skipper.js` NOTES
-  `thumb`/`thumbSpeak`: "drag down low on the screen", "Slide the rail up", "Tap ⋯, then Sails: Down"); the cockpit and `?thumb=0`
-  keep the wheel and winch words. Menu › Keys on a finger is a picture of the controls (`ui/keysPage.js`).
-- **An upright phone with `?thumb=0`: the grid form (v1's portrait layout).** `stationForm()`: a desktop and a phone sideways keep the cockpit;
-  an upright phone (`phone-port`) draws the wheel and the two winches each in its own small slot at v1's rects
-  (`helmLayout.js portraitLayout`, used as it is: 402 × 874 → wheel 10,759 103², JIB 139,700 80², MAIN 229,700 80²; 390 × 844 →
-  10,732 100², 131,670, 221,670), with v1's pads (the wheel's at 0.88 of its slot, the winches' 8 px past), tapes, sail leaves
-  and readouts, and v1's keys row (SAILS · ANCHOR · PANEL · CHART) and throttle lever under them (`controlPanel.js` and
-  `throttleLever.js` in their keys form, as v1 places them). M3's helm strip and IN / EASE are hidden there (`html.lk-slots`); a
-  tablet keeps them (v1's tablet grid is not ported).
-- **The slots' pictures.** No new art and no new pass: the bake already holds v1's own items (`hud:wheel`, `hud:winch-jib`,
-  `hud:winch-main`), so each slot draws that item's meshes in the scene pass (first, in the cockpit's near depth band) with
-  `setViewport` and `setScissorRect` on the slot's rect, through v1's slot camera placed in the item's frame (`SLOT_CAMS`: the
-  wheel at 2.5 m tilted back 12°, 22° lens; each winch from aft and above, 30° lens, the handle's sweep in frame; near and far
-  scaled by the item's scale). The light turns by the heading plus the item's own turn, as v1's item turns by −heading alone.
-  The gestures' screen points come from the same cameras: the hub and each drum's top land within 1.5 px of v1's
-  (`tests/phone-controls.test.mjs`). The pipelines are the cockpit's own four (0 after the first frame); +3 small uniform
-  buffers and bind groups. The look differs from v1 in the materials only: v1's slots wear the boat's glTF materials, v2's the
-  cockpit's (the same steel and rope as the sideways cockpit).
-- **#52.** The cockpit's winch step's pointerdown lost its `on` class, `used('winch')`, `preventDefault()` and
-  `stopPropagation()` behind a comment (v1's slip fixed in 38ce01ed); restored. `phoneControls.page.mjs` fails on the old line
-  (no `on`, no mark, the event not cancelled).
-- **Devices checked** (`renders/v2-phone-controls/`, before | after with v1 beside, `contact-sheet.png`): iPhone 16 Pro upright
-  (402 × 874, DPR 3) and sideways (874 × 402: the cockpit as before), 390 × 844 upright, and a 1280 × 800 desktop (unchanged).
+## The phone's controls
+A phone has one control set: the flat controls (above). The upright-phone paths (the one-thumb controls, v1's portrait slots in
+the cockpit's bake, the phone cockpit bake, `?portrait=1`, `?thumb=0`) and the one-finger tiller and rope on the canvas are gone:
+an upright phone shows the landscape page turned, so nothing reached them. One finger on the water looks (`ui/touch.js`), two
+look and pinch; nothing starts within 24 px of the bottom edge (the phone's own swipe).

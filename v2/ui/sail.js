@@ -15,7 +15,7 @@
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
 //   the keys panel       v2/ui/keyHelp.js (H or its tab; the keys for what is on top: the boat, Cruise, Tessie, the map, a book, a card)
 //   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
-//                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
+//                        and laylines to a set mark; src/core/features.js pro: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
 //   const ui = createSailUi({ B, windField, clock, rig, terrain, flags, canvas });
 //   each frame: ui.update(dt, hands) (before the boat steps: the station's hands go in; hands: main.js's keys and fingers this
@@ -77,7 +77,6 @@ import { mountTopBar } from './topBar.js';   // the top bar
 import { PLACE } from '../../src/sim/place.js';
 import { StatusWatch } from '../../src/ui/statusLine.js';   // U12: v1's status line in the top bar's event line ("Sails coming down…", "Reefing…", "Stop", "Engine off")
 import { createThrottleWord } from './throttleWord.js';   // the lever's lit word only while it is touched (owner, 2026-11-14)
-import { createThumb } from './thumb.js';   // an upright phone's one-thumb controls (owner 2026-11-15)
 import { createFlat } from './flat.js';
 import { markLine } from './sailMark.js';   // what a set mark says: "Mark set. Click NAV to sail there."
 import { feature } from '../../src/core/features.js';
@@ -192,7 +191,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
 
   // the dock (toolDock.js): the station's switches read their specs from it (controlPanel.js); its own icons stay hidden in Sail
   const dock = createToolDock({ ready: () => true, hidden: () => true }); services.provide('dock', dock);
-  let pro = flags.pro === '1';
+  const proOk = feature('pro').on;   // src/core/features.js: a phone has no Pro
+  let pro = proOk && flags.pro === '1';
   let sailCourse = null;   // U15: the practice marks (ui/course.js), once the chart has fetched them
   let chart = null;   // the small chart (mountChart, below): Pro's switch reaches it (v1's attachChart: cp.setPro on a change)
   // Pro on and off (v1's controllers/sail.js setPro): only what shows: the chart's Pro marks, the H list redraws (hint.setPro), the
@@ -200,7 +200,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // they are (who trims them is the crew-trim rule, v2/sim/boat.js owned); a player's own switch (the dock's pro, the PRO recess, the TRIM button: user)
   // tells the page, which saves Setup's proMode (lk-pro, front.js; CAP-2, U6)
   const setPro = (on, { user = false } = {}) => {
-    pro = !!on; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
+    pro = proOk && !!on; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
     if (user) dispatchEvent(new CustomEvent('lk-pro', { detail: { pro } }));
     return pro;
   };
@@ -243,7 +243,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   if (dialsV2) mountDialsLayout();
   if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
-  const proDials = feature('proDials').on, proLayer = () => pro && proDials;   // PRO's layer on the dials (a phone's stay light)
+  const proLayer = () => pro;   // PRO's layer on the dials (none on a phone: no Pro)
   const coach = dialsV2 ? { face: true, pro: proLayer, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
     return { main: trimCue(s, 'main'), jib: trimCue(s, 'jib'), heel: heelCue(heelS) };
@@ -278,8 +278,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const nowPt = { x: 0, z: 0, v: 0 };
     const track = () => { const tr = services.get('logbook')?.track ?? [], s = phys.state; nowPt.x = s.x; nowPt.z = s.z; nowPt.v = s.sog; return tr.length ? [...tr, nowPt] : tr; };
     // U15: the practice marks (v1's src/marks/scene.js course tool on the enlarged chart): the marks' sim and their props, their own
-    // chunk (ui/course.js), fetched with the chart; a Lay pressed before it lands waits for it
-    const courseP = import('./course.js').then(({ createSailCourse }) => {
+    // chunk (ui/course.js), fetched with the chart; a Lay pressed before it lands waits for it. Racing practice: none on a phone
+    // (extraModes: it plays Sail alone), so neither the chunk nor Regatta's props are fetched there
+    const racing = feature('extraModes').on;
+    const courseP = !racing ? Promise.resolve(null) : import('./course.js').then(({ createSailCourse }) => {
       const water = world.water ?? null, wat = (x, z) => (water?.heightAt ? water.heightAt(x, z) : 0);
       sailCourse = createSailCourse({ B, windAt: (x, z, tt) => B.env(tt).windAt(x, z, tt), depthAt: (x, z) => -terrain.field.height(x, z), surface: { heightAt: (x, z) => wat(x, z) },
         note: (text) => hint.note?.(text), time: () => B.t, props: typeof world.props === 'function' ? world.props : world.props ?? null, wantProps: () => world.raceKit?.(), raceOn: () => !!world.raceOn?.() });   //: the props' chunk on the first laid course
@@ -315,7 +317,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     }
     const places = feature('teaHouse').on ? { teahouse: { x: TEA_HOUSE.x, z: TEA_HOUSE.z, name: TEA_HOUSE.chartName } } : {};
     const cp = createChartplotter({ terrain: terrainShim, places, boat: () => phys.state, track, targets: () => [], kayaks: () => world.kayakMarks?.() ?? [], areas: () => [],
-      sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: courseTool,
+      sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: racing ? courseTool : null,
       onPick: (p) => { planLoad().then(() => { return plan?.pick(p); }); }, plan: true,   // v1's: every tap and button of the plan to the planner (the planner loads on the first pick or opening)
       windAt: windField?.sample ? (x, z, t) => windField.sample(x, z, t) : null, time: () => clock?.t ?? 0,   // the barbs: the wind field's 60 s mean
       chartKey: null,   // no N on v2: Menu on the top bar and the chart dial open it
@@ -573,8 +575,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   let dialModules = null;   // made below, once calm is
   let ckUp = false;   // the cockpit up this frame (ui/cockpitUp.js; ui.cockpitUp)
   const dashHidden = () => !sailing() || !!services.get('played')?.played || cardUp() || logOpen() || binoUp() || chartBig() || hubUp();
-  // quiet: the one-thumb controls (thumb.js) never fade, so "Tap to show the helm" is stale there; ?thumb=0's grid still fades and keeps it
-  const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-one-thumb') || document.documentElement.classList.contains('lk-flat'), foldKey: false });   // H is the keys panel's (ui/keyHelp.js); the fold tabs fold
+  // quiet: the phone's flat controls never fade, so "Tap to show the helm" is stale there
+  const calm = createCalmHud({ services, settings, getOptions: () => services.get('modeOptions') ?? {}, quiet: () => document.documentElement.classList.contains('lk-flat'), foldKey: false });   // H is the keys panel's (ui/keyHelp.js); the fold tabs fold
   if (dialMods) dialModules = createDialModules({ calm, inMode: () => showsDials(world.modeId?.() ?? homeId()), played: () => !!services.get('played')?.played, open: { chart: () => openChartPage(), log: () => openLogPage() } });
   services.provide('calm', calm);
   services.provide('controls', { hint, get tools() { return { bino: { k: binoUp() ? 1 : 0 } }; }, ctl, get pro() { return pro; } });   // tools.bino.k: v1's shape the Calm HUD reads (it steps aside under the glasses)
@@ -610,11 +612,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const r = services.get('course')?.route ?? [], i = r.findIndex((w) => Math.round(w.x) === Math.round(tg?.x) && Math.round(w.z) === Math.round(tg?.z));
     return i >= 0 ? `point ${i + 1}` : 'the mark';
   };
-  let station = null, panel = null, proRecess = null, tackBtn = null, throttle = null, thrWord = null, thumb = null, flat = null;
+  let station = null, panel = null, proRecess = null, tackBtn = null, throttle = null, thrWord = null, flat = null;
   let controlTips = null;   // the cockpit's pills (ui/controlTips.js): mounted with the station
   // the station waits for the cockpit's asset (streamed beside the first frame); the rig's GPU half is the cockpit's
   function mountStation(rigIn) {
-    const fns = { show: (v) => cockpit.show(v), setOpacity: (v) => cockpit.setOpacity(v), setFaces: (c) => cockpit.setFaces(c), faceDrawn: (sd) => cockpit.faceDrawn(sd), setMaxPx: () => {}, setSlots: (l) => cockpit.setSlots?.(l) };
+    const fns = { show: (v) => cockpit.show(v), setOpacity: (v) => cockpit.setOpacity(v), setFaces: (c) => cockpit.setFaces(c), faceDrawn: (sd) => cockpit.faceDrawn(sd) };
     const rig = new Proxy(rigIn, { get: (t, k) => (k in fns ? fns[k] : t[k]) });
   const proLit = { binoculars: binoLit, radio: radioLit };
   proRecess = rig ? createProRecess({ get: () => ({ traveller: ctl.traveller, twist: ctl.twist, backstay: ctl.backstay ?? phys.state.backstay, jibLead: ctl.jibLead }),
@@ -622,8 +624,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     onTool: (id) => { if (id !== 'radio') dock.run(id); }, lit: proLit, onUse: () => used(),
     demo: demoAllowed({ flags, webdriver: !!globalThis.navigator?.webdriver, reduced: reducedNow(), storage: tabStore() }),
     onDemo: () => tabStore()?.setItem(DEMO.key, '1'), step: 0.1 }) : null;   // a scroll notch or an arrow: a tenth of the track (v1 a twentieth; owner 2026-11-16)
-  // the panel's switches: in the cockpit (a desktop, a tablet), and on an upright phone in v1's keys row under the winches (BACKLOG-v2 #2: the grid form)
-  panel = rig ? createControlPanel({ dock, hidden: () => dashHidden() || !['cockpit', 'grid'].includes(station?.form), onPress: () => {}, dawnFirst: true, words: { pro: 'PRO' },   // one word for the trims' switch: PRO
+  // the panel's switches: in the cockpit (a desktop, a tablet)
+  panel = rig ? createControlPanel({ dock, hidden: () => dashHidden() || station?.form !== 'cockpit', onPress: () => {}, dawnFirst: true, words: { pro: 'PRO' },   // one word for the trims' switch: PRO
     lit: { sails: () => furlWantNow() >= 0.5, anchor: () => !!seaUi?.toggles().anchor, moor: () => !!seaUi?.toggles().moor, binoculars: binoLit, pro: () => pro },
     progress: { sails: () => { const f = phys.state.furl ?? 0, w = furlWantNow(); return Math.abs(f - w) > 0.03 ? (w >= 0.5 ? f : 1 - f) : null; }, anchor: () => seaUi?.anchorProgress() ?? null,
       reef: () => { const s = phys.state, d = Math.abs((s.reefing ?? 0) - (s.reef ?? 0)); return d > 0.03 ? 1 - d : null; } } }) : null;
@@ -640,7 +642,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     tack: { offer: !!tackBtn?.offer, active: !!tackBtn?.active, kind: tackBtn?.kind },
   });
   station = rig ? createStation({ rig, state: () => phys.state, furl: () => ctl.furl ?? 0, hidden: dashHidden, helmView: () => views.view === 'helm' || views.k > 0.5,
-    onUse: used, once, flags, thumb: parseV2Flags(location.search).thumb,   // ?thumb=0: v1's portrait slots on an upright phone
+    onUse: used, once, flags,
     panelRect: (lay) => { panel?.place(lay.panel, lay.form, lay); throttle?.place(lay.thr, { word: lay.word, knob: lay.knob, eng: lay.eng, steps: lay.steps, litAt: lay.litAt, form: lay.form === 'cockpit' ? 'cockpit' : null }); trimPanel.place(lay.trim); trimLay = lay; },
     jibOn: () => true, fade: () => calm.slotTargets ?? null, free: () => B.free, cockpit: cockpitStates, calm: () => calm, pro: proRecess, exposure,
     open: { chart: openChartPage, log: openLogPage } }) : null;   // the cockpit's dials open their pages (owner 2026-11-17): the chart dial the chart, the wind dial the logbook
@@ -674,25 +676,13 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   }
   services.provide('throttle', throttle);
 
-    // an upright phone (A + D's rail): the station draws nothing ('thumb' form) and these flat controls take the band;
-    // every function is the old cluster's own call (the dock, the seamanship, the Tack assist, the chart, the logbook, the views)
-    if (station) {
-      thumb = createThumb({ active: () => station.form === 'thumb', hidden: dashHidden, state: () => phys.state, tack: tackBtn, sea, eng, assists: B.assists, urlTrim: flags.hand != null,
-        run: (id) => dock.run(id), onUse: used,
-        lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor, binoculars: binoLit, radio: radioLit, reef: () => B.reefSel === 'A', moor: () => !!seaUi?.moorSpec.lit() },
-        moor: () => seaUi?.moor() ?? null,
-        chart: () => { const tg = chart?.chart?.toggle;   // mounted once the terrain has streamed (as the old CHART key)
-           if (tg) { tg.shown = true; tg.pin(); } },
-        log: () => { const l = services.get('logbook')?.logbook; if (l) (l.isOpen ? l.close?.() : l.open?.()); },
-        view: () => views.next(), menu: () => services.get('menu')?.open?.() });
-    }
-    ui.station = station; ui.panel = panel; ui.tackBtn = tackBtn; ui.throttle = throttle; ui.proRecess = proRecess; ui.throttleWord = thrWord; ui.thumb = thumb;
+    ui.station = station; ui.panel = panel; ui.tackBtn = tackBtn; ui.throttle = throttle; ui.proRecess = proRecess; ui.throttleWord = thrWord;
     if (station) { controlTips = mountControlTips(); ui.controlTips = controlTips; }
     ui.hints = hints;   // the control hints (a page test reads them)
     ui.cockpitStates = cockpitStates;   // #8, #14: what the 3D cockpit draws (the key, the lever, ANCHOR, MOOR): the page test reads it
   }
   // a phone (C, owner 2026-11-16): no 3D cockpit (main.js never loads it on a touch phone), so no station, panel, lever or
-  // PRO recess; the flat controls (ui/flat.js) call the same code: the dock, the seamanship, the Tack assist (its pill hidden), Pro
+  // PRO recess; the flat controls (ui/flat.js) call the same code: the dock, the seamanship, the Tack assist (its pill hidden)
   function mountFlat() {
     tackBtn = createTackButton({ pads, state: () => phys.state, rects: () => null, shown: () => false, onUse: used });
     services.provide('tackBtn', tackBtn);
@@ -702,11 +692,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => cardUp() || logOpen() || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
-      tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
+      tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
       // MOOR: always there, as the anchor's control (the crew looks round on the press: v2/sim/seaCrew.js); the seamanship's one spec
       moor: seaUi ? { lit: seaUi.moorSpec.lit, press: () => { seaUi.moorSpec.press(); used(); } } : null,
-      pro: { on: () => pro, set: (v) => setPro(v, { user: true }) },
       chart: () => { const tg = chart?.chart?.toggle; if (tg) { tg.shown = true; tg.pin(); } },
       takeHelm: () => world.takeHelm?.() });
     services.provide('flat', flat);
@@ -839,13 +828,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       // the cockpit up (ui/cockpitUp.js): the helm line reads it
       ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played });
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
-      if (!sailing()) { thumb?.update(dt, null); flat?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
+      if (!sailing()) { flat?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
       // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it
       // (after the first sail's intro, never mid-manoeuvre, its 20 s gap) and remembers it, so asking every 2 s costs nothing
       if (helmLineAsk({ cockpit: station?.form === 'cockpit', up: ckUp, race: !!world.race?.(), pilotRuns: !!world.sailOut?.()?.running || !!world.sailHome?.()?.running }) && (helmLineAt -= dt) <= 0) { helmLineAt = 2; hint.flash?.(HELM_LINE, { secs: 6, kind: 'tip.helm.halcyon' }); }
-      thumb?.update(dt, hands);   // the upright phone's steer zone and rope into this frame's hands (before the boat's step)
       flat?.update(dt);   // a phone's flat controls: the arcs' helm and holds go in below
-      const helmHeld = station?.steer != null || !!thumb?.steering || !!flat?.steering;
+      const helmHeld = station?.steer != null || !!flat?.steering;
       if (!stillUi) {   // the first sail's new lines: NAV after 90 s of the player's own steering, the way out of irons at the first stall (ui/firstHints.js)
         const st = phys.state, pl = services.get('pilot'), touchH = touchHand();
         const want = firstHints.step(dt, { sailing: sailing(), race: !!world.raceOn?.(), pilot: !!pl?.engaged || !!world.sailOut?.()?.running || !!world.sailHome?.()?.running,
@@ -868,7 +856,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
       if (assist) B.station({ free: assist.hands });
-      if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take('main'), jib: flat.take('jib'), mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
+      if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take(), jib: 0, mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
       trimPanel.update(dt); proRecess?.update(dt);
       B.gennakerCrew = { race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race

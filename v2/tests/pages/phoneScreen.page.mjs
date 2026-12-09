@@ -3,9 +3,9 @@
 // sideways, and 340 × 844 and 390 × 844 held upright (the landscape page turned to the same frames):
 //   - the tier: html.lk-short at 340, lk-tall at 390; the flat controls take the compact or the full sizes; a resize between the two
 //     (Safari's bars) re-lays them out live
-//   - Sail: every control inside the frame and the safe areas, ≥ 44 px, nothing over anything else (the top bar too); the drawer, the
-//     Pro panel and the Conditions sheet inside the frame; the Menu card inside the frame, its "Add to Home Screen" row ≥ 44 px
-//   - Regatta: the hub and its Custom sheet inside the frame (or scrolling inside it)
+//   - Sail: every control inside the frame and the safe areas, ≥ 44 px, nothing over anything else (the top bar too); the drawer and
+//     the Conditions sheet inside the frame; the Menu card inside the frame, its "Add to Home Screen" row ≥ 44 px
+//   - Regatta and Cruise: a phone plays Sail alone, ?mode=regatta and ?mode=cruise open Sail
 //   - the safe areas: an iPhone's insets keep every control off the notch, sideways and turned (the turned page's insets a quarter round);
 //     a notched iPhone whose insets read 0 while the page spans the screen gets the fallback (html.lk-fit-fallback), ?fit=cover never
 //   - the Home Screen card: a first visit never (however long the sail); a later visit once, "Not now" closes it and it stays closed;
@@ -61,7 +61,7 @@ const screenShapes = (page) => page.evaluate(() => {
   const fl = window.__velia.m4.ui.flat, L = fl.layout, S = {}, el = fl.el;
   const vis = (n) => { if (!n || n.hidden) return null; const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.05) return null; const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1 ? { kind: 'rect', x: r.x, y: r.y, w: r.width, h: r.height } : null; };
   for (const [k, s] of Object.entries(L.shapes)) {
-    const n = { auto: '.auto', take: '.take', tack: '.tack', steer: '.side.l', sheet: '.side.r', more: '.more', 'dial-chart': '.dl[data-k=chart]', 'dial-wind': '.dl[data-k=wind]', jib: '.side.r' }[k];
+    const n = { auto: '.auto', take: '.take', tack: '.tack', steer: '.side.l', sheet: '.side.r', more: '.more', 'dial-chart': '.dl[data-k=chart]', 'dial-wind': '.dl[data-k=wind]' }[k];
     if (n && vis(el.querySelector(n))) S[k] = s;
   }
   for (const [k, q] of [['readout', '.ro'], ['recentre', '.rc']]) { const r = vis(el.querySelector(q)); if (r) S[k] = r; }
@@ -116,22 +116,13 @@ try {
     check(barBtns.length > 0 && barBtns.every(([l, r, b]) => l >= -0.5 && r <= s.w + 0.5 && b <= s.h / 2), `${name}: the top bar's ${barBtns.length} buttons inside the frame`);
     await shot(page, `${name.replace(/\W+/g, '-')}-sail`);
 
-    // the drawer and the Pro panel
+    // the drawer
     const L = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
     await t.tap([L.more.x, L.more.y]);
     const dr = await inFrame(page, '.lk-flat .sheet.drawer');
     check(dr.found && dr.ok, `${name}: the drawer inside the frame (${JSON.stringify(dr)})`);
     await shot(page, `${name.replace(/\W+/g, '-')}-drawer`);
-    const proOn = await page.evaluate(() => { const b = window.__velia.m4.ui.flat.el.querySelector('.row[data-row=pro] .pair button[data-v="1"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    if (proOn) {
-      await t.tap(proOn);
-      const pr = await inFrame(page, '.lk-flat .sheet.pro');
-      check(pr.found && pr.ok, `${name}: the Pro panel inside the frame (${JSON.stringify(pr)})`);
-      await shot(page, `${name.replace(/\W+/g, '-')}-pro`);
-      const proOff = await page.evaluate(() => { const b = window.__velia.m4.ui.flat.el.querySelector('.row[data-row=pro] .pair button[data-v="0"]'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-      await t.tap(proOff);
-    }
-    await t.tap([s.w / 2, s.h / 2]);   // a tap outside closes them
+    await t.tap([s.w / 2, s.h / 2]);   // a tap outside closes it
     check(!(await page.evaluate(() => window.__velia.m4.ui.flat.drawer)), `${name}: a tap outside closes the drawer`);
 
     // the Conditions sheet
@@ -170,24 +161,13 @@ try {
     await t.ctx.close();
   }
 
-  // ---------------- Regatta: the hub and its Custom sheet ----------------
-  for (const [name, W, H, insets, standalone] of SIZES) {
-    const t = await open({ W, H, insets, standalone, query: 'mode=regatta&seed=1&handseed=7', ready: () => window.__velia?.regatta?.r?.hubOpen && window.__velia.frames > 20 });
-    const hub = await t.page.evaluate(() => {
-      const W = innerWidth, H = innerHeight, vis = (e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0 ? r : null; };
-      const out = [...document.querySelectorAll('#rgh .col > *, #rgh .cups > *, #rgh .go, #rgh .row')].map((e) => [e.className || e.tagName, vis(e)]).filter(([, r]) => r && (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5)).map(([c, r]) => `${c} ${Math.round(r.bottom)}`);
-      const btns = [...document.querySelectorAll('#rgh .go, #rgh .row')].map(vis).filter(Boolean);
-      return { W, H, out, minBtn: Math.round(Math.min(...btns.map((r) => r.height))), n: btns.length };
-    });
-    check(hub.out.length === 0 && hub.minBtn >= 43.5, `${name}: the Regatta hub inside the ${hub.W} × ${hub.H} frame (outside: ${hub.out.join(', ') || 'none'}; ${hub.n} buttons, the least ${hub.minBtn} px tall)`);
-    await shot(t.page, `${name.replace(/\W+/g, '-')}-regatta-hub`);
-    if (await t.tapEl('#rgh .cusr')) {
-      await wait(700);
-      const cs = await inFrame(t.page, '#rgh .cus');
-      check(cs.found && cs.ok, `${name}: the Custom sheet inside the frame (${JSON.stringify(cs)})`);
-      await shot(t.page, `${name.replace(/\W+/g, '-')}-regatta-custom`);
-    } else check(false, `${name}: the hub's Custom race row found`);
-    check(t.errors.length === 0, `${name}, Regatta: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
+  // ---------------- a phone plays Sail alone (src/core/features.js extraModes): no URL opens Regatta or Cruise ----------------
+  for (const q of ['mode=regatta&seed=1', 'mode=cruise&seed=1']) {
+    const t = await open({ W: 844, H: 390, insets: SIDE, query: q });
+    await wait(1500);
+    const r = await t.page.evaluate(() => ({ mode: window.__velia.mode?.current, race: !!window.__velia.regatta?.r, hub: !!document.querySelector('#rgh') }));
+    check(r.mode === 'sail' && !r.race && !r.hub, `phone 844x390, ?${q}: Sail, no race and no hub (${JSON.stringify(r)})`);
+    check(t.errors.length === 0, `phone ?${q}: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
     await t.ctx.close();
   }
 

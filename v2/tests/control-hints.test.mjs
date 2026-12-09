@@ -117,8 +117,8 @@ test('the cockpit\'s cells and tips: MOOR is a rocker cell of the cockpit only; 
 const load = async (k) => { const a = await parseCockpit(gunzipSync(readFileSync(resolve(ROOT, `v2/assets/cockpit/${k}.ckb.gz`)))); return createCockpitRig(a.json, { coverFrames: a.coverFrames }); };
 const matOfNode = (rig, n) => rig.matOf[rig.json.meshes.findIndex((m) => m.node === n)];
 
-test('the bake (desktop, wide, phone): SAILS · MOOR · ANCHOR toggles and REEF\'s rotary; each toggle\'s lamp lit on, faint on its cue; the engine\'s button on the lever: amber running, faint on its cue, dipped cranking; no key recess', async () => {
-  for (const k of ['desktop', 'wide', 'phone']) {
+test('the bake (desktop, wide): SAILS · MOOR · ANCHOR toggles and REEF\'s rotary; each toggle\'s lamp lit on, faint on its cue; the engine\'s button on the lever: amber running, faint on its cue, dipped cranking; no key recess', async () => {
+  for (const k of ['desktop', 'wide']) {
     const rig = await load(k), R = rig.json.roles;
     for (const id of ['sails', 'moor', 'anchor']) assert.equal(R.toggles[id].rotary, undefined, `${k}: ${id} is a toggle`);
     assert.equal(R.toggles.reef.rotary, true); assert.equal(R.anchorWords, undefined);

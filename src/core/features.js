@@ -16,7 +16,7 @@ import { toFlags } from '../sim/core/flags.js';
 // THE TABLET RULE (owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power"): a tablet (an iPad asking for desktop
 // sites too) is a desktop for every FEATURE; only a phone is not. The GPU level then scales it exactly as it scales a desktop (the
 // ladder's L0-L1 full, L2-L3 the lite tiers). A row reads desktopLike(p) and, where it scales, lite(p); never p.form directly.
-// Layout and input rows (flatControls, fingerTargets, cockpitModel, phoneCard, deskTrim, binoculars, deskEnter) are
+// Layout and input rows (flatControls, fingerTargets, phoneCard, deskTrim, binoculars, deskEnter) are
 // about the screen and the finger, not features: they keep their own axes. Memory rows keep the tablet's lite tier and say so
 // (terrainSet is the one).
 const desktopLike = (p) => p.form !== 'phone';
@@ -52,16 +52,13 @@ export const POLICIES = Object.freeze({
   fireworksTier: { fixed: true, axes: 'form, gpu', aliases: '?touch=1 (phone), ?touch=0 (desktop)',
     why: 'v1\'s phone show (half the stars, no streaks) on a phone or at L2-L3 (a tablet by its level); never in a capture',
     tier: (p, c) => (c.flags.touch === '1' || (c.flags.touch !== '0' && !c.headless && lite(p)) ? 'phone' : 'desktop') },
-  cockpitModel: { fixed: true, axes: 'form, screen', aliases: '',
-    why: 'the cockpit\'s phone bake on a phone-sized frame of a phone or tablet (a phone loads a cockpit only with ?portrait=1)',
-    tier: (p) => (p.form !== 'desktop' && p.screen !== 'full' ? 'phone' : 'full') },
   cockpitMaterials: { fixed: true, axes: 'form, gpu', aliases: '',
     why: 'v1\'s lite cockpit materials (no print-through, grain relief or knurl) on a phone or at L2-L3 (a tablet by its level)',
     tier: (p) => (lite(p) ? 'lite' : 'full') },
   // --- the controls: fixed (a phone never loads the cockpit's asset) ---
-  flatControls: { fixed: true, axes: 'input, screen', aliases: '?portrait=1 (off)',
-    why: 'the flat glass controls on a finger-only, phone-sized frame; never in a capture',
-    tier: (p, c) => (!c.headless && p.input === 'touch' && p.screen !== 'full' && c.flags.portrait !== '1' ? 'on' : 'off') },
+  flatControls: { fixed: true, axes: 'form, input, screen', aliases: '',
+    why: 'the flat glass controls on a phone (any input), and on a phone-sized frame of a tablet or of a finger-only device; never in a capture',
+    tier: (p, c) => (!c.headless && (p.form === 'phone' || (p.screen !== 'full' && (p.form === 'tablet' || p.input === 'touch'))) ? 'on' : 'off') },
   // --- CSS: a finger may tap here (the 44 px targets the stylesheets' finger rules give; was @media (pointer: coarse)) ---
   fingerTargets: { fixed: false, axes: 'input, form', aliases: '?touch=1|0',
     why: 'finger-sized targets on a finger-only device, a phone or a tablet (an iPad with a trackpad too); a touch laptop keeps the desktop\'s',
@@ -411,6 +408,14 @@ export const POLICIES = Object.freeze({
   gennakerCloth: { fixed: true, axes: 'form, gpu', aliases: '?gennaker=1 (a capture: full)',
     why: 'the gennaker\'s cloth grid: full (28 x 48, 2,688 triangles) on a desktop or a tablet at L0-L1 and in a capture; lite (14 x 24, 672 triangles: the same shape, a quarter of the refill) on a phone or at L2-L3. Every device flies it',
     tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
+  // two water passes a phone pays for and does not show: at its Battery level neither changes more than 600 of the frame's 3 M
+  // pixels at the starts; the caustics cost 0.07-0.08 ms of GPU work, the shore 0.04-0.05 ms
+  caustics: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the sun\'s caustics on the bed (render/caustics.js: their splat pass and texture) on a desktop or a tablet; none on a phone (the bed keeps flat light)',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
+  shoreField: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the shore field (render/shore.js: the breakers, the swash and the wet sand on the water, the spray, its baked file) on a desktop or a tablet; none on a phone',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   shoreSpray: { fixed: false, axes: 'gpu', aliases: '?levers=lite (main.js pins it)',
     why: 'the shore\'s lite train (one train, no lean, lace or spray) at L2-L3',
     tier: (p) => (p.gpu != null && p.gpu >= 2 ? 'lite' : 'full') },
@@ -451,11 +456,11 @@ export const POLICIES = Object.freeze({
   buildAllFirst: { fixed: true, axes: 'form', aliases: '?profile=form:phone (on), ?pipes=all (off: all before the first frame)',
     why: 'a phone builds every pipeline behind the home card before Sail, Cruise or Regatta can start (none in play); a tablet and a desktop start at once',
     tier: (p, c, m, get) => (p.form === 'phone' && get('pipelineDeferral') === 'on' ? 'on' : 'off') },
-  // PRO's layer on the dials (2026-11-28; src/ui/captainView.js coachPro, src/ui/chartplotter.js; it replaced the Pro instruments
-  // panel): the PRO switch adds the Coach's bezel marks and subdials and the Chart's COG and laylines to a set mark. A layout row: a
-  // desktop and a tablet; a phone's small dials stay light (the boat, the sails' colours, SPEED)
-  proDials: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
-    why: 'PRO adds the target angles and the true-wind pip on the Coach\'s bezel, VMG and the target speed in its subdials, COG and the laylines on the Chart; a phone keeps its small dials light',
+  // PRO (src/ui/captainView.js coachPro, src/ui/chartplotter.js): the switch adds the Coach's bezel marks and subdials and the Chart's
+  // COG and laylines to a set mark. A layout row: a desktop and a tablet; a phone has no Pro (its flat controls have no switch, and
+  // its small dials stay light: the boat, the sails' colours, SPEED)
+  pro: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'PRO on a desktop or a tablet: the target angles and the true-wind pip on the Coach\'s bezel, VMG and the target speed in its subdials, COG and the laylines on the Chart; a phone has no Pro',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
   // the sound's front door (v2/engine/audioDoor.js, opened by v2/start.js): the first key or tap while the engine loads makes and
   // resumes the page's AudioContext, so the music never waits for a second click; an iOS or iPadOS browser also asks for the playback

@@ -47,7 +47,7 @@ test('coverage: every term a hint, the H list or a note says is in the table and
   // speak only NOTES entries (an id, never a literal), in the text or, on a touch screen, the touch wording; {d} is a depth
   const { NOTES } = await import('../src/ui/skipper.js');
   assert.ok(Object.keys(NOTES).length >= 20);
-  for (const [id, n] of Object.entries(NOTES)) for (const f of ['text', 'touch', 'thumb']) if (n[f]) assert.deepEqual(bare(n[f].replace('{d}', '4 m')), [], `note ${id}.${f}: wrap sailing words as {id}`);
+  for (const [id, n] of Object.entries(NOTES)) for (const f of ['text', 'touch']) if (n[f]) assert.deepEqual(bare(n[f].replace('{d}', '4 m')), [], `note ${id}.${f}: wrap sailing words as {id}`);
 });
 
 test('coverage: the VHF text and the chart labels use only table terms (their gloss is one hover away)', async () => {

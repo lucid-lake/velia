@@ -2,9 +2,8 @@
 // without three.js (v2/render/cockpit/asset.js). It starts its own v1 Vite, opens v1 Sail live with the cockpit up in headless
 // Chrome, serializes everything under the cockpit's root (cameras and lights skipped) in the root's frame (the root's turn and
 // the content's sink zeroed for the read), packs every texture image into one atlas and writes CKB1 (format below), gzip -9.
-//   node tools/v2-cockpit-bake.mjs [--only desktop|phone|wide] [--out v2/assets/cockpit] [--port 5291]
-// Out: v2/assets/cockpit/desktop.ckb.gz (1280 x 720), phone.ckb.gz (844 x 390, a phone held sideways: touch + coarse pointer) and
-// wide.ckb.gz (1920 x 720: an ultrawide's longer coaming, #46).
+//   node tools/v2-cockpit-bake.mjs [--only desktop|wide] [--out v2/assets/cockpit] [--port 5291]
+// Out: v2/assets/cockpit/desktop.ckb.gz (1280 x 720) and wide.ckb.gz (1920 x 720: an ultrawide's longer coaming, #46).
 //
 // CKB1 (little endian): 'CKB1', u32 jsonBytes, the JSON (utf8), zero pad to a multiple of 4, one binary blob. The JSON says
 // where everything is in the blob (`buffers`: [byteOffset, byteLength] from the blob's start), the vertex layout (`layout`), the
@@ -30,10 +29,8 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 if (!existsSync(CHROME)) { console.error(`Chrome not found at ${CHROME}; set LAKESHORE_CHROME`); process.exit(2); }
 const QUERY = '/?mode=sail&seed=1&hour=15&wind=2&hud=full&birds=0&noload=1&filmui=1&once=0&attract=0&quality=high&music=0&metrics=0&mute=1&keylegend=0';
 const SEEN = { welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
-const UA_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const BAKES = [
   { kind: 'desktop', viewport: [1280, 720], ctx: {} },
-  { kind: 'phone', viewport: [844, 390], ctx: { hasTouch: true, isMobile: true, userAgent: UA_IPHONE } },
   // BACKLOG-v2 #46: an ultrawide's longer coaming (v1 rebuilds the shell at hw = 3.3 × aspect / (16:9)); baked at 8:3 (hw 4.95),
   // v2 takes it for a desktop wider than WIDE_AT (render/cockpit.js): its ends leave the frame up to 8:3 and the instruments
   // stay on screen down to about 1.9:1
@@ -451,8 +448,7 @@ COCKPIT.inst = { ...COCKPIT.inst, R: 0.315, y: 0.41, rise: 0.41 };\n`; v2Patched
     if (!patched) throw new Error('helmStation.js was not patched (its cockpit getter changed?)');
     if (!v2Patched) throw new Error('cockpitView.js was not patched (v2\'s key and TACK)');
     const R = await page.evaluate(readCockpit);
-    const wantKind = bake.kind === 'phone' ? 'phone-land' : 'desktop';   // the wide bake is a desktop page
-    if (R.kind !== wantKind) throw new Error(`${bake.kind}: the page's layout kind is ${R.kind}, wanted ${wantKind}`);
+    if (R.kind !== 'desktop') throw new Error(`${bake.kind}: the page's layout kind is ${R.kind}, wanted desktop`);   // the wide bake is a desktop page
     if (R.form !== 'cockpit') throw new Error(`${bake.kind}: the cockpit is not mounted (form ${R.form})`);
     const E = encode(R, bake);
     const file = resolve(OUT, `${bake.kind}.ckb.gz`);

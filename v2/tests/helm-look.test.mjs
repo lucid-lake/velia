@@ -103,7 +103,7 @@ function fakeCanvas() {
 
 test('the hands on the canvas: v1\'s 5 px click threshold, any button drags, held = [0, 0], the wheel, two fingers look and pinch', () => {
   globalThis.innerHeight = 720; globalThis.innerWidth = 1280;
-  const c = fakeCanvas(), H = createTouch({ canvas: c, host: null, show: false });
+  const c = fakeCanvas(), H = createTouch({ canvas: c });
   assert.equal(c.style.touchAction, 'none');
   let defaulted = false; c.fire('contextmenu', { preventDefault() { defaulted = true; } });
   assert.ok(defaulted, 'no context menu: the right button drags');
@@ -133,6 +133,13 @@ test('the hands on the canvas: v1\'s 5 px click threshold, any button drags, hel
   c.fire('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 680, clientY: 700 });
   assert.equal(H.read().orbit, null, 'the swipe band is the phone\'s');
   c.fire('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 680, clientY: 700 });
+  // one finger on the water looks past its slop (a tap never turns the camera)
+  c.fire('pointerdown', { pointerId: 6, pointerType: 'touch', clientX: 400, clientY: 300 });
+  c.fire('pointermove', { pointerId: 6, pointerType: 'touch', clientX: 403, clientY: 300 });
+  assert.equal(H.read().orbit, null, 'inside the slop: no look');
+  c.fire('pointermove', { pointerId: 6, pointerType: 'touch', clientX: 420, clientY: 300 });
+  assert.deepEqual(H.read().orbit, orbitFromDrag(20, 0), 'past it: the look from where the finger landed');
+  c.fire('pointerup', { pointerId: 6, pointerType: 'touch', clientX: 420, clientY: 300 }); H.read();
   // two fingers: their midpoint looks, their spread zooms (apart → closer, < 1)
   c.fire('pointerdown', { pointerId: 4, pointerType: 'touch', clientX: 500, clientY: 300 });
   c.fire('pointerdown', { pointerId: 5, pointerType: 'touch', clientX: 700, clientY: 300 });

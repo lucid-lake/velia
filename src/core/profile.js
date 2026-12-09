@@ -20,8 +20,8 @@
 // On <html>: data-input, data-form, data-screen (the tier, then its tokens: "compact narrow low"), data-gpu, data-quirks
 // (space separated; CSS reads [data-quirks~=rotated]). JS: profile.get(), profile.on('change', fn) → off.
 // ?profile=form:phone,input:touch,gpu:2,screen:short,quirks:ios-webkit+rotated forces any axis (the tests and the A/B). The old
-// flags are its aliases: ?touch=1|0 is input touch | keys; ?quality=N is the ladder's pin (and so gpu); ?terrain, ?levers,
-// ?portrait and ?thumb are features' own pins (src/core/features.js).
+// flags are its aliases: ?touch=1|0 is input touch | keys; ?quality=N is the ladder's pin (and so gpu); ?terrain and ?levers
+// are features' own pins (src/core/features.js).
 // Pure helpers for the tests: readFacts(win), profileOf(facts, force), parseProfileFlag(s), screenTokens(w, h), kindOf(p).
 import { toFlags } from '../sim/core/flags.js';
 

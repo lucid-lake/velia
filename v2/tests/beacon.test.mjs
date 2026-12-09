@@ -194,7 +194,7 @@ test('Sail: a double-tap on the water sets the mark and lights the beacon; no au
   const lines = [];
   const ctl0 = JSON.stringify(B.ctl), hand0 = JSON.stringify(B.hand);
   const boat = () => ({ x: 0, z: 0 });
-  const M = createSailMark({ waterAt: (x, y) => waterUnder(inv, rect, x, y), depthAt: () => 30, boat, say: (t) => lines.push(t), viewport: () => ({ w: 1280, h: 720 }) });
+  const M = createSailMark({ waterAt: (x, y) => waterUnder(inv, rect, x, y), depthAt: () => 30, boat, say: (t) => lines.push(t) });
   assert.equal(tapAt(M, 640, 300, 0), null, 'one tap is no mark');
   assert.equal(M.mark, null);
   assert.equal(dbl(M, 640, 300, { t: 2000 }), 'set');
@@ -213,16 +213,15 @@ test('Sail: a double-tap on the water sets the mark and lights the beacon; no au
   assert.ok(m);
 });
 
-test('Sail\'s double-tap keeps clear of the other gestures: the drag, the pinch, the helm band, the sky, the shallows, Cruise', () => {
+test('Sail\'s double-tap keeps clear of the other gestures: the drag, the pinch, the sky, the shallows, Cruise', () => {
   const { inv, rect } = cam(390, 844);
   let active = true;
-  const M = createSailMark({ waterAt: (x, y) => waterUnder(inv, rect, x, y), depthAt: (x) => (x > 30 ? 0.5 : 30), boat: () => ({ x: 0, z: 0 }), active: () => active, viewport: () => ({ w: 390, h: 844 }) });
+  const M = createSailMark({ waterAt: (x, y) => waterUnder(inv, rect, x, y), depthAt: (x) => (x > 30 ? 0.5 : 30), boat: () => ({ x: 0, z: 0 }), active: () => active });
   assert.equal(dbl(M, 195, 420, { drag: true }), null, 'a drag is the look');
   // the pinch: a second finger down between the taps
   M.down({ pointerId: 1, pointerType: 'touch', clientX: 195, clientY: 420 }); M.down({ pointerId: 2, pointerType: 'touch', clientX: 260, clientY: 470 });
   assert.equal(M.up({ pointerId: 1, pointerType: 'touch', clientX: 195, clientY: 420, timeStamp: 10 }), null);
   assert.equal(M.up({ pointerId: 2, pointerType: 'touch', clientX: 260, clientY: 470, timeStamp: 20 }), null);
-  assert.equal(dbl(M, 195, 844 * (1 - SAIL_MARK.lowBand) + 20, { type: 'touch', t: 3000 }), null, 'an upright phone\'s helm band');
   assert.equal(M.mark, null);
   assert.equal(dbl(M, 195, 60, { type: 'touch', t: 5000 }), null, 'the sky');
   active = false;

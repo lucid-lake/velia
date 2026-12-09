@@ -1,7 +1,6 @@
 // Sail's two verbs from the hands (M3): the helm (steer −1 port … +1 starboard) and the sheet (pull +1 in … −1 ease),
-// from v1's keys (src/sail/keys.js KEYMAP: A/D or ←/→ steer; W/S or ↑/↓ the main's sheet) and a phone's on-screen helm and
-// sheet buttons (v2/ui/touch.js), summed and clamped as v1's controls.js does with its pads. Pure: the tests feed key
-// sets and touch states. The page's DOM listeners live in v2/ui/touch.js and main.js.
+// from v1's keys (src/sail/keys.js KEYMAP: A/D or ←/→ steer; W/S or ↑/↓ the main's sheet), and the pointer's look and zoom maps.
+// Pure: the tests feed key sets. The page's DOM listeners live in v2/ui/touch.js and main.js.
 export const KEYS = Object.freeze({
   port: ['KeyA', 'ArrowLeft'], starboard: ['KeyD', 'ArrowRight'],
   pullIn: ['KeyW', 'ArrowUp'], ease: ['KeyS', 'ArrowDown'],
@@ -27,21 +26,12 @@ export function keysToTrim(keys) {
     backstay: sh ? k(T.twistClosed) - k(T.twistOpen) : 0,
   };
 }
-const clamp = (x) => (x < -1 ? -1 : x > 1 ? 1 : x);
 const any = (set, codes) => codes.some((c) => set.has(c));
 
 // keys: a Set of KeyboardEvent.code held now → { steer, pull }
 export function keysToAxes(keys) {
   return { steer: (any(keys, KEYS.starboard) ? 1 : 0) - (any(keys, KEYS.port) ? 1 : 0), pull: (any(keys, KEYS.pullIn) ? 1 : 0) - (any(keys, KEYS.ease) ? 1 : 0) };
 }
-// the hands summed (v1's pads: keys + the stick + the strip), each axis clamped to ±1
-export function sumHands(...hands) {
-  let steer = 0, pull = 0;
-  for (const h of hands) { steer += h?.steer ?? 0; pull += h?.pull ?? 0; }
-  return { steer: clamp(steer), pull: clamp(pull) };
-}
-// the on-screen helm: a finger's offset from where it landed, full at `fullPx` (v1 TOUCH.helmFrac × the width)
-export const helmFromDrag = (dx, fullPx) => clamp(dx / Math.max(1, fullPx));
 // a drag looks: px → rad (v1's deck, src/deck/index.js: 0.005 rad/px round, 0.004 up), the same in both views; the wheel
 // zooms by v1's deck's exp(deltaY × 0.001) (each camera clamps its own: the follow camera's distance, the helm view's lens)
 export const LOOK = Object.freeze({ dragX: 0.005, dragY: 0.004, wheel: 0.001 });

@@ -11,12 +11,12 @@
 //   - the motor: the right ring becomes the throttle ring (a drag goes ahead on a notch, a tap on its foot steps astern) and the right
 //     quarter STOP (neutral); Engine off brings the sheet ring and Tack back
 //   - the drawer: ⋯ opens it; Sails down and up 3 times (the dock's sails each time), Anchor (the dock's anchor), Engine on shows the
-//     throttle ring (above), Engine off brings the sheet ring back; Pro on opens the Pro panel: Reef A · 0 · 1 · 2 row: 1, Sheets Split (the jib's
-//     inner ring, a drag on it trims the jib), Crew on, a drag on Traveller moves it; a tap outside closes both
+//     throttle ring (above), Engine off brings the sheet ring back; Crew off and on; no Pro row or panel (a phone has no Pro); a tap
+//     outside closes it
 //   - the camera: a one-finger drag on the water turns the view and never the rudder; the Recentre chip shows; FLAT.returnS after the
 //     finger lifts the view eases back behind the boat; a tap on a button never moves the camera
-//   - layouts (bounding shapes, ui/flat.js overlaps): Sail, Sail with Pro and the motor, Regatta's pre-start, racing and its results
-//     card, Cruise, and Cruise with the Conditions sheet open (the sheet over the controls): nothing over anything else, the top bar too
+//   - layouts (bounding shapes, ui/flat.js overlaps): Sail, the drawer open, Sail and the motor; on a tablet's phone-sized frame Regatta's
+//     pre-start, racing and its results card, Cruise, and Cruise with the Conditions sheet open (the sheet over the controls): nothing over anything else, the top bar too
 // Every page runs on the test clock (lib/harness.mjs): a wait is test time, so a loaded machine is slower, never different.
 // Run by `npm run test:pages:v2 -- phoneButtons`, or node v2/tests/pages/phoneButtons.page.mjs --base http://127.0.0.1:<port>
 import { overlaps } from '../../ui/flat.js';
@@ -61,7 +61,7 @@ async function screenShapes(page) {
     const fl = window.__velia.m4.ui.flat, L = fl.layout, S = {}, el = fl.el;
     const vis = (n) => { if (!n || n.hidden) return null; const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.05) return null; const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1 ? { kind: 'rect', x: r.x, y: r.y, w: r.width, h: r.height } : null; };
     for (const [k, s] of Object.entries(L.shapes)) {
-      const n = { auto: '.auto', take: '.take', tack: '.tack', steer: '.side.l', sheet: '.side.r', more: '.more', 'dial-chart': '.dl[data-k=chart]', 'dial-wind': '.dl[data-k=wind]', jib: '.side.r' }[k];
+      const n = { auto: '.auto', take: '.take', tack: '.tack', steer: '.side.l', sheet: '.side.r', more: '.more', 'dial-chart': '.dl[data-k=chart]', 'dial-wind': '.dl[data-k=wind]' }[k];
       if (n && vis(el.querySelector(n))) S[k] = s;
     }
     for (const [k, q] of [['readout', '.ro'], ['helper', '.help'], ['recentre', '.rc']]) { const r = vis(el.querySelector(q)); if (r) S[k] = r; }
@@ -179,34 +179,22 @@ try {
     const eo = await page.evaluate(() => { const el = window.__velia.m4.ui.flat.el; return { eng: window.__velia.boat.sim.phys.engine.on, motor: el.querySelector('.side.r').classList.contains('motor'), tack: getComputedStyle(el.querySelector('.tack')).pointerEvents !== 'none' }; });
     check(!eo.eng && !eo.motor && eo.tack, `${name}: Engine off: the sheet ring and Tack back (${JSON.stringify(eo)})`);
     await page.evaluate(() => window.__velia.boat.sim.sea.actions.engine());   // the motor on again for the layout below
-    // Pro
+    // Crew (the drawer's last row; no Pro on a phone): off hands the sheets to the player, on gives them back to the crew
     await tap([L.more.x, L.more.y]);
-    await tap((await rowBtn('pro', 1)).slice(0, 2)); await wait(300);
-    const proShown = await page.evaluate(() => !window.__velia.m4.ui.flat.el.querySelector('.sheet.pro').hidden);
-    check(proShown && await page.evaluate(() => window.__velia.m4.ui.pro), `${name}: Pro on opens the Pro panel`);
-    await layoutCheck(t, 'Pro open', { allow: [['topbar', 'race-chip']] });
-    await tap((await rowBtn('reef', 2)).slice(0, 2)); await tap((await rowBtn('sheets', 1)).slice(0, 2)); await tap((await rowBtn('crew', 1)).slice(0, 2));
-    const pr = await page.evaluate(() => { const B = window.__velia.boat.sim; return { reef: B.reefSel, ctlReef: B.ctl.reef, auto: B.ctl.autoReef, split: window.__velia.m4.ui.flat.split, crew: B.assists.crewTrim, trav: B.ctl.traveller }; });
-    check(pr.reef === 1 && pr.ctlReef === 1 && pr.auto === false && pr.split && pr.crew, `${name}: Reef 1, Sheets Split, Crew on (${JSON.stringify(pr)})`);
-    const tr = await page.evaluate(() => { const r = window.__velia.m4.ui.flat.el.querySelector('.row[data-sl=traveller] .sl').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
-    up = await drag(line(tr[0] + tr[2] * 0.5, tr[1] + tr[3] / 2, tr[0] + tr[2] * 0.95, tr[1] + tr[3] / 2)); await up();
-    const trav = await page.evaluate(() => window.__velia.boat.sim.ctl.traveller);
-    check(trav > (pr.trav ?? 0) + 0.3, `${name}: a drag on Traveller moves it (${pr.trav?.toFixed?.(2)} → ${trav.toFixed(2)})`);
+    const pro = await page.evaluate(() => ({ row: !!window.__velia.m4.ui.flat.el.querySelector('.row[data-row=pro], .sheet.pro'), on: !!window.__velia.m4.ui.pro }));
+    check(!pro.row && !pro.on, `${name}: no Pro row or panel, Pro off (${JSON.stringify(pro)})`);
+    await tap((await rowBtn('crew', 0)).slice(0, 2)); const cr0 = await page.evaluate(() => window.__velia.boat.sim.assists.crewTrim);
+    await tap((await rowBtn('crew', 1)).slice(0, 2)); const cr1 = await page.evaluate(() => window.__velia.boat.sim.assists.crewTrim);
+    check(cr0 === false && cr1 === true, `${name}: Crew off and on (${cr0}, ${cr1})`);
+    await layoutCheck(t, 'the drawer open', { allow: [['topbar', 'race-chip']] });
     await tap([L.w / 2, L.h - 12]);
-    const motorTo = async (want) => { await page.evaluate((w) => { const B = window.__velia.boat.sim; if (!!B.phys.engine.on !== w) B.sea.actions.engine(); }, want); await h.maybe(until((w) => window.__velia.m4.ui.flat.motor === w, want, { what: `${name}: the motor ${want ? 'on' : 'off'}`, within: 8 }), `${name}: the motor`); await wait(400); };
-    await motorTo(false);   // the motor off: the sheet rings
-    const L2 = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
-    const jr = await page.evaluate((p) => { const n = window.__velia.m4.ui.flat.el.querySelector('.ring.jibring'); return !!n && getComputedStyle(n).display !== 'none' && document.elementFromPoint(p[0], p[1]) === n; }, ptAt(L2.pr, 30, L2.jib.r));
-    const j0 = await page.evaluate(() => window.__velia.boat.sim.ctl.jibTrim ?? 0);
-    up = await drag(Array.from({ length: 9 }, (_, i) => ptAt(L2.pr, 45 - 4 * i, L2.jib.r))); await up();
-    const j1 = await page.evaluate(() => window.__velia.boat.sim.ctl.jibTrim ?? 0);
-    check(jr && L2.jib && j1 < j0 - 0.02, `${name}: Split: the inner jib ring (reached ${jr}); a drag down it pulls the jib in (jibTrim ${j0.toFixed(3)} → ${j1.toFixed(3)})`);
-    await motorTo(true);
-    await layoutCheck(t, 'Sail, Split and the motor');
-    await motorTo(false);
-    await layoutCheck(t, 'Sail, Split');
+    await layoutCheck(t, 'Sail and the motor');
+    await page.evaluate(() => window.__velia.boat.sim.sea.actions.engine());   // the motor off
+    await h.maybe(until(() => window.__velia.m4.ui.flat.motor === false, null, { what: `${name}: the motor off`, within: 8 }), `${name}: the motor off`);
+    await layoutCheck(t, 'Sail');
     // the camera: a drag on the water looks round and never steers; the chip; the ease back
-    await page.evaluate(() => window.__velia.boat.sim.setPilot(true));
+    await page.evaluate(() => window.__velia.boat.sim.setPilot(false));
+    await wait(6000);   // no pilot: the rudder settles and holds unless a hand steers (the pilot would correct during the drag)
     const w0 = await F();
     up = await drag(line(L.w * 0.45, L.h * 0.45, L.w * 0.45 + 160, L.h * 0.45 + 10, 16), 300); const w1 = await F(); await up();
     const dy = Math.abs(Math.atan2(Math.sin(w1.yaw - w0.yaw), Math.cos(w1.yaw - w0.yaw))) / DEG;
@@ -237,9 +225,10 @@ try {
     await t.ctx.close();
   }
 
-  // Regatta and Cruise layouts at both phone heights (the owner's worry: the dials over the race's plates)
+  // Regatta and Cruise layouts at both phone heights (the owner's worry: the dials over the race's plates): a phone plays Sail alone,
+  // so a tablet's phone-sized frame (a narrow split view: the flat controls, every mode) carries them
   for (const mode of MODES.slice(0, 2)) {
-    const t = await open(mode, 'mode=regatta&hour=13&seed=1&course=short&autoplay=1&speed=6');
+    const t = await open(mode, 'mode=regatta&hour=13&seed=1&course=short&autoplay=1&speed=6&profile=form:tablet');
     await layoutCheck(t, 'Regatta pre-start');
     const pre = await t.page.evaluate(() => ({ clk: window.__velia.m4.ui.flat.el.querySelector('.clk').textContent, ro: window.__velia.m4.ui.flat.el.querySelector('.ro').textContent }));
     check(/\d:\d\d/.test(pre.clk) && pre.ro.length > 0, `${t.name}: the race clock in the wind dial (${pre.clk}), the line in the readout ("${pre.ro}")`);
@@ -260,7 +249,7 @@ try {
     await layoutCheck(t, 'Regatta results');
     check(t.errors.length === 0, `${t.name}: Regatta, no page error (${t.errors.join('; ')})`);
     await t.ctx.close();
-    const c = await open(mode, 'mode=cruise&hour=13&seed=1');
+    const c = await open(mode, 'mode=cruise&hour=13&seed=1&profile=form:tablet');
     await c.wait(2000);
     const cv = await c.page.evaluate(() => { const el = window.__velia.m4.ui.flat.el, v = (q) => { const n = el.querySelector(q); return !!n && !n.hidden && getComputedStyle(n).display !== 'none'; }; return { take: v('.take'), auto: v('.auto'), tack: v('.tack'), arcs: v('.side.l') || v('.side.r') }; });
     check(cv.take && !cv.auto && !cv.tack && !cv.arcs, `${c.name}: Cruise: "Take the helm" in the left corner, nothing else (${JSON.stringify(cv)})`);

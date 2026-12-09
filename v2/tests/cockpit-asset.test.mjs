@@ -11,23 +11,23 @@ import { parseCockpit, composeNodes, setRotation, quatFromEulerXYZ } from '../re
 
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'cockpit');
 // the bake's count (cockpit3d.js count(), every mesh under the root) of v1's cockpit with v2's seams (owner 2026-11-16: the engine key
-// outboard, no TACK on the cap): 56,633 on a desktop at 1280 x 720 (v1's own 58,627 − TACK); the phone's read at its bake
-const V1_TRIS = { desktop: 58261, phone: 58193 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17; SAILS in the key's recess, a MOOR toggle, the engine's start / stop on the lever, 2026-11-28)
+// outboard, no TACK on the cap): 56,633 on a desktop at 1280 x 720 (v1's own 58,627 − TACK)
+const V1_TRIS = { desktop: 58261 };   // the cockpit as baked (rotary REEF, no engine dial; the switch panel off VHF and the dials 17 % larger, 2026-11-17; SAILS in the key's recess, a MOOR toggle, the engine's start / stop on the lever, 2026-11-28)
 const ANCHORS = ['hub', 'wheelTop', 'capMid', 'guardTop', 't:sails', 't:moor', 't:anchor', 't:reef', 'key', 'lever', 'knob', 'tack', 'moor', 'binos', 'vhf',
   ...['chart', 'wind'].flatMap((s) => [`i:${s}`, `i:${s}:t`, `i:${s}:b`, `i:${s}:l`, `i:${s}:r`]),
   ...['traveller', 'jibLead', 'vang', 'backstay'].flatMap((id) => [`p:${id}:a`, `p:${id}:b`]), 'p:btn:pro', 'p:g0', 'p:r0', 'p:r1'];
 
 const load = async (kind) => parseCockpit(readFileSync(resolve(DIR, `${kind}.ckb.gz`)));
 
-// the bakes stay light (phones load phone.ckb): gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,894,
-// phone 1,166,192, wide 1,241,364 B; before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366, 1,127,784,
-// 1,206,502 B); a new texture on the cockpit shows here first
-const GZ_MAX = { desktop: 1250000, phone: 1170000, wide: 1248000 };
+// the bakes stay light: gzipped bytes, each about 0.5 % over its size with the MOOR toggle (desktop 1,244,894, wide 1,241,364 B;
+// before MOOR's placard, a day and a night texture of about 16 KB gzipped, 1,208,366 and 1,206,502 B); a new texture on the cockpit
+// shows here first
+const GZ_MAX = { desktop: 1250000, wide: 1248000 };
 test('the bakes stay light: each gzipped asset under its byte budget', () => {
   for (const [kind, max] of Object.entries(GZ_MAX)) { const n = readFileSync(resolve(DIR, `${kind}.ckb.gz`)).length; assert.ok(n <= max, `${kind}.ckb.gz ${n} B > ${max} B`); }
 });
 
-for (const kind of ['desktop', 'phone']) {
+for (const kind of ['desktop']) {
   test(`${kind}: the container, the buffers and the counts`, async () => {
     const raw = gunzipSync(readFileSync(resolve(DIR, `${kind}.ckb.gz`)));
     assert.equal(raw.subarray(0, 4).toString('latin1'), 'CKB1');
@@ -35,7 +35,7 @@ for (const kind of ['desktop', 'phone']) {
     assert.deepEqual(a.json, b.json);
     const { json, indices, streams, atlasPng } = a;
     assert.equal(json.kind, kind);
-    assert.equal(json.pageKind, kind === 'phone' ? 'phone-land' : 'desktop');
+    assert.equal(json.pageKind, 'desktop');
     assert.equal(indices.length % 3, 0);
     const n = json.layout.vertexCount;
     assert.equal(streams.position.length, 3 * n); assert.equal(streams.normal.length, 4 * n); assert.equal(streams.uv.length, 2 * n); assert.equal(streams.sh.length, 3 * n);
@@ -129,7 +129,7 @@ test('setRotation rebuilds q from r (Euler XYZ)', async () => {
 test('#46: the wide bake: a desktop wider than 2.05:1 loads it; its shell is v1\'s at 1920 × 720 (hw 4.95), the instruments further out', async () => {
   const { cockpitBake, WIDE_AT } = await import('../render/cockpit.js');
   assert.equal(cockpitBake({ w: 1280, h: 720 }), 'desktop'); assert.equal(cockpitBake({ w: 2560, h: 1080 }), 'wide'); assert.equal(cockpitBake({ w: 3840, h: 1080 }), 'wide');
-  assert.equal(cockpitBake({ phone: true, w: 3000, h: 1000 }), 'phone'); assert.ok(WIDE_AT > 16 / 9);
+  assert.ok(WIDE_AT > 16 / 9);
   const [d, w] = [await load('desktop'), await load('wide')];
   assert.equal(w.json.kind, 'wide'); assert.deepEqual(w.json.viewport, [1920, 720]);
   assert.ok(Math.abs(w.json.hw - 4.95) < 1e-6 && Math.abs(d.json.hw - 3.3) < 1e-6, `hw ${d.json.hw} → ${w.json.hw}`);

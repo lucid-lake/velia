@@ -197,7 +197,7 @@ html.lk-puck-chart:not(.lk-calm-depth) button.lk-puck.chart,html.lk-puck-wind bu
 `;
 const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h9"/></svg>';
 
-// quiet(): true while the one-time line would be stale (v2's upright-phone one-thumb controls never fade, so there is no helm to show)
+// quiet(): true while the one-time line would be stale (v2's phone flat controls never fade, so there is no helm to show)
 export function createCalmHud({ services, settings = null, getOptions = () => services.get('modeOptions') ?? {}, flags = FLAGS, doc = document, storage = globalThis.localStorage ?? null, quiet = () => false, foldKey = true } = {}) {   // foldKey false (v2): H is not the fold's (it is v2's keys panel); the fold tabs fold
   ensureTokens();
   const H = doc.documentElement;

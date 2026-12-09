@@ -66,10 +66,8 @@ export const NOTES = {
   engineOffFast:   { text: 'Engine off — she’s made fast', speak: 'Engine off. She’s made fast.' },
   motorKeys: { text: '+ for more power, − to slow — she holds the setting', speak: 'Plus for more power. Minus to slow. She holds the setting.',
     touch: 'Push the throttle for more power — she holds the setting', touchSpeak: 'Push the throttle for more power. She holds the setting.',
-    thumb: 'Slide the rail up for more power — she holds the setting', thumbSpeak: 'Slide the rail up for more power. She holds the setting.',
-    flat: 'Drag the throttle ring up for more power — she holds the setting', flatSpeak: 'Drag the throttle ring up for more power. She holds the setting.' },   // flat: v2's phone flat controls (v2/ui/flat.js)   // thumb: v2's one-thumb controls (v2/ui/thumb.js: the ▲ N ▼ rail)   // a finger has no keys (fix/first-load)
+    flat: 'Drag the throttle ring up for more power — she holds the setting', flatSpeak: 'Drag the throttle ring up for more power. She holds the setting.' },   // flat: v2's phone flat controls (v2/ui/flat.js)   // a finger has no keys (fix/first-load)
   sailsDown: { text: 'Sails down? Press Y', speak: 'Sails down? Press Y.', touch: 'Sails down? Tap Sails', touchSpeak: 'Sails down? Tap Sails.',
-    thumb: 'Sails down? Tap ⋯, then Sails: Down', thumbSpeak: 'Sails down? Tap the three dots, then Sails, Down.',
     flat: 'Sails down? Tap ⋯, then Sails: Down', flatSpeak: 'Sails down? Tap the three dots, then Sails, Down.' },
   ballNear: { text: 'There’s a mooring ball — pick it up?', speak: 'There’s a mooring ball. Pick it up?' },
   // the bottom (feat/grounding): R. warns of shoaling and rocks, says why when the assist takes the helm, and talks the boat off

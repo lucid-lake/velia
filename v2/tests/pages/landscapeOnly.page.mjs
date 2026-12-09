@@ -8,9 +8,8 @@
 //                - a double-tap on the water lights the beacon on the bearing of the water under the finger
 //                - on the live map (the menu's map, Phase 2b; a page with its card), the water's card under the finger: Plan route sets
 //                  the destination there (the route cards since 2026-12-01)
-//                - a sweep on the flat steer arc turns the rudder the same way on both phones; one finger on the water never steers
+//                - a sweep on the flat steer arc turns the rudder the same way on both phones
 //   first paint the turn and the stylesheet flips are in place before any module runs (ui/landscape.js earlyTurn, inline)
-//   ?portrait=1  the upright layouts for one release: no turn, the page's frame 390 × 844
 // Run by `npm run test:pages:v2 -- landscapeOnly`, or node v2/tests/pages/landscapeOnly.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { enterFromCard, openMap, closeMap, waterAct } from './liveMap.mjs';
@@ -89,11 +88,6 @@ try {
     check(Math.abs(dYaw) > 0.05, `${name}: a two-finger drag across the water turns the camera (${dYaw.toFixed(3)} rad)`);
     seen[`${name}:look`] = Math.sign(dYaw);
 
-    // one finger on the water looks round and never steers (the flat controls steer), on either half
-    const steerOf = async (x) => { const up = await touchPath(o, line(x, 390 * 0.3, x + 120, 390 * 0.3, 10), 300); const v = await page.evaluate(() => window.__velia.hands.now.steer); await up(); await page.waitForTimeout(300); return v; };
-    const sl = await steerOf(844 * 0.15), sr = await steerOf(844 * 0.62);
-    check(Math.abs(sl) < 0.01 && Math.abs(sr) < 0.01, `${name}: one finger on the water never steers, on either half (${sl.toFixed(3)}, ${sr.toFixed(3)})`);
-
     // a double-tap on the water: the beacon on the bearing of the water under the finger (off the centre line, so a wrong frame
     // would pick another bearing). The rows below the horizon first: the Boat view's frame (8fc209dc, 2026-11-18: the low orbit) put
     // the horizon at about 52 % of the height, so the old rows (32-40 %) are now the shore and the sky; any row that is water still counts
@@ -163,15 +157,6 @@ try {
   }
   check(seen['upright:look'] === seen['sideways:look'], `the same drag turns the camera the same way on both phones (${seen['upright:look']}, ${seen['sideways:look']})`);
   check(seen['upright:wheel'] === seen['sideways:wheel'], `the same sweep turns the rudder the same way on both phones (${seen['upright:wheel']}, ${seen['sideways:wheel']})`);
-
-  // ?portrait=1: the upright layouts, unturned
-  {
-    const o = await open(PROFILES[0][1], '&portrait=1');
-    const s = await o.page.evaluate(() => ({ rot: document.documentElement.classList.contains('lk-rot'), iw: innerWidth, ih: innerHeight, port: /\bportrait\b/.test(document.documentElement.dataset.screen ?? ''), form: window.__velia.m4.ui.station?.form }));
-    check(!s.rot && s.iw === 390 && s.ih === 844 && s.port && s.form !== 'cockpit', `?portrait=1: the upright layouts, no turn (${JSON.stringify(s)})`);
-    check(o.errors.length === 0, `?portrait=1: no page errors (${o.errors.join(' | ')})`);
-    await o.ctx.close();
-  }
 } finally {
   await browser.close();
 }

@@ -2,7 +2,7 @@
 // verbs; the keys and a phone's hands sum and clamp; the helm strip, the orbit and the zoom are pure maps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEYS, CODES, keysToAxes, sumHands, helmFromDrag, orbitFromDrag, zoomFromWheel, isPortrait } from '../sim/controls.js';
+import { KEYS, CODES, keysToAxes, orbitFromDrag, zoomFromWheel, isPortrait } from '../sim/controls.js';
 import { KEYMAP } from '../../src/sail/keys.js';
 
 const actionsOf = (code) => KEYMAP.filter((k) => k.code === code).map((k) => k.action);
@@ -24,10 +24,7 @@ test('keys → axes: A/← port, D/→ starboard, W/↑ in, S/↓ ease; both sid
   assert.deepEqual(keysToAxes(new Set(['KeyQ', 'Space'])), { steer: 0, pull: 0 }, 'other keys do nothing here');
 });
 
-test('the hands sum and clamp; the helm strip is linear to its full width; the orbit and zoom maps', () => {
-  assert.deepEqual(sumHands({ steer: 1, pull: 0 }, { steer: 0.5, pull: -1 }), { steer: 1, pull: -1 });
-  assert.deepEqual(sumHands({ steer: -0.3 }, null, { pull: 0.4 }), { steer: -0.3, pull: 0.4 });
-  assert.equal(helmFromDrag(0, 100), 0); assert.equal(helmFromDrag(50, 100), 0.5); assert.equal(helmFromDrag(-300, 100), -1);
+test('the orbit and zoom maps', () => {
   const [ox, oy] = orbitFromDrag(100, -50);
   assert.ok(ox > 0 && oy < 0 && Math.abs(ox) < 1 && Math.abs(oy) < 1, 'a drag right orbits right, up looks up, in radians');
   assert.ok(zoomFromWheel(100) > 1 && zoomFromWheel(-100) < 1 && Math.abs(zoomFromWheel(100) * zoomFromWheel(-100) - 1) < 1e-9, 'the wheel zooms both ways symmetrically');

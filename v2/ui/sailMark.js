@@ -2,9 +2,8 @@
 // (src/modes/chill/markTap.js DoubleTap: two taps within 350 ms and 24 px, no drag between); the mark lights the beacon
 // (render/waymark.js) and the page turns NAV on for it (onSet; ui/autopilot.js navForPoint), so she heads there at once; a hand on
 // the helm takes her back. A double-tap near the mark clears it; a new one moves it; the beacon's arrival clears it (main.js).
-// It keeps clear of Sail's other gestures: a drag (the look) or a second finger (the camera's pinch) cancels the pair; a tap on an
-// upright phone's lower band (the helm strip and the one-thumb steer zone) never counts; a mouse counts only its main button; the
-// listener is on the canvas only (the bar, the cockpit's DOM and the chart take their own taps).
+// It keeps clear of Sail's other gestures: a drag (the look) or a second finger (the camera's pinch) cancels the pair; a mouse
+// counts only its main button; the listener is on the canvas only (the bar, the cockpit's DOM and the chart take their own taps).
 //   const M = createSailMark({ waterAt, depthAt, boat, active, say, now });
 //   M.down(e) / M.move(e) / M.up(e)   the canvas's pointer events ({ pointerId, pointerType, clientX, clientY, button, timeStamp })
 //   M.mark → { x, z } | null;  M.set(x, z) / M.clear();  M.place({ x, z }) → the same checks for a world point (the chart's tap past
@@ -23,7 +22,6 @@ export const SAIL_MARK = Object.freeze({
   maxM: 9000,       // m: further than this is the far shore's haze, not a mark
   minDepthM: 2,     // m: the water must be at least this deep (dry land and the shallows get a line)
   clearM: 90,       // m: a double-tap this close to the mark clears it (Cruise's 90 m)
-  lowBand: 0.36,    // an upright phone's lower share of the screen: the helm strip and the steer zone (never a mark)
 });
 
 // What the mark says: NAV on (it turns itself on for a new mark in Sail) "Mark set. NAV is sailing there."; NAV off (it could not
@@ -37,7 +35,7 @@ export function markLine(was = false, { on = false, touch = false, later = false
 
 // nav(): { on, touch } the pilot's state and the hand now (markLine); onSet(navOn): a mark was set or moved: the page turns NAV on for it
 // in Sail (→ true: the line says NAV is sailing there), else pulses NAV once when it is off
-export function createSailMark({ waterAt, depthAt, boat = () => null, active = () => true, say = () => {}, viewport = () => ({ w: globalThis.innerWidth ?? 1280, h: globalThis.innerHeight ?? 720 }), nav = () => ({}), onSet = () => {}, opts = {} } = {}) {
+export function createSailMark({ waterAt, depthAt, boat = () => null, active = () => true, say = () => {}, nav = () => ({}), onSet = () => {}, opts = {} } = {}) {
   const K = { ...SAIL_MARK, ...opts };
   const dbl = new DoubleTap();
   const presses = new Map();
@@ -58,8 +56,6 @@ export function createSailMark({ waterAt, depthAt, boat = () => null, active = (
       if (!p || !active()) return null;
       if (p.moved) { dbl.reset(); return null; }
       if (p.type === 'mouse' && p.button !== 0) return null;
-      const vp = viewport();
-      if (p.type === 'touch' && vp.h > vp.w && e.clientY > vp.h * (1 - K.lowBand)) { dbl.reset(); return null; }   // the helm's band
       if (!dbl.tap({ x: e.clientX, y: e.clientY, t: e.timeStamp ?? 0 })) return null;
       return api.at(e.clientX, e.clientY);
     },

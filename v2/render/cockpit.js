@@ -11,8 +11,7 @@
 // past 0.505 m), so the terrain, the water and the sky behind it fail the depth test and are never shaded; its glass, dome,
 // words and soft shadows go last in the same pass (blended). Four pipelines, declared with the rest before the first frame.
 //   const ck = createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, errors })
-//   ck.ready (the asset in), ck.rig, ck.fill({ w, h, sun, heading, exposure }), ck.drawOpaque(pass, c), ck.drawBlend(pass, c)
-import { feature } from '../../src/core/features.js';
+//   ck.ready (the asset in), ck.rig, ck.fill({ exposure }), ck.drawOpaque(pass, c), ck.drawBlend(pass, c)
 import { BOAT_HEAD, SHADOW_U_FLOATS, MODEL_BYTES } from './boat.js';
 import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
@@ -218,7 +217,7 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
 // (tools/v2-cockpit-bake.mjs, 1920 × 720: hw 4.95). Its ends leave the frame up to 8:3 (a 32:9 screen still sees them) and the
 // instruments in them stay whole on screen from about 2:1 (at 1.9:1 the dials touch the edges). Picked at load (a window dragged across the line keeps its bake).
 export const WIDE_AT = 2.05;
-export const cockpitBake = ({ phone = false, w = 16, h = 9 } = {}) => (phone ? 'phone' : w / Math.max(1, h) > WIDE_AT ? 'wide' : 'desktop');
+export const cockpitBake = ({ w = 16, h = 9 } = {}) => (w / Math.max(1, h) > WIDE_AT ? 'wide' : 'desktop');
 // the peek: what the binoculars' eyepieces show (owner, 2026-11-27: "make the lens face user so we can see through view from it and
 // get a peek"): the frame's centre, a field PEEK.zoom times narrower than the screen's width (a 3.5 x pair's view against the
 // helm's whole frame), centred at the boat ahead (cy of the height), filtered down into a PEEK.px square by its own small pass after
@@ -237,7 +236,7 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f }
   return vec4f(c.rgb * 0.25, 1.0);
 }`;
 
-export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, errors = [], phone = null, defer = false }) {   // defer: the asset's fetch waits for load() (perf/v2-phone-load: main.js asks after the terrain's first stage)
+export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, errors = [], defer = false }) {   // defer: the asset's fetch waits for load() (perf/v2-phone-load: main.js asks after the terrain's first stage)
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, FR = GPUShaderStage.FRAGMENT;
   const mbgl = device.createBindGroupLayout({ label: 'ck-model', entries: [
     { binding: 0, visibility: VF, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: MODEL_BYTES } },
@@ -271,9 +270,8 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   P('ck-blend-po', { write: false, blended: true, bias: true });
 
   const fl = parseV2Flags(globalThis.location?.search ?? ''), trim = fl.dials !== 'cockpit' && fl.dials !== 'top';   // the trimmed coaming is the default (render/cockpit/trim.js)
-  const isPhone = phone ?? feature('cockpitModel').tier === 'phone';   // src/core/features.js: a phone-sized frame of a phone or tablet
-  const bake = cockpitBake({ phone: isPhone, w: globalThis.innerWidth ?? 16, h: globalThis.innerHeight ?? 9 });
-  const url = bake === 'phone' ? new URL('../assets/cockpit/phone.ckb.gz', import.meta.url) : bake === 'wide' ? new URL('../assets/cockpit/wide.ckb.gz', import.meta.url) : new URL('../assets/cockpit/desktop.ckb.gz', import.meta.url);   // three literals: a build emits each
+  const bake = cockpitBake({ w: globalThis.innerWidth ?? 16, h: globalThis.innerHeight ?? 9 });
+  const url = bake === 'wide' ? new URL('../assets/cockpit/wide.ckb.gz', import.meta.url) : new URL('../assets/cockpit/desktop.ckb.gz', import.meta.url);   // two literals: a build emits each
   let gpu = null, rig = null, faces = null, faceDirty = { chart: true, wind: true }, opacity = 1, shown = true, maxDraws = 0;
   const stats = { draws: 0, tris: 0, bytes: 0, loadMs: null, uploads: 0, bake };
   let t0 = performance.now(), kick = null;
@@ -283,12 +281,10 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const r = await fetch(url); if (!r.ok) throw new Error(`cockpit asset ${r.status}`);
     const bytes = new Uint8Array(await r.arrayBuffer()); stats.bytes = bytes.byteLength;
     const a = await parseCockpit(bytes);
-    if (bake !== 'phone') {
-      // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
-      dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
-      stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
-      if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
-    }
+    // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
+    dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
+    stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
+    if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
     stats.loadMs = performance.now() - t0;
@@ -324,13 +320,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const cbg = device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: cbuf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView() }, { binding: 3, resource: samp },
       { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }, { binding: 6, resource: peekView }] });
     const off = Object.fromEntries(json.layout.streams.map((s) => [s.name, s]));
-    // an upright phone's slots (the wheel, the jib's and the main's winch): each its own camera uniform and bind group
-    const slotGpu = ['wheel', 'jib', 'main'].map((key) => { const buf = device.createBuffer({ label: `ck-slot-${key}`, size: 112, usage: U.UNIFORM | U.COPY_DST });
-      return { key, buf, bg: device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView() }, { binding: 3, resource: samp },
-        { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }, { binding: 6, resource: peekView }] }), u: new Float32Array(28), vp: null }; });
-    // each node's item ancestor (the slots draw only their item's meshes)
-    const under = (root) => { const m = new Uint8Array(json.nodes.length); for (let i = 0; i < m.length; i++) { for (let k = i; k >= 0; k = json.nodes[k].parent) if (k === root) { m[i] = 1; break; } } return m; };
-    gpu = { slotGpu, under, vb, ib, mbuf, cbuf, matBuf, mbg, cbg, faceTex, off, models: new Float32Array(STRIDE / 4 * nM), mats: new Float32Array(4 * MAT_VEC4 * json.materials.length), cu: new Float32Array(28) };
+    gpu = { vb, ib, mbuf, cbuf, matBuf, mbg, cbg, faceTex, off, models: new Float32Array(STRIDE / 4 * nM), mats: new Float32Array(4 * MAT_VEC4 * json.materials.length), cu: new Float32Array(28) };
     // the face materials and the kinds
     const R = json.roles;
     gpu.kind = json.materials.map((m) => kindOf(m));
@@ -400,7 +390,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     },
     faceDrawn(side) { faceDirty[side] = true; },
     // the frame's uniforms and whatever the rig changed (one writeBuffer each, only on a change)
-    fill({ w, h, sun, heading = 0, exposure = 1 }) {
+    fill({ exposure = 1 }) {
       if (!rig || !rig.view) return;
       const matsMoved = rig.dirty.mats;   // a switched material (a toggle's lamp) is the mesh's index in the models buffer: writeMats clears the flag
       if (matsMoved) writeMats();
@@ -415,49 +405,13 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       C[20] = exposure; C[21] = 0; C[22] = 0; C[23] = 0;
       const b = json.soleAo?.box ?? [-4, 4, -2, 2]; C[24] = b[0]; C[25] = b[1]; C[26] = b[2]; C[27] = b[3];
       device.queue.writeBuffer(gpu.cbuf, 0, C);
-      slotFrame = { w, h, sx: w / Math.max(1, globalThis.innerWidth ?? w), heading, exposure };
-      fillSlots();
-      void sun;
     },
     get on() { return !!rig?.view && shown && opacity > 0.004; },
-    // an upright phone's slots (v1's grid form): list = [{ key, root, vp, camPos, yaw, rect (css px) }] or null; drawn while set,
-    // whatever the cockpit's own show (the station hides the cockpit in that form)
-    setSlots(list) { slots = list && list.length ? list : null; },
-    get slots() { return slots ? slots.map((S) => ({ key: S.key, rect: { ...S.rect } })) : null; },
-    drawOpaque(pass, c) { if (ck.on) draw(pass, c, opaqueList, false); if (slots && gpu) drawSlots(pass, c, false); },
-    drawBlend(pass, c) { if (ck.on) draw(pass, c, blendList, true); if (slots && gpu) drawSlots(pass, c, true); },
+    drawOpaque(pass, c) { if (ck.on) draw(pass, c, opaqueList, false); },
+    drawBlend(pass, c) { if (ck.on) draw(pass, c, blendList, true); },
   };
-  let slots = null, slotFrame = { w: 1, h: 1, sx: 1, heading: 0, exposure: 1 };
-  // the slots' uniforms (fill: after the frame's own): v1's slot camera, the light turned by the heading and the item's own turn
-  function fillSlots() {
-    if (!slots || !gpu) return;
-    const b = json.soleAo?.box ?? [-4, 4, -2, 2];
-    for (const S of slots) {
-      const G = gpu.slotGpu.find((g) => g.key === S.key); if (!G) continue;
-      const C = G.u;
-      C.set(S.vp, 0); C[16] = S.camPos[0]; C[17] = S.camPos[1]; C[18] = S.camPos[2]; C[19] = slotFrame.heading + S.yaw;
-      C[20] = slotFrame.exposure; C[21] = 0; C[22] = 0; C[23] = 0; C[24] = b[0]; C[25] = b[1]; C[26] = b[2]; C[27] = b[3];
-      device.queue.writeBuffer(G.buf, 0, C);
-      G.mask ??= gpu.under(S.root);
-    }
-  }
-  function drawSlots(pass, c, blended) {
-    const { w, h, sx } = slotFrame;
-    for (const S of slots) {
-      const G = gpu.slotGpu.find((g) => g.key === S.key); if (!G?.mask) continue;
-      const x0 = Math.max(0, Math.floor(S.rect.x * sx)), y0 = Math.max(0, Math.floor(S.rect.y * sx));
-      const x1 = Math.min(w, Math.ceil((S.rect.x + S.rect.w) * sx)), y1 = Math.min(h, Math.ceil((S.rect.y + S.rect.h) * sx));
-      if (x1 - x0 < 1 || y1 - y0 < 1) continue;
-      // the viewport is the slot's whole rect (the projection's aspect), clipped by the scissor where it leaves the target
-      const vx = S.rect.x * sx, vy = S.rect.y * sx, vw = S.rect.w * sx, vh = S.rect.h * sx;
-      if (vx < 0 || vy < 0 || vx + vw > w || vy + vh > h) continue;   // WebGPU wants the viewport inside the target
-      pass.setViewport(vx, vy, vw, vh, 0, 1); pass.setScissorRect(x0, y0, x1 - x0, y1 - y0);
-      draw(pass, c, blended ? blendList : opaqueList, blended, G);
-    }
-    pass.setViewport(0, 0, w, h, 0, 1); pass.setScissorRect(0, 0, w, h);
-  }
-  function draw(pass, c, list, blended, slot = null) {
-    pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(3, slot ? slot.bg : gpu.cbg);
+  function draw(pass, c, list, blended) {
+    pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(3, gpu.cbg);
     const o = gpu.off;
     pass.setVertexBuffer(0, gpu.vb, o.position.offset); pass.setVertexBuffer(1, gpu.vb, o.normal.offset);
     pass.setVertexBuffer(2, gpu.vb, o.uv.offset); pass.setVertexBuffer(3, gpu.vb, o.sh.offset);
@@ -466,7 +420,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     if (!blended) { pass.setPipeline(reg.get('ck-opaque')); cur = 'ck-opaque'; }
     for (const i of list) {
       const m = json.meshes[i];
-      if (!rig.visible[m.node] || (slot && !slot.mask[m.node])) continue;
+      if (!rig.visible[m.node]) continue;
       if (blended) {
         const mt = json.materials[rig.matOf[i]];
         const name = mt.polygonOffset ? 'ck-blend-po' : mt.depthWrite ? 'ck-blend-dw' : 'ck-blend';
