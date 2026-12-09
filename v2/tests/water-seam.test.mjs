@@ -1,8 +1,9 @@
-// The swell over a step in the bed (v2/sim/seaField.js swellDepth, gainsOver; render/water.js seaFeel draws the same). Sand Harbor's
-// bed drops 4 to 14 m within one 4 m texel along its survey's edge; read at one point, the swell's damping switched from 60 % to
-// 10 % across that line, a hard seam in the waves between the shallows and the deep. On the drawn level's own grids (the desktop
-// set the page loads for the start), across the whole coast of the region: the swell's gain moves by at most MAX_STEP a metre;
-// the chop keeps the point's depth (its waves are a few metres long); the swell still dies on the beach and stands over the deep.
+// The swell over the bed (v2/sim/seaField.js swellDepth, gainsOver; render/water.js seaFeel draws the same). The swell feels the
+// bed over a disc, so a step in the bed never draws a hard seam in the waves. Sand Harbor's bed has no step at its survey's edge
+// (tools/terrain/build_tahoe.py survey_wins; v2/tests/sandharbor-bed.test.mjs), so on the drawn level's own grids (the desktop
+// set the page loads for the start), across the whole coast of the region, the swell's gain moves by at most MAX_STEP a metre
+// read at one point or over the disc; the chop keeps the point's depth (its waves are a few metres long); the swell still dies
+// on the beach and stands over the deep; across a vertical wall the disc still eases the swell.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { regionDepth } from '../../tools/birthplace-check.mjs';
 import { regionLevels } from '../terrain/region.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
-const MAX_STEP = 0.08;   // the swell's gain a metre (one point's depth: 0.22 at the survey's edge)
+const MAX_STEP = 0.08;   // the swell's gain a metre
 const level = regionLevels(CURRENT_WATERS).find((l) => l.dir === 'sandharbor');
 const box = JSON.parse(readFileSync(new URL(`../../terrain/${level.dir}/${level.full}`, import.meta.url), 'utf8')).box;
 const D = await regionDepth(level);
@@ -36,12 +37,12 @@ function sweep(fn) {
   return worst;
 }
 
-test(`Sand Harbor's coast: the swell's gain moves at most ${MAX_STEP} a metre over the survey's edge (the point's depth moved it more)`, () => {
+test(`Sand Harbor's coast: the swell's gain moves at most ${MAX_STEP} a metre, at one point and over the disc`, () => {
   const g = [0, 0, 0, 0];
   const point = sweep((x, z, d) => smooth(DAMP.swell[0], DAMP.swell[1], d));
   const drawn = sweep((x, z) => field.gainsOver(depthAt, x, z, g)[0]);
   console.log(`# one point's depth: ${point.step.toFixed(3)} a metre at (${point.x}, ${point.z}), ${point.d} m; the bed it feels: ${drawn.step.toFixed(3)} at (${drawn.x}, ${drawn.z}), ${drawn.d} m`);
-  assert.ok(point.step > MAX_STEP, `the bed's step is still there to test (${point.step.toFixed(3)})`);
+  assert.ok(point.step <= MAX_STEP, `one point's depth moves the swell's gain ${point.step.toFixed(3)} in 1 m at (${point.x}, ${point.z}), ${point.d} m: a step in the bed`);
   assert.ok(drawn.step <= MAX_STEP, `the swell's gain jumps ${drawn.step.toFixed(3)} in 1 m at (${drawn.x}, ${drawn.z}), ${drawn.d} m of water`);
 });
 

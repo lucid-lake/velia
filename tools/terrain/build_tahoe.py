@@ -86,10 +86,11 @@ REGIONS = {
     # (texel edges) at 4 m: the two beaches, the spit, Divers Cove and the boulder coves south of it; the same rules
     # Its beaches shelve gently (the main beach is waist-deep 50 m out: the park's public photos), where the survey's 1998 multibeam
     # stops short of the shore: the gaps' shelf is 1:40 there, not the lake's 1:6, and the aerial's depth caps the fill (aerial_cap:
-    # the NAIP raw tile, tools/ground/fetch_naip.py --levels sandharbor)
+    # the NAIP raw tile, tools/ground/fetch_naip.py --levels sandharbor). Where the survey has soundings it wins; next to them the
+    # shallower fill takes the survey's depth and fades back to the aerial's over survey_wins m (no step at the survey's edge)
     'sandharbor': dict(name='sandharbor', step=4.0, x0=12998.0, z0=-28398.0, w=650, h=650, src='dem1m_sandharbor', smooth=1.6,
-                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf_run=40.0,
-                       aerial='.cache/naip/raw/naip_sandharbor_2.0m_763152_4341700.tif'),
+                       flat=0.15, dk=1, ck=2, phone=2, pdk=2, bed='seamless', bed_ease=200.0, shelf_run=40.0, survey_wins=60.0,
+                       aerial='.cache/naip/raw/naip_sandharbor_2.0m_763148_4341704.tif'),
     # zephyr: Zephyr Cove on the east shore (Nevada), world x 11,000 to 16,600, z -8,400 to -4,400 (the cove's beach and pier,
     # the resort under the pines, the forested ridge behind the cove that the start looks at, Zephyr Point and Marla Bay to the
     # south, the drop off the cove); 4 m, the same rules
@@ -233,6 +234,10 @@ REGION_EASE = 400.0
 KEEP0, KEEP1 = 8.0, 16.0   # m off the shore: the first build's bed up to KEEP0, the seamless one from KEEP1
 SEAM_SIGMA = 6.0       # m: the feather's Gaussian across the survey's coverage edge
 SEAM_BAND = 24.0       # m each side of the edge over which the feather eases out
+# survey_wins leaves a fill cell as it is when it is both shallower than SW_KEEP[0] m and nearer the shore than SW_SHORE[0] m (the
+# shallows by the boulders, the beaches), and moves it in full past SW_KEEP[1] m of water or SW_SHORE[1] m off the shore
+SW_KEEP = (2.0, 5.0)
+SW_SHORE = (30.0, 60.0)
 
 def band_noise(X, Z, salt):
     """a smooth world-anchored noise in [0, 1] (three skewed sines, wavelengths 80-260 m): deterministic, no seed"""
@@ -345,6 +350,17 @@ def seamless_bed(L, water, bs, keep_survey=False):
     if cap is not None:
         c_ = np.where(np.isfinite(cap), -cap, -60.0)
         gap = 0.5 * (gap + c_ + np.sqrt((gap - c_) ** 2 + SOFT_M ** 2))
+    # survey_wins (a region option, m): where the survey meets a gap whose fill (shelf, aerial) is shallower, the survey's depth is
+    # carried into the gap and fades over this length: the difference at the survey's cells, extended by a screened harmonic
+    # (decay length survey_wins, zero at the shore), is added to the fill. The fill's own shape (the aerial's sand flats, the
+    # shelf) is kept, only offset, so the join follows the bed's contours; the shallows far from the survey, and those by the
+    # shore (SW_KEEP, SW_SHORE), keep their depth
+    sw = L.get('survey_wins')
+    if sw:
+        r = laplace_fill(np.where(known, srv - gap, 0.0), known, water, 0.0, prior=np.zeros_like(gap), eps=(step / sw) ** 2)
+        ss = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+        t = np.maximum(ss(-gap, *SW_KEEP), ss(dLand, *SW_SHORE))
+        gap = np.where(known, gap, gap + np.minimum(np.nan_to_num(r, nan=0.0), 0.0) * t)
     S = np.where(known, srv, np.where(water, gap, SHORE_D))
     # a light mask-weighted Gaussian over the gap cells (GAP_SIGMA): the bend where the carried depth meets the shelf
     # turns over a few metres
