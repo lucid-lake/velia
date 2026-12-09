@@ -164,7 +164,8 @@ export function drawRose(svg, { fromDeg = null, kn = null } = {}) {
 // ---- the look: one set of rules for both surfaces (the in-game sheet sits in .lk-view, the plate in #lk-load: the :is() prefix gives the
 // rules an id's weight there, past the card's own "#lk-load svg" and button rules) ----
 const S = ':is(#lk-load,.lk-view) .cc';
-export const COND_CSS = `${S}{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);--amb:var(--cc-state,247 192 96);--on-amb:var(--cc-on-state,28 35 64);
+export const COND_CSS = `${S}{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);
+  --amb:var(--cc-state,247 192 96);--on-amb:var(--cc-on-state,28 35 64);
   --rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
   font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em}
 ${S} button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
