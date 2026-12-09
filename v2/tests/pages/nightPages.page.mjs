@@ -98,7 +98,8 @@ try {
     if (await page.$(sel)) {
       await (opt.hasTouch ? page.tap(sel) : page.click(sel)); await page.waitForTimeout(500);
       const o = await read('.lk-cond:not([hidden])', '.lk-cond:not([hidden]) h3');
-      check(o.theme === 'night' && isSand(rgb(o.bg)) && isNavy(rgb(o.ink)), `${vn}: the Conditions sheet: the chart's sand and navy ink at night, never the red (${o.theme}, ${o.bg}, ${o.ink})`);
+      check(o.theme === 'night' && isNavy(rgb(o.bg)) && isCream(rgb(o.ink)) && near(rgb(o.ink), [239, 230, 210], 6),
+        `${vn}: the Conditions sheet: navy with cream ink at night, never the red (${o.theme}, ${o.bg}, ${o.ink})`);
       await shot('conditions');
     } else check(false, `${vn}: the Conditions pill is on the bar`);
     check(errors.length === 0, `${vn}: no page errors (${errors.slice(0, 3).join(' | ')})`);

@@ -1,6 +1,6 @@
 // The conditions drawn the chart's way: one drawing for the two surfaces that set them, the in-game Conditions sheet (v2/ui/topBar.js)
-// and the home card's conditions plate (panelPlates.js). Sand paper, navy ink, hairlines, the layer icons' hand, amber only for what
-// is chosen. Three strips, sky → water:
+// and the home card's conditions plate (panelPlates.js). Two papers by token: sand with navy ink (the home plate),
+// navy with cream ink (the in-game sheet; --cc-ink, --cc-paper). Hairlines, the layer icons' hand, amber only for what is chosen. Three strips, sky → water:
 //   time      an engraved sun arc over a 0–24 h horizon: hour ticks, the figures 00 06 12 18 24, the sun now on its arc, and the four
 //             picks (Dawn · Midday · Golden · Night) as marks on the horizon at their hours, each a radio with its name in small caps
 //             under it; the in-game sheet adds the fireworks' starburst at the show's hour and the moon pair at the night end
@@ -163,7 +163,8 @@ export function drawRose(svg, { fromDeg = null, kn = null } = {}) {
 // ---- the look: one set of rules for both surfaces (the in-game sheet sits in .lk-view, the plate in #lk-load: the :is() prefix gives the
 // rules an id's weight there, past the card's own "#lk-load svg" and button rules) ----
 const S = ':is(#lk-load,.lk-view) .cc';
-export const COND_CSS = `${S}{--ink:28 35 64;--paper:228 218 198;--amb:247 192 96;--rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
+export const COND_CSS = `${S}{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);--amb:247 192 96;--on-amb:28 35 64;
+  --rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
   font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em}
 ${S} button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 ${S} button:focus-visible{outline:2px solid rgb(var(--ink));outline-offset:2px;border-radius:6px}
@@ -192,7 +193,7 @@ ${S} .mk{position:absolute;top:0;height:28px;display:flex;align-items:center;pad
 ${S} .mk:hover{color:rgb(var(--ink))}
 ${S} .mk[aria-checked=true]{color:rgb(var(--ink))}
 ${S} .mk[aria-checked=true]::before{content:'';flex:none;width:6px;height:6px;margin-right:5px;border-radius:50%;background:rgb(var(--amb));
-  box-shadow:0 0 0 1px rgb(var(--ink) / .55)}
+  box-shadow:0 0 0 1px rgb(var(--on-amb) / .55)}
 ${S} .fw{position:absolute;right:0;top:-2px;padding:2px 2px 4px;font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;
   color:rgb(var(--ink) / .8);white-space:nowrap}
 ${S} .fw:hover,${S} .fw.on{color:rgb(var(--ink))}
@@ -202,7 +203,8 @@ ${S} .rb{display:flex;align-items:center;justify-content:center;width:32px;heigh
 ${S} .rb svg{width:20px;height:20px}
 ${S} .moon .rb{width:28px;height:28px}${S} .moon .rb svg{width:18px;height:18px}
 ${S} button.rb:hover,${S} .wx:hover .rb{background:rgb(var(--ink) / .08)}
-${S} button.rb[role=radio][aria-checked=true],${S} .wx[aria-checked=true] .rb{background:rgb(var(--amb));box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
+${S} button.rb[role=radio][aria-checked=true],${S} .wx[aria-checked=true] .rb{background:rgb(var(--amb));color:rgb(var(--on-amb));
+  box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
 ${S} button.rb:focus-visible{border-radius:50%}
 ${S} .wxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 ${S} .wx{display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 0}
@@ -222,7 +224,7 @@ ${S} .lv .nm{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spaci
 ${S} .lv .rg{font:400 13px/1 var(--lk-ui);font-variant-numeric:tabular-nums;opacity:.9;white-space:nowrap}
 ${S} .lv:hover{color:rgb(var(--ink))}
 ${S} .lv[aria-checked=true]{color:rgb(var(--ink))}
-${S} .lv[aria-checked=true] .fb{background:rgb(var(--amb))}
+${S} .lv[aria-checked=true] .fb{background:rgb(var(--amb));color:rgb(var(--on-amb))}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) ${S} .mk{height:44px}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) ${S} .sky{height:124px}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) ${S} .sky.bare{height:110px}

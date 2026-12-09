@@ -97,7 +97,7 @@ const sheetRead = (page) => page.evaluate(() => {
   const r = s.getBoundingClientRect();
   return { sections: [...s.querySelectorAll('section')].map((x) => x.dataset.s), heads: [...s.querySelectorAll('h3 b')].map((b) => b.textContent.trim()),
     hours: [...s.querySelectorAll('[data-s=time] [aria-label="Time of day"] .mk')].map((b) => b.textContent.trim()), moon: [...s.querySelectorAll('[data-s=time] [aria-label=Moon] button')].map((b) => b.getAttribute('aria-label')), wx: [...s.querySelectorAll('[data-s=weather] .wx')].map((b) => b.textContent.trim()),
-    // the chart's look: sand paper, no text cut, no two choices on top of each other, every choice inside the sheet
+    // the chart's look: navy paper, no text cut, no two choices on top of each other, every choice inside the sheet
     bg: getComputedStyle(s).backgroundColor, cut: [...s.querySelectorAll('button, h3 > *, .nm, .rg')].filter((e) => e.checkVisibility() && (() => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return t.width > b.width + 1 || (getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1); })()).map((e) => e.textContent.trim()),
     hit: (() => { const bs = [...s.querySelectorAll('.mk, .lv, .wx, .fw, .moon .rb, .snd .rb')].filter((e) => e.checkVisibility()).map((e) => [e.textContent.trim() || e.getAttribute('aria-label'), e.getBoundingClientRect()]), out = [];
       for (let i = 0; i < bs.length; i++) { const a = bs[i][1]; if (a.left < r.left || a.right > r.right || a.bottom > r.bottom) out.push(`${bs[i][0]} outside`);
@@ -159,7 +159,7 @@ try {
       const r = await sheetRead(page);
       check(JSON.stringify(r.sections) === JSON.stringify(['time', 'weather', 'wind', 'sound']), `the sheet: Time · Weather · Wind · Sound (${r.sections.join(' · ')})`);
       check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm' && (!r.moon.length || r.moon.join('|') === "Tonight's moon|Full moon"), `the marks, the moon pair, the symbols: ${r.hours.join(' · ')} | ${r.moon.join(' · ')} | ${r.wx.join(' · ')}`);
-      check(r.bg === 'rgb(228, 218, 198)', `the sheet is the chart's sand paper (${r.bg})`);
+      check(r.bg === 'rgb(28, 35, 64)', `the sheet is navy, the top bar's colour (${r.bg})`);
       check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:[12]\d$/.test(r.heads[0]) && r.heads[1] === 'Clear' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
       check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume; no VHF switch (${r.snd.join(' · ')})`);
       check(r.fw === 'Fireworks 21:44', `the fireworks marker on the strip ("${r.fw}")`);

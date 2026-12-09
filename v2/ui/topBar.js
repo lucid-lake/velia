@@ -12,7 +12,7 @@
 // on B, Photo on the bar, VHF in the sheet's Sound row, Logbook on the Menu card).
 // The Conditions pill reads the world now, sky → water → ear ("18:50 ☁ · 16 kn S · ♪": the time, the weather beside it, the wind, the
 // note only while music plays; no caret: the whole pill is the button) and opens one sheet in the same order, drawn as the chart is
-// (sand paper, navy ink, hairlines; the drawings are ui/chart/condChart.js, shared with the home card's conditions plate):
+// (navy paper, cream ink, hairlines; the drawings are ui/chart/condChart.js, shared with the home card's conditions plate):
 // Time of day (the engraved sun arc: its four marks Dawn · Midday · Golden · Night, the fireworks' starburst at the show's hour, the moon
 // pair Tonight's moon · Full moon at the night end; the sun drags and lands on the nearest mark), Weather (three engraved symbols),
 // Wind (the rose with the wind's arrow, four Beaufort feathers), Sound (mute, play / pause, next as round buttons, the volume on a
@@ -91,11 +91,11 @@ const CSS = `
 .lk-view.nb .xt.camt .w{display:inline-flex;align-items:center;height:calc(100% - 0px);padding:0 .8em;border-radius:999px;background:var(--lk-chrome-ink);color:var(--lk-chrome-bg)}
 .lk-view.nb .xt.camt .cv{margin:0 .3em 0 .35em;opacity:.75;font-size:.8em}
 @media (prefers-reduced-motion:reduce){.lk-view.nb .pill.cam .thumb{transition:none}}
-/* the sheet: the chart's sand paper under the pill, flush to its right edge; four strips in the pill's order (sky → water → ear), parted
+/* the sheet: navy under the pill, the top bar's own colour, flush to its right edge; four strips in the pill's order (sky → water → ear), parted
    by hairlines (the strips' own look: condChart.js COND_CSS) */
 .lk-cond{position:absolute;top:calc(100% + .5em);z-index:8;box-sizing:border-box;width:min(328px,calc(100vw - 16px));max-height:calc(100dvh - var(--lk-edge-gap,12px) - 56px);
-  overflow:auto;padding:12px 16px 14px;border-radius:14px;background:rgb(228 218 198);border:1px solid rgb(28 35 64 / .55);
-  box-shadow:0 6px 24px rgb(60 48 28 / .35);pointer-events:auto;text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+  overflow:auto;padding:12px 16px 14px;border-radius:14px;--cc-ink:239 230 210;--cc-paper:28 35 64;background:rgb(28 35 64);border:1px solid rgb(239 230 210 / .28);
+  box-shadow:0 6px 24px rgb(8 12 28 / .55);pointer-events:auto;text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
 .lk-cond[hidden]{display:none}
 .lk-cond section{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;align-content:start}
 /* the sound row: mute, play / pause, next as the chart's round buttons, the volume on a hairline; Cruise's VHF a round button, a pip when on */
@@ -103,21 +103,21 @@ const CSS = `
 .lk-cond .snd .rb.mt[aria-checked=false] svg{opacity:.55}
 .lk-cond .snd .vhf{position:relative}
 .lk-cond .snd .vhf[aria-checked=true]::after{content:'';position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:50%;background:rgb(247 192 96);
-  box-shadow:0 0 0 1px rgb(28 35 64 / .7)}
+  box-shadow:0 0 0 1px rgb(28 35 64)}
 .lk-cond input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:60px;width:auto;height:32px;margin:0 4px;background:none;cursor:pointer;touch-action:none}
-.lk-cond input[type=range]::-webkit-slider-runnable-track{height:1px;background:linear-gradient(90deg,rgb(28 35 64) var(--v,100%),rgb(28 35 64 / .3) var(--v,100%))}
-.lk-cond input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5.5px;border-radius:50%;background:rgb(28 35 64);border:0}
-.lk-cond input[type=range]::-moz-range-track{height:1px;background:rgb(28 35 64 / .3)}
-.lk-cond input[type=range]::-moz-range-progress{height:1px;background:rgb(28 35 64)}
-.lk-cond input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:rgb(28 35 64);border:0}
-.lk-cond input[type=range]:focus-visible{outline:2px solid rgb(28 35 64);outline-offset:2px}
+.lk-cond input[type=range]::-webkit-slider-runnable-track{height:1px;background:linear-gradient(90deg,rgb(239 230 210) var(--v,100%),rgb(239 230 210 / .3) var(--v,100%))}
+.lk-cond input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5.5px;border-radius:50%;background:rgb(239 230 210);border:0}
+.lk-cond input[type=range]::-moz-range-track{height:1px;background:rgb(239 230 210 / .3)}
+.lk-cond input[type=range]::-moz-range-progress{height:1px;background:rgb(239 230 210)}
+.lk-cond input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:rgb(239 230 210);border:0}
+.lk-cond input[type=range]:focus-visible{outline:2px solid rgb(239 230 210);outline-offset:2px}
 :where(:root[data-f-finger-targets=on]) .lk-cond input[type=range]{height:44px}
 /* a short window (a sideways phone, 390 px tall): the strips side by side as equal columns under the bar, hairlines between, so the
    sheet never scrolls and no column stands empty (a phone has no Weather: time · wind · sound) */
 @media (max-height:520px) and (min-width:600px){
   .lk-cond{width:min(880px,calc(100vw - 16px));grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:24px;padding:10px 16px 12px}
   :is(#lk-load,.lk-view) .lk-cond.cc section+section{border-top:0;padding-top:0;position:relative}
-  .lk-cond section+section::before{content:'';position:absolute;top:0;bottom:0;left:-12px;border-left:1px solid rgb(28 35 64 / .22)}
+  .lk-cond section+section::before{content:'';position:absolute;top:0;bottom:0;left:-12px;border-left:1px solid rgb(239 230 210 / .22)}
   .lk-cond section[data-s=wind] .wnd{grid-template-columns:64px minmax(0,1fr);gap:8px}.lk-cond section[data-s=wind] .rose{width:64px;height:64px}
   .lk-cond section[data-s=sound] .snd{flex-wrap:wrap}.lk-cond section[data-s=sound] input[type=range]{flex-basis:100%;margin:4px 0 0}}
 `;
