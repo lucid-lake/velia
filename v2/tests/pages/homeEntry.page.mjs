@@ -4,9 +4,12 @@
 // on screen from full, lk-cardout, and keeps a card that was away hidden; v2/ui/menuCard.js data-out-from).
 // Each case records the card's visibility on every frame from the tap until the mode is live (the loading shell gone and the
 // page's mode the one tapped): the root's opacity × the card's, 0 once the shell is display:none. It fails if any frame is
-// more visible than an earlier one after the tap (a rise over 0.02). Cases: desktop 1280 × 720 and a phone 844 × 390
-// (touch, Safari's UA), Sail and Cruise after the card is live, and a tap while the world still loads (queued, then entered).
-// Regatta goes to its hub (intended); it checks the card stays down there too.
+// more visible than an earlier one after the tap (a rise over 0.02). Cases: desktop 1280 × 720 (Sail, Cruise, Regatta), an
+// iPad 1180 × 820 (its UA, a finger only: Cruise) and a phone 844 × 390 (touch, Safari's UA: Sail), after the card is live and
+// for a tap while the world still loads (queued, then entered). Regatta goes to its hub (intended); the card stays down there too.
+// The modes a device plays (src/core/features.js extraModes): a desktop and an iPad show Sail, Cruise and Regatta on the card; a
+// phone plays Sail alone, so its card shows no Cruise or Regatta pick, a click on the hidden pick enters nothing, and the page's
+// mode switch refuses both (it stays in Sail).
 // The default start is Off Fannette (the bay's level, 2026-12-02), where Cruise and Regatta live too, so no tap reloads the page (the
 // marina start's reload into a mode is southStart.page.mjs's). The recorder rides a reload in sessionStorage all the same, so a card
 // watched across two documents would still be caught.
@@ -43,9 +46,22 @@ const RECORDER = () => {
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const DESK = { viewport: { width: 1280, height: 720 } };
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA };
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const IPAD = { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPAD_UA };
+const MODES = ['sail', 'cruise', 'regatta'];
+// which mode picks the live card shows (a box on screen and not display:none / visibility:hidden)
+const shownPicks = (page) => page.evaluate((ms) => Object.fromEntries(ms.map((m) => {
+  const b = document.querySelector(`#lk-load .lk-pick[data-mode=${m}]`), s = b && getComputedStyle(b);
+  return [m, !!b && s.display !== 'none' && s.visibility !== 'hidden' && b.getClientRects().length > 0];
+})), MODES);
+// the card on screen: a phone's card arrives about 3 s after the home state (its slide-in), a desktop's and an iPad's at once
+const cardShown = (page) => page.waitForFunction(() => { const c = document.querySelector('#lk-load .lk-card'), s = c && getComputedStyle(c); return !!s && s.visibility === 'visible' && +s.opacity > 0.99; }, null, { timeout: 30000 }).then(() => true, () => false);
+const live = (mode) => mode === 'regatta'
+  ? () => document.documentElement.classList.contains('v2-rg-hub') && getComputedStyle(document.getElementById('lk-load')).display === 'none'
+  : (m) => window.__veliaLoading?.state === 'gone' && window.__velia?.mode?.now?.() === m;
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-async function run(name, ctxOpts, mode, { early = false } = {}) {
+async function run(name, ctxOpts, mode, { early = false, picks = null } = {}) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -58,15 +74,13 @@ async function run(name, ctxOpts, mode, { early = false } = {}) {
   } else {
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
     await page.waitForTimeout(800);   // the card's own 400 ms slide-in is over
+    if (picks) { check(await cardShown(page), `${name}: the card is on screen`); const shown = await shownPicks(page); check(MODES.every((m) => shown[m] === picks.includes(m)), `${name}: the card shows ${picks.join(', ')} and no other mode (${JSON.stringify(shown)})`); }
   }
   await page.evaluate(() => { window.__recOn = true; });
   // the card's click path (a hidden card during loading takes no pointer); the desktop panel selects the mode and its Set sail
   // starts it (owner, 2026-11-18), the phone card's tap enters it
   await page.evaluate((s) => { document.querySelector(s).click(); const g = document.querySelector('#lk-load .lk-go'); if (document.documentElement.dataset.mapCard === 'panel' && g?.getClientRects().length) g.click(); }, sel);
-  const live = mode === 'regatta'
-    ? () => document.documentElement.classList.contains('v2-rg-hub') && getComputedStyle(document.getElementById('lk-load')).display === 'none'
-    : (m) => window.__veliaLoading?.state === 'gone' && window.__velia?.mode?.now?.() === m;
-  const ok = await page.waitForFunction(live, mode, { timeout: 240000 }).then(() => true, () => false);
+  const ok = await page.waitForFunction(live(mode), mode, { timeout: 240000 }).then(() => true, () => false);
   await page.waitForTimeout(300);
   const rec = await page.evaluate(() => window.__rec), loads = await page.evaluate(() => window.__loads);
   let lo = Infinity, rise = 0, at = null;
@@ -85,13 +99,35 @@ async function run(name, ctxOpts, mode, { early = false } = {}) {
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
+// a phone plays Sail alone: a click on the card's hidden Cruise pick (only a script can reach it) never puts the page in Cruise or
+// Regatta's hub (the page enters the mode the phone plays, Sail); then the page's mode switch refuses Cruise and Regatta, staying in Sail
+async function phoneSailAlone(name) {
+  const ctx = await browser.newContext(PHONE);
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
+  await page.goto(`${BASE}/?hour=15&seed=1&attract=0`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
+  check(await cardShown(page), `${name}: the card is on screen`);
+  await page.evaluate(() => { window.__seen = new Set(); const tick = () => { window.__seen.add(window.__velia?.mode?.now?.() ?? 'none'); if (document.documentElement.classList.contains('v2-rg-hub')) window.__seen.add('hub'); requestAnimationFrame(tick); }; tick(); });
+  await page.evaluate(() => document.querySelector('#lk-load .lk-pick[data-mode=cruise]').click());
+  const ok = await page.waitForFunction(live('sail'), 'sail', { timeout: 240000 }).then(() => true, () => false);
+  await page.waitForTimeout(1500);
+  const seen = await page.evaluate(() => [...window.__seen]);
+  check(ok && !seen.includes('cruise') && !seen.includes('regatta') && !seen.includes('hub'), `${name}: a click on the hidden Cruise pick lands in Sail, never Cruise or Regatta (modes seen ${seen.join(', ')})`);
+  const refused = await page.evaluate(async () => { const M = window.__velia.mode, r = {}; for (const m of ['cruise', 'regatta']) r[m] = await M.go(m); return { r, now: M.now(), hub: document.documentElement.classList.contains('v2-rg-hub') }; });
+  check(refused.r.cruise === false && refused.r.regatta === false && refused.now === 'sail' && !refused.hub, `${name}: the mode switch refuses Cruise and Regatta and stays in Sail (${JSON.stringify(refused)})`);
+  check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 3).join(' | ')})`);
+  await ctx.close();
+}
 try {
-  await run('desktop 1280x720', DESK, 'sail');
+  await run('desktop 1280x720', DESK, 'sail', { picks: MODES });
   await run('desktop 1280x720', DESK, 'cruise');
-  await run('phone 844x390', PHONE, 'sail');
-  await run('phone 844x390', PHONE, 'cruise');
+  await run('iPad 1180x820', IPAD, 'cruise', { picks: MODES });
+  await run('phone 844x390', PHONE, 'sail', { picks: ['sail'] });
+  await phoneSailAlone('phone 844x390, Sail alone');
   await run('desktop, tapped while loading', DESK, 'sail', { early: true });
-  await run('phone, tapped while loading', PHONE, 'cruise', { early: true });
+  await run('phone, tapped while loading', PHONE, 'sail', { early: true });
   await run('desktop 1280x720', DESK, 'regatta');
 } finally {
   await browser.close();
