@@ -718,17 +718,14 @@
     /* the menu card in the sunlit chart's colours (the in-game bar and its menus keep the navy): the chart's warm neutral as paper
        (#E4DAC6), navy ink (#1C2340), the binnacle amber (#F7C060) for what is primary or chosen. The card's own inks are variables, so
        they are reset on the card: the text, its lines, the panel, the ink on a filled button; the brand cream and amber are reset inside
-       the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL, a chosen
-       part) an amber fill with navy ink; secondary the paper with a navy hairline and navy ink. A navy hairline and soft shadow where the
+       the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL) an amber
+       fill with navy ink; a chosen part one small amber mark (the panel's own rules: ui/chart/panelPlan.js); secondary the paper and navy ink. A navy hairline and soft shadow where the
        paper meets the map; the art inked navy, faint */
     html:root #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
       --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::before,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part: lit amber, navy ink */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
     html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
@@ -738,13 +735,10 @@
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card .lk-link.lk-go{opacity:1;visibility:visible;pointer-events:auto}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-invite{display:none}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-status{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0)}
-    /* the panel's conditions plate (time, weather, wind) beside it: the same paper and rule */
-    html:root #lk-load .lk-cond{--lk-cream:28 35 64;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
-      --lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:rgb(228 218 198 / .97);-webkit-backdrop-filter:none;backdrop-filter:none;color:#1c2340}
-    html:root #lk-load .lk-cond :is(.seg button,.cells button,.grid button)[aria-checked=true]{background:rgb(247 192 96);color:#1c2340;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)}
     html:root #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
     html:root[data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
-    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){color:#1c2340}
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail])::before{content:'';display:block;position:static;flex:none;width:6px;height:6px;margin-right:7px;border-radius:50%;background:rgb(247 192 96);box-shadow:0 0 0 1px rgb(28 35 64 / .55)}   /* a lit mode: the chart's amber pip */
     /* demo pins (demos/loading.html?state=…): hold one beat still for a capture */
     #lk-load[data-pin],#lk-load[data-pin] *{animation-play-state:paused}
     #lk-load[data-pin] .lk-links,#lk-load[data-pin] .lk-plabel,#lk-load[data-pin] .lk-plan,#lk-load[data-pin] .lk-status,#lk-load[data-pin] .lk-company,#lk-load[data-pin] .lk-bg,#lk-load[data-pin] .lk-card,#lk-load[data-pin] .lk-sheet > *,#lk-load[data-pin] .lk-voyage,#lk-load[data-pin] .lk-osm,#lk-load[data-pin] .lk-still{animation:none}
@@ -960,15 +954,8 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr .ch{font-size:20px;line-height:1;opacity:.8;padding-bottom:2px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.lbl{cursor:default}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.lbl:hover{background:none}
-/* the vessel row: Halcyon | Tessie, two buttons in the ledger's slot; the chosen one lit amber (decision D), the other outlined */
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{cursor:default;grid-template-columns:1fr 1fr;column-gap:8px;padding:5px 0}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{cursor:default}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs:hover{background:none}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 10px;cursor:pointer;border:1px solid rgb(var(--ink3) / .42);border-radius:999px;color:var(--navy);font:400 max(1em,15px)/1 var(--lk-ui);letter-spacing:.02em;white-space:nowrap}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb svg{width:20px;height:20px;margin:0;opacity:.9;flex:none}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb:hover{background:rgb(var(--ink3) / .1)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(var(--lk-amber) / .12);border-color:rgb(var(--lk-amber) / .95);color:rgb(var(--lk-amber));font-weight:500}   /* the chosen one lit amber, as Conditions' lit part (the UI audit's decision D: amber for any on/lit choice) */
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb{min-height:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr:hover,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[aria-expanded=true]{background:rgb(var(--ink3) / .1)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::before,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{content:'';display:block;position:absolute;z-index:0;pointer-events:none;border:0;opacity:0;background:url(/brand/card/card-art-navy-1.webp) no-repeat 0 0 / 100% auto;aspect-ratio:880 / 1180;transition:opacity .8s var(--lk-ease)}
@@ -1021,7 +1008,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link[data-go=logbook]::before,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link[data-go=keys]::before,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-pb::before{content:''!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){font-size:15px!important;letter-spacing:.05em!important;padding-left:0!important;padding-right:0!important;white-space:nowrap;min-height:40px!important;height:40px!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go)::before{left:calc(var(--xg,18px) / -2)!important}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){min-height:44px!important;height:44px!important}
+html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){min-height:44px!important;height:44px!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-foot{order:9;contain:inline-size}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{contain:inline-size}   /* the spanning go button and foot add no width to the four columns */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){justify-self:start}
@@ -1035,15 +1022,11 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[dat
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go + .lk-link{padding-left:.4em!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go + .lk-link::before{content:none!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks{padding:3px;box-sizing:border-box;height:auto}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick{border-radius:999px!important;box-shadow:none!important;border:0!important}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true]{background:rgb(var(--lk-amber) / .12)!important;box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .95)!important;color:rgb(var(--lk-amber))!important;font-weight:500}   /* the mode chosen: lit amber, as Conditions' lit part (decision D) */
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true]::before{content:none!important}
-/* the activity menu (2026-12-02: the sub-mode row no longer sits right-shifted; room for more activities): one grid, one set of edges.
-   Every row of the card shares the content box's left and right edges: the activity grid, the sub-mode pill, the
-   start and the conditions. The activities are a two-column grid of 48 px two-line buttons (Sail / a 28 ft sloop, Tessie / the lake
-   monster); a third and fourth activity wrap to a second row of the same grid (kayak, glider later), never a narrower button. The
-   sub-mode pill (Just sail · Cruise · Regatta) runs the grid's full width in three equal thirds, 6 px under it. One amber for the
-   selected at every level, a 2 px cream focus ring (never amber). */
+/* the activity menu: one set of edges. Every row of the card shares the content box's left and right edges: the activity tabs, the
+   sub-modes, the start and the conditions. The activities are a two-column grid of quiet engraved tabs (a third and fourth activity
+   wrap to a second row of the same grid, never a narrower tab); the sub-modes run the grid's full width in three equal thirds under it.
+   The chart's language: small caps names, italic lines, no box and no fill; one amber mark for the chosen (the icon's disc, the word's
+   pip); Set sail stays the card's one amber fill; a 2 px navy focus ring (never amber). */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger{display:contents}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs:first-child{margin-top:11px}   /* one lake, no waters row: the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=vessel],html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=vessel1]{order:4}
@@ -1051,22 +1034,44 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .k,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .ch{display:none!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=place]{order:6}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=cond]{order:7}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:48px;column-gap:6px;row-gap:6px;padding:6px 0}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[data-vb=tessie]{display:grid;grid-template-columns:20px 1fr;grid-template-rows:auto auto;column-gap:6px;row-gap:2px;align-content:center;justify-content:stretch;height:48px;min-height:48px;padding:0 6px 0 9px;border-radius:12px;text-align:left}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb svg,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[data-vb=tessie] svg{grid-row:1;grid-column:1;width:20px;height:20px;stroke-width:1.7;opacity:.94;align-self:center}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{display:grid;align-items:stretch;grid-template-columns:auto auto;justify-content:space-between;grid-auto-rows:48px;
+  column-gap:8px;row-gap:6px;
+  padding:6px 0;min-height:0;border-top:0}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;display:grid;grid-template-columns:26px auto;grid-template-rows:auto auto;column-gap:7px;
+  row-gap:3px;align-content:center;height:48px;padding:0 4px 0 0;cursor:pointer;color:rgb(28 35 64 / .8);text-align:left;border-radius:6px}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb svg{grid-row:1 / 3;grid-column:1;align-self:center;box-sizing:border-box;width:26px;height:26px;margin:0;padding:3px;
+  border-radius:50%;
+  fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:1;transition:background-color .25s}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb .nm{display:contents}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb .nm b{grid-row:1;grid-column:2;font:inherit;font-size:15px;line-height:18px;opacity:.94}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb small{grid-row:2;grid-column:1 / 3;font:400 14px/18px var(--lk-ui);letter-spacing:0;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] .nm b,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] small{opacity:1;color:rgb(var(--lk-amber))}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb:focus-visible,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr:focus-visible,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick:focus-visible,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-go:focus-visible{outline:2px solid rgb(var(--lk-cream))!important;outline-offset:2px!important}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks{display:flex!important;align-items:stretch!important;gap:0;box-sizing:border-box;width:100%!important;max-width:100%;height:36px!important;margin:0!important;padding:3px!important}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick{flex:1 1 0;min-width:0;display:flex!important;align-items:center;justify-content:center;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;font-size:14px!important;line-height:1!important;border-left:0!important}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks{height:44px!important}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb .nm b{grid-row:1;grid-column:2;font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb small{grid-row:2;grid-column:2;font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;opacity:.8;white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb:hover{color:rgb(28 35 64)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{color:rgb(28 35 64)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] svg{background:rgb(var(--lk-amber))}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb:focus-visible,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr:focus-visible,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy)!important;outline-offset:2px!important}
+html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb{min-height:44px}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks{display:flex!important;align-items:stretch!important;gap:0;box-sizing:border-box;width:100%!important;
+  max-width:100%;height:36px!important;
+  margin:0!important;padding:0!important;border:0!important;border-bottom:1px solid rgb(28 35 64 / .22)!important;border-radius:0!important;
+  background:none!important}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick{flex:1 1 0;min-width:0;display:flex!important;align-items:center;justify-content:center;gap:7px;
+  min-height:0!important;height:auto!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+  color:rgb(28 35 64 / .8)!important;
+  font:500 14px/1 var(--lk-font)!important;font-variant:small-caps!important;letter-spacing:.09em!important;text-transform:none!important}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick:hover:not([disabled]){color:rgb(28 35 64)!important}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]{color:rgb(28 35 64)!important}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]::before{content:''!important;display:block!important;position:static!important;flex:none;
+  width:6px;height:6px;
+  border-radius:50%;background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
+html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks{height:44px!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-sep{display:none!important}
 /* Tessie: the pill's row keeps its height and holds her caption, so place, time and the button do not move */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-vessel-tessie] .lk-sheet .lk-row.plan{display:block!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-vessel-tessie] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;font:400 15px/1.2 var(--lk-ui);color:var(--navy);opacity:.84;white-space:nowrap}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;font:italic 400 14px/1.2 var(--lk-font);letter-spacing:.02em;color:var(--navy);opacity:.84;white-space:nowrap}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-vessel-tessie] .lk-sheet .lk-row.plan > .tcap{display:block}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
@@ -1074,40 +1079,99 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[dat
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-hero{display:block!important;margin:8px 0 0!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-hero .hs1,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-hero .hw{display:none!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-hero .hs2{display:block;margin:0;font-size:calc(var(--lk-panel) * .039);letter-spacing:.3em;opacity:.92}
-#lk-load .lk-cond{position:absolute;z-index:5;left:calc(var(--lk-panel-px,330px) + 10px);top:var(--lk-cond-y,200px);width:300px;box-sizing:border-box;padding:12px;display:flex;flex-direction:column;gap:10px;
-  background:var(--lk-glass-dense);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);border:1px solid var(--lk-glass-edge);border-radius:14px;box-shadow:0 8px 28px rgb(var(--lk-shade) / .45);
-  color:var(--lk-ink);pointer-events:auto;font:400 15px/1 var(--lk-ui);animation:lk-condin .24s cubic-bezier(.2,0,0,1) both}
+#lk-load .lk-cond{position:absolute;z-index:5;left:calc(var(--lk-panel-px,330px) + 10px);top:var(--lk-cond-y,200px);width:300px;box-sizing:border-box;padding:12px 14px 14px;
+  display:flex;flex-direction:column;gap:10px;background:rgb(228 218 198 / .97);border:1px solid rgb(28 35 64 / .55);border-radius:14px;
+  box-shadow:0 6px 24px rgb(60 48 28 / .5);color:#1c2340;pointer-events:auto;animation:lk-condin .24s cubic-bezier(.2,0,0,1) both}
 #lk-load .lk-cond[hidden]{display:none}
 #lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Photobook, About): the map is its backdrop; its fact line sat over the wide pages' edge and the scale (2026-12-02) */
 @keyframes lk-condin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#lk-load .lk-cond .seg{display:flex;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;overflow:hidden}
-#lk-load .lk-cond .seg button{all:unset;box-sizing:border-box;flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 4px;cursor:pointer;font:400 15px/1 var(--lk-ui);color:var(--lk-ink);white-space:nowrap}
-#lk-load .lk-cond .seg button + button{border-left:1px solid rgb(var(--lk-cream) / .3)}
-#lk-load .lk-cond .seg button:hover{background:rgb(var(--lk-cream) / .1)}
-#lk-load .lk-cond .seg button:focus-visible{outline:2px solid rgb(var(--lk-cream));outline-offset:-3px}
-#lk-load .lk-cond .seg button[aria-checked=true]{color:rgb(var(--lk-amber));background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .95);font-weight:500}
 #lk-load[data-help] .pg[data-page=keys] .tabs{gap:.1em}#lk-load[data-help] .pg[data-page=keys] .tabs .tab{padding:0 .5em;letter-spacing:.02em}   /* five tabs where Tessie is playable: they keep clear of the page's title */
-#lk-load .lk-cond .seg button[disabled]{cursor:not-allowed;opacity:.5}
-html[data-hand=touch] #lk-load .lk-cond .seg button{min-height:44px}
-html[data-hand=touch] html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr{min-height:44px}
+html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .lr{min-height:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}
-#lk-load .lk-cond[data-kind=boat],#lk-load .lk-cond[data-kind=start]{width:326px}
-#lk-load .lk-cond .grp{display:flex;flex-direction:column;gap:7px}
-#lk-load .lk-cond .cap{font:500 11px/1 var(--lk-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--lk-ink);opacity:.62;padding:0 2px}
-#lk-load .lk-cond .cells{display:flex;flex-direction:column;gap:8px}
-#lk-load .lk-cond .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#lk-load .lk-cond .cells button,#lk-load .lk-cond .grid button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:40px;padding:9px 12px;cursor:pointer;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;color:var(--lk-ink);font:400 15px/1.2 var(--lk-ui)}
-#lk-load .lk-cond .grid button{align-items:center;text-align:center;padding:8px 6px;font-size:14px}
-#lk-load .lk-cond .grid .tg{display:inline-block;vertical-align:-1px;margin-left:.2em;opacity:.8}
-#lk-load .lk-cond .cells .ln{font-size:13px;line-height:1.3;opacity:.72}
-#lk-load .lk-cond .cells button:hover,#lk-load .lk-cond .grid button:hover{background:rgb(var(--lk-cream) / .1)}
-#lk-load .lk-cond .cells button:focus-visible,#lk-load .lk-cond .grid button:focus-visible{outline:2px solid rgb(var(--lk-cream));outline-offset:-3px}
-#lk-load .lk-cond .cells button[aria-checked=true],#lk-load .lk-cond .grid button[aria-checked=true]{color:rgb(var(--lk-amber));background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .95)}
-#lk-load .lk-cond .cells button[aria-checked=true] .nm,#lk-load .lk-cond .grid button[aria-checked=true] .nm{font-weight:500}
-#lk-load .lk-cond .cells button[disabled]{cursor:not-allowed;opacity:.45;background:none}
-html[data-hand=touch] #lk-load .lk-cond .cells button,html[data-hand=touch] #lk-load .lk-cond .grid button{min-height:44px}
+#lk-load .lk-cond.cc[data-kind=start]{width:300px}
+#lk-load .lk-cond.cc .grp{display:flex;flex-direction:column;gap:2px}
+#lk-load .lk-cond.cc .sts{display:flex;flex-direction:column}
+#lk-load .lk-cond.cc .st{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;column-gap:10px;height:36px;padding:0 4px 0 2px;
+  color:rgb(28 35 64 / .82)}
+#lk-load .lk-cond.cc .st+.st{border-top:1px solid rgb(28 35 64 / .16)}
+#lk-load .lk-cond.cc .st .pn{width:auto;height:20px;justify-self:center}
+#lk-load .lk-cond.cc .st .nm{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap}
+#lk-load .lk-cond.cc .st .tg{display:inline-block;width:auto;vertical-align:-1px;margin-left:.15em}
+#lk-load .lk-cond.cc .st .rg{font:italic 400 13px/1 var(--lk-font);letter-spacing:.02em;opacity:.8;white-space:nowrap}
+#lk-load .lk-cond.cc .st:hover{color:rgb(28 35 64)}
+#lk-load .lk-cond.cc .st[aria-checked=true]{color:rgb(28 35 64)}
+#lk-load .lk-cond.cc .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
+#lk-load .lk-cond.cc .st[disabled]{cursor:not-allowed;opacity:.45}
+html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
+:is(#lk-load,.lk-view) .cc{--ink:28 35 64;--paper:228 218 198;--amb:247 192 96;--rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
+  font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em}
+:is(#lk-load,.lk-view) .cc button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:is(#lk-load,.lk-view) .cc button:focus-visible{outline:2px solid rgb(var(--ink));outline-offset:2px;border-radius:6px}
+:is(#lk-load,.lk-view) .cc svg{display:block;width:auto;height:auto;fill:none}
+:is(#lk-load,.lk-view) .cc h3{all:unset;display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;margin:0 0 6px}
+:is(#lk-load,.lk-view) .cc h3>span{flex:none;font:500 14px/1.2 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+:is(#lk-load,.lk-view) .cc h3 b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 14px/1.2 var(--lk-ui);font-variant-numeric:tabular-nums;opacity:.86}
+:is(#lk-load,.lk-view) .cc section+section,:is(#lk-load,.lk-view) .cc .grp+.grp{border-top:1px solid var(--rule);padding-top:10px}
+:is(#lk-load,.lk-view) .cc .sky{position:relative;height:108px}
+:is(#lk-load,.lk-view) .cc .arc{position:absolute;left:0;top:0;overflow:visible;touch-action:none;cursor:grab}
+:is(#lk-load,.lk-view) .cc .arc .hz{stroke:rgb(var(--ink) / .5);stroke-width:1}
+:is(#lk-load,.lk-view) .cc .arc .tk{stroke:rgb(var(--ink) / .4);stroke-width:1}
+:is(#lk-load,.lk-view) .cc .arc .sa{fill:none;stroke:rgb(var(--ink) / .5);stroke-width:1}
+:is(#lk-load,.lk-view) .cc .arc .fg text{font:400 11px/1 var(--lk-ui);font-variant-numeric:tabular-nums;fill:rgb(var(--ink) / .8)}
+:is(#lk-load,.lk-view) .cc .arc .md{fill:rgb(var(--paper));stroke:rgb(var(--ink));stroke-width:1.2}
+:is(#lk-load,.lk-view) .cc .arc .md.on{fill:rgb(var(--amb))}
+:is(#lk-load,.lk-view) .cc .arc .sun{fill:rgb(var(--paper));stroke:rgb(var(--ink));stroke-width:1.4}
+:is(#lk-load,.lk-view) .cc .arc .sun.on{fill:rgb(var(--amb))}
+:is(#lk-load,.lk-view) .cc .arc .mo{fill:rgb(var(--ink) / .75)}
+:is(#lk-load,.lk-view) .cc .arc .fwb{stroke:rgb(var(--ink));stroke-width:1.2;stroke-linecap:round}
+:is(#lk-load,.lk-view) .cc .arc .fwb circle{fill:rgb(var(--amb));stroke:none}
+:is(#lk-load,.lk-view) .cc .mks{position:absolute;left:0;right:0;top:78px;height:28px}
+:is(#lk-load,.lk-view) .cc .sky.bare{height:94px}:is(#lk-load,.lk-view) .cc .sky.bare .arc{top:-14px}:is(#lk-load,.lk-view) .cc .sky.bare .mks{top:64px}
+:is(#lk-load,.lk-view) .cc .mk{position:absolute;top:0;height:28px;display:flex;align-items:center;padding:0 3px;white-space:nowrap;
+  font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;color:rgb(var(--ink) / .8)}
+:is(#lk-load,.lk-view) .cc .mk:hover{color:rgb(var(--ink))}
+:is(#lk-load,.lk-view) .cc .mk[aria-checked=true]{color:rgb(var(--ink))}
+:is(#lk-load,.lk-view) .cc .mk[aria-checked=true]::before{content:'';flex:none;width:6px;height:6px;margin-right:5px;border-radius:50%;background:rgb(var(--amb));
+  box-shadow:0 0 0 1px rgb(var(--ink) / .55)}
+:is(#lk-load,.lk-view) .cc .fw{position:absolute;right:0;top:-2px;padding:2px 2px 4px;font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;
+  color:rgb(var(--ink) / .8);white-space:nowrap}
+:is(#lk-load,.lk-view) .cc .fw:hover,:is(#lk-load,.lk-view) .cc .fw.on{color:rgb(var(--ink))}
+:is(#lk-load,.lk-view) .cc .moon{position:absolute;left:0;top:0;display:flex;gap:6px}
+:is(#lk-load,.lk-view) .cc .rb{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgb(var(--ink) / .34);background:rgb(var(--paper) / .6);transition:background-color .25s}
+:is(#lk-load,.lk-view) .cc .rb svg{width:20px;height:20px}
+:is(#lk-load,.lk-view) .cc .moon .rb{width:28px;height:28px}:is(#lk-load,.lk-view) .cc .moon .rb svg{width:18px;height:18px}
+:is(#lk-load,.lk-view) .cc button.rb:hover,:is(#lk-load,.lk-view) .cc .wx:hover .rb{background:rgb(var(--ink) / .08)}
+:is(#lk-load,.lk-view) .cc button.rb[role=radio][aria-checked=true],:is(#lk-load,.lk-view) .cc .wx[aria-checked=true] .rb{background:rgb(var(--amb));box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
+:is(#lk-load,.lk-view) .cc button.rb:focus-visible{border-radius:50%}
+:is(#lk-load,.lk-view) .cc .wxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+:is(#lk-load,.lk-view) .cc .wx{display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 0}
+:is(#lk-load,.lk-view) .cc .wx .nm{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;opacity:.8}
+:is(#lk-load,.lk-view) .cc .wx[aria-checked=true] .nm{opacity:1}
+:is(#lk-load,.lk-view) .cc .wx:focus-visible{outline:none}:is(#lk-load,.lk-view) .cc .wx:focus-visible .rb{outline:2px solid rgb(var(--ink));outline-offset:2px}
+:is(#lk-load,.lk-view) .cc .wnd{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center}
+:is(#lk-load,.lk-view) .cc .rose{width:76px;height:76px}
+:is(#lk-load,.lk-view) .cc .rose .pt{stroke:currentColor;stroke-opacity:.5;stroke-width:1}
+:is(#lk-load,.lk-view) .cc .rose .n,:is(#lk-load,.lk-view) .cc .rose .kn{font:500 9px/1 var(--lk-font);fill:currentColor;stroke:none}
+:is(#lk-load,.lk-view) .cc .rose .kn{font:400 10px/1 var(--lk-ui);font-variant-numeric:tabular-nums}
+:is(#lk-load,.lk-view) .cc .lvs{display:flex;flex-direction:column}
+:is(#lk-load,.lk-view) .cc .lv{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;column-gap:8px;height:28px;padding:0 4px 0 0;color:rgb(var(--ink) / .8)}
+:is(#lk-load,.lk-view) .cc .lv .fb{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%}
+:is(#lk-load,.lk-view) .cc .lv .fb svg{width:20px;height:20px}
+:is(#lk-load,.lk-view) .cc .lv .nm{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:clip}
+:is(#lk-load,.lk-view) .cc .lv .rg{font:400 13px/1 var(--lk-ui);font-variant-numeric:tabular-nums;opacity:.9;white-space:nowrap}
+:is(#lk-load,.lk-view) .cc .lv:hover{color:rgb(var(--ink))}
+:is(#lk-load,.lk-view) .cc .lv[aria-checked=true]{color:rgb(var(--ink))}
+:is(#lk-load,.lk-view) .cc .lv[aria-checked=true] .fb{background:rgb(var(--amb))}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .mk{height:44px}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .sky{height:124px}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .sky.bare{height:110px}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .lv{height:40px}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .rb{width:44px;height:44px}
+:where(html[data-hand=touch],:root[data-f-finger-targets=on]) :is(#lk-load,.lk-view) .cc .moon .rb{width:36px;height:36px}
+@media (prefers-reduced-motion:reduce){:is(#lk-load,.lk-view) .cc .rb{transition:none}}
   </style>
   <style>
     #lk-load .lk-failed{display:none;margin:4px 0 0;font:400 15px/1.35 var(--lk-ui,var(--lk-font));color:var(--navy);pointer-events:auto}
@@ -1260,7 +1324,7 @@ html[data-hand=touch] #lk-load .lk-cond .cells button,html[data-hand=touch] #lk-
         <p class="lk-by"><svg class="lk-mk" aria-hidden="true" viewBox="-10 10 160 160"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><rect x="-4" y="100" width="148" height="5" rx="3" fill="currentColor"/><mask id="lk-mp"><rect x="-20" y="110" width="180" height="10" fill="white"/><rect x="-20" y="124" width="180" height="9" fill="white"/><rect x="-20" y="137" width="180" height="7" fill="white"/><rect x="-20" y="148" width="180" height="5" fill="white"/><rect x="-20" y="157" width="180" height="3" fill="white"/></mask><g mask="url(#lk-mp)"><g transform="translate(0 172.0) scale(1 -0.6)"><path d="M 0 96 L 18 74 L 30 80 L 30 32 Q 30 18 44 22 L 68 50 Q 74 46 80 52 L 128 96 Z" fill="currentColor" stroke="currentColor" stroke-width="6.0" stroke-linejoin="round"/><path d="M 36 92 V 30" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></g></g></svg><span>by Lucid Lake Studio</span></p>
         <div class="lk-plan" role="group" aria-label="Float plan">
           <button class="lk-row lk-sum" type="button" data-go="waters" inert><span class="k">Lake and boat: </span><span class="v" data-v="waters">Emerald Bay · Lake Tahoe</span><span class="dot" aria-hidden="true"> · </span><span class="v b" data-v="vessel">Halcyon · 28 ft</span><i class="ch" aria-hidden="true">›</i></button>
-          <div class="lk-ledger" role="group" aria-label="Voyage"><div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows" aria-label="Activity"><button type="button" class="vb" role="radio" data-vb="halcyon" aria-label="Sail, a 28 ft sloop" aria-checked="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3v14"/><path d="M12.2 4.2c3 2.6 5.2 6.4 5.9 10.8h-5.9z"/><path d="M9.8 6.8c-1.8 2.3-3.2 5.1-3.8 8.2h3.8z"/><path d="M3.5 17.5h17c-.9 2-2.7 3.2-4.8 3.2H8.3c-2.1 0-3.9-1.2-4.8-3.2z"/></svg><span class="nm"><b>Sail</b><small>a 28 ft sloop</small></span></button><button type="button" class="vb" role="radio" data-vb="tessie" aria-label="Tessie, the lake monster" aria-checked="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 17c-.1-4 .6-7.8 2.7-10 1-1.1 2.6-1.1 3.4-.1.5.6.2 1.4-.5 1.5l-1.5.3"/><path d="M3.6 17c.6-2.7 2-4.2 3.5-4.2s2.9 1.5 3.5 4.2"/><path d="M10.6 17c.5-1.9 1.4-2.9 2.3-2.9"/><path d="M2 20c1.3 0 2-.8 3.3-.8s2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8" stroke-width="1.2" opacity=".6"/></svg><span class="nm"><b>Tessie</b><small>the lake monster</small></span></button></div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3v14"/><path d="M12.2 4.2c3 2.6 5.2 6.4 5.9 10.8h-5.9z"/><path d="M9.8 6.8c-1.8 2.3-3.2 5.1-3.8 8.2h3.8z"/><path d="M3.5 17.5h17c-.9 2-2.7 3.2-4.8 3.2H8.3c-2.1 0-3.9-1.2-4.8-3.2z"/></svg><span class="v"></span><i aria-hidden="true"></i></div><button class="lr" type="button" data-lr="place" aria-label="Where she starts" aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span class="v">Off Fannette</span><i class="ch" aria-hidden="true">›</i></button><button class="lr" type="button" data-lr="cond" aria-label="Conditions" aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="v">Time · weather · wind</span><i class="ch" aria-hidden="true">›</i></button></div>
+          <div class="lk-ledger" role="group" aria-label="Voyage"><div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows" aria-label="Activity"><button type="button" class="vb" role="radio" data-vb="halcyon" aria-label="Sail, a 28 ft sloop" aria-checked="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.1 2.3 L11.1 16.4 M13.05 4.1 L20.4 15.2 L13.05 15.2 Z M9.15 6.2 L3.9 15.2 L9.15 15.2 Z M3 18.5 L21 18.5"/></svg><span class="nm"><b>Sail</b><small>a 28 ft sloop</small></span></button><button type="button" class="vb" role="radio" data-vb="tessie" aria-label="Tessie, the lake monster" aria-checked="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path transform="translate(0 5)" d="M7 10 C6.4 6.6 6.8 4.2 5.7 3.1 C4.6 2.2 3 2.5 2.3 3.7 L3.7 4.3 M9.6 10 C9.9 6.5 13.3 6.5 13.6 10 M15.2 10 C15.5 7.5 18.1 7.5 18.4 10 M1 11.7 q1.9 -1.5 3.8 0 t3.8 0 t3.8 0 t3.8 0 t3.8 0 t3.8 0"/></svg><span class="nm"><b>Tessie</b><small>the lake monster</small></span></button></div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.1 2.3 L11.1 16.4 M13.05 4.1 L20.4 15.2 L13.05 15.2 Z M9.15 6.2 L3.9 15.2 L9.15 15.2 Z M3 18.5 L21 18.5"/></svg><span class="v"></span><i aria-hidden="true"></i></div><button class="lr" type="button" data-lr="place" aria-label="Where she starts" aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span class="v">Off Fannette</span><i class="ch" aria-hidden="true">›</i></button><button class="lr" type="button" data-lr="cond" aria-label="Conditions" aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="v">Time · weather · wind</span><i class="ch" aria-hidden="true">›</i></button></div>
           <div class="lk-row plan"><span class="k" id="lk-plan-k">Plan</span><span class="v picks" role="radiogroup" data-own-keys="arrows" aria-labelledby="lk-plan-k"><button class="lk-pick" type="button" role="radio" data-mode="sail" aria-checked="true">Just sail</button><button class="lk-pick" type="button" role="radio" data-mode="cruise" aria-checked="false">Cruise</button><i class="lk-sep" aria-hidden="true">·</i><i class="lk-sep" aria-hidden="true">·</i><button class="lk-pick" type="button" role="radio" data-mode="regatta" aria-checked="false">Regatta</button></span><i class="ch" aria-hidden="true"></i></div>
         </div>
         <div class="lk-status">

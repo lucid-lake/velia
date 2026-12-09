@@ -11,18 +11,20 @@
 // the Conditions sheet now), Take the helm (the Menu card's Sail, A / D, the ` key) and the Locker (its rows: Chart on the bar, Glasses
 // on B, Photo on the bar, VHF in the sheet's Sound row, Logbook on the Menu card).
 // The Conditions pill reads the world now, sky → water → ear ("18:50 ☁ · 16 kn S · ♪": the time, the weather beside it, the wind, the
-// note only while music plays; no caret: the whole pill is the button) and opens one navy sheet in the same order:
-// Time of day (the sun strip with the fireworks' marker at the show's time, one segmented bar Dawn · Midday · Golden · Night, under
-// it the Moon: Tonight's moon · Full moon), Weather
-// (Clear · Fair · Storm, one segmented bar), Wind (a compass dial of where it blows from, the four levels as one 2 × 2 group), Sound
-// (play / pause, next, the volume across the rest of the row; Cruise's VHF at its end). Each header shows its value on the right.
-// Every control calls the same api the old buttons called.
+// note only while music plays; no caret: the whole pill is the button) and opens one sheet in the same order, drawn as the chart is
+// (navy paper, cream ink, hairlines; the drawings are ui/chart/condChart.js, shared with the home card's conditions plate):
+// Time of day (the engraved sun arc: its four marks Dawn · Midday · Golden · Night, the fireworks' starburst at the show's hour, the moon
+// pair Tonight's moon · Full moon at the night end; the sun drags and lands on the nearest mark), Weather (three engraved symbols),
+// Wind (the rose with the wind's arrow, four Beaufort feathers), Sound (mute, play / pause, next as round buttons, the volume on a
+// hairline; Cruise's VHF a round button with a pip). Each header shows its value on the right. Every control calls the same api the old
+// buttons called.
 //
 //   const bar = mountTopBar(viewSwitch, { mode: 'sail', chart: { go, lit }, hour, date, wind: () => ({ kn, fromDeg }), windPick,
 //                                         weather, clockMenu, music: () => player, radio: { on, toggle } | null, photo: { go } | null });
 //   bar.update(dt) (wrapped into viewSwitch.update); bar.open() / bar.close() / bar.isOpen; bar.dispose()
-// Pure parts (condWords, compass8, sunPoint, fwMark, SEG_NAMES): v2/tests/top-bar.test.mjs; the page: v2/tests/pages/topBar.page.mjs.
+// Pure parts (condWords, compass8, fwMark): v2/tests/top-bar.test.mjs; the page: v2/tests/pages/topBar.page.mjs.
 import { WEATHER_ICONS, WIND_LEVELS } from '../../src/ui/viewSwitch.js';
+import { skyHtml, weatherHtml, windHtml, drawSky, drawRose, sunDrag, iconSvg, COND_CSS } from './chart/condChart.js';
 import { ICONS } from '../../src/ui/toolDock.js';
 import { sharedTips } from '../../src/ui/tips.js';
 import { shipClock } from '../../src/ui/shipClock.js';
@@ -40,32 +42,21 @@ export function condWords({ hour, date = null, kn = null, fromDeg = null } = {})
   const wind = Number.isFinite(kn) ? `${Math.round(kn)} kn${Number.isFinite(fromDeg) ? ` ${compass8(fromDeg)}` : ''}` : '';
   return { time, wind, label: `Conditions · ${[time, wind].filter(Boolean).join(' · ')}` };
 }
-// the sun strip: hour → a point on a 0–24 h strip, the sun's arc over a summer day at the lake (rise ≈ 05:35, set ≈ 20:30)
-export const SUN = { rise: 5.6, set: 20.5 };
-export function sunPoint(hour, { w = 280, h = 44, pad = 8 } = {}) {
-  const hh = ((hour % 24) + 24) % 24, x = pad + (w - 2 * pad) * hh / 24;
-  const day = (hh - SUN.rise) / (SUN.set - SUN.rise);
-  const up = day >= 0 && day <= 1;
-  const y = up ? h * 0.62 - h * 0.5 * Math.sin(Math.PI * day) : h * 0.62 + 6;
-  return { x, y, up };
-}
-
-// the fireworks' marker on the strip: the show's clock time and where it sits (the strip's own 0–280 units; % of its width)
-export function fwMark(hour = SHOW_START_HOUR, o = {}) {
+// the fireworks' mark on the sun arc: the show's clock time and its words
+export function fwMark(hour = SHOW_START_HOUR) {
   const m = Math.round(hour * 60), time = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const { x } = sunPoint(hour, o);
-  return { time, x, pct: 100 * x / (o.w ?? 280), label: `Fireworks ${time}` };
+  return { hour, time, label: `Fireworks ${time}` };
 }
-// the segments' words: short, so four sit as equal parts of one bar ("Golden hour" is "Golden" there; the time menu keeps its names)
-export const SEG_NAMES = { golden: 'Golden' };
 
 const svg = (ic, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>`;
 // the swap glyph beside the word: two arrows, one each way
 const SWAP = '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>';
 const NOTE = '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>';
-const SI = { play: '<path d="M8 5.2v13.6l11-6.8Z"/>', pause: '<path d="M8.6 5.5v13M15.4 5.5v13"/>', next: '<path d="M5.5 5.5v13l9.5-6.5ZM18.4 5.5v13"/>',
-  vol: '<path d="M4 9.6h3.4L12 5.6v12.8l-4.6-4H4Z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4"/>', mute: '<path d="M4 9.6h3.4L12 5.6v12.8l-4.6-4H4Z"/><path d="M15.6 9.6l4.4 4.8M20 9.6l-4.4 4.8"/>', radio: ICONS.radio ?? '' };
-const BURST = '<circle cx="12" cy="12" r="1.3"/><path d="M12 5.2v3.6M12 15.2v3.6M5.2 12h3.6M15.2 12h3.6M7.2 7.2l2.5 2.5M14.3 14.3l2.5 2.5M16.8 7.2l-2.5 2.5M9.7 14.3l-2.5 2.5"/>';
+// the sound row's icons, in the layer icons' hand (a 20-unit drawing; condChart.js iconSvg scales it to the 24 px grid)
+const SI = { play: '<path d="M6.8 4.4v11.2L15.8 10Z"/>', pause: '<path d="M7.2 4.6v10.8M12.8 4.6v10.8"/>', next: '<path d="M4.8 4.6v10.8l7.6-5.4ZM15.2 4.6v10.8"/>',
+  vol: '<path d="M3.4 8h2.8l3.8-3.3v10.6L6.2 12H3.4Z"/><path d="M12.8 7.6a3.4 3.4 0 0 1 0 4.8M14.8 5.6a6.2 6.2 0 0 1 0 8.8"/>',
+  mute: '<path d="M3.4 8h2.8l3.8-3.3v10.6L6.2 12H3.4Z"/><path d="M13 8l3.6 4M16.6 8 13 12"/>',
+  radio: '<path d="M5.4 7.6 14.6 3.6"/><rect x="3.4" y="7.6" width="13.2" height="9" rx="1.6"/><circle cx="12.6" cy="12.1" r="2.1"/><path d="M5.8 10.6h3.2M5.8 13.6h3.2"/>' };
 
 const CSS = `
 .lk-view .nb-park{display:none!important}
@@ -100,87 +91,44 @@ const CSS = `
 .lk-view.nb .xt.camt .w{display:inline-flex;align-items:center;height:calc(100% - 0px);padding:0 .8em;border-radius:999px;background:var(--lk-chrome-ink);color:var(--lk-chrome-bg)}
 .lk-view.nb .xt.camt .cv{margin:0 .3em 0 .35em;opacity:.75;font-size:.8em}
 @media (prefers-reduced-motion:reduce){.lk-view.nb .pill.cam .thumb{transition:none}}
-/* the sheet: four sections in the pill's order (sky → water → ear), one control style each, equal spacing, each header's value right */
-.lk-cond{--hair:rgb(255 255 255 / .16);--edge:rgb(255 255 255 / .26);--seg-h:32px;
-  position:absolute;top:calc(100% + .5em);z-index:8;box-sizing:border-box;width:min(392px,calc(100vw - 16px));max-height:calc(100dvh - var(--lk-edge-gap,12px) - 56px);overflow:auto;
-  padding:14px 16px;border-radius:16px;background:rgb(var(--lk-brand-navy) / .94);-webkit-backdrop-filter:var(--lk-glass-blur);backdrop-filter:var(--lk-glass-blur);
-  border:var(--lk-line,1px) solid var(--lk-glass-edge);box-shadow:0 8px 28px rgb(0 0 0 / .4);color:var(--lk-chrome-ink,#fff);font:var(--lk-medium) var(--lk-fs-caption,13px)/1.25 var(--lk-ui);letter-spacing:var(--lk-track);
-  pointer-events:auto;text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
+/* the sheet: navy under the pill, the top bar's own colour, flush to its right edge; four strips in the pill's order (sky → water → ear), parted
+   by hairlines (the strips' own look: condChart.js COND_CSS) */
+.lk-cond{position:absolute;top:calc(100% + .5em);z-index:8;box-sizing:border-box;width:min(328px,calc(100vw - 16px));max-height:calc(100dvh - var(--lk-edge-gap,12px) - 56px);
+  overflow:auto;padding:12px 16px 14px;border-radius:14px;pointer-events:auto;text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+/* the navy paper and cream ink only in game: the home card's plate is also .lk-cond.cc and stays sand */
+.lk-view .lk-cond{--cc-ink:239 230 210;--cc-paper:28 35 64;background:rgb(var(--cc-paper));border:1px solid rgb(var(--cc-ink) / .28);box-shadow:0 6px 24px rgb(8 12 28 / .55)}
 .lk-cond[hidden]{display:none}
-.lk-cond section{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;align-content:start}
-.lk-cond section+section{border-top:var(--lk-line,1px) solid var(--hair);padding-top:12px}
-.lk-cond h3{all:unset;display:flex;align-items:baseline;justify-content:space-between;gap:1em;min-width:0;font-size:.8em;letter-spacing:.14em;text-transform:uppercase}
-.lk-cond h3>span{flex:none;opacity:.66}
-.lk-cond h3 b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit;letter-spacing:var(--lk-track);text-transform:none;font-size:1.25em;font-variant-numeric:tabular-nums;opacity:.92}
-.lk-cond button{all:unset;position:relative;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.45em;min-height:var(--seg-h);padding:0 .75em;cursor:pointer;
-  white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .12s,color .12s}
-.lk-cond button:hover{background:rgb(255 255 255 / .1)}
-.lk-cond button:focus-visible{outline:2px solid var(--lk-chrome-ink,#fff);outline-offset:-2px}
-.lk-cond button svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7px;stroke-linecap:round;stroke-linejoin:round}
-/* the segmented bar: equal parts of one outlined bar, hairlines between; the lit part amber (the one state colour) */
-.lk-cond .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-radius:10px;box-shadow:inset 0 0 0 var(--lk-line,1px) var(--edge);overflow:hidden}
-.lk-cond .seg button{padding:0 .4em;border-radius:0}
-.lk-cond .seg button+button{box-shadow:inset var(--lk-line,1px) 0 0 var(--hair)}
-.lk-cond .seg button.on,.lk-cond .seg button.on+button{box-shadow:none}
-.lk-cond .seg button.on{color:rgb(var(--lk-amber));background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(var(--lk-amber) / .8)}
-.lk-cond .seg button:first-child{border-radius:10px 0 0 10px}.lk-cond .seg button:last-child{border-radius:0 10px 10px 0}
-.lk-cond .seg.g2{grid-auto-flow:row;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.lk-cond .seg.g2 button{justify-content:flex-start;padding:0 .7em;box-shadow:none}
-.lk-cond .seg.g2 button:nth-child(2){box-shadow:inset var(--lk-line,1px) 0 0 var(--hair)}
-.lk-cond .seg.g2 button:nth-child(3){box-shadow:inset 0 var(--lk-line,1px) 0 var(--hair)}
-.lk-cond .seg.g2 button:nth-child(4){box-shadow:inset var(--lk-line,1px) var(--lk-line,1px) 0 var(--hair)}
-.lk-cond .seg.g2 button.on{box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(var(--lk-amber) / .8)}
-.lk-cond .seg.g2 button:nth-child(1){border-radius:10px 0 0 0}.lk-cond .seg.g2 button:nth-child(2){border-radius:0 10px 0 0}
-.lk-cond .seg.g2 button:nth-child(3){border-radius:0 0 0 10px}.lk-cond .seg.g2 button:nth-child(4){border-radius:0 0 10px 0}
-.lk-cond .seg.g2 b{font-weight:inherit;opacity:.7;font-variant-numeric:tabular-nums}
-/* the sun strip, full width, and its lane: the fireworks' ✳ sits on the horizon at the show's time, "Fireworks 21:44" under it; during
-   the show the ✳ and the words turn amber ("Fireworks now") and the ✳ breathes gently; a tap jumps to the show */
-.lk-cond .sky{position:relative;padding-bottom:22px;color:var(--lk-chrome-ink,#fff)}
-.lk-cond .strip{width:100%;height:auto;aspect-ratio:280/44;display:block;overflow:visible}
-.lk-cond .strip .fwm{color:inherit;opacity:.9}
-.lk-cond .sky.show .strip .fwm{color:rgb(var(--lk-amber));opacity:1;animation:lkcond-breathe 2.4s cubic-bezier(.4,0,.6,1) infinite}
-@keyframes lkcond-breathe{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.lk-cond .sky.show .strip .fwm{animation:none}}
-.lk-cond .fw{position:absolute;bottom:0;right:2.86%;min-height:22px;padding:0 4px;border-radius:6px;font-size:.92em;opacity:.88}
-.lk-cond .fw::after{content:'';position:absolute;inset:-26px -6px -4px}   /* the hit area reaches up over the ✳ */
-.lk-cond .fw.on{color:rgb(var(--lk-amber));opacity:1}
-.lk-cond .wind{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;align-items:center}
-.lk-cond .dial{width:76px;height:76px;display:block}
-/* the sound row: play / pause, next, then the volume across the rest (Cruise: the VHF at its end) */
+.lk-cond section{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;align-content:start}
+/* the sound row: mute, play / pause, next as the chart's round buttons, the volume on a hairline; Cruise's VHF a round button, a pip when on */
 .lk-cond .snd{display:flex;align-items:center;gap:8px}
-.lk-cond .snd .rb{width:var(--seg-h);min-width:var(--seg-h);padding:0;border-radius:50%;box-shadow:inset 0 0 0 var(--lk-line,1px) var(--edge)}
-.lk-cond .snd .rb.mt.off{opacity:.6}
-.lk-cond .snd .vhf{border-radius:999px;box-shadow:inset 0 0 0 var(--lk-line,1px) var(--edge);padding:0 .75em 0 .6em}
-.lk-cond .snd .vhf.on{color:rgb(var(--lk-amber));background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(var(--lk-amber) / .8)}
-.lk-cond input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:60px;width:auto;height:var(--seg-h);margin:0 4px;background:none;cursor:pointer;touch-action:none}
-.lk-cond input[type=range]::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--lk-chrome-ink,#fff) var(--v,100%),rgb(255 255 255 / .28) var(--v,100%))}
-.lk-cond input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6px;border-radius:50%;background:var(--lk-chrome-ink,#fff);border:0}
-.lk-cond input[type=range]::-moz-range-track{height:2px;background:rgb(255 255 255 / .28)}
-.lk-cond input[type=range]::-moz-range-progress{height:2px;background:var(--lk-chrome-ink,#fff)}
-.lk-cond input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--lk-chrome-ink,#fff);border:0}
-.lk-cond input[type=range]:focus-visible{outline:2px solid var(--lk-chrome-ink,#fff);outline-offset:2px}
-:where(:root[data-f-finger-targets=on]) .lk-cond{--seg-h:44px}:where(:root[data-f-finger-targets=on]) .lk-cond .sky{padding-bottom:30px}:where(:root[data-f-finger-targets=on]) .lk-cond .fw{min-height:30px}:where(:root[data-f-finger-targets=on]) .lk-cond .fw::after{inset:-30px -8px -4px}
-/* a short window (a sideways phone, 390 px tall): two columns, the sky (time, weather) | the water and the ear (wind, sound), so the
-   sheet never scrolls; the wind's ranges go (the levels' names stay) */
+.lk-cond .snd .rb.mt[aria-checked=false] svg{opacity:.55}
+.lk-cond .snd .vhf{position:relative}
+.lk-cond .snd .vhf[aria-checked=true]::after{content:'';position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:50%;background:rgb(247 192 96);
+  box-shadow:0 0 0 1px rgb(var(--paper))}
+.lk-cond input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:60px;width:auto;height:32px;margin:0 4px;background:none;cursor:pointer;touch-action:none}
+.lk-cond input[type=range]::-webkit-slider-runnable-track{height:1px;background:linear-gradient(90deg,rgb(var(--ink)) var(--v,100%),rgb(var(--ink) / .3) var(--v,100%))}
+.lk-cond input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5.5px;border-radius:50%;background:rgb(var(--ink));border:0}
+.lk-cond input[type=range]::-moz-range-track{height:1px;background:rgb(var(--ink) / .3)}
+.lk-cond input[type=range]::-moz-range-progress{height:1px;background:rgb(var(--ink))}
+.lk-cond input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:rgb(var(--ink));border:0}
+.lk-cond input[type=range]:focus-visible{outline:2px solid rgb(var(--ink));outline-offset:2px}
+:where(:root[data-f-finger-targets=on]) .lk-cond input[type=range]{height:44px}
+/* a short window (a sideways phone, 390 px tall): the strips side by side as equal columns under the bar, hairlines between, so the
+   sheet never scrolls and no column stands empty (a phone has no Weather: time · wind · sound) */
 @media (max-height:520px) and (min-width:600px){
-  .lk-cond{--seg-h:36px;width:min(660px,calc(100vw - 16px));grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-auto-flow:column;column-gap:22px;row-gap:10px;padding:10px 14px}
-  .lk-cond section+section{border-top:0;padding-top:0}
-  .lk-cond section[data-s=wind]{align-content:space-between}   /* the 2 × 2 group's foot on the time bar's foot */
-  .lk-cond section[data-s=weather],.lk-cond section[data-s=sound]{border-top:var(--lk-line,1px) solid var(--hair);padding-top:10px}
-  .lk-cond section[data-s=time],.lk-cond section[data-s=weather]{position:relative}
-  .lk-cond section[data-s=time]::after,.lk-cond section[data-s=weather]::after{content:'';position:absolute;top:0;bottom:0;right:-11px;border-right:var(--lk-line,1px) solid var(--hair)}
-  .lk-cond section[data-s=weather]::after{top:10px}
-  .lk-cond .seg.g2 b{display:none}.lk-cond .dial{width:64px;height:64px}.lk-cond .wind{grid-template-columns:64px minmax(0,1fr);gap:12px}
-  .lk-cond .sky{padding-bottom:26px}.lk-cond .fw{min-height:26px}}
+  .lk-cond{width:min(880px,calc(100vw - 16px));grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:24px;padding:10px 16px 12px}
+  :is(#lk-load,.lk-view) .lk-cond.cc section+section{border-top:0;padding-top:0;position:relative}
+  .lk-cond section+section::before{content:'';position:absolute;top:0;bottom:0;left:-12px;border-left:1px solid var(--rule)}
+  .lk-cond section[data-s=wind] .wnd{grid-template-columns:64px minmax(0,1fr);gap:8px}.lk-cond section[data-s=wind] .rose{width:64px;height:64px}
+  .lk-cond section[data-s=sound] .snd{flex-wrap:wrap}.lk-cond section[data-s=sound] input[type=range]{flex-basis:100%;margin:4px 0 0}}
 `;
 
-let mounts = 0;
 const wxRows0 = (weather) => (weather?.rows ?? []).length;
 
 export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null, date = () => null, wind = () => null, windPick = null, weather = null,
   clockMenu = null, music = () => null, radio = null, sound = null, photo = null, doc = globalThis.document } = {}) {   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
   const el = vs.el, lay = el.querySelector('.lay.full');
-  if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS; doc.head.appendChild(st); }
+  if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS + COND_CSS; doc.head.appendChild(st); }
   el.classList.add('nb'); el.dataset.bar = 'new';
   // the touch lines that named v1's bar ("Tap Wind, top bar", "Tap the chart, top right") say where this bar has them (audit 2026-11-15)
   setTouchLine('wind', 'Want a different breeze? Tap the weather and time, top bar');
@@ -257,36 +205,31 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // ---- the sheet ----
   const sheet = doc.createElement('div'); sheet.className = 'lk-cond'; sheet.hidden = true;
   sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Conditions');
+  sheet.classList.add('cc');
   const timeRows = clockMenu?.rows ?? [], wxRows = weather?.rows ?? [];
   const hourRows = timeRows.filter((r) => r.id !== 'fireworks'), fw = timeRows.some((r) => r.id === 'fireworks') ? fwMark() : null;
   const moonRows = clockMenu?.moon?.rows ?? [];   // the Moon pick (the day clock's menu.moon): the real phase or a full moon's night
-  const radio_ = (attrs, inner) => `<button type="button" role="radio" aria-checked="false" ${attrs}>${inner}</button>`;
+  const ATTR = { time: 'data-t', moon: 'data-m', weather: 'data-w', wind: 'data-l' }, attr = (k, id) => `${ATTR[k]}="${id}"`;
+  const rb = (cls, label, icon, extra = '') => `<button type="button" class="rb ${cls}" ${extra} aria-label="${label}">${iconSvg(icon)}</button>`;
   sheet.innerHTML = `
-    <section data-s="time"><h3><span>Time of day</span> <b class="tnow"></b></h3>
-      <div class="sky"><svg class="strip" viewBox="0 0 280 44" aria-hidden="true"></svg>${fw ? `<button type="button" class="fw" data-t="fireworks" aria-label="Jump to the fireworks, ${fw.time}" data-tip="Jump to the fireworks">${fw.label}</button>` : ''}</div>
-      <div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Time of day">${hourRows.map((r) => radio_(`data-t="${r.id}" aria-label="${r.name}"`, SEG_NAMES[r.id] ?? r.name)).join('')}</div>
-      ${moonRows.length ? `<div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Moon">${moonRows.map((r) => radio_(`data-m="${r.id}"`, r.name)).join('')}</div>` : ''}</section>
-    ${wxRows.length ? `<section data-s="weather"><h3><span>Weather</span> <b class="xnow"></b></h3>
-      <div class="seg" role="radiogroup" data-own-keys="arrows" aria-label="Weather">${wxRows.map((r) => radio_(`data-w="${r.id}"`, `${svg(WEATHER_ICONS[r.id] ?? '')}${r.name}`)).join('')}</div></section>` : ''}
-    <section data-s="wind"><h3><span>Wind</span> <b class="wnow"></b></h3>
-      <div class="wind"><svg class="dial" viewBox="0 0 76 76" aria-hidden="true"></svg>
-      <div class="seg g2" role="radiogroup" data-own-keys="arrows" aria-label="Wind">${WIND_LEVELS.map((l, i) => radio_(`data-l="${i + 1}" aria-label="Wind ${i + 1} · ${l.name}, ${l.range}"`, `${l.name} <b>${l.range.replace(' kn', '')}</b>`)).join('')}</div></div></section>
+    <section data-s="time"><h3><span>Time of day</span> <b class="tnow"></b></h3>${skyHtml({ times: hourRows, attr, fireworks: fw, moon: moonRows })}</section>
+    ${wxRows.length ? `<section data-s="weather"><h3><span>Weather</span> <b class="xnow"></b></h3>${weatherHtml(wxRows, attr)}</section>` : ''}
+    <section data-s="wind"><h3><span>Wind</span> <b class="wnow"></b></h3>${windHtml(WIND_LEVELS, attr)}</section>
     <section data-s="sound"><h3><span>Sound</span> <b class="snow"></b></h3>
       <div class="snd">
-        ${sound ? `<button type="button" class="rb mt" role="switch" aria-checked="true" aria-label="sound on or off">${svg(SI.vol)}</button>` : ''}
-        <button type="button" class="rb pp" aria-label="pause music">${svg(SI.pause)}</button>
-        <button type="button" class="rb nx" aria-label="next song (])">${svg(SI.next)}</button>
+        ${sound ? rb('mt', 'sound on or off', SI.vol, 'role="switch" aria-checked="true"') : ''}${rb('pp', 'pause music', SI.pause)}${rb('nx', 'next song (])', SI.next)}
         <input type="range" min="0" max="100" step="1" value="100" aria-label="music volume">
-        ${radio ? `<button type="button" class="vhf" role="switch" aria-checked="false" aria-label="VHF weather forecast">${svg(SI.radio)}VHF</button>` : ''}</div></section>`;
+        ${radio ? rb('vhf', 'VHF weather forecast', SI.radio, 'role="switch" aria-checked="false" data-tip="VHF: the weather forecast"') : ''}</div></section>`;
   el.appendChild(sheet);
   const $ = (s) => sheet.querySelector(s), $$ = (s) => [...sheet.querySelectorAll(s)];
   const fwBtn = $('.fw'), skyEl = $('.sky');
-  if (fwBtn) tips.add(fwBtn, { side: 'down' });
+  for (const b of [fwBtn, ...$$('.moon .rb'), $('.vhf')]) if (b) tips.add(b, { side: 'down' });
+  for (const b of $$('.moon .rb')) b.dataset.tip = b.getAttribute('aria-label');
   for (const ev of ['pointerdown', 'wheel']) sheet.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   sheet.addEventListener('keydown', (e) => {
     if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();   // the sheet's own, not the boat's (Space tacks)
     if (/^Arrow/.test(e.code) && e.target.closest?.('[role=radiogroup]')) {   // arrows move inside a group, as a radio group does
-      const g = [...e.target.closest('[role=radiogroup]').querySelectorAll('button')], i = g.indexOf(e.target);
+      const g = [...e.target.closest('[role=radiogroup]').querySelectorAll('button')], i = g.indexOf(e.target.closest('button'));
       const d = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : -1;
       g[(i + d + g.length) % g.length]?.focus(); e.preventDefault(); e.stopPropagation();
     }
@@ -304,32 +247,11 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   $('.vhf')?.addEventListener('click', (e) => { e.stopPropagation(); radio?.toggle?.(); paint(true); });
   $('.mt')?.addEventListener('click', (e) => { e.stopPropagation(); sound?.toggle?.(); paint(true); });
 
-  // the strip: night, a dawn and a dusk glow, the sun's arc, the cut hours as ticks, the sun (or the moon) now
-  const strip = $('.strip');
-  const gid = `lkcond-sky-${++mounts}`;   // one id per sheet: Sail's and Cruise's sheets share the page, and a url(#id) into the hidden one paints nothing
-  const arc = Array.from({ length: 49 }, (_, i) => { const p = sunPoint(SUN.rise + (SUN.set - SUN.rise) * i / 48); return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; }).join('');
-  const hz = sunPoint(12).y + 0, base = 44 * 0.62;
-  const ticks = [5.6, 13, 19.25, 22.5].map((h) => sunPoint(h).x);
-  strip.innerHTML = `<defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="rgb(255 255 255 / .04)"/><stop offset="${(SUN.rise / 24).toFixed(3)}" stop-color="rgb(255 255 255 / .04)"/>`
-    + `<stop offset="${((SUN.rise + 2) / 24).toFixed(3)}" stop-color="rgb(255 255 255 / .14)"/><stop offset="${((SUN.set - 2) / 24).toFixed(3)}" stop-color="rgb(255 255 255 / .14)"/>`
-    + `<stop offset="${(SUN.set / 24).toFixed(3)}" stop-color="rgb(255 255 255 / .04)"/><stop offset="1" stop-color="rgb(255 255 255 / .04)"/></linearGradient></defs>`
-    + `<rect x="8" y="2" width="264" height="${(base - 2).toFixed(1)}" rx="6" fill="url(#${gid})"/>`
-    + `<path d="M8 ${base.toFixed(1)}H272" stroke="rgb(255 255 255 / .4)" stroke-width="1"/>`
-    + `<path d="${arc}" fill="none" stroke="rgb(255 255 255 / .35)" stroke-width="1" stroke-dasharray="2 3"/>`
-    + ticks.map((x) => `<path d="M${x.toFixed(1)} ${(base - 3).toFixed(1)}v6" stroke="rgb(255 255 255 / .5)" stroke-width="1"/>`).join('')
-    + ['00', '06', '12', '18', '24'].map((t, i) => `<text x="${(8 + 264 * i / 4).toFixed(1)}" y="42" font-size="7.5" fill="rgb(255 255 255 / .55)" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${t}</text>`).join('')
-    + (fw ? `<g class="fwm" transform="translate(${(fw.x - 6).toFixed(1)} ${(base - 6).toFixed(1)}) scale(.5)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="5.5" fill="rgb(var(--lk-brand-navy))" stroke="none"/>${BURST}</g>` : '')
-    + '<g class="now"></g>';
-  void hz;
-  const nowG = strip.querySelector('.now');
-  // the dial: a compass ring, N at the top, eight ticks, the arrow from where the wind blows toward the centre
-  const dial = $('.dial');
-  dial.innerHTML = '<circle cx="38" cy="38" r="33" fill="rgb(255 255 255 / .05)" stroke="rgb(255 255 255 / .35)" stroke-width="1"/>'
-    + Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, r0 = i % 2 ? 30 : 27; return `<path d="M${(38 + Math.sin(a) * r0).toFixed(1)} ${(38 - Math.cos(a) * r0).toFixed(1)}L${(38 + Math.sin(a) * 33).toFixed(1)} ${(38 - Math.cos(a) * 33).toFixed(1)}" stroke="rgb(255 255 255 / .55)" stroke-width="1"/>`; }).join('')
-    + '<text x="38" y="20" font-size="9" text-anchor="middle" fill="rgb(255 255 255 / .8)">N</text>'
-    + '<g class="arw"><path d="M38 9v40" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M32.5 43 38 51l5.5-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="9" r="2.2" fill="currentColor"/></g>'
-    + '';
-  const arw = dial.querySelector('.arw');
+  // the sky: drawn when the sheet opens or the time moves (condChart.js drawSky); the sun drags to the nearest mark
+  const markIds = () => hourRows.map((r) => r.id);
+  const skyState = () => ({ hour: hour?.(), chosen: clockMenu?.current?.() ?? null, show: clockMenu?.current?.() === 'fireworks', fw: fw?.hour ?? null });
+  const offDrag = sunDrag(skyEl, { ids: markIds, state: skyState, pick: (id) => { clockMenu?.pick?.(id); paint(true); } });
+  const rose = $('.rose');
 
   // ---- painting: the pill each frame (text only on a change), the sheet while open ----
   let key = '', sheetKey = '', acc = 1;
@@ -352,29 +274,24 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     if (sheet.hidden) return;
     const lv = windPick?.level?.() ?? null, tnow = clockMenu?.current?.() ?? null;
     const mnow = clockMenu?.moon?.current?.() ?? null;
-    const sk = `${k}|${lv}|${tnow}|${mnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}`;
+    const sk = `${k}|${lv}|${tnow}|${mnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}|${skyEl.clientWidth}`;
     if (sk === sheetKey && !force) return;
     sheetKey = sk;
     $('.tnow').textContent = cw.time;
     for (const b of $$('[data-t]')) { const on = b.dataset.t === tnow; b.classList.toggle('on', on); if (b !== fwBtn) b.setAttribute('aria-checked', String(on)); }
     for (const b of $$('[data-m]')) { const on = b.dataset.m === mnow; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
-    if (fwBtn) { const show = tnow === 'fireworks'; skyEl.classList.toggle('show', show); fwBtn.textContent = show ? 'Fireworks now' : fw.label; }
-    if (fwBtn && tnow === 'fireworks') nowG.innerHTML = '';   // in the show the lit ✳ is the time now (the moon sat on it)
-    else if (Number.isFinite(hr)) {
-      const p = sunPoint(hr);
-      nowG.innerHTML = p.up ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="rgb(var(--lk-cream, 255 248 230))" />`
-        : `<path d="M${(p.x + 2).toFixed(1)} ${(p.y - 5).toFixed(1)}a5 5 0 1 0 3.6 8.4 4 4 0 0 1-3.6-8.4Z" fill="rgb(var(--lk-cream, 255 248 230) / .85)"/>`;
-    }
+    if (fwBtn) { const show = tnow === 'fireworks'; fwBtn.classList.toggle('on', show); fwBtn.textContent = show ? 'Fireworks now' : fw.label; }
+    drawSky(skyEl, skyState());
     $('.wnow').textContent = cw.wind ? `${cw.wind.replace(/ (\w+)$/, ' from $1')}` : '';
-    if (Number.isFinite(w?.fromDeg)) arw.setAttribute('transform', `rotate(${w.fromDeg.toFixed(1)} 38 38)`);
+    drawRose(rose, { fromDeg: w?.fromDeg, kn: w?.kn });
     for (const b of $$('[data-l]')) { const on = +b.dataset.l === lv; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     const wxName = wxRows.find((r) => r.id === wx)?.name ?? '';
     const xn = $('.xnow'); if (xn) xn.textContent = wxName;   // no Weather section on a phone
     for (const b of $$('[data-w]')) { const on = b.dataset.w === wx; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     $('.snow').textContent = m?.title || (m ? '' : 'The lake'); $('.snow').title = m?.title ?? '';
-    const pp = $('.pp'), paused = !playing; pp.innerHTML = svg(paused ? SI.play : SI.pause); pp.setAttribute('aria-label', paused ? 'play music' : 'pause music');
-    const mt = $('.mt'); if (mt) { const on = !sound.muted(); mt.setAttribute('aria-checked', String(on)); mt.classList.toggle('off', !on); mt.innerHTML = svg(on ? SI.vol : SI.mute); }
-    const vhf = $('.vhf'); if (vhf) { const on = !!radio.on(); vhf.classList.toggle('on', on); vhf.setAttribute('aria-checked', String(on)); }
+    const pp = $('.pp'), paused = !playing; pp.innerHTML = iconSvg(paused ? SI.play : SI.pause); pp.setAttribute('aria-label', paused ? 'play music' : 'pause music');
+    const mt = $('.mt'); if (mt) { const on = !sound.muted(); mt.setAttribute('aria-checked', String(on)); mt.innerHTML = iconSvg(on ? SI.vol : SI.mute); }
+    const vhf = $('.vhf'); if (vhf) vhf.setAttribute('aria-checked', String(!!radio.on()));
   }
   const place = () => {
     const br = condBtn.getBoundingClientRect(), vw = doc.documentElement.clientWidth, w = sheet.offsetWidth;
@@ -421,7 +338,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
       if (el.classList.contains('off')) close();
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },
-    dispose() { offSheet(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
+    dispose() { offSheet(); offDrag(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
   };
   vs.update = (dt) => { update0(dt); bar.update(dt); };
   vs.topBar = bar;

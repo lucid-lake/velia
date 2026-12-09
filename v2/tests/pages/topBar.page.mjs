@@ -96,7 +96,12 @@ const sheetRead = (page) => page.evaluate(() => {
   const s = document.querySelector('.lk-cond:not([hidden])'); if (!s) return null;
   const r = s.getBoundingClientRect();
   return { sections: [...s.querySelectorAll('section')].map((x) => x.dataset.s), heads: [...s.querySelectorAll('h3 b')].map((b) => b.textContent.trim()),
-    hours: [...s.querySelectorAll('[data-s=time] .seg[aria-label="Time of day"] button')].map((b) => b.textContent.trim()), moon: [...s.querySelectorAll('[data-s=time] .seg[aria-label=Moon] button')].map((b) => b.textContent.trim()), wx: [...s.querySelectorAll('[data-s=weather] .seg button')].map((b) => b.textContent.trim()),
+    hours: [...s.querySelectorAll('[data-s=time] [aria-label="Time of day"] .mk')].map((b) => b.textContent.trim()), moon: [...s.querySelectorAll('[data-s=time] [aria-label=Moon] button')].map((b) => b.getAttribute('aria-label')), wx: [...s.querySelectorAll('[data-s=weather] .wx')].map((b) => b.textContent.trim()),
+    // the chart's look: navy paper, no text cut, no two choices on top of each other, every choice inside the sheet
+    bg: getComputedStyle(s).backgroundColor, cut: [...s.querySelectorAll('button, h3 > *, .nm, .rg')].filter((e) => e.checkVisibility() && (() => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return t.width > b.width + 1 || (getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1); })()).map((e) => e.textContent.trim()),
+    hit: (() => { const bs = [...s.querySelectorAll('.mk, .lv, .wx, .fw, .moon .rb, .snd .rb')].filter((e) => e.checkVisibility()).map((e) => [e.textContent.trim() || e.getAttribute('aria-label'), e.getBoundingClientRect()]), out = [];
+      for (let i = 0; i < bs.length; i++) { const a = bs[i][1]; if (a.left < r.left || a.right > r.right || a.bottom > r.bottom) out.push(`${bs[i][0]} outside`);
+        for (let j = i + 1; j < bs.length; j++) { const b = bs[j][1]; if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push(`${bs[i][0]}|${bs[j][0]}`); } } return out; })(),
     snd: [...s.querySelectorAll('[data-s=sound] .snd > *')].map((n) => n.classList.contains('mt') ? 'sound' : n.classList.contains('pp') ? 'play' : n.classList.contains('nx') ? 'next' : n.type === 'range' ? 'volume' : n.classList.contains('vhf') ? 'vhf' : n.tagName.toLowerCase()),
     mute: !!s.querySelector('.mu'), fw: s.querySelector('.fw')?.textContent.trim() ?? null, scroll: s.scrollHeight - s.clientHeight, bottom: r.bottom, vh: innerHeight, right: r.right, vw: innerWidth };
 });
@@ -153,7 +158,8 @@ try {
     {
       const r = await sheetRead(page);
       check(JSON.stringify(r.sections) === JSON.stringify(['time', 'weather', 'wind', 'sound']), `the sheet: Time · Weather · Wind · Sound (${r.sections.join(' · ')})`);
-      check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm' && (!r.moon.length || r.moon.join('|') === "Tonight's moon|Full moon"), `one segmented bar each: ${r.hours.join(' · ')} | ${r.moon.join(' · ')} | ${r.wx.join(' · ')}`);
+      check(r.hours.join('|') === 'Dawn|Midday|Golden|Night' && r.wx.join('|') === 'Clear|Fair|Storm' && (!r.moon.length || r.moon.join('|') === "Tonight's moon|Full moon"), `the marks, the moon pair, the symbols: ${r.hours.join(' · ')} | ${r.moon.join(' · ')} | ${r.wx.join(' · ')}`);
+      check(r.bg === 'rgb(28, 35, 64)', `the sheet is navy, the top bar's colour (${r.bg})`);
       check(r.heads.length === 4 && r.heads.slice(0, 3).every(Boolean) && /^14:[12]\d$/.test(r.heads[0]) && r.heads[1] === 'Clear' && /kn from/.test(r.heads[2]), `every header shows its value (${r.heads.join(' | ')})`);
       check(JSON.stringify(r.snd) === JSON.stringify(['sound', 'play', 'next', 'volume']) && !r.mute, `the sound row: the sound switch (M went), play, next, the volume; no VHF switch (${r.snd.join(' · ')})`);
       check(r.fw === 'Fireworks 21:44', `the fireworks marker on the strip ("${r.fw}")`);
@@ -175,6 +181,17 @@ try {
     await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching, null, { timeout: 10000, polling: 'raf' }); await frames(page, 2);   // the pick's short fade (owner, 2026-11-18)
     const h1 = await page.evaluate(() => window.__velia.clock.hour);
     check(sw && h1 >= 22.5 && h1 < 22.7 && h1 !== h0, `Time: Night jumps the clock to 22:30 under a short fade (${h0.toFixed(2)} → ${h1.toFixed(2)}; fading ${sw})`);
+    // the sun drags along its arc and lands on the nearest mark (from Night, let go near 13:00: Midday)
+    {
+      const g = await page.evaluate(() => { const a = document.querySelector('.lk-cond:not([hidden]) .arc').getBoundingClientRect(); return { l: a.left, t: a.top, w: a.width }; });
+      const xAt = (h) => g.l + 6 + (g.w - 12) * h / 24;
+      await page.mouse.move(xAt(22.5), g.t + 50); await page.mouse.down(); await page.mouse.move(xAt(17), g.t + 30, { steps: 4 }); await page.mouse.move(xAt(13.6), g.t + 20, { steps: 4 });
+      const mid = await page.evaluate(() => document.querySelector('.lk-cond:not([hidden]) .arc .md.on')?.getAttribute('cx'));
+      await page.mouse.up(); await frames(page, 2);
+      await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching, null, { timeout: 10000, polling: 'raf' }); await frames(page, 2);
+      const h2 = await page.evaluate(() => window.__velia.clock.hour % 24);
+      check(!!mid && h2 >= 13 && h2 < 13.2, `Time: the sun dragged from Night lands on Midday (${h2.toFixed(2)}; the lit mark followed the drag at x ${mid})`);
+    }
     const m0 = await page.evaluate(() => { const p = window.__velia.music?.player; return p ? { paused: !!p.paused, id: p.songId ?? 0 } : null; });
     if (m0) {
       await sheetClick(page, '.pp');
@@ -294,7 +311,8 @@ try {
     await frames(page, 4);
     const r = await sheetRead(page), at = `${mode} ${w}×${h}`;
     check(!!r && r.scroll <= 0 && r.bottom <= r.vh && r.right <= r.vw, `${at}: the sheet fits, no scroll (scroll ${r?.scroll}, bottom ${Math.round(r?.bottom)} of ${r?.vh})`);
-    const fwPick = await page.evaluate(() => ({ btn: !!document.querySelector('.lk-cond:not([hidden]) [data-t=fireworks], .lk-cond:not([hidden]) .fw'), text: document.querySelector('.lk-cond:not([hidden])')?.innerText ?? '', hours: [...document.querySelectorAll('.lk-cond:not([hidden]) .seg [data-t]')].map((b) => b.textContent.trim()).join('|') }));
+    check(!!r && !r.cut.length && !r.hit.length, `${at}: no text cut, no two choices overlap, none outside the sheet (${r?.cut.join(', ')} ${r?.hit.join(', ')})`);
+    const fwPick = await page.evaluate(() => ({ btn: !!document.querySelector('.lk-cond:not([hidden]) [data-t=fireworks], .lk-cond:not([hidden]) .fw'), text: document.querySelector('.lk-cond:not([hidden])')?.innerText ?? '', hours: [...document.querySelectorAll('.lk-cond:not([hidden]) .mks [data-t]')].map((b) => b.textContent.trim()).join('|') }));
     check(phone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn, `${at}: ${phone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet (owner, 2026-11-19), the four cuts stay' : 'desktop keeps the ✳ Fireworks pick'} (${fwPick.hours})`);
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();

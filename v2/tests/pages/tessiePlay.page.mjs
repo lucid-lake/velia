@@ -56,11 +56,11 @@ try {
     check(rows.length === 3 && rows[0].id === 'vessel' && !rows.some((r) => r.id === 'waters'), `panel: no waters row while there is one lake; the activity row first (${JSON.stringify(rows.map((r) => r.id))})`);
     check(rows[2]?.id === 'cond' && /\d{1,2}:\d\d · \w+/.test(rows[2].v ?? ''), `panel: one conditions row, the clock and the weather (${rows[2]?.v})`);
     await page.click('.lk-ledger [data-lr=cond]');
-    const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond .cap')].map((c) => c.textContent));
+    const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond h3')].map((c) => c.textContent));
     check(caps.join('|') === 'Time of day|Weather|Wind', `panel: the conditions row opens the captioned plate (${caps.join(' · ')})`);
-    //: the vessel row is two buttons, Halcyon | Tessie (icon + name), the chosen one filled; no plate
-    const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), bg: getComputedStyle(b).backgroundColor, tab: b.tabIndex })));
-    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].bg !== vb[1].bg && vb[0].tab === 0 && vb[1].tab === -1, `panel: two buttons, Sail | Tessie (2026-12-02: two lines each), icon and name, the chosen one filled, one tab stop (${JSON.stringify(vb)})`);
+    // the activity row is two tabs, Sail | Tessie (icon, name, line), the chosen one's icon in an amber disc; no plate
+    const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), disc: getComputedStyle(b.querySelector('svg')).backgroundColor, tab: b.tabIndex })));
+    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].disc === 'rgb(247, 192, 96)' && vb[1].disc !== vb[0].disc && vb[0].tab === 0 && vb[1].tab === -1, `panel: two tabs, Sail | Tessie, icon, name and line, the chosen one's icon in an amber disc, one tab stop (${JSON.stringify(vb)})`);
     const pick = async (id) => { await page.click(`.lk-ledger [data-vb=${id}]`); await page.waitForTimeout(300); };
     await pick('tessie');
     check(await page.evaluate(() => document.getElementById('lk-cond')?.hidden !== false && document.querySelector('.lk-ledger [data-vb=tessie]').getAttribute('aria-checked') === 'true'), 'panel: a press on Tessie picks her at once (no plate)');

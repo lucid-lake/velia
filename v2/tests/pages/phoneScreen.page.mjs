@@ -195,7 +195,7 @@ try {
   {
     const t = await open({ W: 844, H: 390, insets: SIDE, query: 'mode=sail&hour=21&seed=1&windspeed=7.7' });
     await t.tapEl('.lk-view:not(.off) .xt[data-x=cond]'); await wait(600);
-    const r = await t.page.evaluate(() => { const sh = document.querySelector('.lk-cond:not([hidden])'); return { open: !!sh, fw: !!sh?.querySelector('[data-t=fireworks], .fw'), text: sh?.innerText ?? '', hours: [...(sh?.querySelectorAll('.seg [data-t]') ?? [])].map((b) => b.textContent.trim()).join('|') }; });
+    const r = await t.page.evaluate(() => { const sh = document.querySelector('.lk-cond:not([hidden])'); return { open: !!sh, fw: !!sh?.querySelector('[data-t=fireworks], .fw'), text: sh?.innerText ?? '', hours: [...(sh?.querySelectorAll('.mks [data-t]') ?? [])].map((b) => b.textContent.trim()).join('|') }; });
     check(r.open && !r.fw && !/fireworks/i.test(r.text) && r.hours === 'Dawn|Midday|Golden|Night', `phone 844x390: the Conditions sheet has no Fireworks pick and no ✳ (the four cuts: ${r.hours})`);
     check(t.errors.length === 0, `phone Fireworks pick: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
     await t.ctx.close();

@@ -1,9 +1,8 @@
-// The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): Waters has Emerald Bay and a greyed
-// "More lakes later"; Boat has Halcyon and keeps Tessie out until the phase-1 flag is on; Start has the birthplaces;
-// the conditions wear their captions.
+// The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): the boats' words keep Tessie out until her flag is on; Start
+// is an engraved list of the starts (pin, name, shore); the conditions are the in-game sheet's three strips under their captions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plateHtml, boatsShown, KIND_OF, CAPTIONS } from '../ui/chart/panelPlates.js';
+import { plateHtml, boatsShown, KIND_OF, CAPTIONS, SHORES } from '../ui/chart/panelPlates.js';
 
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
@@ -20,20 +19,26 @@ test('Boat: no plate any more (the row is two buttons); the boats’ words stay,
   assert.deepEqual(boatsShown({ tessie: true }).map((b) => b.id), ['halcyon', 'tessie']);
 });
 
-test('Start: the birthplaces in the map’s names, no Surprise me', () => {
-  const h = plateHtml('start', { births: [{ id: 'fannette', name: 'Off Fannette', mark: 'Tessie' }, { id: 'vikingsholm', name: 'Vikingsholm' }] });
-  assert.deepEqual(keys(h), ['start:fannette', 'start:vikingsholm']);
-  assert.match(h, /Off Fannette <svg class="tg"[^>]*aria-label="Tessie's water"/, 'the Start plate: Tessie\'s tiny logo beside the name');
-  assert.equal((h.match(/class="tg"/g) ?? []).length, 1); assert.doesNotMatch(h, />Tessie</, 'the logo, not the word');
+test('Start: one row per start, its pin, its name as on the map, its shore; no Surprise me', () => {
+  const h = plateHtml('start', { births: [{ id: 'fannette', name: 'Off Fannette', mark: 'Tessie', region: 'emerald-bay' },
+    { id: 'harbour', name: 'Lakeside Marina', region: 'south-lake', harbour: true }, { id: 'sand-harbor', name: 'Sand Harbor', region: 'sand-harbor' }] });
+  assert.deepEqual(keys(h), ['start:fannette', 'start:harbour', 'start:sand-harbor']);
+  assert.match(h, /role="radiogroup" data-own-keys="arrows" aria-label="Where she starts"/);
+  assert.equal((h.match(/class="st"/g) ?? []).length, 3);
+  assert.equal((h.match(/<svg class="pn"[^>]*aria-hidden="true"/g) ?? []).length, 3, 'each row wears the chart\'s start pin');
+  assert.match(h, /Off Fannette <svg class="tg"[^>]*aria-label="Tessie's water"/, 'Tessie\'s tiny mark beside the name');
+  assert.equal((h.match(/class="tg"/g) ?? []).length, 1); assert.doesNotMatch(h, />Tessie</, 'the mark, not the word');
+  assert.match(h, /<i class="rg">Emerald Bay<\/i>/); assert.match(h, /<i class="rg">East shore<\/i>/);
+  assert.equal(SHORES['zephyr-cove'], 'East shore');
   assert.doesNotMatch(h, /Surprise/);
 });
 
-test('conditions: a caption over each segmented row, matching its aria-label', () => {
-  const h = plateHtml('cond', { times: [{ id: 'dawn', name: 'Dawn' }], weather: [{ id: 'fair', name: 'Fair' }], levels: [{ id: '1', name: 'Light' }] });
+test('conditions: a caption over each strip, each strip one radio group under the same name', () => {
+  const h = plateHtml('cond', { times: [{ id: 'dawn', name: 'Dawn' }], weather: [{ id: 'fair', name: 'Fair' }], levels: [{ name: 'Light', range: '4–7 kn' }] });
   for (const [k, label] of [['time', 'Time of day'], ['weather', 'Weather'], ['wind', 'Wind']]) {
     assert.equal(CAPTIONS[k], label);
-    assert.match(h, new RegExp(`class="cap" aria-hidden="true">${label}<`));
-    assert.match(h, new RegExp(`aria-label="${label}"`));
+    assert.match(h, new RegExp(`<h3><span>${label}</span></h3>`));
+    assert.match(h, new RegExp(`role="radiogroup" data-own-keys="arrows" aria-label="${label}"`));
   }
   assert.deepEqual(keys(h), ['time:dawn', 'weather:fair', 'wind:1']);
 });

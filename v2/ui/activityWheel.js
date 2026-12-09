@@ -10,13 +10,8 @@
 //   mountActivityButton({ doc, current, listed, onOpen }) → { update(), el }: the top bar's one activity button (every bar .lk-view.nb),
 //   the current activity's mark and name and the wheel glyph; hidden where one activity is listed (a phone)
 //   W.move(d)   (the arrows: d = ±1 through the filled slots)   W.light(i)   W.isOpen   W.el
-// the card's two activity marks (ui/chart/panelPlan.js MARKS vessel, tessie; a copy so the resident wheel does not pull the panel into the
-// boot bundle: v2/tests/activity-switch.test.mjs holds the two equal)
-const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-export const MARKS = Object.freeze({
-  vessel: ic('<path d="M11 3v14"/><path d="M12.2 4.2c3 2.6 5.2 6.4 5.9 10.8h-5.9z"/><path d="M9.8 6.8c-1.8 2.3-3.2 5.1-3.8 8.2h3.8z"/><path d="M3.5 17.5h17c-.9 2-2.7 3.2-4.8 3.2H8.3c-2.1 0-3.9-1.2-4.8-3.2z"/>'),
-  tessie: ic('<path d="M14.6 17c-.1-4 .6-7.8 2.7-10 1-1.1 2.6-1.1 3.4-.1.5.6.2 1.4-.5 1.5l-1.5.3"/><path d="M3.6 17c.6-2.7 2-4.2 3.5-4.2s2.9 1.5 3.5 4.2"/><path d="M10.6 17c.5-1.9 1.4-2.9 2.3-2.9"/><path d="M2 20c1.3 0 2-.8 3.3-.8s2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8 2-.8 3.3-.8 2 .8 3.3.8" stroke-width="1.2" opacity=".6"/>'),
-});
+import { MARKS } from './activityMarks.js';
+export { MARKS };   // the activities' marks (activityMarks.js), the card's too
 
 export const WHEEL = Object.freeze({ slots: 5, outer: 96, inner: 36, gapDeg: 2.4, labelR: 66, lift: 5, hubDead: 0.36, sizeVmin: 44, minPx: 280, maxPx: 440, inS: 0.14 });
 const DEG = Math.PI / 180;

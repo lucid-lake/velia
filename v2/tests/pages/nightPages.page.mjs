@@ -1,7 +1,7 @@
 // Pages and menus at night keep the day's colours, never the instruments' night red: at 22:30 (data-lk-theme=night) the DOM's
 // tokens are the day's. Help › Setup opens from the Menu card, so it follows the card's sand rule (the same rule as the Logbook:
 // sand over the menu and the chart, navy in play): a sand page (#E4DAC6) with navy ink and the lit choice in amber. The Logbook in play
-// and the Conditions sheet read navy (28 35 64) with cream ink (239 230 210). The cockpit's own dials stay red (the 3D rig reads
+// reads navy (28 35 64) with cream ink (239 230 210); the Conditions sheet is drawn as the chart is, sand with navy ink. The cockpit's own dials stay red (the 3D rig reads
 // data-lk-theme). Desktop 1280 x 720 and a sideways phone 844 x 390.
 // LK_STILLS=<dir> also writes a PNG of each sheet there.
 // Run by `npm run test:pages:v2 -- nightPages`, or node v2/tests/pages/nightPages.page.mjs --base http://127.0.0.1:<port>
@@ -97,7 +97,9 @@ try {
     const sel = '.lk-view:not(.off) .xt[data-x=cond]';
     if (await page.$(sel)) {
       await (opt.hasTouch ? page.tap(sel) : page.click(sel)); await page.waitForTimeout(500);
-      verify('the Conditions sheet', await read('.lk-cond:not([hidden])', '.lk-cond:not([hidden]) h3'));
+      const o = await read('.lk-cond:not([hidden])', '.lk-cond:not([hidden]) h3');
+      check(o.theme === 'night' && isNavy(rgb(o.bg)) && isCream(rgb(o.ink)) && near(rgb(o.ink), [239, 230, 210], 6),
+        `${vn}: the Conditions sheet: navy with cream ink at night, never the red (${o.theme}, ${o.bg}, ${o.ink})`);
       await shot('conditions');
     } else check(false, `${vn}: the Conditions pill is on the bar`);
     check(errors.length === 0, `${vn}: no page errors (${errors.slice(0, 3).join(' | ')})`);
