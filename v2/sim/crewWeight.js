@@ -16,7 +16,8 @@
 //     furl, rudderAngle, jibSheet }; ctx (what the sim knows of the hands): { real (people's seconds per sim second: they move on the
 //     real clock, as the choreography does), moor (the crew brings her to a ball), hoist ({ deploy, want, inS (s until the crew
 //     hoists it, or null) } the gennaker, or null),
-//     jibHand (the jib sheet in the player's hand), engine (the engine running; else state.engineOn) }
+//     jibHand (the jib sheet in the player's hand), engine (the engine running; else state.engineOn), call (the manoeuvre the helm
+//     has called: 'tack' | 'gybe' | null; he stands for it as the drawing does) }
 //   W.state → { side, x: { helm, crew } (m), M (N·m), seat (createHelmSeat's state), job ('rail' | 'winch' | 'halyard' | 'lookout' | 'engine') }      W.reset()
 // her seat under engine with the jib furled (HULL frame, m): on the companionway's sill just off the centreline, facing aft; the
 // choreography draws her there (render/boat/crew.js 'centre') and the roll counts her weight there: one place for both
@@ -57,8 +58,8 @@ export const helmSeatX = (heel, s, u, K = HELM_SEAT) => { const k = smooth(K.acr
 export const crewMoment = (heel, parts, g = CREW_WEIGHT.g) => parts.reduce((a, [kg, x]) => a + kg * g * x * Math.cos(heel), 0);
 
 // the helmsman's seat: when he sits to windward and when he stands again (HELM_SEAT), and how far he is between the wheel and the
-// seat. One rule for both: the sim steps it on what it knows, the choreography adds the helm's own call and the crew's "ready about"
-// (which the sim cannot see: there he stands when the helm goes hard over, a moment later).
+// seat. One rule for both: the sim steps it on what it knows (the helm's call among it: B.station's call), the choreography adds the
+// crew's "ready about" by the helm alone (which the sim cannot see: there he stands when the helm goes hard over, a moment later).
 //   const S = createHelmSeat(K = HELM_SEAT)
 //   S.step(dt, { heel, awa, aws, furl, rudder, engine, moor, call (a manoeuvre called: stand), off (stand for any other reason) })
 //   S.state → { want (0 | 1: seated wanted), u (0 at the wheel … 1 seated), side (the seat's side, ± 1, or 0), why (the last reason he stood) }
@@ -141,7 +142,7 @@ export function createCrewWeight(W = CREW_WEIGHT, { seat = true } = {}) {
     else st.x.crew = at;
     // the helmsman: at the wheel, or on the windward seat in a steady breeze (createHelmSeat)
     if (seat) {
-      HS.step(pdt, { heel, awa: s.apparentWind?.angle ?? 0, aws: s.apparentWind?.speed ?? 0, furl: s.furl ?? 0, rudder: s.rudderAngle ?? 0, engine: !!(c.engine ?? s.engineOn), moor: !!c.moor });
+      HS.step(pdt, { heel, awa: s.apparentWind?.angle ?? 0, aws: s.apparentWind?.speed ?? 0, furl: s.furl ?? 0, rudder: s.rudderAngle ?? 0, engine: !!(c.engine ?? s.engineOn), moor: !!c.moor, call: !!c.call });
       st.x.helm = helmSeatX(heel, HS.state.side, HS.state.u);
     } else st.x.helm = helmHipX(heel, W.helm);
     st.M = crewMoment(heel, [[W.helm.kg, st.x.helm], [K.kg, st.x.crew]], W.g);
