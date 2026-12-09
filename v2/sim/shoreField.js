@@ -133,7 +133,7 @@ export function shoreWaves(x, z, d, hs, t, tex, p, { lite = false } = {}) {
     const amax = SHORE.gamma * Math.max(d, 0) * (i === 0 ? 1 : 0.5);
     const a = Math.min(aFree, amax);
     const ph = w * (tau + t) + np * (i === 0 ? 1 : 1.37) + i * 2.1;
-    const c = 0.5 + 0.5 * Math.cos(ph), s = Math.sin(ph);
+    const c = sat(0.5 + 0.5 * Math.cos(ph)), s = Math.sin(ph);
     const P = 1.6, cp = Math.pow(c, P - 1);
     const gam = aFree / Math.max(SHORE.gamma * Math.max(d, 0.01), 1e-4);   // the free wave over its limit here
     const cycle = Math.floor((ph + Math.PI) / (2 * Math.PI));
