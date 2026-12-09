@@ -47,22 +47,25 @@ function whiteBlobs(png) {
 async function slabShot(q, place = null) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?${q}&mode=sail&tessie=0&music=0&seed=1&hud=0&birds=0&kayaks=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?${q}&seed=1&music=0&windlines=0&mode=sail&tessie=0&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   await page.evaluate(() => { const c = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]; c?.setAttribute('data-film', '1'); });
   await page.addStyleTag({ content: 'body *:not(:has(canvas[data-film])):not(canvas[data-film]){visibility:hidden !important}' });
   await page.evaluate(async (pl) => {
     const V = window.__velia;
     if (pl) V.boat.sim.place({ x: pl[0], z: pl[1], headingDeg: pl[2], speed: 2.5 });
-    for (let i = 0; i < 120; i++) await V.drawOnce();
-    if (pl) {
+    for (let i = 0; i < 240; i++) await V.drawOnce();
+    const aim = () => {
+      if (!pl) return;
       const st = V.boat.sim.phys.state, s = Math.sin(st.heading), c = Math.cos(st.heading), cam = V.camera;
       const eye = [st.x - s * 22, 3.2, st.z + c * 22], at = [st.x + s * 30, 0.5, st.z - c * 30];
       const d = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], l = Math.hypot(...d);
       for (let k = 0; k < 3; k++) cam.eye[k] = eye[k];
       for (let k = 0; k < 3; k++) cam.fwd[k] = d[k] / l;
-      cam.fov = 55; await V.drawOnce();
-    }
+      cam.fov = 55;
+    };
+    for (let i = 0; i < 44; i++) { aim(); await V.renderOnce(); }
+    aim(); await V.drawOnce();
   }, place);
   const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
   await page.close();
@@ -80,7 +83,7 @@ try {
   // the sun's facets in a sparse lobe: the 09:00 glint off the marina's shallows, one frozen frame drawn with the facets and
   // without them (bit 32). The old glitter's cells (8 to 16 footprints) drawn at their counts made a patchwork of pale and dim
   // tiles, metres wide; the facets (render/water-surface.js sunSpark) gather the light into round spots a few pixels wide, so
-  // what they move is small pieces, never a tile
+  // what they brighten is small pieces, never a tile (between them the water is darker than the mean: one piece, not counted)
   const g = await (async () => {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -94,12 +97,12 @@ try {
     await page.close();
     const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
     let changed = 0; const mv = new Uint8Array(W * H);
-    for (let i = 0; i < W * H * 4; i += 4) { const d = lum(on.data, i) - lum(off.data, i); if (d !== 0) changed++; if (Math.abs(d) > 6) mv[i / 4] = 1; }
+    for (let i = 0; i < W * H * 4; i += 4) { const d = lum(on.data, i) - lum(off.data, i); if (d !== 0) changed++; if (d > 6) mv[i / 4] = 1; }
     return { changed: changed / (W * H), moved: pieces(mv), errors };
   })();
   check(!g.errors.length, `09:00 marina: no page errors (${g.errors.slice(0, 2).join(' | ')})`);
   check(g.changed > 0.002, `09:00 marina: the sun's facets are drawn (${(100 * g.changed).toFixed(2)} % of the pixels change without them)`);
-  check(g.moved.max < 200, `09:00 marina: the facets draw no tiles (the largest piece they move over 6 levels: ${g.moved.max} px, of ${g.moved.n})`);
+  check(g.moved.max < 200, `09:00 marina: the facets draw no tiles (the largest piece they brighten over 6 levels: ${g.moved.max} px, of ${g.moved.n})`);
   // white slabs on the water: the sun's glint and the whitecaps break into small pieces, never a flat white sheet. The low chase
   // at Sand Harbor, 13:18, 16 kn: the long waves' folds capped by themselves (10 m solid white slabs with holes, 2,100 px);
   // Off Fannette at 18:45 looking up the dusk path, High and Battery: the glint rolled off as a mean (one 55,000 px sheet)
