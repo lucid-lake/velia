@@ -127,6 +127,16 @@ try {
   // Setup's tabs scroll on a phone's landscape page (a 250 px tall body, as on a phone held sideways before the turn): the old
   // upright no-scroll check went with the upright layout (Setup scrolls on a phone)
   await ph.close();
+
+  // a load into a far start: once the card is up, the caption still names the still's own place, not the lake's
+  const far = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await far.addInitScript(PERSON); await far.addInitScript(WELCOMED);
+  await far.goto(`${BASE}/?birth=sand-harbor&still=pick&hour=15&seed=1&attract=0`, { waitUntil: 'load' });
+  await far.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
+  await far.waitForTimeout(500);
+  const cap2 = await far.evaluate(() => { const l = document.querySelector('#lk-load .lk-plabel'); return { still: document.documentElement.dataset.still, name: l?.querySelector('b')?.textContent, own: JSON.parse(l?.dataset.places || '{}')[document.documentElement.dataset.still]?.[0] }; });
+  check(cap2.still === 'sandharbor' && cap2.name === cap2.own, `a load into Sand Harbor: the card keeps the still's own caption (${JSON.stringify(cap2)})`);
+  await far.close();
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all pass');
 process.exit(fails ? 1 : 0);

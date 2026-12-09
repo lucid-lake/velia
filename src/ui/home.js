@@ -104,6 +104,9 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
   let openedWith = null;   // the mode played when the in-play menu opened (the go word shows a changed pick)
   const pickable = (m) => { const b = m && q(`.lk-pick[data-mode="${m}"]`); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'; };
   const selected = () => hl ?? (!urlMode && pickable(remembered?.()) ? remembered() : null) ?? P.plan;   // modeSelects: the mode the go button starts
+  // the loading still names its own place (the shell's data-places, keyed by the still on <html>; v2/ui/loadStills.js showPlace):
+  // the card writes the waters' name only when the still on screen has no caption of its own
+  const stillCaptioned = () => { try { return !!JSON.parse(q('.lk-plabel')?.dataset.places || '{}')[H.dataset.still]; } catch { return false; } };
   // ---- paint: the state shown ----
   function paint() {
     const w = watersById(wChosen), v = vesselById(vChosen);
@@ -117,7 +120,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     if (E.mode) root.dataset.queued = E.mode; else delete root.dataset.queued;
     for (const t of qa('.tile[data-waters]')) t.setAttribute('aria-checked', String(t.dataset.waters === wChosen));
     for (const t of qa('.tile[data-vessel]')) t.setAttribute('aria-checked', String(t.dataset.vessel === vChosen));
-    q('.lk-plabel b').textContent = `${w.place} · ${w.region}`; q('.lk-plabel span').textContent = `${dm(w.lat, 'N', 'S')} ${dm(w.lon, 'E', 'W')}`;
+    if (!stillCaptioned()) { q('.lk-plabel b').textContent = `${w.place} · ${w.region}`; q('.lk-plabel span').textContent = `${dm(w.lat, 'N', 'S')} ${dm(w.lon, 'E', 'W')}`; }
     for (const b of qa('.lk-link[data-go=logbook],.lk-link[data-go=chart]')) {
       const ok = can[b.dataset.go]?.() ?? true;
       b.setAttribute('aria-disabled', String(!ok)); b.title = ok ? '' : 'in Sail'; b.style.fontStyle = ok ? '' : 'italic';
