@@ -103,7 +103,9 @@ export const CARD_CUT = 0.6;
 // (about two thirds of the earlier green) need it to keep the far tree line at 21:36 off black; it puts the
 // needles' night light where NIGHT.farTree aims (a very dark green against the water and the sky: 2,13,19 on terrainShadow's
 // night box, still a silhouette at 0.53 of the sky's luma); stems and snags keep a quarter; dusk and day unchanged (× the night squared)
-export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8 });
+// redLo, redHi: the sun's red-to-green ratio over which the needles' red reflectance falls by redCut (the bark by half of it);
+// spacing: a closed stand's gap between crowns (m), the grazing sun's shadow line; standK: its share of the crowns' sun at the most
+export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8, redLo: 1.25, redHi: 2.4, redCut: 0.6, spacing: 12, standK: 0.6 });
 
 const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
@@ -605,7 +607,7 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // M5c: the terrain's shadow where the pixel stands (near cards 4 taps, far cards one)
   let distC = distance(world, F.cam.xyz);
   var tsh = 1.0; if (distC < 800.0 && selfS < 0.0) { tsh = shadowAt(wt, 0.7); } else { tsh = shadowAt1(wt); }   // (a near mesh: one tap, its own crown carries the fine shade)
-  let sh = tsh * ownS;
+  let shT = tsh * ownS;
   // the albedo, chosen here: the species' needles by the tone (a tree its own tint), or its bark
   var alb = NEEDLE[layer] * (0.72 + 0.56 * B.z) * tint * hue;   // T1: × the tree's hue
   if (layer == 6u) { alb = NEEDLE[layer] * (0.45 + 0.60 * B.z); }   // M5d: v1's manzanita leaf value 0.55–1.3 (lower: the sun now reaches its whole lit side)
@@ -613,7 +615,16 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   let thin = 1.0 - B.w;
   let ndl = dot(n, s);
   let back = saturate(dot(-V, s)); let rim = pow(1.0 - saturate(dot(n, V)), 2.5);
+  // a low sun's light on the needles and the bark: conifer needles reflect red at about half their green (the RGB albedo is a
+  // daylight compromise), so their red is taken down as the sun goes red (the low sun's light and its sky; no change under a white
+  // noon sun); and in a closed stand the neighbours' crowns block a grazing sun below the line h - spacing·tan(elevation), so under
+  // about 11 degrees the sun reaches less and less of the crowns but their tops (a warm rim on a dark green forest, never a red one)
   let SUN = sunAt(wt.y, s);
+  let redK = saturate((SUN.r / max(SUN.g, 1e-4) - ${f(TREE_LIGHT.redLo)}) / ${f(TREE_LIGHT.redHi - TREE_LIGHT.redLo)});
+  alb *= vec3f(1.0 - redK * mix(${f(TREE_LIGHT.redCut)}, ${f(TREE_LIGHT.redCut * 0.5)}, B.w), 1.0 - redK * ${f(TREE_LIGHT.redCut * 0.2)}, 1.0);
+  let gap = ${f(TREE_LIGHT.spacing)} * (0.6 + 0.8 * fract(tint * 97.31 + hh0 * 3.7));   // this tree's gap to the next crown sunward (m)
+  let litH = h - gap * s.y / max(sqrt(1.0 - s.y * s.y), 1e-3);   // the stand's shadow line over the stem's foot (m)
+  let stand = mix(1.0, smoothstep(litH - 1.5, litH + 1.0, rel.y), ${f(TREE_LIGHT.standK)} * (1.0 - smoothstep(0.1, 0.2, s.y)) * select(1.0, 0.0, layer == 6u));   // (standK < 1: the stand's gaps and its edges, the lake front among them, keep some sun)
   // Cold Smoke's needle light in M1's units (col = albedo × irradiance / π): the sun wrapped (needles take it at a
   // glance), the sky by the crown's own ao (never on the sun), the rim of a low sun behind. fix(v2) terrain shadow: the sky
   // as v1's (render/sky.js landSky: its whole dome by the normal, the level sky by the tilt, LAND_SKY), so a crown in a
@@ -621,6 +632,7 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // T1: the needles' sun side × 1.3 (the shade side keeps the sky: sh is 0 there; bark is not lifted), and the lit tips: the outer sprays (the bake's
   // open sky × ao high) catch the sun a little more; the crown's deep inside sees less sky (0.28, was 0.35)
   let tip = smoothstep(0.45, 0.85, B.y) * thin * select(1.0, 0.0, layer == 6u);
+  let sh = shT * stand;
   let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2))
         + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
         + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
