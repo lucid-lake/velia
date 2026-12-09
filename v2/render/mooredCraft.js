@@ -16,16 +16,12 @@ import { waterplane } from './loft.js';
 import { MOTOR, HULLS as RB_HULLS, HULL_OF, RUNABOUT_LOD } from './runaboutMesh.js';
 const RUNABOUT_LOD_CAP = RUNABOUT_LOD.cap0;
 import { RB_WGSL, rbFlags, SUBMERGED, RB_FLAG } from './runaboutShade.js';
+import { BOAT_LOOK_WGSL, wearAt } from './boatLook.js';
 import { createMooredFleet, PALETTE, KIND_DIMS } from '../sim/mooredFleet.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { frustumPlanes } from '../terrain/quadtree.js';
 
 const REC = 9;   // vec4 per instance: three rows of her pose (× her scale), (hull rgb, kind), (stripe rgb, band y0), (cover rgb, band y1), (her wear, 0, 0, her well's top), (the drive's pivot y, z, tilt, flags), (the bed's height under her, the water's depth there: 0 no shade, her level's cross-fade: 0 none, +a the new level's share, −a the old's, 0)
-// A working lake's fleet, never a showroom's: every boat carries wear (her own number between the shares): chalked and yellowed
-// gelcoat, runs of grime under the rubrail, a scum band, a faded stripe and cover, greyed vinyl. Inside these boxes (world x0, z0,
-// x1, z1: Tahoe City's marina and buoy field, Zephyr Cove's buoys) the older fleet (`share`), elsewhere the newer (`light`).
-export const MOORED_WEAR = Object.freeze({ boxes: Object.freeze([Object.freeze([-6000, -27000, 1000, -21000]), Object.freeze([11800, -7600, 14400, -4300])]), share: Object.freeze([0.45, 1]), light: Object.freeze([0.28, 0.62]) });
-export const wearAt = (r) => { if (r.kind === 'ball') return 0; const s = MOORED_WEAR.boxes.some((b) => r.x > b[0] && r.x < b[2] && r.z > b[1] && r.z < b[3]) ? MOORED_WEAR.share : MOORED_WEAR.light; return +(s[0] + (s[1] - s[0]) * r.phase).toFixed(3); };
 // the top of each kind's well (mesh m over her waterline): what lies under it is in the hollow's shade on a worn boat
 const WELL_TOP = Object.freeze({ ...Object.fromEntries(RUNABOUT_KINDS.map((k) => [k, RB_HULLS[HULL_OF[k]].sheer])), sloop: MOORED_GEOM.sloopWell, pontoon: MOORED_GEOM.pontoon.deckY + MOORED_GEOM.pontoon.fenceH });
 // a moored tri-toon's drive (its outboard tilted clear: the runabouts' tilt about TRITOON.motor.pivot) and her flags: a slip's fenders
@@ -76,6 +72,7 @@ const lin = (hex) => { const v = parseInt(String(hex).replace('#', ''), 16); ret
 const G = MOORED_GEOM, WP = WATERPLANES;
 const MOORED_WGSL = (fs) => `${COMMON(fs)}
 ${RB_WGSL}
+${BOAT_LOOK_WGSL}
 @group(2) @binding(0) var<storage, read> CI: array<vec4f>;
 struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) ii: u32, @location(5) oy: f32 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> CV {
@@ -93,10 +90,6 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   if (q.y < 0.0 && rbKeepUnder(sl)) { let w0 = vec3f(dot(r0, vec4f(q.x, 0.0, q.z, 1.0)), dot(r1, vec4f(q.x, 0.0, q.z, 1.0)), dot(r2, vec4f(q.x, 0.0, q.z, 1.0))); wp = w0 + (wp - w0) * apparentK(w0); }
   var o: CV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = lpv; o.slot = u32(slot + 0.5); o.ii = ii; o.oy = p.y; return o;
 }
-fn ch3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-fn vn3(p: vec3f) -> f32 { let i = floor(p); let u = fract(p); let s = u * u * (3.0 - 2.0 * u);
-  return mix(mix(mix(ch3(i), ch3(i + vec3f(1.0, 0.0, 0.0)), s.x), mix(ch3(i + vec3f(0.0, 1.0, 0.0)), ch3(i + vec3f(1.0, 1.0, 0.0)), s.x), s.y),
-             mix(mix(ch3(i + vec3f(0.0, 0.0, 1.0)), ch3(i + vec3f(1.0, 0.0, 1.0)), s.x), mix(ch3(i + vec3f(0.0, 1.0, 1.0)), ch3(i + vec3f(1.0, 1.0, 1.0)), s.x), s.y), s.z); }
 fn shadeC(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp(); let eSky0 = ambientAt(n); let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
@@ -127,119 +120,58 @@ fn litM(v: CV) -> vec3f {
   if (wear > 0.0 && p3.w > 0.0) { pit = 1.0 - (0.5 * depth + 0.12 * smoothstep(0.0, 0.25, depth)) * (0.75 + 0.25 * abs(n.y)); }
   switch (v.slot) {
     case ${SLOT.hull}u, ${SLOT.tube}u, ${SLOT.stripe}u: {
-      // matte gelcoat (a gentle sheen, a little chalked by the sun), the instance's stripe band; the pontoon's tubes brushed aluminium
-      if (v.slot == ${SLOT.tube}u) { alb = vec3f(0.62, 0.63, 0.64) * (0.92 + 0.1 * vn3(lp * vec3f(2.0, 8.0, 0.4))); rough = 0.38; metal = 0.85; spK = 0.8; }
+      // gelcoat in the instance's colours (render/boatLook.js), its stripe band; the pontoon's tubes brushed aluminium
+      if (v.slot == ${SLOT.tube}u) { alb = vec3f(0.62, 0.63, 0.64) * (0.92 + 0.1 * blN3(lp * vec3f(2.0, 8.0, 0.4))); rough = 0.38; metal = 0.85; spK = 0.8; }
       else {
         let band = select(smoothstep(p1.w - aaY, p1.w + aaY, lp.y) * (1.0 - smoothstep(p2.w - aaY, p2.w + aaY, lp.y)), 1.0, v.slot == ${SLOT.stripe}u);   // the band by height, or the runabout's cove stripe (its own slot)
-        alb = mix(p0.rgb, p1.rgb, band) * (0.95 + 0.07 * vn3(lp * 1.7 + vec3f(seed * 9.0)));
-        rough = 0.38; spK = 0.75;
-        if (wear > 0.0) {
-          // seasons in the sun and on the water: the gelcoat chalked (duller, flatter) and a little yellowed, the stripe faded
-          // toward it; runs of grime down the topsides from the rub rail (narrow, each its own length), scuffs where she lies
-          // against the dock; a brown-green film climbing a hand over the waterline
-          let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
-          alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.52), 0.45), wear * (0.22 + 0.3 * band));
-          alb *= mix(vec3f(1.0), vec3f(0.95, 0.93, 0.87) * (0.74 + 0.14 * own), wear * smoothstep(0.3, 0.6, lum));
-          // each boat's own white: a warm cream, a cool grey or a sandy off-white, none brighter than a sun-chalked 0.74 of the paint
-          let hv = fract(wear * 131.7); let hue = mix(mix(vec3f(1.0, 0.95, 0.82), vec3f(0.84, 0.9, 0.97), step(0.33, hv)), vec3f(0.95, 0.87, 0.72), step(0.66, hv));
-          alb *= mix(vec3f(1.0), hue * (0.86 + 0.1 * fract(hv * 7.0)), wear * smoothstep(0.3, 0.6, lum));
-          let col = floor(lp.z * 5.0 + own * 40.0); let run = ch3(vec3f(col, own * 17.0, 3.0)); let off = (ch3(vec3f(col, own * 5.0, 9.0)) - 0.5) * 0.5;
-          let top = p3.w * (0.8 + 0.4 * run); let streak = step(0.7, run) * smoothstep(top - 0.9 * run, top, lp.y) * (1.0 - smoothstep(0.04, 0.16 + 0.2 * run, abs(fract(lp.z * 5.0 + own * 40.0) - 0.5 - off)));
-          let blot = smoothstep(0.5, 0.85, vn3(lp * vec3f(1.3, 2.6, 1.3) + vec3f(own * 31.0)));
-          alb *= (1.0 - wear * (0.2 * streak + 0.2 * blot)) * (1.0 - 0.1 * wear);
-          let film = (1.0 - smoothstep(0.05, 0.2 + 0.1 * vn3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
-          alb = mix(alb, vec3f(0.2, 0.19, 0.11), 0.55 * film);
-          // the gelcoat's sheen is still there, unevenly: chalked matte where the sun and the fenders have had it, a soft gloss
-          // in the patches a hand has waxed or the dock never touches (orange peel breaks the highlight)
-          let chalk = smoothstep(0.3, 0.75, vn3(lp * vec3f(0.9, 1.6, 0.9) + vec3f(own * 23.0)));
-          rough = mix(rough, mix(0.2, 0.46, chalk) + 0.05 * vn3(lp * 40.0), wear); spK = mix(spK, mix(0.95, 0.5, chalk), wear);
-          alb *= 1.0 - 0.07 * wear * (1.0 - chalk);
-        }
+        let g = blGelcoat(mix(p0.rgb, p1.rgb, band) * (0.95 + 0.07 * blN3(lp * 1.7 + vec3f(seed * 9.0))), wear, own, lp, band, p3.w);
+        alb = g.alb; rough = g.rough; spK = g.spK;
       }
-      // the waterline: a wet darker band, a faint yellow-brown scum line just over it (the lake's film)
-      // the wet band the ripples keep wet (a hand over the line, ragged), the scum line over it (1.2 cm, wider on an older boat), the hull
-      // dark and glossy under it where the water laps
-      let lap = 0.09 + 0.05 * vn3(vec3f(lp.z * 3.0, 0.0, own * 7.0));
-      let wl = 1.0 - smoothstep(0.0, lap + aaY, lp.y);
-      let sw = 0.012 + 0.03 * wear;
-      let scum = (1.0 - smoothstep(sw - aaY, sw + aaY, abs(lp.y - lap - sw))) * (0.55 + 0.45 * vn3(lp * vec3f(6.0, 1.0, 6.0) + vec3f(own * 3.0)));
-      alb = mix(alb, vec3f(0.24, 0.21, 0.13), 0.55 * scum);
-      alb = alb * (1.0 - 0.4 * wl); rough = mix(rough, 0.12, wl); spK = mix(spK, 1.0, wl);
-      // the gelcoat's surface: a moulded hull's long waves in the reflections (the laminate printing through, 0.6 m) and the orange
-      // peel's fine pebble (2 cm) that breaks the sky and the sun in it; faded out where a pixel covers more than the pebble
-      if (v.slot != ${SLOT.tube}u) {
-        let fp = max(fwidth(lp.y), max(fwidth(lp.x), fwidth(lp.z)));
-        let hb = 0.0022 * vn3(lp * vec3f(1.2, 2.4, 1.6) + vec3f(own * 13.0)) + 0.00035 * vn3(lp * 48.0) * (1.0 - smoothstep(0.006, 0.02, fp));
-        n = bumpN(n, v.world, hb);
-        rough = max(rough, 0.18 + 0.12 * smoothstep(0.006, 0.03, fp));
-      }
+      var wls: BlS; wls.alb = alb; wls.rough = rough; wls.spK = spK; wls.metal = metal;
+      wls = blWaterline(wls, lp, wear, own, aaY); alb = wls.alb; rough = wls.rough; spK = wls.spK;
+      if (v.slot != ${SLOT.tube}u) { let pe = blPeel(n, v.world, lp, own, rough); n = pe.xyz; rough = pe.w; }
     }
     case ${SLOT.deck}u: {   // moulded non-skid, faded under a few pixels into roughness
       let g = abs(fract(vec2f(lp.x + lp.z, lp.x - lp.z) * 28.0) - 0.5); let fw = max(fwidth(lp.x * 28.0), 1e-3);
       let dia = (1.0 - smoothstep(0.0, 0.08 + fw, min(g.x, g.y))) * (1.0 - smoothstep(0.3, 0.6, fw));
       alb = vec3f(0.7, 0.69, 0.66) * (1.0 - 0.1 * dia); rough = 0.8; spK = 0.45;
-      if (wear > 0.0) { alb = mix(alb, vec3f(0.5, 0.45, 0.35), wear * (0.3 + 0.35 * smoothstep(0.4, 0.75, vn3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0))))) * pit; }   // a sand-tan non-skid, trodden darker where feet land
+      if (wear > 0.0) { alb = mix(alb, vec3f(0.5, 0.45, 0.35), wear * (0.3 + 0.35 * smoothstep(0.4, 0.75, blN3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0))))) * pit; }   // a sand-tan non-skid, trodden darker where feet land
     }
     case ${SLOT.liner}u: { let well = smoothstep(0.0, 0.5, p3.w - lp.y); alb = vec3f(0.76, 0.75, 0.72) * (1.0 - 0.2 * well); rough = 0.5; spK = 0.6;
       if (wear > 0.0) {   // the well's liner: scuffed, footmarks and a tide of dirt on the sole, mould creeping up from the corners
-        let dirt = smoothstep(0.35, 0.8, vn3(lp * vec3f(3.0, 1.5, 2.0) + vec3f(own * 19.0)));
+        let dirt = smoothstep(0.35, 0.8, blN3(lp * vec3f(3.0, 1.5, 2.0) + vec3f(own * 19.0)));
         alb = mix(alb, vec3f(0.3, 0.29, 0.26), wear * (0.45 + 0.3 * well + 0.2 * dirt)) * pit; rough = 0.62 + 0.2 * dirt; spK = 0.4;
         // the sole and the seat bases' tops: marine carpet in the stripe's colour, sun-faded and matted (a runabout of her years)
         let rug = smoothstep(0.75, 0.95, n.y) * smoothstep(0.2, 0.45, well);
         let pile = mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.33))), 0.55) * 0.55 + vec3f(0.035, 0.033, 0.03);
-        alb = mix(alb, pile * (0.75 + 0.5 * vn3(lp * 60.0)) * (0.8 + 0.3 * dirt) * mix(1.0, pit, 0.6), rug); rough = mix(rough, 0.98, rug); spK = mix(spK, 0.08, rug); } }
-    case ${SLOT.mat}u: { alb = vec3f(0.22, 0.15, 0.09) * (0.85 + 0.3 * ch3(floor(lp * 30.0))); rough = 0.9; spK = 0.2; }   // the swim platform's teak-look mat
+        alb = mix(alb, pile * (0.75 + 0.5 * blN3(lp * 60.0)) * (0.8 + 0.3 * dirt) * mix(1.0, pit, 0.6), rug); rough = mix(rough, 0.98, rug); spK = mix(spK, 0.08, rug); } }
+    case ${SLOT.mat}u: { alb = vec3f(0.22, 0.15, 0.09) * (0.85 + 0.3 * blH3(floor(lp * 30.0))); rough = 0.9; spK = 0.2; }   // the swim platform's teak-look mat
     case ${SLOT.glass}u: { alb = vec3f(0.022, 0.034, 0.036); rough = 0.03; spK = 1.0;   // grey-green tinted safety glass: the dark cabin behind it, the sky sharp in it
      
-      if (wear > 0.0) { let haze = smoothstep(0.3, 0.8, vn3(lp * vec3f(4.0, 3.0, 4.0) + vec3f(own * 7.0))); alb = mix(alb, vec3f(0.11, 0.115, 0.115), wear * (0.25 + 0.35 * haze)); rough = 0.08 + 0.3 * wear * haze; spK = 0.7; } }   // an acrylic screen crazed and water-spotted
-    case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67) * (0.94 + 0.08 * ch3(floor(lp * vec3f(1.2, 3.0, 1.6)) + vec3f(own * 7.0))); rough = 0.6; spK = 0.5;   // cream marine vinyl, each cushion cut from its own run
+      if (wear > 0.0) { let haze = smoothstep(0.3, 0.8, blN3(lp * vec3f(4.0, 3.0, 4.0) + vec3f(own * 7.0))); alb = mix(alb, vec3f(0.11, 0.115, 0.115), wear * (0.25 + 0.35 * haze)); rough = 0.08 + 0.3 * wear * haze; spK = 0.7; } }   // an acrylic screen crazed and water-spotted
+    case ${SLOT.seat}u: { alb = vec3f(0.8, 0.76, 0.67) * (0.94 + 0.08 * blH3(floor(lp * vec3f(1.2, 3.0, 1.6)) + vec3f(own * 7.0))); rough = 0.6; spK = 0.5;   // cream marine vinyl, each cushion cut from its own run
       if (wear > 0.0) {   // marine vinyl after its summers: yellowed cream (some re-covered in a grey), pleats sewn across each cushion with
                           // dirt in the stitching, the tops bleached, a satin sheen left on the bolsters
         var tone = mix(vec3f(0.52, 0.47, 0.37), vec3f(0.4, 0.38, 0.33), step(0.6, own));
         let acc = smoothstep(0.1, 0.12, abs(fract(lp.x * 1.72 + 0.5) - 0.5)) ;   // the cushions' middle panels in the stripe's colour, faded
         tone = mix(mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.33))), 0.4) * 0.8 + vec3f(0.05), tone, mix(1.0, acc, step(0.35, own)));
         let fw = max(fwidth(lp.z) * 9.0, 1e-3); let pleat = (1.0 - smoothstep(0.03, 0.07 + fw, abs(fract(lp.z * 9.0) - 0.5))) * (1.0 - smoothstep(0.25, 0.6, fw));
-        alb = mix(alb, tone, min(1.0, wear * 0.9)) * (0.9 + 0.12 * vn3(lp * 5.0)) * (1.0 - 0.3 * pleat) * mix(1.0, pit, 0.8);
-        rough = 0.5 + 0.2 * vn3(lp * 3.0 + vec3f(own)); spK = 0.5; } }
+        alb = mix(alb, tone, min(1.0, wear * 0.9)) * (0.9 + 0.12 * blN3(lp * 5.0)) * (1.0 - 0.3 * pleat) * mix(1.0, pit, 0.8);
+        rough = 0.5 + 0.2 * blN3(lp * 3.0 + vec3f(own)); spK = 0.5; } }
     case ${SLOT.seatDark}u: { alb = vec3f(0.03, 0.03, 0.035); rough = 0.5; spK = 0.6; }
     case ${SLOT.dark}u, ${SLOT.stay}u: { alb = vec3f(0.035, 0.036, 0.04); rough = 0.4; spK = 0.8;
       if (wear > 0.0) {   // sun-greyed black, never a gloss black
         alb = vec3f(0.06, 0.06, 0.062); rough = 0.6; spK = 0.45;
         // the rubrail's vinyl scuffed pale grey where the fenders, the dock and the pilings have rubbed it, in long scrapes along her
-        let scr = smoothstep(0.62, 0.8, vn3(vec3f(lp.x * 6.0, lp.y * 60.0, lp.z * 1.5) + vec3f(own * 21.0))) * step(abs(lp.x), 3.0) * smoothstep(0.6, 0.9, abs(normalize(v.n).x));
+        let scr = smoothstep(0.62, 0.8, blN3(vec3f(lp.x * 6.0, lp.y * 60.0, lp.z * 1.5) + vec3f(own * 21.0))) * step(abs(lp.x), 3.0) * smoothstep(0.6, 0.9, abs(normalize(v.n).x));
         alb = mix(alb, vec3f(0.2, 0.2, 0.19), scr * wear * 0.8); rough = mix(rough, 0.85, scr * wear);
         alb *= pit;
       } }
-    case ${SLOT.metal}u: { alb = vec3f(0.78, 0.79, 0.81); rough = 0.1; metal = 0.95; spK = 1.0;
-      if (wear > 0.0) {   // polished 316 stainless still mirroring the sky, its film of water spots and the odd tea-stain of rust at a weld
-        let spot = smoothstep(0.55, 0.85, vn3(lp * 40.0 + vec3f(own * 9.0)));
-        rough = 0.1 + 0.16 * spot + 0.06 * wear; alb = mix(alb, vec3f(0.55, 0.42, 0.3), 0.25 * wear * smoothstep(0.7, 0.95, vn3(lp * 11.0 + vec3f(own * 4.0))));
-      } }
+    case ${SLOT.metal}u: { let m = blStainless(lp, wear, own); alb = m.alb; rough = m.rough; metal = m.metal; spK = m.spK; }
     case ${SLOT.spar}u: { alb = vec3f(0.72, 0.73, 0.74); rough = 0.35; metal = 0.7; spK = 0.9; }   // anodised aluminium
-    case ${SLOT.canvas}u, ${SLOT.bimini}u, ${SLOT.boot}u: {   // acrylic canvas (the instance's cover colour): matte, a weave faded to its mean, the folds a little darker
-      let wv = abs(fract(vec2f(lp.x, lp.z) * 60.0) - 0.5); let fw = max(fwidth(lp.x * 60.0), 1e-3);
-      alb = p2.rgb * (0.9 + 0.12 * vn3(lp * 6.0)) * (1.0 - 0.06 * (1.0 - smoothstep(0.3, 0.6, fw)) * step(min(wv.x, wv.y), 0.12)); rough = 0.9; spK = 0.15;
-      if (wear > 0.0) {   // a cover bleached on top, water-stained in its hollows; sewn in panels (a seam down the ridge, one across every
-                          // 1.3 m, each a doubled lap with its stitch shadow), the hem's webbing tabs and snaps every 0.32 m
-        let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722)); let up = smoothstep(0.35, 0.8, normalize(v.n).y);
-        alb = mix(alb, vec3f(lum * 1.25 + 0.03) * vec3f(1.0, 0.98, 0.92), wear * (0.3 + 0.3 * up)) * (1.0 - 0.25 * wear * smoothstep(0.55, 0.85, vn3(lp * vec3f(1.5, 3.0, 1.5) + vec3f(own * 3.0))));
-        if (u32(p0.w) == ${MOORED_KINDS.indexOf('covered')}u) {
-          let fz = max(fwidth(lp.z), 1e-4); let fx = max(fwidth(lp.x), 1e-4);
-          let seamZ = 1.0 - smoothstep(0.012, 0.02 + fz, abs(fract(lp.z / 1.3 + own) - 0.5) * 1.3);
-          let seamX = (1.0 - smoothstep(0.012, 0.02 + fx, abs(lp.x))) * up;
-          alb *= 1.0 - 0.3 * max(seamZ, seamX) * (1.0 - smoothstep(0.02, 0.08, max(fz, fx)));
-          let hem = 1.0 - up; let snap = (1.0 - smoothstep(0.012, 0.02 + fz, abs(fract(lp.z / 0.32) - 0.5) * 0.32)) * hem * (1.0 - smoothstep(0.01, 0.04, fz));
-          alb = mix(alb * (1.0 - 0.18 * hem), vec3f(0.5, 0.5, 0.48), snap * 0.8);
-        }
-      }
-      if (v.slot == ${SLOT.bimini}u) {   // the bimini's top: sewn in panels across her every 0.62 m (a doubled lap, its stitch line);
-                                         // the valance a shade darker
-        let fz = max(fwidth(lp.z), 1e-4); let up = smoothstep(0.4, 0.8, abs(normalize(v.n).y)); let fade = 1.0 - smoothstep(0.015, 0.06, fz);
-        let lap = abs(fract(lp.z / 0.62 + 0.5 + own) - 0.5) * 0.62;
-        let seam = (1.0 - smoothstep(0.008, 0.016 + fz, lap)) * fade; let stitch = (1.0 - smoothstep(0.0, 0.004 + fz, abs(lap - 0.022))) * fade;
-        alb *= (1.0 - 0.22 * seam * up) * (1.0 - 0.15 * stitch * up);
-        alb *= 1.0 - 0.14 * (1.0 - up);   // the valance, hanging in its own shade
-      }
+    case ${SLOT.canvas}u, ${SLOT.bimini}u, ${SLOT.boot}u: {   // acrylic canvas in the instance's cover colour (render/boatLook.js)
+      let c = blCanvas(p2.rgb, wear, own, lp, normalize(v.n), u32(p0.w) == ${MOORED_KINDS.indexOf('covered')}u, v.slot == ${SLOT.bimini}u);
+      alb = c.alb; rough = c.rough; spK = c.spK;
     }
     case ${SLOT.sail}u: {   // the furled jib: its UV strip outside (the cover's colour, sun-faded), the leech's spiral where each turn laps the last,
                             // the cream sailcloth of the foot showing over the drum
@@ -248,7 +180,7 @@ fn litM(v: CV) -> vec3f {
       let ang = atan2(rv.x, dot(rv, vec3f(0.0, e3.z, -e3.y))) / 6.2832;
       let fw2 = max(fwidth(al) * 1.4, 1e-3);
       let lapL = 1.0 - smoothstep(0.02, 0.05 + fw2, abs(fract(ang + al * 1.3) - 0.5));
-      let uv = mix(p2.rgb, vec3f(dot(p2.rgb, vec3f(0.33))), 0.3) * (0.85 + 0.2 * vn3(lp * vec3f(4.0, 1.0, 4.0)));
+      let uv = mix(p2.rgb, vec3f(dot(p2.rgb, vec3f(0.33))), 0.3) * (0.85 + 0.2 * blN3(lp * vec3f(4.0, 1.0, 4.0)));
       alb = mix(uv, vec3f(0.62, 0.6, 0.54), max(lapL * 0.6, 1.0 - smoothstep(0.35, 0.6, al))) * (1.0 - 0.15 * lapL);
       rough = 0.85; spK = 0.15;
     }
@@ -345,7 +277,7 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let eyeD = distance(F.cam.xyz, P); let fade = 1.0 - smoothstep(${f(MOORED_CONTACT.nearM * 0.7)}, ${f(MOORED_CONTACT.nearM)}, eyeD);
   let fres = 0.02 + 0.98 * pow(1.0 - min(-den, 1.0), 5.0);
   let tt = F.cam.w; let fw = max(fwidth(dist), 1e-4);
-  let wob = vn3(vec3f(P.x * 2.3, tt * 0.7, P.z * 2.3)) - 0.5;
+  let wob = blN3(vec3f(P.x * 2.3, tt * 0.7, P.z * 2.3)) - 0.5;
   // her topsides in the surface: the reflected ray marched across her plan until it meets her side, at height h there
   let Dr = D - 2.0 * den * nW; let hr = vec2f(dot(c0, Dr), dot(c2, Dr)) / s2; let hl = max(length(hr), 1e-4); let tanA = (dot(c1, Dr) / s2) / hl;
   let hrN = hr / hl; let reach = min(${f(MOORED_CONTACT.reach)}, 1.5 / max(tanA, 1e-3));
@@ -372,7 +304,7 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
       let nS = normalize(vec3f(-Dr.x, 0.0, -Dr.z) + vec3f(1e-5, 0.0, 0.0)); let s = normalize(F.sun.xyz);
       refl = alb * (sunPerp() * max(dot(nS, s), 0.0) + ambientAt(nS)) / PI;
       // broken by the wavelets into short bright and dark dashes along the surface (each facet tips the ray off her or onto her)
-      let dash = 0.55 + 0.9 * vn3(vec3f(P.x * 1.4 + P.z * 0.3, tt * 0.9, P.z * 7.0 - P.x * 1.1));
+      let dash = 0.55 + 0.9 * blN3(vec3f(P.x * 1.4 + P.z * 0.3, tt * 0.9, P.z * 7.0 - P.x * 1.1));
       aR = min(fres * ${f(MOORED_CONTACT.reflK)} * dash, 0.75) * exp(-h / ${f(MOORED_CONTACT.reflH)}) * (1.0 - smoothstep(0.6 * reach, reach, h / max(tanA, 1e-3)));
     }
   }

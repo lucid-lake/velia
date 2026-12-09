@@ -1067,7 +1067,7 @@ own origin uniform. Its plan (`node tools/v2-places-bake.mjs`, `--check` in the 
   gables with glazed ends toward the lake, a low shopfront wing, railed decks with tables, first-floor balconies on posts, stone
   chimneys; green metal on the two the aerial shows green (roof code 3). Styles: barn, row, court, lodge. Their records stay
   in the buildings sets as specks far under the ground, so every other record keeps its index (its hashed colours and yard).
-- **The moored fleet there** (`mooredCraft.js` `MOORED_WEAR`, `mooredFleet.js` `marinaMix`): inside the two places' boxes a boat
+- **The moored fleet there** (`boatLook.js` `BOAT_WEAR`, `mooredFleet.js` `marinaMix`): inside the two places' boxes a boat
   carries wear (0.45 to 1, her own): chalked and yellowed gelcoat, runs of grime under the rub rail, a film over the waterline,
   a faded stripe, a bleached and water-stained cover, greyed vinyl and a scuffed liner; her outboard is drawn at 0.74 of the
   mesh about its clamp with a charcoal or grey cowl. Tahoe City's slips take more boats under covers and more coloured hulls
