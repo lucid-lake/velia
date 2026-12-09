@@ -193,7 +193,8 @@ try {
     await h.maybe(until(() => window.__velia.m4.ui.flat.motor === false, null, { what: `${name}: the motor off`, within: 8 }), `${name}: the motor off`);
     await layoutCheck(t, 'Sail');
     // the camera: a drag on the water looks round and never steers; the chip; the ease back
-    await page.evaluate(() => window.__velia.boat.sim.setPilot(true));
+    await page.evaluate(() => window.__velia.boat.sim.setPilot(false));
+    await wait(6000);   // no pilot: the rudder settles and holds unless a hand steers (the pilot would correct during the drag)
     const w0 = await F();
     up = await drag(line(L.w * 0.45, L.h * 0.45, L.w * 0.45 + 160, L.h * 0.45 + 10, 16), 300); const w1 = await F(); await up();
     const dy = Math.abs(Math.atan2(Math.sin(w1.yaw - w0.yaw), Math.cos(w1.yaw - w0.yaw))) / DEG;
