@@ -6,7 +6,8 @@
 //   R.update(frame, { dt, eye, focal, helmK, action, aware })   (action: the Action camera's share: its pole is nearer than the on-board cut)
 //     once a frame (frame: render/boat.js crewFrame; null draws nothing; aware: what
 //                                               the crew can see, WORLD frame: { gust: { x, z, ratio, inS } | null, boat: { x, z, cpa, tcpa,
-//                                               dist } | null, dock } (living/crew.js senses it), turned into the hull's frame here)
+//                                               dist } | null, dock, call ('tack' | 'gybe' | null), jibHand, hoist, moor: { on, x, z,
+//                                               made } | null } (living/crew.js senses it), turned into the hull's frame here)
 //   R.tail                                       the jib sheet's tail in her hand for the boat's line set (render/boat.js setCrewTail), or null
 //   R.draw(pass, c)                               in the scene pass, opaque, before the water
 import { SLOTS, IREC, KIT } from './kayaks.js';
@@ -39,7 +40,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
   const WHO = ['helm', 'crew'];
   let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, bgLights = null;
   const rows = new Float32Array(12), figs = [];
-  const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', act: '', tail: 0, gust: '', boat: '' };
+  const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', helmGaze: '', helmAct: '', beat: '', act: '', tail: 0, gust: '', boat: '' };
   // lights: the hull's Shadow record (render/boat.js crewFrame.lights): her nav lenses and her own deck light light the crew as
   // they light her (render/kayaks.js COMMON aboard); without it the figures take none, as a kayaker
   const ensure = (share, clips, lights) => {
@@ -63,6 +64,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     const n = Math.hypot(out[0], out[1], out[2]) || 1; out[0] /= n; out[1] /= n; out[2] /= n; return out;
   };
   const GUST = { dir: [0, 0, -1], ratio: 1, inS: 0 }, BOAT = { dir: [0, 0, -1], dist: 0, cpa: 0, tcpa: 0 };
+  const CALL = { kind: null }, MOOR = { on: false, dir: [0, 0, -1], dist: 0, made: false };
   let tail = null;
   const perf = { stepUs: 0, n: 0 };
   function update(frame, { dt = 0, eye = [0, 0, 0], focal = 1000, helmK = 0, action = 0, aware = null } = {}) {
@@ -72,10 +74,14 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (aware?.gust && M) { toHull(M, aware.gust.x, aware.gust.z, M[13], GUST.dir); GUST.ratio = aware.gust.ratio; GUST.inS = aware.gust.inS; frame.gust = GUST; } else frame.gust = null;
     if (aware?.boat && M) { toHull(M, aware.boat.x, aware.boat.z, M[13] + 1, BOAT.dir); BOAT.dist = aware.boat.dist; BOAT.cpa = aware.boat.cpa; BOAT.tcpa = aware.boat.tcpa; frame.boat = BOAT; } else frame.boat = null;
     frame.dock = aware?.dock ?? null;
+    // the job in hand: the helm's call, whose hand the jib sheet is in, the gennaker's hoist, the ball she is brought to (its way in the hull's frame)
+    if (aware) { CALL.kind = aware.call ?? null; frame.call = aware.call ? CALL : null; frame.jibHand = !!aware.jibHand; frame.hoist = aware.hoist ?? null; }
+    else { frame.call = undefined; frame.jibHand = undefined; frame.hoist = null; }
+    if (aware?.moor && M) { const m = aware.moor; toHull(M, m.x, m.z, M[13], MOOR.dir); MOOR.dist = Math.hypot(m.x - M[12], m.z - M[14]); MOOR.on = m.on; MOOR.made = m.made; frame.moor = MOOR; } else frame.moor = null;
     stats.gust = aware?.gust ? `${aware.gust.ratio.toFixed(2)}@${aware.gust.inS.toFixed(1)}s` : ''; stats.boat = aware?.boat ? `${aware.boat.dist.toFixed(0)}m cpa ${aware.boat.cpa.toFixed(0)}m in ${aware.boat.tcpa.toFixed(0)}s` : '';
     const c0 = performance.now();
     C.step(dt, frame);   // the choreography runs whether or not they are drawn (a view back from the helm finds them where they were)
-    const st = C.state; stats.side = st.side; stats.cross = +st.cross.toFixed(3); stats.hold = +st.hold.toFixed(2); stats.at = st.mv ? 'moving' : `${st.at.k}${st.at.s}`; stats.work = st.work; stats.gaze = st.mind.gaze.k; stats.act = st.mind.idle.act ?? st.task?.k ?? ''; stats.tail = +st.tail.held.toFixed(2); stats.point = +st.mind.point.k.toFixed(2); stats.clip = st.mv?.clip ? +st.mv.u.toFixed(3) : -1;
+    const st = C.state; stats.side = st.side; stats.cross = +st.cross.toFixed(3); stats.hold = +st.hold.toFixed(2); stats.at = st.mv ? 'moving' : `${st.at.k}${st.at.s}`; stats.work = st.work; stats.gaze = st.mind.gaze.k; stats.helmGaze = st.helmMind.gaze.k; stats.helmAct = st.helmMind.idle.act ?? ''; stats.beat = st.couple.beat?.k ?? ''; stats.act = st.mind.idle.act ?? st.task?.k ?? ''; stats.tail = +st.tail.held.toFixed(2); stats.point = +st.mind.point.k.toFixed(2); stats.clip = st.mv?.clip ? +st.mv.u.toFixed(3) : -1;
     const d = Math.hypot(eye[0] - M[12], eye[1] - M[13], eye[2] - M[14]);
     const why = crewShown({ helmK, distM: d, maxM: lim.maxM, nearM: action > 0.5 ? CREW_NEAR.actionM : CREW_NEAR.m });
     if (why) { stats.hidden = why; perfAdd(c0); return; }
