@@ -277,8 +277,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const nowPt = { x: 0, z: 0, v: 0 };
     const track = () => { const tr = services.get('logbook')?.track ?? [], s = phys.state; nowPt.x = s.x; nowPt.z = s.z; nowPt.v = s.sog; return tr.length ? [...tr, nowPt] : tr; };
     // U15: the practice marks (v1's src/marks/scene.js course tool on the enlarged chart): the marks' sim and their props, their own
-    // chunk (ui/course.js), fetched with the chart; a Lay pressed before it lands waits for it
-    const courseP = import('./course.js').then(({ createSailCourse }) => {
+    // chunk (ui/course.js), fetched with the chart; a Lay pressed before it lands waits for it. Racing practice: none on a phone
+    // (extraModes: it plays Sail alone), so neither the chunk nor Regatta's props are fetched there
+    const racing = feature('extraModes').on;
+    const courseP = !racing ? Promise.resolve(null) : import('./course.js').then(({ createSailCourse }) => {
       const water = world.water ?? null, wat = (x, z) => (water?.heightAt ? water.heightAt(x, z) : 0);
       sailCourse = createSailCourse({ B, windAt: (x, z, tt) => B.env(tt).windAt(x, z, tt), depthAt: (x, z) => -terrain.field.height(x, z), surface: { heightAt: (x, z) => wat(x, z) },
         note: (text) => hint.note?.(text), time: () => B.t, props: typeof world.props === 'function' ? world.props : world.props ?? null, wantProps: () => world.raceKit?.(), raceOn: () => !!world.raceOn?.() });   //: the props' chunk on the first laid course
@@ -314,7 +316,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     }
     const places = feature('teaHouse').on ? { teahouse: { x: TEA_HOUSE.x, z: TEA_HOUSE.z, name: TEA_HOUSE.chartName } } : {};
     const cp = createChartplotter({ terrain: terrainShim, places, boat: () => phys.state, track, targets: () => [], kayaks: () => world.kayakMarks?.() ?? [], areas: () => [],
-      sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: courseTool,
+      sunElevDeg: () => sun(), hidden: () => logOpen() || cardUp(), pro, course: racing ? courseTool : null,
       onPick: (p) => { planLoad().then(() => { return plan?.pick(p); }); }, plan: true,   // v1's: every tap and button of the plan to the planner (the planner loads on the first pick or opening)
       windAt: windField?.sample ? (x, z, t) => windField.sample(x, z, t) : null, time: () => clock?.t ?? 0,   // the barbs: the wind field's 60 s mean
       chartKey: null,   // no N on v2: Menu on the top bar and the chart dial open it

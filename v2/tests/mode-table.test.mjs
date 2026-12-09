@@ -27,6 +27,7 @@ test('a fake School row is listed by the readers, unedited', async () => {
   const { PHONE_ORDER } = await import('../engine/buildGate.js');
   assert.ok(PHONE_ORDER.includes('school'), 'its pipeline group is built behind the phone\'s card');
   assert.equal(bootMode({ mode: 'sailing_school' }), 'school', '?mode= and its aliases open it');
+  assert.equal(bootMode({ mode: 'school' }, (id) => id !== 'school'), 'sail', 'a mode the device does not play opens Sail');
   assert.equal(knockOf('school'), null);
   const { createKnockdownGame } = await import('../sim/knockdownGame.js');
   assert.equal(createKnockdownGame().knock({}, 'school'), false, 'no game end where the row says none');

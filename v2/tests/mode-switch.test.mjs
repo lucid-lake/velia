@@ -23,7 +23,7 @@ function fakeRace(log) {
   const R = { on: false, speed: () => 1, async enter() { R.on = true; log.push(['race.enter']); return R; }, leave() { R.on = false; log.push(['race.leave']); } };
   return R;
 }
-function rig({ flags = {}, settings = { proMode: false }, initial = 'sail', clockMode = 'day' } = {}) {
+function rig({ flags = {}, settings = { proMode: false }, initial = 'sail', clockMode = 'day', allowed } = {}) {
   const log = [], landed = [];
   const ui = { pro: false, setPro(on) { ui.pro = !!on; } };
   const clock = createSimClock({ hour0: 13, timerate: clockMode === 'rate' ? DEFAULT_TIMERATE : 0, schedule: clockMode === 'day' ? dayClockSchedule({ base: DEFAULT_TIMERATE }) : null });
@@ -32,7 +32,7 @@ function rig({ flags = {}, settings = { proMode: false }, initial = 'sail', cloc
   const store = { get: (k) => settings[k] };
   const M = createModeSwitch({ initial, P: { speed: 2 }, flags, clock, B,
     chunks: { cruise: { load: async () => (cruise ??= fakeCruise(ui, log)), get: () => cruise }, regatta: { load: async () => (regatta ??= fakeRace(log)), get: () => regatta } },
-    ui: () => ui, settings: () => store, onMode: (m) => landed.push(m) });
+    ui: () => ui, settings: () => store, onMode: (m) => landed.push(m), ...(allowed ? { allowed } : {}) });
   return { M, ui, clock, B, log, landed, get cruise() { return cruise; }, get regatta() { return regatta; } };
 }
 
@@ -131,4 +131,13 @@ test('swap (owner 2026-11-18, the top bar\'s Cruise ⇄ Sail button): in place b
   assert.equal(r.M.swap(), 'handback'); assert.equal(r.cruise.on, true);
   await r.M.go('regatta');
   assert.equal(r.M.swap(), null, 'in a race the button is not shown, and swap does nothing');
+});
+
+test('a device that plays Sail alone (a phone: the extraModes policy): no switch, swap or backquote opens Cruise or Regatta', async () => {
+  const r = rig({ allowed: (id) => id === 'sail' });
+  assert.equal(await r.M.go('regatta'), false); assert.equal(await r.M.go('cruise'), false);
+  assert.equal(r.M.swap(), null); assert.equal(r.M.backquote(), null);
+  await new Promise((res) => setTimeout(res, 0));
+  assert.equal(r.cruise, null, 'Cruise\'s chunk never loaded'); assert.equal(r.regatta, null, 'nor Regatta\'s');
+  assert.equal(r.M.current, 'sail');
 });

@@ -15,8 +15,8 @@
 //     inner ring, a drag on it trims the jib), Crew on, a drag on Traveller moves it; a tap outside closes both
 //   - the camera: a one-finger drag on the water turns the view and never the rudder; the Recentre chip shows; FLAT.returnS after the
 //     finger lifts the view eases back behind the boat; a tap on a button never moves the camera
-//   - layouts (bounding shapes, ui/flat.js overlaps): Sail, Sail with Pro and the motor, Regatta's pre-start, racing and its results
-//     card, Cruise, and Cruise with the Conditions sheet open (the sheet over the controls): nothing over anything else, the top bar too
+//   - layouts (bounding shapes, ui/flat.js overlaps): Sail, Sail with Pro and the motor; on a tablet's phone-sized frame Regatta's
+//     pre-start, racing and its results card, Cruise, and Cruise with the Conditions sheet open (the sheet over the controls): nothing over anything else, the top bar too
 // Every page runs on the test clock (lib/harness.mjs): a wait is test time, so a loaded machine is slower, never different.
 // Run by `npm run test:pages:v2 -- phoneButtons`, or node v2/tests/pages/phoneButtons.page.mjs --base http://127.0.0.1:<port>
 import { overlaps } from '../../ui/flat.js';
@@ -237,9 +237,10 @@ try {
     await t.ctx.close();
   }
 
-  // Regatta and Cruise layouts at both phone heights (the owner's worry: the dials over the race's plates)
+  // Regatta and Cruise layouts at both phone heights (the owner's worry: the dials over the race's plates): a phone plays Sail alone,
+  // so a tablet's phone-sized frame (a narrow split view: the flat controls, every mode) carries them
   for (const mode of MODES.slice(0, 2)) {
-    const t = await open(mode, 'mode=regatta&hour=13&seed=1&course=short&autoplay=1&speed=6');
+    const t = await open(mode, 'mode=regatta&hour=13&seed=1&course=short&autoplay=1&speed=6&profile=form:tablet');
     await layoutCheck(t, 'Regatta pre-start');
     const pre = await t.page.evaluate(() => ({ clk: window.__velia.m4.ui.flat.el.querySelector('.clk').textContent, ro: window.__velia.m4.ui.flat.el.querySelector('.ro').textContent }));
     check(/\d:\d\d/.test(pre.clk) && pre.ro.length > 0, `${t.name}: the race clock in the wind dial (${pre.clk}), the line in the readout ("${pre.ro}")`);
@@ -260,7 +261,7 @@ try {
     await layoutCheck(t, 'Regatta results');
     check(t.errors.length === 0, `${t.name}: Regatta, no page error (${t.errors.join('; ')})`);
     await t.ctx.close();
-    const c = await open(mode, 'mode=cruise&hour=13&seed=1');
+    const c = await open(mode, 'mode=cruise&hour=13&seed=1&profile=form:tablet');
     await c.wait(2000);
     const cv = await c.page.evaluate(() => { const el = window.__velia.m4.ui.flat.el, v = (q) => { const n = el.querySelector(q); return !!n && !n.hidden && getComputedStyle(n).display !== 'none'; }; return { take: v('.take'), auto: v('.auto'), tack: v('.tack'), arcs: v('.side.l') || v('.side.r') }; });
     check(cv.take && !cv.auto && !cv.tack && !cv.arcs, `${c.name}: Cruise: "Take the helm" in the left corner, nothing else (${JSON.stringify(cv)})`);

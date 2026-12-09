@@ -262,14 +262,15 @@ async function boot() {
   // --- Cruise: a page opened in Cruise (?mode=cruise) starts at v1 Cruise's hour (17:54) unless ?hour names one ---
   // a mode entered from the first card whose start lies on another detail level reloads the page into it (levelModes below; a page
   // holds only its start's level): the reload boots in that mode, at the card's hour, and enters it as soon as the card is live
-  const pendingEnter = (() => { try { const v = JSON.parse(sessionStorage.getItem(ENTER_KEY) ?? 'null'); sessionStorage.removeItem(ENTER_KEY); return v && (v.mode === CRUISE.id || isRace(v.mode)) ? v : null; } catch { return null; } })();
+  const modeOk = (id) => id === homeId() || feature('extraModes').on;   // src/core/features.js extraModes: a phone plays Sail alone
+  const pendingEnter = (() => { try { const v = JSON.parse(sessionStorage.getItem(ENTER_KEY) ?? 'null'); sessionStorage.removeItem(ENTER_KEY); return v && (v.mode === CRUISE.id || isRace(v.mode)) && modeOk(v.mode) ? v : null; } catch { return null; } })();
   // a first card's start at a pin on another detail level (Sail from here, a double click, Set sail: levelModes.handOff below) reloads
   // the page: the new load enters the pressed mode at that pin at once (no card, no second press), at the card's time of day, weather and wind
   const pendingPick = (() => { try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) ?? 'null'); sessionStorage.removeItem(PICK_KEY); return v && typeof v.pick === 'string' ? v : null; } catch { return null; } })();
   // site data blocked: this load read the pick from the address (?birth=, reloadForPick below); it leaves the address now, so no later
   // reload or move replays it (the flags already hold it for this load)
   if (globalThis.__veliaMemStore?.sessionStorage && !P.headless) { const h = carriedBirthDropped(location.href); if (h) history.replaceState(history.state, '', h); }
-  const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
+  const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags, modeOk);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
   // --- end Cruise ---
@@ -378,9 +379,9 @@ async function boot() {
   // opens (engine/buildGate.js), and the scene's sample count holds for the session (no other count's set is built in play)
   const buildFirst = feature('buildAllFirst').on;
   buildGate.configure({ on: buildFirst });
-  // Regatta's props and lines (raceKit below): a page that declares them with the load fetches their chunk now, in parallel; a phone
-  // too (the build-first rule: no pipeline in play, so they are built behind the card, in group 'regatta', before the modes light)
-  const raceKitBoot = (raceBoot || !pipesDefer || buildFirst) && flags.boat !== false;
+  // Regatta's props and lines (raceKit below): a page that declares them with the load fetches their chunk now; a build-first page
+  // that plays Regatta too (built behind the card, group 'regatta'); never a phone (no race, practice marks or lake boats there)
+  const raceKitBoot = (raceBoot || !pipesDefer || (buildFirst && feature('extraModes').on)) && flags.boat !== false;
   const raceKitModP = raceKitBoot ? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')]) : null;
   const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;   // src/core/features.js pipelineLanes: the deferred groups' compiles four at a time (?pipedelay=: one, its emulated slow compiler)
   const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });   // ?pipedelay=: an emulated slow compiler   // #31: the scene's pipelines per sample count
@@ -1234,7 +1235,8 @@ async function boot() {
   addEventListener('lakeshore:entered', () => sailClock.enter(metricMode), { once: true });
   const modes = createModeSwitch({ initial: bootId, P, flags, clock, B, ready: streamWhole,
     chunks: { [CRUISE.id]: { load: cruiseLoad, get: () => cruise }, [REGATTA.id]: { load: regattaLoad, get: () => regatta } }, ui: () => m4.ui,
-    settings: () => pageSettings(), onMode: (m) => { if (m !== metricMode) track('mode_change', { from: metricMode, to: m }); metricMode = m; sailClock.mode(m); m4.front?.home?.setMode?.(m); B?.setReef?.(reefStore.get(m), { silent: true }); }, target: B && !P.headless ? window : null });
+    settings: () => pageSettings(), onMode: (m) => { if (m !== metricMode) track('mode_change', { from: metricMode, to: m }); metricMode = m; sailClock.mode(m); m4.front?.home?.setMode?.(m); B?.setReef?.(reefStore.get(m), { silent: true }); },
+    target: B && !P.headless ? window : null, allowed: modeOk });
   hook.mode = modes;
   // the fireworks scene faces the show (owner, 2026-11-18): a Sail cut landing in the show's window (the Fireworks pick, or a time
   // pick that lands in it) turns the boat where she is to face the barges, her speed kept (from the start: the mouth dead ahead)
@@ -2063,7 +2065,6 @@ async function boot() {
   hook.storm = storm; hook.weatherMenu = wx; hook.weatherWind = weatherWind; hook.weatherLook = wlook; hook.lens = lensRec;   // M5e: the storm (start, stop, choose, strikesFrom) and the Weather menu
   // M3: the boat for the harness: the hands (held until the next call), a trace row, the sim and the render module
   hook.sea = sea; hook.exhaust = exhaustFx; hook.engineSound = () => engineSound;   // #8, #14: the engine, the tackle, the exhaust, the sound
-  hook.hands = hands ? { get now() { return { steer: handsNow.steer, pull: handsNow.pull }; }, get fingers() { return hands.fingers; }, get multi() { return hands.multi; } } : null;   // BACKLOG-v2 #2: the page tests read the one-finger hands
   hook.boat = B ? { sim: B, render: boatR, wind: windField, input: (o) => { handsNow.steer = o.steer ?? 0; handsNow.pull = o.pull ?? 0; handsNow.orbit = o.orbit ?? null; handsNow.zoom = o.zoom ?? 0; }, row: () => B.row(), get state() { return B.state; },
     film: (on = true) => { filmOn = !!on; } } : null;   // film(true): v1's film contract (the capture's helm on the start heading, the crew's trim) for the trace comparison
 

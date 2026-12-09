@@ -61,8 +61,10 @@ export const chunkRows = () => MODES.filter((r) => r.chunk);
 export const modePipes = () => MODES.flatMap((r) => r.pipes);
 // the knockdown's end in a mode; a name the table lacks ends as Sail does
 export const knockOf = (id) => { const r = modeRow(id); return r ? r.knockdown : 'logbook'; };
-// the mode a URL opens in: ?mode= names a row (or one of its aliases), else Sail
-export function bootMode(flags = {}) {
+// the mode a URL opens in: ?mode= names a row (or one of its aliases) the device plays (ok(id): main.js modeOk, the extraModes
+// policy), else Sail
+export function bootMode(flags = {}, ok = () => true) {
   const m = flags?.mode == null ? '' : String(flags.mode).toLowerCase();
-  return (m && MODES.find((r) => r.id === m || r.aliases.includes(m))?.id) || homeId();
+  const id = m && MODES.find((r) => r.id === m || r.aliases.includes(m))?.id;
+  return id && ok(id) ? id : homeId();
 }

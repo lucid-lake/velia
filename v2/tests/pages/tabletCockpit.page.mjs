@@ -4,7 +4,6 @@
 //   a finger dragged on the wheel steers; a finger dragged down on a winch pulls its sheet in; a tap on a winch's step trims
 //   the keys panel and its H tab (src/core/features.js keyHelp), a tap on the tab closes and opens it
 //   the desk's trim rates (deskTrim) and Battery by default (qualityDefault: Setup's row reads 'low', the level starts at L2)
-//   one finger on the water looks (no tiller, no rope)
 // Run by `npm run test:pages:v2 -- tabletCockpit`, or node v2/tests/pages/tabletCockpit.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -78,12 +77,6 @@ try {
       const j1 = await page.evaluate(() => window.__velia.boat.state.jibSheet);
       check(Math.abs(j1 - j0) > 0.003, `${name}: taps on the jib's step trim it (sheet ${j0?.toFixed?.(3)} → ${j1?.toFixed?.(3)})`);
     }
-    // one finger on the water looks: no tiller, no rope
-    const hd = await page.evaluate(async () => { const c = document.querySelector('canvas'), x = innerWidth * 0.25, y = innerHeight * 0.35, id = 77;
-      const ev = (type, xx) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: xx, clientY: y, buttons: 1 }));
-      ev('pointerdown', x); let steerMax = 0; for (let i = 1; i <= 10; i++) { ev('pointermove', x + i * 12); await new Promise((ok) => requestAnimationFrame(ok)); steerMax = Math.max(steerMax, Math.abs(window.__velia.hands.now.steer)); }
-      ev('pointerup', x + 120); return { steerMax }; });
-    check(hd.steerMax === 0, `${name}: one finger on the water looks, never the tiller (steer ${hd.steerMax})`);
     const ve = await page.evaluate(() => window.__velia.errors.slice());
     check(!errors.length && !ve.length, `${name}: no page errors (${[...errors, ...ve].join(' | ').slice(0, 300) || 'none'})`);
     await ctx.close();

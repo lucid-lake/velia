@@ -41,7 +41,7 @@ export function proWanted(flags = {}, settings = null) {
 }
 
 export function createModeSwitch({ initial = homeId(), P = {}, flags = {}, clock = null, B = null, ready = Promise.resolve(), chunks = {},
-  ui: getUi = () => null, settings: getSettings = () => null, onMode = () => {}, target = null } = {}) {
+  ui: getUi = () => null, settings: getSettings = () => null, onMode = () => {}, target = null, allowed = () => true } = {}) {
   let mode = initial;
   const set = (m) => { mode = m; onMode(m); };
   const pose = () => { const s = B?.state; return s ? { x: s.x, z: s.z, headingDeg: s.heading * 180 / Math.PI } : null; };
@@ -58,6 +58,7 @@ export function createModeSwitch({ initial = homeId(), P = {}, flags = {}, clock
     // a race on the water is left first (the boat stays, Sail's day clock again); then every other loaded mode leaves (its row's
     // leave: Cruise's quiet one for a race, a fresh one otherwise); then the row's enter, its clock, Pro from the setting
     async go(id, opts) {
+      if (!allowed(id)) return false;   // a mode this device does not play (a phone plays Sail alone: the extraModes policy)
       const to = modeRow(id);
       let wasRace = false;
       for (const R of chunkRows()) if (R.race) {
@@ -85,6 +86,7 @@ export function createModeSwitch({ initial = homeId(), P = {}, flags = {}, clock
     },
     // the in-place switch with the swap row (Cruise): 'helm' (Cruise → Sail), its id (Sail → Cruise), null in a race (no button there)
     swap() {
+      if (!allowed(S().id)) return null;
       const c = getK(S());
       if (liveRace()) return null;
       if (c?.on) return c.takeHelm({}) ? 'helm' : null;
@@ -95,6 +97,7 @@ export function createModeSwitch({ initial = homeId(), P = {}, flags = {}, clock
     // the chunk and its lake load before the first press (a hover, a focus, a touch on the button)
     warm() { chunks[S().id]?.load?.()?.catch?.(() => {}); },
     backquote() {
+      if (!allowed(S().id)) return null;
       const c = getK(S()), r = liveRace();
       if (c?.on) return c.takeHelm({}) ? 'helm' : null;
       if (c?.handed && !r) return c.handBack() ? 'handback' : null;

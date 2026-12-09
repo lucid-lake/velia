@@ -65,7 +65,6 @@ export function createTouch({ canvas } = {}) {
     canvas.addEventListener('wheel', (e) => { state.zoom *= zoomFromWheel(e.deltaY); e.preventDefault(); }, { passive: false });
   }
   return {
-    state, get fingers() { return fingers.size; }, get multi() { return multi; },
     // this frame's look and zoom (consumed)
     read() {
       const o = { orbit: dragging || state.orbitX || state.orbitY ? [state.orbitX, state.orbitY] : null, zoom: state.zoom !== 1 ? state.zoom : 0, active: dragging || fingers.size > 0 };
