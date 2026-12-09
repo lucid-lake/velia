@@ -87,6 +87,11 @@ struct CV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     let cw = (F.viewProj * vec4f(w0, 1.0)).w; let fy = length(vec3f(F.viewProj[0][1], F.viewProj[1][1], F.viewProj[2][1]));
     let rmin = 0.75 * 2.0 * cw / (fy * F.res.y) / length(r0.xyz);
     if (rl > 1e-5 && rl < rmin) { q = s0 + al * e3 + rv * (rmin / rl); }
+    // a roll two or three pixels across is shaded as one tone, its normal turned to the eye: lit and shaded halves a pixel
+    // each would trade places row by row along the slanted stay and read as a light and dark dashed line
+    let vw = normalize(F.cam.xyz - w0); let vl = vw.x * r0.xyz + vw.y * r1.xyz + vw.z * r2.xyz;
+    let vp = vl - dot(vl, e3) * e3; let fl = 1.0 - smoothstep(1.5 * rmin, 3.0 * rmin, rl);
+    if (dot(vp, vp) > 1e-8) { nq = normalize(mix(nq, normalize(vp), fl)); }
   }
   // a runabout's parts shown or folded per instance, her drive tilted clear of the water (render/runaboutShade.js)
   let rb = rbPose(q, nq, sl, CI[ii * ${REC}u + 7u]); var lpv = p;
@@ -192,8 +197,9 @@ fn litM(v: CV) -> vec3f {
       let d3 = lp - vec3f(${G.stay.stem.map(f).join(', ')}); let al = dot(d3, e3); let rv = d3 - al * e3;
       let ang = atan2(rv.x, dot(rv, vec3f(0.0, e3.z, -e3.y))) / 6.2832;
       let fw2 = max(fwidth(al) * 1.4, 1e-3);
-      // the spiral filtered to its mean where a pixel spans its wraps (a far roll reads as its UV strip, not dashes)
-      let lapL = mix(1.0 - smoothstep(0.02, 0.05 + fw2, abs(fract(ang + al * 1.3) - 0.5)), 0.12, smoothstep(0.12, 0.35, fwidth(ang + al * 1.3)));
+      // the spiral filtered to its mean where a pixel spans its wraps, and from about 35 m out (a metre under 28 px, the roll a few
+      // pixels across), where each lap is a pixel or two of cream against the strip: a far roll reads as its UV strip, not dashes
+      let lapL = mix(1.0 - smoothstep(0.02, 0.05 + fw2, abs(fract(ang + al * 1.3) - 0.5)), 0.12, max(smoothstep(0.12, 0.35, fwidth(ang + al * 1.3)), smoothstep(0.035, 0.06, fwidth(al))));
       let uv = mix(p2.rgb, vec3f(dot(p2.rgb, vec3f(0.33))), 0.3) * (0.85 + 0.2 * blN3(lp * vec3f(4.0, 1.0, 4.0)));
       alb = mix(uv, vec3f(0.62, 0.6, 0.54), max(lapL * 0.6, 1.0 - smoothstep(0.35, 0.6, al))) * (1.0 - 0.15 * lapL);
       rough = 0.85; spK = 0.15;
