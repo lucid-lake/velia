@@ -230,9 +230,19 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   // the conditions plate: the one conditions row (owner, 2026-11-20) opens it beside the panel (Time of day, Weather, Wind); Esc closes it first
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(400);
   const pl = await page.evaluate(() => { const p = document.querySelector('#lk-load .lk-cond'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), b = p?.getBoundingClientRect();
-    return { shown: !!p && !p.hidden, left: b ? b.left - c.right : null, groups: [...(p?.querySelectorAll('.seg') ?? [])].map((g) => g.getAttribute('aria-label')), times: [...(p?.querySelectorAll('[data-pc^="time:"]') ?? [])].map((t) => t.textContent),
+    return { shown: !!p && !p.hidden, left: b ? b.left - c.right : null, groups: [...(p?.querySelectorAll('[role=radiogroup]') ?? [])].map((g) => g.getAttribute('aria-label')), times: [...(p?.querySelectorAll('[data-pc^="time:"]') ?? [])].map((t) => t.textContent),
+      bg: p ? getComputedStyle(p).backgroundColor : null, cut: [...(p?.querySelectorAll('button, h3 > *, .nm, .rg') ?? [])].filter((e) => e.checkVisibility() && (() => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return t.width > b.width + 1 || (getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1); })()).map((e) => e.textContent.trim()),
       expanded: document.querySelector('#lk-load [data-lr=cond]').getAttribute('aria-expanded') }; });
   check(pl.shown && pl.left >= 0 && pl.left < 30 && pl.groups.join() === 'Time of day,Weather,Wind' && pl.times.join() === 'Dawn,Midday,Golden,Night' && pl.expanded === 'true', `plate: the conditions row opens the quick picks beside the panel (${JSON.stringify(pl)})`);
+  check(pl.bg === 'rgba(228, 218, 198, 0.97)' && !pl.cut.length, `plate: the chart's sand paper; no text cut (${pl.bg}; ${pl.cut.join(', ')})`);
+  // the sun on the plate drags too: let go near 13:00, the clock goes to Midday
+  {
+    const g = await page.evaluate(() => { const a = document.querySelector('#lk-load .lk-cond .arc').getBoundingClientRect(); return { l: a.left, t: a.top, w: a.width }; });
+    const xAt = (h) => g.l + 6 + (g.w - 12) * h / 24;
+    await page.mouse.move(xAt(9), g.t + 40); await page.mouse.down(); await page.mouse.move(xAt(12.6), g.t + 22, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(1500);
+    const hd = await page.evaluate(() => ((window.__velia.m4.ui.services.get('conditions').hour() % 24) + 24) % 24);
+    check(hd >= 13 && hd < 13.2, `plate: the sun dragged near noon lands on Midday (${hd.toFixed(2)})`);
+  }
   const h0 = await page.evaluate(() => window.__velia.m4.ui.services.get('conditions').hour());
   await page.click('#lk-load .lk-cond [data-pc="time:night"]'); await page.waitForTimeout(1500);
   const h1 = await page.evaluate(() => window.__velia.m4.ui.services.get('conditions').hour());
@@ -242,7 +252,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(await page.evaluate(() => document.querySelector('#lk-load .lk-cond').hidden && document.getElementById('lk-load').dataset.state === 'home'), 'plate: Esc closes the plate first; the panel stays');
   // phase 0: every row opens the same side plate; one at a time; captions on the groups
   const plate = () => page.evaluate(() => { const p = document.querySelector('#lk-load .lk-cond'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), b = p?.getBoundingClientRect();
-    return { shown: !!p && !p.hidden, kind: p?.dataset.kind ?? null, left: b ? b.left - c.right : null, caps: [...(p?.querySelectorAll('.cap') ?? [])].map((x) => x.textContent), cells: [...(p?.querySelectorAll('[data-pc]') ?? [])].map((x) => `${(x.querySelector('.nm') ?? x).textContent.trim()}${x.disabled ? '(off)' : ''}${x.getAttribute('aria-checked') === 'true' ? '*' : ''}`),
+    return { shown: !!p && !p.hidden, kind: p?.dataset.kind ?? null, left: b ? b.left - c.right : null, caps: [...(p?.querySelectorAll('h3') ?? [])].map((x) => x.textContent), cells: [...(p?.querySelectorAll('[data-pc]') ?? [])].map((x) => `${(x.querySelector('.nm') ?? x).textContent.trim()}${x.disabled ? '(off)' : ''}${x.getAttribute('aria-checked') === 'true' ? '*' : ''}`),
       open: [...document.querySelectorAll('#lk-load .lk-ledger .lr[aria-expanded=true]')].map((x) => x.dataset.lr) }; });
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   const pc = await plate();
@@ -250,6 +260,18 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);   //: the vessel row is two buttons (no plate)
   const vb = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=vessel] [data-vb]')].map((b) => `${b.textContent.trim()}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
   check(!(await plate()).shown && vb.join() === 'Saila 28 ft sloop*,Tessiethe lake monster', `the vessel row: Sail | Tessie, Sail chosen; a press closes the open plate and opens none (${vb.join('|')})`);
+  // the activity tabs and the sub-modes in the chart's language: no fill over a tab or a word, the chosen one's one amber mark (the icon's
+  // disc, the word's pip), Set sail the card's one amber fill
+  {
+    const ac = await page.evaluate(() => { const am = (c) => c === 'rgb(247, 192, 96)', root = document.getElementById('lk-load');
+      const tabs = [...root.querySelectorAll('.lk-ledger [data-vb]')].map((b) => ({ fill: getComputedStyle(b).backgroundColor, disc: getComputedStyle(b.querySelector('svg')).backgroundColor, on: b.getAttribute('aria-checked') === 'true',
+        cut: b.querySelector('small').scrollWidth > b.querySelector('small').clientWidth + 1 }));
+      const picks = [...root.querySelectorAll('.lk-row.plan .lk-pick')].map((b) => ({ fill: getComputedStyle(b).backgroundColor, pip: getComputedStyle(b, '::before').backgroundColor, on: b.getAttribute('aria-checked') === 'true' }));
+      const fills = [...root.querySelectorAll('.lk-card *')].filter((e) => e.checkVisibility() && am(getComputedStyle(e).backgroundColor) && e.getBoundingClientRect().width > 40).map((e) => e.className);
+      return { tabs, picks, fills, am: tabs.map((t) => am(t.disc)), pm: picks.map((p) => p.on && am(p.pip)) }; });
+    check(ac.tabs.every((t) => !/247, 192/.test(t.fill) && !t.cut) && ac.am.join() === 'true,false' && ac.pm.filter(Boolean).length === 1 && ac.picks.every((p) => !/247, 192/.test(p.fill)) && ac.fills.length === 1 && /lk-go/.test(ac.fills[0]),
+      `activity tabs and sub-modes: no fills, one amber disc and one amber pip for the chosen, Set sail the one amber fill (${JSON.stringify(ac)})`);
+  }
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   await page.mouse.click(900, 400); await page.waitForTimeout(250);
   check(!(await plate()).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home'), 'plates: a click outside closes the plate');

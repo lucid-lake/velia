@@ -220,17 +220,14 @@ V2_BRAND_CSS = """    .lk-bsim{margin:.9vh 0 0 .2em;font:var(--lk-brand) clamp(1
 V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game bar and its menus keep the navy): the chart's warm neutral as paper
        (#E4DAC6), navy ink (#1C2340), the binnacle amber (#F7C060) for what is primary or chosen. The card's own inks are variables, so
        they are reset on the card: the text, its lines, the panel, the ink on a filled button; the brand cream and amber are reset inside
-       the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL, a chosen
-       part) an amber fill with navy ink; secondary the paper with a navy hairline and navy ink. A navy hairline and soft shadow where the
+       the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL) an amber
+       fill with navy ink; a chosen part one small amber mark (the panel's own rules: ui/chart/panelPlan.js); secondary the paper and navy ink. A navy hairline and soft shadow where the
        paper meets the map; the art inked navy, faint */
     html:root #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
       --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::before,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-pick[aria-checked=true],
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true]{background:rgb(247 192 96)!important;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)!important;border-color:rgb(28 35 64 / .55)!important;color:#1c2340!important}   /* a chosen part: lit amber, navy ink */
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb[aria-checked=true] :is(.nm b,small){color:#1c2340!important}
     html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
@@ -240,13 +237,10 @@ V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract]:not([data-pg]) .lk-card .lk-link.lk-go{opacity:1;visibility:visible;pointer-events:auto}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-invite{display:none}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-state=attract] .lk-status{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0)}
-    /* the panel's conditions plate (time, weather, wind) beside it: the same paper and rule */
-    html:root #lk-load .lk-cond{--lk-cream:28 35 64;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
-      --lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:rgb(228 218 198 / .97);-webkit-backdrop-filter:none;backdrop-filter:none;color:#1c2340}
-    html:root #lk-load .lk-cond :is(.seg button,.cells button,.grid button)[aria-checked=true]{background:rgb(247 192 96);color:#1c2340;box-shadow:inset 0 0 0 1px rgb(28 35 64 / .55)}
     html:root #lk-load .lk-card > .lkc-fact{color:#1c2340;opacity:.9;text-shadow:none}   /* the phone card's lake fact: navy on the paper, no glow */
     html:root[data-f-phone-card=on] #lk-load .lk-osm{color:rgb(28 35 64 / .82);text-shadow:none}   /* the map's credit sits on the card's paper */
-    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){background:rgb(247 192 96);color:#1c2340;border-color:rgb(28 35 64 / .55)}"""
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail]){color:#1c2340}
+    html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail])::before{content:'';display:block;position:static;flex:none;width:6px;height:6px;margin-right:7px;border-radius:50%;background:rgb(247 192 96);box-shadow:0 0 0 1px rgb(28 35 64 / .55)}   /* a lit mode: the chart's amber pip */"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
     __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}

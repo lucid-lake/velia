@@ -2,8 +2,8 @@
 // src/core/features.js: a phone, landscape-only). Not the desktop card shrunk: the same parts, laid out from the hands in.
 //   left, the chart   the mini chart fills the left 58 %: five big pins (44 px or more), the lit one with the sloop on it, a plain line
 //                     under them says the place and why (tap, no hover); the voyage line over it
-//   right, the thumb  the modes stacked in the right thumb's reach: Cruise and Regatta, and Sail, the filled one, in the bottom corner;
-//                     pills sized to their words (46 px, Sail 52 px; owner, 2026-11-19: "the 3 big buttons on the right side are too big")
+//   right, the thumb  the modes stacked in the right thumb's reach: Cruise and Regatta as small-caps words with a hairline between, and
+//                     Sail, the filled one, in the bottom corner (44 px rows, Sail 48 px)
 //   the ⋯ menu        Chart, Log, Photobook, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
 //   the edges         safe areas at both sides (a notch), nothing under 44 px, the text 15 px and up
 // First visit: one tap (Sail). Pick a place: two taps (a pin, Sail). In play: a pin (shows it), "Sail from here" (moves her).
@@ -79,7 +79,9 @@ ${P} .lk-card .lk-livechart :is(.lkc-ctl,.lkc-lsw,.lkc-tg){gap:4px;margin:0}${P}
 ${P} .lk-card .lk-livechart .lkc-hint{display:none}   /* "Pinch to zoom" crossed the north arrow and the scale; the controls say it */
 ${P} .lk-card .lk-row.plan{right:16px;bottom:16px;width:var(--lk-rc);padding:0}
 ${P} .lk-card .lk-row .v.picks{gap:8px}
-${P} .lk-card .lk-pick{height:44px;min-height:44px;border:1px solid rgb(var(--ink3) / .72);border-radius:22px;background:none;font-size:16px;letter-spacing:.05em;color:var(--navy)}
+/* Cruise and Regatta: the chart's small-caps words in the thumb's reach, a hairline between, no capsule (SAIL is the card's one fill) */
+${P} .lk-card .lk-pick{height:44px;min-height:44px;border:0;border-radius:0;background:none;font:500 17px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;color:rgb(var(--ink3) / .86)}
+${P} .lk-card .lk-pick[data-mode=regatta]{border-top:1px solid rgb(var(--ink3) / .22)}
 ${P} .lk-card .lk-pick[data-mode=sail],${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{height:48px;min-height:48px;border:0;border-radius:24px;background:var(--navy);color:var(--paper);font:500 16px/1 var(--lk-ui);letter-spacing:.2em;text-transform:uppercase}
 ${P} .lk-card .lk-pick:focus-visible{outline:none}
 ${P}[data-kbd] .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy);outline-offset:3px}

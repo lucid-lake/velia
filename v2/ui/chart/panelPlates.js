@@ -1,14 +1,12 @@
-// The panel's side plates (owner, 2026-11-20): all five ledger rows open the same glass plate beside the
-// panel, one kind each. This file is the plates' words and markup (pure: strings in, strings out, no DOM); panelPlan.js mounts them.
-//   (boat    gone,: the vessel row is two buttons, Halcyon | Tessie, panelPlan.js; BOATS and boatsShown stay as the boats' words)
-//   start    Start: the birthplaces (names as on the map); a pick lights its pin and selects it, it never starts the sail
-//   cond     Time of day · Weather · Wind: the top bar's quick picks (the one conditions row opens it; owner, 2026-11-20)
-// Every group wears a short caption (the segment's own aria-label made visible: no new words).
-// THE TESSIE CELL (on): a boat row with `gate: 'playTessie'` is shown only when plateHtml gets { tessie: true };
-// panelPlan.js asks its `showTessie()` mount option, and mapScreen.js passes `() => feature('playTessie').on` (src/core/features.js: a
-// desktop or a tablet at L0-L2; a phone has no panel at all).
-
-export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond' });   // cond: the one conditions row (2026-11-20: the clock and weather rows merged); the vessel row has no plate since)
+// The panel's side plates: two ledger rows open a plate beside the panel, drawn as the chart is (sand paper, navy ink, hairlines, the
+// chart's names in small caps, amber only for what is chosen). This file is the plates' words and markup (pure: strings in, strings
+// out, no DOM); panelPlan.js mounts them.
+//   start    Start: an engraved list, one row per start: its pin as the chart draws it (the harbour's cleat at a berth start; the chosen
+//            pin's head amber), its name as on the map, its shore in italic; a pick selects its pin, it never starts the sail
+//   cond     Time of day · Weather · Wind: the in-game Conditions sheet's three strips (condChart.js), the same drawing
+// The boats' words (BOATS, boatsShown) stay for the activity row; THE TESSIE ROW: a boat with `gate: 'playTessie'` is shown only when
+// boatsShown gets { tessie: true } (mapScreen.js passes `() => feature('playTessie').on`: a desktop or a tablet; a phone has no panel).
+export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond' });   // cond: the one conditions row; the activity row has no plate
 export const CAPTIONS = Object.freeze({ boat: 'Boat', start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind' });
 export const BOATS = Object.freeze([
   Object.freeze({ id: 'halcyon', name: 'Halcyon 28 ft', line: 'A cruising sloop. Sail her, or hand the helm to the skipper.' }),
@@ -16,37 +14,53 @@ export const BOATS = Object.freeze([
 ]);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const group = (cap, label, cls, inner) => `<div class="grp"><div class="cap" aria-hidden="true">${esc(cap)}</div><div class="${cls}" role="radiogroup" data-own-keys="arrows" aria-label="${esc(label)}">${inner}</div></div>`;
 import { tessieGlyphSvg } from './tessieGlyph.js';
-const cell = (key, name, { line = '', disabled = false, mark = '' } = {}) => `<button type="button" role="radio" data-pc="${esc(key)}" aria-checked="false"${disabled ? ' disabled aria-disabled="true"' : ''}><span class="nm">${esc(name)}${mark ? ` ${tessieGlyphSvg('tg')}` : ''}</span>${line ? `<span class="ln">${esc(line)}</span>` : ''}</button>`;
-const seg = (kind, label, rows) => group(CAPTIONS[kind], label, 'seg', rows.map((r) => `<button type="button" role="radio" data-pc="${kind}:${esc(r.id)}" aria-checked="false">${esc(r.name)}</button>`).join(''));
+import { startPinSvg } from './startPin.js';
+import { skyHtml, weatherHtml, windHtml, COND_CSS } from './condChart.js';
+// each region's shore, the start list's second line (the region table's ids, v2/sim/regions.js)
+export const SHORES = Object.freeze({ 'emerald-bay': 'Emerald Bay', 'south-lake': 'South Lake', 'zephyr-cove': 'East shore', 'tahoe-city': 'North shore',
+  'sand-harbor': 'East shore' });
+const attr = (k, id) => `data-pc="${esc(k)}:${esc(id)}"`;
+const head = (k, label) => `<h3><span>${esc(label)}</span></h3>`;
+// a start's row: its pin, its name (Tessie's tiny mark after Off Fannette's), its shore; disabled: a shallow pin while Tessie is picked
+const pin = (r) => startPinSvg('pn', 20, { harbour: !!r.harbour }).replace(' role="img" aria-label="A start"', ' aria-hidden="true"');
+const startRow = (r) => `<button type="button" role="radio" class="st" ${attr('start', r.id)} aria-checked="false"`
+  + `${r.disabled ? ' disabled aria-disabled="true"' : ''}>${pin(r)}<span class="nm">${esc(r.name)}${r.mark ? ` ${tessieGlyphSvg('tg')}` : ''}</span>`
+  + `${SHORES[r.region] ? `<i class="rg">${SHORES[r.region]}</i>` : ''}</button>`;
 
 // the boats shown: the Tessie cell only where `tessie` is on
 export const boatsShown = ({ tessie = false } = {}) => BOATS.filter((b) => !b.gate || tessie);
 
-// kind: 'boat' | 'start' | 'cond'; d: { tessie, births: [{ id, name }], times, weather, levels } (the conditions rows as the plan reads them)
+// kind: 'boat' | 'start' | 'cond'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the conditions
+// rows as the plan reads them: levels [{ name, range }])
 export function plateHtml(kind, d = {}) {
   if (kind === 'start') {
-    return group(CAPTIONS.start, 'Where she starts', 'grid', (d.births ?? []).map((r) => cell(`start:${r.id}`, r.name, { disabled: !!r.disabled, mark: r.mark ?? '' })).join(''));   // disabled: a shallow pin while Tessie is picked
+    return `<div class="grp">${head('start', CAPTIONS.start)}<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Where she starts">`
+      + `${(d.births ?? []).map(startRow).join('')}</div></div>`;
   }
   if (kind === 'cond') {
-    return (d.times?.length ? seg('time', 'Time of day', d.times) : '') + (d.weather?.length ? seg('weather', 'Weather', d.weather) : '') + (d.levels?.length ? seg('wind', 'Wind', d.levels) : '');
+    return (d.times?.length ? `<div class="grp">${head('time', CAPTIONS.time)}${skyHtml({ times: d.times, attr })}</div>` : '')
+      + (d.weather?.length ? `<div class="grp">${head('weather', CAPTIONS.weather)}${weatherHtml(d.weather, attr)}</div>` : '')
+      + (d.levels?.length ? `<div class="grp">${head('wind', CAPTIONS.wind)}${windHtml(d.levels, attr)}</div>` : '');
   }
   return '';
 }
 
-export const PLATES_CSS = `#lk-load .lk-cond[data-kind=boat],#lk-load .lk-cond[data-kind=start]{width:326px}
-#lk-load .lk-cond .grp{display:flex;flex-direction:column;gap:7px}
-#lk-load .lk-cond .cap{font:500 11px/1 var(--lk-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--lk-ink);opacity:.62;padding:0 2px}
-#lk-load .lk-cond .cells{display:flex;flex-direction:column;gap:8px}
-#lk-load .lk-cond .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#lk-load .lk-cond .cells button,#lk-load .lk-cond .grid button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:40px;padding:9px 12px;cursor:pointer;border:1px solid rgb(var(--lk-cream) / .4);border-radius:10px;color:var(--lk-ink);font:400 15px/1.2 var(--lk-ui)}
-#lk-load .lk-cond .grid button{align-items:center;text-align:center;padding:8px 6px;font-size:14px}
-#lk-load .lk-cond .grid .tg{display:inline-block;vertical-align:-1px;margin-left:.2em;opacity:.8}
-#lk-load .lk-cond .cells .ln{font-size:13px;line-height:1.3;opacity:.72}
-#lk-load .lk-cond .cells button:hover,#lk-load .lk-cond .grid button:hover{background:rgb(var(--lk-cream) / .1)}
-#lk-load .lk-cond .cells button:focus-visible,#lk-load .lk-cond .grid button:focus-visible{outline:2px solid rgb(var(--lk-cream));outline-offset:-3px}
-#lk-load .lk-cond .cells button[aria-checked=true],#lk-load .lk-cond .grid button[aria-checked=true]{color:rgb(var(--lk-amber));background:rgb(var(--lk-amber) / .12);box-shadow:inset 0 0 0 1px rgb(var(--lk-amber) / .95)}
-#lk-load .lk-cond .cells button[aria-checked=true] .nm,#lk-load .lk-cond .grid button[aria-checked=true] .nm{font-weight:500}
-#lk-load .lk-cond .cells button[disabled]{cursor:not-allowed;opacity:.45;background:none}
-html[data-hand=touch] #lk-load .lk-cond .cells button,html[data-hand=touch] #lk-load .lk-cond .grid button{min-height:44px}`;
+// the start list (the conditions' strips wear condChart.js COND_CSS; the plate's paper is panelPlan.js PLAN_CSS)
+const L = '#lk-load .lk-cond.cc';
+export const PLATES_CSS = `${L}[data-kind=start]{width:300px}
+${L} .grp{display:flex;flex-direction:column;gap:2px}
+${L} .sts{display:flex;flex-direction:column}
+${L} .st{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;column-gap:10px;height:36px;padding:0 4px 0 2px;
+  color:rgb(28 35 64 / .82)}
+${L} .st+.st{border-top:1px solid rgb(28 35 64 / .16)}
+${L} .st .pn{width:auto;height:20px;justify-self:center}
+${L} .st .nm{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap}
+${L} .st .tg{display:inline-block;width:auto;vertical-align:-1px;margin-left:.15em}
+${L} .st .rg{font:italic 400 13px/1 var(--lk-font);letter-spacing:.02em;opacity:.8;white-space:nowrap}
+${L} .st:hover{color:rgb(28 35 64)}
+${L} .st[aria-checked=true]{color:rgb(28 35 64)}
+${L} .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
+${L} .st[disabled]{cursor:not-allowed;opacity:.45}
+html[data-hand=touch] ${L} .st{height:44px}
+${COND_CSS}`;
