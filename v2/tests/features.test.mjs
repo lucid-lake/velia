@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
+const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
@@ -236,9 +236,27 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
   assert.equal(make('desktop', 0, { headless: true }, '?profile=form:tablet').f.feature('chartFarGround').tier, 'mid', '?profile=form:tablet');
   assert.equal(make('ipadTrackpad', 1, { headless: true }).f.feature('chartFarGround').tier, 'full', 'a capture: the full far ground');
 });
+// the phone is a demo, the iPad gets the cockpit (owner, 2026-12-08: "the phone probably should set quality as battery by default";
+// the iPad: "And also change the default quality to battery")
+const WANT_D = {
+  //                qualityDefault batteryLadder pixelRaise
+  ipadTrackpad:    ['low',  'held',    'on'],
+  touchLaptop:     ['auto', 'held',    'off'],
+  smallDesktop:    ['auto', 'held',    'off'],
+  iphoneTurned:    ['low',  'ceiling', 'off'],
+  androidSideways: ['low',  'ceiling', 'off'],
+  desktop:         ['auto', 'held',    'off'],
+};
+const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise'];
+test('the six devices: the phone demo and the iPad (Battery by default on a phone and a tablet, a ceiling on a phone, no pixel raise on a phone)', () => {
+  for (const [dev, want] of Object.entries(WANT_D)) {
+    const { f } = make(dev, LEVEL[dev]);
+    NAMES_D.forEach((n, i) => assert.equal(f.feature(n).tier, want[i], `${dev} ${n}`));
+  }
+});
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'mapFull' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'brokenWater' /* v2/tests/broken-water.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'keyHelp' /* below */, `${n}: add it to a six-device table`);
+    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'mapFull' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'brokenWater' /* v2/tests/broken-water.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'keyHelp' /* below */ || NAMES_D.includes(n), `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });

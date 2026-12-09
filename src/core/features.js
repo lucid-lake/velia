@@ -424,6 +424,18 @@ export const POLICIES = Object.freeze({
   fleetDetail: { fixed: false, axes: 'form, gpu', aliases: '',
     why: 'the sailboats\' full-detail budget (Regatta\'s rivals, the lake\'s cruising boats and the boats at anchor): every boat 72 px tall or more on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite). The rest draw the middle boat',
     tier: (p) => (lite(p) ? 'lite' : 'full') },
+  // --- the quality (owner, 2026-12-08: "the phone probably should set quality as battery by default"; the iPad: "And also change the
+  // default quality to battery"): Setup's quality row when the player has saved none (v2/ui/retiredSettings.js), the phone's Battery as a
+  // ceiling the ladder may step under, and the 30 fps pixel raise a tablet keeps (v2/engine/quality.js MOBILE30_CAPS) ---
+  qualityDefault: { fixed: true, axes: 'form', aliases: '?profile=form:phone|form:tablet',
+    why: 'Setup\'s quality when none is saved: Battery (L2) on a phone or a tablet, Auto on a desktop; a saved choice wins',
+    tier: (p) => (p.form === 'desktop' ? 'auto' : 'low') },
+  batteryLadder: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
+    why: 'Battery on a phone is a ceiling: the ladder may step L2 to L3 when the phone still misses its 30 fps aim, never above L2; a tablet and a desktop hold L2',
+    tier: (p) => (p.form === 'phone' ? 'ceiling' : 'held') },
+  pixelRaise: { fixed: true, axes: 'form', aliases: '?profile=form:tablet',
+    why: 'a live tablet held at 30 fps draws more pixels at L2-L3 (0.95 Mpx at DPR 2, 0.6 Mpx at DPR 1.5); a phone keeps the level\'s own caps (L2: 0.7 Mpx at DPR 1.5), a desktop its own',
+    tier: (p) => (p.form === 'tablet' ? 'on' : 'off') },
   // --- the load ---
   pipelineDeferral: { fixed: true, axes: '(a live page)', aliases: '?pipes=all (off)',
     why: 'the first frame\'s pipelines first, every plug-in after it, one at a time (every live page; captures and films build all first)',

@@ -85,11 +85,11 @@ test('the boat sails the same distance per real second under the limiter (the si
   assert.ok(Math.abs(b.d / a.d - 1) < 0.01, `distance ${b.d.toFixed(2)} vs ${a.d.toFixed(2)} m`);
 });
 
-test('a strong phone (Apple GPU, Adreno 7xx+) boots at L1 (MSAA 4, the full water path); weak phones keep L3', () => {
+test('a strong phone (Apple GPU, Adreno 7xx+) boots at L2 (the phone is a demo, owner 2026-12-08: MSAA 1, the phone path); weak phones keep L3', () => {
   const iphone = readSignals({ adapterInfo: { vendor: 'apple', architecture: 'common-3' }, ua: UA_IPHONE, touch: 5, screen: { w: 390, h: 844, dpr: 3 } });
-  const g = guessLevel(iphone); assert.equal(g.level, 1); assert.equal(LEVELS[1].msaa, 4); assert.equal(LEVELS[1].waterLite, false);
+  const g = guessLevel(iphone); assert.equal(g.level, 2); assert.equal(LEVELS[2].msaa, 1); assert.equal(LEVELS[2].waterLite, true);
   const a8 = readSignals({ adapterInfo: { vendor: 'qualcomm', architecture: 'adreno-8xx' }, ua: UA_PIXEL, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 }, deviceMemory: 8 });
-  assert.equal(guessLevel(a8).level, 1);
+  assert.equal(guessLevel(a8).level, 2);
   const a6 = readSignals({ adapterInfo: { vendor: 'qualcomm', architecture: 'adreno-6xx' }, ua: UA_PIXEL, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 } });
   assert.equal(guessLevel(a6).level, 3);
 });
@@ -116,7 +116,7 @@ test('governor at 30 fps on a phone: raises only up to 78 % of the budget; frame
   assert.equal(g.state().cuts, 0);
 });
 
-test('stored: a phone record from before the 30 fps hold is stale (boots at the new guess, L1); a new one is kept', () => {
+test('stored: a phone record from before the 30 fps hold is stale (boots at the new guess, L2); a new one is kept', () => {
   const now = Date.UTC(2026, 10, 15);
   const iphone = readSignals({ adapterInfo: { vendor: 'apple', architecture: 'common-3' }, ua: UA_IPHONE, touch: 5, screen: { w: 390, h: 844, dpr: 3 } });
   const key = gpuKey(iphone), s = memStore();
@@ -124,7 +124,7 @@ test('stored: a phone record from before the 30 fps hold is stale (boots at the 
   const old = readStored(s, key, now);
   assert.equal(old.stale, true);
   const st = startLevel({ stored: old, guess: guessLevel(iphone), nowMs: now });
-  assert.equal(st.level, 1); assert.equal(st.source, 'guess'); assert.match(st.why, /stored L2 .* was measured before phones were held at 30 fps: re-measuring/);
+  assert.equal(st.level, 2); assert.equal(st.source, 'guess'); assert.match(st.why, /stored L2 .* was measured before phones were held at 30 fps: re-measuring/);
   // a step down stored under the new rule is kept: the next load builds the lower level's boat shadow and cloud key
   writeStored(s, key, 2, 'governor: L1 → L2', now, { workMs: 35, level: 1, px: 1.2e6, hz: 30 });
   const fresh = readStored(s, key, now + 1000);
@@ -133,13 +133,13 @@ test('stored: a phone record from before the 30 fps hold is stale (boots at the 
   assert.equal(next.level, 2); assert.equal(LEVELS[next.level].boatShadow, 1024); assert.equal(LEVELS[next.level].cloudKey, 'small');
 });
 
-test('picture quality at 30 fps: a live phone\'s L2 and L3 draw more pixels (L2 up to 0.95 Mpx at DPR 2); captures and desks keep the caps', async () => {
+test('picture quality at 30 fps: a live tablet\'s L2 and L3 draw more pixels (L2 up to 0.95 Mpx at DPR 2); a phone, captures and desks keep the caps', async () => {
   const { levelCaps, MOBILE30_CAPS } = await import('../engine/quality.js');
-  assert.deepEqual(levelCaps(2, { mobile: true }), { dprCap: 2, maxPx: 0.95e6 });
-  assert.deepEqual(levelCaps(3, { mobile: true }), { dprCap: 1.5, maxPx: 0.6e6 });
-  assert.deepEqual(levelCaps(1, { mobile: true }), { dprCap: LEVELS[1].dprCap, maxPx: LEVELS[1].maxPx }, 'L1 as before');
-  assert.deepEqual(levelCaps(2), { dprCap: LEVELS[2].dprCap, maxPx: LEVELS[2].maxPx }, 'a capture: the level caps');
-  assert.equal(levelPixels(2, 390, 844, 3, { mobile: true }), 0.95e6);
+  assert.deepEqual(levelCaps(2, { raise: true }), { dprCap: 2, maxPx: 0.95e6 });
+  assert.deepEqual(levelCaps(3, { raise: true }), { dprCap: 1.5, maxPx: 0.6e6 });
+  assert.deepEqual(levelCaps(1, { raise: true }), { dprCap: LEVELS[1].dprCap, maxPx: LEVELS[1].maxPx }, 'L1 as before');
+  assert.deepEqual(levelCaps(2), { dprCap: LEVELS[2].dprCap, maxPx: LEVELS[2].maxPx }, 'a phone or a capture: the level caps (owner 2026-12-08: smooth sailing on the phone)');
+  assert.equal(levelPixels(2, 390, 844, 3, { raise: true }), 0.95e6);
   assert.equal(levelPixels(2, 390, 844, 3), 0.7e6);
   assert.ok(MOBILE30_CAPS[2].maxPx > LEVELS[2].maxPx);
 });
@@ -153,8 +153,22 @@ test('heat: a phone\'s governor cuts work held over 82 % of 33.3 ms even with th
 });
 
 test('settle under the held budget steps down one level at most (L1 → L2, never L1 → L3 on a pixel projection)', () => {
-  const px = (k) => levelPixels(k, 402, 660, 3, { mobile: true }), fb = frameBudget(1000 / 60, { kind: 'phone' });
+  const px = (k) => levelPixels(k, 402, 660, 3), fb = frameBudget(1000 / 60, { kind: 'phone' });
   const lad = createLadder({ level: 1, pxAt: px }); lad.setBudget(fb.budgetMs, { held: true, aimK: fb.aimK });
   let r = null; for (let t = 0; t < 7000; t += B30) r = lad.feed(40, t, px(1), false, { dt: 50, pixMs: 28 }) ?? r;
   assert.equal(r.level, 2); assert.match(r.why, /L1 → L2/);
+});
+
+// the phone is a demo (owner, 2026-12-08: "The phone is all about smooth sailing ... the phone probably should set quality as battery by
+// default"): Battery on a phone is a ceiling, not a pin. A phone still over its aim at L2 steps to L3; a calm one never climbs above L2
+test('Battery on a phone is a ceiling: the ladder steps L2 to L3 when the work misses, never above L2 when calm', () => {
+  const px = (k) => levelPixels(k, 390, 844, 3), fb = frameBudget(1000 / 60, { kind: 'phone' });
+  const mk = () => { const l = createLadder({ level: 2, floor: 2, pxAt: px }); l.setBudget(fb.budgetMs, { held: true, aimK: fb.aimK }); return l; };
+  const run = (lad, work, ms) => { let r = null; for (let t = 0; t < ms; t += B30) r = lad.feed(work, t, px(lad.level), true, { dt: 50, pixMs: work * 0.7 }) ?? r; return r; };
+  const hot = mk(); run(hot, 44, 30000);
+  assert.equal(hot.level, 3, `44 ms at L2 steps under the ceiling (${hot.why})`);
+  const calm = mk(); run(calm, 6, 200000);
+  assert.equal(calm.level, 2, `6 ms at L2 never climbs above Battery (${calm.why})`);
+  assert.equal(calm.state().floor, 2);
+  calm.setFloor(0); assert.equal(calm.floor, 0, 'Setup back to Auto frees it');
 });

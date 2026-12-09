@@ -248,13 +248,14 @@ async function boot() {
   const qKey = gpuKey(signals);
   const desk = !signals.phone && !signals.tablet;   // fix(v2) desktop quality: a desk page's budget is held at 60 fps (engine/governor.js frameBudget)
   const deskCaps = desk && !P.headless;   // and its L0 draws up to DESK_MAXPX (engine/quality.js levelCaps); never in a capture (the goldens)
-  const capsOpts = { desk: deskCaps, mobile: !desk && !P.headless };   // perf(v2) phone 30 fps: a live phone's L2 and L3 draw more pixels (MOBILE30_CAPS)
-  const qSetup = P.headless || (flags.quality ?? profile.forced().gpu) != null ? null : pinnedLevel(pageSettings().get('quality'));   // Setup's quality row, saved (high L0, balanced L1, low L2; auto: the ladder); the URL wins, as v1's flags
+  const capsOpts = { desk: deskCaps, raise: !desk && !P.headless && feature('pixelRaise').on };   // perf(v2) phone 30 fps: a live tablet's L2 and L3 draw more pixels (MOBILE30_CAPS); a phone keeps the level's caps
+  const qSetup = P.headless || (flags.quality ?? profile.forced().gpu) != null ? null : pinnedLevel(pageSettings().get('quality'));   // Setup's quality row, saved (high L0, balanced L1, low L2; auto: the ladder; none saved: the registry's qualityDefault); the URL wins, as v1's flags
+  const ceilOf = (k) => k != null && k >= 2 && feature('batteryLadder').tier === 'ceiling';   // a phone's Battery is a ceiling: the ladder may step under it, never above
   // perf(v2) iOS pipelines: the last load's pipeline build on this GPU (a slow compiler is not sent on a retry)
   const lastBuildMs = (() => { try { const o = JSON.parse(storage?.getItem?.(PIPE_STORE) ?? 'null'); return o?.gpu === qKey && Number.isFinite(o.ms) ? o.ms : null; } catch { return null; } })();
   profile.setQuirk('slow-compiler', lastBuildMs > RETRY_SLOW_MS);   // the device profile's slow-compiler quirk (iPhone WebKit: one pipeline at a time)
   const qStart0 = startLevel({ pinned: pinnedLevel(flags.quality ?? profile.forced().gpu), headless: P.headless, stored: P.headless ? null : readStored(storage, qKey), guess: guessLevel(signals), lastBuildMs, slowCompiler: !feature('levelRetry').on });
-  const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality held at L${qSetup}` } : qStart0;
+  const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: ceilOf(qSetup) ? `Setup: quality at most L${qSetup}` : `Setup: quality held at L${qSetup}` } : qStart0;
   const qExplicit = new Set(new URLSearchParams(location.search).keys());
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
   levelRef = qStart.level;
@@ -1416,7 +1417,7 @@ async function boot() {
   // cost and steps it when the governor is at its floor; off when pinned (?quality=), under ?gov=0 and in captures
   // #32: without a GPU timer the cost is the rAF interval (the vsync's floor on a 60 Hz phone): the work-done probe's busy span
   // tells the ladder about headroom, each decision is stored as a no-timer one (vsync), and a retry visit's time rides along
-  const ladder = createLadder({ level: Q.level, enabled: P.gov && Q.source !== 'pinned', vsync: !gpu.hasTimestamps, retryAt: qStart0.retryAt ?? null, pxAt: (k) => { const [cw, ch] = sizer.css; const c = levelCaps(k, capsOpts); return Math.min(cw * ch * Math.min(devicePixelRatio || 1, c.dprCap) ** 2, c.maxPx); } });
+  const ladder = createLadder({ level: Q.level, floor: ceilOf(qSetup) ? qSetup : 0, enabled: P.gov && Q.source !== 'pinned', vsync: !gpu.hasTimestamps, retryAt: qStart0.retryAt ?? null, pxAt: (k) => { const [cw, ch] = sizer.css; const c = levelCaps(k, capsOpts); return Math.min(cw * ch * Math.min(devicePixelRatio || 1, c.dprCap) ** 2, c.maxPx); } });
   const busyProbe = gpu.hasTimestamps ? null : createBusyProbe({ done: () => device.queue.onSubmittedWorkDone() });
   // step D2: the race's ladder, step-down only, on the p90 of the frames' intervals; while a race runs the
   // page's ladder is held (nothing steps up mid-race) and a step lands only in the race's quiet moments (regatta/index.js quiet)
@@ -1502,10 +1503,11 @@ async function boot() {
     prebuild: () => msaaPrebuild() };   // #31: the other counts' pipelines now (the page tests; a live page builds them after the settle)
   // Setup's quality row (v2/ui/setup.js, v1's settings 'quality'): pin(k) holds level k (the ladder waits), pin(null) is auto: the
   // ladder's level again (it measures from there), or the start's own pick when the ladder is off (?gov=0); MSAA follows live (#31)
-  let qHold = qSetup;
+  let qHold = ceilOf(qSetup) ? null : qSetup;   // a ceiling is not a hold: the ladder runs under it
   hook.quality.pin = (k) => {
-    if (k != null) { qHold = Math.max(0, Math.min(LEVELS.length - 1, k | 0)); applyLevel(qHold, `Setup: quality held at L${qHold}`, false); }
-    else { qHold = null; const a = ladder.phase === 'off' ? (Q.source === 'pinned' ? Q.level : qStart0.level) : ladder.level; applyLevel(a, `Setup: auto (L${a})`, false); }
+    if (k != null && ceilOf(k)) { qHold = null; const c = Math.max(0, Math.min(LEVELS.length - 1, k | 0)); ladder.setFloor(c); ladder.force(c, performance.now()); applyLevel(c, `Setup: quality at most L${c}`, false); }
+    else if (k != null) { ladder.setFloor(0); qHold = Math.max(0, Math.min(LEVELS.length - 1, k | 0)); applyLevel(qHold, `Setup: quality held at L${qHold}`, false); }
+    else { ladder.setFloor(0); qHold = null; const a = ladder.phase === 'off' ? (Q.source === 'pinned' ? Q.level : qStart0.level) : ladder.level; applyLevel(a, `Setup: auto (L${a})`, false); }
     return Q.level;
   };
   let sweep = null;   // perf(v2) phone: ?diag=2's sweep (below)

@@ -59,14 +59,14 @@ const clampLevel = (n) => Math.max(0, Math.min(LEVELS.length - 1, Math.trunc(n))
 // trims it when the work misses 60 fps. Phones, tablets, captures (the goldens) and L1-L3 keep the level's own cap
 export const DESK_MAXPX = 8.3e6;
 //   levelCaps(level, { desk }) -> { dprCap, maxPx }: desk is a live desktop page (not a phone, not a tablet, not a capture)
-// perf(v2) phone 30 fps (owner, 2026-11-15: "push for the picture quality"): a live phone or tablet page held at 30 fps
-// draws more pixels at L2 and L3 (the phone path's levels): the owner's iPhone settled at L2 × 0.86 (0.45 Mpx) under 60 fps;
-// at 30 fps its model fits about 0.85–0.95 Mpx in 26 ms. Captures and desks keep the level caps
+// perf(v2) phone 30 fps (owner, 2026-11-15: "push for the picture quality"): a live tablet page held at 30 fps draws more pixels
+// at L2 and L3. A phone keeps the level's own caps (owner, 2026-12-08: "The phone is all about smooth sailing"; the registry's
+// pixelRaise). Captures and desks keep the level caps
 export const MOBILE30_CAPS = Object.freeze({ 2: Object.freeze({ dprCap: 2, maxPx: 0.95e6 }), 3: Object.freeze({ dprCap: 1.5, maxPx: 0.6e6 }) });
-//   levelCaps(level, { desk, mobile }): mobile is a live phone or tablet page held at 30 fps (not a capture)
-export function levelCaps(level, { desk = false, mobile = false } = {}) {
+//   levelCaps(level, { desk, raise }): raise is a live tablet page held at 30 fps (src/core/features.js pixelRaise; not a capture)
+export function levelCaps(level, { desk = false, raise = false } = {}) {
   const L = LEVELS[clampLevel(level)];
-  if (mobile && !desk && MOBILE30_CAPS[L.id]) return { ...MOBILE30_CAPS[L.id] };
+  if (raise && !desk && MOBILE30_CAPS[L.id]) return { ...MOBILE30_CAPS[L.id] };
   return { dprCap: L.dprCap, maxPx: desk && L.id === 0 ? Math.max(L.maxPx, DESK_MAXPX) : L.maxPx };
 }
 
@@ -113,11 +113,10 @@ export function guessLevel(s) {
   const gen = adrenoGen(s);
   // perf(v2) phone (2026-11-13): the owner's iPhone 16 Pro booted at L1 (MSAA 4) and settled to L2 in both browsers, its
   // MSAA 1 only at the next load; a phone now boots at L2 (MSAA 1 from the first frame), a weak one at L3
-  // perf(v2) phone 30 fps (owner, 2026-11-15: "phone should target at 30fps not 60 and push for the picture quality"): at
-  // 30 fps a strong phone (an Apple GPU, Adreno 7xx and up) boots at L1: MSAA 4, 1.2 Mpx, the full water path; the settle
-  // steps it down only when L1's work misses 26 ms (PHONE_AIM of 33.3) and up to L0 (shrubs, the full cloud key) after the calm
-  if (s.apple) { level = 1; why = `a phone, Apple GPU (${gpu})`; }
-  else if (gen != null) { level = gen >= 7 ? 1 : 3; why = `a phone, Adreno ${gen}xx`; }
+  // the phone is a demo (owner, 2026-12-08: "The phone is all about smooth sailing"; L1 cost the owner's iPhone about 44 ms): a strong
+  // phone (an Apple GPU, Adreno 7xx and up) boots at L2 (MSAA 1, the phone path), a weak one at L3; the settle may still step up
+  if (s.apple) { level = 2; why = `a phone, Apple GPU (${gpu})`; }
+  else if (gen != null) { level = gen >= 7 ? 2 : 3; why = `a phone, Adreno ${gen}xx`; }
   else { level = 3; why = `a phone, ${gpu}`; }
   if (s.deviceMemory != null && s.deviceMemory <= 4 && level < TOP) { level++; why += `, ${s.deviceMemory} GB`; }
   return { level, why: `guess: ${why}, ${scr}` };
@@ -259,7 +258,9 @@ export function levelPixels(level, cssW, cssH, dpr, opts = {}) {
 //   (a number in place of the object is busyMs: #32's form)
 export const FIXED = 0.25;
 export const SCALE_OK = 0.85;
-export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2000, settleMs = 4000, windowMs = 1000, cooldownMs = 10000, calmWindows = 60, failMs = 60000, paceK = 1.1, enabled = true, vsync = false, retryAt = null, held = false, aimK = 1 } = {}) {
+//   floor: the lowest level number the ladder may reach (a ceiling on the quality: a phone's Battery is L2, so the ladder steps L2 to L3
+//   and never above L2; src/core/features.js batteryLadder); setFloor(k) moves it (Setup's row)
+export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2000, settleMs = 4000, windowMs = 1000, cooldownMs = 10000, calmWindows = 60, failMs = 60000, paceK = 1.1, enabled = true, vsync = false, retryAt = null, held = false, aimK = 1, floor = 0 } = {}) {
   let cur = clampLevel(level), phase = enabled ? 'warm' : 'off', t0 = null, samples = [], pixes = [], pxSum = 0, busySamples = [];
   let winStart = null, wSum = 0, wPx = 0, wN = 0, wPix = 0, wPixN = 0, wDt = 0, wDtN = 0, wBusy = 0, wBusyN = 0, slow = 0, calm = 0, lastStep = -Infinity, lastUp = -Infinity, lastMean = null, lastBusy = null, steps = 0, why = '', measured = null;
   let hold = false;   // step D2: held while a race runs (the race ladder steps down; nothing steps up mid-race)
@@ -294,6 +295,7 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
     // and L1 → L2 also leaves the full water path for the phone path (its sim and boat shadow at half rate, a third of
     // L1's fixed work on the iPhone model), so a far step would overshoot; a level that still misses steps on in play
     if (held && pick > booted + 1) pick = booted + 1;
+    if (pick < floor) pick = floor;   // the quality's ceiling (a phone's Battery)
     if (hold) pick = cur;   // step D2: a race is running: the race's own ladder decides (no step up mid-race, a step down only when quiet)
     phase = 'settled'; winStart = now;
     const from = cur; cur = pick; steps += pick !== from ? 1 : 0; if (pick < from) lastUp = now;
@@ -312,6 +314,8 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
     hold(on) { hold = !!on; if (hold) { slow = 0; calm = 0; } },
     get held() { return hold; },
     force(k, now = null) { cur = clampLevel(k); slow = 0; calm = 0; if (now != null) lastStep = now; },
+    setFloor(k) { floor = clampLevel(k); calm = 0; },
+    get floor() { return floor; },
     // extra: { dt (the frame's rAF interval, ms), pixMs (the cost's pixel-bound part, ms) }, both optional
     feed(ms, now, px, govAtFloor = false, extra = null) {
       if (phase === 'off' || !(ms >= 0) || !Number.isFinite(now) || !(px > 0)) return null;
@@ -332,7 +336,7 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
       const paced = fdt != null && fdt <= Math.max(budgetMs, 1000 / 60) * paceK;
       if (hold) { slow = 0; calm = 0; return null; }   // step D2: a race runs
       if (mean > B * 1.3 && govAtFloor && !paced) slow++; else slow = 0;
-      if (cur > 0 && project(busy ?? mean, wpx, cur - 1, pix) <= B * 0.8) calm++; else calm = 0;
+      if (cur > floor && project(busy ?? mean, wpx, cur - 1, pix) <= B * 0.8) calm++; else calm = 0;
       if (slow >= 2 && cur < LEVELS.length - 1 && now - lastStep >= cooldownMs) {
         const from = cur; cur++; slow = 0; calm = 0; steps++;
         if (now - lastUp <= failMs) failedUp.add(from);   // the step up to `from` did not hold: twice the calm next time
@@ -351,7 +355,7 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
       }
       return null;
     },
-    state: () => ({ level: cur, booted, phase, hold, steps, lastMean: lastMean == null ? null : +lastMean.toFixed(2), lastBusy: lastBusy == null ? null : +lastBusy.toFixed(2), budgetMs: +budget().toFixed(2), why, measured, calm, failedUp: [...failedUp] }),
+    state: () => ({ level: cur, booted, floor, phase, hold, steps, lastMean: lastMean == null ? null : +lastMean.toFixed(2), lastBusy: lastBusy == null ? null : +lastBusy.toFixed(2), budgetMs: +budget().toFixed(2), why, measured, calm, failedUp: [...failedUp] }),
   };
 }
 
