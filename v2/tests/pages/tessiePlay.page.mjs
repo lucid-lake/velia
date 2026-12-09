@@ -106,7 +106,8 @@ try {
   const same = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1);
   // ---- the line, T in, a knockdown, T back ----
   {
-    const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}${BAY}`, { init: QUIET });
+    // ?paddle=0: the paddle-wheeler rounds Fannette across her swim here, and a bite beside that hull soaks it instead of the laid sailboat
+    const { ctx, page, errors } = await open(`${QQ}&tessie=now${OFF}${BAY}&paddle=0`, { init: QUIET });
     await page.evaluate(() => { const hm = window.__velia.m4?.front?.home; if (hm?.isOpen) hm.close(); });
     const up = await page.waitForFunction(SHOWN, null, { timeout: 120000 }).then(() => true, () => false);
     check(up, 'she shows herself near the boat');
