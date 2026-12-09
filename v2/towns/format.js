@@ -76,7 +76,7 @@ export function startStandW(boxes, x, z, h, n = 0) {
 // step lighter than the stand; edge: the mark's share over which a run's edge goes from forest to grass (the 25 m mask, sharper)
 // lake, lakeEdge: the same outside the stands' boxes (Heavenly, its own forest round it): a lighter shade and a wider, softer edge
 export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.13, 0.17, 0.075]), edge: Object.freeze([0.3, 0.6]),
-  lake: Object.freeze([0.72, 0.84, 0.68]), lakeEdge: Object.freeze([0.12, 0.95]) });
+  lake: Object.freeze([0.62, 0.76, 0.58]), lakeEdge: Object.freeze([0.12, 0.95]) });
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // the box's signed distance at (x, z) (m, inside > 0), warped; n: the warp's noise in [-1, 1] (the WGSL's twN)
 const skiD = ([x0, z0, x1, z1], x, z, n) => Math.min(x - x0, x1 - x, z - z0, z1 - z) + n * SKI_FOREST.warp;
