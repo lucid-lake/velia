@@ -37,7 +37,8 @@ try {
   let a = await snap();
   check(a.top === 'map' && a.stack.includes('menu'), `the entrance: the map is the top layer over the menu (${a.stack.join(' > ')})`);
   const groups = await page.evaluate(() => [...document.querySelectorAll('[role=radiogroup]')].map((g) => g.getAttribute('data-own-keys')));
-  check(groups.length > 0 && groups.every((k) => k === 'arrows'), `every radiogroup on the page says it keeps its arrows (${groups.length} groups: opt-in, never implied by the role)`);
+  const silent = groups.filter((k) => !(k ?? '').split(/\s+/).includes('arrows'));   // a group may keep more keys beside its arrows (the stats panel's quality strip: Space, Enter, Home, End)
+  check(groups.length > 0 && silent.length === 0, `every radiogroup on the page says it keeps its arrows (${groups.length} groups, ${silent.length} without the word: opt-in, never implied by the role)`);
   await hold('KeyD'); let b = await snap();
   check(b.cx - a.cx > 30, `D pans the map east (${(b.cx - a.cx).toFixed(1)} m)`);
 

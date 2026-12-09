@@ -2,10 +2,10 @@
 // then present. Build it that way, and while loading show more info on the phone to hold the user"; src/core/features.js
 // buildAllFirst, v2/engine/buildGate.js, v2/ui/buildCard.js). On the real v2 page with an emulated slow compiler (?pipedelay=: one
 // pipeline at a time, a wait before each, as iPhone WebKit builds them):
-//   - a phone (844 × 390 and 844 × 340, Safari's UA, touch): the first card shows Sail, Cruise and Regatta dimmed (never hidden), the
+//   - a phone (844 × 390 and 844 × 340, Safari's UA, touch): the first card shows Sail alone (a phone plays no other mode), dimmed (never hidden), the
 //     stage line (the stage and its shader count), one percentage that only rises, the slim line, a fact of 60 characters or fewer; the block
 //     sits inside the card, overlapping neither a mode button nor the links
-//   - a tap on Sail while building is remembered (lit) and enters the moment the build is done; the modes light then
+//   - a tap on Sail while building is remembered (lit) and enters the moment the build is done; Sail lights then
 //   - 0 pipelines built after play starts, through 25 s of Sail and a quality step down and back (the sample count holds)
 //   - every declared pipeline built before the modes lit
 //   - a desktop and an iPad: no gate (the modes start at once, nothing dimmed, no block)
@@ -61,7 +61,8 @@ async function phone(W, H, { tap = true, shots = '' } = {}) {
   await page.waitForTimeout(150);
   const a = await cardRead(page);
   check(a.build === 'wait' && a.gate && !a.gate.ready, `${name}: the card is live while the shaders still build (data-build=${a.build}, ${a.gate?.built}/${a.gate?.total})`);
-  check(a.picks.length === 3 && a.picks.every((p) => p.vis && !p.disabled && p.op < 0.7), `${name}: Sail, Cruise and Regatta dimmed, not hidden (${a.picks.map((p) => `${p.m} ${p.op.toFixed(2)}`).join(', ')})`);
+  const shown = a.picks.filter((p) => p.vis);   // a phone plays Sail alone: its card draws no Cruise or Regatta pick
+  check(shown.length === 1 && shown[0].m === 'sail' && !shown[0].disabled && shown[0].op < 0.7, `${name}: Sail alone on the card, dimmed, not hidden or disabled (${a.picks.map((p) => `${p.m} ${p.vis ? p.op.toFixed(2) : 'not drawn'}`).join(', ')})`);
   check(a.block && WORDS.test(a.stage ?? ''), `${name}: the stage line shows the work (${a.stage})`);
   check(/^\d{1,2} %$/.test(a.pc ?? ''), `${name}: one percentage (${a.pc})`);
   check(a.factVis && a.fact && a.fact.length <= 60, `${name}: a fact of 60 characters or fewer (${a.fact})`);
@@ -84,7 +85,8 @@ async function phone(W, H, { tap = true, shots = '' } = {}) {
   const ready = await cardRead(page);
   check(ready.atReady === ready.declared && ready.built === ready.declared, `${name}: every pipeline built before the modes lit (${ready.atReady} of ${ready.declared})`);
   if (!tap) {
-    check(ready.build === 'ready' && ready.stage === 'Ready' && ready.pc === '100 %' && ready.picks.every((p) => p.op > 0.9), `${name}: the modes light, "Ready", 100 % (${ready.picks.map((p) => p.op.toFixed(2)).join(', ')})`);
+    const lit = ready.picks.filter((p) => p.vis);
+    check(ready.build === 'ready' && ready.stage === 'Ready' && ready.pc === '100 %' && lit.length === 1 && lit[0].m === 'sail' && lit[0].op > 0.9, `${name}: Sail lights, "Ready", 100 % (${lit.map((p) => `${p.m} ${p.op.toFixed(2)}`).join(', ')})`);
     if (shots) await page.screenshot({ path: `${shots}-ready.png` });
     await ctx.close(); return;
   }
@@ -113,7 +115,7 @@ async function noGate(name, ctxOpts) {
   await page.waitForTimeout(300);
   const a = await cardRead(page);
   check(a.gate && a.gate.on === false && a.gate.ready && a.build == null && !a.block, `${name}: no build gate (the modes start at once, nothing dimmed, no block)`);
-  check(a.picks.every((p) => p.op > 0.9), `${name}: the modes at full (${a.picks.map((p) => p.op.toFixed(2)).join(', ')})`);
+  check(a.picks.length === 3 && a.picks.every((p) => p.vis && p.op > 0.9), `${name}: Sail, Cruise and Regatta shown at full (${a.picks.map((p) => `${p.m} ${p.vis ? p.op.toFixed(2) : 'not drawn'}`).join(', ')})`);
   await ctx.close();
 }
 
