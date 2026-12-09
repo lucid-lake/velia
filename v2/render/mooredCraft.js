@@ -192,7 +192,8 @@ fn litM(v: CV) -> vec3f {
       let d3 = lp - vec3f(${G.stay.stem.map(f).join(', ')}); let al = dot(d3, e3); let rv = d3 - al * e3;
       let ang = atan2(rv.x, dot(rv, vec3f(0.0, e3.z, -e3.y))) / 6.2832;
       let fw2 = max(fwidth(al) * 1.4, 1e-3);
-      let lapL = 1.0 - smoothstep(0.02, 0.05 + fw2, abs(fract(ang + al * 1.3) - 0.5));
+      // the spiral filtered to its mean where a pixel spans its wraps (a far roll reads as its UV strip, not dashes)
+      let lapL = mix(1.0 - smoothstep(0.02, 0.05 + fw2, abs(fract(ang + al * 1.3) - 0.5)), 0.12, smoothstep(0.12, 0.35, fwidth(ang + al * 1.3)));
       let uv = mix(p2.rgb, vec3f(dot(p2.rgb, vec3f(0.33))), 0.3) * (0.85 + 0.2 * blN3(lp * vec3f(4.0, 1.0, 4.0)));
       alb = mix(uv, vec3f(0.62, 0.6, 0.54), max(lapL * 0.6, 1.0 - smoothstep(0.35, 0.6, al))) * (1.0 - 0.15 * lapL);
       rough = 0.85; spK = 0.15;
