@@ -14,14 +14,15 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ROWS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')).stillRows;
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
-test('the turn: the six stills at the bar; a phone may show the glass boat and Emerald Bay', () => {
+const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
+test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
-  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow']);
+  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS]);
   assert.deepEqual(desk, LOAD_STILLS);
   assert.equal(FIRST_STILL, 'glassboat');
-  assert.deepEqual(phone, ['glassboat', 'emerald']);
-  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow']);
-  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', 'glassboat']);
+  assert.deepEqual(phone, ['glassboat', 'emerald', ...SIGS]);
+  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS]);
+  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, 'glassboat']);
   for (const gone of ['marina', 'kayak', 'teahouse']) assert.ok(!desk.includes(gone), `${gone} is out of the turn`);
 });
 
@@ -29,7 +30,11 @@ test('pickStill: a start carried by the load shows its signature, with no sessio
   assert.deepEqual(pickStill({ carried: 'fannette' }), { id: 'emerald', why: 'start' });
   assert.deepEqual(pickStill({ carried: 'narrows', firstOfSession: true }), { id: 'fireworks', why: 'start' }, 'a carried start is never a first load');
   assert.equal(pickStill({ carried: 'tessie' }).id, 'emerald', 'the alias tessie reads as Off Fannette');
-  for (const start of ['ski-run', 'harbour', 'lakeside', 'zephyr-cove', 'sand-harbor', 'tahoe-city', 'nowhere']) assert.equal(pickStill({ carried: start }).id, 'glassboat', `${start} has no signature yet: the glass boat`);
+  for (const [start, id] of [['ski-run', 'skirun'], ['harbour', 'lakeside'], ['lakeside', 'lakeside'], ['zephyr-cove', 'zephyr'], ['incline', 'zephyr'], ['sand-harbor', 'sandharbor'], ['lake', 'sandharbor'], ['tahoe-city', 'tahoecity']]) {
+    assert.equal(pickStill({ carried: start }).id, id, `${start}: its own signature`);
+    assert.equal(pickStill({ carried: start, phone: true }).id, id, `${start}: its signature on a phone too`);
+  }
+  assert.equal(pickStill({ carried: 'nowhere' }).id, 'glassboat', 'an unknown start: the glass boat');
   assert.deepEqual(pickStill({ as: 'tessie', carried: 'ski-run' }), { id: 'tessie', why: 'start' }, 'Dive in on a far pin: the Tessie still');
   assert.equal(pickStill({ as: 'tessie', carried: 'ski-run', phone: true }).id, 'glassboat', 'a phone has no Tessie still');
   assert.equal(pickStill({ carried: 'fannette', phone: true }).id, 'emerald', 'a phone gets Emerald Bay at Off Fannette');
@@ -39,16 +44,17 @@ test('pickStill: a start carried by the load shows its signature, with no sessio
 
 test('pickStill: the first load of a session is random over the device\'s set, a later one is the saved start\'s signature', () => {
   const seen = new Set();
-  for (let k = 0; k < 12; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 12 }).id);
+  for (let k = 0; k < 22; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 22 }).id);
   assert.deepEqual([...seen].sort(), [...LOAD_STILLS].sort(), 'every still comes up on some first load');
   assert.equal(pickStill({ firstOfSession: true, rand: () => 0.9999 }).why, 'first');
   const ph = new Set();
-  for (let k = 0; k < 8; k++) ph.add(pickStill({ firstOfSession: true, phone: true, rand: () => k / 8 }).id);
+  for (let k = 0; k < 14; k++) ph.add(pickStill({ firstOfSession: true, phone: true, rand: () => k / 14 }).id);
   assert.deepEqual([...ph].sort(), [...PHONE_STILLS].sort());
   assert.deepEqual([...new Set(Array.from({ length: 6 }, (_, k) => pickStill({ firstOfSession: true, phone: true, slow: true, rand: () => k / 6 }).id))], ['glassboat']);
   assert.deepEqual(pickStill({ saved: 'narrows' }), { id: 'fireworks', why: 'later' });
   assert.deepEqual(pickStill({ saved: '' }), { id: 'emerald', why: 'later' }, 'no saved start: the first visit\'s row, Off Fannette');
-  assert.equal(pickStill({ saved: 'harbour' }).id, 'glassboat', 'a start with no signature shows the glass boat until its shot lands');
+  assert.equal(pickStill({ saved: 'harbour' }).id, 'lakeside', 'a plain reload at Lakeside Marina: its signature');
+  assert.equal(pickStill({ saved: 'nowhere' }).id, 'glassboat', 'a start with no signature shows the glass boat');
 });
 
 test('pickStill: ?still= wins, an unknown id is ignored, an automated browser keeps the glass boat', () => {
@@ -195,18 +201,18 @@ test('install: a slow first load on a desktop brings the others in after 6 s and
   P.run(ROTATE.afterMs - 1);
   assert.equal(P.bg.children.length, 1);
   P.run(1);
-  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow'].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
+  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
   P.run(ROTATE.everyMs - ROTATE.afterMs);
   assert.ok(P.bg.children[1].classList.contains('on'), 'the first cross-fade at 8 s');
   assert.equal(P.b.textContent, 'Test Cove \u00b7 Lake Tahoe', 'the caption follows the picture');
   P.run(ROTATE.fadeMs + 100);
   assert.ok(!P.first.classList.contains('on'));
-  for (let k = 2; k <= 5; k++) { P.run(ROTATE.everyMs); assert.ok(P.bg.children[k].classList.contains('on'), `still ${k}`); }
+  for (let k = 2; k < LOAD_STILLS.length; k++) { P.run(ROTATE.everyMs); assert.ok(P.bg.children[k].classList.contains('on'), `still ${k}`); }
   P.run(ROTATE.everyMs);
   assert.ok(P.first.classList.contains('on'), 'then the first still comes back');
   P.root.dataset.state = 'home';
   P.run(ROTATE.everyMs * 3);
-  assert.ok(P.first.classList.contains('on') && P.bg.children.length === 6, 'the turn stops when the card goes live');
+  assert.ok(P.first.classList.contains('on') && P.bg.children.length === LOAD_STILLS.length, 'the turn stops when the card goes live');
 });
 
 test('install: a phone never rotates, Save-Data and a slow link keep one still', () => {

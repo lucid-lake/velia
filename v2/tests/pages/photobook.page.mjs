@@ -1,7 +1,7 @@
 // The Photobook on the real v2 page: the menu card's row, the book over the menu, the full-screen view, the downloads, the phone's list.
 //   desktop 1280 x 720   the row reads SETUP KEYS PHOTOBOOK LOGBOOK; PHOTOBOOK opens the book in Setup's place, on the left, using the height, with the
-//                        live lake on the right (the chart out, the Menu card aside) and the boat framed beside it; tabs Emerald Bay, After
-//                        dark (places with no still have none); a place's three pictures on one full page: a large print on top, a pair
+//                        live lake on the right (the chart out, the Menu card aside) and the boat framed beside it; tabs Emerald Bay, South
+//                        Lake, Zephyr Cove, Sand Harbor, Tahoe City, After dark (a place with no still has none); a place's three pictures on one full page: a large print on top, a pair
 //                        beneath, each tilted a little with its caption beneath; no header (the tab names the place); only the visible
 //                        prints are requested; Enter opens a picture full screen, the arrow keys walk the pictures, Esc steps
 //                        back to the book, Esc closes it to the menu (still open, the chart back); the Desktop pill saves a file named with its size
@@ -49,7 +49,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.lk-photobook')?.dataset.state === 'open', null, { timeout: 15000 });
     await wait(500);
     let s = await st(page);
-    check(JSON.stringify(s.tabs) === JSON.stringify(['emerald', 'dark']), `desktop: the tabs are Emerald Bay and After dark (${s.tabs})`);
+    check(JSON.stringify(s.tabs) === JSON.stringify(['emerald', 'south', 'zephyr', 'sand', 'tahoe', 'dark']), `desktop: a tab for every place with a still: Emerald Bay, South Lake, Zephyr Cove, Sand Harbor, Tahoe City, After dark (${s.tabs})`);
     check(s.menu === 'home' && s.form === 'page' && s.scene && s.over === 'photobook' && s.card === 0, `desktop: the book is open from the menu over the live lake, the chart out and the Menu card aside (${JSON.stringify({ m: s.menu, f: s.form, scene: s.scene, over: s.over, card: s.card })})`);
     await wait(1500); { const b = await lakeBehind(page); check(beside(b), `desktop: the boat framed right of the book (hull x ${b.boatX} px, book right ${b.right} px)`); }   // the camera's turn eased in
     const [bl, bt, br, bb] = s.book ?? [0, 0, 1280, 0];
@@ -64,7 +64,7 @@ try {
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-open.png` });
     await page.keyboard.press('ArrowDown'); await wait(250);
     s = await st(page);
-    check(s.section === 'dark' && s.mounts[0] === 'fireworks' && s.mounts.includes('glassboat'), `desktop: ↓ walks to After dark (${s.section}; ${s.mounts})`);
+    check(s.section === 'south' && s.mounts.join() === 'skirun,lakeside', `desktop: ↓ walks to South Lake, Off Ski Run's signature first (${s.section}; ${s.mounts})`);
     await page.keyboard.press('ArrowUp'); await wait(250);
     await page.focus('.lk-photobook [data-pic=emerald]'); await page.keyboard.press('Enter'); await wait(500);
     s = await st(page);
@@ -99,7 +99,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.lk-photobook')?.dataset.state === 'open', null, { timeout: 15000 });
     await wait(500);
     let s = await st(page);
-    check(s.form === 'one' && s.tabs.length === 2 && s.mounts.length === 1 && s.prints[0]?.h >= 230, `phone: the Photobook is one large print a page (${s.form}; ${s.mounts}; ${s.prints.map((p) => `${p.w}x${p.h}`)})`);
+    check(s.form === 'one' && s.tabs.length === 6 && s.mounts.length === 1 && s.prints[0]?.h >= 230, `phone: the Photobook is one large print a page (${s.form}; ${s.mounts}; ${s.prints.map((p) => `${p.w}x${p.h}`)})`);
     check(s.book && s.book[0] >= 0 && s.book[2] <= 844 && s.book[3] <= 390 && s.book[2] - s.book[0] > 780, `phone: the book fills the screen (${s.book?.map(Math.round)})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-phone.png` });
     const swipe = (sel, dx, dy = 0) => page.evaluate(([q, x, y]) => {   // one finger down at (400, 200), up at (400 + x, 200 + y)

@@ -14,8 +14,10 @@ const webpSize = (f) => { const b = readFileSync(f); return b.toString('ascii', 
 
 test('the tabs: only places with a picture, in the book\'s order; Boats waits for its plates (no placeholder tabs)', () => {
   const t = photobookTabs(ROWS);
-  assert.deepEqual(t.map((x) => x.id), ['emerald', 'dark']);
-  assert.deepEqual(t.map((x) => x.id), TABS.map((x) => x.id).filter((id) => ['emerald', 'dark'].includes(id)));
+  const places = ['emerald', 'south', 'zephyr', 'sand', 'tahoe', 'dark'];   // every start has its signature now, so every place has a tab
+  assert.deepEqual(t.map((x) => x.id), places);
+  assert.deepEqual(t.map((x) => x.id), TABS.map((x) => x.id).filter((id) => places.includes(id)));
+  assert.deepEqual(photobookTabs(ROWS.filter((r) => r.photobook.tab !== 'sand')).map((x) => x.id), places.filter((id) => id !== 'sand'), 'a place with no still has no tab');
   assert.ok(t.every((x) => x.stills.length > 0));
   assert.deepEqual(photobookTabs(ROWS, { boats: true }).map((x) => x.id).at(-1), 'boats');
   assert.deepEqual(photobookTabs([]).map((x) => x.id), []);
@@ -27,6 +29,22 @@ test('each tab shows its signature stills first; every still is in exactly one t
   assert.deepEqual(flatten(t).map((p) => p.row.id).sort(), [...LOAD_STILLS].sort());
   assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
   assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
+  assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside'], 'South Lake: Off Ski Run, then Lakeside Marina');
+  for (const [tab, id] of [['zephyr', 'zephyr'], ['sand', 'sandharbor'], ['tahoe', 'tahoecity']]) assert.equal(t.find((x) => x.id === tab).stills[0].id, id);
+});
+
+test('the five starts\' picked signatures: each start\'s still, its title and its download name (a new shot changes this row on purpose)', () => {
+  const PICKS = [
+    ['ski-run', 'skirun', 'off-ski-run-dusk', 'Stateline\'s lights at dusk, off Ski Run'],
+    ['harbour', 'lakeside', 'lakeside-marina-heavenly', 'Lakeside Marina under Heavenly\'s runs'],
+    ['zephyr-cove', 'zephyr', 'zephyr-cove-pier', 'The paddle-wheeler at Zephyr Cove\'s pier'],
+    ['sand-harbor', 'sandharbor', 'sand-harbor-point', 'Sand Point and the turquoise shelf'],
+    ['tahoe-city', 'tahoecity', 'off-tahoe-city-evening', 'Evening sun off Tahoe City'],
+  ];
+  for (const [start, id, slug, title] of PICKS) {
+    const r = ROWS.find((x) => x.start === start && x.signature);
+    assert.deepEqual([r?.id, r?.photobook.slug, r?.photobook.title], [id, slug, title], start);
+  }
 });
 
 test('every picture has a caption (title, place, coordinates), a thumb of 640 x 360 and its 1920 file on disk', () => {

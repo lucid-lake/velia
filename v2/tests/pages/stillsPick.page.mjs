@@ -59,13 +59,17 @@ try {
     await ctx.close();
   }
   { // a reload into Off Fannette, a reload into The narrows (saved start), each with its caption
-    for (const [start, id, name] of [['fannette', 'emerald', 'Emerald Bay'], ['narrows', 'fireworks', 'The narrows'], ['ski-run', 'glassboat', 'Velia Travel']]) {
+    for (const [start, id, name] of [['fannette', 'emerald', 'Emerald Bay'], ['narrows', 'fireworks', 'The narrows'], ['ski-run', 'skirun', 'Off Ski Run'], ['sand-harbor', 'sandharbor', 'Sand Harbor']]) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await open(ctx, '?seed=1', [[PERSON], [SAVED, start]]);
       await page.reload({ waitUntil: 'domcontentloaded' });   // the first load set the key; this is the plain reload
       const p = await paint(page);
       check(p.still === id && p.why === 'later', `a reload into ${start}: ${id} (${p.still}, ${p.why})`);
       check(p.name === `${name} · Lake Tahoe` && /^\d+°\d\d′ N \d+°\d\d′ W$/.test(p.coords), `a reload into ${start}: its own caption (${p.name} | ${p.coords})`);
+      if (start === 'sand-harbor') {   // its sailboat sits low right: a wide crop keeps the frame's foot, the boat clear above the caption
+        const pos = await page.evaluate(() => getComputedStyle(document.querySelector('.lk-still')).objectPosition);
+        check(/ 100%$/.test(pos), `a reload into sand-harbor: the still's crop keeps its foot (${pos})`);
+      }
       if (start === 'fannette' && SHOT) {
         await page.evaluate(() => { const r = document.getElementById('lk-load'); r.dataset.state = 'company'; });   // the loading page's company state shows the still and its caption
         await page.waitForTimeout(1500);

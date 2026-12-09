@@ -340,6 +340,8 @@
     .lk-still{position:absolute;inset:-2%;width:104%;height:104%;object-fit:cover;object-position:var(--lk-focus,62% 50%);opacity:0;transition:opacity .35s ease;
       animation:lk-drift 32s linear 0s both}
     .lk-still.on{opacity:1}
+    /* Sand Harbor's sailboat sits low right: a crop wider than 16:9 keeps the frame's foot, so the boat stays above the place caption */
+    html[data-still=sandharbor] .lk-still:not([data-still]),.lk-still[data-still=sandharbor]{--lk-focus:62% 100%}
     @keyframes lk-drift{from{transform:scale(1.035) translate3d(.6%,0,0)}to{transform:scale(1) translate3d(-.6%,0,0)}}
     .lk-reelv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity .6s var(--lk-ease)}
     .lk-reelv.on{opacity:1}
@@ -713,6 +715,7 @@
       .lk-supc{flex:1 1 auto}
       .lk-ver{letter-spacing:.01em}
       .lk-still{--lk-focus:77% 50%}
+      html[data-still=sandharbor] .lk-still:not([data-still]),.lk-still[data-still=sandharbor]{--lk-focus:77% 100%}
       .lk-bg{left:0;right:0;transform:none}   /* the film fills the phone's screen; the card is opaque over its lower half (was: the photo lifted above the card) */
       .lk-wash{background:linear-gradient(0deg,rgb(7 10 15/.5) 0%,rgb(7 10 15/.2) 34%,transparent 56%),linear-gradient(180deg,rgb(7 10 15/.3) 0%,transparent 16%)}
       .lk-sheet{padding:1.5em 1.5em 0}
@@ -915,7 +918,7 @@
       </div>
       </nav>
     </div>
-    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Velia Travel \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;The narrows \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b005\u2032 W&quot;],&quot;tessie&quot;:[&quot;Off Baldwin Beach \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b003\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b004\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 120\u00b004\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
+    <div class="lk-plabel" aria-hidden="true" data-places="{&quot;glassboat&quot;:[&quot;Velia Travel \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;emerald&quot;:[&quot;Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b057\u2032 N 120\u00b006\u2032 W&quot;],&quot;fireworks&quot;:[&quot;The narrows \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b005\u2032 W&quot;],&quot;tessie&quot;:[&quot;Off Baldwin Beach \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b003\u2032 W&quot;],&quot;milkyway&quot;:[&quot;Off Emerald Bay \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 120\u00b004\u2032 W&quot;],&quot;rainbow&quot;:[&quot;Off Rubicon Point \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 120\u00b004\u2032 W&quot;],&quot;skirun&quot;:[&quot;Off Ski Run \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 119\u00b058\u2032 W&quot;],&quot;lakeside&quot;:[&quot;Lakeside Marina \u00b7 Lake Tahoe&quot;,&quot;38\u00b058\u2032 N 119\u00b057\u2032 W&quot;],&quot;zephyr&quot;:[&quot;Zephyr Cove \u00b7 Lake Tahoe&quot;,&quot;39\u00b000\u2032 N 119\u00b057\u2032 W&quot;],&quot;sandharbor&quot;:[&quot;Sand Harbor \u00b7 Lake Tahoe&quot;,&quot;39\u00b012\u2032 N 119\u00b056\u2032 W&quot;],&quot;tahoecity&quot;:[&quot;Off Tahoe City \u00b7 Lake Tahoe&quot;,&quot;39\u00b010\u2032 N 120\u00b008\u2032 W&quot;]}"><b>Emerald Bay · Lake Tahoe</b><span>38°57′ N 120°06′ W</span></div>
     <script>(function () { try { var p = document.currentScript.previousElementSibling, m = JSON.parse(p.dataset.places || '{}')[document.documentElement.dataset.still]; if (m) { p.firstChild.textContent = m[0]; p.lastChild.textContent = m[1]; } } catch (e) { /* the lake's own caption stays */ } })();</script>
     <div class="lk-veil"></div>
     <div class="lk-tab" role="status"><span class="lk-k"><span class="cap">any key</span> for the float plan</span><span class="lk-t">tap for the float plan</span></div>

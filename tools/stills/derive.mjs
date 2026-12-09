@@ -1,11 +1,11 @@
 // stills: derive a still's shipped files from its 3840 x 2160 master PNG.
 //   node tools/stills/derive.mjs <id> <master.png> [--slug velia-emerald-bay-fannette] [--phone <phone-master.png>] [--out <dir>]
-// writes (cwebp q 80) brand/stills/load-<id>-{960,1280,1920}.webp and brand/photobook/thumb-<id>.webp (640 x 360);
+// writes (cwebp q 80, lower for a busy frame: the phone's budget below) brand/stills/load-<id>-{960,1280,1920}.webp and brand/photobook/thumb-<id>.webp (640 x 360);
 // with --slug also <out>/velia-<slug>-3840x2160.jpg (q 88, a small credit bottom right, EXIF Copyright; sips has no Artist tag) and, with
 // --phone, <out>/velia-<slug>-phone-1290x2796.jpg (credit bottom centre). <out> defaults to renders/photobook/wallpapers (not shipped
 // in the repo: the download files go to R2). Needs cwebp and ImageMagick (magick).
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -15,7 +15,14 @@ if (!/^[a-z0-9]+$/.test(id ?? '') || !master || !existsSync(master)) { console.e
 const run = (c, a) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'] });
 const stills = resolve(ROOT, 'brand/stills'), photobook = resolve(ROOT, 'brand/photobook');
 mkdirSync(stills, { recursive: true }); mkdirSync(photobook, { recursive: true });
-for (const w of [960, 1280, 1920]) run('cwebp', ['-quiet', '-q', '80', '-resize', String(w), String(Math.round(w * 9 / 16)), master, '-o', resolve(stills, `load-${id}-${w}.webp`)]);
+// the phone's load budget: the 1280 file a phone may take stays under 110 kB and the 1920 under 250 kB; a busy frame
+// steps the quality down from 80 in 4s until both fit (never under 60)
+const LIMIT = { 1280: 110_000, 1920: 250_000 };
+for (let q = 80; ; q -= 4) {
+  for (const w of [960, 1280, 1920]) run('cwebp', ['-quiet', '-q', String(q), '-resize', String(w), String(Math.round(w * 9 / 16)), master, '-o', resolve(stills, `load-${id}-${w}.webp`)]);
+  const over = Object.entries(LIMIT).filter(([w, n]) => statSync(resolve(stills, `load-${id}-${w}.webp`)).size > n);
+  if (!over.length || q <= 60) { if (over.length) console.warn(`derive: ${id} is over the budget at q ${q}`); else if (q < 80) console.log(`derive: ${id} at q ${q} (the phone's budget)`); break; }
+}
 run('cwebp', ['-quiet', '-q', '78', '-resize', '640', '360', master, '-o', resolve(photobook, `thumb-${id}.webp`)]);
 const slug = opt('slug');
 if (slug) {
