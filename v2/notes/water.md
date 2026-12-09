@@ -315,8 +315,10 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    **The turbulence is the 12 m cell's, steepened by the long waves** (`capDensity`, `SURF.longK` 0.25): jS + 0.25 (jL − 1),
    jS the 12 m tile's fold through its world cells, jL the 600 and 85 m tiles'. The long tiles' folds once capped by themselves
    under the same J0: their folds are metres wide and last as long as a crest passes, so at 16 kn they drew 10 m solid white
-   slabs with holes, steady in every frame of the Sand Harbor low chase (largest white piece 2,129 px; now about 90 px). The
-   foam map's injection (`web-ocean/foamMap.js`) takes the same rule.
+   slabs with holes, steady in every frame of the Sand Harbor low chase (largest white piece 2,129 px; now about 190 px). The
+   foam map's injection (`v2/render/web-ocean/foamMap.js`) takes the same rule. The share the slabs drew goes back to the
+   12 m cells (`SURF.foldShare` 0.17 → 0.065): at 13:00, 15.4 kn on the open lake the caps cover 1.67 % of the water over 3 s
+   (main 1.60 % with the slabs; 0.28 % without them at the old share), as many small caps instead of a few slabs.
 6. **Ultra's crest subsurface** (its k1): 1.6 × the crest's height × (sun · −view)^4 × ((1 − n · sun) / 2)^3, the height as
    η / Hs × 3 m (a lake's crest is a tenth of Ultra's ocean's), × (1 + 2.2 where the crest folds: v1's thin-crest gain), in the
    body's own colour per unit light, against the sun only.

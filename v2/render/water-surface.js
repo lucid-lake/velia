@@ -107,11 +107,12 @@ export const SURF = Object.freeze({
   foldFar: Object.freeze([0.3, 1.5, 0.5]),
   // the whitecaps' J0: the 12 m tile's own quantile every j0Every-th read (every 4th texel), glided to at j0Ease a read, at
   // (at 7.7 m/s) coverK / foldShare of Monahan's W: foldShare gives back what the cells' edges, clocks and far fade hold back and what the
-  // old J0 drew over its aim (its stale reads sat high: ≈ 0.6 % of the tile under it, not 0.17 %); 0.17 keeps the whitecaps'
-  // pixels within 5 % of before over 3 s at 13:00, 15 kn, the follow camera. capLaw: the share follows the wind as the old J0
+  // old J0 drew over its aim (its stale reads sat high: ≈ 0.6 % of the tile under it, not 0.17 %), and since the long tiles' folds
+  // no longer cap by themselves (longK) the share they drew: 0.065 keeps the whitecaps' pixels at 1.67 % of the water (1.60 % with
+  // the long folds' slabs, 0.28 % without them at 0.17) over 3 s at 13:00, 15.4 kn, the Boat view on the open lake. capLaw: the share follows the wind as the old J0
   // did in practice, not Monahan's U^3.41 (its few texels and stale reads flattened the law): as tuned at 7.7 m/s, × (U / 7.7);
   // the whitecaps' pixels at 10 m/s are then 1.2× before (2.3× at U^3.41)
-  foldShare: 0.17, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
+  foldShare: 0.065, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
 });
 // the foam texture: Ultra bakes 512² RGBA8; the water's fragment stage is at WebGPU's 16 sampled textures, so v2 bakes it at
 // 256² into one more layer of the slope array (render/water.js: layer FOAM_LAYER = the cascades' count, never written by the
