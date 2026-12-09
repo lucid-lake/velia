@@ -321,6 +321,14 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    navy, hue −79° → −84°, `frameLook.page.mjs` failed). Its facet glitter
    (Poisson counts per cell, mean 1) with **the twinkle smoothed**: 0.4 draws a second (Ultra 3), crossfaded, the count's ratio
    capped at 3 (Ultra 300), cells of 4 footprints and up (Ultra 2), weight 0.35 (Ultra 0.6), from 4 m to 30 m out.
+   **A cell's count shows in proportion to its mean under 6 facets** (`SURF.glitterFull`, 2026-12-08). A cell is 8 to 16
+   footprints along the view and many more across it at a grazing look: a flat block on screen. In the broad low-sun glint
+   (09:00 over the marina's, Zephyr Cove's, Ski Run's and Sand Harbor's shallows; the dusk path's edges) a cell expected under
+   one facet, so most drew empty (the glint × 0.65) and a few lit (× 1.7, the cap): a patchwork of pale and dim tiles, 4 to
+   8 m in the world, fixed to it, redrawn every 2.5 s, and the glint's mean fell to about 0.75. Now no cell spreads the glint
+   more than a 6-facet cell does (about 0.075 from cell to cell) and the mean stays 1 (`v2/tests/glint-tiles.test.mjs` on
+   the JS twins; `waterSurface.page.mjs`: the 09:00 marina frame with and without the glitter, pixels moved over 6 levels
+   1.6 % → 0.001 %). The dusk path's broad edges draw smoother and a little brighter (their dim tiles gone).
 
 **The phone path** (L2, L3: the lite water) takes all of it but the glitter (its cells are under a pixel at 0.6 Mpx) and the
 foam pattern's coarse tap (one tap for two).

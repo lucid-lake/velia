@@ -52,7 +52,14 @@ export const SURF = Object.freeze({
   // the crest's light (Ultra's uSSS.x = 1.6; the crest's height: η / Hs × crestM, a demo-ocean crest's metres; v1's thin-crest gain)
   sssPeak: 1.6, crestM: 3.0, thin: 2.2,
   // the glint (Ultra's GGX floor 0.015; FACETS 2e4 per m²); the twinkle smoothed: 0.4 draws a second (Ultra 3), crossfaded,
-  // the count's ratio capped at 3 (Ultra 300), cells 4 footprints and up (Ultra 2), weight 0.35 (Ultra 0.6)
+  // the count's ratio capped at 3 (Ultra 300), cells 4 footprints and up (Ultra 2), weight 0.35 (Ultra 0.6).
+  // glitterFull: the facets a cell must expect (its Poisson mean) for its count to show in full. A cell is 8 to 16 footprints
+  // along the view and many more across it at a grazing look, so a cell drawn at its count is a flat block on screen. One that
+  // expects under a facet is mostly empty with a rare one or two: the empty cells dimmed the glint to 0.65 and the lit ones
+  // raised it to 1.7 (the cap), a patchwork of pale and dim tiles in the broad low-sun glint over the shallows and along the
+  // dusk path's edges (and its mean fell to about 0.75: the cap cut the rare count). Under glitterFull the cell's count shows in
+  // proportion to its mean, so no cell shows more contrast than a cell of glitterFull facets does (the drawn glint's spread
+  // from cell to cell at most about 0.075, its mean 1 at any count)
   // the backlit crest glow (web-ocean-3d, https://github.com/2600th/web-ocean-3d @ 9a165f2, src/ocean/OceanMaterial.ts
   // 1020-1090 and its SSS block, MIT, copyright (c) 2026 Pranshul Chandhok and the Web Ocean 3D contributors;
   // LICENSES/web-ocean-3d-MIT.txt): sun through the thin top of a wave toward an eye looking into the light. A Henyey-Greenstein
@@ -68,7 +75,7 @@ export const SURF = Object.freeze({
   // the scatter hue at the sky's own brightness, over the mirror as well as the body (peak: where on the wave it starts and is
   // full, height over Hs; cross: the lobe's share cross-lit; blend, max: how far). The deep navy is the trough's colour
   jelly: Object.freeze({ relief: 3.0, reliefClamp: Object.freeze([0.4, 1.6]), trough: 0.3, glow: 0.9, peak: Object.freeze([0.12, 0.75]), cross: 0.32, blend: 0.32, lift: 1.0, max: 0.5 }),
-  glintFloor: 0.015, facets: 2e4, rate: 0.4, mMax: 3, cellLog: 2, glitter: 0.35, glitterNear: Object.freeze([4, 30]),
+  glintFloor: 0.015, facets: 2e4, rate: 0.4, mMax: 3, cellLog: 2, glitter: 0.35, glitterNear: Object.freeze([4, 30]), glitterFull: 6,
   // the whitecaps' folds of the 12 m tile read through world cells (foldCells): every copy of the tile folded in step, so its
   // foam drew white dots on a 12 m lattice that flashed together (seen at dusk, 2026-11-15). Cells of 6.1 m (no common
   // period with any tile), turned 0.55 rad off the tile's axes, each reading the tile at its own random place; the fold fades
@@ -149,6 +156,29 @@ export function foldGate(ix, iz, t) {
   const T = c0 + (c1 - c0) * hash12(ix * 0.79 + 19.3, iz * 0.79 + 19.3), u = fract(t / T + hash12(ix * 2.31 + 5.7, iz * 2.31 + 5.7));
   return smooth(o0 - of, o0, u) * (1 - smooth(o1, o1 + of, u));
 }
+// the JS twins of the glint's glitter (SURF_FNS_WGSL suGlitterGain, suPoisson, glitter; the hash is suHash12, f32 there):
+// one cell's gain from its facet count and mean lam, and the glitter's gain at world (x, z) for a footprint fw (m) with `per`
+// facets a square metre in the sun's direction (the shader's per: from the lobe's D, n·h and v·h) at time t (s)
+export const glitterGain = (count, lam) => 1 + Math.min(lam / SURF.glitterFull, 1) * (Math.min(count / Math.max(lam, 1e-4), SURF.mMax) - 1);
+export function poissonCount(lam, u) {
+  if (lam > 6) return Math.max(0, lam + Math.sqrt(lam) * Math.log(u / (1 - u)) / 1.702);
+  let p = Math.exp(-lam), F = p, n = 0;
+  for (let k = 0; k < 14; k++) { if (u <= F) break; n += 1; p *= lam / n; F += p; }
+  return n;
+}
+export function glitterAt(x, z, fw, per, t) {
+  const lf = Math.log2(Math.max(fw, 1e-3)) + 1 + SURF.cellLog, l0 = Math.floor(lf);
+  const cl = (u) => Math.min(Math.max(u, 1e-4), 0.9999);
+  let m = 0;
+  for (let j = 0; j < 2; j++) {
+    const l = l0 + j, sz = 2 ** l, cx = Math.floor(x / sz), cz = Math.floor(z / sz), lam = per * sz * sz;
+    const tt = t * SURF.rate + hash12(cx + l * 17.17, cz + l * 17.17) * 64, it = Math.floor(tt), f = tt - it;
+    const n0 = poissonCount(lam, cl(hash12(cx * 1.31 + it * 3.7, cz * 1.31 + it * 3.7)));
+    const n1 = poissonCount(lam, cl(hash12(cx * 1.31 + (it + 1) * 3.7, cz * 1.31 + (it + 1) * 3.7)));
+    m += (j === 0 ? 1 - (lf - l0) : lf - l0) * glitterGain(n0 + (n1 - n0) * f * f * (3 - 2 * f), lam);
+  }
+  return m;
+}
 // the whitecaps' cover at a pattern value p: Ultra's erosion of the density, its solid-foam opacity, the wind's share
 export function capCover(jac, j0, U, p, fh = 0.5) {
   const d = foamDensity(jac, j0), solid = smooth(0.2, 0.9, d * (0.55 + 0.7 * fh));
@@ -209,7 +239,7 @@ const JE_GLOW = ${SURF.jelly.glow.toFixed(4)}; const JE_P0 = ${SURF.jelly.peak[0
 const JE_BLEND = ${SURF.jelly.blend.toFixed(4)}; const JE_LIFT = ${SURF.jelly.lift.toFixed(3)}; const JE_MAX = ${SURF.jelly.max.toFixed(3)};
 const SU_GFLOOR = ${SURF.glintFloor.toFixed(4)}; const SU_FACETS = ${SURF.facets.toFixed(1)}; const SU_RATE = ${SURF.rate.toFixed(3)};
 const SU_MMAX = ${SURF.mMax.toFixed(2)}; const SU_CELL = ${SURF.cellLog.toFixed(1)}; const SU_GLITTER = ${SURF.glitter.toFixed(3)};
-const SU_GN0 = ${SURF.glitterNear[0].toFixed(1)}; const SU_GN1 = ${SURF.glitterNear[1].toFixed(1)}; const SU_MASK = ${SURF.maskFloor.toFixed(3)};
+const SU_GFULL = ${SURF.glitterFull.toFixed(2)}; const SU_GN0 = ${SURF.glitterNear[0].toFixed(1)}; const SU_GN1 = ${SURF.glitterNear[1].toFixed(1)}; const SU_MASK = ${SURF.maskFloor.toFixed(3)};
 const SU_FCELL = ${SURF.foldCell.toFixed(3)}; const SU_FR_C = ${Math.cos(SURF.foldRot).toFixed(6)}; const SU_FR_S = ${Math.sin(SURF.foldRot).toFixed(6)}; const SU_FEDGE = ${SURF.foldEdge.toFixed(3)};
 const SU_FCY0 = ${SURF.foldCycle[0].toFixed(2)}; const SU_FCY1 = ${SURF.foldCycle[1].toFixed(2)}; const SU_FO0 = ${SURF.foldOpen[0].toFixed(3)}; const SU_FO1 = ${SURF.foldOpen[1].toFixed(3)}; const SU_FOF = ${SURF.foldOpen[2].toFixed(3)};
 const SU_FFAR0 = ${SURF.foldFar[0].toFixed(3)}; const SU_FFAR1 = ${SURF.foldFar[1].toFixed(3)}; const SU_FFARK = ${SURF.foldFar[2].toFixed(3)};
@@ -259,6 +289,9 @@ fn suPoisson(lam: f32, u: f32) -> f32 {
   for (var k = 0; k < 14; k++) { if (u <= F) { break; } n += 1.0; p *= lam / n; F += p; }
   return n;
 }
+// one cell's glitter gain: its facet count over the mean lam (capped), shown in proportion to lam under SU_GFULL facets a cell
+// (SURF.glitterFull: a cell that expects under a facet drew as a flat tile); glitterGain is its JS twin
+fn suGlitterGain(count: f32, lam: f32) -> f32 { return mix(1.0, min(count / max(lam, 1e-4), SU_MMAX), min(lam / SU_GFULL, 1.0)); }
 // Ultra's glitter: the lobe as a finite number of facets per cell (mean 1, the energy kept); the twinkle smoothed (SURF)
 fn glitter(xz: vec2f, fw: f32, D: f32, nh: f32, vh: f32, t: f32) -> f32 {
   let lf = log2(max(fw, 1e-3)) + 1.0 + SU_CELL; let l0 = floor(lf);
@@ -269,7 +302,7 @@ fn glitter(xz: vec2f, fw: f32, D: f32, nh: f32, vh: f32, t: f32) -> f32 {
     let tt = t * SU_RATE + suHash12(cell + l * 17.17) * 64.0; let it = floor(tt);
     let n0 = suPoisson(lam, clamp(suHash12(cell * 1.31 + it * 3.7), 1e-4, 0.9999));
     let n1 = suPoisson(lam, clamp(suHash12(cell * 1.31 + (it + 1.0) * 3.7), 1e-4, 0.9999));
-    m += select(lf - l0, 1.0 - (lf - l0), j == 0) * min(mix(n0, n1, smoothstep(0.0, 1.0, tt - it)) / max(lam, 1e-4), SU_MMAX);
+    m += select(lf - l0, 1.0 - (lf - l0), j == 0) * suGlitterGain(mix(n0, n1, smoothstep(0.0, 1.0, tt - it)), lam);
   }
   return m;
 }
