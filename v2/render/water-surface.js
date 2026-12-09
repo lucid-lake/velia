@@ -45,6 +45,9 @@ export const SURF = Object.freeze({
   // Jacobian is the tiles' minimum) and the foam's memory; 0.4 draws ≈ 1 % of the open water's pixels white at wind 4 (the
   // follow camera; v1 0.1 %, its flecks thin streaks; 1.0 drew 3.2 %)
   monahan: Object.freeze([3.84e-6, 3.41]), coverK: 0.4, onset: Object.freeze([4, 8]),
+  // the light breeze's caps: under a mean wind of lightCap[0] m/s their density × lightCap[2], full past lightCap[1] (Beaufort 3's
+  // scattered caps are small glassy spills; a mean of 4-6 m/s with 9 m/s gusts drew solid white specks that read as litter)
+  lightCap: Object.freeze([5, 9, 0.6]),
   // the foam's density: (J0 − turbulence) / span; the turbulence recovers at rec / s (Ultra's 0.7 on an ocean whose folds run
   // 0.8 deep; a lake's run 0.1 deep, so the memory is slower, for Ultra's half-second of erosion from solid to lace)
   foamSpan: 0.05, foamRec: 0.1,
@@ -120,6 +123,8 @@ export const foamCover = (d, p) => (d > 0 ? smooth(SURF.foamBias[0] - d, SURF.fo
 export const monahan = (U) => SURF.monahan[0] * Math.pow(Math.max(U, 0), SURF.monahan[1]);
 export function whitecapJ0(values, U, k = SURF.coverK) { values.sort(); return values[Math.min(values.length - 1, Math.max(0, Math.floor(k * monahan(U) * values.length)))]; }
 export const foamWind = (U) => smooth(SURF.onset[0], SURF.onset[1], U);
+// the light breeze's share of a cap's density (render/water.js lightK): lightCap[2] under a mean of lightCap[0] m/s, 1 past lightCap[1]
+export const capLight = (U) => SURF.lightCap[2] + (1 - SURF.lightCap[2]) * smooth(SURF.lightCap[0], SURF.lightCap[1], U);
 // 5: J0 after n reads gliding from j toward aim at SURF.j0Ease a read
 export const j0Glide = (j, aim, n = 1) => aim + (j - aim) * (1 - SURF.j0Ease) ** Math.max(0, n);
 // 5: the share of the 12 m tile under J0 at wind U (m/s): SURF.capLaw's, the whitecaps' coverage the old J0 drew in practice
@@ -229,6 +234,7 @@ const SU_FS0 = ${SURF.foamScale[0].toFixed(4)}; const SU_FS1 = ${SURF.foamScale[
 const SU_FM0 = ${SURF.foamMix[0].toFixed(3)}; const SU_FM1 = ${SURF.foamMix[1].toFixed(3)};
 const SU_FB0 = ${SURF.foamBias[0].toFixed(3)}; const SU_FB1 = ${SURF.foamBias[1].toFixed(3)}; const SU_FSPAN = ${SURF.foamSpan.toFixed(4)};
 const SU_ON0 = ${SURF.onset[0].toFixed(2)}; const SU_ON1 = ${SURF.onset[1].toFixed(2)};
+const SU_LIGHT = vec3f(${SURF.lightCap.map((v) => v.toFixed(2)).join(', ')});
 const SU_FTINT = vec3f(${SURF.foamTint.map((v) => v.toFixed(3)).join(', ')}); const SU_FBRIGHT = ${SURF.foamBright.toFixed(3)};
 const SU_SSS = ${SURF.sssPeak.toFixed(3)}; const SU_CREST = ${SURF.crestM.toFixed(3)}; const SU_THIN = ${SURF.thin.toFixed(3)};
 const CR_G = ${SURF.crest.g.toFixed(4)}; const CR_NORM = ${(4 * Math.PI * (1 - SURF.crest.g) ** 3 / (1 - SURF.crest.g ** 2)).toFixed(6)}; const CR_WRAP = ${SURF.crest.wrap.toFixed(3)};

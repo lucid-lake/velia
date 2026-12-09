@@ -757,7 +757,13 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     let lawnW = max(green * (1.0 - canopy) * (1.0 - beach), marinaLawn);   // (the lawn's bank at the basin's wall is lawn too, not the beach's bank)
     if (lawnW > 0.01) {
       let m1 = vnoise(p.xz / 4.5); let m2 = vnoise(p.xz / 1.6 + vec2f(13.0, 7.0)); let m3 = vnoise(p.xz / 11.0 + vec2f(3.0, 21.0));
-      var lc = vec3f(0.084, 0.122, 0.048) * (0.8 + 0.25 * m1 + 0.12 * m2);   // (a late-summer mown green, never a lime)
+      var lc = vec3f(0.084, 0.122, 0.048) * (0.72 + 0.4 * m1 + 0.16 * m2);   // (a late-summer mown green, never a lime)
+      // the sprinklers' zones (20-40 m: a heads' throw greener, its rim and the lawn's corners drier and yellower) and the mower's
+      // passes (1 m stripes, light and dark as the blades lie toward or away from the eye; faded once a pixel spans a pass)
+      let zone = vnoise(p.xz / 27.0 + vec2f(9.0, 31.0));
+      lc = mix(lc * vec3f(1.08, 0.94, 0.8), lc * vec3f(0.92, 1.06, 0.95), smoothstep(0.3, 0.75, zone));
+      let mow = dot(p.xz, vec2f(0.8, 0.6)); let mowK = 1.0 - smoothstep(0.4, 1.2, fwidth(mow));
+      lc *= 1.0 + 0.07 * mowK * sign(sin(mow * 3.1416)) * smoothstep(0.0, 0.3, abs(sin(mow * 3.1416)));
       lc = mix(lc, vec3f(0.165, 0.145, 0.078), smoothstep(0.6, 0.85, m3) * 0.7);
       lc = mix(lc, vec3f(0.145, 0.125, 0.095), smoothstep(0.72, 0.92, vnoise(p.xz / 3.0 + vec2f(41.0, 2.0))) * 0.5);
       lc = mix(lc, vec3f(0.105, 0.082, 0.058), saturate(fshare * 1.2) * 0.85);

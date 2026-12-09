@@ -855,7 +855,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (dens > 0.0 && windF > 0.0) {
       // 2026-12-02: the caps torn into streaks along the wind (render/water-surface.js CAP_BREAK: mean 1, so their area holds),
       // their edge soft where the pattern has faded and thin foam (a low density) partly see-through: short streaky crests of foam, never hard-edged white slabs
-      let densB = min(dens * (${CAP_BREAK.lo.toFixed(3)} + ${CAP_BREAK.span.toFixed(3)} * capStreak(v.uv0, F.wind.y, fp)), 1.0);
+      // a light breeze's caps (the frame's mean wind under SURF.lightCap's ramp) are small, thin spills on a short sea: their density
+      // scaled down, so a gust over a light day shows a few short streaks, never a scatter of solid white specks on the deep water
+      let lightK = mix(SU_LIGHT.z, 1.0, smoothstep(SU_LIGHT.x, SU_LIGHT.y, F.wind.x));
+      let densB = min(dens * lightK * (${CAP_BREAK.lo.toFixed(3)} + ${CAP_BREAK.span.toFixed(3)} * capStreak(v.uv0, F.wind.y, fp)), 1.0);
       // 2026-12-01: the pattern drawn here (render/water-surface.js FOAM_PROC_WGSL: a sheet with holes and 15, 5 and 2 cm
       // bubbles, after web-ocean-3d, MIT), not read from the bake; its relief the pattern itself (the sheet high, the holes low and
       // shaded), its slope from the pixel's derivatives through the surface's (fgx, fgy), damped and capped: no glitter at the edges

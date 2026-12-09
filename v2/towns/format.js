@@ -56,11 +56,12 @@ export const SKI_FOREST = Object.freeze({
 // they thin), by the level key a page starts on (v2/terrain/region.js levelKeyOfBirth): the ski areas' stand rule (a closed canopy
 // in crowns, clumps and glades, granite on the ridges, needle duff between the crowns) in boxes [x0, z0, x1, z1, out, k, lowM]:
 // faded in from `out` m past the rim to the box's weight k, none under lowM m above the lake (the beaches and the shore keep their
-// look). A page that starts elsewhere compiles none of it. The Carson Range above Sand Harbor and behind Zephyr Cove: Jeffrey and
+// look). A page that starts elsewhere compiles none of it. The Carson Range above Sand Harbor (south past Marlette Peak to Glenbrook:
+// the far ridges the point's views see, which read as bare grey hills under the haze without it) and behind Zephyr Cove: Jeffrey and
 // ponderosa pine with white fir, granite outcrops and boulder fields, manzanita between (USFS Lake Tahoe Basin, NRCS F022AE);
 // the ridge behind Tahoe City: a denser mixed conifer stand, Jeffrey pine, white and red fir, granite on the crests.
 export const START_STAND = Object.freeze({
-  'sand-harbor': Object.freeze([Object.freeze([14700, -31500, 20500, -23500, 1100, 0.6, 12])]),
+  'sand-harbor': Object.freeze([Object.freeze([14700, -31500, 22000, -9000, 1100, 0.75, 12])]),
   'zephyr-cove': Object.freeze([Object.freeze([13600, -12500, 20500, -1000, 900, 0.7, 12])]),
   'tahoe-city': Object.freeze([Object.freeze([-7600, -33500, 2600, -24900, 900, 0.7, 12])]),
 });
@@ -73,7 +74,11 @@ export function startStandW(boxes, x, z, h, n = 0) {
 }
 // the runs' July grass: its paint's colour scaled by this (linear rgb) to the grass's shaded green-tan read from the lake, a
 // step lighter than the stand; edge: the mark's share over which a run's edge goes from forest to grass (the 25 m mask, sharper)
-export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.13, 0.17, 0.075]), edge: Object.freeze([0.3, 0.6]) });
+// lake, lakeEdge: the same outside the stands' boxes (Heavenly, its own forest round it): a lighter shade and a wider, softer edge.
+// From the harbour at 15-20 m up, 0.62-0.76 drew the runs at twice the forest's brightness (sRGB 105 against 55): a lit lime
+// glyph on the mountain; at 0.34-0.42 they sit about 1.5 × the forest, the dull summer grass a local sees from the beach
+export const SKI_RUN = Object.freeze({ shade: Object.freeze([0.13, 0.17, 0.075]), edge: Object.freeze([0.3, 0.6]),
+  lake: Object.freeze([0.34, 0.42, 0.3]), lakeEdge: Object.freeze([0.12, 0.95]) });
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // the box's signed distance at (x, z) (m, inside > 0), warped; n: the warp's noise in [-1, 1] (the WGSL's twN)
 const skiD = ([x0, z0, x1, z1], x, z, n) => Math.min(x - x0, x1 - x, z - z0, z1 - z) + n * SKI_FOREST.warp;

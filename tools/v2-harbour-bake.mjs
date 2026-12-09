@@ -136,7 +136,11 @@ export function lakesidePlan(depthAt, K = LAKESIDE) {
     } }
   const entrance = { a: pt(K.freeWall[1]), b: pt(K.northDock.b), centre: pt(lerp(K.freeWall[1], K.northDock.b, 0.5)) };
   const enclosure = [K.basin.NW, K.freeWall[1], K.northDock.b, K.northDock.a, K.basin.NE, K.basin.SE, K.basin.SW].map(pt);
-  const ramp = { a: pt(K.ramp.a), b: pt(K.ramp.b), width: K.ramp.width, yA: r2(Math.max(0.6, -depthAt(...K.ramp.a))), yB: -1.4 };
+  // the ramp's head at the lower of its two top corners' ground, 10 cm under it: the bank falls across the ramp, and a head set on
+  // its centre's ground left the low corner's slab standing out of the dirt as a pale triangle
+  const rE = unit(K.ramp.b[0] - K.ramp.a[0], K.ramp.b[1] - K.ramp.a[1]), rHw = K.ramp.width / 2;
+  const rHead = Math.min(...[-1, 1].map((sd) => -depthAt(K.ramp.a[0] - rE[1] * rHw * sd, K.ramp.a[1] + rE[0] * rHw * sd)));
+  const ramp = { a: pt(K.ramp.a), b: pt(K.ramp.b), width: K.ramp.width, yA: r2(Math.max(0.6, rHead - 0.1)), yB: -1.4 };
   const shore = shorePlan(depthAt, K.shore);
   const t = unit(0.39, -0.92), n = [r4(t[1]), r4(-t[0])];
   return {
@@ -162,9 +166,12 @@ export function shorePlan(depthAt, S) {
     rec.ring = houseRing(rec).world.map(([x, z]) => ground(x, z));
     return rec;
   });
+  // a rental fleet is bought in batches: sun-faded yellow with a few orange and one red (render/harbour.js CRAFT_HEX), every hull a
+  // hard-used one (worn: duller, greyer), never a candy row of five colours
+  const FLEET = [0, 0, 1, 0, 2, 0];
   // the rental craft: kayaks, paddleboards on two racks and a row of pedal boats on the sand, along the line a → b
   const re = unit(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]), rl = Math.hypot(S.rentals.b[0] - S.rentals.a[0], S.rentals.b[1] - S.rentals.a[1]);
-  const racks = [0.2, 0.55].map((t) => { const x = S.rentals.a[0] + re[0] * rl * t, z = S.rentals.a[1] + re[1] * rl * t; return { x: r2(x), z: r2(z), y: ground(x, z), dir: [r4(re[0]), r4(re[1])] }; });
+  const racks = [0.2, 0.55].map((t) => { const x = S.rentals.a[0] + re[0] * rl * t, z = S.rentals.a[1] + re[1] * rl * t; return { x: r2(x), z: r2(z), y: ground(x, z), dir: [r4(re[0]), r4(re[1])], colours: FLEET }; });
   // the beach's own lie (the shore runs along sd, the water down the line's −re): a row of sit-on-top kayaks on the sand beside the
   // first rack, side by side with their bows to the water, each a little off square (one turned hull up to drain); the pedal boats in a
   // row of four along the shore past the second rack, bows to the water, a hand's width apart (2.4 m long, 1.65 m wide: Sun Dolphin's
@@ -173,7 +180,7 @@ export function shorePlan(depthAt, S) {
   const sand = []; for (let k = 0; k < 5; k++) {
     const o = -(2.3 + 1.0 * k + 0.12 * jit(k, 21)), along = -0.4 + 0.5 * jit(k, 22), x = racks[0].x + sd[0] * o + re[0] * along, z = racks[0].z + sd[1] * o + re[1] * along;
     const yaw = 0.09 * jit(k, 23) * 2, c = Math.cos(yaw), s = Math.sin(yaw), d = [-(re[0] * c - re[1] * s), -(re[1] * c + re[0] * s)];
-    sand.push([r2(x), r2(z), ground(x, z), r4(d[0]), r4(d[1]), [0, 3, 1, 4, 2][k], k === 3 ? 1 : 0]);   // x, z, ground, the bow's direction, the colour, hull up
+    sand.push([r2(x), r2(z), ground(x, z), r4(d[0]), r4(d[1]), [0, 1, 0, 0, 2][k], k === 3 ? 1 : 0]);   // x, z, ground, the bow's direction, the colour, hull up
   }
   const pedal = []; for (let k = 0; k < 4; k++) { const o = -1.2 - 2.0 * k, along = 3.6 + 0.3 * jit(k, 24), x = racks[1].x + sd[0] * o + re[0] * along, z = racks[1].z + sd[1] * o + re[1] * along; pedal.push([r2(x), r2(z), ground(x, z), k]); }
   const pedalDir = [r4(-re[0]), r4(-re[1])];
@@ -208,7 +215,7 @@ export function shorePlan(depthAt, S) {
     const h = 20 + 15 * hash(ci * 31 + k, 3), u = hash(ci * 31 + k, 4);
     trees.push([r2(x), r2(z), r2(h), u < 0.7 ? 0 : u < 0.88 ? 2 : 1, ground(x, z)]);   // the last: its ground (the duff under it)
   } });
-  return { buildings, racks, sand, pedal, pedalDir, rentGround, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
+  return { buildings, racks, sand, worn: true, pedal, pedalDir, rentGround, lane, lots, cars, paths, trees, box: { x0: 12895, x1: 12995, z0: -570, z1: -465 } };
 }
 
 // South Lake's 4 m level's depths (the ground the page starts the harbour on)

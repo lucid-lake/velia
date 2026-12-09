@@ -111,7 +111,9 @@ fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, 
   // Homewood's and Diamond Peak's runs (format.js SKI_FOREST): seen from the lake the July runs are a dull
   // tan-green between the dark stands, not a pale stripe: the grass's own shade (the stems and the duff between them) takes the
   // meadow down toward the canopy, warmer and greener than it
-  meadow *= mix(vec3f(1.0), ${v3c(SKI_RUN.shade)}, stand);
+  // outside a stand (Heavenly over South Lake) the same read from the lake, a smaller step: the grass's shade and its stems take the
+  // straw toward a dull green-tan a little lighter than the forest round it, never a pale glyph on the mountain
+  meadow *= mix(${v3c(SKI_RUN.lake)}, ${v3c(SKI_RUN.shade)}, stand);
   let north = clamp(-n.z * 3.0, 0.0, 1.0);
   let line = TU.season.x - TU.season2.w - north * TU.season.z;   // the season's snow line, m above the lake
   let snowW = smoothstep(line + 60.0, line + 200.0, p.y + n1 * 70.0) * smoothstep(0.1, 0.6, n2) * 0.8;
@@ -119,7 +121,10 @@ fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, 
   let asphalt = mix(${v3(0x2e2e2c)}, ${v3(0x45443f)}, (n2 * 0.5 + 0.5) * 0.6);
   // the ragged edge; in the ski areas' stand a narrower ramp of the mask's share (the run's edge against the trees) and its
   // fringe the duff under the edge trees, not bare dirt
-  let sk = smoothstep(mix(0.08, ${SKI_RUN.edge[0].toFixed(2)}, stand), mix(0.7, ${SKI_RUN.edge[1].toFixed(2)}, stand), m.z * (0.8 + 0.45 * (twN(p.xz * 0.035) * 0.5 + 0.5)));
+  // the edge: ragged at two scales (the trees' own bites at 30 m, the glades' lobes at 120 m), wide outside a stand so the run melts
+  // into the thinned trees at its sides
+  let rag = 0.8 + 0.45 * (twN(p.xz * 0.035) * 0.5 + 0.5) + 0.3 * (1.0 - stand) * twN(p.xz * 0.009 + vec2f(2.3, 8.1));
+  let sk = smoothstep(mix(${SKI_RUN.lakeEdge[0].toFixed(2)}, ${SKI_RUN.edge[0].toFixed(2)}, stand), mix(${SKI_RUN.lakeEdge[1].toFixed(2)}, ${SKI_RUN.edge[1].toFixed(2)}, stand), m.z * rag);
   var o = mix(mix(${v3(0x4c463c)}, run * 0.8, stand), run, sk); var w = sk;
   twRun = sk * (1.0 - m.x) * stand;
   o = mix(o, asphalt, m.x); w = max(w, m.x);
