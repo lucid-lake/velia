@@ -1,6 +1,7 @@
 // The conditions drawn the chart's way: one drawing for the two surfaces that set them, the in-game Conditions sheet (v2/ui/topBar.js)
 // and the home card's conditions plate (panelPlates.js). Two papers by token: sand with navy ink (the home plate),
-// navy with cream ink (the in-game sheet; --cc-ink, --cc-paper). Hairlines, the layer icons' hand, amber only for what is chosen. Three strips, sky → water:
+// navy with cream ink (the in-game sheet; --cc-ink, --cc-paper). Hairlines, the layer icons' hand,
+// the state colour (amber on the sand plate, cream on navy: --cc-state) only for what is chosen. Three strips, sky → water:
 //   time      an engraved sun arc over a 0–24 h horizon: hour ticks, the figures 00 06 12 18 24, the sun now on its arc, and the four
 //             picks (Dawn · Midday · Golden · Night) as marks on the horizon at their hours, each a radio with its name in small caps
 //             under it; the in-game sheet adds the fireworks' starburst at the show's hour and the moon pair at the night end
@@ -163,7 +164,8 @@ export function drawRose(svg, { fromDeg = null, kn = null } = {}) {
 // ---- the look: one set of rules for both surfaces (the in-game sheet sits in .lk-view, the plate in #lk-load: the :is() prefix gives the
 // rules an id's weight there, past the card's own "#lk-load svg" and button rules) ----
 const S = ':is(#lk-load,.lk-view) .cc';
-export const COND_CSS = `${S}{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);--amb:247 192 96;--on-amb:28 35 64;
+export const COND_CSS = `${S}{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);
+  --amb:var(--cc-state,247 192 96);--on-amb:var(--cc-on-state,28 35 64);
   --rule:rgb(var(--ink) / .22);color:rgb(var(--ink));
   font:400 14px/1.2 var(--lk-ui);letter-spacing:.02em}
 ${S} button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
