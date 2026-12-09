@@ -33,6 +33,20 @@ test('each tab shows its signature stills first; every still is in exactly one t
   for (const [tab, id] of [['zephyr', 'zephyr'], ['sand', 'sandharbor'], ['tahoe', 'tahoecity']]) assert.equal(t.find((x) => x.id === tab).stills[0].id, id);
 });
 
+test('the five starts\' picked signatures: each start\'s still, its title and its download name (a new shot changes this row on purpose)', () => {
+  const PICKS = [
+    ['ski-run', 'skirun', 'off-ski-run-dusk', 'Stateline\'s lights at dusk, off Ski Run'],
+    ['harbour', 'lakeside', 'lakeside-marina-heavenly', 'Lakeside Marina under Heavenly\'s runs'],
+    ['zephyr-cove', 'zephyr', 'zephyr-cove-pier', 'The paddle-wheeler at Zephyr Cove\'s pier'],
+    ['sand-harbor', 'sandharbor', 'sand-harbor-point', 'Sand Point and the turquoise shelf'],
+    ['tahoe-city', 'tahoecity', 'off-tahoe-city-evening', 'Evening sun off Tahoe City'],
+  ];
+  for (const [start, id, slug, title] of PICKS) {
+    const r = ROWS.find((x) => x.start === start && x.signature);
+    assert.deepEqual([r?.id, r?.photobook.slug, r?.photobook.title], [id, slug, title], start);
+  }
+});
+
 test('every picture has a caption (title, place, coordinates), a thumb of 640 x 360 and its 1920 file on disk', () => {
   for (const r of ROWS) {
     const c = captionOf(r, L.region);
