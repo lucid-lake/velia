@@ -538,6 +538,10 @@ def render(auto, v2=False):
     if v2:   # v2 only (owner 2026-11-19: "the default navy and white is enough"): pages and menus stay navy and cream at night; v1's tokens.css and shell keep the night red
         sub["__TOKENS__"] = v2_navy_tokens(sub["__TOKENS__"])
         head = sub1(head, r"    /\* night \(src/ui/theme\.js\): the lit parchment[^\n]*\n    :root\[data-lk-theme=night\] #lk-load\[data-state=menu\]:not\(\[data-pg\]\) \.lk-card\{filter:[^\n]*\n", "", "v2 head: the card's night sepia", regex=True)   # the card's night sepia
+    if v2:   # v2 installs no "Best on a desktop browser" note (the iPad is the game; a phone has its own line on its card): its foot rules go. v1's pages keep them (src/ui/desktopNote.js)
+        head = sub1(head, '; a phone\'s first visit adds "Best on a desktop browser · Why?" as its last caption */', ' */', "v2 head: the foot's note comment")
+        head = sub1(head, r"    #lk-load \.lk-links \.lk-best\{[^\n]*\n    #lk-load \.lk-links \.lk-best \.lk-why\{[^\n]*\n    #lk-load \.lk-links \.lk-best \.lk-why::after\{[^\n]*\n", "", "v2 head: the note's rules", regex=True)
+        head = sub1(head, "#lk-load .lk-ver,#lk-load .lk-links .lk-best{display:none}", "#lk-load .lk-ver{display:none}", "v2 head: the note's phone rule")
     if v2: head = sub1(head, "      var q = location.search, H = document.documentElement;\n", V2_STORAGE_JS + "      var q = location.search, H = document.documentElement;\n", "v2 head: the storage script")
     if v2:   # the still: picked per visit (V2_STILL_JS), so the static golden preload and img source go
         head = sub1(head, "      var q = location.search, H = document.documentElement;\n", "      var q = location.search, H = document.documentElement;\n" + V2_STILL_JS, "v2 head: the still script")
