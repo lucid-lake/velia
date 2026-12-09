@@ -3,8 +3,8 @@
 //                (step C: the Race type row joins Fleet & aids) inside the frame, no two controls overlapping, targets ≥ 44 px, text ≥ 15 px, no scroll; a pick is stored and the
 //                preview follows; Race › starts the Custom race in the box (the course, its shift pattern on the wind, the start); the
 //                choice is remembered on the next visit (the hub shows "your custom race"); Deal for me returns to dealt hands
-//   844 × 390    a sideways phone: the same sections in one scrolling column, each row opening its picker; the same checks; Race › by touch
-//   390 × 844    an upright phone: the page turned, the same sheet in the 844 × 390 frame
+//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no hub there): the same sections in one scrolling column, each row opening its picker; the same checks; Race › by touch
+//   390 × 844    the same frame upright: the page turned, the same sheet in the 844 × 390 frame
 // Run by `npm run test:pages:v2 -- regattaCustom`, or node v2/tests/pages/regattaCustom.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -15,7 +15,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
-const PHONE = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+const SMALL = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };   // a touch frame; the page's form is forced to a tablet's
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function open(query, viewport, extra = {}, ctx = null) {
   const c = ctx ?? await browser.newContext({ viewport, ...extra });
@@ -40,7 +40,7 @@ const st = (page) => page.evaluate(() => {
 const layout = (page) => page.evaluate(() => {
   const vis = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 ? r : null; };
   const W = innerWidth, H = innerHeight, S = document.querySelector('#rgh .cus');
-  // a row scrolled out of the rows' column (a phone scrolls it) is not on screen: left out
+  // a row scrolled out of the rows' column (the small frame scrolls it) is not on screen: left out
   const RR = S.querySelector('.rows').getBoundingClientRect(), clipped = (e, r) => !!e.closest('.rows') && !e.closest('.r.open > .pk') && (r.bottom > RR.bottom + 0.5 || r.top < RR.top - 0.5);
   const ctl = [...S.querySelectorAll('button')].map((e) => [e, vis(e)]).filter(([e, r]) => r && !clipped(e, r));
   const out = ctl.filter(([, r]) => r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5).map(([e, r]) => `${e.className || e.textContent} ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`);
@@ -126,10 +126,10 @@ try {
     check(!n.errors.length, `no page errors (${n.errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }
-  // ---------------- phones: sideways and upright (turned) ----------------
+  // ---------------- a tablet's phone-sized frame: sideways and upright (turned) ----------------
   for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     const tag = `${vp.width} × ${vp.height}`;
-    const { page, errors, ctx } = await open('mode=regatta&once=0&seed=1&handseed=7&touch=1', vp, PHONE);
+    const { page, errors, ctx } = await open('mode=regatta&once=0&seed=1&handseed=7&touch=1&profile=form:tablet', vp, SMALL);
     await page.tap('#rgh .cusr'); await page.waitForTimeout(500);
     const L = await layout(page);
     check(L.W === 844 && L.H === 390 && !L.out.length && !L.over.length && L.apart && L.sheetIn && !L.scroll && L.minPx >= 15 && L.minTarget >= 43.5, `${tag}: the sheet in one ${L.W} × ${L.H} screen, none overlapping, text ≥ 15 px (${L.minPx.toFixed(1)}), targets ≥ 44 px (${L.minTarget.toFixed(0)}) (${[...L.out, ...L.over].join('; ') || 'ok'})`);

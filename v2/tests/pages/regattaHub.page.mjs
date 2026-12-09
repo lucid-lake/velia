@@ -6,12 +6,12 @@
 //                selected race (the fleet already sailing at the line, a short countdown); the arrows move the selection; Custom still opens its
 //                sheet; no right card, no dealt hand, no Another hand, no fact grid, no Emerald Cup block; the Level row's Adjust sheet sets the
 //                presets and the two dials (the session follows); Race again skips the hub; the results card's New hand opens the hub; Esc leaves
-//   844 × 390    a sideways phone: one card, nothing off the screen or under 15 px, the buttons 44 px tall, no scroll; a tap selects, a double-tap
+//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no hub there): one card, nothing off the screen or under 15 px, the buttons 44 px tall, no scroll; a tap selects, a double-tap
 //                or To the line starts
-//   390 × 844    an upright phone: the page turned, the same hub in the 844 × 390 frame
+//   390 × 844    the same frame upright: the page turned, the same hub in the 844 × 390 frame
 //   the URL      a race flag (?wind=) skips the hub; ?quick=1 deals a hand and goes straight in the box
 //   cups         the hub groups the races by place: two cups (Emerald Bay, The Mouth), the chosen cup's races with their length and
-//                best, no retired race listed, Tessie's Deep left out where she cannot go (a phone), Custom still holding the retired courses
+//                best, no retired race listed, Tessie's Deep and Glass Boat Chase left out where the page has neither (?tessie=0, ?glassboat=0), Custom still holding the retired courses
 // Run by `npm run test:pages:v2 -- regattaHub`, or node v2/tests/pages/regattaHub.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
@@ -25,7 +25,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
-const PHONE = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+const SMALL = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };   // a touch frame; the page's form is forced to a tablet's
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function open(query, viewport = { width: 1280, height: 720 }, extra = {}) {
   const page = await browser.newPage({ viewport, ...extra });
@@ -107,9 +107,11 @@ try {
     check(!d.hub && !d.hubShown && d.watch && d.flying && d.clock > -d.pre + 0.5 && d.clock < -1 && d.rivals === h.rivals && d.aids === h.aids && d.hand.tier === h.tier, `To the line: the flying start runs (−${d.pre} s) with the hand's ${h.rivals} rivals, ${h.tier} rivals, ${h.aids} aids (clock ${d.clock?.toFixed(1)})`);
     // Race again: instant, no hub
     await page.evaluate(() => window.__velia.regatta.r.ui.results({ finished: true, place: 2, medal: 'silver', ord: '2nd', boats: 6, time: '3:12.0', level: 'beginner', gap: '+2 s', tip: { text: 'tip' } }));
-    await page.click('#rg .res .again'); await page.waitForTimeout(400);
+    // the clock is read in the click's own task: the restart is at once, whatever the machine's load
+    const again = await page.evaluate(() => { document.querySelector('#rg .res .again').click(); return window.__velia.regatta.r.state().clock; });
+    await page.waitForTimeout(400);
     const e = await st(page);
-    check(!e.hub && !e.hubShown && e.clock < -e.pre + 1 && e.key === d.key, `Race again: back at the start at once, no hub, the same hand (${e.clock?.toFixed(1)})`);
+    check(!e.hub && !e.hubShown && again <= -e.pre + 0.05 && e.clock > again && e.key === d.key, `Race again: back at the start at once (${again?.toFixed(2)} of −${e.pre}), no hub, the same hand, the clock running (${e.clock?.toFixed(1)})`);
     // the results card's New hand: the hub again
     await page.evaluate(() => window.__velia.regatta.r.ui.results({ finished: true, place: 2, medal: 'silver', ord: '2nd', boats: 6, time: '3:12.0', level: 'beginner', gap: '+2 s', tip: { text: 'tip' } }));
     await page.click('#rg .res .hand'); await page.waitForTimeout(600);
@@ -196,15 +198,15 @@ try {
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
   }
-  // ---------------- phones: sideways and upright (turned) ----------------
+  // ---------------- a tablet's phone-sized frame: sideways and upright (turned); the page without Tessie and the glass boat ----------------
   for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
-    const { page, errors } = await open('mode=regatta&once=0&seed=1&handseed=7&touch=1', vp, PHONE);
+    const { page, errors } = await open('mode=regatta&once=0&seed=1&handseed=7&touch=1&profile=form:tablet&tessie=0&glassboat=0', vp, SMALL);
     await page.waitForFunction(() => window.__velia?.regatta?.r?.hubOpen && window.__velia.frames > 20, null, { timeout: 240000 });
     await page.waitForTimeout(1500);
     const L = await layout(page);
     check(L.W === 844 && L.H === 390 && !L.out.length && L.apart && L.minPx >= 15 && L.minBtn >= 43.5 && !L.scroll, `${vp.width} × ${vp.height}: one ${L.W} × ${L.H} screen, inside it, one card, text ≥ 15 px (${L.minPx}), buttons ${L.minBtn.toFixed(0)} px, no scroll (${L.out.join('; ') || 'ok'})`);
     const ph = await page.evaluate(() => [...document.querySelectorAll('#rgh .rc')].map((b) => b.dataset.race));
-    check(!ph.includes('tessies-deep') && !ph.includes('glass-boat-chase') && !ph.includes('storm-run') && ph.includes('tea-house-run') && ph.includes('pass-the-channel') && ph.includes('lights-on-the-lake'), `${vp.width} × ${vp.height}: the cups list the races a phone can sail (Tessie's Deep, Glass Boat Chase and Storm Run left out: ${ph})`);
+    check(!ph.includes('tessies-deep') && !ph.includes('glass-boat-chase') && ph.includes('storm-run') && ph.includes('tea-house-run') && ph.includes('pass-the-channel') && ph.includes('lights-on-the-lake'), `${vp.width} × ${vp.height}: the cups list the races this page can sail (Tessie's Deep and Glass Boat Chase left out: ${ph})`);
     const sel0 = (await st(page)).sel;
     await page.tap('#rgh .lvl'); await page.waitForTimeout(300);
     const A = await page.evaluate(() => { const r = document.querySelector('#rgh .adj').getBoundingClientRect(); return { b: r.bottom, H: innerHeight, sh: document.querySelector('#rgh .adj').scrollHeight, ch: document.querySelector('#rgh .adj').clientHeight }; });

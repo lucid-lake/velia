@@ -3,18 +3,19 @@
 //   1280 × 720   Pass the Channel (?course=pass-the-channel): the race at 20:40, three rivals, the three channel gates rounded in order,
 //                the finish, then the barges' salute (the fireworks plug-in's salute clock runs in the race, its stars live)
 //   1280 × 720   Tea House Run (?course=tea-house-run): from Vikingsholm round Fannette (two marks) to the finish under the steps, four rivals, 15:00
-//   844 × 390    an iPhone on its side: the same race, no fireworks plug-in, the salute not shown (the horn only)
+//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no race there) on a page without fireworks (?fireworks=0): the
+//                same race, no fireworks plug-in, the salute not shown (the horn only)
 //   1280 × 720   Tessie's Deep (&tessie=1): she rises on the player's course with the warning (the race's director, her sim visible
 //                ahead of the bow in her water; no ring on the water, owner 2026-11-20); the race sails on to the finish
 //   1280 × 720   Tessie's Deep with the Tessie RPG (&tessierpg=1 and a bounty save): her attacks are the save's ranks, aimed at the
 //                player (the Dash first, then the Tail Surge: its wave heels the boat, never a knockdown)
 //   1280 × 720, 844 × 390   Leave race (owner, 2026-11-20): the watch's Leave asks "Leave race?" (Esc is No), the Menu card's Leave race row
-//                (Esc is No, the card stays); Yes leaves for free Sail where she is, the race's HUD and fleet gone; a phone (no watch on its
-//                flat controls) by the Menu card's row
+//                (Esc is No, the card stays); Yes leaves for free Sail where she is, the race's HUD and fleet gone; a tablet's phone-sized frame (no
+//                watch on its flat controls) by the Menu card's row
 //   Phase 2 (owner go 2026-11-19): Tessie's Deep's camera look toward her strike (the race camera turns, bounded, then back);
 //   1280 × 720 Glass Boat Chase (Velia Travel just off her Fannette stop with her head start, under way at the gun, drawn in the race; the
 //   finish names the catch); Storm Run (the page's storm builds from the gun); Lights on the Lake (21:42, the show let into the race at
-//   21:44); 844 × 390 Lights on the Lake on a phone: the lit race, no fireworks plug-in
+//   21:44); 844 × 390 Lights on the Lake without fireworks (?fireworks=0): the lit race, no fireworks plug-in
 // Run by `npm run test:pages:v2 -- regattaPlaces`, or node v2/tests/pages/regattaPlaces.page.mjs --base http://127.0.0.1:<port>
 // [--shots <dir>]: the stills (a gate threaded mid-race, Tessie surfacing, the salute at the finish, Leave race? on the watch)
 import { chromium } from 'playwright-core';
@@ -29,7 +30,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
-const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+const UA = 'Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
@@ -80,11 +81,11 @@ try {
 
   // ---- Leave race (owner, 2026-11-20): the watch's Leave asks first (Esc is No), Yes leaves for free Sail where she is; the Menu card's
   // Leave race row (Esc is No, the card stays), Yes leaves and closes the card ----
-  for (const [vn, opt] of [['desktop', { viewport: { width: 1280, height: 720 } }], ['phone', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA }]]) {
+  for (const [vn, opt] of [['desktop', { viewport: { width: 1280, height: 720 } }], ['small', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA }]]) {
     const ctx = await browser.newContext(opt), page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(String(e)));
     await page.addInitScript((s2) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s2)); } catch { /* blocked */ } Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); }, SEEN);
-    await page.goto(`${BASE}/?mode=regatta&once=0&seed=1&handseed=7&attract=0&flyover=0&course=pass-the-channel`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?mode=regatta&once=0&seed=1&handseed=7&attract=0&flyover=0&course=pass-the-channel${vn === 'small' ? '&profile=form:tablet' : ''}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.regatta?.r?.on && window.__velia.frames > 20 && window.__veliaLoading?.state !== 'company', null, { timeout: 300000 });
     if (await page.evaluate(() => document.getElementById('lk-load')?.dataset.state === 'home')) {   // the first card: into the race
       await page.evaluate(() => { const g = document.querySelector('#lk-load .lk-links .lk-go'); if (g && g.getClientRects().length) g.click(); else document.querySelector('#lk-load .lk-pick[data-mode=regatta]')?.click(); });
@@ -96,7 +97,7 @@ try {
         rowAsk: !!document.querySelector('#lk-load .lk-leave .lk-leave-q:not([hidden])'), x: b.x, z: b.z, rivals: window.__velia.boat.render?.rivals ?? null, lines: !!r.on }; });
     let k = await look();
     check(k.on && k.mode === 'regatta' && k.live, `${vn} leave: in the race, in progress (${JSON.stringify(k)})`);
-    // the watch's Leave (desktop; a phone's flat controls hide the watch: its way is the Menu card): the question, Esc is No
+    // the watch's Leave (desktop; the small frame's flat controls hide the watch: its way is the Menu card): the question, Esc is No
     if (vn === 'desktop') {
       await page.click('#rg .watch .lvr'); await page.waitForTimeout(300);
       k = await look();
@@ -122,7 +123,7 @@ try {
       await page.click('#lk-load .lk-leave .lk-leave-q .y'); await page.waitForTimeout(800);
       k = await look();
       check(!k.on && k.mode === 'sail' && k.card !== 'menu' && Math.hypot(k.x - at.x, k.z - at.z) < 25, `${vn} leave: Yes leaves for Sail where she is, the card closed (${JSON.stringify(k)}, ${Math.hypot(k.x - at.x, k.z - at.z).toFixed(1)} m on)`);
-    } else {   // the phone: the top bar's Menu opens the card; Leave race asks, Yes leaves
+    } else {   // the small frame: the top bar's Menu opens the card; Leave race asks, Yes leaves
       await page.evaluate(() => window.__velia.m4.front.home.open());
       await page.waitForFunction(() => document.getElementById('lk-load')?.dataset.state === 'menu', null, { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(800);
@@ -160,14 +161,14 @@ try {
   check(h.errors.length === 0, `tea house: no page errors (${h.errors.slice(0, 2).join(' | ')})`);
   await h.ctx.close();
 
-  // ---- Pass the Channel, a phone on its side: no fireworks, no salute ----
-  const p = await open('&course=pass-the-channel', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
+  // ---- Pass the Channel on a page without fireworks (a tablet's phone-sized frame): no salute ----
+  const p = await open('&course=pass-the-channel&profile=form:tablet&fireworks=0', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
   s = await st(p.page);
-  check(!s.fwOn && s.place === 'pass-the-channel', `phone: the race runs with no fireworks plug-in (${s.fwOn}, ${s.place})`);
+  check(!s.fwOn && s.place === 'pass-the-channel', `no fireworks: the race runs with no fireworks plug-in (${s.fwOn}, ${s.place})`);
   await sailUntil(p.page, (r) => r.state().me?.status === 'finished', 1000);
   s = await st(p.page);
-  check(s.status === 'finished' && !!s.salute && s.salute.shown === false, `phone: the finish, no salute shown (${s.status}, ${JSON.stringify(s.salute)})`);
-  check(p.errors.length === 0, `phone: no page errors (${p.errors.slice(0, 2).join(' | ')})`);
+  check(s.status === 'finished' && !!s.salute && s.salute.shown === false, `no fireworks: the finish, no salute shown (${s.status}, ${JSON.stringify(s.salute)})`);
+  check(p.errors.length === 0, `no fireworks: no page errors (${p.errors.slice(0, 2).join(' | ')})`);
   await p.ctx.close();
 
   // ---- Tessie's Deep, desktop: she hunts the fleet, attack after attack, each warned, then her breach ----
@@ -302,12 +303,12 @@ try {
   check(ll.errors.length === 0, `lights: no page errors (${ll.errors.slice(0, 2).join(' | ')})`);
   await ll.ctx.close();
 
-  // ---- Lights on the Lake, a phone: the lit race without the show ----
-  const lp = await open('&course=lights-on-the-lake', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
+  // ---- Lights on the Lake on a page without fireworks (a tablet's phone-sized frame): the lit race without the show ----
+  const lp = await open('&course=lights-on-the-lake&profile=form:tablet&fireworks=0', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
   s = await st(lp.page);
-  check(s.place === 'lights-on-the-lake' && !s.fwOn, `lights phone: the race runs with no fireworks plug-in (${s.place}, ${s.fwOn})`);
+  check(s.place === 'lights-on-the-lake' && !s.fwOn, `lights, no fireworks: the race runs with no fireworks plug-in (${s.place}, ${s.fwOn})`);
   await sailUntil(lp.page, (r) => r.state().clock > 20, 200, 0.5);
-  check(lp.errors.length === 0, `lights phone: no page errors (${lp.errors.slice(0, 2).join(' | ')})`);
+  check(lp.errors.length === 0, `lights, no fireworks: no page errors (${lp.errors.slice(0, 2).join(' | ')})`);
   await lp.ctx.close();
 } catch (e) {
   check(false, `threw: ${e?.stack ?? e}`);

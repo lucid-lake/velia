@@ -6,7 +6,8 @@
 //                   leaves it, after which the race's draws stop (the guard: the race costs nothing outside a race)
 //   R3              a whole beginner race on ?course=short at ×8 (?autoplay=1: the helper, then v1's pro): the level picker on the first
 //                   race, the coach one line at a time, the results card (place, time, tip, medal), Race again back in the box
-//   phones          390 × 844 and 844 × 390: the race's plates in the viewport, none over another
+//   small frames    390 × 844 and 844 × 390 on a tablet (a phone plays Sail alone: no race there): the race's plates in the viewport,
+//                   none over another
 //   R4              Sail's HUD steps aside in a race (a passage plan first; 4 sizes); R trims the jib, the clock's button restarts
 //   R4              the fleet: 6 boats, the level of detail's bands, the near rivals off the boat's slots off a race; the R3 race with
 //                   5 rivals all finishing and the ladder (DOM) in the race's order at every sample; no tag over a plate
@@ -36,7 +37,7 @@ const R = (page) => page.evaluate(() => {
     plates: [...document.querySelectorAll('#rg .watch, #rg .fleet, #rg .coach:not(.off)')].map((e) => { const q = e.getBoundingClientRect(); return { c: e.className, x: q.x, y: q.y, w: q.width, h: q.height }; }),
     watch: document.querySelector('#rg .watch')?.innerText ?? null };
 });
-// R4 HUD: an upright phone's budget for the race's graphics (the screen less the top bar, the dials and the controls leaves about half
+// R4 HUD: an upright frame's budget for the race's graphics (the screen less the top bar, the dials and the controls leaves about half
 // of it as water; 15 % keeps the boat and the course clear: broadcast towers and lower thirds sit in the edges)
 const HUD_BUDGET = 0.15;
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -165,17 +166,17 @@ try {
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
   }
-  // ---------------- phones: the plates on the screen, none over another ----------------
+  // ---------------- a tablet's phone-sized frames: the plates on the screen, none over another ----------------
   for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-    const { page } = await open('mode=regatta&once=0&seed=1&wind=2&touch=1', vp, { deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const { page } = await open('mode=regatta&once=0&seed=1&wind=2&touch=1&profile=form:tablet', vp, { deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     await page.waitForFunction(() => window.__velia?.regatta?.r?.on && window.__velia.frames > 10, null, { timeout: 240000 });
     await page.waitForTimeout(1200);
-    // the page's frame: an upright phone shows the landscape page turned on its side (phones are landscape-only, 2026-11-15)
+    // the page's frame: an upright phone-sized touch frame shows the landscape page turned on its side (ui/landscape.js)
     const a = await R(page), P = a.plates, fr = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     const inside = P.every((p) => p.x >= 0 && p.y >= 0 && p.x + p.w <= fr.w + 0.5 && p.y + p.h <= fr.h + 0.5);
     let clash = null; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (overlap(P[i], P[j])) clash = [P[i].c, P[j].c];
     check(P.length >= 2 && inside && !clash, `${vp.width} × ${vp.height}: ${P.length} plates on the screen, none over another (${clash ? clash.join(' / ') : 'ok'})`);
-    // R4 HUD (the owner: "large navy colour blocks"): the race's graphics cover at most HUD_BUDGET of an upright phone, in the box and on
+    // R4 HUD (the owner: "large navy colour blocks"): the race's graphics cover at most HUD_BUDGET of an upright frame, in the box and on
     // the beat (the water band between the dials and the controls must stay clear for the boat and the course), and no text under 11 px
     const hud = async () => page.evaluate(() => {
       const els = [...document.querySelectorAll('#rg .watch, #rg .fleet, #rg .coach:not(.off), #rg .tag:not([hidden]), #rg .edge:not([hidden]), #rg .pick:not([hidden])')];
@@ -192,8 +193,8 @@ try {
   }
   // ---------------- R4: Sail's HUD steps aside in a race (a passage plan laid first), at the 4 sizes ----------------
   for (const vp of [{ width: 1280, height: 720 }, { width: 2560, height: 1600 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
-    const phone = vp.width < 900;
-    const { page, errors } = await open('once=0&seed=1&kayaks=0&hour=15' + (phone ? '&touch=1' : ''), vp, phone ? { deviceScaleFactor: 2, hasTouch: true, isMobile: true } : {});
+    const small = vp.width < 900;   // a tablet's phone-sized frame: a phone never enters a race
+    const { page, errors } = await open('once=0&seed=1&kayaks=0&hour=15' + (small ? '&touch=1&profile=form:tablet' : ''), vp, small ? { deviceScaleFactor: 2, hasTouch: true, isMobile: true } : {});
     await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui, null, { timeout: 240000 });
     // a passage plan: two waypoints ahead of her (the nav column's WP, DTW, BTW, TTG, XTE block)
     const planned = await page.evaluate(async () => { await window.__velia.m4.mountChart?.(); const ch = window.__velia.m4.ui.services.get('chart'); if (!ch) return 'no chart'; await ch.planReady; const c = ch.course, b = window.__velia.boat.state; if (!c?.setRoute) return 'no course'; c.setRoute([{ x: b.x + Math.sin(b.heading) * 400, z: b.z - Math.cos(b.heading) * 400 }, { x: b.x + Math.sin(b.heading) * 900, z: b.z - Math.cos(b.heading) * 900 }], { activeLeg: 0, from: [b.x, b.z] }); return c.active ? 'ok' : 'not active'; });
