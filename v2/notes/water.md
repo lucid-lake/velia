@@ -472,8 +472,12 @@ shallows and the deep, and a coarse cell's vertices sliding over that step as th
 gain now moves at most 0.055 a metre over the region (0.224 before; `v2/tests/water-seam.test.mjs`). Land and water past 100 m
 read no taps. The phone's lite water keeps the point's depth (its frame time first); the CPU surface follows the drawn variant.
 Cost on the M5 Pro, Sand Harbor 18:45, headless, ABBA ×2 at load 16-20: the scene pass 4.45 → 4.87 ms, the frame median
-13.4 → 14.0 ms. The bed's own step (the colour line where the bed shows through) is in the terrain data: the survey's edge
-meets the aerial's depth cap with a 6 m feather only (tools/terrain/build_tahoe.py seamless_bed).
+13.4 → 14.0 ms. The bed itself no longer steps there: the 1998 survey's depth wins where it has soundings, and the shallower
+fill beside it (the 1:40 shelf, the aerial's sand flats) takes the survey's depth and fades back to its own over 60 m
+(tools/terrain/build_tahoe.py `survey_wins`, a screened harmonic of the difference, zero at the shore; the shallows under 2 m
+within 30 m of the shore keep their depth). The largest step between neighbouring texels 2-22 m deep is 3.0 m (8.85 m before;
+the survey's own steepest there 2.55 m; `v2/tests/sandharbor-bed.test.mjs`), and one point's depth moves the swell's gain at
+most 0.041 a metre; the disc still guards any other step.
 
 ## The real sea (2026-11-27: v2/sim/spectrum.js SEA_STATES.real, seaWeights st.law; v2/sim/seaField.js; ?sea=)
 
