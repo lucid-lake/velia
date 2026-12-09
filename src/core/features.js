@@ -448,11 +448,11 @@ export const POLICIES = Object.freeze({
   buildAllFirst: { fixed: true, axes: 'form', aliases: '?profile=form:phone (on), ?pipes=all (off: all before the first frame)',
     why: 'a phone builds every pipeline behind the home card before Sail, Cruise or Regatta can start (none in play); a tablet and a desktop start at once',
     tier: (p, c, m, get) => (p.form === 'phone' && get('pipelineDeferral') === 'on' ? 'on' : 'off') },
-  // PRO's layer on the dials (2026-11-28; src/ui/captainView.js coachPro, src/ui/chartplotter.js; it replaced the Pro instruments
-  // panel): the PRO switch adds the Coach's bezel marks and subdials and the Chart's COG and laylines to a set mark. A layout row: a
-  // desktop and a tablet; a phone's small dials stay light (the boat, the sails' colours, SPEED)
-  proDials: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
-    why: 'PRO adds the target angles and the true-wind pip on the Coach\'s bezel, VMG and the target speed in its subdials, COG and the laylines on the Chart; a phone keeps its small dials light',
+  // PRO (src/ui/captainView.js coachPro, src/ui/chartplotter.js): the switch adds the Coach's bezel marks and subdials and the Chart's
+  // COG and laylines to a set mark. A layout row: a desktop and a tablet; a phone has no Pro (its flat controls have no switch, and
+  // its small dials stay light: the boat, the sails' colours, SPEED)
+  pro: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'PRO on a desktop or a tablet: the target angles and the true-wind pip on the Coach\'s bezel, VMG and the target speed in its subdials, COG and the laylines on the Chart; a phone has no Pro',
     tier: (p) => (p.form === 'phone' ? 'off' : 'on') },
   // the sound's front door (v2/engine/audioDoor.js, opened by v2/start.js): the first key or tap while the engine loads makes and
   // resumes the page's AudioContext, so the music never waits for a second click; an iOS or iPadOS browser also asks for the playback

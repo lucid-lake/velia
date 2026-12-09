@@ -154,8 +154,8 @@ test('PRO\'s bezel on the Chart: COG a cream chevron, the mark\'s true bearing a
   assert.equal(chartBugs({ x: 0, z: 0, cog: -10 * D }, null).length, 1, 'no mark: COG alone');
 });
 
-test('PRO\'s layer by device (src/core/features.js proDials): a desktop and a tablet, never a phone; the panel\'s row is gone', () => {
-  const P = POLICIES.proDials, c = { flags: {}, headless: false };
+test('PRO by device (src/core/features.js pro): a desktop and a tablet, never a phone; the panel\'s row is gone', () => {
+  const P = POLICIES.pro, c = { flags: {}, headless: false };
   assert.equal(P.tier({ form: 'desktop' }, c), 'on'); assert.equal(P.tier({ form: 'tablet' }, c), 'on'); assert.equal(P.tier({ form: 'phone' }, c), 'off');
   assert.equal(POLICIES.proHud, undefined, 'no Pro instruments panel');
 });

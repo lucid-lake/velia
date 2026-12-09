@@ -1,12 +1,6 @@
-// The Pro column's layout on phones (fix/v2-pro-slider, 2026-11-14; the owner's iPhone 16 Pro upright drew the PRO slider panel,
-// TRAVELLER / TWIST / WING, at 0,0 over the top bar and its buttons). With Pro on and ?diag=1, at each phone size:
-//   - the pro trim panel (src/stations/sloop/trimPanel.js, .lk-tp): when shown (.in) its box intersects none of the top bar
-//     (.lk-view), the instruments (.lk-cv, the cockpit's .lk-inst) or the diag panel (#diag); upright
-//     it is not shown at all (v1 never places it on an upright phone either: its layout has no trim rect)
-//   - no left-edge column on a phone (the nav column went on 2026-11-25) and no Pro instruments panel (gone everywhere since
-//     2026-11-28: PRO's numbers live on the dials, and a phone's dials stay light: src/core/features.js proDials)
-//   - since a phone has the flat controls (no station, no trim panel, no nav column): Pro's own panel in the ⋯ drawer
-//     is on screen and clear of the top bar
+// A phone has no Pro (src/core/features.js pro). With Pro asked for (?pro=1 and Setup's proMode saved) at a sideways and a turned
+// upright phone size: Pro stays off; no pro trim panel (.lk-tp), no left-edge column, no Pro instruments panel; the flat controls'
+// ⋯ drawer has no Pro row and no Pro panel.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/proColumn.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -17,7 +11,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, proMode: true };
-const SIZES = [['iPhone 16 Pro upright', 402, 874], ['393x852 upright', 393, 852], ['390x844 upright', 390, 844], ['852x393 sideways', 852, 393]];
+const SIZES = [['390x844 upright', 390, 844], ['852x393 sideways', 852, 393]];
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
@@ -36,38 +30,20 @@ try {
       const tp = document.querySelector('.lk-tp');
       return {
         pro: !!window.__velia.m4.ui.pro,
-        upright: innerHeight > innerWidth,
         tp: tp && tp.classList.contains('in') && seen(tp) ? box(tp) : null,
         nav: !!document.querySelector('.lk-nav'), proi: [...document.querySelectorAll('.lk-proi')].some(seen),
-        bar: all('.lk-view'), inst: all('.lk-cv, .lk-inst'), diag: all('#diag'),
-        sal: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lk-sal')) || 0, iw: innerWidth, ih: innerHeight,
+        bar: all('.lk-view'),
       };
     });
-    const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) + 0.5 && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y) + 0.5;
-    const hits = (r, list) => list.filter((o) => hit(r, o)).map((o) => o.sel);
-    check(L.pro, `${name}: Pro is on`);
+    check(!L.pro, `${name}: Pro stays off on a phone, asked or not`);
     check(L.bar.length > 0, `${name}: the top bar is drawn`);
-    if (L.upright) check(!L.tp, `${name}: upright, the pro trim panel is not shown (v1 never places it there)${L.tp ? ` (at ${Math.round(L.tp.x)},${Math.round(L.tp.y)})` : ''}`);
-    if (L.tp) {
-      const h1 = hits(L.tp, [...L.bar, ...L.inst, ...L.diag]);
-      check(h1.length === 0, `${name}: the pro trim panel clears the top bar, instruments and diag (${h1.join(', ') || 'clear'})`);
-    }
-    check(!L.nav && !L.proi, `${name}: no left-edge column and no Pro instruments panel on a phone (nav ${L.nav}, panel ${L.proi})`);
-    // a phone's flat controls (v2/ui/flat.js): Pro's own panel opens from ⋯, inside the screen and clear of the top bar
+    check(!L.tp && !L.nav && !L.proi, `${name}: no pro trim panel, no left-edge column, no Pro instruments panel (tp ${!!L.tp}, nav ${L.nav}, panel ${L.proi})`);
     const fp = await page.evaluate(() => {
       const f = window.__velia.m4.ui.flat; if (!f?.on) return null;
-      f.open(true);
-      const b = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
-      const pro = f.el.querySelector('.sheet.pro'), bar = [...document.querySelectorAll('.lk-view:not(.off) button')].map(b).filter((r) => r.w > 0);
-      const out = { shown: !pro.hidden, pro: b(pro), bar, iw: innerWidth, ih: innerHeight };
-      f.open(false);
+      f.open(true); const out = { row: !!f.el.querySelector('.row[data-row=pro]'), panel: !!f.el.querySelector('.sheet.pro') }; f.open(false);
       return out;
     });
-    if (fp) {
-      check(fp.shown, `${name}: the flat controls: Pro on shows Pro's panel in the ⋯ drawer`);
-      check(hits({ ...fp.pro }, fp.bar.map((r) => ({ sel: 'bar', ...r }))).length === 0 && fp.pro.x >= 0 && fp.pro.y >= 0 && fp.pro.x + fp.pro.w <= fp.iw && fp.pro.y + fp.pro.h <= fp.ih,
-        `${name}: Pro's panel is on screen and clear of the top bar (${JSON.stringify(Object.values(fp.pro).map(Math.round))})`);
-    }
+    check(fp && !fp.row && !fp.panel, `${name}: the flat controls' drawer has no Pro row or panel (${JSON.stringify(fp)})`);
     check(errors.length === 0, `${name}: no page errors${errors.length ? ` (${errors[0]})` : ''}`);
     await ctx.close();
   }

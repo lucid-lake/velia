@@ -14,8 +14,8 @@ import { NOTCHES } from '../../src/stations/sloop/throttleLever.js';
 const DEG = Math.PI / 180;
 const IPHONE = { l: 47, r: 47, b: 21 };
 const CASES = [];
-for (const h of [430, 390, 360, 340, 320]) for (const inset of [IPHONE, {}]) for (const [mode, split] of [['sail', false], ['sail', true], ['race', false], ['race', true], ['cruise', false]]) CASES.push({ w: 844, h, inset, mode, split });
-const name = (c) => `${c.w}×${c.h} ${c.inset.l ? 'iPhone safe area' : 'no safe area'} ${c.mode}${c.split ? ' split' : ''}`;
+for (const h of [430, 390, 360, 340, 320]) for (const inset of [IPHONE, {}]) for (const mode of ['sail', 'race', 'cruise']) CASES.push({ w: 844, h, inset, mode });
+const name = (c) => `${c.w}×${c.h} ${c.inset.l ? 'iPhone safe area' : 'no safe area'} ${c.mode}`;
 
 test('the layout: every control inside the safe area, none sharing a pixel with another', () => {
   for (const c of CASES) {
@@ -40,11 +40,10 @@ test('every target is 44 px or more; the quarters ≥ 60 px, the rings concentri
     }
     if (c.mode === 'cruise') continue;
     assert.equal(S.steer.r0, S.auto.r + L.g, `${name(c)}: the steer ring ${L.g} px round Auto`);
-    assert.equal((S.jib ?? S.sheet).r0, S.tack.r + L.g, `${name(c)}: the inner right ring 8 px round Tack`);
-    if (S.jib) assert.equal(S.sheet.r0, S.jib.r1 + L.g, `${name(c)}: Split: the main's ring 8 px round the jib's`);
-    // "⋯": the least distance from its edge to either right ring, by sampling the rings' area
+    assert.equal(S.sheet.r0, S.tack.r + L.g, `${name(c)}: the sheet ring 8 px round Tack`);
+    // "⋯": the least distance from its edge to the sheet ring, by sampling the ring's area
     let least = Infinity;
-    for (const k of ['sheet', 'jib']) { const s = S[k]; if (!s) continue; for (let a = s.a0; a <= s.a1; a += 0.5) for (let r = s.r0; r <= s.r1; r += 2) { const p = arcPt(s.p, a, r); least = Math.min(least, Math.hypot(p.x - S.more.cx, p.y - S.more.cy) - S.more.r); } }
+    { const s = S.sheet; for (let a = s.a0; a <= s.a1; a += 0.5) for (let r = s.r0; r <= s.r1; r += 2) { const p = arcPt(s.p, a, r); least = Math.min(least, Math.hypot(p.x - S.more.cx, p.y - S.more.cy) - S.more.r); } }
     assert.ok(least >= FLAT.moreClear, `${name(c)}: "⋯" ${least.toFixed(1)} px from the nearest ring (≥ ${FLAT.moreClear})`);
     // Recentre (round, 44 px, like "⋯"): 24 px past the left thumb zone, and 44 px or more across
     let rl = Infinity; const rs = S.recentre;
@@ -84,14 +83,6 @@ test('the thumb zones (owner, 2026-11-17): FLAT.guard past each outer ring and t
     assert.equal(zonePick(L, 'l', gapOut.x, gapOut.y)?.ring, 'steer', `${name(c)}: the gap's outer half is the ring's`);
     assert.equal(zonePick(L, 'l', 2, L.pl.y - L.steer.r)?.ring, 'steer', `${name(c)}: the strip between the screen edge and the ring is the ring's`);
     assert.equal(zonePick(L, 'r', c.w - 2, c.h - 2)?.kind, 'quarter', `${name(c)}: the very corner is the quarter's`);
-    if (L.jib) {
-      const j = arcPt(L.pr, 30, L.jib.r1 + 1), mm = arcPt(L.pr, 30, L.main.r0 - 1);
-      assert.equal(zonePick(L, 'r', j.x, j.y)?.ring, 'jib', `${name(c)}: Split: the gap's inner half is the jib's`);
-      assert.equal(zonePick(L, 'r', mm.x, mm.y)?.ring, 'main', `${name(c)}: Split: the outer half the main's`);
-      assert.equal(zonePick(L, 'r', j.x, j.y, { motor: true })?.ring, 'main', `${name(c)}: under motor the throttle ring takes it`);
-      const hi = arcPt(L.pr, 80, L.main.r);
-      assert.equal(zonePick(L, 'r', hi.x, hi.y)?.a, L.main.a1, `${name(c)}: Split: above the ring's end snaps to its end`);
-    }
     // the open water stays the camera's
     const far = arcPt(L.pl, 45, Z.l.r + 2), mid = { x: c.w / 2, y: c.h - 30 };
     assert.equal(zonePick(L, 'l', far.x, far.y), null, `${name(c)}: past the zone is the water`);

@@ -76,7 +76,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   sim/boat.js          M3: v1's sloop on the shared sim: BoatPhysics (src/sim/boat.js), the hull float and ride, the bottom,
                        the follow camera, Sail's hands (the helm + pilot, the sheet + winch), the capture's settle, v1's film contract
   sim/controls.js      M3: the two verbs from v1's keys (A/D ←/→, W/S ↑/↓) and the phone's hands; the orbit and zoom maps (pure)
-  ui/flat.js C: a touch phone's flat controls in place of the 3D cockpit (corner quarters Tack and Auto, the steer and sheet arcs, ⋯, the lever, the drawer and Pro panel, the dials, the camera's ease back); flatLayout() pure
+  ui/flat.js C: a touch phone's flat controls in place of the 3D cockpit (corner quarters Tack and Auto, the steer and sheet arcs, ⋯, the lever, the drawer, the dials, the camera's ease back); flatLayout() pure
   ui/touch.js          the hands on the canvas: v1's one-finger tiller and rope (#2; on a phone with the flat controls one finger looks instead), two fingers look and pinch, the mouse's drag and wheel; M3's helm strip (a tablet only now)
   render/boat/hullShape.js  M3: v1's hull lines and deck (blender/m1_hull.py) in JS: the sheer, the sections, the deck, the stations
   render/boat/mesh.js  M3: the hull and foils as typed arrays, v1's spars (src/boat/spars.js), the sail grids filled from v1's

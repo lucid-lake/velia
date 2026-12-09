@@ -464,7 +464,7 @@ A phone (and a tablet's phone-sized frame) has no 3D cockpit (`flatControls`, sr
 creates or fetches it there, so `ui/sail.js` mounts no station, panel, lever column or PRO recess and calls `mountFlat()` instead.
 iPad and desktop keep the cockpit (a narrow mouse window too). Everything calls the code the cockpit used: the steer ring's drag is the
 wheel in the hand (`B.station({ helm })`), the sheet rings' drags and taps the winches' direct hand (`B.station({ main, jib })`,
-rad, + = in; `flat.take()`), the throttle ring and Stop the seamanship's lever, Tack `tackButton.js`'s TackAssist (its pill hidden), the drawer the dock and the seamanship, Pro `setPro` and `B.ctl`. Auto is the pilot holding the
+rad, + = in; `flat.take()`), the throttle ring and Stop the seamanship's lever, Tack `tackButton.js`'s TackAssist (its pill hidden), the drawer the dock, the seamanship and the crew's trim. No Pro on a phone (`src/core/features.js` `pro`): no Pro row or panel, the reef automatic, one ring for the sheets (no Split). Auto is the pilot holding the
 heading she has now (`B.holdCourse`, new in `sim/boat.js`; any steer on the arc calls `B.setPilot(false)`). One finger on the
 water looks (`createTouch`, 6 px slop so a tap stays a tap); FLAT.returnS (3 s) after the last finger the follow
 camera eases back over FLAT.easeS (0.8 s, smootherstep) by writing `B.follow`'s yaw, pitch, distance and look. The game's own
@@ -476,8 +476,9 @@ fleet to a chip and keeps its tags off `.fl-plate`. Cruise: `world.takeHelm()`.
   carries `z-index: 1` (Chrome drew it under a backdrop-filtered sibling otherwise); one ring is the sheet and, under motor, the throttle.
 - `flatLayout()` (pure) places every piece at 844 × 390 and 844 × 340 with or without an iPhone's safe area; `tests/flat.test.mjs`
   holds it to no shared pixel (`overlaps()`), 44 px targets, quarters ≥ 60 px, the rings 8 px round them, "⋯" 24 px from either ring; `tests/pages/phoneButtons.page.mjs`
-  drives it with real touches (sideways and the turned standalone page) and checks the Sail, Pro, Split + motor, Recentre,
-  Regatta pre-start / racing / tower / results and Cruise (with the Conditions sheet) screens for overlaps on screen.
+  drives it with real touches (sideways and the turned standalone page) and checks the Sail, the drawer, the motor, Recentre,
+  Regatta pre-start / racing / tower / results and Cruise (with the Conditions sheet) screens for overlaps on screen; those two on a
+  tablet's phone-sized frame, since a phone plays Sail alone (`extraModes`: no URL, reload or switch opens Cruise or Regatta).
 - Removed with it: the phone's cockpit hit hacks in `ui/station.js` (the spread finger cells, the left-thumb steering zone, the
   lever strip, the idle-fade live cells, `PHONE_TOUCH_CSS`), `cockpitTouch.page.mjs`; later the phone bake (a narrow mouse window
   draws the desktop bake through the phone lens) and the upright layouts.

@@ -14,13 +14,13 @@
 //     Sheet ring (right): a needle at the main's sheet (the bottom end sheeted in, the top end eased out: down pulls in, as a sailor hauls
 //     a sheet down and as the desktop's winch drags) and a soft band where the
 //     crew would trim it for this wind (the boat's crewSheet); a drag sets the sheet (relative, past a slop), a tap on either half
-//     nudges one step. Sheets Split: the ring is the main's, a small inner ring the jib's; both end at FLAT.splitDeg, clear of "⋯".
+//     nudges one step.
 //     Under motor the same ring crossfades (0.3 s) into the throttle ring: Ahead the upper half, Astern the lower, N the detent at
 //     the middle, the lever's notches as ticks; a drag moves the lever (the release snaps to a notch), a tap steps a notch. The crew
 //     trims the sails meanwhile. Tied up at the harbour start (sea.berthed) the ring is the throttle ring too: its first touch casts off.
 //   - "⋯": a round button of its own at the right edge under the wind dial, FLAT.moreClear from either ring (owner, 2026-11-16:
-//     a drag on a ring never reaches it); the drawer (Sails, Engine, Anchor, Pro; Restart in a race instead of Anchor); Pro on opens the Pro panel (Reef, Sheets
-//     Both | Split, Crew, Traveller, Twist, Jib lead, Backstay). A tap outside closes them.
+//     a drag on a ring never reaches it); the drawer (Sails, Engine, Anchor, Crew; Restart in a race instead of Anchor). A tap outside
+//     closes it. No Pro on a phone: the reef stays automatic, one ring trims the sheets.
 //   - the dials: the game's own chart and wind dials shrunk into the top corners; no speed or heading readout (the chart dial shows both), and Recentre
 //     is a round button like "⋯", mirrored on the left edge under the chart dial, shown only while the view is off-centre (owner, 2026-11-17).
 //   - the camera: one finger on the water looks round, two pinch (ui/touch.js oneLook); FLAT.returnS after the last finger it eases
@@ -31,7 +31,7 @@
 //   - Regatta: the race clock in the wind dial, the next mark's bearing on the chart dial's ring, the race chip top centre, the line
 //     readout and the Helper under the chart dial, the coach's line along the foot; the results card alone.
 // The DOM is built on the first active frame; a frame writes the DOM only when a shown value changes.
-//   const fl = createFlat({ ... });  each frame before the boat's step: fl.update(dt); then B.station({ helm: fl.helm, main: fl.take('main'), ... })
+//   const fl = createFlat({ ... });  each frame before the boat's step: fl.update(dt); then B.station({ helm: fl.helm, main: fl.take(), ... })
 import { PILOT_LABEL } from './pilotLabel.js';   // the autopilot button's name (NAV; owner 2026-11-17)
 import { features } from '../../src/core/features.js';
 import { ensureTokens } from '../../src/ui/tokens.js';
@@ -46,7 +46,6 @@ export const FLAT = Object.freeze({
   tall: 370,         // a visible frame this tall or more takes the full sizes (a Home Screen launch); under it the compact tier (a browser
                      // tab, 320–360 px tall:; ui/screenFit.js SCREEN.tall is the same line)
   steerDeg: 31,      // the steer ring's sweep for full helm from amidships (amidships at 45°)
-  splitDeg: 55,      // with Sheets Split both right rings end here, clear of "⋯" (owner: no target on or next to a ring's end)
   moreClear: 24,     // "⋯" stays this far from either ring's outer edge
   slop: 6,           // px a press travels before it is a drag (a tap nudges)
   guard: 30,         // the thumb zone round each corner: this far past the outer ring's edge, and the whole corner to the screen's
@@ -54,7 +53,6 @@ export const FLAT = Object.freeze({
                      // misses the drawn ring or quarter goes to the nearest one, never to the camera
   tapDrift: 14,      // px a press on a zone's quarter part may travel and still be the quarter's tap
   sheet: [12 * DEG, 80 * DEG],     // the main's sheeting range (src/sim/sail/sheets.js HAND.min, max)
-  jib: [8 * DEG, 80 * DEG],        // the jib's drawn range on its ring
   ideal: 4 * DEG,                  // the ideal-trim band: the crew's sheet ± this
   dial: 76, dialSmall: 56,
   returnS: 3, easeS: 0.8, fadeS: 0.3,
@@ -84,16 +82,15 @@ export const arcPt = (p, a, r) => ({ x: p.x + p.side * r * Math.cos(a * DEG), y:
 // a finger's angle round a pivot (degrees, as arcPt)
 export const arcAngle = (p, x, y) => Math.atan2(p.y - y, p.side * (x - p.x)) / DEG;
 
-// The layout (pure). w, h: the frame; inset: the safe area { l, r, b }; capTop: the top bar's foot (--lk-cap-top); split: Sheets
-// Split (the jib's inner ring); mode: 'sail' | 'race' | 'cruise'. Shapes for the overlap checks: { kind: 'rect', x, y, w, h } |
+// The layout (pure). w, h: the frame; inset: the safe area { l, r, b }; capTop: the top bar's foot (--lk-cap-top); mode: 'sail' |
+// 'race' | 'cruise'. Shapes for the overlap checks: { kind: 'rect', x, y, w, h } |
 // { kind: 'circle', cx, cy, r } | { kind: 'quarter', p, r } | { kind: 'band', p, r0, r1, a0, a1 }.
-export function flatLayout({ w, h, inset = {}, capTop = 62, split = false, mode = 'sail' } = {}) {
+export function flatLayout({ w, h, inset = {}, capTop = 62, mode = 'sail' } = {}) {
   const SL = Math.max(inset.l ?? 0, FLAT.edge), SR = Math.max(inset.r ?? 0, FLAT.edge), SB = Math.max(inset.b ?? 0, FLAT.foot);
   const tall = h >= FLAT.tall, q = tall ? FLAT.quarter : FLAT.quarterSmall, bw = FLAT.band, g = tall ? FLAT.gap : FLAT.gapSmall;
   const ring = (r0) => ({ r0, r: r0 + bw / 2, r1: r0 + bw });
   const steer = { ...ring(q + g), a0: 0, a1: 90 };
-  const jib = split ? { ...ring(q + g), a0: 0, a1: FLAT.splitDeg } : null;
-  const main = { ...ring(split ? jib.r1 + g : q + g), a0: 0, a1: split ? FLAT.splitDeg : 90 };
+  const main = { ...ring(q + g), a0: 0, a1: 90 };
   const pl = { x: SL, y: h - SB, side: 1 }, pr = { x: w - SR, y: h - SB, side: -1 };
   const d = tall ? FLAT.dial : FLAT.dialSmall, top = Math.round(capTop - 2);
   const dials = { chart: { x: SL + 8, y: top, d }, wind: { x: w - SR - 8 - d, y: top, d } };
@@ -101,7 +98,7 @@ export function flatLayout({ w, h, inset = {}, capTop = 62, split = false, mode 
   let more = { x: pr.x - 22, y: dials.wind.y + d + g + 22, r: 22 };
   // the compact tier's shortest frames (about 320 px): too near the sheet ring under the dial, it moves beside the dial instead
   if (Math.hypot(pr.x - more.x, pr.y - more.y) - main.r1 - more.r < FLAT.moreClear) more = { x: dials.wind.x - g - 22, y: dials.wind.y + d / 2, r: 22 };
-  const L = { w, h, SL, SR, SB, q, g, pl, pr, steer, main, jib, more, dials, mode, split, tall };
+  const L = { w, h, SL, SR, SB, q, g, pl, pr, steer, main, more, dials, mode, tall };
   const footL = pl.x + steer.r1 + 8, footR = pr.x - main.r1 - 8;   // the foot's free span between the two rings
   if (mode === 'race') {
     L.chip = { x: Math.round(w / 2 - 85), y: top, w: 170, h: 44 };
@@ -120,16 +117,15 @@ export function flatLayout({ w, h, inset = {}, capTop = 62, split = false, mode 
   if (mode === 'race' || Math.hypot(pl.x - L.recentre.x, pl.y - L.recentre.y) - steer.r1 - 22 < FLAT.guard + FLAT.moreClear) L.recentre = { x: dials.chart.x + d + g + 22, y: dials.chart.y + Math.round(d / 2), r: 22 };
   const rows = 4, dh = 12 + 30 + rows * 44 + (rows - 1) * 8 + 16;
   L.drawer = { x: Math.round(more.x - 22 - 8 - 280), y: top, w: 280, h: dh };   // left of "⋯", which stays above the veil and closes it
-  L.pro = { x: SL + 6, y: top, w: L.drawer.x - 10 - (SL + 6), h: dh };
   L.shapes = flatShapes(L);
   // the thumb zones (owner, 2026-11-17): FLAT.guard past each corner's outer ring, the corner to the screen's edges, but 4 px short
   // of every other control (a dial, "⋯", Recentre, the race's chip, picker and Helper: only the shortest frames' right zone shrinks)
-  const others = Object.entries(L.shapes).filter(([k]) => !['auto', 'tack', 'take', 'steer', 'sheet', 'jib', 'readout', 'coach'].includes(k)).map(([, v]) => v);
+  const others = Object.entries(L.shapes).filter(([k]) => !['auto', 'tack', 'take', 'steer', 'sheet', 'readout', 'coach'].includes(k)).map(([, v]) => v);
   const zone = (p, r) => ({ p, r: Math.min(r, ...others.map((o) => zoneReach(p, o) - 4)) });
   L.zones = { l: zone(pl, steer.r1 + FLAT.guard), r: zone(pr, main.r1 + FLAT.guard) };
   return L;
 }
-// the shapes the screen shows for a layout (the drawer and the Pro panel apart: they cover the rest on purpose)
+// the shapes the screen shows for a layout (the drawer apart: it covers the rest on purpose)
 export function flatShapes(L) {
   const S = {};
   if (L.mode === 'cruise') { S.take = { kind: 'quarter', p: L.pl, r: L.q }; return S; }
@@ -139,7 +135,6 @@ export function flatShapes(L) {
   S.steer = band(L.pl, L.steer);
   S.sheet = band(L.pr, L.main);
   S.more = { kind: 'circle', cx: L.more.x, cy: L.more.y, r: 22 };
-  if (L.jib) S.jib = band(L.pr, L.jib);
   for (const k of ['chart', 'wind']) { const dd = L.dials[k]; S[`dial-${k}`] = { kind: 'circle', cx: dd.x + dd.d / 2, cy: dd.y + dd.d / 2, r: dd.d / 2 }; }
   if (L.readout) S.readout = { kind: 'rect', ...L.readout };
   if (L.helper) S.helper = { kind: 'rect', ...L.helper };
@@ -184,15 +179,14 @@ export function zoneBox(z, w, h) {
     : `M${f(wd)} 0 L${f(px)} 0 A${f(r)} ${f(r)} 0 0 0 ${f(px - r)} ${f(py)} L0 ${f(ht)} L${f(wd)} ${f(ht)} Z`;
   return { x, y, w: wd, h: ht, path };
 }
-// what a press in a thumb zone takes (pure): side 'l' | 'r'; motor: the right ring is the throttle (no jib ring). The quarter if it is
-// nearer the quarter than the ring (half the gap), else the ring under it (with Split, the jib's inner ring or the main's by the
-// middle of the gap between them), its angle snapped onto the ring's sweep; null outside the zone
-export function zonePick(L, side, x, y, { motor = false } = {}) {
+// what a press in a thumb zone takes (pure): side 'l' | 'r'. The quarter if it is nearer the quarter than the ring (half the gap),
+// else the ring under it, its angle snapped onto the ring's sweep; null outside the zone
+export function zonePick(L, side, x, y) {
   const z = L.zones?.[side]; if (!z || !inZone(z, x, y)) return null;
   const p = z.p, rr = Math.hypot(p.side * (x - p.x), p.y - y);
   if (rr <= L.q + L.g / 2) return { kind: 'quarter' };
-  const ring = side === 'l' ? 'steer' : L.jib && !motor && rr < (L.jib.r1 + L.main.r0) / 2 ? 'jib' : 'main';
-  const R = ring === 'steer' ? L.steer : L[ring];
+  const ring = side === 'l' ? 'steer' : 'main';
+  const R = ring === 'steer' ? L.steer : L.main;
   return { kind: 'ring', ring, a: clamp(arcAngle(p, x, y), R.a0, R.a1) };
 }
 // the shape's bounding box (pure)
@@ -228,11 +222,10 @@ const ICON = {
   gybe: '<path d="M18 8a7 7 0 0 1-12 6"/><path d="M5.5 19.5v-5.6h5.6"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
   auto: '<circle cx="12" cy="12" r="7.5"/><path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4"/><circle cx="12" cy="12" r="1.6"/>',
-  helm: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>',
+  crew: '<circle cx="12" cy="7.5" r="3.25"/><path d="M5.5 20.5a6.5 6.5 0 0 1 13 0"/>',   // the crew trims the sheets
   sails: '<path d="M11 3v16"/><path d="M11 4c4 4 6 9 6 14h-6"/><path d="M4 20h16"/>',
   anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13"/><path d="M5 13a7 7 0 0 0 14 0"/><path d="M8 10h8"/>',
   engine: '<rect x="5" y="8" width="12" height="9" rx="1.5"/><path d="M17 11h3v3h-3M8 8V5h6v3"/>',
-  pro: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   recentre: '<circle cx="12" cy="12" r="7.5"/><path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4"/><circle cx="12" cy="12" r="1.6"/>',
   restart: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4h4"/>',
@@ -240,12 +233,6 @@ const ICON = {
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const WORD = { tack: 'Tack', gybe: 'Gybe', free: 'Free', refloat: 'Refloat' };
 const LABEL = { tack: 'Tack', gybe: 'Gybe', free: 'Free: get her out of irons', refloat: 'Refloat: kedge her off' };
-const SLIDERS = [   // ui/proRecess.js PRO_SLIDERS: the value at the track's left and right ends
-  { id: 'traveller', key: 'traveller', lo: -1, hi: 1, word: 'Traveller' },
-  { id: 'vang', key: 'twist', lo: 1, hi: -1, word: 'Twist' },   // the vang sets the twist: one word for it everywhere
-  { id: 'jibLead', key: 'jibLead', lo: -1, hi: 1, word: 'Jib lead' },
-  { id: 'backstay', key: 'backstay', lo: 0, hi: 1, word: 'Backstay' },
-];
 
 // the top bar's material (src/ui/viewSwitch.js .isl): navy glass, the blur, one hairline, the shadow; its type and icon stroke
 export const FLAT_CSS = `
@@ -333,12 +320,6 @@ div.lk-flat .pair button{all:unset;box-sizing:border-box;min-width:56px;padding:
 div.lk-flat .pair button+button{box-shadow:inset var(--lk-line) 0 0 rgb(var(--lk-cream) / .14)}
 div.lk-flat .pair button.on{color:var(--fl-amber);background:rgb(var(--lk-amber) / .14);box-shadow:inset 0 0 0 var(--lk-line) rgb(var(--lk-amber) / .7)}
 div.lk-flat .act{all:unset;box-sizing:border-box;height:44px;padding:0 16px;border-radius:22px;box-shadow:inset 0 0 0 var(--lk-line) var(--fl-edge);display:flex;align-items:center;gap:8px;cursor:pointer;touch-action:none}
-div.lk-flat .pro .grid{display:grid;grid-template-columns:auto 1fr;column-gap:16px}
-div.lk-flat .pro .row{gap:8px}
-div.lk-flat .pro .pair button{min-width:44px}
-div.lk-flat .sl{flex:1;position:relative;height:44px;min-width:100px;touch-action:none;cursor:pointer}
-div.lk-flat .sl .tr{position:absolute;left:15px;right:15px;top:21px;height:2px;border-radius:1px;background:rgb(var(--lk-cream) / .35)}
-div.lk-flat .sl .kb{position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:rgb(var(--lk-cream) / .95);box-shadow:0 1px 4px rgb(0 0 0 / .4)}
 html.lk-flat .lk-tackb,html.lk-flat .lk-nav{display:none!important}
 html.lk-flat .lk-chart .small{left:var(--fl-cd-x)!important;top:var(--fl-cd-y)!important;right:auto!important;bottom:auto!important;transform:scale(var(--fl-cd-s))!important;transform-origin:0 0!important;
   opacity:1!important;pointer-events:none!important;transition:none!important}
@@ -379,17 +360,16 @@ html.lk-flat #rg .pick .h{display:none}
 //   tack             tackButton.js's object (offer, active, kind, press); assist: ui/assist.js's (word, lit, dim, cue, press: the right
 //                    corner); sea, eng: the seamanship and its engine
 //   run(id)          the dock's action (sails, anchor); lit: { sails(), anchor() }
-//   pro: { on(), set(on) }; ctl: the boat's controls (reef, traveller, twist, jibLead, backstay)
 //   chart()          open the big chart; takeHelm(): Cruise's hand-over; canvas: the page's canvas (the fingers on the water)
 //   warn()           the knockdown's warning is up (K2: the sheet ring pulses amber; v2/sim/knockdownGame.js)
 export function createFlat({ active = () => false, hidden = () => false, mode = () => 'sail', race = () => null, state = () => null, B = null, views = null,
-  tack = null, assist = null, pilot = null, sea = null, eng = null, run = () => {}, lit = {}, pro = null, ctl = {}, chart = () => {}, takeHelm = () => {}, canvas = null, onUse = () => {}, warn = () => false,
+  tack = null, assist = null, pilot = null, sea = null, eng = null, run = () => {}, lit = {}, chart = () => {}, takeHelm = () => {}, canvas = null, onUse = () => {}, warn = () => false,
   moor = null,   // { lit(), press() }: the MOOR pill, always there outside a race (v2/ui/sail.js; the crew looks round on the press: v2/sim/seaCrew.js)
   root = document.body } = {}) {
   const H = document.documentElement;
   let el = null, E = null, on = false, shownNow = null, L = null, layKey = '', t = 0;
-  let helm = null, split = false, drawerOpen = false, motorNow = false, crewByMotor = false;
-  const pend = { main: 0, jib: 0 };   // the sheet rings' drags and taps since the last take (rad, + = in)
+  let helm = null, drawerOpen = false, motorNow = false, crewByMotor = false;
+  let pend = 0;   // the sheet ring's drags and taps since the last take (rad, + = in)
   const shown = {};
   const set = (n, v) => { if (n.textContent !== v) n.textContent = v; };
   const cls = (n, c, v) => { if (n.classList.contains(c) !== !!v) n.classList.toggle(c, !!v); };
@@ -446,16 +426,12 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       + '<div class="scrim" hidden></div>'
       + `<div class="sheet drawer" role="dialog" aria-label="more controls" hidden><h3>Boat</h3>${pairRow('sails', 'sails', 'Sails', ['Up', 'Down'])}${pairRow('engine', 'engine', 'Engine', ['Off', 'On'])}`
       + `${pairRow('anchor', 'anchor', 'Anchor', ['Up', 'Down'])}<div class="row" data-row="restart" hidden>${svg('restart')}<span class="lbl">Race</span><button type="button" class="act" data-act="restart">Restart</button></div>`
-      + `${pairRow('pro', 'pro', 'Pro', ['Off', 'On'])}</div>`
-      + '<div class="sheet pro" role="dialog" aria-label="pro trim" hidden><h3>Pro</h3><div class="grid">'
-      + [pairRow('reef', null, 'Reef', ['A', '0', '1', '2']), pairRow('sheets', null, 'Sheets', ['Both', 'Split']), pairRow('crew', null, 'Crew', ['Off', 'On']), '<div class="row"></div>']
-        .map((lft, i) => lft + `<div class="row" data-sl="${SLIDERS[i].id}"><span class="lbl" style="flex:none;width:76px">${SLIDERS[i].word}</span><div class="sl" role="slider" tabindex="0" aria-label="${SLIDERS[i].word}" aria-valuemin="0" aria-valuemax="100"><div class="tr"></div><div class="kb"></div></div></div>`).join('')
-      + '</div></div>';
+      + `${pairRow('crew', 'crew', 'Crew', ['Off', 'On'])}</div>`;
     root.appendChild(el);
     const q = (s) => el.querySelector(s);
     E = { zl: q('.zone.l'), zr: q('.zone.r'), sl: q('.side.l'), sr: q('.side.r'), auto: q('.auto'), take: q('.take'), tack: q('.tack'), tackW: q('.tack .w'), tackI: q('.tack svg'), stop: q('.stop'),
       more: q('.more'), moor: q('.moor'), dChart: q('.dl[data-k=chart]'), dWind: q('.dl[data-k=wind]'), ro: q('.ro'), help: q('.help'), clk: q('.clk'), mk: q('.mk'),
-      rc: q('.rc'), scrim: q('.scrim'), drawer: q('.drawer'), pro: q('.sheet.pro') };
+      rc: q('.rc'), scrim: q('.scrim'), drawer: q('.drawer') };
     // nothing here is the canvas's press (the camera): a press that starts on a control stays the control's
     for (const n of el.querySelectorAll('.b,.sheet,.scrim')) n.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -473,7 +449,6 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     E.scrim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setDrawer(false); });
     for (const r of el.querySelectorAll('.row[data-row]')) for (const b of r.querySelectorAll('.pair button')) click(b, () => rowPress(r.dataset.row, +b.dataset.v));
     click(el.querySelector('[data-act=restart]'), () => { document.querySelector('#rg .watch .rst')?.click(); setDrawer(false); });
-    for (const r of el.querySelectorAll('.row[data-sl]')) sliderWire(r);
     zoneWire(E.zl, 'l'); zoneWire(E.zr, 'r');
   }
   // a thumb zone (owner, 2026-11-17): a press that misses the drawn ring or quarter by a little is still theirs: the nearest ring takes
@@ -484,7 +459,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     n.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (grab || !L) return;
-      const pick = zonePick(L, side, e.clientX, e.clientY, { motor: motorNow });
+      const pick = zonePick(L, side, e.clientX, e.clientY);
       if (!pick) return;
       if (pick.kind === 'quarter') {
         const btn = side === 'l' ? (mode() === 'cruise' ? E.take : E.auto) : motorNow ? E.stop : E.tack;
@@ -504,13 +479,6 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(ev, up);
   }
   const crewOff = () => { if (B?.assists?.crewTrim) B.assists.crewTrim = false; crewByMotor = false; };   // the sheet in the player's hand: the trim is theirs
-  function sliderWire(r) {
-    const spec = SLIDERS.find((s) => s.id === r.dataset.sl), n = r.querySelector('.sl'); let id = null, box = null;
-    const setAt = (x) => { const f = clamp((x - box.left - 15) / Math.max(1, box.width - 30), 0, 1); B.setTrim(spec.key, spec.lo + (spec.hi - spec.lo) * f); onUse(); };   // the hand's from here (the crew-trim rule: v2/sim/boat.js)
-    n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; box = n.getBoundingClientRect(); try { n.setPointerCapture(e.pointerId); } catch { /* synthetic */ } setAt(e.clientX); });
-    n.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.preventDefault(); setAt(e.clientX); } });
-    for (const ev of ['pointerup', 'pointercancel']) n.addEventListener(ev, (e) => { if (e.pointerId === id) id = null; });
-  }
   // Auto: the desktop's AUTO (ui/autopilot.js createPilot): hold, or sail to a double-tap mark or chart target; a steer-ring drag lets go
   const autoOn = () => (pilot ? pilot.engaged : !!B?.assists?.pilot) && helm == null;
   function setAuto(v) { if (pilot) { if (v !== pilot.engaged) pilot.auto(); return; } if (!B) return; if (v) B.holdCourse?.(); else B.setPilot?.(false); }
@@ -520,9 +488,6 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     if (id === 'sails') { const down = !lit.sails?.(); if ((v === 1) !== down) run('sails'); }
     else if (id === 'anchor') { const down = !!lit.anchor?.(); if ((v === 1) !== down) run('anchor'); }
     else if (id === 'engine') setDrive(v === 1);
-    else if (id === 'pro') pro?.set(v === 1);
-    else if (id === 'reef') B?.setReef?.(['A', 0, 1, 2][v]);
-    else if (id === 'sheets') { split = v === 1; layKey = ''; }
     else if (id === 'crew') { if (B?.assists) B.assists.crewTrim = v === 1; crewByMotor = false; }
     paintSheets(true);
   }
@@ -535,18 +500,14 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   }
   let sheetKey = '';
   function paintSheets(force = false) {
-    if (!drawerOpen) { if (E && !E.pro.hidden) E.pro.hidden = true; return; }
+    if (!drawerOpen) return;
     const raceOn = !!race();
-    const st = { sails: lit.sails?.() ? 0 : 1, engine: eng?.on ? 1 : 0, anchor: lit.anchor?.() ? 1 : 0, pro: pro?.on() ? 1 : 0, reef: Math.max(0, ['A', 0, 1, 2].indexOf(B?.reefSel ?? 0)),   // the selector's stop: A · 0 · 1 · 2 (ui/autoReef.js)
-       sheets: split ? 1 : 0, crew: B?.assists?.crewTrim ? 1 : 0 };
-    const sl = SLIDERS.map((s) => { const v = ctl[s.key] ?? (s.key === 'backstay' ? state()?.backstay ?? 0 : 0); return Math.round(clamp((v - s.lo) / (s.hi - s.lo), 0, 1) * 100); });
-    const key = JSON.stringify([st, sl, raceOn]);
+    const st = { sails: lit.sails?.() ? 0 : 1, engine: eng?.on ? 1 : 0, anchor: lit.anchor?.() ? 1 : 0, crew: B?.assists?.crewTrim ? 1 : 0 };
+    const key = JSON.stringify([st, raceOn]);
     if (!force && key === sheetKey) return;
     sheetKey = key;
-    E.pro.hidden = !st.pro;
     el.querySelector('.row[data-row=anchor]').hidden = raceOn; el.querySelector('.row[data-row=restart]').hidden = !raceOn;
     for (const r of el.querySelectorAll('.row[data-row]')) for (const b of r.querySelectorAll('.pair button')) { const o = +b.dataset.v === st[r.dataset.row]; cls(b, 'on', o); b.setAttribute('aria-pressed', String(o)); }
-    el.querySelectorAll('.row[data-sl]').forEach((r, i) => { const n = r.querySelector('.sl'); n.querySelector('.kb').style.left = `calc(15px + (100% - 30px) * ${sl[i] / 100})`; n.setAttribute('aria-valuenow', String(sl[i])); });
   }
 
   // ---- the rings: drawn on each relayout (paths in each side's own px), dragged ----
@@ -588,24 +549,22 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     for (let k = -3; k <= 3; k++) { const a = 45 + k * FLAT.steerDeg / 3; st += tick(L.pl, ol, S.r1 - (k ? 7 : 12), S.r1 - 2, a, k === 0 ? 'z' : k === -3 ? 's' : k === 3 ? 'p' : ''); }
     E.sl.innerHTML = ring('steer', L.pl, ol, S.r0, S.r1, S.a0, S.a1, 'role="slider" aria-label="steer: drag round the corner, clockwise to starboard" aria-valuemin="-25" aria-valuemax="25" tabindex="0"')
       + `<svg class="eng" width="${ol.w}" height="${ol.h}" viewBox="0 0 ${ol.w} ${ol.h}">${hl(L.pl, ol, S.r0, S.r1, S.a0, S.a1)}${st}<line class="nd"/></svg>`;
-    // the right side: the main's ring (the sheet, or the throttle under motor), the jib's inner ring with Split
+    // the right side: one ring for the sheets (the throttle under motor)
     const o = br, span = R.a1 - R.a0;
     let sg = '', tg = '';
     for (let k = 0; k <= 6; k++) sg += tick(L.pr, o, R.r1 - 7, R.r1 - 2, R.a0 + span * k / 6);
-    sg += txt(L.pr, o, R.a0 + span * 0.82, R.r, split ? 'Main' : 'Ease') + txt(L.pr, o, R.a0 + span * 0.16, R.r, 'In');   // down pulls in: In at the bottom end
+    sg += txt(L.pr, o, R.a0 + span * 0.82, R.r, 'Ease') + txt(L.pr, o, R.a0 + span * 0.16, R.r, 'In');   // down pulls in: In at the bottom end
     sg += '<path class="ib main"/><line class="nd main"/>';
-    if (L.jib) { const J = L.jib; sg += hl(L.pr, o, J.r0, J.r1, J.a0, J.a1) + txt(L.pr, o, J.a1 * 0.5, J.r, 'Jib') + '<path class="ib jib"/><line class="nd jib"/>'; }
     for (const nt of NOTCHES) tg += tick(L.pr, o, R.r1 - (nt.v === 0 ? 14 : 8), R.r1 - 2, R.a0 + leverDeg(nt.v, span), nt.v === 0 ? 'z' : '');
     tg += txt(L.pr, o, R.a0 + span * 0.8, R.r - 4, 'Ahead') + txt(L.pr, o, R.a0 + span * 0.5, R.r - 6, 'N') + txt(L.pr, o, R.a0 + span * 0.18, R.r - 4, 'Astern') + '<line class="nd thr"/>';
     // one ring for the main's sheet and, under motor, the throttle (its aria follows: see update)
     E.sr.innerHTML = ring('sheet', L.pr, o, R.r0, R.r1, R.a0, R.a1, 'role="slider" tabindex="0"')
-      + (L.jib ? ring('jibring sg', L.pr, o, L.jib.r0, L.jib.r1, L.jib.a0, L.jib.a1, 'role="slider" aria-label="jib sheet: drag down to pull in, up to ease" aria-valuemin="0" aria-valuemax="100" tabindex="0"') : '')
       + `<svg class="eng" width="${o.w}" height="${o.h}" viewBox="0 0 ${o.w} ${o.h}">${hl(L.pr, o, R.r0, R.r1, R.a0, R.a1)}`
       + `<g class="sg">${sg}</g><g class="tg">${tg}</g></svg>`;
     E.steerRing = E.sl.querySelector('.ring.steer'); E.steerNd = E.sl.querySelector('.nd');
-    E.sheetRing = E.sr.querySelector('.ring.sheet'); E.jibRing = E.sr.querySelector('.ring.jibring'); E.thrRing = E.sheetRing;
-    E.nd = { main: E.sr.querySelector('.nd.main'), jib: E.sr.querySelector('.nd.jib'), thr: E.sr.querySelector('.nd.thr') };
-    E.ib = { main: E.sr.querySelector('.ib.main'), jib: E.sr.querySelector('.ib.jib') };
+    E.sheetRing = E.sr.querySelector('.ring.sheet'); E.thrRing = E.sheetRing;
+    E.nd = { main: E.sr.querySelector('.nd.main'), thr: E.sr.querySelector('.nd.thr') };
+    E.ib = { main: E.sr.querySelector('.ib.main') };
     E.origin = { l: ol, r: o };
     wireRings();
     for (const k of Object.keys(shown)) if (k.startsWith('nd') || k.startsWith('ib')) delete shown[k];
@@ -622,16 +581,6 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       drag: (a0, a) => { helm = arcHelm(h0, a0, a); },
       end: () => { helm = null; },
     });
-    // the sheet rings: relative drags (the sheet follows the finger along the ring), a tap nudges one step toward its end
-    const sheetWire = (n, side, Rg, range) => {
-      const span = Rg.a1 - Rg.a0, mid = Rg.a0 + span / 2;
-      let s0 = 0, sent = 0;
-      return ringWire(n, pr, {
-        down: () => { s0 = side === 'main' ? (state()?.mainSheet ?? range[1]) : (state()?.jibSheet ?? range[1]); sent = 0; crewOff(); },
-        drag: (a0, a) => { const want = sheetAt(sheetDeg(s0, span, range) + (a - a0), span, range), d = s0 - want; pend[side] += d - sent; sent = d; },
-        tap: (a0) => { pend[side] += (a0 >= mid ? -1 : 1) * HELM_IN.step; },   // the lower half pulls in a step, the upper eases
-      });
-    };
     // the main's ring: the sheet, or under motor the throttle (a drag moves the lever, the release on a notch; a tap steps a notch)
     const R = L.main, span = R.a1 - R.a0, mid = R.a0 + span / 2;
     let s0 = 0, sent = 0, thr = false;
@@ -639,12 +588,11 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       down: () => { thr = motorNow; if (thr) return; s0 = state()?.mainSheet ?? FLAT.sheet[1]; sent = 0; crewOff(); },
       drag: (a0, a) => {
         if (thr) { sea?.actions.lever(leverFromDeg(a - R.a0, span)); return; }
-        const want = sheetAt(sheetDeg(s0, span) + (a - a0), span), d = s0 - want; pend.main += d - sent; sent = d;
+        const want = sheetAt(sheetDeg(s0, span) + (a - a0), span), d = s0 - want; pend += d - sent; sent = d;
       },
-      tap: (a0) => { if (thr) sea?.actions.step(a0 >= mid ? 1 : -1); else pend.main += (a0 >= mid ? -1 : 1) * HELM_IN.step; },   // the sheet: the lower half pulls in
+      tap: (a0) => { if (thr) sea?.actions.step(a0 >= mid ? 1 : -1); else pend += (a0 >= mid ? -1 : 1) * HELM_IN.step; },   // the sheet: the lower half pulls in
       end: (dragged) => { if (thr && dragged && eng) sea?.actions.lever(leverSnap(eng.lever), { snap: true }); },
     });
-    E.ctl.jib = E.jibRing ? sheetWire(E.jibRing, 'jib', L.jib, FLAT.jib) : null;
   }
 
   // the inset and the bar's foot (on resize only). The insets are the page's --lk-sa* (src/ui/touchUi.js: env(), turned with the page by
@@ -659,11 +607,11 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   const pos = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   function relayout(m) {
     if (!measured) measure();
-    const f = frame(), key = [f.w, f.h, m, split, JSON.stringify(measured)].join();
+    const f = frame(), key = [f.w, f.h, m, JSON.stringify(measured)].join();
     if (key === layKey) return false;
     if (Object.values(E.ctl ?? {}).some((c) => c?.busy)) return false;   // a finger holds a ring: the redraw would replace it (its press, its capture); the new layout lands the frame after it lifts
     layKey = key;
-    L = flatLayout({ w: f.w, h: f.h, inset: measured.inset, capTop: measured.cap, split, mode: m });
+    L = flatLayout({ w: f.w, h: f.h, inset: measured.inset, capTop: measured.cap, mode: m });
     drawSides();
     for (const [k, n] of [['l', E.zl], ['r', E.zr]]) { const b = zoneBox(L.zones[k], f.w, f.h); pos(n, b); n.style.clipPath = `path('${b.path}')`; }
     const qbox = (p) => ({ x: p.side > 0 ? p.x : p.x - L.q, y: p.y - L.q, w: L.q, h: L.q });
@@ -677,7 +625,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     pos(E.moor, L.moor);
     const wd = L.dials.wind, cd = L.dials.chart, cs = Math.round(wd.d * 0.62);
     pos(E.clk, { x: Math.round(wd.x + (wd.d - cs) / 2), y: Math.round(wd.y + (wd.d - cs) / 2), w: cs, h: cs });
-    pos(E.drawer, L.drawer); pos(E.pro, L.pro);
+    pos(E.drawer, L.drawer);
     dialVars(true);
     const vars = { '--fl-chip-y': `${L.chip?.y ?? 0}px` };
     if (L.coach) Object.assign(vars, { '--fl-coach-b': `${L.h - L.coach.y - L.coach.h}px`, '--fl-coach-cx': `${L.coach.x + L.coach.w / 2}px`, '--fl-coach-w': `${L.coach.w}px` });
@@ -702,13 +650,13 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
   function show(v) {
     if (v === shownNow) return;
     shownNow = v; el.hidden = !v; H.classList.toggle('lk-fl-off', !v);
-    if (!v) { setDrawer(false); helm = null; pend.main = 0; pend.jib = 0; }
+    if (!v) { setDrawer(false); helm = null; pend = 0; }
   }
 
   // the trim the ring shows now (pure of the DOM): the sheets' and the ideal band's angles on the main's ring
   function trimNow(s) {
     const R = L.main, span = R.a1 - R.a0, ideal = s?.crewSheet ?? null;
-    return { main: R.a0 + sheetDeg(s?.mainSheet ?? FLAT.sheet[1], span), jib: L.jib ? L.jib.a0 + sheetDeg(s?.jibSheet ?? FLAT.jib[1], L.jib.a1 - L.jib.a0, FLAT.jib) : null,
+    return { main: R.a0 + sheetDeg(s?.mainSheet ?? FLAT.sheet[1], span),
       band: ideal == null ? null : [R.a0 + sheetDeg(ideal - FLAT.ideal, span), R.a0 + sheetDeg(ideal + FLAT.ideal, span)] };
   }
 
@@ -721,7 +669,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       H.classList.toggle('lk-flat', on); features.mounted('flatControls', on);   // the registry's quietSkipper follows it (src/core/features.js)
       if (on && !el) build();
       if (el) show(false);
-      if (!on) { helm = null; pend.main = 0; pend.jib = 0; H.classList.remove('lk-fl-race', 'lk-fl-wup', 'lk-fl-off', 'lk-fl-res'); }
+      if (!on) { helm = null; pend = 0; H.classList.remove('lk-fl-race', 'lk-fl-wup', 'lk-fl-off', 'lk-fl-res'); }
     }
     if (!on) return;
     const vis = !hidden();
@@ -750,7 +698,7 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
       H.classList.toggle('lk-fl-race', m === 'race'); H.classList.toggle('lk-fl-res', results);
       if (!ctrls) setDrawer(false);
     }
-    if (motor !== shown.motor) { shown.motor = motor; cls(E.sr, 'motor', motor); E.sheetRing.setAttribute('aria-label', motor ? 'throttle: drag up for ahead, down for astern; N in the middle; tap an end for a notch' : `${split ? 'main sheet' : 'sheets'}: drag down to pull in, up to ease; tap an end for a step`); E.sheetRing.setAttribute('aria-valuemin', motor ? '-1' : '0'); E.sheetRing.setAttribute('aria-valuemax', motor ? '1' : '100'); cls(E.tack, 'gone', motor); cls(E.stop, 'gone', !motor); E.tack.setAttribute('aria-hidden', String(motor)); E.stop.setAttribute('aria-hidden', String(!motor)); }
+    if (motor !== shown.motor) { shown.motor = motor; cls(E.sr, 'motor', motor); E.sheetRing.setAttribute('aria-label', motor ? 'throttle: drag up for ahead, down for astern; N in the middle; tap an end for a notch' : 'sheets: drag down to pull in, up to ease; tap an end for a step'); E.sheetRing.setAttribute('aria-valuemin', motor ? '-1' : '0'); E.sheetRing.setAttribute('aria-valuemax', motor ? '1' : '100'); cls(E.tack, 'gone', motor); cls(E.stop, 'gone', !motor); E.tack.setAttribute('aria-hidden', String(motor)); E.stop.setAttribute('aria-hidden', String(!motor)); }
     // MOOR: always there outside a race; lit while made fast or coming in
     const mo = ctrls && m !== 'race' && !!moor, mk = mo ? String(!!moor.lit?.()) : '';
     if (mk !== shown.moor) { shown.moor = mk; E.moor.style.display = mo ? '' : 'none'; if (mo) { cls(E.moor, 'lit', !!moor.lit?.()); E.moor.setAttribute('aria-pressed', String(!!moor.lit?.())); } }
@@ -775,10 +723,6 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
         if (am !== shown.ndM) { shown.ndM = am; needle(E.nd.main, L.pr, E.origin.r, L.main, am); E.sheetRing.setAttribute('aria-valuenow', String(Math.round(am / (L.main.a1 - L.main.a0) * 100))); }
         const bk = tr.band ? tr.band.map((x) => Math.round(x * 2) / 2).join() : '';
         if (bk !== shown.ib) { shown.ib = bk; E.ib.main.setAttribute('d', tr.band ? bandPath(L.pr, L.main.r0 + 1, L.main.r1 - 1, Math.max(L.main.a0, tr.band[0]), Math.min(L.main.a1, Math.max(tr.band[0] + 0.5, tr.band[1])), E.origin.r) : ''); }
-        if (L.jib && E.nd.jib) {
-          const aj = Math.round(tr.jib * 4) / 4;
-          if (aj !== shown.ndJ) { shown.ndJ = aj; needle(E.nd.jib, L.pr, E.origin.r, L.jib, aj); }
-        }
         E.trim = tr;
       }
     }
@@ -811,10 +755,9 @@ export function createFlat({ active = () => false, hidden = () => false, mode = 
     update, pulse, glow(on) { const n = E?.auto; if (!n) return false; n.classList.toggle('navh', !!on); return true; },
     get el() { return el; }, get on() { return on; }, get shown() { return !!shownNow; },
     get helm() { return on && shownNow ? helm : null; }, get steering() { return helm != null; },
-    take(side) { const d = pend[side]; pend[side] = 0; return d; },
-    get hold() { return { main: 0, jib: 0 }; },
+    take() { const d = pend; pend = 0; return d; },   // the sheets' trim since the last take (rad, + = in)
     get drawer() { return drawerOpen; }, open(v = true) { setDrawer(v); },
-    get split() { return split; }, get layout() { return L; }, get zones() { return L?.zones ?? null; }, get motor() { return motorNow; },
+    get layout() { return L; }, get zones() { return L?.zones ?? null; }, get motor() { return motorNow; },
     get trim() { return E?.trim ?? null; },
     get camera() { return { moved: cam.moved, easing: !!cam.ease, fingers: cam.fingers.size, off: offness(followNow()) }; },
     get auto() { return autoOn(); },

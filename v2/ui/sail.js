@@ -15,7 +15,7 @@
 //                        ("The stars come out…" once a night); no fireworks evening (a time event), no target for it
 //   the keys panel       v2/ui/keyHelp.js (H or its tab; the keys for what is on top: the boat, Cruise, Tessie, the map, a book, a card)
 //   PRO's layer          on the dials themselves (2026-11-28: the Coach's bezel marks and its VMG and TGT subdials, the Chart's COG
-//                        and laylines to a set mark; src/core/features.js proDials: not a phone); no panel of its own; the passage service stays
+//                        and laylines to a set mark; src/core/features.js pro: not a phone); no panel of its own; the passage service stays
 // Live pages only (a headless capture has no UI; ?filmui=1 is a live page on the film clock).
 //   const ui = createSailUi({ B, windField, clock, rig, terrain, flags, canvas });
 //   each frame: ui.update(dt, hands) (before the boat steps: the station's hands go in; hands: main.js's keys and fingers this
@@ -191,7 +191,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
 
   // the dock (toolDock.js): the station's switches read their specs from it (controlPanel.js); its own icons stay hidden in Sail
   const dock = createToolDock({ ready: () => true, hidden: () => true }); services.provide('dock', dock);
-  let pro = flags.pro === '1';
+  const proOk = feature('pro').on;   // src/core/features.js: a phone has no Pro
+  let pro = proOk && flags.pro === '1';
   let sailCourse = null;   // U15: the practice marks (ui/course.js), once the chart has fetched them
   let chart = null;   // the small chart (mountChart, below): Pro's switch reaches it (v1's attachChart: cp.setPro on a change)
   // Pro on and off (v1's controllers/sail.js setPro): only what shows: the chart's Pro marks, the H list redraws (hint.setPro), the
@@ -199,7 +200,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // they are (who trims them is the crew-trim rule, v2/sim/boat.js owned); a player's own switch (the dock's pro, the PRO recess, the TRIM button: user)
   // tells the page, which saves Setup's proMode (lk-pro, front.js; CAP-2, U6)
   const setPro = (on, { user = false } = {}) => {
-    pro = !!on; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
+    pro = proOk && !!on; chart?.chart?.setPro?.(pro); hint.setPro?.(pro);
     if (user) dispatchEvent(new CustomEvent('lk-pro', { detail: { pro } }));
     return pro;
   };
@@ -242,7 +243,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   if (dialsV2) mountDialsLayout();
   if (dialMods) mountDialsSky();   // the dials in the sky top-left; the trimmed coaming (render/cockpit/trim.js)
   let heelS = 0;   // the heel, smoothed (about 0.3 s at 60 fps), for the overpowered amber
-  const proDials = feature('proDials').on, proLayer = () => pro && proDials;   // PRO's layer on the dials (a phone's stay light)
+  const proLayer = () => pro;   // PRO's layer on the dials (none on a phone: no Pro)
   const coach = dialsV2 ? { face: true, pro: proLayer, race: () => !!world.raceOn?.(), cues: (s, posId) => {
     heelS += ((s.heel ?? 0) * 180 / Math.PI - heelS) * 0.05;
     return { main: trimCue(s, 'main'), jib: trimCue(s, 'jib'), heel: heelCue(heelS) };
@@ -681,7 +682,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     ui.cockpitStates = cockpitStates;   // #8, #14: what the 3D cockpit draws (the key, the lever, ANCHOR, MOOR): the page test reads it
   }
   // a phone (C, owner 2026-11-16): no 3D cockpit (main.js never loads it on a touch phone), so no station, panel, lever or
-  // PRO recess; the flat controls (ui/flat.js) call the same code: the dock, the seamanship, the Tack assist (its pill hidden), Pro
+  // PRO recess; the flat controls (ui/flat.js) call the same code: the dock, the seamanship, the Tack assist (its pill hidden)
   function mountFlat() {
     tackBtn = createTackButton({ pads, state: () => phys.state, rects: () => null, shown: () => false, onUse: used });
     services.provide('tackBtn', tackBtn);
@@ -691,11 +692,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     services.provide('pilot', pilot);   // the navigator at the first Auto with a target
     const overlay = () => cardUp() || logOpen() || binoUp() || chartBig() || hubUp();
     flat = createFlat({ active: () => deviceKindNow() === 'phone-land', hidden: overlay, mode: () => mode, race: () => world.race?.() ?? null, state: () => phys.state, B, views,
-      tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, ctl, canvas, warn: () => !!B.kdWarn?.(),
+      tack: tackBtn, assist, pilot, sea, eng, run: (id) => dock.run(id), onUse: used, canvas, warn: () => !!B.kdWarn?.(),
       lit: { sails: () => furlWantNow() < 0.5, anchor: () => !!seaUi?.toggles().anchor },
       // MOOR: always there, as the anchor's control (the crew looks round on the press: v2/sim/seaCrew.js); the seamanship's one spec
       moor: seaUi ? { lit: seaUi.moorSpec.lit, press: () => { seaUi.moorSpec.press(); used(); } } : null,
-      pro: { on: () => pro, set: (v) => setPro(v, { user: true }) },
       chart: () => { const tg = chart?.chart?.toggle; if (tg) { tg.shown = true; tg.pin(); } },
       takeHelm: () => world.takeHelm?.() });
     services.provide('flat', flat);
@@ -856,7 +856,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
       if (assist) B.station({ free: assist.hands });
-      if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take('main'), jib: flat.take('jib'), mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
+      if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take(), jib: 0, mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
       trimPanel.update(dt); proRecess?.update(dt);
       B.gennakerCrew = { race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race
