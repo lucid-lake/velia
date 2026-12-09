@@ -14,7 +14,6 @@ export const DIAL_MODULES = Object.freeze({
   k: 0.8,          // × --lk-d: the raised (hover) size the cockpit's dials grew to (station.js instFrame's D)
   dim: 0.45,       // the modules' opacity in Calm after its idle
   lift: 12,        // px above --lk-by: the circle and its bezel clear the cockpit's fold tabs (⌄) in the bottom corners
-  hands: 92,       // px from the right edge: a tablet's sheet buttons (ui/touch.js #hands .sheet: right 16, 64 wide) and a 12 px gap
   gap: 12,         // px: the edge columns (the nav column, the key legend) stand this far above the modules
 });
 
@@ -26,7 +25,6 @@ const CSS = `
   box-shadow:0 0 0 3px #2A2E34,0 0 0 4.5px #9AA1A8,0 10px 20px rgb(0 0 0 / .4)}
 :root.lk-dm.lk-dm:not(.lk-flat):not(.lk-flat) .lk-cv{--d:var(--lk-dmd);left:calc(var(--lk-dm-wx,calc(100vw - var(--lk-mx) - var(--lk-sar,0px) - var(--lk-dmd) / 2)) - var(--lk-dmd) / 2);bottom:calc(var(--lk-by) + ${DIAL_MODULES.lift}px);top:auto;right:auto;transform:none;
   box-shadow:0 0 0 3.5px #2A2E34,0 0 0 5px #9AA1A8,0 10px 20px rgb(0 0 0 / .4)}
-:root.lk-dm.lk-dm:not(.lk-flat):not(.lk-cockpit):has(#hands) .lk-cv{left:calc(100vw - ${DIAL_MODULES.hands}px - var(--lk-sar,0px) - var(--lk-dmd))}
 :root.lk-dm :is(.lk-cv,.lk-chart .small){visibility:visible!important;opacity:1!important;transition:opacity var(--lk-calm-fade,.6s) ease}
 /* Calm's dash rule hides the chart's whole layer (calmHud.js DASH): the module keeps it (the enlarged chart's own pane is not affected) */
 html.lk-dm.lk-dm.lk-dm:is(.lk-calm-dash,.lk-puck-chart):not(.lk-dm-off):not(.v2-rg-hub):not(.lk-bino-up) .lk-chart{opacity:1!important;visibility:visible!important}

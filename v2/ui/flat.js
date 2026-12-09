@@ -339,7 +339,7 @@ div.lk-flat .pro .pair button{min-width:44px}
 div.lk-flat .sl{flex:1;position:relative;height:44px;min-width:100px;touch-action:none;cursor:pointer}
 div.lk-flat .sl .tr{position:absolute;left:15px;right:15px;top:21px;height:2px;border-radius:1px;background:rgb(var(--lk-cream) / .35)}
 div.lk-flat .sl .kb{position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:rgb(var(--lk-cream) / .95);box-shadow:0 1px 4px rgb(0 0 0 / .4)}
-html.lk-flat #hands,html.lk-flat .lk-tackb,html.lk-flat .lk-nav{display:none!important}
+html.lk-flat .lk-tackb,html.lk-flat .lk-nav{display:none!important}
 html.lk-flat .lk-chart .small{left:var(--fl-cd-x)!important;top:var(--fl-cd-y)!important;right:auto!important;bottom:auto!important;transform:scale(var(--fl-cd-s))!important;transform-origin:0 0!important;
   opacity:1!important;pointer-events:none!important;transition:none!important}
 html.lk-flat .lk-chart .small *{pointer-events:none!important}

@@ -59,7 +59,7 @@ const CAM_ROW = { auto: [AUTO_ICON, 'Auto'], cinematic: [VIEW_ICONS.cinematic, '
 const shownChoice = (c) => (CAM_ROW[c] ? c : 'auto');
 const HANDOVER = { fadeS: 0.6, easeS: 1.0, easeSameS: 0.35 };   // v1's handover.js
 const eased = (f) => f * f * (3 - 2 * f);
-const CSS = `html.v2-cruise .lk-hint,html.v2-cruise .lk-view:not(.cruisecam),html.v2-cruise .lk-cv,html.v2-cruise .lk-chart .small,html.v2-cruise #hands .btn{display:none!important}
+const CSS = `html.v2-cruise .lk-hint,html.v2-cruise .lk-view:not(.cruisecam),html.v2-cruise .lk-cv,html.v2-cruise .lk-chart .small{display:none!important}
 html:not(.v2-cruise) .lk-view.cruisecam{display:none!important}
 @keyframes lk-ho-in{from{opacity:0}to{opacity:1}}
 .lk-handover .lk-hint,.lk-handover .lk-cv,.lk-handover .lk-view:not(.cruisecam){animation:lk-ho-in .6s var(--lk-ease) both}

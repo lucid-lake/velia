@@ -8,7 +8,7 @@ import { spectatorBoats } from '../../regatta/spectators.js';
 // South Lake's power traffic (phase C; living/powerBoats.js, living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski
 // off Ski Run on the busy lake's rules, made only for a start in their region (the region's level loaded: a bay start makes nothing);
 // one pipeline, an instanced draw per kind and LOD; their wakes in the paddle-wheeler's vessels' map (their own when she has none);
-// the nearest one's engine heard (src/core/features.js powerBoats: 3 boats on a desktop or a tablet at L0-L1, 2 at L2-L3, 1 on a phone)
+// the nearest one's engine heard (src/core/features.js powerBoats: 3 boats on a desktop or a tablet at L0-L1, 2 at L2-L3, none on a phone)
 // the start's region's rows (the bay's level: Emerald Bay's own; a region with a level of its own: its rows)
 const regionOfLevel = (k) => (k === 'bay' || k === 'tahoe-west' ? 'emerald-bay' : k);   // the mouth's level sees the bay's day boats (and its place races' spectators)
 export const powerRows = (c) => trafficOf(CURRENT_WATERS).filter((r) => r.region === regionOfLevel(c.levelKey) && (r.kind === 'power' || r.kind === 'jetski'));

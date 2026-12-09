@@ -21,15 +21,15 @@ const make = (dev, gpu, ctx = {}, search = '') => {
 // the levels each device boots at (engine/quality.js guessLevel): a Mac L0, an integrated laptop L1, an iPad L1, an iPhone L1, a mid Android L2
 const LEVEL = { ipadTrackpad: 1, touchLaptop: 1, smallDesktop: 0, iphoneTurned: 1, androidSideways: 2, desktop: 0 };
 const WANT = {
-  //                terrainSet townsTier birdsTier kayaksTier fireworksTier cockpitModel cockpitMaterials flatControls touchHands glassBoat (2026-11-18: a tablet as a desktop, by the GPU level; never a phone)
-  ipadTrackpad:    ['phone',   'full',   'high',   'full',    'desktop',    'full',      'full',          'off',       'on', 'full'],   // L1: a tablet by its level, like a desktop (2026-11-18)
-  touchLaptop:     ['full',    'full',   'high',   'full',    'desktop',    'full',      'full',          'off',       'off', 'full', 'full', 'full'],
-  smallDesktop:    ['full',    'full',   'high',   'full',    'desktop',    'full',      'full',          'off',       'off', 'full', 'full', 'full'],
-  iphoneTurned:    ['phone',   'lite',   'low',    'lite',    'phone',      'phone',     'lite',          'on',        'on', 'off', 'none', 'none'],
-  androidSideways: ['phone',   'lite',   'low',    'lite',    'phone',      'phone',     'lite',          'on',        'on', 'off', 'none', 'none'],
-  desktop:         ['full',    'full',   'high',   'full',    'desktop',    'full',      'full',          'off',       'off', 'full', 'full', 'full'],
+  //                terrainSet townsTier birdsTier kayaksTier fireworksTier cockpitModel cockpitMaterials flatControls glassBoat (2026-11-18: a tablet as a desktop, by the GPU level; never a phone)
+  ipadTrackpad:    ['phone', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full'],   // L1: a tablet by its level, like a desktop (2026-11-18)
+  touchLaptop:     ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
+  smallDesktop:    ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
+  iphoneTurned:    ['phone', 'lite', 'low', 'off', 'phone', 'phone', 'lite', 'on', 'off', 'none', 'none'],
+  androidSideways: ['phone', 'lite', 'low', 'off', 'phone', 'phone', 'lite', 'on', 'off', 'none', 'none'],
+  desktop:         ['full', 'full', 'high', 'full', 'desktop', 'full', 'full', 'off', 'full', 'full', 'full'],
 };
-const NAMES = ['terrainSet', 'townsTier', 'birdsTier', 'kayaksTier', 'fireworksTier', 'cockpitModel', 'cockpitMaterials', 'flatControls', 'touchHands', 'glassBoat'];
+const NAMES = ['terrainSet', 'townsTier', 'birdsTier', 'kayaksTier', 'fireworksTier', 'cockpitModel', 'cockpitMaterials', 'flatControls', 'glassBoat'];
 
 test('the six devices: every feature\'s tier', () => {
   for (const [dev, want] of Object.entries(WANT)) {
@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'touchHands', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
+const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'cockpitModel', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'proDials', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {
@@ -85,7 +85,7 @@ test('the tablet rule: a tablet at L0 takes the full tiers and every hero featur
     assert.equal(a.feature('phoneCard').tier, 'off', `${tab} phoneCard`);
     assert.equal(a.feature('fingerTargets').tier, 'on', `${tab} fingerTargets`);
   }
-  assert.equal(make('ipadPro', 0).f.feature('touchHands').tier, 'on'); assert.equal(make('ipadPro', 0).f.feature('binoculars').tier, 'off', 'a finger-only tablet: no binoculars (input)');
+  assert.equal(make('ipadPro', 0).f.feature('binoculars').tier, 'off', 'a finger-only tablet: no binoculars (input)');
   // a phone stays the lean sail sim at every level
   for (const lvl of [0, 3]) for (const n of ['fireworks', 'storm', 'bloom', 'birds', 'tessie', 'ospreyDive', 'teaHouse', 'islandGranite']) assert.notEqual(make('iphoneTurned', lvl).f.feature(n).tier, FULL[n], `phone L${lvl} ${n}`);
 });
@@ -170,15 +170,15 @@ test('the six devices: Setup over the live scene (a phone keeps its full card an
 });
 
 // the busy lake (owner, 2026-11-18; v2/living/busyLake.js): up to 6 sailboats on a desktop or a tablet at L0-L1 (the tablet rule), 3 at L2-L3, 1 on a phone
-const WANT_BL = { ipadTrackpad: 'full', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'phone', androidSideways: 'phone', desktop: 'full' };
-test('the six devices: the busy lake (full on a desktop or tablet, lite on a weak GPU, one boat on a phone; ?traffic= overrides)', () => {
+const WANT_BL = { ipadTrackpad: 'full', touchLaptop: 'full', smallDesktop: 'full', iphoneTurned: 'off', androidSideways: 'off', desktop: 'full' };
+test('the six devices: the busy lake (full on a desktop or tablet, lite on a weak GPU, none on a phone; ?traffic= overrides)', () => {
   for (const [dev, want] of Object.entries(WANT_BL)) assert.equal(make(dev, LEVEL[dev]).f.feature('busyLake').tier, want, `${dev} busyLake`);
   assert.equal(make('desktop', 2).f.feature('busyLake').tier, 'lite', 'a desktop at L2');
   assert.equal(make('ipadTrackpad', 2).f.feature('busyLake').tier, 'lite', 'a tablet at L2');
   assert.equal(make('desktop', 0, { flags: { traffic: '0' } }).f.feature('busyLake').tier, 'off');
   assert.equal(make('iphoneTurned', 1, { flags: { traffic: '1' } }).f.feature('busyLake').tier, 'full');
   assert.equal(make('iphoneTurned', 1, { headless: true }).f.feature('busyLake').tier, 'full', 'a capture: the full lake');
-  assert.equal(make('desktop', 0, { headless: true }, '?profile=form:phone').f.feature('busyLake').tier, 'phone');
+  assert.equal(make('desktop', 0, { headless: true }, '?profile=form:phone').f.feature('busyLake').tier, 'off');
 });
 
 // the regions' kayakers (owner, 2026-11-19; v2/living/busyLake.js residentKayaks) and the stage's staged pairs: one source of kayaks
@@ -192,8 +192,8 @@ test('boatMirrors: the boats\' mirrors in the water on a desktop or a tablet at 
   assert.equal(make('iphoneTurned', 1, { headless: true }).f.feature('boatMirrors').tier, 'on', 'a capture: on');
   assert.equal(make('desktop', 0, { flags: { mirrors: 'all' } }).f.feature('boatMirrors').tier, 'all', '?mirrors=all: every boat\'s and kayak\'s (parked)');
 });
-const WANT_RK = { ipadTrackpad: ['on', 'off'], touchLaptop: ['on', 'off'], smallDesktop: ['on', 'off'], iphoneTurned: ['off', 'on'], androidSideways: ['off', 'on'], desktop: ['on', 'off'] };
-test('the six devices: the regions\' kayakers on a desktop or a tablet, the staged pairs only where they are off (a phone keeps v1\'s kayaks)', () => {
+const WANT_RK = { ipadTrackpad: ['on', 'off'], touchLaptop: ['on', 'off'], smallDesktop: ['on', 'off'], iphoneTurned: ['on', 'off'], androidSideways: ['on', 'off'], desktop: ['on', 'off'] };   // a phone has no kayaks at all (kayaksTier off)
+test('the six devices: the regions\' kayakers wherever there are kayaks (a phone has none), the staged pairs only under ?regionkayaks=0', () => {
   for (const [dev, [rk, sk]] of Object.entries(WANT_RK)) { const { f } = make(dev, LEVEL[dev]); assert.equal(f.feature('regionKayaks').tier, rk, `${dev} regionKayaks`); assert.equal(f.feature('stagedKayaks').tier, sk, `${dev} stagedKayaks`); }
   assert.equal(make('desktop', 0, { flags: { regionkayaks: '0' } }).f.feature('stagedKayaks').tier, 'on', '?regionkayaks=0: the staged pairs back');
   assert.equal(make('iphoneTurned', 1, { headless: true }).f.feature('regionKayaks').tier, 'on', 'a capture: the regions\' kayakers');
@@ -236,9 +236,30 @@ test('chartFarGround: a phone takes the small far-ground raster, a tablet the 96
   assert.equal(make('desktop', 0, { headless: true }, '?profile=form:tablet').f.feature('chartFarGround').tier, 'mid', '?profile=form:tablet');
   assert.equal(make('ipadTrackpad', 1, { headless: true }).f.feature('chartFarGround').tier, 'full', 'a capture: the full far ground');
 });
+// the phone is a demo, the iPad gets the cockpit (owner, 2026-12-08: "the phone probably should set quality as battery by default";
+// the iPad: "And also change the default quality to battery")
+const WANT_D = {
+  //                qualityDefault batteryLadder pixelRaise forestThin extraModes
+  ipadTrackpad:    ['low',  'held',    'on', 'off', 'on'],
+  touchLaptop:     ['auto', 'held',    'off', 'off', 'on'],
+  smallDesktop:    ['auto', 'held',    'off', 'off', 'on'],
+  iphoneTurned:    ['low',  'ceiling', 'off', 'on', 'off'],
+  androidSideways: ['low',  'ceiling', 'off', 'on', 'off'],
+  desktop:         ['auto', 'held',    'off', 'off', 'on'],
+};
+const NAMES_D = ['qualityDefault', 'batteryLadder', 'pixelRaise', 'forestThin', 'extraModes'];
+test('the six devices: the phone demo and the iPad (Battery by default on a phone and a tablet, a ceiling on a phone, no pixel raise on a phone)', () => {
+  for (const [dev, want] of Object.entries(WANT_D)) {
+    const { f } = make(dev, LEVEL[dev]);
+    NAMES_D.forEach((n, i) => assert.equal(f.feature(n).tier, want[i], `${dev} ${n}`));
+  }
+  // a finger-only iPad runs the desktop's cockpit: its trim rates and its help (the owner: "it should try to use the cockpit")
+  for (const tab of ['ipadPro', 'ipadOld', 'androidTablet']) for (const n of ['deskTrim', 'keyHelp']) assert.equal(make(tab, 2).f.feature(n).tier, 'on', `${tab} ${n}`);
+  for (const n of ['deskTrim', 'keyHelp']) assert.equal(make('iphoneTurned', 2).f.feature(n).tier, 'off', `phone ${n}`);
+});
 test('every policy is named in a six-device table, with its axes and a reason', () => {
   for (const [n, P] of Object.entries(POLICIES)) {
-    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'mapFull' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'brokenWater' /* v2/tests/broken-water.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'keyHelp' /* below */, `${n}: add it to a six-device table`);
+    assert.ok(n === 'lakeHalf' || n === 'photo' || n === 'mapFull' || n === 'lensSpray' || n === 'chartFarGround' || n === 'chartStreaks' /* v2/tests/wind-streaks.test.mjs */ || NAMES.includes(n) || NAMES_B.includes(n) || NAMES_P.includes(n) || n === 'phoneCard' || n === 'loadPhoneAdvice' || n === 'loadStillFireworks' || n === 'chartGlass' || n === 'setupScene' || n === 'bedBoulders' || n === 'busyLake' || n === 'boatMirrors' || n === 'waterDetail' || n === 'rockDetail' || n === 'regionKayaks' || n === 'stagedKayaks' || n === 'phoneClouds' /* v2/tests/phone-clouds.test.mjs */ || n === 'gennakerCloth' /* v2/tests/gennaker.test.mjs */ || n === 'boomDetail' /* v2/tests/boom-bag.test.mjs */ || n === 'brokenWater' /* v2/tests/broken-water.test.mjs */ || n === 'deckRopes' /* v2/tests/deck-ropes.test.mjs */ || n === 'paddleWheeler' /* v2/tests/paddle-wheeler.test.mjs */ || n === 'paddleboards' /* v2/tests/south-paddlers.test.mjs */ || n === 'crew' /* v2/tests/boat-crew.test.mjs */ || n === 'powerBoats' /* v2/tests/south-traffic.test.mjs */ || n === 'helicopters' /* v2/tests/helicopter.test.mjs */ || n === 'proDials' /* v2/tests/dials-north-star.test.mjs */ || n === 'buildingsTier' /* v2/tests/buildings.test.mjs */ || n === 'harbourDetail' /* v2/tests/harbour.test.mjs */ || n === 'audioDoor' /* v2/tests/audio-door.test.mjs */ || n === 'nearTrees' || n === 'pipelineLanes' || n === 'chartEdgePan' /* v2/tests/edge-pan.test.mjs */ || n === 'keyHelp' /* below */ || NAMES_D.includes(n), `${n}: add it to a six-device table`);
     assert.ok(P.axes && P.why && typeof P.tier === 'function', n);
   }
 });
@@ -263,15 +284,13 @@ test('a weak desktop GPU (L2) takes the lite assets; a capture never does', () =
   assert.equal(make('desktop', 2).f.feature('townsTier').tier, 'lite');
   assert.equal(make('desktop', 2).f.feature('terrainSet').tier, 'full', 'the terrain set follows the form only');
   const cap = make('iphoneTurned', 1, { headless: true }).f;
-  for (const n of ['terrainSet', 'townsTier', 'kayaksTier', 'fireworksTier', 'flatControls', 'touchHands']) assert.match(cap.feature(n).tier, /full|high|desktop|off/, `capture ${n}`);
+  for (const n of ['terrainSet', 'townsTier', 'kayaksTier', 'fireworksTier', 'flatControls']) assert.match(cap.feature(n).tier, /full|high|desktop|off/, `capture ${n}`);
 });
 
 test('the old URL flags are aliases: ?terrain, ?touch, ?portrait', () => {
   assert.equal(make('desktop', 0, { flags: { terrain: 'phone' } }).f.feature('terrainSet').tier, 'phone');
   assert.equal(make('desktop', 0, { flags: { terrain: 'phone' } }).f.feature('townsTier').tier, 'lite');
   assert.equal(make('desktop', 0, { headless: true, flags: { touch: '1' } }).f.feature('fireworksTier').tier, 'phone', 'the phone golden: ?touch=1');
-  assert.equal(make('desktop', 0, { headless: true, flags: { touch: '1' } }).f.feature('touchHands').tier, 'on');
-  assert.equal(make('iphoneTurned', 1, { flags: { touch: '0' } }).f.feature('touchHands').tier, 'off');
   assert.equal(make('iphoneTurned', 1, { flags: { portrait: '1' } }).f.feature('flatControls').tier, 'off');
   assert.equal(make('desktop', 0, { flags: { birddive: '0' } }).f.feature('ospreyDive').tier, 'off', '?birddive=0: no dive, no splash');
   assert.equal(make('desktop', 3).f.feature('ospreyDive').tier, 'off', 'off at L3');
@@ -314,15 +333,15 @@ test('the six devices: the near trees (meshes on a desktop or a tablet at L0-L1,
 });
 
 // Photo (Sail and Cruise) is off on a phone; the Action camera's spray drops
-test('keyHelp: the keys panel where a keyboard is the hand (keys or mixed, an iPad with a trackpad too); never finger-only, never in a capture', () => {
+test('keyHelp: the keys panel on a desktop or a tablet (the iPad runs the cockpit, a finger-only one too); never on a finger-only phone, never in a capture', () => {
   const W = { ipadTrackpad: 'on', touchLaptop: 'on', smallDesktop: 'on', iphoneTurned: 'off', androidSideways: 'off', desktop: 'on' };
   for (const [dev, want] of Object.entries(W)) assert.equal(make(dev, LEVEL[dev]).f.feature('keyHelp').tier, want, dev);
-  assert.equal(make('ipadPro', 0).f.feature('keyHelp').tier, 'off', 'a finger-only tablet: no panel');
+  assert.equal(make('ipadPro', 0).f.feature('keyHelp').tier, 'on', 'a finger-only tablet: the desktop\'s panel (its H tab is a tap target)');
   assert.equal(make('desktop', 0, { headless: true }).f.feature('keyHelp').tier, 'off', 'a capture keeps it off (the goldens)');
   assert.equal(make('desktop', 0, { headless: true, flags: { keyhelp: '1' } }).f.feature('keyHelp').tier, 'on', '?keyhelp=1');
   assert.equal(make('iphoneTurned', 1, { flags: { keyhelp: '1' } }).f.feature('keyHelp').tier, 'on', '?keyhelp=1 on a phone');
   assert.equal(make('desktop', 0, { flags: { keyhelp: '0' } }).f.feature('keyHelp').tier, 'off', '?keyhelp=0');
-  assert.ok(!POLICIES.keyHelp.fixed && POLICIES.keyHelp.axes === 'input', 'live, on the input axis');
+  assert.ok(!POLICIES.keyHelp.fixed && POLICIES.keyHelp.axes === 'input, form', 'live, on the input and form axes');
 });
 test('mapFull: the map Full screen button on a desktop and a tablet, off on a phone; read from the form axis', () => {
   for (const dev of ['desktop', 'smallDesktop', 'touchLaptop', 'ipadTrackpad']) assert.equal(make(dev, 0).f.feature('mapFull').tier, 'on', dev);

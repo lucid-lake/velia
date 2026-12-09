@@ -70,7 +70,7 @@ export const POWER = Object.freeze({
     cruiser: Object.freeze({ length: 8.8, beam: 2.95, accel: 0.8, decel: 1.1, yawFast: 9, yawSlow: 14, hull: Object.freeze([[2.4, 1.4], [-2.2, 1.4]]), circleKg: 2200 }),
     pontoon: Object.freeze({ length: 7.2, beam: 2.55, accel: 0.7, decel: 1.0, yawFast: 9, yawSlow: 15, bankDeg: 3, trimHumpDeg: 2, trimPlaneDeg: 1, humpKn: 9, planeKn: 16, hull: Object.freeze([[1.9, 1.3], [-1.9, 1.3]]), circleKg: 1100 }),
   }),
-  tiers: Object.freeze({ full: 3, lite: 2, phone: 1, off: 0 }),   // boats out at once (prio order; the jet ski and the near runabout first)
+  tiers: Object.freeze({ full: 3, lite: 2, off: 0 }),   // boats out at once (prio order; the jet ski and the near runabout first)
   trailDt: 0.25, trailKeep: 24,
 });
 

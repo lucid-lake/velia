@@ -31,11 +31,11 @@ test('four levels: L1 ≈ 1.2 Mpx, L2 ≈ 0.7 Mpx, L3 ≈ 0.45 Mpx with the heav
   assert.equal(levelPixels(1, 402, 874, 3), 1.2e6);
 });
 
-test('the reference phone (iPhone 16 Pro, Safari, the GPU name hidden or "apple") starts at L1 (perf(v2) phone 30 fps: MSAA 4, the full water path), upright or sideways', () => {
+test('the reference phone (iPhone 16 Pro, Safari, the GPU name hidden or "apple") starts at L2 (the phone is a demo, owner 2026-12-08: MSAA 1, the phone path), upright or sideways', () => {
   for (const [w, h] of [[402, 874], [874, 402]]) {
     for (const info of [{}, { vendor: 'apple', architecture: 'common-3' }]) {
       const g = guessLevel(readSignals({ adapterInfo: info, ua: UA.iphone, touch: 5, screen: { w, h, dpr: 3 } }));
-      assert.equal(g.level, 1, `${w}×${h} ${JSON.stringify(info)}: ${g.why}`);
+      assert.equal(g.level, 2, `${w}×${h} ${JSON.stringify(info)}: ${g.why}`);
     }
   }
 });
@@ -52,20 +52,20 @@ test('?quality= pins: 0|1|2|3 and v1\'s words; anything else is no pin', () => {
   for (const q of [null, '', '4', '-1', '1.5', 'x']) assert.equal(pinnedLevel(q), null, String(q));
 });
 
-test('the first guess: a desktop L0, an iPhone L1, a flagship Android L1 (30 fps), an older one L3, a small-memory phone one lower', () => {
+test('the first guess: a desktop L0, an iPhone L2, a flagship Android L2 (the phone demo), an older one L3, a small-memory phone one lower', () => {
   const mac = readSignals({ adapterInfo: { vendor: 'apple', architecture: 'metal-3' }, ua: UA.mac, screen: { w: 1512, h: 945, dpr: 2 } });
   assert.equal(guessLevel(mac).level, 0);
   const iphone = readSignals({ adapterInfo: { vendor: '', architecture: '' }, ua: UA.iphone, touch: 5, screen: { w: 390, h: 844, dpr: 3 } });
   assert.ok(iphone.phone && iphone.apple);
-  const g = guessLevel(iphone); assert.equal(g.level, 1); assert.match(g.why, /phone, Apple GPU.*390×844 @3/);
+  const g = guessLevel(iphone); assert.equal(g.level, 2); assert.match(g.why, /phone, Apple GPU.*390×844 @3/);
   const pixel = readSignals({ adapterInfo: { vendor: 'qualcomm', architecture: 'adreno-7xx' }, ua: UA.pixel, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 }, deviceMemory: 8 });
-  assert.equal(guessLevel(pixel).level, 1);
+  assert.equal(guessLevel(pixel).level, 2);
   const old = readSignals({ adapterInfo: { vendor: 'qualcomm', architecture: 'adreno-6xx' }, ua: UA.pixel, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 } });
   assert.equal(guessLevel(old).level, 3);
   const mali = readSignals({ adapterInfo: { vendor: 'arm', architecture: 'valhall' }, ua: UA.pixel, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 } });
   assert.equal(guessLevel(mali).level, 3);
   const small = readSignals({ adapterInfo: { vendor: 'qualcomm', architecture: 'adreno-7xx' }, ua: UA.pixel, touch: 5, screen: { w: 412, h: 915, dpr: 2.625 }, deviceMemory: 4 });
-  const gs = guessLevel(small); assert.equal(gs.level, 2); assert.match(gs.why, /4 GB/);
+  const gs = guessLevel(small); assert.equal(gs.level, 3); assert.match(gs.why, /4 GB/);
   assert.equal(guessLevel(readSignals({ ua: UA.ipad, touch: 5, screen: { w: 820, h: 1180, dpr: 2 } })).level, 1);
   assert.equal(guessLevel(readSignals({ adapterInfo: { vendor: 'intel' }, ua: UA.mac })).level, 1);
   assert.equal(guessLevel(readSignals({ adapterInfo: { vendor: 'google', architecture: 'swiftshader' }, ua: UA.mac, fallback: true })).level, 3);

@@ -201,6 +201,24 @@ try {
     await t.ctx.close();
   }
 
+  // ---------------- the phone card: a demo of the game (Sail alone, one line inviting the computer) ----------------
+  {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA });
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));   // a person's page: the home card stays up
+    const t = await open({ W: 844, H: 390, insets: SIDE, ctx, query: 'mode=sail&seed=1&hour=18.75&attract=0&birth=fannette', ready: () => window.__veliaLoading?.state === 'home' && document.querySelector('#lk-load .lk-pdemo') && document.getElementById('lk-load').dataset.build !== 'wait' });
+    await wait(1500);
+    const r = await t.page.evaluate(() => { const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+      const box = (e) => { const q = e.getBoundingClientRect(); return { x: q.left, y: q.top, w: q.width, h: q.height }; };
+      const picks = [...document.querySelectorAll('#lk-load .lk-card .lk-pick')].filter(vis).map((e) => e.dataset.mode), d = document.querySelector('#lk-load .lk-pdemo'), sail = document.querySelector('#lk-load .lk-pick[data-mode=sail]');
+      const c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), chart = document.querySelector('#lk-load .lk-livechart, #lk-load .lk-bp');
+      return { picks, text: d?.textContent, shown: vis(d), demo: d && box(d), sail: sail && box(sail), chart: chart && box(chart), inCard: d && d.getBoundingClientRect().right <= c.right && d.getBoundingClientRect().left >= c.left, size: d && parseFloat(getComputedStyle(d).fontSize) }; });
+    check(r.picks.join(',') === 'sail', `phone 844x390: the card offers Sail alone (${r.picks.join(', ')})`);
+    check(r.shown && r.text === 'A demo. The full game is on a computer.' && r.inCard && r.size >= 15 && overlaps({ d: { kind: 'rect', ...r.demo }, s: { kind: 'rect', ...r.sail }, c: { kind: 'rect', ...r.chart } }).every((p) => !p.includes('d')), `phone 844x390: one quiet line invites the computer, inside the card, clear of Sail and the chart (${JSON.stringify({ text: r.text, demo: r.demo, sail: r.sail, size: r.size })})`);
+    await shot(t.page, 'phone-card-demo');
+    check(t.errors.length === 0, `phone card: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
+    await t.ctx.close();
+  }
+
   // ---------------- live: the bars come and go (a resize between the tiers) ----------------
   {
     const t = await open({ W: 844, H: 390, insets: SIDE });

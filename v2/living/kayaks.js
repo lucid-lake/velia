@@ -43,7 +43,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
   const U = sup ? createSupSystem({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: sup.tier, kayakRender: R }) : null;   // their paddlers: the kayakers' figure on R's skin pipeline
   let B = null, water = null, clock = null, windField = null, ui = null, startPose = null, evening = () => false, storm = () => false, firstPair = () => true;
   let fleet = null, lake = null, shoreP = null, assetP = null, started = false, making = false, sound = null, residents = null, launch = null, tessieSim = () => null;   // residents: (hour) → the regions' kayak rows (attach)
-  const phone = feature('kayaksTier').tier === 'lite';   // src/core/features.js: a phone, a tablet or L2–L3 (never a capture)
+  const phone = feature('kayaksTier').tier === 'lite';   // src/core/features.js: L2–L3, a tablet by its level (a phone has no kayaks; never a capture)
   const t = { shoreMs: null, assetMs: null, fleetMs: null, laidMs: null, planMs: null };
   const t0 = performance.now();
   let hold = null;

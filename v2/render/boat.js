@@ -807,7 +807,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // the meshes (CPU, once)
   const t0 = performance.now();
   const hull = buildHull(dims, { foils: false }), parts = carbonSpars(buildRigParts(dims)), foils = buildFoils(dims);   // the race look: carbon mast, boom and spreaders (v1's shapes, recoloured)
-  const ropeMesh = ropes === 'full' || ropes === 'lite' ? deckRopesMesh({ tier: ropes }) : null;
+  const ropeMesh = ropes === 'full' ? deckRopesMesh() : null;
   const solids = [
     { name: 'hull', slot: SLOT.hull, mesh: hull },
     { name: 'keel', slot: SLOT.keel, mesh: foils.keel },
@@ -821,10 +821,10 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     { name: 'bag-rival-shut', slot: SLOT.boom, mesh: bagMesh(0, { colour: bagColour }), rival: true, shut: true },   // a boat at anchor (pose.bare): her main stowed
     // Halcyon's loose ropes (boat/deckRopes.js): the HULL frame on the keel's record (Mroot, no tint, no dissolve); drawn inside the
     // models' detail distance only (ropeState.near); the mainsheet's tail off the traveller car refilled as the car slides
-    ...(ropes === 'full' || ropes === 'lite' ? [
+    ...(ropeMesh ? [
       { name: 'ropes', slot: SLOT.keel, mesh: ropeMesh, player: true, ropes: true },
       { name: 'rope-contact', slot: SLOT.keel, mesh: ropeMesh.contact, player: true, ropes: true, contact: true },   // drawn multiplied over the deck after v1's models (not with the solids)
-      { name: 'ropes-live', slot: SLOT.keel, mesh: mainTailLive(0, ropes), player: true, ropes: true },
+      { name: 'ropes-live', slot: SLOT.keel, mesh: mainTailLive(0), player: true, ropes: true },
     ] : []),
   ].map((s) => ({ ...s, pos: upload(`boat-${s.name}-pos`, s.mesh.position, VB), nrm: upload(`boat-${s.name}-nrm`, s.mesh.normal, VB), col: upload(`boat-${s.name}-col`, s.mesh.color, VB), mr: upload(`boat-${s.name}-mr`, s.mesh.mr, VB),
     idx: upload(`boat-${s.name}-idx`, s.mesh.index, IB), fmt: s.mesh.index instanceof Uint32Array ? 'uint32' : 'uint16', count: s.mesh.index.length }));

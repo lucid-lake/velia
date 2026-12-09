@@ -261,13 +261,13 @@ test('they give way to the paddle-wheeler (her right of way) and to each other; 
   const R = traffic(); R.post(null, 0.1, 0, { hour: 13, race: true }); assert.equal(R.live.length, 0, 'a race: none');
 });
 
-test('deterministic by ?hour and ?seed; the tiers: 3 boats full, 2 lite (the jet ski and the runabout past Ski Run), 1 on a phone', () => {
+test('deterministic by ?hour and ?seed; the tiers: 3 boats full, 2 lite (the jet ski and the runabout past Ski Run), none off', () => {
   const run = (o) => { const T = traffic(o); for (let i = 0; i < 400; i++) T.post(null, 0.05, i * 0.05, { hour: 13 }); return T.boats.map((b) => [b.id, +b.x.toFixed(5), +b.z.toFixed(5), +b.v.toFixed(5)]); };
   assert.deepEqual(run({}), run({}));
   assert.notDeepEqual(run({}), run({ seed: 2 }));
   assert.notDeepEqual(run({}), run({ hour: 11 }));
   const live = (tier) => { const T = traffic({ tier }); T.post(null, 0.05, 0, { hour: 13 }); return T.live.map((b) => b.id).sort(); };
-  assert.equal(live('full').length, 3); assert.deepEqual(live('lite'), ['jetski', 'runabout-b']); assert.deepEqual(live('phone'), ['jetski']); assert.equal(live('off').length, 0);
+  assert.equal(live('full').length, 3); assert.deepEqual(live('lite'), ['jetski', 'runabout-b']); assert.equal(live('off').length, 0);
 });
 
 test('Tessie: power and jetski are targets; a runabout is knocked down (heeled hard, righted, on her way); the jet ski\'s rider is splashed only (he ducks, never in the water)', () => {
@@ -362,9 +362,9 @@ test('loaded on selection: the runabouts and the jet ski only for a South Lake s
   assert.equal(pad.on(ctx('bay')), true, 'a paddle-wheeler on a bay start too (Zephyr Cove\'s, on her Emerald Bay run)');
   assert.equal(pad.on(ctx('tahoe-city')), true, 'the north shore: Tahoe City\'s own paddle-wheeler');
   for (const k of ['sand-harbor', 'incline-village']) assert.equal(pad.on(ctx(k)), false, `${k}: none comes within her draw distance`);
-  for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'phone'], ['androidSideways', 2, 'phone']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
+  for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'off'], ['androidSideways', 2, 'off']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
   assert.equal(tierOf('iphoneTurned', 1, {}, true), 'full', 'a capture: full');
-  assert.equal(tierOf('desktop', 0, { power: '0' }), 'off'); assert.equal(tierOf('desktop', 0, { power: 'phone' }), 'phone');
+  assert.equal(tierOf('desktop', 0, { power: '0' }), 'off'); assert.equal(tierOf('desktop', 0, { power: 'lite' }), 'lite');
   assert.ok(POLICIES.powerBoats.why.length > 20);
 });
 

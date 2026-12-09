@@ -168,12 +168,12 @@ test('the charter: a cruiser out of Ski Run Marina at first light, trolling the 
   assert.ok(b.v / KN >= 1.8 && b.v / KN <= 3.2 && b.plane < 0.05, `trolling at ${(b.v / KN).toFixed(1)} kn`);
 });
 
-test('a busy dusk and a quiet night: at 19:00 each start\'s craft (under way and at anchor) are at least noon\'s; the default hour has the dusk boats out; none at 23:00; a phone gets fewer (no day boats at anchor, the tier\'s one craft)', () => {
+test('a busy dusk and a quiet night: at 19:00 each start\'s craft (under way and at anchor) are at least noon\'s; the default hour has the dusk boats out; none at 23:00; a phone gets none (the tier off)', () => {
   for (const region of ['south-lake', 'zephyr-cove', 'tahoe-city', 'sand-harbor', 'emerald-bay']) {
     const rows = regionRows(region), n = (h, o = {}) => createPowerTraffic({ rows, cast: CAST, hour: h, depthAt: () => 20, ...o }).live.length;
     assert.ok(n(19) >= n(12), `${region}: ${n(19)} at 19:00, ${n(12)} at noon`);
     assert.equal(n(23), 0, `${region}: none out at night`);
-    assert.ok(n(18.75, { tier: 'phone', anchored: false }) <= 1, `${region}: a phone`);
+    assert.equal(n(18.75, { tier: 'off', anchored: false }), 0, `${region}: a phone's tier and no boats at anchor`);
   }
   const at = (region, h) => createPowerTraffic({ rows: regionRows(region), cast: CAST, hour: h, depthAt: () => 20 }).live;
   assert.ok(at('sand-harbor', 12).filter((b) => b.phase === 'anchored').length >= 4, 'Sand Harbor at noon: the coves fill with anchored boats');

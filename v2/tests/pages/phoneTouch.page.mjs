@@ -66,7 +66,7 @@ try {
     const base = await page.evaluate(() => {
       const c = document.getElementById('c'), cs = getComputedStyle(c), de = document.documentElement;
       return { meta: document.querySelector('meta[name=viewport]')?.content ?? '', ta: cs.touchAction, sw: de.scrollWidth, sh: de.scrollHeight, iw: innerWidth, ih: innerHeight,
-        cockpit: de.classList.contains('lk-cockpit'), flat: !!window.__velia.m4.ui.flat?.on, hands: (() => { const h = document.getElementById('hands'); return !!h && getComputedStyle(h).display !== 'none'; })() };
+        cockpit: de.classList.contains('lk-cockpit'), flat: !!window.__velia.m4.ui.flat?.on };
     });
     check(/width=device-width/.test(base.meta) && /initial-scale=1/.test(base.meta) && /maximum-scale=1/.test(base.meta) && base.ta === 'none', `${name}: viewport meta and canvas touch-action none (${base.ta})`);
     check(base.sw <= base.iw && base.sh <= base.ih, `${name}: no overflow (${base.sw}×${base.sh} in ${base.iw}×${base.ih})`);
@@ -85,7 +85,7 @@ try {
     // fingers land at their screen points (__veliaTurn.toScreen)
     const upright = H > W, turned = await page.evaluate(() => !!window.__veliaTurn?.rotated());
     check(turned === upright, `${name}: the page is ${upright ? '' : 'not '}turned (${turned})`);
-    check(base.flat && !base.cockpit && !base.hands, `${name}: the flat controls, no cockpit, no helm strip (${JSON.stringify({ flat: base.flat, cockpit: base.cockpit, hands: base.hands })})`);
+    check(base.flat && !base.cockpit, `${name}: the flat controls, no cockpit (${JSON.stringify({ flat: base.flat, cockpit: base.cockpit })})`);
     if (base.flat) {
       const L = await page.evaluate(() => window.__velia.m4.ui.flat.layout);
       const P = (p, a, r) => [p.x + p.side * r * Math.cos(a * Math.PI / 180), p.y - r * Math.sin(a * Math.PI / 180)];

@@ -76,7 +76,7 @@ test('no removed key on any tab, and no key twice on one tab', () => {
 });
 
 test('the rendered page: no markup inside an attribute, no glossary braces in the text, underlines only on the PRO trims\' words', () => {
-  for (const o of [{ tessie: true }, { hand: 'touch' }, { hand: 'touch', layout: 'flat' }]) {
+  for (const o of [{ tessie: true }, { hand: 'touch' }, { bino: false }]) {
     const h = expand(keysPageHtml(o));
     for (const [, v] of h.matchAll(/="([^"]*)"/g)) assert.doesNotMatch(v, /[<>]/, `an attribute holds markup: ${v}`);
     assert.doesNotMatch(text(h), /[{}|]/, 'glossary markup left in the text');
@@ -99,18 +99,23 @@ test('the PRO trims always show, under one PRO heading; no PRO tag; the notes wo
   for (const id of ['furl', 'steer', 'main', 'view', 'throttle', 'anchor', 'bino']) assert.doesNotMatch(line(id), /class="kg"/, `${id}: an obvious row has no line`);
 });
 
-test('a finger: the picture alone, no caps; a phone its five flat controls and the double-tap; one pull-in direction', () => {
-  const ipad = keysPageHtml({ hand: 'touch', layout: 'cockpit' }), phone = keysPageHtml({ hand: 'touch', layout: 'flat' });
-  for (const h of [ipad, phone]) { assert.doesNotMatch(h, /class="caps|class="cap/); assert.doesNotMatch(h, /role="tab"/); assert.match(text(h), new RegExp(KEY_MARK.touch.slice(0, 20))); }
-  assert.equal((ipad.match(/class="kdot/g) ?? []).length, 6, 'the iPad: no binoculars dot (a finger has none)'); assert.match(text(ipad), /Slide it\./);
+test('a phone: its flat controls\' picture alone, no caps, its five controls and the double-tap; a tablet the desktop\'s page; one pull-in direction', () => {
+  const phone = keysPageHtml({ hand: 'touch' });
+  assert.doesNotMatch(phone, /class="caps|class="cap/); assert.doesNotMatch(phone, /role="tab"/); assert.match(text(phone), new RegExp(KEY_MARK.touch.slice(0, 20)));
   assert.equal((keysPageHtml({}).match(/class="kdot/g) ?? []).length, 7, 'a keyboard: seven');
+  assert.equal((keysPageHtml({ bino: false }).match(/class="kdot/g) ?? []).length, 6, 'a finger-only tablet: the desktop\'s page, no binoculars dot (it has none)');
   assert.equal((phone.match(/class="kdot/g) ?? []).length, 5);
-  assert.match(text(phone), /Drag down to pull in/); assert.match(text(ipad), /Drag down to pull in/);
-  for (const h of [ipad, phone, keysPageHtml({})]) assert.doesNotMatch(text(h), /drag up to pull in/i, 'one drag direction');
+  assert.match(text(phone), /Drag down to pull in/);
+  for (const h of [phone, keysPageHtml({})]) assert.doesNotMatch(text(h), /drag up to pull in/i, 'one drag direction');
   for (const c of KEY_FLAT) { assert.match(phone, new RegExp(`data-callout="${c.id}"`)); assert.doesNotMatch(c.touch, /wheel|winch|lever/i, `${c.id}: the phone's own controls`); }
+  for (const c of KEY_SCREEN) assert.equal(c.touch, undefined, `${c.id}: no finger line for the cockpit (a tablet reads the desktop's)`);
   const desk = keysPageHtml({});
   assert.match(text(desk), new RegExp(KEY_MARK.mouse.slice(0, 20))); assert.match(desk, /class="caps"><span class="cap[^"]*" data-k="Space"/, 'a keyboard sees the round key\'s cap');
   assert.match(desk, /loading="lazy"/, 'the stills wait until On screen opens');
+  // a finger on a tablet reads the desktop's page with a finger's words: tap, a fingertip, the double-tap; a desk never does
+  const tab = text(keysPageHtml({ bino: false, finger: true }));
+  assert.match(tab, /Refloat\. Tap it\./); assert.match(tab, new RegExp(KEY_MARK.touch.slice(0, 20))); assert.doesNotMatch(tab, /click/i, 'no click on a finger\'s tablet');
+  assert.match(text(desk), /Refloat\. Click it\./); assert.doesNotMatch(text(desk), /Tap it/);
 });
 
 test('Tessie\'s Book line names her Book\'s tabs', () => {

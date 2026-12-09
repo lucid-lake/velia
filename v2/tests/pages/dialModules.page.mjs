@@ -17,7 +17,7 @@
 //     depth; the shore arcs within 240 m in a narrow bay; PRO adds the bezel (COG and the mark's bearing as chevrons, DPT on its foot) and the mark's laylines
 //   the show rules: Calm's idle dims them (still drawn, both), Clear hides them, a played thing (the played seam) hides them,
 //     Cruise hides them and Sail brings them back; Regatta shows them; the helm view keeps their size
-//   a tablet (no cockpit): the dials stacked top-left (its skipper line is wider), clear of the sheet buttons (ui/touch.js)
+//   a tablet (the desktop's cockpit): the dials stacked top-left (its skipper line is wider), the cockpit up, no helm strip or sheet buttons
 //   a phone 844 x 390: the compact dials under the top bar's corners, clear of the flat controls, the Coach's words and rows hidden;
 //     a real tap enlarges it with the words and the point of sail, and steps "⋯" out; a second tap brings it back
 // Run by `npm run test:pages:v2 -- dialModules`, or node v2/tests/pages/dialModules.page.mjs --base http://127.0.0.1:<port>
@@ -51,7 +51,7 @@ async function open(q, { w = 1280, h = 720, profile = 'new', ctxOpts = {}, ready
 // the boxes on screen (drawn: a size, visible, opacity > 0); the modules' opacity; the html classes
 const boxes = (page) => page.evaluate(() => {
   const sel = { wind: '.lk-cv', chart: '.lk-chart .small', skipper: '.lk-hint .row.in', bar: '.nb .isl', nav: '.lk-nav', perf: '#lk-stats', keys: '#lk-help', thr: '.lk-thr', fold: '.lk-ftab',
-    more: '.lk-flat .b.more', sideL: '.lk-flat .side.l', sideR: '.lk-flat .side.r', rc: '.lk-flat .b.rc:not(.off)', sheet: '#hands .sheet', strip: '#hands .helm' };
+    more: '.lk-flat .b.more', sideL: '.lk-flat .side.l', sideR: '.lk-flat .side.r', rc: '.lk-flat .b.rc:not(.off)' };
   const out = {};
   const seen = (e) => { for (let p = e; p && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity === 0) return false; } return true; };
   for (const [k, s] of Object.entries(sel)) [...document.querySelectorAll(s)].forEach((e, i) => {
@@ -324,12 +324,13 @@ try {
     await ctx.close();
   }
 
-  // ---------------- a tablet (no cockpit: the finger's hands) ----------------
+  // ---------------- a tablet (the desktop's cockpit) ----------------
   {
     const { ctx, page, errors } = await open(`${Q}&hud=full`, { w: 1180, h: 820, ctxOpts: { isMobile: true, hasTouch: true, userAgent: IPAD } });
     const B = await boxes(page);
-    noHits(B, ['bar', 'skipper', 'sheet', 'strip', 'keys', 'nav'], 'tablet 1180×820');
-    check(!!B.chart && !!B.wind, `tablet: both modules (${fmt(B.chart)}, ${fmt(B.wind)}; sheet ${fmt(B.sheet)})`);
+    noHits(B, ['bar', 'skipper', 'keys', 'nav'], 'tablet 1180×820');
+    check(!!B.chart && !!B.wind, `tablet: both modules (${fmt(B.chart)}, ${fmt(B.wind)})`);
+    check(await page.evaluate(() => document.documentElement.classList.contains('lk-cockpit') && window.__velia.m4.ui.station.form === 'cockpit' && !document.getElementById('hands')), 'tablet: the desktop\'s cockpit, no helm strip or sheet buttons');
     check(B.chart && B.wind && Math.abs(B.chart.x - B.wind.x) <= 1 && B.chart.y + B.chart.h + 4 <= B.wind.y && B.chart.y >= B.bar.y + B.bar.h + 4 && B.wind.y + B.wind.h <= 0.6 * 820 && B.chart.x + B.chart.w <= 590, `tablet: the dials stacked top-left in the sky under the bar`);
     check(!errors.length, `tablet: no page errors (${errors.join(' | ').slice(0, 200) || 'none'})`);
     await ctx.close();

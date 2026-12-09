@@ -78,6 +78,7 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
   const fns = new Set();
   return {
     get: (k) => v[k],
+    chosen: (k) => chosen.has(k),   // the player set this key (a default reaches only the keys not chosen)
     all: () => ({ ...v }),
     set(k, value) {
       if (k === 'hud' && value === 'off') value = 'clear';

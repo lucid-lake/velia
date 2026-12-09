@@ -11,6 +11,7 @@ import { WATERS, WATERS_SOON } from '../../src/sim/waters/index.js';
 import { VESSELS, VESSELS_SOON } from '../../src/sim/vessels/index.js';
 import { removeRows } from '../ui/setup.js';
 import { RETIRED_KEYS, v2Settings } from '../ui/retiredSettings.js';
+import { feature } from '../../src/core/features.js';
 import { createNavColumn } from '../../src/ui/navColumn.js';
 import { createPassage } from '../../src/ui/passage.js';
 import { createServices } from '../../src/sim/core/services.js';
@@ -75,6 +76,11 @@ test('the store as v2 reads it: a retired key reads as v2\'s value whatever is s
   const b = v2Settings(createSettings({ storage: memStore({ 'lakeshore.settings.v1': JSON.stringify({ _v: 2, quality: 'balanced' }) }) }));
   assert.equal(b.get('quality'), 'auto');
   for (const q of ['auto', 'high', 'low']) assert.equal(v2Settings(createSettings({ storage: memStore({ 'lakeshore.settings.v1': JSON.stringify({ _v: 2, quality: q }) }) })).get('quality'), q);
+  // none saved: the device's default (src/core/features.js qualityDefault: Battery on a phone or a tablet, owner 2026-12-08); this node page is a desktop
+  const fresh = createSettings({ storage: memStore({}) });
+  assert.equal(fresh.chosen('quality'), false); assert.equal(v2Settings(fresh).get('quality'), feature('qualityDefault').tier);
+  assert.equal(feature('qualityDefault').tier, 'auto', 'a desktop page: Auto');
+  fresh.set('quality', 'high'); assert.equal(fresh.chosen('quality'), true); assert.equal(v2Settings(fresh).get('quality'), 'high', 'a saved choice wins');
 });
 
 // the column's show rule, on the services ui/sail.js gives it (no boat needed for on/off: a still boat state)

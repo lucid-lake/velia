@@ -202,13 +202,13 @@ test('her nav lights at night (masthead, sidelights by sector, stern), none by d
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false, search = '') => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search } }, gpu), doc: null }).configure({ headless, flags }).feature('paddleWheeler').tier;
 
-test('on in play (her route): full on a desktop or a tablet at L0-L1, lite at L2-L3 and on a phone; a capture full; ?paddle=0 off', () => {
-  for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 1, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'lite'], ['androidSideways', 2, 'lite']]) {
+test('on in play (her route): full on a desktop or a tablet at L0-L1, lite at L2-L3, none on a phone (placed for review: lite); a capture full; ?paddle=0 off', () => {
+  for (const [dev, g, want, placed] of [['desktop', 0, 'full'], ['desktop', 1, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'off', 'lite'], ['androidSideways', 2, 'off', 'lite']]) {
     assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
-    assert.equal(tierOf(dev, g, { paddle: '11800,-875,95' }), want, `${dev} L${g} placed`);
+    assert.equal(tierOf(dev, g, { paddle: '11800,-875,95' }), placed ?? want, `${dev} L${g} placed`);
   }
   assert.equal(tierOf('iphoneTurned', 1, {}, true), 'full', 'a capture: the same frame on every machine');
-  assert.equal(tierOf('desktop', 0, {}, true, '?profile=form:phone,gpu:2'), 'lite', 'a forced phone capture: lite');
+  assert.equal(tierOf('desktop', 0, {}, true, '?profile=form:phone,gpu:2'), 'off', 'a forced phone capture: none');
   assert.equal(tierOf('desktop', 0, { paddle: '0' }), 'off');
   assert.ok(POLICIES.paddleWheeler.why.length > 20);
 });

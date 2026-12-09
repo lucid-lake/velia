@@ -20,7 +20,7 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
   if (!rows.some((r) => r.kind === 'power' || r.kind === 'jetski')) return null;
   const R = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', kayakRender: kayaks?.render ?? null });   // kayaks: the kayaks' plug-in (its figure for the skippers near)
   const VW = ownWake && tier === 'full' ? createVesselWake({ device, reg, wake, name: 'power-wake' }) : null;
-  const SP = tier !== 'phone' ? createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, label: 'craft-spray', max: 400, colour: [0.9, 0.93, 0.95], rough: 0.3 }) : null;
+  const SP = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, label: 'craft-spray', max: 400, colour: [0.9, 0.93, 0.95], rough: 0.3 });
   const EMPTY = { splash: [], tips: null };
   let rnd = mulberry32(1), lastFocal = 1000;
   let T = null, sound = null, simT = 0, active = true, specOn = false, lastEye = [0, 0, 0];
@@ -35,7 +35,7 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     post(S, dt, t, o) {
       if (!T) return;
       simT += dt; T.post(S, dt, t, o);
-      if (SP && dt > 0) { for (const b of T.boats) if (b.live && b.kind === 'jetski') roosterTail(b, dt, rnd, SP.sim.spawn); SP.step(dt, EMPTY); }   // the rooster tail, then the droplets fly
+      if (dt > 0) { for (const b of T.boats) if (b.live && b.kind === 'jetski') roosterTail(b, dt, rnd, SP.sim.spawn); SP.step(dt, EMPTY); }   // the rooster tail, then the droplets fly
     },
     // the wakes of the boats near the eye: the nearest is the map's focus (render/vesselWake.js), the others inside its box ride along
     wakeEmitters(eye) {
@@ -48,7 +48,7 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     // spectators: in a place race, the boats anchored outside its course (v2/regatta/spectators.js): drawn, never stepped
     fill(eye, { heightAt, race = false, wakeBusy = false, focal = lastFocal, spectators = null } = {}) {
       lastEye = eye; active = !race && self.on; lastFocal = focal; specOn = race && self.on && !!spectators?.length;
-      SP?.fill(active ? focal : 0);
+      SP.fill(active ? focal : 0);
       if (specOn) { R.update(spectators, { eye, heightAt, focal }); if (VW && !wakeBusy) VW.update(null, null); return; }
       if (!T || !active) { R.update([]); if (VW) { if (wakeBusy) VW.pause(); else VW.update(null, null); } return; }
       const live = T.live;
@@ -57,11 +57,11 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
       sound?.update(live, eye);
     },
     runWater(pass, c) { if (active) VW?.run(pass, c); },
-    draw(pass, c) { if (specOn) R.draw(pass, c); else if (T && active) { R.draw(pass, c); SP?.draw(pass, c); } },
+    draw(pass, c) { if (specOn) R.draw(pass, c); else if (T && active) { R.draw(pass, c); SP.draw(pass, c); } },
     drawContact(pass, c) { if (specOn || (T && active)) R.drawContact(pass, c); },   // after the water: each hull's contact line, foam and wash
     setAudio(audio) { if (!headless && audio) sound = createPowerSound({ audio }); },
     get wakeStats() { return VW?.stats ?? null; },
-    stats() { return T ? { tier, live: T.live.length, boats: T.boats.map((b) => ({ id: b.id, x: Math.round(b.x), z: Math.round(b.z), headingDeg: Math.round(b.heading * 180 / Math.PI), kn: +(b.v / 0.514444).toFixed(1), plane: +b.plane.toFixed(2), live: b.live, phase: b.phase, docked: b.docked })), stepUs: +T.stats.stepUs.toFixed(1), evades: T.stats.evades, slows: T.stats.slows, render: { ...R.stats }, spray: SP ? { ...SP.stats } : null } : null; },
+    stats() { return T ? { tier, live: T.live.length, boats: T.boats.map((b) => ({ id: b.id, x: Math.round(b.x), z: Math.round(b.z), headingDeg: Math.round(b.heading * 180 / Math.PI), kn: +(b.v / 0.514444).toFixed(1), plane: +b.plane.toFixed(2), live: b.live, phase: b.phase, docked: b.docked })), stepUs: +T.stats.stepUs.toFixed(1), evades: T.stats.evades, slows: T.stats.slows, render: { ...R.stats }, spray: { ...SP.stats } } : null; },
     get lastEye() { return lastEye; }, K: POWER,
   };
   return self;
