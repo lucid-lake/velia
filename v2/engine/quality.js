@@ -29,6 +29,7 @@
 // its roughness kept: render/water.js FLAT3_WGSL), waterFused (the mip chain in 4 dispatches for 16), boatShadowEvery (the
 // boat's shadow map every 2nd frame, its matrix following the boat between)
 import { formOf } from '../../src/core/profile.js';
+import { feature } from '../../src/core/features.js';
 const FULL = { waterGrid: 'fine', waterAniso: 8, waterLite: false, cloudEvery: 1, simEvery: 1, airEvery: 1, simSplit: false, waterCascades: 4, waterFused: false, boatShadowEvery: 1 };
 const PHONE = { waterGrid: 'coarse', waterAniso: 2, waterLite: true, cloudEvery: 2, simEvery: 2, airEvery: 2, simSplit: true, waterCascades: 3, waterFused: true, boatShadowEvery: 2 };
 export const LEVER_ROWS = Object.freeze(Object.keys(FULL));
@@ -194,8 +195,9 @@ export function levelParams(P, level, explicit = new Set(), opts = {}) {
 // the pixels the cloud key is sized from (render/clouds.js keySizeFor: under 0.6 Mpx it takes the 1024 × 256 key)
 export const cloudPixels = (level, pixels) => (LEVELS[clampLevel(level)].cloudKey === 'small' ? Math.min(pixels, 0.5e6) : pixels);
 // the forest's ranges at a level (forest/lod.js FOREST.desktop | phone × the level's reach; shrubs off below L0)
+//   a phone's forest stands at L3's reach at every level (src/core/features.js forestThin: the trees stay, the far slopes thin)
 export function forestAt(base, level) {
-  const L = LEVELS[clampLevel(level)], k = L.forestReach;
+  const L = LEVELS[clampLevel(level)], k = feature('forestThin').on ? Math.min(L.forestReach, LEVELS[TOP].forestReach) : L.forestReach;
   return { thin: base.thin * k, fade: base.fade * k, far: base.far * k, shrubFar: L.shrubs ? base.shrubFar : 0 };
 }
 // the rows a live step from `built` (the level the page was built at) to `level` leaves for the next load

@@ -52,8 +52,8 @@ test('the schedule is deterministic per seed: the same seed lays and sails the s
   assert.deepEqual(spawnOf(row, 7, { windAt: steadyWind(5, 225), depthAt }), spawnOf(row, 7, { windAt: steadyWind(5, 225), depthAt }));
 });
 
-test('the density round each birthplace at the first tick: several boats out at 100 m to 1.5 km (a desktop 3 or more sailing, a tablet 3, a phone 1), none nearer than 250 m', () => {
-  for (const [tier, want] of [['full', 3], ['lite', 3], ['phone', 1]]) for (const bp of LIVE_BIRTHS) for (const seed of [1, 2, 3, 4]) for (const wd of [45, 225]) {
+test('the density round each birthplace at the first tick: several boats out at 100 m to 1.5 km (a desktop 3 or more sailing, a weak GPU 3; a phone none), none nearer than 250 m', () => {
+  for (const [tier, want] of [['full', 3], ['lite', 3]]) for (const bp of LIVE_BIRTHS) for (const seed of [1, 2, 3, 4]) for (const wd of [45, 225]) {
     const L = lake({ seed, tier, windAt: steadyWind(5, wd) });
     L.post(still(bp.x, bp.z), 1 / 60, 0, at(bp));
     const ds = L.liveBoats.map((b) => Math.hypot(b.phys.state.x - bp.x, b.phys.state.z - bp.z));

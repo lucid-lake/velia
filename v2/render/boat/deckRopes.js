@@ -17,9 +17,9 @@
 // flecks, roughness 0.82 with a fibre sheen and fuzz at the rim, sun fade and handling dirt along the length. Each vertex
 // carries mr = (−(1 + s), kind + 0.9 t): s the metres along the rope, t the turn round it, kind the fleck's colour (ROPE_KIND);
 // a negative metalness is the solid shader's flag for the rope branch. Pure: no state, no randomness (a seeded hash).
-//   deckRopes({ tier })              → [{ name, pts: [[x, y, z]...], d, col, kind }] (tier 'full' | 'lite')
-//   deckRopesMesh({ tier })          → { position, normal, color, mr, index, triangles, lengthM, pieces, extras }
-//   mainTailLive(carX, tier)         → the mainsheet's live leg (the car to the pile) as a fixed-topology mesh; refill with
+//   deckRopes()                      → [{ name, pts: [[x, y, z]...], d, col, kind }]
+//   deckRopesMesh()                  → { position, normal, color, mr, index, triangles, lengthM, pieces, extras }
+//   mainTailLive(carX)               → the mainsheet's live leg (the car to the pile) as a fixed-topology mesh; refill with
 //   refillMainTail(mesh, carX)       (positions and normals only)
 //   ROPE_SURF.deckY(x, z)            the surface a rope lies on (null off the modelled surfaces)
 import { srgb } from '../../../src/boat/spars.js';
@@ -56,8 +56,8 @@ export const ROPE_COL = Object.freeze({
   whiteLine: srgb(0xe6e2d8), dock: srgb(0xd9d4c6), furl: srgb(0xd8d6d0), whipping: srgb(0x1c1d20),
 });
 export const ROPE_D = Object.freeze({ fender: 0.008, dock: 0.012, sheet: 0.012, halyard: 0.009, control: 0.008, mainsheet: 0.010, furl: 0.008 });
-// the mesh's density by tier: sides round the tube, the step along it (m), the curve's step on tight bends
-export const ROPE_TIER = Object.freeze({ full: Object.freeze({ sides: 8, step: 0.02, bend: 0.009 }), lite: Object.freeze({ sides: 5, step: 0.035, bend: 0.02 }) });
+// the mesh's density: sides round the tube, the step along it (m), the curve's step on tight bends
+export const ROPE_TIER = Object.freeze({ sides: 8, step: 0.02, bend: 0.009 });
 
 // a seeded hash in [0, 1) (no Math.random: the scene is deterministic)
 const rnd = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -235,9 +235,9 @@ function winchWraps(c, { R, y0, y1, jawY, jawR, outR, turns, outDir }) {
 }
 
 // --- the ropes ---------------------------------------------------------------------------------------------------------
-export function deckRopes({ tier = 'full', fenders = [] } = {}) {
+export function deckRopes({ fenders = [] } = {}) {
   const S = ROPE_SURF, out = [], prior = [];
-  const T = ROPE_TIER[tier] ?? ROPE_TIER.full;
+  const T = ROPE_TIER;
   const add = (name, ctrl, d, col, kind, opts = {}) => {
     const r = d / 2, lifted = layPath(ctrl, r, prior, opts);
     const pts = spline(lifted, T.step, T.bend);
@@ -263,7 +263,7 @@ export function deckRopes({ tier = 'full', fenders = [] } = {}) {
         on(sx * 0.955, zx + 0.095, r),
       ];
       // the starboard tail's end kicked aft across the sole behind the helmsman (seen over the transom from the chase camera)
-      const h2 = fallPile(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), [sx * 0.72, 3.2], [0.19, 0.27], tier === 'lite' ? 3.4 : 5.6, 4 * ROPE_D.sheet, { bias: [sx * 0.6, -0.5], trail: sx > 0 ? [-0.05, 3.5] : [sx * 0.5, 3.52], trailL: sx > 0 ? 0.62 : 0.3 });
+      const h2 = fallPile(sx > 0 ? 11 : 23, [sx * 0.93, zx + 0.12], Math.atan2(0.6, -sx * 0.8), [sx * 0.72, 3.2], [0.19, 0.27], 5.6, 4 * ROPE_D.sheet, { bias: [sx * 0.6, -0.5], trail: sx > 0 ? [-0.05, 3.5] : [sx * 0.5, 3.52], trailL: sx > 0 ? 0.62 : 0.3 });
       const heap = h2.slice(1).map(([x, z]) => on(Math.max(-0.955, Math.min(0.955, x)), Math.max(2.86, Math.min(3.58, z)), r));   // (the pile's guard and its loose end kept on the sole)
       add(`jibsheet-tail-${side}`, [...wraps, ...drop, ...heap], ROPE_D.sheet, ROPE_COL.jibSheet, ROPE_KIND.white);
     }
@@ -272,7 +272,7 @@ export function deckRopes({ tier = 'full', fenders = [] } = {}) {
     {
       const W = CK.halyardWinch(sx), r = ROPE_D.halyard / 2;
       const wraps = winchWraps(W, { R: 0.047 + r, y0: 1.413, y1: 1.44, jawY: 1.487, jawR: 0.062, outR: 0.088, turns: 2, outDir: Math.atan2(1, sx * 0.25) });
-      const hang = hangingCoil(sx > 0 ? 5 : 9, [W[0] + sx * 0.03, 1.49, W[2] + 0.07], sx, tier === 'lite' ? 4 : 6, r, S);
+      const hang = hangingCoil(sx > 0 ? 5 : 9, [W[0] + sx * 0.03, 1.49, W[2] + 0.07], sx, 6, r, S);
       add(`${sx > 0 ? 'main' : 'jib'}-halyard-coil`, [...wraps, ...hang], ROPE_D.halyard, sx > 0 ? ROPE_COL.mainHal : ROPE_COL.jibHal, sx > 0 ? ROPE_KIND.white : ROPE_KIND.white);
     }
     // 3. the control lines in clutches 2 and 3 (the halyard is in the first: render/boat/mesh.js lineSet): from the organiser at
@@ -282,17 +282,17 @@ export function deckRopes({ tier = 'full', fenders = [] } = {}) {
       const org = CK.organiser(sx)[k], cl = CK.clutches(sx)[k], r = ROPE_D.control / 2;
       const kind = sx > 0 ? (k === 1 ? ROPE_KIND.red : ROPE_KIND.green) : (k === 1 ? ROPE_KIND.blue : ROPE_KIND.black);
       const run = [];
-      if (tier !== 'lite') for (let i = 0; i <= 6; i++) { const f = i / 6, x = org[0] + (cl[0] - org[0]) * f, z = org[2] + 0.05 + (cl[2] - 0.07 - org[2] - 0.05) * f; run.push(free(x, S.cabinTop(Math.abs(x)) + r + 0.012 + 0.008 * Math.sin(Math.PI * f), z)); }
+      for (let i = 0; i <= 6; i++) { const f = i / 6, x = org[0] + (cl[0] - org[0]) * f, z = org[2] + 0.05 + (cl[2] - 0.07 - org[2] - 0.05) * f; run.push(free(x, S.cabinTop(Math.abs(x)) + r + 0.012 + 0.008 * Math.sin(Math.PI * f), z)); }
       run.push(free(cl[0], S.cabinTop(Math.abs(cl[0])) + 0.032, cl[2] - 0.04), free(cl[0], S.cabinTop(Math.abs(cl[0])) + 0.030, cl[2] + 0.06));   // through the clutch
       const exit = [free(cl[0] - sx * 0.01, S.cabinTop(Math.abs(cl[0]) - 0.01) + r + 0.01, cl[2] + 0.10)];
       const box = { x: sx > 0 ? [0.345, 0.47] : [-0.47, -0.345], z: [1.03, 1.19] };
-      const h2 = dropPath((sx > 0 ? 31 : 37) + k * 7, [cl[0] - sx * 0.04, cl[2] + 0.14], Math.atan2(1, -sx * 0.4), [(box.x[0] + box.x[1]) / 2, (box.z[0] + box.z[1]) / 2], [(box.x[1] - box.x[0]) / 2 * 0.85, (box.z[1] - box.z[0]) / 2 * 0.85], tier === 'lite' ? 0.6 : 0.95, 4 * ROPE_D.control, { wide: 1.8, trailL: 0.04 });
+      const h2 = dropPath((sx > 0 ? 31 : 37) + k * 7, [cl[0] - sx * 0.04, cl[2] + 0.14], Math.atan2(1, -sx * 0.4), [(box.x[0] + box.x[1]) / 2, (box.z[0] + box.z[1]) / 2], [(box.x[1] - box.x[0]) / 2 * 0.85, (box.z[1] - box.z[0]) / 2 * 0.85], 0.95, 4 * ROPE_D.control, { wide: 1.8, trailL: 0.04 });
       add(`clutch-tail-${side}${k}`, [...run, ...exit, ...h2.slice(1).map(([x, z]) => on(x, z, r))], ROPE_D.control, ROPE_COL.whiteLine, kind);
     }
   }
   // 5. the docklines (round 2: seen from the close chase camera): one coiled down on each stern corner seat, its end trailing
   //    toward the stern cleat; and a spare line hung in a coil on the port pushpit's top rail (y 1.49 at z 4.30, probed)
-  if (tier !== 'lite') {
+  {
     const r = ROPE_D.dock / 2;
     for (const sx of [1, -1]) {
       const c2 = flatCoil2d(sx > 0 ? 81 : 83, [sx * 0.9, 4.06], 0.11, 6, { trailDir: sx > 0 ? -0.4 : Math.PI + 0.4, trailL: 0.14 });
@@ -318,7 +318,7 @@ export function deckRopes({ tier = 'full', fenders = [] } = {}) {
   // 4. the furling line (port): from the drum at the stem aft along the side deck, 0.15 m inboard of the toe rail (the stanchions'
   //    fairleads), to a cam cleat at the coaming's forward end; its tail flaked on the side deck forward of the coaming.
   //    The side deck's heights along the way probed from hull.glb (a table: the line's own path)
-  if (tier !== 'lite') {
+  {
     const r = ROPE_D.furl / 2;
     const run = FURL_PATH.map(([x, y, z]) => free(x, y + r + 0.007, z));
     const flake = dropPath(53, [-1.22, 1.30], Math.PI * 1.1, [-1.12, 1.16], [0.12, 0.15], 1.4, 4 * ROPE_D.furl, { wide: 2.6, trailL: 0.06 }).slice(1).map(([x, z]) => { const p = free(x, sideDeckY(x, z) + r, z); p.lay = true; return p; });
@@ -457,13 +457,13 @@ function cleatInto(acc) {
   box(cx + 0.008, cx + 0.024, cy + 0.006, cy + 0.024, cz - 0.03, cz + 0.025);
 }
 
-export function deckRopesMesh({ tier = 'full' } = {}) {
-  const T = ROPE_TIER[tier] ?? ROPE_TIER.full, fenders = [], ropes = deckRopes({ tier, fenders });
+export function deckRopesMesh() {
+  const T = ROPE_TIER, fenders = [], ropes = deckRopes({ fenders });
   const acc = { p: [], n: [], c: [], m: [], i: [] }, shade = contactShade(ropes);
   let lengthM = 0;
   for (const rp of ropes) lengthM += tube(acc, rp, T.sides, { prior: shade });
-  const extras = tier !== 'lite' ? 1 : 0;
-  if (extras) { cleatInto(acc); for (const f of fenders) fenderInto(acc, f); }
+  const extras = 1;
+  cleatInto(acc); for (const f of fenders) fenderInto(acc, f);
   const nv = acc.p.length / 3;
   return {
     position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m),
@@ -506,8 +506,8 @@ export function contactDecalMesh(ropes, S = ROPE_SURF, C = CONTACT) {
 // leaves the cam aft and down onto the cabin top, then lies in a loose pile on the sliding hatch (fixed). The leg from the cam to
 // the pile's start is refilled when the car moves (a fixed count of rings: positions and normals only)
 export const MAIN_TAIL = Object.freeze({ pileStart: Object.freeze([0.04, 0.90]), legN: 14, box: Object.freeze({ x: Object.freeze([-0.2, 0.18]), z: Object.freeze([0.93, 1.17]) }) });
-function mainTailRopes(carX, tier) {
-  const S = ROPE_SURF, r = ROPE_D.mainsheet / 2, T = ROPE_TIER[tier] ?? ROPE_TIER.full;
+function mainTailRopes(carX) {
+  const S = ROPE_SURF, r = ROPE_D.mainsheet / 2, T = ROPE_TIER;
   const ty = (trackY(carX) ?? 1.62) + 0.075, tz = CK.traveller[2] + 0.06;   // the cam on the car's block, aft side
   const ps = MAIN_TAIL.pileStart;
   // the leg: off the cam, a short drooping run to the cabin top aft of the track (its crown; the car's x eased toward the pile)
@@ -517,21 +517,21 @@ function mainTailRopes(carX, tier) {
     const yTop = S.cabinTop(Math.abs(x)) + r, yLine = ty + (yTop - ty) * f, sagY = yLine - 0.05 * Math.sin(Math.PI * f) * (1 - f);
     leg.push([x, Math.max(yTop, sagY), z]);
   }
-  const pile = dropPath(71, ps, Math.PI / 2, [(MAIN_TAIL.box.x[0] + MAIN_TAIL.box.x[1]) / 2, (MAIN_TAIL.box.z[0] + MAIN_TAIL.box.z[1]) / 2], [0.16, 0.1], tier === 'lite' ? 1.2 : 1.9, 4 * ROPE_D.mainsheet, { trailL: 0.04 }).slice(1).map(([x, z]) => on(x, z, r));
+  const pile = dropPath(71, ps, Math.PI / 2, [(MAIN_TAIL.box.x[0] + MAIN_TAIL.box.x[1]) / 2, (MAIN_TAIL.box.z[0] + MAIN_TAIL.box.z[1]) / 2], [0.16, 0.1], 1.9, 4 * ROPE_D.mainsheet, { trailL: 0.04 }).slice(1).map(([x, z]) => on(x, z, r));
   return { leg, pile: spline(layPath(pile, r, []), T.step, T.bend) };
 }
 // a fixed-topology mesh: the leg's rings first (legN), then the pile's
-export function mainTailLive(carX = 0, tier = 'full') {
-  const T = ROPE_TIER[tier] ?? ROPE_TIER.full, { leg, pile } = mainTailRopes(carX, tier);
+export function mainTailLive(carX = 0) {
+  const T = ROPE_TIER, { leg, pile } = mainTailRopes(carX);
   const rope = { pts: [...leg, ...pile.slice(1)], d: ROPE_D.mainsheet, col: ROPE_COL.sheet, kind: ROPE_KIND.black };
   const acc = { p: [], n: [], c: [], m: [], i: [] };
   tube(acc, rope, T.sides, { prior: contactShade([rope]) });
   const nv = acc.p.length / 3;
-  return { position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m), index: nv > 65535 ? new Uint32Array(acc.i) : new Uint16Array(acc.i), triangles: acc.i.length / 3, vertices: nv, carX, tier };
+  return { position: new Float32Array(acc.p), normal: new Float32Array(acc.n), color: new Float32Array(acc.c), mr: new Float32Array(acc.m), index: nv > 65535 ? new Uint32Array(acc.i) : new Uint16Array(acc.i), triangles: acc.i.length / 3, vertices: nv, carX };
 }
 // refills the live mesh for a new car position (the same count of rings: the pile is fixed, so only the leg changes length)
 export function refillMainTail(mesh, carX) {
-  const m = mainTailLive(carX, mesh.tier);
+  const m = mainTailLive(carX);
   if (m.position.length !== mesh.position.length) return false;
   mesh.position.set(m.position); mesh.normal.set(m.normal); mesh.mr.set(m.mr); mesh.color.set(m.color); mesh.carX = carX;
   return true;

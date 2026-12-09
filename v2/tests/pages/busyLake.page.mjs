@@ -3,7 +3,7 @@
 //   South Lake   at the Ski Run start at 13:00 the runabouts draw as the runabout's kits and levels, the jet ski as its own; no old
 //                runabout mesh; no page error
 //   Tahoe City   the region's wake boat (its row's kit) draws as the wake kit
-//   a phone      ?profile=form:phone: never L0
+//   a phone      ?profile=form:phone: no power craft (the phone is a demo of the sailing)
 //   lake life    the craft keep their cast rows' day (v2/sim/lakeLife.js): Zephyr Cove at 10:45 the paddle-wheeler at her pier boarding,
 //                at 18:45 (the default hour) out on her dinner run with the cove's power craft out; Ski Run at 23:00 the paddle-wheeler
 //                home at Zephyr Cove's pier and Velia Travel at her Keys berth, no power craft out; Tahoe City at 18:45 its own
@@ -47,9 +47,9 @@ try {
     await page.close();
   }
   {
-    const { page, s } = await open('birth=ski-run&power=phone&profile=form:phone');
+    const { page, s } = await open('birth=ski-run&profile=form:phone');
     const keys = Object.keys(s?.render?.groups ?? {});
-    check(!keys.some((k) => /-L0$/.test(k)), `a phone: never L0 (${keys.join(' ') || 'none drawn'})`);
+    check(!s && !keys.length, `a phone: no power craft at all, not made (${keys.join(' ') || 'none'})`);
     await page.close();
   }
   {

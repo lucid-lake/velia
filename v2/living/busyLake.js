@@ -81,7 +81,7 @@ export const BUSY = Object.freeze({
 // the boats' topsides (white hulls, a few coloured, as a marina's mix) and the device tiers: max boats live at once, nearest regions first
 const BUSY_TINTS = Object.freeze(['#f4f2ec', '#f1efe8', '#1d3557', '#f3f1ea', '#2f5d50', '#efece4']);
 export { clearLook };
-export const BUSY_TIERS = Object.freeze({ full: Object.freeze({ max: 6 }), lite: Object.freeze({ max: 3 }), phone: Object.freeze({ max: 1 }), off: Object.freeze({ max: 0 }) });
+export const BUSY_TIERS = Object.freeze({ full: Object.freeze({ max: 6 }), lite: Object.freeze({ max: 3 }), off: Object.freeze({ max: 0 }) });
 
 // the regions: the lake profile's region table (src/waters/<id>.json `regions`, v2/sim/regions.js; refactor round 3 C5), one row
 // per region, each owning its traffic. A boat: id, route (waypoints [x, z], sailed in order and round again; a channel run lists the

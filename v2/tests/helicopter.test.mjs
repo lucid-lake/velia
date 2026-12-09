@@ -231,8 +231,8 @@ test('the sound: 1/d with distance and silent past 3.5 km, duller far off, Doppl
 // ---- the policy, the plug-in and the race cut ----
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false, search = '') => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search } }, gpu), doc: null }).configure({ headless, flags }).feature('helicopters').tier;
-test('the policy: full on a desktop or a tablet at L0-L1, lite at L2-L3 and on a phone; a capture none unless ?heli=; ?heli=0 off', () => {
-  for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 1, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'lite'], ['androidSideways', 2, 'lite']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
+test('the policy: full on a desktop or a tablet at L0-L1, lite at L2-L3, none on a phone; a capture none unless ?heli=; ?heli=0 off', () => {
+  for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 1, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'off'], ['androidSideways', 2, 'off']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
   assert.equal(tierOf('desktop', 0, {}, true), 'off', 'a capture: none (the goldens unchanged)');
   assert.equal(tierOf('desktop', 0, { heli: '1' }, true), 'full', '?heli=1 in a capture');
   assert.equal(tierOf('iphoneTurned', 1, { heli: 'near' }), 'full');

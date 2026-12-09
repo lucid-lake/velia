@@ -9,8 +9,8 @@ import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 
 export const KAYAKS = {
   id: 'kayaks', group: 'kayaks', createAt: 'living', statsAt: 'living',
-  // the living lake: v1's fleet and its first pair in view at the start, v1's paddlers and strokes (?kayaks=0 off: create → null)
-  on: (c) => c.boatOn,
+  // the living lake: v1's fleet and its first pair in view at the start, v1's paddlers and strokes (?kayaks=0 off: create → null); a phone has none (kayaksTier)
+  on: (c) => c.boatOn && c.feature('kayaksTier').tier !== 'off',
   create: (c) => createKayaksPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, errors: c.errors, flags: c.flags, P: c.P, tBase: c.tBase, manifest: c.manifest, terrain: c.terrain, mirrors: c.feature('boatMirrors').tier === 'all', under: c.under,
     sup: c.feature('paddleboards').tier !== 'off' && supsLoaded(c.levelKey) ? { tier: c.feature('paddleboards').tier, loaded: c.levelKey } : null }),   // the paddleboarders: only a start in a region with its own level and boards (South Lake), on a tier that has them
   at: {

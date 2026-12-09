@@ -46,9 +46,9 @@ export const POLICIES = Object.freeze({
   ospreyDive: { fixed: true, axes: 'form, gpu', aliases: '?birddive=0 (off)',
     why: 'the osprey\'s staged dive, its splash and rings on a desktop or a tablet at L0-L2; a phone never dives (no director, no splash, no rings map: 0 cost), the other birds fly as before',
     tier: (p, c) => (c.flags.birddive === '0' || c.flags.birddive === false || !desktopLike(p) || (p.gpu != null && p.gpu >= 3) ? 'off' : 'on') },
-  kayaksTier: { fixed: true, axes: 'form, gpu', aliases: '',
-    why: 'the kayaks\' phone tier on a phone or at L2-L3 (a tablet by its level); never in a capture',
-    tier: (p, c) => (!c.headless && lite(p) ? 'lite' : 'full') },
+  kayaksTier: { fixed: true, axes: 'form, gpu', aliases: '?profile=form:phone',
+    why: 'the kayaks: none on a phone (the phone is a demo of the sailing: no fleet, no pipelines); the lite tier at L2-L3 (a tablet by its level); never lite in a capture',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : !c.headless && lite(p) ? 'lite' : 'full') },
   fireworksTier: { fixed: true, axes: 'form, gpu', aliases: '?touch=1 (phone), ?touch=0 (desktop)',
     why: 'v1\'s phone show (half the stars, no streaks) on a phone or at L2-L3 (a tablet by its level); never in a capture',
     tier: (p, c) => (c.flags.touch === '1' || (c.flags.touch !== '0' && !c.headless && lite(p)) ? 'phone' : 'desktop') },
@@ -169,14 +169,12 @@ export const POLICIES = Object.freeze({
   boomDetail: { fixed: true, axes: 'form', aliases: '?boomdetail=0 (off), ?boomdetail=1 (on, a phone too), ?profile=form:phone',
     why: 'the boom\'s fine parts and the bag\'s D-rings inside 24 m (about 2,300 triangles, no new pipeline or draw) on a tablet or a desktop; a phone keeps the boom and the bag without them',
     tier: (p, c) => (c.flags.boomdetail === '0' ? 'off' : c.flags.boomdetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
-  // --- Halcyon's loose ropes (owner, 2026-12-02: "on a real boat, there are ropes everywhere hang on the floor"; v2/render/boat/deckRopes.js):
-  // the sheets' wraps and heaps in the cockpit, the halyards' hung coils, the clutch tails, the mainsheet's tail and the furling
-  // line, as braided tubes inside the models' detail distance (24 m), the player's boat only. 'full' on a tablet or a desktop
-  // (8 sides, 2 cm steps, about 72,000 triangles and a 21,500-triangle contact shade); 'lite' on a phone (5 sides, 3.5 cm steps, no
-  // organiser runs, furling line or docklines, about 11,700 + 6,100); one pipeline (the contact shade), no texture ---
-  deckRopes: { fixed: true, axes: 'form', aliases: '?ropes=full|lite|off (the A/B), ?profile=form:phone',
-    why: 'the loose ropes on the player\'s boat (sheet heaps, hung coils, clutch tails) inside 24 m: full on a tablet or a desktop, lite (fewer segments and coils) on a phone; one pipeline (their contact shade), no texture',
-    tier: (p, c) => (['full', 'lite', 'off'].includes(c.flags.ropes) ? c.flags.ropes : phoneOnly(p, c) ? 'lite' : 'full') },
+  // --- Halcyon's loose ropes (v2/render/boat/deckRopes.js): the sheets' wraps and heaps in the cockpit, the halyards' hung coils, the clutch
+  // tails, the mainsheet's tail and the furling line, as braided tubes inside the models' detail distance (24 m), the player's boat only
+  // (8 sides, 2 cm steps, about 72,000 triangles and a 21,500-triangle contact shade; one pipeline, no texture). A phone has none ---
+  deckRopes: { fixed: true, axes: 'form', aliases: '?ropes=full|off (the A/B), ?profile=form:phone',
+    why: 'the loose ropes on the player\'s boat (sheet heaps, hung coils, clutch tails) inside 24 m on a tablet or a desktop; none on a phone; one pipeline (their contact shade), no texture',
+    tier: (p, c) => (['full', 'off'].includes(c.flags.ropes) ? c.flags.ropes : phoneOnly(p, c) ? 'off' : 'full') },
   // --- the broken water at the player's lee bow seen from the Chase view (v2/render/wake.js BOW_PEEL): the bow wave's crest peels off aft and the
   // churned strip and the lee foam are aerated. A desktop or a tablet; a phone compiles the water's shader as before (0 draws, 0 textures, 0 pipelines more) ---
   brokenWater: { fixed: true, axes: 'form', aliases: '?brokenwater=0 (off), ?brokenwater=1 (on, a phone too), ?profile=form:phone',
@@ -200,23 +198,22 @@ export const POLICIES = Object.freeze({
     tier: (p, c) => { const f = c.flags.mirrors; if (f === 'all') return 'all'; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'on'; return (!c.headless || !!p.forced) && lite(p) ? 'off' : 'on'; } },   // a capture: on (the same frame on every machine)
   // --- the regions' kayakers (owner, 2026-11-19: "1–3 kayaks around each birthplace ... kayaks can't teleport with our sailboat";
   // v2/living/busyLake.js residentKayaks): each region's kayakers live on their lanes all day, in v1's fleet (v2/sim/kayaks.js
-  // residents); they replace v1's day kayakers and the stage's staged pairs on a desktop or a tablet. A phone keeps v1's fleet as it was ---
-  regionKayaks: { fixed: true, axes: 'form', aliases: '?regionkayaks=0 (off: v1\'s day kayakers and the staged pairs), =1 (on, a phone too), ?profile=form:phone',
-    why: 'the regions\' own kayakers on their lanes all day (no staged pairs, none placed for the camera) on a desktop or a tablet; a phone keeps v1\'s day kayakers and the staged pairs',
-    tier: (p, c) => { const f = c.flags.regionkayaks; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'on'; return (!c.headless || p.forced) && !desktopLike(p) ? 'off' : 'on'; } },
+  // residents); they replace v1's day kayakers and the stage's staged pairs wherever there are kayaks (a phone has none: kayaksTier) ---
+  regionKayaks: { fixed: true, axes: 'flags', aliases: '?regionkayaks=0 (off: v1\'s day kayakers and the staged pairs, the A/B)',
+    why: 'the regions\' own kayakers on their lanes all day (no staged pairs, none placed for the camera) wherever there are kayaks; ?regionkayaks=0 brings back v1\'s day kayakers and the staged pairs',
+    tier: (p, c) => { const f = c.flags.regionkayaks; return f === '0' || f === 0 || f === false ? 'off' : 'on'; } },
   // the stage's staged kayak pairs (v2/stage/acts.js 'kayaks'): only where the regions' kayakers are off (one source of kayaks)
-  stagedKayaks: { fixed: true, axes: 'form (regionKayaks)', aliases: '?regionkayaks=',
-    why: 'the stage director\'s random kayak pair laid in view: only where the regions\' kayakers are off (a phone)',
-    tier: (p, c, m, get) => (get('regionKayaks') === 'on' ? 'off' : 'on') },
+  stagedKayaks: { fixed: true, axes: 'flags (regionKayaks, kayaksTier)', aliases: '?regionkayaks=',
+    why: 'the stage director\'s random kayak pair laid in view: only where the regions\' kayakers are off (?regionkayaks=0) and there are kayaks',
+    tier: (p, c, m, get) => (get('regionKayaks') === 'on' || get('kayaksTier') === 'off' ? 'off' : 'on') },
   // --- the busy lake (owner, 2026-11-18: "it's a busy lake"; v2/living/busyLake.js): sailboats cruising the birthplace regions on v1's
   // physics and computer skipper, near the eye on the boat's rival slots (no new pipeline), farther as Regatta's lite and far boats.
-  // full: up to 6 at once (a desktop or a tablet at L0-L1: the tablet rule); lite: 3 (L2-L3); phone: 1 (the lean sim: one boat's physics, a far
-  // silhouette or one full-detail boat near); ?traffic= overrides ---
-  busyLake: { fixed: true, axes: 'form, gpu', aliases: '?traffic=0 (off), ?traffic=full|lite|phone, ?traffic=1 (full), ?profile=form:phone',
-    why: 'the busy lake\'s cruising sailboats: up to 6 at once on a desktop or a tablet at L0-L1, 3 at L2-L3, 1 on a phone',
-    tier: (p, c) => { const f = c.flags.traffic; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'full'; if (['full', 'lite', 'phone'].includes(f)) return f;
+  // full: up to 6 at once (a desktop or a tablet at L0-L1: the tablet rule); lite: 3 (L2-L3); a phone none; ?traffic= overrides ---
+  busyLake: { fixed: true, axes: 'form, gpu', aliases: '?traffic=0 (off), ?traffic=full|lite, ?traffic=1 (full), ?profile=form:phone',
+    why: 'the busy lake\'s cruising sailboats: up to 6 at once on a desktop or a tablet at L0-L1, 3 at L2-L3, none on a phone',
+    tier: (p, c) => { const f = c.flags.traffic; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'full'; if (['full', 'lite'].includes(f)) return f;
       const live = !c.headless || !!p.forced;   // a capture: full (the same frame on every machine)
-      return live && !desktopLike(p) ? 'phone' : live && lite(p) ? 'lite' : 'full'; } },
+      return live && !desktopLike(p) ? 'off' : live && lite(p) ? 'lite' : 'full'; } },
   // --- boats at anchor in the bay's anchorages (owner, 2026-11-18: "one or two boats at anchor in each anchorage in the bay (desktop/
   // tablet only)", v2/sim/anchoredBoats.js): up to 4 of the fleet's full-detail boats bare-poled on the boat's rival slots
   // (no new pipeline), a riding light at night; a phone never makes them (the mooring balls are every device's) ---
@@ -259,35 +256,35 @@ export const POLICIES = Object.freeze({
   // --- the paddle-wheeler: a generic 46 m stern-wheeler (v2/sim/paddleWheeler.js) on her day from Zephyr Cove (v2/sim/lakeLife.js), at
   // every start her laps come near (drawn wherever she lies within the draw distance); ?paddle=x,z,heading[,kn] places
   // her straight for review. full: every LOD and the vessels' wake map (a desktop or a tablet at L0-L1: the tablet rule); lite: the
-  // mid and far LODs only, drawn half as far, no wake map (L2-L3 and a phone) ---
+  // mid and far LODs only, drawn half as far, no wake map (L2-L3); a phone none ---
   paddleWheeler: { fixed: true, axes: 'form, gpu', aliases: '?paddle=0 (off), ?paddle=x,z,heading[,kn] (placed for review), ?profile=form:phone',
-    why: 'the paddle-wheeler on her route (one pipeline, one draw): full at L0-L1 on a desktop or a tablet, lite (mid and far LODs, no wake map) at L2-L3 and on a phone',
+    why: 'the paddle-wheeler on her route (one pipeline, one draw): full at L0-L1 on a desktop or a tablet, lite (mid and far LODs, no wake map) at L2-L3; none on a phone',
     tier: (p, c) => { const f = c.flags.paddle == null ? '' : String(c.flags.paddle);
-      if (f === '0' || f === 'false' || f === 'off') return 'off';
+      if (f === '0' || f === 'false' || f === 'off' || (f === '' && phoneOnly(p, c))) return 'off';
       const live = !c.headless || !!p.forced;   // a capture: full (the same frame on every machine)
       return live && lite(p) ? 'lite' : 'full'; } },
   // --- the sightseeing helicopters (v2/sim/helicopter.js): two R44 tour helicopters out of the airport on the real tours' routes; a
   // body and a rotor-disc draw each (two pipelines, code-built meshes, no fetch). full: every LOD and their sound (a desktop or a tablet
-  // at L0-L1); lite: the mid and far LODs (L2-L3 and a phone). A capture leaves them out unless ?heli= is given (the birds' rule) ---
+  // at L0-L1); lite: the mid and far LODs (L2-L3); a phone none. A capture leaves them out unless ?heli= is given (the birds' rule) ---
   helicopters: { fixed: true, axes: 'form, gpu', aliases: '?heli=0 (off), ?heli=1 (on, a capture too), ?heli=lite, ?heli=near[,m[,s]] (a flyby for captures), ?profile=form:phone',
-    why: 'the sightseeing helicopters (2 pipelines, up to 4 draws): full with sound at L0-L1 on a desktop or a tablet, lite (mid and far LODs) at L2-L3 and on a phone',
+    why: 'the sightseeing helicopters (2 pipelines, up to 4 draws): full with sound at L0-L1 on a desktop or a tablet, lite (mid and far LODs) at L2-L3; none on a phone',
     tier: (p, c) => { const f = c.flags.heli == null ? '' : String(c.flags.heli);
-      if (f === '0' || f === 'false' || f === 'off') return 'off';
+      if (f === '0' || f === 'false' || f === 'off' || (f === '' && phoneOnly(p, c))) return 'off';
       if (f === 'lite') return 'lite';
       if (f !== '') return 'full';
       if (c.headless) return 'off';
       return lite(p) ? 'lite' : 'full'; } },
   // --- South Lake's power traffic (phase C, v2/living/powerTraffic.js): two runabouts out of the Tahoe Keys and a jet ski, made only
   // for a start in South Lake. full: all three and their wakes (a desktop or a tablet at L0-L1); lite: two (the jet ski and the
-  // runabout that passes Ski Run; L2-L3); phone: one (the jet ski), no wake map; ?power= overrides ---
-  powerBoats: { fixed: true, axes: 'form, gpu', aliases: '?power=0 (off), ?power=full|lite|phone, ?power=1 (full), ?profile=form:phone',
-    why: 'South Lake\'s runabouts and jet ski (one pipeline, an instanced draw per kind and LOD): 3 boats on a desktop or a tablet at L0-L1, 2 at L2-L3, 1 on a phone',
+  // runabout that passes Ski Run; L2-L3); a phone none; ?power= overrides ---
+  powerBoats: { fixed: true, axes: 'form, gpu', aliases: '?power=0 (off), ?power=full|lite, ?power=1 (full), ?profile=form:phone',
+    why: 'South Lake\'s runabouts and jet ski (one pipeline, an instanced draw per kind and LOD): 3 boats on a desktop or a tablet at L0-L1, 2 at L2-L3, none on a phone',
     tier: (p, c) => { const f = c.flags.power == null ? '' : String(c.flags.power);
       if (f === '0' || f === 'false' || f === 'off') return 'off';
       if (f === '1' || f === 'true') return 'full';
-      if (['full', 'lite', 'phone'].includes(f)) return f;
+      if (['full', 'lite'].includes(f)) return f;
       const live = !c.headless || !!p.forced;
-      return live && !desktopLike(p) ? 'phone' : live && lite(p) ? 'lite' : 'full'; } },
+      return live && !desktopLike(p) ? 'off' : live && lite(p) ? 'lite' : 'full'; } },
   // --- the phone is for the sail sim (owner, 2026-11-17: "No fireworks, Milky Way, rainbow [on phones]"): desktop
   // only on a phone (a tablet and a desktop keep them); their code, assets and pipelines are never fetched or built there. A
   // capture keeps them unless ?profile= forces the form (v2-perf's phone A/B) ---
@@ -429,6 +426,9 @@ export const POLICIES = Object.freeze({
   batteryLadder: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
     why: 'Battery on a phone is a ceiling: the ladder may step L2 to L3 when the phone still misses its 30 fps aim, never above L2; a tablet and a desktop hold L2',
     tier: (p) => (p.form === 'phone' ? 'ceiling' : 'held') },
+  forestThin: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
+    why: 'the forest\'s reach at L3\'s (x 0.4) at every level on a phone: the trees stay (they are Lake Tahoe), the far slopes thin; a tablet and a desktop follow the level',
+    tier: (p, c) => (phoneOnly(p, c) ? 'on' : 'off') },
   pixelRaise: { fixed: true, axes: 'form', aliases: '?profile=form:tablet',
     why: 'a live tablet held at 30 fps draws more pixels at L2-L3 (0.95 Mpx at DPR 2, 0.6 Mpx at DPR 1.5); a phone keeps the level\'s own caps (L2: 0.7 Mpx at DPR 1.5), a desktop its own',
     tier: (p) => (p.form === 'tablet' ? 'on' : 'off') },

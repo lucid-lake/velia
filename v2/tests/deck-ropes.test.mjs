@@ -45,7 +45,7 @@ const HF = (() => {
 })();
 
 test('the ropes rest on v1\'s cockpit: no point inside a surface, every laid stretch touching the surface or a rope under it', () => {
-  const ropes = deckRopes({ tier: 'full' });
+  const ropes = deckRopes();
   assert.deepEqual(ropes.map((r) => r.name).sort(), ['clutch-tail-P1', 'clutch-tail-P2', 'clutch-tail-S1', 'clutch-tail-S2', 'dockline-coil-P', 'dockline-coil-S', 'furling-line', 'jib-halyard-coil', 'jibsheet-tail-P', 'jibsheet-tail-S', 'main-halyard-coil', 'pushpit-coil', 'backstay-coil', 'fender-line-0', 'fender-line-1'].sort());
   let laid = 0, sunk = 0, floating = 0, worst = 0;
   for (const rp of ropes) {
@@ -72,7 +72,7 @@ test('the heaps lie on clear sole: none where the helmsman stands, the crew sits
     feet.push([s * 0.25, 2.93], [s * 0.82, 2.65], [s * 0.82, 2.76], [s * 0.82, 2.54], [s * 0.55, 2.0], [s * 0.55, 1.87], [s * 0.55, 2.13]);   // the helm's feet, the winch seat's (crew.js WINCHAT), the rail's
     for (let z = FLOOR.fwdZ; z <= FLOOR.roundZ + 0.1; z += 0.05) feet.push([s * 0.4, z]);   // the crossing's band forward of the wheel
   }
-  for (const rp of deckRopes({ tier: 'full' })) for (const p of rp.pts) {
+  for (const rp of deckRopes()) for (const p of rp.pts) {
     if (Math.abs(p[1] - rp.d / 2 - ROPE_SURF.sole) > 0.03) continue;   // on the sole only
     for (const f of feet) assert.ok(Math.hypot(p[0] - f[0], p[2] - f[1]) > 0.14, `${rp.name} at ${p[0].toFixed(2)}, ${p[2].toFixed(2)} under a foot at ${f}`);
     assert.ok(footClear(p[0], p[2], 0.02) || p[2] < FLOOR.fwdZ || (p[2] > 3.2 && Math.abs(p[0]) < 0.97), `on real sole, not inside the pedestal (aft of the helmsman's heels counts) ${p[0].toFixed(2)}, ${p[2].toFixed(2)}`);
@@ -81,7 +81,7 @@ test('the heaps lie on clear sole: none where the helmsman stands, the crew sits
 });
 
 test('the lines start at real hardware: the sheets on the primaries\' drums, the halyards on the cabin-top winches, the tails out of the clutches, the furling line into its cleat', () => {
-  const by = Object.fromEntries(deckRopes({ tier: 'full' }).map((r) => [r.name, r]));
+  const by = Object.fromEntries(deckRopes().map((r) => [r.name, r]));
   const nearDrum = (rp, W, R, y0, y1) => rp.pts.filter((p) => Math.abs(Math.hypot(p[0] - W[0], p[2] - W[2]) - R) < 0.008 && p[1] > y0 && p[1] < y1).length;
   for (const [s, k] of [[1, 'S'], [-1, 'P']]) {
     assert.ok(nearDrum(by[`jibsheet-tail-${k}`], CK.winch(s), 0.06, 1.25, 1.34) > 30, `three turns on the ${k} primary`);
@@ -98,11 +98,10 @@ test('the lines start at real hardware: the sheets on the primaries\' drums, the
   assert.ok(curv[Math.floor(curv.length * 0.8)] > 1.5 * curv[Math.floor(curv.length * 0.3)], 'the heap\'s bends vary (loose loops and straighter runs)');
 });
 
-test('the mesh: full on a desktop, lite (fewer sides, steps and pieces) on a phone; the vertex records carry the rope flag', () => {
-  const F = deckRopesMesh({ tier: 'full' }), L = deckRopesMesh({ tier: 'lite' });
+test('the mesh: one set (a phone has none); the vertex records carry the rope flag', () => {
+  const F = deckRopesMesh();
   assert.ok(F.triangles < 75000 && F.triangles > 20000, `full ${F.triangles} triangles`);
-  assert.ok(L.triangles < F.triangles / 3, `lite ${L.triangles} triangles`);
-  assert.ok(!L.pieces.includes('furling-line'), 'no furling line on a phone');
+  assert.ok(F.pieces.includes('furling-line') && F.extras === 1, 'the furling line and the cleat and fenders');
   let ropeVerts = 0; for (let i = 0; i < F.mr.length; i += 2) if (F.mr[i] < -0.5) ropeVerts++;
   assert.ok(ropeVerts > F.vertices * 0.95, 'rope vertices carry mr.x < −0.5 (the shader\'s rope branch); the cleat is a plain solid');
   for (let i = 0; i < F.color.length; i++) assert.ok(F.color[i] >= 0 && F.color[i] <= 1);
@@ -113,7 +112,7 @@ test('the mesh: full on a desktop, lite (fewer sides, steps and pieces) on a pho
 });
 
 test('every rope triangle faces out (the solid pipeline culls back faces: round 1 drew the tubes inside out and they sank into the teak from above)', () => {
-  const M = deckRopesMesh({ tier: 'full' }), P = M.position, N = M.normal, I = M.index;
+  const M = deckRopesMesh(), P = M.position, N = M.normal, I = M.index;
   let out = 0, tris = 0;
   for (let t = 0; t < I.length; t += 3) {
     const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
@@ -137,11 +136,12 @@ test('the mainsheet\'s tail follows the traveller car: the leg starts at the car
   assert.ok(Math.max(...z) <= MAIN_TAIL.box.z[1] + 0.02, 'the pile stays on the cabin top, forward of its aft edge');
 });
 
-test('the policy: full on a desktop or a tablet, lite on a phone, the flag wins; a capture full', () => {
+test('the policy: full on a desktop or a tablet, none on a phone, the flag wins; a capture full', () => {
   const tier = (p, headless = false, flags = {}) => POLICIES.deckRopes.tier(p, { headless, flags });
   assert.equal(tier({ form: 'desktop', gpu: 0 }), 'full');
   assert.equal(tier({ form: 'tablet', gpu: 2 }), 'full');
-  assert.equal(tier({ form: 'phone', gpu: 0 }), 'lite');
+  assert.equal(tier({ form: 'phone', gpu: 0 }), 'off');
+  assert.equal(tier({ form: 'phone', gpu: 0, forced: true }, true), 'off', 'a capture forced to a phone (the phone measurement)');
   assert.equal(tier({ form: 'phone', gpu: 0 }, true), 'full');
   assert.equal(tier({ form: 'desktop', gpu: 0 }, false, { ropes: 'off' }), 'off');
   assert.equal(tier({ form: 'phone', gpu: 0 }, false, { ropes: 'full' }), 'full');
