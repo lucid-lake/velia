@@ -15,7 +15,6 @@
 //   front.wire(ui)  once Sail's UI is up
 import { createHome, MODES, boatLine } from '../../src/ui/home.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
-import { installDesktopNote } from '../../src/ui/desktopNote.js';
 import { keysPageHtml, KEYS_CSS } from './keysPage.js';   // Menu › Keys: the key tabs and the picture (ui/keyMap.js)
 import { createWords } from '../../src/ui/words.js';
 import { feature } from '../../src/core/features.js';
@@ -147,7 +146,6 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
   // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
   if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
-  installDesktopNote({ storage: globalThis.localStorage });   // phones and tablets: "Best on a desktop browser", once on the card
 
   mountAbout(root, { versionLine: V2_NEWS.versionLine });
   // owner 2026-11-19: About has no classic link and no loading report link (the no-WebGPU page, v2/start.js, still links /classic/; ?loadreport=1 and the long press still open the report)

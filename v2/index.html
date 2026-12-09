@@ -852,7 +852,7 @@
     #lk-load .lk-card .lk-link:hover,#lk-load .lk-card .lk-link:focus-visible{background:linear-gradient(rgb(var(--ink3) / .16),rgb(var(--ink3) / .16)),var(--back);border-color:rgb(var(--ink3) / .95)}
     html:root #lk-load .lk-card .lk-link.lk-go{min-width:0;border:2px solid var(--navy);background:linear-gradient(rgb(var(--ink3) / .1),rgb(var(--ink3) / .1)),var(--back);letter-spacing:.16em;font-weight:var(--lk-medium)}
     /* the foot: one hairline, a 2 × 2 grid on shared baselines; Support Velia (gold, the buttons' height) and What's new, then the coffee
-       line and the version; a phone's first visit adds "Best on a desktop browser · Why?" as its last caption */
+       line and the version */
     #lk-load .lk-foot{grid-column:1 / -1;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:.6em;row-gap:.25em;align-items:center;margin:.35em -.4em 0;padding:.55em .5em .1em;border-top:1px solid rgb(var(--ink3) / .28);background:var(--back);border-radius:0 0 var(--pill) var(--pill)}
     #lk-load .lk-supc{display:contents}
     #lk-load .lk-sup{grid-area:1 / 1;justify-self:start;height:var(--btn);min-height:var(--btn);padding:0 1em 0 .7em;border-radius:var(--pill);font-size:max(1em,15px);white-space:nowrap;background:linear-gradient(color-mix(in srgb,var(--brass) 12%,transparent),color-mix(in srgb,var(--brass) 12%,transparent)),var(--back)}
@@ -861,9 +861,6 @@
     #lk-load .lk-news .t{font-size:max(1em,15px)}
     #lk-load .lk-supl{grid-area:2 / 1;align-self:baseline;margin:0;padding:0 0 0 .35em;font-size:max(1em,15px);white-space:nowrap;opacity:.9}
     #lk-load .lk-ver{grid-area:2 / 2;align-self:baseline;justify-self:end;margin:0;padding-right:.3em;font-size:max(1em,15px);opacity:.9;color:var(--navy)}
-    #lk-load .lk-links .lk-best{grid-column:1 / -1;justify-self:center;margin:.2em 0 0;font-size:max(1em,15px);font-style:normal;opacity:.9;letter-spacing:.01em}
-    #lk-load .lk-links .lk-best .lk-why{position:relative;margin-left:.35em}
-    #lk-load .lk-links .lk-best .lk-why::after{content:'';position:absolute;inset:-12px -10px}   /* a 44 px hit */
     /* a phone: two lines of choices (the lake, the boat), the version short (the date is a tap away in What's new); EN sits off the rose,
        level with the lake line, at the right edge */
     @media (max-width:640px),(max-aspect-ratio:4/5){
@@ -886,7 +883,7 @@
       #lk-load .lk-by{display:none}
       #lk-load .lk-plan{margin-top:.8em;gap:.5em}
       #lk-load .lk-foot{grid-template-rows:auto;margin-top:.3em;padding-top:.35em}
-      #lk-load .lk-supl,#lk-load .lk-ver,#lk-load .lk-links .lk-best{display:none}
+      #lk-load .lk-supl,#lk-load .lk-ver{display:none}
     }
   </style>
   <style id="lk-mapscreen-css">
