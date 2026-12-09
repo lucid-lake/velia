@@ -110,7 +110,7 @@ ${P} .lk-card .lk-sum [data-v=waters],${P} .lk-card .lk-sum [data-v=waters] + .d
 @media (prefers-reduced-motion:reduce){${P}[data-state=home] .lk-card{animation:none}}`;
 
 // the invitation to the desktop, on every visit (the phone is a demo of the game)
-export const DEMO_LINE = 'A demo. The full game is on a computer.';
+const DEMO_LINE = 'A demo. The full game is on a computer.';
 
 export function mountPhoneCard(root, { doc = globalThis.document, liveChart = false } = {}) {
   const card = root?.querySelector?.('.lk-card');
