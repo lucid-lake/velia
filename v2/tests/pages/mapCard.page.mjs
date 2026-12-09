@@ -231,10 +231,11 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(400);
   const pl = await page.evaluate(() => { const p = document.querySelector('#lk-load .lk-cond'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), b = p?.getBoundingClientRect();
     return { shown: !!p && !p.hidden, left: b ? b.left - c.right : null, groups: [...(p?.querySelectorAll('[role=radiogroup]') ?? [])].map((g) => g.getAttribute('aria-label')), times: [...(p?.querySelectorAll('[data-pc^="time:"]') ?? [])].map((t) => t.textContent),
-      bg: p ? getComputedStyle(p).backgroundColor : null, cut: [...(p?.querySelectorAll('button, h3 > *, .nm, .rg') ?? [])].filter((e) => e.checkVisibility() && (() => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return t.width > b.width + 1 || (getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1); })()).map((e) => e.textContent.trim()),
+      bg: p ? getComputedStyle(p).backgroundColor : null, ink: p ? getComputedStyle(p).color : null, cut: [...(p?.querySelectorAll('button, h3 > *, .nm, .rg') ?? [])].filter((e) => e.checkVisibility() && (() => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(), b = e.getBoundingClientRect(); return t.width > b.width + 1 || (getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1); })()).map((e) => e.textContent.trim()),
       expanded: document.querySelector('#lk-load [data-lr=cond]').getAttribute('aria-expanded') }; });
   check(pl.shown && pl.left >= 0 && pl.left < 30 && pl.groups.join() === 'Time of day,Weather,Wind' && pl.times.join() === 'Dawn,Midday,Golden,Night' && pl.expanded === 'true', `plate: the conditions row opens the quick picks beside the panel (${JSON.stringify(pl)})`);
   check(pl.bg === 'rgba(228, 218, 198, 0.97)' && !pl.cut.length, `plate: the chart's sand paper; no text cut (${pl.bg}; ${pl.cut.join(', ')})`);
+  check(pl.ink === 'rgb(28, 35, 64)', `plate: navy ink on the sand, not the in-game sheet's cream (${pl.ink})`);
   // the sun on the plate drags too: let go near 13:00, the clock goes to Midday
   {
     const g = await page.evaluate(() => { const a = document.querySelector('#lk-load .lk-cond .arc').getBoundingClientRect(); return { l: a.left, t: a.top, w: a.width }; });
