@@ -7,7 +7,7 @@
 //     it changes nothing (the panel is out of the way) and the book stays; S in the book turns to its next section and the map does not move; Esc closes the layer,
 //     never the panel
 //   - a page over the live lake (Setup, Keys, the Logbook): out of the way, then back as it was
-//   - reduced motion: no transform; a finger-only device (?profile=input:touch): no plate, no tab in the DOM
+//   - reduced motion: no transform; a finger-only phone (?profile=input:touch,form:phone): no plate, no tab in the DOM (a tablet keeps the desktop's: tabletCockpit.page.mjs)
 // Stills (KEYHELP_STILLS=<dir>): the panel open in Sail, closed to its tab, the Logbook over the live lake, each 1280 x 720.
 // Run by `npm run test:pages:v2 -- keyHelp`, or node v2/tests/pages/keyHelp.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -198,12 +198,12 @@ try {
     await c3.addInitScript(PERSON); await c3.addInitScript(SEEN);
     const p3 = await c3.newPage();
     const e3 = []; p3.on('pageerror', (e) => e3.push(String(e)));
-    await p3.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0&kayaks=0&noload=1&profile=input:touch`, { waitUntil: 'load' });
+    await p3.goto(`${BASE}/?mode=sail&hour=15&seed=1&attract=0&arrival=0&kayaks=0&noload=1&profile=input:touch,form:phone`, { waitUntil: 'load' });
     await p3.waitForFunction(() => window.__velia?.m4?.ui?.keyHelp && window.__velia.boat?.sim?.t > 1, null, { timeout: 240000 });
     await wait(p3, 800);
     await p3.keyboard.press('KeyH'); await wait(p3, 300);
     const n = await p3.evaluate(() => document.querySelectorAll('#lk-help, button.lk-help-tab').length);
-    check(n === 0 && e3.length === 0, `?profile=input:touch: no plate, no tab in the DOM, H does nothing (${n}; ${e3.join(' | ') || 'no errors'})`);
+    check(n === 0 && e3.length === 0, `?profile=input:touch,form:phone: no plate, no tab in the DOM, H does nothing (${n}; ${e3.join(' | ') || 'no errors'})`);
     await c3.close();
   }
 } catch (e) {

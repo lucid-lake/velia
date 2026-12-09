@@ -79,7 +79,7 @@ try {
     await p.waitForTimeout(2000);
     const r = await p.evaluate(() => ({ st: window.__velia.stats(), q: window.__velia.quality.state.msaa, text: document.getElementById('diag').textContent, every: window.__velia.tshadow.every }));
     const px = r.st.size[0] * r.st.size[1];
-    check(r.st.quality.level === 2 && Math.abs(px - 0.95e6) / 0.95e6 < 0.01 && r.every === 12, `a live step to L2: backing ${r.st.size.join('×')}, shadow every ${r.every}`);
+    check(r.st.quality.level === 2 && Math.abs(px - 0.7e6) / 0.7e6 < 0.01 && r.every === 12, `a live step to L2: backing ${r.st.size.join('×')}, shadow every ${r.every}`);
     // a phone builds every pipeline before play and none in play (f1d454c2, 2026-11-17): it holds its start count, MSAA 4, with no
     // background build; the stored level's count comes with the next load (a desktop's live switch: msaaLive.page.mjs)
     check(r.st.msaa === 4 && r.q.want === 4 && Object.keys(r.q.background).length === 0 && JSON.stringify(r.st.quality.pending) === JSON.stringify(['cloud key 1024×256', 'boat shadow 1024²']) && /next load: cloud key/.test(r.text) && /MSAA 4(?! →)/.test(r.text),
@@ -91,6 +91,7 @@ try {
   // the settled level is stored and the next visit starts from it (a live page with the ladder on: the governor's settle)
   {
     const c = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    await c.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, quality: 'auto' })); } catch { /* blocked */ } });   // Auto chosen (a phone's default is Battery)
     const p = await c.newPage();
     await p.goto(`${BASE}/?hour=13&seed=1&diag=1`, { waitUntil: 'load' }); await ready(p);
     await p.waitForFunction(() => window.__velia.quality.state.ladder.phase === 'settled', null, { timeout: 30000 }).catch(() => {});
@@ -102,21 +103,21 @@ try {
     await c.close();
   }
 
-  // #32, the forced no-timer mode (?timer=0: Safari or iOS without timestamp-query): an iPhone's guess boots at L1 (perf(v2) phone
-  // 30 fps); the limiter's 33.3 ms interval says nothing of the GPU, the work-done probe's busy span steps the settle up one level
+  // #32, the forced no-timer mode (?timer=0: Safari or iOS without timestamp-query): with Auto chosen an iPhone's guess boots at L2; the limiter's 33.3 ms interval says nothing of the GPU, the work-done probe's busy span steps the settle up one level
   // on this Mac; the panel shows the probe's span; the stored decision is marked as a no-timer one
   {
     const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
     const c = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: UA });
+    await c.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, quality: 'auto' })); } catch { /* blocked */ } });   // Auto chosen (a phone's default is Battery)
     const p = await c.newPage();
     await p.goto(`${BASE}/?hour=13&seed=1&diag=1&timer=0`, { waitUntil: 'load' }); await ready(p);
     await p.waitForFunction(() => window.__velia.quality.state.ladder.phase === 'settled', null, { timeout: 30000 }).catch(() => {});
     await p.waitForTimeout(600);
     const r = await p.evaluate(() => ({ st: window.__velia.stats(), q: window.__velia.quality.state, text: document.getElementById('diag').textContent, stored: localStorage.getItem('velia.v2.quality') }));
     const stored = r.stored ? JSON.parse(r.stored) : null;
-    check(r.st.timestamps === false && r.q.source === 'guess' && r.q.steps[0]?.from === 1, `no GPU timer, an iPhone's guess at L1 (${r.st.timestamps}, ${r.q.startWhy})`);
+    check(r.st.timestamps === false && r.q.source === 'guess' && r.q.steps[0]?.from === 2, `no GPU timer, an iPhone's guess at L2 (${r.st.timestamps}, ${r.q.startWhy})`);
     check(r.q.busy?.span > 0 && r.q.busy.span < 16.7 && /GPU ≈ \d+\.\d ms \(work-done probe; no timestamp-query\)/.test(r.text), `the work-done probe reads a busy span under the vsync (${r.q.busy?.span?.toFixed(2)} ms over ${r.q.busy?.count}; the panel: ${r.text.split('\n').find((l) => l.startsWith('GPU'))})`);
-    check(r.q.level === 0 && /work-done probe; no GPU timer\) at L1/.test(r.q.ladder.why), `the settle steps up on it: L1 → L${r.q.level} (${r.q.ladder.why}; the frame interval ${r.q.ladder.lastMean} ms)`);
+    check(r.q.level === 1 && /work-done probe; no GPU timer\) at L2/.test(r.q.ladder.why), `the settle steps up on it: L2 → L${r.q.level} (${r.q.ladder.why}; the frame interval ${r.q.ladder.lastMean} ms)`);
     check(stored?.measured?.vsync === true && stored.level === r.q.level, `stored as a no-timer decision (${r.stored})`);
     await c.close();
   }
