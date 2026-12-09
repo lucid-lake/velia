@@ -7,17 +7,21 @@
 //                kayakers paddle (not at Sail's 2 x), while the boom, the heel and the wheel they answer are the boat's own
 //   W.fill({ frame, eye, focal, helmK, world })   once a frame, after the boat's update (frame: render/boat.js crewFrame; world: what the
 //                crew can see, sensed 4 times a second on the living clock: { B, windField, boats() → [{ x, z, heading, u }], tackle })
-//   senseCrew(world, out) → { gust, boat, dock }: a gust on the water upwind (the wind field's own speed there over the boat's: the darker
+//                and what the game says of the job in hand: world.call() the manoeuvre the helm has called ('tack' | 'gybe' | null)
+//   senseCrew(world, out) → { gust, boat, dock, jibHand, hoist, moor }: the jib sheet in the player's hand; the gennaker's hoist { deploy,
+//                want, inS (s until the crew hoists it, or null) }; the ball the crew brings her to { on, x, z, made };
+//                a gust on the water upwind (the wind field's own speed there over the boat's: the darker
 //                water the lake draws), the nearest boat that matters (closest approach), the marina's state; WORLD frame
 //   W.draw(pass, c)   W.prime()   W.stats()
 //   her crossings are keyed on the rig, the least turn (render/boat/crew.js TURN)
 import { createBoatCrewRender } from '../render/boatCrew.js';
+import { GK_CREW } from '../sim/gennakerCrew.js';
 
 // the crew's lookout: upwind from 25 m to 150 m on three lines 30 m apart (the wind field's speed there over the boat's own true
 // wind: a gust ahead is darker water on the lake, render/water's own wind), the boats within 200 m by their closest approach
 export const SENSE = Object.freeze({ hz: 4, d: Object.freeze([25, 50, 75, 100, 125, 150]), off: Object.freeze([-30, 0, 30]), boatM: 200 });
-export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K = SENSE) {
-  out.gust = null; out.boat = null; out.dock = null;
+export function senseCrew(world, out = { gust: null, boat: null, dock: null, jibHand: false, hoist: null, moor: null }, K = SENSE) {
+  out.gust = null; out.boat = null; out.dock = null; out.jibHand = false; out.hoist = null; out.moor = null;
   const B = world?.B, s = B?.state;
   if (!s) return out;
   const wf = world.windField, tws = s.trueWind?.speed ?? 0, t = B.t ?? 0;
@@ -45,6 +49,16 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null }, K
     out.boat = best;
   }
   const tk = world.tackle;
+  // the jib sheet in the player's hand (a trim of theirs is a job for her winch); the gennaker: how far up, wanted, and how long until
+  // the crew's own rule hoists it (sim/gennakerCrew.js's clock runs on the hands' real time, as people do); the ball the crew brings her to (sim/moorAssist.js)
+  const own = B.owned; out.jibHand = !!(own?.jib || own?.head);
+  const gk = s.gk, gc = B.gennakerCrew;
+  if (gk || gc) {
+    const up = !!B.gennakerUp;
+    out.hoist = { deploy: gk?.deploy ?? 0, want: up, inS: !up && gc && gc.mode !== 'off' && gc.abaft > 0 && !gc.holdDown ? Math.max(0, GK_CREW.hoistS - gc.abaft) : null };
+  }
+  const MA = B.sea?.moorAssist;
+  if (MA?.ball && (MA.running || tk?.mode === 'moored')) out.moor = { on: !!MA.running, x: MA.ball.x, z: MA.ball.z, made: tk?.mode === 'moored' };
   if (tk) out.dock = { docked: tk.mode === 'docked' && (tk.lines?.length ?? 0) > 0, side: tk.lines?.length ? (Math.sign(tk.lines[0].py) || -1) : 0, motoring: !!s.engineOn && (s.furl ?? 0) > 0.5 };
   return out;
 }
@@ -53,7 +67,7 @@ export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'ful
   if (!kayaks?.render || !kayaks.loadAsset) return null;   // ?kayaks=0: no figure to draw them with
   const R = createBoatCrewRender({ device, reg, sky, shadow, kayakRender: kayaks.render, tier });
   let asking = null, due = 0, senseDue = 0;
-  const aware = { gust: null, boat: null, dock: null };
+  const aware = { gust: null, boat: null, dock: null, jibHand: false, hoist: null, moor: null, call: null };
   const ask = () => (asking ??= kayaks.loadAsset().catch((e) => { errors.push(`crew: ${e?.message ?? e}`); return null; }));
   const self = {
     on: true, render: R,
@@ -64,6 +78,7 @@ export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'ful
       const dt = Math.min(0.1, due); due = 0;
       senseDue -= dt;
       if (senseDue <= 0 && world) { senseDue = 1 / SENSE.hz; senseCrew(world, aware); }   // the lookout, 4 times a second (the living clock)
+      if (world) aware.call = world.call?.() ?? null;   // the helm's call, every frame (her answer starts on it)
       R.update(self.on ? frame : null, { dt, eye, focal, helmK, action, aware: world ? aware : null });
     },
     get tail() { return self.on ? R.tail : null; },

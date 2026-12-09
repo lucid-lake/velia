@@ -13,6 +13,8 @@ const crewWorld = (c) => {
     w = {
       get B() { return c.B; }, get windField() { return c.windField; },
       get tackle() { return c.B?.sea?.tackle?.state ?? null; },
+      // the manoeuvre the helm has called: the assist key's tack or gybe while it runs (Space presses it), or the pilot's own toward a mark
+      call() { const sv = c.m4?.ui?.services, k = sv?.get?.('assist')?.assist?.kind ?? sv?.get?.('pilot')?.turning ?? null; return k === 'tack' || k === 'gybe' ? k : null; },
       boats() {
         list.length = 0;
         const PW = c.plugins.get('paddle')?.sim; if (PW?.routed) list.push({ x: PW.boat.x, z: PW.boat.z, heading: PW.boat.heading, u: PW.boat.v });
