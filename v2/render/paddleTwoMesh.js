@@ -5,7 +5,8 @@
 //         saloon with its window band (open foredeck ahead of it), the top deck over it reaching forward on two posts, the pilot house
 //         and saloon forward on the top deck with its window band and roof, the twin stacks either side of it with flared crowns, the
 //         signal mast, the stairs from the foredeck, the gangway boom and its ramp, the railings as posts and two rails, the stern
-//         flag, and a decorative wheel on each quarter (12 buckets, two rims, spokes) turned with her speed
+//         flag, and a decorative wheel on each quarter (12 buckets, two rims, spokes) turned with her speed; alongside her pier her
+//         fenders over the port rail and her bow and stern lines to the pier (folded away under way)
 //   mid   the same massing coarser; the railings as bands (the shader cuts them), the wheels' buckets and one rim
 //   far   a few hundred triangles: the hull, the saloon, the top deck, the pilot house, the stacks and a disc for each wheel
 // Proportions from photographs of the class on the lake (reference only, nothing traced): the black hull about 1.2 m out of the
@@ -33,6 +34,10 @@ export const SHAPE_TWO = Object.freeze({
   flag: Object.freeze({ z: 9.55, y0: 3.64, y1: 6.6, w: 1.3, h: 0.8 }),
   posts: Object.freeze({ z: -6.35, x: 2.75 }),
   railH: 1.0,
+  // alongside the Lighthouse pier, her port side to it (its face 4.4 m off her middle line, the bull rail's top 1.43 m over the lake):
+  // the fenders' z, their foot and top, their radius; her lines (from her rail to the pier's rail) and their sag
+  alongside: Object.freeze({ fenders: Object.freeze([-6.2, -3.1, 0, 2.9]), fenderY: Object.freeze([0.3, 1.0]), fenderR: 0.11, sag: 0.22,
+    lines: Object.freeze([Object.freeze([Object.freeze([-1.6, 2.0, -8.4]), Object.freeze([-4.45, 1.43, -11.8])]), Object.freeze([Object.freeze([-2.7, 1.4, 9.3]), Object.freeze([-4.45, 1.43, 12.2])])]) }),
 });
 export const WINDOW_BANDS_TWO = Object.freeze([SHAPE_TWO.cabin1.win, SHAPE_TWO.pilot.win]);
 export const RAIL_DECKS_TWO = Object.freeze([SHAPE_TWO.sheerMid, SHAPE_TWO.deck2.y1]);
@@ -79,7 +84,7 @@ export function buildPaddleTwo({ lod = 'near' } = {}) {
   for (const sx of [-1, 1]) {
     const x = sx * S.stacks.x;
     B.cyl([x, S.stacks.y0, S.stacks.z], [x, S.stacks.y1, S.stacks.z], S.stacks.r, sseg, SLOT.stack, { cap: far });
-    if (!far) B.cyl([x, S.stacks.y1, S.stacks.z], [x, S.stacks.y1 + S.stacks.crownH, S.stacks.z], S.stacks.r, sseg, SLOT.dark, { cap: true, r1: S.stacks.crown });
+    if (!far) B.cyl([x, S.stacks.y1, S.stacks.z], [x, S.stacks.y1 + S.stacks.crownH, S.stacks.z], S.stacks.r, sseg, SLOT.crown, { cap: true, r1: S.stacks.crown });
   }
   if (!far) {
     B.cyl([0, S.mast.y0, S.mast.z], [0, S.mast.y1, S.mast.z], S.mast.r, near ? 6 : 4, SLOT.rail, { r1: S.mast.r * 0.6 });
@@ -134,6 +139,20 @@ export function buildPaddleTwo({ lod = 'near' } = {}) {
   for (const sx of [-1, 1]) B.ball([sx * (S.pilot.a + 0.1), 5.0, -4.9], 0.07, sx > 0 ? SLOT.lensG : SLOT.lensR, near ? 6 : 4);
   B.ball([0, S.mast.y1, S.mast.z - 0.08], 0.08, SLOT.lensW, near ? 6 : 4);
   B.ball([0, S.deck2.y1 + 1.2, P.transomZ - 0.3], 0.08, SLOT.lensW, near ? 6 : 4);
+  // --- alongside her pier (drawn only while she lies there: the shader folds them away under way): four fenders hung over her port
+  // rail along her side, and her bow and stern lines out to the pier's bull rail, each sagging a little (the pier's face SHAPE_TWO.pier
+  // m off her middle line, its rail's top at railY over the lake)
+  if (near) {
+    const D = S.alongside, xs = -(hullHalfBeamTwo(0) * 1.03 + 0.06 + D.fenderR);
+    for (const z of D.fenders) {
+      B.cyl([xs, D.fenderY[0], z], [xs, D.fenderY[1], z], D.fenderR, 8, SLOT.fender, { cap: true });
+      B.tube([[xs, D.fenderY[1], z], [xs + D.fenderR * 0.6, hullSheerTwo(z) + 0.95, z]], 0.008, 3, SLOT.line);   // its lanyard up to the rail
+    }
+    for (const [a, b] of D.lines) {
+      const pts = Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - D.sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; });
+      B.tube(pts, 0.016, 4, SLOT.line);
+    }
+  }
   // --- the stern flag on its staff (plain, no ensign, no marks: the 46 m boat's)
   const F = S.flag;
   B.cyl([0, F.y0, F.z], [0, F.y1, F.z], 0.035, near ? 6 : 4, SLOT.rail, { r1: 0.025 });

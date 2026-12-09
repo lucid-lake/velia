@@ -21,18 +21,21 @@ const REC = 4;   // vec4 per instance record: three rows of her pose, (night, wh
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), BOOT = lin(0x7a1712), WHEEL = lin(0x9a1d16);
+// the two-deck boat's own paint (her operator's photos, reference only): gold stack crowns, a yellow wheel with red buckets
+const GOLD = lin(0xb8862b), WHEEL_YELLOW = lin(0xd8a520);
 // her paint's wear (render/boatLook.js): a working boat's, out every day of the season; her own number for the gelcoat's grain
 export const PADDLE_WEAR = Object.freeze({ '3deck': 0.55, '2deck': 0.5, own: 0.37 });
 const v3 = (a, k = 1) => `vec3f(${a.map((x) => (x * k).toFixed(4)).join(', ')})`;
 const f = (x) => x.toFixed(3);
 
 // each boat's drawing: her dims, massing, window bands, railed decks, the walls that take the decks' shade, her rub strake's foot, her
-// flag's foot, her paint (dark: a black hull and black stacks, the two-deck boat's), her meshes and her LOD bands
+// flag's foot, her paint (dark: a black hull and black stacks, the two-deck boat's; crown: the stacks' crowns, else black; wheel: its
+// spokes, hub and rims, then its buckets, else dark red), her meshes and her LOD bands
 const ao2 = (S, keys) => keys.map((k) => [S[k].y0, S[k].y1]);
 export const PADDLE_VARIANTS = Object.freeze({
   '3deck': Object.freeze({ wear: PADDLE_WEAR['3deck'], P: PADDLE, S: SHAPE, WB: WINDOW_BANDS, RD: RAIL_DECKS, cabins: ao2(SHAPE, ['cabin1', 'cabin2', 'pilot']), guardY0: SHAPE.guard.y0, flagY0: SHAPE.flag.y1 - 0.08 - SHAPE.flag.h, dark: false,
     build: (lod) => buildPaddle({ lod }), lodFor, ride: Object.freeze([17, 4.2]) }),
-  '2deck': Object.freeze({ wear: PADDLE_WEAR['2deck'], P: PADDLE_TWO, S: SHAPE_TWO, WB: WINDOW_BANDS_TWO, RD: RAIL_DECKS_TWO, cabins: ao2(SHAPE_TWO, ['cabin1', 'pilot']), guardY0: SHAPE_TWO.rub.y0, flagY0: SHAPE_TWO.flag.y1 - 0.06 - SHAPE_TWO.flag.h, dark: true,
+  '2deck': Object.freeze({ wear: PADDLE_WEAR['2deck'], P: PADDLE_TWO, S: SHAPE_TWO, WB: WINDOW_BANDS_TWO, RD: RAIL_DECKS_TWO, cabins: ao2(SHAPE_TWO, ['cabin1', 'pilot']), guardY0: SHAPE_TWO.rub.y0, flagY0: SHAPE_TWO.flag.y1 - 0.06 - SHAPE_TWO.flag.h, dark: true, crown: GOLD, wheel: Object.freeze([WHEEL_YELLOW, WHEEL]),
     build: (lod) => buildPaddleTwo({ lod }), lodFor: lodForTwo, ride: Object.freeze([7.5, 2.8]) }),
 });
 const PADDLE_WGSL = (fs, V = PADDLE_VARIANTS['3deck']) => `${COMMON(fs)}
@@ -50,6 +53,7 @@ struct PV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     q = vec3f(q.x, AY + d.x * c - d.y * s, AZ + d.x * s + d.y * c);
     m = vec3f(m.x, m.y * c - m.z * s, m.y * s + m.z * c);
   }
+  if ((slot > ${SLOT.fender - 0.5} && slot < ${SLOT.line + 0.5}) && p0.w < 0.5) { q = vec3f(0.0, -9.0, 0.0); }   // her fenders and lines: only alongside
   let p4 = vec4f(q, 1.0); let n4 = vec4f(m, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   var o: PV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = q; o.ln = m; o.slot = u32(slot + 0.5); return o;
@@ -130,6 +134,19 @@ fn lit(v: PV) -> vec3f {
       alb = pwWhite(lp, 99.0).alb; rough = 0.42;
     }
     case ${SLOT.dark}u: { alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo); rough = 0.5; }
+    case ${SLOT.crown}u: {   // the stacks' flared crowns in her paint (V.crown: the two-deck boat's gold, a weathered enamel, never a polished
+                             // brass), sooted on the lip
+      alb = ${v3(V.crown ?? [0.03, 0.031, 0.034])} * (0.88 + 0.2 * lo) * (1.0 - 0.45 * smoothstep(${f(V.S.stacks.y1 + V.S.stacks.crownH * 0.7)}, ${f(V.S.stacks.y1 + V.S.stacks.crownH)}, lp.y));
+      rough = 0.42 + 0.12 * hi; metal = ${V.crown ? '0.35' : '0.0'}; spK = 0.8;
+    }
+    case ${SLOT.fender}u: {   // white marine vinyl, its moulded rib, scuffed grey where it rubs; wet and greened at its foot
+      alb = vec3f(0.62, 0.62, 0.6) * (0.9 + 0.1 * hi); rough = 0.4; spK = 0.7;
+      alb = mix(alb, vec3f(0.3, 0.3, 0.29), 0.5 * smoothstep(0.55, 0.85, blN3(lp * vec3f(9.0, 3.0, 9.0))));
+      alb = mix(alb, vec3f(0.2, 0.21, 0.15), 0.5 * (1.0 - smoothstep(0.3, 0.45, lp.y)));
+    }
+    case ${SLOT.line}u: {   // double-braid nylon, sun-greyed, the braid's twill
+      let braid = abs(fract((lp.x + lp.z) * 70.0 + lp.y * 70.0) - 0.5); alb = vec3f(0.6, 0.58, 0.52) * (0.82 + 0.3 * braid); rough = 0.88; spK = 0.18;
+    }
     case ${SLOT.stack}u: {   // the stacks: white, a dark-red band under the black crown, soot on the top
       let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi); rough = g.rough;
       let band = smoothstep(${f(V.S.stacks.y1 - 0.75)} - aaY, ${f(V.S.stacks.y1 - 0.75)} + aaY, lp.y) * (1.0 - smoothstep(${f(V.S.stacks.y1 - 0.35)} - aaY, ${f(V.S.stacks.y1 - 0.35)} + aaY, lp.y));
@@ -150,8 +167,10 @@ fn lit(v: PV) -> vec3f {
       let rub = step(${f(V.guardY0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(V.guardY0 + 0.13)} - aaY, ${f(V.guardY0 + 0.13)} + aaY, lp.y));
       alb = mix(alb, ${v3(NAVY)} * 1.2, rub);
     }
-    case ${SLOT.wheel}u: {   // the wheel: dark-red paint, worn, wet low down (just out of the water)
-      alb = ${v3(WHEEL, 0.9)} * (0.85 + 0.2 * lo) * (0.92 + 0.08 * hi); rough = mix(0.14, 0.5, smoothstep(0.2, 1.6, lp.y)); spK = 0.9;
+    case ${SLOT.wheel}u: {   // the wheel: worn paint (V.wheel: the 46 m boat's dark red; the two-deck boat's yellow spokes, hub and rims
+                             // with red buckets), wet low down (just out of the water)
+      let rr = length(lp.yz - vec2f(AY, AZ)); let bucket = smoothstep(${f(V.P.wheel.r - 0.37)}, ${f(V.P.wheel.r - 0.33)}, rr);
+      alb = mix(${v3((V.wheel ?? [WHEEL, WHEEL])[0], 0.9)}, ${v3((V.wheel ?? [WHEEL, WHEEL])[1], 0.9)}, bucket) * (0.85 + 0.2 * lo) * (0.92 + 0.08 * hi); rough = mix(0.14, 0.5, smoothstep(0.2, 1.6, lp.y)); spK = 0.9;
     }
     case ${SLOT.wheelDark}u: { alb = vec3f(0.05, 0.05, 0.055); rough = 0.3; metal = 0.6; }
     default: {}
