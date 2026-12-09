@@ -1,8 +1,10 @@
-// fix(v2) frame look (2026-11-14): v1's camera on v2's frame (AgX, v1's LUT, the sky match and v1's polariser, v1's day
-// exposure). Locks, at 1280 × 720:
+// The frame's look: v1's camera on v2's frame (AgX, v1's LUT, the sky match and v1's polariser, v1's day exposure), with the noon
+// sky's own fit over it (render/grade.js SKY_MATCH.noon, NOON_GRADE; v2/notes/sky.md). Locks, at 1280 × 720:
 //   the noon sky: noon cam E's clear sky beside the clouds and the sky 30° up (cam E pitched up) within 10 levels a channel of
-//     v1's, measured as tools/v2-cloud-colour.mjs does (the deck's mask from a ?clouds=0 twin; v1 at bbe9b1a6: beside
-//     45, 137, 184, 30° up 7, 114, 166). The camera before this read 48, 90, 151 and 32, 66, 125;
+//     the noon fit's (NOON: beside 36, 91, 149, 30° up 13, 72, 131), measured as tools/v2-cloud-colour.mjs does (the deck's mask
+//     from a ?clouds=0 twin). The fit is to phone photos of the lake at noon (15° up #2D5FA1, 28° up #0B346C), so each sample is
+//     also deeper than v1's light cyan sky (V1: beside 45, 137, 184, 30° up 7, 114, 166; L* at least 8 under it) and its hue is
+//     turned from it toward ultramarine (CIELAB hue at least 12° past v1's);
 //   the navy: the follow camera's near deep water at noon (wind 3) keeps the value before the change in CIELAB: L* within 3,
 //     chroma within 6 of 0, 31, 91 (L* 14.0, C 42.3; re-read 2026-11-28 after the real wave heights of 2026-11-27; was 29, 39, 88; the owner's ruling: the deep water stays navy), its hue between
 //     today's and the brand's sampled noon lake (#183461, h −77°), 5° either side (v1's LUT turns a deep blue 10°
@@ -18,10 +20,11 @@ import { srgbToLab } from '../../render/grade.js';
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
-export const V1 = Object.freeze({ sky: [45, 137, 184], up30: [7, 114, 166] });
+export const NOON = Object.freeze({ sky: [36, 91, 149], up30: [13, 72, 131] });   // the noon fit's sky under v1's deck
+export const V1 = Object.freeze({ sky: [45, 137, 184], up30: [7, 114, 166] });     // v1's noon sky: lighter and cyan of the fit
 export const NAVY = Object.freeze([0, 31, 91]);
 export const BRAND_NAVY = Object.freeze([0x18, 0x34, 0x61]);
-const W = 1280, H = 720, TOL = 10;
+const W = 1280, H = 720, TOL = 10, DEEPER_L = 8, TURN_DEG = 12;
 export const V1_DECK = 0.6;   // v1's CLOUD_DECK coverage, the deck v1's samples (V1) were taken under
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
@@ -44,11 +47,14 @@ try {
   const pair = async (q) => { const on = await shot(q), off = await shot(`${q}&clouds=0`); return measurePixels(on.png.data, off.png.data, on.cam, W, H); };
   const e = await pair('hour=13&cam=E');
   const up = await pair('hour=13&campos=1050,40,-820&camlook=4200,1500,-5200');
-  for (const [name, m, v] of [['noon cam E sky beside the clouds', e.sky, V1.sky], ['the sky 30° up', up.up30, V1.up30]]) {
-    const d = m ? m.map((x, i) => Math.abs(x - v[i])) : [999];
-    check(Math.max(...d) <= TOL, `${name} ${m?.join(', ')} vs v1's ${v.join(', ')}: within ${TOL} (max ${Math.max(...d)})`);
-  }
   const lab = (c) => { const [L, a, b] = srgbToLab(c.map((x) => x / 255)); return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) * 180 / Math.PI }; };
+  for (const [name, m, fit, v1] of [['noon cam E sky beside the clouds', e.sky, NOON.sky, V1.sky], ['the sky 30° up', up.up30, NOON.up30, V1.up30]]) {
+    const d = m ? m.map((x, i) => Math.abs(x - fit[i])) : [999];
+    check(Math.max(...d) <= TOL, `${name} ${m?.join(', ')} vs the noon fit's ${fit.join(', ')}: within ${TOL} (max ${Math.max(...d)})`);
+    const a = m ? lab(m) : null, b = lab(v1), turn = a ? ((a.h - b.h) % 360 + 360) % 360 : 0;   // the hue's turn from v1's, toward ultramarine
+    check(!!a && b.L - a.L >= DEEPER_L && turn >= TURN_DEG && turn < 90,
+      `${name}: deeper than v1's ${v1.join(', ')} and turned toward ultramarine (L* ${a?.L.toFixed(1)} against ${b.L.toFixed(1)}, hue +${turn.toFixed(1)}°)`);
+  }
   const box = [60, 600, 200, 700];
   // the water's own colour, so the wind on the water is off (audit W1–W3: the Sail start's first gust line lies over this
   // box at 20 s and darkens it by design, v1's dark matte patch) and the follow camera does not lean (W4: the roll moves the box)

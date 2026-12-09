@@ -209,7 +209,8 @@ test('a fill in flight is dropped when the map leaves its view: the samples go t
   const LAKE = { cx: 5000, cz: -15000, mpp: 56, w: 1280, h: 720 }, BOAT = { cx: 400, cz: -400, mpp: 3.2, w: 1280, h: 720 };
   let view = { ...LAKE };
   const inView = (p, v) => Math.abs(p[0] - v.cx) <= (v.w / 2) * v.mpp && Math.abs(p[1] - v.cz) <= (v.h / 2) * v.mpp;
-  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...view }), windAt: (x, z) => { at.push([x, z]); t += 8; return { vx: 4, vz: 1, speed: 4.1 }; },   // each sample as slow as a cold tile
+  const windAt = (x, z) => { at.push([x, z]); t += 8; return { vx: 4, vz: 1, speed: 4.1 }; };   // each sample as slow as a cold tile
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...view }), windAt,
     on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
   const frames = (n) => { for (let i = 0; i < n && q.length; i++) { t += 33; q.shift()(); } };
   o.sync(); frames(40);

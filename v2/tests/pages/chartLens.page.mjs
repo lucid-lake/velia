@@ -36,12 +36,17 @@ check(s.lens === 'boat' && s.chips.join(' · ') === 'Starts · Anchorages', `loa
 const v0 = s.view; await t.wait(1000); s = await st();
 check(Math.abs(s.view.mpp - v0.mpp) < 1e-6 && Math.abs(s.view.cx - v0.cx) < 1e-3, `load: nothing glides (${v0.mpp.toFixed(2)} → ${s.view.mpp.toFixed(2)} m/px)`);
 {   // the opening view: the whole lake, its box's centre in the middle of what the panel and the control column leave, every start in it
-  const o = await lc((B) => { const c = window.__velia.m4.ui.services.get('liveChart'), r = document.querySelector('.lk-livechart canvas').getBoundingClientRect(), q = c.toClient((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2);
-    return { x: q.x - r.left, y: q.y - r.top, w: r.width, h: r.height }; }, LAKE_BOX);
+  const o = await lc((B) => {
+    const c = window.__velia.m4.ui.services.get('liveChart'), r = document.querySelector('.lk-livechart canvas').getBoundingClientRect();
+    const q = c.toClient((B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2);
+    return { x: q.x - r.left, y: q.y - r.top, w: r.width, h: r.height };
+  }, LAKE_BOX);
   const free = { l: s.insets.left, r: o.w - CONTROLS_PX }, want = [(free.l + free.r) / 2, o.h / 2];
   const pins = s.pois.filter((p) => p.kind === 'birthplace');
-  check(Math.abs(o.x - want[0]) <= 1.5 && Math.abs(o.y - want[1]) <= 1.5 && pins.length >= 7 && pins.every((p) => p.px >= free.l && p.px <= free.r && p.py >= 0 && p.py <= o.h),
-    `load: the whole lake, centred in the free part (${s.view.mpp.toFixed(1)} m/px; its centre ${o.x.toFixed(1)}, ${o.y.toFixed(1)} for ${want[0].toFixed(1)}, ${want[1]}), all ${pins.length} starts in it`);
+  const centred = Math.abs(o.x - want[0]) <= 1.5 && Math.abs(o.y - want[1]) <= 1.5;
+  const allIn = pins.length >= 7 && pins.every((p) => p.px >= free.l && p.px <= free.r && p.py >= 0 && p.py <= o.h);
+  check(centred && allIn, `load: the whole lake, centred in the free part (${s.view.mpp.toFixed(1)} m/px; its centre ${o.x.toFixed(1)}, ${o.y.toFixed(1)} `
+    + `for ${want[0].toFixed(1)}, ${want[1]}), all ${pins.length} starts in it`);
 }
 const aria = await lc(() => document.querySelector('.lk-livechart[role=application]').getAttribute('aria-label'));
 check(/^Chart of Emerald Bay, South Lake Tahoe, Zephyr Cove, Tahoe City and Sand Harbor: /.test(aria), `load: the chart's label names its regions (${aria.slice(0, 80)})`);
