@@ -94,6 +94,19 @@ export const SETS = Object.freeze({
 });
 // Tahoe City Marina's water (world x0, x1, z0, z1): its docks and boats are the tahoecity set's; the shared shore pack leaves it
 export const TC_MARINA_BOX = Object.freeze([-3330, -3020, -24260, -24030]);
+// the Lighthouse Center's pier at Tahoe City (OpenStreetMap, ODbL: one area way, the walk out from the shore and an L head off its end
+// to the north-west, its slips' fingers on the head's shore side): the head's lake face (from the walk's corner to the head's far end;
+// the north-shore paddle-wheeler lies along it), the walk's root on the shore. Drawn by the Tahoe City place (render/placeMesh.js);
+// the shared shore pack leaves its segments (inTcPier: a segment's middle within reach m of the walk's line or inside the head and its
+// slips, finger m deep)
+export const TC_PIER = Object.freeze({ face: Object.freeze([Object.freeze([-2957.693, -24292.317]), Object.freeze([-2980.473, -24268.042])]), root: Object.freeze([-3026.1, -24359.0]), reach: 2.5, finger: 11 });
+export function inTcPier(x, z, P = TC_PIER) {
+  const [a, b] = P.face, L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const du = (x - a[0]) * u[0] + (z - a[1]) * u[1], dw = (z - a[1]) * u[0] - (x - a[0]) * u[1];   // along the face; in from it (+ toward the shore)
+  if (du > -P.reach && du < L + P.reach && dw > -P.reach && dw < P.finger) return true;
+  const vx = a[0] - P.root[0], vz = a[1] - P.root[1], t = Math.max(0, Math.min(1, ((x - P.root[0]) * vx + (z - P.root[1]) * vz) / (vx * vx + vz * vz)));
+  return Math.hypot(x - P.root[0] - vx * t, z - P.root[1] - vz * t) < P.reach;
+}
 export const inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
 // the sets a start at (x, z) loads (pure)
 export function setsFor(x, z) {

@@ -10,6 +10,7 @@
 //   The pier: a timber deck of planks on stringers and capped bents of log piles with cross braces, bull rails, mooring posts, lamp
 //     posts; its head on its own piles with a railing, a ticket shed, benches and a flagpole; a floating dock off its south side
 //     down a gangway.
+//   Tahoe City's Lighthouse pier: the same timber walk out to an L head along its lake face, the slips' fingers off its shore side.
 //   The marina's docks: OpenStreetMap's own outlines filled as floating decks (boards, a timber waler round the frame, the floats set
 //     in under it), guide piles at some fingers' ends and the walkways' corners, the floating breakwater, the fuel dock (a pump island
 //     under its canopy, the kiosk, a shed, a walkway to the dock); the waterfront's buildings behind it, each a plan of wings.
@@ -298,6 +299,51 @@ function pierOf(S, P, T, counts) {
       for (let s = 2; s < L; s += 5) { cleat(S, F.a[0] + fe[0] * s - fz[0] * (F.width / 2 - 0.14), HARBOUR.freeboard, F.a[1] + fe[1] * s - fz[1] * (F.width / 2 - 0.14), fe, !full); counts.cleats++; } }
   };
 }
+// ---- Tahoe City's Lighthouse pier (the plan's lpier: tools/v2-places-bake.mjs lighthousePier) ----
+// a timber walk out on capped bents of log piles (two each), stringers under its edges and its middle, a railing down its north side;
+// at its end an L head running north-west along the lake face (the north-shore paddle-wheeler lies along it): planks along it on two
+// rows of piles, a bull rail on the face and a railing round its far end, cleats on the face; the slips' fingers off its shore side,
+// each on its own piles with cleats near the tip. Returns the far part (the framing, piles, rails), as pierOf does.
+function lighthousePier(S, P, T, counts) {
+  const e = P.dir, ez = [-e[1], e[0]], hw = P.width / 2, y = P.deckY, H = P.head, Lw = P.len - H.along;
+  const at = (s, v) => [P.a[0] + e[0] * s + ez[0] * v, P.a[1] + e[1] * s + ez[1] * v];
+  const hat = (u, w) => [H.face[0] + ez[0] * u - e[0] * w, H.face[1] + ez[1] * u - e[1] * w];   // w: in from the lake face
+  const T5 = { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood = (code) => ({ code });
+  // the decks: the walk's planks across it, the head's and the fingers' along them
+  boxAB(S, at(P.from, 0), at(Lw + 0.05, 0), y - 0.07, y, hw, { top: PART.timber, side: PART.timber, end: PART.timber }, wood(4));
+  boxAB(S, hat(0, H.along / 2), hat(H.across, H.along / 2), y - 0.07, y, H.along / 2, { top: PART.timber, side: PART.timber, end: PART.timber }, wood(4));
+  for (const [u] of H.fingers) boxAB(S, hat(u, H.along - 0.05), hat(u, H.along + H.fingerL), y - 0.07, y, H.fingerW / 2, { top: PART.timber, side: PART.timber, end: PART.timber }, wood(4));
+  return () => {
+    // the walk's stringers, its bents (a 30 cm cap on two log piles, X-braced where the water is deep)
+    for (const v of [-hw + 0.03, 0, hw - 0.03]) boxAB(S, at(P.from, v), at(Lw, v), y - 0.37, y - 0.07, Math.abs(v) > 0.1 ? 0.045 : 0.06, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+    P.bents.forEach(([s, bed], i) => {
+      boxAB(S, at(s, -hw - 0.08), at(s, hw + 0.08), y - 0.67, y - 0.37, 0.15, T5, wood(5));
+      for (const sd of [-1, 1]) { const [px, pz] = at(s + 0.18 * (hash(i, sd + 7) - 0.5), sd * (hw - 0.25) + 0.1 * (hash(i, sd + 11) - 0.5)); logPile(S, px, pz, [bed - 0.4, Math.min(-0.5, bed + 0.1), 0.25, y - 0.67], 0.2 + 0.04 * hash(i, sd + 17), T.pileSides, 3100 + i * 3 + sd, { lean: 0.008, taper: 0.94, code: 1 }); counts.piles++; }
+      if (bed < -0.9) for (const k of [1, -1]) { const a = at(s + 0.14 * k, k * (hw - 0.25)), b = at(s + 0.14 * k, -k * (hw - 0.25)); stick(S, [a[0], 0.35, a[1]], [b[0], y - 0.72, b[1]], 0.05, PART.timber, 5); }
+    });
+    // the head's rim joists and stringers along it, its two rows of piles (every other one on the face a mooring post past the deck)
+    for (const w of [0.04, H.along / 2, H.along - 0.04]) boxAB(S, hat(0, w), hat(H.across, w), y - 0.37, y - 0.07, 0.05, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+    H.piles.forEach(([u, w, bed], k) => {
+      const post = w < 1 && k % 4 === 0, [px, pz] = hat(u, post ? -0.18 : w), top = post ? y + 0.85 + 0.2 * hash(k, 9) : y - 0.07;
+      logPile(S, px, pz, [bed - 0.4, -0.5, 0.25, top], 0.22, T.pileSides, 3300 + k, { lean: 0.006, taper: 0.95, ragged: post ? 0.03 : 0, endGrain: post, code: 1 }); counts.piles++;
+    });
+    // the fingers: an edge stringer each side, a pile pair at the tip, two cleats near it
+    const full = T.cleatsPerFinger >= 4, fe = [-e[0], -e[1]];
+    H.fingers.forEach(([u, bed], k) => {
+      const fw = H.fingerW / 2;
+      for (const sv of [-1, 1]) boxAB(S, hat(u + sv * (fw - 0.04), H.along), hat(u + sv * (fw - 0.04), H.along + H.fingerL), y - 0.33, y - 0.07, 0.04, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
+      for (const sv of [-1, 1]) { const [px, pz] = hat(u + sv * (fw + 0.12), H.along + H.fingerL - 0.2); logPile(S, px, pz, [bed - 0.4, -0.5, 0.25, y + 0.35 + 0.15 * hash(k, sv + 3)], 0.17, T.pileSides, 3500 + k * 5 + sv, { lean: 0.012, taper: 0.94, endGrain: true, code: 1 }); counts.piles++; }
+      if (full || k % 2 === 0) for (const sv of [-1, 1]) { const [cx, cz] = hat(u + sv * (fw - 0.13), H.along + H.fingerL - 0.7); cleat(S, cx, y, cz, fe, !full); counts.cleats++; }
+    });
+    // a timber railing down the walk's north side and round the head's far end; the bull rail on the face (14 cm on blocks), a cleat
+    // every 4.4 m along it
+    railingTimber(S, at(P.from + 0.6, hw - 0.1), at(Lw - 0.1, hw - 0.1), y, false);   // posts and rails: a public pier's, no balusters
+    railingTimber(S, hat(H.across - 0.08, 0.1), hat(H.across - 0.08, H.along - 0.1), y, false);
+    boxAB(S, hat(0.3, 0.09), hat(H.across - 0.3, 0.09), y + 0.09, y + 0.23, 0.07, T5, wood(3));
+    for (let u = 0.9; u < H.across - 0.5; u += 1.8) { const [bx, bz] = hat(u, 0.09); box(S, bx, bz, y, y + 0.09, ez, 0.12, 0.06, { top: null, side: PART.timber, end: PART.timber }, wood(3)); }
+    for (let u = 2.2; u < H.across - 1; u += 4.4) { const [cx, cz] = hat(u, 0.35); cleat(S, cx, y, cz, ez, !full); counts.cleats++; }
+  };
+}
 // the pier head's ticket office (7.6 by 4.2 m: the cruises' window and waiting room): dark-stained boards under a brown metal roof
 // with deep eaves, a service window toward the boarding side with its counter and a plank awning propped over it
 function headShed(S, P) {
@@ -582,6 +628,7 @@ export function buildPlace(plan, { tier = 'full' } = {}) {
   // ---- what casts into the sun map first: the buildings, the decks ----
   if (plan.shore) zephyrBuildings(S, plan.shore, T, counts, dressing);
   if (plan.pier) { headShed(S, plan.pier); counts.buildings++; far.push(pierOf(S, plan.pier, T, counts)); }
+  if (plan.lpier) far.push(lighthousePier(S, plan.lpier, T, counts));
   if (plan.docks) marina(S, plan, T, counts, { done() { shadowCount = S.I.length; } }, far, near);
   if (!shadowCount) shadowCount = S.I.length;
   // ---- seen from far: the framing, the piles, the rails ----

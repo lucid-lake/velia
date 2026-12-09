@@ -26,7 +26,7 @@ test('each place builds: what casts first, then what is seen from far, then the 
     assert.equal(M.V.byteLength, M.verts * STRIDE);
     assert.ok(M.shadowCount > 0 && M.shadowCount % 3 === 0 && M.shadowCount <= M.farCount && M.farCount % 3 === 0 && M.farCount < M.I.length, `${M.shadowCount} ≤ ${M.farCount} < ${M.I.length}`);
     assert.ok(M.I.every((i) => i < M.verts), 'every index a vertex');
-    assert.ok(M.I.length / 3 < 116000 && L.I.length < M.I.length * 0.75, `${M.I.length / 3} triangles (lite ${L.I.length / 3})`);
+    assert.ok(M.I.length / 3 < 120000 && L.I.length < M.I.length * 0.75, `${M.I.length / 3} triangles (lite ${L.I.length / 3})`);   // (Tahoe City's Lighthouse pier about 6,400 of them)
     const [x0, z0, x1, z1] = row.box;
     assert.ok(M.box[0] >= x0 - 20 && M.box[3] <= x1 + 20 && M.box[2] >= z0 - 20 && M.box[5] <= z1 + 20, `the mesh ${M.box.map(Math.round)} inside the place's box`);
     assert.ok(M.cast.count % 3 === 0 && M.cast.count > 60 && M.cast.V.length === M.cast.count * CAST_FLOATS, 'the cast shadows\' outlines');
@@ -54,9 +54,24 @@ test('Zephyr Cove: the pier on its bents with its head, shed, float and gangway;
   assert.ok(M.box[1] > -9 && M.box[4] < 12);
 });
 
+// the Lighthouse Center's pier (v2/towns/buildings.js TC_PIER): the place draws it, the shared shore pack leaves its segments; its head's
+// lake face is OSM's (the north-shore paddle-wheeler's berth lies 4.2-4.6 m off it: v2/tests/lake-life.test.mjs), its walk out on bents
+test('Tahoe City\'s Lighthouse pier: a timber walk on bents out to an L head along OSM\'s face, the slips\' fingers on its shore side; the shore pack holds none of it', async () => {
+  const P = T.lpier, H = P.head, { TC_PIER, inTcPier } = await import('../towns/buildings.js');
+  assert.ok(Math.hypot(H.face[0] - TC_PIER.face[0][0], H.face[1] - TC_PIER.face[0][1]) < 0.01, 'the head from OSM\'s corner');
+  const ez = [-P.dir[1], P.dir[0]], end = [H.face[0] + ez[0] * H.across, H.face[1] + ez[1] * H.across];
+  assert.ok(Math.hypot(end[0] - TC_PIER.face[1][0], end[1] - TC_PIER.face[1][1]) < 0.05, 'the face runs to the head\'s far end');
+  assert.ok(P.len > 80 && P.bents.length >= 12 && P.bents.every(([s, bed]) => s > P.from && s < P.len - H.along && bed < P.deckY - 0.5), `${P.bents.length} bents on ${P.len} m`);
+  assert.ok(H.fingers.length === 5 && H.fingers.every(([u]) => u > 0 && u < H.across), 'the five slips\' fingers along the head');
+  assert.ok(H.piles.length >= 12 && H.piles.every(([, , bed]) => bed < -1), 'the head on its piles in the lake');
+  const { decodeShore, MESH } = await import('../towns/format.js'), { gunzipSync } = await import('node:zlib');
+  const S = decodeShore(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/towns/shore.vsh.gz', import.meta.url))))), m = S.meshes[MESH.box];
+  for (let k = 0; k < m.count; k++) { const i = m.first + k; assert.ok(!inTcPier(S.mats[i * 12 + 9], S.mats[i * 12 + 11]), `shore deck ${i} on the place's pier`); }
+});
+
 test('Tahoe City: OSM\'s dock outlines filled as decks, the breakwater, the fuel dock\'s kiosk, guide piles, Commons Beach\'s groups', () => {
   const M = buildPlace(T, { tier: 'full' }), c = M.counts;
-  assert.ok(c.docks >= T.docks.length + T.walks.length + 1); assert.equal(c.fingers, T.fingers.length); assert.ok(c.fingers > 150, `${c.fingers} fingers`); assert.equal(c.piles, T.piles.length); assert.equal(c.buildings, 3 + T.buildings.length, 'the kiosk, its store shed, the pier\'s shed, the waterfront\'s buildings');
+  assert.ok(c.docks >= T.docks.length + T.walks.length + 1); assert.equal(c.fingers, T.fingers.length); assert.ok(c.fingers > 150, `${c.fingers} fingers`); assert.equal(c.piles, T.piles.length + T.lpier.bents.length * 2 + T.lpier.head.piles.length + T.lpier.head.fingers.length * 2); assert.equal(c.buildings, 3 + T.buildings.length, 'the kiosk, its store shed, the pier\'s shed, the waterfront\'s buildings');
   assert.ok(T.buildings.length >= 6 && T.buildings.every((b) => b.wings.length >= 2 && b.wings.every((w) => w.y >= w.base && w.y > 0.5 && Math.abs(Math.hypot(...w.dir) - 1) < 0.01)), 'each a plan of wings on its ground');
   assert.ok(T.fuel.link && T.fuel.link[1] > T.fuel.wid / 2, 'the fuel dock is joined to a dock');
   assert.ok(T.groups.length >= 6 && T.groups.length <= 32 && c.umbrellas >= 2);
