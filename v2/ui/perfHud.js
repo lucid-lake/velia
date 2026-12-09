@@ -84,7 +84,7 @@ const over = (v, t) => (v > t.coral ? 2 : v > t.amber ? 1 : 0);
 export const PERF_ROWS = Object.freeze([['fps', 'FPS'], ['frame', 'Frame'], ['worst', 'Worst'], ['gpu', 'GPU time'], ['quality', 'Level'],
   ['draws', 'Draws'], ['tris', 'Triangles'], ['memory', 'Memory'], ['device', 'Device']]);
 // the rows that open a group (a hairline above): the frames, the scene, the device
-export const PERF_GROUPS = Object.freeze(['Level', 'Device']);
+const PERF_GROUPS = Object.freeze(['Level', 'Device']);
 // the raw level of each row, by PERF_ROWS' order (pure): n as perfLines' plus pinned (the player or the URL holds the level: not the
 // governor's) and pipeLate (a pipeline built after the load settled, within the last 5 s: the draws' amber)
 export function perfLevels(n, T = PERF_LEVELS) {

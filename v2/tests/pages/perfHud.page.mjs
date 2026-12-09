@@ -172,6 +172,10 @@ try {
     await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(900);
     s = await q();
     check(s.checked.join() === 'low' && s.tab.join() === 'low', `back on the lake: the stats show Battery (${JSON.stringify(s)})`);
+    // the "Now:" line whole, never cut: a long one ("Now: Light, more after a reload") takes its own line under the caption
+    { const n = await page.evaluate(() => { const b = document.querySelector('#lk-stats h3 b'), p = document.getElementById('lk-stats').getBoundingClientRect(), r = b.getBoundingClientRect();
+        return { t: b.textContent, sw: b.scrollWidth, cw: b.clientWidth, inside: r.right <= p.right + 0.5 && r.left >= p.left - 0.5 }; });
+      check(n.sw <= n.cw && n.inside, `the "Now:" line is not clipped (${JSON.stringify(n)})`); }
     // a reload: both read the saved pick
     await page.reload({ waitUntil: 'load' }); await ready(page); await page.waitForTimeout(1500);
     await page.evaluate(() => window.__velia.m4.ui.keyHelp.openStats()); await page.waitForTimeout(500);
