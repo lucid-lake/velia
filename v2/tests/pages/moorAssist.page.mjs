@@ -2,7 +2,6 @@
 //   - Zephyr Cove's buoy field (the moored fleet's empty balls, laid live in the world's ball registry): sailing at 3 m/s, 30 m from a
 //     free ball, no MOOR lamp asks for a press and the crew's module is not loaded; M loads it, MOOR lights while the crew drops the
 //     sails, slows her and picks the ball up; moored, MOOR lit; M again lets go
-//     while they bring her in the figure aboard stands forward in the footwell, looking at the ball (render/boat/crew.js WATCH)
 //   - about 390 m off the field M names the nearest free ball by distance and bearing; in the open lake far from any, "No free ball in sight"
 //   - Lakeside Marina: slow by a pier, MOOR (the switch) has the crew lay her alongside and make the lines fast
 //   - a phone (844 × 390, touch): the flat controls' MOOR pill is always there, as the anchor's; a tap on it by the field moors her, the
@@ -47,7 +46,6 @@ try {
     check(!!(await h.maybe(t.until(() => !!window.__velia.sea.moorAssist?.running, null, { what: 'the crew at work', within: 4, timeout: 60000 }), 'the crew at work')), `M: the crew brings her in (${await line(t)})`);
     check(await crewLoaded(t), 'the crew\'s module loaded on the press');
     check(await t.eval(() => window.__velia.m4.ui.cockpitStates?.().toggles.moor === true, null, 'MOOR lit'), 'MOOR lit while the crew brings her in');
-    check(!!(await h.maybe(t.until(() => window.__velia.stats().crew?.at === 'watch0', null, { what: 'her lookout', within: 30 }), 'her lookout')), `her crew stands forward in the footwell, looking at the ball (${await t.eval(() => window.__velia.stats().crew?.at ?? null, null, 'her place')})`);
     check(!!(await h.maybe(t.until(() => window.__velia.sea.state.mode === 'moored', null, { what: 'moored', within: 150 }), 'moored')), `…slows her and picks up the ball (${JSON.stringify(await moorState(t))})`);
     check(!!(await h.maybe(t.until(() => window.__velia.m4.ui.cockpitStates?.().toggles.moor === true, null, { what: 'MOOR lit', within: 3 }), 'MOOR lit')), 'MOOR lit: moored');
     if (SHOTS) {   // lying to the ball: the view swung round to her bow to see the pennant, the cockpit up (a mouse move) with MOOR lit

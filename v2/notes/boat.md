@@ -441,7 +441,8 @@ boat sails (Sail, Cruise, Regatta); the rivals and the lake's boats have none.
   - **Checks:** `tests/crew-couple.test.mjs` (a 2-minute reach with a wandering helm: 0 crossings; a gust: she stays, and leaves the
     winch within 2.2 s; the call's order; his room and no touch; the look within 3 s of her landing; 5 minutes of gusts and boats
     with no twin look; his business and his steering hand; the gybe's duck; the hoist by hand and the stand-down; the lookout, the
-    point within 20° of the ball, the arm up; the same from the same inputs).
+    point within 20° of the ball, the arm up; the same from the same inputs); `tests/pages/crewCouple.page.mjs` on the live page (both aboard, no job told while she simply
+    sails, M: her lookout and his eyes on the ball, then her engine seat).
 - **Hold on:** past 30° of heel, or a roll faster than 30°/s past 12° (a strike), both grip with effort: the crew's hands on the
   coaming top drawn in, elbows bent and out, her hips pulled toward it and the chest hunched to the grip, harder as she rolls; both
   take less of the heel out (they ride the boat's frame), then let go over 1.4 s once she is up.
