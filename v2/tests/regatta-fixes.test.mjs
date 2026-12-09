@@ -2,6 +2,8 @@
 //   the start helper never over early: a luff drifts a keelboat over the line in light air (filmed: seeds 1 and 6 at wind 2 went over
 //     at the gun and restarted 70-90 s late): her luff let the jib drive on; now the jib flies too, and a luff that would still carry
 //     her over bears away along the line (helper.js COAST)
+//   a rival pressed against the player's hull: held out while a hand sails her; let slip apart (as two rivals are) when the fleet's
+//     mind sails her (?autoplay: her penalty turn against a match race's rival never closed and both sailed off to the time limit)
 //   no rival sits in irons: a stalled rival recovers at once (fleet.js STALL); the multi-seed sweeps: tests/slow/regatta-fixes.slow.mjs
 // The level of detail (no swap within 150 m, the colour with the boat): v2/tests/regatta-r4-render.test.mjs.
 import test from 'node:test';
@@ -10,7 +12,7 @@ import { BoatPhysics, CONTROLS, DT } from '../../src/sim/boat.js';
 import { WindField } from '../../src/sim/wind.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { courseFor, loadCourse, snapCourse } from '../../src/sim/race/course.js';
-import { createRegattaSession } from '../regatta/session.js';
+import { createRegattaSession, TOUCH } from '../regatta/session.js';
 import { courseToWind } from '../regatta/geometry.js';
 import { STALL } from '../regatta/fleet.js';
 
@@ -67,4 +69,32 @@ test('a rival dying head to wind bears away at once (backs the jib, eases the ma
     assert.equal(status, 'racing');
     assert.ok(worst < 3, `seed ${seed} at ${speedMs} m/s, ${offDeg} degrees: in irons ${worst.toFixed(1)} s (the recovery starts after ${STALL.s} s)`);
   }
+});
+
+// a rival held on the player's hull for `seconds` (laid half a metre off her beam every tick, as a pair pressed together stays):
+// the contacts the pair counts in each second
+function pressedPair({ meAuto, seconds = 8 }) {
+  const course = courseToWind(ISLAND, 200, { loadCourse, snapCourse });
+  const phys = new BoatPhysics({ x: 0, z: 0, heading: 0, speed: 0 });
+  const S = createRegattaSession({ course, me: { phys }, rivals: 1, windAt: () => ({ vx: 2.5, vz: -4.3 }), seed: 1, tier: 'easy', meAuto });
+  const rival = S.rivals[0], key = `me-${rival.id}`, perS = [];
+  let t = 0;
+  for (let s = 0; s < seconds; s++) {
+    const before = S.stats.pairs[key] ?? 0;
+    for (let i = 0, n = Math.round(1 / DT); i < n; i++) {
+      Object.assign(rival.phys.state, { x: phys.state.x + 0.5, z: phys.state.z, heading: phys.state.heading });
+      t += DT; S.advanceTo(t);
+    }
+    perS.push((S.stats.pairs[key] ?? 0) - before);
+  }
+  return perS;
+}
+
+test('a rival pressed on the player\'s hull is held out while a hand sails her; with the fleet\'s mind at her helm the pair slips apart as two rivals do', () => {
+  const hand = pressedPair({ meAuto: false });
+  assert.ok(hand.every((n) => n >= 0.9 / DT), `a hand at the helm: the hulls touch every tick, every second (${hand})`);
+  const auto = pressedPair({ meAuto: true });
+  assert.ok(auto[0] > TOUCH.glueN && auto[0] <= TOUCH.glueN + 2, `the fleet's mind at the helm: ${TOUCH.glueN} touches, then the pair slips (${auto})`);
+  const slipS = Math.floor(TOUCH.slipS) - 1;
+  assert.ok(auto.slice(1, 1 + slipS).every((n) => n === 0), `no contact while the pair slips apart (${TOUCH.slipS} s: ${auto})`);
 });

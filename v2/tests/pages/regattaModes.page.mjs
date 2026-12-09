@@ -3,7 +3,7 @@
 //   1280 × 720   the hub has no Cup block; Custom's Race type row picks a match race: one rival, the chip "Match · 1 v 1" before the start and
 //                "Ahead 12 m" / "Behind 8 m" after it, the 1 v 1 results card; a time trial: alone, its best kept, the next run's ghost and a
 //                split at each mark; a pursuit: the chip counts down to her own start
-//   844 × 390    a sideways phone: the hub with nothing off the screen, text ≥ 15 px, 44 px targets, no scroll; a match race's chip top centre
+//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no hub there): the hub with nothing off the screen, text ≥ 15 px, 44 px targets, no scroll; a match race's chip top centre
 // The player's boat is sailed by ?autoplay (the fleet's own mind at &autotier); the hub is opened over it with enter({ hub }).
 // Run by `npm run test:pages:v2 -- regattaModes`, or node v2/tests/pages/regattaModes.page.mjs --base http://127.0.0.1:<port>
 // [--shots <dir>]: the evidence stills (the hub with the Cup card, a match start and a cover, the standings and the podium, a split,
@@ -22,7 +22,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
-const PHONE = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+const SMALL = { deviceScaleFactor: 2, hasTouch: true, isMobile: true };   // a touch frame; the page's form is forced to a tablet's
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 // the stored race settings and Cup the page opens with
@@ -150,19 +150,19 @@ try {
   }
   // ---------------- 844 × 390: the hub's Cup row; a match race's chip; the Cup's standings on the screen ----------------
   {
-    const { page, errors } = await open({ viewport: { width: 844, height: 390 }, extra: PHONE, store: { [SETUP_KEY]: setupFor(null), [CUP_KEY]: cupAt4() }, query: '&touch=1' });
+    const { page, errors } = await open({ viewport: { width: 844, height: 390 }, extra: SMALL, store: { [SETUP_KEY]: setupFor(null), [CUP_KEY]: cupAt4() }, query: '&touch=1&profile=form:tablet' });
     const a = await st(page), L = await layout(page);
     check(a.hub && !a.cupCard.rowShown && !L.out.length && L.minPx >= 15 && L.minBtn >= 43.5 && !L.scroll && !L.overlap, `844 × 390: the hub has no Cup row, inside the screen, text ≥ 15 px (${L.minPx}), buttons ${L.minBtn.toFixed(0)} px, no overlap, no scroll (${L.out.join(';') || 'ok'})`);
     await page.close();
-    const m = await open({ viewport: { width: 844, height: 390 }, extra: PHONE, store: { [SETUP_KEY]: setupFor({ event: 'match', course: 'harbour-dash', length: 'short', wind: 3 }) }, query: '&touch=1' });
+    const m = await open({ viewport: { width: 844, height: 390 }, extra: SMALL, store: { [SETUP_KEY]: setupFor({ event: 'match', course: 'harbour-dash', length: 'short', wind: 3 }) }, query: '&touch=1&profile=form:tablet' });
     await goCustom(m.page); await m.page.waitForTimeout(1500);
     const c = await st(m.page);
     const chipBox = await m.page.evaluate(() => { const r = document.querySelector('#rg .fleet').getBoundingClientRect(); return { cx: (r.left + r.right) / 2, top: r.top, W: innerWidth }; });
-    check(c.event === 'match' && c.chip === 'Match · 1 v 1' && Math.abs(chipBox.cx - chipBox.W / 2) < 4, `the phone's chip top centre: "${c.chip}" at ${chipBox.cx.toFixed(0)} of ${chipBox.W}`);
+    check(c.event === 'match' && c.chip === 'Match · 1 v 1' && Math.abs(chipBox.cx - chipBox.W / 2) < 4, `the small frame's chip top centre: "${c.chip}" at ${chipBox.cx.toFixed(0)} of ${chipBox.W}`);
     await shot(m.page, 'match-start-phone');
     await sailUntil(m.page, (r) => r.state().clock > 20, 120, 1); await m.page.waitForTimeout(400);
     const d = await st(m.page);
-    check(/^(Ahead|Behind) \d+ m$|^Level$/.test(d.chip ?? ''), `the phone's chip racing: "${d.chip}"`);
+    check(/^(Ahead|Behind) \d+ m$|^Level$/.test(d.chip ?? ''), `the small frame's chip racing: "${d.chip}"`);
     check(!errors.length && !m.errors.length, `no page errors (${[...errors, ...m.errors].slice(0, 2).join(' | ')})`);
     await m.page.close();
   }
