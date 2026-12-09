@@ -56,7 +56,7 @@ test('the crests are short: along one crest line the train\'s amplitude falls un
   assert.ok(SHORE.crest[1] > 0 && SHORE.crest[1] < 1);
 });
 
-test('a light breeze thins the caps: their density × 0.4 under a mean of 5 m/s, whole past 9', () => {
+test('a light breeze thins the caps: their density × 0.6 under a mean of 5 m/s, whole past 9', () => {
   assert.equal(capLight(4), SURF.lightCap[2]);
   assert.equal(capLight(9), 1);
   assert.ok(capLight(7) > SURF.lightCap[2] && capLight(7) < 1);

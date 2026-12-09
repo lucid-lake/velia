@@ -47,7 +47,7 @@ export const SURF = Object.freeze({
   monahan: Object.freeze([3.84e-6, 3.41]), coverK: 0.4, onset: Object.freeze([4, 8]),
   // the light breeze's caps: under a mean wind of lightCap[0] m/s their density × lightCap[2], full past lightCap[1] (Beaufort 3's
   // scattered caps are small glassy spills; a mean of 4-6 m/s with 9 m/s gusts drew solid white specks that read as litter)
-  lightCap: Object.freeze([5, 9, 0.4]),
+  lightCap: Object.freeze([5, 9, 0.6]),
   // the foam's density: (J0 − turbulence) / span; the turbulence recovers at rec / s (Ultra's 0.7 on an ocean whose folds run
   // 0.8 deep; a lake's run 0.1 deep, so the memory is slower, for Ultra's half-second of erosion from solid to lace)
   foamSpan: 0.05, foamRec: 0.1,
