@@ -20,8 +20,8 @@ const WAKE_M = 1500;   // m: her wake's map is written while she is this near th
 export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full', wake = null, row = null, cast = null }) {
   const pose = parsePaddle(flags.paddle), route = pose ? null : paddleRoute(row);
   if (!pose && !(route?.length > 1)) return null;   // no placement and no route: no boat
-  // her boat: the row's own variant (the north shore's two-deck boat) where the page draws the new shapes (?boatshapes=1), else the 46 m boat
-  const variant = flags.boatshapes && (pose ? pose.variant : row?.variant) === '2deck' ? '2deck' : '3deck', dims = paddleDims(variant);
+  // her boat: the row's own variant (the north shore's two-deck boat), else the 46 m boat
+  const variant = (pose ? pose.variant : row?.variant) === '2deck' ? '2deck' : '3deck', dims = paddleDims(variant);
   const R = createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier, variant });
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake, name: 'paddle-wake' }) : null;
   let S = null, lastEye = [0, 0, 0], simT = 0, active = true, wakeOf = null;

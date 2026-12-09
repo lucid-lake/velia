@@ -1,4 +1,4 @@
-// The new moored and rental boat shapes (behind ?boatshapes=1: v2/engine/flags.js boatshapes), all by code in the small boats' vertex
+// The moored and rental boat shapes, all by code in the small boats' vertex
 // layout and slots (render/loft.js BOAT_SLOT): the moored sailboat as the Catalina 28 Mk II the player sails and races, and the pontoon
 // as a 23 ft tri-toon with its bimini up. Each in four levels by distance (render/runaboutMesh.js lodBand: L0 to 60 m, the nearest six
 // only; L1 to 300 m; L2 to 1,200 m; L3 beyond), each level under its triangle budget (SHAPE_LOD). Shape and proportion only: the

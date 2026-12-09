@@ -13,7 +13,8 @@ import { buildCraftMeshes, craftKey, kitOf } from '../render/smallCraftMesh.js';
 import { rowsOf, PALETTE } from '../sim/mooredFleet.js';
 import { hull as loftHull } from '../render/loft.js';
 import MOORED_JSON from '../assets/towns/moored.json' with { type: 'json' };
-import { SLOOP_STAY, buildMoored } from '../render/mooredCraftMesh.js';
+import { buildMoored } from '../render/mooredCraftMesh.js';
+import { C28, buildTritoon } from '../render/boatShapes.js';
 import { trafficOf } from '../sim/regions.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { startTriangles, TODAY_START_TRIS } from '../../tools/v2-moored-pack.mjs';
@@ -104,9 +105,9 @@ test('the fleet tables draw it: the moored kinds are its kits (the same meshes),
   assert.ok(!Object.keys(M.runs).some((k) => /^(bowrider|covered|wake|cruiser)-(near|far)$/.test(k)), 'no near/far runabout meshes');
   const C = buildCraftMeshes(), power = trafficOf(CURRENT_WATERS, 'power');
   assert.ok(power.length >= 6);
-  // (a pontoon: the moored fleet's own pontoon mesh; the rest the runabout's kits, the charter's cruiser too)
+  // (a pontoon: the tri-toon under way; the rest the runabout's kits, the charter's cruiser too)
   for (const r of power.filter((q) => kitOf(q) !== 'pontoon')) for (let l = 0; l < 4; l++) assert.equal(C.runs[craftKey('power', kitOf(r), l)].count / 3, tris(buildRunabout(kitOf(r), { lod: l, use: 'run' })), `${r.id} L${l}`);
-  for (const l of [0, 1, 2, 3]) assert.equal(C.runs[craftKey('power', 'pontoon', l)].count / 3, M.runs[`pontoon-${l < 2 ? 'near' : 'far'}`].count / 3, `pontoon L${l}`);
+  for (const l of [0, 1, 2, 3]) assert.equal(C.runs[craftKey('power', 'pontoon', l)].count / 3, tris(buildTritoon(l, { use: 'run' })), `pontoon L${l}`);
   assert.ok(power.some((r) => kitOf(r) === 'wake'), 'a wake boat out under way');
   assert.ok(!Object.keys(C.runs).some((k) => k === 'power-near' || k === 'power-far'));
   const rows = rowsOf(JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/moored.json'), 'utf8')));
@@ -145,12 +146,12 @@ test('the cruiser: a moulded coachroof (rounded shoulders, a crowned top) and a 
   assert.ok(cruisers.length > 0 && cruisers.every((b) => light.has(b[5])), `every cruiser's gelcoat light (${cruisers.map((b) => PALETTE.hull[b[5]]).join(' ')})`);
 });
 
-test('the sloop\'s furled jib: a slim roll round the forestay, thickest over the drum, tapering to its head', () => {
-  const v = verts(buildMoored('sloop', { lod: 'near' })).filter((p) => p[3] === SLOT.sail);
-  assert.ok(v.length > 100, 'the jib is its own sail part');
-  const a = SLOOP_STAY.stem, b = SLOOP_STAY.head, e = b.map((c, i) => c - a[i]), L = Math.hypot(...e), u = e.map((c) => c / L);
+test('the Catalina\'s furled genoa: a slim roll round the forestay, thickest over the drum, tapering to its head', () => {
+  const v = verts(buildMoored('sloop', { lod: 'L0' })).filter((p) => p[3] === SLOT.sail);
+  assert.ok(v.length > 100, 'the genoa is its own sail part');
+  const a = C28.stay.stem, b = C28.stay.head, e = b.map((c, i) => c - a[i]), L = Math.hypot(...e), u = e.map((c) => c / L);
   const radius = (lo, hi) => Math.max(...v.map((p) => { const d = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], t = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / L; if (t < lo || t > hi) return 0; const r = d.map((c, i) => c - t * L * u[i]); return Math.hypot(...r); }));
   const foot = radius(0.05, 0.15), head = radius(0.8, 0.92);
-  assert.ok(foot < 0.075 && foot > 0.04, `the foot's roll ${foot.toFixed(3)} m`);
+  assert.ok(foot < 0.09 && foot > 0.04, `the foot's roll ${foot.toFixed(3)} m`);
   assert.ok(head < 0.03 && head < foot / 2, `the head ${head.toFixed(3)} m, tapering`);
 });

@@ -9,7 +9,6 @@
 import { builder, VF } from './tourBoatMesh.js';
 import { BOAT_SLOT, pillow } from './loft.js';
 import { buildRunabout, RUN_KITS, lodBand, runKey, DIMS as RB_DIMS } from './runaboutMesh.js';
-import { buildMoored, PONTOON } from './mooredCraftMesh.js';
 import { buildTritoon, TRITOON } from './boatShapes.js';
 import { POWER } from '../living/powerTraffic.js';
 
@@ -19,20 +18,16 @@ export const LOD_M = Object.freeze({ jetski: 200, hyst: 0.08 });       // m: the
 export const DRAW_M = Object.freeze({ full: Object.freeze({ power: 4000, jetski: 2500 }), lite: Object.freeze({ power: 2000, jetski: 1200 }) });
 export const KINDS = Object.freeze(['power', 'jetski']);
 // the kits a power craft may go out in: the runabout's under-way kits, the cruiser (the charter: the runabout's cruiser kit, leg down)
-// and the pontoon (the rentals and day boats: the moored fleet's pontoon, its near mesh at L0-L1, its far at L2-L3)
+// and the pontoon (the rentals and day boats: the tri-toon under way, render/boatShapes.js, at its four levels)
 export const CRAFT_KITS = Object.freeze([...RUN_KITS, 'cruiser', 'pontoon']);
 // a craft's kit (a power row may name its own: `kit`; the bowrider by default)
 export const kitOf = (row) => (CRAFT_KITS.includes(row?.kit) ? row.kit : 'bowrider');
 // a kit's length and beam (m)
-export const KIT_DIMS = Object.freeze(Object.fromEntries(CRAFT_KITS.map((k) => [k, Object.freeze(k === 'pontoon' ? { L: PONTOON.L, B: PONTOON.B } : { L: RB_DIMS[k].L, B: RB_DIMS[k].B })])));
+export const KIT_DIMS = Object.freeze(Object.fromEntries(CRAFT_KITS.map((k) => [k, Object.freeze(k === 'pontoon' ? { L: TRITOON.L, B: TRITOON.B } : { L: RB_DIMS[k].L, B: RB_DIMS[k].B })])));
 
-// the tri-toon's length and beam (the rentals' and day boats' pontoon where the page draws the new shapes, ?boatshapes=1)
-export const TRITOON_DIMS = Object.freeze({ L: TRITOON.L, B: TRITOON.B });
-// shapes: the pontoon as the tri-toon under way (render/boatShapes.js) at its four levels
-export function buildCraft(kind, { lod = 'near', kit = 'bowrider', shapes = false } = {}) {
+export function buildCraft(kind, { lod = 'near', kit = 'bowrider' } = {}) {
   const l = typeof lod === 'number' ? lod : +String(lod).slice(1);
-  if (kind === 'power' && kit === 'pontoon' && shapes) return buildTritoon(l, { use: 'run' });
-  if (kind === 'power' && kit === 'pontoon') return buildMoored('pontoon', { lod: l < 2 ? 'near' : 'far' });
+  if (kind === 'power' && kit === 'pontoon') return buildTritoon(l, { use: 'run' });
   if (kind === 'power') return buildRunabout(kit, { lod: l, use: 'run' });
   const B = builder();
   jetSki(B, lod === 'near');
@@ -166,9 +161,9 @@ function jetSki(B, near) {
 }
 
 // every kind's levels packed in one vertex set: the runabout's kits at L0..L3 (`power:<kit>-L<n>`), the jet ski near and far
-export function buildCraftMeshes({ shapes = false } = {}) {
+export function buildCraftMeshes() {
   const parts = {};
-  for (const kit of CRAFT_KITS) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit, shapes });
+  for (const kit of CRAFT_KITS) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit });
   for (const lod of ['near', 'far']) parts[`jetski-${lod}`] = buildCraft('jetski', { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;

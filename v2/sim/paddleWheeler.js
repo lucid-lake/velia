@@ -51,7 +51,7 @@ export const PADDLE = Object.freeze({
   accelS: 45,                                 // s: the speed's time constant (a 300 t hull on one wheel)
   shoalM: 3.2, lookM: 80,                     // she eases to a stop where the water ahead (lookM) is shallower than shoalM
 });
-// the north shore's two-deck boat (drawn where the page draws the new boat shapes: ?boatshapes=1): a 64 ft 2 in (19.6 m) excursion boat
+// the north shore's two-deck boat: a 64 ft 2 in (19.6 m) excursion boat
 // with a 20 ft (6.1 m) beam and 38 t gross (her operator's published figures), two decks (the main deck's saloon; the top deck open,
 // its pilot house and saloon forward), a decorative wheel on each quarter. [est]: the draft, the decks' heights and the wheels' size,
 // from photographs' proportions. Her frame and keys as PADDLE's; wheel.x: the two wheels' offset (m to each side), halfW each wheel's
@@ -66,7 +66,7 @@ export const PADDLE_TWO = Object.freeze({
   accelS: 25,
   shoalM: 2.2, lookM: 50,
 });
-// a paddle row's boat: its variant ('2deck': PADDLE_TWO) when the page draws the new boat shapes (?boatshapes=1), else the 46 m boat
+// a paddle row's boat: its variant ('2deck': PADDLE_TWO), else the 46 m boat
 export const paddleDims = (variant) => (variant === '2deck' ? PADDLE_TWO : PADDLE);
 // a hit by Tessie (splashed, never knocked down: a 300 t hull): the reaction the player must see
 export const PADDLE_HIT = Object.freeze({
@@ -82,8 +82,8 @@ export const PADDLE_HIT = Object.freeze({
 export const TRAIL_DT = 0.5;                  // s between wake samples (render/vesselWake.js VESSEL.dt)
 const TRAIL_KEEP = 40;                        // s of trail kept (the wash's life)
 
-// the review row: "x,z,heading[,kn[,2deck]]" (m, m, degrees true, knots: the cruise's 8 by default; 2deck: the two-deck boat, with
-// ?boatshapes=1) → a pose, or null (absent, 0, junk)
+// the review row: "x,z,heading[,kn[,2deck]]" (m, m, degrees true, knots: the cruise's 8 by default; 2deck: the two-deck boat) →
+// a pose, or null (absent, 0, junk)
 export function parsePaddle(v) {
   if (v == null || v === false || v === '0' || v === 'off') return null;
   const a = String(v).split(',').map((s) => parseFloat(s));

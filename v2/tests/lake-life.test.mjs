@@ -216,10 +216,10 @@ const headingDeg = (h) => ((h * 180 / Math.PI) % 360 + 360) % 360;
 test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s lake face, bow along it; four runs a day (Emerald Bay at 09:45, the west shore\'s estates, the north shore, the Fourth\'s fireworks run); home from Emerald Bay soon after 13:00, warped alongside', async () => {
   const t = row('paddle-tc'), L = life('paddle-tc'), berth = t.route[0].at;
   assert.equal(t.region, 'tahoe-city'); assert.equal(CAST.find((c) => c.id === 'paddle-tc').home.kind, 'pier');
-  // the berth: on the head's lake side, 6-9 m off its line (her half beam, the fenders, half the deck), within its length
+  // the berth: on the head's lake side, her own half beam (the two-deck boat's 3.05 m), a fender and half the deck off its line, within its length
   const [a, b] = TC_HEAD, ux = (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), uz = (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
   const along = (berth[0] - a[0]) * ux + (berth[1] - a[1]) * uz, off = (berth[0] - a[0]) * uz - (berth[1] - a[1]) * ux;
-  assert.ok(off >= 6 && off <= 9, `${off.toFixed(1)} m off the head's line, lake side`);
+  assert.ok(off >= 3.6 && off <= 4.3, `${off.toFixed(1)} m off the head's line, lake side`);
   assert.ok(along > 0 && along < Math.hypot(b[0] - a[0], b[1] - a[1]), `${along.toFixed(1)} m along the head`);
   assert.ok(pierDistance(PIERS, berth[0], berth[1]) < 10, 'the head is in the piers file');
   const faceDeg = headingDeg(Math.atan2(ux, -uz)), par = (h) => Math.min(Math.abs(((h - faceDeg + 540) % 360) - 180), Math.abs(((h - faceDeg + 360) % 360) - 180));

@@ -7,7 +7,7 @@
 //   SC.update(boats, { eye, heightAt })   once a frame (boats: the sim's live boats; [] draws nothing)
 //   SC.draw(pass, c)                      before the water (the boats' order)
 import { COMMON } from './kayaks.js';
-import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey, KIT_DIMS, TRITOON_DIMS } from './smallCraftMesh.js';
+import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey, KIT_DIMS } from './smallCraftMesh.js';
 import { HELM, HULLS as RB_HULLS } from './runaboutMesh.js';   // HELM: the kits with an open helm (the cruiser's and the pontoon's skippers are not drawn)
 import { RB_WGSL } from './runaboutShade.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -106,9 +106,9 @@ fn litC(v: CV) -> vec3f {
 }
 @fragment fn fs(v: CV) -> @location(0) vec4f { return finish(litC(v), v.pos.xy, v.world); }`;
 
-export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', kayakRender = null, shapes = false }) {
+export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', kayakRender = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildCraftMeshes({ shapes }), runKeys = Object.keys(mesh.runs);
+  const mesh = buildCraftMeshes(), runKeys = Object.keys(mesh.runs);
   const vb = device.createBuffer({ label: 'craft-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
   const inst = new Float32Array(REC * 4 * MAX);
@@ -177,7 +177,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const first = n;
       for (const b of list) {
         if (n >= MAX) break;
-        const kit = kitOf(b.row), H = b.kind === 'power' ? (shapes && kit === 'pontoon' ? TRITOON_DIMS : KIT_DIMS[kit]) : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
+        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
         const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
         // a light hull follows the water more than the paddle-wheeler; planing she skims (a share of the slope, lifted out a little)
         const ride = 1 - 0.5 * (b.plane ?? 0);
