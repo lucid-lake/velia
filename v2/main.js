@@ -637,8 +637,8 @@ async function boot() {
   // --- M4: the cockpit's pipelines (declared now, built with the rest), the views and Sail's UI (attached with the boat) ---
   const filmUi = flags.filmui === true && !P.headless;   // ?filmui=1: a live page on the film clock (the goldens' hud frames)
   // a touch phone has no 3D cockpit (C, owner 2026-11-16): its flat controls (ui/flat.js) take the cockpit's place, and the
-  // cockpit's asset is never fetched there; ?portrait=1 keeps the upright layouts (they draw from the cockpit's items)
-  const phoneFlat = feature('flatControls').on;   // src/core/features.js: a finger-only, phone-sized frame, not ?portrait=1, never a capture
+  // cockpit's asset is never fetched there
+  const phoneFlat = feature('flatControls').on;   // src/core/features.js: a phone, or a phone-sized frame of a tablet or a finger-only device; never a capture
   const cockpitOn = boatOn && !P.headless && flags.panel !== 'dom' && !phoneFlat;
   lmFact('phoneFlat', !!phoneFlat);
   const cockpit = cockpitOn ? createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, defer: true }) : null;
@@ -1379,7 +1379,7 @@ async function boot() {
   // mode on the new load (pendingEnter) and keeps its own start rules there (the slip is Sail's). Regatta keeps the bay (go below)
   function handOff(id) {
     const st = m4.front?.home?.state;
-    if (!farPick || P.headless || isRace(id) || (st !== 'home' && st !== 'company')) return false;
+    if (!farPick || P.headless || isRace(id) || !modeOk(id) || (st !== 'home' && st !== 'company')) return false;
     if (id === CRUISE.id) { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return false; } }
     reloadForPick(farPick, id === CRUISE.id ? null : id);
     return true;
@@ -1387,7 +1387,7 @@ async function boot() {
   const levelModes = new Proxy(kdModes, { get: (t, k) => (k === 'handOff' ? handOff : k === 'go' ? (id, opts) => {
     const st = m4.front?.home?.state;
     const lvl = P.headless ? null : modeLevel(id);
-    if ((st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop
+    if (modeOk(id) && (st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop; a mode the device does not play never reloads
       try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return t.go(id, opts); }   // no session storage: as before
       hook.levelReload = `mode:${id}`; location.reload(); return true;
     }

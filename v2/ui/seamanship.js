@@ -138,7 +138,7 @@ export const isLeverKey = (code) => !!LEVER_KEYS[code];
 
 // MOOR's one spec (pure: the seamanship only): lit() while the crew brings her in (sea.moorAssist) or she is made fast (on a ball,
 // alongside, berthed in her slip); press() the crew's MOOR (sea.actions.lines: the look round, let go, cast off, or stop the crew)
-export const moorSpecOf = (sea) => ({
+const moorSpecOf = (sea) => ({
   lit: () => sea.tackle.mode === 'moored' || sea.tackle.mode === 'docked' || !!sea.berthed || !!sea.moorAssist?.running,
   press: () => sea.actions.lines(),
 });

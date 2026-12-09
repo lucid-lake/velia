@@ -1,7 +1,7 @@
 // A quiet skipper on a phone (owner ruling 2026-11-16; src/ui/phoneQuiet.js): on the flat phone controls
 // (html.lk-flat) a 3-minute sail that goes well shows only the first sail's line; v2 sets no island goal on any device (owner
 // ruling 2026-11-16: v2/ui/firstSail.js, goal: false), so no goal chip on a phone or a desktop; a stuck boat gets one stuck line; scenery, coaching, the keep-turning line and the offers never show. Without
-// lk-flat (desktop, ?portrait=1) the same sail still shows them. Behaviour only: the real hint row, skill model and first-sail
+// lk-flat (a desktop) the same sail still shows them. Behaviour only: the real hint row, skill model and first-sail
 // guide (mounted as v2 mounts it), driven frame by frame. Run: npm run test:v2
 import { features } from '../../src/core/features.js';
 import { test } from 'node:test';

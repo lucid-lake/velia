@@ -1,6 +1,6 @@
 // A quiet skipper on a phone (owner ruling 2026-11-16): on the flat phone controls (html.lk-flat, v2/ui/flat.js)
-// the skipper's lines and hints are cut to three kinds, and this file is the one rule that says which. Desktop, iPad and
-// ?portrait=1 never set lk-flat, so they keep the full skipper.
+// the skipper's lines and hints are cut to three kinds, and this file is the one rule that says which. Desktop and a full-screen
+// iPad never set lk-flat, so they keep the full skipper.
 //   1. the first sail, once per device: the intro line and at most two of the model's lines in its first minute
 //   2. the boat really stuck: in irons or under 0.5 kn for 10 s while trying to sail, aground, the sails luffing for 15 s;
 //      one line at a time, the same line never again within 3 minutes, 60 s between two stuck lines
