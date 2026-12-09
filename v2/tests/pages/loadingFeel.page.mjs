@@ -3,14 +3,15 @@
 // 40 ms RTT, no cache), the bar read off the composited frames (barMotion.mjs: the browser's screencast, which keeps taking
 // frames while the main thread is busy), from the first paint to ready:
 //   the bar moves within 300 ms of the first paint
-//   it never sits still longer than 500 ms until ready (main 92bc663: still from ≈ 0.9 s to ≈ 3.7 s, the world's build), except in
-//   the last CAP_ZONE of the line: the first view's glide runs to VIEW_CAP over the wait's time left, so its pace is (cap - value) / left,
-//   below one device pixel per 500 ms once the line is within ≈ 4 px of the cap (533 and 550 ms spells at 832 of 844 px
-//   passed at 483 ms the run before; the bar's code had not changed). A glide that lost its least pace elsewhere still fails.
+//   it never sits still longer than 500 ms until ready (a move: one device pixel, half a CSS px at @2), except where the first
+//   view's glide is slower than that by its own rule (ui/loadBar.js glide): it runs to VIEW_CAP over the time left to the wait's
+//   ceiling, so near the cap its pace is (cap - value) / left, under one device pixel per 500 ms once the line is within about
+//   1 px of the cap per second left (10 px with 10 s left: a first view that lands early leaves more time, so a wider stretch).
+//   A glide that lost its least pace anywhere else still fails.
 //   it never goes back (1 px of anti-aliasing allowed), and it reaches the line's end before it fades
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/loadingFeel.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
-import { VIEW_CAP } from '../../ui/loadBar.js';
+import { VIEW_CAP, VIEW_MIN_RATE } from '../../ui/loadBar.js';
 import { PHONE, PERSON, RETURNING, CLEAN, throttle, startScreencast, sailedPx, LINE_RECT } from './barMotion.mjs';
 
 const argv = process.argv.slice(2);
@@ -18,7 +19,7 @@ const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : proces
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const FIRST_MS = 300, STILL_MS = 500, CAP_ZONE = 0.006;   // CAP_ZONE: of the line, below VIEW_CAP, where the glide's pace falls with the gap
+const FIRST_MS = 300, STILL_MS = 500, MOVE_PX = 0.5;   // MOVE_PX: a visible move, one device pixel at @2 (CSS px)
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
@@ -36,7 +37,7 @@ try {
   await page.waitForFunction(() => window.__veliaLoading?.log?.some((x) => x[0] === 'ready'), null, { timeout: 300000, polling: 500 });
   await page.waitForTimeout(1200);   // the snap to the end and the card's hand-off
   await cast.stop();
-  const r = await page.evaluate(() => { const L = window.__veliaLoading; return { origin: performance.timeOrigin, fp: performance.getEntriesByType('paint').find((p) => p.name === 'first-paint')?.startTime ?? null, ready: L.t0 + L.log.find((x) => x[0] === 'ready')[2], out: window.__out, log: L.log, bar: L.bar?.log ?? null }; });
+  const r = await page.evaluate(() => { const L = window.__veliaLoading; return { origin: performance.timeOrigin, fp: performance.getEntriesByType('paint').find((p) => p.name === 'first-paint')?.startTime ?? null, ready: L.t0 + L.log.find((x) => x[0] === 'ready')[2], out: window.__out, log: L.log, bar: L.bar?.log ?? null, view: window.__velia?.firstView?.state() ?? null }; });
   const frames = cast.frames.map((f) => ({ t: f.wall * 1000 - r.origin, ...sailedPx(f.data, line, PHONE.viewport.width) })).filter((f) => f.line && f.t >= (r.fp ?? 0) - 1);
   console.log(`  first paint ${r.fp?.toFixed(0)} ms, ready ${r.ready.toFixed(0)} ms (from navigation); ${frames.length} frames; line ${line.len.toFixed(0)} px; stages ${r.log.map((x) => `${x[0]}@${x[2]}`).join(' ')}`);
   check(r.fp != null && frames.length > 10, `the page painted and the screencast saw the line (${frames.length} frames)`);
@@ -44,12 +45,18 @@ try {
   const px0 = live[0]?.px ?? 0;
   const moved = live.find((f) => f.px >= px0 + 1);
   check(moved && moved.t - r.fp <= FIRST_MS, `the bar moves within ${FIRST_MS} ms of the first paint (${moved ? `${(moved.t - r.fp).toFixed(0)} ms` : 'never'})`);
-  // the still spells: the time between visible changes (half a CSS px: one device pixel at @2), first paint → ready
-  let lastPx = px0, lastT = r.fp, worst = 0, worstAt = 0;
+  // the first view's wait on the page's clock: from its start to its ceiling (the gate opened view.ms after the start)
+  const viewT0 = r.view?.ms != null ? r.ready - r.view.ms : Infinity, ceiling = viewT0 + (r.view?.maxMs ?? 0);
+  // the glide's own pace at a place and time (CSS px a second): its least rate, or what the cap leaves over the time left
+  const glidePace = (px, t) => Math.min(VIEW_MIN_RATE * line.len, (VIEW_CAP * line.len - px) / (Math.max(1000, ceiling - t) / 1000));
+  const slowByRule = (px, t) => t >= viewT0 && glidePace(px, t) < MOVE_PX / (STILL_MS / 1000);
+  // the still spells: the time between visible moves, first paint → ready
+  let lastPx = px0, lastT = r.fp, worst = 0, worstAt = 0, worstPx = 0;
   for (const f of [...live, { t: r.ready, px: Infinity }]) {
-    if (Math.abs(f.px - lastPx) >= 0.5) { if (f.t - lastT > worst && lastPx < (VIEW_CAP - CAP_ZONE) * line.len) { worst = f.t - lastT; worstAt = lastT; } lastPx = f.px; lastT = f.t; }
+    if (Math.abs(f.px - lastPx) >= MOVE_PX) { if (f.t - lastT > worst && !slowByRule(lastPx, lastT)) { worst = f.t - lastT; worstAt = lastT; worstPx = lastPx; } lastPx = f.px; lastT = f.t; }
   }
-  check(worst <= STILL_MS, `it never sits still more than ${STILL_MS} ms until ready (longest ${worst.toFixed(0)} ms, from ${worstAt.toFixed(0)} ms)`);
+  check(r.view?.ms != null, `the first view's wait is on the page (opened ${r.view?.why} after ${r.view?.ms} ms of at most ${r.view?.maxMs} ms)`);
+  check(worst <= STILL_MS, `it never sits still more than ${STILL_MS} ms until ready (longest ${worst.toFixed(0)} ms, from ${worstAt.toFixed(0)} ms at ${worstPx.toFixed(1)} px)`);
   let peak = 0, back = 0, backAt = 0;
   const shown = frames.filter((f) => f.t <= (r.out ?? r.ready + 1200));   // until the card's hand-off fades the bar
   for (const f of shown) { if (peak - f.px > back) { back = peak - f.px; backAt = f.t; } peak = Math.max(peak, f.px); }

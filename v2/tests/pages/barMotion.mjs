@@ -49,21 +49,35 @@ export const LINE_RECT = () => {
 };
 
 // the sailed length in CSS px on one frame: the bright run along the line (its screen box from LINE_RECT, CSS px; a turned
-// line is read down its middle column, an unturned one along its middle row)
+// line is read down its middle column, an unturned one along its middle row). The screencast's frame is one pixel a CSS px
+// (the @2 surface scaled down), so the sailed end is a soft edge: a pixel between the unsailed and the sailed tone counts for
+// the share of the way it has gone, and the length reads to a device pixel (half a CSS px at @2) or finer
 export function sailedPx(png, line, cssW) {
   const img = PNG.sync.read(Buffer.from(png, 'base64'));
   const k = img.width / cssW;
   const lum = (x, y) => { const i = (y * img.width + x) * 4; return 0.2126 * img.data[i] + 0.7152 * img.data[i + 1] + 0.0722 * img.data[i + 2]; };
-  let bright = 0, seen = 0, n = 0;
+  const cells = [];   // each pixel of the line's two middle rows (columns, turned)
+  let n = 0;
   if (line.turned) {
     const x0 = Math.round((line.x + line.w / 2) * k), y0 = Math.round(line.y * k), y1 = Math.round((line.y + line.h) * k);
     n = y1 - y0;
-    for (const x of [x0 - 1, x0]) for (let y = y0; y < y1; y++) { const l = lum(x, y); if (l > 60) seen++; if (l > 165) bright++; }
+    for (const x of [x0 - 1, x0]) for (let y = y0; y < y1; y++) cells.push(lum(x, y));
   } else {
     const y0 = Math.round((line.y + line.h / 2) * k), x0 = Math.round(line.x * k), x1 = Math.round((line.x + line.w) * k);
     n = x1 - x0;
-    for (const y of [y0 - 1, y0]) for (let x = x0; x < x1; x++) { const l = lum(x, y); if (l > 60) seen++; if (l > 165) bright++; }
+    for (const y of [y0 - 1, y0]) for (let x = x0; x < x1; x++) cells.push(lum(x, y));
   }
   // seen: the line at all (the unsailed part is cream at 30 % on the navy); bright: the sailed part (cream at 92 %)
-  return { px: bright / 2 / k, line: seen > n * 0.5 };
+  let seen = 0;
+  const lit = [];   // the pixels in the sailed tone
+  for (const l of cells) { if (l > 60) seen++; if (l > 165) lit.push(l); }
+  const mid = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+  // the two tones: the sailed one (the lit pixels' median) and the unsailed one (the line's far end: the last pixels of each
+  // row, the sailed tone too once the line is whole)
+  const hi = lit.length ? mid([...lit]) : 0, lo = mid([...cells.slice(n - 6, n), ...cells.slice(2 * n - 6)]);
+  // both tones on the line: a pixel at the sailed tone counts 1, one on the soft edge its share of the way there from the
+  // unsailed tone; one tone only (nothing sailed yet, or the whole line): the lit pixels
+  let sailed = lit.length;
+  if (lit.length && lo > 60 && hi - lo > 40) { sailed = 0; for (const l of cells) if (l > lo) sailed += Math.min(1, (l - lo) / (hi - lo)); }
+  return { px: sailed / 2 / k, line: seen > n * 0.5 };
 }

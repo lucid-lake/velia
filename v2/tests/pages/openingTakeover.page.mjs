@@ -3,14 +3,17 @@
 //   - the three shore starts (Off Tahoe City, Zephyr Cove, Sand Harbor), a steering key held from 0.3 s after Set sail: within 2 frames
 //     the helm hears it (the rudder moves, the opening ends by a hand), the opening shot yields (the follow camera's chase on); the
 //     heading turns the steered way within 1.5 s. Before the key, the opening shot holds: the camera off her shore-side bow, the
-//     same angle at every shore start (sim/birthplace.js BIRTH.along.camDeg)
+//     same angle at every shore start (sim/birthplace.js BIRTH.along.camDeg). A hand is read off the boat: her hand count grows
+//     (B.handCount) and the rudder, or the main's own sheet, is the player's
 //   - at the shore starts also a drag on the water (the camera yields within 2 frames of the drag's first move), the sheet keys (the
-//     hand on the main within 2 frames) and the camera key (another view yields the opening)
+//     hand on the main within 2 frames) and the camera key: the pick dips to dark (ui/camDip.js), the view cuts on the dark frame
+//     (CAM_DIP.outS after the key) and the opening has yielded by the first frame that fades back in
 //   - a phone (landscape, touch): the flat controls' steer arc swept at 0.3 s is a hand on the helm within 2 frames, the rudder after it
 //   - the approved starts (Off Fannette, Lakeside Marina, Off Ski Run): a steering key at 0.3 s moves the rudder within 2 frames
 // Run by `npm run test:pages:v2 -- openingTakeover`, or node v2/tests/pages/openingTakeover.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { pickMode } from './pick.mjs';
+import { CAM_DIP } from '../../ui/camDip.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -27,8 +30,8 @@ const PROBE = () => {
 const LOG = () => {
   const V = window.__velia; V.__log = [];
   const f = () => {
-    const B = V.boat.sim, s = B.phys.state;
-    V.__log.push({ t: performance.now(), hd: s.heading * 180 / Math.PI, rud: B.row().rudder, pull: V.hands?.now?.pull ?? 0, steer: V.hands?.now?.steer ?? 0, chase: B.follow.chase, cam: V.birthCam.active, open: V.opening.active,
+    const B = V.boat.sim, s = B.phys.state, row = B.row();
+    V.__log.push({ t: performance.now(), hd: s.heading * 180 / Math.PI, rud: row.rudder, sheet: row.sheetDeg, hand: B.handCount, chase: B.follow.chase, cam: V.birthCam.active, open: V.opening.active,
       yaw: ((((B.follow.yaw - s.heading) * 180 / Math.PI) + 540) % 360) - 180, view: V.m4?.views?.k ?? 0, flat: V.m4?.ui?.flat?.helm ?? null, card: document.getElementById('lk-load')?.dataset.state });
     requestAnimationFrame(f);
   };
@@ -82,7 +85,7 @@ try {
     check(at != null && after.length > 3, `${id}: the key reached the page (${after.length} frames after it)`);
     check(before.cam && !before.chase && before.open, `${id}: before the key the opening shot holds (camera ${before.cam}, chase ${before.chase}, card ${before.card})`);
     yaws.push(before.yaw);
-    const helm = firstAt(after, (q) => q.steer < 0 && q.rud < -0.01), cam = firstAt(after, (q) => q.chase && !q.cam && !q.open);
+    const helm = firstAt(after, (q) => q.hand > before.hand && q.rud < -0.01), cam = firstAt(after, (q) => q.chase && !q.cam && !q.open);
     check(helm != null && helm <= 1, `${id}: the helm answers the key within 2 frames (${fmt(helm)}; card ${after[0]?.card})`);
     check(cam != null && cam <= 1, `${id}: the opening yields: the follow camera's chase on, the opening ended by the hand (${fmt(cam)})`);
     const turn = dh(after[0].hd, after.at(-1).hd);
@@ -96,14 +99,20 @@ try {
     check(i != null && i <= 1, `zephyr-cove: a drag on the water yields the opening camera within 2 frames of its first move (${fmt(i)})`);
   }
   {
-    const { after } = await run('sand-harbor', 'sheet');
-    const i = firstAt(after, (q) => q.pull !== 0 && !q.open && q.chase);
-    check(i != null && i <= 1, `sand-harbor: a sheet key is a hand on the main within 2 frames and ends the opening (${fmt(i)})`);
+    const { before, after } = await run('sand-harbor', 'sheet');
+    const i = firstAt(after, (q) => q.hand > before.hand && q.sheet != null && !q.open && q.chase);
+    check(before.sheet == null && i != null && i <= 1,
+      `sand-harbor: a sheet key is a hand on the main within 2 frames and ends the opening (${fmt(i)}; the crew's sheet before it: ${before.sheet == null})`);
   }
   {
-    const { after } = await run('tahoe-city', 'camera');
+    const { after, at } = await run('tahoe-city', 'camera');
     const i = firstAt(after, (q) => q.chase && !q.cam), v = firstAt(after, (q) => q.view > 0);
-    check(i != null && i <= 2 && v != null, `tahoe-city: the camera key turns to the next view and the opening yields (${fmt(i)}; the view from ${fmt(v)})`);
+    // the dip's fade out runs on the frames' own time: dark on the first frame CAM_DIP.outS after the first one that heard the key (2 frames' slack)
+    const dark = firstAt(after, (q) => q.t - after[0].t >= CAM_DIP.outS * 1000);
+    const cutMs = v == null ? '-' : (after[v].t - at).toFixed(0);
+    check(v != null && dark != null && v <= dark + 2,
+      `tahoe-city: the camera key cuts to the next view when its dip is dark (the view from ${fmt(v)}, ${cutMs} ms after the key; the fade out's ${CAM_DIP.outS * 1000} ms over by ${fmt(dark)})`);
+    check(i != null && v != null && i <= v + 1, `tahoe-city: the opening yields with the cut, by the first frame that fades in (${fmt(i)}; the view from ${fmt(v)})`);
   }
   {
     const { before, after, at } = await run('sand-harbor', 'arc', { phone: true });
@@ -113,8 +122,8 @@ try {
     check(c != null && c <= 1, `a phone at sand-harbor: the opening camera yields to the finger (${fmt(c)})`);
   }
   for (const id of ['fannette', 'harbour', 'ski-run']) {
-    const { after, errors } = await run(id, 'steer');
-    const i = firstAt(after, (q) => q.steer < 0 && q.rud < -0.01);
+    const { before, after, errors } = await run(id, 'steer');
+    const i = firstAt(after, (q) => q.hand > before.hand && q.rud < -0.01);
     check(i != null && i <= 1, `${id}: a steering key at 0.3 s moves the rudder within 2 frames (${fmt(i)})`);
     check(!errors.length, `${id}: no page errors (${errors.join(' | ').slice(0, 160) || 'none'})`);
   }

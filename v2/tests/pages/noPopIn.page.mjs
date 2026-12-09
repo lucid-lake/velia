@@ -8,7 +8,10 @@
 //       (a desktop), her models and the whole grids in
 //     - for 6 s after the lift no render pipeline draws for the first time, but the ones that start with play (the cockpit's
 //       instruments, the engine's exhaust, a paddle's splash, a bird's catch, the cabin seen through the hatch) and no load's
-//       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did
+//       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did.
+//       The paddle-wheeler's step to a nearer level as she closes (render/paddleWheeler.js: one draw, the level for her distance,
+//       every level in her one vertex set from her first draw) is a view, not a load: it is named, not failed; her draw growing
+//       with no change of level still fails
 //   a phone fetches none of the crew's code (it draws no crew)
 // At the marina's slip the first view is the marina's fly-over (v2/ui/marinaIntro.js): the camera comes down and swings onto the shore
 // in the first 9 s, so the shore's houses enter the frame then (a view, not a load: the towns and buildings are in at the lift, checked
@@ -36,7 +39,8 @@ const LOADS = [/^towns/, /^buildings/, /^harbour/, /^landmarks/, /^forest-draw/,
 // the draw recorder: per frame, what each pipeline drew (vertices × instances; an indirect draw counts 1), the first frame each drew,
 // and the card's lift (the shell leaves: the scene in view); presses Sail the moment the card is live
 function RECORD() {
-  const R = (window.__np = { first: {}, max: {}, grow: [], lift: null, live: null, frames: 0, atLift: null, still: null });
+  const R = (window.__np = { first: {}, max: {}, grow: [], steps: [], lift: null, live: null, frames: 0, atLift: null, still: null });
+  let level = null;   // the paddle-wheeler's level in the frame before
   const t = () => performance.now();
   const P = GPURenderPassEncoder.prototype;
   const sp = P.setPipeline; P.setPipeline = function (p) { this.__pl = p?.label ?? '?'; return sp.call(this, p); };
@@ -50,9 +54,14 @@ function RECORD() {
     const now = t();
     if (cur.size) {
       R.frames++;
+      const pw = window.__velia?.paddle?.stats?.().render ?? null, stepped = pw?.lod != null && level != null && pw.lod !== level;
+      if (pw?.lod != null) level = pw.lod;
       for (const [k, n] of cur) {
         if (R.first[k] == null) R.first[k] = now;
-        if (R.still != null && now > R.still && n > (R.max[k] ?? 0) * 1.3 && n - (R.max[k] ?? 0) > 600) R.grow.push([now - R.still, k, R.max[k] ?? 0, n]);
+        if (R.still != null && now > R.still && n > (R.max[k] ?? 0) * 1.3 && n - (R.max[k] ?? 0) > 600) {
+          if (k === 'paddle-solid' && stepped) R.steps.push([now - R.still, pw.lod, pw.distM, R.max[k] ?? 0, n]);
+          else R.grow.push([now - R.still, k, R.max[k] ?? 0, n]);
+        }
         if (R.still == null || n > (R.max[k] ?? 0)) R.max[k] = Math.max(R.max[k] ?? 0, n);
       }
       cur = new Map();
@@ -96,6 +105,7 @@ async function run(name, ctxOpts, birth, { crew, marina }) {
   if (R.moved) console.log(`      ${name}: the overview's move ended ${Math.round(R.still - R.lift)} ms after the lift; drawn first as the view came onto it: ${inView.join(', ') || 'none'}`);
   const late = Object.entries(R.first).filter(([k, at]) => at > R.still && at - R.still <= WATCH_MS && !PLAY.some((re) => re.test(k))).map(([k, at]) => `${k} +${Math.round(at - R.still)} ms`);
   check(late.length === 0, `${name}: nothing new drawn in the ${WATCH_MS / 1000} s after the ${R.moved ? 'overview\'s move' : 'lift'} (${late.join(', ') || 'none'})`);
+  for (const [ms, lod, d, m, n] of R.steps) console.log(`      ${name}: the paddle-wheeler stepped to her ${lod} level at ${d} m, +${Math.round(ms)} ms (${m}→${n}; a view, not a load)`);
   const grew = R.grow.filter(([ms, k]) => ms <= WATCH_MS && LOADS.some((re) => re.test(k))).map(([ms, k, m, n]) => `${k} ${m}→${n} +${Math.round(ms)} ms`);
   check(grew.length === 0, `${name}: no load's pipeline draws a third more after the ${R.moved ? 'overview\'s move' : 'lift'} (${[...new Set(grew)].slice(0, 6).join(', ') || 'none'})`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
