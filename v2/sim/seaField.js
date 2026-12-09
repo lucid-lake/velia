@@ -10,8 +10,11 @@
 //   const S = createSeaField({ heightAt });     heightAt(x, z) → m above the lake (land ≥ 0)
 //   S.update(travelRad, budget) → true when a new map is ready (upload S.half)   budget: cells this call (Infinity: all)
 //   S.setRef({ U, T, wt, x, z })   the boat's sea this frame (the uniform's numbers; T the tables, wt their weights)
-//   S.gainsAt(x, z, depth, out)    out[0..3]: the four cascades' gains (the CPU twin of seaGains)
+//   S.gainsAt(x, z, depth, out, swellD)  out[0..3]: the four cascades' gains (the CPU twin of seaGains); swellD: the bed the
+//                                  swell feels there (swellDepth below; the point's depth without it)
+//   S.gainsOver(depthAt, x, z, out)  the same over the bed (depthAt(x, z) → m of water): the drawn surface's gains
 //   S.uniform                      Float32Array(16), FIELD_BYTES
+//   swellDepth(depthAt, x, z, d0, r)  the depth the long swell's damping reads: the bed's mean over a disc of r m (SWELL_FEEL)
 import { hsLaw, V1_SEA, V1_FEEL, SEA_STATES, tileEnergies } from './spectrum.js';
 import { DAMP } from './surface.js';
 
@@ -20,6 +23,36 @@ export const FIELD = Object.freeze({ cx: 4000, cz: -15000, extent: 40000, n: 128
   rmax: 20,            // the largest gain a tile takes (the open lake seen from a bay's lee: Hs about 3 ×; the long tile's ratio is larger)
   turnRad: 2 * Math.PI / 180 });   // v1's setFetch: a new map when the wind's direction moves 2°
 export const FIELD_FLOATS = 16, FIELD_BYTES = FIELD_FLOATS * 4;
+
+// The bed the long swell feels. A wave of length L feels the bottom over about L, never at one point, so the swell's
+// damping (DAMP.swell, the 600 m tile: waves of 14 m and longer; the lake's peak is about 17 m at 8 m/s) reads the bed's
+// mean over a disc of radius r (16 m: a disc 32 m across, two of the peak's wavelengths), each tap clamped to the damping's
+// own band (land counts as its shallow end, the abyss as its deep end, so one tap moves the mean by at most 1/n of the band).
+// At one point the swell would switch on and off across any step in the bed (a survey's edge drops 4 to 14 m within one
+// 4 m texel off Sand Harbor). n taps on a golden-angle spiral (a uniform
+// disc whose taps project apart on every axis, so a step in the bed becomes n small ramps, not a few large ones). Past
+// skipM of water no tap can matter (a drop of skipM − 14 m within r: steeper than 79°), and on land the waterline's damping
+// zeroes the swell whatever the taps say: in both the point's depth stands (no reads: most of the mesh lies over land or the abyss).
+// The water's vertices read it with r grown to their cell (render/water.js; the phone's lite water keeps the point's depth
+// for its frame time), the CPU twin with r itself.
+export const SWELL_FEEL = Object.freeze({ r: 16, n: 8, cellK: 1.5, skipM: 100 });
+export const SWELL_TAPS = Object.freeze(Array.from({ length: SWELL_FEEL.n }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / SWELL_FEEL.n), a = i * 2.399963229728653;   // the golden angle, rad
+  return Object.freeze([r * Math.cos(a), r * Math.sin(a)]);
+}));
+export function swellDepth(depthAt, x, z, d0 = depthAt(x, z), r = SWELL_FEEL.r) {
+  if (d0 <= DAMP.chop[0] || d0 >= SWELL_FEEL.skipM) return d0;   // land (seaDampAt zeroes the swell there with the chop) or the abyss
+  const lo = DAMP.swell[0], hi = DAMP.swell[1];
+  let s = 0;
+  for (const t of SWELL_TAPS) s += Math.min(hi, Math.max(lo, depthAt(x + t[0] * r, z + t[1] * r)));
+  return s / SWELL_TAPS.length;
+}
+// v1's damping by depth, the swell on the bed it feels (sD) and gone at the waterline with the chop (the point's d)
+export function seaDampAt(d, sD = d, out = [0, 0]) {
+  out[1] = smooth(DAMP.chop[0], DAMP.chop[1], d);
+  out[0] = smooth(DAMP.swell[0], DAMP.swell[1], sD) * out[1];
+  return out;
+}
 
 // f16 (the map's texture format): the CPU twin reads the same rounded values the GPU samples
 const f32b = new Float32Array(1), u32b = new Uint32Array(f32b.buffer);
@@ -131,12 +164,13 @@ export function createSeaField({ heightAt, field = FIELD, st = SEA_STATES.v1 } =
     uniform[12] = cx; uniform[13] = cz; uniform[14] = 1 / extent; uniform[15] = api.off ? 1 : 0;
     return uniform;
   }
-  // the four cascades' gains at (x, z) over `depth` m of water (the CPU twin of seaGains): v1's damping × the ratio of v1's sea
-  // here to the boat's (1 until the first map and reference are in)
-  const wP = [0, 0, 0, 0];
-  function gainsAt(x, z, depth, out) {
+  // the four cascades' gains at (x, z) over `depth` m of water (the CPU twin of seaGains): v1's damping (the swell's on the bed
+  // it feels, swellD: swellDepth) × the ratio of v1's sea here to the boat's (1 until the first map and reference are in)
+  const wP = [0, 0, 0, 0], dm = [0, 0];
+  function gainsAt(x, z, depth, out, swellD = depth) {
     if (api.off) { out[0] = out[1] = out[2] = 1; if (out.length > 3) out[3] = 1; return out; }
-    const swell = smooth(DAMP.swell[0], DAMP.swell[1], depth), chop = smooth(DAMP.chop[0], DAMP.chop[1], depth);
+    seaDampAt(depth, swellD, dm);
+    const swell = dm[0], chop = dm[1];
     let r0 = 1, r1 = 1, r2 = 1;
     if (uniform[7] > 0.5) {
       pointWeights(uniform[0], fetchAt(x, z), x, z, uniform[1], uniform[2], uniform[3], wP, st);
@@ -148,8 +182,11 @@ export function createSeaField({ heightAt, field = FIELD, st = SEA_STATES.v1 } =
     out[0] = r0 * swell; out[1] = r1 * chop; out[2] = r2 * chop; if (out.length > 3) out[3] = chop;
     return out;
   }
+  // the same over the bed itself (depthAt(x, z) → m of water): the swell's damping on the bed it feels (swellDepth), the chop's
+  // on the point's depth: the gains the drawn surface takes (render/water.js seaFeel), for the CPU surface
+  function gainsOver(depthAt, x, z, out) { const d = depthAt(x, z); return gainsAt(x, z, d, out, swellDepth(depthAt, x, z, d)); }
   // off: the A/B's switch (tools/v2-ab-sea.mjs): the shader skips the field and the depth (every gain 1, the old water), the CPU too
-  const api = { field, mask, fetch, half, uniform, update, invalidate, fetchAt, setRef, gainsAt, land, off: false,
+  const api = { field, mask, fetch, half, uniform, update, invalidate, fetchAt, setRef, gainsAt, gainsOver, land, off: false,
     get ready() { return ready; }, get version() { return version; }, get building() { return building || !maskDone; } };
   return api;
 }
@@ -161,8 +198,9 @@ export const SEA_FIELD_WGSL = (b, st = SEA_STATES.v1, fe = st.feel ?? V1_FEEL) =
 @group(2) @binding(${b}) var<uniform> SF: SeaField;
 @group(2) @binding(${b + 1}) var tFetch: texture_2d<f32>;
 fn sfSmooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-// v1's damping by depth (swell, chop): the long swell dies under 14 m, the chop under 2 m
-fn seaDamp(depth: f32) -> vec2f { return vec2f(sfSmooth(${DAMP.swell[0].toFixed(1)}, ${DAMP.swell[1].toFixed(1)}, depth), sfSmooth(${DAMP.chop[0].toFixed(1)}, ${DAMP.chop[1].toFixed(1)}, depth)); }
+// v1's damping by depth (swell, chop): the long swell dies under 14 m of the bed it feels (sD: seaFeel in render/water.js,
+// swellDepth's twin), the chop under 2 m of the point's depth (d), and the swell with it at the waterline (seaDampAt's twin)
+fn seaDamp(d: f32, sD: f32) -> vec2f { let ch = sfSmooth(${DAMP.chop[0].toFixed(1)}, ${DAMP.chop[1].toFixed(1)}, d); return vec2f(sfSmooth(${DAMP.swell[0].toFixed(1)}, ${DAMP.swell[1].toFixed(1)}, sD) * ch, ch); }
 fn seaGains(x: f32, z: f32, dmp: vec2f) -> vec4f { var s = vec3f(-1.0); return seaGainsShare(x, z, dmp, &s); }
 // #56 M1: the same, and each displacement tile's share of the bay sim's energy here into *share (left as it was without a
 // map): render/water.js draws the bay's slopes steeper (v1's BAY_SLOPE)

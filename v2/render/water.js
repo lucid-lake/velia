@@ -33,8 +33,8 @@ import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mi
 import { TREE } from '../terrain/quadtree.js';
 import { N, LENGTHS, CPU_CASCADES, SEA, SEA_DEFAULT, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
 import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, FOAM_PROC_WGSL, CAP_BREAK, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
-import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C } from '../sim/surface.js';
-import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
+import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C, DAMP } from '../sim/surface.js';
+import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES, SWELL_FEEL, SWELL_TAPS } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
 import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX, GUST_BOX } from './windWater.js';
@@ -511,6 +511,16 @@ struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
 fn offsetOf(i: i32) -> f32 { return sign(f32(i)) * F.grid.z * (exp(F.grid.w * abs(f32(i))) - 1.0); }
 fn cellOf(i: i32) -> f32 { return F.grid.z * F.grid.w * exp(F.grid.w * abs(f32(i))); }
 ${WARP_WGSL}
+// the bed the long swell feels at (x, z) over d0 m of water (sim/seaField.js swellDepth, its CPU twin): the bed's mean over a
+// disc of SWELL_FEEL.r m, grown to cellK cells where the mesh is coarser, so a vertex never samples a step in the bed alone
+// (a coarse cell's vertices sliding over a step as the eye moves would switch the swell on and off across the whole cell)
+fn seaFeel(x: f32, z: f32, d0: f32, cell: f32) -> f32 {
+  if (d0 <= ${DAMP.chop[0].toFixed(1)} || d0 >= ${SWELL_FEEL.skipM.toFixed(1)}) { return d0; }   // land (the waterline's damping zeroes the swell) or the abyss
+  let r = max(${SWELL_FEEL.r.toFixed(1)}, ${SWELL_FEEL.cellK.toFixed(2)} * cell);
+  var s = 0.0;
+${SWELL_TAPS.map((t) => `  s += clamp(-terrainHeight(x + ${t[0].toFixed(6)} * r, z + ${t[1].toFixed(6)} * r), ${DAMP.swell[0].toFixed(1)}, ${DAMP.swell[1].toFixed(1)});`).join('\n')}
+  return s * ${(1 / SWELL_TAPS.length).toFixed(8)};
+}
 // the mesh's centre: the eye snapped to the first cell (M3: F.grid.xy is the readback window's centre, the boat's)
 const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
 @vertex fn vs(@builtin(vertex_index) vi: u32) -> WV {
@@ -525,7 +535,7 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   var dmp = vec2f(1.0); var gn = vec4f(1.0); var shr = SU.share.xyz;   // #56 M1: the bay's share of each tile (the boat's without the map)
   if (SF.map.w < 0.5) {   // the A/B's off switch (seaField.off): the old water, no depth read
     ${lite ? '' : 'let gd = terrainHeight(x0, z0);'}
-    dmp = seaDamp(-gd); gn = seaGainsShare(x0, z0, dmp, &shr);
+    dmp = seaDamp(-gd, ${lite ? '-gd' : 'seaFeel(x0, z0, -gd, cell)'}); gn = seaGainsShare(x0, z0, dmp, &shr);   // the phone's lite water: the point's depth (its frame time first)
   }
   let w = warpOf(x0, z0);
   for (var c = 0u; c < CPU_C; c++) {   // the displacement cascades (the 2.1 m layer moves millimetres: slopes only)
@@ -1236,7 +1246,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   // the readback ring and the CPU surface
   const surface = createSurface();
   const depthAt = (x, z) => (groundAt ? -groundAt(x, z) : 100);
-  surface.setGains((x, z, out) => sea.gainsAt(x, z, depthAt(x, z), out));   // #21, #25: the CPU surface is the drawn one, gains and all
+  surface.setGains((x, z, out) => (look.lite ? sea.gainsAt(x, z, depthAt(x, z), out) : sea.gainsOver(depthAt, x, z, out)));   // #21, #25: the CPU surface is the drawn one, gains and all (the lite water's swell on the point's depth)
   const metaRing = Array.from({ length: 3 }, () => new Float64Array(3));   // cx, cz, t per slot: no object a frame
   const ring = createReadbackRing({ device, bytes: WINDOW_FLOATS * 4, slots: 3, label: 'water-window', onData: (view, meta) => surface.adopt(view, meta), mapMode: GPUMapMode.READ });
   const centre = { x: 0, z: 0, t: 0 };
