@@ -6,7 +6,9 @@
 //   a phone      ?profile=form:phone: never L0
 //   lake life    the craft keep their cast rows' day (v2/sim/lakeLife.js): Zephyr Cove at 10:45 the paddle-wheeler at her pier boarding,
 //                at 18:45 (the default hour) out on her dinner run with the cove's power craft out; Ski Run at 23:00 the paddle-wheeler
-//                home at Zephyr Cove's pier and Velia Travel at her Keys berth, no power craft out; Tahoe City makes neither big boat
+//                home at Zephyr Cove's pier and Velia Travel at her Keys berth, no power craft out; Tahoe City at 18:45 its own
+//                paddle-wheeler under way on her evening run 450-650 m off the start, and no glass boat; at 13:05 she is on her way
+//                home from Emerald Bay
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/busyLake.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -67,8 +69,16 @@ try {
     await page.close();
   }
   {
-    const { page, paddle, tour } = await open('birth=tahoe-city', 18.75);
-    check(paddle == null && tour == null, 'Tahoe City: neither big boat is made (their laps never come near)');
+    const { page, errors, paddle, tour } = await open('birth=tahoe-city', 18.75);
+    check(!errors.length, `Tahoe City 18:45: no page errors (${errors.slice(0, 2).join(' | ')})`);
+    const d = paddle ? Math.hypot(paddle.x + 2525, paddle.z + 24000) : null;
+    check(paddle?.home === false && paddle?.lap === 'fireworks' && paddle?.v > 1 && d >= 450 && d <= 650, `Tahoe City 18:45: her own paddle-wheeler under way on her evening run, ${d?.toFixed(0)} m off (${JSON.stringify(paddle && { home: paddle.home, lap: paddle.lap, x: paddle.x, z: paddle.z, v: paddle.v })})`);
+    check(tour == null, 'Tahoe City: no glass boat (her laps never come near)');
+    await page.close();
+  }
+  {
+    const { page, paddle } = await open('birth=tahoe-city', 13.08);
+    check(paddle?.home === false && paddle?.lap === 'main' && Math.hypot(paddle.x + 2963.8, paddle.z + 24275.2) < 2500, `Tahoe City 13:05: on her way home from Emerald Bay (${JSON.stringify(paddle && { home: paddle.home, lap: paddle.lap, x: paddle.x, z: paddle.z })})`);
     await page.close();
   }
 } finally { await browser.close(); }

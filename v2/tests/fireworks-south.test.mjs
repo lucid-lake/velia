@@ -14,7 +14,7 @@ import { createSolids } from '../sim/solids.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { trafficOf, castOf } from '../sim/regions.js';
 import { lifeOf, lifeAt } from '../sim/lakeLife.js';
-import { paddleLapS } from '../sim/paddleWheeler.js';
+import { paddleLapS, paddleLaps } from '../sim/paddleWheeler.js';
 
 const segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };
 const lineDist = (p, pts) => Math.min(...pts.slice(1).map((b, i) => segDist(p, pts[i], b)));
@@ -35,7 +35,10 @@ test('South Lake\'s barges and their props: deep enough water, clear of the mari
   const s = southSite(), props = bargeProps(s.barges, s.toward);
   const route = [MARINA_ROUTE.entrance, ...MARINA_ROUTE.points];
   // the paddle-wheeler's runs pass the barges' water by day; through the barges' evening (20:30-23:30) her timetable has her at her pier
-  for (const t of trafficOf(CURRENT_WATERS, 'paddle')) {
+  // (the rows whose laps come within 3 km of the barges: the north shore's never does)
+  const near = (t) => Object.values(paddleLaps(t)).some((lap) => lap.some((p) => s.barges.some((b) => Math.hypot(p.at[0] - b.x, p.at[1] - b.z) < 3000)));
+  assert.ok(trafficOf(CURRENT_WATERS, 'paddle').some(near), 'Zephyr Cove\'s passes them');
+  for (const t of trafficOf(CURRENT_WATERS, 'paddle').filter(near)) {
     const life = lifeOf(castOf(CURRENT_WATERS).find((c) => c.id === t.id), { lapS: paddleLapS(t) });
     for (let h = 20.5; h <= 23.5; h += 0.25) assert.notEqual(lifeAt(life, h).state, 'run', `${t.id}: at her pier at ${h} h`);
   }

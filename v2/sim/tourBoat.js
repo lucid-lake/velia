@@ -158,8 +158,10 @@ export function cruiseAt(loop, s, K = TOUR) {
 // speed t s into it (sampled every 0.25 s)
 function runPlan(loop, sFrom, d, K = TOUR) {
   const dt = 0.25, xs = [0], vs = [0];
+  // no fixed step cap (it would cut a long run short): the speed's floor, 0.05 m/s, bounds the steps
+  const steps = Math.ceil(d / (0.05 * dt)) + 1;
   let x = 0, v = 0;
-  for (let i = 0; i < 40000 && x < d - 0.25; i++) {
+  for (let i = 0; i < steps && x < d - 0.25; i++) {
     const want = Math.min(cruiseAt(loop, sFrom + x, K), Math.sqrt(2 * K.decel * Math.max(0, d - x)) + 0.05);
     v += Math.max(-K.decel * dt, Math.min(K.accel * dt, want - v)); v = Math.max(0.05, v);
     x = Math.min(d, x + v * dt); xs.push(x); vs.push(v);

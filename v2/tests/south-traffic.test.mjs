@@ -55,8 +55,8 @@ const hullGap = (a, aL, aB, b, bL = 8.5, bB = 3) => {
 };
 
 // ---- the paddle-wheeler ----
-test('her run: one paddle-wheeler on the south of the lake (Zephyr Cove\'s); her run to Emerald Bay passes about 1 km off Ski Run out and back, twice a day (4 passes); 8 kn in open water, 4 kn on the slow legs; unnamed', () => {
-  assert.equal(trafficOf(WATERS, 'paddle').length, 1, 'Ski Run\'s own paddle-wheeler is retired');
+test('her run: one paddle-wheeler on the south of the lake (Zephyr Cove\'s); her run to Emerald Bay passes about 1 km off Ski Run out and back, twice a day (4 passes); 10 kn in open water (her row\'s fastKn), 4 kn on the slow legs; unnamed', () => {
+  assert.deepEqual(trafficOf(WATERS, 'paddle').map((r) => r.region).filter((r) => r === 'south-lake' || r === 'zephyr-cove'), ['zephyr-cove'], 'Ski Run\'s own paddle-wheeler is retired: one on the south of the lake');
   assert.equal(PADDLE_ROW.region, 'zephyr-cove');
   const loop = routeLoop(ROUTE), marina = [12140, 215];   // Ski Run Marina's pier
   assert.ok(loop.length > 32000 && loop.length < 42000, `${loop.length.toFixed(0)} m`);
@@ -66,7 +66,7 @@ test('her run: one paddle-wheeler on the south of the lake (Zephyr Cove\'s); her
   assert.equal(passes.length, 2, `${passes.length} passes a run`);
   const runs = LIFE.runs.filter((r) => r.lap === 'main');
   assert.equal(runs.length * passes.length, 4, 'four passes a day');
-  assert.equal(PADDLE_RUN.fastKn, 8); assert.equal(PADDLE_RUN.speedKn, 4);
+  assert.equal(PADDLE_RUN.fastKn, 8); assert.equal(PADDLE_RUN.speedKn, 4); assert.equal(paddleRunFor(PADDLE_ROW).fastKn, 10, 'Zephyr Cove\'s: 10 kn, so her main lap (167.9 minutes) is home for the 14:30\'s boarding');
   assert.ok(!JSON.stringify(PADDLE_ROW).match(/Queen|Dixie|Rose/), 'no real vessel\'s name');
 });
 
@@ -93,7 +93,7 @@ test('a hero passes within the first minute: a first birth at Off Ski Run while 
   budget(performance.now() - t0, 4000, 'twelve births, 36 one-minute runs');
 });
 
-test('the cheat is on when, not on motion: without the birth shift she is not met within a minute; with it she runs at 8 kn or less, turns at 2.6°/s or less and eases her speed (no jumps)', () => {
+test('the cheat is on when, not on motion: without the birth shift she is not met within a minute; with it she runs at her 10 kn or less, turns at 2.6°/s or less and eases her speed (no jumps)', () => {
   const pose = poseAt(16.5, 1), birth = { x: pose.x, z: pose.z, headingDeg: pose.headingDeg, look: SKI.look };
   const meet = (b) => { const S = paddle({ hour: 16.5, seed: 1, birth: b }); let d = Infinity; for (let i = 0; i < 600; i++) { S.post(0.1, null, { hour: 16.5 }); d = Math.min(d, Math.hypot(S.boat.x - pose.x, S.boat.z - pose.z)); } return d; };
   assert.ok(meet(null) > 400, `no shift: nearest ${meet(null).toFixed(0)} m (her timetable alone puts her elsewhere)`);
@@ -106,7 +106,7 @@ test('the cheat is on when, not on motion: without the birth shift she is not me
     amax = Math.max(amax, Math.abs(S.boat.v - last.v) / 0.1);
     last = { h: S.boat.heading, v: S.boat.v };
   }
-  assert.ok(vmax <= 8 * KN + 1e-6, `top speed ${(vmax / KN).toFixed(2)} kn`);
+  assert.ok(vmax <= paddleRunFor(PADDLE_ROW).fastKn * KN + 1e-6, `top speed ${(vmax / KN).toFixed(2)} kn`);
   assert.ok(rmax <= PADDLE_RUN.yawRate * DEG + 1e-6, `turn ${(rmax / DEG).toFixed(2)}°/s`);
   assert.ok(amax <= PADDLE_RUN.decel * PADDLE_RUN.hardDecel + 1e-6, `speed change ${amax.toFixed(3)} m/s²`);
 });
@@ -349,14 +349,15 @@ test('their engines: one voice on the nearest boat, faint at 300 m, silent past 
 // ---- the region's loading and the policies ----
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, gpu), doc: null }).configure({ headless, flags }).feature('powerBoats').tier;
-test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); a paddle-wheeler where one comes in sight (none on the north shore); the power tiers by device', () => {
+test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); a paddle-wheeler where one comes in sight (Tahoe City\'s own on the north shore); the power tiers by device', () => {
   const row = LAKE_PLUGINS.find((p) => p.id === 'power'), pad = LAKE_PLUGINS.find((p) => p.id === 'paddle');
   const ctx = (levelKey, tiers = {}) => ({ boatOn: true, levelKey, flags: {}, feature: (n) => ({ tier: tiers[n] ?? 'full' }) });
   assert.equal(row.on(ctx('south-lake')), true);
   assert.equal(row.on(ctx('bay')), false, 'a bay start: none');
   assert.equal(row.on(ctx('south-lake', { powerBoats: 'off' })), false);
   assert.equal(pad.on(ctx('bay')), true, 'a paddle-wheeler on a bay start too (Zephyr Cove\'s, on her Emerald Bay run)');
-  assert.equal(pad.on(ctx('tahoe-city')), false, 'none on the north shore: no paddle row comes within her draw distance');
+  assert.equal(pad.on(ctx('tahoe-city')), true, 'the north shore: Tahoe City\'s own paddle-wheeler');
+  for (const k of ['sand-harbor', 'incline-village']) assert.equal(pad.on(ctx(k)), false, `${k}: none comes within her draw distance`);
   for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'phone'], ['androidSideways', 2, 'phone']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
   assert.equal(tierOf('iphoneTurned', 1, {}, true), 'full', 'a capture: full');
   assert.equal(tierOf('desktop', 0, { power: '0' }), 'off'); assert.equal(tierOf('desktop', 0, { power: 'phone' }), 'phone');

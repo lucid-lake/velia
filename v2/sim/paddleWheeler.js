@@ -91,6 +91,7 @@ export const PADDLE_RUN = Object.freeze({
   clear: Object.freeze({ depthM: 3.2, pierM: 35 }),   // her target point never in water under depthM + 0.5 or within pierM of a pier
   hull: Object.freeze([-19.5, -13, -6.5, 0, 6.5, 13, 19.5]), hullR: 5.2, circleKg: 45000,   // the solid hull: m forward of her middle, radius, kg each
   rode: Object.freeze({ period: 9, tau: 3, maxOff: 0.25 }),
+  warp: Object.freeze({ ms: 0.25, degS: 1.2 }),   // home from a run: her lines warp her alongside her berth (m/s onto the stop, °/s onto the berth's heading: her last leg's)
   // a hero passes within the first minute at a start: a first birth wherever she is the start's paddle-wheeler, while she is out on a
   // run, places her within that run so the player meets her within withinS (the nearest pass within nearM of his reach at every speed
   // he may make); she starts at least minM off, ahead of his bow within aheadDeg preferred; no pass in that run: no shift
@@ -157,7 +158,8 @@ export function paddleBirthTau(birth, { seed = 1, loop, K = PADDLE_RUN, from = 0
 }
 
 // a row's own run numbers (row.stopS: its stops' times, s): PADDLE_RUN with them, or PADDLE_RUN
-export const paddleRunFor = (row) => (row?.stopS ? Object.freeze({ ...PADDLE_RUN, stopS: Object.freeze({ ...PADDLE_RUN.stopS, ...row.stopS }) }) : PADDLE_RUN);
+// a row's own run: its stops' times (stopS) and its open-water speed (fastKn: a smaller, quicker boat's; the slow legs stay 4 kn)
+export const paddleRunFor = (row) => (row?.stopS || row?.fastKn ? Object.freeze({ ...PADDLE_RUN, ...(row.fastKn ? { fastKn: row.fastKn } : {}), stopS: Object.freeze({ ...PADDLE_RUN.stopS, ...row.stopS }) }) : PADDLE_RUN);
 
 // the distance from a point to a pier segment [x0, z0, x1, z1, …]
 const segDist = (px, pz, a) => { const dx = a[2] - a[0], dz = a[3] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / L2)); return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t); };
@@ -200,6 +202,13 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     if (L !== loop) { loop = L; boat.s = 0; boat.stopIdxAt = 0; boat.stopIdx = 1 % loop.stops.length; }
     boat.home = false; boat.due = null; boat.stopLeft = 0;
   }
+  // alongside her home pier: the lines bring her onto the berth (her place at the stop, her last leg's heading), a slow warp, never a jump
+  function warpAlongside(dt) {
+    const st = loop.stops[0], p = pointAt(loop, st.s - 1), want = Math.atan2(p.dx, -p.dz), dx = st.at[0] - boat.x, dz = st.at[1] - boat.z, d = Math.hypot(dx, dz);
+    if (d > 1e-3) { const k = Math.min(1, K.warp.ms * dt / d); boat.x += dx * k; boat.z += dz * k; }
+    const e = wrapPi(want - boat.heading), r = K.warp.degS * DEG * dt;
+    boat.heading = wrapPi(boat.heading + Math.max(-r, Math.min(r, e)));
+  }
   const clearAt = (px, pz) => (!depthAt || depthAt(px, pz) >= K.clear.depthM + 0.5) && (!nearPiers.length || pierDistance(nearPiers, px, pz) >= K.clear.pierM);
   // the nearest distance along the loop to (x, z), searched within ±win of her own progress
   const project = (px, pz, guess, win = 40) => { let best = guess, bd = Infinity; for (let ds = -win; ds <= win; ds += 2) { const p = pointAt(loop, guess + ds), d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = guess + ds; } } const L = loop.length; return ((best % L) + L) % L; };
@@ -209,6 +218,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     if (holdLeft > 0) { holdLeft -= dt; }
     if (boat.mode === 'stop') {
       boat.v = Math.max(0, boat.v - K.decel * dt);
+      if (boat.home && boat.stopIdxAt === 0) warpAlongside(dt);
       if (boat.home && hourNow >= boat.due) leaveHome();
       boat.stopLeft -= dt;
       if (boat.stopLeft <= 0) { boat.mode = 'run'; boat.s = (loop.stops[boat.stopIdxAt].s + 0.5) % loop.length; boat.stop = null; boat.away = 0; }
