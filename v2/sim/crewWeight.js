@@ -88,7 +88,7 @@ export function createHelmSeat(K = HELM_SEAT) {
 }
 
 export function createCrewWeight(W = CREW_WEIGHT, { seat = true } = {}) {
-  const st = { side: 0, x: { helm: 0, crew: 0 }, M: 0, hike: null, from: 0, u: 1, tailT: 0, haulT: 99, job: 'rail', jobFrom: 0, jobU: 1, sheet: null, sheetRate: 0, trimT: 0, trimRun: 0, trimOff: 0, quietT: 0, lingerT: 0, tripT: 0, heelWas: null, rate: 0, restT: 99, seat: null };
+  const st = { side: 0, x: { helm: 0, crew: 0 }, M: 0, hike: null, from: 0, u: 1, tailT: 0, haulT: 99, job: 'rail', jobFrom: 0, jobU: 1, sheet: null, sheetRate: 0, trimT: 0, trimRun: 0, trimOff: 0, lingerT: 0, tripT: 0, heelWas: null, rate: 0, restT: 99, seat: null };
   const HS = createHelmSeat(); st.seat = HS.state;
   function windward(s) {
     const aw = s.apparentWind?.angle, boom = s.boomAngle ?? 0;
