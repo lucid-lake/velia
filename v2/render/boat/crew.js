@@ -44,8 +44,8 @@
 // the pennant is aboard (WATCH 'look').
 // In a steady breeze he sits to windward beside her (sim/crewWeight.js createHelmSeat: the rule the roll counts his weight by): up
 // and across to the high side seat in a few planted side steps facing the bow, turning inboard as he sits down by the primary winch,
-// his inboard hand on the rim's windward side, the other on the coaming, his chest riding the boat more than standing; she shuffles
-// aft along the seat beside him. He stands again for the call (she waits for him off the seat before she goes aft to her winch), the
+// his inboard hand on the rim's windward side, the other on the coaming, his chest riding the boat more than standing, she on the
+// seat just forward of him (seen from astern both show, her head outboard of his). He stands again for the call (she waits for him off the seat before she goes aft to her winch), the
 // helm hard over, a tack, the engine, a ball, light air or a lull; seated they look at each other a little oftener.
 //   C.step(dt, { heel, pitch, boom, rudder, heave, u, yawRate, jibSheet, jibFill, furl, awa, aws, gust, boat, dock, call, jibHand, hoist, moor, engine })   once a frame
 //     (dt: the living clock; boom: drawn, + to starboard; jibSheet: rad, the jib sheet's angle (else `sheet`); awa: the apparent
@@ -85,7 +85,7 @@ export const CREW = Object.freeze({
   helm: Object.freeze({ z: 2.91, feetX: 0.22, hipY: 0.86, leanDeg: 14, lowHipM: 0.07, glanceS: 9, glance: Object.freeze([6.4, 8.2]), glanceDeg: 24,
     grip: Object.freeze([118, 62]), regripDeg: 30, regripTo: 18, slipDeg: 52, regripS: 0.32, seatGrip: 30, seatTurnDeg: 35, seatLeanDeg: 10, seatK: 0.5 }),   // seatGrip: on the seat to starboard his inboard hand on the rim this far above its starboard side (deg; mirrored to port); seatTurnDeg: seated, his chest turned this far inboard off the bow   // regripDeg: a hand lets go about as it reaches the wheel's top
   crew: Object.freeze({ z: 2.0, hipX: 1.02, hipY: 0.1, footX: 0.52, footDz: 0.13, backDeg: 8, hikeDeg: Object.freeze([12, 22]), hikeLeanDeg: 34,
-    hikeFrom: 3, lullX: 0.1, puffLeadS: 0.7, zLight: -0.38, zRun: 0.22, lightMs: 3.6, runDeg: 115, runBand: Object.freeze([15, 25]), seatHoldS: 20, zStep: 0.15, standHip: 0.84, nearZ: 0.2 }),   // standHip: the hips standing over the sole (m); hikeFrom: the heel (deg) the hike starts to follow; lullX: inboard when flat (m); zLight/zRun: her seat forward in light air, aft running (m); runBand: aft past runDeg + [0], back under runDeg − [1] (deg), and no second change of seat within seatHoldS
+    hikeFrom: 3, lullX: 0.1, puffLeadS: 0.7, zLight: -0.38, zRun: 0.22, lightMs: 3.6, runDeg: 115, runBand: Object.freeze([15, 25]), seatHoldS: 20, zStep: 0.15, standHip: 0.84 }),   // standHip: the hips standing over the sole (m); hikeFrom: the heel (deg) the hike starts to follow; lullX: inboard when flat (m); zLight/zRun: her seat forward in light air, aft running (m); runBand: aft past runDeg + [0], back under runDeg − [1] (deg), and no second change of seat within seatHoldS
   tail: Object.freeze({ mPerRad: 4.5, regrab: Object.freeze([-0.17, 0.24]), regrabS: 0.38, pickS: 0.9, settleS: 0.7, assist: 1.2 * Math.PI / 180 }),   // the working sheet's tail: m of tail per rad of sheet; the hand's travel before it slides back for a new grip; the assist hand's rate
   waitS: 1.2, riseK: 1.4, sitK: 1.25, crossS: 2.8, crossWinchS: 3.3, slideS: 0.9, walkS: 1.4, walkM: 0.5, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, trimRunDeg: 10, trimHeelDeg: Object.freeze([12, 15]), trimMaxS: 12, restS: 5, watchS: 2.3, standS: 2.0, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
   prep: Object.freeze({ closeDeg: 50, minDeg: 8, fastDeg: 25, rateDeg: 6, rudder: 0.15, holdS: 0.2, giveUpS: 5, handDeg: 24, handRudder: 0.4 }),   // the tack coming. Called (pose.call): she gets up on the call. By the helm alone: the bow inside handDeg of the apparent wind and closing rateDeg/s with the rudder past handRudder, held holdS. With no call line at all (pose.call absent): |awa| under closeDeg and over minDeg, closing faster than fastDeg/s (or rateDeg/s with the rudder over), held holdS; giveUpS with no tack: back to her seat
@@ -197,7 +197,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     railZ: C.crew.z, light: false, run: false, seatT: -99, heaveAcc: 0, awaAbs: null, awaRate: 0, luffT: 0, prep: 0, trimRun: 0, trimOff: 0,
     give: 0, boomWas: null, boomRate: 0, bduck: 0, bduckT: -1, rudWas: null, rudRate: 0, hOff: -1, restH: 0, stance: 0, sideT: -99, firmRoll: 0, heelMean: null, heelLp: 0, rodeT: -99, puff: false, puffPk: 0, puffBase: 0, puffT: 0,
     callAt: -99, callKind: null, callWas: null, selfCall: -99, turnSg: 1, tacked: false, mside: 1, pass: false, giveX: 0, moorNext: 0, moorUntil: -1,
-    near: 0, nearSide: 0, seatWas: 0, hfK: 0, hfT: -1,
+    seatWas: 0, hfK: 0, hfT: -1,
     resettleAt: -1, nres: 0, job: null, jobT: 0, hoistWas: 0, moorOffT: 0, moorT: 0, mpoint: 0, mnear: 0, made: 0, madeT: -99, madeWas: false, pointsWas: 0, mdir: [0, 0, -1], mdist: 99, ev: { landed: false, rode: false, hoisted: false, made: false, pointed: false },
     tail: { held: 0, want: false, off: 0, rg: -1, rgFrom: 0, rgE: 0, sheet: null, rate: 0, end: [0, 0, 0], drawn: false, w: 1 },
     task: null, dock: { docked: false, side: 0, motoring: false }, gait: { next: -1, shift: [0, 0] },
@@ -306,9 +306,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       const light = st.light ? aws < C.crew.lightMs + 0.6 : aws < C.crew.lightMs, run = st.run ? awa > C.crew.runDeg - C.crew.runBand[1] : awa > C.crew.runDeg + C.crew.runBand[0];
       if ((light !== st.light || run !== st.run) && !pose.call && (st.t < C.settleS || st.t - st.seatT > C.crew.seatHoldS)) { st.light = light; st.run = run; st.seatT = st.t; }   // (a wide band and a hold: a course wandering about the line never slides her up and down the seat; nor a manoeuvre called: she is about to move anyway)
     }
-    // (beside him while he sits on her side: aft along the seat, nearer him; kept until a tack or his standing for no manoeuvre)
-    { const hs = HSEAT.state; if (hs.want && hs.side === st.side && hs.u >= 1) { st.near = 1; st.nearSide = st.side; } else if (st.near && (st.side !== st.nearSide || !hs.want && !(hs.why === 'call' || hs.why === 'helm' || hs.why === 'tack'))) st.near = 0; }
-    st.railZ = C.crew.z + (st.light ? C.crew.zLight : st.run ? C.crew.zRun : 0) + C.crew.nearZ * st.near;
+    st.railZ = C.crew.z + (st.light ? C.crew.zLight : st.run ? C.crew.zRun : 0);
     // the marina: tied up or let go, under engine (the tackle's own state); the coil when the lines are let go
     const dkP = pose.dock, D0 = st.dock;
     if (dkP) {
@@ -1226,7 +1224,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     targets: (who, sc = 1) => (who === 'helm' ? helm(sc) : crew(sc)),
     tail: () => (st.tail.drawn ? { held: TAIL.held, end: st.tail.end, side: st.tail.w } : null),
     get state() { return st; },
-    reset() { st.first = true; st.cross = -1; st.hold = 0; st.hike = 0; st.duck = 0; st.firm = 0; st.t = 0; for (const g of st.grips) g.q = -1; for (const b of Object.values(st.body)) b.init = false; EH.t = EC.t = -1; PE.t = -1; HD.t = -1; FEET.reset(); HSEAT.reset(); HFEET.reset(); st.hfK = 0; st.hfT = -1; st.seatWas = 0; st.near = 0; for (const E of [TH, TC]) for (const p of E.elbowPrev) p[0] = p[1] = p[2] = 0; },
+    reset() { st.first = true; st.cross = -1; st.hold = 0; st.hike = 0; st.duck = 0; st.firm = 0; st.t = 0; for (const g of st.grips) g.q = -1; for (const b of Object.values(st.body)) b.init = false; EH.t = EC.t = -1; PE.t = -1; HD.t = -1; FEET.reset(); HSEAT.reset(); HFEET.reset(); st.hfK = 0; st.hfT = -1; st.seatWas = 0; for (const E of [TH, TC]) for (const p of E.elbowPrev) p[0] = p[1] = p[2] = 0; },
   };
 }
 
