@@ -28,8 +28,9 @@ export function steadyWind(fromDeg, kn) {
 export function sailWind({ level, seed, hour = 14, start = RUBICON }) {
   return new WindField({ seed, bay: CURRENT_WATERS.windBay, ...sailWindOptions({ wind: String(level) }, { hour, start: { ...start, headingDeg: 180 } }), sailShifts: 'sail' });
 }
-export function boatAt(start, wind, headingDeg = 180) {
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind, start: { x: start.x, z: start.z, headingDeg, speed: 2 } });
+// crew: createBoatSim's (true: the helmsman sits to windward in a steady breeze; { seat: false }: he stands at the wheel)
+export function boatAt(start, wind, headingDeg = 180, crew = true) {
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: W.terrain.heightAt, wind, start: { x: start.x, z: start.z, headingDeg, speed: 2 }, crew });
   for (let i = 0; i < 120; i++) B.step(1 / 60, null, 1 / 60);
   return B;
 }

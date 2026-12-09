@@ -13,7 +13,7 @@ import { createCrewWeight } from './crewWeight.js';
 import { CONTROLS, Helm, DT, KN, PRO } from '../../src/sim/boat.js';
 import { craftOf } from '../../src/sim/craft/index.js';
 import { createGennaker } from '../../src/sim/sail/gennaker.js';   //: ?gennaker=1 starts it flying
-import { createGennakerCrew } from './gennakerCrew.js';   // round 2: the crew flies it (always auto)
+import { createGennakerCrew, GK_CREW } from './gennakerCrew.js';   // round 2: the crew flies it (always auto)
 import { CURRENT_VESSEL } from '../../src/sim/vessels/current.js';
 import { vesselDims } from '../../src/sim/boat/dims.js';
 import { BoatOnWater } from '../../src/sim/boat/ride.js';
@@ -134,7 +134,9 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // an outside roll moment (B.shove: Tessie's tail sweep under the lee side): from t0 (sim s) K N·m rises over
   // riseS, holds holdS, falls over fallS, added to the roll rate each tick (the physics still decides whether she goes over)
   // the two people aboard (sim/crewWeight.js): their weight across the deck in the roll, each step (crew false: an empty boat)
-  const crewW = crew && craftOf(vessel).id === 'sloop' && phys.P?.ixx ? createCrewWeight() : null;
+  // (crew { seat: false }: the helmsman never sits to windward, a comparison's boat); crewCtx: what the sim knows of their jobs, set each frame (B.step)
+  const crewW = crew && craftOf(vessel).id === 'sloop' && phys.P?.ixx ? createCrewWeight(undefined, typeof crew === 'object' ? crew : {}) : null;
+  const crewCtx = { real: 1, moor: false, hoist: null, jibHand: false, call: null }, crewHoist = { deploy: 0, want: false, inS: null };
   let shoveS = null, waveS = null;   // waveS: Tessie's Tail Surge's wave under her
   // capsized and held (B.capsize: Tessie's strike, owner 2026-11-20: "the end card appears and the boat stays capsized"): after each tick she is
   // eased onto her side (CAPSIZE_HOLD.lieDeg, a slow bob), her way and her swing die, and she drifts slowly with the wind; never righting
@@ -149,7 +151,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     const w = windAt(s.x, s.z, simT); s.x += w.vx * H.drift * dt; s.z += w.vz * H.drift * dt; };
   const shoveK = (tt) => { const g = shoveS; if (!g) return 0; const u = tt - g.t0; if (u <= 0) return 0; if (u >= g.riseS + g.holdS + g.fallS) { shoveS = null; return 0; } return g.K * (u < g.riseS ? u / g.riseS : u < g.riseS + g.holdS ? 1 : 1 - (u - g.riseS - g.holdS) / g.fallS); };
   const sim = { get t() { return simT; }, get acc() { return stepper.acc; }, get alpha() { return stepper.alpha; },
-    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (crewW && !capS) phys.p += crewW.step(DT, phys.state) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); if (held) { phys.state.x = held.x; phys.state.z = held.z; } simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
+    step(simDt, inputs) { stepper.advance(simDt, () => { driver?.(simT, DT); if (shoveS) phys.p += shoveK(simT) / phys.P.ixx * DT; if (crewW && !capS) phys.p += crewW.step(DT, phys.state, crewCtx) / phys.P.ixx * DT; if (waveS && !waveRollStep(waveS, simT - waveS.t0, phys, DT)) waveS = null; phys.step(DT, inputs, env(simT)); if (capS) holdCapsize(DT); if (held) { phys.state.x = held.x; phys.state.z = held.z; } simT += DT; if (kd.state.on && !(driver && !driverSea)) kd.tick(simT, phys.state); }); return phys.state; } };   // Cruise never (owner 2026-11-17): its autopilot's boat is not watched
   // the camera: v1's follow camera, its length unit the craft's; ?campitch, ?camdist and ?camyaw as v1's hull frame reads them
   const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
   const tiltFlag = Number.isFinite(parseFloat(flags.camtilt)) ? parseFloat(flags.camtilt) : null;   // ?camtilt= deg (0 none) over the pose's own tilt
@@ -230,7 +232,8 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
   // command, null when not held), the Tack button's assist (ext), each winch's change since the last frame (rad, + = in) and
   // its held step (+1 in, −1 ease). Absent: M3's two verbs exactly.
   // free: the FREE manoeuvre's hands (v2/ui/assist.js FreeAssist.step's out: { helm, jibSide, jibBack, mainBack, sheet, pivot }) or null
-  const station = { helm: null, ext: null, free: null, main: 0, mainHold: 0, jib: 0, jibHold: 0, fly: { main: false, jib: false } };
+  // call: the manoeuvre the helm has called ('tack' | 'gybe' | null: the assist key's while it runs, the pilot's turn), for the crew's weight
+  const station = { helm: null, ext: null, free: null, call: null, main: 0, mainHold: 0, jib: 0, jibHold: 0, fly: { main: false, jib: false } };
   // let fly (src/sim/sail/letFly.js, as controllers/sail.js plumbs it): a click on a winch throws its sheet off or grinds it back
   let fly = new LetFly({ storage: null, once: false });
   let jibHeldS = 0, jibHeldDir = 0;
@@ -389,7 +392,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
     get trimRates() { return trimRates; }, set trimRates(r) { trimRates = r ?? null; },
     // M4: the station's hands for the next step (main and jib accumulate until a step reads them)
     get fly() { return fly; }, get free() { return { main: !!fly.free?.main, jib: !!fly.free?.jib }; },
-    station(o) { if ('free' in o) station.free = o.free ?? null; if (o.fly) station.fly = { main: station.fly.main || !!o.fly.main, jib: station.fly.jib || !!o.fly.jib }; if ('helm' in o) station.helm = o.helm; if ('ext' in o) station.ext = o.ext; station.main += o.main ?? 0; station.jib += o.jib ?? 0; station.mainHold = o.mainHold ?? 0; station.jibHold = o.jibHold ?? 0; return station; },
+    station(o) { if ('free' in o) station.free = o.free ?? null; if ('call' in o) station.call = o.call ?? null; if (o.fly) station.fly = { main: station.fly.main || !!o.fly.main, jib: station.fly.jib || !!o.fly.jib }; if ('helm' in o) station.helm = o.helm; if ('ext' in o) station.ext = o.ext; station.main += o.main ?? 0; station.jib += o.jib ?? 0; station.mainHold = o.mainHold ?? 0; station.jibHold = o.jibHold ?? 0; return station; },
     input(o) { if (o.steer != null) input.steer = o.steer; if (o.pull != null) input.pull = o.pull; input.orbit = o.orbit ?? null; input.zoom = o.zoom ?? 0; if ('trim' in o) input.trim = o.trim ?? null; return input; },
     // K1 (?knockdown=1): the knockdown watch's state ({ on, active, count, warnT, t, leadS, events … }) and its two hooks
     get knockdown() { return kd.state; }, onKnockdown: null, onKnockdownWarn: null,
@@ -451,6 +454,11 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       if (inp) B.input(inp);
       if (!driver || driverSea) B.sea?.pre(handDt);   // #8, #14: the seamanship's rules are Sail's (AUTO's passage keeps them: the lever, the sails, the anchor)
       if (!driver) hands(handDt);   // an autopilot writes the helm and trim itself, each tick
+      if (crewW) {   // the people's jobs as the sim knows them (sim/crewWeight.js), and their clock: the real one, as the hands'
+        crewCtx.real = simDt > 0 ? handDt / simDt : 1; crewCtx.moor = !!B.sea?.moorAssist?.running; crewCtx.jibHand = !!(owned.jib || owned.head); crewCtx.call = station.call;
+        const gc = gkCrew.state, due = !ctl.gennaker && gkCtx.mode !== 'off' && gc.abaft > 0 && !gc.holdDown ? Math.max(0, GK_CREW.hoistS - gc.abaft) : null;   // (s until the crew hoists it, as the choreography reads it: living/crew.js senseCrew)
+        if (phys.gk || due != null) { crewHoist.deploy = phys.gk?.deploy ?? 0; crewHoist.want = !!ctl.gennaker; crewHoist.inS = due; crewCtx.hoist = crewHoist; } else crewCtx.hoist = null;
+      }
       sim.step(simDt, ctl);
       pose = leadPose(ride.step(null, phys.state, simT, simDt));
       pose.proBackstay = ctl.backstay != null ? ctl.backstay : null;   // the drawing's own backstay (render/boat/drawnTrim.js): the hand's (the keys or the PRO panel); null: the crew's

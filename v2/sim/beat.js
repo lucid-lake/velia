@@ -15,6 +15,13 @@
 //   board  her board is the side the wind is on: a manoeuvre cut short (irons, the planner's word) left v1's skipper on the old
 //          side, steering hard for the other board's heading with no way, pinned head to wind ("in irons" at 19 kn)
 //   stuck  no progress to the mark (under BEAT.stuckFrac of her VMG over BEAT.stuckS): the other board and a fresh plan (stucks)
+//   over   the mark abeam of the other board (v1's reach, its heading through the wind's eye from her board): a tack with the way
+//          a tack needs; short of it she foots on her board (BEAT.footDeg freer than close-hauled) until she has it. Never v1's bare
+//          luff across with the helm alone (after a tack in a shift, that luff died head to wind and sat there: 172 s off Rubicon
+//          Point, level 4), never a bear-away round for it (a tack straight back without way, level 1)
+//   pinned head to wind (|TWA| under BEAT.pinDeg) short of a tack's way for BEAT.pinS outside a manoeuvre: she takes the board
+//          she is on and bears away on it to BEAT.footDeg freer than close-hauled, the jib backed to BEAT.backDeg, until she has
+//          way (a helm out of irons; the navigator's own irons only sees a dead stop), then sails on as before (unpins)
 // Pure (no DOM): v2/sim/autoNav.js builds it for AUTO's passage; v2/tests/auto-beat.test.mjs sails it on the whole-lake chart.
 //   new BeatSkipper({ skill, seed, windAt, clear, vessel })   (AISkipper's options)   .turning  .replans  .tacks  .gybes
 import { AISkipper, polarKn, polarTargets } from '../../src/sim/ai/skipper.js';
@@ -43,12 +50,17 @@ export const BEAT = Object.freeze({
   stuckS: 180,      // s: the window progress to the mark is judged over
   stuckFrac: 0.2,   // of the polar's best VMG over the window: less made good is no progress
   roomS: 75,        // s: a tack or gybe by choice (the leg timer, a shift, no progress) needs the other board clear this long
+  pinDeg: 30,       // °: inside this of the wind's eye, short of a tack's way and outside a manoeuvre, she is pinned
+  pinS: 6,          // s: pinned this long, she bears away on her board
+  unpinMaxS: 30,    // s: the longest bear-away (then the skipper's own course again)
+  backDeg: 40,      // °: bearing away from pinned, the jib is backed until she is this far off the wind's eye
 });
 
 export class BeatSkipper extends AISkipper {
   constructor(o = {}) {
     super(o); this.replans = 0; this.boardTwd = null; this.boardSide = 0; this.slow = null; this.slowT = null;
     this.stucks = 0; this.prog = []; this.stuckT = -Infinity; this.offT = 0; this.buildT = 0; this.building = false; this.dtNow = 1 / 60;
+    this.pinT = 0; this.unpin = null; this.unpins = 0;
   }
   // the way a tack needs now (m/s): a share of her own close-hauled speed in this wind
   tackWay() {
@@ -63,7 +75,19 @@ export class BeatSkipper extends AISkipper {
       this.offT += dt;
       if (this.offT >= BEAT.syncS) { this.side = sgn(tw); this.offT = 0; this.helm.i = 0; }
     } else this.offT = 0;
+    // pinned head to wind short of way outside a manoeuvre (the navigator's irons, a dead stop, is its own): bear away on her board
+    const need = this.tackWay(), a = Math.abs(tw);
+    if (this.unpin) {
+      this.unpin.t += dt;
+      if ((a > (polarTargets(this.tws, this.polar).up.twa + BEAT.footDeg) * DEG - 3 * DEG && s.u >= need) || this.unpin.t > BEAT.unpinMaxS || this.man) this.unpin = null;
+    } else if (!this.man && !this.recover && !ctx.advice?.irons && a < BEAT.pinDeg * DEG && s.u < need) {
+      this.pinT += dt;
+      if (this.pinT >= BEAT.pinS) { this.unpin = { t: 0, side: sgn(tw) }; this.side = sgn(tw); this.helm.i = 0; this.unpins++; this.pinT = 0; }
+    } else this.pinT = 0;
     const r = super.update(dt, s, ctl, ctx);
+    // bearing away from pinned: the jib backed to windward pushes the bow off (the rudder alone, slow and heeled, may not) until she
+    // is BEAT.backDeg off the wind's eye
+    if (this.unpin && !this.man && r.mode !== 'irons' && a < BEAT.backDeg * DEG) ctl.jibSide = this.unpin.side;
     if (!this.building) this.buildT = 0;
     return r;
   }
@@ -84,7 +108,8 @@ export class BeatSkipper extends AISkipper {
   }
   // building way for a tack: her own board, footed BEAT.footDeg (never the other board's heading through the wind without way)
   helmTo(dt, s, ctl, target) {
-    if (this.building && !this.man && this.side) target = wrap(this.twd - this.side * (polarTargets(this.tws, this.polar).up.twa + BEAT.footDeg) * DEG);
+    if (this.unpin && !this.man) target = wrap(this.twd - this.unpin.side * (polarTargets(this.tws, this.polar).up.twa + BEAT.footDeg) * DEG);
+    else if (this.building && !this.man && this.side) target = wrap(this.twd - this.side * (polarTargets(this.tws, this.polar).up.twa + BEAT.footDeg) * DEG);
     super.helmTo(dt, s, ctl, target);
   }
   // the manoeuvre under way, for the key's amber: 'tack' | 'gybe' | null (a bear-away round counts as a tack)
@@ -105,6 +130,13 @@ export class BeatSkipper extends AISkipper {
     const wp = ctx.waypoint ?? this.routeWaypoint(s);
     const brg = Math.atan2(wp[0] - s.x, -(wp[1] - s.z)), rel = wrap(brg - this.twd), dist = c.dist ?? Math.hypot(wp[0] - s.x, wp[1] - s.z);
     const since = t - this.lastManT, side = this.side;
+    // the mark abeam of the other board (v1's reach across the wind's eye from her board): a tack with way (never a bare luff across);
+    // short of way, her board footed until she has it (never a round for it)
+    if (c.mode === 'reach' && side && c.side !== side && c.A < Math.PI / 2 && Math.abs(s.trueWind.angle) < Math.PI / 2 && dist > BEAT.minDistM) {
+      if (s.u >= this.tackWay()) return { ...c, mode: 'beat', side: -side, why: 'over', flip: true };
+      const A = (polarTargets(this.tws, this.polar).up.twa + BEAT.footDeg) * DEG;
+      return { heading: wrap(this.twd - side * A), mode: 'beat', side, A, dist, why: null, flip: false };
+    }
     // no progress: the distance to the mark over the last BEAT.stuckS against the polar's best VMG over it; the other board
     // (when it is clear) and a fresh plan (stuckT: the pilot re-plans its path), once per window
     const pr = this.prog;
@@ -147,7 +179,7 @@ export class BeatSkipper extends AISkipper {
     }
     if (c.flip) {
       // v1's tack: the shore and the layline at once; the corridor and a small header wait for the least board and a board's room
-      if (c.why === 'hazard' || c.why === 'layline') return c;
+      if (c.why === 'hazard' || c.why === 'layline' || c.why === 'over') return c;
       if (since >= BEAT.legMinS && (!this.clear || this.clear(h(-side), BEAT.roomS, s))) return c;
       return { ...c, heading: h(side), side, why: null, flip: false };
     }

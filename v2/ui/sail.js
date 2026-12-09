@@ -855,7 +855,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       if (!pilot?.engaged) { const sh = steadyOn({ race: !!world.race?.(), url: steadyUrl(flags) }); if (!!B.assists.pilot !== sh) B.setPilot(sh); }
       tackBtn?.update(dt, { handHeld: helmHeld });
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
-      if (assist) B.station({ free: assist.hands });
+      if (assist) { const k = assist.assist?.kind ?? pilot?.turning ?? null; B.station({ free: assist.hands, call: k === 'tack' || k === 'gybe' ? k : null }); }   // (the call: the crew's weight stands the helm for it, sim/crewWeight.js)
       if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take(), jib: 0, mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
       else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
       trimPanel.update(dt); proRecess?.update(dt);
