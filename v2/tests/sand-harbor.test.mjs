@@ -132,7 +132,7 @@ test('the opening pile: a heap stacked over the water on Sand Point\'s west face
 });
 
 test('the paddlers: kayak pairs round the point, among the north coves and off the main beach, SUPs off the beach and in Divers Cove, two put-ins; on water on the level; only for its start', () => {
-  assert.deepEqual(ROW.kayaks.map((k) => k.id), ['kayak-sand-point', 'kayak-sand-coves', 'kayak-sand-beach']);
+  assert.deepEqual(ROW.kayaks.map((k) => k.id), ['kayak-sand-point', 'kayak-sand-coves', 'kayak-sand-beach', 'kayak-bonsai-tour']);
   assert.ok(ROW.kayaks.filter((k) => k.mate).length >= 2, 'mostly pairs');
   for (const k of [...ROW.kayaks, ...ROW.sups]) {
     const p = polyline(k.lane, true);
@@ -144,7 +144,7 @@ test('the paddlers: kayak pairs round the point, among the north coves and off t
   assert.ok(Math.min(...near.lane.map(([x, z]) => Math.hypot(x - PIN.x, z - PIN.z))) < 150);
   assert.deepEqual(ROW.launchSpots.map((s) => s.id), ['sand-harbor-ramp', 'sand-harbor-beach']);
   const live = residentKayaks(regionsOf(W), birthplaceRows(W), { seed: 1, hour: 13, polyline, loaded: 'sand-harbor' }).filter((s) => s.region === 'sand-harbor');
-  assert.equal(live.length, 6, 'three pairs');
+  assert.equal(live.length, 12, 'three pairs and the guided tour (a guide and five)');
   assert.equal(residentKayaks(regionsOf(W), birthplaceRows(W), { seed: 1, hour: 13, polyline, loaded: 'bay' }).filter((s) => s.region === 'sand-harbor').length, 0, 'none on a bay start');
 });
 

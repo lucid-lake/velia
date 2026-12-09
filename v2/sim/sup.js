@@ -25,7 +25,9 @@ const hash01 = (seed, k) => { let h = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.im
 // a board-frame point in the world (the board at x, z heading h: x starboard, z aft)
 export const toWorld = (b, px, pz) => [b.x + Math.cos(b.heading) * px - Math.sin(b.heading) * pz, b.z + Math.sin(b.heading) * px + Math.cos(b.heading) * pz];
 
-export function createSupFleet({ slots = [], hour = () => 13, storm = () => false, heightAt = () => 0 } = {}) {
+// slots may carry out(hour) (her cast row's hours, v2/sim/lakeLife.js): she goes out and comes in only where farFrom(x, z) says nobody sees it
+export function createSupFleet({ slots = [], hour = () => 13, storm = () => false, heightAt = () => 0, farFrom = () => true } = {}) {
+  let stepped = false;
   let time = 0, spookCount = 0, catches = 0;
   const splash = [], tips = new Map();
   const boards = slots.map((slot, i) => {
@@ -40,10 +42,12 @@ export function createSupFleet({ slots = [], hour = () => 13, storm = () => fals
   function step(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1); time += dt; splash.length = 0; tips.clear();
-    const day = inDay();
+    const day = inDay(), h = hour(), first = !stepped; stepped = true;
     for (const b of boards) {
-      b.out = day;
-      if (!day) continue;
+      const wantOut = day && (!b.slot.out || b.slot.out(h));
+      if (!day) b.out = false;
+      else if (wantOut !== b.out && (first || farFrom(b.x, b.z))) b.out = wantOut;
+      if (!b.out) continue;
       // the splash's state: a wobble, then down on the knees, then up again (the kneel eases toward its target: no pop when a second splash lands)
       const target = time >= b.wobbleUntil && time < b.kneelUntil ? 1 : 0;
       b.k += Math.max(-dt / SUP.riseS, Math.min(dt / SUP.dropS, target - b.k));

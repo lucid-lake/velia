@@ -16,18 +16,18 @@ import { createPowerSound } from './powerBoats-sound.js';
 
 export const WAKE_M = 900;   // m: their wakes are written while one is this near the eye
 
-export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', rows = [], cast = undefined, wake = null, ownWake = false, headless = false, kayaks = null }) {
+export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', rows = [], cast = undefined, anchored = true, wake = null, ownWake = false, headless = false, kayaks = null }) {
   if (!rows.some((r) => r.kind === 'power' || r.kind === 'jetski')) return null;
   const R = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', kayakRender: kayaks?.render ?? null });   // kayaks: the kayaks' plug-in (its figure for the skippers near)
   const VW = ownWake && tier === 'full' ? createVesselWake({ device, reg, wake, name: 'power-wake' }) : null;
   const SP = tier !== 'phone' ? createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, label: 'craft-spray', max: 400, colour: [0.9, 0.93, 0.95], rough: 0.3 }) : null;
   const EMPTY = { splash: [], tips: null };
   let rnd = mulberry32(1), lastFocal = 1000;
-  let T = null, sound = null, simT = 0, active = true, lastEye = [0, 0, 0];
+  let T = null, sound = null, simT = 0, active = true, specOn = false, lastEye = [0, 0, 0];
   const self = {
     on: true, render: R, get sim() { return T; },
     attach({ seed = 1, hour = 13, birth = null, depthAt = () => 20, onBump = null } = {}) {
-      T = createPowerTraffic({ rows, cast, seed, hour, birth, depthAt, tier, onBump });
+      T = createPowerTraffic({ rows, cast, seed, hour, birth, depthAt, tier, anchored, onBump });
       rnd = mulberry32((Math.imul(seed | 0, 2654435761) + 77) >>> 0);
       import('../assets/towns/piers.json').then((m) => T.setPiers?.((m.default ?? m).piers ?? [])).catch(() => {});   // the piers kept clear of (the page's own file)
       return self;
@@ -45,20 +45,22 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
       const box = VESSEL.extent + 40, em = T.emitters((b) => Math.abs(b.x - f.x) < box && Math.abs(b.z - f.z) < box);
       return { emitters: em, focus: { x: f.x, z: f.z, fx: Math.sin(f.heading), fz: -Math.cos(f.heading) }, d: fd };
     },
-    fill(eye, { heightAt, race = false, wakeBusy = false, focal = lastFocal } = {}) {
-      lastEye = eye; active = !race && self.on; lastFocal = focal;
+    // spectators: in a place race, the boats anchored outside its course (v2/regatta/spectators.js): drawn, never stepped
+    fill(eye, { heightAt, race = false, wakeBusy = false, focal = lastFocal, spectators = null } = {}) {
+      lastEye = eye; active = !race && self.on; lastFocal = focal; specOn = race && self.on && !!spectators?.length;
       SP?.fill(active ? focal : 0);
+      if (specOn) { R.update(spectators, { eye, heightAt, focal }); if (VW && !wakeBusy) VW.update(null, null); return; }
       if (!T || !active) { R.update([]); if (VW) { if (wakeBusy) VW.pause(); else VW.update(null, null); } return; }
       const live = T.live;
-      R.update(live, { eye, heightAt, focal });
+      R.update(T.drawn, { eye, heightAt, focal });   // under way, at anchor, and made fast at their own docks
       if (VW) { const w = wakeBusy ? null : self.wakeEmitters(eye); if (wakeBusy) VW.pause(); else VW.update(w ? w.emitters : null, w ? w.focus : null, simT); }
       sound?.update(live, eye);
     },
     runWater(pass, c) { if (active) VW?.run(pass, c); },
-    draw(pass, c) { if (T && active) { R.draw(pass, c); SP?.draw(pass, c); } },
+    draw(pass, c) { if (specOn) R.draw(pass, c); else if (T && active) { R.draw(pass, c); SP?.draw(pass, c); } },
     setAudio(audio) { if (!headless && audio) sound = createPowerSound({ audio }); },
     get wakeStats() { return VW?.stats ?? null; },
-    stats() { return T ? { tier, live: T.live.length, boats: T.boats.map((b) => ({ id: b.id, x: Math.round(b.x), z: Math.round(b.z), headingDeg: Math.round(b.heading * 180 / Math.PI), kn: +(b.v / 0.514444).toFixed(1), plane: +b.plane.toFixed(2), live: b.live })), stepUs: +T.stats.stepUs.toFixed(1), evades: T.stats.evades, slows: T.stats.slows, render: { ...R.stats }, spray: SP ? { ...SP.stats } : null } : null; },
+    stats() { return T ? { tier, live: T.live.length, boats: T.boats.map((b) => ({ id: b.id, x: Math.round(b.x), z: Math.round(b.z), headingDeg: Math.round(b.heading * 180 / Math.PI), kn: +(b.v / 0.514444).toFixed(1), plane: +b.plane.toFixed(2), live: b.live, phase: b.phase, docked: b.docked })), stepUs: +T.stats.stepUs.toFixed(1), evades: T.stats.evades, slows: T.stats.slows, render: { ...R.stats }, spray: SP ? { ...SP.stats } : null } : null; },
     get lastEye() { return lastEye; }, K: POWER,
   };
   return self;

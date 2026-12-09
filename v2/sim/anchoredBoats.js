@@ -60,10 +60,6 @@ export const ANCHORED_BOATS = Object.freeze([
   Object.freeze({ id: 'anc-viking-2', anchorage: 'Anchorage off Vikingsholm', at: Object.freeze([-452, 122]), tint: '#e9e4d8', phase: 0.61 }),
   Object.freeze({ id: 'anc-narrows-1', anchorage: 'Shallows by the narrows', at: Object.freeze([905, -1112]), tint: '#7a1f1f', phase: 0.37 }),
   Object.freeze({ id: 'anc-camp-2', anchorage: 'Boat Camp moorings', ball: 'boat-camp-2', tint: '#2f5d50', phase: 0.84 }),
-  // Sand Harbor's summer boats (the park lets boats anchor off its beaches in open hours, outside the buoyed swim areas): one off the
-  // rocky finger north of Divers Cove, one in the north bay toward the islet
-  Object.freeze({ id: 'anc-sand-1', anchorage: 'Off Sand Harbor', at: Object.freeze([14400, -27420]), tint: '#f1efe8', phase: 0.29 }),
-  Object.freeze({ id: 'anc-sand-2', anchorage: 'Off Sand Harbor', at: Object.freeze([14560, -27560]), tint: '#1d3557', phase: 0.73 }),
   // Lakeside Marina's neighbours (docking phase 1): four boats tied up in their slips on the central main dock, bow in, port side to
   // the finger (v2/render/harbourMesh.js slipPose on v2/assets/towns/harbour.json: slips 5 and 7 on its west side, 13 and 15 on its
   // east, the deep half; the small-boat rows off the walls stay empty: the fleet's sloop overhangs their 6.5 m fingers, and two rows of
@@ -72,6 +68,21 @@ export const ANCHORED_BOATS = Object.freeze([
   ...[[7, '#e9e4d8', 0.22, 12889.666, -529.863, 107.27], [5, '#22303f', 0.48, 12886.697, -520.313, 107.27], [13, '#c9c8c0', 0.71, 12898.211, -516.138, 287.27], [15, '#5a2e2a', 0.93, 12901.18, -525.688, 287.27]]
     .map(([id, tint, phase, x, z, headingDeg]) => Object.freeze({ id: `slip-${id}`, anchorage: 'Lakeside Marina', slip: Object.freeze({ id, x, z, headingDeg }), tint, phase })),
 ]);
+
+// the day boats at anchor (a runabout, a pontoon: v2/living/powerTraffic.js drives them in and out; here their rode): a shorter scope
+// than a cruising sloop's (a lunch hook, 5:1 in shallow water), the swing circle kept between minR and maxR, her middle settling onto it
+// over settleS from where she stopped (the rode paying out); her riding light at lightY m over the water on a stern pole, at night only
+export const SMALL_ANCHOR = Object.freeze({
+  settleS: 25,
+  runabout: Object.freeze({ scope: 5, catenary: 0.85, minR: 9, maxR: 28, halfL: 3.3, lightY: 1.6 }),
+  pontoon: Object.freeze({ scope: 5, catenary: 0.85, minR: 9, maxR: 28, halfL: 3.6, lightY: 2.3 }),
+});
+export const smallSwingRadius = (kind, depth, K = SMALL_ANCHOR) => { const k = K[kind] ?? K.runabout; return Math.max(k.minR, Math.min(k.maxR, Math.sqrt(k.scope ** 2 - 1) * Math.max(0, depth) * k.catenary + k.halfL)); };
+// one riding light's glow record at (x, y, z) (sim/night.js's glow list: a far point light, white, by the night's level)
+export function ridingLight(out, w, x, y, z, level, K = ANCHORED) {
+  out[w] = x; out[w + 1] = y; out[w + 2] = z; out[w + 3] = -K.light.size;   // negative: a far point light (sim/night.js FAR_POINT: small and faint far off)
+  out[w + 4] = 1.0; out[w + 5] = 0.95; out[w + 6] = 0.85; out[w + 7] = K.light.radiance * level;
+}
 
 // her swing circle's radius at an anchor in depth d (m), or on a ball
 export const swingRadius = (row, depth) => (row.ball ? ANCHORED.ballR : Math.max(ANCHORED.minR, Math.min(ANCHORED.maxR, Math.sqrt(Math.max(0, ANCHORED.scope ** 2 - 1)) * Math.max(0, depth) * ANCHORED.catenary)));
@@ -154,9 +165,7 @@ export function createAnchoredBoats(rows = ANCHORED_BOATS, { depthAt = () => 10,
       if (n >= cap) break;
       if (b.row.slip) continue;   // made fast in a slip: no anchor light
       const x = b.x + b.ox, z = b.z + b.oz, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), aft = mastHead[2];
-      const w = o + n * GLOW_FLOATS;
-      out[w] = x - fx * aft; out[w + 1] = heightAt(x, z) + mastHead[1]; out[w + 2] = z - fz * aft; out[w + 3] = -K.light.size;   // negative: a far point light (sim/night.js FAR_POINT: small and faint far off)
-      out[w + 4] = 1.0; out[w + 5] = 0.95; out[w + 6] = 0.85; out[w + 7] = K.light.radiance * level;
+      ridingLight(out, o + n * GLOW_FLOATS, x - fx * aft, heightAt(x, z) + mastHead[1], z - fz * aft, level, K);
       n++;
     }
     return n;

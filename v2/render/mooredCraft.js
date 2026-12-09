@@ -9,7 +9,7 @@
 //   MC.update({ eye, viewProj, t, dt, windFromDeg, waterAt, bodies })   once a frame (bodies: v2/sim/mooredBodies.js, a bump's give)
 //   MC.draw(pass, c)                                          before the water (the boats' order)
 import { COMMON } from './kayaks.js';
-import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, RUNABOUT_KINDS, levelsOf, levelFor, capL0, DIMS, RIG, PONTOON, HULLS, SLOOP_STAY } from './mooredCraftMesh.js';
+import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, RUNABOUT_KINDS, levelsOf, levelFor, capL0, DIMS, RIG, PONTOON, HULLS, SLOOP_STAY, LOD_M } from './mooredCraftMesh.js';
 import { waterplane } from './loft.js';
 import { MOTOR, HULLS as RB_HULLS, HULL_OF, RUNABOUT_LOD } from './runaboutMesh.js';
 const RUNABOUT_LOD_CAP = RUNABOUT_LOD.cap0;
@@ -459,7 +459,16 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
     bedOf(o, kind, p, d);
     inst[o + 34] = fade;
   }
-  function update({ eye, viewProj = null, t = 0, dt = 0, windFromDeg = () => 225, waterAt = flatAt, on = true, bodies = null } = {}) {
+  // hide: the homes ([x, z]) of craft that are out (v2/living/powerTraffic.js away()): her row there is not drawn while she is away (a
+  // buoy boat's ball floats bare), so the one boat is never seen twice; matched to the nearest row within 1.5 m, cached by the list
+  const hidden = new Set(); let hiddenKey = '';
+  function hideRows(list) {
+    const key = list ? list.map((p) => `${p[0]},${p[1]}`).join(';') : '';
+    if (key === hiddenKey) return; hiddenKey = key; hidden.clear();
+    for (const p of list ?? []) { let bi = -1, bd = 1.5; for (let i = 0; i < rows.length; i++) { if (rows[i].kind === 'ball') continue; const d = Math.hypot(rows[i].x - p[0], rows[i].z - p[1]); if (d < bd) { bd = d; bi = i; } } if (bi >= 0) hidden.add(bi); }
+  }
+  function update({ eye, viewProj = null, t = 0, dt = 0, windFromDeg = () => 225, waterAt = flatAt, on = true, bodies = null, hide = null } = {}) {
+    hideRows(hide);
     const t0 = now();
     groups.length = 0; stats.groups = {}; stats.shown = 0; stats.culled = 0; shaded = 0;
     if (!on || !rows.length || !eye) { stats.near = 0; return; }
@@ -471,6 +480,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
     for (const i of idx) {
       const r = rows[i], d = Math.hypot(r.x - eye[0], r.z - eye[2]);
       dist[i] = d; if (d > drawM) continue;
+      if (hidden.has(i)) { if (r.heading == null) bucketOf('ball', d < LOD_M ? 0 : 1).list.push(-1 - i); continue; }   // she is out: her bare ball
       const rb = RUNABOUT_KINDS.includes(r.kind), lv = levelFor(r.kind, d, lods[i] === 255 ? null : lods[i], noL0);
       const D = KIND_DIMS[r.kind], rad = r.kind === 'sloop' ? RIG.top * r.scale * 0.6 + D.L * r.scale / 2 : D.L * r.scale / 2 + 3;
       if (culling && outside(r.x, 1, r.z, rad + (r.heading == null ? D.L * r.scale + 3 : 0))) { stats.culled++; continue; }

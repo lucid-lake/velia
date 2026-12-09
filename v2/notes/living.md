@@ -146,6 +146,30 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
 - Cost: a craft at home is not stepped; the paddle-wheeler and the glass boat are not made at a start their laps never come near (Sand
   Harbor and Incline make neither; Tahoe City makes only its own paddle-wheeler); the power craft only for their own region's start.
 - Tessie's Boats guide reads the cast for its hints (living/craftFacts.js, sim/tessieGuide.js).
+- Small craft and rentals, on the same scheduler. A power craft with a home runs her `way` (her cast row's water points, then the nearest
+  point of her loop) out at 5 mph and back the same way when her hours end (powerTraffic.js phases home, out, loop, back); one nobody is
+  near (POWER.swapM) is simply home, so a far craft costs nothing. At home she is drawn made fast at her dock or slip (bow in, not
+  stepped), or by the moored fleet when her home is one of its rows (`home.moored`): that row is hidden while she is out
+  (render/mooredCraft.js update `hide`, from the sim's away()), a buoy boat's ball left bare. The jet skis' hours are hire `sessions`
+  (on the hour, 45 to 50 minutes), so each comes back to her dock between them. Ski Run's fishing charter (the runabout's cruiser kit)
+  trolls the drop-off south of the Off Ski Run start at 2 to 3 kn, 06:00 to 11:00 and 12:00 to 16:00.
+- The day boats at anchor (a traffic row's `anchor`: a runabout or the moored fleet's pontoon, kits in render/smallCraftMesh.js
+  CRAFT_KITS): from a harbour off the chart (`home.kind` 'away': Incline Village for Sand Harbor, Camp Richardson for Emerald Bay) she comes
+  into the region at her route's first point only out of the player's sight, runs in at 5 mph, anchors and lies to her rode swung
+  downwind (sim/anchoredBoats.js SMALL_ANCHOR and swingStep: a 5:1 scope, the swing 9 to 28 m, settling over 25 s), a white riding light
+  at night only; she leaves at her hour (motoring out if seen, gone if not). Not stepped past POWER.anchorStepM from the player. A row with
+  a real home (Ski Run's evening boats, Zephyr Cove's rental pontoons) leaves from and returns to it. Sand Harbor: six day boats and
+  three evening ones; Emerald Bay: two day boats off Vikingsholm and three sunset watchers. They need the anchoredBoats policy
+  (desktop and tablet; a phone none) and do not count toward the powerBoats tier.
+- The kayakers' sessions (a kayak lane's cast row, `drives: 'kayak'`, sim/paddleSessions.js): from her beach (a put-in) out to her lane,
+  round it `laps` times to its far point, a rest there, on round, and back; the last rest is on the beach, where she waits until the
+  fleet retires her out of sight. The fleet (sim/kayaks.js) lets a pair out only on a session (slot.out) and places it on the session's
+  path at the clock (slot.at). Busiest in the calm morning and the evening, few mid-afternoon, none at night. The first birth's pair
+  paddles its own lane round the birth (birthLane, unchanged). Sand Harbor's guided tour (a guide and five, `crew`) runs to Bonsai Rock
+  at 09:00, 11:00, 13:30 and 18:15. Paddleboards keep their hours from their cast rows (`drives: 'sup'`), going out and coming in only
+  400 m or more from the eye (sim/sup.js farFrom).
+- Regatta's spectators (regatta/spectators.js): at a place race three runabouts and a pontoon lie at anchor outside its course near the
+  start, drawn by the power craft's renderer in the race only (desktop and tablet), never stepped.
 
 ## The paddle-wheeler (living/paddleWheeler.js, sim/paddleWheeler.js, render/paddleWheeler.js, render/paddleWheelerMesh.js)
 

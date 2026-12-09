@@ -48,7 +48,9 @@ import { hullContact } from '../../src/sim/race/contact.js';
 import { CHANNEL, channelAt } from '../terrain/channel.js';
 import { createChannelHelm, CHANNEL_HELM } from '../sim/channelHelm.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
-import { busyRegionsOf } from '../sim/regions.js';   // the region table (refactor round 3 C5)
+import { busyRegionsOf, castOf } from '../sim/regions.js';   // the region table (refactor round 3 C5)
+import { lifeOf, lifeAt, outAt } from '../sim/lakeLife.js';
+import { sessionPlan, sessionAt, SESSION } from '../sim/paddleSessions.js';
 import { clearLook, CLEAR } from '../sim/clearLook.js';
 import { CURIOUS as LURE, lookCourse, lookSide } from '../sim/curious.js';
 import { waveRollStep } from '../sim/waveRoll.js';   // play as Tessie's Tail Surge: a passing wave's roll (not her code)   // play as Tessie's Lure: the curious kind (not her code: a phone loads this)   // the clear look (moved to sim/, refactor round 3 C6: Tessie's flee reads it too)
@@ -531,21 +533,44 @@ export function birthLane(rows, birth, { seed = 1, polyline, K = KAYAK_BIRTH, li
   let best = null; for (const r of fall) if (!best || Math.abs(r.dmin - K.nearM[0]) < Math.abs(best.dmin - K.nearM[0])) best = r;
   return best;
 }
-export function residentKayaks(regions, birthplaces, { seed = 1, hour = 12, polyline, birth = null, loaded = null } = {}) {
-  const out = [];
+// a lane's session day (its cast row, v2/sim/lakeLife.js `drives: 'kayak'`): the plan (v2/sim/paddleSessions.js) and the compiled day
+export function laneDay(k, c) {
+  const plan = sessionPlan(k.lane, c.home.at, { via: c.via ?? [], restS: c.restS ?? SESSION.restS, laps: c.laps ?? SESSION.laps, speedMs: KAYAK_LIFE.speedMs });
+  return { plan, life: lifeOf(c, { lapS: () => plan.runS }) };
+}
+// the kayakers (cast: the regions' cast rows; a lane with a 'kayak' row goes out in its sessions from its beach, one without lives on its
+// lane all day). A slot of a lane with sessions carries out(hour) (on a session now) and at(hour) → { s, restLeft } (her place on the
+// session's path: the fleet reads both when it lets her out), and its route rests at the goal and on the beach at the end
+export function residentKayaks(regions, birthplaces, { seed = 1, hour = 12, polyline, birth = null, loaded = null, cast = castOf(CURRENT_WATERS) } = {}) {
+  const out = [], rowsOf = new Map(cast.filter((c) => c.drives === 'kayak').map((c) => [c.id, c]));
   const live = regionsWithBirthplaces(regions, birthplaces).filter((r) => regionLoaded(r, loaded));
+  const lanes = new Map();
+  for (const r of live) for (const k of r.kayaks ?? []) { const c = rowsOf.get(k.id); lanes.set(k.id, c ? { ...laneDay(k, c), c } : null); }
+  // the first birth (birthLane on the birth region's own lanes): its pair is out on its lane round the birth (from a quarter of an hour
+  // before to three quarters after: they set off earlier, cheat on when), paddling the lane itself as all day long, and on its sessions after
   const born = birth ? birthLane(live.find((r) => r.id === birth.region)?.kayaks ?? [], birth, { seed, polyline }) : null;
   live.forEach((r) => (r.kayaks ?? []).forEach((k, i) => {
-    const path = polyline(k.lane, true), L = path.length, h = strHash(k.id);
-    // the first birth's lane: its place then, paddled on since; the others: the day's clock
-    const lead = born?.id === k.id ? born.s + Math.max(0, hour - (birth.hour ?? hour)) * 3600 * KAYAK_LIFE.speedMs : clockS(seed, k.id, L, hour) + (k.apart ?? 0) * L;
-    const crew = k.mate ? [{ ...k, mate: null }, { ...k, ...k.mate, id: `${k.id}-2`, mate: null, back: KAYAK_LIFE.apartM }] : [k];
-    crew.forEach((c, j) => {
-      const hc = strHash(c.id);
+    const isBorn = born?.id === k.id, bh = birth?.hour ?? hour, D = lanes.get(k.id), S = isBorn ? null : D;
+    const pts = S ? S.plan.pts : k.lane, path = polyline(pts, true), L = path.length;
+    const rests = S ? [{ s: S.plan.goalS, dur: S.plan.restS }, { s: L - 1.5, dur: SESSION.beachRestS }] : [];
+    // a lane with sessions: her place on the session's path at the clock
+    const atClock = S ? (hr) => { const st = lifeAt(S.life, hr); return st.state === 'run' ? sessionAt(S.plan, st.tIn) : { s: 0, restLeft: 0, done: true }; } : null;
+    const onSession = S ? (hr) => !atClock(hr).done : isBorn ? (hr) => (hr >= bh - 0.25 && hr < bh + 0.75) || (!!D && lifeAt(D.life, hr).state === 'run') : null;
+    // the others: the day's clock; the born lane: its place then, paddled on since
+    const lead = S ? atClock(hour).s : isBorn ? born.s + Math.max(0, hour - bh) * 3600 * KAYAK_LIFE.speedMs : clockS(seed, k.id, L, hour) + (k.apart ?? 0) * L;
+    const crewRows = k.crew ? [{ ...k, mate: null, crew: null }, ...k.crew.map((m, j) => ({ ...k, ...m, id: `${k.id}-${j + 2}`, mate: null, crew: null, back: KAYAK_LIFE.apartM * (j + 1) }))]
+      : k.mate ? [{ ...k, mate: null }, { ...k, ...k.mate, id: `${k.id}-2`, mate: null, back: KAYAK_LIFE.apartM }] : [k];
+    const group = k.mate || k.crew ? { group: k.id } : {};
+    crewRows.forEach((c, j) => {
+      const hc = strHash(c.id), back = c.back ?? 0;
+      // on a session: astern of the lead on the path, or still on the beach (waiting her turn) while the lead is within `back` of it
+      const placeAt = S ? (hr) => { const a = atClock(hr), s0 = a.s - back; return s0 >= 0 ? { s0, restLeft: a.restLeft } : { s0: 0, restLeft: -s0 / KAYAK_LIFE.speedMs + 1 }; } : null;
+      const p0 = placeAt ? placeAt(hour) : null;
       out.push({
-        id: c.id, slot: 100 + out.length, region: r.id, resident: true, route: { path, rests: [], kind: 'shore', id: k.id }, kind: 'shore', s0: (((lead - (c.back ?? 0)) % L) + L) % L, restLeft: 0,
-        colour: c.colour ?? 'yellow', sex: hash01(seed, hc + 3) < 0.5 ? 'male' : 'female', pfd: c.pfd ?? 'red', ...(k.mate ? { group: k.id } : {}),
+        id: c.id, slot: 100 + out.length, region: r.id, resident: true, route: { path, rests, kind: 'shore', id: k.id }, kind: 'shore', s0: p0 ? p0.s0 : (((lead - back) % L) + L) % L, restLeft: p0 ? p0.restLeft : 0,
+        colour: c.colour ?? 'yellow', sex: hash01(seed, hc + 3) < 0.5 ? 'male' : 'female', pfd: c.pfd ?? 'red', ...group,
         personality: KAYAK_LIFE.personalities[(i + j) % KAYAK_LIFE.personalities.length], seed: 1 + Math.floor(hash01(seed, hc + 5) * 9973), wear: 0.2 + 0.4 * hash01(seed, hc + 7), meet: null,
+        ...(onSession ? { out: onSession } : {}), ...(placeAt ? { at: placeAt } : {}),
       });
     });
   }));
@@ -557,16 +582,17 @@ export function residentKayaks(regions, birthplaces, { seed = 1, hour = 12, poly
 // SUP_LIFE.apartM behind. max: the tier's cap on boards (full 4, lite 2: src/core/features.js paddleboards).
 export const SUP_LIFE = Object.freeze({ speedMs: 0.85, apartM: 9, hours: Object.freeze([8.5, 19]) });
 const SKIN = Object.freeze([[0.62, 0.43, 0.33], [0.44, 0.29, 0.21], [0.73, 0.56, 0.46], [0.52, 0.36, 0.27]]);
-export function residentSups(regions, birthplaces, { seed = 1, hour = 12, polyline, loaded = null, max = 4 } = {}) {
-  const out = [];
+export function residentSups(regions, birthplaces, { seed = 1, hour = 12, polyline, loaded = null, max = 4, cast = castOf(CURRENT_WATERS) } = {}) {
+  const out = [], rowsOf = new Map(cast.filter((c) => c.drives === 'sup').map((c) => [c.id, c]));
   for (const r of regionsWithBirthplaces(regions, birthplaces).filter((q) => regionLoaded(q, loaded))) for (const k of r.sups ?? []) {
+    const c = rowsOf.get(k.id), life = c ? lifeOf(c) : null;   // her hours out (her cast row's), else the boards' day
     const path = polyline(k.lane, true), L = path.length;
     const lead = (((hash01(seed, strHash(k.id)) * L + Math.max(0, hour - SUP_LIFE.hours[0]) * 3600 * SUP_LIFE.speedMs) % L) + L) % L;
     const crew = k.mate ? [{ ...k, mate: null }, { ...k, ...k.mate, id: `${k.id}-2`, mate: null, back: SUP_LIFE.apartM }] : [k];
     for (const c of crew) {
       const hc = strHash(c.id);
       out.push({ id: c.id, region: r.id, path, s0: (((lead - (c.back ?? 0)) % L) + L) % L, board: c.board ?? 'white', pfd: c.pfd ?? 'orange', cap: c.cap ?? 'navy',
-        skin: SKIN[Math.floor(hash01(seed, hc + 9) * SKIN.length)], seed: 1 + Math.floor(hash01(seed, hc + 5) * 9973), group: k.id });
+        skin: SKIN[Math.floor(hash01(seed, hc + 9) * SKIN.length)], seed: 1 + Math.floor(hash01(seed, hc + 5) * 9973), group: k.id, ...(life ? { out: (hr) => outAt(life, hr) } : {}) });
     }
   }
   // the tier's cap: the first boards of each lane first (a lite tier keeps one board a lane)
