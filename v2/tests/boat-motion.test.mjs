@@ -81,7 +81,7 @@ function run({ shelf, recipe = true, seconds = 60 }) {
     const core = { flags, headless: true, scene: null, camera: null, lum: 1, water: water1, wake: null, wind: wind(), audio: null, SEED: 1, terrain: { heightAt } };
     const hull = createHull(core, { craft: CRAFTS.sloop, vessel: CURRENT_VESSEL, start: START, dims: vesselDims(CURRENT_VESSEL) });
     const helm = new Helm({ rudderMaxDeg: hull.phys.P.rudder.maxDeg });
-    const B = createBoatSim({ water: water2, heightAt, wind: wind(), start: START, flags: {} });
+    const B = createBoatSim({ water: water2, heightAt, wind: wind(), start: START, flags: {}, crew: false });   // (crew: false: v1 has no crew, as sea-parity)
     const rows = { v1: [], v2: [] };
     let pending = null;   // the read in flight: submitted at one frame, adopted at the next (the GPU's lag)
     for (let k = 0; k < seconds * 60; k++) {

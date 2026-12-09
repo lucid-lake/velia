@@ -75,7 +75,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (aware?.boat && M) { toHull(M, aware.boat.x, aware.boat.z, M[13] + 1, BOAT.dir); BOAT.dist = aware.boat.dist; BOAT.cpa = aware.boat.cpa; BOAT.tcpa = aware.boat.tcpa; frame.boat = BOAT; } else frame.boat = null;
     frame.dock = aware?.dock ?? null;
     // the job in hand: the helm's call, whose hand the jib sheet is in, the gennaker's hoist, the ball she is brought to (its way in the hull's frame)
-    if (aware) { CALL.kind = aware.call ?? null; frame.call = aware.call ? CALL : null; frame.jibHand = !!aware.jibHand; frame.hoist = aware.hoist ?? null; }
+    if (aware) { CALL.kind = aware.call ?? null; frame.call = aware.call ? CALL : null; frame.jibHand = !!aware.jibHand; frame.hoist = aware.hoist ?? null; frame.engine = !!aware.engine; }
     else { frame.call = undefined; frame.jibHand = undefined; frame.hoist = null; }
     if (aware?.moor && M) { const m = aware.moor; toHull(M, m.x, m.z, M[13], MOOR.dir); MOOR.dist = Math.hypot(m.x - M[12], m.z - M[14]); MOOR.on = m.on; MOOR.made = m.made; frame.moor = MOOR; } else frame.moor = null;
     stats.gust = aware?.gust ? `${aware.gust.ratio.toFixed(2)}@${aware.gust.inS.toFixed(1)}s` : ''; stats.boat = aware?.boat ? `${aware.boat.dist.toFixed(0)}m cpa ${aware.boat.cpa.toFixed(0)}m in ${aware.boat.tcpa.toFixed(0)}s` : '';
