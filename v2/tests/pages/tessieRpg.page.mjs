@@ -36,6 +36,8 @@
 // at 1280 and 1180 (<prefix>-1280.png, <prefix>-1180.png). Run by `npm run test:pages:v2 -- tessieRpg`, or
 // node v2/tests/pages/tessieRpg.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { CRAFT } from '../helpers/craftFacts.mjs';
+import { hoursOf, clockText } from '../../sim/lakeLife.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -106,7 +108,10 @@ try {
     const bt = await page.evaluate(() => { const E = [...document.querySelectorAll('.lk-log .lb-en')]; const one = (id) => E.find((e) => e.dataset.entry === id);
       return { n: E.length, svgs: E.every((e) => e.querySelector('svg.bs')), sail: one('sail')?.innerText ?? '', sailState: one('sail')?.dataset.state, runabout: one('runabout')?.innerText ?? '', runaboutState: one('runabout')?.dataset.state, lead: !!document.querySelector('.lk-log .lb-lead') }; });
     check(bt.n >= 2 && bt.svgs && bt.sailState === 'met' && /9 wrecked · deepest from 9\.4 m · 2 unseen/.test(bt.sail) && /first 2026-11-24/.test(bt.sail), `Boats: the sail entry is met, the records moved here (${JSON.stringify(bt.sail)})`);
-    check(bt.runaboutState === 'unseen' && /Out 09:00–19:30 · South Lake/.test(bt.runabout) && !/Now|off Stateline/.test(bt.runabout), `Boats: an unseen entry shows its timetable hint from the busy lake's day, no position (${JSON.stringify(bt.runabout)})`);
+    // the runabouts' hint is their cast rows' day: the earliest hour out to the latest in, then each place they live
+    const power = CRAFT.cast.filter((c) => c.kind === 'power'), hrs = power.flatMap((c) => c.out.map(([a, z]) => [hoursOf(a), hoursOf(z)]));
+    const hint = `Out ${clockText(Math.min(...hrs.map((x) => x[0])))}–${clockText(Math.max(...hrs.map((x) => x[1])))} · ${[...new Set(power.map((c) => c.place))].join(', ')}`;
+    check(power.length >= 3 && bt.runaboutState === 'unseen' && bt.runabout.split('\n').includes(hint) && !/Now|off Stateline/.test(bt.runabout), `Boats: an unseen entry shows its timetable hint from the craft's own rows ("${hint}"), no position (${JSON.stringify(bt.runabout)})`);
     if (process.env.TESSIE_BOATS_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.TESSIE_BOATS_SHOT }); }
     if (process.env.TESSIE_BOATS_SHOT2) {
       await page.locator('.lk-log .lb-en[data-entry=sail]').screenshot({ path: process.env.TESSIE_BOATS_CLOSE });
