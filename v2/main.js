@@ -89,7 +89,7 @@ import { areaOf, distToArea } from './stage/areas.js';   // the stage's named ar
 import { stageOptions } from './stage/options.js';   // ?stage= and ?tessie=<s> (the opening's Tessie at that play time; a capture's pin)
 import { features, feature } from '../src/core/features.js';   // (the phone's build gate below: engine/buildGate.js)
 import { actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   // actionLens: the Action camera's fisheye this frame (sim/actionCam.js)
-import { createPerfHud, adapterName } from './ui/perfHud.js';   // the system stats (the keys panel's stats button)
+import { createPerfHud, adapterName } from './ui/perfHud.js'; import { statsQuality } from './ui/setup.js';   // the system stats; its quality buttons: Setup's row
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
 import { RETRY_SLOW_MS } from './engine/quality.js';
@@ -2162,9 +2162,9 @@ async function boot() {
   // the system stats (ui/perfHud.js): the keys panel's stats button (ui/keyHelp.js, through the UI's 'perfStats' service) opens them in
   // its place; the frame feeds the meter and the text is rebuilt 3 times a second only while they are open. GPU time where the device has the timer
   const perfNow = { fps: 0, ms: 0, worst: 0, level: 0, pinned: false, pipeLate: false, scale: 1, draws: 0, tris: 0, pipes: 0, mb: 0, adapter: adapterName(gpu.info), gpuMs: null };
-  const perfHud = P.headless ? null : createPerfHud({
+  const perfHud = P.headless ? null : createPerfHud({ quality: statsQuality(pageSettings(), () => hook.quality?.state),
     read: () => { const g = graph.gpuMs();
-      perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || Q.source === 'setup'; perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
+      perfNow.level = Q.level; perfNow.pinned = Q.source === 'pinned' || qHold != null; perfNow.scale = scale; perfNow.draws = graph.counters.calls; perfNow.tris = graph.counters.triangles; perfNow.pipes = reg.built;
       perfNow.mb = gpu.mem?.mb ?? 0; perfNow.gpuMs = g ? g.total : null; return perfNow; } });
   if (perfHud) m4.uiReady.then((u) => u?.services?.provide?.('perfStats', perfHud)).catch(() => {});
   hook.perfHud = perfHud;

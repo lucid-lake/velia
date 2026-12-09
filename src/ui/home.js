@@ -18,6 +18,7 @@ import { track } from '../metrics.js';
 import { MODE_LABELS } from '../modeNames.js';
 import { pickNames as pickRows } from '../modes/rows.js';   // the picks' names (the registry's pure half: no mode code)
 import { ensureTokens, TOKENS } from './tokens.js';
+import { qualityCard } from './qualityCards.js';
 import { CONTACT, FEEDBACK, feedbackMailto, techLines } from './feedback.js';
 import { supportSource } from './support.js';
 import { sharedTips } from './tips.js';
@@ -141,7 +142,7 @@ export function createHome({ root = document.getElementById('lk-load'), body = d
     if (settings) for (const b of qa('.opt[data-r^="windLines:"]')) b.setAttribute('aria-checked', String(b.dataset.r.slice(10) === settings.get('windLines')));
     if (settings) for (const b of qa('.opt[data-r^="display:"]')) b.setAttribute('aria-checked', String(b.dataset.r.slice(8) === settings.get('display')));
     for (const b of qa('.opt[data-r^="hud:"]')) b.setAttribute('aria-checked', String(b.dataset.r.slice(4) === (hud?.get?.() ?? settings?.get('hud'))));   // the HUD in force (auto: the mode's default)
-    if (settings) { const qs = settings.get('quality'), card = qs === 'balanced' ? 'low' : qs;   // a Balanced pin (?quality=balanced) shows on Battery
+    if (settings) { const card = qualityCard(settings.get('quality'));   // a Balanced pin (?quality=balanced) shows on Battery
       for (const b of qa('[data-r^="quality:"]')) b.setAttribute('aria-checked', String(b.dataset.r.slice(8) === card)); }
     if (settings) for (const b of qa('.opt[data-r^="lang:"]')) b.setAttribute('aria-checked', String(b.dataset.r.slice(5) === settings.get('lang')));
     if (settings) for (const b of qa('.opt[data-r^="keyHints:"]')) b.setAttribute('aria-checked', String((b.dataset.r.slice(9) === 'on') === settings.get('keyHints')));

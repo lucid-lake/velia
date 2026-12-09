@@ -302,7 +302,7 @@ test('the toggle button sits above the plate at its top-right: its gap is 6 to 8
   assert.equal(HELP.tab.w, HELP.tab.h, 'a small square button');
   assert.equal((src.match(/right:0;top:/g) ?? []).length, 2, "the plate and the button are flush to the screen's right edge");
   assert.ok(/padding:\$\{HELP\.pad\}px var\(--lk-mx\) \$\{HELP\.pad\}px 12px/.test(src), "the caps keep the old legend's right inset through the plate's right padding");
-  assert.equal((src.match(/border-right:0;border-radius:/g) ?? []).length, 2, 'right side square, left corners rounded, on both');
+  assert.equal((src.match(/border-right:0;border-radius:/g) ?? []).length, 3, 'right side square, left corners rounded: the keys plate, the stats plate and the button');
   assert.ok(/button\.lk-help-tab\{[^}]*top:calc\(var\(--lk-help-top\) - /.test(src), 'the button hangs above the plate top');
   assert.equal((src.match(/backdrop-filter:var\(--lk-help-blur\)/g) ?? []).length, 4, 'both glass, prefixed too');
   assert.ok(/@supports not \(\(backdrop-filter/.test(src), 'a solid fallback');
