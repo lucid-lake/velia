@@ -16,7 +16,7 @@ import { BOAT_LOOK_WGSL } from './boatLook.js';
 // Kelvin angle) and length (s of travel); wash: the quarter wash's foam and its length (m + s of travel); full: m/s by which the wave
 // and the wash are full (a planing runabout, 5 m/s, and up)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
-  bow: 0.5, spread: 0.354, bowS: 1.6, wash: 0.45, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.04 });
+  bow: 0.8, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.04 });
 const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, 0)
 const f = (x) => x.toFixed(3);
 
