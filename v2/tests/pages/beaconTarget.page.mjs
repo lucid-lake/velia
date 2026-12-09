@@ -1,6 +1,7 @@
 // The target beacon from the player's own gestures on a live v2 page (owner bug report 2026-11-15: "Sail: setting a target from the
 // chart does not place the beacon; Cruise: the chart does not work at all, the player cannot add a target, and the beacon is not
-// created in Cruise either"). Desktop (1280 × 720, a mouse) and an upright phone (390 × 844, touch; the landscape page turned on its side since 2026-11-15):
+// created in Cruise either"). Desktop (1280 × 720, a mouse: Sail and Cruise) and an upright phone (390 × 844, touch; the landscape page
+// turned on its side; Sail, the one mode a phone plays: src/core/features.js extraModes, phoneScreen.page.mjs holds that no URL opens Cruise there):
 //   Sail     the live map (the menu's map, Phase 2b), the water's card, Plan route: the beacon lights on that destination at once
 //            (before Sail route), and Sail route (its pin's card) keeps it; Plan route on the open lake past the bay's bar (the whole-lake chart,
 //            through the entrance channel) is a waypoint, the beacon on
@@ -20,7 +21,8 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const DEVICES = [['desk', { viewport: { width: 1280, height: 720 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]];
+// [name, the browser context, the modes it plays]
+const DEVICES = [['desk', { viewport: { width: 1280, height: 720 } }, ['sail', 'cruise']], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ['sail']]];
 
 // the live map's path (Phase 2b): the page with its card, the card's mode, then (Sail) she is put at place; the page starts
 // Off Fannette in Sail (?birth=fannette: these are the bay's water and its bar; pinned, though the first visit starts there too;
@@ -148,7 +150,7 @@ try {
       await o.page.close();
     }
     // ---------------- Cruise: the chart and the double-tap ----------------
-    {
+    if (dev[2].includes('cruise')) {
       const o = await openLive(dev, 'cruise');
       // a mark the navigator takes (its own checks), as a world point
       const pt = await cruisePoint(o.page);
