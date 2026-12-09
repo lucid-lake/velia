@@ -91,7 +91,7 @@ export const SURF = Object.freeze({
   // white sheet). The facets are a Poisson-like scatter, not a lattice: one round spot of a world cell (2^cell footprints, the
   // cells turned rot rad off the world's axes) may sit anywhere in it, so a pixel reads its own cell and the 3 nearest (a spot
   // never reaches past half a cell); with one spot a cell held off its edges by its radius, the near path read as a dot grid in
-  // rows (2026-12-09). A cell is lit with the chance a facet falls in it, 1 − e^−λ, softly (litW: a facet turning in or out of
+  // rows. A cell is lit with the chance a facet falls in it, 1 − e^−λ, softly (litW: a facet turning in or out of
   // the sun grows or fades, never pops, as the pixel's λ moves with the wave); its spot carries the cell's light × a long-tailed
   // weight, (−ln u)^1.5 / Γ(2.5) (mean 1: a few bright sparks, many faint), its radius rMin r to r of the cell (edge soft over soft × the
   // footprint, at most softMax of the cell), stretched along the view by up to stretch at a grazing look (a facet's glint drawn

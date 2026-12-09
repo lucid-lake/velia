@@ -41,7 +41,7 @@ test('the facets keep the lobe\'s mean at any facet count: no change of brightne
 });
 
 test('the sparks are no lattice: no peak in their spacing\'s spectrum, an irregular nearest-neighbour spacing', () => {
-  // one round spot a cell held off its edges (the dot grid seen 2026-12-09) puts a peak of 800 to 1,500 at the cell's period
+  // one round spot a cell held off its edges (a dot grid) puts a peak of 800 to 1,500 at the cell's period
   // and spaces the sparks evenly (nearest-neighbour spread 0.16 to 0.23 of the mean); a Poisson scatter: no peak over about 10
   // (the most of 27,000 wavevectors of noise), a spread of 0.52
   for (const lam of [0.3, 0.8]) {
