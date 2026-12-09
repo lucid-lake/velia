@@ -312,6 +312,11 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    (J0 − turbulence) / 0.05, and under M1 the turbulence recovers at 0.1 / s (Ultra's 0.7 suits an ocean whose folds run 0.8
    deep; the lake's run 0.1), so a cap erodes from solid to lace in about half a second. At wind 4 (the follow camera, 13:00)
    0.6 % of the open water's pixels read white (v1 0.1 %: thin streaks; 1.0 × W drew 3.2 %).
+   **The turbulence is the 12 m cell's, steepened by the long waves** (`capDensity`, `SURF.longK` 0.25): jS + 0.25 (jL − 1),
+   jS the 12 m tile's fold through its world cells, jL the 600 and 85 m tiles'. The long tiles' folds once capped by themselves
+   under the same J0: their folds are metres wide and last as long as a crest passes, so at 16 kn they drew 10 m solid white
+   slabs with holes, steady in every frame of the Sand Harbor low chase (largest white piece 2,129 px; now about 90 px). The
+   foam map's injection (`web-ocean/foamMap.js`) takes the same rule.
 6. **Ultra's crest subsurface** (its k1): 1.6 × the crest's height × (sun · −view)^4 × ((1 − n · sun) / 2)^3, the height as
    η / Hs × 3 m (a lake's crest is a tenth of Ultra's ocean's), × (1 + 2.2 where the crest folds: v1's thin-crest gain), in the
    body's own colour per unit light, against the sun only.
@@ -330,8 +335,17 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
    the JS twins; `waterSurface.page.mjs`: the 09:00 marina frame with and without the glitter, pixels moved over 6 levels
    1.6 % → 0.001 %). The dusk path's broad edges draw smoother and a little brighter (their dim tiles gone).
 
-**The phone path** (L2, L3: the lite water) takes all of it but the glitter (its cells are under a pixel at 0.6 Mpx) and the
-foam pattern's coarse tap (one tap for two).
+   **The sun's glint is gathered into facets** (`sunSpark`, `SURF.spark`, 2026-12-09; the glitter above is now the moon's). The
+   lobe's mean over a pixel in a broad low-sun path is 4 to 25 times the roll-off's knee, while a near pixel there expects 0.1 to
+   1 facet. Rolled off as a mean, the whole path sat at the roll-off's ceiling: one flat, blown-out white sheet (55,000 px Off
+   Fannette at 18:45, desktop and phone; the glitter's variation was applied before the roll-off and flattened by it). Now a
+   world cell of 4 to 8 footprints is lit with the chance a facet falls in it (1 − e^−λ) and holds one round spot (radius 0.10
+   to 0.18 of the cell, soft over 0.7 footprint) carrying the cell's light, so the roll-off acts on a facet; a cell expecting
+   2 to 16 facets fills evenly. The mean over cells stays the lobe's (`v2/tests/sun-spark.test.mjs`): a near path is sparks on
+   dark water, a far one a band.
+
+**The phone path** (L2, L3: the lite water) takes all of it, the sun's facets too, but the moon's glitter and the foam
+pattern's coarse tap (one tap for two).
 
 **Spectra** ('s method, `node tools/v2-water-m1.mjs spectra`; 1280 × 720, the same crops; v1 / before / after):
 
