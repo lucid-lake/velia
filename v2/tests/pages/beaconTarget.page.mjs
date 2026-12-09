@@ -22,7 +22,10 @@ const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 // [name, the browser context, the modes it plays]
-const DEVICES = [['desk', { viewport: { width: 1280, height: 720 } }, ['sail', 'cruise']], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ['sail']]];
+const DEVICES = [
+  ['desk', { viewport: { width: 1280, height: 720 } }, ['sail', 'cruise']],
+  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ['sail']],
+];
 
 // the live map's path (Phase 2b): the page with its card, the card's mode, then (Sail) she is put at place; the page starts
 // Off Fannette in Sail (?birth=fannette: these are the bay's water and its bar; pinned, though the first visit starts there too;

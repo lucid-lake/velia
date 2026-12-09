@@ -101,14 +101,17 @@ try {
   {
     const { before, after } = await run('sand-harbor', 'sheet');
     const i = firstAt(after, (q) => q.hand > before.hand && q.sheet != null && !q.open && q.chase);
-    check(before.sheet == null && i != null && i <= 1, `sand-harbor: a sheet key is a hand on the main within 2 frames and ends the opening (${fmt(i)}; the crew's sheet before it: ${before.sheet == null})`);
+    check(before.sheet == null && i != null && i <= 1,
+      `sand-harbor: a sheet key is a hand on the main within 2 frames and ends the opening (${fmt(i)}; the crew's sheet before it: ${before.sheet == null})`);
   }
   {
     const { after, at } = await run('tahoe-city', 'camera');
     const i = firstAt(after, (q) => q.chase && !q.cam), v = firstAt(after, (q) => q.view > 0);
     // the dip's fade out runs on the frames' own time: dark on the first frame CAM_DIP.outS after the first one that heard the key (2 frames' slack)
     const dark = firstAt(after, (q) => q.t - after[0].t >= CAM_DIP.outS * 1000);
-    check(v != null && dark != null && v <= dark + 2, `tahoe-city: the camera key cuts to the next view when its dip is dark (the view from ${fmt(v)}, ${v == null ? '-' : (after[v].t - at).toFixed(0)} ms after the key; the fade out's ${CAM_DIP.outS * 1000} ms over by ${fmt(dark)})`);
+    const cutMs = v == null ? '-' : (after[v].t - at).toFixed(0);
+    check(v != null && dark != null && v <= dark + 2,
+      `tahoe-city: the camera key cuts to the next view when its dip is dark (the view from ${fmt(v)}, ${cutMs} ms after the key; the fade out's ${CAM_DIP.outS * 1000} ms over by ${fmt(dark)})`);
     check(i != null && v != null && i <= v + 1, `tahoe-city: the opening yields with the cut, by the first frame that fades in (${fmt(i)}; the view from ${fmt(v)})`);
   }
   {
