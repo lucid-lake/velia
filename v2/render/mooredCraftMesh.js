@@ -7,14 +7,17 @@
 import { builder, VF } from './tourBoatMesh.js';
 import { BOAT_SLOT, hull, hullAt, zAt, pillow, sring } from './loft.js';
 import { buildRunabout, DIMS as RB_DIMS, RUNABOUT_LOD, lodBand } from './runaboutMesh.js';
+import { buildShape, SHAPE_KINDS, C28, TRITOON } from './boatShapes.js';
 
 export { VF };
 export const SLOT = BOAT_SLOT;
 export const MOORED_KINDS = Object.freeze(['bowrider', 'covered', 'wake', 'pontoon', 'cruiser', 'sloop', 'ball']);
 export const RUNABOUT_KINDS = Object.freeze(['bowrider', 'covered', 'wake', 'cruiser']);   // the kinds that are runabout kits
 export const LOD_M = 260, LOD_HYST = 0.08;   // m: the near mesh of the pontoon, the sloop and the ball within this; its hysteresis (a share)
+// a kind drawn in the runabouts' four levels (shapes: the page draws the new shapes, ?boatshapes=1: the sloop and the pontoon too)
+export const bandedKind = (kind, shapes = false) => RUNABOUT_KINDS.includes(kind) || (shapes && kind in SHAPE_KINDS);
 // each kind's levels (their run keys' suffixes, nearest first)
-export const levelsOf = (kind) => (RUNABOUT_KINDS.includes(kind) ? ['L0', 'L1', 'L2', 'L3'] : ['near', 'far']);
+export const levelsOf = (kind, shapes = false) => (bandedKind(kind, shapes) ? ['L0', 'L1', 'L2', 'L3'] : ['near', 'far']);
 
 // the sloop's hull (render/loft.js hullAt's shape): a 25 ft sloop (a round bilge, a low freeboard, a cabin trunk); stripe: the band's
 // heights (m over the waterline)
@@ -34,8 +37,8 @@ export const DIMS = Object.freeze({
   ball: Object.freeze({ L: 0.6, B: 0.6, stripe: Object.freeze([0.1, 0.25]) }),
 });
 // a moored boat's level at d m (its last one for the hysteresis; noL0: a device that never draws L0): a runabout's band, else near/far
-export function levelFor(kind, d, last = null, noL0 = false) {
-  if (RUNABOUT_KINDS.includes(kind)) return lodBand(d, last, { noL0 });
+export function levelFor(kind, d, last = null, noL0 = false, shapes = false) {
+  if (bandedKind(kind, shapes)) return lodBand(d, last, { noL0 });
   return d < LOD_M * (last === 0 ? 1 + LOD_HYST : last == null ? 1 : 1 - LOD_HYST) ? 0 : 1;
 }
 // the L0 cap: of the runabouts that want L0 (cands: row indices, d their distances), only the nearest RUNABOUT_LOD.cap0 keep it; the rest
@@ -193,10 +196,24 @@ export function buildMoored(kind, { lod = 'near' } = {}) {
   return new Float32Array(B.v);
 }
 
-export function buildMooredMeshes() {
-  const parts = {}; for (const k of MOORED_KINDS) for (const lod of levelsOf(k)) parts[`${k}-${lod}`] = buildMoored(k, { lod });
+// shapes: the sloop and the pontoon as the new shapes (render/boatShapes.js: the Catalina 28, the tri-toon) in four levels
+export function buildMooredMeshes({ shapes = false } = {}) {
+  const parts = {};
+  for (const k of MOORED_KINDS) for (const lod of levelsOf(k, shapes)) parts[`${k}-${lod}`] = shapes && k in SHAPE_KINDS ? buildShape(k, +lod.slice(1), { use: 'moored' }) : buildMoored(k, { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
   return { data, runs };
+}
+
+// the sizes and lines the moored pipeline reads for a kind, by whether the page draws the new shapes: the length, beam and the stripe
+// band (DIMS), the sloop's forestay (its furled jib's strip) and her truck's height, the top of each kind's well, the pontoon's deck
+// and tubes, and the old pontoon's own outboard clamp (none on the tri-toon: its outboard is the runabouts')
+export function mooredGeom(shapes = false) {
+  if (!shapes) return { DIMS, stay: SLOOP_STAY, mastTop: RIG.top, sloopWell: HULLS.sloop.sheer, pontoon: { deckY: PONTOON.deckY, tubeY: PONTOON.tubeY, fenceH: PONTOON.fenceH, outboard: [PONTOON.L / 2, PONTOON.deckY - 0.1] }, shapes };
+  return {
+    DIMS: Object.freeze({ ...DIMS, sloop: Object.freeze({ L: C28.L, B: C28.B, stripe: C28.stripe }), pontoon: Object.freeze({ L: TRITOON.L, B: TRITOON.B, stripe: TRITOON.stripe }) }),
+    stay: C28.stay, mastTop: C28.top, sloopWell: C28.sheer,
+    pontoon: { deckY: TRITOON.deckY, tubeY: TRITOON.tubeY, fenceH: TRITOON.fenceH, outboard: null }, shapes,
+  };
 }

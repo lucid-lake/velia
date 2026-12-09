@@ -220,6 +220,13 @@ test('the paddleboards: out in their hours, in and out only out of sight', () =>
   F.step(0.1); const n0 = F.marks().length; assert.ok(n0 > 0);
   h = 15; F.step(0.1); assert.equal(F.marks().length, n0, 'their hours over, but seen: still out');
   far = true; F.step(0.1); assert.ok(F.marks().length < n0, 'out of sight: in');
+  // the evening: a row's hours run past the day's (SUP.hours ends 19:00); the board goes out on her row, not the day's clock
+  const eve = slots.filter((s) => s.out(19.75));
+  assert.ok(eve.length, 'a board out at 19:45 on her row');
+  const G = createSupFleet({ slots: eve, hour: () => 19.75 }); G.step(0.1);
+  assert.equal(G.marks().length, eve.length, 'out at 19:45, past the day\'s 19:00');
+  const N = createSupFleet({ slots: eve.map((s) => ({ ...s, out: undefined })), hour: () => 19.75 }); N.step(0.1);
+  assert.equal(N.marks().length, 0, 'a board with no row keeps the day\'s hours');
 });
 
 test('the anchoredBoats kinds: a runabout\'s and a pontoon\'s rode (a short scope, a swing kept in its range); the sloops keep theirs', () => {

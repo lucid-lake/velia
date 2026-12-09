@@ -87,8 +87,11 @@ function windscreen(B, H, uf, { h = 0.42, walk = 0.16, lod = 0 } = {}) {
 // the midsection and its shaft, the anti-ventilation plate, the gearcase with its skeg, a three-blade stainless prop (0.34 m)
 // the outboard's cowling (the bowrider hull's, mesh m): its foot's height and its height (render/runaboutShade.js paints its band by them)
 export const COWL = Object.freeze({ y0: hullAt(HULLS.bowrider, 1).ys + 0.08, h: 0.56 });
-function outboard(B, H, lod) {
-  const zt = H.L / 2, ys1 = hullAt(H, 1).ys, yb = ys1 + 0.08, zc = zt + 0.43, n = lod === 0 ? 20 : lod === 1 ? 10 : 4;
+function outboard(B, H, lod) { outboardAt(B, H.L / 2, hullAt(H, 1).ys, lod); }
+// the same outboard on any transom: zt its face's z, ys1 its top (the cowl's band is painted by height: COWL; a pontoon's bracket
+// mounts it at the bowrider's height)
+export function outboardAt(B, zt, ys1, lod) {
+  const yb = ys1 + 0.08, zc = zt + 0.43, n = lod === 0 ? 20 : lod === 1 ? 10 : 4;
   if (lod >= 2) {
     if (lod === 3) { const a = [-0.22, yb, zt + 0.86], b = [0.22, yb, zt + 0.86], c = [0.22, yb + 0.58, zt + 0.86], d = [-0.22, yb + 0.58, zt + 0.86], e = [-0.22, yb + 0.58, zt + 0.08], f = [0.22, yb + 0.58, zt + 0.08]; B.quad(a, b, c, d, SLOT.cowl); B.quad(d, c, f, e, SLOT.cowl); return; }
     B.box(-0.22, yb, zt + 0.08, 0.22, yb + 0.58, zt + 0.86, SLOT.cowl, { bottom: false });

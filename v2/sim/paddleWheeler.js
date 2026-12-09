@@ -51,6 +51,23 @@ export const PADDLE = Object.freeze({
   accelS: 45,                                 // s: the speed's time constant (a 300 t hull on one wheel)
   shoalM: 3.2, lookM: 80,                     // she eases to a stop where the water ahead (lookM) is shallower than shoalM
 });
+// the north shore's two-deck boat (drawn where the page draws the new boat shapes: ?boatshapes=1): a 64 ft 2 in (19.6 m) excursion boat
+// with a 20 ft (6.1 m) beam and 38 t gross (her operator's published figures), two decks (the main deck's saloon; the top deck open,
+// its pilot house and saloon forward), a decorative wheel on each quarter. [est]: the draft, the decks' heights and the wheels' size,
+// from photographs' proportions. Her frame and keys as PADDLE's; wheel.x: the two wheels' offset (m to each side), halfW each wheel's
+// half width
+export const PADDLE_TWO = Object.freeze({
+  name: null,
+  length: 19.6, beam: 6.1, hullBeam: 5.8, draft: 1.0,
+  bowZ: -9.8, transomZ: 9.8,
+  wheel: Object.freeze({ z: 5.9, y: 1.15, r: 1.45, halfW: 0.24, x: 3.3, buckets: 12, slip: 0.3 }),
+  decks: Object.freeze([1.2, 3.6]),
+  cruiseKn: 8,
+  accelS: 25,
+  shoalM: 2.2, lookM: 50,
+});
+// a paddle row's boat: its variant ('2deck': PADDLE_TWO) when the page draws the new boat shapes (?boatshapes=1), else the 46 m boat
+export const paddleDims = (variant) => (variant === '2deck' ? PADDLE_TWO : PADDLE);
 // a hit by Tessie (splashed, never knocked down: a 300 t hull): the reaction the player must see
 export const PADDLE_HIT = Object.freeze({
   fore: 21.5, aft: 24.5,                      // m: the hit box from her middle to the stem, and to the back of the wheel (wheel.z + r)
@@ -65,13 +82,14 @@ export const PADDLE_HIT = Object.freeze({
 export const TRAIL_DT = 0.5;                  // s between wake samples (render/vesselWake.js VESSEL.dt)
 const TRAIL_KEEP = 40;                        // s of trail kept (the wash's life)
 
-// the review row: "x,z,heading[,kn]" (m, m, degrees true, knots: the cruise's 8 by default) → a pose, or null (absent, 0, junk)
+// the review row: "x,z,heading[,kn[,2deck]]" (m, m, degrees true, knots: the cruise's 8 by default; 2deck: the two-deck boat, with
+// ?boatshapes=1) → a pose, or null (absent, 0, junk)
 export function parsePaddle(v) {
   if (v == null || v === false || v === '0' || v === 'off') return null;
   const a = String(v).split(',').map((s) => parseFloat(s));
   if (a.length < 2 || !Number.isFinite(a[0]) || !Number.isFinite(a[1])) return null;
   const headingDeg = Number.isFinite(a[2]) ? a[2] : 0, kn = Number.isFinite(a[3]) ? Math.max(0, Math.min(14, a[3])) : PADDLE.cruiseKn;
-  return { x: a[0], z: a[1], headingDeg, kn };
+  return { x: a[0], z: a[1], headingDeg, kn, ...(String(v).split(',')[4] === '2deck' ? { variant: '2deck' } : {}) };
 }
 
 // the wheel's turn rate for a speed: the buckets move aft through the water faster than she moves ahead by the slip
@@ -159,13 +177,19 @@ export function paddleBirthTau(birth, { seed = 1, loop, K = PADDLE_RUN, from = 0
 
 // a row's own run numbers (row.stopS: its stops' times, s): PADDLE_RUN with them, or PADDLE_RUN
 // a row's own run: its stops' times (stopS) and its open-water speed (fastKn: a smaller, quicker boat's; the slow legs stay 4 kn)
-export const paddleRunFor = (row) => (row?.stopS || row?.fastKn ? Object.freeze({ ...PADDLE_RUN, ...(row.fastKn ? { fastKn: row.fastKn } : {}), stopS: Object.freeze({ ...PADDLE_RUN.stopS, ...row.stopS }) }) : PADDLE_RUN);
+// variant ('2deck'): the smaller boat's solid hull (five circles over her 19.6 m, 38 t) in place of the 46 m boat's seven
+export const PADDLE_TWO_HULL = Object.freeze({ hull: Object.freeze([-7, -3.5, 0, 3.5, 7]), hullR: 3.0, circleKg: 7600 });
+export const paddleRunFor = (row, variant = null) => {
+  const own = row?.stopS || row?.fastKn ? { ...(row.fastKn ? { fastKn: row.fastKn } : {}), stopS: Object.freeze({ ...PADDLE_RUN.stopS, ...row.stopS }) } : null;
+  if (!own && variant !== '2deck') return PADDLE_RUN;
+  return Object.freeze({ ...PADDLE_RUN, ...own, ...(variant === '2deck' ? PADDLE_TWO_HULL : {}) });
+};
 
 // the distance from a point to a pier segment [x0, z0, x1, z1, …]
 const segDist = (px, pz, a) => { const dx = a[2] - a[0], dz = a[3] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / L2)); return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t); };
 export const pierDistance = (piers, x, z, reach = 400) => { let d = Infinity; for (const p of piers) { if (Math.abs(p[0] - x) > reach || Math.abs(p[1] - z) > reach) continue; d = Math.min(d, segDist(x, z, p)); } return d; };
 
-export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.cruiseKn, depthAt = null, settled = true, route = null, laps = null, life = null, hour = 13, seed = 1, tauS = null, birth = null, piers = [], onBump = null, K = PADDLE_RUN } = {}) {
+export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.cruiseKn, depthAt = null, settled = true, route = null, laps = null, life = null, hour = 13, seed = 1, tauS = null, birth = null, piers = [], onBump = null, K = PADDLE_RUN, P = PADDLE } = {}) {
   const target = kn * KN;
   // settled: she is already at her speed (a review pose and a capture see her under way at once; a real start eases up)
   const boat = { x, z, heading: headingDeg * DEG, v: settled ? target : 0, wheel: 0, wheelRate: 0, stopped: false, target, mode: 'straight', yielding: false, splashT: -1e9, heel: 0, heelV: 0, react: null, hornT: -1e9, turned: 0 };
@@ -281,17 +305,17 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       if (stopped) want = 0; else if (fleeing) want = Math.max(want, PADDLE_HIT.fleeKn * KN);
       if (depthAt) {
         let shoal = false;
-        for (let d = 10; d <= PADDLE.lookM; d += 10) if (!(depthAt(boat.x + fx * (PADDLE.length / 2 + d), boat.z + fz * (PADDLE.length / 2 + d)) > PADDLE.shoalM)) { shoal = true; break; }
+        for (let d = 10; d <= P.lookM; d += 10) if (!(depthAt(boat.x + fx * (P.length / 2 + d), boat.z + fz * (P.length / 2 + d)) > P.shoalM)) { shoal = true; break; }
         stats.shoal = shoal;
         if (shoal) want = 0;
       }
-      boat.v += (want - boat.v) * (1 - Math.exp(-dt / PADDLE.accelS * (want < boat.v && !stopped ? 3 : 1)));   // a stop (the wheel backed) is quicker than a start; a stopped wheel only coasts
+      boat.v += (want - boat.v) * (1 - Math.exp(-dt / P.accelS * (want < boat.v && !stopped ? 3 : 1)));   // a stop (the wheel backed) is quicker than a start; a stopped wheel only coasts
       if (boat.v < 0.02 && want === 0) boat.v = 0;
       boat.x += fx * boat.v * dt; boat.z += fz * boat.v * dt;
     }
     boat.stopped = boat.v === 0;
     // the wheel: its rate for her speed, eased to a stop while a hit's reaction holds it (and back up after)
-    const wheelWant = boat.react && t < boat.react.stopUntil ? 0 : wheelRate(boat.v);
+    const wheelWant = boat.react && t < boat.react.stopUntil ? 0 : wheelRate(boat.v, P.wheel);
     boat.wheelRate = boat.react ? boat.wheelRate + (wheelWant - boat.wheelRate) * (1 - Math.exp(-dt / PADDLE_HIT.wheelEaseS)) : wheelWant;
     // her roll after a hit: a damped spring (her natural period, a light damping), substepped so a long frame stays stable
     if (boat.heel !== 0 || boat.heelV !== 0) {
@@ -307,17 +331,23 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     trailT -= dt;
     if (trailT <= 0) {
       trailT += TRAIL_DT;
-      trail.unshift({ age: 0, x: boat.x, z: boat.z, fx, fz, v: boat.v, churn: Math.min(1.2, boat.v / (PADDLE.cruiseKn * KN)) });
+      trail.unshift({ age: 0, x: boat.x, z: boat.z, fx, fz, v: boat.v, churn: Math.min(1.2, boat.v / (P.cruiseKn * KN)) });
       while (trail.length && trail[trail.length - 1].age > TRAIL_KEEP) trail.pop();
     }
   }
   // her nav lights (COLREGs rule 23: a power-driven vessel over 20 m: the masthead light forward, the sidelights, the stern light):
   // the masthead on the pilothouse's mast, red and green on the pilothouse's wings, the stern light over the wheel's beam
-  const LENS = Object.freeze([
+  // (the two-deck boat: the masthead on the pilot house's mast, the sidelights on its sides, the stern light on her top deck's rail aft)
+  const LENS = Object.freeze(P === PADDLE ? [
     { at: [8.1, 13.0, 0], c: [1.0, 0.95, 0.85], kind: 'steaming' },
     { at: [7.0, 8.3, -2.75], c: [1.0, 0.22, 0.16], kind: 'red' },
     { at: [7.0, 8.3, 2.75], c: [0.2, 1.0, 0.45], kind: 'green' },
     { at: [-PADDLE.wheel.z + 0.2, PADDLE.wheel.y + PADDLE.wheel.r + 0.9, 0], c: [1.0, 0.95, 0.85], kind: 'stern' },
+  ] : [
+    { at: [4.48, 8.1, 0], c: [1.0, 0.95, 0.85], kind: 'steaming' },
+    { at: [4.9, 5.0, -2.3], c: [1.0, 0.22, 0.16], kind: 'red' },
+    { at: [4.9, 5.0, 2.3], c: [0.2, 1.0, 0.45], kind: 'green' },
+    { at: [-P.transomZ + 0.3, P.decks[1] + 1.2, 0], c: [1.0, 0.95, 0.85], kind: 'stern' },
   ]);   // (her frame: m forward, m up, m to starboard)
   function lights(out, o, { sunElevDeg = 90, eye = [0, 0, 0], heightAt = () => 0 } = {}) {
     const level = navLevel(sunElevDeg);
@@ -347,8 +377,8 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     // the passengers' shout is the RPG's later); the hit is counted
     // her hit box: the stem to the back of the wheel (the box's middle 1.5 m aft of hers), her guards' beam
     targets(id = 'paddle') {
-      const H = PADDLE_HIT, c = (H.aft - H.fore) / 2;
-      return [{ id, kind: 'paddle', x: boat.x - Math.sin(boat.heading) * c, z: boat.z + Math.cos(boat.heading) * c, heading: boat.heading, u: boat.v, L: H.fore + H.aft, B: PADDLE.beam }];
+      const H = P === PADDLE ? PADDLE_HIT : { fore: -P.bowZ, aft: P.wheel.x ? P.transomZ : P.wheel.z + P.wheel.r }, c = (H.aft - H.fore) / 2;
+      return [{ id, kind: 'paddle', x: boat.x - Math.sin(boat.heading) * c, z: boat.z + Math.cos(boat.heading) * c, heading: boat.heading, u: boat.v, L: H.fore + H.aft, B: P.beam }];
     },
     // a hit (side: +1 she rolls to starboard, away from a blow on her port side): the splash's count, the roll's kick, the wheel's stop,
     // the run after, the horn; a second hit while she reacts kicks the roll again and starts the stop over
@@ -367,10 +397,13 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     // her as a wake emitter (render/vesselWake.js): the wheel's wash (7 m wide, white for seconds, the longest-lived), a stronger V
     // than the glass boat's (a 46 m displacement hull), the V's arms breaking white off her guards, the stem's foam
     emitters() {
-      const W = PADDLE.wheel;
-      return [{ trail, length: PADDLE.length * 0.85, kelvinAmp: 3.6, kelvinAge: 14, arms: { foam: 0.55, w: 1.2, life: 9, x0: PADDLE.beam / 2 },
-        noses: [[-PADDLE.bowZ - 0.4, 0]], noseR: 0.9, noseFoam: 0.8,
-        lines: [{ x: 0, aft: W.z + W.r * 0.4, w: W.halfW * 2, foam: 1.25, life: 40 }, { x: -PADDLE.hullBeam / 2 + 0.3, aft: PADDLE.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }, { x: PADDLE.hullBeam / 2 - 0.3, aft: PADDLE.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }] }];
+      const W = P.wheel, k = P.length / PADDLE.length;
+      // the wheel's wash: astern of a stern wheel, or along each quarter from the two side wheels (the screw's wash under her transom)
+      const wash = W.x ? [{ x: -W.x, aft: W.z + W.r * 0.4, w: W.halfW * 2 + 0.4, foam: 0.7, life: 18 }, { x: W.x, aft: W.z + W.r * 0.4, w: W.halfW * 2 + 0.4, foam: 0.7, life: 18 }, { x: 0, aft: P.transomZ + 0.5, w: 1.6, foam: 0.9, life: 25 }]
+        : [{ x: 0, aft: W.z + W.r * 0.4, w: W.halfW * 2, foam: 1.25, life: 40 }];
+      return [{ trail, length: P.length * 0.85, kelvinAmp: 3.6 * Math.sqrt(k), kelvinAge: 14, arms: { foam: 0.55, w: 1.2, life: 9, x0: P.beam / 2 },
+        noses: [[-P.bowZ - 0.4, 0]], noseR: 0.9 * Math.sqrt(k), noseFoam: 0.8,
+        lines: [...wash, { x: -P.hullBeam / 2 + 0.3, aft: P.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }, { x: P.hullBeam / 2 - 0.3, aft: P.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }] }];
     },
   };
 }
