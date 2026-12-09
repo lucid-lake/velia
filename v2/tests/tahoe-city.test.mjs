@@ -51,11 +51,11 @@ test('Tahoe City\'s town under tall pines: its own stand (finer cells, taller tr
   assert.equal(forestRegion('tahoe-city', 'phone').n, 20, 'a phone keeps the bay\'s cells');
 });
 
-test('Tahoe City\'s life on the water: kayakers and a paddleboarder off the town, two runabouts and a jet ski off the shelf', () => {
+test('Tahoe City\'s life on the water: kayakers and a paddleboarder off the town, two runabouts and a jet ski off the shelf, her own paddle-wheeler at the Lighthouse pier', () => {
   assert.ok(TC.kayaks.length >= 2 && TC.kayaks.every((k) => k.mate), 'two kayak pairs');
   assert.ok(TC.sups.length >= 1, 'a paddleboarder');
   const rows = trafficOf(W).filter((r) => r.region === 'tahoe-city');
-  assert.deepEqual(rows.map((r) => r.kind).sort(), ['jetski', 'power', 'power']);
+  assert.deepEqual(rows.map((r) => r.kind).sort(), ['jetski', 'paddle', 'power', 'power']);
   // a kayak pair within the start's first look (650 m)
   assert.ok(TC.kayaks.some((k) => k.lane.every(([x, z]) => Math.hypot(x - START.x, z - START.z) <= 650)), "a pair near the start");
 });

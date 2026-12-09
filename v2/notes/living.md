@@ -142,9 +142,9 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
 - Velia Travel: home at the Keys' lake pier (TOUR_HOME), tours 09:00, 12:45, 16:15 and a sunset run 18:45 (108 minutes each: the Keys
   to the bay at 11 kn, the bay at 4 kn, the two stops); at her berth her clear kayaks lie tied and empty (render/tourBoat.js draws no paddler) and her lights are off. Her first-birth
   shift (birthPhase from/to) stays inside the run she is on; boarding or at home she stays at the Keys. The tours are timed to keep 10
-  minutes or more from Zephyr Cove's paddle-wheeler in the bay's channel (lake-life.test.mjs).
-- Cost: a craft at home is not stepped; the paddle-wheeler and the glass boat are not made at a start their laps never come near (the
-  north shore); the power craft only for their own region's start, as before.
+  minutes or more from both paddle-wheelers in the bay's channel (lake-life.test.mjs).
+- Cost: a craft at home is not stepped; the paddle-wheeler and the glass boat are not made at a start their laps never come near (Sand
+  Harbor and Incline make neither; Tahoe City makes only its own paddle-wheeler); the power craft only for their own region's start.
 - Tessie's Boats guide reads the cast for its hints (living/craftFacts.js, sim/tessieGuide.js).
 
 ## The paddle-wheeler (living/paddleWheeler.js, sim/paddleWheeler.js, render/paddleWheeler.js, render/paddleWheelerMesh.js)
@@ -154,8 +154,10 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   navy-and-cream stern flag and a dark-red stern wheel turned in the vertex shader by her speed (about 15.7 rpm at 8 kn).
 - One pipeline (`paddle-solid`, boat effects' group) and one draw a frame. LODs by distance: near within 330 m (10,368 triangles), mid to
   1.5 km (2,104), far to 7 km (592). The lite tier (L2-L3, a phone) never takes near and stops at 3.5 km.
-- Her laps: the one `traffic` row of kind `paddle` (Zephyr Cove's; src/waters/tahoe-emerald.json, sim/regions.js trafficOf), each lap from
-  her pier and back (`route`, plus named `laps`). Her home: alongside the pier head's outer face (the place plan's T head,
+- Her laps: a `traffic` row of kind `paddle` (src/waters/tahoe-emerald.json, sim/regions.js trafficOf; two: Zephyr Cove's and Tahoe
+  City's), each lap from her pier and back (`route`, plus named `laps`); a row may set its open-water speed (`fastKn`, else 8 kn) and
+  its stops' times (`stopS`). Home from a run, her lines warp her onto her berth (PADDLE_RUN.warp: 0.25 m/s onto the stop, 1.2°/s onto
+  her last leg's heading), so a live arrival lies as a birth at home does. Zephyr Cove's: Her home: alongside the pier head's outer face (the place plan's T head,
   assets/towns/place-zephyr.json), bow south, reached by a 45 m turn off the lane north of the pier. The main lap: west out of the cove,
   down the east shore, west along the south shore 175 m north of the Off Ski Run pin (1.3 km off Ski Run Marina's pier), to Emerald Bay,
   in through the entrance channel on its line (its 4 m floor; her 1.5 m draft), round west of Fannette, a turn under Vikingsholm and
@@ -163,7 +165,20 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   the shore (alongside her own pier excepted), 60 m off every start (busy-lake.test.mjs, lake-life.test.mjs); within 183 m of the shore
   and in all of Emerald Bay at 4 kn (the no-wake water). The moored pack keeps every buoy 45 m off every lap (tools/v2-moored-pack.mjs).
   Ski Run has no paddle-wheeler of its own.
-- Her day: her cast row (sim/lakeLife.js, below): out 11:00 and 14:30 (boarding 30 minutes before), the dinner lap 17:50; she lies at her
+- Tahoe City's (`paddle-tc`, the north shore's; the real boat runs 3.5 h to Emerald Bay, 1.5 h and 2.5 h cruises and a 3 h fireworks
+  cruise from Tahoe City, four departures a day, by the operator's pages): home alongside the Lighthouse pier's head (the real boat's pier: the
+  Lighthouse Shopping Center's, in the piers file from OpenStreetMap), on its lake face 7.3 m off, bow 044 along it; she comes in along
+  the face from the south-west and leaves turning to starboard. Her approach (300 m) is on Tahoe City's sand shelf: 3.0 to 3.5 m on the
+  region's level (the chart's lake grid reads 1.4 m there), 2.9 m or more under her route (lake-life.test.mjs). 11 kn in open water.
+  Laps: `main` to Emerald Bay down the west shore (about 1.5 km off Homewood, round Rubicon), in through the channel on Zephyr Cove's
+  line, a 4-minute stop off Fannette (470, -120) and out, home by the same shore (55 km, 205 minutes); `estates` down the west shore to
+  a 10-minute turn off Sugar Pine Point (80 minutes); `north` along the north shore past Dollar Point to a 10-minute stop off Tahoe
+  Vista (84 minutes); `fireworks` (the Fourth's evening run) a 75-minute stop off Homewood for the sunset, then 60 minutes off the town
+  (-2750, -22650: 825 m from Tahoe City's fireworks barge) through the 21:30 show, home at 22:02 (182 minutes).
+- Tahoe City's day: out 10:00 (Emerald Bay, home 13:26), 14:00, 16:30 and 19:00 (boarding 20 minutes before), in Emerald Bay 11:25 to
+  11:59 (Zephyr Cove's boat enters at 12:12: 11.5 minutes apart in the channel). At the Off Tahoe City start at 18:45 she is boarding at
+  her pier, 518 m off, 28 degrees right of the start's view line; she leaves at 19:00.
+- Zephyr Cove's day: her cast row (sim/lakeLife.js, below): out 11:00 and 14:30 (boarding 30 minutes before), the dinner lap 17:50; she lies at her
   pier (no running lights, her deck lights dimmed to a third) between runs and at night. A hero passes within the first minute at a
   start: a first birth at any start she is made for, while her run is out, shifts her once within that run (paddleBirthTau from/to):
   she starts 300 m off or more and comes within 400 m of the player's reach at 2, 3.25 and 4.5 m/s inside 60 s (cheat on when, never
@@ -174,7 +189,8 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   boat's yield scaled to her size (a 230 m box ahead, a stop 58 m from her middle, her course bent 45–110 m away, never into water under
   3.7 m or within 35 m of a pier), and the player meets a solid hull (seven 45 t circles, channelMarks createMarkBodies).
 - Which starts make her (sim/paddleWheeler.js paddleRowFor): her own region's; else where her laps come within her 7 km draw distance of
-  the region's centre (South Lake, the bay); else none (the north shore makes nothing). `?paddle=0` off;
+  the region's centre (South Lake, the bay: Zephyr Cove's, whose laps come nearest the bay's centre); else none (Sand Harbor, Incline).
+  One paddle-wheeler a page: the bay's starts do not draw Tahoe City's on her Emerald Bay visit. `?paddle=0` off;
   `?paddle=x,z,heading[,kn]` still places her straight for review.
 - She rides the drawn water (the mean of four points, a share of its slope), her nav lights are glow records, and the vessels' map
   (render/vesselWake.js, full tier) follows the nearest vessel to the eye: her, or a South Lake runabout nearer; it yields to the glass

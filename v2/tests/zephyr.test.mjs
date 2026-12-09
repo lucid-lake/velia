@@ -64,12 +64,13 @@ test('the region\'s life: its own breakers, rocks and forest box; its pier file;
   assert.ok(!setsFor(1200, -1050).includes('south'), 'Emerald Bay: no south set');
 });
 
-test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down the south shore past Ski Run into Emerald Bay and back; a dinner lap to a stop off Ski Run) for the cove\'s, South Lake\'s and the bay\'s starts; the north shore none', () => {
+test('the paddle-wheeler: Zephyr Cove\'s (alongside the cove\'s pier head; down the south shore past Ski Run into Emerald Bay and back; a dinner lap to a stop off Ski Run) for the cove\'s, South Lake\'s and the bay\'s starts; Tahoe City its own; the east shore none', () => {
   const rows = trafficOf(W, 'paddle'), centre = (id) => W.regions.find((r) => r.id === id).centre;
   assert.equal(paddleRowFor(rows, 'zephyr-cove').id, 'paddle-zephyr');
   assert.equal(paddleRowFor(rows, 'south-lake', centre('south-lake')).id, 'paddle-zephyr', 'South Lake sees her pass off Ski Run');
   assert.equal(paddleRowFor(rows, 'bay', centre('emerald-bay')).id, 'paddle-zephyr', 'the bay sees Zephyr Cove\'s boat on her bay run');
-  for (const k of ['tahoe-city', 'sand-harbor', 'incline-village']) assert.equal(paddleRowFor(rows, k, centre(k)), null, `${k}: none`);
+  assert.equal(paddleRowFor(rows, 'tahoe-city', centre('tahoe-city')).id, 'paddle-tc', 'Tahoe City: her own');
+  for (const k of ['sand-harbor', 'incline-village']) assert.equal(paddleRowFor(rows, k, centre(k)), null, `${k}: none`);
   const laps = paddleLaps(paddleRowFor(rows, 'zephyr-cove'));
   assert.deepEqual(Object.keys(laps).sort(), ['dinner', 'main']);
   for (const [k, r] of Object.entries(laps)) {

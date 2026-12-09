@@ -255,9 +255,10 @@ test('every traffic route on the chart: each leg (the jet ski\'s weave both side
       const a = R[i], c = R[(i + 1) % R.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), nx = -(c[1] - a[1]) / L, nz = (c[0] - a[0]) / L;
       for (let d = 0; d <= L; d += 20) for (const w of off) {
         const x = a[0] + (c[0] - a[0]) * d / L + nx * w, z = a[1] + (c[1] - a[1]) * d / L + nz * w;
-        // (a paddle-wheeler alongside her own pier head lies inside 80 m of the shore: the pier is about 100 m long)
-        const alongside = b.kind === 'paddle' && Math.hypot(x - R[0][0], z - R[0][1]) < 60;
-        assert.ok(C.depthAt(x, z) >= 4 && (alongside || C.shoreAt(x, z) >= 80), `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m deep, ${C.shoreAt(x, z).toFixed(0)} m off`);
+        // (a paddle-wheeler alongside her own pier head lies inside 80 m of the shore: the pier is about 100 m long, and her last 90 m in along its head; her pier's approach,
+        // 450 m, is checked on her region's own level, finer than the chart's lake grid: lake-life.test.mjs)
+        const alongside = b.kind === 'paddle' && Math.hypot(x - R[0][0], z - R[0][1]) < 90, approach = b.kind === 'paddle' && Math.hypot(x - R[0][0], z - R[0][1]) < 450;
+        assert.ok((approach || C.depthAt(x, z) >= 4) && (alongside || C.shoreAt(x, z) >= 80), `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m deep, ${C.shoreAt(x, z).toFixed(0)} m off`);
         for (const [cx, cz, kr] of discs) assert.ok(Math.hypot(x - cx, z - cz) >= kr, `${b.id} leg ${i}: inside the keep-out at (${cx}, ${cz})`);
         // a paddle-wheeler's run keeps 60 m off a start (she yields to the boat; Zephyr Cove's start is the postcard view of her at
         // her own dock: the owner, 2026-12-03, rules that keep a birthplace from looking real are out of date); the rest 250 m

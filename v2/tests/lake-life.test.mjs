@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { lifeOf, lifeAt, nextDep, outAt, castProblems, hoursOf, LIFE } from '../sim/lakeLife.js';
+import { lifeOf, lifeAt, nextDep, outAt, castProblems, hoursOf, clockText, LIFE } from '../sim/lakeLife.js';
 import { castOf, trafficOf, birthplaceRows } from '../sim/regions.js';
 import { createPaddleWheeler, paddleLaps, paddleLapS, paddleRoute, paddleRunFor, pierDistance, PADDLE_RUN } from '../sim/paddleWheeler.js';
 import { createTourBoat, routeLoop, tourTimetable, tourPhase, tourLapS, tourDay, placeAt, birthPhase, TOUR, TOUR_ROUTE, TOUR_HOME } from '../sim/tourBoat.js';
@@ -16,6 +16,7 @@ import { createPowerTraffic, POWER, loopOfRow } from '../living/powerTraffic.js'
 import { channelAt } from '../terrain/channel.js';
 import { decodePlanGrid, planChart } from '../ui/planChart.js';
 import { chartInputs } from '../cruise/chartRows.js';
+import { regionDepths } from '../../tools/birthplace-check.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const W = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8'));
@@ -25,6 +26,7 @@ const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSy
 const CAST = castOf(W), TRAFFIC = trafficOf(W), row = (id) => TRAFFIC.find((t) => t.id === id);
 const lapSOf = (c) => (c.id === 'glass' ? () => tourLapS() : row(c.id)?.kind === 'paddle' ? paddleLapS(row(c.id)) : () => 0);
 const life = (id) => { const c = CAST.find((x) => x.id === id); return lifeOf(c, { lapS: lapSOf(c) }); };
+const PIER_FLOOR_M = 2.9;   // m of water on a paddle-wheeler's pier approach (the level's), her 1.5 m draft and 1.4 m under her
 const NO_WAKE = Object.freeze({ shoreM: 183, mph5Kn: 5 * 0.868976 });   // 600 ft; 5 mph in knots
 const BAY = Object.freeze({ centre: W.regions.find((r) => r.id === 'emerald-bay').centre, r: W.regions.find((r) => r.id === 'emerald-bay').radiusM });
 const inBay = (x, z) => Math.hypot(x - BAY.centre[0], z - BAY.centre[1]) < BAY.r;
@@ -86,16 +88,19 @@ test('the no-wake water: every leg of every timetabled craft within 600 ft (183 
   assert.ok(n > 1000, `${n} samples`);
 });
 
-test('the paddle-wheeler\'s laps: each leg in 4 m of water and 80 m off the shore (the bay\'s channel: on its 4 m floor; alongside her own pier head), 60 m off every start; her pier stop first', () => {
-  const C = chart(), starts = birthplaceRows(W);
+test('the paddle-wheeler\'s laps: each leg in 4 m of water and 80 m off the shore (the bay\'s channel: on its 4 m floor; alongside her own pier head), 60 m off every start; her pier stop first; her pier\'s approach on her region\'s own level', async () => {
+  const C = chart(), starts = birthplaceRows(W), levels = await regionDepths();
   for (const t of TRAFFIC.filter((r) => r.kind === 'paddle')) for (const [k, lap] of Object.entries(paddleLaps(t))) {
     assert.equal(lap[0].stop, 'pier', `${t.id}:${k} starts at her pier`);
     for (let i = 0; i < lap.length; i++) {
       const a = lap[i].at, b = lap[(i + 1) % lap.length].at, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       for (let d = 0; d <= L; d += 20) {
         const x = a[0] + (b[0] - a[0]) * d / L, z = a[1] + (b[1] - a[1]) * d / L;
-        const alongside = Math.hypot(x - lap[0].at[0], z - lap[0].at[1]) < 60;   // alongside her own pier head (the pier is about 100 m long)
-        assert.ok(C.depthAt(x, z) >= 4 && (alongside || C.shoreAt(x, z) >= 80), `${t.id}:${k} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m, ${C.shoreAt(x, z).toFixed(0)} m off`);
+        const alongside = Math.hypot(x - lap[0].at[0], z - lap[0].at[1]) < 90;   // alongside her own pier head, her last 90 m in along it (the pier is about 100 m long)
+        // the depth her page has: her region's own level inside its box (the chart's lake grid is coarser there: Tahoe City's sand shelf
+        // reads 1.4 m on it, 3.0-3.5 m on the level), the baked grid outside; on her pier's approach (300 m) PIER_FLOOR_M or more (the chart's grid: busy-lake.test.mjs leaves 450 m of it to this check)
+        const near = Math.hypot(x - lap[0].at[0], z - lap[0].at[1]) < 300, depth = levels[t.region].depthAt(x, z);
+        assert.ok(depth >= (near ? PIER_FLOOR_M : 4) && (alongside || C.shoreAt(x, z) >= 80), `${t.id}:${k} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${depth.toFixed(1)} m, ${C.shoreAt(x, z).toFixed(0)} m off`);
         for (const s of starts) assert.ok(Math.hypot(x - s.x, z - s.z) >= 60, `${t.id}:${k} leg ${i} by the ${s.id} start`);
       }
     }
@@ -104,7 +109,7 @@ test('the paddle-wheeler\'s laps: each leg in 4 m of water and 80 m off the shor
 
 test('the night berths: at 23:00 the paddle-wheeler lies alongside her pier and Velia Travel at her Keys berth, no running lights, her lights off, her kayaks tied (none cast off); she leaves at her first departure', () => {
   const out = new Float32Array(256);
-  for (const id of ['paddle-zephyr']) {
+  for (const id of ['paddle-zephyr', 'paddle-tc']) {
     const t = row(id), S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: life(id), hour: 23, seed: 2, K: paddleRunFor(t), depthAt: () => 20 });
     assert.ok(S.boat.home && S.boat.mode === 'stop', `${id}: at home`);
     assert.ok(Math.hypot(S.boat.x - t.route[0].at[0], S.boat.z - t.route[0].at[1]) < 1, `${id}: at her pier`);
@@ -172,25 +177,87 @@ test('the first birth moves her only within the run she is on: Velia Travel on h
   assert.equal(tourDay(G, 18.6).lap, null, 'boarding: no shift');
 });
 
-test('the big boats keep apart in Emerald Bay\'s channel: on their timetables Velia Travel and the Zephyr Cove paddle-wheeler are never within 10 minutes of each other in it', () => {
-  const zt = row('paddle-zephyr'), K = paddleRunFor(zt), Z = life('paddle-zephyr'), G = life('glass');
-  const loops = Object.fromEntries(Object.entries(paddleLaps(zt)).map(([k, r]) => [k, routeLoop(r)])), gloop = routeLoop();
+test('the big boats keep apart in Emerald Bay\'s channel: on their timetables Velia Travel and the two paddle-wheelers (Zephyr Cove\'s, Tahoe City\'s) are never within 10 minutes of each other in it', () => {
   const where = (L, h, loopOf, KK) => { const st = lifeAt(L, h); if (st.state !== 'run') return null; const loop = loopOf(st.lap), tt = tourTimetable(loop, KK); return placeAt(tourPhase(0, 1, loop, KK, tt.rows[0].stopS + st.tIn), loop); };
-  const inCh = (p) => p && channelAt(p.x, p.z).d < 80;
-  const zIn = [], gIn = [];
-  for (let h = 6; h < 23; h += 30 / 3600) { if (inCh(where(Z, h, (k) => loops[k], K))) zIn.push(h); if (inCh(where(G, h, () => gloop, TOUR))) gIn.push(h); }
-  assert.ok(zIn.length > 0 && gIn.length > 0, 'both use the channel');
-  let gap = Infinity; for (const a of zIn) for (const b of gIn) gap = Math.min(gap, Math.abs(a - b) * 60);
-  assert.ok(gap >= 10, `${gap.toFixed(1)} min apart at the closest`);
+  const inCh = (p) => p && channelAt(p.x, p.z).d < 80, gloop = routeLoop();
+  const boats = [['glass', life('glass'), () => gloop, TOUR]];
+  for (const id of ['paddle-zephyr', 'paddle-tc']) { const t = row(id), loops = Object.fromEntries(Object.entries(paddleLaps(t)).map(([k, r]) => [k, routeLoop(r)])); boats.push([id, life(id), (k) => loops[k], paddleRunFor(t)]); }
+  const inIt = boats.map(([id, L, loopOf, K]) => { const a = []; for (let h = 6; h < 23; h += 30 / 3600) if (inCh(where(L, h, loopOf, K))) a.push(h); assert.ok(a.length > 0, `${id} uses the channel`); return a; });
+  for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
+    let gap = Infinity; for (const a of inIt[i]) for (const b of inIt[j]) gap = Math.min(gap, Math.abs(a - b) * 60);
+    assert.ok(gap >= 10, `${boats[i][0]} and ${boats[j][0]}: ${gap.toFixed(1)} min apart at the closest`);
+  }
 });
 
-test('cost ~0 where nobody is: a craft at home is not stepped; the far starts make no paddle-wheeler and no glass boat (their plug-ins\' rows)', async () => {
+// ---- the north shore's paddle-wheeler (Tahoe City) ----
+// her home: the real boat's pier, the Lighthouse Shopping Center's (California State Lands Commission, 2006: the real boat has run
+// from it since 1994), in the piers file from OpenStreetMap; the head runs 043/223 degrees, its lake face to the south-east
+const TC_HEAD = Object.freeze([[-2957.693, -24292.317], [-2980.473, -24268.042]]);
+const headingDeg = (h) => ((h * 180 / Math.PI) % 360 + 360) % 360;
+test('the north-shore paddle-wheeler: her home alongside the Lighthouse pier\'s lake face, bow along it; four runs a day (Emerald Bay at ten, the west shore\'s estates, the north shore, the Fourth\'s fireworks run); home from Emerald Bay about 13:30, warped alongside', async () => {
+  const t = row('paddle-tc'), L = life('paddle-tc'), berth = t.route[0].at;
+  assert.equal(t.region, 'tahoe-city'); assert.equal(CAST.find((c) => c.id === 'paddle-tc').home.kind, 'pier');
+  // the berth: on the head's lake side, 6-9 m off its line (her half beam, the fenders, half the deck), within its length
+  const [a, b] = TC_HEAD, ux = (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), uz = (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const along = (berth[0] - a[0]) * ux + (berth[1] - a[1]) * uz, off = (berth[0] - a[0]) * uz - (berth[1] - a[1]) * ux;
+  assert.ok(off >= 6 && off <= 9, `${off.toFixed(1)} m off the head's line, lake side`);
+  assert.ok(along > 0 && along < Math.hypot(b[0] - a[0], b[1] - a[1]), `${along.toFixed(1)} m along the head`);
+  assert.ok(pierDistance(PIERS, berth[0], berth[1]) < 10, 'the head is in the piers file');
+  const faceDeg = headingDeg(Math.atan2(ux, -uz)), par = (h) => Math.min(Math.abs(((h - faceDeg + 540) % 360) - 180), Math.abs(((h - faceDeg + 360) % 360) - 180));
+  assert.deepEqual(L.runs.map((r) => [clockText(r.dep), r.lap]), [['10:00', 'main'], ['14:00', 'estates'], ['16:30', 'north'], ['19:00', 'fireworks']]);
+  assert.ok(Math.abs(L.runs[0].end - 13.5) < 0.25, `home from Emerald Bay at ${clockText(L.runs[0].end)}`);
+  // at her pier (born at home): alongside, bow along the face
+  const H = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 9, seed: 1, K: paddleRunFor(t), depthAt: () => 20 });
+  assert.ok(H.boat.home && par(headingDeg(H.boat.heading)) < 3, `at home ${headingDeg(H.boat.heading).toFixed(0)} degrees, the face ${faceDeg.toFixed(0)}`);
+  // home from Emerald Bay on her own run (the level's depth under her): she comes alongside by 13:40 and her lines warp her onto the berth
+  const lv = (await regionDepths())['tahoe-city'];
+  const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 13, seed: 1, K: paddleRunFor(t), depthAt: lv.depthAt, piers: PIERS });
+  let h = 13, minDepth = Infinity;
+  for (let i = 0; i < 2400 && !S.boat.home; i++) { h += 1 / 3600; S.post(1, null, { hour: h }); minDepth = Math.min(minDepth, lv.depthAt(S.boat.x, S.boat.z)); }
+  assert.ok(S.boat.home && h < 13 + 40 / 60, `home at ${clockText(h)}`);
+  for (let i = 0; i < 120; i++) { h += 1 / 3600; S.post(1, null, { hour: h }); }
+  assert.ok(Math.hypot(S.boat.x - berth[0], S.boat.z - berth[1]) < 0.5 && par(headingDeg(S.boat.heading)) < 1, `alongside: ${Math.hypot(S.boat.x - berth[0], S.boat.z - berth[1]).toFixed(1)} m, ${headingDeg(S.boat.heading).toFixed(0)} degrees`);
+  assert.ok(minDepth >= PIER_FLOOR_M, `${minDepth.toFixed(2)} m under her on the way in`);
+  assert.ok(Math.abs(S.boat.due - 14) < 1e-9, 'till her 14:00');
+});
+
+test('the north-shore paddle-wheeler at the default start (Off Tahoe City, 18:45): boarding at her pier in clear sight, 400-900 m off and within 35 degrees of the start\'s view line, open water between; away at 19:00', async () => {
+  const t = row('paddle-tc'), L = life('paddle-tc'), TC = birthplaceRows(W).find((b) => b.id === 'tahoe-city');
+  const lv = (await regionDepths())['tahoe-city'];
+  assert.equal(lifeAt(L, 18.75).state, 'boarding');
+  const look = headingDeg(Math.atan2(TC.look[0] - TC.x, -(TC.look[1] - TC.z)));
+  for (const seed of [1, 2, 3]) {
+    const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 18.75, seed, K: paddleRunFor(t), depthAt: lv.depthAt, birth: { x: TC.x, z: TC.z, headingDeg: 355, look: TC.look } });
+    const b = S.boat, d = Math.hypot(b.x - TC.x, b.z - TC.z), off = ((headingDeg(Math.atan2(b.x - TC.x, -(b.z - TC.z))) - look + 540) % 360) - 180;
+    assert.ok(b.home && b.mode === 'stop', `seed ${seed}: at her pier`);
+    assert.ok(d >= 400 && d <= 900, `seed ${seed}: ${d.toFixed(0)} m off`);
+    assert.ok(Math.abs(off) <= 35, `seed ${seed}: ${off.toFixed(0)} degrees off the view line`);
+    for (let k = 1; k < 40; k++) assert.ok(lv.depthAt(TC.x + (b.x - TC.x) * k / 40, TC.z + (b.z - TC.z) * k / 40) > 1, `seed ${seed}: shore between`);
+    let h = 18.75; for (let i = 0; i < 1500; i++) { h += 1 / 3600; S.post(1, null, { hour: h }); }
+    assert.ok(!S.boat.home && S.lap === 'fireworks' && S.boat.v > 1, `seed ${seed}: away on the evening run at ${clockText(h)}`);
+  }
+});
+
+test('the north-shore paddle-wheeler\'s Fourth: she watches Tahoe City\'s 21:30 fireworks stopped off the town, 600 m or more from the barge, and is home by 22:15', async () => {
+  const { northSites } = await import('../sim/fireworksSite.js');
+  const barge = northSites({ fwnorth: '1' }).find((s) => s.id === 'tahoe-city').barges[0], t = row('paddle-tc'), L = life('paddle-tc');
+  const S = createPaddleWheeler({ route: paddleRoute(t), laps: paddleLaps(t), life: L, hour: 21.3, seed: 1, K: paddleRunFor(t), depthAt: () => 20 });
+  let h = 21.3;
+  for (let i = 0; i < 3600; i++) {
+    h += 1 / 3600; S.post(1, null, { hour: h });
+    if (h >= 21.5 && h <= 21.85) { assert.equal(S.boat.mode, 'stop', `${clockText(h)}: stopped for the show`); assert.ok(Math.hypot(S.boat.x - barge.x, S.boat.z - barge.z) >= 600, `${clockText(h)}: ${Math.hypot(S.boat.x - barge.x, S.boat.z - barge.z).toFixed(0)} m from the barge`); }
+  }
+  assert.ok(L.runs[3].end <= 22.25 && S.boat.home, `home by ${clockText(L.runs[3].end)}`);
+});
+
+test('cost ~0 where nobody is: a craft at home is not stepped; the far starts make no paddle-wheeler (Sand Harbor, Incline) and no glass boat (their plug-ins\' rows)', async () => {
   const { LAKE_PLUGINS } = await import('../living/lakePlugins.js');
   const pad = LAKE_PLUGINS.find((p) => p.id === 'paddle'), tour = LAKE_PLUGINS.find((p) => p.id === 'tour');
   const ctx = (levelKey) => ({ boatOn: true, levelKey, flags: {}, feature: () => ({ tier: 'full' }) });
-  for (const k of ['tahoe-city', 'sand-harbor', 'incline-village']) { assert.equal(pad.on(ctx(k)), false, `${k}: no paddle-wheeler`); assert.equal(tour.on(ctx(k)), false, `${k}: no glass boat`); }
+  for (const k of ['sand-harbor', 'incline-village']) assert.equal(pad.on(ctx(k)), false, `${k}: no paddle-wheeler`);
+  for (const k of ['tahoe-city', 'sand-harbor', 'incline-village']) assert.equal(tour.on(ctx(k)), false, `${k}: no glass boat`);
   for (const k of ['bay', 'south-lake']) assert.equal(tour.on(ctx(k)), true, `${k}: the glass boat`);
-  for (const k of ['bay', 'south-lake', 'zephyr-cove']) assert.equal(pad.on(ctx(k)), true, `${k}: a paddle-wheeler`);
+  for (const k of ['bay', 'south-lake', 'zephyr-cove', 'tahoe-city']) assert.equal(pad.on(ctx(k)), true, `${k}: a paddle-wheeler`);
   // the power craft at home: not live, not stepped (their tick stays near nothing)
   const rows = TRAFFIC.filter((t) => t.region === 'south-lake' && t.kind !== 'paddle'), T = createPowerTraffic({ rows, cast: CAST, hour: 23, depthAt: () => 20 });
   const before = T.boats.map((b) => [b.x, b.z]);

@@ -11,7 +11,7 @@ import { firstBirth, startCentre } from './shared.js';
 // start she comes near meets her within a minute when her run passes it; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js
 // paddleWheeler: full on a desktop or a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
 // her row: the start's region's own paddle row (her home pier there), else the row whose laps come within her draw distance of the
-// start's region (Emerald Bay: Zephyr Cove's boat on her bay run), else none (Tahoe City and the north: nothing made)
+// start's region (Emerald Bay: Zephyr Cove's boat on her bay run), else none (Sand Harbor, Incline: nothing made); Tahoe City: its own
 const paddleRow = (c = null) => paddleRowFor(trafficOf(CURRENT_WATERS, 'paddle'), c?.levelKey, startCentre(c));
 const castRow = (row) => castOf(CURRENT_WATERS).find((r) => r.id === row?.id) ?? null;
 export const PADDLE = {

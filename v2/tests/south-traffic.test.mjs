@@ -56,7 +56,7 @@ const hullGap = (a, aL, aB, b, bL = 8.5, bB = 3) => {
 
 // ---- the paddle-wheeler ----
 test('her run: one paddle-wheeler on the south of the lake (Zephyr Cove\'s); her run to Emerald Bay passes about 1 km off Ski Run out and back, twice a day (4 passes); 8 kn in open water, 4 kn on the slow legs; unnamed', () => {
-  assert.equal(trafficOf(WATERS, 'paddle').length, 1, 'Ski Run\'s own paddle-wheeler is retired');
+  assert.deepEqual(trafficOf(WATERS, 'paddle').map((r) => r.region).filter((r) => r === 'south-lake' || r === 'zephyr-cove'), ['zephyr-cove'], 'Ski Run\'s own paddle-wheeler is retired: one on the south of the lake');
   assert.equal(PADDLE_ROW.region, 'zephyr-cove');
   const loop = routeLoop(ROUTE), marina = [12140, 215];   // Ski Run Marina's pier
   assert.ok(loop.length > 32000 && loop.length < 42000, `${loop.length.toFixed(0)} m`);
@@ -349,14 +349,15 @@ test('their engines: one voice on the nearest boat, faint at 300 m, silent past 
 // ---- the region's loading and the policies ----
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, gpu), doc: null }).configure({ headless, flags }).feature('powerBoats').tier;
-test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); a paddle-wheeler where one comes in sight (none on the north shore); the power tiers by device', () => {
+test('loaded on selection: the runabouts and the jet ski only for a South Lake start (none for a bay start); a paddle-wheeler where one comes in sight (Tahoe City\'s own on the north shore); the power tiers by device', () => {
   const row = LAKE_PLUGINS.find((p) => p.id === 'power'), pad = LAKE_PLUGINS.find((p) => p.id === 'paddle');
   const ctx = (levelKey, tiers = {}) => ({ boatOn: true, levelKey, flags: {}, feature: (n) => ({ tier: tiers[n] ?? 'full' }) });
   assert.equal(row.on(ctx('south-lake')), true);
   assert.equal(row.on(ctx('bay')), false, 'a bay start: none');
   assert.equal(row.on(ctx('south-lake', { powerBoats: 'off' })), false);
   assert.equal(pad.on(ctx('bay')), true, 'a paddle-wheeler on a bay start too (Zephyr Cove\'s, on her Emerald Bay run)');
-  assert.equal(pad.on(ctx('tahoe-city')), false, 'none on the north shore: no paddle row comes within her draw distance');
+  assert.equal(pad.on(ctx('tahoe-city')), true, 'the north shore: Tahoe City\'s own paddle-wheeler');
+  for (const k of ['sand-harbor', 'incline-village']) assert.equal(pad.on(ctx(k)), false, `${k}: none comes within her draw distance`);
   for (const [dev, g, want] of [['desktop', 0, 'full'], ['desktop', 2, 'lite'], ['ipadPro', 3, 'lite'], ['iphoneTurned', 1, 'phone'], ['androidSideways', 2, 'phone']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
   assert.equal(tierOf('iphoneTurned', 1, {}, true), 'full', 'a capture: full');
   assert.equal(tierOf('desktop', 0, { power: '0' }), 'off'); assert.equal(tierOf('desktop', 0, { power: 'phone' }), 'phone');
