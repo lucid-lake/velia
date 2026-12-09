@@ -44,7 +44,9 @@ export function jetAt(u) {
   // the plan: a full rounded nose, widest just aft of it, the stern drawn in (a tapered stern); w0: the old plan's share, which sets the
   // V's heights (render/smallCraft.js draws the colour line from the same w0)
   const w0 = u < 0.45 ? Math.sin((u / 0.45) * Math.PI / 2) ** 0.62 : 1 - 0.1 * ((u - 0.45) / 0.55) ** 2;
-  const hb = JET.B / 2 * (u < 0.42 ? Math.sin((u / 0.42) * Math.PI / 2) ** 0.55 : 1 - 0.15 * ((u - 0.42) / 0.58) ** 1.6);
+  // the stern's corners rounded in plan over its last tenth (a moulded ski's, never a square box), the transom 0.7 of the run's width
+  const tr = Math.max(0, (u - 0.9) / 0.1);
+  const hb = JET.B / 2 * (u < 0.42 ? Math.sin((u / 0.42) * Math.PI / 2) ** 0.55 : 1 - 0.15 * ((u - 0.42) / 0.58) ** 1.6) * (1 - 0.3 * (1 - Math.sqrt(1 - tr * tr)));
   // the sheer sweeping up to the nose, a touch of rise toward the stern deck
   const ys = 0.42 + (u < 0.38 ? 0.24 * (1 - u / 0.38) ** 2 : 0) + 0.035 * Math.min(1, Math.max(0, (u - 0.62) / 0.38)) ** 2;
   const yk = -0.18 + (u < 0.42 ? 0.55 * (1 - u / 0.42) ** 2 : 0.03 * (u - 0.42));   // a long raked forefoot (the stem out of the water)
@@ -65,6 +67,7 @@ function jetSki(B, near) {
     return [[P0, P1, P2, P3], [P3, P4, P5], [P5, P6, P7, P8]];
   };
   const us = []; for (let i = 0; i <= n; i++) us.push((i / n) ** 1.1);
+  if (near) { us.push(0.935, 0.955, 0.975, 0.99); us.sort((a, b) => a - b); }   // the rounded stern's turn
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const sheet = (rows) => {
     const R = rows.length, N = rows[0].length;
