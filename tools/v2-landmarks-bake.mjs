@@ -1,10 +1,12 @@
 // G1, G2 (the world audit, 2026-11-14): v1's landmarks and shore flags for v2, baked from v1's own code on v1's terrain.
-//   src/landmarks.js createLandmarks   the tea-house ruin on Fannette's summit, the stone house with the sod roof at the bay's
-//                                      head, the waterfall's ribbon and its plunge foam (v1's three.js geometry, run here in
-//                                      node, flattened to world-space triangles; the boulders are v2's own: render/rocks.js)
-//   src/shoreFlags.js flagSites        the five flagpoles (the stone house's lawn, two pier heads, the club's lawn, the harbour's
-//                                      pier) on v1's layouts (src/shoreline-layout.js with the towns' real piers, as
-//                                      src/core/world.js; src/harbour-layout.js), and v1's pole mesh
+//   src/landmarks.js createLandmarks   the tea-house ruin on Fannette's summit, the waterfall's ribbon and its plunge foam (v1's
+//                                      three.js geometry, run here in node, flattened to world-space triangles; the boulders are
+//                                      v2's own: render/rocks.js)
+//   tools/vikingsholm.mjs              Vikingsholm at the bay's head (its wings round a courtyard, two towers, sod roofs, the
+//                                      duplex) at v1's stone house's spot, in place of v1's single stone box
+//   src/shoreFlags.js flagSites        the flagpoles on land and at the harbour (the stone house's lawn, the club's lawn, the
+//                                      harbour's pier: src/harbour-layout.js), and v1's pole mesh. v1's two pier-head burgees
+//                                      (Vikingsholm's pier, the Boat Camp's) are left out: no photo shows a flag on either pier
 // Each part keeps v1's material as numbers v2's shader reads (render/landmarks.js): kind 0 plain (colour a), 1 v1's
 // stoneMaterial (dark b to base a by the stones' noise, the mortar's lines), 2 the sod (b to a by the ground's noise), 3 the
 // waterfall's streaming ribbon (uv), 4 the plunge foam; the roughness; double (v1's DoubleSide).
@@ -18,12 +20,10 @@ export const LANDMARKS_FILE = resolve(ROOT, 'v2/assets/towns/landmarks.json');
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const r4 = (v) => Math.round(v * 10000) / 10000 + 0;
 
-// v1's materials, by the meshes' order in createLandmarks (ruin: four walls, the window, the door, the gable; house: the
-// body, the roof, two gables, seven × two windows and lintels, the wing, the cap; waterfall: the ribbon, the foam)
-const STONE_RUIN = { kind: 1, a: 0x6f6c66, b: 0x45433f, rough: 0.92 }, STONE_HOUSE = { kind: 1, a: 0x7a766d, b: 0x4a4741, rough: 0.92 };
+// v1's materials, by the meshes' order in createLandmarks (ruin: four walls, the window, the door, the gable; waterfall: the
+// ribbon, the foam)
+const STONE_RUIN = { kind: 1, a: 0x6f6c66, b: 0x45433f, rough: 0.92 };
 const DARK = { kind: 0, a: 0x15140f, rough: 1 }, GABLE = { kind: 0, a: 0x6f6c66, rough: 0.92, double: true };
-const SOD = { kind: 2, a: 0x5a6436, b: 0x3d4a2a, rough: 1 }, TIMBER = { kind: 0, a: 0x3a2a1c, rough: 0.85 }, TIMBER2 = { ...TIMBER, double: true };
-const GLASS = { kind: 0, a: 0x1a1d20, rough: 0.3 };
 const FALL = { kind: 3, a: 0xf2f5f4, b: 0xb9c3c6, rough: 0.4, double: true }, FOAM = { kind: 4, a: 0xe6ecec, rough: 0.6, double: true };
 const POLE = { kind: 0, a: 0xd8d2c4, rough: 0.55 };
 
@@ -46,34 +46,27 @@ function flatten(THREE, mesh, mat) {
 export async function bakeLandmarks() {
   const THREE = await import('three/webgpu');
   const { makeTerrain } = await import('../src/sim/terrain.js');
-  const { makeGeo } = await import('../src/sim/geo.js');
-  const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { createLandmarks } = await import('../classic/src/landmarks.js');
   const { flagSites, SHORE_FLAGS } = await import('../classic/src/shoreFlags.js');
-  const { loadTownsData, buildTownsLayout } = await import('../classic/src/towns-layout.js');
-  const { layoutShoreline } = await import('../src/shoreline-layout.js');
   const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
   const terrain = makeTerrain({ seed: 1 });
   const lm = createLandmarks({ terrain, seed: 1 });
   lm.group.updateMatrixWorld(true);
   const byName = (n) => lm.group.children.find((c) => c.name === n);
-  const ruin = byName('ruin'), house = byName('stone-house'), fall = byName('waterfall');
+  const ruin = byName('ruin'), fall = byName('waterfall');
   const ruinMats = [STONE_RUIN, STONE_RUIN, STONE_RUIN, STONE_RUIN, DARK, DARK, GABLE];
-  const houseMats = [STONE_HOUSE, SOD, TIMBER2, TIMBER2, ...Array.from({ length: 14 }, () => [GLASS, TIMBER]).flat(), STONE_HOUSE, SOD];
   if (ruin.children.length !== ruinMats.length) throw new Error(`ruin: ${ruin.children.length} meshes`);
-  if (house.children.length !== houseMats.length) throw new Error(`house: ${house.children.length} meshes`);
+  const { vikingsholmParts } = await import('./vikingsholm.mjs');
   if (fall.children.length !== 2) throw new Error(`waterfall: ${fall.children.length} meshes`);
   const parts = [
     ...ruin.children.map((m, i) => ({ who: 'ruin', ...flatten(THREE, m, ruinMats[i]) })),
-    ...house.children.map((m, i) => ({ who: 'house', ...flatten(THREE, m, houseMats[i]) })),
+    ...vikingsholmParts(terrain),
     { who: 'waterfall', ...flatten(THREE, fall.children[0], FALL) },
     { who: 'waterfall', ...flatten(THREE, fall.children[1], FOAM) },
   ];
-  // the flags: v1's sites on v1's layouts, as src/core/world.js makes them (the shoreline with the towns' real piers)
-  const towns = buildTownsLayout(await loadTownsData(), { heightAt: terrain.heightAt, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
-  const shore = layoutShoreline(terrain, { seed: 1, realPiers: towns.osmPiers });
+  // the flags: v1's sites without the shoreline's piers (flagSites places a pier's burgee only from a shore layout)
   const harbour = harbourPlan();
-  const sites = flagSites({ terrain, harbour, shore }).map((s) => ({ name: s.name, x: r3(s.x), z: r3(s.z), y: r3(s.y), h: s.h, shape: s.shape, col: s.col, L: s.L, H: s.H }));
+  const sites = flagSites({ terrain, harbour }).map((s) => ({ name: s.name, x: r3(s.x), z: r3(s.z), y: r3(s.y), h: s.h, shape: s.shape, col: s.col, L: s.L, H: s.H }));
   // v1's pole: CylinderGeometry(0.035, 0.06, 1, 8, 1) from its foot, scaled (h / 6, h, h / 6) a site
   const pole = new THREE.CylinderGeometry(0.035, 0.06, 1, 8, 1); pole.translate(0, 0.5, 0);
   const poles = sites.map((s) => { const m = new THREE.Mesh(pole); m.position.set(s.x, s.y, s.z); m.scale.set(s.h / 6, s.h, s.h / 6); return { who: s.name, ...flatten(THREE, m, POLE) }; });

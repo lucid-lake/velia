@@ -29,7 +29,7 @@ import { mixAt } from '../../src/audio.js';
 const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
 const steady = (ms, fromDeg) => ({ sample: (x, z, t) => steadyWind(ms, fromDeg)(x, z, t) });
 
-test('G1: v1\'s ruin, stone house and waterfall, baked from src/landmarks.js on v1\'s terrain (the file is the bake\'s bytes)', async () => {
+test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain, Vikingsholm from tools/vikingsholm.mjs (the file is the bake\'s bytes)', async () => {
   const { bakeLandmarks } = await import('../../tools/v2-landmarks-bake.mjs');
   assert.equal(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'), await bakeLandmarks(), 'landmarks.json is tools/v2-landmarks-bake.mjs\'s output');
   const { LANDMARKS, heightAt, waterfall } = await import('./helpers/ground.mjs');
@@ -38,9 +38,19 @@ test('G1: v1\'s ruin, stone house and waterfall, baked from src/landmarks.js on 
   // the ruin on Fannette's summit (4.9 m square, rotated 0.35 rad: its walls within 4 m of the point), 4.6 m tall
   assert.ok(Math.hypot((R[0] + R[3]) / 2 - LANDMARKS.ruin.x, (R[2] + R[5]) / 2 - LANDMARKS.ruin.z) < 1, 'the ruin at the summit');
   assert.ok(Math.abs(R[4] - R[1] - 4.6) < 0.05 && R[1] < heightAt(LANDMARKS.ruin.x, LANDMARKS.ruin.z), `the gable 4.6 m over a floor sunk into the knob (${(R[4] - R[1]).toFixed(2)} m)`);
-  // the house at the bay's head: 30 × 11 m and its stair wing, the sod ridge 10.5 m up, the cap's peak 11.3 m
-  assert.ok(Math.hypot((H[0] + H[3]) / 2 - LANDMARKS.house.x, (H[2] + H[5]) / 2 - LANDMARKS.house.z) < 6, 'the house at its spot');
-  assert.ok(Math.abs(H[4] - H[1] - 11.3) < 0.1, `the house 11.3 m from its foot to the wing's cap (${(H[4] - H[1]).toFixed(2)})`);
+  // Vikingsholm at the bay's head (v1's stone house's spot): its wings round a courtyard and the duplex beside it span tens of
+  // metres, its tall tower's ridge some 15 m over the ground; sod on its roofs, granite below, timber above, no stray part
+  const HP = J.parts.filter((p) => p.who === 'house');
+  assert.ok(Math.hypot((H[0] + H[3]) / 2 - LANDMARKS.house.x, (H[2] + H[5]) / 2 - LANDMARKS.house.z) < 40, 'Vikingsholm at its spot');
+  assert.ok(Math.max(H[3] - H[0], H[5] - H[2]) > 45 && Math.max(H[3] - H[0], H[5] - H[2]) < 90, `its spread ${(H[3] - H[0]).toFixed(0)} × ${(H[5] - H[2]).toFixed(0)} m`);
+  const tall = H[4] - heightAt(LANDMARKS.house.x, LANDMARKS.house.z);
+  assert.ok(tall > 13 && tall < 20, `its tower's ridge ${tall.toFixed(1)} m over the ground`);
+  assert.deepEqual([...new Set(HP.map((p) => p.kind))].sort(), [0, 1, 2], 'plain timber and trim, the granite, the sod');
+  for (const p of HP) for (let i = 0; i < p.idx.length; i += 3) {   // every face wound to its normal (the shader turns a back face's normal round)
+    const v = (k) => p.pos.slice(3 * p.idx[i + k], 3 * p.idx[i + k] + 3), a = v(0), b = v(1), c = v(2), n = p.nrm.slice(3 * p.idx[i], 3 * p.idx[i] + 3);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], g = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    if (Math.hypot(...g) > 1e-6) assert.ok(g[0] * n[0] + g[1] * n[1] + g[2] * n[2] > 0, 'a face wound against its normal');
+  }
   // the waterfall on the creek's lower fall (terrain.waterfall()), its ribbon's uv along it, the foam at its foot
   const w = waterfall(), fall = J.parts.find((p) => p.kind === 3), foam = J.parts.find((p) => p.kind === 4);
   assert.equal(fall.pos.length / 3, 50, 'v1\'s 24 segments'); assert.ok(fall.uv.length === 100 && foam.pos.length / 3 === 22);
@@ -48,16 +58,16 @@ test('G1: v1\'s ruin, stone house and waterfall, baked from src/landmarks.js on 
   assert.ok(Math.abs(W[4] - W[1] - J.stats.waterfallDropM) < 3, `the ribbon drops ${(W[4] - W[1]).toFixed(1)} m (v1's fall ${J.stats.waterfallDropM} m)`);
   // v1's materials: the two stones, the sod, the timber, the glass, the waterfall's streaks, the foam
   const kinds = new Set(J.parts.map((p) => `${p.kind}:${p.a.toString(16)}`));
-  for (const k of ['1:6f6c66', '1:7a766d', '2:5a6436', '0:3a2a1c', '0:1a1d20', '3:f2f5f4', '4:e6ecec']) assert.ok(kinds.has(k), `material ${k}`);
+  for (const k of ['1:6f6c66', '3:f2f5f4', '4:e6ecec']) assert.ok(kinds.has(k), `material ${k}`);
 });
 
-test('G2: the three flags at v1\'s sites (the lawn, two pier heads) with v1\'s poles; v1\'s invented harbour\'s two (its club, its pier) are gone with it', () => {
+test('G2: the lawn\'s flag at v1\'s site with v1\'s pole; no burgee on a pier (no photo shows one) and none at v1\'s invented harbour', () => {
   const S = J.flags.sites;
-  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'stone-house-pier', 'camp-pier']);
-  // the audit's v1 probe: poles at (−534, 186), (−510, 104), (369, −595)
-  const probe = [[-534, 186], [-510, 104], [369, -595]];
+  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn']);
+  // the audit's v1 probe: the lawn's pole at (−534, 186)
+  const probe = [[-534, 186]];
   S.forEach((s, i) => assert.ok(Math.hypot(s.x - probe[i][0], s.z - probe[i][1]) < 1.5, `${s.name} at (${s.x}, ${s.z})`));
-  assert.equal(J.poles.length, 3);
+  assert.equal(J.poles.length, 1);
   for (const [i, p] of J.poles.entries()) { let top = -Infinity; for (let k = 1; k < p.pos.length; k += 3) top = Math.max(top, p.pos[k]); assert.ok(Math.abs(top - S[i].y - S[i].h) < 1e-3, `${S[i].name}'s pole ${S[i].h} m`); }
 });
 
@@ -84,8 +94,8 @@ test('G2: each flag flies from the local wind at 5 Hz: limp under 0.6 m/s, level
   for (let i = 0; i < sites.length; i++) assert.ok(F.flight(i).droop > 70 * Math.PI / 180, 'limp: hangs ≈ 82° below level');
   speed = 8; calls = 0;
   for (let k = 1; k <= 600; k++) F.update(k / 60);   // 10 s at 60 fps
-  // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (5, 4.3, 3.8 Hz: about 130 in 10 s)
-  assert.ok(calls >= 120 && calls <= 140, `≈ 5 samples a second a flag, staggered (${calls} in 10 s)`);
+  // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (the one flag: 5 Hz, about 50 in 10 s)
+  assert.ok(calls >= 45 && calls <= 55, `≈ 5 samples a second a flag (${calls} in 10 s)`);
   for (let i = 0; i < sites.length; i++) {
     const f = F.flight(i);
     assert.ok(f.droop < 5 * Math.PI / 180, `level in 8 m/s (${(f.droop * 180 / Math.PI).toFixed(1)}°)`);
