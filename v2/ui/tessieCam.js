@@ -461,6 +461,11 @@ export function createTessieCam({ K = TCAM } = {}) {
 // the eye's distance between two camera poses (the veil's rule)
 const camGap = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
 export const needsVeil = (from, to, { reduced = false, K = GLIDE } = {}) => reduced || camGap(from, to) > K.maxM;
+// a placed entry (her spot off the boat): the sim moves her spine there on its next step, so the boat's view holds until her spine is
+// within nearM of the spot, or waitS at most; then her camera starts behind her there (one started on the old spine would chase her
+// across the gap at its speed cap)
+export const PLACE = Object.freeze({ nearM: 40, waitS: 0.5 });
+export const placeHeld = (spot, spine, clock, K = PLACE) => clock < spot.until && Math.hypot(spine[0] - spot.x, spine[2] - spot.z) > K.nearM;
 
 // the glide: from a frozen pose into the live one over K.s, an eased arc rising toward K.rise m between them
 export function createGlide({ K = GLIDE } = {}) {

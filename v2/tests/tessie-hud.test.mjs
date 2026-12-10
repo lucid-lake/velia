@@ -2,7 +2,7 @@
 // the sonar's blips about her heading, a skill slot's ring.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HUD, hudLayout, sonarBlips, slotLook, capLine } from '../ui/tessieHud.js';
+import { HUD, hudLayout, slotBox, sonarBlips, slotLook, capLine } from '../ui/tessieHud.js';
 import { createSkills, SKILLS, SLOT_COUNT, skillOfCode, slotLabel } from '../sim/tessieSkills.js';
 import { dialSpotsPx } from '../ui/activityDials.js';
 
@@ -22,10 +22,20 @@ test('the layout on a tablet (1180 × 820): the dials stacked in the top-left sp
   assert.equal(L.sonar.spot, 'left'); assert.equal(L.depth.spot, 'right');
   assert.deepEqual([L.sonar.left, L.sonar.top, L.sonar.size], [16, 54, 160]); assert.equal(L.depth.left, 16); assert.ok(L.depth.top > L.sonar.top + L.sonar.size, 'the depth dial under the sonar');
   assert.equal(L.skills.slot, 72);
-  const mid = L.skills.left + L.skills.width / 2;
-  assert.ok(Math.abs(mid - 708) < 12, `centred in the free band (${mid})`);
-  assert.ok(L.skills.left > 1180 * 0.4 && L.skills.left + L.skills.width < 1180 - HUD.tablet.buttonsW, 'clear of the stick and the buttons');
+  const lead = HUD.xp.tablet.badge + HUD.xp.tablet.gap, mid = (L.skills.left - lead + L.skills.left + L.skills.width) / 2;
+  assert.ok(Math.abs(mid - 708) < 2, `the block (the level badge and the slots) centred in the free band (${mid})`);
+  assert.ok(L.xp.badge.left >= L.stick && L.skills.left + L.skills.width <= 1180 - HUD.tablet.buttonsW, 'clear of the stick and the buttons');
+  assert.equal(L.stick, Math.round(1180 * HUD.tablet.stickShare), 'the stick keeps its 40 %');
 });
+
+for (const [w, h] of [[1180, 820], [1133, 744], [1024, 768]]) {
+  test(`a tablet at ${w} × ${h}: the badge and every slot clear of the stick's zone and of the buttons`, () => {
+    const L = hudLayout({ w, h, tablet: true, barB: 58, slots: 5 }), right = slotBox(L.skills, 4);
+    assert.ok(L.xp.badge.left >= L.stick + HUD.gap, `the badge a gap past the stick's zone (${L.xp.badge.left} px, the zone ${L.stick} px)`);
+    assert.ok(right.left + right.size <= w - HUD.tablet.buttonsW, `the last slot short of the buttons (${right.left + right.size} px, the buttons from ${w - HUD.tablet.buttonsW} px)`);
+    assert.ok(L.stick >= w * 0.3, `the stick keeps 30 % of the width or more (${L.stick} px)`);
+  });
+}
 
 test('the sonar: boats about her heading (ahead up, right right), 160 m at the rim, the nearest 12, the target, the lock, the seen tick', () => {
   const her = { x: 0, z: 0, psi: Math.PI / 2 };   // heading east

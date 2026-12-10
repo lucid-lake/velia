@@ -18,10 +18,10 @@
 //                 waterAt and floorAt from the page); E rises and Q sinks (held; Shift + E at the surface breaches), the look's climb rate
 //                 (desktop; settings "Dive by looking" is on there), the tablet's ▲ Up and ▼ Down (72 px beside Bite; the look drag only
 //                 looks), the dial 0–20 m with a ▲/▼ while she climbs or sinks faster than 0.2 m/s, the outline aid gone while the eye is
-//                 under, the first dive's line once ("Hold Q to dive. E comes up."), the first time past 6 m "Look up to see the boats.",
+//                 under by day (kept at night and in a storm: light), the first dive's line once ("Hold Q to dive. E comes up."), the first time past 6 m "Look up to see the boats.",
 //                 the key line with UP E · DOWN Q; dragging up looks up, and the camera follows her
 //   const P = createTessiePlayer({ plugin, B, depthAt, busy, tour, kayaks, birthplaces, veil, project, focal, canvas, mode, race,
-//                                  knocked, reduced, services, touch, headless, waterAt, floorAt, underOn })
+//                                  knocked, reduced, light, services, touch, headless, waterAt, floorAt, underOn })
 //   P.step(dt) after her plug-in's step; c = P.camera(dt, c, orbit) last in placeCamera; P.threat() for the busy lake's escape;
 //   P.become(entry) / P.back(); P.active; P.stats()
 //   the RPG       (rpg: ?tessierpg=1; v2/sim/tessieBounty.js) each knockdown she makes is scored into her bounty by its kind, the depth and
@@ -62,8 +62,9 @@ import { PADDLE } from '../sim/paddleWheeler.js';
 import { createSwap } from '../sim/tessieSwap.js';
 import { isRace } from '../engine/modes.js';   // a race: the mode table's race rows
 import { createFlee } from '../sim/tessieFlee.js';
-import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
+import { createTessieCam, createGlide, needsVeil, PLACE, placeHeld } from '../ui/tessieCam.js';
 import { createCamHulls } from './tessieHulls.js';   // the hulls her camera keeps clear of
+import { darkWater, paintGhost } from '../ui/tessieGhost.js';   // the outline aid
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
 import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
@@ -164,10 +165,10 @@ const PLAYER_CSS = `#lk-tplay{position:fixed;inset:0;z-index:4;pointer-events:no
 #lk-tplay .tp-aim[data-pounce]::before{content:'';position:absolute;left:50%;top:-20px;width:44px;height:22px;margin-left:-22px;box-sizing:border-box;border:2.5px solid rgb(var(--lk-amber,240 172 64));border-bottom:0;border-radius:44px 44px 0 0}   /* Pounce: a leap lined up, a small arc over the corners */
 #lk-tplay .tp-ghost{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #lk-tplay .tp-ghost path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-#lk-tplay .tp-zone{position:absolute;left:0;top:70px;bottom:0;width:40%;pointer-events:auto;touch-action:none}
+#lk-tplay .tp-zone{position:absolute;left:0;top:70px;bottom:0;width:var(--tp-stick,40%);pointer-events:auto;touch-action:none}
 #lk-tplay .tp-stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:1.5px solid rgb(var(--lk-cream) / .55);background:rgb(var(--lk-brand-navy) / .25);pointer-events:none}
 #lk-tplay .tp-stick .knob{position:absolute;left:32px;top:32px;width:56px;height:56px;border-radius:50%;background:rgb(var(--lk-cream) / .85)}
-#lk-tplay .tp-look{position:absolute;left:40%;right:0;top:70px;bottom:0;pointer-events:auto;touch-action:none}
+#lk-tplay .tp-look{position:absolute;left:var(--tp-stick,40%);right:0;top:70px;bottom:0;pointer-events:auto;touch-action:none}
 #lk-tplay .tp-lunge{all:unset;box-sizing:border-box;position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;
   background:var(--lk-glass-dense,rgb(var(--lk-brand-navy) / .8));border:1.5px solid rgb(var(--lk-cream) / .6);color:var(--lk-ink,#f3ecdc);font:600 14px/1 var(--lk-ui,system-ui);letter-spacing:.12em;text-transform:uppercase}
 #lk-tplay .tp-lunge{right:28px;bottom:28px;width:104px;height:104px}
@@ -281,7 +282,7 @@ export function createClickBite({ on = () => true, bite = () => {}, now = () => 
 }
 
 export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () => null, tour = () => null, kayaks = () => null, sups = () => null, traffic = () => [], anchored = () => null, rivals = () => null, chatter = () => true, birthplaces = null, veil = null,
-  project = null, focal = () => 600, canvas = null, mode = () => 'sail', race = () => false, knocked = () => false, reduced = () => false,
+  project = null, focal = () => 600, canvas = null, mode = () => 'sail', race = () => false, knocked = () => false, reduced = () => false, light = () => ({}),
   services = () => null, touch = () => false, headless = false, storage = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })(),
   waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
@@ -289,7 +290,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   let trafficSeen = [];   // South Lake's traffic as her step last read it: the camera's hulls reuse it (one frame old), no second read
   const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, struck: (id) => H.grace(id, clock), busy, anchored, tour, traffic: () => trafficSeen,
     rivals, hull: HALCYON, glass: GLASS });
-  let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
+  let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, placing = null, veilT = null, lastPose = null, lastBoatPose = null;
   const boatPose = { pos: [0, 0, 0], target: [0, 0, 0], fov: 55 };   // lastBoatPose's storage
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
   const touchLook = [0, 0];   // the tablet's look drag this frame (rad)
@@ -1082,7 +1083,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const s = B.state, place = entry === 'swap' ? null : at ?? spotBy(s);
       const go = () => {
         W.become(entry);
-        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift, { up: true }); }   // at the surface: the view starts on her there (never under her, rising)
+        if (place) { sim.ambush(place.x, place.z, place.heading, PLAY.drift, { up: true }); placing = { x: place.x, z: place.z, until: clock + PLACE.waitS }; }   // at the surface: the view starts on her there (never under her, rising)
         C.begin(place);
         // the skipper takes the Halcyon and sails away from her (unless an autopilot already has her: Cruise, AUTO)
         if (!B.driven) { flee ??= createFlee({ B, depthAt, her: () => { const n = nose(); return n ? { x: n.x, z: n.z } : null; }, lure: () => (halcyonLure && clock >= halcyonLure.from ? halcyonLure : null) }); B.drive(flee.drive); fleeOn = true; }
@@ -1101,7 +1102,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       return { ok: true, entry };
     },
     back({ cut = false } = {}) {
-      pendingEntry = null; pendingChart = false;   // an entry still waiting (her model loading, the chart's card) is dropped, played or not
+      pendingEntry = null; pendingChart = false; placing = null;   // an entry still waiting (her model loading, the chart's card) is dropped, played or not
       if (W.as !== 'tessie') return false;
       W.back(); C.end(); focus.cancel('back');
       if (fleeOn) { if (B.drivenBy?.(flee.drive)) B.drive(null); fleeOn = false; }   // only if her flee still owns the hook (Cruise's autopilot survives)
@@ -1231,6 +1232,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       if (c) { const b = boatPose; b.pos[0] = c.pos[0]; b.pos[1] = c.pos[1]; b.pos[2] = c.pos[2]; b.target[0] = c.target[0]; b.target[1] = c.target[1]; b.target[2] = c.target[2]; b.fov = c.fov; lastBoatPose = b; }
       if (W.as !== 'tessie') return glide.active && c ? (lastPose = glide.apply(dt, c)) : c;
       const n = nose(); if (!n) return c;
+      if (placing) { if (placeHeld(placing, sim.state.spine, clock)) return c; placing = null; cam.reset(); }   // placed off the boat (tessieCam.js PLACE)
       // the look: the mouse's drag (the page's orbit) or the tablet's look drag; it follows in behind her while she swims and nobody drags
       const lo = pinned ? [pinned.yaw != null ? Math.atan2(Math.sin(cam.yaw - (n.psi + pinned.yaw)), Math.cos(cam.yaw - (n.psi + pinned.yaw))) : 0, 0] : [(orbit?.[0] ?? 0) + touchLook[0], (orbit?.[1] ?? 0) + touchLook[1]]; touchLook[0] = 0; touchLook[1] = 0;   // a pose's yaw: the camera held that far round her
       if (pinned?.look != null) cam.setLook(pinned.look);   // the pose's look, held (no assist)
@@ -1269,7 +1271,9 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (!hud || k === layoutKey) return;
     layoutKey = k;
     const bar = parseFloat(globalThis.getComputedStyle?.(doc.documentElement)?.getPropertyValue('--lk-bar-b')) || 58;
-    hud.place(hudLayout({ w, h, tablet: tab, barB: bar, slots: bounty ? RPG_SLOT_COUNT : HUD.slots }), q('.tp-dial'));   // the RPG: five slots
+    const L = hudLayout({ w, h, tablet: tab, barB: bar, slots: bounty ? RPG_SLOT_COUNT : HUD.slots });   // the RPG: five slots
+    hud.place(L, q('.tp-dial'));
+    if (L.tablet) el.style.setProperty('--tp-stick', `${L.stick}px`);   // the stick's zone (and the look's from its edge) ends short of the slots' block
   }
   // phase 3: the world's marks, projected onto the water each frame (pooled elements; no allocation but the projection's own)
   const pA = [0, 0, 0], pB = [0, 0, 0], RING_FLAT = 0.3, LURE_SEGS = 40;
@@ -1435,13 +1439,9 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     q('.tp-dn')?.toggleAttribute('data-dim', st.lim <= 0 || st.nose >= st.lim - 0.3);
     // the speed chevrons in the dial's foot: one lit swimming, two past 6.5 m/s (under the water), three past 15 m/s, amber on the dash
     q('.tp-lunge')?.toggleAttribute('data-rest', st.rest > 0 || !!st.lunge || (!!st.bite && st.phase !== 'recover'));
-    // the outline aid: while the water hides her (a dive), a faint cream line of her own body, 25 % (no other mark)
-    const gh = q('.tp-ghost');
-    if (project && st.nose > 2.5 && !(underOn && (lastUnder?.medium === 'water' || lastUnder?.crossing))) {   // phase 2a: gone while the eye is under (she is in plain view)
-      const sp = sim.state.spine, N = sp.length / 8; let d = '', wsum = 0, nw = 0;
-      for (let i = 0; i < N; i += 3) { const p = project(sp[i * 8], sp[i * 8 + 1], sp[i * 8 + 2]); if (!p) continue; d += `${d ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`; if (i > 6 && i < N - 12) { wsum += 1.4 * focal() / p[2]; nw++; } }
-      gh.toggleAttribute('hidden', !d); if (d) { const w = Math.max(4, Math.min(60, wsum / Math.max(1, nw))), o = gh.querySelector('.o'), i = gh.querySelector('.i'); o.setAttribute('d', d); i.setAttribute('d', d); o.setAttribute('stroke-width', w.toFixed(1)); i.setAttribute('stroke-width', Math.max(1, w - 3).toFixed(1)); }   // her outline only: a 1.5 px cream edge
-    } else gh.toggleAttribute('hidden', true);
+    // the outline aid (tessieGhost.js): while the water hides her (a dive); with the eye under her, only in dark water (by day she is in plain view)
+    const eyeUnder = underOn && (lastUnder?.medium === 'water' || lastUnder?.crossing);
+    paintGhost(q('.tp-ghost'), project && st.nose > 2.5 && (!eyeUnder || darkWater(light())) ? sim.state.spine : null, project, focal);
     // the corners: four quiet cream corners round the boat ahead, amber inside the lunge's reach, its distance
     const aim = q('.tp-aim');
     lastAim = tg ? { id: tg.id, d: +tg.d.toFixed(1), reach: !!tg.locked, locked: !!tg.locked, ...(tg.pounce ? { pounce: true } : {}) } : null;

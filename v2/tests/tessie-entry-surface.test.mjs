@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTessiePlayer } from '../living/tessiePlayer.js';
 import { createTessie } from '../sim/tessie.js';
+import { placeHeld, PLACE } from '../ui/tessieCam.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 
@@ -61,9 +62,28 @@ test('T where she is not shown (placed off the boat as the menu places her): the
   } finally { done(); }
 });
 
+test('placed while she was up somewhere else: the view starts behind her at the new spot, never a chase across the gap', () => {
+  try {
+    const { P, sim, B } = page();
+    sim.ambush(B.state.x + 600, B.state.z + 500, 0, 1);   // a sighting of her own, far from the boat, her spine there
+    for (let i = 0; i < 30; i++) sim.step(1 / 30, { playing: true, boat: { x: B.state.x, z: B.state.z, heading: 0, speed: 0 } });
+    assert.equal(P.become('menu').ok, true);
+    const f = frames(P, sim, B, 30);
+    assert.ok(f.slice(1).every((s) => s.eyeD < 25), `the eye behind her from the first frame after her step (max ${Math.max(...f.slice(1).map((s) => s.eyeD)).toFixed(1)} m)`);
+  } finally { done(); }
+});
+
 test('a sighting\'s own ambush (her chase) still rises from 4.5 m down', () => {
   const sim = createTessie({ seed: 1, depthAt: () => 40 });
   sim.ambush(0, 0, 0, 1);
   sim.step(1 / 30, { playing: true, boat: { x: 300, z: 0, heading: 0, speed: 0 } });
   assert.ok(sim.state.spine[1] < -4, `her nose deep at the start (${sim.state.spine[1].toFixed(2)} m)`);
+});
+
+test('the placed entry\'s hold: the boat\'s view held while her spine is far from the spot and the wait runs, let go when either ends', () => {
+  const spot = { x: 100, z: 0, until: 1 + PLACE.waitS };
+  assert.equal(placeHeld(spot, [0, 0, 0], 1), true, 'her spine 100 m off, the wait just begun');
+  assert.equal(placeHeld(spot, [100 - PLACE.nearM + 1, 0, 0], 1), false, 'her spine just inside the near distance');
+  assert.equal(placeHeld(spot, [100 - PLACE.nearM - 1, 0, 0], 1), true, 'her spine just outside it');
+  assert.equal(placeHeld(spot, [0, 0, 0], 1 + PLACE.waitS), false, 'the wait over: let go wherever she is');
 });
