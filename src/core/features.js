@@ -183,6 +183,12 @@ export const POLICIES = Object.freeze({
   heroContact: { fixed: true, axes: 'flags', aliases: '?contact=0 (off, the A/B)',
     why: 'the player\'s sloop sits in the water: the contact line, the shade beside her and the ripple ring (one quad) on every device; ?contact=0 the A/B',
     tier: (p, c) => (c.flags.contact === '0' || c.flags.contact === 0 || c.flags.contact === false ? 'off' : 'on') },
+  // --- Halcyon's live waterline on her hull (v2/render/boat/meniscus.js: the lap climbing her boot top, the wet strip over it and the
+  // water's colour up to it): a desktop or a tablet; a phone keeps the contact tone on the drawn water (no lap noise or sines per hull
+  // pixel: the phone is smooth sailing first) ---
+  heroLap: { fixed: true, axes: 'form', aliases: '?lap=0 (off), ?lap=1 (on, a phone too), ?profile=form:phone',
+    why: 'the player\'s live waterline on her hull (the lap, the wet strip and the film: three noise reads and a few sines per hull pixel) on a tablet or a desktop; a phone keeps the contact tone on the drawn water',
+    tier: (p, c) => (c.flags.lap === '0' ? 'off' : c.flags.lap === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   // --- the broken lace by Halcyon's side in the water (v2/render/boat/hullRim.js heroLace): a desktop or a tablet; a phone keeps her rim,
   // band and contact line (the phone is smooth sailing first: the lace's two noise reads per water pixel near her earn least there) ---
   heroLace: { fixed: true, axes: 'form', aliases: '?lace=0 (off), ?lace=1 (on, a phone too), ?profile=form:phone',

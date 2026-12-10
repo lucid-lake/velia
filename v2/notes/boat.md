@@ -304,7 +304,10 @@ hard edge. Her rivals share it (the same hull).
 - **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, ABBA against main with the contact quad, the wet band and the slow lace,
   12-16 rounds, load average 4-22 from other work: the High numbers were noise, ranges of ±3-5 ms): Battery +0.20 ms (0.08 to 0.23,
   load 4.7); the phone profile at rest +0.05 ms (scene pass +0.02), slow +0.12 ms (-0.12 to 0.32; scene pass +0.04). Shader maths
-  only: on every device.
+  only. **The phone keeps the line on the drawn water** (`src/core/features.js heroLap`, `?lap=1` on, `?lap=0` off): no lap, wet
+  strip or film there (render/boatModels.js `LIVE_OFF` swaps their sines and noise reads out of the hull's shader); with the lace off
+  too (heroLace), the whole branch against main on the phone profile, 24 ABBA rounds at load 3.5-6: +0.08 ms at rest (scene pass
+  +0.03) and +0.08 ms at 1.2 m/s (scene pass +0.02), under the 0.1 ms a phone feature may take.
 - **Shader maths** on the hull's livery fragments (the patch read is uniforms; the lap is three sines). Tests:
   `tests/hull-waterline.test.mjs`; `tests/hull-water-shader.test.mjs` runs the generated WGSL's own lines against the JS twins
   (`tests/helpers/wgslEval.mjs`), so the shader cannot drift from them.

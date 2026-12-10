@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wgslScope } from './helpers/wgslEval.mjs';
-import { GLB_WGSL, hullWaterlineK, hullFilm, HULL_WATERLINE } from '../render/boatModels.js';
+import { GLB_WGSL, hullWaterlineK, hullFilm, HULL_WATERLINE, LIVE_OFF } from '../render/boatModels.js';
+import { POLICIES } from '../../src/core/features.js';
 import { KIND } from '../render/boat/models.js';
 import { planHalfBeam } from '../render/boatContact.js';
 import { HERO_CONTACT, createHeroContact } from '../render/heroContact.js';
@@ -222,4 +223,24 @@ test('the travel sum wraps into half its period either way, so its f32 keeps mil
   assert.ok(Math.fround(TRAVEL_WRAP_M / 2 + 0.0005) !== Math.fround(TRAVEL_WRAP_M / 2), 'an f32 at the bound resolves 0.5 mm');
   const back = createTravel(); back.step(0, 0, 1, 0); let y = 0; for (let i = 0; i < 1000; i++) { y -= 9.5; back.step(y, 0, 1, 0); }
   assert.ok(Math.abs(back.s) <= TRAVEL_WRAP_M / 2, 'astern too');
+});
+
+test('her live waterline is a desktop\'s and a tablet\'s (src/core/features.js heroLap): a phone\'s hull reads no lap, strip noise or film', () => {
+  const tier = (p, headless = false, flags = {}) => POLICIES.heroLap.tier(p, { headless, flags });
+  assert.equal(tier({ form: 'desktop', gpu: 0 }), 'on'); assert.equal(tier({ form: 'tablet', gpu: 2 }), 'on');
+  assert.equal(tier({ form: 'phone', gpu: 0 }), 'off'); assert.equal(tier({ form: 'phone', gpu: 0, forced: true }, true), 'off', 'a capture forced to a phone');
+  assert.equal(tier({ form: 'phone', gpu: 0 }, false, { lap: '1' }), 'on'); assert.equal(tier({ form: 'desktop', gpu: 0 }, false, { lap: '0' }), 'off');
+  const off = GLB_WGSL('', 'opaque', false);
+  assert.ok(!/heroLap\(v\.world/.test(off) && /let amp = 0\.0;/.test(off) && /let top = 0\.0;/.test(off), 'no lap, no strip noise');
+  assert.equal(LIVE_OFF.length, 3);
+  // with no live line the livery is the contact tone on the drawn water: the strip and the film are gone, the tone stays
+  const F = { cam: { w: 0 } };
+  for (const y of [-0.02, 0, 0.01, 0.05]) {
+    const W = wgslScope(off, 'fn livery(');
+    const env = { lp: { y, z: 1.3 }, nl: { y: 0 }, nyT: 0, hw: y - 0.002, aaY: 0.004, lapH: 0, amp: 0, F, n01: () => 0.5 };
+    W.lets(['y', 'side', 'notUp', 'boot', 'tops', 'lap', 'wl', 'un', 'hm', 'ct', 'sh', 'top', 'ws'], env);
+    near(W.expr('(*s).alb *= ', env), hullWaterlineK(y, y - 0.002, 0.004, 0.5, 0, 0, 0.5), 2e-3, `the tone at ${y}`);
+    near(W.expr('(*s).film = ', env), 0, 1e-12, 'no film');
+  }
+  assert.match(GLB_WGSL('', 'opaque'), /heroLap\(v\.world/, 'on by default');
 });

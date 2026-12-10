@@ -430,10 +430,18 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
 fn toWorld(n: vec3f) -> vec3f { return normalize((M.n * vec4f(n, 0.0)).xyz); }
 `;
 
-export const GLB_WGSL = (head, mode) => `diagnostic(off, derivative_uniformity);
+// live: her live waterline on the race livery (render/boat/meniscus.js: the lap, the wet strip and the film; src/core/features.js
+// heroLap); off (a phone): the line on the drawn water, its noise and sines never read (LIVE_OFF swaps them out)
+export const LIVE_OFF = Object.freeze([
+  [/let amp = heroLapAmp\(F\.wind\.x\);/, 'let amp = 0.0;'],
+  [/heroLap\(v\.world\.xz, F\.cam\.w, amp\), amp,/, '0.0, amp,'],
+  [/let top = \([^;]*\);/, 'let top = 0.0;'],   // the wet strip's ragged top: its two noise reads
+]);
+const liveOff = (t) => LIVE_OFF.reduce((a, [from, to]) => { if ((a.match(new RegExp(from.source, 'g')) || []).length !== 1) throw new Error(`LIVE_OFF: ${from}`); return a.replace(from, to); }, t);
+export const GLB_WGSL = (head, mode, live = true) => `diagnostic(off, derivative_uniformity);
 ${head}
 ${GLB_HEAD}
-${SURFACE_FN}
+${live ? SURFACE_FN : liveOff(SURFACE_FN)}
 ${SHADE_FN}
 @fragment fn fs(v: GV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let dpx = dpdx(v.lp); let dpy = dpdy(v.lp); let duvx = dpdx(v.uv); let duvy = dpdy(v.uv);
@@ -485,19 +493,19 @@ ${GLB_HEAD}
 @fragment fn fs(v: GV) -> @location(0) vec4f { return vec4f(0.0); }`;
 
 // --- the GPU side ---
-export function createBoatModels({ device, reg, layout, frameStruct, head, hdrTarget, msaa, depthFormat, glbBGL, errors = [], under = null }) {   // under: phase 2a: the opaque model text to its under-water twin (render/boat.js underTwin; null: none)
+export function createBoatModels({ device, reg, layout, frameStruct, head, hdrTarget, msaa, depthFormat, glbBGL, errors = [], under = null, live = true }) {   // live: GLB_WGSL's   // under: phase 2a: the opaque model text to its under-water twin (render/boat.js underTwin; null: none)
   const f3 = (loc) => ({ arrayStride: 12, attributes: [{ shaderLocation: loc, offset: 0, format: 'float32x3' }] });
   const BUFS = [f3(0), f3(1), { arrayStride: 8, attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x2' }] },
     { arrayStride: 4, attributes: [{ shaderLocation: 3, offset: 0, format: 'unorm8x4' }] }, { arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'uint32' }] }];
   const depthOn = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' };
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
-  const mO = reg.shader('boat-glb', GLB_WGSL(head, 'opaque')), mG = reg.shader('boat-glb-glass', GLB_WGSL(head, 'glass'));
+  const mO = reg.shader('boat-glb', GLB_WGSL(head, 'opaque', live)), mG = reg.shader('boat-glb-glass', GLB_WGSL(head, 'glass', live));
   const mC = reg.shader('boat-glb-cabin', CABIN_WGSL(head)), mP = reg.shader('boat-glb-portal', PORTAL_WGSL(head));
   const prim = { topology: 'triangle-list', cullMode: 'none' };
   reg.add('boat-glb', { layout, vertex: { module: mO, entryPoint: 'vsW', buffers: BUFS }, fragment: { module: mO, entryPoint: 'fs', targets: [hdrTarget] }, primitive: prim, depthStencil: depthOn, multisample: { count: msaa } });
   if (under) {
     const prevU = reg.group?.('under');
-    const mOU = reg.shader('boat-glb-under', under(GLB_WGSL(head, 'opaque')));
+    const mOU = reg.shader('boat-glb-under', under(GLB_WGSL(head, 'opaque', live)));
     reg.add('boat-glb-under', { layout, vertex: { module: mOU, entryPoint: 'vsW', buffers: BUFS }, fragment: { module: mOU, entryPoint: 'fs', targets: [hdrTarget] }, primitive: prim, depthStencil: depthOn, multisample: { count: msaa } });
     const up = { UM_SIDE: UNDER_SIDES.over };   // the parts over the surface, through the window (render/underMedium.js UNDER_SIDE_WGSL)
     reg.add('boat-glb-under-up', { layout, vertex: { module: mOU, entryPoint: 'vsW', buffers: BUFS, constants: up }, fragment: { module: mOU, entryPoint: 'fs', targets: [hdrTarget], constants: up }, primitive: prim, depthStencil: depthOn, multisample: { count: msaa } });
