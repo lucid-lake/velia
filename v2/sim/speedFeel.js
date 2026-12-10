@@ -5,7 +5,7 @@
 //   leeK(heel)         0..1: the lee side working, 12° to 24° of heel
 //   railWet(heel)      0..1: the lee deck edge at the water: its clearance amidships (v1's src/sim/boat/thrill.js
 //                      railClearance: the sheer 0.95 m over the 1.575 m half-beam) from 0.15 m to 0.02 m (≈ 26.5° to 30.5°)
-//   leeFoam(pose, q)   the water's lee-side foam: { strength, wet, side, speed } (render/wake.js draws it by the hull)
+//   leeFoam(pose, q)   the water's lee-side foam: { strength, wet, side } (render/wake.js draws it by the hull)
 //   createSpeedCam()   the Boat view's speed camera: a touch lower and wider as she reaches hull speed (below)
 //   FEEL_Q[level]      what each quality level keeps: the foam band, the rail's droplets, the bow's spray (engine/quality.js levels)
 // Pure: v2/tests/speed-feel.test.mjs. Nothing here allocates a frame.
@@ -37,11 +37,11 @@ const FEEL_OFF = Object.freeze({ foam: 0, rail: 0, bow: 0 });
 export const feelQ = (level, on = true) => (on ? FEEL_Q[Math.max(0, Math.min(FEEL_Q.length - 1, level | 0))] : FEEL_OFF);
 
 // the lee-side foam for the water (render/wake.js lee uniform): strength 0..1 (the speed × the lee side working, more with the
-// rail wet), wet (the rail awash), side (+1: starboard is the lee), speed (m/s, the streaks' drift aft). Written into out.
-export function leeFoam(pose, q = FEEL_Q[0], out = { strength: 0, wet: 0, side: 1, speed: 0 }) {
+// rail wet), wet (the rail awash), side (+1: starboard is the lee). Written into out.
+export function leeFoam(pose, q = FEEL_Q[0], out = { strength: 0, wet: 0, side: 1 }) {
   const heel = pose?.heel ?? 0, sog = pose?.sog ?? 0, k = speedK(sog), wet = railWet(heel);
   out.strength = q.foam * k * (0.45 * leeK(heel) + 0.55 * wet);
-  out.wet = q.foam * wet; out.side = heel < 0 ? -1 : 1; out.speed = Math.max(0, pose?.u ?? sog);
+  out.wet = q.foam * wet; out.side = heel < 0 ? -1 : 1;
   return out;
 }
 

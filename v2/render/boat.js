@@ -769,7 +769,7 @@ function lightView(out, e, d) {
 }
 
 // --- the GPU side ---
-export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full', tellFloor = true }) {   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
+export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', dims = DEFAULT_DIMS, vessel = CURRENT_VESSEL, timestamps = null, errors = [], shadowSize = SHADOW.size, telltales = true, waterAt = null, mirrors = false, under = false, gkGrid = 'full', boomDetail = true, bagColour = BAG_DEFAULT, genn = '', ropes = 'full', tellFloor = true, lap = true }) {   // lap: her live waterline on the hull (src/core/features.js heroLap)   // ropes: src/core/features.js deckRopes ('full' | 'lite' | 'off')   // genn: the gennaker's look candidate (?genn=a|b; GK_LOOKS)   // under: phase 2a (src/core/features.js tessieUnder): the solid's and the model's under-water twins   // perf(v2) phone: shadowSize, the level's map (built at load)
   const CD = GPUBufferUsage.COPY_DST, VB = GPUBufferUsage.VERTEX | CD, IB = GPUBufferUsage.INDEX | CD;
   // a buffer with the array's bytes (a Uint16 index of odd length is padded to a multiple of 4 bytes)
   const upload = (label, arr, usage) => {
@@ -898,7 +898,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   // perf(v2) iOS pipelines: the models' and the instruments' pipelines are one group ('boatModels'), built after the first
   // frame; the models stream only once it is in (main.js), and every draw of them waits for gm.ready
   const prevGroup = reg.group?.('boatModels'), plan = boatPlan(dims);   // plan: her waterplane, what hides her rig from under the water (render/boatUnder.js)
-  const gm = createBoatModels({ device, reg, layout: glbLayout, frameStruct, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat, glbBGL, errors, under: under ? (t) => underTwin(t, GLB_UNDER_SWAPS, plan) : null });
+  const gm = createBoatModels({ device, reg, layout: glbLayout, frameStruct, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat, glbBGL, errors, under: under ? (t) => underTwin(t, GLB_UNDER_SWAPS, plan) : null, live: lap });
   // M4: the skipper's instruments (v1's compass card and pedestal pod), drawn with v1's models (group 3: their texture)
   const inst = createBoatInstruments({ device, reg, frameBGL, skyBGL: sky.skyBGL, boatBGL: bgl, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat });
   if (prevGroup != null) reg.group(prevGroup);

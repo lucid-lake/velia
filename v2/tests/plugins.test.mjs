@@ -9,7 +9,7 @@ import { LAKE_PLUGINS, ORDER } from '../living/lakePlugins.js';
 // boot()'s order at each anchor before the move (Tessie moved in at C3; the fireworks at the round 3 follow-up, from main.js at cf282a91); the
 // sun's rays (a new row, no hand-wired call before it) last at each of its anchors
 const RECORDED = {
-  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'sunRays'],
+  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'contact', 'sunRays'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
   'create.fireworks': ['fireworks'],
@@ -28,13 +28,13 @@ const RECORDED = {
   music: ['birds'],
   'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds'],
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
-  'fill.living': ['kayaks', 'crew', 'tessie', 'sunRays'],
+  'fill.living': ['kayaks', 'crew', 'tessie', 'contact', 'sunRays'],
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
   'scene.solid2': ['birds', 'fireworks', 'heli'],
   'scene.solid3': ['tour', 'paddle', 'power'],
-  'scene.water': ['birds', 'tour', 'paddle', 'power'],
+  'scene.water': ['contact', 'birds', 'tour', 'paddle', 'power'],
   'scene.mirror': ['kayaks', 'tessie'],
   'scene.light': ['fireworks'],
   'scene.clear': ['tour', 'heli'],
