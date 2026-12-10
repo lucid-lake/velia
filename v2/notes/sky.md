@@ -452,7 +452,7 @@ three). The two sites are 10.0 km apart; the mouth's is 10.45 km from the marina
   smoke, no flash. Its ground effects are not written (2.5 m over the water, they are under the lake's curve past 15 km);
   past 40 km nothing is. From Sand Harbor at 21:36 Tahoe City's show (18 km) reads as small sprays of coloured points over
   its town lights; at 21:51 South Lake's (25 km) as a red glow over the headland and the mouth's (28 km) as coloured points
-  with their mirror on the water. 13 slots a shell. Heard as single low thuds (`src/fireworks/sound.js` `SOUND.horizonM`,
+  with their mirror on the water. 13 slots a shell. Heard as single low thuds (`src/fireworks/stage.js` `HORIZON_M`,
   the far shows' cues: no launch, whistle, crackle, wall, cheer or murmur), late by the distance (25 km: 73 s; the plan
   looks back 125 s for them).
 - **Sound per site** (`audio/fireworks.js` `sites`): each show's own plan, voices, finale wall and crowd (the cheer from its

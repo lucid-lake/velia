@@ -2,7 +2,7 @@
 // and place. A launch thumps at the barge; the burst bangs once its sound has crossed the air at 343 m/s (≈ 3.3 s from the
 // sill to a burst 780 m out and 900 m up), deeper and louder for a bigger shell, duller and quieter with distance; a
 // crackle shell sizzles after its bang; the finale rolls as a wall; the far South Lake and Tahoe City shows, and any show
-// past SOUND.horizonM, are low thuds (no wall, no cheer, no murmur);
+// past HORIZON_M (stage.js), are low thuds (no wall, no cheer, no murmur);
 // the bay's walls send a slap-back and the ridges a long tail; a faint cheer comes off the shore after the last salvo.
 //
 //   const snd = createFireworksSound({ audio: core.audio, show, barges, scale, far: { show, barges } })
@@ -17,6 +17,7 @@
 // mute it; the music and effects switches do not), so it starts only after the user's gesture, as the rest does.
 import { isGround, MULTI_BREAKS, cakeTimes } from './shells.js';
 import { clamp } from '../sim/core/math.js';
+import { HORIZON_M } from './stage.js';
 
 export const SPEED_OF_SOUND = 343;        // m/s (dry air at 20 °C; the lake's July evening)
 export const DECK_Y = 2.5;                // m: the barge's deck (src/fireworks/engine.js)
@@ -40,7 +41,6 @@ export const SOUND = {
   whistleShare: 0.12,     // about one riser in eight whistles (hashed per event)
   crackleAfterS: 1.8,     // the crackle's pops: ≈ the stars' burn (2 s) after the bang
   lookaheadS: 0.3,        // the live scheduler's window ahead of the show clock
-  horizonM: 15000,        // a show whose barges are farther than this from the listener is heard as low thuds only (the far cues)
   maxBackS: 125,          // how far back an event's sound can still be on its way (a show 40 km off: 117 s, plus its rise)
   voices: { desktop: 40, phone: 16 },
   wetNear: 0.32, wetFar: 0.75,           // the echo send: nearer bursts drier
@@ -178,8 +178,8 @@ export function createPlan({ show, barges, scale = 1, far = null, crowd = null }
   const firstAt = (t) => { let lo = 0, hi = bursts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (bursts[m] < t) lo = m + 1; else hi = m; } return lo; };
   const neighboursOf = (e) => (e.ground ? 0 : firstAt(e.burst + SOUND.single.window + 1e-9) - firstAt(e.burst - SOUND.single.window) - 1);
   const ok = (L) => L0 && Math.hypot(L.x - L0.x, L.z - L0.z, (L.y ?? 2) - (L0.y ?? 2)) < 25;
-  // a shell past the horizon (SOUND.horizonM from its barge, flat) is heard as the far shows are: one low thud
-  const pastHorizon = (e, L) => { const b = barges[e.barge % barges.length]; return Math.hypot(b.x - L.x, b.z - L.z) > SOUND.horizonM; };
+  // a shell past the horizon (HORIZON_M from its barge, flat) is heard as the far shows are: one low thud
+  const pastHorizon = (e, L) => { const b = barges[e.barge % barges.length]; return Math.hypot(b.x - L.x, b.z - L.z) > HORIZON_M; };
   const of = (e, isFar, L) => {
     const key = (isFar ? 'f' : 'n') + e.i;
     let c = cache.get(key);
@@ -192,7 +192,7 @@ export function createPlan({ show, barges, scale = 1, far = null, crowd = null }
   };
   // the barges' middle (the wall's delay; a show past the horizon has no wall, cheer or murmur)
   const mid = barges.reduce((s, b) => [s[0] + b.x / barges.length, s[1] + b.z / barges.length], [0, 0]);
-  const beyond = (L) => Math.hypot(mid[0] - L.x, mid[1] - L.z) > SOUND.horizonM;
+  const beyond = (L) => Math.hypot(mid[0] - L.x, mid[1] - L.z) > HORIZON_M;
   // the cues whose sound arrives in [t0, t1) (show s), in arrival order
   function between(t0, t1, L) {
     if (!ok(L)) { L0 = { ...L }; cache = new Map(); cheer = null; cheer0 = undefined; }

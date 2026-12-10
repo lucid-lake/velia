@@ -6,6 +6,9 @@ import { riserFor } from './physics.js';
 import { makeFarShow } from './show.js';
 
 export const SILL = [1687, -1270];          // the mouth's sill, 14.5 m deep: the far shows' reference
+// the horizon (m): a show farther than this from the eye is drawn as tiny bursts low over the far shore (v2/sim/fireworks.js
+// HORIZON) and heard as low thuds only (sound.js)
+export const HORIZON_M = 15000;
 // The wow round (owner 2026-11-08: "I need the boat close"; "the whole reason we added July 4 is this breathtaking
 // moment"): the shells drawn 2.2× (from 250 m they fill the sky over the mast, the biggest overhead), was 3× from 720 m
 export const SCALE = 2.2;                   // the shells' scale (sizes, heights and gravity; times stay real)

@@ -34,10 +34,10 @@ test('the chart gets one place per show with its start in the words; showNotes t
   assert.deepEqual(showNotes([{ id: 'x', x: 1, z: 2 }]), [], 'no words, no note');
 });
 
-test('the tiers: from any eye at most one show draws whole; the shows across the lake draw on the horizon, their aerials only', () => {
+test('the tiers: from any eye at most one show draws whole; a show 5 to 15 km off draws thin, every shell; the shows across the lake on the horizon, their aerials only', () => {
   const sites = fireworksSites({}), show = lakeShow(1, { sites }), B = lakeBarges(sites);
   const eyes = [[12000, 2, -1000], [2500, 2, -1800], [-3300, 2, -23300], [13000, 2, -31500], [14500, 2, -27100], [6000, 2, -12000], [-3300, 2, -12000]];
-  let horizonSeen = 0;
+  let farSeen = 0, horizonSeen = 0;
   for (const e of eyes) {
     const S = createShowState({ show, barges: B, tier: 'desktop' });
     S.setEye(e);
@@ -47,12 +47,15 @@ test('the tiers: from any eye at most one show draws whole; the shows across the
     assert.ok(per.filter((t) => t === 'near').length <= 1, `eye ${e}: ${per} (one show whole at most)`);
     assert.equal(st.spawned + st.culled, show.events.length);
     const tierOf = (ev) => tierAt(Math.hypot(B[ev.barge].x - e[0], B[ev.barge].z - e[2]));
+    assert.equal(st.far, show.events.filter((ev) => tierOf(ev) === 'far').length, `eye ${e}: every shell ${FAR.m} to ${HORIZON.m} m off drawn thin, aerial and ground`);
     const low = show.events.filter((ev) => tierOf(ev) === 'horizon');
     assert.equal(st.horizon, low.filter((ev) => !ev.ground).length, `eye ${e}: every aerial past ${HORIZON.m} m drawn on the horizon`);
     const skipped = low.filter((ev) => ev.ground).length + show.events.filter((ev) => tierOf(ev) === 'out').length;
     assert.equal(st.culled, skipped, `eye ${e}: only ground effects under the curve and shows past ${HORIZON.maxM} m skipped`);
+    farSeen += st.far;
     horizonSeen += st.horizon;
   }
+  assert.ok(farSeen > 0, 'some eye sees a show 5 to 15 km off');
   assert.ok(horizonSeen > 0, 'some eye sees a show across the lake');
 });
 

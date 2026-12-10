@@ -1,4 +1,4 @@
-// The shows across the lake (v2/sim/fireworks.js HORIZON, src/fireworks/sound.js SOUND.horizonM): from Sand Harbor, South
+// The shows across the lake (v2/sim/fireworks.js HORIZON, src/fireworks/stage.js HORIZON_M): from Sand Harbor, South
 // Lake's and the mouth's shows are 25 km and more away, Tahoe City's 18 km. Each of their aerials is a tiny burst low on the
 // horizon (a dozen small heads and one soft glow, no riser, no streaks, no smoke, no flash), their ground effects are under
 // the lake's curve, and they are heard as single low thuds, a minute or more late. Behaviour only: the modules' outputs.

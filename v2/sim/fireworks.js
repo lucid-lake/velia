@@ -17,9 +17,8 @@ import { shellLife, makeShow, SHOW_LENGTH, SHOW_START_HOUR } from '../../src/fir
 import { flashSlots, flashOf, FLASH_SLOTS, GLOW } from '../../src/fireworks/flash.js';
 import { puffsFor, puffAt, SMOKE } from '../../src/fireworks/smoke.js';
 import { createDrawSpan, starEnd } from '../../src/fireworks/drawSpan.js';
-import { VIEW, bargesWorld, SCALE, SHOW_FRAME, wowShow, AIM } from '../../src/fireworks/stage.js';
+import { VIEW, bargesWorld, SCALE, SHOW_FRAME, wowShow, AIM, HORIZON_M } from '../../src/fireworks/stage.js';
 import { showOn } from '../../src/fireworks/share.js';
-import { SOUND } from '../../src/fireworks/sound.js';
 
 export { STEP, HISTORY, FLASH_SLOTS, SMOKE, SHOW_LENGTH, SHOW_START_HOUR, VIEW, SCALE, SHOW_FRAME, AIM, showOn, bargesWorld };
 
@@ -100,8 +99,8 @@ export const FAR = Object.freeze({ m: 5000, stars: 36 });
 // it); no smoke, no flash. A ground effect there is not written: 2.5 m over the water it is under the lake's curve (about
 // 13 m drops out of sight at 15 km, 40 m at 25 km). Past HORIZON.maxM (beyond the lake's longest sight line) nothing is
 // written. The shows are 10 km or more apart, so at any eye at most one show is whole; a horizon shell costs 13 slots
-// (a thin one 37, a whole one up to a few hundred). HORIZON.m is the sound's horizon too (src/fireworks/sound.js SOUND.horizonM: past it, low thuds only).
-export const HORIZON = Object.freeze({ m: SOUND.horizonM, maxM: 40000, stars: 12, bright: 0.5, headK: 0.35, glowPx: 14, glow: 0.03, glowBurn: 1.1 });
+// (a thin one 37, a whole one up to a few hundred). HORIZON.m is the sound's horizon too (src/fireworks/stage.js HORIZON_M: past it, low thuds only).
+export const HORIZON = Object.freeze({ m: HORIZON_M, maxM: 40000, stars: 12, bright: 0.5, headK: 0.35, glowPx: 14, glow: 0.03, glowBurn: 1.1 });
 // a burst's tier by its barge's distance from the eye (m): 'near' (whole), 'far' (FAR), 'horizon' (HORIZON) or 'out'
 export const tierAt = (d) => (d <= FAR.m ? 'near' : d <= HORIZON.m ? 'far' : d <= HORIZON.maxM ? 'horizon' : 'out');
 
