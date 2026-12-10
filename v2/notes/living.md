@@ -524,8 +524,8 @@ the spray and the sound (they were lost before).
   their existing surfaces; no new UI. Tests: `v2/tests/tessie-wreck-look.test.mjs`, `v2/tests/tessie-m3.test.mjs` (the strike in sight).
 - **The chase eye's clearance** (ui/tessieCam.js `clear`, living/tessieHulls.js): the camera is fed every boat she can knock down and
   every hull it could sit inside: the Halcyon (only while she is a target), the busy lake's sailboats (capsized ones too), the boats at
-  anchor (knocked too), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; read once a frame for
-  the camera and her targets together; craft under 5 m left out) and a race's rivals when a source lists them (none does: Tessie is not
+  anchor (knocked too), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; the camera reuses her
+  step's read, one frame old; craft under 5 m left out) and a race's rivals when a source lists them (none does: Tessie is not
   played in a race). A boat is struck while a knock holds it (she knocked it down within her hits' grace, a busy-lake boat or a boat at
   anchor in its own knock, the Halcyon in her own knockdown). A boat not struck only keeps the eye out of her hull and mast, however far
   the wind heels her; it is never dodged. A struck boat heeled past 25°, or going over past 20° fast enough to carry a fall ahead (her

@@ -1,7 +1,7 @@
 // The hulls Tessie's chase camera keeps clear of (ui/tessieCam.js clearance): every boat she can knock down and every hull the eye could
 // sit inside. The Halcyon (only while she is a target: drawn and sailed), the busy lake's sailboats (capsized ones too), the boats at
-// anchor (knocked or not), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; the entries the
-// page reads once a frame, the small craft under minL m left out) and a race's rivals whenever a source lists them.
+// anchor (knocked or not), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; the entries her
+// step last read, the small craft under minL m left out) and a race's rivals whenever a source lists them.
 // A boat is struck while a knock holds it: one she knocked down within her hits' grace (struck(id)), a busy-lake boat or a boat at
 // anchor in its own knock (a capsized one stays in it), the Halcyon in her own knockdown. Only a struck boat can be down (the camera's
 // rule); a heel from the wind alone, however far, never makes one. A struck boat heeling past CAM_FALL.fromDeg and still going over

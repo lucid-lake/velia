@@ -235,7 +235,7 @@ test('the camera\'s hulls: every boat she can knock down and every hull the eye 
   assert.deepEqual(hulls(DT).map((h) => h.x), [0, 60, 70, 90], 'a quiet lake: the Halcyon and the traffic');
 });
 
-test('played as her, South Lake\'s traffic is read once a frame: the camera\'s hulls and the step\'s targets share it', () => {
+test('played as her, the camera\'s hulls reuse South Lake\'s traffic as her step read it: the camera reads it never', () => {
   const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40,
     wind: { pattern: null, base: { dirDeg: 0, speedMs: 5 }, setLevel() { return 1; }, sample: () => ({ vx: 0, vz: 0 }) }, headless: true });
   const sim = createTessie({ seed: 1, depthAt: () => 40 });
@@ -246,11 +246,16 @@ test('played as her, South Lake\'s traffic is read once a frame: the camera\'s h
   const bb = { x: B.state.x, z: B.state.z, heading: 0, speed: 0 }, view = { x: 2000, z: 2040, yaw: 0, hHalf: 0.6 };
   sim.ambush(2000, 2000, 0, 0.2); sim.hunt(false);
   for (let k = 0; k < 180; k++) sim.step(1 / 30, { playing: true, boat: bb, view });
-  P.camera(1 / 30, { pos: [2000, 3, 2020], target: [2000, 1, 2000], fov: 55 });
-  P.swap.step(1 / 30, { on: true, shown: true, distM: 50 }); assert.ok(P.become('swap').ok);
   let c = { pos: [2000, 3, 2020], target: [2000, 1, 2000], fov: 55 };
-  for (let k = 0; k < 60; k++) { sim.step(1 / 30, { playing: true, boat: bb, view }); c = P.camera(1 / 30, c) ?? c; P.step(1 / 30); }
-  reads = 0;
-  for (let k = 0; k < 30; k++) { sim.step(1 / 30, { playing: true, boat: bb, view }); c = P.camera(1 / 30, c) ?? c; P.step(1 / 30); }
-  assert.equal(P.stats().view != null && reads, 30, `30 frames as her: ${reads} reads of the traffic`);
+  P.camera(1 / 30, c);
+  P.swap.step(1 / 30, { on: true, shown: true, distM: 50 }); assert.ok(P.become('swap').ok);
+  let inCam = 0, inStep = 0;
+  for (let k = 0; k < 60; k++) {
+    sim.step(1 / 30, { playing: true, boat: bb, view });
+    reads = 0; c = P.camera(1 / 30, c) ?? c; inCam += reads;
+    reads = 0; P.step(1 / 30); inStep += reads;
+  }
+  assert.equal(P.stats().view, 'third', 'her chase eye');
+  assert.ok(inStep >= 60, `her step reads it each frame (${inStep} reads in 60 frames)`);
+  assert.equal(inCam, 0, `the camera never reads it (${inCam} reads in 60 frames)`);
 });
