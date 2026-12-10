@@ -66,7 +66,7 @@ export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, 
     drawMirror(pass, c) { if (T && self.on) R.drawMirror(pass, c); },   // her mirror in the water (after the water)
     lights(out, o, opts) { return T && self.on ? T.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     setAudio(audio) { if (!P.headless && audio) sound = createTourSound({ audio }); },
-    stats() { return T ? { wake: VW?.stats ?? null, mode: T.boat.mode, stop: T.boat.stop, home: T.boat.home, x: Math.round(T.boat.x), z: Math.round(T.boat.z), v: +T.boat.v.toFixed(2), yielding: T.boat.yielding, bumps: T.bumps, kayaks: T.kayaks.length, free: T.kayaks.filter((k) => k.free).length, clips: !!clips, render: R.stats, sim: T.stats } : null; },
+    stats() { return T ? { wake: VW?.stats ?? null, mode: T.boat.mode, stop: T.boat.stop, home: T.boat.home, x: +T.boat.x.toFixed(2), z: +T.boat.z.toFixed(2), heading: +T.boat.heading.toFixed(3), v: +T.boat.v.toFixed(2), yielding: T.boat.yielding, bumps: T.bumps, kayaks: T.kayaks.length, free: T.kayaks.filter((k) => k.free).length, clips: !!clips, render: R.stats, sim: T.stats } : null; },
   };
   return self;
 }

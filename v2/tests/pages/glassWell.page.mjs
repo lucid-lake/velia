@@ -1,0 +1,59 @@
+// The glass boat's viewing well on the real page (v2/render/tourBoat.js, render/tourBoatMesh.js buildWell), on the test clock
+// (lib/harness.mjs), a desktop with Tessie on, the glass boat pinned at her stop off Fannette (?tourt=3800: still there for over two
+// minutes of her timetable), the camera fixed at her
+// by ?campos (her place read from a first load):
+//   - from under the water, 4 m down beside her: the eye under the water, her twin 'tour-solid-under' built in the under group and
+//     drawn for the pontoon and its well (the under pipeline compiles and draws on the GPU), the well's glass bottom a lit window
+//     brighter than the water and the logs round it
+//   - from her deck under the roof, looking down through the deck's glass panel: the well drawn on 'tour-well' (its walls and its
+//     bottom glass at the opening's depth, so the water never shows inside the dry well), its white walls brighter than the dark deck
+//   - no page error
+// Run by `npm run test:pages:v2 -- glassWell`, or node v2/tests/pages/glassWell.page.mjs --base http://127.0.0.1:<port>
+import { PNG } from 'pngjs';
+import { harness } from './lib/harness.mjs';
+
+const BASE_Q = 'birth=fannette&hour=13.6&wind=3&tessie=1&seed=1&music=0&noload=1&chatter=0&tourt=3800';
+const h = await harness();
+const check = h.check;
+const tour = (t) => t.eval(() => { const s = window.__velia.tour?.stats?.(); return s ? { x: s.x, z: s.z, heading: s.heading, pontoon: s.render.pontoon, pipe: s.render.pipe, well: s.render.well } : null; }, null, 'the glass boat');
+// a point in her frame (m to starboard, m forward, height) in the world, as the URL's campos takes it
+const at = (b, side, along, y) => { const f = [Math.sin(b.heading), -Math.cos(b.heading)], r = [Math.cos(b.heading), Math.sin(b.heading)]; return [b.x + r[0] * side + f[0] * along, y, b.z + r[1] * side + f[1] * along].map((v) => v.toFixed(2)).join(','); };
+const lum = (png, x0, y0, x1, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * png.width + x) * 4; s += 0.2126 * png.data[i] + 0.7152 * png.data[i + 1] + 0.0722 * png.data[i + 2]; n++; } return s / n; };
+const ready = () => !!(window.__velia.tour?.stats?.()?.render?.pontoon);
+
+try {
+  let b;
+  {
+    const t = await h.boot({ viewport: [640, 360], query: BASE_Q, ready, warm: 0.5 });
+    b = await tour(t);
+    check(b && Number.isFinite(b.heading), `the glass boat at her stop off Fannette (${JSON.stringify(b)})`);
+    await t.close();
+  }
+  {
+    const t = await h.boot({ viewport: [640, 360], query: `${BASE_Q}&campos=${at(b, 3.2, -1.5, -4)}&camlook=${at(b, 0, 0, -0.2)}&camfov=60`, ready, warm: 0.5 });
+    await t.page.keyboard.press('KeyT');   // her player's chunk (a played thing that dives: the eye under the water draws as hers)
+    const u = await h.maybe(t.until(() => !!window.__velia.under?.()?.on && window.__velia.tour?.stats?.()?.render?.pipe === 'tour-solid-under', null, { what: 'the eye under the water at her', within: 20, timeout: 120000 }), 'the eye under the water at her');
+    const s = await t.eval(() => window.__velia.under?.() ?? null, null, 'the under state');
+    const r = await tour(t);
+    check(!!u && s?.on && s.built?.['tour-solid-under'] === true, `under the water: her twin built in the under group (${JSON.stringify({ on: s?.on, built: s?.built?.['tour-solid-under'] })})`);
+    check(r?.pontoon === 'high' && r.pipe === 'tour-solid-under' && r.well === 'tour-solid-under', `and drawn for the pontoon and its well (${JSON.stringify(r)})`);
+    const png = PNG.sync.read(await t.page.screenshot());
+    const win = lum(png, 300, 170, 340, 190), ring = (lum(png, 220, 100, 260, 130) + lum(png, 380, 230, 420, 260)) / 2;
+    check(win > ring + 12, `the well's glass bottom a lit window over the water and logs round it (luma ${win.toFixed(0)} against ${ring.toFixed(0)})`);
+    check(t.errors.length === 0, `no page errors under the water (${t.errors.slice(0, 2).join(' | ')})`);
+    await t.close();
+  }
+  {
+    const t = await h.boot({ viewport: [640, 360], query: `${BASE_Q}&campos=${at(b, 0.9, 2.0, 2.05)}&camlook=${at(b, 0, 0, -0.2)}&camfov=60`, ready, warm: 0.5 });
+    await t.until(() => !!window.__velia.tour?.stats?.()?.render?.well, null, { what: 'her well drawn', within: 5 });
+    const r = await tour(t);
+    check(r?.pipe === 'tour-solid' && r.well === 'tour-well', `on her deck: the well on its own pipeline, no water inside it (${JSON.stringify(r)})`);
+    const png = PNG.sync.read(await t.page.screenshot());
+    const wall = lum(png, 300, 40, 340, 60), deck = lum(png, 40, 300, 80, 330);
+    check(wall > deck + 15, `its white walls through the deck's glass, brighter than her dark deck (luma ${wall.toFixed(0)} against ${deck.toFixed(0)})`);
+    check(t.errors.length === 0, `no page errors on her deck (${t.errors.slice(0, 2).join(' | ')})`);
+    await t.close();
+  }
+} finally {
+  await h.done();
+}

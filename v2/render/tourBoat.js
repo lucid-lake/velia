@@ -17,7 +17,9 @@
 //   TB.drawSolid(pass, c)   before the water;   TB.drawClear(pass, c)   after the sky
 // Seen from under the water (play as Tessie; under: src/core/features.js tessieUnder) the pontoon takes its twin 'tour-solid-under' (the
 // deferred 'under' group): only what is under her waterline (the logs, the viewing well, the outboards' legs), lit by the light left at
-// its depth in the deck's shade, and the viewing well's glass bottom showing the cabin's light through it
+// its depth in the deck's shade, and the viewing well's glass bottom showing the cabin's light through it. Over the water the viewing
+// well takes 'tour-well': its walls and bottom glass seen through the deck's opening, drawn at the opening's depth, so the water never
+// shows inside the dry well
 import { COMMON, IREC, SLOTS } from './kayaks.js';
 import { buildTourMeshes, VF, SLOT, PONTOON, CLEAR_KAYAK, LOD_M, GLYPH_SEGS, STROKE, VALANCE } from './tourBoatMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -32,6 +34,11 @@ const FIGURE_PX = 14;                  // a kayak this long on screen or more ca
 const KAYAK_DRAW_M = 900, SPOT_DRAW_M = 1200, MIRROR_M = 450;   // m: her mirror in the water drawn within MIRROR_M of the eye
 export const LED = Object.freeze({ pool: 0.03, hull: 0.3, deck: 0.35, under: 0.01, poolR: 2.2, cabin: 0.012, courtesy: 0.6, spill: 0.004 });   // the night LEDs' radiances and the pool's radius (m, over 1 m of water); cabin: the roof strip's warm fill under the roof; spill: the cabin's light on the water beside her
 const REC = 5;                                // vec4 per instance record
+const DECK_UNDER = PONTOON.deckY - 0.08;   // the deck slab's underside (her frame): the viewing well's opening
+// the shares of the open day's light (sun and sky on a level face) the roof's lining and the viewing well's walls take inside her cabin
+// (open-sided under the roof: the lining lit by the sunlit deck, water and sky round it), and the lake's colour seen down through the
+// well's bottom glass in her shade
+export const WELL_LIGHT = Object.freeze({ lining: 0.3, wall: 0.14, lake: Object.freeze([0.01, 0.035, 0.06]), shade: 0.6 });
 const DEG = Math.PI / 180;
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2);
@@ -223,6 +230,37 @@ struct TMOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
   let a = fres * 0.6 * exp(-src.world.y / 3.0) * rip;
   var o: TMOut; o.c = vec4f(col * a, a); o.depth = cp.z / cp.w; return o;
 }
+// the open day's light on a level face (the sun and the sky; up: her local up in the world): her cabin under the roof takes shares of it
+fn openLight(up: vec3f) -> vec3f { return sunPerp() * max(normalize(F.sun.xyz).y, 0.0) + ambientAt(up); }
+// the viewing well's white walls in her cabin's shade, a little darker deeper down (y: the height in her frame); at night the roof
+// strip's warm light down into it from above and her underwater lights' glow up through its glass from below
+fn wellWall(up: vec3f, y: f32, night: f32) -> vec3f {
+  let k = smoothstep(${PONTOON.wellY.toFixed(3)}, ${DECK_UNDER.toFixed(3)}, y); let wall = vec3f(0.78, 0.775, 0.75);
+  return wall / PI * openLight(up) * ${WELL_LIGHT.wall.toFixed(3)} * mix(0.55, 1.0, k)
+    + wall * night * (vec3f(1.0, 0.8, 0.58) * ${(LED.cabin * 0.5).toFixed(4)} * k + vec3f(0.35, 0.75, 1.0) * ${(LED.under * 0.25).toFixed(4)} * (1.0 - k));
+}
+// the viewing well from above, over the water: only what the eye sees through the deck's opening (its white walls, the glass's frame,
+// the bottom glass with the lake under her through it), its depth just in from where the view crosses the opening, so the water drawn
+// after it never shows inside the dry well and whatever stands in front of the opening still hides it
+struct TWOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
+@fragment fn fsWell(v: TV) -> TWOut {
+  let I = v.inst * ${REC}u; let r0 = TI[I]; let r1 = TI[I + 1u]; let r2 = TI[I + 2u];
+  let dW = normalize(v.world - F.cam.xyz); let d = toLocal(I, dW);
+  if (d.y > -1e-3) { discard; }
+  let t = (${DECK_UNDER.toFixed(3)} - v.lp.y) / -d.y;   // back along the view to the opening's plane
+  let c = v.lp - d * t;
+  if (abs(c.x) > ${PONTOON.glass.halfW.toFixed(4)} || c.z < ${PONTOON.glass.z[0].toFixed(4)} || c.z > ${PONTOON.glass.z[1].toFixed(4)}) { discard; }
+  let up = normalize(vec3f(r0.y, r1.y, r2.y)); let night = TI[I + 3u].y;
+  var col: vec3f;
+  if (v.slot == ${SLOT.well}u) {   // the lake under her through the glass (a pale mirror of the walls on it), her underwater lights' glow at night
+    let fr = 0.02 + 0.98 * pow(1.0 - min(-d.y, 1.0), 5.0);
+    col = mix(${v3(WELL_LIGHT.lake)} / PI * openLight(up) * ${WELL_LIGHT.shade.toFixed(3)}, wellWall(up, v.lp.y, night), fr) + vec3f(0.15, 0.5, 0.8) * ${(LED.under * 0.4).toFixed(4)} * night;
+  } else if (v.slot == ${SLOT.white}u) { col = wellWall(up, v.lp.y, night); }
+  else { col = vec3f(0.3, 0.3, 0.31) / PI * openLight(up) * ${WELL_LIGHT.wall.toFixed(3)}; }   // the glass's aluminium frame
+  let cw = v.world - dW * (t * 0.98);   // (2 % of the way in from the opening: the nearer of two faces on one ray stays in front)
+  let cp = F.viewProj * vec4f(cw, 1.0);
+  var o: TWOut; o.c = finish(col, v.pos.xy, cw); o.depth = cp.z / cp.w; return o;
+}
 fn hashS(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn noiseS(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hashS(i), hashS(i + vec2f(1.0, 0.0)), u.x), mix(hashS(i + vec2f(0.0, 1.0)), hashS(i + vec2f(1.0, 1.0)), u.x), u.y); }
@@ -296,9 +334,6 @@ export const TOUR_UNDER_SWAPS = Object.freeze([
   ['  if (lp.y < wl - 0.03) { discard; }', '  if (lp.y > wl + 0.03) { discard; }'],
   ['  return shadeK(v.world, n, alb, rough, metal, sunK, skyK, spK) + emit;', '  return umLit(alb, n, max(-v.world.y, 0.0), deckSun(I, lp)) + emit;'],
 ]);
-const DECK_UNDER = PONTOON.deckY - 0.08;   // the deck slab's underside (her frame)
-// the shares of the open day's light (sun and sky on a level face) the roof's lining and the viewing well's walls take inside her cabin
-export const WELL_LIGHT = Object.freeze({ lining: 0.15, wall: 0.08 });
 const TOUR_UNDER_WGSL = `
 ${UNDER_WGSL}
 // the share of the sun a point under her waterline takes: the refracted sun's ray up from it, none where it meets her deck
@@ -330,10 +365,10 @@ fn paneUnder(v: TV) -> vec3f {
   let h = p + T * ((${DECK_UNDER.toFixed(3)} - p.y) / T.y);
   // the open day's light on a level face (the sun and the sky): the cabin under the roof takes a share of it, thrown up from the sunlit
   // water and deck round the roof's shade
-  let eOpen = sunPerp() * max(normalize(F.sun.xyz).y, 0.0) + ambientAt(up);
+  let eOpen = openLight(up);
   var through: vec3f;
   if (abs(h.x) > ${PONTOON.glass.halfW.toFixed(4)} || h.z < ${PONTOON.glass.z[0].toFixed(4)} || h.z > ${PONTOON.glass.z[1].toFixed(4)}) {
-    through = vec3f(0.78, 0.775, 0.75) / PI * eOpen * ${WELL_LIGHT.wall.toFixed(3)};   // the well's walls
+    through = wellWall(up, ${DECK_UNDER.toFixed(3)}, night);   // the well's walls
   } else {
     let r = p + T * ((${PONTOON.roofY.toFixed(3)} - p.y) / T.y);
     if (abs(r.x) < ${PONTOON.roofHalfW.toFixed(3)} && r.z > ${PONTOON.roofZ[0].toFixed(3)} && r.z < ${PONTOON.roofZ[1].toFixed(3)}) {
@@ -344,7 +379,7 @@ fn paneUnder(v: TV) -> vec3f {
     }
     through *= 0.92;   // the deck panel's glass
   }
-  through += vec3f(0.35, 0.75, 1.0) * ${LED.under.toFixed(3)} * night;
+  through += vec3f(0.35, 0.75, 1.0) * ${(LED.under * 0.35).toFixed(4)} * night;   // (her underwater lights round the well: a glow, the warm cabin still reading through)
   return (1.0 - fr) * NW * NW * through + fr * back;
 }
 @fragment fn fsSolidUnder(v: TV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
@@ -373,6 +408,9 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] };
   reg.add('tour-solid', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsSolid', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  // the viewing well over the water: what shows through the deck's opening, at the opening's depth (fsWell)
+  reg.add('tour-well', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsWell', targets: [hdrTarget] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   if (mirrors) reg.add('tour-mirror', { layout, vertex: { module: mod, entryPoint: 'vsMirror', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsMirror', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample: { count: msaa } });
@@ -399,7 +437,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     figBG = device.createBindGroup({ layout: share.skinBGL, entries: [{ binding: 0, resource: { buffer: figPalBuf } }, { binding: 1, resource: { buffer: figInsBuf } }, ...shRes, { binding: 5, resource: { buffer: share.afloat } }] });
     return true;
   };
-  const stats = { pontoon: null, kayaks: 0, figures: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0 };
+  const stats = { pontoon: null, kayaks: 0, figures: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0, pipe: null, well: null };   // pipe, well: the pontoon's and its viewing well's pipelines last drawn (the twin while the eye is under; well null at the low model)
   let nSolid = 0, nKayak = 0, nEmpty = 0, nSpot = 0, hiLod = true, shown = false;
   const put = (i, rows, p0, p1) => { const o = i * REC * 4; inst.set(rows, o); inst[o + 12] = p0[0]; inst[o + 13] = p0[1]; inst[o + 14] = p0[2]; inst[o + 15] = p0[3]; inst[o + 16] = p1[0]; inst[o + 17] = p1[1]; inst[o + 18] = p1[2]; inst[o + 19] = p1[3]; };
   // a flat spot on the water at (x, z): rx across, rz along its heading h (rad), lifted lift m over the drawn water
@@ -505,7 +543,11 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const pontoonPipe = underPipe(reg, 'tour-solid');   // under the water: the pontoon's twin; her kayaks' frames keep the solid
     pass.setPipeline(reg.get(pontoonPipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     const run = hiLod ? R.hi : R.lo; pass.draw(run.count, 1, run.first, 0); calls++; tris += run.count / 3;
-    if (nKayak && pontoonPipe !== 'tour-solid') pass.setPipeline(reg.get('tour-solid'));
+    // the high model's viewing well: on the twin under the water; over it, what shows through the deck's opening (no water inside it)
+    stats.well = hiLod ? (pontoonPipe === 'tour-solid' ? 'tour-well' : pontoonPipe) : null;
+    if (stats.well) { if (stats.well !== pontoonPipe) pass.setPipeline(reg.get(stats.well)); pass.draw(R.well.count, 1, R.well.first, 0); calls++; tris += R.well.count / 3; }
+    if (nKayak && (pontoonPipe !== 'tour-solid' || hiLod)) pass.setPipeline(reg.get('tour-solid'));
+    stats.pipe = pontoonPipe;
     if (nEmpty) { pass.draw(R.framePaddle.count, nEmpty, R.framePaddle.first, 1); calls++; tris += R.framePaddle.count / 3 * nEmpty; }
     if (nKayak - nEmpty) { pass.draw(R.frame.count, nKayak - nEmpty, R.frame.first, 1 + nEmpty); calls++; tris += R.frame.count / 3 * (nKayak - nEmpty); }
     const share = kayakRender?.share;

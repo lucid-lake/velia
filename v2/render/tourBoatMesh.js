@@ -17,7 +17,7 @@
 //   14 the green lens   15 teak (the swim platform)   16 white vinyl fenders   17 the kayak's LED strip   18 black cord (bungees, lines)
 //   19 the paddles' blades   20 clear polycarbonate (the kayaks' hulls)   21 the smoked side windows and the windscreen   22 the deck's
 //   glass viewing panel   23 navy canvas (the roof's valance, the helm chair's back)   24 the courtesy LED strips under the cap rail
-//   (cool white at night)   25 the viewing well's bottom glass (under the water: drawn from below only)   30 a spot on the water (a quad)
+//   (cool white at night)   25 the viewing well's bottom glass (the cabin's light through it from below, the lake from above)   30 a spot on the water (a quad)
 // Look round 3 (owner, 2026-11-25: "the glass boat and the pontoon", more appealing): the pontoon's navy canvas valance round the roof's
 // edge with its cream piping (a tour pontoon's canopy skirt), a helm chair, courtesy LED strips along the inside of the band under the cap
 // rail, a weld seam along each log's crown and a stainless keel guard under each nose; the clear kayak's second (inner) skin 5 mm in (two
@@ -151,7 +151,23 @@ function outboard(B, x, z, S) {
   B.box(x - 0.17, -0.2, z + 0.1, x + 0.17, -0.18, z + 0.52, S.dark);                 // the anti-ventilation plate (just under the surface)
 }
 
-// the pontoon: high (everything) and low (the big shapes, posts and the roof)
+const WELL_WALL = 0.03;   // m: the viewing well's aluminium walls
+// the viewing well (the high model's own run: render/tourBoat.js draws it on its own pipeline over the water): a sealed aluminium box
+// under the deck's glass panel, down through her waterline to a glass bottom (the slot the under-water drawing shows: the cabin's
+// light through it); white gelcoat inside, seen through the deck glass, the lake under her through its bottom
+export function buildWell() {
+  const B = builder(), P = BASE, S = SLOT, G = P.glass, ww = WELL_WALL;
+  const wy = P.wellY, ty = P.deckY - 0.08, gx = G.halfW, [gz0, gz1] = G.z, fw = 0.05;
+  B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, ty, gz1 + ww, S.tube, { top: false, bottom: false });                 // the outer walls
+  B.quad([gx, wy, gz0], [gx, ty, gz0], [-gx, ty, gz0], [-gx, wy, gz0], S.white); B.quad([-gx, wy, gz1], [-gx, ty, gz1], [gx, ty, gz1], [gx, wy, gz1], S.white);   // the inner walls (facing in)
+  B.quad([-gx, wy, gz0], [-gx, ty, gz0], [-gx, ty, gz1], [-gx, wy, gz1], S.white); B.quad([gx, wy, gz1], [gx, ty, gz1], [gx, ty, gz0], [gx, wy, gz0], S.white);
+  B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, wy, gz0 + fw, S.tube, { top: false }); B.box(-gx - ww, wy - 0.02, gz1 - fw, gx + ww, wy, gz1 + ww, S.tube, { top: false });   // the glass's frame
+  B.box(-gx - ww, wy - 0.02, gz0 + fw, -gx + fw, wy, gz1 - fw, S.tube, { top: false }); B.box(gx - fw, wy - 0.02, gz0 + fw, gx + ww, wy, gz1 - fw, S.tube, { top: false });
+  B.quad([-gx + fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz1 - fw], [-gx + fw, wy - 0.01, gz1 - fw], S.well);   // the bottom glass, facing down
+  return toSize(new Float32Array(B.v));
+}
+
+// the pontoon: high (everything but the viewing well, its own run) and low (the big shapes, posts and the roof)
 export function buildPontoon({ lod = 'high' } = {}) {
   const B = builder(), P = BASE, hi = lod === 'high', S = SLOT;
   const hw = P.beam / 2, [dz0, dz1] = P.deckZ, seg = hi ? 20 : 8, c = P.chamfer;
@@ -172,22 +188,11 @@ export function buildPontoon({ lod = 'high' } = {}) {
     }
   }
   // the brackets and cross-members under the deck, seen between the logs; the high model's stop at the viewing well's walls
-  const G = P.glass, ww = 0.03;
+  const G = P.glass, ww = WELL_WALL;
   for (let z = dz0 + 0.5; z < dz1; z += hi ? 0.8 : 2.4) {
     const y0 = P.tubeY + P.tubeR - 0.03, y1 = P.deckY - 0.1;
     if (hi && z + 0.035 > G.z[0] - ww && z - 0.035 < G.z[1] + ww) for (const sx of [-1, 1]) B.box(sx < 0 ? -hw + 0.15 : G.halfW + ww, y0, z - 0.035, sx < 0 ? -G.halfW - ww : hw - 0.15, y1, z + 0.035, S.dark, { top: false });
     else B.box(-hw + 0.15, y0, z - 0.035, hw - 0.15, y1, z + 0.035, S.dark, { top: false });
-  }
-  // the viewing well (the high model): a sealed aluminium box under the deck's glass panel, down through her waterline to a glass
-  // bottom (the slot the under-water drawing shows: the cabin's light through it); white gelcoat inside, seen through the deck glass
-  if (hi) {
-    const wy = P.wellY, ty = P.deckY - 0.08, gx = G.halfW, [gz0, gz1] = G.z, fw = 0.05;
-    B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, ty, gz1 + ww, S.tube, { top: false, bottom: false });                 // the outer walls
-    B.quad([gx, wy, gz0], [gx, ty, gz0], [-gx, ty, gz0], [-gx, wy, gz0], S.white); B.quad([-gx, wy, gz1], [-gx, ty, gz1], [gx, ty, gz1], [gx, wy, gz1], S.white);   // the inner walls (facing in)
-    B.quad([-gx, wy, gz0], [-gx, ty, gz0], [-gx, ty, gz1], [-gx, wy, gz1], S.white); B.quad([gx, wy, gz1], [gx, ty, gz1], [gx, ty, gz0], [gx, wy, gz0], S.white);
-    B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, wy, gz0 + fw, S.tube, { top: false }); B.box(-gx - ww, wy - 0.02, gz1 - fw, gx + ww, wy, gz1 + ww, S.tube, { top: false });   // the glass's frame
-    B.box(-gx - ww, wy - 0.02, gz0 + fw, -gx + fw, wy, gz1 - fw, S.tube, { top: false }); B.box(gx - fw, wy - 0.02, gz0 + fw, gx + ww, wy, gz1 - fw, S.tube, { top: false });
-    B.quad([-gx + fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz1 - fw], [-gx + fw, wy - 0.01, gz1 - fw], S.well);   // the bottom glass, facing down
   }
   // the deck: a slab with the chamfered bow and the glass panel's hole; the aluminium fascia round its edge
   const dy0 = P.deckY - 0.08, dy1 = P.deckY;
@@ -393,7 +398,7 @@ function buildSpot() {
 }
 // every mesh, one vertex set: { data, runs: { name: { first, count } } }
 export function buildTourMeshes() {
-  const parts = { hi: buildPontoon({ lod: 'high' }), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame(), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
+  const parts = { hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame(), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
