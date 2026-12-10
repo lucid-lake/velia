@@ -59,6 +59,7 @@ export const V2_ROWS = Object.freeze([
   str('bag', 'the stowed main\'s lazy bag colour (render/boat/boomBag.js): ?bag=canvas the boat\'s canvas (the dodger\'s), =navy navy'),
   str('ropes', 'Halcyon\'s loose ropes (v2/render/boat/deckRopes.js; src/core/features.js deckRopes): ?ropes=off none (the A/B), =full on (a phone too)'),
   str('brokenwater', 'the broken water at the player\'s lee bow (src/core/features.js brokenWater): ?brokenwater=0 off (a phone\'s solid sheets), =1 on (a phone too)'),
+  str('contact', 'the player\'s sloop\'s contact with the lake (src/core/features.js heroContact): ?contact=0 off (the A/B)'),
   str('boomdetail', 'the boom\'s fine parts seen close (src/core/features.js boomDetail): ?boomdetail=0 off (a phone\'s boom and bag without them), =1 on (a phone too)'),
   str('anchordetail', 'the ground tackle seen close (src/core/features.js anchorDetail): ?anchordetail=0 off (a phone\'s plain anchor and line), =1 on (a phone too)'),
   str('granite', 'Fannette Island\'s granite look (src/core/features.js islandGranite): ?granite=full the detailed rock, =lite the colours alone (a phone\'s), =off the photo alone (the A/B)'),

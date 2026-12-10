@@ -224,6 +224,24 @@ sail-wear change: that wear and the leech's flutter were reversed on request (20
 - **Cost:** no new draw, texture, buffer or pipeline; shader code only, compiled only where the feature is on. A phone (and
   `?profile=form:phone`) compiles exactly the old WGSL. `?brokenwater=0|1`. Tests: `tests/broken-water.test.mjs`.
 
+### Her contact with the water (render/heroContact.js, render/boatContact.js; living/plugins/heroContact.js; src/core/features.js heroContact)
+The background craft's contact quad on the player's sloop, so her hull sits in the lake at every speed: the dark line at her waterline
+(at least 2 px), the shade her flare takes off the water beside her and a broken ripple ring. One instanced quad, drawn first after the
+water (beside the moored fleet's contact), blended, depth-tested, no depth written; no texture, no pass of its own.
+- **Her record** (`heroContactInto`, a frame after the boat's update): her waterline's centre on the mean of the drawn water's 5 x 3
+  patch under her; shifted to lee by `heelShift` x sin(heel) (her flared topsides widen the lee waterline: 5 cm at 7° on the hull
+  mesh); half beam 1.25 m and half length LWL/2 - 0.15 m, fitted to the drawn hull's edge from a low Chase view (the full 3.63 m drew
+  the line out past her counter at the transom).
+- **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
+  map's bow roll and foam strip. The line, the shade and the ring stay on at every speed.
+- **The ring by the lake's state:** the record's spare float is the ring's gain (1 for every other craft); hers is
+  0.35 + 0.65 x smoothstep(1, 5, true wind m/s), so a glassy morning shows a dark tuck and faint ripples, not a white collar.
+- **Policy:** on for every device (a phone too: she is in every Chase frame); `?contact=0` for before and after captures. It draws once
+  the boat effects' pipelines are built, in a race too, never with the eye under the water. Tests: `tests/hero-contact.test.mjs`.
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 6 ABBA rounds of 240 frames against main, load average 3.3-4.3; one draw more):
+  1280 x 720 High, the low close view +0.07 ms (0.02 to 0.09), the default Chase at 18:45 +0.14 ms (0.04 to 0.18; its scene pass
+  +0.04 ms); Battery +0.05 ms (0.03 to 0.10); the phone profile (844 x 390, Battery, DPR 1) +0.02 ms (0.00 to 0.02).
+
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real
 detail. v1's lazy bag (`src/boat/spars-detail.js lazyBag`, two flat open panels) is no longer drawn by v2; v1 is unchanged.

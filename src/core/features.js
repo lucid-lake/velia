@@ -177,6 +177,12 @@ export const POLICIES = Object.freeze({
   brokenWater: { fixed: true, axes: 'form', aliases: '?brokenwater=0 (off), ?brokenwater=1 (on, a phone too), ?profile=form:phone',
     why: 'the broken water streaming aft from her lee bow (the crest torn into tufts, the churned strip and lee foam aerated), on a tablet or a desktop (no new draw, texture or pipeline); a phone keeps the solid sheets',
     tier: (p, c) => (c.flags.brokenwater === '0' ? 'off' : c.flags.brokenwater === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- Halcyon's contact with the lake (v2/render/boatContact.js, v2/render/boat.js HERO_CONTACT): the dark line where her hull meets the
+  // water, the shade her flare takes off it and a broken ripple ring, one instanced quad after the water (no texture, no new pass). Every form:
+  // she is in every Chase frame, and the quad costs about as much as one far boat ---
+  heroContact: { fixed: true, axes: 'flags', aliases: '?contact=0 (off, the A/B)',
+    why: 'the player\'s sloop sits in the water: the contact line, the shade beside her and the ripple ring (one quad) on every device; ?contact=0 the A/B',
+    tier: (p, c) => (c.flags.contact === '0' || c.flags.contact === 0 || c.flags.contact === false ? 'off' : 'on') },
   anchorDetail: { fixed: true, axes: 'form', aliases: '?anchordetail=0 (off), ?anchordetail=1 (on, a phone too), ?profile=form:phone',
     why: 'the anchor model, the chain as links on its catenary, the windlass and roller detail (1 pipeline, about 600 links near the eye) on a tablet or a desktop; a phone keeps the plain anchor and line',
     tier: (p, c) => (c.flags.anchordetail === '0' ? 'off' : c.flags.anchordetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },

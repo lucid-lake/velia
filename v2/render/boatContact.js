@@ -2,11 +2,12 @@
 // water and the skylight her flare takes off it beside her (at least two pixels wide, so a hull at 200-450 m sits in the water, never
 // on it); at rest a soft broken foam ring that comes and goes with the ripples; under way the bow wave's white arms off her stem and
 // the quarter wash off her transom, by her speed (the vessels' wake map draws the near craft's waves; this draws every craft's contact,
-// near or far, at the cost of one quad each). Shared by the power craft (render/smallCraft.js) and the paddle-wheelers
-// (render/paddleWheeler.js), each its own instance and one instanced draw; the moored fleet keeps its own (render/mooredCraft.js
+// near or far, at the cost of one quad each). Shared by the power craft (render/smallCraft.js), the paddle-wheelers
+// (render/paddleWheeler.js) and the player's sloop (render/boat.js), each its own instance and one instanced draw; the moored fleet keeps its own (render/mooredCraft.js
 // fsContact: her topsides mirrored in the surface).
 //   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max })
-//   BC.set(i, { x, y, z, heading, halfL, halfB, v })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s)
+//   BC.set(i, { x, y, z, heading, halfL, halfB, v, ring })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s;
+//     ring: the rest ring's gain, 1 by default)
 //   BC.commit(n)   once a frame, after the records;   BC.draw(pass, c)   after the water
 import { COMMON } from './kayaks.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
@@ -19,7 +20,7 @@ import { BOAT_LOOK_WGSL } from './boatLook.js';
 // sheet)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
   bow: 0.95, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.1, sunFloor: 0.35 });
-const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, 0)
+const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain)
 const f = (x) => x.toFixed(3);
 
 const CONTACT_WGSL = (fs) => `${COMMON(fs)}
@@ -63,7 +64,7 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
   let n = blN3(vec3f(P.x * 2.6, tt * 0.5, P.z * 2.6));
   let ring = smoothstep(0.0, ${f(BOAT_CONTACT.ringM[0])}, dist) * (1.0 - smoothstep(${f(BOAT_CONTACT.ringM[0])}, ${f(BOAT_CONTACT.ringM[1])}, dist))
-    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * (1.0 - k);
+    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * b.w * (1.0 - k);
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
@@ -111,7 +112,7 @@ export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdr
       if (i >= max) return;
       const o = i * REC * 4;
       data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z; data[o + 3] = r.heading;
-      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = 0;
+      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = r.ring ?? 1;
     },
     commit(count) { n = Math.min(count, max); if (n) device.queue.writeBuffer(buf, 0, data, 0, n * REC * 4); stats.shown = n; },
     draw(pass, c) {
