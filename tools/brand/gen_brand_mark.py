@@ -1,12 +1,12 @@
-"""The Velia mark (Lakeshore is the code name; the public name is Velia, owner 2026-10-29): a sloop seen from abeam (jib, main with a soft roach, a hull), riding on one waterline; the name
-"Lakeshore" in the Lucid Lake wordmark's construction (weight 30, round ends and joins, title case), so the two sit as a
-family beside each other without sharing a shape. Nothing below the waterline: the loading screen's horizon line and
-the water's own reflection do that work. Writes every file in brand/, a small square cut for under 24 px, and favicon.svg.
+"""The Velia mark: a sloop seen from abeam (jib, main with a soft roach, a hull), riding on one waterline; the name
+"Velia" in the Lucid Lake wordmark's construction (weight 30, round ends and joins), so the two sit as a family beside
+each other without sharing a shape. Nothing below the waterline: the loading screen's horizon line and the water's own
+reflection do that work. Writes every file in brand/, a small square cut for under 24 px, and favicon.svg.
 
 Run from the repo root:
-  python3 -I tools/brand/gen_lakeshore_mark.py            # write the SVGs
-  python3 -I tools/brand/gen_lakeshore_mark.py --check    # fail if one is stale
-  python3 -I tools/brand/gen_lakeshore_mark.py --inline   # print the inline <svg> fragments index.html carries
+  python3 -I tools/brand/gen_brand_mark.py            # write the SVGs
+  python3 -I tools/brand/gen_brand_mark.py --check    # fail if one is stale
+  python3 -I tools/brand/gen_brand_mark.py --inline   # print the inline <svg> fragments index.html carries
 
 One colour per file: plush #F6F1E7 on dark grounds, navy #1C2340 on light (the Lucid Lake README's colours).
 """
@@ -18,23 +18,16 @@ OUT = ROOT / "brand"
 NAVY, PLUSH = "#1C2340", "#F6F1E7"
 SW = 30
 
-# "Lakeshore" in the Lucid Lake construction: (path, advance); x-height 80-200, the tall strokes from 36.
-# L a k e are the Lucid Lake glyphs; s h o r are new, in the same geometry (r 60 bowls, r 36×30 for the s).
+# "Velia" in the Lucid Lake construction: (path, advance); x-height 80-200, the tall strokes from 36.
+# e and a are the Lucid Lake glyphs; V, l and i are drawn in the same geometry.
 GLYPHS = {
-    "L": ("M 15 36 V 200 H 95", 120),
-    "a": ("M 75 80 A 60 60 0 1 0 75.1 80 M 135 80 V 200", 160),
-    "k": ("M 15 36 V 200 M 105 86 L 22 156 M 52 132 L 112 200", 130),
-    "e": ("M 17 140 H 133 A 60 60 0 1 0 116 184", 155),
-    "s": ("M 82 95 A 36 30 0 1 0 51 140 A 36 30 0 1 1 20 185", 112),
-    "h": ("M 15 36 V 200 M 15 140 A 60 60 0 0 1 135 140 V 200", 160),
-    "o": ("M 75 80 A 60 60 0 1 0 75.1 80", 160),
-    "r": ("M 15 80 V 200 M 15 140 A 60 60 0 0 1 114 94", 130),
-    # Velia (the public name, owner 2026-10-29): V l i are new in the same geometry; e a are the Lucid Lake glyphs
     "V": ("M 15 36 L 79 200 L 143 36", 158),
+    "e": ("M 17 140 H 133 A 60 60 0 1 0 116 184", 155),
     "l": ("M 15 36 V 200", 30),
     "i": ("M 15 80 V 200 M 15 40 V 40.5", 30),
+    "a": ("M 75 80 A 60 60 0 1 0 75.1 80 M 135 80 V 200", 160),
 }
-NAME = "Velia"   # the player-facing name; "Lakeshore" stays the code name (and its files stay for the record)
+NAME = "Velia"
 
 
 def setword(text, ink, gap=26):
@@ -83,7 +76,7 @@ def small_file(ink, ground=None):
     return svg((-12, 0, 160, 160), 160, 160, bg + mark(ink, True).replace('y="132"', 'y="134"'))
 
 
-def word_file(ink, word="Lakeshore"):
+def word_file(ink, word=NAME):
     body, w = setword(word, ink)
     return svg((-20, 0, w + 40, 250), w + 40, 250, body)
 
@@ -94,19 +87,18 @@ MARK_X, MARK_Y = 6, 200 - 132.5 * MARK_SCALE
 WORD_X = 150 * MARK_SCALE + 50
 
 
-def lockup_body(ink, word="Lakeshore"):
+def lockup_body(ink, word=NAME):
     body, w = setword(word, ink)
     return (f'<g transform="translate({MARK_X} {MARK_Y:.1f}) scale({MARK_SCALE})">{mark(ink, False)}</g>'
             f'<g transform="translate({WORD_X:.0f} 0)">{body}</g>'), WORD_X + w
 
 
-def lockup_file(ink, word="Lakeshore"):
+def lockup_file(ink, word=NAME):
     body, w = lockup_body(ink, word)
     return svg((-20, 0, w + 40, 250), f"{w + 40:.0f}", 250, body)
 
 
-FILES = {   # public name Velia (owner, 2026-10-29): no "Lakeshore" lockups or words are made any more
-
+FILES = {
     "velia-mark-plush.svg": lambda: mark_file(PLUSH),
     "velia-mark-mono.svg": lambda: mark_file(NAVY),
     "velia-mark-small-mono.svg": lambda: small_file(NAVY),

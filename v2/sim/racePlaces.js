@@ -14,8 +14,8 @@
 //       hour         : the race's own hour (local, 2026-07-04): it sets the wind
 //       at           : [x, z] the start line's middle (world metres): the race's pin on the chart
 //       hooks        : the race's hero features (['salute'], ['tessie']); available: false when the device lacks a feature the race
-//                      needs (has(name) → bool: features.js feature(name).on; a phone has no Tessie, so Tessie's Deep is off there:
-//                      the hub hides an unavailable race, as)
+//                      needs (has(name) → bool: features.js feature(name).on; Tessie is off at L3 and with ?tessie=0, the glass boat
+//                      with ?glassboat=0: the hub hides an unavailable race)
 //       best         : the player's best finish on this race (this browser): the time (s), its medal ('gold' | 'silver' | 'bronze' |
 //                      null) and the day it was set; null before a first finish
 //   raceInfo(id, o)            → one RaceInfo (the same fields) or null;  isPlace(id) → bool;  placeOf(id) → the row or null
@@ -24,12 +24,12 @@
 //   recordPlace(store, id, { timeS, medal }) → { isNew, best }  (index.js calls it at a finish);  loadPlaces(store) → { [id]: best }
 //   listCups({ …, hunts }) each cup's hunt { id, name, found, of } (hunts.js);  hasFrom(feature) the device's needs;  cupAt(x, z) the
 //   cup of the area a point is in (the hub opens on it)
-//   Phase 2 (owner go 2026-11-19, 4.6, 4.7): Glass Boat Chase (needs the glass boat: desktop and tablet), Storm Run
-//   (needs the storm: desktop and tablet), Lights on the Lake (the show where the device has fireworks; a phone races it lit, no show)
+//   Phase 2: Glass Boat Chase (needs the glass boat), Storm Run (the page's storm),
+//   Lights on the Lake (the show where the page has fireworks; with ?fireworks=0 it races lit, no show)
 //   Starting one: R.racePlace(id) on the Regatta mode (index.js; from the hub or anywhere in Regatta), or the URL ?course=<id>.
 //
 // A row: { id, cup, name, line, hour, rivals, start: { a, b }, legs: [{ to, kind: 'gate', green, red, names } | { to, kind: 'mark', at,
-// rounding }], finish: { a, b } | { centre, lengthM }, hooks: [...], needs: [feature names], phone: words } (world metres: x east,
+// rounding }], finish: { a, b } | { centre, lengthM }, hooks: [...], needs: [feature names] } (world metres: x east,
 // z south, Fannette's summit at 0, 0). The start line's course side faces its first mark; the finish line is crossed the way of the
 // last leg. Coordinates:'s resolved stations).
 import { loadCourse } from '../../src/sim/race/course.js';
@@ -58,7 +58,7 @@ export const PLACE_RACES = Object.freeze([
     // the shortcut: the first leg's straight line runs over the island's boulder shallows (1–5 m, the 3 m shelf of bedBoulders.js); the
     // safe line swings out to `safeVia` (deep water). A keel on a stone is the existing grounding
     shortcut: { leg: 'M1', via: [-164, 87], safeVia: [-260, 0], risk: 'grounding' },
-    hooks: ['shortcut'], needs: [], phone: 'the same race (the ruin itself is desktop and tablet only)',
+    hooks: ['shortcut'], needs: [],
   }),
   // 4.5 Pass the Channel: out of Emerald Bay through the three buoy gates, red to port going out; the barges' salute at the finish
   freeze({
@@ -71,7 +71,7 @@ export const PLACE_RACES = Object.freeze([
       { to: 'G3', kind: 'gate', green: [1589, -1205], red: [1548, -1229], names: ['1', '2'] },
     ],
     finish: { a: [1660, -1410], b: [1740, -1330] },
-    hooks: ['salute'], needs: [], phone: 'no salute (no fireworks on phones): the committee horn',
+    hooks: ['salute'], needs: [],
   }),
   // 4.2 Tessie's Deep: a dog-leg through her water; she hunts the fleet the whole race (tessieDeep.js)
   freeze({
@@ -80,11 +80,11 @@ export const PLACE_RACES = Object.freeze([
     start: { a: [80, -100], b: [140, -20] },
     legs: [{ to: 'M1', kind: 'mark', at: [330, -300], rounding: 'starboard' }],   // the run, then a right turn onto the close reach
     finish: { centre: [560, -40], lengthM: 80 },   // square to the last leg ('s ends ran along it)
-    hooks: ['tessie'], needs: ['tessie'], phone: 'skipped (Tessie is desktop and tablet only)',
+    hooks: ['tessie'], needs: ['tessie'],
   }),
   // 4.3 Glass Boat Chase (phase 2): Velia Travel leaves her stop off Fannette just before the countdown (her head start) on her own route (v2/sim/tourBoat.js
   // TOUR_ROUTE, 4 kn in the bay); the fleet starts astern of her and races her to the Boat Camp's no-wake buoy. Her wash slows a boat
-  // sitting in it (glassChase.js washAt, on her wake's points): pass her to windward. Desktop and tablet (she is not on phones)
+  // sitting in it (glassChase.js washAt, on her wake's points): pass her to windward
   freeze({
     id: 'glass-boat-chase', cup: 'emerald-bay', name: 'Glass Boat Chase', line: 'Velia Travel has just left her stop off Fannette. Catch her and reach the Boat Camp buoy first; her wash slows you, so pass to windward.',
     hour: 15, rivals: 2,
@@ -92,7 +92,7 @@ export const PLACE_RACES = Object.freeze([
     legs: [{ to: 'M1', kind: 'mark', at: [-130, -130], rounding: 'starboard' }],   // north-west of the island: a broad reach on port, the gybe at the mark, a broad reach on starboard to the Boat Camp (no dead run)
     finish: { centre: [430, -540], lengthM: 80 },   // at the no-wake buoy off the Boat Camp
     glass: { stop: 'fannette', leadS: 8 },   // she left her stop 8 s before the fleet's countdown: under way at the gun, about 40 m along her route
-    hooks: ['glass'], needs: ['glassBoat'], phone: 'skipped (the glass boat is desktop and tablet only)',
+    hooks: ['glass'], needs: ['glassBoat'],
   }),
   // 4.6 Storm Run (phase 2): from the open lake back to the mouth while a squall builds from the gun (the page's storm, stormRun.js)
   freeze({
@@ -101,7 +101,7 @@ export const PLACE_RACES = Object.freeze([
     start: { a: [2392, -1420], b: [2408, -1340] },   // off the open lake, square to the beam reach west
     legs: [{ to: 'M1', kind: 'mark', at: [1980, -1460], rounding: 'port' }],
     finish: { centre: [1700, -1370], lengthM: 110 },   // on the mouth's outer line (Pass the Channel's finish), square to the last leg, crossed inbound
-    hooks: ['storm'], needs: ['storm'], phone: 'skipped (no storm on phones)',
+    hooks: ['storm'], needs: [],
   }),
   // 4.7 Lights on the Lake (phase 2, The Mouth's finale): a night race out to the barges and home under the full show (21:44)
   freeze({
@@ -110,7 +110,7 @@ export const PLACE_RACES = Object.freeze([
     start: { a: [2061, -1510], b: [2139, -1490] },   // square to the night's wind from about 15°
     legs: [{ to: 'M1', kind: 'mark', at: [2330, -1660], rounding: 'starboard' }],   // about 240 m off the barges; the run home on their south side
     finish: { a: [1660, -1410], b: [1740, -1330] },   // the mouth's outer line
-    hooks: ['show'], needs: [], phone: 'the lit race without the show (no fireworks on phones)',
+    hooks: ['show'], needs: [],
   }),
 ]);
 
@@ -183,7 +183,7 @@ export function raceInfo(id, { store = null, has = () => true, best = null } = {
   const r = placeOf(id); if (!r) return null;
   const g = geometryOf(r), b = best ?? (store ? loadPlaces(store) : {});
   return { id: r.id, name: r.name, cup: r.cup, line: r.line, lengthM: Math.round(g.lengthM), km: +(g.lengthM / 1000).toFixed(2), mins: placeMins(r.id), hour: r.hour, rivals: r.rivals,
-    hooks: [...r.hooks], at: [Math.round(g.sc[0]), Math.round(g.sc[1])], available: r.needs.every((n) => !!has(n)), phone: r.phone, best: b[r.id] ?? null };
+    hooks: [...r.hooks], at: [Math.round(g.sc[0]), Math.round(g.sc[1])], available: r.needs.every((n) => !!has(n)), best: b[r.id] ?? null };
 }
 // hunts: { [huntId]: { found, of } } (hunts.js huntCounts): each cup's hunt with its count, for the hub's hunt row ("Chart the Bay 3/8")
 export function listCups({ store = null, has = () => true, hunts = null } = {}) {
@@ -193,7 +193,7 @@ export function listCups({ store = null, has = () => true, hunts = null } = {}) 
 }
 const HUNT_NAMES = huntNamesOf(CURRENT_WATERS);   // each region row's cup.huntName (v2/sim/regions.js)
 // the device's features as the registry's needs read them (features.js feature(name)): the glass boat is on at any tier but 'off';
-// Tessie and the storm are 'on' or not. One rule for the hub, the chart's pins and the page (v2/main.js, v2/ui/sail.js)
+// Tessie is 'on' or not. One rule for the hub, the chart's pins and the page (v2/main.js, v2/ui/sail.js)
 export const hasFrom = (feature) => (name) => { try { const f = feature(name); return name === 'glassBoat' ? f.tier !== 'off' : !!f.on; } catch { return true; } };
 // the cup of the area a point is in (the hub opens on it): each region row's `area` (v2/sim/regions.js): The Mouth past the narrows
 // (east of x 1100 or north of z -1000), else Emerald Bay (the row with no area: the rest of the lake)

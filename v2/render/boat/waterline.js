@@ -36,6 +36,12 @@ export function fillPatch(out, cx, cz, ux, uz, heightAt) {
   out[19] = 1;
   return out;
 }
+// out (Float32Array(20)): W's frame only (her centre and keel axis), no heights and the flag 0: a part of the same boat that never takes
+// the water (the rig, the boom, the sails, the deck gear) still knows her plan (render/boatUnder.js umHull)
+export function fillFrame(out, W) {
+  out.fill(0); out[0] = W[0]; out[1] = W[1]; out[2] = W[2]; out[3] = W[3];
+  return out;
+}
 import { smooth } from '../../../src/sim/core/math.js';
 import { clamp } from '../../../src/sim/core/math.js';
 // the patch's water height at world (x, z) (bilinear; the edge held past it)

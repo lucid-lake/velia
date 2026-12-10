@@ -141,7 +141,7 @@ test('a phone: the sails luffing 15 s while she moves get the pull line once', a
   assert.ok(R.lines.every((l) => l.name === 'pull'), 'nothing else: ' + JSON.stringify(R.lines));
 });
 
-test('Regatta on a phone: the start cues, "over early", penalties and a missed mark only; Cruise\'s look and stars lines and the offers drop', () => {
+test('Regatta on the flat controls: the start cues, "over early", penalties and a missed mark only; Cruise\'s look and stars lines and the offers drop', () => {
   const coach = (id) => ({ kind: 'coach', id, text: id });
   for (const id of ['prestart', 'ocs', 'gun']) assert.ok(raceLine(coach(id), true), id);
   for (const id of ['beat', 'layline', 'rounding', 'run', 'finish']) assert.equal(raceLine(coach(id), true), null, id);
@@ -154,12 +154,12 @@ test('Regatta on a phone: the start cues, "over early", penalties and a missed m
   for (const k of ['cruise.look', 'cruise.stars', 'offer']) { assert.equal(keeps(k, true), false, k); assert.equal(keeps(k, false), true, k); }
 });
 
-test('Regatta on a phone: a penalty shows its line on the card (the coach and the committee\'s call)', () => {
+test('Regatta on the flat controls: a penalty shows its line on the card (the coach and the committee\'s call)', () => {
   const C = createCoach({ coach: 'all' });
   const sit = { clock: 60, status: 'racing', legKind: 'beat', lay: null, inZone: false, finishLeg: false, leg: 1 };   // no teaching step due
   let shown = null;
   for (let t = 60; t < 62; t += 0.1) { if (Math.abs(t - 60.5) < 0.05) C.event({ type: 'penalty', id: 'me' }); const l = raceLine(C.update(t, { ...sit, clock: t }), true); if (l?.id === 'penalty') shown = l; }
-  assert.ok(shown, 'the penalty line reaches a phone\'s card');
+  assert.ok(shown, 'the penalty line reaches the flat controls\' card');
   assert.match(shown.text, /Penalty: sail one full turn/);
   C.officer('Mark touched. One turn.', 70, 'rc_pen_mark');
   assert.equal(raceLine(C.update(70.1, { ...sit, clock: 70.1 }), true)?.text, 'Mark touched. One turn.');

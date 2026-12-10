@@ -909,6 +909,20 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // upS): a wide step dips the body, as a person's does, instead of a straight leg reaching for the sole
   const STEP = Object.freeze({ legM: 0.876, hipX: 0.112, hipY: 0, legFrac: 0.95, dropM: 0.16, downS: 0.06, upS: 0.15, seat: Object.freeze([0.76, 1.0, 2.3]) });   // seat: the seats' fronts (|x|, m) forward and aft of z seat[2] (HALCYON.seatX; aft the footwell is wider: the winch stance)
   const LD = { t: -1, drop: 0 };
+  // each foot's planted height (HULL y, m): the sole, or the seat's top where the pose raises the foot (up on the coaming beside
+  // him, CREW_ROOM) and the foot stands over the seat (outboard of its front, STEP.seat). A planted foot keeps the height it landed
+  // at; a step carries it from its take-off height to its landing's, so she steps up onto the seat and down off it, never a planted
+  // foot sliding through the seat or standing in the air. Read twice in a frame, the same
+  const FOOTY = [{ y: null, from: 0, q: -1 }, { y: null, from: 0, q: -1 }];
+  function footY(f, o, Q, sole, seat) {
+    const Y = FOOTY[f], x = Q.feet[f][0], z = Q.feet[f][2];
+    const want = Q.feet[f][1] > sole + 0.005 && Math.abs(x) > (z >= STEP.seat[2] ? STEP.seat[1] : STEP.seat[0]) ? seat : sole;
+    if (Y.y == null) Y.y = want;
+    if (o.planted) { if (Y.q >= 0) Y.y = want; Y.q = -1; return Y.y; }
+    if (Y.q < 0) Y.from = Y.y;
+    Y.q = o.q; Y.y = Y.from + (want - Y.from) * smooth(0.1, 0.9, o.q);
+    return Y.y;
+  }
   function stepHold(T, Q, sc) {
     const dt = LD.t < 0 ? 0 : Math.min(0.1, Math.max(0, st.t - LD.t)); LD.t = st.t;
     const moving = !!(st.mv && (st.mv.cross || st.mv.walk));
@@ -1166,12 +1180,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     upOf(b.hp - heel, b.ht + M.pitch, T.headUp);
     // the feet: planted where they were set down, stepped where the pose wants them (crewFeet: no slide, steps as long as the way)
     for (let f = 0; f < 2; f++) { WANT[f][0] = Q.feet[f][0]; WANT[f][1] = Q.feet[f][2]; WYAW[f] = hasFya ? FYA[f] : Q.fa; }
-    // (the hips as drawn, with the sway: a leg out of reach of them steps)
-    const dy = T.hip[1] - 0.07 - (D.sole + 0.085 * sc), legR = 0.84 * sc;   // the leg's reach from the hips' middle (the figure's 0.82 m leg from its hip joint, a little short of straight)
+    // (the hips as drawn, with the sway: a leg out of reach of them steps; the reach from the lower of the feet's heights, FOOTY)
+    const sole = D.sole + 0.085 * sc, dy = T.hip[1] - 0.07 - Math.min(FOOTY[0].y ?? sole, FOOTY[1].y ?? sole), legR = 0.84 * sc;   // the leg's reach from the hips' middle (the figure's 0.82 m leg from its hip joint, a little short of straight)
     HIPXZ[0] = T.hip[0]; HIPXZ[1] = T.hip[2]; HIPXZ[2] = Math.sqrt(Math.max(0.04, legR * legR - dy * dy)); FEET.update(st.t, WANT, WYAW, HIPXZ);
     for (let f = 0; f < 2; f++) {
       const o = FEET.foot(f);
-      T.feet[f][0] = o.x; T.feet[f][1] = D.sole + 0.085 * sc + o.lift; T.feet[f][2] = o.z;
+      T.feet[f][0] = o.x; T.feet[f][1] = footY(f, o, Q, sole, D.seat + 0.085 * sc) + o.lift; T.feet[f][2] = o.z;
       T.footFwds[f][0] = Math.cos(o.yaw); T.footFwds[f][1] = 0; T.footFwds[f][2] = Math.sin(o.yaw);
       T.kneePole[f][0] = fwd[0] * 0.2 + T.footFwds[f][0] * 0.6; T.kneePole[f][1] = 0.6; T.kneePole[f][2] = fwd[2] * 0.2 + T.footFwds[f][2] * 0.6;   // the knee over the toes (a step-turn turns the body over planted feet: the knee stays with its foot)
     }
@@ -1244,7 +1258,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     targets: (who, sc = 1) => (who === 'helm' ? helm(sc) : crew(sc)),
     tail: () => (st.tail.drawn ? { held: TAIL.held, end: st.tail.end, side: st.tail.w } : null),
     get state() { return st; },
-    reset() { st.first = true; st.cross = -1; st.hold = 0; st.hike = 0; st.duck = 0; st.firm = 0; st.t = 0; for (const g of st.grips) g.q = -1; for (const b of Object.values(st.body)) b.init = false; EH.t = EC.t = -1; PE.t = -1; HD.t = -1; FEET.reset(); HSEAT.reset(); HFEET.reset(); st.hfK = 0; st.hfT = -1; st.seatWas = 0; for (const E of [TH, TC]) for (const p of E.elbowPrev) p[0] = p[1] = p[2] = 0; },
+    reset() { st.first = true; st.cross = -1; st.hold = 0; st.hike = 0; st.duck = 0; st.firm = 0; st.t = 0; for (const g of st.grips) g.q = -1; for (const b of Object.values(st.body)) b.init = false; EH.t = EC.t = -1; PE.t = -1; HD.t = -1; FEET.reset(); for (const Y of FOOTY) { Y.y = null; Y.q = -1; } HSEAT.reset(); HFEET.reset(); st.hfK = 0; st.hfT = -1; st.seatWas = 0; for (const E of [TH, TC]) for (const p of E.elbowPrev) p[0] = p[1] = p[2] = 0; },
   };
 }
 

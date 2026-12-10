@@ -251,7 +251,7 @@ test('race pins: one pin per available place race, numbered in its cup, a card l
   assert.deepEqual(pins.map((p) => [p.id, p.no]), [['tea-house-run', 1], ['tessies-deep', 2], ['glass-boat-chase', 3], ['pass-the-channel', 1], ['storm-run', 2], ['lights-on-the-lake', 3]]);
   assert.match(pins[0].line, /^0\.\d\d km · about \d min · best 2:58\.4 · silver$/);
   assert.match(pins[1].line, /^0\.\d\d km · about \d min$/);
-  assert.deepEqual(racePins(listCups({ has: (f) => !['tessie', 'glassBoat', 'storm'].includes(f) })).map((p) => p.id), ['tea-house-run', 'pass-the-channel', 'lights-on-the-lake']);   // a phone
+  assert.deepEqual(racePins(listCups({ has: (f) => !['tessie', 'glassBoat'].includes(f) })).map((p) => p.id), ['tea-house-run', 'pass-the-channel', 'storm-run', 'lights-on-the-lake']);   // a page without Tessie and the glass boat
   const rows = buildPois({ racePins: pins }, { mode: 'play' });
   assert.ok(rows.every((r) => r.kind === 'racePin' && r.action === 'raceHere' && r.zoomClass === 'A'));
   assert.equal(ACTION_WORDS.raceHere, 'Race here');

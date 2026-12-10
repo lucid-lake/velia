@@ -7,8 +7,14 @@
 //   Tahoe City   the buoys 350 m and more off: L2 and L3 only
 //   a phone      ?profile=form:phone at the berth: never L0, no contact pass
 //   off          ?moored=0: none drawn
+//   a low sun    Tahoe City's marina facing west (into the sun at 19:24 and at 20:15) and the same at noon: of the pixels the fleet draws (the frame
+//                against the same frame with ?moored=0), under 1 % are near white (luma 235 of 255 or more): a back-lit hull is in
+//                its own shade, never a lamp
+//   her shade    a covered runabout broadside at noon, her flared side away from the high sun: it reads lighter than the lake behind her
+//                (at least 1.25 × the same pixels with ?moored=0), a white gelcoat in shade, never near black
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/mooredFleet.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -17,10 +23,10 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 const KEY = /^((bowrider|covered|wake|cruiser)-L[0-3]|(pontoon|sloop|ball)-(near|far))$/;
-const open = async (q) => {
+const open = async (q, hour = 13) => {
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}/?${q}&hour=13&seed=1&traffic=0&power=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?${q}&hour=${hour}&seed=1&traffic=0&power=0&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   for (let i = 0; i < 4; i++) await page.evaluate(() => window.__velia.renderOnce());
   const s = await page.evaluate(() => { const st = window.__velia.stats(); return { m: st.moored, pipelines: st.pipelines, errors: window.__velia.errors.slice(0, 3) }; });
@@ -66,6 +72,43 @@ try {
     check(levels(m, /-L0$/) === 0 && levels(m, /-L1$/) > 0, `a phone: never L0, the near runabouts at L1 (${JSON.stringify(m?.groups)})`);
     check(!m.contactCalls, `a phone: no contact pass (${m.contactCalls})`);
     await page.close();
+  }
+  {
+    const at = 'birth=tahoe-city&campos=-2960,3.5,-24060&camlook=-3110,0.5,-24115&camfov=40&windspeed=8.75&winddir=180';
+    const frame = async (q, hour) => {
+      const { page } = await open(q, hour);
+      for (let i = 0; i < 4; i++) await page.evaluate(() => window.__velia.renderOnce());
+      const png = PNG.sync.read(await page.screenshot()); await page.close(); return png.data;
+    };
+    const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    for (const hour of [19.4, 20.25, 12.5]) {
+      const on = await frame(at, hour), off = await frame(`${at}&moored=0`, hour);
+      let drawn = 0, white = 0;
+      for (let i = 0; i < on.length; i += 4) if (Math.abs(luma(on, i) - luma(off, i)) > 12) { drawn++; if (luma(on, i) >= 235) white++; }
+      check(drawn > 5000 && white / drawn < 0.01, `the marina facing west at ${hour} h: ${(100 * white / Math.max(1, drawn)).toFixed(2)} % of the fleet's ${drawn} pixels near white (under 1 %)`);
+    }
+    // her own shade at noon: a covered runabout lying to the south wind, seen broadside from 7 m off her east side (the sun high in the
+    // south-southeast: her flared topsides take no sun on either side). Her white gelcoat reflects at least half the light it gets
+    // (0.5 to 0.62 linear, chalked); the lake behind her, seen at a grazing 85°, mirrors the horizon sky at the water's Fresnel (0.1 to
+    // 0.3) over the deep's own light, a fifth of what the sky gives at most; the sky and the lake light her about as much as the sky the
+    // lake mirrors. So her shaded side reads lighter than the lake behind it: the mean luma of a box at her mid topsides at least 1.25 ×
+    // the same box with ?moored=0 (a hull at 0.32 reads 1.0, near black on the bright lake)
+    const RB = [-2976.65, -24063.54], base = 'birth=tahoe-city&windspeed=8.75&winddir=180&camfov=40';
+    const { page: pp } = await open(`${base}&campos=${RB[0] + 12},1.2,${RB[1] - 6}&camlook=${RB[0]},0.4,${RB[1] - 6}`, 12.5);
+    const P = await pp.evaluate((R) => {
+      const F = window.__velia.moored.fleet, i = F.rows.findIndex((q) => q.kind === 'covered' && Math.hypot(q.x - R[0], q.z - R[1]) < 1);
+      if (i < 0) return null;
+      const p = F.pose(i, () => 0); return { x: p.x, z: p.z, hd: -p.yaw };
+    }, RB);
+    await pp.close();
+    if (!P) check(false, 'her own shade at noon: the covered runabout east of the marina is in the fleet');
+    else {
+      const k = Math.cos(P.hd) > 0 ? 1 : -1, bx = k * Math.cos(P.hd), bz = k * Math.sin(P.hd);   // her beam toward her east side
+      const side = `${base}&campos=${(P.x + bx * 7).toFixed(2)},1.2,${(P.z + bz * 7).toFixed(2)}&camlook=${(P.x + bx * 0.9).toFixed(2)},0.42,${(P.z + bz * 0.9).toFixed(2)}`;
+      const box = (d) => { let s = 0, n = 0; for (let y = 193; y < 207; y++) for (let x = 290; x < 350; x++) { s += luma(d, 4 * (y * 640 + x)); n++; } return s / n; };
+      const hull = box(await frame(side, 12.5)), lake = box(await frame(`${side}&moored=0`, 12.5));
+      check(hull >= 1.25 * lake, `her own shade at noon: her east side's luma ${hull.toFixed(1)} against the lake behind her ${lake.toFixed(1)} (${(hull / lake).toFixed(2)} ×, at least 1.25 ×)`);
+    }
   }
   {
     const { page, m } = await open('birth=harbour&campos=12870.0,3.4,-542.8&camlook=12875.6,0.55,-535.6&camfov=40&moored=0');

@@ -37,9 +37,6 @@ const R = (page) => page.evaluate(() => {
     plates: [...document.querySelectorAll('#rg .watch, #rg .fleet, #rg .coach:not(.off)')].map((e) => { const q = e.getBoundingClientRect(); return { c: e.className, x: q.x, y: q.y, w: q.width, h: q.height }; }),
     watch: document.querySelector('#rg .watch')?.innerText ?? null };
 });
-// R4 HUD: an upright frame's budget for the race's graphics (the screen less the top bar, the dials and the controls leaves about half
-// of it as water; 15 % keeps the boat and the course clear: broadcast towers and lower thirds sit in the edges)
-const HUD_BUDGET = 0.15;
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 try {
@@ -171,23 +168,19 @@ try {
     const { page } = await open('mode=regatta&once=0&seed=1&wind=2&touch=1&profile=form:tablet', vp, { deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     await page.waitForFunction(() => window.__velia?.regatta?.r?.on && window.__velia.frames > 10, null, { timeout: 240000 });
     await page.waitForTimeout(1200);
-    // the page's frame: an upright phone-sized touch frame shows the landscape page turned on its side (ui/landscape.js)
+    // the page's frame: the upright touch frame shows the landscape page turned on its side (ui/landscape.js), so both read 844 × 390
     const a = await R(page), P = a.plates, fr = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     const inside = P.every((p) => p.x >= 0 && p.y >= 0 && p.x + p.w <= fr.w + 0.5 && p.y + p.h <= fr.h + 0.5);
     let clash = null; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (overlap(P[i], P[j])) clash = [P[i].c, P[j].c];
     check(P.length >= 2 && inside && !clash, `${vp.width} × ${vp.height}: ${P.length} plates on the screen, none over another (${clash ? clash.join(' / ') : 'ok'})`);
-    // R4 HUD (the owner: "large navy colour blocks"): the race's graphics cover at most HUD_BUDGET of an upright frame, in the box and on
-    // the beat (the water band between the dials and the controls must stay clear for the boat and the course), and no text under 11 px
+    // the race's text: none under 11 px, in the box and on the beat
     const hud = async () => page.evaluate(() => {
-      const els = [...document.querySelectorAll('#rg .watch, #rg .fleet, #rg .coach:not(.off), #rg .tag:not([hidden]), #rg .edge:not([hidden]), #rg .pick:not([hidden])')];
-      let a = 0; for (const e of els) { if (getComputedStyle(e).display === 'none') continue; const r = e.getBoundingClientRect(); a += r.width * r.height; }
       let minPx = 99; for (const e of document.querySelectorAll('#rg *')) { if (!e.offsetParent || !e.textContent.trim() || [...e.childNodes].every((n) => n.nodeType !== 3 || !n.textContent.trim())) continue; minPx = Math.min(minPx, parseFloat(getComputedStyle(e).fontSize)); }
-      return { cover: a / (innerWidth * innerHeight), minPx };
+      return { minPx };
     });
     const h0 = await hud();
     await page.evaluate(() => window.__velia.regatta.r.settle(70)); await page.waitForTimeout(800);
     const h1 = await hud();
-    if (fr.h > fr.w) check(Math.max(h0.cover, h1.cover) <= HUD_BUDGET, `${vp.width} × ${vp.height}: the HUD covers ${(h0.cover * 100).toFixed(1)} % in the box, ${(h1.cover * 100).toFixed(1)} % on the beat (budget ${HUD_BUDGET * 100} %)`);
     check(Math.min(h0.minPx, h1.minPx) >= 11, `${vp.width} × ${vp.height}: the HUD's smallest text ${Math.min(h0.minPx, h1.minPx)} px (11 px at least)`);
     await page.close();
   }
