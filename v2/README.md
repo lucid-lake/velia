@@ -119,7 +119,7 @@ and back through `player` with no reader edited.
 
 A second played creature or craft in 3 steps: 1. its plug-in row (as `living/lakePlugins.js TESSIE`: a row in `LAKE_PLUGINS`, its ids in
 `ORDER`) whose attach calls `c.player.add('<id>', thing)`; 2. its thing (the members above; its camera passes `c` through when it
-is not played); 3. only if it needs them: a vessel row in the menu's Boat plate, its keys tab.
+is not played); 3. only if it needs them: a tab in the panel's activity row, its keys tab.
 
 ### The activity table (2026-12-02: engine/activities.js, engine/activitySwitch.js)
 

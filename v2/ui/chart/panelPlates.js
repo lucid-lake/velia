@@ -4,14 +4,8 @@
 //   start    Start: an engraved list, one row per start: its pin as the chart draws it (the harbour's cleat at a berth start; the chosen
 //            pin's head amber), its name as on the map, its shore in italic; a pick selects its pin, it never starts the sail
 //   cond     Time of day · Weather · Wind: the in-game Conditions sheet's three strips (condChart.js), the same drawing
-// The boats' words (BOATS, boatsShown) stay for the activity row; THE TESSIE ROW: a boat with `gate: 'playTessie'` is shown only when
-// boatsShown gets { tessie: true } (mapScreen.js passes `() => feature('playTessie').on`: a desktop or a tablet; a phone has no panel).
 export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond' });   // cond: the one conditions row; the activity row has no plate
-export const CAPTIONS = Object.freeze({ boat: 'Boat', start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind' });
-export const BOATS = Object.freeze([
-  Object.freeze({ id: 'halcyon', name: 'Halcyon 28 ft', line: 'A cruising sloop. Sail her, or hand the helm to the skipper.' }),
-  Object.freeze({ id: 'tessie', name: 'Tessie', line: 'The lake’s legend, 19 m of granite. Swim, dive and knock boats over.', gate: 'playTessie' }),
-]);
+export const CAPTIONS = Object.freeze({ start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind' });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 import { tessieGlyphSvg } from './tessieGlyph.js';
@@ -28,10 +22,7 @@ const startRow = (r) => `<button type="button" role="radio" class="st" ${attr('s
   + `${r.disabled ? ' disabled aria-disabled="true"' : ''}>${pin(r)}<span class="nm">${esc(r.name)}${r.mark ? ` ${tessieGlyphSvg('tg')}` : ''}</span>`
   + `${SHORES[r.region] ? `<i class="rg">${SHORES[r.region]}</i>` : ''}</button>`;
 
-// the boats shown: the Tessie cell only where `tessie` is on
-export const boatsShown = ({ tessie = false } = {}) => BOATS.filter((b) => !b.gate || tessie);
-
-// kind: 'boat' | 'start' | 'cond'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the conditions
+// kind: 'start' | 'cond'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the conditions
 // rows as the plan reads them: levels [{ name, range }])
 export function plateHtml(kind, d = {}) {
   if (kind === 'start') {

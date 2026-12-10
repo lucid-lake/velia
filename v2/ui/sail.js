@@ -515,7 +515,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           corners: () => services.get('hunts')?.chart?.() ?? [] },   //: the cups' hunts' corners (◇, filled once found), in every mode   //: the place races' pins (Races layer), only while Regatta is the mode (owner 2026-11-19); Tessie's Deep only where she can go
         ground: { live: feature('chartGround').tier === 'live', heightAt: terrainShim.heightAt, ready: () => terrain.field?.slot?.(1)?.variant === 'full' },
         touch: () => feature('fingerTargets').on, reduced: () => reducedNow(), edgePan: () => feature('chartEdgePan').on,
-        showTessie: () => feature('playTessie').on, deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the Boat plate's Tessie and her deep pins
+        showTessie: () => feature('playTessie').on, deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the activity row's Tessie tab and her deep pins
         factDate: () => (flags.hour == null ? new Date() : null) });   // the chart's lake fact: the day's; ?hour (a deterministic page): the first
       if (!screen) return;
       // what the binoculars can name and act on (ui/captain.js, ui/binoAim.js): the chart's places (sailed to by their anchorage's water
