@@ -122,7 +122,8 @@ test('swimming on over a wreck on her course: without the clearance it hides her
 
 test('a knockdown beside the eye with the page\'s framing, a guard: the page\'s own pull-back keeps the eye out of the falling rig; the clearance makes nothing worse, calm', () => {
   const bare = film(14, still, knocked, { give: false, page: knockPage }), kept = film(14, still, knocked, { page: knockPage });
-  assert.ok(worst(kept, 'lens') >= Math.min(0, worst(bare, 'lens')) - 1e-9, `the eye never deeper in the hull or the falling sail (worst ${worst(kept, 'lens').toFixed(2)} m, ${worst(bare, 'lens').toFixed(2)} m without)`);
+  assert.ok(worst(kept, 'lens') >= Math.min(0, worst(bare, 'lens')) - 1e-9,
+    `the eye never deeper in the hull or the falling sail (worst ${worst(kept, 'lens').toFixed(2)} m, ${worst(bare, 'lens').toFixed(2)} m without)`);
   assert.ok(over(kept, 'sight') <= over(bare, 'sight') + 1e-9 && worst(kept, 'sight', KNOCK + 1.5) >= 0,
     `the wreck hides her no longer (${over(kept, 'sight').toFixed(2)} s against ${over(bare, 'sight').toFixed(2)} s, only in the fall)`);
   assert.ok(Math.max(...kept.map((r, i) => r.headY - bare[i].headY)) < 0.02, 'her head keeps its place in frame');
@@ -181,7 +182,8 @@ test('clearMargin: a boat not down is solid (only the eye inside her hull or mas
   assert.ok(clearMargin(where, where, [{ ...boat, heel: 30 * DEG, heelTo: Math.PI / 2, struck: false }], SOLID) > 0, 'nor with no knock holding her');
 });
 
-test('the fall ahead: a struck boat going over past fromDeg carries its end (kept while she lies over); a knock that rights early, a slow heel, a gust with no knock or a boat back after a gap has none', () => {
+test('the fall ahead: a struck boat going over past fromDeg carries its end (kept while she lies over); '
+  + 'a knock that rights early, a slow heel, a gust with no knock or a boat back after a gap has none', () => {
   const run = (heelAt, secs, { knock = {}, gone = () => false } = {}) => {
     const st = { x: 0, z: 0, heading: 0, heel: 0 }, b = { id: 'b', phys: { state: st }, knock };
     const hulls = createCamHulls({ B: { state: null }, busy: () => ({ active: true, liveBoats: gone.now ? [] : [b] }), hull: { L: 8.5, B: 3 } });
@@ -208,9 +210,12 @@ test('the fall ahead: a struck boat going over past fromDeg carries its end (kep
 test('the camera\'s hulls: every boat she can knock down and every hull the eye could sit inside, each marked struck while a knock holds it', () => {
   const st = (x, heel = 0) => ({ x, z: 0, heading: 0.5, heel });
   const lake = { active: true, liveBoats: [{ id: 'a', phys: { state: st(10) }, knock: null }, { id: 'b', phys: { state: st(20, 1.5) }, knock: { capsized: true } }] };
-  const anchored = { active: true, boats: [{ id: 'n1', x: 30, z: 0, ox: 1, oz: 0, heading: 0.2, kheel: 0, knock: null }, { id: 'n2', x: 40, z: 0, ox: 0, oz: 0, heading: 0.2, kheel: knockHeel(0.4), knock: { s: 0.4, side: 1 } }] };
+  const anchored = { active: true, boats: [{ id: 'n1', x: 30, z: 0, ox: 1, oz: 0, heading: 0.2, kheel: 0, knock: null },
+    { id: 'n2', x: 40, z: 0, ox: 0, oz: 0, heading: 0.2, kheel: knockHeel(0.4), knock: { s: 0.4, side: 1 } }] };
   const tour = { active: true, boat: { x: 50, z: 0, heading: 1 } };
-  const traffic = [{ id: 'paddle', kind: 'paddle', x: 60, z: 0, heading: 0, L: 46, B: 10 }, { id: 'r1', kind: 'power', x: 70, z: 0, heading: 0, L: 6.4, B: 2.4 }, { id: 'j', kind: 'jetski', x: 80, z: 0, heading: 0, L: 3.2, B: 1.2 }];
+  const traffic = [{ id: 'paddle', kind: 'paddle', x: 60, z: 0, heading: 0, L: 46, B: 10 },
+    { id: 'r1', kind: 'power', x: 70, z: 0, heading: 0, L: 6.4, B: 2.4 },
+    { id: 'j', kind: 'jetski', x: 80, z: 0, heading: 0, L: 3.2, B: 1.2 }];
   const rivals = () => [{ id: 'v1', x: 90, z: 0, heading: 0, heel: 0.1 }];
   let target = false;
   const B = { state: st(0), knockdown: { active: false } };
@@ -231,11 +236,13 @@ test('the camera\'s hulls: every boat she can knock down and every hull the eye 
 });
 
 test('played as her, South Lake\'s traffic is read once a frame: the camera\'s hulls and the step\'s targets share it', () => {
-  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40, wind: { pattern: null, base: { dirDeg: 0, speedMs: 5 }, setLevel() { return 1; }, sample: () => ({ vx: 0, vz: 0 }) }, headless: true });
+  const B = createBoatSim({ water: waterFor(() => 0), heightAt: () => -40,
+    wind: { pattern: null, base: { dirDeg: 0, speedMs: 5 }, setLevel() { return 1; }, sample: () => ({ vx: 0, vz: 0 }) }, headless: true });
   const sim = createTessie({ seed: 1, depthAt: () => 40 });
   let reads = 0;
   const T = { targets: () => { reads++; return [{ id: 'paddle', kind: 'paddle', x: 2000, z: 1900, heading: 0, L: 46, B: 10 }]; }, hit: () => false };
-  const P = createTessiePlayer({ plugin: { sim, render: { ready: true }, playing: false, revenge: null, boatFor: null, playDip: 1 }, B, depthAt: () => 40, headless: true, veil: () => {}, storage: null, traffic: () => [T] });
+  const P = createTessiePlayer({ plugin: { sim, render: { ready: true }, playing: false, revenge: null, boatFor: null, playDip: 1 },
+    B, depthAt: () => 40, headless: true, veil: () => {}, storage: null, traffic: () => [T] });
   const bb = { x: B.state.x, z: B.state.z, heading: 0, speed: 0 }, view = { x: 2000, z: 2040, yaw: 0, hHalf: 0.6 };
   sim.ambush(2000, 2000, 0, 0.2); sim.hunt(false);
   for (let k = 0; k < 180; k++) sim.step(1 / 30, { playing: true, boat: bb, view });

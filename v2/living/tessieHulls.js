@@ -15,7 +15,8 @@ import { ANCHORED } from '../sim/anchoredBoats.js';
 const DEG = Math.PI / 180;
 export const CAM_FALL = Object.freeze({ fromDeg: 20, rateDeg: 15, leadS: 0.8, minL: 5 });
 
-export function createCamHulls({ B, halcyon = () => false, struck = () => false, busy = () => null, anchored = () => null, tour = () => null, traffic = () => [], rivals = () => null, hull, glass = hull }) {
+export function createCamHulls({ B, halcyon = () => false, struck = () => false, busy = () => null, anchored = () => null, tour = () => null, traffic = () => [],
+  rivals = () => null, hull, glass = hull }) {
   const K = CAM_FALL, rows = [], list = [], falls = new Map();
   let tick = 0;
   const add = (x, z, heading, heel, heelTo, L, Bm, rig, hit = false) => {

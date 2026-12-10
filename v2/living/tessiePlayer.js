@@ -286,10 +286,11 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
-  // South Lake's traffic entries, read once a frame (k: the step they serve; the camera runs before the step and reads them for it)
-  let frameN = 0, trafficN = -1, trafficRows = [];
-  const trafficOf = (k) => { if (trafficN !== k) { trafficN = k; trafficRows = []; for (const T2 of traffic() ?? []) if (T2) for (const e of T2.targets()) { e.sim = T2; trafficRows.push(e); } } return trafficRows; };
-  const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, struck: (id) => H.grace(id, clock), busy, anchored, tour, traffic: () => trafficOf(frameN + 1), rivals, hull: HALCYON, glass: GLASS });
+  let frameN = 0, trafficN = -1, trafficRows = [];   // South Lake's traffic, read once a frame (k: the step it serves; the camera, run first, reads it for it)
+  const trafficOf = (k) => { if (trafficN !== k) { trafficN = k; trafficRows = []; for (const T2 of traffic() ?? []) if (T2) for (const e of T2.targets()) { e.sim = T2; trafficRows.push(e); } }
+    return trafficRows; };
+  const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, struck: (id) => H.grace(id, clock), busy, anchored, tour, traffic: () => trafficOf(frameN + 1),
+    rivals, hull: HALCYON, glass: GLASS });
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
   const boatPose = { pos: [0, 0, 0], target: [0, 0, 0], fov: 55 };   // lastBoatPose's storage
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
