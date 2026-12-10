@@ -2,14 +2,17 @@
 //   src/landmarks.js createLandmarks   the tea-house ruin on Fannette's summit, the waterfall's ribbon and its plunge foam (v1's
 //                                      three.js geometry, run here in node, flattened to world-space triangles; the boulders are
 //                                      v2's own: render/rocks.js)
-//   tools/vikingsholm.mjs              Vikingsholm at the bay's head (its wings round a courtyard, two towers, sod and shingle
-//                                      roofs, the carved dragon heads) and its duplex on OSM's visitor-centre footprint
+//   tools/vikingsholm.mjs              Vikingsholm at the bay's head (its wings round a courtyard, the square tower and the round
+//                                      turret, the lumpy sod roofs and the shakes, the arched doors' carved fans, the oriel, the
+//                                      dragon heads), its grounds (the path to the beach, the split-rail fence), its duplex on OSM's
+//                                      visitor-centre footprint, and the trees round it (the forest's yard: `trees`)
 //   src/shoreFlags.js flagSites        the flagpole on Vikingsholm's lawn (the one site it places off a shore layout on
 //                                      Lakeside Marina's plan) and v1's pole mesh; no burgee on a pier (no photo shows one)
 // Each part keeps v1's material as numbers v2's shader reads (render/landmarks.js): kind 0 plain (colour a), 1 v1's
-// stoneMaterial (dark b to base a by the stones' noise, the mortar's lines), 2 the sod (b to a by the ground's noise), 3 the
+// stoneMaterial (dark b to base a by the stones' noise, the mortar's lines), 3 the
 // waterfall's streaming ribbon (uv), 4 the plunge foam; Vikingsholm's in the neutral light (as the tea house's: its sky turned toward
-// neutral, trimmed by night) 6 plain, 7 hewn logs, 8 granite boulders in light mortar, 9 sod; the roughness; double (v1's DoubleSide).
+// neutral, trimmed by night) 6 plain, 7 hewn logs, 8 granite boulders in light mortar, 9 the turf (grass a, straw b), 10 the path's sand; the roughness;
+// double (v1's DoubleSide); fine (a detail a phone leaves out: render/landmarks.js landmarkParts).
 //   node tools/v2-landmarks-bake.mjs [--check]   → v2/assets/towns/landmarks.json (positions to 1 mm; --check demands the bytes)
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -56,7 +59,7 @@ export async function bakeLandmarks() {
   const ruin = byName('ruin'), fall = byName('waterfall');
   const ruinMats = [STONE_RUIN, STONE_RUIN, STONE_RUIN, STONE_RUIN, DARK, DARK, GABLE];
   if (ruin.children.length !== ruinMats.length) throw new Error(`ruin: ${ruin.children.length} meshes`);
-  const { vikingsholmParts } = await import('./vikingsholm.mjs');
+  const { vikingsholmParts, vikingsholmTrees } = await import('./vikingsholm.mjs');
   if (fall.children.length !== 2) throw new Error(`waterfall: ${fall.children.length} meshes`);
   const parts = [
     ...ruin.children.map((m, i) => ({ who: 'ruin', ...flatten(THREE, m, ruinMats[i]) })),
@@ -71,7 +74,7 @@ export async function bakeLandmarks() {
   const pole = new THREE.CylinderGeometry(0.035, 0.06, 1, 8, 1); pole.translate(0, 0.5, 0);
   const poles = sites.map((s) => { const m = new THREE.Mesh(pole); m.position.set(s.x, s.y, s.z); m.scale.set(s.h / 6, s.h, s.h / 6); return { who: s.name, ...flatten(THREE, m, POLE) }; });
   const out = { v: 1, note: "v1's src/landmarks.js and src/shoreFlags.js on v1's terrain and layouts; tools/v2-landmarks-bake.mjs",
-    stats: { ...lm.stats, boulders: undefined }, flags: { ...SHORE_FLAGS, anchors: undefined, sites }, parts, poles };
+    stats: { ...lm.stats, boulders: undefined }, flags: { ...SHORE_FLAGS, anchors: undefined, sites }, parts, poles, trees: vikingsholmTrees(terrain) };
   return JSON.stringify(out) + '\n';
 }
 

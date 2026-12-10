@@ -889,6 +889,15 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   tone, walls a step darker and the sky's reflection at 0.35: under open-sky light with a sky-bright metal roof these read as pale
   grey boxes behind the trees. Vikingsholm's visitor centre (OSM way 855154112) is the landmark's duplex (tools/vikingsholm.mjs),
   so its OSM box is a speck under the ground (RULES.landmarkOwn).
+- **Vikingsholm from its photos (tools/vikingsholm.mjs):** the east wing to the lake in pale granite under a hipped roof of shakes
+  (kind 11: courses, each shake its own tone) with dormers, three arched doors and two arched windows with carved sunburst fans,
+  the carved oriel; the square tower north with its timber storey of windows, the round turret south with its corbelled band and
+  cone; the north and south wings in dark timber between carved posts under living sod (a lumpy grid off its planes, kind 9's grass
+  and straw, the fringe over the eaves), red brick chimneys; the dragon heads where the photos put them, on the west wing. The
+  grounds: the sand path from the doors to the beach (kind 10) and the split-rail fence with its gap. Thirteen trees from the
+  photos (tall pines in front of the lake face, firs and a cedar by the wings) go to the forest's yard as given (`fixed`: no
+  thinning or variety; forest/variety.js yardVary). About 3,200 triangles; a phone (src/core/features.js landmarkDetail) leaves
+  the `fine` parts out (frames, carvings, fringe, fence) and draws about 1,560.
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest

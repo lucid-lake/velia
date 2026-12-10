@@ -518,8 +518,8 @@ async function boot() {
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
-  // the forest's yard trees: the buildings' (their yards) and the harbour's (its shore's pines), one list (render/forest.js setYard)
-  const yards = { b: [], h: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h]);
+  // the forest's yard trees: the buildings', the harbour's (its shore's pines), Vikingsholm's (render/forest.js setYard)
+  const yards = { b: [], h: [], l: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h, ...yards.l]);
   const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier, phone: !feature('farTowns').on,
     neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns'), onYard: (cell) => { yards.h = [cell]; pushYard(); } }));
   tshadow.addCaster(harbourR.shadowCaster);
@@ -532,8 +532,10 @@ async function boot() {
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
-  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay)
-  const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
+  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay). A phone
+  // draws Vikingsholm without its fine detail (src/core/features.js landmarkDetail); the trees round it join the forest's yard
+  const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed,
+    lite: feature('landmarkDetail').tier === 'lite', onTrees: (cell) => { yards.l = [cell]; pushYard(); } }));
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
