@@ -63,6 +63,7 @@ import { createSwap } from '../sim/tessieSwap.js';
 import { isRace } from '../engine/modes.js';   // a race: the mode table's race rows
 import { createFlee } from '../sim/tessieFlee.js';
 import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
+import { createCamHulls } from './tessieHulls.js';   // the sailboats her camera keeps clear of
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
 import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
@@ -285,6 +286,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
+  const camHulls = createCamHulls({ B, busy, hull: BUSY_HULL });
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
   const boatPose = { pos: [0, 0, 0], target: [0, 0, 0], fov: 55 };   // lastBoatPose's storage
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
@@ -1236,7 +1238,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const keysHeld = moving || has('KeyE', 'KeyQ') || touchIn.up || touchIn.down || !!pinned;
       //: one continuous camera: the controller's strike state shapes its goal, the lock pulls its aim (never a mode switch)
       const live = cam.step(dt, { spine: sim.state.spine, L: sim.L, psi: n.psi, nose: C.state.nose, speed: C.state.speed, strike: C.state.strike, lock: lastLock, view, reduced: reduced(), orbit: dragging ? lo : null, follow: moving, pull: clock < pullUntil ? pullShare : 0, focus: focus.view,
-        limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn });
+        limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn, hulls: camHulls() });
       lastUnder = live.under;
       if (clock < holdCamUntil && lastBoatPose) return c;
       const out = glide.apply(dt, { ...live, pos: [...live.pos], target: [...live.target], near: live.under?.medium === 'water' || live.under?.crossing || live.viewK > 0.01 ? 0.1 : 0.5 });   // first person: the 0.1 m near plane (her crown is about 0.25 m under the eye)   // phase 2a: a near plane inside the lens's band while under or crossing
@@ -1244,7 +1246,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       return out;
     },
     stats() {
-      return { as: W.as, entry: W.entry, pill: W.pill, view, viewK: cam.state.viewK, fleeOn, knocks: knockTotal, under: lastUnder ? { ...lastUnder } : null, look: +cam.look.toFixed(4), eye: lastPose?.pos ? lastPose.pos.map((v) => +v.toFixed(2)) : null, ctl: { ...C.state, lunge: C.state.lunge ? { phase: C.state.lunge.phase, kind: C.state.lunge.kind, t: +C.state.lunge.t.toFixed(2), target: C.state.lunge.target?.id ?? null } : null, bite: C.state.bite ? { kind: C.state.bite.kind, t: +C.state.bite.t.toFixed(2), target: C.state.bite.target?.id ?? null, locked: C.state.bite.locked, hit: C.state.bite.hit } : null, strike: C.state.strike }, lock: lastLock ? { ...lastLock, k: +lastLock.k.toFixed(2) } : null, bite: sim.biteState ? { kind: sim.biteState.kind, phase: sim.biteState.phase, t: +sim.biteState.t.toFixed(2), gape: +(sim.state.gape ?? 0).toFixed(3) } : null,
+      return { as: W.as, entry: W.entry, pill: W.pill, view, viewK: cam.state.viewK, clear: Object.fromEntries(Object.entries(cam.state.clear).map(([k, v]) => [k, +v.toFixed(2)])), fleeOn, knocks: knockTotal, under: lastUnder ? { ...lastUnder } : null, look: +cam.look.toFixed(4), eye: lastPose?.pos ? lastPose.pos.map((v) => +v.toFixed(2)) : null, ctl: { ...C.state, lunge: C.state.lunge ? { phase: C.state.lunge.phase, kind: C.state.lunge.kind, t: +C.state.lunge.t.toFixed(2), target: C.state.lunge.target?.id ?? null } : null, bite: C.state.bite ? { kind: C.state.bite.kind, t: +C.state.bite.t.toFixed(2), target: C.state.bite.target?.id ?? null, locked: C.state.bite.locked, hit: C.state.bite.hit } : null, strike: C.state.strike }, lock: lastLock ? { ...lastLock, k: +lastLock.k.toFixed(2) } : null, bite: sim.biteState ? { kind: sim.biteState.kind, phase: sim.biteState.phase, t: +sim.biteState.t.toFixed(2), gape: +(sim.state.gape ?? 0).toFixed(3) } : null,
         focus: focus.stats(), log: { ...log, knocks: log.knocks.slice(-8), swaps: log.swaps.slice(-8) }, tipsWant: tips.waiting, glide: glide.active, aim: lastAim,
         rpg: levelUp ? { ...levelUp.state, halo: levelUp.halo(), level: rpgLevel, cheat: cheatOn.v, wary: { ...wary() }, waiting: tips.waiting, dash: C.skills.state('dash'), sonar: R.state('sonar'), lure: R.state('lure'), pounce: R.state('pounce'), slowK,
           leapFx: breachFx ? { rank: breachFx.rank, phase: C.state.lunge?.kind === 'skill' ? C.state.lunge.phase : 'done', t: +(clock - breachFx.t0).toFixed(2), target: breachFx.targetId, launch: breachFx.launch, windowM: breachFx.row.windowM } : null,

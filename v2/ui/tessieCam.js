@@ -38,10 +38,13 @@
 //               drag, swim key or press, and a drag turns the eye at once (the player's look always wins)
 //   the strike  through a strike the aim also drops toward the struck boat (strike.aimK of the way) and the eye stands strike.back m
 //               further back, so her neck, her head and the boat's rail are in frame together at the contact
+//   clearance   (step's `hulls`: the sailboats near her, { x, z, heading, heel, heelTo, L, B, rig }) the third-person eye pulls in toward
+//               her neck and lifts, eased, so no hull or sail stands inside it or between it and her head: a boat she is knocking over is
+//               checked along its whole fall (heelTo), so the eye moves before the rig comes down (clear below)
 //   reduced     (the OS's Reduce Motion, reducedNow() in sim/steadyCamera.js): third person by default (C still works), every rate halved (yaw 20°/s, pitch
 //               15°/s, the level 7.5°/s), the recentre's wait and spring twice as long
 //   const cam = createTessieCam();  cam.reset(); cam.step(dt, { spine, L, psi, nose, speed, strike, lock, view, reduced, orbit, follow,
-//                                                              followOn, limit, resting, waterAt, floorAt, underOn }) → { pos, target, fov, up, under }
+//                                                              followOn, limit, resting, waterAt, floorAt, underOn, focus, hulls }) → { pos, target, fov, up, under }
 // The swap's glide (§ 3.4): createGlide() eases any camera into another over 1.6 s on an arc that rises toward 25 m between them; over
 // GLIDE.maxM apart (or under reduced motion) the page uses the veil instead (needsVeil).
 export const TCAM = Object.freeze({
@@ -59,6 +62,19 @@ export const TCAM = Object.freeze({
   pullBack: 10, pullUp: 4, pullS: 0.9,         // a knockdown: the eye eases back and up (m), so the falling rig never fills the frame (step's pull: true, or a share for the boat's size: v2/sim/tessieFit.js frameK)
   // phase 2a, the continuous rig (owner, 2026-11-20)
   under: Object.freeze({ k0: 0.9, k1: 3.0, kS: 0.35, slowM: 1.0, slowV: 0.9, vMax: 5.0, flagM: 0.25, keepUnder: 0.9, bandM: 1.5, back: 7, aboveBack: 1.4, bedClear: 1.0, lookUp: 40, strikeUpK: 2.5, hullY: -0.6, strikeBack: 12 }),   // 2c: the eye through the surface 2.5 × as fast out of a strike from below; the hull's underbody (m) the rise looks up at; m short of the hull the rise's eye glides in to (a goal of the one spring)
+  // the clearance (step's hulls): a sailboat as two capsules, its hull (along her length, B/2 + hullPad round, hullY up her mast's line)
+  // and her rig (up the mast from rigY0 to rigY1 m, rigR round: the boom's 3.3 m swing, so the mainsail at any sheet; laid over past
+  // lieFrom° the sail lies flat on the water, lieR round by lieDeg°). A boat being
+  // knocked (heelTo) is checked at heelN heels from upright to heelTo, and the boat her strike is on (within strikeM of it) to either side,
+  // so the eye moves before the rig falls. The eye's near view (its ground point and frontM m on toward her) stays eyeM off their footprints
+  // on the water (a boat there fills the bottom of the frame, cut by its edge) and the line to her head (all but its last endM) sightM
+  // outside them. The goal is the cheapest of pulls (m in toward her neck, − back, never nearer than minM) × sides (m, across that line) ×
+  // lifts (m): a metre in or back costs 1, to the side sideCost, up liftCost, nearer than nearM past eyeM to a boat nearCost (m of pull). The
+  // goal eases over goalS s; the eye follows it on a critically damped spring (w rad/s, at most vMax m/s, along a path that stays clear:
+  // pathN points) and back out on a slower one (wOut). Boats past reachM are skipped; it fades out as the rig blend goes from underK0
+  // to 1 (the eye under with her)
+  clear: Object.freeze({ hullPad: 0.3, hullY: 0.6, rigY0: 2.0, rigY1: 11.5, rigR: 3.8, lieR: 1.2, lieFrom: 60, lieDeg: 86, heelN: 5, strikeM: 6, eyeM: 4, nearM: 3, nearCost: 1.5, sightM: 0.6, endM: 3, frontM: 10, minM: 7,
+    pulls: Object.freeze([0, -4, -8, -12, 3, 6]), sides: Object.freeze([0, -4, 4, -8, 8]), lifts: Object.freeze([0, 2, 4, 6, 8, 10]), sideCost: 1, liftCost: 1.2, keepCost: 1, pathN: 4, underK0: 0.6, goalS: 0.6, w: 2, wOut: 1.2, vMax: 5, reachM: 60 }),
   assist: Object.freeze({ waitS: 1.0, levelS: 1.0, restS: 3.0, restRate: 15, pitchRate: 30, smooth: 30 }),   // s, s, s, °/s, °/s, 1/s (the drag's one-stage smoothing)
 });
 // owner, 2026-12-01 ("move too quick make ppl dizzy"): the glide's length grows with the distance and the turn (sMin..sMax), a lower arc,
@@ -79,24 +95,149 @@ export function nextMedium(medium, depth, U = TCAM.under) {
 // the rig's blend for her nose's depth (0 the air's, 1 the water's): smooth from U.k0 to U.k1
 export const rigBlend = (nose, U = TCAM.under) => smooth((nose - U.k0) / (U.k1 - U.k0));
 
+// the closest distance between segments p0-p1 and q0-q1 (3-vectors)
+function segSegDist(p0, p1, q0, q1) {
+  const d1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], d2 = [q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]], r = [p0[0] - q0[0], p0[1] - q0[1], p0[2] - q0[2]];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
+  let s = 0, t = 0;
+  if (a < 1e-9 && e < 1e-9) return Math.hypot(r[0], r[1], r[2]);
+  if (a < 1e-9) t = clamp(f / e, 0, 1);
+  else {
+    const c = dot(d1, r);
+    if (e < 1e-9) s = clamp(-c / a, 0, 1);
+    else {
+      const b = dot(d1, d2), den = a * e - b * b;
+      s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  return Math.hypot(p0[0] + d1[0] * s - q0[0] - d2[0] * t, p0[1] + d1[1] * s - q0[1] - d2[1] * t, p0[2] + d1[2] * s - q0[2] - d2[2] * t);
+}
+// a boat's capsules at a heel ({ a, b, r, rf }: a segment, its radius and its footprint's on the water; world m): her hull and, with a
+// rig, her mast's sail volume (laid past lieFrom° the sail lies flat on the water: the rig's radius eases to lieR by lieDeg°, its
+// footprint stays the boom's swing).
+// heading: her bow at (sin, −cos) in x z; heel + lays the mast to starboard (cos, sin)
+function boatCapsules(h, heel, C = TCAM.clear, out = []) {
+  const f = [Math.sin(h.heading), 0, -Math.cos(h.heading)], sh = Math.sin(heel), up = [Math.cos(h.heading) * sh, Math.cos(heel), Math.sin(h.heading) * sh];
+  const half = Math.max(0, (h.L ?? 8.5) / 2 - (h.B ?? 3) / 2), at = (k, y) => [h.x + f[0] * k + up[0] * y, up[1] * y, h.z + f[2] * k + up[2] * y];
+  const hr = (h.B ?? 3) / 2 + C.hullPad;
+  out.push({ a: at(-half, C.hullY), b: at(half, C.hullY), r: hr, rf: hr });
+  if (h.rig !== false) out.push({ a: at(0, C.rigY0), b: at(0, C.rigY1), r: C.rigR + (C.lieR - C.rigR) * smooth((Math.abs(heel) - C.lieFrom * DEG) / ((C.lieDeg - C.lieFrom) * DEG)), rf: C.rigR });
+  return out;
+}
+// the capsules the eye must keep clear of, near `from` (within reachM): each boat's at its heel now; a knocked boat's also at heelN
+// heels from upright to heelTo (its whole fall, so the volume holds still while it falls), and a boat within strikeM of `struck`
+// ([x, z]: the boat her strike is on, about to be knocked either way) at heelN heels from upright to each side.
+function capsulesNear(from, hulls, C, struck, out = []) {
+  out.length = 0;
+  for (const h of hulls) {
+    if (Math.hypot(h.x - from[0], h.z - from[2]) > C.reachM) continue;
+    const h0 = h.heel ?? 0, either = !Number.isFinite(h.heelTo) && struck && Math.hypot(h.x - struck[0], h.z - struck[1]) <= C.strikeM;
+    const ends = Number.isFinite(h.heelTo) ? [h.heelTo] : either ? [Math.PI / 2, -Math.PI / 2] : [];
+    boatCapsules(h, h0, C, out);
+    for (const to of ends) for (let i = 0; i < C.heelN; i++) boatCapsules(h, to * i / (C.heelN - 1), C, out);   // the whole fall, upright to laid (the same all through it)
+  }
+  return out;
+}
+// how far the eye and its line to her head stand clear of the capsules (m; < 0: a boat in the near view, or blocking her): the least of
+// the near view's gap on the water (the eye's ground point and frontM m on toward her) to each footprint past eyeM (a boat under the eye
+// or just ahead of it fills the bottom of the frame and is cut by its edge, at any height) and the sight line's (all but its last endM)
+// to each capsule past sightM. out.eye: the near view's gap alone
+function marginOf(eye, head, caps, C, out = null) {
+  let m = Infinity, me = Infinity;
+  const hd = Math.hypot(head[0] - eye[0], head[1] - eye[1], head[2] - eye[2]), k = hd > C.endM ? (hd - C.endM) / hd : 0;
+  const end = k > 0 ? [eye[0] + (head[0] - eye[0]) * k, eye[1] + (head[1] - eye[1]) * k, eye[2] + (head[2] - eye[2]) * k] : null;
+  // the near view on the water: from the eye's ground point toward her head, frontM m or up to endM short of her
+  const gx = head[0] - eye[0], gz = head[2] - eye[2], gl = Math.hypot(gx, gz), gk = gl > 1e-6 ? Math.max(0, Math.min(C.frontM, gl - C.endM)) / gl : 0;
+  const g = [eye[0], 0, eye[2]], gf = [eye[0] + gx * gk, 0, eye[2] + gz * gk], ga = [0, 0, 0], gb = [0, 0, 0];
+  for (const c of caps) {
+    ga[0] = c.a[0]; ga[2] = c.a[2]; gb[0] = c.b[0]; gb[2] = c.b[2];
+    me = Math.min(me, segSegDist(g, gf, ga, gb) - c.rf - C.eyeM);
+    if (end) m = Math.min(m, segSegDist(eye, end, c.a, c.b) - c.r - C.sightM);
+  }
+  if (out) out.eye = me;
+  return Math.min(m, me);
+}
+// the clearance's margin for an eye and her head among the boats (above): what the camera keeps at or over 0
+export const clearMargin = (eye, head, hulls, C = TCAM.clear, struck = null, out = null) => marginOf(eye, head, capsulesNear(eye, hulls, C, struck), C, out);
+
 export function createTessieCam({ K = TCAM } = {}) {
   const U = K.under, A = K.assist;
   let yaw = null, yawV = 0, pos = null, vel = [0, 0, 0], omega = null, ws = 0, wr = 0, aimOff = 0, aimOffV = 0, aimYaw = null, fpOffYaw = 0, pushK = 0, diveK = 0, fpPos = null, fpOff = null, viewK = null, viewWant = 0, look = 0, lookIn = 0, pitchNow = 0, first = true, pullK = 0;   // look: the player's own pitch (kept; it steers her climb)
-  let medium = 'air', kNow = null, dragAge = 99, restT = 0, prevA = null, vNow = 0, boatSide = 1, wf = 0, fLast = null;   // wf: the wreck look's weight (0…1); fLast: its wreck while it eases out   // vNow: her pace (m/s, from her neck's own motion) when step's speed is absent
+    let medium = 'air', kNow = null, dragAge = 99, restT = 0, prevA = null, vNow = 0, boatSide = 1, wf = 0, fLast = null;   // wf: the wreck look's weight (0…1); fLast: its wreck while it eases out   // vNow: her pace (m/s, from her neck's own motion) when step's speed is absent
   const under = { medium: 'air', depth: -4.6, crossing: false, k: 0, surf: 0 };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], fov: K.fov, up: [0, 1, 0], under };
   // one critically damped spring step toward g (exact for a goal held over dt: stable at any ω dt)
   const springTo = (i, g, w, dt) => { const x = pos[i] - g, e = Math.exp(-w * dt), q = (vel[i] + w * x) * dt; pos[i] = g + (x + q) * e; vel[i] = (vel[i] - w * q) * e; };
+  // the clearance's goal for the spring's eye now: the cheapest clear move (in toward her neck, out to either side, up; a change from the
+  // last goal costing keepCost per m) whose straight path from where the eye is now never goes deeper over a boat's footprint (its
+  // fall ahead included) than half eyeM, or than where the eye is already; eased as one move (the three together on one critically damped spring, the step at most vMax m/s), so the eye never cuts a corner through a rig. The
+  // spring's own state is never moved, so the goal never chases itself
+  const CL = K.clear, eye = [0, 0, 0], cand = [0, 0, 0], way = [0, 0, 0];
+  const cOff = [0, 0, 0], vOff = [0, 0, 0], gOff = [0, 0, 0], sOff = [0, 0, 0], want = [0, 0, 0], fb = [0, 0, 0];   // [in, side, up] m: the eye's, its rate, the goal, the goal eased
+  let ux = 0, uz = 0;
+  const caps = [];
+  const gap = { eye: 0 };
+  const place = (o, p, sd, l) => { o[0] = pos[0] + ux * p - uz * sd; o[1] = pos[1] + l; o[2] = pos[2] + uz * p + ux * sd; return o; };
+  // a path is clear when no point of it stands deeper over the boats' footprints (the fall ahead included) than floor m
+  const LENS = { ...CL, frontM: 0 };
+  const pathClear = (p1, s1, l1, floor) => {
+    for (let k = 1; k <= CL.pathN; k++) {
+      const u = k / CL.pathN;
+      place(way, cOff[0] + (p1 - cOff[0]) * u, cOff[1] + (s1 - cOff[1]) * u, cOff[2] + (l1 - cOff[2]) * u);
+      if (marginOf(way, way, caps, LENS) < floor) return false;
+    }
+    return true;
+  };
+  function clearEye(dt, hulls, share, neck, head, slow, struck) {
+    want[0] = 0; want[1] = 0; want[2] = 0;
+    const dx = neck[0] - pos[0], dz = neck[2] - pos[2], hd = Math.hypot(dx, dz) || 1;
+    ux = dx / hd; uz = dz / hd;
+    if (hulls?.length && share > 0.01 && capsulesNear(pos, hulls, CL, struck, caps).length) {
+      place(way, cOff[0], cOff[1], cOff[2]);
+      const floor = Math.min(-CL.eyeM * 0.5, marginOf(way, way, caps, LENS));   // already caught: any way that goes no deeper
+      let best = Infinity, bestM = -Infinity;
+      for (const p of CL.pulls) for (const sd of CL.sides) for (const l of CL.lifts) {
+        const pm = Math.min(p, Math.max(0, hd - CL.minM));
+        place(cand, pm, sd, l);
+        const m = marginOf(cand, head, caps, CL, gap), mE = gap.eye;
+        const cost = Math.abs(pm) + Math.abs(sd) * CL.sideCost + l * CL.liftCost + CL.keepCost * (Math.abs(pm - gOff[0]) + Math.abs(sd - gOff[1]) + Math.abs(l - gOff[2])) + CL.nearCost * Math.max(0, CL.nearM - mE);
+        if (m >= 0 && cost < best && pathClear(pm, sd, l, floor)) { best = cost; want[0] = pm; want[1] = sd; want[2] = l; }
+        else if (best === Infinity) {   // the fallback: a clear path first, then the eye off every footprint, then the least blocked view of her
+          const score = (mE >= 0 ? 100 + m : mE) + (pathClear(pm, sd, l, floor) ? 1000 : 0);
+          if (score > bestM) { bestM = score; fb[0] = pm; fb[1] = sd; fb[2] = l; }
+        }
+      }
+      if (best === Infinity) { want[0] = fb[0]; want[1] = fb[1]; want[2] = fb[2]; }   // nothing clears
+      want[0] *= share; want[1] *= share; want[2] *= share;
+    }
+    const out = Math.abs(want[0]) < Math.abs(cOff[0]) && Math.abs(want[1]) < Math.abs(cOff[1]) + 1e-9 && want[2] < cOff[2] + 1e-9;
+    const w = (out ? CL.wOut : CL.w) / slow, e = Math.exp(-w * dt);
+    let step = 0;
+    const kg = 1 - Math.exp(-dt / (CL.goalS * slow));   // the goal itself eases first, so a new goal never jolts the spring
+    for (let i = 0; i < 3; i++) {
+      gOff[i] = want[i]; sOff[i] += (want[i] - sOff[i]) * kg;
+      const d = cOff[i] - sOff[i], q = (vOff[i] + w * d) * dt, n = sOff[i] + (d + q) * e;
+      vOff[i] = (vOff[i] - w * q) * e; way[i] = n - cOff[i]; step += way[i] * way[i];
+    }
+    step = Math.sqrt(step);
+    const cap = CL.vMax / slow * dt, f = step > cap ? cap / step : 1;
+    let vn = 0; for (let i = 0; i < 3; i++) { cOff[i] += way[i] * f; vn += vOff[i] * vOff[i]; }
+    vn = Math.sqrt(vn); if (vn > CL.vMax / slow) for (let i = 0; i < 3; i++) vOff[i] *= CL.vMax / slow / vn;
+    return place(eye, cOff[0], cOff[1], cOff[2]);
+  }
   const self = {
     K,
-    reset() { yaw = null; yawV = 0; pos = null; vel = [0, 0, 0]; omega = null; ws = 0; wr = 0; aimOff = 0; aimOffV = 0; aimYaw = null; fpOffYaw = 0; pushK = 0; diveK = 0; fpPos = null; fpOff = null; viewK = null; viewWant = 0; look = 0; lookIn = 0; pitchNow = 0; first = true; pullK = 0; medium = 'air'; kNow = null; dragAge = 99; restT = 0; prevA = null; vNow = 0; boatSide = 1; wf = 0; fLast = null; },
-    get state() { return { focusK: wf, yaw, diveK, viewK: viewK ?? 0, view: viewWant ? 'first' : 'third', fpEye: fpPos ? [...fpPos] : null, look, pitch: pitchNow, medium, k: kNow ?? 0, crossing: under.crossing, dragAge, restT, omega: omega ?? 0, ws, aimOff, vel: [...vel] }; },
+    reset() { yaw = null; yawV = 0; pos = null; vel = [0, 0, 0]; omega = null; ws = 0; wr = 0; aimOff = 0; aimOffV = 0; aimYaw = null; fpOffYaw = 0; pushK = 0; diveK = 0; fpPos = null; fpOff = null; viewK = null; viewWant = 0; look = 0; lookIn = 0; pitchNow = 0; first = true; pullK = 0; medium = 'air'; kNow = null; dragAge = 99; restT = 0; prevA = null; vNow = 0; boatSide = 1; wf = 0; fLast = null; for (const a of [cOff, vOff, gOff, sOff]) a.fill(0); },
+    get state() { return { clear: { pull: cOff[0], side: cOff[1], lift: cOff[2] }, focusK: wf, yaw, diveK, viewK: viewK ?? 0, view: viewWant ? 'first' : 'third', fpEye: fpPos ? [...fpPos] : null, look, pitch: pitchNow, medium, k: kNow ?? 0, crossing: under.crossing, dragAge, restT, omega: omega ?? 0, ws, aimOff, vel: [...vel] }; },
     get yaw() { return yaw ?? 0; }, get pitch() { return pitchNow; },   // the look: its yaw (W's way, turned by the drag) and its pitch below level (rad, + down)
     get look() { return look; },   // the player's own look about the camera's neutral (+ down): her climb rate's input
     get medium() { return medium; },
     setLook(p) { lookIn = clamp(p, -Math.max(U.lookUp, viewWant ? K.fp.lookUp : 0) * DEG, (viewWant ? K.fp.lookDown : K.lookDown) * DEG); look = lookIn; },
     step(dt, { spine, L = 19, psi = 0, nose = 0, speed = null, strike = null, lock = null, view = 'third', reduced = false, orbit = null, pull = 0, follow = true,
-      followOn = true, limit = false, resting = false, waterAt = null, floorAt = null, underOn = true, focus = null } = {}) {
+      followOn = true, limit = false, resting = false, waterAt = null, floorAt = null, underOn = true, focus = null, hulls = null } = {}) {
       dt = Math.max(0, Math.min(0.1, dt || 0));
       const N = spine.length / 8, ia = Math.min(N - 1, Math.round(K.backAlong / (L / (N - 1)))) * 8;
       const ax = spine[ia], ay = spine[ia + 1], az = spine[ia + 2], hx = spine[0], hy = spine[1], hz = spine[2];
@@ -213,6 +354,10 @@ export function createTessieCam({ K = TCAM } = {}) {
         }
         pos[1] = p0[1] + dy;
       }
+      // the clearance: the eye kept outside the boats near her (step's hulls), so a knocked-down rig never sweeps through the lens and
+      // never stands between the eye and her head: the cheapest pull in toward her neck and lift that clears, eased (its own slow spring);
+      // in full through a strike's rise until the rig blend passes underK0, then fading out as the eye goes under with her (and in first person)
+      const E = clearEye(dt, hulls, (1 - smooth((kU - CL.underK0) / (1 - CL.underK0))) * (1 - (viewK ?? 0)), [ax, ay, az], [hx, hy, hz], slow, hasBoat ? [strike.x, strike.z] : null);
       // the aim: ahead of her nose; its yaw pulled toward the locked boat by a spring (aim.tau, at most aim.max °/s, the pull aim.pull × the
       // lock's blend), the rising strike's look at the hull the same pull at 1; the base pitch: shallow at the surface, toward her under it
       const AM = K.aim;
@@ -221,27 +366,28 @@ export function createTessieCam({ K = TCAM } = {}) {
       if (hasBoat && wsE > 0) { const k = SK.aimK * wsE; tx += (strike.x - tx) * k; tz += (strike.z - tz) * k; }
       const wfE = smooth(wf);
       if (fLast && wfE > 0) { const k = SK.aimK * wfE; tx += (fLast[0] - tx) * k; tz += (fLast[1] - tz) * k; }
-      const lockOn = lock && lock.k > 0 && Number.isFinite(lock.x), baseYaw = Math.atan2(tx - pos[0], -(tz - pos[2]));
+      const lockOn = lock && lock.k > 0 && Number.isFinite(lock.x), baseYaw = Math.atan2(tx - E[0], -(tz - E[2]));
       const pullTo = wrE > 0 && hasBoat ? [strike.x, strike.z] : fLast && wfE > 0 ? fLast : lockOn ? [lock.x, lock.z] : null;
       const pullAim = wrE > 0 && hasBoat ? Math.max(wrE, lockOn ? AM.pull * lock.k : 0) : fLast && wfE > 0 ? K.focus.pull * wfE : lockOn ? AM.pull * lock.k : 0;
-      const offWant = pullTo ? pullAim * wrap(Math.atan2(pullTo[0] - pos[0], -(pullTo[1] - pos[2])) - baseYaw) : 0;
+      const offWant = pullTo ? pullAim * wrap(Math.atan2(pullTo[0] - E[0], -(pullTo[1] - E[2])) - baseYaw) : 0;
       { const w = 1 / AM.tau, x = aimOff - offWant, e = Math.exp(-w * dt), q = (aimOffV + w * x) * dt; let nx = offWant + (x + q) * e; aimOffV = (aimOffV - w * q) * e;
         const cap = AM.max / slow * DEG * dt; if (Math.abs(nx - aimOff) > cap) { nx = aimOff + Math.sign(nx - aimOff) * cap; aimOffV = clamp(aimOffV, -AM.max * DEG, AM.max * DEG); } aimOff = nx; }
-      const hd0 = Math.max(1, Math.hypot(tx - pos[0], tz - pos[2]));
+      const hd0 = Math.max(1, Math.hypot(tx - E[0], tz - E[2]));
       let ayw = baseYaw + aimOff;
       // the aim's whole yaw at most aim.max °/s while nobody drags (the yaw's spring, her head's sway and the pull together)
       if (aimYaw == null || first || dragAge < 0.15) aimYaw = ayw;
       else { const cap = AM.max / slow * DEG * dt; aimYaw = wrap(aimYaw + clamp(wrap(ayw - aimYaw), -cap, cap)); }
       ayw = aimYaw;
-      tx = pos[0] + Math.sin(ayw) * hd0; tz = pos[2] - Math.cos(ayw) * hd0;
+      tx = E[0] + Math.sin(ayw) * hd0; tz = E[2] - Math.cos(ayw) * hd0;
       const hd = hd0;
       const baseAir = Math.atan2(pos[1] - 0.5, hd), baseWater = Math.atan2(pos[1] - hy, hd);
-      const base = clamp(baseAir + (baseWater - baseAir) * kU, -K.pitchMaxSurface * DEG, K.pitchMaxSurface * DEG);
+      // the clearance's lift tips the look down by the angle it raised the eye (beyond the surface's limit), so she stays where she was in frame
+      const base = clamp(baseAir + (baseWater - baseAir) * kU, -K.pitchMaxSurface * DEG, K.pitchMaxSurface * DEG) + Math.atan2(E[1] - 0.5, hd) - Math.atan2(pos[1] - 0.5, hd);
       // the pitch: the base, the player's look on it (and phase 1's extra down while she is under); the automatic part at most 30°/s. The
       // rise looks up at the hull's underbody (weighed in); a breach lifts the look to keep her head in frame (never a freeze)
       let pitchWant = clamp(base + look + K.diveExtra * DEG * diveK, -lookUpMax, K.pitchMax * DEG);
-      if (wrE > 0 && hasBoat && kU > 0.5) pitchWant += (clamp(Math.atan2(pos[1] - U.hullY, Math.max(1, Math.hypot(strike.x - pos[0], strike.z - pos[2]))), -lookUpMax, K.pitchMax * DEG) - pitchWant) * wrE;
-      if (strike?.breach && hy > pos[1] - 2) { const hp = Math.atan2(pos[1] - hy, Math.max(1, Math.hypot(hx - pos[0], hz - pos[2]))); if (hp < pitchWant) pitchWant += (Math.max(hp, -lookUpMax) - pitchWant) * wsE; }
+      if (wrE > 0 && hasBoat && kU > 0.5) pitchWant += (clamp(Math.atan2(E[1] - U.hullY, Math.max(1, Math.hypot(strike.x - E[0], strike.z - E[2]))), -lookUpMax, K.pitchMax * DEG) - pitchWant) * wrE;
+      if (strike?.breach && hy > E[1] - 2) { const hp = Math.atan2(E[1] - hy, Math.max(1, Math.hypot(hx - E[0], hz - E[2]))); if (hp < pitchWant) pitchWant += (Math.max(hp, -lookUpMax) - pitchWant) * wsE; }
       if (first || dragAge < 0.15 || !underOn) pitchNow = pitchWant;
       else { const r = A.pitchRate / slow * DEG * dt; pitchNow += clamp(pitchWant - pitchNow, -r, r); }
       first = false;
@@ -270,11 +416,11 @@ export function createTessieCam({ K = TCAM } = {}) {
       pushK = pushOn ? Math.min(1, pushK + dt / F.pushIn) : Math.max(0, pushK - dt / F.pushOut);
       const push = F.push * smooth(pushK), fpE = [fpPos[0] + qx * push, fpPos[1], fpPos[2] + qz * push];
       const fpT = [fpE[0] + Math.sin(fyw) * 20 * Math.cos(fpPitch), fpE[1] - Math.sin(fpPitch) * 20, fpE[2] - Math.cos(fyw) * 20 * Math.cos(fpPitch)];
-      const tgt = [tx, pos[1] - Math.tan(pitchNow) * hd, tz];
+      const tgt = [tx, E[1] - Math.tan(pitchNow) * hd, tz];
       const vu = viewK * viewK * viewK * (viewK * (viewK * 6 - 15) + 10);   // smootherstep between the two eyes (0.35 s)
       // the aim: a point 20 m along each eye's view, blended (a target blended between far points never swings through the eye)
-      const d3 = Math.hypot(tgt[0] - pos[0], tgt[1] - pos[1], tgt[2] - pos[2]) || 1, tA = [pos[0] + (tgt[0] - pos[0]) * 20 / d3, pos[1] + (tgt[1] - pos[1]) * 20 / d3, pos[2] + (tgt[2] - pos[2]) * 20 / d3];
-      for (let i = 0; i < 3; i++) { out.pos[i] = pos[i] + (fpE[i] - pos[i]) * vu; out.target[i] = tA[i] + (fpT[i] - tA[i]) * vu; }
+      const d3 = Math.hypot(tgt[0] - E[0], tgt[1] - E[1], tgt[2] - E[2]) || 1, tA = [E[0] + (tgt[0] - E[0]) * 20 / d3, E[1] + (tgt[1] - E[1]) * 20 / d3, E[2] + (tgt[2] - E[2]) * 20 / d3];
+      for (let i = 0; i < 3; i++) { out.pos[i] = E[i] + (fpE[i] - E[i]) * vu; out.target[i] = tA[i] + (fpT[i] - tA[i]) * vu; }
       out.fov = K.fov + (F.fov - K.fov) * vu; out.up[0] = 0; out.up[1] = 1; out.up[2] = 0;
       out.view = vu > 0.5 ? 'first' : 'third'; out.viewK = vu;
       const sEye = wAt(out.pos[0], out.pos[2]);
