@@ -39,18 +39,22 @@ export const HELM_SEAT = Object.freeze({ x: 1.0, y: 1.11, z: 2.80, heelOn: 10, h
 // hips. From astern both show, she outboard of him and above his shoulder. Back down onto her seat as he stands or before she goes
 // anywhere. Her hips eased on a critically damped spring (w rad/s up, wOut down; lifting lift m as she moves). The order is a
 // person's: going up she steps her feet up onto the seat first and lifts herself onto the coaming once they have had upS; going
-// down she slides off the coaming onto her seat and steps her feet down to the sole once her hips are under feetK of the way up.
-// The roll counts her hips there (createCrewWeight) and the choreography draws her there (render/boat/crew.js rail): one place
-export const CREW_ROOM = Object.freeze({ x: 1.32, y: 1.30, z: 2.22, turnDeg: 45, feetDeg: 40, feetX: 0.95, feetZ: 1.67, half: 0.09, w: 4, wOut: 5, lift: 0.04, upS: 1.0, feetK: 0.35 });
+// down she slides off the coaming and steps her feet down to the sole as her hips come under feetK of the way up; she goes
+// nowhere (a job, a tack) until her hips are under clearK and her feet have had downS to step down (roomClear). The roll counts her
+// hips there and holds her moves as long (createCrewWeight); the choreography draws her there and holds hers by the same rule
+// (render/boat/crew.js rail, plan): one place, one time
+export const CREW_ROOM = Object.freeze({ x: 1.32, y: 1.30, z: 2.22, turnDeg: 45, feetDeg: 40, feetX: 0.95, feetZ: 1.67, half: 0.09, w: 4, wOut: 5, lift: 0.04, upS: 1.0, feetK: 0.9, clearK: 0.15, downS: 1.25 });
 // one step of that move: r { k (her hips: 0 on her seat … 1 on the coaming), v, feet (1: her feet wanted on the seat), t (s since
-// she was to go up) }, want 0 | 1
+// she was to go up), down (s since her feet were let down) }, want 0 | 1
 export function stepRoom(r, want, dt, K = CREW_ROOM) {
   r.t = want ? (r.t ?? 0) + dt : 0;
-  if (want) r.feet = 1; else if (r.k < K.feetK) r.feet = 0;
+  if (want) { r.feet = 1; r.down = 0; } else { if (r.k < K.feetK) r.feet = 0; if (!r.feet) r.down += dt; }
   const go = want && (r.t >= K.upS || r.k > 0.05) ? 1 : 0, w = go ? K.w : K.wOut, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
   for (let i = 0; i < n; i++) { r.v += (w * w * (go - r.k) - 2 * w * r.v) * h; r.k += r.v * h; }
   return r;
 }
+// down off the coaming with her feet on the sole: free to go
+export const roomClear = (r, K = CREW_ROOM) => r.k <= K.clearK && !r.feet && r.down >= K.downS;
 export const CREW_WEIGHT = Object.freeze({
   g: 9.81,
   helm: Object.freeze({ kg: 80, lowHipM: 0.07, lowDeg: Object.freeze([0, 15]) }),   // a standing adult at the wheel; his hips onto the low foot as the heel grows to 15°
@@ -108,7 +112,7 @@ export function createHelmSeat(K = HELM_SEAT) {
 }
 
 export function createCrewWeight(W = CREW_WEIGHT, { seat = true } = {}) {
-  const st = { side: 0, x: { helm: 0, crew: 0 }, M: 0, hike: null, from: 0, u: 1, tailT: 0, haulT: 99, job: 'rail', jobFrom: 0, jobU: 1, room: { k: 0, v: 0, feet: 0, t: 0 }, sheet: null, sheetRate: 0, trimT: 0, trimRun: 0, trimOff: 0, lingerT: 0, tripT: 0, heelWas: null, rate: 0, restT: 99, seat: null };
+  const st = { side: 0, x: { helm: 0, crew: 0 }, M: 0, hike: null, from: 0, u: 1, tailT: 0, haulT: 99, job: 'rail', jobFrom: 0, jobU: 1, room: { k: 0, v: 0, feet: 0, t: 0, down: CREW_ROOM.downS }, sheet: null, sheetRate: 0, trimT: 0, trimRun: 0, trimOff: 0, lingerT: 0, tripT: 0, heelWas: null, rate: 0, restT: 99, seat: null };
   const HS = createHelmSeat(); st.seat = HS.state;
   function windward(s) {
     const aw = s.apparentWind?.angle, boom = s.boomAngle ?? 0;
@@ -145,17 +149,19 @@ export function createCrewWeight(W = CREW_WEIGHT, { seat = true } = {}) {
     const heel = s.heel ?? 0, K = W.crew, pdt = dt * (c.real ?? 1);   // (people move on the real clock)
     if (!st.side) { st.side = windward(s) || (heel > 0 ? -1 : 1); st.u = 1; }
     const furled = (s.furl ?? 0) >= 0.5, ww = windward(s);
-    const job = jobOf(pdt, s, c, furled);
+    const job = jobOf(pdt, s, c, furled), tack = !furled && !c.moor && ww && ww !== st.side && st.u >= 1;
+    // (up on the coaming beside him: down onto her seat and her feet on the sole before she goes anywhere, CREW_ROOM)
+    const free = roomClear(st.room);
     // a tack or a gybe: she tails the new sheet at the old side's winch (now the leeward one) a moment, then crosses to the new high side
-    if (!furled && !c.moor && ww && ww !== st.side && st.u >= 1) { st.from = st.x.crew; st.tailT = st.job === 'halyard' ? 0 : W.trip.tailS; st.side = ww; st.u = 0; if (st.job === 'winch') st.job = 'rail'; }
+    if (tack && free) { st.from = st.x.crew; st.tailT = st.job === 'halyard' ? 0 : W.trip.tailS; st.side = ww; st.u = 0; if (st.job === 'winch') st.job = 'rail'; }
     if (st.u < 1 && st.tailT > 0) { st.tailT -= pdt; const w = -st.side * CREW_PLACES.winchX; st.x.crew += (w - st.x.crew) * Math.min(1, pdt / 0.4); if (st.tailT <= 0) st.from = st.x.crew; }
     const easy = (j) => j === 'engine' || j === 'rail';   // (to and from the engine seat: her hips eased there, as on the rail)
-    if (job !== st.job) { st.jobFrom = st.x.crew; st.jobU = easy(job) && easy(st.job) ? 1 : 0; st.job = job; }
+    if (job !== st.job && free) { st.jobFrom = st.x.crew; st.jobU = easy(job) && easy(st.job) ? 1 : 0; st.job = job; }
     const rest = st.job === 'engine' ? CREW_ENGINE_SEAT.x : crewRestX(st.side, heel, K);
     if (st.hike == null) st.hike = rest;
     st.hike += (rest - st.hike) * Math.min(1, pdt / (Math.abs(rest) > Math.abs(st.hike) ? K.hikeTau : K.unhikeTau));   // a body moving out or in
     // (on the rail with him seated beside her: up on the coaming, CREW_ROOM; his seat as last step's)
-    const hs = HS.state; stepRoom(st.room, seat && hs.want && hs.side === st.side && hs.u > 0.05 && st.job === 'rail' && st.u >= 1 && st.jobU >= 1 ? 1 : 0, pdt);
+    const hs = HS.state; stepRoom(st.room, seat && hs.want && hs.side === st.side && hs.u > 0.05 && st.job === 'rail' && job === 'rail' && !tack && st.u >= 1 && st.jobU >= 1 ? 1 : 0, pdt);
     const rail = st.hike + (st.side * CREW_ROOM.x - st.hike) * st.room.k;
     const at = st.job === 'winch' ? -st.side * CREW_PLACES.winchX : st.job === 'halyard' ? CREW_PLACES.halyardX : st.job === 'lookout' ? st.side * CREW_PLACES.lookoutX : rail;
     if (st.u < 1 && st.tailT > 0) { /* at the old side's winch (above) */ }
@@ -170,5 +176,5 @@ export function createCrewWeight(W = CREW_WEIGHT, { seat = true } = {}) {
     st.M = crewMoment(heel, [[W.helm.kg, st.x.helm], [K.kg, st.x.crew]], W.g);
     return st.M;
   }
-  return { step, get state() { return st; }, reset() { st.side = 0; st.hike = null; st.u = 1; st.M = 0; st.x.helm = 0; st.x.crew = 0; st.job = 'rail'; st.jobU = 1; st.room.k = 0; st.room.v = 0; st.room.feet = 0; st.room.t = 0; st.sheet = null; st.sheetRate = 0; st.trimT = 0; st.trimRun = 0; st.restT = 99; st.heelWas = null; st.rate = 0; st.tailT = 0; st.haulT = 99; HS.reset(); } };
+  return { step, get state() { return st; }, reset() { st.side = 0; st.hike = null; st.u = 1; st.M = 0; st.x.helm = 0; st.x.crew = 0; st.job = 'rail'; st.jobU = 1; st.room.k = 0; st.room.v = 0; st.room.feet = 0; st.room.t = 0; st.room.down = CREW_ROOM.downS; st.sheet = null; st.sheetRate = 0; st.trimT = 0; st.trimRun = 0; st.restT = 99; st.heelWas = null; st.rate = 0; st.tailT = 0; st.haulT = 99; HS.reset(); } };
 }

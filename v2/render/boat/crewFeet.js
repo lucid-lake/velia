@@ -28,7 +28,7 @@ export const FEET = Object.freeze({
   pickShare: 1,     // the share of the double support kept after the foot to go is picked (the weight moves over the other one first)
   forceM: 0.38,     // m: a foot this far from where it is wanted steps at once, whatever the other is doing (a stumble's catch)
   yTol: 0.1,        // m: a foot this far above or below the height it is wanted at steps
-  riseS: 1.0,       // s per m of height between take-off and landing added to the swing (a step up onto a seat or down off it is calm)
+  riseS: 0.7,       // s per m of height between take-off and landing added to the swing (a step up onto a seat or down off it is calm)
   // a step up lifts the foot first and then carries it over (up[0..1]: the rise's share of the swing, over[0..1]: the way's), so
   // the toes clear the edge it climbs; a step down carries it off the edge first, then lowers it (down: the same two)
   up: Object.freeze([0, 0.55]), over: Object.freeze([0.35, 0.95]), downOver: Object.freeze([0.05, 0.6]), down: Object.freeze([0.4, 1]),

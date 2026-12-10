@@ -61,7 +61,7 @@
 //     unit way to it), dist (m), made (the pennant aboard) } or null; engine: the engine running)
 //   C.targets('helm' | 'crew', sc) → the figure rig's targets T (render/figureRig.js), reused
 //   C.tail() → { held (0–1), end [x, y, z] the tail's end in her hand (HULL frame), winch side } or null: the working sheet's tail to draw
-//   C.state → { side, cross, hold, hike, duck, grips, mind, helmMind, couple (crewCouple.js's state), seat (createHelmSeat's state: u 0 at the wheel … 1 seated, side, why), room (stepRoom's { k, v, feet, t }: k 1 up on the coaming beside him, feet 1 her feet wanted on the seat), give (0–1: his room for her), tail, holds [left, right] (the hold each hand is on as she crosses, or null:
+//   C.state → { side, cross, hold, hike, duck, grips, mind, helmMind, couple (crewCouple.js's state), seat (createHelmSeat's state: u 0 at the wheel … 1 seated, side, why), room (stepRoom's { k, v, feet, t, down }: k 1 up on the coaming beside him, feet 1 her feet wanted on the seat), give (0–1: his room for her), tail, holds [left, right] (the hold each hand is on as she crosses, or null:
 //     render/boat/crewHolds.js, GRIP), body: { helm, crew } (each: psi, th the chest's world lean across and
 //     fore-aft) }
 //   HALCYON: the deck's numbers the poses are built on (HULL frame, measured from models/boat/*.glb)
@@ -70,7 +70,7 @@ import { planSteps, routeOf, STEPS } from './crewSteps.js';
 import { createHands } from './crewHolds.js';
 import { createCrewMind, MIND as MIND_K } from './crewMind.js';
 import { createCouple, COUPLE } from './crewCouple.js';
-import { helmHipX, helmSeatX, createHelmSeat, stepRoom, HELM_SEAT, CREW_ENGINE_SEAT, CREW_ROOM } from '../../sim/crewWeight.js';
+import { helmHipX, helmSeatX, createHelmSeat, stepRoom, roomClear, HELM_SEAT, CREW_ENGINE_SEAT, CREW_ROOM } from '../../sim/crewWeight.js';
 const DEG = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -202,7 +202,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     railZ: C.crew.z, light: false, run: false, seatT: -99, heaveAcc: 0, awaAbs: null, awaRate: 0, luffT: 0, prep: 0, trimRun: 0, trimOff: 0,
     give: 0, boomWas: null, boomRate: 0, bduck: 0, bduckT: -1, rudWas: null, rudRate: 0, hOff: -1, restH: 0, stance: 0, sideT: -99, firmRoll: 0, heelMean: null, heelLp: 0, rodeT: -99, puff: false, puffPk: 0, puffBase: 0, puffT: 0,
     callAt: -99, callKind: null, callWas: null, selfCall: -99, turnSg: 1, tacked: false, mside: 1, pass: false, giveX: 0, moorNext: 0, moorUntil: -1,
-    seatWas: 0, hfK: 0, hfT: -1, room: { k: 0, v: 0, feet: 0, t: 0 },
+    seatWas: 0, hfK: 0, hfT: -1, room: { k: 0, v: 0, feet: 0, t: 0, down: CREW_ROOM.downS },
     resettleAt: -1, nres: 0, job: null, jobT: 0, hoistWas: 0, moorOffT: 0, moorT: 0, mpoint: 0, mnear: 0, made: 0, madeT: -99, madeWas: false, pointsWas: 0, mdir: [0, 0, -1], mdist: 99, ev: { landed: false, rode: false, hoisted: false, made: false, pointed: false },
     tail: { held: 0, want: false, off: 0, rg: -1, rgFrom: 0, rgE: 0, sheet: null, rate: 0, end: [0, 0, 0], drawn: false, w: 1 },
     task: null, dock: { docked: false, side: 0, motoring: false }, gait: { next: -1, shift: [0, 0] },
@@ -408,7 +408,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     } else for (let n = 0; n < 3 && !st.mv && st.plan.length && st.hold < 0.5; n++) {   // a dwell done goes straight on to the next move
       const q = st.plan[0];
       if (q.go && q.go.k === 'winch' && q.go.s === HSEAT.state.side && HSEAT.state.u > 0.35) break;   // (his seat by that winch: she goes once he is up off it)
-      if (q.go && (st.room.k > 0.15 || feetUp())) break;   // (down off the coaming onto her seat and her feet down on the sole first)
+      if (q.go && !roomClear(st.room)) break;   // (down off the coaming onto her seat and her feet down on the sole first: the roll holds her as long)
       if (q.go) {
         st.plan.shift();
         if (q.go.k === 'watch' && st.at.k === 'watch') st.at = { ...q.go, x: st.at.x };   // (on her feet there already: the job changes, not her place)
@@ -920,8 +920,6 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   // foot at the height it landed at and steps it up onto the seat or down off it
   const overSeat = (x, z) => Math.abs(x) > (z >= STEP.seat[2] ? STEP.seat[1] : STEP.seat[0]);
   const wantY = (q, sole, seat) => (q[1] > sole + 0.005 && overSeat(q[0], q[2]) ? seat : sole);
-  // her feet on the seat, or on their way up or down (a foot off the sole, planted or swinging)
-  const feetUp = () => FEET.ready && (st.room.feet || [0, 1].some((f) => { const o = FEET.foot(f); return Math.max(o.y, o.to) > D.sole + 0.2; }));
   function stepHold(T, Q, sc) {
     const dt = LD.t < 0 ? 0 : Math.min(0.1, Math.max(0, st.t - LD.t)); LD.t = st.t;
     const moving = !!(st.mv && (st.mv.cross || st.mv.walk));
@@ -1188,7 +1186,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       T.footFwds[f][0] = Math.cos(o.yaw); T.footFwds[f][1] = 0; T.footFwds[f][2] = Math.sin(o.yaw);
       T.kneePole[f][0] = fwd[0] * 0.2 + T.footFwds[f][0] * 0.6; T.kneePole[f][1] = 0.6; T.kneePole[f][2] = fwd[2] * 0.2 + T.footFwds[f][2] * 0.6;   // the knee over the toes (a step-turn turns the body over planted feet: the knee stays with its foot)
     }
-    if (!st.mv && st.at.k === 'rail') { const k = fwdOf(Q.fa); for (let f = 0; f < 2; f++) { T.kneePole[f][0] = k[0] * 0.7; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = k[2] * 0.7; } }   // (the knees up over her feet's way)
+    if (!st.mv && st.at.k === 'rail') { const r = acrossOf(Q.a); for (let f = 0; f < 2; f++) { const k = (f === 1 ? 1 : -1) * STEP.hipX * sc, dx = T.feet[f][0] - T.hip[0] - r[0] * k, dz = T.feet[f][2] - T.hip[2] - r[2] * k, n = Math.hypot(dx, dz) || 1; T.kneePole[f][0] = 0.7 * dx / n; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = 0.7 * dz / n; } }   // (seated, each knee up over its own foot: the way from its hip joint to the ankle)
     holdOn(T, Q);
     T.armMax = st.holdK > 0 ? GRIP.armMax : undefined;   // (on the holds: no longer arm than hers, a hand short of a hold stays short)
     settle(EC, T, ARMS.wCrew, Q.hands, Q.poles);
