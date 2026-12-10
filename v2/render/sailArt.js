@@ -57,7 +57,7 @@ const GLYPHS = {
 const GLYPH_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'U', 'S', 'A', 'V'];
 // the line's width in units (the shader's loop, the same sums)
 export const textUnits = (s) => [...s].reduce((w, ch, i) => w + (ch === ' ' ? SPACE : GLYPH_W) + (i ? TRACK : 0), 0);
-// the Velia mark (brand/velia-mark-mono.svg, made by tools/brand/gen_lakeshore_mark.py)
+// the Velia mark (brand/velia-mark-mono.svg, made by tools/brand/gen_brand_mark.py)
 const MARK = { vb: [-10, -6, 160, 148], fills: ['M 78 2 L 78 100 L 140 100 Q 124 54 78 2 Z', 'M 70 22 L 8 100 L 58 100 Q 66 64 70 22 Z', 'M 0 108 H 140 L 134 124 H 24 Q 10 124 0 108 Z'], bar: [-4, 130, 148, 5], stroke: 6 };
 
 // --- the boats: 0 the player, 1-5 v2/regatta/session.js FLEET's order (Osprey/wren, Tern, Kestrel, Heron, Plover). One class, one

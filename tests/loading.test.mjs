@@ -157,7 +157,7 @@ test('the card never stops the gesture that starts the sound (src/audio.js liste
 });
 
 test('the brand files are current and hand-built (no text, no font)', () => {
-  execFileSync('python3', ['-I', 'tools/brand/gen_lakeshore_mark.py', '--check'], { cwd: ROOT });
+  execFileSync('python3', ['-I', 'tools/brand/gen_brand_mark.py', '--check'], { cwd: ROOT });
   for (const f of ['velia-mark-plush.svg', 'favicon.svg', 'velia-lockup-plush.svg', 'velia-word-plush.svg', 'velia-lockup-mono.svg']) {
     const s = read(`brand/${f}`);
     assert.doesNotMatch(s, /<text|font-family/, f);

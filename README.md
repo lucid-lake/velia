@@ -34,7 +34,7 @@ Sail it now. Free, no sign-up.
 
 Velia is a Lake Tahoe sim that runs in your browser: the real terrain, lake bed, wind and water. Sailing is the default. You can also swim as Tahoe Tessie, the lake monster.
 
-- **A real place.** You sail Emerald Bay on Lake Tahoe. The terrain, the lake bed, the forest and the light come from real data.
+- **A real place.** You sail the whole of Lake Tahoe, from seven starts round the lake: Off Fannette, The narrows, Off Ski Run, Lakeside Marina, Zephyr Cove, Sand Harbor and Off Tahoe City. The terrain, the lake bed, the forest and the light come from real data.
 - **Real wind and water.** Wind is one system, and every effect reads it. The waves are wind-driven. The boat sails by its polars.
 - **Three modes.** **Sail**: the lake is yours, with no score and no timer. **Cruise**: an autopilot sails, the music plays. **Regatta**: race computer boats round the marks.
 - **Or be the monster.** Tahoe's legend, Tessie, lives in the bay. When she surfaces, press T and you are her: swim, dive, rise and knock boats over.
@@ -97,7 +97,7 @@ One picture for each start around the lake:
 
 ## Run
 
-You need Node.js 24 or newer, Python 3 (`python3`, for a few checks in `npm test`) and a browser with WebGPU.
+You need Node.js 26 or newer, Python 3 (`python3`, for a few checks in `npm test`) and a browser with WebGPU.
 
 ```sh
 npm ci
@@ -163,5 +163,6 @@ git config core.hooksPath .githooks
 - **Photobook pictures** (`brand/stills/`, `docs/photobook/`): our own renders of the game, MIT. The Velia mark on the sails stays a trademark ([`NOTICE.md`](NOTICE.md)).
 - **Third-party data, sounds, fonts and textures** keep their own licences: [`ATTRIBUTION.md`](ATTRIBUTION.md) lists each one, [`LICENSES/`](LICENSES/) holds the texts.
 - **Not covered by the MIT licence:** the AI-generated music (MusicAPI) and images (Gemini), and the Velia and Lucid Lake names and logos. They ship with the game; see [`NOTICE.md`](NOTICE.md).
+- **Reusing the data and code:** [`docs/REUSE.md`](docs/REUSE.md) says what each piece is, where it lives, its licence and how easy it is to lift.
 
 Contact: [contact@lucidlakelabs.com](mailto:contact@lucidlakelabs.com)
