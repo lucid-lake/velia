@@ -1,0 +1,10 @@
+{
+  "name": "v2-sand-harbor",
+  "url": "http://127.0.0.1:5174/?hour=15&wind=2&wlook=clear&birth=sand-harbor&weather=fair&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "Sand Harbor: the east shore start on its own 4 m level and photo off Sand Point, the follow camera toward the point: the boulder piles, the turquoise shallows, the two beaches, the forested ridge, the paddlers; pending: no reference until the owner has seen it (bless, then drop pending)"
+}
