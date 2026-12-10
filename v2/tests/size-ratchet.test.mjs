@@ -42,7 +42,7 @@ const LONG_CHART = {
   'nameRoom.js': 10,
   'nameSprite.js': 6,
   'panelCss.js': 6,
-  'panelPlan.js': 42,
+  'panelPlan.js': 41,
   'pistes.js': 6,
   'pistesData.js': 1,
   'rivers.js': 1,
@@ -59,7 +59,7 @@ const LONG_CHART = {
   'startPin.js': 6,
   'tessieGlyph.js': 3,
   'titleBlock.js': 1,
-  'windStreaks.js': 15,
+  'windStreaks.js': 13,
 };
 
 // Counts as `wc -l` does (newline characters) and lines longer than LONG characters.

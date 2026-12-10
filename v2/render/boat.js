@@ -10,6 +10,7 @@
 //   graph: boat.shadow(enc, c, ts) as the first pass; boat.draw(pass, c) in the scene after the terrain
 // M4: the compass card and the pedestal pod (render/boatInstruments.js) ride three more slots, drawn after v1's models.
 import { wgslStruct } from '../engine/uniforms.js';
+import { LOD_CUT_WGSL } from './lodCut.js';
 import { mat4, multiply, invert } from '../engine/math.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js';
 import { WATER_WGSL } from './terrain.js';
@@ -163,10 +164,9 @@ export const MODEL_BYTES = 256;   // the Model struct's size (m, n, p, q, r, w[5
 
 // --- the WGSL ---
 const MODEL = `struct Model { m: mat4x4f, n: mat4x4f, p: vec4f, q: vec4f, r: vec4f, w: array<vec4f, 5> }
-// the level of detail's crossfade (regatta/lod.js lodDither): a near rival's screen door in n[3].x (the normal matrix's unused
-// translation; every n is read with w = 0): 0 drawn whole, k (0-1) the pixels whose noise is under k gone (she leaves), 2 + k the
-// pixels whose noise is k or over gone (she arrives); the middle boat takes the complement (render/raceProps.js), the same noise
-fn lodCut(px: vec2f) -> bool { let c = M.n[3].x; if (c <= 0.0) { return false; } let g = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715)))); return select((g < c), (g >= c - 2.0), (c >= 2.0)); }
+// the level of detail's crossfade (render/lodCut.js): a near rival's screen door code (lodDither) in n[3].x (the normal matrix's
+// unused translation; every n is read with w = 0); the middle boat takes the complement (render/raceProps.js), the same noise
+${LOD_CUT_WGSL}fn rivalCut(px: vec2f) -> bool { return lodCut(px, M.n[3].x); }
 struct Shadow { vp: mat4x4f, dir: vec4f, nav: array<vec4f, 4> }   // nav: the lenses (world xyz, level: bow, stern, anchor) and the hull's forward (xyz)
 @group(2) @binding(0) var<uniform> M: Model;
 @group(2) @binding(1) var tShadow: texture_depth_2d;
@@ -396,7 +396,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
 }
 @fragment fn fsMirror(v: V) -> MirOut {
   let srcY = -v.world.y;
-  if (srcY < 0.03 || lodCut(v.pos.xy)) { discard; }
+  if (srcY < 0.03 || rivalCut(v.pos.xy)) { discard; }
   if (dot(v.n, F.cam.xyz - v.world) < 0.0) { discard; }   // the faces the mirrored view sees
   var s = v; s.world = vec3f(v.air.x, srcY, v.air.z); s.n = vec3f(v.n.x, -v.n.y, v.n.z); s.yl = 1.0;
   let col = solidCol(s);
@@ -405,14 +405,14 @@ struct V { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1
   var o: MirOut; o.c = vec4f((col * Tair + inS) * a, a); o.depth = mirDepth(v.world); return o;
 }
 @fragment fn fs(v: V) -> @location(0) vec4f {
-  if (lodCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
+  if (rivalCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
   if (M.p.z > 0.0 && fract(52.9829189 * fract(dot(v.pos.xy, vec2f(0.06711056, 0.00583715)))) < M.p.z) { discard; }   // M3b: the M3 hull dissolving out as v1's models come in (boatModels.js ign)
   let col = solidCol(v);
   var Tair = vec3f(1.0);
   let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(col * Tair + inS, 1.0);
 }
-@fragment fn fsContact(v: V) -> @location(0) vec4f { if (lodCut(v.pos.xy)) { discard; } return vec4f(v.col, 1.0); }   // the ropes' contact shade (multiplied)
+@fragment fn fsContact(v: V) -> @location(0) vec4f { if (rivalCut(v.pos.xy)) { discard; } return vec4f(v.col, 1.0); }   // the ropes' contact shade (multiplied)
 fn solidCol(v: V) -> vec3f {
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n);
@@ -547,7 +547,7 @@ fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.
 }
 @fragment fn fsMirror(v: V, @builtin(front_facing) ff: bool) -> MirOut {
   let srcY = -v.world.y;
-  if (srcY < 0.3 || lodCut(v.pos.xy)) { discard; }
+  if (srcY < 0.3 || rivalCut(v.pos.xy)) { discard; }
   var s = v; s.world = vec3f(v.world.x, srcY, v.world.z); s.n = vec3f(v.n.x, -v.n.y, v.n.z); s.fn_ = vec3f(v.fn_.x, -v.fn_.y, v.fn_.z); s.tu = vec3f(v.tu.x, -v.tu.y, v.tu.z);
   let c = clothCol(s, !ff);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
@@ -555,7 +555,7 @@ fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.
   var o: MirOut; o.c = vec4f((c.rgb * Tair + inS) * a, a); o.depth = mirDepth(v.world); return o;
 }
 @fragment fn fs(v: V, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
-  if (lodCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
+  if (rivalCut(v.pos.xy)) { discard; }   // a near rival crossfading with her middle boat (regatta/lod.js)
   let c = clothCol(v, ff);
   if (c.w > 0.0) { return c; }   // a debug view (?boatdebug)
   var Tair = vec3f(1.0);
@@ -1035,7 +1035,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0, r.WF);   // the jib takes her cloth too (the print is the main's only)
       }
     }
-    // the crossfade with her middle boat (MODEL lodCut): n[3].x of each of her records (writeSlot zeroes it: the player's stay whole)
+    // the crossfade with her middle boat (MODEL rivalCut): n[3].x of each of her records (writeSlot zeroes it: the player's stay whole)
     for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; if (!r.pose.dither) continue; for (let j = 0; j < RIVAL_SLOT.n; j++) models[(STRIDE / 4) * (r.base + j) + 28] = r.pose.dither; }
   }
   // the near rivals' draws (the scene's pipelines, no new one): the M3 hull until v1's models are resident, then the models' static
@@ -1093,7 +1093,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     setRivalArt(list) { list.forEach((b, i) => { if (b) artR[i + 1] = packArt(b); }); },
     // R4: the near rivals at full detail this frame (n up to MAX_NEAR_RIVALS; poses: { x, heave, z, heading, heel, pitch, boomAngle,
     // jibAngle, mainFill, jibFill, mainDraft, jibDraft, jibBacked, rudderAngle, tint (packTint), bare (sails stowed: a boat at anchor),
-    // dither (regatta/lod.js lodDither: her screen door while she crossfades with her middle boat; 0 drawn whole) },
+    // dither (render/lodCut.js lodDither: her screen door while she crossfades with her middle boat; 0 drawn whole) },
     // copied); n = 0: nothing written or drawn
     // key (the boat's id): a slot stays bound to her while she is near; a boat new to the near set takes a free slot, its sails filled
     // at once; without keys, slot i is pose i

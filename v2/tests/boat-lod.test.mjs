@@ -3,7 +3,8 @@
 // which both models are drawn and every pixel belongs to exactly one of them. No browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fleetLod, LOD_BANDS, LOD_PX, lodState, lodPx, focalOf, lodDither, lodDraws, BOAT_H_M, DEFAULT_FOCAL_PX } from '../regatta/lod.js';
+import { fleetLod, LOD_BANDS, LOD_PX, lodState, lodPx, focalOf, BOAT_H_M, DEFAULT_FOCAL_PX } from '../regatta/lod.js';
+import { lodDither, lodDraws } from '../render/lodCut.js';
 import { perspectiveReversed, lookDir, multiply, mat4 } from '../engine/math.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 import { buildRigParts } from '../render/boat/mesh.js';
