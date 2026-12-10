@@ -1,10 +1,10 @@
 // The July 4th shows' sites as data (v2/sim/fireworksSite.js): each show's real start time sets its place on the show clock, the
-// chart gets one note and starburst per show (chartLenses.js showNotes), and a show out of sight is not drawn (sim/fireworks.js CULL).
+// chart gets one note and starburst per show (chartLenses.js showNotes), and a show across the lake draws as a tiny horizon burst (sim/fireworks.js HORIZON).
 // Behaviour only: the modules' outputs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fireworksSites, startOffsetS, showPlaces, NORTH_SHOWS } from '../sim/fireworksSite.js';
-import { lakeShow, lakeBarges, createShowState, CULL, FAR, showTimeAt } from '../sim/fireworks.js';
+import { lakeShow, lakeBarges, createShowState, HORIZON, FAR, tierAt, showTimeAt } from '../sim/fireworks.js';
 import { showNotes } from '../ui/chart/chartLenses.js';
 
 test('a start time becomes show s on the clock (4 game s a show s from 21:44): 21:45 is 15, 21:30 is -210', () => {
@@ -34,22 +34,29 @@ test('the chart gets one place per show with its start in the words; showNotes t
   assert.deepEqual(showNotes([{ id: 'x', x: 1, z: 2 }]), [], 'no words, no note');
 });
 
-test('the cull: from any eye at most one show draws whole, at most one more thin, the rest nothing', () => {
+test('the tiers: from any eye at most one show draws whole; a show 5 to 15 km off draws thin, every shell; the shows across the lake on the horizon, their aerials only', () => {
   const sites = fireworksSites({}), show = lakeShow(1, { sites }), B = lakeBarges(sites);
   const eyes = [[12000, 2, -1000], [2500, 2, -1800], [-3300, 2, -23300], [13000, 2, -31500], [14500, 2, -27100], [6000, 2, -12000], [-3300, 2, -12000]];
+  let farSeen = 0, horizonSeen = 0;
   for (const e of eyes) {
     const S = createShowState({ show, barges: B, tier: 'desktop' });
     S.setEye(e);
     S.spawnDue(1e9);
     const st = S.stats();
-    const per = sites.map((s) => Math.hypot(s.centre[0] - e[0], s.centre[1] - e[2]));
-    const whole = per.filter((d) => d <= FAR.m).length, thin = per.filter((d) => d > FAR.m && d <= CULL.m).length;
-    assert.ok(whole <= 1, `eye ${e}: ${whole} whole shows`);
+    const per = sites.map((s) => tierAt(Math.hypot(s.centre[0] - e[0], s.centre[1] - e[2])));
+    assert.ok(per.filter((t) => t === 'near').length <= 1, `eye ${e}: ${per} (one show whole at most)`);
     assert.equal(st.spawned + st.culled, show.events.length);
-    assert.equal(st.far > 0 ? 1 : 0, thin > 0 ? 1 : 0, `eye ${e}: far shells only for a show in the thin band`);
-    const nearShells = show.events.filter((ev) => Math.hypot(B[ev.barge].x - e[0], B[ev.barge].z - e[2]) <= CULL.m).length;
-    assert.equal(st.spawned, nearShells, `eye ${e}: only shells within ${CULL.m} m are written`);
+    const tierOf = (ev) => tierAt(Math.hypot(B[ev.barge].x - e[0], B[ev.barge].z - e[2]));
+    assert.equal(st.far, show.events.filter((ev) => tierOf(ev) === 'far').length, `eye ${e}: every shell ${FAR.m} to ${HORIZON.m} m off drawn thin, aerial and ground`);
+    const low = show.events.filter((ev) => tierOf(ev) === 'horizon');
+    assert.equal(st.horizon, low.filter((ev) => !ev.ground).length, `eye ${e}: every aerial past ${HORIZON.m} m drawn on the horizon`);
+    const skipped = low.filter((ev) => ev.ground).length + show.events.filter((ev) => tierOf(ev) === 'out').length;
+    assert.equal(st.culled, skipped, `eye ${e}: only ground effects under the curve and shows past ${HORIZON.maxM} m skipped`);
+    farSeen += st.far;
+    horizonSeen += st.horizon;
   }
+  assert.ok(farSeen > 0, 'some eye sees a show 5 to 15 km off');
+  assert.ok(horizonSeen > 0, 'some eye sees a show across the lake');
 });
 
 test('the live clock plays Tahoe City\'s 21:30 show in its pre-window: at 21:36 the clock is before 0 and that show has shells before it', async () => {

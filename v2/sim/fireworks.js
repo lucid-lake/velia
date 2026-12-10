@@ -17,7 +17,7 @@ import { shellLife, makeShow, SHOW_LENGTH, SHOW_START_HOUR } from '../../src/fir
 import { flashSlots, flashOf, FLASH_SLOTS, GLOW } from '../../src/fireworks/flash.js';
 import { puffsFor, puffAt, SMOKE } from '../../src/fireworks/smoke.js';
 import { createDrawSpan, starEnd } from '../../src/fireworks/drawSpan.js';
-import { VIEW, bargesWorld, SCALE, SHOW_FRAME, wowShow, AIM } from '../../src/fireworks/stage.js';
+import { VIEW, bargesWorld, SCALE, SHOW_FRAME, wowShow, AIM, HORIZON_M } from '../../src/fireworks/stage.js';
 import { showOn } from '../../src/fireworks/share.js';
 
 export { STEP, HISTORY, FLASH_SLOTS, SMOKE, SHOW_LENGTH, SHOW_START_HOUR, VIEW, SCALE, SHOW_FRAME, AIM, showOn, bargesWorld };
@@ -92,10 +92,17 @@ export function siteShow(show, k, sites) {
 // disc), lights neither the flash bank (its 8 slots are the near show's light on the land, the boat and the smoke) nor any
 // smoke. Decided per shell when it is written (0.5 s before its launch), so a boat sailing in sees whole shells from then on.
 export const FAR = Object.freeze({ m: 5000, stars: 36 });
-// The cull: a shell bursting more than CULL.m from the eye is not written at all (no stars, no smoke, no flash: the GPU does
-// no work for a show out of sight). The lake's shows are 10 km or more apart, so at any eye one show is near (whole, within FAR.m),
-// at most another is a thin far show (FAR.m to CULL.m), and the rest cost nothing: never more than the one show's worth.
-export const CULL = Object.freeze({ m: 15000 });
+// The horizon tier: a shell bursting past HORIZON.m from the eye (another town's show across the lake, low over the far
+// shore) is written as a tiny burst: HORIZON.stars of its stars at HORIZON.bright, heads only, each head HORIZON.headK of
+// its size (a whole head is as wide as a 25 km burst: a dozen of them piled into one disc), no riser, and one glow star (a
+// soft disc HORIZON.glowPx wide in its colour at HORIZON.glow for HORIZON.glowBurn s: the burst lighting the haze round
+// it); no smoke, no flash. A ground effect there is not written: 2.5 m over the water it is under the lake's curve (about
+// 13 m drops out of sight at 15 km, 40 m at 25 km). Past HORIZON.maxM (beyond the lake's longest sight line) nothing is
+// written. The shows are 10 km or more apart, so at any eye at most one show is whole; a horizon shell costs 13 slots
+// (a thin one 37, a whole one up to a few hundred). HORIZON.m is the sound's horizon too (src/fireworks/stage.js HORIZON_M: past it, low thuds only).
+export const HORIZON = Object.freeze({ m: HORIZON_M, maxM: 40000, stars: 12, bright: 0.5, headK: 0.35, glowPx: 14, glow: 0.03, glowBurn: 1.1 });
+// a burst's tier by its barge's distance from the eye (m): 'near' (whole), 'far' (FAR), 'horizon' (HORIZON) or 'out'
+export const tierAt = (d) => (d <= FAR.m ? 'near' : d <= HORIZON.m ? 'far' : d <= HORIZON.maxM ? 'horizon' : 'out');
 
 // The show clock of a v2 page (v1's evening runs the game's clock at 4 game s a show s from 21:44; v2's clock has a fixed
 // rate, so a page that opens inside the show's window plays it in real time from the hour it opened at): ?fwt pins it.
@@ -162,15 +169,15 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
   const staging = new Float32Array(N * STAR_FLOATS);
   for (let j = 0; j < N; j++) staging[j * STAR_FLOATS + 3] = 1e9;   // every slot dead (born far in the future)
   const useSmoke = T.smoke > 0, useFlash = T.flash;
-  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, culled: 0, overflow: 0, peak: 0, live: 0, far: 0 };
+  const S = { t: 0, next: 0, cursor: 0, ranges: [], bursts: [], spawned: 0, culled: 0, overflow: 0, peak: 0, live: 0, far: 0, horizon: 0 };
   const burstCache = new Map();
   const span = createDrawSpan();
   const puffs = [];
   let dirty = [];
   let windNow = [0, 0, 0], eyeNow = null;
-  const farOf = (e) => { if (!eyeNow) return false; const b = bargeOf(e); return Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2]) > FAR.m; };   // the far show's cheap draw (FAR)
   const bargeOf = (e) => barges[e.barge % barges.length];
-  const culledOf = (e) => { if (!eyeNow) return false; const b = bargeOf(e); return Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2]) > CULL.m; };   // out of sight (CULL)
+  const tierOf = (e) => { if (!eyeNow) return 'near'; const b = bargeOf(e); return tierAt(Math.hypot(b.x - eyeNow[0], b.z - eyeNow[2])); };   // FAR, HORIZON
+  const farOf = (e) => tierOf(e) !== 'near';   // no smoke, no flash
   const mortarOf = (e) => {
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
     return [b.x + (ax[0] * e.jitter[0] - ax[1] * e.jitter[1]) * scale, waterY + DECK_Y, b.z + (ax[1] * e.jitter[0] + ax[0] * e.jitter[1]) * scale];
@@ -208,14 +215,19 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
     return starEnd(s, born);
   }
   function spawn(e) {
-    if (culledOf(e)) { S.culled++; return; }
+    const te = tierOf(e);
+    if (te === 'out' || (te === 'horizon' && e.ground)) { S.culled++; return; }   // a ground effect past HORIZON.m is under the lake's curve
     const b = bargeOf(e), ax = b.axis ?? [0, 1];
     const shell = buildShell(e.type, { inches: e.inches, colour: e.colour, colour2: e.colour2, seed: e.seed, tier, plane: [ax[0], 0, ax[1]], spread: e.spread ?? 1 });
-    const bo = burstOf(e), m = mortarOf(e), far = farOf(e);
-    const stars = far ? thinStars(shell.stars, FAR.stars) : shell.stars;
-    const n = stars.length + (e.ground ? 0 : 1), start = alloc(n);
+    const bo = burstOf(e), m = mortarOf(e), far = te !== 'near', low = te === 'horizon';
+    const stars = low ? thinStars(shell.stars, HORIZON.stars).map((s) => ({ ...s, bright: (s.bright ?? 1) * HORIZON.bright, headPx: s.headPx * HORIZON.headK, trail: [0, 0, 0] }))
+      : far ? thinStars(shell.stars, FAR.stars) : shell.stars;
+    const riser = !e.ground && !low;
+    const n = stars.length + (riser ? 1 : 0) + (low ? 1 : 0), start = alloc(n);
     let k0 = start, until = -Infinity;
-    if (!e.ground) until = write(k0++, { ...riserStar({ v0: 1, t: e.rise, k: RISER_K / scale, trunk: e.type === 'palm' }), p: m, v: riserV(e, bo.v0 ?? e.v0) }, e.t);
+    if (riser) until = write(k0++, { ...riserStar({ v0: 1, t: e.rise, k: RISER_K / scale, trunk: e.type === 'palm' }), p: m, v: riserV(e, bo.v0 ?? e.v0) }, e.t);
+    if (low) until = write(k0++, { p: bo.pos, v: bo.vel, k: 0, col: bo.colour.map((c) => c * HORIZON.glow), burn: HORIZON.glowBurn, trail: [0, 0, 0], tau: 0.3,
+      flick: 0, interval: stars[0]?.interval ?? 0.05, width: 0, headPx: HORIZON.glowPx, kick: [0, 0, 0], kickAge: 0 }, e.burst);
     stars.forEach((s, k) => {
       until = Math.max(until, write(k0 + k, {
         ...s, p: [bo.pos[0] + s.p[0] * scale, bo.pos[1] + s.p[1] * scale, bo.pos[2] + s.p[2] * scale],
@@ -223,12 +235,12 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
         k: s.k / scale, kick: s.kick.map((x) => x * scale), headPx: s.headPx,
       }, e.burst));
     });
-    let life = 0;
+    let life = low ? HORIZON.glowBurn + 0.9 : 0;
     for (const s of stars) life = Math.max(life, s.delay + Math.max(s.burn, s.kickAge) + 3 * s.tau);
     dirty.push([start, n]);
     S.ranges.push({ start, end: start + n, expiry: e.burst + life + 0.5, n, from: e.t });
     span.add(start, start + n, until);
-    if (far) S.far++;
+    if (low) S.horizon++; else if (far) S.far++;
     if (useFlash && !far) S.bursts.push(bo);
     if (useSmoke && !far && !e.ground && e.inches >= SMOKE.minInches) for (const pf of puffsFor(bo, { seed: e.seed, scale, tier, radius: burstRadius(e.inches) * (e.spread ?? 1) })) puffs.push(pf);
     S.spawned++;
@@ -307,7 +319,8 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
         for (const { q, seed } of cand.slice(0, T.draw)) { puffData.set([q.pos[0], q.pos[1], q.pos[2], q.radius, q.alpha, seed, 0, 0], puffCount * PUFF_FLOATS); puffCount++; }
       }
     },
-    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, culled: S.culled, far: S.far, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
+    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, culled: S.culled, far: S.far, horizon: S.horizon,
+      overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
   };
 }
 

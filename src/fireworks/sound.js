@@ -1,7 +1,8 @@
 // The fireworks' sound (stage S4, owner go 2026-11-08): every shell the engine fires is heard, at its real time
 // and place. A launch thumps at the barge; the burst bangs once its sound has crossed the air at 343 m/s (≈ 3.3 s from the
 // sill to a burst 780 m out and 900 m up), deeper and louder for a bigger shell, duller and quieter with distance; a
-// crackle shell sizzles after its bang; the finale rolls as a wall; the far South Lake and Tahoe City shows are low thuds;
+// crackle shell sizzles after its bang; the finale rolls as a wall; the far South Lake and Tahoe City shows, and any show
+// past HORIZON_M (stage.js), are low thuds (no wall, no cheer, no murmur);
 // the bay's walls send a slap-back and the ridges a long tail; a faint cheer comes off the shore after the last salvo.
 //
 //   const snd = createFireworksSound({ audio: core.audio, show, barges, scale, far: { show, barges } })
@@ -16,6 +17,7 @@
 // mute it; the music and effects switches do not), so it starts only after the user's gesture, as the rest does.
 import { isGround, MULTI_BREAKS, cakeTimes } from './shells.js';
 import { clamp } from '../sim/core/math.js';
+import { HORIZON_M } from './stage.js';
 
 export const SPEED_OF_SOUND = 343;        // m/s (dry air at 20 °C; the lake's July evening)
 export const DECK_Y = 2.5;                // m: the barge's deck (src/fireworks/engine.js)
@@ -39,7 +41,7 @@ export const SOUND = {
   whistleShare: 0.12,     // about one riser in eight whistles (hashed per event)
   crackleAfterS: 1.8,     // the crackle's pops: ≈ the stars' burn (2 s) after the bang
   lookaheadS: 0.3,        // the live scheduler's window ahead of the show clock
-  maxBackS: 70,           // how far back an event's sound can still be on its way (the far shows: 7.7 km is 22 s)
+  maxBackS: 125,          // how far back an event's sound can still be on its way (a show 40 km off: 117 s, plus its rise)
   voices: { desktop: 40, phone: 16 },
   wetNear: 0.32, wetFar: 0.75,           // the echo send: nearer bursts drier
   level: 0.3,             // the fireworks bus (into the limiter): a 6" bang from the sill peaks ≈ −13 dBFS before the master
@@ -176,12 +178,21 @@ export function createPlan({ show, barges, scale = 1, far = null, crowd = null }
   const firstAt = (t) => { let lo = 0, hi = bursts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (bursts[m] < t) lo = m + 1; else hi = m; } return lo; };
   const neighboursOf = (e) => (e.ground ? 0 : firstAt(e.burst + SOUND.single.window + 1e-9) - firstAt(e.burst - SOUND.single.window) - 1);
   const ok = (L) => L0 && Math.hypot(L.x - L0.x, L.z - L0.z, (L.y ?? 2) - (L0.y ?? 2)) < 25;
+  // a shell past the horizon (HORIZON_M from its barge, flat) is heard as the far shows are: one low thud
+  const pastHorizon = (e, L) => { const b = barges[e.barge % barges.length]; return Math.hypot(b.x - L.x, b.z - L.z) > HORIZON_M; };
   const of = (e, isFar, L) => {
     const key = (isFar ? 'f' : 'n') + e.i;
     let c = cache.get(key);
-    if (!c) { c = cuesFor(e, { barges: isFar ? far.barges : barges, scale: isFar ? 1 : scale, listener: L, far: isFar, neighbours: isFar ? 0 : neighboursOf(e) }); cache.set(key, c); }
+    if (!c) {
+      const thud = isFar || pastHorizon(e, L);
+      c = cuesFor(e, { barges: isFar ? far.barges : barges, scale: isFar ? 1 : scale, listener: L, far: thud, neighbours: thud ? 0 : neighboursOf(e) });
+      cache.set(key, c);
+    }
     return c;
   };
+  // the barges' middle (the wall's delay; a show past the horizon has no wall, cheer or murmur)
+  const mid = barges.reduce((s, b) => [s[0] + b.x / barges.length, s[1] + b.z / barges.length], [0, 0]);
+  const beyond = (L) => Math.hypot(mid[0] - L.x, mid[1] - L.z) > HORIZON_M;
   // the cues whose sound arrives in [t0, t1) (show s), in arrival order
   function between(t0, t1, L) {
     if (!ok(L)) { L0 = { ...L }; cache = new Map(); cheer = null; cheer0 = undefined; }
@@ -191,15 +202,14 @@ export function createPlan({ show, barges, scale = 1, far = null, crowd = null }
     };
     scan(show.events, false);
     if (far) scan(far.show.events, true);
+    const heard = !beyond(L);
     cheer ??= cheerCue(show, L, crowdPos);
-    if (cheer.at >= t0 && cheer.at < t1) out.push(cheer);
-    if (cheer0 === undefined) cheer0 = openCheerCue(show, L, crowdPos);
+    if (heard && cheer.at >= t0 && cheer.at < t1) out.push(cheer);
+    if (cheer0 === undefined) cheer0 = heard ? openCheerCue(show, L, crowdPos) : null;
     if (cheer0 && cheer0.at >= t0 && cheer0.at < t1) out.push(cheer0);
     return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   }
-  // the barges' middle (for the wall's delay)
-  const mid = barges.reduce((s, b) => [s[0] + b.x / barges.length, s[1] + b.z / barges.length], [0, 0]);
-  return { between, neighboursOf, wallDelay: (L) => delayFor(Math.hypot(mid[0] - L.x, 500 * scale * 0.5, mid[1] - L.z)), get cheer() { return cheer; } };
+  return { between, neighboursOf, beyond, wallDelay: (L) => delayFor(Math.hypot(mid[0] - L.x, 500 * scale * 0.5, mid[1] - L.z)), get cheer() { return cheer; } };
 }
 export function cuesArriving(show, t0, t1, opts) { return createPlan({ show, ...opts }).between(t0, t1, opts.listener); }
 
@@ -401,9 +411,10 @@ export function createFireworksSound({ audio = null, show, barges, scale = 1, fa
     }
     for (const [id, v] of live) if (v.end < now) live.delete(id);
     // the wall: the burst rate where the sound now arriving left the barges
-    const w = showT > 230 && showT < 320 ? wallLevel(show, showT - plan.wallDelay(listener)) : 0;
+    const near = !plan.beyond(listener);
+    const w = near && showT > 230 && showT < 320 ? wallLevel(show, showT - plan.wallDelay(listener)) : 0;
     setWall(w, now);
-    const mu = murmurLevel(show, showT) * crowdGain(listener);
+    const mu = near ? murmurLevel(show, showT) * crowdGain(listener) : 0;
     if (!murmur && mu > 0) { murmur = murmurNode(ctx, g, bufs.fw_cheer); murmur?.src.start(now); }
     murmur?.gain.gain.setTargetAtTime(mu, now, 1);
     stats.voices = live.size;
@@ -451,7 +462,7 @@ export function createFireworksSound({ audio = null, show, barges, scale = 1, fa
       if (playCue(oc, og, ob, c, Math.max(0, when), panFor(c.pos, listener), Math.max(0, -when))) n++;
     }
     // the wall, automated every 0.1 s
-    if (ob[LOOP]) {
+    if (ob[LOOP] && !op.beyond(listener)) {
       const src = new AudioBufferSourceNode(oc, { buffer: ob[LOOP], loop: true }), lp = new BiquadFilterNode(oc, { type: 'lowpass', frequency: 700, Q: 0.5 });
       const gain = new GainNode(oc, { gain: 0 }), send = new GainNode(oc, { gain: 0.6 });
       src.connect(lp).connect(gain); gain.connect(og.bus); gain.connect(send).connect(og.echo);
@@ -460,7 +471,7 @@ export function createFireworksSound({ audio = null, show, barges, scale = 1, fa
       src.start(0);
     }
     // the crowd's murmur (deterministic: started at the render's 0, its loop phase from t0)
-    const mn = murmurNode(oc, og, ob.fw_cheer);
+    const mn = op.beyond(listener) ? null : murmurNode(oc, og, ob.fw_cheer);
     if (mn) {
       mn.gain.gain.setValueAtTime(murmurLevel(show, t0), 0);
       for (let s = 0; s <= t1 - t0 + tail; s += 0.5) mn.gain.gain.setTargetAtTime(murmurLevel(show, t0 + s), s, 1);

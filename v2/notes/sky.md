@@ -424,7 +424,7 @@ bursts' wash on the land and the boat (v1's FLASH_LOOK); the show's night (sky �
 copies the picture first (it reads the colour under it); the cost measured in-page (ABBA) is under 0.1 ms on the Mac. Still
 different: the smoke is its brightest 32 lit puffs, added into the stars' target (graded with them; v1: all 160 in its own
 target, covering each other); the glow
-from the bank's brightest 4 slots; no Tahoe City show on the horizon; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers, no barges' tow
+from the bank's brightest 4 slots; no evening (the hints, the chart's mark, the time-lapse to 21:44), no spectators' sailboats or kayakers, no barges' tow
 or solidity, no anchor light; the show runs in real time from the page's hour, not on v1's evening clock.
 
 ### Two sites: past the mouth and South Lake (feat/south-lake-fireworks, 2026-11-29)
@@ -446,6 +446,15 @@ three). The two sites are 10.0 km apart; the mouth's is 10.45 km from the marina
   again on its first frame when the far set changed. Cost (gpuWorkMedian, marina pose facing South Lake, 2332 × 1458, ABBA × 4,
   load average 2.6–6.6 with another helper's jobs): the show adds +0.73 ms at 100 s, +1.19 at 200, +0.77 at 288 over no
   fireworks; the mouth's show alone from there +0.47 to +0.56 (main before this: +0.55 to +0.67, 64 k slots at 288, now 5.7 k).
+- **The shows across the lake** (`HORIZON`, `tierAt`): a shell whose barge is 15 to 40 km from the camera when it is
+  written is a tiny burst low over the far shore: 12 of its stars at half brightness, heads only, each head 0.35 of its
+  size (whole heads are as wide as a 25 km burst and piled into a disc), no riser, one soft glow star in its colour, no
+  smoke, no flash. Its ground effects are not written (2.5 m over the water, they are under the lake's curve past 15 km);
+  past 40 km nothing is. From Sand Harbor at 21:36 Tahoe City's show (18 km) reads as small sprays of coloured points over
+  its town lights; at 21:51 South Lake's (25 km) as a red glow over the headland and the mouth's (28 km) as coloured points
+  with their mirror on the water. 13 slots a shell. Heard as single low thuds (`src/fireworks/stage.js` `HORIZON_M`,
+  the far shows' cues: no launch, whistle, crackle, wall, cheer or murmur), late by the distance (25 km: 73 s; the plan
+  looks back 125 s for them).
 - **Sound per site** (`audio/fireworks.js` `sites`): each show's own plan, voices, finale wall and crowd (the cheer from its
   own beach, the murmur falling off past 1 km: src/fireworks/sound.js `crowd`), so the far show is faint and late by its own
   distance (the mouth's bang about 31 s late at the marina, South Lake's about 4 s).
