@@ -320,7 +320,8 @@ export function createShowState({ show, barges = bargesWorld(), scale = SCALE, t
         for (const { q, seed } of cand.slice(0, T.draw)) { puffData.set([q.pos[0], q.pos[1], q.pos[2], q.radius, q.alpha, seed, 0, 0], puffCount * PUFF_FLOATS); puffCount++; }
       }
     },
-    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, culled: S.culled, far: S.far, horizon: S.horizon, overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
+    stats: () => ({ t: +S.t.toFixed(3), live: S.live, peak: S.peak, capacity: N, spawned: S.spawned, culled: S.culled, far: S.far, horizon: S.horizon,
+      overflow: S.overflow, tier, trails: T.trails, puffs: puffCount, drawn }),
   };
 }
 

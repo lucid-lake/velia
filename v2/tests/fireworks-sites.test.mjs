@@ -49,7 +49,8 @@ test('the tiers: from any eye at most one show draws whole; the shows across the
     const tierOf = (ev) => tierAt(Math.hypot(B[ev.barge].x - e[0], B[ev.barge].z - e[2]));
     const low = show.events.filter((ev) => tierOf(ev) === 'horizon');
     assert.equal(st.horizon, low.filter((ev) => !ev.ground).length, `eye ${e}: every aerial past ${HORIZON.m} m drawn on the horizon`);
-    assert.equal(st.culled, low.filter((ev) => ev.ground).length + show.events.filter((ev) => tierOf(ev) === 'out').length, `eye ${e}: only ground effects under the curve and shows past ${HORIZON.maxM} m skipped`);
+    const skipped = low.filter((ev) => ev.ground).length + show.events.filter((ev) => tierOf(ev) === 'out').length;
+    assert.equal(st.culled, skipped, `eye ${e}: only ground effects under the curve and shows past ${HORIZON.maxM} m skipped`);
     horizonSeen += st.horizon;
   }
   assert.ok(horizonSeen > 0, 'some eye sees a show across the lake');
