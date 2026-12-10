@@ -346,30 +346,34 @@ function lighthousePier(S, P, T, counts) {
   };
 }
 // ---- Emerald Bay's piers (the plan's piers: tools/v2-places-bake.mjs emeraldPlan) ----
-// a plain timber walk on capped bents of two log piles, three stringers under it, X-braces where the water is deep: no head, no
-// railing, no lamps. A public loading pier (kind 'park') has a bull rail down each edge on blocks and a ladder at its end; a private
+// a plain timber walk on capped bents of two log piles (two short posts on a mudsill for a bent on the beach), three stringers under
+// it, X-braces where the water is deep: no head, no railing, no lamps. A public loading pier (kind 'park') has a bull rail down each edge on blocks and a ladder at its end; a private
 // pier a few cleats near its end and a ladder. A worn pier (wear 1: Vikingsholm's, "in a state of deterioration") has gaps where
-// planks are gone, broken pile tops standing proud, a bent whose cap has dropped, its outer bays' planks missing over the stringers.
+// planks are gone (the stringers' tops showing through), broken pile tops standing proud, a bent whose cap has dropped.
 // Returns the far part (the framing, piles, rails), as pierOf does.
 function parkPier(S, P, T, counts) {
   const e = P.dir, ez = [-e[1], e[0]], hw = P.width / 2, y = P.deckY, L = P.len, worn = P.wear > 0;
   const at = (s, v) => [P.a[0] + e[0] * s + ez[0] * v, P.a[1] + e[1] * s + ez[1] * v];
   const T5 = { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, deck = { top: PART.timber, side: PART.timber, end: PART.timber };
-  // the deck's planks across the walk; a worn pier's in runs between missing boards (0.19 m each), its last bays bare
+  // the deck's planks across the walk; a worn pier's in runs between missing boards (0.19 m each)
   if (!worn) boxAB(S, at(P.from, 0), at(L, 0), y - 0.07, y, hw, deck, { code: 4 });
   else {
-    const bare = L - P.bareM;
     let s = P.from, k = 0;
-    while (s < bare - 0.2) {
-      const run = 2.5 + 6 * hash(7700 + P.seed, k), e1 = Math.min(bare, s + run);
+    while (s < L - 0.2) {
+      const run = 2.5 + 6 * hash(7700 + P.seed, k), e1 = Math.min(L, s + run);
       boxAB(S, at(s, 0), at(e1, 0), y - 0.07, y, hw, deck, { code: 4 });
       s = e1 + 0.19 * (1 + Math.floor(hash(7700 + P.seed, k + 50) * 3)); k++;
     }
-    for (let q = bare + 0.6; q < L - 0.3; q += 1.1 + 1.4 * hash(7800 + P.seed, Math.round(q))) boxAB(S, at(q, 0), at(q + 0.19, 0), y - 0.07, y, hw, deck, { code: 4 });   // a few boards left on the bare bays
   }
   return () => {
     for (const v of [-hw + 0.04, 0, hw - 0.04]) boxAB(S, at(P.from, v), at(L, v), y - 0.33, y - 0.07, Math.abs(v) > 0.1 ? 0.045 : 0.06, { top: worn ? PART.timber : null, side: PART.timber, end: PART.timber, bottom: PART.timber }, { code: 5 });
     P.bents.forEach(([s, bed], i) => {
+      if (bed > y - P.landM) {   // a bent on the beach: a mudsill bedded in the sand, two 20 cm posts on it up to the stringers
+        boxAB(S, at(s, -hw - 0.15), at(s, hw + 0.15), bed - 0.2, bed + 0.06, 0.14, T5, { code: 5 });
+        for (const sd of [-1, 1]) { const [px, pz] = at(s, sd * (hw - 0.12)); box(S, px, pz, bed, y - 0.33, e, 0.1, 0.1, { top: null, side: PART.timber, end: PART.timber }, { code: 5 }); }
+        counts.sleepers = (counts.sleepers ?? 0) + 1;
+        return;
+      }
       const drop = worn && hash(7900 + P.seed, i) < 0.18 ? 0.12 + 0.1 * hash(7900 + P.seed, i + 30) : 0;   // a cap that has slipped on its piles
       boxAB(S, at(s, -hw - 0.1), at(s, hw + 0.1), y - 0.62 - drop, y - 0.33 - drop, 0.13, T5, { code: 5 });
       for (const sd of [-1, 1]) {

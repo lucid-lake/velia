@@ -38,14 +38,29 @@ test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain,
   // the ruin on Fannette's summit (4.9 m square, rotated 0.35 rad: its walls within 4 m of the point), 4.6 m tall
   assert.ok(Math.hypot((R[0] + R[3]) / 2 - LANDMARKS.ruin.x, (R[2] + R[5]) / 2 - LANDMARKS.ruin.z) < 1, 'the ruin at the summit');
   assert.ok(Math.abs(R[4] - R[1] - 4.6) < 0.05 && R[1] < heightAt(LANDMARKS.ruin.x, LANDMARKS.ruin.z), `the gable 4.6 m over a floor sunk into the knob (${(R[4] - R[1]).toFixed(2)} m)`);
-  // Vikingsholm at the bay's head (v1's stone house's spot): its wings round a courtyard and the duplex beside it span tens of
-  // metres, its tall tower's ridge some 15 m over the ground; sod on its roofs, granite below, timber above, no stray part
+  // Vikingsholm at the bay's head: its wings round a courtyard span some 45 m, its tall tower's finial some 17 m over the ground;
+  // sod and shakes on its roofs, granite and logs on its walls, no stray part
   const HP = J.parts.filter((p) => p.who === 'house');
-  assert.ok(Math.hypot((H[0] + H[3]) / 2 - LANDMARKS.house.x, (H[2] + H[5]) / 2 - LANDMARKS.house.z) < 40, 'Vikingsholm at its spot');
-  assert.ok(Math.max(H[3] - H[0], H[5] - H[2]) > 45 && Math.max(H[3] - H[0], H[5] - H[2]) < 90, `its spread ${(H[3] - H[0]).toFixed(0)} × ${(H[5] - H[2]).toFixed(0)} m`);
+  const M = [Infinity, Infinity, -Infinity, -Infinity];   // the house itself (the duplex stands 108 m south on its own footprint)
+  for (const p of HP) for (let i = 0; i < p.pos.length; i += 3) if (Math.hypot(p.pos[i] - LANDMARKS.house.x, p.pos[i + 2] - LANDMARKS.house.z) < 50) { M[0] = Math.min(M[0], p.pos[i]); M[1] = Math.min(M[1], p.pos[i + 2]); M[2] = Math.max(M[2], p.pos[i]); M[3] = Math.max(M[3], p.pos[i + 2]); }
+  assert.ok(Math.hypot((M[0] + M[2]) / 2 - LANDMARKS.house.x, (M[1] + M[3]) / 2 - LANDMARKS.house.z) < 15, 'Vikingsholm at its spot');
+  assert.ok(Math.max(M[2] - M[0], M[3] - M[1]) > 38 && Math.max(M[2] - M[0], M[3] - M[1]) < 60, `its spread ${(M[2] - M[0]).toFixed(0)} × ${(M[3] - M[1]).toFixed(0)} m`);
   const tall = H[4] - heightAt(LANDMARKS.house.x, LANDMARKS.house.z);
   assert.ok(tall > 13 && tall < 20, `its tower's ridge ${tall.toFixed(1)} m over the ground`);
-  assert.deepEqual([...new Set(HP.map((p) => p.kind))].sort(), [0, 1, 2], 'plain timber and trim, the granite, the sod');
+  assert.deepEqual([...new Set(HP.map((p) => p.kind))].sort(), [6, 7, 8, 9], 'in the neutral light: plain boards, trim and shakes, the hewn logs, the granite boulders, the sod');
+  // on OpenStreetMap's spots (ODbL): the house within 20 m of its outline's centre (way 834100340), the duplex on the visitor
+  // centre's footprint (way 855154112, 10.5 by 7.5 m), its own OSM box left to it (tools/v2-buildings-pack.mjs RULES.landmarkOwn)
+  const { lonLatToWorld } = await import('../../src/sim/geo.js');
+  const osmHouse = lonLatToWorld(-120.10695, 38.95223), osmDuplex = lonLatToWorld(-120.10667, 38.95123);
+  assert.ok(Math.hypot(LANDMARKS.house.x - osmHouse[0], LANDMARKS.house.z - osmHouse[1]) < 20, 'the house on OSM\'s Vikingsholm');
+  const near = (x, z, r) => HP.some((p) => { for (let i = 0; i < p.pos.length; i += 3) if (Math.hypot(p.pos[i] - x, p.pos[i + 2] - z) < r) return true; return false; });
+  assert.ok(near(osmDuplex[0], osmDuplex[1], 4) && near(osmDuplex[0] + 5, osmDuplex[1], 1.5) && near(osmDuplex[0] - 5, osmDuplex[1], 1.5), 'the duplex on the visitor centre\'s footprint');
+  const tris = HP.reduce((a, p) => a + p.idx.length / 3, 0);
+  assert.ok(tris < 4000, `${tris} triangles: a phone's budget`);
+  // the house's own carved work: the dragon heads' beams and the serpent boards in the carvings' paint, the logs over the wings'
+  // granite, the towers' finials over the ridges
+  const carve = HP.find((p) => p.a === 0x6b3a26), logs = HP.find((p) => p.kind === 7);
+  assert.ok(carve && carve.idx.length / 3 > 150 && logs && logs.idx.length / 3 > 100, 'carvings and log walls');
   for (const p of HP) for (let i = 0; i < p.idx.length; i += 3) {   // every face wound to its normal (the shader turns a back face's normal round)
     const v = (k) => p.pos.slice(3 * p.idx[i + k], 3 * p.idx[i + k] + 3), a = v(0), b = v(1), c = v(2), n = p.nrm.slice(3 * p.idx[i], 3 * p.idx[i] + 3);
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], g = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
@@ -96,6 +111,13 @@ test('G2: each flag flies from the local wind at 5 Hz: limp under 0.6 m/s, level
   for (let k = 1; k <= 600; k++) F.update(k / 60);   // 10 s at 60 fps
   // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (the one flag: 5 Hz, about 50 in 10 s)
   assert.ok(calls >= 45 && calls <= 55, `≈ 5 samples a second a flag (${calls} in 10 s)`);
+  // the stagger (more than one site): the k-th flag's next sample 0.031 s × k later each time (5, 4.3, 3.8 Hz)
+  {
+    const three = [0, 1, 2].map((k) => ({ ...sites[0], x: sites[0].x + k * 10 })), per = [0, 0, 0];
+    const F3 = createShoreFlagsSim({ sites: three, wind: { sample: (x) => { per[Math.round((x - sites[0].x) / 10)]++; return { vx: 0, vz: 8, speed: 8 }; } }, seed: 1 });
+    for (let k = 0; k <= 600; k++) F3.update(k / 60);
+    assert.ok(per[0] >= 48 && per[0] <= 52 && per[1] >= 41 && per[1] <= 45 && per[2] >= 36 && per[2] <= 40, `each flag staggered by its index (${per.join(', ')} samples in 10 s)`);
+  }
   for (let i = 0; i < sites.length; i++) {
     const f = F.flight(i);
     assert.ok(f.droop < 5 * Math.PI / 180, `level in 8 m/s (${(f.droop * 180 / Math.PI).toFixed(1)}°)`);

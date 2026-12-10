@@ -68,7 +68,7 @@ test('no building on the shore: decks, pilings and breakwaters only; Emerald Bay
   const camp = plan.piers.find((q) => q.name === 'boat-camp');
   assert.ok(camp && camp.kind === 'park' && Math.hypot(camp.a[0] - 342.5, camp.a[1] + 627.6) < 1 && camp.len > 50, 'the Boat Camp\'s loading pier, its OSM line');
   assert.equal(plan.piers.filter((q) => q.wear).map((q) => q.name).join(), 'vikingsholm', 'Vikingsholm\'s old pier worn');
-  for (const q of plan.piers) assert.deepEqual(Object.keys(q).sort(), ['a', 'bareM', 'bents', 'deckY', 'dir', 'from', 'kind', 'len', 'name', 'seed', 'wear', 'width'], `${q.name}: a walk on bents, nothing on it`);
+  for (const q of plan.piers) assert.deepEqual(Object.keys(q).sort(), ['a', 'bents', 'deckY', 'dir', 'from', 'kind', 'landM', 'len', 'name', 'seed', 'wear', 'width'], `${q.name}: a walk on bents, nothing on it`);
   const L = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/landmarks.json'), 'utf8'));
   for (const f of L.flags.sites) assert.ok(H(f.x, f.z) > 0.5, `the ${f.name} flag stands on land, not on a pier`);
 });

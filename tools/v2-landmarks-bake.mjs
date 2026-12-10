@@ -1,15 +1,15 @@
-// G1, G2 (the world audit, 2026-11-14): v1's landmarks and shore flags for v2, baked from v1's own code on v1's terrain.
+// The landmarks and the shore flag for v2, baked on v1's terrain.
 //   src/landmarks.js createLandmarks   the tea-house ruin on Fannette's summit, the waterfall's ribbon and its plunge foam (v1's
 //                                      three.js geometry, run here in node, flattened to world-space triangles; the boulders are
 //                                      v2's own: render/rocks.js)
-//   tools/vikingsholm.mjs              Vikingsholm at the bay's head (its wings round a courtyard, two towers, sod roofs, the
-//                                      duplex) at v1's stone house's spot, in place of v1's single stone box
-//   src/shoreFlags.js flagSites        the flagpoles on land and at the harbour (the stone house's lawn, the club's lawn, the
-//                                      harbour's pier: src/harbour-layout.js), and v1's pole mesh. v1's two pier-head burgees
-//                                      (Vikingsholm's pier, the Boat Camp's) are left out: no photo shows a flag on either pier
+//   tools/vikingsholm.mjs              Vikingsholm at the bay's head (its wings round a courtyard, two towers, sod and shingle
+//                                      roofs, the carved dragon heads) and its duplex on OSM's visitor-centre footprint
+//   src/shoreFlags.js flagSites        the flagpole on Vikingsholm's lawn (the one site it places off a shore layout on
+//                                      Lakeside Marina's plan) and v1's pole mesh; no burgee on a pier (no photo shows one)
 // Each part keeps v1's material as numbers v2's shader reads (render/landmarks.js): kind 0 plain (colour a), 1 v1's
 // stoneMaterial (dark b to base a by the stones' noise, the mortar's lines), 2 the sod (b to a by the ground's noise), 3 the
-// waterfall's streaming ribbon (uv), 4 the plunge foam; the roughness; double (v1's DoubleSide).
+// waterfall's streaming ribbon (uv), 4 the plunge foam; Vikingsholm's in the neutral light (as the tea house's: its sky turned toward
+// neutral, trimmed by night) 6 plain, 7 hewn logs, 8 granite boulders in light mortar, 9 sod; the roughness; double (v1's DoubleSide).
 //   node tools/v2-landmarks-bake.mjs [--check]   → v2/assets/towns/landmarks.json (positions to 1 mm; --check demands the bytes)
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';

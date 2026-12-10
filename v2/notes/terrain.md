@@ -882,6 +882,13 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   2.4 m deep, its top at the floor, a railing with pickets cut in the fragment stage, 20 triangles; the far mesh keeps the deck),
   tall lake glass on that wall (and a tall window up into the gable on a lake end), eaves of 0.95 m and rakes of 0.6 m (were
   0.55 and 0.35), a standing-seam roof on 65 % with two rows of snow guards over the eave.
+- **Houses in the forest (2026-12-10):** a building outside the surveyed towns with at least 20 of the lidar's crowns of 8 m or
+  more within 40 m (RULES.forest; all 52 in Emerald Bay's box: its private houses, the park's entrance station, Eagle Point's
+  homes) is a house in the forest (the facade byte's IN_FOREST; a big 'low' footprint there a house under an 8/12 roof). It takes
+  the canopy's light (HOUSE.forest: half the sky, tinted to the stand's shade), a shake roof (no metal) toward a dark needle-strewn
+  tone, walls a step darker and the sky's reflection at 0.35: under open-sky light with a sky-bright metal roof these read as pale
+  grey boxes behind the trees. Vikingsholm's visitor centre (OSM way 855154112) is the landmark's duplex (tools/vikingsholm.mjs),
+  so its OSM box is a speck under the ground (RULES.landmarkOwn).
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest

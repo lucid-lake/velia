@@ -23,8 +23,8 @@ const pt = (p) => ({ x: p.x, z: p.z });
 export async function bakeWorld() {
   const { makeTerrain } = await import('../src/sim/terrain.js');
   const { layoutShoreline } = await import('../src/shoreline-layout.js');
-  const { harbourPlan } = await import('./v2-harbour-bake.mjs');
-  const { LIGHTHOUSE } = await import('../v2/render/lighthouse.js');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
+  const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
+  const { LIGHTHOUSE } = await import('../v2/render/lighthouse.js');   // the Rubicon Point light (the light find's spot)
   const T = makeTerrain({ seed: SEED });
   const L = layoutShoreline(T, { seed: SEED });
   const H = harbourPlan();

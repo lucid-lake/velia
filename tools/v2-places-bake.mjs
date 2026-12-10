@@ -335,10 +335,12 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
 // isEmeraldPier; src/shoreline-layout.js straightens each way to its root, heading and length), none with a building on it. The
 // Boat Camp's is a State Parks loading pier (vessels under 30 ft load and unload there, sunrise to sunset: the 2025 superintendent's
 // order); Vikingsholm's is the park's old pier, "in a state of deterioration" (the Lake Tahoe EIP's fact sheet); the rest are private
-// piers. deckY: the deck over the lake; bay: the bents' spacing (m) and its jitter; shoreM: how far landward the deck may run on.
+// piers. deckY: the deck over the lake; bay: the bents' spacing (m) and its jitter; shoreM: how far landward the deck may run on;
+// landM: a bent whose ground is within this of the deck stands on the beach (v2/render/placeMesh.js parkPier: two short posts on a
+// timber mudsill bedded in the sand, in place of its piles), landBay apart, so no span of the deck goes unsupported over the beach.
 const EMERALD = Object.freeze({
   origin: Object.freeze([800, 100]),
-  deckY: 1.4, shoreM: 10, bay: Object.freeze({ park: 3.6, private: 3.0, jit: 0.6 }),
+  deckY: 1.4, shoreM: 10, landM: 0.75, landBay: 1.9, bay: Object.freeze({ park: 3.6, private: 3.0, jit: 0.6 }),
   park: Object.freeze([Object.freeze({ name: 'boat-camp', at: Object.freeze([342.5, -627.6]) }), Object.freeze({ name: 'vikingsholm', at: Object.freeze([-534.8, 131.5]), wear: 1 })]),
 });
 // piers: the shoreline layout's ({ x, z, dirX, dirZ, length, width }); g: the ground over the lake (m)
@@ -349,13 +351,13 @@ export function emeraldPlan(g, piers, K = EMERALD) {
     // the deck's landward end: the last point, coming in from the middle, where the ground is up to the deck
     let from = -K.shoreM; for (let s = q.length / 2; s >= -K.shoreM; s -= 0.5) if (g(...at(s)) >= y - 0.2) { from = s; break; }
     const bents = [], bay = K.bay[kind];
-    for (let s = q.length - 0.4, i = 0; s > from + 0.6; s -= bay + (hash(9300 + k * 31 + i, 1) - 0.5) * K.bay.jit, i++) {   // from the end in: the outer bent at the end
+    for (let s = q.length - 0.4, i = 0; s > from + 0.6; i++) {   // from the end in: the outer bent at the end
       const gy = g(...at(s));
-      if (gy > y - 0.75) continue;   // the deck sits on the ground there
-      bents.push([r2(s), r2(Math.max(-8, gy))]);
+      bents.push([r2(s), r2(Math.max(-8, gy))]);   // (a bent on the beach, its bed within landM of the deck: posts on a mudsill in the sand)
+      s -= (gy > y - K.landM ? K.landBay : bay) + (hash(9300 + k * 31 + i, 1) - 0.5) * K.bay.jit;
     }
     bents.reverse();
-    return { name: park?.name ?? `pier-${k}`, kind, wear: park?.wear ?? 0, seed: k, a: [r2(q.x), r2(q.z)], dir: [r3(e[0]), r3(e[1])], len: r2(q.length), from: r2(from), width: q.width, deckY: y, bareM: 0, bents };
+    return { name: park?.name ?? `pier-${k}`, kind, wear: park?.wear ?? 0, seed: k, a: [r2(q.x), r2(q.z)], dir: [r3(e[0]), r3(e[1])], len: r2(q.length), from: r2(from), width: q.width, deckY: y, landM: K.landM, bents };
   });
   return { v: 1, id: 'emerald', note: 'Emerald Bay: its piers (OpenStreetMap, ODbL), on capped bents; tools/v2-places-bake.mjs', frame: { origin: K.origin }, piers: out };
 }
