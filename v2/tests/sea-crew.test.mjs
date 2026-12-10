@@ -227,15 +227,16 @@ test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist,
     return;
   }
   // V8's running total counts every byte the process allocates, not only the frame's: the runner, timers, and the frame's own code
-  // before the optimizing compiler has it (the first rounds carry 10 to 35 B a call, more and for longer when a loaded machine starves
-  // the compiler threads). That noise only adds, so the frame runs in rounds of 50k calls and keeps its smallest, until a round shows
-  // it under the limit or 60 rounds (3M calls) pass; a frame that allocates on every call carries its bytes into every round and fails
+  // before the optimizing compiler has it (a loaded machine starves the compiler threads and stretches that). That noise only adds,
+  // so the frame runs in rounds of 50k calls until a round reads under the limit, or else keeps the smallest of 60 rounds (3M calls);
+  // a frame that allocates on every call carries its bytes into every round and fails
   const LIMIT_B = 4;
   const round = (n) => { const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) sea.pre(1 / 60); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };
   let pre = Infinity, rounds = 0;
   while (rounds < 60 && !(pre < LIMIT_B)) { pre = Math.min(pre, round(50000)); rounds++; }
-  console.log(`# sea.pre while sailing past a mooring field: ${pre.toFixed(2)} B a frame, the smallest of ${rounds} rounds of 50k`);
-  assert.ok(pre < LIMIT_B, `allocates nothing: ${pre.toFixed(2)} B a frame in the best of ${rounds} rounds`);
+  const which = pre < LIMIT_B ? `round ${rounds}, the first under ${LIMIT_B} B` : `the smallest of ${rounds} rounds`;
+  console.log(`# sea.pre while sailing past a mooring field: ${pre.toFixed(2)} B a frame (${which}, 50k calls a round)`);
+  assert.ok(pre < LIMIT_B, `allocates nothing: ${pre.toFixed(2)} B a frame (${which})`);
 });
 
 test('one owner of the helm: ANCHOR mid-moor stops the moor assist and the anchor stop alone drives her; MOOR is refused while she stops for the anchor', async () => {
