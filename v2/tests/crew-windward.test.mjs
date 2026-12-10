@@ -144,6 +144,24 @@ test('the posed figure seated: his inboard hand on the rim in reach, the other o
   assert.ok(Math.abs(her[0]) - Math.abs(T.hip[0]) > 0.25 && her[1] - T.hip[1] > 0.12 && T.hip[2] - her[2] > 0.9, `she sits up on the coaming forward of him (hips ${her.map((v) => v.toFixed(2))})`);
 });
 
+test('she sits up on the coaming with her feet on the seat: knees bent, the ankles at the seat, held so through a long reach', () => {
+  const C = createBoatCrew(), knee = (h, k, f) => { const a = [h[0] - k[0], h[1] - k[1], h[2] - k[2]], b = [f[0] - k[0], f[1] - k[1], f[2] - k[2]]; return Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / Math.hypot(...a) / Math.hypot(...b)) / DEG; };
+  const seatY = HALCYON.seat + 0.085 * rig.scale(SEX.crew);
+  let n = 0, worst = { knee: 0, ankle: Infinity };
+  run(40, () => base(), (c, t) => {
+    if (t < 16 || c.state.room.k < 0.95) return;
+    n++; const Jc = joints(c, 'crew');
+    for (const s of ['l', 'r']) {
+      const th = bone(Jc, new RegExp(`^thigh_${s}$`)), ca = bone(Jc, new RegExp(`^calf_${s}$`)), ft = bone(Jc, new RegExp(`^foot_${s}$`));
+      worst.knee = Math.max(worst.knee, knee(th, ca, ft)); worst.ankle = Math.min(worst.ankle, ft[1]);
+    }
+  }, C);
+  console.log(`up on the coaming ${(n * DT).toFixed(1)} s: the straightest knee ${worst.knee.toFixed(0)}°, the lowest ankle ${worst.ankle.toFixed(2)} m (the seat's ankle height ${seatY.toFixed(2)} m)`);
+  assert.ok(n * DT > 20, `up on the coaming beside him for most of the reach (${(n * DT).toFixed(1)} s)`);
+  assert.ok(worst.knee < 150, `her knees bent as she sits (the straightest ${worst.knee.toFixed(0)}°): straight legs read as a runner's stride`);
+  assert.ok(worst.ankle > seatY - 0.04, `her feet on the seat, not reaching for the sole (the lowest ankle ${worst.ankle.toFixed(2)} m)`);
+});
+
 test('moving to the seat and back: a few steps, each foot planted while it bears weight (no slide), never a leap', () => {
   let steps = 0, slide = 0, prev = null, lifted = [false, false], maxStep = 0, from = [null, null];
   const pose = (t) => (t < 22 ? base() : base({ heel: 3 * DEG }));   // seated by about 11 s; the lull from 22 s stands him (4 s low)
