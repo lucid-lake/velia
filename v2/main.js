@@ -625,6 +625,7 @@ async function boot() {
   // --- Tessie (M1): living/lakePlugins.js TESSIE, made only where the policy allows (a desktop at L0–L2); her three pipelines are
   // the deferred group 'tessie' (built after the first frame), her model fetched once play has started ---
   { const made = plugins.create('tessie'); if (made) await made; }
+  { const made = plugins.create('glider'); if (made) await made; }   // the glider's row: wiring (a capture's ?glider=1: its pipelines)
   const tessie = plug('tessie');   // her own features below (the stage's act, Cruise's cut, the sighting's assist, her revenge, the race, the hunts)
   // --- end Tessie ---
   // --- the fireworks: living/lakePlugins.js FIREWORKS, v1's July 4th show (src/fireworks/): built on the highlight day unless
@@ -1162,7 +1163,7 @@ async function boot() {
       gustEvents: gustNow?.events ?? null, rushMul: gustNow?.rushMul ?? 1,   // audit W4: v1's sail-fill snap and the rising rush
       kdRoll: B.knockdownOn ? kdRoll(B.pose.heel ?? 0) : 0,
       dip: tessie ? tessie.dip() : 1 });   // TK: the wind and water dip under her drone (1: as they are)   // K2: the knockdown's sound (v2/audio/knockdownSound.js; 0 under 40°)
-    return bedsIn;
+    return player.beds(bedsIn);   // a played thing's own ear (the glider's: its airspeed as the wind)
   }
   const windStorm = { speedMs: 0, dirDeg: 0, travelRad: 0, gain: 1 };
   // --- end M5e plug-in ---

@@ -6,6 +6,7 @@
 //   const HP = createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier })
 //   HP.attach({ groundAt, hour, seed, birth, boat, sunsetH })   once the boat exists;   HP.post(dt, { hour, player })   the living clock
 //   HP.fill(eye, sunElevDeg, { race })   once a frame;   HP.draw(pass, c)   HP.drawRotors(pass, c)   HP.lights(out, o, opts)   HP.stats()
+//   HP.gliderPass(at) / HP.glider(pose)   the glider's pass below her in the first minutes
 import { buildTracks, createHelicopters, flybyTrack, parseHeli, DAY } from '../sim/helicopter.js';
 import { createHeliRender } from '../render/helicopter.js';
 import { createHeliSound } from './helicopter-sound.js';
@@ -20,6 +21,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
   const opt = parseHeli(flags.heli);
   const R = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier });
   const G = createHeliGlance({ on: !(flags.heliglance === '0' || flags.heliglance === 0 || flags.heliglance === false || flags.heliglance === 'off') });
+  let ground = () => 0;   // the terrain's height (the glider's pass clears it)
   let S = null, flybyAt = null, tracks = null, sound = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
   const self = {
     on: true,   // the harness's A/B (hook.heli.on)
@@ -28,7 +30,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       self.birthNow = birthNow;
       const g = (x, z) => { const h = groundAt(x, z); return Number.isFinite(h) ? h : 0; };
       flybyAt = (b, h) => createHelicopters({ tracks, hour: h, seed, sunsetH, flyby: { track: flybyTrack({ x: b.x, z: b.z, headingDeg: b.headingDeg ?? 0, distM: opt.distM, groundAt: g }), t0: opt.t0 } });
-      tracks = buildTracks({ groundAt: g }); self.birth = birth; berthAt = birth?.berth ? { x: birth.x, z: birth.z } : null;
+      tracks = buildTracks({ groundAt: g }); self.birth = birth; ground = g; berthAt = birth?.berth ? { x: birth.x, z: birth.z } : null;
       if (berthAt) birth = null;   // a berth: the pass is timed when she is out (post)
       if (opt.mode === 'near' && boat) S = flybyAt(boat, hour);
       else S = createHelicopters({ tracks, hour, seed, sunsetH, birth });
@@ -40,7 +42,10 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
     glance: G,
     // the look up at a passing helicopter (sim/heliGlance.js): the follow camera's pose in, the pose to draw out
     look(dt, pose, input) { return S && active ? G.step(dt, pose, { helis: S.helis, input }) : pose; },
-    hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
+    hold() { held = true; },
+    // the glider's pass (sim/helicopter.js GLIDER_PASS): asked once at Launch; her live pose once a frame, null when she is not flown
+    gliderPass(at) { return S?.gliderPass?.(at) ?? null; },
+    glider(pose) { S?.glider?.(pose, ground); },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
     post(dt, ctx = {}) {
       if (!S) return;
       if (held) {
@@ -85,7 +90,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       if (!S) return null;
       return { tier, mode: opt.mode, birth: self.birth ? { x: Math.round(self.birth.x), z: Math.round(self.birth.z), headingDeg: Math.round(self.birth.headingDeg), sailSide: self.birth.sailSide ?? 0, berth: !!self.birth.berth } : null, shift: S.stats.shift, departures: S.stats.departures, sunset: S.stats.sunset, cuts: S.stats.cuts,
         helis: S.helis.map((H) => ({ id: H.id, flight: H.flight, tIn: +H.tIn.toFixed(1), on: H.pose.on, x: Math.round(H.pose.x), y: Math.round(H.pose.y), z: Math.round(H.pose.z), kn: +(H.pose.v / 0.514444).toFixed(0), bankDeg: +(H.pose.bank * 180 / Math.PI).toFixed(1), pitchDeg: +(H.pose.pitch * 180 / Math.PI).toFixed(1), headingDeg: +(H.pose.heading * 180 / Math.PI).toFixed(1) })),
-        render: { ...R.stats }, sound: sound ? { ...sound.stats } : null, glance: { ...G.stats, on: G.on } };
+        render: { ...R.stats }, sound: sound ? { ...sound.stats } : null, glance: { ...G.stats, on: G.on }, pass: S.pass ?? null };
     },
   };
   return self;

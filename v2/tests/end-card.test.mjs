@@ -25,3 +25,18 @@ test('the log line and the model; the cause picks the title (Tessie reuses the c
   const t = endCardModel({ cause: 'tessie', log: {} });
   assert.equal(t.title, 'Tessie said no.'); assert.equal(t.cause, 'tessie');
 });
+
+test('the glider\'s end card: calm titles by the ground, the place, one tip, no log or kicker, Launch as the go word', async () => {
+  const { gliderEndModel } = await import('../ui/endCard.js');
+  const m = endCardModel({ cause: 'glider', event: { kind: 'sand', grade: 'clean', place: 'Sand Harbor' } });
+  assert.equal(m.title, 'Landed'); assert.equal(m.log, null); assert.equal(m.kicker, null); assert.equal(m.again, 'Launch');
+  assert.equal(m.line, 'On the sand near Sand Harbor.');
+  assert.equal(gliderEndModel({ kind: 'meadow', grade: 'runout' }).title, 'Landed out');
+  assert.equal(gliderEndModel({ kind: 'meadow', grade: 'hard' }).title, 'Landed');
+  assert.equal(gliderEndModel({ kind: 'water', grade: 'water' }).title, 'Down in the lake');
+  assert.equal(gliderEndModel({ kind: 'trees', grade: 'settle' }).title, 'In the trees');
+  for (const kind of ['sand', 'meadow', 'trees', 'town', 'rock', 'water']) for (const grade of ['clean', 'runout', 'hard', 'settle', 'water']) {
+    const g = gliderEndModel({ kind, grade, place: 'Zephyr Cove' });
+    assert.ok(!/\d/.test(`${g.title} ${g.line} ${g.tip}`), `no number on the card: ${g.title} / ${g.line} / ${g.tip}`);
+  }
+});

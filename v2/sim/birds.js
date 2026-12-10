@@ -12,6 +12,7 @@
 //   B.update(t, cam, beat)   beat (a live page; BACKLOG #24, owner 2026-11-17): the osprey's dive is staged (DIVE below):
 //        { playing, view: { x, z, yaw, hHalf } }; v1's random dives off, a dive under way tracked; without it v1's hunt as is
 //   B.tryDive(beat, dt)      the stage director's ask (v2/stage/acts.js 'ospreyDive'): the gates, then startDive → { ok, why }
+//   B.guide({ x, y, z, side, top }), B.setAir(air | null)   the glider's: the soaring eagle circling in its launch column (Sail never calls them)
 import { Bird, stepSoar, stepHunt, stepFlock, stepRaft, stepPerch, stepLowPass, rng, hashSeed } from '../../src/birds/flight.js';
 import { SPECIES } from '../../src/birds/species.js';
 import { clamp01 } from '../../src/sim/core/math.js';
@@ -414,7 +415,7 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
       if (b === hunter) directedHover();
       switch (b.mode) {
         case 'hunt': stepHunt(b, dt, env, b.state); if (b === hunter) directedAim(); break;
-        case 'soar': stepSoar(b, dt, env, b.state); break;
+        case 'soar': if (b.guided) guideStep(b); stepSoar(b, dt, env, b.state); break;
         case 'perch': stepPerch(b, dt, env, b.state); break;
         case 'raft': stepRaft(b, dt, env, b.state, geese); break;
         case 'lowpass': if (stepLowPass(b, dt, env, lowpass.S) === 'done') { b.mode = 'soar'; b.state = { centre: [b.pos[0] + 60, b.pos[2]], top: 160 }; } break;
@@ -504,8 +505,30 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     stats.ms = (globalThis.performance?.now?.() ?? 0) - t0;
   }
 
+  // the glider's air while it is flown (living/gliderPlayer.js): the guided eagle circles where the launch column stands at its height
+  // and keeps circling (its circle's own clock held), so it marks the lift; v1's flight (src/birds/flight.js stepSoar) flies it
+  let air = null;
+  function guideStep(b) {
+    const c = air?.(b.pos[1]);
+    if (c && Number.isFinite(c.x) && Number.isFinite(c.z)) { b.state.centre[0] = c.x; b.state.centre[1] = c.z; }
+    if (Number.isFinite(c?.top)) b.state.top = c.top;
+    b.state.phase = 'circle'; b.state.left = Infinity;
+  }
   return {
     update, cue, places, birds, stats, log, events, draw, snag, counts, tier: T,
+    // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 or −1), its circle's top at
+    // `top`; it stays there while the glider's air is set (setAir) and goes back to v1's soaring when it is cleared
+    guide({ x, y, z, side = 1, top = y + 60 }) {
+      const R = eagle.sp.flight.circleR;
+      eagle.mode = 'soar'; eagle.homing = false; eagle.fade = 1; eagle.guided = true;
+      eagle.pos = [x + R, y, z]; eagle.yaw = side > 0 ? 0 : Math.PI;
+      eagle.state = { centre: [x, z], top, radius: R, phase: 'circle', dir: side, left: Infinity };
+      return eagle;
+    },
+    // air(y) → { x, z, top? } the column's centre at height y while the glider flies (top: its circle's top now); null: the eagle
+    // soars on as v1's from where it is
+    setAir(fn) { air = fn ?? null; if (!air && eagle.guided) { eagle.guided = false; eagle.state.left = null; } },
+    get guided() { return !!eagle.guided; },
     // the daylight: the sun's height (none in the air at night) and its direction (the shadows)
     setDaylight(elevDeg, dir) { sunElev = elevDeg; if (dir) { sunDir[0] = dir[0]; sunDir[1] = dir[1]; sunDir[2] = dir[2]; } },
     setShelter(s) { shelter = clamp01(s); },

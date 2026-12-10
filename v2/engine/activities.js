@@ -1,6 +1,7 @@
 // v2's activity table: one row per thing the player can be on the lake, built like the mode table (engine/modes.js). Sail is a row
 // with no chunk (the page itself); Tessie, the lake monster, is a row whose player is its own lazy chunk (living/tessiePlay.js): it
 // is fetched only when she is picked (T, the menu's Dive in, the chart's Be Tessie), never by the first paint, Sail or a phone.
+// The glider is a third row built like hers (living/gliderPlay.js), listed only where its policy is on.
 // Everything that lists or tells the activities apart reads this table: the activity switch (engine/activitySwitch.js: T and the
 // number keys while T is held), the Keys page (ui/keyMap.js keyTable), the chart's lenses (lensOf), the per-device list (listed).
 //   id        stable: flags, storage and tests use it
@@ -20,6 +21,8 @@ const ROWS = [
   { id: 'tessie', label: 'Tessie', sub: 'the lake monster', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'sonar', right: 'depth' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
+  { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
+    dials: { left: 'chart', right: null }, chart: 'sail', modes: [], under: 'sail', pipes: ['glider'] },
 ];
 const KEYS = new Set(['id', 'label', 'sub', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
 export const NUMBER_KEYS = Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);

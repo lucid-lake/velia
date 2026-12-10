@@ -27,6 +27,7 @@ export const LAUNCH = Object.freeze({
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
   height: [250, 400], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, edgeS: 5,
+  eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
   lee: { upM: 250, downM: 500, cap: 0.5, fullMs: 6 },
@@ -145,7 +146,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     return {
       ok: true, site: st, thermalId, hourTo,
       at: { p: { x: px, y, z: pz }, heading, speedMs },
-      eagle: { x: cx, y: y + 90, z: cz },
+      eagle: { x: cx, y: y + L.eagleUpM, z: cz },
     };
   }
 

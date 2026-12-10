@@ -1,0 +1,6 @@
+// The glider's own chunk (engine/activities.js, its row's chunk): its player and everything only it needs (the flight, the air, the
+// camera rig, the wing's drawing). Fetched by the activity switch on its first pick (the wheel, the top bar's activity button, T's
+// way back), or with the load where the pipelines are built before the first frame (a capture that asks for ?glider=1); never by a
+// default page, and never on a phone (src/core/features.js playGlider).
+export { createGliderPlayer } from './gliderPlayer.js';
+export { createGliderRender } from '../render/glider.js';
