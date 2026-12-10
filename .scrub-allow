@@ -8,3 +8,4 @@ local-path	tools/oss/scrub.mjs	.	# the scrub names the patterns it blocks
 email	tools/oss/scrub.mjs	.	# the scrub names the patterns it blocks
 money	tools/oss/scrub.mjs	.	# the scrub names the patterns it blocks
 citation	tools/oss/scrub.mjs	.	# the scrub names the patterns it blocks
+secret	v2/sim/glider/cover.json	"cellM":200	# the baked cover shares are base64 bytes (tools/v2-glider-cover-bake.mjs); a run of them can read as a key id

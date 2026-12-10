@@ -1,0 +1,147 @@
+// The glider's Launch: the best sunlit, lake-facing slope near the boat, and the first aloft pose beside its thermal. Pure.
+//   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, wind }) → LaunchResult
+//     from { x, z } the boat; hour the day clock; height(x, z) m above the lake; sunAt(h) → { x, y, z, elevDeg };
+//     cover: createCover(table); towns: [{ x, z, place }] (the region names; 'town' and 'village' are kept clear);
+//     sites: { launches: [{ id, name, slope: [x, z], facingDeg }] } or null; thermals (optional): pins the launch thermal;
+//     wind (optional) { vx, vz }: the surface wind, to aim at the leaning core.
+//   → { ok: true, site: { id, name, slope: { x, z }, facingDeg, source }, thermalId, at: { p, heading, speedMs },
+//       eagle: { x, y, z }, hourTo: null | 17.5 }
+// The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
+// if none passes), each candidate a real slope (10°–38°, 60 m or more up), lake-facing (water within 2 km down the fall
+// line), sunlit, inside the cover table, never within 500 m of town cover or 600 m of a town or village name. Score: the
+// sun on the slope, height, rock, nearness, water nearness, and the start's detailed level. It never fails: with no slope,
+// the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, its core ahead. Before the sun is 3° up the hour glides to 17:30 first.
+// The pose: 250–400 m above the slope (Allen's mean updraft peaks near a quarter of the top), heading along the contour
+// with the low sun behind or beside the camera, starting one outer radius plus 5 s of flight before the core, at trim speed,
+// raised in 50 m steps until 600 m ahead clears the ground by 150 m.
+import { THERMALS, dayCurve } from '../thermals.js';
+import { POLARS, steadyGlide } from './polars.js';
+import { rho } from './flight.js';
+
+export const LAUNCH = Object.freeze({
+  reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
+  minH: 60, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
+  authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
+  height: [250, 400], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, edgeS: 5,
+  lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
+  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3 },
+});
+const DEG = Math.PI / 180, L = LAUNCH;
+
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, wind = null, polar = POLARS.hang }) {
+  let h = hour, hourTo = null;
+  if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
+  const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };
+  const cv = {};
+  const normal = (x, z) => {
+    const gx = (height(x + 40, z) - height(x - 40, z)) / 80, gz = (height(x, z + 40) - height(x, z - 40)) / 80;
+    const l = Math.hypot(gx, 1, gz);
+    return { nx: -gx / l, ny: 1 / l, nz: -gz / l, gx, gz, steep: Math.hypot(gx, gz) };
+  };
+  const ins = (n) => Math.max(0, n.nx * sun.x + n.ny * sun.y + n.nz * sun.z);
+  const nearTown = (x, z) => {
+    for (const t of towns) if ((t.place === 'town' || t.place === 'village') && Math.hypot(t.x - x, t.z - z) < L.townNameM) return true;
+    // every cover cell that reaches within townCoverM of the point
+    const C = cover.cellM, R = L.townCoverM;
+    for (let j = Math.floor((z - R) / C); j <= Math.floor((z + R) / C); j++) for (let i = Math.floor((x - R) / C); i <= Math.floor((x + R) / C); i++) {
+      const nx = Math.max(i * C, Math.min(x, (i + 1) * C)), nz = Math.max(j * C, Math.min(z, (j + 1) * C));
+      if (Math.hypot(nx - x, nz - z) > R) continue;
+      cover.coverOf((i + 0.5) * C, (j + 0.5) * C, cv);
+      if (cv.known && cv.urban > L.townUrban) return true;
+    }
+    return false;
+  };
+  // the distance to water down the fall line, or Infinity past waterM
+  const waterDown = (x, z) => {
+    let px = x, pz = z;
+    for (let d = 0; d <= L.waterM; d += L.waterStep) {
+      if (height(px, pz) < 0) return d;
+      const n = normal(px, pz), g = Math.hypot(n.gx, n.gz) || 1;
+      px -= (n.gx / g) * L.waterStep; pz -= (n.gz / g) * L.waterStep;
+    }
+    return Infinity;
+  };
+  const facingOf = (n) => ((Math.atan2(-n.gx, n.gz) / DEG) + 360) % 360;   // downslope: −∇h, as a compass bearing (0 north)
+
+  function candidate(x, z, R) {
+    const hh = height(x, z);
+    if (hh < L.minH) return null;
+    const n = normal(x, z), ang = Math.atan(n.steep) / DEG;
+    if (ang < L.slopeDeg[0] || ang > L.slopeDeg[1]) return null;
+    cover.coverOf(x, z, cv);
+    if (!cv.known) return null;
+    const rock = cv.rock, i = ins(n);
+    if (!(i > 0)) return null;
+    if (nearTown(x, z)) return null;
+    const wd = waterDown(x, z);
+    if (wd === Infinity) return null;
+    const W = L.w;
+    const score = W.ins * i + (W.h * Math.min(hh, 500)) / 500 + W.rock * rock - (W.dist * Math.hypot(x - from.x, z - from.z)) / R -
+      (W.water * wd) / L.waterM + (cover.inLevel(x, z) ? W.level : 0);
+    return { x, z, h: hh, n, score, ins: i };
+  }
+
+  let site = null;
+  for (const a of sites?.launches ?? []) {
+    const n = normal(a.slope[0], a.slope[1]);
+    if (ins(n) >= L.authoredIns) { site = { id: a.id, name: a.name, slope: { x: a.slope[0], z: a.slope[1] }, facingDeg: a.facingDeg, source: 'authored' }; break; }
+  }
+  for (const R of site ? [] : L.reach) {
+    let best = null;
+    for (let ring = L.ring0; ring <= R; ring += L.ringStep) for (let k = 0; k < L.bearings; k++) {
+      const b = (k * 360 * DEG) / L.bearings, x = from.x + ring * Math.sin(b), z = from.z - ring * Math.cos(b);
+      const c = candidate(x, z, R);
+      if (c && (!best || c.score > best.score)) best = c;
+    }
+    if (best) { site = { id: 'search', name: null, slope: { x: best.x, z: best.z }, facingDeg: facingOf(best.n), source: 'search' }; break; }
+  }
+  if (!site) return lakeLaunch();
+  return place(site);
+
+  function place(st, over = null) {
+    const D = dayCurve(h), zi = Math.max(THERMALS.pin.zi, THERMALS.ziLo + (THERMALS.ziHi - THERMALS.ziLo) * D);
+    const up = over ?? Math.min(L.height[1], Math.max(L.height[0], 0.25 * zi));
+    const thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
+    const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
+    const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));
+    // along the contour, the way that keeps the sun behind or beside
+    const f = st.facingDeg * DEG, az = Math.atan2(sun.x, -sun.z);
+    const opts = [f + Math.PI / 2, f - Math.PI / 2];
+    const away = (hd) => Math.abs(Math.atan2(Math.sin(hd - az), Math.cos(hd - az)));
+    const heading = (away(opts[0]) >= away(opts[1]) ? opts[0] : opts[1] + 2 * Math.PI) % (2 * Math.PI);
+    const fx = Math.sin(heading), fz = -Math.cos(heading);
+    const y0 = Math.max(0, height(st.slope.x, st.slope.z));
+    let y = y0 + up;
+    const U = wind ? Math.hypot(wind.vx, wind.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
+    const zt = Math.max(0, y - sy), q = Math.min(0.99, zt / zi);
+    const r2 = Math.max(10, 0.102 * Math.cbrt(q) * (1 - 0.25 * q) * zi);
+    const cx = sx + (U > 0 ? (wind.vx / U) * lean * zt : 0), cz = sz + (U > 0 ? (wind.vz / U) * lean * zt : 0);
+    const vt = steadyGlide(polar, polar.clTrim, rho(y)).speedMs, d0 = r2 + L.edgeS * vt;
+    const lakeSide = { x: Math.sin(f), z: -Math.cos(f) };   // downslope points to the lake
+    const px = cx - fx * d0 + lakeSide.x * 1.5, pz = cz - fz * d0 + lakeSide.z * 1.5;
+    for (let raise = 0; raise <= L.maxM - up; raise += L.raiseM) {
+      let clear = true;
+      for (let k = 1; k <= L.probes; k++) { const d = (L.aheadM * k) / L.probes; if (y - Math.max(0, height(px + fx * d, pz + fz * d)) < L.clearM) { clear = false; break; } }
+      if (clear || y - y0 >= L.maxM) break;
+      y += L.raiseM;
+    }
+    const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
+    return {
+      ok: true, site: st, thermalId, hourTo,
+      at: { p: { x: px, y, z: pz }, heading, speedMs },
+      eagle: { x: cx, y: y + 90, z: cz },
+    };
+  }
+
+  // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead
+  function lakeLaunch() {
+    let shore = null;
+    for (let d = 100; d <= L.lake.findM && !shore; d += 100) for (let k = 0; k < L.bearings; k++) {
+      const b = (k * 360 * DEG) / L.bearings, x = from.x + d * Math.sin(b), z = from.z - d * Math.cos(b);
+      if (height(x, z) > 0) { shore = { x, z, b }; break; }
+    }
+    const b = shore ? shore.b : 0, sx = shore ? shore.x : from.x, sz = shore ? shore.z : from.z;
+    const st = { id: 'lake', name: null, slope: { x: sx + L.lake.offM * Math.sin(b), z: sz - L.lake.offM * Math.cos(b) }, facingDeg: ((b / DEG) + 180) % 360, source: 'lake' };
+    return place(st, L.lake.up);
+  }
+}
