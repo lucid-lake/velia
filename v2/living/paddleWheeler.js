@@ -1,6 +1,6 @@
 // The paddle-wheeler's plug-in for v2/main.js (src/core/features.js paddleWheeler): the sim (v2/sim/paddleWheeler.js) on her cast row's
 // day (v2/sim/lakeLife.js: cast), her drawing
-// (v2/render/paddleWheeler.js: one pipeline, one draw), the vessels' wake map (render/vesselWake.js, the full tier only: hers, or the
+// (v2/render/paddleWheeler.js: one pipeline, one draw while her level is steady, two while it cross-fades), the vessels' wake map (render/vesselWake.js, the full tier only: hers, or the
 // South Lake runabouts' when one of them is nearer the eye: living/powerBoats.js wakeEmitters) and her nav lights in the night's glow
 // records. In play she runs her traffic row's laps from her home pier on her timetable (the far LOD is a few hundred triangles; the
 // model is built by code, no fetch); a first birth at the start shifts her once within the run she is on so the player meets her
@@ -8,7 +8,7 @@
 //   const PW = createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier, wake, row, cast })
 //   PW.attach({ depthAt, hour, seed, birth, onBump })   once the boat exists;   PW.post(dt, player, hour)   the boat's tick (hour: the day
 //   clock, unwrapped)
-//   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra })   once a frame (extra(eye): the runabouts' wakes);   PW.runWater(pass, c)
+//   PW.fill(eye, sunElevDeg, { heightAt, race, wakeBusy, extra, dt })   once a frame (extra(eye): the runabouts' wakes; dt: the frame's time, s);   PW.runWater(pass, c)
 //   PW.draw(pass, c)   PW.drawContact(pass, c) (after the water)   PW.lights(out, o, opts)   PW.stats()
 import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor, paddleLaps, paddleLapS, paddleDims } from '../sim/paddleWheeler.js';
 import { lifeOf } from '../sim/lakeLife.js';
@@ -35,7 +35,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     },
     post(dt, player = null, hour = null) { if (S) { simT += dt; S.post(dt, player, { hour }); } },
     // wakeBusy: another boat holds the vessels' map this frame (the glass boat near the eye): hers stands down (one map on the page)
-    fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null } = {}) {
+    fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null, dt = 0 } = {}) {
       lastEye = eye; active = !race && self.on;
       if (!S || !active) { R.update(null); if (wakeBusy) VW?.pause(); else VW?.update(null, null); wakeOf = null; return; }
       const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
@@ -49,7 +49,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
           else { VW.update(null, mine, simT); wakeOf = null; }
         }
       }
-      R.update(S, { eye, heightAt, sunElevDeg });
+      R.update(S, { eye, heightAt, sunElevDeg, dt });
     },
     runWater(pass, c) { if (active) VW?.run(pass, c); },
     draw(pass, c) { if (S && active) R.draw(pass, c); },

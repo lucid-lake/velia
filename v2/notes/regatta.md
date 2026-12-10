@@ -28,7 +28,7 @@ Osprey as props; DOM tags (the ends, the ghost, Osprey, the mark) and an edge ta
 | `regatta/review.js` | pure (R3): the race's faults while she sails, `tipFor` (one tip), `medalFor`, `resultCard` (the card's model) |
 | `regatta/fleet.js` | pure (R4): the fleet's minds, `FleetRival` (v1's `Rival` with no rubber band, the right of way, the windward mark, the penalty spin), `giveWay`, `cpa`, `skillFor`, `startLate` |
 | `regatta/moments.js` | pure (R4): the fleet's moments for the coach's card (a crossing, an overlap, a place, the leader, the last leg, a gust, a quiet board's status) |
-| `regatta/lod.js` | pure (R4; by size on the screen): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop or a tablet at L0-L1, 1 at L2-L3), `LOD_BANDS`, `lodState`, `lodDither`, `focalOf`; the lake's sailboats use it too |
+| `regatta/lod.js` | pure (R4; by size on the screen): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop or a tablet at L0-L1, 1 at L2-L3), `LOD_BANDS`, `lodState`, `focalOf` (the fade's screen door: `render/lodCut.js`); the lake's sailboats use it too |
 | `render/raceLines.js` | **pipeline 1, `race-lines`**: screen-space quads on world segments, one instanced draw (`MAX_SEGMENTS` 1,024 × 48 B storage made at load), after the sky, depth-tested without depth write, premultiplied, the glow a falloff across the quad, the dash in metres along it; the exposure divided out (a cream line reads cream at noon and dusk) |
 | `render/raceProps.js` | **pipeline 2, `race-props`**: lit solid meshes made at load (the committee boat, the pin, W, I, the middle sailboat `render/boat/midSloop.js` and the far silhouette), ≤ 48 instances in a 3 kB buffer, 16 sail blocks (80 kB) for the middle boats, one draw per kind present (≤ 7), opaque before the water |
 
@@ -133,8 +133,8 @@ camera, the lines and props).
   cloth's v1 lift and the sun through it, the jib's UV strip, the main's print) and the air (`aerialParts`). It drops the cloth's
   seams and flutter, the lines, wires, winches and fittings, the stanchions, the keel and rudder (under the water), the shadow and
   the mirror. Far is the 11-triangle silhouette, lit and aired the same way. **No cut:** while a boat changes band both models are
-  drawn for `fadeS` 0.5 s with a screen door between them (`lodDither`: the leaving model keeps the pixels whose noise is ≥ k, the
-  arriving one those under k; the near boat's records carry it in their normal matrix's spare `n[3].x`, `MODEL lodCut`; the props in
+  drawn for `fadeS` 0.5 s with a screen door between them (`render/lodCut.js`: `lodDither`, `LOD_CUT_WGSL`; the leaving model keeps the pixels whose noise is ≥ k, the
+  arriving one those under k; the near boat's records carry it in their normal matrix's spare `n[3].x`, `MODEL rivalCut`; the props in
   the instance), so every pixel belongs to exactly one model and none pops; a fade asked to go back reverses where it is. The first
   frame, a restart, a camera cut (the eye 40 m in a frame, or the focal length × 1.25) or a boat that jumped 40 m is banded afresh.
   No new pipeline, all buffers made at load, nothing allocated a frame; off a race `setRivals(0)` draws nothing. The lake's cruising

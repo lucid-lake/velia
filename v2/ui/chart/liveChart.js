@@ -1234,7 +1234,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     uxApi.setInset(ins.left);
     const drawnView = () => { const a = follow.drawn ?? view; return W > 0 ? { cx: a.cx, cz: a.cz, mpp: a.mpp, w: W, h: H } : null; };   // the streaks paint in the drawn layer's view: they slide with it
     windOv = createWindStreaks({ el, after: cv, view: drawnView, water: waterAt, ink: CREAM, mask: () => windMask, tone: (x, z) => { const L = lumAtWorld(x, z); return L != null && inkFor(L).ink === NAVY; },
-      windAt: (x, z) => { const f = src('windAt', null); return f ? f(x, z) : null; }, ready: () => !!src('windAt', null),
+      windAt: (...a) => { const f = src('windAt', null); return f ? f(...a) : null; }, ready: () => !!src('windAt', null),
       tier: () => feature('chartStreaks').tier, on: () => !!uxApi?.sailor?.wind, open: () => shown && size !== 'play', reduced: () => !!reduced(),
       time: () => display.now(), raf: (f) => display.raf(f), caf: (h) => display.caf(h) });
     if (ux.wake) { let ver = -1; uxTimer = setInterval(() => { if (shown && ux.wake.version !== ver) { ver = ux.wake.version; dirty = true; } }, 1000); }
