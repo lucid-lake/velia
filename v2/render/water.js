@@ -1146,7 +1146,7 @@ export function coarseGridIndices(side) {
 }
 
 // --- the GPU side ---
-export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT, heroLace = true }) {   // heroLace: the lace by the player's hull (src/core/features.js heroLace)
+export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT, lace = true }) {   // lace: the lace by the player's hull (src/core/features.js heroLace)
     // sea: the sea state (v2/sim/spectrum.js SEA_STATES)   // crest, jelly: off for an A/B (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
   const seaSt = seaState(seaName), seaId = seaSt.id;   // the sea state's row: its tables (seaId) and its place weights (the real sea: the fetch law's at every point)
   const count = C * NN, ST = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
@@ -1225,8 +1225,8 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   let foamWind = { speedMs: 0, travelRad: 0 };
 
   const mEv = reg.shader('water-evolve', EVOLVE_WGSL(frameStruct)), mFft = reg.shader('water-fft', FFT_WGSL), mAs = reg.shader('water-assemble', ASSEMBLE_WGSL(frameStruct, dt.toFixed(8), m1 ? SURF.foamRec : SEA.foamRecovery));
-  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, heroLace));
-  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt, heroLace));   // perf(v2) phone: the lite water (built at load with the rest)
+  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, lace));
+  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt, lace));   // perf(v2) phone: the lite water (built at load with the rest)
   const pl = (...layouts) => device.createPipelineLayout({ bindGroupLayouts: layouts });
   reg.add('water-evolve', { layout: pl(frameBGL, bglEvolve), compute: { module: mEv, entryPoint: 'main' } });
   reg.add('water-fft', { layout: pl(bglFft, bglStage), compute: { module: mFft, entryPoint: 'main' } });
@@ -1248,7 +1248,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   // phase 2a: the surface from below, the same vertex stage, the water's own text with fsUnder appended (a module of its own)
   if (under) {
     const prevU = reg.group?.('under');
-    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, heroLace) + WATER_UNDER_WGSL());
+    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, lace) + WATER_UNDER_WGSL());
     reg.add('water-under', { layout: drawLayout, vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [{ ...hdrTarget, blend }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
