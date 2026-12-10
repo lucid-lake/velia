@@ -18,7 +18,7 @@ const cam = (x, z) => ({ pos: [x, 3, z + 20], target: [x, 1, z], fov: 55 });
 function mk(tag = 'div') {
   const listeners = {}, kids = {};
   return {
-    tagName: tag.toUpperCase(), dataset: {}, style: {}, listeners, hidden: false, children: [],
+    tagName: tag.toUpperCase(), dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, listeners, hidden: false, children: [],
     addEventListener(t, f) { (listeners[t] ??= []).push(f); }, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, toggleAttribute() {}, hasAttribute() { return false; },
     appendChild(c) { return c; }, prepend() {}, append() {}, after() {}, before() {}, replaceChildren() {}, insertBefore(c) { return c; }, remove() {}, matches() { return false; }, setPointerCapture() {},
     getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; },

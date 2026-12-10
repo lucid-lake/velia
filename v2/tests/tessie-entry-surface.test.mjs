@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTessiePlayer } from '../living/tessiePlayer.js';
 import { createTessie } from '../sim/tessie.js';
+import { placeHeld, PLACE } from '../ui/tessieCam.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { steadyWind } from '../../src/sim/boat.js';
 
@@ -77,4 +78,12 @@ test('a sighting\'s own ambush (her chase) still rises from 4.5 m down', () => {
   sim.ambush(0, 0, 0, 1);
   sim.step(1 / 30, { playing: true, boat: { x: 300, z: 0, heading: 0, speed: 0 } });
   assert.ok(sim.state.spine[1] < -4, `her nose deep at the start (${sim.state.spine[1].toFixed(2)} m)`);
+});
+
+test('the placed entry\'s hold: the boat\'s view held while her spine is far from the spot and the wait runs, let go when either ends', () => {
+  const spot = { x: 100, z: 0, until: 1 + PLACE.waitS };
+  assert.equal(placeHeld(spot, [0, 0, 0], 1), true, 'her spine 100 m off, the wait just begun');
+  assert.equal(placeHeld(spot, [100 - PLACE.nearM + 1, 0, 0], 1), false, 'her spine just inside the near distance');
+  assert.equal(placeHeld(spot, [100 - PLACE.nearM - 1, 0, 0], 1), true, 'her spine just outside it');
+  assert.equal(placeHeld(spot, [0, 0, 0], 1 + PLACE.waitS), false, 'the wait over: let go wherever she is');
 });

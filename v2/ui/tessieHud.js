@@ -96,10 +96,6 @@ export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots 
     skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp) };   // both dials are up in their top corners
 }
 
-// the water too dark to see her in from under it (living/tessiePlayer.js: the outline aid): the sun this far below the horizon (night, the moon's light included), or a storm
-// this dark; then the outline aid stays on while the eye is under with her (by day she is in plain view there and it goes)
-const DARK_WATER = Object.freeze({ sunDeg: -4, stormDark: 0.5 });
-export const darkWater = ({ sunDeg = 90, stormDark = 0 } = {}, K = DARK_WATER) => sunDeg < K.sunDeg || stormDark > K.stormDark;
 // a slot's left edge and width in the row (pure; i from 0): the passives after the wider gap, each its own size (a tablet's smaller)
 export function slotBox(skills, i) {
   const sp = skills.split, passive = sp != null && i >= sp, n0 = passive ? sp : i;

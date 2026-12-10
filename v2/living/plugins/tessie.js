@@ -110,7 +110,7 @@ export const TESSIE = {
         anchored: () => plugins.get('anchored') ?? null, chatter: () => c.flags?.chatter !== false,   // the RPG, phase 6: the boats at anchor as targets; the lookout's lines under ?chatter
         birthplaces: { moveTo: (id) => c.birthplaces?.moveTo(id) ?? Promise.resolve({ ok: false, why: 'unknown' }) },
         veil: (op, secs) => c.sea?.hooks?.veil?.(op, secs), canvas, mode: () => c.modeNow(), race: () => !!c.regatta?.on, knocked: () => !!c.kdGame && c.kdGame.state !== 'sailing',
-        reduced: () => reducedNow(), light: () => ({ sunDeg: c.sunNow.elevDeg, stormDark: c.storm?.weather?.on > 0.5 ? (c.storm.weather.dark ?? 0) : 0 }),   // the outline aid under the water at night or in a storm
+        reduced: () => reducedNow(), light: () => ({ sunDeg: c.sunNow.elevDeg, stormDark: c.storm?.weather?.dark ?? 0 }),   // the outline aid under the water at night or in a storm
         services: () => c.m4.ui?.services ?? null, touch: () => c.feature('tessieTouch').on, headless: !!c.P.headless, rpg: c.flags?.tessierpg === true, cheat: c.flags?.tessiecheat === true, slowBreach: () => c.flags?.slowbreach !== false,   // the Tessie RPG (phase 1); phase 5: the Breach's slow clock (?slowbreach=0 off)
         waterAt: (x, z) => { const v = water.heightAt(x, z, { coarse: true }); return Number.isFinite(v) ? v : 0; }, floorAt: (x, z) => terrain.field.height(x, z), underOn: c.under,   // phase 2a: the eye under the water
         focal: () => 0.5 * (canvas.clientHeight || canvas.height) / Math.tan(0.5 * c.fovDeg * DEG),

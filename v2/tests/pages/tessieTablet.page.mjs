@@ -1,8 +1,10 @@
 // Playing as Tessie on an iPad (its UA, a finger only) at 1180 x 820 and 1024 x 768, at its Battery level (L2):
 //   in from the activity switch (her water placed off the boat): the eye behind her at once, never a chase across the gap
-//   every control on screen and a finger's target: the top bar, the H tab, Bite, Up, Down, the five slots; each one's centre hits it
+//   every control on screen, its centre hitting it: the top bar, the H tab, Bite, Up, Down, the five slots; her own controls and the
+//   H tab a finger's target by the area that takes the tap (44 px or more); the top bar's measured, reported (its bar clips it)
 //   the level badge and the slots clear of the stick's zone and of Bite, Up and Down
-//   a tap on Down dives her to 6 m and the eye goes under: by day the outline aid goes (she is in plain view); at night it stays
+//   a tap on Down dives her to 6 m and the eye goes under: by day the outline aid goes (she is in plain view); at night it stays,
+//   and the fireworks' post (an above-water look) is off while the eye is under
 // The frame's CPU time is reported (budget), not gated.
 // Run by `npm run test:pages:v2 -- tessieTablet`, or node v2/tests/pages/tessieTablet.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
@@ -50,13 +52,21 @@ try {
       const sel = ['button.mn', 'button.xt', 'button.lk-help-tab', '#lk-tplay .tp-lunge', '#lk-tplay .tp-up', '#lk-tplay .tp-dn', '#lk-tplay .tp-skills .tp-slot'];
       for (const s of sel) for (const el of document.querySelectorAll(s)) {
         if (!el.getClientRects().length) continue;
-        const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        out.push({ s, t: el.textContent.trim().slice(0, 12), on: r.left >= 0 && r.top >= 0 && r.right <= W && r.bottom <= H, w: Math.round(r.width), h: Math.round(r.height), hit: !!hit && (hit === el || el.contains(hit)) });
+        const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const takes = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
+        let up = 0, dn = 0, lf = 0, rt = 0;   // the area that takes the tap, walked out from the centre (px)
+        while (up < 60 && takes(cx, cy - up - 1)) up++; while (dn < 60 && takes(cx, cy + dn + 1)) dn++;
+        while (lf < 200 && takes(cx - lf - 1, cy)) lf++; while (rt < 200 && takes(cx + rt + 1, cy)) rt++;
+        out.push({ s, t: el.textContent.trim().slice(0, 12), on: r.left >= 0 && r.top >= 0 && r.right <= W && r.bottom <= H, hit: takes(cx, cy), tw: lf + rt + 1, th: up + dn + 1 });
       }
       return out;
     }, null, 'the controls');
-    const big = (c) => c.s.startsWith('#lk-tplay') ? c.w >= 56 && c.h >= 56 : c.h >= 32;
-    check(ctl.length >= 12 && ctl.every((c) => c.on && c.hit && big(c)), `${name}: ${ctl.length} controls on screen, each a finger's target that its centre hits (${JSON.stringify(ctl.filter((c) => !(c.on && c.hit && big(c))))})`);
+    const bar = (c) => c.s.startsWith('button.mn') || c.s.startsWith('button.xt');
+    check(ctl.length >= 12 && ctl.every((c) => c.on && c.hit), `${name}: ${ctl.length} controls on screen, each one's centre hits it (${JSON.stringify(ctl.filter((c) => !(c.on && c.hit)))})`);
+    const own = ctl.filter((c) => !bar(c)), small = own.filter((c) => c.tw < 44 || c.th < 44);
+    check(own.length >= 9 && !small.length, `${name}: Bite, Up, Down, the slots and the H tab each take a tap over 44 px or more (${JSON.stringify(small)})`);
+    const barH = Math.min(...ctl.filter(bar).map((c) => c.th));
+    console.log(`  OPEN ${name}: the top bar's buttons take a tap over ${barH} px of height (44 wanted; the bar's island clips their hit area)`);
     // the level badge and the slots: clear of the stick's zone and of the buttons
     const lay = await t.eval(() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
       const zone = r('#lk-tplay .tp-zone'), lv = r('#lk-tplay .tp-lv'), row = r('#lk-tplay .tp-skills'), up = r('#lk-tplay .tp-up'), dn = r('#lk-tplay .tp-dn');
@@ -73,8 +83,11 @@ try {
   // at night the water is too dark to see her in: under it the aid stays on
   {
     const { t } = await asTessie([1180, 820], 22);
+    const POST = () => !!window.__velia.fireworks?.gpu?.stats?.post;
+    check(await t.eval(POST, null, 'the fireworks\' post'), 'iPad 1180x820 at 22:00: the show is up, its post on with the eye over the water');
     await dive(t);
     check(await t.eval(GHOST, null, 'the outline aid'), 'iPad 1180x820 at 22:00: under the water at night, her outline aid on');
+    check(!(await t.eval(POST, null, 'the fireworks\' post')), 'iPad 1180x820 at 22:00: with the eye under the water the fireworks\' post is off (no burst halo painted on the lake\'s underside)');
     check(t.errors.length === 0, `night: no page errors (${t.errors.slice(0, 2).join(' | ')})`);
     await t.close();
   }

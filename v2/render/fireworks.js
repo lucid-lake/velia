@@ -26,6 +26,7 @@ import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { WARP_WGSL } from './bed.js';
 import { STAR_FLOATS, PUFF_FLOATS, LOOK, STEP, LOOKAHEAD, FLASH_SLOTS, SMOKE_PILE, SHOW_LENGTH, bargeProps, patrolInto, BOX_FLOATS, boxRecord } from '../sim/fireworks.js';
 import { buildPropMeshes, LOD_M, VF as MESH_VF } from './bargeMesh.js';
+import { UNDER_STATE } from './underState.js';
 
 // v1's FLASH_LOOK sky glow (src/fireworks/light.js skyFlash)
 export const GLOW_LOOK = Object.freeze({ skyCore: 0.03, skyWide: 0.01, coreRad2: 0.02, wideRad2: 0.3, airCap: 0.2, slots: 4 });   // slots: v2 reads the bank's brightest 4 (v1 all 8). 2026-11-18 (the finale stays coloured): skyWide 0.01, airCap 0.2 (were 0.03, 0.4: the wide glow of every burst summed to a grey sky)
@@ -60,6 +61,9 @@ export const RIB_STEP = 1;
 export const ribPoints = (H8, step = RIB_STEP) => Math.floor(H8 / step) + 1;
 // the post's weight at show time t: 0 until a minute before the show, up over POST.ramp s, down over POST.ramp s to a minute after
 export const showRamp = (t) => Math.min(1, Math.max(0, (t + 60) / POST.ramp), Math.max(0, (SHOW_LENGTH + 60 - t) / POST.ramp));
+// the post runs only with the eye over the water: its stars, bloom and wash are an above-water look (with the eye under, the frame
+// behind it is the water's own: the bursts' halo would paint the lake's underside above the horizon)
+export const postWanted = ({ post, night, ramp, under }) => post && night > 0 && ramp > 0 && !under;
 
 const U_WGSL = `
 struct FWU { wind: vec4f, look: vec4f, misc: vec4f, lamp: vec4f, refl: vec4f, bankPos: array<vec4f, ${FLASH_SLOTS}>, bankCol: array<vec4f, ${FLASH_SLOTS}> }
@@ -923,7 +927,7 @@ export function createFireworksRender({ device, reg, frameBGL, frameStruct, sky,
       uData.set([o.lamps.work, o.lamps.nav, o.lamps.blue, o.simT], 12);
       // the post: from a minute before the show to a minute after it, at night (the land's night look eased over POST.ramp s)
       const ramp = o.showT == null ? 0 : showRamp(o.showT);   // the page's show clock (null outside the show: the state's own t stays at its last value)
-      postOn = self.parts.has('post') && o.night > 0 && ramp > 0;
+      postOn = postWanted({ post: self.parts.has('post'), night: o.night, ramp, under: UNDER_STATE.on });
       uData.set([o.showDist ?? 750, S.t, ramp, 0], 16);   // refl.z: the post's ramp
       uData.set(S.flash.pos, 20); uData.set(S.flash.col, 20 + FLASH_SLOTS * 4);
       device.queue.writeBuffer(uBuf, 0, uData);
