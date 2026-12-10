@@ -246,8 +246,12 @@ test('the whole lake samples only the nodes near water: a fifth of the 640, and 
   const all = createWindGrid({ windAt: field, water: null }); all.fill(LAKE_VIEW);
   const wet = g.waterFrac() * 640;
   assert.ok(calls >= wet && calls <= 0.3 * 640, `${calls} samples of 640 (${Math.round(wet)} nodes on the water)`);
-  assert.equal(g.sampled, calls); assert.equal(g.filled, 640, 'every node is looked at');
+  assert.equal(g.stats().perRefresh, calls); assert.equal(g.filled, 640, 'every node is looked at');
   assert.ok(at.every(([x, z]) => nodeNeeded(x, z)), 'no sample on land a node away from the water');
+  assert.ok(at.slice(0, Math.round(wet)).every(([x, z]) => inLake(x, z)), 'the nodes on the water first: the first streaks\' dozen is theirs');
+  let t = 0; const early = createWindGrid({ windAt: (x, z) => { t += 8; return field(x, z); }, water: inLake, now: () => t });
+  early.refresh(LAKE_VIEW); while (!early.usable) early.step(STREAK.sliceMs);
+  assert.ok(Math.abs(early.waterFrac() - g.waterFrac()) < 0.1, `the water's share while it fills (${early.waterFrac().toFixed(2)}) is the view's (${g.waterFrac().toFixed(2)}): the streaks' count`);
   // every water point a kilometre in from the shore reads exactly the full grid's wind (its four nodes all sampled)
   const a = [0, 0, 0], b = [0, 0, 0]; let n = 0;
   for (let k = 0; k < 4000; k++) {
@@ -264,6 +268,21 @@ test('the whole lake samples only the nodes near water: a fifth of the 640, and 
   assert.equal(calls, 640); assert.equal(near.stats().probes, 0);
 });
 
+test('over the whole lake a pond 400 m across, wherever it lies on land, is found: every point of it reads the full grid\'s wind', () => {
+  const field = (x, z) => ({ vx: 3 + Math.sin(x / 1700) * 2, vz: Math.cos(z / 2300) * 2, speed: 1 });
+  const ponds = Array.from({ length: 24 }, (_, k) => [5000 + (k % 2 ? 1 : -1) * (11500 + ((k * 397) % 5000)), -15000 + ((k * 2711) % 30000) - 15000]);
+  const inPond = (x, z) => ponds.some(([px, pz]) => (x - px) ** 2 + (z - pz) ** 2 < 200 ** 2);
+  const g = createWindGrid({ windAt: field, water: (x, z) => inLake(x, z) || inPond(x, z) }); g.fill(LAKE_VIEW);
+  const all = createWindGrid({ windAt: field, water: null }); all.fill(LAKE_VIEW);
+  const a = [0, 0, 0], b = [0, 0, 0]; let n = 0;
+  for (const [px, pz] of ponds) for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) {
+    const x = px + i * 21, z = pz + j * 21; if (!inPond(x, z) || inLake(x, z)) continue;
+    g.read(x, z, a); all.read(x, z, b); n++;
+    assert.deepEqual(a, b, `the pond at ${px | 0}, ${pz | 0}: the wind at ${x | 0}, ${z | 0}`);
+  }
+  assert.ok(n > 24 * 200, `${n} pond points read`);
+});
+
 test('a cold sample gives way between terrain tiles: the same node goes on next slice, the slices stay short and the fill ends', () => {
   // a node's first sample costs 5 tiles of 4 ms; it gives way when its slice's time is up, as WindField.sampleWithin does
   let t = 0, worst = 0; const built = new Map();
@@ -274,10 +293,14 @@ test('a cold sample gives way between terrain tiles: the same node goes on next 
   };
   const g = createWindGrid({ windAt, water: null, now: () => t });
   g.refresh(V);
-  let slices = 0;
-  while (g.refreshing) { const t0 = t; g.step(STREAK.sliceMs); worst = Math.max(worst, t - t0); slices++; }
-  assert.ok(g.ready && g.sampled === 640, 'every node sampled once whole');
-  assert.ok(worst <= STREAK.buildMs + 4, `the longest slice ${worst} ms: its build time and one tile`);
+  let slices = 0, first = 0;
+  while (g.refreshing) {
+    const t0 = t, early = !g.usable; g.step(STREAK.sliceMs); slices++;
+    if (early) first = Math.max(first, t - t0); else worst = Math.max(worst, t - t0);
+  }
+  assert.ok(g.ready && g.stats().perRefresh === 640, 'every node sampled once whole');
+  assert.ok(first > STREAK.buildMs + 4 && first <= STREAK.firstMs + 4, `the first dozen nodes' longest slice ${first} ms: firstMs and one tile`);
+  assert.ok(worst <= STREAK.buildMs + 4, `the longest slice after ${worst} ms: its build time and one tile`);
   assert.ok(slices >= 640 * 5 * 4 / (STREAK.buildMs + 4), `${slices} slices for 640 × 20 ms of tiles`);
   for (const n of built.values()) assert.equal(n, 5, 'no tile built twice');
 });
@@ -316,12 +339,75 @@ test('the home card: the whole lake\'s fill and its looks sample only near the w
   o.sync(); frames(600);
   const s = o.stats();
   assert.ok(o.grid.ready && s.grid.samples <= 0.3 * 640, `one fill: ${s.grid.samples} samples`);
-  gust = 1.5; frames(120);   // a gust: the looks see it and the field fills again
+  gust = 1.5; frames(300);   // a gust: the looks see it and the field fills again, a slice a loop frame
   assert.ok(o.stats().grid.samples >= 2 * s.grid.samples - 3, 'the wind changed over the water: sampled again');
   assert.equal(o.stats().grid.probes, s.grid.probes, `the same view: its ${s.grid.probes} water probes are not taken again`);
   assert.ok(at.every(([x, z]) => nodeNeeded(x, z)), `${at.length} wind reads, none on land a node away from the water`);
   assert.ok(o.stats().drawn > 20, 'the streaks run');
   o.destroy();
+});
+
+// a loop on a fake page: windAt(x, z, over) is the test's; the frames run by hand at 60 Hz
+function loopRig({ view, water = null, windAt }) {
+  const S = { t: 0 }, q = []; const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...view }), water, windAt: (x, z, over) => windAt(x, z, over, S),
+    on: () => true, open: () => true, reduced: () => false, now: () => S.t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  const frames = (n) => { for (let i = 0; i < n && q.length; i++) { S.t += 17; q.shift()(); } };
+  o.sync();
+  return { o, S, frames };
+}
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;
+
+test('a gust at one mark fills a close view again; over the whole lake (nodes 2 km apart, the gusts smaller) the marks\' mean must change', () => {
+  for (const [name, view, water, refills] of [['close view', V, null, true], ['whole lake', LAKE_VIEW, inLake, false]]) {
+    let at = null, gust = 0;
+    const r = loopRig({ view, water, windAt: (x, z) => { const g = at && near([x, z], at) ? gust : 0; return { vx: 4 + g, vz: 1, speed: Math.hypot(4 + g, 1) }; } });
+    r.frames(900);
+    const n0 = r.o.stats().grid.samples; assert.ok(r.o.grid.ready, `${name}: whole`);
+    at = r.o.grid.marks()[0]; gust = 1.5; r.frames(300);
+    assert.equal(r.o.stats().grid.samples > n0, refills, `${name}: a 1.5 m/s gust at one mark ${refills ? 'fills it again' : 'is a third of the mean: no fill'}`);
+    r.o.destroy();
+    // the wind over the whole view rises 1.5 m/s: both fill again
+    const r2 = loopRig({ view, water, windAt: (x, z, over, S) => ({ vx: 4 + (S.rise ? 1.5 : 0), vz: 1, speed: 4 }) });
+    r2.frames(900); const m0 = r2.o.stats().grid.samples; r2.S.rise = true; r2.frames(300);
+    assert.ok(r2.o.stats().grid.samples > m0, `${name}: the view's wind rose: filled again`);
+    r2.o.destroy();
+  }
+});
+
+test('a look that needs new tiles (the wind turned into a new 5° bin) builds them buildMs a frame, then decides', () => {
+  // after the fill each mark's next read needs 5 tiles of 4 ms; a read gives way when its look's time is up, as sampleWithin does
+  let cold = null; const built = new Map();
+  const r = loopRig({ view: V, windAt: (x, z, over, S) => {
+    if (cold) { const k = `${x}|${z}`; let n = built.get(k) ?? 0, first = true; while (n < 5) { if (over && !first && over()) { built.set(k, n); return undefined; } n++; S.t += 4; first = false; } built.set(k, n); }
+    return { vx: 4, vz: 1, speed: 4.1 };
+  } });
+  r.frames(600); assert.ok(r.o.grid.ready);
+  const s0 = r.o.stats(); cold = true;
+  let worst = 0; for (let i = 0; i < 240; i++) { const t0 = r.S.t; r.frames(1); worst = Math.max(worst, r.S.t - t0 - 17); }
+  const s1 = r.o.stats();
+  assert.equal(built.size, 3, 'the three marks were read'); for (const n of built.values()) assert.equal(n, 5, 'each built whole, no tile twice');
+  assert.ok(worst <= STREAK.buildMs + 4, `the longest frame's look ${worst} ms: buildMs and one tile, not 3 × 20 ms at once`);
+  assert.ok(s1.sleeps > s0.sleeps && s1.grid.samples === s0.grid.samples, 'the wind had not changed: it sleeps, no fill');
+});
+
+test('the first fill takes a slice on every frame; a later fill a slice a loop frame (20 to 30 Hz), as the streaks run', () => {
+  const r = loopRig({ view: V, windAt: (x, z, over, S) => { S.t += 0.2; return { vx: 4 + (S.rise ? 1.5 : 0), vz: 1, speed: 4 }; } });
+  r.frames(20);
+  const a = r.o.stats(); assert.ok(a.grid.slices >= 19 && a.grid.slices > a.frames + 5, `first fill: ${a.grid.slices} slices in 20 frames (${a.frames} loop frames)`);
+  r.frames(600); assert.ok(r.o.grid.ready);
+  r.S.rise = true; r.frames(40); assert.ok(r.o.grid.refreshing, 'the wind rose: a refill in flight');
+  const c0 = r.o.stats(); r.frames(60); const c = r.o.stats(), slices = c.grid.slices - c0.grid.slices, loops = c.frames - c0.frames;
+  assert.ok(slices > 0 && slices <= loops && loops <= 31, `a refill: ${slices} slices in 60 frames, ${loops} loop frames`);
+});
+
+test('no wind to read (windAt null everywhere): the field is usable on a dozen nodes, as with wind', () => {
+  let t = 0;
+  const g = createWindGrid({ windAt: () => { t += 8; return null; }, water: null, now: () => t });
+  g.refresh(V); let steps = 0; while (!g.usable) { g.step(STREAK.sliceMs); steps++; }
+  assert.ok(g.filled >= GRID_USABLE && g.filled < 640 && !g.ready, `usable on ${g.filled} nodes after ${steps} slices, before it is whole`);
+  const o = [9, 9, 9]; g.read(V.cx, V.cz, o); assert.deepEqual(o, [0, 0, 0], 'it reads calm');
 });
 
 test('the streaks keep clear of the drawn names, soundings and arrows (their boxes are cleared)', () => {

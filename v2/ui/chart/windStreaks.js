@@ -21,10 +21,13 @@ export const STREAK = Object.freeze({
   hz: Object.freeze([20, 30]), stepPx: 1,   // the loop's rate: a frame for each stepPx a streak drifts at the view's mean wind, within 20 to 30 Hz
   areaPx: 3000,                       // one streak for this many px² of free water
   nx: 32, nz: 20,                     // the wind grid's samples over the view (640)
-  probeDiv: 4, probeM: 500,           // nodes further apart than probeM (m) are sampled only near water, found by probes probeDiv to a node spacing
+  probeDiv: 8, probeM: 500,           // nodes further apart than probeM (m) are sampled only near water, found by probes probeDiv to a node
+                                      // spacing (280 m over the whole lake: a pond 400 m across holds one)
   sliceMs: 0.5, refreshS: 0.5,        // the grid is sampled in slices of at most sliceMs (a frame's share), looked at every refreshS (2 Hz)
-  buildMs: 3,                         // a cold sample builds terrain tiles until its slice has run this long, then gives way to the next frame
-  movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s)
+  buildMs: 3, firstMs: 12,            // a cold sample builds terrain tiles until its slice has run buildMs (firstMs until the first field has a
+                                      // dozen nodes: the first streaks), then gives way to the next frame
+  movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s):
+                                      // at one of three nodes, or where nodes are probeM apart (a gust is smaller) at their mean
   leaveFrac: 0.5,                     // a fill in flight is dropped when the view has zoomed, or moved this share of its shorter side
   lifeS: Object.freeze([2, 4]), fadeS: 0.4,
   kn: Object.freeze([6, 30]),         // the knots the look runs over: below the first it is faint and slow, above the last it is full
@@ -67,15 +70,18 @@ export function streakLook(speed) {
 // each one builds terrain tiles of its own) a node is sampled only where water lies within one node of it (its support: the cells it is
 // a corner of, and the edge strip it holds alone); the land between gives no sample. Water is probed on a lattice probeDiv times finer
 // than the nodes, each probe once a view. The whole lake on a desktop is about four fifths land: about 170 of its 640 nodes take a
-// sample, and no land node builds tiles of its own. Closer nodes share their tiles, and all are sampled: cheaper than the probes.
+// sample, and no land node builds tiles of its own; the nodes on water come first (the first streaks' dozen), then the shore's. Closer
+// nodes share their tiles, and all are sampled: cheaper than the probes.
 const N = STREAK.nx * STREAK.nz, SPREAD = 37;   // 37 is coprime with 640: the nodes come in an order that covers the view evenly
 const S = STREAK.probeDiv, PX = STREAK.nx * S + 1, PZ = STREAK.nz * S + 1;   // the water probes: a lattice over the view, edge to edge
 export const GRID_USABLE = 12;
 export function createWindGrid({ windAt, water, tone = null, now = () => performance.now() }) {
-  const mk = () => ({ x0: 0, z0: 0, dx: 1, dz: 1, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N), pale: new Uint8Array(N), have: new Uint8Array(N), n: 0, k: 0, wetN: 0, sx: 0, sz: 0, done: false });
-  let cur = mk(), pend = null, next = N, complete = false, samples = 0, probesN = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
+  // a field: its view, the nodes' wind, water and ink, which nodes were sampled (have: k of them; n looked at), the sums, whether whole
+  const mk = () => ({ x0: 0, z0: 0, dx: 1, dz: 1, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N), pale: new Uint8Array(N),
+    have: new Uint8Array(N), n: 0, k: 0, wetN: 0, sx: 0, sz: 0, sparse: false, done: false });
+  let cur = mk(), pend = null, next = N, stop = N, complete = false, samples = 0, probesN = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
   const probe = new Uint8Array(PX * PZ);   // 0 not probed yet, 1 land, 2 water: for the view of the field in flight
-  let probed = '', sparse = false;   // the view the probes are for; whether its nodes are far enough apart to be picked
+  let probed = '';   // the view the probes are for
   const stats = { samples: 0, probes: 0, perRefresh: 0, slices: 0, maxSliceMs: 0, ms: 0 };
   const wetAt = (P, px, pz) => {
     const q = pz * PX + px;
@@ -98,33 +104,38 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
       pend.x0 = view.cx - hw; pend.z0 = view.cz - hh; pend.dx = (2 * hw) / STREAK.nx; pend.dz = (2 * hh) / STREAK.nz;
       const key = `${pend.x0}|${pend.z0}|${pend.dx}|${pend.dz}`;   // a refresh for a change of wind keeps the view and its probes
       if (key !== probed) { probed = key; probe.fill(0); }
-      sparse = !!water && Math.min(pend.dx, pend.dz) > STREAK.probeM; next = 0; nowSamples = 0; lastRefreshMs = 0;
+      pend.sparse = !!water && Math.min(pend.dx, pend.dz) > STREAK.probeM; stop = pend.sparse ? 2 * N : N; next = 0; nowSamples = 0; lastRefreshMs = 0;
     },
-    get refreshing() { return next < N; },
-    // sample for at most budgetMs; a cold sample builds terrain tiles for up to buildMs, then gives way between two (one tile, with the
-    // finer ones it reads, may run over); the second field swaps in when the last node is done
-    step(budgetMs = STREAK.sliceMs, buildMs = Math.max(budgetMs, STREAK.buildMs)) {
-      if (next >= N || !pend) return false;
-      const t0 = now(), P = pend, over = () => now() - t0 >= buildMs;
+    get refreshing() { return next < stop; },
+    // sample for at most budgetMs; a cold sample builds terrain tiles for up to buildMs (firstMs while the first field has under a dozen
+    // nodes), then gives way between two (one tile, with the finer ones it reads, may run over); the second field swaps in when the last
+    // node is done
+    step(budgetMs = STREAK.sliceMs, buildMs = null) {
+      if (next >= stop || !pend) return false;
+      const t0 = now(), P = pend, sparse = P.sparse;
+      const B = Math.max(budgetMs, buildMs ?? (!complete && P.k < GRID_USABLE ? STREAK.firstMs : STREAK.buildMs)), over = () => now() - t0 >= B;
       do {
         const i = (next * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
         const ok = !water || (sparse ? wetAt(P, ix * S + (S >> 1), iz * S + (S >> 1)) : water(x, z));
-        const w = windAt && (ok || !sparse || needed(P, ix, iz)) ? windAt(x, z, over) : null;
+        // a sparse view goes over the nodes twice: the first pass looks at each and samples those on water, the second the shore's
+        const first = next < N;
+        if (!first && ok) { next++; continue; }
+        const need = !sparse || (first ? ok : needed(P, ix, iz)), w = need && windAt ? windAt(x, z, over) : null;   // null: no wind there (calm)
         if (w === undefined) break;   // the sample gave way between two terrain tiles: the same node goes on next slice
         next++;
-        P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.n++; P.wetN += ok ? 1 : 0;
-        if (w) { P.vx[i] = w.vx; P.vz[i] = w.vz; P.have[i] = 1; P.k++; P.sx += w.vx; P.sz += w.vz; nowSamples++; samples++; }
-      } while (next < N && now() - t0 < budgetMs);
+        if (first) { P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.n++; P.wetN += ok ? 1 : 0; }
+        if (need) { P.vx[i] = w?.vx ?? 0; P.vz[i] = w?.vz ?? 0; P.have[i] = 1; P.k++; P.sx += P.vx[i]; P.sz += P.vz[i]; nowSamples++; samples++; }
+      } while (next < stop && now() - t0 < budgetMs);
       const ms = now() - t0; slices++; lastRefreshMs += ms; maxSliceMs = Math.max(maxSliceMs, ms);
-      if (next >= N) { P.done = true; cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
+      if (next >= stop) { P.done = true; cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
       stats.samples = samples; stats.probes = probesN; stats.slices = slices; stats.maxSliceMs = maxSliceMs;
       return true;
     },
     get ready() { return complete; },
-    // a dozen nodes with wind, or a whole field (a view with less water than that has fewer)
+    // a dozen nodes sampled, or a whole field (a view with less water than that has fewer)
     get usable() { return cur.k >= GRID_USABLE || cur.done; },
     get filled() { return cur.n; },
-    get sampled() { return cur.k; },
+    get sparse() { return cur.sparse; },
     // the wind (m/s) at a world point, bilinear between the four nearest nodes that have a sample (clamped at the grid's edge); the mean of
     // the sampled ones where none of the four has
     read(x, z, out) {
@@ -251,14 +262,29 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   let sh = 0, stillKey = '', stillDone = false;   // reduced motion: the frame asked for the next slice, the view the still field is for, whether its grid is whole
   const push = (a, v, nmax = 120) => { a.push(v); if (a.length > nmax) a.shift(); };
   // the view the grid was sampled over and, once it is whole, the wind at three of its sampled nodes (grid.marks: points whose terrain
-  // tiles are built, so a look builds none): the grid holds (it is read in world metres) until the view moves movePx, zooms or resizes,
-  // or the wind at one of the three changes windMs; a follow's slow drift samples nothing
+  // tiles are built): the grid holds (it is read in world metres) until the view moves movePx, zooms or resizes, or the wind there
+  // changes windMs: at one of the three, or at their mean where the nodes are probeM apart (a gust is smaller than a node there, so one
+  // node's gust is not the view's wind); a follow's slow drift samples nothing
   let lastGrid = null;
-  const markWind = () => grid.marks().map(([x, z]) => { const w = windAt(x, z); return [x, z, w?.vx ?? 0, w?.vz ?? 0]; });
-  const stale = (v) => {
-    const g = lastGrid;
-    if (!g || v.mpp !== g.v.mpp || v.w !== g.v.w || v.h !== g.v.h || Math.hypot(v.cx - g.v.cx, v.cz - g.v.cz) / v.mpp >= STREAK.movePx) return true;
-    return (g.wind ?? []).some(([x, z, vx, vz]) => { const w = windAt(x, z); return Math.hypot((w?.vx ?? 0) - vx, (w?.vz ?? 0) - vz) >= STREAK.windMs; });
+  const moved = (v) => {
+    const g = lastGrid?.v;
+    return !g || v.mpp !== g.mpp || v.w !== g.w || v.h !== g.h || Math.hypot(v.cx - g.cx, v.cz - g.cz) / v.mpp >= STREAK.movePx;
+  };
+  // the wind at the marks now; undefined when a read gave way or the look's time ran out before the next read (the wind turned into a
+  // new 5° bin: its tiles build buildMs a look, and the next look goes on from them)
+  const look = () => {
+    const t0 = now(), over = () => now() - t0 >= STREAK.buildMs, out = [];
+    for (const [x, z] of (lastGrid.marks ??= grid.marks())) {
+      const w = over() ? undefined : windAt(x, z, over);
+      if (w === undefined) return undefined;
+      out.push([w?.vx ?? 0, w?.vz ?? 0]);
+    }
+    return out;
+  };
+  const changed = (w, o) => {
+    if (!grid.sparse) return w.some((a, i) => Math.hypot(a[0] - o[i][0], a[1] - o[i][1]) >= STREAK.windMs);
+    let dx = 0, dz = 0; w.forEach((a, i) => { dx += a[0] - o[i][0]; dz += a[1] - o[i][1]; });
+    return Math.hypot(dx, dz) / Math.max(1, w.length) >= STREAK.windMs;
   };
   // a fill in flight is for the view it began on. One the map has left (a zoom, a resize, or leaveFrac of the view away: the whole lake's
   // fill when the chart opens on the boat) is dropped for the view shown, so no slice samples water that is not on the map
@@ -300,14 +326,14 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
   function slice() {
     const g0 = now(); if (!grid.step(STREAK.sliceMs)) return;
     push(gridMs, now() - g0);
-    if (!grid.refreshing && lastGrid && !lastGrid.wind) lastGrid.wind = markWind();   // the fill is whole: its three marks' wind now
+    if (!grid.refreshing && lastGrid) lastGrid.wind = look() ?? null;   // the fill is whole: its marks' wind now (or at the next look)
   }
   function frame() {
     h = 0;
     if (!want()) { running = false; release(); return; }
     const t = time(), v = view();
     if (!v || !(v.w > 0)) { h = raf(frame); return; }
-    if (last && t < next - 3) { if (grid.refreshing) slice(); h = raf(frame); return; }   // a fill in flight takes a slice on every frame
+    if (last && t < next - 3) { if (!grid.ready) slice(); h = raf(frame); return; }   // the first fill takes a slice on every frame
     next = Math.max(next + 1000 / loopHz(grid.meanSpeed()), t);
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 30; last = t;
     sinceRefresh += dt;
@@ -315,7 +341,10 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     const due = sinceRefresh >= STREAK.refreshS;
     if (grid.refreshing ? due && left(v) : !grid.ready || due) {
       sinceRefresh = 0;
-      if (grid.refreshing || !grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: null }; grid.refresh(v); } else st.sleeps++;
+      const w = grid.refreshing || !grid.ready || moved(v) ? null : look();
+      if (w === undefined) sinceRefresh = STREAK.refreshS;   // a read gave way: look again on the loop's next frame
+      else if (w === null || (lastGrid.wind && changed(w, lastGrid.wind))) { lastGrid = { v: { ...v }, wind: null, marks: null }; grid.refresh(v); }
+      else { lastGrid.wind ??= w; st.sleeps++; }
     }
     slice();
     if (grid.usable) {

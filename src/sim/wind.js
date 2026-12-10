@@ -232,18 +232,20 @@ function blendDay(a, b, w) {
 }
 
 // ---- tiles: lazily built world lattices ---------------------------------------------------------------------
-// A sample that gives way (WindField.sampleWithin) sets build.over, its question "is my time up?". A tile the sample itself asks for
-// (depth 0: not one built inside another tile's fill) asks it first, once the sample has built a tile; yes stops the sample with
-// GIVE_WAY. The tiles it built stay, so the next ask goes on from there and returns what one sample() would have.
-const build = { depth: 0, built: 0, over: null };
+// A sample that gives way (WindField.sampleWithin) sets its field's build.over, its question "is my time up?". A tile the sample itself
+// asks for (depth 0: not one built inside another tile's fill) asks it first, once the sample has built a tile; yes stops the sample
+// with GIVE_WAY. The tiles it built stay, so the next ask goes on from there and returns what one sample() would have. Each field has
+// its own build state: a read of another field inside a fill never gives way for this one. A bin dropped from the field's cache between
+// two asks (bin(): over 96 bins) takes its tiles with it, and they are built again.
 const GIVE_WAY = Symbol('give way');
 class Tiles {
-  constructor(cell, n, fill, stride = 1) { this.cell = cell; this.n = n; this.fill = fill; this.stride = stride; this.map = new Map(); }
+  constructor(cell, n, fill, stride, build) { this.cell = cell; this.n = n; this.fill = fill; this.stride = stride; this.build = build; this.map = new Map(); }
   // the tile holding lattice point (i, j), built on first use: fill(x0, z0, cell, n, out) writes n × n × stride values
   tile(ti, tj) {
     const key = ti * 1048576 + tj;
     let t = this.map.get(key);
     if (!t) {
+      const build = this.build;
       if (build.over && build.depth === 0 && build.built > 0 && build.over()) throw GIVE_WAY;
       t = new Float32Array((this.n + 1) * (this.n + 1) * this.stride);          // one point of overlap: no seams
       build.depth++;
@@ -323,6 +325,7 @@ export class WindField {
   // always is). levelRef: 'bay' (default) or { x, z }, the point whose mean wind the level sets.
   constructor({ seed = 1, base = {}, gust = {}, shift = {}, day = null, firstGust = null, level, levelRef = 'bay', shifts, sailShifts = null, cells = null, cache = null, bay = CURRENT_WATERS.windBay } = {}) {
     this.seed = seed | 0;
+    this.build = { depth: 0, built: 0, over: null };   // sampleWithin's state (the tiles' GIVE_WAY)
     this.bay = bay;   // the open bay's box (the lake profile's windBay): the level's reference
     this.cache = { ...WIND_CACHE, ...cache };   // the texture caches' sizes (WIND_CACHE; a phone keeps fewer, in Float32)
     this.cells = cellsOption(cells);   // gust cells (src/wind-cells.js): null (off) unless the mode asks
@@ -538,11 +541,11 @@ export class WindField {
   setTerrain(heightAt) {
     this.heightAt = heightAt;
     const H = (x0, z0, cell, n, out) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out[j * n + i] = heightAt(x0 + i * cell, z0 + j * cell); };
-    this.h = new Tiles(H_CELL, H_TILE, H);
-    this.hc = new Tiles(S_CELL, H_TILE, H);                          // 100 m heights for the valley analysis
+    this.h = new Tiles(H_CELL, H_TILE, H, 1, this.build);
+    this.hc = new Tiles(S_CELL, H_TILE, H, 1, this.build);                          // 100 m heights for the valley analysis
     this.valley = new Tiles(S_CELL, TILE / 2, (x0, z0, cell, n, out) => {
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) this.valleyPoint(x0 + i * cell, z0 + j * cell, out, (j * n + i) * 4);
-    }, 4);
+    }, 4, this.build);
     this.bins = new Map();
     this.tex.clear();
     this.levelInit();   // the bay's real terrain factor
@@ -681,10 +684,10 @@ export class WindField {
       b = {
         lee: new Tiles(LEE_CELL, TILE, (x0, z0, cell, n, out) => {
           for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * cell, z = z0 + j * cell; out[j * n + i] = this.leeAt(x, z, this.steer(x, z, dir).dirDeg); }
-        }),
+        }, 1, this.build),
         crest: new Tiles(CREST_CELL, TILE / 2, (x0, z0, cell, n, out) => {
           for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i * cell, z = z0 + j * cell; out[j * n + i] = this.crestAt(x, z, this.steer(x, z, dir).dirDeg); }
-        }),
+        }, 1, this.build),
       };
       if (this.bins.size > 96) this.bins.clear();
       this.bins.set(k, b);
@@ -766,8 +769,8 @@ export class WindField {
   // returns is sample()'s. over null: sample() itself.
   sampleWithin(x, z, t, over) {
     if (!over) return this.sample(x, z, t);
-    build.over = over; build.built = 0;
-    try { return this.sample(x, z, t); } catch (e) { if (e === GIVE_WAY) return undefined; throw e; } finally { build.over = null; build.built = 0; }
+    const b = this.build; b.over = over; b.built = 0;
+    try { return this.sample(x, z, t); } catch (e) { if (e === GIVE_WAY) return undefined; throw e; } finally { b.over = null; b.built = 0; }
   }
 
   // m/s at a world point and time
