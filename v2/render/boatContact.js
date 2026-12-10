@@ -119,7 +119,8 @@ ${hero ? `  // the hero: no soft rest ring (its 0.4 m blobs read as pale-grey sm
     * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(L.ring)} * (1.0 - k);`}
 ${!hero && L.lace > 0 ? `  // the lace against her side in a breeze (render/boat/hullRim.js heroLace, its band and its pieces scaled by laceM): crisp, thin and broken, none
   // on a glassy lake, giving way to the bow wave as she gathers way
-  let lace = heroLace(P.xz / ${f(L.laceM)}, dist / ${f(L.laceM)}, tt, heroLaceGate(F.wind.x), fw / ${f(L.laceM)}) * ${f(L.lace)} * (1.0 - k);` : '  let lace = 0.0;'}
+  let lace = heroLace(P.xz / ${f(L.laceM)}, dist / ${f(L.laceM)}, tt, heroLaceGate(F.wind.x), fw / ${f(L.laceM)})
+    * ${f(L.lace)} * (1.0 - k);` : '  let lace = 0.0;'}
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));

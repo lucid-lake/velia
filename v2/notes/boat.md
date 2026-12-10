@@ -248,6 +248,36 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
   1280 x 720 High, the low close view +0.07 ms (0.02 to 0.09), the default Chase at 18:45 +0.14 ms (0.04 to 0.18; its scene pass
   +0.04 ms); Battery +0.05 ms (0.03 to 0.10); the phone profile (844 x 390, Battery, DPR 1) +0.02 ms (0.00 to 0.02).
 
+### The other craft's contact with the water (render/boatContact.js CONTACT_LOOKS; render/rivalContact.js, render/paddlerContact.js; src/core/features.js craftContact)
+Every other hull on the lake shares the contact quad, each kind with its own look (widths and terms) and one instanced draw:
+- **The power craft** (`BOAT_CONTACT`; render/smallCraft.js, the committee boat): planing, the soft band beside her chines deepens and
+  widens with her speed (x 1.5, over 1.8 x the width) while the line keeps its width (a wider line drew her wetted plan's corners as a
+  hard outline); the bow's white roll tears into a spray sheet streaming aft along her keel's line, a hand off her side.
+- **The paddle-wheeler** (`paddle`): her shade over 1.6 m, a ring 0.3-1.1 m out, the lace in a band 1.8 x the player's. Why hers did not
+  show: the quad drew (a test paint covered her side), but its look was a runabout's: a 2 px dark line on her dark-red boot top and a
+  30 % darkening of the dusk water over 0.7 m, so 161 pixels changed at the review frame; and past about 100 m the quad's fixed 3 m reach
+  was under a pixel, so a far hull's line had nothing to draw on.
+- **Every look:** the quad reaches at least `floorPx` (4) pixels of the water out from her plan at any range (`reachOf`, from the
+  pixels per metre outward at her centre, at most 60 m); the foam's edge keeps the look's own reach, so arms never grow with distance.
+  In a breeze each hull bigger than a kayak has the player's crisp broken lace at her side (render/boat/hullRim.js heroLace, its band and
+  pieces scaled by `laceM`), none on a glassy lake, giving way to the bow wave as she gathers way.
+- **The sloops on the rival slots** (`sloop`; render/rivalContact.js; living/plugins/rivalContact.js): Regatta's near rivals, the busy
+  lake's boats and the boats at anchor. Each record is her waterline's centre on the mean of her own 5 x 3 patch (render/boat.js
+  `eachRival`), shifted to lee by her heel, on the player's plan; her speed from her moves (settling over 0.6 s; a jump over 8 m is a new
+  placement). They have no wake map, so her bow wave and quarter wash are the quad's own.
+- **The kayaks and paddleboards** (`small`; render/paddlerContact.js, made in living/kayaks.js): the line, a hand's ring, and v1's bow
+  ripple: a V at 38° each side from a cruise's 1.3 m/s, faded in between 8° and 18° of the eye's elevation (a flat V seen low across the
+  water reads as bars). Every kayak (full, mid and far) and board in one draw.
+- **The glass boat's logs** (`logs`; render/tourBoat.js): one record a log, from the nose cone's foot to the tail's cap. Her mirror is
+  broken by the ripples: at the surface point each facet tips the reflected ray by twice its slope along the view (`RIPPLE`: three short
+  trains about the wind's travel, 0.012 rad of slope on a glassy lake to 0.09 at 7 m/s), so the ray meets her that much higher or lower
+  (the tilt times the gap to her side) and her name breaks into bands.
+- **The moored fleet** (render/mooredCraft.js fsContact): under a high sun (`highSun`, sin of the elevation 0.5-0.9) the line widens
+  to 2.2 x and darkens by 30 %, the shade deepens by 60 % over 1.8 x the width. The fleet is not drawn in a race; the start area's boats
+  are the committee boat and the rivals, which share the quads above.
+- **Phone:** none of these craft are on a phone but Regatta's one near rival, and `craftContact` is off there; the power craft and the
+  paddle-wheeler keep their own tiers (no contact on a phone). Tests: `tests/craft-contact.test.mjs`.
+
 ### The water at her hull (render/boat/hullRim.js; render/water.js; render/heroContact.js RINGS; sim/idleBob.js)
 The water side of her waterline, so she sits in the lake and not on it. One plan and one height law, read by every draw that meets
 her waterline: the water's vertex and fragment stages, the hull's `waterAt` and her contact quad, so they never part.

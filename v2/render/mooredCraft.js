@@ -50,8 +50,10 @@ export function bedShade(kind, g, waterY, d) {
 // her contact with the water, drawn over the surface after it (desktop: the full tier): the dark line where hull meets water, the
 // skylight her flare takes off the water beside her, the topsides in the surface by Fresnel (× reflK, at most reflMax, fading up them
 // over reflH m and out from her side over reflOut m, broken and blurred by the wavelets: the contact, not a mirror), a slow ring of ripples; within nearM of the eye, reach m round her plan (a ball's ballReach), drawn lift m
-// over her waterline (the waves' crests) and laid on it by the eye's ray
-export const MOORED_CONTACT = Object.freeze({ nearM: 220, reach: 3.0, ballReach: 0.8, lift: 0.1, reflH: 0.9, reflK: 1.2, reflMax: 0.55, reflOut: 1.5, line: 0.6, ao: 0.45, aoM: 0.6, ripple: 0.3 });
+// over her waterline (the waves' crests) and laid on it by the eye's ray; highSun: the sun's sine over which the line and shade grow
+// to their high-sun width and depth
+export const MOORED_CONTACT = Object.freeze({ nearM: 220, reach: 3.0, ballReach: 0.8, lift: 0.1, reflH: 0.9, reflK: 1.2, reflMax: 0.55, reflOut: 1.5, line: 0.6, ao: 0.45, aoM: 0.6, ripple: 0.3,
+  highSun: Object.freeze([0.5, 0.9]) });
 // each kind's waterplane on WP_N + 1 stations even in z: [z, half-beam, sheer height] (render/loft.js waterplane; the pontoon's tubes
 // as one plan, the ball a circle); WP_Z its first and last z
 export const WP_N = 16;
@@ -335,9 +337,11 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     aR = min(fres * ${f(MOORED_CONTACT.reflK)} * dash, ${f(MOORED_CONTACT.reflMax)}) * exp(-h / ${f(MOORED_CONTACT.reflH)})
       * (1.0 - smoothstep(0.35 * ys, ys + 0.05, h)) * exp(-offS / ${f(MOORED_CONTACT.reflOut)}) * (1.0 - smoothstep(0.6 * reach, reach, offS));
   }
-  // the dark line where she meets the water, the skylight her flare takes off the water beside her
-  let line = (1.0 - smoothstep(0.0, 0.12 + 2.0 * fw, dist)) * ${f(MOORED_CONTACT.line)};
-  let ao = ${f(MOORED_CONTACT.ao)} * exp(-dist / ${f(MOORED_CONTACT.aoM)});
+  // the dark line where she meets the water, the skylight her flare takes off the water beside her; under a high sun (hi) her flare's
+  // own shadow lies on the water at her side and the lake's bright body light washes a light tuck out, so both grow (noon read weak)
+  let hi = smoothstep(${f(MOORED_CONTACT.highSun[0])}, ${f(MOORED_CONTACT.highSun[1])}, F.sun.w);
+  let line = (1.0 - smoothstep(0.0, 0.12 * (1.0 + 1.2 * hi) + 2.0 * fw, dist)) * min(${f(MOORED_CONTACT.line)} * (1.0 + 0.3 * hi), 0.85);
+  let ao = min(${f(MOORED_CONTACT.ao)} * (1.0 + 0.6 * hi), 0.75) * exp(-dist / (${f(MOORED_CONTACT.aoM)} * (1.0 + 0.8 * hi)));
   let aD = line + ao * (1.0 - line);
   // a slow ring of ripples off her sides as she works on her lines: the sky caught on their faces
   var R = Dr; R.y = max(R.y, 0.02);

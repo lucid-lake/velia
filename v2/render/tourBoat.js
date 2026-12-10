@@ -25,12 +25,20 @@ import { TOUR } from '../sim/tourBoat.js';
 import { navLevel } from '../sim/night.js';
 import { UNDER_WGSL } from './underMedium.js';
 import { underPipe } from './underState.js';
+import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 
 const MAX_FIGURES = 4;                 // the paddlers drawn at full detail (the fleet's MAX_FULL)
 const MAX_INST = 1 + 5 + 160;          // the pontoon, the kayaks, the spots
 const FIGURE_PX = 14;                  // a kayak this long on screen or more carries its paddlers (px)
 const KAYAK_DRAW_M = 900, SPOT_DRAW_M = 1200, MIRROR_M = 450;   // m: her mirror in the water drawn within MIRROR_M of the eye
 export const LED = Object.freeze({ pool: 0.03, hull: 0.3, deck: 0.35, under: 0.01, poolR: 2.2, cabin: 0.012, courtesy: 0.6, spill: 0.004 });   // the night LEDs' radiances and the pool's radius (m, over 1 m of water); cabin: the roof strip's warm fill under the roof; spill: the cabin's light on the water beside her
+// the ripples that break her mirror: their slope's spread on a glassy lake and at windM[1] m/s (rad), the wind's speeds between, and
+// the trains (their angle off the wind's travel, rad; their wavenumber, rad/m: 1.2, 0.76 and 0.5 m waves)
+// her logs' waterline in her frame: from the nose cone's foot to the tail's cap (z, m) and its half width at the waterline (a 0.32 m
+// tube whose centre rides 4 cm up)
+const LOGS = Object.freeze({ z: Object.freeze([PONTOON.deckZ[0] + 0.1, PONTOON.deckZ[1] + 0.35]), halfB: PONTOON.tubeR });
+export const RIPPLE = Object.freeze({ slope: Object.freeze([0.012, 0.09]), windM: Object.freeze([0.5, 7]),
+  trains: Object.freeze([Object.freeze([0, 5.2]), Object.freeze([0.9, 8.3]), Object.freeze([-1.1, 12.6])]) });
 const REC = 5;                                // vec4 per instance record
 const DEG = Math.PI / 180;
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -204,18 +212,32 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
   return shadeK(v.world, n, alb, rough, metal, sunK, skyK, spK) + emit;
 }
 @fragment fn fsSolid(v: TV, @builtin(front_facing) ff: bool) -> @location(0) vec4f { return finish(solidLit(v, ff), v.pos.xy, v.world); }
-// her mirror in the water (Tessie's way, render/tessie.js fsMirror; 2026-11-19): what stands above the water drawn flipped through it after the water, shaded where it really is (y flipped back), its
-// Fresnel share, dimmed and fading with height (the ripples break it); its depth the surface point along the view, so the hulls and
+// the wind's ripples' slope (dh/dx, dh/dz) at p, t s: three short wave trains about the wind's travel (render/tourBoat.js RIPPLE), steeper
+// with the wind (a glassy lake mirrors her almost whole)
+fn ripSlope(p: vec2f, t: f32) -> vec2f {
+  let a = F.wind.y; let g = ${RIPPLE.slope[0].toFixed(3)} + ${(RIPPLE.slope[1] - RIPPLE.slope[0]).toFixed(3)} * smoothstep(${RIPPLE.windM[0].toFixed(1)}, ${RIPPLE.windM[1].toFixed(1)}, F.wind.x);
+  var sl = vec2f(0.0);
+  ${RIPPLE.trains.map(([da, kk]) => `{ let d = vec2f(cos(a + ${da.toFixed(2)}), sin(a + ${da.toFixed(2)}));
+    sl += d * cos(${kk.toFixed(2)} * dot(d, p) - ${Math.sqrt(9.81 * kk).toFixed(3)} * t); }`).join('\n  ')}
+  return sl * g / ${Math.sqrt(RIPPLE.trains.length).toFixed(3)};
+}
+// her mirror in the water (Tessie's way, render/tessie.js fsMirror): what stands above the water drawn flipped through it after the water, shaded where it really is (y flipped back) at the height the rippled surface sends the ray to, its
+// Fresnel share, dimmed and fading with height; its depth the surface point along the view, so the hulls and
 // the waves' crests in front still hide it
 struct TMOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
 @fragment fn fsMirror(v: TV, @builtin(front_facing) ff: bool) -> TMOut {
   if (v.lp.y < 0.02) { discard; }
   if (dot(v.n, F.cam.xyz - v.world) < 0.0) { discard; }   // only the faces the mirrored view sees (no depth among the mirror's own faces: the roof's top hid behind its lining)
   var src = v; src.world = vec3f(v.world.x, -v.world.y, v.world.z); src.n = vec3f(v.n.x, -v.n.y, v.n.z);
-  let col = finish(solidLit(src, !ff), v.pos.xy, v.world).rgb;
   let eye = F.cam.xyz; let dir = v.world - eye;
   let k = (eye.y - 0.12) / max(eye.y - v.world.y, 1e-3);
-  let cp = F.viewProj * vec4f(eye + dir * k, 1.0);
+  let S = eye + dir * k; let cp = F.viewProj * vec4f(S, 1.0);
+  // the ripples break it: each facet at the surface point S tips the reflected ray by twice its slope along the view, so the ray meets
+  // her that much higher or lower (the tilt times the gap from S to her side): the image wavers into bands, her name with it
+  let dy = 2.0 * dot(ripSlope(S.xz, F.cam.w), normalize(dir.xz + vec2f(1e-5, 0.0))) * length(v.world.xz - S.xz);
+  src.world.y += dy; src.lp.y += dy;
+  if (src.lp.y < 0.02) { discard; }
+  let col = finish(solidLit(src, !ff), v.pos.xy, v.world).rgb;
   let cosV = abs(normalize(dir).y);
   let fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
   // the ripples break it: a moving shimmer across it (bands along the view, two scales), deeper parts fainter
@@ -357,7 +379,7 @@ export const tourUnderWgsl = (fs) => {
   return t + TOUR_UNDER_WGSL;
 };
 
-export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, mirrors = false, mirrorKayaks = false, under = false }) {
+export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, mirrors = false, mirrorKayaks = false, under = false, contact = false }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const mesh = buildTourMeshes();
   const vb = device.createBuffer({ label: 'tour-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -386,6 +408,8 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   reg.add('tour-clear', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsClear', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
 
+  // her logs' contact with the water (render/boatContact.js, the logs' look; src/core/features.js craftContact): one record a log
+  const CT = contact ? createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: 'tour-logs', max: 2, look: CONTACT_LOOKS.logs }) : null, ctRec = {};
   // the paddlers' own palette and records on the kayaks' skin pipeline (render/kayaks.js share)
   let figPal = null, figIns = null, figInsU = null, figPalBuf = null, figInsBuf = null, figBG = null, figBGL = null;
   const figs = [];   // this frame's: { part, inst, detail }
@@ -411,6 +435,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
 
   function update(T, { eye, heightAt, sunElevDeg = 90, sun = [0, 1, 0], depthAt = () => 10, focalPx = 1000, clips = null, lite = false, on = true, mapWake = false }) {
     nSolid = nKayak = nEmpty = nSpot = 0; figs.length = 0; shown = false;
+    CT?.commit(0);
     if (!T || !on || !T.active) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
     const b = T.boat, bx = b.x + b.ox, bz = b.z + b.oz, d = Math.hypot(bx - eye[0], bz - eye[2]);
     if (d > TOUR.drawM) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
@@ -423,6 +448,12 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     poseRows({ x: bx, y: (yb + ys + yS + yP) / 4, z: bz, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.5, roll: Math.atan2(yS - yP, 2 * B2) * 0.5 - (b.heel ?? 0) }, tmpRows);   // heel: Tessie's knock (+ starboard down)
     P0[0] = 0; P0[1] = night; P0[2] = 0; P0[3] = 0; P1[0] = P1[1] = P1[2] = P1[3] = 0;
     put(0, tmpRows, P0, P1); nSolid = 1;
+    if (CT) {   // her two logs on the water she rides (their waterline from the nose cone's foot to the tail's cap)
+      const zc = (LOGS.z[0] + LOGS.z[1]) / 2, y = (yb + ys + yS + yP) / 4;
+      Object.assign(ctRec, { y, heading: b.heading, halfL: (LOGS.z[1] - LOGS.z[0]) / 2, halfB: LOGS.halfB, v: b.v ?? 0 });
+      for (const k of [0, 1]) { const ox = (2 * k - 1) * PONTOON.tubeX; ctRec.x = bx - fz * ox - fx * zc; ctRec.z = bz + fx * ox - fz * zc; CT.set(k, ctRec); }
+      CT.commit(2);
+    }
     // the kayaks
     const K = CLEAR_KAYAK, KL = K.length / 2 - 0.1;
     let slot = 1;
@@ -515,6 +546,8 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     }
     c.calls += calls; c.triangles += tris; stats.solidTris = tris; stats.calls = calls;
   }
+  // her logs' contact with the water, after the water (before her mirror)
+  function drawContact(pass, c) { if (shown) CT?.draw(pass, c); }
   // her mirror in the water, after the water: the low pontoon and the kayaks' frames, while she is within MIRROR_M of the eye
   function drawMirror(pass, c) {
     if (!mirrors || !shown || !(stats.distM < MIRROR_M)) return;   // (src/core/features.js boatMirrors: no pipeline where off)
@@ -539,5 +572,5 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     if (nKayak) { pass.draw(R.shell.count, nKayak, R.shell.first, 1); calls++; tris += R.shell.count / 3 * nKayak; }
     c.calls += calls; c.triangles += tris; stats.clearTris = tris; stats.calls += calls; stats.triangles = stats.solidTris + tris;
   }
-  return { update, drawSolid, drawClear, drawMirror, stats, mesh };
+  return { update, drawSolid, drawClear, drawContact, drawMirror, stats, mesh };
 }

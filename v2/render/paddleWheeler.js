@@ -202,7 +202,8 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('paddle-solid', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const lite = tier !== 'full', drawM = lite ? DRAW_M.lite : DRAW_M.full;
-  const contact = lite ? null : createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: V === PADDLE_VARIANTS['3deck'] ? 'paddle' : 'paddle-2deck', max: 1, look: CONTACT_LOOKS.paddle });
+  const contact = lite ? null : createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat,
+    name: V === PADDLE_VARIANTS['3deck'] ? 'paddle' : 'paddle-2deck', max: 1, look: CONTACT_LOOKS.paddle });
   const stats = { lod: null, from: null, fade: 1, distM: null, calls: 0, triangles: 0, tier };
   const rows = new Float32Array(12);
   const LV = lodFadeState(), last = { eye: [0, 0], at: [0, 0] };

@@ -24,6 +24,7 @@ import { createKayaksRender } from '../render/kayaks.js';
 import { createKayakSplash } from './kayaks-splash.js';
 import { createKayakSound } from './kayaks-sound.js';
 import { createSupSystem } from './sup.js';
+import { createPaddlerContact } from '../render/paddlerContact.js';
 import { createKayakFleet } from '../sim/kayaks.js';
 import { createLauncher } from './kayakLaunch.js';
 import { polyline } from '../../src/sim/kayaks/routes.js';
@@ -35,11 +36,12 @@ import { decodeGrid16 } from '../terrain/decode.js';   // a .lsz or a .lsh
 
 const KAYAK_URL = new URL('../assets/kayak/kayak.kyb.gz', import.meta.url);
 
-export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors = [], flags, P, tBase, manifest, terrain, mirrors = false, under = false, sup = null }) {   // under: phase 2a (src/core/features.js tessieUnder)
+export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors = [], flags, P, tBase, manifest, terrain, mirrors = false, under = false, sup = null, contact = false }) {   // contact: the kayaks' and boards' contact with the lake (src/core/features.js craftContact)   // under: phase 2a (src/core/features.js tessieUnder)
   if (!kayaksOn(flags.kayaks == null ? undefined : String(flags.kayaks))) return null;
   const R = createKayaksRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors, mirrors, under });
   const S = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, seed: P.seed });
   // sup: { tier, loaded } the stand-up paddleboarders of a region with its own level (v2/living/sup.js; null: none, no pipeline)
+  const C = contact ? createPaddlerContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat }) : null;   // one quad for every kayak and board (render/paddlerContact.js)
   const U = sup ? createSupSystem({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: sup.tier, kayakRender: R }) : null;   // their paddlers: the kayakers' figure on R's skin pipeline
   let B = null, water = null, clock = null, windField = null, ui = null, startPose = null, evening = () => false, storm = () => false, firstPair = () => true;
   let fleet = null, lake = null, shoreP = null, assetP = null, started = false, making = false, sound = null, residents = null, launch = null, tessieSim = () => null;   // residents: (hour) → the regions' kayak rows (attach)
@@ -149,6 +151,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     },
     fill(eye, focalPx) {
       U?.fill(eye, focalPx);
+      C?.fill(fleet && self.on ? fleet.draws : null, U?.boards ?? null, (x, z) => water.heightAt(x, z));
       if (!fleet) return;
       fleet.draws.camX = eye[0]; fleet.draws.camZ = eye[2];
       R.update(fleet.draws, focalPx);
@@ -156,6 +159,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     },
     on: true,   // the harness's A/B (the budget: alternating blocks of frames with and without the draws, one page)
     draw(pass, c) { if (self.on) { U?.draw(pass, c); if (fleet) { R.draw(pass, c); S.draw(pass, c); } } },
+    drawContact(pass, c) { if (self.on) C?.draw(pass, c); },   // their contact with the surface (after the water)
     drawMirror(pass, c) { if (fleet && self.on) R.drawMirror(pass, c); },   // the kayakers in the water's mirror (after the water)
     splash: S, sup: U,   // the paddleboarders (living/sup.js; null off South Lake or on a phone)
     setAudio(audio) { if (!P.headless && audio) sound = createKayakSound({ audio }); },
