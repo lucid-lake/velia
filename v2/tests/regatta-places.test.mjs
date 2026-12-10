@@ -49,10 +49,10 @@ test('registry: two cups, each race listed with its id, name, cup, length, minut
   assert.deepEqual(cups[1].races[0].best, { timeS: 200, medal: 'gold', at: '2026-11-19' });
   // a broken store never breaks the hub
   const bad = mem(); bad.setItem(PLACES_KEY, '{nope'); assert.deepEqual(loadPlaces(bad), {});
-  // a phone has no Tessie: Tessie's Deep is unavailable there (the hub hides it); Pass the Channel stays
-  const phone = listCups({ has: (f) => f !== 'tessie' }).flatMap((c) => c.races);
-  assert.equal(phone.find((r) => r.id === 'tessies-deep').available, false);
-  assert.equal(phone.find((r) => r.id === 'pass-the-channel').available, true);
+  // a page without Tessie (L3, ?tessie=0): Tessie's Deep is unavailable there (the hub hides it); Pass the Channel stays
+  const noTessie = listCups({ has: (f) => f !== 'tessie' }).flatMap((c) => c.races);
+  assert.equal(noTessie.find((r) => r.id === 'tessies-deep').available, false);
+  assert.equal(noTessie.find((r) => r.id === 'pass-the-channel').available, true);
   assert.ok(isPlace('tessies-deep') && !isPlace('island-sprint'));
 });
 
@@ -237,10 +237,10 @@ function sail(id, { dir, speedMs = 6, tier = 'hard', maxS = 900, hazard = null, 
 test('cups: two cups in order, each with its races; an unavailable race is flagged for the hub to hide; every race has a pin spot', () => {
   const cups = listCups({ store: mem() });
   assert.deepEqual(cups.map((c) => [c.id, c.name, c.races.map((r) => r.id)]), [['emerald-bay', 'Emerald Bay', ['tea-house-run', 'tessies-deep', 'glass-boat-chase']], ['the-mouth', 'The Mouth', ['pass-the-channel', 'storm-run', 'lights-on-the-lake']]]);
-  // a phone (no Tessie, no glass boat, no storm): Tea House Run, Pass the Channel and Lights on the Lake (lit, no show)
-  const phone = listCups({ has: (f) => !['tessie', 'glassBoat', 'storm'].includes(f) });
-  assert.deepEqual(phone[0].races.filter((r) => r.available).map((r) => r.id), ['tea-house-run']);
-  assert.deepEqual(phone[1].races.filter((r) => r.available).map((r) => r.id), ['pass-the-channel', 'lights-on-the-lake']);
+  // a page without Tessie and the glass boat: Emerald Bay keeps Tea House Run; The Mouth needs neither, so all three stay
+  const bare = listCups({ has: (f) => !['tessie', 'glassBoat'].includes(f) });
+  assert.deepEqual(bare[0].races.filter((r) => r.available).map((r) => r.id), ['tea-house-run']);
+  assert.deepEqual(bare[1].races.filter((r) => r.available).map((r) => r.id), ['pass-the-channel', 'storm-run', 'lights-on-the-lake']);
   for (const r of cups.flatMap((c) => c.races)) {
     const c = placeCourse(r.id, 200);
     assert.deepEqual(r.at, [Math.round(c.line.centre[0]), Math.round(c.line.centre[1])], `${r.id}: the pin is the start line's middle`);
@@ -299,9 +299,9 @@ function engine({ dir = 200, salute = () => true, tessie = null, flags = {} } = 
 }
 const sailTo = (R, f, maxS = 700) => { for (let s = 0; s < maxS && !f(); s += 2) R.settle(2); return f(); };
 
-test('engine: R.racePlace runs Pass the Channel at 20:40 to the finish; the salute is called once (desktop), a phone\'s page shows none', async () => {
-  for (const [desk, want] of [[true, true], [false, false]]) {
-    const { R, calls, hour } = engine({ dir: 195, salute: () => desk });
+test('engine: R.racePlace runs Pass the Channel at 20:40 to the finish; the salute is called once and shows where the page has fireworks, none without', async () => {
+  for (const [show, want] of [[true, true], [false, false]]) {
+    const { R, calls, hour } = engine({ dir: 195, salute: () => show });
     await R.enter({ hub: true, deal: true });
     R.racePlace('pass-the-channel');
     assert.equal(R.hubOpen, false); assert.equal(R.placeRace.id, 'pass-the-channel'); assert.equal(R.course.place, 'pass-the-channel');

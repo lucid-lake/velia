@@ -1,4 +1,4 @@
-// The phone loads the Regatta's chunk but none of Tessie's code (main.js: her chunk only where her row is on). This walks the static
+// A page without Tessie (L3, ?tessie=0) loads the Regatta's chunk but none of her code (main.js: her chunk only where her row is on). This walks the static
 // imports from the Regatta's entry (v2/regatta/index.js, the mode table's chunk), as the bundler follows them (dynamic imports are
 // their own chunks and are not followed), and fails on any module of the Tessie RPG or of her own sim reached that way, naming the path.
 import test from 'node:test';
@@ -23,7 +23,7 @@ test('the Regatta\'s chunk reaches no Tessie RPG module and none of her sim thro
   assert.ok(via.size > 20, `the walk found the chunk (${via.size} modules)`);
   assert.ok([...via.keys()].some((f) => f.endsWith('v2/regatta/tessieDeep.js')), 'the race director itself is walked');
   const hits = [...via.keys()].filter(bannedFile).map((f) => pathTo(via, f));
-  assert.deepEqual(hits, [], `Tessie code in the phone-loaded Regatta chunk:\n${hits.join('\n')}`);
+  assert.deepEqual(hits, [], `Tessie code in the Regatta chunk:\n${hits.join('\n')}`);
 });
 
 test('the walk can fail: from her living chunk it reaches her sim and the RPG', () => {

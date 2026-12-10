@@ -62,7 +62,7 @@ test('racing: only the current leg (from the boat, cream, marching to the mark) 
   const ph = (t) => dashed({ ...base, march: t }).find((s) => near(s.a, boat)).phase, P = 2 * LEG.dashM;
   const d = (((ph(0) - ph(1)) % P) + P) % P;
   assert.ok(Math.abs(d - LEG.marchMs) < 1e-4, `1 s moves the dashes ${d.toFixed(3)} m toward the mark`);
-  // the coach's nextLeg cue lights the then leg amber (index.js holds it for LEG.thenLitS); a phone draws no then leg
+  // the coach's nextLeg cue lights the then leg amber (index.js holds it for LEG.thenLitS); a compact screen draws no then leg
   assert.equal(dashed({ ...base, thenLit: true }).find((s) => onSeg(s, M1, M2)).col, pk(INK.amber));
   assert.equal(LEG.thenLitS, 3);
   assert.equal(dashed({ ...base, compactScreen: true }).length, 1, 'a compact screen: the current leg only');

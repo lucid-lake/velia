@@ -21,14 +21,14 @@ Osprey as props; DOM tags (the ends, the ghost, Osprey, the mark) and an edge ta
 | `regatta/geometry.js` | pure: `tackAngle` (the polar's best-VMG angle + 3° leeway), `laylines`, `laylineAhead`, `ghostSpot`, `lineReadout`, `courseToWind` (v1's Island Sprint turned about its line to today's wind, then v1's snap) |
 | `regatta/lines.js` | pure: the race's picture as segments (`buildRaceLines` per phase into one Float32Array made once), the brand's inks |
 | `regatta/index.js` | the chunk's assembler (refactor round 3 C4: `createRegatta` installs the parts over one shared state `R`: `raceLoop.js`, `raceStep.js`, `hubGlue.js`, `placeEvents.js`, `raceCamera.js`, `racePicture.js`, `raceResult.js`, `tuning.js`): enter/leave, the helper on `B.drive`, the race camera before the gun (behind the boat toward the line's middle: both ends, the ghost and the boat in frame; eased out over 3 s after the gun; on the beat the follow eye rises 5 m), the officer and the horns, the props and the lines each frame, the tags; `settle(s)` for captures |
-| `regatta/ui.js` | the plates (DOM, navy and cream, amber for lit): the coach line under the bar with the officer's call, the watch, the fleet, the tags, the edge tag; the phone layouts (§ 10.2) |
+| `regatta/ui.js` | the plates (DOM, navy and cream, amber for lit): the coach line under the bar with the officer's call, the watch, the fleet, the tags, the edge tag; the small-frame layouts (narrow upright, short, the flat controls; § 10.2) |
 | `regatta/horn.js` | v1's synthesised committee-boat horn on v2's page sound |
 | `regatta/coach.js` | pure (R3): the coach's step machine (`STEPS`, `createCoach`, `legKind`): one line on the card, its cue lit on the water, the officer's hails on the same card |
 | `sim/raceLevels.js` | pure (R3), tiny: `LEVELS` (Beginner, Club, Pro: the plan's table), `aidsFor`, the stored choice (`lakeshore.regatta.level.v1`) |
 | `regatta/review.js` | pure (R3): the race's faults while she sails, `tipFor` (one tip), `medalFor`, `resultCard` (the card's model) |
 | `regatta/fleet.js` | pure (R4): the fleet's minds, `FleetRival` (v1's `Rival` with no rubber band, the right of way, the windward mark, the penalty spin), `giveWay`, `cpa`, `skillFor`, `startLate` |
 | `regatta/moments.js` | pure (R4): the fleet's moments for the coach's card (a crossing, an overlap, a place, the leader, the last leg, a gust, a quiet board's status) |
-| `regatta/lod.js` | pure (R4; by size on the screen 2026-11-28): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop, 1 on a phone), `LOD_BANDS`, `lodState`, `lodDither`, `focalOf`; the lake's sailboats use it too |
+| `regatta/lod.js` | pure (R4; by size on the screen 2026-11-28): `fleetLod` (near, mid, far, none by the boat's height in CSS px, with hysteresis and a crossfade state per boat; every boat near on a desktop or a tablet at L0-L1, 1 at L2-L3), `LOD_BANDS`, `lodState`, `lodDither`, `focalOf`; the lake's sailboats use it too |
 | `render/raceLines.js` | **pipeline 1, `race-lines`**: screen-space quads on world segments, one instanced draw (`MAX_SEGMENTS` 1,024 × 48 B storage made at load), after the sky, depth-tested without depth write, premultiplied, the glow a falloff across the quad, the dash in metres along it; the exposure divided out (a cream line reads cream at noon and dusk) |
 | `render/raceProps.js` | **pipeline 2, `race-props`**: lit solid meshes made at load (the committee boat, the pin, W, I, the middle sailboat `render/boat/midSloop.js` and the far silhouette), ≤ 48 instances in a 3 kB buffer, 16 sail blocks (80 kB) for the middle boats, one draw per kind present (≤ 7), opaque before the water |
 
@@ -80,7 +80,7 @@ camera, the lines and props).
   ("+12.4 s behind Osprey", "Won by 4.2 s"), the medal (gold the win, silver second, bronze third; second of two more than 30 s
   behind is bronze; none for a DNF), the best time on that course and level (v1's `recordBest`), ONE tip from the biggest measured
   loss (over early; a late start, > 4 s; the layline overstood, > 25 m outside the cone; a slow tack, > 9 s back to 85 % of her
-  speed; a wide rounding, > 18 m from the mark), Race again and Home (the home card; R4: no key, R is the jib). Phone upright: under the instruments;
+  speed; a wide rounding, > 18 m from the mark), Race again and Home (the home card; R4: no key, R is the jib). A narrow upright window: under the instruments;
   sideways: two columns; the watch, fleet, coach and tags step aside under it.
 - **R2's fixes.** The laylines read on the beat: 5 px wide with a 14 px glow (was 3 + 6), wider with distance (×1.9 at 400 m: the
   far flag), drawn from the mark back past the start line (R2's 420 m ended ahead of a boat starting the beat); the beat camera
@@ -144,7 +144,7 @@ camera, the lines and props).
   102-triangle lite sloop. The committee boat is a proper launch (308 triangles: a flared hull, the wheelhouse and its windows, the
   hard top, the signal mast with the orange and blue flags) in the same props pipeline.
 - **The ladder** (`ui.js`): place, chip, name, sail number and the gap to the leader (metres on a beat, seconds after it: `ladderGap`),
-  the player's row amber; folded on an upright phone to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
+  the player's row amber; folded on a narrow upright window or the flat controls to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
   number, chip, the gap along the course ("12 m ahead"); placed once a frame so none lies over a plate (the watch and its level chip,
   the ladder, the coach's card, the top bar) or over another tag (R3's start tags over the level chip).
 - **The pace** (the owner, 2026-11-14: a race took several real minutes): the race runs at the level's game speed (`levels.js pace`:
@@ -167,7 +167,7 @@ phone path × 5–10 (not measured: no upload approved): 6 boats 10–27 ms at L
 her helm): a Beginner race 143–154 s of real time (R3: 708–823 s), the card's median gap 2.3–2.9 s (R3: 8–13.5 s).
 
 - **The HUD (the owner's note, 2026-11-14: "large navy colour blocks"):** a broadcast package: the clock pill
-  top-left, the timing tower top-right (top 3 and her row on an upright phone), the coach and the officer as a lower third, labels on
+  top-left, the timing tower top-right (top 3 and her row on a narrow upright window), the coach and the officer as a lower third, labels on
   leader lines for the boats and the marks; one row height, one radius, one margin, translucent strips, solid only for the accents;
   the level chip gone from the clock (Setup, and the first race's picker). An upright phone's race graphics cover 10–14 % of the screen
   (the page test's budget: 15 %; R4's first HUD covered 19 % on the beat).

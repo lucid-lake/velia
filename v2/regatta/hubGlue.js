@@ -237,7 +237,7 @@ export function installHub(R) {
     const back = HUB_CAM.back0 + d * HUB_CAM.backK, up = HUB_CAM.up0 + d * HUB_CAM.upK + HUB_CAM.bob * Math.sin(R.hubT * HUB_CAM.rate * 0.7 + 1.3);
     const ex = -fx * (back + d * HUB_CAM.mid), ez = -fz * (back + d * HUB_CAM.mid);   // the eye from the middle, behind the line
     const pos = [mx + ex * c - ez * sn, up, mz + ex * sn + ez * c];
-    // the aim led to the left of the middle on a wide screen (the subject right of the column), level on an upright or phone screen
+    // the aim led to the left of the middle on a wide screen (the subject right of the column), level on an upright screen
     const cw = canvas?.clientWidth ?? 0, wide = portrait || !cw ? 0 : cw >= 1000 ? HUB_CAM.lead : HUB_CAM.leadTight, lx = -fz, lz = fx;
     const lead = -wide * d;
     return { pos, target: [mx + lx * lead, 0, mz + lz * lead], fov: portrait ? 60 : HUB_CAM.fov, d };

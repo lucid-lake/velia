@@ -3,8 +3,8 @@
 // segment. Left: the eyebrow, the word Regatta, today's hand on one plate (the course outline, the hand in words, In the box ›,
 // Another hand ↻), one quiet row to the level (Beginner / Club / Pro presets and the two dials, in the Adjust sheet). Right: the
 // course board (the course laid to today's wind, drawn as a committee boat's board: the legs dashed, the marks, the start line, the
-// wind arrow), the fleet's chips in their hull colours and the hand's facts. A phone (a short side under 500 px) keeps the two
-// columns on one landscape screen with no scroll; an upright phone sees the page turned (ui/landscape.js turns every sheet).
+// wind arrow), the fleet's chips in their hull colours and the hand's facts. A short screen (500 px tall or less: data-screen tight) keeps the two
+// columns on one landscape screen with no scroll; an upright touch frame that small sees the page turned (ui/landscape.js turns every sheet).
 //   const H = createHub({ onGo, onDeal, onAdjust(setup), onLeave });   H.show(model); H.paint(model); H.hide(); H.dispose()
 // Research/82 phase 2: under the chosen cup's races its hunt's count ("Chart the Bay 3/8") and Sail the cup › (createHub({ …, onCupSail(cupId) }));
 // the hub opens on the cup of the area the boat is in (model.cupNow); a race the device cannot run is still not drawn
@@ -16,12 +16,12 @@
 // their skill, your aids, the start and the pace; the preview (the course, its metres, about how long, the fleet) with Race › (the
 // sheet's one amber button) and Deal for me (a quiet text button). The owner's review (2026-11-16, "messy, hard to read"): a solid
 // navy sheet over a dim scrim; three sections (Course · Conditions · Fleet & aids), one "Label … Value ›" row per dial, the course as
-// one large card; a row opens its picker over the rows; text ≥ 16 px on desktop. A phone: the same sections in one scrolling column.
+// one large card; a row opens its picker over the rows; text ≥ 16 px on desktop. A short screen: the same sections in one scrolling column.
 //   createHub({ …, onCustom(patch), onRaceCustom(), onDealForMe() });   H.custom(open)   model.custom: the hand is the player's Custom race
 //   customDials(model) → the sheet's rows (pure: v2/tests/regatta-custom.test.mjs)
 // Step C (owner 2026-11-17): the hand's race type on its plate (Match race, Time trial, Pursuit: the plate's eyebrow, its lines and the
 // board's facts; a pursuit's start order, "You start 3rd, 14 s after Osprey"); the Emerald Cup's card under the rows (its state, the next
-// race, Continue the Cup; a phone: one row); Custom's Race type row (a match race sails one rival, a time trial none, a pursuit its own
+// race, Continue the Cup; a short screen: one row); Custom's Race type row (a match race sails one rival, a time trial none, a pursuit its own
 // gate: those rows step aside)
 //   createHub({ …, onCup() })   model.event, model.pursuit (events.js pursuitOrder), model.trialBest, model.cup (cup.js cupWords)
 // Step D (owner 2026-11-17): the course cards baked (cardArt.js, tools/v2-regatta-cards.mjs: a chart on navy, 1× and 2× PNGs) on
@@ -31,7 +31,7 @@
 //   cardImg(courseId, kind) → the baked card's <img> (srcset 1x, 2x)
 // The race card: two parchment cards with navy ink over the lake, one edge and
 // one spacing scale; left the cups and their races (a row: name, goal, length and minutes, best and medal), Level, Custom and the Cup in a
-// quiet foot; right the selected race's preview (a desktop moves the plate onto the board's card; a phone keeps it left)
+// quiet foot; right the selected race's preview (a tall screen moves the plate onto the board's card; a short one keeps it left)
 // Select, then go: a row click or tap SELECTS a place race (the engine lays it
 // behind the hub: its start area, marks, gates and lines, the camera gliding to them); a double-click, a double-tap or Enter starts it; the
 // right card (name, one line, its marks and gates, the boats) and To the line start the selected race. No dealt hand, no Another hand, no
@@ -105,7 +105,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 @keyframes rgh-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#rgh .col{animation:none}}
 @media (max-width:1100px){#rgh{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);column-gap:20px}}
-/* a phone held sideways (844 × 390) and an upright one turned: one landscape screen, two columns, 44 px controls, nothing under 15 px */
+/* a short screen (844 × 390, or an upright touch frame turned): one landscape screen, two columns, 44 px controls, nothing under 15 px */
 :where(:root[data-screen~=tight]) #rgh{--gap:6px;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);column-gap:16px;padding:calc(var(--lk-cap-top,58px) + 2px) max(16px,var(--lk-sar,0px)) 10px max(16px,var(--lk-sal,0px))}
   :where(:root[data-screen~=tight]) #rgh .eb{font-size:15px;letter-spacing:.12em}
   :where(:root[data-screen~=tight]) #rgh h1{font-size:30px;margin-top:-2px}
@@ -134,9 +134,9 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 :where(:root:not([data-screen~=tight])) #rgh .rr .row{margin:0;min-width:0}
 :where(:root:not([data-screen~=tight])) #rgh .rr .row .t,:where(:root:not([data-screen~=tight])) #rgh .rr .row .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-height:760px){:where(:root:not([data-screen~=tight])) #rgh .cline{display:none}}
-/* step C: the Emerald Cup's card (desktop) and its row (a phone) */
+/* step C: the Emerald Cup's card (a tall screen) and its row (a short one) */
 /* (owner go 2026-11-19): the cups: two plates (Emerald Bay, The Mouth) and the chosen cup's races, each with its best and
-   medal; an unavailable race (Tessie's Deep on a phone) is not drawn. Navy glass, cream ink, brass for the numbers and the medals */
+   medal; an unavailable race (Tessie's Deep on a page without Tessie) is not drawn. Navy glass, cream ink, brass for the numbers and the medals */
 #rgh .cups{padding:12px 14px 6px;display:flex;flex-direction:column;gap:8px;--brass:201 162 75}
 #rgh .ctabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 #rgh .ctab{display:flex;flex-direction:column;gap:1px;min-height:44px;padding:6px 12px;border-radius:12px;box-shadow:inset 0 0 0 1px rgb(var(--lk-cream) / .22);transition:background-color 120ms}
@@ -223,7 +223,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 #rgh .cus .acts .go{flex:1 1 auto;height:48px;font-size:18px}
 #rgh .cus .dfm{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:17px;font-weight:500;color:var(--mut);white-space:nowrap}
 #rgh .cus .dfm:hover{color:var(--val);text-decoration:underline;text-underline-offset:4px}
-/* a phone held sideways (844 × 390) and an upright one turned: the same sections in one scrolling column, the preview beside it */
+/* a short screen (844 × 390, or an upright touch frame turned): the same sections in one scrolling column, the preview beside it */
 :where(:root[data-screen~=tight]) #rgh .row.cusr .t b{display:none}
   :where(:root[data-screen~=tight]) #rgh .rr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:8px}
   :where(:root[data-screen~=tight]) #rgh .rr .row{margin:0;min-width:0}
@@ -261,7 +261,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
   :where(:root[data-screen~=tight]) #rgh .cus .acts{flex-direction:column;align-items:stretch;gap:2px}
   :where(:root[data-screen~=tight]) #rgh .cus .acts .go{height:44px;font-size:16px;padding:0 12px}
   :where(:root[data-screen~=tight]) #rgh .cus .dfm{justify-content:center}
-/* a browser tab's height on a phone (the compact tier, under 370 px): the eyebrow goes, the title and the hand tighten, so
+/* a browser tab's height on a small frame (the compact tier, under 370 px): the eyebrow goes, the title and the hand tighten, so
    the Level and Custom rows stay on the screen; the Custom sheet's preview drops its map (the facts and Race stay) */
 :where(:root[data-screen~=short]) #rgh .eb{display:none}
   :where(:root[data-screen~=short]) #rgh h1{font-size:26px;margin-top:0}
@@ -339,7 +339,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 /* Race now: today's hand on the course board's card (desktop); the board is its course, a dark slate on the parchment */
 #rgh .col .go{background:rgb(var(--nv));color:rgb(var(--pp))}
 #rgh .col .go:hover{background:rgb(var(--nv) / .88)}
-/* a phone: the same two cards; the column holds the hand and the four rows, the cups card the races */
+/* a short screen: the same two cards; the column holds the hand and the four rows, the cups card the races */
 :where(:root[data-screen~=tight]) #rgh .col{padding:8px 12px;gap:6px}
 :where(:root[data-screen~=tight]) #rgh .col .eb{padding-right:0}
 :where(:root[data-screen~=tight]) #rgh .col h1{font-size:28px;line-height:32px;margin:0}
@@ -416,7 +416,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 :where(:root[data-screen~=tight]) #rgh .cus .card{gap:0 8px}
 :where(:root[data-screen~=tight]) #rgh .cus .acts .go{height:44px;font-size:16px;padding:0 12px}
 
-/* one card on a phone too (owner 2026-11-20): no title, one-line cup tabs, 44 px rows; the selected line and To the line share a row; the hunt count steps aside */
+/* one card on a short screen too: no title, one-line cup tabs, 44 px rows; the selected line and To the line share a row; the hunt count steps aside */
 :root[data-screen~=tight] #rgh .col{padding:6px 12px}
 :root[data-screen~=tight] #rgh .cups{margin-top:0}
 :root[data-screen~=tight] #rgh .ctab{min-height:44px}
@@ -437,7 +437,7 @@ html:not(.v2-rg-hub) #rg{animation:rgh-fade 400ms cubic-bezier(.2,0,0,1) 120ms b
 /* the header (the eyebrow and Regatta) stays at every height; below 760 px the spacing tightens so nothing clips (1280 × 720 and 1280 × 650) */
 @media (max-height:760px){:root:not([data-screen~=tight]) #rgh .col{padding:14px 20px}:root:not([data-screen~=tight]) #rgh .col .eb{font-size:15px;line-height:16px}:root:not([data-screen~=tight]) #rgh .col h1{font-size:34px;line-height:38px;margin:0}:root:not([data-screen~=tight]) #rgh .cups{margin-top:8px}:root:not([data-screen~=tight]) #rgh .ctab{min-height:44px;padding:4px 12px}:root:not([data-screen~=tight]) #rgh .rc{min-height:46px;padding:3px 8px}:root:not([data-screen~=tight]) #rgh .rc:not(.rx) .rs{display:none}:root:not([data-screen~=tight]) #rgh .rc.rx{min-height:58px}:root:not([data-screen~=tight]) #rgh .selc{margin-top:4px;padding:6px 8px 4px;gap:6px}:root:not([data-screen~=tight]) #rgh .col .rr{padding-top:6px}:root:not([data-screen~=tight]) #rgh .col .back{top:8px}}
 @media (max-height:680px){:root:not([data-screen~=tight]) #rgh .col .eb{display:block}:root:not([data-screen~=tight]) #rgh .col h1{font-size:30px;line-height:32px}:root:not([data-screen~=tight]) #rgh .rc{min-height:40px;padding:2px 8px}:root:not([data-screen~=tight]) #rgh .rc.rx{min-height:50px}:root:not([data-screen~=tight]) #rgh .rc.rx .rs{font-size:15px;line-height:18px}:root:not([data-screen~=tight]) #rgh .col{padding:8px 20px}:root:not([data-screen~=tight]) #rgh .cups{margin-top:6px}:root:not([data-screen~=tight]) #rgh .selc{padding:4px 8px 2px;gap:4px;margin-top:2px}:root:not([data-screen~=tight]) #rgh .col .rr{padding-top:4px}}
-/* a phone: one card in two columns (the cups and Level and Custom left, the rows right, the selected line and its button under both) so 4 rows, the line and the rows of the foot fit 340 px */
+/* a short screen: one card in two columns (the cups and Level and Custom left, the rows right, the selected line and its button under both) so 4 rows, the line and the rows of the foot fit 340 px */
 :root[data-screen~=tight] #rgh .col{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr);grid-template-rows:auto auto 1fr auto;column-gap:10px;row-gap:0;padding:4px 10px}
 :root[data-screen~=tight] #rgh .cups{display:contents}
 :root[data-screen~=tight] #rgh .col h1{grid-area:1 / 1 / 2 / 3;font-size:22px;line-height:22px;margin:0}
@@ -629,7 +629,7 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
   $('.cback').addEventListener('click', () => custom(false));
   $('.cus .race').addEventListener('click', () => { pickRow(null); onRaceCustom(); });
   $('.cus .dfm').addEventListener('click', () => { pickRow(null); custom(false); onDealForMe(); });
-  // a pick: the course's card, a segment of a dial, a phone row's value button (its picker), the picker's Done
+  // a pick: the course's card, a segment of a dial, a short screen's row value button (its picker), the picker's Done
   cus.addEventListener('click', (e) => {
     const val = e.target.closest('.r>.val'); if (val) { const id = val.parentElement.dataset.row; pickRow(openRow === id ? null : id); return; }
     if (e.target.closest('.pick-x')) { pickRow(null); return; }
@@ -713,10 +713,10 @@ export function createHub({ onGo = () => {}, onSelect = () => {}, onAdjust = () 
   }
   // the cups from the model (places.js listCups: a race the device cannot run is left out); the cup shown is the player's pick, else the
   // first with a race; the rows are built once per shape and kept (all cups' rows exist, the others hidden)
-  // a short side (a phone: data-screen tight) puts the cups in the right column where the course board is (the plate keeps the hand's art);
+  // a short screen (data-screen tight) puts the cups in the right column where the course board is (the plate keeps the hand's art);
   // anywhere else they sit under the title. One node, moved: the page's tests and focus keep one set of rows
-  // the race card (owner 2026-11-20): on a desktop the dealt hand ("Race now") sits on the course board's card, the board being its
-  // course; a phone keeps it in the column (no board is drawn there)
+  // the race card: on a tall screen the dealt hand ("Race now") sits on the course board's card, the board being its
+  // course; a short screen keeps it in the column (no board is drawn there)
   let cupsKey = '', selSeen = null;
   const mmss1 = (t) => { const m = Math.floor(t / 60), r = t - m * 60; return `${m}:${r.toFixed(1).padStart(4, '0')}`; };
   function paintCups() {

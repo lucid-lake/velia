@@ -133,7 +133,7 @@ test('the deal: Beginner and Club always a flying start; Pro mostly flying, now 
   assert.equal(describeHand(customHand({ ...DEFAULT_SETUP, custom: { ...DEFAULT_CUSTOM, start: 45 } }, 1)).start, 'Line −0:45');
 });
 
-test('the coach: a flying start says "Line ahead", never the box\'s "Stay below the white line"; the classic start keeps its line; phones keep both cues', () => {
+test('the coach: a flying start says "Line ahead", never the box\'s "Stay below the white line"; the classic start keeps its line; the flat controls keep both cues', () => {
   const run = (flying) => {
     const C = createCoach({ coach: 'all' }), said = [];
     for (let c = flying ? -17 : -45; c < 0; c += 0.25) { const l = C.update(c, { clock: c, status: 'prestart', ocs: false, flying, legKind: null, leg: 0, finishLeg: false, lay: null, inZone: false, rounding: 'port', next: null, target: null, tacked: false }); if (l?.id) said.push(l); }
@@ -145,5 +145,5 @@ test('the coach: a flying start says "Line ahead", never the box\'s "Stay below 
   assert.ok(b.some((l) => l.id === 'prestart') && !b.some((l) => l.id === 'flying'));
   assert.ok(STEPS.find((s) => s.id === 'flying'));
   const fl = f.find((l) => l.id === 'flying'), pl = b.find((l) => l.id === 'prestart');
-  assert.equal(raceLine(fl, true), fl, 'a phone keeps the flying start\'s cue'); assert.equal(raceLine(pl, true), pl);
+  assert.equal(raceLine(fl, true), fl, 'the flat controls keep the flying start\'s cue'); assert.equal(raceLine(pl, true), pl);
 });

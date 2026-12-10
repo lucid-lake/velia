@@ -15,7 +15,7 @@
 //   q.allow(kind)     a note or flash of this kind may show (kinds below); the stuck ones also go through q.stuckLine
 //   q.wants(needs)    the one skill line the phone may show now, as [{ hint }] or []; q.said(name) once it shows
 //   keeps(kind)       a line outside the hint row (Cruise's own line, the first sail's offer chips)
-//   raceLine(line)    Regatta's coach card on a phone: the start cues, "over early", penalties and a missed mark
+//   raceLine(line)    Regatta's coach card on the flat controls (a tablet's small frame): the start cues, "over early", penalties and a missed mark
 import { feature } from '../core/features.js';
 export const PHONE_QUIET = Object.freeze({
   stuckS: 10,          // in irons, or under stuckKn, this long while trying to sail
@@ -57,7 +57,7 @@ export function keeps(kind, on = phoneQuietOn()) {
   return false;
 }
 
-// Regatta's card on a phone: a coach step needed to race, or a start, recall, penalty or missed-mark call; else nothing
+// Regatta's card on the flat controls (a tablet's small frame; a phone never races): a coach step needed to race, or a start, recall, penalty or missed-mark call; else nothing
 export function raceLine(line, on = phoneQuietOn()) {
   if (!on || !line) return line;
   if (line.kind === 'coach') return PHONE_KEEP.race.includes(line.id) ? line : null;

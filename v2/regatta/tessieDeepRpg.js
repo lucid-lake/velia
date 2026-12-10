@@ -1,6 +1,6 @@
 // The Tessie RPG's part of Tessie's Deep (phase 6b, ?tessierpg=1): the acts the player's Tessie ranks give the staged Tessie.
 // Its own module, loaded with a dynamic import only when the flag is on and the race has her hooked (raceLoop.js fresh), so the
-// Regatta's chunk, which a phone loads, carries none of the RPG's code (v2/tests/regatta-no-rpg.test.mjs walks its static imports).
+// Regatta's chunk, which a page without Tessie loads, carries none of the RPG's code (v2/tests/regatta-no-rpg.test.mjs walks its static imports).
 //   actsOf(ranks) → null | [{ kind: 'dash' } | { kind: 'surge', row, waveS, heel, side } | { kind: 'breach', waveS, heel, side }]
 //     (heel(d, row) → the wave's heel at d m, deg; side(b, at) → the side it heels the boat to: v2/sim/tessieSurge.js)
 //     skills v2: Pounce rank 1+ gives the slap act (the Tail Surge's wave at Pounce's ring), rank 3+ the breach act

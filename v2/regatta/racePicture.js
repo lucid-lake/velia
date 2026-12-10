@@ -51,7 +51,7 @@ export function installPicture(R) {
     const E = eye ?? [s.x, 0, s.z];
     LV.eye = E; LV.focalPx = focalOf(vp, canvas?.clientHeight || h);
     lodPts.length = R.S.rivals.length; for (let i = 0; i < R.S.rivals.length; i++) lodPts[i] = R.S.rivals[i].phys.state;
-    fleetLod(LV, lodPts, gpuLite() ? LOD_BANDS.lite : LOD_BANDS.mac, lodOut, lodSt, dt);   // gpuLite: a phone or a tablet, L2-L3, the race ladder's lite fleet (main.js; features.js fleetDetail)
+    fleetLod(LV, lodPts, gpuLite() ? LOD_BANDS.lite : LOD_BANDS.mac, lodOut, lodSt, dt);   // gpuLite: a desktop or a tablet at L2-L3, the race ladder's lite fleet (main.js; features.js fleetDetail)
     let nn = 0; lodN.near = lodN.mid = lodN.far = 0; lodN.fading = 0;
     // each rival's float on the boat's sim clock since the last frame (the player's float: once a frame on B.step's simDt)
     const bt = B.t ?? R.realT, fdt = R.floatT == null ? 0 : bt - R.floatT; R.floatT = bt;
