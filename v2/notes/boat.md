@@ -277,6 +277,10 @@ Every other hull on the lake shares the contact quad, each kind with its own loo
   are the committee boat and the rivals, which share the quads above.
 - **Phone:** none of these craft are on a phone but Regatta's one near rival, and `craftContact` is off there; the power craft and the
   paddle-wheeler keep their own tiers (no contact on a phone). Tests: `tests/craft-contact.test.mjs`.
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0&quality=0`, 1280 x 720, 10 ABBA rounds of 240 frames, load average 4-15): Regatta's
+  start with five rivals +0.07 ms (-0.44 to 0.64) against `?craftcontact=0`; the kayaks -0.04 ms (noisy, -8.6 to 8.3); against the
+  commit before: the glass boat +0.18 ms (-0.96 to 4.89), the paddle-wheeler +0.05 ms, a planing runabout 0.00 ms, the moored fleet at
+  noon -0.02 ms; the phone profile (844 x 390, Battery) at two starts +0.01 and -0.01 ms (-0.07 to 0.04).
 
 ### The water at her hull (render/boat/hullRim.js; render/water.js; render/heroContact.js RINGS; sim/idleBob.js)
 The water side of her waterline, so she sits in the lake and not on it. One plan and one height law, read by every draw that meets
