@@ -103,22 +103,25 @@ test('drawn where counted: his hips and hers in the drawing against the roll\'s 
   assert.ok(seatedT > 8 && seatedT < 16, `seated on the breezy reach at ${seatedT?.toFixed(1)} s`);
   assert.ok(err.helmRest < 0.07 && err.helmSeat < 0.07, 'his hips where the roll counts them, at the wheel and on the seat');
   for (const k of ['rail', 'haul', 'look', 'centre']) if (err.crewJob[k]) assert.ok(mean(err.crewJob[k]) < 0.12, `her hips at ${k}: drawn vs counted ${mean(err.crewJob[k]).toFixed(3)} m`);
+  // (coming down off the coaming for a job she waits on her seat until her feet are on the sole; the roll holds her as long)
+  assert.ok(mx(err.crewJob.rail) < 0.1, `her hips on her seat counted where drawn at every moment, down off the coaming too (${mx(err.crewJob.rail).toFixed(3)} m at worst)`);
   assert.ok(err.crewJob.haul && err.crewJob.look, 'the halyard and the lookout were both visited');
 });
 
 test('a tack from his seat: he stands for the call, she waits for him off the seat before going aft to her winch, both cross, he sits again', () => {
   const pose = (t) => { if (t < 20) return base(); const k = Math.min(1, Math.max(0, (t - 22.5) / 1.6)), sw = Math.cos(Math.PI * k); return base({ heel: 14 * DEG * sw, boom: 0.5 * sw, awa: -0.9 * sw, rudder: t < 24.5 ? 0.5 : 0, call: t < 25 ? { kind: 'tack' } : null }); };
-  let prepAt = null, uAtPrep = null, minGap = 9, sides = [], sitAgain = null, stoodBy = null;
+  let prepAt = null, uAtPrep = null, feetAtPrep = null, minGap = 9, sides = [], sitAgain = null, stoodBy = null;
   run(60, pose, (C, t) => {
     const hs = C.state.seat, mv = C.state.mv;
     if (t > 20 && stoodBy == null && hs.u <= 0) stoodBy = t;
-    if (t > 20 && prepAt == null && mv?.b.k === 'winch') { prepAt = t; uAtPrep = hs.u; }
+    if (t > 20 && prepAt == null && mv?.b.k === 'winch') { prepAt = t; uAtPrep = hs.u; feetAtPrep = C.targets('crew', 1).feet.map((f) => f[1]); }
     if (t > 20) { const a = C.targets('helm', 1).hip, b = C.targets('crew', 1).hip; minGap = Math.min(minGap, Math.hypot(a[0] - b[0], a[2] - b[2])); }
     if (t > 30 && hs.u >= 1 && sitAgain == null) { sitAgain = t; sides.push(hs.side, C.state.at.s); }
   });
-  console.log(`call at 20 s: he is at the wheel by ${stoodBy?.toFixed(2)} s; she goes aft at ${prepAt?.toFixed(2)} s (his seat ${uAtPrep?.toFixed(2)}); nearest hips ${minGap.toFixed(2)} m; seated again at ${sitAgain?.toFixed(1)} s`);
+  console.log(`call at 20 s: he is at the wheel by ${stoodBy?.toFixed(2)} s; she goes aft at ${prepAt?.toFixed(2)} s (his seat ${uAtPrep?.toFixed(2)}, her ankles ${feetAtPrep?.map((y) => y.toFixed(2))} m); nearest hips ${minGap.toFixed(2)} m; seated again at ${sitAgain?.toFixed(1)} s`);
   assert.ok(stoodBy - 20 < HELM_SEAT.riseS + 0.2, 'up at the wheel within riseS of the call');
   assert.ok(uAtPrep < 0.36, 'she waits until he is up off the seat by her winch');
+  assert.ok(feetAtPrep.every((y) => y < HALCYON.sole + 0.085 * rig.scale(SEX.crew) + 0.01), `and until both her feet are down off the seat on the sole (ankles at ${feetAtPrep.map((y) => y.toFixed(2))} m)`);
   assert.ok(prepAt - 20 < 2, 'and still goes well before the bow is through (2.5 s after the call)');
   assert.ok(minGap > 0.4, `never through each other (${minGap.toFixed(2)} m between the hips)`);
   assert.ok(sitAgain > 36 && sitAgain < 48, 'seated again on the new tack once the breeze is steady');
@@ -140,26 +143,78 @@ test('the posed figure seated: his inboard hand on the rim in reach, the other o
   assert.ok(Math.min(ankL[1], ankR[1]) < HALCYON.sole + 0.15 && pel[1] > HALCYON.seat, 'seated on the seat, feet on the sole');
   const her = C.targets('crew', 1).hip, gap = Math.hypot(her[0] - T.hip[0], her[2] - T.hip[2]);
   assert.ok(Math.sign(her[0]) === sd && gap < 1.35 && gap > 0.5, `beside her on the high side (${gap.toFixed(2)} m between the hips)`);
-  // (she up on the coaming forward of him, outboard of his hips and above them: from astern both show)
-  assert.ok(Math.abs(her[0]) - Math.abs(T.hip[0]) > 0.25 && her[1] - T.hip[1] > 0.12 && T.hip[2] - her[2] > 0.9, `she sits up on the coaming forward of him (hips ${her.map((v) => v.toFixed(2))})`);
+  // (she up on the coaming forward of him, outboard of his hips and above them: from astern both show, her head outboard of his and higher)
+  assert.ok(Math.abs(her[0]) - Math.abs(T.hip[0]) > 0.25 && her[1] - T.hip[1] > 0.12 && T.hip[2] - her[2] > 0.45, `she sits up on the coaming forward of him (hips ${her.map((v) => v.toFixed(2))})`);
+  const hh = bone(Jh, /^Head$/), sh = bone(joints(C, 'crew'), /^Head$/);
+  console.log(`from astern: her head ${sh.map((v) => v.toFixed(2))}, his ${hh.map((v) => v.toFixed(2))}`);
+  assert.ok(Math.abs(sh[0]) - Math.abs(hh[0]) > 0.25 && sh[1] - hh[1] > 0.1, 'her head outboard of his and above it: from astern he does not hide her');
 });
 
 test('she sits up on the coaming with her feet on the seat: knees bent, the ankles at the seat, held so through a long reach', () => {
   const C = createBoatCrew(), knee = (h, k, f) => { const a = [h[0] - k[0], h[1] - k[1], h[2] - k[2]], b = [f[0] - k[0], f[1] - k[1], f[2] - k[2]]; return Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / Math.hypot(...a) / Math.hypot(...b)) / DEG; };
   const seatY = HALCYON.seat + 0.085 * rig.scale(SEX.crew);
-  let n = 0, worst = { knee: 0, ankle: Infinity };
+  let n = 0, worst = { knee: 0, ankle: Infinity, high: -Infinity }, high = 0;
   run(40, () => base(), (c, t) => {
     if (t < 16 || c.state.room.k < 0.95) return;
     n++; const Jc = joints(c, 'crew');
     for (const s of ['l', 'r']) {
       const th = bone(Jc, new RegExp(`^thigh_${s}$`)), ca = bone(Jc, new RegExp(`^calf_${s}$`)), ft = bone(Jc, new RegExp(`^foot_${s}$`));
-      worst.knee = Math.max(worst.knee, knee(th, ca, ft)); worst.ankle = Math.min(worst.ankle, ft[1]);
+      worst.knee = Math.max(worst.knee, knee(th, ca, ft)); worst.ankle = Math.min(worst.ankle, ft[1]); worst.high = Math.max(worst.high, ca[1] - th[1]); high += (ca[1] - th[1]) / 2;
     }
   }, C);
-  console.log(`up on the coaming ${(n * DT).toFixed(1)} s: the straightest knee ${worst.knee.toFixed(0)}°, the lowest ankle ${worst.ankle.toFixed(2)} m (the seat's ankle height ${seatY.toFixed(2)} m)`);
+  console.log(`up on the coaming ${(n * DT).toFixed(1)} s: the straightest knee ${worst.knee.toFixed(0)}°, the knees above the hip joints ${(high / n).toFixed(3)} m on average (at most ${worst.high.toFixed(3)}), the lowest ankle ${worst.ankle.toFixed(2)} m (the seat's ankle height ${seatY.toFixed(2)} m)`);
   assert.ok(n * DT > 20, `up on the coaming beside him for most of the reach (${(n * DT).toFixed(1)} s)`);
   assert.ok(worst.knee < 150, `her knees bent as she sits (the straightest ${worst.knee.toFixed(0)}°): straight legs read as a runner's stride`);
+  assert.ok(high / n < 0.13 && worst.high < 0.16, `her legs down along the seat, her knees a little above her hips as on a chair (${(high / n).toFixed(3)} m on average): feet beside her hips put them 0.2 m up, a crouch`);
   assert.ok(worst.ankle > seatY - 0.04, `her feet on the seat, not reaching for the sole (the lowest ankle ${worst.ankle.toFixed(2)} m)`);
+});
+
+test('her knees over her feet: on her own seat with him at the wheel, and up on the coaming beside him', () => {
+  // each knee in the upright plane through its hip joint and its ankle (the knee bends toward the toes, not out to a side)
+  const off = (C) => { const Jc = joints(C, 'crew'); let worst = 0;
+    for (const s of ['l', 'r']) {
+      const h = bone(Jc, new RegExp(`^thigh_${s}$`)), k = bone(Jc, new RegExp(`^calf_${s}$`)), f = bone(Jc, new RegExp(`^foot_${s}$`));
+      const ax = f[0] - h[0], az = f[2] - h[2], bx = k[0] - h[0], bz = k[2] - h[2], n = Math.hypot(ax, az);
+      assert.ok(ax * bx + az * bz > 0, 'the knee out toward the foot');
+      worst = Math.max(worst, Math.abs(ax * bz - az * bx) / n);
+    }
+    return worst;
+  };
+  let seat = 0, room = 0, nSeat = 0, nRoom = 0;
+  run(14, () => base({ aws: 3.5 }), (C, t) => { if (t > 6 && !C.state.mv && C.state.at.k === 'rail') { seat = Math.max(seat, off(C)); nSeat++; } });
+  run(30, () => base(), (C, t) => { if (C.state.room.k > 0.95) { room = Math.max(room, off(C)); nRoom++; } });
+  console.log(`a knee off the plane of its hip and ankle: on her seat ${(seat * 100).toFixed(1)} cm, up on the coaming ${(room * 100).toFixed(1)} cm`);
+  assert.ok(nSeat > 100 && nRoom > 100, 'both seen at rest');
+  assert.ok(seat < 0.02 && room < 0.02, 'each knee over its foot on her seat and up on the coaming');
+});
+
+test('up onto the coaming and down: her feet onto the seat before her hips rise, off it after they land; no sole through a seat; calm steps', () => {
+  // the cushions' boxes (models/boat/cockpit.json seats: |x|, z) under the seat's top
+  const SEATS = [[0.805, 1.263, 1.46, 1.91], [1.101, 1.242, 1.99, 3.31]], sc = rig.scale(SEX.crew);
+  const inSeat = (p) => p[1] < HALCYON.seat - 0.005 && SEATS.some(([a, b, z0, z1]) => Math.abs(p[0]) > a && Math.abs(p[0]) < b && p[2] > z0 && p[2] < z1);
+  const pose = (t) => (t < 26 ? base() : base({ heel: 3 * DEG }));   // he sits by about 11 s; the lull from 26 s stands him
+  let through = 0, deep = 0, prev = null, peak = 0, firstAt = null, upAt = null, hipsAt = null, downAt = null, landAt = null, solesAt = null;
+  run(40, pose, (C, t) => {
+    const Jc = joints(C, 'crew'), r = C.state.room, T = C.targets('crew', 1);
+    for (const s of ['l', 'r']) {
+      const an = bone(Jc, new RegExp(`^foot_${s}$`)), bl = bone(Jc, new RegExp(`^ball_${s}$`)), lf = bone(Jc, new RegExp(`^ball_leaf_${s}$`));
+      for (const p of [[an[0], an[1] - 0.085 * sc, an[2]], [bl[0], bl[1] - 0.027, bl[2]], [lf[0], lf[1] - 0.027, lf[2]]]) if (inSeat(p)) { through += DT / 2; deep = Math.max(deep, HALCYON.seat - p[1]); }
+    }
+    const feet = [bone(Jc, /^foot_l$/), bone(Jc, /^foot_r$/)], onSeat = feet.map((f) => f[1] > HALCYON.seat);
+    if (prev) for (let f = 0; f < 2; f++) peak = Math.max(peak, d3(feet[f], prev[f]) / DT);
+    prev = feet;
+    if (firstAt == null && (onSeat[0] || onSeat[1])) firstAt = t;
+    if (upAt == null && onSeat[0] && onSeat[1]) upAt = t;
+    if (hipsAt == null && r.k > 0.05) hipsAt = t;
+    if (t > 26 && downAt == null && r.k < 0.05) downAt = t;
+    if (t > 26 && landAt == null && T.hip[1] < HALCYON.seat + 0.2) landAt = t;
+    if (t > 26 && solesAt == null && !onSeat[0] && !onSeat[1] && feet.every((f) => f[1] < HALCYON.sole + 0.15)) solesAt = t;
+  });
+  console.log(`a foot on the seat at ${firstAt?.toFixed(2)} s, both at ${upAt?.toFixed(2)} s, her hips rising at ${hipsAt?.toFixed(2)} s; down: hips on her seat at ${landAt?.toFixed(2)} s, both feet on the sole at ${solesAt?.toFixed(2)} s; a sole in a seat ${through.toFixed(2)} s (deepest ${(deep * 100).toFixed(1)} cm); the fastest ankle ${peak.toFixed(2)} m/s`);
+  assert.ok(firstAt != null && hipsAt != null && firstAt < hipsAt && upAt - hipsAt < 1, 'her first foot is up on the seat before her hips leave it, the second as she rises');
+  assert.ok(landAt != null && solesAt != null && solesAt > landAt, 'down onto her seat first, then her feet down to the sole');
+  assert.ok(through < 0.02, `no sole passes through a seat's front or top (${through.toFixed(2)} s)`);
+  assert.ok(peak < 2.6, `each step up or down is a calm one (the fastest ankle ${peak.toFixed(2)} m/s; one quick swing peaked at 4.4 m/s)`);
 });
 
 test('moving to the seat and back: a few steps, each foot planted while it bears weight (no slide), never a leap', () => {
