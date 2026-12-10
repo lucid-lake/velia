@@ -12,8 +12,12 @@
 //   small craft  Sand Harbor at 12:00: the day boats anchored off the coves (runabouts and a pontoon drawn); Zephyr Cove at 13:15: a rental
 //                pontoon out from the pier; Ski Run at 22:00: the jet ski drawn at her dock, none out; a place race (Tea House Run): its three
 //                spectator boats drawn, nothing else of the power craft
+//   a low sun    the paddle-wheeler lying off Zephyr Cove at 19:24 (?paddle=x,z,heading,0), seen from her sunlit quarter 45 m off: of the
+//                pixels she draws (the frame against the same frame with ?paddle=0), under 1 % are near white (luma 235 of 255 or more):
+//                her white paint is a worked gelcoat in the evening sun, never a lamp
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/busyLake.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -110,6 +114,24 @@ try {
     const keys = Object.keys(s?.render?.groups ?? {}), n = Object.values(s?.render?.groups ?? {}).reduce((a, b) => a + b, 0);
     check(n === 3 && keys.some((k) => /pontoon/.test(k)), `Tea House Run: its three spectator boats drawn, no traffic (${n}: ${keys.join(' ')})`);
     await page.close();
+  }
+  {
+    const at = [12850, -6050], hour = 19.4;
+    const { page: p0 } = await open(`birth=zephyr-cove&paddle=${at[0]},${at[1]},0,0`, hour);
+    const sun = await p0.evaluate(() => window.__velia.stats().sunAzimuthDeg); await p0.close();
+    const az = ((sun - 30) * Math.PI) / 180, eye = [at[0] + 45 * Math.sin(az), 4, at[1] - 45 * Math.cos(az)];   // north is -z
+    const cam = `camfov=40&campos=${eye.map((v) => v.toFixed(1)).join(',')}&camlook=${at[0]},3,${at[1]}`;
+    const frame = async (q) => {
+      const { page } = await open(`birth=zephyr-cove&${cam}&${q}`, hour);
+      for (let i = 0; i < 4; i++) await page.evaluate(() => window.__velia.renderOnce());
+      const png = PNG.sync.read(await page.screenshot()); await page.close(); return png.data;
+    };
+    const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    const on = await frame(`paddle=${at[0]},${at[1]},0,0`), off = await frame('paddle=0');
+    let drawn = 0, white = 0;
+    for (let i = 0; i < on.length; i += 4) if (Math.abs(luma(on, i) - luma(off, i)) > 12) { drawn++; if (luma(on, i) >= 235) white++; }
+    const pc = (100 * white / Math.max(1, drawn)).toFixed(2);
+    check(drawn > 5000 && white / drawn < 0.01, `the paddle-wheeler off Zephyr Cove at 19:24, from her sunlit quarter: ${pc} % of her ${drawn} pixels near white (under 1 %)`);
   }
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
