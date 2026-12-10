@@ -120,7 +120,23 @@ const CSS = `
   :is(#lk-load,.lk-view) .lk-cond.cc section+section{border-top:0;padding-top:0;position:relative}
   .lk-cond section+section::before{content:'';position:absolute;top:0;bottom:0;left:-12px;border-left:1px solid var(--rule)}
   .lk-cond section[data-s=wind] .wnd{grid-template-columns:64px minmax(0,1fr);gap:8px}.lk-cond section[data-s=wind] .rose{width:64px;height:64px}
-  .lk-cond section[data-s=sound] .snd{flex-wrap:wrap}.lk-cond section[data-s=sound] input[type=range]{flex-basis:100%;margin:4px 0 0}}
+  .lk-cond section[data-s=sound] .snd{flex-wrap:wrap}.lk-cond section[data-s=sound] input[type=range]{flex-basis:100%;margin:4px 0 0}
+  .lk-cond section[data-s=sound] h3 b{white-space:normal;text-align:right}
+  /* four strips (a tablet has Weather) are too many columns for a phone-sized frame: three columns, the top row in the pill's order
+     (Time · Weather · Wind) and Sound under Weather, so the hours' names, the wind's names and the song's title keep their full words;
+     the sheet then spans the frame, the help's tabs and plate at the right edge included, so it sits over them while open (they sit
+     over the book and the menu, at z card + 2) */
+  .lk-view.nb.sheet:has(.lk-cond:not([hidden]) > section[data-s=weather]){z-index:calc(var(--lk-z-card,20) + 3)}
+  .lk-view .lk-cond:has(> section[data-s=weather]){grid-auto-flow:row;grid-template-columns:minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,1.1fr);
+    grid-template-areas:"time weather wind" "time sound wind";grid-template-rows:auto 1fr;row-gap:10px}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=time]{grid-area:time}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=weather]{grid-area:weather}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=wind]{grid-area:wind}
+  :is(#lk-load,.lk-view) .lk-cond.cc:has(> section[data-s=weather]) section[data-s=sound]{grid-area:sound;border-top:1px solid var(--rule);padding-top:10px}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=sound]::before{content:none}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=sound] .snd{flex-wrap:nowrap}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=sound] input[type=range]{flex:1 1 0;margin:0 4px}
+  .lk-view .lk-cond:has(> section[data-s=weather]) section[data-s=sound] .rb{flex:none}}
 `;
 
 const wxRows0 = (weather) => (weather?.rows ?? []).length;
