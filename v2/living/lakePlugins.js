@@ -26,13 +26,14 @@ import { FIREWORKS } from './plugins/fireworks.js';
 import { BIRDS } from './plugins/birds.js';
 import { ANCHORED } from './plugins/anchored.js';
 import { BUSY_LAKE } from './plugins/busy.js';
+import { SUN_RAYS } from './plugins/sunRays.js';
 export { CREW_ROW, TESSIE, FIREWORKS };
 export { MOORED_KEEP } from './plugins/shared.js';
 
-export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE];
+export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE, SUN_RAYS];
 
 export const ORDER = {
-  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew'],
+  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'sunRays'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
   'create.fireworks': ['fireworks'],
@@ -40,9 +41,9 @@ export const ORDER = {
   boat: ['anchored', 'tour', 'busy', 'paddle', 'power', 'heli'],
   'boot.night': ['fireworks'],
   'boot.pipes': ['fireworks'],
-  'graph.post': ['fireworks'],
+  'graph.post': ['fireworks', 'sunRays'],
   'compute.forest': ['fireworks'],
-  'scene.depth': ['fireworks'],
+  'scene.depth': ['fireworks', 'sunRays'],
   'start.pose': ['fireworks'],
   attach: ['fireworks', 'kayaks', 'tessie'],
   audio: ['kayaks', 'tessie'],
@@ -51,7 +52,7 @@ export const ORDER = {
   music: ['birds'],
   'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds'],
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
-  'fill.living': ['kayaks', 'crew', 'tessie'],
+  'fill.living': ['kayaks', 'crew', 'tessie', 'sunRays'],
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
@@ -79,5 +80,5 @@ export const ORDER = {
   'stats.tessie': ['tessie'],
   'stats.birds': ['birds'],
   'stats.show': ['fireworks'],
-  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
+  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli', 'sunRays'],
 };

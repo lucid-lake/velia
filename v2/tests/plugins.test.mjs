@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { createPluginList, checkOrder, fetchChunks } from '../engine/plugins.js';
 import { LAKE_PLUGINS, ORDER } from '../living/lakePlugins.js';
 
-// boot()'s order at each anchor before the move (Tessie moved in at C3; the fireworks at the round 3 follow-up, from main.js at cf282a91)
+// boot()'s order at each anchor before the move (Tessie moved in at C3; the fireworks at the round 3 follow-up, from main.js at cf282a91); the
+// sun's rays (a new row, no hand-wired call before it) last at each of its anchors
 const RECORDED = {
-  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew'],
+  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'sunRays'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
   'create.fireworks': ['fireworks'],
@@ -16,9 +17,9 @@ const RECORDED = {
   boat: ['anchored', 'tour', 'busy', 'paddle', 'power', 'heli'],
   'boot.night': ['fireworks'],
   'boot.pipes': ['fireworks'],
-  'graph.post': ['fireworks'],
+  'graph.post': ['fireworks', 'sunRays'],
   'compute.forest': ['fireworks'],
-  'scene.depth': ['fireworks'],
+  'scene.depth': ['fireworks', 'sunRays'],
   'start.pose': ['fireworks'],
   attach: ['fireworks', 'kayaks', 'tessie'],
   audio: ['kayaks', 'tessie'],
@@ -27,7 +28,7 @@ const RECORDED = {
   music: ['birds'],
   'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds'],
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
-  'fill.living': ['kayaks', 'crew', 'tessie'],
+  'fill.living': ['kayaks', 'crew', 'tessie', 'sunRays'],
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
@@ -55,7 +56,7 @@ const RECORDED = {
   'stats.tessie': ['tessie'],
   'stats.birds': ['birds'],
   'stats.show': ['fireworks'],
-  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
+  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli', 'sunRays'],
 };
 
 test('the lake list: every plug-in and anchor in ORDER, the order as boot() had it', () => {
