@@ -44,6 +44,7 @@ import { createStroke, strokeStep, meanForce, lookAt, STROKE } from './kayak-str
 import { createMind, think } from '../../src/sim/kayaks/mind.js';
 import { placePair, pairLooks, createSpotLine, FIRST } from '../../src/sim/kayaks/first.js';
 import { kayakContact, drift, wakeRock } from '../../src/sim/kayaks/contact.js';
+import { toBody, pointVel, OUTLINE_POLY } from '../../src/sim/race/contact.js';
 import { pickTier, capFull, lodFor } from '../../src/sim/kayaks/lod.js';
 import { pickLook, PFD_COLOURS } from '../../src/sim/props/paddler/look.js';
 import { KAYAK, KAYAK_COLOURS } from '../../src/props/kayak/dims.js';
@@ -68,6 +69,7 @@ const REST = Object.freeze({ throttle: 0, turn: 0 });
 // holdS the seconds the swimmer waits beside the hull (seeded in the range) while she is more than reachM off, awayS paddling away after
 export const TESSIE_REACT = Object.freeze({ watchM: 40, backM: 15, keepS: 5, turnDeg: 60, stopDeg: 25, lookMax: 100, spinW: 7, holdS: Object.freeze([20, 40]), reachM: 15, awayS: 30, spookBackS: 3, spookAwayS: 20 });
 const RDEG = Math.PI / 180;
+const HULL_HALF_L = Math.max(...OUTLINE_POLY.map((p) => Math.abs(p[0])));   // the sailboat's half length on its outline (m): the stern's and the stem's reach
 const L = KAYAK.length * 0.38, B = KAYAK.beam * 0.40;   // v1's float: five heights at ±0.38 L, ±0.40 B
 
 // sRGB hex → linear rgb
@@ -407,9 +409,10 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
     // a hard one on the beam puts it over, v2/sim/kayak-roll.js)
     if (ps) for (const it of items) {
       const a = it.a; if (Math.hypot(a.x - ps.x, a.z - ps.z) > 9) continue;
-      // the closing speed across the kayak before the contact resolves (the boat's velocity less the kayak's, on its beam)
-      const ch = Math.cos(a.heading), sh = Math.sin(a.heading), bh = ps.heading;
-      const vbx = Math.sin(bh) * (ps.u ?? 0) + Math.cos(bh) * (ps.v ?? 0), vbz = -Math.cos(bh) * (ps.u ?? 0) + Math.sin(bh) * (ps.v ?? 0);
+      // the closing speed across the kayak before the contact resolves (the hull's velocity where it meets the kayak, its
+      // surge, sway and the turn's swing: a stern swinging in a turn, less the kayak's, on its beam)
+      const ch = Math.cos(a.heading), sh = Math.sin(a.heading);
+      const [kbx, kby] = toBody(ps, a.x, a.z), [vbx, vbz] = pointVel(ps, Math.max(-HULL_HALF_L, Math.min(HULL_HALF_L, kbx)), kby);
       const vkx = Math.sin(a.heading) * a.v + (a.pvx ?? 0), vkz = -Math.cos(a.heading) * a.v + (a.pvz ?? 0);
       const vBeam = (vbx - vkx) * ch + (vbz - vkz) * sh;   // + : the boat moving to the kayak's starboard
       const cc = kayakContact(ps, a);
@@ -417,10 +420,11 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       // the first touch: the hull pressing into the kayak's side must shove its beam up to the boat's speed (the boat ≈ 40 ×
       // heavier; little restitution: contact.js's 0.15, the sway's added mass 1.5 ×), at the bow flare's height over the roll
       // centre: pushed to starboard above it, the starboard side goes down. Only from the side the boat is on, closing, and
-      // once a touch (the resolver parts them a frame and the hull meets the kayak again while it keeps pressing: one shove)
+      // once a touch (the resolver parts them a frame and the hull meets the kayak again while it keeps pressing: one shove).
+      // A kayak already over is only pushed clear: its light empty hull is not spun again
       const sideC = Math.sign((cc.x - a.x) * ch + (cc.z - a.z) * sh) || -Math.sign(vBeam);
       let jb = 0;
-      if (time - it.touchT > 0.5 && vBeam * sideC < 0) { jb = 1.15 * HULL.M * 1.5 * vBeam; rollImpulse(it.R, -jb * ROLL.hitH); }
+      if (time - it.touchT > 0.5 && vBeam * sideC < 0 && !it.R.busy) { jb = 1.15 * HULL.M * 1.5 * vBeam; rollImpulse(it.R, -jb * ROLL.hitH); }
       it.touchT = time;
       if (cc.j > 1) {
         if (!it.R.busy) Object.assign(it.m, { braceT: 1.0, closed: true, closeT: 3, closeMode: 'sprint', closeAway: Math.atan2(a.x - ps.x, -(a.z - ps.z)) });
