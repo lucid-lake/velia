@@ -572,6 +572,9 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   }
   p.y += heroRim(p.xz);   // the water's rim against the player's hull and its dip under her (render/boat/hullRim.js; 0 away from her)
   var o: WV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; o.uv0 = vec2f(x0, z0); o.shv = shv;
+  // past the coarsest held grid the ground ends (the quadtree draws no node there) and no lake lies: the grid's vertex goes
+  // behind the far plane, so the water neither draws nor writes depth there and the sky shows where the land ends
+  if (terrainHeld(x0, z0) < 0.5) { o.pos.z = -o.pos.w; }
   ${detail && !lite ? 'o.vg = w2Gain(vec2f(x0, z0));   // waterDetail: the variation layer per vertex (its noise is 123 m and longer: interpolated, it is the same)' : ''}
   o.gain = gn; o.damp = dmp;
   o.boost = select(vec2f(1.0), vec2f(slopeBoost(shr.y, SU.reach.z), slopeBoost(shr.z, SU.reach.w)), suOn(${SURF_BITS.boost}u));   // #56 M1: v1 draws the bay's slopes × 2

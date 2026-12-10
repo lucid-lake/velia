@@ -152,6 +152,12 @@ ${SLOTS.map((s, k) => `  if (${k}u <= last) {
   }`).join('\n')}
   return acc;
 }
+// 1 inside the coarsest held grid (the ground ends at its edge: past it the quadtree draws no node), else 0
+fn terrainHeld(x: f32, z: f32) -> f32 {
+  let L = TU.lv[u32(TU.hs.z)];
+  let fx = (x - L.a.x) * L.a.z; let fz = (z - L.a.y) * L.a.z;
+  return select(0.0, 1.0, min(min(fx, fz), min(L.b.x - 1.0 - fx, L.b.y - 1.0 - fz)) >= 0.0);
+}
 // the finest held grid's spacing at (x, z)
 fn terrainSpacing(x: f32, z: f32) -> f32 {
   let last = u32(TU.hs.z);
