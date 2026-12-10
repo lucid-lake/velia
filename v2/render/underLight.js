@@ -124,8 +124,9 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   return vec4f(min(L, vec3f(64.0)), min(tS, 1e4));
 }`;
 
-// the depth-aware 3 × 3 blur of the half-resolution shafts (hides the jitter's grain; a = the scene's distance)
-const SHAFT_BLUR_WGSL = `
+// the depth-aware 3 × 3 blur of the half-resolution shafts (hides the jitter's grain; a = the scene's distance); the sun's rays
+// above the water share it (render/sunRays.js)
+export const SHAFT_BLUR_WGSL = `
 struct VOut { @builtin(position) pos: vec4f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut { var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0)); var o: VOut; o.pos = vec4f(p[i], 0.0, 1.0); return o; }
 @group(0) @binding(0) var tR: texture_2d<f32>;
@@ -141,8 +142,9 @@ struct VOut { @builtin(position) pos: vec4f }
   return vec4f(acc / ws, c.a);
 }`;
 
-// the depth-aware upsample onto the frame's colour (added: blend one, one; the alpha kept)
-const SHAFT_UP_WGSL = (frameStruct, ms) => `diagnostic(off, derivative_uniformity);
+// the depth-aware upsample onto the frame's colour (added: blend one, one; the alpha kept); shared with render/sunRays.js. far: the
+// distance (m) the half-size alpha is capped at and the sky's (no depth) stands at; a surface past it blends with the sky
+export const SHAFT_UP_WGSL = (frameStruct, ms, far = 1e4) => `diagnostic(off, derivative_uniformity);
 ${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${FULLSCREEN}
@@ -151,8 +153,8 @@ ${FULLSCREEN}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let px = vec2i(v.pos.xy);
   let dz = textureLoad(tDepth, px, 0);
-  var tf = 1e4;
-  if (dz > 0.0) { let h = F.invViewProj * vec4f(v.ndc, dz, 1.0); tf = min(distance(h.xyz / h.w, F.cam.xyz), 1e4); }
+  var tf = ${far.toFixed(1)};
+  if (dz > 0.0) { let h = F.invViewProj * vec4f(v.ndc, dz, 1.0); tf = min(distance(h.xyz / h.w, F.cam.xyz), ${far.toFixed(1)}); }
   let hp = v.pos.xy * 0.5 - 0.5; let b = floor(hp); let fr = hp - b; let bi = vec2i(b);
   let mx = vec2i(textureDimensions(tR)) - 1;
   var acc = vec3f(0.0); var ws = 0.0;

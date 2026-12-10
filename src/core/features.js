@@ -358,6 +358,11 @@ export const POLICIES = Object.freeze({
   bloom: { fixed: true, axes: 'form', aliases: '?bloom=0 (off everywhere), ?bloom=1 (on everywhere, a phone too), ?profile=form:phone',
     why: 'the soft glow round bright lights (render/bloom.js: 3 pipelines, a half-size mip chain, 11 small passes) on a tablet or a desktop; never on a phone unless ?bloom=1',
     tier: (p, c) => (c.flags.bloom === '0' ? 'off' : c.flags.bloom === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- the sun's rays through the cloud deck (render/sunRays.js): a half-size ray march, a blur and an add after the scene, at a low
+  // sun and as a storm clears. Desktop and tablet only; ?rays= scales them, ?rays=0 builds none ---
+  sunRays: { fixed: true, axes: 'form', aliases: '?rays=0 (off), ?rays=2 (double strength), ?profile=form:phone',
+    why: 'the sun\'s rays through gaps in the cloud deck at a low sun and as a storm clears (render/sunRays.js: 3 pipelines, 3 small passes, half size) on a tablet or a desktop; never on a phone',
+    tier: (p, c) => (!(parseFloat(c.flags.rays ?? 1) > 0) || phoneOnly(p, c) ? 'off' : 'on') },
   // owner, 2026-11-27: the short arrival (v2/ui/arrival.js; it replaced the cinematic intro's letterbox, lens look and staged HUD):
   // on the first Sail or Cruise of a page load the camera eases from a wider start into the Boat view in 2.6 s; on every form (a camera
   // ease only: no DOM, no pass); never in a capture or an automated browser unless ?arrival=1. At a start tied up in the marina's slip
