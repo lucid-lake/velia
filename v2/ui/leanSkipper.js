@@ -68,6 +68,8 @@ export const LEAN_CLASS = Object.freeze({
   // the Tessie RPG, phase 6 (v2/sim/tessieBounty.js SETS, v2/sim/tessieWary.js CHATTER): a set's legend line and the lookout's two
   // chatter lines, once ever each
   'tip.tessie.legend.emerald': TIP, 'tip.tessie.legend.south': TIP, 'tip.tessie.chatter.fannette': TIP, 'tip.tessie.chatter.lake': TIP,
+  // a hunt done (v2/sim/tessieBounty.js HUNTS): its line, once ever each
+  'tip.tessie.hunt.unseen': TIP, 'tip.tessie.hunt.lured': TIP, 'tip.tessie.hunt.pinged': TIP, 'tip.tessie.hunt.roam': TIP,
   // the free trials (v2/sim/tessieTrials.js): "Free try: 5 Sonars. …" on a skill's first trial, "That was your last free Sonar." after its
   // last; once ever each
   'tip.tessie.try.sonar': TIP, 'tip.tessie.try.lure': TIP, 'tip.tessie.try.pounce': TIP,

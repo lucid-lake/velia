@@ -34,7 +34,7 @@ export function createCheatCode(code = CHEAT.code) {
 }
 
 // a save seen through the cheat: every skill at rank 4, no point to spend (the halo stays dark), the trials as they were
-const cheatView = (save) => ({ ...save, ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, CHEAT.rank])), points: 0, byType: Object.fromEntries(Object.entries(save.byType).map(([k, v]) => [k, { ...v }])), trials: { ...save.trials }, sets: [...save.sets] });
+const cheatView = (save) => ({ ...save, ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, CHEAT.rank])), points: 0, byType: Object.fromEntries(Object.entries(save.byType).map(([k, v]) => [k, { ...v }])), trials: { ...save.trials }, sets: [...save.sets], seen: [...(save.seen ?? [])], hunts: [...(save.hunts ?? [])] });   // every list copied: with no store the copy and the real save share nothing
 
 export function cheatBounty(real, { on = () => false, storage = null } = {}) {
   let mem = null;   // the cheat's copy, made when it comes on, dropped when it goes off

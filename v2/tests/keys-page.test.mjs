@@ -120,7 +120,7 @@ test('a phone: its flat controls\' picture alone, no caps, its five controls and
 
 test('Tessie\'s Book line names her Book\'s tabs', () => {
   const views = tessiePage({ bounty: createTessieBounty({}), facts: CRAFT }).views();
-  const sets = new Set(SETS.map((s) => s.id));
+  const sets = new Set([...SETS.map((s) => s.id), 'hunts']);   // the hunts are a page of the Bounty tab
   const names = [...new Set(views.map((v) => (sets.has(v.id) ? 'bounty' : v.id[0].toUpperCase() + v.id.slice(1))))];
   assert.equal(KEY_TESSIE.book, `Her dials open her Book: ${names.join(', ')}.`);
 });
