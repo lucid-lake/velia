@@ -693,7 +693,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let st = stormSlope(v.uv0, fp);   // M5e: the rain's rings (near), its hiss and the outflow's band (roughness)
   sl += st.xy;
   sl += wk.slope; slC += wk.slope;   // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's)
-  let hRS = heroRimSlope(v.world.xz); sl += hRS; slC += hRS;   // the rim and the narrow lip at the player's hull (render/boat/hullRim.js)
+  // the player's hull (render/boat/hullRim.js): her plan's distance and gradient, read only near her (else far: no rim, band or lace)
+  var hG = vec3f(9.0, 0.0, 0.0); if (heroNear(v.world.xz)) { hG = heroPlanG(v.world.xz); }
+  let hRS = heroRimSlope(hG); sl += hRS; slC += hRS;   // the rim and the narrow lip bend the normal and the mirror's ray
   // #56 M3: the shore trains' slopes where the pixel resolves their wave; past it their slope is roughness (steady, no flicker)
   var shV = 0.0;
   if (shAct && shW.a0 > 0.0) {
@@ -950,7 +952,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   }
   // her contact band (render/boat/hullRim.js HULL_BAND): the lace by her side, in the water's own foam (the wake's share: it keeps the keep)
-  let hD = select(9.0, heroPlanD(v.world.xz), heroNear(v.world.xz));
+  let hD = hG.x;
   let hLace = heroLace(v.world.xz, hD, F.cam.w, heroLaceGate(F.wind.x));
   let wakeH = max(wakeF, hLace);
   let foam = max(capF, wakeH);

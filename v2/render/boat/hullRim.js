@@ -10,7 +10,8 @@
 //   planDist(x, z, rec, halfL)   signed distance to her plan (m; < 0 under her): the contact shader's plan
 //   rimAt(d)                     the water's lift over the drawn sea at distance d from her plan (m)
 //   lipSlope(d)                  the narrow lip's slope along d (fragment only; dh/dd)
-//   HULL_RIM_WGSL                fn heroPlanD(xz) -> f32, fn heroRim(xz) -> f32 (0 when off or far), fn heroRimSlope(xz) -> vec2f
+//   rimDer(d)                    the rim's slope along d (the shader's analytic twin; the plan's gradient: planDist's)
+//   HULL_RIM_WGSL                fn heroPlanG(xz) -> (d, gradient), heroPlanD, heroNear, heroRim(xz) (0 when off or far), heroRimSlope(g)
 import { DEFAULT_DIMS } from '../../../src/sim/boat/dims.js';
 
 // her plan (render/heroContact.js reads it): halfB her waterline's half beam (m, fitted to the drawn hull's edge from a low Chase
@@ -41,6 +42,8 @@ export function rimAt(d, R = HULL_RIM) {
   if (d >= 0) return R.lift * (1 - ss(R.flat, R.out, d));
   return R.lift - (R.lift + R.dip) * ss(R.dipD[0], R.dipD[1], -d);
 }
+const ssd = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return 6 * k * (1 - k) / (e1 - e0); };
+export const rimDer = (d, R = HULL_RIM) => (d >= 0 ? -R.lift * ssd(R.flat, R.out, d) : (R.lift + R.dip) * ssd(R.dipD[0], R.dipD[1], -d));
 export const lipSlope = (d, R = HULL_RIM) => (d > 0 ? -(R.lip[0] / R.lip[1]) * Math.exp(-d / R.lip[1]) : 0);
 // the plan's centre in the frame from the sim's pose (x, z, heading, heel)
 export function heroCentre(out, pose) {
@@ -54,32 +57,43 @@ const f = (x) => x.toFixed(4);
 export const HULL_RIM_WGSL = (dims = DEFAULT_DIMS) => {
   const R = HULL_RIM, hl = heroHalfL(dims), P = HERO_PLAN;
   return `
-// her plan (render/boat/hullRim.js planDist): signed m from her waterline's plan, < 0 under her
-fn heroPlanD(xz: vec2f) -> f32 {
-  let h = F.hero.z; let d = xz - F.hero.xy;
-  let x = dot(d, vec2f(cos(h), sin(h))); let z = -dot(d, vec2f(sin(h), -cos(h)));
+// her plan's half beam at t (0 the stem, 1 the transom: planHalfBeam × halfB)
+fn heroW(t: f32) -> f32 { return ${f(P.halfB)} * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t))) * mix(1.0, ${f(P.stern)}, smoothstep(${f(P.fromT)}, 1.0, t)); }
+// her plan (render/boat/hullRim.js planDist): the signed m from her waterline's plan (< 0 under her) and its gradient in the world
+// (x, z): her starboard axis (cos h, sin h), her aft axis (-sin h, cos h); along her sides (sign x, -dw/dz), the taper by a difference
+fn heroPlanG(xz: vec2f) -> vec3f {
+  let h = F.hero.z; let c = cos(h); let s = sin(h); let d = xz - F.hero.xy;
+  let x = d.x * c + d.y * s; let z = d.y * c - d.x * s;
   let t = clamp((z / ${f(hl)} + 1.0) * 0.5, 0.0, 1.0);
-  let w = ${f(P.halfB)} * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t))) * mix(1.0, ${f(P.stern)}, smoothstep(${f(P.fromT)}, 1.0, t));
+  let w = heroW(t);
   let ez = abs(z) - ${f(hl)};
-  return select(abs(x) - w, length(vec2f(max(abs(x) - w, 0.0), ez)), ez > 0.0);
+  var gx = sign(x); var gz = 0.0; var dd = abs(x) - w;
+  if (ez > 0.0) {
+    let q = vec2f(max(abs(x) - w, 0.0), ez); dd = max(length(q), 1e-5);
+    gx = sign(x) * q.x / dd; gz = sign(z) * q.y / dd;
+  } else {
+    gz = -(heroW(min(t + 0.01, 1.0)) - heroW(max(t - 0.01, 0.0))) / ((min(t + 0.01, 1.0) - max(t - 0.01, 0.0)) * ${f(2 * hl)});
+  }
+  return vec3f(dd, gx * c - gz * s, gx * s + gz * c);
 }
+fn heroPlanD(xz: vec2f) -> f32 { return heroPlanG(xz).x; }
 // is xz within reach of her (the bound every read tests first; off: never)
 fn heroNear(xz: vec2f) -> bool { return F.hero.w > 0.5 && dot(xz - F.hero.xy, xz - F.hero.xy) < ${f((hl + R.reach) * (hl + R.reach))}; }
-// the water's lift at distance d from her plan (rimAt)
+// the water's lift at distance d from her plan (rimAt) and its slope along d (rimDer)
 fn heroRimOf(d: f32) -> f32 {
   if (d >= 0.0) { return ${f(R.lift)} * (1.0 - smoothstep(${f(R.flat)}, ${f(R.out)}, d)); }
   return ${f(R.lift)} - ${f(R.lift + R.dip)} * smoothstep(${f(R.dipD[0])}, ${f(R.dipD[1])}, -d);
 }
-// the water's lift over the drawn sea at xz (m; 0 far from her or with her off)
+fn heroSsd(e0: f32, e1: f32, x: f32) -> f32 { let k = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return 6.0 * k * (1.0 - k) / (e1 - e0); }
+fn heroRimDer(d: f32) -> f32 {
+  if (d >= 0.0) { return -${f(R.lift)} * heroSsd(${f(R.flat)}, ${f(R.out)}, d); }
+  return ${f(R.lift + R.dip)} * heroSsd(${f(R.dipD[0])}, ${f(R.dipD[1])}, -d);
+}
 fn heroRim(xz: vec2f) -> f32 { if (!heroNear(xz)) { return 0.0; } return heroRimOf(heroPlanD(xz)); }
-// the rim's and the narrow lip's slope at xz (dh/dx, dh/dz), by central differences of the plan (the lip: lipSlope)
-fn heroRimSlope(xz: vec2f) -> vec2f {
-  if (!heroNear(xz)) { return vec2f(0.0); }
-  let e = 0.02; let d0 = heroPlanD(xz);
-  let g = vec2f(heroPlanD(xz + vec2f(e, 0.0)) - heroPlanD(xz - vec2f(e, 0.0)), heroPlanD(xz + vec2f(0.0, e)) - heroPlanD(xz - vec2f(0.0, e))) / (2.0 * e);
-  let dr = (heroRimOf(d0 + e) - heroRimOf(d0 - e)) / (2.0 * e);
-  let dl = select(0.0, -${f(R.lip[0] / R.lip[1])} * exp(-d0 / ${f(R.lip[1])}), d0 > 0.0);
-  return g * (dr + dl);
+// the rim's and the narrow lip's slope (dh/dx, dh/dz) from heroPlanG's (d, gradient): (rimDer + lipSlope) along the gradient
+fn heroRimSlope(g: vec3f) -> vec2f {
+  let dl = select(0.0, -${f(R.lip[0] / R.lip[1])} * exp(-g.x / ${f(R.lip[1])}), g.x > 0.0);
+  return g.yz * (heroRimDer(g.x) + dl);
 }`;
 };
 

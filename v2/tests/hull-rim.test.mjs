@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wgslScope } from './helpers/wgslEval.mjs';
-import { HULL_RIM, HERO_PLAN, HULL_BAND, HULL_RIM_WGSL, HULL_BAND_WGSL, planDist, rimAt, lipSlope, bandAt, laceAt, laceGate, heroHalfL, heroCentre } from '../render/boat/hullRim.js';
+import { HULL_RIM, HERO_PLAN, HULL_BAND, HULL_RIM_WGSL, HULL_BAND_WGSL, planDist, rimAt, rimDer, lipSlope, bandAt, laceAt, laceGate, heroHalfL, heroCentre } from '../render/boat/hullRim.js';
 import { WATERLINE_WGSL } from '../render/boat/waterline.js';
 import { WATER_DRAW_WGSL } from '../render/water.js';
 import { RINGS, createRings, createHeroContact, HERO_CONTACT } from '../render/heroContact.js';
@@ -23,12 +23,20 @@ const RIM = HULL_RIM_WGSL();
 const env = (xz) => ({ F, xz, vec2f: (a, b) => [a, b] });
 const dotV = (a, b) => a[0] * b[0] + a[1] * b[1];
 const vecEnv = { dot: dotV, length: (v) => Math.hypot(...v), cos: Math.cos, sin: Math.sin };
-function planD(xz) {
-  const W = wgslScope(RIM, 'fn heroPlanD(');
-  const d = [xz[0] - F.hero.xy[0], xz[1] - F.hero.xy[1]];
-  const r = W.lets(['h', 'd', 'x', 'z', 't', 'w', 'ez'], { ...vecEnv, ...env(xz), xz: { ...xz }, F: { hero: { ...F.hero, xy: F.hero.xy } }, d });
-  return r.ez > 0 ? Math.hypot(Math.max(Math.abs(r.x) - r.w, 0), r.ez) : Math.abs(r.x) - r.w;
+// the plan's WGSL (heroPlanG) run in JS: (d, gradient x, z)
+function planG(xz) {
+  const W = wgslScope(RIM, 'fn heroPlanG(');
+  const heroW = (t) => wgslScope(RIM, 'fn heroW(').expr('return ', { t });
+  const e = { ...vecEnv, F, heroW, d: { x: xz[0] - F.hero.xy[0], y: xz[1] - F.hero.xy[1] } };   // d (a vector): given
+  const r = W.lets(['h', 'c', 's', 'x', 'z', 't', 'w', 'ez'], e);
+  let gx = Math.sign(r.x), gz = 0, dd = Math.abs(r.x) - r.w;
+  if (r.ez > 0) {
+    const q = [Math.max(Math.abs(r.x) - r.w, 0), r.ez]; dd = Math.max(Math.hypot(...q), 1e-5); gx = Math.sign(r.x) * q[0] / dd; gz = Math.sign(r.z) * q[1] / dd;
+    near(W.lets(['q'], { ...e, ...r, vec2f: (a, b) => [a, b] }).q[1], r.ez, 1e-12, 'the end\'s offset');
+  } else gz = W.expr('} else {\n    gz = ', { ...e, ...r });
+  return W.args('return vec3f(', { dd, gx, gz, c: r.c, s: r.s });
 }
+const planD = (xz) => planG(xz)[0];
 
 // the rim law's WGSL (heroRimOf): its first return over her side, its second under her
 const rimOf = (d) => { const W = wgslScope(RIM, 'fn heroRimOf('); const out = W.expr('{ return ', { d }); return d >= 0 ? out : W.expr('return ', { d }); };
@@ -42,6 +50,9 @@ test('her plan in the shader is planDist, and the rim law is rimAt: flat at the 
     const d = planD([x, z]);
     near(d, planDist(x, z, REC, hl), 2e-3, `plan at ${a} ahead, ${c} across`);
     near(rimOf(d), rimAt(d), 1e-4, `rim at d ${d.toFixed(2)}`);
+    // its gradient against planDist's own, by central differences (off the plan's creases)
+    const e = 1e-4, g = planG([x, z]), gx = (planDist(x + e, z, REC, hl) - planDist(x - e, z, REC, hl)) / (2 * e), gz = (planDist(x, z + e, REC, hl) - planDist(x, z - e, REC, hl)) / (2 * e);
+    if (Math.abs(c) > 0.05 && Math.abs(Math.abs(a) - hl) > 0.05) { near(g[1], gx, 0.01, `gradient x at ${a}, ${c}`); near(g[2], gz, 0.01, `gradient z at ${a}, ${c}`); }
   }
   for (const d of [-0.5, -0.15, 0, 0.1, HULL_RIM.flat]) near(rimAt(d), HULL_RIM.lift, 1e-9, `held at the lift at ${d} m: the cut on her side stays on one height`);
   assert.ok(HULL_RIM.lift >= 0.02 && HULL_RIM.lift <= 0.04, 'a 2-4 cm rim');
@@ -85,21 +96,29 @@ test('the hull and the water read the same height at her side: waterAt adds hero
 test('the water\'s fragment bends its normal by the rim and the lip, darkens its band and draws the lace in its own foam', () => {
   const src = WATER_DRAW_WGSL(wgslStruct(), null, false);
   const W = wgslScope(src, '@fragment fn fs(');
-  const g = W.expr('let hRS = ', { heroRimSlope: () => [0.1, -0.2], v: { world: { xz: [0, 0] } } });
+  const g = W.expr('let hRS = ', { heroRimSlope: () => [0.1, -0.2], hG: 0 });
   assert.deepEqual(g, [0.1, -0.2]);
   near(W.expr('sl += ', { hRS: 0.3 }), 0.3, 1e-12, 'into the normal\'s slope'); near(W.expr('slC += ', { hRS: 0.3 }), 0.3, 1e-12, 'and the mirror\'s ray');
   // the lace and the band at her side, by distance
-  const r = W.lets(['hD', 'hLace'], { select: (f, t, c) => (c ? t : f), heroPlanD: () => 0.05, heroNear: () => true, v: { world: { xz: [0, 0] } }, heroLace: (xz, d, t, gt) => laceAt(d, 0.7, gt), heroLaceGate: laceGate, F: { cam: { w: 0 }, wind: { x: 0.3 } } });
+  const r = W.lets(['hD', 'hLace'], { hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: (xz, d, t, gt) => laceAt(d, 0.7, gt), heroLaceGate: laceGate, F: { cam: { w: 0 }, wind: { x: 0.3 } } });
   near(r.hLace, laceAt(0.05, 0.7, laceGate(0.3)), 1e-9, 'the lace at 5 cm');
   near(W.expr('let wakeH = ', { wakeF: 0.1, hLace: 0.4 }), 0.4, 1e-12, 'the lace joins the wake\'s foam (it keeps the keep)');
   assert.ok(r.hLace > 0, 'calm: faint, never off');
   const r0 = W.expr('let r0 = ', { mix: (a, b, t) => a + (b - a) * t, fres: 0.5, skyR: 1, deep: 1, body: 1, sss: 0, crestC: 0, crestB: 0, heroBand: bandAt, hD: 0 });
   near(r0, 1 - HULL_BAND.dark, 1e-9, 'darker against her side');
-  // the slope: central differences of the plan × (the rim's slope + the lip's)
-  const dl = lipSlope(0.05), e = 0.02, dr = (rimAt(0.05 + e) - rimAt(0.05 - e)) / (2 * e);
-  const s = wgslScope(HULL_RIM_WGSL(), 'fn heroRimSlope(');
-  const L = s.lets(['e', 'd0', 'g', 'dr', 'dl'], { heroNear: () => true, heroPlanD: (p) => (Array.isArray(p) ? p[0] : 0) + 0.05, xz: [0, 0], vec2f: (a, b) => [a, b], heroRimOf: rimAt, exp: Math.exp, select: (f, t, c) => (c ? t : f) });
-  near(L.dr, dr, 1e-6, 'the rim\'s slope'); near(L.dl, dl, 1e-4, 'the lip\'s slope (it falls away from her: negative)');
+  // the slope: the plan's gradient × (the rim's slope + the lip's), each against its twin
+  for (const d of [-0.8, -0.3, 0.05, 0.4, 1.0]) {
+    const D = wgslScope(HULL_RIM_WGSL(), 'fn heroRimDer('), ev = { d, heroSsd: (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return 6 * k * (1 - k) / (b - a); } };
+    const first = D.expr('{ return ', ev);
+    near(d >= 0 ? first : D.expr('return ', ev), rimDer(d), 1e-4, `rim slope at ${d}`);
+    near(rimDer(d), (rimAt(d + 1e-5) - rimAt(d - 1e-5)) / 2e-5, 1e-3, `rimDer is rimAt's slope at ${d}`);
+  }
+  const dl = lipSlope(0.05);
+  const sl = wgslScope(HULL_RIM_WGSL(), 'fn heroRimSlope(');
+  const L = sl.lets(['dl'], { g: { x: 0.05 } });
+  near(L.dl, dl, 1e-4, 'the lip\'s slope (it falls away from her: negative)');
+  const out = sl.expr('return ', { g: { x: 0.05, yz: 2 }, heroRimDer: rimDer, dl: L.dl });
+  near(out, 2 * (rimDer(0.05) + dl), 1e-4, 'along the gradient');
   assert.ok(dl < -0.1, 'the lip is steeper than the rim: a meniscus the eye reads at her side');
 });
 
