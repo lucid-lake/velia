@@ -5,7 +5,8 @@
 //   air.frame(p)                       once a frame before the ticks: the nearby thermals, one wind sample, the sun, the hour
 //   air.at(p, out) → out { wx, wy, wz } per tick, from the frame's cache; no allocation
 //   air.spanDiff(p, headingRad, spanM) the thermal lift at the left tip minus the right (the wing's edge roll)
-//   air.cues(eye, out, max) → n        working thermal bases near the eye, launch pins first (the motes' data)
+//   air.cues(eye, out, max) → n        working thermal bases near the eye, launch pins first (the motes' and the eagle's
+//                                      data): { id, launch, x, z, y0, strength, phase, leanX, leanZ }
 //   air.cut()                          a clock cut: at() reads zeros until the next frame()
 //   air.view() → { live, thermals, ceilM, terms }
 // windField.sample(x, z, t) → { vx, vz, speed } (the surface wind, crest and lee included); aloft() → { vx, vz } (the flow
@@ -15,7 +16,8 @@
 // The horizontal air blends from the surface wind to the flow aloft between 300 and 600 m above the ground. Ridge lift is
 // the wind along the slope read from probes 250 and 750 m upwind of a point shifted upwind with height (so it holds over a
 // crest and moves upwind as you climb), faded with height and softened in the first 40 m above the ground. A clock cut
-// would move every thermal's strength at once, so each live thermal's w* and zi follow a 5 s low-pass.
+// would move every thermal's strength at once, so each live thermal's w* and zi follow a 5 s low-pass. A launch pin's column
+// drifts with the horizontal air at the wing, integrated here frame by frame (thermals.js stays pure).
 import { allenW, dayCurve } from '../thermals.js';
 import { smooth, clamp } from '../../../src/sim/core/math.js';
 
@@ -50,7 +52,7 @@ function noise(x, z, t, seed, L) {
 
 export function createAir({ windField, windT = () => 0, aloft = () => null, height, thermals, sun, hour, tReal, storm = null, seed = 1, ceilM = null, L = LIFT }) {
   const live = Array.from({ length: L.maxLive }, () => ({}));
-  const smoothed = new Map();
+  const smoothed = new Map(), drifts = new Map();   // per live thermal: the low-passed w* and zi; per pin: its drift (m)
   const F = { ok: false, n: 0, ux: 0, uz: 0, U: 0, sx: 0, sz: 0, ax: 0, az: 0, hour: 12, t: 0, D: 0 };
   const terms = { thermal: 0, ridge: 0, lake: 0, storm: 0, turb: 0 };
   const hg = (x, z) => Math.max(0, height(x, z));
@@ -58,6 +60,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     windU: 0, windDirX: 0, windDirZ: 0, ceilM: ceilM ?? thermals.T.ceilM,
     shade: storm ? (x, y, z) => storm.shade(x, y, z) : null,
     rainAt: storm ? (x, z) => storm.rainAt(x, z) : null,
+    drift: (id) => drifts.get(id) ?? null,
   };
 
   function frame(p) {
@@ -70,6 +73,10 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     const t = tReal(), dt = F.ok ? t - F.t : 0;
     F.t = t;
     env.windU = F.U; env.windDirX = F.ux; env.windDirZ = F.uz;
+    // the launch pins drift with the air the wing flies in, so a wing circling in the air mass stays in its thermal
+    const b = smooth(L.blend[0], L.blend[1], p.y - Math.max(0, height(p.x, p.z)));
+    const hx = F.sx * (1 - b) + F.ax * b, hz = F.sz * (1 - b) + F.az * b;
+    if (Number.isFinite(hx) && Number.isFinite(hz)) for (const d of drifts.values()) { d.x += hx * dt; d.z += hz * dt; }
     F.n = thermals.near(p.x, p.z, L.nearM, t, F.hour, sun(), env, live);
     const k = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0;
     for (let i = 0; i < F.n; i++) {
@@ -78,7 +85,14 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
       m.w += (th.wStar - m.w) * k; m.zi += (th.zi - m.zi) * k; m.seen = t;
       th.wStar = m.w; th.zTop *= m.zi / th.zi; th.zi = m.zi;
     }
+    for (let i = 0; i < F.n; i++) {
+      const th = live[i];
+      if (th.kind !== 'launch') continue;
+      const d = drifts.get(th.id);
+      if (d) d.seen = t; else drifts.set(th.id, { x: 0, z: 0, seen: t });
+    }
     for (const [id, m] of smoothed) if (t - m.seen > 60) smoothed.delete(id);
+    for (const [id, d] of drifts) if (t - d.seen > 60) drifts.delete(id);
     F.ok = true;
   }
 
@@ -134,9 +148,9 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
       const th = live[i];
       if ((th.kind === 'launch') !== (pass === 0)) continue;
       const strength = (th.amp * th.wStar) / W;
-      if (strength < C.minStrength || Math.hypot(th.sx - eye.x, th.sz - eye.z) > C.nearM) continue;
+      if (strength < C.minStrength || Math.hypot(th.cx - eye.x, th.cz - eye.z) > C.nearM) continue;
       const o = out[m] ?? (out[m] = {});
-      o.id = th.id; o.x = th.cx; o.z = th.cz; o.y0 = th.sy; o.strength = strength; o.phase = (th.id % 997) / 997;
+      o.id = th.id; o.launch = th.kind === 'launch'; o.x = th.cx; o.z = th.cz; o.y0 = th.sy; o.strength = strength; o.phase = (th.id % 997) / 997;
       o.leanX = th.leanX; o.leanZ = th.leanZ;
       m++;
     }

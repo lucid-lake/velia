@@ -7,14 +7,16 @@
 //   allenW(t, x, y, z, areaM2?) → m/s   the vertical air of one thermal record at a point (Allen 2006, as his Appendix B codes it)
 //   dayCurve(hour), heat(row, sun), zTopAt(t, tReal)
 // sun: { x, y, z, elevDeg } (unit vector, y up). env: { windU, windDirX, windDirZ, shade(x, y, z) → 0..1 (1 = sunlit),
-// rainAt(x, z) → 0..1, ceilM } (one object per frame).
+// rainAt(x, z) → 0..1, ceilM, drift(id) → { x, z } (a pin's drift so far, m) } (one object per frame).
 // The basin is cut into 500 m cells; a land cell holds one source on its proudest, best-heating inner lattice point (sources
 // stay 250 m or more apart). A source fires in a per-cell cycle of 1,500–2,100 s with a chance set by its noon heating; a
 // life is 300–1,200 s with 60 s fades and at least 120 s between lives. Existence runs on real seconds; strength follows
 // the day clock and the sun on the slope live (w* = wPeak · day · heat · wind break · storm · amp). A young thermal grows
 // from the ground up over 120 s; in its fade-out the bubble lets go from the bottom and drifts downwind. The column leans
 // downwind as it rises. A pin replaces a cell's thermal with a known one (the launch's): born at full amplitude, a long life
-// and a strength floor while the sun is 3° up; its shape stays Allen's.
+// and a strength floor while the sun is 3° up; its shape stays Allen's. A house thermal's column stands over its source and
+// leans; the pin's column drifts with the air (env.drift: the flight integrates it), as a real thermal drifts, so a wing
+// circling in the air mass stays in it (a column that only leans is left behind by a circling wing in any wind of a few m/s).
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { smooth, clamp01 } from '../../src/sim/core/math.js';
 
@@ -26,7 +28,7 @@ export const THERMALS = Object.freeze({
   trigger: [9.75, 11.25], dusk: [16.5, 20.0],
   windBreak: { from: 7, to: 13, cut: 0.6 },
   lean: { max: 0.5, atMs: 8 }, releaseDrift: 0.8,
-  pin: { lifeS: 900, w: [2.4, 3.05], elevDeg: [3, 15], zi: 900, max: 4 },
+  pin: { lifeS: 900, w: [3.0, 3.8], elevDeg: [3, 15], zi: 900, max: 4 },
   cover: { rock: 1.0, alpine: 0.9, open: 0.7, forest: 0.55, snow: 0.2, steep: 1.0, openSteep: 0.12, openH: 60 },
   snowMsl: 3000, northDrop: 300, treelineMsl: 2900, lakeMsl: 1897.89,
   noonElevDeg: 73.8,
@@ -175,7 +177,9 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
     const rel = releasing ? tReal - (born + L) : 0, drift = T.releaseDrift * U * rel;
     o.id = id; o.kind = kind; o.i = i; o.j = j; o.sx = row.sx; o.sz = row.sz; o.sy = row.sy;
     o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi;
-    o.leanX = dx * lean; o.leanZ = dz * lean; o.cx = row.sx + dx * drift; o.cz = row.sz + dz * drift;
+    const off = kind === 'launch' && env?.drift ? env.drift(id) : null;   // a pin's column drifts with the air (the flight's state)
+    o.leanX = dx * lean; o.leanZ = dz * lean;
+    o.cx = row.sx + dx * drift + (off?.x ?? 0); o.cz = row.sz + dz * drift + (off?.z ?? 0);
     o.releasing = releasing; o.zRel = rel * 0.5 * wStar;   // the bubble lets go from the bottom at about the column's mean rise
     o.zTop = zTopAt(o, tReal, T);
     return true;
@@ -205,7 +209,10 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
         const a = anchorRows[k];
         if (Math.hypot(a.sx - x, a.sz - z) <= r) { const [i, j] = cellOf(a.sx, a.sz); put('anchor', -1 - k, i, j, a, -Infinity, Infinity, tReal, hour, sun, env); }
       }
-      for (const p of pins) if (Math.hypot(p.row.sx - x, p.row.sz - z) <= r + T.cellM) put('launch', p.id, p.i, p.j, p.row, p.born, p.L, tReal, hour, sun, env);
+      for (const p of pins) {
+        const off = env?.drift ? env.drift(p.id) : null, px = p.row.sx + (off?.x ?? 0), pz = p.row.sz + (off?.z ?? 0);
+        if (Math.hypot(px - x, pz - z) <= r + T.cellM) put('launch', p.id, p.i, p.j, p.row, p.born, p.L, tReal, hour, sun, env);
+      }
       const i0 = Math.floor((x - r) / T.cellM), i1 = Math.floor((x + r) / T.cellM), j0 = Math.floor((z - r) / T.cellM), j1 = Math.floor((z + r) / T.cellM);
       stats.visited = 0;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

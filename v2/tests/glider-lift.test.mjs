@@ -132,7 +132,11 @@ test('L12 L13: spanDiff is positive with the core on the left, 0 in uniform air;
 
 test('T18: the lee turbulence repeats for one seed and changes with another', () => {
   const ridge = (x) => Math.max(0, 400 - Math.abs(x) * 0.4);
-  const sample = (seed) => { const m = make({ windField: wind(8, 0), height: ridge, seed }); const out = []; for (let i = 0; i < 40; i++) { m.setT(i * 0.7); out.push(wyAt(m.air, { x: 300 + i * 13, y: ridge(300 + i * 13) + 60, z: 0 })); } return out; };
+  const sample = (seed) => {
+    const m = make({ windField: wind(8, 0), height: ridge, seed }), out = [];
+    for (let i = 0; i < 40; i++) { m.setT(i * 0.7); out.push(wyAt(m.air, { x: 300 + i * 13, y: ridge(300 + i * 13) + 60, z: 0 })); }
+    return out;
+  };
   assert.deepEqual(sample(5), sample(5));
   assert.notDeepEqual(sample(5), sample(6));
 });

@@ -42,7 +42,10 @@ test('every birthplace launches within 3.5 km at 12:00 and 18:45, clear of towns
       }
     }
     const { p, heading } = L.at;
-    for (let k = 1; k <= 8; k++) { const d = 75 * k; assert.ok(p.y - Math.max(0, heightAt(p.x + Math.sin(heading) * d, p.z - Math.cos(heading) * d)) >= 150 - 1e-9, `${what}: clearance ${d} m ahead`); }
+    for (let k = 1; k <= 8; k++) {
+      const d = 75 * k, g = Math.max(0, heightAt(p.x + Math.sin(heading) * d, p.z - Math.cos(heading) * d));
+      assert.ok(p.y - g >= 150 - 1e-9, `${what}: clearance ${d} m ahead`);
+    }
     const ex = L.eagle.x - p.x, ez = L.eagle.z - p.z, ahead = ex * Math.sin(heading) - ez * Math.cos(heading);
     assert.ok(ahead > 40 && L.eagle.y > p.y, `${what}: the eagle's thermal is ahead and above`);
   }

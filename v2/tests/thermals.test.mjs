@@ -121,8 +121,9 @@ test('T11 T12: anchors come first; the launch pin is born full with its floor, a
   const at = (t, h) => { const m = p.near(2600, 2600, 1000, t, h, sunAt(h), null, out); return out.slice(0, m).find((o) => o.id === id); };
   const first = at(5000, 18.75);
   near(first.amp, 1, 1e-12, 'amp'); assert.ok(first.life >= 900); near(zTopAt(first, 5000), first.zi, 1e-9, 'born full');
-  assert.ok(first.wStar >= 3.05 - 1e-9, `w* at 18:45 ${first.wStar}`); assert.ok(first.zi >= 900);
-  assert.ok(at(5000, 20).wStar >= 2.4 - 1e-9, 'w* at 20:00');
+  const [lo, hi] = THERMALS.pin.w;   // the floor at 3° of sun and at 15° or more
+  assert.ok(first.wStar >= hi - 1e-9, `w* at 18:45 (sun 17.8°) ${first.wStar}`); assert.ok(first.zi >= 900);
+  assert.ok(at(5000, 20).wStar >= lo - 1e-9, 'w* at 20:00 (sun 4.2°)');
   assert.equal(at(5000, 21.5), undefined, 'no lift after dark');
 });
 

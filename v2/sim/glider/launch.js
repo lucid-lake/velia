@@ -9,9 +9,12 @@
 // The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
 // if none passes), each candidate a real slope (10°–38°, 60 m or more up), lake-facing (water within 2 km down the fall
 // line), sunlit, inside the cover table, never within 500 m of town cover or 600 m of a town or village name. Score: the
-// sun on the slope, height, rock, nearness, water nearness, and the start's detailed level. It never fails: with no slope,
-// the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, its core ahead. Before the sun is 3° up the hour glides to 17:30 first.
-// The pose: 250–400 m above the slope (Allen's mean updraft peaks near a quarter of the top), heading along the contour
+// sun on the slope, height, rock, nearness, water nearness, the start's detailed level, and the lee: a slope whose ground
+// falls away downwind would send the drifting thermal into sinking air, as pilots know, so the wind marks it down. It never
+// fails: with no slope, the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, its core ahead.
+// Before the sun is 3° up the hour glides to 17:30 first.
+// The pose: 250–400 m above the thermal's source or the slope, whichever is higher (Allen's mean updraft peaks near a
+// quarter of the top, counted from the source), heading along the contour
 // with the low sun behind or beside the camera, starting one outer radius plus 5 s of flight before the core, at trim speed,
 // raised in 50 m steps until 600 m ahead clears the ground by 150 m.
 import { THERMALS, dayCurve } from '../thermals.js';
@@ -24,7 +27,8 @@ export const LAUNCH = Object.freeze({
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
   height: [250, 400], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, edgeS: 5,
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
-  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3 },
+  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 1.5 },
+  lee: { upM: 250, downM: 500, cap: 0.5, fullMs: 6 },
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
@@ -61,6 +65,14 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     }
     return Infinity;
   };
+  // the ground's rise along the wind across the launch (250 m upwind to 500 m downwind), scaled by the wind: negative where the
+  // thermal would drift down a lee slope into sinking air; 0 in calm
+  const U0 = wind ? Math.hypot(wind.vx, wind.vz) : 0, ux = U0 > 0 ? wind.vx / U0 : 0, uz = U0 > 0 ? wind.vz / U0 : 0;
+  const leeOf = (x, z) => {
+    if (!(U0 > 0)) return 0;
+    const rise = (Math.max(0, height(x + ux * L.lee.downM, z + uz * L.lee.downM)) - Math.max(0, height(x - ux * L.lee.upM, z - uz * L.lee.upM))) / (L.lee.upM + L.lee.downM);
+    return Math.max(-L.lee.cap, Math.min(L.lee.cap, rise)) * Math.min(1, U0 / L.lee.fullMs);
+  };
   const facingOf = (n) => ((Math.atan2(-n.gx, n.gz) / DEG) + 360) % 360;   // downslope: −∇h, as a compass bearing (0 north)
 
   function candidate(x, z, R) {
@@ -77,7 +89,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     if (wd === Infinity) return null;
     const W = L.w;
     const score = W.ins * i + (W.h * Math.min(hh, 500)) / 500 + W.rock * rock - (W.dist * Math.hypot(x - from.x, z - from.z)) / R -
-      (W.water * wd) / L.waterM + (cover.inLevel(x, z) ? W.level : 0);
+      (W.water * wd) / L.waterM + (cover.inLevel(x, z) ? W.level : 0) + W.lee * leeOf(x, z);
     return { x, z, h: hh, n, score, ins: i };
   }
 
@@ -110,7 +122,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const away = (hd) => Math.abs(Math.atan2(Math.sin(hd - az), Math.cos(hd - az)));
     const heading = (away(opts[0]) >= away(opts[1]) ? opts[0] : opts[1] + 2 * Math.PI) % (2 * Math.PI);
     const fx = Math.sin(heading), fz = -Math.cos(heading);
-    const y0 = Math.max(0, height(st.slope.x, st.slope.z));
+    const y0 = Math.max(0, height(st.slope.x, st.slope.z), sy);   // Allen's heights count from the thermal's source
     let y = y0 + up;
     const U = wind ? Math.hypot(wind.vx, wind.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
     const zt = Math.max(0, y - sy), q = Math.min(0.99, zt / zi);

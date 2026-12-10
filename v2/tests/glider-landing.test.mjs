@@ -65,11 +65,15 @@ test('over forest the settle begins before any contact; water fades the wing\'s 
   const w = land({ kind: 'water', assist: false });
   const wi = w.events.findIndex((x) => x.state === 'water');
   assert.ok(wi >= 0);
-  // after contact the speed fades: under 0.5 m/s within 1.5 s (rerun past the end, the record keeps decaying in the machine's water state)
+  // after contact the speed fades: under 0.5 m/s within 1.5 s
   const c = createCraft(P, { p: { x: 0, y: 4, z: 0 }, heading: 0, speedMs: 12, w: { x: 0, y: 0, z: 0 } });
   const lm = createLanding({ height: () => 0, kindAt: () => 'water', coverOf: (x, z, o) => Object.assign(o, { forest: 0, known: true }) });
   let t = 0, at = null;
-  for (let i = 0; i < 600; i++) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 0, DT); t += DT; lm.step(c, DT, t); if (lm.state === 'water' && at == null) at = t; if (at != null && t - at >= 1.5) break; }
+  for (let i = 0; i < 600; i++) {
+    stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 0, DT); t += DT; lm.step(c, DT, t);
+    if (lm.state === 'water' && at == null) at = t;
+    if (at != null && t - at >= 1.5) break;
+  }
   assert.ok(Math.hypot(c.v.x, c.v.z) < 0.5, `speed ${Math.hypot(c.v.x, c.v.z)}`);
 });
 

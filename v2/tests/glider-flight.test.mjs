@@ -15,7 +15,10 @@ const FLAT = () => 0;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const trimV = (y = 0, polar = P) => steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
 const craft = (o = {}) => createCraft(o.polar ?? P, { p: { x: 0, y: o.y ?? 0, z: 0 }, heading: o.heading ?? 0, speedMs: o.speedMs ?? trimV(o.y ?? 0, o.polar ?? P), w: o.w ?? { x: 0, y: 0, z: 0 } });
-const fly = (c, s, ctl, air = STILL, ground = NO_GROUND) => { for (let i = 0, n = Math.round(s / DT); i < n; i++) stepFrame(c, typeof ctl === 'function' ? ctl(c.t) : ctl, air, ground, DT); return c; };
+const fly = (c, s, ctl, air = STILL, ground = NO_GROUND) => {
+  for (let i = 0, n = Math.round(s / DT); i < n; i++) stepFrame(c, typeof ctl === 'function' ? ctl(c.t) : ctl, air, ground, DT);
+  return c;
+};
 const HANDS = Object.freeze({ pitch: 0, roll: 0 });
 
 test('P1 P3 P6: the polar passes its three XCSoar points, ISA density, the pitch map', () => {
@@ -157,7 +160,13 @@ test('S1–S4: one soft break near Vs on a ramped S, no second break, a quick ha
   fly(r, 10, (t) => { if (at == null && r.stall > 0.5) at = t; return at == null ? { pitch: -Math.min(1, t / 10), roll: 0 } : HANDS; });
   const vt = trimV(r.p.y);
   let tStall = null, tSpeed = null, minCl = Infinity;
-  fly(r, 10, (t) => { const s = t - 10; if (tStall == null && r.stall < 0.1) tStall = s; if (tSpeed == null && Math.abs(airspeed(r) - vt) < 0.05 * vt && s > 0.2) tSpeed = s; minCl = Math.min(minCl, r.cl); return HANDS; });
+  fly(r, 10, (t) => {
+    const s = t - 10;
+    if (tStall == null && r.stall < 0.1) tStall = s;
+    if (tSpeed == null && Math.abs(airspeed(r) - vt) < 0.05 * vt && s > 0.2) tSpeed = s;
+    minCl = Math.min(minCl, r.cl);
+    return HANDS;
+  });
   assert.ok(tStall <= 1.2, `stall under 0.1 after ${tStall}`); assert.ok(tSpeed <= 1.5, `speed back after ${tSpeed}`); assert.ok(minCl >= 0);
   // S4: height cost against a trim glide over the same 10 s window
   fly(r0, 20, HANDS);
