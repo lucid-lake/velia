@@ -272,6 +272,10 @@ her waterline: the water's vertex and fragment stages, the hull's `waterAt` and 
   the noise; four kept in her contact record (age, strength). The fronts are in her frame, so they fade out between 0.3 and 0.9 m/s
   (under way they would ride along with her). On calm water they are what moves off her side.
 - **Tests:** `tests/hull-rim.test.mjs` (the WGSL's own lines against the JS twins; the end-to-end bob in the boat sim).
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 16 ABBA rounds of 240 frames against the commit before it, load average
+  2.5-6): Battery at the low rest view +0.18 ms (0.13 to 0.21); the phone profile (844 x 390, Battery) +0.05 ms at rest (0.03 to 0.10)
+  and +0.05 ms at 1.2 m/s (0.02 to 0.08); High's ranges were noise (scene pass +0.06 to +0.08 ms). The water reads her plan only
+  within her reach (a select runs both arms in WGSL: it read the plan on every water pixel and cost twice as much). On every device.
 
 ### Her waterline on the hull (render/boatModels.js livery, HULL_WATERLINE; render/boat/models.js hullSkin)
 The race livery carries the lake fleet's waterline (render/boatLook.js blWaterline), so the cream boot top does not meet the water at a
