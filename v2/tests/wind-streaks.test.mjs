@@ -380,7 +380,11 @@ test('a look that needs new tiles (the wind turned into a new 5° bin) builds th
   // after the fill each mark's next read needs 5 tiles of 4 ms; a read gives way when its look's time is up, as sampleWithin does
   let cold = null; const built = new Map();
   const r = loopRig({ view: V, windAt: (x, z, over, S) => {
-    if (cold) { const k = `${x}|${z}`; let n = built.get(k) ?? 0, first = true; while (n < 5) { if (over && !first && over()) { built.set(k, n); return undefined; } n++; S.t += 4; first = false; } built.set(k, n); }
+    if (cold) {
+      const k = `${x}|${z}`; let n = built.get(k) ?? 0, first = true;
+      while (n < 5) { if (over && !first && over()) { built.set(k, n); return undefined; } n++; S.t += 4; first = false; }
+      built.set(k, n);
+    }
     return { vx: 4, vz: 1, speed: 4.1 };
   } });
   r.frames(600); assert.ok(r.o.grid.ready);
