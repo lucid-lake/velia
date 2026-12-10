@@ -51,7 +51,7 @@ export function installCamera(R) {
     const v = R.S.race.view('me'), L = R.course.line, last = R.course.legs.length - 1;
     const put = (x, z, mark, leg, seq = null, status = 'racing') => { bv.status = status; bv.leg = leg; bv.seq = seq; bv.target.at.x = x; bv.target.at.z = z; bv.target.mark = mark; return bv; };
     // a committee end's pillar stands where its line ends, just off the boat's side (render/committeeRig.js), never through her
-    const yaw = R.windFromAt ? R.windFromAt(L.centre[0], L.centre[1]) : 0, end = (E) => committeeEnd(E.committee, E.pin, yaw);
+    const yaw = R.windFromAt(L.centre[0], L.centre[1]), end = (E) => committeeEnd(E.committee, E.pin, yaw);
     if (R.fly && !R.fly.done) {
       const k = R.fly.mark;
       if (k == null) { const [x, z] = end(L); return put(x, z, 'finish', 'fly-f'); }

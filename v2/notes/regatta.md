@@ -149,9 +149,10 @@ camera, the lines and props).
   arch's crossbar to starboard of the radome, its yard with the orange committee flag and the blue class flag, a top flag, the rode
   from her bow into the lake; the finish's banded flag on a staff over the mast; both ride her pose. The night lamps sit on the rig
   (`regatta/nightMarks.js`). The line's committee end is drawn off her, never through her (`render/committeeRig.js`, with the rig):
-  the start and finish lines stop 3 m off her hull on the way to the pin (`committeeEnd`, her plan from the loft at her heading),
-  the start's post is a 2.4 m glow standing on her signal mast's top (`committeeMast`), and the finish's pillar (the beacon, its
-  1.4 m core) stands at the finish line's end off her side (`raceCamera.js beaconView`). The sim's line still ends at her mark.
+  the start and finish lines stop 3 m off her hull on the way to the pin (`committeeEnd`, her plan from the loft at her heading);
+  the start has no post at her end (the boat and her flags mark it; only the pin keeps its post), and on the last leg the finish's
+  pillar (the beacon, its 1.4 m core) stands at the finish line's end off her side (`raceCamera.js beaconView`, at the race's wind
+  at the line, as the boat's heading). The sim's line still ends at her mark.
 - **The ladder** (`ui.js`): place, chip, name, sail number and the gap to the leader (metres on a beat, seconds after it: `ladderGap`),
   the player's row amber; folded on a narrow upright window or the flat controls to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
   number, chip, the gap along the course ("12 m ahead"); placed once a frame so none lies over a plate (the watch and its level chip,

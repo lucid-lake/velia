@@ -2,11 +2,10 @@
 // put at the line's committee end with the wind's heading (regatta/racePicture.js; Sail's practice course, ui/course.js): her bow
 // to windward, local +z to (sin h, -cos h), local +x (starboard) to (cos h, sin h).
 // The line's committee end is drawn off her, never through her: the line on the water stops just off her side (committeeEnd), the
-// finish's pillar stands there (regatta/raceCamera.js beaconView), and the start's post is a glow on her signal mast's top
-// (committeeMast). The sim's line still runs to the boat's mark (src/sim/race/line.js): only the picture changes.
+// finish's pillar stands there (regatta/raceCamera.js beaconView); the start has no post at her end (she and her flags mark it).
+// The sim's line still runs to the boat's mark (src/sim/race/line.js): only the picture changes.
 //   COMMITTEE_RIG                      the signal mast on her arch (render/raceProps.js draws it; regatta/nightMarks.js lights it)
 //   committeeEnd(at, toward, yaw)      → [x, z]: on the line from her mark toward the pin, END.offM off her hull
-//   committeeMast(at, yaw)             → [x, y, z]: the signal mast's top (y over her waterline)
 //   committeeInside(at, yaw, x, y, z)  → true when a point is inside her (the hull to her coachroof and arch: the test's probe)
 import { CRUISER_ARCH, HULLS } from './runaboutMesh.js';
 import { hullAt } from './loft.js';
@@ -19,9 +18,9 @@ const ARCH_TOP = CRUISER_ARCH.y + 0.08;
 export const COMMITTEE_RIG = Object.freeze({ x: 0.6, z: -CRUISER_ARCH.z, foot: ARCH_TOP, top: ARCH_TOP + 2.4, yard: ARCH_TOP + 2.0,
   deck: Object.freeze({ x: -0.6, y: ARCH_TOP + 0.12 }), bow: Object.freeze([0, hullAt(H, 0.02).ys + 0.04, H.L / 2 - 0.15]) });
 // offM: the line's end off her hull (m, about her beam: clear of the line's 0.9 m pull toward the eye and its soft end, render/
-// raceLines.js, and of the finish pillar's 1.4 m core, render/waymark.js, so neither reads inside her from the race camera astern); aftM: her swim platform and sterndrive past the transom;
-// glowM: the start's post on her masthead, from glow0M over the mast's top (0: the glow sits on its tip), glowM tall
-export const END = Object.freeze({ offM: 3, aftM: 0.7, glow0M: 0, glowM: 2.4 });
+// raceLines.js, and of the finish pillar's 1.4 m core, render/waymark.js, so neither reads inside her from the race camera astern); aftM: her swim
+// platform and sterndrive past the transom
+export const END = Object.freeze({ offM: 3, aftM: 0.7 });
 
 // her half beam (m) at z along her (z toward the bow; 0 past her ends)
 export function committeeHalfBeam(z) {
@@ -44,11 +43,6 @@ export function committeeEnd(at, toward, yaw = 0, offM = END.offM) {
     if (zs.every((q) => Math.abs(x) >= committeeHalfBeam(q) + offM) || z > H.L / 2 + offM || z < -H.L / 2 - END.aftM - offM) break;
   }
   return world(at, yaw, ux * d, uz * d);
-}
-// the signal mast's top
-export function committeeMast(at, yaw = 0) {
-  const [x, z] = world(at, yaw, COMMITTEE_RIG.x, COMMITTEE_RIG.z);
-  return [x, COMMITTEE_RIG.top, z];
 }
 // inside her: under her sheer within her beam, or under her arch and coachroof (up to the arch's top) inside the sheer's plan
 export function committeeInside(at, yaw, x, y, z) {
