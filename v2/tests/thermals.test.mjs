@@ -128,13 +128,25 @@ test('T11 T12: anchors come first; the launch pin is born full with its floor, a
 });
 
 test('T13 T14 T15: the ceiling, the wind break and storm shade', () => {
-  const high = (x, z) => 1600;
+  const high = () => THERMALS.ceilM - 200;
   const th = createThermals({ seed: 4, height: high }), out = pool(), sun = sunAt(13);
   let n = 0;
   for (let t = 0; t < 20000; t += 300) n += th.near(1000, 1000, 1000, t, 13, sun, null, out);
   assert.equal(n, 0, 'a source 200 m under the ceiling never fires');
   const low = createThermals({ seed: 4, height: flatLand });
-  for (let t = 0; t < 20000; t += 300) { const m = low.near(1000, 1000, 1000, t, 13, sun, null, out); for (let k = 0; k < m; k++) assert.ok(out[k].sy + out[k].zi <= THERMALS.ceilM + 1e-9); }
+  // the lift fades out under the ceiling (no positive air at or over it) and the column below the fade keeps Allen's shape
+  let seen = 0;
+  for (let t = 0; t < 20000; t += 300) {
+    const m = low.near(1000, 1000, 1000, t, 13, sun, null, out);
+    for (let k = 0; k < m; k++) {
+      const o = out[k], free = { ...o, ceil: null }, cx = o.cx + o.leanX * (THERMALS.ceilM - o.sy), cz = o.cz + o.leanZ * (THERMALS.ceilM - o.sy);
+      for (const y of [THERMALS.ceilM, THERMALS.ceilM + 50]) assert.ok(allenW(o, cx, y, cz) <= 1e-9, `lift ${allenW(o, cx, y, cz)} at ${y} m`);
+      const yb = THERMALS.ceilM - THERMALS.ceilFadeM - 20, bx = o.cx + o.leanX * (yb - o.sy), bz = o.cz + o.leanZ * (yb - o.sy);
+      near(allenW(o, bx, yb, bz), allenW(free, bx, yb, bz), 1e-12, 'below the fade');
+      if (allenW(free, cx, THERMALS.ceilM - 1, cz) > 0) seen++;
+    }
+  }
+  assert.ok(seen > 0, 'some columns would lift at the ceiling without the fade');
   const dark = createThermals({ seed: 4, height: flatLand, anchors: [[1000, 1000]] });
   const env = (o) => ({ windU: 0, windDirX: 1, windDirZ: 0, ceilM: 1800, ...o });
   const w = (e) => { dark.near(1000, 1000, 1000, 100, 13, sun, e, out); return out[0].wStar; };

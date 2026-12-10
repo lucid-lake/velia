@@ -17,7 +17,8 @@
 // the wind along the slope read from probes 250 and 750 m upwind of a point shifted upwind with height (so it holds over a
 // crest and moves upwind as you climb), faded with height and softened in the first 40 m above the ground. A clock cut
 // would move every thermal's strength at once, so each live thermal's w* and zi follow a 5 s low-pass. A launch pin's column
-// drifts with the horizontal air at the wing, integrated here frame by frame (thermals.js stays pure).
+// drifts with the horizontal air at the wing, integrated here frame by frame (thermals.js stays pure), at most 2 km from its
+// source; once the wing has been over 1 km from the drifted column for 30 s, the column stands over its source again.
 import { allenW, dayCurve } from '../thermals.js';
 import { smooth, clamp } from '../../../src/sim/core/math.js';
 
@@ -30,6 +31,7 @@ export const LIFT = Object.freeze({
   turb: { lee: 0.4, leeWindMs: 5, cellM: 40, cellS: 3 },
   cues: { nearM: 600, minStrength: 0.25 },
   smoothS: 5, wyMin: -4, wyMax: 5,
+  pinDrift: { awayM: 1000, awayS: 30, capM: 2000 },
 });
 
 const hash3 = (i, j, k, seed) => {
@@ -76,7 +78,14 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     // the launch pins drift with the air the wing flies in, so a wing circling in the air mass stays in its thermal
     const b = smooth(L.blend[0], L.blend[1], p.y - Math.max(0, height(p.x, p.z)));
     const hx = F.sx * (1 - b) + F.ax * b, hz = F.sz * (1 - b) + F.az * b;
-    if (Number.isFinite(hx) && Number.isFinite(hz)) for (const d of drifts.values()) { d.x += hx * dt; d.z += hz * dt; }
+    if (Number.isFinite(hx) && Number.isFinite(hz)) for (const [id, d] of drifts) {
+      d.x += hx * dt; d.z += hz * dt;
+      const D = L.pinDrift, r = Math.hypot(d.x, d.z);
+      if (r > D.capM) { d.x *= D.capM / r; d.z *= D.capM / r; }   // the column drifts at most capM from its source
+      const src = thermals.pinSource?.(id);
+      d.away = src && Math.hypot(src.x + d.x - p.x, src.z + d.z - p.z) > D.awayM ? (d.away ?? 0) + dt : 0;
+      if (d.away >= D.awayS) { d.x = 0; d.z = 0; d.away = 0; }   // she has left it: a new bubble rises over the source
+    }
     F.n = thermals.near(p.x, p.z, L.nearM, t, F.hour, sun(), env, live);
     const k = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0;
     for (let i = 0; i < F.n; i++) {

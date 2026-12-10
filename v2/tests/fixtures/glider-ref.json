@@ -4,37 +4,37 @@
    "birth": "fannette",
    "hour": 12,
    "site": "search",
-   "gain": 140.243,
-   "noLiftGain": -140.98,
-   "handsGain": -120.674,
-   "joinedAt": 7.883
+   "gain": 242.503,
+   "noLiftGain": -131.496,
+   "handsGain": -29.849,
+   "joinedAt": 9.667
   },
   {
    "birth": "fannette",
    "hour": 18.75,
    "site": "search",
-   "gain": 105.423,
-   "noLiftGain": -139.138,
-   "handsGain": -87.233,
-   "joinedAt": 3.267
+   "gain": 133.791,
+   "noLiftGain": -148.368,
+   "handsGain": -255.054,
+   "joinedAt": 3.933
   },
   {
    "birth": "narrows",
    "hour": 12,
    "site": "search",
-   "gain": 85.121,
-   "noLiftGain": -126.961,
-   "handsGain": -108.589,
-   "joinedAt": 4.867
+   "gain": 181.535,
+   "noLiftGain": -151.551,
+   "handsGain": -99.79,
+   "joinedAt": 3.633
   },
   {
    "birth": "narrows",
    "hour": 18.75,
-   "site": "search",
-   "gain": 88.276,
-   "noLiftGain": -135.434,
-   "handsGain": -94.586,
-   "joinedAt": 8.867
+   "site": "lake",
+   "gain": 76.554,
+   "noLiftGain": -139.225,
+   "handsGain": -100.531,
+   "joinedAt": 2.7
   },
   {
    "birth": "ski-run",
@@ -105,26 +105,26 @@
    "site": "search",
    "gain": 89.806,
    "noLiftGain": -128.489,
-   "handsGain": -101.669,
+   "handsGain": -101.206,
    "joinedAt": 4.783
   },
   {
    "birth": "sand-harbor",
    "hour": 12,
    "site": "search",
-   "gain": 138.825,
-   "noLiftGain": -140.367,
-   "handsGain": -116.171,
-   "joinedAt": 14.6
+   "gain": 177.563,
+   "noLiftGain": -143.272,
+   "handsGain": -101.461,
+   "joinedAt": 9.783
   },
   {
    "birth": "sand-harbor",
    "hour": 18.75,
    "site": "search",
-   "gain": 170.809,
-   "noLiftGain": -47.161,
-   "handsGain": 150.701,
-   "joinedAt": 4.917
+   "gain": 295.94,
+   "noLiftGain": -55.834,
+   "handsGain": 32.36,
+   "joinedAt": 6.05
   }
  ],
  "scenarios": [

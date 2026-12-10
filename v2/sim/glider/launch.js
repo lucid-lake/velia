@@ -8,7 +8,8 @@
 //       eagle: { x, y, z }, hourTo: null | 17.5 }
 // The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
 // if none passes), each candidate a real slope (10°–38°, 60 m or more up), lake-facing (water within 2 km down the fall
-// line), sunlit, inside the cover table, never within 500 m of town cover or 600 m of a town or village name. Score: the
+// line), sunlit, inside the cover table, low enough to climb 250 m before the lift fades under the ceiling, never within 500 m
+// of town cover or 600 m of a town or village name. Score: the
 // sun on the slope, height, rock, nearness, water nearness, the start's detailed level, and the lee: a slope whose ground
 // falls away downwind would send the drifting thermal into sinking air, as pilots know, so the wind marks it down. It never
 // fails: with no slope, the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, its core ahead.
@@ -23,11 +24,11 @@ import { rho } from './flight.js';
 
 export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
-  minH: 60, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
+  minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
   height: [250, 400], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, edgeS: 5,
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
-  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 1.5 },
+  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
   lee: { upM: 250, downM: 500, cap: 0.5, fullMs: 6 },
 });
 const DEG = Math.PI / 180, L = LAUNCH;
@@ -78,6 +79,9 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
   function candidate(x, z, R) {
     const hh = height(x, z);
     if (hh < L.minH) return null;
+    // room to climb: the lowest launch height over the slope or its cell's source still roomM under the lift's fade at the ceiling
+    const src = thermals?.cell(Math.floor(x / THERMALS.cellM), Math.floor(z / THERMALS.cellM)) ?? null;
+    if (Math.max(hh, src?.sy ?? hh) + L.height[0] + L.roomM > THERMALS.ceilM - THERMALS.ceilFadeM) return null;
     const n = normal(x, z), ang = Math.atan(n.steep) / DEG;
     if (ang < L.slopeDeg[0] || ang > L.slopeDeg[1]) return null;
     cover.coverOf(x, z, cv);

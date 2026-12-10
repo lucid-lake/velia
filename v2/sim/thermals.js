@@ -2,7 +2,7 @@
 // a thermal is a function of (seed, cell, cycle, pins, hour, real time), so every reader gets the same air on any machine.
 //   const th = createThermals({ seed, height, anchors });   height(x, z): m above the lake; anchors: [[x, z], …] (permanent)
 //   th.near(x, z, r, tReal, hour, sun, env, out) → n     fills out[0..n) from a fixed pool: anchors, then pins, then cells
-//   th.pin({ x, z, tReal, minLifeS }) → id;  th.unpin(id);  th.clearPins()
+//   th.pin({ x, z, tReal, minLifeS }) → id;  th.pinSource(id) → { x, z } its source;  th.unpin(id);  th.clearPins()
 //   th.cell(i, j) → the memoised heat cell or null;  th.stats → { cells, memoHits, visited } (work counts)
 //   allenW(t, x, y, z, areaM2?) → m/s   the vertical air of one thermal record at a point (Allen 2006, as his Appendix B codes it)
 //   dayCurve(hour), heat(row, sun), zTopAt(t, tReal)
@@ -13,7 +13,8 @@
 // life is 300–1,200 s with 60 s fades and at least 120 s between lives. Existence runs on real seconds; strength follows
 // the day clock and the sun on the slope live (w* = wPeak · day · heat · wind break · storm · amp). A young thermal grows
 // from the ground up over 120 s; in its fade-out the bubble lets go from the bottom and drifts downwind. The column leans
-// downwind as it rises. A pin replaces a cell's thermal with a known one (the launch's): born at full amplitude, a long life
+// downwind as it rises; its lift fades out over the last 150 m under the ceiling (1,100 m above the lake: the far ground holds to
+// about there), where a pilot tops out softly, and a source under 300 m from it never fires. A pin replaces a cell's thermal with a known one (the launch's): born at full amplitude, a long life
 // and a strength floor while the sun is 3° up; its shape stays Allen's. A house thermal's column stands over its source and
 // leans; the pin's column drifts with the air (env.drift: the flight integrates it), as a real thermal drifts, so a wing
 // circling in the air mass stays in it (a column that only leans is left behind by a circling wing in any wind of a few m/s).
@@ -24,7 +25,7 @@ export const THERMALS = Object.freeze({
   cellM: 500, lattice: 125, minH: 15, landMin: 13,
   cycleS: [1500, 2100], lifeS: [300, 1200], fadeS: 60, gapS: 120, birthS: 120,
   pFire: [0.35, 0.5],                          // p = a + b · noon heating
-  wPeak: 3.0, ziLo: 500, ziHi: 1400, ceilM: 1800, minDepthM: 300,
+  wPeak: 3.0, ziLo: 500, ziHi: 1400, ceilM: 1100, ceilFadeM: 150, minDepthM: 300,
   trigger: [9.75, 11.25], dusk: [16.5, 20.0],
   windBreak: { from: 7, to: 13, cut: 0.6 },
   lean: { max: 0.5, atMs: 8 }, releaseDrift: 0.8,
@@ -81,7 +82,8 @@ export function allenW(t, x, y, z, areaM2 = THERMALS.cellM * THERMALS.cellM) {
   const ws = Math.max(0, 1 / (1 + Math.pow(k1 * Math.abs(rr + k3), k2)) + k4 * rr);
   const w1 = r > r1 && rr < 2 ? (Math.PI / 6) * Math.sin(Math.PI * rr) : 0;
   const w2 = wp * ws + Math.min(0, swd * w1) * wb;
-  return r <= r1 ? w2 : w2 * (1 - we / wp) + we;
+  const w = r <= r1 ? w2 : w2 * (1 - we / wp) + we;
+  return w > 0 && t.ceil != null ? w * (1 - smooth(t.ceil - THERMALS.ceilFadeM, t.ceil, y)) : w;   // the lift fades out under the ceiling
 }
 
 // a stateless 32-bit seed per (cell, cycle)
@@ -165,18 +167,18 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
     const shade = env?.shade ? env.shade(row.sx, row.sy, row.sz) : 1, rain = env?.rainAt ? env.rainAt(row.sx, row.sz) : 0;
     const S = smooth(0.3, 0.9, shade) * (1 - smooth(0.1, 0.4, rain));
     let wStar = T.wPeak * D * heat(row, sun, T) * B * S * a;
-    let zi = Math.min(T.ziLo + (T.ziHi - T.ziLo) * D, ceil - row.sy);
+    let zi = T.ziLo + (T.ziHi - T.ziLo) * D;
     if (kind === 'launch' && sun.elevDeg >= T.pin.elevDeg[0]) {
       const floor = T.pin.w[0] + (T.pin.w[1] - T.pin.w[0]) * smooth(T.pin.elevDeg[0], T.pin.elevDeg[1], sun.elevDeg);
       wStar = Math.max(wStar, floor * a);
-      zi = Math.max(zi, Math.min(T.pin.zi, ceil - row.sy));
+      zi = Math.max(zi, T.pin.zi);
     }
     if (!(wStar > 0)) return false;
     const lean = T.lean.max * Math.min(1, U / T.lean.atMs), dx = env?.windDirX ?? 0, dz = env?.windDirZ ?? 0;
     const releasing = L !== Infinity && tReal > born + L;
     const rel = releasing ? tReal - (born + L) : 0, drift = T.releaseDrift * U * rel;
     o.id = id; o.kind = kind; o.i = i; o.j = j; o.sx = row.sx; o.sz = row.sz; o.sy = row.sy;
-    o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi;
+    o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi; o.ceil = ceil;
     const off = kind === 'launch' && env?.drift ? env.drift(id) : null;   // a pin's column drifts with the air (the flight's state)
     o.leanX = dx * lean; o.leanZ = dz * lean;
     o.cx = row.sx + dx * drift + (off?.x ?? 0); o.cz = row.sz + dz * drift + (off?.z ?? 0);
@@ -200,6 +202,7 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
       pins.push({ id, i, j, row, born: tReal - T.fadeS, L: Math.max(minLifeS, draw) });
       return id;
     },
+    pinSource(id) { const q = pins.find((p) => p.id === id); return q ? { x: q.row.sx, z: q.row.sz } : null; },
     unpin(id) { const k = pins.findIndex((p) => p.id === id); if (k >= 0) pins.splice(k, 1); },
     clearPins() { pins.length = 0; },
     near(x, z, r, tReal, hour, sun, env, out) {

@@ -140,3 +140,29 @@ test('T18: the lee turbulence repeats for one seed and changes with another', ()
   assert.deepEqual(sample(5), sample(5));
   assert.notDeepEqual(sample(5), sample(6));
 });
+
+// the launch pin's drift with the air at the wing: bounded at 2 km, and back over its source once she has left it
+function pinned(vx) {
+  let t = 0;
+  const thermals = createThermals({ seed: 1, height: (x, z) => (Math.hypot(x, z) < 3000 ? 300 : -50) });
+  const id = thermals.pin({ x: 0, z: 0, tReal: 0 });
+  const air = createAir({ windField: wind(vx, 0), height: () => 300, thermals, sun: () => NOON, hour: () => 13, tReal: () => t });
+  let wing = thermals.pinSource(id);
+  const column = () => { const out = []; const n = air.cues(wing, out, 6); const c = out.slice(0, n).find((q) => q.launch); return c ? { x: c.x, z: c.z } : null; };
+  return { air, thermals, id, step: (p, s) => { wing = p; for (let i = 0; i < s * 10; i++) { t += 0.1; air.frame(p); } }, column, src: () => thermals.pinSource(id) };
+}
+test('the launch column drifts with a wing circling in it, but never more than 2 km from its source', () => {
+  const P = pinned(6);
+  for (let k = 0; k < 600; k++) { const c = P.column() ?? P.src(); P.step({ x: c.x, y: 600, z: c.z }, 1); }   // 10 min circling in it at 6 m/s
+  const drift = (() => { const c = P.column(); return c ? Math.hypot(c.x - P.src().x, c.z - P.src().z) : null; })();
+  assert.ok(drift != null && drift <= 2000 + 1 && drift >= 1900, `the column ${drift} m from its source after 10 min at 6 m/s`);
+});
+test('a wing that flies away from the drifted column for 30 s leaves it standing over its source again', () => {
+  const P = pinned(6);
+  for (let k = 0; k < 60; k++) { const c = P.column() ?? P.src(); P.step({ x: c.x, y: 600, z: c.z }, 1); }   // a minute in it: 360 m of drift
+  const before = (() => { const c = P.column(); return Math.hypot(c.x - P.src().x, c.z - P.src().z); })();
+  assert.ok(before > 300, `drifted ${before} m first`);
+  P.step({ x: -1250, y: 600, z: 125 }, 35);   // 1.4 km upwind of the source, over 1 km from the drifted column, 35 s
+  const after = (() => { const out = []; const n = P.air.cues(P.src(), out, 6); const c = out.slice(0, n).find((q) => q.launch); return c ? Math.hypot(c.x - P.src().x, c.z - P.src().z) : null; })();
+  assert.ok(after != null && after < 31, `the column ${after} m from its source after she left it (5 s of drift since)`);
+});
