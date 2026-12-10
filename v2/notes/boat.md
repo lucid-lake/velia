@@ -265,7 +265,8 @@ her waterline: the water's vertex and fragment stages, the hull's `waterAt` and 
   darker, falling off over 0.45 m. The lace is crisp, thin and broken: thin lines where a 6.5 /m noise crosses its middle (half width
   0.055 in the noise's units, 60 % of it solid, so a line ends in under 5 mm), cut into short pieces by a 17 /m noise, thinning to
   nothing 0.56 m out. A line thinner than the pixel's footprint widens to it and fades, keeping its mean (no sparkle far off). Its
-  share is gated by the wind: 0.2 on a glassy lake (faint, never a white collar, never off) to 0.85 by 6 m/s. It is white water in
+  share is gated by the wind: none up to 1.5 m/s (a hull at rest on still water stirs no foam: her dark tuck and rings are the
+  rest look the r4 review kept), rising to 0.85 by 6 m/s. It is white water in
   its own light, as the whitecaps are (under the exposure keep it read as tan flecks); in her shade it is grey. Its hash has no sine:
   at the lake's world coordinates (1e5 cells out) a GPU sine is no hash, and the lace before this never drew. Phone: off
   (`src/core/features.js heroLace`, `?lace=1` on, `?lace=0` off).

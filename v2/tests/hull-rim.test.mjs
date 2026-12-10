@@ -105,10 +105,10 @@ test('the water\'s fragment bends its normal by the rim and the lip, darkens its
   assert.deepEqual(g, [0.1, -0.2]);
   near(W.expr('sl += ', { hRS: 0.3 }), 0.3, 1e-12, 'into the normal\'s slope'); near(W.expr('slC += ', { hRS: 0.3 }), 0.3, 1e-12, 'and the mirror\'s ray');
   // the lace and the band at her side, by distance
-  const r = W.lets(['hD', 'hLace'], { hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: (xz, d, t, gt, fp) => laceAt(d, 0.5, 0.9, gt, fp), heroLaceGate: laceGate, fp: 0.004, F: { cam: { w: 0 }, wind: { x: 0.3 } } });
-  near(r.hLace, laceAt(0.05, 0.5, 0.9, laceGate(0.3), 0.004), 1e-9, 'the lace at 5 cm, at the pixel\'s footprint');
+  const r = W.lets(['hD', 'hLace'], { hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: (xz, d, t, gt, fp) => laceAt(d, 0.5, 0.9, gt, fp), heroLaceGate: laceGate, fp: 0.004, F: { cam: { w: 0 }, wind: { x: 3 } } });
+  near(r.hLace, laceAt(0.05, 0.5, 0.9, laceGate(3), 0.004), 1e-9, 'the lace at 5 cm, at the pixel\'s footprint');
   near(W.expr('let foam = ', { capF: 0.05, wakeF: 0.1, hLace: 0.4 }), 0.4, 1e-12, 'the lace joins the water\'s foam');
-  assert.ok(r.hLace > 0, 'calm: faint, never off');
+  assert.ok(r.hLace > 0, 'a breeze: drawn');
   const r0 = W.expr('let r0 = ', { mix: (a, b, t) => a + (b - a) * t, fres: 0.5, skyR: 1, deep: 1, body: 1, sss: 0, crestC: 0, crestB: 0, heroBand: bandAt, hD: 0 });
   near(r0, 1 - HULL_BAND.dark, 1e-9, 'darker against her side');
   // the slope: the plan's gradient × (the rim's slope + the lip's), each against its twin
@@ -127,7 +127,7 @@ test('the water\'s fragment bends its normal by the rim and the lip, darkens its
   assert.ok(dl < -0.1, 'the lip is steeper than the rim: a meniscus the eye reads at her side');
 });
 
-test('the band and the lace in the shader are their twins; calm keeps the lace faint and grey, never a white collar, never off', () => {
+test('the band and the lace in the shader are their twins; none on a glassy lake, more in a breeze', () => {
   const B = HULL_BAND_WGSL();
   for (const d of [0, 0.1, 0.3, 0.8, 2]) near(wgslScope(B, 'fn heroBand(').expr('return ', { d }), bandAt(d), 1e-4, `band at ${d}`);
   for (const w of [0, 0.5, 3, 8]) near(wgslScope(B, 'fn heroLaceGate(').expr('return ', { w }), laceGate(w), 1e-4, `gate at ${w}`);
@@ -140,8 +140,9 @@ test('the band and the lace in the shader are their twins; calm keeps the lace f
     W.lets(['n1', 'n2', 'wl', 'aa'], e);
     near(W.expr('return ', e), laceAt(d, n1, n2, 0.5, fp), 1e-4, `lace at ${d} m, noise ${n1}, ${n2}, footprint ${fp} m`);
   }
-  assert.ok(laceGate(0) > 0 && laceGate(0) <= 0.2, 'glassy: a faint lace');
-  assert.ok(laceGate(8) > laceGate(0) * 2, 'more in a breeze');
+  assert.equal(laceGate(0), 0, 'glassy: none (no foam off a hull at rest on still water; the rest look is her tuck and rings)');
+  assert.equal(laceGate(1.4), 0, 'a breath of air: none');
+  assert.ok(laceGate(3.6) > 0.3 && laceGate(8) === HULL_BAND.lace[1], 'more in a breeze');
   assert.equal(laceAt(0.7, 0.5, 1, 1), 0, 'gone 0.7 m off her side');
   assert.equal(wgslScope(B, 'fn heroLace(').cond('d < 0.0', { d: 0.561 }), true, 'and in the shader from 1.6 widths out');
 });
