@@ -379,3 +379,13 @@ Everything is made in code on the kayakers' figure: no texture, model or third-p
 |---|---|---|---|---|---|
 | The folds without a texture or a tangent frame: the surface gradient from the screen derivatives of a height | "Bump Mapping Unparametrized Surfaces on the GPU", Journal of Graphics, GPU, and Game Tools 15(1), 2010 | Morten S. Mikkelsen | a published technique (no code taken) | 2026-12-02 | the drape, the creases at the knee and elbow and the gather at the shirt's hem, faded under a pixel |
 | The outfits: deck shorts above the knee, a long-sleeved UPF sun tee, loose quick-dry sailing trousers | Helly Hansen HP Racing Deck Shorts, https://hellyhansen.com.au/products/hp-racing-deck-shorts; Gill Women's UV Tec Long Sleeve Tee, https://www.gillmarine.com/products/womens-uv-tec-long-sleeve-tee-navy; Musto Women's Evolution Performance Trousers 2.0, https://www.force4.co.uk/item/Musto/Womens-Evolution-Performance-Trousers/29U | the makers | reference only (read, not copied) | 2026-12-02 | the cut and colours of the two crew's clothes |
+
+## The glider (feat/glider-phase1, 2026-12-10: `v2/sim/glider/`, `v2/sim/thermals.js`, `v2/render/gliderMesh.js`)
+
+The flight model, the air and the hang glider are our own code from published figures and maths: no third-party code, model or texture.
+
+| Fact or method | Source | Licence | Fetched | Used for |
+|---|---|---|---|---|
+| The thermal updraft profile, radii, downdraft ring and environment sink, and the check case | M. J. Allen, "Updraft Model for Development of Autonomous Soaring Uninhabited Air Vehicles", NASA (2006), [ntrs.nasa.gov/citations/20060004052](https://ntrs.nasa.gov/citations/20060004052) | public domain (a NASA report; the maths implemented from the paper) | 2026-12-10 | `v2/sim/thermals.js` allenW |
+| The hang glider's three polar points (class 4, 100 kg) | XCSoar's polar store, [github.com/XCSoar/XCSoar](https://raw.githubusercontent.com/XCSoar/XCSoar/master/src/Polar/PolarStore.cpp) | numbers only (facts); XCSoar's code is GPL and none of it is used | 2026-12-10 | `v2/sim/glider/polars.js` |
+| A topless T2C-class wing's span (9.9 m), area (13.4 m²), nose angle (127–132°), 92 % double surface, leading-edge tubes, the control frame's parts and the landing position | Wills Wing, "T2 Overview", [willswing.com/hang-gliders/t2c](https://willswing.com/hang-gliders/t2c/), and the T2 owner's manual | published figures (facts; nothing copied, no maker's mark drawn) | 2026-12-10 | `v2/render/gliderMesh.js` |
