@@ -141,8 +141,18 @@ camera, the lines and props).
   boats and the boats at anchor (bare poles: no sails on the middle or far boat) share the same bands, the near slots and a draw
   distance (`drawM` 2.6 km: far fades to none). Measured at the switch (the same rival in one frozen frame, near against mid, 61 px
   tall, 13:00): the boat's pixels differ by 14.7 on average (0-255) and 24 % by more than 24, against 70.8 and 93 % with the
-  102-triangle lite sloop. The committee boat is a proper launch (308 triangles: a flared hull, the wheelhouse and its windows, the
-  hard top, the signal mast with the orange and blue flags) in the same props pipeline.
+  102-triangle lite sloop. The committee boat (the start's, and a place race's finish) is the lake's 8.8 m cruiser (`render/runaboutMesh.js`
+  cruiser kit, the moored fleet's and the charter's) on its own instance of the power craft's renderer (`render/smallCraft.js`, pipeline
+  `race-craft-solid`, cruiser meshes only, 2 instances): her four levels (L0 within 60 m on a desktop, never on a phone), her contact
+  with the water after it (`race-craft-contact`, desktop), posed on the drawn water by `ridePose` like the lake's craft, head to the
+  wind, at anchor. Her rig stays in the props pipeline (`committee`, 70 triangles, `COMMITTEE_RIG`): a stainless signal mast on her radar
+  arch's crossbar to starboard of the radome, its yard with the orange committee flag and the blue class flag, a top flag, the rode
+  from her bow into the lake; the finish's banded flag on a staff over the mast; both ride her pose. The night lamps sit on the rig
+  (`regatta/nightMarks.js`). The line's committee end is drawn off her, never through her (`render/committeeRig.js`, with the rig):
+  the start and finish lines stop 3 m off her hull on the way to the pin (`committeeEnd`, her plan from the loft at her heading);
+  the start has no post at her end (the boat and her flags mark it; only the pin keeps its post), and on the last leg the finish's
+  pillar (the beacon, its 1.4 m core) stands at the finish line's end off her side (`raceCamera.js beaconView`, at the race's wind
+  at the line, as the boat's heading). The sim's line still ends at her mark.
 - **The ladder** (`ui.js`): place, chip, name, sail number and the gap to the leader (metres on a beat, seconds after it: `ladderGap`),
   the player's row amber; folded on a narrow upright window or the flat controls to "2nd of 6 · +38 m" (a tap opens it). **The tags** on the rivals: name, sail
   number, chip, the gap along the course ("12 m ahead"); placed once a frame so none lies over a plate (the watch and its level chip,

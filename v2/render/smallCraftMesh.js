@@ -163,11 +163,12 @@ function jetSki(B, near) {
   }
 }
 
-// every kind's levels packed in one vertex set: the runabout's kits at L0..L3 (`power:<kit>-L<n>`), the jet ski near and far
-export function buildCraftMeshes() {
+// every kind's levels packed in one vertex set: the runabout's kits at L0..L3 (`power:<kit>-L<n>`), the jet ski near and far; kits and
+// jetski narrow it (Regatta's committee boat: the cruiser alone, render/raceProps.js)
+export function buildCraftMeshes({ kits = CRAFT_KITS, jetski = true } = {}) {
   const parts = {};
-  for (const kit of CRAFT_KITS) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit });
-  for (const lod of ['near', 'far']) parts[`jetski-${lod}`] = buildCraft('jetski', { lod });
+  for (const kit of kits) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit });
+  if (jetski) for (const lod of ['near', 'far']) parts[`jetski-${lod}`] = buildCraft('jetski', { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
