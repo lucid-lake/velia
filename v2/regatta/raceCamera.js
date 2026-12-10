@@ -52,7 +52,11 @@ export function installCamera(R) {
     const put = (x, z, mark, leg, seq = null, status = 'racing') => { bv.status = status; bv.leg = leg; bv.seq = seq; bv.target.at.x = x; bv.target.at.z = z; bv.target.mark = mark; return bv; };
     // a committee end's pillar stands where its line ends, just off the boat's side (render/committeeRig.js), never through her
     const yaw = R.windFromAt ? R.windFromAt(L.centre[0], L.centre[1]) : 0, end = (E) => committeeEnd(E.committee, E.pin, yaw);
-    if (R.fly && !R.fly.done) { const k = R.fly.mark; if (k == null) { const [x, z] = end(L); return put(x, z, 'finish', 'fly-f'); } return put(R.fly.stops[k].at[0], R.fly.stops[k].at[1], R.fly.stops[k].id, `fly${k}`); }
+    if (R.fly && !R.fly.done) {
+      const k = R.fly.mark;
+      if (k == null) { const [x, z] = end(L); return put(x, z, 'finish', 'fly-f'); }
+      return put(R.fly.stops[k].at[0], R.fly.stops[k].at[1], R.fly.stops[k].id, `fly${k}`);
+    }
     const FE = R.course.finish ?? L;   // a place race's own finish line: its committee end carries the pillar
     if (v.status === 'finished') { const [x, z] = end(FE); return put(x, z, 'finish', 'finish', last, 'finished'); }
     if (v.status === 'racing' && v.leg >= last) { const [x, z] = end(FE); return put(x, z, 'finish', 'finish', last); }

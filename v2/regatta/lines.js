@@ -13,7 +13,8 @@
 //   the last leg    the finish line only (the chequer at 6 px, to just off the committee boat's side), the pin's post cream, the leg
 //                   dashed to the line's middle; no mark, no layline, no zone (the committee end's pillar is the beacon's, off her side:
 //                   render/waymark.js, regatta/raceCamera.js beaconView)
-//   pic: { line, clock, committeeYaw (rad: the committee boats' heading, the wind's at the line; racePicture.js puts them so), ocs, gunLitS, ghost, ghostHeading, legs, leg, started, laylines: { port, stbd } | null, zone: { at, r, inside, rounding } | null,
+//   pic: { line, clock, committeeYaw (rad: the committee boats' heading, the wind's at the line; racePicture.js puts them so),
+//          ocs, gunLitS, ghost, ghostHeading, legs, leg, started, laylines: { port, stbd } | null, zone: { at, r, inside, rounding } | null,
 //          finish: bool (the last leg), path: [x, z] | null (the boat, for the dashed path to the ghost), boat: [x, z] (the current leg's
 //          start), march: s (the dashes' clock), thenLit: bool, compactScreen: bool (the race's compact plates: regatta/ui.js), markM: m (the boat to the next mark),
 //          gate: { at, r, rounding, a, hot } | null (a: the boat's bearing angle from the mark, marks.js gateArc; hot: brightened, near

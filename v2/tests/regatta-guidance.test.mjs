@@ -239,11 +239,14 @@ test('the committee end never passes through the committee boat: the line stops 
   });
   for (const d of [-60, -30, 0, 30, 60]) {
     const yaw = YAW + d * DEG;
-    for (const [name, pic] of [['pre-start', { clock: -30 }], ['gun', { clock: 1 }], ['ocs', { clock: 20, ocs: true }], ['racing', { clock: 60 }], ['last leg', { clock: 300, leg: 2, finish: true }]]) {
+    const phases = [['pre-start', { clock: -30 }], ['gun', { clock: 1 }], ['ocs', { clock: 20, ocs: true }], ['racing', { clock: 60 }],
+      ['last leg', { clock: 300, leg: 2, finish: true }]];
+    for (const [name, pic] of phases) {
       const S = segs({ line: L, legs: C1.legs, leg: 0, boat: [L.centre[0] - 50, L.centre[1]], committeeYaw: yaw, ...pic });
       assert.deepEqual(inside(S, L.committee, yaw).map((s) => [s.a, s.ay, s.b, s.by]), [], `${name} at ${d}°: no segment inside her`);
       const end = committeeEnd(L.committee, L.pin, yaw);
-      assert.ok(Math.hypot(end[0] - L.committee[0], end[1] - L.committee[1]) < Math.hypot(4.4 + CB_END.aftM + CB_END.offM, 2.95 / 2 + CB_END.offM) + 0.1, `${name} at ${d}°: the line still reaches her (her 8.8 × 2.95 m plan and offM)`);
+      const reach = Math.hypot(4.4 + CB_END.aftM + CB_END.offM, 2.95 / 2 + CB_END.offM) + 0.1;   // her 8.8 × 2.95 m plan and offM
+      assert.ok(Math.hypot(end[0] - L.committee[0], end[1] - L.committee[1]) < reach, `${name} at ${d}°: the line still reaches her`);
     }
     const S = segs({ line: L, legs: C1.legs, leg: 2, finish: true, clock: 300, boat: [0, 0], finishLine: FL, committeeYaw: yaw });
     assert.deepEqual(inside(S, FL.committee, yaw).length, 0, `a place race's finish at ${d}°: none inside her`);
