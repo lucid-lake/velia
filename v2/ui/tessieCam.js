@@ -38,9 +38,9 @@
 //               drag, swim key or press, and a drag turns the eye at once (the player's look always wins)
 //   the strike  through a strike the aim also drops toward the struck boat (strike.aimK of the way) and the eye stands strike.back m
 //               further back, so her neck, her head and the boat's rail are in frame together at the contact
-//   clearance   (step's `hulls`: the sailboats near her, { x, z, heading, heel, heelTo, L, B, rig }) the third-person eye pulls in toward
-//               her neck and lifts, eased, so no hull or sail stands inside it or between it and her head: a boat she is knocking over is
-//               checked along its whole fall (heelTo), so the eye moves before the rig comes down (clear below)
+//   clearance   (step's `hulls`: the sailboats near her, { x, z, heading, heel, heelTo, L, B, rig }) the third-person eye backs off,
+//               steps aside, closes in or lifts, eased, so no hull or sail lies under it or just ahead of it, or between it and her
+//               head: a boat she is knocking over is checked along its whole fall, so the eye moves before the rig comes down (clear below)
 //   reduced     (the OS's Reduce Motion, reducedNow() in sim/steadyCamera.js): third person by default (C still works), every rate halved (yaw 20°/s, pitch
 //               15°/s, the level 7.5°/s), the recentre's wait and spring twice as long
 //   const cam = createTessieCam();  cam.reset(); cam.step(dt, { spine, L, psi, nose, speed, strike, lock, view, reduced, orbit, follow,
@@ -63,18 +63,20 @@ export const TCAM = Object.freeze({
   // phase 2a, the continuous rig (owner, 2026-11-20)
   under: Object.freeze({ k0: 0.9, k1: 3.0, kS: 0.35, slowM: 1.0, slowV: 0.9, vMax: 5.0, flagM: 0.25, keepUnder: 0.9, bandM: 1.5, back: 7, aboveBack: 1.4, bedClear: 1.0, lookUp: 40, strikeUpK: 2.5, hullY: -0.6, strikeBack: 12 }),   // 2c: the eye through the surface 2.5 × as fast out of a strike from below; the hull's underbody (m) the rise looks up at; m short of the hull the rise's eye glides in to (a goal of the one spring)
   // the clearance (step's hulls): a sailboat as two capsules, its hull (along her length, B/2 + hullPad round, hullY up her mast's line)
-  // and her rig (up the mast from rigY0 to rigY1 m, rigR round: the boom's 3.3 m swing, so the mainsail at any sheet; laid over past
-  // lieFrom° the sail lies flat on the water, lieR round by lieDeg°). A boat being
-  // knocked (heelTo) is checked at heelN heels from upright to heelTo, and the boat her strike is on (within strikeM of it) to either side,
-  // so the eye moves before the rig falls. The eye's near view (its ground point and frontM m on toward her) stays eyeM off their footprints
-  // on the water (a boat there fills the bottom of the frame, cut by its edge) and the line to her head (all but its last endM) sightM
-  // outside them. The goal is the cheapest of pulls (m in toward her neck, − back, never nearer than minM) × sides (m, across that line) ×
-  // lifts (m): a metre in or back costs 1, to the side sideCost, up liftCost, nearer than nearM past eyeM to a boat nearCost (m of pull). The
-  // goal eases over goalS s; the eye follows it on a critically damped spring (w rad/s, at most vMax m/s, along a path that stays clear:
-  // pathN points) and back out on a slower one (wOut). Boats past reachM are skipped; it fades out as the rig blend goes from underK0
-  // to 1 (the eye under with her)
-  clear: Object.freeze({ hullPad: 0.3, hullY: 0.6, rigY0: 2.0, rigY1: 11.5, rigR: 3.8, lieR: 1.2, lieFrom: 60, lieDeg: 86, heelN: 5, strikeM: 6, eyeM: 4, nearM: 3, nearCost: 1.5, sightM: 0.6, endM: 3, frontM: 10, minM: 7,
-    pulls: Object.freeze([0, -4, -8, -12, 3, 6]), sides: Object.freeze([0, -4, 4, -8, 8]), lifts: Object.freeze([0, 2, 4, 6, 8, 10]), sideCost: 1, liftCost: 1.2, keepCost: 1, pathN: 4, underK0: 0.6, goalS: 0.6, w: 2, wOut: 1.2, vMax: 5, reachM: 60 }),
+  // and her rig (up the mast from rigY0 to rigY1 m, rigR round: the boom's 3.3 m swing, so the mainsail at any sheet; laid past
+  // lieFrom° the sail lies flat on the water, lieR round by lieDeg°, its footprint still rigR). A boat being knocked (heelTo) is
+  // checked at heelN heels from upright to heelTo, and the boat her strike is on (within strikeM of it) to either side, so the eye
+  // moves before the rig falls. The eye's near view (its ground point and frontM m on toward her) stays eyeM off their footprints on
+  // the water (a boat there fills the bottom of the frame, cut by its edge), and the line to her head (all but its last endM) sightM
+  // outside them. The goal is the cheapest of pulls (m in toward her neck, − back, never nearer than minM) × sides (m, across that
+  // line) × lifts (m): a metre in or back costs 1, to the side sideCost, up liftCost, nearer than nearM past eyeM to a boat nearCost.
+  // The goal eases over goalS s; the eye follows it on a critically damped spring (w rad/s, at most vMax m/s, along a path checked at
+  // pathN points) and back out on a slower one (wOut). Boats past reachM are skipped; it fades out as the rig blend goes from
+  // underK0 to 1 (the eye under with her)
+  clear: Object.freeze({ hullPad: 0.3, hullY: 0.6, rigY0: 2.0, rigY1: 11.5, rigR: 3.8, lieR: 1.2, lieFrom: 60, lieDeg: 86, heelN: 5,
+    strikeM: 6, eyeM: 4, nearM: 3, nearCost: 1.5, sightM: 0.6, endM: 3, frontM: 10, minM: 7,
+    pulls: Object.freeze([0, -4, -8, -12, 3, 6]), sides: Object.freeze([0, -4, 4, -8, 8]), lifts: Object.freeze([0, 2, 4, 6, 8, 10]),
+    sideCost: 1, liftCost: 1.2, keepCost: 1, pathN: 4, underK0: 0.6, goalS: 0.6, w: 2, wOut: 1.2, vMax: 5, reachM: 60 }),
   assist: Object.freeze({ waitS: 1.0, levelS: 1.0, restS: 3.0, restRate: 15, pitchRate: 30, smooth: 30 }),   // s, s, s, °/s, °/s, 1/s (the drag's one-stage smoothing)
 });
 // owner, 2026-12-01 ("move too quick make ppl dizzy"): the glide's length grows with the distance and the turn (sMin..sMax), a lower arc,
@@ -173,8 +175,9 @@ export function createTessieCam({ K = TCAM } = {}) {
   const springTo = (i, g, w, dt) => { const x = pos[i] - g, e = Math.exp(-w * dt), q = (vel[i] + w * x) * dt; pos[i] = g + (x + q) * e; vel[i] = (vel[i] - w * q) * e; };
   // the clearance's goal for the spring's eye now: the cheapest clear move (in toward her neck, out to either side, up; a change from the
   // last goal costing keepCost per m) whose straight path from where the eye is now never goes deeper over a boat's footprint (its
-  // fall ahead included) than half eyeM, or than where the eye is already; eased as one move (the three together on one critically damped spring, the step at most vMax m/s), so the eye never cuts a corner through a rig. The
-  // spring's own state is never moved, so the goal never chases itself
+  // fall ahead included) than half eyeM, or than where the eye is already; eased as one move (the goal over goalS, then the three
+  // together on one critically damped spring, the step at most vMax m/s), so the eye never cuts a corner through a rig. The spring's
+  // own state is never moved, so the goal never chases itself
   const CL = K.clear, eye = [0, 0, 0], cand = [0, 0, 0], way = [0, 0, 0];
   const cOff = [0, 0, 0], vOff = [0, 0, 0], gOff = [0, 0, 0], sOff = [0, 0, 0], want = [0, 0, 0], fb = [0, 0, 0];   // [in, side, up] m: the eye's, its rate, the goal, the goal eased
   let ux = 0, uz = 0;
@@ -203,7 +206,8 @@ export function createTessieCam({ K = TCAM } = {}) {
         const pm = Math.min(p, Math.max(0, hd - CL.minM));
         place(cand, pm, sd, l);
         const m = marginOf(cand, head, caps, CL, gap), mE = gap.eye;
-        const cost = Math.abs(pm) + Math.abs(sd) * CL.sideCost + l * CL.liftCost + CL.keepCost * (Math.abs(pm - gOff[0]) + Math.abs(sd - gOff[1]) + Math.abs(l - gOff[2])) + CL.nearCost * Math.max(0, CL.nearM - mE);
+        const cost = Math.abs(pm) + Math.abs(sd) * CL.sideCost + l * CL.liftCost + CL.nearCost * Math.max(0, CL.nearM - mE)
+          + CL.keepCost * (Math.abs(pm - gOff[0]) + Math.abs(sd - gOff[1]) + Math.abs(l - gOff[2]));
         if (m >= 0 && cost < best && pathClear(pm, sd, l, floor)) { best = cost; want[0] = pm; want[1] = sd; want[2] = l; }
         else if (best === Infinity) {   // the fallback: a clear path first, then the eye off every footprint, then the least blocked view of her
           const score = (mE >= 0 ? 100 + m : mE) + (pathClear(pm, sd, l, floor) ? 1000 : 0);
