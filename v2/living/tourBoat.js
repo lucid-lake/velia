@@ -2,7 +2,7 @@
 // full or lite; a phone never makes it): "Velia Travel" and her clear kayaks (v2/sim/tourBoat.js) drawn by v2/render/tourBoat.js, her
 // outboards' sound (living/tourBoat-sound.js). The paddlers' clips come from the kayaks' own asset (living/kayaks.js loadAsset), after
 // the first frame (a capture: before it); until then they paddle on v1's hull model alone and are not drawn.
-//   const TB = createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks, P, tier })
+//   const TB = createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks, P, tier, under })
 //                                      before reg.buildAll() (its two pipelines in the caller's group)
 //   TB.attach({ B, water, terrain, windField, clock, onBump })   once the boat exists: the sim on the clock's hour (her timetable)
 //   TB.post(S, dt, t)                  the boat's tick (sea.addPost)
@@ -17,10 +17,10 @@ import { createVesselWake } from '../render/vesselWake.js';
 
 const WAKE_M = 1500;   // m: her wake's map is written while she is this near the eye
 
-export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null }) {
+export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null, under = false }) {
   // her wake on the water (the full tier: the vessels' map in the player's wake buffer, render/vesselWake.js); lite keeps the foam discs
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake }) : null;
-  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks });
+  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks, under });
   let T = null, water = null, terrain = null, windField = null, clips = null, asking = null, sound = null, lastEye = [0, 0, 0], simT = 0, clk = null;
   const lite = tier === 'lite';
   const ask = () => {
