@@ -286,7 +286,10 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
-  const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, busy, anchored, tour, traffic, rivals, hull: HALCYON, glass: GLASS });   // the Halcyon only while she is a target
+  // South Lake's traffic entries, read once a frame (k: the step they serve; the camera runs before the step and reads them for it)
+  let frameN = 0, trafficN = -1, trafficRows = [];
+  const trafficOf = (k) => { if (trafficN !== k) { trafficN = k; trafficRows = []; for (const T2 of traffic() ?? []) if (T2) for (const e of T2.targets()) { e.sim = T2; trafficRows.push(e); } } return trafficRows; };
+  const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, struck: (id) => H.grace(id, clock), busy, anchored, tour, traffic: () => trafficOf(frameN + 1), rivals, hull: HALCYON, glass: GLASS });
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
   const boatPose = { pos: [0, 0, 0], target: [0, 0, 0], fov: 55 };   // lastBoatPose's storage
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
@@ -481,7 +484,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     // the stand-up paddleboards (South Lake): splashed and spooked only, never a target (v2/sim/tessieHits.js 'sup')
     const Sp = sups(); if (Sp) for (const m of Sp.marks()) out.push({ id: `s:${m.id}`, kind: 'sup', x: m.x, z: m.z, heading: m.heading ?? 0, L: 3.35, B: 0.76 });
     // South Lake's traffic (the paddle-wheeler, the runabouts, the jet ski): each sim's own entries, the sim kept for the hit
-    for (const T2 of traffic() ?? []) if (T2) for (const e of T2.targets()) { e.sim = T2; out.push(e); }
+    for (const e of trafficOf(frameN)) out.push(e);
     // the RPG, phase 6: the boats at anchor (knocked down at anchor) and a race's Regatta rivals (whenever a source lists them)
     if (bounty) {
       const A = anchored(); if (A?.active !== false && A?.targets) for (const e of A.targets()) out.push(e);
@@ -1133,7 +1136,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     },
     step(dt) {
       if (!(dt > 0)) return;
-      clock += dt;
+      clock += dt; frameN++;
       if (!provided) { const S = svc(); if (S?.provide) { S.provide('tessiePlay', self); provided = true; } }
       if (veilT) { veilT.t -= dt; if (veilT.t <= 0) { const f = veilT.fn; veilT = null; f?.(); veil?.(0, PLAYER.veilIn); } }
       // the chart's Be Tessie: closing the card enters her there (the menu's own pick is the activity switch's: engine/activitySwitch.js)

@@ -524,14 +524,18 @@ the spray and the sound (they were lost before).
   their existing surfaces; no new UI. Tests: `v2/tests/tessie-wreck-look.test.mjs`, `v2/tests/tessie-m3.test.mjs` (the strike in sight).
 - **The chase eye's clearance** (ui/tessieCam.js `clear`, living/tessieHulls.js): the camera is fed every boat she can knock down and
   every hull it could sit inside: the Halcyon (only while she is a target), the busy lake's sailboats (capsized ones too), the boats at
-  anchor (knocked too), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; craft under 5 m left
-  out) and a race's rivals when a source lists them (none does: Tessie is not played in a race). An upright boat only keeps the eye out
-  of her hull and mast; it is never dodged. A boat heeled past 25°, or going over past 20° fast enough to carry a fall ahead (her heel
-  rate over 0.8 s, kept while she lies over), is down: its hull and sail stay out of the bottom of the frame (the water the frame's
-  lower edge shows, 10 m on toward her), off the lines to her head and her middle, and away from the lens, judged both now and 2.5 s
-  ahead. The eye moves only back (along the line from her neck) and up, never across her nor toward the wreck: at most 2.5 m/s (1.5 back out), its rate turned at most
-  1.5 m/s², never further than 20 m from her neck nor higher than 12 m with the knockdown's pull-back and the strike's framing counted.
-  A rig that falls onto the eye within a second of the knock is left to the knockdown's own pull-back (every knockdown has it).
+  anchor (knocked too), the glass boat, South Lake's traffic (the paddle-wheeler, the runabouts, the moored hulls; read once a frame for
+  the camera and her targets together; craft under 5 m left out) and a race's rivals when a source lists them (none does: Tessie is not
+  played in a race). A boat is struck while a knock holds it (she knocked it down within her hits' grace, a busy-lake boat or a boat at
+  anchor in its own knock, the Halcyon in her own knockdown). A boat not struck only keeps the eye out of her hull and mast, however far
+  the wind heels her; it is never dodged. A struck boat heeled past 25°, or going over past 20° fast enough to carry a fall ahead (her
+  heel rate over 0.8 s, kept while she lies over), is down: the eye stays out of its hull and sail and off the lines to her head and her
+  middle, judged both now and 2.5 s ahead. The eye moves only back (along the line from her neck) and up, never across her nor toward
+  the wreck: at most 2.5 m/s (1.5 back out), its rate turned at most 1.5 m/s², never further than 20 m from her neck nor higher than 8 m
+  with the knockdown's pull-back and the strike's framing counted. The look tips by the angle the move changes her head's place from the
+  eye, so her head keeps its place in frame. A rig that falls onto the eye within a second of the knock is left to the knockdown's own
+  pull-back (every knockdown has it). Not kept clear: a wreck in the bottom or at the sides of the frame as she swims over or past it (no
+  move back or up clears that while her head keeps its place).
   Tests: `v2/tests/tessie-cam-clear.test.mjs`.
 
 ## Tessie's look, round 3: one animal swimming (render/tessie.js, render/creature-map.js, living/tessie-fx.js, sim/tessie.js)
