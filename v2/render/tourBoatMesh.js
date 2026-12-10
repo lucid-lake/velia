@@ -17,14 +17,14 @@
 //   14 the green lens   15 teak (the swim platform)   16 white vinyl fenders   17 the kayak's LED strip   18 black cord (bungees, lines)
 //   19 the paddles' blades   20 clear polycarbonate (the kayaks' hulls)   21 the smoked side windows and the windscreen   22 the deck's
 //   glass viewing panel   23 navy canvas (the roof's valance, the helm chair's back)   24 the courtesy LED strips under the cap rail
-//   (cool white at night)   30 a spot on the water (a quad)
+//   (cool white at night)   25 the viewing well's bottom glass (under the water: drawn from below only)   30 a spot on the water (a quad)
 // Look round 3 (owner, 2026-11-25: "the glass boat and the pontoon", more appealing): the pontoon's navy canvas valance round the roof's
 // edge with its cream piping (a tour pontoon's canopy skirt), a helm chair, courtesy LED strips along the inside of the band under the cap
 // rail, a weld seam along each log's crown and a stainless keel guard under each nose; the clear kayak's second (inner) skin 5 mm in (two
 // Fresnel surfaces: the shell reads as a thickness, denser where it turns edge-on), its aluminium keel bar under the LED strip and three
 // cross ribs on the bilge (the frame a clear kayak shows through its floor), a bonded flange outside the rim
 export const SLOT = Object.freeze({ white: 0, band: 1, cream: 2, deck: 3, tube: 4, dark: 5, vinyl: 6, steel: 7, roofUnder: 8, rim: 9, seat: 10, cowl: 11, lensW: 12, lensR: 13, lensG: 14,
-  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, spot: 30 });
+  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, well: 25, spot: 30 });
 export const SKIN_T = 0.005;   // m: the clear kayak's polycarbonate, the inner skin this far in
 export const VALANCE = Object.freeze({ drop: 0.16, pipe: 0.018 });   // m: the roof's canvas skirt hangs this far; the cream piping's height at its foot
 export const VF = 7;
@@ -35,6 +35,7 @@ const BASE = Object.freeze({
   band: Object.freeze([0.24, 1.06]), winTop: 2.42, headerTop: 2.62, roofY: 2.62, roofT: 0.06, roofZ: Object.freeze([-4.55, 4.5]), roofHalfW: 1.95,
   posts: Object.freeze([-4.25, -2.85, -1.42, 0, 1.42, 2.85, 4.25]), postX: 1.81, postR: 0.026, railR: 0.019,
   glass: Object.freeze({ halfW: 0.6, z: Object.freeze([-1.2, 1.2]) }),
+  wellY: -0.22,   // the viewing well's glass bottom under her waterline (the logs' bellies at -0.28)
   swim: Object.freeze({ z: Object.freeze([4.55, 5.3]), y: 0.36, x: Object.freeze([-1.75, -0.05]) }), outX: Object.freeze([0.42, 1.18]), outZ: 4.6,
   text: Object.freeze({ zc: -0.6, h: 0.28, yc: 0.68, adv: 5.6 }),   // the name's centre along her side, its cap height, its centre height, the advance (letter units)
 });
@@ -170,10 +171,26 @@ export function buildPontoon({ lod = 'high' } = {}) {
       B.tube(g.reverse(), 0.014, 5, S.steel);
     }
   }
-  // the brackets and cross-members under the deck, seen between the logs
-  for (let z = dz0 + 0.5; z < dz1; z += hi ? 0.8 : 2.4) B.box(-hw + 0.15, P.tubeY + P.tubeR - 0.03, z - 0.035, hw - 0.15, P.deckY - 0.1, z + 0.035, S.dark, { top: false });
+  // the brackets and cross-members under the deck, seen between the logs; the high model's stop at the viewing well's walls
+  const G = P.glass, ww = 0.03;
+  for (let z = dz0 + 0.5; z < dz1; z += hi ? 0.8 : 2.4) {
+    const y0 = P.tubeY + P.tubeR - 0.03, y1 = P.deckY - 0.1;
+    if (hi && z + 0.035 > G.z[0] - ww && z - 0.035 < G.z[1] + ww) for (const sx of [-1, 1]) B.box(sx < 0 ? -hw + 0.15 : G.halfW + ww, y0, z - 0.035, sx < 0 ? -G.halfW - ww : hw - 0.15, y1, z + 0.035, S.dark, { top: false });
+    else B.box(-hw + 0.15, y0, z - 0.035, hw - 0.15, y1, z + 0.035, S.dark, { top: false });
+  }
+  // the viewing well (the high model): a sealed aluminium box under the deck's glass panel, down through her waterline to a glass
+  // bottom (the slot the under-water drawing shows: the cabin's light through it); white gelcoat inside, seen through the deck glass
+  if (hi) {
+    const wy = P.wellY, ty = P.deckY - 0.08, gx = G.halfW, [gz0, gz1] = G.z, fw = 0.05;
+    B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, ty, gz1 + ww, S.tube, { top: false, bottom: false });                 // the outer walls
+    B.quad([gx, wy, gz0], [gx, ty, gz0], [-gx, ty, gz0], [-gx, wy, gz0], S.white); B.quad([-gx, wy, gz1], [-gx, ty, gz1], [gx, ty, gz1], [gx, wy, gz1], S.white);   // the inner walls (facing in)
+    B.quad([-gx, wy, gz0], [-gx, ty, gz0], [-gx, ty, gz1], [-gx, wy, gz1], S.white); B.quad([gx, wy, gz1], [gx, ty, gz1], [gx, ty, gz0], [gx, wy, gz0], S.white);
+    B.box(-gx - ww, wy - 0.02, gz0 - ww, gx + ww, wy, gz0 + fw, S.tube, { top: false }); B.box(-gx - ww, wy - 0.02, gz1 - fw, gx + ww, wy, gz1 + ww, S.tube, { top: false });   // the glass's frame
+    B.box(-gx - ww, wy - 0.02, gz0 + fw, -gx + fw, wy, gz1 - fw, S.tube, { top: false }); B.box(gx - fw, wy - 0.02, gz0 + fw, gx + ww, wy, gz1 - fw, S.tube, { top: false });
+    B.quad([-gx + fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz0 + fw], [gx - fw, wy - 0.01, gz1 - fw], [-gx + fw, wy - 0.01, gz1 - fw], S.well);   // the bottom glass, facing down
+  }
   // the deck: a slab with the chamfered bow and the glass panel's hole; the aluminium fascia round its edge
-  const G = P.glass, dy0 = P.deckY - 0.08, dy1 = P.deckY;
+  const dy0 = P.deckY - 0.08, dy1 = P.deckY;
   const slab = (x0, z0, x1, z1) => B.box(x0, dy0, z0, x1, dy1, z1, S.deck, { sides: false });
   slab(-hw, dz0 + c, hw, G.z[0]); slab(-hw, G.z[1], hw, dz1); slab(-hw, G.z[0], -G.halfW, G.z[1]); slab(G.halfW, G.z[0], hw, G.z[1]);
   B.quad([-hw + c, dy1, dz0], [-hw, dy1, dz0 + c], [hw, dy1, dz0 + c], [hw - c, dy1, dz0], S.deck);

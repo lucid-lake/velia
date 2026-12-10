@@ -30,7 +30,7 @@ const SEEN = UM_WIND;
 // depth (E by K), its colour in the sunlit top UNDER.clearM m eased from R∞'s deep blue toward Abyssal Garden's sunlit water colour (UNDER.clear
 // = its WCOL (0.16, 0.58, 0.90); MIT © 2026 Maksymilian Dendura), its forward lobe (1.22 + 0.3 μ⁴); over a shallow bed the sand's light comes back up through the water (UNDER.bedAlb, UNDER.bedGlow: the shelf's turquoise near
 // the bed), so far things and deep water are navy, near and shallow water clear blue to turquoise.
-export const UNDER = Object.freeze({ bubbles: Object.freeze([5, 14]), gain: 0.54, gainTop: 5.0, gainM: 16, clear: Object.freeze([0.16, 0.58, 0.90]), clearM: 12, imgTop: 0.06, imgM: Object.freeze([2, 15]), lobe0: 1.22, lobe4: 0.3, bedAlb: Object.freeze([0.42, 0.40, 0.33]), bedGlow: 0.6, up: 0.8, lobe: 0.3, layer: Object.freeze([1, 3]), silt: 0.25, edge: 0.22, f0: 0.02, sunTight: 900, sunWide: 60 });
+export const UNDER = Object.freeze({ bubbles: Object.freeze([5, 14]), gain: 0.54, gainTop: 5.0, gainM: 16, clear: Object.freeze([0.16, 0.58, 0.90]), clearM: 12, imgTop: 0.06, imgM: Object.freeze([2, 15]), lobe0: 1.22, lobe4: 0.3, bedAlb: Object.freeze([0.42, 0.40, 0.33]), bedGlow: 0.6, up: 0.8, lobe: 0.3, layer: Object.freeze([1, 3]), silt: 0.25, edge: 0.22, f0: 0.02, sunTight: 900, sunWide: 60, thru: Object.freeze([0.3, 0.02, 8]) });
 const SIGHT_STEP = 0.02;
 // the extinction per channel (1/m) at depth d (m) for the weather ({ wind m/s, rain 0–1, storm 0–1 })
 const imageScatter = (d) => { const u = Math.min(1, Math.max(0, (d - UNDER.imgM[0]) / (UNDER.imgM[1] - UNDER.imgM[0]))); return UNDER.imgTop + (IMAGE_SCATTER - UNDER.imgTop) * u * u * (3 - 2 * u); };
@@ -47,6 +47,33 @@ export const snellK = (cosT, n = N_WATER) => 1 - n * n * (1 - cosT * cosT);
 export const CRITICAL_DEG = Math.asin(1 / N_WATER) * 180 / Math.PI;   // 48.6°: the window is a 97° cone
 // the window's radius on the surface (m) seen from d m down
 export const windowRadius = (d) => d * Math.tan(Math.asin(1 / N_WATER));
+// What stands over the surface seen from the eye under it (the boats' topsides, masts and sails in Snell's window; umRefract in the WGSL):
+// the eye H m under the surface, the point a m over it and r m away; the crossing's horizontal distance s from the eye solves
+// n sin θw = sin θa by bisection (monotonic in s). Every point over the surface lands inside the window (θw under the critical angle).
+export function crossUp(H, r, a, n = N_WATER) {
+  if (!(a > 0) || !(H > 0) || !(r > 0)) return 0;
+  let lo = 0, hi = r;
+  for (let i = 0; i < 18; i++) {
+    const s = 0.5 * (lo + hi);
+    if (n * s / Math.hypot(s, H) - (r - s) / Math.hypot(r - s, a) > 0) hi = s; else lo = s;
+  }
+  return 0.5 * (lo + hi);
+}
+// eye [x, y, z] under the surface at height h, p [x, y, z]: air, the eye ray's crossing on the surface; at, where p is drawn: along the
+// eye's straight ray through the crossing, short of it by thru[0] m for a point at the crossing down to thru[1] m far up the air's ray
+// (t / (t + thru[2]), t its length: what is nearer in the air stays in front on the same ray), half the ray at most. So the drawn surface's
+// waves behind it fail the depth test while a hull under the water in front of it still hides it. A point under the surface, or an eye
+// over it: p itself
+export const thruShort = (t) => { const [a, b, T] = UNDER.thru; return a + (b - a) * t / (t + T); };
+export function seenFromUnder(eye, p, h, n = N_WATER) {
+  const H = h - eye[1], a = p[1] - h;
+  if (!(a > 0) || !(H > 0.05)) return { air: [...p], at: [...p] };
+  const dx = p[0] - eye[0], dz = p[2] - eye[2], r = Math.hypot(dx, dz), s = crossUp(H, r, a, n);
+  const air = r > 1e-4 ? [eye[0] + dx / r * s, h, eye[2] + dz / r * s] : [eye[0], h, eye[2]];
+  const t = Math.hypot(p[0] - air[0], p[1] - h, p[2] - air[2]);
+  const e = air.map((v, i) => v - eye[i]), L = Math.hypot(...e), k = Math.max(L - thruShort(t), 0.5 * L) / L;
+  return { air, at: e.map((v, i) => eye[i] + v * k) };
+}
 
 // the WGSL: needs F (Frame with the under rows), WK, RINF, NW, PI, LIGHT and nightLand (render/sky.js SKY_READ) in scope
 export const UNDER_WGSL = `
@@ -56,6 +83,7 @@ const UM_L0 = ${UNDER.layer[0].toFixed(2)}; const UM_L1 = ${UNDER.layer[1].toFix
 const UM_NIGHT_BED = ${NIGHT.bedLight.toFixed(3)};
 const UM_IMG0 = ${UNDER.imgTop.toFixed(4)}; const UM_IMG_D0 = ${UNDER.imgM[0].toFixed(1)}; const UM_IMG_D1 = ${UNDER.imgM[1].toFixed(1)}; const UM_LOBE0 = ${UNDER.lobe0.toFixed(3)}; const UM_LOBE4 = ${UNDER.lobe4.toFixed(3)};
 const UM_GAIN = ${UNDER.gain.toFixed(3)}; const UM_GAIN0 = ${UNDER.gainTop.toFixed(3)}; const UM_GAIN_M = ${UNDER.gainM.toFixed(1)}; const UM_BED_ALB = vec3f(${UNDER.bedAlb.map((x) => x.toFixed(3)).join(', ')}); const UM_BED_GLOW = ${UNDER.bedGlow.toFixed(3)}; const UM_CLEAR = vec3f(${UNDER.clear.map((x) => x.toFixed(3)).join(', ')}); const UM_CLEAR_M = ${UNDER.clearM.toFixed(1)}; const UM_UP = ${UNDER.up.toFixed(3)}; const UM_LOBE = ${UNDER.lobe.toFixed(3)}; const UM_DSHARE = ${DIRECT_SHARE.toFixed(3)};
+const UM_EDGE = ${UNDER.edge.toFixed(3)}; const UM_F0 = ${UNDER.f0.toFixed(3)}; const UM_THRU = vec3f(${UNDER.thru.map((x) => x.toFixed(3)).join(', ')});
 // the eye's depth under the local surface (m; F.under.x), the scene drawn as from under the water (F.underK.x)
 fn umEyeD() -> f32 { return max(F.under.x, 0.0); }
 fn umSunDY() -> f32 { let s = normalize(F.sun.xyz); return sqrt(max(1.0 - (1.0 - s.y * s.y) / (NW * NW), 0.01)); }
@@ -122,4 +150,67 @@ fn umLit(alb: vec3f, n: vec3f, d: f32, sunVis: f32) -> vec3f {
   let eSky = umSkyE() * 0.98 * exp(-WK * d * 1.2) * up01 * up01 + eTop * exp(-WK * d) * RINF * (1.0 - up01);
   return alb / PI * (eSun * max(dot(n, umSunU()), 0.0) * mix(0.6, 1.0, fD) + eSky) * umKeep();
 }
+// a point over the surface seen from the eye under it (seenFromUnder in JS): the crossing's horizontal distance from the eye H m down,
+// the point a m up and r m away (n sin θw = sin θa)
+fn umCross(H: f32, r: f32, a: f32) -> f32 {
+  var lo = 0.0; var hi = r;
+  for (var i = 0; i < 18; i++) {
+    let s = 0.5 * (lo + hi);
+    if (NW * s / sqrt(s * s + H * H) - (r - s) / sqrt((r - s) * (r - s) + a * a) > 0.0) { hi = s; } else { lo = s; }
+  }
+  return 0.5 * (lo + hi);
+}
+struct UmP { p: vec3f, air: vec3f, up: f32 }
+// p: where wp (over the surface at height h) is drawn, along the eye's ray through the crossing, short of it by UM_THRU's law (thruShort in
+// JS); air: the crossing; up 1 (else wp itself, air wp, up 0)
+fn umRefract(wp: vec3f, h: f32) -> UmP {
+  var o: UmP; o.p = wp; o.air = wp; o.up = 0.0;
+  let H = h - F.cam.y; let a = wp.y - h;
+  if (a <= 0.0 || H <= 0.05) { return o; }
+  let dv = wp.xz - F.cam.xz; let r = length(dv);
+  var c = vec3f(F.cam.x, h, F.cam.z);
+  if (r > 1e-4) { let s = umCross(H, r, a); c = vec3f(F.cam.x + dv.x / r * s, h, F.cam.z + dv.y / r * s); }
+  let e = c - F.cam.xyz; let L = length(e);
+  let t = distance(wp, c); let short = UM_THRU.x + (UM_THRU.y - UM_THRU.x) * t / (t + UM_THRU.z);
+  o.air = c; o.p = F.cam.xyz + e * (max(L - short, 0.5 * L) / L); o.up = 1.0;
+  return o;
+}
+
+// the radiance col of a point over the surface as the eye under it sees it through its crossing air: the window's share (Fresnel on the
+// transmitted cosine, the n² gain entering the water) over the mirror's light at its rim, as the surface from below (render/water.js
+// fsUnder), then the path to the eye
+fn umThrough(col: vec3f, air: vec3f) -> vec3f {
+  let I = normalize(air - F.cam.xyz);
+  let k = 1.0 - NW * NW * (1.0 - I.y * I.y);
+  let below = umLinf(normalize(vec3f(I.x, -max(I.y, 0.05), I.z)), 0.0) * 0.9;
+  var inside = vec3f(0.0); var R = 1.0;
+  if (k > 0.0) { R = UM_F0 + (1.0 - UM_F0) * pow(1.0 - sqrt(k), 5.0); inside = (1.0 - R) * NW * NW * col; }
+  return umFog(mix(below, inside + R * below, smoothstep(0.0, UM_EDGE, k)), air);
+}
 `;
+// A solid that crosses the surface, seen from under it, drawn in two passes of one module (the override UM_SIDE): what is over the surface
+// and what is under it are seen apart (the near part in the window, the far part through the water under its rim, the mirror between), so
+// a triangle with corners on both sides is never drawn stretched across.
+//   UM_SIDE 0, the part under the surface: a corner over it is pressed down onto the waterline at its own spot (up −1), so the hull's
+//     triangles at the waterline close it there; a triangle wholly over it (−1 at every corner) is dropped.
+//   UM_SIDE 1, the part over it through the window: refracted corners (up 1) only; a corner under it marks its triangle dropped (up 2);
+//     a face turned away from its crossing (the deck seen from inside the hull, the hull's far side) is dropped too.
+//   UM_SIDE 2, a thin part in one pass (the sails): refracted over the surface (up 1), where it is under it (up 0), the triangles across dropped.
+// Needs UNDER_WGSL in scope.
+export const UNDER_SIDE_WGSL = `
+override UM_SIDE: f32 = 0.0;
+fn umPlaceSide(wp: vec3f, h: f32) -> UmP {
+  if (UM_SIDE < 0.5) { var o: UmP; o.p = wp; o.air = wp; o.up = 0.0; if (wp.y > h) { o.p.y = h; o.air = o.p; o.up = -1.0; } return o; }
+  var r = umRefract(wp, h);
+  if (UM_SIDE < 1.5 && r.up < 0.5) { r.up = 2.0; }
+  return r;
+}
+// over the surface, through the window (the pass that refracts)
+fn umUp() -> bool { return UM_SIDE > 0.5; }
+// a fragment of a dropped triangle; n its face's normal (the closed parts' pass 1 only: a face turned away from its crossing)
+fn umDrop(up: f32) -> bool { return up < -0.999 || (up > 0.001 && up < 0.999) || up > 1.001; }
+fn umAway(n: vec3f, world: vec3f, air: vec3f) -> bool { return UM_SIDE > 0.5 && UM_SIDE < 1.5 && dot(n, world - air) > 0.0; }
+`;
+// the passes a solid crossing the surface takes from under it (UM_SIDE: the parts under it, then over it), and a thin part's one; nearM:
+// the pass over the surface only for a boat within this of the eye (farther, her rig at the window's rim is a few pixels)
+export const UNDER_SIDES = Object.freeze({ under: 0, over: 1, thin: 2, nearM: 300 });

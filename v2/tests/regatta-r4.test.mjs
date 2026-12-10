@@ -143,7 +143,7 @@ test('the moments: a crossing with who keeps clear, a place won, the last leg, a
   assert.ok(o.some((m) => m.id === 'status' && /W in 120 m\. You are 2nd of 3/.test(m.text)), JSON.stringify(o));
 });
 
-test('the ladder\'s words: metres on a beat, seconds after a mark; the folded phone line', () => {
+test('the ladder\'s words: metres on a beat, seconds after a mark; the folded one-line chip', () => {
   assert.equal(ladderGap({ s: 12.4, m: 38.2 }, true), '+38 m'); assert.equal(ladderGap({ s: 12.4, m: 38.2 }, false), '+12 s'); assert.equal(ladderGap({ s: 0, m: 0 }, true), '');
   assert.equal(placeWord(1, 6), '2nd of 6'); assert.equal(placeWord(5, 6), '6th of 6');
 });

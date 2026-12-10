@@ -29,6 +29,8 @@ import { GLOW_FLOATS } from '../sim/night.js';
 import { sources, createVesselWake, VESSEL } from '../render/vesselWake.js';
 import { createWakeFx } from '../render/wake.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
+import { createTourBoatRender } from '../render/tourBoat.js';
+import { UNDER_STATE } from '../render/underState.js';
 import { birthplaceRows } from '../sim/regions.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -243,6 +245,52 @@ test('the meshes: the pontoon at her real size (the 40 ft class: 12.2 m × 3.8 m
   const kp = slotsOf(buildKayakFrame({ paddle: true })), k0 = slotsOf(buildKayakFrame());
   assert.ok(kp.has(SLOT.blade) && !k0.has(SLOT.blade), 'a paddle only in the empty kayaks');
   for (const k of ['led', 'cord', 'rim', 'seat']) assert.ok(k0.has(SLOT[k]), `the kayak has ${k}`);
+});
+
+// ---- from under the water ----
+test('from under the water (play as Tessie): a viewing well under the deck\'s glass panel, its glass bottom under her waterline facing down; the pontoon drawn on its twin in the under group while the eye is under, her kayaks\' frames on the solid', async () => {
+  const G = PONTOON.glass, hi = buildPontoon({ lod: 'high' }), lo = buildPontoon({ lod: 'low' });
+  const pane = [];
+  for (let i = 0; i < hi.length; i += VF) if (hi[i + 6] === SLOT.well) pane.push(i);
+  assert.ok(pane.length >= 6, 'the high model has the well\'s glass bottom');
+  for (const i of pane) {
+    assert.ok(hi[i + 1] < -0.1 && hi[i + 1] > PONTOON.tubeY - PONTOON.tubeR, `the glass under her waterline, above the logs' bellies (y ${hi[i + 1].toFixed(3)})`);
+    assert.ok(Math.abs(hi[i]) < G.halfW && hi[i + 2] > G.z[0] && hi[i + 2] < G.z[1], 'inside the deck panel\'s footprint');
+    assert.ok(hi[i + 4] < -0.99, 'facing down');
+  }
+  let loWell = 0; for (let i = 0; i < lo.length; i += VF) if (lo[i + 6] === SLOT.well) loWell++;
+  assert.equal(loWell, 0, 'the low model (far off, the mirror) has none');
+  // no cross-member runs through the well: every dark triangle in its footprint's z range under the deck lies to one side of it
+  for (let i = 0; i < hi.length; i += VF * 3) {
+    if (hi[i + 6] !== SLOT.dark) continue;
+    const v = [0, 1, 2].map((k) => [hi[i + k * VF], hi[i + k * VF + 1], hi[i + k * VF + 2]]);
+    if (!v.every((p) => p[2] > G.z[0] && p[2] < G.z[1] && p[1] < PONTOON.deckY - 0.08 && p[1] > PONTOON.wellY)) continue;
+    assert.ok(v.every((p) => p[0] >= G.halfW) || v.every((p) => p[0] <= -G.halfW), `a cross-member through the well at z ${v[0][2].toFixed(2)}`);
+  }
+  // the twin: built in the deferred under group only where the row is on; drawn for the pontoon while the eye is under
+  const dev = {
+    createBuffer: (d) => ({ size: d.size, label: d.label }), createTexture: (d) => ({ ...d, createView: () => ({}) }), createSampler: () => ({}),
+    createBindGroupLayout: (d) => d, createBindGroup: (d) => d, createPipelineLayout: (d) => d,
+    createShaderModule: ({ label, code }) => ({ label, code, getCompilationInfo: async () => ({ messages: [] }) }),
+    createComputePipelineAsync: async (d) => ({ label: d.label }), createRenderPipelineAsync: async (d) => ({ label: d.label }),
+    queue: { writeBuffer() {} }, pushErrorScope() {}, popErrorScope: async () => null,
+  };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }; globalThis.GPUBufferUsage ??= { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
+  globalThis.GPUBufferUsage.VERTEX ??= 32;
+  const base = { device: dev, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, shadow: { view: {}, sampler: {}, buffer: {} }, hdrTarget: { format: 'rgba16float' } };
+  const off = createPipelineRegistry(dev, {}); createTourBoatRender({ ...base, reg: off });
+  assert.ok(!off.names().includes('tour-solid-under'), 'no twin where the under-water row is off');
+  const errors = [], reg = createPipelineRegistry(dev, { errors }), R = createTourBoatRender({ ...base, reg, under: true });
+  assert.equal(reg.groups().under?.n, 1, 'the twin in the under group');
+  await reg.buildAll(); assert.deepEqual(errors, []);
+  const T = createTourBoat({ depthAt, tauS: HEAD + 400 });
+  R.update(T, { eye: [T.boat.x + 20, -4, T.boat.z], heightAt: () => 0, sunElevDeg: 60, depthAt: () => 20 });
+  const drawn = (on) => { UNDER_STATE.on = on; const seq = []; let cur = null; const pass = { setPipeline: (p) => { cur = p.label; }, setBindGroup() {}, setVertexBuffer() {}, setIndexBuffer() {}, draw: (n, inst, first) => seq.push([cur, first]), drawIndexed() {} };
+    try { R.drawSolid(pass, { calls: 0, triangles: 0 }, { figures: false }); } finally { UNDER_STATE.on = false; } return seq; };
+  const under = drawn(true), above = drawn(false), hiRun = R.mesh.runs.hi.first;
+  assert.deepEqual(under.find(([, f]) => f === hiRun), ['tour-solid-under', hiRun], 'under the water the pontoon takes its twin');
+  assert.ok(under.filter(([, f]) => f !== hiRun).length > 0 && under.filter(([, f]) => f !== hiRun).every(([p]) => p === 'tour-solid'), 'her kayaks\' frames stay on the solid');
+  assert.ok(above.every(([p]) => p === 'tour-solid'), 'above the water every draw is the solid');
 });
 
 // ---- the device policy ----

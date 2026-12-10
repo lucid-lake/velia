@@ -14,7 +14,7 @@
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
 //            while music plays; no caret, aria-expanded kept) and in the sheet (Time · Weather · Wind · Sound); one segmented bar for
 //            the hours (Dawn · Midday · Golden · Night) and for the weather; every header shows its value; no mute button; no scroll at
-//            1280 × 720, 1280 × 800 and 844 × 390, Sail and Cruise
+//            1280 × 720, 1280 × 800 and 844 × 390, Sail and Cruise; on a tablet at 844 × 390 and 844 × 340 too, every label whole
 //   the ✳    the fireworks' marker on the sun strip: Tab reaches it, its tip says "Jump to the fireworks", Enter or a tap jumps: the
 //            clock jumps under a short fade to 10 game s before the show, the sheet closes, no beacon (owner, 2026-11-18); the view, the
 //            helm and Cruise's navigator stay as they were; a touch hit area of 44 px or more
@@ -103,6 +103,13 @@ const sheetRead = (page) => page.evaluate(() => {
     hit: (() => { const bs = [...s.querySelectorAll('.mk, .lv, .wx, .fw, .moon .rb, .snd .rb')].filter((e) => e.checkVisibility()).map((e) => [e.textContent.trim() || e.getAttribute('aria-label'), e.getBoundingClientRect()]), out = [];
       for (let i = 0; i < bs.length; i++) { const a = bs[i][1]; if (a.left < r.left || a.right > r.right || a.bottom > r.bottom) out.push(`${bs[i][0]} outside`);
         for (let j = i + 1; j < bs.length; j++) { const b = bs[j][1]; if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push(`${bs[i][0]}|${bs[j][0]}`); } } return out; })(),
+    // every label whole on screen: inside its own strip (the hours' names spread under one horizon) and not under another layer
+    // (the help's tabs and plate at the right edge), read at both ends of its middle line
+    clip: [...s.querySelectorAll('.mk, .nm, .rg, h3 > *, .fw')].filter((e) => e.checkVisibility()).flatMap((e) => {
+      const b = e.getBoundingClientRect(), sec = e.closest('section').getBoundingClientRect(), y = b.top + b.height / 2, name = e.textContent.trim();
+      const out = b.left < sec.left - 1 || b.right > sec.right + 1 ? [`${name} past its strip (${Math.round(b.left)}–${Math.round(b.right)} of ${Math.round(sec.left)}–${Math.round(sec.right)})`] : [];
+      if ([b.left + 1, b.right - 1].some((x) => { const t = document.elementFromPoint(x, y); return !t || !s.contains(t); })) out.push(`${name} covered`);
+      return out; }),
     snd: [...s.querySelectorAll('[data-s=sound] .snd > *')].map((n) => n.classList.contains('mt') ? 'sound' : n.classList.contains('pp') ? 'play' : n.classList.contains('nx') ? 'next' : n.type === 'range' ? 'volume' : n.classList.contains('vhf') ? 'vhf' : n.tagName.toLowerCase()),
     mute: !!s.querySelector('.mu'), fw: s.querySelector('.fw')?.textContent.trim() ?? null, scroll: s.scrollHeight - s.clientHeight, bottom: r.bottom, vh: innerHeight, right: r.right, vw: innerWidth };
 });
@@ -320,17 +327,22 @@ try {
     await page.close();
   }
   // ---------------- the sheet fits with no scroll (desktop 1280 × 720 and 800 in Sail and Cruise, a sideways phone 844 × 390 in Sail:
-  // a phone plays no Cruise) ----------------
-  for (const [mode, w, h, phone] of [['sail', 1280, 720, false], ['cruise', 1280, 720, false], ['sail', 1280, 800, false], ['sail', 844, 390, true]]) {
-    const { page, errors } = await open('hour=18.84', mode, { w, h, phone });
+  // a phone plays no Cruise; a tablet's phone-sized frame, 844 × 390 and 844 × 340, where the sheet has all four strips) ----------------
+  for (const [mode, w, h, phone, tablet] of [['sail', 1280, 720, false], ['cruise', 1280, 720, false], ['sail', 1280, 800, false], ['sail', 844, 390, true],
+    ['sail', 844, 390, true, true], ['cruise', 844, 390, true, true], ['sail', 844, 340, true, true]]) {
+    const { page, errors } = await open(`hour=18.84${tablet ? '&profile=form:tablet' : ''}`, mode, { w, h, phone });
     await page.evaluate(() => { const p = window.__velia.music?.player; if (p?.off) p.turnOn?.(); if (p?.paused) p.toggle?.(); });
     if (phone) await page.locator('.lk-view:not(.off) .xt[data-x=cond]').filter({ visible: true }).first().tap(); else await click(page, '.xt[data-x=cond]');
     await frames(page, 4);
-    const r = await sheetRead(page), at = `${mode} ${w}×${h}`;
+    const r = await sheetRead(page), at = `${tablet ? 'a tablet\'s frame, ' : ''}${mode} ${w}×${h}`;
     check(!!r && r.scroll <= 0 && r.bottom <= r.vh && r.right <= r.vw, `${at}: the sheet fits, no scroll (scroll ${r?.scroll}, bottom ${Math.round(r?.bottom)} of ${r?.vh})`);
     check(!!r && !r.cut.length && !r.hit.length, `${at}: no text cut, no two choices overlap, none outside the sheet (${r?.cut.join(', ')} ${r?.hit.join(', ')})`);
+    check(!!r && !r.clip.length, `${at}: every label whole, inside its strip and over every other layer (${r?.clip.join(', ')})`);
+    if (tablet) check(r?.sections.join('|') === 'time|weather|wind|sound', `${at}: all four strips (${r?.sections.join(' · ')})`);
     const fwPick = await page.evaluate(() => ({ btn: !!document.querySelector('.lk-cond:not([hidden]) [data-t=fireworks], .lk-cond:not([hidden]) .fw'), text: document.querySelector('.lk-cond:not([hidden])')?.innerText ?? '', hours: [...document.querySelectorAll('.lk-cond:not([hidden]) .mks [data-t]')].map((b) => b.textContent.trim()).join('|') }));
-    check(phone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn, `${at}: ${phone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet, the four cuts stay' : 'desktop keeps the ✳ Fireworks pick'} (${fwPick.hours})`);
+    const onPhone = phone && !tablet;
+    check(onPhone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn,
+      `${at}: ${onPhone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet, the four cuts stay' : 'desktop and a tablet keep the ✳ Fireworks pick'} (${fwPick.hours})`);
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();
   }

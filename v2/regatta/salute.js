@@ -1,7 +1,7 @@
 // The barges' salute (Pass the Channel; owner go 2026-11-19): when the PLAYER crosses the finish of a race that
 // carries the salute, the barges past the mouth fire SALUTE.lengthS of the July 4th show's own shells (its stars, sound and
-// reflection: living/fireworksPlugin.js salute()). Desktop and tablet only: a phone has no fireworks (features.js 'fireworks', the
-// 2026-11-17 ruling), so a phone's finish gets the committee horn and no salute. Pure (v2/tests/regatta-places.test.mjs).
+// reflection: living/fireworksPlugin.js salute()). A page without the show (?fireworks=0: the plug-in's own rule) has nothing to
+// fire, so its finish gets the committee horn and no salute. Pure (v2/tests/regatta-places.test.mjs).
 //   saluteDue(events, { hooks, fired }) → true on the step the player's 'finished' event comes in a race whose hooks name 'salute'
 //   saluteShow(show, { n, lengthS }) → a short script from the show's own events: its n biggest aerial shells (a spread of types),
 //                                      launched one every gap s from 0.5 s, each keeping its own rise, so all burst inside lengthS

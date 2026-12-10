@@ -91,7 +91,7 @@ export function installRaceLoop(R) {
     if ('pattern' in windField || R.pattern) windField.pattern = R.pattern;
     stats.shifts = R.pattern?.id ?? null;
   }
-  // the Tessie RPG (?tessierpg=1): her acts from your ranks, its module fetched only here (a phone, where she is never hooked, loads
+  // the Tessie RPG (?tessierpg=1): her acts from your ranks, its module fetched only here (a page where she is never hooked loads
   // none of it); set on this race's Tessie when it lands (milliseconds, long before her first attack at DEEP.firstS)
   function deepActs(D) {
     if (!D || R.flags.tessierpg !== true) return;
@@ -114,7 +114,7 @@ export function installRaceLoop(R) {
     pic.ghost = R.S.ghost; pic.ghostHeading = R.S.me0.heading; pic.aids = R.aids;
     R.ui?.results(null); R.ui?.level(R.aids); R.ui?.helperButton(false); R.ui?.line(null);
     R.thenUntil = -1; R.gateA = null; R.gateLeg = -1; R.flash = null; R.flashUntil = -1; R.legLitUntil = -1;
-    // the course card: the hub's board art, the marks numbered, open for the pre-start's first CARD.openS (desktop; a phone has none)
+    // the course card: the hub's board art, the marks numbered, open for the pre-start's first CARD.openS (hidden on a narrow upright or a short screen)
     R.cardT = 0; R.cardAuto = true; R.raceStart = R.S.race.clock;   // the race's first clock (−0:45 in the box; a flying start's few seconds)
     if (R.ui) { R.cardSvg = courseSvg(R.course, { w: 200, h: 150, pad: 14, labels: true, stroke: 1.4, size: 13 }); R.ui.card(R.cardSvg, { open: !R.fly, show: true }); }
     // step C: the race type's own start (a time trial's best run on today's course; a pursuit's start order said once)

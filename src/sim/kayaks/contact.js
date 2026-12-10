@@ -33,6 +33,13 @@ function inKayak(a, wx, wz, K = KAYAK_BODY) {
 const toWorldB = (s, bx, by) => [s.x + bx * Math.sin(s.heading) + by * Math.cos(s.heading), s.z - bx * Math.cos(s.heading) + by * Math.sin(s.heading)];
 const vecW = (h, bx, by) => [bx * Math.sin(h) + by * Math.cos(h), -bx * Math.cos(h) + by * Math.sin(h)];
 
+// how far the kayak must move along the world direction (nx, nz) for a point inside it (lf ahead, ls to starboard of its
+// centre) to leave its ellipse: the positive root of ((lf − t·nf)/a)² + ((ls − t·ns)/b)² = 1
+function exitAlong(a, lf, ls, nx, nz, K = KAYAK_BODY) {
+  const nf = nx * Math.sin(a.heading) - nz * Math.cos(a.heading), ns = nx * Math.cos(a.heading) + nz * Math.sin(a.heading);
+  const ia = 2 / K.L, ib = 2 / K.B, A = (nf * ia) ** 2 + (ns * ib) ** 2, Bq = -2 * (lf * nf * ia * ia + ls * ns * ib * ib), C = (lf * ia) ** 2 + (ls * ib) ** 2 - 1;
+  return (-Bq + Math.sqrt(Math.max(0, Bq * Bq - 4 * A * C))) / (2 * A);
+}
 // the kayak's velocity at a point (lf ahead, ls to starboard of its centre): its surge, its drift and its yaw
 function kayakPointVel(a, lf, ls) {
   const fx = Math.sin(a.heading), fz = -Math.cos(a.heading), sx = Math.cos(a.heading), sz = Math.sin(a.heading);
@@ -54,7 +61,7 @@ function kayakPush(a, jx, jz, lf, ls, K = KAYAK_BODY) {
 }
 
 export function kayakContact(S, a, K = KAYAK_BODY) {
-  if (Math.hypot(a.x - S.x, a.z - S.z) > 9) return null;
+  if (Math.hypot(a.x - S.x, a.z - S.z) > 9) { a.stemSide = undefined; return null; }
   let out = null;
   for (let pass = 0; pass < 8; pass++) {
     // the deepest kayak point in the hull, or hull point in the kayak (its normal then from the kayak's ellipse, flipped)
@@ -66,17 +73,19 @@ export function kayakContact(S, a, K = KAYAK_BODY) {
     for (const [bx, by] of OUTLINE_POLY) {
       const [wx, wz] = toWorldB(S, bx, by), k = inKayak(a, wx, wz, K);
       if (k.e < 1) {
-        const pen = (1 - Math.sqrt(k.e)) * K.B / 2;
-        if (!c || pen > c.pen) {
-          // the stem (or a quarter) in the kayak's side: pushed off sideways, to the side of the boat the kayak lies on, a
-          // little ahead (a push straight ahead would carry a kayak draped over the stem along with the boat)
-          const [, kby] = toBody(S, a.x, a.z), side = kby >= by ? 1 : -1;
-          const [nx, nz] = vecW(S.heading, 0.35, side), nl = Math.hypot(nx, nz);
-          c = { pen, wx, wz, nx: nx / nl, nz: nz / nl, lf: k.lf, ls: k.ls };
-        }
+        // the stem (or a quarter) in the kayak: pushed away along the kayak's own normal there, and off to the side of the
+        // boat the kayak lies on (a push straight ahead would carry a kayak draped over the stem along with the boat). The
+        // side holds while the touch lasts (a.stemSide), so a kayak square on the stem is never pushed back across it. The
+        // depth is the kayak's move along that push that takes the point out of its ellipse
+        const [, kby] = toBody(S, a.x, a.z), side = a.stemSide ?? (kby >= by ? 1 : -1);
+        const gf = k.lf / (K.L * K.L), gs = k.ls / (K.B * K.B), gl = Math.hypot(gf, gs) || 1;   // the ellipse's outward normal at the point (kayak frame)
+        const gx = (gf * Math.sin(a.heading) + gs * Math.cos(a.heading)) / gl, gz = (-gf * Math.cos(a.heading) + gs * Math.sin(a.heading)) / gl;
+        const [sx, sz] = vecW(S.heading, 0, side), mx = -gx + sx, mz = -gz + sz, ml = Math.hypot(mx, mz) || 1, nx = mx / ml, nz = mz / ml;
+        const pen = exitAlong(a, k.lf, k.ls, nx, nz, K);
+        if (!c || pen > c.pen) { a.stemSide = side; c = { pen, wx, wz, nx, nz, lf: k.lf, ls: k.ls }; }
       }
     }
-    if (!c) break;
+    if (!c) { if (pass === 0) a.stemSide = undefined; break; }   // apart: the next touch picks its side afresh
     const [bx, by] = toBody(S, c.wx, c.wz);
     const bvx = vecW(S.heading, S.u - S.yawRate * by, S.v + S.yawRate * bx);
     const [kvx, kvz] = kayakPointVel(a, c.lf, c.ls), rvx = kvx - bvx[0], rvz = kvz - bvx[1], vn = rvx * c.nx + rvz * c.nz;

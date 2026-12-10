@@ -64,7 +64,7 @@ export function createCoach({ coach = 'all', C = COACH } = {}) {
   // R4: a moment (moments.js: a crossing, a place, the last leg, a gust): the same quiet path as a note, at every level the caller
   // allows (index.js: Pro hears its places and the last leg only)
   function moment(text, s = 4, id = 'moment') { notes.push({ id, text, s, now: false }); }
-  function officer(text, now, call = null) { hail = { text, at: now, until: now + C.officerS, call }; }   // call: the officer's id (rc_ocs_me…: a phone keeps the start and recall calls)
+  function officer(text, now, call = null) { hail = { text, at: now, until: now + C.officerS, call }; }   // call: the officer's id (rc_ocs_me…: the flat controls keep the start and recall calls)
   const busy = (now) => !!cur && (now - cur.at < C.officerWaitS || (!!cur.st?.urgent && now < cur.until));
   const start = (st, s, now) => {
     const lit = typeof st.lit === 'function' ? st.lit(s) : st.lit;

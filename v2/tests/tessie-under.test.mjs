@@ -15,9 +15,14 @@ import assert from 'node:assert/strict';
 import { createTessie } from '../sim/tessie.js';
 import { createTessiePlay, PLAY, LINES, lookRate, climbRate, easeRate, depthWord, noseLimit } from '../sim/tessiePlay.js';
 import { createTessieCam, nextMedium, rigBlend, TCAM } from '../ui/tessieCam.js';
-import { sightM, sigmaAt, snellK, CRITICAL_DEG, windowRadius, UM_WIND, UNDER } from '../render/underMedium.js';
+import { sightM, sigmaAt, snellK, CRITICAL_DEG, windowRadius, UM_WIND, UNDER, seenFromUnder, thruShort } from '../render/underMedium.js';
+import { N_WATER } from '../render/bed.js';
 import { SEEN } from '../render/underwater.js';
 import { lensSide, pixelSide, LENS } from '../render/underBack.js';
+import { boatPlan, planOut, hullHides, BOAT_UNDER } from '../render/boatUnder.js';
+import { fillPatch, fillFrame, PATCH_FLOATS } from '../render/boat/waterline.js';
+import { WATERPLANES } from '../render/mooredCraft.js';
+import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 
 const DT = 1 / 30, DEG = Math.PI / 180;
 const make = (depthAt = () => 40) => { const sim = createTessie({ seed: 3, depthAt }); const C = createTessiePlay({ sim, depthAt }); C.begin({ x: 0, z: 0, heading: 0 }); return { sim, C }; };
@@ -253,4 +258,58 @@ test('every Space press bites (owner, 2026-11-20): the snap plays each time, its
   for (let i = 0; i < Math.round(7 / DT); i++) { sim.step(DT, { playing: true }); C.step(DT, { bite: i < 2 }, { target: { ...boat, d: 4 }, lock }); for (const e of C.events) ev.push(e.type); fastest = Math.max(fastest, (prevN - C.state.nose) / DT); prevN = C.state.nose; }
   assert.ok(ev.includes('lunge') && ev.includes('breach') && ev.includes('fall'), `the rising strike: the rise, the breach and the fall (${ev.join(',')})`);
   assert.ok(fastest > 3, `she rises fast (${fastest.toFixed(1)} m/s)`);
+});
+
+test('what stands over the surface seen from under it: Snell at the crossing, inside the window, drawn just short of the surface in depth order', () => {
+  const eye = [3, -6, -2], h = 0.1;
+  const len = (v) => Math.hypot(...v), sub = (a, b) => a.map((x, i) => x - b[i]);
+  for (const [r, a, bearing] of [[0.5, 1, 0], [4, 0.5, 1], [8, 9, 2.5], [20, 2, 4], [60, 11, 5.5], [5, 0.01, 3]]) {
+    const p = [eye[0] + r * Math.sin(bearing), h + a, eye[2] + r * Math.cos(bearing)];
+    const { air, at } = seenFromUnder(eye, p, h);
+    assert.ok(Math.abs(air[1] - h) < 1e-12, 'the crossing lies on the surface');
+    const w = sub(air, eye), o = sub(p, air);
+    const sinW = Math.hypot(w[0], w[2]) / len(w), sinA = Math.hypot(o[0], o[2]) / len(o);
+    assert.ok(Math.abs(N_WATER * sinW - sinA) < 2e-4, `Snell at ${r} m out, ${a} m up: n sin θw ${(N_WATER * sinW).toFixed(5)} vs sin θa ${sinA.toFixed(5)}`);
+    const d = sub(at, eye), off = Math.acos(d[1] / len(d)) * 180 / Math.PI;
+    assert.ok(off < CRITICAL_DEG, `drawn inside the window: ${off.toFixed(1)}° off vertical (the rim ${CRITICAL_DEG.toFixed(1)}°)`);
+    assert.ok(Math.abs(d[0] * w[2] - d[2] * w[0]) < 1e-9 && d[1] > 0, 'drawn on the eye\'s ray through the crossing');
+    const short = len(w) - len(d), t = len(o);
+    assert.ok(Math.abs(short - Math.min(thruShort(t), 0.5 * len(w))) < 1e-9 && short >= UNDER.thru[1] - 1e-9 && short <= UNDER.thru[0] + 1e-9, `short of the surface by ${short.toFixed(3)} m`);
+    assert.ok(len(d) < len(w) - 0.019, 'in front of the surface\'s underside along the ray');
+  }
+  // the same refracted ray: what is nearer in the air is drawn nearer; a hull 0.4 m under the surface on that ray stays in front of both
+  const near = [eye[0] + 6, h + 2, eye[2]], A = seenFromUnder(eye, near, h);
+  const dir = sub(near, A.air), far = A.air.map((x, i) => x + dir[i] * 4), B = seenFromUnder(eye, far, h);
+  assert.ok(len(sub(B.air, A.air)) < 1e-3, 'one crossing for both');
+  assert.ok(len(sub(A.at, eye)) < len(sub(B.at, eye)), 'the nearer point in the air is drawn nearer');
+  const w = sub(A.air, eye), hull = eye.map((x, i) => x + w[i] * (1 - 0.4 / (h - eye[1])));
+  assert.ok(len(sub(hull, eye)) < len(sub(A.at, eye)), 'a hull 0.4 m under the surface hides what is over it on that ray');
+  // straight overhead: the crossing right above the eye; under the surface, or an eye in the air: the point itself
+  const up = seenFromUnder(eye, [eye[0], 5, eye[2]], h);
+  assert.ok(Math.abs(up.air[0] - eye[0]) < 1e-12 && Math.abs(up.air[2] - eye[2]) < 1e-12);
+  assert.deepEqual(seenFromUnder(eye, [9, -1, 4], h), { air: [9, -1, 4], at: [9, -1, 4] });
+  assert.deepEqual(seenFromUnder([0, 2, 0], [9, 3, 4], h), { air: [9, 3, 4], at: [9, 3, 4] });
+});
+
+test('from under the water her hull hides what is over the surface along a ray that crosses it inside her waterplane or 0.5 m round it', () => {
+  const plan = boatPlan(DEFAULT_DIMS), hb = Math.max(...plan.map((p) => p[1])), zb = plan.find((p) => p[1] === hb)[0];
+  assert.ok(plan.length === WATERPLANES.sloop.length && plan.every(([z, b], i) => Math.abs(z - WATERPLANES.sloop[i][0]) < 1e-9 && Math.abs(b - WATERPLANES.sloop[i][1]) < 1e-9), 'the moored sloop\'s plan: one set of lines');
+  assert.ok(hb > 1.2 && hb < 1.6 && plan[0][0] < -4 && plan.at(-1)[0] > 3.5, `her waterplane: ${(2 * hb).toFixed(2)} m wide, ${plan[0][0].toFixed(2)} to ${plan.at(-1)[0].toFixed(2)} m`);
+  const cx = 120, cz = -40, psi = 30 * DEG, ux = Math.sin(psi), uz = Math.cos(psi);
+  const W = fillPatch(new Float32Array(PATCH_FLOATS), cx, cz, ux, uz, 0.1);
+  const at = (x, z) => [cx - x * uz + z * ux, cz + x * ux + z * uz];   // x across, z along her keel (aft +), as her patch's axes
+  for (const side of [1, -1]) {
+    assert.ok(hullHides(W, plan, ...at(0, 0)), 'under her middle');
+    assert.ok(hullHides(W, plan, ...at(side * (hb + BOAT_UNDER.plan - 0.05), zb)), 'abeam, inside the band');
+    assert.ok(!hullHides(W, plan, ...at(side * (hb + BOAT_UNDER.plan + 0.05), zb)), 'abeam, past the band: the window');
+  }
+  assert.ok(hullHides(W, plan, ...at(0, plan[0][0] - BOAT_UNDER.plan + 0.05)) && !hullHides(W, plan, ...at(0, plan[0][0] - BOAT_UNDER.plan - 0.05)), 'off the stem: the band, then the window');
+  assert.ok(hullHides(W, plan, ...at(0, plan.at(-1)[0] + BOAT_UNDER.plan - 0.05)) && !hullHides(W, plan, ...at(0, plan.at(-1)[0] + 2)), 'astern: the band, then the window');
+  assert.ok(Math.abs(planOut(plan, 0, 0) + plan[Math.round(BOAT_UNDER.n / 2)][1]) < 0.2, 'her middle lies inside by about her half-beam');
+  // her rig, boom and sails carry her frame only (never under water) and still know her plan; a part with no frame hides nothing
+  const F = fillFrame(new Float32Array(PATCH_FLOATS), W);
+  assert.equal(F[19], 0, 'the frame alone: never under water');
+  assert.deepEqual([...F.slice(4)], new Array(PATCH_FLOATS - 4).fill(0));
+  assert.ok(hullHides(F, plan, ...at(0.5, zb)) && !hullHides(F, plan, ...at(hb + 1, zb)));
+  assert.ok(!hullHides(new Float32Array(PATCH_FLOATS), plan, cx, cz), 'no frame: nothing hidden');
 });

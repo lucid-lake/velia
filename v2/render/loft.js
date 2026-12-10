@@ -87,15 +87,19 @@ export function hull(B, H, { n = 24, detail = 2, wells = [], deck = true, S = BO
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const secs = [-1, 1].map((sx) => us.map((u) => section(H, u, sx, detail)));
   const sides = secs.map((L) => L.map((q) => q.pts)), segSlots = secs[0][0].slots;
-  for (const rows of sides) {
-    const R = rows.length, N = rows[0].length;
-    const nrm = (i, j) => B.norm(cross(sub(rows[Math.min(R - 1, i + 1)][j], rows[Math.max(0, i - 1)][j]), sub(rows[i][Math.min(N - 1, j + 1)], rows[i][Math.max(0, j - 1)])));
+  // the port side is the starboard side mirrored in x, which turns its handedness: its quads are wound the other way and its
+  // normals negated, so both sides face outboard
+  sides.forEach((rows, k) => {
+    const R = rows.length, N = rows[0].length, sg = k === 0 ? -1 : 1;
+    const nrm = (i, j) => B.norm(cross(sub(rows[Math.min(R - 1, i + 1)][j], rows[Math.max(0, i - 1)][j]), sub(rows[i][Math.min(N - 1, j + 1)], rows[i][Math.max(0, j - 1)])).map((c) => sg * c));
     for (let i = 0; i < R - 1; i++) for (let j = 0; j < N - 1; j++) {
       const sl = segSlots[j] === BOAT_SLOT.stripe ? S.stripe : S.hull;
-      if (detail === 0) B.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], sl);
-      else B.squad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], nrm(i, j), nrm(i, j + 1), nrm(i + 1, j + 1), nrm(i + 1, j), sl);
+      const a = rows[i][j], b = rows[i][j + 1], c = rows[i + 1][j + 1], d = rows[i + 1][j];
+      if (detail === 0) { if (sg > 0) B.quad(a, d, c, b, sl); else B.quad(a, b, c, d, sl); }   // quad() takes its normal from the winding
+      else if (sg > 0) B.squad(a, b, c, d, nrm(i, j), nrm(i, j + 1), nrm(i + 1, j + 1), nrm(i + 1, j), sl);
+      else B.squad(a, d, c, b, nrm(i, j), nrm(i + 1, j), nrm(i + 1, j + 1), nrm(i, j + 1), sl);
     }
-  }
+  });
   const [port, stbd] = sides, R = port.length, N = port[0].length;
   const wellOf = (i) => wells.find((W) => us[i] >= W.u0 && us[i] < W.u1) ?? null;
   const insetAt = (i, W) => Math.max(W.cap, Math.abs(port[i][0][0]) - skinX(port[i], port[i][0][1] - W.depth) + 0.05);

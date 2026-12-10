@@ -8,7 +8,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRunabout, KITS, RUN_KITS, HULLS, HULL_OF, MOTOR, RUNABOUT_LOD, lodBand, HELM, SLOT, VF } from '../render/runaboutMesh.js';
 import { rbFlags, RB_FLAG } from '../render/runaboutShade.js';
-import { buildMooredMeshes, levelFor, capL0, RUNABOUT_KINDS, MOORED_KINDS } from '../render/mooredCraftMesh.js';
+import { buildMooredMeshes, levelFor, capL0, RUNABOUT_KINDS, MOORED_KINDS, levelsOf } from '../render/mooredCraftMesh.js';
 import { buildCraftMeshes, craftKey, kitOf } from '../render/smallCraftMesh.js';
 import { rowsOf, PALETTE } from '../sim/mooredFleet.js';
 import { hull as loftHull } from '../render/loft.js';
@@ -33,6 +33,22 @@ test('every kit at every level: finite, whole triangles, inside its budget, each
     }
     for (let l = 1; l < 4; l++) assert.ok(n[l] < n[l - 1], `${kit}: ${n}`);
     assert.ok(n[0] > 4 * n[1] * 0.9 || kit === 'covered', `${kit}: L1 about a quarter of L0 (${n})`);
+  }
+});
+
+// the moored shader lights a hull face by its normal and bends one turned from the eye round to a grazing angle (the silhouette's
+// facets): a whole side whose normals point into the boat is bent everywhere and mirrors the sky and the low sun as a white lamp
+test('both topsides face outboard at every level: the runabouts\' lofted hull and the sloop\'s far hull, port as starboard', () => {
+  for (const kind of ['bowrider', 'covered', 'wake', 'cruiser', 'sloop']) for (const lod of levelsOf(kind)) {
+    const a = buildMoored(kind, { lod }); let mx = 0;
+    for (let i = 0; i < a.length; i += VF) if (a[i + 6] === SLOT.hull) mx = Math.max(mx, Math.abs(a[i]));
+    const side = { port: [0, 0], stbd: [0, 0] };   // [outboard, inboard] among the outermost topside vertices (85 % of the beam out, over the water)
+    for (let i = 0; i < a.length; i += VF) {
+      if (a[i + 6] !== SLOT.hull || Math.abs(a[i]) < 0.85 * mx || a[i + 1] < 0.05) continue;
+      side[a[i] < 0 ? 'port' : 'stbd'][Math.sign(a[i]) * a[i + 3] > 0 ? 0 : 1]++;
+    }
+    for (const [name, [out, inb]] of Object.entries(side)) assert.ok(out + inb > 0 && out / (out + inb) >= 0.6, `${kind} ${lod} ${name}: ${out} outboard, ${inb} inboard`);
+    assert.equal(side.port[0], side.stbd[0], `${kind} ${lod}: the sides mirror (${side.port} / ${side.stbd})`);
   }
 });
 

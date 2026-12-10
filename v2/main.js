@@ -528,7 +528,7 @@ async function boot() {
   // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
   // they ride the drawn water, the buoy boats lie to the wind
   const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
-    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's bed shade
+    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z), under: underOn }));   // groundAt: each boat's bed shade
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
   const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
@@ -661,8 +661,8 @@ async function boot() {
   // chunk is imported when a race or the practice marks first ask (owner 2026-11-17: "imported only when
   // Regatta starts; no pipelines before the first frame for them"; every device): after the first frame their pipelines are a late
   // group of their own ('raceKit', engine/pipelines.js), built paced, and the props and lines exist only once built. A capture, a
-  // page opened in a race and a phone (the build-first rule: none in play; built behind the card before its modes light) declare them
-  // with the load (group 'regatta', as before) ---
+  // page opened in a race and a build-first page that plays Regatta (built behind the card before its modes light; never a phone)
+  // declare them with the load (group 'regatta') ---
   let raceLines = null, raceProps = null, raceKitP = null;
   const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
     const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
@@ -672,7 +672,7 @@ async function boot() {
     props.setMarkSink?.(navAidsFx);   // the race marks on the channel buoys' pipeline (render/navAids.js; the race fixes round 2)
     return { lines, props };
   })).catch((e) => { errors.push(`race kit: ${e?.stack ?? e}`); return null; }));
-  if (raceKitBoot) await raceKit(true);   // a capture, a page opened in a race, a phone (built before its modes light)
+  if (raceKitBoot) await raceKit(true);   // a capture, a page opened in a race, a build-first page that plays Regatta (built before its modes light)
   // --- end Regatta ---
   // --- the target beacon (owner 2026-11-15: the light pillar) ---
   const beaconFx = flags.boat !== false ? createBeaconFx({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat }) : null;
@@ -728,7 +728,7 @@ async function boot() {
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
-    if (L.towns && !regatta?.on && !uw) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
+    if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
@@ -1192,15 +1192,15 @@ async function boot() {
   // (regatta, regattaP: declared at the top, after raceBoot: the passes, the stage and Tessie read regatta)
   const raceLit = new Float32Array(24 * 8);   // step D: the lit marks' glow records (render/night.js CAPS.race × GLOW_FLOATS: a race's 12, then the channel's lamps)
   let raceLitOn = true;   // hook.raceLit(false): the lit marks off in place (tools' A/B of their cost)
-  const regattaLoad = () => (regattaP ??= (pipeQ.now(RACE_PIPE), Promise.all([REGATTA.chunk(), raceKit()])).then(([{ createRegatta }]) => {   //: the props and lines with it   // perf(v2) iOS pipelines: the race's group first
-    regatta = createRegatta({ B, windField, clock, terrain, water, flags, P, canvas, lines: raceLines, props: raceProps, audio, boat: boatR, gpuLite: () => feature('fleetDetail').tier === 'lite' || !!raceQ?.fleetLite, sailHud: { enter: () => m4.ui?.services?.get('chart')?.setMode?.('cruise'), leave: () => m4.ui?.services?.get('chart')?.setMode?.('sail') },   // R4: Sail's passage plan steps aside in a race   // R4: the near rivals on the boat's slots; the phone's LOD bands at L2 and L3
+  const regattaLoad = () => (regattaP ??= (pipeQ.now(RACE_PIPE), Promise.all([REGATTA.chunk(), raceKit()])).then(([{ createRegatta }]) => {   //: the props and lines with it   // the race's group first
+    regatta = createRegatta({ B, windField, clock, terrain, water, flags, P, canvas, lines: raceLines, props: raceProps, audio, boat: boatR, gpuLite: () => feature('fleetDetail').tier === 'lite' || !!raceQ?.fleetLite, sailHud: { enter: () => m4.ui?.services?.get('chart')?.setMode?.('cruise'), leave: () => m4.ui?.services?.get('chart')?.setMode?.('sail') },   // Sail's passage plan steps aside in a race   // the near rivals on the boat's slots; the lite LOD bands at L2 and L3
       onMode: (m) => modes.landed(m), onHome: () => (m4.front?.home ?? m4.ui?.services?.get('menu'))?.open?.(),   // R3: the results card's Home opens the home card
       sky: (id) => wx.pick(id), onLeave: () => modes.go(homeId()), lean: () => m4.ui?.services?.get('lean') ?? null,
-      // place races: the barges' salute on the page's fireworks (none on a phone: false, the horn only), Tessie's plug-in
+      // place races: the barges' salute on the page's fireworks (no show: false, the horn only), Tessie's plug-in
       onSalute: () => plugins.some('race.salute'), tessie: () => tessie ?? null,
-      // phase 2: the glass boat's sim for Glass Boat Chase (none on a phone), the page's storm for Storm Run (started at the
+      // phase 2: the glass boat's sim for Glass Boat Chase (none with ?glassboat=0), the page's storm for Storm Run (started at the
       // gun on the race's arc; null sends it away), Reduce Motion for the camera's Tessie look, the device's needs
-      glassBoat: () => plug('tour')?.sim ?? null, onStorm: (o) => { if (!feature('storm').on || !stormSim) return false; if (!o) { storm.stop(); return false; } storm.start({ s0: o.s0, rate: o.rate, ref: o.ref, t0: clock.t }); return true; },
+      glassBoat: () => plug('tour')?.sim ?? null, onStorm: (o) => { if (!stormSim) return false; if (!o) { storm.stop(); return false; } storm.start({ s0: o.s0, rate: o.rate, ref: o.ref, t0: clock.t }); return true; },
       reduced: () => reducedNow(), has: hasFrom(feature) });   // the lean skipper rules the coach's card too (owner 2026-11-17)   // the front door: the hand's sky on the Weather menu's state; the hub's Esc back to the lake
     return regatta;
   }));
@@ -1585,7 +1585,7 @@ async function boot() {
     lookDir(view, eye, fwd, up);
     perspectiveReversed(proj, fovDeg * DEG, w / h, near, pose.far);
     multiply(viewProj, proj, view); invert(invVP, viewProj);
-    navAidsFx?.setView(viewProj);   // perf(v2) phone Regatta: buoys outside the view are not uploaded (render/navAids.js)
+    navAidsFx?.setView(viewProj);   // buoys outside the view are not uploaded (render/navAids.js)
     if (regatta?.on) regatta.frame(viewProj, w, h, lastDt, eye);   // Regatta: the props, the lines and the tags at this frame's camera
     huntStep(lastDt);   // the cups' hunts: the corners found by sailing there
     sun.sunAt(clock.hour, sunNow);
@@ -2001,9 +2001,9 @@ async function boot() {
   })).catch(() => {});
   hook.stage = stage;       // the stage director: its state and timeline (the tests, films)
   hook.played = player;   // the played seam (engine/player.js); Tessie's handles (tessie, tessiePlay, tessiePose) are her row's hooks
-  // play as Tessie, phase 2a: the eye under the water (the page tests and the evidence): the flag, the frame rows, which twins are built
+  // the eye under the water as Tessie (the tests, the evidence): the flag, the frame rows, the twins built
   hook.under = () => ({ tier: underTier, on: UNDER_STATE.on, split: underSplitOn, depth: +underNow.depth.toFixed(3), surface: +underNow.h.toFixed(3), stops: +underStops.toFixed(3),
-    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', 'boat-solid-under', 'boat-glb-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
+    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', ...['boat-solid', 'boat-glb', 'moored-solid'].flatMap((n) => [`${n}-under`, `${n}-under-up`]), 'boat-cloth-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
     light: underLight ? { ...underLight.stats, pool: bubbles.count, emitted: bubbles.emitted } : null });
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)
