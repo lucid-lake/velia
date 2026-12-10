@@ -50,7 +50,7 @@ export const HUD = Object.freeze({
   margin: 22, dial: 132, slot: 64, gap: 12, slots: 4,
   groupGap: 22, split: 3,   // skills v2: a 22 px gap (vs 12) splits the three actives from the two passives (the RPG's five slots)
   narrow: Object.freeze({ width: 1100, dial: 112, slot: 56 }),
-  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
+  tablet: Object.freeze({ dial: 104, inset: 16, slot: 72, pslot: 56, stickShare: 0.4, buttonsW: 236, d: 200 }),   // pslot: a passive's tile (no tap target)   // d: a tablet's --lk-d (px)   // the stick owns up to the left 40 %, the buttons (Bite and ▲ ▼) about 236 px on the right
   sonar: Object.freeze({ rangeM: 160, rings: Object.freeze([50, 100]), max: 12, hz: 10, coneDeg: 35, foundHiddenY: 36 }),   // foundHiddenY: a ping's N FOUND plate under the HIDDEN word over the map (the word sits 16.5 to 26 in the 132 box)
   ping: Object.freeze({ waveS: 1.6, max: 16, fadeMin: 0.35, R: 54, minPx: 11 }),   // minPx: two blips never closer than this (a pile spreads)   // the ping on the dial: the wave's run, the blips at most, the faintest a blip fades to, the rim (px of 132)
   xp: Object.freeze({ badge: 36, h: 6, lift: 9, gap: 10, tuck: 14, gainS: 2.5, narrow: Object.freeze({ badge: 32, h: 6, lift: 8, gap: 8, tuck: 12 }), tablet: Object.freeze({ badge: 40, h: 7, lift: 9, gap: 10, tuck: 14 }) }),   // the RPG's badge and bar (xpLayout); gainS: the numbers stay this long after a gain
@@ -74,15 +74,20 @@ import { wrap } from '../../src/sim/core/math.js';
 // a line with [K] key marks as the skipper's line draws it (src/ui/controlsHint.js CAP: class "cap", "wide" past two characters)
 export const capLine = (text) => String(text ?? '').replace(/\[([^\]]{1,5})\]/g, (_, k) => { const f = capFace(k); return `<span class="cap${f.length > 2 ? ' wide' : ''}" data-k="${f}">${f}</span>`; });
 
-// where each instrument stands (px, CSS from the frame's edges): w, h the viewport; tablet: a touch layout; barB: the top bar's foot
+// where each instrument stands (px, CSS from the frame's edges): w, h the viewport; tablet: a touch layout (stick: the stick's zone's
+// width); barB: the top bar's foot
 export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots = HUD.slots } = {}) {
   const H = HUD;
   const split = slots > H.split + 1 ? H.split : null, extra = split ? H.groupGap - H.gap : 0;   // skills v2: the passives after a wider gap
   if (tablet) {
     const T = H.tablet, n = slots, pslot = split ? T.pslot : T.slot, row = (split ?? n) * T.slot + (n - (split ?? n)) * pslot + (n - 1) * H.gap + extra;
-    const free0 = w * T.stickShare, free1 = w - T.buttonsW, cx = (free0 + free1) / 2;   // the free band between the stick's zone and the buttons
-    const skills = { left: Math.round(cx - row / 2), bottom: H.margin, slot: T.slot, pslot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
-    return { tablet: true, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
+    // the free band between the stick's zone and the buttons holds the block: the level badge and the slots. Centred where it fits; where
+    // it does not (a 1024 px frame), flush with the buttons' side, and the stick's zone ends a gap short of the badge (a thumb landing
+    // there gets the stick, never the badge)
+    const X = H.xp.tablet, lead = X.badge + X.gap, block = lead + row, free0 = w * T.stickShare, free1 = w - T.buttonsW;
+    const left = Math.round(block <= free1 - free0 ? (free0 + free1 - block) / 2 + lead : free1 - row), stick = Math.round(Math.min(free0, left - lead - H.gap));
+    const skills = { left, bottom: H.margin, slot: T.slot, pslot, gap: H.gap, width: row, split, extra }, D = dialSpotsPx({ w, h, d: T.d, capTop: barB, tablet: true });
+    return { tablet: true, stick, sonar: { spot: 'left', left: D.left.x, top: D.left.y, size: D.size }, depth: { spot: 'right', left: D.right.x, top: D.right.y, size: D.size },
       skills, xp: xpLayout(skills, H.xp.tablet) };
   }
   const narrow = w < H.narrow.width, dial = narrow ? H.narrow.dial : H.dial, slot = narrow ? H.narrow.slot : H.slot, row = slots * slot + (slots - 1) * H.gap + extra;
@@ -91,6 +96,10 @@ export function hudLayout({ w = 1280, h = 720, tablet = false, barB = 58, slots 
     skills, xp: xpLayout(skills, narrow ? H.xp.narrow : H.xp) };   // both dials are up in their top corners
 }
 
+// the water too dark to see her in from under it (living/tessiePlayer.js: the outline aid): the sun this far below the horizon (night, the moon's light included), or a storm
+// this dark; then the outline aid stays on while the eye is under with her (by day she is in plain view there and it goes)
+const DARK_WATER = Object.freeze({ sunDeg: -4, stormDark: 0.5 });
+export const darkWater = ({ sunDeg = 90, stormDark = 0 } = {}, K = DARK_WATER) => sunDeg < K.sunDeg || stormDark > K.stormDark;
 // a slot's left edge and width in the row (pure; i from 0): the passives after the wider gap, each its own size (a tablet's smaller)
 export function slotBox(skills, i) {
   const sp = skills.split, passive = sp != null && i >= sp, n0 = passive ? sp : i;
