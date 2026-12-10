@@ -71,9 +71,9 @@ export const TCAM = Object.freeze({
   // m on toward her) stays eyeM off a down boat's footprints, and its lines to her head and her middle (all but their last endM) sightM outside them.
   // The goal is the cheapest of pulls (m back along the line from her neck) × lifts (m) clear both now and leadS ahead (the eye, her
   // head and her middle moved on at the eye's own velocity, so it starts early and moves slowly): a metre back costs 1, up liftCost,
-  // nearer than nearM past eyeM to a down boat nearCost, a change of goal keepCost; the eye's goal never further back than farM nor higher than upM (the knockdown's pull-back and the strike's own framing count toward both). The eye
-  // goes to it at most vMax m/s (back out at vOut) with its rate changed at most aMax m/s² (no jolt), along a path checked at pathN
-  // points. Boats past reachM are skipped; it fades out as the rig blend goes from underK0 to 1 (the eye under with her)
+  // nearer than nearM past eyeM to a down boat nearCost, a change of goal keepCost; the eye's goal never further back than farM nor
+  // higher than upM (the knockdown's pull-back and the strike's own framing count toward both). The eye goes to it at most vMax m/s
+  // (back out at vOut) with its rate changed at most aMax m/s² (no jolt), along a path checked at pathN points. Boats past reachM are skipped; it fades out as the rig blend goes from underK0 to 1 (the eye under with her)
   clear: Object.freeze({ hullPad: 0.3, hullY: 0.6, mastR: 0.5, rigY0: 2.0, rigY1: 11.5, rigR: 3.8, lieR: 1.2, lieFrom: 60, lieDeg: 86, heelN: 5,
     downDeg: 25, solidM: 0.5, eyeM: 4, nearM: 3, nearCost: 1.5, sightM: 0.6, endM: 3, frontM: 10, farM: 20, upM: 12,
     pulls: Object.freeze([0, -3, -6, -10]), lifts: Object.freeze([0, 2, 4, 6, 8]),

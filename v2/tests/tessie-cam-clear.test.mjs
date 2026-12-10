@@ -12,7 +12,8 @@ import { createCamHulls, CAM_FALL } from '../living/tessieHulls.js';
 import { ANCHORED, knockHeel } from '../sim/anchoredBoats.js';
 
 const DT = 1 / 60, DEG = Math.PI / 180, CL = TCAM.clear;
-const SOLID = { ...CL, eyeM: 0, sightM: 0, solidM: 0 };   // the camera's own rule with no margins: lens < 0, the eye inside a hull, a mast or a down rig; near < 0, a down boat in the bottom of the frame
+// the camera's own rule with no margins: lens < 0, the eye inside a hull, a mast or a down rig; near < 0, a down boat in the bottom of the frame
+const SOLID = { ...CL, eyeM: 0, sightM: 0, solidM: 0 };
 const SIGHT = { ...SOLID, eyeM: -1e9, solidM: -1e9 };   // the sight lines alone: < 0, a down boat between the eye and her head or her middle
 const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 
@@ -33,12 +34,14 @@ function film(secs, hands, boatAt, { give = true, page = () => ({}) } = {}) {
     boat.phys.state = b;
     const list = hulls(DT);
     const c = cam.step(DT, { spine: sp, L: sim.L, psi: n.psi, nose: C.state.nose, hulls: give ? list : null, ...page(t, b) });
-    const now = [{ ...b, rig: true, L: 8.5, B: 3, heelTo: null }], head = [sp[0], sp[1], sp[2]], N = sp.length / 8, im = Math.round((N - 1) / 2) * 8, ia = Math.round(TCAM.backAlong / (sim.L / (N - 1))) * 8;
+    const now = [{ ...b, rig: true, L: 8.5, B: 3, heelTo: null }], head = [sp[0], sp[1], sp[2]];
+    const N = sp.length / 8, im = Math.round((N - 1) / 2) * 8, ia = Math.round(TCAM.backAlong / (sim.L / (N - 1))) * 8;
     const g = {}, mid = [sp[im], sp[im + 1], sp[im + 2]];
     clearMargin(c.pos, head, now, SOLID, g);
     const s = cam.state.clear, fx = Math.sin(n.psi), fz = -Math.cos(n.psi);
     rows.push({ t, pos: [...c.pos], speed: C.state.speed, lens: g.solid, near: g.eye, sight: clearMargin(c.pos, head, now, SIGHT, null, mid),
-      v: [s.pullV, s.liftV], off: [s.pull, s.lift], back: Math.hypot(c.pos[0] - sp[ia], c.pos[2] - sp[ia + 2]), dist: Math.hypot(c.pos[0] - b.x, c.pos[2] - b.z), side: (c.pos[0] - sp[im]) * -fz + (c.pos[2] - sp[im + 2]) * fx, heelTo: list[0].heelTo });
+      v: [s.pullV, s.liftV], off: [s.pull, s.lift], back: Math.hypot(c.pos[0] - sp[ia], c.pos[2] - sp[ia + 2]),
+      dist: Math.hypot(c.pos[0] - b.x, c.pos[2] - b.z), side: (c.pos[0] - sp[im]) * -fz + (c.pos[2] - sp[im + 2]) * fx, heelTo: list[0].heelTo });
   }
   return rows;
 }
@@ -88,7 +91,8 @@ const still = () => ({ move: [0, 0], camYaw: 0 }), swim = (t) => ({ move: [0, t 
 
 test('swimming on over a wreck on her course: without the clearance it fills the bottom of the frame and hides her; with it the eye rises over it early, calm', () => {
   const bare = film(16, swim, wreck, { give: false }), kept = film(16, swim, wreck);
-  assert.ok(worst(bare, 'near') < -2 && over(bare, 'near') > 1.5, `the fault: the wreck lies in the bottom of the frame for ${over(bare, 'near').toFixed(1)} s, ${(-worst(bare, 'near')).toFixed(2)} m into it`);
+  assert.ok(worst(bare, 'near') < -2 && over(bare, 'near') > 1.5,
+    `the fault: the wreck lies in the bottom of the frame for ${over(bare, 'near').toFixed(1)} s, ${(-worst(bare, 'near')).toFixed(2)} m into it`);
   assert.ok(over(bare, 'sight') > 0.5, `and between the eye and her for ${over(bare, 'sight').toFixed(1)} s`);
   assert.ok(worst(kept, 'near') >= 0, `with the clearance it never does (worst ${worst(kept, 'near').toFixed(2)} m)`);
   assert.ok(worst(kept, 'sight') >= 0, `nor stands between the eye and her head or body (worst ${worst(kept, 'sight').toFixed(2)} m)`);
@@ -101,7 +105,8 @@ test('a knockdown beside the eye with the page\'s framing: the eye stays out of 
   assert.ok(worst(kept, 'lens') >= 0, `the eye never inside the hull or the falling sail (worst ${worst(kept, 'lens').toFixed(2)} m)`);
   assert.ok(worst(kept, 'near') >= 0, `the wreck never in the bottom of the frame (worst ${worst(kept, 'near').toFixed(2)} m)`);
   assert.ok(worst(kept, 'sight', KNOCK + 1.5) >= 0 && over(kept, 'sight') <= over(bare, 'sight') + 1e-9,
-    `once it is down the wreck never hides her (worst ${worst(kept, 'sight', KNOCK + 1.5).toFixed(2)} m from 1.5 s after the hit; ${over(kept, 'sight').toFixed(2)} s in the fall against ${over(bare, 'sight').toFixed(2)} s)`);
+    `once it is down the wreck never hides her (worst ${worst(kept, 'sight', KNOCK + 1.5).toFixed(2)} m from 1.5 s after the hit; `
+    + `${over(kept, 'sight').toFixed(2)} s in the fall against ${over(bare, 'sight').toFixed(2)} s)`);
   const back = Math.max(...kept.map((r) => r.back));
   assert.ok(back <= CL.farM + 1, `the knockdown's pull-back, the strike's framing and the clearance together keep the eye within ${CL.farM} m of her neck (${back.toFixed(1)} m)`);
   assert.ok(kept.every((r) => (r.t < KNOCK ? r.heelTo == null : r.t < KNOCK + 0.6 || r.heelTo < 0)), 'no fall ahead before the knock; to port from 0.6 s after it');
@@ -154,7 +159,8 @@ test('clearMargin: an upright boat is solid (only the eye inside her hull or mas
 
 test('the fall ahead: a boat going over past fromDeg carries its end (kept while she lies over); a knock that rights early, or a slow heel, has none', () => {
   const run = (heelAt, secs) => {
-    const st = { x: 0, z: 0, heading: 0, heel: 0 }, hulls = createCamHulls({ B: { state: null }, busy: () => ({ active: true, liveBoats: [{ id: 'b', phys: { state: st } }] }), hull: { L: 8.5, B: 3 } });
+    const st = { x: 0, z: 0, heading: 0, heel: 0 };
+    const hulls = createCamHulls({ B: { state: null }, busy: () => ({ active: true, liveBoats: [{ id: 'b', phys: { state: st } }] }), hull: { L: 8.5, B: 3 } });
     const out = [];
     for (let t = 0; t <= secs; t += DT) { st.heel = heelAt(t); out.push({ t, heel: st.heel, to: hulls(DT)[0].heelTo }); }
     return out;
@@ -180,10 +186,13 @@ test('the camera\'s hulls: every boat she can knock down and every hull the eye 
     { targets: () => [{ id: 'r1', kind: 'power', x: 70, z: 0, heading: 0, L: 6.4, B: 2.4 }, { id: 'j', kind: 'jetski', x: 80, z: 0, heading: 0, L: 3.2, B: 1.2 }] }];
   const rivals = () => [{ id: 'v1', x: 90, z: 0, heading: 0, heel: 0.1 }];
   let target = false;
-  const hulls = createCamHulls({ B: { state: st(0) }, halcyon: () => target, busy: () => lake, anchored: () => anchored, tour: () => tour, traffic: () => traffic, rivals, hull: { L: 8.5, B: 3 }, glass: { L: 12.2, B: 3.8 } });
+  const hulls = createCamHulls({ B: { state: st(0) }, halcyon: () => target, busy: () => lake, anchored: () => anchored, tour: () => tour,
+    traffic: () => traffic, rivals, hull: { L: 8.5, B: 3 }, glass: { L: 12.2, B: 3.8 } });
   const a = hulls(DT);
-  assert.deepEqual(a.map((h) => [h.x, h.L, h.rig]), [[10, 8.5, true], [20, 8.5, true], [31, ANCHORED.knock.L, true], [40, ANCHORED.knock.L, true], [50, 12.2, false], [60, 46, false], [70, 6.4, false], [90, 8.5, true]],
-    'the busy lake\'s boats (capsized too), the boats at anchor (knocked too), the glass boat, the paddle-wheeler, a runabout and a rival; not the jet ski, and not the Halcyon while she is no target');
+  assert.deepEqual(a.map((h) => [h.x, h.L, h.rig]), [[10, 8.5, true], [20, 8.5, true], [31, ANCHORED.knock.L, true], [40, ANCHORED.knock.L, true],
+    [50, 12.2, false], [60, 46, false], [70, 6.4, false], [90, 8.5, true]],
+    'the busy lake\'s boats (capsized too), the boats at anchor (knocked too), the glass boat, the paddle-wheeler, a runabout and a rival; '
+    + 'not the jet ski, and not the Halcyon while she is no target');
   assert.ok(Math.abs(a[3].heel - knockHeel(0.4)) < 1e-12, 'a boat knocked at anchor carries her heel');
   target = true;
   assert.deepEqual(hulls(DT).slice(0, 2).map((h) => h.x), [0, 10], 'the Halcyon once she is a target (fled or sailed)');
