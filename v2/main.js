@@ -2001,9 +2001,9 @@ async function boot() {
   })).catch(() => {});
   hook.stage = stage;       // the stage director: its state and timeline (the tests, films)
   hook.played = player;   // the played seam (engine/player.js); Tessie's handles (tessie, tessiePlay, tessiePose) are her row's hooks
-  // play as Tessie, phase 2a: the eye under the water (the page tests and the evidence): the flag, the frame rows, which twins are built
+  // the eye under the water as Tessie (the tests, the evidence): the flag, the frame rows, the twins built
   hook.under = () => ({ tier: underTier, on: UNDER_STATE.on, split: underSplitOn, depth: +underNow.depth.toFixed(3), surface: +underNow.h.toFixed(3), stops: +underStops.toFixed(3),
-    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', 'boat-solid-under', 'boat-glb-under', 'boat-cloth-under', 'moored-solid-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
+    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', ...['boat-solid', 'boat-glb', 'moored-solid'].flatMap((n) => [`${n}-under`, `${n}-under-up`]), 'boat-cloth-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
     light: underLight ? { ...underLight.stats, pool: bubbles.count, emitted: bubbles.emitted } : null });
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)

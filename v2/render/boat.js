@@ -15,9 +15,9 @@ import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js';
 import { WATER_WGSL } from './terrain.js';
 import { UNDERWATER_WGSL } from './underwater.js';
 import { UNDER_SIDES } from './underMedium.js';   // play as Tessie: the passes of the twins seen from under the water
-import { underTwin, SOLID_UNDER_SWAPS, GLB_UNDER_SWAPS, CLOTH_UNDER_SWAPS } from './boatUnder.js';
+import { underTwin, boatPlan, SOLID_UNDER_SWAPS, GLB_UNDER_SWAPS, CLOTH_UNDER_SWAPS } from './boatUnder.js';
 import { underPipe, underUpPipe } from './underState.js';
-import { WATERLINE_WGSL, PATCH_FLOATS, fillPatch } from './boat/waterline.js';
+import { WATERLINE_WGSL, PATCH_FLOATS, fillPatch, fillFrame } from './boat/waterline.js';
 import { drawnPose, drawnSail } from './boat/drawnTrim.js';
 import { buildHull, buildFoils, buildRigParts, carbonSpars, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAIL_GRIDS, lineSet, ribbonArrays, fillRibbons, wireLines, travellerCarX, tailLine } from './boat/mesh.js';
 import { createBoatModels, LOD as MODEL_LOD } from './boatModels.js';
@@ -839,7 +839,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   for (let i = 0; i < MAX_NEAR_RIVALS; i++) {
     const rs = sails.map((S0) => { const g = sailGrid(S0.g.nu, S0.g.nv), nm = `boat-r${i}-${S0.name}`;
       return { name: S0.name, g, fn: S0.fn, uv: S0.uv, idx: S0.idx, hoist: 0, pos: upload(`${nm}-pos`, g.position, VB), nrm: upload(`${nm}-nrm`, g.normal, VB), met: upload(`${nm}-met`, g.metric, VB), fln: upload(`${nm}-fln`, g.flatN, VB), tan: upload(`${nm}-tan`, g.tanU, VB) }; });
-    rivals.push({ base: SLOT.rivals + i * RIVAL_SLOT.n, sails: rs, key: -1, boat: null, fresh: false, Mroot: mat4(), Mrig: mat4(), Mboom: mat4(), Mrud: mat4(), W: new Float32Array(PATCH_FLOATS),
+    rivals.push({ base: SLOT.rivals + i * RIVAL_SLOT.n, sails: rs, key: -1, boat: null, fresh: false, Mroot: mat4(), Mrig: mat4(), Mboom: mat4(), Mrud: mat4(), W: new Float32Array(PATCH_FLOATS), WF: new Float32Array(PATCH_FLOATS),
       pose: { x: 0, heave: 0, z: 0, heading: 0, heel: 0, pitch: 0, boomAngle: 0, jibAngle: 0, mainFill: 1, jibFill: 1, mainDraft: 1, jibDraft: 1, jibBacked: 0, rudderAngle: 0, tint: 0, bare: 0, art: 0, dither: 0 },
       desc: { main: { boomRad: 0, fill: 1, draft: 1, reef: 0 }, jib: { sheetRad: 0, fill: 1, draft: 1, furl: 0, backed: 0 } } });
   }
@@ -897,8 +897,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   const glbLayout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl, glbBGL] });
   // perf(v2) iOS pipelines: the models' and the instruments' pipelines are one group ('boatModels'), built after the first
   // frame; the models stream only once it is in (main.js), and every draw of them waits for gm.ready
-  const prevGroup = reg.group?.('boatModels');
-  const gm = createBoatModels({ device, reg, layout: glbLayout, frameStruct, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat, glbBGL, errors, under: under ? (t) => underTwin(t, GLB_UNDER_SWAPS) : null });
+  const prevGroup = reg.group?.('boatModels'), plan = boatPlan(dims);   // plan: her waterplane, what hides her rig from under the water (render/boatUnder.js)
+  const gm = createBoatModels({ device, reg, layout: glbLayout, frameStruct, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat, glbBGL, errors, under: under ? (t) => underTwin(t, GLB_UNDER_SWAPS, plan) : null });
   // M4: the skipper's instruments (v1's compass card and pedestal pod), drawn with v1's models (group 3: their texture)
   const inst = createBoatInstruments({ device, reg, frameBGL, skyBGL: sky.skyBGL, boatBGL: bgl, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat });
   if (prevGroup != null) reg.group(prevGroup);
@@ -911,14 +911,14 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     primitive: { topology: 'triangle-list', cullMode: 'back' }, depthStencil: depth, multisample: { count: msaa } });
   if (under) {   // the solid's under-water twin, its pass over the surface and the sails' twin (render/boatUnder.js; the deferred 'under' group)
     const prevU = reg.group?.('under');
-    const mSU = reg.shader('boat-solid-under', underTwin(SOLID_WGSL(frameStruct), SOLID_UNDER_SWAPS));
+    const mSU = reg.shader('boat-solid-under', underTwin(SOLID_WGSL(frameStruct), SOLID_UNDER_SWAPS, plan));
     reg.add('boat-solid-under', { layout, vertex: { module: mSU, entryPoint: 'vs', buffers: [f3(0), f3(1), f3(2), f2(3)] }, fragment: { module: mSU, entryPoint: 'fs', targets: [hdrTarget] },
       primitive: { topology: 'triangle-list', cullMode: 'back' }, depthStencil: depth, multisample: { count: msaa } });
     const up = { UM_SIDE: UNDER_SIDES.over };   // the parts over the surface, through the window (render/underMedium.js UNDER_SIDE_WGSL)
     reg.add('boat-solid-under-up', { layout, vertex: { module: mSU, entryPoint: 'vs', buffers: [f3(0), f3(1), f3(2), f2(3)], constants: up }, fragment: { module: mSU, entryPoint: 'fs', targets: [hdrTarget], constants: up },
       primitive: { topology: 'triangle-list', cullMode: 'back' }, depthStencil: depth, multisample: { count: msaa } });
     // the sails through the window, one pass (thin)
-    const mCU = reg.shader('boat-cloth-under', underTwin(CLOTH_WGSL(frameStruct, genn), CLOTH_UNDER_SWAPS)), thin = { UM_SIDE: UNDER_SIDES.thin };
+    const mCU = reg.shader('boat-cloth-under', underTwin(CLOTH_WGSL(frameStruct, genn), CLOTH_UNDER_SWAPS, plan)), thin = { UM_SIDE: UNDER_SIDES.thin };
     reg.add('boat-cloth-under', { layout, vertex: { module: mCU, entryPoint: 'vs', buffers: [f3(0), f3(1), f2(2), f2(3), f3(4), f3(5)], constants: thin }, fragment: { module: mCU, entryPoint: 'fs', targets: [hdrTarget], constants: thin },
       primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: depth, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
@@ -983,7 +983,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   };
   // the water under a boat (render/boat/waterline.js): the drawn surface's heights round her, in her own axes (the root's z
   // column), once a frame; without a water (a test page) a flat water at her heave. opts: water.heightAt's (coarse: a rival)
-  const WP = new Float32Array(PATCH_FLOATS), playerOpt = { t: 0 }, rivalOpt = { t: 0, coarse: true };
+  const WP = new Float32Array(PATCH_FLOATS), WPF = new Float32Array(PATCH_FLOATS), playerOpt = { t: 0 }, rivalOpt = { t: 0, coarse: true };
   let patchMs = 0;
   const patchFor = (out, M, heave, opt) => {
     const p0 = performance.now();
@@ -1009,13 +1009,13 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       translate(T.a, pin[0], pin[1], pin[2]); multiply(T.c, r.Mrig, T.a); rotY(T.b, p.boomAngle); multiply(r.Mboom, T.c, T.b);
       translate(T.a, 0, 0, HULL.rudderZ); multiply(T.c, r.Mroot, T.a); rotY(T.b, -p.rudderAngle); multiply(T.d, T.c, T.b); translate(T.a, 0, 0, -HULL.rudderZ); multiply(r.Mrud, T.d, T.a);
       RP[0] = focalPx; RP[1] = t; RP[2] = 0; RP[3] = p.tint; RQ[0] = 0; RQ[1] = 0; RQ[2] = 1; RQ[3] = 0;
-      rivalOpt.t = t; patchFor(r.W, r.Mroot, p.heave, rivalOpt);   // her keel and rudder under the water she sails in (or over it, heeled)
+      rivalOpt.t = t; patchFor(r.W, r.Mroot, p.heave, rivalOpt); fillFrame(r.WF, r.W);   // her keel and rudder under the water she sails in (or over it, heeled); her rig and sails her plan only
       writeSlot(b + RIVAL_SLOT.hull, r.Mroot, RP, RQ, R0, r.W);
       RP[2] = 1; writeSlot(b + RIVAL_SLOT.glb, r.Mroot, RP, RQ, RIVAL_R, r.W);   // RIVAL_R: a blank transom (the name Halcyon is the player's boat's alone)
       RP[2] = 0; RP[3] = 0;
       writeSlot(b + RIVAL_SLOT.keel, r.Mroot, RP, RQ, R0, r.W); writeSlot(b + RIVAL_SLOT.rudder, r.Mrud, RP, RQ, R0, r.W);
-      RQ[3] = HULL.mastStepY; writeSlot(b + RIVAL_SLOT.rig, r.Mrig, RP, RQ);
-      RQ[2] = 0; RQ[3] = 0; writeSlot(b + RIVAL_SLOT.boom, r.Mboom, RP, RQ);
+      RQ[3] = HULL.mastStepY; writeSlot(b + RIVAL_SLOT.rig, r.Mrig, RP, RQ, R0, r.WF);
+      RQ[2] = 0; RQ[3] = 0; writeSlot(b + RIVAL_SLOT.boom, r.Mboom, RP, RQ, R0, r.WF);
       const key = rivalSailKey(p);
       if (p.bare) continue;   // a boat at anchor (v2/sim/anchoredBoats.js): her sails stowed, none filled or written
       if (key !== r.key && (!refilled || r.fresh)) {   // a slot newly bound to a boat fills at once (never a frame of another boat's sails)
@@ -1032,7 +1032,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         const main = rs.name === 'main', d = main ? r.desc.main : r.desc.jib;
         RP[0] = focalPx; RP[1] = t; RP[2] = 1 - Math.min(1, Math.max(0, d.fill)); RP[3] = RP[2];
         RQ[0] = rs.hoist; RQ[1] = main ? RIG.boom : RIG.jibLP; RQ[2] = main ? 1 : 0; RQ[3] = 0;
-        writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0);   // the jib takes her cloth too (the print is the main's only)
+        writeSlot(b + (main ? RIVAL_SLOT.main : RIVAL_SLOT.jib), r.Mrig, RP, RQ, p.art > 0 ? artR[Math.min(artR.length - 1, p.art)] : R0, r.WF);   // the jib takes her cloth too (the print is the main's only)
       }
     }
     // the crossfade with her middle boat (MODEL lodCut): n[3].x of each of her records (writeSlot zeroes it: the player's stay whole)
@@ -1167,7 +1167,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       // q for the solids: (0, 0, underwaterOn, yOffset): the hull frame's y is the local y; the rig's is offset by the step
       // the water under her (render/boat/waterline.js): what is under the drawn surface is seen through the water, what is over it
       // in the air (heeled hard, knocked down, rolled: the keel and the rudder lit and wet)
-      patchMs = 0; playerOpt.t = t; patchFor(WP, Mroot, kdY, playerOpt);
+      patchMs = 0; playerOpt.t = t; patchFor(WP, Mroot, kdY, playerOpt); fillFrame(WPF, WP);   // WPF: the parts that never take the water, her plan only
       const hullTint = pose0.hullTint ?? playerTint;   // the race livery: her topsides' colour on the hull and the model slots only
       P0[2] = fade; P0[3] = hullTint; writeSlot(SLOT.hull, Mroot, P0, [kdM, kdY, 1, 0], R0, WP); P0[2] = 0; P0[3] = 0;
       writeSlot(SLOT.keel, Mroot, P0, [kdM, kdY, 1, 0], R0, WP);
@@ -1178,11 +1178,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       if (gm.ready) {
         P0[2] = fade; P0[3] = hullTint; writeSlot(SLOT.glb, Mroot, P0, [kdM, kdY, 1, 0], R0, WP); P0[3] = 0;
         translate(T.a, WHEEL_AT[0], WHEEL_AT[1], WHEEL_AT[2]); multiply(T.c, Mroot, T.a); rotZ(T.b, -ra * 4); multiply(Mwheel, T.c, T.b);
-        writeSlot(SLOT.wheel, Mwheel, P0, [0, 0, 0, 0]);
+        writeSlot(SLOT.wheel, Mwheel, P0, [0, 0, 0, 0], R0, WPF);
         // the traveller car slides with the boom (craft/sloop/rig.js: x0 + travellerCarX, y on the crowned track)
         const tr = gm.set.traveller, tx = tr.x0 + travellerCarX(pose.boomAngle ?? 0, pose.traveller ?? 0);   // pro: the traveller's own slide (v1)
         translate(T.a, tx, trackY(tx) ?? tr.y0, tr.z0); multiply(Mtrav, Mroot, T.a);
-        writeSlot(SLOT.trav, Mtrav, P0, [0, 0, 0, 0]);
+        writeSlot(SLOT.trav, Mtrav, P0, [0, 0, 0, 0], R0, WPF);
         // #8: the anchor on its socket, lowered along the hull's −y as the chain runs out (v2/sim/seamanship.js; v1's seamanship
         // post: the 'anchor' socket's y0 − drop); its waterline cut moves with it (q.w), so its shank goes under the surface
         const drop = pose.anchorDrop ?? 0; anchorShown = pose.anchorShown !== false;
@@ -1196,8 +1196,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         writeSlot(SLOT.inst, Mroot, inst.P.hull, inst.Q.hull); writeSlot(SLOT.card, Mcard, inst.P.card, inst.Q.card); writeSlot(SLOT.pod, Mpod, inst.P.pod, inst.Q.pod);
         multiply(Mvhf, Mroot, vhfLocal(T.a)); writeSlot(SLOT.vhf, Mvhf, inst.P.vhf, inst.Q.vhf);   // #35: v1's VHF set on the guard
       }
-      writeSlot(SLOT.rig, Mrig, P0, [kdM, kdY, 1, HULL.mastStepY]);
-      writeSlot(SLOT.boom, Mboom, P0, [0, 0, 0, 0]);
+      writeSlot(SLOT.rig, Mrig, P0, [kdM, kdY, 1, HULL.mastStepY], R0, WPF);
+      writeSlot(SLOT.boom, Mboom, P0, [0, 0, 0, 0], R0, WPF);
       // the sails: the steady shape on the CPU only when trim, fill, draft or reef move (v1); the flutter rides on the GPU
       const sp = drawnSail(sailParams(pose), pose.proBackstay ?? null);   // the Pro shape changes drawn larger (boat/drawnTrim.js)
       for (const s of sails) {
@@ -1212,7 +1212,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         if (kd?.flog > 0) { luff = Math.max(luff, kd.flog); luffTop = Math.max(luffTop, kd.flog); }   // K2: the sails flogging as the rig meets the water
         const ds = DSAILS[s.name]; ds.g = s.g; ds.luff = luff; ds.luffTop = luffTop;
         ds.shown = s.name === 'main' ? (d.drop ?? 0) < 0.3 : (d.furl ?? 0) < 0.6 && s.hoist > 1;
-        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR[0]);   // both sails in her cloth; the print on the main
+        writeSlot(s.slot, Mrig, [focalPx, t, luff, luffTop], [s.hoist, s.name === 'main' ? RIG.boom : RIG.jibLP * (1 - (d.furl ?? 0)), s.name === 'main' ? 1 : 0, debug || 0], artR[0], WPF);   // both sails in her cloth; the print on the main
       }
       //: the gennaker while it is up (its shape refilled when the physics' hoist, fill, side or chord move)
       const gd = gkDesc(pose);
@@ -1225,7 +1225,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         }
         const open = gd.lift;   // round 2: the sock's lift (gkDesc)
         const luffG = open > 0 ? 1 - gd.fill : 0, luffT = Math.max(luffG, kd?.flog ?? 0);
-        writeSlot(SLOT.gk, Mrig, [focalPx, t, Math.max(luffG, kd?.flog ?? 0), luffT], [gk.hoist, GK_DRAW.foot, 2, debug || 0]);
+        writeSlot(SLOT.gk, Mrig, [focalPx, t, Math.max(luffG, kd?.flog ?? 0), luffT], [gk.hoist, GK_DRAW.foot, 2, debug || 0], R0, WPF);
       }
       // the lines (every frame: the sheets move with the trim) and the wires, one ribbon buffer
       lineBuf.length = 0;

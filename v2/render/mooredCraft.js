@@ -11,7 +11,7 @@
 import { COMMON } from './kayaks.js';
 import { buildMooredMeshes, VF, SLOT, MOORED_KINDS, RUNABOUT_KINDS, levelsOf, levelFor, capL0, LOD_M, bandedKind, MOORED_GEOM, DIMS } from './mooredCraftMesh.js';
 import { TRITOON } from './boatShapes.js';
-import { hullShape, toHull } from './boat/hullShape.js';
+import { waterlinePlan } from './boat/hullShape.js';
 import { waterplane } from './loft.js';
 import { MOTOR, HULLS as RB_HULLS, HULL_OF, RUNABOUT_LOD } from './runaboutMesh.js';
 const RUNABOUT_LOD_CAP = RUNABOUT_LOD.cap0;
@@ -58,10 +58,7 @@ export const WP_N = 16;
 const evenZ = (st) => { const z0 = st[0][0], z1 = st.at(-1)[0]; return Array.from({ length: WP_N + 1 }, (_, i) => { const z = z0 + (z1 - z0) * i / WP_N; let k = 0; while (k < st.length - 2 && st[k + 1][0] < z) k++; const a = st[k], b = st[k + 1], t = Math.max(0, Math.min(1, (z - a[0]) / ((b[0] - a[0]) || 1e-6))); return [z, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }); };
 export const WATERPLANES = Object.freeze(Object.fromEntries(MOORED_KINDS.map((k) => {
   if (RUNABOUT_KINDS.includes(k)) return [k, evenZ(waterplane(RB_HULLS[HULL_OF[k]], WP_N))];
-  if (k === 'sloop') {   // the Catalina 28: her lines' own waterline (render/boat/hullShape.js), stern to stem
-    const S = hullShape(), P = S.P;
-    return [k, evenZ(Array.from({ length: WP_N + 1 }, (_, i) => { const y = P.yTransom + (P.yStem - P.yTransom) * (1 - i / WP_N), q = toHull([0, y, 0]); return [q[2], Math.max(0, S.halfBeamWl(y)), S.sheer(y)]; }))];
-  }
+  if (k === 'sloop') return [k, evenZ(waterlinePlan(undefined, WP_N))];   // the Catalina 28: her lines' own waterline (render/boat/hullShape.js)
   if (k === 'pontoon') {   // the tri-toon: her outer tubes' plan, the noses rising out of the water
     const T = TRITOON, z0 = -T.deckL / 2 + 0.08, z1 = z0 + T.tubeL;
     return [k, Array.from({ length: WP_N + 1 }, (_, i) => { const z = z0 + (z1 - z0) * i / WP_N; return [z, z < z0 + 0.6 ? 0 : T.tubeX + T.tubeR, T.deckY + T.fenceH]; })];
@@ -517,6 +514,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
   function draw(pass, c) {
     stats.calls = 0; stats.triangles = 0; stats.shadeCalls = 0; stats.shaded = shaded;
     if (!groups.length || !(built ||= !!ready())) return;   // its group's pipelines built (a deferred group: drawn once they are)
+    if (UNDER_STATE.on && !reg.has('moored-solid-under')) return;   // from under the water only by its twin (none built, or its deferred group not yet in)
     pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
     if (groundAt && !UNDER_STATE.on) { pass.setPipeline(reg.get('moored-shade')); for (const g of groups) if (g.shade) { pass.draw(6, g.count, 0, g.first); c.calls++; c.triangles += 2 * g.count; stats.shadeCalls++; } }   // the shades on the bed (a far boat's: off its clip box)
     pass.setVertexBuffer(0, vb);

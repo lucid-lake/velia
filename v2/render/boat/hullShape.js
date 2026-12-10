@@ -136,3 +136,8 @@ export function hullShape(dims = DEFAULT_DIMS) {
 
 // a Blender-frame point [x, y forward, z up] → the HULL frame [x, y up, z aft]
 export const toHull = (p) => [p[0], p[2], -p[1]];
+// her waterline in plan: n + 1 stations even in z from the stem to the transom, each [z (the HULL frame's, aft +), half-beam, sheer height]
+export function waterlinePlan(dims = DEFAULT_DIMS, n = 16) {
+  const S = hullShape(dims), P = S.P;
+  return Array.from({ length: n + 1 }, (_, i) => { const y = P.yTransom + (P.yStem - P.yTransom) * (1 - i / n); return [toHull([0, y, 0])[2], Math.max(0, S.halfBeamWl(y)), S.sheer(y)]; });
+}
