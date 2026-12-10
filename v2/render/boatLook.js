@@ -57,22 +57,22 @@ fn blCanvasOf(own: f32) -> vec3f {
 fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) -> BlS {
   var s: BlS; s.alb = alb0; s.rough = 0.38; s.spK = 0.75; s.metal = 0.0;
   if (wear > 0.0) {
-    // seasons in the sun and on the water: the gelcoat chalked (duller, flatter) and a little yellowed, the stripe faded toward it;
-    // runs of grime down the topsides from the rub rail (narrow, each its own length); a brown-green film climbing a hand over the
-    // waterline
+    // seasons in the sun and on the water: the gelcoat chalked (duller and flatter, but no darker: chalk is a white powder, so an
+    // old hull still reflects about 0.6 and reads light grey in its own shade) and a little yellowed, the stripe faded toward it;
+    // runs of grime down the topsides from the rub rail (narrow, each its own length); a faint brown-green film over the waterline
     var alb = s.alb;
     let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
-    alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.52), 0.45), wear * (0.22 + 0.3 * band));
-    alb *= mix(vec3f(1.0), vec3f(0.95, 0.93, 0.87) * (0.74 + 0.14 * own), wear * smoothstep(0.3, 0.6, lum));
-    // each boat's own white: a warm cream, a cool grey or a sandy off-white, none brighter than a sun-chalked 0.74 of the paint
-    let hv = fract(wear * 131.7); let hue = mix(mix(vec3f(1.0, 0.95, 0.82), vec3f(0.84, 0.9, 0.97), step(0.33, hv)), vec3f(0.95, 0.87, 0.72), step(0.66, hv));
-    alb *= mix(vec3f(1.0), hue * (0.86 + 0.1 * fract(hv * 7.0)), wear * smoothstep(0.3, 0.6, lum));
+    alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.55), 0.45), wear * (0.22 + 0.3 * band));
+    alb *= mix(vec3f(1.0), vec3f(0.98, 0.97, 0.94) * (0.96 + 0.04 * own), wear * smoothstep(0.3, 0.6, lum));
+    // each boat's own white: a warm cream, a cool grey or a sandy off-white, a tint of a few per cent, not a darkening
+    let hv = fract(wear * 131.7); let hue = mix(mix(vec3f(1.0, 0.97, 0.9), vec3f(0.93, 0.96, 1.0), step(0.33, hv)), vec3f(0.99, 0.955, 0.89), step(0.66, hv));
+    alb *= mix(vec3f(1.0), hue * (0.97 + 0.03 * fract(hv * 7.0)), wear * smoothstep(0.3, 0.6, lum));
     let col = floor(lp.z * 5.0 + own * 40.0); let run = blH3(vec3f(col, own * 17.0, 3.0)); let off = (blH3(vec3f(col, own * 5.0, 9.0)) - 0.5) * 0.5;
     let top = top0 * (0.8 + 0.4 * run); let streak = step(0.7, run) * smoothstep(top - 0.9 * run, top, lp.y) * (1.0 - smoothstep(0.04, 0.16 + 0.2 * run, abs(fract(lp.z * 5.0 + own * 40.0) - 0.5 - off)));
     let blot = smoothstep(0.5, 0.85, blN3(lp * vec3f(1.3, 2.6, 1.3) + vec3f(own * 31.0)));
-    alb *= (1.0 - wear * (0.2 * streak + 0.2 * blot)) * (1.0 - 0.1 * wear);
-    let film = (1.0 - smoothstep(0.05, 0.2 + 0.1 * blN3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
-    alb = mix(alb, vec3f(0.2, 0.19, 0.11), 0.55 * film);
+    alb *= (1.0 - wear * (0.2 * streak + 0.15 * blot));
+    let film = (1.0 - smoothstep(0.05, 0.16 + 0.08 * blN3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
+    alb = mix(alb, vec3f(0.2, 0.19, 0.11), 0.35 * film);
     // the gelcoat's sheen is still there, unevenly: chalked matte where the sun and the fenders have had it, a soft gloss in the
     // patches a hand has waxed or the dock never touches (orange peel breaks the highlight)
     let chalk = smoothstep(0.3, 0.75, blN3(lp * vec3f(0.9, 1.6, 0.9) + vec3f(own * 23.0)));

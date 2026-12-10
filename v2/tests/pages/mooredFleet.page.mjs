@@ -10,6 +10,8 @@
 //   a low sun    Tahoe City's marina facing west (into the sun at 19:24 and at 20:15) and the same at noon: of the pixels the fleet draws (the frame
 //                against the same frame with ?moored=0), under 1 % are near white (luma 235 of 255 or more): a back-lit hull is in
 //                its own shade, never a lamp
+//   her shade    a covered runabout broadside at noon, her flared side away from the high sun: it reads lighter than the lake behind her
+//                (at least 1.25 × the same pixels with ?moored=0), a white gelcoat in shade, never near black
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/mooredFleet.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -84,6 +86,28 @@ try {
       let drawn = 0, white = 0;
       for (let i = 0; i < on.length; i += 4) if (Math.abs(luma(on, i) - luma(off, i)) > 12) { drawn++; if (luma(on, i) >= 235) white++; }
       check(drawn > 5000 && white / drawn < 0.01, `the marina facing west at ${hour} h: ${(100 * white / Math.max(1, drawn)).toFixed(2)} % of the fleet's ${drawn} pixels near white (under 1 %)`);
+    }
+    // her own shade at noon: a covered runabout lying to the south wind, seen broadside from 7 m off her east side (the sun high in the
+    // south-southeast: her flared topsides take no sun on either side). Her white gelcoat reflects at least half the light it gets
+    // (0.5 to 0.62 linear, chalked); the lake behind her, seen at a grazing 85°, mirrors the horizon sky at the water's Fresnel (0.1 to
+    // 0.3) over the deep's own light, a fifth of what the sky gives at most; the sky and the lake light her about as much as the sky the
+    // lake mirrors. So her shaded side reads lighter than the lake behind it: the mean luma of a box at her mid topsides at least 1.25 ×
+    // the same box with ?moored=0 (a hull at 0.32 reads 1.0, near black on the bright lake; the old mirror of the sky 3.3)
+    const RB = [-2976.65, -24063.54], base = 'birth=tahoe-city&windspeed=8.75&winddir=180&camfov=40';
+    const { page: pp } = await open(`${base}&campos=${RB[0] + 12},1.2,${RB[1] - 6}&camlook=${RB[0]},0.4,${RB[1] - 6}`, 12.5);
+    const P = await pp.evaluate((R) => {
+      const F = window.__velia.moored.fleet, i = F.rows.findIndex((q) => q.kind === 'covered' && Math.hypot(q.x - R[0], q.z - R[1]) < 1);
+      if (i < 0) return null;
+      const p = F.pose(i, () => 0); return { x: p.x, z: p.z, hd: -p.yaw };
+    }, RB);
+    await pp.close();
+    if (!P) check(false, 'her own shade at noon: the covered runabout east of the marina is in the fleet');
+    else {
+      const k = Math.cos(P.hd) > 0 ? 1 : -1, bx = k * Math.cos(P.hd), bz = k * Math.sin(P.hd);   // her beam toward her east side
+      const side = `${base}&campos=${(P.x + bx * 7).toFixed(2)},1.2,${(P.z + bz * 7).toFixed(2)}&camlook=${(P.x + bx * 0.9).toFixed(2)},0.42,${(P.z + bz * 0.9).toFixed(2)}`;
+      const box = (d) => { let s = 0, n = 0; for (let y = 193; y < 207; y++) for (let x = 290; x < 350; x++) { s += luma(d, 4 * (y * 640 + x)); n++; } return s / n; };
+      const hull = box(await frame(side, 12.5)), lake = box(await frame(`${side}&moored=0`, 12.5));
+      check(hull >= 1.25 * lake, `her own shade at noon: her east side's luma ${hull.toFixed(1)} against the lake behind her ${lake.toFixed(1)} (${(hull / lake).toFixed(2)} ×, at least 1.25 ×)`);
     }
   }
   {
