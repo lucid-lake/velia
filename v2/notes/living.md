@@ -216,8 +216,8 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   her, the runabouts and the jet ski give way (powerTraffic POWER.avoid.paddleM 75 m). She gives way to the player (power gives way to
   sail; she reads only his track over the ground, sog and cog, so whatever he sails or drives): PADDLE_RUN.giveWay. While he is within
   900 m on a course that would bring him within 115 m of her middle in the next 3 minutes, she plans ahead (her bend off her route,
-  0 to 300 m either side, at full, 60 %, 30 % or no speed; him held on his course; each plan run 3 minutes ahead, then both held on
-  their courses to his closest approach, so a stop never passes against a slow player who is still closing) and steers the cheapest
+  0 to 300 m either side, at full, 60 %, 30 % or no speed; him held on his course; each plan run 3 minutes ahead, and a plan that ends
+  with her stopped on to his closest approach, so a stop never passes against a slow player who is still closing) and steers the cheapest
   plan that passes 115 m clear,
   early and in one smooth move: the bend eases in and out at 0.08 m/s² (at most 2 m/s across, never steeper than 30° off her route),
   her helm takes up a turn over 2 s, and she rejoins her route once his course is clear of it. The bend narrows where the water does

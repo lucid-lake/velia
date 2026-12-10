@@ -117,7 +117,7 @@ export const PADDLE_RUN = Object.freeze({
   // the give-way (a power-driven vessel keeps out of the way of a sailing vessel): while the player is within rangeM on a course that
   // would bring him within passM of her middle in aheadS, she takes early, substantial action. Every everyS she starts a search: each
   // bend off her route (lats, m, either side) at each share of her cruise (ks), run ahead over aheadS in stepS steps (her speed law,
-  // the eased bend, her helm), him held on his present course, then both held on their courses to his closest approach; she steers
+  // the eased bend, her helm), him held on his present course (a plan that ends stopped: on to his closest approach); she steers
   // the cheapest plan that passes passM clear (cost: perM per metre of bend, slow per share of speed given up, port for a bend to
   // port, swap for changing sides); a smaller bend or more speed only once it passes holdM wider. The search runs at most planRate
   // plan steps a second of her clock, spread over the ticks (one plan at a time; she keeps her last plan until it ends), so no frame
@@ -295,8 +295,8 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     return [u * Math.sin(h) + w * Math.cos(h), -u * Math.cos(h) + w * Math.sin(h)];
   };
   // one plan (bend L, share k of her cruise) run ahead from now against the player on his present course: the nearest pass (m, her
-  // middle to his; cut short once it is under floor), to his closest approach; the bend narrows where the water does (room). planSteps
-  // counts the steps run.
+  // middle to his; cut short once it is under floor; stopped at its end: to his closest approach); the bend narrows where the water
+  // does (room). planSteps counts the steps run.
   let planSteps = 0;
   function planMin(L, k, px, pz, vx, vz, floor = 0) {
     const G = K.giveWay, dt = G.stepS, segs = loop.seg, n = segs.length, len = loop.length;
@@ -327,10 +327,11 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       if (dmin < floor) return dmin;
       tEnd = t;
     }
-    // still closing when the window ends (a slow player, or her stopped): both held on their courses to his closest approach
-    const rx = px + vx * tEnd - x, rz = pz + vz * tEnd - z, wx = vx - Math.sin(h) * v, wz = vz + Math.cos(h) * v, ww = wx * wx + wz * wz;
-    const tc = ww < 1e-9 ? 0 : -(rx * wx + rz * wz) / ww;
-    return tc > 0 ? Math.min(dmin, Math.hypot(rx + wx * tc, rz + wz * tc)) : dmin;
+    // stopped when the window ends and a slow player still closing: she lies where she stopped, him held on his course to his closest
+    // approach (a stop that only looks clear inside the window never passes)
+    const rx = px + vx * tEnd - x, rz = pz + vz * tEnd - z, ww = vx * vx + vz * vz;
+    const tc = v > 0 || ww < 1e-9 ? 0 : -(rx * vx + rz * vz) / ww;
+    return tc > 0 ? Math.min(dmin, Math.hypot(rx + vx * tc, rz + vz * tc)) : dmin;
   }
   // the give-way (K.giveWay): { on, L (the bend she steers to, m), k (the share of her cruise) }. A search starts every everyS and
   // runs its plans over the ticks within planRate (credit: the plan steps this tick may still run); she keeps gw until it ends.
