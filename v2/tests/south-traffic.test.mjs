@@ -154,6 +154,69 @@ test('the player is kept clear of: parked on her course or crossing her bow, she
   assert.ok(gap > 3, `crossing: ${gap.toFixed(1)} m`);
 });
 
+// her place on her route at s, under way at her leg's speed (open water or a slow leg)
+const layAt = (S, loop, s) => {
+  const p = pointAt(loop, s), g = loop.seg.find((q) => s >= q.s0 && s <= q.s0 + q.L);
+  Object.assign(S.boat, { x: p.x, z: p.z, heading: Math.atan2(p.dx, -p.dz), v: (g.fast ? PK.fastKn : PK.speedKn) * KN, s, mode: 'run' });
+  return S.boat.v;
+};
+test('power gives way to sail: the player crossing her bow off Ski Run (out and back) and in Emerald Bay; she acts early (300 m off, or at once when he starts nearer), passes 60 m clear hull to hull, turns on an eased helm (no snap), and rejoins her route', () => {
+  const loop = routeLoop(ROUTE), dt = 0.1;
+  for (const sAt of [6000, 30500, 17500, 20500]) for (const u of [2, 5]) for (const ang of [-90, 90, -60]) {
+    const S = paddle({ hour: 12, seed: 1 }), v0 = layAt(S, loop, sAt);
+    // he sails straight for the point she would reach in 100 s, crossing her line there
+    const pm = pointAt(loop, sAt + v0 * 100), ph = Math.atan2(pm.dx, -pm.dz) + ang * DEG;
+    const P = { x: pm.x - Math.sin(ph) * u * 100, z: pm.z + Math.cos(ph) * u * 100, heading: ph, u, v: 0, yawRate: 0 };
+    const d0 = Math.hypot(S.boat.x - P.x, S.boat.z - P.z);
+    let gap = Infinity, firstM = null, rate = 0, rateMax = 0, yawAcc = 0, h0 = S.boat.heading;
+    for (let t = 0; t < 400; t += dt) {
+      S.post(dt, P);
+      P.x += Math.sin(ph) * u * dt; P.z -= Math.cos(ph) * u * dt; P.u = u; P.v = 0;
+      gap = Math.min(gap, hullGap(S.boat, PADDLE.length - 4, PADDLE.beam, P));
+      if (S.boat.yielding && firstM == null) firstM = Math.hypot(S.boat.x - P.x, S.boat.z - P.z);
+      const r = Math.atan2(Math.sin(S.boat.heading - h0), Math.cos(S.boat.heading - h0)) / dt; h0 = S.boat.heading;
+      if (t > dt) yawAcc = Math.max(yawAcc, Math.abs(r - rate) / dt);
+      rate = r; rateMax = Math.max(rateMax, Math.abs(r));
+    }
+    const at = `s ${sAt}, ${u} m/s at ${ang}°`;
+    assert.ok(S.stats.giveWays >= 1 && firstM >= Math.min(300, d0 - 10), `${at}: she gave way from ${firstM?.toFixed(0)} m (he started ${d0.toFixed(0)} m off)`);
+    assert.ok(gap >= 60, `${at}: her hull came within ${gap.toFixed(1)} m of his`);
+    assert.ok(rateMax <= PK.yawRate * DEG + 1e-6, `${at}: turn ${(rateMax / DEG).toFixed(2)}°/s`);
+    assert.ok(yawAcc <= PK.yawRate * DEG / PK.helm.helmS * 2 + 1e-6, `${at}: her turn rate eased (${(yawAcc / DEG).toFixed(2)}°/s²)`);
+    assert.ok(Math.abs(S.boat.lat) < 0.5 && !S.boat.yielding, `${at}: back on her route (bend ${S.boat.lat.toFixed(1)} m)`);
+  }
+});
+
+test('her timetable holds through a give-way: home from her Emerald Bay run before its timetable end and within 30 s of an undisturbed run, the time lost made up on the open lake', () => {
+  const run = LIFE.runs.find((r) => r.lap === 'main'), dt = 0.25;
+  const lap = (cross) => {
+    const S = paddle({ hour: run.dep - 0.01, seed: 1 });
+    let P = null, left = false, lagMax = 0;
+    for (let t = 0; t < 4 * 3600; t += dt) {
+      const hour = run.dep - 0.01 + t / 3600;
+      // a quarter of an hour out, he crosses her bow 100 s ahead of her at 3 m/s; ten minutes later he is gone
+      if (cross && !P && t >= 900 && t < 900 + dt) {
+        const h = S.boat.heading, mx = S.boat.x + Math.sin(h) * S.boat.v * 100, mz = S.boat.z - Math.cos(h) * S.boat.v * 100, ph = h + cross * DEG;
+        P = { x: mx - Math.sin(ph) * 300, z: mz + Math.cos(ph) * 300, heading: ph, u: 3, v: 0, yawRate: 0 };
+      }
+      if (P) { P.x += Math.sin(P.heading) * 3 * dt; P.z -= Math.cos(P.heading) * 3 * dt; if (t > 1500) P = null; }
+      S.post(dt, P, { hour });
+      lagMax = Math.max(lagMax, S.boat.lagM);
+      if (!S.boat.home) left = true;
+      if (left && S.boat.home) return { home: hour, lagMax, lag: S.boat.lagM, giveWays: S.stats.giveWays };
+    }
+    return null;
+  };
+  const plain = lap(null);
+  assert.ok(plain && plain.giveWays === 0 && plain.home <= run.end, `undisturbed: home ${((plain?.home - run.end) * 3600).toFixed(0)} s from the timetable's end`);
+  for (const cross of [-90, 90]) {
+    const r = lap(cross);
+    assert.ok(r && r.giveWays >= 1 && r.lagMax > 100, `crossing at ${cross}°: she gave way and fell ${r?.lagMax.toFixed(0)} m behind`);
+    assert.ok(r.home <= run.end, `crossing at ${cross}°: home ${((r.home - run.end) * 3600).toFixed(0)} s from the timetable's end`);
+    assert.ok(Math.abs(r.home - plain.home) * 3600 <= 30 && r.lag === 0, `crossing at ${cross}°: ${((r.home - plain.home) * 3600).toFixed(0)} s off the undisturbed run, ${r.lag.toFixed(0)} m still owed`);
+  }
+});
+
 test('deterministic: the same ?hour and ?seed lay her and run her the same; another seed or hour lays her elsewhere', () => {
   const run = (hour, seed, birth = null) => { const S = createPaddleWheeler({ route: ROUTE, hour, seed, birth, depthAt }); for (let i = 0; i < 600; i++) S.post(0.1); return [S.boat.x, S.boat.z, S.boat.heading, S.boat.v].map((v) => +v.toFixed(6)); };
   assert.deepEqual(run(15, 1), run(15, 1));
