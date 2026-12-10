@@ -1,5 +1,5 @@
 // Regatta's props on the water (BACKLOG-v2 #12): the committee boat (the lake's 8.8 m cruiser on the power craft's renderer, render/smallCraft.js,
-// anchored, her signal mast and flags here), the pin, the marks (W an orange inflatable cylinder, I a yellow inflatable pyramid, smooth; 2026-11-18;
+// anchored, her signal mast and flags here), the pin, the marks (W an orange inflatable cylinder, I a yellow inflatable pyramid, smooth;
 // was a faceted sphere and a cylinder) and the sailboats' middle and far bands (regatta/lod.js: the race's rivals, the lake's boats; the
 // middle boat render/boat/midSloop.js since 2026-11-28, its sails from per-boat blocks). ONE pipeline ('race-props': lit, solid,
 // instanced), declared at load. The meshes are made once at load (triangle lists in one vertex buffer); a frame writes the instances
@@ -87,7 +87,8 @@ export function buildPropMeshes() {
       const u0 = Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], ux = [t[1] * u0[2] - t[2] * u0[1], t[2] * u0[0] - t[0] * u0[2], t[0] * u0[1] - t[1] * u0[0]], ul = Math.hypot(...ux);
       const e1 = ux.map((x) => (x / ul) * r), e2 = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]];
       const c = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => [p * e1[0] + q * e2[0], p * e1[1] + q * e2[1], p * e1[2] + q * e2[2]]);
-      for (let k = 0; k < 4; k++) { const m = c[k], n = c[(k + 1) % 4]; quad([a[0] + m[0], a[1] + m[1], a[2] + m[2]], [b[0] + m[0], b[1] + m[1], b[2] + m[2]], [b[0] + n[0], b[1] + n[1], b[2] + n[2]], [a[0] + n[0], a[1] + n[1], a[2] + n[2]], slot); }
+      const at = (p, o) => [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
+      for (let k = 0; k < 4; k++) { const m = c[k], n = c[(k + 1) % 4]; quad(at(a, m), at(b, m), at(b, n), at(a, n), slot); }
     };
     // smooth shading (the 2026-11-18 marks): a lathe about the y axis through a profile [[r, y], …] bottom to top, its normals from the
     // profile's slope, n segments round; a band [y0, y1] of the profile may take another slot
@@ -131,7 +132,10 @@ export function buildPropMeshes() {
     } else if (k === 'finishFlag') {   // a staff on the signal mast's top, a 1.8 × 1.2 m flag in four bands (cream, navy, cream, navy)
       const R = COMMITTEE_RIG, top = R.top + 1.65, bh = 0.3, w = 1.8;
       lathe(R.x, R.z, [[0.02, R.top], [0.016, R.top + 1.7], [0, R.top + 1.72]], 6, 4);
-      for (let i = 0; i < 4; i++) { const y0 = top - i * bh, y1 = y0 - bh, sl = i % 2 ? 8 : 7; tri([R.x, y0, R.z], [R.x, y1, R.z], [R.x, y1, R.z - w], sl, 3, true); tri([R.x, y0, R.z], [R.x, y1, R.z - w], [R.x, y0, R.z - w], sl, 3, true); }
+      for (let i = 0; i < 4; i++) {
+        const y0 = top - i * bh, y1 = y0 - bh, sl = i % 2 ? 8 : 7;
+        tri([R.x, y0, R.z], [R.x, y1, R.z], [R.x, y1, R.z - w], sl, 3, true); tri([R.x, y0, R.z], [R.x, y1, R.z - w], [R.x, y0, R.z - w], sl, 3, true);
+      }
     } else if (k === 'markW') {   // 2026-11-18: an inflatable racing mark, a tall orange cylinder with rounded ends and a cream band (top 1.95 m: the lantern)
       const r = 0.72, top = 1.95, sh = 0.22, pr = [[0, -0.45], [r * 0.9, -0.42], [r, -0.3], [r, top - sh]];
       for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pr.push([r - sh + Math.cos(a) * sh, top - sh + Math.sin(a) * sh]); }
@@ -361,8 +365,10 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
   const meshes = buildPropMeshes();
   const heightAt = water ? (x, z) => water.heightAt(x, z) : null;
   // the committee boats (the start's, a place race's finish): the cruiser kit alone, at most two
-  const craft = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', name: 'race-craft', kits: ['cruiser'], jetski: false, max: 2 });
-  const boats = [0, 1].map((i) => ({ id: `committee-${i}`, kind: 'power', row: { kit: 'cruiser', hull: '#f4f0ec', stripe: COMMITTEE_STRIPE }, x: 0, z: 0, heading: 0, v: 0, plane: 0, trim: 0, heel: 0, docked: true, pose: { water: 0, y: 0, pitch: 0, roll: 0 } }));
+  const craft = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat,
+    tier: tier === 'full' ? 'full' : 'lite', name: 'race-craft', kits: ['cruiser'], jetski: false, max: 2 });
+  const boats = [0, 1].map((i) => ({ id: `committee-${i}`, kind: 'power', row: { kit: 'cruiser', hull: '#f4f0ec', stripe: COMMITTEE_STRIPE },
+    x: 0, z: 0, heading: 0, v: 0, plane: 0, trim: 0, heel: 0, docked: true, pose: { water: 0, y: 0, pitch: 0, roll: 0 } }));
   const shown = [];
   const runs = {}; let total = 0;
   for (const k of PROP_KINDS) { runs[k] = { first: total, count: meshes[k].length / VF }; total += meshes[k].length / VF; }

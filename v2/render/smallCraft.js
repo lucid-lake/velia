@@ -131,7 +131,8 @@ fn litC(v: CV) -> vec3f {
 }
 @fragment fn fs(v: CV) -> @location(0) vec4f { return finish(litC(v), v.pos.xy, v.world); }`;
 
-export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', kayakRender = null, name = 'craft', kits = undefined, jetski = true, max: MAX = MAX_DEFAULT }) {
+export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full',
+  kayakRender = null, name = 'craft', kits = undefined, jetski = true, max: MAX = MAX_DEFAULT }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const mesh = buildCraftMeshes({ kits, jetski }), runKeys = Object.keys(mesh.runs);
   const vb = device.createBuffer({ label: `${name}-mesh`, size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -205,7 +206,8 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const first = n;
       for (const b of list) {
         if (n >= MAX) break;
-        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
+        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near';
+        const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
         const P = b.pose ?? ridePose(b, H, heightAt, ride);
         poseRows({ x: b.x, y: P.y, z: b.z, yaw: -b.heading, pitch: P.pitch, roll: P.roll }, rows);
         const o = n * REC * 4; inst.set(rows, o);
