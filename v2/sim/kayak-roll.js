@@ -5,7 +5,8 @@
 //   const R = createRoll({ seed, skill })   skill 0–1: the chance this paddler rolls back up (an Eskimo roll) rather than
 //                                           swimming out (a wet exit), drawn once from the seed
 //   rollImpulse(R, L)                       an angular impulse about the long axis (N·m·s, + lifts the starboard side):
-//                                           a bump's sideways impulse times its height over the roll centre (ROLL.hitH)
+//                                           a bump's sideways impulse times its height over the roll centre (ROLL.hitH);
+//                                           the roll rate it leaves is held within ROLL.hitW
 //   stepRoll(R, dt, env)                    env: { slope (rad, the water's slope across the beam, + starboard up),
 //                                           windMs, boat (the boat's bearing from the kayak, rad in the kayak's heading
 //                                           frame, or null) }; then R.phi (rad), R.mode, R.busy, R.events (this step's)
@@ -17,7 +18,8 @@
 // The roll: I·φ'' = M(φ) − c·φ' − q·φ'|φ'| + M_ext. M(φ) is the hull's righting moment (a smooth GZ curve: −K·sin φ·(cos φ
 // − cos φv)/(1 − cos φv), zero at upright, at the vanishing angle φv and upside down). With the paddler aboard (a high
 // centre of mass) φv ≈ 55° and past it the moment drives the kayak over, weakly (the paddler's body in the water carries
-// most of its weight); the empty hull (the paddler out) is stable both ways up, φv ≈ 100°: it floats upside down until
+// most of its weight), so while upright the paddler decides at φv (ROLL.edge: a brace back up just short of it, the weight
+// going over past it) and the hull never balances on its side; the empty hull (the paddler out) is stable both ways up, φv ≈ 100°: it floats upside down until
 // someone rights it. The two curves (and the inertias, the damping) blend by how much of the paddler is aboard.
 // Recovery is never grim: a skilled paddler hangs a moment, then sweeps and hip-snaps back up (the sweep's moment through
 // the same equation); the rest swim out, surface beside the hull, shake the water off, wave, take the paddle back, right
@@ -33,9 +35,14 @@ export const ROLL = Object.freeze({
   // the empty hull (≈ 22 kg): a ≈ 0.95 s period, stable upside down
   empty: Object.freeze({ I: 2.5, K: 110, v: 100 * DEG, over: 1, c: 8, q: 3 }),
   hitH: 0.32,        // m: a bump's height over the roll centre (the sailboat's bow flare on the deck and the paddler)
+  hitW: 9,           // rad/s: the most roll rate a bump leaves (a hull shoved through the water rolls over once, it is not flung round)
   yc: 0.13,          // m: the roll centre's height in the kayak's frame (≈ its waterline)
   lift: 0.06,        // m: the empty hull floats this much higher than with its paddler
   overDeg: 95,       // past this the kayak has gone over (the capsize event)
+  // the paddler at the balance point (upright and aboard): within braceDeg short of the vanishing angle a low brace pushes back
+  // up (braceM); past it the paddler's weight goes over the side (fallM) until the capsize. The hull never balances on its
+  // side: without them the occupied curve's weak moment either side of φv held a shove just over the barrier there for seconds
+  edge: Object.freeze({ braceDeg: 10, braceM: 120, fallM: 200 }),
   // a breaking crest's slap (rare): only in wind over windMin, full at windFull, with the kayak beam-on to steep water
   // (its slope across the beam over slopeMin, full at slopeFull); a rate per second at full; the slap's angular impulse
   wave: Object.freeze({ windMin: 7, windFull: 11, slopeMin: 0.05, slopeFull: 0.14, rate: 1 / 200, L: 95 }),
@@ -81,8 +88,16 @@ export function createRoll({ seed = 1, skill = 0.3 } = {}) {
   };
 }
 
+// the paddler's moment at the balance point (upright mode, aboard): a brace back up just short of the vanishing angle, the
+// weight going over past it (to the capsize angle); 0 elsewhere
+export function edgeMoment(phi, C = ROLL) {
+  const p = wrap(phi), ap = Math.abs(p), v = C.occ.v;
+  if (ap >= v && ap <= C.overDeg * DEG) return Math.sign(p) * C.edge.fallM;
+  if (ap < v && ap > v - C.edge.braceDeg * DEG) return -Math.sign(p) * C.edge.braceM;
+  return 0;
+}
 function inertia(R) { const a = R.aboard; return ROLL.occ.I * a + ROLL.empty.I * (1 - a); }
-export function rollImpulse(R, L) { R.w += L / inertia(R); }
+export function rollImpulse(R, L) { R.w = Math.max(-ROLL.hitW, Math.min(ROLL.hitW, R.w + L / inertia(R))); }
 function to(R, mode) { R.mode = mode; R.t = 0; R.events.push(mode); }
 
 export function stepRoll(R, dt, env = {}) {
@@ -105,10 +120,10 @@ export function stepRoll(R, dt, env = {}) {
   R.ext = ext;
   // ---- the roll: semi-implicit steps of at most 1/120 s ----
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, a = R.aboard, O = C.occ, E = C.empty;
-  const I = inertia(R), c = O.c * a + E.c * (1 - a), q = O.q * a + E.q * (1 - a);
+  const I = inertia(R), c = O.c * a + E.c * (1 - a), q = O.q * a + E.q * (1 - a), up = R.mode === 'up';
   for (let i = 0; i < n; i++) {
     const M = righting(R.phi, O) * a + righting(R.phi, E) * (1 - a);
-    R.w += (M + ext - c * R.w - q * R.w * Math.abs(R.w)) / I * h;
+    R.w += (M + ext + (up ? edgeMoment(R.phi) : 0) - c * R.w - q * R.w * Math.abs(R.w)) / I * h;
     R.phi += R.w * h;
   }
   R.phi = wrap(R.phi);

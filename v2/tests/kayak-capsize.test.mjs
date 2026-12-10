@@ -111,7 +111,7 @@ function bump({ U, angle = 90, secs = 25 }) {
 }
 
 test('the fleet: a soft bump rocks and pushes the kayak, a hard one on the beam capsizes it; it recovers, says one line, keeps clear', () => {
-  const soft = bump({ U: 0.8 });
+  const soft = bump({ U: 0.8, secs: 30 });   // (its own gap back 20 s after the last touch: CAPSIZE.bumpWaryS)
   assert.equal(soft.st.contacts.length, 1, 'the hull touched the kayak');
   assert.equal(soft.st.capsizes.length, 0, 'a soft bump: no capsize');
   assert.ok(soft.rec.max > 8 * DEG && soft.rec.max < 50 * DEG, `rocked ${(soft.rec.max / DEG).toFixed(0)}°`);

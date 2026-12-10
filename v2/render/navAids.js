@@ -435,7 +435,7 @@ export function createNavAids({ device, reg, frameBGL, frameBG, U, frameStruct, 
     const o = Q.n * 8; Q.q[o] = x; Q.q[o + 1] = y; Q.q[o + 2] = z; Q.q[o + 3] = face; Q.q[o + 4] = tx; Q.q[o + 5] = tz; Q.q[o + 6] = label; Q.q[o + 7] = seed;
     Q.kind[Q.n] = k; Q.col[Q.n] = rgba >>> 0; Q.n++; return true;
   };
-  // perf(v2) phone Regatta: the camera's side planes (setView, once a frame before the queues end); a buoy whose bounding sphere
+  // the camera's side planes (setView, once a frame before the queues end); a buoy whose bounding sphere
   // (CULL_R round a point CULL_DY under its waterline: the tallest race mark and the dan buoy's flag above, the chains below) is
   // wholly outside one is not uploaded (it draws no pixel); no view yet (a test, the first frame), every buoy
   const planes = new Float32Array(16); let culling = false;

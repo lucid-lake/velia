@@ -113,7 +113,7 @@ export function installRaceStep(R) {
   }
   function onEvents(ev) {
     stats.events += ev.length;
-    // Pass the Channel: the player's finish fires the barges' salute (once); a page without fireworks (a phone) has the horn only
+    // Pass the Channel: the player's finish fires the barges' salute (once); a page without fireworks has the horn only
     if (R.S.place && saluteDue(ev, { hooks: placeRow()?.hooks ?? [], fired: !!R.salute })) {
       let shown = false; try { shown = !!onSalute(); } catch { shown = false; }
       R.salute = { at: +R.S.race.clock.toFixed(1), shown }; stats.salute = { ...R.salute };

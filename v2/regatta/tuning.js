@@ -14,7 +14,7 @@ export const ROUND_FX = Object.freeze({ flashS: 2.2 });   // the watch's "Mark 1
 // behind the hub (step D1): yaw0 rad round toward the committee boat's end (the fleet's end of the line, so the boats sit in the hub's gap,
 // the line foreshortened), then ±yaw rad about the start area and mark 1's middle (mid: that share of the way up the leg), at 0.12 rad/s,
 // the eye back0 + backK × the leg behind the middle and up0 + upK × the leg high (±bob m of slow rise and fall), lens fov°; lead: the aim
-// led left by that share of the leg (the course sits right of the hub's one left card: lead on a wide screen, leadTight on a phone; 0 upright); inRate: hubK's rate (1/s);
+// led left by that share of the leg (the course sits right of the hub's one left card: lead on a wide screen, leadTight under 1000 px; 0 upright); inRate: hubK's rate (1/s);
 // selRate: the rate (1/s) the frame glides to a newly selected race's course
 export const HUB_CAM = Object.freeze({ yaw0: 0.4, yaw: 0.15, rate: 0.12, mid: 0.4, back0: 60, backK: 0.6, up0: 30, upK: 0.35, bob: 1.5, fov: 46, lead: 0.3, leadTight: 0.42, inRate: 1.6, selRate: 2.2 });
 // step D3: the race camera's three eases as rates per second (camK the box view in and out, liftK the beat's

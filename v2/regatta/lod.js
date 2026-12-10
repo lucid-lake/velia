@@ -12,7 +12,7 @@
 // again over farOut), one band at a time, and never with a cut: both models are drawn for fadeS while a screen-door dither moves the
 // pixels from one to the other (rec.k: the new band's share, 0 → 1; rec.from: the band she leaves, null when steady). A fade that is
 // asked to go back reverses where it is. maxNear: the full-detail budget (src/core/features.js 'fleetDetail': every rival on a
-// desktop, one on a phone, a tablet by its level); a boat fading in or out of near holds her slot. A boat that wants near with every
+// desktop or a tablet at L0-L1, one at L2-L3); a boat fading in or out of near holds her slot. A boat that wants near with every
 // slot taken stays mid until one frees. The first frame, a restart (state.reset) or a camera cut (the eye jumped over LOD_CUT_M, or
 // the focal length changed by more than LOD_CUT_ZOOM in one frame) bands afresh with no fade: the cut hides the change. So does a boat
 // new to the list or one that jumped over LOD_CUT_M in a frame (a respawn), alone.

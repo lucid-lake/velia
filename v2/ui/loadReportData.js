@@ -215,7 +215,7 @@ export function buildLoadReport(raw = {}) {
       fcp: r1(paint.find((x) => x.name === 'first-contentful-paint')?.startTime ?? NaN) || null,
       ttfb: nav?.responseStart ? r1(nav.responseStart) : null, htmlKB: nav ? kB(nav.transferSize) : null, proto: nav?.nextHopProtocol ?? '', navType: nav?.type ?? '',
       firstFrame: frame1, card: cardAt, at: r1(now),
-      modes: (() => { const m = st('modes'); return m && !m.open ? m.end : null; })(),   // a phone: Sail, Cruise and Regatta lit (every pipeline built)
+      modes: (() => { const m = st('modes'); return m && !m.open ? m.end : null; })(),   // a phone: Sail lit (every pipeline built)
       requests: resources.length, sentKB: sent, sizeKB: size, cached: resources.filter((r) => r.cache === 'hit').length,
     },
     stages, points,
