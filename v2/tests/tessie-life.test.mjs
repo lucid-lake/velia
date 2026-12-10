@@ -20,7 +20,12 @@ test('her calm: whole at the played drift, none at a sighting\'s cruise or faste
   assert.equal(lifeCalm(PLAY.surface.cruise), 0);
   assert.equal(lifeCalm(undefined), 1);
   let prev = 1;
-  for (let v = 0; v <= 3; v += 0.05) { const c = lifeCalm(v); assert.ok(c <= prev + 1e-12 && c >= 0 && c <= 1, `monotone at ${v}`); assert.ok(prev - c < 0.08, `no step at ${v.toFixed(2)} m/s`); prev = c; }
+  for (let v = 0; v <= 3; v += 0.05) {
+    const c = lifeCalm(v);
+    assert.ok(c <= prev + 1e-12 && c >= 0 && c <= 1, `monotone at ${v}`);
+    assert.ok(prev - c < 0.08, `no step at ${v.toFixed(2)} m/s`);
+    prev = c;
+  }
 });
 
 test('the breath swells only her trunk, by at most a few centimetres; the flick stays on the tail, inside the boat\'s margin', () => {
