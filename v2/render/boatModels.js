@@ -13,6 +13,7 @@
 //   const gm = createBoatModels({ device, reg, layout pieces… });  gm.start(urls, opts) (live) | await gm.loadAll(urls, opts)
 //   each frame: gm.pump() while gm.queued; gm.ready; gm.drawOpaque(pass, c, slots); gm.drawGlass(pass, c); gm.shadow(pass, c)
 import { MAT_FLOATS, KIND, RANGES } from './boat/models.js';
+import { UNDER_SIDES } from './underMedium.js';
 
 export const MODEL_UPLOAD_BYTES = 1 << 20;   // a frame's slice of the vertex set (as the terrain's)
 export const TEX_SIZE = Object.freeze([1024, 512]);   // every image's layer (the dodger's are 1024 × 512; the 512² ones stretch)
@@ -431,6 +432,8 @@ export function createBoatModels({ device, reg, layout, frameStruct, head, hdrTa
     const prevU = reg.group?.('under');
     const mOU = reg.shader('boat-glb-under', under(GLB_WGSL(head, 'opaque')));
     reg.add('boat-glb-under', { layout, vertex: { module: mOU, entryPoint: 'vsW', buffers: BUFS }, fragment: { module: mOU, entryPoint: 'fs', targets: [hdrTarget] }, primitive: prim, depthStencil: depthOn, multisample: { count: msaa } });
+    const up = { UM_SIDE: UNDER_SIDES.over };   // the parts over the surface, through the window (render/underMedium.js UNDER_SIDE_WGSL)
+    reg.add('boat-glb-under-up', { layout, vertex: { module: mOU, entryPoint: 'vsW', buffers: BUFS, constants: up }, fragment: { module: mOU, entryPoint: 'fs', targets: [hdrTarget], constants: up }, primitive: prim, depthStencil: depthOn, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);
   }
   reg.add('boat-glb-glass', { layout, vertex: { module: mG, entryPoint: 'vs', buffers: BUFS }, fragment: { module: mG, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] }, primitive: prim, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });

@@ -528,7 +528,7 @@ async function boot() {
   // the moored fleet (render/mooredCraft.js, v2/sim/mooredFleet.js): one pipeline, an instanced draw per kind and LOD near the eye;
   // they ride the drawn water, the buoy boats lie to the wind
   const moored = inGroup('towns', () => createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat,
-    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z) }));   // groundAt: each boat's bed shade
+    tier: feature('buildings').on ? 'full' : 'lite', rows: mooredRows(MOORED_FLEET), ready: () => reg.ready('towns'), groundAt: (x, z) => terrain.field.height(x, z), under: underOn }));   // groundAt: each boat's bed shade
   const mooredBodies = createMooredBodies(moored.fleet, { onBump: (e) => beds?.cue('thud', { v: e.speed, mat: e.kind === 'ball' ? 'sand' : 'wood' }) });   // a bump: the hull's thud (a ball's softer)
   const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
@@ -728,7 +728,7 @@ async function boot() {
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
     if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
-    if (L.towns && !regatta?.on && !uw) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
+    if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
     if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
@@ -2001,9 +2001,9 @@ async function boot() {
   })).catch(() => {});
   hook.stage = stage;       // the stage director: its state and timeline (the tests, films)
   hook.played = player;   // the played seam (engine/player.js); Tessie's handles (tessie, tessiePlay, tessiePose) are her row's hooks
-  // play as Tessie, phase 2a: the eye under the water (the page tests and the evidence): the flag, the frame rows, which twins are built
+  // the eye under the water as Tessie (the tests, the evidence): the flag, the frame rows, the twins built
   hook.under = () => ({ tier: underTier, on: UNDER_STATE.on, split: underSplitOn, depth: +underNow.depth.toFixed(3), surface: +underNow.h.toFixed(3), stops: +underStops.toFixed(3),
-    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', 'boat-solid-under', 'boat-glb-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
+    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', ...['boat-solid', 'boat-glb', 'moored-solid'].flatMap((n) => [`${n}-under`, `${n}-under-up`]), 'boat-cloth-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
     light: underLight ? { ...underLight.stats, pool: bubbles.count, emitted: bubbles.emitted } : null });
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)

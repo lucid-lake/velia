@@ -1060,7 +1060,7 @@ ${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky o
 //   widens with the slopes' variance (the glint by footprint, as the top side). Opaque: what lies past the surface is the window's.
 export const WATER_UNDER_WGSL = () => `
 ${UNDER_WGSL}
-const UM_EDGE = ${UNDER.edge.toFixed(3)}; const UM_F0 = ${UNDER.f0.toFixed(3)}; const UM_SUN0 = ${UNDER.sunTight.toFixed(1)}; const UM_SUN1 = ${UNDER.sunWide.toFixed(1)};
+const UM_SUN0 = ${UNDER.sunTight.toFixed(1)}; const UM_SUN1 = ${UNDER.sunWide.toFixed(1)};
 @fragment fn fsUnder(v: WV) -> @location(0) vec4f {
   let toEye = F.cam.xyz - v.world; let dist = length(toEye); let V = toEye / max(dist, 1e-3);
   let w = warpOf(v.uv0.x, v.uv0.y);
