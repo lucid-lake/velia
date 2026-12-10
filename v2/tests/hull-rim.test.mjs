@@ -311,7 +311,7 @@ test('the lace is crisp, thin and broken: a line ends within a few mm, covers a 
   let c90 = 0, c10 = 0;
   for (let c = 0; c < 0.2; c += 1e-4) { if (share(c) >= 0.9) c90 = c; if (share(c) >= 0.1) c10 = c; }
   const mm = 1000 * (c10 - c90) / (1.5 * B.grain[0]);
-  assert.ok(mm > 0 && mm < 5, `the line's edge: ${mm.toFixed(1)} mm (a soft blob's is tens of cm)`);
+  assert.ok(mm > 0 && mm < 3, `the line's edge: ${mm.toFixed(1)} mm (a soft blob's is tens of cm)`);
   // the share of her side it covers, over a uniform spread of the coarse noise (its middle's band): a lace, not a collar
   let on = 0, n = 0;
   for (let n1 = 0.2; n1 <= 0.8; n1 += 0.001) { n++; if (laceAt(0.02, n1, 1, g) > 0.5) on++; }
@@ -350,4 +350,13 @@ test('the lace\'s noise hash has no sin, and varies cell to cell at the lake\'s 
   for (let i = 0; i < 40; i++) vals.push(h([fr(Math.floor(14223 * 6.5) + i), fr(Math.floor(-27196 * 6.5) + 3 * i), fr(17 + i % 3)]));
   const mean = vals.reduce((a, b) => a + b) / vals.length, sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
   assert.ok(vals.every((v) => v >= 0 && v < 1) && sd > 0.2, `cell to cell: sd ${sd.toFixed(3)}`);
+});
+
+test('main.js hands the water its lace and the boat its live line by the feature policy (heroLace, heroLap)', () => {
+  const src = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  const water = src.slice(src.indexOf('const water = createWater({'), src.indexOf('});', src.indexOf('const water = createWater({')));
+  const boat = src.slice(src.indexOf('const boatR = boatOn ? createBoat({'), src.indexOf('}) : null;', src.indexOf('const boatR = boatOn ? createBoat({')));
+  const val = (text, key, on) => Function('feature', `return (${text.match(new RegExp(`\\b${key}: (feature\\('\\w+'\\)\\.on)`))[1]});`)((n) => ({ on: on.includes(n) }));
+  assert.equal(val(water, 'lace', ['heroLace']), true); assert.equal(val(water, 'lace', []), false, 'the water\'s lace follows heroLace');
+  assert.equal(val(boat, 'lap', ['heroLap']), true); assert.equal(val(boat, 'lap', []), false, 'the hull\'s live line follows heroLap');
 });
