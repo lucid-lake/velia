@@ -213,9 +213,22 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   on motion); at her pier, or with no pass in that run (her dinner lap seen from Ski Run), she stays where her timetable has her. Moves as a 300 t boat: 0.055 m/s² up,
   0.05 down (0.15 with the wheel backed), 2.6°/s at most, braking into a stop.
 - Right of way: the lake's sailboats keep clear of her (busyLake BUSY.avoid.paddleM 70 m from her middle), the glass boat yields to
-  her, the runabouts and the jet ski give way (powerTraffic POWER.avoid.paddleM 75 m). She keeps clear of the player only: the glass
-  boat's yield scaled to her size (a 230 m box ahead, a stop 58 m from her middle, her course bent 45–110 m away, never into water under
-  3.7 m or within 35 m of a pier), and the player meets a solid hull (seven 45 t circles, channelMarks createMarkBodies).
+  her, the runabouts and the jet ski give way (powerTraffic POWER.avoid.paddleM 75 m). She gives way to the player (power gives way to
+  sail; she reads only his track over the ground, sog and cog, so whatever he sails or drives): PADDLE_RUN.giveWay. While he is within
+  900 m on a course that would bring him within 115 m of her middle in the next 3 minutes, she plans ahead (her bend off her route,
+  0 to 300 m either side, at full, 60 %, 30 % or no speed; him held on his course; each plan run 3 minutes ahead, and a plan that ends
+  with her stopped on to his closest approach, so a stop never passes against a slow player who is still closing) and steers the cheapest
+  plan that passes 115 m clear,
+  early and in one smooth move: the bend eases in and out at 0.08 m/s² (at most 2 m/s across, never steeper than 30° off her route),
+  her helm takes up a turn over 2 s, and she rejoins her route once his course is clear of it. The bend narrows where the water does
+  (never into water under 3.7 m or within 35 m of a pier), so in narrow water (Emerald Bay's mouth, its west-end turn) she passes as
+  wide as it allows and slows: there a player can still come 2 to 20 m from her hull, never touching it (closest head-on down
+  her line in the west-end turn, where the channel leaves her 10 m of bend). A search runs at most 4,000 plan
+  steps a second of her clock, one plan per tick at 60 fps (about 0.1 ms on the M5 Pro Mac). Close ahead of her she also slows and backs her wheel (the glass boat's yield scaled to her
+  size: a 230 m box ahead, a stop 58 m from her middle), during a give-way too. The time she falls behind her timetable while she
+  yields is made up at 1 kn over her cruise on the open-water legs (home within 30 s of an undisturbed run); after her last open leg
+  (no-wake water) it stays lost, about 1.5 minutes, and her pier stop absorbs it. The player meets a solid hull (seven 45 t circles,
+  channelMarks createMarkBodies).
 - Which starts make her (sim/paddleWheeler.js paddleRowFor): her own region's; else where her laps come within her 7 km draw distance of
   the region's centre (South Lake, the bay: Zephyr Cove's, whose laps come nearest the bay's centre); else none (Sand Harbor, Incline).
   One paddle-wheeler a page: the bay's starts do not draw Tahoe City's on her Emerald Bay visit. `?paddle=0` off;
