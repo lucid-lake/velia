@@ -18,7 +18,7 @@ import { poseRows } from '../sim/kayak-clip.js';
 import { PADDLE, PADDLE_TWO } from '../sim/paddleWheeler.js';
 import { navLevel } from '../sim/night.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
-import { createBoatContact } from './boatContact.js';
+import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 
 const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: render/lodCut.js lodDither, 0 0 0)
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
@@ -202,7 +202,7 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('paddle-solid', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const lite = tier !== 'full', drawM = lite ? DRAW_M.lite : DRAW_M.full;
-  const contact = lite ? null : createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: V === PADDLE_VARIANTS['3deck'] ? 'paddle' : 'paddle-2deck', max: 1 });
+  const contact = lite ? null : createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: V === PADDLE_VARIANTS['3deck'] ? 'paddle' : 'paddle-2deck', max: 1, look: CONTACT_LOOKS.paddle });
   const stats = { lod: null, from: null, fade: 1, distM: null, calls: 0, triangles: 0, tier };
   const rows = new Float32Array(12);
   const LV = lodFadeState(), last = { eye: [0, 0], at: [0, 0] };

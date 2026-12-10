@@ -1,31 +1,52 @@
 // A boat's contact with the lake, drawn over the surface after the water (premultiplied): the dark line where her hull meets the
-// water and the skylight her flare takes off it beside her (at least two pixels wide, so a hull at 200-450 m sits in the water, never
-// on it); at rest a soft broken foam ring that comes and goes with the ripples; under way the bow wave's white arms off her stem and
-// the quarter wash off her transom, by her speed (the vessels' wake map draws the near craft's waves; this draws every craft's contact,
-// near or far, at the cost of one quad each). Shared by the power craft (render/smallCraft.js), the paddle-wheelers
-// (render/paddleWheeler.js) and the player's sloop (render/boat.js), each its own instance and one instanced draw; the moored fleet keeps its own (render/mooredCraft.js
-// fsContact: her topsides mirrored in the surface).
-//   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max, stern })
+// water and the skylight her flare takes off it beside her (at least two pixels wide: the quad reaches at least floorPx pixels out
+// from her plan at any range, so a hull at 200-450 m keeps its line, never on the water); at rest a soft broken foam ring that comes
+// and goes with the ripples and, in a breeze, a crisp broken lace against her side (the player's lace, render/boat/hullRim.js
+// heroLace; none on a glassy lake); under way the bow wave's white arms off her stem and the quarter wash off her transom, by her
+// speed, and planing a torn spray sheet along her forward sides (the vessels' wake map draws the near craft's waves; this draws every
+// craft's contact, near or far, at the cost of one quad each). Shared by the power craft (render/smallCraft.js), the paddle-wheelers
+// (render/paddleWheeler.js), the sloops on the boat's rival slots (render/rivalContact.js), the kayaks and paddleboards
+// (living/kayaks.js), the glass boat's logs (render/tourBoat.js) and the player's sloop (render/heroContact.js), each its own
+// instance and one instanced draw; the moored fleet keeps its own (render/mooredCraft.js fsContact).
+//   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max, stern, look, hero })
 //     stern: her plan's half beam at the transom as a share of her widest (1: full beam aft, the power craft's and the paddle-wheelers';
 //     a sloop's waterline draws in aft, and a full-beam plan drew the line out past her transom's corner)
+//     look: the craft's widths and terms (BOAT_CONTACT, the power craft's; CONTACT_LOOKS for the others)
 //     hero: the player's sloop's look ({ line, ao, aoM, sunSide }: the line's darkening, the shade's darkening and fall-off m, and how
 //     much more shade on her side away from the sun (less on the sun's side) at a low sun; her line wavers with her live waterline,
-//     render/boat/meniscus.js); null: the fleet's BOAT_CONTACT
+//     render/boat/meniscus.js); null: the craft's look
 //   BC.set(i, { x, y, z, heading, halfL, halfB, v })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s)
 //   BC.commit(n)   once a frame, after the records;   BC.draw(pass, c)   after the water
 import { COMMON } from './kayaks.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
 import { MENISCUS_WGSL } from './boat/meniscus.js';
-import { HERO_PLAN, HULL_RIM, planHalfBeam } from './boat/hullRim.js';
+import { HERO_PLAN, HULL_RIM, HULL_BAND_WGSL, planHalfBeam } from './boat/hullRim.js';
 
-// reach: m round her plan; line: the contact line's darkness and px its floor (pixels); ao and aoM: the flare's shade and its fall-off
-// (m); ring: the rest ring's foam (alpha) and its band (m off her side); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
-// Kelvin angle) and length (s of travel); wash: the quarter wash's foam and its length (m + s of travel); full: m/s by which the wave
-// and the wash are full (a planing runabout, 5 m/s, and up); lift: m the quad rides over her waterline (each pixel is laid back onto
-// it along the eye's ray); sunFloor: the foam's share of the sun when it is low (a volume, not a
-// sheet)
-export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
-  bow: 0.95, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.1, sunFloor: 0.35 });
+// reach: m round her plan; floorPx: the least the quad reaches out from her plan, in pixels of the water there (a far hull's line);
+// line: the contact line's darkness, lineM its least width (m) and px its floor (pixels); ao and aoM: the flare's shade and its
+// fall-off (m); ring: the rest ring's foam (alpha) and its band (m off her side); lace: the broken lace's strength at the wind's gate
+// (0: none) and laceM the scale of its band (1: the player's, 0.56 m out); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
+// Kelvin angle), length (s of travel) and armL (m at rest), armW the arms' half width (m), waves their wavelets per metre (0: none),
+// roll the white roll's strength and rollM its
+// fall-off off her side (m); wash: the quarter wash's foam and its length (m + s of travel); full: m/s by which the wave and the wash
+// are full (a planing runabout, 5 m/s, and up); plane: the planing look's share (the line and shade deepen and widen with her speed,
+// the roll tears into a spray sheet streaming aft); lift: m the quad rides over her waterline (each pixel is laid back onto it along
+// the eye's ray); sunFloor: the foam's share of the sun when it is low (a volume, not a sheet); view: the eye's elevation (deg) over
+// which a small craft's foam fades in (a flat V seen low across the water reads as floating bars), null: always
+export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, lineM: 0.1, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
+  lace: 0.8, laceM: 1.0, bow: 0.95, spread: 0.354, bowS: 1.6, armL: 2.0, armW: 0.12, roll: 1.3, rollM: 0.2, waves: 0, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0,
+  plane: 1.0, lift: 0.1, sunFloor: 0.35, view: null });
+// the other craft's looks, each the power craft's with its own widths: the paddle-wheeler (a 46 m hull: her shade and ring as wide as
+// her flare's, the lace in a wider band), a sloop on the rival slots (her line and shade nearer the player's, no soft ring: the lace
+// is hers), the kayaks and paddleboards (a hand's ring, a V of broken water off the bow from a cruise's 1.3 m/s at v1's 38° half
+// angle, nothing planing), the glass boat's logs (two 0.64 m tubes)
+export const CONTACT_LOOKS = Object.freeze({
+  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, ring: 0.22, ringM: Object.freeze([0.3, 1.1]), lace: 1.4, laceM: 2.2, plane: 0 }),
+  sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
+  small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.6, lineM: 0.03, px: 2.0, ao: 0.3, aoM: 0.22, ring: 0.2, ringM: Object.freeze([0.03, 0.16]), lace: 0,
+    bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]) }),
+  logs: Object.freeze({ ...BOAT_CONTACT, reach: 1.6, line: 0.6, lineM: 0.05, ao: 0.4, aoM: 0.4, ring: 0.2, ringM: Object.freeze([0.06, 0.3]), lace: 0.8, laceM: 0.7, plane: 0 }),
+});
 // STERN_FROM: the share of her length from the stem where a tapered plan (stern < 1) starts drawing in; planHalfBeam: her plan's
 // half beam as a share of her widest at t (0 the stem, 1 the transom), the shader's own plan (render/boat/hullRim.js, its twin)
 export const STERN_FROM = HERO_PLAN.fromT;
@@ -35,23 +56,32 @@ export { planHalfBeam };
 const recOf = (hero) => (hero ? 4 : 2);
 const f = (x) => x.toFixed(3);
 
-const CONTACT_WGSL = (fs, stern = 1, hero = null, REC = recOf(hero)) => `${COMMON(fs)}
-${BOAT_LOOK_WGSL}${hero ? MENISCUS_WGSL : ''}
+const CONTACT_WGSL = (fs, stern = 1, hero = null, L = BOAT_CONTACT, REC = recOf(hero)) => `${COMMON(fs)}
+${BOAT_LOOK_WGSL}${hero ? MENISCUS_WGSL : ''}${!hero && L.lace > 0 ? HULL_BAND_WGSL() : ''}
 @group(2) @binding(0) var<storage, read> BR: array<vec4f>;
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
 // her frame: the bow ahead (f), starboard (r); a point's (across, aft) from her centre
 fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h), -cos(h))); }
+// the quad's reach (m out from her plan): the look's, or floorPx pixels of the water outward at her centre (a far hull's
+// line keeps its pixels: a fixed reach was under a pixel past 100 m and the line had no quad to draw on)
+fn reachOf(pxm: f32) -> f32 { return max(${f(L.reach)}, min(${f(L.floorPx)} / max(pxm, 1e-4), 60.0)); }   // pxm: pixels per metre of the water there
+fn quadReach(c: vec3f) -> f32 {
+  let e = c.xz - F.cam.xz; let el = length(e);
+  let c0 = F.viewProj * vec4f(c, 1.0); let c1 = F.viewProj * vec4f(c + vec3f(e.x, 0.0, e.y) / max(el, 1e-3), 1.0);
+  if (c0.w < 0.1 || c1.w < 0.1 || el < 1e-3) { return ${f(L.reach)}; }
+  return reachOf(length((c1.xy / c1.w - c0.xy / c0.w) * F.res.xy * 0.5));
+}
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TV {
   var o: TV; o.ii = ii;
   let a = BR[ii * ${REC}u]; let b = BR[ii * ${REC}u + 1u];
-  let k = clamp(b.z / ${f(BOAT_CONTACT.full)}, 0.0, 1.0);
-  let side = b.y + ${f(BOAT_CONTACT.reach)} + ${f(BOAT_CONTACT.spread)} * b.z * ${f(BOAT_CONTACT.bowS)} * k;
-  let aft = b.x + ${f(BOAT_CONTACT.reach)} + (${f(BOAT_CONTACT.washM)} + b.z * ${f(BOAT_CONTACT.washS)}) * k;
+  let k = clamp(b.z / ${f(L.full)}, 0.0, 1.0); let rc = quadReach(a.xyz);
+  let side = b.y + rc + ${f(L.spread)} * b.z * ${f(L.bowS)} * k;
+  let aft = b.x + rc + (${f(L.washM)} + b.z * ${f(L.washS)}) * k;
   var cs = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
   let c = cs[vi];
-  let l = vec2f(c.x * side, select(-(b.x + ${f(BOAT_CONTACT.reach)}), aft, c.y > 0.0));   // (across, aft)
+  let l = vec2f(c.x * side, select(-(b.x + rc), aft, c.y > 0.0));   // (across, aft)
   let A = axes(a.w); let r = A[0]; let fw = A[1];
-  let wp = vec3f(a.x + r.x * l.x - fw.x * l.y, a.y + ${f(BOAT_CONTACT.lift)}, a.z + r.y * l.x - fw.y * l.y);
+  let wp = vec3f(a.x + r.x * l.x - fw.x * l.y, a.y + ${f(L.lift)}, a.z + r.y * l.x - fw.y * l.y);
   o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; return o;
 }
 @fragment fn fs(v: TV) -> @location(0) vec4f {
@@ -62,53 +92,69 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   let P = F.cam.xyz + D * ((a.y${hero ? ` + ${f(HULL_RIM.lift)}` : ''} - F.cam.y) / D.y);   // the hero: the water's rim against her side (render/boat/hullRim.js)
   let A = axes(a.w); let d = P.xz - a.xz;
   let x = dot(d, A[0]); let z = -dot(d, A[1]);   // across, aft (the bow at z = -half length)
-  let hl = b.x; let hb = b.y; let sp = b.z; let k = smoothstep(0.4, ${f(BOAT_CONTACT.full)}, sp);
+  let hl = b.x; let hb = b.y; let sp = b.z; let k = smoothstep(0.4, ${f(L.full)}, sp);
   // her plan: full beam aft, drawn in to a point at the stem (the moored fleet's bed shade's plan)
   let t = clamp((z / hl + 1.0) * 0.5, 0.0, 1.0); let w = hb * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t)))${stern < 1 ? ` * mix(1.0, ${f(stern)}, smoothstep(${f(STERN_FROM)}, 1.0, t))` : ''};
   let dz = abs(z) - hl; var dist = abs(x) - w; if (dz > 0.0) { dist = length(vec2f(max(abs(x) - w, 0.0), dz)); }
   if (dist < 0.0) { discard; }   // under her (her hull is drawn there)
   let fw = max(fwidth(dist), 1e-4); let tt = F.cam.w;
-  // the dark line where she meets the water (never under ${BOAT_CONTACT.px} pixels), the flare's shade beside her
+  // the dark line where she meets the water (never under ${L.px} pixels), the flare's shade beside her
 ${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens where the lap climbs her, narrows where it falls; her shade is
   // deeper on her side away from a low sun, lighter on the sun's side
   let la = heroLapAmp(F.wind.x); let lw = 0.7 + 0.6 * clamp((heroLap(P.xz, tt, la) / la - ${f(0.25)}) * 0.5 + 0.5, 0.0, 1.0);
   let sdh = F.sun.xz; let sl = length(sdh); let away = -sign(x) * dot(A[0], sdh / max(sl, 1e-4)) * smoothstep(0.1, 0.6, sl / max(length(F.sun.xyz), 1e-4));
-  let line = (1.0 - smoothstep(0.0, max(0.1 * lw, ${f(BOAT_CONTACT.px)} * fw), dist)) * ${f(hero.line)};
-  let ao = ${f(hero.ao)} * (1.0 + ${f(hero.sunSide)} * away) * exp(-dist / ${f(hero.aoM)});` : `  let line = (1.0 - smoothstep(0.0, max(0.1, ${f(BOAT_CONTACT.px)} * fw), dist)) * ${f(BOAT_CONTACT.line)};
-  let ao = ${f(BOAT_CONTACT.ao)} * exp(-dist / ${f(BOAT_CONTACT.aoM)});`}
+  let line = (1.0 - smoothstep(0.0, max(0.1 * lw, ${f(L.px)} * fw), dist)) * ${f(hero.line)};
+  let ao = ${f(hero.ao)} * (1.0 + ${f(hero.sunSide)} * away) * exp(-dist / ${f(hero.aoM)});` : `  // planing (plane > 0): the soft band beside her chines deepens and widens with her speed (her hull runs on a sheet of disturbed
+  // water); the line keeps its width (a wider dark line drew her wetted plan's corners as a hard outline)
+  let kp = ${f(L.plane)} * k;
+  let line = (1.0 - smoothstep(0.0, max(${f(L.lineM)}, ${f(L.px)} * fw), dist)) * ${f(L.line)};
+  let ao = ${f(L.ao)} * (1.0 + 0.5 * kp) * exp(-dist / (${f(L.aoM)} * (1.0 + 0.8 * kp)));`}
   let aD = line + ao * (1.0 - line);
   // foam: at rest a ring that breathes with the ripples, broken (never a solid band); under way the bow wave along her forward sides
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
   let n = blN3(vec3f(P.x * 2.6, tt * 0.5, P.z * 2.6));
 ${hero ? `  // the hero: no soft rest ring (its 0.4 m blobs read as pale-grey smudges 0.2-0.6 m off her side); the water's own crisp lace is
   // hers (render/boat/hullRim.js heroLace), her rings her motion's
-  let ring = 0.0;` : `  let ring = smoothstep(0.0, ${f(BOAT_CONTACT.ringM[0])}, dist) * (1.0 - smoothstep(${f(BOAT_CONTACT.ringM[0])}, ${f(BOAT_CONTACT.ringM[1])}, dist))
-    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * (1.0 - k);`}
+  let ring = 0.0;` : `  let ring = smoothstep(0.0, ${f(L.ringM[0])}, dist) * (1.0 - smoothstep(${f(L.ringM[0])}, ${f(L.ringM[1])}, dist))
+    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(L.ring)} * (1.0 - k);`}
+${!hero && L.lace > 0 ? `  // the lace against her side in a breeze (render/boat/hullRim.js heroLace, its band and its pieces scaled by laceM): crisp, thin and broken, none
+  // on a glassy lake, giving way to the bow wave as she gathers way
+  let lace = heroLace(P.xz / ${f(L.laceM)}, dist / ${f(L.laceM)}, tt, heroLaceGate(F.wind.x), fw / ${f(L.laceM)}) * ${f(L.lace)} * (1.0 - k);` : '  let lace = 0.0;'}
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
   let n3 = blN3(vec3f(s * 5.3 - tt * sp * 0.9, dist * 9.0, x * 0.7 + tt * 1.3));
   let grain = 0.6 * n2 + 0.5 * n3;
-  // the foam ends inside her quad (the vertex stage's reach), never on its straight edge: a long arm cut there read as a slab's hard,
-  // stepped far side
-  let kq = clamp(sp / ${f(BOAT_CONTACT.full)}, 0.0, 1.0);
-  let sideQ = hb + ${f(BOAT_CONTACT.reach)} + ${f(BOAT_CONTACT.spread)} * sp * ${f(BOAT_CONTACT.bowS)} * kq; let aftQ = hl + ${f(BOAT_CONTACT.reach)} + (${f(BOAT_CONTACT.washM)} + sp * ${f(BOAT_CONTACT.washS)}) * kq;
+  // the foam ends inside her quad (the look's reach), never on its straight edge: a long arm cut there read as a slab's hard, stepped
+  // far side
+  let kq = clamp(sp / ${f(L.full)}, 0.0, 1.0);
+  let sideQ = hb + ${f(L.reach)} + ${f(L.spread)} * sp * ${f(L.bowS)} * kq; let aftQ = hl + ${f(L.reach)} + (${f(L.washM)} + sp * ${f(L.washS)}) * kq;
   let edge = (1.0 - smoothstep(0.6 * sideQ, 0.95 * sideQ, abs(x))) * (1.0 - smoothstep(0.6 * aftQ, 0.95 * aftQ, z));
   // the bow wave: a white roll hugging her forward sections (a hand ahead of the stem at most, the cushion), and its two arms out at
   // the Kelvin angle, thin crests that thin and fade aft
-  let bowAlong = 1.3 * exp(-dist / (0.2 + 0.05 * sp)) * exp(min(s, 0.0) / 0.25) * (1.0 - smoothstep(0.2 * hl, 0.4 * hl + 0.3 * sp, sf));
-  let arm = exp(-abs(dist - ${f(BOAT_CONTACT.spread)} * sf) / (0.12 + 0.03 * sf)) * exp(-sf / (2.0 + ${f(BOAT_CONTACT.bowS)} * sp)) * step(0.0, s);
-  let bow = max(bowAlong * smoothstep(0.15, 0.6, grain), arm * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(BOAT_CONTACT.bow)} * k * edge;
+  let bowAlong = ${f(L.roll)} * exp(-dist / (${f(L.rollM)} + 0.05 * sp)) * exp(min(s, 0.0) / 0.25) * (1.0 - smoothstep(0.2 * hl, 0.4 * hl + 0.3 * sp, sf));
+  let arm = exp(-abs(dist - ${f(L.spread)} * sf) / (${f(L.armW)} + 0.03 * sf)) * exp(-sf / (${f(L.armL)} + ${f(L.bowS)} * sp)) * step(0.0, s);${L.waves > 0 ? `
+  // a small hull's arms in wavelets along them (v1's bow ripple: a slow hull's diverging waves, never one even streak)
+  let armW = arm * (0.35 + 0.65 * pow(cos(${f(Math.PI * L.waves)} * sf), 2.0));` : `
+  let armW = arm;`}
+${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet streaming aft along her chines (long streaks, fine across them), never one smooth smear;
+  // it leaves her side a hand out (the sheet lifts off the chine), so no white rules her wetted plan's edge
+  let st = blN3(vec3f(s * 0.8 - tt * sp * 0.5, abs(x) * 9.0 - s * 0.6, tt * 1.7));   // streaks along her keel's line, not her plan's outline
+  let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.1, 0.5, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
+  let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge;
   let za = z - hl;   // m aft of her transom
-  let washL = ${f(BOAT_CONTACT.washM)} + ${f(BOAT_CONTACT.washS)} * sp;
+  let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
   let wash = step(0.0, za) * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * smoothstep(0.3, 0.75, grain) * ${f(BOAT_CONTACT.wash)} * k * edge;
+    * smoothstep(0.3, 0.75, grain) * ${f(L.wash)} * k * edge;
   // sub-pixel foam fades to its mean, not to sparkle
-  let foam = clamp(ring + bow + wash, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
+  let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));
+  let vf = smoothstep(${f(L.view[0])}, ${f(L.view[1])}, el);` : '  let vf = 1.0;'}
+  let foam = clamp(ring + lace + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);
-  let col = (sunPerp() * (${f(BOAT_CONTACT.sunFloor)} + (1.0 - ${f(BOAT_CONTACT.sunFloor)}) * max(sd.y, 0.0)) * smoothstep(-0.02, 0.05, sd.y) * 0.85 + ambientAt(up)) / PI * 0.8;
+  let col = (sunPerp() * (${f(L.sunFloor)} + (1.0 - ${f(L.sunFloor)}) * max(sd.y, 0.0)) * smoothstep(-0.02, 0.05, sd.y) * 0.85 + ambientAt(up)) / PI * 0.8;
 ${hero ? `  // her rings (render/heroContact.js RINGS): each event a front leaving her side, dark on its crest and a faint sky light just
   // outside it (a ripple's two faces), broken by the noise, fading as it spreads; on calm water her only motion cue past the line
   let e0 = BR[v.ii * ${REC}u + 2u]; let e1 = BR[v.ii * ${REC}u + 3u];
@@ -129,13 +175,13 @@ ${hero ? `  // her rings (render/heroContact.js RINGS): each event a front leavi
 }` : `  return vec4f(col * foam, foam + aD * (1.0 - foam));
 }`}`;
 
-export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, hero = null }) {
+export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, look = BOAT_CONTACT, hero = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const REC = recOf(hero), data = new Float32Array(REC * 4 * max);
   const buf = device.createBuffer({ label: `${name}-contact`, size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: `${name}-contact`, entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: buf } }] });
-  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct, stern, hero));
+  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct, stern, hero, look));
   const pipe = `${name}-contact`;
   reg.add(pipe, { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs' },
     fragment: { module: mod, entryPoint: 'fs', targets: [{ format: hdrTarget.format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
