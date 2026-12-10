@@ -43,14 +43,15 @@ export function logLine(log = {}, hour = null) {
   return parts.join(' · ');
 }
 
-// the glider's calm endings (no log, no kicker: no time, distance or score): the title by the ground and the grade, the place,
-// one teaching line, and Launch one press away. event: { kind: 'sand' | 'meadow' | 'trees' | 'town' | 'rock' | 'water', grade:
+// the glider's calm endings (no log, no kicker: no time, distance or score): the title by the ground alone, the place, one teaching
+// line by the grade, and Launch one press away. A beach is the landing field ("Landed"); any other safe ground, a meadow, is a field
+// away from it ("Landed out", the soaring term), hard or clean alike. event: { kind: 'sand' | 'meadow' | 'trees' | 'town' | 'rock' | 'water', grade:
 // 'clean' | 'runout' | 'hard' | 'settle' | 'water', place }
 const GLIDER_TITLES = Object.freeze({ trees: 'In the trees', town: 'Down in town', rock: 'Down on the rocks', water: 'Down in the lake' });
 const GLIDER_TIPS = Object.freeze({ clean: 'Into the wind, then flare at about a metre: hold S.', runout: 'Flare a moment earlier: hold S just above the sand.',
   hard: 'Come in a little faster, then flare.', settle: 'Keep a beach within reach as the lift fades.', water: 'Turn for the shore while you still have height.' });
 export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null } = {}) {
-  const title = GLIDER_TITLES[kind] ?? (kind === 'sand' || grade === 'hard' ? 'Landed' : 'Landed out');   // on a beach "Landed"; elsewhere the soaring term
+  const title = GLIDER_TITLES[kind] ?? (kind === 'sand' ? 'Landed' : 'Landed out');
   const on = kind === 'sand' ? 'On the sand' : kind === 'water' ? 'In the water' : kind === 'trees' ? 'Among the trees' : 'Down';
   return { cause: 'glider', kicker: null, title, line: place ? `${on} near ${place}.` : `${on}.`, tip: GLIDER_TIPS[grade] ?? GLIDER_TIPS.clean, log: null, again: 'Launch' };
 }

@@ -1,0 +1,73 @@
+// The glider as the played thing (v2/living/gliderPlayer.js), headless on flat ground: every cut of the view under the veil (the
+// camera holds until the screen is dark, at the entry and at the exit), a relaunch dropped when you leave under its veil, and a
+// landing that runs out on the pilot's feet to a stand and ends.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGliderPlayer } from '../living/gliderPlayer.js';
+import { createSun } from '../sim/sun.js';
+import { POLARS } from '../sim/glider/polars.js';
+
+const DT = 1 / 60, GROUND = 50, sun = createSun();
+// a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
+function make({ vx = 0, vz = 0, veil = true } = {}) {
+  const spy = { guide: 0, pass: 0, veil: [] };
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
+    veil: veil ? (op, s) => spy.veil.push([op, s]) : null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
+    birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
+  return { G, spy };
+}
+// one page frame: the camera (placeCamera runs before the step), then the step
+const frame = (G, boatCam) => { const c = G.camera(DT, boatCam, null); G.step(DT); return c; };
+
+test('a relaunch under the veil is dropped when you leave before it is dark: the glider stays off, no second eagle or pass', () => {
+  for (const cut of [false, true]) {
+    const { G, spy } = make();
+    assert.ok(G.swap().ok);
+    for (let i = 0; i < 60; i++) frame(G, {});
+    const was = { ...spy };
+    assert.ok(G.again(), 'the end card\'s Launch');
+    for (let i = 0; i < 6; i++) frame(G, {});   // 0.1 s: the veil still falling
+    assert.ok(G.back({ cut }));
+    for (let i = 0; i < 60; i++) frame(G, {});
+    assert.equal(G.active, false, `cut ${cut}: off`);
+    assert.equal(spy.guide, was.guide, `cut ${cut}: the eagle not guided again`); assert.equal(spy.pass, was.pass, `cut ${cut}: no helicopter pass asked`);
+  }
+});
+
+test('the entry and the exit cut under the veil: the camera holds until the screen is dark, then cuts', () => {
+  const { G, spy } = make(), boat = { pos: [1, 2, 3], target: [0, 0, 0], up: [0, 1, 0] };
+  assert.ok(G.swap().ok);
+  assert.deepEqual(spy.veil[0], [1, 0.22], 'the veil falls over 0.22 s');
+  assert.ok(G.active, 'the keys are yours at once');
+  let t = 0, cutAt = null;
+  for (let i = 0; i < 40; i++) { const c = frame(G, boat); if (c !== boat && cutAt == null) cutAt = t; t += DT; }
+  assert.ok(cutAt >= 0.22 && cutAt <= 0.3, `the camera cut at ${cutAt?.toFixed(3)} s, the screen dark at 0.22 s`);
+  for (let i = 0; i < 60; i++) frame(G, boat);
+  const flying = G.camera(DT, boat, null), last = flying.pos.slice();
+  G.back();
+  t = 0; cutAt = null;
+  for (let i = 0; i < 40; i++) { const c = frame(G, boat); if (c === boat && cutAt == null) cutAt = t; else if (cutAt == null) assert.deepEqual(c.pos, last, 'held on the glider\'s last view'); t += DT; }
+  assert.ok(cutAt >= 0.22 && cutAt <= 0.3, `back to the boat's camera at ${cutAt?.toFixed(3)} s`);
+  const { G: G2 } = make({ veil: false });   // no veil on the page: nothing to wait for
+  G2.swap(); assert.notEqual(frame(G2, boat), boat);
+});
+
+test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand within a few seconds, then the end', () => {
+  const { G } = make({ vx: 0, vz: 3 });   // 3 m/s from the north, behind a wing heading south
+  G.swap();
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 4, z: 0, heading: Math.PI });
+  const seen = [], at = {};
+  let touch = null;
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'ended'; i++) {
+    G.step(DT);
+    const s = G.stats(); if (seen.at(-1) !== s.state) { seen.push(s.state); at[s.state] = s.tReal; }
+    if (s.state === 'ground' && touch == null) touch = { ...s.craft };
+  }
+  assert.deepEqual(seen.filter((s) => s !== 'aloft' && s !== 'flare'), ['ground', 'stand', 'ended']);
+  assert.ok(at.stand - at.ground < 6, `stood ${(at.stand - at.ground).toFixed(2)} s after the touchdown`);
+  const end = G.stats().craft;
+  assert.ok(Math.hypot(end.x - touch.x, end.z - touch.z) < 60, `ran out ${Math.hypot(end.x - touch.x, end.z - touch.z).toFixed(1)} m`);
+  assert.equal(end.airspeed, 0); assert.ok(Math.abs(end.y - GROUND - POLARS.hang.footM) < 1e-6, 'on the feet');
+});

@@ -6,9 +6,11 @@
 //     glideHour(h, s), sunAt(h), towns, seed, render, veil(op, s), services(), reduced(), headless, aspect(), birds(), heli(),
 //     openMenu(), card(), wheelOpen(), played() }
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
+//   G.again()   the end card's Launch: a fresh Launch under the veil
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures)
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
-// the last frame carried forward (placeCamera runs before the step). Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
+// the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
+// of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark. Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
 // and the turn holds), W/S or ↑/↓ faster and slower, C the other view; near the ground a held S flares. While the menu card is up or
 // the wheel is open the wing flies hands off. No instrument is drawn: lift shows as the circling eagle and rising motes.
 import { createCraft, stepFrame, poseOf, lerpPose, airspeed, rho } from '../sim/glider/flight.js';
@@ -48,10 +50,11 @@ export function createGliderPlayer(ctx) {
   const land = createLanding({ height, kindAt: (x, z) => kindAt(x, z), coverOf: (x, z, o) => cover.coverOf(x, z, o) });
   const cam = createGliderCam(), ramp = createKeyRamp();
   const held = new Set();
-  const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, veilT: null, lastHeli: null, climb: 0, pending: null };
+  const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, pending: null };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false };
   const motes = new Float32Array(160 * 4), cues = [];
+  const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null;
   const doc = ctx.headless ? null : globalThis.document ?? null;
   const svc = () => ctx.services?.() ?? null;
@@ -78,8 +81,10 @@ export function createGliderPlayer(ctx) {
   if (focus) focus.add({ id: 'glider', at: 'base', keys: '*', chords: true, active: () => S.active, onKey, onKeyUp, release: () => held.clear() });
   if (doc) globalThis.addEventListener('blur', () => held.clear());
 
-  // ---- the veil: a cut under darkness (the entry, the exit, a change of view) ----
+  // ---- the veil: a cut under darkness (the entry, the exit, a relaunch, a change of view) ----
   function veiled(fn, out = PLAY.veilOut, inS = PLAY.veilIn) { if (ctx.veil) { ctx.veil(1, out); S.veilT = { t: out + 0.05, fn, inS }; } else fn(); }
+  // the camera held on `pose` (null: the camera handed in, the boat's) until the veil is down
+  function holdCam(pose) { if (!ctx.veil) return; S.holdUntil = tReal + PLAY.veilOut + 0.05; S.held = pose; }
 
   // ---- the flight ----
   function begin(L) {
@@ -127,18 +132,14 @@ export function createGliderPlayer(ctx) {
     S.endShown = true;
     const end = land.end ?? { kind: 'meadow', grade: 'clean' };
     const model = endCardModel({ cause: 'glider', event: { kind: end.kind, grade: end.grade, place: placeName() } });
-    endCard ??= createEndCard({ onAgain: () => { endCard.hide(); relaunch(); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
+    endCard ??= createEndCard({ onAgain: () => { endCard.hide(); self.again(); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
     endCard.show(model);
   }
   function placeName() {
     const p = S.craft?.p; if (!p) return null;
     let best = null, bd = Infinity;
     for (const t of ctx.towns ?? []) { const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < bd) { bd = d; best = t; } }
-    return best && bd < 1500 ? best.text : ctx.regionName?.(p.x, p.z) ?? null;
-  }
-  function relaunch() {
-    const L = launch();
-    veiled(() => { begin(L); }, PLAY.veilOut, PLAY.veilIn);
+    return best && bd < 1500 ? best.text : null;
   }
 
   function stepFlight(dt) {
@@ -182,7 +183,7 @@ export function createGliderPlayer(ctx) {
     if (land.cardDue(tReal) && !S.endShown) { endCardShow(); if (ctx.veil && (land.end?.grade === 'settle' || land.end?.grade === 'water')) ctx.veil(0, PLAY.veilIn); }
   }
 
-  // on the ground the pilot runs it out on his feet: the ground speed falls at 3 m/s² to a stand, the air no longer carries the wing
+  // on the ground the pilot runs it out on the pilot's feet: the ground speed falls at 3 m/s² to a stand, the air no longer carries the wing
   function runOut(c) {
     const vx = c.v.x + c.w.x, vz = c.v.z + c.w.z, gs = Math.hypot(vx, vz), k = gs > 0 ? Math.max(0, gs - PLAY.runOutMs2 * DT) / gs : 0;
     c.w.x = 0; c.w.y = 0; c.w.z = 0; c.v.x = vx * k; c.v.y = 0; c.v.z = vz * k;
@@ -219,6 +220,7 @@ export function createGliderPlayer(ctx) {
       S.pending = null;
       const L = launch();
       veiled(() => {});
+      holdCam(null);
       apply(true);
       begin(L);
       // the boat to the skipper: a beam reach back and forth from where you left her (unless an autopilot already has her)
@@ -234,7 +236,14 @@ export function createGliderPlayer(ctx) {
       thermals.clearPins();
       endCard?.hide();
       apply(false); held.clear();
-      if (!cut) veiled(() => {});
+      S.veilT = null; S.holdUntil = -1; moteN = 0;   // a relaunch or a change of view still under the veil is dropped with the flight
+      if (!cut && lastCam.pos) { veiled(() => {}); holdCam(lastCam); }
+      return true;
+    },
+    again() {
+      if (!S.active) return false;
+      const L = launch();
+      veiled(() => begin(L));
       return true;
     },
     step(dt) {
@@ -258,6 +267,7 @@ export function createGliderPlayer(ctx) {
         n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright }, motes, moteN);
     },
     camera(dt, c, orbit = null) {
+      if (tReal < S.holdUntil) return S.held ?? c;
       if (!S.active || !S.craft) return c;
       const k = S.craft, Vg = Math.hypot(k.v.x + k.w.x, k.v.y + k.w.y, k.v.z + k.w.z) || 1;
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
@@ -265,6 +275,7 @@ export function createGliderPlayer(ctx) {
       camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
       const out = cam.step(dt, camPose, orbit, { groundAt: height, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
+      Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
       return out;
     },
     // the ground point under the craft (the busy lake, the kayaks' launch), its heading and its height

@@ -42,10 +42,10 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
     glance: G,
     // the look up at a passing helicopter (sim/heliGlance.js): the follow camera's pose in, the pose to draw out
     look(dt, pose, input) { return S && active ? G.step(dt, pose, { helis: S.helis, input }) : pose; },
-    hold() { held = true; },
+    hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
     // the glider's pass (sim/helicopter.js GLIDER_PASS): asked once at Launch; her live pose once a frame, null when she is not flown
     gliderPass(at) { return S?.gliderPass?.(at) ?? null; },
-    glider(pose) { S?.glider?.(pose, ground); },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
+    glider(pose) { S?.glider?.(pose, ground); },
     post(dt, ctx = {}) {
       if (!S) return;
       if (held) {
