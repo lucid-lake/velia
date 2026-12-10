@@ -208,6 +208,24 @@ export function buildPaddleMeshes() {
   return { data, runs };
 }
 
+// a step between levels is never a cut: both levels are drawn for fadeS s while a screen-door dither moves the pixels from the one
+// she leaves to the one she takes (render/lodCut.js, the sailboats' crossfade); the first frame, a camera cut or her own jump (either
+// over cutM in a frame) takes the level at once, the cut hides it
+export const LOD_FADE = Object.freeze({ fadeS: 0.5, cutM: 40 });
+export const lodFadeState = () => ({ band: null, from: null, k: 1 });
+// her level this frame (st: { band, from, k }, filled in place; render/lodCut.js lodDither reads it): band the level she takes, from
+// the level she leaves while she fades (null when steady), k the new level's share (0 to 1). pick: the variant's lodFor; cut: band
+// afresh with no fade. While she fades no new step starts (the sailboats' rule, regatta/lod.js fleetLod), so a level is never dropped
+// part way; a fade asked to go back reverses where it is.
+export function lodFade(st, d, { dt = 0, pick = lodFor, lite = false, cut = false } = {}) {
+  if (cut || st.band == null) { st.band = pick(d, null, { lite }); st.from = null; st.k = 1; return st; }
+  if (st.from) { st.k += Math.max(0, dt) / LOD_FADE.fadeS; if (st.k >= 1) { st.k = 1; st.from = null; } }
+  const w = pick(d, st.band, { lite });
+  if (st.from) { if (w === st.from) { st.from = st.band; st.band = w; st.k = 1 - st.k; } return st; }
+  if (w !== st.band) { st.from = st.band; st.band = w; st.k = 0; }
+  return st;
+}
+
 // the LOD for a distance (m), with hysteresis about the last one; lite (a phone, a weak GPU): never the near LOD
 export function lodFor(d, last = null, { lite = false } = {}) {
   const h = LOD_M.hyst, nearM = lite ? -1 : LOD_M.near;

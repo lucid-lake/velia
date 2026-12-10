@@ -1,7 +1,6 @@
 // The panel's float plan (owner, 2026-11-18: "the left side is blank … we need a good, scalable design for the left side card"; the
 // pick of renders/panel-scalable option A). On the desktop and tablet panel (mapScreen.js, data-map-card=panel) the voyage line
 // becomes a short ledger of rows, one thing a player may change per row, each with its own small mark instead of a label:
-//   (no waters row)         one lake: the header names it; a second lake adds a row and a plate then
 //   ⛵ SAIL      ~ TESSIE     the activity row: two quiet engraved tabs, each its icon, its name in the chart's small caps and its
 //     a 28 ft sloop  the lake monster   line in italic; the chosen one at full ink with its icon in a small amber disc; a press picks at
 //                            once (no plate). Where feature('playTessie') is off (a phone) Halcyon alone, a plain label
@@ -141,7 +140,7 @@ ${P} .lk-sheet .lk-row.plan .v.picks{padding:3px;box-sizing:border-box;height:au
    The chart's language: small caps names, italic lines, no box and no fill; one amber mark for the chosen (the icon's disc, the word's
    pip); Set sail stays the card's one amber fill; a 2 px navy focus ring (never amber). */
 ${P} .lk-ledger{display:contents}
-${P} .lk-ledger .lr.vs:first-child{margin-top:11px}   /* one lake, no waters row: the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
+${P} .lk-ledger .lr.vs:first-child{margin-top:11px}   /* the grid's buttons sit 18 px under the header (11 + the row's 1 px rule and 6 px padding) */
 ${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4}
 ${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;min-height:36px;width:100%}
 ${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
