@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STREAK, GRID_USABLE, streakCap, streakTarget, streakLook, loopHz, createWindGrid, createStreakField, createWindStreaks, drawStations, waterIn } from '../ui/chart/windStreaks.js';
 import { WIND_STATIONS } from '../ui/chart/windStations.js';
+import { WindField } from '../../src/sim/wind.js';
+import { makeTerrain } from '../../src/sim/terrain.js';
 import { EXTENT } from '../ui/chart/ground.js';
 import { worldToLonLat } from '../../src/sim/geo.js';
 import { readSailorRows } from '../ui/chart/mapUx.js';
@@ -220,11 +222,105 @@ test('a fill in flight is dropped when the map leaves its view: the samples go t
   assert.ok(o.grid.filled > n0 + 20, `a 30 px drift keeps the fill (${n0} → ${o.grid.filled} nodes)`);
   // the chart opens on the boat: within the next look (refreshS) every sample is in the boat's view
   view = { ...BOAT }; frames(Math.ceil(STREAK.refreshS * 1000 / 33) + 1); at.length = 0; frames(60);
-  const grid = at.filter((p) => !(p[0] === BOAT.cx && p[1] === BOAT.cz));   // the three probes of a look are the view's centre and corners
-  assert.ok(grid.length > 30 && grid.every((p) => inView(p, BOAT)), `${grid.length} samples, all in the view shown`);
+  assert.ok(at.length > 30 && at.every((p) => inView(p, BOAT)), `${at.length} samples, all in the view shown`);
   frames(2000);
   assert.ok(o.grid.ready && !o.grid.refreshing, 'the boat\'s view fills whole');
   assert.ok(at.every((p) => inView(p, BOAT)), 'nothing sampled on the lake the map has left');
+  o.destroy();
+});
+
+// the home card's view: the whole lake on a desktop (about four fifths land), a lake 18 by 34 km
+const LAKE_VIEW = { cx: 5000, cz: -15000, mpp: 56, w: 1280, h: 720 };
+const inLake = (x, z) => ((x - 5000) / 9000) ** 2 + ((z + 15000) / 17000) ** 2 < 1;
+// a node is worth a sample when water lies within one node spacing of it (the four cells it is a corner of): checked here on a fine lattice
+const nodeNeeded = (x, z, v = LAKE_VIEW) => {
+  const dx = (v.w * v.mpp) / STREAK.nx, dz = (v.h * v.mpp) / STREAK.nz;
+  for (let j = -16; j <= 16; j++) for (let i = -16; i <= 16; i++) if (inLake(x + (i / 16) * dx, z + (j / 16) * dz)) return true;
+  return false;
+};
+
+test('the whole lake samples only the nodes near water: a fifth of the 640, and every read on the water is the full grid\'s', () => {
+  const field = (x, z) => ({ vx: 3 + Math.sin(x / 1700) * 2, vz: Math.cos(z / 2300) * 2, speed: 1 });
+  let calls = 0; const at = [];
+  const g = createWindGrid({ windAt: (x, z) => { calls++; at.push([x, z]); return field(x, z); }, water: inLake }); g.fill(LAKE_VIEW);
+  const all = createWindGrid({ windAt: field, water: null }); all.fill(LAKE_VIEW);
+  const wet = g.waterFrac() * 640;
+  assert.ok(calls >= wet && calls <= 0.3 * 640, `${calls} samples of 640 (${Math.round(wet)} nodes on the water)`);
+  assert.equal(g.sampled, calls); assert.equal(g.filled, 640, 'every node is looked at');
+  assert.ok(at.every(([x, z]) => nodeNeeded(x, z)), 'no sample on land a node away from the water');
+  // every water point a kilometre in from the shore reads exactly the full grid's wind (its four nodes all sampled)
+  const a = [0, 0, 0], b = [0, 0, 0]; let n = 0;
+  for (let k = 0; k < 4000; k++) {
+    const x = 5000 + (((k * 7919) % 1000) / 1000 - 0.5) * 18000, z = -15000 + (((k * 104729) % 1000) / 1000 - 0.5) * 34000;
+    if (((x - 5000) / 8000) ** 2 + ((z + 15000) / 16000) ** 2 >= 1) continue;
+    g.read(x, z, a); all.read(x, z, b); n++;
+    assert.deepEqual(a, b, `the wind at ${x | 0}, ${z | 0}`);
+  }
+  assert.ok(n > 2000, `${n} water points read`);
+  assert.ok(Math.abs(g.meanSpeed() - all.meanSpeed()) < 2, 'the mean (the loop\'s rate) is the water\'s and its shore\'s');
+  // the boat's view on the shore: its nodes 128 m apart share their terrain tiles, so all 640 are sampled and nothing is probed
+  calls = 0; const near = createWindGrid({ windAt: (x, z) => { calls++; return field(x, z); }, water: inLake });
+  near.fill({ cx: 5000 + 9000, cz: -15000, mpp: 3.2, w: 1280, h: 720 });
+  assert.equal(calls, 640); assert.equal(near.stats().probes, 0);
+});
+
+test('a cold sample gives way between terrain tiles: the same node goes on next slice, the slices stay short and the fill ends', () => {
+  // a node's first sample costs 5 tiles of 4 ms; it gives way when its slice's time is up, as WindField.sampleWithin does
+  let t = 0, worst = 0; const built = new Map();
+  const windAt = (x, z, over) => {
+    const k = `${x}|${z}`; let n = built.get(k) ?? 0, first = true;
+    while (n < 5) { if (!first && over()) { built.set(k, n); return undefined; } n++; t += 4; first = false; }
+    built.set(k, n); return { vx: 4, vz: 1, speed: 4.1 };
+  };
+  const g = createWindGrid({ windAt, water: null, now: () => t });
+  g.refresh(V);
+  let slices = 0;
+  while (g.refreshing) { const t0 = t; g.step(STREAK.sliceMs); worst = Math.max(worst, t - t0); slices++; }
+  assert.ok(g.ready && g.sampled === 640, 'every node sampled once whole');
+  assert.ok(worst <= STREAK.buildMs + 4, `the longest slice ${worst} ms: its build time and one tile`);
+  assert.ok(slices >= 640 * 5 * 4 / (STREAK.buildMs + 4), `${slices} slices for 640 × 20 ms of tiles`);
+  for (const n of built.values()) assert.equal(n, 5, 'no tile built twice');
+});
+
+test('WindField.sampleWithin builds the tiles one sample needs in steps, none twice, and returns sample()\'s wind', () => {
+  const T = makeTerrain({ seed: 1 }), at = [-600, 900, 120];
+  // the work: terrain reads (the height caches' builds) and the lattice points the valley, lee and crest tiles compute
+  const cold = () => {
+    const f = new WindField({ seed: 3 }), n = { reads: 0, points: 0 };
+    f.setTerrain((x, z) => { n.reads++; return T.heightAt(x, z); });
+    for (const k of ['valleyPoint', 'leeAt', 'crestAt']) { const own = f[k]; f[k] = (...a) => { n.points++; return own.apply(f, a); }; }
+    return { f, n };
+  };
+  const A = cold(), whole = A.f.sample(...at);
+  // its time is up 40,000 terrain reads into each ask: inside a tile's build, which finishes before it gives way
+  const B = cold(); let asks = 0, w;
+  do { const r0 = B.n.reads; w = B.f.sampleWithin(...at, () => B.n.reads - r0 > 40000); asks++; } while (w === undefined && asks < 500);
+  assert.deepEqual(w, whole, 'the same wind as one sample()');
+  assert.ok(asks >= 2, `given way ${asks - 1} times`);
+  assert.deepEqual(B.n, A.n, `the same work (${A.n.reads} terrain reads, ${A.n.points} tile points): nothing built twice`);
+  const C = cold(); let k = 0;
+  do { w = C.f.sampleWithin(...at, () => true); k++; } while (w === undefined && k < 500);
+  assert.ok(k > asks, `out of time at once: one tile an ask (${k} asks)`); assert.deepEqual(C.n, A.n);
+  const D = cold(); assert.deepEqual(D.f.sampleWithin(...at, () => false), whole, 'time left: one call');
+  assert.deepEqual(D.f.sampleWithin(...at, null), D.f.sample(...at), 'no over: sample()');
+});
+
+test('the home card: the whole lake\'s fill and its looks sample only near the water, a look builds no tile on land', () => {
+  let t = 0, gust = 0; const at = [];
+  const q = []; const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const cv = { width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => ctx, remove() {}, parentNode: null };
+  const o = createWindStreaks({ el: { appendChild() {} }, makeCanvas: () => cv, view: () => ({ ...LAKE_VIEW }), water: inLake,
+    windAt: (x, z) => { at.push([x, z]); t += 0.3; return { vx: 4 + gust, vz: 1, speed: Math.hypot(4 + gust, 1) }; },
+    on: () => true, open: () => true, reduced: () => false, now: () => t, raf: (f) => { q.push(f); return q.length; }, caf: () => { q.length = 0; }, dpr: () => 1 });
+  const frames = (n) => { for (let i = 0; i < n && q.length; i++) { t += 17; q.shift()(); } };
+  o.sync(); frames(600);
+  const s = o.stats();
+  assert.ok(o.grid.ready && s.grid.samples <= 0.3 * 640, `one fill: ${s.grid.samples} samples`);
+  gust = 1.5; frames(120);   // a gust: the looks see it and the field fills again
+  assert.ok(o.stats().grid.samples >= 2 * s.grid.samples - 3, 'the wind changed over the water: sampled again');
+  assert.equal(o.stats().grid.probes, s.grid.probes, `the same view: its ${s.grid.probes} water probes are not taken again`);
+  assert.ok(at.every(([x, z]) => nodeNeeded(x, z)), `${at.length} wind reads, none on land a node away from the water`);
+  assert.ok(o.stats().drawn > 20, 'the streaks run');
   o.destroy();
 });
 

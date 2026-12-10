@@ -232,6 +232,11 @@ function blendDay(a, b, w) {
 }
 
 // ---- tiles: lazily built world lattices ---------------------------------------------------------------------
+// A sample that gives way (WindField.sampleWithin) sets build.over, its question "is my time up?". A tile the sample itself asks for
+// (depth 0: not one built inside another tile's fill) asks it first, once the sample has built a tile; yes stops the sample with
+// GIVE_WAY. The tiles it built stay, so the next ask goes on from there and returns what one sample() would have.
+const build = { depth: 0, built: 0, over: null };
+const GIVE_WAY = Symbol('give way');
 class Tiles {
   constructor(cell, n, fill, stride = 1) { this.cell = cell; this.n = n; this.fill = fill; this.stride = stride; this.map = new Map(); }
   // the tile holding lattice point (i, j), built on first use: fill(x0, z0, cell, n, out) writes n × n × stride values
@@ -239,9 +244,12 @@ class Tiles {
     const key = ti * 1048576 + tj;
     let t = this.map.get(key);
     if (!t) {
+      if (build.over && build.depth === 0 && build.built > 0 && build.over()) throw GIVE_WAY;
       t = new Float32Array((this.n + 1) * (this.n + 1) * this.stride);          // one point of overlap: no seams
-      this.fill(ti * this.n * this.cell, tj * this.n * this.cell, this.cell, this.n + 1, t);
+      build.depth++;
+      try { this.fill(ti * this.n * this.cell, tj * this.n * this.cell, this.cell, this.n + 1, t); } finally { build.depth--; }
       this.map.set(key, t);
+      if (build.depth === 0) build.built++;
     }
     return t;
   }
@@ -752,6 +760,15 @@ export class WindField {
 
   // the free-air direction's two bins and the weight of the upper
   static bins(dirDeg) { const f = dirDeg / BIN, k = Math.floor(f); return [k, f - k]; }
+
+  // sample() in steps: a cold point builds a dozen terrain tiles (10 to 30 ms in one call). This builds at least one, then returns
+  // undefined before the next one once over() is true; ask again (the next frame) and it goes on from the tiles it built. What it
+  // returns is sample()'s. over null: sample() itself.
+  sampleWithin(x, z, t, over) {
+    if (!over) return this.sample(x, z, t);
+    build.over = over; build.built = 0;
+    try { return this.sample(x, z, t); } catch (e) { if (e === GIVE_WAY) return undefined; throw e; } finally { build.over = null; build.built = 0; }
+  }
 
   // m/s at a world point and time
   sample(x, z, t) {

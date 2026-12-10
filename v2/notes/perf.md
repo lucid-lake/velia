@@ -10,7 +10,9 @@ The in-play chart used to redraw and lay its names out on every frame while it f
 chart's canvas and the streaks' over it) slides by the view's offset (a CSS translate); a redraw comes when that offset or the
 boat's own motion on screen passes 0.5 px or she turns 0.02 rad, at most 10 and at least 4 times a second; the names keep
 their layout and slide with the map until it has moved 24 px, at most twice a second. The wind grid is sampled again only when
-the view moves 20 px, zooms or resizes, or the wind at its three probes changes 1 m/s, in slices of 0.5 ms; the streaks run at
+the view moves 20 px, zooms or resizes, or the wind at three of its sampled nodes changes 1 m/s, in slices of 0.5 ms. Where its nodes
+are over 500 m apart, only a node with water within one node spacing takes a sample (about 170 of the 640 over the whole lake), and a cold sample gives way between
+terrain tiles once its slice has run 3 ms (`WindField.sampleWithin`), so no slice builds a dozen tiles at once; the streaks run at
 20 to 30 Hz by their drift on screen (`loopHz`). The chart's loop and the streaks' run on the page's frame driver
 (`display`), so a page test measures them on the test clock. The chart's labels (the knots, the scale, the title block) are
 sprites: a text draw on the chart's own canvas costs 3 to 7 ms now and then. The host's size is read after a ResizeObserver

@@ -7,7 +7,8 @@
 //   createWindStreaks({ el, after, view, windAt, water, tier, on, open, reduced, now, time, raf, caf, dpr, ink }) → { sync(), stats(lastSlices), field, destroy() }
 //     view() → { cx, cz, mpp, w, h }   the chart's view now (css px)
 //     ready() → bool   the page has a wind to read
-//     windAt(x, z) → { vx, vz, speed } | null   the wind module's sample at a world point (m/s; vx east, vz south); null: no wind to read
+//     windAt(x, z, over) → { vx, vz, speed } | null | undefined   the wind module's sample at a world point (m/s; vx east, vz south); null: no
+//                        wind to read; with over (→ true when the slice's time is up) it may give way: undefined, ask again next slice
 //     water(x, z) → bool   a streak is born only on water
 //     tier() → 'full' | 'mid' | 'lite'   src/core/features.js chartStreaks: the cap (300, 200, 150)
 //     now() the cost's clock (a slice's budget, a paint's ms); time() the frames' clock (their pace and dt); raf, caf the frames
@@ -20,7 +21,9 @@ export const STREAK = Object.freeze({
   hz: Object.freeze([20, 30]), stepPx: 1,   // the loop's rate: a frame for each stepPx a streak drifts at the view's mean wind, within 20 to 30 Hz
   areaPx: 3000,                       // one streak for this many px² of free water
   nx: 32, nz: 20,                     // the wind grid's samples over the view (640)
+  probeDiv: 4, probeM: 500,           // nodes further apart than probeM (m) are sampled only near water, found by probes probeDiv to a node spacing
   sliceMs: 0.5, refreshS: 0.5,        // the grid is sampled in slices of at most sliceMs (a frame's share), looked at every refreshS (2 Hz)
+  buildMs: 3,                         // a cold sample builds terrain tiles until its slice has run this long, then gives way to the next frame
   movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s)
   leaveFrac: 0.5,                     // a fill in flight is dropped when the view has zoomed, or moved this share of its shorter side
   lifeS: Object.freeze([2, 4]), fadeS: 0.4,
@@ -60,42 +63,70 @@ export function streakLook(speed) {
 // ---- the coarse wind field over the view: nx × nz samples of windAt, refreshed in slices, read bilinearly ----
 // A cold lake builds its terrain tiles on the first sample in each (a few ms each), so the first field fills a node at a time in a spread
 // order and is read from the nodes it has; the streaks start on a dozen and sharpen as it fills. Later refreshes fill a second field that
-// swaps in whole.
+// swaps in whole. Streaks live only on water, and a read weighs only the four nodes round it, so where the nodes are far apart (probeM:
+// each one builds terrain tiles of its own) a node is sampled only where water lies within one node of it (its support: the cells it is
+// a corner of, and the edge strip it holds alone); the land between gives no sample. Water is probed on a lattice probeDiv times finer
+// than the nodes, each probe once a view. The whole lake on a desktop is about four fifths land: about 170 of its 640 nodes take a
+// sample, and no land node builds tiles of its own. Closer nodes share their tiles, and all are sampled: cheaper than the probes.
 const N = STREAK.nx * STREAK.nz, SPREAD = 37;   // 37 is coprime with 640: the nodes come in an order that covers the view evenly
+const S = STREAK.probeDiv, PX = STREAK.nx * S + 1, PZ = STREAK.nz * S + 1;   // the water probes: a lattice over the view, edge to edge
 export const GRID_USABLE = 12;
 export function createWindGrid({ windAt, water, tone = null, now = () => performance.now() }) {
-  const mk = () => ({ x0: 0, z0: 0, dx: 1, dz: 1, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N), pale: new Uint8Array(N), have: new Uint8Array(N), n: 0, wetN: 0, sx: 0, sz: 0 });
-  let cur = mk(), pend = null, next = N, complete = false, samples = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
-  const stats = { samples: 0, perRefresh: 0, slices: 0, maxSliceMs: 0, ms: 0 };
+  const mk = () => ({ x0: 0, z0: 0, dx: 1, dz: 1, vx: new Float32Array(N), vz: new Float32Array(N), wet: new Uint8Array(N), pale: new Uint8Array(N), have: new Uint8Array(N), n: 0, k: 0, wetN: 0, sx: 0, sz: 0, done: false });
+  let cur = mk(), pend = null, next = N, complete = false, samples = 0, probesN = 0, slices = 0, maxSliceMs = 0, lastRefreshMs = 0, nowSamples = 0;
+  const probe = new Uint8Array(PX * PZ);   // 0 not probed yet, 1 land, 2 water: for the view of the field in flight
+  let probed = '', sparse = false;   // the view the probes are for; whether its nodes are far enough apart to be picked
+  const stats = { samples: 0, probes: 0, perRefresh: 0, slices: 0, maxSliceMs: 0, ms: 0 };
+  const wetAt = (P, px, pz) => {
+    const q = pz * PX + px;
+    if (!probe[q]) { probe[q] = water(P.x0 + (px * P.dx) / S, P.z0 + (pz * P.dz) / S) ? 2 : 1; probesN++; }
+    return probe[q] === 2;
+  };
+  // is there water within the support of node (ix, iz)? Its centre is probe (ix S + S/2, iz S + S/2); the support reaches one node
+  // spacing each way, clipped to the view (a read past the outer nodes clamps to them)
+  const needed = (P, ix, iz) => {
+    const cx = ix * S + (S >> 1), cz = iz * S + (S >> 1);
+    const px0 = ix === 0 ? 0 : cx - S, px1 = ix === STREAK.nx - 1 ? PX - 1 : cx + S, pz0 = iz === 0 ? 0 : cz - S, pz1 = iz === STREAK.nz - 1 ? PZ - 1 : cz + S;
+    for (let pz = pz0; pz <= pz1; pz++) for (let px = px0; px <= px1; px++) if (wetAt(P, px, pz)) return true;
+    return false;
+  };
   return {
     // start a refresh over this view; until the first one is whole the field fills in place
     refresh(view) {
       const hw = (view.w / 2) * view.mpp, hh = (view.h / 2) * view.mpp;
       if (complete) pend = mk(); else { cur = mk(); pend = cur; }
       pend.x0 = view.cx - hw; pend.z0 = view.cz - hh; pend.dx = (2 * hw) / STREAK.nx; pend.dz = (2 * hh) / STREAK.nz;
-      next = 0; nowSamples = 0; lastRefreshMs = 0;
+      const key = `${pend.x0}|${pend.z0}|${pend.dx}|${pend.dz}`;   // a refresh for a change of wind keeps the view and its probes
+      if (key !== probed) { probed = key; probe.fill(0); }
+      sparse = !!water && Math.min(pend.dx, pend.dz) > STREAK.probeM; next = 0; nowSamples = 0; lastRefreshMs = 0;
     },
     get refreshing() { return next < N; },
-    // sample for at most budgetMs (a sample that builds a tile may run over it); the second field swaps in when the last node is done
-    step(budgetMs = STREAK.sliceMs) {
+    // sample for at most budgetMs; a cold sample builds terrain tiles for up to buildMs, then gives way between two (one tile, with the
+    // finer ones it reads, may run over); the second field swaps in when the last node is done
+    step(budgetMs = STREAK.sliceMs, buildMs = Math.max(budgetMs, STREAK.buildMs)) {
       if (next >= N || !pend) return false;
-      const t0 = now(), P = pend;
+      const t0 = now(), P = pend, over = () => now() - t0 >= buildMs;
       do {
-        const i = (next++ * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
-        const ok = !water || water(x, z), w = windAt ? windAt(x, z) : null;
-        P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.vx[i] = w ? w.vx : 0; P.vz[i] = w ? w.vz : 0; P.have[i] = 1; P.n++; P.wetN += ok ? 1 : 0; P.sx += P.vx[i]; P.sz += P.vz[i];
-        nowSamples++; samples++;
+        const i = (next * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
+        const ok = !water || (sparse ? wetAt(P, ix * S + (S >> 1), iz * S + (S >> 1)) : water(x, z));
+        const w = windAt && (ok || !sparse || needed(P, ix, iz)) ? windAt(x, z, over) : null;
+        if (w === undefined) break;   // the sample gave way between two terrain tiles: the same node goes on next slice
+        next++;
+        P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.n++; P.wetN += ok ? 1 : 0;
+        if (w) { P.vx[i] = w.vx; P.vz[i] = w.vz; P.have[i] = 1; P.k++; P.sx += w.vx; P.sz += w.vz; nowSamples++; samples++; }
       } while (next < N && now() - t0 < budgetMs);
       const ms = now() - t0; slices++; lastRefreshMs += ms; maxSliceMs = Math.max(maxSliceMs, ms);
-      if (next >= N) { cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
-      stats.samples = samples; stats.slices = slices; stats.maxSliceMs = maxSliceMs;
+      if (next >= N) { P.done = true; cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
+      stats.samples = samples; stats.probes = probesN; stats.slices = slices; stats.maxSliceMs = maxSliceMs;
       return true;
     },
     get ready() { return complete; },
-    get usable() { return cur.n >= GRID_USABLE; },
+    // a dozen nodes with wind, or a whole field (a view with less water than that has fewer)
+    get usable() { return cur.k >= GRID_USABLE || cur.done; },
     get filled() { return cur.n; },
+    get sampled() { return cur.k; },
     // the wind (m/s) at a world point, bilinear between the four nearest nodes that have a sample (clamped at the grid's edge); the mean of
-    // the filled ones where none of the four has
+    // the sampled ones where none of the four has
     read(x, z, out) {
       const g = cur;
       const fx = clamp((x - g.x0) / g.dx - 0.5, 0, STREAK.nx - 1), fz = clamp((z - g.z0) / g.dz - 0.5, 0, STREAK.nz - 1);
@@ -107,7 +138,7 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
         const w = ((k & 1) ? tx : 1 - tx) * ((k >> 1) ? tz : 1 - tz);
         sx += g.vx[idx] * w; sz += g.vz[idx] * w; sw += w;
       }
-      if (sw > 1e-6) { out[0] = sx / sw; out[1] = sz / sw; } else if (g.n) { out[0] = g.sx / g.n; out[1] = g.sz / g.n; } else { out[0] = out[1] = 0; }
+      if (sw > 1e-6) { out[0] = sx / sw; out[1] = sz / sw; } else if (g.k) { out[0] = g.sx / g.k; out[1] = g.sz / g.k; } else { out[0] = out[1] = 0; }
       out[2] = Math.hypot(out[0], out[1]);
       return out;
     },
@@ -116,8 +147,19 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
       const g = cur, ix = clamp(Math.round((x - g.x0) / g.dx - 0.5), 0, STREAK.nx - 1), iz = clamp(Math.round((z - g.z0) / g.dz - 0.5), 0, STREAK.nz - 1);
       return g.pale[iz * STREAK.nx + ix];
     },
+    // up to three sampled nodes: the nearest to the middle of the view and to two opposite corners ([x, z] each)
+    marks() {
+      const g = cur, x1 = g.x0 + STREAK.nx * g.dx, z1 = g.z0 + STREAK.nz * g.dz, at = [[(g.x0 + x1) / 2, (g.z0 + z1) / 2], [g.x0, g.z0], [x1, z1]];
+      const best = at.map(() => [Infinity, -1]), xz = (i) => [g.x0 + ((i % STREAK.nx) + 0.5) * g.dx, g.z0 + (((i / STREAK.nx) | 0) + 0.5) * g.dz];
+      for (let i = 0; i < N; i++) {
+        if (!g.have[i]) continue;
+        const [x, z] = xz(i);
+        at.forEach(([ax, az], k) => { const d = (x - ax) ** 2 + (z - az) ** 2; if (d < best[k][0]) best[k] = [d, i]; });
+      }
+      return [...new Set(best.filter((b) => b[1] >= 0).map((b) => b[1]))].map(xz);
+    },
     waterFrac() { return cur.n ? cur.wetN / cur.n : 0; },
-    meanSpeed() { return cur.n ? Math.hypot(cur.sx, cur.sz) / cur.n : 0; },   // the view's mean wind (m/s)
+    meanSpeed() { return cur.k ? Math.hypot(cur.sx, cur.sz) / cur.k : 0; },   // the mean wind (m/s) over the water in view and its shore
     stats: () => ({ ...stats }),
     // a view's grid for the tests: filled at once
     fill(view) { this.refresh(view); while (this.step(1e9)); },
@@ -201,24 +243,22 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     if (after?.parentNode) after.after(cv); else el.appendChild(cv);
   }
   const cap = () => streakCap(tier());
-  const grid = createWindGrid({ windAt: windAt ? (x, z) => windAt(x, z) : null, water, tone, now });
+  const grid = createWindGrid({ windAt: windAt ? (x, z, over) => windAt(x, z, over) : null, water, tone, now });
   const field = createStreakField({ seed, cap: STREAK.caps.full });
   const ms = [], gridMs = [], st = { frames: 0, loops: 0, drawn: 0, maxDrawn: 0, stills: 0, stillSlices: 0, masked: 0, sleeps: 0 };
   let h = 0, running = false, last = 0, next = 0, sinceRefresh = 1e9, size = '', g2 = null;
   let painted = [];   // the mask the canvas was last painted round, whole px; remask() compares the chart's boxes with it
   let sh = 0, stillKey = '', stillDone = false;   // reduced motion: the frame asked for the next slice, the view the still field is for, whether its grid is whole
   const push = (a, v, nmax = 120) => { a.push(v); if (a.length > nmax) a.shift(); };
-  // the view the grid was sampled over and the wind then at its middle and two corners: the grid holds (it is read in world metres) until
-  // the view moves movePx, zooms or resizes, or the wind at one of those three changes windMs; a follow's slow drift samples nothing
+  // the view the grid was sampled over and, once it is whole, the wind at three of its sampled nodes (grid.marks: points whose terrain
+  // tiles are built, so a look builds none): the grid holds (it is read in world metres) until the view moves movePx, zooms or resizes,
+  // or the wind at one of the three changes windMs; a follow's slow drift samples nothing
   let lastGrid = null;
-  const probes = (v) => {
-    const hw = (v.w / 2) * v.mpp, hh = (v.h / 2) * v.mpp;
-    return [[v.cx, v.cz], [v.cx - hw, v.cz - hh], [v.cx + hw, v.cz + hh]].map(([x, z]) => { const w = windAt(x, z); return w ? [w.vx, w.vz] : null; });
-  };
+  const markWind = () => grid.marks().map(([x, z]) => { const w = windAt(x, z); return [x, z, w?.vx ?? 0, w?.vz ?? 0]; });
   const stale = (v) => {
     const g = lastGrid;
     if (!g || v.mpp !== g.v.mpp || v.w !== g.v.w || v.h !== g.v.h || Math.hypot(v.cx - g.v.cx, v.cz - g.v.cz) / v.mpp >= STREAK.movePx) return true;
-    return probes(g.v).some((w, i) => { const o = g.wind[i]; return !w !== !o || (w && Math.hypot(w[0] - o[0], w[1] - o[1]) >= STREAK.windMs); });
+    return (g.wind ?? []).some(([x, z, vx, vz]) => { const w = windAt(x, z); return Math.hypot((w?.vx ?? 0) - vx, (w?.vz ?? 0) - vz) >= STREAK.windMs; });
   };
   // a fill in flight is for the view it began on. One the map has left (a zoom, a resize, or leaveFrac of the view away: the whole lake's
   // fill when the chart opens on the boat) is dropped for the view shown, so no slice samples water that is not on the map
@@ -257,12 +297,17 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     st.drawn = drawn; st.masked = k; st.maxDrawn = Math.max(st.maxDrawn, drawn);
     push(ms, now() - t0);
   }
+  function slice() {
+    const g0 = now(); if (!grid.step(STREAK.sliceMs)) return;
+    push(gridMs, now() - g0);
+    if (!grid.refreshing && lastGrid && !lastGrid.wind) lastGrid.wind = markWind();   // the fill is whole: its three marks' wind now
+  }
   function frame() {
     h = 0;
     if (!want()) { running = false; release(); return; }
     const t = time(), v = view();
     if (!v || !(v.w > 0)) { h = raf(frame); return; }
-    if (last && t < next - 3) { h = raf(frame); return; }
+    if (last && t < next - 3) { if (grid.refreshing) slice(); h = raf(frame); return; }   // a fill in flight takes a slice on every frame
     next = Math.max(next + 1000 / loopHz(grid.meanSpeed()), t);
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 1 / 30; last = t;
     sinceRefresh += dt;
@@ -270,9 +315,9 @@ export function createWindStreaks({ el, after = null, view, windAt = null, ready
     const due = sinceRefresh >= STREAK.refreshS;
     if (grid.refreshing ? due && left(v) : !grid.ready || due) {
       sinceRefresh = 0;
-      if (grid.refreshing || !grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: probes(v) }; grid.refresh(v); } else st.sleeps++;
+      if (grid.refreshing || !grid.ready || stale(v)) { lastGrid = { v: { ...v }, wind: null }; grid.refresh(v); } else st.sleeps++;
     }
-    const g0 = now(); if (grid.step(STREAK.sliceMs)) push(gridMs, now() - g0);
+    slice();
     if (grid.usable) {
       field.resize(streakTarget(cap(), v.w, v.h, grid.waterFrac()), v, grid, water);
       field.step(dt, v, grid, water);
