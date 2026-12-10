@@ -37,7 +37,7 @@ export const LED = Object.freeze({ pool: 0.03, hull: 0.3, deck: 0.35, under: 0.0
 // her logs' waterline in her frame: from the nose cone's foot to the tail's cap (z, m) and its half width at the waterline (a 0.32 m
 // tube whose centre rides 4 cm up)
 const LOGS = Object.freeze({ z: Object.freeze([PONTOON.deckZ[0] + 0.1, PONTOON.deckZ[1] + 0.35]), halfB: PONTOON.tubeR });
-export const RIPPLE = Object.freeze({ slope: Object.freeze([0.012, 0.09]), windM: Object.freeze([0.5, 7]),
+const RIPPLE = Object.freeze({ slope: Object.freeze([0.012, 0.09]), windM: Object.freeze([0.5, 7]),
   trains: Object.freeze([Object.freeze([0, 5.2]), Object.freeze([0.9, 8.3]), Object.freeze([-1.1, 12.6])]) });
 const REC = 5;                                // vec4 per instance record
 const DEG = Math.PI / 180;

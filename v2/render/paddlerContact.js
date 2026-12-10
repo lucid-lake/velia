@@ -14,7 +14,7 @@ import { SUP_RENDER } from './sup.js';
 // each hull's waterline plan (half length, half beam, m): the kayak's at its 3.4 m × 0.78 m hull (the ends rise clear of the water),
 // the board's at its 3.35 m × 0.76 m deck (its rails a little in from its widest)
 export const PADDLER_PLAN = Object.freeze({ kayak: Object.freeze([KAYAK.length * 0.46, KAYAK.beam * 0.42]), board: Object.freeze([BOARD.L * 0.47, BOARD.B * 0.45]) });
-export const PADDLER_MAX = MAX_FULL + MAX_MID + MAX_FAR + SUP_RENDER.max;
+const PADDLER_MAX = MAX_FULL + MAX_MID + MAX_FAR + SUP_RENDER.max;
 
 export function createPaddlerContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float' }) {
   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: 'paddler', max: PADDLER_MAX, look: CONTACT_LOOKS.small });
