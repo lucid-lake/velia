@@ -56,6 +56,21 @@ export const LEE_FOAM = Object.freeze({ fwd: [0.2, 0.4], aftM: 6, width: [0.3, 1
 // share; the lanes' noise across and along (1/m); the bubbles' two scales (lace, 1/m) and what the thinnest foam keeps (air); gain:
 // its foam at full strength
 export const BOW_PEEL = Object.freeze({ start: 0.22, angle: 0.22, aftM: 3, width: [0.14, 0.4], speed: [1.6, 3.2], windward: 0.12, streak: [2.4, 0.9], lace: [6, 15], air: 0.08, gain: 0.75 });
+// the slow bow's lace: between the hull's contact ring (render/heroContact.js, at every speed) and the bow wave's
+// white roll (from 1.3 m/s, full by 3), a weak broken band hugging her forward sections from about 0.6 m/s: the water pushed up at the
+// stem curls a thin torn white, never a sheet. speed: m/s over which it comes in (the roll takes over above); gain: its foam at full;
+// width: its reach off the waterline (m) at the stem and at its aft end; aft: its length (share of the waterline from the bow);
+// streak: its tufts' noise across and along (1/m), in the water's frame
+// the bow's waterline plan for the roll and the slow lace: the half-breadth rises as 1 - (1 - x)² with x the distance from the stem over
+// full × the waterline, to the half beam × WAKE.bwl (fitted to render/boat/mesh.js buildHull's waterline within 0.05 m from the stem to
+// amidships: 0.27 m at 0.5 m aft, 0.86 m at 2 m)
+export const BOW_FIT = Object.freeze({ full: 0.7 });
+export const BOW_LOW = Object.freeze({ speed: Object.freeze([0.6, 1.3]), gain: 0.42, width: Object.freeze([0.4, 0.14]), aft: 0.26, streak: Object.freeze([6.5, 1.1]) });
+// the shader's twins: the bow plan's half-breadth (m) a m aft of her stem (L her waterline, Bm her beam), and the bow's white at speed
+// U m/s (the roll's and the slow lace's gains: their peaks)
+const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+export const bowHalfBreadth = (a, L, Bm, bwl) => { const x = Math.min(1, Math.max(0, a / (L * BOW_FIT.full))); return (1 - (1 - x) * (1 - x)) * Bm * 0.5 * bwl; };
+export const bowWhite = (U) => ({ roll: 0.6 * ss(1.3, 3.0, U), lace: BOW_LOW.gain * ss(BOW_LOW.speed[0], BOW_LOW.speed[1], U) * (1 - ss(BOW_LOW.speed[1], 3.0, U)) });
 // the WebGPU flags (node runs this module in the tests on a fake device)
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
 const TEX = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
@@ -258,10 +273,23 @@ fn wakeAt(xz: vec2f, fp: f32) -> WakeS {
   let rb = rel - fw * (0.5 * L);
   let a = -dot(rb, fw); let c = dot(rb, vec2f(-fw.y, fw.x));
   if (a > -1.0 && a < L + 0.5 && abs(c) < Bm + 1.0) {
-    let hb = sqrt(clamp(a / (0.5 * L), 0.0, 1.0)) * Bm * 0.5 * WAKE_BWL;   // the waterline half-breadth here
+    // the waterline half-breadth here (BOW_FIT: the hull mesh's own, a fine entry; v1's sqrt plan stood 0.2-0.25 m off her forward
+    // sections, and the roll read as a glow apart from the hull with a dark gap)
+    let xf = clamp(a / (L * ${BOW_FIT.full.toFixed(2)}), 0.0, 1.0);
+    let hb = (1.0 - (1.0 - xf) * (1.0 - xf)) * Bm * 0.5 * WAKE_BWL;
     let off = abs(c) - hb;
     let roll = smoothstep(-0.2, 0.05, off) * (1.0 - smoothstep(0.1, max(0.6 - a / L, 0.2), off));
     o.roll = roll * smoothstep(-0.3, 0.3, a) * (1.0 - smoothstep(L * 0.2, L * 0.4, a)) * smoothstep(1.3, 3.0, U) * 0.6;
+    // the slow bow's lace (BOW_LOW): torn tufts in a thin band off the stem, fading in from 0.6 m/s and handing over to the roll
+    let lk = smoothstep(${BOW_LOW.speed[0].toFixed(2)}, ${BOW_LOW.speed[1].toFixed(2)}, U) * (1.0 - smoothstep(${BOW_LOW.speed[1].toFixed(2)}, 3.0, U));
+    if (lk > 0.0 && a < L * ${BOW_LOW.aft.toFixed(2)} + 0.3) {
+      let sl = clamp(a / (L * ${BOW_LOW.aft.toFixed(2)}), 0.0, 1.0);
+      let bw = mix(${BOW_LOW.width[0].toFixed(2)}, ${BOW_LOW.width[1].toFixed(2)}, sl);
+      let band = smoothstep(-0.12, 0.02, off) * (1.0 - smoothstep(0.3 * bw, bw, off)) * smoothstep(-0.25, 0.1, a) * (1.0 - smoothstep(0.55, 1.0, sl));
+      let along = a - U * WAKEU.dims.w;   // the water's own frame: the tufts stay put as she passes
+      let tn = mxNoise(vec2f(abs(c) * ${BOW_LOW.streak[0].toFixed(1)}, along * ${BOW_LOW.streak[1].toFixed(1)}));
+      o.roll = max(o.roll, ${BOW_LOW.gain.toFixed(2)} * lk * band * smoothstep(-0.1, 0.3, tn + 0.4 * band - 0.1)${broken ? ' * wakeAir(xz + vec2f(5.3, 1.9), fp)' : ''});
+    }
   }
   // speed feel: the lee side's foam, hugging the heeled waterline (it moves out to the rail as she heels) from LEE_FOAM.fwd of the
   // waterline aft past the transom, widening aft, torn into lanes that run aft at the hull's speed; nothing when lee.x is 0

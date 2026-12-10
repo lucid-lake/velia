@@ -1,6 +1,7 @@
 // Halcyon in the water at her hull: the race livery's waterline (render/boatModels.js: the lake fleet's wet band
 // and contact tone, render/boatLook.js blWaterline, on her own hull; the counter's downward faces take her topsides' colour,
-// render/boat/models.js hullSkin), and her contact plan drawn in at the transom (render/boatContact.js stern).
+// render/boat/models.js hullSkin), her contact plan drawn in at the transom (render/boatContact.js stern), and the bow's white with no
+// speed gap between the contact ring and the roll (render/wake.js BOW_LOW, the roll on her own waterline plan BOW_FIT).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,6 +13,8 @@ import { HULL_WATERLINE, hullWaterlineK } from '../render/boatModels.js';
 import { BOAT_LOOK } from '../render/boatLook.js';
 import { planHalfBeam, createBoatContact } from '../render/boatContact.js';
 import { HERO_CONTACT, createHeroContact } from '../render/heroContact.js';
+import { bowHalfBreadth, bowWhite } from '../render/wake.js';
+import { WAKE } from '../sim/wake.js';
 import { buildHull } from '../render/boat/mesh.js';
 import { BOAT_MODELS } from '../../tools/build/glb-pack.mjs';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
@@ -89,3 +92,17 @@ test('her contact plan draws in at the transom to her hull\'s waterline (no dark
   assert.doesNotThrow(() => createBoatContact({ ...base(g), name: 'craft' }), 'a craft\'s default: a full-beam stern');
   assert.equal(H.stats.shown, 0);
 });
+
+test('the bow\'s white has no speed gap: the slow lace from 0.6 m/s hands over to the roll; both on her own waterline plan', () => {
+  assert.deepEqual(bowWhite(0.5), { roll: 0, lace: 0 }, 'at rest and drifting: the contact ring alone');
+  for (let U = 0.7; U <= 3.0; U += 0.05) { const b = bowWhite(U); assert.ok(Math.max(b.roll, b.lace) > 0.01, `white at ${U.toFixed(2)} m/s`); }
+  assert.ok(bowWhite(1.2).lace > 0.25 && bowWhite(1.2).roll === 0, 'at 1.2 m/s the lace, weak');
+  assert.ok(bowWhite(1.2).lace < bowWhite(3).roll, 'never stronger than the roll');
+  // the plan: within 0.08 m of the hull mesh's waterline from 0.25 m aft of the stem to amidships (v1's sqrt plan stood 0.2-0.25 m out)
+  const L = WAKE_L, Bm = DEFAULT_DIMS.HULL.beam, stemZ = -L / 2;
+  for (const a of [0.25, 0.5, 1, 1.5, 2, 2.5, 3]) {
+    const m = waterlineAt(stemZ + a), f = bowHalfBreadth(a, L, Bm, WAKE.bwl);
+    assert.ok(Math.abs(f - m) < 0.08, `${a} m aft: plan ${f.toFixed(2)} vs mesh ${m.toFixed(2)}`);
+  }
+});
+const WAKE_L = 7.26;
