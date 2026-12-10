@@ -43,6 +43,7 @@ export function fillFrame(out, W) {
   return out;
 }
 import { smooth } from '../../../src/sim/core/math.js';
+import { HULL_RIM_WGSL } from './hullRim.js';
 import { clamp } from '../../../src/sim/core/math.js';
 // the patch's water height at world (x, z) (bilinear; the edge held past it)
 export function patchHeight(W, x, z) {
@@ -59,8 +60,10 @@ export function underWeight(W, x, y, z, yl) {
   return smooth(0, PATCH.blendM, patchHeight(W, x, z) - y) * (1 - smooth(PATCH.gate[0], PATCH.gate[1], yl));
 }
 
-// the WGSL twin (needs M: Model with w: array<vec4f, 5>)
-export const WATERLINE_WGSL = `
+// the WGSL twin (needs M: Model with w: array<vec4f, 5>, and F: Frame with hero): the drawn water's height adds the rim the water
+// shader lifts against the player's hull (render/boat/hullRim.js heroRim; 0 away from her), so her livery, her keel's under-water
+// share and the water agree on where the water meets her
+export const WATERLINE_WGSL = `${HULL_RIM_WGSL()}
 const WP_NA = ${PATCH.na}u; const WP_NB = ${PATCH.nb}u; const WP_A = ${PATCH.along.toFixed(4)}; const WP_B = ${PATCH.across.toFixed(4)};
 const WP_BLEND = ${PATCH.blendM.toFixed(4)}; const WP_G0 = ${PATCH.gate[0].toFixed(4)}; const WP_G1 = ${PATCH.gate[1].toFixed(4)};
 fn wpAt(i: u32) -> f32 { return M.w[1u + i / 4u][i % 4u]; }
@@ -73,7 +76,7 @@ fn waterAt(xz: vec2f) -> f32 {
   let ia = min(u32(fa), WP_NA - 2u); let ib = min(u32(fb), WP_NB - 2u);
   let ta = fa - f32(ia); let tb = fb - f32(ib);
   let i0 = ia * WP_NB + ib; let i1 = i0 + WP_NB;
-  return mix(mix(wpAt(i0), wpAt(i0 + 1u), tb), mix(wpAt(i1), wpAt(i1 + 1u), tb), ta);
+  return mix(mix(wpAt(i0), wpAt(i0 + 1u), tb), mix(wpAt(i1), wpAt(i1 + 1u), tb), ta) + heroRim(xz);
 }
 fn wpGate(yl: f32) -> f32 { return 1.0 - smoothstep(WP_G0, WP_G1, yl); }
 // 0 in the air … 1 under the water (underWeight)

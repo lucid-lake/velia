@@ -17,6 +17,7 @@
 import { COMMON } from './kayaks.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
 import { MENISCUS_WGSL } from './boat/meniscus.js';
+import { HERO_PLAN, HULL_RIM, planHalfBeam } from './boat/hullRim.js';
 
 // reach: m round her plan; line: the contact line's darkness and px its floor (pixels); ao and aoM: the flare's shade and its fall-off
 // (m); ring: the rest ring's foam (alpha) and its band (m off her side); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
@@ -26,17 +27,16 @@ import { MENISCUS_WGSL } from './boat/meniscus.js';
 // sheet)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
   bow: 0.95, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.1, sunFloor: 0.35 });
-// STERN_FROM: the share of her length from the stem where a tapered plan (stern < 1) starts drawing in
-export const STERN_FROM = 0.64;
-// her plan's half beam as a share of her widest at t (0 the stem, 1 the transom), for a stern share (the shader's own plan; its twin)
-export const planHalfBeam = (t, stern = 1) => {
-  const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
-  return (0.12 + 0.88 * Math.sqrt(ss(0, 0.6, t))) * (1 + (stern - 1) * ss(STERN_FROM, 1, t));
-};
-const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain)
+// STERN_FROM: the share of her length from the stem where a tapered plan (stern < 1) starts drawing in; planHalfBeam: her plan's
+// half beam as a share of her widest at t (0 the stem, 1 the transom), the shader's own plan (render/boat/hullRim.js, its twin)
+export const STERN_FROM = HERO_PLAN.fromT;
+export { planHalfBeam };
+// vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain); the hero two more: her rings'
+// events (age s, strength) × 4 (render/heroContact.js RINGS)
+const recOf = (hero) => (hero ? 4 : 2);
 const f = (x) => x.toFixed(3);
 
-const CONTACT_WGSL = (fs, stern = 1, hero = null) => `${COMMON(fs)}
+const CONTACT_WGSL = (fs, stern = 1, hero = null, REC = recOf(hero)) => `${COMMON(fs)}
 ${BOAT_LOOK_WGSL}${hero ? MENISCUS_WGSL : ''}
 @group(2) @binding(0) var<storage, read> BR: array<vec4f>;
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
@@ -60,7 +60,7 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   // the eye's ray onto the plane of her waterline (the quad rides lift m over it, over the drawn chop's crests, which hid most of a
   // quad laid at the mean surface: the bow wave read faint and patchy)
   let D = normalize(v.world - F.cam.xyz); if (D.y > -1e-3) { discard; }
-  let P = F.cam.xyz + D * ((a.y - F.cam.y) / D.y);
+  let P = F.cam.xyz + D * ((a.y${hero ? ` + ${f(HULL_RIM.lift)}` : ''} - F.cam.y) / D.y);   // the hero: the water's rim against her side (render/boat/hullRim.js)
   let A = axes(a.w); let d = P.xz - a.xz;
   let x = dot(d, A[0]); let z = -dot(d, A[1]);   // across, aft (the bow at z = -half length)
   let hl = b.x; let hb = b.y; let sp = b.z; let k = smoothstep(0.4, ${f(BOAT_CONTACT.full)}, sp);
@@ -108,12 +108,29 @@ ${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens whe
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);
   let col = (sunPerp() * (${f(BOAT_CONTACT.sunFloor)} + (1.0 - ${f(BOAT_CONTACT.sunFloor)}) * max(sd.y, 0.0)) * smoothstep(-0.02, 0.05, sd.y) * 0.85 + ambientAt(up)) / PI * 0.8;
-  return vec4f(col * foam, foam + aD * (1.0 - foam));
-}`;
+${hero ? `  // her rings (render/heroContact.js RINGS): each event a front leaving her side, dark on its crest and a faint sky light just
+  // outside it (a ripple's two faces), broken by the noise, fading as it spreads; on calm water her only motion cue past the line
+  let e0 = BR[v.ii * ${REC}u + 2u]; let e1 = BR[v.ii * ${REC}u + 3u];
+  let ev = array<vec2f, 4>(e0.xy, e0.zw, e1.xy, e1.zw);
+  var rD = 0.0; var rL = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let ag = ev[i].x; let st = ev[i].y;
+    if (st <= 0.0 || ag >= ${f(hero.rings.life)}) { continue; }
+    let fr = ${f(hero.rings.speed)} * ag; let wr = ${f(hero.rings.width[0])} + ${f(hero.rings.width[1])} * ag;
+    let fd = st * (1.0 - smoothstep(${f(0.4 * hero.rings.life)}, ${f(hero.rings.life)}, ag)) * smoothstep(0.0, 0.3, ag) * exp(-fr / ${f(hero.rings.fallM)});
+    let q0 = (dist - fr) / wr; let q1 = (dist - fr - 1.6 * wr) / wr;
+    rD += fd * exp(-q0 * q0); rL += fd * exp(-q1 * q1);
+  }
+  let rb = 0.55 + 0.45 * smoothstep(0.25, 0.75, n);
+  let ringD = clamp(rD * rb * ${f(hero.rings.dark)}, 0.0, 0.5); let ringL = clamp(rL * rb * ${f(hero.rings.light)}, 0.0, 0.3);
+  let aR = aD + ringD * (1.0 - aD);
+  return vec4f(col * foam + ambientAt(up) / PI * ringL * (1.0 - foam), foam + aR * (1.0 - foam));
+}` : `  return vec4f(col * foam, foam + aD * (1.0 - foam));
+}`}`;
 
 export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, hero = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const data = new Float32Array(REC * 4 * max);
+  const REC = recOf(hero), data = new Float32Array(REC * 4 * max);
   const buf = device.createBuffer({ label: `${name}-contact`, size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: `${name}-contact`, entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: buf } }] });
@@ -131,6 +148,7 @@ export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdr
       const o = i * REC * 4;
       data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z; data[o + 3] = r.heading;
       data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = r.ring ?? 1;
+      if (REC > 2) for (let k = 0; k < 8; k++) data[o + 8 + k] = r.rings?.[k] ?? 0;   // the hero's ring events (age, strength) × 4
     },
     commit(count) { n = Math.min(count, max); if (n) device.queue.writeBuffer(buf, 0, data, 0, n * REC * 4); stats.shown = n; },
     draw(pass, c) {

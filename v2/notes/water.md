@@ -746,7 +746,8 @@ impulse sum the test compares with); the drawing is ported to WGSL.
   frame's sky and sun with the backlit glint, blended after the sky (they write no depth).
 - **What differs from v1**: the foam map computed rather than accumulated (the test checks the decays and the widths);
   the slick only on the trail; the prop wash drawn along the prop point's history (§ The engine and the ground tackle); the Kelvin
-  map at 0.5 m instead of 0.25 m; the height is not drawn into the mesh (v1 neither: slope only); the boat is not in the
+  map at 0.5 m instead of 0.25 m; the wake's height is not drawn into the mesh (v1 neither: slope only; only the player's hull lifts
+  and dips the mesh at her side: the boat note's § The water at her hull); the boat is not in the
   water's mirror (M3's limit, as before). Heel moves nothing in v1's wake either; speed scales every part (the impulses
   with U², the transom's stamp from 0.6 to 3 m/s, the roll from 1.3 to 3 m/s, the spray from 15 kn).
 - **URL rows**: v1's `?nowake=1` and its knobs `?wake_amp= ?wake_rc= ?wake_r0= ?wake_bow=` (v1's table, read through

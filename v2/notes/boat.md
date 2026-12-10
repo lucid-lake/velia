@@ -237,7 +237,7 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 - **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
   map's bow roll and foam strip. The line, the shade and the ring stay on at every speed.
 - **The ring by the lake's state:** the record's spare float is the ring's gain (1 for every other craft); hers is
-  smoothstep(1, 5, true wind m/s): none on a calm lake (her live waterline moves there instead), never a white collar; and gone
+  smoothstep(1, 5, true wind m/s): none on a calm lake (her own rings from her bob move there instead: below), never a white collar; and gone
   under way between 0.6 and 1.5 m/s (the wake map's white takes over: a rest ring under her counter at speed read as a soft smear).
 - **Her line and shade** (`HERO_CONTACT.look`, render/boatContact.js `hero`): the line x 0.70 (the fleet's 0.62), the shade x 0.55 over
   1.1 m (the fleet's 0.42 over 0.7 m), up to 35 % deeper on her side away from a low sun and lighter on the sun's side; the line's width
@@ -247,6 +247,31 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 - **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 6 ABBA rounds of 240 frames against main, load average 3.3-4.3; one draw more):
   1280 x 720 High, the low close view +0.07 ms (0.02 to 0.09), the default Chase at 18:45 +0.14 ms (0.04 to 0.18; its scene pass
   +0.04 ms); Battery +0.05 ms (0.03 to 0.10); the phone profile (844 x 390, Battery, DPR 1) +0.02 ms (0.00 to 0.02).
+
+### The water at her hull (render/boat/hullRim.js; render/water.js; render/heroContact.js RINGS; sim/idleBob.js)
+The water side of her waterline, so she sits in the lake and not on it. One plan and one height law, read by every draw that meets
+her waterline: the water's vertex and fragment stages, the hull's `waterAt` and her contact quad, so they never part.
+- **Her record in the frame** (`F.hero`, the frame block's last vec4: x, z, heading, on): her contact record's plan centre (to lee by
+  her heel), filled at `fill.living`, written by main.js with the frame. Off (0) without her, without the water or the boat effects,
+  or with `?contact=0`: the water and every hull compile to the same maths and read 0 there.
+- **The rim** (`HULL_RIM`, `rimAt`): the water's vertex stage lifts the surface 4 cm against her side, held flat 0.15 m either side of
+  her plan's edge (the plan sits within that of the drawn hull, so the cut where the water meets her stays on one height), back on the
+  sea 1.4 m out; under her middle (0.6-1.0 m inside her plan) it sinks 4 cm (hidden by her hull). The mesh near her is 0.5-1 m a cell
+  at Chase distance, so the narrow lip (2 cm over 0.12 m) is slope only, in the fragment (`heroRimSlope`: the plan's gradient by
+  central differences × the rim's and the lip's slopes), bending the water's normal and its mirror's ray at her side. `waterAt`
+  adds `heroRim` (the hull's livery, its keel's under-water share), and her contact quad's ray meets the water at her waterline plus
+  the lift.
+- **The band and the lace** (`HULL_BAND`): in the water's own light (never a sprite over it), the water against her is up to 28 %
+  darker, falling off over 0.45 m; a lace of broken foam by her side (the water's noise against the distance, gone 0.56 m out) joins
+  the wake's foam share. It is gated by the wind: 0.16 on a glassy lake (faint and grey, never a white collar, never off) to 0.55 by
+  6 m/s.
+- **The idle bob** (sim/idleBob.js): the drawn pose heaves up to 2.6 cm and pitches up to 0.29° on two slow sines each (periods 2.7-5.9 s),
+  fading out between 0.8 and 2.5 m/s. The physics never sees it.
+- **Her rings** (`RINGS`, `createRings`): each time her waterline's speed against the mean drawn water peaks (her bob, or a wave
+  ridden out of step), a front leaves her side at 0.4 m/s for 3.5 s, dark on its crest with a faint sky light just outside, broken by
+  the noise; four kept in her contact record (age, strength). The fronts are in her frame, so they fade out between 0.3 and 0.9 m/s
+  (under way they would ride along with her). On calm water they are what moves off her side.
+- **Tests:** `tests/hull-rim.test.mjs` (the WGSL's own lines against the JS twins; the end-to-end bob in the boat sim).
 
 ### Her waterline on the hull (render/boatModels.js livery, HULL_WATERLINE; render/boat/models.js hullSkin)
 The race livery carries the lake fleet's waterline (render/boatLook.js blWaterline), so the cream boot top does not meet the water at a

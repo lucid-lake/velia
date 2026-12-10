@@ -9,7 +9,8 @@ export const HERO_CONTACT_ROW = {
   create: (c) => createHeroContact({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, hdrTarget: c.hdrTarget,
     msaa: c.P.msaa, depthFormat: c.depthFormat, heightAt: (x, z) => c.water.heightAt(x, z) }),
   at: {
-    'fill.living': (h, c) => h.fill(c.B && c.boatR && c.L.boat ? c.B.pose : null),
+    // the water's rim and band too (F.hero: main.js); the rings age on her own clock (the idle bob's: sim/idleBob.js)
+    'fill.living': (h, c) => h.fill(c.B && c.boatR && c.L.boat && c.L.water && c.PG.boatfx ? c.B.pose : null, c.B?.t ?? 0),
     'scene.water': (h, c, pass, cc, s) => { if (c.L.boat && c.L.water && c.PG.boatfx && !s.uw) h.draw(pass, cc); },
   },
   hook: (h) => ({ heroContact: h }),
