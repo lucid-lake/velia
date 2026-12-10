@@ -24,8 +24,8 @@ export const STREAK = Object.freeze({
   probeDiv: 8, probeM: 500,           // nodes further apart than probeM (m) are sampled only near water, found by probes probeDiv to a node
                                       // spacing (280 m over the whole lake: a pond 400 m across holds one)
   sliceMs: 0.5, refreshS: 0.5,        // the grid is sampled in slices of at most sliceMs (a frame's share), looked at every refreshS (2 Hz)
-  buildMs: 3, firstMs: 12,            // a cold sample builds terrain tiles until its slice has run buildMs (firstMs until the first field has a
-                                      // dozen nodes: the first streaks), then gives way to the next frame
+  buildMs: 3, firstMs: 12,            // a cold sample builds terrain tiles until its slice has run buildMs, then gives way to the next frame;
+                                      // until the first field has a dozen nodes (the first streaks) a slice samples node after node for firstMs
   movePx: 20, windMs: 1,              // and sampled again only when the view has moved movePx (half a node) or the wind changed windMs (m/s):
                                       // at one of three nodes, or where nodes are probeM apart (a gust is smaller) at their mean
   leaveFrac: 0.5,                     // a fill in flight is dropped when the view has zoomed, or moved this share of its shorter side
@@ -107,13 +107,13 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
       pend.sparse = !!water && Math.min(pend.dx, pend.dz) > STREAK.probeM; stop = pend.sparse ? 2 * N : N; next = 0; nowSamples = 0; lastRefreshMs = 0;
     },
     get refreshing() { return next < stop; },
-    // sample for at most budgetMs; a cold sample builds terrain tiles for up to buildMs (firstMs while the first field has under a dozen
-    // nodes), then gives way between two (one tile, with the finer ones it reads, may run over); the second field swaps in when the last
-    // node is done
+    // sample for at most budgetMs; a cold sample builds terrain tiles for up to buildMs, then gives way between two (one tile, with the
+    // finer ones it reads, may run over). While the first field has under a dozen nodes the slice samples for firstMs, node after node;
+    // the second field swaps in when the last node is done
     step(budgetMs = STREAK.sliceMs, buildMs = null) {
       if (next >= stop || !pend) return false;
-      const t0 = now(), P = pend, sparse = P.sparse;
-      const B = Math.max(budgetMs, buildMs ?? (!complete && P.k < GRID_USABLE ? STREAK.firstMs : STREAK.buildMs)), over = () => now() - t0 >= B;
+      const t0 = now(), P = pend, sparse = P.sparse, early = () => !complete && P.k < GRID_USABLE;
+      const B = Math.max(budgetMs, buildMs ?? (early() ? STREAK.firstMs : STREAK.buildMs)), over = () => now() - t0 >= B;
       do {
         const i = (next * SPREAD) % N, ix = i % STREAK.nx, iz = (i / STREAK.nx) | 0, x = P.x0 + (ix + 0.5) * P.dx, z = P.z0 + (iz + 0.5) * P.dz;
         const ok = !water || (sparse ? wetAt(P, ix * S + (S >> 1), iz * S + (S >> 1)) : water(x, z));
@@ -125,7 +125,7 @@ export function createWindGrid({ windAt, water, tone = null, now = () => perform
         next++;
         if (first) { P.wet[i] = ok ? 1 : 0; P.pale[i] = tone && tone(x, z) ? 1 : 0; P.n++; P.wetN += ok ? 1 : 0; }
         if (need) { P.vx[i] = w?.vx ?? 0; P.vz[i] = w?.vz ?? 0; P.have[i] = 1; P.k++; P.sx += P.vx[i]; P.sz += P.vz[i]; nowSamples++; samples++; }
-      } while (next < stop && now() - t0 < budgetMs);
+      } while (next < stop && now() - t0 < (early() ? B : budgetMs));
       const ms = now() - t0; slices++; lastRefreshMs += ms; maxSliceMs = Math.max(maxSliceMs, ms);
       if (next >= stop) { P.done = true; cur = P; pend = null; complete = true; stats.perRefresh = nowSamples; stats.ms = lastRefreshMs; }
       stats.samples = samples; stats.probes = probesN; stats.slices = slices; stats.maxSliceMs = maxSliceMs;

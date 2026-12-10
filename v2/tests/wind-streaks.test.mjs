@@ -162,7 +162,8 @@ test('a slice takes one sample at least and stops at its budget: a frame\'s shar
   let t = 0, calls = 0;
   const g = createWindGrid({ windAt: () => { calls++; t += 0.2; return { vx: 1, vz: 0, speed: 1 }; }, now: () => t });
   g.refresh(V);
-  g.step(STREAK.sliceMs); assert.equal(calls, Math.ceil(STREAK.sliceMs / 0.2), 'stopped at the budget');
+  g.step(STREAK.sliceMs); assert.equal(calls, GRID_USABLE, 'the first slice samples the first dozen, well inside firstMs');
+  calls = 0; g.step(STREAK.sliceMs); assert.equal(calls, Math.ceil(STREAK.sliceMs / 0.2), 'stopped at the budget');
   assert.ok(STREAK.sliceMs <= 1, `the budget is under a millisecond (${STREAK.sliceMs})`);
   calls = 0; g.step(0); assert.equal(calls, 1, 'one sample even on no budget: a refresh always ends');
 });
@@ -303,6 +304,24 @@ test('a cold sample gives way between terrain tiles: the same node goes on next 
   assert.ok(worst <= STREAK.buildMs + 4, `the longest slice after ${worst} ms: its build time and one tile`);
   assert.ok(slices >= 640 * 5 * 4 / (STREAK.buildMs + 4), `${slices} slices for 640 × 20 ms of tiles`);
   for (const n of built.values()) assert.equal(n, 5, 'no tile built twice');
+});
+
+test('the first dozen nodes: a slice samples node after node for firstMs, then the fill goes back to sliceMs slices', () => {
+  // each node's first sample costs 2 tiles of 3 ms: a slice of firstMs holds two nodes until the grid is usable
+  let t = 0; const built = new Map();
+  const windAt = (x, z, over) => {
+    const k = `${x}|${z}`; let n = built.get(k) ?? 0, first = true;
+    while (n < 2) { if (!first && over()) { built.set(k, n); return undefined; } n++; t += 3; first = false; }
+    built.set(k, n); return { vx: 4, vz: 1, speed: 4.1 };
+  };
+  const g = createWindGrid({ windAt, water: null, now: () => t });
+  g.refresh(V);
+  let early = 0, longest = 0, late = 0;
+  while (!g.usable) { const t0 = t; g.step(STREAK.sliceMs); early++; longest = Math.max(longest, t - t0); }
+  assert.ok(early <= Math.ceil(GRID_USABLE / Math.floor(STREAK.firstMs / 6)), `usable after ${early} slices on ${g.filled} nodes`);
+  assert.ok(longest <= STREAK.firstMs + 3, `the longest early slice ${longest} ms: firstMs and one tile`);
+  for (let i = 0; i < 20; i++) { const n0 = g.filled; g.step(STREAK.sliceMs); late = Math.max(late, g.filled - n0); }
+  assert.equal(late, 1, 'after the first dozen a slice samples one cold node');
 });
 
 test('WindField.sampleWithin builds the tiles one sample needs in steps, none twice, and returns sample()\'s wind', () => {
