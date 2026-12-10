@@ -1,6 +1,6 @@
 // The paddle-wheeler's plug-in for v2/main.js (src/core/features.js paddleWheeler): the sim (v2/sim/paddleWheeler.js) on her cast row's
 // day (v2/sim/lakeLife.js: cast), her drawing
-// (v2/render/paddleWheeler.js: one pipeline, one draw), the vessels' wake map (render/vesselWake.js, the full tier only: hers, or the
+// (v2/render/paddleWheeler.js: one pipeline, one draw while her level is steady, two while it cross-fades), the vessels' wake map (render/vesselWake.js, the full tier only: hers, or the
 // South Lake runabouts' when one of them is nearer the eye: living/powerBoats.js wakeEmitters) and her nav lights in the night's glow
 // records. In play she runs her traffic row's laps from her home pier on her timetable (the far LOD is a few hundred triangles; the
 // model is built by code, no fetch); a first birth at the start shifts her once within the run she is on so the player meets her

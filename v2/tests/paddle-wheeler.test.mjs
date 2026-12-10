@@ -1,11 +1,12 @@
 // The paddle-wheeler (South Lake's birthplace, phase C part 1; v2/sim/paddleWheeler.js, v2/render/paddleWheelerMesh.js,
 // v2/render/paddleWheeler.js, v2/living/paddleWheeler.js, src/core/features.js paddleWheeler): the model builds (its size, the
-// triangles per LOD, one draw), the wheel turns with her speed, she floats at the waterline, the LODs and the lite tier's reach,
+// triangles per LOD, one draw while steady), a step between levels cross-fades (two draws for half a second), the wheel turns with her speed, she floats at the waterline, the LODs and the lite tier's reach,
 // on her route in play (?paddle= places her for review), her wake in the vessels' map (yielding it to the glass boat), unnamed. Behaviour only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { lodDither } from '../render/lodCut.js';
 import { createPaddleWheeler, parsePaddle, wheelRate, PADDLE, TRAIL_DT } from '../sim/paddleWheeler.js';
-import { buildPaddle, buildPaddleMeshes, lodFor, lodFade, lodFadeState, lodCode, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
+import { buildPaddle, buildPaddleMeshes, lodFor, lodFade, lodFadeState, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createPaddlePlugin } from '../living/paddleWheeler.js';
 import { sources, createVesselWake, VESSEL } from '../render/vesselWake.js';
@@ -79,7 +80,7 @@ test('the model: a sheer that rises to the bow, a fine entry, the wheel aft of h
   }
 });
 
-test('one solid pipeline, one draw a frame: the LOD for her distance (near within 330 m on the full tier), nothing past the draw distance; the lite tier never takes near and stops at half the distance', async () => {
+test('one solid pipeline, one draw a frame while steady: the LOD for her distance (near within 330 m on the full tier), nothing past the draw distance; the lite tier never takes near and stops at half the distance', async () => {
   for (const tier of ['full', 'lite']) {
     const G = fakeGpu();
     const R = createPaddleRender({ ...G.base, tier });
@@ -103,34 +104,41 @@ test('one solid pipeline, one draw a frame: the LOD for her distance (near withi
   assert.equal(DRAW_M.lite * 2, DRAW_M.full);
 });
 
-// the shader's screen door (render/paddleWheeler.js lodCut): true = this pixel, of noise g, is cut from the level with code c
+// the shader's screen door (render/lodCut.js LOD_CUT_WGSL): true = this pixel, of noise g, is cut from the level with code c
 const cutAt = (g, c) => (c <= 0 ? false : c >= 2 ? g >= c - 2 : g < c);
 
 test('a step between levels cross-fades: both levels drawn for half a second, their screen doors covering each pixel once; a fade asked back reverses where it is; a cut, the first frame or her jump takes the level at once', () => {
   const st = lodFadeState(), dt = 1 / 60, nearIn = LOD_M.near * (1 - LOD_M.hyst);
   lodFade(st, nearIn + 20, { dt });
-  assert.deepEqual(st, { lod: 'mid', from: null, k: 1 }, 'the first frame: her level at once');
+  assert.deepEqual(st, { band: 'mid', from: null, k: 1 }, 'the first frame: her level at once');
   lodFade(st, nearIn - 1, { dt });
-  assert.deepEqual([st.lod, st.from, st.k], ['near', 'mid', 0], 'closing past the near edge: near arrives, mid leaves');
+  assert.deepEqual([st.band, st.from, st.k], ['near', 'mid', 0], 'closing past the near edge: near arrives, mid leaves');
   let frames = 0;
   while (st.from) { lodFade(st, nearIn - 2, { dt }); frames++; }
   assert.ok(Math.abs(frames * dt - LOD_FADE.fadeS) <= dt, `the fade lasts ${(frames * dt).toFixed(3)} s`);
-  assert.equal(lodCode(st, 'near'), 0, 'steady: drawn whole'); assert.equal(lodCode(st, 'mid'), -1, 'the old level gone');
+  assert.equal(lodDither(st, 'near'), 0, 'steady: drawn whole'); assert.equal(lodDither(st, 'mid'), -1, 'the old level gone');
   // half way into a fade back out, she turns and closes again: the fade reverses where it is
   lodFade(st, LOD_M.near * 1.1, { dt });
-  assert.deepEqual([st.lod, st.from], ['mid', 'near']);
+  assert.deepEqual([st.band, st.from], ['mid', 'near']);
   for (let i = 0; i < 15; i++) lodFade(st, LOD_M.near * 1.1, { dt });
   const k = st.k;
   lodFade(st, nearIn - 5, { dt });
-  assert.deepEqual([st.lod, st.from], ['near', 'mid']); assert.ok(Math.abs(st.k - (1 - (k + dt / LOD_FADE.fadeS))) < 1e-9, `the share reversed (after this frame's step): ${k.toFixed(3)} → ${st.k.toFixed(3)}`);
+  assert.deepEqual([st.band, st.from], ['near', 'mid']); assert.ok(Math.abs(st.k - (1 - (k + dt / LOD_FADE.fadeS))) < 1e-9, `the share reversed (after this frame's step): ${k.toFixed(3)} → ${st.k.toFixed(3)}`);
   // every pixel is drawn by exactly one level at every share
   for (const kk of [0, 0.01, 0.25, 0.5, 0.75, 0.99]) {
-    const f = { lod: 'near', from: 'mid', k: kk };
-    for (let g = 0; g < 1; g += 1 / 256) assert.equal(Number(!cutAt(g, lodCode(f, 'near'))) + Number(!cutAt(g, lodCode(f, 'mid'))), 1, `k ${kk}, g ${g}`);
+    const f = { band: 'near', from: 'mid', k: kk };
+    for (let g = 0; g < 1; g += 1 / 256) assert.equal(Number(!cutAt(g, lodDither(f, 'near'))) + Number(!cutAt(g, lodDither(f, 'mid'))), 1, `k ${kk}, g ${g}`);
   }
+  // a new step while she fades waits for the fade to end: the leaving level is never dropped part way
+  const k0 = st.k;
+  lodFade(st, LOD_M.mid * 1.2, { dt });
+  assert.deepEqual([st.band, st.from], ['near', 'mid'], 'far asked mid-fade: the near-mid fade goes on');
+  assert.ok(Math.abs(st.k - k0 - dt / LOD_FADE.fadeS) < 1e-9, 'its share keeps growing');
+  while (st.from === 'mid') lodFade(st, LOD_M.mid * 1.2, { dt });
+  assert.deepEqual([st.band, st.from, st.k], ['far', 'near', 0], 'once near is whole, the step to far starts its own fade');
   // a cut bands afresh
   lodFade(st, LOD_M.mid * 1.2, { dt, cut: true });
-  assert.deepEqual(st, { lod: 'far', from: null, k: 1 });
+  assert.deepEqual(st, { band: 'far', from: null, k: 1 });
 });
 
 test('the drawing: her step to the near level as she closes is two draws for half a second (the near level, then the mid on its own record, complementary codes), then the near one alone; a camera cut is one draw at once', async () => {

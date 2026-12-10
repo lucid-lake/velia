@@ -1,7 +1,7 @@
 // The paddle-wheeler's drawing (v2/sim/paddleWheeler.js, v2/render/paddleWheelerMesh.js): one pipeline, 'paddle-solid' (lit, opaque,
-// declared in the boat effects' group; the kayaks' lighting: render/kayaks.js COMMON), one draw a frame: the LOD for her distance
-// (near, mid, far; a lite tier never takes near), one instance record. A step between levels cross-fades (paddleWheelerMesh.js
-// lodFade): for half a second both levels are drawn, each on its own record, a screen-door dither handing the pixels over. Her
+// declared in the boat effects' group; the kayaks' lighting: render/kayaks.js COMMON). Steady, one draw a frame: the LOD for her
+// distance (near, mid, far; a lite tier never takes near), one instance record. A step between levels cross-fades (paddleWheelerMesh.js
+// lodFade): for half a second two draws, both levels, each on its own record, a screen-door dither handing the pixels over. Her
 // wheel turns in the vertex shader (the slots >= SLOT.wheel about the axle by her wheel angle); nothing under her own waterline is
 // drawn (the water covers it, as for every boat). The window bands are cut into panes by the shader: by day dark glass with the
 // sky in it, at night most panes lit warm from inside (a seeded pattern: some cabins dark); the mid LOD's railings are bands the
@@ -11,7 +11,8 @@
 //   PR.draw(pass, c)                              before the water (the boats' order)
 //   PR.drawContact(pass, c)                       after the water: her contact with it (render/boatContact.js; the full tier)
 import { COMMON } from './kayaks.js';
-import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, lodFade, lodFadeState, lodCode, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
+import { lodDither, LOD_CUT_WGSL } from './lodCut.js';
+import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, lodFade, lodFadeState, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
 import { buildPaddleTwo, lodForTwo, SHAPE_TWO, WINDOW_BANDS_TWO, RAIL_DECKS_TWO } from './paddleTwoMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { PADDLE, PADDLE_TWO } from '../sim/paddleWheeler.js';
@@ -19,7 +20,7 @@ import { navLevel } from '../sim/night.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
 import { createBoatContact } from './boatContact.js';
 
-const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: lodCode, 0 0 0)
+const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: render/lodCut.js lodDither, 0 0 0)
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), BOOT = lin(0x7a1712), WHEEL = lin(0x9a1d16);
@@ -179,15 +180,9 @@ fn lit(v: PV) -> vec3f {
   }
   return shadeP(v.world, n, alb, rough, metal, spK) * ao + emit;
 }
-// the level's cross-fade (lodCode): 0 drawn whole, k the leaving level's pixels whose noise is under k gone, 2 + k the arriving
-// level's pixels whose noise is k or over gone; the same noise, so the two levels cover every pixel once
-fn lodCut(px: vec2f, c: f32) -> bool {
-  if (c <= 0.0) { return false; }
-  let g = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715))));   // interleaved gradient noise (Jimenez 2014)
-  return select((g < c), (g >= c - 2.0), (c >= 2.0));
-}
-@fragment fn fs(v: PV) -> @location(0) vec4f {
-  if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
+// the level's cross-fade (render/lodCut.js): v.cut is the level's screen-door code
+${LOD_CUT_WGSL}@fragment fn fs(v: PV) -> @location(0) vec4f {
+  if (lodCut(v.pos.xy, v.cut)) { discard; }
   return finish(lit(v), v.pos.xy, v.world);
 }`;
 
@@ -215,10 +210,10 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   const lodIdx = (l) => (l === 'near' ? 0 : l === 'mid' ? 1 : 2);
   function update(S, { eye, heightAt, sunElevDeg = 90, dt = 0 } = {}) {
     shown = false;
-    if (!S) { stats.lod = null; stats.from = null; LV.lod = null; contact?.commit(0); return; }
+    if (!S) { stats.lod = null; stats.from = null; LV.band = null; contact?.commit(0); return; }
     const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
     stats.distM = Math.round(d);
-    if (d > drawM) { stats.lod = null; stats.from = null; LV.lod = null; contact?.commit(0); return; }
+    if (d > drawM) { stats.lod = null; stats.from = null; LV.band = null; contact?.commit(0); return; }
     // a camera cut or her own jump (a respawn, the first birth's shift) takes the level at once
     const cut = Math.hypot(eye[0] - last.eye[0], eye[2] - last.eye[1]) > LOD_FADE.cutM || Math.hypot(b.x - last.at[0], b.z - last.at[1]) > LOD_FADE.cutM;
     last.eye[0] = eye[0]; last.eye[1] = eye[2]; last.at[0] = b.x; last.at[1] = b.z;
@@ -229,17 +224,17 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
     poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 - (b.heel ?? 0) }, rows);   // a hit's roll (the sim's heel, + starboard down; poseRows' roll + lifts starboard)
     inst.set(rows, 0);
-    inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lodIdx(LV.lod); inst[15] = b.home ? 1 : 0; inst[16] = lodCode(LV, LV.lod);
-    if (LV.from) { inst.copyWithin(REC * 4, 0, REC * 4); inst[REC * 4 + 14] = lodIdx(LV.from); inst[REC * 4 + 16] = lodCode(LV, LV.from); }
+    inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lodIdx(LV.band); inst[15] = b.home ? 1 : 0; inst[16] = lodDither(LV, LV.band);
+    if (LV.from) { inst.copyWithin(REC * 4, 0, REC * 4); inst[REC * 4 + 14] = lodIdx(LV.from); inst[REC * 4 + 16] = lodDither(LV, LV.from); }
     device.queue.writeBuffer(ibuf, 0, inst, 0, LV.from ? REC * 8 : REC * 4);
     if (contact) { const zc = (V.P.bowZ + V.P.transomZ) / 2; contact.set(0, { x: b.x - fx * zc, y: (yb + ys + yS + yP) / 4, z: b.z - fz * zc, heading: b.heading, halfL: (V.P.transomZ - V.P.bowZ) / 2, halfB: V.P.hullBeam / 2, v: b.v }); contact.commit(1); }
-    shown = true; stats.lod = LV.lod; stats.from = LV.from; stats.fade = +LV.k.toFixed(3); stats.night = +inst[12].toFixed(2); stats.y = +((yb + ys + yS + yP) / 4).toFixed(3);
+    shown = true; stats.lod = LV.band; stats.from = LV.from; stats.fade = +LV.k.toFixed(3); stats.night = +inst[12].toFixed(2); stats.y = +((yb + ys + yS + yP) / 4).toFixed(3);
   }
   function draw(pass, c) {
     if (!shown) { stats.calls = 0; stats.triangles = 0; return; }
     pass.setPipeline(reg.get('paddle-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     stats.calls = 0; stats.triangles = 0;
-    drawLevel(pass, c, LV.lod, 0);
+    drawLevel(pass, c, LV.band, 0);
     if (LV.from) drawLevel(pass, c, LV.from, 1);   // the level she leaves, on its own record
   }
   function drawLevel(pass, c, l, ii) {

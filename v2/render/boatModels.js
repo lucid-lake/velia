@@ -370,7 +370,7 @@ ${SHADE_FN}
 @fragment fn fs(v: GV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let dpx = dpdx(v.lp); let dpy = dpdy(v.lp); let duvx = dpdx(v.uv); let duvy = dpdy(v.uv);
   let wdx = dpdx(v.world); let wdy = dpdy(v.world);
-  ${mode === 'opaque' ? `if ((M.p.z < 1.0 && ign(v.pos.xy) >= M.p.z) || lodCut(v.pos.xy)) { discard; }   // the swap's dissolve in; a near rival's crossfade with her middle boat (render/boat.js)` : ''}
+  ${mode === 'opaque' ? `if ((M.p.z < 1.0 && ign(v.pos.xy) >= M.p.z) || rivalCut(v.pos.xy)) { discard; }   // the swap's dissolve in; a near rival's crossfade with her middle boat (render/boat.js rivalCut)` : ''}
   let mt = MATS[v.mat];
   var s = surfaceOf(v, mt, ff, dpx, dpy, duvx, duvy);
   var nW = toWorld(s.n);

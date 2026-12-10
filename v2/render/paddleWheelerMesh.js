@@ -209,28 +209,21 @@ export function buildPaddleMeshes() {
 }
 
 // a step between levels is never a cut: both levels are drawn for fadeS s while a screen-door dither moves the pixels from the one
-// she leaves to the one she takes (the sailboats' crossfade, regatta/lod.js); the first frame, a camera cut or her own jump (either
+// she leaves to the one she takes (render/lodCut.js, the sailboats' crossfade); the first frame, a camera cut or her own jump (either
 // over cutM in a frame) takes the level at once, the cut hides it
 export const LOD_FADE = Object.freeze({ fadeS: 0.5, cutM: 40 });
-export const lodFadeState = () => ({ lod: null, from: null, k: 1 });
-// her level this frame (st: { lod, from, k }, filled in place): lod the level she takes, from the level she leaves while she fades
-// (null when steady), k the new level's share (0 to 1). pick: the variant's lodFor; cut: band afresh with no fade. A fade asked to go
-// back reverses where it is.
+export const lodFadeState = () => ({ band: null, from: null, k: 1 });
+// her level this frame (st: { band, from, k }, filled in place; render/lodCut.js lodDither reads it): band the level she takes, from
+// the level she leaves while she fades (null when steady), k the new level's share (0 to 1). pick: the variant's lodFor; cut: band
+// afresh with no fade. While she fades no new step starts (the sailboats' rule, regatta/lod.js fleetLod), so a level is never dropped
+// part way; a fade asked to go back reverses where it is.
 export function lodFade(st, d, { dt = 0, pick = lodFor, lite = false, cut = false } = {}) {
-  if (cut || st.lod == null) { st.lod = pick(d, null, { lite }); st.from = null; st.k = 1; return st; }
+  if (cut || st.band == null) { st.band = pick(d, null, { lite }); st.from = null; st.k = 1; return st; }
   if (st.from) { st.k += Math.max(0, dt) / LOD_FADE.fadeS; if (st.k >= 1) { st.k = 1; st.from = null; } }
-  const w = pick(d, st.lod, { lite });
-  if (w === st.lod) return st;
-  if (st.from === w) { st.from = st.lod; st.k = 1 - st.k; } else { st.from = st.lod; st.k = 0; }
-  st.lod = w;
+  const w = pick(d, st.band, { lite });
+  if (st.from) { if (w === st.from) { st.from = st.band; st.band = w; st.k = 1 - st.k; } return st; }
+  if (w !== st.band) { st.from = st.band; st.band = w; st.k = 0; }
   return st;
-}
-// the screen-door code for one level of hers this frame (the shader's lodCut): 0 drawn whole, k (0-1) the leaving level (the pixels
-// whose noise is under k gone), 2 + k the arriving one (the pixels whose noise is k or over gone); -1 not drawn
-export function lodCode(st, lod) {
-  if (!st.from) return st.lod === lod ? 0 : -1;
-  if (lod === st.lod) return 2 + st.k;
-  return lod === st.from ? st.k : -1;
 }
 
 // the LOD for a distance (m), with hysteresis about the last one; lite (a phone, a weak GPU): never the near LOD
