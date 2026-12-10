@@ -1,8 +1,8 @@
 // Regatta's plates on v2's page (§ 10.2; mockups 1–6): the coach's one line under the top bar (with the race
 // officer's call under it), the watch (the clock, the line's metres and seconds, the time to burn or the next mark, the wind),
 // the fleet, the tags over the ends, the ghost, the rival and the mark, an edge tag for a mark off the screen. Brand theme:
-// navy plates, cream ink, amber only for a lit/next state. Phones: the watch top-left and small, the fleet folded
-// to one line top-right, the coach line one line (§ 10.2). Text is written only when it changes.
+// navy plates, cream ink, amber only for a lit/next state. A small frame (a narrow upright window, a short screen or the flat
+// controls): the watch top-left and small, the fleet folded to one line top-right, the coach line one line (§ 10.2). Text is written only when it changes.
 // R3: the card shows ONE line (the coach's step, the officer's hail or a note: v2/regatta/coach.js arbitrates), the level picker (on
 // the first race, and from the watch's level chip), the results card at the finish (place, time, the gap to the winner, the medal,
 // one tip, Race again and Home). Leave race (owner, 2026-11-20): the watch's Leave beside Restart (asks "Leave race?" while the race is in
@@ -144,7 +144,7 @@ html.v2-regatta .lk-nav{display:none!important}
 /* a mark's number plate on its buoy (owner 2026-11-16): a small cream plate, navy figure, no leader */
 #rg .plt{position:absolute;left:0;top:0;transform:translate(-50%,-100%);will-change:transform;min-width:18px;height:18px;padding:0 4px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;line-height:1;color:rgb(var(--lk-brand-navy));background:rgb(var(--lk-cream) / .92);box-shadow:0 1px 3px rgb(0 0 0 / .45)}
 #rg .plt[hidden]{display:none}
-/* the course card (owner 2026-11-16): bottom-left, the hub's board art with the marks numbered; a desktop piece (a phone has none) */
+/* the course card: bottom-left, the hub's board art with the marks numbered; hidden on a narrow upright or a short screen */
 #rg .ccard{position:absolute;left:var(--rm);bottom:calc(var(--lk-foot,72px) + 64px);width:200px;padding:6px 10px 8px;pointer-events:auto;z-index:2;background:linear-gradient(180deg,rgb(var(--lk-brand-navy) / .78),rgb(var(--lk-brand-navy) / .62));backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #rg .ccard[hidden]{display:none}
 #rg .ccard .h{display:flex;align-items:center;justify-content:space-between;font-size:var(--rs);letter-spacing:.12em;text-transform:uppercase;opacity:.9}
@@ -156,7 +156,7 @@ html.v2-regatta .lk-nav{display:none!important}
 #rg.rs .ccard,#rg.rs .plt{display:none!important}
 /* the course preview (flyover.js): the shots kept clean, only the card's line (the caption), the watch and the marks' plates */
 #rg.pv .tag,#rg.pv .edge,#rg.pv .pick,#rg.pv .fleet,#rg.pv .ccard{visibility:hidden}
-/* a phone upright: the clock and the tower under the dials, the tower top 3 and her own row, 3-letter codes; the lower third over
+/* a narrow upright window (600 px wide or less, taller than wide): the clock and the tower under the dials, the tower top 3 and her own row, 3-letter codes; the lower third over
    the controls */
 :where(:root[data-screen~=portrait][data-screen~=slim]) #rg{--rh:22px;--rm:10px;--rf:12px;--rs:11px;--rtop:calc(var(--lk-cap-top,58px) + 118px)}
   :where(:root[data-screen~=portrait][data-screen~=slim]) #rg .watch{max-width:calc(100vw - 2 * var(--rm) - 128px);column-gap:8px}
@@ -174,7 +174,7 @@ html.v2-regatta .lk-nav{display:none!important}
   :where(:root[data-screen~=portrait][data-screen~=slim]) #rg .coach{bottom:186px;padding:3px 10px;gap:6px;flex-wrap:wrap}:where(:root[data-screen~=portrait][data-screen~=slim]) #rg .coach .t{font-size:13px}
   :where(:root[data-screen~=portrait][data-screen~=slim]) #rg .pick{left:var(--rm);right:var(--rm);max-width:none;top:calc(var(--rtop) + var(--rh) * 2 + 8px)}
   :where(:root[data-screen~=portrait][data-screen~=slim]) #rg .res{top:calc(var(--lk-cap-top,58px) + 110px);transform:translateX(-50%);padding:12px 14px}:where(:root[data-screen~=portrait][data-screen~=slim]) #rg .res .bt kbd{display:none}:where(:root[data-screen~=portrait][data-screen~=slim]) #rg .res .md{width:40px;height:40px;font-size:18px}:where(:root[data-screen~=portrait][data-screen~=slim]) #rg .res .pn{font-size:22px}
-/* a phone sideways: the clock and the tower in the top corners, the strip under the top bar (the controls own the bottom) */
+/* a short screen (500 px tall or less, landscape): the clock and the tower in the top corners, the strip under the top bar (the controls own the bottom) */
 :where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg{--rh:22px;--rm:10px;--rf:12px;--rs:11px;--rtop:calc(var(--lk-cap-top,50px) + 6px)}
   :where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .watch{max-width:27vw}:where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .watch .clk{font-size:17px;min-width:48px}
   :where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .fleet{width:150px}:where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .fleet .r{height:20px}:where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .fleet .r span:first-child{width:20px;height:20px}:where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .fleet .r .sn{display:none}:where(:root[data-screen~=tight]:not([data-screen~=portrait])) #rg .fleet .h{display:none}
@@ -332,7 +332,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     watchEl.classList.toggle('warn', !!o.ocs);   // R4 HUD: the warning is an accent on the clock pill, not a new box
   }
   // R4: the ladder: place, colour chip, name, sail number, the gap to the leader; the player's row amber. Rows are built
-  // when the order changes; the gaps' text when it changes. Phone upright: folded to "2nd of 6 · +38 m" (a tap opens it)
+  // when the order changes; the gaps' text when it changes. A narrow upright window or the flat controls: folded to "2nd of 6 · +38 m" (a tap opens it)
   let fleetKey = '', rowEls = [], meGap = '';
   // the board's foot, for the keys panel that hangs below it (ui/keyHelp.js reads --lk-fleet-bottom): written when the board changes size, folds, hides
   // or the window resizes; 0 while it is hidden
@@ -343,7 +343,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   fleetEl.addEventListener('click', (e) => { e.stopPropagation(); fleetEl.classList.toggle('open'); });
   function fleet(list, clock, head = null) {
     const k = list.map((r) => r.id).join(',') + (clock < 0 ? 'p' : 'r');
-    const pf = profile.get(), portrait = (pf.h > pf.w && pf.tokens.includes('slim')) || doc.documentElement.classList.contains('lk-flat'), me = list.findIndex((r) => r.id === 'me');   // a phone's flat controls fold it too
+    const pf = profile.get(), portrait = (pf.h > pf.w && pf.tokens.includes('slim')) || doc.documentElement.classList.contains('lk-flat'), me = list.findIndex((r) => r.id === 'me');   // the flat controls (a tablet's small frame) fold it too
     if (k !== fleetKey) {
       fleetKey = k; fleetEl.dataset.ids = list.map((r) => r.id).join(',');   // the order painted (the page test reads it)
       rows.innerHTML = list.map((r, i) => `<div class="r${r.id === 'me' ? ' me' : ''}${i === 0 ? ' first' : ''}"><span>${i + 1}</span><span class="cd">${r.hull ? `<i class="ch" style="background:${r.hull}"></i>` : ''}${String(r.name).slice(0, 3).toUpperCase()}</span><span class="nm">${r.hull ? `<i class="ch" style="background:${r.hull}"></i>` : ''}${r.name}</span>${r.sail != null ? `<span class="sn">${r.sail}</span>` : ''}<span class="gp"></span></div>`).join('');
@@ -375,10 +375,10 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     const plates = [];
     // the top bar's band (the game bar sits above --lk-cap-top): a tag never goes under it
     const cap = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--lk-cap-top')) || 58;
-    // an upright phone: the band above the clock row holds the two dials too (a tag pushed up went over them)
+    // a narrow upright window: the band above the clock row holds the two dials too (a tag pushed up went over them)
     const pu = profile.get(), band = pu.h > pu.w && pu.tokens.includes('slim') ? Math.max(cap, watchEl.getBoundingClientRect().top - 4) : cap;
     plates.push({ l: -1e4, r: 1e5, t: -1e4, b: band });
-    // Sail's own pieces the race keeps (the keys panel, the chart and wind dials; a phone's flat controls, ui/flat.js): a tag keeps off them too
+    // Sail's own pieces the race keeps (the keys panel, the chart and wind dials; the flat controls, ui/flat.js): a tag keeps off them too
     for (const e of doc.querySelectorAll('.lk-help:not([hidden]), .lk-chart .pane, .lk-inst, div.lk-flat:not([hidden]) .fl-plate:not([hidden])')) { const r = e.getBoundingClientRect(); if (r.width && r.height && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.05) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
     for (const p of [fleetEl, watchEl, coach, pick, ccard]) { if (p.classList.contains('off') || p.hidden || root.classList.contains('rs')) continue; const r = p.getBoundingClientRect(); if (r.width) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
     pendTags.sort((a, b) => b.prio - a.prio);
@@ -390,7 +390,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
         const p = plates.find((q) => hit(bx, q)), o = boxes.find((q) => hit(bx, q));
         if (!p && !o) { ok = true; boxes.push(bx); break; }
         if (p && k === 1) { const nx = p.r + t.w / 2 + 2; if (nx + t.w / 2 < innerWidth) { x = nx; continue; } }
-        if (p && k === 2 && p !== plates[0]) { x = t.x; y = p.b + t.h + 2; continue; }   // under the plate (an upright phone's watch and ladder)
+        if (p && k === 2 && p !== plates[0]) { x = t.x; y = p.b + t.h + 2; continue; }   // under the plate (a narrow upright window's watch and ladder)
         if (!o && p === plates[0]) { y = p.b + t.h + 2; continue; }   // under the top bar: drop below it
         y = (o ?? p).t - 2;
       }
@@ -423,7 +423,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   // the course card (desktop): the board art, × folds it, a tap on the watch's first line opens it again; Show course (the fly-over)
   const ccard = $('.ccard'), cart = $('.ccard .art'), cfly = $('.ccard .fly');
   let cardSvg = '', cardOn = false;
-  // the race's compact screen (was 'phone'): a layout 600 px wide or less (slim), 500 px tall or less, or the flat controls up
+  // the race's compact screen: a layout 600 px wide or less (slim), 500 px tall or less, or the flat controls up
   const compactNow = () => { const pf = profile.get(); return pf.tokens.includes('slim') || pf.h <= LIMITS.phoneShort || doc.documentElement.classList.contains('lk-flat'); };
   function card(svg, { open = null, show = null } = {}) {
     if (svg != null && svg !== cardSvg) { cardSvg = svg; cart.innerHTML = svg; }

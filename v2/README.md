@@ -215,8 +215,6 @@ The frame budget is 30 fps, picture quality first (`engine/governor.js` `frameBu
 | `v2/notes/living.md` | kayaks |
 | `v2/notes/phone.md` | the phone passes (the quality ladder, the 30 fps limiter) |
 
-The phone Regatta is measured at 31.5 ms (estimate) against the 27.3 ms line where the governor cuts work (`v2/notes/phone.md`).
-
 ## Subsystem notes
 
 | File | What |

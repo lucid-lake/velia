@@ -25,7 +25,7 @@ export const FLY = Object.freeze({
   maxMs: 2,           // the caps the tests hold the camera to: speed, turn rate (none of the shots turns)
   maxDegS: 3,
   overPitchDeg: 52,   // the overview looks down this steeply, up the course (the start at the bottom of the frame)
-  overFit: 1.45,      // its distance: the course's radius fits the lens with this margin (a phone's bars and cockpit)
+  overFit: 1.45,      // its distance: the course's radius fits the lens with this margin (the top bar and the cockpit or the flat controls)
   overLift: 0.1,      // the course's middle set this share of the distance nearer than the aim: high in the frame, clear of the cockpit
   overMaxM: 1800,     // never farther than this from the course's middle (a place race's long legs)
   shotBack: 50,       // a mark's shot: the eye this far behind the mark (against the leg out) and this high, the mark in the
