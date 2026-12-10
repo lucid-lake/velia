@@ -15,11 +15,16 @@
 //   const TB = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender })
 //   TB.update(T, { eye, heightAt, sunElevDeg, depthAt, focalPx, clips, lite })   once a frame (T: the sim)
 //   TB.drawSolid(pass, c)   before the water;   TB.drawClear(pass, c)   after the sky
+// Seen from under the water (play as Tessie; under: src/core/features.js tessieUnder) the pontoon takes its twin 'tour-solid-under' (the
+// deferred 'under' group): only what is under her waterline (the logs, the viewing well, the outboards' legs), lit by the light left at
+// its depth in the deck's shade, and the viewing well's glass bottom showing the cabin's light through it
 import { COMMON, IREC, SLOTS } from './kayaks.js';
 import { buildTourMeshes, VF, SLOT, PONTOON, CLEAR_KAYAK, LOD_M, GLYPH_SEGS, STROKE, VALANCE } from './tourBoatMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { TOUR } from '../sim/tourBoat.js';
 import { navLevel } from '../sim/night.js';
+import { UNDER_WGSL } from './underMedium.js';
+import { underPipe } from './underState.js';
 
 const MAX_FIGURES = 4;                 // the paddlers drawn at full detail (the fleet's MAX_FULL)
 const MAX_INST = 1 + 5 + 160;          // the pontoon, the kayaks, the spots
@@ -285,8 +290,74 @@ fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f {
   return finishClear(rgb, a, v.pos.xy, v.world);
 }`;
 
+// the twin's module: the solid's own text with two lines swapped (what is under her waterline, lit by the light left at its depth: umLit)
+// and its entry, the straight path to the eye (umFog) in place of the air's perspective
+export const TOUR_UNDER_SWAPS = Object.freeze([
+  ['  if (lp.y < wl - 0.03) { discard; }', '  if (lp.y > wl + 0.03) { discard; }'],
+  ['  return shadeK(v.world, n, alb, rough, metal, sunK, skyK, spK) + emit;', '  return umLit(alb, n, max(-v.world.y, 0.0), deckSun(I, lp)) + emit;'],
+]);
+const DECK_UNDER = PONTOON.deckY - 0.08;   // the deck slab's underside (her frame)
+// the shares of the open day's light (sun and sky on a level face) the roof's lining and the viewing well's walls take inside her cabin
+export const WELL_LIGHT = Object.freeze({ lining: 0.15, wall: 0.08 });
+const TOUR_UNDER_WGSL = `
+${UNDER_WGSL}
+// the share of the sun a point under her waterline takes: the refracted sun's ray up from it, none where it meets her deck
+fn deckSun(I: u32, lp: vec3f) -> f32 {
+  let sl = toLocal(I, umSunU());
+  if (sl.y < 0.02) { return 0.0; }
+  let h = lp + sl * ((${DECK_UNDER.toFixed(3)} - lp.y) / sl.y);
+  return select(1.0, 0.0, abs(h.x) < ${(PONTOON.beam / 2).toFixed(3)} && h.z > ${PONTOON.deckZ[0].toFixed(3)} && h.z < ${PONTOON.deckZ[1].toFixed(3)});
+}
+// the viewing well's glass bottom from under the water, as the water's own window (render/water.js fsUnder): water to the well's air
+// (Snell, n 1.333). Past the critical angle a mirror of the water's own light below; inside it the glass's Fresnel share of that, the
+// rest the well seen through it (gaining n² entering the water): its white walls in their shade, or up through the deck's glass panel
+// the cabin's roof lining (the daylight under the roof; its warm strip at night) or the sky beside the roof; at night the well's
+// underwater lights glow in it
+fn paneUnder(v: TV) -> vec3f {
+  let I = v.inst * ${REC}u; let night = TI[I + 3u].y;
+  let r0 = TI[I]; let r1 = TI[I + 1u]; let r2 = TI[I + 2u];
+  let up = normalize(vec3f(r0.y, r1.y, r2.y));   // her local up in the world
+  let dW = normalize(v.world - F.cam.xyz);
+  let Rd = reflect(dW, -up);
+  let back = umLinf(normalize(vec3f(Rd.x, min(Rd.y, -0.05), Rd.z)), max(-v.world.y, 0.0)) * 0.9;
+  let d = toLocal(I, dW);
+  let s2 = (1.0 - d.y * d.y) * NW * NW;
+  if (d.y <= 0.0 || s2 >= 1.0) { return back; }
+  let cosT = sqrt(1.0 - s2);
+  let fr = 0.0204 + 0.9796 * pow(1.0 - cosT, 5.0);
+  let T = vec3f(d.x * NW, cosT, d.z * NW);
+  let p = v.lp;
+  let h = p + T * ((${DECK_UNDER.toFixed(3)} - p.y) / T.y);
+  // the open day's light on a level face (the sun and the sky): the cabin under the roof takes a share of it, thrown up from the sunlit
+  // water and deck round the roof's shade
+  let eOpen = sunPerp() * max(normalize(F.sun.xyz).y, 0.0) + ambientAt(up);
+  var through: vec3f;
+  if (abs(h.x) > ${PONTOON.glass.halfW.toFixed(4)} || h.z < ${PONTOON.glass.z[0].toFixed(4)} || h.z > ${PONTOON.glass.z[1].toFixed(4)}) {
+    through = vec3f(0.78, 0.775, 0.75) / PI * eOpen * ${WELL_LIGHT.wall.toFixed(3)};   // the well's walls
+  } else {
+    let r = p + T * ((${PONTOON.roofY.toFixed(3)} - p.y) / T.y);
+    if (abs(r.x) < ${PONTOON.roofHalfW.toFixed(3)} && r.z > ${PONTOON.roofZ[0].toFixed(3)} && r.z < ${PONTOON.roofZ[1].toFixed(3)}) {
+      let lining = vec3f(0.7, 0.69, 0.66);
+      through = lining / PI * eOpen * ${WELL_LIGHT.lining.toFixed(3)} + lining * vec3f(1.0, 0.8, 0.58) * ${LED.cabin.toFixed(3)} * night;
+    } else {
+      through = skyRadianceShown(normalize(vec3f(dot(r0.xyz, T), dot(r1.xyz, T), dot(r2.xyz, T))));
+    }
+    through *= 0.92;   // the deck panel's glass
+  }
+  through += vec3f(0.35, 0.75, 1.0) * ${LED.under.toFixed(3)} * night;
+  return (1.0 - fr) * NW * NW * through + fr * back;
+}
+@fragment fn fsSolidUnder(v: TV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  if (v.slot == ${SLOT.well}u) { return vec4f(umFog(paneUnder(v), v.world), 1.0); }
+  return vec4f(umFog(solidLit(v, ff), v.world), 1.0);
+}`;
+export const tourUnderWgsl = (fs) => {
+  let t = TOUR_WGSL(fs);
+  for (const [a, b] of TOUR_UNDER_SWAPS) { if (!t.includes(a)) throw new Error(`tour under twin: no "${a.slice(0, 40)}"`); t = t.replace(a, b); }
+  return t + TOUR_UNDER_WGSL;
+};
 
-export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, mirrors = false, mirrorKayaks = false }) {
+export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, mirrors = false, mirrorKayaks = false, under = false }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const mesh = buildTourMeshes();
   const vb = device.createBuffer({ label: 'tour-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -305,6 +376,13 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   if (mirrors) reg.add('tour-mirror', { layout, vertex: { module: mod, entryPoint: 'vsMirror', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsMirror', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample: { count: msaa } });
+  if (under) {   // the pontoon's under-water twin (its own module; the deferred 'under' group)
+    const prevU = reg.group?.('under');
+    const mU = reg.shader('tour-solid-under', tourUnderWgsl(frameStruct));
+    reg.add('tour-solid-under', { layout, vertex: { module: mU, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mU, entryPoint: 'fsSolidUnder', targets: [hdrTarget] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+    if (prevU != null) reg.group(prevU);
+  }
   reg.add('tour-clear', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsClear', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
 
@@ -424,8 +502,10 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   function drawSolid(pass, c, { figures = true } = {}) {
     if (!shown) return;
     let calls = 0, tris = 0;
-    pass.setPipeline(reg.get('tour-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
+    const pontoonPipe = underPipe(reg, 'tour-solid');   // under the water: the pontoon's twin; her kayaks' frames keep the solid
+    pass.setPipeline(reg.get(pontoonPipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     const run = hiLod ? R.hi : R.lo; pass.draw(run.count, 1, run.first, 0); calls++; tris += run.count / 3;
+    if (nKayak && pontoonPipe !== 'tour-solid') pass.setPipeline(reg.get('tour-solid'));
     if (nEmpty) { pass.draw(R.framePaddle.count, nEmpty, R.framePaddle.first, 1); calls++; tris += R.framePaddle.count / 3 * nEmpty; }
     if (nKayak - nEmpty) { pass.draw(R.frame.count, nKayak - nEmpty, R.frame.first, 1 + nEmpty); calls++; tris += R.frame.count / 3 * (nKayak - nEmpty); }
     const share = kayakRender?.share;
