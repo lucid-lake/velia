@@ -55,6 +55,10 @@ test('hunt 4: three kinds of boat wrecked; splashed kinds do not count; its row 
   assert.equal(scoreInto(s, { kind: 'glass' }).hunts.length, 0);
   const r = scoreInto(s, { kind: 'still' });
   assert.deepEqual(r.hunts, ['roam']); assert.equal(r.xp, 2 * BOUNTY.first + BOUNTY.hunt, 'the first boat at anchor (× 3) and the hunt');
+  // a save from before the hunts with four kinds wrecked and the hunt not yet judged: the row stops at 3 of 3
+  const old = normalise({ _v: BOUNTY.v, xp: 90, byType: Object.fromEntries(['sail', 'glass', 'runabout', 'still'].map((k) => [k, { wrecked: 1, splashed: 0 }])) });
+  assert.deepEqual(old.hunts, []); assert.equal(hunt('roam').count(old), 4);
+  assert.equal(huntRow(old, hunt('roam')).g, '3 of 3 · +15 XP', 'never "4 of 3"');
 });
 
 test('each hunt completes once: the same hit again pays no hunt; two at once pay both', () => {

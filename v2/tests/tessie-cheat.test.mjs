@@ -60,6 +60,21 @@ test('cheat on with no save on the device: a blank copy in memory; nothing is cr
   assert.deepEqual(S.writes, []);
 });
 
+test('cheat on with no store (storage null): a hunt done under the cheat never reaches the real save, and stays to be earned', () => {
+  const real = createTessieBounty({ storage: null });
+  let on = true;
+  const B = cheatBounty(real, { on: () => on, storage: null });
+  const r1 = B.score({ kind: 'sail', depthM: 2, hidden: true }, { day: '2026-11-26' });
+  const r2 = B.score({ kind: 'runabout', depthM: 2, marked: 'sonar' }, { day: '2026-11-26' });
+  assert.deepEqual([...r1.hunts, ...r2.hunts], ['unseen', 'pinged'], 'the cheat\'s copy completes them');
+  assert.deepEqual(B.state().hunts, ['unseen', 'pinged']);
+  on = false;
+  const s = real.state();
+  assert.deepEqual(s.hunts, [], 'the real save has no hunt done'); assert.equal(s.xp, 0); assert.deepEqual(s.seen, []); assert.deepEqual(s.sets, []);
+  const r3 = real.score({ kind: 'sail', depthM: 2, hidden: true }, { day: '2026-11-26' });
+  assert.deepEqual(r3.hunts, ['unseen'], 'earned for real once the cheat is off, with its XP');
+});
+
 test('no cooldowns: free(true) makes a skill ready once its active phase ends; the Sonar re-pings while its marks last; free(false) restores the cooldown', () => {
   const S = createSkills(SKILLS);
   S.free(true);

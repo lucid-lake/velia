@@ -126,7 +126,7 @@ table.lb-log td.rm,table.lb-log td:nth-child(2){white-space:normal;line-height:1
 .lb-et .m{color:var(--lb-stamp)}
 .lb-en.unseen .n{color:var(--lb-soft)}
 .lb-r{display:flex;align-items:baseline;gap:calc(10px*var(--s));min-height:calc(26px*var(--s));padding:calc(5px*var(--s)) 0 calc(4px*var(--s));border-bottom:1px solid var(--lb-rule);line-height:1.25}
-.lb-r .t{flex:0 0 46%;font-weight:500;min-width:0}
+.lb-r .t{flex:0 0 46%;font-weight:500;min-width:0;text-wrap:pretty}   /* no word alone on a wrapped name's last line */
 .lb-r .g{flex:1;min-width:0;color:var(--lb-soft)}
 .lb-r .g.lb-hand{color:var(--lb-soft)}
 .lb-r.no .t{color:var(--lb-soft);font-weight:400}
