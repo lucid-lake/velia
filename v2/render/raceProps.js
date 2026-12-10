@@ -1,11 +1,16 @@
-// Regatta's props on the water (BACKLOG-v2 #12): the committee boat, the pin, the marks (W an orange inflatable cylinder, I a yellow inflatable pyramid, smooth; 2026-11-18;
+// Regatta's props on the water (BACKLOG-v2 #12): the committee boat (the lake's 8.8 m cruiser on the power craft's renderer, render/smallCraft.js,
+// anchored, her signal mast and flags here), the pin, the marks (W an orange inflatable cylinder, I a yellow inflatable pyramid, smooth; 2026-11-18;
 // was a faceted sphere and a cylinder) and the sailboats' middle and far bands (regatta/lod.js: the race's rivals, the lake's boats; the
 // middle boat render/boat/midSloop.js since 2026-11-28, its sails from per-boat blocks). ONE pipeline ('race-props': lit, solid,
 // instanced), declared at load. The meshes are made once at load (triangle lists in one vertex buffer); a frame writes the instances
 // (≤ MAX_PROPS × 64 B, one writeBuffer from a Float32Array made at load), a middle boat's sail block only when her trim moved, and draws
 // each mesh's run (≤ 7 draws). Opaque, before the water (the water's blend covers a hull's part below the waterline, as the player's
-// boat). Outside a race and with no lake boats nothing is recorded (stats.draws: the guard test).
-//   const RP = createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa, depthFormat });
+// boat). Outside a race and with no lake boats nothing is recorded (stats.draws: the guard test). The committee boat is the moored
+// fleet's and the charter's cruiser kit (render/runaboutMesh.js) drawn by its own instance of the power craft's renderer ('race-craft':
+// its four levels, its water contact on a desktop), posed on the drawn water as the lake's power craft; her signal rig is this mesh's.
+//   const RP = createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, water, tier });
+//     (water: the drawn surface, water.heightAt(x, z) her ride; tier: src/core/features.js powerBoats, the craft's levels and contact)
+//   RP.fillCraft(eye, focal)   once a frame after the puts: the committee boats' levels and records;   RP.drawContact(pass, c)   after the water
 //   RP.setActive(on); RP.begin(); RP.put(kind, x, y, z, yaw, heel, boom, colour[, label, seed, pitch]); RP.end()   once a frame in a race
 //   (pitch: rad, bow up; a rival's float, regatta/rivalFloat.js, as the near boats' Rx(pitch) in render/boat.js)
 //   RP.putBoat('sloop' | 'far', pose, colour, label, dither, tint)   a sailboat with her own trim and her crossfade's screen door
@@ -20,6 +25,10 @@ import { MAT as SPAR_MAT } from '../../src/boat/spars.js';
 import { hexLinear } from './boat/models.js';
 import { canvasHex } from '../../src/sim/boat/canvasHex.js';
 import { buildMidSloop, midScratch, fillMidSails, sailDescInto, rivalSailKey, MID_NODE_N, MID_NODES, MID_PART } from './boat/midSloop.js';
+import { createSmallCraftRender, ridePose } from './smallCraft.js';
+import { KIT_DIMS } from './smallCraftMesh.js';
+import { CRUISER_ARCH, HULLS as RB_HULLS } from './runaboutMesh.js';
+import { hullAt } from './loft.js';
 
 export const MAX_PROPS = 48;
 // the busy lake's layer (v2/living/busyLake.js): its mid and far sailboats and the boats at anchor, written with lakeBegin/lakePut/lakeEnd
@@ -31,10 +40,20 @@ export const MID_SLOTS = 16;
 // 'sloop' is the fleet's MID band (2026-11-28: render/boat/midSloop.js, the near boat's hull lines, spars and sails at her own trim,
 // about 1,100 triangles, lit as the near boat; was R4's 102-triangle lite boat); 'far' the silhouette (11 triangles: a thin hull wedge
 // and two sail triangles), only when a boat is a few pixels tall (v2/regatta/lod.js)
-// 'finishFlag' (owner 2026-11-16, the guidance pass): a cream-and-navy banded flag on a staff over the committee boat's signal mast, put
-// with the committee boat's pose on the race's last leg only (the finish is there)
+// 'committee' the committee boat's rig, put with her pose (the boat herself: the power craft's renderer): the signal mast stepped on her
+// radar arch with the race committee's orange flag and the class flag, her anchor rode from the bow
+// 'finishFlag': a cream-and-navy banded flag on a staff over the signal mast, put with the committee boat's pose on the race's last
+// leg only (the finish is there)
 export const PROP_KINDS = Object.freeze(['sloop', 'committee', 'pin', 'markW', 'markI', 'far', 'finishFlag']);
 // an sRGB hex ('#1f2c4a') as the instance colour put() takes (rgba8, r in the low byte)
+// the committee boat's rig in the props' frame (x starboard, y up from her waterline, z toward the bow; metres): the signal mast on the
+// arch's crossbar, to starboard of the radome (x, z, its foot and top), the yard's height; deck: the finish's lamp on the crossbar to
+// port (regatta/nightMarks.js); bow: the rode's foot at the stem
+const ARCH_TOP = CRUISER_ARCH.y + 0.08;
+export const COMMITTEE_RIG = Object.freeze({ x: 0.6, z: -CRUISER_ARCH.z, foot: ARCH_TOP, top: ARCH_TOP + 2.4, yard: ARCH_TOP + 2.0,
+  deck: Object.freeze({ x: -0.6, y: ARCH_TOP + 0.12 }), bow: Object.freeze([0, hullAt(RB_HULLS.cruiser, 0.02).ys + 0.04, RB_HULLS.cruiser.L / 2 - 0.15]) });
+// the committee boat's livery: her hull the put's colour, a navy cove stripe (render/runaboutMesh.js)
+const COMMITTEE_STRIPE = '#1d3557';
 export const rgbaOf = (hex) => { const h = parseInt(String(hex).replace('#', ''), 16); return (0xff000000 | ((h & 255) << 16) | (h & 0xff00) | ((h >> 16) & 255)) >>> 0; };
 // the marks forwarded to render/navAids.js (setMarkSink) and their default colours (the photos: a yellow cylinder, an orange
 // tetrahedron, the dan buoy's orange float)
@@ -62,18 +81,13 @@ export function buildPropMeshes() {
       quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], slot, part); quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], slot, part);
       quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], slot, part); quad([x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0], slot, part);
     };
-    // a hull lofted through stations (z, half beam, sheer height, keel depth); the deck closes it
-    const hull = (st, slot, deckSlot) => {
-      for (let i = 1; i < st.length; i++) {
-        const [za, ba, ha, ka] = st[i - 1], [zb, bb, hb, kb] = st[i];
-        for (const s of [1, -1]) {
-          const A = [s * ba, ha, za], B = [s * bb, hb, zb], C = [s * bb * 0.55, -kb, zb], D = [s * ba * 0.55, -ka, za], K0 = [0, -ka * 1.15, za], K1 = [0, -kb * 1.15, zb];
-          if (s > 0) { quad(A, D, C, B, slot); quad(D, K0, K1, C, slot); tri(A, B, [0, hb, zb], deckSlot); tri(A, [0, hb, zb], [0, ha, za], deckSlot); }
-          else { quad(A, B, C, D, slot); quad(D, C, K1, K0, slot); tri(A, [0, ha, za], [0, hb, zb], deckSlot); tri(A, [0, hb, zb], B, deckSlot); }
-        }
-      }
-      const [z0, b0, h0, k0] = st[0];   // the transom
-      quad([b0, h0, z0], [-b0, h0, z0], [-b0 * 0.55, -k0, z0], [b0 * 0.55, -k0, z0], slot);
+    // a rod from a to b (r its half width): four sides, its ends open
+    const rod = (a, b, r, slot) => {
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, t = d.map((x) => x / l);
+      const u0 = Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], ux = [t[1] * u0[2] - t[2] * u0[1], t[2] * u0[0] - t[0] * u0[2], t[0] * u0[1] - t[1] * u0[0]], ul = Math.hypot(...ux);
+      const e1 = ux.map((x) => (x / ul) * r), e2 = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]];
+      const c = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => [p * e1[0] + q * e2[0], p * e1[1] + q * e2[1], p * e1[2] + q * e2[2]]);
+      for (let k = 0; k < 4; k++) { const m = c[k], n = c[(k + 1) % 4]; quad([a[0] + m[0], a[1] + m[1], a[2] + m[2]], [b[0] + m[0], b[1] + m[1], b[2] + m[2]], [b[0] + n[0], b[1] + n[1], b[2] + n[2]], [a[0] + n[0], a[1] + n[1], a[2] + n[2]], slot); }
     };
     // smooth shading (the 2026-11-18 marks): a lathe about the y axis through a profile [[r, y], …] bottom to top, its normals from the
     // profile's slope, n segments round; a band [y0, y1] of the profile may take another slot
@@ -92,27 +106,15 @@ export function buildPropMeshes() {
     const flag = (x, y, z, w, h, slot) => tri([x, y, z], [x, y - h, z], [x, y - h / 2, z - w], slot, 3, true);   // part 3: cloth (lit through), fixed
     if (k === 'sloop') {   // the middle boat (render/boat/midSloop.js: HULL-frame parts 5-7, posed in the shader as render/boat.js poses the near boat)
       out[k] = MID.verts; continue;
-    } else if (k === 'committee') {   // R4: a 10.5 m race-committee launch, cheapest first (≈ 300 triangles, one draw in the props' run)
-      // the hull: a motor launch's flared topsides (the hull() loft: the sheer's half beam over a 0.55 chine), a fine entry, a flat run aft
-      hull([[-5.2, 1.70, 1.15, 0.35], [-3.6, 1.82, 1.18, 0.42], [-1.2, 1.86, 1.22, 0.48], [1.4, 1.72, 1.30, 0.46], [3.4, 1.20, 1.45, 0.36], [4.7, 0.42, 1.62, 0.22], [5.3, 0.04, 1.70, 0.12]], 0, 4);
-      box(0, 1.24, -5.55, 3.0, 0.08, 0.75, 4);          // the swim platform at the transom
-      box(0, 1.20, 1.6, 3.2, 0.07, 6.6, 4);             // the deck's sheer strake (a lighter band at the gunwale)
-      // the wheelhouse: a white house, dark windows all round (slot 5), a hard top with its rail
-      box(0, 2.15, -0.9, 2.5, 1.85, 3.4, 4);
-      box(0, 2.45, 0.83, 2.2, 0.75, 0.04, 5);           // the windscreen
-      box(1.26, 2.45, -0.9, 0.04, 0.7, 2.8, 5); box(-1.26, 2.45, -0.9, 0.04, 0.7, 2.8, 5);   // the side windows
-      box(0, 2.45, -2.62, 2.0, 0.6, 0.04, 5);           // the aft window
-      box(0, 3.13, -0.9, 2.8, 0.1, 3.9, 4);             // the hard top
-      for (const x of [-1.3, 1.3]) box(x, 3.45, -0.9, 0.05, 0.05, 3.6, 2);   // the top's rails
-      for (const [x, z] of [[-1.3, 0.85], [1.3, 0.85], [-1.3, -2.65], [1.3, -2.65]]) box(x, 3.3, z, 0.05, 0.34, 0.05, 2);
-      // the signal mast on the top: the orange committee flag and a blue one (the race's class flag) on a yard
-      box(0, 4.6, -1.4, 0.09, 3.0, 0.09, 2);
-      box(0, 5.6, -1.4, 1.9, 0.06, 0.06, 2);
-      flag(0.85, 5.55, -1.4, 1.0, 0.7, 3); flag(-0.85, 5.55, -1.4, 1.0, 0.7, 6);
-      flag(0, 6.05, -1.4, 0.9, 0.55, 3);
-      // the bow rail and the anchor's roller
-      for (const sx of [-1, 1]) box(sx * 0.95, 1.85, 3.2, 0.04, 0.04, 2.6, 2);
-      box(0, 1.75, 5.1, 0.18, 0.12, 0.5, 2);
+    } else if (k === 'committee') {   // the rig on the cruiser (COMMITTEE_RIG): a stainless signal mast on a foot plate, its yard, three flags flying aft, the rode
+      const R = COMMITTEE_RIG;
+      box(R.x, R.foot + 0.01, R.z, 0.12, 0.02, 0.12, 4);
+      lathe(R.x, R.z, [[0.03, R.foot], [0.022, R.top], [0, R.top + 0.02]], 8, 4);
+      box(R.x, R.yard, R.z, 1.5, 0.035, 0.035, 4);
+      flag(R.x + 0.68, R.yard - 0.03, R.z, 0.9, 0.6, 3); flag(R.x - 0.68, R.yard - 0.03, R.z, 0.9, 0.6, 6);   // the committee's orange, the class flag's blue
+      flag(R.x, R.top - 0.04, R.z, 0.8, 0.5, 3);
+      // her anchor rode: from the bow roller forward and down into the lake, about 3 : 1 in the depth a start line is laid in
+      rod(R.bow, [0, -0.6, R.bow[2] + 4.2], 0.012, 2);
     } else if (k === 'far') {   // R4: the far band's silhouette: 12 triangles (slot 0 the hull's colour, 1 the cloth, parts 1 and 2 swing)
       const h0 = 0.9, k0 = -0.3, b = 1.3;
       quad([b, h0, -4.3], [0, h0, 4.3], [0, k0, 4.0], [b * 0.6, k0, -4.0], 0); quad([-b, h0, -4.3], [-b * 0.6, k0, -4.0], [0, k0, 4.0], [0, h0, 4.3], 0);
@@ -126,10 +128,10 @@ export function buildPropMeshes() {
       lathe(0, 0, fl, 24, 3, [0.05, 0.3, 5]);
       lathe(0, 0, [[0.07, 0.75], [0.06, 3.8], [0, 3.85]], 8, 2);
       flag(0, 3.8, 0, 1.1, 0.75, 3);
-    } else if (k === 'finishFlag') {   // the staff from the signal mast's top, a 1.8 × 1.2 m flag in four bands (cream, navy, cream, navy)
-      box(0, 7.0, -1.4, 0.07, 2.4, 0.07, 2);
-      const top = 8.1, bh = 0.3, w = 1.8;
-      for (let i = 0; i < 4; i++) { const y0 = top - i * bh, y1 = y0 - bh, sl = i % 2 ? 8 : 7; tri([0, y0, -1.4], [0, y1, -1.4], [0, y1, -1.4 - w], sl, 3, true); tri([0, y0, -1.4], [0, y1, -1.4 - w], [0, y0, -1.4 - w], sl, 3, true); }
+    } else if (k === 'finishFlag') {   // a staff on the signal mast's top, a 1.8 × 1.2 m flag in four bands (cream, navy, cream, navy)
+      const R = COMMITTEE_RIG, top = R.top + 1.65, bh = 0.3, w = 1.8;
+      lathe(R.x, R.z, [[0.02, R.top], [0.016, R.top + 1.7], [0, R.top + 1.72]], 6, 4);
+      for (let i = 0; i < 4; i++) { const y0 = top - i * bh, y1 = y0 - bh, sl = i % 2 ? 8 : 7; tri([R.x, y0, R.z], [R.x, y1, R.z], [R.x, y1, R.z - w], sl, 3, true); tri([R.x, y0, R.z], [R.x, y1, R.z - w], [R.x, y0, R.z - w], sl, 3, true); }
     } else if (k === 'markW') {   // 2026-11-18: an inflatable racing mark, a tall orange cylinder with rounded ends and a cream band (top 1.95 m: the lantern)
       const r = 0.72, top = 1.95, sh = 0.22, pr = [[0, -0.45], [r * 0.9, -0.42], [r, -0.3], [r, top - sh]];
       for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pr.push([r - sh + Math.cos(a) * sh, top - sh + Math.sin(a) * sh]); }
@@ -265,8 +267,8 @@ fn hullPose(p: vec3f, heel: f32, pitch: f32, heading: f32) -> vec3f {
   if (slot > 0.5 && slot < 1.5) { col = vec3f(0.86, 0.85, 0.80); }        // sail cloth
   else if (slot > 1.5 && slot < 2.5) { col = vec3f(0.18, 0.18, 0.20); }   // spars
   else if (slot > 2.5 && slot < 3.5) { col = vec3f(0.95, 0.30, 0.03); }   // v1's orange (the marks, the pin, the flag)
-  else if (slot > 3.5 && slot < 4.5) { col = vec3f(0.72, 0.70, 0.66); }   // the deck and the cabin
-  else if (slot > 4.5 && slot < 5.5) { col = vec3f(0.035, 0.045, 0.06); }  // R4: the wheelhouse's dark glass
+  else if (slot > 3.5 && slot < 4.5) { col = vec3f(0.72, 0.70, 0.66); }   // the far boat's deck, the signal mast's stainless
+  else if (slot > 4.5 && slot < 5.5) { col = vec3f(0.035, 0.045, 0.06); }  // the pin's dark collar
   else if (slot > 5.5 && slot < 6.5) { col = vec3f(0.06, 0.22, 0.62); }    // R4: the blue flag
   else if (slot > 6.5 && slot < 7.5) { col = vec3f(0.93, 0.88, 0.74); }    // the finish flag's cream
   else if (slot > 7.5 && slot < 8.5) { col = vec3f(0.035, 0.055, 0.16); }  // the finish flag's navy
@@ -355,8 +357,13 @@ fn boatCol(v: PV, n: vec3f, alb0: vec3f, tau: f32) -> vec3f {
 fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.7152, 0.0722)); return mix(e, vec3f(l), d) * k; }`;
 
 
-export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float' }) {
+export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', water = null, tier = 'full' }) {
   const meshes = buildPropMeshes();
+  const heightAt = water ? (x, z) => water.heightAt(x, z) : null;
+  // the committee boats (the start's, a place race's finish): the cruiser kit alone, at most two
+  const craft = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', name: 'race-craft', kits: ['cruiser'], jetski: false, max: 2 });
+  const boats = [0, 1].map((i) => ({ id: `committee-${i}`, kind: 'power', row: { kit: 'cruiser', hull: '#f4f0ec', stripe: COMMITTEE_STRIPE }, x: 0, z: 0, heading: 0, v: 0, plane: 0, trim: 0, heel: 0, docked: true, pose: { water: 0, y: 0, pitch: 0, roll: 0 } }));
+  const shown = [];
   const runs = {}; let total = 0;
   for (const k of PROP_KINDS) { runs[k] = { first: total, count: meshes[k].length / VF }; total += meshes[k].length / VF; }
   const all = new Float32Array(total * VF); for (const k of PROP_KINDS) all.set(meshes[k], runs[k].first * VF);
@@ -382,7 +389,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
   // this frame's instances, grouped by kind (each kind's run drawn with its firstInstance)
   const byKind = Object.fromEntries(PROP_KINDS.map((k) => [k, { first: 0, n: 0 }]));
   const NQ = MAX_PROPS + MAX_LAKE_PROPS, QF = 12, scratchQ = new Float32Array(NQ * QF), kindOf = new Uint8Array(NQ), colours = new Uint32Array(NQ), artOf = new Float32Array(NQ * 4); let nq = 0, nl = 0, sink = null, tick = 0;   // made once (the lake's entries from MAX_PROPS)
-  const stats = { active: false, lake: 0, instances: 0, total: 0, draws: 0, lakeDraws: 0, uploads: 0, vertices: total, meshBytes: all.byteLength, instBytes: inst.byteLength, midTriangles: MID.triangles, sailFills: 0, sailSlots: 0 };
+  const stats = { active: false, lake: 0, instances: 0, total: 0, draws: 0, lakeDraws: 0, uploads: 0, committee: 0, craft: craft.stats, vertices: total, meshBytes: all.byteLength, instBytes: inst.byteLength, midTriangles: MID.triangles, sailFills: 0, sailSlots: 0 };
   const POSE = { x: 0, heave: 0, z: 0, heading: 0, heel: 0, pitch: 0, boomAngle: 0, jibAngle: 0, mainFill: 1, jibFill: 1, mainDraft: 1, jibDraft: 1, jibBacked: 0, bare: 0, key: null };
   // a middle boat's sail block: bound to her key while she is drawn (or a free one), refilled when her quantised trim moves
   function sailSlot(p) {
@@ -416,20 +423,30 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
   return {
     stats, meshes, runs,
     get active() { return stats.active; },
-    setActive(on) { stats.active = !!on; if (!on) { nq = 0; sink?.raceClear(); upload(); } },
+    setActive(on) { stats.active = !!on; if (!on) { nq = 0; shown.length = 0; craft.update([]); sink?.raceClear(); upload(); } },
     // the race marks on the channel buoys' pipeline (render/navAids.js: the inflatable cylinder, the tetrahedron, the dan buoy; the
     // race fixes round 2, owner 2026-11-18); without one (no channel marks on these waters) the meshes above
     setMarkSink(na) { sink = na ?? null; },
     get markSink() { return sink; },
     // the mains' print: list[i] the packed record (render/sailArt.js packArt) a 'sloop' or 'far' put with label i + 1 draws
     setArt(list) { artTable.length = 0; for (const a of list ?? []) artTable.push(a); },
-    begin() { nq = 0; tick++; sink?.raceBegin(); },
+    begin() { nq = 0; shown.length = 0; tick++; sink?.raceBegin(); },
     // marks (markW, markI, pin) with a sink: yaw the face (the dan buoy's flag downwind), heel and boom the tilt (rad, x and z), label
     // the mark's number (+ 100 left to starboard), seed the flutter's phase. A 'sloop' put here sails at a boom-led trim (putBoat has hers)
     put(kind, x, y, z, yaw = 0, heel = 0, boom = 0, rgba = 0xffffffff, label = 0, seed = 0, pitch = 0) {
       if (sink && MARK_KIND[kind]) return stats.active && sink.racePut(MARK_KIND[kind], x, y, z, yaw, heel, boom, rgba === 0xffffffff ? MARK_RGBA[kind] : rgba, label, seed);
       if (nq >= MAX_PROPS) return false;
       const art = (kind === 'sloop' || kind === 'far') && label > 0 ? artTable[label - 1] : null;
+      if (kind === 'committee') {   // the boat on the craft's renderer (rgba her hull), her rig here, both on her ride (smallCraft.js ridePose)
+        if (shown.length >= boats.length) return false;
+        const b = boats[shown.length];
+        if (b.rgba !== rgba) { b.rgba = rgba; b.row = { ...b.row, hull: `#${[0, 8, 16].map((s) => ((rgba >>> s) & 255).toString(16).padStart(2, '0')).join('')}` }; }
+        b.x = x; b.z = z; b.heading = yaw;
+        const P = heightAt ? ridePose(b, KIT_DIMS.cruiser, heightAt, b.pose) : Object.assign(b.pose, { water: y, y, pitch: 0, roll: 0 });
+        shown.push(b);
+        return queue(nq++, kind, x, P.y, z, yaw, -P.roll, 0, rgba, P.pitch);
+      }
+      if (kind === 'finishFlag') { const b = shown.find((q) => q.x === x && q.z === z); if (b) return queue(nq++, kind, x, b.pose.y, z, yaw, -b.pose.roll, 0, rgba, b.pose.pitch); }
       if (kind === 'sloop' || kind === 'far') { Object.assign(POSE, { x, heave: y, z, heading: yaw, heel, pitch, boomAngle: boom, jibAngle: boom * 0.8, mainFill: 1, jibFill: 1, mainDraft: 1, jibDraft: 1, jibBacked: 0, bare: 0, key: `put${nq}` }); return boatEntry(nq++, kind, POSE, rgba, art, 0, 0) || (nq--, false); }
       return queue(nq++, kind, x, y, z, yaw, heel, boom, rgba, pitch, art);
     },
@@ -459,7 +476,14 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
       sink?.raceEnd();
       upload();
     },
+    // the committee boats' levels and records at this frame's eye (focal: px, for the figures she never carries: docked)
+    fillCraft(eye, focal = 1000) {
+      craft.update(stats.active ? shown : [], { eye, focal });   // each boat carries her pose (put's)
+      stats.committee = craft.stats.shown;
+    },
+    drawContact(pass, c) { if (stats.active) craft.drawContact(pass, c); },   // after the water: her waterline's dark line and the ring round her
     draw(pass, c) {
+      if (stats.active) craft.draw(pass, c);   // the committee boats (their own pipeline), then this one's runs
       if (!(stats.active || stats.lake) || !stats.total) return;   // outside a race and with no lake boats: nothing recorded
       pass.setPipeline(reg.get('race-props'));
       pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);

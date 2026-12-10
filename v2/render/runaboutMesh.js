@@ -25,6 +25,9 @@ export const HULLS = Object.freeze({
   wake: Object.freeze({ L: 7.0, B: 2.59, sheer: 0.9, sheerBow: 0.2, sheerRun: 0.55, keel: -0.34, forefoot: 0.46, footRun: 0.3, deadrise: 21, deadriseBow: 46, chine: 0.9, entry: 0.5, chineEntry: 0.62, rake: 0.5, round: 0.12, crown: 0.06, cove: Object.freeze([0.1, 0.2]), strakes: true }),
   cruiser: Object.freeze({ L: 8.8, B: 2.95, sheer: 1.05, sheerBow: 0.4, sheerRun: 0.6, keel: -0.5, forefoot: 0.62, footRun: 0.32, deadrise: 19, deadriseBow: 50, chine: 0.88, entry: 0.5, chineEntry: 0.66, rake: 0.7, round: 0.13, crown: 0.08, cove: Object.freeze([0.14, 0.3]), strakes: true }),
 });
+// the cruiser's radar arch: its station (a share of her length), its place along her (m, z aft), its crossbar's centre height (m over her
+// waterline) and the crossbar's half length; Regatta's committee boat steps her signal mast on it (render/raceProps.js)
+export const CRUISER_ARCH = Object.freeze({ u: 0.64, z: zAt(HULLS.cruiser, 0.64), y: hullAt(HULLS.cruiser, 0.64).ys + 1.38, half: hullAt(HULLS.cruiser, 0.64).hb - 0.46 });
 export const HULL_OF = Object.freeze({ bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
 const WELLS = {
   bowrider: [{ u0: 0.08, u1: 0.27, depth: 0.48, cap: 0.12 }, { u0: 0.335, u1: 0.87, depth: 0.58, cap: 0.13 }],
@@ -380,7 +383,7 @@ function cruiserKit(B, H, lod) {
     if (lod === 0) { B.tube(arc.map((p) => [p[0], p[1] + 0.012, p[2]]), 0.018, 4, SLOT.dark); for (const k of [0, na / 2 - 2, na / 2 + 2, na]) B.cyl(arc[k], tp[k], k === 0 || k === na ? 0.022 : 0.012, 5, SLOT.dark); }
   }
   // the radar arch (moulded, the deck's colour) and its radome
-  const ua = 0.64, qa = hullAt(H, ua), za = zAt(H, ua), ya = qa.ys + 1.38;
+  const ua = CRUISER_ARCH.u, qa = hullAt(H, ua), za = CRUISER_ARCH.z, ya = CRUISER_ARCH.y;
   if (lod === 3) return { top, ya, ua, zs };
   if (lod === 2) { B.box(-(qa.hb - 0.4), ya - 0.08, za - 0.16, qa.hb - 0.4, ya + 0.08, za + 0.16, SLOT.liner, { bottom: false }); for (const sx of [-1, 1]) B.box(sx * (qa.hb - 0.45) - 0.08, qa.ys, za - 0.1, sx * (qa.hb - 0.45) + 0.08, ya, za + 0.1, SLOT.liner, { top: false, bottom: false }); }
   else {
