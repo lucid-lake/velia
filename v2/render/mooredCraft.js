@@ -20,6 +20,8 @@ import { BOAT_LOOK, BOAT_LOOK_WGSL, wearAt } from './boatLook.js';
 import { createMooredFleet, PALETTE, KIND_DIMS } from '../sim/mooredFleet.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { frustumPlanes } from '../terrain/quadtree.js';
+import { UNDER_WGSL, UNDER_SIDE_WGSL, UNDER_SIDES } from './underMedium.js';
+import { underPipe, underUpPipe, UNDER_STATE } from './underState.js';
 
 const REC = 9;   // vec4 per instance: three rows of her pose (× her scale), (hull rgb, kind), (stripe rgb, band y0), (cover rgb, band y1), (her wear, 0, 0, her well's top), (the drive's pivot y, z, tilt, flags), (the bed's height under her, the water's depth there: 0 no shade, her level's cross-fade: 0 none, +a the new level's share, −a the old's, 0)
 // the top of each kind's well (mesh m over her waterline): what lies under it is in the hollow's shade on a worn boat
@@ -348,7 +350,33 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   return vec4f((refl * aR + add) * fade, a);
 }`;
 
-export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', rows = [], ready = () => true, groundAt = null }) {
+// Play as Tessie: the fleet seen from under the water, in two passes of one module (render/underMedium.js UNDER_SIDE_WGSL). The twin is
+// the solid's own text with a few lines swapped: what is under her waterline stays where it is (the eye is in the water with it), lit by
+// the light left at its depth (umLit) and seen along the straight path (umFog); what is over it (the topsides, the mast, the furled sail,
+// the bimini) is drawn in the second pass where the eye sees it through Snell's window (umPlaceSide), through the window's share and the
+// water's path (umThrough). Her closed parts (the hull, the deck, the well) show only the faces turned to their crossing, and nothing over
+// the surface shows along a ray that crosses it inside her waterplane (her hull is in the way).
+// plan: m (her mesh's) round her waterplane where a crossing still counts as under her hull
+export const MOORED_UNDER = Object.freeze({ plan: 0.5 });
+export const MOORED_UNDER_SWAPS = Object.freeze([
+  ['@location(5) oy: f32 }', '@location(5) oy: f32, @location(6) air: vec3f, @location(7) up: f32 }'],
+  ['  if (q.y < 0.0 && rbKeepUnder(sl)) { let w0 = vec3f(dot(r0, vec4f(q.x, 0.0, q.z, 1.0)), dot(r1, vec4f(q.x, 0.0, q.z, 1.0)), dot(r2, vec4f(q.x, 0.0, q.z, 1.0))); wp = w0 + (wp - w0) * apparentK(w0); }',
+    '  let mp = umPlaceSide(wp, dot(r1, vec4f(q.x, 0.0, q.z, 1.0)));\n  if (!umUp()) { wp = mp.p; if (mp.up < -0.5) { lpv.y = 0.0; } }'],
+  ['var o: CV; o.pos = F.viewProj * vec4f(wp, 1.0);', 'var o: CV; o.pos = F.viewProj * vec4f(mp.p, 1.0); o.air = mp.air; o.up = mp.up;'],
+  ['  return rbUnderwater(shadeC(v.world, n, alb, rough, metal, select(spK, 0.0, dw > 0.0)), dw, V);', '  if (dw > 0.0) { return umLit(alb, n, dw, 1.0); }\n  return shadeC(v.world, n, alb, rough, metal, spK);'],
+  ['  return finish(litM(v), v.pos.xy, v.world);', `
+  let closed = ${[SLOT.hull, SLOT.stripe, SLOT.deck, SLOT.liner, SLOT.tube].map((k) => `v.slot == ${k}u`).join(' || ')};
+  if (umDrop(v.up) || (closed && umAway(v.n, v.world, v.air))) { discard; }
+  // a ray that crosses the surface inside her waterplane (and the band round it where her waterline's triangles are dropped) meets her hull first
+  if (umUp()) {
+    let r0 = CI[v.ii * ${REC}u]; let r1 = CI[v.ii * ${REC}u + 1u]; let r2 = CI[v.ii * ${REC}u + 2u]; let d = v.air - vec3f(r0.w, r1.w, r2.w);
+    let ql = (d.x * r0.xyz + d.y * r1.xyz + d.z * r2.xyz) / dot(r0.xyz, r0.xyz);
+    if (wpOut(u32(CI[v.ii * ${REC}u + 3u].w), ql.xz) < ${f(MOORED_UNDER.plan)}) { discard; }
+  }
+  let col = litM(v);
+  return vec4f(select(umFog(col, v.world), umThrough(col, v.air), umUp()), 1.0);`],
+]);
+export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', rows = [], ready = () => true, groundAt = null, under = false }) {   // under: the solid's under-water twin (src/core/features.js tessieUnder)
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const sizeOf = (r) => (r.kind === 'sloop' ? 1 : r.scale);   // the Catalina 28 is drawn at her own length
   const mesh = buildMooredMeshes(), fleet = createMooredFleet(rows), MAX = Math.max(1, rows.length + fleet.stats.buoy);
@@ -363,6 +391,16 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] };
   reg.add('moored-solid', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  if (under) {   // its own module, in the deferred 'under' group
+    const prevU = reg.group?.('under');
+    let t = MOORED_WGSL(frameStruct);
+    for (const [x, y] of MOORED_UNDER_SWAPS) { if (!t.includes(x)) throw new Error('moored under twin: ' + x.slice(0, 40)); t = t.replace(x, y); }
+    const mU = reg.shader('moored-solid-under', t + UNDER_WGSL + UNDER_SIDE_WGSL);
+    const pass = (name, side) => reg.add(name, { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mU, entryPoint: 'vs', buffers: [vbuf], constants: { UM_SIDE: side } }, fragment: { module: mU, entryPoint: 'fs', targets: [hdrTarget], constants: { UM_SIDE: side } },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+    pass('moored-solid-under', UNDER_SIDES.under); pass('moored-solid-under-up', UNDER_SIDES.over);
+    if (prevU != null) reg.group(prevU);
+  }
   const mul = { color: { srcFactor: 'dst', dstFactor: 'zero', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
   reg.add('moored-shade', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vsShade' }, fragment: { module: mod, entryPoint: 'fsShade', targets: [{ format: hdrTarget.format, blend: mul }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
@@ -471,7 +509,7 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
         if (!Number.isFinite(pose.y)) { pose.y = 0; pose.pitch = 0; pose.roll = 0; }
         put(n++, kind, i, pose, kind === 'ball' ? 1 : sizeOf(r), d, ghost ? -fadeA[i] : fadeA[i]);
       }
-      if (n > first) { groups.push({ run: mesh.runs[b.key], first, count: n - first, shade: kind !== 'ball' }); stats.groups[b.key] = n - first; }
+      if (n > first) { groups.push({ run: mesh.runs[b.key], first, count: n - first, shade: kind !== 'ball', near: /-(L0|L1|near)$/.test(b.key) }); stats.groups[b.key] = n - first; }   // near: within about 300 m (the pass over the surface from under it)
     }
     if (n) device.queue.writeBuffer(ibuf, 0, inst, 0, n * REC * 4);
     stats.shown = n; stats.updateUs = +((now() - t0) * 1000).toFixed(0);
@@ -480,9 +518,13 @@ export function createMooredCraft({ device, reg, frameBGL, frameStruct, sky, sha
     stats.calls = 0; stats.triangles = 0; stats.shadeCalls = 0; stats.shaded = shaded;
     if (!groups.length || !(built ||= !!ready())) return;   // its group's pipelines built (a deferred group: drawn once they are)
     pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-    if (groundAt) { pass.setPipeline(reg.get('moored-shade')); for (const g of groups) if (g.shade) { pass.draw(6, g.count, 0, g.first); c.calls++; c.triangles += 2 * g.count; stats.shadeCalls++; } }   // the shades on the bed (a far boat's: off its clip box)
-    pass.setPipeline(reg.get('moored-solid')); pass.setVertexBuffer(0, vb);
-    for (const g of groups) { pass.draw(g.run.count, g.count, g.run.first, g.first); c.calls++; c.triangles += g.run.count / 3 * g.count; stats.calls++; stats.triangles += g.run.count / 3 * g.count; }
+    if (groundAt && !UNDER_STATE.on) { pass.setPipeline(reg.get('moored-shade')); for (const g of groups) if (g.shade) { pass.draw(6, g.count, 0, g.first); c.calls++; c.triangles += 2 * g.count; stats.shadeCalls++; } }   // the shades on the bed (a far boat's: off its clip box)
+    pass.setVertexBuffer(0, vb);
+    const up = underUpPipe(reg, 'moored-solid');   // from under the water: the parts under the surface, then those over it through the window
+    for (const pipe of up ? [underPipe(reg, 'moored-solid'), up] : [underPipe(reg, 'moored-solid')]) {
+      pass.setPipeline(reg.get(pipe));
+      for (const g of groups) { if (pipe === up && !g.near) continue; pass.draw(g.run.count, g.count, g.run.first, g.first); c.calls++; c.triangles += g.run.count / 3 * g.count; stats.calls++; stats.triangles += g.run.count / 3 * g.count; }
+    }
   }
   // her contact with the water, after the water (MOORED_CONTACT): one instanced quad per group (a far boat's: off its clip box)
   function drawContact(pass, c) {

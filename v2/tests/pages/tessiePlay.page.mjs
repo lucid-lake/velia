@@ -188,7 +188,7 @@ try {
     await page.waitForFunction(() => window.__velia.tessiePlay.stats().ctl.nose > 3 && window.__velia.under?.().depth > 0.6 && window.__velia.tessiePlay.stats().under?.medium === 'water', null, { timeout: 20000 }).catch(() => {});
     const l2 = { ...(await look()), want: (await stats(page)).ctl.noseWant };
     check(l1.pitch > 15 * Math.PI / 180 && l2.nose > 2.5, `look: a drag down (${(l1.pitch * 180 / Math.PI).toFixed(0)}°) and W take her under (${l2.nose.toFixed(1)} m, asked ${l2.want?.toFixed(1)})`);
-    check(l2.medium === 'water' && l2.under?.on === true && l2.under.depth > 0.5 && l2.under.built['water-under'] && l2.under.built['terrain-under'] && l2.under.back?.back > 0, `under: the eye goes under with her: the flag on, the water's frame drawn (${JSON.stringify({ m: l2.medium, on: l2.under?.on, d: l2.under?.depth, back: l2.under?.back })})`);
+    check(l2.medium === 'water' && l2.under?.on === true && l2.under.depth > 0.5 && l2.under.built['water-under'] && l2.under.built['terrain-under'] && l2.under.built['boat-cloth-under'] && l2.under.built['moored-solid-under'] && l2.under.back?.back > 0, `under: the eye goes under with her: the flag on, the water's frame drawn, the boats' sails and the moored fleet seen from under it (${JSON.stringify({ m: l2.medium, on: l2.under?.on, d: l2.under?.depth, back: l2.under?.back })})`);
     await page.mouse.move(700, 420); await page.mouse.down(); await page.mouse.move(700, 160, { steps: 6 }); await page.mouse.up();
     await page.waitForFunction(() => window.__velia.tessiePlay.stats().ctl.nose < 1.2 && !window.__velia.under?.().on, null, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(2500); await page.keyboard.up('KeyW');
