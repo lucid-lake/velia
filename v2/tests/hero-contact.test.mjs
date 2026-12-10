@@ -9,6 +9,7 @@ import { createHeroContact, heroContactInto, HERO_CONTACT } from '../render/hero
 import { createBoatContact } from '../render/boatContact.js';
 import { HERO_CONTACT_ROW } from '../living/plugins/heroContact.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
@@ -39,7 +40,7 @@ test('the policy: on for every form and level, a capture too; ?contact=0 off', (
   assert.ok(HERO_CONTACT_ROW.on(ctx(true)) && !HERO_CONTACT_ROW.on(ctx(false)), 'the plug-in follows the row');
 });
 
-test('her record: her waterline\'s centre, her plan, the speed capped, the ring by the wind, shifted to lee by her heel', () => {
+test('her record: her waterline\'s centre, her plan, the speed capped, shifted to lee by her heel', () => {
   const halfL = DEFAULT_DIMS.HULL.lwl / 2;
   const r = heroContactInto({}, { x: 10, z: -4, heading: 1.2, u: 6.5, v: 0.3, trueWind: { speed: 0.2 } }, 0.17, halfL);
   assert.equal(r.x, 10); assert.equal(r.z, -4); assert.equal(r.heading, 1.2); assert.equal(r.y, 0.17);
@@ -47,11 +48,6 @@ test('her record: her waterline\'s centre, her plan, the speed capped, the ring 
   assert.equal(r.halfB, HERO_CONTACT.halfB);
   assert.equal(r.v, HERO_CONTACT.vMax, 'under way: capped (her bow roll and foam strip are the wake map\'s)');
   assert.ok(HERO_CONTACT.vMax <= 1, 'the cap keeps the contact\'s bow arms near zero');
-  assert.equal(r.ring, 0, 'a glassy lake: no ring at rest (her live waterline instead)');
-  assert.equal(heroContactInto({}, { x: 0, z: 0, trueWind: { speed: 6 } }, 0, 3.63).ring, 1, 'a breeze: the full ring');
-  assert.equal(heroContactInto({}, { x: 0, z: 0, u: 2.5, trueWind: { speed: 6 } }, 0, 3.63).ring, 0, 'under way: no rest ring (the wake map\'s white)');
-  const mid = heroContactInto({}, { x: 0, z: 0, trueWind: { speed: 3 } }, 0, 3.63).ring;
-  assert.ok(mid > 0.2 && mid < 1, `3 m/s between: ${mid}`);
   assert.equal(heroContactInto({}, { x: 0, z: 0, u: 0.4 }, 0, 3.63).v, 0.4, 'slow: her own speed');
   // heading 0 (bow to -z): starboard is +x; heeled 7° to starboard her plan moves to lee, as her flare widens that waterline
   const h = heroContactInto({}, { x: 10, z: -4, heading: 0, heel: 7 * Math.PI / 180 }, 0, 3.63);
@@ -91,11 +87,13 @@ test('the plug-in draws her after the water, never with the eye under it or befo
   assert.equal(draws.length, 1, 'under the water, before the pipeline, without the water: none');
 });
 
-test('the ring\'s gain rides the record\'s spare float: the other craft keep the full ring', () => {
-  const g = gpu(), C = createBoatContact({ ...base(g), name: 'craft', max: 2 });
-  C.set(0, { x: 0, y: 0, z: 0, heading: 0, halfL: 3, halfB: 1, v: 2 });
-  C.set(1, { x: 9, y: 0, z: 0, heading: 0, halfL: 3, halfB: 1, v: 0, ring: 0.4 });
-  C.commit(2);
-  const d = g.writes.get('craft-contact');
-  assert.equal(d[7], 1, 'a power craft: unchanged'); assert.ok(near(d[15], 0.4));
+test('no soft rest ring at her side (its blobs read as grey smudges): the water\'s own lace is hers; the other craft keep theirs', () => {
+  const codes = {};
+  const reg = { shader: (l, code) => { codes[l] = code; return {}; }, add() {}, get: () => ({}) };
+  const g = gpu();
+  createHeroContact({ ...base(g), reg });
+  createBoatContact({ ...base(g), reg, name: 'craft', max: 2 });
+  const ringAt = (src) => wgslScope(src, '@fragment fn fs(').expr('let ring = ', { dist: 0.3, n: 0.9, tt: 0, k: 0, b: { w: 1 } });
+  assert.equal(ringAt(codes['boat-contact']), 0, 'her ring 0.3 m off her side at rest in a breeze: none');
+  assert.ok(ringAt(codes['craft-contact']) > 0.02, 'a power craft\'s: as before');
 });

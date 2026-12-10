@@ -11,8 +11,7 @@
 //     hero: the player's sloop's look ({ line, ao, aoM, sunSide }: the line's darkening, the shade's darkening and fall-off m, and how
 //     much more shade on her side away from the sun (less on the sun's side) at a low sun; her line wavers with her live waterline,
 //     render/boat/meniscus.js); null: the fleet's BOAT_CONTACT
-//   BC.set(i, { x, y, z, heading, halfL, halfB, v, ring })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s;
-//     ring: the rest ring's gain, 1 by default)
+//   BC.set(i, { x, y, z, heading, halfL, halfB, v })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s)
 //   BC.commit(n)   once a frame, after the records;   BC.draw(pass, c)   after the water
 import { COMMON } from './kayaks.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
@@ -31,7 +30,7 @@ export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao:
 // half beam as a share of her widest at t (0 the stem, 1 the transom), the shader's own plan (render/boat/hullRim.js, its twin)
 export const STERN_FROM = HERO_PLAN.fromT;
 export { planHalfBeam };
-// vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain); the hero two more: her rings'
+// vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, 0); the hero two more: her rings'
 // events (age s, strength) × 4 (render/heroContact.js RINGS)
 const recOf = (hero) => (hero ? 4 : 2);
 const f = (x) => x.toFixed(3);
@@ -81,8 +80,10 @@ ${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens whe
   // foam: at rest a ring that breathes with the ripples, broken (never a solid band); under way the bow wave along her forward sides
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
   let n = blN3(vec3f(P.x * 2.6, tt * 0.5, P.z * 2.6));
-  let ring = smoothstep(0.0, ${f(BOAT_CONTACT.ringM[0])}, dist) * (1.0 - smoothstep(${f(BOAT_CONTACT.ringM[0])}, ${f(BOAT_CONTACT.ringM[1])}, dist))
-    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * b.w * (1.0 - k);
+${hero ? `  // the hero: no soft rest ring (its 0.4 m blobs read as pale-grey smudges 0.2-0.6 m off her side); the water's own crisp lace is
+  // hers (render/boat/hullRim.js heroLace), her rings her motion's
+  let ring = 0.0;` : `  let ring = smoothstep(0.0, ${f(BOAT_CONTACT.ringM[0])}, dist) * (1.0 - smoothstep(${f(BOAT_CONTACT.ringM[0])}, ${f(BOAT_CONTACT.ringM[1])}, dist))
+    * smoothstep(0.4, 0.8, n) * (0.55 + 0.45 * sin(tt * 1.1 + n * 6.2832)) * ${f(BOAT_CONTACT.ring)} * (1.0 - k);`}
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
@@ -147,7 +148,7 @@ export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdr
       if (i >= max) return;
       const o = i * REC * 4;
       data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z; data[o + 3] = r.heading;
-      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = r.ring ?? 1;
+      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = 0;
       if (REC > 2) for (let k = 0; k < 8; k++) data[o + 8 + k] = r.rings?.[k] ?? 0;   // the hero's ring events (age, strength) × 4
     },
     commit(count) { n = Math.min(count, max); if (n) device.queue.writeBuffer(buf, 0, data, 0, n * REC * 4); stats.shown = n; },

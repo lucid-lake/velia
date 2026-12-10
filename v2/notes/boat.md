@@ -235,10 +235,10 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
   length), as the hull's waterline does (1.35 m at its widest, 1.11-1.16 m at the transom): a full-beam stern left a dark tick of line
   past the transom's corner. The other craft keep a full-beam stern.
 - **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
-  map's bow roll and foam strip. The line, the shade and the ring stay on at every speed.
-- **The ring by the lake's state:** the record's spare float is the ring's gain (1 for every other craft); hers is
-  smoothstep(1, 5, true wind m/s): none on a calm lake (her own rings from her bob move there instead: below), never a white collar; and gone
-  under way between 0.6 and 1.5 m/s (the wake map's white takes over: a rest ring under her counter at speed read as a soft smear).
+  map's bow roll and foam strip. The line and the shade stay on at every speed.
+- **No soft rest ring:** the fleet's rest ring (0.4 m value-noise blobs 0.18-0.6 m off the side) read on her as pale-grey smudges
+  spaced along her length in a 7 kn breeze at slow speed (review r4). Her quad draws none; the water's own lace (below) is hers, and
+  her rings from her bob move on a calm lake.
 - **Her line and shade** (`HERO_CONTACT.look`, render/boatContact.js `hero`): the line x 0.70 (the fleet's 0.62), the shade x 0.55 over
   1.1 m (the fleet's 0.42 over 0.7 m), up to 35 % deeper on her side away from a low sun and lighter on the sun's side; the line's width
   wavers with her live waterline's lap (render/boat/meniscus.js), so the water side moves with the hull side. No reflection of her.
@@ -262,9 +262,13 @@ her waterline: the water's vertex and fragment stages, the hull's `waterAt` and 
   adds `heroRim` (the hull's livery, its keel's under-water share), and her contact quad's ray meets the water at her waterline plus
   the lift.
 - **The band and the lace** (`HULL_BAND`): in the water's own light (never a sprite over it), the water against her is up to 28 %
-  darker, falling off over 0.45 m; a lace of broken foam by her side (the water's noise against the distance, gone 0.56 m out) joins
-  the wake's foam share. It is gated by the wind: 0.16 on a glassy lake (faint and grey, never a white collar, never off) to 0.55 by
-  6 m/s.
+  darker, falling off over 0.45 m. The lace is crisp, thin and broken: thin lines where a 6.5 /m noise crosses its middle (half width
+  0.055 in the noise's units, 60 % of it solid, so a line ends in under 5 mm), cut into short pieces by a 17 /m noise, thinning to
+  nothing 0.56 m out. A line thinner than the pixel's footprint widens to it and fades, keeping its mean (no sparkle far off). Its
+  share is gated by the wind: 0.2 on a glassy lake (faint, never a white collar, never off) to 0.85 by 6 m/s. It is white water in
+  its own light, as the whitecaps are (under the exposure keep it read as tan flecks); in her shade it is grey. Its hash has no sine:
+  at the lake's world coordinates (1e5 cells out) a GPU sine is no hash, and the lace before this never drew. Phone: off
+  (`src/core/features.js heroLace`, `?lace=1` on, `?lace=0` off).
 - **The idle bob** (sim/idleBob.js): the drawn pose heaves up to 2.6 cm and pitches up to 0.29° on two slow sines each (periods 2.7-5.9 s),
   fading out between 0.8 and 2.5 m/s. The physics never sees it.
 - **Her rings** (`RINGS`, `createRings`): each time her waterline's speed against the mean drawn water peaks (her bob, or a wave

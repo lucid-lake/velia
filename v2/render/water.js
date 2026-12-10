@@ -368,7 +368,8 @@ fn w2Back(t: vec4f) -> vec4f {
   return vec4f(c * t.x + s * t.y, -s * t.x + c * t.y, c * c * t.z + s * s * t.w, s * s * t.z + c * c * t.w);
 }
 `;
-export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState()) => `diagnostic(off, derivative_uniformity);
+// lace: the broken lace by the player's hull (render/boat/hullRim.js heroLace; src/core/features.js heroLace: off on a phone)
+export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState(), lace = true) => `diagnostic(off, derivative_uniformity);
 ${detail && !lite ? WATER2_WGSL : ''}
 const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
 ${HEAD(fs)}
@@ -951,12 +952,13 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       }
     }
   }
-  // her contact band (render/boat/hullRim.js HULL_BAND): the lace by her side, in the water's own foam (the wake's share: it keeps the keep)
+  // her contact band (render/boat/hullRim.js HULL_BAND): the lace by her side, in the water's own foam; white water in its own light,
+  // as the whitecaps keep theirs (under the keep it read as tan flecks darker than the sky in the water beside it)
   let hD = hG.x;
-  let hLace = heroLace(v.world.xz, hD, F.cam.w, heroLaceGate(F.wind.x));
-  let wakeH = max(wakeF, hLace);
-  let foam = max(capF, wakeH);
-  let foamCol = mix(mix(capCol, wakeFoamColour(n, s, eSky, eSun), wakeF / max(foam, 1e-4)), vec3f(${HULL_BAND.albedo.toFixed(2)}) * (eSky + eSun) / PI, step(max(capF, wakeF), hLace) * step(1e-4, hLace));
+  let hLace = ${lace ? 'heroLace(v.world.xz, hD, F.cam.w, heroLaceGate(F.wind.x), fp)' : '0.0'};
+  let foam = max(max(capF, wakeF), hLace);
+  let laceCol = vec3f(${HULL_BAND.albedo.toFixed(2)}) * (eSky + eSun) / PI; let laceTop = step(max(capF, wakeF), hLace) * step(1e-4, hLace);
+  let foamCol = mix(mix(capCol, wakeFoamColour(n, s, eSky, eSun), wakeF / max(foam, 1e-4)), laceCol, laceTop);
   // past DEEP0 the bed fades out (the terrain stops drawing it below 60 m) and the water's own body, the bed's limit at
   // depth (the backscatter R∞ under the same light, terrain.js), takes its place
   let deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
@@ -1034,9 +1036,10 @@ ${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky o
   // shoulder); the water's surface (its mirror, body and foam over the bed) is never brighter than M2 drew it (sim/exposure.js waterKeep, F.look.x),
   // so the deep water reads its value before the change (the bed's column eases to the same past the shelf: render/bed.js)
   // #56 M1: the whitecaps' foam is white water, not the lake's surface: it keeps its own light (under the keep the old flat
-  // foam read as tan smudges); the wake's foam keeps the keep (its look is the wake's)
+  // foam read as tan smudges), and so does the lace by her side over them; the wake's foam keeps the keep (its look is the wake's)
   let keep = select(1.0, F.look.x, F.look.x > 0.0);
-  let capPart = select(vec3f(0.0), Tair * capCol * (foam - min(wakeH, foam)) * soft, suOn(${SURF_BITS.foam}u));
+  let ownCol = mix(capCol, laceCol, laceTop);
+  let capPart = select(vec3f(0.0), Tair * ownCol * (foam - min(wakeF, foam)) * soft, suOn(${SURF_BITS.foam}u));
   // #56 M3: the shore's own endings
   if (shAct) {
     if (gP >= 0.0) {
@@ -1054,7 +1057,7 @@ ${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky o
     let sfo = max(soft, smoothstep(0.0, 0.03, depth));
     let aS = a0 * (1.0 - foam) * soft + foam * sfo;
     let colS = Tair * (r0 + glint) * (1.0 - foam) * soft + Tair * foamCol * foam * sfo + inS * aS;
-    let capS = select(vec3f(0.0), Tair * capCol * (foam - min(wakeH, foam)) * sfo, suOn(${SURF_BITS.foam}u));
+    let capS = select(vec3f(0.0), Tair * ownCol * (foam - min(wakeF, foam)) * sfo, suOn(${SURF_BITS.foam}u));
     return mistOver(vec4f(colS * keep + capS * (1.0 - keep), aS), mistA, mistRGB) * hullK;
   }
   // M3: Tessie's night wake glow (wake.js: 0 by day, on a phone and with no creature map; an emission over the water)
@@ -1143,7 +1146,8 @@ export function coarseGridIndices(side) {
 }
 
 // --- the GPU side ---
-export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT }) {   // sea: the sea state (v2/sim/spectrum.js SEA_STATES)   // crest, jelly: off for an A/B (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
+export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT, heroLace = true }) {   // heroLace: the lace by the player's hull (src/core/features.js heroLace)
+    // sea: the sea state (v2/sim/spectrum.js SEA_STATES)   // crest, jelly: off for an A/B (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
   const seaSt = seaState(seaName), seaId = seaSt.id;   // the sea state's row: its tables (seaId) and its place weights (the real sea: the fetch law's at every point)
   const count = C * NN, ST = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
   const buf = (label, bytes, usage, init = null) => { const b = device.createBuffer({ label, size: bytes, usage, mappedAtCreation: !!init }); if (init) { new Float32Array(b.getMappedRange()).set(init); b.unmap(); } return b; };
@@ -1221,8 +1225,8 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   let foamWind = { speedMs: 0, travelRad: 0 };
 
   const mEv = reg.shader('water-evolve', EVOLVE_WGSL(frameStruct)), mFft = reg.shader('water-fft', FFT_WGSL), mAs = reg.shader('water-assemble', ASSEMBLE_WGSL(frameStruct, dt.toFixed(8), m1 ? SURF.foamRec : SEA.foamRecovery));
-  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt));
-  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt));   // perf(v2) phone: the lite water (built at load with the rest)
+  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, heroLace));
+  const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt, heroLace));   // perf(v2) phone: the lite water (built at load with the rest)
   const pl = (...layouts) => device.createPipelineLayout({ bindGroupLayouts: layouts });
   reg.add('water-evolve', { layout: pl(frameBGL, bglEvolve), compute: { module: mEv, entryPoint: 'main' } });
   reg.add('water-fft', { layout: pl(bglFft, bglStage), compute: { module: mFft, entryPoint: 'main' } });
@@ -1244,7 +1248,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   // phase 2a: the surface from below, the same vertex stage, the water's own text with fsUnder appended (a module of its own)
   if (under) {
     const prevU = reg.group?.('under');
-    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt) + WATER_UNDER_WGSL());
+    const mU = reg.shader('water-under', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, heroLace) + WATER_UNDER_WGSL());
     reg.add('water-under', { layout: drawLayout, vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [{ ...hdrTarget, blend }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);

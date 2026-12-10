@@ -98,22 +98,33 @@ fn heroRimSlope(g: vec3f) -> vec2f {
 };
 
 // The water's own contact band at her side (render/water.js fs, in its light: never a sprite over it). dark: how much darker the
-// water is against her (its mirror and body together), falling off over m; lace: a broken foam lace by her side, the water's noise
-// against the distance (gasgiant's foam - distance, saturated), width m, at the wind's gate (calm: faint and grey, never a white
-// collar; never off, as a hull always stirs the water a little; full by windM m/s); grain: the lace's noise scales (1/m) and drift;
+// water is against her (its mirror and body together), falling off over m; lace: a broken foam lace by her side at the wind's gate
+// (its share: calm faint and grey, never a white collar; never off, as a hull always stirs the water a little; full by windM m/s),
+// width m. The lace is crisp, thin and broken, never a soft blob: thin lines where the coarse grain's noise crosses its middle
+// (|n1 - 0.5| under line, thinning to nothing 1.6 widths out; edge: the share of the line's half width held solid, so it ends in a
+// few mm), cut into short pieces by the fine grain (n2 over brk, fewer pieces outward). grain: the two noises' scales (1/m);
 // albedo: the lace's own grey (lit by the sky and the sun, render/water.js)
-export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0.16, 0.55]), windM: Object.freeze([1, 6]), width: 0.35, grain: Object.freeze([5.5, 13.0]), albedo: 0.6 });
+export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0.2, 0.85]), windM: Object.freeze([1, 6]), width: 0.35,
+  grain: Object.freeze([6.5, 17.0]), line: 0.055, edge: 0.6, brk: 0.53, albedo: 0.8 });
 export const bandAt = (d, B = HULL_BAND) => B.dark * Math.exp(-Math.max(d, 0) / B.m);
 export const laceGate = (windMs, B = HULL_BAND) => B.lace[0] + (B.lace[1] - B.lace[0]) * ss(B.windM[0], B.windM[1], Math.max(0, windMs || 0));
-// the lace's share at distance d (m) for a noise value n (0-1) and gate g: the noise has to clear the distance, so it breaks up
-// into tufts outward and holds as a ragged edge at her side
-export const laceAt = (d, n, g, B = HULL_BAND) => (d < 0 ? 0 : g * ss(0.45, 0.7, n + 0.3 - d / B.width) * (1 - ss(0.6 * B.width, 1.6 * B.width, d)));
+// the lace's share at distance d (m) for the two grains' noise values n1, n2 (0-1), gate g and the pixel's footprint fp (m): a line
+// thinner than a pixel widens to it and fades as it widens (its mean kept, never a sparkle); laceAa: the footprint in the noise's units
+export const laceLine = (d, B = HULL_BAND) => Math.max(B.line * (1 - d / (1.6 * B.width)), 1e-4);
+export const laceAa = (fp, B = HULL_BAND) => 0.75 * B.grain[0] * Math.max(fp, 0);
+export function laceAt(d, n1, n2, g, fp = 0, B = HULL_BAND) {
+  if (d < 0 || d >= 1.6 * B.width) return 0;
+  const wl = laceLine(d, B), aa = laceAa(fp, B);
+  return g * (1 - ss(B.edge * wl - 0.5 * aa, wl + aa, Math.abs(n1 - 0.5))) * (wl * (1 + B.edge) / (wl * (1 + B.edge) + 0.5 * aa)) * ss(B.brk - 0.03, B.brk + 0.03, n2 + 0.1 - 0.25 * d / B.width);
+}
 export const HULL_BAND_WGSL = () => {
   const B = HULL_BAND;
   return `
 // her contact band in the water's light (render/boat/hullRim.js bandAt, laceAt): the darkening and the lace at distance d
 fn heroBand(d: f32) -> f32 { return ${f(B.dark)} * exp(-max(d, 0.0) / ${f(B.m)}); }
-fn heroHash(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+// a hash with no sin (Hoskins' hash without sine, render/boatLook.js blH3's): her lattice sits 1e5 cells out at the lake's world
+// coordinates, where a GPU's sin is no hash (the lace never drew)
+fn heroHash(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn heroNoise(p: vec3f) -> f32 {
   let i = floor(p); let u = fract(p); let w = u * u * (3.0 - 2.0 * u);
   let a = mix(mix(heroHash(i), heroHash(i + vec3f(1.0, 0.0, 0.0)), w.x), mix(heroHash(i + vec3f(0.0, 1.0, 0.0)), heroHash(i + vec3f(1.0, 1.0, 0.0)), w.x), w.y);
@@ -121,9 +132,11 @@ fn heroNoise(p: vec3f) -> f32 {
   return mix(a, b, w.z);
 }
 fn heroLaceGate(w: f32) -> f32 { return ${f(B.lace[0])} + ${f(B.lace[1] - B.lace[0])} * smoothstep(${f(B.windM[0])}, ${f(B.windM[1])}, max(w, 0.0)); }
-fn heroLace(xz: vec2f, d: f32, t: f32, g: f32) -> f32 {
-  if (d < 0.0 || d > ${f(1.6 * B.width)}) { return 0.0; }
-  let n = 0.65 * heroNoise(vec3f(xz * ${f(B.grain[0])}, t * 0.35)) + 0.35 * heroNoise(vec3f(xz * ${f(B.grain[1])} + 7.3, t * 0.8));
-  return g * smoothstep(0.45, 0.7, n + 0.3 - d / ${f(B.width)}) * (1.0 - smoothstep(${f(0.6 * B.width)}, ${f(1.6 * B.width)}, d));
+fn heroLace(xz: vec2f, d: f32, t: f32, g: f32, fp: f32) -> f32 {
+  if (d < 0.0 || d >= ${f(1.6 * B.width)}) { return 0.0; }
+  let n1 = heroNoise(vec3f(xz * ${f(B.grain[0])}, t * 0.35));
+  let n2 = heroNoise(vec3f(xz * ${f(B.grain[1])} + 7.3, t * 0.8));
+  let wl = max(${f(B.line)} * (1.0 - d / ${f(1.6 * B.width)}), 0.0001); let aa = ${f(0.75 * B.grain[0])} * max(fp, 0.0);
+  return g * (1.0 - smoothstep(${f(B.edge)} * wl - 0.5 * aa, wl + aa, abs(n1 - 0.5))) * (wl * ${f(1 + B.edge)} / (wl * ${f(1 + B.edge)} + 0.5 * aa)) * smoothstep(${f(B.brk - 0.03)}, ${f(B.brk + 0.03)}, n2 + 0.1 - ${f(0.25 / B.width)} * d);
 }`;
 };
