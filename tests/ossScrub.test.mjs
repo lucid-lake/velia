@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { userInfo } from 'node:os';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRUB = join(ROOT, 'tools/oss/scrub.mjs');
@@ -141,6 +142,18 @@ test('private-name: a name from a deny file blocks, is never printed and cannot 
   assert.ok(blocked(r.out, 'private-name'), r.out);
   for (const text of [r.out, readFileSync(json, 'utf8'), readFileSync(report, 'utf8')]) assert.ok(!text.toLowerCase().includes(SECRET_WORD), text);
   assert.match(r.out, /<local-only name>/);
+});
+
+test('private-name: the login name blocks on a person\'s machine and not with the local lists off (CI)', () => {
+  const login = userInfo().username;
+  if (!login || login.length < 4) return;   // a login this short is never added
+  const { dir } = repo({ 'a.md': `no GPU on the ${login} today\n` });
+  const on = scrub(dir, ['--tree', '.'], { local: true });
+  assert.equal(on.code, 1, on.out);
+  assert.ok(blocked(on.out, 'private-name'), on.out);
+  assert.ok(!on.out.includes(`the ${login} today`), 'the name must not be printed');
+  const off = scrub(dir, ['--tree', '.']);
+  assert.equal(off.code, 0, off.out);
 });
 
 test('--commit-msg ignores # lines and scans the rest', () => {

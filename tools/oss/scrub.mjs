@@ -69,7 +69,9 @@ function ancestors(dir) { const out = []; let d = resolve(dir); for (;;) { out.p
 function loadLocal(dirs) {
   const names = new Set(), internal = [];
   let found = 0;
-  try { const u = userInfo().username; if (u && u.length >= 4) names.add(u); } catch { /* no login name */ }
+  // the login name is private on a person's machine; with the local lists off (a contributor's machine, CI: the service login
+  // there is a common word such as the CI host's) only the generic rules run, and the home-path rule still masks a real login
+  if (!process.env.OSS_SCRUB_NO_LOCAL) { try { const u = userInfo().username; if (u && u.length >= 4) names.add(u); } catch { /* no login name */ } }
   // OSS_SCRUB_NO_LOCAL=1: behave as on a contributor's machine (no local lists), to test the generic path
   for (const d of process.env.OSS_SCRUB_NO_LOCAL ? [] : new Set(dirs.flatMap(ancestors))) {
     const local = join(d, 'CLAUDE.local.md');
