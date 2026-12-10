@@ -661,8 +661,8 @@ async function boot() {
   // chunk is imported when a race or the practice marks first ask (owner 2026-11-17: "imported only when
   // Regatta starts; no pipelines before the first frame for them"; every device): after the first frame their pipelines are a late
   // group of their own ('raceKit', engine/pipelines.js), built paced, and the props and lines exist only once built. A capture, a
-  // page opened in a race and a phone (the build-first rule: none in play; built behind the card before its modes light) declare them
-  // with the load (group 'regatta', as before) ---
+  // page opened in a race and a build-first page that plays Regatta (built behind the card before its modes light; never a phone)
+  // declare them with the load (group 'regatta') ---
   let raceLines = null, raceProps = null, raceKitP = null;
   const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
     const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
@@ -672,7 +672,7 @@ async function boot() {
     props.setMarkSink?.(navAidsFx);   // the race marks on the channel buoys' pipeline (render/navAids.js; the race fixes round 2)
     return { lines, props };
   })).catch((e) => { errors.push(`race kit: ${e?.stack ?? e}`); return null; }));
-  if (raceKitBoot) await raceKit(true);   // a capture, a page opened in a race, a phone (built before its modes light)
+  if (raceKitBoot) await raceKit(true);   // a capture, a page opened in a race, a build-first page that plays Regatta (built before its modes light)
   // --- end Regatta ---
   // --- the target beacon (owner 2026-11-15: the light pillar) ---
   const beaconFx = flags.boat !== false ? createBeaconFx({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat }) : null;
@@ -1192,11 +1192,11 @@ async function boot() {
   // (regatta, regattaP: declared at the top, after raceBoot: the passes, the stage and Tessie read regatta)
   const raceLit = new Float32Array(24 * 8);   // step D: the lit marks' glow records (render/night.js CAPS.race × GLOW_FLOATS: a race's 12, then the channel's lamps)
   let raceLitOn = true;   // hook.raceLit(false): the lit marks off in place (tools' A/B of their cost)
-  const regattaLoad = () => (regattaP ??= (pipeQ.now(RACE_PIPE), Promise.all([REGATTA.chunk(), raceKit()])).then(([{ createRegatta }]) => {   //: the props and lines with it   // perf(v2) iOS pipelines: the race's group first
-    regatta = createRegatta({ B, windField, clock, terrain, water, flags, P, canvas, lines: raceLines, props: raceProps, audio, boat: boatR, gpuLite: () => feature('fleetDetail').tier === 'lite' || !!raceQ?.fleetLite, sailHud: { enter: () => m4.ui?.services?.get('chart')?.setMode?.('cruise'), leave: () => m4.ui?.services?.get('chart')?.setMode?.('sail') },   // R4: Sail's passage plan steps aside in a race   // R4: the near rivals on the boat's slots; the lite LOD bands at L2 and L3
+  const regattaLoad = () => (regattaP ??= (pipeQ.now(RACE_PIPE), Promise.all([REGATTA.chunk(), raceKit()])).then(([{ createRegatta }]) => {   //: the props and lines with it   // the race's group first
+    regatta = createRegatta({ B, windField, clock, terrain, water, flags, P, canvas, lines: raceLines, props: raceProps, audio, boat: boatR, gpuLite: () => feature('fleetDetail').tier === 'lite' || !!raceQ?.fleetLite, sailHud: { enter: () => m4.ui?.services?.get('chart')?.setMode?.('cruise'), leave: () => m4.ui?.services?.get('chart')?.setMode?.('sail') },   // Sail's passage plan steps aside in a race   // the near rivals on the boat's slots; the lite LOD bands at L2 and L3
       onMode: (m) => modes.landed(m), onHome: () => (m4.front?.home ?? m4.ui?.services?.get('menu'))?.open?.(),   // R3: the results card's Home opens the home card
       sky: (id) => wx.pick(id), onLeave: () => modes.go(homeId()), lean: () => m4.ui?.services?.get('lean') ?? null,
-      // place races: the barges' salute on the page's fireworks (none: false, the horn only), Tessie's plug-in
+      // place races: the barges' salute on the page's fireworks (no show: false, the horn only), Tessie's plug-in
       onSalute: () => plugins.some('race.salute'), tessie: () => tessie ?? null,
       // phase 2: the glass boat's sim for Glass Boat Chase (none with ?glassboat=0), the page's storm for Storm Run (started at the
       // gun on the race's arc; null sends it away), Reduce Motion for the camera's Tessie look, the device's needs
