@@ -5,8 +5,8 @@ import { paddleRowFor } from '../../sim/paddleWheeler.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { firstBirth, startCentre } from './shared.js';
 
-// the paddle-wheeler: a generic 46 m stern-wheeler, one model for every paddle-wheeler on the lake; one pipeline and one draw in the
-// boat effects' group, the vessels' wake map (hers or the nearest runabout's; yielding it to the glass boat when hers is live), her
+// the paddle-wheeler: a generic 46 m stern-wheeler, one model for every paddle-wheeler on the lake; one pipeline (one draw, two while her
+// level cross-fades) in the boat effects' group, the vessels' wake map (hers or the nearest runabout's; yielding it to the glass boat when hers is live), her
 // nav lights. In play she keeps her cast row's day (v2/sim/lakeLife.js: her home pier, her departures, her laps); a first birth at any
 // start she comes near meets her within a minute when her run passes it; ?paddle=x,z,heading[,kn] places her straight for review (src/core/features.js
 // paddleWheeler: full on a desktop or a tablet at L0-L1; lite, the mid and far LODs only, at L2-L3 and on a phone)
@@ -26,9 +26,9 @@ export const PADDLE = {
       B.sea?.addPost?.((st, dt) => p.post(dt, st, c.clock.hourUnwrapped));
     },
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // the vessels' map (after the glass boat's)
-    'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),
+    'fill.boats': (p, c, f) => p.fill(f.eye, f.sun.elevDeg, { dt: f.dt, heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on, extra: (eye) => c.plugins.get('power')?.wakeEmitters(eye) ?? null }),
     'night.lights': (p, c, n, out, o) => (o.on && !c.regatta?.on ? n + p.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // her nav lights (0 by day)
-    'scene.solid3': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx) p.draw(pass, cc); },   // her hull, decks and wheel (opaque, one draw)
+    'scene.solid3': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx) p.draw(pass, cc); },   // her hull, decks and wheel (opaque; one draw, two while her level cross-fades)
     'scene.water': (p, c, pass, cc, s) => { if (!s.race && c.PG.boatfx && c.L.water && !s.uw) p.drawContact(pass, cc); },   // her contact with the surface
   },
   stats: (p) => ({ paddle: p?.stats() ?? null }),

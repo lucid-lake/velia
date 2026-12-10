@@ -10,8 +10,8 @@
 //   'none'  past bands.drawM (the lake's draw distance; a race has none)
 // A boat changes band only past a threshold with hysteresis (near from nearIn px, back to mid under nearOut; far under farIn, mid
 // again over farOut), one band at a time, and never with a cut: both models are drawn for fadeS while a screen-door dither moves the
-// pixels from one to the other (rec.k: the new band's share, 0 → 1; rec.from: the band she leaves, null when steady). A fade that is
-// asked to go back reverses where it is. maxNear: the full-detail budget (src/core/features.js 'fleetDetail': every rival on a
+// pixels from one to the other (render/lodCut.js: lodDither, lodDraws; rec.k: the new band's share, 0 → 1; rec.from: the band she
+// leaves, null when steady). A fade that is asked to go back reverses where it is. maxNear: the full-detail budget (src/core/features.js 'fleetDetail': every rival on a
 // desktop or a tablet at L0-L1, one at L2-L3); a boat fading in or out of near holds her slot. A boat that wants near with every
 // slot taken stays mid until one frees. The first frame, a restart (state.reset) or a camera cut (the eye jumped over LOD_CUT_M, or
 // the focal length changed by more than LOD_CUT_ZOOM in one frame) bands afresh with no fade: the cut hides the change. So does a boat
@@ -107,15 +107,4 @@ export function fleetLod(view, boats, bands = LOD_BANDS.mac, out = [], st = null
   return out;
 }
 
-// the screen-door code for one model of a boat this frame (render/boat.js Model n[3].x, render/raceProps.js the instance's b.w):
-// 0 drawn whole; the leaving model keeps the pixels whose noise is ≥ k (code k), the arriving one those under k (code 2 + k), so the
-// two together cover every pixel once
-export function lodDither(r, band) {
-  if (!r.from) return r.band === band ? 0 : -1;
-  if (band === r.band) return 2 + r.k;
-  if (band === r.from) return r.k;
-  return -1;
-}
-// the bands a boat draws this frame: her band and, while she fades, the one she leaves
-export function lodDraws(r, band) { return r.band === band || r.from === band; }
 export { BAND_IDX };

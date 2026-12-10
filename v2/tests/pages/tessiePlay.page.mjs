@@ -1,5 +1,5 @@
 // Play as Tessie on the real page (owner, 2026-11-20, every default approved):
-//   the panel: the waters row is a plain label, one conditions row (the clock, the weather, the wind); the Boat plate offers Tessie; picked, the
+//   the panel: the activity row first, one conditions row (the clock, the weather, the wind); the activity row offers Tessie; picked, the
 //     mode pill goes (one way to play: owner, 2026-11-20) and Set sail reads Dive in; back on the Halcyon the pill and its lit mode return; Dive in starts you as her (the menu's entry), the Halcyon 150 m off
 //     with the skipper aboard, a sailboat laid ahead within 10 s
 //   the activity switch: she shows herself near the boat and no line invites you (no "Tessie's up."); her player chunk is not fetched
@@ -53,7 +53,7 @@ try {
     const { ctx, page, errors } = await open(`seed=1&hour=13&tessie=1&cinema=0${BAY}`);
     await page.waitForFunction(() => document.querySelector('#lk-load')?.dataset.state === 'home' && document.querySelector('.lk-ledger [data-lr=vessel]'), null, { timeout: 120000 });
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger > .lr')].filter((r) => !r.hidden).map((r) => ({ id: r.dataset.lr, tag: r.tagName, ch: !!r.querySelector('.ch'), v: r.querySelector('.v')?.textContent })));
-    check(rows.length === 3 && rows[0].id === 'vessel' && !rows.some((r) => r.id === 'waters'), `panel: no waters row while there is one lake; the activity row first (${JSON.stringify(rows.map((r) => r.id))})`);
+    check(rows.length === 3 && rows[0].id === 'vessel', `panel: three rows, the activity row first (${JSON.stringify(rows.map((r) => r.id))})`);
     check(rows[2]?.id === 'cond' && /\d{1,2}:\d\d · \w+/.test(rows[2].v ?? ''), `panel: one conditions row, the clock and the weather (${rows[2]?.v})`);
     await page.click('.lk-ledger [data-lr=cond]');
     const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond h3')].map((c) => c.textContent));

@@ -9,9 +9,11 @@
 //     - for 6 s after the lift no render pipeline draws for the first time, but the ones that start with play (the cockpit's
 //       instruments, the engine's exhaust, a paddle's splash, a bird's catch, the cabin seen through the hatch) and no load's
 //       pipeline (the towns, the buildings, the marina, the landmarks, the forest, the craft) draws a third more than it did.
-//       The paddle-wheeler's step to a nearer level as she closes (render/paddleWheeler.js: one draw, the level for her distance,
-//       every level in her one vertex set from her first draw) is a view, not a load: it is named, not failed; her draw growing
-//       with no change of level still fails
+//       The paddle-wheeler's step to a nearer level as she closes (render/paddleWheeler.js: the level for her distance, every level
+//       in her one vertex set from her first draw) is a view, not a load: it is named, not failed, but it must cross-fade (both
+//       levels drawn while a screen door hands the pixels over: the level she leaves still drawn in the step's frame), never cut;
+//       her draw growing with no change of level still fails; every frame that gives her a level must draw her (Off Fannette:
+//       she is in her draw distance there)
 //   a phone fetches none of the crew's code (it draws no crew)
 // At the marina's slip the first view is the marina's fly-over (v2/ui/marinaIntro.js): the camera comes down and swings onto the shore
 // in the first 9 s, so the shore's houses enter the frame then (a view, not a load: the towns and buildings are in at the lift, checked
@@ -39,7 +41,7 @@ const LOADS = [/^towns/, /^buildings/, /^harbour/, /^landmarks/, /^forest-draw/,
 // the draw recorder: per frame, what each pipeline drew (vertices × instances; an indirect draw counts 1), the first frame each drew,
 // and the card's lift (the shell leaves: the scene in view); presses Sail the moment the card is live
 function RECORD() {
-  const R = (window.__np = { first: {}, max: {}, grow: [], steps: [], lift: null, live: null, frames: 0, atLift: null, still: null });
+  const R = (window.__np = { first: {}, max: {}, grow: [], steps: [], banded: 0, unseen: [], lift: null, live: null, frames: 0, atLift: null, still: null });
   let level = null;   // the paddle-wheeler's level in the frame before
   const t = () => performance.now();
   const P = GPURenderPassEncoder.prototype;
@@ -54,13 +56,15 @@ function RECORD() {
     const now = t();
     if (cur.size) {
       R.frames++;
-      const pw = window.__velia?.paddle?.stats?.().render ?? null, stepped = pw?.lod != null && level != null && pw.lod !== level;
+      const pw = window.__velia?.paddle?.stats?.().render ?? null, stepped = pw?.lod != null && level != null && pw.lod !== level, was = level;
       if (pw?.lod != null) level = pw.lod;
+      if (stepped && R.still != null && now > R.still) R.steps.push([now - R.still, pw.lod, pw.distM, was, pw.from === was]);
+      // a frame that gave her a level must have drawn her (a shader that does not compile leaves her group unbuilt: no draw)
+      if (pw?.lod != null && R.still != null && now > R.still) { R.banded++; if (!(cur.get('paddle-solid') > 0) && R.unseen.length < 4) R.unseen.push([Math.round(now - R.still), pw.lod, pw.distM]); }
       for (const [k, n] of cur) {
         if (R.first[k] == null) R.first[k] = now;
         if (R.still != null && now > R.still && n > (R.max[k] ?? 0) * 1.3 && n - (R.max[k] ?? 0) > 600) {
-          if (k === 'paddle-solid' && stepped) R.steps.push([now - R.still, pw.lod, pw.distM, R.max[k] ?? 0, n]);
-          else R.grow.push([now - R.still, k, R.max[k] ?? 0, n]);
+          if (!(k === 'paddle-solid' && stepped)) R.grow.push([now - R.still, k, R.max[k] ?? 0, n]);
         }
         if (R.still == null || n > (R.max[k] ?? 0)) R.max[k] = Math.max(R.max[k] ?? 0, n);
       }
@@ -83,7 +87,7 @@ function RECORD() {
 
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--mute-audio'] });
 
-async function run(name, ctxOpts, birth, { crew, marina }) {
+async function run(name, ctxOpts, birth, { crew, marina, paddle = false }) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -105,7 +109,12 @@ async function run(name, ctxOpts, birth, { crew, marina }) {
   if (R.moved) console.log(`      ${name}: the overview's move ended ${Math.round(R.still - R.lift)} ms after the lift; drawn first as the view came onto it: ${inView.join(', ') || 'none'}`);
   const late = Object.entries(R.first).filter(([k, at]) => at > R.still && at - R.still <= WATCH_MS && !PLAY.some((re) => re.test(k))).map(([k, at]) => `${k} +${Math.round(at - R.still)} ms`);
   check(late.length === 0, `${name}: nothing new drawn in the ${WATCH_MS / 1000} s after the ${R.moved ? 'overview\'s move' : 'lift'} (${late.join(', ') || 'none'})`);
-  for (const [ms, lod, d, m, n] of R.steps) console.log(`      ${name}: the paddle-wheeler stepped to her ${lod} level at ${d} m, +${Math.round(ms)} ms (${m}→${n}; a view, not a load)`);
+  const steps = R.steps.filter(([ms]) => ms <= WATCH_MS);
+  for (const [ms, lod, d, was, faded] of steps) console.log(`      ${name}: the paddle-wheeler stepped from her ${was} to her ${lod} level at ${d} m, +${Math.round(ms)} ms (a view, not a load; ${faded ? 'cross-faded' : 'cut'})`);
+  if (paddle) check(R.banded > 0, `${name}: the paddle-wheeler is in her draw distance after the ${R.moved ? 'overview\'s move' : 'lift'} (${R.banded} frames)`);
+  check(R.unseen.length === 0, `${name}: every frame that gives the paddle-wheeler a level draws her (${R.banded} frames; not drawn: ${R.unseen.map(([ms, l, d]) => `+${ms} ms ${l} ${d} m`).join(', ') || 'none'})`);
+  const cuts = steps.filter((s) => !s[4]);
+  check(cuts.length === 0, `${name}: every step of the paddle-wheeler's level cross-fades (${steps.length} step(s), ${cuts.length} cut)`);
   const grew = R.grow.filter(([ms, k]) => ms <= WATCH_MS && LOADS.some((re) => re.test(k))).map(([ms, k, m, n]) => `${k} ${m}→${n} +${Math.round(ms)} ms`);
   check(grew.length === 0, `${name}: no load's pipeline draws a third more after the ${R.moved ? 'overview\'s move' : 'lift'} (${[...new Set(grew)].slice(0, 6).join(', ') || 'none'})`);
   check(errors.length === 0, `${name}: no page errors (${errors.slice(0, 2).join(' | ')})`);
@@ -114,7 +123,7 @@ async function run(name, ctxOpts, birth, { crew, marina }) {
 
 try {
   await run('desktop, Lakeside Marina', DESK, 'harbour', { crew: true, marina: 'full' });
-  await run('desktop, Off Fannette', DESK, 'fannette', { crew: true, marina: null });
+  await run('desktop, Off Fannette', DESK, 'fannette', { crew: true, marina: null, paddle: true });
   await run('phone, Lakeside Marina', PHONE, 'harbour', { crew: false, marina: 'lite' });
 } finally {
   await browser.close();

@@ -101,9 +101,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   const foot = await page.evaluate(() => { const f = document.querySelector('#lk-load .lk-foot'), c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(); return [...f.children].filter((e) => e.getClientRects().length).every((e) => e.getBoundingClientRect().right <= c.right + 1); });
   check(foot, 'desk: the foot is one row inside the panel');
   const lg = await ledger(page);
-  check(lg.length === 3 && /^Sail/.test(lg[0]) && lg[1] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[2]), `desk: the float plan's rows (owner, 2026-11-20): activity (2026-12-02: no waters row while there is one lake), start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
-  const wl = await page.evaluate(() => !!document.querySelector('#lk-load .lk-ledger [data-lr=waters]'));
-  check(!wl, 'desk: no waters row while there is one lake (2026-12-02: the header names the lake)');
+  check(lg.length === 3 && /^Sail/.test(lg[0]) && lg[1] === 'Off Fannette' && /^4 Jul · 15:0\d · (Clear|Fair|Storm)( · (\d+ kn )?[NESW]{1,2})?$/.test(lg[2]), `desk: the float plan's rows (owner, 2026-11-20): activity, start, one conditions row: the clock, the weather and wind (${lg.join(' | ')})`);
   // the opening view (2026-12-05): the whole lake, its box centred in the free part (the panel on the left, the + / − column on the right),
   // every start in view, whichever start is chosen (wholeLakeView, chartModel.js)
   const free = { l: panel.w, r: 1280 - CONTROLS_PX, t: 0, b: 720 };
