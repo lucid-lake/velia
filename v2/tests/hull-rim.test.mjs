@@ -11,6 +11,7 @@ import { WATER_DRAW_WGSL } from '../render/water.js';
 import { RINGS, createRings, createHeroContact, HERO_CONTACT } from '../render/heroContact.js';
 import { IDLE_BOB, bobAt, applyBob } from '../sim/idleBob.js';
 import { FRAME_FIELDS, makeLayout, wgslStruct } from '../engine/uniforms.js';
+import { readFileSync } from 'node:fs';
 
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
@@ -30,9 +31,12 @@ function planG(xz) {
   const e = { ...vecEnv, F, heroW, d: { x: xz[0] - F.hero.xy[0], y: xz[1] - F.hero.xy[1] } };   // d (a vector): given
   const r = W.lets(['h', 'c', 's', 'x', 'z', 't', 'w', 'ez'], e);
   let gx = Math.sign(r.x), gz = 0, dd = Math.abs(r.x) - r.w;
-  if (r.ez > 0) {
-    const q = [Math.max(Math.abs(r.x) - r.w, 0), r.ez]; dd = Math.max(Math.hypot(...q), 1e-5); gx = Math.sign(r.x) * q[0] / dd; gz = Math.sign(r.z) * q[1] / dd;
-    near(W.lets(['q'], { ...e, ...r, vec2f: (a, b) => [a, b] }).q[1], r.ez, 1e-12, 'the end\'s offset');
+  if (r.ez > 0) {   // past an end: the shader's own lines (q, its length, the gradient's two parts)
+    const v2 = (a, b) => Object.assign([a, b], { x: a, y: b });
+    const { q } = W.lets(['q'], { ...e, ...r, vec2f: v2 });
+    near(q.y, r.ez, 1e-12, 'the end\'s offset');
+    dd = W.expr('dd = ', { ...e, ...r, q, length: (v) => Math.hypot(v.x, v.y) });
+    gx = W.expr('gx = ', { ...e, ...r, q, dd }); gz = W.expr('gz = ', { ...e, ...r, q, dd });
   } else gz = W.expr('} else {\n    gz = ', { ...e, ...r });
   return W.args('return vec3f(', { dd, gx, gz, c: r.c, s: r.s });
 }
@@ -221,4 +225,73 @@ test('her contact record carries the ring events her bob sends', () => {
   for (let i = 0; i <= 600; i++) { const t = i / 60, b = bobAt(t, 0); H.fill({ x: 0, z: 0, heading: 0, heel: 0, u: 0, v: 0, heave: b.heave, pitch: b.pitch, trueWind: { speed: 0 } }, t); }
   const rec = writes.get('boat-contact');
   assert.ok(rec[9] > 0.3 && rec[8] >= 0 && rec[8] < 3, `the newest ring: age ${rec[8].toFixed(2)} s, strength ${rec[9].toFixed(2)}`);
+});
+
+test('far from her the water reads no plan: its default distance puts no band, no lace and no slope on the lake', () => {
+  for (const lite of [false, true]) {
+    const W = wgslScope(WATER_DRAW_WGSL(wgslStruct(), null, lite), '@fragment fn fs(');
+    const hG = W.expr('var hG = ', { vec3f: (...a) => a });
+    assert.ok(bandAt(hG[0]) < 1e-4, `${lite ? 'lite' : 'full'}: no darkening far off (${bandAt(hG[0])})`);
+    assert.equal(wgslScope(HULL_BAND_WGSL(), 'fn heroLace(').cond('d < 0.0', { d: hG[0] }), true, 'no lace far off');
+    const sl = wgslScope(HULL_RIM_WGSL(), 'fn heroRimSlope(');
+    const dl = sl.lets(['dl'], { g: { x: hG[0] } }).dl;
+    assert.ok(Math.abs(rimDer(hG[0]) + dl) < 1e-9 && Math.abs(lipSlope(hG[0])) < 1e-9, 'and no slope');
+    assert.ok(hG[0] > HULL_RIM.reach, 'past her reach');
+  }
+});
+
+test('the frame carries her record: f4 is her plan\'s centre x, z, her heading and on, and the water\'s plan read from it is planDist', () => {
+  const device = new Proxy({ createBuffer: (d) => ({ label: d?.label }), queue: { writeBuffer() {} } }, { get: (t, k) => (k in t ? t[k] : () => ({})) });
+  const H = createHeroContact({ device, reg: { shader: () => ({}), add() {}, get: () => ({}) }, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, heightAt: () => 0 });
+  assert.deepEqual([...H.f4], [0, 0, 0, 0], 'nothing filled: off');
+  const pose = { x: 100, z: -40, heading: 0.7, heel: 0.2, u: 0, v: 0, heave: 0, pitch: 0, trueWind: { speed: 2 } };
+  H.fill(pose, 1);
+  const c = heroCentre({}, pose), f4 = [...H.f4];
+  near(f4[0], c.x, 1e-9, 'x'); near(f4[1], c.z, 1e-9, 'z'); near(f4[2], 0.7, 1e-9, 'heading'); assert.equal(f4[3], 1, 'on');
+  const Fr = { hero: { xy: [f4[0], f4[1]], z: f4[2], w: f4[3] } };
+  for (const [px, pz] of [[101.5, -39.2], [97.8, -43.1], [102.2, -37.5]]) {
+    const W = wgslScope(RIM, 'fn heroPlanG(');
+    const r = W.lets(['h', 'c', 's', 'x', 'z', 't', 'w', 'ez'], { ...vecEnv, F: Fr, heroW: (t) => wgslScope(RIM, 'fn heroW(').expr('return ', { t }), d: { x: px - f4[0], y: pz - f4[1] } });
+    if (r.ez <= 0) near(Math.abs(r.x) - r.w, planDist(px, pz, c, hl), 2e-3, `the water's plan at ${px}, ${pz}`);
+  }
+  H.fill(null);
+  assert.equal(H.f4[3], 0, 'no pose: off');
+});
+
+test('main.js writes her record into the frame block (F.hero) with the frame\'s other fields, off without her contact', () => {
+  const src = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  const at = src.indexOf("U.set('hero', ");
+  assert.ok(at > 0 && src.indexOf("U.set('hero', ", at + 1) < 0, 'one write');
+  const arg = src.slice(at + "U.set('hero', ".length, src.indexOf(');', at));
+  const val = (hook) => Function('hook', `return (${arg});`)(hook);
+  assert.deepEqual(val({ heroContact: { f4: [1, 2, 3, 1] } }), [1, 2, 3, 1], 'her contact\'s f4');
+  assert.deepEqual(val({}), [0, 0, 0, 0], 'none: off');
+  const up = src.indexOf('U.upload(device.queue, ubuf)', at);
+  assert.ok(up > at && up - at < 400 && src.lastIndexOf('U.upload(', at) < src.lastIndexOf("U.set4('underK'", at), 'before the frame block goes up, beside the frame\'s fields');
+  assert.ok(FRAME_FIELDS.some(([n]) => n === 'hero'));
+});
+
+test('the lace is drawn in its own grey, not the whitecaps\' or the wake\'s light, and never as a whitecap', () => {
+  const src = WATER_DRAW_WGSL(wgslStruct(), null, false);
+  const env = (capF, wakeF, lace) => ({ hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: () => lace, heroLaceGate: () => 1, F: { cam: { w: 0 }, wind: { x: 3 } },
+    capF, wakeF, capCol: 5, wakeFoamColour: () => 7, n: 0, s: 0, eSky: 0.9, eSun: 2.1, PI: Math.PI, vec3f: (x) => x });
+  const lace = wgslScope(src, '@fragment fn fs(').lets(['hD', 'hLace', 'wakeH', 'foam', 'foamCol'], env(0.1, 0.05, 0.4));
+  near(lace.foamCol, HULL_BAND.albedo * 3 / Math.PI, 1e-9, 'the lace on top: its own grey in the sky\'s and sun\'s light');
+  const wake = wgslScope(src, '@fragment fn fs(').lets(['hD', 'hLace', 'wakeH', 'foam', 'foamCol'], env(0.1, 0.3, 0.2));
+  near(wake.foamCol, 5 + (7 - 5) * 0.3 / 0.3, 1e-9, 'the wake on top: its colour as before');
+  const caps = { Tair: 1, capCol: 1, soft: 1, sfo: 1, suOn: () => true, select: (f, t, c) => (c ? t : f), vec3f: (x) => x };
+  for (const m of ['let capPart = ', 'let capS = ']) {
+    const W = wgslScope(src, '@fragment fn fs(');
+    near(W.expr(m, { ...caps, foam: lace.foam, wakeH: lace.wakeH, wakeF: 0.05 }), 0, 1e-12, `${m}none of the lace kept as a whitecap`);
+    near(wgslScope(src, '@fragment fn fs(').expr(m, { ...caps, foam: 0.5, wakeH: 0.2, wakeF: 0.2 }), 0.3, 1e-12, `${m}the caps above the wake as before`);
+  }
+});
+
+test('the lace moves with the water\'s time in both its grains (never a frozen pattern)', () => {
+  for (const oct of [0, 1]) {
+    // a noise that moves with its time only in one grain (its xz offset tells them apart: 0 the first grain, 7.3 the second)
+    const noise = (p) => ((p[0] > 1) === (oct === 1) ? 0.5 + 0.4 * Math.sin(3 * p[1]) : 0.5);
+    const ns = [0, 1.7, 4.2].map((t) => wgslScope(HULL_BAND_WGSL(), 'fn heroLace(').lets(['n'], { xz: 0, t, heroNoise: noise, vec3f: (...a) => a }).n);
+    assert.ok(Math.max(...ns) - Math.min(...ns) > 0.02, `grain ${oct + 1} moves: ${ns.map((x) => x.toFixed(3))}`);
+  }
 });

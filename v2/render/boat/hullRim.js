@@ -100,8 +100,9 @@ fn heroRimSlope(g: vec3f) -> vec2f {
 // The water's own contact band at her side (render/water.js fs, in its light: never a sprite over it). dark: how much darker the
 // water is against her (its mirror and body together), falling off over m; lace: a broken foam lace by her side, the water's noise
 // against the distance (gasgiant's foam - distance, saturated), width m, at the wind's gate (calm: faint and grey, never a white
-// collar; never off, as a hull always stirs the water a little; full by windM m/s); grain: the lace's noise scales (1/m) and drift
-export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0.16, 0.55]), windM: Object.freeze([1, 6]), width: 0.35, grain: Object.freeze([5.5, 13.0]) });
+// collar; never off, as a hull always stirs the water a little; full by windM m/s); grain: the lace's noise scales (1/m) and drift;
+// albedo: the lace's own grey (lit by the sky and the sun, render/water.js)
+export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0.16, 0.55]), windM: Object.freeze([1, 6]), width: 0.35, grain: Object.freeze([5.5, 13.0]), albedo: 0.6 });
 export const bandAt = (d, B = HULL_BAND) => B.dark * Math.exp(-Math.max(d, 0) / B.m);
 export const laceGate = (windMs, B = HULL_BAND) => B.lace[0] + (B.lace[1] - B.lace[0]) * ss(B.windM[0], B.windM[1], Math.max(0, windMs || 0));
 // the lace's share at distance d (m) for a noise value n (0-1) and gate g: the noise has to clear the distance, so it breaks up

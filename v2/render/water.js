@@ -46,7 +46,7 @@ import { SHORE as SHORE_M3 } from '../sim/shoreField.js';
 import { UNDER_WGSL, UNDER } from './underMedium.js';   // play as Tessie, phase 2a: the eye under the water
 import { UNDER_STATE } from './underState.js';
 import { createFoamMap, FOAM_MAP_READ_WGSL, FOAM_MAP } from './web-ocean/foamMap.js';
-import { HULL_RIM_WGSL, HULL_BAND_WGSL } from './boat/hullRim.js';   // the water at the player's hull: its rim, lip, band and lace   // waterDetail, fix 2: the persistent foam (web-ocean, MIT)
+import { HULL_RIM_WGSL, HULL_BAND_WGSL, HULL_BAND } from './boat/hullRim.js';   // the water at the player's hull: its rim, lip, band and lace   // waterDetail, fix 2: the persistent foam (web-ocean, MIT)
 
 export const C = LENGTHS.length, NN = N * N, LOOP = 300, LOG_N = 8;   // 4 cascades: 600 / 85 / 12 / 2.1 m
 // the gust look over the shallows (fsMain): its share k at the waterline, full past depth[1] m of water
@@ -956,7 +956,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let hLace = heroLace(v.world.xz, hD, F.cam.w, heroLaceGate(F.wind.x));
   let wakeH = max(wakeF, hLace);
   let foam = max(capF, wakeH);
-  let foamCol = mix(mix(capCol, wakeFoamColour(n, s, eSky, eSun), wakeF / max(foam, 1e-4)), vec3f(0.6) * (eSky + eSun) / PI, step(max(capF, wakeF), hLace) * step(1e-4, hLace));
+  let foamCol = mix(mix(capCol, wakeFoamColour(n, s, eSky, eSun), wakeF / max(foam, 1e-4)), vec3f(${HULL_BAND.albedo.toFixed(2)}) * (eSky + eSun) / PI, step(max(capF, wakeF), hLace) * step(1e-4, hLace));
   // past DEEP0 the bed fades out (the terrain stops drawing it below 60 m) and the water's own body, the bed's limit at
   // depth (the backscatter R∞ under the same light, terrain.js), takes its place
   let deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
