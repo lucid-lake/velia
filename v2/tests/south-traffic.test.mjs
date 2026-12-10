@@ -212,14 +212,41 @@ test('in narrow water (the bay\'s mouth both ways, its west-end turn) no plan ma
     }
     return { gap, dmin, vAt };
   };
-  for (const sAt of [16600, 18950, 21650]) for (const u of [2, 4]) for (const ang of [-90, 60, 180]) {
+  for (const sAt of [16600, 18950, 21650]) for (const u of [1, 2, 4]) for (const ang of [-90, 60, 180]) {
     const { gap } = run(sAt, u, ang);
     assert.ok(gap > 3, `s ${sAt}, ${u} m/s at ${ang}°: her hull came within ${gap.toFixed(1)} m of his`);
+  }
+  // a slow player head-on in the bay (1 m/s: a kayak, a sailboat in light air) reaches her only after her 3-minute look ahead: a stop
+  // that looks clear inside it must not pass, so she bends past him under way instead of stopping in his path
+  for (const sAt of [18600, 20200]) {
+    const { gap } = run(sAt, 1, 180);
+    assert.ok(gap > 30, `s ${sAt}, 1 m/s head-on: her hull came within ${gap.toFixed(1)} m of his`);
   }
   for (const sAt of [6000, 17500, 20500, 30500]) {
     const { dmin, vAt } = run(sAt, 4, 90, 40);
     assert.ok(dmin >= 100 || vAt < 0.2, `s ${sAt}: he turned into her 40 s into her give-way; ${dmin.toFixed(1)} m centre to centre at ${vAt.toFixed(2)} m/s`);
   }
+});
+
+test('her clear water is read for the lap she is on: a flee on the dinner lap after one on the main lap bends only as far as the '
+  + 'dinner lap\'s water allows, on an eased drift', () => {
+  // a home pier at the origin; the main lap runs north, the dinner lap south, each back on its east side; shoal water 15 m west of the
+  // dinner lap's southbound leg (her starboard there), deep water everywhere else; she flees to starboard at s 1000 on each lap
+  const row = { route: [{ at: [0, 0], stop: 'pier' }, [0, -3000], [400, -3000], [400, -200]],
+    laps: { dinner: [{ at: [0, 0], stop: 'pier' }, [0, 3000], [400, 3000], [400, 200]] } };
+  const life = lifeOf({ id: 'p', runs: [{ dep: '10:00' }, { dep: '11:00', lap: 'dinner' }] }, { lapS: paddleLapS(row) });
+  const S = createPaddleWheeler({ route: paddleRoute(row), laps: paddleLaps(row), life, hour: 9.9, seed: 1, depthAt: (x, z) => (z > 300 && x < -15 ? 1 : 30) });
+  const hit = {}, dt = 0.1;
+  let latV = 0, latAcc = 0, latMax = 0;
+  for (let t = 0; t < 3 * 3600 && !(hit.dinner && !S.boat.react); t += dt) {
+    if (S.boat.mode === 'run' && !S.boat.home && S.boat.s > 1000 && S.boat.s < 1100 && !hit[S.lap]) { hit[S.lap] = true; S.hit('paddle', 'splash', -1, { flee: 1 }); }
+    S.post(dt, null, { hour: 9.9 + t / 3600 });
+    if (hit.dinner && S.boat.react) { latAcc = Math.max(latAcc, Math.abs(S.boat.latV - latV) / dt); latMax = Math.max(latMax, S.boat.lat); }
+    latV = S.boat.latV;
+  }
+  assert.ok(hit.main && hit.dinner, 'a flee on each lap');
+  assert.ok(latMax <= 10.1, `the dinner lap's flee bent ${latMax.toFixed(1)} m (10 m of clear water)`);
+  assert.ok(latAcc <= PADDLE_RUN.giveWay.latAcc + 1e-9, `the bend's drift eased (${latAcc.toFixed(3)} m/s²)`);
 });
 
 // one lap from her departure; he crosses her bow 100 s ahead of her at 3 m/s once she reaches s on her lap (none: undisturbed)

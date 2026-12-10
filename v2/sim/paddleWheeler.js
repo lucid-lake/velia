@@ -117,10 +117,11 @@ export const PADDLE_RUN = Object.freeze({
   // the give-way (a power-driven vessel keeps out of the way of a sailing vessel): while the player is within rangeM on a course that
   // would bring him within passM of her middle in aheadS, she takes early, substantial action. Every everyS she starts a search: each
   // bend off her route (lats, m, either side) at each share of her cruise (ks), run ahead over aheadS in stepS steps (her speed law,
-  // the eased bend, her helm), him held on his present course; she steers the cheapest plan that passes passM clear (cost: perM per
-  // metre of bend, slow per share of speed given up, port for a bend to port, swap for changing sides); a smaller bend or more speed
-  // only once it passes holdM wider. The search runs at most planRate plan steps a second of her clock, spread over the ticks (one
-  // plan at a time; she keeps her last plan until it ends), so no frame pays for a whole search. She rejoins her route when his
+  // the eased bend, her helm), him held on his present course, then both held on their courses to his closest approach; she steers
+  // the cheapest plan that passes passM clear (cost: perM per metre of bend, slow per share of speed given up, port for a bend to
+  // port, swap for changing sides); a smaller bend or more speed only once it passes holdM wider. The search runs at most planRate
+  // plan steps a second of her clock, spread over the ticks (one plan at a time; she keeps her last plan until it ends), so no frame
+  // pays for a whole search. She rejoins her route when his
   // course is clear of it. The bend eases in and out (latAcc, at most latRate and never steeper than bendDeg off her route); the time
   // she falls behind her timetable while she yields is made up afterwards at catchKn over her cruise on the open-water legs (the
   // slow legs are no-wake water: time lost after her last open leg stays lost, a minute or two, and her pier stop absorbs it).
@@ -248,7 +249,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
   function holdHome(due, lap) { boat.home = true; boat.due = due; boat.dueLap = lap; boat.stopLeft = Infinity; boat.lagS = 0; }
   function leaveHome() {
     const L = loops[boat.dueLap] ?? loops.main;
-    if (L !== loop) { loop = L; boat.s = 0; boat.stopIdxAt = 0; boat.stopIdx = 1 % loop.stops.length; }
+    if (L !== loop) { loop = L; roomOf.clear(); boat.s = 0; boat.stopIdxAt = 0; boat.stopIdx = 1 % loop.stops.length; }
     boat.home = false; boat.due = null; boat.stopLeft = 0;
   }
   // alongside her home pier: the lines bring her onto the berth (her place at the stop, her last leg's heading), a slow warp, never a jump
@@ -294,14 +295,15 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     return [u * Math.sin(h) + w * Math.cos(h), -u * Math.cos(h) + w * Math.sin(h)];
   };
   // one plan (bend L, share k of her cruise) run ahead from now against the player on his present course: the nearest pass (m, her
-  // middle to his; cut short once it is under floor); the bend narrows where the water does (room). planSteps counts the steps run.
+  // middle to his; cut short once it is under floor), to his closest approach; the bend narrows where the water does (room). planSteps
+  // counts the steps run.
   let planSteps = 0;
   function planMin(L, k, px, pz, vx, vz, floor = 0) {
     const G = K.giveWay, dt = G.stepS, segs = loop.seg, n = segs.length, len = loop.length;
     // the segment under s, walked forward from the last (s only grows within a plan)
     const seek = (c, s) => { const w = ((s % len) + len) % len; if (w < segs[c].s0) c = 0; while (c < n - 1 && w > segs[c].s0 + segs[c].L) c++; return c; };
     // her own steer, coarse: the speed law, the eased bend, the helm's pursuit of the bent point a look ahead
-    let s = boat.s, lat = boat.lat, latV = boat.latV, v = boat.v, x = boat.x, z = boat.z, h = boat.heading, yr = boat.yawRate, dmin = Math.hypot(px - x, pz - z);
+    let s = boat.s, lat = boat.lat, latV = boat.latV, v = boat.v, x = boat.x, z = boat.z, h = boat.heading, yr = boat.yawRate, dmin = Math.hypot(px - x, pz - z), tEnd = 0;
     let ci = seek(0, s), cl = seek(ci, s + K.look);
     for (let t = dt; t <= G.aheadS; t += dt) {
       planSteps++;
@@ -323,8 +325,12 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       s += Math.max(0, (x - g.a[0] - gx * wi) * gx + (z - g.a[1] - gz * wi) * gz);
       dmin = Math.min(dmin, Math.hypot(px + vx * t - x, pz + vz * t - z));
       if (dmin < floor) return dmin;
+      tEnd = t;
     }
-    return dmin;
+    // still closing when the window ends (a slow player, or her stopped): both held on their courses to his closest approach
+    const rx = px + vx * tEnd - x, rz = pz + vz * tEnd - z, wx = vx - Math.sin(h) * v, wz = vz + Math.cos(h) * v, ww = wx * wx + wz * wz;
+    const tc = ww < 1e-9 ? 0 : -(rx * wx + rz * wz) / ww;
+    return tc > 0 ? Math.min(dmin, Math.hypot(rx + wx * tc, rz + wz * tc)) : dmin;
   }
   // the give-way (K.giveWay): { on, L (the bend she steers to, m), k (the share of her cruise) }. A search starts every everyS and
   // runs its plans over the ticks within planRate (credit: the plan steps this tick may still run); she keeps gw until it ends.
