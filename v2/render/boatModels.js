@@ -14,6 +14,7 @@
 //   each frame: gm.pump() while gm.queued; gm.ready; gm.drawOpaque(pass, c, slots); gm.drawGlass(pass, c); gm.shadow(pass, c)
 import { MAT_FLOATS, KIND, RANGES } from './boat/models.js';
 import { UNDER_SIDES } from './underMedium.js';
+import { BOAT_LOOK } from './boatLook.js';
 
 export const MODEL_UPLOAD_BYTES = 1 << 20;   // a frame's slice of the vertex set (as the terrain's)
 export const TEX_SIZE = Object.freeze([1024, 512]);   // every image's layer (the dodger's are 1024 × 512; the 512² ones stretch)
@@ -24,6 +25,25 @@ export const STAIN_FADE_M = Object.freeze([0.0012, 0.0035]);   // the stainless 
 // than a pixel keeps its tile pattern through every mip, and 160 repeats along the stern bolster read as a braided rope from the
 // close chase camera (2026-11-27); past the fade the colour is the tile's mean (the 1 × 1 mip) and the normal map is flat
 export const TEX_FADE_UV = Object.freeze([0.03, 0.12]);
+// the race livery's waterline (render/boatLook.js blWaterline, the lake fleet's, on the player's sloop and her rivals): the wet band the
+// ripples keep wet (BOAT_LOOK.wetM: a ragged top 12-20 cm over her waterline, by her hull frame's height), darker low down; and the
+// contact tone, the shaded tuck where she meets the drawn water (by the height over it, waterAt: it rides the chop with her), at least
+// contactPx pixels tall so the line holds at range. wet: the band's darkening at its foot (her topsides are a new race boat's: the
+// lake fleet's 0.55 read as old paint on the cream boot top); contact: the tone's darkening; under: m under the drawn water it fades
+// out by (what is under it is the underwater medium's: render/underwater.js); soft: the dark water's shade on her lowest topsides (its
+// darkening at the water and its fall-off, m), so the cream boot top greys toward the lake instead of meeting it at a hard edge
+export const HULL_WATERLINE = Object.freeze({ wetM: BOAT_LOOK.wetM, wet: 0.38, contactM: BOAT_LOOK.contactM, contactPx: BOAT_LOOK.contactPx, contact: 0.72,
+  under: 0.03, soft: Object.freeze([0.35, 0.09]) });
+// the livery's waterline darkening (the shader's twin, its albedo factor): y her hull frame's height (m), hw the height over the drawn
+// water (m), aaY a pixel in y (m), lapK 0-1 the ragged top's noise
+export function hullWaterlineK(y, hw, aaY = 0.01, lapK = 0.5) {
+  const W = HULL_WATERLINE, ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  const lap = W.wetM[0] + (W.wetM[1] - W.wetM[0]) * lapK;
+  const wl = (1 - ss(lap - 0.012 - aaY, lap + aaY, y)) * (0.75 + 0.25 * (1 - Math.min(1, Math.max(0, y / lap)))) * ss(-0.03 - aaY, -0.03 + aaY, y);
+  const un = ss(-W.under - aaY, -0.005, hw), ct = (1 - ss(0, Math.max(W.contactM, W.contactPx * aaY), hw)) * un;
+  const sh = W.soft[0] * Math.exp(-Math.max(hw, 0) / W.soft[1]) * un;
+  return (1 - W.wet * wl) * (1 - W.contact * ct) * (1 - sh);
+}
 
 // the WGSL that every GLB pipeline shares (on top of render/boat.js's MODEL + LIGHT_FN)
 export const GLB_HEAD = `
@@ -117,11 +137,13 @@ const LIV_BOOT0 = 0.028; const LIV_BOOT1 = 0.118; const LIV_COVE = 0.19; const L
 // haze over the navy round the sun's mirror point (the transom at a low sun)
 const HULL_GLOSS = vec2f(0.06, 0.03);
 const LIV_CREAM = vec3f(0.80, 0.77, 0.70); const LIV_GOLD = vec3f(0.62, 0.41, 0.12);
-fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, s: ptr<function, Surf>) {
+// side: a side face (the boot top and the stripes); the topsides' colour also takes the counter's downward faces under the transom
+// (boat/models.js hullSkin), so the stern overhang reads navy, not a pale faceted wedge of the gelcoat under it
+fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, hw: f32, aaY: f32, s: ptr<function, Surf>) {
   gelcoat(lp, nl, vc, scale, s);
-  let y = lp.y; let side = 1.0 - smoothstep(0.45, 0.7, abs(nl.y));
+  let y = lp.y; let side = 1.0 - smoothstep(0.45, 0.7, abs(nl.y)); let notUp = 1.0 - smoothstep(0.45, 0.7, nl.y);
   let boot = smoothstep(LIV_BOOT0 - LIV_E, LIV_BOOT0 + LIV_E, y) * (1.0 - smoothstep(LIV_BOOT1 - LIV_E, LIV_BOOT1 + LIV_E, y)) * side;
-  let tops = smoothstep(LIV_BOOT1 - LIV_E, LIV_BOOT1 + LIV_E, y) * side;
+  let tops = smoothstep(LIV_BOOT1 - LIV_E, LIV_BOOT1 + LIV_E, y) * notUp;
   let cove = (1.0 - smoothstep(LIV_COVE_W * 0.5 - LIV_E, LIV_COVE_W * 0.5 + LIV_E, abs(d - LIV_COVE))) * tops;
   let pin = (1.0 - smoothstep(LIV_PIN_W * 0.5 - LIV_E, LIV_PIN_W * 0.5 + LIV_E, abs(d - LIV_PIN))) * tops;
   var a = (*s).alb;
@@ -136,6 +158,14 @@ fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, s: ptr
   a = mix(a, LIV_CREAM, pin);
   (*s).alb = a;
   (*s).rough = mix((*s).rough, 0.14, max(boot, max(cove, pin)));
+  // the waterline (HULL_WATERLINE): the wet band to its ragged top, a little darker low down, glossy; then the contact tone at the water
+  let lap = ${HULL_WATERLINE.wetM[0].toFixed(3)} + ${(HULL_WATERLINE.wetM[1] - HULL_WATERLINE.wetM[0]).toFixed(3)} * n01(vec3f(lp.z * 3.0, 0.0, 1.7));
+  let wl = (1.0 - smoothstep(lap - 0.012 - aaY, lap + aaY, y)) * mix(0.75, 1.0, 1.0 - clamp(y / lap, 0.0, 1.0)) * smoothstep(-0.03 - aaY, -0.03 + aaY, y);
+  let un = smoothstep(-${HULL_WATERLINE.under.toFixed(3)} - aaY, -0.005, hw);
+  let ct = (1.0 - smoothstep(0.0, max(${HULL_WATERLINE.contactM.toFixed(3)}, ${HULL_WATERLINE.contactPx.toFixed(2)} * aaY), hw)) * un;
+  let sh = ${HULL_WATERLINE.soft[0].toFixed(3)} * exp(-max(hw, 0.0) / ${HULL_WATERLINE.soft[1].toFixed(3)}) * un;
+  (*s).alb *= (1.0 - ${HULL_WATERLINE.wet.toFixed(3)} * wl) * (1.0 - ${HULL_WATERLINE.contact.toFixed(3)} * ct) * (1.0 - sh);
+  (*s).rough = mix((*s).rough, 0.1, wl * (1.0 - tops)); (*s).coat *= 1.0 - 0.6 * ct;
 }
 const PITCH = 0.010;
 fn nonskid(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, dpx: vec3f, dpy: vec3f, s: ptr<function, Surf>) {
@@ -250,7 +280,10 @@ fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy
   if (mt.kind.y >= 0.0) { let l = i32(mt.kind.y); s.alb *= mix(textureSampleGrad(texC, sRep, v.uv, l, duvx, duvy).rgb, textureSampleLevel(texC, sRep, v.uv, l, 16.0).rgb, far); }
   if (mt.kind.w >= 0.0) { let l = i32(mt.kind.w); let t = mix(textureSampleGrad(texD, sRep, v.uv, l, duvx, duvy), textureSampleLevel(texD, sRep, v.uv, l, 16.0), far); s.rough *= t.g; s.metal *= t.b; }
   if (kind == ${KIND.gelcoat}) { gelcoat(v.lp, nl0, vc, mt.ex.y, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); } }
-  else if (kind == ${KIND.livery}) { livery(v.lp, nl0, vc, mt.ex.y, v.uv.x, M.p.w, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); } }
+  else if (kind == ${KIND.livery}) {
+    let hw = v.world.y - select(M.q.y, waterAt(v.world.xz), wpOn());   // the height over the drawn water (the waterline's contact tone)
+    livery(v.lp, nl0, vc, mt.ex.y, v.uv.x, M.p.w, hw, max(abs(dpx.y) + abs(dpy.y), 1e-4), &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); }
+  }
   else if (kind == ${KIND.nonskid}) { nonskid(v.lp, nl0, vc, mt.ex.y, dpx, dpy, &s); }
   else if (kind == ${KIND.antifouling}) { s.alb = vc * mix(0.85, 1.12, n01(v.lp * vec3f(3.0, 6.0, 3.0))); s.rough = 0.9; s.metal = 0.0; if (M.q.x > 0.0) { underbody(v.lp, clamp(M.q.x, 0.0, 1.0), &s); } }
   else if (kind == ${KIND.stainless}) { stainless(v.lp, max(length(dpx), length(dpy)), &s); }

@@ -231,7 +231,9 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 - **Her record** (`heroContactInto`, a frame after the boat's update): her waterline's centre on the mean of the drawn water's 5 x 3
   patch under her; shifted to lee by `heelShift` x sin(heel) (her flared topsides widen the lee waterline: 5 cm at 7° on the hull
   mesh); half beam 1.25 m and half length LWL/2 - 0.15 m, fitted to the drawn hull's edge from a low Chase view (the full 3.63 m drew
-  the line out past her counter at the transom).
+  the line out past her counter at the transom); the plan draws in aft to 0.85 x the half beam at the transom (`stern`, from 0.64 of her
+  length), as the hull's waterline does (1.35 m at its widest, 1.11-1.16 m at the transom): a full-beam stern left a dark tick of line
+  past the transom's corner. The other craft keep a full-beam stern.
 - **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
   map's bow roll and foam strip. The line, the shade and the ring stay on at every speed.
 - **The ring by the lake's state:** the record's spare float is the ring's gain (1 for every other craft); hers is
@@ -241,6 +243,18 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 - **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 6 ABBA rounds of 240 frames against main, load average 3.3-4.3; one draw more):
   1280 x 720 High, the low close view +0.07 ms (0.02 to 0.09), the default Chase at 18:45 +0.14 ms (0.04 to 0.18; its scene pass
   +0.04 ms); Battery +0.05 ms (0.03 to 0.10); the phone profile (844 x 390, Battery, DPR 1) +0.02 ms (0.00 to 0.02).
+
+### Her waterline on the hull (render/boatModels.js livery, HULL_WATERLINE; render/boat/models.js hullSkin)
+The race livery carries the lake fleet's waterline (render/boatLook.js blWaterline), so the cream boot top does not meet the water at a
+hard edge. Her rivals share it (the same hull).
+- **The wet band:** 12-20 cm (BOAT_LOOK.wetM, a ragged top along her), by the hull frame's height; darker low down (x 0.62 at its foot,
+  x 0.71 at its top: a new race boat's, lighter than the fleet's 0.55), glossy on the boot top.
+- **The contact tone:** by the height over the drawn water (`waterAt`, so it rides the swell with her): x 0.28 at the water, gone by
+  5 cm or 2.5 pixels, whichever is taller; plus the dark water's soft shade on her lowest topsides (x 0.65 at the water, falling off
+  over 9 cm). Under the drawn water it fades out within 3 cm (the underwater medium shades what is below).
+- **The counter:** the stern overhang's downward faces (aft of z 3.3 m, -0.08 to 0.5 m over her waterline) are hull skin, and the
+  topsides' colour takes every face but an upward one, so the counter is navy, not a pale faceted wedge of gelcoat under the transom.
+- **Cost:** shader maths on the hull's livery fragments (the patch read is uniforms). Tests: `tests/hull-waterline.test.mjs`.
 
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real

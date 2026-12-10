@@ -5,7 +5,9 @@
 // near or far, at the cost of one quad each). Shared by the power craft (render/smallCraft.js), the paddle-wheelers
 // (render/paddleWheeler.js) and the player's sloop (render/boat.js), each its own instance and one instanced draw; the moored fleet keeps its own (render/mooredCraft.js
 // fsContact: her topsides mirrored in the surface).
-//   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max })
+//   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max, stern })
+//     stern: her plan's half beam at the transom as a share of her widest (1: full beam aft, the power craft's and the paddle-wheelers';
+//     a sloop's waterline draws in aft, and a full-beam plan drew the line out past her transom's corner)
 //   BC.set(i, { x, y, z, heading, halfL, halfB, v, ring })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s;
 //     ring: the rest ring's gain, 1 by default)
 //   BC.commit(n)   once a frame, after the records;   BC.draw(pass, c)   after the water
@@ -20,10 +22,17 @@ import { BOAT_LOOK_WGSL } from './boatLook.js';
 // sheet)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, line: 0.62, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
   bow: 0.95, spread: 0.354, bowS: 1.6, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0, lift: 0.1, sunFloor: 0.35 });
+// STERN_FROM: the share of her length from the stem where a tapered plan (stern < 1) starts drawing in
+export const STERN_FROM = 0.64;
+// her plan's half beam as a share of her widest at t (0 the stem, 1 the transom), for a stern share (the shader's own plan; its twin)
+export const planHalfBeam = (t, stern = 1) => {
+  const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  return (0.12 + 0.88 * Math.sqrt(ss(0, 0.6, t))) * (1 + (stern - 1) * ss(STERN_FROM, 1, t));
+};
 const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain)
 const f = (x) => x.toFixed(3);
 
-const CONTACT_WGSL = (fs) => `${COMMON(fs)}
+const CONTACT_WGSL = (fs, stern = 1) => `${COMMON(fs)}
 ${BOAT_LOOK_WGSL}
 @group(2) @binding(0) var<storage, read> BR: array<vec4f>;
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
@@ -52,7 +61,7 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   let x = dot(d, A[0]); let z = -dot(d, A[1]);   // across, aft (the bow at z = -half length)
   let hl = b.x; let hb = b.y; let sp = b.z; let k = smoothstep(0.4, ${f(BOAT_CONTACT.full)}, sp);
   // her plan: full beam aft, drawn in to a point at the stem (the moored fleet's bed shade's plan)
-  let t = clamp((z / hl + 1.0) * 0.5, 0.0, 1.0); let w = hb * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t)));
+  let t = clamp((z / hl + 1.0) * 0.5, 0.0, 1.0); let w = hb * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t)))${stern < 1 ? ` * mix(1.0, ${f(stern)}, smoothstep(${f(STERN_FROM)}, 1.0, t))` : ''};
   let dz = abs(z) - hl; var dist = abs(x) - w; if (dz > 0.0) { dist = length(vec2f(max(abs(x) - w, 0.0), dz)); }
   if (dist < 0.0) { discard; }   // under her (her hull is drawn there)
   let fw = max(fwidth(dist), 1e-4); let tt = F.cam.w;
@@ -93,13 +102,13 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   return vec4f(col * foam, foam + aD * (1.0 - foam));
 }`;
 
-export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24 }) {
+export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1 }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const data = new Float32Array(REC * 4 * max);
   const buf = device.createBuffer({ label: `${name}-contact`, size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: `${name}-contact`, entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: buf } }] });
-  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct));
+  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct, stern));
   const pipe = `${name}-contact`;
   reg.add(pipe, { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs' },
     fragment: { module: mod, entryPoint: 'fs', targets: [{ format: hdrTarget.format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },

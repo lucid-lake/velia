@@ -15,8 +15,9 @@ import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 // unit sin(heel) (her flared topsides widen the lee waterline and narrow the windward one; measured on the hull mesh at 7° and 10°);
 // endM: m her plan stops short of her published waterline at each end (the drawn hull's counter clears the water at the transom: a
 // full-length plan drew the line out past it); vMax: m/s the record's speed is capped at; ring: the rest ring's gain on a glassy lake,
-// rising to 1 between windM m/s of true wind
-export const HERO_CONTACT = Object.freeze({ halfB: 1.25, endM: 0.15, heelShift: 0.45, vMax: 1.0, ring: 0.35, windM: Object.freeze([1, 5]) });
+// rising to 1 between windM m/s of true wind; stern: her plan's half beam at the transom as a share of halfB (the hull mesh's waterline:
+// 1.35 m at its widest, 1.11-1.16 m at the transom; render/boatContact.js stern)
+export const HERO_CONTACT = Object.freeze({ halfB: 1.25, endM: 0.15, heelShift: 0.45, vMax: 1.0, ring: 0.35, windM: Object.freeze([1, 5]), stern: 0.85 });
 
 // out: her contact record (render/boatContact.js set) from the sim's pose, the mean height y of the drawn water under her and halfL, half
 // her waterline length. Her starboard axis is (cos h, sin h) (the contact shader's), her lee for a positive heel
@@ -31,7 +32,7 @@ export function heroContactInto(out, pose, y, halfL) {
 }
 
 export function createHeroContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', heightAt = null, dims = DEFAULT_DIMS }) {
-  const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: 'boat', max: 1 });
+  const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: 'boat', max: 1, stern: HERO_CONTACT.stern });
   const W = new Float32Array(PATCH_FLOATS), rec = {}, halfL = dims.HULL.lwl / 2 - HERO_CONTACT.endM;
   return {
     get stats() { return BC.stats; },
