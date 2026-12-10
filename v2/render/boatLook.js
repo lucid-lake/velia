@@ -76,7 +76,7 @@ fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) 
     // the gelcoat's sheen is still there, unevenly: chalked matte where the sun and the fenders have had it, a soft gloss in the
     // patches a hand has waxed or the dock never touches (orange peel breaks the highlight)
     let chalk = smoothstep(0.3, 0.75, blN3(lp * vec3f(0.9, 1.6, 0.9) + vec3f(own * 23.0)));
-    s.rough = mix(s.rough, mix(0.2, 0.46, chalk) + 0.05 * blN3(lp * 40.0), wear); s.spK = mix(s.spK, mix(0.95, 0.5, chalk), wear);
+    s.rough = mix(s.rough, mix(0.28, 0.5, chalk) + 0.05 * blN3(lp * 40.0), wear); s.spK = mix(s.spK, mix(0.8, 0.5, chalk), wear);
     alb *= 1.0 - 0.07 * wear * (1.0 - chalk);
     s.alb = alb;
   }
