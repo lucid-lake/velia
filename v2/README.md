@@ -89,6 +89,10 @@ with the load), `compute.forest`, `scene.depth`, `scene.solid2` (after the birds
 `post.bloom`, `prime.show` (a capture), `stats.show`. boot() keeps no reference to the show; other readers by name:
 `ctx.plugins.has('fireworks')` (the kayaks' evening), `__velia.fireworks` (the page tests and tools).
 
+The sun's rays through the cloud deck are a row (living/plugins/sunRays.js; the pass: render/sunRays.js; policy `sunRays`: a
+desktop and a tablet, never a phone; `?rays=` scales them, 0 builds none). It adds its `sun-rays` pass after `fw-post` at
+`graph.post`, keeps the scene's depth through `scene.depth` and sets its strength in `fill.living`; `__velia.sunRays()` reads it.
+
 A new living-lake feature in 4 steps, 2 files:
 1. `living/lakePlugins.js`: its row (`on` from its `src/core/features.js` policy, `group`, `create`, the `at` hooks it needs).
 2. Same file, `ORDER`: its id at each anchor it uses, where it should run among the others.

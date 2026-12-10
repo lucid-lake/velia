@@ -76,7 +76,7 @@ import { blipGlyph, blipPath } from '../ui/tessieHud.js';   // skills v2's Sonar
 import { SURGE, surgeResolve, awaySide as surgeAway } from '../sim/tessieSurge.js';   // Pounce's slap: the Tail Surge's swell
 import { BREACH, breachSlowK, breachLanding, breachBeside } from '../sim/tessieBreach.js';   // Pounce's leap: the Breach's arc and landing
 import { Press } from '../../src/ui/pointer.js';
-import { markFound, createSeenSweep } from '../sim/tessieGuide.js'; import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, splashType, isPassive } from '../sim/tessieBounty.js';
+import { markFound, createSeenSweep } from '../sim/tessieGuide.js'; import { createTessieBounty, BOUNTY, BOUNTY_KIND, SKILL_ORDER, SKILL_NAMES, SETS, HUNTS, splashType, isPassive } from '../sim/tessieBounty.js';
 import { waryOf, WARY, chatterLine } from '../sim/tessieWary.js';   // phase 6: the lake grows wary by her level
 import { createLevelUp, LEVEL_UP } from '../sim/tessieLevelUp.js';
 import { frameK } from '../sim/tessieFit.js';   // the camera's pull-back for the struck boat's size
@@ -311,9 +311,9 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   const R = bounty ? createSkills(RPG_SKILLS_TABLE) : null;
   if (R && cheatOn.v) { C.skills.free(true); R.free(true); }
   const marks = new Map();   // id → until (s, her clock): the boats the last ping marked
-  const skillAt = new Map();   // id → { t, until } (s, her clock): the last Sonar ping that marked the boat or Lure that lured it (the fastest record)
+  const skillAt = new Map();   // id → { t, until, by } (s, her clock; by 'sonar' | 'lure'): the last Sonar ping that marked the boat or Lure that lured it (the fastest record)
   const sinceSkill = (id) => { const k = skillAt.get(id); return k && clock <= k.until ? clock - k.t : undefined; };
-  const markedNow = (id) => { const k = skillAt.get(id); return !!k && clock - k.t <= Math.max(BOUNTY.markedS, k.until - k.t); };   // the bonus: a ping or a lure within 30 s (or while it lasts)
+  const markedBy = (id) => { const k = skillAt.get(id); return k && clock - k.t <= Math.max(BOUNTY.markedS, k.until - k.t) ? k.by : null; };   // the bonus: a ping or a lure within 30 s (or while it lasts): which one, for the hunts
   let ping = null, lureFx = null, halcyonLure = null, rimT = -1;   // ping { rangeM, until, tail, at, d (id → m) }; lureFx { x, z, t0, n, w, ids }; halcyonLure { x, z, until }
   // the skills' looks (SKILL_FX): the spray (her plug-in's skillFx at its tier), the waves on her water, a record of each kind laid
   const fxTier = plugin.skillTier ?? 'full', fxOn = fxTier !== 'none';
@@ -612,7 +612,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const st = ctx ?? strike ?? { depthM: C.state.nose, hidden: !!C.state.hidden, seen: null, skill: null };
     const splash = splashType(kind);   // the jet ski's rider and the paddle-wheeler's decks are splashed, never wrecked
     const times = (wreckAt.get(b.id) ?? []).filter((t) => clock - t < BOUNTY.repeatS); times.push(clock); wreckAt.set(b.id, times);   // the same boat again
-    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, home: b.home, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedNow(b.id) }, { day: day() });
+    const r = bounty.score({ kind, depthM: st.depthM, hidden: st.hidden, seen: !!st.seen?.has(b.id), skill: st.skill, splash, home: b.home, sinceS: sinceSkill(b.id), repeat: times.length - 1, marked: markedBy(b.id) }, { day: day() });
     if (r?.repeat) tip(REPEAT_LINE.kind, REPEAT_LINE.text);   // the first time the same boat pays less: why (once ever)
     if (r?.marked) tip(MARKED_LINE.kind, MARKED_LINE.text);   // the first time a marked or lured boat pays more: why (once ever)
     if (r?.first && FIRST_LINES[kind]) firstWait.push(kind);   // its first of a type: a line once ever (after a level line it reached)
@@ -623,7 +623,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   // a score that reached a level: the line asks at once; the halo and the ranks follow
   function leveled(r) {
     if (r?.levels?.length) levelUp?.levelUp();
-    if (r?.set) { const S = SETS.find((x) => x.id === r.set); if (S) { tip(S.kind, S.legend); log.sets = [...(log.sets ?? []), { id: S.id, at: +clock.toFixed(1) }]; } }   // phase 6: its legend line, once
+    if (r?.set) { const S = SETS.find((x) => x.id === r.set); if (S) { tip(S.kind, S.legend); log.sets = [...(log.sets ?? []), { id: S.id, at: +clock.toFixed(1) }]; } } for (const H of HUNTS.filter((h) => r?.hunts?.includes(h.id))) { tip(H.kind, H.line); log.hunts = [...(log.hunts ?? []), { id: H.id, at: +clock.toFixed(1) }]; }   // a set's legend line and a hunt's line, once each
     rpgSync(true);
   }
   // the save read at most every RPG.readS (now: force): the Dash's numbers by its rank, the pips, the legend's lines, the halo
@@ -707,7 +707,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (!fresh.length) return null;
     for (const id of ids) splashAt.set(id, clock);
     const since = fresh.map(sinceSkill).filter(Number.isFinite);   // a lured kayak splashed: the fastest record too
-    const r = bounty.score({ kind: 'kayak', splash: true, depthM: 0, hidden: false, seen: false, marked: fresh.some(markedNow), ...(since.length ? { sinceS: Math.min(...since) } : {}) }, { day: day() });
+    const by = fresh.map(markedBy), r = bounty.score({ kind: 'kayak', splash: true, depthM: 0, hidden: false, seen: false, marked: by.includes('lure') ? 'lure' : by.find(Boolean) ?? null, ...(since.length ? { sinceS: Math.min(...since) } : {}) }, { day: day() });
     if (r?.marked) tip(MARKED_LINE.kind, MARKED_LINE.text);
     if (r?.first) firstWait.push('kayak');
     if (r) { log.bounty.push({ kind: 'kayak', splash: true, xp: r.xp, first: r.first, levels: r.levels, ...(r.marked ? { marked: true } : {}), at: +clock.toFixed(1) }); if (log.bounty.length > 8) log.bounty.shift(); hud?.level(bounty.legend()); leveled(r); }
@@ -759,7 +759,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     for (const id of kayaks()?.lure?.(boil.x, boil.z, row.rangeM, s, { arriveM: row.kayakM, wait: (kid) => lureNotice(`k:${kid}`) }) ?? []) {   // the kayakers judge their own sighting (the watch, the wariness)
       const k = `k:${id}`, wait = lureNotice(k); ids.push(k); noticed.set(k, { from: clock + wait, until: clock + wait + s });
     }
-    for (const [id, w] of noticed) skillAt.set(id, { t: clock, until: w.until });
+    for (const [id, w] of noticed) skillAt.set(id, { t: clock, until: w.until, by: 'lure' });
     const lastUntil = Math.max(clock + LURE.ringS, ...[...noticed.values()].map((w) => w.until));
     lureFx = { x: boil.x, z: boil.z, t0: clock, n: 0, w: 0, ids: ids.slice(), noticed, until: Math.min(clock + LURE.boilS, lastUntil), hopT: clock };
     sim.emit?.('flick', 'tail'); fxNote('lure', 'flick');
@@ -778,7 +778,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     const row = SONAR_RANKS[rank], n = nose(); if (!R || !row || !n || W.as !== 'tessie') return false;
     R.rank('sonar', rank); if (!R.press('sonar')) return false;
     const found = sonarPing({ x: n.x, z: n.z }, targets(), { rangeM: row.rangeM });
-    markFound(bounty, found); marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS }); }
+    markFound(bounty, found); marks.clear(); for (const m of found) { marks.set(m.id, clock + row.markS); skillAt.set(m.id, { t: clock, until: clock + row.markS, by: 'sonar' }); }
     ping = { rangeM: row.rangeM, until: clock + row.markS, tail: row.tail, seen: row.seen, at: clock, x: n.x, z: n.z, psi: n.psi, d: new Map(found.map((m) => [m.id, m.d])), n: found.length };
     pingArg.found = found.length;
     fxNote('sonar', 'pulse');

@@ -19,6 +19,7 @@
 //                five skills Dash, Lure, Sonar, Tail Surge, Breach) keeps its bounty, XP, level and Dash's ranks; every other rank comes
 //                back as a point (moved: how many, for the one line that says so) and the trials start again
 //   the seen     seen: [entry ids] (additive, no _v change): the Boats tab's entries she has found; T.see(id) → true when new
+//   the hunts    hunts: [hunt ids] (additive, no _v change): the HUNTS she has completed, each once, + BOUNTY.hunt XP
 //   the trials   Sonar, Lure and Pounce (TRIAL_SKILLS) have BOUNTY.trials (5) free uses while locked, in any order (the unlock order
 //                binds only a point); a trial use acts as rank 1; only a real use spends one (T.trial(id)), never below 0; Nimble has none
 //                (a passive stat has no use to count)
@@ -26,7 +27,8 @@
 //                store, or one that throws, every holder of it shares one save in memory; a save of an unknown (newer) _v is never written;
 //                a stored save that cannot be read is copied once to BOUNTY.key + '.corrupt' (never overwritten) before the new
 //                save replaces it, and the event goes to console.error and to errors (an array, optional)
-//   T.score({ kind, depthM, seen, hidden, skill, sinceS, splash, repeat, marked }, { day }) → { xp, base, mult, first, set, levels, repeat, marked, state } or null
+//   T.score({ kind, depthM, seen, hidden, skill, sinceS, splash, repeat, marked }, { day }) → { xp, base, mult, first, set, hunts, levels, repeat, marked, state } or null
+//                marked: the skill that marked the boat ('sonar' a ping found it, 'lure' a Lure called it) or a falsy value
 //   T.spend(id) → { ok, why, state };  T.trial(id) → { ok, why, left, first, last, state };  T.can(id) → null | why;  T.state() → the save with its derived level, points, toNext
 //   T.legend() → { level, k (share inside this level, 0…1), xp, at, next, points };  T.clearMoved() (skills v2's refund line said)
 // Phase 6a: the boats at anchor ('still', from a hit's 'anchored'), the paddle-wheeler (splashed) and a Regatta rival score; their rows were in
@@ -38,7 +40,7 @@ export const BOUNTY = Object.freeze({
   // boat, kayak a pair splashed or tipped, paddle the paddle-wheeler, still a boat at anchor; South Lake's traffic: runabout a runabout
   // knocked down, jetski the jet ski's rider splashed: he ducks, never in the water)
   xp: Object.freeze({ kayak: 1, still: 2, sail: 3, halcyon: 4, rival: 5, glass: 6, paddle: 10, runabout: 3, jetski: 2, sup: 1 }),
-  hidden: 1.5, seen: 1.5, first: 3, set: 25,
+  hidden: 1.5, seen: 1.5, first: 3, set: 25, hunt: 15,
   marked: 1.5, markedS: 30,    // a boat a Sonar ping marked or a Lure called in the last 30 s pays × 1.5 (the caller decides: hit.marked)
   repeatS: 120, repeatK: 0.5,  // the same boat wrecked again within 120 s: × 0.5 a time (a boat comes back from its 45 s grace; roaming boats
                                // meet the same hull again after 150–190 s, camping one every 46 s)
@@ -71,6 +73,16 @@ export const SETS = Object.freeze([
   Object.freeze({ id: 'emerald', name: 'Emerald Bay', types: Object.freeze(['halcyon', 'sail', 'glass', 'kayak']), kind: 'tip.tessie.legend.emerald', legend: "They're talking about you at the tea house." }),
   Object.freeze({ id: 'south', name: 'South Lake', types: Object.freeze(['paddle', 'still', 'kayak', 'runabout', 'jetski']), kind: 'tip.tessie.legend.south', legend: 'The paddle-wheeler changed its route.' }),
 ]);
+// the hunts: four goals that live only in her Book (never on screen in play), each judged from the hit just scored and the save
+// after it; each completes once, earns BOUNTY.hunt and says its line once on the skipper's line (its lean kind: v2/ui/leanSkipper.js).
+// hit: { kind, hidden, splash, marked } as scoreInto read it; of and count: a hunt with a count shows its progress in the Book
+const kindsWrecked = (s) => TYPES.filter((t) => (s.byType[t.id]?.wrecked ?? 0) > 0).length;
+export const HUNTS = Object.freeze([
+  Object.freeze({ id: 'unseen', name: 'Knock a sailboat down from HIDDEN', kind: 'tip.tessie.hunt.unseen', line: 'Unseen, from below. The lake will talk.', done: (hit) => hit.kind === 'sail' && hit.hidden && !hit.splash }),
+  Object.freeze({ id: 'lured', name: 'Splash a kayak pair a Lure called', kind: 'tip.tessie.hunt.lured', line: 'They paddled over to look. They paddled home wet.', done: (hit) => hit.kind === 'kayak' && hit.splash && hit.marked === 'lure' }),
+  Object.freeze({ id: 'pinged', name: 'Wreck a boat a Sonar ping found', kind: 'tip.tessie.hunt.pinged', line: 'The ping found it. She did the rest.', done: (hit) => !hit.splash && hit.marked === 'sonar' }),
+  Object.freeze({ id: 'roam', name: 'Wreck three kinds of boat', kind: 'tip.tessie.hunt.roam', line: 'Three kinds of hull. Every marina knows her now.', of: 3, count: kindsWrecked, done: (hit, s) => kindsWrecked(s) >= 3 }),
+]);
 // a set's progress in a save: { got (types with a wreck or a splash), of, done (earned) }
 // a set slot's count: the South Lake set's runabout slot counts only a runabout from a South Lake start (the Emerald Bay, Sand Harbor and Tahoe City boats never complete it)
 export const slotCount = (s, set, t) => (set.id === 'south' && t === 'runabout' ? s.byType.runabout?.south ?? 0 : (s.byType[t]?.wrecked ?? 0) + (s.byType[t]?.splashed ?? 0));
@@ -99,7 +111,7 @@ export function levelOf(xp) {
 }
 const blankType = (id) => ({ wrecked: 0, splashed: 0, ...(id === 'runabout' ? { south: 0 } : {}), first: null, deepestM: null, unseen: 0, fastestS: null });
 export function blankSave() {
-  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType(t.id)])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0, seen: [] };
+  return { _v: BOUNTY.v, xp: 0, level: 1, points: 0, byType: Object.fromEntries(TYPES.map((t) => [t.id, blankType(t.id)])), ranks: Object.fromEntries(SKILL_ORDER.map((id) => [id, id === 'dash' ? 1 : 0])), trials: fullTrials(), sets: [], moved: 0, seen: [], hunts: [] };
 }
 const nat = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
 const numOrNull = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
@@ -126,6 +138,7 @@ export function normalise(raw) {
   s.sets = Array.isArray(raw.sets) ? SETS.map((x) => x.id).filter((id) => raw.sets.includes(id)) : [];
   s.moved = nat(raw.moved);
   s.seen = Array.isArray(raw.seen) ? [...new Set(raw.seen.filter((x) => typeof x === 'string' && x.length <= 24))].slice(0, 40) : [];   // the Boats tab's entries she has found (v2/sim/tessieGuide.js)
+  s.hunts = Array.isArray(raw.hunts) ? HUNTS.map((h) => h.id).filter((id) => raw.hunts.includes(id)) : [];
   s.level = levelOf(s.xp);
   // more ranks than levels (a hand-edited save): the newest unlocks are refunded from the top, never the player's earned points
   while (spent(s.ranks) > s.level - 1) { const id = [...SKILL_ORDER].reverse().find((k) => s.ranks[k] > (k === 'dash' ? 1 : 0)); s.ranks[id]--; }
@@ -167,9 +180,9 @@ export function scoreInto(s, hit, { day = null } = {}) {
   const hidden = hit.hidden != null ? !!hit.hidden : depthM > BOUNTY.hiddenM;
   const first = row.wrecked + row.splashed === 0;
   const repeat = first ? 0 : nat(hit.repeat);
-  const marked = !!hit.marked;
+  const marked = !!hit.marked, splash = !!hit.splash;
   const mult = (hidden ? BOUNTY.hidden : 1) * (hit.seen ? BOUNTY.seen : 1) * (first ? BOUNTY.first : 1) * (marked ? BOUNTY.marked : 1) * BOUNTY.repeatK ** repeat;
-  if (hit.splash) row.splashed++; else row.wrecked++;
+  if (splash) row.splashed++; else row.wrecked++;
   if (kind === 'runabout' && (hit.home == null || hit.home === 'south')) row.south = (row.south ?? 0) + 1;
   if (first) row.first = day;
   row.deepestM = Math.max(row.deepestM ?? 0, +depthM.toFixed(1));
@@ -180,10 +193,12 @@ export function scoreInto(s, hit, { day = null } = {}) {
     if (s.sets.includes(S.id) || !S.types.includes(kind)) continue;
     if (S.types.every((t) => slotCount(s, S, t) > 0)) { s.sets.push(S.id); xp += BOUNTY.set; set = S.id; }
   }
+  const judged = { kind, hidden, splash, marked: hit.marked }, hunts = [];
+  for (const H of HUNTS) if (!s.hunts.includes(H.id) && H.done(judged, s)) { s.hunts.push(H.id); xp += BOUNTY.hunt; hunts.push(H.id); }
   const was = levelOf(s.xp);
   s.xp += xp; s.level = levelOf(s.xp); s.points = s.level - 1 - spent(s.ranks);
   const levels = []; for (let L = was + 1; L <= s.level; L++) levels.push(L);
-  return { xp, base, mult, first, hidden, set, levels, repeat, marked };
+  return { xp, base, mult, first, hidden, set, hunts, levels, repeat, marked };
 }
 // why a point cannot go to this skill now (null: it can)
 export function canSpend(s, id) {
