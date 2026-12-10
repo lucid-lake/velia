@@ -207,7 +207,8 @@ function raceInNode(flags = {}) {
   const clock = { t: 0, hourUnwrappedAt: () => 15, setHour: () => {} };
   const lines = fakeLines();
   const props = fakeProps();
-  const R = createRegatta({ B, windField: wind, clock, terrain: { field: { height: () => -40 } }, flags: { seed: '1', course: 'short', ...flags }, P: { headless: true }, lines, props, store: memStore(), persist: false });
+  const R = createRegatta({ B, windField: wind, clock, terrain: { field: { height: () => -40 } }, flags: { seed: '1', course: 'short', ...flags },
+    P: { headless: true }, lines, props, store: memStore(), persist: false });
   return { R, B, lines, props };
 }
 const VP = Float32Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
