@@ -105,8 +105,8 @@ fn heroRimSlope(g: vec3f) -> vec2f {
 // (|n1 - 0.5| under line, thinning to nothing 1.6 widths out; edge: the share of the line's half width held solid, so it ends in a
 // few mm), cut into short pieces by the fine grain (n2 over brk, fewer pieces outward). grain: the two noises' scales (1/m);
 // albedo: the lace's own grey (lit by the sky and the sun, render/water.js)
-export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0, 0.85]), windM: Object.freeze([1.5, 6]), width: 0.35,
-  grain: Object.freeze([6.5, 17.0]), line: 0.055, edge: 0.6, brk: 0.53, albedo: 0.8 });
+export const HULL_BAND = Object.freeze({ dark: 0.28, m: 0.45, lace: Object.freeze([0, 0.7]), windM: Object.freeze([1.5, 6]), width: 0.35,
+  grain: Object.freeze([6.5, 17.0]), line: 0.055, edge: 0.6, brk: 0.58, albedo: 0.8 });
 export const bandAt = (d, B = HULL_BAND) => B.dark * Math.exp(-Math.max(d, 0) / B.m);
 export const laceGate = (windMs, B = HULL_BAND) => B.lace[0] + (B.lace[1] - B.lace[0]) * ss(B.windM[0], B.windM[1], Math.max(0, windMs || 0));
 // the lace's share at distance d (m) for the two grains' noise values n1, n2 (0-1), gate g and the pixel's footprint fp (m): a line
