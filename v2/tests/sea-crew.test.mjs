@@ -226,12 +226,16 @@ test('while she simply sails nothing of ANCHOR or MOOR runs: no crew, no assist,
     t.skip(`no v8 total_allocated_bytes on Node ${process.versions.node}: the allocation count needs a Node that reports it (26 does)`);
     return;
   }
-  const per = (f, n = 200000) => { for (let i = 0; i < 20000; i++) f(); const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) f(); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };
-  let x = 0;
-  const base = per(() => { x += 1; });   // the counter's own floor
-  const pre = per(() => sea.pre(1 / 60));
-  console.log(`# sea.pre while sailing past a mooring field: ${(pre - base).toFixed(2)} B a frame over the floor (${base.toFixed(2)})`);
-  assert.ok(pre - base < 4, `allocates nothing: ${(pre - base).toFixed(2)} B a frame`);
+  // V8's running total counts every byte the process allocates, not only the frame's: the runner, timers, and the frame's own code
+  // before the optimizing compiler has it (the first rounds carry 10 to 35 B a call, more and for longer when a loaded machine starves
+  // the compiler threads). That noise only adds, so the frame runs in rounds of 50k calls and keeps its smallest, until a round shows
+  // it under the limit or 60 rounds (3M calls) pass; a frame that allocates on every call carries its bytes into every round and fails
+  const LIMIT_B = 4;
+  const round = (n) => { const a0 = v8.getHeapStatistics().total_allocated_bytes; for (let i = 0; i < n; i++) sea.pre(1 / 60); return (v8.getHeapStatistics().total_allocated_bytes - a0) / n; };
+  let pre = Infinity, rounds = 0;
+  while (rounds < 60 && !(pre < LIMIT_B)) { pre = Math.min(pre, round(50000)); rounds++; }
+  console.log(`# sea.pre while sailing past a mooring field: ${pre.toFixed(2)} B a frame, the smallest of ${rounds} rounds of 50k`);
+  assert.ok(pre < LIMIT_B, `allocates nothing: ${pre.toFixed(2)} B a frame in the best of ${rounds} rounds`);
 });
 
 test('one owner of the helm: ANCHOR mid-moor stops the moor assist and the anchor stop alone drives her; MOOR is refused while she stops for the anchor', async () => {
