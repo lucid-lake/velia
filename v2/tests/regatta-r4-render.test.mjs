@@ -1,8 +1,12 @@
 // Regatta R4's fleet rendering (BACKLOG-v2 #12, § 10.1). No browser: the near rivals on the boat renderer's own slots (no pipeline after load, no buffer made in a frame, nothing
-// drawn with none set), the props' new meshes within their budgets (the committee boat, the far silhouette).
+// drawn with none set), the props' new meshes within their budgets (the committee boat's rig, the far silhouette); the committee boat is the
+// lake's cruiser on the power craft's renderer, anchored, her rig on her arch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPropMeshes, PROP_KINDS, MAX_PROPS, rgbaOf, createRaceProps } from '../render/raceProps.js';
+import { buildPropMeshes, PROP_KINDS, MAX_PROPS, rgbaOf, createRaceProps, COMMITTEE_RIG } from '../render/raceProps.js';
+import { CRUISER_ARCH, RUNABOUT_LOD } from '../render/runaboutMesh.js';
+import { ridePose } from '../render/smallCraft.js';
+import { KIT_DIMS } from '../render/smallCraftMesh.js';
 import { createBoat, MAX_NEAR_RIVALS, RIVAL_SLOT, packTint, rivalSailKey } from '../render/boat.js';
 
 const tris = (m) => m.length / 8 / 3;
@@ -29,10 +33,10 @@ test('the colour follows the boat: each near rival keeps her own slot (her tint,
   boat.setRivals(0); assert.equal(boat.rivals.n, 0);
 });
 
-test('the props: a proper committee boat and a far silhouette within their budgets, one pipeline, the middle boat for mid', () => {
+test('the props: the committee boat\'s rig and a far silhouette within their budgets, one pipeline, the middle boat for mid', () => {
   const M = buildPropMeshes();
   assert.ok(PROP_KINDS.includes('far') && PROP_KINDS.includes('sloop') && PROP_KINDS.includes('committee'));
-  assert.ok(tris(M.committee) > 150 && tris(M.committee) <= 1500, `committee ${tris(M.committee)} triangles`);
+  assert.ok(tris(M.committee) <= 200, `the committee rig: ${tris(M.committee)} triangles (the boat is the cruiser's levels)`);
   assert.ok(tris(M.far) <= 16, `far ${tris(M.far)} triangles`);
   assert.ok(tris(M.far) < tris(M.sloop), 'the far silhouette is cheaper than the mid boat');
   for (const k of PROP_KINDS) assert.ok(M[k].every(Number.isFinite), `${k} finite`);
@@ -53,6 +57,7 @@ function gpu() {
   const reg = { shader: (l, code) => ({ l, code }), add: (name) => { added.push(name); }, get: (name) => ({ name }) };
   return { device, reg, added, n };
 }
+const SHADOW = { view: {}, sampler: {}, buffer: {} };
 function pass() { const rec = []; const p = new Proxy({}, { get: (t, k) => (...a) => { rec.push([k, a]); } }); return { p, rec }; }
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
@@ -98,8 +103,8 @@ test('the rivals\' tint and trim key: 0 is no tint (the player\'s boat unchanged
 
 test('the props draw the far kind in its own run with the same pipeline; nothing off a race', () => {
   const { device, reg, added } = gpu();
-  const RP = createRaceProps({ device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' } });
-  assert.deepEqual(added, ['race-props']);
+  const RP = createRaceProps({ device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, shadow: SHADOW, hdrTarget: { format: 'rgba16float' } });
+  assert.deepEqual(added, ['race-craft-solid', 'race-craft-contact', 'race-props']);
   const c = { calls: 0, triangles: 0 };
   RP.begin(); RP.put('far', 400, 0, 0); RP.end(); let q = pass(); RP.draw(q.p, c); assert.equal(q.rec.length, 0, 'off a race: nothing');
   RP.setActive(true); RP.begin(); RP.put('sloop', 100, 0, 0, 0, 0, 0, rgbaOf('#2f5a3c')); RP.put('far', 400, 0, 0); RP.put('committee', 0, 0, 0); RP.end();
@@ -128,14 +133,57 @@ test('the race marks ride the channel buoys\' pipeline: smooth meshes in budget,
   // the props forward their marks to the sink and draw only the rest
   const { device, reg } = gpu();
   const common = { device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' } };
-  const NA = createNavAids(common), RP = createRaceProps(common);
+  const NA = createNavAids(common), RP = createRaceProps({ ...common, shadow: SHADOW });
   RP.setMarkSink(NA); RP.setActive(true);
   NA.begin(); NA.put('aidCan', 0, 0, 0); NA.end();
   RP.begin(); RP.put('committee', 0, 0, 0); RP.put('pin', 10, 0, 0, 0.3); RP.put('markW', 50, 0, 50, 0, 0.05, 0, 0xffffffff, 1); RP.put('markI', 80, 0, 50, 0, 0, 0, 0xffffffff, 102); RP.end();
-  assert.equal(RP.stats.instances, 1, 'the props draw the committee boat only');
+  assert.equal(RP.stats.instances, 1, 'the props draw the committee boat\'s rig only');
   assert.equal(NA.stats.race, 3, 'three race marks on the buoys\' queue');
   assert.equal(NA.stats.instances, 4, 'with the channel\'s buoy');
   NA.begin(); NA.end(); assert.equal(NA.stats.instances, 3, 'the channel\'s frame keeps the race\'s marks');
   RP.setActive(false); assert.equal(NA.stats.instances, 0, 'off a race the marks are gone');
   const { p, rec } = pass(); NA.draw(p, { calls: 0, triangles: 0 }); assert.equal(rec.length, 0, 'nothing drawn');
+});
+
+// the committee end is the lake's cruiser kit (render/runaboutMesh.js; the moored fleet's and the charter's), drawn by the power craft's
+// renderer at its levels, on the water,
+// head to the wind; her rig (the signal mast, its flags, the finish's staff) stands on her radar arch and rides her pose; the rode leads
+// ahead of her bow into the lake
+test('the committee boat: the cruiser at her levels on the water, head to the wind, her rig on her arch riding her pose', () => {
+  const { device, reg, added } = gpu();
+  const written = new Map();   // a buffer's last ArrayBuffer upload (by label): the rig's instances read back
+  const createBuffer0 = device.createBuffer;
+  device.createBuffer = (d) => ({ ...createBuffer0(d), label: d.label });
+  device.queue.writeBuffer = (b, off, data, dOff = 0, size) => { if (data instanceof ArrayBuffer) written.set(b.label, new Float32Array(data.slice(dOff, dOff + (size ?? data.byteLength)))); };   // the props upload their instances' ArrayBuffer
+  const slope = (x, z) => 0.02 * x - 0.01 * z + 0.3;   // a sloped surface: she pitches and rolls with it
+  const RP = createRaceProps({ device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, shadow: SHADOW, hdrTarget: { format: 'rgba16float' }, water: { heightAt: slope } });
+  assert.ok(added.includes('race-craft-solid'), 'her own instance of the power craft\'s pipeline');
+  assert.deepEqual(Object.keys(RP.stats.craft.groups ?? {}), []);
+  const h = 0.7, c = { calls: 0, triangles: 0 };
+  RP.setActive(true); RP.begin(); RP.put('committee', 100, slope(100, 50), 50, h, 0, 0, 0xfff4f0ec); RP.put('finishFlag', 100, 0, 50, h, 0, 0, 0xfff4f0ec); RP.end();
+  for (const [d, lod] of [[30, 0], [150, 1], [700, 2], [2000, 3]]) {
+    RP.fillCraft([100 + d, 3, 50], 900);
+    assert.equal(RP.stats.committee, 1, 'one boat drawn');
+    assert.deepEqual(Object.keys(RP.stats.craft.groups), [`power:cruiser-L${lod}`], `${d} m: the cruiser's L${lod}`);
+  }
+  const q = pass(); RP.draw(q.p, c);
+  assert.deepEqual(q.rec.filter(([k]) => k === 'setPipeline').map(([, a]) => a[0].name), ['race-craft-solid', 'race-props'], 'the boat, then the rig');
+  const tri = c.triangles; assert.ok(tri < RUNABOUT_LOD.budget.cruiser[3] + 300, `far away she costs her L3 and the rig: ${tri} triangles`);
+  // her ride and the rig's: the same height, pitch and roll (the props' heel is the roll's mirror: render/raceProps.js hullPose)
+  const P = ridePose({ x: 100, z: 50, heading: h }, KIT_DIMS.cruiser, slope);
+  assert.equal(RP.stats.total, 2, 'the rig and the finish\'s flag');
+  const I = written.get('race-props');   // 16 floats an instance: (x, y, z, yaw), (heel, boom, pitch, dither) …
+  for (let k = 0; k < 2; k++) {
+    const r = I.subarray(k * 16, k * 16 + 8);
+    assert.ok(Math.abs(r[1] - P.y) < 1e-5 && Math.abs(r[6] - P.pitch) < 1e-5 && Math.abs(r[4] + P.roll) < 1e-5 && Math.abs(r[3] - h) < 1e-6, `instance ${k}: on her pose (${Array.from(r).map((x) => x.toFixed(3))})`);
+  }
+  assert.ok(Math.abs(P.pitch) > 0.005 && Math.abs(P.roll) > 0.005, 'the slope moves her');
+  // the rig on the arch: the mast's foot on the crossbar's top, beside the radome, along her at the arch
+  assert.ok(Math.abs(COMMITTEE_RIG.foot - (CRUISER_ARCH.y + 0.08)) < 1e-9 && Math.abs(COMMITTEE_RIG.z + CRUISER_ARCH.z) < 1e-9);
+  assert.ok(Math.abs(COMMITTEE_RIG.x) > 0.3 + 0.03 && Math.abs(COMMITTEE_RIG.x) < CRUISER_ARCH.half, 'on the crossbar, clear of the radome');
+  const M = buildPropMeshes(), ys = [], zs = [];
+  for (let i = 0; i < M.committee.length; i += 8) { ys.push(M.committee[i + 1]); zs.push(M.committee[i + 2]); }
+  assert.ok(Math.min(...ys) < 0, 'the rode reaches into the lake'); assert.ok(Math.max(...zs) > KIT_DIMS.cruiser.L / 2 + 2, 'ahead of her bow (+z the bow)');
+  // off a race: nothing of hers
+  RP.setActive(false); RP.fillCraft([100, 3, 50]); const q2 = pass(); RP.draw(q2.p, c); assert.equal(q2.rec.length, 0);
 });

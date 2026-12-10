@@ -3,8 +3,9 @@
 // runabouts' kits at L0 to L3, a phone never L0; the jet ski near and far). An instance: her pose on the drawn water (the mean under her
 // ends and sides, the sim's bow-up trim over the hump and her bank into turns, a planing hull lifted a little), her hull colour and
 // stripe, the rider's duck (Tessie's splash). Nothing under her waterline is drawn (the water covers it).
-//   const SC = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier })
-//   SC.update(boats, { eye, heightAt })   once a frame (boats: the sim's live boats; [] draws nothing)
+//   const SC = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier[, name, kits, jetski, max] })
+//     (name: its shader, pipeline and contact labels; kits, jetski: the meshes it holds, render/smallCraftMesh.js buildCraftMeshes; max: instances)
+//   SC.update(boats, { eye, heightAt })   once a frame (boats: the sim's live boats; [] draws nothing; a boat's own `pose` (ridePose's) is kept)
 //   SC.draw(pass, c)                      before the water (the boats' order)
 //   SC.drawContact(pass, c)               after the water: each craft's contact with it (render/boatContact.js; desktop and tablet)
 import { COMMON } from './kayaks.js';
@@ -21,7 +22,18 @@ import { IREC, SLOTS } from './kayaks.js';
 const REC = 7;      // vec4 per instance: three rows of her pose, (hull rgb, duck), (stripe rgb, kind 0 runabout / 1 jet ski), (the rider's lean, its pivot y, z, 1: the kayakers' figure drawn in place of hers), (her wear, her own number, 0, 0)
 export const CRAFT_FIG = Object.freeze({ max: 3, px: 40, detailPx: 160 });   // the skippers and riders drawn as the kayakers' figure while their craft is ≥ px long on screen
 const WET_CUT = 0.35;   // a planing hull's share of her length (each half) clear of the water at her bow
-const MAX = 24;     // instances (a region's traffic, its docked craft and its boats at anchor)
+const MAX_DEFAULT = 24;     // instances by default (a region's traffic, its docked craft and its boats at anchor)
+// her ride on the drawn water (H her length and beam): the mean of the water under her ends and sides (`water`), lifted a little planing
+// (`y`), her pitch (bow up +) and roll (rad, three's Euler order: v2/sim/kayak-clip.js poseRows) as a share of its slopes, a light hull
+// following the water more than the paddle-wheeler, planing she skims; the sim's trim and heel on top
+export function ridePose(b, H, heightAt, out = {}) {
+  const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
+  const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
+  const ride = 1 - 0.5 * (b.plane ?? 0);
+  out.water = (yb + ys + yS + yP) / 4; out.y = out.water + 0.1 * (b.plane ?? 0);
+  out.pitch = Math.atan2(yb - ys, 2 * L2) * 0.8 * ride + (b.trim ?? 0); out.roll = Math.atan2(yS - yP, 2 * B2) * 0.7 * ride - (b.heel ?? 0);
+  return out;
+}
 const f = (x) => x.toFixed(3);
 const lin = (hex) => { const v = parseInt(String(hex).replace('#', ''), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
 
@@ -119,23 +131,25 @@ fn litC(v: CV) -> vec3f {
 }
 @fragment fn fs(v: CV) -> @location(0) vec4f { return finish(litC(v), v.pos.xy, v.world); }`;
 
-export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', kayakRender = null }) {
+export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full',
+  kayakRender = null, name = 'craft', kits = undefined, jetski = true, max: MAX = MAX_DEFAULT }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildCraftMeshes(), runKeys = Object.keys(mesh.runs);
-  const vb = device.createBuffer({ label: 'craft-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+  const mesh = buildCraftMeshes({ kits, jetski }), runKeys = Object.keys(mesh.runs);
+  const vb = device.createBuffer({ label: `${name}-mesh`, size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
   const inst = new Float32Array(REC * 4 * MAX);
-  const ibuf = device.createBuffer({ label: 'craft-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const bgl = device.createBindGroupLayout({ label: 'craft', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } },
+  const ibuf = device.createBuffer({ label: `${name}-instance`, size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const bgl = device.createBindGroupLayout({ label: name, entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }] });
-  const mod = reg.shader('craft', CRAFT_WGSL(frameStruct));
+  const mod = reg.shader(name, CRAFT_WGSL(frameStruct));
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] };
-  reg.add('craft-solid', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
+  reg.add(`${name}-solid`, { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const drawM = tier === 'full' ? DRAW_M.full : DRAW_M.lite;
-  const contact = tier === 'full' ? createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name: 'craft', max: MAX }) : null;
+  const contact = tier === 'full' ? createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max: MAX }) : null;
   const rec = { x: 0, y: 0, z: 0, heading: 0, halfL: 0, halfB: 0, v: 0 };
+  const ride = { water: 0, y: 0, pitch: 0, roll: 0 };   // ridePose's record, made once
   const stats = { shown: 0, calls: 0, triangles: 0, groups: {}, tier };
   const lods = new Map(), colours = new Map(), wears = new Map(), rows = new Float32Array(12);
   // the skippers and riders near: the kayakers' own figure (render/kayaks.js share), posed from the craft's helm (render/figureRig.js)
@@ -192,16 +206,15 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const first = n;
       for (const b of list) {
         if (n >= MAX) break;
-        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near', fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
-        const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
-        // a light hull follows the water more than the paddle-wheeler; planing she skims (a share of the slope, lifted out a little)
-        const ride = 1 - 0.5 * (b.plane ?? 0);
-        poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4 + 0.1 * (b.plane ?? 0), z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.8 * ride + (b.trim ?? 0), roll: Math.atan2(yS - yP, 2 * B2) * 0.7 * ride - (b.heel ?? 0) }, rows);
+        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near';
+        const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
+        const P = b.pose ?? ridePose(b, H, heightAt, ride);
+        poseRows({ x: b.x, y: P.y, z: b.z, yaw: -b.heading, pitch: P.pitch, roll: P.roll }, rows);
         const o = n * REC * 4; inst.set(rows, o);
         // her contact on the plane she wets: planing, her bow rides clear and only her aft run is in the lake (wetCut of her length
         // off the bow), so the bow wave starts where her hull meets the water, not a metre ahead of it under her lifted forefoot
         const cut = WET_CUT * (b.plane ?? 0) * H.L / 2;
-        rec.x = b.x - fx * cut; rec.y = (yb + ys + yS + yP) / 4; rec.z = b.z - fz * cut; rec.heading = b.heading; rec.halfL = H.L / 2 - cut; rec.halfB = H.B / 2; rec.v = b.v ?? 0; contact?.set(n, rec);
+        rec.x = b.x - fx * cut; rec.y = P.water; rec.z = b.z - fz * cut; rec.heading = b.heading; rec.halfL = H.L / 2 - cut; rec.halfB = H.B / 2; rec.v = b.v ?? 0; contact?.set(n, rec);
         let c = colours.get(b.id); if (!c) colours.set(b.id, c = { hull: lin(b.row?.hull ?? '#f3f1ea'), stripe: lin(b.row?.stripe ?? '#1d3557') });
         inst[o + 12] = c.hull[0]; inst[o + 13] = c.hull[1]; inst[o + 14] = c.hull[2]; inst[o + 15] = b.duck ?? 0;
         inst[o + 16] = c.stripe[0]; inst[o + 17] = c.stripe[1]; inst[o + 18] = c.stripe[2]; inst[o + 19] = b.kind === 'jetski' ? 1 : 0;
@@ -237,7 +250,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
   function draw(pass, c) {
     stats.calls = 0; stats.triangles = 0;
     if (!groups.length) return;
-    pass.setPipeline(reg.get('craft-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
+    pass.setPipeline(reg.get(`${name}-solid`)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     for (const g of groups) { pass.draw(g.run.count, g.count, g.run.first, g.first); c.calls++; c.triangles += g.run.count / 3 * g.count; stats.calls++; stats.triangles += g.run.count / 3 * g.count; }
     const share = kayakRender?.share;
     if (nFig && share) {   // the skippers and riders: the kayaks' skin pipeline with this craft's palette and records

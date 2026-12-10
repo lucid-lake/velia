@@ -23,12 +23,15 @@ export const KIND = Object.freeze({ plain: 0, gelcoat: 1, nonskid: 2, antifoulin
 // the race livery (the look round of 2026-11-25): the hull skin is its own material so the topsides can take the boat's colour
 // (the player's navy, a rival's tint) without touching the deck, the trunk or the well; the skin's uv.x carries its depth under
 // the sheer line (the Blender build's own sheer, hullShape.js), so the cove stripe follows the sheer exactly
-export const LIVERY = Object.freeze({ sheerSlack: 0.03, sideNy: 0.62, sternZ: 3.5 });
+// counter: the stern overhang's underside (its faces look down, aft of z m and between y m over her waterline): the topsides' paint
+// wraps it down to the boot top, as on a real hull (left as the gelcoat it read as a pale faceted wedge under the transom)
+export const LIVERY = Object.freeze({ sheerSlack: 0.03, sideNy: 0.62, sternZ: 3.5, counter: Object.freeze({ z: 3.3, y: Object.freeze([-0.08, 0.5]) }) });
 // is this triangle (centroid c, unit face normal n, HULL frame) part of the hull's outer skin? Below the sheer (plus the slack), a
 // side face, facing outward (or aft at the transom): the trunk sides sit over the sheer, the well walls face inward, the
-// companionway face is aft-facing but forward of the stern
+// companionway face is aft-facing but forward of the stern; and the counter's downward faces
 export function hullSkin(c, n, sheerAt, L = LIVERY) {
   if (c[1] > sheerAt(c[2]) + L.sheerSlack) return false;
+  if (n[1] < -L.sideNy) return c[2] > L.counter.z && c[1] > L.counter.y[0] && c[1] < L.counter.y[1];
   if (Math.abs(n[1]) > L.sideNy) return false;
   const outward = n[0] * c[0] > -0.02 * Math.abs(c[0]) - 1e-3;
   const aft = n[2] > 0.5;

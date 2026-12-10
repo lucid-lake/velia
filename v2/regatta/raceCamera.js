@@ -6,6 +6,7 @@ import { createFlyover, flyoverWanted } from './flyover.js';
 const VEIL_DIM = 0.9;   // the dip's darkest: the scene at a tenth of its light (the cut lands there)
 import { reducedNow } from '../sim/steadyCamera.js';
 import { easeK } from '../sim/ease.js';
+import { committeeEnd } from '../render/committeeRig.js';
 import { CAM_RATES, DEG, RACE_CAM, raceCamEase, smoothstep } from './tuning.js';
 
 /** @param {object} R the Regatta's shared state (index.js createRegatta) */
@@ -49,10 +50,16 @@ export function installCamera(R) {
     if (!R.on || !R.S) return null;
     const v = R.S.race.view('me'), L = R.course.line, last = R.course.legs.length - 1;
     const put = (x, z, mark, leg, seq = null, status = 'racing') => { bv.status = status; bv.leg = leg; bv.seq = seq; bv.target.at.x = x; bv.target.at.z = z; bv.target.mark = mark; return bv; };
-    if (R.fly && !R.fly.done) { const k = R.fly.mark; return k == null ? put(L.committee[0], L.committee[1], 'finish', 'fly-f') : put(R.fly.stops[k].at[0], R.fly.stops[k].at[1], R.fly.stops[k].id, `fly${k}`); }
-    const FE = R.course.finish ?? L;   // a place race's own finish line: its far end carries the pillar
-    if (v.status === 'finished') return put(FE.committee[0], FE.committee[1], 'finish', 'finish', last, 'finished');
-    if (v.status === 'racing' && v.leg >= last) return put(FE.committee[0], FE.committee[1], 'finish', 'finish', last);
+    // a committee end's pillar stands where its line ends, just off the boat's side (render/committeeRig.js), never through her
+    const yaw = R.windFromAt(L.centre[0], L.centre[1]), end = (E) => committeeEnd(E.committee, E.pin, yaw);
+    if (R.fly && !R.fly.done) {
+      const k = R.fly.mark;
+      if (k == null) { const [x, z] = end(L); return put(x, z, 'finish', 'fly-f'); }
+      return put(R.fly.stops[k].at[0], R.fly.stops[k].at[1], R.fly.stops[k].id, `fly${k}`);
+    }
+    const FE = R.course.finish ?? L;   // a place race's own finish line: its committee end carries the pillar
+    if (v.status === 'finished') { const [x, z] = end(FE); return put(x, z, 'finish', 'finish', last, 'finished'); }
+    if (v.status === 'racing' && v.leg >= last) { const [x, z] = end(FE); return put(x, z, 'finish', 'finish', last); }
     return v;
   }
   // the fly-over at the race's start: the boat put back where it began, at her speed (a box start's or a flying start's)

@@ -177,6 +177,23 @@ export const POLICIES = Object.freeze({
   brokenWater: { fixed: true, axes: 'form', aliases: '?brokenwater=0 (off), ?brokenwater=1 (on, a phone too), ?profile=form:phone',
     why: 'the broken water streaming aft from her lee bow (the crest torn into tufts, the churned strip and lee foam aerated), on a tablet or a desktop (no new draw, texture or pipeline); a phone keeps the solid sheets',
     tier: (p, c) => (c.flags.brokenwater === '0' ? 'off' : c.flags.brokenwater === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- Halcyon's contact with the lake (v2/render/boatContact.js, v2/render/boat.js HERO_CONTACT): the dark line where her hull meets the
+  // water, the shade her flare takes off it and a broken ripple ring, one instanced quad after the water (no texture, no new pass). Every form:
+  // she is in every Chase frame, and the quad costs about as much as one far boat ---
+  heroContact: { fixed: true, axes: 'flags', aliases: '?contact=0 (off, the A/B)',
+    why: 'the player\'s sloop sits in the water: the contact line, the shade beside her and the ripple ring (one quad) on every device; ?contact=0 the A/B',
+    tier: (p, c) => (c.flags.contact === '0' || c.flags.contact === 0 || c.flags.contact === false ? 'off' : 'on') },
+  // --- Halcyon's live waterline on her hull (v2/render/boat/meniscus.js: the lap climbing her boot top, the wet strip over it and the
+  // water's colour up to it): a desktop or a tablet; a phone keeps the contact tone on the drawn water (no lap noise or sines per hull
+  // pixel: the phone is smooth sailing first) ---
+  heroLap: { fixed: true, axes: 'form', aliases: '?lap=0 (off), ?lap=1 (on, a phone too), ?profile=form:phone',
+    why: 'the player\'s live waterline on her hull (the lap, the wet strip and the film: three noise reads and a few sines per hull pixel) on a tablet or a desktop; a phone keeps the contact tone on the drawn water',
+    tier: (p, c) => (c.flags.lap === '0' ? 'off' : c.flags.lap === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- the broken lace by Halcyon's side in the water (v2/render/boat/hullRim.js heroLace): a desktop or a tablet; a phone keeps her rim,
+  // band and contact line (the phone is smooth sailing first: the lace's two noise reads per water pixel near her earn least there) ---
+  heroLace: { fixed: true, axes: 'form', aliases: '?lace=0 (off), ?lace=1 (on, a phone too), ?profile=form:phone',
+    why: 'the broken foam lace by the player\'s side in the water (no new draw or texture; two noise reads per water pixel near her) on a tablet or a desktop; a phone keeps the rim, the band and the contact line',
+    tier: (p, c) => (c.flags.lace === '0' ? 'off' : c.flags.lace === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   anchorDetail: { fixed: true, axes: 'form', aliases: '?anchordetail=0 (off), ?anchordetail=1 (on, a phone too), ?profile=form:phone',
     why: 'the anchor model, the chain as links on its catenary, the windlass and roller detail (1 pipeline, about 600 links near the eye) on a tablet or a desktop; a phone keeps the plain anchor and line',
     tier: (p, c) => (c.flags.anchordetail === '0' ? 'off' : c.flags.anchordetail === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
@@ -302,7 +319,7 @@ export const POLICIES = Object.freeze({
     why: 'the birds (gulls, geese, eagles, the osprey: their chunk, sim, draws, 4 pipelines and calls) on a tablet or a desktop; never on a phone by default (?birds=gulls: 3 gulls at the boat, tier gulls)',
     tier: (p, c) => (phoneOnly(p, c) ? (c.flags.birds === 'gulls' ? 'gulls' : 'off') : 'on') },
   farTowns: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the ski runs and the far towns\' decks on a tablet or a desktop; a phone loads the bay\'s set (its piers, boathouses, tower, harbour and Hwy 89\'s cut)',
+    why: 'the ski runs and the far towns\' decks on a tablet or a desktop; a phone loads the bay\'s set (its piers and Hwy 89\'s cut)',
     tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   // --- the buildings (owner, 2026-11-24: off on phones; v2/render/buildings.js): OpenStreetMap's footprints as boxes, the Stateline
   // towers, the gondola and the marina's boats in one instanced draw within 4 km (the landmarks 16 km); a phone keeps the photo and
@@ -358,6 +375,11 @@ export const POLICIES = Object.freeze({
   bloom: { fixed: true, axes: 'form', aliases: '?bloom=0 (off everywhere), ?bloom=1 (on everywhere, a phone too), ?profile=form:phone',
     why: 'the soft glow round bright lights (render/bloom.js: 3 pipelines, a half-size mip chain, 11 small passes) on a tablet or a desktop; never on a phone unless ?bloom=1',
     tier: (p, c) => (c.flags.bloom === '0' ? 'off' : c.flags.bloom === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
+  // --- the sun's rays through the cloud deck (render/sunRays.js): a half-size ray march, a blur and an add after the scene, at a low
+  // sun and as a storm clears. Desktop and tablet only; ?rays= scales them, ?rays=0 builds none ---
+  sunRays: { fixed: true, axes: 'form', aliases: '?rays=0 (off), ?rays=2 (double strength), ?profile=form:phone',
+    why: 'the sun\'s rays through gaps in the cloud deck at a low sun and as a storm clears (render/sunRays.js: 3 pipelines, 3 small passes, half size) on a tablet or a desktop; never on a phone',
+    tier: (p, c) => (!(parseFloat(c.flags.rays ?? 1) > 0) || phoneOnly(p, c) ? 'off' : 'on') },
   // owner, 2026-11-27: the short arrival (v2/ui/arrival.js; it replaced the cinematic intro's letterbox, lens look and staged HUD):
   // on the first Sail or Cruise of a page load the camera eases from a wider start into the Boat view in 2.6 s; on every form (a camera
   // ease only: no DOM, no pass); never in a capture or an automated browser unless ?arrival=1. At a start tied up in the marina's slip

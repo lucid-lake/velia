@@ -2,11 +2,12 @@
 // the lead line, then three views (the Boats tab is the field guide: v2/sim/tessieGuide.js) in the logbook's own hand (src/ui/logbook.js, the corners' rows): the bounty, one row per boat type
 // on the water today (wrecked or splashed, the first day, the records), and her five skills with four rank pips each. Phase 6: the
 // bounty is grouped by set (Emerald Bay, South Lake: a view each, its types as rows, then the set's own row: "3 of 5 · +25 XP when
-// every one is in", or once complete "Set complete · +25 XP" with its legend line). A press on a
+// every one is in", or once complete "Set complete · +25 XP" with its legend line); after the sets, the Hunts view: one ◇ row per hunt
+// ("+15 XP", a counted hunt "2 of 3 · +15 XP"), a ◆ row with its line once done. A press on a
 // skill row that can take a point spends it there; a locked skill's row says its free tries left ("4 free tries left") (v2/sim/tessieBounty.js: an unlock costs a point, Lure → Sonar → Surge → Breach, rank 4
 // the cap). The text is built here, pure (no DOM): the logbook draws it.
 //   const src = tessiePage({ bounty: createTessieBounty({ storage }), facts });   // facts: the craft tables (living/craftFacts.js, the default)   createLogbook({ …, tessie: src })
-import { TYPES, SETS, SKILL_ORDER, SKILL_NAMES, BOUNTY, legendOf, canSpend, trialsLeft, setProgress, splashType } from '../sim/tessieBounty.js';
+import { TYPES, SETS, HUNTS, SKILL_ORDER, SKILL_NAMES, BOUNTY, legendOf, canSpend, trialsLeft, setProgress, splashType } from '../sim/tessieBounty.js';
 import { tessieMarkSvg } from './tessieMark.js';
 import { guideEntries, ENTRIES } from '../sim/tessieGuide.js';
 import { craftFacts } from '../living/craftFacts.js';
@@ -33,6 +34,11 @@ export function setRow(s, set) {
   if (p.done) return { id: 'set', t: `◆ Set complete · +${BOUNTY.set} XP`, g: set.legend, got: true };
   return { id: 'set', t: `◇ The set · ${p.got} of ${p.of}`, g: `+${BOUNTY.set} XP when every one is in`, got: false };
 }
+// a hunt's row: { id, t, g, got }
+export function huntRow(s, h) {
+  if (s.hunts.includes(h.id)) return { id: h.id, t: `◆ ${h.name}`, g: h.line, got: true };
+  return { id: h.id, t: `◇ ${h.name}`, g: `${h.count ? `${Math.min(h.of, h.count(s))} of ${h.of} · ` : ''}+${BOUNTY.hunt} XP`, got: false };
+}
 const typeOf = (id) => TYPES.find((t) => t.id === id);
 // one skill row: { id, t, g, got, press }
 export function skillRow(s, id) {
@@ -58,6 +64,7 @@ export function tessiePage({ bounty, facts = craftFacts(), name = 'Tessie', mark
         ...SETS.map((set) => { const p = setProgress(s, set);
           return { id: set.id, label: `${set.name}<i>${p.done ? 'set complete' : `${p.got} of ${p.of}`}</i>`, lead: lead(s),
             rows: [...set.types.map((id) => bountyRow(typeOf(id), s.byType[id])), setRow(s, set)] }; }),
+        { id: 'hunts', label: `Hunts<i>${s.hunts.length} of ${HUNTS.length}</i>`, lead: lead(s), rows: HUNTS.map((h) => huntRow(s, h)) },
         { id: 'boats', label: `Boats<i>${guideEntries(s, splashType, facts).filter((e) => e.state !== 'unseen').length} of ${ENTRIES.length} seen</i>`, lead: lead(s),
           entries: guideEntries(s, splashType, facts).map((e) => ({ ...e, sketch: SKETCHES[e.sketch] ?? '' })) },
         { id: 'skills', label: `skills<i>${plural(s.points, 'point')} to spend</i>`, lead: lead(s), rows: SKILL_ORDER.map((id) => skillRow(s, id)) },

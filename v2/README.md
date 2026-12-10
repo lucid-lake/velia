@@ -63,7 +63,7 @@ A new mode (School) in 4 steps, 3 files before its first line (the audit counted
 
 ### The plug-in list (refactor round 3 C2, 2026-11-23: engine/plugins.js, living/lakePlugins.js)
 
-The living lake's features are rows of one list: kayaks, the glass boat, the paddle-wheeler, South Lake's power boats, the sightseeing helicopters, the birds, the boats at anchor, the busy lake. A row is
+The living lake's features are rows of one list: kayaks, the glass boat, the paddle-wheeler, South Lake's power boats, the sightseeing helicopters, the birds, the boats at anchor, the busy lake, Halcyon's contact with the water. A row is
 `{ id, on(ctx), group, fetch?, load?, create(ctx, mods), createAt, at: { [anchor]: fn }, prime?, statsAt, stats, hook }`
 (engine/plugins.js has the contract). `ctx` is the bag `boot()` builds once (`plugCtx`: device, layouts, flags, P, feature,
 inGroup, terrain, water, and getters for what boot makes later: B, regatta, eye, clock …); `ctx.plugins.get(id)` is how one row
@@ -88,6 +88,10 @@ with the load), `compute.forest`, `scene.depth`, `scene.solid2` (after the birds
 `camera.race` (the salute's camera), `show.t` (the day clock, the night's cover), `sim.show` (its frame, or idle in a race),
 `post.bloom`, `prime.show` (a capture), `stats.show`. boot() keeps no reference to the show; other readers by name:
 `ctx.plugins.has('fireworks')` (the kayaks' evening), `__velia.fireworks` (the page tests and tools).
+
+The sun's rays through the cloud deck are a row (living/plugins/sunRays.js; the pass: render/sunRays.js; policy `sunRays`: a
+desktop and a tablet, never a phone; `?rays=` scales them, 0 builds none). It adds its `sun-rays` pass after `fw-post` at
+`graph.post`, keeps the scene's depth through `scene.depth` and sets its strength in `fill.living`; `__velia.sunRays()` reads it.
 
 A new living-lake feature in 4 steps, 2 files:
 1. `living/lakePlugins.js`: its row (`on` from its `src/core/features.js` policy, `group`, `create`, the `at` hooks it needs).

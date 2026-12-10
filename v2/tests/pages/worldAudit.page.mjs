@@ -2,7 +2,7 @@
 // see. Two loads at 1280 × 720:
 //   storm (10:00, stormt=150, birds on): the birds shelter (L1: shelter 1, no airborne bird left after 10 s of their film
 //     clock; before the fix shelter 0 and 15 in the air), the kayak fleet wants v1's 2 (L2; before: 5), the landmarks and
-//     the three flags in (the stone house's two and the camp pier's), each flag flying downwind of the local wind (G1, G2; before: none)
+//     the lawn's flag in (no burgee on a pier), flying downwind of the local wind (G1, G2; before: none)
 //   night (21:30 on July 4th, the deck pose): the red bow light's halo at v1's size (A1: ≥ 40 red pixels; before: 5), the
 //     show's props solid (L3; before: no solids), and moored to a ball the pennant drawn (A2; before: none)
 // The page starts at Emerald Bay (?birth=fannette, pinned; the first visit's start too), among the bay's birds, kayaks and buoys
@@ -43,7 +43,7 @@ try {
     check(r.airborne === 0, `L1: no bird left in the air after 10 s (${r.airborne}; before 15)`);
     check(r.want === 2, `L2: the kayak fleet wants v1's 2 at 10:00 in the storm (${r.want}; before 5)`);
     check(r.landmarks.ready && r.landmarks.parts.solid > 300 && r.landmarks.parts.blend > 40, `G1: the ruin, the house and the waterfall drawn (${JSON.stringify(r.landmarks.parts)})`);
-    check(r.flags.length === 3 && r.flags.every((f) => f.dot > 0.95), `G2: three flags (the old harbour's two went with it to Lakeside Marina), each flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
+    check(r.flags.length === 1 && r.flags[0].name === 'stone-house-lawn' && r.flags.every((f) => f.dot > 0.95), `G2: the lawn's flag alone (no burgee on a pier), flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
   }
   {
     const { page, errors } = await open('mode=sail&hour=21.5&settle=5&camyaw=135&camdist=3&timerate=0');

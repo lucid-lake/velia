@@ -131,7 +131,7 @@ import { rowsOf as mooredRows } from './sim/mooredFleet.js';
 import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
 import { shoreSetsFor, startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
-import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
+import { createLandmarks } from './render/landmarks.js';   // the ruin, Vikingsholm, the waterfall and the lawn's flag (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
@@ -163,8 +163,7 @@ import { createExhaustFx } from './render/exhaust.js';             // #14: the w
 import { createEngineSound } from './audio/engine.js';             // #14, #8: v1's engine and chain sound on the beds' boat bus
 import { CRUISE_HOUR, cruiseWind, cruiseSchedule } from './cruise/plan.js';   // Cruise (BACKLOG-v2 #11): the page facts; the mode is its own chunk (cruise/index.js)
 import { RACE } from './regatta/plan.js';   // Regatta (BACKLOG-v2 #12): the page facts; the mode is its own chunk (regatta/index.js)
-// Regatta's on-water lines and props (render/raceLines.js, raceProps.js: the committee boat, the pin, the marks, the computer boats):
-// dynamic imports, when a race or Sail's practice marks first ask (raceKit below)
+// Regatta's lines and props (render/raceLines.js, raceProps.js): imported when a race or Sail's practice marks first ask (raceKit)
 import { createBeaconFx } from './render/waymark.js';   // the target beacon (files named waymark: ad blockers block "/beacon.js", ERR_BLOCKED_BY_CLIENT, 2026-11-15; owner 2026-11-15: the light pillar; ?beacon=0 off): one pipeline at load, one draw while a mark is in force
 import { createBeacon, targetOf, draftTarget, createLatest } from './sim/waymark.js';
 import { createSailMark, waterUnder } from './ui/sailMark.js';   // Sail's double-tap mark (owner 2026-11-15): lights the beacon, no autopilot
@@ -454,9 +453,9 @@ async function boot() {
   // the speed feel (sim/speedFeel.js): the water's lee foam and the spray's two kinds, each frame from the drawn pose, by the
   // quality level (FEEL_Q: L3 none); hook.setSpeedFeel(false): none (the camera and the sound have their own switch)
   let feelOn = true;
-  const leeNow = { strength: 0, wet: 0, side: 1, speed: 0 };
-  let feelPin = null;   // the budget's worst case (tools/v2-ab-speedfeel.mjs): { strength, wet, speed } held whatever the pose, × the level's share
-  const feelFrame = () => { if (!wakeFx || !B) return; const fq = feelQ(Q.level, feelOn); leeFoam(B.pose, fq, leeNow); if (feelPin) { leeNow.strength = fq.foam * feelPin.strength; leeNow.wet = fq.foam * feelPin.wet; leeNow.speed = feelPin.speed ?? leeNow.speed; } wakeFx.setLee(leeNow); const sp = wakeFx.spray; if (sp) { sp.gain.rail = fq.rail; sp.gain.bow = fq.bow; sp.gain.kd = B.knockdownOn ? KD_Q[Math.max(0, Math.min(3, Q.level | 0))] : 0; }
+  const leeNow = { strength: 0, wet: 0, side: 1 };
+  let feelPin = null;   // the budget's worst case (tools/v2-ab-speedfeel.mjs): { strength, wet } held whatever the pose, × the level's share
+  const feelFrame = () => { if (!wakeFx || !B) return; const fq = feelQ(Q.level, feelOn); leeFoam(B.pose, fq, leeNow); if (feelPin) { leeNow.strength = fq.foam * feelPin.strength; leeNow.wet = fq.foam * feelPin.wet; } wakeFx.setLee(leeNow); const sp = wakeFx.spray; if (sp) { sp.gain.rail = fq.rail; sp.gain.bow = fq.bow; sp.gain.kd = B.knockdownOn ? KD_Q[Math.max(0, Math.min(3, Q.level | 0))] : 0; }
     // K2: past 34° of heel the water stays out of the hull and the cockpit (render/hullMask.js; nothing tested upright)
     const p = B.pose, mx = B.knockdownOn ? kdMix(p.heel) : 0; wakeFx.setHull({ heel: p.heel ?? 0, heave: p.heave ?? 0, pitch: p.pitch ?? 0, on: mx > 0 });
     wakeFx.setSprayLift(B.knockdownOn ? KD_LIFT * kdRoll(p.heel) : 0); };   // K2: the burst lit by the sky's whole light (0 upright)
@@ -471,10 +470,10 @@ async function boot() {
   // #56 M3: the shore field (render/shore.js): its buffer and the spray's pipeline now, the baked field after the first frame
   const shore = !feature('shoreField').on ? null : inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, file: shoreFile(levelKey), cap: shoreCap(levelKey) }));
   let shoreLoad = null;
-  const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn });   //: the variation layer and the persistent foam   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
+  const water = createWater({ liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn, lace: feature('heroLace').on });   // #21, #25: the sea field's land mask and the CPU surface's depth   // the day clock: a live page's sea tables built in a worker (a moving wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
   const boatOn = flags.boat !== false;   // ?boat=0: the scene without it (the frame-time check)
-  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier, boomDetail: feature('boomDetail').on, ropes: feature('deckRopes').tier, bagColour: flags.bag || undefined, genn: flags.genn || '', tellFloor: flags.tellfloor }) : null;
+  const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier, boomDetail: feature('boomDetail').on, ropes: feature('deckRopes').tier, bagColour: flags.bag || undefined, genn: flags.genn || '', tellFloor: flags.tellfloor, lap: feature('heroLap').on }) : null;
   // M3b: v1's boat models (the packed GLBs, tools/v2-boat-pack.mjs), streamed after the first frame (a capture: before it)
   const modelOn = !!boatR;
   const modelUrls = Object.fromEntries(['hull', 'cockpit', 'hardware', 'wheel'].map((n) => [n, new URL(`models/boat/${n}.glb.gz`, document.baseURI).href]));
@@ -509,14 +508,13 @@ async function boot() {
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
-  // --- towns plug-in (10a, trimmed by the owner 2026-11-13 to what Sail sees from the bay): v1's piers, boathouses, light
-  // tower, harbour and breakwaters (one pipeline, instanced), and the ground's marks (the ski runs, Hwy 89's asphalt and
-  // cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture: before it). Buildings
-  // wait for Sail to reach the open lake ---
+  // --- towns plug-in: the piers and breakwaters round the lake (one pipeline, instanced), and the ground's marks (the ski
+  // runs, Hwy 89's asphalt and cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture:
+  // before it) ---
   const towns = inGroup('towns', () => createTowns({ device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, terrain, forest, mirror: shoreMirror, errors,
     phone: feature('townsTier').tier === 'lite',   // src/core/features.js: a phone, a tablet or L2–L3 (?terrain=phone)
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
-  tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
+  tshadow.addCaster(towns.shadowCaster);   // #41: the decks and breakwaters cast into the terrain's sun shadow
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
@@ -533,9 +531,8 @@ async function boot() {
   const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
-  // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
-  // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
-  // lawns, so a race cuts them with the towns (the landmarks stay)
+  // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
+  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay)
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
@@ -657,16 +654,15 @@ async function boot() {
   const [stormSim, stormRender, stormAudio] = stormOn ? await stormModP : [null, null, null];
   const stormDraw = stormRender && inGroup('storm', () => stormRender.createStormDraw({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, pixels: P.fixed ? P.fixed[0] * P.fixed[1] : Math.min(P.maxPx, innerWidth * innerHeight * Math.min(devicePixelRatio || 1, P.dprCap) ** 2),
     bolts: feature('lightningBolts').on }));   //: a phone's storm keeps the rain, the flashes and the thunder, not the bolt's channel
-  // --- Regatta plug-in: its lines and props (one pipeline each; they draw only in a race and under Sail's practice marks). Their
-  // chunk is imported when a race or the practice marks first ask (owner 2026-11-17: "imported only when
-  // Regatta starts; no pipelines before the first frame for them"; every device): after the first frame their pipelines are a late
-  // group of their own ('raceKit', engine/pipelines.js), built paced, and the props and lines exist only once built. A capture, a
+  // --- Regatta plug-in: its lines and props (the committee boat on the power craft's renderer; they draw only in a race and under
+  // Sail's practice marks). Their chunk is imported when a race or the practice marks first ask (every device): after the first frame
+  // their pipelines are a late group of their own ('raceKit', engine/pipelines.js), built paced, and exist only once built. A capture, a
   // page opened in a race and a build-first page that plays Regatta (built behind the card before its modes light; never a phone)
   // declare them with the load (group 'regatta') ---
   let raceLines = null, raceProps = null, raceKitP = null;
   const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
     const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
-    const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps(a));
+    const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps({ ...a, shadow: tshadow, water, tier: feature('powerBoats').tier }));
     if (!boot) await reg.release(g);
     raceLines = lines; raceProps = props;
     props.setMarkSink?.(navAidsFx);   // the race marks on the channel buoys' pipeline (render/navAids.js; the race fixes round 2)
@@ -726,10 +722,10 @@ async function boot() {
     const uw = UNDER_STATE.on;                               // phase 2a: the eye under the water (each draw with a twin picks it itself: render/underState.js)
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
-    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
+    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers and the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
-    if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
+    if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // the ruin, Vikingsholm; the flag's pole and cloth (not in a race)
     if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
@@ -745,6 +741,7 @@ async function boot() {
     plugins.run('scene.solid3', pass, c, S);                 // the glass boat: the pontoon, the kayaks' rims and seats, her paddlers (opaque, before the water)
     if (L.water) water.draw(pass, c, terrain.heightsBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
     if (L.water && L.towns && !regatta?.on && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
+    if (L.water && !uw && PG.regatta) raceProps?.drawContact(pass, c);
     plugins.run('scene.water', pass, c, S);                  // birds: the low birds' soft shadows on the water; the glass boat's mirror in the surface (its Fresnel share: Tessie's way)
     if (boatR && L.boat && L.water && B && !uw) boatR.drawMirror(pass, c, { eye, helm: Math.hypot(eye[0] - B.state.x, eye[2] - B.state.z) < 7 });
     plugins.run('scene.mirror', pass, c, S);   // the kayakers' mirrors, then Tessie's (and the mist of her big splashes)   // the boats' mirrors: the player (her sails only from on board), the near rivals and the lake's boats
@@ -1614,7 +1611,7 @@ async function boot() {
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
-    plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
+    raceProps?.fillCraft(eye, F.focal); plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
     if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
@@ -1706,7 +1703,7 @@ async function boot() {
     { const mdt = clock.t - mistD[2]; mistDrift(mistD, windStorm.speedMs, windStorm.travelRad, mdt > 0 && mdt <= 1 ? mdt : 0); mistD[2] = clock.t; }
     U.set4('mist', mistLevel({ rung: LEVELS[Q.level]?.mist, reduced: !P.headless && reducedNow(), flag: mistFlag }), 0, mistD[0], mistD[1]);
     U.set4('under', underNow.depth, underNow.h, underNow.sx, underNow.sz);   // phase 2a: the eye under the water (0 in the air: the frame's bytes as before)
-    U.set4('underK', UNDER_STATE.on ? 1 : 0, underSplitOn ? 1 : 0, UNDER_STATE.on ? (underTier === 'full' ? 2 : 1) : 0, underNow.bed);   // w: the water's depth at the eye (the bed's light back up)
+    U.set4('underK', UNDER_STATE.on ? 1 : 0, underSplitOn ? 1 : 0, UNDER_STATE.on ? (underTier === 'full' ? 2 : 1) : 0, underNow.bed); U.set('hero', hook.heroContact?.f4 ?? [0, 0, 0, 0]);   // w: the water's depth at the eye (the bed's light back up)
     U.upload(device.queue, ubuf);
     if (underLight) {   // phase 2b: the shafts' strength (by day, less in chop, almost none in a storm, eased in under the surface), the sprites' camera, the bubbles
       const uwOn = UNDER_STATE.on || underSplitOn;

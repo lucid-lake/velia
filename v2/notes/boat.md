@@ -224,6 +224,95 @@ sail-wear change: that wear and the leech's flutter were reversed on request (20
 - **Cost:** no new draw, texture, buffer or pipeline; shader code only, compiled only where the feature is on. A phone (and
   `?profile=form:phone`) compiles exactly the old WGSL. `?brokenwater=0|1`. Tests: `tests/broken-water.test.mjs`.
 
+### Her contact with the water (render/heroContact.js, render/boatContact.js; living/plugins/heroContact.js; src/core/features.js heroContact)
+The background craft's contact quad on the player's sloop, so her hull sits in the lake at every speed: the dark line at her waterline
+(at least 2 px), the shade her flare takes off the water beside her and a broken ripple ring. One instanced quad, drawn first after the
+water (beside the moored fleet's contact), blended, depth-tested, no depth written; no texture, no pass of its own.
+- **Her record** (`heroContactInto`, a frame after the boat's update): her waterline's centre on the mean of the drawn water's 5 x 3
+  patch under her; shifted to lee by `heelShift` x sin(heel) (her flared topsides widen the lee waterline: 5 cm at 7° on the hull
+  mesh); half beam 1.25 m and half length LWL/2 - 0.15 m, fitted to the drawn hull's edge from a low Chase view (the full 3.63 m drew
+  the line out past her counter at the transom); the plan draws in aft to 0.85 x the half beam at the transom (`stern`, from 0.64 of her
+  length), as the hull's waterline does (1.35 m at its widest, 1.11-1.16 m at the transom): a full-beam stern left a dark tick of line
+  past the transom's corner. The other craft keep a full-beam stern.
+- **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
+  map's bow roll and foam strip. The line and the shade stay on at every speed.
+- **No soft rest ring:** the fleet's rest ring (0.4 m value-noise blobs 0.18-0.6 m off the side) read on her as pale-grey smudges
+  spaced along her length in a 7 kn breeze at slow speed (review r4). Her quad draws none; the water's own lace (below) is hers, and
+  her rings from her bob move on a calm lake.
+- **Her line and shade** (`HERO_CONTACT.look`, render/boatContact.js `hero`): the line x 0.70 (the fleet's 0.62), the shade x 0.55 over
+  1.1 m (the fleet's 0.42 over 0.7 m), up to 35 % deeper on her side away from a low sun and lighter on the sun's side; the line's width
+  wavers with her live waterline's lap (render/boat/meniscus.js), so the water side moves with the hull side. No reflection of her.
+- **Policy:** on for every device (a phone too: she is in every Chase frame); `?contact=0` for before and after captures. It draws once
+  the boat effects' pipelines are built, in a race too, never with the eye under the water. Tests: `tests/hero-contact.test.mjs`.
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 6 ABBA rounds of 240 frames against main, load average 3.3-4.3; one draw more):
+  1280 x 720 High, the low close view +0.07 ms (0.02 to 0.09), the default Chase at 18:45 +0.14 ms (0.04 to 0.18; its scene pass
+  +0.04 ms); Battery +0.05 ms (0.03 to 0.10); the phone profile (844 x 390, Battery, DPR 1) +0.02 ms (0.00 to 0.02).
+
+### The water at her hull (render/boat/hullRim.js; render/water.js; render/heroContact.js RINGS; sim/idleBob.js)
+The water side of her waterline, so she sits in the lake and not on it. One plan and one height law, read by every draw that meets
+her waterline: the water's vertex and fragment stages, the hull's `waterAt` and her contact quad, so they never part.
+- **Her record in the frame** (`F.hero`, the frame block's last vec4: x, z, heading, on): her contact record's plan centre (to lee by
+  her heel), filled at `fill.living`, written by main.js with the frame. Off (0) without her, without the water or the boat effects,
+  or with `?contact=0`: the water and every hull compile to the same maths and read 0 there.
+- **The rim** (`HULL_RIM`, `rimAt`): the water's vertex stage lifts the surface 4 cm against her side, held flat 0.15 m either side of
+  her plan's edge (the plan sits within that of the drawn hull, so the cut where the water meets her stays on one height), back on the
+  sea 1.4 m out; under her middle (0.6-1.0 m inside her plan) it sinks 4 cm (hidden by her hull). The mesh near her is 0.5-1 m a cell
+  at Chase distance, so the narrow lip (2 cm over 0.12 m) is slope only, in the fragment (`heroRimSlope`: the plan's gradient by
+  central differences × the rim's and the lip's slopes), bending the water's normal and its mirror's ray at her side. `waterAt`
+  adds `heroRim` (the hull's livery, its keel's under-water share), and her contact quad's ray meets the water at her waterline plus
+  the lift.
+- **The band and the lace** (`HULL_BAND`): in the water's own light (never a sprite over it), the water against her is up to 28 %
+  darker, falling off over 0.45 m. The lace is crisp, thin and broken: thin lines where a 6.5 /m noise crosses its middle (half width
+  0.055 in the noise's units, 60 % of it solid, so a line ends in under 5 mm), cut into short pieces by a 17 /m noise, thinning to
+  nothing 0.56 m out. A line thinner than the pixel's footprint widens to it and fades, keeping its mean (no sparkle far off). Its
+  share is gated by the wind: none up to 1.5 m/s (a hull at rest on still water stirs no foam: her dark tuck and rings are the
+  rest look the r4 review kept), rising to 0.7 by 6 m/s, in short pieces (the fine noise over 0.58: a breeze never rules a white collar). It is white water in
+  its own light, as the whitecaps are (under the exposure keep it read as tan flecks); in her shade it is grey. Its hash has no sine:
+  at the lake's world coordinates (1e5 cells out) a GPU sine is no hash, and the lace before this never drew. Phone: off
+  (`src/core/features.js heroLace`, `?lace=1` on, `?lace=0` off).
+- **The idle bob** (sim/idleBob.js): the drawn pose heaves up to 2.6 cm and pitches up to 0.29° on two slow sines each (periods 2.7-5.9 s),
+  fading out between 0.8 and 2.5 m/s. The physics never sees it.
+- **Her rings** (`RINGS`, `createRings`): each time her waterline's speed against the mean drawn water peaks (her bob, or a wave
+  ridden out of step), a front leaves her side at 0.4 m/s for 3.5 s, dark on its crest with a faint sky light just outside, broken by
+  the noise; four kept in her contact record (age, strength). The fronts are in her frame, so they fade out between 0.3 and 0.9 m/s
+  (under way they would ride along with her). On calm water they are what moves off her side.
+- **Tests:** `tests/hull-rim.test.mjs` (the WGSL's own lines against the JS twins; the end-to-end bob in the boat sim).
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 16 ABBA rounds of 240 frames against the commit before it, load average
+  2.5-6): Battery at the low rest view +0.18 ms (0.13 to 0.21); the phone profile (844 x 390, Battery) +0.05 ms at rest (0.03 to 0.10)
+  and +0.05 ms at 1.2 m/s (0.02 to 0.08); High's ranges were noise (scene pass +0.06 to +0.08 ms). The water reads her plan only
+  within her reach (a select runs both arms in WGSL: it read the plan on every water pixel and cost twice as much). On every device.
+
+### Her waterline on the hull (render/boatModels.js livery, HULL_WATERLINE; render/boat/models.js hullSkin)
+The race livery carries the lake fleet's waterline (render/boatLook.js blWaterline), so the cream boot top does not meet the water at a
+hard edge. Her rivals share it (the same hull).
+- **The wet band:** 12-20 cm (BOAT_LOOK.wetM, a ragged top along her), by the hull frame's height; darker low down (x 0.5 at its foot,
+  x 0.63 at its top), glossy on the boot top.
+- **The live waterline** (render/boat/meniscus.js, `heroLap`): the water never meets her at a ruler-straight edge. Per fragment the
+  line sits over the drawn water (`waterAt`) by a lap of three ripples in the water's own frame (1.1, 0.7 and 0.45 m long, at three
+  quarters of their deep-water speed), half height 3 cm on a calm lake and up to 8 cm by 8 m/s of true wind (`F.wind.x`), on average
+  a third of that over the surface (the meniscus climbs). Under the line the lake's own colour (the sky at the water's Fresnel over the
+  deep's light, x 0.6 for her shade and the line beside her); just over it a wet strip 5 cm tall plus 0.6 x the lap, its top ragged
+  (two noises along her), x 0.2 and glossy (it mirrors the lake, not the pale horizon sky); the pale boot top shows only over it.
+  No film on a face looking down (the counter's overhang). On the gloss topsides a normal facing away from the eye (a smooth normal
+  at her silhouette) is bent back to grazing before shading: its Fresnel mirrored the sky as 1-2 px pale flecks along the counter.
+- **The contact tone:** on the live line: x 0.28 there, gone by 5 cm or 2.5 pixels, whichever is taller; plus the dark water's soft
+  shade on her lowest topsides (x 0.65 at the line, falling off over 9 cm). Under the drawn water it fades out within 3 cm (the
+  underwater medium shades what is below).
+- **The counter:** the stern overhang's downward faces (aft of z 3.3 m, -0.08 to 0.5 m over her waterline) are hull skin, and the
+  topsides' colour takes every face but an upward one, so the counter is navy, not a pale faceted wedge of gelcoat under the transom.
+  "Upward" reads the face's own normal, not the one turned to the eye: the counter's faces seen from behind at her silhouette left
+  pale flecks along its edge.
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, ABBA against main with the contact quad, the wet band and the slow lace,
+  12-16 rounds, load average 4-22 from other work: the High numbers were noise, ranges of ±3-5 ms): Battery +0.20 ms (0.08 to 0.23,
+  load 4.7); the phone profile at rest +0.05 ms (scene pass +0.02), slow +0.12 ms (-0.12 to 0.32; scene pass +0.04). Shader maths
+  only. **The phone keeps the line on the drawn water** (`src/core/features.js heroLap`, `?lap=1` on, `?lap=0` off): no lap, wet
+  strip or film there (render/boatModels.js `LIVE_OFF` swaps their sines and noise reads out of the hull's shader); with the lace off
+  too (heroLace), the whole branch against main on the phone profile, 24 ABBA rounds at load 3.5-6: +0.08 ms at rest (scene pass
+  +0.03) and +0.08 ms at 1.2 m/s (scene pass +0.02), under the 0.1 ms a phone feature may take.
+- **Shader maths** on the hull's livery fragments (the patch read is uniforms; the lap is three sines). Tests:
+  `tests/hull-waterline.test.mjs`; `tests/hull-water-shader.test.mjs` runs the generated WGSL's own lines against the JS twins
+  (`tests/helpers/wgslEval.mjs`), so the shader cannot drift from them.
+
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real
 detail. v1's lazy bag (`src/boat/spars-detail.js lazyBag`, two flat open panels) is no longer drawn by v2; v1 is unchanged.

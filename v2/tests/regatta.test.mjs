@@ -214,8 +214,10 @@ test('the watch\'s words: the countdown, the line, the time to burn, OCS', () =>
   assert.equal(laylineAhead(lay, 0, -50, 0), null, 'above the mark: none ahead');
 });
 
-// ---- the guard: two pipelines at load, none after; nothing recorded outside a race ----
+// ---- the guard: the pipelines at load, none after; nothing recorded outside a race ----
 function mockGpu() {
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };   // the committee boat's renderer (render/smallCraft.js) reads the globals
+  globalThis.GPUBufferUsage ??= { COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128 };
   const n = { pipelines: 0, buffers: 0, writes: 0 };
   const device = {
     createBuffer: (d) => { n.buffers++; return { d }; }, createBindGroupLayout: (d) => d, createBindGroup: (d) => d, createPipelineLayout: (d) => d,
@@ -229,11 +231,11 @@ function mockGpu() {
 }
 function mockPass() { const rec = []; const p = new Proxy({}, { get: (t, k) => (...a) => { rec.push(k); } }); return { p, rec }; }
 
-test('the guard: the race declares its 2 pipelines at load, builds none after, and records nothing outside a race', () => {
+test('the guard: the race declares its pipelines at load (the lines, the committee boat\'s and her contact, the props), builds none after, and records nothing outside a race', () => {
   const { device, reg, added, n } = mockGpu();
   const common = { device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', hdrTarget: { format: 'rgba16float' }, sky: { skyBGL: {}, skyBG: {} } };
-  const RL = createRaceLines(common), RP = createRaceProps(common);
-  assert.deepEqual(added, ['race-lines', 'race-props'], 'the two pipelines, declared at load');
+  const RL = createRaceLines(common), RP = createRaceProps({ ...common, shadow: { view: {}, sampler: {}, buffer: {} } });
+  assert.deepEqual(added, ['race-lines', 'race-craft-solid', 'race-craft-contact', 'race-props'], 'the pipelines, declared at load');
   const buffers0 = n.buffers, added0 = added.length, c = { calls: 0, triangles: 0 };
   // outside a race (Sail, Cruise, the home card): many frames, nothing recorded, nothing uploaded
   const W = createSegmentWriter(), k = buildRaceLines(W, { line: COURSE.line, clock: -30, legs: COURSE.legs, leg: 0 });
@@ -243,7 +245,7 @@ test('the guard: the race declares its 2 pipelines at load, builds none after, a
     RL.draw(p, c); RP.draw(p, c);
     assert.equal(rec.length, 0, 'no command recorded off a race');
   }
-  assert.equal(c.calls, 0); assert.equal(RL.stats.draws + RP.stats.draws, 0); assert.equal(n.writes, 1, 'only the props\' mesh at load');
+  assert.equal(c.calls, 0); assert.equal(RL.stats.draws + RP.stats.draws, 0); assert.equal(n.writes, 2, 'only the meshes at load (the committee boat\'s, the props\')');
   // in a race: one draw for the lines, one run per prop kind; still no pipeline, no buffer
   RL.setActive(true); RP.setActive(true);
   const { p, rec } = mockPass();

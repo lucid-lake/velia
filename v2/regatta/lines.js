@@ -3,15 +3,18 @@
 // phase's pieces). The writer owns one Float32Array made once; a rebuild writes into it from the start and allocates nothing.
 //   const W = createSegmentWriter();  const n = buildRaceLines(W, pic);  RL.write(W.f32, n)
 // One thing at a time (owner 2026-11-16, the guidance pass):
-//   the pre-start   the start line (cream, its posts), the ghost and its path (amber), the "stay below" guide, leg 1 dashed faint;
+//   the pre-start   the start line (cream, the pin's post on the water; the committee end has no post: the boat and her flags mark it,
+//                   the line ends just off her side, render/committeeRig.js), the ghost and its path (amber), the "stay below" guide, leg 1 dashed faint;
 //                   nothing later (no other leg, no laylines, no zone)
 //   racing          the CURRENT leg only, dashed cream from the boat to the next mark, its dashes marching toward the mark; a faint
 //                   "then" leg (that mark → the one after; amber for THEN_LIT_S on the coach's nextLeg cue; none on a compact screen); the start
 //                   line faint and unlit; the laylines only near the mark (LAY.showM) and only the one to tack on (amber; Pro shows the
 //                   other, cream); the zone ring (cream, amber inside); the rounding gate on the side not to pass (marks.js gateArc)
-//   the last leg    the finish line only (the chequer at 6 px), the pin's post cream, the leg dashed to the line's middle; no mark,
-//                   no layline, no zone (the committee boat's pillar is the beacon's: render/waymark.js)
-//   pic: { line, clock, ocs, gunLitS, ghost, ghostHeading, legs, leg, started, laylines: { port, stbd } | null, zone: { at, r, inside, rounding } | null,
+//   the last leg    the finish line only (the chequer at 6 px, to just off the committee boat's side), the pin's post cream, the leg
+//                   dashed to the line's middle; no mark, no layline, no zone (the committee end's pillar is the beacon's, off her side:
+//                   render/waymark.js, regatta/raceCamera.js beaconView)
+//   pic: { line, clock, committeeYaw (rad: the committee boats' heading, the wind's at the line; racePicture.js puts them so),
+//          ocs, gunLitS, ghost, ghostHeading, legs, leg, started, laylines: { port, stbd } | null, zone: { at, r, inside, rounding } | null,
 //          finish: bool (the last leg), path: [x, z] | null (the boat, for the dashed path to the ghost), boat: [x, z] (the current leg's
 //          start), march: s (the dashes' clock), thenLit: bool, compactScreen: bool (the race's compact plates: regatta/ui.js), markM: m (the boat to the next mark),
 //          gate: { at, r, rounding, a, hot } | null (a: the boat's bearing angle from the mark, marks.js gateArc; hot: brightened, near
@@ -27,6 +30,7 @@ import { MAX_SEGMENTS, SEG_FLOATS } from '../render/raceLines.js';
 import { ring, ZONE_M } from './geometry.js';
 import { gateArc, GATE } from './marks.js';
 import { BOAT_LENGTH_M } from '../../src/sim/race/course.js';
+import { committeeEnd } from '../render/committeeRig.js';
 
 // the brand's colours on the water (cream the course, amber a lit/next state): linear RGB 0–1 and alpha. The laylines
 // are cream too, never red and green (owner 2026-11-15: "normally a red line means cross it, you die"; a non-sailor reads a red line
@@ -151,13 +155,15 @@ export function buildRaceLines(W, pic) {
   const aids = pic.aids ?? ALL, lit = pic.lit ?? NONE_LIT;
   const L = pic.line, pre = pic.clock < 0, gunLit = pic.clock >= 0 && pic.clock < (pic.gunLitS ?? 4), last = !!pic.finish && !pre;
   const legs = pic.legs ?? [], leg = Math.max(0, Math.min(legs.length - 1, pic.leg ?? 0)), boat = pic.boat ?? null;
-  // the start line, its posts at the committee boat and the pin: lit before the gun and at it; faint once racing; gone on the last leg
-  // (the finish takes its place; the pin keeps a cream post, the committee boat the beacon's pillar)
+  // the start line and the pin's post: lit before the gun and at it; faint once racing; gone on the last leg (the finish takes its
+  // place; the pin keeps a cream post, the committee end the beacon's pillar)
   const loud = pre || gunLit || pic.ocs, lineCol = pic.ocs ? INK.amber : pre ? INK.cream : gunLit ? INK.amber : INK.creamFaint;
+  // the committee end is drawn off the boat, never through her: the line stops just off her side; no post there (the boat and her flags mark it)
+  const yaw = pic.committeeYaw ?? 0, cEnd = committeeEnd(L.committee, L.pin, yaw);
   W.lit(lit.has('line'));
   if (!last || pic.ocs) {
-    W.flat(L.pin, L.committee, WIDTH.line, loud ? WIDTH.lineGlow : 0, lineCol);
-    for (const e of [L.pin, L.committee]) W.seg(e[0], 0, e[1], e[0], 7, e[1], WIDTH.post, pre || gunLit ? 6 : 0, lineCol);
+    W.flat(L.pin, cEnd, WIDTH.line, loud ? WIDTH.lineGlow : 0, lineCol);
+    W.seg(L.pin[0], 0, L.pin[1], L.pin[0], 7, L.pin[1], WIDTH.post, pre || gunLit ? 6 : 0, lineCol);
   } else { const F = pic.finishLine ?? L; W.seg(F.pin[0], 0, F.pin[1], F.pin[0], 9, F.pin[1], WIDTH.post + 1, 5, INK.cream); }
   W.lit(false);
   if (pre) {
@@ -204,11 +210,11 @@ export function buildRaceLines(W, pic) {
   if (pic.gateLine && !last && !pre) { const g = pic.gateLine; W.flat(g.green, g.red, WIDTH.gate, 5, INK.cream, 0); }
   // the finish: the line lit and chequered (cream and navy dashes over each other)
   if (last) {
-    const F = pic.finishLine ?? L;
+    const F = pic.finishLine ?? L, fEnd = committeeEnd(F.committee, F.pin, yaw);
     W.lit(lit.has('finish'));
-    W.flat(F.pin, F.committee, WIDTH.finish, 10, INK.cream, 0);
+    W.flat(F.pin, fEnd, WIDTH.finish, 10, INK.cream, 0);
     W.lit(false);
-    W.flat(F.pin, F.committee, WIDTH.finish - 2, 0, INK.navy, 3, 3);
+    W.flat(F.pin, fEnd, WIDTH.finish - 2, 0, INK.navy, 3, 3);
   }
   return W.n;
 }

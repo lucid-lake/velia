@@ -28,6 +28,7 @@ import { createStepper } from '../../src/sim/sail/stepper.js';
 import { cameras as sloopCameras } from '../../src/sim/craft/sloop/cameras.js';
 import { HandSheets, HAND, trimBoost } from '../../src/sim/sail/sheets.js';
 import { jibTrimRange, LetFly } from '../../src/sim/sail/letFly.js';
+import { applyBob } from './idleBob.js';   // the drawn pose's idle heave and pitch (the physics never sees it)
 import { winchRate, sailForce, weatherHelm, helmTau, WINCH, HELM } from '../../src/sim/sail/feel.js';
 import { pilotHeading, TackCarry } from '../../src/sim/sail/tackCarry.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
@@ -463,7 +464,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
         if (phys.gk || due != null) { crewHoist.deploy = phys.gk?.deploy ?? 0; crewHoist.want = !!ctl.gennaker; crewHoist.inS = due; crewCtx.hoist = crewHoist; } else crewCtx.hoist = null;
       }
       sim.step(simDt, ctl);
-      pose = leadPose(ride.step(null, phys.state, simT, simDt));
+      pose = leadPose(applyBob(ride.step(null, phys.state, simT, simDt), simT));
       pose.proBackstay = ctl.backstay != null ? ctl.backstay : null;   // the drawing's own backstay (render/boat/drawnTrim.js): the hand's (the keys or the PRO panel); null: the crew's
       B.sea?.post(handDt);  // the exhaust, the anchor on the bow, the rode, the chain's speed
       return pose;
@@ -590,7 +591,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       ground?.reset();
       B.sea?.reset();   // #8, #14: the tackle back aboard, the lever and the furl as new (the engine is fresh inside, above)
       if (berth) B.sea?.berth?.(berth);   // the harbour start: tied up in the slip, no way on, until the first throttle touch
-      pose = ride.step(null, phys.state, simT, 0);
+      pose = applyBob(ride.step(null, phys.state, simT, 0), simT);
       kd.reset(); kdFx.reset(); gustS = null; shoveS = null; waveS = null; capS = null; crewW?.reset();   // K1, K2: a fresh start is upright and unwatched (a scripted gust ends)
       B.onPlaced?.();
       return pose;
@@ -601,7 +602,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       filmHelm ??= new Helm({ rudderMaxDeg: phys.P.rudder.maxDeg });
       filmInputs.rudder = filmHelm.toHeading(phys.state, heading0);
       sim.step(simDt, filmInputs);
-      pose = ride.step(null, phys.state, simT, simDt);
+      pose = applyBob(ride.step(null, phys.state, simT, simDt), simT);
       return pose;
     },
     // a capture's settle (v1's settleCapture): `seconds` of sim at 1/60 with the pilot on the start heading, no hands
@@ -618,7 +619,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
         for (let i = 0; i < n; i++) {
           const rudder = helm.toHeading(phys.state, heading0);
           sim.step(DT, { ...CONTROLS, rudder, ...(B.sea?.held ? { furl: 1 } : {}) });   // made fast (the harbour's slip): the sails stay down
-          pose = ride.step(null, phys.state, simT, DT);
+          pose = applyBob(ride.step(null, phys.state, simT, DT), simT);
         }
       } finally { envObj.sea = sea0; envObj.currentAt = cur0; }
       holdHeading = heading0; hand.sheet = null;   // the hands start fresh: the crew's trim, the pilot on the start heading

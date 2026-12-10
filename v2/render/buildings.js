@@ -50,6 +50,11 @@ export const HOUSE = Object.freeze({
   wall: 0x5f5548, trim: [0x2f2b27, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline; then a step darker: beige casings in a low sun)
   wallLum: [0.12, 0.035],   // the walls' top linear value: a house, a motel, hotel or condo (Munsell value about 4 and 2.3: dark stained timber)
   stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
+  // a house in the forest (the pack's IN_FOREST: the lidar's crowns round it; under open-sky light and a sky-bright metal roof
+  // Emerald Bay's houses read as pale grey boxes behind the trees). The canopy hides most of the sky: skyK of its light
+  // reaches the walls and roofs, tinted to the stand's shade; no metal roof; the roof a dark needle-strewn shingle (roofMix toward
+  // roof); the walls a step darker (wallK); the sky's reflection down to specK
+  forest: Object.freeze({ skyK: 0.5, shade: 0x8f9a7c, roof: 0x2a2820, roofMix: 0.55, wallK: 0.8, specK: 0.35 }),
 });
 // what each vertex is: its part (the material) and, in n.w, its code: the block (0 the main body, 1 the wing, 2 the chimney)
 // and how the vertex stage moves it (out along x by the rake, out along z by the eave, down by the eave's drop at the roof's
@@ -165,6 +170,8 @@ export function unitMesh() {
 
 const hexLin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(5)).join(', ')})`;
+// the canopy's light on a house in the forest: the stand's shade colour at unit luminance, × skyK
+const CANOPY_SKY = ((c) => { const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return c.map((x) => x / l * HOUSE.forest.skyK); })(hexLin(HOUSE.forest.shade));
 const INST_STRUCT = 'struct Inst { a: vec4f, b: vec4f, c: vec4f, d: vec4u }';
 const isHouseKind = (k) => k === KIND.house || k === KIND.lodge || k === KIND.boathouse;
 // the yard's trees: the south shore's houses stand under tall pines (Lakeside Park: cabins tucked under Jeffrey pines that tower
@@ -335,7 +342,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   @location(7) @interpolate(flat) sv: vec4f }   // sv: the sun over the horizon at the foot and the eaves, the base and the eaves' height
 @vertex fn vs(v: VI, @builtin(instance_index) k: u32) -> VO {
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
-  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
+  let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let inForest = isHouse(flags & 15u) && ((flags >> 14u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
   let len = q.b.x; let wid = q.b.y; let base = g.x;
   let isBld = kind < ${KIND.hull}u;
   let house = isHouse(kind);
@@ -433,8 +440,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     let wl0 = dot(wv, vec3f(0.2126, 0.7152, 0.0722));
     let big = style >= ${STYLE.motel}u;
     wv *= min(1.0, select(${HOUSE.wallLum[0].toFixed(3)}, ${HOUSE.wallLum[1].toFixed(3)}, big) / max(wl0, 1e-4));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
-    let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH);
-    let rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
+    let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH) && !inForest;
+    var rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
+    if (inForest) { rv = mix(rv, ${v3(hexLin(HOUSE.forest.roof))} * (0.85 + 0.3 * hr(rid, 9u)), ${HOUSE.forest.roofMix.toFixed(2)}); wv *= ${HOUSE.forest.wallK.toFixed(2)}; }
     if (wallPart) { mat = 1u; alb = wv; }
     if (part == ${PART.gable}u) { mat = 9u; alb = wv; }
     if (roofPart) { mat = select(5u, select(3u, 4u, metal), pitched); alb = rv; }
@@ -456,10 +464,11 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   if (blk == ${BLOCK.deck}u) { o.wl = vec4f(select(fz, fx, abs(nf.x) < 0.5), ly - deckY, select(fz, fx, lakeEnd), 0.0); }
   let ground = top - q.b.z - base;
   let lit = select(q.c.z, mix(${HOUSE.litShare[0].toFixed(2)}, ${HOUSE.litShare[1].toFixed(2)}, hr(rid, 11u)), house);
-  // info.y: the kind, the style (× 16), the main block's front (+z) wall (256) and back (−z) wall (512), a lakeside house (1024)
+  // info.y: the kind, the style (× 16), the main block's front (+z) wall (256) and back (−z) wall (512), a lakeside house (1024), a
+  // house in the forest (2048)
   // (512 is the lake's wall: the −z wall, or on a lake end the −x end wall and its gable)
   let lakeWall = select(blk == 0u && wallPart && v.n.z < -0.5, blk == 0u && (wallPart || part == ${PART.gable}u) && v.n.x < -0.5, lakeEnd);
-  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH);
+  let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH) + select(0u, 2048u, inForest);
   // a Stateline tower's look in the style's place (a big block has no style)
   o.info = vec4f(f32(mat), f32(kind + 16u * (style + sig) + faceBits), lit, hb);
   // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
@@ -826,9 +835,12 @@ ${SHORE_LIGHT_WGSL}
   let gl = min(v.sv.x, shadowAt(vec3f(p.x, v.sv.z + 1.0, p.z), 0.7));
   let skyShore = (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
   let skyLand = landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) + nightLand() * (0.5 + 0.5 * n.y);
-  let E = eSun + mix(skyLand, skyShore, gl) * ao * trimN;
+  // under the canopy (a house in the forest): the stand hides most of the sky, and what light gets through is the needles' shade
+  let canopy = (u32(v.info.y + 0.5) & 2048u) != 0u && mat != 0u;
+  let skyC = select(vec3f(1.0), ${v3(CANOPY_SKY)}, canopy);
+  let E = eSun + mix(skyLand, skyShore, gl) * skyC * ao * trimN;
   let V = normalize(F.cam.xyz - p);
-  let col = A * E / PI + shoreSpec(n, V, s, A, rough, metal, eSun) * specK * mix(1.0, ao, 0.7) * trimN + emit;
+  let col = A * E / PI + shoreSpec(n, V, s, A, rough, metal, eSun) * specK * select(1.0, ${HOUSE.forest.specK.toFixed(2)}, canopy) * mix(1.0, ao, 0.7) * trimN + emit;
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }

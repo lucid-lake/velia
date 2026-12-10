@@ -718,7 +718,14 @@ impulse sum the test compares with); the drawing is ported to WGSL.
   none on the 600 m swell), so the trail reads as a calm lane; the strip as v1's `foamVisible` (lanes 0.6 × 7 m, a speckle,
   thresholded by the strength: churned white at the transom, lanes, then specks, ragged edges; MaterialX's 2-D Perlin
   noise, which v1's TSL `mx_noise_float` is); the bow wave's white roll analytic from the boat's pose
-  (v1's `kelvinAt`). The slick is read only where the trail is (v1 read its noise everywhere: with no rough water its torn
+  (v1's `kelvinAt`), from 1.3 m/s, full by 3, on the hull mesh's own waterline plan (`BOW_FIT`: the half-breadth rises as
+  1 - (1 - x)² from the stem; v1's sqrt plan stood 0.2-0.25 m off her forward sections, and the roll read as a glow apart from her with a
+  dark gap); below it, from 0.6 m/s, the slow bow's lace (`BOW_LOW`): torn tufts in a band 0.4 m wide at the stem, 0.14 m at 26 % of
+  her length, at most 0.42, handing over to the roll by 1.3 m/s, so the white at her bow has no speed gap between the contact ring
+  (render/heroContact.js) and the roll. The lace, the bow's peel and the lee lanes read their noise in the water's own frame: a
+  point's distance aft of her stem minus the distance she has moved along her heading (`sim/wake.js createTravel`, summed on the CPU
+  each frame, the uniform's `dims.w`), so a tuft stays put as she passes and nothing jumps when she speeds up (a speed x time term
+  moved every tuft by t x dU). The slick is read only where the trail is (v1 read its noise everywhere: with no rough water its torn
   edge alone lifted calm patches up to 14 % over the whole lake). The wake's foam is v1's albedo 0.9 under the sky and the sun, shaded by the normal (the
   whitecaps keep v2's 0.55). Without a wake (`?boat=0`) the same functions return nothing; with `?nowake=1` the maps run
   and read as off.
@@ -739,7 +746,8 @@ impulse sum the test compares with); the drawing is ported to WGSL.
   frame's sky and sun with the backlit glint, blended after the sky (they write no depth).
 - **What differs from v1**: the foam map computed rather than accumulated (the test checks the decays and the widths);
   the slick only on the trail; the prop wash drawn along the prop point's history (§ The engine and the ground tackle); the Kelvin
-  map at 0.5 m instead of 0.25 m; the height is not drawn into the mesh (v1 neither: slope only); the boat is not in the
+  map at 0.5 m instead of 0.25 m; the wake's height is not drawn into the mesh (v1 neither: slope only; only the player's hull lifts
+  and dips the mesh at her side: the boat note's § The water at her hull); the boat is not in the
   water's mirror (M3's limit, as before). Heel moves nothing in v1's wake either; speed scales every part (the impulses
   with U², the transom's stamp from 0.6 to 3 m/s, the roll from 1.3 to 3 m/s, the spray from 15 kn).
 - **URL rows**: v1's `?nowake=1` and its knobs `?wake_amp= ?wake_rc= ?wake_r0= ?wake_bow=` (v1's table, read through

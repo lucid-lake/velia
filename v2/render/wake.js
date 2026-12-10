@@ -18,7 +18,7 @@
 //   const wake = createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa, depthFormat, variant });
 //   createWater({ …, wake })   createBoatSim({ …, wake: wake.track, makeSpray: wake.makeSpray })
 //   scene pass, after the sky: wake.drawSpray(pass, c)
-import { createWakeTrack, createLaneFrame, WAKE, WAKE_SIZES, POINT_FLOATS, PROP } from '../sim/wake.js';
+import { createWakeTrack, createLaneFrame, createTravel, WAKE, WAKE_SIZES, POINT_FLOATS, PROP } from '../sim/wake.js';
 import { createSpraySim, SPRAY_LOOK } from '../sim/spray.js';
 import { gustResponse } from '../../src/sim/water-spectrum.js';
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
@@ -56,6 +56,21 @@ export const LEE_FOAM = Object.freeze({ fwd: [0.2, 0.4], aftM: 6, width: [0.3, 1
 // share; the lanes' noise across and along (1/m); the bubbles' two scales (lace, 1/m) and what the thinnest foam keeps (air); gain:
 // its foam at full strength
 export const BOW_PEEL = Object.freeze({ start: 0.22, angle: 0.22, aftM: 3, width: [0.14, 0.4], speed: [1.6, 3.2], windward: 0.12, streak: [2.4, 0.9], lace: [6, 15], air: 0.08, gain: 0.75 });
+// the slow bow's lace: between the hull's contact ring (render/heroContact.js, at every speed) and the bow wave's
+// white roll (from 1.3 m/s, full by 3), a weak broken band hugging her forward sections from about 0.6 m/s: the water pushed up at the
+// stem curls a thin torn white, never a sheet. speed: m/s over which it comes in (the roll takes over above); gain: its foam at full;
+// width: its reach off the waterline (m) at the stem and at its aft end; aft: its length (share of the waterline from the bow);
+// streak: its tufts' noise across and along (1/m), in the water's frame
+// the bow's waterline plan for the roll and the slow lace: the half-breadth rises as 1 - (1 - x)² with x the distance from the stem over
+// full × the waterline, to the half beam × WAKE.bwl (fitted to render/boat/mesh.js buildHull's waterline within 0.05 m from the stem to
+// amidships: 0.27 m at 0.5 m aft, 0.86 m at 2 m)
+export const BOW_FIT = Object.freeze({ full: 0.7 });
+export const BOW_LOW = Object.freeze({ speed: Object.freeze([0.6, 1.3]), gain: 0.42, width: Object.freeze([0.4, 0.14]), aft: 0.26, streak: Object.freeze([6.5, 1.1]) });
+// the shader's twins: the bow plan's half-breadth (m) a m aft of her stem (L her waterline, Bm her beam), and the bow's white at speed
+// U m/s (the roll's and the slow lace's gains: their peaks)
+const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+export const bowHalfBreadth = (a, L, Bm, bwl) => { const x = Math.min(1, Math.max(0, a / (L * BOW_FIT.full))); return (1 - (1 - x) * (1 - x)) * Bm * 0.5 * bwl; };
+export const bowWhite = (U) => ({ roll: 0.6 * ss(1.3, 3.0, U), lace: BOW_LOW.gain * ss(BOW_LOW.speed[0], BOW_LOW.speed[1], U) * (1 - ss(BOW_LOW.speed[1], 3.0, U)) });
 // the WebGPU flags (node runs this module in the tests on a fake device)
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
 const TEX = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
@@ -63,9 +78,10 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 
 const WAKE_STRUCT = `struct WakeU { kc: vec4f, fc: vec4f, boat: vec4f, dims: vec4f, knobs: vec4f, box: vec4f, lee: vec4f, cr: vec4f, cr2: vec4f, vs: vec4f, lane: vec4f }
 // kc: the Kelvin map's centre (x, z, relative to the boat), its extent m, 1 on; fc: the foam map's centre, extent, the
-// point count; boat: world x, z, the heading's fx, fz; dims: speed m/s, the waterline length, the beam, the sim time s;
+// point count; boat: world x, z, the heading's fx, fz; dims: speed m/s, the waterline length, the beam, the distance she has moved
+// through the water (v2/sim/wake.js createTravel: the slow lace's, the peel's and the lee lanes' water frame);
 // knobs: rc, r0, the bow's gain, the trail's dt; box: the strip's box relative to the boat (x0, z0, x1, z1); lee: the speed
-// feel's lee foam (strength, wet, side ±1, the hull's speed through the water m/s);
+// feel's lee foam (strength, wet, side ±1, spare);
 // cr: Tessie's creature map (render/tessie.js writes it after the wake's two maps, desktop only): its
 // world corner x0, z0, its extent m, 1 on (0: never read); cr2: the hull's drawn heel, heave, pitch, 1 on (K2: the water kept
 // out of the hull and the cockpit while she is knocked down, render/hullMask.js; 0: never tested); vs: the vessels' map (the other
@@ -258,10 +274,23 @@ fn wakeAt(xz: vec2f, fp: f32) -> WakeS {
   let rb = rel - fw * (0.5 * L);
   let a = -dot(rb, fw); let c = dot(rb, vec2f(-fw.y, fw.x));
   if (a > -1.0 && a < L + 0.5 && abs(c) < Bm + 1.0) {
-    let hb = sqrt(clamp(a / (0.5 * L), 0.0, 1.0)) * Bm * 0.5 * WAKE_BWL;   // the waterline half-breadth here
+    // the waterline half-breadth here (BOW_FIT: the hull mesh's own, a fine entry; v1's sqrt plan stood 0.2-0.25 m off her forward
+    // sections, and the roll read as a glow apart from the hull with a dark gap)
+    let xf = clamp(a / (L * ${BOW_FIT.full.toFixed(2)}), 0.0, 1.0);
+    let hb = (1.0 - (1.0 - xf) * (1.0 - xf)) * Bm * 0.5 * WAKE_BWL;
     let off = abs(c) - hb;
     let roll = smoothstep(-0.2, 0.05, off) * (1.0 - smoothstep(0.1, max(0.6 - a / L, 0.2), off));
     o.roll = roll * smoothstep(-0.3, 0.3, a) * (1.0 - smoothstep(L * 0.2, L * 0.4, a)) * smoothstep(1.3, 3.0, U) * 0.6;
+    // the slow bow's lace (BOW_LOW): torn tufts in a thin band off the stem, fading in from 0.6 m/s and handing over to the roll
+    let lk = smoothstep(${BOW_LOW.speed[0].toFixed(2)}, ${BOW_LOW.speed[1].toFixed(2)}, U) * (1.0 - smoothstep(${BOW_LOW.speed[1].toFixed(2)}, 3.0, U));
+    if (lk > 0.0 && a < L * ${BOW_LOW.aft.toFixed(2)} + 0.3) {
+      let sl = clamp(a / (L * ${BOW_LOW.aft.toFixed(2)}), 0.0, 1.0);
+      let bw = mix(${BOW_LOW.width[0].toFixed(2)}, ${BOW_LOW.width[1].toFixed(2)}, sl);
+      let band = smoothstep(-0.12, 0.02, off) * (1.0 - smoothstep(0.3 * bw, bw, off)) * smoothstep(-0.25, 0.1, a) * (1.0 - smoothstep(0.55, 1.0, sl));
+      let along = a - WAKEU.dims.w;   // the water's own frame (createTravel): the tufts stay put as she passes
+      let tn = mxNoise(vec2f(abs(c) * ${BOW_LOW.streak[0].toFixed(1)}, along * ${BOW_LOW.streak[1].toFixed(1)}));
+      o.roll = max(o.roll, ${BOW_LOW.gain.toFixed(2)} * lk * band * smoothstep(-0.1, 0.3, tn + 0.4 * band - 0.1)${broken ? ' * wakeAir(xz + vec2f(5.3, 1.9), fp)' : ''});
+    }
   }
   // speed feel: the lee side's foam, hugging the heeled waterline (it moves out to the rail as she heels) from LEE_FOAM.fwd of the
   // waterline aft past the transom, widening aft, torn into lanes that run aft at the hull's speed; nothing when lee.x is 0
@@ -274,7 +303,7 @@ fn wakeAt(xz: vec2f, fp: f32) -> WakeS {
     if (off > -0.3 && off < w) {
       let band = smoothstep(-0.3, 0.0, off) * (1.0 - smoothstep(0.35 * w, w, off));
       let ends = smoothstep(L * ${LEE_FOAM.fwd[0]}, L * ${LEE_FOAM.fwd[1]}, a) * (1.0 - smoothstep(L, L + ${LEE_FOAM.aftM.toFixed(1)}, a));
-      let along = a - WAKEU.lee.w * WAKEU.dims.w;   // the water's own frame: the lanes run aft at the hull's speed
+      let along = a - WAKEU.dims.w;   // the water's own frame (createTravel): the lanes stay in the water as she passes
       let n = mxNoise(vec2f(cl * ${LEE_FOAM.streak[0]}, along * ${LEE_FOAM.streak[1]}));
       let sp = mxNoise(vec2f(cl * ${LEE_FOAM.speck[0]}, along * ${LEE_FOAM.speck[1]}));
       let v = n * 1.5 + sp * 0.6 + band * 0.8 - 0.9 + 0.3 * WAKEU.lee.x;
@@ -295,7 +324,7 @@ ${broken ? `  // brokenWater: the bow wave's broken crest peeling off the should
     let hw = mix(${BOW_PEEL.width[0].toFixed(2)}, ${BOW_PEEL.width[1].toFixed(2)}, sl2);
     let d = abs(abs(c) - ridge);
     if (d < hw * 1.6) {
-      let along = a - U * WAKEU.dims.w;   // the water's own frame: the tufts stay put as she passes
+      let along = a - WAKEU.dims.w;   // the water's own frame (createTravel): the tufts stay put as she passes
       let n1 = mxNoise(vec2f(abs(c) * ${BOW_PEEL.streak[0].toFixed(2)}, along * ${BOW_PEEL.streak[1].toFixed(2)}));
       let n2 = mxNoise(vec2f(abs(c) * 7.0 + 3.1, along * 2.3));
       let core = 1.0 - smoothstep(0.2 * hw, hw * 1.6, d);
@@ -397,6 +426,7 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
   const sizes = { ...WAKE_SIZES[variant === 'phone' ? 'phone' : 'full'], creature, vessel, broken: !!broken };
   const track = createWakeTrack({ length, beam });
   const lanes = createLaneFrame();   // the strip's lanes turn about the boat (fix(v2) stern flash)
+  const travel = createTravel();   // the water's own frame along her track (the slow lace, the peel, the lee lanes)
   const NPTS = track.trailN + 1;
   const K = { rc: knobs.rc ?? WAKE.rc, r0: knobs.r0 ?? WAKE.r0, bowGain: knobs.bowGain ?? WAKE.bowGain };
   // the track's amplitude knob (v1's ?wake_amp=) scales every impulse: applied when the points are packed
@@ -406,7 +436,7 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
   const mapsBuf = device.createBuffer({ label: 'wake-maps', size: (sizes.kelvin ** 2 + sizes.foam ** 2 + creature ** 2 + vessel ** 2) * 8, usage: BUF.STORAGE });
   const ubuf = device.createBuffer({ label: 'wake-uniform', size: UNIFORM_FLOATS * 4, usage: BUF.UNIFORM | BUF.COPY_DST });
   const pbuf = device.createBuffer({ label: 'wake-points', size: NPTS * POINT_FLOATS * 4, usage: BUF.STORAGE | BUF.COPY_DST });
-  const lee = { strength: 0, wet: 0, side: 1, speed: 0 };   // the speed feel's lee foam (fx.setLee)
+  const lee = { strength: 0, wet: 0, side: 1 };   // the speed feel's lee foam (fx.setLee)
   const hull = { heel: 0, heave: 0, pitch: 0, on: false };   // K2: the hull's mask for the water (fx.setHull)
   const uni = new Float32Array(UNIFORM_FLOATS), pts = new Float32Array(NPTS * POINT_FLOATS), box = new Float64Array(4);
   const CP = STAGE.COMPUTE;
@@ -453,8 +483,8 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
     get spray() { return spray.sim; },   // the flight (the harness, the tests)
     // on / off without a reload (the budget's A/B in one page: off is ?nowake=1's frame: the maps write 0, the reads see off)
     set(v) { on = !!v; stats.on = on; },
-    // the speed feel's lee foam for the next run (v2/sim/speedFeel.js leeFoam's { strength, wet, side, speed }); none: off
-    setLee(o) { lee.strength = o?.strength ?? 0; lee.wet = o?.wet ?? 0; lee.side = o?.side ?? 1; lee.speed = o?.speed ?? 0; return lee; },
+    // the speed feel's lee foam for the next run (v2/sim/speedFeel.js leeFoam's { strength, wet, side }); none: off
+    setLee(o) { lee.strength = o?.strength ?? 0; lee.wet = o?.wet ?? 0; lee.side = o?.side ?? 1; return lee; },
     // K2: the hull's drawn pose for the water's mask (render/hullMask.js) while she is knocked down; on false: never tested
     // K2: the knockdown's burst takes the sky's whole light (the storm's dark lit it grey-black); 0: the spray as it was
     setSprayLift(v) { const x = Math.max(0, v || 0); if (x !== sprayU[10]) { sprayU[10] = x; device.queue.writeBuffer(subuf, 0, sprayU); } return x; },
@@ -468,7 +498,7 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
     entries: (base) => [{ binding: base, resource: { buffer: mapsBuf } }, { binding: base + 1, resource: { buffer: ubuf } }],
     readWGSL: (base) => WAKE_READ_WGSL(base, sizes),
     // this frame's points and uniform, then the two maps (at the end of the water-sim compute pass)
-    run(pass, c, t = 0) {
+    run(pass, c) {
       const b = track.boat, live = on && track.live;
       const n = live ? track.pack(pts, b.x, b.z, box) : 0;
       if (n && ampK !== 1) for (let i = 0; i < n; i++) pts[i * POINT_FLOATS + 3] *= ampK;
@@ -476,10 +506,10 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
       uni[0] = snap(b.x, kCell) - b.x; uni[1] = snap(b.z, kCell) - b.z; uni[2] = WAKE.kelvinExtentM; uni[3] = live ? 1 : 0;
       uni[4] = snap(b.x, fCell) - b.x; uni[5] = snap(b.z, fCell) - b.z; uni[6] = WAKE.foamExtentM; uni[7] = n;
       uni[8] = b.x; uni[9] = b.z; uni[10] = b.fx; uni[11] = b.fz;
-      uni[12] = b.speed; uni[13] = track.length; uni[14] = track.beam; uni[15] = t;
+      uni[12] = b.speed; uni[13] = track.length; uni[14] = track.beam; uni[15] = travel.step(b.x, b.z, b.fx, b.fz);
       uni[16] = K.rc; uni[17] = K.r0; uni[18] = K.bowGain; uni[19] = track.dt;
       uni[20] = box[0]; uni[21] = box[1]; uni[22] = box[2]; uni[23] = box[3];
-      uni[24] = live ? lee.strength : 0; uni[25] = lee.wet; uni[26] = lee.side; uni[27] = lee.speed;
+      uni[24] = live ? lee.strength : 0; uni[25] = lee.wet; uni[26] = lee.side; uni[27] = 0;
       const cr = fx.creature; uni[28] = cr.x0; uni[29] = cr.z0; uni[30] = cr.extent; uni[31] = creature && cr.on ? 1 + (cr.writer === 'tessie' ? Math.max(0, Math.min(1, cr.glow ?? 0)) : 0) : 0;   // M3: 1 + her night glow's share
       uni[32] = hull.heel; uni[33] = hull.heave; uni[34] = hull.pitch; uni[35] = hull.on && on ? 1 : 0;
       const vs = fx.vessel; uni[36] = vs.x0; uni[37] = vs.z0; uni[38] = vs.extent; uni[39] = vessel && vs.on ? 1 : 0;

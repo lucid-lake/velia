@@ -2,21 +2,23 @@
 //   the pack      the shipped files are the tool's output (v1's layouts, deterministic); the formats round-trip
 //   placement     on v1's heights (= v2's: terrain/sample.js holds the twin to them): every pier deck stands over the lake
 //                 or its shore, above the water; every piling reaches from the bed to its deck; each breakwater's toe on
-//                 the bed; the boathouses over a deck's end; the harbour where v1 builds it
+//                 the bed
+//   no building   the shore is decks, pilings and breakwaters only (v1's invented boathouses and light tower are not packed);
+//                 Emerald Bay's own piers are the emerald place's (place-emerald.json), none with a building on it
 //   the night     v1's pier-head lights (v2/assets/night/lights.bin, the same layout) stand on the shipped decks
 //   the marks     Hwy 89 is marked in the fine window and the ski runs in the coarse one; the keep-out twin keeps a crown
 //                 off them (the GPU side: v2/tests/pages/towns.page.mjs reads the forest's buffer back)
-//   the culling   the chunks cover every instance once; a camera in the bay picks the bay's piers, a far camera fewer
-//   #41b material v1's roughness and metalness per instance (the pack's material byte), the tower's per vertex
-//   #41c mirror   every pier piece a proxy; the nearest picked from the pier pose take the boathouse; a ray from the
-//                 mirror point at the wall's elevation meets the wall's box, one over the roof's apex meets nothing
+//   the culling   the chunks cover every instance once; a camera by Camp Richardson's piers picks them, a far camera fewer
+//   #41b material v1's roughness and metalness per instance (the pack's material byte)
+//   #41c mirror   every pier piece a proxy; the nearest picked from beside Camp Richardson's long pier take its deck; a ray
+//                 from the mirror point at the deck's elevation meets the deck's box, one well over it meets nothing
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, filterShore, filterMask, skiForestW, skiToneW, SKI_FOREST } from '../towns/format.js';
+import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, isEmeraldPier, filterShore, filterMask, skiForestW, skiToneW, SKI_FOREST } from '../towns/format.js';
 import { SHORE_REGION } from '../../src/shoreline-layout.js';
 import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, MIRROR } from '../render/towns.js';
 import { decodeLights } from '../sim/night.js';
@@ -40,11 +42,35 @@ test('the shipped files are the pack tool\'s output (v1\'s layouts, deterministi
     const d = townsDiff(f, gunzipSync(p.files[f]), file(f));   // the decoded content (tools/v2-towns-pack.mjs townsDiff)
     assert.equal(d, null, `${f}: ${d}: re-run node tools/v2-towns-pack.mjs`);
   }
-  assert.ok(p.counts.piers >= 30 && p.counts.boathouses >= 8 && p.counts.breakwaters > 100 && p.counts.decks > 1500, JSON.stringify(p.counts));   // (Tahoe City Marina's docks are the tahoecity buildings set's since 2026-12-02)
+  assert.ok(p.counts.piers >= 30 && p.counts.emerald === 15 && p.counts.breakwaters > 100 && p.counts.decks > 1500, JSON.stringify(p.counts));   // (Tahoe City Marina's docks are the tahoecity buildings set's since 2026-12-02)
   // the bytes on the wire (after the first frame) and the GPU's
   const wire = readFileSync(resolve(ROOT, 'v2/assets/towns/shore.vsh.gz')).length + readFileSync(resolve(ROOT, 'v2/assets/towns/mask.vtm.gz')).length;
   assert.ok(wire < 450e3, `${wire} B on the wire`);
   assert.ok(M.size < 12e6, `${M.size} B of mask on the GPU`);
+});
+
+// the white box on the Boat Camp's pier: v1 hashed a boathouse onto about 40 % of the shore's piers and stood a light tower on
+// Emerald Bay's north point; no source shows either. The shore (desktop and phone) is decks, pilings and breakwaters only, the
+// bay's own piers are the emerald place's plain timber walks, and no flag flies from a pier
+test('no building on the shore: decks, pilings and breakwaters only; Emerald Bay\'s piers in the place, bare', () => {
+  for (const f of ['shore.vsh.gz', 'shore-phone.vsh.gz']) {
+    const D = decodeShore(file(f));
+    assert.equal(D.meshes.length, 2, `${f}: the box and the piling alone (no roof, no tower)`);
+    const m = D.meshes[MESH.box];
+    for (let i = m.first; i < m.first + m.count; i++) {
+      const M = D.mats.subarray(i * 12, i * 12 + 12), sx = Math.hypot(M[0], M[1], M[2]), sy = Math.hypot(M[3], M[4], M[5]), sz = Math.hypot(M[6], M[7], M[8]);
+      assert.ok(Math.min(sx, sz) >= 0.5, `${f} box ${i}: ${sx.toFixed(2)} × ${sz.toFixed(2)} m (a door panel is 0.05 m)`);
+      assert.ok(sy <= 0.65 || M[10] - sy / 2 < -0.3, `${f} box ${i}: ${sy.toFixed(2)} m tall over the water (a wall; a breakwater's toe reaches the bed)`);
+      assert.ok(!isEmeraldPier(M[9], M[11]), `${f} box ${i} at (${M[9].toFixed(0)}, ${M[11].toFixed(0)}): Emerald Bay's piers are the place's`);
+    }
+  }
+  const plan = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/place-emerald.json'), 'utf8'));
+  const camp = plan.piers.find((q) => q.name === 'boat-camp');
+  assert.ok(camp && camp.kind === 'park' && Math.hypot(camp.a[0] - 342.5, camp.a[1] + 627.6) < 1 && camp.len > 50, 'the Boat Camp\'s loading pier, its OSM line');
+  assert.equal(plan.piers.filter((q) => q.wear).map((q) => q.name).join(), 'vikingsholm', 'Vikingsholm\'s old pier worn');
+  for (const q of plan.piers) assert.deepEqual(Object.keys(q).sort(), ['a', 'bents', 'deckY', 'dir', 'from', 'kind', 'landM', 'len', 'name', 'seed', 'wear', 'width'], `${q.name}: a walk on bents, nothing on it`);
+  const L = JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/landmarks.json'), 'utf8'));
+  for (const f of L.flags.sites) assert.ok(H(f.x, f.z) > 0.5, `the ${f.name} flag stands on land, not on a pier`);
 });
 
 test('the formats round-trip: the mask byte for byte at level 0 and its pyramid\'s means; the shore within its quantum', () => {
@@ -63,12 +89,10 @@ test('the formats round-trip: the mask byte for byte at level 0 and its pyramid\
   assert.deepEqual(Array.from(E.meshes[0].idx), [0, 1, 2]);
 });
 
-test('placement on the terrain: decks over the water or the shore and above it, pilings from the bed to the deck, breakwaters on the bed, boathouses on a deck\'s end', () => {
+test('placement on the terrain: decks over the water or the shore and above it, pilings from the bed to the deck, breakwaters on the bed', () => {
   let decks = 0, inland = 0;
   for (const i of range(MESH.box)) {
     const { X, Y, Z, O } = inst(i), top = O[1] + len(Y) / 2, bottom = O[1] - len(Y) / 2;
-    if (len(Y) > 3.5) continue;   // a boathouse's walls (4.2 m), checked below
-    if (Math.min(len(X), len(Z)) < 0.2) continue;   // a boathouse's door (5 × 3.2 × 0.05 m)
     decks++;
     assert.ok(top > 0.3 && top < Math.max(0, H(O[0], O[2])) + 3.5, `instance ${i}: its top at ${top.toFixed(2)} m over ground at ${H(O[0], O[2]).toFixed(2)} (v1: 1.2 m over the water or the ground)`);
     // a breakwater's toe reaches the bed (v2 grounds it: v1's floated)
@@ -77,7 +101,7 @@ test('placement on the terrain: decks over the water or the shore and above it, 
     let low = Infinity; for (const u of [-0.5, 0, 0.5]) low = Math.min(low, H(O[0] + X[0] * u, O[2] + X[2] * u), H(O[0] + Z[0] * u, O[2] + Z[2] * u));
     if (low >= 8) inland++;
   }
-  assert.ok(decks > 1600, `${decks} decks (the south area's are in shore-south.vsh; Tahoe City Marina's in the tahoecity buildings set)`);
+  assert.ok(decks > 1550, `${decks} decks (the south area's are in shore-south.vsh; Tahoe City Marina's in the tahoecity buildings set; Emerald Bay's in the emerald place)`);
   // OSM tags a few boardwalks inland as piers (v1 floats a deck 1.2 m over the hillside): the pack leaves them out
   assert.ok(inland / decks < 0.02, `${inland} of ${decks} decks stand more than 8 m up`);
   for (const i of range(MESH.pile)) {
@@ -85,19 +109,17 @@ test('placement on the terrain: decks over the water or the shore and above it, 
     assert.ok(bottom <= Math.min(0, H(O[0], O[2])) - 0.4, `piling ${i}: its foot ${bottom.toFixed(2)} over the bed`);
     assert.ok(top > 1 && top < 1.5, `piling ${i}: its head at ${top.toFixed(2)} (v1's deck at 1.4 m)`);
   }
-  const deckTops = range(MESH.box).map(inst).filter((d) => Math.abs(len(d.Y) - 0.3) < 1e-3);
-  for (const i of range(MESH.roof)) {
-    const { O } = inst(i);
-    assert.ok(deckTops.some((d) => Math.hypot(d.O[0] - O[0], d.O[2] - O[2]) < len(d.Z) / 2 + 1), `roof ${i}: over no deck`);
-  }
-  // v1's invented harbour by Camp Richardson is not packed (the game's harbour is Lakeside Marina, render/harbour.js): no instance
-  assert.equal(range(MESH.harbour).length + range(MESH.rock).length, 0, 'no harbour and no harbour rocks in the towns');
 });
 
-test('the night lines up: v1\'s pier-head lights stand on the shipped decks', () => {
+test('the night lines up: v1\'s pier-head lights stand on the shipped decks (the shore\'s and the emerald place\'s)', () => {
   const L = decodeLights(new Uint8Array(readFileSync(resolve(ROOT, 'v2/assets/night/lights.bin'))));
   const decks = Array.from({ length: ALL.meshes[MESH.box].count }, (_, k) => { const i = ALL.meshes[MESH.box].first + k, m = ALL.mats.subarray(i * 12, i * 12 + 12); return { X: [m[0], m[1], m[2]], Y: [m[3], m[4], m[5]], Z: [m[6], m[7], m[8]], O: [m[9], m[10], m[11]] }; })
     .filter((d) => len(d.Y) < 3.5 && Math.min(len(d.X), len(d.Z)) > 0.2);   // a south start's decks: the shared file's and the south file's
+  // Emerald Bay's piers: the place's walks (each from its landward end to its head)
+  for (const q of JSON.parse(readFileSync(resolve(ROOT, 'v2/assets/towns/place-emerald.json'), 'utf8')).piers) {
+    const c = (q.from + q.len) / 2, l = q.len - q.from;
+    decks.push({ X: [q.dir[0] * l, 0, q.dir[1] * l], Y: [0, 0.07, 0], Z: [-q.dir[1] * q.width, 0, q.dir[0] * q.width], O: [q.a[0] + q.dir[0] * c, q.deckY, q.a[1] + q.dir[1] * c] });
+  }
   let heads = 0, on = 0;
   for (let k = 0; k < L.count; k++) {
     const x = L.data[k * 8], y = L.data[k * 8 + 1], z = L.data[k * 8 + 2], size = L.data[k * 8 + 6];
@@ -154,77 +176,66 @@ test('the ski areas\' stand: every run cell at Homewood and Diamond Peak wholly 
   assert.ok(SKI_FOREST.share > 0.9 && SKI_FOREST.share <= 1);
 });
 
-test('the culling: the chunks hold every instance once; the bay\'s camera picks its piers, a far one none of the pilings', () => {
+test('the culling: the chunks hold every instance once; a camera by Camp Richardson\'s piers picks them, a far one none of the pilings', () => {
   const A = shoreArrays(S);
   A.chunks.forEach((list, mesh) => { let n = 0; for (const c of list) n += c.count; assert.equal(n, S.meshes[mesh].count); });
-  const near = pickDraws(A, [2200, 2, 450], null, RANGE.desktop), far = pickDraws(A, [-30000, 2, -30000], null, RANGE.desktop);
+  const near = pickDraws(A, [5400, 2, 1650], null, RANGE.desktop), far = pickDraws(A, [-30000, 2, -30000], null, RANGE.desktop);
   const count = (d, mesh) => d.filter((x) => x[0] === mesh).reduce((s, x) => s + x[2], 0);
-  assert.ok(count(near, MESH.pile) > 200 && count(near, MESH.roof) >= 4, JSON.stringify(near.slice(0, 6)));
+  assert.ok(count(near, MESH.pile) > 200, JSON.stringify(near.slice(0, 6)));
   assert.equal(count(far, MESH.pile), 0);
   assert.ok(near.length < 64, `${near.length} draws`);
 });
 
-// #41: the shore casts into the terrain's sun shadow map: the decks, the boathouses' roofs, the tower and the harbour; not
-// the pilings or the breakwater's rocks (they would shadow themselves in the map's 2.4 m texel); the light's box picks
-// the bay's boathouse with the caster's range table
-test('the shore shadow caster: its meshes; the light box picks the bay without pilings', () => {
-  assert.ok(SHADOW_MESHES.includes(MESH.box) && SHADOW_MESHES.includes(MESH.roof) && SHADOW_MESHES.includes(MESH.harbour));
-  assert.ok(!SHADOW_MESHES.includes(MESH.pile) && !SHADOW_MESHES.includes(MESH.rock));
+// #41: the shore casts into the terrain's sun shadow map: the decks and breakwaters; not the pilings (they would shadow
+// themselves in the map's 2.4 m texel); the light's box picks Camp Richardson's decks with the caster's range table
+test('the shore shadow caster: its meshes; the light box picks the decks without pilings', () => {
+  assert.deepEqual([...SHADOW_MESHES], [MESH.box]);
   const S = decodeShore(new Uint8Array(gunzipSync(readFileSync(resolve(ROOT, 'v2/assets/towns/shore.vsh.gz')))));
   const arr = shoreArrays(S), range = Object.fromEntries(SHADOW_MESHES.map((m) => [m, 1e9]));
-  const draws = pickDraws(arr, [360, 0, -600], null, range);
+  const draws = pickDraws(arr, [5400, 0, 1650], null, range);
   assert.ok(draws.length > 0 && draws.every(([m]) => SHADOW_MESHES.includes(m)), 'only the casting meshes');
-  assert.ok(draws.some(([m]) => m === MESH.roof), 'the boathouses cast');
 });
 
-test('#41b: v1\'s materials ride the instances (roughness, metalness) and the tower\'s vertices', () => {
+test('#41b: v1\'s materials ride the instances (roughness, metalness)', () => {
   const rough = (i) => matOf(S.tints[i * 4 + 3]);
-  for (const i of range(MESH.roof)) assert.deepEqual(rough(i), { rough: 0.7, metal: 0 }, `roof ${i}`);
   for (const i of range(MESH.pile)) assert.deepEqual(rough(i), { rough: 0.85, metal: 0 }, `piling ${i}`);
   const boxes = range(MESH.box).map((i) => ({ i, ...inst(i), m: rough(i) }));
-  const walls = boxes.filter((b) => Math.abs(len(b.Y) - 4.2) < 1e-3), decks = boxes.filter((b) => Math.abs(len(b.Y) - 0.3) < 1e-3);
-  assert.equal(walls.length, S.meshes[MESH.roof].count);
-  for (const w of walls) assert.deepEqual(w.m, { rough: 0.85, metal: 0 });
+  const decks = boxes.filter((b) => Math.abs(len(b.Y) - 0.3) < 1e-3);
+  assert.ok(decks.length > 0);
   for (const d of decks) assert.deepEqual(d.m, { rough: 0.9, metal: 0 });
   assert.ok(boxes.filter((b) => b.m.metal === 0.1 && b.m.rough === 0.75).length > 1800, 'the towns\' decks and breakwaters: v1\'s propMat (0.75, metalness 0.1)');
   assert.deepEqual(matOf(matByte(0.62, 0.1)), { rough: 0.62, metal: 0.1 });
-  const t = S.meshes[MESH.tower], a = new Set(); for (let v = 0; v < t.verts; v++) a.add(t.col[4 * v + 3]);
-  assert.deepEqual([...a].sort((x, y) => x - y), [0.6, 0.7, 0.8, 0.95, 1].map((r) => Math.round(255 * Math.fround(r))), 'the tower\'s five parts at v1\'s roughness');
-  assert.equal(S.tints[S.meshes[MESH.tower].first * 4 + 3], 0, 'the tower instance defers to its vertices');
 });
 
-test('#41c: the mirror\'s proxies: every pier piece (v1\'s invented harbour is not packed: the game\'s is Lakeside Marina, render/harbour.js); the pier pose picks the boathouse; a ray hits its wall', () => {
+test('#41c: the mirror\'s proxies: every pier piece; beside Camp Richardson\'s long pier the pick takes its deck; a ray hits it', () => {
   const all = mirrorProxies(S), n = all.length / 16;
-  assert.equal(S.meshes[MESH.harbour].count, 0, 'no harbour instance'); assert.equal(S.meshes[MESH.rock].count, 0, 'no harbour rocks');
-  assert.equal(n, S.meshes[MESH.box].count + S.meshes[MESH.roof].count + S.meshes[MESH.pile].count + 2);
+  assert.equal(n, S.meshes[MESH.box].count + S.meshes[MESH.pile].count);
   const keys = new Float64Array(n), out = new Float32Array(4 + 16 * MIRROR.maxProxies), outU = new Uint32Array(out.buffer);
-  const eye = [398, 3, -622], m = pickMirror(all, eye, keys, out, outU);
+  const eye = [5310, 3, 1640], m = pickMirror(all, eye, keys, out, outU);
   assert.ok(m > 20 && m <= MIRROR.maxProxies && outU[0] === m, `${m} picked`);
   const P = (j) => out.subarray(4 + j * 16, 4 + (j + 1) * 16);
   const picked = Array.from({ length: m }, (_, j) => P(j));
   // the picked are the nearest: sorted by the distance from their edge
   const edge = (q) => Math.max(0, Math.hypot(q[0] - eye[0], q[2] - eye[2]) - q[7]);
   for (let j = 1; j < m; j++) assert.ok(edge(picked[j]) >= edge(picked[j - 1]) - 0.25);
-  const wall = picked.find((q) => q[3] === 0 && Math.abs(q[5] - 2.1) < 1e-3 && Math.hypot(q[0] - 371.5, q[2] + 589.4) < 1);
-  const roof = picked.find((q) => q[3] === 1 && Math.hypot(q[0] - 371.5, q[2] + 589.4) < 1);
-  assert.ok(wall && roof, 'the boathouse\'s wall and roof picked');
-  // the GPU's test (render/towns.js hitProxy) in JS: slabs in the proxy's frame, a gable's two slopes
+  // the 213 m pier's deck (centre 5294.3, 1626.8; 1.4 m up, 0.3 m thick)
+  const deck = picked.find((q) => Math.abs(q[5] - 0.15) < 1e-3 && Math.hypot(q[0] - 5294.3, q[2] - 1626.8) < 1);
+  assert.ok(deck, 'the long pier\'s deck picked');
+  // the GPU's test (render/towns.js hitProxy) in JS: slabs in the proxy's frame
   const hit = (q, o, d) => {
     const ux = [q[12], q[13]], uz = [-q[13], q[12]], r = [o[0] - q[0], o[1] - q[1], o[2] - q[2]];
     const lo = [r[0] * ux[0] + r[2] * ux[1], r[1], r[0] * uz[0] + r[2] * uz[1]], ld = [d[0] * ux[0] + d[2] * ux[1], d[1], d[0] * uz[0] + d[2] * uz[1]];
-    const bLo = [-q[4], q[3] ? 0 : -q[5], -q[6]], bHi = [q[4], q[5], q[6]];
     let t0 = -Infinity, t1 = Infinity;
-    for (let k = 0; k < 3; k++) { const a = (bLo[k] - lo[k]) / ld[k], b = (bHi[k] - lo[k]) / ld[k]; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
-    if (q[3]) for (const sd of [-1, 1]) { const pn = [sd * q[5] / q[4], 1, 0], den = pn[0] * ld[0] + ld[1], num = q[5] - (pn[0] * lo[0] + lo[1]); if (den > 0) t1 = Math.min(t1, num / den); else t0 = Math.max(t0, num / den); }
+    for (let k = 0; k < 3; k++) { const h = q[4 + k], a = (-h - lo[k]) / ld[k], b = (h - lo[k]) / ld[k]; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
     return t1 > t0 && t0 > 0 ? t0 : null;
   };
-  const C = [eye[0], -eye[1], eye[2]], dx = 371.5 - eye[0], dz = -589.4 - eye[2], D = Math.hypot(dx, dz);
+  const C = [eye[0], -eye[1], eye[2]], dx = 5294.3 - eye[0], dz = 1626.8 - eye[2], D = Math.hypot(dx, dz);
   const ray = (eDeg) => { const e = eDeg * Math.PI / 180; return [Math.cos(e) * dx / D, Math.sin(e), Math.cos(e) * dz / D]; };
-  const eWall = Math.atan2(3 + 3.4, D - 3.5) * 180 / Math.PI;   // the wall's middle (1.25–5.45 m) on its near face
-  const tw = hit(wall, C, ray(eWall));
-  assert.ok(tw && C[1] + ray(eWall)[1] * tw > 1.2 && C[1] + ray(eWall)[1] * tw < 5.5, `a ray at ${eWall.toFixed(1)}° meets the wall (t ${tw?.toFixed(1)})`);
-  const eOver = Math.atan2(3 + 8.2, D - 6) * 180 / Math.PI;
-  assert.equal(picked.some((q) => hit(q, C, ray(eOver)) != null && hit(q, C, ray(eOver)) < 80), false, `a ray over the apex (${eOver.toFixed(1)}°) meets nothing near`);
+  const eDeck = Math.atan2(3 + 1.4, D - 1.25) * 180 / Math.PI;   // the deck's near edge, at its middle
+  const td = hit(deck, C, ray(eDeck));
+  assert.ok(td && C[1] + ray(eDeck)[1] * td > 1.2 && C[1] + ray(eDeck)[1] * td < 1.6, `a ray at ${eDeck.toFixed(1)}° meets the deck (t ${td?.toFixed(1)})`);
+  const eOver = Math.atan2(3 + 8, D) * 180 / Math.PI;
+  assert.equal(picked.some((q) => hit(q, C, ray(eOver)) != null && hit(q, C, ray(eOver)) < 80), false, `a ray 8 m over it (${eOver.toFixed(1)}°) meets nothing near`);
   // a second pick from the same eye writes the same record
   const again = new Float32Array(out.length); pickMirror(all, eye, keys, again, new Uint32Array(again.buffer));
   assert.deepEqual(Array.from(again.subarray(0, 4 + 16 * m)), Array.from(out.subarray(0, 4 + 16 * m)));
@@ -240,7 +251,7 @@ test('the phone\'s set: the pack\'s output, the bay\'s instances only (every one
   for (let i = 0; i < S.instances; i++) if (inBay(S.mats[i * 12 + 9], S.mats[i * 12 + 11])) inFull++;
   assert.equal(SP.instances, inFull, 'every bay instance kept');
   for (let i = 0; i < SP.instances; i++) assert.ok(inBay(SP.mats[i * 12 + 9], SP.mats[i * 12 + 11]), `instance ${i} in the bay`);
-  for (const m of [MESH.pile, MESH.roof, MESH.tower, MESH.harbour, MESH.rock]) assert.equal(SP.meshes[m].count, S.meshes[m].count, `mesh ${m}: the bay's piers, boathouses, tower and harbour whole`);
+  assert.equal(SP.meshes[MESH.pile].count, S.meshes[MESH.pile].count, 'the bay\'s pilings whole');
   assert.ok(SP.meshes[MESH.box].count < S.meshes[MESH.box].count / 20, 'the far towns\' decks gone');
   assert.deepEqual(MP.rasters.map((r) => r.kind), [RASTER.FINE], 'Hwy 89\'s window, no ski raster');
   const hwy = M.rasters.findIndex((r) => r.kind === RASTER.FINE), ski = M.rasters.findIndex((r) => r.kind === RASTER.SKI);

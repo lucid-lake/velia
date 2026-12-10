@@ -1,6 +1,6 @@
 // The other starts' places, drawn in the harbour's detail (render/placeMesh.js builds them; render/harbour.js owns the pipelines,
 // the bind group layouts and the frame's calls and hands them in): Zephyr Cove's beach, pier and resort buildings; Tahoe City's
-// marina and Commons Beach. Each place is one static mesh in the harbour's pipeline with its own origin uniform: all of it within
+// marina and Commons Beach; Emerald Bay's piers. Each place is one static mesh in the harbour's pipeline with its own origin uniform: all of it within
 // PLACE.propsM, its first farCount indices (buildings, decks, piles, rails) out to RANGE, nothing beyond. Its buildings and decks
 // cast into the terrain's sun map; its rental craft leave the harbour's contact shade; its beach gear casts its own shadows: each
 // outline vertex slides down the sun's way onto its group's ground plane (one draw, multiplied into the sand; the depth it writes
@@ -17,6 +17,7 @@ import { CRAFT } from './rentalCraft.js';
 export const PLACES = Object.freeze([
   Object.freeze({ id: 'zephyr', box: Object.freeze([12960, -6400, 13240, -5560]), plan: () => import('../assets/towns/place-zephyr.json') }),
   Object.freeze({ id: 'tahoecity', box: Object.freeze([-3660, -24370, -2950, -23700]), plan: () => import('../assets/towns/place-tahoecity.json') }),
+  Object.freeze({ id: 'emerald', box: Object.freeze([-560, -640, 2420, 990]), plan: () => import('../assets/towns/place-emerald.json') }),
 ]);
 export const PLACE_RANGE = Object.freeze({ draw: 6000, load: 6500, lift: 0.08, slideMax: 12, dark: 0.66 });
 

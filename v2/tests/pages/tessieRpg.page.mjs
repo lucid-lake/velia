@@ -37,6 +37,7 @@
 // node v2/tests/pages/tessieRpg.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { CRAFT } from '../helpers/craftFacts.mjs';
+import { HUNTS } from '../../sim/tessieBounty.js';
 import { hoursOf, clockText } from '../../sim/lakeLife.js';
 
 const argv = process.argv.slice(2);
@@ -45,8 +46,8 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-// a seeded save: level 4 (52 XP: 45 at level 4, 60 to go to 5), Dash rank 2, so 2 points to spend
-const SAVE = { _v: 1, xp: 52, level: 4, points: 2, ranks: { dash: 2, lure: 0, sonar: 0, surge: 0, breach: 0 }, sets: [],
+// a seeded save: level 4 (52 XP: 45 at level 4, 60 to go to 5), Dash rank 2, so 2 points to spend; the HIDDEN hunt done
+const SAVE = { _v: 1, xp: 52, level: 4, points: 2, ranks: { dash: 2, lure: 0, sonar: 0, surge: 0, breach: 0 }, sets: [], hunts: ['unseen'],
   byType: { sail: { wrecked: 9, splashed: 0, first: '2026-11-24', deepestM: 9.4, unseen: 2, fastestS: null }, glass: { wrecked: 1, splashed: 0, first: '2026-11-25', deepestM: 3.2, unseen: 0, fastestS: null },
     kayak: { wrecked: 0, splashed: 3, first: '2026-11-25', deepestM: 0, unseen: 0, fastestS: null } } };
 // phase 2 (skills v2): the same at _v 3 with the free trials: Sonar 5 (tried in any order), Pounce 1, Lure used up (Nimble has none)
@@ -120,6 +121,14 @@ try {
     }
     await page.click('.lk-log [role=tab][data-tab=bounty]'); await page.waitForTimeout(400);
     if (process.env.TESSIE_RPG_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.TESSIE_RPG_SHOT }); }   // the bounty spread, as drawn
+    // the hunts: the Bounty's next spread, a ◇ row per hunt, the done one ◆ with its line, the counted one's progress
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500);
+    const hv = await tessieView(page), hn = hv?.sets[0];
+    check(hv?.section === 'bounty' && /^Hunts\s*1 of 4$/.test(hn?.label ?? '') && hn.rows.map((r) => r.id).join() === 'unseen,lured,pinged,roam'
+      && hn.rows[0].t === '◆ Knock a sailboat down from HIDDEN' && hn.rows[0].g === HUNTS[0].line && hn.rows[1].t === '◇ Splash a kayak pair a Lure called' && hn.rows[1].g === '+15 XP'
+      && hn.rows[3].g === '2 of 3 · +15 XP' && hv.fits, `the Bounty's next page: the Hunts group (${JSON.stringify([hn?.label, hn?.rows.map((r) => `${r.t}: ${r.g}`)])})`);
+    if (process.env.TESSIE_HUNTS_SHOT) { await page.waitForTimeout(600); await page.screenshot({ path: process.env.TESSIE_HUNTS_SHOT }); }
+    await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(400);
     await page.click('.lk-log [role=tab][data-tab=skills]'); await page.waitForTimeout(600);
     let k = await tessieView(page);
     check(k?.section === 'skills' && k.rows.map((r) => `${r.id}:${r.pips}/${r.of}:${r.press}`).join() === 'dash:2/4:true,sonar:0/4:true,lure:0/4:false,nimble:0/4:false,pounce:0/4:false',
@@ -184,6 +193,8 @@ try {
     check(!!laid && hit && s3.byType.sail.wrecked === w0 + 1 && s3.xp === xp0 + st.bounty[0].xp && st.bounty[0].kind === 'sail' && st.bounty[0].xp >= 3,
       `a knockdown scores into the bounty: sail ${w0} → ${s3.byType.sail.wrecked}, +${st.bounty[0]?.xp} XP (${JSON.stringify(st.bounty)}; ${JSON.stringify(st.lastContact)})`);
     check(lg2.level === String(s3.level) && (s3.level > 4 || lg2.k > lg.k), `the XP bar follows the save (${JSON.stringify(lg2)})`);
+    const shown = await page.evaluate((names) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement?.closest('.lk-log, script, style')) out.push(n.textContent); const t = out.join('\n'); return names.filter((n) => t.includes(n)); }, HUNTS.map((h) => h.name));
+    check(shown.length === 0, `the hunts live only in her Book: no hunt on screen in play (${shown.join(', ')})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

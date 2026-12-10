@@ -37,6 +37,8 @@ export const FRAME_FIELDS = Object.freeze([
   ['track', 'vec4f', 4],      // the storm cell's drift (unit x, z: the one wind's steering flow, v2/sim/storm.js), 0, 0
   ['mist', 'vec4f', 4],       // the spray mist (v2/sim/mist.js): the level's amount (0 off), 0, the wisps' drift x, z (m)
   ['skyNoon', 'vec4f', 4],    // the noon sky's share (render/grade.js skyNoonShare: the high sun's match and mirror), 0, 0, 0
+  // the water at the player's hull (appended: every earlier offset holds; the block fills its 512 B slot)
+  ['hero', 'vec4f', 4],       // her plan's centre x, z (m), her heading (rad), on (1; 0: no rim or band: render/boat/hullRim.js)
 ]);
 
 export function makeLayout(fields = FRAME_FIELDS, align = 256) {

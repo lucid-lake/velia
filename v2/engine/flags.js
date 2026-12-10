@@ -59,6 +59,9 @@ export const V2_ROWS = Object.freeze([
   str('bag', 'the stowed main\'s lazy bag colour (render/boat/boomBag.js): ?bag=canvas the boat\'s canvas (the dodger\'s), =navy navy'),
   str('ropes', 'Halcyon\'s loose ropes (v2/render/boat/deckRopes.js; src/core/features.js deckRopes): ?ropes=off none (the A/B), =full on (a phone too)'),
   str('brokenwater', 'the broken water at the player\'s lee bow (src/core/features.js brokenWater): ?brokenwater=0 off (a phone\'s solid sheets), =1 on (a phone too)'),
+  str('lap', 'the player\'s live waterline on her hull (src/core/features.js heroLap): ?lap=0 off (a phone\'s), =1 on (a phone too)'),
+  str('lace', 'the broken lace by the player\'s side in the water (src/core/features.js heroLace): ?lace=0 off (a phone\'s), =1 on (a phone too)'),
+  str('contact', 'the player\'s sloop\'s contact with the lake (src/core/features.js heroContact): ?contact=0 off (the A/B)'),
   str('boomdetail', 'the boom\'s fine parts seen close (src/core/features.js boomDetail): ?boomdetail=0 off (a phone\'s boom and bag without them), =1 on (a phone too)'),
   str('anchordetail', 'the ground tackle seen close (src/core/features.js anchorDetail): ?anchordetail=0 off (a phone\'s plain anchor and line), =1 on (a phone too)'),
   str('granite', 'Fannette Island\'s granite look (src/core/features.js islandGranite): ?granite=full the detailed rock, =lite the colours alone (a phone\'s), =off the photo alone (the A/B)'),
@@ -94,6 +97,8 @@ export const V2_ROWS = Object.freeze([
   str('spray', 'the spray mist off the crests (render/mist.js; ?mist= is v1\'s valley mist): OFF by default (2026-11-26: in a storm it read as wind lines detached from the waves); ?spray=1 restores it at any quality level (the level\'s own amount is not used), ?spray=0 off; overrides ?spraymist='),
   str('moon', 'the night\'s moon (v2/sim/moon.js setMode; the Time of day sheet\'s Moon pick): ?moon=full the full moon nearest the map\'s day at the same clock hour, =tonight (unset) the real phase and place'),
   num('bloomk', 1, 'the bloom\'s strength, a multiple of the calm default (render/bloom.js BLOOM.strength): ?bloomk=0.5 half, 2 double; 1 by default'),   // owner, 2026-11-18
+  num('rays', 1, 'the sun\'s rays through the cloud deck (render/sunRays.js; src/core/features.js sunRays, desktop and tablet only): '
+    + 'the strength, a multiple of the calm default (RAYS.gain); 1 by default, 0 builds none'),
   str('phoneclouds', 'the clouds (render/clouds.js; src/core/features.js \'phoneClouds\'): ?phoneclouds=off no clouds (no key, no cloud pipeline, a clean sky: a phone\'s default), =full the live march into the sky key (a tablet\'s and a desktop\'s default; a phone too: the A/B)'),
   on('dither', 'the final pass\'s dither (render/bloom.js: a fixed ±1 LSB triangular pattern before the 8-bit output, so no bands in the dusk and night sky, the navy, the fog); ?dither=0 none: the A/B'),   // owner, 2026-11-18
   str('sailout', 'the marina\'s way out (v2/sim/sailOut.js; src/core/features.js \'sailOut\'): at the marina start the harbour pilot casts off after the arrival and motors her out to open water, then the sails go up and she is the player\'s; any steering, throttle, sail or winch input hands her over; ?sailout=0 never, =1 on (a capture or an automated browser too); unset: on a live page, off in a capture and an automated browser'),

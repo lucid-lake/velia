@@ -87,11 +87,11 @@ test('the records moved: the Bounty rows keep the count only; a save keeps seen 
   const st = memStore(), T = createTessieBounty({ storage: st });
   T.score({ kind: 'sail', depthM: 9.4, sinceS: 2 }, { day: '2026-12-02' }); T.see('kayak');
   const P = tessiePage({ bounty: T, facts: F, mark: '' }), views = P.views();
-  assert.deepEqual(views.map((v) => v.id), ['emerald', 'south', 'boats', 'skills']);
+  assert.deepEqual(views.map((v) => v.id), ['emerald', 'south', 'hunts', 'boats', 'skills']);
   const row = views[0].rows.find((r) => r.id === 'sail');
   assert.equal(row.g, '1 wrecked'); assert.doesNotMatch(row.g, /deepest|unseen|fastest|first/);
   assert.deepEqual(createTessieBounty({ storage: st }).state().seen, ['kayak']);
-  const boats = views[2]; assert.equal(boats.entries.length, ENTRIES.length); assert.match(boats.label, /^Boats<i>/);
+  const boats = views[3]; assert.equal(boats.entries.length, ENTRIES.length); assert.match(boats.label, /^Boats<i>/);
 });
 
 test('the book: the Boats tab opens, shows every entry; an unseen one is dashed with a timetable hint and no position', () => {
