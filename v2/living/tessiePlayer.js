@@ -63,7 +63,7 @@ import { createSwap } from '../sim/tessieSwap.js';
 import { isRace } from '../engine/modes.js';   // a race: the mode table's race rows
 import { createFlee } from '../sim/tessieFlee.js';
 import { createTessieCam, createGlide, needsVeil } from '../ui/tessieCam.js';
-import { createCamHulls } from './tessieHulls.js';   // the sailboats her camera keeps clear of
+import { createCamHulls } from './tessieHulls.js';   // the hulls her camera keeps clear of
 import { heightAt as tessieHeightAt, reachAt } from '../sim/tessie.js';
 import { mountHud, hudLayout, capLine, HUD, diveDialSvg, diveReading, paintDive } from '../ui/tessieHud.js';   //: the sonar, the skills row, her keys on the right edge
 import { skillOfCode, RPG_SLOT_COUNT, createSkills, RPG_SKILLS_TABLE, LURE_RANKS, SONAR_RANKS, NIMBLE_RANKS, LURE_CAST_S, growthOf } from '../sim/tessieSkills.js';
@@ -286,7 +286,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
   waterAt = null, floorAt = null, underOn = true, rpg = false, cheat = false, slowBreach = () => true, day = () => { try { return new Date().toLocaleDateString('en-CA'); } catch { return null; } } } = {}) {
   const sim = plugin.sim;
   const C = createTessiePlay({ sim, depthAt }), H = createTessieHits(), W = createSwap(), cam = createTessieCam(), glide = createGlide();
-  const camHulls = createCamHulls({ B, busy, hull: BUSY_HULL });
+  const camHulls = createCamHulls({ B, halcyon: () => fleeOn || B.driven, busy, anchored, tour, traffic, rivals, hull: HALCYON, glass: GLASS });   // the Halcyon only while she is a target
   let flee = null, fleeOn = false, view = 'third', clock = 0, entryT = 0, reachDone = true, holdCamUntil = -1, veilT = null, lastPose = null, lastBoatPose = null;
   const boatPose = { pos: [0, 0, 0], target: [0, 0, 0], fov: 55 };   // lastBoatPose's storage
   let prevCard = null, provided = false, pulse = false, dragYaw = 0;
@@ -1238,7 +1238,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       const keysHeld = moving || has('KeyE', 'KeyQ') || touchIn.up || touchIn.down || !!pinned;
       //: one continuous camera: the controller's strike state shapes its goal, the lock pulls its aim (never a mode switch)
       const live = cam.step(dt, { spine: sim.state.spine, L: sim.L, psi: n.psi, nose: C.state.nose, speed: C.state.speed, strike: C.state.strike, lock: lastLock, view, reduced: reduced(), orbit: dragging ? lo : null, follow: moving, pull: clock < pullUntil ? pullShare : 0, focus: focus.view,
-        limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn, hulls: camHulls() });
+        limit: !!C.state.limit, resting: !keysHeld, waterAt, floorAt, underOn, hulls: camHulls(dt) });
       lastUnder = live.under;
       if (clock < holdCamUntil && lastBoatPose) return c;
       const out = glide.apply(dt, { ...live, pos: [...live.pos], target: [...live.target], near: live.under?.medium === 'water' || live.under?.crossing || live.viewK > 0.01 ? 0.1 : 0.5 });   // first person: the 0.1 m near plane (her crown is about 0.25 m under the eye)   // phase 2a: a near plane inside the lens's band while under or crossing
