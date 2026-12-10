@@ -12,7 +12,7 @@
 // four patrol boats, in the boat's own physics tick (the seamanship's post), solid only while drawn (the barges' evening;
 // never in a race); a bump thuds (v1's player.cue('thud', { v: j / 3765, mat: 'rock' })). The spectators' anchored
 // sailboats are not drawn in v2 yet (BACKLOG-v2 #19), so they are not solid either (no ghost wall)
-import { createShowState, lakeShow, lakeBarges, FAR, showOn, showClock, liveShowClock, bargesOut, lampLevels, nightOf, SCALE, SHOW_LENGTH, STEP } from '../sim/fireworks.js';
+import { createShowState, lakeShow, lakeBarges, tierAt, showOn, showClock, liveShowClock, bargesOut, lampLevels, nightOf, SCALE, SHOW_LENGTH, STEP } from '../sim/fireworks.js';
 import { createShowFrame } from '../sim/showFrame.js';   // Cruise's camera toward the show (owner, 2026-11-15)
 import { createFireworksRender, showRamp } from '../render/fireworks.js';
 import { createFireworksAudio } from '../audio/fireworks.js';
@@ -41,9 +41,9 @@ export function createFireworksPlugin({ device, reg, frameBGL, frameStruct, sky,
   // one joined script on one ring of slots (sim/fireworks.js lakeShow): every site's barges in one list (lakeBarges)
   const sites = fireworksSites(flags), site = sites[0], barges = lakeBarges(sites), SHOW_CENTRE = site.centre;
   const crowds = sites.map((q) => ({ pos: q.crowd ?? CHEER.pos, fall: true }));   // each show's shore: the state park's beach (the mouth's), Lakeside Beach by Stateline, each north show's beach
-  // which barges are far from the eye (sim/fireworks.js FAR): a capture's prime can run before its camera is placed, so its first
-  // frame seeks again when this differs from the seek's (a live page decides per shell as it is written)
-  const farKey = (e) => (e ? barges.map((b) => (Math.hypot(b.x - e[0], b.z - e[2]) > FAR.m ? 1 : 0)).join('') : '');
+  // each barge's tier from the eye (sim/fireworks.js tierAt: whole, far, horizon, out): a capture's prime can run before its camera
+  // is placed, so its first frame seeks again when this differs from the seek's (a live page decides per shell as it is written)
+  const farKey = (e) => (e ? barges.map((b) => tierAt(Math.hypot(b.x - e[0], b.z - e[2]))[0]).join('') : '');
   let seekKey = '';
   const lead = Math.min(0, ...sites.map((q) => q.offsetS ?? 0)) - 30;   // a seek replays from here: a show that starts before the clock's own (Tahoe City, 21:30) has shells in the pre-window
   const nearest = (x, z) => nearestSite(sites, x, z);   // the Fireworks pick's facing, Cruise's aim, the mirror's reach: the nearest show
