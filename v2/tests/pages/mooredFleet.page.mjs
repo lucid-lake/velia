@@ -92,7 +92,7 @@ try {
     // (0.5 to 0.62 linear, chalked); the lake behind her, seen at a grazing 85°, mirrors the horizon sky at the water's Fresnel (0.1 to
     // 0.3) over the deep's own light, a fifth of what the sky gives at most; the sky and the lake light her about as much as the sky the
     // lake mirrors. So her shaded side reads lighter than the lake behind it: the mean luma of a box at her mid topsides at least 1.25 ×
-    // the same box with ?moored=0 (a hull at 0.32 reads 1.0, near black on the bright lake; the old mirror of the sky 3.3)
+    // the same box with ?moored=0 (a hull at 0.32 reads 1.0, near black on the bright lake)
     const RB = [-2976.65, -24063.54], base = 'birth=tahoe-city&windspeed=8.75&winddir=180&camfov=40';
     const { page: pp } = await open(`${base}&campos=${RB[0] + 12},1.2,${RB[1] - 6}&camlook=${RB[0]},0.4,${RB[1] - 6}`, 12.5);
     const P = await pp.evaluate((R) => {

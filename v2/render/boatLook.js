@@ -3,7 +3,8 @@
 // string (BOAT_LOOK_WGSL), concatenated after a pipeline's COMMON (render/kayaks.js: bumpN), and the wear rule (wearAt). Pure: no GPU.
 //   blH3, blN3              a hash and a value noise (the materials' own, so every pipeline draws the same grain)
 //   blGelcoat               a gelcoat by her wear (0 the showroom's terms, 1 a hard-used boat): chalked, yellowed, each boat's own white,
-//                           grime runs from the rub rail, blots, the uneven sheen
+//                           grime runs from the rub rail, blots, the uneven sheen, a film over the waterline
+//   blGelcoatTone           her clean gelcoat by her wear, before the marks: chalked, yellowed, capped, each boat's own white
 //   blWaterline             the band where she meets the lake, from the water up: the antifouling under it (seen through the clear
 //                           water), the wet band the ripples keep wet, the scum line, and the contact tone that carries the line at
 //                           range (at least two pixels tall: a far hull sits in the water, never on it)
@@ -29,18 +30,50 @@ export function wearOfRow(row, { rental = false } = {}) {
   const p = row?.route?.[0], at = Array.isArray(p) ? p : p?.at ?? [0, 0];
   return wearAt({ x: at[0], z: at[1], phase: h, kind: row?.kind });
 }
-// The lake's palette for what every boat shares: the gelcoat's brightest (linear: a new boat's, an old one's), the scum line's height
+// The lake's palette for what every boat shares: the gelcoat's brightest (linear: a new boat's, an old one's), how far under it each
+// boat's own white may sit (ownWhite), the marks of her years (each one's share at wear 1; the film's ink linear; mean: the streaks',
+// blots' and waxed patches' mean darkening over her topsides at wear 1, which her blurred mirror in the water shows), the scum line's height
 // (m: new, old), the wet band's ragged top (m over her waterline, low to high: the drawn water's chop climbs her a hand, so the band
 // and the scum over it stand clear of the drawn surface, not under it), the contact tone's floor (m) and its pixels, the antifouling paints (sRGB hex) and the canvas colours with their shares
 // (sun-faded acrylic: navy, burgundy, charcoal, tan, grey)
 export const BOAT_LOOK = Object.freeze({
-  gelcoat: '#ECEBE4', gelcoatMax: Object.freeze([0.74, 0.62]),
+  gelcoat: '#ECEBE4', gelcoatMax: Object.freeze([0.74, 0.62]), ownWhite: 0.06,
+  marks: Object.freeze({ streak: 0.2, blot: 0.2, wax: 0.07, film: 0.55, filmInk: Object.freeze([0.2, 0.19, 0.11]), mean: 0.076 }),
   scumM: Object.freeze([0.03, 0.05]), wetM: Object.freeze([0.12, 0.2]), contactM: 0.05, contactPx: 2.5,
   antifoul: Object.freeze(['#1C2340', '#18191B', '#6E1F1A', '#24382A']),
   canvas: Object.freeze([Object.freeze(['#1F2D4A', 0.4]), Object.freeze(['#5A2228', 0.15]), Object.freeze(['#3A3B3D', 0.15]), Object.freeze(['#8C7A5E', 0.15]), Object.freeze(['#7D8084', 0.15])]),
 });
 const lin = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c0) => { const c = c0 / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); };
 const v3 = (hex) => `vec3f(${lin(hex).map((c) => c.toFixed(4)).join(', ')})`;
+const M = BOAT_LOOK.marks;
+
+// The JS twin of the shader's gelcoat colour (blGelcoatTone, then blGelcoat's marks) for one point: rgb linear 0-1; marks { band, streak,
+// blot, chalk, film } each 0-1 as the shader computes them there (film before her wear; chalk 1: matte, no waxed patch)
+const mix3 = (a, b, t) => a.map((x, i) => x + ((Array.isArray(b) ? b[i] : b) - x) * t);
+const lumOf = (a) => 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const fr = (x) => x - Math.floor(x);
+export function gelcoatTone(alb0, wear, own, band = 0) {
+  let alb = [...alb0]; const lum = lumOf(alb);
+  if (wear > 0) {
+    alb = mix3(alb, mix3([lum, lum, lum], [0.62, 0.6, 0.55], 0.45), wear * (0.22 + 0.3 * band));
+    alb = alb.map((c, i) => c * (1 + ([0.98, 0.97, 0.94][i] - 1) * wear * sstep(0.3, 0.6, lum)));
+  }
+  const cap = BOAT_LOOK.gelcoatMax[0] + (BOAT_LOOK.gelcoatMax[1] - BOAT_LOOK.gelcoatMax[0]) * wear;
+  alb = alb.map((c) => c * Math.min(1, cap / Math.max(lumOf(alb), 1e-4)));
+  if (wear > 0) {
+    const hv = fr(wear * 131.7), hue = hv < 0.33 ? [1, 0.97, 0.9] : hv < 0.66 ? [0.93, 0.96, 1] : [0.99, 0.955, 0.89];
+    const k = (1 - BOAT_LOOK.ownWhite + BOAT_LOOK.ownWhite * fr(hv * 7 + own)) / lumOf(hue), t = wear * sstep(0.3, 0.6, lum);
+    alb = alb.map((c, i) => c * (1 + (hue[i] * k - 1) * t));
+  }
+  return alb;
+}
+export function gelcoatColour(alb0, wear, own, { band = 0, streak = 0, blot = 0, chalk = 1, film = 0 } = {}) {
+  let alb = gelcoatTone(alb0, wear, own, band);
+  if (wear <= 0) return alb;
+  alb = alb.map((c) => c * (1 - wear * (M.streak * streak + M.blot * blot)) * (1 - M.wax * wear * (1 - chalk)));
+  return mix3(alb, M.filmInk, M.film * film * wear);
+}
 
 export const BOAT_LOOK_WGSL = `
 fn blH3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -52,37 +85,46 @@ struct BlS { alb: vec3f, rough: f32, spK: f32, metal: f32 }
 fn blCanvasOf(own: f32) -> vec3f {
   ${(() => { let a = 0; return BOAT_LOOK.canvas.map(([hex, sh], i) => { a += sh; return i < BOAT_LOOK.canvas.length - 1 ? `if (own < ${a.toFixed(3)}) { return ${v3(hex)}; }` : `return ${v3(hex)};`; }).join(' '); })()}
 }
-// gelcoat: alb0 the paint (the hull's colour, its stripe band mixed in: band 1 on it), top the rub rail's height (m: where the runs of
-// grime start); matte with a gentle sheen
-fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) -> BlS {
-  var s: BlS; s.alb = alb0; s.rough = 0.38; s.spK = 0.75; s.metal = 0.0;
+// gelcoat's clean colour by her wear, before any mark (alb0 the paint, band 1 on the stripe): chalked (duller, but no darker: chalk is
+// a white powder, so an old hull still reflects about 0.6 and reads light grey in its own shade), a little yellowed, the stripe faded
+// toward it; then never toy white (a new boat's no brighter than ${BOAT_LOOK.gelcoatMax[0]} linear, an old one's ${BOAT_LOOK.gelcoatMax[1]}); then each boat's own white,
+// a warm cream, a cool grey or a sandy off-white a few per cent under the cap, so the fleet's whites differ boat to boat
+fn blGelcoatTone(alb0: vec3f, wear: f32, own: f32, band: f32) -> vec3f {
+  var alb = alb0;
+  let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
   if (wear > 0.0) {
-    // seasons in the sun and on the water: the gelcoat chalked (duller and flatter, but no darker: chalk is a white powder, so an
-    // old hull still reflects about 0.6 and reads light grey in its own shade) and a little yellowed, the stripe faded toward it;
-    // runs of grime down the topsides from the rub rail (narrow, each its own length); a faint brown-green film over the waterline
-    var alb = s.alb;
-    let lum = dot(alb, vec3f(0.2126, 0.7152, 0.0722));
     alb = mix(alb, mix(vec3f(lum), vec3f(0.62, 0.6, 0.55), 0.45), wear * (0.22 + 0.3 * band));
-    alb *= mix(vec3f(1.0), vec3f(0.98, 0.97, 0.94) * (0.96 + 0.04 * own), wear * smoothstep(0.3, 0.6, lum));
-    // each boat's own white: a warm cream, a cool grey or a sandy off-white, a tint of a few per cent, not a darkening
+    alb *= mix(vec3f(1.0), vec3f(0.98, 0.97, 0.94), wear * smoothstep(0.3, 0.6, lum));
+  }
+  let l = dot(alb, vec3f(0.2126, 0.7152, 0.0722)); let cap = mix(${BOAT_LOOK.gelcoatMax[0].toFixed(3)}, ${BOAT_LOOK.gelcoatMax[1].toFixed(3)}, wear);
+  alb *= min(1.0, cap / max(l, 1e-4));
+  if (wear > 0.0) {
     let hv = fract(wear * 131.7); let hue = mix(mix(vec3f(1.0, 0.97, 0.9), vec3f(0.93, 0.96, 1.0), step(0.33, hv)), vec3f(0.99, 0.955, 0.89), step(0.66, hv));
-    alb *= mix(vec3f(1.0), hue * (0.97 + 0.03 * fract(hv * 7.0)), wear * smoothstep(0.3, 0.6, lum));
+    let tint = hue / dot(hue, vec3f(0.2126, 0.7152, 0.0722)) * (${(1 - BOAT_LOOK.ownWhite).toFixed(3)} + ${BOAT_LOOK.ownWhite.toFixed(3)} * fract(hv * 7.0 + own));
+    alb *= mix(vec3f(1.0), tint, wear * smoothstep(0.3, 0.6, lum));
+  }
+  return alb;
+}
+// gelcoat: alb0 the paint (the hull's colour, its stripe band mixed in: band 1 on it), top0 the rub rail's height (m: where the runs of
+// grime start); matte with a gentle sheen. Her clean colour (blGelcoatTone), then the marks of her years darken it under the cap:
+// runs of grime down the topsides from the rub rail (narrow, each its own length), blots, the waxed patches, a brown-green film over the
+// waterline (BOAT_LOOK.marks: each mark's share at wear 1)
+fn blGelcoat(alb0: vec3f, wear: f32, own: f32, lp: vec3f, band: f32, top0: f32) -> BlS {
+  var s: BlS; s.alb = blGelcoatTone(alb0, wear, own, band); s.rough = 0.38; s.spK = 0.75; s.metal = 0.0;
+  if (wear > 0.0) {
+    var alb = s.alb;
     let col = floor(lp.z * 5.0 + own * 40.0); let run = blH3(vec3f(col, own * 17.0, 3.0)); let off = (blH3(vec3f(col, own * 5.0, 9.0)) - 0.5) * 0.5;
     let top = top0 * (0.8 + 0.4 * run); let streak = step(0.7, run) * smoothstep(top - 0.9 * run, top, lp.y) * (1.0 - smoothstep(0.04, 0.16 + 0.2 * run, abs(fract(lp.z * 5.0 + own * 40.0) - 0.5 - off)));
     let blot = smoothstep(0.5, 0.85, blN3(lp * vec3f(1.3, 2.6, 1.3) + vec3f(own * 31.0)));
-    alb *= (1.0 - wear * (0.2 * streak + 0.15 * blot));
-    let film = (1.0 - smoothstep(0.05, 0.16 + 0.08 * blN3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
-    alb = mix(alb, vec3f(0.2, 0.19, 0.11), 0.35 * film);
     // the gelcoat's sheen is still there, unevenly: chalked matte where the sun and the fenders have had it, a soft gloss in the
     // patches a hand has waxed or the dock never touches (orange peel breaks the highlight)
     let chalk = smoothstep(0.3, 0.75, blN3(lp * vec3f(0.9, 1.6, 0.9) + vec3f(own * 23.0)));
+    let film = (1.0 - smoothstep(0.05, 0.16 + 0.08 * blN3(lp * vec3f(2.5, 0.5, 2.5) + vec3f(own * 5.0)), lp.y)) * wear;
+    alb *= (1.0 - wear * (${M.streak.toFixed(3)} * streak + ${M.blot.toFixed(3)} * blot)) * (1.0 - ${M.wax.toFixed(3)} * wear * (1.0 - chalk));
+    alb = mix(alb, vec3f(${M.filmInk.map((c) => c.toFixed(3)).join(', ')}), ${M.film.toFixed(3)} * film);
     s.rough = mix(s.rough, mix(0.28, 0.5, chalk) + 0.05 * blN3(lp * 40.0), wear); s.spK = mix(s.spK, mix(0.8, 0.5, chalk), wear);
-    alb *= 1.0 - 0.07 * wear * (1.0 - chalk);
     s.alb = alb;
   }
-  // never toy white: a new boat's gelcoat no brighter than ${BOAT_LOOK.gelcoatMax[0]} (linear), an old one's ${BOAT_LOOK.gelcoatMax[1]}
-  let l = dot(s.alb, vec3f(0.2126, 0.7152, 0.0722)); let cap = mix(${BOAT_LOOK.gelcoatMax[0].toFixed(3)}, ${BOAT_LOOK.gelcoatMax[1].toFixed(3)}, wear);
-  s.alb *= min(1.0, cap / max(l, 1e-4));
   return s;
 }
 // the waterline, from the water up (aaY: a pixel in lp.y): under it the antifouling in her own paint (navy, black, red or green; matte,
