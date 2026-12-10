@@ -12,6 +12,7 @@
 //   RP.lakeBegin(); RP.lakePutBoat(kind, pose, colour, art, dither, tint); RP.lakeEnd()   the lake's layer
 //   RP.draw(pass, c)
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
+import { LOD_CUT_WGSL } from './lodCut.js';
 import { sailArtAtlas, SAIL_ART_WGSL, CLOTH_LIN } from './sailArt.js';
 import { BOAT_LIGHT_WGSL, CLOTH, CLOTH_AMB } from './boat.js';
 import { HULL_COL, SPAR_CARBON } from './boat/mesh.js';
@@ -162,7 +163,7 @@ ${ATMO_WGSL}
 ${SKY_READ}
 ${AP_READ}
 // per instance: (x, y, z, yaw), (heel, boom, pitch, dither), (rgba8 bits, sail block, flags, tint), the main's print (render/sailArt.js
-// packArt; 0: none). dither: regatta/lod.js lodDither (0 whole). flags: 1 a sailboat (the boats' light and air), 2 bare poles (at
+// packArt; 0: none). dither: render/lodCut.js lodDither (0 whole). flags: 1 a sailboat (the boats' light and air), 2 bare poles (at
 // anchor). tint: render/boat.js packTint (0: the white gelcoat)
 @group(2) @binding(0) var<storage, read> I: array<vec4f>;
 // the mainsail's graphics on the middle and far boats (2026-11-18): the near boats' print, the same atlas and composer, read at its small mips
@@ -275,9 +276,8 @@ fn hullPose(p: vec3f, heel: f32, pitch: f32, heading: f32) -> vec3f {
   o.cloth = select(0.0, 1.0, (slot > 0.5 && slot < 1.5) || part > 2.5);   // the sails and the flags (part 3)
   return o;
 }
-// the level of detail's crossfade (regatta/lod.js lodDither), the near boat's screen door complemented (render/boat.js lodCut)
-fn lodCut(px: vec2f, c: f32) -> bool { if (c <= 0.0) { return false; } let g = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715)))); return select((g < c), (g >= c - 2.0), (c >= 2.0)); }
-@fragment fn fs(v: PV) -> @location(0) vec4f {
+// the level of detail's crossfade (render/lodCut.js), the near boat's screen door complemented (render/boat.js rivalCut)
+${LOD_CUT_WGSL}@fragment fn fs(v: PV) -> @location(0) vec4f {
   if (lodCut(v.pos.xy, v.boat.y)) { discard; }
   // the side seen (2026-11-18): the normal turned toward the eye (front_facing's winding read the decks, the sails' backs and the
   // buoys' tops from above as their undersides: black)
@@ -406,7 +406,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
   }
   // a sailboat's entry: kind 'sloop' (the middle boat) or 'far'; p her pose (render/boat.js setRivals' fields: x, heave, z, heading, heel,
   // pitch, boomAngle, jibAngle, mainFill, jibFill, mainDraft, jibDraft, jibBacked, bare, key), rgba her hull (sRGB), art her main's
-  // packed print or null, dither her screen door (regatta/lod.js lodDither), tint her topsides (render/boat.js packTint; 0 the gelcoat)
+  // packed print or null, dither her screen door (render/lodCut.js lodDither), tint her topsides (render/boat.js packTint; 0 the gelcoat)
   function boatEntry(i, kind, p, rgba, art, dither, tint) {
     const bare = !!p.bare, mid = kind === 'sloop';
     const slot = mid && !bare ? sailSlot(p) : 0;

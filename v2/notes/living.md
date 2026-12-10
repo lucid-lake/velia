@@ -176,8 +176,10 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
 - One generic, unnamed 46 m stern-wheeler for every paddle-wheeler on the lake, built by code (no asset): a white hull with a sheer and
   a dark-red boot top, guards, three decks with cabins and window bands, railings, a pilothouse with wings, twin stacks, a mast, a plain
   navy-and-cream stern flag and a dark-red stern wheel turned in the vertex shader by her speed (about 15.7 rpm at 8 kn).
-- One pipeline (`paddle-solid`, boat effects' group) and one draw a frame. LODs by distance: near within 330 m (10,368 triangles), mid to
-  1.5 km (2,104), far to 7 km (592). The lite tier (L2-L3, a phone) never takes near and stops at 3.5 km.
+- One pipeline (`paddle-solid`, boat effects' group) and one draw a frame while her level is steady. LODs by distance: near within 330 m (10,368 triangles), mid to
+  1.5 km (2,104), far to 7 km (592). The lite tier (L2-L3, a phone) never takes near and stops at 3.5 km. A step between levels
+  cross-fades as the sailboats' do (`lodFade`, `render/lodCut.js`): two draws for 0.5 s, a screen door handing the pixels over, no new
+  step until the fade ends (a fade asked back reverses); the first frame, a camera cut or her jump over 40 m takes the level at once.
 - Her laps: a `traffic` row of kind `paddle` (src/waters/tahoe-emerald.json, sim/regions.js trafficOf; two: Zephyr Cove's and Tahoe
   City's), each lap from her pier and back (`route`, plus named `laps`); a row may set its open-water speed (`fastKn`, else 8 kn) and
   its stops' times (`stopS`). Home from a run, her lines warp her onto her berth (PADDLE_RUN.warp: 0.25 m/s onto the stop, 1.2°/s onto
