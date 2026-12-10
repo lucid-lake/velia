@@ -1,8 +1,7 @@
-// The towns for v2 (10a, trimmed by the owner 2026-11-13: "trim towns and add the pier"): what Sail sees from Emerald
-// Bay and its mouth. Data: v2/assets/towns/ (tools/v2-towns-pack.mjs from v1's own layouts; v2/towns/format.js).
-//   The shore: v1's piers on pilings and the boathouses over their ends (src/shoreline.js), the disused light tower, the
-//     harbour's static mesh and its breakwater's rocks (src/harbour.js), and round the lake the towns' pier decks and
-//     breakwaters (src/towns.js): six meshes, instanced (a 3 × 4 affine and an sRGB tint each), one pipeline, a few draws
+// The towns for v2: the piers and breakwaters round the lake and the ground's marks. Data: v2/assets/towns/
+// (tools/v2-towns-pack.mjs from v1's own layouts; v2/towns/format.js).
+//   The shore: the OSM piers on pilings (src/shoreline.js's look) and round the lake the towns' pier decks and breakwaters
+//     (src/towns.js): two meshes (a unit box, a piling), instanced (a 3 × 4 affine and an sRGB tint each), one pipeline, a few draws
 //     a frame (each mesh's instances sit in 1 km chunks; a chunk in the frustum and the mesh's range draws, neighbours
 //     merged). Lit as the boulders are (the sun through the transmittance LUT, the terrain's shadow, the sky, the night's
 //     land light, the aerial perspective, the clouds in front); under the waterline seen through the water column with
@@ -23,7 +22,7 @@ import { WATER_WGSL, TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';
 import { MIRROR_HAZE_M } from './water-aa.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { decodeShore, mergeShore, MESH, CHUNK, SHORE_SETS, BAY } from '../towns/format.js';
+import { decodeShore, mergeShore, MESH, CHUNK, SHORE_SETS } from '../towns/format.js';
 import { inflate } from '../terrain/decode.js';
 
 export const TOWN_FILES = Object.freeze({ shore: new URL('../assets/towns/shore.vsh.gz', import.meta.url), mask: new URL('../assets/towns/mask.vtm.gz', import.meta.url) });
@@ -33,19 +32,16 @@ export const TOWN_FILES_BAY = Object.freeze({ shore: new URL('../assets/towns/sh
 export const SHORE_FILES = Object.freeze({ south: new URL('../assets/towns/shore-south.vsh.gz', import.meta.url), zephyr: new URL('../assets/towns/shore-zephyr.vsh.gz', import.meta.url) });
 // how far each mesh draws (m): the desktop set, the phone set
 export const RANGE = Object.freeze({
-  desktop: { [MESH.box]: 16000, [MESH.pile]: 1500, [MESH.roof]: 9000, [MESH.tower]: 9000, [MESH.harbour]: 25000, [MESH.rock]: 5000 },
-  phone: { [MESH.box]: 9000, [MESH.pile]: 700, [MESH.roof]: 5000, [MESH.tower]: 5000, [MESH.harbour]: 12000, [MESH.rock]: 2000 },
+  desktop: { [MESH.box]: 16000, [MESH.pile]: 1500 },
+  phone: { [MESH.box]: 9000, [MESH.pile]: 700 },
 });
 export const UPLOAD_BYTES = 1 << 20;
 // the shore's light against v1's look (#41b, a local match, as the rocks' TONES and the sail's CLOTH_AMB). v1 lights its
 // shore with three's MeshStandardMaterial under the atmosphere's light (the sun, the sky's irradiance) and the sky's
-// environment map (its diffuse and its reflection). v2 does the same terms on its own sky LUT, scaled to v1's: measured
-// on v1 by switching terms (the walls and roofs black, their reflection alone reads 1,9,26 and 153,146,142 at the pier
-// pose, 13:00; v2's GGX on the LUT gives 3,4,7 and 109,105,101), fitted at that pose (walls v1 35,43,52, roof
-// 170,169,163) and a second (the boathouse from the north-west at 1.5 m, its wall v1 87,73,72): the sky's diffuse × 1.5,
-// its reflection × 2, the sun's lobe × 2. Replaces 2026-11-13's lift (the sky × 1.6 and a warm bounce of 0.18, which
-// read the walls brown where v1's are a sky-lit blue grey). Toward dusk v2's camera exposes up to 2× v1's (engine/
-// exposure.js vs v1's flat exposure above the sun's 8.5°), so a sky-lit wall reads lighter than v1's there
+// environment map (its diffuse and its reflection). v2 does the same terms on its own sky LUT, scaled to v1's (measured
+// on v1's shore at two poses by switching terms, 13:00): the sky's diffuse × 1.5, its reflection × 2, the sun's lobe × 2.
+// Toward dusk v2's camera exposes up to 2× v1's (engine/exposure.js vs v1's flat exposure above the sun's 8.5°), so a
+// sky-lit face reads lighter than v1's there
 export const LOOK = Object.freeze({ sky: 1.5, env: 2.0, sheen: 2.0 });
 const STRIDE_V = 20, STRIDE_I = 52;
 
@@ -107,10 +103,9 @@ ${SHADOW_READ('tShadowT', 'sShadowT')}
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) c: vec4f, @location(3) a: vec4f, @location(4) b: vec4f, @location(5) d: vec4f, @location(6) tint: vec4f }
 struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) alb: vec3f, @location(3) mat: vec2f, @location(4) lc: vec3f, @location(5) @interpolate(flat) sz: vec3f, @location(6) @interpolate(flat) ax: vec3f }
-// #41b: v1's material (format.js matByte): the instance's byte, or (0) the vertex's roughness; → (roughness, metalness)
-fn matOf(inst: f32, vert: f32) -> vec2f {
+// #41b: v1's material (format.js matByte): the instance's byte → (roughness, metalness)
+fn matOf(inst: f32) -> vec2f {
   let b = u32(round(inst * 255.0));
-  if (b == 0u) { return vec2f(vert, 0.0); }
   return vec2f(f32(b & 127u) / 100.0, select(0.0, 0.1, b >= 128u));
 }
 @vertex fn vs(v: VI) -> VO {
@@ -118,7 +113,7 @@ fn matOf(inst: f32, vert: f32) -> vec2f {
   let w = O + X * v.p.x + Y * v.p.y + Z * v.p.z;
   // the normal through the cofactor matrix (the inverse transpose up to a positive scale): right under any scale
   let n = cross(Y, Z) * v.n.x + cross(Z, X) * v.n.y + cross(X, Y) * v.n.z;
-  var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w; o.n = n; o.alb = srgbToLin(v.c.rgb) * srgbToLin(v.tint.rgb); o.mat = matOf(v.tint.a, v.c.a);
+  var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w; o.n = n; o.alb = srgbToLin(v.c.rgb) * srgbToLin(v.tint.rgb); o.mat = matOf(v.tint.a);
   // the face's own metres (the instance's axes' lengths × the mesh's units) and its long axis on the ground: the decks' boards
   let sz = vec3f(length(X), length(Y), length(Z)); o.sz = sz; o.lc = v.p * sz;
   o.ax = select(vec3f(Z.x, 0.0, Z.z), vec3f(X.x, 0.0, X.z), sz.x >= sz.z) / max(max(sz.x, sz.z), 1e-3);
@@ -138,11 +133,9 @@ fn tNoise(p: vec2f) -> f32 {
   let p = v.world; let n = normalize(v.n); let s = normalize(F.sun.xyz);
   var A = v.alb; var specK = 1.0; var roughT = v.mat.x;
   // the decks and slabs above the water: weathered, never a flat grey box (each pattern filtered to its mean when small). A
-  // flat top of a long deck: boards across its length; a wide slab (a breakwater's or a harbour's top): concrete with joints;
-  // the sides: streaks and the wet, dark band over the waterline
-  // (outside Emerald Bay: the bay's shore keeps v1's look, which its page test holds to v1's colours)
-  let inBay = p.x > ${BAY.x0.toFixed(1)} && p.x < ${BAY.x1.toFixed(1)} && p.z > ${BAY.z0.toFixed(1)} && p.z < ${BAY.z1.toFixed(1)};
-  if (!inBay && p.y > -0.05 && max(v.sz.x, v.sz.z) > 2.0) {
+  // flat top of a long deck: boards across its length; a wide slab (a breakwater's top): concrete with joints; the sides:
+  // streaks and the wet, dark band over the waterline
+  if (p.y > -0.05 && max(v.sz.x, v.sz.z) > 2.0) {
     specK = 0.45; roughT = max(roughT, 0.92);   // weathered: a matte face, its sky sheen mostly gone
     A *= (0.5 + 0.45 * smoothstep(0.15, 0.85, tNoise(p.xz * 0.11 + vec2f(p.y * 0.2, 0.0)))) * (0.8 + 0.25 * tNoise(p.xz * 2.1 + vec2f(0.0, p.y * 1.7)));   // aged: a value darker than new, mottled
     if (n.y > 0.95) {
@@ -198,8 +191,7 @@ fn tNoise(p: vec2f) -> f32 {
 }`;
 
 // #41: the shore into the terrain's sun shadow map (render/shadow.js casters): depth only, from the light's box. The
-// decks, the boathouses' walls and roofs, the light tower and the harbour cast; the pilings (0.25 m) and the
-// breakwater's rocks (≈ 1 m: they would shadow themselves in a 2.4 m texel, as the boulders) do not
+// decks and breakwaters cast; the pilings (0.25 m: they would shadow themselves in a 2.4 m texel, as the boulders) do not
 export const SHORE_SHADOW_WGSL = (fs) => `${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${SHADOW_STRUCT}
@@ -208,7 +200,7 @@ ${SHADOW_STRUCT}
   let X = a.xyz; let Y = vec3f(a.w, b.x, b.y); let Z = vec3f(b.z, b.w, d.x); let O = d.yzw;
   return SH.vp * vec4f(O + X * p.x + Y * p.y + Z * p.z, 1.0);
 }`;
-export const SHADOW_MESHES = Object.freeze([MESH.box, MESH.roof, MESH.tower, MESH.harbour]);
+export const SHADOW_MESHES = Object.freeze([MESH.box]);
 
 // the decoded shore → the GPU's arrays (pure: the tests read them): one interleaved vertex array (pos f32 × 3, normal
 // snorm8 × 4, colour unorm8 × 4), one u16 index array, the instances (12 f32 + 4 u8), the meshes' ranges and their chunks
@@ -274,8 +266,8 @@ export function pickDraws(arr, eye, planes, range, out = []) {
 // The land's mirror (render/terrain.js REFLECT: 256 azimuths × 16 bins) is too coarse for a 1.4 m deck. The shore gets a
 // mirror of its own, made the same way (a flat mirror shows the scene from the camera's mirror point under the surface,
 // so one map in azimuth × elevation from that point is exact for calm water at every distance; the waves only blur it
-// through the lifted ray) but finer, and analytic: the shore as boxes and gables (v1's decks, walls, doors, roofs,
-// pilings, the light tower, the harbour's parts), and per texel 4 rays cast against the boxes the column can see. Each
+// through the lifted ray) but finer, and analytic: the shore as boxes (the decks, the breakwaters, the pilings), and per
+// texel 4 rays cast against the boxes the column can see. Each
 // box covers its texel by its share of the texel's azimuth (an edge fades as the camera moves, never flips a texel) and
 // by its share of 4 elevations: the reflection is soft and steady. Lit as the draw (SHORE_LIGHT_WGSL), hazed as the
 // land's mirror. The map is a storage buffer (the water's fragment stage already binds the 16 sampled textures WebGPU
@@ -285,77 +277,22 @@ export function pickDraws(arr, eye, planes, range, out = []) {
 export const MIRROR = Object.freeze({ az: 1024, bins: 128, maxDeg: 60, maxProxies: 256, repackM: 20, cand: 32, sub: 4, range: 2500, pileRange: 300, spread: 0.35, damp: 0.12 });
 export const MIRROR_HEAD = 1 + MIRROR.az;   // u32 words: [0] the proxies' count (0: the water skips the read), [1 + x] column x's top bin + 1
 export const MIRROR_WORDS = MIRROR_HEAD + MIRROR.az * MIRROR.bins * 2;   // then two words a texel (rgba16f, premultiplied), row-major by bin
-const PROXY_F = 16;   // floats a proxy: centre xyz, kind (0 box, 1 gable: base at y), half extents xyz (a gable: its full height in y), reach,
-                      // linear albedo rgb, roughness, the local x axis (x, z), metalness, the range it shows to
+const PROXY_F = 16;   // floats a proxy: centre xyz, 0 (a pad), half extents xyz, reach, linear albedo rgb, roughness, the local x
+                      // axis (x, z), metalness, the range it shows to
 const lin = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 
-// every shore piece as a mirror proxy (pure: the tests read it): the instances of the box, pile and roof meshes, the
-// tower as its shaft and its lantern, and the harbour's static mesh split into its parts (its boxes merged by v1; each
-// part's box along its own walls, its mean colour)
+// every shore piece as a mirror proxy (pure: the tests read it): the instances of the box and pile meshes
 export function mirrorProxies(S) {
   const out = [];
-  const push = (cx, cy, cz, kind, hx, hy, hz, rgb, rough, ax, az, metal, range) => out.push(cx, cy, cz, kind, hx, hy, hz, Math.hypot(hx, hz), rgb[0], rgb[1], rgb[2], rough, ax, az, metal, range);
+  const push = (cx, cy, cz, hx, hy, hz, rgb, rough, ax, az, metal, range) => out.push(cx, cy, cz, 0, hx, hy, hz, Math.hypot(hx, hz), rgb[0], rgb[1], rgb[2], rough, ax, az, metal, range);
   const tintOf = (i) => [lin(S.tints[i * 4]), lin(S.tints[i * 4 + 1]), lin(S.tints[i * 4 + 2])];
-  const matOfB = (b) => (b ? { rough: (b & 127) / 100, metal: b & 128 ? 0.1 : 0 } : { rough: 0.9, metal: 0 });
+  const matOfB = (b) => ({ rough: (b & 127) / 100, metal: b & 128 ? 0.1 : 0 });
   const each = (mesh, fn) => { const m = S.meshes[mesh]; for (let i = m.first; i < m.first + m.count; i++) fn(i, S.mats.subarray(i * 12, i * 12 + 12)); };
   const axis = (M) => { const l = Math.hypot(M[0], M[2]) || 1; return [M[0] / l, M[2] / l]; };
   const len = (M, o) => Math.hypot(M[o], M[o + 1], M[o + 2]);
-  each(MESH.box, (i, M) => { const [ax, az] = axis(M), { rough, metal } = matOfB(S.tints[i * 4 + 3]); push(M[9], M[10], M[11], 0, len(M, 0) / 2, len(M, 3) / 2, len(M, 6) / 2, tintOf(i), rough, ax, az, metal, MIRROR.range); });
-  each(MESH.roof, (i, M) => { const [ax, az] = axis(M), { rough, metal } = matOfB(S.tints[i * 4 + 3]); push(M[9], M[10], M[11], 1, len(M, 0) / 2, len(M, 3), len(M, 6) / 2, tintOf(i), rough, ax, az, metal, MIRROR.range); });
-  each(MESH.pile, (i, M) => { const { rough } = matOfB(S.tints[i * 4 + 3]); push(M[9], M[10], M[11], 0, 0.15, len(M, 3) / 2, 0.15, tintOf(i), rough, 1, 0, 0, MIRROR.pileRange); });
-  // the tower (render/towns.js's pack: the plinth, a 0.55–0.8 m shaft to heightM, the lantern and its cap 1.45 m over it)
-  const T = S.meshes[MESH.tower];
-  each(MESH.tower, (i, M) => {
-    const top = T.hi[1], hm = top - 1.45, [ax, az] = axis(M);
-    push(M[9], M[10] + hm / 2, M[11], 0, 0.62, hm / 2, 0.62, [lin(0xb9), lin(0xb5), lin(0xab)], 0.95, ax, az, 0, MIRROR.range);
-    push(M[9], M[10] + hm + 0.72, M[11], 0, 0.5, 0.72, 0.5, [lin(0x3a), lin(0x3f), lin(0x42)], 0.7, ax, az, 0, MIRROR.range);
-  });
-  each(MESH.harbour, (i, M) => { for (const p of harbourParts(S.meshes[MESH.harbour], M)) push(...p.c, 0, ...p.h, p.rgb, matOfB(S.tints[i * 4 + 3]).rough, p.ax, p.az, 0, p.small ? MIRROR.pileRange : MIRROR.range); });
+  each(MESH.box, (i, M) => { const [ax, az] = axis(M), { rough, metal } = matOfB(S.tints[i * 4 + 3]); push(M[9], M[10], M[11], len(M, 0) / 2, len(M, 3) / 2, len(M, 6) / 2, tintOf(i), rough, ax, az, metal, MIRROR.range); });
+  each(MESH.pile, (i, M) => { const { rough } = matOfB(S.tints[i * 4 + 3]); push(M[9], M[10], M[11], 0.15, len(M, 3) / 2, 0.15, tintOf(i), rough, 1, 0, 0, MIRROR.pileRange); });
   return new Float32Array(out);
-}
-
-// the harbour's merged mesh → its parts (triangles that share a corner), each as a box along its own walls (the
-// dominant direction of its upright faces), its area-weighted colour; parts under 0.12 m across (the rails, the
-// flagpole) are left out, the piles (under 0.5 m) marked small
-export function harbourParts(m, M) {
-  const nT = (m.idx ? m.idx.length : m.verts) / 3, vi = (t, k) => (m.idx ? m.idx[3 * t + k] : 3 * t + k);
-  const P = (v) => [M[9] + M[0] * m.pos[3 * v] + M[3] * m.pos[3 * v + 1] + M[6] * m.pos[3 * v + 2], M[10] + M[1] * m.pos[3 * v] + M[4] * m.pos[3 * v + 1] + M[7] * m.pos[3 * v + 2], M[11] + M[2] * m.pos[3 * v] + M[5] * m.pos[3 * v + 1] + M[8] * m.pos[3 * v + 2]];
-  const parent = new Int32Array(nT).map((_, i) => i);
-  const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
-  const seen = new Map();
-  for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) {
-    const p = P(vi(t, k)), key = `${Math.round(p[0] * 50)},${Math.round(p[1] * 50)},${Math.round(p[2] * 50)}`;
-    const o = seen.get(key); if (o == null) seen.set(key, t); else { const a = find(o), b = find(t); if (a !== b) parent[a] = b; }
-  }
-  const groups = new Map();
-  for (let t = 0; t < nT; t++) { const r = find(t); let g = groups.get(r); if (!g) groups.set(r, g = []); g.push(t); }
-  const parts = [];
-  for (const tris of groups.values()) {
-    // the walls' direction: the upright faces' normals folded onto a quarter turn (a box's four walls agree), area-weighted
-    let sx = 0, sz = 0, A = 0; const rgb = [0, 0, 0];
-    for (const t of tris) {
-      const a = P(vi(t, 0)), b = P(vi(t, 1)), c = P(vi(t, 2));
-      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], area = Math.hypot(...n) / 2;
-      if (!area) continue;
-      A += area;
-      for (let k = 0; k < 3; k++) { const v = vi(t, k); for (let ch = 0; ch < 3; ch++) rgb[ch] += lin(m.col[4 * v + ch]) * area / 3; }
-      const h = Math.hypot(n[0], n[2]);
-      if (h > 0.9 * Math.hypot(...n)) { const q = 4 * Math.atan2(n[2], n[0]); sx += Math.cos(q) * area; sz += Math.sin(q) * area; }
-    }
-    if (!A) continue;
-    const th = Math.atan2(sz, sx) / 4, ax = Math.cos(th), az = Math.sin(th);
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const t of tris) for (let k = 0; k < 3; k++) {
-      const p = P(vi(t, k)), q = [p[0] * ax + p[2] * az, p[1], -p[0] * az + p[2] * ax];
-      for (let ch = 0; ch < 3; ch++) { lo[ch] = Math.min(lo[ch], q[ch]); hi[ch] = Math.max(hi[ch], q[ch]); }
-    }
-    const h = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
-    if (Math.min(h[0], h[2]) < 0.06) continue;
-    const u = (lo[0] + hi[0]) / 2, v = (lo[2] + hi[2]) / 2;
-    parts.push({ c: [u * ax - v * az, (lo[1] + hi[1]) / 2, u * az + v * ax], h, rgb: rgb.map((x) => x / A), ax, az, small: Math.max(h[0], h[2]) < 0.25 });
-  }
-  return parts;
 }
 
 // the nearest proxies to the eye (pure, no allocation: keys and out are the caller's): each within its own range (from
@@ -421,31 +358,20 @@ fn shadowC(p: vec3f, nl: f32) -> f32 {
   return textureSampleCompareLevel(tShadowT, sShadowT, uv, lp.z - bias);
 }
 struct Hit { t0: f32, t1: f32, n: vec3f }
-// a ray (o, d) against a proxy: the box's slabs in its own frame and, for a gable, its two slopes; the entry face's normal
+// a ray (o, d) against a proxy: the box's slabs in its own frame; the entry face's normal
 fn hitProxy(q: Proxy, o: vec3f, d: vec3f) -> Hit {
   let ux = q.m.xy; let uz = vec2f(-ux.y, ux.x);
   let r = o - q.c.xyz;
   let lo = vec3f(dot(r.xz, ux), r.y, dot(r.xz, uz));
   let ld = vec3f(dot(d.xz, ux), d.y, dot(d.xz, uz));
-  let gable = q.c.w > 0.5;
-  let bLo = vec3f(-q.h.x, select(-q.h.y, 0.0, gable), -q.h.z);
-  let bHi = vec3f(q.h.x, q.h.y, q.h.z);
+  let bLo = -q.h.xyz;
+  let bHi = q.h.xyz;
   let inv = 1.0 / select(ld, vec3f(1e-12), abs(ld) < vec3f(1e-12));
   let ta = (bLo - lo) * inv; let tb = (bHi - lo) * inv;
   let tn = min(ta, tb); let tf = max(ta, tb);
-  var t0 = max(max(tn.x, tn.y), tn.z); var t1 = min(min(tf.x, tf.y), tf.z);
+  let t0 = max(max(tn.x, tn.y), tn.z); let t1 = min(min(tf.x, tf.y), tf.z);
   var nl = vec3f(0.0, 0.0, -sign(ld.z));
   if (t0 == tn.x) { nl = vec3f(-sign(ld.x), 0.0, 0.0); } else if (t0 == tn.y) { nl = vec3f(0.0, -sign(ld.y), 0.0); }
-  if (gable) {   // y ≤ H (1 − |x| / hx): the planes (±H / hx, 1, 0) · p ≤ H
-    let k = q.h.y / q.h.x;
-    for (var side = 0; side < 2; side++) {
-      let pn = vec3f(select(-k, k, side == 1), 1.0, 0.0);
-      let den = dot(pn, ld); let num = q.h.y - dot(pn, lo);
-      if (abs(den) < 1e-9) { if (num < 0.0) { t0 = 1e30; } continue; }
-      let t = num / den;
-      if (den > 0.0) { t1 = min(t1, t); } else if (t > t0) { t0 = t; nl = normalize(pn); }
-    }
-  }
   return Hit(t0, t1, vec3f(nl.x * ux.x + nl.z * uz.x, nl.y, nl.x * ux.y + nl.z * uz.y));
 }
 // the light a proxy's face sends back along −d to the water (the draw's material and light), hazed as the land's mirror

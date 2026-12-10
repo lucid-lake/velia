@@ -725,25 +725,24 @@ reach the open lake**; the night lights (§ The night) already show the towns.
 **Data (`tools/v2-towns-pack.mjs` → `v2/assets/towns/`, 193.5 kB + 150.6 kB gzip, streamed after the first frame):** v1's
 own layouts on v1's terrain (`makeTerrain`: the heights v2 draws). Inside the shoreline module's region (the bay and its
 mouth to 6 km east) v1 draws its OSM piers through `src/shoreline.js`: a 0.3 m deck at 1.4 m on pilings every 3 m both
-sides, from the bed to the deck, a boathouse (timber walls, a dark green gable, a pale lake door) on 10 of the 33, and the
-disused light tower on the headland; outside it the towns' deck segments (`src/towns.js` dMat: piers, marina outlines,
-breakwaters); the harbour (`src/harbour.js`, run by three in node: its merged static mesh, 6,396 triangles with their
-colours, and its breakwater's 1,554 granite rocks with their tints). The pack writes six meshes (v1's box, its 6-sided
-piling, its gable prism, the tower, the harbour, the rock) and 5,745 instances (a 3 × 4 affine and an sRGB tint each,
-sorted by 1 km chunk). The marks: v1's `L.fine` (2.5 m over the bay's walls: the asphalt and the cut's scar) and the
+sides, from the bed to the deck; outside it the towns' deck segments (`src/towns.js` dMat: piers, marina outlines,
+breakwaters). v1's hashed boathouses (on about 40 % of those piers) and its disused light tower on the bay's north point are
+not packed: no source shows either (the real light is Rubicon Point's, `render/lighthouse.js`). Emerald Bay's own 15 piers
+(`towns/format.js isEmeraldPier`: west of x 2,500) are the emerald place's (`render/places.js`, `tools/v2-places-bake.mjs
+emeraldPlan`: planks on stringers on capped bents of log piles; the Boat Camp's loading pier with its bull rails,
+Vikingsholm's old pier worn, the private piers from Eagle Point south with their cleats and ladders). The pack writes two
+meshes (v1's box and its 6-sided piling) and 2,274 instances (a 3 × 4 affine and an sRGB tint each, sorted by 1 km chunk). The marks: v1's `L.fine` (2.5 m over the bay's walls: the asphalt and the cut's scar) and the
 coarse mask's ski channel (25 m: the runs and the lift lines), each cropped to its marked cells, with their 2 × 2 mean
 pyramids: 9.51 MB, one storage buffer on the GPU.
 
-**The shore's draw (`render/towns.js`):** one pipeline (`towns-shore`), the six meshes in one vertex buffer, the instances
+**The shore's draw (`render/towns.js`):** one pipeline (`towns-shore`), the two meshes in one vertex buffer, the instances
 as a second (per-instance) buffer. Per frame the CPU picks each mesh's chunks in its range and the frustum and merges
-neighbours (desktop: decks 16 km, pilings 1.5 km, roofs and the tower 9 km, the harbour 25 km, its rocks 5 km; the phone
-about half): 2–5 draws from the bay, a few hundred instances. Lit as the boulders: the sun through the transmittance LUT
+neighbours (desktop: decks 16 km, pilings 1.5 km; the phone about half): 2–5 draws from the bay, a few hundred instances. Lit as the boulders: the sun through the transmittance LUT
 at the point's height, the terrain's shadow, the sky's hemisphere, the night's land light, the aerial perspective, the
 clouds in front; under the waterline through the water column with the bed's numbers (the pilings and the breakwaters'
 toes go down into the clear water). **The material (#41b, 2026-11-14):** v1's `MeshStandardMaterial` under v1's light,
-with v1's roughness per instance (the pack's material byte, `towns/format.js matByte`: decks 0.9, walls, doors and
-pilings 0.85, roofs 0.7, the towns' decks and breakwaters 0.75 with metalness 0.1, the harbour 0.85, its rocks 0.9; the
-tower's five parts per vertex): the sun (diffuse and its GGX lobe), the sky's image-based diffuse (five sky-LUT taps round
+with v1's roughness per instance (the pack's material byte, `towns/format.js matByte`: decks 0.9, pilings 0.85, the towns'
+decks and breakwaters 0.75 with metalness 0.1): the sun (diffuse and its GGX lobe), the sky's image-based diffuse (five sky-LUT taps round
 the normal, v1's environment map) plus the atmosphere light's sky irradiance ((1 + n·up) / 2 of the level ground's, v1's
 `AtmosphereLight`), and the sky's reflection through three's split sum (`DFGApprox`). `LOOK` scales them to v1's as
 measured by switching v1's terms (its walls and roofs black: the reflection alone reads 1,9,26 and 153,146,142 at the pier
@@ -788,14 +787,12 @@ shore + 150.6 kB mask, gzip; a host that sends them with Content-Encoding gzip i
 - A breakwater's toe goes down to the bed (v1's box floats 0.9 m over the water: through Tahoe's clear water from the boat
   it read as a hovering slab); 90 deck segments that OSM tags as piers on ground over 8 m above the lake (inland
   boardwalks) are left out (v1 floats a deck 1.2 m over the hillside there).
-- **The shore's shadow (#41, 2026-11-14):** the decks, the boathouses, the light tower and the harbour cast into the
+- **The shore's shadow (#41, 2026-11-14):** the decks and breakwaters cast into the
   terrain's sun shadow map (`towns.shadowCaster`, a depth-only pipeline drawn only when that map re-draws: every 4th frame
-  live, once in a capture; the chunks in the light's 5 km box). The pilings (0.25 m) and the breakwater's rocks (≈ 1 m,
-  which would shadow themselves in the map's 2.4 m texel, as the boulders) do not cast. Read where the map is already
-  read: the bed through the clear water (a boathouse's shadow on the shelf at 13:00 takes the bed from 64,113,124 to
-  62,83,98) and the shore's own faces. Limits: the map's 2.4 m texel and 3 m bias keep a 2 m deck's shadow soft, and a
-  deck less than about 3 m (along the sun) over the bed casts none; the water's surface reads no shadow (as before). The
-  boathouse walls were unchanged by it (their colour: #41b above, The shore's draw).
+  live, once in a capture; the chunks in the light's 5 km box). The pilings (0.25 m, which would shadow themselves in the map's 2.4 m
+  texel, as the boulders) do not cast. Read where the map is already read: the bed through the clear water and the shore's
+  own faces. Limits: the map's 2.4 m texel and 3 m bias keep a 2 m deck's shadow soft, and a
+  deck less than about 3 m (along the sun) over the bed casts none; the water's surface reads no shadow (as before).
   Cost (in-page A/B, `hook.setTownsShadow`, the map forced to re-draw every frame, 5 rounds × 90 frames, the GPU shared):
   the shadow pass +0.01 ms at 2560 × 1600 (the Sail start and the pier pose, 5 draws) and +0.009 ms on the phone set;
   live it re-draws every 4th frame. Pipelines +1 at load, none after the first frame.
@@ -804,9 +801,7 @@ shore + 150.6 kB mask, gzip; a host that sends them with Content-Encoding gzip i
   the same way (the scene from the camera's mirror point under the surface, by azimuth and elevation: exact for calm water
   at any distance) but finer and analytic: 1024 azimuths × 128 bins packed toward the horizon up to 60°, one compute
   dispatch in the aerial pass after the land's (`towns-mirror`: a workgroup a column, a thread a bin). The shore as
-  boxes and gables: every deck, wall, door, roof and piling of the pack, the tower as its shaft and lantern, the harbour's
-  merged mesh split into its 357 parts (`harbourParts`: triangles sharing a corner, each part's box along its own walls,
-  its mean colour); 4,548 proxies, the 256 nearest (pilings within 300 m, the rest within 2.5 km of their edge) re-picked
+  boxes: every deck, breakwater and piling of the pack (the places' piers are not in it); the 256 nearest (pilings within 300 m, the rest within 2.5 km of their edge) re-picked
   after 20 m of travel into one storage buffer (`pickMirror`: arrays made at load, one writeBuffer; nothing allocated a
   frame). A column keeps the ≤ 32 boxes whose footprint it sees (each with its share of the column's azimuth, unless the
   terrain stands over the line from the water to its top); each bin casts 4 rays over its elevation span against them,
@@ -818,7 +813,7 @@ shore + 150.6 kB mask, gzip; a host that sends them with Content-Encoding gzip i
   a pixel whose two columns are empty reads three words; the count 0 (nothing near, or `hook.setTownsMirror(false)`)
   skips it, and those frames are unchanged to the pixel. **Clear and steady:** the shore's ray leaves the footprint's
   normal with its slope × 0.12 (`MIRROR.damp`, as v1's reflections damp the waves' bend) and its taps spread 0.35 of the
-  land's (`MIRROR.spread`): a boathouse mirrors as one soft shape that sways with the swell. In the 6 s film past the
+  land's (`MIRROR.spread`): a pier mirrors as one soft shape that sways with the swell. In the 6 s film past the
   boathouse (`renders/v2-pier-mirror/`) the reflection's pixels change 3.7 levels a frame against the open water's 4.9.
   **Different from v1:** v1's mirror is screen-space (only what the frame shows, faded at its edges); v2's shows the
   undersides and what stands off screen, as a mirror does. Where the reflected background is the bay's dark wall the
@@ -887,6 +882,13 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   2.4 m deep, its top at the floor, a railing with pickets cut in the fragment stage, 20 triangles; the far mesh keeps the deck),
   tall lake glass on that wall (and a tall window up into the gable on a lake end), eaves of 0.95 m and rakes of 0.6 m (were
   0.55 and 0.35), a standing-seam roof on 65 % with two rows of snow guards over the eave.
+- **Houses in the forest (2026-12-10):** a building outside the surveyed towns with at least 20 of the lidar's crowns of 8 m or
+  more within 40 m (RULES.forest; all 52 in Emerald Bay's box: its private houses, the park's entrance station, Eagle Point's
+  homes) is a house in the forest (the facade byte's IN_FOREST; a big 'low' footprint there a house under an 8/12 roof). It takes
+  the canopy's light (HOUSE.forest: half the sky, tinted to the stand's shade), a shake roof (no metal) toward a dark needle-strewn
+  tone, walls a step darker and the sky's reflection at 0.35: under open-sky light with a sky-bright metal roof these read as pale
+  grey boxes behind the trees. Vikingsholm's visitor centre (OSM way 855154112) is the landmark's duplex (tools/vikingsholm.mjs),
+  so its OSM box is a speck under the ground (RULES.landmarkOwn).
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest

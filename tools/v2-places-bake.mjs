@@ -1,7 +1,9 @@
 // The plans of the other starts' places for the detailed draw (v2/render/places.js, v2/render/placeMesh.js: the harbour's own kit
-// and pipeline): Zephyr Cove's beach, pier and resort buildings, and Tahoe City's marina and Commons Beach. Every object's ground is
-// baked here from its region's 4 m level, so the page needs no terrain to place it.
-//   node tools/v2-places-bake.mjs [--check]   → v2/assets/towns/place-zephyr.json, place-tahoecity.json (--check demands the shipped bytes)
+// and pipeline): Zephyr Cove's beach, pier and resort buildings, Tahoe City's marina and Commons Beach, and Emerald Bay's piers.
+// Every object's ground is baked here from its region's 4 m level (Emerald Bay's: the bay's own grid, v1's terrain, which v2 draws
+// there), so the page needs no terrain to place it.
+//   node tools/v2-places-bake.mjs [--check]   → v2/assets/towns/place-zephyr.json, place-tahoecity.json, place-emerald.json (--check
+//   demands the shipped bytes)
 // Sources: OpenStreetMap (ODbL: the pier's line, the marina's dock outlines; data/geo/tahoe-towns.json), the 2022 USGS NAIP aerial
 // (public domain: the store's and the shack's footprints, the fuel dock), public photos for what stands on a July beach (looked
 // at, not traced). What no source gives (the pier head's shed, the store's porch, where a family put its umbrella) is ours.
@@ -14,7 +16,7 @@ import { GRANITE } from '../v2/terrain/rocks-rules.js';
 import { TC_PIER } from '../v2/towns/buildings.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const PLACE_FILES = Object.freeze({ zephyr: resolve(ROOT, 'v2/assets/towns/place-zephyr.json'), tahoecity: resolve(ROOT, 'v2/assets/towns/place-tahoecity.json') });
+export const PLACE_FILES = Object.freeze({ zephyr: resolve(ROOT, 'v2/assets/towns/place-zephyr.json'), tahoecity: resolve(ROOT, 'v2/assets/towns/place-tahoecity.json'), emerald: resolve(ROOT, 'v2/assets/towns/place-emerald.json') });
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 const unit = (dx, dz) => { const l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
@@ -329,11 +331,56 @@ export function tahoeCityPlan(depthAt, segs, K = TAHOE_CITY) {
     buildings: K.buildings.map((B, k) => { const wings = lodgeWings(g, B, k); return { style: B.style, wings, yard: yardOf(g, B, k, wings) }; }) };
 }
 
+// Emerald Bay's piers (world m): OpenStreetMap's piers in the bay and along the shore south of Eagle Point (v2/towns/format.js
+// isEmeraldPier; src/shoreline-layout.js straightens each way to its root, heading and length), none with a building on it. The
+// Boat Camp's is a State Parks loading pier (vessels under 30 ft load and unload there, sunrise to sunset: the 2025 superintendent's
+// order); Vikingsholm's is the park's old pier, "in a state of deterioration" (the Lake Tahoe EIP's fact sheet); the rest are private
+// piers. deckY: the deck over the lake; bay: the bents' spacing (m) and its jitter; shoreM: how far landward the deck may run on;
+// landM: a bent whose ground is within this of the deck stands on the beach (v2/render/placeMesh.js parkPier: two short posts on a
+// timber mudsill bedded in the sand, in place of its piles), landBay apart, so no span of the deck goes unsupported over the beach.
+const EMERALD = Object.freeze({
+  origin: Object.freeze([800, 100]),
+  deckY: 1.4, shoreM: 10, landM: 0.75, landBay: 1.9, bay: Object.freeze({ park: 3.6, private: 3.0, jit: 0.6 }),
+  park: Object.freeze([Object.freeze({ name: 'boat-camp', at: Object.freeze([342.5, -627.6]) }), Object.freeze({ name: 'vikingsholm', at: Object.freeze([-534.8, 131.5]), wear: 1 })]),
+});
+// piers: the shoreline layout's ({ x, z, dirX, dirZ, length, width }); g: the ground over the lake (m)
+export function emeraldPlan(g, piers, K = EMERALD) {
+  const out = piers.map((q, k) => {
+    const park = K.park.find((p) => Math.hypot(p.at[0] - q.x, p.at[1] - q.z) < 3), kind = park ? 'park' : 'private', e = unit(q.dirX, q.dirZ), y = K.deckY;
+    const at = (s) => [q.x + e[0] * s, q.z + e[1] * s];
+    // the deck's landward end: the last point, coming in from the middle, where the ground is up to the deck
+    let from = -K.shoreM; for (let s = q.length / 2; s >= -K.shoreM; s -= 0.5) if (g(...at(s)) >= y - 0.2) { from = s; break; }
+    const bents = [], bay = K.bay[kind];
+    for (let s = q.length - 0.4, i = 0; s > from + 0.6; i++) {   // from the end in: the outer bent at the end
+      const gy = g(...at(s));
+      bents.push([r2(s), r2(Math.max(-8, gy))]);   // (a bent on the beach, its bed within landM of the deck: posts on a mudsill in the sand)
+      s -= (gy > y - K.landM ? K.landBay : bay) + (hash(9300 + k * 31 + i, 1) - 0.5) * K.bay.jit;
+    }
+    bents.reverse();
+    return { name: park?.name ?? `pier-${k}`, kind, wear: park?.wear ?? 0, seed: k, a: [r2(q.x), r2(q.z)], dir: [r3(e[0]), r3(e[1])], len: r2(q.length), from: r2(from), width: q.width, deckY: y, landM: K.landM, bents };
+  });
+  return { v: 1, id: 'emerald', note: 'Emerald Bay: its piers (OpenStreetMap, ODbL), on capped bents; tools/v2-places-bake.mjs', frame: { origin: K.origin }, piers: out };
+}
+
 export async function bakePlaces() {
   const { regionDepths } = await import('./birthplace-check.mjs');
   const { inputs, tcMarinaSegs } = await import('./v2-buildings-pack.mjs');
   const R = await regionDepths();
-  return { zephyr: JSON.stringify(zephyrPlan(R['zephyr-cove'].depthAt)) + '\n', tahoecity: JSON.stringify(tahoeCityPlan(R['tahoe-city'].depthAt, tcMarinaSegs(await inputs()))) + '\n' };
+  return { zephyr: JSON.stringify(zephyrPlan(R['zephyr-cove'].depthAt)) + '\n', tahoecity: JSON.stringify(tahoeCityPlan(R['tahoe-city'].depthAt, tcMarinaSegs(await inputs()))) + '\n',
+    emerald: JSON.stringify(emeraldPlan(...await emeraldInputs())) + '\n' };
+}
+// Emerald Bay's ground and piers: v1's terrain and its shoreline layout on the towns' OSM piers (as tools/v2-towns-pack.mjs reads them)
+async function emeraldInputs() {
+  const { makeTerrain } = await import('../src/sim/terrain.js');
+  const { makeGeo } = await import('../src/sim/geo.js');
+  const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
+  const { loadTownsData, buildTownsLayout } = await import('../classic/src/towns-layout.js');
+  const { layoutShoreline } = await import('../src/shoreline-layout.js');
+  const { isEmeraldPier } = await import('../v2/towns/format.js');
+  const terrain = makeTerrain({ seed: 1 });
+  const L = buildTownsLayout(await loadTownsData(), { heightAt: terrain.heightAt, lonLatToWorld: makeGeo(CURRENT_WATERS).lonLatToWorld });
+  const SH = layoutShoreline(terrain, { seed: 1, realPiers: L.osmPiers });
+  return [terrain.heightAt, SH.piers.filter((q) => isEmeraldPier(q.x, q.z))];
 }
 
 // (not awaited at the top: tools/v2-buildings-pack.mjs reads TAHOE_CITY from this module while the bake reads that one)
@@ -342,7 +389,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let bad = 0;
   for (const [id, text] of Object.entries(out)) {
     if (check) { const same = readFileSync(PLACE_FILES[id], 'utf8') === text; console.log(`place-${id}.json: ${same ? 'matches the bake' : 'DIFFERS'} (${text.length} B)`); if (!same) bad++; }
-    else { writeFileSync(PLACE_FILES[id], text); const p = JSON.parse(text); console.log(`place-${id}.json: ${text.length} B; ${p.groups.length} beach groups${p.docks ? `, ${p.docks.length} docks, ${p.fingers.length} fingers, ${p.piles.length} piles` : `, ${p.pier.bents.length} bents`}`); }
+    else {
+      writeFileSync(PLACE_FILES[id], text); const p = JSON.parse(text);
+      const what = p.id === 'emerald' ? `${p.piers.length} piers, ${p.piers.reduce((a, w) => a + w.bents.length, 0)} bents`
+        : `${p.groups.length} beach groups${p.docks ? `, ${p.docks.length} docks, ${p.fingers.length} fingers, ${p.piles.length} piles` : `, ${p.pier.bents.length} bents`}`;
+      console.log(`place-${id}.json: ${text.length} B; ${what}`);
+    }
   }
   if (bad) process.exit(1);
 })();

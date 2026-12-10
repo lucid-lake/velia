@@ -24,9 +24,10 @@ test('the baked world is v1\'s own (its harbour Lakeside Marina\'s): a fresh bak
 });
 
 test('v1\'s chart and places from the baked world equal v1\'s from its own world (the harbour: v2\'s own, Lakeside Marina, on both sides)', () => {
-  // v2's harbour is Lakeside Marina (tools/v2-harbour-bake.mjs), not v1's invented one by Camp Richardson: both sides take the baked
-  // harbour, so the test still holds the terrain and the shoreline to v1's
-  const T = makeTerrain({ seed: 1 }), L = layoutShoreline(T, { seed: 1 }), H = WORLD.harbour;
+  // v2's harbour is Lakeside Marina (tools/v2-harbour-bake.mjs), not v1's invented one by Camp Richardson, and its light the real
+  // Rubicon Point light (render/lighthouse.js), not v1's tower on the bay's north point: both sides take the baked harbour and
+  // light, so the test still holds the terrain and the shoreline to v1's
+  const T = makeTerrain({ seed: 1 }), L = { ...layoutShoreline(T, { seed: 1 }), tower: WORLD.shoreline.tower }, H = WORLD.harbour;
   const v1Chart = buildChart(T, { shoreline: L, harbour: { x: H.entrance.centre[0], z: H.entrance.centre[1] } });
   const t2 = terrainFor(heightAt), W = WORLD;
   const v2Chart = buildChart(t2, { shoreline: W.shoreline, harbour: { x: W.harbour.entrance.centre[0], z: W.harbour.entrance.centre[1] } });
@@ -46,6 +47,13 @@ function closeTo(a, b, tol, path = '') {
   }
   assert.equal(a, b, path);
 }
+
+test('the light the logbook finds is the Rubicon Point light where v2 draws it, not v1\'s tower on the bay\'s north point', async () => {
+  const { LIGHTHOUSE } = await import('../render/lighthouse.js');
+  const t = WORLD.shoreline.tower;
+  assert.deepEqual([t.x, t.z, t.y], [LIGHTHOUSE.x, LIGHTHOUSE.z, LIGHTHOUSE.seat.floor]);
+  assert.ok(Math.hypot(t.x - 1820, t.z + 1250) > 3000, 'not v1\'s tower');
+});
 
 test('the camera\'s quaternion turns v1\'s −z into the forward (v1\'s camSample)', () => {
   const back = (q) => { const { x, y, z, w } = q; return [-(2 * (x * z + w * y)), -(2 * (y * z - w * x)), -(1 - 2 * (x * x + y * y))]; };

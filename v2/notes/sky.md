@@ -236,7 +236,7 @@ Why each gap, and what changed:
 shared). The camera alone, measured at a quiet hour (before the storm work): the composite +0.029 ms (Sail start) and +0.035 ms (cam A) at 2560 × 1600, +0.008 ms on the phone path (390 × 844 at 3×, L2), the scene pass +0.001 / +0.018 / −0.005, the frame totals inside the noise (10.33 → 10.25, 7.86 → 7.89, 2.00 → 2.01 ms). The final code against main with storm round 2, at a load average of 10–25: the composite +0.024 / +0.035 ms at 2560 × 1600 and +0.010 to +0.012 ms on the phone path; the scene pass −0.18 / +0.16 at 2560 × 1600 (inside the run spread, −2.9 to +7.0 ms on the totals) and +0.10 ms on the phone path, of which +0.04 is there under `?look=v2` too (the water's sill test: one height read a vertex, six more only for grazing water over a bed shallower than 60 m; the lite water reuses its own read), the rest the camera's sky and mirror curves; the phone's frame total +0.08 to +0.11 ms (median of the rounds, spread ±0.2). Pipelines unchanged (the tonemaps gain a group, not a variant); GPU memory +20 kB (the LUT); nothing
 allocated a frame.
 **Locks:** `v2/tests/pages/frameLook.page.mjs` (the noon sky beside the clouds and 30° up within 10 levels of v1's; the
-navy; `?look=v2` unchanged), `cloudColour.page.mjs` and `towns.page.mjs` (the boathouse wall and roof within 10 of v1's)
+navy; `?look=v2` unchanged), `cloudColour.page.mjs` and `towns.page.mjs`
 still pass, `v2/tests/frame-look.test.mjs` (the LUT and the strengths byte- and value-identical to v1's, AgX's curve),
 `camera-exposure.test.mjs` (v1's schedule by day, v2's night, smooth; the water keep).
 

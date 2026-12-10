@@ -11,8 +11,8 @@
 //   per record   20 bytes: u16 dx, u16 dz (1/64 m from the cell's corner), u16 len, u16 wid, u16 h (cm), u16 y (dm, + 100 m:
 //                an absolute height for the modes that read it), i16 shear (5 cm: the far end's rise over the near end's, a
 //                cable span), u8 yaw (2π / 256, about +y from +x toward −z), u8 roof (dm: a gable's height), u8 kind | mode << 4,
-//                u8 tint (low nibble the walls' palette index, high the roof's), u8 facade (a high-rise's 1–4; a house's STYLE and
-//                LAKE_FACING bits), u8 lit (the share of windows lit at
+//                u8 tint (low nibble the walls' palette index, high the roof's), u8 facade (a high-rise's 1–4; a house's STYLE,
+//                LAKE_FACING and IN_FOREST bits), u8 lit (the share of windows lit at
 //                night, × 255)
 //   Records run chunk by chunk (the far class first); the loader culls by chunk and draws the kept ones in one instanced draw.
 // Heights: a building's eaves stand `h` over its mean ground and its walls go down below its lowest corner (MODE.ground: the
@@ -27,9 +27,10 @@ export const HEADER = 16, CHUNK_BYTES = 16, RECORD = 20, CELL = 1000;
 export const KIND = Object.freeze({ house: 0, low: 1, high: 2, lodge: 3, mid: 4, boathouse: 5, hull: 6, part: 7 });
 export const MODE = Object.freeze({ ground: 0, abs: 1, foot: 2 });
 // a house's look beyond the plain house, in its facade byte (the high-rises' facades are 1–4): the low nibble a building type of
-// the south shore's strip (render/buildings.js draws each), bit 4 a lakeside house (its −z wall faces the lake), bit 5 its −x end does instead
+// the south shore's strip (render/buildings.js draws each), bit 4 a lakeside house (its −z wall faces the lake), bit 5 its −x end does instead,
+// bit 6 a house that stands in the forest (the lidar's crowns round it: render/buildings.js HOUSE.forest, under the canopy's shade)
 export const STYLE = Object.freeze({ motel: 8, hotel: 9, condo: 10 });
-export const LAKE_FACING = 16, LAKE_END = 32;
+export const LAKE_FACING = 16, LAKE_END = 32, IN_FOREST = 64;
 export const isTowerFacade = (f) => (f & 15) >= 1 && (f & 15) <= 4;
 // a Stateline high-rise's own look (TOWER_LOOK): a high-rise's facade byte's high nibble, 1–15 (0 none)
 export const SIG_SHIFT = 4;

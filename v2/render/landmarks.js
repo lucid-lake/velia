@@ -1,11 +1,11 @@
-// G1, G2 (the world audit, 2026-11-14): v1's landmarks and shore flags on v2's frame.
-//   The landmarks (v1's src/landmarks.js): the tea-house ruin on Fannette's summit, the stone house with the sod roof at the
-//     bay's head, the waterfall's white ribbon streaming down the creek's bed and its plunge foam; v1's own geometry, baked
-//     (tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json), v1's materials in the shader: stoneMaterial (the stones'
-//     MaterialX noise and the mortar's lines), the sod's noise, the waterfall's streaks scrolled by the scene's time
-//     (uTime × 1.8) and its edge fade. The boulders are v2's already (render/rocks.js).
-//   The shore flags (v1's src/shoreFlags.js): five poles and their cloth, flown from the local wind (v2/sim/shoreFlags.js),
-//     the cloth written on the CPU each frame (5 flags × 27 vertices).
+// The landmarks and the shore flag on v2's frame.
+//   The landmarks: the tea-house ruin on Fannette's summit and the waterfall's white ribbon streaming down the creek's bed and its
+//     plunge foam (v1's src/landmarks.js geometry), and Vikingsholm at the bay's head (tools/vikingsholm.mjs), baked by
+//     tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json; the materials in the shader: stoneMaterial (the stones'
+//     MaterialX noise and the mortar's lines), the sod's noise, the hewn logs' courses, the waterfall's streaks scrolled by the
+//     scene's time (uTime × 1.8) and its edge fade. The boulders are render/rocks.js's.
+//   The shore flag (v1's src/shoreFlags.js): the pole on Vikingsholm's lawn and its cloth, flown from the local wind
+//     (v2/sim/shoreFlags.js), the cloth written on the CPU each frame (27 vertices a flag).
 // Lit as the shore is (render/towns.js SHORE_LIGHT_WGSL: v1's MeshStandardMaterial on v2's sky: the sun through the
 // transmittance, the terrain's shadow, the sky's diffuse and reflection, the night's land light, the aerial perspective, the
 // clouds in front). Two pipelines declared at load: the opaque set (the ruin, the house, the poles, the cloth: one draw for
@@ -112,14 +112,38 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
 }
 @fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let p = v.world; let kind0 = u32(round(v.a.w));
-  // the tea house's own kinds (render/teaHouse.js, a desktop's): 5 its stone (kind 1's), 6 its plain parts (kind 0's), trimmed by night
-  let tea = kind0 >= 5u; let kind = select(kind0, 6u - kind0, tea);
+  // the neutral-lit kinds (litTea, trimmed by night): the tea house's (render/teaHouse.js, a desktop's) and the Rubicon light's 5
+  // stone (kind 1's, no courses), 6 plain (kind 0's); Vikingsholm's (tools/vikingsholm.mjs) 6 plain, 7 hewn logs, 8 granite
+  // boulders in light mortar, 9 sod (kind 2's)
+  let tea = kind0 >= 5u; let kind = select(kind0, select(select(select(kind0, 2u, kind0 == 9u), 0u, kind0 == 6u), 1u, kind0 == 5u), tea);
   var n = normalize(v.n); if (!ff) { n = -n; }   // v1's DoubleSide: the back face's normal turned to the viewer
   var A = v.a.rgb; var alpha = 1.0;
   if (kind == 1u) {          // v1's stoneMaterial: ≈ 0.4 m stones, the mortar's courses
     let blocks = mxNoise3(vec3f(p.x * 2.2, p.y * 3.5, p.z * 2.2));
     let mortar = select(smoothstep(0.55, 0.7, fract(p.y * 3.2) + blocks * 0.15), 0.0, tea);   // the tea house's stones are each a stone: no painted courses across them
     A = mix(mix(v.b.rgb, v.a.rgb, smoothstep(-0.4, 0.5, blocks)), vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), mortar * 0.35);
+  } else if (kind == 8u) {   // granite boulders laid in light mortar: irregular stones about 0.5 m (cells on the wall's face), each its own tone
+    let h = vec2f(p.x * n.z - p.z * n.x + p.x * abs(n.y), p.y + p.z * abs(n.y)) / 0.5;
+    let c0 = floor(h); var d1 = 9.0; var d2 = 9.0; var cid = vec2f(0.0);
+    for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+      let c = c0 + vec2f(f32(i), f32(j));
+      let o = fract(sin(vec2f(dot(c, vec2f(127.1, 311.7)), dot(c, vec2f(269.5, 183.3)))) * 43758.55);
+      let d = length(c + 0.15 + 0.7 * o - h);
+      if (d < d1) { d2 = d1; d1 = d; cid = c; } else if (d < d2) { d2 = d; }
+    } }
+    let fw = max(fwidth(h.x) + fwidth(h.y), 1e-4); let sharp = 1.0 - smoothstep(0.15, 0.5, fw);
+    let tone = fract(sin(dot(cid, vec2f(12.9898, 78.233))) * 43758.55);
+    let stone = mix(v.b.rgb, v.a.rgb, tone) * (0.9 + 0.15 * mxNoise3(p * 3.0));
+    let joint = 1.0 - smoothstep(0.04, 0.1, d2 - d1);
+    A = mix(mix(v.b.rgb, v.a.rgb, 0.5), mix(stone, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), joint * 0.6), sharp);
+    A = mix(A, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), 0.08 * (1.0 - sharp));   // far off: the joints' mean
+  } else if (kind == 7u) {   // hewn logs: courses about 0.26 m, each its own tone and grain, rounded to a dark groove between them
+    let cy = p.y / 0.26; let row = floor(cy); let c = fract(cy);
+    let fw = max(fwidth(cy), 1e-4); let sharp = 1.0 - smoothstep(0.25, 0.7, fw);
+    let round = mix(0.78, sin(c * 3.14159) * 0.5 + 0.5, sharp);
+    let tone = 0.82 + 0.3 * fract(sin(row * 12.9898) * 43758.55);
+    let grain = mxNoise3(vec3f(p.x * 0.6, row * 7.0, p.z * 0.6)) * 0.12;
+    A = mix(v.b.rgb, v.a.rgb, clamp(round * tone + grain, 0.0, 1.2));
   } else if (kind == 2u) {   // the sod roof
     A = mix(v.b.rgb, v.a.rgb, mxNoise(p.xz * 0.8) * 0.5 + 0.5);
   } else if (kind == 3u) {   // the waterfall: streaks falling downhill (v runs from the foot to the top), scrolled by the scene's time
@@ -185,8 +209,8 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   // the parts into one interleaved array: [v1's ruin][the other opaque landmarks][poles][blended waterfall], then the cloth's own
   // (dynamic) buffer. The ruin is its own range: a desktop's tea house (addParts, below) takes its place
   function land(J) {
-    const solid = J.parts.filter((p) => p.kind < 3);
-    const { V, I, nv, ni, ranges } = pack({ ruin: solid.filter((p) => p.who === 'ruin'), solid: solid.filter((p) => p.who !== 'ruin'), poles: J.poles, blend: J.parts.filter((p) => p.kind >= 3) });
+    const solid = J.parts.filter((p) => p.kind !== 3 && p.kind !== 4);
+    const { V, I, nv, ni, ranges } = pack({ ruin: solid.filter((p) => p.who === 'ruin'), solid: solid.filter((p) => p.who !== 'ruin'), poles: J.poles, blend: J.parts.filter((p) => p.kind === 3 || p.kind === 4) });
     R = ranges;
     if (nv > 65535) throw new Error(`landmarks: ${nv} vertices`);
     vbuf = device.createBuffer({ label: 'landmarks-verts', size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(vbuf, 0, V);

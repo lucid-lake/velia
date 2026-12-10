@@ -36,7 +36,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   terrain/worker.js    M2: fetch → inflate → unpredict → bounds, off the main thread; the codes come back transferred
   terrain/sample.js    M2: the CPU twin of the WGSL height function (v1's heightAt with every full grid in)
   terrain/quadtree.js  M2: CDLOD: the bounds grid + pyramid, the frustum, the per-frame selection into one Float32Array (pure)
-  render/landmarks.js  G1, G2 (the world audit): v1's ruin, stone house and waterfall (baked: tools/v2-landmarks-bake.mjs) and the five shore flags (two pipelines)
+  render/landmarks.js  G1, G2 (the world audit): v1's ruin and waterfall, Vikingsholm (tools/vikingsholm.mjs; baked: tools/v2-landmarks-bake.mjs) and the lawn's flag (two pipelines)
   sim/shoreFlags.js    G2: v1's flag cloth (flagShape, flagFlight, flagVertex copied) flown from the local wind at 5 Hz (pure)
   sim/solids.js        L3: v1's solid show props (src/fireworks/solids.js copied three-free) in the boat's tick (pure)
   render/raceLines.js  Regatta: the on-water lines (one pipeline, one instanced draw; nothing off a race)
