@@ -131,7 +131,7 @@ import { rowsOf as mooredRows } from './sim/mooredFleet.js';
 import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
 import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
 import { shoreSetsFor, startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
-import { createLandmarks } from './render/landmarks.js';   // G1, G2: v1's ruin, stone house and waterfall, and its five shore flags (render/landmarks.js)
+import { createLandmarks } from './render/landmarks.js';   // the ruin, Vikingsholm, the waterfall and the lawn's flag (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
 import { createSailHome } from './sim/sailHome.js';   // the harbour pilot home: Sail here to the marina brings her in (slim docking)
@@ -509,14 +509,13 @@ async function boot() {
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
-  // --- towns plug-in (10a, trimmed by the owner 2026-11-13 to what Sail sees from the bay): v1's piers, boathouses, light
-  // tower, harbour and breakwaters (one pipeline, instanced), and the ground's marks (the ski runs, Hwy 89's asphalt and
-  // cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture: before it). Buildings
-  // wait for Sail to reach the open lake ---
+  // --- towns plug-in: the piers and breakwaters round the lake (one pipeline, instanced), and the ground's marks (the ski
+  // runs, Hwy 89's asphalt and cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture:
+  // before it) ---
   const towns = inGroup('towns', () => createTowns({ device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, terrain, forest, mirror: shoreMirror, errors,
     phone: feature('townsTier').tier === 'lite',   // src/core/features.js: a phone, a tablet or L2–L3 (?terrain=phone)
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
-  tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
+  tshadow.addCaster(towns.shadowCaster);   // #41: the decks and breakwaters cast into the terrain's sun shadow
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
@@ -533,9 +532,8 @@ async function boot() {
   const worldBalls = createBallRegistry().lay(flags.moored ? mooredBodies.balls : []);   // the only index of balls: the fleet's live empty buoys, the Boat Camp's below
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
-  // G1, G2: v1's landmarks (the ruin, the stone house, the waterfall) and the five shore flags flown from the local wind; two
-  // pipelines declared now, the data after the first frame (a capture: before it); the flags stand on the towns' piers and
-  // lawns, so a race cuts them with the towns (the landmarks stay)
+  // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
+  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay)
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
@@ -726,10 +724,10 @@ async function boot() {
     const uw = UNDER_STATE.on;                               // phase 2a: the eye under the water (each draw with a twin picks it itself: render/underState.js)
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
-    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
+    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers and the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
-    if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)
+    if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // the ruin, Vikingsholm; the flag's pole and cloth (not in a race)
     if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
     if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw

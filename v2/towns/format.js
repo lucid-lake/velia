@@ -1,6 +1,5 @@
-// The towns' data for v2 (10a, trimmed by the owner 2026-11-13 to what Sail sees from Emerald Bay: the piers and
-// breakwaters, the Hwy 89 cut and the ski runs). v1's own layout (src/towns-layout.js, src/shoreline-layout.js,
-// src/harbour.js on OpenStreetMap's lines: data/geo/tahoe-towns.json, ODbL) packed by tools/v2-towns-pack.mjs into two
+// The towns' data for v2: the piers and breakwaters, the Hwy 89 cut and the ski runs. v1's own layout (src/towns-layout.js,
+// src/shoreline-layout.js on OpenStreetMap's lines: data/geo/tahoe-towns.json, ODbL) packed by tools/v2-towns-pack.mjs into two
 // gzip files under v2/assets/towns/. Plain JS, no DOM: the pack tool, the loader (v2/render/towns.js) and the node tests
 // share it.
 //
@@ -13,22 +12,21 @@
 //   Raster kinds: FINE (v1's L.fine, 2.5 m over Emerald Bay's walls: byte 0 Hwy 89's asphalt, byte 1 the cut's scar) and
 //   SKI (v1's L.mask channel G, 25 m: the runs and the lift lines), each cropped to its marked cells.
 //
-// shore.vsh (the piers, the boathouses, the light tower, the harbour, the breakwaters):
+// shore.vsh (the piers' decks and pilings, the breakwaters):
 //   words 0–3   'VSH1', u32 meshes, u32 instances, 0
 //   per mesh    16 words: u32 verts, u32 indices, u32 first instance, u32 instances, u32 flags, 0, 0, 0, f32 × 3 the
 //               vertices' box min, f32 × 3 its max, 0, 0
 //   per mesh    its planes: u16 × 3 × verts (positions over the box), i8 × 4 × verts (normal), u8 × 4 × verts (sRGB
-//               colour, alpha the vertex's roughness × 255: 255 when the mesh has none), u16 × indices (0: a plain
-//               triangle list); each plane padded to 4 bytes
+//               colour, alpha 255), u16 × indices (0: a plain triangle list); each plane padded to 4 bytes
 //   instances   f32 × 12 each (a 3 × 4 affine, column-major: the x, y, z axes, then the origin), then u8 × 4 each (sRGB
-//               tint, then the material byte: matByte, v1's roughness and metalness; 0 = the vertices' roughness); the
+//               tint, then the material byte: matByte, v1's roughness and metalness); the
 //               pilings' feet and the breakwaters' toes already reach the bed (the pack reads v1's heights)
 //   Instances run mesh by mesh, each mesh's sorted by its 1 km chunk (the loader's culling cells).
 // Deterministic: v1's layouts hash indices only; the same inputs give the same bytes (the test demands the shipped ones).
 
 export const MASK_MAGIC = 'VTM1', SHORE_MAGIC = 'VSH1';
 export const RASTER = Object.freeze({ FINE: 0, SKI: 1 });
-export const MESH = Object.freeze({ box: 0, pile: 1, roof: 2, tower: 3, harbour: 4, rock: 5 });
+export const MESH = Object.freeze({ box: 0, pile: 1 });
 export const CHUNK = 1000;   // m: the loader's culling cells
 // v1's keep-out thresholds (src/towns-layout.js makeQueries keepOut) and the ski runs' thinning (treeDensity)
 // reach: v2's own (its cards draw a crown 1.35 × the lidar's radius): the road and the cut are tested out to 1.1 × r
@@ -98,7 +96,7 @@ export function skiToneW(x, z, n = 0) {
 const pad4 = (n) => (n + 3) & ~3;
 
 // #41b: an instance's material in one byte (v1's MeshStandardMaterial: roughness, metalness 0 or 0.1): bits 0–6 the
-// roughness × 100, bit 7 metalness 0.1 (v1's towns' decks, src/towns.js propMat); 0 leaves it to the mesh's vertices
+// roughness × 100, bit 7 metalness 0.1 (v1's towns' decks, src/towns.js propMat)
 export const matByte = (rough, metal = 0) => Math.min(100, Math.max(1, Math.round(rough * 100))) | (metal > 0 ? 128 : 0);
 export const matOf = (b) => ({ rough: (b & 127) / 100, metal: b & 128 ? 0.1 : 0 });
 
@@ -179,8 +177,8 @@ export function keepOutR(M, x, z, r) {
 }
 
 // ---- the shore meshes ----
-// meshes [{ pos: Float32Array, nrm: Float32Array, col: Uint8Array (sRGB rgb per vertex, or null: white), alpha: Uint8Array|null
-// (roughness × 255 per vertex), idx: Uint32Array|null, flags }], instances per mesh [{ m: number[12], tint: [r, g, b] (sRGB
+// meshes [{ pos: Float32Array, nrm: Float32Array, col: Uint8Array (sRGB rgb per vertex, or null: white), idx: Uint32Array|null,
+// flags }], instances per mesh [{ m: number[12], tint: [r, g, b] (sRGB
 // bytes), flags (matByte) }] → the file's bytes
 export function encodeShore(meshes, insts) {
   let nInst = 0; for (const l of insts) nInst += l.length;
@@ -193,7 +191,6 @@ export function encodeShore(meshes, insts) {
     for (let i = 0; i < n; i++) { const x = m.nrm[3 * i], y = m.nrm[3 * i + 1], z = m.nrm[3 * i + 2], l = Math.hypot(x, y, z) || 1; N[4 * i] = Math.round(x / l * 127); N[4 * i + 1] = Math.round(y / l * 127); N[4 * i + 2] = Math.round(z / l * 127); }
     const C = new Uint8Array(n * 4).fill(255);
     if (m.col) for (let i = 0; i < n; i++) { C[4 * i] = m.col[3 * i]; C[4 * i + 1] = m.col[3 * i + 1]; C[4 * i + 2] = m.col[3 * i + 2]; }
-    if (m.alpha) for (let i = 0; i < n; i++) C[4 * i + 3] = m.alpha[i];   // #41b: the vertex's roughness
     const I = m.idx ? Uint16Array.from(m.idx) : new Uint16Array(0);
     if (m.idx && n > 65535) throw new Error('towns shore: an indexed mesh over 65,535 vertices');
     return { n, lo, hi, P, N, C, I, flags: m.flags ?? 0 };
@@ -249,10 +246,15 @@ export function decodeShore(bytes) {
 }
 
 // ---- the phone's set (owner 2026-11-17: "drop ski runs and the far towns' detail" on a phone) ----
-// Emerald Bay and its mouth: v1's shoreline region (src/shoreline-layout.js SHORE_REGION), where Sail starts and the bay's
-// piers, boathouses, tower and harbour stand; the phone's shore keeps the instances whose origin is inside it
+// Emerald Bay and its mouth: v1's shoreline region (src/shoreline-layout.js SHORE_REGION), where Sail starts and the shore's
+// piers stand; the phone's shore keeps the instances whose origin is inside it
 export const BAY = Object.freeze({ x0: -1300, x1: 6000, z0: -2400, z1: 2400 });
 export const inBay = (x, z) => x > BAY.x0 && x < BAY.x1 && z > BAY.z0 && z < BAY.z1;
+// Emerald Bay's own piers (the region's west of EMERALD_X: the Boat Camp's, Vikingsholm's and the private piers from Eagle Point
+// south, within about 2.4 km of the bay's two starts) are the emerald place's (render/places.js, tools/v2-places-bake.mjs
+// emeraldPlan: planks on capped bents); the shore pack leaves them out
+const EMERALD_X = 2500;
+export const isEmeraldPier = (x, z) => inBay(x, z) && x < EMERALD_X;
 // a shore file's bytes → the same file with only the instances keep(x, z, mesh) passes (the meshes' planes byte for byte; each
 // mesh's first and count re-written; the order kept, so each mesh's chunks stay sorted)
 export function filterShore(bytes, keep = inBay) {

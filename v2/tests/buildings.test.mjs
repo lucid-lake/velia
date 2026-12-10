@@ -8,19 +8,21 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, WALLS, BIG, TOWER_LOOK, TOWER_ROLE, sigOf, coloursOf, SIGN_LAKE } from '../towns/buildings.js';
+import { encodeBuildings, decodeBuildings, instanceArray, groundBox, pickChunks, setsFor, SETS, KIND, MODE, CLASS, RANGE, INST_FLOATS, GROUND, STYLE, LAKE_FACING, LAKE_END, IN_FOREST, WALLS, BIG, TOWER_LOOK, TOWER_ROLE, sigOf, coloursOf, SIGN_LAKE } from '../towns/buildings.js';
 import { packBuildings, inputs, sameContent, southLights, RULES, lakeward } from '../../tools/v2-buildings-pack.mjs';
 import { packLights } from '../../tools/v2-lights-pack.mjs';
 import { decodeLights } from '../sim/night.js';
 import { unitMesh, yardTrees, HOUSE } from '../render/buildings.js';
 import { CAP as FOREST_CAP } from '../render/forest.js';
 import { createFeatures } from '../../src/core/features.js';
+import { TOPS } from '../../src/forest/topsBox.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const shipped = (f) => gunzipSync(readFileSync(resolve(ROOT, 'v2/assets/towns', f)));
 const I = await inputs();
+const inTopsBox = (x, z) => x >= TOPS.box.x0 && x < TOPS.box.x1 && z >= TOPS.box.z0 && z < TOPS.box.z1;
 const fresh = await packBuildings(I);
 
 test('the file: records round-trip within their steps (1/64 m, 1 cm, 1 dm, 5 cm, 2π/256), sorted far first then by cell', () => {
@@ -274,6 +276,24 @@ test('the strip\'s building types: 1960s motel blocks, the three-storey timber h
   for (const r of of(STYLE.motel)) assert.ok(r.h <= 2 * T.motel.storeyM + T.motel.extraM + 0.01 && r.roof / (r.wid / 2) <= T.motel.pitch + 0.03, `motel ${r.h} ${r.roof}`);
   // the high-rises keep their towers' heights: none restyled
   assert.ok(recs.some((r) => r.kind === KIND.high && r.h > 55), 'the casino tower');
+});
+
+// Emerald Bay's two starts (Off Fannette, the narrows): every building within 2 km in the lidar's box stands in its forest, so each is
+// a house under the canopy (IN_FOREST: render/buildings.js HOUSE.forest's shade, shakes and no metal roof), never a pale shop box; and
+// Vikingsholm's duplex (the landmark's own, on OSM's visitor-centre footprint) has no OSM box of its own drawn over it. (Past the
+// box's north edge four houses lie 1.9 to 2.0 km out, 180 m up behind the ridge, out of sight of both starts.)
+test('Emerald Bay\'s buildings near its starts: houses under the canopy; no OSM box over Vikingsholm\'s duplex', () => {
+  const D = decodeBuildings(shipped(SETS.lake.file)), starts = [[210, 50], [800, -910]];
+  let n = 0;
+  for (let i = 0; i < D.count; i++) {
+    const r = D.rec(i);
+    if (r.kind === KIND.part || !inTopsBox(r.x, r.z) || Math.min(...starts.map(([x, z]) => Math.hypot(r.x - x, r.z - z))) > 2000) continue;
+    n++;
+    assert.ok(r.kind === KIND.house && (r.facade & IN_FOREST), `record ${i} at (${r.x.toFixed(0)}, ${r.z.toFixed(0)}): kind ${r.kind}, facade ${r.facade}`);
+    assert.ok(r.roof > 1, `record ${i}: a pitched roof (${r.roof} m)`);
+    assert.ok(Math.hypot(r.x - RULES.landmarkOwn[0].at[0], r.z - RULES.landmarkOwn[0].at[1]) > 8, `record ${i} on Vikingsholm's duplex`);
+  }
+  assert.ok(n >= 45, `${n} buildings within 2 km of the starts`);
 });
 
 test('the walls\' palettes are the TRPA chart\'s earth tones: olives, ochres, browns, rusts, dark greens; no white, cream or grey', () => {

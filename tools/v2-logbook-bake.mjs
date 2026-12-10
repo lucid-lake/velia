@@ -1,6 +1,7 @@
 // The logbook's world for v2 (fix(v2): LOG): what v1's Sail logbook (src/sail/logbook.js) reads from v1's world and v2 does not
 // build: the terrain's lake and landmarks (the island's ellipse, the bay's mouth, the waterfall, the stone house, the ruin), the
-// traced shoreline (layoutShoreline: the shore, the light tower, the named places) and the harbour's plan (harbourLayout: the
+// traced shoreline (layoutShoreline: the shore, the named places), the light (the real Rubicon Point light, render/lighthouse.js:
+// v1's tower on the bay's north point stood where no light is) and the harbour's plan (harbourLayout: the
 // entrance and the basin). v1 makes them at boot from its terrain module (a top-level fetch of v1's grids, which v2 never loads);
 // this bakes v1's own results once, in node, into v2/ui/logbookWorld.json (committed; re-run after any change to the terrain,
 // the shoreline rules or the harbour). Only what the logbook reads is kept: the shore at the chart's 20 m step (buildChart thins
@@ -23,6 +24,7 @@ export async function bakeWorld() {
   const { makeTerrain } = await import('../src/sim/terrain.js');
   const { layoutShoreline } = await import('../src/shoreline-layout.js');
   const { harbourPlan } = await import('./v2-harbour-bake.mjs');   // Lakeside Marina's plan (the game's harbour; v1's own stays v1's)
+  const { LIGHTHOUSE } = await import('../v2/render/lighthouse.js');   // the Rubicon Point light (the light find's spot)
   const T = makeTerrain({ seed: SEED });
   const L = layoutShoreline(T, { seed: SEED });
   const H = harbourPlan();
@@ -38,7 +40,7 @@ export async function bakeWorld() {
       mouth: { a: T.mouth.a, b: T.mouth.b },
       waterfall: { x: fall.x, z: fall.z, top: fall.top, bottom: fall.bottom, a: fall.a, b: fall.b },
     },
-    shoreline: { shore, tower: L.tower ? { x: L.tower.x, z: L.tower.z, y: L.tower.y } : null, places: { mouth: L.places.mouth.map(pt) } },
+    shoreline: { shore, tower: { x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, y: LIGHTHOUSE.seat.floor }, places: { mouth: L.places.mouth.map(pt) } },
     harbour: { entrance: { centre: H.entrance.centre }, enclosure: H.enclosure ?? [] },
   };
 }
