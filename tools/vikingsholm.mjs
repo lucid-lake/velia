@@ -32,7 +32,7 @@ const VIKINGSHOLM = Object.freeze({
   tower: Object.freeze({ u: -16.2, v: 0.6, w: 7.2, stone: 8.2, timber: 2.7, rise: 3.0 }),     // the square tower at its north end
   turret: Object.freeze({ u: 15.4, v: 1.2, r: 3.9, n: 14, stone: 7.4, band: 4.1, rise: 5.6 }),  // the round turret at its south end
   oriel: Object.freeze({ u: -7.5, w: 3.4, out: 0.9, y0: 3.6, h: 2.5 }),                         // the carved timber oriel, upper floor
-  arches: Object.freeze([-2.5, 1.0, 4.5]),                                                      // the arched doors' centres (u), ground floor
+  arches: Object.freeze([-2.5, 1.0, 4.5]),                                                      // the arched glazed doors' centres (u), ground floor
   wing: Object.freeze({ wid: 8, len: 22, stone: 1.1, logs: 3.3, rise: 3.1 }),                   // the north and south wings, under sod
   wingsU: Object.freeze([-16.2, 13.2]),
   back: Object.freeze({ dep: 7, stone: 0.9, logs: 2.8, rise: 2.9, cross: Object.freeze({ w: 5.2, out: 2.4, rise: 3.0 }) }),   // the west wing, its cross gable to the courtyard
@@ -270,6 +270,8 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
       face(k % 2 ? 'fan' : 'carve', [at(s, yS, 0.07), pt(a0, r, 0.07), pt(a1, r, 0.07)], nn);
     }
     face('trim', [at(s - r, yS - 0.05, 0.08), at(s + r, yS - 0.05, 0.08), at(s + r, yS + 0.05, 0.08), at(s - r, yS + 0.05, 0.08)], nn);   // the fan's sill
+    for (const k of [-1 / 3, 1 / 3]) face('trim', [at(s + k * w - 0.05, y0, 0.08), at(s + k * w + 0.05, y0, 0.08), at(s + k * w + 0.05, yS, 0.08), at(s + k * w - 0.05, yS, 0.08)], nn);   // the frame's two mullions
+    face('trim', [at(s - r, (y0 + yS) / 2 + 0.3, 0.08), at(s + r, (y0 + yS) / 2 + 0.3, 0.08), at(s + r, (y0 + yS) / 2 + 0.4, 0.08), at(s - r, (y0 + yS) / 2 + 0.4, 0.08)], nn);   // its transom
   };
   // a block: a granite storey (or a granite foot), log storeys over it, its gabled roof; windows on its long faces
   const block = (u, v, hu, hv, B, alongU, { winFront = 0, winBack = 0, winEnds = 0, carved = false, roofO = {} } = {}) => {

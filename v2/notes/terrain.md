@@ -896,7 +896,7 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   and straw, the fringe over the eaves), red brick chimneys; the dragon heads where the photos put them, on the west wing. The
   grounds: the sand path from the doors to the beach (kind 10) and the split-rail fence with its gap. Fourteen trees from the
   photos (tall pines in front of the lake face, firs and a cedar by the wings) go to the forest's yard as given (`fixed`: no
-  thinning or variety; forest/variety.js yardVary). About 3,440 triangles; a phone (src/core/features.js landmarkDetail) leaves
+  thinning or variety; forest/variety.js yardVary). About 3,480 triangles; a phone (src/core/features.js landmarkDetail) leaves
   the `fine` parts out (frames, carvings, fringe, fence) and draws about 1,780.
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
