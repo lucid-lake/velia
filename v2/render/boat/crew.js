@@ -1186,7 +1186,13 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
       T.footFwds[f][0] = Math.cos(o.yaw); T.footFwds[f][1] = 0; T.footFwds[f][2] = Math.sin(o.yaw);
       T.kneePole[f][0] = fwd[0] * 0.2 + T.footFwds[f][0] * 0.6; T.kneePole[f][1] = 0.6; T.kneePole[f][2] = fwd[2] * 0.2 + T.footFwds[f][2] * 0.6;   // the knee over the toes (a step-turn turns the body over planted feet: the knee stays with its foot)
     }
-    if (!st.mv && st.at.k === 'rail') { const r = acrossOf(Q.a); for (let f = 0; f < 2; f++) { const k = (f === 1 ? 1 : -1) * STEP.hipX * sc, dx = T.feet[f][0] - T.hip[0] - r[0] * k, dz = T.feet[f][2] - T.hip[2] - r[2] * k, n = Math.hypot(dx, dz) || 1; T.kneePole[f][0] = 0.7 * dx / n; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = 0.7 * dz / n; } }   // (seated, each knee up over its own foot: the way from its hip joint to the ankle)
+    if (!st.mv && st.at.k === 'rail') {   // (seated, each knee up over its own foot: the way from its hip joint to the ankle)
+      const r = acrossOf(Q.a);
+      for (let f = 0; f < 2; f++) {
+        const k = (f === 1 ? 1 : -1) * STEP.hipX * sc, dx = T.feet[f][0] - T.hip[0] - r[0] * k, dz = T.feet[f][2] - T.hip[2] - r[2] * k, n = Math.hypot(dx, dz) || 1;
+        T.kneePole[f][0] = 0.7 * dx / n; T.kneePole[f][1] = 0.7; T.kneePole[f][2] = 0.7 * dz / n;
+      }
+    }
     holdOn(T, Q);
     T.armMax = st.holdK > 0 ? GRIP.armMax : undefined;   // (on the holds: no longer arm than hers, a hand short of a hold stays short)
     settle(EC, T, ARMS.wCrew, Q.hands, Q.poles);
