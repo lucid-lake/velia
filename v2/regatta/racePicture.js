@@ -86,6 +86,7 @@ export function installPicture(R) {
       pic.clock = r.clock; pic.ocs = !!v.ocs || v.status === 'ocs'; pic.leg = Math.min(v.leg, R.course.legs.length - 1);
       pic.path = r.clock < 0 ? [s.x, s.z] : null;
       pic.boat[0] = s.x; pic.boat[1] = s.z; pic.march = R.realT; pic.thenLit = R.realT < R.thenUntil; pic.legLit = R.realT < R.legLitUntil; pic.compactScreen = !!R.ui?.compactScreen;
+      pic.committeeYaw = windFrom;   // the committee boats' heading (put above): the line's end off her side, her masthead's post
       pic.markM = next?.at ? Math.hypot(s.x - next.at.x, s.z - next.at.z) : Infinity;
       if (r.clock < 0 && R.S.helper) {   // the ghost on the helper's lane, eased (a wind shift moves it gently)
         const g = laneGhost(L, s, tackAngle(s.trueWind?.speed ?? 5, B.phys.vessel?.polar), BOAT_LENGTH_M);

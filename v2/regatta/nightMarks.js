@@ -7,7 +7,7 @@
 //   raceLights(out, { course, heightAt, windFrom, sunElevDeg, finish }) → n (the lights written, GLOW_FLOATS each: x, y, z, size,
 //   r, g, b, radiance); 0 by day
 import { GLOW_FLOATS, navLevel } from '../sim/night.js';
-import { COMMITTEE_RIG } from '../render/raceProps.js';
+import { COMMITTEE_RIG } from '../render/committeeRig.js';
 
 export const NIGHT_MARKS = Object.freeze({
   max: 12,                 // the lights a race writes at most (marks ≤ 8, the pin, the committee boat's two)
@@ -16,7 +16,7 @@ export const NIGHT_MARKS = Object.freeze({
   warm: Object.freeze([1.0, 0.88, 0.62]),    // a mark's lantern: warm white (amber is the UI's lit state; red/green port and starboard)
   white: Object.freeze([1.0, 0.96, 0.9]),    // the committee boat's masthead and the pin
   // the lamp's height over the water at each mark (render/raceProps.js meshes): W's sphere top, I's can top, the pin's pole; the committee
-  // boat's on her rig (render/raceProps.js COMMITTEE_RIG: the signal mast's top, the arch's crossbar)
+  // boat's on her rig (render/committeeRig.js COMMITTEE_RIG: the signal mast's top, the arch's crossbar)
   y: Object.freeze({ markW: 1.95, markI: 2.25, pin: 3.9 }),
 });
 // the lights' level from the sun: 0 by day, 1 at night (the boat's nav lights' ramp: on under 0.7°, full by −1.8°)

@@ -27,8 +27,7 @@ import { canvasHex } from '../../src/sim/boat/canvasHex.js';
 import { buildMidSloop, midScratch, fillMidSails, sailDescInto, rivalSailKey, MID_NODE_N, MID_NODES, MID_PART } from './boat/midSloop.js';
 import { createSmallCraftRender, ridePose } from './smallCraft.js';
 import { KIT_DIMS } from './smallCraftMesh.js';
-import { CRUISER_ARCH, HULLS as RB_HULLS } from './runaboutMesh.js';
-import { hullAt } from './loft.js';
+import { COMMITTEE_RIG } from './committeeRig.js';
 
 export const MAX_PROPS = 48;
 // the busy lake's layer (v2/living/busyLake.js): its mid and far sailboats and the boats at anchor, written with lakeBegin/lakePut/lakeEnd
@@ -46,12 +45,8 @@ export const MID_SLOTS = 16;
 // leg only (the finish is there)
 export const PROP_KINDS = Object.freeze(['sloop', 'committee', 'pin', 'markW', 'markI', 'far', 'finishFlag']);
 // an sRGB hex ('#1f2c4a') as the instance colour put() takes (rgba8, r in the low byte)
-// the committee boat's rig in the props' frame (x starboard, y up from her waterline, z toward the bow; metres): the signal mast on the
-// arch's crossbar, to starboard of the radome (x, z, its foot and top), the yard's height; deck: the finish's lamp on the crossbar to
-// port (regatta/nightMarks.js); bow: the rode's foot at the stem
-const ARCH_TOP = CRUISER_ARCH.y + 0.08;
-export const COMMITTEE_RIG = Object.freeze({ x: 0.6, z: -CRUISER_ARCH.z, foot: ARCH_TOP, top: ARCH_TOP + 2.4, yard: ARCH_TOP + 2.0,
-  deck: Object.freeze({ x: -0.6, y: ARCH_TOP + 0.12 }), bow: Object.freeze([0, hullAt(RB_HULLS.cruiser, 0.02).ys + 0.04, RB_HULLS.cruiser.L / 2 - 0.15]) });
+// the committee boat's rig (render/committeeRig.js: the signal mast on her arch, the finish's lamp, the rode's foot), in her frame
+export { COMMITTEE_RIG };
 // the committee boat's livery: her hull the put's colour, a navy cove stripe (render/runaboutMesh.js)
 const COMMITTEE_STRIPE = '#1d3557';
 export const rgbaOf = (hex) => { const h = parseInt(String(hex).replace('#', ''), 16); return (0xff000000 | ((h & 255) << 16) | (h & 0xff00) | ((h >> 16) & 255)) >>> 0; };

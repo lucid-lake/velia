@@ -18,15 +18,19 @@ import { createFlyover, flyoverWanted, FLY } from '../regatta/flyover.js';
 import { createRegatta } from '../regatta/index.js';
 import { targetOf, createBeacon } from '../sim/waymark.js';
 import { SEG_FLOATS } from '../render/raceLines.js';
+import { committeeEnd, committeeMast, committeeInside, END as CB_END } from '../render/committeeRig.js';
+import { BEACON_LOOK } from '../render/waymark.js';
 
 const DEG = Math.PI / 180;
 const pk = (c) => ((Math.round(c[0] * 255) & 255) | ((Math.round(c[1] * 255) & 255) << 8) | ((Math.round(c[2] * 255) & 255) << 16) | ((Math.round(c[3] * 255) & 255) << 24)) >>> 0;
 const C1 = courseToWind(courseFor('tahoe-emerald', 'island-sprint'), 210, { loadCourse, snapCourse, scale: 0.35 });
 const C2 = courseToWind(courseFor('tahoe-emerald', 'twice-round'), 210, { loadCourse, snapCourse, scale: 0.35 });
 const L = C1.line, M1 = C1.legs[0].to, M2 = C1.legs[1].to;
+// the committee boats' heading (the wind's: racePicture.js puts them so) and the line's committee end, just off her side
+const YAW = 210 * DEG, CE = committeeEnd(L.committee, L.pin, YAW);
 // the segments as { a, b, col, w, dash, far }
 function segs(pic) {
-  const W = createSegmentWriter(), n = buildRaceLines(W, pic), out = [];
+  const W = createSegmentWriter(), n = buildRaceLines(W, { committeeYaw: YAW, ...pic }), out = [];
   for (let i = 0; i < n; i++) { const o = i * SEG_FLOATS; out.push({ a: [W.f32[o], W.f32[o + 2]], ay: W.f32[o + 1], b: [W.f32[o + 4], W.f32[o + 6]], by: W.f32[o + 5], w: W.f32[o + 3], col: W.u32[o + 8], dash: W.f32[o + 9], phase: W.f32[o + 10], far: W.f32[o + 11] >= 2 }); }
   return out;
 }
@@ -39,8 +43,11 @@ test('the pre-start: the start line and its posts, the ghost, the stay-below gui
   const ghost = [L.centre[0] - L.up[0] * 30, L.centre[1] - L.up[1] * 30];
   const S = segs({ line: L, clock: -30, legs: C1.legs, leg: 0, ghost, path: [ghost[0] - 20, ghost[1]], laylines: { port: [M1, [M1[0] + 100, M1[1]]], stbd: [M1, [M1[0] - 100, M1[1]]] }, layTarget: 'port', layTargetM: 5, markM: 30,
     zone: { at: M1, r: ZONE_M, inside: false, rounding: 'port' }, gate: { at: M1, r: 39, rounding: 'port', a: 0 }, boat: [0, 0] });
-  assert.ok(S.some((s) => onSeg(s, L.pin, L.committee) && s.col === pk(INK.cream)), 'the start line, cream');
-  assert.equal(S.filter((s) => s.by === 7).length, 2, 'its two posts');
+  assert.ok(S.some((s) => onSeg(s, L.pin, CE) && s.col === pk(INK.cream)), 'the start line, cream, to just off the committee boat');
+  const mast = committeeMast(L.committee, YAW), posts = S.filter((s) => near(s.a, s.b) && s.by > s.ay + 1 && s.col !== pk(INK.amber));
+  assert.equal(posts.length, 2, 'its two posts');
+  assert.ok(posts.some((s) => near(s.a, L.pin) && s.ay === 0 && s.by === 7), 'the pin\'s, on the water');
+  assert.ok(posts.some((s) => near(s.a, [mast[0], mast[2]], 1e-3) && Math.abs(s.ay - (mast[1] + CB_END.glow0M)) < 1e-4), 'the committee boat\'s, a glow on her masthead');
   assert.ok(S.some((s) => s.col === pk(INK.amber)), 'the ghost (amber)');
   const legs = S.filter((s) => s.dash === LEG.dashM);
   assert.equal(legs.length, 1, 'one leg'); assert.ok(onSeg(legs[0], C1.legs[0].from, M1) && legs[0].col === pk(INK.creamFaint), 'leg 1, dashed faint');
@@ -56,7 +63,7 @@ test('racing: only the current leg (from the boat, cream, marching to the mark) 
   assert.ok(cur && near(cur.b, M1) && cur.col === pk(INK.cream) && cur.w === WIDTH.leg, 'the current leg: boat → mark 1, cream');
   assert.ok(then && then.col === pk(INK.creamFaint) && then.w < cur.w, 'then: mark 1 → mark 2, faint');
   assert.ok(!D.some((s) => onSeg(s, M2, L.centre)), 'no later leg');
-  const line = segs(base).find((s) => onSeg(s, L.pin, L.committee));
+  const line = segs(base).find((s) => onSeg(s, L.pin, CE));
   assert.equal(line.col, pk(INK.creamFaint), 'the start line faint');
   // the dashes march toward the mark at about 1 m/s: the phase moves by the time × LEG.marchMs (mod one dash period)
   const ph = (t) => dashed({ ...base, march: t }).find((s) => near(s.a, boat)).phase, P = 2 * LEG.dashM;
@@ -117,12 +124,12 @@ test('the last leg: the finish line only (the chequer at 6 px), the pin\'s cream
   const boat = [M2[0] - 40, M2[1] - 40];
   const S = segs({ line: L, clock: 300, legs: C1.legs, leg: 2, finish: true, boat, laylines: { port: [M1, [M1[0] + 9, M1[1]]], stbd: [M1, [M1[0] - 9, M1[1]]] }, layTarget: 'port', layTargetM: 1, markM: 1,
     zone: { at: M2, r: ZONE_M, inside: false, rounding: 'port' } });
-  const fin = S.filter((s) => onSeg(s, L.pin, L.committee));
+  const fin = S.filter((s) => onSeg(s, L.pin, CE));
   assert.deepEqual(fin.map((s) => [s.w, s.col]).sort(), [[WIDTH.finish, pk(INK.cream)], [WIDTH.finish - 2, pk(INK.navy)]].sort(), 'the finish: cream under navy dashes, 6 px');
   assert.equal(WIDTH.finish, 6);
   assert.ok(!fin.some((s) => s.col === pk(INK.creamFaint)), 'no faint start line beside it');
   const posts = S.filter((s) => s.by > 5);
-  assert.equal(posts.length, 1, 'one post'); assert.ok(near(posts[0].a, L.pin) && posts[0].col === pk(INK.cream), 'the pin\'s post, cream (the committee boat has the beacon\'s pillar)');
+  assert.equal(posts.length, 1, 'one post'); assert.ok(near(posts[0].a, L.pin) && posts[0].col === pk(INK.cream), 'the pin\'s post, cream (the committee end has the beacon\'s pillar)');
   const D = S.filter((s) => s.dash === LEG.dashM);
   assert.equal(D.length, 1); assert.ok(near(D[0].a, boat) && near(D[0].b, L.centre), 'the leg to the line\'s middle');
   assert.ok(!S.some((s) => s.far), 'no layline'); assert.ok(!S.some((s) => Math.abs(Math.hypot(s.a[0] - M2[0], s.a[1] - M2[1]) - ZONE_M) < 0.1), 'no zone');
@@ -221,7 +228,30 @@ test('the course preview in a race: the race waits at −0:45 while it plays, th
   R.flyover(); assert.ok(R.fly, 'Show course');
 });
 
-test('the beacon on the last leg stands on the committee boat; before it, on the next mark', async () => {
+// the committee end through every phase that draws it (the pre-start, the gun, over early, the last leg, a place race's own finish),
+// the line at any angle to her (the wind shifts the line about her, geometry.js courseToWind): no segment passes through her
+test('the committee end never passes through the committee boat: the line stops just off her side, her post glows on her masthead', () => {
+  const FL = { committee: [L.committee[0] + 400, L.committee[1] - 300], pin: [L.pin[0] + 400, L.pin[1] - 300] };
+  const inside = (S, at, yaw) => S.filter((s) => {
+    const n = Math.ceil(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.by - s.ay) / 0.05) + 1;
+    for (let i = 0; i <= n; i++) { const k = i / n; if (committeeInside(at, yaw, s.a[0] + (s.b[0] - s.a[0]) * k, s.ay + (s.by - s.ay) * k, s.a[1] + (s.b[1] - s.a[1]) * k)) return true; }
+    return false;
+  });
+  for (const d of [-60, -30, 0, 30, 60]) {
+    const yaw = YAW + d * DEG;
+    for (const [name, pic] of [['pre-start', { clock: -30 }], ['gun', { clock: 1 }], ['ocs', { clock: 20, ocs: true }], ['racing', { clock: 60 }], ['last leg', { clock: 300, leg: 2, finish: true }]]) {
+      const S = segs({ line: L, legs: C1.legs, leg: 0, boat: [L.centre[0] - 50, L.centre[1]], committeeYaw: yaw, ...pic });
+      assert.deepEqual(inside(S, L.committee, yaw).map((s) => [s.a, s.ay, s.b, s.by]), [], `${name} at ${d}°: no segment inside her`);
+      const end = committeeEnd(L.committee, L.pin, yaw);
+      assert.ok(Math.hypot(end[0] - L.committee[0], end[1] - L.committee[1]) < Math.hypot(4.4 + CB_END.aftM + CB_END.offM, 2.95 / 2 + CB_END.offM) + 0.1, `${name} at ${d}°: the line still reaches her (her 8.8 × 2.95 m plan and offM)`);
+    }
+    const S = segs({ line: L, legs: C1.legs, leg: 2, finish: true, clock: 300, boat: [0, 0], finishLine: FL, committeeYaw: yaw });
+    assert.deepEqual(inside(S, FL.committee, yaw).length, 0, `a place race's finish at ${d}°: none inside her`);
+    assert.ok(S.some((s) => onSeg(s, FL.pin, committeeEnd(FL.committee, FL.pin, yaw)) && s.w === WIDTH.finish), 'the finish to just off her side');
+  }
+});
+
+test('the beacon on the last leg stands just off the committee boat\'s side; before it, on the next mark', async () => {
   const { R } = raceInNode({ flyover: '0' });
   await R.enter();
   assert.equal(R.fly, null, '?flyover=0');
@@ -230,7 +260,16 @@ test('the beacon on the last leg stands on the committee boat; before it, on the
   const view = R.session.race.view;
   R.session.race.view = (id) => (id === 'me' ? { ...view(id), status: 'racing', leg: R.course.legs.length - 1, target: null } : view(id));
   const f = R.beaconView(); const L2 = R.course.line;
-  assert.equal(f.target.mark, 'finish'); assert.ok(Math.abs(f.target.at.x - L2.committee[0]) < 1e-9 && Math.abs(f.target.at.z - L2.committee[1]) < 1e-9, 'the committee boat');
+  assert.equal(f.target.mark, 'finish');
+  // where the finish line ends (lines.js), the pillar's core (BEACON_LOOK.coreM wide each way) clear of her hull and house
+  // her heading is the race's wind at the line (not on the api): the headings whose line end is the pillar's place
+  const at = [f.target.at.x, f.target.at.z], yaws = [];
+  for (let d = 0; d < 360; d += 0.25) { const e = committeeEnd(L2.committee, L2.pin, d * DEG); if (near(at, e, 0.02)) yaws.push(d * DEG); }
+  assert.ok(yaws.length > 0, 'at the line\'s committee end (lines.js committeeEnd)');
+  assert.ok(Math.hypot(at[0] - L2.committee[0], at[1] - L2.committee[1]) < 8, 'beside the committee boat');
+  for (const yaw of yaws) for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) for (const y of [0.3, 1.5, 3]) {
+    const r = BEACON_LOOK.coreM; assert.ok(!committeeInside(L2.committee, yaw, at[0] + Math.cos(a) * r, y, at[1] + Math.sin(a) * r), 'the pillar\'s core never inside her');
+  }
   R.session.race.view = view;
 });
 
