@@ -22,11 +22,12 @@ test('XP per wreck: the table, × 1.5 from HIDDEN, × 1.5 seen, × 3 the first o
   let r = scoreInto(s, { kind: 'sail', depthM: 2 }, { day: '2026-11-26' });
   assert.equal(r.xp, 9, 'the first sailboat: 3 × 3'); assert.equal(r.first, true);
   r = scoreInto(s, { kind: 'sail', depthM: 2 }); assert.equal(r.xp, 3, 'the second: 3');
-  r = scoreInto(s, { kind: 'sail', depthM: 9.4 }); assert.equal(r.xp, 5, 'from HIDDEN (deeper than 8 m): 3 × 1.5 = 4.5, rounded');
-  assert.equal(r.hidden, true);
+  r = scoreInto(s, { kind: 'sail', depthM: 9.4 }); assert.equal(r.xp, 5 + BOUNTY.hunt, 'from HIDDEN (deeper than 8 m): 3 × 1.5 = 4.5, rounded, and its hunt');
+  assert.equal(r.hidden, true); assert.deepEqual(r.hunts, ['unseen']);
   r = scoreInto(s, { kind: 'sail', depthM: 9.4, seen: true }); assert.equal(r.xp, 7, 'hidden and seen: 3 × 2.25 = 6.75');
   r = scoreInto(s, { kind: 'glass', depthM: 1, seen: true }); assert.equal(r.xp, 27, 'the first glass boat, seen: 6 × 1.5 × 3');
-  r = scoreInto(s, { kind: 'halcyon', depthM: 0, hidden: true }); assert.equal(r.xp, 18, 'hidden given: 4 × 1.5 × 3');
+  r = scoreInto(s, { kind: 'halcyon', depthM: 0, hidden: true }); assert.equal(r.xp, 18 + BOUNTY.hunt, 'hidden given: 4 × 1.5 × 3, and the third kind wrecked');
+  assert.deepEqual(r.hunts, ['roam']);
   const xp0 = s.xp;
   r = scoreInto(s, { kind: 'kayak', splash: true, depthM: 0 }); assert.equal(r.xp, 3 + 25, 'a kayak pair splashed, the first: 1 × 3, and the Emerald Bay set (phase 6b: halcyon, sail, glass, kayak) + 25');
   assert.equal(r.set, 'emerald'); assert.equal(s.xp, xp0 + 28);
@@ -112,7 +113,7 @@ test('the save round trip: _v, every field kept, a fresh holder reads the same; 
   T.spend('dash');
   const raw = JSON.parse(st.map.get(BOUNTY.key));
   assert.equal(raw._v, 4, '_v 4: runabouts by hull and the paddleboard row');
-  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'level', 'moved', 'points', 'ranks', 'seen', 'sets', 'trials', 'xp']);
+  assert.deepEqual(Object.keys(raw).sort(), ['_v', 'byType', 'hunts', 'level', 'moved', 'points', 'ranks', 'seen', 'sets', 'trials', 'xp']);
   assert.deepEqual(Object.keys(raw.ranks), ['dash', 'sonar', 'lure', 'nimble', 'pounce']); assert.deepEqual(Object.keys(raw.trials), ['sonar', 'lure', 'pounce'], 'Nimble has no free tries');
   assert.deepEqual(raw.byType.glass, { wrecked: 1, splashed: 0, first: '2026-11-26', deepestM: 9.6, unseen: 1, fastestS: 4.2 });
   assert.equal(raw.byType.kayak.first, '2026-11-27');
@@ -131,21 +132,21 @@ test('the Logbook\'s Tessie page (v2/ui/tessieLog.js): the level line, the bount
   assert.equal(levelLine(normalise({ _v: 1, xp: 5, ranks: {} })), 'Level 1 · 5 / 10 XP');
   assert.match(levelLine(normalise({ _v: 1, xp: 1100 })), /^Level 20 · 1100 XP · the Lake’s legend · 19 points to spend$/);
   const st = memStore(), T = createTessieBounty({ storage: st }), P = tessiePage({ bounty: T, facts: CRAFT, mark: '<svg></svg>' });
-  T.score({ kind: 'sail', depthM: 9.4 }, { day: '2026-11-26' }); T.score({ kind: 'kayak', splash: true }, { day: '2026-11-26' });
-  let [b, south, , k] = P.views();   // the Boats view sits between the sets and the skills (G1)
-  assert.deepEqual([b.id, south.id, k.id], ['emerald', 'south', 'skills'], 'phase 6: the bounty by set, a view each, then the skills');
+  T.score({ kind: 'sail', depthM: 2 }, { day: '2026-11-26' }); T.score({ kind: 'kayak', splash: true }, { day: '2026-11-26' });
+  let [b, south, hunts, , k] = P.views();   // the Boats view sits between the bounty's views and the skills (G1)
+  assert.deepEqual([b.id, south.id, hunts.id, k.id], ['emerald', 'south', 'hunts', 'skills'], 'the bounty by set, a view each, the hunts, then the skills');
   assert.deepEqual(b.rows.map((r) => r.id), ['halcyon', 'sail', 'glass', 'kayak', 'set'], 'Emerald Bay: its types (no rival row: phase 6b), then the set');
   assert.deepEqual(south.rows.map((r) => r.id), ['paddle', 'still', 'kayak', 'runabout', 'jetski', 'set']);
   assert.match(b.rows[1].g, /^1 wrecked$/); assert.equal(b.rows[1].got, true);
   assert.equal(b.rows[0].g, 'not yet'); assert.match(b.rows[3].g, /^1 splashed/);
   assert.equal(b.rows[4].t, '◇ The set · 2 of 4'); assert.equal(b.rows[4].got, false);
   assert.match(b.label, /^Emerald Bay<i>2 of 4<\/i>$/);
-  assert.match(b.lead, /Level 2 · 17 \/ 25 XP · 1 point to spend/);
+  assert.match(b.lead, /Level 2 · 12 \/ 25 XP · 1 point to spend/);
   assert.deepEqual(k.rows.map((r) => [r.id, r.press]), [['dash', true], ['sonar', true], ['lure', false], ['nimble', false], ['pounce', false]]);
   assert.match(k.rows[2].g, /after Sonar/);
   assert.equal(P.press('lure'), false, 'out of order: nothing spent');
   assert.equal(P.press('sonar'), true); assert.equal(P.press('sonar'), false, 'no point left');
-  [, , , k] = P.views();
+  [, , , , k] = P.views();
   assert.equal(T.state().ranks.sonar, 1); assert.equal((k.rows[1].t.match(/pip on/g) ?? []).length, 1); assert.equal(k.rows.every((r) => !r.press), true);
 });
 

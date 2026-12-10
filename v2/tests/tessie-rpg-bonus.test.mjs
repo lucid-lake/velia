@@ -56,7 +56,9 @@ test('as her: a runabout wrecked after a Sonar ping pays half again; the reason 
   assert.equal(R.P.pressSlot('sonar'), 'fire', 'the ping marks the runabout 75 m off');
   const marked = wreck(R);
   assert.equal(marked.marked, true, 'the wreck came while the ping\'s bonus held');
-  assert.ok(marked.xp > plain.xp && Math.abs(marked.xp - plain.xp * 1.5) <= 1, `× 1.5 (each rounded): ${plain.xp} → ${marked.xp} XP`);
+  assert.deepEqual(R.P.stats().log.hunts?.map((h) => h.id), ['pinged'], 'the wreck a Sonar ping found completes its hunt');
+  const bounty = marked.xp - BOUNTY.hunt;
+  assert.ok(bounty > plain.xp && Math.abs(bounty - plain.xp * 1.5) <= 1, `× 1.5 (each rounded): ${plain.xp} → ${bounty} XP, + ${BOUNTY.hunt} for the hunt`);
   assert.equal(classOf(MARKED_LINE.kind), TIP, 'a TIP: once ever, the 20 s gap');
   assert.ok(R.P.stats().log.tips.includes(MARKED_LINE.kind) || R.P.stats().tipsWant.includes(MARKED_LINE.kind), 'the skipper\'s line says why');
 });
