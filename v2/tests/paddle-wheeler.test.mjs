@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPaddleWheeler, parsePaddle, wheelRate, PADDLE, TRAIL_DT } from '../sim/paddleWheeler.js';
-import { buildPaddle, buildPaddleMeshes, lodFor, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
+import { buildPaddle, buildPaddleMeshes, lodFor, lodFade, lodFadeState, lodCode, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createPaddlePlugin } from '../living/paddleWheeler.js';
 import { sources, createVesselWake, VESSEL } from '../render/vesselWake.js';
@@ -20,13 +20,13 @@ import { GLOW_FLOATS } from '../sim/night.js';
 const KN = 0.514444;
 // a fake GPU (the glass boat's test's): the calls recorded, nothing drawn
 function fakeGpu() {
-  const calls = { writes: [], buffers: [] };
+  const calls = { writes: [], buffers: [], data: {} };
   const device = {
     createBuffer: (d) => { calls.buffers.push(d); return { size: d.size, label: d.label }; }, createTexture: (d) => ({ ...d, createView: () => ({}) }), createSampler: () => ({}),
     createBindGroupLayout: (d) => d, createBindGroup: (d) => d, createPipelineLayout: (d) => d,
     createShaderModule: ({ label, code }) => ({ label, code, getCompilationInfo: async () => ({ messages: [] }) }),
     createComputePipelineAsync: async (d) => ({ label: d.label }), createRenderPipelineAsync: async (d) => ({ label: d.label }),
-    queue: { writeBuffer: (buf) => calls.writes.push(buf.label) }, pushErrorScope() {}, popErrorScope: async () => null,
+    queue: { writeBuffer: (buf, o, d, dOff = 0, n = d?.length) => { calls.writes.push(buf.label); if (d instanceof Float32Array) calls.data[buf.label] = d.slice(dOff, dOff + n); } }, pushErrorScope() {}, popErrorScope: async () => null,
   };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }; globalThis.GPUBufferUsage ??= { COPY_DST: 8, UNIFORM: 64, STORAGE: 128, VERTEX: 32 };
   globalThis.GPUBufferUsage.VERTEX ??= 32;
@@ -101,6 +101,70 @@ test('one solid pipeline, one draw a frame: the LOD for her distance (near withi
   // hysteresis: she holds her LOD a few per cent past the band's edge
   assert.equal(lodFor(LOD_M.near * 1.03, 'near'), 'near'); assert.equal(lodFor(LOD_M.near * 0.97, 'mid'), 'mid'); assert.equal(lodFor(LOD_M.near * 0.9, 'mid'), 'near');
   assert.equal(DRAW_M.lite * 2, DRAW_M.full);
+});
+
+// the shader's screen door (render/paddleWheeler.js lodCut): true = this pixel, of noise g, is cut from the level with code c
+const cutAt = (g, c) => (c <= 0 ? false : c >= 2 ? g >= c - 2 : g < c);
+
+test('a step between levels cross-fades: both levels drawn for half a second, their screen doors covering each pixel once; a fade asked back reverses where it is; a cut, the first frame or her jump takes the level at once', () => {
+  const st = lodFadeState(), dt = 1 / 60, nearIn = LOD_M.near * (1 - LOD_M.hyst);
+  lodFade(st, nearIn + 20, { dt });
+  assert.deepEqual(st, { lod: 'mid', from: null, k: 1 }, 'the first frame: her level at once');
+  lodFade(st, nearIn - 1, { dt });
+  assert.deepEqual([st.lod, st.from, st.k], ['near', 'mid', 0], 'closing past the near edge: near arrives, mid leaves');
+  let frames = 0;
+  while (st.from) { lodFade(st, nearIn - 2, { dt }); frames++; }
+  assert.ok(Math.abs(frames * dt - LOD_FADE.fadeS) <= dt, `the fade lasts ${(frames * dt).toFixed(3)} s`);
+  assert.equal(lodCode(st, 'near'), 0, 'steady: drawn whole'); assert.equal(lodCode(st, 'mid'), -1, 'the old level gone');
+  // half way into a fade back out, she turns and closes again: the fade reverses where it is
+  lodFade(st, LOD_M.near * 1.1, { dt });
+  assert.deepEqual([st.lod, st.from], ['mid', 'near']);
+  for (let i = 0; i < 15; i++) lodFade(st, LOD_M.near * 1.1, { dt });
+  const k = st.k;
+  lodFade(st, nearIn - 5, { dt });
+  assert.deepEqual([st.lod, st.from], ['near', 'mid']); assert.ok(Math.abs(st.k - (1 - (k + dt / LOD_FADE.fadeS))) < 1e-9, `the share reversed (after this frame's step): ${k.toFixed(3)} → ${st.k.toFixed(3)}`);
+  // every pixel is drawn by exactly one level at every share
+  for (const kk of [0, 0.01, 0.25, 0.5, 0.75, 0.99]) {
+    const f = { lod: 'near', from: 'mid', k: kk };
+    for (let g = 0; g < 1; g += 1 / 256) assert.equal(Number(!cutAt(g, lodCode(f, 'near'))) + Number(!cutAt(g, lodCode(f, 'mid'))), 1, `k ${kk}, g ${g}`);
+  }
+  // a cut bands afresh
+  lodFade(st, LOD_M.mid * 1.2, { dt, cut: true });
+  assert.deepEqual(st, { lod: 'far', from: null, k: 1 });
+});
+
+test('the drawing: her step to the near level as she closes is two draws for half a second (the near level, then the mid on its own record, complementary codes), then the near one alone; a camera cut is one draw at once', async () => {
+  for (const variant of ['3deck', '2deck']) {
+    const G = fakeGpu();
+    const R = createPaddleRender({ ...G.base, variant });
+    await G.reg.buildAll();
+    const S = createPaddleWheeler({ x: 0, z: 0, headingDeg: 90, kn: 0 });
+    const near = variant === '3deck' ? LOD_M.near : 140, dt = 1 / 60;
+    let d = near * 1.02, fading = 0, last = null;
+    const frame = () => { R.update(S, { eye: [d, 2, 0], heightAt: () => 0, dt }); const p = passRec(), c = { calls: 0, triangles: 0 }; R.draw(p, c); return { p, c, inst: G.calls.data['paddle-instance'] }; };
+    frame();
+    assert.equal(R.stats.lod, 'mid', `${variant}: mid outside the near edge`);
+    for (let i = 0; i < 120; i++) {
+      d -= 0.5;   // 30 m/s of closing (her 8 kn and the player's 9 kn head on, and more)
+      const { p, c, inst } = frame();
+      if (R.stats.from) {
+        fading++;
+        assert.equal(p.draws.length, 2, `${variant}: both levels while she fades`);
+        assert.deepEqual(p.draws.map((a) => a[3]), [0, 1], 'record 0 the new level, record 1 the old');
+        assert.equal(p.draws[0][0], R.mesh.runs.near.count); assert.equal(p.draws[1][0], R.mesh.runs.mid.count);
+        assert.equal(c.triangles, (R.mesh.runs.near.count + R.mesh.runs.mid.count) / 3);
+        const cNew = inst[16], cOld = inst[5 * 4 + 16];
+        assert.ok(cNew >= 2 && cNew <= 3 && cOld >= 0 && cOld <= 1 && Math.abs(cNew - 2 - cOld) < 1e-6, `${variant}: complementary codes ${cNew} ${cOld}`);
+        assert.deepEqual([...inst.slice(0, 12)], [...inst.slice(20, 32)], 'one pose on both records');
+      } else if (last) assert.equal(p.draws.length, 1);
+      last = R.stats.lod;
+    }
+    assert.equal(R.stats.lod, 'near');
+    assert.ok(Math.abs(fading * dt - LOD_FADE.fadeS) <= dt * 1.01, `${variant}: faded over ${fading} frames`);
+    // a camera cut (the eye jumps): the level at once, one draw
+    d = near * 3; const { p } = frame();
+    assert.equal(R.stats.lod, 'mid'); assert.equal(R.stats.from, null); assert.equal(p.draws.length, 1);
+  }
 });
 
 // ---- the motion ----
