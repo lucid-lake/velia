@@ -1,7 +1,8 @@
 // The lake's boats' shared fill (the boats at anchor and the busy lake's cruising boats; living/plugins/anchored.js, busy.js).
 import { bumpAt } from '../busyLake.js';
 import { packTint, MAX_NEAR_RIVALS } from '../../render/boat.js';
-import { fleetLod, LOD_BANDS, lodState, lodDither, lodDraws } from '../../regatta/lod.js';
+import { fleetLod, LOD_BANDS, lodState } from '../../regatta/lod.js';
+import { lodDither, lodDraws } from '../../render/lodCut.js';
 
 // --- the lake's boats: the boats at anchor and the busy lake's cruising boats in one level of detail (regatta/lod.js: by their size on
 // the screen, each band change a crossfade), sharing the boat's rival slots for near (fillLake: run by the first of them that is on, once
