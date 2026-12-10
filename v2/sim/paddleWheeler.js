@@ -9,21 +9,22 @@
 //     first birth wherever she is the start's paddle-wheeler shifts her place once within the run she is on so the player meets her
 //     within a minute (paddleBirthTau: cheat on when, never on motion; at her pier, or with no pass in that run, she stays where her
 //     timetable has her); from there she moves as a real 300 t boat: eased speed, a slow turn on an eased helm, braking into the stop. She
-//     has right of way over the lake's traffic (it yields to her) but gives way to the player's sailboat (power gives way to sail:
-//     PADDLE_RUN.giveWay): when his course would bring him close she bends off her route early (or slows), passes well clear, rejoins
-//     her route and makes up the time on the open lake, never into shoal water or a pier; close ahead of her she slows and backs her
-//     wheel (the glass boat's yield, scaled to her size). The player meets a solid hull (seven heavy circles: v2/sim/channelMarks.js createMarkBodies).
+//     has right of way over the lake's traffic (it yields to her) but gives way to the player (power gives way to sail:
+//     PADDLE_RUN.giveWay; she reads only his track over the ground, so she keeps clear of whatever he sails or drives): when his course
+//     would bring him close she bends off her route early (or slows), passes well clear, rejoins her route and makes up the time on the
+//     open lake, never into shoal water or a pier; close ahead of her she slows and backs her wheel (the glass boat's yield, scaled to
+//     her size), during a give-way too. The player meets a solid hull (seven heavy circles: v2/sim/channelMarks.js createMarkBodies).
 //   review: ?paddle=x,z,heading[,kn] runs her straight along a heading at a set speed (the model's review row).
 // Pure: no GPU (the tests drive it).
 //   const S = createPaddleWheeler({ x, z, headingDeg, kn, depthAt })                       review: straight along a heading
 //   const S = createPaddleWheeler({ route, laps, life, hour, seed, tauS, birth, depthAt, piers, onBump })   routed (route: paddleRoute(row),
 //                                    laps: paddleLaps(row), life: lakeLife.js lifeOf(her cast row, { lapS: paddleLapS(row) }))
 //   S.post(dt, player, { hour })     the boat's tick: routed, her run or stop, the give-way and the yield to the player (his physics
-//                                    state: x, z, heading, u, v), the bump;
+//                                    state: x, z, heading, and sog + cog, his track over the ground, else u + v through the water), the bump;
 //                                    hour: the day clock now (unwrapped), which releases her from her pier at a departure
 //   S.boat                           { x, z, heading (rad, 0 north, + clockwise), v (m/s), wheel (rad), wheelRate (rad/s), stopped,
 //                                      mode ('run' | 'stop' | 'straight'), yielding (giving way or slowed for the player), lat (m: her
-//                                      bend off her route, + starboard), lagM (m of route behind her cruise, still to make up),
+//                                      bend off her route, + starboard), lagS (s behind her timetable from yielding, still to make up),
 //                                      yawRate (rad/s, routed), splashT, heel (rad, + starboard down), heelV,
 //                                      react (null | { t0, side (her bend, + starboard), roll, stopUntil, fleeUntil }: a hit's reaction), hornT,
 //                                      home (lying at her home pier between runs: no running lights, her deck lights dimmed), due (h) }
@@ -114,14 +115,17 @@ export const PADDLE_RUN = Object.freeze({
   // and backs her wheel when the player is close ahead of her and no give-way is under way (a give-way's plan sets her speed)
   yield: Object.freeze({ aheadM: 230, behindM: 30, sideM: 34, sideGrow: 0.22, stopM: 58, slowM: 210, creep: 0.25, creepDeg: 40 }),
   // the give-way (a power-driven vessel keeps out of the way of a sailing vessel): while the player is within rangeM on a course that
-  // would bring him within passM of her middle in aheadS, she takes early, substantial action. Every everyS she runs each bend off her
-  // route (lats, m, either side) at each share of her cruise (ks) ahead over aheadS in stepS steps (her speed law, the eased bend, her
-  // helm), him held on his present course, and steers the cheapest plan that passes passM clear (cost: perM per metre of bend, slow
-  // per share of speed given up, port for a bend to port, swap for changing sides); a smaller bend or more speed only once it passes
-  // holdM wider. She rejoins her route when his course is clear of it. The bend eases in and out (latAcc, at most latRate and never
-  // steeper than bendDeg off her route); the metres lost are made up afterwards at catchKn over her cruise on the open-water legs.
+  // would bring him within passM of her middle in aheadS, she takes early, substantial action. Every everyS she starts a search: each
+  // bend off her route (lats, m, either side) at each share of her cruise (ks), run ahead over aheadS in stepS steps (her speed law,
+  // the eased bend, her helm), him held on his present course; she steers the cheapest plan that passes passM clear (cost: perM per
+  // metre of bend, slow per share of speed given up, port for a bend to port, swap for changing sides); a smaller bend or more speed
+  // only once it passes holdM wider. The search runs at most planRate plan steps a second of her clock, spread over the ticks (one
+  // plan at a time; she keeps her last plan until it ends), so no frame pays for a whole search. She rejoins her route when his
+  // course is clear of it. The bend eases in and out (latAcc, at most latRate and never steeper than bendDeg off her route); the time
+  // she falls behind her timetable while she yields is made up afterwards at catchKn over her cruise on the open-water legs (the
+  // slow legs are no-wake water: time lost after her last open leg stays lost, a minute or two, and her pier stop absorbs it).
   giveWay: Object.freeze({
-    rangeM: 900, aheadS: 180, passM: 115, holdM: 25, everyS: 1, stepS: 1.5,
+    rangeM: 900, aheadS: 180, passM: 115, holdM: 25, everyS: 1, stepS: 1.5, planRate: 4000,
     lats: Object.freeze([0, 50, 90, 130, 180, 240, 300]), ks: Object.freeze([1, 0.6, 0.3, 0]),
     latRate: 2, bendDeg: 30, latAcc: 0.08, catchKn: 1,
     cost: Object.freeze({ perM: 0.006, slow: 3, port: 0.4, swap: 1 }),
@@ -235,13 +239,13 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     const pAt = pointAt(loop, ph.mode === 'stop' ? ph.s - 1 : ph.s), here = ph.mode === 'stop' ? { x: ph.row.at[0], z: ph.row.at[1] } : pAt;
     Object.assign(boat, { x: here.x, z: here.z, heading: Math.atan2(pAt.dx, -pAt.dz), v: ph.v, s: ph.s, mode: ph.mode, stop: ph.mode === 'stop' ? ph.row.stop : null,
       stopIdxAt: stIdx, stopIdx: (stIdx + 1) % loop.stops.length, stopLeft: ph.mode === 'stop' ? Math.max(1, ph.row.stopS - ph.tIn) : 0,
-      lat: 0, latV: 0, lagM: 0, yawRate: 0, home: false, due: null });
+      lat: 0, latV: 0, lagS: 0, yawRate: 0, home: false, due: null });
     if (st && st.state !== 'run') holdHome(st.due, st.lap);
     circles = K.hull.map((f, i) => ({ id: `paddle:${i}`, f, x: boat.x, z: boat.z, r: K.hullR, mass: K.circleKg }));
     bodies = createMarkBodies(circles, { onBump, rode: K.rode });
   }
-  // lying at her home pier until the day clock reaches `due` (h), then away on `lap`
-  function holdHome(due, lap) { boat.home = true; boat.due = due; boat.dueLap = lap; boat.stopLeft = Infinity; }
+  // lying at her home pier until the day clock reaches `due` (h), then away on `lap`; time still owed from yielding ends there
+  function holdHome(due, lap) { boat.home = true; boat.due = due; boat.dueLap = lap; boat.stopLeft = Infinity; boat.lagS = 0; }
   function leaveHome() {
     const L = loops[boat.dueLap] ?? loops.main;
     if (L !== loop) { loop = L; boat.s = 0; boat.stopIdxAt = 0; boat.stopIdx = 1 % loop.stops.length; }
@@ -262,10 +266,12 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
   const latCap = (v) => Math.min(K.giveWay.latRate, Math.max(0.2, v) * Math.tan(K.giveWay.bendDeg * DEG));
   // the lateral bend toward `want` (m, + starboard of her route): its rate eased up and down at latAcc, at most latRate
   function latStep(dt, want) {
-    const G = K.giveWay, e = want - boat.lat, vWant = Math.sign(e) * Math.min(latCap(boat.v), Math.sqrt(2 * G.latAcc * Math.abs(e)));
+    const G = K.giveWay, e = want - boat.lat;
+    // within 5 cm and slow enough to stop in one tick at latAcc: settle on it
+    if (Math.abs(e) < 0.05 && Math.abs(boat.latV) <= G.latAcc * dt) { boat.lat = want; boat.latV = 0; return; }
+    const vWant = Math.sign(e) * Math.min(latCap(boat.v), Math.sqrt(2 * G.latAcc * Math.abs(e)));
     boat.latV += Math.max(-G.latAcc * dt, Math.min(G.latAcc * dt, vWant - boat.latV));
     boat.lat += boat.latV * dt;
-    if (Math.abs(e) < 0.05 && Math.abs(boat.latV) < G.latAcc * dt) { boat.lat = want; boat.latV = 0; }
   }
   // the widest bend toward `L` (m, + starboard) that keeps her line at s in clear water all the way out from her route (10 m steps;
   // each side's clear width at each 10 m of route is kept until the next plan)
@@ -280,10 +286,16 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     }
     return sg * Math.min(Math.abs(L), w);
   }
-  // the player's ground velocity (his physics state: surge u along his heading, sway v to starboard)
-  const velOf = (S) => { const h = S.heading ?? 0, u = S.u ?? 0, w = S.v ?? 0; return [u * Math.sin(h) + w * Math.cos(h), -u * Math.cos(h) + w * Math.sin(h)]; };
+  // the player's velocity over the ground: his sog along his cog (current and leeway in), else surge u along his heading and sway v
+  // to starboard (a state without a ground track)
+  const velOf = (S) => {
+    if (Number.isFinite(S.sog) && Number.isFinite(S.cog)) return [S.sog * Math.sin(S.cog), -S.sog * Math.cos(S.cog)];
+    const h = S.heading ?? 0, u = S.u ?? 0, w = S.v ?? 0;
+    return [u * Math.sin(h) + w * Math.cos(h), -u * Math.cos(h) + w * Math.sin(h)];
+  };
   // one plan (bend L, share k of her cruise) run ahead from now against the player on his present course: the nearest pass (m, her
-  // middle to his; cut short once it is under floor); the bend narrows where the water does (room)
+  // middle to his; cut short once it is under floor); the bend narrows where the water does (room). planSteps counts the steps run.
+  let planSteps = 0;
   function planMin(L, k, px, pz, vx, vz, floor = 0) {
     const G = K.giveWay, dt = G.stepS, segs = loop.seg, n = segs.length, len = loop.length;
     // the segment under s, walked forward from the last (s only grows within a plan)
@@ -292,6 +304,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     let s = boat.s, lat = boat.lat, latV = boat.latV, v = boat.v, x = boat.x, z = boat.z, h = boat.heading, yr = boat.yawRate, dmin = Math.hypot(px - x, pz - z);
     let ci = seek(0, s), cl = seek(ci, s + K.look);
     for (let t = dt; t <= G.aheadS; t += dt) {
+      planSteps++;
       ci = seek(ci, s); cl = seek(cl, s + K.look);
       const g = segs[ci], q = segs[cl];
       const vT = k * (g.fast ? K.fastKn : K.speedKn) * KN, dv = (vT < v ? -K.decel * (k === 0 ? K.hardDecel : 1) : K.accel) * dt;
@@ -313,39 +326,59 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     }
     return dmin;
   }
-  // the give-way (K.giveWay): { on, L (the bend she steers to, m), k (the share of her cruise) }, planned every everyS
-  let gw = { on: false, L: 0, k: 1 }, gwT = 0;
-  function giveWay(dt, S) {
-    const G = K.giveWay;
-    gwT -= dt;
-    if (gwT > 0) return gw;
-    gwT = G.everyS;
-    roomOf.clear();
-    const was = gw;
-    if (!S || boat.home) { gw = { on: false, L: 0, k: 1 }; return gw; }
+  // the give-way (K.giveWay): { on, L (the bend she steers to, m), k (the share of her cruise) }. A search starts every everyS and
+  // runs its plans over the ticks within planRate (credit: the plan steps this tick may still run); she keeps gw until it ends.
+  const GW_OFF = Object.freeze({ on: false, L: 0, k: 1 });
+  let gw = GW_OFF, gwT = 0, search = null, credit = 0;
+  // a new search (search set), or none needed (gw off)
+  function startSearch(S) {
+    const G = K.giveWay, was = gw;
+    gw = GW_OFF;
+    if (!S || boat.home) return;
     const dx = S.x - boat.x, dz = S.z - boat.z, d = Math.hypot(dx, dz), [vx, vz] = velOf(S);
     // a threat: his course against hers along her route at her cruise (her own bend left out, so the plan stays steady while she bends)
     const p = pointAt(loop, boat.s), vc0 = Math.max(boat.v, cruiseAt(loop, boat.s, K)), wx = vx - p.dx * vc0, wz = vz - p.dz * vc0, ww = wx * wx + wz * wz;
     const tc = ww < 1e-6 ? 0 : -(dx * wx + dz * wz) / ww, dc = Math.hypot(dx + wx * Math.max(0, tc), dz + wz * Math.max(0, tc));
     const threat = d < G.rangeM && tc > 0 && tc < G.aheadS && dc < G.passM;
-    if (!threat && Math.abs(boat.lat) < 0.5 && was.k >= 1) { gw = { on: false, L: 0, k: 1 }; return gw; }
-    if (d > G.rangeM) { gw = { on: false, L: 0, k: 1 }; return gw; }
+    if (!threat && Math.abs(boat.lat) < 0.5 && was.k >= 1) return;
+    if (d > G.rangeM) return;
     // the plans cheapest first: the first that passes clear is hers; none: the one that passes widest
     const C = G.cost, side = Math.sign(was.L), plans = [];
     for (const k of G.ks) for (const a of G.lats) for (const sg of a ? [1, -1] : [1]) {
       plans.push({ L: a * sg, k, cost: a * C.perM + (1 - k) * C.slow + (sg < 0 && a ? C.port : 0) + (side && a && sg !== side ? C.swap : 0) });
     }
     plans.sort((p, q) => p.cost - q.cost);
-    let pick = null, safest = null;
-    for (const o of plans) {
-      const need = G.passM + (Math.abs(o.L) < Math.abs(was.L) || o.k > was.k ? G.holdM : 0);
-      o.m = planMin(o.L, o.k, S.x, S.z, vx, vz, safest ? Math.min(need, safest.m + 1) : 0);
-      if (o.m >= need) { pick = o; break; }
-      if (!safest || o.m > safest.m + 1) safest = o;
+    roomOf.clear();
+    search = { plans, i: 0, was, threat, pick: null, safest: null };
+    gw = was;
+  }
+  function giveWay(dt, S) {
+    const G = K.giveWay;
+    gwT -= dt;
+    if (search && (!S || boat.home)) search = null;
+    if (!search) {
+      if (gwT > 0) return gw;
+      gwT = G.everyS;
+      credit = 0;
+      startSearch(S);
+      if (!search) return gw;
     }
-    pick ??= safest;
-    gw = { on: threat || pick.L !== 0 || pick.k < 1, L: pick.L, k: pick.k };
-    if (gw.on && !was.on) stats.giveWays++;
+    // this tick's share of the search: whole plans while credit lasts, the player as he is now
+    credit = Math.min(credit, 0) + G.planRate * dt;
+    const Q = search, [vx, vz] = velOf(S);
+    while (credit > 0 && Q.i < Q.plans.length && !Q.pick) {
+      const o = Q.plans[Q.i++], need = G.passM + (Math.abs(o.L) < Math.abs(Q.was.L) || o.k > Q.was.k ? G.holdM : 0);
+      planSteps = 0;
+      o.m = planMin(o.L, o.k, S.x, S.z, vx, vz, Q.safest ? Math.min(need, Q.safest.m + 1) : 0);
+      credit -= planSteps;
+      if (o.m >= need) Q.pick = o;
+      else if (!Q.safest || o.m > Q.safest.m + 1) Q.safest = o;
+    }
+    if (!Q.pick && Q.i < Q.plans.length) return gw;
+    const pick = Q.pick ?? Q.safest;
+    search = null;
+    gw = { on: Q.threat || pick.L !== 0 || pick.k < 1, L: pick.L, k: pick.k };
+    if (gw.on && !Q.was.on) stats.giveWays++;
     return gw;
   }
   // the routed run (the glass boat's steer: v2/sim/tourBoat.js, without her kayaks)
@@ -368,14 +401,14 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     if (boat.yielding && !wasY) stats.yields++;
     let slow = y.slow;
     if (y.slow < 1 && y.off > Y.creepDeg && (y.d ?? 999) > Y.stopM) slow = Math.max(slow, Y.creep);
-    if (g.on) slow = g.k;
+    if (g.on) slow = Math.min(g.k, slow);
     // a hit's reaction: the wheel stopped (she coasts on her own decel), then she runs off faster, bent away from the blow
     const R = boat.react, stopped = R && t < R.stopUntil, fleeing = R && !stopped && t < R.fleeUntil;
     const brake = Math.max(dStop > K.arriveM ? 0.3 : 0, Math.sqrt(2 * K.decel * Math.max(0, toStop - K.arriveM * 0.5)));
     const errStop = dStop < 60 ? Math.abs(wrapPi(Math.atan2(nx.at[0] - boat.x, -(nx.at[1] - boat.z)) - boat.heading)) : 0;
     const base = cruiseAt(loop, boat.s, K), G = K.giveWay;
-    // time lost to a give-way is made up on the open-water legs once she is clear (her timetable holds)
-    const catchUp = !g.on && boat.lagM > 0 && base >= K.fastKn * KN - 1e-6 ? G.catchKn * KN : 0;
+    // time lost while yielding is made up on the open-water legs once she is clear (her timetable holds)
+    const catchUp = !boat.yielding && boat.lagS > 0 && base >= K.fastKn * KN - 1e-6 ? G.catchKn * KN : 0;
     const cruise = fleeing ? Math.max(base, PADDLE_HIT.fleeKn * KN) : base + catchUp;
     const want = stopped ? 0 : Math.min(cruise * slow, brake * Math.max(0.2, Math.cos(Math.min(errStop, Math.PI / 2))));
     boat.v += Math.max(-K.decel * dt * (slow < 0.5 ? K.hardDecel : 1), Math.min(K.accel * dt, want - boat.v));
@@ -395,9 +428,11 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     boat.x += Math.sin(boat.heading) * boat.v * dt; boat.z -= Math.cos(boat.heading) * boat.v * dt;
     const s0 = boat.s;
     boat.s = project(boat.x, boat.z, boat.s);
-    // the metres of her route she fell behind her cruise while giving way, and those she made up after
+    // the seconds she is behind her timetable (her route's metres not run at her leg's cruise), counted while she yields, rejoins her
+    // route, brings her speed back or makes the time up; never while she brakes into a stop (an undisturbed run brakes there too)
     const ds = ((boat.s - s0) % loop.length + loop.length) % loop.length;
-    if (g.on) boat.lagM += Math.max(0, base * dt - ds); else if (catchUp) boat.lagM = Math.max(0, boat.lagM - Math.max(0, ds - base * dt));
+    const owing = boat.yielding || (boat.lagS > 0 && (Math.abs(boat.lat) > 0.5 || boat.v < base * 0.99 || catchUp > 0));
+    if (owing && brake >= base) boat.lagS = Math.max(0, boat.lagS + dt - ds / base);
     boat.away = (boat.away ?? Infinity) + boat.v * dt;   // m run since she left her last stop (a one-stop route's next stop is the one she just left)
     if (dStop < K.arriveM * 2 && boat.v < 0.4 && boat.away > K.leaveM) {
       boat.mode = 'stop'; boat.stop = nx.id; boat.stopLeft = K.stopS[nx.id] ?? 90; boat.stopIdxAt = boat.stopIdx; boat.stopIdx = (boat.stopIdx + 1) % loop.stops.length; stats.stops++;

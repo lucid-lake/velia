@@ -161,18 +161,20 @@ const layAt = (S, loop, s) => {
   return S.boat.v;
 };
 test('power gives way to sail: the player crossing her bow off Ski Run (out and back) and in Emerald Bay; she acts early (300 m off, '
-  + 'or at once when he starts nearer), passes 60 m clear hull to hull, turns on an eased helm (no snap), and rejoins her route', () => {
+  + 'or at once when he starts nearer), passes 60 m clear hull to hull, turns on an eased helm and bends on an eased drift (no snap), '
+  + 'and rejoins her route', () => {
   const loop = routeLoop(ROUTE), dt = 0.1;
   for (const sAt of [6000, 30500, 17500, 20500]) for (const u of [2, 5]) for (const ang of [-90, 90, -60]) {
     const S = paddle({ hour: 12, seed: 1 }), v0 = layAt(S, loop, sAt);
     // he sails straight for the point she would reach in 100 s, crossing her line there
     const pm = pointAt(loop, sAt + v0 * 100), ph = Math.atan2(pm.dx, -pm.dz) + ang * DEG;
-    const P = { x: pm.x - Math.sin(ph) * u * 100, z: pm.z + Math.cos(ph) * u * 100, heading: ph, u, v: 0, yawRate: 0 };
+    const P = { x: pm.x - Math.sin(ph) * u * 100, z: pm.z + Math.cos(ph) * u * 100, heading: ph, u, v: 0, sog: u, cog: ph, yawRate: 0 };
     const d0 = Math.hypot(S.boat.x - P.x, S.boat.z - P.z);
-    let gap = Infinity, firstM = null, rate = 0, rateMax = 0, yawAcc = 0, h0 = S.boat.heading;
+    let gap = Infinity, firstM = null, rate = 0, rateMax = 0, yawAcc = 0, h0 = S.boat.heading, latV = 0, latAcc = 0;
     for (let t = 0; t < 400; t += dt) {
       S.post(dt, P);
-      P.x += Math.sin(ph) * u * dt; P.z -= Math.cos(ph) * u * dt; P.u = u; P.v = 0;
+      latAcc = Math.max(latAcc, Math.abs(S.boat.latV - latV) / dt); latV = S.boat.latV;
+      P.x += Math.sin(ph) * u * dt; P.z -= Math.cos(ph) * u * dt;
       gap = Math.min(gap, hullGap(S.boat, PADDLE.length - 4, PADDLE.beam, P));
       if (S.boat.yielding && firstM == null) firstM = Math.hypot(S.boat.x - P.x, S.boat.z - P.z);
       const r = Math.atan2(Math.sin(S.boat.heading - h0), Math.cos(S.boat.heading - h0)) / dt; h0 = S.boat.heading;
@@ -184,38 +186,74 @@ test('power gives way to sail: the player crossing her bow off Ski Run (out and 
     assert.ok(gap >= 60, `${at}: her hull came within ${gap.toFixed(1)} m of his`);
     assert.ok(rateMax <= PK.yawRate * DEG + 1e-6, `${at}: turn ${(rateMax / DEG).toFixed(2)}°/s`);
     assert.ok(yawAcc <= PK.yawRate * DEG / PK.helm.helmS * 2 + 1e-6, `${at}: her turn rate eased (${(yawAcc / DEG).toFixed(2)}°/s²)`);
+    assert.ok(latAcc <= PK.giveWay.latAcc + 1e-9, `${at}: her bend's drift eased (${latAcc.toFixed(3)} m/s²)`);
     assert.ok(Math.abs(S.boat.lat) < 0.5 && !S.boat.yielding, `${at}: back on her route (bend ${S.boat.lat.toFixed(1)} m)`);
   }
 });
 
-test('her timetable holds through a give-way: home from her Emerald Bay run before its timetable end and within 30 s of an undisturbed run, the time lost made up on the open lake', () => {
-  const run = LIFE.runs.find((r) => r.lap === 'main'), dt = 0.25;
-  const lap = (cross) => {
-    const S = paddle({ hour: run.dep - 0.01, seed: 1 });
-    let P = null, left = false, lagMax = 0;
-    for (let t = 0; t < 4 * 3600; t += dt) {
-      const hour = run.dep - 0.01 + t / 3600;
-      // a quarter of an hour out, he crosses her bow 100 s ahead of her at 3 m/s; ten minutes later he is gone
-      if (cross && !P && t >= 900 && t < 900 + dt) {
-        const h = S.boat.heading, mx = S.boat.x + Math.sin(h) * S.boat.v * 100, mz = S.boat.z - Math.cos(h) * S.boat.v * 100, ph = h + cross * DEG;
-        P = { x: mx - Math.sin(ph) * 300, z: mz + Math.cos(ph) * 300, heading: ph, u: 3, v: 0, yawRate: 0 };
-      }
-      if (P) { P.x += Math.sin(P.heading) * 3 * dt; P.z -= Math.cos(P.heading) * 3 * dt; if (t > 1500) P = null; }
-      S.post(dt, P, { hour });
-      lagMax = Math.max(lagMax, S.boat.lagM);
-      if (!S.boat.home) left = true;
-      if (left && S.boat.home) return { home: hour, lagMax, lag: S.boat.lagM, giveWays: S.stats.giveWays };
+test('in narrow water (the bay\'s mouth both ways, its west-end turn) no plan may pass 115 m clear, yet she never touches him; '
+  + 'and when he turns into her during a give-way she still slows for him (stopped by the time he is closest, unless he never comes within 100 m)', () => {
+  const loop = routeLoop(ROUTE), dt = 0.1;
+  const run = (sAt, u, ang, chase = null) => {
+    const S = paddle({ hour: 12, seed: 1 }), v0 = layAt(S, loop, sAt);
+    const pm = pointAt(loop, sAt + v0 * 100);
+    let ph = Math.atan2(pm.dx, -pm.dz) + ang * DEG;
+    const P = { x: pm.x - Math.sin(ph) * u * 100, z: pm.z + Math.cos(ph) * u * 100, heading: ph, u, v: 0, sog: u, cog: ph, yawRate: 0 };
+    let gap = Infinity, dmin = Infinity, vAt = null;
+    for (let t = 0; t < 300; t += dt) {
+      // chase: from this second on he steers straight at her bow
+      if (chase != null && t >= chase) ph = Math.atan2(S.boat.x + Math.sin(S.boat.heading) * 25 - P.x, -(S.boat.z - Math.cos(S.boat.heading) * 25 - P.z));
+      Object.assign(P, { heading: ph, cog: ph });
+      S.post(dt, P);
+      P.x += Math.sin(ph) * u * dt; P.z -= Math.cos(ph) * u * dt;
+      gap = Math.min(gap, hullGap(S.boat, PADDLE.length - 4, PADDLE.beam, P));
+      const d = Math.hypot(S.boat.x - P.x, S.boat.z - P.z);
+      if (d < dmin) { dmin = d; vAt = S.boat.v; }
     }
-    return null;
+    return { gap, dmin, vAt };
   };
-  const plain = lap(null);
-  assert.ok(plain && plain.giveWays === 0 && plain.home <= run.end, `undisturbed: home ${((plain?.home - run.end) * 3600).toFixed(0)} s from the timetable's end`);
-  for (const cross of [-90, 90]) {
-    const r = lap(cross);
-    assert.ok(r && r.giveWays >= 1 && r.lagMax > 100, `crossing at ${cross}°: she gave way and fell ${r?.lagMax.toFixed(0)} m behind`);
-    assert.ok(r.home <= run.end, `crossing at ${cross}°: home ${((r.home - run.end) * 3600).toFixed(0)} s from the timetable's end`);
-    const off = (r.home - plain.home) * 3600;
-    assert.ok(Math.abs(off) <= 30 && r.lag === 0, `crossing at ${cross}°: ${off.toFixed(0)} s off the undisturbed run, ${r.lag.toFixed(0)} m still owed`);
+  for (const sAt of [16600, 18950, 21650]) for (const u of [2, 4]) for (const ang of [-90, 60, 180]) {
+    const { gap } = run(sAt, u, ang);
+    assert.ok(gap > 3, `s ${sAt}, ${u} m/s at ${ang}°: her hull came within ${gap.toFixed(1)} m of his`);
+  }
+  for (const sAt of [6000, 17500, 20500, 30500]) {
+    const { dmin, vAt } = run(sAt, 4, 90, 40);
+    assert.ok(dmin >= 100 || vAt < 0.2, `s ${sAt}: he turned into her 40 s into her give-way; ${dmin.toFixed(1)} m centre to centre at ${vAt.toFixed(2)} m/s`);
+  }
+});
+
+// one lap from her departure; he crosses her bow 100 s ahead of her at 3 m/s once she reaches s on her lap (none: undisturbed)
+const lapRun = (run, sAt = null, ang = 90) => {
+  const S = paddle({ hour: run.dep - 0.01, seed: 1 }), dt = 0.25;
+  let P = null, tP = 0, left = false, lagMax = 0;
+  for (let t = 0; t < 4 * 3600; t += dt) {
+    const hour = run.dep - 0.01 + t / 3600;
+    if (sAt != null && !P && !tP && left && S.boat.mode === 'run' && S.boat.s >= sAt && S.boat.s < sAt + 50) {
+      const h = S.boat.heading, mx = S.boat.x + Math.sin(h) * S.boat.v * 100, mz = S.boat.z - Math.cos(h) * S.boat.v * 100, ph = h + ang * DEG;
+      P = { x: mx - Math.sin(ph) * 300, z: mz + Math.cos(ph) * 300, heading: ph, u: 3, v: 0, sog: 3, cog: ph, yawRate: 0 }; tP = t;
+    }
+    if (P) { P.x += Math.sin(P.heading) * 3 * dt; P.z -= Math.cos(P.heading) * 3 * dt; if (t > tP + 600) P = null; }
+    S.post(dt, P, { hour });
+    lagMax = Math.max(lagMax, S.boat.lagS);
+    if (!S.boat.home) left = true;
+    if (left && S.boat.home) return { home: hour, lagMax, giveWays: S.stats.giveWays };
+  }
+  return null;
+};
+test('her timetable holds through a give-way: time lost on the open lake or in Emerald Bay is made up on the open lake (home within '
+  + '30 s of an undisturbed run); after her last open leg (no-wake water) it stays lost, home within 2 minutes of it and boarding '
+  + 'on time for her next run; the main lap and the dinner lap', () => {
+  const runs = LIFE.runs, main = runs.find((r) => r.lap === 'main'), next = runs[runs.indexOf(main) + 1], dinner = runs.find((r) => r.lap === 'dinner');
+  // s on each lap: the open lake out, Emerald Bay, the last slow leg into her pier (main); the open lake, the last slow leg (dinner)
+  const cases = [[main, 4000, -90, 30], [main, 16300, 90, 30], [main, 36950, -90, 120], [dinner, 9500, 90, 30], [dinner, 11950, -90, 120]];
+  const plain = new Map([main, dinner].map((r) => [r, lapRun(r)]));
+  for (const [r, p] of plain) assert.ok(p && p.giveWays === 0, `${r.lap}: undisturbed, no give-way`);
+  for (const [r, sAt, ang, within] of cases) {
+    const x = lapRun(r, sAt, ang), at = `${r.lap} lap, crossed at s ${sAt}`;
+    assert.ok(x && x.giveWays >= 1 && x.lagMax > 3, `${at}: she gave way and fell ${x?.lagMax.toFixed(0)} s behind`);
+    const off = (x.home - plain.get(r).home) * 3600;
+    assert.ok(Math.abs(off) <= within, `${at}: home ${off.toFixed(0)} s off the undisturbed run (${within} s allowed)`);
+    if (r === main) assert.ok(x.home < next.dep - next.board, `${at}: home before her next run boards`);
   }
 });
 
