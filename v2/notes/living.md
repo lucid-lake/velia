@@ -543,12 +543,14 @@ the spray and the sound (they were lost before).
   anchor in its own knock, the Halcyon in her own knockdown). A boat not struck only keeps the eye out of her hull and mast, however far
   the wind heels her; it is never dodged. A struck boat heeled past 25°, or going over past 20° fast enough to carry a fall ahead (her
   heel rate over 0.8 s, kept while she lies over), is down: the eye stays out of its hull and sail and off the lines to her head and her
-  middle, judged both now and 2.5 s ahead. The eye moves only back (along the line from her neck) and up, never across her nor toward
-  the wreck: at most 2.5 m/s (1.5 back out), its rate turned at most 1.5 m/s², never further than 20 m from her neck nor higher than 8 m
-  with the knockdown's pull-back and the strike's framing counted. The look tips by the angle the move changes her head's place from the
-  eye, so her head keeps its place in frame. A rig that falls onto the eye within a second of the knock is left to the knockdown's own
-  pull-back (every knockdown has it). Not kept clear: a wreck in the bottom or at the sides of the frame as she swims over or past it (no
-  move back or up clears that while her head keeps its place).
+  middle, judged both now and 2.5 s ahead. The eye moves back (along the line from her neck) and up: at most 2.5 m/s (1.5 back out),
+  its rate turned at most 1.5 m/s², never further than 20 m from her neck nor higher than 8 m with the knockdown's pull-back and the
+  strike's framing counted. The look tips by the angle the move changes her head's place from the eye, so her head keeps its place in
+  frame. While she swims (1.5 m/s or more) past or over a down boat, the eye also steps out to her side away from the middle of the
+  wreck's hull and rig (behind her, if it stood on the wreck's side; never nearer her than the chase eye stands behind her), 2.8 m out
+  or up to 8 m further, the least that keeps the wreck 4 m off the lens now and over the next 5 s, at the same rates: so the wreck never
+  fills the side or the bottom of the frame at arm's length. A rig that falls onto the eye within a second of the knock is left to the
+  knockdown's own pull-back (every knockdown has it).
   Tests: `v2/tests/tessie-cam-clear.test.mjs`.
 
 ## Tessie's look, round 3: one animal swimming (render/tessie.js, render/creature-map.js, living/tessie-fx.js, sim/tessie.js)
