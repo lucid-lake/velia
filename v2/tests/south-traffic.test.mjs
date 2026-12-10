@@ -160,7 +160,8 @@ const layAt = (S, loop, s) => {
   Object.assign(S.boat, { x: p.x, z: p.z, heading: Math.atan2(p.dx, -p.dz), v: (g.fast ? PK.fastKn : PK.speedKn) * KN, s, mode: 'run' });
   return S.boat.v;
 };
-test('power gives way to sail: the player crossing her bow off Ski Run (out and back) and in Emerald Bay; she acts early (300 m off, or at once when he starts nearer), passes 60 m clear hull to hull, turns on an eased helm (no snap), and rejoins her route', () => {
+test('power gives way to sail: the player crossing her bow off Ski Run (out and back) and in Emerald Bay; she acts early (300 m off, '
+  + 'or at once when he starts nearer), passes 60 m clear hull to hull, turns on an eased helm (no snap), and rejoins her route', () => {
   const loop = routeLoop(ROUTE), dt = 0.1;
   for (const sAt of [6000, 30500, 17500, 20500]) for (const u of [2, 5]) for (const ang of [-90, 90, -60]) {
     const S = paddle({ hour: 12, seed: 1 }), v0 = layAt(S, loop, sAt);
@@ -213,7 +214,8 @@ test('her timetable holds through a give-way: home from her Emerald Bay run befo
     const r = lap(cross);
     assert.ok(r && r.giveWays >= 1 && r.lagMax > 100, `crossing at ${cross}°: she gave way and fell ${r?.lagMax.toFixed(0)} m behind`);
     assert.ok(r.home <= run.end, `crossing at ${cross}°: home ${((r.home - run.end) * 3600).toFixed(0)} s from the timetable's end`);
-    assert.ok(Math.abs(r.home - plain.home) * 3600 <= 30 && r.lag === 0, `crossing at ${cross}°: ${((r.home - plain.home) * 3600).toFixed(0)} s off the undisturbed run, ${r.lag.toFixed(0)} m still owed`);
+    const off = (r.home - plain.home) * 3600;
+    assert.ok(Math.abs(off) <= 30 && r.lag === 0, `crossing at ${cross}°: ${off.toFixed(0)} s off the undisturbed run, ${r.lag.toFixed(0)} m still owed`);
   }
 });
 
