@@ -509,14 +509,13 @@ async function boot() {
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
   if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
-  // --- towns plug-in (10a, trimmed by the owner 2026-11-13 to what Sail sees from the bay): v1's piers, boathouses, light
-  // tower, harbour and breakwaters (one pipeline, instanced), and the ground's marks (the ski runs, Hwy 89's asphalt and
-  // cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture: before it). Buildings
-  // wait for Sail to reach the open lake ---
+  // --- towns plug-in: the piers and breakwaters round the lake (one pipeline, instanced), and the ground's marks (the ski
+  // runs, Hwy 89's asphalt and cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture:
+  // before it) ---
   const towns = inGroup('towns', () => createTowns({ device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, terrain, forest, mirror: shoreMirror, errors,
     phone: feature('townsTier').tier === 'lite',   // src/core/features.js: a phone, a tablet or L2–L3 (?terrain=phone)
     far: feature('farTowns').on }));   //: a phone loads the bay's set (no ski runs, no far towns' decks)
-  tshadow.addCaster(towns.shadowCaster);   // #41: the decks, boathouses, tower and harbour cast into the terrain's sun shadow
+  tshadow.addCaster(towns.shadowCaster);   // #41: the decks and breakwaters cast into the terrain's sun shadow
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
@@ -726,7 +725,7 @@ async function boot() {
     const uw = UNDER_STATE.on;                               // phase 2a: the eye under the water (each draw with a twin picks it itself: render/underState.js)
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
-    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers, the boathouses, the harbour, the breakwaters (opaque, before the water)
+    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers and the breakwaters (opaque, before the water)
     if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
     if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // G1, G2: the ruin, the stone house; the flags' poles and cloth (not in a race)

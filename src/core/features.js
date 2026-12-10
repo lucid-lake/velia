@@ -302,7 +302,7 @@ export const POLICIES = Object.freeze({
     why: 'the birds (gulls, geese, eagles, the osprey: their chunk, sim, draws, 4 pipelines and calls) on a tablet or a desktop; never on a phone by default (?birds=gulls: 3 gulls at the boat, tier gulls)',
     tier: (p, c) => (phoneOnly(p, c) ? (c.flags.birds === 'gulls' ? 'gulls' : 'off') : 'on') },
   farTowns: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
-    why: 'the ski runs and the far towns\' decks on a tablet or a desktop; a phone loads the bay\'s set (its piers, boathouses, tower, harbour and Hwy 89\'s cut)',
+    why: 'the ski runs and the far towns\' decks on a tablet or a desktop; a phone loads the bay\'s set (its piers and Hwy 89\'s cut)',
     tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   // --- the buildings (owner, 2026-11-24: off on phones; v2/render/buildings.js): OpenStreetMap's footprints as boxes, the Stateline
   // towers, the gondola and the marina's boats in one instanced draw within 4 km (the landmarks 16 km); a phone keeps the photo and

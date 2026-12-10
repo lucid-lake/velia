@@ -29,7 +29,7 @@ import { SKY_CURVE_WGSL } from './grade.js';   // fix(v2) frame look: the mirror
 import { MIRROR_DECK } from '../sim/clouds.js';   // fix(v2) frame look: the deck in the mirror without the camera's gain
 import { NIGHT_READ } from './night-read.js';   // M5e: the Milky Way in the mirror
 import { NIGHT } from '../sim/night.js';   // feat/v2-night-clouds: the night deck's sheen in the mirror (NIGHT.deckMirror)
-import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mirror (the piers, the boathouses, the harbour)
+import { MIRROR_READ_WGSL, MIRROR } from './towns.js';   // #41c: the shore's mirror (the piers and breakwaters)
 import { TREE } from '../terrain/quadtree.js';
 import { N, LENGTHS, CPU_CASCADES, SEA, SEA_DEFAULT, seaTables, seaWeights, composeSea, bayShares, seaStats, hsLaw, V1_SEA, FADES, seaKey, seaState } from '../sim/spectrum.js';
 import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM_BAKE_WGSL, FOAM_TEX, FOAM_PROC_WGSL, CAP_BREAK, whitecapJ0Field, capShare, J0_HIST, j0Glide } from './water-surface.js';   // #56 M1: v1's drawing recipe, Ultra's foam, crest light and glint (MIT)
@@ -739,7 +739,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // (a slope's tilt doubles in the mirror: 2√σ²); a rough sea scatters the land: past a slope variance of 0.004 its
   // share fades to 60 %, the sky between the facets
   // #41c: the shore's ray off the footprint's normal with its slope damped (MIRROR.damp, as v1's reflections damp the
-  // waves' bend): a pier or a boathouse mirrors as one soft, steady shape that sways with the swell, never broken into
+  // waves' bend): a pier mirrors as one soft, steady shape that sways with the swell, never broken into
   // flecks that re-roll every frame
   let Rs0 = reflect(-V, normalize(vec3f(-slC.x * ${MIRROR.damp.toFixed(3)}, 1.0, -slC.y * ${MIRROR.damp.toFixed(3)})));
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));

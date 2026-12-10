@@ -77,7 +77,6 @@ export async function inputs() {
   const { makeGeo } = await import('../src/sim/geo.js');
   const { CURRENT_WATERS } = await import('../src/sim/waters/current.js');
   const { loadTerrain, makeSampler } = await import('../src/sim/terrain-data.js');
-  const { SHORE_REGION } = await import('../src/shoreline-layout.js');
   const data = await loadTownsData(), g = makeGeo(CURRENT_WATERS), S = makeSampler(await loadTerrain('full'));
   const [E0, N0] = data.origin;
   const toW = (e, n) => { const q = fromUTM(e + E0, n + N0); return g.lonLatToWorld(q.lon, q.lat); };
@@ -85,7 +84,7 @@ export async function inputs() {
   // Tahoe City's boats sit on the water the page draws there: the region level's 4 m bed (v1's coarse grid reads the shelf as dry)
   const { regionDepths } = await import('./birthplace-check.mjs');
   const tcDepth = (await regionDepths(CURRENT_WATERS))['tahoe-city'] ?? null;
-  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, shoreRegion: SHORE_REGION, types, tcDepth };
+  return { data, toW, heightAt: S.height, waters: CURRENT_WATERS, types, tcDepth };
 }
 
 // a south-shore house's walls and ridge (m): OSM's rolled defaults redone (RULES.house); a tagged height is kept. The roof's pitch
@@ -134,14 +133,13 @@ export function lakeward(heightAt, x, z) {
 const FESTIVAL = [14469, -27041];   // the Sand Harbor festival building's OSM centre (world m)
 
 // --- the buildings: OSM's boxes in the world frame (v1's towns-layout: the yaw from a 10 m step along the long axis) ---
-export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, types = [] }) {
+export function buildingRecords({ data, toW, heightAt, waters, types = [] }) {
   // (a region with its own detail level counts as one with a birthplace: Rubicon's west shore keeps its buildings after its start moved)
   const regions = (waters.regions ?? []).filter((r) => (r.birthplaces?.length || r.level) && !inBox(SETS.south.box, r.centre[0], r.centre[1]) && !inBox(SETS.north.box, r.centre[0], r.centre[1]));
   const nearRegion = (x, z) => regions.some((r) => Math.hypot(x - r.centre[0], z - r.centre[1]) < r.radiusM + RULES.regionMarginM);
-  const SR = shoreRegion, inShore = (x, z) => x > SR.x0 && x < SR.x1 && z > SR.z0 && z < SR.z1;
   const TC = RULES.tahoeCity, inTown = (x, z) => x > TC.townBox[0] && x < TC.townBox[1] && z > TC.townBox[2] && z < TC.townBox[3];
   const styled = (x, z) => inBox(SETS.south.box, x, z) || inTown(x, z);   // the south shore's and Tahoe City's surveyed houses
-  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [], towers: [] }, stats = { osm: D.length / F, inLake: 0, bayBoathouse: 0, dropped: 0 };
+  const D = data.buildings, F = data.buildingFields.length, out = { lake: [], south: [], north: [], towers: [] }, stats = { osm: D.length / F, inLake: 0, dropped: 0 };
   for (let k = 0; k < D.length / F; k++) {
     const o = k * F, len = D[o + 2] / 2, wid = D[o + 3] / 2, ang = D[o + 4] / 10 * DEG;
     const [x, z] = toW(D[o], D[o + 1]), [x2, z2] = toW(D[o] + Math.cos(ang) * 10, D[o + 1] + Math.sin(ang) * 10);
@@ -150,7 +148,6 @@ export function buildingRecords({ data, toW, heightAt, waters, shoreRegion, type
     for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) y1 = Math.max(y1, heightAt(x + u * len * ca + v * wid * sa, z - u * len * sa + v * wid * ca));
     if (y1 < RULES.inLakeM) { stats.inLake++; continue; }
     const kind = D[o + 7], facade = D[o + 8], shape = { wall: D[o + 5] / 2, roof: D[o + 6] / 2 };
-    if (kind === KIND.boathouse && inShore(x, z)) { stats.bayBoathouse++; continue; }   // the bay's boathouses are the shoreline's (render/towns.js)
     // Tahoe City's waterfront buildings are the place mesh's (v2/render/placeMesh.js lodges): each keeps its record's place in its set
     // (every other record keeps its index, so its hashed colours and yard) as a speck far under the ground
     const placed = TC_PLACE.some((b) => Math.hypot(b.at[0] - x, b.at[1] - z) < 8);

@@ -6,7 +6,7 @@
 // partial adaptation: 3× at the sun's +3°, at most 5×).
 // fix(v2) frame look (look 'v1', 2026-11-14): v1's camera. v1 holds one exposure wherever the sun is above
 // +8.5° (src/sim/timeOfDay.js exposureAt: 6 by day) and only below that gives back 70 % of the lost stops; M2's √ adaptation
-// had exposed an 18:45 frame (the sun 12° up) 2 × brighter than v1 (the boathouse walls 62,62,57 against v1's 27,27,32).
+// had exposed an 18:45 frame (the sun 12° up) 2 × brighter than v1 (a shore wall 62,62,57 against v1's 27,27,32).
 // The day now follows v1's schedule at E.v1Base (M2's noon factor: with AgX, v1's LUT and the sky match it puts v1's noon on
 // screen; render/grade.js) and the night keeps v2's own long exposure (below) at E.nightBase, whichever is the lower (the
 // night's never under the day's base): they cross at the sun's +0.6°, so the day is v1's and the night v2's. nightBase 0.18

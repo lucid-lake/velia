@@ -1,5 +1,5 @@
 // The other starts' places in the harbour's detail (render/places.js draws them through the harbour's pipeline): Zephyr Cove's
-// beach, pier and resort buildings, Tahoe City's marina and Commons Beach, each built from its plan (v2/assets/towns/place-*.json,
+// beach, pier and resort buildings, Tahoe City's marina and Commons Beach, Emerald Bay's piers, each built from its plan (v2/assets/towns/place-*.json,
 // tools/v2-places-bake.mjs) with the harbour's own kit (render/harbourMesh.js KIT) and parts. Pure: no DOM, no GPU.
 //   A beach group is a family's spot: a beach umbrella (a two-part pole with its tilt joint, eight ribs, the cloth domed over them
 //     and scalloped between, a valance, the underside), low sling chairs facing the water, towels lying on the sand's own slope, a
@@ -11,6 +11,7 @@
 //     posts; its head on its own piles with a railing, a ticket shed, benches and a flagpole; a floating dock off its south side
 //     down a gangway.
 //   Tahoe City's Lighthouse pier: the same timber walk out to an L head along its lake face, the slips' fingers off its shore side.
+//   Emerald Bay's piers: the same timber walk alone (a park loading pier, private piers, Vikingsholm's worn one).
 //   The marina's docks: OpenStreetMap's own outlines filled as floating decks (boards, a timber waler round the frame, the floats set
 //     in under it), guide piles at some fingers' ends and the walkways' corners, the floating breakwater, the fuel dock (a pump island
 //     under its canopy, the kiosk, a shed, a walkway to the dock); the waterfront's buildings behind it, each a plan of wings.
@@ -344,6 +345,54 @@ function lighthousePier(S, P, T, counts) {
     for (let u = 2.2; u < H.across - 1; u += 4.4) { const [cx, cz] = hat(u, 0.35); cleat(S, cx, y, cz, ez, !full); counts.cleats++; }
   };
 }
+// ---- Emerald Bay's piers (the plan's piers: tools/v2-places-bake.mjs emeraldPlan) ----
+// a plain timber walk on capped bents of two log piles, three stringers under it, X-braces where the water is deep: no head, no
+// railing, no lamps. A public loading pier (kind 'park') has a bull rail down each edge on blocks and a ladder at its end; a private
+// pier a few cleats near its end and a ladder. A worn pier (wear 1: Vikingsholm's, "in a state of deterioration") has gaps where
+// planks are gone, broken pile tops standing proud, a bent whose cap has dropped, its outer bays' planks missing over the stringers.
+// Returns the far part (the framing, piles, rails), as pierOf does.
+function parkPier(S, P, T, counts) {
+  const e = P.dir, ez = [-e[1], e[0]], hw = P.width / 2, y = P.deckY, L = P.len, worn = P.wear > 0;
+  const at = (s, v) => [P.a[0] + e[0] * s + ez[0] * v, P.a[1] + e[1] * s + ez[1] * v];
+  const T5 = { top: PART.timber, side: PART.timber, end: PART.timber, bottom: PART.timber }, deck = { top: PART.timber, side: PART.timber, end: PART.timber };
+  // the deck's planks across the walk; a worn pier's in runs between missing boards (0.19 m each), its last bays bare
+  if (!worn) boxAB(S, at(P.from, 0), at(L, 0), y - 0.07, y, hw, deck, { code: 4 });
+  else {
+    const bare = L - P.bareM;
+    let s = P.from, k = 0;
+    while (s < bare - 0.2) {
+      const run = 2.5 + 6 * hash(7700 + P.seed, k), e1 = Math.min(bare, s + run);
+      boxAB(S, at(s, 0), at(e1, 0), y - 0.07, y, hw, deck, { code: 4 });
+      s = e1 + 0.19 * (1 + Math.floor(hash(7700 + P.seed, k + 50) * 3)); k++;
+    }
+    for (let q = bare + 0.6; q < L - 0.3; q += 1.1 + 1.4 * hash(7800 + P.seed, Math.round(q))) boxAB(S, at(q, 0), at(q + 0.19, 0), y - 0.07, y, hw, deck, { code: 4 });   // a few boards left on the bare bays
+  }
+  return () => {
+    for (const v of [-hw + 0.04, 0, hw - 0.04]) boxAB(S, at(P.from, v), at(L, v), y - 0.33, y - 0.07, Math.abs(v) > 0.1 ? 0.045 : 0.06, { top: worn ? PART.timber : null, side: PART.timber, end: PART.timber, bottom: PART.timber }, { code: 5 });
+    P.bents.forEach(([s, bed], i) => {
+      const drop = worn && hash(7900 + P.seed, i) < 0.18 ? 0.12 + 0.1 * hash(7900 + P.seed, i + 30) : 0;   // a cap that has slipped on its piles
+      boxAB(S, at(s, -hw - 0.1), at(s, hw + 0.1), y - 0.62 - drop, y - 0.33 - drop, 0.13, T5, { code: 5 });
+      for (const sd of [-1, 1]) {
+        const proud = worn && hash(8000 + P.seed, i * 2 + sd) < 0.3, [px, pz] = at(s + 0.18 * (hash(i, sd + 7 + P.seed) - 0.5), sd * (hw - 0.22) + 0.1 * (hash(i, sd + 11 + P.seed) - 0.5));
+        const top = proud ? y + 0.15 + 0.5 * hash(8100 + P.seed, i * 2 + sd) : y - 0.62 - drop;
+        logPile(S, px, pz, [bed - 0.4, Math.min(-0.5, bed + 0.1), 0.25, top], 0.17 + 0.04 * hash(i, sd + 17 + P.seed), T.pileSides, 4100 + P.seed * 97 + i * 3 + sd,
+          { lean: worn ? 0.02 : 0.008, taper: 0.94, ragged: proud ? 0.06 : 0, endGrain: proud, code: 1 });
+        counts.piles++;
+      }
+      if (bed < -1.2) for (const k of [1, -1]) { const a = at(s + 0.14 * k, k * (hw - 0.22)), b = at(s + 0.14 * k, -k * (hw - 0.22)); stick(S, [a[0], Math.max(bed + 0.4, -1.6), a[1]], [b[0], y - 0.66 - drop, b[1]], 0.045, PART.timber, 5); }
+    });
+    if (P.kind === 'park' && !worn) for (const sd of [-1, 1]) {   // a loading pier's bull rails: a 14 cm timber along each edge on blocks
+      boxAB(S, at(P.from + 0.5, sd * (hw - 0.09)), at(L - 0.2, sd * (hw - 0.09)), y + 0.09, y + 0.23, 0.07, T5, { code: 3 });
+      for (let q = P.from + 1; q < L - 0.3; q += 1.8) { const [bx, bz] = at(q, sd * (hw - 0.09)); box(S, bx, bz, y, y + 0.09, e, 0.12, 0.06, { top: null, side: PART.timber, end: PART.timber }, { code: 3 }); }
+    }
+    if (P.kind === 'private' && !worn) for (const q of [L - 1.2, L - 6]) for (const sd of [-1, 1]) { const [cx, cz] = at(q, sd * (hw - 0.12)); cleat(S, cx, y, cz, e, T.cleatsPerFinger < 4); counts.cleats++; }
+    if (!worn) {   // a ladder down the end into the water: two galvanised rails and their rungs
+      const side = P.seed % 2 ? 1 : -1, [lx, lz] = at(L + 0.04, side * hw * 0.45);
+      for (const dv of [-0.22, 0.22]) stick(S, [lx + ez[0] * dv, -0.9, lz + ez[1] * dv], [lx + ez[0] * dv, y + 0.75, lz + ez[1] * dv], 0.02, PART.metal);
+      for (let ry = -0.6; ry < y; ry += 0.3) stick(S, [lx - ez[0] * 0.22, ry, lz - ez[1] * 0.22], [lx + ez[0] * 0.22, ry, lz + ez[1] * 0.22], 0.014, PART.metal);
+    }
+  };
+}
 // the pier head's ticket office (7.6 by 4.2 m: the cruises' window and waiting room): dark-stained boards under a brown metal roof
 // with deep eaves, a service window toward the boarding side with its counter and a plank awning propped over it
 function headShed(S, P) {
@@ -629,6 +678,7 @@ export function buildPlace(plan, { tier = 'full' } = {}) {
   if (plan.shore) zephyrBuildings(S, plan.shore, T, counts, dressing);
   if (plan.pier) { headShed(S, plan.pier); counts.buildings++; far.push(pierOf(S, plan.pier, T, counts)); }
   if (plan.lpier) far.push(lighthousePier(S, plan.lpier, T, counts));
+  for (const q of plan.piers ?? []) far.push(parkPier(S, q, T, counts));
   if (plan.docks) marina(S, plan, T, counts, { done() { shadowCount = S.I.length; } }, far, near);
   if (!shadowCount) shadowCount = S.I.length;
   // ---- seen from far: the framing, the piles, the rails ----

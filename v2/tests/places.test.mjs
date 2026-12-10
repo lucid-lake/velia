@@ -12,7 +12,7 @@ import { rowsOf } from '../sim/mooredFleet.js';
 import { obstaclesOf, hullBox, polysHit, polyGap, SLIP_FIT } from '../sim/slipFit.js';
 
 const plan = (id) => JSON.parse(readFileSync(PLACE_FILES[id], 'utf8'));
-const Z = plan('zephyr'), T = plan('tahoecity');
+const Z = plan('zephyr'), T = plan('tahoecity'), E = plan('emerald');
 
 test('the shipped plans are the bake\'s', async () => {
   const fresh = await bakePlaces();
@@ -67,6 +67,29 @@ test('Tahoe City\'s Lighthouse pier: a timber walk on bents out to an L head alo
   const { decodeShore, MESH } = await import('../towns/format.js'), { gunzipSync } = await import('node:zlib');
   const S = decodeShore(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/towns/shore.vsh.gz', import.meta.url))))), m = S.meshes[MESH.box];
   for (let k = 0; k < m.count; k++) { const i = m.first + k; assert.ok(!inTcPier(S.mats[i * 12 + 9], S.mats[i * 12 + 11]), `shore deck ${i} on the place's pier`); }
+});
+
+// Emerald Bay's piers: OSM's lines as timber walks on capped bents (no head, no building, no flag), inside the place's box and drawn
+// whole at every range (no beach gear: the far draw is the mesh); the bents' piles reach the bed, the outer bent at the head
+test('Emerald Bay: its piers as timber walks on capped bents, nothing standing on them; Vikingsholm\'s worn', () => {
+  const row = PLACES.find((r) => r.id === 'emerald');
+  assert.equal(E.id, 'emerald'); assert.equal(E.piers.length, 15);
+  for (const tier of ['full', 'lite']) {
+    const M = buildPlace(E, { tier });
+    assert.ok(M.shadowCount > 0 && M.farCount === M.I.length && M.cast.count === 0, `${tier}: decks cast; the whole mesh in the far draw`);
+    assert.equal(M.counts.buildings, 0, 'no building on a pier');
+    assert.ok(M.I.length / 3 < 40000, `${M.I.length / 3} triangles`);
+    const [x0, z0, x1, z1] = row.box;
+    assert.ok(M.box[0] >= x0 - 20 && M.box[3] <= x1 + 20 && M.box[2] >= z0 - 20 && M.box[5] <= z1 + 20, `the mesh ${M.box.map(Math.round)} inside the place's box`);
+    assert.ok(M.box[4] < 3.2, `nothing stands more than a ladder's rail over a deck (${M.box[4].toFixed(2)} m)`);
+    const part = new Uint8Array(M.V), all = new Set(); for (let k = 0; k < M.verts; k++) all.add(part[k * STRIDE + 16]);
+    for (const k of ['wall', 'roof', 'cloth', 'glass']) assert.ok(!all.has(PART[k]), `no ${k}`);
+    assert.equal(M.counts.piles, E.piers.reduce((a, q) => a + q.bents.length * 2, 0), 'two log piles a bent');
+  }
+  for (const q of E.piers) {
+    assert.ok(q.bents.length >= 4 && q.bents.every(([s, bed]) => s > q.from && s <= q.len && bed < q.deckY - 0.7), `${q.name}: ${q.bents.length} bents`);
+    assert.ok(q.len - q.bents.at(-1)[0] < 1, `${q.name}: a bent under its head`);
+  }
 });
 
 test('Tahoe City: OSM\'s dock outlines filled as decks, the breakwater, the fuel dock\'s kiosk, guide piles, Commons Beach\'s groups', () => {

@@ -102,7 +102,7 @@ test('the load rule: the file is for a start or a move into the south, never for
 test('mergeShore keeps the base and adds the extra instances in chunk order', () => {
   assert.equal(drawn.instances, shared.instances + south.instances);
   for (const k of [MESH.box, MESH.pile]) assert.equal(drawn.meshes[k].count, shared.meshes[k].count + south.meshes[k].count);
-  for (const k of [MESH.roof, MESH.tower, MESH.harbour, MESH.rock]) assert.equal(drawn.meshes[k].count, shared.meshes[k].count);
+  assert.equal(drawn.meshes.length, 2, 'the shore\'s two meshes: the decks\' unit box and the piling');
   assert.equal(drawn.meshes[MESH.box].verts, shared.meshes[MESH.box].verts);
   drawn.meshes.forEach((m) => { let prev = -Infinity; for (let i = m.first; i < m.first + m.count; i++) { const key = Math.floor(drawn.mats[i * 12 + 11] / CHUNK) * 100000 + Math.floor(drawn.mats[i * 12 + 9] / CHUNK); assert.ok(key >= prev); prev = key; } });
   // the GPU arrays take it whole

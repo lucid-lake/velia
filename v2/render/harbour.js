@@ -16,7 +16,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
-import { createPlaces } from './places.js';   // the other starts' places in the same pipeline (Zephyr Cove, Tahoe City)
+import { createPlaces } from './places.js';   // the other starts' places in the same pipeline (Zephyr Cove, Tahoe City, Emerald Bay's piers)
 import { CRAFT } from './rentalCraft.js';
 // the rental craft's colours (sRGB): sun-faded yellow, orange, red, teal, olive, an old white, near-black (shafts, handles), tan
 // the beach fabrics (sRGB; the cloth part's colour index): solution-dyed acrylic and cotton as they are after a few summers, none
