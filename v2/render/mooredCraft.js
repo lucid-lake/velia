@@ -317,17 +317,17 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var refl = vec3f(0.0); var aR = 0.0;
   if (hit > 0.0) {
     let ys = wpAt(k, zq).y;
-    // her topsides as the gelcoat paints them (never brighter than the hull itself: blGelcoat's cap), the cove stripe and the band,
-    // the dark rubrail, the wet band at her waterline; each band's edge soft over the wavelets' wobble (a hard test there broke the
-    // mirror's far edge into steps)
-    let hw = 0.03 + 0.04 * abs(wob);
-    var alb = p0.rgb;
-    let cv = WP_COVE[k]; if (cv.x >= 0.0) { alb = mix(alb, p1.rgb, smoothstep(ys - cv.y - hw, ys - cv.y + hw, h) * (1.0 - smoothstep(ys - cv.x - hw, ys - cv.x + hw, h))); }
-    if (p1.w >= 0.0) { alb = mix(alb, p1.rgb, smoothstep(p1.w - hw, p1.w + hw, h) * (1.0 - smoothstep(p2.w - hw, p2.w + hw, h))); }
+    // her topsides as the gelcoat paints them (blGelcoatTone: her clean colour by her wear, under the cap, darkened by her marks'
+    // mean, which the wavelets blur together), the cove stripe and the band, the dark rubrail, the wet band at her waterline; each
+    // band's edge soft over the wavelets' wobble (a hard test there broke the mirror's far edge into steps)
+    let hw = 0.03 + 0.04 * abs(wob); let own = fract(p0.w * 7.31);
+    var alb = p0.rgb; var band = 0.0;
+    let cv = WP_COVE[k]; if (cv.x >= 0.0) { band = smoothstep(ys - cv.y - hw, ys - cv.y + hw, h) * (1.0 - smoothstep(ys - cv.x - hw, ys - cv.x + hw, h)); }
+    if (p1.w >= 0.0) { band = max(band, smoothstep(p1.w - hw, p1.w + hw, h) * (1.0 - smoothstep(p2.w - hw, p2.w + hw, h))); }
+    alb = blGelcoatTone(mix(alb, p1.rgb, band), wear, own, band) * (1.0 - ${f(BOAT_LOOK.marks.mean)} * wear);
     alb = mix(alb, vec3f(0.03), smoothstep(ys - 0.07 - hw, ys - 0.07 + hw, h));   // the rubrail
     if (k == ${MOORED_KINDS.indexOf('pontoon')}u && h < ${f(G.pontoon.deckY)}) { alb = select(vec3f(0.04), vec3f(0.45, 0.46, 0.47), h < ${f(G.pontoon.tubeY + 0.24)}); }
-    let la = dot(alb, vec3f(0.2126, 0.7152, 0.0722)); alb *= min(1.0, mix(${f(BOAT_LOOK.gelcoatMax[0])}, ${f(BOAT_LOOK.gelcoatMax[1])}, wear) / max(la, 1e-4));
-    alb *= mix(1.0, 0.55, 1.0 - smoothstep(0.06, ${f(BOAT_LOOK.wetM[1])}, h)) * (1.0 - 0.25 * wear);   // the wet band at her waterline, her years
+    alb *= mix(1.0, 0.55, 1.0 - smoothstep(0.06, ${f(BOAT_LOOK.wetM[1])}, h));   // the wet band at her waterline
     let nS = normalize(vec3f(-Dr.x, 0.0, -Dr.z) + vec3f(1e-5, 0.0, 0.0)); let s = normalize(F.sun.xyz);
     refl = alb * (sunPerp() * max(dot(nS, s), 0.0) + ambientAt(nS)) / PI;
     // broken by the wavelets into short bright and dark dashes along the surface (each facet tips the ray off her or onto her), and

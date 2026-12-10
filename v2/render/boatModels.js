@@ -98,8 +98,10 @@ fn gelcoat(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, s: ptr<function, Surf>) 
   let joint = smoothstep(0.80, 0.93, y) * side * (noise3(p * vec3f(3.5, 8.0, 3.5)) * 0.3 + 0.7);
   base = mix(base, base * vec3f(0.78, 0.79, 0.78), joint * 0.8);
   (*s).alb = min(base, vec3f(ALBEDO_MAX)); (*s).metal = 0.0; (*s).f0s = 1.1;   // ior 1.54
-  (*s).rough = mix(0.16, 0.3, wear) + chalk * 0.18 + scuff * 0.1;
-  (*s).coat = 0.55 * (1.0 - chalk * 0.55); (*s).coatRough = 0.07;
+  // moulded gelcoat has no clear coat: a satin base (a broad soft sheen) and a thin, slightly rough gloss lobe for the polish, so a
+  // rounded coaming or deck edge at a low sun shows a soft band, not a mirror line of the sun
+  (*s).rough = mix(0.28, 0.4, wear) + chalk * 0.18 + scuff * 0.1;
+  (*s).coat = 0.15 * (1.0 - chalk * 0.55); (*s).coatRough = 0.18;
   // the print-through: the clear coat's normal tilted by a faint long-wave ripple (≈ 0.018 rad over a metre)
   let q = p * vec3f(1.3, 2.6, 0.55);
   (*s).coatN = normalize(nl + vec3f(noise3(q), noise3(q + 17.3), noise3(q + 41.7)) * 0.018);
