@@ -39,11 +39,11 @@ const TU_FLOATS = SPINE_N * 8 + 12;   // the spine (pos, up) + p (L, N, wetAge, 
 // skin closed: no inside, no teeth). Sightings send 0 for both, so their frames are the same as before
 export const POSE = Object.freeze({ fore: Object.freeze([5.0, -0.25, 0.56]), hind: Object.freeze([10.2, -0.28, 0.64]), split: 7.6, sweep: 0.35,   // the flipper roots (rest x, y, |z| m), the pair's split, the stroke's fore-aft share
   hinge: 0.95, mouth: 0.44, corner: 0.20, cheekW: 0.36, jawY: Object.freeze([-0.03, -0.05]), back: 0.15, crease: 0.03, dark: 0.6, gapeMax: 15 });   // the jaw: its hinge (rest x m), the mouth's line under the snout (x 0.44 m, 0.20 m further back at the corners), the cheek's half-width, the jaw's line y = a + b x, the gape's pull back, the crease's width (m) and darkening
-// her life on top of the swim, in the vertex stage (no skeleton, nothing per vertex on the CPU): a slow breath swells her ribs
-// (her girth out from the spine by `swell`, `swellSwim` while she swims, so the humps over the ribs rise and fall a little), the inhale
+// the played Tessie's life on top of the swim, in the vertex stage (no skeleton, nothing per vertex on the CPU; a sighting draws
+// without it): a slow breath swells her ribs (her girth out from the spine by `swell`, `swellSwim` while she swims, so the humps over the ribs rise and fall a little), the inhale
 // `inhale` of each `breathS` s cycle; at a drift (calm: her pace under calmV m/s) the tail's last `tailM` m sway a little (`idle` m at
 // the tip, every `idleS` s) and flick once in each `flickEvery` s, at a hashed moment in its first `flickJit` s (`flickM` m at the
-// tip, a wave running out to the tip over `flickS` s). The flick and the sway together stay inside the boat's hold-off margin
+// tip, a wave running out to the tip over `flickS` s)
 export const LIFE = Object.freeze({ breathS: 5.6, inhale: 0.4, swell: 0.035, swellSwim: 0.015, chest: Object.freeze([3.4, 10.0]),
   tailM: 4.5, idle: 0.025, idleS: 4.3, flickM: 0.11, flickS: 1.6, flickEvery: 9.0, flickJit: 3.0, calmV: Object.freeze([0.7, 2.0]) });
 // her calm (1 at a drift, 0 from a cruise): the share of the tail's sway and flick and of the full breath, by her pace (m/s)
@@ -184,10 +184,12 @@ fn sculptAt(p: vec3f) -> vec3f {
   q.y = q.y + mix(CR_NH, CR_H, torso) * mix(1.0, 0.6, smoothstep(13.0, 17.5, x)) * tooth * cw * smoothstep(1.6, 2.4, x);
   return mix(ph, q, body);
 }
+// the flippers' vertices (the part tag m.b: the body 0, the fins, the eyes, the barbels from 0.8)
+fn isFin(m: vec4f) -> bool { return m.b > 0.2 && m.b <= 0.5; }
 fn sculpt(p: vec3f, n: vec3f, m: vec4f) -> Posed {
   var o: Posed; o.p = p; o.n = n;
   if (m.b >= 0.8) { o.p = BARBEL_FOLD; return o; }   // the barbels folded into the jaw (a degenerate triangle: nothing drawn)
-  if (m.b >= 0.2 && m.b < 0.5) { return o; }   // the fins
+  if (isFin(m)) { return o; }
   if (m.b >= 0.5) { o.p = headAt(p); return o; }   // the eyes ride the head's sculpt
   let e = 0.03;
   let c = sculptAt(p);
@@ -219,12 +221,13 @@ fn tailZ(x: f32, t: f32) -> f32 {
 }
 // her breath and her tail on the posed rest point (fins ride their root's swell: they stay on the flank)
 fn life(o: Posed, m: vec4f) -> Posed {
+  if (TU.q.y < 0.5) { return o; }   // only the played Tessie: a sighting's approved swim is drawn as it was
   var q = o;
-  let calm = TU.r.y; let t = TU.p.w;
-  let x = select(o.p.x, select(PO_HIND.x, PO_FORE.x, o.p.x < PO_SPLIT), m.b > 0.2 && m.b <= 0.5);
+  let calm = TU.r.y; let t = TU.p.w; let fin = isFin(m);
+  let x = select(o.p.x, select(PO_HIND.x, PO_FORE.x, o.p.x < PO_SPLIT), fin);
   let chest = smoothstep(LF_CHEST0 - 1.0, LF_CHEST0 + 1.0, x) * (1.0 - smoothstep(LF_CHEST1 - 1.5, LF_CHEST1 + 1.5, x));
   let s = mix(LF_SWELL_SWIM, LF_SWELL, calm) * chest * breathK(t);
-  if (m.b > 0.2 && m.b <= 0.5) {
+  if (fin) {
     let root = select(PO_HIND, PO_FORE, o.p.x < PO_SPLIT);
     q.p.z = q.p.z + sign(o.p.z) * root.z * s; q.p.y = q.p.y + root.y * s;
   } else { q.p.z = q.p.z * (1.0 + s); q.p.y = q.p.y * (1.0 + s); }
@@ -241,7 +244,7 @@ fn pose(p0: vec3f, n0: vec3f, m: vec4f) -> Posed {
   let sp = sculpt(p0, n0, m); let p = sp.p; let n = sp.n;
   var o: Posed; o.p = p; o.n = n;
   let amp = TU.q.w; let gape = TU.r.x;
-  if (amp > 0.0 && m.b > 0.2 && m.b <= 0.5) {
+  if (amp > 0.0 && isFin(m)) {
     let fore = p.x < PO_SPLIT;
     let root = select(PO_HIND, PO_FORE, fore);
     let ph = TU.q.z + select(3.14159265, 0.0, fore);
@@ -414,7 +417,7 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
     alb = mix(vec3f(0.010, 0.008, 0.006), EYE_IRIS * (0.75 + 0.5 * vnoise3(rp * 90.0)), iris * (1.0 - pupil));
     rough = 0.04; n = nW;
   }
-  else if (part > 0.2 && part <= 0.5) { alb = alb * 0.85; rough = 0.6; }
+  else if (isFin(m)) { alb = alb * 0.85; rough = 0.6; }
   // wet: a film near the waterline, in drip streaks and just after she surfaces, drying over seconds; a lake animal's skin stays damp
   let h = v.oy;
   let wl = 1.0 - smoothstep(0.0, 0.45, h);
