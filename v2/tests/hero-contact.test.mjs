@@ -1,7 +1,7 @@
 // Halcyon's contact with the lake (src/core/features.js heroContact; v2/render/heroContact.js, v2/render/boatContact.js,
 // v2/living/plugins/heroContact.js): on every device, off by ?contact=0; one quad drawn after the water from her record (her waterline's
 // centre on the drawn water, shifted to lee by her heel, her plan, a speed capped so the contact's own bow arms never double the wake
-// map's bow roll, the rest ring dimmed on a glassy lake); the other craft's records keep their full ring.
+// map's bow roll, no rest ring on a glassy lake, rising with the wind); the other craft's records keep their full ring.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POLICIES } from '../../src/core/features.js';
@@ -47,10 +47,11 @@ test('her record: her waterline\'s centre, her plan, the speed capped, the ring 
   assert.equal(r.halfB, HERO_CONTACT.halfB);
   assert.equal(r.v, HERO_CONTACT.vMax, 'under way: capped (her bow roll and foam strip are the wake map\'s)');
   assert.ok(HERO_CONTACT.vMax <= 1, 'the cap keeps the contact\'s bow arms near zero');
-  assert.ok(near(r.ring, 0.35), `a glassy lake: a faint ring ${r.ring}`);
+  assert.equal(r.ring, 0, 'a glassy lake: no ring at rest (her live waterline instead)');
   assert.equal(heroContactInto({}, { x: 0, z: 0, trueWind: { speed: 6 } }, 0, 3.63).ring, 1, 'a breeze: the full ring');
+  assert.equal(heroContactInto({}, { x: 0, z: 0, u: 2.5, trueWind: { speed: 6 } }, 0, 3.63).ring, 0, 'under way: no rest ring (the wake map\'s white)');
   const mid = heroContactInto({}, { x: 0, z: 0, trueWind: { speed: 3 } }, 0, 3.63).ring;
-  assert.ok(mid > 0.35 && mid < 1, `3 m/s between: ${mid}`);
+  assert.ok(mid > 0.2 && mid < 1, `3 m/s between: ${mid}`);
   assert.equal(heroContactInto({}, { x: 0, z: 0, u: 0.4 }, 0, 3.63).v, 0.4, 'slow: her own speed');
   // heading 0 (bow to -z): starboard is +x; heeled 7° to starboard her plan moves to lee, as her flare widens that waterline
   const h = heroContactInto({}, { x: 10, z: -4, heading: 0, heel: 7 * Math.PI / 180 }, 0, 3.63);
@@ -68,7 +69,7 @@ test('one quad after the water from her record on the drawn water\'s mean; nothi
   assert.ok(rec && rec.length === 8, 'her record written in the frame');
   assert.ok(near(rec[0], 5) && near(rec[2], 7) && near(rec[1], 0.105, 1e-4), `x, y (the patch's mean), z ${[...rec.slice(0, 3)]}`);
   assert.ok(near(rec[4], DEFAULT_DIMS.HULL.lwl / 2 - HERO_CONTACT.endM) && near(rec[5], HERO_CONTACT.halfB), `plan ${[...rec.slice(4, 6)]}`);
-  assert.ok(rec[6] === HERO_CONTACT.vMax && near(rec[7], 0.35), `speed, ring ${[...rec.slice(6)]}`);
+  assert.ok(rec[6] === HERO_CONTACT.vMax && rec[7] === 0, `speed, ring ${[...rec.slice(6)]}`);
   const { p, rec: calls } = pass(), c = { calls: 0, triangles: 0 };
   H.draw(p, c);
   assert.deepEqual(calls.filter(([k]) => k === 'draw').map(([, a]) => a), [[6, 1, 0, 0]], 'one quad');

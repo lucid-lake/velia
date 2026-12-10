@@ -15,6 +15,7 @@
 import { MAT_FLOATS, KIND, RANGES } from './boat/models.js';
 import { UNDER_SIDES } from './underMedium.js';
 import { BOAT_LOOK } from './boatLook.js';
+import { MENISCUS, MENISCUS_WGSL } from './boat/meniscus.js';
 
 export const MODEL_UPLOAD_BYTES = 1 << 20;   // a frame's slice of the vertex set (as the terrain's)
 export const TEX_SIZE = Object.freeze([1024, 512]);   // every image's layer (the dodger's are 1024 × 512; the 512² ones stretch)
@@ -31,18 +32,31 @@ export const TEX_FADE_UV = Object.freeze([0.03, 0.12]);
 // contactPx pixels tall so the line holds at range. wet: the band's darkening at its foot (her topsides are a new race boat's: the
 // lake fleet's 0.55 read as old paint on the cream boot top); contact: the tone's darkening; under: m under the drawn water it fades
 // out by (what is under it is the underwater medium's: render/underwater.js); soft: the dark water's shade on her lowest topsides (its
-// darkening at the water and its fall-off, m), so the cream boot top greys toward the lake instead of meeting it at a hard edge
-export const HULL_WATERLINE = Object.freeze({ wetM: BOAT_LOOK.wetM, wet: 0.38, contactM: BOAT_LOOK.contactM, contactPx: BOAT_LOOK.contactPx, contact: 0.72,
-  under: 0.03, soft: Object.freeze([0.35, 0.09]) });
+// darkening at the water and its fall-off, m), so the cream boot top greys toward the lake instead of meeting it at a hard edge.
+// The live line (render/boat/meniscus.js): the contact tone and the shade sit on it, not on the drawn water; strip: the wet strip's
+// darkening over it (MENISCUS.wet tall), glossy; film: the water's own colour painted up to it (the lap climbing her boot top), shaded
+// by filmShade (the hull's shade and her contact quad's dark line on the water beside her)
+export const HULL_WATERLINE = Object.freeze({ wetM: BOAT_LOOK.wetM, wet: 0.5, contactM: BOAT_LOOK.contactM, contactPx: BOAT_LOOK.contactPx, contact: 0.72,
+  under: 0.03, soft: Object.freeze([0.35, 0.09]), strip: 0.8, filmShade: 0.6 });
 // the livery's waterline darkening (the shader's twin, its albedo factor): y her hull frame's height (m), hw the height over the drawn
-// water (m), aaY a pixel in y (m), lapK 0-1 the ragged top's noise
-export function hullWaterlineK(y, hw, aaY = 0.01, lapK = 0.5) {
+// water (m), aaY a pixel in y (m), lapK 0-1 the ragged top's noise; live the live line over the drawn water (m), amp the lap's half
+// height (0: no live line), ragK 0-1 the wet strip's ragged top. Returns the albedo factor (film: hullFilm)
+export function hullWaterlineK(y, hw, aaY = 0.01, lapK = 0.5, live = 0, amp = 0, ragK = 0.5) {
   const W = HULL_WATERLINE, ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
   const lap = W.wetM[0] + (W.wetM[1] - W.wetM[0]) * lapK;
   const wl = (1 - ss(lap - 0.012 - aaY, lap + aaY, y)) * (0.75 + 0.25 * (1 - Math.min(1, Math.max(0, y / lap)))) * ss(-0.03 - aaY, -0.03 + aaY, y);
-  const un = ss(-W.under - aaY, -0.005, hw), ct = (1 - ss(0, Math.max(W.contactM, W.contactPx * aaY), hw)) * un;
-  const sh = W.soft[0] * Math.exp(-Math.max(hw, 0) / W.soft[1]) * un;
-  return (1 - W.wet * wl) * (1 - W.contact * ct) * (1 - sh);
+  const hm = hw - live, un = ss(-W.under - aaY, -0.005, hw), ct = (1 - ss(0, Math.max(W.contactM, W.contactPx * aaY), hm)) * un;
+  const sh = W.soft[0] * Math.exp(-Math.max(hm, 0) / W.soft[1]) * un;
+  const top = (MENISCUS.wet[0] + MENISCUS.wet[1] * amp) * (1 - MENISCUS.rag + 2 * MENISCUS.rag * ragK);
+  const ws = amp > 0 ? (1 - ss(top * 0.6 - aaY, top + aaY, hm)) * un : 0;
+  return (1 - W.wet * wl) * (1 - W.contact * ct) * (1 - sh) * (1 - W.strip * ws);
+}
+// the water's colour's share on her hull (the shader's film): 1 under the live line, 0 over it; none without a live line (amp 0) or on
+// a face looking down (nyT: the counter's overhang)
+export function hullFilm(hw, lap, aaY = 0.01, amp = 1, nyT = 0) {
+  if (!(amp > 0)) return 0;
+  const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  return (1 - ss(-aaY, aaY + 0.004, hw - lap)) * ss(-HULL_WATERLINE.under - aaY, -0.005, hw) * (1 - ss(0.3, 0.6, -nyT));
 }
 
 // the WGSL that every GLB pipeline shares (on top of render/boat.js's MODEL + LIGHT_FN)
@@ -84,7 +98,8 @@ fn noise3(p: vec3f) -> f32 {
 fn n01(p: vec3f) -> f32 { return noise3(p) * 0.5 + 0.5; }
 // the screen-door dissolve of the swap (render/boat.js): interleaved gradient noise per pixel
 fn ign(px: vec2f) -> f32 { return fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715)))); }
-struct Surf { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, n: vec3f, coatN: vec3f, f0s: f32, lake: f32 }   // lake: this face mirrors the lake below the horizon (the gloss topsides)
+struct Surf { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, n: vec3f, coatN: vec3f, f0s: f32, lake: f32, film: f32 }   // lake: this face mirrors the lake below the horizon (the gloss topsides); film: the water's colour's share (the live waterline, livery)
+${MENISCUS_WGSL}
 `;
 
 // v1's materials (hullMaterials.js) as a surface: the local position lp and normal nl are the HULL frame's (the merged
@@ -139,9 +154,12 @@ const HULL_GLOSS = vec2f(0.06, 0.03);
 const LIV_CREAM = vec3f(0.80, 0.77, 0.70); const LIV_GOLD = vec3f(0.62, 0.41, 0.12);
 // side: a side face (the boot top and the stripes); the topsides' colour also takes the counter's downward faces under the transom
 // (boat/models.js hullSkin), so the stern overhang reads navy, not a pale faceted wedge of the gelcoat under it
-fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, hw: f32, aaY: f32, s: ptr<function, Surf>) {
+// hw: the height over the drawn water; lapH: the live line over it (render/boat/meniscus.js), amp its half height; nyT: the face's own
+// normal's y, never flipped to the eye (the counter's downward faces seen from behind at her silhouette are hull skin, not the deck's
+// gelcoat: flipped, they read up and left pale flecks along the counter's edge)
+fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, hw: f32, aaY: f32, lapH: f32, amp: f32, nyT: f32, s: ptr<function, Surf>) {
   gelcoat(lp, nl, vc, scale, s);
-  let y = lp.y; let side = 1.0 - smoothstep(0.45, 0.7, abs(nl.y)); let notUp = 1.0 - smoothstep(0.45, 0.7, nl.y);
+  let y = lp.y; let side = 1.0 - smoothstep(0.45, 0.7, abs(nl.y)); let notUp = 1.0 - smoothstep(0.45, 0.7, nyT);
   let boot = smoothstep(LIV_BOOT0 - LIV_E, LIV_BOOT0 + LIV_E, y) * (1.0 - smoothstep(LIV_BOOT1 - LIV_E, LIV_BOOT1 + LIV_E, y)) * side;
   let tops = smoothstep(LIV_BOOT1 - LIV_E, LIV_BOOT1 + LIV_E, y) * notUp;
   let cove = (1.0 - smoothstep(LIV_COVE_W * 0.5 - LIV_E, LIV_COVE_W * 0.5 + LIV_E, abs(d - LIV_COVE))) * tops;
@@ -158,14 +176,20 @@ fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, hw: f3
   a = mix(a, LIV_CREAM, pin);
   (*s).alb = a;
   (*s).rough = mix((*s).rough, 0.14, max(boot, max(cove, pin)));
-  // the waterline (HULL_WATERLINE): the wet band to its ragged top, a little darker low down, glossy; then the contact tone at the water
+  // the waterline (HULL_WATERLINE): the wet band to its ragged top, a little darker low down, glossy; then, on the live line (the
+  // lap climbing and falling on her boot top), the contact tone, the dark water's shade and the wet strip, and the water's colour under it
   let lap = ${HULL_WATERLINE.wetM[0].toFixed(3)} + ${(HULL_WATERLINE.wetM[1] - HULL_WATERLINE.wetM[0]).toFixed(3)} * n01(vec3f(lp.z * 3.0, 0.0, 1.7));
   let wl = (1.0 - smoothstep(lap - 0.012 - aaY, lap + aaY, y)) * mix(0.75, 1.0, 1.0 - clamp(y / lap, 0.0, 1.0)) * smoothstep(-0.03 - aaY, -0.03 + aaY, y);
   let un = smoothstep(-${HULL_WATERLINE.under.toFixed(3)} - aaY, -0.005, hw);
-  let ct = (1.0 - smoothstep(0.0, max(${HULL_WATERLINE.contactM.toFixed(3)}, ${HULL_WATERLINE.contactPx.toFixed(2)} * aaY), hw)) * un;
-  let sh = ${HULL_WATERLINE.soft[0].toFixed(3)} * exp(-max(hw, 0.0) / ${HULL_WATERLINE.soft[1].toFixed(3)}) * un;
-  (*s).alb *= (1.0 - ${HULL_WATERLINE.wet.toFixed(3)} * wl) * (1.0 - ${HULL_WATERLINE.contact.toFixed(3)} * ct) * (1.0 - sh);
-  (*s).rough = mix((*s).rough, 0.1, wl * (1.0 - tops)); (*s).coat *= 1.0 - 0.6 * ct;
+  let hm = hw - lapH;   // the height over the live line
+  let ct = (1.0 - smoothstep(0.0, max(${HULL_WATERLINE.contactM.toFixed(3)}, ${HULL_WATERLINE.contactPx.toFixed(2)} * aaY), hm)) * un;
+  let sh = ${HULL_WATERLINE.soft[0].toFixed(3)} * exp(-max(hm, 0.0) / ${HULL_WATERLINE.soft[1].toFixed(3)}) * un;
+  let top = (${MENISCUS.wet[0].toFixed(3)} + ${MENISCUS.wet[1].toFixed(3)} * amp) * (${(1 - MENISCUS.rag).toFixed(3)} + ${(2 * MENISCUS.rag).toFixed(3)} * (0.65 * n01(vec3f(lp.z * 2.2, F.cam.w * 0.15, 3.1)) + 0.35 * n01(vec3f(lp.z * 13.0, F.cam.w * 0.5, 7.3))));
+  let ws = (1.0 - smoothstep(top * 0.6 - aaY, top + aaY, hm)) * un * step(1e-4, amp);
+  (*s).alb *= (1.0 - ${HULL_WATERLINE.wet.toFixed(3)} * wl) * (1.0 - ${HULL_WATERLINE.contact.toFixed(3)} * ct) * (1.0 - sh) * (1.0 - ${HULL_WATERLINE.strip.toFixed(3)} * ws);
+  (*s).rough = mix(mix((*s).rough, 0.1, wl * (1.0 - tops)), 0.05, ws); (*s).coat = max((*s).coat * (1.0 - 0.6 * ct), 0.35 * ws); (*s).coatRough = mix((*s).coatRough, 0.03, ws);
+  (*s).lake = max((*s).lake, ws);   // the wet strip mirrors the lake under the horizon, not the pale horizon sky
+  (*s).film = (1.0 - smoothstep(-aaY, aaY + 0.004, hm)) * un * step(1e-4, amp) * (1.0 - smoothstep(0.3, 0.6, -nyT));   // not on the counter's overhang
 }
 const PITCH = 0.010;
 fn nonskid(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, dpx: vec3f, dpy: vec3f, s: ptr<function, Surf>) {
@@ -271,7 +295,7 @@ fn texFar(duvx: vec2f, duvy: vec2f) -> f32 { return smoothstep(${TEX_FADE_UV[0]}
 fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy: vec2f) -> Surf {
   var s: Surf;
   let nl0 = normalize(v.nl) * select(-1.0, 1.0, ff);   // two-sided: the normal on the camera's side
-  s.n = nl0; s.coatN = nl0; s.f0s = 1.0; s.lake = 0.0;
+  s.n = nl0; s.coatN = nl0; s.f0s = 1.0; s.lake = 0.0; s.film = 0.0;
   let vc = select(vec3f(1.0), v.col.rgb, mt.ex.x > 0.5);
   let kind = i32(mt.kind.x + 0.5);
   if (kind == ${KIND.name} && M.r.w > 0.5) { discard; }   // a rival's blank transom (render/boat.js RIVAL_R: the player's name is hers alone)
@@ -282,7 +306,8 @@ fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy
   if (kind == ${KIND.gelcoat}) { gelcoat(v.lp, nl0, vc, mt.ex.y, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); } }
   else if (kind == ${KIND.livery}) {
     let hw = v.world.y - select(M.q.y, waterAt(v.world.xz), wpOn());   // the height over the drawn water (the waterline's contact tone)
-    livery(v.lp, nl0, vc, mt.ex.y, v.uv.x, M.p.w, hw, max(abs(dpx.y) + abs(dpy.y), 1e-4), &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); }
+    let amp = heroLapAmp(F.wind.x);   // the live waterline (render/boat/meniscus.js)
+    livery(v.lp, nl0, vc, mt.ex.y, v.uv.x, M.p.w, hw, max(abs(dpx.y) + abs(dpy.y), 1e-4), heroLap(v.world.xz, F.cam.w, amp), amp, normalize(v.nl).y, &s); if (M.q.x > 0.0) { bootStain(v.lp, nl0, clamp(M.q.x, 0.0, 1.0), &s); }
   }
   else if (kind == ${KIND.nonskid}) { nonskid(v.lp, nl0, vc, mt.ex.y, dpx, dpy, &s); }
   else if (kind == ${KIND.antifouling}) { s.alb = vc * mix(0.85, 1.12, n01(v.lp * vec3f(3.0, 6.0, 3.0))); s.rough = 0.9; s.metal = 0.0; if (M.q.x > 0.0) { underbody(v.lp, clamp(M.q.x, 0.0, 1.0), &s); } }
@@ -331,8 +356,12 @@ fn hullShimmer(nW: vec3f, world: vec3f, h: f32, eSun: vec3f) -> vec3f {
   let bands = pow(r1, sharp) * 4.0 + pow(r2, sharp) * 2.5;
   return eSun * fw * face * near * bands * SHIM_K;
 }
-fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, air: vec3f) -> vec3f {
+// nW0, cW0: the surface's and the clear coat's normals; on the gloss topsides (s.lake) a normal that faces away from the eye (a smooth
+// normal at her silhouette: the counter's edge) is bent back to grazing, or its Fresnel mirrored the bright sky as pale flecks
+fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, air: vec3f) -> vec3f {
   let V = normalize(F.cam.xyz - world);
+  let nW = select(nW0, normalize(nW0 + V * (0.05 - dot(nW0, V))), s.lake > 0.0 && dot(nW0, V) < 0.05);
+  let cW = select(cW0, normalize(cW0 + V * (0.05 - dot(cW0, V))), s.lake > 0.0 && dot(cW0, V) < 0.05);
   let sd = normalize(F.sun.xyz);
   let nl = max(dot(nW, sd), 0.0);
   let eSun = sunPerp() * shadowAt(world, nl);
@@ -387,6 +416,11 @@ fn shadeSurf(s: Surf, nW: vec3f, cW: vec3f, world: vec3f, yl: f32, px: vec2f, ai
     if (lk > 0.0) { skyC = mix(skyC, lakeC, lk); }
     let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxA2(cW, V, sd, hullA2(coatRough, cW), vec3f(0.04)) * eSun + moonSpecAt(cW, V, coatRough, vec3f(0.04));
     col = col * (1.0 - coat * fc) + coatL * coat;
+  }
+  if (s.film > 0.0) {   // the live waterline: the lake's own colour up to it (the sky at the water's Fresnel over the deep's light, in her shade)
+    let Rw = normalize(vec3f(-V.x, max(V.y, 0.02), -V.z));
+    let lakeW = skyMirror(Rw) * (0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0)) + WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * RINF;
+    col = mix(col, lakeW * ${HULL_WATERLINE.filmShade.toFixed(3)}, s.film);
   }
   col = underwater(col, s.alb, nW, world, air, yl);
   var Tair = vec3f(1.0);

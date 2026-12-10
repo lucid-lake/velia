@@ -722,7 +722,10 @@ impulse sum the test compares with); the drawing is ported to WGSL.
   1 - (1 - x)² from the stem; v1's sqrt plan stood 0.2-0.25 m off her forward sections, and the roll read as a glow apart from her with a
   dark gap); below it, from 0.6 m/s, the slow bow's lace (`BOW_LOW`): torn tufts in a band 0.4 m wide at the stem, 0.14 m at 26 % of
   her length, at most 0.42, handing over to the roll by 1.3 m/s, so the white at her bow has no speed gap between the contact ring
-  (render/heroContact.js) and the roll. The slick is read only where the trail is (v1 read its noise everywhere: with no rough water its torn
+  (render/heroContact.js) and the roll. The lace, the bow's peel and the lee lanes read their noise in the water's own frame: a
+  point's distance aft of her stem minus the distance she has moved along her heading (`sim/wake.js createTravel`, summed on the CPU
+  each frame, the uniform's `dims.w`), so a tuft stays put as she passes and nothing jumps when she speeds up (a speed x time term
+  moved every tuft by t x dU). The slick is read only where the trail is (v1 read its noise everywhere: with no rough water its torn
   edge alone lifted calm patches up to 14 % over the whole lake). The wake's foam is v1's albedo 0.9 under the sky and the sun, shaded by the normal (the
   whitecaps keep v2's 0.55). Without a wake (`?boat=0`) the same functions return nothing; with `?nowake=1` the maps run
   and read as off.

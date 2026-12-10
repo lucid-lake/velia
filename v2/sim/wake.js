@@ -151,6 +151,24 @@ export function createLaneFrame({ maxJumpM = WAKE.maxSegM } = {}) {
   };
 }
 
+// The water's own frame along her track (the slow lace, the bow's peel and the lee lanes: render/wake.js): the distance she has
+// moved through the water along her heading, summed on the CPU each frame. The shader reads a point's distance aft of her stem
+// minus it, so a tuft stays put in the water as she passes. A sum, not speed x time: a·t·dU jumped every tuft when she sped up.
+// A jump (farther than WAKE.maxSegM in one step: a reset, a teleport) adds nothing, so the tufts never leap.
+//   const tr = createTravel();  tr.step(x, z, fx, fz) → s (m, signed: astern counts back)
+export function createTravel({ maxJumpM = WAKE.maxSegM } = {}) {
+  let bx = 0, bz = 0, s = 0, live = false;
+  return {
+    step(x, z, hx, hz) {
+      const dx = x - bx, dz = z - bz;
+      if (live && Math.hypot(dx, dz) <= maxJumpM) s += dx * hx + dz * hz;
+      bx = x; bz = z; live = true;
+      return s;
+    },
+    get s() { return s; },
+  };
+}
+
 export function kelvinAtCPU(pts, n, x, z, { length = 7.26, rc = WAKE.rc, r0 = WAKE.r0, bowGain = WAKE.bowGain, dt = TRAIL_DT } = {}) {
   let h = 0;
   for (let i = 1; i < n; i++) {

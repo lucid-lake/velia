@@ -454,9 +454,9 @@ async function boot() {
   // the speed feel (sim/speedFeel.js): the water's lee foam and the spray's two kinds, each frame from the drawn pose, by the
   // quality level (FEEL_Q: L3 none); hook.setSpeedFeel(false): none (the camera and the sound have their own switch)
   let feelOn = true;
-  const leeNow = { strength: 0, wet: 0, side: 1, speed: 0 };
-  let feelPin = null;   // the budget's worst case (tools/v2-ab-speedfeel.mjs): { strength, wet, speed } held whatever the pose, × the level's share
-  const feelFrame = () => { if (!wakeFx || !B) return; const fq = feelQ(Q.level, feelOn); leeFoam(B.pose, fq, leeNow); if (feelPin) { leeNow.strength = fq.foam * feelPin.strength; leeNow.wet = fq.foam * feelPin.wet; leeNow.speed = feelPin.speed ?? leeNow.speed; } wakeFx.setLee(leeNow); const sp = wakeFx.spray; if (sp) { sp.gain.rail = fq.rail; sp.gain.bow = fq.bow; sp.gain.kd = B.knockdownOn ? KD_Q[Math.max(0, Math.min(3, Q.level | 0))] : 0; }
+  const leeNow = { strength: 0, wet: 0, side: 1 };
+  let feelPin = null;   // the budget's worst case (tools/v2-ab-speedfeel.mjs): { strength, wet } held whatever the pose, × the level's share
+  const feelFrame = () => { if (!wakeFx || !B) return; const fq = feelQ(Q.level, feelOn); leeFoam(B.pose, fq, leeNow); if (feelPin) { leeNow.strength = fq.foam * feelPin.strength; leeNow.wet = fq.foam * feelPin.wet; } wakeFx.setLee(leeNow); const sp = wakeFx.spray; if (sp) { sp.gain.rail = fq.rail; sp.gain.bow = fq.bow; sp.gain.kd = B.knockdownOn ? KD_Q[Math.max(0, Math.min(3, Q.level | 0))] : 0; }
     // K2: past 34° of heel the water stays out of the hull and the cockpit (render/hullMask.js; nothing tested upright)
     const p = B.pose, mx = B.knockdownOn ? kdMix(p.heel) : 0; wakeFx.setHull({ heel: p.heel ?? 0, heave: p.heave ?? 0, pitch: p.pitch ?? 0, on: mx > 0 });
     wakeFx.setSprayLift(B.knockdownOn ? KD_LIFT * kdRoll(p.heel) : 0); };   // K2: the burst lit by the sky's whole light (0 upright)

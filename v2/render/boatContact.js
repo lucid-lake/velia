@@ -8,11 +8,15 @@
 //   const BC = createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat, name, max, stern })
 //     stern: her plan's half beam at the transom as a share of her widest (1: full beam aft, the power craft's and the paddle-wheelers';
 //     a sloop's waterline draws in aft, and a full-beam plan drew the line out past her transom's corner)
+//     hero: the player's sloop's look ({ line, ao, aoM, sunSide }: the line's darkening, the shade's darkening and fall-off m, and how
+//     much more shade on her side away from the sun (less on the sun's side) at a low sun; her line wavers with her live waterline,
+//     render/boat/meniscus.js); null: the fleet's BOAT_CONTACT
 //   BC.set(i, { x, y, z, heading, halfL, halfB, v, ring })   a hull's record (her waterline's centre on the drawn water, rad, m, m/s;
 //     ring: the rest ring's gain, 1 by default)
 //   BC.commit(n)   once a frame, after the records;   BC.draw(pass, c)   after the water
 import { COMMON } from './kayaks.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
+import { MENISCUS_WGSL } from './boat/meniscus.js';
 
 // reach: m round her plan; line: the contact line's darkness and px its floor (pixels); ao and aoM: the flare's shade and its fall-off
 // (m); ring: the rest ring's foam (alpha) and its band (m off her side); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
@@ -32,8 +36,8 @@ export const planHalfBeam = (t, stern = 1) => {
 const REC = 2;   // vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, the rest ring's gain)
 const f = (x) => x.toFixed(3);
 
-const CONTACT_WGSL = (fs, stern = 1) => `${COMMON(fs)}
-${BOAT_LOOK_WGSL}
+const CONTACT_WGSL = (fs, stern = 1, hero = null) => `${COMMON(fs)}
+${BOAT_LOOK_WGSL}${hero ? MENISCUS_WGSL : ''}
 @group(2) @binding(0) var<storage, read> BR: array<vec4f>;
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
 // her frame: the bow ahead (f), starboard (r); a point's (across, aft) from her centre
@@ -66,8 +70,13 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   if (dist < 0.0) { discard; }   // under her (her hull is drawn there)
   let fw = max(fwidth(dist), 1e-4); let tt = F.cam.w;
   // the dark line where she meets the water (never under ${BOAT_CONTACT.px} pixels), the flare's shade beside her
-  let line = (1.0 - smoothstep(0.0, max(0.1, ${f(BOAT_CONTACT.px)} * fw), dist)) * ${f(BOAT_CONTACT.line)};
-  let ao = ${f(BOAT_CONTACT.ao)} * exp(-dist / ${f(BOAT_CONTACT.aoM)});
+${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens where the lap climbs her, narrows where it falls; her shade is
+  // deeper on her side away from a low sun, lighter on the sun's side
+  let la = heroLapAmp(F.wind.x); let lw = 0.7 + 0.6 * clamp((heroLap(P.xz, tt, la) / la - ${f(0.25)}) * 0.5 + 0.5, 0.0, 1.0);
+  let sdh = F.sun.xz; let sl = length(sdh); let away = -sign(x) * dot(A[0], sdh / max(sl, 1e-4)) * smoothstep(0.1, 0.6, sl / max(length(F.sun.xyz), 1e-4));
+  let line = (1.0 - smoothstep(0.0, max(0.1 * lw, ${f(BOAT_CONTACT.px)} * fw), dist)) * ${f(hero.line)};
+  let ao = ${f(hero.ao)} * (1.0 + ${f(hero.sunSide)} * away) * exp(-dist / ${f(hero.aoM)});` : `  let line = (1.0 - smoothstep(0.0, max(0.1, ${f(BOAT_CONTACT.px)} * fw), dist)) * ${f(BOAT_CONTACT.line)};
+  let ao = ${f(BOAT_CONTACT.ao)} * exp(-dist / ${f(BOAT_CONTACT.aoM)});`}
   let aD = line + ao * (1.0 - line);
   // foam: at rest a ring that breathes with the ripples, broken (never a solid band); under way the bow wave along her forward sides
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
@@ -102,13 +111,13 @@ fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h),
   return vec4f(col * foam, foam + aD * (1.0 - foam));
 }`;
 
-export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1 }) {
+export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, hero = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const data = new Float32Array(REC * 4 * max);
   const buf = device.createBuffer({ label: `${name}-contact`, size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: `${name}-contact`, entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: buf } }] });
-  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct, stern));
+  const mod = reg.shader(`${name}-contact`, CONTACT_WGSL(frameStruct, stern, hero));
   const pipe = `${name}-contact`;
   reg.add(pipe, { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mod, entryPoint: 'vs' },
     fragment: { module: mod, entryPoint: 'fs', targets: [{ format: hdrTarget.format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },

@@ -9,7 +9,8 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseGlb } from '../engine/gltf.js';
 import { buildBoatModels, hullSkin, sheerFn, LIVERY } from '../render/boat/models.js';
-import { HULL_WATERLINE, hullWaterlineK } from '../render/boatModels.js';
+import { HULL_WATERLINE, hullWaterlineK, hullFilm } from '../render/boatModels.js';
+import { MENISCUS } from '../render/boat/meniscus.js';
 import { BOAT_LOOK } from '../render/boatLook.js';
 import { planHalfBeam, createBoatContact } from '../render/boatContact.js';
 import { HERO_CONTACT, createHeroContact } from '../render/heroContact.js';
@@ -65,12 +66,25 @@ test('the livery\'s waterline: the wet band 12-20 cm (the lake fleet\'s), the co
   assert.deepEqual(HULL_WATERLINE.wetM, BOAT_LOOK.wetM); assert.equal(HULL_WATERLINE.contactPx, BOAT_LOOK.contactPx);
   const dry = hullWaterlineK(0.5, 0.5), boot = hullWaterlineK(0.08, 0.08), atWater = hullWaterlineK(0.01, 0.0);
   assert.ok(dry > 0.99, `the topsides over the band: untouched (${dry.toFixed(4)})`);
-  assert.ok(boot < 0.75 && boot > 0.5, `the cream boot top in the wet band: ${boot.toFixed(3)}`);
+  assert.ok(boot < 0.6 && boot > 0.4, `the cream boot top in the wet band: ${boot.toFixed(3)}`);
   assert.ok(atWater < 0.2, `at the water: the contact tone ${atWater.toFixed(3)}`);
   assert.ok(hullWaterlineK(0.01, 0.01) > atWater && hullWaterlineK(0.01, 0.04) > hullWaterlineK(0.01, 0.01), 'it fades up from the water');
   assert.ok(hullWaterlineK(-0.1, -0.1) === 1, 'under the drawn water: the underwater medium\'s, not darkened again');
   // the tone keeps contactPx pixels when a pixel is taller than its floor (a far hull still sits in the water)
   assert.ok(hullWaterlineK(0.06, 0.06, 0.04) < hullWaterlineK(0.06, 0.06, 0.005) - 0.1);
+});
+
+test('the live waterline on her boot top: the lake\'s colour up to it, a dark wet strip over it, the pale boot top only clearly above', () => {
+  const amp = MENISCUS.idle, live = 0.03;   // the lap 3 cm up her boot top here
+  assert.ok(hullFilm(0.01, live) > 0.99 && hullFilm(0.05, live) < 0.01, 'the water\'s colour under the live line, none over it');
+  assert.equal(hullFilm(0.01, live, 0.01, 0), 0, 'no live line without a lap (amp 0)');
+  assert.equal(hullFilm(0.01, live, 0.01, 1, -0.9), 0, 'none on the counter\'s overhang (a face looking down)');
+  const strip = hullWaterlineK(0.045, 0.045, 0.01, 0.5, live, amp), clear = hullWaterlineK(0.11, 0.11, 0.01, 0.5, live, amp);
+  assert.ok(strip < 0.15, `just over the live line: dark (${strip.toFixed(3)})`);
+  assert.ok(clear > 0.4, `the boot top well over it: still pale (${clear.toFixed(3)})`);
+  assert.ok(hullWaterlineK(0.045, 0.045, 0.01, 0.5, live, 0) > strip * 2, 'without a lap the old band (no wet strip)');
+  // the line follows the lap: the same point is under water where the lap climbs and dry where it falls
+  assert.ok(hullFilm(0.02, 0.04) > 0.99 && hullFilm(0.02, -0.01) < 0.01);
 });
 
 const gpu = () => {

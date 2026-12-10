@@ -237,7 +237,11 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 - **Speed capped at 1.0 m/s:** the contact's own bow arms and quarter wash stay near zero (k <= 0.045), so they never double the wake
   map's bow roll and foam strip. The line, the shade and the ring stay on at every speed.
 - **The ring by the lake's state:** the record's spare float is the ring's gain (1 for every other craft); hers is
-  0.35 + 0.65 x smoothstep(1, 5, true wind m/s), so a glassy morning shows a dark tuck and faint ripples, not a white collar.
+  smoothstep(1, 5, true wind m/s): none on a calm lake (her live waterline moves there instead), never a white collar; and gone
+  under way between 0.6 and 1.5 m/s (the wake map's white takes over: a rest ring under her counter at speed read as a soft smear).
+- **Her line and shade** (`HERO_CONTACT.look`, render/boatContact.js `hero`): the line x 0.70 (the fleet's 0.62), the shade x 0.55 over
+  1.1 m (the fleet's 0.42 over 0.7 m), up to 35 % deeper on her side away from a low sun and lighter on the sun's side; the line's width
+  wavers with her live waterline's lap (render/boat/meniscus.js), so the water side moves with the hull side. No reflection of her.
 - **Policy:** on for every device (a phone too: she is in every Chase frame); `?contact=0` for before and after captures. It draws once
   the boat effects' pipelines are built, in a race too, never with the eye under the water. Tests: `tests/hero-contact.test.mjs`.
 - **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, 6 ABBA rounds of 240 frames against main, load average 3.3-4.3; one draw more):
@@ -247,14 +251,30 @@ water (beside the moored fleet's contact), blended, depth-tested, no depth writt
 ### Her waterline on the hull (render/boatModels.js livery, HULL_WATERLINE; render/boat/models.js hullSkin)
 The race livery carries the lake fleet's waterline (render/boatLook.js blWaterline), so the cream boot top does not meet the water at a
 hard edge. Her rivals share it (the same hull).
-- **The wet band:** 12-20 cm (BOAT_LOOK.wetM, a ragged top along her), by the hull frame's height; darker low down (x 0.62 at its foot,
-  x 0.71 at its top: a new race boat's, lighter than the fleet's 0.55), glossy on the boot top.
-- **The contact tone:** by the height over the drawn water (`waterAt`, so it rides the swell with her): x 0.28 at the water, gone by
-  5 cm or 2.5 pixels, whichever is taller; plus the dark water's soft shade on her lowest topsides (x 0.65 at the water, falling off
-  over 9 cm). Under the drawn water it fades out within 3 cm (the underwater medium shades what is below).
+- **The wet band:** 12-20 cm (BOAT_LOOK.wetM, a ragged top along her), by the hull frame's height; darker low down (x 0.5 at its foot,
+  x 0.63 at its top), glossy on the boot top.
+- **The live waterline** (render/boat/meniscus.js, `heroLap`): the water never meets her at a ruler-straight edge. Per fragment the
+  line sits over the drawn water (`waterAt`) by a lap of three ripples in the water's own frame (1.1, 0.7 and 0.45 m long, at three
+  quarters of their deep-water speed), half height 3 cm on a calm lake and up to 8 cm by 8 m/s of true wind (`F.wind.x`), on average
+  a third of that over the surface (the meniscus climbs). Under the line the lake's own colour (the sky at the water's Fresnel over the
+  deep's light, x 0.6 for her shade and the line beside her); just over it a wet strip 5 cm tall plus 0.6 x the lap, its top ragged
+  (two noises along her), x 0.2 and glossy (it mirrors the lake, not the pale horizon sky); the pale boot top shows only over it.
+  No film on a face looking down (the counter's overhang). On the gloss topsides a normal facing away from the eye (a smooth normal
+  at her silhouette) is bent back to grazing before shading: its Fresnel mirrored the sky as 1-2 px pale flecks along the counter.
+- **The contact tone:** on the live line: x 0.28 there, gone by 5 cm or 2.5 pixels, whichever is taller; plus the dark water's soft
+  shade on her lowest topsides (x 0.65 at the line, falling off over 9 cm). Under the drawn water it fades out within 3 cm (the
+  underwater medium shades what is below).
 - **The counter:** the stern overhang's downward faces (aft of z 3.3 m, -0.08 to 0.5 m over her waterline) are hull skin, and the
   topsides' colour takes every face but an upward one, so the counter is navy, not a pale faceted wedge of gelcoat under the transom.
-- **Cost:** shader maths on the hull's livery fragments (the patch read is uniforms). Tests: `tests/hull-waterline.test.mjs`.
+  "Upward" reads the face's own normal, not the one turned to the eye: the counter's faces seen from behind at her silhouette left
+  pale flecks along its edge.
+- **Cost** (M5 Pro Mac, headless Chrome, `?gov=0`, ABBA against main with the contact quad, the wet band and the slow lace,
+  12-16 rounds, load average 4-22 from other work: the High numbers were noise, ranges of ±3-5 ms): Battery +0.20 ms (0.08 to 0.23,
+  load 4.7); the phone profile at rest +0.05 ms (scene pass +0.02), slow +0.12 ms (-0.12 to 0.32; scene pass +0.04). Shader maths
+  only: on every device.
+- **Shader maths** on the hull's livery fragments (the patch read is uniforms; the lap is three sines). Tests:
+  `tests/hull-waterline.test.mjs`; `tests/hull-water-shader.test.mjs` runs the generated WGSL's own lines against the JS twins
+  (`tests/helpers/wgslEval.mjs`), so the shader cannot drift from them.
 
 ### The boom and the stowed main (2026-11-29: render/boat/boomBag.js, render/boat/mesh.js, render/boat.js)
 With the sails down (the marina start, motoring out) the boom and the bag fill much of the Boat view at 14-16 m, so they carry real
