@@ -135,7 +135,7 @@ function c28Far(B, lv) {
   const rows = st.map((y) => { const hb = S.halfBeamSheer(y), sh = S.sheer(y), bw = Math.max(0.01, S.halfBeamWl(y)), kz = Math.min(-0.05, S.keel(y)); return lv === 2 ? [[hb, sh], [bw * 1.02, 0.02], [bw * 0.55, kz * 0.7]] : [[hb, sh], [bw * 0.8, kz * 0.5]]; });
   for (const sx of [-1, 1]) for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < rows[i].length - 1; j++) {
     const p = (k, m) => toHull([sx * rows[k][m][0], st[k], rows[k][m][1]]);
-    if (sx > 0) B.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), SLOT.hull); else B.quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), SLOT.hull);
+    if (sx > 0) B.quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), SLOT.hull); else B.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), SLOT.hull);   // wound to face outboard
   }
   for (let i = 0; i < st.length - 1; i++) { const a = toHull([S.halfBeamSheer(st[i]), st[i], S.sheer(st[i])]), b = toHull([S.halfBeamSheer(st[i + 1]), st[i + 1], S.sheer(st[i + 1])]); B.quad([-a[0], a[1], a[2]], a, b, [-b[0], b[1], b[2]], SLOT.deck); }
   const z0 = -P.trunk[1], z1 = -P.trunk[0], yt = S.sheer(0) + P.trunkH, wt = 0.95;
