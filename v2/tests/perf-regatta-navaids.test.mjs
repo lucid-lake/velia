@@ -1,6 +1,6 @@
-// perf(v2) phone Regatta: the steps that bring a phone race under the governor's line.
-// 1. render/navAids.js setView: a buoy wholly outside the camera's side planes is not uploaded; one in view, one at the frame's edge
-//    (its sphere crossing a plane) and every buoy before a view is set still are.
+// render/navAids.js setView, the buoys' view cull (the channel buoys and the race marks share its pipeline): a buoy wholly
+// outside the camera's side planes is not uploaded; one in view, one at the frame's edge (its sphere crossing a plane) and
+// every buoy before a view is set still are.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mat4, perspectiveReversed, lookDir, multiply, DEG } from '../engine/math.js';

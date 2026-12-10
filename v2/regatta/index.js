@@ -45,13 +45,14 @@
 // registry (places.js listCups) is what the hub lists. R.racePlace(id) sails one (the hub's race row; ?course=<id> from the URL);
 // the course is never turned or moved (layCourse), the gates are the channel's own buoys (no race buoy drawn on them; the gate's
 // line on the water), the finish its own line. Pass the Channel: the player's finish fires the barges' salute (onSalute(): the
-// page's fireworks, desktop and tablet; a phone gets the committee horn). Tessie's Deep (tessie(): the page's Tessie plug-in, or
-// null on a phone): she hunts the fleet the whole race, an attack every 20–35 s, each warned by natural cues only (tessieDeep.js; no ring on the water, owner 2026-11-20), her ring knocks a boat down; a knockdown in a place
-// race (knocks.js) holds her 12 s, a second one is a DNF (R.placeKnock(e): the page's knockdown watch asks first).
+// page's fireworks; a page without the show gets the committee horn). Tessie's Deep (tessie(): the page's Tessie plug-in, or
+// null where she is off: L3, ?tessie=0): she hunts the fleet the whole race, an attack every 20–35 s, each warned by natural
+// cues only (tessieDeep.js; no ring on the water), her ring knocks a boat down; a knockdown in a place race (knocks.js) holds
+// her 12 s, a second one is a DNF (R.placeKnock(e): the page's knockdown watch asks first).
 //   R.racePlace(id)   the place race in the box at once     R.placeRace  the row in force (null: not a place race)
 //   R.tessieRace      Tessie allowed now (the page lets her surface in this race)     R.salute  { at, shown } once fired
-// Phase 2 (4.6, 4.7; owner go 2026-11-19): Glass Boat Chase (glassBoat(): the page's glass boat sim, or null on a
-// phone: chase() starts her from her Fannette stop just before the countdown, her head start; her wash slows the boats in it:
+// Phase 2: Glass Boat Chase (glassBoat(): the page's glass boat sim, or null with
+// ?glassboat=0: chase() starts her from her Fannette stop just before the countdown, her head start; her wash slows the boats in it:
 // S.wash, glassChase.js), Storm Run (onStorm(plan): the page's storm started at the gun on stormRun.js's arc, onStorm(null) stops it;
 // the race's gust band widened; a rival may be knocked down in a strong gust), Lights on the Lake (R.showRace: the page lets the
 // fireworks draw in this race; its hour 21:42 puts the show at 21:44, two minutes after the gun). The camera turns toward Tessie during

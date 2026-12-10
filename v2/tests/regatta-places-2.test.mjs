@@ -24,7 +24,7 @@ import { createBoatSim, waterFor } from '../sim/boat.js';
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const T = makeTerrain({ seed: 1 }), depthAt = (x, z) => -T.heightAt(x, z);
 
-test('registry: the six races in their cups, each cup with its hunt; phones skip Glass Boat Chase and Storm Run; the hub opens on the boat\'s cup', () => {
+test('registry: the six races in their cups, each cup with its hunt; a page without the glass boat skips Glass Boat Chase; the hub opens on the boat\'s cup', () => {
   const cups = listCups({ store: mem(), hunts: huntCounts({ falls: '2026-11-20', round: '2026-11-20', ball: '' }) });
   assert.deepEqual(cups.map((c) => [c.id, c.races.map((r) => r.id), c.hunt.id, c.hunt.found, c.hunt.of]), [
     ['emerald-bay', ['tea-house-run', 'tessies-deep', 'glass-boat-chase'], 'chart-the-bay', 3, 8],
@@ -34,11 +34,11 @@ test('registry: the six races in their cups, each cup with its hunt; phones skip
   assert.deepEqual([s.hour, s.rivals, s.hooks], [15, 4, ['storm']]);
   assert.deepEqual([l.hour, l.rivals, l.hooks], [21 + 42 / 60, 5, ['show']]);
   assert.ok(l.lengthM > 900 && l.lengthM < 1000, `the finale about 1 km: ${l.lengthM}`);
-  // the device: a phone's features (features.js) leave Lights on the Lake on (lit, no show), the chase and the storm off
-  const phone = hasFrom((n) => ({ tier: n === 'glassBoat' ? 'off' : 'off', on: false }));
+  // the page's features (features.js): Tessie and the glass boat off (L3 with ?glassboat=0) leave the other four races
+  const bare = hasFrom((n) => ({ tier: 'off', on: false }));
   const desk = hasFrom((n) => ({ tier: n === 'glassBoat' ? 'lite' : 'on', on: n !== 'glassBoat' }));
   const avail = (has) => listCups({ has }).flatMap((c) => c.races.filter((r) => r.available).map((r) => r.id));
-  assert.deepEqual(avail(phone), ['tea-house-run', 'pass-the-channel', 'lights-on-the-lake']);
+  assert.deepEqual(avail(bare), ['tea-house-run', 'pass-the-channel', 'storm-run', 'lights-on-the-lake']);
   assert.equal(avail(desk).length, 6, 'a lite glass boat still runs the chase');
   // the hub opens on the cup of the area the boat is in
   assert.equal(cupAt(0, 0), 'emerald-bay'); assert.equal(cupAt(-549, 217), 'emerald-bay'); assert.equal(cupAt(1500, -1150), 'the-mouth'); assert.equal(cupAt(2300, -1400), 'the-mouth');
@@ -152,9 +152,10 @@ test('engine: Glass Boat Chase starts the glass boat from her Fannette stop with
   let t = 0;
   assert.ok(sailTo(R, () => !!R.stats.result, 900, () => { for (let i = 0; i < 120; i++) { G.post({ x: B.phys.state.x, z: B.phys.state.z, heading: B.phys.state.heading, u: B.phys.state.u }, DT, t); t += DT; } }), JSON.stringify(R.state().me));
   assert.match(R.stats.result.gap ?? '', /Velia Travel/, 'the results card says whether she was caught');
-  // a phone: no glass boat, the race is not offered (the hub hides it) and the registry says so
-  const P2 = engine({ has: (f) => f !== 'glassBoat' && f !== 'storm' && f !== 'tessie' });
+  // a page without the glass boat or Tessie: the race is not offered (the hub hides it) and the registry says so
+  const bare = (f) => f !== 'glassBoat' && f !== 'tessie';
+  const P2 = engine({ has: bare });
   await P2.R.enter({ hub: true, deal: true });
-  assert.deepEqual(P2.R.hand && listCups({ has: (f) => f !== 'glassBoat' && f !== 'storm' && f !== 'tessie' })[0].races.filter((r) => r.available).map((r) => r.id), ['tea-house-run']);
+  assert.deepEqual(P2.R.hand && listCups({ has: bare })[0].races.filter((r) => r.available).map((r) => r.id), ['tea-house-run']);
 });
 

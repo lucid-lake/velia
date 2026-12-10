@@ -4,7 +4,7 @@
 // at the 2 × pace, the squall itself on the last leg), its cell passing over the course (ref: between the mark and the finish). The
 // race's gusts are let through the storm's band (the outflow's × 1.45 and its ± 30 % cells), so a reef or an eased main matters: a
 // knockdown is the race's 12 s hold, a second one the DNF (knocks.js). A rival in a strong gust may be knocked down too (seeded, at most
-// once each). Phones have no storm (features.js storm): the hub hides the race there. Pure (v2/tests/regatta-places-2.test.mjs).
+// once each). Pure (v2/tests/regatta-places-2.test.mjs).
 //   stormPlan(course) → { s0, rate, ref } for storm.start (the arc from its first second at the gun)
 //   STORM_RUN.band    the race's gust band in this race (geometry.js fairGust's { lo, hi })
 //   rivalKnockDue({ id, windMs, seed, done }) → true when this rival's gust knocks her down (once each, by a seeded share)
