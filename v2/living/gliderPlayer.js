@@ -34,7 +34,7 @@ export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', '
 export const GLIDER_INERT = new Set(['Space', 'KeyN', 'KeyR', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
 export const PLAY = Object.freeze({ veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
-  boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 10, pendingS: 8, motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
+  boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 10, pendingS: 8, runOutMs2: 3, motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
 export const TIP = Object.freeze({ kind: 'tip.glider.bank', text: 'A and D to bank. Circle where the eagle circles.', afterS: 0.8 });
 
 export function createGliderPlayer(ctx) {
@@ -159,7 +159,8 @@ export function createGliderPlayer(ctx) {
       const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
       const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0) };
-      if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') stepFrame(c, tick, airRec, groundY, DT);
+      if (land.state === 'ground' || land.state === 'stand') runOut(c);
+      else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') stepFrame(c, tick, airRec, groundY, DT);
       const ev = land.step(c, DT, tReal);
       if (ev?.state === 'settle' && ctx.veil) ctx.veil(1, PLAY.settleVeilS);
       poseOf(c, cur);
@@ -181,6 +182,13 @@ export function createGliderPlayer(ctx) {
     if (land.cardDue(tReal) && !S.endShown) { endCardShow(); if (ctx.veil && (land.end?.grade === 'settle' || land.end?.grade === 'water')) ctx.veil(0, PLAY.veilIn); }
   }
 
+  // on the ground the pilot runs it out on his feet: the ground speed falls at 3 m/s² to a stand, the air no longer carries the wing
+  function runOut(c) {
+    const vx = c.v.x + c.w.x, vz = c.v.z + c.w.z, gs = Math.hypot(vx, vz), k = gs > 0 ? Math.max(0, gs - PLAY.runOutMs2 * DT) / gs : 0;
+    c.w.x = 0; c.w.y = 0; c.w.z = 0; c.v.x = vx * k; c.v.y = 0; c.v.z = vz * k;
+    c.p.x += c.v.x * DT; c.p.z += c.v.z * DT; c.p.y = groundY(c.p.x, c.p.z) + polar.footM;
+    c.contact.groundSpeed = gs * k; c.contact.hFeet = 0; c.ground = true;
+  }
   // the motes: pollen and dust lifting in a slow spiral at the working thermals' bases within 450 m of the eye
   function stepMotes(eye) {
     moteN = 0;
@@ -269,7 +277,7 @@ export function createGliderPlayer(ctx) {
       if (!S.craft) return false;
       const c = S.craft, V = airspeed(c); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank;
       c.v.x = Math.sin(heading) * V; c.v.y = 0; c.v.z = -Math.cos(heading) * V;
-      poseOf(c, prev); poseOf(c, cur); Object.assign(drawn, cur); cam.reset();
+      poseOf(c, prev); poseOf(c, cur); Object.assign(drawn, cur); cam.reset(); land.reset(); S.endShown = false;
       return true;
     },
     hold(keys) { held.clear(); for (const k of keys ?? []) held.add(k); },   // the page tests' and captures' hands
