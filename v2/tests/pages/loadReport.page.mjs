@@ -42,6 +42,12 @@ try {
     check(['home', 'menu'].includes(r.state), `${name}: the card shows after the home card went live (${r.state})`);
     check(r.report.blocker.text.length > 10 && /\d s/.test(r.report.blocker.text), `${name}: a likely blocker: ${r.report.blocker.text}`);
     check(r.report.main.source === 'longtask' && r.report.resources.length > 20, `${name}: long tasks recorded (${r.report.main.count}), ${r.report.resources.length} files`);
+    // the living lake's shore-distance grids (terrain/*-d.lsz, -d2.lsz: the kayaks', the birds' and Cruise's) never hold up the first
+    // frame: none is asked for before it; a desktop asks for them after it, before the card is live (its kayaks are in at the lift)
+    const grids = r.report.resources.filter((x) => /^\/?terrain\/(.+\/)?[a-z]+-d2?\.ls[zh]$/.test(x.path));
+    const early = grids.filter((x) => x.start < r.report.totals.firstFrame);
+    check(early.length === 0 && (name !== 'desktop' || grids.length >= 3),
+      `${name}: the shore grids after the first frame (${grids.length} asked for, ${early.length} before ${r.report.totals.firstFrame} ms: ${early.map((x) => x.path).join(', ')})`);
     check(r.report.device.gpu != null && r.report.device.quality != null, `${name}: the GPU and the quality level (${JSON.stringify(r.report.device.quality)})`);
     check(r.text.length <= 3000 && !/https?:\/\//.test(r.text) && !/127\.0\.0\.1/.test(JSON.stringify(r.report)), `${name}: the text ${r.text.length} chars, no host`);
     check(r.rows === r.report.stages.length && r.docW <= r.vw, `${name}: a bar per stage (${r.rows}), no sideways scroll (${r.docW} / ${r.vw})`);
