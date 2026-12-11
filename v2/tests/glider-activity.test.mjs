@@ -183,6 +183,27 @@ test('the eagle guided onto her circle\'s time: it starts where it is put and go
   assert.ok(Math.abs(took - periodS) < 0.1 * periodS, `a circle in ${took.toFixed(1)} s`);
 });
 
+test('the guided eagle drifts with its column and holds its lead ahead of her round it', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const periodS = 14.3, lead = 70 * DEG, w = 2 * Math.PI / periodS, R = 30;
+  let cx = 3000, cz = -2000;
+  const e = S.guide({ x: cx, y: 700, z: cz, side: 1, top: 720, periodS, at: 0, lead });
+  let her = { x: cx, z: cz }, far = 0, sum = 0, n = 0;
+  S.setAir(() => ({ x: cx, z: cz, top: 720, her }));
+  for (let i = 0; i < 60 * 60; i++) {
+    const t = i / 60; cx += 9 / 60;   // the column drifting east at 9 m/s (a 17 kn afternoon); she circles it clockwise from above (+x toward +z)
+    her = { x: cx + R * Math.cos(w * t + 1.0), z: cz + R * Math.sin(w * t + 1.0) };
+    S.update(t, [0, 500, 0]);
+    if (t > 20) {
+      far = Math.max(far, Math.hypot(e.pos[0] - cx, e.pos[2] - cz));
+      const d = Math.atan2(e.pos[2] - cz, e.pos[0] - cx) - Math.atan2(her.z - cz, her.x - cx); sum += Math.atan2(Math.sin(d), Math.cos(d)); n++;
+    }
+  }
+  assert.ok(far < 2 * e.sp.flight.circleR, `the eagle kept within ${far.toFixed(0)} m of the drifting column`);
+  assert.ok(Math.abs(sum / n - lead) < 30 * DEG, `its lead ${(sum / n / DEG).toFixed(0)}° (asked 70°)`);
+});
+
 test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is near, none where every way is shoal', () => {
   const deep = () => 30, L = clearLeg(deep, 0, 0, 0);
   assert.equal(L, SKIPPER_LOOP.legM);

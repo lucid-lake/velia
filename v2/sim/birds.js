@@ -506,28 +506,41 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
   }
 
   // the glider's air while it is flown (living/gliderPlayer.js): the guided eagle circles where the launch column stands at its height
-  // and keeps circling (its circle's own clock held), so it marks the lift; v1's flight (src/birds/flight.js stepSoar) flies it
+  // and keeps circling (its circle's own clock held), so it marks the lift; v1's flight (src/birds/flight.js stepSoar) flies it,
+  // carried with the column as it drifts (a bird circling in a thermal moves with its air; a jump of over 5 m in a step is not
+  // drift: the column found anew). With
+  // her place given (her), it holds `lead` ahead of her round the column: its circle a little wider when it is too far ahead, a
+  // little tighter when behind (0.8–1.25 of its radius: a slower or quicker circle at its own cruise, a bank it can fly)
   let air = null;
   function guideStep(b) {
-    const c = air?.(b.pos[1]);
-    if (c && Number.isFinite(c.x) && Number.isFinite(c.z)) { b.state.centre[0] = c.x; b.state.centre[1] = c.z; }
-    if (Number.isFinite(c?.top)) b.state.top = c.top;
-    b.state.phase = 'circle'; b.state.left = Infinity;
+    const c = air?.(b.pos[1]), S = b.state;
+    if (c && Number.isFinite(c.x) && Number.isFinite(c.z)) {
+      if (S.col) { const dx = c.x - S.col[0], dz = c.z - S.col[1]; if (Math.hypot(dx, dz) < 5) { b.pos[0] += dx; b.pos[2] += dz; } }
+      S.col = [c.x, c.z]; S.centre[0] = c.x; S.centre[1] = c.z;
+    }
+    if (Number.isFinite(c?.top)) S.top = c.top;
+    if (c?.her && S.lead != null) {
+      const ae = Math.atan2(b.pos[2] - S.centre[1], b.pos[0] - S.centre[0]), ah = Math.atan2(c.her.z - S.centre[1], c.her.x - S.centre[0]);
+      const err = wrapPi(S.dir * (ae - ah) - S.lead);
+      S.radius = S.r0 * Math.min(1.25, Math.max(0.8, 1 + 0.5 * err));
+    }
+    S.phase = 'circle'; S.left = Infinity;
   }
   return {
     update, cue, places, birds, stats, log, events, draw, snag, counts, tier: T,
     // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 clockwise from above, or −1),
     // its circle's top at `top`; periodS: its circle's time at its cruise (the radius from it; by default its own circleR), at: where
-    // on the circle it starts (rad from +x toward +z); it stays there while the glider's air is set (setAir) and goes back to v1's
-    // soaring when it is cleared
-    guide({ x, y, z, side = 1, top = y + 60, periodS = null, at = 0 }) {
+    // on the circle it starts (rad from +x toward +z), lead: how far ahead of the glider it holds round the circle (rad; the air's
+    // `her`); it stays there while the glider's air is set (setAir) and goes back to v1's soaring when it is cleared
+    guide({ x, y, z, side = 1, top = y + 60, periodS = null, at = 0, lead = null }) {
       const R = periodS ? eagle.sp.flight.cruise * periodS / (2 * Math.PI) : eagle.sp.flight.circleR;
       eagle.mode = 'soar'; eagle.homing = false; eagle.fade = 1; eagle.guided = true;
       eagle.pos = [x + R * Math.cos(at), y, z + R * Math.sin(at)]; eagle.yaw = Math.atan2(-Math.sin(at) * side, Math.cos(at) * side);
-      eagle.state = { centre: [x, z], top, radius: R, phase: 'circle', dir: side, left: Infinity };
+      eagle.state = { centre: [x, z], top, radius: R, r0: R, lead, phase: 'circle', dir: side, left: Infinity };
       return eagle;
     },
-    // air(y) → { x, z, top? } the column's centre at height y while the glider flies (top: its circle's top now); null: the eagle
+    // air(y) → { x, z, top?, her? } the column's centre at height y while the glider flies (top: its circle's top now; her: the
+    // glider's { x, z }, for the lead); null: the eagle
     // soars on as v1's from where it is
     setAir(fn) { air = fn ?? null; if (!air && eagle.guided) { eagle.guided = false; eagle.state.left = null; } },
     get guided() { return !!eagle.guided; },

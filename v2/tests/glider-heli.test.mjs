@@ -25,10 +25,10 @@ function onScreen(P, x, y, z, h) {
   return Math.abs(sx) < 640 && Math.abs(sy) < 360 ? (k * 11.66) / Math.hypot(...d) : 0;
 }
 
-function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, side = 1 } = {}) {
+function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, side = 1, column = COLUMN } = {}) {
   const S = createHelicopters({ tracks, hour, seed: 3 });
   S.post(0.5, { hour });
-  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: 0, facingDeg: 270, speedMs: V, column: turnDegS ? COLUMN : null, side }, ground);
+  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: 0, facingDeg: 270, speedMs: V, column: turnDegS ? column : null, side }, ground);
   let x = start.x, z = start.z, y = start.y, h = 0, minSlant = Infinity, worst = Infinity, closeT = null, seen = 0;
   const rnd = mulberry32(7);
   for (let t = 0; t < s; t += 0.25) {
@@ -68,6 +68,12 @@ test('circling the way it was aimed for, her chase camera sees it side-on: 40 px
     const r = fly({ turnDegS, side });
     assert.ok(r.seen >= 4, `turn ${turnDegS}: ${r.seen} s at 40 px or more`);
   }
+});
+
+test('her circle 50 m off the column it was aimed at: the pass re-aims where it crosses, and her camera still holds it 4 s or more at 40 px', () => {
+  const r = fly({ turnDegS: 24, side: 1, column: { x: COLUMN.x - 45, z: COLUMN.z + 20 } });
+  assert.ok(r.seen >= 4, `${r.seen} s at 40 px or more`);
+  assert.ok(r.minSlant >= 150, `closest slant ${r.minSlant.toFixed(0)} m`);
 });
 
 test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 60 m between them', () => {

@@ -99,17 +99,18 @@ export function createGliderPlayer(ctx) {
     land.reset(); ramp.reset(); held.clear(); cam.reset();
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
     // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
-    const bd = ctx.birds?.();
+    const bd = ctx.birds?.(), col = columnAt(L.eagle.y) ?? L.eagle;   // the column at the eagle's height, as it will circle it
     if (bd?.guide) {
       const E = PLAY.eagle, vt = steadyGlide(polar, polar.clTrim, rho(p.y)).speedMs, b = E.bankDeg * DEG, V = vt / Math.sqrt(Math.cos(b));
-      const periodS = 2 * Math.PI * V / (GRAV * Math.tan(b)), d = Math.hypot(p.x - L.eagle.x, p.z - L.eagle.z), joinS = Math.max(0, d - E.orbitM) / vt;
-      const at = Math.atan2(p.z - L.eagle.z, p.x - L.eagle.x) + E.side * (E.leadDeg * DEG - (2 * Math.PI / periodS) * joinS);
-      bd.guide({ x: L.eagle.x, y: L.eagle.y, z: L.eagle.z, side: E.side, top: p.y + 150, periodS, at });
-      bd.setAir((y) => { const c = columnAt(y); if (c) c.top = S.craft.p.y + PLAY.eagleOverM; return c; });   // a little higher in the same air
+      const periodS = 2 * Math.PI * V / (GRAV * Math.tan(b)), d = Math.hypot(p.x - col.x, p.z - col.z), joinS = Math.max(0, d - E.orbitM) / vt;
+      const at = Math.atan2(p.z - col.z, p.x - col.x) + E.side * (E.leadDeg * DEG - (2 * Math.PI / periodS) * joinS);
+      bd.guide({ x: col.x, y: L.eagle.y, z: col.z, side: E.side, top: p.y + 150, periodS, at, lead: E.leadDeg * DEG });
+      // a little higher in the same air, holding its lead on her
+      bd.setAir((y) => { const c = columnAt(y); if (c) { c.top = S.craft.p.y + PLAY.eagleOverM; c.her = { x: S.craft.p.x, z: S.craft.p.z }; } return c; });
     }
     // the helicopter's pass, aimed now (under the veil) at her flight as predicted: on to the column, then circling it the eagle's way
     S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg, speedMs: L.at.speedMs,
-      column: { x: L.eagle.x, z: L.eagle.z }, side: PLAY.eagle.side }) ?? null;
+      column: { x: col.x, z: col.z }, side: PLAY.eagle.side }) ?? null;
   }
   // the launch column's centre at height y (the motes' cue: its source, its drift and its lean), or null when it is not near
   function columnAt(y) {
