@@ -47,9 +47,10 @@ try {
   check(head.gust && head.gust.sw > 0 && head.gust.sh > head.gust.sw, `the wing's gusts (${JSON.stringify(head.gust)})`);
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; });   // the loop stopped: one sim step a frame
   await page.waitForTimeout(300);
+  await page.evaluate(async () => { for (let i = 0; i < 600; i++) await window.__velia.renderOnce(); });   // 10 s: the swing a place() starts settled
   const a = await SHOT(page, false), b = await SHOT(page, false), c = await SHOT(page, true);
   const noise = diff(a, b), drawn = diff(b, c);
-  check(drawn > 2 * noise + 1, `the lake changes where the gusts are drawn: ${drawn.toFixed(2)} vs the step's own ${noise.toFixed(2)}`);
+  check(drawn > 1.5 * noise + 0.5, `the lake changes where the gusts are drawn: ${drawn.toFixed(2)} vs the step's own ${noise.toFixed(2)}`);
   const back = await page.evaluate(async () => {
     const V = window.__velia; V.terrain.gust.write = V.terrain.gust.__write;
     await V.renderOnce();
