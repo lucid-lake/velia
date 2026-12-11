@@ -58,6 +58,7 @@ fn mxNoise3(p: vec3f) -> f32 {
 export const landmarkParts = (J, { lite = false } = {}) => (lite ? J.parts.filter((p) => !p.fine) : J.parts);
 
 const MORTAR = lin(0x8a867d);
+export const WEATHER_FAR = 0.38;   // Vikingsholm's granite and shakes far off: their mean share of the albedo (weathered, below)
 export const TEA_NIGHT = 0.15;   // the tea house's night trim (the fragment's tea kinds, below)
 export const TEA_SKY = Object.freeze({ neutral: 0.85, tint: [1.0, 1.0, 0.98] });   // the tea house's sky light toward neutral (litTea, below)
 export const LANDMARKS_WGSL = (fs, blend) => `diagnostic(off, derivative_uniformity);
@@ -74,6 +75,7 @@ ${SHADOW_STRUCT}
 ${SHADOW_READ('tShadowT', 'sShadowT')}
 ${MX_NOISE_WGSL}
 ${MX_NOISE3_WGSL}
+const WEATHER_FAR = ${WEATHER_FAR.toFixed(3)};
 const TEA_NIGHT = ${TEA_NIGHT.toFixed(3)}; const TEA_SKY_NEUTRAL = ${TEA_SKY.neutral.toFixed(3)}; const TEA_SKY_TINT = vec3f(${TEA_SKY.tint.map((x) => x.toFixed(3)).join(', ')});
 struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) uv: vec2f }
 struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) uv: vec2f }
@@ -120,13 +122,13 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
 }
 // Vikingsholm's granite and shakes weathered (× their albedo): patches a few m across (damp, lichen, the stones' own runs) and
 // streaks down from the eaves and sills, along: m across the face. Near (sharp 1) a light touch over the stones' and shakes' own
-// tones; far off (sharp 0), where those average to one flat pale grey that stood out bright against the forest, all of it and a
-// shade darker, as the photos from the water show the house in its trees
+// tones; far off (sharp 0), where those average to one flat pale grey that stood out as the brightest thing on the shore, all
+// of it round WEATHER_FAR of the albedo, as the photos from the water show the house: a grey under the trees' shade
 fn weathered(p: vec3f, along: f32, sharp: f32) -> f32 {
   let blot = mxNoise3(p * 0.45);
   let streak = mxNoise(vec2f(along * 0.5, p.y * 0.22));
-  let tone = 0.74 + 0.32 * blot + 0.14 * streak;
-  return mix(1.0, tone, 0.2 + 0.8 * (1.0 - sharp));
+  let mottle = 0.32 * blot + 0.14 * streak;
+  return mix(0.948 + 0.2 * mottle, WEATHER_FAR + mottle, 1.0 - sharp);
 }
 @fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let p = v.world; let kind0 = u32(round(v.a.w));

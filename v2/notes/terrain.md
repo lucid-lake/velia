@@ -903,10 +903,13 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   cone; the north and south wings in dark timber between carved posts under living sod (a lumpy grid off its planes, kind 9's grass
   and straw, tussocks a metre or two across, the fringe over the eaves), red brick chimneys. The north wing's range runs on past the
   square tower, set back from its face, its long wall and its turf to the lake: the one sod roof the lake photos show, and the turf
-  a player sees from the beach and the bay. The west wing's barge boards cross at its gable peaks and end in dragon heads turned out
-  (the sod-roof photo); no lake photo shows a dragon head, and the east wing hides the west wing from the water. Far off, the
-  granite and the shakes weather (render/landmarks.js `weathered`: patches and streaks, a shade darker), so the house sits in its
-  trees instead of standing out a flat pale grey. The grounds: the sand path from the doors across the lawn (kind 10, the beach's
+  a player sees from the beach and the bay. The west wing's barge boards cross at its gable peaks and end in carved dragon heads
+  turned out (the sod-roof photo): each one board 0.12 m thick cut to an outline (`DRAGON`: a neck with a saw-toothed crest, a
+  curled snout over open jaws, a brow and a horn swept back), a painted eye standing proud on each side. No lake photo shows a
+  dragon head, and the east wing hides the west wing from the water: no player view from the lake or the beach shows them.
+  Far off, the granite and the shakes weather (render/landmarks.js `weathered`: patches and streaks round `WEATHER_FAR`, 0.38 of
+  their albedo), so the house sits in its trees as a grey under their shade; at 0.74 it was the brightest thing on the shore
+  from the bay's head, a pale pink-grey. The grounds: the sand path from the doors across the lawn (kind 10, the beach's
   own tan), its rows fixed by its length, on past the fence and the beach's sand line (where the ground photo's lawn gives way to
   the sand, about 18 m up from the water) and narrowing to a point 2.5 m onto the sand; the split-rail fence with its gap.
   Fifteen trees from the photos (old Jeffrey pines in front of the lake face, data layer 10, their crowns from half their height

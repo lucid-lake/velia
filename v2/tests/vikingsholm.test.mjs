@@ -56,6 +56,59 @@ test('the dragon heads cross at the west wing\'s gable peaks, a pair at each, tu
   }
 });
 
+test('each dragon head is carved: one board of even thickness, open jaws, a painted eye standing proud on each side', () => {
+  const carve = P.find((p) => p.a === 0x52291a), eye = P.find((p) => p.a === 0x8a5a36), shakes = P.find((p) => p.kind === 11);
+  const ridge = Math.max(...near(shakes).filter(([x, , z]) => uv(x, z)[1] < -15 && Math.abs(uv(x, z)[0] + 1.5) < 9).map((q) => q[1]));
+  // the heads: the carved work over the west wing's ridge grouped by gable; of each, the triangles wholly within 0.8 m of its top
+  // (the heads, not the barge boards' ends); then a head each side of its peak (below)
+  const gables = [];
+  for (let i = 0; i < carve.idx.length; i += 3) {
+    const t = [0, 1, 2].map((k) => carve.pos.slice(3 * carve.idx[i + k], 3 * carve.idx[i + k] + 3));
+    const c = uv((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3);
+    if (!t.every((q) => q[1] > ridge - 1) || c[1] > -15) continue;
+    const g = gables.find((G) => Math.hypot(G.c[0] - c[0], G.c[1] - c[1]) < 3);
+    if (g) g.t.push(t); else gables.push({ c, t: [t] });
+  }
+  for (const g of gables) { const top = Math.max(...g.t.flat().map((q) => q[1])); g.t = g.t.filter((t) => t.every((q) => q[1] > top - 0.8)); }
+  assert.ok(gables.length >= 3, `${gables.length} gables with heads`);
+  const clusters = (xs, tol) => xs.sort((a, b) => a - b).reduce((g, x) => { if (g.length && x - g.at(-1).at(-1) < tol) g.at(-1).push(x); else g.push([x]); return g; }, []);
+  const nrm = ([a, b, d]) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1;
+    return n.map((x) => x / l);
+  };
+  for (const { c: gc, t: GT } of gables) for (const sd of [-1, 1]) {
+    // the gable's board normal: level, the faces' most common; a head each side of the gable's middle along the board
+    const level = GT.map(nrm).filter((n) => Math.abs(n[1]) < 0.05);
+    const nb = level.reduce((best, n) => { const k = level.filter((m) => Math.abs(m[0] * n[0] + m[2] * n[2]) > 0.999).length; return k > best.k ? { n, k } : best; }, { k: 0 }).n;
+    const along = (q) => q[0] * -nb[2] + q[2] * nb[0], gm = GT.flat().reduce((a, q) => a + along(q), 0) / (3 * GT.length);
+    const T = GT.filter((t) => Math.sign(t.reduce((a, q) => a + along(q), 0) / 3 - gm) === sd);
+    const c = [gc[0], gc[1], sd], at = `head ${sd} at ${gc.map((x) => x.toFixed(1)).join(', ')}`, all = T.flat();
+    assert.ok(T.length > 20, `${at}: carved (${T.length} faces)`);
+    // every corner on one of two planes 0.12 m apart (one board, no beams of other sizes)
+    const off = (q) => q[0] * nb[0] + q[2] * nb[2];
+    const planes = clusters(all.map(off), 0.02).map((g) => g.reduce((a, b) => a + b) / g.length);
+    assert.ok(planes.length === 2 && Math.abs(planes[1] - planes[0] - 0.12) < 0.01, `${at}: one board (planes ${planes.map((x) => x.toFixed(3)).join(', ')})`);
+    // in the board's plane (e along it, out from the neck's foot toward the snout; y up): a line across the jaws near the snout
+    // meets the upper jaw, the open mouth and the lower jaw
+    const e0 = along, y0 = Math.min(...all.map((q) => q[1])), y1 = Math.max(...all.map((q) => q[1]));
+    const foot = all.filter((q) => q[1] < y0 + 0.1), mean = (qs) => qs.reduce((a, q) => a + e0(q), 0) / qs.length;
+    const sg = Math.sign(mean(all) - mean(foot)), e = (q) => sg * e0(q), x = Math.max(...all.map(e)) - 0.2;
+    const cover = (y) => T.some((t) => {
+      const [A, B, C] = t.map((q) => [e(q), q[1]]), s = (p, r) => (r[0] - p[0]) * (y - p[1]) - (r[1] - p[1]) * (x - p[0]);
+      const d = [s(A, B), s(B, C), s(C, A)];
+      return d.some((v) => Math.abs(v) > 1e-9) && (d.every((v) => v >= -1e-9) || d.every((v) => v <= 1e-9));
+    });
+    const runs = [];
+    for (let y = y0; y <= y1; y += 0.005) { const w = cover(y); if (!runs.length || runs.at(-1).w !== w) runs.push({ w, y }); }
+    assert.ok(runs.filter((r) => r.w).length >= 2, `${at}: open jaws (${runs.map((r) => `${r.w ? 'wood' : 'air'} from ${r.y.toFixed(2)}`).join(', ')})`);
+    // its eye: the lighter paint, standing past both faces of the board
+    const mid = (planes[0] + planes[1]) / 2;
+    const eyes = near(eye).filter((q) => q[1] > y0 && Math.hypot(uv(q[0], q[2])[0] - c[0], uv(q[0], q[2])[1] - c[1]) < 3 && Math.sign(along(q) - gm) === sd).map((q) => off(q) - mid);
+    assert.ok(eyes.length && Math.min(...eyes) < -0.08 && Math.max(...eyes) > 0.08, `${at}: an eye proud of both faces`);
+  }
+});
+
 test('the north wing\'s range past the square tower shows its turf to the lake, set back from the tower\'s face, low beside it', () => {
   const sod = sodOf(P), stone = P.find((p) => p.kind === 8);
   const tower = near(stone).map(([x, y, z]) => [...uv(x, z), y]).filter(([u, v]) => u < -12 && u > -21 && v > -4);
@@ -176,18 +229,19 @@ test('the path\'s rows are fixed by its length: a shore that never comes near st
   assert.ok(path.pos.length / 3 < 60, `${path.pos.length / 3} path vertices`);
 });
 
-test('far off the granite and the shakes weather in patches and streaks a shade darker; near, their own stones and courses lead', () => {
+test('far off the granite and the shakes weather in patches and streaks, about half their albedo; near, their own stones and courses lead', () => {
   const src = LANDMARKS_WGSL('', false);
   // its tone from the two noises (stubbed: blot, streak), then the share of it by the pixel's sharpness
   const W = (sharp, blot, streak) => {
     const S = wgslScope(src, 'fn weathered('), env = { p: 0, along: 0, sharp, mxNoise3: () => blot, mxNoise: () => streak, vec2f: () => 0 };
-    S.lets(['blot', 'streak', 'tone'], env);
+    S.lets(['blot', 'streak', 'mottle'], env);
     return S.expr('return ', env);
   };
   const range = (sharp) => { const k = [-0.6, 0, 0.6].flatMap((b) => [-0.6, 0.6].map((s) => W(sharp, b, s))); return [Math.min(...k), Math.max(...k), k.reduce((a, b) => a + b) / k.length]; };
   const [f0, f1, fm] = range(0), [n0, n1] = range(1);
   assert.ok(f1 - f0 > 0.35, `far: ${f0.toFixed(2)}..${f1.toFixed(2)} across the patches`);
-  assert.ok(fm < 0.8, `far: a shade darker (${fm.toFixed(2)} of the albedo on average)`);
+  // (from the bay's head 1.3 km off, the house at 0.74 of its albedo was the brightest thing on the shore, a pale pink-grey)
+  assert.ok(fm < 0.5, `far: under the trees' shade (${fm.toFixed(2)} of the albedo on average)`);
   assert.ok(n1 - n0 < 0.12 && n0 > 0.85, `near: ${n0.toFixed(2)}..${n1.toFixed(2)}, a light touch`);
 });
 

@@ -248,17 +248,44 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
     }
     box('copper', u, v, 0.1, 0.1, yE + rise - 0.2, yE + rise + 1.0, {});
   };
+  // a flat carving: an outline (x, y) in a plane, cut from a board w thick; at(x, y, k) the point k of the half thickness off
+  // the plane. The faces' cut by ear clipping (the outline need not be convex), its edges' sides square to it
+  const carving = (name, outline, at, w) => {
+    const Q = (i, k) => at(...outline[i], k * w / 2), n = outline.length;
+    const up = unit(sub(Q(0, 1), Q(0, -1)));
+    let area = 0; for (let i = 0; i < n; i++) { const [a, b] = outline[i], [c, d] = outline[(i + 1) % n]; area += a * d - c * b; }
+    const left = (i, j, k) => { const [a, b] = outline[i], [c, d] = outline[j], [e, f] = outline[k]; return Math.sign(area) * ((c - a) * (f - b) - (d - b) * (e - a)); };
+    const inside = (m, i, j, k) => left(i, j, m) > 0 && left(j, k, m) > 0 && left(k, i, m) > 0;
+    const ring = [...outline.keys()];
+    while (ring.length > 3) {
+      const at3 = ring.findIndex((j, r) => { const i = ring[(r + ring.length - 1) % ring.length], k = ring[(r + 1) % ring.length];
+        return left(i, j, k) > 1e-9 && !ring.some((m) => m !== i && m !== j && m !== k && inside(m, i, j, k)); });
+      const r = at3 < 0 ? 0 : at3, i = ring[(r + ring.length - 1) % ring.length], j = ring[r], k = ring[(r + 1) % ring.length];
+      for (const sk of [-1, 1]) face(name, [Q(i, sk), Q(j, sk), Q(k, sk)], up.map((x) => x * sk));
+      ring.splice(r, 1);
+    }
+    for (const sk of [-1, 1]) face(name, ring.map((i) => Q(i, sk)), up.map((x) => x * sk));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, e = sub(Q(j, 0), Q(i, 0)), out = unit(cross(e, up)).map((x) => x * Math.sign(area));
+      face(name, [Q(i, -1), Q(j, -1), Q(j, 1), Q(i, 1)], out);
+    }
+  };
+  // a carved dragon's head and neck, in the barge board's plane (x out past the apex, y up from the ridge, m): the neck rising
+  // from the board's end with a saw-toothed crest down its back, the head turned out level, a curled snout over open jaws, the
+  // lower jaw's tip curled up, a brow and a horn swept back (the Norse stave churches' gable dragons, the sod-roof photo's)
+  const DRAGON = [[0.42, 0.48], [0.62, 0.7], [0.74, 0.88], [0.86, 0.94], [1.1, 0.9], [1.32, 0.88], [1.46, 0.95], [1.48, 1.03],
+    [1.36, 1.0], [1.12, 1.04], [1.0, 1.08], [1.14, 1.12], [1.4, 1.14], [1.56, 1.18], [1.63, 1.28], [1.55, 1.33], [1.4, 1.3],
+    [1.22, 1.33], [1.08, 1.41], [1.02, 1.56], [0.86, 1.63], [0.9, 1.5], [0.8, 1.4], [0.64, 1.34], [0.66, 1.18], [0.5, 1.1],
+    [0.53, 0.93], [0.38, 0.84], [0.41, 0.67]];
   // the dragon heads at a gable's peak (the sod-roof photo): the two barge boards run up the slopes, cross at the apex and stand
-  // on past it, each rising into a neck and a head turned out and level, its jaw open and a crest on its neck; all in the
+  // on past it, each ending in a carved dragon's head (DRAGON) turned out, a painted eye standing proud on each side; all in the
   // gable's plane (s), so the pair reads as an X with two heads against the sky
   const dragons = (P, s, yR, hd, slope, t) => {
     for (const sd of [-1, 1]) {
-      const k = (d, dy) => P(s, yR + t + dy, -sd * d), d0 = hd * 0.6;
+      const k = (d, dy, ds = 0) => P(s + ds, yR + t + dy, -sd * d), d0 = hd * 0.6;
       beam('carve', k(-d0, 0.05 - d0 * slope), k(0.5, 0.6), 0.1, 0.28);   // the barge board, up its slope and past the apex
-      beam('carve', k(0.5, 0.6), k(0.82, 1.1), 0.1, 0.24);                // the neck
-      beam('carve', k(0.82, 1.1), k(1.45, 1.2), 0.13, 0.27);              // the head, turned out
-      beam('carve', k(0.9, 0.98), k(1.38, 0.92), 0.08, 0.08);             // the open jaw
-      beam('carve', k(0.62, 1.02), k(0.5, 1.42), 0.04, 0.12);             // the crest
+      carving('carve', DRAGON, (x, y, ds) => k(x, y, ds), 0.12);
+      beam('fan', k(1.17, 1.24, -0.11), k(1.17, 1.24, 0.11), 0.07, 0.07);   // the eyes, through the head, in the fans' lighter paint
     }
   };
   // a point on a wall: along it at s, y up, out from its face; the wall's plane at c (sign sv), along u when alongU
