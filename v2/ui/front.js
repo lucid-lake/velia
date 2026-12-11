@@ -18,6 +18,7 @@ import { pageFocus } from '../../src/ui/focusStack.js';
 import { keysPageHtml, KEYS_CSS } from './keysPage.js';   // Menu › Keys: the key tabs and the picture (ui/keyMap.js)
 import { createWords } from '../../src/ui/words.js';
 import { feature } from '../../src/core/features.js';
+import { listed, activityRow } from '../engine/activities.js';
 import { browserName } from '../../src/ui/feedback.js';
 import { attractSettings } from '../../src/ui/attract.js';
 import { FLAGS } from '../../src/sim/core/flags.js';
@@ -116,7 +117,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     modeSelects: () => document.documentElement.dataset.mapCard === 'panel',   // the desktop and tablet panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): a mode press selects, Set sail starts it, Resume in play; the phone card keeps a tap entering
     remembered: () => settings.get('lastMode'),   // the mode last entered is lit first on the panel (?mode= wins)
     goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in, Launch; in play Resume, or the word of a changed pick
-      const S = ui?.services, vp = S?.get('vesselPick')?.get?.() ?? 'halcyon', act = vp === 'halcyon' ? null : vp, word = act ? GO_WORDS[act] : GO_WORDS[mode] ?? GO_WORDS.sail;
+      const S = ui?.services, vp = S?.get('vesselPick')?.get?.() ?? 'halcyon', act = vp === 'halcyon' ? null : vp, word = act ? activityRow(act)?.go ?? GO_WORDS.sail : GO_WORDS[mode] ?? GO_WORDS.sail;   // an activity's word is its row's (engine/activities.js go)
       if (!menu) return word;
       const as = S?.get('played')?.as ?? 'boat';
       return changed || (act ?? 'boat') !== as ? word : null;
@@ -146,9 +147,11 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   removeRows(root);   // Setup is one page with the quality row; every other row is the code's rule; v1's page keeps them
   const soon = markSoon(root);
   applySetup({ settings, quality, changed: () => home.paint() });   // the quality row acts the moment it changes (Setup's or the stats panel's), and Setup shows it
-  // the first paint's ledger (tools/loading_shell.py) carries the Sail | Tessie row for every device; where she is not playable (a phone:
-  // src/core/features.js playTessie) her cell goes and the row hides, so no mount or reader finds her (the panel shows its boat label)
-  if (!feature('playTessie').on) { const led = root.querySelector('.lk-ledger'); led?.querySelector('[data-vb=tessie]')?.remove(); const seg = led?.querySelector('[data-lr=vessel]'); if (seg) seg.hidden = true; }
+  // the first paint's ledger (tools/loading_shell.py) carries every activity's row for every device; a row this device does not list (a
+  // phone: Sail alone) goes, so no mount or reader finds it, and with Sail alone the legend hides (the panel shows its boat label)
+  { const led = root.querySelector('.lk-ledger'), on = new Set(listed(feature).map((r) => (r.home ? 'halcyon' : r.id)));
+    for (const b of led?.querySelectorAll('[data-vb]') ?? []) if (!on.has(b.dataset.vb)) b.remove();
+    const seg = led?.querySelector('[data-lr=vessel]'); if (seg && on.size < 2) seg.hidden = true; }
 
   mountAbout(root, { versionLine: V2_NEWS.versionLine });
   // owner 2026-11-19: About has no classic link and no loading report link (the no-WebGPU page, v2/start.js, still links /classic/; ?loadreport=1 and the long press still open the report)

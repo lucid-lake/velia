@@ -15,9 +15,9 @@ import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
 import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
-import { ledgerHtml, CAPTIONS, CRAFTS, MARKS } from '../ui/chart/panelPlan.js';
+import { ledgerHtml, CRAFTS } from '../ui/chart/panelPlan.js';
+import { vignette } from '../ui/activityArt.js';
 import { GLIDERS } from '../../src/ui/settings.js';
-import { GO_WORDS } from '../ui/frontPlan.js';
 import { LEAN_CLASS, TIP as TIP_CLASS } from '../ui/leanSkipper.js';
 import { TIPS, VIEWS } from '../living/gliderPlayer.js';
 
@@ -326,14 +326,14 @@ test('the hands add up: keys, pad and finger summed per axis and clamped to ±1'
   assert.ok(Math.abs(o.roll - 0.3) < 1e-12 && Math.abs(o.pitch - 0.2) < 1e-12);
 });
 
-test('the menu card: a Glider tab in the activity row (its mark, its line, the row\'s order), its caption and Launch', () => {
-  const tabs = [...ledgerHtml().matchAll(/data-vb="(\w+)"[^>]*>(<svg[^]*?<\/svg>)<span class="nm"><b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => ({ id: m[1], svg: m[2], name: m[3], sub: m[4] }));
+test('the menu card: a Glider row in the activity legend (its vignette, its line, the table\'s order), its caption and Launch', () => {
+  const tabs = [...ledgerHtml().matchAll(/data-vb="(\w+)"[^>]*>(<svg class="vg"[^]*?<\/svg>)<span class="nm"><b>([^<]+)<\/b><i>([^<]+)<\/i>/g)].map((m) => ({ id: m[1], svg: m[2], name: m[3], sub: m[4] }));
   assert.deepEqual(tabs.map((t) => t.id), ['halcyon', 'tessie', 'glider'], 'the table\'s order');
   const g = tabs[2], r = activityRow('glider');
-  assert.deepEqual([g.name, g.sub, g.svg], [r.label, r.sub, MARKS.glider]);
-  assert.equal(CAPTIONS.glider, undefined, 'the glider\'s row holds its crafts, not a caption');
+  assert.deepEqual([g.name, g.sub, g.svg], [r.label, r.sub, vignette(r)]);
+  assert.match(r.caption, /near your start/, 'its caption: the crafts\' description (the strip shows the crafts)');
   assert.deepEqual(CRAFTS.map(([id]) => id), GLIDERS, 'the crafts are the settings\' gliders, in order');
-  assert.equal(GO_WORDS.glider, r.go);
+  assert.equal(r.go, 'Launch');
 });
 
 test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s line, in the keys\' words and a finger\'s; the camera ▾ rows', () => {
