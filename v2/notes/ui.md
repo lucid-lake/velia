@@ -343,7 +343,7 @@ inside of the nose shows), the panel in its shade with its instruments (the airs
 the altimeter on the height; the compass and the radio under them), the canopy's frame (its rim along the sills and its bow over the
 glare shield's front), the yaw string taped on the glass ahead, and the glass seen from inside (the cockpit faintly mirrored at a grazing
 angle, the sun's haze through the pane, a sheen along the bubble). The nose falls away under the canopy's front frame and the wing roots
-sit 0.6 m behind the pilot's eyes, so a forward look shows neither (as in the glider itself); a drag to the side shows the wing; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
+sit 0.6 m behind the pilot's eyes, so a forward look shows neither (as in the glider itself); the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
 rest on a wingtip. Tests: `v2/tests/sailplane-flight.test.mjs`, `sailplane-mesh.test.mjs`, `glider-player.test.mjs`,
 `v2/tests/pages/gliderSail.page.mjs`.
 
