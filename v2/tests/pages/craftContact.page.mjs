@@ -19,9 +19,12 @@ const open = async (q, n = 240) => {
   await page.goto(`${BASE}/?${q}&hour=13&seed=1&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   const k = await page.evaluate(async (n) => {
-    let s = null;
-    for (let i = 0; i < n; i++) { window.__velia.renderOnce(); s = window.__velia.kayaks?.stats?.() ?? null; if (window.__velia.kayaks?.fleet && i > 4) break; await new Promise((r) => setTimeout(r, 25)); }
-    window.__velia.renderOnce(); s = window.__velia.kayaks?.stats?.() ?? null;
+    for (let i = 0; i < n; i++) {
+      window.__velia.renderOnce();
+      if (window.__velia.kayaks?.fleet && i > 4) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    window.__velia.renderOnce(); const s = window.__velia.kayaks?.stats?.() ?? null;
     const d = window.__velia.kayaks?.fleet?.draws;
     return { fleet: !!d, kayaks: d ? d.full.length + d.mid.length + d.far.length : 0, contact: s?.contact ?? null, errors: window.__velia.errors.slice(0, 3) };
   }, n);

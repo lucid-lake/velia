@@ -119,7 +119,10 @@ test('the kayaks\' bow V: v1\'s 38° arms from a cruise\'s pace, faded in with t
   const vf = (camY, far) => wgslScope(K, '@fragment fn fs(').lets(['el', 'vf'], { F: { cam: { y: camY, xz: 0 } }, a: { y: 0 }, P: { xz: -far },
     length: Math.abs, atan2: Math.atan2, degrees: (r) => r * 180 / Math.PI }).vf;   // (xz as a distance along the view: the stubs are scalar)
   const sp = CONTACT_LOOKS.small.spread, wl = 1 / CONTACT_LOOKS.small.waves;
-  const arm = (sf, off = 0, brk = 1) => { const W = wgslScope(K, '@fragment fn fs('); const { crest } = W.lets(['crest'], { sf, dist: sp * sf + off }); return W.expr('let armW = ', { arm: 1, crest, brk }); };
+  const arm = (sf, off = 0, brk = 1) => {
+    const W = wgslScope(K, '@fragment fn fs('); const { crest } = W.lets(['crest'], { sf, dist: sp * sf + off });
+    return W.expr('let armW = ', { arm: 1, crest, brk });
+  };
   near(arm(0), 1, 1e-6, 'a crest at the stem');
   assert.ok(arm(wl / 2) < 1e-6 && arm(wl) > 0.99, 'apart along the arm, a wavelet a wavelength');
   assert.ok(arm(0, wl / 8) < 1e-6, 'each crest tipped back off the arm\'s line (in echelon, never one even streak)');
@@ -203,7 +206,8 @@ test('the glass boat: a contact for each log at her waterline; her mirror sent u
   near(dy(0.05, 4), 0.4, 1e-6, 'a 0.05 tilt, 4 m from the surface point to her side: 0.4 m up her (her 0.28 m letters broken)');
   assert.equal(dy(0, 4), 0, 'a mirror-flat lake: whole');
   // the shift is what she is shaded at: the point and her own frame's height both move (an unmoved one kept her name whole)
-  const W = wgslScope(src.codes.tour, '@fragment fn fsMirror('); W.expr('let dy = ', { ripSlope: () => 0, F: { cam: { w: 0 } }, S: { xz: 0 }, dir: { xz: 1 }, v: { world: { xz: 1 } }, vec2f: (a) => a, dot: (a, b) => a * b, normalize: Math.sign, length: Math.abs });
+  const W = wgslScope(src.codes.tour, '@fragment fn fsMirror(');
+  W.expr('let dy = ', { ripSlope: () => 0, F: { cam: { w: 0 } }, S: { xz: 0 }, dir: { xz: 1 }, v: { world: { xz: 1 } }, vec2f: (a) => a, dot: (a, b) => a * b, normalize: Math.sign, length: Math.abs });
   const world = { y: 1 }, lp = { y: 1 }; W.every('src.', { world, lp, dy: 0.25 }, 'if (src.lp.y');
   near(world.y, 1.25, 1e-9, 'the point she is shaded at'); near(lp.y, 1.25, 1e-9, 'her frame\'s height (her name, her bands)');
   // across the view: a facet's sideways slope sends her image sideways by twice it times the ray's elevation there, over the gap
@@ -228,7 +232,8 @@ test('the glass boat: a contact for each log at her waterline; her mirror sent u
   const fm = wgslScope(src.codes.tour, '@fragment fn fsMirror(');
   assert.ok(fm.cond('onPost(v.lp)', { onPost: () => true, v: { lp: 0 } }), 'a post\'s fragment is checked');
   let at = null;
-  near(fm.expr('a *= ', { v: { world: { x: 2, y: -1, z: 0 }, lat: 0.1 }, ac: { x: 1, y: 0 }, ripLat: (p) => { at = p; return 0.4; }, postBreak: (d) => d, vec3f: (...a) => a }), 0.3, 1e-9, 'its shift past its joints\'');
+  const fe = { v: { world: { x: 2, y: -1, z: 0 }, lat: 0.1 }, ac: { x: 1, y: 0 }, ripLat: (p) => { at = p; return 0.4; }, postBreak: (d) => d, vec3f: (...a) => a };
+  near(fm.expr('a *= ', fe), 0.3, 1e-9, 'its shift past its joints\'');
   assert.deepEqual(at, [1.9, -1, 0], 'read where it stood');
   // her posts in POST_STEP_M lengths, so the mirror bends each joint (a post in one length stayed a straight rule)
   const M = buildTourMeshes(), VF = 7, ys = new Set(), { first, count } = M.runs.hi;
@@ -251,7 +256,10 @@ test('the paddle-wheeler\'s full tier draws her own look\'s contact; the moored 
   assert.ok(at(0.95, 0).line > 1.4 * at(0.3, 0).line && at(0.95, 0).ao > 1.7 * at(0.3, 0).ao, 'both deeper at her side');
   assert.ok(at(0.95, 0.4).line > 0.1, 'the line still there 0.4 m out (seen from above her flare hides the water at her side)');
   // her topsides' image gives way to the line, and at noon to her shade (her white image over them washed the contact out)
-  const img = (sinE, dist) => { const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['hi', 'line', 'ao', 'aD'], { F: { sun: { w: sinE } }, dist, fw: 0.01 }); return W.lets(['aRl'], { aR: 0.5 }).aRl; };
+  const img = (sinE, dist) => {
+    const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['hi', 'line', 'ao', 'aD'], { F: { sun: { w: sinE } }, dist, fw: 0.01 });
+    return W.lets(['aRl'], { aR: 0.5 }).aRl;
+  };
   assert.ok(img(0.3, 0) < 0.25 && img(0.3, 2) > 0.45, 'past the line, whole');
   assert.ok(img(0.95, 0.5) < 0.6 * img(0.3, 0.5), `noon, half a metre out: ${img(0.95, 0.5).toFixed(3)} vs ${img(0.3, 0.5).toFixed(3)}`);
 });

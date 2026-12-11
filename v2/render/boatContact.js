@@ -42,7 +42,8 @@ export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, 
 // shade nearer the player's, no soft ring: the lace is hers), the kayaks and paddleboards (a dark tuck and shade under their low rails, a hand's ring, a V of broken wavelets off the bow
 // from a cruise's 1.3 m/s at v1's 38° half angle, nothing planing), the glass boat's logs (two 0.64 m tubes)
 export const CONTACT_LOOKS = Object.freeze({
-  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.6, wetM: 0.07, wetPx: 1.6, ring: 0.22, ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
+  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.6, wetM: 0.07, wetPx: 1.6, ring: 0.22,
+    ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
   sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
     bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]) }),

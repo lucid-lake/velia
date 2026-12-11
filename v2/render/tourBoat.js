@@ -62,7 +62,8 @@ const TOUR_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> TI: array<vec4f>;
 var<private> SEG: array<vec4f, ${SEGS.length}> = array<vec4f, ${SEGS.length}>(${SEGS.map((s) => `vec4f(${s.map((x) => x.toFixed(2)).join(', ')})`).join(', ')});
 var<private> CHS: array<vec2u, ${CH.length}> = array<vec2u, ${CH.length}>(${CH.map(([a, b]) => `vec2u(${a}u, ${b}u)`).join(', ')});
-struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) inst: u32, @location(5) lat: f32 }
+struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32,
+  @location(4) @interpolate(flat) inst: u32, @location(5) lat: f32 }   // lat: the mirror's sideways shift (ripLat), m
 fn place(p: vec3f, n: vec3f, slot: f32, ii: u32, flip: bool) -> TV {
   let r0 = TI[ii * ${REC}u]; let r1 = TI[ii * ${REC}u + 1u]; let r2 = TI[ii * ${REC}u + 2u];
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
@@ -89,7 +90,8 @@ fn ripLat(wp: vec3f) -> f32 {
 // radii (POST_BREAK: from and to, radii), its image has moved off this pixel (onPost: a point of her posts, in her frame)
 fn onPost(lp: vec3f) -> bool {
   let dz = min(${PONTOON.posts.map((z) => `abs(lp.z - ${z.toFixed(4)})`).reduce((a, b) => `min(${a}, ${b})`)}, 1e9);
-  return abs(abs(lp.x) - ${PONTOON.postX.toFixed(4)}) < ${(2 * PONTOON.postR).toFixed(4)} && dz < ${(2 * PONTOON.postR).toFixed(4)} && lp.y > ${PONTOON.postY[0].toFixed(4)} && lp.y < ${PONTOON.postY[1].toFixed(4)};
+  return abs(abs(lp.x) - ${PONTOON.postX.toFixed(4)}) < ${(2 * PONTOON.postR).toFixed(4)} && dz < ${(2 * PONTOON.postR).toFixed(4)}
+    && lp.y > ${PONTOON.postY[0].toFixed(4)} && lp.y < ${PONTOON.postY[1].toFixed(4)};
 }
 fn postBreak(d: f32) -> f32 { return 1.0 - smoothstep(${(POST_BREAK[0] * PONTOON.postR).toFixed(4)}, ${(POST_BREAK[1] * PONTOON.postR).toFixed(4)}, abs(d)); }
 fn toLocal(I: u32, d: vec3f) -> vec3f { let r0 = TI[I]; let r1 = TI[I + 1u]; let r2 = TI[I + 2u]; return normalize(vec3f(r0.x * d.x + r1.x * d.y + r2.x * d.z, r0.y * d.x + r1.y * d.y + r2.y * d.z, r0.z * d.x + r1.z * d.y + r2.z * d.z)); }

@@ -163,7 +163,8 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     drawMirror(pass, c) { if (fleet && self.on) R.drawMirror(pass, c); },   // the kayakers in the water's mirror (after the water)
     splash: S, sup: U,   // the paddleboarders (living/sup.js; null off South Lake or on a phone)
     setAudio(audio) { if (!P.headless && audio) sound = createKayakSound({ audio }); },
-    stats() { return { ...(fleet ? fleet.stats() : { out: 0 }), render: R.stats, splash: S.stats, ms: t, ...(U ? { sup: U.stats() } : {}), ...(C ? { contact: { ...C.stats } } : {}) }; },   // contact: the hulls in the quad this frame, its draw
+    // contact: this frame's kayaks and boards in their quad, its draw (render/paddlerContact.js)
+    stats() { return { ...(fleet ? fleet.stats() : { out: 0 }), render: R.stats, splash: S.stats, ms: t, ...(U ? { sup: U.stats() } : {}), ...(C ? { contact: { ...C.stats } } : {}) }; },
   };
   return self;
 }
