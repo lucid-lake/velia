@@ -11,6 +11,7 @@
 //   headRows(pal, o, joint, scale, out) → out: the helmet's frame in the wing frame (three rows of a 3 × 4: x the head's left, y its
 //                                         up, z its face, origin the head joint), from the head slot's palette rows   pure
 //   proneHead(k, out)                     the same frame without the figure (its asset still streaming): the prone head turned by k
+//   eyeInHead(rows, head, eye)            true when the eye is in the figure's own head (the sailplane's pilot view): its head and neck not drawn
 //   const R = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat })
 //   R.update(rows, k, { eye, focal, sunShare, targets }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the
 //                                         pilot proxy); targets: the pose (the paraglider's seated pilot, render/paraMesh.js seatedTargets),
@@ -37,6 +38,16 @@ export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the spine, so it takes the neck and the head and stops short of the shoulders and the upper arms (they reach 1.54 m in the bind pose)
 export const BALACLAVA = Object.freeze({ y: 1.49, x0: 0.09, rise: 4.0 });
 export const underBalaclava = (bp) => bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);   // the shader's rule
+// the eye in the pilot's own head (the pilot's view, and a glance round from it): the head and the neck under the balaclava's line are
+// not drawn (the record's spare float: the water cut's height, unused with no cut), so the eye never looks out through the face or
+// the cap; eyeInHead(rows, head, eye) → true when the eye is within r of the head joint (rows: the wing's, head: headRows' frame)
+export const EYE_IN_HEAD = Object.freeze({ r: 0.3 });
+const HEAD_CUT_WGSL = `v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)`;
+export function eyeInHead(rows, head, eye) {
+  const hx = head[3], hy = head[7], hz = head[11];
+  const w = [0, 1, 2].map((r) => rows[r * 4] * hx + rows[r * 4 + 1] * hy + rows[r * 4 + 2] * hz + rows[r * 4 + 3]);
+  return Math.hypot(eye[0] - w[0], eye[1] - w[1], eye[2] - w[2]) < EYE_IN_HEAD.r;
+}
 // prone in the pod (the upright share under k), the legs below the bind frame's height y (m: the calves and the feet) are not drawn:
 // the pod hides them, and where its fairing narrows past the knees the loose trousers' cloth and the shoes stood out through it
 export const IN_POD = Object.freeze({ k: 0.02, y: 0.75 });
@@ -46,7 +57,8 @@ export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y
 const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, shade: 0.16 });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
-    `  if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
+    `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
+  if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
   sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0)); }`],
@@ -133,7 +145,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
   const look = { ...pickLook(PILOT_LOOK.seed, PILOT_LOOK.o), ...PILOT_LOOK.kit };
   let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, detail = false, drawn = false;
   const helmet = new Float32Array(12);
-  const stats = { drawn: false, detail: false, calls: 0, triangles: 0 };
+  const stats = { drawn: false, detail: false, eyeInHead: false, calls: 0, triangles: 0 };
   const ensure = (share, clips) => {
     if (!share || !clips) return false;
     if (rig && rigClips === clips && bg && bgl === share.skinBGL) return true;
@@ -147,7 +159,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
   };
   // rows: the wing's three world rows (render/glider.js); k the upright share; null rows: nothing drawn
   function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = null, targets = null, cap = false } = {}) {
-    drawn = false; stats.drawn = false;
+    drawn = false; stats.drawn = false; stats.eyeInHead = false;
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!rows || !ensure(share, clips)) return null;
     rig.pose(look.sex, targets ?? pilotTargets(k), pal, 0);
@@ -158,12 +170,14 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a sand twill cap (the cap colour: render/kayaks.js)
     if (cap) ins.set(PILOT_LOOK.cap, 44); else ins[47] = 0;
     ins[51] = sunShare == null ? k : -sunShare;   // the pilot's light (the blade colour's spare alpha: PILOT_SKIN_SWAPS): the hang glider's upright share, or the paraglider's sun share negated
+    const hi = kayakRender.json.bones.indexOf('Head');
+    headRows(pal, hi * 12, rig.joints(look.sex)[hi], rig.scale(look.sex), helmet);
+    stats.eyeInHead = eyeInHead(rows, helmet, eye); ins[15] = stats.eyeInHead ? 1 : 0;
     device.queue.writeBuffer(palBuf, 0, pal); device.queue.writeBuffer(insBuf, 0, ins);
     const d = Math.hypot(eye[0] - rows[3], eye[1] - rows[7], eye[2] - rows[11]);
     detail = 1.8 * focal / Math.max(1, d) > PILOT_DRAW.detailPx;
     drawn = true; stats.drawn = true; stats.detail = detail;
-    const hi = kayakRender.json.bones.indexOf('Head');
-    return headRows(pal, hi * 12, rig.joints(look.sex)[hi], rig.scale(look.sex), helmet);
+    return helmet;
   }
   function draw(pass, c) {
     stats.calls = 0; stats.triangles = 0;

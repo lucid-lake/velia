@@ -18,6 +18,9 @@ export const MARKS = Object.freeze({
   // the hang glider seen from below and ahead: the delta wing (its nose, the swept leading edges, the scalloped trailing edge), the
   // keel, and the control frame's triangle hanging under it, in the same open line
   glider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 2 11.5c3.2-.6 6.5-.7 10-.2 3.5-.5 6.8-.4 10 .2Z"/><path d="M12 6v5.3M12 11.3 9.4 18h5.2Z"/></svg>',
+  // the hang glider seen from above, as the other crafts' marks (the top bar's craft button and its chase view; the activity's own mark
+  // above is the glider seen from ahead): the wide delta's leading edges from the nose to the tips, its trailing edge's shallow V, the keel
+  hangglider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7 1.5 15.4c3.8-.4 7.2.1 10.5 1.5 3.3-1.4 6.7-1.9 10.5-1.5Z"/><path d="M12 7v11"/></svg>',
   // the paraglider seen from behind: the canopy's arc (its tips turned down), the lines gathering to the pilot under it; the flight
   // dials' map draws it at the craft (ui/aircraftDial.js)
   paraglider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5C4.6 6.6 8 4.8 12 4.8s7.4 1.8 9 5.7"/><path d="M4.6 9.6 11 18.4M19.4 9.6 13 18.4M12 18.6h0"/></svg>',

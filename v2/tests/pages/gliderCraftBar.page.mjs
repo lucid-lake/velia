@@ -2,7 +2,8 @@
 //   desktop   flying the hang glider: the button in the Cruise toggle's place (after the activity button, before the camera ▾), the
 //             hang glider's word, Cruise's size and type; the camera ▾ wears the camera icon, not the craft's mark; a press flies the
 //             paraglider from the same place (saved as the card's pick, the button repainted), the next the sailplane (at its tow release
-//             at least), the next the hang glider again; back on the boat the button goes and Cruise returns
+//             at least; from its seat the pilot's own head not drawn, from the chase drawn), the next the hang glider again; back on the
+//             boat the button goes and Cruise returns
 //   iPad      a tap on it flies the next craft; the button as tall as the bar's other buttons
 // Run by `npm run test:pages:v2 -- gliderCraftBar` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCraftBar.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -37,10 +38,13 @@ const bar = (page) => page.evaluate(() => {
   const v = [...document.querySelectorAll('.lk-view')].find((x) => !x.classList.contains('off') && x.checkVisibility());
   const vis = (n) => n && n.getClientRects().length && n.checkVisibility();
   const look = (n) => { if (!vis(n)) return null; const c = getComputedStyle(n), b = n.getBoundingClientRect(); return { h: Math.round(b.height), font: `${c.fontSize}|${c.fontWeight}|${c.fontFamily}`, color: c.color, bg: c.backgroundColor }; };
-  const craft = v.querySelector('.xt[data-x=craft]'), cam = v.querySelector('.xt[data-x=views] .ci svg');
+  const craft = v.querySelector('.xt[data-x=craft]');
+  // the camera ▾'s one icon on screen, and its paths the camera's (the top bar's CAM: the body and the lens)
+  const camShown = (w) => { const s = [...(w.querySelector('.xt[data-x=views]')?.querySelectorAll('svg') ?? [])].filter((x) => x.checkVisibility());
+    return s.length === 1 && s[0].innerHTML === '<path d="M3.5 8.5h3l1.6-2.3h7.8l1.6 2.3h3v10h-17z"></path><circle cx="12" cy="13.3" r="3.4"></circle>'; };
   return { order: [...v.querySelectorAll('.lay.full > button, .lay.full > .pill')].filter(vis).map((n) => n.dataset.x ?? (n.classList.contains('mn') ? 'menu' : '?')),
     word: vis(craft) ? craft.querySelector('.w').textContent : null, to: craft?.dataset.to ?? null, craft: look(craft), act: look(v.querySelector('.xt[data-x=act]')),
-    camIcon: cam?.classList.contains('cis') ?? false, cruise: !!vis(v.querySelector('.xt[data-x=mode]')) };
+    camIcon: camShown(v), cruise: !!vis(v.querySelector('.xt[data-x=mode]')) };
 });
 const G = (page) => page.evaluate(() => { const s = window.__velia.played.get('glider').stats(); return { id: s.craftId, ...s.craft, saved: JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').glider ?? null }; });
 try {
@@ -60,6 +64,11 @@ try {
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await flying(page, 'sailplane'); await page.waitForTimeout(700);
     const sail = await G(page);
     check(sail.y >= 699 && Math.hypot(sail.x - para.x, sail.z - para.z) < 60, `the sailplane over the same place, at its tow release at least (${JSON.stringify(sail)})`);
+    // from the sailplane's seat the pilot's own head is not drawn; from the chase it is
+    const head = async (v) => { await page.evaluate((x) => window.__velia.played.get('glider').setView(x), v); await page.waitForTimeout(1500);
+      return page.evaluate(() => { const p = window.__velia.stats().glider?.render?.pilot; return { drawn: !!p?.drawn, eyeInHead: !!p?.eyeInHead }; }); };
+    const eyeHead = await head('eye'), chaseHead = await head('chase');
+    check(eyeHead.drawn && eyeHead.eyeInHead && chaseHead.drawn && !chaseHead.eyeInHead, `the pilot's view: the figure drawn without its head; the chase: with it (${JSON.stringify({ eyeHead, chaseHead })})`);
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await flying(page, 'hang'); await page.waitForTimeout(500);
     check((await bar(page)).word === 'Hang glider', 'round to the hang glider');
     await page.keyboard.press('t'); await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 20000 }); await page.waitForTimeout(800);

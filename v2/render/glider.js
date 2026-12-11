@@ -474,11 +474,14 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let alb = vec3f(0.80, 0.80, 0.78) * (1.0 - 0.75 * gap) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly);
       col = paint(v.world, n, alb, 0.32, 0.9, 1.0, 1.0);
     }
-    case ${SLOT.cockpit}u: { col = shadeM(v.world, n, vec3f(0.028, 0.03, 0.032), 0.8, 0.0, 0.5, 0.6, 0.0); }
+    case ${SLOT.cockpit}u: {   // the tub's grey gelcoat, the footwell under the panel and the glare shield in their shade
+      let well = smoothstep(${f(SAIL_CANOPY.panelZ - 0.15)}, ${f(SAIL_CANOPY.panelZ + 0.45)}, v.lp.z);
+      col = shadeM(v.world, n, vec3f(0.11, 0.11, 0.105), 0.7, 0.0, 0.3, 0.3, 0.0) * mix(0.12, 1.0, well);
+    }
     case ${SLOT.panel}u: {
       // the panel in the glare shield's shade (the more the higher under it): matte black, its instruments' black faces in worn bezels,
       // white ticks and needles: the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine
-      // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the compass and the radio's dial
+      // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the compass and the FLARM's dial
       let q = v.lp.xy; var face = 0.0; var ink = 0.0; var bez = 0.0;
       let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
       let ang = array<f32, 5>(radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), radians(-90.0 + 27.0 * climb), 6.28318 * fract(ft / 1000.0), 0.0, 0.0);
@@ -495,19 +498,25 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
           ink = max(ink, gline(length(d - dir * t), 0.0013, aa)); ink = max(ink, 1.0 - smoothstep(0.004, 0.0055, l));
         }
       }
+      // the radio between them: a grey LCD, its frequency a row of dim digits
+      let rd = abs(q - vec2f(0.0, -0.098)) - vec2f(0.032, 0.016);
+      let lcd = 1.0 - smoothstep(-0.001, 0.0, max(rd.x, rd.y));
+      let digits = step(abs(q.y + 0.098), 0.0035) * step(0.4, fract(q.x * 170.0)) * step(abs(q.x), 0.02);
       let shade = mix(0.25, 1.0, smoothstep(${f(SAIL_CANOPY.panelTop)}, -0.12, q.y));
       var alb = mix(vec3f(0.022, 0.022, 0.024), vec3f(0.008), face) + vec3f(0.10, 0.10, 0.095) * bez;
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
+      alb = mix(alb, mix(vec3f(0.09, 0.095, 0.09), vec3f(0.025), digits), lcd);
       col = paint(v.world, n, alb, mix(0.8, 0.15, face), 0.6 * face, shade, shade);
     }
     case ${SLOT.hood}u: {
-      // the glare shield: a black anti-glare finish (rough, a faint grain); its rolled lip a little worn and smoother, catching the light
-      let lip = 1.0 - smoothstep(0.0, 0.06, v.uc.y);
-      let grain = gh(floor(v.lp.xz * 400.0)) - 0.5;
-      let alb = vec3f(0.011, 0.011, 0.012) * (1.0 + 0.25 * grain) + vec3f(0.03) * lip;
-      col = paint(v.world, n, alb, mix(0.95, 0.5, lip), 0.1 * lip, 1.0, 1.0);
+      // the glare shield: black flock (it kills the panel's reflection in the glass: no gloss, a faint grain, the canopy's frame and
+      // the pilot shading it from the sky); its rim facing the pilot a moulded edge, a little worn, smooth enough to catch the light
+      let rim = select(0.0, 1.0, v.uc.y < -0.5);
+      let grain = gh(floor(v.lp.xz * 500.0)) - 0.5;
+      let alb = vec3f(0.010, 0.010, 0.011) * (1.0 + 0.3 * grain) + vec3f(0.03) * rim;
+      col = shadeM(v.world, n, alb, mix(1.0, 0.6, rim), 0.0, 0.0, 1.0 - 0.6 * rim, 0.0) * mix(0.55, 0.8, rim);
     }
-    case ${SLOT.wool}u: { col = shadeM(v.world, n, vec3f(0.55, 0.22, 0.05), 0.9, 0.0, 0.8, 1.0, 0.0); }
+    case ${SLOT.wool}u: { col = shadeM(v.world, n, vec3f(0.62, 0.12, 0.06), 0.9, 0.0, 0.8, 1.0, 0.0); }   // the yaw string: red wool
     case ${SLOT.tyre}u: { col = shadeM(v.world, n, vec3f(0.018, 0.018, 0.019), 0.85, 0.0, 0.3, 0.6, 0.0); }
     case ${SLOT.frame}u: { col = paint(v.world, n, vec3f(0.01, 0.01, 0.011), 0.5, 0.3, 1.0, 1.0); }
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
@@ -615,16 +624,18 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the frame: the rim's black band at the ends and along both sills
   let frame = 1.0 - smoothstep(0.008, 0.014, min(min(v.uc.y, 1.0 - v.uc.y), 0.6 * min(v.uc.x, 1.0 - v.uc.x)));
-  // seen from inside (the eye under the glass: the pilot's): the cockpit mirrored at a grazing angle (dark, the glare shield's lip and
-  // the panel's faint shapes low in the windscreen), the sky only where the reflection looks up; a light haze where the sun shines
-  // through the pane toward the eye (the glare a pilot squints through), and a soft sheen along the bubble's curve
-  let lo = vec3f(v.lp.x, v.lp.y + 0.08, 0.0);   // out from the fuselage's axis, in the airframe
-  let out = normalize(vec3f(dot(GI[0].xyz, lo), dot(GI[1].xyz, lo), dot(GI[2].xyz, lo)));
-  let inside = dot(out, V) < 0.0;
+  // seen from inside (the eye in the cockpit, under the glass: the pilot's): the cockpit mirrored at a grazing angle (dark, the glare
+  // shield's lip and the panel's faint shapes low in the windscreen), the sky only where the reflection looks up; a light haze where the
+  // sun shines through the pane toward the eye (the glare a pilot squints through), and a soft sheen along the bubble's curve
+  let dc = F.cam.xyz - vec3f(GI[0].w, GI[1].w, GI[2].w);
+  let ce = dc.x * GI[0].xyz + dc.y * GI[1].xyz + dc.z * GI[2].xyz;   // the eye in the airframe
+  let inside = ce.z > ${f(SAIL_CANOPY.z0)} && ce.z < ${f(SAIL_CANOPY.z1)} && abs(ce.x) < 0.33 && ce.y < 0.5 && ce.y > -0.4;
   let R = reflect(-V, n); let lookUp = smoothstep(-0.1, 0.35, dot(R, normalize(vec3f(GI[0].y, GI[1].y, GI[2].y))));
   let cockpitRefl = mix(vec3f(0.012, 0.012, 0.014) * (ambientAt(n) * 0.5 + sunPerp() * 0.05), envAt(R) * 0.22, lookUp);
   let glare = pow(max(dot(-V, s), 0.0), 6.0) * 0.10 * sunVis;
-  let sheen = 0.02 * pow(1.0 - abs(dot(n, V)), 3.0);
+  // the pane's own read from the seat: the sky mirrored faintly where the bubble turns away (a soft gradient toward the sills and the
+  // bow, never a shape of its own)
+  let sheen = 0.15 * pow(1.0 - abs(dot(n, V)), 3.0);
   let fi = 0.06 + 0.94 * pow(1.0 - abs(dot(n, V)), 4.0);
   let aIn = clamp(0.05 + 0.3 * fi + glare + sheen, 0.0, 1.0);
   let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * glare * 0.25 + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();

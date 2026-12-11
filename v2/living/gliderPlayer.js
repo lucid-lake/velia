@@ -70,8 +70,8 @@ export const VIEW_ROWS = Object.freeze({
   front: Object.freeze(['Front', '<path d="M4 10C5.8 6.4 8.6 4.8 12 4.8s6.2 1.6 8 5.2"/><circle cx="12" cy="15" r="2.6"/><path d="M8.8 20.4h6.4"/>']),
   side: Object.freeze(['Side', '<path d="M5 15.6A8 4 0 1 0 8.4 9"/><path d="M8.6 6.2 8.4 9l-2.7.6"/><path d="M9.4 12.4 12 11l2.6 1.4"/>']),
 });
-export const CHASE_MARK = Object.freeze({ hang: 'glider', para: 'paraglider', sailplane: 'sailplane' });
-export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CHASE_MARK[craft] ?? 'glider']));
+export const CHASE_MARK = Object.freeze({ hang: 'hangglider', para: 'paraglider', sailplane: 'sailplane' });
+export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CHASE_MARK[craft] ?? CHASE_MARK.hang]));
 // the ring under the flying finger: Tessie's tablet stick's look (living/tessiePlayer.js .tp-stick), shown only while the finger is down
 const RING = Object.freeze({ r: 60, knob: 28, travel: 46 });
 const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RING.r}px;height:${2 * RING.r}px;margin:-${RING.r}px 0 0 -${RING.r}px;border-radius:50%;box-sizing:border-box;

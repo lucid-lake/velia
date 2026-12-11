@@ -307,7 +307,8 @@ chosen one's amber pip, one line while they fit and a second when they do not, t
 re-flies it and its other buttons fly each other craft (saved: "Launch · Paraglider · Sailplane · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
 While you fly, the top bar's Cruise slot holds the craft button (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
-`crafts`, `craftId` and `switchCraft`): the craft flown, its mark and its word in Cruise's size and type ("Hang glider"), its tip naming
+`crafts`, `craftId` and `switchCraft`): the craft flown, its mark (`CHASE_MARK`: each craft's own, the hang glider's a plan view, so it
+never repeats the activity button's glider beside it) and its word in Cruise's size and type ("Hang glider"), its tip naming
 the next; one press flies the next craft in the card's order, saved as the card's pick. Aloft the new craft takes over under the veil
 where the old one is, on its heading at its own trim speed, never under 150 m over the ground below (`LAUNCH.clearM`) and the sailplane
 never under its tow release (700 m over the lake, `LAUNCH.tow.upM`), the launch's thermal and eagle kept; on the ground or in the lake
@@ -338,12 +339,16 @@ back and its pilot's eye under the canopy (`GCAM_SAIL`), its sound a hiss over t
 dial face to 140 kn (260 km/h) with a plan-view mark. The airframe (`render/sailplaneMesh.js`: the double-tapered 15 m wing that bends up
 with the load, the fuselage and T-tail, the wheels, the cockpit, the kayakers' figure semi-reclined in a cap) is white gelcoat. From the
 seat (the eye 0.28 m over the axis, pitched 6° down: the horizon 40 % down the frame, the lake ahead over the glare shield): the glare
-shield (`HOOD`, `hoodAt`: a black anti-glare visor from its worn lip 16 cm behind the panel forward to the canopy's front frame, so no
-inside of the nose shows), the panel in its shade with its instruments (the airspeed on the flight's airspeed, the vario on the climb,
-the altimeter on the height; the compass and the radio under them), the canopy's frame (its rim along the sills and its bow over the
-glare shield's front), the yaw string taped on the glass ahead, and the glass seen from inside (the cockpit faintly mirrored at a grazing
-angle, the sun's haze through the pane, a sheen along the bubble). The nose falls away under the canopy's front frame and the wing roots
-sit 0.6 m behind the pilot's eyes, so a forward look shows neither (as in the glider itself); the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
+shield (`HOOD`, `hoodAt`: a black flocked visor, a squared arch from sill to sill over the panel, its rim facing the pilot 12 cm behind
+the panel, its top straight forward to the canopy's front frame, so no inside of the nose shows), the panel in its shade with its
+instruments (the airspeed on the flight's airspeed, the vario on the climb, the altimeter on the height; the compass, the radio and the
+FLARM's dial under them), the cockpit's grey tub dark in the footwell, the canopy's frame (its rim along the sills and its bow over the
+glare shield's front), the yaw string on the glass just past the bow, and the glass seen from inside (whichever way the eye looks from
+the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's soft sheen where the bubble turns
+away). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance
+round shows the wing, never the face or the cap. The nose falls away under the canopy's front frame (its deck drops 0.24 m in the 0.45 m
+ahead of the frame, steeper than the eye's line over it) and the wing roots sit 0.3 m behind the pilot's eyes, so a forward look shows
+neither (as in the glider itself); a drag to the side shows the wing; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
 rest on a wingtip. Tests: `v2/tests/sailplane-flight.test.mjs`, `sailplane-mesh.test.mjs`, `glider-player.test.mjs`,
 `v2/tests/pages/gliderSail.page.mjs`.
 

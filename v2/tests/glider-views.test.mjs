@@ -9,6 +9,8 @@ import { HORIZON } from '../sim/steadyCamera.js';
 import { createGliderPlayer, viewsOf, VIEW_ROWS } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { LAUNCH } from '../sim/glider/launch.js';
+import { activityRows } from '../engine/activities.js';
+import { MARKS } from '../ui/activityMarks.js';
 
 const DEG = Math.PI / 180;
 const ENV = { aspect: 16 / 9 };
@@ -196,7 +198,8 @@ test('the top bar\'s craft switch: aloft, the next craft flies on from the same 
   assert.equal(G.craftId, null, 'not flying: no craft on the bar');
   assert.ok(G.swap().ok); frames(G, 40);
   assert.deepEqual(G.crafts.map((r) => r[0]), ['hang', 'para', 'sailplane'], 'the card\'s three crafts in its order');
-  assert.ok(G.crafts.every(([, word, mark]) => word && mark), 'each with its word and mark');
+  assert.ok(G.crafts.every(([, word, mark]) => word && MARKS[mark]), 'each with its word and mark');
+  assert.equal(new Set(G.crafts.map((r) => r[2]).concat(activityRows().find((r) => r.id === 'glider').glyph)).size, 4, 'each craft\'s own mark, none the activity button\'s beside it');
   assert.equal(G.craftId, 'hang');
   // high over the meadow (50 m up): the paraglider takes over where the hang glider is
   G.place({ x: 300, y: 900, z: -200, heading: 1.2 }); frames(G, 2);

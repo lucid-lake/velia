@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod, eyeInHead } from '../render/gliderPilot.js';
+import { sailTargets } from '../render/sailplaneMesh.js';
+import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
 import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
@@ -225,4 +227,16 @@ test('the harness\'s shoulder straps run from the back over the shoulder to the 
   assert.ok(BUCKLE.tabs[0] > BUCKLE.tongue[0] && BUCKLE.tabs[0] + BUCKLE.tabs[1] < BUCKLE.body[0], 'the tabs between the tongue and the body\'s edge');
   assert.ok(BUCKLE.tabs[2] < BUCKLE.body[1] - BUCKLE.corner, 'the tabs inside the body\'s straight sides');
   assert.ok(BUCKLE.body[1] > HARNESS.chestWebM / 2, 'the body wider than the chest strap');
+});
+
+test('from the sailplane\'s seat the eye is in the pilot\'s own head (its head not drawn there); from the chase it is not', () => {
+  const pal = new Float32Array(67 * 12); rig.pose(sex, sailTargets(), pal, 0);
+  const hi = B.indexOf('Head'), H = headRows(pal, hi * 12, J[hi], rig.scale(sex), new Float32Array(12));
+  // the airframe banked 30° and moved: the eye and the head carried by the same rows
+  const a = 30 * Math.PI / 180, rows = new Float32Array([1, 0, 0, 500, 0, Math.cos(a), -Math.sin(a), 800, 0, Math.sin(a), Math.cos(a), -300]);
+  const world = (p) => [0, 1, 2].map((r) => rows[r * 4] * p[0] + rows[r * 4 + 1] * p[1] + rows[r * 4 + 2] * p[2] + rows[r * 4 + 3]);
+  assert.ok(eyeInHead(rows, H, world(GCAM_SAIL.eye.at)), 'the pilot\'s view');
+  const C = GCAM_SAIL.chase;
+  assert.ok(!eyeInHead(rows, H, world([0, C.up, C.back])), 'the chase');
+  assert.ok(!eyeInHead(rows, H, world([0, 0.2, -2.0])), 'over the panel: not in the head');
 });

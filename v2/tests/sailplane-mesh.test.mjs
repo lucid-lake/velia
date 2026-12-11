@@ -91,16 +91,29 @@ test('its shadow: the long wing and the fuselage\'s line projected onto the lake
   near(Math.hypot(out[24] - out[26], out[25] - out[27]), Math.abs(SHAPES.sailplane.points()[3][2] - SHAPES.sailplane.points()[0][2]), 0.05, 'the fuselage\'s line nose to tail');
 });
 
-test('from the pilot\'s seat: the glare shield shades the panel and closes the cockpit\'s front up to the canopy\'s frame (no inside of the nose shows), the instruments in view under its lip, the lake ahead over it', () => {
+test('from the pilot\'s seat: the glare shield spans the cockpit sill to sill over the panel and closes its front up to the canopy\'s frame (no inside of the nose shows), the instruments in view under its lip, the lake ahead over it', () => {
   const eye = GCAM_SAIL.eye.at, E = GCAM_SAIL.eye, half = (E.fov / 2) * Math.PI / 180, pitch = E.pitchDeg * Math.PI / 180;
-  // its lip over the panel, its front at the canopy's frame, under the glass everywhere
+  // its lip behind and over the panel, its front at the canopy's frame, under the glass everywhere
   near(hoodAt(0.5, 1)[2], CANOPY.z0 + 0.02, 1e-9, 'the front at the canopy\'s frame'); assert.ok(hoodAt(0.5, 0)[2] > CANOPY.panelZ + 0.1, 'its lip behind the panel');
   assert.ok(hoodAt(0.5, 0)[1] > CANOPY.panelTop, 'its lip over the panel\'s top');
   for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) { const p = hoodAt(i / 10, j / 10), b = bodyAt(p[2]); assert.ok(Math.abs(p[0]) < b.a && p[1] < b.yc + b.top + bulgeAt(p[2]), `inside the cockpit at ${p.map((v) => v.toFixed(2))}`); }
+  // sill to sill: its feet down at the panel's foot by the cockpit's walls (no gap at the sides where it would float over the lake)
+  const bp = bodyAt(CANOPY.panelZ), bf = bodyAt(CANOPY.z0 + 0.02);
+  for (const i of [0, 1]) {
+    const lip = hoodAt(i, 0), front = hoodAt(i, 1);
+    assert.ok(lip[1] < bp.yc - 0.03 && Math.abs(lip[0]) > 0.9 * bp.a, `its lip's foot at the wall, by the panel's foot (${lip.map((v) => v.toFixed(3))})`);
+    assert.ok(front[1] < bf.yc + 0.01 && Math.abs(front[0]) > 0.9 * bf.a, `its front's foot at the canopy's sill (${front.map((v) => v.toFixed(3))})`);
+  }
+  // over the panel's outline all the way across: the panel sits under it
+  for (let k = 1; k < 20; k++) {
+    const ph = Math.PI * k / 20, x = bp.a * 0.92 * Math.sign(Math.cos(ph)) * Math.abs(Math.cos(ph)) ** (2 / BODY.e), y = bp.yc - 0.05 + (CANOPY.panelTop - bp.yc + 0.05) * Math.abs(Math.sin(ph)) ** (2 / BODY.e);
+    let best = null; for (let i = 0; i <= 200; i++) { const p = hoodAt(i / 200, 0); if (!best || Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p; }
+    assert.ok(best[1] >= y - 0.002, `over the panel's edge at x ${x.toFixed(3)}: ${best[1].toFixed(3)} over ${y.toFixed(3)}`);
+  }
   // the nose's inside (its upper shell ahead of the panel): every line of sight to it from the eye passes under the glare shield
   const under = (to) => { const zf = hoodAt(0.5, 1)[2], t = (zf - eye[2]) / (to[2] - eye[2]), x = eye[0] + (to[0] - eye[0]) * t, y = eye[1] + (to[1] - eye[1]) * t;
     for (let i = 0; i <= 40; i++) { const a = hoodAt(i / 40, 1), b = hoodAt((i + 1) / 40, 1); if ((a[0] - x) * (b[0] - x) <= 0) return y < Math.max(a[1], b[1]); } return false; };
-  for (const z of [-2.7, -2.55, -2.4, CANOPY.z0 + 0.03]) for (const ph of [0.35, 0.45, 0.5, 0.55, 0.65]) {
+  for (const z of [-2.7, -2.55, -2.4, CANOPY.z0 + 0.03]) for (const ph of [0.2, 0.35, 0.45, 0.5, 0.55, 0.65, 0.8]) {
     const b = bodyAt(z), k = Math.sin(Math.PI * ph), to = [b.a * Math.cos(Math.PI * ph) * 0.9, b.yc + b.top * k * 0.9, z];
     assert.ok(under(to), `the nose's inside at z ${z}, ${ph}π hidden`);
   }
