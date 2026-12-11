@@ -1,36 +1,59 @@
 // The glider's helicopter pass (v2/sim/helicopter.js GLIDER_PASS): one R44 below her in her first half minute, never too close.
-// A glider over Zephyr Cove at 15:00 flying straight on to the launch column for 9 s and then circling it either way (24°/s), or
-// gliding straight: a helicopter 3 km or more away is put on its leg at Launch and passes her closest 15–35 s in, 150 m or more of
-// slant away and below her; circling the way the pass was aimed for (the eagle's), her chase camera sees it side-on: in view 4 s or
-// more at 40 px or more, and over the real Zephyr Cove slope it is seen against the lake; a pilot who chases it at full speed with random banks never gets within 150 m of it with less than 50 m
-// between them; none north of the tours' box, none within 10 min of the last, and none out of the tour hours.
+// A glider over Zephyr Cove at 15:00 on the launch column's circle, flying straight 1 s and then circling it either way (24°/s,
+// climbing 2 m/s), or gliding straight: a helicopter 3 km or more away is put on its leg at Launch and crosses her view 15–35 s in,
+// 150 m or more of slant away and below her; circling the way the pass was aimed for (the eagle's), her chase camera sees its 9 m
+// body side-on crossing her view 4 s or more at 33 px or more, 37 px or more at its nearest (the slant floor allows 42 at most; the
+// guard keeps 10 m over it),
+// and from the game's own Launch over the real Zephyr Cove slope it crosses her view (28 px or more) 4 s or more, the lake behind it
+// all that time, its gap under her held; in a 9 m/s wind the orbit drifts with her circle; a pilot who chases it at full speed with random banks never
+// gets within 150 m of it with less than 50 m between them; none north of the tours' box, none within 10 min of the last, and none
+// out of the tour hours.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTracks, createHelicopters, MAP_BOX, GLIDER_PASS } from '../sim/helicopter.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { heightAt } from '../../src/sim/terrain.js';
+import { readFileSync } from 'node:fs';
+import { WindField } from '../../src/sim/wind.js';
+import { findLaunch } from '../sim/glider/launch.js';
+import { createCover } from '../sim/glider/cover.js';
+import { createThermals } from '../sim/thermals.js';
+import { createSun } from '../sim/sun.js';
+import WATERS from '../../src/waters/tahoe-emerald.json' with { type: 'json' };
 
 const DEG = Math.PI / 180, ground = () => 0;
 const tracks = buildTracks({ groundAt: ground });
 const START = { x: 14180, z: -6400, y: 470 };   // over Zephyr Cove's slope, the lake to the west
-const JOIN = 9, V = 12.5, COLUMN = { x: START.x, z: START.z - V * JOIN };   // the launch column 9 s of flight north of her
+const JOIN = 1, V = 12.5, COLUMN = { x: START.x + 32, z: START.z };   // the launch column 32 m east of her: she heads north on its circle
 
-// a glider: circling at turnDegS (0: straight north) climbing 1 m/s; its pose and the helicopters stepped together for `s` seconds
-// the helicopter's size on her chase camera's screen (px, 1280 × 720, the 50° lens, the camera 18 m behind her, 6 m up, 10° down), 0 out of view
+// the helicopter's body (nose to tail fin) on her chase camera's screen (px, 1280 × 720, the 50° lens, the camera 18 m behind her
+// and 8° behind her heading in the turn, 6 m up, 10° down): its 9 m length across the line of sight, 0 out of view
+const BODY_M = 9.0;
 function onScreen(P, x, y, z, h) {
   const ex = x - Math.sin(h) * 18, ez = z + Math.cos(h) * 18, ey = y + 6, p = -10 * DEG;
   const f = [Math.sin(h) * Math.cos(p), Math.sin(p), -Math.cos(h) * Math.cos(p)], r = [Math.cos(h), 0, Math.sin(h)], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const d = [P.x - ex, P.y - ey, P.z - ez], zc = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], k = 360 / Math.tan(25 * DEG);
   if (zc <= 0) return 0;
   const sx = k * (d[0] * r[0] + d[2] * r[2]) / zc, sy = k * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / zc;
-  return Math.abs(sx) < 640 && Math.abs(sy) < 360 ? (k * 11.66) / Math.hypot(...d) : 0;
+  const dist = Math.hypot(...d), along = Math.abs(Math.sin(P.heading) * d[0] - Math.cos(P.heading) * d[2]) / dist;
+  return Math.abs(sx) < 640 && Math.abs(sy) < 360 ? (k * BODY_M * Math.sqrt(1 - along * along)) / dist : 0;
+}
+// the chase camera's line through the helicopter, on past it: the height of what it meets first (negative: the lake's bed)
+function behind(eye, at) {
+  const d = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+  for (let k = 1; k < 4000; k++) { const t = 1 + k / d, x = eye[0] + (at[0] - eye[0]) * t, y = eye[1] + (at[1] - eye[1]) * t, z = eye[2] + (at[2] - eye[2]) * t; if (y <= Math.max(0, heightAt(x, z))) return heightAt(x, z); }
+  return Infinity;
 }
 
-function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, side = 1, column = COLUMN, groundAt = ground } = {}) {
+// a glider: circling at turnDegS (0: straight north) climbing 2 m/s; its pose and the helicopters stepped together for `s` seconds
+
+function fly({ turnDegS = 24, s = 60, hour = 15, start = START, heading0 = 0, facingDeg = 270, chase = null, side = 1, column = COLUMN, groundAt = ground, wind = [0, 0] } = {}) {
   const S = createHelicopters({ tracks, hour, seed: 3 });
   S.post(0.5, { hour });
-  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: 0, facingDeg: 270, speedMs: V, column: turnDegS ? column : null, side }, groundAt);
-  let x = start.x, z = start.z, y = start.y, h = 0, minSlant = Infinity, worst = Infinity, closeT = null, seen = 0, close = null;
+  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: heading0 / DEG, facingDeg, speedMs: V, column: turnDegS || chase ? column : null, side }, groundAt);
+  let x = start.x, z = start.z, y = start.y, h = heading0, minSlant = Infinity, worst = Infinity, seenAt = null, seen = 0, peak = 0;
+  const gapRange = [Infinity, -Infinity];
+  const views = [];
   const rnd = mulberry32(7);
   for (let t = 0; t < s; t += 0.25) {
     if (chase) {   // at full speed (20.8 m/s, 2.5 m/s down) straight at the passing helicopter, with random banks on top
@@ -39,51 +62,68 @@ function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, si
       x += Math.sin(h) * 20.8 * 0.25; z -= Math.cos(h) * 20.8 * 0.25; y -= 2.5 * 0.25;
       S.glider({ x, y, z, vx: Math.sin(h) * 20.8, vy: -2.5, vz: -Math.cos(h) * 20.8, wx: 0, wz: 0, climb: -2.5, headingDeg: h / DEG, turnDegS: 0 }, ground);
     } else {
-      const w = t >= JOIN ? turnDegS * DEG : 0; h += w * 0.25; x += Math.sin(h) * V * 0.25; z -= Math.cos(h) * V * 0.25; y += 0.25;
-      S.glider({ x, y, z, vx: Math.sin(h) * V, vy: 1, vz: -Math.cos(h) * V, wx: 0, wz: 0, climb: 1, headingDeg: h / DEG, turnDegS: w / DEG }, groundAt);
+      const w = t >= JOIN ? turnDegS * DEG : 0, [wx, wz] = wind; h += w * 0.25; x += (Math.sin(h) * V + wx) * 0.25; z += (-Math.cos(h) * V + wz) * 0.25; y += 2 * 0.25;
+      S.glider({ x, y, z, vx: Math.sin(h) * V + wx, vy: 2, vz: -Math.cos(h) * V + wz, wx, wz, climb: 2, headingDeg: h / DEG, turnDegS: w / DEG }, groundAt);
     }
     S.post(0.25, { hour });
     for (const H of S.helis) {
       if (H.flight !== 'glider' || !H.pose.on) continue;
       const dH = Math.hypot(H.pose.x - x, H.pose.z - z), slant = Math.hypot(dH, H.pose.y - y);
-      if (slant < minSlant) { minSlant = slant; closeT = t; close = { eye: [x - Math.sin(h) * 18, y + 6, z + Math.cos(h) * 18], at: [H.pose.x, H.pose.y, H.pose.z] }; }
+      minSlant = Math.min(minSlant, slant);
       if (dH < GLIDER_PASS.hold.turnM) worst = Math.min(worst, y - H.pose.y);
-      if (!chase && onScreen(H.pose, x, y, z, h) >= 40) seen += 0.25;
+      if (chase) continue;
+      const cy = h - Math.sign(turnDegS) * 8 * DEG * (t >= JOIN ? 1 : 0), px = onScreen(H.pose, x, y, z, cy);
+      if (px >= 33) { seen += 0.25; seenAt ??= t; }
+      if (px > 0 && t > 10) { gapRange[0] = Math.min(gapRange[0], y - H.pose.y); gapRange[1] = Math.max(gapRange[1], y - H.pose.y); }
+      if (px >= 28) views.push({ eye: [x - Math.sin(cy) * 18, y + 6, z + Math.cos(cy) * 18], at: [H.pose.x, H.pose.y + 1.2, H.pose.z] });
+      peak = Math.max(peak, px);
     }
   }
-  return { S, pass, minSlant, closeT, worst, seen, close };
+  return { S, pass, minSlant, worst, seen, seenAt, peak, views, gapRange };
 }
 
-test('a pass: on its leg at Launch from 3 km or more, closest 15–35 s in, 150 m or more of slant, below her', () => {
+test('a pass: on its leg at Launch from 3 km or more, 150 m or more of slant and below her all the way; circling the way it was aimed, in her view 15–35 s in', () => {
   for (const [turnDegS, side] of [[24, 1], [-24, -1], [-24, 1], [0, 1]]) {
     const r = fly({ turnDegS, side }), what = `turn ${turnDegS}, aimed for ${side}`;
     assert.ok(r.pass, `${what}: a helicopter on its leg`);
     assert.ok(r.minSlant >= 150 && r.minSlant < 400, `${what}: closest slant ${r.minSlant.toFixed(0)} m`);
-    assert.ok(r.closeT >= 15 && r.closeT <= 35, `${what}: closest at ${r.closeT} s`);
     assert.ok(r.worst >= GLIDER_PASS.hold.floorM, `${what}: within 150 m it was ${r.worst.toFixed(0)} m below her`);
+    if (turnDegS * side > 0) assert.ok(r.seenAt >= 15 && r.seenAt <= 35, `${what}: in her view at ${r.seenAt} s`);
   }
 });
 
-test('circling the way it was aimed for, her chase camera sees it side-on: 40 px or more for 4 s or more', () => {
+test('circling the way it was aimed for, her chase camera sees its body side-on crossing her view: 33 px or more for 4 s, 37 px or more at its nearest', () => {
   for (const [turnDegS, side] of [[24, 1], [-24, -1]]) {
     const r = fly({ turnDegS, side });
-    assert.ok(r.seen >= 4, `turn ${turnDegS}: ${r.seen} s at 40 px or more`);
+    assert.ok(r.seen >= 4 && r.peak >= 37, `turn ${turnDegS}: ${r.seen} s at 33 px or more, ${r.peak.toFixed(1)} px at most`);
   }
 });
 
-test('her circle 50 m off the column it was aimed at: the pass re-aims where it crosses, and her camera still holds it 4 s or more at 40 px', () => {
+test('her circle 50 m off the column it was aimed at: the pass re-aims where it crosses, and her camera still holds it 4 s or more at 33 px', () => {
   const r = fly({ turnDegS: 24, side: 1, column: { x: COLUMN.x - 45, z: COLUMN.z + 20 } });
-  assert.ok(r.seen >= 4, `${r.seen} s at 40 px or more`);
+  assert.ok(r.seen >= 4, `${r.seen} s at 33 px or more`);
   assert.ok(r.minSlant >= 150, `closest slant ${r.minSlant.toFixed(0)} m`);
 });
 
-test('over the real Zephyr Cove slope, at its closest the helicopter is seen against the lake: the chase camera\'s line through it meets water', () => {
-  const r = fly({ turnDegS: 24, side: 1, groundAt: heightAt });
-  assert.ok(r.pass && r.close, 'a pass');
-  const [ex, ey, ez] = r.close.eye, [hx, hy, hz] = r.close.at, d = Math.hypot(hx - ex, hy - ey, hz - ez);
-  let hit = null;
-  for (let k = 1; k < 4000 && !hit; k++) { const t = 1 + k / d, x = ex + (hx - ex) * t, y = ey + (hy - ey) * t, z = ez + (hz - ez) * t; if (y <= Math.max(0, heightAt(x, z))) hit = { x, z, h: heightAt(x, z) }; }
-  assert.ok(hit && hit.h < 0, `the line through it meets ${hit ? `ground ${hit.h.toFixed(0)} m up at (${hit.x.toFixed(0)}, ${hit.z.toFixed(0)})` : 'nothing'}`);
+test('in a 9 m/s wind her circle drifts and the orbit, flown in the same air, drifts with it: still 4 s or more at 33 px, 150 m or more away', () => {
+  const r = fly({ turnDegS: 24, side: 1, wind: [3, -8.5] });
+  assert.ok(r.seen >= 4, `${r.seen} s at 33 px or more`);
+  assert.ok(r.minSlant >= 150 && r.worst >= GLIDER_PASS.hold.floorM, `closest slant ${r.minSlant.toFixed(0)} m`);
+});
+
+test('from the game\'s own Launch over the real Zephyr Cove slope the helicopter crosses her view 4 s or more, level, with the lake behind it: the chase camera\'s line through it meets water', () => {
+  // the game's own Launch at Zephyr Cove at 15:00 (the search, the pinned thermal, the wind's lean): she starts on the column's circle
+  const sunAt = (h) => ({ ...createSun().sunAt(h) }), birth = WATERS.regions.flatMap((r) => r.birthplaces ?? []).find((b) => b.id === 'zephyr-cove');
+  const wind = new WindField({ seed: 1, day: { hour: 15 } }), cover = createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8')));
+  const L = findLaunch({ from: birth, hour: 15, height: heightAt, sunAt, cover, thermals: createThermals({ seed: 1, height: heightAt }), windAt: (x, z) => wind.sample(x, z, 0) });
+  // this glider turns at once (no roll-in), so it starts on the circle centred on the column: its radius to the column's left
+  const h0 = L.at.heading, R = V / (24 * DEG), start = { x: L.eagle.x - Math.cos(h0) * R, y: L.at.p.y, z: L.eagle.z - Math.sin(h0) * R };
+  const r = fly({ turnDegS: 24, side: 1, start, heading0: h0, facingDeg: L.site.facingDeg, column: { x: L.eagle.x, z: L.eagle.z }, groundAt: heightAt });
+  assert.ok(r.pass && r.views.length >= 16, `a pass in view ${r.views.length / 4} s`);
+  const ground = r.views.map((v) => behind(v.eye, v.at)).filter((h) => !(h < 0));
+  assert.equal(ground.length, 0, `${ground.length} of ${r.views.length} views meet ground (${ground.slice(0, 3).map((h) => h.toFixed(0)).join(', ')} m up)`);
+  // the orbit is flown level over the slope's spurs and gullies: the gap under her holds while it crosses her view
+  assert.ok(r.gapRange[1] - r.gapRange[0] < 6, `the gap under her ranged ${r.gapRange.map((g) => g.toFixed(0)).join('–')} m while in view`);
 });
 
 test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 50 m between them', () => {
