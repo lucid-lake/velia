@@ -96,7 +96,7 @@ fn plKey(s: vec3f) -> vec3f {
   return vec3f(h.x * ${f(Math.cos(KEY.elevDeg * DEG))}, ${f(Math.sin(KEY.elevDeg * DEG))}, h.z * ${f(Math.cos(KEY.elevDeg * DEG))});
 }
 // the shade side's sky: the share a face of up ny keeps (KEY.below)
-fn plBelow(ny: f32) -> f32 { return 1.0 - ${f(KEY.below)} * smoothstep(0.15, -0.75, ny); }
+fn plBelow(ny: f32) -> f32 { return 1.0 - ${f(KEY.below)} * (1.0 - smoothstep(-0.75, 0.15, ny)); }
 // the closest point to p on the segment a-b
 fn plSeg(p: vec3f, a: vec3f, b: vec3f) -> vec3f { let ba = b - a; return a + ba * clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); }
 // a capsule's soft shadow along s: the ray's closest approach to its axis against its radius, the penumbra growing with the
