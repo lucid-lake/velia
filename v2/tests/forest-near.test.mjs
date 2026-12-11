@@ -1,25 +1,72 @@
 // The near trees (LOD0, v2/forest/near.js): a tree big on the screen drawn as its real mesh. The node side: the size rule
-// and its crossfade, the near meshes (the same boughs as the baked tree's, built finer), the merged buffers the draw reads,
-// the policy (desktop meshes, phone cards). The GPU side (the cull's list, the sort, the draw) is checked on a page.
+// and its hand-over in time (the GPU's twin read from the cull's and the draws' WGSL), the near meshes (the same boughs as
+// the baked tree's, built finer), the merged buffers the draw reads, the policy (desktop meshes, phone cards). The GPU side
+// (the cull's list, the sort, the draw) is checked on a page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, NEAR_CAP_MAX, SLOT_BITS, nearWeight, nearKey, mergeMeshes, nearAt } from '../forest/near.js';
+import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, nearHand, nearShares, nearKey, mergeMeshes, nearAt } from '../forest/near.js';
 import { buildAll, FL, KIND } from '../forest/trees.js';
-import { SHAPES, CAP } from '../render/forest.js';
+import { SHAPES, CAP, CARD_DRAW_WGSL, CULL_WGSL } from '../render/forest.js';
+import { wgslStruct } from '../engine/uniforms.js';
+import { lintWgsl } from '../engine/wgsl-lint.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { FOREST } from '../forest/lod.js';
 
 const N = NEAR.desktop;
 
-test('the switch is by size on the screen: a card under px0, the mesh over px1, a smooth crossfade between', () => {
-  const f = 1716;   // 2560 × 1600 at a 50° view
-  assert.equal(nearWeight(20, 20 * f / (N.px0 - 1), f), 0);
-  assert.equal(nearWeight(20, 20 * f / (N.px1 + 1), f), 1);
-  const mid = nearWeight(20, 20 * f / ((N.px0 + N.px1) / 2), f);
-  assert.ok(Math.abs(mid - 0.5) < 1e-9, `mid ${mid}`);
-  // a long lens: the same tree five times as far is the same size on the screen, so the same share
-  assert.equal(nearWeight(20, 300, 5 * f).toFixed(9), nearWeight(20, 60, f).toFixed(9));
-  // never decreasing as the tree comes closer
-  let last = -1; for (let d = 400; d > 5; d -= 1) { const w = nearWeight(25, d, f); assert.ok(w >= last); last = w; }
+test('the switch is by size on the screen, kept per tree and dissolved in time: a still camera settles on the card or the mesh', () => {
+  const mid = (N.px0 + N.px1) / 2, step = (1 / 60) / NEAR_FADE_S;
+  // new to the band (or a capture's snap): its side at once, by the band's middle
+  assert.deepEqual(nearHand(N.px0 + 1, null, step), { w: 0, side: 0 });
+  assert.deepEqual(nearHand(mid + 1, null, step), { w: 1, side: 1 });
+  // a still camera anywhere in the band, whatever the weight it came with: whole card or whole mesh within the dissolve
+  for (let px = N.px0 + 1; px < N.px1 + 50; px += 7) for (const w0 of [0, 0.3, 0.5, 0.8, 1]) for (const s0 of [0, 1]) {
+    let h = { w: w0, side: s0 };
+    for (let f = 0; f < Math.ceil(1 / step) + 1; f++) h = nearHand(px, h, step);
+    assert.ok(h.w === 0 || h.w === 1, `px ${px} from ${w0}/${s0}: settled at ${h.w}`);
+  }
+  // coming closer: the card till the band's top, then the mesh comes in over NEAR_FADE_S; going away: back to the card under
+  // the middle; between the two the side it was on (no flicker for a tree held in the band)
+  let h = nearHand(N.px0 + 1, null, step);
+  for (let px = N.px0 + 1; px <= N.px1; px += 1) { h = nearHand(px, h, step); assert.equal(h.w, 0); }
+  h = nearHand(N.px1 + 1, h, step); assert.ok(h.w > 0 && h.w < 0.1, `the dissolve starts: ${h.w}`);
+  for (let f = 0; f < 30; f++) h = nearHand(N.px1 + 1, h, step);
+  assert.equal(h.w, 1);
+  h = nearHand(mid + 2, h, step); assert.equal(h.w, 1, 'held in the band: still the mesh');
+  h = nearHand(mid - 2, h, step); assert.ok(h.w < 1 && h.w > 0.9, `under the middle: the card comes back (${h.w})`);
+});
+
+test('in the dissolve one of the two is always whole, so the tree is never see-through', () => {
+  for (let w = 0; w <= 1.0001; w += 0.01) {
+    const { mesh, card } = nearShares(Math.min(w, 1));
+    assert.ok(Math.max(mesh, card) === 1, `w ${w.toFixed(2)}: mesh ${mesh.toFixed(2)}, card ${card.toFixed(2)}`);
+  }
+  assert.deepEqual(nearShares(0), { mesh: 0, card: 1 }); assert.deepEqual(nearShares(1), { mesh: 1, card: 0 });
+});
+
+test('the GPU runs the same hand-over and the same shares (the cull\'s nearJoin, the draws\' share functions)', () => {
+  const step = 0.07, U = (snap) => ({ sway: { y: N.px0, z: N.px1 }, fade: { x: step, y: snap ? 1 : 0, z: 9 } });
+  // nearJoin's lines from the band's middle to the new weight, last frame's record (seed 5, frame 8) or a stranger's
+  const gpu = (px, was, snap = false) => {
+    const S = wgslScope(CULL_WGSL, 'fn nearJoin(');
+    const env = { px, U: U(snap), seed: 5, frame: 9, was: was ? { x: 5, y: 8, z: Math.round(was.w * 65535), w: was.side } : { x: 77, y: 3, z: 0, w: 0 } };
+    S.lets(['mid'], env); let side = S.expr('var side = ', env), w = S.expr('var w = ', { ...env, side });
+    if (S.cond('U.fade.y', env)) { side = S.expr('side = ', { ...env, side }); w = S.expr('w = ', { ...env, side, w0: S.lets(['w0'], env).w0 }); }
+    return { w, side };
+  };
+  for (let px = N.px0 + 1; px < N.px1 + 40; px += 9) for (const was of [null, { w: 0, side: 0 }, { w: 0.4, side: 1 }, { w: 1, side: 1 }, { w: 0.6, side: 0 }]) {
+    const js = nearHand(px, was, step), g = gpu(px, was);
+    assert.ok(Math.abs(g.w - js.w) < 1e-4 && g.side === js.side, `px ${px} was ${JSON.stringify(was)}: gpu ${JSON.stringify(g)} js ${JSON.stringify(js)}`);
+    assert.deepEqual(gpu(px, was, true), nearHand(px, null, step), 'a snap: its side at once');
+  }
+  const draw = CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), saturate = (x) => Math.min(1, Math.max(0, x));
+  for (let w = 0; w <= 1; w += 0.05) {
+    const sh = nearShares(w);
+    assert.ok(Math.abs(wgslScope(draw, 'fn meshShare(').expr('return ', { w, saturate }) - sh.mesh) < 1e-9, `mesh share at ${w}`);
+    assert.ok(Math.abs(wgslScope(draw, 'fn cardShare(').expr('return ', { w, saturate }) - sh.card) < 1e-9, `card share at ${w}`);
+  }
+  for (const n of [1, 4]) assert.deepEqual(lintWgsl(CARD_DRAW_WGSL(wgslStruct(), n, 128, 256)), []);
+  assert.deepEqual(lintWgsl(CULL_WGSL), []);
 });
 
 test('the keys order the list by layer, then nearest first, and carry the card\'s slot; a slot fits its bits at the cards\' biggest cap', () => {

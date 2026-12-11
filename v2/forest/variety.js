@@ -118,9 +118,9 @@ export function underAt({ x, z, steep, u, veg = 1 }, V = VARIETY) {
 // the Jeffrey pine of height H (m) for a slot's hashes u: its data layer and crown factor (the rule trees' and the yards')
 const jeffreyOf = (H, u, V) => { const s = H + 8 * (u(29) - 0.5), k = s < 12 ? 0 : s > 34 ? 2 : 1; return { L: [JEFFREY_DATA.young, JEFFREY_DATA.mature, JEFFREY_DATA.old][k], rk: V.jeffreyR[k] }; };
 // a yard tree (render/buildings.js yardTrees: { x, z, h, r, layer }) in a region with Jeffrey pines: → the tree, or null (left out);
-// any other region keeps it as it is
+// any other region, and a landmark's own tree (fixed: its photos' place, height and species), keeps it as it is
 export function yardVary(t, V = VARIETY) {
-  if (!(V.jeffrey > 0)) return t;
+  if (t.fixed || !(V.jeffrey > 0)) return t;
   const qx = Math.round(t.x * 4), qz = Math.round(t.z * 4), u = (k) => lat(qx, qz, 40 + k);
   if (u(0) < V.yardThin) return null;
   const h = t.h * (0.45 + 0.85 * u(1));

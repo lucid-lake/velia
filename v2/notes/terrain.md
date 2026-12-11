@@ -294,10 +294,18 @@ photographs), impostors with depth (parallax, but the same frozen view and a hea
 the bake already builds every tree's mesh at load; kept and drawn, a near tree stands in true 3D, sky between its boughs, its
 needles cut at the screen's own resolution, the boughs moving in the wind).
 
-- **The switch is by size on the screen**, not distance: a tree whose height covers more than 580 px is its mesh, under 480 px
-  its card, between them both, dithered per pixel (each pixel shows one of the two: no pop, no double tree; the band is short
-  so the dither is brief). A telephoto camera gets meshes 200 m off, a wide view only its nearest trees; the governor's render
+- **The switch is by size on the screen**, not distance, **and the hand-over is in time** (`nearHand`, the cull's `nearJoin`):
+  a tree whose height covers more than 580 px turns to its mesh, under the band's middle (530 px) back to its card, and inside
+  the band it keeps its side; the turn is a 0.4 s dissolve (`NEAR_FADE_S`), the cull keeping each tree's weight by its instance
+  (`forest-near-hand`, 16 B a tree, a desktop's only). A tree new to the band, or any tree in a capture, takes its side at once.
+  In the dissolve the mesh comes in whole while the card stays whole, then the card goes (`nearShares`): one of the two always
+  whole. A dissolve by size alone left a still camera parked in the band with half of each: two needle masks sharing each
+  pixel's samples with the sky between them, a see-through blue-grey ghost of the crown (an old Jeffrey pine over Vikingsholm's
+  roof from the beach). A telephoto camera gets meshes 200 m off, a wide view only its nearest trees; the governor's render
   scale shrinks every tree's pixels too. Per level (`nearAt`): L0 the band, L1 × 1.35, none from L2.
+- **An open crown on a card** (`SHAPES` `open`): the card's own shade puts the far side of a crown in shade, right for a closed
+  fir or a young pine; the old Jeffrey pine's few heavy limbs far apart let a third of the sun through to its far clumps
+  (`open: 0.35`), which read near black against the sky without it (0.5 flattened the Sand Harbor shore's crowns).
 - **The meshes (lod0, `buildTree(layer, shape, true)`):** the card's own boughs (the same draws of the tree's RNG, so one
   outline), built finer: a fir's or a cedar's bough a thin limb with branchlet sprays along both sides, alternating, out and
   forward, drooping, a lower, shorter set under them (layered sprays with sky between; the cedar's on edge); a pine's bough
@@ -889,6 +897,28 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   tone, walls a step darker and the sky's reflection at 0.35: under open-sky light with a sky-bright metal roof these read as pale
   grey boxes behind the trees. Vikingsholm's visitor centre (OSM way 855154112) is the landmark's duplex (tools/vikingsholm.mjs),
   so its OSM box is a speck under the ground (RULES.landmarkOwn).
+- **Vikingsholm from its photos (tools/vikingsholm.mjs):** the east wing to the lake in pale granite under a hipped roof of shakes
+  (kind 11: courses, each shake its own tone) with dormers, three arched doors and two arched windows with carved sunburst fans,
+  the carved oriel; the square tower north with its timber storey of windows, the round turret south with its corbelled band and
+  cone; the north and south wings in dark timber between carved posts under living sod (a lumpy grid off its planes, kind 9's grass
+  and straw, tussocks a metre or two across, the fringe over the eaves), red brick chimneys. The north wing's range runs on past the
+  square tower, set back from its face, its long wall and its turf to the lake: the one sod roof the lake photos show, and the turf
+  a player sees from the beach and the bay. The west wing's barge boards cross at its gable peaks and end in carved dragon heads
+  turned out (the sod-roof photo): each one board 0.12 m thick cut to an outline (`DRAGON`: a neck with a saw-toothed crest, a
+  curled snout over open jaws, a brow and a horn swept back), a painted eye standing proud on each side. No lake photo shows a
+  dragon head, and the east wing hides the west wing from the water: no player view from the lake or the beach shows them.
+  Far off, the granite and the shakes weather (render/landmarks.js `weathered`: patches and streaks round `WEATHER_FAR`, 0.38 of
+  their albedo), so the house sits in its trees as a grey under their shade; at 0.74 it was the brightest thing on the shore
+  from the bay's head, a pale pink-grey. The grounds: the sand path from the doors across the lawn (kind 10, the beach's
+  own tan), its rows fixed by its length, on past the fence and the beach's sand line (where the ground photo's lawn gives way to
+  the sand, about 18 m up from the water) and narrowing to a point 2.5 m onto the sand; the split-rail fence with its gap.
+  Fifteen trees from the photos (old Jeffrey pines in front of the lake face, data layer 10, their crowns from half their height
+  over the roofs; young pines, firs and a cedar by the wings) and eight manzanita shrubs at the walls' foot (layer 6) go to the
+  forest's yard as given (`fixed`: no thinning or variety; forest/variety.js yardVary). The old pines stand 7 m and more out from
+  the walls: the forest's far card draws a trunk a few metres behind itself, and nearer a wall cut the trunk off at a beach
+  player's distance. The north range's vent is a squat red-painted box with dark louvres low on its lake slope, the tall brick
+  chimney behind it; the carved work is a dark red-brown stain. About 4,170 triangles; a phone (src/core/features.js
+  landmarkDetail) leaves the `fine` parts out (frames, carvings, fringe, fence) and draws about 2,160.
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest
