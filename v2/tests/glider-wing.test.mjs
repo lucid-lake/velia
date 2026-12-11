@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS } from '../render/gliderMesh.js';
 import { lodOfPx, LOD_PX, gliderShadow, SHADE } from '../render/glider.js';
-import { sailTransmit, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
+import { sailTransmit, pilotKey, KEY, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
 const m = buildHangMesh();
@@ -97,6 +97,16 @@ test('the sun through the sail at the pilot: the double surface\'s share of the 
   const bat = sailTransmit([x, 0, 0.3], [0, 1, 0]), off = sailTransmit([x + 0.1, 0, 0.3], [0, 1, 0]);
   assert.ok(bat[0] < 0.3 * off[0] + 1e-9, `the batten's pocket ${bat[0].toFixed(3)} against ${off[0].toFixed(3)} beside it`);
   assert.ok(PLANFORM.length === 6);
+});
+
+test('the pilot\'s key: a high sun from ahead reaches the chest under the leading edge\'s edge (its bearing kept); a sun no higher than the key\'s elevation is the sun', () => {
+  const chest = [0.12, -0.1, -0.4], high = [0, Math.sin(61 * Math.PI / 180), -Math.cos(61 * Math.PI / 180)];   // 15:00, flying toward the sun
+  assert.ok(sailTransmit(chest, high)[0] < 0.1, 'the sun itself: under the double-surfaced leading edge');
+  const k = pilotKey(high);
+  assert.deepEqual(sailTransmit(chest, k), [1, 1, 1], `the key ${k.map((v) => v.toFixed(2))}: past the nose`);
+  assert.ok(Math.abs(Math.hypot(...k) - 1) < 1e-9 && Math.abs(Math.asin(k[1]) * 180 / Math.PI - KEY.elevDeg) < 1e-9 && k[0] === 0 && k[2] < 0, 'the same bearing, at the key\'s elevation');
+  const low = [0.6, 0.5, -0.6].map((v, _, a) => v / Math.hypot(...a));
+  assert.deepEqual(pilotKey(low), low, 'a low sun unchanged');
 });
 
 test('the trailing edge is a shallow arc in each bay, drawn smooth: under 8° of turn at each vertex between the batten tips, 1.5 to 4 cm deep', () => {
