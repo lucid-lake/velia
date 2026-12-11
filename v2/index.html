@@ -1130,7 +1130,9 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[dat
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex;left:0;right:0;height:36px;padding:0;pointer-events:auto;align-items:stretch;
   font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft{height:44px}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+/* one column: the glider's three crafts need the card's whole width, so their strip reaches back over the term column's indent */
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}

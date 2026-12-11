@@ -59,13 +59,14 @@ try {
     check(!!L.picks && near(L.strip.y, sail.b) && near(L.strip.x, sail.text.x) && L.go.word === 'Set sail',
       `Sail chosen: its sub-modes right under its row, on the term column (strip ${JSON.stringify(L.strip)}, Sail ${JSON.stringify(sail)}), Set sail`);
     const go0 = L.go.y;
-    // the glider's strip holds its crafts (controls, full ink like Sail's sub-modes), Tessie's her caption
-    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider$/, null, false]]) {
+    // the glider's strip holds its three crafts (controls, full ink like Sail's sub-modes) across the card's whole width; Tessie's her
+    // caption on the term column
+    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider\s*Sailplane$/, null, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);
       check(L.rows.filter((x) => x.on).map((x) => x.id).join() === id && r.tab === 0, `${id}: the one lit row and the tab stop`);
-      check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, r.text.x) && said.test(L.cap.text), `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
+      check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, quiet ? r.text.x : r.x) && said.test(L.cap.text), `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
       const below = next ? L.rows.find((x) => x.id === next).y : L.place.y;
       check(L.cap.b + 6 <= below, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
       if (quiet) check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the row's line (${L.cap.ink})`);
