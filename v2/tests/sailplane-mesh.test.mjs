@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT } from '../render/sailplaneMesh.js';
+import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD } from '../render/sailplaneMesh.js';
+import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { SHAPES, gliderShadow } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
@@ -28,7 +29,7 @@ test('the airframe from the published figures: 15 m span, 12.9 m² of wing, 7.1 
   const y = extent(R.near, 1); near(y[0], -P.footM, 0.005, 'the wheel\'s foot at the flight\'s footM'); assert.ok(y[1] + P.footM > 1.4 && y[1] + P.footM < 1.65, `height level ${(y[1] + P.footM).toFixed(2)} m`);
   for (let i = 0; i < M.count; i++) for (let k = 0; k < VF; k++) assert.ok(Number.isFinite(M.data[i * VF + k]), 'finite');
   const s = slotsOf(R.near);
-  for (const n of ['sailWing', 'sailBody', 'sailTail', 'cockpit', 'panel', 'tyre', 'frame']) assert.ok(s.has(SLOT[n]), `slot ${n} drawn`);
+  for (const n of ['sailWing', 'sailBody', 'sailTail', 'cockpit', 'panel', 'hood', 'wool', 'tyre', 'frame']) assert.ok(s.has(SLOT[n]), `slot ${n} drawn`);
   assert.ok(!s.has(SLOT.glass), 'the canopy is not in the solid run');
   assert.deepEqual([...slotsOf(R.glass)], [SLOT.glass]); assert.deepEqual([...slotsOf(R.glassMid)], [SLOT.glass]);
   assert.ok(M.tris < 8000 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
@@ -88,4 +89,39 @@ test('its shadow: the long wing and the fuselage\'s line projected onto the lake
   assert.ok(r, 'a shadow 20 m over the lake');
   near(Math.abs(out[14] - out[22]), 15, 0.05, 'its span across the outline');
   near(Math.hypot(out[24] - out[26], out[25] - out[27]), Math.abs(SHAPES.sailplane.points()[3][2] - SHAPES.sailplane.points()[0][2]), 0.05, 'the fuselage\'s line nose to tail');
+});
+
+test('from the pilot\'s seat: the glare shield spans the cockpit sill to sill over the panel and closes its front up to the canopy\'s frame (no inside of the nose shows), the instruments in view under its lip, the lake ahead over it', () => {
+  const eye = GCAM_SAIL.eye.at, E = GCAM_SAIL.eye, half = (E.fov / 2) * Math.PI / 180, pitch = E.pitchDeg * Math.PI / 180;
+  // its lip behind and over the panel, its front at the canopy's frame, under the glass everywhere
+  near(hoodAt(0.5, 1)[2], CANOPY.z0 + 0.02, 1e-9, 'the front at the canopy\'s frame'); assert.ok(hoodAt(0.5, 0)[2] > CANOPY.panelZ + 0.1, 'its lip behind the panel');
+  assert.ok(hoodAt(0.5, 0)[1] > CANOPY.panelTop, 'its lip over the panel\'s top');
+  for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) { const p = hoodAt(i / 10, j / 10), b = bodyAt(p[2]); assert.ok(Math.abs(p[0]) < b.a && p[1] < b.yc + b.top + bulgeAt(p[2]), `inside the cockpit at ${p.map((v) => v.toFixed(2))}`); }
+  // sill to sill: its feet down at the panel's foot by the cockpit's walls (no gap at the sides where it would float over the lake)
+  const bp = bodyAt(CANOPY.panelZ), bf = bodyAt(CANOPY.z0 + 0.02);
+  for (const i of [0, 1]) {
+    const lip = hoodAt(i, 0), front = hoodAt(i, 1);
+    assert.ok(lip[1] < bp.yc - 0.03 && Math.abs(lip[0]) > 0.9 * bp.a, `its lip's foot at the wall, by the panel's foot (${lip.map((v) => v.toFixed(3))})`);
+    assert.ok(front[1] < bf.yc + 0.01 && Math.abs(front[0]) > 0.9 * bf.a, `its front's foot at the canopy's sill (${front.map((v) => v.toFixed(3))})`);
+  }
+  // over the panel's outline all the way across: the panel sits under it
+  for (let k = 1; k < 20; k++) {
+    const ph = Math.PI * k / 20, x = bp.a * 0.92 * Math.sign(Math.cos(ph)) * Math.abs(Math.cos(ph)) ** (2 / BODY.e), y = bp.yc - 0.05 + (CANOPY.panelTop - bp.yc + 0.05) * Math.abs(Math.sin(ph)) ** (2 / BODY.e);
+    let best = null; for (let i = 0; i <= 200; i++) { const p = hoodAt(i / 200, 0); if (!best || Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p; }
+    assert.ok(best[1] >= y - 0.002, `over the panel's edge at x ${x.toFixed(3)}: ${best[1].toFixed(3)} over ${y.toFixed(3)}`);
+  }
+  // the nose's inside (its upper shell ahead of the panel): every line of sight to it from the eye passes under the glare shield
+  const under = (to) => { const zf = hoodAt(0.5, 1)[2], t = (zf - eye[2]) / (to[2] - eye[2]), x = eye[0] + (to[0] - eye[0]) * t, y = eye[1] + (to[1] - eye[1]) * t;
+    for (let i = 0; i <= 40; i++) { const a = hoodAt(i / 40, 1), b = hoodAt((i + 1) / 40, 1); if ((a[0] - x) * (b[0] - x) <= 0) return y < Math.max(a[1], b[1]); } return false; };
+  for (const z of [-2.7, -2.55, -2.4, CANOPY.z0 + 0.03]) for (const ph of [0.2, 0.35, 0.45, 0.5, 0.55, 0.65, 0.8]) {
+    const b = bodyAt(z), k = Math.sin(Math.PI * ph), to = [b.a * Math.cos(Math.PI * ph) * 0.9, b.yc + b.top * k * 0.9, z];
+    assert.ok(under(to), `the nose's inside at z ${z}, ${ph}π hidden`);
+  }
+  // the instruments' row under the lip, in the frame; the horizon in the frame's upper half over the glare shield
+  const down = (p) => Math.atan2(eye[1] - p[1], eye[2] - p[2]);
+  const inst = down([0, -0.02, CANOPY.panelZ]), lip = down(hoodAt(0.5, 0));
+  assert.ok(inst > lip && inst < half - pitch, `the instruments ${(inst * 180 / Math.PI).toFixed(1)}° down, under the lip ${(lip * 180 / Math.PI).toFixed(1)}°, in the frame`);
+  assert.ok(-pitch < half * 0.4, `the horizon ${(((-pitch) / half) * 50 + 50).toFixed(0)} % down the frame`);
+  assert.ok(down([0, CANOPY.panelTop, CANOPY.z0]) - pitch > 0, 'the canopy\'s front under the frame\'s middle: the lake ahead over it');
+  assert.ok(HOOD.wool.at + HOOD.wool.len < CANOPY.panelZ - CANOPY.z0, 'the yaw string ahead of the panel');
 });

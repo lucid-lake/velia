@@ -17,6 +17,7 @@
 //   sailTargets() → the seated pilot's targets (render/figureRig.js) in this frame; sailHead(k, out) the head's frame without the figure
 //   sailPoints() → the fuselage's line from the nose to the tail (the shadow's capsule: render/glider.js SHAPES)
 //   wingAt(s, c, up) → a point of the wing's skin (up true: the top)   bodyAt(z) → { yc, a, top, low }: the fuselage's section at z
+//   hoodAt(i, j) → a point of the glare shield (i across, j from its lip forward)
 import { meshBuilder, SLOT, VF } from './gliderMesh.js';
 
 const DEG = Math.PI / 180;
@@ -31,6 +32,12 @@ export const BODY = Object.freeze({ noseZ: -2.75, e: 2.3, rows: Object.freeze([
 ].map(Object.freeze)) });
 // the canopy over the cockpit (z0 … z1), its bubble's height over the fuselage's top at its peak (at peakAt along it)
 export const CANOPY = Object.freeze({ z0: -2.30, z1: -0.40, bulgeM: 0.25, peakAt: 0.62, panelZ: -1.78, panelTop: 0.06 });
+// the glare shield: a moulded visor over the panel, flocked black, sill to sill: its lip an arch over the panel's outline (backM behind
+// the panel over the middle, a little less at the sides, lipY high at the top, down to the panel's foot at the sides; its rim lipH deep,
+// facing the pilot), its top running straight forward to the canopy's front frame just inside the glass, so from the seat the panel
+// sits in its shade and nothing of the nose's inside shows; the canopy's frame (its rim inside the glass: frameR round), and the yaw
+// string taped on the glass's front ahead of the pilot (wool: from z0 + at, len long, its free end trailing aft)
+export const HOOD = Object.freeze({ backM: 0.12, lipY: 0.078, lipH: 0.022, frameR: 0.02, wool: Object.freeze({ at: 0.035, len: 0.12, w: 0.004 }) });
 // the tail: the fin (its root on the boom, its top under the stabiliser), the stabiliser on the fin's top; the rudder and elevator hinge
 // lines are the shader's (render/glider.js)
 export const TAIL = Object.freeze({ finRoot: Object.freeze({ y: 0.17, z0: 3.50, c: 0.85 }), finTop: Object.freeze({ y: 0.92, z0: 3.80, c: 0.56 }), finThick: 0.11,
@@ -80,6 +87,16 @@ export function bodyAt(z) {
 const bodyPt = (z, phi, lift = 0) => { const b = bodyAt(z), sn = Math.sin(phi); return [b.a * sp(Math.cos(phi), BODY.e), b.yc + (sn > 0 ? b.top + lift : b.low) * sp(sn, BODY.e), z]; };
 // the canopy's bubble over the fuselage's top at z (0 at its ends, bulgeM at its peak)
 export const bulgeAt = (z) => { const t = (z - CANOPY.z0) / (CANOPY.z1 - CANOPY.z0); if (t <= 0 || t >= 1) return 0; const k = t < CANOPY.peakAt ? t / CANOPY.peakAt : (1 - t) / (1 - CANOPY.peakAt); return CANOPY.bulgeM * Math.sin((Math.PI / 2) * k) ** 0.8; };
+
+// the glare shield's point across (i: 0 the right sill, 1 the left) and along (j: 0 its lip over the panel, 1 its front under the canopy's
+// front frame): a squared arch (a flat top, rounded shoulders, its feet at the sills) from the lip's arch to the front frame's
+export function hoodAt(i, j) {
+  const ph = Math.PI * i, c = Math.cos(ph), s = Math.abs(Math.sin(ph)), ax = Math.sign(c) * Math.abs(c) ** 0.6, ay = s ** 0.45;
+  const bp = bodyAt(CANOPY.panelZ), y0 = bp.yc - 0.05, lipZ = CANOPY.panelZ + HOOD.backM * (0.75 + 0.25 * s);
+  const zf = CANOPY.z0 + 0.02, bf = bodyAt(zf);
+  const lip = [bp.a * 0.92 * ax, y0 + (HOOD.lipY - y0) * ay, lipZ], front = [bf.a * 0.95 * ax, bf.yc + (bf.top - 0.012) * ay, zf];
+  return [lerp(lip[0], front[0], j), lerp(lip[1], front[1], j), lerp(lip[2], front[2], j)];
+}
 
 // ── the pilot ──
 export function sailTargets() {
@@ -133,10 +150,14 @@ export function buildSailMesh() {
       push([x, y, W.z], [sx, 0, 0], SLOT.tyre); push([x, y + Math.sin(a0) * W.r, W.z + Math.cos(a0) * W.r], [sx, 0, 0], SLOT.tyre); push([x, y + Math.sin(a1) * W.r, W.z + Math.cos(a1) * W.r], [sx, 0, 0], SLOT.tyre);
     }
   };
-  // the cockpit: its tub inside the lower skin from the nose (dark: the legs' well under the panel too), the panel's half disc with its coaming, the bulkhead behind the seat, the seat back
+  // the cockpit: its tub inside the lower skin from the nose (dark: the legs' well under the panel too), the panel's half disc under its glare shield, the bulkhead behind the seat, the seat back
   const cockpit = (nu, nv) => {
     grid((i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false });
-    // the panel: the upper half of an ellipse from just under the widest line to the coaming (the legs pass under it to the pedals);
+    // the glare shield over it (hoodAt), forward to the canopy's front frame
+    grid(hoodAt, 2 * nu, Math.max(2, nv >> 1), () => SLOT.hood, { both: false, uv: (i, j) => [i, j] });
+    // its rim: the lip turned down toward the pilot (v −1: the rim's own shade, the worn edge)
+    grid((i, j) => { const p = hoodAt(i, 0); return [p[0], p[1] - HOOD.lipH * j, p[2] + 0.006 * j]; }, 2 * nu, 1, () => SLOT.hood, { both: false, uv: (i) => [i, -1] });
+    // the panel: the upper half of an ellipse from just under the widest line to its top (the legs pass under it to the pedals);
     // the bulkhead behind the seat closes the fuselage under the canopy's back
     const disc = (z, y0, yTop, yLow, w, slot, n) => {
       for (let k = 0; k < (yLow === y0 ? n / 2 : n); k++) {
@@ -149,9 +170,6 @@ export function buildSailMesh() {
     // the stick: a black rod from the floor between the knees to its grip under the right hand
     tube([SEAT.stick[0], bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9, SEAT.stick[2] - 0.05], SEAT.stick, 0.012, 0.012, 6, SLOT.frame);
     tube([SEAT.stick[0], SEAT.stick[1] - 0.06, SEAT.stick[2]], [SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], 0.02, 0.02, 6, SLOT.frame);
-    // the coaming: the panel's top outline drawn back toward the pilot as a hood over the instruments
-    { const b = bodyAt(CANOPY.panelZ), y0 = b.yc - 0.05, w = b.a * 0.92;
-      grid((i, j) => { const ph = Math.PI * i; return [w * sp(Math.cos(ph), BODY.e), y0 + (CANOPY.panelTop - y0) * sp(Math.sin(ph), BODY.e) + 0.004, CANOPY.panelZ + 0.12 * j]; }, nu, 1, () => SLOT.panel, { both: false }); }
   };
   // the stand-in pilot (the figure still streaming, and the mid level): the torso reclined in the seat and the head
   const body = (seg) => {
@@ -166,8 +184,17 @@ export function buildSailMesh() {
   fin(10, 16); stab(10, 14);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);
   cockpit(12, 10);
-  // the canopy's frame: a dark seal along each sill and across both ends
-  for (const sx of [-1, 1]) for (let k = 0; k < 16; k++) { const za = lerp(CANOPY.z0, CANOPY.z1, k / 16), zb = lerp(CANOPY.z0, CANOPY.z1, (k + 1) / 16), a = bodyPt(za, sx > 0 ? 0 : Math.PI), b = bodyPt(zb, sx > 0 ? 0 : Math.PI); tube(a, b, 0.012, 0.012, 5, SLOT.frame); }
+  // the canopy's frame: its rim along each sill and its bow across the front (inside the glass, the arch over the glare shield's front)
+  for (const sx of [-1, 1]) for (let k = 0; k < 10; k++) { const za = lerp(CANOPY.z0, CANOPY.z1, k / 10), zb = lerp(CANOPY.z0, CANOPY.z1, (k + 1) / 10), a = bodyPt(za, sx > 0 ? 0 : Math.PI), b = bodyPt(zb, sx > 0 ? 0 : Math.PI); tube(a, b, HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
+  for (let k = 0; k < 20; k++) { const a = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * k / 20), b = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * (k + 1) / 20); tube([a[0] * 0.97, a[1] - 0.008, a[2]], [b[0] * 0.97, b[1] - 0.008, b[2]], HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
+  // the yaw string: a strand of wool on the glass's front ahead of the pilot, lying aft along the pane with a slight curl (u 0 its taped
+  // end, 1 its free end)
+  { const W = HOOD.wool, glassY = (z) => bodyAt(z).yc + bodyAt(z).top + bulgeAt(z) + 0.003, n = 5, up = [0, 1, 0];
+    for (let k = 0; k < n; k++) {
+      const za = CANOPY.z0 + W.at + W.len * k / n, zb = CANOPY.z0 + W.at + W.len * (k + 1) / n, xa = 0.006 * Math.sin(Math.PI * k / n), xb = 0.006 * Math.sin(Math.PI * (k + 1) / n);
+      const A = [xa - W.w / 2, glassY(za), za], B = [xa + W.w / 2, glassY(za), za], C = [xb + W.w / 2, glassY(zb), zb], D = [xb - W.w / 2, glassY(zb), zb];
+      push(A, up, SLOT.wool, k / n); push(B, up, SLOT.wool, k / n); push(C, up, SLOT.wool, (k + 1) / n); push(A, up, SLOT.wool, k / n); push(C, up, SLOT.wool, (k + 1) / n); push(D, up, SLOT.wool, (k + 1) / n);
+    } }
   const proxyFrom = v.length / VF;
   body(8);
   const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);

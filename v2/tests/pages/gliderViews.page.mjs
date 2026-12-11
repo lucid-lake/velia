@@ -1,6 +1,6 @@
 // The glider's craft choice and cameras on the real page (live, not a capture):
 //   desktop   Glider picked: its three crafts on one line right under its row, across the card's width; Paraglider draws the canopy in
-//             the Glider cartouche; Launch flies it; the top bar's camera ▾ lists the paraglider's five views; C walks them in order
+//             the Glider cartouche; Launch flies it; the top bar's camera ▾ lists the paraglider's four views; C walks them in order
 //             (each under the dip) back to the chase; down in the lake the end card offers the other two crafts beside Launch, and the
 //             hang glider's press flies it (saved, the card's strip lit on it), the view kept
 //   iPad      the crafts on one line of 44 px buttons under the Glider row, none cut
@@ -52,11 +52,11 @@ try {
     check(s.art === 'para' && s.crafts.find((c) => c.id === 'para').on, `Paraglider: lit, the canopy drawn in the Glider cartouche (${s.art})`);
     await tap('#lk-load .lk-links .lk-go'); await flying(page, 'para'); await page.waitForTimeout(1200);
     const menu = await page.evaluate(() => { const b = document.querySelector('.xt[data-x=views]'); b?.click(); const rows = [...document.querySelectorAll('[role=menuitemradio][data-id]')].filter((r) => r.getClientRects().length).map((r) => r.textContent.trim()); b?.click(); return rows; });
-    check(menu.join() === 'Chase,Wingtip,Front,Side,Ground', `the camera ▾ lists the paraglider's views (${menu.join()})`);
+    check(menu.join() === 'Chase,Wingtip,Front,Side', `the camera ▾ lists the paraglider's views (${menu.join()})`);
     const seen = [];
     await page.locator('canvas').first().click({ position: { x: 300, y: 300 } }).catch(() => {});
-    for (let i = 0; i < 5; i++) { await page.keyboard.press('c'); await page.waitForTimeout(700); seen.push(await view(page)); }
-    check(seen.join() === 'tip,front,side,ground,chase', `C walks the views and wraps (${seen.join()})`);
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('c'); await page.waitForTimeout(700); seen.push(await view(page)); }
+    check(seen.join() === 'tip,front,side,chase', `C walks the views and wraps (${seen.join()})`);
     await page.keyboard.press('c'); await page.waitForTimeout(700);   // the wingtip, kept into the next flight
     // down in the lake by the boat: the end card offers the hang glider
     await page.evaluate(() => { const b = window.__velia.boat.state; window.__velia.played.get('glider').place({ x: b.x + 40, y: 2.2, z: b.z, heading: 0 }); });
