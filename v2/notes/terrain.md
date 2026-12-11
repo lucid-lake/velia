@@ -235,7 +235,14 @@ The scene draws them after the terrain with one `drawIndirect` (4 vertices a car
 **The ground under them (render/terrain.js):** the bake stores the forest's share of each texel's albedo in the albedo
 map's alpha; the draw swaps that share from the canopy's far colour to the forest floor by `forestNear(d)`, the share of
 ground the cards still cover at that distance (the same curve as the cull's), so the slopes keep their tone from the boat
-to the far shore and no green stands where the cover says rock.
+to the far shore and no green stands where the cover says rock. Once a pixel spans several crowns and their gaps (its footprint
+1.5 to 6 m, `FLOOR_PHOTO`), that floor is the aerial photo's own colour where it has landed: the stand's crowns, its shade and the
+ground between as the camera saw them, so a wooded ridge 1 to 4 km off a wing reads as forest, not as specks on a sunlit grey duff
+(the open ground keeps the understory). The aerial photo above Zephyr Cove (NAIP 2022, the level's 4 m tiles) and the land cover
+(NLCD 2021: 88.5 % forest, 5.7 % shrub, no bare rock or grass on the hills east of the cove) show a closed stand with darker
+drainages and no pale openings tens of metres across; so the start's clearings were dropped (the cover's shrub and grass cells
+thin the stand), its outcrops stand only on faces past 17-31 deg (`OUTCROP_STEEP`), and Zephyr Cove's granite breaks keep the
+default slope band (`tests/pages/forestAbove.page.mjs`).
 
 **Placement and the guard:** a lidar crown's ground is the drawn height (the place pass, at every height swap); one
 under 1 m (v1's LIDAR_LAND.minY) is dropped, so a shore crown on the phone set's coarser heights never stands in the
@@ -666,7 +673,8 @@ mean is (100, 101, 89) sRGB at saturation 0.34, v2's was (88, 84, 68) at 0.51: t
 more saturated under v2's physical sun and ACES fit than under v1's AgX. As the sail cloth's `CLOTH_AMB`, this is a
 local material match, not a grade: `ROCK_LOOK` (1.35, 1.56, 1.76) lifts the photo's bare rock toward v1's samples
 (fitted twice: the first ratio, then re-measured with the relief in: 98,98,88 at 0.33), on the rock share only, never
-the forest floor, the beaches or the snow. After: the slope's rock mean (98, 98, 88) at saturation 0.33 against v1's
+the forest floor, the beaches or the snow, and only on a granite face past 31-42 deg (`ROCK_LIFT_FACE`): on gentler ground the
+photo's bare texels are soil, dry brush and talus, and lifted they read from a wing as blue-white patches of old snow. After: the slope's rock mean (98, 98, 88) at saturation 0.33 against v1's
 (100, 101, 89) at 0.34 (`renders/m5d/crop-slope-r2.jpg`). Still v1's and not ours: the lidar brush's olive mat on the
 island's gentler ground and the crown shadows the photo carries read greener in v1; a mauve shoulder at the knob's left
 is the photo's own veins.

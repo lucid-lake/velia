@@ -49,13 +49,14 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
       // above 6 m over the lake (the bank and the strand below keep their shore pines and aspens, as the aerial's tree line does)
       open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25, 6]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25, 6]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35, 6])]) }),
     // species: a denser mixed conifer stand (USFS Lake Tahoe Basin: Jeffrey pine with white fir, the firs' dark cones among the pines'
-    // open crowns), so the white fir's share × 2.4 and a closer stand (keepK)
-    species: Object.freeze([1.0, 0.35, 2.4, 1.0, 0.6]), keepK: 1.05,
+    // open crowns), so the white fir's share × 2.4 and a closer stand (keepK; 0.92 since its outcrops stand only on the steep faces: the
+    // trees they no longer cut, thinned evenly, keep the stand's count and its frame cost)
+    species: Object.freeze([1.0, 0.35, 2.4, 1.0, 0.6]), keepK: 0.92,
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top, but with
-    // clearings and granite knobs on the hills (glade, outcrop), crowns of their own colour and height, grey red-brown stems
+    // granite knobs on the hills' steep faces (outcrop), crowns of their own colour and height, grey red-brown stems
     variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.25, clump: 0.25, clumpM: 30, hStand: 0.15, jeffrey: 0.5, jeffreyR: Object.freeze([1.0, 1.1, 1.3]), yardThin: 0.15, under: 0.3,
-      glade: 0.85, outcrop: Object.freeze([0.95, 260, 60, 0.6]), hJit: 0.4, snagExtra: 0.03, firPatch: 0.7, crownVar: 0.18, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
+      outcrop: Object.freeze([0.95, 260, 60, 0.6]), hJit: 0.4, snagExtra: 0.03, firPatch: 0.7, crownVar: 0.18, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Sand Harbor: its hills stand 200 m to 2 km from the start, inside the cards' near range, so the rules' stand there is the
   // look (the canopy's far colour never takes over): a smaller box (5.1 x 6.1 km: the shore and the ridge east of the harbour) at 6.4 m cells, the bay's
@@ -75,11 +76,15 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // public photos from the pier): 4 to 48 m nearly evenly, median about 25 m, against the lidar's 13 m round the bay (a wide spread, so
   // the stand never reads as one cloned height)
   // variety (forest/variety.js): an open, grainy Jeffrey pine stand on dry decomposed granite (the public photos from the pier: big
-  // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, more granite on
-  // gentler faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen
-  'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]),   // x 6,656 to 17,152, z -12,032 to 0
-    variety: Object.freeze({ gaps: 0.62, clump: 0.5, clumpM: 26, rock: 0.85, rockSlope: Object.freeze([0.34, 0.72]), lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.25, snagExtra: 0.03, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.3, under: 0.45,
-      glade: 0.8, outcrop: Object.freeze([0.85, 90, 30]), hJit: 0.35, crownVar: 0.14, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
+  // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, outcrops on the
+  // steep faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen.
+  // The granite breaks keep the default slope band: the hills behind the cove are 88 % forest and 0 % bare rock in the land cover
+  // (NLCD 2021), and the aerial photo shows a closed stand there, so a break on their gentler faces read from a wing as a pale patch.
+  // keepK 0.86: the trees the dropped breaks and clearings left standing, thinned evenly (one in seven), so the stand's count and its
+  // frame cost stay as they were
+  'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]), keepK: 0.86,   // x 6,656 to 17,152, z -12,032 to 0
+    variety: Object.freeze({ gaps: 0.62, clump: 0.5, clumpM: 26, lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.25, snagExtra: 0.03, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.3, under: 0.45,
+      outcrop: Object.freeze([0.85, 90, 30]), hJit: 0.35, crownVar: 0.14, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
 });
 const PHONE_N = 20;
 export const forestRegion = (levelKey, variant = 'full') => {
