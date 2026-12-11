@@ -66,6 +66,7 @@ chart; mounted once the terrain is whole), the station's `controlPanel.js`, `thr
 | `ui/plan.js`, `ui/planChart.js`, `ui/lakeBox.js` | the passage plan on the enlarged chart: v1's planner and course as v1's attachChart wires them, on the whole-lake chart from the baked grid `ui/planChart.bin` (the bay level v1's navigator chart; § The passage plan) |
 | `render/cockpit.js` | the cockpit on the GPU (below) |
 | `render/cockpit/asset.js` | the CKB1 reader (gzip, the JSON, the planar vertex streams, the atlas PNG, the PRO cover's frames), `composeNodes` |
+| `render/cockpit/switches.js` | the toggles seated as a boat's switch panel: each bat, its nut, boot and shadow 25 mm higher, its word 85 mm lower on REEF's word's line, DAWN's cap placard at 0.8 so ANCHOR's lit bat clears it (`seatSwitches`, in `render/cockpit.js editCockpit`) |
 | `render/cockpit/rig.js` | v1's cockpit3d.js `set()` on the baked nodes (toggles, key, needle, lever, TACK, MOOR, BINOS / VHF, PRO cover and cars, the fold's tip and sink, the faces' backlight, the night labels), the wheel and the winches as helmStation turns them, the compass card, the camera (v1's `cockpitView`), the projections |
 | `tools/v2-cockpit-bake.mjs` | the bake: v1's own Sail page in headless Chrome, its cockpit serialized (237 nodes, 146 draws, 58,627 triangles, 60 materials, a 2048² atlas of the engraved words, the compass card, the blob shadows and the sole's AO) → `assets/cockpit/{desktop,phone}.ckb.gz` (1.13 MB, 1.06 MB; committed; re-run after any change to v1's cockpit) |
 | `tools/v2-ui-film.mjs` | a film of the live UI with scripted hands on the film clock |
@@ -132,7 +133,7 @@ always show a Moor pill left of "⋯", as the anchor's control. Every MOOR surfa
 press): the cockpit's rocker, the grid's push, the flat pill and the upright phone's Moor cell), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
-cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the
+cell (the grid and the phone keep their small MOOR push). **Each bat stands above its word:** a panel toggle over its engraved word, never across it, thrown on or off, at desktop and iPad sizes (`render/cockpit/switches.js`; the throw `rig.js TOGGLE_THROW`, 30° up from the panel's normal when on, 12° down when off; `tests/cockpit-switches.test.mjs` fails when a bat's screen box meets any word's). **The control hints:** each frame `createControlHints().step()` reads the
 seamanship and says which switch is wanted and when the skipper's line should name it. **The hinted switch glows so it is seen at 1×:**
 its lamp wears the cue material, which breathes between `CUE_GLOW` and the lit lamp's full amber at 1 Hz (a raised cosine; under Reduce
 Motion a steady 0.85), and its placard word glows the lamp's amber with it (the day map's cream letters lit in `HINT_INK`, `HINT_WORD` × the pulse; the

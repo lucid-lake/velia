@@ -18,6 +18,11 @@ export const CK_NEAR = 3, CK_FAR = 40;
 // faintly: amberOn's own material at this share of its glow (amber is the lit colour; a faint lamp is not "on")
 export const PUSH_DIP = 0.006;   // m: a pressed push-button's cap dips this far along its normal (the engine's start / stop while it cranks)
 export const CUE_GLOW = 0.3;
+// a toggle's bat stands out of the panel and throws up when on (k 1) and down when off (k 0), from the panel's normal: up far enough
+// to read as a bat from the helm (the camera looks down on the panel, so a shallower bat hides behind its own ball), down only as far
+// as keeps it clear of its word below (render/cockpit/switches.js seats them)
+export const TOGGLE_THROW = Object.freeze({ on: 30 * DEG, off: 12 * DEG });
+const batAngle = (k) => Math.PI / 2 - k * TOGGLE_THROW.on + (1 - k) * TOGGLE_THROW.off;   // rotation about the pivot's x from straight up
 // the control hints (ui/controlHints.js, 2026-11-28): a hinted switch's lamp wears the cue material, which breathes between CUE_GLOW and
 // the lit lamp's full glow at HINT_HZ (a raised cosine; under Reduce Motion a steady HINT_STEADY), and its placard word glows amber with
 // it (the day map's cream letters lit in HINT_INK, the lamp's amber, at HINT_WORD × the pulse by day); the engine's button ring the same. It clears when the hint does.
@@ -118,7 +123,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
       const rot = !!TR.rotary;   // REEF's rotary selector: k 0, ⅓, ⅔, 1 = A, 0, 1, 2; the lamp is lit on A
       const v = s.toggles?.[id], to = typeof v === 'number' ? Math.max(0, Math.min(1, v)) : v ? 1 : 0, on = (rot ? to < 0.01 : typeof v === 'number' ? to >= 1 : to > 0) || (id === 'reef' && !!s.reefWarn), was = T.k;   // K2: the knockdown's warning lights REEF's lamp   // a number: the REEF selector (0, ⅓, ⅔ for the reefs 0, 1, 2; 1 = A, auto, lit amber)
       T.k = T.k < 0 ? to : toward(T.k, to, dt, 8); if (T.k !== was) moved = true;
-      if (T.k !== was) { if (rot) setRotation(nodes, TR.pivot, 'z', -(-120 + 240 * T.k) * DEG); else setRotation(nodes, TR.pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
+      if (T.k !== was) { if (rot) setRotation(nodes, TR.pivot, 'z', -(-120 + 240 * T.k) * DEG); else setRotation(nodes, TR.pivot, 'x', batAngle(T.k)); mark(); }
       const lamp = on ? 'on' : s.cue?.[id] && R.amberFaint != null ? 'cue' : 'off';   // s.cue[id]: a hinted toggle's faint glow while it is off
       if (T.on !== lamp) { setMat(TR.led, lamp === 'on' ? R.amberOn : lamp === 'cue' ? R.amberFaint : R.ledOff); T.on = lamp; moved = true; }
     }
@@ -162,7 +167,7 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
       if (R.pro.toggle) {
         const T = proT, was = T.k, on = !!P3.open;
         T.k = T.k < 0 ? (on ? 1 : 0) : toward(T.k, on ? 1 : 0, dt, 8); if (T.k !== was || T.on !== on) moved = true;
-        if (T.k !== was) { setRotation(nodes, R.pro.toggle.pivot, 'x', 0.95 + (1 - T.k) * (Math.PI - 1.9)); mark(); }
+        if (T.k !== was) { setRotation(nodes, R.pro.toggle.pivot, 'x', batAngle(T.k)); mark(); }
         if (T.on !== on) { setMat(R.pro.toggle.led, on ? R.amberOn : R.ledOff); T.on = on; }
       }
     }

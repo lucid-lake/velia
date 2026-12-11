@@ -17,6 +17,7 @@ import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
 import { moveMoor } from './cockpit/moor.js';
+import { seatSwitches } from './cockpit/switches.js';
 import { addLens, dropConsoleTools } from './cockpit/lens.js';
 import { addPlate, drawPlate, PLATE } from './cockpit/plate.js';
 import { parseV2Flags } from '../engine/flags.js';
@@ -218,6 +219,16 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
 // instruments in them stay whole on screen from about 2:1 (at 1.9:1 the dials touch the edges). Picked at load (a window dragged across the line keeps its bake).
 export const WIDE_AT = 2.05;
 export const cockpitBake = ({ w = 16, h = 9 } = {}) => (w / Math.max(1, h) > WIDE_AT ? 'wide' : 'desktop');
+// the page's edits to a parsed bake (asset.js parseCockpit), in order, before the upload; the tests run the same chain
+export function editCockpit(a, { trim = true } = {}) {
+  const out = {};
+  // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
+  dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
+  out.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
+  out.switches = seatSwitches(a);   // each toggle's bat above its word, clear of it on and off
+  if (trim) { out.trim = trimCockpit(a); out.lens = addLens(a); out.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
+  return out;
+}
 // the peek: what the binoculars' eyepieces show (owner, 2026-11-27: "make the lens face user so we can see through view from it and
 // get a peek"): the frame's centre, a field PEEK.zoom times narrower than the screen's width (a 3.5 x pair's view against the
 // helm's whole frame), centred at the boat ahead (cy of the height), filtered down into a PEEK.px square by its own small pass after
@@ -281,10 +292,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const r = await fetch(url); if (!r.ok) throw new Error(`cockpit asset ${r.status}`);
     const bytes = new Uint8Array(await r.arrayBuffer()); stats.bytes = bytes.byteLength;
     const a = await parseCockpit(bytes);
-    // the VHF's button goes everywhere (the radio speaks by itself); the trimmed coaming also loses BINOS for the binoculars on deck
-    dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
-    stats.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
-    if (trim) { stats.trim = trimCockpit(a); stats.lens = addLens(a); stats.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
+    Object.assign(stats, editCockpit(a, { trim }));
     const bmp = await createImageBitmap(new Blob([a.atlasPng], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     build(a, bmp);
     stats.loadMs = performance.now() - t0;
