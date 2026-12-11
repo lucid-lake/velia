@@ -294,10 +294,11 @@ export const LITE_TAPS = Object.freeze({ land: Object.freeze({ offsets: [-1.2, 0
 // bright blue (1, 10, 34 at the follow camera), so the body's storm light is re-fitted for it (bodyV1; the ACES camera's was 45)
 export const STORM_WATER = Object.freeze({ bodyV1: 15, foam: 0.6, capLit: 0.75,
   // round 4: the persistent marbled field (jacL's age band, the lace's two scales per m, the web's threshold fresh → old and its
-  // softness, the core's age band, opacities and light, the far footprint band m/px and the sheen's share), the caps kept;
+  // softness, the core's age band, opacities and light, the far footprint band m/px and the sheen's share); the caps gather on the
+  // long crests (render/water-surface.js capJ0Crest);
   // ageJ [0.5, 0.85] → [0.65, 0.9] with the calmer storm sea (sim/stormSea.js, 2026-11-26): its smaller waves fold less deep, so
   // the band moved up to keep about the same share of foam on the water (0.84 % of the follow frame's water against 0.80 %)
-  capKeep: 0.3, ageJ: [0.65, 0.9], marble: [0.028, 0.011], warp: 1.4, cellM: [4.5, 1.6], lineW: [0.03, 0.24], core: [0.8, 0.97],
+  ageJ: [0.65, 0.9], marble: [0.028, 0.011], warp: 1.4, cellM: [4.5, 1.6], lineW: [0.03, 0.24], core: [0.8, 0.97],
   webA: 0.5, coreA: 0.65, webLit: 0.55, marbleFar: [0.12, 0.45], sheen: 0.35 });
 // waterDetail (features.js waterDetail: a desktop or a tablet at L0-L1): two fragment-only answers to "too much pattern". The CPU surface,
 // the vertex displacement and the foam read the tiles as before, so the boat rides the same water.
@@ -811,7 +812,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     var fmFilm = 0.0;   // waterDetail: the remembered foam's thin film (web-ocean's translucent margin), over the eroded caps
     if (windF > 0.0) {
       let fc = foldCells(v.uv0 + w, F.water[2], 2, fgx, fgy, v.damp.y, F.cam.w);   // the cell's weight on the density: the foam erodes as it closes
-      dens = capDens(fc.x, fc.y, jacL, SU.share.w);   // the long waves' folds steepen the 12 m cell's, never cap alone (SURF.longK)
+      dens = capDens(fc.x, fc.y, jacL, capJ0Crest(SU.share.w, eta, hsLoc, F.storm.x * F.front.w));   // the long waves' folds steepen the 12 m cell's, never cap alone (SURF.longK); a storm's caps gather on the long crests
       ${detail && !lite ? `// waterDetail, fix 2 (web-ocean's foam map, MIT): the caps' foam remembered where it broke, fading over seconds, drifting
       // downwind; aged foam (no freshness left) broken into wind-aligned streaks, fresh foam dense (its read); never more than
       // the density's own ceiling, so the caps' share and their shading stay v2's; the depth's calm as the caps'
@@ -844,11 +845,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     // ageing, a marbled web (the baked Voronoi lace at two large scales, thresholded higher as it ages: thin foam lines round
     // dark holes) that dissolves over seconds. It sits in the surface's rest frame (v.uv0), so it rides with the water. Far
     // (the web past STORM_WATER.marbleFar m a pixel) it turns into an even sheen of its own mean (the mips, no flicker). The
-    // short (12 m) folds stay the whitecaps: fewer, on the big crests only. 0 with no storm
+    // short (12 m) folds stay the whitecaps, gathered on the big crests (capJ0Crest, above). 0 with no storm
     let skB = F.storm.x * F.front.w;
     var mF = 0.0; var mCol = vec3f(0.0);
     if (skB > 0.0) {
-      dens *= mix(1.0, ${STORM_WATER.capKeep.toFixed(2)} * smoothstep(0.1, 0.7, eta / max(hsLoc, 0.05)), skB);
       let age = 1.0 - smoothstep(${STORM_WATER.ageJ[0].toFixed(2)}, ${STORM_WATER.ageJ[1].toFixed(2)}, jacL);
       if (age > 0.0) {
         // the marbling: a Worley cell network (F2 − F1: thin lines round dark holes) at two scales, its cells warped by the baked lace
@@ -890,7 +890,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       let lit = sunPerp * ((0.15 + 0.85 * clamp(dot(fN, s) * 0.8 + 0.2, 0.0, 1.0)) * mix(ao, 1.0, 0.4) + pow(clamp(dot(s, -V), 0.0, 1.0), 4.0) * 0.4 * (1.0 - solid)) + eSky * 1.1 * ao;
       capCol = (SU_FBRIGHT * alb * lit + sunPerp * pow(max(dot(fN, normalize(V + s)), 0.0), 90.0) * 0.5 * smoothstep(0.55, 0.85, fh) * solid) / PI;
       // storm round 4: the caps white as the overcast (STORM_WATER.capLit), never a glow (the bloom's knee stays above it)
-      capCol = mix(capCol, stormMurkColour() * ${STORM_WATER.capLit.toFixed(2)} * mix(0.7, 1.0, solid), F.storm.x * F.storm.z);
+      capCol = mix(capCol, stormMurkColour() * ${STORM_WATER.capLit.toFixed(2)} * mix(0.7, 1.0, solid) * mix(0.6, 1.0, ao), F.storm.x * F.storm.z);
       capF = capCoverSoft(densB, pat, fp) * mix(0.8, 1.0, solid) * mix(0.5, 1.0, smoothstep(0.25, 0.9, densB)) * windF * mix(1.0, SU_FFARK, smoothstep(SU_FFAR0, SU_FFAR1, fp));   // the far specks at half
       capF = foamHoles(capF, pat, fp);   // the holes and bubbles show through even dense foam (their mean kept: no change of brightness with distance)
       // v1's spume (render/spume.js): past 12 m/s of local wind the folds' foam streaks along the lanes, added to the caps

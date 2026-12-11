@@ -122,6 +122,10 @@ export const SURF = Object.freeze({
   // did in practice, not Monahan's U^3.41 (its few texels and stale reads flattened the law): as tuned at 7.7 m/s, × (U / 7.7);
   // the whitecaps' pixels at 10 m/s are then 1.2× before (2.3× at U^3.41)
   foldShare: 0.065, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
+  // a storm's whitecaps break on the long waves' crests (the short waves steepen there): J0 raised by shift × (the crest's weight
+  // − its mean over the sea), the weight smoothstep(z0, z1, η / Hs), so the caps gather on the crests, larger, and leave the
+  // troughs, with about the same share of the sea white (capJ0Crest; η Gaussian with σ = Hs / 4)
+  stormCrest: Object.freeze([0.1, 0.6, 0.06]),
 });
 // the foam texture: Ultra bakes 512² RGBA8; the water's fragment stage is at WebGPU's 16 sampled textures, so v2 bakes it at
 // 256² into one more layer of the slope array (render/water.js: layer FOAM_LAYER = the cascades' count, never written by the
@@ -174,6 +178,14 @@ export function whitecapJ0Field(f, o, n, stride, share, hist) {
 export const foamDensity = (jac, j0) => sat((j0 - jac) / SURF.foamSpan);
 // a whitecap's density (the shader's capDens): the 12 m cell's turbulence jS (foldCells x) and its weight open (y), steepened by
 // the long tiles' turbulence jL here (SURF.longK); J0 the 12 m tile's own quantile
+// the storm's crest weight's mean over a Gaussian sea (η / Hs with σ 0.25), by the midpoint rule over ±5 σ
+export const STORM_CREST_MEAN = (() => {
+  const [z0, z1] = SURF.stormCrest; let s = 0, w = 0;
+  for (let i = 0; i < 2000; i++) { const z = (i + 0.5) / 2000 * 2.5 - 1.25, g = Math.exp(-0.5 * (z / 0.25) ** 2); s += g * smooth(z0, z1, z); w += g; }
+  return s / w;
+})();
+// J0 under a storm of strength k (0 fair: J0 itself) at the long waves' height eta over the sea's Hs here (the shader's capJ0Crest)
+export const capJ0Crest = (j0, eta, hs, k) => j0 + k * SURF.stormCrest[2] * (smooth(SURF.stormCrest[0], SURF.stormCrest[1], eta / Math.max(hs, 0.05)) - STORM_CREST_MEAN);
 export const capDensity = (jS, open, jL, j0) => sat((j0 - (jS + SURF.longK * (jL - 1))) / SURF.foamSpan) * open;
 // 5: the JS twin of foldCells' cell and weight: the tile coordinate (m, in [0, L)) the point at world x, z reads for the
 // whitecaps' fold, and the fold's weight there (0 at a cell's edge, 1 inside); the hash is the shader's suHash12 (f32 there)
@@ -309,7 +321,7 @@ const SU_MTF = ${SURF.mtf.toFixed(3)}; const SU_MTF_LO = ${SURF.mtfLo.toFixed(3)
 const SU_NEAR0 = ${SURF.nearRay[0].toFixed(3)}; const SU_NEAR1 = ${SURF.nearRay[1].toFixed(3)};
 const SU_FS0 = ${SURF.foamScale[0].toFixed(4)}; const SU_FS1 = ${SURF.foamScale[1].toFixed(4)}; const SU_FOFF = ${SURF.foamOff.toFixed(3)};
 const SU_FM0 = ${SURF.foamMix[0].toFixed(3)}; const SU_FM1 = ${SURF.foamMix[1].toFixed(3)};
-const SU_LONGK = ${SURF.longK.toFixed(3)};
+const SU_LONGK = ${SURF.longK.toFixed(3)}; const SU_SCREST = vec4f(${SURF.stormCrest.map((v) => v.toFixed(3)).join(', ')}, ${STORM_CREST_MEAN.toFixed(5)});
 const SU_FB0 = ${SURF.foamBias[0].toFixed(3)}; const SU_FB1 = ${SURF.foamBias[1].toFixed(3)}; const SU_FSPAN = ${SURF.foamSpan.toFixed(4)};
 const SU_ON0 = ${SURF.onset[0].toFixed(2)}; const SU_ON1 = ${SURF.onset[1].toFixed(2)};
 const SU_LIGHT = vec3f(${SURF.lightCap.map((v) => v.toFixed(2)).join(', ')});
@@ -359,6 +371,7 @@ fn smithMask(nv: f32, m2: f32) -> f32 {
   let lam = (erf - 1.0) * 0.5 + ex / (am * 3.5449077);
   return max(1.0 / (lam + 1.0), SU_MASK);
 }
+fn capJ0Crest(j0: f32, eta: f32, hs: f32, k: f32) -> f32 { return j0 + k * SU_SCREST.z * (smoothstep(SU_SCREST.x, SU_SCREST.y, eta / max(hs, 0.05)) - SU_SCREST.w); }   // capJ0Crest's twin
 fn capDens(jS: f32, open: f32, jL: f32, j0: f32) -> f32 { return clamp((j0 - (jS + SU_LONGK * (jL - 1.0))) / SU_FSPAN, 0.0, 1.0) * open; }   // capDensity's twin
 fn foamCover(d: f32, p: f32) -> f32 { return select(0.0, smoothstep(SU_FB0 - d, SU_FB1 - d, p) * sqrt(d), d > 0.0); }
 // Ultra's sun lobe: its height-correlated Smith visibility, Schlick and floor (α ≥ 0.015: the sun a small area light) over

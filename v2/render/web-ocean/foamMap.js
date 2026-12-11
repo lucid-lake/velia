@@ -48,13 +48,18 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = (vec2f(g) + 0.5) * ts;
   // v2's whitecap density here (render/water.js fs: the 12 m tile's fold cells, steepened by the long tiles'), over the texel's footprint
   let w = warpOf(p.x, p.y);
-  var jacL = 1.0;
+  var jacL = 1.0; var eta = 0.0;
   for (var c = 0u; c < 2u; c++) {
     let L = F.water[c]; var xz = p; if (c > 0u) { xz += w; }
-    jacL = min(jacL, textureSampleLevel(tDisp, sRep, xz / L, i32(c), log2(max(ts * 256.0 / L, 1.0))).w);
+    let d4 = textureSampleLevel(tDisp, sRep, xz / L, i32(c), log2(max(ts * 256.0 / L, 1.0)));
+    jacL = min(jacL, d4.w); eta += d4.y;
   }
+  // the fs's own rule: the long folds steepen the 12 m cells', never cap alone; a storm's caps gather on the long crests (η, with
+  // the 12 m tile's height as the fs reads it, over the sea's Hs at the boat); a fair sea reads no more
+  let storm = F.storm.x * F.front.w;
+  if (storm > 0.0) { eta += textureSampleLevel(tDisp, sRep, (p + w) / F.water[2], 2, log2(max(ts * 256.0 / F.water[2], 1.0))).y; }
   let fc = foldCells(p + w, F.water[2], 2, vec2f(ts, 0.0), vec2f(0.0, ts), 1.0, F.cam.w);
-  let inject = capDens(fc.x, fc.y, jacL, SU.share.w);   // the fs's own rule: the long folds steepen the 12 m cells', never cap alone
+  let inject = capDens(fc.x, fc.y, jacL, capJ0Crest(SU.share.w, eta, length(SU.hs.xyz), storm));
   // last frame's foam, carried downwind (semi-Lagrangian: read where this texel's water was a frame ago)
   let plo = sn.zw - vec2i(RES / 2);
   var prev = vec2f(0.0);
