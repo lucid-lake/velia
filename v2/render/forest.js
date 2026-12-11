@@ -34,7 +34,8 @@ import { SWAY, SWAY_WGSL } from '../forest/sway.js';   // the trees sway in the 
 import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTex.js), the water's own texture
 import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
-import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // the near trees (LOD0): the real meshes for the trees big on the screen   // T3: the far forest's canopy grid, splatted from these same records
+// the near trees (LOD0): the real meshes for the trees big on the screen
+import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
 import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL, yardVary } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
@@ -762,7 +763,8 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
 }
 struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
 @fragment fn fs(v: CV) -> CO {
-  ${msaa > 1 ? 'var smask = 15u; if (v.nf < 1.0) { smask = nearMask(v.pos.xy, v.nf); if (smask == 0u) { discard; } }   // the card going: its share of the samples (the crossfade)' : 'if (nearDither(v.pos.xy) >= v.nf) { discard; }   // the card going: its share of the pixels (the crossfade)'}
+  // the card going (the crossfade): its share of the samples under MSAA, else of the pixels
+  ${msaa > 1 ? 'var smask = 15u; if (v.nf < 1.0) { smask = nearMask(v.pos.xy, v.nf); if (smask == 0u) { discard; } }' : 'if (nearDither(v.pos.xy) >= v.nf) { discard; }'}
   let L = i32(v.fr.w); let layer = v.fr.w;
   let u0 = atlasUV(v.uv01.xy, v.fr.x, v.fr.z); let u1 = atlasUV(v.uv01.zw, v.fr.y, v.fr.z);
   let u2 = atlasUV(v.uv23.xy, v.fr.x, v.fr.z + 1u); let u3 = atlasUV(v.uv23.zw, v.fr.y, v.fr.z + 1u);
@@ -961,7 +963,8 @@ fn crownToSun(bp: vec3f, su: vec3f, layer: u32) -> f32 {
 // only what the depth kept (equal: each pixel once, however many sheets lie behind it)
 struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
 @fragment fn fsDepth(v: NV) -> DO {
-  ${msaa > 1 ? 'let smask = nearMask(v.pos.xy, v.misc.y); if (smask == 0u) { discard; }   // the mesh coming in: its share of the samples (the crossfade)' : 'if (nearDither(v.pos.xy) >= v.misc.y) { discard; }   // the mesh coming in: its share of the pixels (the crossfade)'}
+  // the mesh coming in (the crossfade): its share of the samples under MSAA, else of the pixels
+  ${msaa > 1 ? 'let smask = nearMask(v.pos.xy, v.misc.y); if (smask == 0u) { discard; }' : 'if (nearDither(v.pos.xy) >= v.misc.y) { discard; }'}
   let layer = u32(v.misc.w + 0.5);
   // the needles' cut first (most of a sheet's pixels go here), then the rest
   let txp = v.tx.xy * v.tx.w;
@@ -1122,8 +1125,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const scatterBGOf = () => device.createBindGroup({ layout: scatterBGL, entries: [{ binding: 0, resource: { buffer: scatterParams } }, { binding: 1, resource: { buffer: inst } }, { binding: 2, resource: { buffer: townsBuf } }] });
   let scatterBG = scatterBGOf();
   const tcountBuf = device.createBuffer({ label: 'forest-tile-counts', size: MAX_TILES * 4, usage: GPUBufferUsage.STORAGE });
-  const cullBGL = device.createBindGroupLayout({ label: 'forest-cull', entries: [ub(0), sb(1, 'read-only-storage'), sb(2, 'read-only-storage'), sb(3, 'storage'), sb(4, 'storage'), sb(5, 'storage'), sb(6, 'storage'), sb(7, 'storage')] });
-  const cullBG = device.createBindGroup({ layout: cullBGL, entries: [{ binding: 0, resource: { buffer: fu } }, { binding: 1, resource: { buffer: inst } }, { binding: 2, resource: { buffer: tilesBuf } }, { binding: 3, resource: { buffer: vis } }, { binding: 4, resource: { buffer: args } }, { binding: 5, resource: { buffer: tcountBuf } }, { binding: 6, resource: { buffer: nearBuf } }, { binding: 7, resource: { buffer: handBuf } }] });
+  const cullBGL = device.createBindGroupLayout({ label: 'forest-cull',
+    entries: [ub(0), sb(1, 'read-only-storage'), sb(2, 'read-only-storage'), sb(3, 'storage'), sb(4, 'storage'), sb(5, 'storage'), sb(6, 'storage'), sb(7, 'storage')] });
+  const cullBG = device.createBindGroup({ layout: cullBGL,
+    entries: [fu, inst, tilesBuf, vis, args, tcountBuf, nearBuf, handBuf].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   // M5c: the terrain's shadow map, its comparison sampler and its record (render/shadow.js) at bindings 5–7
   const drawBGL = device.createBindGroupLayout({ label: 'forest-draw', entries: [sb(0, 'read-only-storage', VX), { binding: 1, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 2, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 3, visibility: FR, sampler: {} }, ub(4, VX | FR),
     { binding: 5, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 6, visibility: FR, sampler: { type: 'comparison' } }, ub(7, FR), sb(8, 'read-only-storage', VX)] });
