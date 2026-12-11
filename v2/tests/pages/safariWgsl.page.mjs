@@ -1,6 +1,6 @@
 // The phone pass: iPhone Safari's WGSL safety. Every WGSL module the real v2 page builds (the registry keeps their text:
 // __velia.wgsl()), at each quality level and on the paths that build different modules (a live Sail page with the
-// cockpit and the birds, a capture, MSAA 1 at L2), linted for the constructs Safari's WebGPU rejects or mis-handles
+// cockpit, the birds, the helicopters and the glider's crafts, a capture, MSAA 1 at L2), linted for the constructs Safari's WebGPU rejects or mis-handles
 // (v2/engine/wgsl-lint.js: reversed or equal smoothstep edges, reversed clamp bounds, f16 without enable, f32 overflow).
 // Prints the hit list; passes on 0 hits. Also: the pipelines are all built at load at every level (0 after the first frame).
 // Run by `npm run test:pages:v2`, or node v2/tests/pages/safariWgsl.page.mjs --base http://127.0.0.1:<port> [--list]
@@ -14,7 +14,7 @@ let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 
 const PAGES = [
-  ['live Sail, L0', '/?hour=13&seed=1&quality=0&birds=1'],
+  ['live Sail, L0', '/?hour=13&seed=1&quality=0&birds=1&heli=1'],   // heli=1: the sightseeing helicopters, off under a test browser otherwise
   ['live Sail, L1', '/?hour=13&seed=1&quality=1&birds=1'],
   ['live Sail, L2 (MSAA 1)', '/?hour=13&seed=1&quality=2&birds=1&touch=1'],
   ['capture, storm', '/?hour=16&seed=1&headless=1&weather=storm&stormt=150'],

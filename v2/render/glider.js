@@ -236,7 +236,8 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
       let top = v.slot == ${SLOT.film}u; let low = v.slot == ${SLOT.under}u;
-      let batten = gline(bd, select(0.022, 0.032, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);   // the batten's pocket: 22 mm, on top its sewn channel 32 mm
+      // the batten's pocket: 22 mm, on top its sewn channel 32 mm
+      let batten = gline(bd, select(0.022, 0.032, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, 1.0 - smoothstep(0.9, 0.98, c), top);
       // the top surface's panel by chord (the lower surface's light comes through the top's panel over it), its piping where the panels
       // meet, the centre seam over the keel
       let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
@@ -245,8 +246,8 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       if (top) { kind = over; }
       let seam = select(0.0, max(max(gline((c - le) * ch, 0.012, aa), gline((c - ${f(PANELS.te)}) * ch, 0.012, aa)), gline(lp.x, 0.012, aa) * (1.0 - smoothstep(0.0, 0.05, au))), top);
       let sx = lp.x * 9.0 + lp.z * 9.0; let sz = lp.x * 9.0 - lp.z * 9.0;
-      let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5 * smoothstep(12.0, 4.0, length(F.cam.xyz - v.world));
-      let wearN = smoothstep(0.35, 0.0, au) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
+      let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5 * (1.0 - smoothstep(4.0, 12.0, length(F.cam.xyz - v.world)));
+      let wearN = (1.0 - smoothstep(0.0, 0.35, au)) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
       // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
       // slope tilts the normal along the wing's span (the world's way of the wing's x). Only on the sail's sunlit side: the side away
@@ -351,7 +352,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near
         + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
         + (0.002 * web + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa))
-        + (${f(BUCKLE.raise)} * smoothstep(0.0, -${f(BUCKLE.bevel)}, dBody) + 0.0012 * smoothstep(0.0, -0.0015, dTongue) - 0.0015 * bkSlot - 0.0006 * rib)
+        + (${f(BUCKLE.raise)} * (1.0 - smoothstep(-${f(BUCKLE.bevel)}, 0.0, dBody)) + 0.0012 * (1.0 - smoothstep(-0.0015, 0.0, dTongue)) - 0.0015 * bkSlot - 0.0006 * rib)
           * under * (1.0 - smoothstep(0.002, 0.008, aa));
       n = bumpN(n, v.rp, h);
       let ny = max(fwidth(nw.y), 1e-3);
@@ -405,10 +406,10 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let pin = gline(split - 0.012, 0.008, dw) * (1.0 - seal);
       let pv = select(1.0, length(vec2f(abs(d.x) - ${f(HELMET.pivot[0])}, d.y - ${f(HELMET.pivot[1])})), d.z > -0.4 && abs(d.x) > 0.8);
       let pivot = 1.0 - smoothstep(${f(HELMET.pivot[2])} - dw, ${f(HELMET.pivot[2])} + dw, pv); let screw = 1.0 - smoothstep(${f(HELMET.pivot[2] * 0.35)} - dw, ${f(HELMET.pivot[2] * 0.35)} + dw, pv);
-      let trim = smoothstep(-0.80, -0.84, d.y + 0.25 * d.z);
+      let trim = 1.0 - smoothstep(-0.84, -0.80, d.y + 0.25 * d.z);
       let tw = lp * 260.0; let weave = step(0.5, fract((tw.x + tw.y + tw.z) * 0.5 + 0.25 * step(0.5, fract((tw.x - tw.y) * 0.5))));
       let fine = 1.0 - smoothstep(0.001, 0.0025, aa);
-      let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * smoothstep(0.0, -0.08, d.y);
+      let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * (1.0 - smoothstep(-0.08, 0.0, d.y));
       let V = normalize(F.cam.xyz - v.world); let flop = mix(0.55, 1.0, max(dot(n, V), 0.0));   // the metallic flake darker at the grazing edge
       var alb = ${v3(HELMET.blue)} * flop * (1.0 - 0.06 * scuff);
       alb = mix(alb, vec3f(0.022, 0.023, 0.026) * (1.0 + 0.25 * (weave - 0.5) * fine), carbon);
@@ -422,7 +423,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let d = helmetDir(lp);
       let port = helmetPort(d);
       let V = normalize(F.cam.xyz - v.world); let R = reflect(-V, n);
-      let tint = mix(0.6, 1.0, smoothstep(0.35, -0.1, (d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}));
+      let tint = mix(0.6, 1.0, 1.0 - smoothstep(-0.1, 0.35, (d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}));
       let lens = paint(v.world, n, vec3f(0.010, 0.011, 0.016) * tint, 0.05, 1.0, 1.0, 1.0) + envAt(R) * ${v3(HELMET.mirror)} * tint;
       col = mix(lens, shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0), smoothstep(0.96, 1.0, port));
     }
@@ -442,11 +443,11 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       if (dc < 0.0 && !isBlue) { alb = vec3f(${CANOPY.cream.map(f).join(', ')}); }
       if (isBlue) { alb = vec3f(${CANOPY.blue.map(f).join(', ')}); }
       let seam = max(gline(dc * ch, 0.005, aa) * select(1.0, 0.0, isBlue), gline((au - ${f(CANOPY.tipS)}) * ${f(PARA.flatSpanM / 2)}, 0.005, aa));
-      let rs = (gline(fract(lp.x * 40.0) - 0.5, 0.03, aa * 40.0) + gline(fract(lp.z * 40.0) - 0.5, 0.03, aa * 40.0)) * smoothstep(10.0, 3.0, length(F.cam.xyz - v.world));
+      let rs = (gline(fract(lp.x * 40.0) - 0.5, 0.03, aa * 40.0) + gline(fract(lp.z * 40.0) - 0.5, 0.03, aa * 40.0)) * (1.0 - smoothstep(3.0, 10.0, length(F.cam.xyz - v.world)));
       let crinkle = 0.04 * (gn(vec2f(lp.x * 4.0, lp.z * 9.0)) - 0.5);
       alb *= (1.0 + crinkle) * (1.0 - 0.06 * rs) * (1.0 - 0.22 * rib) * (1.0 - 0.18 * seam);
       if (!top) { alb *= ${f(CANOPY.under)}; }
-      let mouth = select(0.0, (1.0 - smoothstep(0.02, 0.035, c)) * smoothstep(0.14, 0.22, fc) * smoothstep(0.86, 0.78, fc), !top);
+      let mouth = select(0.0, (1.0 - smoothstep(0.02, 0.035, c)) * smoothstep(0.14, 0.22, fc) * (1.0 - smoothstep(0.78, 0.86, fc)), !top);
       // the sun through the cloth: filtered by both skins' dye, so it glows deeper than the cloth's own colour
       let back = mix(alb, alb * alb * 2.5, 0.5) * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
       // the lower skin seen from under the wing at a grazing angle: rougher, no sheen, so its colour stays its own
@@ -470,7 +471,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       }
       if (tail) { let fin = v.lp.y < ${f(TAIL.finTop.y - 0.01)}; gap = gline((c - select(0.68, 0.62, fin)) * select(0.5, 0.7, fin), 0.004, aa); }
       let bugs = select(0.0, step(0.93, gh(floor(v.lp.xz * 90.0))) * (1.0 - smoothstep(0.004, 0.03, c)) * (1.0 - smoothstep(0.9, 0.95, au)), wing || tail);
-      let belly = select(0.0, smoothstep(-0.25, -0.38, v.lp.y) * smoothstep(0.1, 0.3, v.lp.z) * (1.0 - smoothstep(0.6, 1.6, v.lp.z)), v.slot == ${SLOT.sailBody}u);
+      let belly = select(0.0, (1.0 - smoothstep(-0.38, -0.25, v.lp.y)) * smoothstep(0.1, 0.3, v.lp.z) * (1.0 - smoothstep(0.6, 1.6, v.lp.z)), v.slot == ${SLOT.sailBody}u);
       let alb = vec3f(0.80, 0.80, 0.78) * (1.0 - 0.75 * gap) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly);
       col = paint(v.world, n, alb, 0.32, 0.9, 1.0, 1.0);
     }
@@ -502,7 +503,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let rd = abs(q - vec2f(0.0, -0.098)) - vec2f(0.032, 0.016);
       let lcd = 1.0 - smoothstep(-0.001, 0.0, max(rd.x, rd.y));
       let digits = step(abs(q.y + 0.098), 0.0035) * step(0.4, fract(q.x * 170.0)) * step(abs(q.x), 0.02);
-      let shade = mix(0.25, 1.0, smoothstep(${f(SAIL_CANOPY.panelTop)}, -0.12, q.y));
+      let shade = mix(0.25, 1.0, 1.0 - smoothstep(-0.12, ${f(SAIL_CANOPY.panelTop)}, q.y));
       var alb = mix(vec3f(0.022, 0.022, 0.024), vec3f(0.008), face) + vec3f(0.10, 0.10, 0.095) * bez;
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
       alb = mix(alb, mix(vec3f(0.09, 0.095, 0.09), vec3f(0.025), digits), lcd);

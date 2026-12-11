@@ -56,6 +56,9 @@ export const RELIEF = Object.freeze({ k: 0.2, nearM: 150, farM: 500 });   // v1'
 export const ROCK_LOOK = Object.freeze([1.35, 1.56, 1.76]);   // the first fit (1.30, 1.47, 1.72) re-measured once with the relief in: cam I's rock mean then 98,98,88 against v1's 100,101,89, a touch redder and bluer than v1's green-grey
 // the slope (m / m) from [0] to [1] over which the photo's rock takes ROCK_LOOK's lift: a granite face (31 to 42 deg)
 const ROCK_LIFT_FACE = Object.freeze([0.6, 0.9]);
+// high up (m over the lake, from h[0] to h[1]: about 2,200 to 2,400 m) the lift reaches gentler faces (slope 14 to 27 deg): the bare
+// slabs and domes of the west shore's peaks lie at those slopes, while the soil that read as old snow lies lower and gentler
+const ROCK_LIFT_HIGH = Object.freeze({ slope: Object.freeze([0.25, 0.5]), h: Object.freeze([300, 500]) });
 
 export const UPLOAD_BYTES = 1 << 20;   // per frame: one slice of a landed grid (1 MB: ≈ 0.2 ms of queue copy on the Mac)
 export const N_WATER = 1.333;
@@ -859,10 +862,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // M5d: the rock's look under v2's light (a local material match, as the sail cloth's CLOTH_AMB): v1's AgX tone map
     // shows the island's granite as a pale, cool lichen grey where v2's ACES fit left the same photo texels darker,
     // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else: not the open ground
-    // the understory took (openW), nor a start's outcrops (gCut: their own granite), and only on a granite face (ROCK_LIFT_FACE): the
-    // photo's bare texels on gentler ground are decomposed-granite soil, dry brush and talus, and lifted they read from a wing as
-    // blue-white patches of old snow on every slope (Heavenly's, the Carson Range's)
-    let rockLift = rockW * smoothstep(${ROCK_LIFT_FACE[0].toFixed(2)}, ${ROCK_LIFT_FACE[1].toFixed(2)}, steep);
+    // the understory took (openW), nor a start's outcrops (gCut: their own granite), and only on a granite face (ROCK_LIFT_FACE) or a
+    // gentler one high on the peaks (ROCK_LIFT_HIGH): the photo's bare texels on gentler, lower ground are decomposed-granite soil, dry
+    // brush and talus, and lifted they read from a wing as blue-white patches of old snow on every slope (Heavenly's, the Carson Range's)
+    let rockFace = max(smoothstep(${ROCK_LIFT_FACE[0].toFixed(2)}, ${ROCK_LIFT_FACE[1].toFixed(2)}, steep),
+      smoothstep(${ROCK_LIFT_HIGH.slope[0].toFixed(2)}, ${ROCK_LIFT_HIGH.slope[1].toFixed(2)}, steep) * smoothstep(${ROCK_LIFT_HIGH.h[0].toFixed(1)}, ${ROCK_LIFT_HIGH.h[1].toFixed(1)}, h));
+    let rockLift = rockW * rockFace;
     A *= mix(vec3f(1.0), ROCK_LOOK, rockLift * top * (1.0 - openW)${ground ? ' * gCut' : ''});
     // Sand Harbor's ground (its level's box only): decomposed granite between the Jeffrey pines, a warm tan-grey under the photo's
     // light and dark, never the cool lichen lift above (on its open slopes, read 200 m to 2 km off, that lift read as snow)

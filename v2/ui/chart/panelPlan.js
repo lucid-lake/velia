@@ -83,7 +83,7 @@ ${P} .lk-ledger .lr{all:unset;box-sizing:border-box;display:grid;grid-template-c
   border-top:1px solid rgb(var(--ink3) / .14);border-radius:6px;color:var(--navy);font:400 max(1em,15px)/1.2 var(--lk-ui);letter-spacing:.01em}
 ${P} .lk-ledger .lr:first-child{border-top-color:transparent}
 ${P} .lk-ledger .lr[hidden]{display:none}
-${P} .lk-ledger .lr{pointer-events:auto}
+${P}:not([data-state=out]) .lk-ledger .lr{pointer-events:auto}   /* gone out, the card takes no tap */
 ${P} .lk-ledger .lr svg{width:20px;height:20px;margin-left:-2px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.78}
 ${P} .lk-ledger .lr .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 ${P} .lk-ledger .lr .ch{font-size:20px;line-height:1;opacity:.8;padding-bottom:2px}

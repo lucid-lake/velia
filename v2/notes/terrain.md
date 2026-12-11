@@ -673,8 +673,10 @@ mean is (100, 101, 89) sRGB at saturation 0.34, v2's was (88, 84, 68) at 0.51: t
 more saturated under v2's physical sun and ACES fit than under v1's AgX. As the sail cloth's `CLOTH_AMB`, this is a
 local material match, not a grade: `ROCK_LOOK` (1.35, 1.56, 1.76) lifts the photo's bare rock toward v1's samples
 (fitted twice: the first ratio, then re-measured with the relief in: 98,98,88 at 0.33), on the rock share only, never
-the forest floor, the beaches or the snow, and only on a granite face past 31-42 deg (`ROCK_LIFT_FACE`): on gentler ground the
-photo's bare texels are soil, dry brush and talus, and lifted they read from a wing as blue-white patches of old snow. After: the slope's rock mean (98, 98, 88) at saturation 0.33 against v1's
+the forest floor, the beaches or the snow, and only on a granite face past 31-42 deg (`ROCK_LIFT_FACE`) or, 300-500 m over the
+lake and higher, on a face past 14-27 deg (`ROCK_LIFT_HIGH`: the west shore's peaks, whose bare slabs the face rule alone left
+20 levels darker than v1's, terrainShadow's sunlit granite): on gentler, lower ground the photo's bare texels are soil, dry brush
+and talus, and lifted they read from a wing as blue-white patches of old snow (forestAbove holds both). After: the slope's rock mean (98, 98, 88) at saturation 0.33 against v1's
 (100, 101, 89) at 0.34 (`renders/m5d/crop-slope-r2.jpg`). Still v1's and not ours: the lidar brush's olive mat on the
 island's gentler ground and the crown shadows the photo carries read greener in v1; a mauve shoulder at the knob's left
 is the photo's own veins.

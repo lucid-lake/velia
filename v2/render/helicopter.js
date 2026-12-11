@@ -65,7 +65,7 @@ fn envAt(R: vec3f) -> vec3f {
 // the panes (m inside the glass; < 0 on the paint): the windscreen in two halves (a centre post), the chin windows under it, the four
 // doors' windows (rounded corners); P the profile at lp.z
 fn zPost(y: f32) -> f32 { return -0.98 - 0.30 * smoothstep(1.55, 2.26, y); }   // the door's front edge, curving forward over the windscreen
-fn yScreen(z: f32) -> f32 { return 1.13 - 0.06 * smoothstep(-1.2, -2.3, z); }   // the windscreen's foot
+fn yScreen(z: f32) -> f32 { return 1.13 - 0.06 * (1.0 - smoothstep(-2.3, -1.2, z)); }   // the windscreen's foot
 fn paneIn(lp: vec3f, P: vec4f) -> f32 {
   let ax = abs(lp.x); let tip = length(lp.yz - vec2f(1.06, -2.43));
   var d = min(min(zPost(lp.y) - lp.z, lp.y - yScreen(lp.z)), min(ax - 0.018, tip - 0.10));
@@ -238,13 +238,13 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
           let riv = (1.0 - smoothstep(0.004, 0.0075, length(vec2f(dz, (fract(arc / 0.03 + 0.5) - 0.5) * 0.03)))) * kD;
           alb *= 1.0 - 0.25 * max(line(dz, 0.003, aa), riv * 0.8);
           alb *= 1.0 - 0.25 * line(lp.y - (boomY - mix(0.195, 0.072, clamp((lp.z - 2.95) / 3.17, 0.0, 1.0))), 0.004, aa);
-          ao *= 1.0 - 0.3 * smoothstep(3.3, 2.95, lp.z) * smoothstep(boomY - 0.05, boomY - 0.2, lp.y);
+          ao *= 1.0 - 0.3 * (1.0 - smoothstep(2.95, 3.3, lp.z)) * (1.0 - smoothstep(boomY - 0.2, boomY - 0.05, lp.y));
         }
         // the exhaust's soot, from the tailpipe aft along the right side
-        let soot = smoothstep(2.1, 2.5, lp.z) * (1.0 - smoothstep(2.6, 4.2, lp.z)) * smoothstep(0.1, 0.3, lp.x) * smoothstep(1.85, 1.35, lp.y);
+        let soot = smoothstep(2.1, 2.5, lp.z) * (1.0 - smoothstep(2.6, 4.2, lp.z)) * smoothstep(0.1, 0.3, lp.x) * (1.0 - smoothstep(1.35, 1.85, lp.y));
         alb = mix(alb, vec3f(0.10, 0.09, 0.08), soot * (0.45 + 0.35 * lo));
         // the fin roots' recesses
-        ao *= 1.0 - 0.3 * smoothstep(5.3, 5.5, lp.z) * exp(-(ax / 0.1) * (ax / 0.1)) * smoothstep(0.24, 0.0, abs(lp.y - boomY) - 0.04);
+        ao *= 1.0 - 0.3 * smoothstep(5.3, 5.5, lp.z) * exp(-(ax / 0.1) * (ax / 0.1)) * (1.0 - smoothstep(0.0, 0.24, abs(lp.y - boomY) - 0.04));
       }
       // the glass: the windscreen, the chin windows, the doors' windows; their black seals
       var pane = -1.0;
