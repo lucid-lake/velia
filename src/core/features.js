@@ -453,6 +453,12 @@ export const POLICIES = Object.freeze({
   shoreSpray: { fixed: false, axes: 'gpu', aliases: '?levers=lite (main.js pins it)',
     why: 'the shore\'s lite train (one train, no lean, lace or spray) at L2-L3',
     tier: (p) => (p.gpu != null && p.gpu >= 2 ? 'lite' : 'full') },
+  // the spray blown off a storm's breaking crests (v2/render/crestSpray.js: one compute and one billboard pass, its pipelines in
+  // the storm's group, thrown from the foam map's caps): a desktop and a tablet whose water keeps the foam map (waterDetail); a
+  // phone never builds it
+  crestSpray: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the spray blown off the breaking crests in a storm or a gale (v2/render/crestSpray.js) on a desktop or a tablet with the foam map (waterDetail); none on a phone',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   // --- Regatta's fleet (the race fixes, 2026-11-18) ---
   fleetDetail: { fixed: false, axes: 'form, gpu', aliases: '',
     why: 'the sailboats\' full-detail budget (Regatta\'s rivals, the lake\'s cruising boats and the boats at anchor): every boat 72 px tall or more on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite). The rest draw the middle boat',

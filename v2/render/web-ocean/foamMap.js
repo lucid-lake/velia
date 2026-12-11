@@ -54,7 +54,19 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     jacL = min(jacL, textureSampleLevel(tDisp, sRep, xz / L, i32(c), log2(max(ts * 256.0 / L, 1.0))).w);
   }
   let fc = foldCells(p + w, F.water[2], 2, vec2f(ts, 0.0), vec2f(0.0, ts), 1.0, F.cam.w);
-  let inject = capDens(fc.x, fc.y, jacL, SU.share.w);   // the fs's own rule: the long folds steepen the 12 m cells', never cap alone
+  var inject = capDens(fc.x, fc.y, jacL, SU.share.w);   // the fs's own rule: the long folds steepen the 12 m cells', never cap alone
+  // a storm's caps (render/water-surface.js stormCapDensity; the fs draws them from this memory alone): the 12 m folds read
+  // through cells drawn out along the crests (across the drift: crestStretch), J0 raised, on the crests of the 85 and 12 m
+  // waves only (η over their Hs: both tiles take the chop's depth calm, so the fs's per-point gains cancel in the ratio but for
+  // the bay's share; the 600 m swell, damped apart under 14 m, is left out)
+  let storm = F.storm.x * F.front.w;
+  if (storm > 0.0) {
+    let eta = textureSampleLevel(tDisp, sRep, (p + w) / F.water[1], 1, log2(max(ts * 256.0 / F.water[1], 1.0))).y
+      + textureSampleLevel(tDisp, sRep, (p + w) / F.water[2], 2, log2(max(ts * 256.0 / F.water[2], 1.0))).y;
+    let wd = select(vec2f(1.0, 0.0), normalize(FU.d.xy), length(FU.d.xy) > 1e-6);   // the drift's direction: the wind's
+    let fs = foldCells(crestStretch(p + w, wd), F.water[2], 2, crestStretch(vec2f(ts, 0.0), wd), crestStretch(vec2f(0.0, ts), wd), 1.0, F.cam.w);
+    inject = mix(inject, stormCapDens(fs.x, fs.y, jacL, SU.share.w, eta, length(SU.hs.yz)), storm);
+  }
   // last frame's foam, carried downwind (semi-Lagrangian: read where this texel's water was a frame ago)
   let plo = sn.zw - vec2i(RES / 2);
   var prev = vec2f(0.0);

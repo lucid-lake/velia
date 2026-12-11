@@ -122,6 +122,11 @@ export const SURF = Object.freeze({
   // did in practice, not Monahan's U^3.41 (its few texels and stale reads flattened the law): as tuned at 7.7 m/s, × (U / 7.7);
   // the whitecaps' pixels at 10 m/s are then 1.2× before (2.3× at U^3.41)
   foldShare: 0.065, capLaw: Object.freeze([7.7, 1.0]), j0Every: 4, j0Ease: 0.3,
+  // a storm's whitecaps break along the crests (stormCapDensity, crestStretch; the foam map's injection): the 12 m folds read
+  // through cells drawn out stretch × along the crests, J0 raised by shift, weighted by smoothstep(z0, z1, η / Hs) of the 85 and
+  // 12 m waves (η Gaussian with σ = Hs / 4: the top fifth of the sea), so a cap is a short white line on a crest, never in a
+  // trough; [z0, z1, shift, stretch], tuned to about 0.6 × Monahan's share at the default storm (v2/notes/water.md)
+  stormCrest: Object.freeze([0.28, 0.58, 0.085, 3]),
 });
 // the foam texture: Ultra bakes 512² RGBA8; the water's fragment stage is at WebGPU's 16 sampled textures, so v2 bakes it at
 // 256² into one more layer of the slope array (render/water.js: layer FOAM_LAYER = the cascades' count, never written by the
@@ -175,6 +180,15 @@ export const foamDensity = (jac, j0) => sat((j0 - jac) / SURF.foamSpan);
 // a whitecap's density (the shader's capDens): the 12 m cell's turbulence jS (foldCells x) and its weight open (y), steepened by
 // the long tiles' turbulence jL here (SURF.longK); J0 the 12 m tile's own quantile
 export const capDensity = (jS, open, jL, j0) => sat((j0 - (jS + SURF.longK * (jL - 1))) / SURF.foamSpan) * open;
+// a storm's cap (the shader's stormCapDens): the fold's density under J0 raised by SURF.stormCrest's shift, on the crests only
+// (eta the 85 and 12 m waves' height here over their Hs)
+export const stormCapDensity = (jS, open, jL, j0, eta, hs) => capDensity(jS, open, jL, j0 + SURF.stormCrest[2]) * smooth(SURF.stormCrest[0], SURF.stormCrest[1], eta / Math.max(hs, 0.05));
+// the point (x, z) m with its across-wind part (wind travelling along unit wx, wz) shrunk by SURF.stormCrest's stretch (the shader's
+// crestStretch): fold cells read there are drawn out that much along the crests
+export function crestStretch(x, z, wx, wz) {
+  const a = x * wx + z * wz, c = (z * wx - x * wz) / SURF.stormCrest[3];
+  return [a * wx - c * wz, a * wz + c * wx];
+}
 // 5: the JS twin of foldCells' cell and weight: the tile coordinate (m, in [0, L)) the point at world x, z reads for the
 // whitecaps' fold, and the fold's weight there (0 at a cell's edge, 1 inside); the hash is the shader's suHash12 (f32 there)
 const hash12 = (x, y) => { let a = fract(x * 0.1031), b = fract(y * 0.1031), c = fract(x * 0.1031); const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return fract((a + b) * c); };
@@ -309,7 +323,7 @@ const SU_MTF = ${SURF.mtf.toFixed(3)}; const SU_MTF_LO = ${SURF.mtfLo.toFixed(3)
 const SU_NEAR0 = ${SURF.nearRay[0].toFixed(3)}; const SU_NEAR1 = ${SURF.nearRay[1].toFixed(3)};
 const SU_FS0 = ${SURF.foamScale[0].toFixed(4)}; const SU_FS1 = ${SURF.foamScale[1].toFixed(4)}; const SU_FOFF = ${SURF.foamOff.toFixed(3)};
 const SU_FM0 = ${SURF.foamMix[0].toFixed(3)}; const SU_FM1 = ${SURF.foamMix[1].toFixed(3)};
-const SU_LONGK = ${SURF.longK.toFixed(3)};
+const SU_LONGK = ${SURF.longK.toFixed(3)}; const SU_SCREST = vec4f(${SURF.stormCrest.map((v) => v.toFixed(3)).join(', ')});
 const SU_FB0 = ${SURF.foamBias[0].toFixed(3)}; const SU_FB1 = ${SURF.foamBias[1].toFixed(3)}; const SU_FSPAN = ${SURF.foamSpan.toFixed(4)};
 const SU_ON0 = ${SURF.onset[0].toFixed(2)}; const SU_ON1 = ${SURF.onset[1].toFixed(2)};
 const SU_LIGHT = vec3f(${SURF.lightCap.map((v) => v.toFixed(2)).join(', ')});
@@ -360,6 +374,11 @@ fn smithMask(nv: f32, m2: f32) -> f32 {
   return max(1.0 / (lam + 1.0), SU_MASK);
 }
 fn capDens(jS: f32, open: f32, jL: f32, j0: f32) -> f32 { return clamp((j0 - (jS + SU_LONGK * (jL - 1.0))) / SU_FSPAN, 0.0, 1.0) * open; }   // capDensity's twin
+// stormCapDensity's twin
+fn stormCapDens(jS: f32, open: f32, jL: f32, j0: f32, eta: f32, hs: f32) -> f32 {
+  return capDens(jS, open, jL, j0 + SU_SCREST.z) * smoothstep(SU_SCREST.x, SU_SCREST.y, eta / max(hs, 0.05));
+}
+fn crestStretch(p: vec2f, wd: vec2f) -> vec2f { let a = dot(p, wd); let c = (wd.x * p.y - wd.y * p.x) / SU_SCREST.w; return vec2f(a * wd.x - c * wd.y, a * wd.y + c * wd.x); }   // crestStretch's twin
 fn foamCover(d: f32, p: f32) -> f32 { return select(0.0, smoothstep(SU_FB0 - d, SU_FB1 - d, p) * sqrt(d), d > 0.0); }
 // Ultra's sun lobe: its height-correlated Smith visibility, Schlick and floor (α ≥ 0.015: the sun a small area light) over
 // the total mean-square slope a2; the distribution v1's Beckmann, not Ultra's GGX: GGX's long tails greyed the whole noon sea
