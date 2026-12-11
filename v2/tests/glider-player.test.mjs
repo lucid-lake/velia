@@ -184,6 +184,7 @@ test('a low stall crashes: the wind cuts, the show runs (the stop, the replay, t
   const c = G.craft;
   assert.ok(c.p.y - POLARS.hang.footM - GROUND >= 30 - 1e-6, `${(c.p.y - POLARS.hang.footM - GROUND).toFixed(1)} m up`);
   assert.equal(G.stats().sound.cut, 0); assert.equal(G.stats().crash.phase, 'off'); assert.equal(G.stats().retries, 1);
+  assert.equal(G.stats().upright, c.p.y - POLARS.hang.footM - GROUND < 40 ? 1 : 0, 'the pilot as the line had them (prone over 40 m)');
   assert.ok(G.stats().kept < before, 'the failed seconds dropped from the ring');
   G.hold(['KeyD']); const b0 = c.bank;
   for (let i = 0; i < 60; i++) frame(G, {});

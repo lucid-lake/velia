@@ -469,6 +469,7 @@ export function createGliderPlayer(ctx) {
         retries.cut(snap); S.tFlight = snap.tFlight; S.retryT = tReal; S.retries++;
         land.reset(); ramp.reset(); held.clear(); poses.clear(); swing.reset(); cam.reset();
         S.down = 0; S.endShown = false; S.acc = 0;
+        S.upright = c.p.y - polar.footM - groundY(c.p.x, c.p.z) < PLAY.uprightBelowM && height(c.p.x, c.p.z) >= 0 ? 1 : 0;   // the pilot as the line had them, not as the crash left them
         poseOf(c, prev); poseOf(c, cur); Object.assign(drawn, cur);
         lastCam.pos = null;
       }, PLAY.retryOut, PLAY.retryIn);

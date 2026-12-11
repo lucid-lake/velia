@@ -568,7 +568,9 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   let a = clamp(v.a * (1.0 - r2), 0.0, select(0.9, 0.6, v.kind == 0u));
   let alb = array<vec3f, 4>(vec3f(0.9, 0.82, 0.62), vec3f(0.16, 0.17, 0.08), vec3f(0.55, 0.46, 0.34), vec3f(0.85, 0.9, 0.95))[v.kind];
   let sky = ambientAt(vec3f(0.0, 1.0, 0.0));
-  let rgb = select(alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), alb * sunPerp() * hg * 0.8 + sky * 0.05, v.kind == 0u);
+  // needles and dust: lit like leaves and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
+  let lit = select(alb * (sunPerp() * 0.3 + sky * 0.5), alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), v.kind == 3u);
+  let rgb = select(lit, alb * sunPerp() * hg * 0.8 + sky * 0.05, v.kind == 0u);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * a * Tair + inS * a * 0.2, a);
 }
