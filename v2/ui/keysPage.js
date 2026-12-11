@@ -1,13 +1,15 @@
-// The Keys page of the menu card (Menu › Keys), v2's own: tabs Sail · Tessie · On screen.
+// The Keys page of the menu card (Menu › Keys), v2's own: tabs Sail · Tessie · Glider · On screen.
 //   Sail       every boat key in two columns (ui/keyMap.js KEY_COLUMNS): Helm, Sails, PRO | Engine, moor, View, Cruise; a row's note is
 //              one quiet line under it (no hover titles)
 //   Tessie     her keys and one line about her Book, where she is playable
+//   Glider     its keys, then the other hands: a finger's way (a tablet) and a gamepad's, where it is playable
 //   On screen  a picture, not a table: a captured cockpit still with numbered dots on its controls and a legend, beside a second still
 //              of a double-click target on the water (tools/keys-stills.mjs shoots both from the game and writes v2/assets/keys/)
 // Both key tabs share a foot: Esc menu, H keys panel (and T activity), then a quiet line with the map's and the book's keys. A phone's flat controls get
 // their picture alone, with no tab strip and no key caps (a tablet runs the cockpit: the desktop's page). The stills load only when the
 // picture is on screen (lazy images inside a hidden panel are not fetched).
-//   keysPageHtml({ hand: 'keys' | 'touch', tessie, played, photo, bino, finger }) → HTML   (touch: the phone's flat controls; bino: the binoculars'
+//   keysPageHtml({ hand: 'keys' | 'touch', tessie, glider, played, photo, bino, finger }) → HTML   (played: the activity played or picked, whose
+//   tab opens first; touch: the phone's flat controls; bino: the binoculars'
 //   callout; finger: a tablet's cockpit page read by a finger: tap words, a fingertip and a double-tap on the On screen tab)
 //   (front.js runs it through words.expand, which turns the trims' {term} into its glossed word)
 import { keyTable, KEY_SCREEN, KEY_FLAT, KEY_MARK, ESSENTIAL_IDS, rowById } from './keyMap.js';
@@ -81,17 +83,20 @@ function screenHtml(hand, bino, finger = false) {
     + `<div class="kunder"><ol class="klegend">${col1}</ol><div class="kcol2"><ol class="klegend" start="${Math.ceil(cs.length / 2) + 1}">${col2}</ol>${inset}</div></div></div>`;
 }
 
-export function keysPageHtml({ hand = 'keys', tessie = false, played = false, photo = true, bino = hand === 'keys', finger = false } = {}) {
+export function keysPageHtml({ hand = 'keys', tessie = false, glider = false, played = null, photo = true, bino = hand === 'keys', finger = false } = {}) {
   if (hand === 'touch') return `<div class="kpage">${screenHtml('touch', bino)}</div>`;   // the phone's flat controls: the picture alone, no tabs, no caps
-  const T = keyTable({ tessie });
+  const T = keyTable({ tessie, glider });
   const byId = Object.fromEntries(T.groups.map((g) => [g.id, { ...g, rows: g.rows.filter((r) => photo || r.feature !== 'photo') }]));
   const cols = T.columns.map((c) => `<div class="kcol">${c.map((id) => group(byId[id])).join('')}</div>`).join('');
-  const first = played && T.tessie ? 'tessie' : 'keys';
+  const first = played && T[played] ? played : 'keys';
   const her = T.tessie ? `<div class="kcols"><div class="kcol"><section class="ks"><h3 class="kh">${T.tessie.title}</h3>${T.tessie.rows.map(row).join('')}</section></div>`
     + `<div class="kcol"><section class="ks"><h3 class="kh">Her Book</h3><p class="kbook">${T.tessie.book}</p></section></div></div>${foot(T)}` : '';
-  const tabs = tab('keys', 'Sail', first === 'keys') + (T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : '') + tab('screen', two('On screen', 'Screen'), false);
+  const G = T.glider, hands = G ? [finger ? ['Touch', G.touch] : null, ['Gamepad', G.pad]].filter(Boolean) : [];
+  const wing = G ? `<div class="kcols"><div class="kcol"><section class="ks"><h3 class="kh">${G.title}</h3>${G.rows.map(row).join('')}</section></div>`
+    + `<div class="kcol">${hands.map(([h, t]) => `<section class="ks" data-hand="${h.toLowerCase()}"><h3 class="kh">${h}</h3><p class="kbook">${esc(t)}</p></section>`).join('')}</div></div>${foot(T)}` : '';
+  const tabs = tab('keys', 'Sail', first === 'keys') + (T.tessie ? tab('tessie', 'Tessie', first === 'tessie') : '') + (G ? tab('glider', 'Glider', first === 'glider') : '') + tab('screen', two('On screen', 'Screen'), false);
   return `<span class="tabs" role="tablist" aria-label="Keys">${tabs}</span>`
-    + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}`
+    + `<div class="kpage">${panel('keys', `<div class="kcols">${cols}</div>${foot(T)}`, first === 'keys')}${T.tessie ? panel('tessie', her, first === 'tessie') : ''}${G ? panel('glider', wing, first === 'glider') : ''}`
     + `${panel('screen', screenHtml(hand, bino, finger), false)}</div>`;
 }
 
@@ -110,6 +115,7 @@ export const KEYS_CSS = `
 #lk-load .keys .kf2{margin:.2em 0 0;color:var(--ink2);font-size:max(.86em,15px);line-height:1.3}
 #lk-load .keys .kbook{margin:.2em 0 0;font-size:max(.86em,15px);line-height:1.35}
 #lk-load .keys #tp-keys-tessie .kr2{grid-template-columns:6.8em 1fr}
+#lk-load .keys #tp-keys-glider .kr2{grid-template-columns:3.6em 1fr}   /* two caps a row at most: the words get the room */
 html:not([data-card=parchment]) #lk-load .keys .caps.ess .cap{background:var(--navy);border-color:var(--navy);color:var(--onink,#efe6d2)}
 #lk-load .keys .kshot{position:relative;margin:.15em 0 0;width:100%}
 #lk-load .keys .kshot img{display:block;width:100%;height:100%;object-fit:cover;border-radius:.45em;background:rgb(28 35 64)}

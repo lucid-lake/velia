@@ -41,14 +41,14 @@ test('the six devices: every feature\'s tier', () => {
 // step 3: the behaviours
 const WANT_B = {
   //                deskTrim binoculars deskEnter quietSkipper shoreSpray pipelineDeferral levelRetry fingerTargets tessie ospreyDive buildAllFirst teaHouse islandGranite fleetDetail chartGround arrival
-  ipadTrackpad:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'on', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on'],
-  touchLaptop:     ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on'],
-  smallDesktop:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on'],
-  iphoneTurned:    ['off', 'off', 'off', 'off', 'full', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on'],
-  androidSideways: ['off', 'off', 'off', 'off', 'lite', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on'],
-  desktop:         ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on'],
+  ipadTrackpad:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'on', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on', 'on', 'on'],
+  touchLaptop:     ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'on', 'full', 'full', 'on', 'on', 'on'],
+  smallDesktop:    ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on', 'on', 'off'],
+  iphoneTurned:    ['off', 'off', 'off', 'off', 'full', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on', 'off', 'off'],
+  androidSideways: ['off', 'off', 'off', 'off', 'lite', 'on', 'on', 'on', 'off', 'off', 'on', 'off', 'lite', 'lite', 'webp', 'on', 'off', 'off', 'none', 'none', 'on', 'off', 'off'],
+  desktop:         ['on', 'on', 'on', 'off', 'full', 'on', 'on', 'off', 'on', 'on', 'off', 'on', 'full', 'full', 'live', 'on', 'on', 'off', 'full', 'full', 'on', 'on', 'off'],
 };
-const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'islandGranite', 'fleetDetail', 'chartGround', 'arrival', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx', 'sailOut'];
+const NAMES_B = ['deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'shoreSpray', 'pipelineDeferral', 'levelRetry', 'fingerTargets', 'tessie', 'ospreyDive', 'buildAllFirst', 'teaHouse', 'islandGranite', 'fleetDetail', 'chartGround', 'arrival', 'playTessie', 'tessieTouch', 'tessieUnder', 'tessieSkillFx', 'sailOut', 'playGlider', 'gliderTouch'];
 
 test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, the quiet skipper, the shore, the load)', () => {
   for (const [dev, want] of Object.entries(WANT_B)) {
@@ -60,7 +60,7 @@ test('the six devices: the behaviours (binoculars, the desk\'s trim and Enter, t
 // owner, 2026-11-18: "Tablets get desktop features, scaled by GPU power". Every feature row for a tablet at L0 and at L3 (and L1, L2),
 // against a desktop at the same level: the same tier on every row except the layout/input rows and terrainSet (a memory row).
 const TABLETS = ['ipadTrackpad', 'ipadPro', 'ipadOld', 'androidTablet'];
-const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'audioDoor', 'pipelineLanes']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
+const LAYOUT_ROWS = new Set(['qualityDefault', 'batteryLadder', 'pixelRaise', 'keyHelp', 'chartEdgePan', 'tessieTouch', 'flatControls', 'fingerTargets', 'deskTrim', 'binoculars', 'deskEnter', 'quietSkipper', 'phoneCard', 'audioDoor', 'pipelineLanes', 'gliderTouch']);   // pipelineLanes: a platform row too (iOS WebKit's one-at-a-time compiler)   // audioDoor: a platform row (iOS's playback session), not a feature
 const MEMORY_ROWS = new Set(['terrainSet', 'chartFarGround', 'chartStreaks']);   // chartFarGround: the far ground's 12 MB decoded at 48 m; a tablet the 96 m one
 test('the tablet rule: every feature row for a tablet equals a desktop\'s at the same GPU level (layout, input and memory rows aside)', () => {
   for (const tab of TABLETS) for (const lvl of [0, 1, 2, 3]) {

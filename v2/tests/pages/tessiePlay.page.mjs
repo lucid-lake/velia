@@ -58,9 +58,9 @@ try {
     await page.click('.lk-ledger [data-lr=cond]');
     const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond h3')].map((c) => c.textContent));
     check(caps.join('|') === 'Time of day|Weather|Wind', `panel: the conditions row opens the captioned plate (${caps.join(' · ')})`);
-    // the activity row is two tabs, Sail | Tessie (icon, name, line), the chosen one's icon in an amber disc; no plate
+    // the activity row's tabs, Sail | Tessie | Glider (icon, name, line), the chosen one's icon in an amber disc; no plate
     const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), disc: getComputedStyle(b.querySelector('svg')).backgroundColor, tab: b.tabIndex })));
-    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].disc === 'rgb(247, 192, 96)' && vb[1].disc !== vb[0].disc && vb[0].tab === 0 && vb[1].tab === -1, `panel: two tabs, Sail | Tessie, icon, name and line, the chosen one's icon in an amber disc, one tab stop (${JSON.stringify(vb)})`);
+    check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false,glider:Glidersilent flight over the lake:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].disc === 'rgb(247, 192, 96)' && vb[1].disc !== vb[0].disc && vb[0].tab === 0 && vb[1].tab === -1, `panel: the tabs, Sail | Tessie | Glider, icon, name and line, the chosen one's icon in an amber disc, one tab stop (${JSON.stringify(vb)})`);
     const pick = async (id) => { await page.click(`.lk-ledger [data-vb=${id}]`); await page.waitForTimeout(300); };
     await pick('tessie');
     check(await page.evaluate(() => document.getElementById('lk-cond')?.hidden !== false && document.querySelector('.lk-ledger [data-vb=tessie]').getAttribute('aria-checked') === 'true'), 'panel: a press on Tessie picks her at once (no plate)');
@@ -279,7 +279,7 @@ try {
     // hold T: the activity wheel at the centre, each slot with its number; 1 while T is held gives the Halcyon back
     await page.keyboard.down('KeyT');
     const list = await page.waitForFunction(() => { const w = document.querySelector('.lk-awheel.on'); if (!w) return null; return { labels: [...w.querySelectorAll('.lb')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()) }; }, null, { timeout: 4000 }).then((x) => x.jsonValue(), () => null);
-    check(!!list && list.labels.length === 2 && /Sail ?1/.test(list.labels[0]) && /Tessie ?2 ?now/.test(list.labels[1]), `hold T: the wheel, Sail 1 and Tessie 2 (now) (${JSON.stringify(list)})`);
+    check(!!list && list.labels.length === 3 && /Sail ?1/.test(list.labels[0]) && /Tessie ?2 ?now/.test(list.labels[1]) && /Glider ?3/.test(list.labels[2]), `hold T: the wheel, Sail 1, Tessie 2 (now) and Glider 3 (${JSON.stringify(list)})`);
     await page.keyboard.press('Digit1'); await page.keyboard.up('KeyT');
     const back = await page.waitForFunction(() => window.__velia.tessiePlay?.as === 'boat' && !window.__velia.boat.sim.driven && !document.documentElement.hasAttribute('data-tessie-play'), null, { timeout: 8000 }).then(() => true, () => false);
     check(back, 'hold T + 1: the Halcyon back (the boat\'s hands, the cockpit)');

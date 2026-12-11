@@ -275,7 +275,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   segments = SEGS, label = 'view', tip = null, nudge: nudgeOn = true, cruise = null, log = null, windPick = null, music = null, subtitle = null, fullscreen = sharedFullscreen(),
   services = null, titles = false, extras: only = null, fullscreenOnPhone = false, fullKey = true,
   clock = null, clockMenu = null, weatherMenu = null, views = null, primary = null, locker = null, keyCap = (k) => k, sound = null } = {}) {   // keyCap(k): the cap a label's "(K)" names, '' where the page binds no such key (v2: ui/keyMap.js barCap); sound: { toggle } the Music menu's mute (v2; v1's mute presses M)   // locker: lockerMenu() (toolDock.js): a mode with no cockpit keeps the passenger's gear in one menu after the view slot (Cruise)
-   // views: { cameras: [[id, icon, word], …], get, set }: more views than a pill holds (Cruise's five cameras), one button named for the one on screen and a menu under it; primary: { word, icon, label, go }: the one pill beside it (Cruise's Take the helm)   // weatherMenu: { rows, current, pick } (src/weather/weatherMenu.js): a Weather button after Wind, its symbol the weather now, the same menu under it   // clockMenu: { rows: [{ id, name }], current: () => id | null, pick: (id) => … } (timeMenu.js): the clock opens it; without it the clock is a plain readout   // clock: { hour: () => the game's hour of day (or null), date: () => 'YYYY-MM-DD' (the map's day) }: the ship's clock at the bar's end (shipClock.js)   // services: the page's registry (src/core/services.js): the shell's menu, the mode for the metrics; titles: kept for the callers, unused since Solaria stage 1 (no browser tooltip on any button: the page's one tip names each, tips.js)
+   // views: { cameras: [[id, icon, word], …], get, set }: more views than a pill holds (Cruise's five cameras), one button named for the one on screen and a menu under it (cameras is read again as the menu opens and the button paints: v2 lists a played thing's own views); primary: { word, icon, label, go }: the one pill beside it (Cruise's Take the helm)   // weatherMenu: { rows, current, pick } (src/weather/weatherMenu.js): a Weather button after Wind, its symbol the weather now, the same menu under it   // clockMenu: { rows: [{ id, name }], current: () => id | null, pick: (id) => … } (timeMenu.js): the clock opens it; without it the clock is a plain readout   // clock: { hour: () => the game's hour of day (or null), date: () => 'YYYY-MM-DD' (the map's day) }: the ship's clock at the bar's end (shipClock.js)   // services: the page's registry (src/core/services.js): the shell's menu, the mode for the metrics; titles: kept for the callers, unused since Solaria stage 1 (no browser tooltip on any button: the page's one tip names each, tips.js)
   // Sail (owner, 2026-10-30): Cruise (a mode: its own segment) after the views, Log among the tools before Full
   ensureTokens();
   if (!document.getElementById('lk-view-css')) {
@@ -515,9 +515,12 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   // opens it; a row picks and closes it; a press outside, Escape (this one first: not the Menu's) or a hidden bar closes it. The row
   // that is now (api.current()) is lit amber. Arrow keys move through the rows. One menu at a time.
   const barMenus = [];
+  // api.rows: the rows, or a function of them read as the menu opens (v2's camera menu: the glider's views while it is flown)
   const barMenu = ({ button, api, name, rowHtml, left }) => {
     const m = document.createElement('div'); m.className = 'lk-timepick'; m.hidden = true; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', name);
-    m.innerHTML = api.rows.map(rowHtml).join('');
+    let built = null;
+    const build = () => { const html = (typeof api.rows === 'function' ? api.rows() : api.rows).map(rowHtml).join(''); if (html !== built) { built = html; m.innerHTML = html; } };
+    build();
     m.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.appendChild(m);
     const close = () => { if (!m.hidden) { m.hidden = true; button.setAttribute('aria-expanded', 'false'); } };
@@ -535,9 +538,9 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
       m.style.left = `${Math.round(Math.max(8, Math.min(vw - w - 8, left(br, w))))}px`;   // under its button; never off a narrow screen
     };
     const self = { el: m, close, paint, place, get open() { return !m.hidden; },
-      toggle() { if (!m.hidden) return close(); closeWind(); closeSnd(); for (const o of barMenus) o.close(); paint(); m.hidden = false; button.setAttribute('aria-expanded', 'true'); place(); } };
+      toggle() { if (!m.hidden) return close(); closeWind(); closeSnd(); for (const o of barMenus) o.close(); build(); paint(); m.hidden = false; button.setAttribute('aria-expanded', 'true'); place(); } };
     button.addEventListener('pointerdown', (e) => e.stopPropagation());
-    for (const b of m.querySelectorAll('button')) b.addEventListener('click', (e) => { e.stopPropagation(); close(); api.pick(b.dataset.id); b.blur(); });
+    m.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b || !m.contains(b)) return; e.stopPropagation(); close(); api.pick(b.dataset.id); b.blur(); });
     m.addEventListener('keydown', (e) => {
       if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return;
       const rows = [...m.querySelectorAll('button')], i = rows.indexOf(document.activeElement);
@@ -578,7 +581,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   paintWx();
   // the view menu (Cruise's five cameras): one row each with its icon, the one on screen lit; the button wears its icon and its name
   const vwBtn = views ? el.querySelector('.xt[data-x=views]') : null;
-  const vwM = vwBtn ? barMenu({ button: vwBtn, api: { rows: views.cameras.map(([id, , word]) => ({ id, name: word })), current: () => views.get(), pick: (id) => views.set(id) },
+  const vwM = vwBtn ? barMenu({ button: vwBtn, api: { rows: () => views.cameras.map(([id, , word]) => ({ id, name: word })), current: () => views.get(), pick: (id) => views.set(id) },
     name: 'View', left: (br, w) => br.left + br.width / 2 - w / 2,
     rowHtml: (r) => `<button type="button" role="menuitemradio" aria-checked="false" data-id="${r.id}">${svg(views.cameras.find((c) => c[0] === r.id)[1])}${r.name}</button>` }) : null;
   let vwNow = cam0?.[0] ?? null;

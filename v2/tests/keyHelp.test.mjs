@@ -12,6 +12,7 @@ import { KEY_PANEL, KEY_MARK, BOOK_KEYS, rowById } from '../ui/keyMap.js';
 import { momentFlags } from '../../src/ui/moments.js';
 import { KEY_PAN } from '../ui/chart/edgePan.js';
 import { TESSIE_KEYS } from '../living/tessiePlayer.js';
+import { GLIDER_KEYS } from '../living/gliderPlayer.js';
 
 const ev = (code, o = {}) => ({ code, key: code, type: 'keydown', repeat: false, target: null, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false,
   stopped: 0, prevented: 0, stopImmediatePropagation() { this.stopped++; }, stopPropagation() { this.stopped++; }, preventDefault() { this.prevented++; }, ...o });
@@ -21,6 +22,7 @@ const PAGE = {
   base: { id: 'menu-open', at: 'base', keys: [] },
   switchKey: { id: 'switchKey', at: 'base', keys: ['KeyT'] },
   tessie: { id: 'tessie', at: 'base', keys: '*', chords: true },
+  glider: { id: 'glider', at: 'base', keys: '*', chords: true },
   binoculars: { id: 'binoculars', keys: [] },
   'chart-play': { id: 'chart-play', keys: ['Enter'] },
   switch: { id: 'switch', keys: '*', modal: true },
@@ -48,7 +50,8 @@ test('every id the page registers, and every place in LAYER_ORDER, has a context
   assert.equal(KNOWN_PLACES, true, 'every LAYER_ORDER place');
   for (const id of LAYER_ORDER) assert.ok(id in CONTEXT_OF, id);
   assert.equal(contextOf(['base', 'something-new']), 'dialog');
-  assert.equal(contextOf(['base']), 'boat'); assert.equal(contextOf(['base'], { cruise: true }), 'passenger'); assert.equal(contextOf(['base', 'tessie'], { played: true }), 'tessie');
+  assert.equal(contextOf(['base']), 'boat'); assert.equal(contextOf(['base'], { cruise: true }), 'passenger'); assert.equal(contextOf(['base', 'tessie'], { played: 'tessie' }), 'tessie');
+  assert.equal(contextOf(['base', 'glider'], { played: 'glider' }), 'glider', 'the glider: its own rows, never Tessie\'s');
   assert.equal(contextOf(['base', 'menu', 'map']), 'map');
   for (const id of ['menu', 'book', 'photobook', 'chart-play', 'conditions', 'barMenu', 'hub', 'ask', 'end']) assert.equal(contextOf(['base', id]), 'dialog', id);
   assert.equal(contextOf(['base', 'menu', 'map', 'book']), 'dialog', 'a book over the map');
@@ -62,7 +65,7 @@ test('a card with no keys of its own, a book or the menu card: Esc closes it', (
 test('the T wheel: a quick T tap never shows the card rows; the drawn wheel does; the release gives the new activity\'s rows', () => {
   assert.equal(helpModel(['base', 'switchKey', 'switch'], { wheel: false }).ctx, 'boat', 'T down, under the hold time');
   assert.equal(helpModel(['base', 'switchKey', 'switch'], { wheel: true }).ctx, 'dialog', 'the wheel drawn');
-  assert.equal(helpModel(['base', 'switchKey', 'tessie'], { played: true }).ctx, 'tessie', 'released on Tessie');
+  assert.equal(helpModel(['base', 'switchKey', 'tessie'], { played: 'tessie' }).ctx, 'tessie', 'released on Tessie');
 });
 
 test('every row is a Keys page row: its caps and codes are that row\'s; at most HELP.maxRows a context', () => {
@@ -72,7 +75,7 @@ test('every row is a Keys page row: its caps and codes are that row\'s; at most 
     for (const p of list) assert.ok(rowById(p.ref), `${ctx}: ${p.ref} is a Keys page row`);
   }
   for (const ctx of Object.keys(KEY_PANEL)) {
-    const facts = { boat: {}, passenger: { cruise: true }, tessie: { played: true } }[ctx] ?? {};
+    const facts = { boat: {}, passenger: { cruise: true }, tessie: { played: 'tessie' }, glider: { played: 'glider' } }[ctx] ?? {};
     const ids = { map: ['base', 'menu', 'map'], bino: ['base', 'binoculars'], dialog: ['base', 'ask'] }[ctx] ?? ['base'];
     const m = helpModel(ids, facts);
     assert.equal(m.ctx, ctx);
@@ -112,12 +115,12 @@ test('TARGET: the Keys page\'s own double-click row (KEY_MARK by id), a mouse ca
     const r = helpModel(['base'], facts).rows.find((x) => x.id === 'mark');
     assert.ok(r && r.word === 'target' && r.mouse && r.caps.join() === '2×', JSON.stringify(facts));
   }
-  assert.ok(!helpModel(['base', 'tessie'], { played: true }).rows.some((r) => r.id === 'mark'), 'not hers');
+  assert.ok(!helpModel(['base', 'tessie'], { played: 'tessie' }).rows.some((r) => r.id === 'mark'), 'not hers');
   assert.ok(!KEY_PANEL.map.some((p) => p.ref === 'mark') && !KEY_PANEL.dialog.some((p) => p.ref === 'mark'));
 });
 
 test('no drift: every row\'s keys go to the layer its context names on a real stack', () => {
-  const cases = { boat: [[], {}], passenger: [[], { cruise: true }], tessie: [['tessie'], { played: true }], map: [['menu', 'map'], {}], bino: [['binoculars'], {}] };
+  const cases = { boat: [[], {}], passenger: [[], { cruise: true }], tessie: [['tessie'], { played: 'tessie' }], glider: [['glider'], { played: 'glider' }], map: [['menu', 'map'], {}], bino: [['binoculars'], {}] };
   for (const [ctx, [ids, facts]] of Object.entries(cases)) {
     const { F } = stack(ids);
     const m = helpModel(F.stack(), facts);
@@ -128,6 +131,7 @@ test('no drift: every row\'s keys go to the layer its context names on a real st
       assert.ok(OWNER_OF[ctx].includes(who), `${ctx} ${r.id} ${c}: who ${who}`);
     }
     if (ctx === 'tessie') for (const r of m.rows.filter((x) => x.id.startsWith('t-'))) for (const c of r.codes) assert.ok(TESSIE_KEYS.has(c), `${c} is hers`);
+    if (ctx === 'glider') for (const r of m.rows.filter((x) => x.id.startsWith('g-'))) for (const c of r.codes) assert.ok(GLIDER_KEYS.has(c), `${c} is the glider's`);
   }
 });
 

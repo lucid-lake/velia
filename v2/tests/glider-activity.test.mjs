@@ -1,4 +1,4 @@
-// The glider as an activity (phase 2): its policy on six devices (held behind ?glider=1, never a phone), its row, the camera rig's
+// The glider as an activity: its policy on six devices (never a phone), its tablet hands' policy, its row, the camera rig's
 // comfort numbers (sim/gliderCam.js), the key ramp (sim/gliderInput.js), the wind at a flying ear (audio/gliderMix.js), the eagle
 // guided into the launch column (sim/birds.js guide, setAir), the boat's shuttle while you fly (sim/glider/skipperLoop.js), the
 // wing's mesh (render/gliderMesh.js) and the seam's beds input (engine/player.js beds).
@@ -9,23 +9,34 @@ import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
 import { activityRow, listed } from '../engine/activities.js';
 import { createGliderCam, GCAM } from '../sim/gliderCam.js';
-import { createKeyRamp, KEY_RAMP } from '../sim/gliderInput.js';
+import { createKeyRamp, KEY_RAMP, readGliderPad, touchFly, inFlyZone, mergeHands, GPAD, FLY } from '../sim/gliderInput.js';
 import { gliderWind } from '../audio/gliderMix.js';
 import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
 import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
+import { ledgerHtml, CAPTIONS, MARKS } from '../ui/chart/panelPlan.js';
+import { GO_WORDS } from '../ui/frontPlan.js';
+import { LEAN_CLASS, TIP as TIP_CLASS } from '../ui/leanSkipper.js';
+import { TIPS, VIEWS } from '../living/gliderPlayer.js';
 
 const DEG = Math.PI / 180;
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
 const tierOf = (dev, gpu, flags = {}, headless = false) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, gpu), doc: null }).configure({ headless, flags }).feature('playGlider').tier;
 
-test('the policy: a desktop or a tablet at L0-L2 with ?glider=1 (a capture too); never a phone, L3, or without the flag', () => {
-  for (const [dev, g, want] of [['desktop', 0, 'on'], ['desktop', 2, 'on'], ['desktop', 3, 'off'], ['ipadPro', 1, 'on'], ['iphoneTurned', 1, 'off'], ['androidSideways', 0, 'off']]) assert.equal(tierOf(dev, g, { glider: '1' }), want, `${dev} L${g}`);
-  for (const dev of ['desktop', 'ipadPro', 'iphoneTurned']) assert.equal(tierOf(dev, 0), 'off', `${dev}: unlisted without the flag`);
-  assert.equal(tierOf('desktop', 0, { glider: '1' }, true), 'on', 'a capture with ?glider=1');
-  assert.equal(tierOf('desktop', 0, { glider: '0' }), 'off');
+test('the policy: a desktop or a tablet at L0-L2 (a capture too); never a phone or L3', () => {
+  for (const [dev, g, want] of [['desktop', 0, 'on'], ['desktop', 2, 'on'], ['desktop', 3, 'off'], ['ipadPro', 1, 'on'], ['iphoneTurned', 1, 'off'], ['androidSideways', 0, 'off']]) assert.equal(tierOf(dev, g), want, `${dev} L${g}`);
+  assert.equal(tierOf('desktop', 0, {}, true), 'on', 'a capture');
   assert.ok(POLICIES.playGlider.why.length > 20);
+});
+
+test('the tablet hands: the flying finger on a touch or mixed input where the glider is on; never on keys alone or a phone', () => {
+  const touchOf = (dev, flags = {}) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, 0), doc: null }).configure({ headless: false, flags }).feature('gliderTouch').tier;
+  assert.equal(touchOf('ipadPro'), 'on');
+  assert.equal(touchOf('desktop'), 'off');
+  assert.equal(touchOf('desktop', { touch: '1' }), 'on');
+  assert.equal(touchOf('ipadPro', { touch: '0' }), 'off');
+  assert.equal(touchOf('iphoneTurned'), 'off');
 });
 
 test('the row: Glider, its own chunk and policy, Launch, one left dial; listed only where its policy is on', () => {
@@ -268,4 +279,66 @@ test('the profile\'s layers (?layers=, __velia.setLayers): without "glider" the 
     GLIDER.at['scene.solid2'](g, c, {}, {}, { race: false, uw: false }); GLIDER.at['scene.clear'](g, c, {}, {}, { race: false, uw: false });
     assert.deepEqual(drawn, on ? ['solid', 'clear'] : [], `the glider layer ${on ? 'on' : 'off'}`);
   }
+});
+
+// a standard-mapping pad: four axes, buttons by index pressed
+const pad = (axes = [0, 0, 0, 0], down = []) => ({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) })) });
+test('the gamepad: the left stick flies (x banks, up is faster) past a 0.12 dead zone; the right stick looks; Y, Menu and d-pad up are edges', () => {
+  const prev = [], o = {};
+  readGliderPad(pad([0.1, -0.1, 0, 0]), prev, 1 / 60, o);
+  assert.deepEqual([o.roll, o.pitch, o.look], [0, 0, null], 'inside the dead zone: nothing');
+  readGliderPad(pad([1, -1, 0.5, 0]), prev, 0.5, o);
+  assert.equal(o.roll, 1); assert.equal(o.pitch, 1, 'the stick up: faster');
+  assert.ok(o.look[0] > 0 && o.look[0] < GPAD.lookX * 0.5 && o.look[1] === 0, `look ${o.look}`);
+  readGliderPad(pad([0, 0.6, 0, 0], [GPAD.viewBtn, GPAD.switchBtn]), prev, 1 / 60, o);
+  assert.ok(o.pitch < 0 && o.view && o.switchDown && !o.switchUp && !o.menu, 'the stick down: slower; Y and d-pad up pressed');
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.viewBtn, GPAD.switchBtn]), prev, 1 / 60, o);
+  assert.ok(!o.view && !o.switchDown && !o.switchUp, 'held: no second edge');
+  readGliderPad(pad(), prev, 1 / 60, o);
+  assert.ok(o.switchUp, 'd-pad up let go: T released');
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.menuBtn]), prev, 1 / 60, o);
+  assert.ok(o.menu);
+  readGliderPad(null, prev, 1 / 60, o);
+  assert.deepEqual([o.roll, o.pitch, o.look, o.view, o.menu], [0, 0, null, false, false], 'no pad (or hands off): zeros');
+});
+
+test('the flying finger: the right half under the top bar; sideways banks and up is faster, full at 0.12 of the screen; lifted, nothing', () => {
+  const W = 1180, H = 820, o = {};
+  assert.ok(inFlyZone(900, 400, W, H) && !inFlyZone(400, 400, W, H) && !inFlyZone(900, 40, W, H) && !inFlyZone(900, H - 10, W, H));
+  touchFly({ x0: 900, y0: 400, x: 900 + FLY.frac * W * 1.01, y: 400 - FLY.frac * H * 1.01 }, W, H, o);
+  assert.deepEqual([o.roll, o.pitch], [1, 1], 'full at 0.12 of the screen');
+  touchFly({ x0: 900, y0: 400, x: 900 + FLY.frac * W / 2, y: 400 }, W, H, o);
+  assert.ok(o.roll > 0.2 && o.roll < 0.5 && o.pitch === 0, `half way: the pad's curve (${o.roll})`);
+  touchFly({ x0: 900, y0: 400, x: 900 - FLY.frac * W * 2, y: 400 + FLY.frac * H * 1.01 }, W, H, o);
+  assert.deepEqual([o.roll, o.pitch], [-1, -1], 'left and down: a left bank, slower (near the ground the flare)');
+  touchFly({ x0: 900, y0: 400, x: 905, y: 398 }, W, H, o);
+  assert.deepEqual([o.roll, o.pitch], [0, 0], 'a small wobble is inside the dead zone');
+  touchFly(null, W, H, o);
+  assert.deepEqual([o.roll, o.pitch], [0, 0]);
+});
+
+test('the hands add up: keys, pad and finger summed per axis and clamped to ±1', () => {
+  const o = {};
+  mergeHands(o, { roll: 1, pitch: 0 }, { roll: 0.5, pitch: -0.3 }, { roll: 0, pitch: -0.9 });
+  assert.deepEqual([o.roll, o.pitch], [1, -1]);
+  mergeHands(o, { roll: 0.4, pitch: 0.2 }, { roll: -0.1 }, {});
+  assert.ok(Math.abs(o.roll - 0.3) < 1e-12 && Math.abs(o.pitch - 0.2) < 1e-12);
+});
+
+test('the menu card: a Glider tab in the activity row (its mark, its line, the row\'s order), its caption and Launch', () => {
+  const tabs = [...ledgerHtml().matchAll(/data-vb="(\w+)"[^>]*>(<svg[^]*?<\/svg>)<span class="nm"><b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => ({ id: m[1], svg: m[2], name: m[3], sub: m[4] }));
+  assert.deepEqual(tabs.map((t) => t.id), ['halcyon', 'tessie', 'glider'], 'the table\'s order');
+  const g = tabs[2], r = activityRow('glider');
+  assert.deepEqual([g.name, g.sub, g.svg], [r.label, r.sub, MARKS.glider]);
+  assert.match(CAPTIONS.glider, /near your start/);
+  assert.equal(GO_WORDS.glider, r.go);
+});
+
+test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s line, in the keys\' words and a finger\'s; the camera ▾ rows', () => {
+  for (const t of Object.values(TIPS)) {
+    assert.equal(LEAN_CLASS[t.kind], TIP_CLASS, `${t.kind}: a tip row`);
+    assert.ok(t.keys && t.touch && t.keys !== t.touch, `${t.kind}: both hands' words`);
+  }
+  assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/);
+  assert.deepEqual(VIEWS.map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
 });

@@ -98,12 +98,14 @@ export const POLICIES = Object.freeze({
     why: 'Tessie as an activity (v2/engine/activities.js: her row in the activity list, T, the menu\'s Dive in, Be Tessie on her chart mark; her player chunk fetched only when picked) wherever Tessie herself is on; never on a phone, which lists Sail alone',
     tier: (p, c, m, decide) => (decide('tessie') === 'on' ? 'on' : 'off') },
   // the glider, the third activity (v2/engine/activities.js: its row, its chunk living/gliderPlay.js fetched on the first pick): a
-  // desktop or a tablet at L0-L2; never a phone, which lists Sail alone. Held unlisted behind ?glider=1 until it reaches Sail's polish
-  playGlider: { fixed: true, axes: 'form, gpu', aliases: '?glider=1 (on), ?profile=form:phone',
-    why: 'the glider as an activity (its row in the activity list, T and the wheel, its player chunk fetched only when picked) on a desktop or a tablet at L0-L2 with ?glider=1; never on a phone',
-    tier: (p, c) => { const f = c.flags.glider == null ? '' : String(c.flags.glider);
-      if (f !== '1' || !desktopLike(p) || (p.gpu != null && p.gpu >= 3)) return 'off';
-      return 'on'; } },
+  // desktop or a tablet at L0-L2; never a phone, which lists Sail alone
+  playGlider: { fixed: true, axes: 'form, gpu', aliases: '?profile=form:phone',
+    why: 'the glider as an activity (its tab on the menu card, T and the wheel, its player chunk fetched only when picked) on a desktop or a tablet at L0-L2; never on a phone',
+    tier: (p) => (desktopLike(p) && !(p.gpu != null && p.gpu >= 3) ? 'on' : 'off') },
+  // the glider's tablet hands: a finger on the right half flies the wing like the bar, nothing drawn at rest (living/gliderPlayer.js)
+  gliderTouch: { fixed: false, axes: 'input', aliases: '?touch=1 (on), ?touch=0 (off)',
+    why: 'the glider\'s flying finger (a touch on the right half banks and sets the speed) on a touch or mixed input (a tablet, a touch laptop); keys only: the keys',
+    tier: (p, c, m, decide) => (decide('playGlider') !== 'on' ? 'off' : c.flags.touch === '1' ? 'on' : c.flags.touch === '0' ? 'off' : p.input === 'keys' ? 'off' : 'on') },
   // play as Tessie, phase 2a (owner, 2026-11-20): the eye goes under the water with her. Full at L0-L1 (a desktop or a
   // tablet: every under-water draw; 2b's shafts and motes join it), lite at L2 (the medium, the underside, the bed, the crossing; no shafts,
   // no motes), none at L3 and on a phone (Tessie herself is off there: her under-water pipelines are never declared)

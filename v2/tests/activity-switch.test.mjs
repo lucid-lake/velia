@@ -11,6 +11,7 @@ import { seaKey } from '../ui/seamanship.js';
 import { keysToAxes, keysToTrim } from '../sim/controls.js';
 import { cruiseKind } from '../../src/sail/keys.js';
 import { TESSIE_KEYS } from '../living/tessiePlayer.js';
+import { GLIDER_KEYS, GLIDER_INERT } from '../living/gliderPlayer.js';
 import { helpModel } from '../ui/keyHelp.js';
 import { SKILLS } from '../sim/tessieSkills.js';
 import { classOf } from '../ui/leanSkipper.js';
@@ -53,7 +54,9 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
     for (const c of r.codes.filter((x) => NUMBER_KEYS.includes(x))) assert.ok(own(r.act, c), `${r.id}: ${c} is in ${r.act}'s own keys`);
   }
   assert.ok(!TESSIE_KEYS.has(SWITCH_KEY), 'her hands do not take T');
-  assert.deepEqual(helpModel(['base', 'tessie'], { played: true }).rows.filter((r) => r.codes.includes(SWITCH_KEY)).map((r) => r.id), ['switch'], 'her keys panel: T is the switch\'s row alone');
+  assert.ok(!GLIDER_KEYS.has(SWITCH_KEY) && !GLIDER_INERT.has(SWITCH_KEY), 'the glider\'s hands do not take T');
+  assert.deepEqual(helpModel(['base', 'glider'], { played: 'glider' }).rows.filter((r) => r.codes.includes(SWITCH_KEY)).map((r) => r.id), ['switch'], 'the glider\'s keys panel: T is the switch\'s row alone');
+  assert.deepEqual(helpModel(['base', 'tessie'], { played: 'tessie' }).rows.filter((r) => r.codes.includes(SWITCH_KEY)).map((r) => r.id), ['switch'], 'her keys panel: T is the switch\'s row alone');
   for (const s of Object.values(SKILLS)) assert.ok(!(s.keys ?? []).includes(SWITCH_KEY), `skill ${s.id}`);
   for (const shift of [false, true]) {
     assert.equal(keyAction({ code: SWITCH_KEY, shiftKey: shift }), null, 'Sail\'s own keys');
