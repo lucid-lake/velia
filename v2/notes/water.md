@@ -470,6 +470,32 @@ force 7 (the Beaufort scale's sea criteria, WMO).
   (water-sim) +0.064 ms, the scene less its composite +0.007 ms. The phone policy (lite water, no map) 844 × 390 at DPR 3, load
   10-13, 16 rounds: total +0.013 ms, scene +0.006 ms.
 
+## A storm's crest spray (sim/crestSpray.js, render/crestSpray.js, living/plugins/crestSpray.js)
+
+Under a storm (from 8 m/s of the sea's wind, full by 12) or in a gale with no storm (14 to 19 m/s) the breaking caps throw
+white spray that lifts off the crest, is carried a few metres downwind and falls back into the sea within a second or two. It
+is thrown from the caps the water draws: the foam map (above), never a crest test of its own. An emitter is a 3 m cell of a
+world grid within 45 m of the eye (its spray fading out from 18 m: far off a puff is a soft dot over a thin cap); each of its
+64 slots is thrown once per 1.6 s from its own random point of the cell, and throws only where the map holds a solid cap
+breaking now (freshness over 0.55 to 0.9, foam over 0.4 to 0.8: the water draws a thin cap from about 0.17) and the bed leaves
+the chop undamped. So the spray is where the caps are, in proportion to them, and stops as a cap stops breaking while the cap
+itself fades on the water for seconds. A puff is a soft white cloud of drops (0.2 m at
+the throw, 0.9 m at the end, drawn out 1.6 x along the wind as seen), densest as it leaves the cap; it rises 0.15 to 0.55 m on
+sin(pi u^0.6) of its 0.9 to 1.5 s flight, is carried at 1.2 m/s plus 0.2 of the wind (about 3 m at the default storm) and comes
+down onto the water under it then (the wave moves on under a puff in flight). Lit as the shore's spray; under a storm 1.2 x the
+overcast's grey (the caps are 0.75).
+
+Where: a desktop or a tablet whose water keeps the foam map (`crestSpray` policy and waterDetail); none on a phone, none while
+the water draws its lite path, none under Reduced Motion. `?crestspray=0` is the A/B; `__velia.crestSpray.on` switches it in a page.
+
+- Zephyr Cove, the default storm, 15:00, from 6 s (`v2/tests/pages/crestSpray.page.mjs`): the spray covers about 1 % of the
+  water below the horizon band; 0.86 of it lies within 24 px of a drawn cap; 0.90 of it is spray again 0.1 s later. Night (22:00):
+  a faint lift of about 13 levels over caps of about 10.
+- Cost (M5 Pro, headless Chrome, ABBA in one server, `?crestspray=0` against the default, rounds of 120 frames): desktop
+  1280 x 720, L0, three runs at load 2.9 to 3.8 (10, 10 and 16 rounds): the toss (water-sim) +0.02 to +0.04 ms, the scene +0.04
+  to +0.08 ms, the frame total's median +0.03 to +0.13 ms. The phone policy (844 x 390 at DPR 3, L2): nothing built (no foam
+  map, no spray), the passes' deltas the noise, under 0.03 ms.
+
 ## The wind lanes held in the water (2026-11-24: render/spume.js laneAt, spLane, laneDrift; render/water.js foam streaks)
 
 **The fault:** fine streaks slid across the water much faster than the waves, "like another plane under the boat", now and then.
