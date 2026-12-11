@@ -1,20 +1,25 @@
 // The glider's headless flight log (tools/glider/flightlog.mjs) as a gate: from every birthplace's Launch at 12:00 and
-// 18:45, the scripted circling pilot climbs clearly (1.5 m/s or more over 2 min at noon, 1 m/s or more at 18:45: a hang glider in
-// a good thermal climbs 1–3 m/s), and the no-lift mutant (nothing rises or sinks) gains nothing;
+// 18:45, the scripted circling pilot climbs clearly (1.5 m/s or more over 2 min at noon: a hang glider in a good thermal climbs
+// 1–3 m/s; 60 m or more at 18:45, from the ridge line low over the trees where the column is young), and the no-lift mutant
+// (nothing rises or sinks) gains nothing; the hands-off beginner never comes within 15 m of the crowns, the ground or the lake in
+// 2 min, and 12 or more of the 14 launch on the ridge line;
 // on the named scenarios the day pin carries the pilot up in every wind and the 18:45 ordinary cell does not. The run
 // matches the committed reference outputs (v2/tests/fixtures/glider-ref.json), and Allen's check case is in them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runLog } from '../../tools/glider/flightlog.mjs';
+import { RIDGE } from '../sim/glider/ridgeLine.js';
 
 const ref = JSON.parse(readFileSync(new URL('./fixtures/glider-ref.json', import.meta.url), 'utf8'));
 const log = runLog();
 
-test('every start: the circling pilot climbs 1.5 m/s or more in the launch thermal at noon, 1 m/s or more at 18:45; the no-lift mutant fails', () => {
+test('every start: the circling pilot climbs 1.5 m/s or more in the launch thermal at noon, 60 m or more at 18:45; the no-lift mutant fails; hands off never near the trees', () => {
   assert.equal(log.starts.length, 14);
+  assert.ok(log.starts.filter((s) => s.ridge).length >= 12, 'on the ridge line');
   for (const s of log.starts) {
-    const need = (s.hour === 12 ? 1.5 : 1) * 120;
+    assert.ok(s.handsClear >= RIDGE.clearM, `${s.birth} at ${s.hour}: hands off came within ${s.handsClear.toFixed(1)} m`);
+    const need = s.hour === 12 ? 1.5 * 120 : RIDGE.climbM;
     assert.ok(s.gain >= need, `${s.birth} at ${s.hour}: gained ${s.gain.toFixed(1)} m in 2 min (${need} m asked)`);
     assert.ok(s.noLiftGain < 60, `${s.birth} at ${s.hour}: the mutant gained ${s.noLiftGain.toFixed(1)} m`);
   }

@@ -22,9 +22,15 @@
 // the side she turns (side 1: clockwise from above, the eagle's way), 25 m ahead of abeam, so a bank keeps her climbing from the
 // first frame; raised in 50 m steps until 600 m ahead clears the ground by 150 m.
 // The sailplane does not foot-launch: the same search picks the slope, and the tow releases it over the lake (release: LAUNCH.tow).
+// The ridge line (ridge: { fly, crownsAt }, sim/glider/ridgeLine.js): every craft's pose, foot-launched or released, is first looked for
+// along the slope instead: on each of the 24 headings, the start whose straight glide passes the launch column on her turning side,
+// meets its edge at 4–6 s and runs low over the crowns (ridgeTrack), best first by those seconds and the lake in the chase view; the
+// first whose hands-off flight keeps RIDGE's rule for 20 s and clears the surface for 2 min, and from which the circling pilot climbs
+// RIDGE.climbM in its column in 2 min (fly), is taken, else the pose above.
 import { THERMALS, dayCurve } from '../thermals.js';
 import { POLARS, steadyGlide } from './polars.js';
 import { rho } from './flight.js';
+import { RIDGE, ridgeTrack, ridgeOf, clearOf, climbOf } from './ridgeLine.js';
 
 export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
@@ -37,13 +43,14 @@ export const LAUNCH = Object.freeze({
   tow: { upM: 700, offM: 900, stepM: 50, findM: 6000 },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
-  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
+  w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4, view: 1.0, column: 2.0 },   // view, column: the ridge line's (the lake in its view, her height over the source)
   lee: { upM: 250, downM: 500, cap: 0.5, fullMs: 6 },
+  columnM: 250,   // the ridge line's height over the column's source that scores in full
   view: { fromDeg: 3, toDeg: 34, rays: 16, sunHighDeg: 25, sunOffDeg: 45 },   // the launch heading: the chase view's lower band (its lens 50°, pitched 10° down)
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
-export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang }) {
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang, ridge = null }) {
   let h = hour, hourTo = null;
   if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
   const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };
@@ -151,13 +158,54 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
       y += L.raiseM;
     }
     const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
-    return {
+    const col = (yy) => { const z2 = Math.max(0, yy - sy); return { x: sx + (U > 0 ? (wd.vx / U) * lean * z2 : 0), z: sz + (U > 0 ? (wd.vz / U) * lean * z2 : 0) }; };
+    return alongRidge({
       ok: true, site: st, thermalId, hourTo,
       at: { p: { x: px, y, z: pz }, heading, speedMs },
       eagle: { x: cx, y: y + L.eagleUpM, z: cz },
-    };
+    }, col, sy, wd);
   }
 
+  // the ridge line in place of the pose: null ridge, no pinned thermal or no heading that keeps the rule leaves the pose as it is
+  function alongRidge(pose, col, sy, wd) {
+    if (!ridge || pose.thermalId == null) return pose;
+    const surface = (x, z) => Math.max(0, height(x, z), ridge.crownsAt(x, z)), wood = (x, z) => ridge.crownsAt(x, z) > Math.max(0, height(x, z));
+    const tries = [];
+    for (let k = 0; k < L.bearings; k++) {
+      const b = (k * 2 * Math.PI) / L.bearings;
+      for (const passM of RIDGE.passes) for (const metAt of RIDGE.metAts) {
+        let tr = null, y = pose.at.p.y;
+        for (let it = 0; it < 2; it++) {   // the column leans with height: its place at the height the track asks for, found again
+          const g = steadyGlide(polar, polar.clTrim, rho(y));
+          tr = ridgeTrack({ core: col(y), heading: b, side, V: g.speedMs, sink: g.sinkMs, footM: polar.footM, wind: wd ?? undefined, surface, wood, passM, metAt });
+          if (!tr) break;
+          y = tr.p.y;
+        }
+        if (!tr || tr.p.y < sy + RIDGE.minM) continue;
+        // the score: the low seconds, the lake in the view, and her height over the column's source (a low column is narrow and weak)
+        tries.push({ b, tr, score: tr.lowS / RIDGE.lookS + L.w.view * viewShare(tr.p.x, tr.p.z, tr.p.y, b) + L.w.column * Math.min(1, (tr.p.y - sy) / L.columnM) });
+      }
+    }
+    tries.sort((a, c) => c.score - a.score);
+    for (const { b, tr } of tries.slice(0, RIDGE.tries)) {
+      const at = { p: tr.p, heading: b, speedMs: steadyGlide(polar, polar.clTrim, rho(tr.p.y)).speedMs };
+      if (!ridgeOf(ridge.fly(polar, at, RIDGE.lookS)).ok || clearOf(ridge.fly(polar, at, RIDGE.handsS)) < RIDGE.clearM + RIDGE.padM) continue;   // with room for the flown air's own steps
+      if (climbOf(ridge.fly(polar, at, RIDGE.handsS, true)) < RIDGE.climbM) continue;   // and the circling pilot still climbs in its column
+      const c = col(tr.p.y);
+      return { ...pose, at, eagle: { x: c.x, y: tr.p.y + L.eagleUpM, z: c.z }, ridge: true };
+    }
+    return pose;
+  }
+
+  // the share of water under the chase view's lower part on heading b from (x, y, z)
+  function viewShare(x, z, y, b) {
+    let w = 0;
+    for (let j = 0; j < L.view.rays; j++) {
+      const a = (L.view.fromDeg + ((L.view.toDeg - L.view.fromDeg) * j) / (L.view.rays - 1)) * DEG, d = y / Math.tan(a);
+      if (height(x + Math.sin(b) * d, z - Math.cos(b) * d) < 0) w++;
+    }
+    return w / L.view.rays;
+  }
   // the heading whose chase view holds the most lake: the share of water under the view's lower part (3° to 34° under the
   // horizon), looked for every 15°; a low sun (under 25°) stays out of the frame (45° or more off the heading); ties go to the
   // bearing nearest the slope's facing
@@ -167,11 +215,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     for (let k = 0; k < L.bearings; k++) {
       const b = (k * 2 * Math.PI) / L.bearings;
       if (low && off(b, az) < L.view.sunOffDeg * DEG) continue;
-      let w = 0;
-      for (let j = 0; j < L.view.rays; j++) {
-        const a = (L.view.fromDeg + ((L.view.toDeg - L.view.fromDeg) * j) / (L.view.rays - 1)) * DEG, d = y / Math.tan(a);
-        if (height(x + Math.sin(b) * d, z - Math.cos(b) * d) < 0) w++;
-      }
+      const w = viewShare(x, z, y, b);
       const o = off(b, facing);
       if (w > bestW || (w === bestW && o < bestOff)) { best = b; bestW = w; bestOff = o; }
     }
@@ -194,7 +238,10 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
     const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
     const ey = Math.max(0, height(st.slope.x, st.slope.z), src?.sy ?? 0) + L.height[0];
-    return { ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { x: src?.sx ?? st.slope.x, y: ey, z: src?.sz ?? st.slope.z } };
+    const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));
+    const wd = windAt?.(sx, sz), U = wd ? Math.hypot(wd.vx, wd.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
+    const col = (yy) => { const z2 = Math.max(0, yy - sy); return { x: sx + (U > 0 ? (wd.vx / U) * lean * z2 : 0), z: sz + (U > 0 ? (wd.vz / U) * lean * z2 : 0) }; };
+    return alongRidge({ ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { x: sx, y: ey, z: sz } }, col, sy, wd);
   }
 
   // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead

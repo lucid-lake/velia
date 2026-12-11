@@ -30,7 +30,7 @@ export const THERMALS = Object.freeze({
   trigger: [9.75, 11.25], dusk: [16.5, 20.0],
   windBreak: { from: 7, to: 13, cut: 0.6 },
   lean: { max: 0.5, atMs: 8 }, releaseDrift: 0.8,
-  pin: { lifeS: 900, w: [4.0, 5.0], elevDeg: [3, 15], zi: 900, max: 4 },
+  pin: { lifeS: 900, w: [4.0, 5.0], elevDeg: [3, 15], zi: 900, max: 4, floorQ: 0.2 },   // floorQ: under this share of zi the pin keeps that height's width and strength
   cover: { rock: 1.0, alpine: 0.9, open: 0.7, forest: 0.55, snow: 0.2, steep: 1.0, openSteep: 0.12, openH: 60 },
   snowMsl: 3000, northDrop: 300, treelineMsl: 2900, lakeMsl: 1897.89,
   noonElevDeg: 73.8,
@@ -66,11 +66,11 @@ export function allenW(t, x, y, z, areaM2 = THERMALS.cellM * THERMALS.cellM) {
   if (q >= 1 || zt > t.zTop || zt < t.zRel) return 0;
   const cx = t.cx + t.leanX * zt, cz = t.cz + t.leanZ * zt;
   const r = Math.hypot(x - cx, z - cz);
-  const q3 = Math.cbrt(q);
-  const wb = t.wStar * q3 * (1 - 1.1 * q);
-  const r2 = Math.max(10, 0.102 * q3 * (1 - 0.25 * q) * t.zi);
+  const qs = Math.max(q, t.floorQ ?? 0), q3 = Math.cbrt(qs);   // the launch pin's floor: as wide and strong low down as at floorQ
+  const wb = t.wStar * q3 * (1 - 1.1 * qs);
+  const r2 = Math.max(10, 0.102 * q3 * (1 - 0.25 * qs) * t.zi);
   const r1 = r2 < 600 ? r2 * (0.0011 * r2 + 0.14) : 0.8 * r2;
-  const swd = q > 0.5 && q <= 0.9 ? 2.5 * (q - 0.5) : 0;
+  const swd = qs > 0.5 && qs <= 0.9 ? 2.5 * (qs - 0.5) : 0;
   const At = Math.PI * r2 * r2;
   const we = Math.min(0, -(At * wb * (1 - swd)) / (areaM2 - At));
   const rr = r / r2;
@@ -180,7 +180,7 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
     const releasing = L !== Infinity && tReal > born + L;
     const rel = releasing ? tReal - (born + L) : 0, drift = T.releaseDrift * U * rel;
     o.id = id; o.kind = kind; o.i = i; o.j = j; o.sx = row.sx; o.sz = row.sz; o.sy = row.sy;
-    o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi; o.ceil = ceil;
+    o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi; o.ceil = ceil; o.floorQ = kind === 'launch' ? T.pin.floorQ : 0;
     const off = kind === 'launch' && env?.drift ? env.drift(id) : null;   // a pin's column drifts with the air (the flight's state)
     o.leanX = dx * lean; o.leanZ = dz * lean;
     o.cx = row.sx + dx * drift + (off?.x ?? 0); o.cz = row.sz + dz * drift + (off?.z ?? 0);
