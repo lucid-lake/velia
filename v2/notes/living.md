@@ -124,7 +124,9 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   a quarter of it in the sprint: its catch keeps 1.7–3.3 cm of wobble) and drives the hull by the stroke's own force,
   fitted to the hull model's speeds. The look at the sloop turns the neck and head only (v1 also turned the chest up to
   12°); a body's own reach and rotation turn the upper body at the waist, not the solved arms.
-- Not ported yet: the bow ripple, the headlamps and the July 4th evening's resting
+- The bow ripple is the kayaks' and boards' contact quad (render/paddlerContact.js: v1's 38° V from a cruise's 1.3 m/s, faded in
+  with the eye's height, with the line at the hull and a hand's ring; src/core/features.js craftContact).
+- Not ported yet: the headlamps and the July 4th evening's resting
   kayakers (they read v1's three-bound spectators), the notice camera (off by default in v1: Settings `kayakCam`), the
   Cruise navigator's traffic and the chart marks (`fleet.marks()` is there for them).
 - The kayak's hardware shows to 90 m (v1: 60 m); its shell is a middle one (v1's near shell is 76 k triangles).

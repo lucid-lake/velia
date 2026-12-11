@@ -62,6 +62,7 @@ export const V2_ROWS = Object.freeze([
   str('lap', 'the player\'s live waterline on her hull (src/core/features.js heroLap): ?lap=0 off (a phone\'s), =1 on (a phone too)'),
   str('lace', 'the broken lace by the player\'s side in the water (src/core/features.js heroLace): ?lace=0 off (a phone\'s), =1 on (a phone too)'),
   str('contact', 'the player\'s sloop\'s contact with the lake (src/core/features.js heroContact): ?contact=0 off (the A/B)'),
+  str('craftcontact', 'the other craft\'s contact with the lake (src/core/features.js craftContact: the rival slots\' sloops, the kayaks and paddleboards, the glass boat\'s logs): ?craftcontact=0 off (the A/B), =1 on (a phone too)'),
   str('boomdetail', 'the boom\'s fine parts seen close (src/core/features.js boomDetail): ?boomdetail=0 off (a phone\'s boom and bag without them), =1 on (a phone too)'),
   str('anchordetail', 'the ground tackle seen close (src/core/features.js anchorDetail): ?anchordetail=0 off (a phone\'s plain anchor and line), =1 on (a phone too)'),
   str('granite', 'Fannette Island\'s granite look (src/core/features.js islandGranite): ?granite=full the detailed rock, =lite the colours alone (a phone\'s), =off the photo alone (the A/B)'),

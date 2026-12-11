@@ -454,7 +454,7 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       if (it.tier === 'full') {
         const fp = rolled(it, floatPose(it)), st = it.st;
         if (st) st.body.roll = -STROKE.headRoll * fp.roll;   // the head keeps 10 % of the hull's roll
-        const rec = { id: it.slot.id, d: it.d, ...fp, sex: it.look.sex, look: it.look, colour: it.slot.colour, w: a.w, phase: it.ph, body: st?.body ?? null, near: it.d < KAYAK_NEAR_M, shell: it.d < KAYAK_SHELL_M ? 'near' : 'far' };
+        const rec = { id: it.slot.id, d: it.d, ...fp, v: a.v, sex: it.look.sex, look: it.look, colour: it.slot.colour, w: a.w, phase: it.ph, body: st?.body ?? null, near: it.d < KAYAK_NEAR_M, shell: it.d < KAYAK_SHELL_M ? 'near' : 'far' };
         capsized(it, rec, dt);
         draws.full.push(rec);
         // the blades in the world: the catches and exits for the splash, the tips for the drips (v1's splashes)
@@ -468,7 +468,7 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       }
       else {
         const water = heightAt(a.x, a.z), y = water - draft;
-        const rec = rolled(it, { id: it.slot.id, d: it.d, x: a.x, y, z: a.z, water, yaw: -a.heading, pitch: 0, roll: a.roll ?? 0, colour: it.slot.colour, pfd: it.slot.pfd, phase: a.phase, go: 1 - (a.w.rest ?? 0), heading: a.heading });
+        const rec = rolled(it, { id: it.slot.id, d: it.d, x: a.x, y, z: a.z, water, yaw: -a.heading, pitch: 0, roll: a.roll ?? 0, colour: it.slot.colour, pfd: it.slot.pfd, phase: a.phase, go: 1 - (a.w.rest ?? 0), heading: a.heading, v: a.v });
         (it.tier === 'mid' ? draws.mid : draws.far).push(rec);
       }
     }
