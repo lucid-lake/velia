@@ -26,9 +26,10 @@ export const HANG = Object.freeze({
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14 });
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
-// and the helmet: its centre, half sizes and the chin bar's reach in the head's frame (m), the neck opening's polar angle (rad)
+// and the helmet: its centre, half sizes and the chin bar's reach forward in the head's frame (m, and down: chinDrop × it), the neck
+// opening's polar angle (rad)
 export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shoulder: Object.freeze([0.21, 0.0, -0.33]), uprightDeg: 80, podFold: 0.72,
-  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.06, openRad: 2.65 }) });
+  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.06, chinDrop: 1.2, openRad: 2.65 }) });
 // the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame, enclosing the prone
 // figure's torso and legs by about 2 cm (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
 export const POD = Object.freeze([
@@ -134,7 +135,7 @@ export function buildHangMesh() {
   const helmetAt = (i, j) => {
     const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
     const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
-    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy), HC.c[2] + HC.r[2] * e(sz) + chin];
+    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy) - chin * HC.chinDrop, HC.c[2] + HC.r[2] * e(sz) + chin];
   };
   // the pilot's stand-in (the figure's asset still streaming, and the mid level): sleeves from the shoulders to the hands on the
   // basetube, gloves, the legs in trousers and shoes (inside the pod when prone)
