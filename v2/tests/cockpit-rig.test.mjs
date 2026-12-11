@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCockpit } from '../render/cockpit/asset.js';
-import { createCockpitRig } from '../render/cockpit/rig.js';
+import { createCockpitRig, TOGGLE_THROW } from '../render/cockpit/rig.js';
 import { COCKPIT, cockpitView } from '../../src/stations/sloop/cockpitView.js';
 import { COCKPIT as V1_COCKPIT, cockpitView as v1View } from '../../classic/src/stations/sloop/cockpit3d.js';
 
@@ -37,7 +37,7 @@ test('set(): the toggles\' bats, the lever, the fold, the PRO cover and the slid
   rig.layout({ w: 1280, h: 720 });
   const R = a.json.roles;
   assert.equal(rig.set({ toggles: { sails: true }, pro: { open: false }, sink: 0 }, 0), true);
-  assert.ok(Math.abs(rig.nodes[R.toggles.sails.pivot].r[0] - 0.95) < 1e-9, 'a lit toggle stands up');
+  assert.ok(Math.abs(rig.nodes[R.toggles.sails.pivot].r[0] - (Math.PI / 2 - TOGGLE_THROW.on)) < 1e-9, 'a lit toggle stands up');
   assert.equal(rig.matOf[a.json.meshes.findIndex((m) => m.node === R.toggles.sails.led)], R.amberOn);
   rig.set({ lever: 1, sink: 0 }, 0);
   assert.ok(Math.abs(rig.nodes[R.stem].r[0] - (-0.68)) < 1e-9);
