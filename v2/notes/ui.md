@@ -320,8 +320,11 @@ the craft is a dark mark); with land behind the craft within 1.5 km of the spot 
 craft a steady size against it; else, when the craft is high over the spot, the lens widens and aims below it, so the craft sits high
 in the frame with the horizon and near land or water under it, but never so wide that its span is under 64 px on a 720 px screen;
 where neither can hold (a craft hundreds of metres over open water, or a spot whose frame would hold only far, hazed hills) the long
-lens frames the craft in the middle against the sky, a spot taken only when none shows near land or water with it; a new spot under
-the dip when it is far off or hidden. The views outside the pod keep 3 m over land and 1.5 m over the lake (the spectator stands at
+lens frames the craft in the middle against the sky, a spot taken only when none shows near land or water with it. A spot that would
+look up more than 40° as the craft passes it on its track is never taken; a craft too high for every near spot (the sailplane at its
+tow release, a climb out of a thermal) is framed on the sky alone from 800 to 1400 m off, where no land shows. The lens eases, but
+never wider than the craft's size allows as it flies away. A new spot under the dip when the craft is far off (or under 64 px on the
+longest lens), hidden, or more than 40° up; with no spot within the limits the nearest ahead holds, with no cut. The views outside the pod keep 3 m over land and 1.5 m over the lake (the spectator stands at
 eye height, 1.7 m, on a beach) and clear of the wing (`wingClear`); front, side and ground take no roll. Tests: `v2/tests/glider-views.test.mjs`,
 `v2/tests/pages/gliderViews.page.mjs`. The sailplane: its rig `GCAM_SAIL` (the chase 22 m back and low, the whole span and the T-tail
 in the frame). One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the

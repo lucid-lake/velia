@@ -8,6 +8,7 @@ import { createGliderCam, RIGS, GCAM, GCAM_PARA, GCAM_SAIL, wingClear } from '..
 import { HORIZON } from '../sim/steadyCamera.js';
 import { createGliderPlayer, viewsOf, VIEW_ROWS } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
+import { LAUNCH } from '../sim/glider/launch.js';
 
 const DEG = Math.PI / 180;
 const ENV = { aspect: 16 / 9 };
@@ -163,11 +164,11 @@ test('the spectator\'s backdrop is land within 1.5 km of the spot (nearer cover 
 });
 
 test('the spectator\'s change from the backdrop to the horizon\'s framing eases (the aim under 10°/s, the lens under 10°/s)', () => {
-  // the craft climbs out of its backdrop (a wall 660 m high from 300 m south), bobbing 2 m in the air
+  // the craft climbs from 300 m out of its backdrop (a wall 660 m high from 300 m south), bobbing 2 m in the air
   const wall = (x, z) => (z > 300 ? 660 : -30), c = createGliderCam(GCAM); c.view('ground');
   let was = null, changes = 0, pitch = null, fov = null, dp = 0, df = 0;
   for (let i = 0; i < 30 * 60 && !c.due; i++) {
-    const t = i / 60, p = { ...flight(t), y: 400 + 1.5 * t + 2 * Math.sin(2 * Math.PI * 0.7 * t), vy: 1.5 }, o = c.step(1 / 60, p, null, { ...ENV, groundAt: wall });
+    const t = i / 60, p = { ...flight(t), y: 300 + 1.5 * t + 2 * Math.sin(2 * Math.PI * 0.7 * t), vy: 1.5 }, o = c.step(1 / 60, p, null, { ...ENV, groundAt: wall });
     if (was !== null && was !== c.state.back) changes++;
     if (pitch !== null) { dp = Math.max(dp, Math.abs(pitchOf(o) - pitch) / DEG * 60); df = Math.max(df, Math.abs(o.fov - fov) * 60); }
     was = c.state.back; pitch = pitchOf(o); fov = o.fov;
@@ -181,17 +182,46 @@ const SPAN = { hang: 9.9, para: 8.8, sailplane: 15 };
 // the spectator's grounds: the lake under a low and a high craft, a meadow 20 m under it, a ridge, the lake 900 m under it
 const SPOT_GROUNDS = { lakeLow: { groundAt: () => -30, y: 60 }, meadow: { groundAt: () => 380, y: 400 }, lake: { groundAt: () => -30, y: 400 },
   high: { groundAt: () => -30, y: 900 }, slope: GROUNDS.slope };
-test('the spectator shows the craft at least 60 px across on a 1280×720 screen, on every ground, until its next spot is due', () => {
-  for (const [id, K] of Object.entries(RIGS)) for (const [gname, G] of Object.entries(SPOT_GROUNDS)) {
+test('the spectator shows the craft at least 60 px across on a 1280×720 screen, on every ground, turning or flying straight away, until its next spot is due', () => {
+  for (const [id, K] of Object.entries(RIGS)) for (const [gname, G] of Object.entries(SPOT_GROUNDS)) for (const turn of [{ turnDegS: 4, bankDeg: 8 }, { turnDegS: 0, bankDeg: 0 }]) {
     const c = createGliderCam(K); c.view('ground');
     let small = Infinity, n = 0;
-    for (let i = 0; i < 90 * 60 && !c.due; i++, n++) {
-      const p = flight(i / 60, { turnDegS: 4, bankDeg: 8, y: G.y }), o = c.step(1 / 60, p, null, { ...ENV, groundAt: G.groundAt });
-      const q = flight((i + 1) / 60, { turnDegS: 4, bankDeg: 8, y: G.y }), d = Math.hypot(q.x - o.pos[0], q.y + K.spot.look[1] - o.pos[1], q.z - o.pos[2]);
+    for (let i = 0; i < 300 * 60 && !c.due; i++, n++) {
+      const p = flight(i / 60, { ...turn, y: G.y }), o = c.step(1 / 60, p, null, { ...ENV, groundAt: G.groundAt });
+      const q = flight((i + 1) / 60, { ...turn, y: G.y }), d = Math.hypot(q.x - o.pos[0], q.y + K.spot.look[1] - o.pos[1], q.z - o.pos[2]);
       small = Math.min(small, 720 * SPAN[id] / (2 * d * Math.tan(o.fov * DEG / 2)));
     }
     assert.ok(n > 60, `${id} over the ${gname}: ${n} frames`);
     assert.ok(small >= 60, `${id} over the ${gname}, ${G.y} m up: the span ${small.toFixed(0)} px at its smallest`);
+  }
+});
+
+test('the spectator never looks up more than 40°, on every ground and at the sailplane\'s tow release, until its next spot is due: a craft too high over every near spot is framed on the sky from farther out', () => {
+  const grounds = { ...SPOT_GROUNDS, tow: { groundAt: () => -30, y: LAUNCH.tow.upM } };
+  // a gentle turn, and a thermal's tight circles drifting 5 m/s straight toward the spot the camera took
+  const turn = (t, y) => flight(t, { turnDegS: 4, bankDeg: 8, y });
+  const drift = (t, y, to) => { const p = flight(t, { turnDegS: 18, bankDeg: 30, y }), l = Math.hypot(to[0], to[2]), wx = 5 * to[0] / l, wz = 5 * to[2] / l; return { ...p, x: p.x + wx * t, z: p.z + wz * t, vx: p.vx + wx, vz: p.vz + wz }; };
+  for (const [id, K] of Object.entries(RIGS)) for (const [gname, G] of Object.entries(grounds)) for (const fl of [turn, drift]) {
+    const c = createGliderCam(K); c.view('ground');
+    const to = c.step(1 / 60, flight(0, { turnDegS: 18, bankDeg: 30, y: G.y }), null, { ...ENV, groundAt: G.groundAt }).pos.slice();
+    c.reset();
+    let steep = 0, n = 0;
+    for (let i = 0; i < 90 * 60 && !c.due; i++, n++) steep = Math.max(steep, pitchOf(c.step(1 / 60, fl(i / 60, G.y, to), null, { ...ENV, groundAt: G.groundAt })) / DEG);
+    assert.ok(n > 60, `${id} over the ${gname}: ${n} frames`);
+    assert.ok(steep <= 40.5, `${id} over the ${gname}, ${G.y} m up: looking ${steep.toFixed(1)}° up`);
+    if (gname === 'high' || gname === 'tow') {
+      const o = c.step(0, flight(0, { y: G.y }), null, { ...ENV, groundAt: G.groundAt }), r = Math.hypot(o.pos[0] - flight(0).x, o.pos[2] - flight(0).z);
+      assert.ok(c.state.sky && r > Math.max(...K.spot.ringM), `${id} over the ${gname}: on the sky from ${r.toFixed(0)} m off`);
+    }
+  }
+});
+
+test('the spectator cuts rarely: flying straight over the lake at 300 to 700 m, at most 2 new spots in 2 minutes (a spot the craft would pass steeply overhead is never taken); a craft too high for any spot keeps one', () => {
+  for (const [id, K] of Object.entries(RIGS)) for (const y of [300, 400, 450, 500, 700, 2500]) {
+    const c = createGliderCam(K); c.view('ground');
+    let cuts = 0;
+    for (let i = 0; i < 120 * 60; i++) { c.step(1 / 60, flight(i / 60, { y }), null, { ...ENV, groundAt: () => -30 }); if (c.due) { cuts++; c.reset(); } }
+    assert.ok(cuts <= (y > 1000 ? 0 : 2), `${id}, ${y} m up: ${cuts} new spots in 2 minutes`);
   }
 });
 
@@ -287,10 +317,13 @@ test('the spectator: a spot near the track that sees the craft over a hill, over
   const c5 = createGliderCam(GCAM); c5.view('ground'); o = c5.step(1 / 60, flight(0, { y: 420 }), null, { ...ENV, groundAt: () => 200, kindAt: () => 'sand' });
   const up = Math.atan2(420.7 - o.pos[1], Math.hypot(o.pos[0], o.pos[2])) / DEG;
   assert.ok(up <= Math.atan2(220.7 - GCAM.spot.eyeM, Math.max(...GCAM.spot.ringM)) / DEG + 0.5, `the spot looks ${up.toFixed(1)}° up at the craft`);
-  // a craft 600 m up over the plain: the spot on the farthest ring (560 m: no farther, where the haze would flatten the frame)
-  const c2 = createGliderCam(GCAM); c2.view('ground'); o = c2.step(1 / 60, flight(0, { y: 600 }), null, { ...ENV, groundAt: () => 0 });
-  const r2 = Math.hypot(o.pos[0], o.pos[2]);
-  assert.ok(Math.abs(r2 - 560) < 1, `${r2.toFixed(0)} m off`);
+  // a craft 500 m up over the plain: the spot on the farthest near ring (560 m: no farther while land may show, where the haze would
+  // flatten it); 600 m up, steeper than 40° from every near spot: a spot on the sky's far ring, the craft framed on the sky alone
+  for (const [y, ring, sky] of [[440, 560, false], [600, GCAM.spot.skyRingM[0], true]]) {
+    const c2 = createGliderCam(GCAM); c2.view('ground'); o = c2.step(1 / 60, flight(0, { y }), null, { ...ENV, groundAt: () => 0 });
+    const r2 = Math.hypot(o.pos[0], o.pos[2]);
+    assert.ok(Math.abs(r2 - ring) < 1 && (c2.state.sky || !sky), `${y} m up: ${r2.toFixed(0)} m off (on the sky: ${c2.state.sky})`);
+  }
 });
 
 const DT = 1 / 60, sun = createSun();
