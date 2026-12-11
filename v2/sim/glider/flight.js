@@ -48,7 +48,7 @@ function clForSpeed(polar, speedMs, r) {
 
 const vec = (o) => ({ x: o.x, y: o.y, z: o.z });
 const finite3 = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z);
-const KEYS = ['bank', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'vPrev', 'ground', 'heading', 't'];
+const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'vPrev', 'ground', 'heading', 't'];
 
 export function createCraft(polarOrId, at) {
   const polar = typeof polarOrId === 'string' ? POLARS[polarOrId] : polarOrId;
@@ -59,7 +59,7 @@ export function createCraft(polarOrId, at) {
   const c = {
     polar, p: vec(at.p),
     v: { x: V * cosG * Math.sin(h), y: -V * sinG, z: -V * cosG * Math.cos(h) },
-    bank: 0, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false,
+    bank: 0, held: null, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false,
     w: vec(at.w), vPrev: V, ground: false, heading: h, t: 0,
     contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false },
     guards: { nan: 0, floor: 0 },
@@ -128,13 +128,18 @@ export function tick(c, ctl, air, groundY, dt) {
   if (c.cl > P.clMax && c.flare <= 0.3) c.stall += (1 - c.stall) * easeK(1 / St.tauIn, dt);
   else c.stall -= c.stall * easeK(1 / St.tauOut, dt);
   if (c.stall > 0.5 && pitch <= St.ease) c.latched = true;
-  // 4. the roll: a rate command toward the bank cap; let go above 10° holds the bank, below 8° rolls level
+  // 4. the roll: a rate command toward the bank cap; let go above 10° holds that bank (the pilot holds the bar against a
+  // thermal's push on one tip), below 8° rolls level
   const bankMax = P.bankMaxRad;
   let pCmd;
   if (roll !== 0) {
+    c.held = null;
     const lim = Math.abs(roll) * P.roll.rateMax * (1 - 0.5 * c.stall);
     pCmd = clamp(P.roll.k * (Math.sign(roll) * bankMax - c.bank), -lim, lim);
-  } else pCmd = -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
+  } else {
+    if (c.held == null && Math.abs(c.bank) > 10 * DEG) c.held = c.bank;
+    pCmd = c.held != null ? clamp(P.roll.kHold * (c.held - c.bank), -P.roll.rateMax, P.roll.rateMax) : -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
+  }
   c.rollRate += (pCmd - c.rollRate) * easeK(1 / P.roll.tau, dt);
   const pEdge = clamp((P.kEdge * fin(air?.dw)) / P.spanM, -P.edgeMaxRad, P.edgeMaxRad);
   c.bank = clamp(c.bank + (c.rollRate + pEdge) * dt, -BANK_LIMIT, BANK_LIMIT);

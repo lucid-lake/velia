@@ -19,7 +19,7 @@ const HANG = Object.freeze({
   liftSlope: 4.93,                                    // per rad, finite wing 2π·AR/(AR + 2), AR 7.3: the drawn pitch only
   nMax: 2.0, vneMs: 23.6, bankMaxRad: 0.5585,         // 85 km/h; 32°
   tauCl: 0.40, tauClFlare: 0.15, tauFlare: 0.15,
-  roll: Object.freeze({ k: 0.8, tau: 0.6, rateMax: 0.349 }),   // 1/s, s, rad/s (20°/s)
+  roll: Object.freeze({ k: 0.8, kHold: 3, tau: 0.6, rateMax: 0.349 }),   // 1/s, 1/s (a let-go bank held: 2° off it against the 6°/s edge roll), s, rad/s (20°/s)
   kV: 0.20,                                           // the phugoid damper: CL target + kV·(dV/dt)/g
   stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.25, tauOut: 0.60, latch: 0.95, ease: -0.3 }),
   dCdFlare: 1.00, kEdge: 0.5, edgeMaxRad: 0.1047,     // 6°/s

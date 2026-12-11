@@ -1,7 +1,7 @@
 // The glider on the real page (living/gliderPlayer.js through the activity switch), live (not a capture):
 //   default page   the glider is not listed and no glider file is fetched (its policy waits for ?glider=1)
 //   ?glider=1      held T opens the wheel with Glider in its third slot; 3 while T is held launches: aloft within seconds, over 150 m
-//                  up, the boat handed to the skipper's shuttle; D held 1 s banks the wing past 10° and the turn holds when let go; C
+//                  up, the boat handed to the skipper's shuttle; D held 1.5 s banks the wing past 10° and the turn holds when let go; C
 //                  steps to the pilot's eye and back; a tap on T is the boat again, the shuttle gone, no page error
 // Run by `npm run test:pages:v2 -- gliderSwap` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSwap.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -60,13 +60,13 @@ try {
   check(ground > 150, `launched ${ground.toFixed(0)} m over the ground`);
   check(!!s?.loop && (s.loop.drift || s.loop.legM > 0), `the boat is the skipper's: a shuttle (${JSON.stringify(s?.loop)})`);
   await page.waitForTimeout(800);
-  await page.keyboard.down('KeyD'); await page.waitForTimeout(1000); await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(1500); await page.keyboard.up('KeyD');   // (she starts on the core's circle: its lift on the inner tip resists the roll)
   await page.waitForTimeout(1200);
   s = await G(page);
   const bank1 = s.craft.bank;
   await page.waitForTimeout(2500);
   s = await G(page);
-  check(bank1 > 10 && s.craft.bank > 10, `D held 1 s banks the wing (${bank1}°) and the turn holds when let go (${s.craft.bank}° 2.5 s later)`);
+  check(bank1 > 10 && s.craft.bank > 10, `D held 1.5 s banks the wing (${bank1}°) and the turn holds when let go (${s.craft.bank}° 2.5 s later)`);
   await page.keyboard.press('KeyC'); await page.waitForTimeout(900);
   const v1 = (await G(page)).view;
   await page.keyboard.press('KeyC'); await page.waitForTimeout(900);

@@ -300,7 +300,7 @@ export function createGliderPlayer(ctx) {
     // a fixed pose for captures and tests: the craft at (x, y, z) heading h (rad), bank b (rad), stepping on from there
     place({ x, y, z, heading = 0, bank = 0 } = {}) {
       if (!S.craft) return false;
-      const c = S.craft, V = airspeed(c); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank;
+      const c = S.craft, V = airspeed(c); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null;
       c.v.x = Math.sin(heading) * V; c.v.y = 0; c.v.z = -Math.cos(heading) * V;
       poseOf(c, prev); poseOf(c, cur); Object.assign(drawn, cur); cam.reset(); land.reset(); S.endShown = false;
       return true;
