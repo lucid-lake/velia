@@ -243,7 +243,7 @@ V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game
     html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[aria-checked=true]:not([data-mode=sail])::before{content:'';display:block;position:static;flex:none;width:6px;height:6px;margin-right:7px;border-radius:50%;background:rgb(247 192 96);box-shadow:0 0 0 1px rgb(28 35 64 / .55)}   /* a lit mode: the chart's amber pip */"""
 V2_CARD_CSS = """    /* the desktop card, top to bottom (owner 2026-11-18) */
     __D__ .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
-    __D__ .lk-sheet .lk-sum,__D__ .lk-sheet .lk-pick{pointer-events:auto}
+    __D__:not([data-state=out]) .lk-sheet .lk-sum,__D__:not([data-state=out]) .lk-sheet .lk-pick{pointer-events:auto}   /* gone out, the card takes no tap */
     __D__ .lk-plan{display:contents}
     __D__ .lk-word{order:1;flex:none;font-size:2.7em}
     __D__ .lk-by{order:2;flex:none;margin:.75em 0 0;gap:.7em;white-space:nowrap}

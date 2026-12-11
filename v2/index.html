@@ -663,7 +663,7 @@
     #lk-load[data-state=company]:not([data-pin]) .lk-plabel{opacity:1!important;transition:opacity .6s ease}   /* v2 has no reel, so no film caption: the loading still names its place here (v2/ui/loadStills.js sets the words with the still); v1's film captions keep the base rule */
     /* the desktop card, top to bottom (owner 2026-11-18) */
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;box-sizing:border-box;max-width:none;padding:1.5em 1.9em calc(var(--lhd,7.6em) + .85em);pointer-events:none}
-    :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet .lk-sum,:root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-sheet .lk-pick{pointer-events:auto}
+    :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]):not([data-state=out]) .lk-sheet .lk-sum,:root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]):not([data-state=out]) .lk-sheet .lk-pick{pointer-events:auto}   /* gone out, the card takes no tap */
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-plan{display:contents}
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-word{order:1;flex:none;font-size:2.7em}
     :root:not([data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=fail]) .lk-by{order:2;flex:none;margin:.75em 0 0;gap:.7em;white-space:nowrap}
@@ -950,7 +950,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
   border-top:1px solid rgb(var(--ink3) / .14);border-radius:6px;color:var(--navy);font:400 max(1em,15px)/1.2 var(--lk-ui);letter-spacing:.01em}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr:first-child{border-top-color:transparent}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[hidden]{display:none}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr{pointer-events:auto}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]):not([data-state=out]) .lk-ledger .lr{pointer-events:auto}   /* gone out, the card takes no tap */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr svg{width:20px;height:20px;margin-left:-2px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.78}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr .ch{font-size:20px;line-height:1;opacity:.8;padding-bottom:2px}

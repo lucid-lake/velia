@@ -3,7 +3,8 @@
 //                (step C: the Race type row joins Fleet & aids) inside the frame, no two controls overlapping, targets ≥ 44 px, text ≥ 15 px, no scroll; a pick is stored and the
 //                preview follows; Race › starts the Custom race in the box (the course, its shift pattern on the wind, the start); the
 //                choice is remembered on the next visit (the hub shows "your custom race"); Deal for me returns to dealt hands
-//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no hub there): the same sections in one scrolling column, each row opening its picker; the same checks; Race › by touch
+//   844 × 390    a tablet's phone-sized frame (a phone plays Sail alone: no hub there): the same sections in one scrolling column, each row opening its picker; the same checks; Race › by touch;
+//                the menu card gone out takes no tap (none of its rows or picks over the hub's Custom row)
 //   390 × 844    the same frame upright: the page turned, the same sheet in the 844 × 390 frame
 // Run by `npm run test:pages:v2 -- regattaCustom`, or node v2/tests/pages/regattaCustom.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -130,6 +131,14 @@ try {
   for (const vp of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
     const tag = `${vp.width} × ${vp.height}`;
     const { page, errors, ctx } = await open('mode=regatta&once=0&seed=1&handseed=7&touch=1&profile=form:tablet', vp, SMALL);
+    // the menu card gone out takes no tap: none of its rows or picks sit unseen over the hub (a tap on Custom is Custom's)
+    const hit = await page.evaluate(() => {
+      const c = document.querySelector('#rgh .cusr'), b = c.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const live = [...document.querySelectorAll('#lk-load *')].filter((e) => getComputedStyle(e).pointerEvents !== 'none' && e.getBoundingClientRect().width > 0)
+        .map((e) => e.className?.baseVal ?? e.className);
+      return { state: document.getElementById('lk-load')?.dataset.state, mine: c.contains(h), on: h?.className, live: [...new Set(live)] };
+    });
+    check(hit.state === 'out' && hit.mine && !hit.live.length, `${tag}: the card gone out takes no tap, Custom takes its own (${JSON.stringify(hit)})`);
     await page.tap('#rgh .cusr'); await page.waitForTimeout(500);
     const L = await layout(page);
     check(L.W === 844 && L.H === 390 && !L.out.length && !L.over.length && L.apart && L.sheetIn && !L.scroll && L.minPx >= 15 && L.minTarget >= 43.5, `${tag}: the sheet in one ${L.W} × ${L.H} screen, none overlapping, text ≥ 15 px (${L.minPx.toFixed(1)}), targets ≥ 44 px (${L.minTarget.toFixed(0)}) (${[...L.out, ...L.over].join('; ') || 'ok'})`);
