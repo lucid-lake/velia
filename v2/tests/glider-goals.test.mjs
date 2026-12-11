@@ -182,9 +182,11 @@ test('the dial: a slim height tape with the height\'s mark and the day\'s best a
   // the tick reads at 1x as a height, not a speed: 4 units or more long (5 px on the 170 px dial), between the height's window and the
   // tape, down to the height's mark under it, and 10 units (13 px) or more from every number of the speed scale
   const svg = aircraftSvg(row), [, bx, y0, y1] = attrs['.tb'].a.d.match(/^M([\d.]+) ([\d.]+)V([\d.]+)$/).map(Number), mark = +attrs['.tn'].a.d.match(/^M[\d.]+ ([\d.]+)/)[1];
-  const win = svg.match(/<rect class="win" x="[\d.]+" y="([\d.]+)"[^>]*height="([\d.]+)"/).slice(1).map(Number), nums = [...svg.matchAll(/<text class="sl" x="([\d.]+)" y="([\d.]+)"/g)].map((m) => [+m[1], +m[2] - 2.9]);
+  const win = svg.match(/<rect class="win" x="[\d.]+" y="([\d.]+)"[^>]*height="([\d.]+)"/).slice(1).map(Number), foot = win[0] + win[1];
+  const nums = [...svg.matchAll(/<text class="sl" x="([\d.]+)" y="([\d.]+)"/g)].map((m) => [+m[1], +m[2] - 2.9]);
   const near = Math.min(...nums.map(([x, y]) => Math.hypot(x - bx, y - (y0 + y1) / 2)));
-  assert.ok(y1 - y0 >= 4 && y0 >= win[0] + win[1] + 0.8 && y1 <= mark && near >= 10, `the tick ${y0} to ${y1} at x ${bx}, the window's foot ${win[0] + win[1]}, the mark at ${mark}, the nearest number ${near.toFixed(1)}`);
+  assert.ok(y1 - y0 >= 4 && y0 >= foot + 0.8 && y1 <= mark && near >= 10,
+    `the tick ${y0} to ${y1} at x ${bx}, the window's foot ${foot}, the mark at ${mark}, the nearest number ${near.toFixed(1)}`);
   const view = { ox: 60, oy: 60, size: 120, rimM: 3000 };
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: 0 }, { x: 0, z: -1000 }).map(Math.round), [60, 40], 'north, heading north: up');
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: Math.PI / 2 }, { x: 0, z: -1000 }).map(Math.round), [40, 60], 'north, heading east: left');

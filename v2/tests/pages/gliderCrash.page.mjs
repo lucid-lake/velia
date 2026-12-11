@@ -126,9 +126,12 @@ try {
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyW']));
     await crashed(page);
     // the card up and its Try again focused (a crash over 80 km/h into the trees cuts to it at contact; a slower one skips its replay)
-    await page.waitForFunction(() => window.__velia.played.get('glider').stats().crash.phase === 'replay' || document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 3000, polling: 16 });
-    if (!(await page.evaluate(() => document.getElementById('lk-end')?.dataset.on != null))) await page.keyboard.press('x');
-    const focused = await cardOn(page, 4000) && await page.waitForFunction(() => document.activeElement?.matches?.('#lk-end .again'), null, { timeout: 2000, polling: 16 }).then(() => true, () => false);
+    const up = () => document.getElementById('lk-end')?.dataset.on != null;
+    await page.waitForFunction(() => window.__velia.played.get('glider').stats().crash.phase === 'replay'
+      || document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 3000, polling: 16 });
+    if (!(await page.evaluate(up))) await page.keyboard.press('x');
+    const again = () => document.activeElement?.matches?.('#lk-end .again');
+    const focused = await cardOn(page, 4000) && await page.waitForFunction(again, null, { timeout: 2000, polling: 16 }).then(() => true, () => false);
     check(focused, 'the card up, its Try again focused');
     const ms2 = await aloftIn(page, () => page.keyboard.press('Space'));
     const after = await page.evaluate(() => { const s = window.__velia.played.get('glider').stats(); return { state: s.state, phase: s.crash.phase, card: document.getElementById('lk-end')?.dataset.on != null }; });
