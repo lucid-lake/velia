@@ -67,6 +67,7 @@ export const ALBEDO = Object.freeze({
   understory: [0.060, 0.066, 0.034],   // and the shrubs on it (greenleaf manzanita, huckleberry oak: the open stands' ground cover)
 });
 const FLOOR_OPEN = 0.85;   // the share of the understory on the open ground between the stands
+const GLADE_FAR_KEEP = 0.55;   // the far canopy's share kept over a start's clearings and outcrops
 // the water's optics: diffuse attenuation K and backscatter b per channel (1/m), so the deep colour is b / 2K; the
 // radiance crossing the surface up into the air keeps t / n² ≈ 0.54 of itself
 export const WATER = Object.freeze({ K: WATER_K, Rinf: WATER_K.map((k, c) => WATER_B[c] / (2 * k)), up: 0.54 });
@@ -684,6 +685,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
 ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): the clearings' cores dry meadow and manzanita, the outcrops granite,
     // the same patches the scatter leaves without trees; off the runs, the snow and the low shore; gCut takes the far canopy off them
     var gCut = 1.0;
+    var fPreG = fshare;   // the share before the clearings' and the outcrops' cuts (the far canopy keeps some of it over them)
     {
       let gOff = (1.0 - twRun) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       if (gOff > 0.0) {
@@ -691,15 +693,17 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
         // ground, so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
         let fC = max(fshare, m.a.a * gOff);
         if (fC > fshare) { A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), fC - fshare); fshare = fC; }
+        fPreG = fshare;
         let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5);
         let gO = vOutcrop(p.x, p.z, h, steep) * gOff;
         if (gG + gO > 0.0) {
-          let mead = mix(vec3f(0.15, 0.13, 0.08), vec3f(0.07, 0.083, 0.04), smoothstep(0.3, 0.7, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita
+          let mead = mix(vec3f(0.12, 0.108, 0.068), vec3f(0.062, 0.076, 0.036), smoothstep(0.25, 0.6, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita (the shrub the more)
           A = mix(A, mead, gG); fshare *= 1.0 - gG;
           // the granite in slabs and boulders, weathered buff-grey, with brush in its cracks (a finer noise breaks the patch)
           if (gO > 0.0) {
             let gR = 0.3 + 0.7 * smoothstep(0.35, 0.65, vnoise(p.xz / 13.0 + vec2f(8.1, 2.7)) * 0.7 + vnoise(p.xz / 4.0) * 0.3);
-            A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.8, 0.76, 0.69) * (0.6 + 0.5 * vnoise(p.xz / 23.0)), gR), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
+            // (lichen and desert varnish grey it, the boulders' own shade darkens its mean once a pixel spans them)
+            A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.66, 0.65, 0.62) * (0.6 + 0.5 * vnoise(p.xz / 23.0)) * mix(1.0, 0.8, smoothstep(1.0, 4.0, fp)), gR), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
           }
           gCut = (1.0 - gG) * (1.0 - gO);
         }
@@ -721,8 +725,9 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     // sand under manzanita and huckleberry oak) takes the same understory, a share of the photo's own light and dark kept: de-lit from
     // above at noon it read as pale blotches tens of metres across seen from a wing, a camouflage like old snow, not a hillside. The
     // cliffs and the granite the cover calls rock keep the photo
+    var openW = 0.0;
     {
-      let openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       A = mix(A, fl * mix(vec3f(1.0), clamp(A / max(fl, vec3f(1e-4)), vec3f(0.7), vec3f(1.6)), 0.35), openW);
     }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
@@ -833,8 +838,10 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     }
     // M5d: the rock's look under v2's light (a local material match, as the sail cloth's CLOTH_AMB): v1's AgX tone map
     // shows the island's granite as a pale, cool lichen grey where v2's ACES fit left the same photo texels darker,
-    // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else
-    A *= mix(vec3f(1.0), ROCK_LOOK, rockW * top);
+    // redder and more saturated; the photo's bare rock is lifted toward v1's samples (ROCK_LOOK), nothing else: not the open ground
+    // the understory took (openW), nor a start's clearings and outcrops (gCut: their own granite and meadow), where the cool lift read
+    // from a wing as patches of old snow on every hillside
+    A *= mix(vec3f(1.0), ROCK_LOOK, rockW * top * (1.0 - openW)${ground ? ' * gCut' : ''});
     // Sand Harbor's ground (its level's box only): decomposed granite between the Jeffrey pines, a warm tan-grey under the photo's
     // light and dark, never the cool lichen lift above (on its open slopes, read 200 m to 2 km off, that lift read as snow)
     let shBox = step(${SH_BOX.x0.toFixed(1)}, p.x) * step(p.x, ${SH_BOX.x1.toFixed(1)}) * step(${SH_BOX.z0.toFixed(1)}, p.z) * step(p.z, ${SH_BOX.z1.toFixed(1)});
@@ -912,7 +919,11 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
         let slant = min(${CANOPY.look.view.k.toFixed(3)} * (1.0 + ${CANOPY.look.view.side.toFixed(3)} * sqrt(max(1.0 - sinA * sinA, 0.0)) / sinA), ${CANOPY.look.view.max.toFixed(3)});
         let nG = normalize(m.n.xyz); let steepG = length(nG.xz) / max(nG.y, 0.05);
         let rockG = 1.0 - canopyRock(p.xz, steepG);
-        var cov = 1.0 - pow(max(1.0 - mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
+        // (the start's clearings and outcrops: the far canopy over them keeps a share of the stand they cut, GLADE_FAR_KEEP: a stand thins
+        // into an outcrop through scattered trees; cut whole, they read from a wing as pale patches with hard edges, a camouflage like old
+        // snow on the far slopes)
+        let fC = ${ground ? `mix(fshare, fPreG, ${GLADE_FAR_KEEP.toFixed(2)} * (1.0 - fN))` : 'fshare'};
+        var cov = 1.0 - pow(max(1.0 - mix(fC * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
         // the ski areas' stand fades in by its tone weight on the cover itself, not on the share (a slant view saturates the cover
         // from a modest share, so a share blend would leave the box's dark shape at any weight)
         if (skiF.y > 0.0 && skiF.y < 0.999) {
@@ -942,7 +953,7 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
         let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
-        let wc = (cov * (1.0 - fN) + covTop * above) * skiCov * (1.0 - snow)${ground ? ' * gCut' : ''};
+        let wc = (cov * (1.0 - fN)${ground ? ` * mix(gCut, 1.0, ${GLADE_FAR_KEEP.toFixed(2)})` : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow);   // (gCut, the same share kept far)
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)

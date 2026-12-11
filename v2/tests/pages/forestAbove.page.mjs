@@ -1,6 +1,6 @@
 // The wooded hills seen from a wing: 400 m over the slope above Zephyr Cove at 15:00, looking east and down at the forest. The ground
-// between the trees is the understory (duff and decomposed granite under manzanita), not the photo's pale open ground in blotches:
-// few pale, grey pixels in the lower half, and the hillside reads green-brown, not grey.
+// between the trees is the understory (duff and decomposed granite under manzanita), not the photo's pale open ground in blotches,
+// and the open ground and the start's outcrops take no cool granite lift (it read as old snow): few pale, grey pixels in the lower half, and the hillside reads green-brown, not grey.
 // Run by `npm run test:pages:v2 -- forestAbove` (LAKESHORE_BASE set), or node v2/tests/pages/forestAbove.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -11,7 +11,7 @@ const SHOT = argv.includes('--shot') ? argv[argv.indexOf('--shot') + 1] : null;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, PALE_MAX = 0.08;
+const W = 1280, H = 720, PALE_MAX = 0.045;
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
