@@ -730,10 +730,8 @@ fn washNoise(p: vec2f) -> f32 {
   let edge = smoothstep(0.25, 0.75, washNoise(w * 0.5 + vec2f(t * 0.3, 0.0)));
   let rip = (0.15 + 0.85 * smoothstep(0.5, 0.85, n)) * (0.35 + 0.65 * edge);
   let k = b.x * across * along * rip;
-  var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
-  let sky = ambientAt(normalize(vec3f(0.0, 1.0, 0.0)));
-  let cover = k * ${f(WASH.cover)};
-  return vec4f(sky * ${f(WASH.glint)} * Tair * k + inS * cover, cover);
+  let sky = ambientAt(vec3f(0.0, 1.0, 0.0));   // within a wing's length of the eye: no air between (no aerial perspective)
+  return vec4f(sky * ${f(WASH.glint)} * k, k * ${f(WASH.cover)});
 }`;
 
 // the level for a span of px on the screen, with hysteresis about the last level
