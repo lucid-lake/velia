@@ -95,7 +95,9 @@ export const V2_ROWS = Object.freeze([
   str('wlook', 'the weather\'s look (v2/sim/weatherLook.js): ?wlook=clear|fair|overcast|storm|rain|clearing pins that row whatever the weather (the review A/B), ?wlook=off the identity; unset: the look follows the weather'),
   str('spraymist', 'the spray mist off the crests in a strong wind (from 11 m/s) and the storm (v2/sim/mist.js, render/mist.js): ?spraymist=0 none (the A/B), =1 on at any quality level and under Reduced Motion; unset: the quality level\'s (engine/quality.js LEVELS mist: full on L0 and L1, half on L2, none on L3), none under Reduced Motion'),
   str('spray', 'the spray mist off the crests (render/mist.js; ?mist= is v1\'s valley mist): OFF by default (2026-11-26: in a storm it read as wind lines detached from the waves); ?spray=1 restores it at any quality level (the level\'s own amount is not used), ?spray=0 off; overrides ?spraymist='),
-  str('crestspray', 'the spray blown off a storm\'s breaking crests (v2/sim/crestSpray.js, render/crestSpray.js; a desktop or a tablet with the foam map): ?crestspray=0 none (the A/B), =1 on under Reduced Motion too; unset: on, none under Reduced Motion; none while the water draws its lite path'),
+  str('crestspray', 'the spray blown off a storm\'s breaking crests (v2/sim/crestSpray.js, render/crestSpray.js; a desktop or a tablet '
+    + 'with the foam map): ?crestspray=0 none (the A/B), =1 on under Reduced Motion too; unset: on, none under Reduced Motion; none '
+    + 'while the water draws its lite path'),
   str('moon', 'the night\'s moon (v2/sim/moon.js setMode; the Time of day sheet\'s Moon pick): ?moon=full the full moon nearest the map\'s day at the same clock hour, =tonight (unset) the real phase and place'),
   num('bloomk', 1, 'the bloom\'s strength, a multiple of the calm default (render/bloom.js BLOOM.strength): ?bloomk=0.5 half, 2 double; 1 by default'),   // owner, 2026-11-18
   num('rays', 1, 'the sun\'s rays through the cloud deck (render/sunRays.js; src/core/features.js sunRays, desktop and tablet only): '

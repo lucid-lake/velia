@@ -31,11 +31,17 @@ function masks(a, b) {
   }
   return { spray, cap };
 }
-// m grown by r px (a square: one pass along each axis)
+// m grown by r px (a square: one pass along each axis); a line of n cells, its k-th at idx(k)
+function growLine(src, dst, n, idx, r) {
+  let last = -1e9;
+  for (let k = 0; k < n; k++) { if (src[idx(k)]) last = k; if (k - last <= r) dst[idx(k)] = 1; }
+  last = 1e9;
+  for (let k = n - 1; k >= 0; k--) { if (src[idx(k)]) last = k; if (last - k <= r) dst[idx(k)] = 1; }
+}
 function grow(m, r) {
   const h = new Uint8Array(W * H), v = new Uint8Array(W * H);
-  for (let y = Y0; y < H; y++) { let last = -1e9; for (let x = 0; x < W; x++) { if (m[y * W + x]) last = x; if (x - last <= r) h[y * W + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x--) { if (m[y * W + x]) last = x; if (last - x <= r) h[y * W + x] = 1; } }
-  for (let x = 0; x < W; x++) { let last = -1e9; for (let y = Y0; y < H; y++) { if (h[y * W + x]) last = y; if (y - last <= r) v[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= Y0; y--) { if (h[y * W + x]) last = y; if (last - y <= r) v[y * W + x] = 1; } }
+  for (let y = Y0; y < H; y++) growLine(m, h, W, (x) => y * W + x, r);
+  for (let x = 0; x < W; x++) growLine(h, v, H - Y0, (k) => (Y0 + k) * W + x, r);
   return v;
 }
 const count = (m) => { let n = 0; for (let k = Y0 * W; k < W * H; k++) n += m[k]; return n; };
@@ -67,7 +73,13 @@ try {
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${BASE}/?${q}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.renderOnce && window.__velia?.drawOnce, null, { timeout: 240000 });
-    return { page, errors, run: (n) => page.evaluate(async (k) => { const S = window.__velia.crestSpray; const t0 = S?.stats.tosses ?? 0, d0 = S?.stats.draws ?? 0; for (let i = 0; i < k; i++) await window.__velia.renderOnce(); return { tosses: (S?.stats.tosses ?? 0) - t0, draws: (S?.stats.draws ?? 0) - d0, instances: S?.stats.instances ?? 0 }; }, n) };
+    // n frames: the spray's tosses and draws over them, its slots drawn after
+    const run = (n) => page.evaluate(async (k) => {
+      const S = window.__velia.crestSpray; const t0 = S?.stats.tosses ?? 0, d0 = S?.stats.draws ?? 0;
+      for (let i = 0; i < k; i++) await window.__velia.renderOnce();
+      return { tosses: (S?.stats.tosses ?? 0) - t0, draws: (S?.stats.draws ?? 0) - d0, instances: S?.stats.instances ?? 0 };
+    }, n);
+    return { page, errors, run };
   };
   {
     const { page, errors, run } = await open(`${Q}&weather=storm`);
@@ -92,7 +104,11 @@ try {
       let s = 0, sn = 0; for (let q = Y0 * W; q < W * H; q++) if (m0.spray[q]) { s++; sn += capN[q]; }
       share += s / band / SHOTS; near += sn; n += s; keep += kept(m0.spray, m1.spray) / SHOTS;
     }
-    const off = await page.evaluate(async () => { const S = window.__velia.crestSpray; S.on = false; const d0 = S.stats.draws, t0 = S.stats.tosses; for (let i = 0; i < 5; i++) await window.__velia.renderOnce(); const o = { draws: S.stats.draws - d0, tosses: S.stats.tosses - t0 }; S.on = true; return o; });
+    const off = await page.evaluate(async () => {
+      const S = window.__velia.crestSpray; S.on = false; const d0 = S.stats.draws, t0 = S.stats.tosses;
+      for (let i = 0; i < 5; i++) await window.__velia.renderOnce();
+      const o = { draws: S.stats.draws - d0, tosses: S.stats.tosses - t0 }; S.on = true; return o;
+    });
     check(off.draws === 0 && off.tosses === 0, `off (the A/B): nothing run or drawn (${JSON.stringify(off)})`);
     check(share >= 0.0005, `the spray covers ${(100 * share).toFixed(2)} % of the water (at least 0.05 %)`);
     check(n && near / n >= 0.75, `${(near / Math.max(n, 1)).toFixed(3)} of the spray within ${NEAR} px of a drawn cap (at least 0.75)`);

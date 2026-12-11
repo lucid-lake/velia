@@ -178,9 +178,11 @@ export function createCrestSpray({ device, reg, frameBGL, frameStruct, sky, terr
   const bgD = device.createBindGroup({ layout: bglD, entries: [{ binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: { buffer: dbuf } },
     { binding: 2, resource: dispView }, { binding: 3, resource: sampler }] });
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
-  reg.add('crest-toss', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, terrainBGL, bglT] }), compute: { module: reg.shader('crest-toss', CREST_TOSS_WGSL(frameStruct)), entryPoint: 'toss' } });
+  reg.add('crest-toss', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, terrainBGL, bglT] }),
+    compute: { module: reg.shader('crest-toss', CREST_TOSS_WGSL(frameStruct)), entryPoint: 'toss' } });
   const m = reg.shader('crest-spray', CREST_SPRAY_WGSL(frameStruct));
-  reg.add('crest-spray', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bglD] }), vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
+  reg.add('crest-spray', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bglD] }), vertex: { module: m, entryPoint: 'vs' },
+    fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-strip', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const stats = { instances: 0, draws: 0, tosses: 0 };   // draws, tosses: the draw calls and dispatches made so far
   let enabled = true;
