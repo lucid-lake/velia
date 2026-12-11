@@ -125,6 +125,11 @@ export const POLICIES = Object.freeze({
   teaHouse: { fixed: true, axes: 'form', aliases: '?teahouse=0 (off), ?profile=form:phone',
     why: 'the tea house on Fannette Island\'s summit (its chunk, about 13,600 triangles in the landmarks\' own draw, no new pipeline) on a desktop or a tablet; a phone never fetches it',
     tier: (p, c) => (c.flags.teahouse === '0' || c.flags.teahouse === false || !desktopLike(p) ? 'off' : 'on') },
+  // Vikingsholm's fine detail (tools/vikingsholm.mjs `fine` parts: the window frames, the carvings, the turf's fringe, the fence):
+  // a desktop and a tablet draw it; a phone draws the house's walls, roofs, glass and path alone (about half its triangles)
+  landmarkDetail: { fixed: true, axes: 'form', aliases: '?profile=form:phone',
+    why: 'Vikingsholm\'s fine detail (window frames, carvings, the sod\'s fringe, the fence) on a desktop or a tablet; a phone draws the house without it',
+    tier: (p) => (desktopLike(p) ? 'full' : 'lite') },
   //): the live chart's ground: a desktop or a tablet bakes it from the terrain in 4 ms slices (crisp at a cove's zoom, its
   // night palette); a phone draws the shipped WebP (no bake); a capture draws the WebP (the same pixels on every machine)
   chartGround: { fixed: true, axes: 'form', aliases: '?chartground=webp|live',

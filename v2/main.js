@@ -518,8 +518,8 @@ async function boot() {
   // Lakeside Marina (src/core/features.js harbourDetail: full or lite; every device): each level built once the eye comes within its
   // range (the tier's near, the lite one out to the far range: render/harbour.js). The neighbours' lines only where their
   // boats are drawn (the boats at anchor's slip rows: a desktop and a tablet)
-  // the forest's yard trees: the buildings' (their yards) and the harbour's (its shore's pines), one list (render/forest.js setYard)
-  const yards = { b: [], h: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h]);
+  // the forest's yard trees: the buildings', the harbour's (its shore's pines), Vikingsholm's (render/forest.js setYard)
+  const yards = { b: [], h: [], l: [] }, pushYard = () => forest?.setYard?.([...yards.b, ...yards.h, ...yards.l]);
   const harbourR = inGroup('towns', () => createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, tier: feature('harbourDetail').tier, phone: !feature('farTowns').on,
     neighbours: feature('anchoredBoats').on ? ANCHORED_BOATS.filter((r) => r.slip).map((r) => r.slip) : [], ready: () => reg.ready('towns'), onYard: (cell) => { yards.h = [cell]; pushYard(); } }));
   tshadow.addCaster(harbourR.shadowCaster);
@@ -532,8 +532,10 @@ async function boot() {
   let mooredT = null, mooredOn = flags.moored;   // mooredOn: the in-page A/B (hook.setMooredDraw)
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
-  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay)
-  const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed }));
+  // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay). A phone
+  // draws Vikingsholm without its fine detail (src/core/features.js landmarkDetail); the trees round it join the forest's yard
+  const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed,
+    lite: feature('landmarkDetail').tier === 'lite', onTrees: (cell) => { yards.l = [cell]; pushYard(); } }));
   let landmarksLoad = null;
   // the buildings (desktop and tablet: src/core/features.js buildings): OSM's footprints, the Stateline towers, the gondola and the
   // marina's boats, one instanced draw grounded on the drawn terrain by a compute pass; their sets load after the first frame (a
@@ -1616,7 +1618,7 @@ async function boot() {
     if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
-    forest?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));   // M5b: the tiles in range and view, the cull's uniform
+    forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless });   // M5b: the tiles in range and view, the cull's uniform (a capture snaps)
     // M5c: the light box and its patches (empty with the sun down or ?tshadow=0), the boulders' cull uniform
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
