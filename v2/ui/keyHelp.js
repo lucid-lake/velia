@@ -6,8 +6,9 @@
 // icons. Opening one closes the other. It is independent of the cockpit: the fold, the Calm fade and the helm view never open, close
 // or move it. Where a keyboard is the hand only (src/core/features.js keyHelp: never finger-only). The keys panel is open on the first
 // visit, then the area is as the player left it (per browser: keys, stats or neither).
-//   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse }] }; the
-//                             PRO rows only while facts.pro (the keys work either way); more than HELP.maxRows throws
+//   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse, tip }] }; the
+//                             PRO rows only while facts.pro (the keys work either way); a tip row (tip: its line) has no caps; more than HELP.maxRows throws.
+//                             A context with no rows (a card: Esc closes every card) hides the plate and its button
 //                             facts: { played (the played thing's id, 'tessie' or 'glider'; else none: the boat), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
 //   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc });   ui/sail.js. It runs on events, never a loop of
@@ -61,9 +62,10 @@ export function helpModel(stack = [], facts = {}, panel = KEY_PANEL) {   // pane
   const ctx = contextOf(stack, facts), on = facts.on ?? {}, has = facts.feature ?? (() => true);
   const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (!p.pro || !!facts.pro));
   if (shown.length > HELP.maxRows) throw new Error(`keyHelp: ${shown.length} rows for '${ctx}', over HELP.maxRows (${HELP.maxRows})`);
-  const rows = shown.map((p) => {
+  const rows = shown.map((p, i) => {
+    if (p.tip) return { id: `tip${i}`, word: p.tip, caps: [], codes: [], lit: false, gap: !!p.gap, mouse: false, tip: true };
     const r = rowById(p.ref);
-    return { id: p.ref, word: p.word, caps: r.k.map((k) => capLabel(capFace(k))), codes: r.codes, lit: !!(p.lit && on[p.lit]), gap: !!p.gap, mouse: !!r.gesture };
+    return { id: p.ref, word: p.word, caps: r.k.map((k) => capLabel(capFace(k))), codes: r.codes, lit: !!(p.lit && on[p.lit]), gap: !!p.gap, mouse: !!r.gesture, tip: false };
   });
   return { ctx, rows };
 }
@@ -107,6 +109,7 @@ const CSS = `
 .lk-help dt{color:var(--lk-ink-soft)}
 .lk-help dd{justify-content:flex-end;gap:.2em;color:var(--lk-ink)}
 .lk-help .gap{margin-top:${HELP.groupGap}px}
+.lk-help dt.tip{grid-column:1/-1;width:0;min-width:100%;height:auto;min-height:calc(var(--lk-help-row,${HELP.row}px) - 8px);padding:2px 0;text-transform:none;letter-spacing:normal;line-height:1.25;color:var(--lk-ink-soft)}   /* a line of help: the plate's width, wrapped, never widening it */
 .lk-help kbd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.5em;height:min(1.9em,calc(var(--lk-help-row,${HELP.row}px) - 4px));padding:0 .3em;font:inherit;font-size:15px;
   border:var(--lk-line) solid rgb(var(--lk-cream) / .7);border-radius:var(--lk-radius)}
 .lk-help kbd.lit{border-color:var(--lk-lit);box-shadow:inset 0 0 0 1px var(--lk-lit)}
@@ -149,7 +152,7 @@ button.lk-help-tab.st{top:calc(var(--lk-help-top) - ${2 * (HELP.tab.gap + HELP.t
 .lk-help.stats .v.amber{color:rgb(var(--lk-amber))}
 .lk-help.stats .v.coral{color:rgb(240 140 120)}
 @media (prefers-reduced-motion:reduce){.lk-help.stats .rb{transition:none}}
-:is(.lk-help,button.lk-help-tab).gone{display:none!important}
+:is(.lk-help,button.lk-help-tab):is(.gone,.none){display:none!important}
 @media (prefers-reduced-motion:reduce){.lk-help,.lk-help[hidden]{transform:none;transition:opacity ${HELP.fadeMs / 2}ms linear,visibility 0s linear ${HELP.fadeMs / 2}ms}.lk-help dl{transition:none}}`;
 
 // facts(): { played, cruise, pro, wheel, sailing (the boat's moments are read), stack } (the page's live facts); hidden(): nothing
@@ -220,6 +223,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
   function rowsHtml(rows) {
     return rows.map((r) => {
       const g = r.gap ? ' class="gap"' : '';
+      if (r.tip) return `<dt class="tip${r.gap ? ' gap' : ''}" data-row="${r.id}">${esc(r.word)}</dt>`;
       const cap = (k) => { const ch = k.startsWith('⇧'), cls = [r.lit ? 'lit' : '', ch ? 'ch' : ''].filter(Boolean).join(' ');   // a chord cap: a small ⇧ before its letter
         return `<kbd${cls ? ` class="${cls}"` : ''}>${r.mouse ? MOUSE : ''}${ch ? `<i>⇧</i>${esc(k.slice(1))}` : esc(k)}</kbd>`; };
       return `<dt${g} data-row="${r.id}">${esc(r.word)}</dt><dd${g}>${r.caps.map(cap).join('')}</dd>`;
@@ -269,6 +273,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       const size = `${win.innerWidth ?? 0}x${win.innerHeight ?? 0}`;   // a resize places it again (the row pitch is px)
       const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${size}|${fleetFoot()}`;
       if (key === last) return;
+      for (const e of [el, tab]) e.classList.toggle('none', !m.rows.length);   // a card with no keys of its own: nothing to show
       const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
       last = key; ctx = m.ctx;
       place();

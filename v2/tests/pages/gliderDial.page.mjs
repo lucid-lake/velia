@@ -1,0 +1,84 @@
+// The glider's flight dials on the real page (live, not a capture), v2/ui/aircraftDial.js:
+//   desktop   Launch: the moving map in the top-left spot and the flight instrument in the top-right (ui/activityDials.js); the
+//             instrument reads the flight: the indicated airspeed in knots, the height above the lake and over the ground, the climb
+//             (amber in the launch thermal's lift); the H panel shows the glider's keys and its dial's tips, no Esc row; T back to the boat
+//             hides both dials
+//   iPad      the instrument stacks under the map (a tablet's spots)
+// Run by `npm run test:pages:v2 -- gliderDial` (LAKESHORE_BASE set), or node v2/tests/pages/gliderDial.page.mjs --base http://127.0.0.1:<port>
+import { chromium } from 'playwright-core';
+import { rho } from '../../sim/glider/flight.js';
+import { RHO0, POLARS } from '../../sim/glider/polars.js';
+import { dialSpotsPx } from '../../ui/activityDials.js';
+
+const argv = process.argv.slice(2);
+const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
+if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
+const SEEN = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch {} };
+const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=zephyr-cove';
+const KN = 1.852 / 3.6;
+const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+async function open(ipad = false) {
+  const ctx = await browser.newContext({ viewport: ipad ? { width: 1180, height: 820 } : { width: 1280, height: 720 }, ...(ipad ? { isMobile: true, hasTouch: true, userAgent: IPAD } : {}) });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => { errors.push(String(e)); console.log(`pageerror ${e}`); });
+  await page.addInitScript(PERSON); await page.addInitScript(SEEN);
+  await page.goto(`${BASE}/?${Q}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 });
+  await page.waitForFunction(() => document.getElementById('lk-load')?.dataset.state === 'home', null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  await page.click('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
+  await page.click('#lk-load .lk-links .lk-go');
+  await page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 45000, polling: 16 });
+  await page.waitForTimeout(1500);
+  return { ctx, page, errors };
+}
+const box = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) } : null; }, sel);
+// the dial's reading and the flight's, in one frame
+const read = (page) => page.evaluate(() => { const d = document.querySelector('#lk-fly .fd-air'), g = window.__velia.played.get('glider').stats().craft;
+  return { speed: +d.dataset.speed, height: +d.dataset.height, agl: d.dataset.agl === '' ? null : +d.dataset.agl, climb: d.dataset.climb, lift: d.hasAttribute('data-lift'), band: d.dataset.band, g }; });
+try {
+  {
+    const { ctx, page, errors } = await open();
+    const S = dialSpotsPx({ w: 1280, h: 720 }), map = await box(page, '#lk-fly .fd-map'), air = await box(page, '#lk-fly .fd-air');
+    check(map && Math.abs(map.x - S.left.x) <= 2 && Math.abs(map.w - S.size) <= 2, `the moving map in the left spot (${JSON.stringify(map)} vs ${JSON.stringify(S.left)}, ${S.size} px)`);
+    check(air && Math.abs(air.x - S.right.x) <= 2 && Math.abs(air.y - map.y) <= 1 && Math.abs(air.w - S.size) <= 2, `the flight instrument in the right spot (${JSON.stringify(air)} vs ${JSON.stringify(S.right)})`);
+    const place = await page.evaluate(() => document.querySelector('#lk-fly .fd-map').dataset.place);
+    check(/Zephyr/.test(place ?? ''), `the map names the place under the wing (${place})`);
+    const r = await read(page), ias = r.g.airspeed * Math.sqrt(rho(r.g.y) / RHO0) / KN, h = r.g.y - POLARS.hang.footM;
+    check(Math.abs(r.speed - ias) <= 1.5, `airspeed: the dial ${r.speed} kn, the flight's indicated ${ias.toFixed(1)} kn`);
+    check(Math.abs(r.height - h) <= 3 && r.agl != null && r.agl < r.height, `height: ${r.height} m above the lake (the flight ${h.toFixed(0)} m), ${r.agl} m over the ground`);
+    // circling in the launch thermal: the climb reads up and lights amber
+    await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyD'])); await page.waitForTimeout(700);
+    await page.evaluate(() => window.__velia.played.get('glider').hold([]));
+    let lift = null;
+    for (let i = 0; i < 40 && !lift; i++) { await page.waitForTimeout(250); const q = await read(page); if (q.lift) lift = q; }
+    check(!!lift && /^\+\d/.test(lift.climb) && lift.g.climb > 0, `in the thermal the climb reads up, amber (${lift ? `${lift.climb} m/s, the flight ${lift.g.climb}` : 'never'})`);
+    // H: the glider's keys and the dial's tips, no Esc row
+    if (!(await page.evaluate(() => window.__velia.m4.ui.keyHelp.isOpen))) { await page.keyboard.press('KeyH'); await page.waitForTimeout(300); }
+    const help = await page.evaluate(() => ({ keys: [...document.querySelectorAll('#lk-help dt:not(.tip)')].map((d) => d.dataset.row), tips: [...document.querySelectorAll('#lk-help dt.tip')].map((d) => d.textContent), text: document.getElementById('lk-help').textContent }));
+    check(help.keys.join() === 'g-bank,g-speed,g-view,switch' && help.tips.length === 3 && !/esc/i.test(help.text), `the H panel: the flight keys and three tips, no Esc (${help.keys.join(', ')} | ${help.tips.join(' | ')})`);
+    await page.keyboard.press('KeyT');
+    await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    check(await page.evaluate(() => document.getElementById('lk-fly').hidden), 'T, back to the boat: the flight dials are gone');
+    check(errors.length === 0, `desktop: no page errors (${errors[0] ?? 'none'})`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors } = await open(true);
+    const map = await box(page, '#lk-fly .fd-map'), air = await box(page, '#lk-fly .fd-air');
+    check(map && air && Math.abs(air.x - map.x) <= 1 && air.y > map.y + map.w, `iPad: the instrument stacked under the map (${JSON.stringify(map)}, ${JSON.stringify(air)})`);
+    const r = await read(page);
+    check(r.speed > 10 && r.height > 50, `iPad: it reads the flight (${r.speed} kn, ${r.height} m)`);
+    check(errors.length === 0, `iPad: no page errors (${errors[0] ?? 'none'})`);
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

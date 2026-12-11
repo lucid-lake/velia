@@ -17,9 +17,10 @@
 // the right stick looks, Y the other view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
 // right half flies the bar (sideways banks, up is faster, down near the ground flares), a ring under it while it is down; the left half
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
-// off. No instrument is drawn: lift shows as the circling eagle and rising motes.
+// off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
+// airspeed, climb and height top-right), shown only while you fly.
 import { createCraft, stepFrame, poseOf, lerpPose, airspeed, rho } from '../sim/glider/flight.js';
-import { POLARS, steadyGlide, G as GRAV } from '../sim/glider/polars.js';
+import { POLARS, steadyGlide, G as GRAV, RHO0 } from '../sim/glider/polars.js';
 import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch } from '../sim/glider/launch.js';
@@ -31,6 +32,7 @@ import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '.
 import { bayPlaces } from '../sim/birds.js';
 import { gliderWind } from '../audio/gliderMix.js';
 import { endCardModel, createEndCard } from '../ui/endCard.js';
+import { mountFlightDials } from '../ui/aircraftDial.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
@@ -73,12 +75,13 @@ export function createGliderPlayer(ctx) {
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
-  const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, pending: null };
+  const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false };
   const motes = new Float32Array(160 * 4), cues = [];
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
-  let moteN = 0, endCard = null;
+  let moteN = 0, endCard = null, dials = null;
+  const VARIO_S = 1;   // the variometer's lag (s): a real vario's time constant, so a gust's jolt does not read as lift
   const doc = ctx.headless ? null : globalThis.document ?? null;
   const svc = () => ctx.services?.() ?? null;
 
@@ -153,7 +156,7 @@ export function createGliderPlayer(ctx) {
     air.at(p, airRec);
     S.craft = createCraft(polar, { p, heading: L.at.heading, speedMs: L.at.speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz } });
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur);
-    S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.climb = 0; S.viewEdge = false;
+    S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.climb = 0; S.vario = 0; S.viewEdge = false;
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
     land.reset(); ramp.reset(); held.clear(); cam.reset();
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
@@ -190,6 +193,8 @@ export function createGliderPlayer(ctx) {
   function apply(on) {
     S.active = on;
     doc?.documentElement?.toggleAttribute('data-glider-play', on);
+    if (on && doc && !dials) dials = mountFlightDials({ craft: polar.id, doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
+    dials?.show(on);
     svc()?.get?.('hint')?.away?.(on, (kind) => /(^|\.)glider(\.|$)/.test(kind ?? ''));
     svc()?.get?.('vesselPick')?.set?.(on ? 'glider' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');
@@ -340,6 +345,9 @@ export function createGliderPlayer(ctx) {
       const c = S.craft, V = airspeed(c);
       if (!S.flareTip && land.state === 'aloft' && sound.hAgl < TIPS.flare.belowM && !sound.overWater) { S.flareTip = true; tip(TIPS.flare); }
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
+      S.vario += (c.v.y + c.w.y - S.vario) * (1 - Math.exp(-dt / VARIO_S));
+      const hLake = c.p.y - polar.footM;
+      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: V * Math.sqrt(rho(c.p.y) / RHO0), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario }, dt);
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);

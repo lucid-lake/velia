@@ -58,8 +58,19 @@ test('every id the page registers, and every place in LAYER_ORDER, has a context
   assert.equal(contextOf(['base', 'binoculars']), 'bino');
 });
 
-test('a card with no keys of its own, a book or the menu card: Esc closes it', () => {
-  for (const ids of [['base', 'ask'], ['base', 'book'], ['base', 'menu']]) assert.deepEqual(helpModel(ids).rows.map((r) => `${r.word} ${r.caps.join(' ')}`), ['close Esc'], ids.join(' '));
+test('a card with no keys of its own, a book or the menu card: no rows (Esc closes every card; no row says so)', () => {
+  for (const ids of [['base', 'ask'], ['base', 'book'], ['base', 'menu']]) assert.deepEqual(helpModel(ids).rows, [], ids.join(' '));
+  for (const [ctx, list] of Object.entries(KEY_PANEL)) assert.ok(!list.some((p) => p.ref === 'menu' && p.word === 'close'), `${ctx}: no "close Esc" row`);
+});
+
+test('the glider\'s panel: its flight keys (bank, speed and flare, view, back to the boat), then how to read its flight dial', () => {
+  const m = helpModel(['base', 'glider'], { played: 'glider' });
+  assert.equal(m.ctx, 'glider');
+  const keys = m.rows.filter((r) => !r.tip), tips = m.rows.filter((r) => r.tip);
+  assert.deepEqual(keys.map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'speed, flare WS', 'view C', 'back to the boat T']);
+  assert.ok(tips.length >= 3 && tips.every((r) => r.caps.length === 0 && r.codes.length === 0), 'tips carry no key');
+  assert.ok(tips.some((r) => /lift/i.test(r.word)) && tips.some((r) => /speed/i.test(r.word)) && tips.some((r) => /into the wind/i.test(r.word)), tips.map((r) => r.word).join(' | '));
+  assert.ok(m.rows.indexOf(tips[0]) > m.rows.indexOf(keys.at(-1)) && tips[0].gap, 'the tips after the keys, a group gap between');
 });
 
 test('the T wheel: a quick T tap never shows the card rows; the drawn wheel does; the release gives the new activity\'s rows', () => {
@@ -72,14 +83,14 @@ test('every row is a Keys page row: its caps and codes are that row\'s; at most 
   const byId = { get: rowById };   // the Keys page's rows and its double-click row, by id
   for (const [ctx, list] of Object.entries(KEY_PANEL)) {
     assert.ok(list.length <= HELP.maxRows, `${ctx}: ${list.length} rows`);
-    for (const p of list) assert.ok(rowById(p.ref), `${ctx}: ${p.ref} is a Keys page row`);
+    for (const p of list) assert.ok(p.tip ? !p.ref && typeof p.tip === 'string' : rowById(p.ref), `${ctx}: ${p.ref ?? p.tip} is a Keys page row or a tip`);
   }
   for (const ctx of Object.keys(KEY_PANEL)) {
     const facts = { boat: {}, passenger: { cruise: true }, tessie: { played: 'tessie' }, glider: { played: 'glider' } }[ctx] ?? {};
     const ids = { map: ['base', 'menu', 'map'], bino: ['base', 'binoculars'], dialog: ['base', 'ask'] }[ctx] ?? ['base'];
     const m = helpModel(ids, facts);
     assert.equal(m.ctx, ctx);
-    for (const r of m.rows) {
+    for (const r of m.rows.filter((x) => !x.tip)) {
       const src = byId.get(r.id);
       assert.deepEqual(r.codes, src.codes, `${ctx} ${r.id}: codes`);
       assert.deepEqual(r.caps, src.k.map((k) => (k === 'Space' ? 'SPC' : k)), `${ctx} ${r.id}: caps (Space reads SPC)`);
@@ -375,4 +386,20 @@ test('KEY_PANEL.lit names only moments of the one flag set (momentFlags), and th
   for (const k of lit) assert.ok(flags.has(k), `${k} is a moment flag`);
   const m = helpModel(['base'], { on: { shore: true } });
   assert.deepEqual(m.rows.filter((r) => r.lit).map((r) => r.id), ['anchor', 'moor']);
+});
+
+test('the DOM: the glider\'s tips are full-width lines with no caps; a card with no rows hides the plate and its button, back on the lake they return', () => {
+  const doc = fakeDoc(), F = createFocusStack({ win: null }), mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  let facts = { stack: ['base', 'glider'], played: 'glider' };
+  const help = createKeyHelp({ focus: F, doc, storage, feature: () => ({ on: true }), facts: () => facts });
+  help.update();
+  const html = help.el.firstChild.innerHTML;
+  assert.match(html, /data-row="g-bank"/); assert.match(html, /<dt class="tip gap" data-row="tip\d+">[^<]*lift/);
+  assert.doesNotMatch(html, /Esc/, 'no Esc row');
+  assert.ok(!help.el.classList.contains('none') && !help.tab.classList.contains('none'));
+  facts = { stack: ['base', 'glider', 'menu'], played: 'glider' }; help.update();
+  assert.equal(help.context, 'dialog'); assert.ok(help.el.classList.contains('none') && help.tab.classList.contains('none'), 'the menu card: nothing to show');
+  facts = { stack: ['base', 'glider'], played: 'glider' }; help.update();
+  assert.ok(!help.el.classList.contains('none') && !help.tab.classList.contains('none'), 'back in flight');
 });
