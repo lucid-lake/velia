@@ -1,21 +1,23 @@
 // The glider as the played thing (v2/living/gliderPlayer.js), headless on flat ground: every cut of the view under the veil (the
 // camera holds until the screen is dark, at the entry and at the exit), a relaunch dropped when you leave under its veil, the veil
-// lifted again when you leave before it is dark, and a landing that runs out on the pilot's feet to a stand and ends.
+// lifted again when you leave before it is dark, a landing that runs out on the pilot's feet to a stand and ends, and the variometer
+// on total energy (a pull-up's zoom is not lift; a thermal is).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { POLARS } from '../sim/glider/polars.js';
+import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang' } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
-    birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
+    craft: () => craft, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
 // one page frame: the camera (placeCamera runs before the step), then the step
@@ -278,4 +280,43 @@ test('a crash on the first tick after a cut shows the craft where it is now, not
   const s = G.stats();
   assert.equal(s.state, 'crash', JSON.stringify(s.end));
   assert.ok(Math.hypot(s.crash.rest.x - 800, s.crash.rest.z - 300) < 10 && Math.abs(s.crash.rest.y - GROUND) < 3, `the rest at ${JSON.stringify(s.crash.rest)}`);
+});
+
+test('the variometer reads total energy: a pull-up from a dive in still air never reads as lift, for every craft', () => {
+  for (const craft of ['hang', 'para', 'sailplane']) {
+    const { G } = make({ craft, veil: false });
+    G.swap();
+    G.place({ x: 40000, y: 2500, z: 40000, heading: 0 });   // far from every thermal and high over the meadow: still air
+    for (let i = 0; i < 240; i++) G.step(DT);   // settled at trim
+    let raw = -Infinity, read = -Infinity, lit = false;
+    const watch = () => {
+      G.step(DT);
+      const s = G.stats(), v = G.chart().varioMs;
+      assert.equal(s.air.terms.thermal, 0, `${craft}: still air`);
+      raw = Math.max(raw, s.craft.climb); read = Math.max(read, v); lit ||= airReading(AIRCRAFT[craft], { climbMs: v }).lift;
+    };
+    G.hold(['KeyW']); for (let i = 0; i < 300; i++) watch();   // a dive to speed
+    G.hold(['KeyS']); for (let i = 0; i < 180; i++) watch();   // the pull: the speed traded for height
+    G.hold([]); for (let i = 0; i < 120; i++) watch();
+    assert.ok(raw > 5, `${craft}: the zoom climbs ${raw.toFixed(2)} m/s`);
+    assert.ok(read <= DIAL.liftMs, `${craft}: the vario's highest ${read.toFixed(2)} m/s, no false lift`);
+    assert.equal(lit, false, `${craft}: the dial never lights for lift`);
+  }
+});
+
+test('the variometer in a thermal reads the lift: the climb the circle makes, without the speed\'s swing a raw climb lagged as long shows', () => {
+  const { G } = make({ veil: false });
+  G.swap();
+  const y = G.craft.p.y + 60, col = G.column(y), V = Math.hypot(G.craft.v.x, G.craft.v.y, G.craft.v.z), bank = 25 * Math.PI / 180;
+  G.place({ x: col.x - (V * V) / (9.81 * Math.tan(bank)), y, z: col.z, heading: 0, bank });   // a right-hand circle round the launch column
+  let lag = 0;   // the raw climb through the vario's own 1 s lag
+  const step = () => { G.step(DT); lag += (G.stats().craft.climb - lag) * (1 - Math.exp(-DT)); };
+  for (let i = 0; i < 240; i++) step();
+  const raw = [], lagged = [], read = [];
+  for (let i = 0; i < 600; i++) { step(); raw.push(G.stats().craft.climb); lagged.push(lag); read.push(G.chart().varioMs); }
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length, spread = (a) => Math.max(...a) - Math.min(...a);
+  assert.ok(G.stats().air.terms.thermal > 2, 'in the core');
+  assert.ok(Math.min(...read) > 1.5, `the vario reads lift throughout (lowest ${Math.min(...read).toFixed(2)} m/s)`);
+  assert.ok(Math.abs(mean(read) - mean(raw)) <= 0.3, `the vario's mean ${mean(read).toFixed(2)} vs the climb's ${mean(raw).toFixed(2)} m/s`);
+  assert.ok(spread(read) < 0.7 * spread(lagged), `the vario swings ${spread(read).toFixed(2)} m/s, the raw climb lagged 1 s ${spread(lagged).toFixed(2)}`);
 });
