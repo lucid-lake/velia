@@ -5,7 +5,7 @@
 //   goals.begin()                                    a new flight: its own list of what it did
 //   goals.step(dt, w) → [events]   w { x, z, feetM (the feet m above the lake), overM (the feet over the crowns or the ground) }; an
 //     event { id: 'island' | 'ridge', name } the frame a goal is met: the island (a pass within GOALS.island.overM over its top and
-//     GOALS.island.nearM of its centre; once a flight), a ridge's run (GOALS.ridge.runM flown along its wall within overM of the crowns
+//     GOALS.island.nearM of its centre; once a flight), a ridge's run (GOALS.ridge.runM of its wall covered within overM of the crowns
 //     and nearM of its line, the run broken after breakS out of that band; once a flight); and the day's best height kept
 //   goals.land(field)   a clean or run-out landing on an authored field: a place reached (the card already names the beach)
 //   goals.line() → the end card's line: the island and the ridge this flight, in one sentence each (null: neither)
@@ -31,13 +31,13 @@ function onPath(path, x, z) {
 
 export function createGoals({ island, ridges = [], G = GOALS }) {
   let did = [], best = null;
-  const reached = [], runs = ridges.map((r) => ({ r, s: null, run: 0, out: 0, done: false }));
+  const reached = [], runs = ridges.map((r) => ({ r, lo: null, hi: null, out: 0, done: false }));
   const say = (e) => { did.push(e); return e; };
   const mark = (id, x, z) => { if (!reached.some((p) => p.id === id)) reached.push({ id, x, z }); };
   return {
     get best() { return best; },
     get reached() { return reached; },
-    begin() { did = []; for (const q of runs) { q.s = null; q.run = 0; q.out = 0; q.done = false; } },
+    begin() { did = []; for (const q of runs) { q.lo = null; q.hi = null; q.out = 0; q.done = false; } },
     step(dt, w) {
       const out = [];
       if (island && !did.some((e) => e.id === 'island')) {
@@ -47,9 +47,11 @@ export function createGoals({ island, ridges = [], G = GOALS }) {
       for (const q of runs) {
         if (q.done) continue;
         const p = onPath(q.r.path, w.x, w.z), inBand = p.d <= G.ridge.nearM && w.overM <= G.ridge.overM;
-        if (inBand) { if (q.s != null) q.run += Math.abs(p.s - q.s); q.s = p.s; q.out = 0; }
-        else if ((q.out += dt) > G.ridge.breakS) { q.run = 0; q.s = null; }
-        if (q.run >= G.ridge.runM) { q.done = true; const [x, z] = q.r.path[Math.floor(q.r.path.length / 2)]; out.push(say({ id: 'ridge', ridge: q.r.id, name: q.r.name })); mark(q.r.id, x, z); }
+        // the run: the stretch of the wall covered (from its least to its furthest point along the line), so circling in one place,
+        // or back and forth over the same stretch, covers no more than that stretch
+        if (inBand) { q.lo = Math.min(q.lo ?? p.s, p.s); q.hi = Math.max(q.hi ?? p.s, p.s); q.out = 0; }
+        else if ((q.out += dt) > G.ridge.breakS) { q.lo = null; q.hi = null; }
+        if (q.hi != null && q.hi - q.lo >= G.ridge.runM) { q.done = true; const [x, z] = q.r.path[Math.floor(q.r.path.length / 2)]; out.push(say({ id: 'ridge', ridge: q.r.id, name: q.r.name })); mark(q.r.id, x, z); }
       }
       best = Math.max(best ?? -Infinity, w.feetM);
       return out;

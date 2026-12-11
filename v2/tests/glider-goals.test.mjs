@@ -67,6 +67,48 @@ test('two hawks beat along the wall in its band, back and forth, after v1\'s cas
   assert.ok(B.ridge.every((h) => h.mode === 'soar'), 'null: they leave it');
 });
 
+test('with the glider on the wall the pair ride with it: ahead of the wing at the chase camera\'s distance (16 px or more at 1x), in its frame beside the wing, against the water behind them', () => {
+  const B = bay(), len = pathLen(wall.path), wing = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  // the wing along the wall at 15 m/s, about 90 m over the ground, 60 m out from the line toward the lake; the hang glider's chase camera 13.5 m behind and 7.5 m up, looking 15° down (sim/gliderCam.js GCAM.chase)
+  const at = (s) => { let d = s; for (let i = 1; i < wall.path.length; i++) { const [ax, az] = wall.path[i - 1], [bx, bz] = wall.path[i], l = Math.hypot(bx - ax, bz - az); if (d <= l) return { x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, ux: (bx - ax) / l, uz: (bz - az) / l }; d -= l; } return null; };
+  // (a smooth flight: it steers for the line's point 150 m ahead, 60 m out, turning at 12°/s at most, as a wing turns)
+  const DEG = Math.PI / 180, off = (d) => { const q = at(d); return [q.x - q.uz * wall.side * 60, q.z + q.ux * wall.side * 60]; };
+  let s = 100, t = 0, hd = null;
+  const place = () => {
+    if (hd == null) { const [x, z] = off(s), [x1, z1] = off(s + 10); Object.assign(wing, { x, z }); hd = Math.atan2(x1 - x, z1 - z); }
+    const [ax, az] = off(Math.min(len - 1, s + 150)), want = Math.atan2(ax - wing.x, az - wing.z), e = Math.atan2(Math.sin(want - hd), Math.cos(want - hd));
+    hd += Math.max(-1.2 * DEG, Math.min(1.2 * DEG, e));   // 12°/s at most, in 0.1 s steps
+    Object.assign(wing, { vx: Math.sin(hd) * 15, vz: Math.cos(hd) * 15 }); wing.x += wing.vx * 0.1; wing.z += wing.vz * 0.1;
+    const want_y = Math.max(0, heightAt(wing.x, wing.z)) + 90; wing.y = wing.y ? wing.y + Math.max(-1.5, Math.min(1.5, want_y - wing.y)) * 0.1 : want_y;   // a glide's 1.5 m/s at most up or down
+    return [wing.x - Math.sin(hd) * 13.5, wing.y + 7.5, wing.z - Math.cos(hd) * 13.5];
+  };
+  B.ridgeBeat({ path: wall.path, side: wall.side, wing: () => wing });
+  const px = [], lake = [];
+  for (let k = 0; k < 400 && s < len - 150; k++) {
+    s += 1.5; const cam = place(); B.update((t += 0.1), cam);
+    if (k < 150) continue;   // 15 s to take their places
+    for (const h of B.ridge) {
+      const [x, y, z] = h.pos, d = Math.hypot(x - cam[0], y - cam[1], z - cam[2]);
+      assert.ok(d >= 40 && d <= 60, `a hawk ${d.toFixed(0)} m from the camera`);
+      assert.ok(y < cam[1] - 4, `a hawk ${(cam[1] - y).toFixed(0)} m under the camera`);
+      assert.ok((x - wing.x) * wing.vx + (z - wing.z) * wing.vz > 0, 'ahead of the wing');
+      // in the frame (50° lens, 16:9: 39° across each side, 25° up and down round the 15° look down), clear of the wing at its centre
+      const along = ((x - cam[0]) * wing.vx + (z - cam[2]) * wing.vz) / 15, across = ((x - cam[0]) * wing.vz - (z - cam[2]) * wing.vx) / 15;
+      const az = Math.atan2(Math.abs(across), along) / (Math.PI / 180), el = Math.atan2(y - cam[1], Math.hypot(along, across)) / (Math.PI / 180) + 15;
+      assert.ok(az < 32 && az > 8 && Math.abs(el) < 20, `a hawk ${az.toFixed(1)}° across, ${el.toFixed(1)}° up from the frame's centre`);
+      px.push((1.24 / (2 * d * Math.tan(25 * Math.PI / 180))) * 720);
+      const k0 = cam[1] / (cam[1] - y);   // the line from the camera through the hawk, on down to the lake's level
+      lake.push(heightAt(cam[0] + (x - cam[0]) * k0, cam[2] + (z - cam[2]) * k0) < 0);
+    }
+  }
+  assert.ok(px.length > 200 && Math.min(...px) >= 16, `the hawks ${Math.min(...px).toFixed(1)} px across at the least (50° lens, 720 px)`);
+  assert.ok(lake.filter(Boolean).length / lake.length > 0.9, `${lake.filter(Boolean).length} of ${lake.length}: the water behind them`);
+  // the glider gone from the wall: they beat along it again
+  B.update((t += 0.1), [3000, 50, 3000]); wing.x = 6000; wing.z = 6000;
+  for (let k = 0; k < 300; k++) B.update((t += 0.1), [3000, 50, 3000]);
+  assert.ok(B.ridge.every((h) => h.mode === 'ridge'), 'on the wall again');
+});
+
 test('a low pass flushes 6–10 jays up out of the crowns and away from the track; they settle out of sight after their time', () => {
   const B = bay();
   const n = B.flush({ x: 500, y: 150, z: -900, ux: 0, uz: -1 });
@@ -83,7 +125,7 @@ test('a low pass flushes 6–10 jays up out of the crowns and away from the trac
   assert.equal(B.birds.filter((b) => b.name === 'jay').length, FLUSH.max);
 });
 
-test('the goals: Fannette within 30 m over its top and 120 m of it, not 35 m over; the wall\'s run at 1.5 km within 60 m of the crowns, not at 70 m or broken; the line holds two; nothing stored', () => {
+test('the goals: Fannette within 30 m over its top and 120 m of it, not 35 m over; the wall\'s run at 1.5 km within 60 m of the crowns, not at 70 m, broken or circling in one place; the line holds two; nothing stored', () => {
   const island = { x: 0, z: 0, topM: 28, name: 'Fannette Island' };
   const g = createGoals({ island, ridges: [wall] }), ids = (ev) => ev.map((e) => e.id);
   g.begin();
@@ -107,6 +149,11 @@ test('the goals: Fannette within 30 m over its top and 120 m of it, not 35 m ove
   const k = createGoals({ island, ridges: [wall] }); k.begin();
   assert.deepEqual(fly(k, 40, GOALS.ridge.breakS + 1), [], 'broken at the far end');
   assert.equal(k.line(), null);
+  // circling by the wall for 10 min (a 100 m circle on the line's middle): it covers 200 m of the wall, never a run
+  const c = createGoals({ island, ridges: [wall] }); c.begin();
+  const mid = wall.path[Math.floor(wall.path.length / 2)], circ = [];
+  for (let i = 0; i < 600; i++) { const a = i * 0.25; circ.push(...c.step(1, { x: mid[0] + 100 * Math.cos(a), z: mid[1] + 100 * Math.sin(a), feetM: 300, overM: 40 })); }
+  assert.deepEqual(ids(circ), [], 'circling in one place by the wall');
   // the best height: the highest of the session, kept across flights, never stored; a beach reached marks the chart
   assert.equal(createGoals({ island }).best, null);
   const b = createGoals({ island }); b.begin(); b.step(0.1, { x: 5000, z: 0, feetM: 400, overM: 300 }); b.step(0.1, { x: 5000, z: 0, feetM: 520, overM: 300 }); b.begin(); b.step(0.1, { x: 5000, z: 0, feetM: 300, overM: 200 });
@@ -126,6 +173,10 @@ test('the dial: a slim height tape with the height\'s mark and the day\'s best a
   paintAircraft(el, R);
   assert.ok(attrs['.tb'].a.d.includes(` ${DIAL.tape.y1}H`), attrs['.tb'].a.d); assert.ok(attrs['.tn'].a.d.includes(` ${R.tapeY}l`), attrs['.tn'].a.d);
   assert.match(aircraftSvg(row), /class="tp"/);
+  // the tick reads at 1x: 5 units or more long (7 px on the 170 px dial), on the tape's left up to the height's mark, clear of the 0
+  const [, x0, x1] = attrs['.tb'].a.d.match(/^M([\d.]+) [\d.]+H([\d.]+)$/).map(Number), mark = +attrs['.tn'].a.d.match(/^M([\d.]+)/)[1];
+  const zero = +aircraftSvg(row).match(/<text class="sl" x="([\d.]+)"[^>]*>0<\/text>/)[1];
+  assert.ok(x1 - x0 >= 5 && x1 <= mark && x0 < DIAL.tape.x && x0 - zero >= 3.5, `the tick ${x0} to ${x1}, the mark at ${mark}, the 0 at ${zero}`);
   const view = { ox: 60, oy: 60, size: 120, rimM: 3000 };
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: 0 }, { x: 0, z: -1000 }).map(Math.round), [60, 40], 'north, heading north: up');
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: Math.PI / 2 }, { x: 0, z: -1000 }).map(Math.round), [40, 60], 'north, heading east: left');

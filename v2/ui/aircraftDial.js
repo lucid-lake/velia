@@ -46,7 +46,10 @@ export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({
 // tail: the needle's tail (from the hub); climbY: the climb figures' baseline, their top clear of the tail at every angle
 export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
   climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2,   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
-  tape: Object.freeze({ x: 40.8, y0: 110.4, y1: 90.6, ceilM: 1100 }) });   // the height tape beside the window: its x, the lake's y and the ceiling's
+  // the height tape beside the window: its x, the lake's y and the ceiling's; the best's tick from bestL left of it to bestR right of it
+  // (5.3 units, 7 px on the 170 px dial, 2.4 thick: 3 px), on the tape's left so the height's mark on its right never hides it, its
+  // left end clear of the speed scale's 0 (its right edge near x 35)
+  tape: Object.freeze({ x: 40.8, y0: 110.4, y1: 90.6, ceilM: 1100, bestL: 4.4, bestR: 0.9 }) });
 
 // the scale's angle (deg clockwise from 12 o'clock) of a speed in the unit; a point at radius r and angle a
 const angOf = (s, v) => DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, v / s.max));
@@ -99,7 +102,7 @@ export function paintAircraft(el, R) {
   txt(q('.vv'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
   const X = DIAL.tape.x;
   set(q('.tn'), 'd', `M${X + 0.9} ${R.tapeY}l2.4 -1.5v3Z`);
-  set(q('.tb'), 'd', R.bestY == null ? '' : `M${X - 1.6} ${R.bestY}H${X + 1.6}`);
+  set(q('.tb'), 'd', R.bestY == null ? '' : `M${X - DIAL.tape.bestL} ${R.bestY}H${X + DIAL.tape.bestR}`);
   if (el.dataset) {
     if (el.dataset.band !== R.band) el.dataset.band = R.band;
     el.toggleAttribute('data-lift', R.lift);
@@ -141,9 +144,9 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 #lk-fly .fd-air .win{fill:rgb(4 10 18 / .72);stroke:rgb(var(--lk-cream) / .4);stroke-width:.7}
 #lk-fly .fd-air .h{font:600 14.5px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:end;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 #lk-fly .fd-air .hu{font:500 7px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .8)}
-#lk-fly .fd-air .tp{fill:none;stroke:rgb(var(--lk-cream) / .45);stroke-width:.8}
+#lk-fly .fd-air .tp{fill:none;stroke:rgb(var(--lk-cream) / .5);stroke-width:1.1}
 #lk-fly .fd-air .tn{fill:rgb(var(--lk-cream))}
-#lk-fly .fd-air .tb{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.5;stroke-linecap:round}
+#lk-fly .fd-air .tb{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:2.4;stroke-linecap:butt}
 #lk-fly .fd-air .ag{font:500 7.2px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .82);text-anchor:middle;font-variant-numeric:tabular-nums}
 #lk-fly .fd-air .nd .nb{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:.8;stroke-linejoin:round}
 #lk-fly .fd-air .nd .nt{fill:rgb(var(--lk-cream) / .8)}
