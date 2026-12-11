@@ -63,8 +63,10 @@ export const ALBEDO = Object.freeze({
   urban: [0.13, 0.12, 0.105], open: [0.14, 0.13, 0.10], rock: [0.20, 0.19, 0.165], forest: [0.022, 0.036, 0.021], shrub: [0.040, 0.047, 0.027],
   grassFresh: [0.055, 0.085, 0.030], grassDry: [0.13, 0.115, 0.07], snow: [0.80, 0.83, 0.88], sand: [0.40, 0.37, 0.30], wet: [0.20, 0.18, 0.145],
   bed: [0.46, 0.43, 0.36], silt: [0.20, 0.19, 0.16], pond: [0.02, 0.035, 0.06],
-  floor: [0.13, 0.105, 0.075],   // M5b: the forest floor between the drawn trees (needle duff on decomposed-granite sand, sunlit)
+  floor: [0.10, 0.08, 0.052],   // M5b: the forest floor between the drawn trees (needle duff on decomposed-granite sand, sunlit)
+  understory: [0.060, 0.066, 0.034],   // and the shrubs on it (greenleaf manzanita, huckleberry oak: the open stands' ground cover)
 });
+const FLOOR_OPEN = 0.85;   // the share of the understory on the open ground between the stands
 // the water's optics: diffuse attenuation K and backscatter b per channel (1/m), so the deep colour is b / 2K; the
 // radiance crossing the surface up into the air keeps t / n² ≈ 0.54 of itself
 export const WATER = Object.freeze({ K: WATER_K, Rinf: WATER_K.map((k, c) => WATER_B[c] / (2 * k)), up: 0.54 });
@@ -586,7 +588,7 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f }
   var o: TV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; return o;
 }
 // M5b: the share of the ground the forest's cards still cover at distance d (v2/forest/lod.js coverNear)
-const FLOOR = ${v3(ALBEDO.floor)};
+const FLOOR = ${v3(ALBEDO.floor)}; const FLOOR_SHRUB = ${v3(ALBEDO.understory)};
 const LAND_SKY = vec3f(${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});   // fix(v2) terrain shadow: the sky's share (render/sky.js)
 const RELIEF_K = ${RELIEF.k}; const ROCK_LOOK = ${v3(ROCK_LOOK)};   // M5d: v1's granite relief gain; the rock's local look match
 fn forestNear(d: f32) -> f32 {
@@ -709,7 +711,20 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve). The floor replaces the
     // photo's colour there (an offset onto the photo's dark crowns left a grey-green slate); the crowns' shade is the light's
     // (floorSh below)
-    if (TU.forest.w > 0.5) { A = mix(A, FLOOR * (0.8 + 0.4 * vnoise(p.xz / 13.0)), fshare * forestNear(dist) * cardsHere); }
+    // the floor: duff and decomposed granite with shrub clumps a few metres across, thicker and thinner over about 30 m; once a
+    // pixel spans a clump, their mean (no shimmer, and no soft blobs tens of metres across: a camouflage from the air)
+    let shrubN = vnoise(p.xz / 2.5 + vec2f(4.3, 1.7)) * 0.65 + vnoise(p.xz / 31.0 + vec2f(9.1, 5.3)) * 0.35;
+    let shrubK = mix(0.5, smoothstep(0.42, 0.58, shrubN), 1.0 - smoothstep(0.8, 2.5, fp));
+    let fl = mix(FLOOR, FLOOR_SHRUB, shrubK) * (0.9 + 0.2 * vnoise(p.xz / 1.3));
+    if (TU.forest.w > 0.5) { A = mix(A, fl, fshare * forestNear(dist) * cardsHere); }
+    // the open ground between the stands (the photo's bare and brush classes on a slope the cover calls wooded: decomposed-granite
+    // sand under manzanita and huckleberry oak) takes the same understory, a share of the photo's own light and dark kept: de-lit from
+    // above at noon it read as pale blotches tens of metres across seen from a wing, a camouflage like old snow, not a hillside. The
+    // cliffs and the granite the cover calls rock keep the photo
+    {
+      let openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      A = mix(A, fl * mix(vec3f(1.0), clamp(A / max(fl, vec3f(1e-4)), vec3f(0.7), vec3f(1.6)), 0.35), openW);
+    }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
@@ -885,7 +900,12 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     // region, 5–6 km out) a blanket from the cover's forest share; none on the painted snow
     if (TU.canopy2.y > 0.5) {
       let fN = select(0.0, forestNear(dist) * cardsHere, TU.forest.w > 0.5);
-      if (fN < 0.999) {
+      // looked down on from the air (8° to 25° under the eye), the cards show the crowns' sides, never their tops: the near ground
+      // under the crowns takes the canopy too, at the crowns' own cover from above (no slant), so a stand seen from a wing is its
+      // crowns, not a floor between dots. It fades in as the grid's 8 m texel shrinks under a few pixels (nearer, its soft squares
+      // read as a camouflage); from a boat the eye is level with or under the ground it sees and nothing changes
+      let above = smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp) * fN;
+      if (fN < 0.999 || above > 0.001) {
         let cg = canopyAt(p.xz); let inG = canopyIn(p.xz);
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
         let sinA = max(abs(dot(normalize(F.cam.xyz - p), normalize(m.n.xyz))), 0.05);
@@ -921,7 +941,8 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
           // crowns lit)
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
-        let wc = cov * skiCov * (1.0 - fN) * (1.0 - snow)${ground ? ' * gCut' : ''};
+        let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
+        let wc = (cov * (1.0 - fN) + covTop * above) * skiCov * (1.0 - snow)${ground ? ' * gCut' : ''};
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)

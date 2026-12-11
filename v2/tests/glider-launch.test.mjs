@@ -88,3 +88,35 @@ test('the launch aims at the core as the air leans it: by the wind at its source
   const cx = c.x + c.leanX * (y - c.y0), cz = c.z + c.leanZ * (y - c.y0);
   assert.ok(Math.hypot(cx - L.eagle.x, cz - L.eagle.z) < 0.5, `the column at her height ${Math.hypot(cx - L.eagle.x, cz - L.eagle.z).toFixed(1)} m from where the launch put it`);
 });
+
+test('South Lake and Zephyr Cove take their authored launches: the launch thermal over forest, never over town (the search found no slope from South Lake and put it over Stateline)', async () => {
+  const { gliderSitesOf } = await import('../sim/regions.js');
+  const sites = gliderSitesOf(waters), cv = {};
+  for (const id of ['ski-run', 'harbour', 'zephyr-cove']) for (const hour of [12, 18.75]) {
+    const b = births.find((x) => x.id === id), L = launch(b, hour, { sites });
+    assert.equal(L.site.source, 'authored', `${id} at ${hour}`);
+    cover.coverOf(L.eagle.x, L.eagle.z, cv);
+    assert.ok(cv.known && cv.urban <= 0.1 && heightAt(L.eagle.x, L.eagle.z) > 60, `${id} at ${hour}: the thermal over ${JSON.stringify(cv)}`);
+  }
+  const ski = launch(births.find((x) => x.id === 'ski-run'), 18.75);
+  cover.coverOf(ski.eagle.x, ski.eagle.z, cv);
+  assert.ok(ski.site.source === 'lake' && cv.urban > 0.5, 'without the rows: the lake launch, its thermal over the town');
+  const far = launch({ x: 0, z: 0 }, 12, { sites });
+  assert.notEqual(far.site.source, 'authored', 'an authored launch past 3.5 km is not taken');
+});
+
+test('the launch heads where the chase view holds the lake, a low sun out of the frame', async () => {
+  const { gliderSitesOf } = await import('../sim/regions.js');
+  const sites = gliderSitesOf(waters);
+  // the water's share of the chase view's lower part (3° to 34° under the horizon), 1° apart
+  const share = (p, hd) => { let w = 0, n = 0; for (let a = 3; a <= 34; a++, n++) { const d = p.y / Math.tan(a * Math.PI / 180); if (heightAt(p.x + Math.sin(hd) * d, p.z - Math.cos(hd) * d) < 0) w++; } return w / n; };
+  for (const [id, hour, min] of [['zephyr-cove', 15, 0.6], ['zephyr-cove', 18.75, 0.4], ['sand-harbor', 15, 0.9], ['sand-harbor', 18.75, 0.9], ['fannette', 12, 0.5], ['tahoe-city', 12, 0.5], ['ski-run', 12, 0.4]]) {
+    const L = launch(births.find((x) => x.id === id), hour, { sites });
+    assert.ok(share(L.at.p, L.at.heading) >= min, `${id} at ${hour}: lake ${share(L.at.p, L.at.heading).toFixed(2)} of the view`);
+    const s = sunAt(hour);
+    if (s.elevDeg < LAUNCH.view.sunHighDeg) {
+      const az = Math.atan2(s.x, -s.z), off = Math.abs(Math.atan2(Math.sin(L.at.heading - az), Math.cos(L.at.heading - az)));
+      assert.ok(off >= LAUNCH.view.sunOffDeg * Math.PI / 180 - 1e-9, `${id} at ${hour}: the low sun ${(off * 180 / Math.PI).toFixed(0)}° off the view`);
+    }
+  }
+});
