@@ -294,10 +294,18 @@ photographs), impostors with depth (parallax, but the same frozen view and a hea
 the bake already builds every tree's mesh at load; kept and drawn, a near tree stands in true 3D, sky between its boughs, its
 needles cut at the screen's own resolution, the boughs moving in the wind).
 
-- **The switch is by size on the screen**, not distance: a tree whose height covers more than 580 px is its mesh, under 480 px
-  its card, between them both, dithered per pixel (each pixel shows one of the two: no pop, no double tree; the band is short
-  so the dither is brief). A telephoto camera gets meshes 200 m off, a wide view only its nearest trees; the governor's render
+- **The switch is by size on the screen**, not distance, **and the hand-over is in time** (`nearHand`, the cull's `nearJoin`):
+  a tree whose height covers more than 580 px turns to its mesh, under the band's middle (530 px) back to its card, and inside
+  the band it keeps its side; the turn is a 0.4 s dissolve (`NEAR_FADE_S`), the cull keeping each tree's weight by its instance
+  (`forest-near-hand`, 16 B a tree, a desktop's only). A tree new to the band, or any tree in a capture, takes its side at once.
+  In the dissolve the mesh comes in whole while the card stays whole, then the card goes (`nearShares`): one of the two always
+  whole. A dissolve by size alone left a still camera parked in the band with half of each: two needle masks sharing each
+  pixel's samples with the sky between them, a see-through blue-grey ghost of the crown (an old Jeffrey pine over Vikingsholm's
+  roof from the beach). A telephoto camera gets meshes 200 m off, a wide view only its nearest trees; the governor's render
   scale shrinks every tree's pixels too. Per level (`nearAt`): L0 the band, L1 × 1.35, none from L2.
+- **An open crown on a card** (`SHAPES` `open`): the card's own shade puts the far side of a crown in shade, right for a closed
+  fir or a young pine; the old Jeffrey pine's few heavy limbs far apart let a third of the sun through to its far clumps
+  (`open: 0.35`), which read near black against the sky without it (0.5 flattened the Sand Harbor shore's crowns).
 - **The meshes (lod0, `buildTree(layer, shape, true)`):** the card's own boughs (the same draws of the tree's RNG, so one
   outline), built finer: a fir's or a cedar's bough a thin limb with branchlet sprays along both sides, alternating, out and
   forward, drooping, a lower, shorter set under them (layered sprays with sky between; the cedar's on edge); a pine's bough

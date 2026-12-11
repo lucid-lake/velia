@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeForest, unpackBits, LAYERS } from '../forest/format.js';
 import { SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SALT, pickVariant, treeSeed, hash01 } from '../forest/trees.js';
-import { SHAPES, CROWN_K, SXZ_MAX } from '../render/forest.js';
+import { SHAPES, CROWN_K, SXZ_MAX, CARD_DRAW_WGSL } from '../render/forest.js';
+import { wgslStruct } from '../engine/uniforms.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 const F = decodeForest(new Uint8Array(gunzipSync(readFileSync(new URL('../forest/data/trees.vft', import.meta.url)))));
 const f32 = new Float32Array(F.inst.buffer);
@@ -61,4 +63,19 @@ test('the lidar\'s crown widths show: the drawn crown (rho × the card\'s scale)
     for (const p of [0.1, 0.5, 0.9]) assert.ok(Math.abs(q(got, p) - q(want, p)) < 0.01, `${id}: crown/h at p${p * 100} ${q(got, p).toFixed(3)} vs the lidar's ${q(want, p).toFixed(3)}`);
     if (id !== 'cedar') assert.ok(q(got, 0.9) - q(got, 0.5) >= q(old, 0.9) - q(old, 0.5) - 1e-6, `${id}: the width spread is no narrower than with one tree and the 1.6 clamp`);
   }
+});
+
+test('a card\'s own shade: the old Jeffrey pine\'s open crown lets a third of the sun through to its far clumps; closed crowns keep theirs', () => {
+  const src = CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), saturate = (x) => Math.min(1, Math.max(0, x));
+  const OPEN = SHAPES.map((s) => s.open ?? 0), at = (id) => SHAPES.findIndex((s) => s.id === id);
+  // a clump on the crown's far side from a noon sun (rs well behind the stem), its needles facing sideways
+  const shade = (layer) => {
+    const S = wgslScope(src, 'fn treeColor('), env = { hq: 0.7, rs: -6, crownR: 8, n: { y: 0 }, s: { y: 0.8 }, saturate, OPEN, layer };
+    const own0 = S.expr('var ownS = ', env), own1 = S.expr('ownS = ', { ...env, ownS: own0 });
+    return { own0, own: S.expr('ownS = ', { ...env, ownS: own1 }) };
+  };
+  const old = shade(at('jeffrey-old'));
+  assert.ok(old.own0 < 0.01, `the closed-crown rule alone: in full shade (${old.own0.toFixed(3)})`);
+  assert.ok(old.own >= 0.3, `the old Jeffrey pine: ${old.own.toFixed(2)} of the sun through its gaps`);
+  for (const id of ['jeffrey', 'redfir', 'whitefir', 'pine']) assert.ok(shade(at(id)).own < 0.01, `${id}: its far side stays in shade`);
 });
