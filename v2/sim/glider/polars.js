@@ -1,6 +1,8 @@
 // The glider's polar rows: one frozen row per craft, read by sim/glider/flight.js. Pure data plus a load-time check.
 //   POLARS.hang   the hang glider (a T2C-class topless wing, 13.4 m², 9.9 m span, 100 kg flying mass)
 //   steadyGlide(polar, cl, rhoKgM3, massKg?) → { speedMs, sinkMs, glide }   the steady straight glide at one CL (closed form)
+//   speedsOf(polar) → { stallMs, smoothMs, vneMs }   its indicated speeds for an airspeed dial: the stall at clMax, the top of the
+//                                                  normal range at the fast glide (clFast), the never-exceed speed
 //   quadPolar(points) → { a, b, c }            the sink quadratic w(V) = aV² + bV + c (V m/s, sink m/s down) through 3 points
 // The drag is a 3-term fit CD = cd[0] + cd[1]·CL + cd[2]·CL², exact through XCSoar's three class-4 hang-glider points at
 // sea level (numbers only; XCSoar's code is not used). A parabola CD0 + k·CL² cannot pass through them and puts the
@@ -35,6 +37,10 @@ export function steadyGlide(polar, cl, rhoKgM3, massKg = polar.massKg) {
   const cd = cdOf(polar, cl), h = Math.hypot(cl, cd), cosG = cl / h, sinG = cd / h;
   const speedMs = Math.sqrt((2 * massKg * G * cosG) / (rhoKgM3 * polar.areaM2 * cl));
   return { speedMs, sinkMs: speedMs * sinG, glide: cl / cd };
+}
+
+export function speedsOf(polar) {
+  return { stallMs: Math.sqrt((2 * polar.massKg * G) / (RHO0 * polar.areaM2 * polar.clMax)), smoothMs: steadyGlide(polar, polar.clFast, RHO0).speedMs, vneMs: polar.vneMs };
 }
 
 export function quadPolar(points) {

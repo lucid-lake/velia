@@ -95,9 +95,10 @@ export const KEY_GLIDER = { id: 'glider', title: 'Glider',
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the group gap before it; lit: the moment that lights its cap ('shore' the shore near);
 // pro: listed only while PRO is on (the key works either way); feature: shown only where that feature is on; 'mark': the double-click
-// (KEY_MARK), the one mouse row. HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the
-// passenger (Cruise), Tessie, the glider, the menu's map, the binoculars, and any other card (Esc closes it; a book and Setup open over the live
-// lake, where the panel steps out of the boat's way).
+// (KEY_MARK), the one mouse row; tip: a line of help with no key (the glider's: how to read its flight dial, ui/aircraftDial.js).
+// HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the
+// glider, the menu's map, the binoculars, and any other card. No row says Esc closes: every card closes on Esc, so a card with no keys of
+// its own has no rows and the panel steps out of its way (a book and Setup open over the live lake).
 // The boat's panel: STEER first; no BINOCULARS row (B works, on the Keys page), so the rows fit.
 export const KEY_PANEL = Object.freeze({
   boat: [{ ref: 'steer', word: 'steer' }, { ref: 'main', word: 'main' }, { ref: 'jib', word: 'jib' }, { ref: 'furl', word: 'sails up' }, { ref: 'tack', word: 'tack/gybe' }, { ref: 'view', word: 'view' },
@@ -108,10 +109,11 @@ export const KEY_PANEL = Object.freeze({
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
-  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'switch', word: 'back to the boat', gap: true }],
-  map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }, { ref: 'menu', word: 'close', gap: true }],
-  bino: [{ ref: 'bino', word: 'lower' }, { ref: 'menu', word: 'close' }],
-  dialog: [{ ref: 'menu', word: 'close' }],
+  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'switch', word: 'back to the boat', gap: true },
+    { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle on the solid arc.' }, { tip: 'Land into the wind, on a beach or a field.' }],
+  map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }],
+  bino: [{ ref: 'bino', word: 'lower' }],
+  dialog: [],
 });
 
 // The picture (Keys › On screen): the desktop and tablet cockpit's numbered controls (one page for both: a tablet runs the desktop's cockpit). tip: the CONTROL_TIPS rows whose elements the dot
