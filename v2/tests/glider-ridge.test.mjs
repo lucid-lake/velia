@@ -15,8 +15,8 @@ import { createGliderPlayer, TIPS } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { readFileSync } from 'node:fs';
 
-// a 20 s path every RIDGE.everyS: over(t) m over the surface, wood everywhere, the column dCore(t) m away
-const pathOf = (over, dCore, wood = () => true) => Array.from({ length: RIDGE.lookS / RIDGE.everyS + 1 }, (_, i) => { const t = i * RIDGE.everyS; return { t, x: 0, y: 300 - t, z: 0, over: over(t), wood: wood(t), dCore: dCore(t) }; });
+// a 20 s path every RIDGE.everyS at 12 m/s over the ground: over(t) m over the surface, wood everywhere, the column dCore(t) m away
+const pathOf = (over, dCore, wood = () => true) => Array.from({ length: RIDGE.lookS / RIDGE.everyS + 1 }, (_, i) => { const t = i * RIDGE.everyS; return { t, x: 12 * t, y: 300 - t, z: 0, over: over(t), wood: wood(t), dCore: dCore(t) }; });
 const edgeAt = (s) => (t) => 300 - (300 - RIDGE.edgeM + 1) * Math.min(1, t / s);   // the column's edge reached just before s
 
 test('the rule: 60 m or more everywhere, 100 m or less over the crowns for 8 s, the edge met at 4–6 s; each side of each line', () => {
@@ -28,6 +28,9 @@ test('the rule: 60 m or more everywhere, 100 m or less over the crowns for 8 s, 
   assert.equal(ridgeOf(pathOf(() => 80, edgeAt(3.5))).ok, false, 'the edge at 3.5 s');
   assert.equal(ridgeOf(pathOf(() => 80, edgeAt(6.5))).ok, false, 'the edge at 6.5 s');
   assert.equal(ridgeOf(pathOf(() => 80, () => Infinity)).ok, false, 'no column');
+  const hang = pathOf(() => 80, edgeAt(5)).map((s) => ({ ...s, x: s.t * 7 }));
+  assert.equal(ridgeOf(hang).ok, false, '140 m over the ground in 20 s: hanging in the wind');
+  assert.equal(ridgeOf(hang.map((s) => ({ ...s, x: s.t * 8.5 }))).ok, true, '170 m');
   assert.equal(clearOf(pathOf((t) => 80 - t, edgeAt(5))), 60);
   assert.equal(climbOf([{ y: 300 }, { y: 372 }]), 72);
 });
@@ -43,6 +46,7 @@ test('the start a heading asks for: over a wooded 0.25 slope along its contour i
   assert.ok(Math.abs(tr.p.x - (core.x - along)) < 1e-6 && Math.abs(tr.p.z - (core.z - RIDGE.circleM)) < 1e-6, JSON.stringify(tr.p));
   assert.equal(ridgeTrack({ core, heading: Math.PI / 2, side: 1, V: 12, sink: 1, surface, wood: () => false }), null);
   assert.equal(ridgeTrack({ core, heading: 0, side: 1, V: 12, sink: 1, surface: (x, z) => 200 - 0.6 * z, wood }), null, 'straight up a steep slope');
+  assert.equal(ridgeTrack({ core, heading: Math.PI / 2, side: 1, V: 12, sink: 1, wind: { vx: -5, vz: 0 }, surface, wood }), null, 'into a 5 m/s wind');
 });
 
 test('the crowns from the cover table: 16 m x the forest share where it is 0.5 or more; the ground elsewhere; the lake at 0', () => {

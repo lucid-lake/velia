@@ -49,44 +49,44 @@
    "hour": 12,
    "site": "authored",
    "ridge": true,
-   "gain": 344.923,
-   "noLiftGain": -75.728,
-   "handsGain": 17.065,
-   "handsClear": 65.758,
-   "joinedAt": 6.733
+   "gain": 358.36,
+   "noLiftGain": -71.469,
+   "handsGain": -53.465,
+   "handsClear": 58.574,
+   "joinedAt": 6.633
   },
   {
    "birth": "ski-run",
    "hour": 18.75,
    "site": "authored",
    "ridge": true,
-   "gain": 95.583,
-   "noLiftGain": -134.697,
-   "handsGain": -56.654,
-   "handsClear": 31.067,
-   "joinedAt": 6.35
+   "gain": 112.185,
+   "noLiftGain": -135.878,
+   "handsGain": -110.685,
+   "handsClear": 42.419,
+   "joinedAt": 8.217
   },
   {
    "birth": "harbour",
    "hour": 12,
    "site": "authored",
    "ridge": true,
-   "gain": 344.923,
-   "noLiftGain": -75.728,
-   "handsGain": 17.065,
-   "handsClear": 65.758,
-   "joinedAt": 6.733
+   "gain": 358.36,
+   "noLiftGain": -71.469,
+   "handsGain": -53.465,
+   "handsClear": 58.574,
+   "joinedAt": 6.633
   },
   {
    "birth": "harbour",
    "hour": 18.75,
    "site": "authored",
    "ridge": true,
-   "gain": 95.583,
-   "noLiftGain": -134.697,
-   "handsGain": -56.654,
-   "handsClear": 31.067,
-   "joinedAt": 6.35
+   "gain": 112.185,
+   "noLiftGain": -135.878,
+   "handsGain": -110.685,
+   "handsClear": 42.419,
+   "joinedAt": 8.217
   },
   {
    "birth": "zephyr-cove",
@@ -104,11 +104,11 @@
    "hour": 18.75,
    "site": "authored",
    "ridge": true,
-   "gain": 218.335,
-   "noLiftGain": -47.548,
-   "handsGain": -103.501,
-   "handsClear": 56.99,
-   "joinedAt": 5.967
+   "gain": 216.214,
+   "noLiftGain": -44.022,
+   "handsGain": -85.135,
+   "handsClear": 68.012,
+   "joinedAt": 7.183
   },
   {
    "birth": "tahoe-city",

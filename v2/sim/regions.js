@@ -37,7 +37,8 @@
 //   cupAtOf(waters)        → (x, z) → cup id (places.js cupAt)
 //   regionLabelsOf(waters) → the chart's region names (chartModel.js NAMES)
 //   regionNamesOf(waters)  → the regions' other chart names (their `names`, in table order)
-//   gliderSitesOf(waters)  → { launches, fields }: every region's glider rows, each with its region, in table order
+//   gliderSitesOf(waters)  → { launches, fields, ridges }: every region's glider rows, each with its region, in table order (a ridge: a wall
+//                            in the wind, its path [[x, z], …] along it and the side it faces, 1 to the right of the path's way)
 
 const deepFreeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 const cache = new WeakMap();
@@ -85,4 +86,5 @@ export const regionNamesOf = (waters) => Object.freeze(regionsOf(waters).flatMap
 export const gliderSitesOf = (waters) => Object.freeze({
   launches: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.launches ?? []).map((l) => Object.freeze({ ...l, region: r.id })))),
   fields: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.fields ?? []).map((f) => Object.freeze({ ...f, region: r.id })))),
+  ridges: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.ridges ?? []).map((g) => Object.freeze({ ...g, region: r.id })))),
 });

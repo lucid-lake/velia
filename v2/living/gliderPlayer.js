@@ -32,8 +32,10 @@ import { createThermals } from '../sim/thermals.js';
 import { findLaunch, LAUNCH } from '../sim/glider/launch.js';
 import { createHandsOff, crownsOf } from '../sim/glider/ridgeLine.js';
 import { createSkim } from '../sim/glider/skim.js';
+import { createGoals } from '../sim/glider/goals.js';
+import { BAY_PLACES } from '../sim/anchorages.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
-import { createCover, createKindAt } from '../sim/glider/cover.js';
+import { createCover, createKindAt, fieldAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam, RIGS } from '../sim/gliderCam.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
@@ -110,6 +112,12 @@ export function createGliderPlayer(ctx) {
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
   const treeTop = (x, z) => { const c = crownsAt(x, z); return c > Math.max(0, height(x, z)) ? c : NaN; };
   const swish = createCrownSwish(), feet = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  // the light goals for the page's session (sim/glider/goals.js): Fannette Island, the region rows' ridge walls, the day's best height;
+  // the world answers (the eagle's call, the hawks peeling off, the dial's tick, the chart's), the end card's one line
+  const isle = BAY_PLACES.find((p) => p.name === 'Fannette');
+  const goals = createGoals({ island: { x: isle.at[0], z: isle.at[1], topM: Math.max(0, height(isle.at[0], isle.at[1])), name: 'Fannette Island' }, ridges: sites?.ridges ?? [] });
+  // a low pass flushes the jays: under FLUSH_M over the crowns, once a FLUSH_CELL m cell a minute, from the crowns ahead of the wing
+  const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
   const motes = new Float32Array((160 + 64) * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray (64)
   let sprayN = 0;
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
@@ -182,6 +190,20 @@ export function createGliderPlayer(ctx) {
   // the camera held on `pose` (null: the camera handed in, the boat's) until the veil is down
   function holdCam(pose) { if (!ctx.veil) return; S.holdUntil = tReal + PLAY.veilOut + 0.05; S.held = pose; }
 
+  // ---- the goals and the world's answers ----
+  function stepGoals(dt, c, hLake) {
+    for (const e of goals.step(dt, { x: c.p.x, z: c.p.z, feetM: hLake, overM: sound.hOver })) {
+      if (e.id === 'island') ctx.birds?.()?.call?.('eagle');
+      if (e.id === 'ridge') ctx.birds?.()?.peelOff?.();
+    }
+    // the jays: up out of the crowns ahead, away from the track
+    if (sound.hOver < FLUSH.overM && treeTop(c.p.x, c.p.z) > 0) {
+      const key = `${Math.floor(c.p.x / FLUSH.cellM)},${Math.floor(c.p.z / FLUSH.cellM)}`, vx = c.v.x + c.w.x, vz = c.v.z + c.w.z, v = Math.hypot(vx, vz) || 1;
+      const ax = c.p.x + (vx / v) * FLUSH.aheadM, az = c.p.z + (vz / v) * FLUSH.aheadM, top = treeTop(ax, az);
+      if (top > 0 && !(tReal - (flushedAt.get(key) ?? -Infinity) < FLUSH.againS)) { flushedAt.set(key, tReal); ctx.birds?.()?.flush?.({ x: ax, y: top, z: az, ux: vx / v, uz: vz / v }); }
+    }
+  }
+
   // ---- the flight ----
   function begin(L) {
     const p = L.at.p;
@@ -202,7 +224,10 @@ export function createGliderPlayer(ctx) {
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur);
     S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.diveTip = !L.ridge; S.climb = 0; S.vario = 0; S.viewEdge = false;
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
-    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0;
+    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
+    // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
+    const wall = sites?.ridges?.[0];
+    if (wall) ctx.birds?.()?.ridgeBeat?.({ path: wall.path, side: wall.side });
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
     // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
     const bd = ctx.birds?.(), col = columnAt(L.eagle.y) ?? L.eagle;   // the column at the eagle's height, as it will circle it
@@ -262,6 +287,7 @@ export function createGliderPlayer(ctx) {
     const end = land.end ?? { kind: 'meadow', grade: 'clean' };
     const others = CRAFTS.filter(([id]) => id !== polar.id && POLARS[id]);   // Launch again in another craft, from the card's own buttons
     const model = endCardModel({ cause: 'glider', event: { kind: end.kind, grade: end.grade, place: placeName(), others } });
+    model.log = goals.line();   // what this flight did (the island, the ridge run), in the card's own log line; never a score
     endCard ??= createEndCard({ onAgain: (m, other) => { endCard.hide(); self.again(other); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
     endCard.show(model);
   }
@@ -295,6 +321,7 @@ export function createGliderPlayer(ctx) {
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
       else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') stepFrame(c, tick, airRec, groundY, DT);
       const ev = land.step(c, DT, tReal);
+      if (ev?.state === 'ground' && (ev.grade === 'clean' || ev.grade === 'runout')) goals.land(fieldAt(sites?.fields, c.p.x, c.p.z));
       if (ev?.state === 'settle' && ctx.veil) ctx.veil(1, PLAY.settleVeilS);
       poseOf(c, cur);
       if (polar.id === 'para') swing.step(DT, (cur.bank - prev.bank) / DT, (cur.airspeed - prev.airspeed) / DT);
@@ -394,7 +421,7 @@ export function createGliderPlayer(ctx) {
       S.pending = null;   // an entry still waiting on the pipelines is dropped, played or not
       if (!S.active) return false;
       if (S.loop) { if (B.drivenBy?.(S.loop.drive)) B.drive(null); S.loop = null; }
-      ctx.birds?.()?.setAir?.(null);
+      ctx.birds?.()?.setAir?.(null); ctx.birds?.()?.ridgeBeat?.(null);
       ctx.heli?.()?.glider?.(null);
       thermals.clearPins();
       endCard?.hide();
@@ -433,7 +460,8 @@ export function createGliderPlayer(ctx) {
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
       S.vario += (c.v.y + c.w.y - S.vario) * (1 - Math.exp(-dt / VARIO_S));
       const hLake = c.p.y - polar.footM;
-      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario }, dt);
+      if (land.state === 'aloft') stepGoals(dt, c, hLake);
+      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario, bestM: goals.best, ticks: goals.reached }, dt);
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);

@@ -13,13 +13,17 @@
 //        { playing, view: { x, z, yaw, hHalf } }; v1's random dives off, a dive under way tracked; without it v1's hunt as is
 //   B.tryDive(beat, dt)      the stage director's ask (v2/stage/acts.js 'ospreyDive'): the gates, then startDive → { ok, why }
 //   B.guide({ x, y, z, side, top }), B.setAir(air | null)   the glider's: the soaring eagle circling in its launch column (Sail never calls them)
+//   B.ridgeBeat({ path, outM, overM }) | B.ridgeBeat(null), B.peelOff(), B.flush({ x, y, z, ux, uz }), B.call('eagle')   the glider's too: two red-tailed
+//        hawks beating back and forth along a ridge (path: [[x, z], …] along the wall, outM off it toward its facing, overM over the
+//        ground) in its wind, peeling off and climbing away; 6–10 Steller's jays flushed up out of the crowns at (x, y, z) and away
+//        from the wing's track (ux, uz); the eagle's call. Made on their first call, after v1's cast (its ids and draws unchanged)
 import { Bird, stepSoar, stepHunt, stepFlock, stepRaft, stepPerch, stepLowPass, rng, hashSeed } from '../../src/birds/flight.js';
 import { SPECIES } from '../../src/birds/species.js';
 import { clamp01 } from '../../src/sim/core/math.js';
 
 import { smooth } from '../../src/sim/core/math.js';
 import { createGulls, GULLS } from './gulls.js';
-export const NAMES = ['osprey', 'eagle', 'gull', 'goose'];
+export const NAMES = ['osprey', 'eagle', 'gull', 'goose', 'hawk', 'jay'];
 const TAU = Math.PI * 2;
 const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 export const ISTRIDE = 24, SSTRIDE = 12, SHADOW_MAX = 12;
@@ -124,6 +128,10 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export const BIRDS = { diveDefault: true };
+// the glider's ridge hawks: two, leadM ahead along the wall, outM off it (out over its foot: seen against the water), overM over the ground, turning back endM from its ends
+export const RIDGE_HAWKS = Object.freeze({ n: 2, leadM: 60, outM: 110, overM: 60, endM: 80 });
+// a low pass's flushed jays: 6 to 10, up at climbMs for climbS, spread 20–60° off the track, gone after lifeS; their own floor
+export const FLUSH = Object.freeze({ max: 10, n: Object.freeze([6, 10]), climbMs: 2.5, climbS: 1.5, spreadDeg: Object.freeze([20, 60]), lifeS: 7, keepM: 12 });
 
 // The osprey's dive as a hero beat (BACKLOG #24; owner, 2026-11-17: "I saw a bird hover in the sky once, but I never once saw
 // a bird dive for fish"). v1's hunt fired its dive wherever the bird happened to be: round the boat at any bearing (mostly
@@ -229,7 +237,7 @@ export const shelterOf = (rain) => Math.min(1, Math.max(0, (rain ?? 0) * 1.5));
 export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, tier = 'high', boat = () => null, start = null, dive = BIRDS.diveDefault, gulls: gullsOn = GULLS.on } = {}) {
   const T = BIRD_TIERS[tier] ?? BIRD_TIERS.high;
   const places = bayPlaces(terrain, seed);
-  const counts = { osprey: 3, eagle: 3, gull: T.gulls, goose: T.geese };
+  const counts = { osprey: 3, eagle: 3, gull: T.gulls, goose: T.geese, hawk: RIDGE_HAWKS.n, jay: FLUSH.max };
   const snag = snagMesh({ terrain, at: places.snag, seed });
 
   // --- the cast (v1's, in v1's order: the ids and the seeds follow it) ---
@@ -419,8 +427,13 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
         case 'perch': stepPerch(b, dt, env, b.state); break;
         case 'raft': stepRaft(b, dt, env, b.state, geese); break;
         case 'lowpass': if (stepLowPass(b, dt, env, lowpass.S) === 'done') { b.mode = 'soar'; b.state = { centre: [b.pos[0] + 60, b.pos[2]], top: 160 }; } break;
+        case 'ridge': stepRidge(b, dt); break;
+        case 'flush': stepFlushed(b, dt); break;
+        case 'gone': b.fade = 0; continue;
       }
-      keepAway(b, env.camera, dt, !(b === hunter && dv.active) && b.mode !== 'circle' && !b.guided, b.mode === 'circle' ? GULLS.keepM : KEEP_M);   // the staged dive, a circling gull and the glider's guided eagle: the soft push off (their distance is planned), the floor kept
+      // the planned flights keep the floor only: the staged dive, a circling gull, the glider's guided eagle and ridge hawks, a flushed jay (its own nearer floor)
+      const near = b.mode === 'circle' ? GULLS.keepM : b.mode === 'flush' ? FLUSH.keepM : KEEP_M;
+      keepAway(b, env.camera, dt, !(b === hunter && dv.active) && b.mode !== 'circle' && b.mode !== 'flush' && b.mode !== 'ridge' && !b.guided, near);   // the staged dive, a circling gull and the glider's guided eagle: the soft push off (their distance is planned), the floor kept
       b.update(dt);
     }
     stepFlock(gulls, dt, env, flockGoal);
@@ -481,7 +494,7 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     let n = Math.ceil(dt / H);
     if (n > 40) n = 40;
     for (let i = 0; i < n; i++) stepAll(dt / n);
-    for (const b of birds) { keepAway(b, env.camera, 0, true, b.mode === 'circle' ? GULLS.keepM : KEEP_M); b.update(0); }
+    for (const b of birds) { keepAway(b, env.camera, 0, true, b.mode === 'circle' ? GULLS.keepM : b.mode === 'flush' ? FLUSH.keepM : KEEP_M); b.update(0); }
     if (dv.dives.length) { const A = dv.dives[dv.dives.length - 1]; for (const e of events) if (e.kind === 'plunge' && e.id === hunter.id && A.strikeAt == null) { A.strikeAt = +dv.playT.toFixed(2); A.at = [+e.pos[0].toFixed(1), +e.pos[2].toFixed(1)]; } }
 
     for (const name of NAMES) { draw.near[name].n = 0; draw.far[name].n = 0; }
@@ -531,6 +544,41 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     }
     S.phase = 'circle'; S.left = Infinity;
   }
+
+  // ---- the glider's ridge hawks and flushed jays (v2's own flights; nothing of v1's cast moves for them) ----
+  const ridgeHawks = [], jays = [];
+  let ridgeLine = null, flushN = 0;
+  // the ridge line's point s m along it (clamped), its unit direction there, and its length
+  const along = (L, s) => {
+    let d = Math.max(0, Math.min(L.len, s));
+    for (let i = 1; i < L.pts.length; i++) {
+      const [ax, az] = L.pts[i - 1], [bx, bz] = L.pts[i], l = Math.hypot(bx - ax, bz - az);
+      if (d <= l || i === L.pts.length - 1) { const t = Math.min(1, d / l); return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, ux: (bx - ax) / l, uz: (bz - az) / l }; }
+      d -= l;
+    }
+    return { x: L.pts[0][0], z: L.pts[0][1], ux: 1, uz: 0 };
+  };
+  // a hawk on the ridge: toward a point leadM ahead along the line, outM off it on its facing side, overM over the ground there; at
+  // either end it turns back, away from the slope as ridge pilots do; long glides in the lift with a few beats between
+  function stepRidge(b, dt) {
+    const S = b.state, L = ridgeLine;
+    if (!L) { b.mode = 'soar'; b.state = { centre: [b.pos[0] + 200, b.pos[2]], top: 300 }; return; }
+    S.s += S.dir * b.speed * dt;
+    if (S.s >= L.len - RIDGE_HAWKS.endM) S.dir = -1; else if (S.s <= RIDGE_HAWKS.endM) S.dir = 1;
+    const q = along(L, S.s + S.dir * RIDGE_HAWKS.leadM), side = L.side, ox = -q.uz * side, oz = q.ux * side;
+    const tx = q.x + ox * (L.outM + S.off), tz = q.z + oz * (L.outM + S.off), ty = Math.max(0, env.heightAt(tx, tz)) + L.overM + S.up;
+    b.steer(dt, Math.atan2(tx - b.pos[0], tz - b.pos[2]), b.sp.flight.cruise, clamp01((ty - b.pos[1]) / 20) * 2 - clamp01((b.pos[1] - ty) / 20) * 1.5, { maxBankDeg: 35 });
+    b.soar = 1; b.wings(dt, { soar: 0.7 });
+  }
+  // a flushed jay: up out of the crown and away from the wing in quick bursts, then gone into the trees again past FLUSH.lifeS
+  function stepFlushed(b, dt) {
+    const S = b.state;
+    S.t += dt;
+    b.steer(dt, S.yaw, b.sp.flight.cruise, S.t < FLUSH.climbS ? FLUSH.climbMs : -0.6, { maxBankDeg: 45 });
+    b.forceFlap = S.t < FLUSH.climbS ? 1 : 0; b.wings(dt, { soar: 0 });
+    if (S.t > FLUSH.lifeS) b.homing = true;
+    if (S.t > FLUSH.lifeS && b.fade < 0.01) b.mode = 'gone';
+  }
   return {
     update, cue, places, birds, stats, log, events, draw, snag, counts, tier: T,
     // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 clockwise from above, or −1),
@@ -549,6 +597,48 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     // soars on as v1's from where it is
     setAir(fn) { air = fn ?? null; if (!air && eagle.guided) { eagle.guided = false; eagle.state.left = null; eagle.state.climbMs = undefined; } },
     get guided() { return !!eagle.guided; },
+    // the glider's ridge: two hawks onto the line (made on the first call, after the cast), spread along it; null takes them off it
+    ridgeBeat(line) {
+      if (!line) { ridgeLine = null; return; }
+      const pts = line.path, len = pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+      ridgeLine = { pts, len, outM: line.outM ?? RIDGE_HAWKS.outM, overM: line.overM ?? RIDGE_HAWKS.overM, side: line.side ?? 1 };
+      while (ridgeHawks.length < RIDGE_HAWKS.n) ridgeHawks.push(make('hawk', 'gone', { pos: [0, 0, 0] }));
+      ridgeHawks.forEach((b, i) => {
+        const s0 = len * (0.3 + 0.35 * i), q = along(ridgeLine, s0), ox = -q.uz * ridgeLine.side, oz = q.ux * ridgeLine.side;
+        const x = q.x + ox * ridgeLine.outM, z = q.z + oz * ridgeLine.outM;
+        b.mode = 'ridge'; b.homing = false; b.fade = 1; b.speed = b.sp.flight.cruise; b.vy = 0;
+        b.state = { s: s0, dir: i ? -1 : 1, off: 25 * i, up: 12 * i };
+        b.pos = [x, Math.max(0, env.heightAt(x, z)) + ridgeLine.overM + 12 * i, z]; b.yaw = Math.atan2(q.ux * b.state.dir, q.uz * b.state.dir);
+      });
+    },
+    // the ridge run done: the hawks peel off out over the lake and climb away (v1's soaring takes them)
+    peelOff() {
+      if (!ridgeLine) return false;
+      for (const b of ridgeHawks) {
+        if (b.mode !== 'ridge') continue;
+        const q = along(ridgeLine, b.state.s), ox = -q.uz * ridgeLine.side, oz = q.ux * ridgeLine.side;
+        b.mode = 'soar'; b.state = { centre: [b.pos[0] + ox * 250, b.pos[2] + oz * 250], top: b.pos[1] + 250, phase: 'circle', dir: 1, radius: b.sp.flight.circleR };
+      }
+      ridgeLine = null;
+      return true;
+    },
+    get ridge() { return ridgeHawks.map((b) => ({ mode: b.mode, pos: [...b.pos], fade: b.fade })); },
+    // a low pass flushes the jays: 6–10 up out of the crown at (x, y, z), away from the track (ux, uz) on either side
+    flush({ x, y, z, ux = 0, uz = 1 }) {
+      while (jays.length < FLUSH.max) jays.push(make('jay', 'gone', { pos: [0, 0, 0] }));
+      flushN++;
+      const r = rng(hashSeed(seed, 7300 + flushN)), n = FLUSH.n[0] + Math.floor(r() * (FLUSH.n[1] - FLUSH.n[0] + 1));
+      for (let i = 0; i < n; i++) {
+        const b = jays[i], side = i % 2 ? 1 : -1, a = Math.atan2(ux, uz) + side * (FLUSH.spreadDeg[0] + r() * (FLUSH.spreadDeg[1] - FLUSH.spreadDeg[0])) * Math.PI / 180;
+        b.mode = 'flush'; b.homing = false; b.fade = 1; b.speed = 3; b.vy = FLUSH.climbMs; b.forceFlap = 1;
+        b.pos = [x + (r() - 0.5) * 10, y - 1 - r() * 3, z + (r() - 0.5) * 10]; b.yaw = a;
+        b.state = { t: -r() * 0.6, yaw: a };
+      }
+      return n;
+    },
+    get flushed() { return jays.filter((b) => b.mode === 'flush').length; },
+    // the glider's world answering: the eagle's call (the birds' sound plays the event)
+    call(who) { const b = who === 'eagle' ? eagle : null; if (!b) return false; env.emit({ kind: 'call', species: 'eagle', pos: [...b.pos], gain: 1, id: b.id }); return true; },
     // the daylight: the sun's height (none in the air at night) and its direction (the shadows)
     setDaylight(elevDeg, dir) { sunElev = elevDeg; if (dir) { sunDir[0] = dir[0]; sunDir[1] = dir[1]; sunDir[2] = dir[2]; } },
     setShelter(s) { shelter = clamp01(s); },

@@ -82,6 +82,45 @@ export const SPECIES = {
     },
     flight: { cruise: 18.7, hz: 4.7, stroke: 36, burst: [999, 999], glide: [0.4, 0.8], circleR: 60, bankDeg: 20, hoverHz: 4 },
   },
+  // the glider's (v2): the red-tailed hawks that beat along a ridge in its wind, and the Steller's jays a low pass flushes from the
+  // crowns. Red-tailed hawk: 45–65 cm long, 114–133 cm span, 0.7–1.5 kg; dark brown above, pale below with a streaked belly band,
+  // the dark leading edge under the wing, the brick-red tail (Cornell Lab, All About Birds, "Red-tailed Hawk"). Steller's jay: 30–34
+  // cm long, 45 cm span, 100–140 g; a charcoal crested head and back, deep blue wings, tail and belly, flight in bursts of quick beats
+  // (Cornell Lab, "Steller's Jay"). Bodies scaled from the osprey's and the gull's lofts.
+  hawk: {
+    name: 'red-tailed hawk', massKg: 1.1, spanM: 1.24, lengthM: 0.53,
+    body: [[-0.15, 0.026, 0.025, 0.0], [-0.1, 0.054, 0.05, -0.006], [-0.035, 0.07, 0.066, -0.004], [0.03, 0.068, 0.064, 0.006],
+      [0.085, 0.052, 0.052, 0.022], [0.12, 0.04, 0.042, 0.034], [0.15, 0.036, 0.04, 0.042], [0.18, 0.034, 0.036, 0.044], [0.205, 0.022, 0.024, 0.038]],
+    bill: { len: 0.034, depth: 0.02, hook: 1, colour: srgb(0x2b2622), cere: srgb(0xc9b25a) },
+    eye: { z: 0.185, a: 0.3, fwd: 0.35, r: 0.0075, iris: srgb(0x6a4a2a) },
+    wing: { semispan: 0.62, arm: 0.45, shoulder: [0.032, 0.03, 0.045], rootChord: 0.24, wristChord: 0.26, tipChord: 0.14,
+      primaries: 10, fingers: 5, emarg: 0.7, secondaries: 14, wristForward: 0.05, tipBack: 0.08, crook: 0.5 },
+    tail: { len: 0.2, width: 0.13, feathers: 12, shape: 'round', bars: 0 },
+    legs: { len: 0.11, colour: srgb(0xd9b84a), talon: srgb(0x111111) },
+    colours: {
+      back: srgb(0x4a3322), belly: srgb(0xe8dcc6), head: srgb(0x5a3e28), crown: srgb(0x4a3322), stripe: srgb(0x5a3e28),
+      breastBand: srgb(0x6b4a30), wingTop: srgb(0x4d3624), wingUnder: srgb(0xe4d8c2), carpal: srgb(0x3a281b),
+      flightUnder: srgb(0xd6cbb8), flightBar: srgb(0x8a7562), tailTop: srgb(0xa5482a), tailUnder: srgb(0xd8b9a0),
+    },
+    flight: { cruise: 10.5, hz: 3.4, stroke: 30, burst: [2, 4], glide: [4, 10], circleR: 28, bankDeg: 30, hoverHz: 4.5 },
+  },
+  jay: {
+    name: 'Steller\'s jay', massKg: 0.12, spanM: 0.45, lengthM: 0.32,
+    body: [[-0.08, 0.014, 0.014, 0.002], [-0.045, 0.026, 0.026, -0.002], [0.0, 0.03, 0.03, -0.002], [0.035, 0.028, 0.028, 0.004],
+      [0.06, 0.02, 0.022, 0.012], [0.08, 0.016, 0.018, 0.018], [0.095, 0.016, 0.02, 0.024], [0.11, 0.014, 0.016, 0.026], [0.122, 0.009, 0.01, 0.024]],
+    bill: { len: 0.026, depth: 0.01, hook: 0.2, colour: srgb(0x15161a), cere: srgb(0x15161a) },
+    eye: { z: 0.108, a: 0.35, fwd: 0.15, r: 0.0035, iris: srgb(0x15120f) },
+    wing: { semispan: 0.225, arm: 0.42, shoulder: [0.016, 0.012, 0.03], rootChord: 0.075, wristChord: 0.08, tipChord: 0.035,
+      primaries: 10, fingers: 2, emarg: 0.3, secondaries: 9, wristForward: 0.03, tipBack: 0.04, crook: 0.4 },
+    tail: { len: 0.13, width: 0.05, feathers: 12, shape: 'round', bars: 0 },
+    legs: { len: 0.05, colour: srgb(0x15161a), talon: srgb(0x15161a) },
+    colours: {
+      back: srgb(0x1f2a3a), belly: srgb(0x2a4a7a), head: srgb(0x1a1c20), crown: srgb(0x15171b), stripe: srgb(0x1a1c20),
+      breastBand: srgb(0x26324a), wingTop: srgb(0x1f4f9a), wingUnder: srgb(0x26324a), carpal: srgb(0x1a3f80),
+      flightUnder: srgb(0x23304a), flightBar: srgb(0x15274f), tailTop: srgb(0x1f4f9a), tailUnder: srgb(0x1c2a44),
+    },
+    flight: { cruise: 7.5, hz: 9, stroke: 40, burst: [4, 8], glide: [0.3, 0.7], circleR: 8, bankDeg: 35, hoverHz: 10 },
+  },
 };
 
 // The flap stroke over one wingbeat (phase 0–1, 0 = top of the stroke). The downstroke takes ~55 % of the cycle and

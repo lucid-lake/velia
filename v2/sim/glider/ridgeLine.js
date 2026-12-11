@@ -11,20 +11,21 @@
 //     centre (x, z) at the wing's height, then round it P.radiusM out (wider for a craft too fast for that circle at the base bank), the heading steered to the orbit's tangent turned in or out by
 //     the radius error, which sets the bank (the base bank plus the error, within ±32°); st { orbit } carries the join
 //   climbOf(path) → m the circling pilot gained (the last sample's height over the first's)
-//   ridgeOf(path) → { ok, lowS, minM, metS }   the rule on a 20 s path: over minM or more everywhere, maxM or less over the crowns
-//     for lowS, the thermal's edge (dCore ≤ edgeM) first met inside metS
+//   ridgeOf(path) → { ok, lowS, minM, metS, trackM }   the rule on a 20 s path: over minM or more everywhere, maxM or less over the
+//     crowns for lowS, the thermal's edge (dCore ≤ edgeM) first met inside metS, and trackM or more over the ground (a wing hanging
+//     into the wind sees no crowns pass)
 //   clearOf(path) → the least height over the surface along a path (the hands-off rule: RIDGE.clearM or more for handsS)
 //   ridgeTrack({ core, heading, side, V, sink, footM, wind, surface, wood }) → { p, lowS } | null   the start on a heading whose
 //     straight glide (in the air mass, carried by the wind) passes the core circleM to the turning side and meets its edge at metS's
 //     middle, raised until the glide clears the surface by minM + padM; lowS: the predicted seconds over crowns (wood(x, z)) within
-//     maxM − padM; null under RIDGE.lowS. passM: how far off the core the glide passes (RIDGE.passes; negative: the other side);
+//     maxM − padM; null under RIDGE.lowS, or where the ground track would cover under RIDGE.trackM. passM: how far off the core the glide passes (RIDGE.passes; negative: the other side);
 //     metAt: when it meets the edge (s)
 //   crownsOf(cover, height) → (x, z) → the crowns' top from the cover table (sim/glider/cover.js): the ground plus 16 m × the forest's
 //     share where it is 0.5 or more, the ground elsewhere and over the lake
 import { createCraft, stepFrame } from './flight.js';
 
 export const RIDGE = Object.freeze({
-  lookS: 20, minM: 60, maxM: 100, lowS: 8, edgeM: 90, metS: Object.freeze([4, 6]), handsS: 120, clearM: 15,
+  lookS: 20, minM: 60, maxM: 100, lowS: 8, edgeM: 90, metS: Object.freeze([4, 6]), handsS: 120, clearM: 15, trackM: 160,
   everyS: 0.25, padM: 6, circleM: 32, tries: 16, refine: 2, weak: 3, climbM: 60,   // climbM: what the circling pilot gains in handsS from the start
   passes: Object.freeze([32, 60, -32]), metAts: Object.freeze([4.5, 5.5]),   // the glides tried on each heading: off the core (m), the edge's time (s)
 });
@@ -77,21 +78,24 @@ export function createHandsOff({ makeAir, groundY, crownsAt }) {
 }
 
 export function ridgeOf(path) {
-  let minM = Infinity, low = 0, metS = null;
-  for (const s of path) {
+  let minM = Infinity, low = 0, metS = null, trackM = 0;
+  for (let i = 0; i < path.length; i++) {
+    const s = path[i];
     if (s.t > R.lookS + 1e-9) break;
+    if (i) trackM += Math.hypot(s.x - path[i - 1].x, s.z - path[i - 1].z);
     minM = Math.min(minM, s.over);
     if (s.wood && s.over <= R.maxM) low += R.everyS;
     if (metS == null && s.dCore <= R.edgeM) metS = s.t;
   }
-  const ok = minM >= R.minM && low >= R.lowS && metS != null && metS >= R.metS[0] && metS <= R.metS[1];
-  return { ok, lowS: low, minM, metS };
+  const ok = minM >= R.minM && low >= R.lowS && metS != null && metS >= R.metS[0] && metS <= R.metS[1] && trackM >= R.trackM;
+  return { ok, lowS: low, minM, metS, trackM };
 }
 
 export const clearOf = (path) => path.reduce((m, s) => Math.min(m, s.over), Infinity);
 
 export function ridgeTrack({ core, heading, side, V, sink, footM = 0, wind = { vx: 0, vz: 0 }, surface, wood, passM = R.circleM, metAt = (R.metS[0] + R.metS[1]) / 2 }) {
   const fx = Math.sin(heading), fz = -Math.cos(heading), rx = Math.cos(heading), rz = Math.sin(heading);
+  if (Math.hypot(fx * V + wind.vx, fz * V + wind.vz) * R.lookS < R.trackM) return null;   // into the wind: the ground hardly passes
   const along = Math.sqrt(R.edgeM * R.edgeM - passM * passM) + V * metAt;
   // the start in the air mass: the core passM to the turning side (side 1: on her right), along m before the abeam point
   const ax = core.x - side * rx * passM - fx * along, az = core.z - side * rz * passM - fz * along;

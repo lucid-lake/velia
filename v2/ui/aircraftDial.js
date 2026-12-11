@@ -12,13 +12,17 @@
 //               riding it and a band from zero to it; the rate in figures just under the hub, where the speed needle never sweeps
 //               (its tip stays in the upper 260°, its tail is shorter than the gap). Climbing (lift: a thermal) the band, the pointer
 //               and the figures are amber; sinking they are cream. The unit's word sits over the hub, as on a real dial
-//     HEIGHT    the window at the foot: the height above the lake, large, and the height over the ground under it, small
+//     HEIGHT    the window at the foot: the height above the lake, large, and the height over the ground under it, small; at its left
+//               a slim tape beside it from the lake to the lift's ceiling (DIAL.tape: 0 to ceilM), a cream mark at the height, an amber tick at
+//               the day's best (the session's highest, never stored): it moves up as a climb beats it, no number
 //   THE MAP  Sail's chart (chartplotter drawMap) round the craft, heading up, its rim AIRCRAFT[craft].mapM away; the craft's mark at
-//            the centre, north riding the rim, the nearest place's name in the foot
-//   airReading(row, { iasMs, heightM, groundM, climbMs }, unit) → the instrument's reading (pure)
+//            the centre, north riding the rim, the nearest place's name in the foot; a place reached this session (the island, a ridge
+//            run, a beach) a small engraved tick (f.ticks)
+//   airReading(row, { iasMs, heightM, groundM, climbMs, bestM }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
 //   craftRow(craft, { stallMs, smoothMs, vneMs }) → the row airReading and aircraftSvg read (the face and the craft's indicated speeds)
-//   const D = mountFlightDials({ craft, speeds, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs }, dt), D.el
+//   const D = mountFlightDials({ craft, speeds, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks }, dt), D.el
+//   tickPx(view, f, p) → [x, y] the map's px of a world point p { x, z } for the craft's pose f (heading up), or null past the rim  pure
 //   unit: 'kn' (the game's speeds, the top bar's wind) or 'kmh'. Nothing on them animates (the needles are set each frame, no
 //   transition), so reduced motion needs no rule of its own
 import { dialSpotCss } from './activityDials.js';
@@ -41,7 +45,8 @@ export const AIRCRAFT = Object.freeze({
 export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({ ...AIRCRAFT[craft], stallMs, smoothMs, vneMs });
 // tail: the needle's tail (from the hub); climbY: the climb figures' baseline, their top clear of the tail at every angle
 export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
-  climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2 });   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
+  climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2,   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
+  tape: Object.freeze({ x: 40.8, y0: 110.4, y1: 90.6, ceilM: 1100 }) });   // the height tape beside the window: its x, the lake's y and the ceiling's
 
 // the scale's angle (deg clockwise from 12 o'clock) of a speed in the unit; a point at radius r and angle a
 const angOf = (s, v) => DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, v / s.max));
@@ -49,14 +54,15 @@ const at = (a, r) => [+(66 + Math.sin(a * DEG) * r).toFixed(2), +(66 - Math.cos(
 const arc = (a1, a2, r) => { const [x1, y1] = at(a1, r), [x2, y2] = at(a2, r); return a2 - a1 < 0.05 ? '' : `M${x1} ${y1}A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
 const varioAng = (row, ms) => DIAL.vario.half * Math.max(-1, Math.min(1, ms / row.varioMs));
 
-export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0 } = {}, unit = 'kn') {
+const tapeY = (m) => +(DIAL.tape.y0 + (DIAL.tape.y1 - DIAL.tape.y0) * Math.min(1, Math.max(0, m / DIAL.tape.ceilM))).toFixed(2);
+export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null } = {}, unit = 'kn') {
   const U = SPEED_UNITS[unit] ?? SPEED_UNITS.kn, s = row.scale[unit] ?? row.scale.kn, v = Math.max(0, iasMs) / U.ms;
   const band = iasMs > row.vneMs ? 'over' : iasMs > row.smoothMs ? 'caution' : iasMs > 0.5 && iasMs < row.stallMs * DIAL.slowK ? 'slow' : 'normal';
   const h = Math.max(0, heightM), agl = groundM == null ? null : Math.max(0, h - groundM), c = Number.isFinite(climbMs) ? climbMs : 0;
   const c1 = Math.round(c * 10) / 10;
   return { speed: Math.round(v), unit: U.word, angle: +angOf(s, v).toFixed(1), band,
     height: Math.round(h), agl: agl == null ? null : Math.round(agl), climb: c1, climbText: `${c1 > 0 ? '+' : c1 < 0 ? '−' : ''}${Math.abs(c1).toFixed(1)}`,
-    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs };
+    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeY: tapeY(h), bestY: Number.isFinite(bestM) ? tapeY(Math.max(h, bestM)) : null };
 }
 
 export function aircraftSvg(row, unit = 'kn') {
@@ -78,6 +84,7 @@ export function aircraftSvg(row, unit = 'kn') {
 <text class="u" x="66" y="55.4">${U.word}</text>
 <text class="vr" x="66" y="${DIAL.climbY}"><tspan class="vv">0.0</tspan><tspan class="vu" dx="1.4">m/s</tspan></text>
 <rect class="win" x="44" y="88" width="44" height="25" rx="3.5"/><text class="h" x="78.6" y="102.2"><tspan class="hv">0</tspan></text><text class="hu" x="79.8" y="102.2">m</text>
+<path class="tp" d="M${DIAL.tape.x} ${DIAL.tape.y0}V${DIAL.tape.y1}"/><path class="tb" d=""/><path class="tn" d=""/>
 <text class="ag" x="66" y="110.2"></text>
 <g class="nd" transform="rotate(${DIAL.a0} 66 66)"><path class="nt" d="M64.6 66L65.3 ${66 + DIAL.tail}H66.7L67.4 66Z"/><path class="nb" d="M66 ${66 - DIAL.needleR}L67.9 62L66 70L64.1 62Z"/></g><circle class="hub" cx="66" cy="66" r="4.4"/><circle class="hub2" cx="66" cy="66" r="1.4"/></svg>`;
 }
@@ -90,6 +97,9 @@ export function paintAircraft(el, R) {
   set(q('.vp'), 'transform', `rotate(${R.varioAngle} 66 66)`);
   set(q('.vb'), 'd', R.varioAngle >= 0 ? arc(0, R.varioAngle, DIAL.vario.r) : arc(R.varioAngle, 0, DIAL.vario.r));
   txt(q('.vv'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
+  const X = DIAL.tape.x;
+  set(q('.tn'), 'd', `M${X + 0.9} ${R.tapeY}l2.4 -1.5v3Z`);
+  set(q('.tb'), 'd', R.bestY == null ? '' : `M${X - 1.6} ${R.bestY}H${X + 1.6}`);
   if (el.dataset) {
     if (el.dataset.band !== R.band) el.dataset.band = R.band;
     el.toggleAttribute('data-lift', R.lift);
@@ -131,6 +141,9 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 #lk-fly .fd-air .win{fill:rgb(4 10 18 / .72);stroke:rgb(var(--lk-cream) / .4);stroke-width:.7}
 #lk-fly .fd-air .h{font:600 14.5px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:end;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 #lk-fly .fd-air .hu{font:500 7px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .8)}
+#lk-fly .fd-air .tp{fill:none;stroke:rgb(var(--lk-cream) / .45);stroke-width:.8}
+#lk-fly .fd-air .tn{fill:rgb(var(--lk-cream))}
+#lk-fly .fd-air .tb{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.5;stroke-linecap:round}
 #lk-fly .fd-air .ag{font:500 7.2px/1 var(--lk-ui,system-ui);letter-spacing:.04em;fill:rgb(var(--lk-cream) / .82);text-anchor:middle;font-variant-numeric:tabular-nums}
 #lk-fly .fd-air .nd .nb{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:.8;stroke-linejoin:round}
 #lk-fly .fd-air .nd .nt{fill:rgb(var(--lk-cream) / .8)}
@@ -146,6 +159,23 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 `;
 // the craft's mark at the map's centre (heading up): its activity mark, a navy halo under its cream line so it reads on any ground
 const markSvg = (id) => { const d = [...(MARKS[id] ?? MARKS.glider).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]); const p = d.map((x) => `<path d="${x}"/>`).join(''); return `<g class="me" transform="translate(54 54)"><g class="ho">${p}</g>${p}</g>`; };
+
+export function tickPx(view, f, p) {
+  const mpp = view.rimM / (view.size / 2), dx = p.x - f.x, dz = p.z - f.z, c = Math.cos(f.heading), s = Math.sin(f.heading);
+  const x = view.ox + (dx * c + dz * s) / mpp, y = view.oy - (dx * s - dz * c) / mpp;
+  return Math.hypot(x - view.size / 2, y - view.size / 2) <= view.size / 2 - 6 ? [x, y] : null;
+}
+// the places reached: a small check engraved on the chart (a navy cut under a cream line), heading up with the map
+function drawTicks(cv, view, f) {
+  const g = cv.getContext?.('2d'); if (!g || !f.ticks?.length) return;
+  const dpr = cv.width / view.size;
+  g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const p of f.ticks) {
+    const q = tickPx(view, f, p); if (!q) continue;
+    for (const [w, c] of [[3.2, 'rgba(18,24,48,.85)'], [1.5, 'rgba(239,230,210,.95)']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(q[0] - 3.5, q[1]); g.lineTo(q[0] - 1, q[1] + 2.6); g.lineTo(q[0] + 4, q[1] - 3.4); g.stroke(); }
+  }
+  g.restore();
+}
 
 export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = null, doc = globalThis.document, mapHz = 5 } = {}) {
   if (!doc?.body) return null;
@@ -171,6 +201,7 @@ export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = nu
         let m = null; const size = mapEl.clientWidth;
         if (size > 0) { try { m = map(cv, { x: f.x, z: f.z, heading: f.heading, size, rimM: row.mapM, up: 'head', at: 0.5 }) || null; } catch { m = null; } }
         if (m) {
+          drawTicks(cv, m, f);
           const a = -f.heading;
           nn.setAttribute('transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`);
           if (pl.textContent !== (m.place ?? '')) pl.textContent = m.place ?? '';
