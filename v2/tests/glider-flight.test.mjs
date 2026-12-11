@@ -134,8 +134,8 @@ test('D7 D8: the roll reaches 90 % of 32° in 2.48 s; let go holds above 10° an
 
 test('D8b: let go at 20° beside a thermal core the turn holds: the bar is held against the core\'s push on the inner tip', () => {
   const c = craft({ y: 500 }); c.bank = 20 * DEG;
-  fly(c, 20, HANDS, { wx: 0, wy: 0, wz: 0, dw: -0.4 });   // the right (inner) tip in stronger lift: a push to roll out
-  near(c.bank / DEG, 20, 2, 'the bank 20 s later');
+  fly(c, 20, HANDS, { wx: 0, wy: 0, wz: 0, dw: -2.5 });   // the right (inner) tip in stronger lift: the edge roll's full 6°/s to roll out
+  near(c.bank / DEG, 20, 2.5, 'the bank 20 s later');
 });
 
 test('D9: a steady start in a 6 m/s wind; a missing wind throws', () => {
