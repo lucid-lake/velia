@@ -9,7 +9,7 @@ import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod } from '../render/gliderPilot.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
-import { HARNESS, ARMHOLE_M } from '../render/glider.js';
+import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
 
@@ -129,13 +129,23 @@ test('the harness: a leg fairing tapering a quarter metre past the feet to a tai
   for (const e of HANG_PT.suspension) { const r = podRing(e[2]), f = Math.abs(e[0] / r.a) ** r.e + Math.abs((e[1] - r.y) / r.b) ** r.e; assert.ok(Math.abs(f - 1) < 0.15, `a strap's end at ${e} on the pod (${f.toFixed(2)})`); }
 });
 
-test('the full-face helmet is a real one\'s size: 21 to 24.5 cm wide, 25 to 29 cm tall, 27 to 32 cm long with its chin bar', () => {
-  const m = buildHangMesh(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.helmet) for (let r = 0; r < 3; r++) { lo[r] = Math.min(lo[r], m.data[i * VF + r]); hi[r] = Math.max(hi[r], m.data[i * VF + r]); }
-  const [w, h, l] = [0, 1, 2].map((r) => hi[r] - lo[r]);
-  assert.ok(w > 0.21 && w < 0.245, `${(w * 100).toFixed(1)} cm wide`);
-  assert.ok(h > 0.25 && h < 0.29, `${(h * 100).toFixed(1)} cm tall`);
-  assert.ok(l > 0.27 && l < 0.32, `${(l * 100).toFixed(1)} cm long`);
+// a full-face hang-gliding helmet's shape (the Charly Insider's, the Icaro Divo's): a close shell, a long chin bar tapering to a narrow
+// prow ahead of the visor, a wide visor over the face, no tail behind
+test('the full-face helmet is a hang-gliding one: 20 to 22 cm wide, 24 to 26.5 cm tall, 29 to 32 cm long; its chin bar tapers to a prow ahead of a wide visor', () => {
+  const m = buildHangMesh(), at = (slot) => { const q = []; for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === slot && m.data[i * VF + 8] < 0.5) q.push([0, 1, 2].map((r) => m.data[i * VF + r])); return q; };
+  const shell = at(SLOT.helmet), visor = at(SLOT.visor), span = (q, r) => Math.max(...q.map((p) => p[r])) - Math.min(...q.map((p) => p[r]));
+  const [w, h, l] = [0, 1, 2].map((r) => span(shell, r));
+  assert.ok(w > 0.20 && w < 0.22, `${(w * 100).toFixed(1)} cm wide`);
+  assert.ok(h > 0.24 && h < 0.265, `${(h * 100).toFixed(1)} cm tall`);
+  assert.ok(l > 0.29 && l < 0.32, `${(l * 100).toFixed(1)} cm long`);
+  const front = Math.max(...shell.map((p) => p[2])), prow = shell.filter((p) => p[2] > front - 0.02);
+  assert.ok(span(prow, 0) < 0.4 * w, `the prow ${(span(prow, 0) * 100).toFixed(1)} cm across (the shell ${(w * 100).toFixed(1)})`);
+  assert.ok(Math.max(...prow.map((p) => p[1])) < Math.min(...visor.map((p) => p[1])), 'the prow below the visor');
+  assert.ok(front - Math.max(...visor.map((p) => p[2])) > 0.025, `the chin bar ${((front - Math.max(...visor.map((p) => p[2]))) * 100).toFixed(1)} cm ahead of the visor`);
+  // the visor seen from ahead: its triangles' area over the shell's front (width × height), a third of it or more
+  let a = 0; for (let i = 0; i < visor.length; i += 3) { const [p, q, r] = visor.slice(i, i + 3); a += Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2; }
+  assert.ok(a / (w * h) > 0.32, `the visor ${(a * 1e4).toFixed(0)} cm² from ahead, ${(100 * a / (w * h)).toFixed(0)} % of the shell's front`);
+  assert.ok(PILOT.helmet.c[2] - Math.min(...shell.map((p) => p[2])) < PILOT.helmet.r[2] + 0.002, 'no tail behind the shell');
 });
 
 test('the figure\'s own skin pipeline builds: every line it swaps in the kayaks\' skin is there', () => {
@@ -205,5 +215,10 @@ test('the harness\'s shoulder straps run from the back over the shoulder to the 
   }
   assert.ok(near > ARMHOLE_M + 0.01, `a strap's edge ${(near * 100).toFixed(1)} cm from the arm (the armhole ${(ARMHOLE_M * 100).toFixed(1)} cm)`);
   const r = podRing(HARNESS.chestZ);
-  assert.ok(HARNESS.buckle[0] < HARNESS.chestX[1] - half && HARNESS.chestX[1] + half < r.a, 'the buckle between the straps, the straps on the chest');
+  assert.ok(BUCKLE.body[0] < HARNESS.chestX[1] - half && HARNESS.chestX[1] + half < r.a, 'the buckle between the straps, the straps on the chest');
+  // the buckle's parts inside its body: the tongue, its bar slot in the tongue, the squeeze tabs beside the tongue; the body wider than the strap
+  assert.ok(BUCKLE.tongue[0] < BUCKLE.body[0] && BUCKLE.tongue[1] < BUCKLE.body[1], 'the tongue inside the body');
+  assert.ok(BUCKLE.slot[0] < BUCKLE.tongue[0] && BUCKLE.slot[2] + BUCKLE.slot[1] < BUCKLE.tongue[1], 'the bar slot inside the tongue');
+  assert.ok(BUCKLE.tabs[0] > BUCKLE.tongue[0] && BUCKLE.tabs[0] + BUCKLE.tabs[1] < BUCKLE.body[0] && BUCKLE.tabs[2] < BUCKLE.body[1] - BUCKLE.corner, 'the tabs between the tongue and the body\'s edge');
+  assert.ok(BUCKLE.body[1] > HARNESS.chestWebM / 2, 'the body wider than the chest strap');
 });

@@ -15,8 +15,9 @@
 //                   the carabiner; the harness's nylon (dark slate sides, a charcoal belly, a lake-blue back panel piped in pale grey,
 //                   pale grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's seam
 //                   band, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
-//                   round the sleeves), the reserve's container, the full-face helmet (gloss white, a lake-blue crown stripe, a black
-//                   rubber seal and trim, a charcoal chin curtain round the neck) and its smoked visor on the figure's head. Worn, not new: sun
+//                   round the sleeves), the reserve's container, the full-face helmet (blue metallic over a carbon-look chin bar and
+//                   lower band, a black rubber seal, trim and visor pivots, a charcoal chin curtain round the neck) and its wide smoked
+//                   visor with a bronze mirror on the figure's head. Worn, not new: sun
 //                   fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the terrain's shadow where
 //                   the land's shadow map has it, the faces turned down lit by the sunlit ground; the pilot's things in the pilot's
 //                   light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky). Three levels by the
@@ -61,7 +62,16 @@ export const MOTES_MAX = 160;
 export const ARMHOLE_M = 0.072;
 // the harness's webbing and trim (m): the webbing's width, where each shoulder strap meets the chest (half spacing at the collar and
 // at the chest strap, its z), the chest strap's width, the buckle's half sizes (across, along) and the armholes' bound edge
-export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, buckle: Object.freeze([0.032, 0.021]), bindM: 0.014 });
+export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, bindM: 0.014 });
+// the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
+// tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
+// width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
+export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner: 0.007, tongue: Object.freeze([0.012, 0.0165]), slot: Object.freeze([0.0075, 0.0022, 0.009]),
+  tabs: Object.freeze([0.019, 0.008, 0.011]), rib: 0.0032, raise: 0.003, bevel: 0.004 });
+// the helmet's paint: the blue metallic (linear), the carbon-look band's top edge (the direction's height from the centre at the sides,
+// rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius) and the visor's bronze mirror
+export const HELMET = Object.freeze({ blue: Object.freeze([0.032, 0.105, 0.36]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
+  mirror: Object.freeze([0.05, 0.042, 0.03]) });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
@@ -75,7 +85,7 @@ const LEVELS = ['near', 'mid', 'far'];
 const DEG = Math.PI / 180;
 export const SHADE = Object.freeze({ sunY: Object.freeze([Math.sin(3 * DEG), Math.sin(8 * DEG)]), land: 0.55, water: 0.38, fadeM: Object.freeze([400, 600]),
   disc: Math.tan(0.53 * DEG), chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
-const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`;
+const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`, v2 = (a) => `vec2f(${f(a[0])}, ${f(a[1])})`;
 // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, 0); the helmet's three rows in the wing
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
@@ -106,6 +116,13 @@ fn flexY(u: f32, c: f32, lpx: f32) -> f32 {
 const HANG_SUSP = vec3f(${f(HANG_PT.suspension[0][0])}, ${f(HANG_PT.suspension[0][1])}, ${f(HANG_PT.suspension[0][2])});   // the shoulder straps' anchor (render/gliderMesh.js HANG_PT)
 const HIPS = vec3f(${f(PILOT.hips[0])}, ${f(PILOT.hips[1])}, ${f(PILOT.hips[2])});
 const SHOULDER = vec3f(${f(PILOT.shoulder[0])}, ${f(PILOT.shoulder[1])}, ${f(PILOT.shoulder[2])});
+// the helmet (render/gliderMesh.js PILOT.helmet): its centre, the visor's port (visorAt's rounded rectangle) and the chin bar's share (chinShare), the same rules
+const HELMET_C = ${v3(PILOT.helmet.c)};
+// a point of the shell (or the visor over it) back to the direction it was built along (render/gliderMesh.js shellAt: the half sizes and the
+// box power undone; the nape's taper and the chin bar's reach are left in, small where the paint reads it)
+fn helmetDir(lp: vec3f) -> vec3f { let q = (lp - HELMET_C) / ${v3(PILOT.helmet.r)}; return normalize(sign(q) * pow(abs(q), vec3f(${f(1 / PILOT.helmet.box)}))); }
+fn helmetPort(d: vec3f) -> f32 { return pow(pow(abs(d.x / ${f(PILOT.helmet.port.x)}), ${f(PILOT.helmet.port.e)}) + pow(abs((d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}), ${f(PILOT.helmet.port.e)}), ${f(1 / PILOT.helmet.port.e)}); }
+fn chinK(d: vec3f) -> f32 { let below = max(0.0, ${f(PILOT.helmet.port.at - PILOT.helmet.port.y - PILOT.helmet.chin.gap)} - d.y) / 0.6; return clamp(pow(max(d.z, 0.0), 1.5) * min(1.0, below * 2.2), 0.0, 1.0); }
 fn pilotW(p: vec3f, sl: u32) -> f32 {
   if (sl == ${SLOT.glove}u) { return 0.0; }
   if (sl == ${SLOT.strap}u || sl == ${SLOT.carabiner}u) { return clamp((${f(HANG.keelY)} - p.y) / ${f(HANG.keelY - 0.07)}, 0.0, 1.0); }
@@ -171,6 +188,8 @@ fn gn(p: vec2f) -> f32 { let i = floor(p); let fr = fract(p); let u = fr * fr * 
 fn gline(d: f32, w: f32, aa: f32) -> f32 { let ww = max(w, aa); return (1.0 - smoothstep(0.0, ww, abs(d))) * min(1.0, w / max(aa, 1e-5)); }
 // a flat band of half width w about d = 0 (webbing), its edges a pixel soft
 fn gband(d: f32, w: f32, aa: f32) -> f32 { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
+// a rounded rectangle's signed distance (half sizes b, corner radius r)
+fn rbox(p: vec2f, b: vec2f, r: f32) -> f32 { let q = abs(p) - b + vec2f(r); return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r; }
 // cloth: shadeM's fabric terms, plus the sun through it when it is lit from the other side (transmit: its share)
 fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: f32, back: vec3f) -> vec3f {
   var col = shadeM(world, n, alb, rough, 0.0, 0.5, fabric, 0.0);
@@ -298,8 +317,17 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let chestD = lp.z - ${f(HARNESS.chestZ)};
       let under = select(1.0, 0.0, back) * smoothstep(0.02, 0.06, yc - lp.y);
       let chest = gband(chestD, ${f(HARNESS.chestWebM / 2)}, aa) * (1.0 - smoothstep(sx - 0.005, sx + 0.005, abs(lp.x))) * under;
-      let bk = (1.0 - smoothstep(${f(HARNESS.buckle[0] - 0.003)}, ${f(HARNESS.buckle[0])}, abs(lp.x))) * (1.0 - smoothstep(${f(HARNESS.buckle[1] - 0.003)}, ${f(HARNESS.buckle[1])}, abs(chestD))) * under;
-      let bkSlot = (1.0 - smoothstep(${f(HARNESS.buckle[0] * 0.6 - 0.002)}, ${f(HARNESS.buckle[0] * 0.6)}, abs(lp.x))) * (1.0 - smoothstep(0.005, 0.007, abs(chestD))) * bk;
+      // the chest strap's quick-release buckle (BUCKLE): a satin aluminium body with rounded corners and a bevelled edge, a ribbed
+      // squeeze tab each side, the black anodised tongue in its middle with the webbing's bar slot
+      let bq = vec2f(lp.x, chestD);
+      let dBody = rbox(bq, ${v2(BUCKLE.body)}, ${f(BUCKLE.corner)});
+      let bk = (1.0 - smoothstep(-0.0006, 0.0006, dBody)) * under;
+      let dTongue = rbox(bq, ${v2(BUCKLE.tongue)}, ${f(BUCKLE.corner * 0.6)});
+      let tongue = (1.0 - smoothstep(-0.0006, 0.0006, dTongue)) * bk;
+      let bkSlot = (1.0 - smoothstep(-0.0005, 0.0005, rbox(bq - vec2f(0.0, ${f(BUCKLE.slot[2])}), ${v2(BUCKLE.slot)}, 0.0015))) * tongue;
+      let tabX = abs(lp.x) - ${f(BUCKLE.tabs[0])};
+      let tab = step(0.0, tabX) * step(tabX, ${f(BUCKLE.tabs[1])}) * step(abs(chestD), ${f(BUCKLE.tabs[2])}) * bk;
+      let rib = gline(fract(chestD / ${f(BUCKLE.rib)} + 0.5) - 0.5, 0.25, aa / ${f(BUCKLE.rib)}) * tab;
       let stitch = max(gline(abs(sD) - wHalf * 0.72, 0.0012, aa) * shoulder, gline(abs(chestD) - ${f(HARNESS.chestWebM / 2)} * 0.7, 0.0012, aa) * chest) * step(0.45, fract((lp.z + lp.x) * 140.0));
       let web = max(shoulder, chest);
       let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
@@ -307,7 +335,8 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
       let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near
         + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
-        + (0.002 * web + 0.0025 * bk + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa));
+        + (0.002 * web + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa))
+        + (${f(BUCKLE.raise)} * smoothstep(0.0, -${f(BUCKLE.bevel)}, dBody) + 0.0012 * smoothstep(0.0, -0.0015, dTongue) - 0.0015 * bkSlot - 0.0006 * rib) * under * (1.0 - smoothstep(0.002, 0.008, aa));
       n = bumpN(n, v.rp, h);
       let ny = max(fwidth(nw.y), 1e-3);
       let along = smoothstep(-0.32, -0.28, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
@@ -334,8 +363,9 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       alb = mix(alb, vec3f(0.035, 0.095, 0.24), tail);
       alb = mix(alb, vec3f(0.45, 0.46, 0.47), rim);
       alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08 * (1.0 - web);
-      alb = mix(alb, mix(vec3f(0.22, 0.225, 0.235), vec3f(0.02), bkSlot), bk);
-      col = shadeM(v.world, n, alb, mix(mix(0.88, 0.35, tail), 0.3, bk), 0.9 * bk * (1.0 - bkSlot), 0.5, mix(mix(0.9, 0.2, tail), 0.0, bk), 0.0);
+      let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
+      alb = mix(alb, metalA, bk);
+      col = shadeM(v.world, n, alb, mix(mix(0.88, 0.35, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), 0.5, mix(mix(0.9, 0.2, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
       if (v.uc.y > 0.5) {   // the chin curtain (render/gliderMesh.js curtainAt): charcoal padded nylon, quilted in rings round the neck, a seam at the rim
@@ -345,26 +375,40 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.5, 0.9, 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // a full-face shell in gloss white with a lake-blue stripe over the crown, a navy pinstripe each side; the visor's port (the
-      // visor is its own slot) ringed by a black rubber seal; a black rubber trim round the neck
-      let d = normalize(lp - vec3f(${f(PILOT.helmet.c[0])}, ${f(PILOT.helmet.c[1])}, ${f(PILOT.helmet.c[2])}));
-      let port = length(vec2f(d.x / ${f(PILOT.helmet.port[0])}, (d.y - ${f(PILOT.helmet.port[2])}) / ${f(PILOT.helmet.port[1])}));
+      // a two-tone full-face shell (HELMET): blue metallic over the crown and the upper sides under a clear coat; the chin bar and a
+      // band along the lower rim, rising toward the nape, in carbon look (a fine 2/2 twill, gone at a distance), a thin silver pin
+      // line between the two; the wide visor's port ringed by a black rubber seal; a black visor pivot at each temple with its screw;
+      // a black rubber trim round the neck
+      let d = helmetDir(lp);
+      let port = helmetPort(d);
       let ew = max(fwidth(port), 1e-3); let front = smoothstep(-0.05, 0.05, d.z);
-      let seal = (1.0 - smoothstep(1.10 - ew, 1.10 + ew, port)) * front;
-      let stripe = (1.0 - smoothstep(0.11 - fwidth(d.x), 0.11 + fwidth(d.x), abs(d.x))) * smoothstep(-0.3, -0.1, d.y) * (1.0 - front * (1.0 - smoothstep(1.3, 1.4, port)));
-      let pin = gline(abs(d.x) - 0.135, 0.008, max(fwidth(d.x), 1e-3)) * smoothstep(-0.3, -0.1, d.y) * (1.0 - front * (1.0 - smoothstep(1.3, 1.4, port)));
+      let seal = (1.0 - smoothstep(1.08 - ew, 1.08 + ew, port)) * front;
+      let dw = max(length(fwidth(d)), 1e-3);
+      let split = max(chinK(d) - 0.12, (${f(HELMET.band.y)} + ${f(HELMET.band.rise)} * max(-d.z, 0.0)) - d.y);
+      let carbon = smoothstep(-dw, dw, split);
+      let pin = gline(split - 0.012, 0.008, dw) * (1.0 - seal);
+      let pv = select(1.0, length(vec2f(abs(d.x) - ${f(HELMET.pivot[0])}, d.y - ${f(HELMET.pivot[1])})), d.z > -0.4 && abs(d.x) > 0.8);
+      let pivot = 1.0 - smoothstep(${f(HELMET.pivot[2])} - dw, ${f(HELMET.pivot[2])} + dw, pv); let screw = 1.0 - smoothstep(${f(HELMET.pivot[2] * 0.35)} - dw, ${f(HELMET.pivot[2] * 0.35)} + dw, pv);
       let trim = smoothstep(-0.80, -0.84, d.y + 0.25 * d.z);
+      let tw = lp * 260.0; let weave = step(0.5, fract((tw.x + tw.y + tw.z) * 0.5 + 0.25 * step(0.5, fract((tw.x - tw.y) * 0.5))));
+      let fine = 1.0 - smoothstep(0.001, 0.0025, aa);
       let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * smoothstep(0.0, -0.08, d.y);
-      var alb = vec3f(0.66, 0.66, 0.64) * (1.0 - 0.08 * scuff);
-      alb = mix(alb, vec3f(0.03, 0.10, 0.28), stripe); alb = mix(alb, vec3f(0.018, 0.045, 0.14), pin);
-      let shell = paint(v.world, n, alb, 0.35, 1.0, 1.0, 1.0);
+      let V = normalize(F.cam.xyz - v.world); let flop = mix(0.55, 1.0, max(dot(n, V), 0.0));   // the metallic flake darker at the grazing edge
+      var alb = ${v3(HELMET.blue)} * flop * (1.0 - 0.06 * scuff);
+      alb = mix(alb, vec3f(0.022, 0.023, 0.026) * (1.0 + 0.25 * (weave - 0.5) * fine), carbon);
+      alb = mix(alb, vec3f(0.55, 0.56, 0.58), pin * 0.9);
+      let shell = paint(v.world, n, alb, mix(0.32, 0.22, carbon), 1.0, 1.0, 1.0);
       let rubber = shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0);
-      col = mix(shell, rubber, max(seal, trim));
+      col = mix(shell, rubber, max(max(seal, trim), pivot * (1.0 - seal)));
+      col = mix(col, metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 1.0, 1.0), screw * (1.0 - seal));
     }
-    case ${SLOT.visor}u: {   // the smoked polycarbonate visor: the sky and the sun in it, its edge in the seal's black
-      let d = normalize(lp - vec3f(${f(PILOT.helmet.c[0])}, ${f(PILOT.helmet.c[1])}, ${f(PILOT.helmet.c[2])}));
-      let port = length(vec2f(d.x / ${f(PILOT.helmet.port[0])}, (d.y - ${f(PILOT.helmet.port[2])}) / ${f(PILOT.helmet.port[1])}));
-      col = mix(paint(v.world, n, vec3f(0.010, 0.011, 0.016), 0.05, 1.0, 1.0, 1.0), shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0), smoothstep(0.96, 1.0, port));
+    case ${SLOT.visor}u: {   // the wide smoked visor: dark polycarbonate with a light bronze mirror, a shade deeper at its top, the sky and the sun in it; its edge in the seal's black
+      let d = helmetDir(lp);
+      let port = helmetPort(d);
+      let V = normalize(F.cam.xyz - v.world); let R = reflect(-V, n);
+      let tint = mix(0.6, 1.0, smoothstep(0.35, -0.1, (d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}));
+      let lens = paint(v.world, n, vec3f(0.010, 0.011, 0.016) * tint, 0.05, 1.0, 1.0, 1.0) + envAt(R) * ${v3(HELMET.mirror)} * tint;
+      col = mix(lens, shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0), smoothstep(0.96, 1.0, port));
     }
     case ${SLOT.cell}u, ${SLOT.cellUnder}u: {
       // ripstop nylon: the colour by span and chord (the lake blue past tipS, a cream chevron swept back toward the tips, marigold), the
@@ -407,7 +451,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
 fn envAt(R: vec3f) -> vec3f { return skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z))); }
 fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
-  let eSun = sunPerp() * sh; let eSky0 = ambientAt(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay()) * skyMul + skyAdd) * ao;
+  let eSun = sunPerp() * sh; let eSky0 = ambientAt(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd) * ao;
   let diff = alb / PI * (eSun * nl + eSky);
   let nv = max(dot(n, V), 0.0); let fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
   let base = ggxSpec(n, V, s, rough, vec3f(0.04)) * eSun * (1.0 - cc);
