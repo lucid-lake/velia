@@ -533,7 +533,7 @@ async function boot() {
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
   // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay). A phone
-  // draws Vikingsholm without its fine detail (src/core/features.js landmarkDetail); the trees round it join the forest's yard
+  // draws Vikingsholm without fine detail (features.js landmarkDetail); its trees join the forest's yard
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed,
     lite: feature('landmarkDetail').tier === 'lite', onTrees: (cell) => { yards.l = [cell]; pushYard(); } }));
   let landmarksLoad = null;
