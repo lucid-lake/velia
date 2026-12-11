@@ -93,7 +93,7 @@ export const POLICIES = Object.freeze({
       if (!desktopLike(p) || (p.gpu != null && p.gpu >= 3)) return 'off';
       return c.headless && (f === '' || f === 'true') ? 'off' : 'on'; } },
   // play as Tessie (owner, 2026-11-20): she is a vessel where she exists at all (a desktop or a tablet at L0-L2); a phone
-  // never sees her in the Boat plate, never gets the swap line or "Be Tessie" (it never loads her)
+  // never sees her in the panel's activity row, never gets the swap line or "Be Tessie" (it never loads her)
   playTessie: { fixed: true, axes: 'form, gpu', aliases: '?tessie=0 (off)',
     why: 'Tessie as an activity (v2/engine/activities.js: her row in the activity list, T, the menu\'s Dive in, Be Tessie on her chart mark; her player chunk fetched only when picked) wherever Tessie herself is on; never on a phone, which lists Sail alone',
     tier: (p, c, m, decide) => (decide('tessie') === 'on' ? 'on' : 'off') },

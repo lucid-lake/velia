@@ -92,6 +92,7 @@ export const CREW = Object.freeze({
   crew: Object.freeze({ z: 2.0, hipX: 1.02, hipY: 0.1, footX: 0.52, footDz: 0.13, backDeg: 8, hikeDeg: Object.freeze([12, 22]), hikeLeanDeg: 34,
     hikeFrom: 3, lullX: 0.1, puffLeadS: 0.7, zLight: -0.38, zRun: 0.22, lightMs: 3.6, runDeg: 115, runBand: Object.freeze([15, 25]), seatHoldS: 20, zStep: 0.15, standHip: 0.84 }),   // standHip: the hips standing over the sole (m); hikeFrom: the heel (deg) the hike starts to follow; lullX: inboard when flat (m); zLight/zRun: her seat forward in light air, aft running (m); runBand: aft past runDeg + [0], back under runDeg − [1] (deg), and no second change of seat within seatHoldS
   tail: Object.freeze({ mPerRad: 4.5, regrab: Object.freeze([-0.17, 0.24]), regrabS: 0.38, pickS: 0.9, settleS: 0.7, assist: 1.2 * Math.PI / 180 }),   // the working sheet's tail: m of tail per rad of sheet; the hand's travel before it slides back for a new grip; the assist hand's rate
+  feetFreshS: 0.25,   // s: her drawn feet hold her move off the coaming while the last pose is this fresh (else the roll's copy: roomDown)
   waitS: 1.2, riseK: 1.4, sitK: 1.25, crossS: 2.8, crossWinchS: 3.3, slideS: 0.9, walkS: 1.4, walkM: 0.5, tailS: 1.8, releaseS: 0.5, lingerS: 2.5, trimDegS: 3, trimRunDeg: 10, trimHeelDeg: Object.freeze([12, 15]), trimMaxS: 12, restS: 5, watchS: 2.3, standS: 2.0, settleS: 1.5, sideDeg: 4, holdHeelDeg: 30, holdRateDeg: 30, holdRateMinDeg: 12, holdIn: 0.25, holdOut: 1.4, duckDeg: Object.freeze([12, 28]),
   prep: Object.freeze({ closeDeg: 50, minDeg: 8, fastDeg: 25, rateDeg: 6, rudder: 0.15, holdS: 0.2, giveUpS: 5, handDeg: 24, handRudder: 0.4 }),   // the tack coming. Called (pose.call): she gets up on the call. By the helm alone: the bow inside handDeg of the apparent wind and closing rateDeg/s with the rudder past handRudder, held holdS. With no call line at all (pose.call absent): |awa| under closeDeg and over minDeg, closing faster than fastDeg/s (or rateDeg/s with the rudder over), held holdS; giveUpS with no tack: back to her seat
   // the helmsman's room for her as she passes in front of him (m between their hips: all of it by near, none past far; his hips back, his chest up off the wheel)
@@ -196,7 +197,7 @@ function stepBody(b, dt, m, tgtAcross, tgtFore, headAcross, headFore) {
   b.y = clamp(b.y, -B.knee.max, B.knee.max);
 }
 
-export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } = {}) {   // idle false: no breathing, shifts or glances (the tests' clean steps)
+export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, idle = true } = {}) {   // idle false: no breathing, shifts or glances (the tests' clean steps); F: her feet's steps (crewFeet.js FEET)
   const IDLE = idle ? 1 : 0;
   const st = { side: 0, cross: -1, from: 0, arrived: -99, at: { k: 'rail', s: 1, z: C.crew.z }, mv: null, plan: [], sheet: null, sheetRate: 0, trimT: 0, work: 0, workE: 0, workT: 0, release: 0, hold: 0, hike: 0, lull: 0, duck: 0, firm: 0, grips: [{ off: 0, q: -1, from: 0, to: 0 }, { off: 0, q: -1, from: 0, to: 0 }], t: 0, heel: 0, rate: 0, wheel: 0, first: true, holds: [null, null], holdK: 0,
     railZ: C.crew.z, light: false, run: false, seatT: -99, heaveAcc: 0, awaAbs: null, awaRate: 0, luffT: 0, prep: 0, trimRun: 0, trimOff: 0,
@@ -221,7 +222,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
   const CREW_MIND = Object.freeze({ ...MIND_K, idle: Object.freeze({ ...MIND_K.idle, acts: Object.freeze([...MIND_K.idle.acts, 'lean']), dur: Object.freeze({ ...MIND_K.idle.dur, lean: Object.freeze([2.4, 4.5]) }) }) });
   const HM = createCrewMind(HELM_MIND, 7919), HCUES = { free: false, busy: true, gust: null, boat: null, sheetRate: 0, jibFill: 1, waveAcc: 0, awa: 0, partner: false, eye: null, mark: null, lag: 0, other: null, furled: false };
   const CP = createCouple(), DCUES = { calm: false, herSeated: false, cue: false, call: null, landed: false, rode: false, hoisted: false, pointed: false, moor: false, made: false, together: false, sat: false }, EYE = { k: 'turn', dir: [0, 0, -1] };
-  const MIND = createCrewMind(CREW_MIND), FEET = createFeet({ ...FEET_K, stance: GAIT.stanceS }), HANDS = createHands();
+  const MIND = createCrewMind(CREW_MIND), FEET = createFeet({ ...F, stance: GAIT.stanceS }), HANDS = createHands();
+  // down off the coaming with both feet down on the sole, as drawn (her feet from the last pose, if it is under feetFreshS old): none
+  // up on the seat nor still in its step down from it (a step along the sole goes on as she moves); while she is not drawn, the roll's
+  // copy of her steps down (sim/crewWeight.js roomClear: it gives them downS)
+  const roomDown = () => {
+    const r = st.room;
+    if (r.k > CREW_ROOM.clearK || r.feet) return false;
+    if (!FEET.ready || st.t - FEET.t > C.feetFreshS) return roomClear(r);
+    const mid = (D.sole + D.seat) / 2;
+    for (let f = 0; f < 2; f++) { const o = FEET.foot(f); if (o.y > mid || (!o.planted && o.from > mid)) return false; }
+    return true;
+  };
   // his seat to windward in a steady breeze (sim/crewWeight.js createHelmSeat: the rule the roll steps too) and his feet while he moves to it and back (planted, stepped)
   const HSEAT = createHelmSeat(), HFEET = createFeet({ ...FEET_K, stance: GAIT.stanceS });
   st.seat = HSEAT.state;
@@ -408,7 +420,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, idle = true } 
     } else for (let n = 0; n < 3 && !st.mv && st.plan.length && st.hold < 0.5; n++) {   // a dwell done goes straight on to the next move
       const q = st.plan[0];
       if (q.go && q.go.k === 'winch' && q.go.s === HSEAT.state.side && HSEAT.state.u > 0.35) break;   // (his seat by that winch: she goes once he is up off it)
-      if (q.go && !roomClear(st.room)) break;   // (down off the coaming onto her seat and her feet down on the sole first: the roll holds her as long)
+      if (q.go && !roomDown()) break;   // (down off the coaming onto her seat and both feet down on the sole first)
       if (q.go) {
         st.plan.shift();
         if (q.go.k === 'watch' && st.at.k === 'watch') st.at = { ...q.go, x: st.at.x };   // (on her feet there already: the job changes, not her place)

@@ -533,7 +533,7 @@ async function boot() {
   let townsLoad = null, townsDone = false;   // townsDone: its data in (the phone's build gate)
   // the landmarks (the ruin, Vikingsholm, the waterfall) and the lawn's flag flown from the local wind; two pipelines declared
   // now, the data after the first frame (a capture: before it); a race cuts the flag with the towns (the landmarks stay). A phone
-  // draws Vikingsholm without its fine detail (src/core/features.js landmarkDetail); the trees round it join the forest's yard
+  // draws Vikingsholm without fine detail (features.js landmarkDetail); its trees join the forest's yard
   const landmarks = inGroup('towns', () => createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, msaa: P.msaa, depthFormat, errors, seed: P.seed,
     lite: feature('landmarkDetail').tier === 'lite', onTrees: (cell) => { yards.l = [cell]; pushYard(); } }));
   let landmarksLoad = null;
@@ -589,7 +589,7 @@ async function boot() {
     wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
-  const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx,
+  const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx, caustics,
     get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
     get cockpitIn() { return cockpitIn; }, get pipeQ() { return pipeQ; }, calmStart: () => calmStart(), get regatta() { return regatta; }, get startPose() { return startPose; }, get sailBirth() { return sailBirth; },
     get birthRow() { return birthRow; }, get beds() { return beds; },
@@ -2003,7 +2003,7 @@ async function boot() {
   hook.played = player;   // the played seam (engine/player.js); Tessie's handles (tessie, tessiePlay, tessiePose) are her row's hooks
   // the eye under the water as Tessie (the tests, the evidence): the flag, the frame rows, the twins built
   hook.under = () => ({ tier: underTier, on: UNDER_STATE.on, split: underSplitOn, depth: +underNow.depth.toFixed(3), surface: +underNow.h.toFixed(3), stops: +underStops.toFixed(3),
-    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', ...['boat-solid', 'boat-glb', 'moored-solid'].flatMap((n) => [`${n}-under`, `${n}-under-up`]), 'boat-cloth-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
+    built: Object.fromEntries(['water-under', 'terrain-under', 'rocks-draw-under', 'rocks-bed-draw-under', 'tessie-body-under', 'tour-solid-under', ...['boat-solid', 'boat-glb', 'moored-solid'].flatMap((n) => [`${n}-under`, `${n}-under-up`]), 'boat-cloth-under', 'kayak-skin-under', 'under-back', 'under-merge', 'under-speck', 'under-bubble', 'under-shaft', 'under-shaft-up'].map((n) => [n, !!reg.has?.(n)])), back: underBack?.stats ?? null,
     light: underLight ? { ...underLight.stats, pool: bubbles.count, emitted: bubbles.emitted } : null });
   hook.bubbles = bubbles;   // phase 2b: the bubbles' pool (the tests and the evidence)
   hook.hunts = () => hunts;   // the cups' hunts: the page tests' and the evidence's corners     // Tessie: the director, the body and the renderer (null where the policy keeps her off)

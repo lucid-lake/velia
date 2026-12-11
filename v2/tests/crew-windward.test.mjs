@@ -12,7 +12,8 @@ import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { createBoatCrew, HALCYON } from '../render/boat/crew.js';
 import { CREW_LOOKS } from '../render/boatCrew.js';
-import { createHelmSeat, createCrewWeight, HELM_SEAT } from '../sim/crewWeight.js';
+import { createHelmSeat, createCrewWeight, HELM_SEAT, CREW_ROOM } from '../sim/crewWeight.js';
+import { FEET } from '../render/boat/crewFeet.js';
 import { createBoatSim, waterFor } from '../sim/boat.js';
 import { WindField } from '../../src/sim/wind.js';
 
@@ -215,6 +216,47 @@ test('up onto the coaming and down: her feet onto the seat before her hips rise,
   assert.ok(landAt != null && solesAt != null && solesAt > landAt, 'down onto her seat first, then her feet down to the sole');
   assert.ok(through < 0.02, `no sole passes through a seat's front or top (${through.toFixed(2)} s)`);
   assert.ok(peak < 2.6, `each step up or down is a calm one (the fastest ankle ${peak.toFixed(2)} m/s; one quick swing peaked at 4.4 m/s)`);
+});
+
+// down off the coaming for a job: the lull at 26 s stands him, then a ball at 30 s sends her forward (the engine on, the jib furled)
+// (sd −1: the same on the other tack, she on the starboard rail)
+const offRoom = (t, sd = 1) => { const m = (o) => base({ ...o, heel: sd * o.heel, ...(o.boom == null ? { boom: 0.5 * sd, awa: -0.9 * sd } : {}) });
+  return t < 26 ? m({ heel: 14 * DEG }) : t < 30 ? m({ heel: 3 * DEG }) : base({ heel: 1 * DEG, furl: 1, engine: true, aws: 4, awa: 0.6, boom: 0, moor: { on: true, dir: [0, 0, -1], dist: 40, made: false } }); };
+// her first move after she was up on the coaming: when it starts, where her drawn feet are then, and when both had landed on the sole
+const SOLE_ANKLE = HALCYON.sole + 0.085;   // (an ankle over the sole at the figure's scale 1)
+function firstMoveOff(C, pose = (t) => offRoom(t)) {
+  let up = false, at = null, feet = null, down = null;
+  run(40, pose, (c, t) => {
+    if (c.state.room.k > 0.95) up = true;
+    const F = c.targets('crew', 1).feet;
+    if (up && down == null && c.state.room.feet === 0 && F.every((f) => Math.abs(f[1] - SOLE_ANKLE) < 0.002)) down = t;   // (both landed)
+    if (up && at == null && c.state.mv) { at = t; feet = F.map((f) => f[1]); }
+  }, C);
+  return { at, feet, down };
+}
+test('down off the coaming she moves only once both drawn feet are down on the sole, however long her steps take', () => {
+  const mid = (HALCYON.sole + HALCYON.seat) / 2;
+  for (const [name, F] of [['her own steps', FEET], ['steps twice as slow down off the seat', { ...FEET, riseS: FEET.riseS * 2 + 0.5 }]]) {
+    const r = firstMoveOff(createBoatCrew({ F }));
+    console.log(`${name}: both feet on the sole at ${r.down?.toFixed(2)} s, her first move at ${r.at?.toFixed(2)} s (ankles ${r.feet?.map((y) => y.toFixed(2))} m)`);
+    assert.ok(r.at != null && r.feet.every((y) => y < mid), `${name}: no foot still on the seat as she goes (ankles ${r.feet?.map((y) => y.toFixed(2))} m)`);
+    assert.ok(r.at - r.down < 0.1, `${name}: and she goes as they land (${(r.at - r.down).toFixed(2)} s after)`);
+  }
+});
+
+test('the roll\'s copy of her steps down (CREW_ROOM.downS) holds her at least as long as her drawn feet take, and not much longer, on either rail', () => {
+  for (const sd of [1, -1]) {
+    const pose = (t) => offRoom(t, sd), r = firstMoveOff(createBoatCrew(), pose), W = createCrewWeight();
+    let free = null, up = false;
+    for (let i = 0; i < Math.round(40 / DT); i++) {
+      const t = i * DT, p = pose(t);
+      W.step(DT, simOf(p), { moor: !!p.moor?.on, hoist: null, jibHand: false, engine: !!p.engine, call: null });
+      if (W.state.room.k > 0.95) up = true;
+      if (up && free == null && W.state.room.feet === 0 && W.state.room.down >= CREW_ROOM.downS) free = t;
+    }
+    console.log(`down off the ${sd > 0 ? 'port' : 'starboard'} coaming: her drawn feet both on the sole at ${r.down?.toFixed(2)} s; the roll frees her at ${free?.toFixed(2)} s`);
+    assert.ok(free >= r.down - DT && free - r.down < 0.4, `the roll frees her ${(free - r.down).toFixed(2)} s after her drawn feet land`);
+  }
 });
 
 test('moving to the seat and back: a few steps, each foot planted while it bears weight (no slide), never a leap', () => {
