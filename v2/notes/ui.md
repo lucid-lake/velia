@@ -289,7 +289,7 @@ hand (`src/core/features.js` `keyHelp`, live; `?keyhelp=0|1`; off in a capture).
 Tessie): top-left the moving map (Sail's chart drawn round the wing by `drawMap`, heading up, a 3 km rim, north riding the rim, the place
 name in the foot), top-right the flight instrument, one round face read at 176 px: a light aircraft's airspeed indicator (indicated
 airspeed in knots, 0 at the lower left over 260°; the normal range a solid cream arc from the stall, the caution range dashed, the
-never-exceed speed a heavy radial line), a glider's variometer arc over the hub (zero at the top, climb clockwise, ±5 m/s; amber in lift), the
+never-exceed speed a heavy radial line), a glider's variometer arc over the hub (total energy, so a pull-up's zoom is not lift; lagged 1 s; zero at the top, climb clockwise, ±5 m/s; amber in lift), the
 rate in figures just under the hub, where the speed needle never passes in flight (the unit's word over the hub), and an altimeter
 window at the foot (height above the lake; height over the ground under it). Amber lights only a range the needle is in that needs care
 (the caution band, the margin over the stall) and lift, so the tip reads "Keep the speed needle on the solid arc". A craft is a row of
@@ -364,7 +364,7 @@ with the load, the fuselage and T-tail, the wheels, the cockpit, the kayakers' f
 seat (the eye 0.28 m over the axis, pitched 6° down: the horizon 40 % down the frame, the lake ahead over the glare shield): the glare
 shield (`HOOD`, `hoodAt`: a black flocked visor, a squared arch from sill to sill over the panel, its rim facing the pilot 12 cm behind
 the panel, its top straight forward to the canopy's front frame, so no inside of the nose shows), the panel in its shade with its
-instruments (the airspeed on the flight's airspeed, the vario on the climb, the altimeter on the height; the compass, the radio and the
+instruments (the airspeed on the flight's airspeed, the vario on the total-energy climb, the altimeter on the height; the compass, the radio and the
 FLARM's dial under them), the cockpit's grey tub dark in the footwell, the canopy's frame (its rim along the sills and its bow over the
 glare shield's front), the yaw string on the glass just past the bow, and the glass seen from inside (whichever way the eye looks from
 the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's soft sheen where the bubble turns

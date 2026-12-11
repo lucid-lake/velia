@@ -33,7 +33,7 @@
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
 // off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
 // airspeed, climb and height top-right), shown only while you fly.
-import { createCraft, stepFrame, poseOf, lerpPose, airspeed, indicated, rho } from '../sim/glider/flight.js';
+import { createCraft, stepFrame, poseOf, lerpPose, airspeed, indicated, rho, energy, teVario } from '../sim/glider/flight.js';
 import { POLARS, steadyGlide, speedsOf, cdOf, G as GRAV } from '../sim/glider/polars.js';
 import { createSwing } from '../sim/glider/swing.js';
 import { createAir, LIFT } from '../sim/glider/lift.js';
@@ -152,7 +152,9 @@ export function createGliderPlayer(ctx) {
   let sprayN = 0;
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null, dials = null;
-  const VARIO_S = 1;   // the variometer's lag (s): a real vario's time constant, so a gust's jolt does not read as lift
+  // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
+  // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
+  const VARIO_S = 1, VARIO_K = 1 - Math.exp(-DT / VARIO_S);
   const doc = doc0;
   const svc = () => ctx.services?.() ?? null;
 
@@ -382,8 +384,10 @@ export function createGliderPlayer(ctx) {
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
       const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0), dragCd: skim.drag };
       if (land.state === 'crash') break;   // the crash show has the wing now
+      let te = 0;   // nothing climbs on the ground or in the water
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
-      else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') stepFrame(c, tick, airRec, groundY, DT);
+      else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') { const e0 = energy(c); stepFrame(c, tick, airRec, groundY, DT); te = teVario(e0, c, DT); }
+      S.vario += (te - S.vario) * VARIO_K;
       const ev = land.step(c, DT, tReal, air.ridge);
       if (ev?.state === 'ground' && (ev.grade === 'clean' || ev.grade === 'runout')) goals.land(fieldAt(sites?.fields, c.p.x, c.p.z));
       if (ev?.state === 'settle' && ctx.veil) ctx.veil(1, PLAY.settleVeilS);
@@ -596,7 +600,6 @@ export function createGliderPlayer(ctx) {
       if (!S.flareTip && land.state === 'aloft' && sound.hAgl < TIPS.flare.belowM && !sound.overWater) { S.flareTip = true; tip(TIPS.flare); }
       if (!S.diveTip && c.p.y - S.launch.at.p.y >= TIPS.dive.climbM) { S.diveTip = true; tip(TIPS.dive); }
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
-      S.vario += (c.v.y + c.w.y - S.vario) * (1 - Math.exp(-dt / VARIO_S));
       const hLake = c.p.y - polar.footM;
       if (land.state === 'aloft') stepGoals(dt, c, hLake);
       dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario, bestM: goals.best, ticks: goals.reached }, dt);
