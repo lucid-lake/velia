@@ -1,9 +1,10 @@
 // The hang glider's pilot: the kayakers' own figure (the UBC figure baked in v2/assets/kayak, CC0) on the kayaks' skin pipeline
 // ('kayak-skin', render/kayaks.js share), posed by render/figureRig.js in the WING frame (render/gliderMesh.js: x starboard, y up,
 // z aft) and carried by the wing's own rows, so the pilot banks, pitches and flexes with it. In flight the pilot lies prone along the
-// keel under the hang point, chest just over the basetube, the head held up to look ahead, each hand on its downtube 22 % up from the
-// basetube, the legs together inside the pod. For a landing the body swings upright about the hips by k × 80° (the pod's own
-// turn in render/glider.js) and the legs come down out of the pod, the hands sliding up the uprights to shoulder height. Dressed as a pilot: a
+// keel under the hang point, chest just over the basetube, the head held up to look ahead, both hands closed over the basetube a
+// shoulder's width apart, the legs together inside the pod. For a landing the body swings upright about the hips by k × 80° (the pod's
+// own turn in render/glider.js) and the legs come down out of the pod, the hands moving one at a time (the left first, the right
+// 1.25 s later, as the T2 manual asks) from the basetube to the uprights at shoulder height. Dressed as a pilot: a
 // slate-blue long-sleeved top, charcoal trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
 // helmet and its visor are the wing's mesh: the helmet is carried by the figure's head (headRows), so it sits on the real head.
 //   pilotTargets(k) → the figure's targets in the wing frame (k: 0 prone … 1 upright)   pure
@@ -11,11 +12,12 @@
 //                                         up, z its face, origin the head joint), from the head slot's palette rows   pure
 //   proneHead(k, out)                     the same frame without the figure (its asset still streaming): the prone head turned by k
 //   const R = createGliderPilotRender({ device, reg, sky, shadow, kayakRender })
-//   R.update(rows, k, { eye, focal }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the pilot proxy)
+//   R.update(rows, k, { eye, focal, sunShare }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the pilot
+//                                         proxy); sunShare: the sun the figure sees through the wing (render/glider.js pilotSunShare)
 //   R.draw(pass, c)   R.stats
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
-import { PILOT, HANG } from './gliderMesh.js';
+import { PILOT, HANG, GRIP } from './gliderMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
@@ -28,18 +30,31 @@ const DEG = Math.PI / 180;
 const rotP = (q, a) => { const H = PILOT.hips, dy = q[1] - H[1], dz = q[2] - H[2], c = Math.cos(a), s = Math.sin(a); return [q[0], H[1] + dy * c - dz * s, H[2] + dy * s + dz * c]; };
 const rotD = (d, a) => { const c = Math.cos(a), s = Math.sin(a); return [d[0], d[1] * c - d[2] * s, d[1] * s + d[2] * c]; };
 
-// a hand's place on its downtube (side −1 left, 1 right): 22 % up from the basetube when prone (level with the shoulders, out to the
-// side), sliding to 40 % (shoulder height) as the pilot stands for the landing; the wrist 3 cm inboard of the tube
-const grip = (side, k) => { const F = HANG.frame, u = 0.22 + 0.18 * Math.max(0, Math.min(1, k)); return [side * (F.base[0] + (F.top[0] - F.base[0]) * u - 0.03), F.base[1] + (F.top[1] - F.base[1]) * u, F.base[2] + (F.top[2] - F.base[2]) * u]; };
+// each hand's move to its upright over the upright turn k: the left from k 0.15 to 0.45, the right from 0.5 to 0.8 (one at a time,
+// 1.25 s apart over the 2.5 s turn); 0 on the basetube, 1 on the upright
+export const HANDS = Object.freeze({ left: Object.freeze([0.15, 0.45]), right: Object.freeze([0.5, 0.8]), upAt: 0.40 });
+const ease = (x, a, b) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+// a point on the downtube (side −1 left, 1 right) u of the way up from the basetube, the wrist 3 cm inboard of the tube
+const onTube = (side, u) => { const F = HANG.frame; return [side * (F.base[0] + (F.top[0] - F.base[0]) * u - 0.03), F.base[1] + (F.top[1] - F.base[1]) * u, F.base[2] + (F.top[2] - F.base[2]) * u]; };
+// a hand's place (m: its move, 0 … 1): over the basetube, then along it to the corner and up the upright to shoulder height
+const grip = (side, m) => {
+  const bar = [side * GRIP[0], GRIP[1], GRIP[2]], corner = onTube(side, 0.08);
+  return m < 0.5 ? lerp(bar, corner, ease(m, 0, 0.5)) : onTube(side, 0.08 + (HANDS.upAt - 0.08) * ease(m, 0.5, 1));
+};
 export function pilotTargets(k = 0) {
   const a = Math.max(0, Math.min(1, k)) * PILOT.uprightDeg * DEG, H = PILOT.hips;
   // prone: the spine from the hips toward the shoulders (forward, 11° up), the shoulders across to starboard (her right); the feet
   // aft in the pod, toes back, turning out and on to point ahead as the legs come down; the knees toward the ground
   const up = rotD([0, 0.2, -1], a), headUp = [0, 1, 0.12 * (1 - k)], toe = Math.PI * (1 - Math.min(1, k / 0.8));
+  // on the bar the palms face down over it and the elbows go out and back, level with the shoulders; on the uprights the palms face
+  // the tubes and the elbows hang
+  const mL = ease(k, ...HANDS.left), mR = ease(k, ...HANDS.right);
   return {
     hip: H.slice(), up, across: [1, 0, 0],
-    hands: [grip(-1, k), grip(1, k)],
-    elbowPole: [[-1, -0.35, 0.25], [1, -0.35, 0.25]], palm: [[-1, 0, 0.2], [1, 0, 0.2]],
+    hands: [grip(-1, mL), grip(1, mR)],
+    elbowPole: [lerp([-1, 0.15, 0.45], [-1, -0.35, 0.25], mL), lerp([1, 0.15, 0.45], [1, -0.35, 0.25], mR)],
+    palm: [lerp([0, -1, 0.15], [-1, 0, 0.2], mL), lerp([0, -1, 0.15], [1, 0, 0.2], mR)],
     feet: [rotP([-0.09, H[1] + 0.02, H[2] + 0.84], a), rotP([0.09, H[1] + 0.02, H[2] + 0.84], a)],
     kneePole: [rotD([0, -1, 0.1], a), rotD([0, -1, 0.1], a)], footFwds: [[-Math.sin(toe), 0, -Math.cos(toe)], [Math.sin(toe), 0, -Math.cos(toe)]], footTurn: 0.08,
     headLevel: 0.85, headUp, armReach: 1.06,
@@ -80,7 +95,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender 
     return true;
   };
   // rows: the wing's three world rows (render/glider.js); k the upright share; null rows: nothing drawn
-  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000 } = {}) {
+  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = 1 } = {}) {
     drawn = false; stats.drawn = false;
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!rows || !ensure(share, clips)) return null;
@@ -90,6 +105,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender 
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)
     ins[23] = cut.shirtHem; ins[27] = cut.cuff; ins[31] = cut.hem; ins[35] = cut.knee; ins[39] = cut.elbow;
     ins[47] = 0;   // no cap under the helmet (the cap colour's alpha: render/kayaks.js)
+    ins[51] = -sunShare;   // the sun through the wing, and the terrain's shadow over the land (the blade colour's alpha: render/kayaks.js skinLit)
     device.queue.writeBuffer(palBuf, 0, pal); device.queue.writeBuffer(insBuf, 0, ins);
     const d = Math.hypot(eye[0] - rows[3], eye[1] - rows[7], eye[2] - rows[11]);
     detail = 1.8 * focal / Math.max(1, d) > PILOT_DRAW.detailPx;

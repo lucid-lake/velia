@@ -1,5 +1,5 @@
 // The hang glider's pilot (v2/render/gliderPilot.js): the kayakers' own figure posed in the wing frame, against the wing's mesh
-// (v2/render/gliderMesh.js): the hands on the downtubes, the prone body inside the harness's pod, the head inside the helmet, the
+// (v2/render/gliderMesh.js): the hands on the basetube prone and on the uprights standing, the prone body inside the harness's pod, the head inside the helmet, the
 // feet on the ground when the pilot stands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK } from '../render/gliderPilot.js';
-import { POD, PILOT } from '../render/gliderMesh.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS } from '../render/gliderPilot.js';
+import { POD, PILOT, HANG } from '../render/gliderMesh.js';
 import { POLARS } from '../sim/glider/polars.js';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
@@ -29,8 +29,8 @@ function posed(k) {
 }
 const jointAt = (pal, name) => { const i = B.indexOf(name), o = i * 12, q = J[i]; return [0, 1, 2].map((r) => pal[o + r * 4] * q[0] + pal[o + r * 4 + 1] * q[1] + pal[o + r * 4 + 2] * q[2] + pal[o + r * 4 + 3]); };
 
-test('the hands hold the downtubes, prone and standing', () => {
-  for (const k of [0, 0.5, 1]) {
+test('the wrists reach their grips through the whole upright turn', () => {
+  for (const k of [0, 0.3, 0.5, 0.7, 1]) {
     const { pal } = posed(k), T = pilotTargets(k);
     for (const [i, name] of [[0, 'hand_l'], [1, 'hand_r']]) {
       const w = jointAt(pal, name), d = Math.hypot(w[0] - T.hands[i][0], w[1] - T.hands[i][1], w[2] - T.hands[i][2]);
@@ -74,4 +74,26 @@ test('standing, the soles are on the ground under the wing (the flight model\'s 
   const { out } = posed(1);
   let low = Infinity; for (const { p } of out) low = Math.min(low, p[1]);
   assert.ok(Math.abs(low + POLARS.hang.footM) < 0.06, `the lowest sole at ${low.toFixed(3)} m (the ground at ${-POLARS.hang.footM})`);
+});
+
+test('prone, both hands hold the basetube a shoulder\'s width apart; standing, both hold the uprights at shoulder height', () => {
+  const F = HANG.frame, onBar = (w) => w[1] > F.base[1] && w[1] < F.base[1] + 0.09 && Math.abs(w[2] - F.base[2]) < 0.08 && Math.abs(w[0]) > 0.2 && Math.abs(w[0]) < F.base[0] - 0.1;
+  const upAt = (w, side) => { const u = (w[1] - F.base[1]) / (F.top[1] - F.base[1]), x = side * (F.base[0] + (F.top[0] - F.base[0]) * u); return Math.abs(u - HANDS.upAt) < 0.03 && Math.abs(w[0] - x) < 0.06; };
+  const { pal: p0 } = posed(0), { pal: p1 } = posed(1);
+  for (const [name, side] of [['hand_l', -1], ['hand_r', 1]]) {
+    const w0 = jointAt(p0, name), w1 = jointAt(p1, name);
+    assert.ok(onBar(w0), `prone ${name} at ${w0.map((v) => v.toFixed(2))}`);
+    assert.ok(Math.sign(w0[0]) === side, `${name} on its own side`);
+    assert.ok(upAt(w1, side), `standing ${name} at ${w1.map((v) => v.toFixed(2))}`);
+  }
+});
+
+test('for the landing the hands move one at a time: the left leaves the bar first, the right only once the left is on its upright', () => {
+  const T = (k) => pilotTargets(k).hands, still = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9;
+  const prone = T(0);
+  const midLeft = (HANDS.left[0] + HANDS.left[1]) / 2;
+  assert.ok(!still(T(midLeft)[0], prone[0]) && still(T(midLeft)[1], prone[1]), 'the left hand moves while the right holds the bar');
+  assert.ok(HANDS.right[0] >= HANDS.left[1], 'the right waits for the left');
+  const midRight = (HANDS.right[0] + HANDS.right[1]) / 2;
+  assert.ok(still(T(midRight)[0], T(1)[0]) && !still(T(midRight)[1], T(1)[1]), 'the left is on its upright while the right moves');
 });

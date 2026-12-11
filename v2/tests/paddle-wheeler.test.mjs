@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lodDither } from '../render/lodCut.js';
 import { createPaddleWheeler, parsePaddle, wheelRate, PADDLE, TRAIL_DT } from '../sim/paddleWheeler.js';
-import { buildPaddle, buildPaddleMeshes, lodFor, lodFade, lodFadeState, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
+import { lodFade, lodFadeState } from '../render/lodCut.js';
+import { buildPaddle, buildPaddleMeshes, lodFor, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createPaddlePlugin } from '../living/paddleWheeler.js';
 import { sources, createVesselWake, VESSEL } from '../render/vesselWake.js';
@@ -109,20 +110,20 @@ const cutAt = (g, c) => (c <= 0 ? false : c >= 2 ? g >= c - 2 : g < c);
 
 test('a step between levels cross-fades: both levels drawn for half a second, their screen doors covering each pixel once; a fade asked back reverses where it is; a cut, the first frame or her jump takes the level at once', () => {
   const st = lodFadeState(), dt = 1 / 60, nearIn = LOD_M.near * (1 - LOD_M.hyst);
-  lodFade(st, nearIn + 20, { dt });
+  lodFade(st, nearIn + 20, { pick: lodFor, dt });
   assert.deepEqual(st, { band: 'mid', from: null, k: 1 }, 'the first frame: her level at once');
-  lodFade(st, nearIn - 1, { dt });
+  lodFade(st, nearIn - 1, { pick: lodFor, dt });
   assert.deepEqual([st.band, st.from, st.k], ['near', 'mid', 0], 'closing past the near edge: near arrives, mid leaves');
   let frames = 0;
-  while (st.from) { lodFade(st, nearIn - 2, { dt }); frames++; }
+  while (st.from) { lodFade(st, nearIn - 2, { pick: lodFor, dt }); frames++; }
   assert.ok(Math.abs(frames * dt - LOD_FADE.fadeS) <= dt, `the fade lasts ${(frames * dt).toFixed(3)} s`);
   assert.equal(lodDither(st, 'near'), 0, 'steady: drawn whole'); assert.equal(lodDither(st, 'mid'), -1, 'the old level gone');
   // half way into a fade back out, she turns and closes again: the fade reverses where it is
-  lodFade(st, LOD_M.near * 1.1, { dt });
+  lodFade(st, LOD_M.near * 1.1, { pick: lodFor, dt });
   assert.deepEqual([st.band, st.from], ['mid', 'near']);
-  for (let i = 0; i < 15; i++) lodFade(st, LOD_M.near * 1.1, { dt });
+  for (let i = 0; i < 15; i++) lodFade(st, LOD_M.near * 1.1, { pick: lodFor, dt });
   const k = st.k;
-  lodFade(st, nearIn - 5, { dt });
+  lodFade(st, nearIn - 5, { pick: lodFor, dt });
   assert.deepEqual([st.band, st.from], ['near', 'mid']); assert.ok(Math.abs(st.k - (1 - (k + dt / LOD_FADE.fadeS))) < 1e-9, `the share reversed (after this frame's step): ${k.toFixed(3)} → ${st.k.toFixed(3)}`);
   // every pixel is drawn by exactly one level at every share
   for (const kk of [0, 0.01, 0.25, 0.5, 0.75, 0.99]) {
@@ -131,13 +132,13 @@ test('a step between levels cross-fades: both levels drawn for half a second, th
   }
   // a new step while she fades waits for the fade to end: the leaving level is never dropped part way
   const k0 = st.k;
-  lodFade(st, LOD_M.mid * 1.2, { dt });
+  lodFade(st, LOD_M.mid * 1.2, { pick: lodFor, dt });
   assert.deepEqual([st.band, st.from], ['near', 'mid'], 'far asked mid-fade: the near-mid fade goes on');
   assert.ok(Math.abs(st.k - k0 - dt / LOD_FADE.fadeS) < 1e-9, 'its share keeps growing');
-  while (st.from === 'mid') lodFade(st, LOD_M.mid * 1.2, { dt });
+  while (st.from === 'mid') lodFade(st, LOD_M.mid * 1.2, { pick: lodFor, dt });
   assert.deepEqual([st.band, st.from, st.k], ['far', 'near', 0], 'once near is whole, the step to far starts its own fade');
   // a cut bands afresh
-  lodFade(st, LOD_M.mid * 1.2, { dt, cut: true });
+  lodFade(st, LOD_M.mid * 1.2, { pick: lodFor, dt, cut: true });
   assert.deepEqual(st, { band: 'far', from: null, k: 1 });
 });
 
