@@ -20,4 +20,7 @@ export const MARKS = Object.freeze({
   // the paraglider seen from behind: the canopy's arc (its tips turned down), the lines gathering to the pilot under it; the flight
   // dials' map draws it at the craft (ui/aircraftDial.js)
   paraglider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5C4.6 6.6 8 4.8 12 4.8s7.4 1.8 9 5.7"/><path d="M4.6 9.6 11 18.4M19.4 9.6 13 18.4M12 18.6h0"/></svg>',
+  // the sailplane seen from above: the long straight wing tapering to its tips, the slim fuselage from the nose to the fin, the T-tail's
+  // stabiliser across its top; the flight dials' map draws it at the craft (ui/aircraftDial.js)
+  sailplane: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 10.6 12 9.6l10.5 1M1.5 10.6l10.5.4 10.5-.4"/><path d="M12 5.2v14.6M9.2 19.6h5.6"/></svg>',
 });

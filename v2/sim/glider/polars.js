@@ -1,6 +1,7 @@
 // The glider's polar rows: one frozen row per craft, read by sim/glider/flight.js. Pure data plus a load-time check.
 //   POLARS.hang   the hang glider (a T2C-class topless wing, 13.4 m², 9.9 m span, 100 kg flying mass)
 //   POLARS.para   the paraglider (an EN-B wing, 22 m² projected, 8.8 m projected span, 100 kg all up): slower, tighter, a gentle glide
+//   POLARS.sailplane   the sailplane (a single-seat glass club sailplane, 12.9 m², 15 m span, 336 kg): fast and far, glide 32.5, the energy game
 //   steadyGlide(polar, cl, rhoKgM3, massKg?) → { speedMs, sinkMs, glide }   the steady straight glide at one CL (closed form)
 //   speedsOf(polar) → { stallMs, smoothMs, vneMs }   its indicated speeds for an airspeed dial: the stall at clMax, the top of the
 //                                                  normal range at the fast glide (clFast; a row's clSmooth wins), the never-exceed
@@ -53,7 +54,32 @@ const PARA = Object.freeze({
   footM: 1.0, wingUpM: 7.6, groundMu: 0.8,
 });
 
-export const POLARS = Object.freeze({ hang: HANG, para: PARA });
+// The sailplane: a single-seat glass club sailplane (Wikipedia "Schleicher ASK 23": 15 m, 12.9 m², 7.1 m long, best glide 34, stall
+// 60 km/h, Vne 220 km/h, 148 km/h in rough air). Its drag is XCSoar's club two-seater points (ASK-21 at 468 kg on 17.95 m², numbers only)
+// flown at the same wing loading (336 kg on 12.9 m², 26 kg/m²), so the speeds and the glide are those points': at the lake trim 80.7
+// km/h, best glide 32.6 at 97 km/h (flat from 90 to 105), minimum sink 0.72 m/s at 73 km/h, 64 to 161 km/h; the stall 58 km/h indicated. Stick and rudder:
+// A/D roll (heavier than the hang glider: the long wings' inertia, τ 0.8 s, 17°/s), W/S the elevator (trim at CL 1.0, a pilot's trim
+// lever between thermals, not minimum sink); a 45° bank, the best circle in a thermal. nMax 3: a pull at 150 km/h zooms it about 60 m
+// back to 80 km/h, the energy game. The flare is the hold-off on its wheel: a held S near the ground holds the lift at CL 1.08, so it
+// floats on, settling as it slows, without the balloon a full pull would give, no drag added; a touchdown up to 25 m/s over the ground is clean (landMs). vneMs is true airspeed (the
+// flight's drag past it: 220 km/h indicated at the lake); its dial reads indicated (vneIasMs, 220 km/h; normal to 148 km/h at clFast).
+// footM: the wheel's foot 0.58 m under the CG; wingUpM: the wing 0.25 m over it; groundMu: the wheel brake on the roll-out.
+const SAIL = Object.freeze({
+  id: 'sailplane', massKg: 336, areaM2: 12.9, spanM: 15,
+  points: Object.freeze([[74.1, 0.67], [101.9, 0.90], [166.7, 2.68]]),   // XCSoar ASK-21 points (km/h, sink m/s) at 468 kg on 17.95 m², sea level
+  cd: Object.freeze([0.01032, 0.00069, 0.02173]),
+  clMax: 1.60, clTrim: 1.00, clFast: 0.25, clSlow: 1.728, clFlare: 1.08,
+  liftSlope: 5.6,                                     // per rad, AR 17.4: the drawn pitch only
+  nMax: 3.0, vneMs: 67.1, vneIasMs: 61.1, bankMaxRad: 0.7854,   // 220 km/h indicated (true at the lake); 45°
+  tauCl: 0.30, tauClFlare: 0.3, tauFlare: 0.3,
+  roll: Object.freeze({ k: 1.0, kHold: 3, tau: 0.8, rateMax: 0.297 }),   // 17°/s
+  kV: 0.35,
+  stall: Object.freeze({ drop: 0.30, dCd: 0.06, tauIn: 0.40, tauOut: 0.80, latch: 0.95, ease: -0.3 }),
+  dCdFlare: 0, kEdge: 0.5, edgeMaxRad: 0.1047,
+  footM: 0.58, wingUpM: 0.25, groundMu: 0.25, landMs: 25,
+});
+
+export const POLARS = Object.freeze({ hang: HANG, para: PARA, sailplane: SAIL });
 
 export const cdOf = (polar, cl) => polar.cd[0] + polar.cd[1] * cl + polar.cd[2] * cl * cl;
 

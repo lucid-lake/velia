@@ -14,7 +14,8 @@
 //   const R = createGliderPilotRender({ device, reg, sky, shadow, kayakRender })
 //   R.update(rows, k, { eye, focal, sunShare, targets }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the
 //                                         pilot proxy); sunShare: the sun the figure sees through the wing (render/glider.js pilotSunShare);
-//                                         targets: the pose (the paraglider's seated pilot, render/paraMesh.js seatedTargets), else pilotTargets(k)
+//                                         targets: the pose (the paraglider's seated pilot, render/paraMesh.js seatedTargets), else pilotTargets(k);
+//                                         cap: a twill cap on the bare head (the sailplane's pilot), else none (a helmet's head)
 //   R.draw(pass, c)   R.stats
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
@@ -23,7 +24,7 @@ import { pickLook } from '../../src/sim/props/paddler/look.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
-  kit: Object.freeze({ top: '#3E5470', shorts: '#2B2D31', shoes: '#3A3530' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
+  kit: Object.freeze({ top: '#3E5470', shorts: '#2B2D31', shoes: '#3A3530' }), cap: Object.freeze([0.36, 0.30, 0.19, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 const DEG = Math.PI / 180;
 
@@ -96,7 +97,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender 
     return true;
   };
   // rows: the wing's three world rows (render/glider.js); k the upright share; null rows: nothing drawn
-  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = 1, targets = null } = {}) {
+  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = 1, targets = null, cap = false } = {}) {
     drawn = false; stats.drawn = false;
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!rows || !ensure(share, clips)) return null;
@@ -105,7 +106,8 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender 
     const cut = PILOT_LOOK.cut;
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)
     ins[23] = cut.shirtHem; ins[27] = cut.cuff; ins[31] = cut.hem; ins[35] = cut.knee; ins[39] = cut.elbow;
-    ins[47] = 0;   // no cap under the helmet (the cap colour's alpha: render/kayaks.js)
+    // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a sand twill cap (the cap colour: render/kayaks.js)
+    if (cap) ins.set(PILOT_LOOK.cap, 44); else ins[47] = 0;
     ins[51] = -sunShare;   // the sun through the wing, and the terrain's shadow over the land (the blade colour's alpha: render/kayaks.js skinLit)
     device.queue.writeBuffer(palBuf, 0, pal); device.queue.writeBuffer(insBuf, 0, ins);
     const d = Math.hypot(eye[0] - rows[3], eye[1] - rows[7], eye[2] - rows[11]);

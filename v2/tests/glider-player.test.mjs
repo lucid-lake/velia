@@ -135,3 +135,27 @@ test('the paraglider down: the brakes on and its canopy surges over the standing
   assert.ok(Math.abs(s.swing.pitch - 100) < 1, `the canopy on the ground ahead (${s.swing.pitch}°)`);
   assert.deepEqual(last.brake, [1, 1]);
 });
+
+test('the sailplane: its fuselage drawn along the path at trim, nose down on a fast run; it comes to rest on a wingtip after its landing', () => {
+  const poses = [];
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
+    veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'sailplane' });
+  assert.ok(G.swap().ok); assert.equal(G.craft.polar, POLARS.sailplane);
+  for (let i = 0; i < 240; i++) frame(G, {});
+  const DEG = Math.PI / 180, c = G.craft, gamma = Math.asin(c.v.y / Math.hypot(c.v.x, c.v.y, c.v.z));
+  assert.ok(Math.abs(poses.at(-1).pitch - gamma) < 1.5 * DEG, `at trim the fuselage along the path (${((poses.at(-1).pitch - gamma) / DEG).toFixed(2)}°)`);
+  G.hold(['KeyW']); for (let i = 0; i < 300; i++) frame(G, {});
+  const c2 = G.craft, g2 = Math.asin(c2.v.y / Math.hypot(c2.v.x, c2.v.y, c2.v.z));
+  assert.ok(poses.at(-1).pitch - g2 < -3 * DEG, `fast, the nose below the path (${((poses.at(-1).pitch - g2) / DEG).toFixed(2)}°)`);
+  // a landing on the flat: held off on its wheel, run out, at rest the right wingtip down
+  G.hold([]); for (let i = 0; i < 60 * 40; i++) frame(G, {});   // back to its trim speed
+  G.place({ x: 0, y: GROUND + POLARS.sailplane.footM + 3, z: 0, heading: 0 });
+  for (let i = 0; i < 60 * 30 && G.stats().state !== 'ended'; i++) { G.hold(G.craft.contact.hFeet < 2.5 ? ['KeyS'] : []); frame(G, {}); }
+  for (let i = 0; i < 150; i++) frame(G, {});
+  assert.equal(G.stats().state, 'ended');
+  assert.equal(G.stats().end.grade, 'clean', 'held off onto its wheel at its landing speed: a clean landing, no balloon');
+  const rest = poses.at(-1).bank - G.craft.bank;
+  assert.ok(Math.abs(rest / DEG - 8) < 0.1, `at rest on its right wingtip (${(rest / DEG).toFixed(2)}°)`);
+});

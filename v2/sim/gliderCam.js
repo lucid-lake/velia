@@ -1,6 +1,6 @@
 // The glider's camera rig: a level-horizon chase behind the wing and the pilot's eye under it. Pure (no DOM, no clock, no
 // randomness); one rig a glider player, its state kept between frames, nothing allocated per frame.
-//   const cam = createGliderCam(K = GCAM);   cam.view('chase' | 'eye');   (GCAM_PARA: the paraglider's)   cam.reset()   (the next step starts settled: no spring motion)
+//   const cam = createGliderCam(K = GCAM);   cam.view('chase' | 'eye');   (GCAM_PARA: the paraglider's, GCAM_SAIL: the sailplane's)   cam.reset()   (the next step starts settled: no spring motion)
 //   cam.step(dt, pose, look, env) → { pos, target, up, fov, near }   the camera record placeCamera reads (the same object each frame)
 // pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma } (world metres, the ground velocity m/s; heading rad clockwise from north,
 // turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z)
@@ -36,6 +36,13 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
   chase: Object.freeze({ ...GCAM.chase, back: 24, backMax: 36, up: 5, pitchDeg: -6 }),
   eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.74, -0.14]) }),
   approach: Object.freeze({ ...GCAM.approach, back: 16, up: 3, pitchDeg: 0 }),
+});
+// the sailplane's rig: its 15 m wing needs the chase farther back and lower, nearly level, so the whole span and the T-tail frame with
+// the lake beyond; the pilot's eye sits under the canopy at the seated pilot's eyes, the coaming and the glass's frame low in the view
+export const GCAM_SAIL = Object.freeze({ ...GCAM,
+  chase: Object.freeze({ ...GCAM.chase, back: 22, backMax: 32, up: 3.2, pitchDeg: -6 }),
+  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.22, -1.00]), pitchDeg: -2, near: 0.05 }),
+  approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
