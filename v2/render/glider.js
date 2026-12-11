@@ -121,8 +121,14 @@ const HELMET_C = ${v3(PILOT.helmet.c)};
 // a point of the shell (or the visor over it) back to the direction it was built along (render/gliderMesh.js shellAt: the half sizes and the
 // box power undone; the nape's taper and the chin bar's reach are left in, small where the paint reads it)
 fn helmetDir(lp: vec3f) -> vec3f { let q = (lp - HELMET_C) / ${v3(PILOT.helmet.r)}; return normalize(sign(q) * pow(abs(q), vec3f(${f(1 / PILOT.helmet.box)}))); }
-fn helmetPort(d: vec3f) -> f32 { return pow(pow(abs(d.x / ${f(PILOT.helmet.port.x)}), ${f(PILOT.helmet.port.e)}) + pow(abs((d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}), ${f(PILOT.helmet.port.e)}), ${f(1 / PILOT.helmet.port.e)}); }
-fn chinK(d: vec3f) -> f32 { let below = max(0.0, ${f(PILOT.helmet.port.at - PILOT.helmet.port.y - PILOT.helmet.chin.gap)} - d.y) / 0.6; return clamp(pow(max(d.z, 0.0), 1.5) * min(1.0, below * 2.2), 0.0, 1.0); }
+fn helmetPort(d: vec3f) -> f32 {
+  let e = ${f(PILOT.helmet.port.e)};
+  return pow(pow(abs(d.x / ${f(PILOT.helmet.port.x)}), e) + pow(abs((d.y - ${f(PILOT.helmet.port.at)}) / ${f(PILOT.helmet.port.y)}), e), 1.0 / e);
+}
+fn chinK(d: vec3f) -> f32 {
+  let below = max(0.0, ${f(PILOT.helmet.port.at - PILOT.helmet.port.y - PILOT.helmet.chin.gap)} - d.y) / 0.6;
+  return clamp(pow(max(d.z, 0.0), 1.5) * min(1.0, below * 2.2), 0.0, 1.0);
+}
 fn pilotW(p: vec3f, sl: u32) -> f32 {
   if (sl == ${SLOT.glove}u) { return 0.0; }
   if (sl == ${SLOT.strap}u || sl == ${SLOT.carabiner}u) { return clamp((${f(HANG.keelY)} - p.y) / ${f(HANG.keelY - 0.07)}, 0.0, 1.0); }
@@ -336,7 +342,8 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near
         + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
         + (0.002 * web + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa))
-        + (${f(BUCKLE.raise)} * smoothstep(0.0, -${f(BUCKLE.bevel)}, dBody) + 0.0012 * smoothstep(0.0, -0.0015, dTongue) - 0.0015 * bkSlot - 0.0006 * rib) * under * (1.0 - smoothstep(0.002, 0.008, aa));
+        + (${f(BUCKLE.raise)} * smoothstep(0.0, -${f(BUCKLE.bevel)}, dBody) + 0.0012 * smoothstep(0.0, -0.0015, dTongue) - 0.0015 * bkSlot - 0.0006 * rib)
+          * under * (1.0 - smoothstep(0.002, 0.008, aa));
       n = bumpN(n, v.rp, h);
       let ny = max(fwidth(nw.y), 1e-3);
       let along = smoothstep(-0.32, -0.28, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));

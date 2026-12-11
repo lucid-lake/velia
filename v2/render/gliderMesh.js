@@ -93,7 +93,10 @@ export function sailLower(u, c) {
 // no tail; the chin bar (chinShare: 0 above the visor's foot and behind the cheeks, 1 at its prow) reaches forward and down and tapers
 // across to a narrow prow; helmetAt on a grid (i around, j from the crown to the neck opening); visorAt the port's patch of the shell,
 // 5 mm proud of it (render/glider.js draws the port's rubber seal on the shell and paints the chin bar: helmetPort and chinK, the same rules)
-const chinShare = (d) => { const P = PILOT.helmet.port, below = Math.max(0, (P.at - P.y - PILOT.helmet.chin.gap) - d[1]) / 0.6; return Math.min(1, Math.max(0, d[2]) ** 1.5 * Math.min(1, below * 2.2)); };
+const chinShare = (d) => {
+  const P = PILOT.helmet.port, below = Math.max(0, (P.at - P.y - PILOT.helmet.chin.gap) - d[1]) / 0.6;
+  return Math.min(1, Math.max(0, d[2]) ** 1.5 * Math.min(1, below * 2.2));
+};
 function shellAt(d) {
   const HC = PILOT.helmet, C = HC.chin;
   const e = (t) => Math.sign(t) * Math.abs(t) ** HC.box, back = Math.max(0, -d[2]), k = chinShare(d);
