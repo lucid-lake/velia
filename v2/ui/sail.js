@@ -759,7 +759,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   // first card, the attract reel, a page over the live lake (the boat framed beside it) and a glider crash's show until its card
   const loadState = () => { const l = document.getElementById('lk-load'); return !l || H.classList.contains('lk-nol') ? 'gone' : l.dataset.state ?? 'company'; };   // ?noload: no card
   const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), stats: () => services.get('perfStats') ?? null,
-    hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR) || H.hasAttribute('data-glider-show'); },   // out: the loading card went straight to play; a glider crash's replay and word (living/gliderPlayer.js)
+    // out: the loading card went straight to play; data-glider-show: a glider crash's replay and word (living/gliderPlayer.js)
+    hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR) || H.hasAttribute('data-glider-show'); },
     facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
