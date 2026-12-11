@@ -77,7 +77,7 @@ test('as Tessie, the boat\'s keys do nothing: every Sail key is hers, inert, or 
 
 test('one word set: "target" never "mark", "twist" never "vang", MOOR is moor / let go, + − one throttle cap', () => {
   const words = [...KEY_ROWS.map((r) => `${r.v} ${r.g ?? ''}`), ...KEY_SCREEN.map((c) => `${c.name} ${c.mouse ?? ''} ${c.touch ?? ''}`), ...KEY_FLAT.map((c) => `${c.name} ${c.touch}`),
-    KEY_MARK.mouse, KEY_MARK.touch, ...Object.values(KEY_PANEL).flat().map((p) => p.word), ...CONTROL_TIPS.filter((r) => typeof r.name === 'string').map((r) => r.name),
+    KEY_MARK.mouse, KEY_MARK.touch, ...Object.values(KEY_PANEL).flat().map((p) => p.word ?? p.tip), ...CONTROL_TIPS.filter((r) => typeof r.name === 'string').map((r) => r.name),
     h1Line(), h2Line(), h2Line({ touch: true }), h3Line(), h3Line({ touch: true })];
   for (const w of words) { assert.doesNotMatch(w, /\bmarks?\b/i, `"mark": ${w}`); assert.doesNotMatch(w, /\bvang\b/i, `"vang": ${w}`); }
   assert.match(KEY_MARK.mouse, /a target/);

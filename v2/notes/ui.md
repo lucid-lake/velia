@@ -276,12 +276,26 @@ most nine rows hanging from a fixed top, and a 36 px glass button on the screen'
 closed, the same spot. H (a focus-stack global: over every card, never typed into a field, no repeat, no chord, no pad or dock key) or a
 click on the tab opens and closes it; the tab is out of the Tab order, so Space stays the round key. Rows by context, each a Keys page
 row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C, TARGET (the double-click on the water, `KEY_MARK`: a mouse cap "2×"); B, I, J lit by the moments of `src/ui/moments.js` `readMoments`, M moor always;
-then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the Menu's map, the binoculars, and Esc for any
-other card (the T wheel only once drawn). Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
+then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the glider (its flight keys, then three tip rows
+on reading its flight dial: full-width lines, no caps), the Menu's map and the binoculars. No row says Esc closes: every card closes on
+Esc, so a card with no keys of its own (the T wheel only once drawn) has no rows and the plate and its button step out of its way. Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
 Out of the way while loading, on the first card and on a page over the live lake (Setup, Keys, the Logbook: the boat beside the card).
 Open on the first visit, then as left (`lakeshore.keyhelp.v1`; a stored key hints off starts it closed once). Where a keyboard is the
 hand (`src/core/features.js` `keyHelp`, live; `?keyhelp=0|1`; off in a capture). H no longer folds the cockpit on v2 (`calmHud.js`
 `foldKey: false`); the fold tabs do. Tests: `v2/tests/keyHelp.test.mjs`, `v2/tests/pages/keyHelp.page.mjs`.
+
+**The flight dials (`ui/aircraftDial.js`):** while the glider flies it owns both dial spots (Sail's Chart and Coach are off, as for
+Tessie): top-left the moving map (Sail's chart drawn round the wing by `drawMap`, heading up, a 3 km rim, north riding the rim, the place
+name in the foot), top-right the flight instrument, one round face read at 176 px: a light aircraft's airspeed indicator (indicated
+airspeed in knots, 0 at the lower left over 260°; the normal range a solid cream arc from the stall, the caution range dashed, the
+never-exceed speed a heavy radial line), a glider's variometer arc over the hub (zero at the top, climb clockwise, ±5 m/s; amber in lift), the
+rate in figures just under the hub, where the speed needle never passes in flight (the unit's word over the hub), and an altimeter
+window at the foot (height above the lake; height over the ground under it). Amber lights only a range the needle is in that needs care
+(the caution band, the margin over the stall) and lift, so the tip reads "Keep the speed needle on the solid arc". A craft is a row of
+`AIRCRAFT` (its face: scales per unit, the vario's end, the map's rim) plus its indicated speeds from its own flight model
+(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. A tablet stacks the instrument under the map; Calm never dims
+them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
+`v2/tests/pages/gliderDial.page.mjs`.
 
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button
 directly above H, the same size and style (a small bar chart; "System stats"), opens the performance numbers in the keys panel's place
