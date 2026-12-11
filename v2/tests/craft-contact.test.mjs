@@ -21,6 +21,11 @@ import { createTourBoatRender } from '../render/tourBoat.js';
 import { PONTOON, POST_STEP_M, buildTourMeshes } from '../render/tourBoatMesh.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createMooredCraft } from '../render/mooredCraft.js';
+import { MOORED_KINDS } from '../render/mooredCraftMesh.js';
+import { planDist } from '../render/boat/hullRim.js';
+import { parseKayakAsset } from '../render/kayak/asset.js';
+import { buildSupMeshes, PART, VF } from '../render/supMesh.js';
+import { readFileSync } from 'node:fs';
 import { wgslScope } from './helpers/wgslEval.mjs';
 
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
@@ -178,6 +183,57 @@ test('the kayaks and boards share one quad: every kayak (full, mid and far) and 
   assert.equal(made(true), true); assert.equal(made(false), false);
 });
 
+// each hull's waterline as its mesh meets the water ({ x across, z aft } points in its frame): the outline (the widest point of each
+// 5 cm station, both sides) of the kayak asset's hull at its draft and of the board's mesh where its faces cross y = 0 (a scupper's or
+// a well's wall at that height is inside her, not her waterline)
+const outline = (pts) => {
+  const st = new Map();
+  for (const p of pts) { const k = Math.round(p.z / 0.05), q = st.get(k); if (!q || Math.abs(p.x) > Math.abs(q.x)) st.set(k, p); }
+  const zs = pts.map((p) => p.z);
+  return { pts: [...st.values()].flatMap((p) => [{ x: Math.abs(p.x), z: p.z }, { x: -Math.abs(p.x), z: p.z }]), ends: [Math.min(...zs), Math.max(...zs)] };
+};
+async function kayakWaterline() {
+  const a = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url))), d = a.json.kayak.draft, pts = [];
+  for (let i = 0; i < a.vertices.count; i++) { const v = a.vertices.vertex(i); if (v.cls === 0 && Math.abs(v.p[1] - d) < 0.012) pts.push({ x: v.p[0], z: v.p[2] }); }
+  return outline(pts);
+}
+function boardWaterline() {
+  const { data, runs } = buildSupMeshes(), r = runs[PART.board], pts = [];
+  for (let t = r.first; t < r.first + r.count; t += 3) {
+    const P = [0, 1, 2].map((k) => [data[(t + k) * VF], data[(t + k) * VF + 1], data[(t + k) * VF + 2]]);
+    for (let k = 0; k < 3; k++) {
+      const a = P[k], b = P[(k + 1) % 3];
+      if ((a[1] > 0) !== (b[1] > 0)) { const u = a[1] / (a[1] - b[1]); pts.push({ x: a[0] + (b[0] - a[0]) * u, z: a[2] + (b[2] - a[2]) * u }); }
+    }
+  }
+  return outline(pts);
+}
+
+test('the kayaks\' and boards\' plans lie inside their hulls\' waterlines, out to the rails at their widest; their line and shade end at the plan\'s ends', async () => {
+  const g = gpu(), PC = createPaddlerContact({ ...base(g) }), h = 0.7, at = { x: 10, z: 20 };
+  PC.fill({ full: [{ ...at, water: 0, heading: h, v: 0 }], mid: [], far: [] }, [{ ...at, heading: h, v: 0, out: true }], () => 0);
+  const r = g.writes.get('paddler-contact');
+  for (const [name, o, { pts, ends }] of [['kayak', 0, await kayakWaterline()], ['board', 8, boardWaterline()]]) {
+    const rec = { x: r[o], z: r[o + 2], heading: r[o + 3] };
+    // her plan's ends in her frame (its centre aft of her origin, ± its half length) within her waterline's
+    const c = (rec.x - at.x) * -Math.sin(h) + (rec.z - at.z) * Math.cos(h);
+    assert.ok(c - r[o + 4] > ends[0] - 0.01 && c + r[o + 4] < ends[1] + 0.01,
+      `${name}: her plan ${(c - r[o + 4]).toFixed(3)} to ${(c + r[o + 4]).toFixed(3)} m, her waterline ${ends[0].toFixed(3)} to ${ends[1].toFixed(3)}`);
+    // a point of her waterline on the lake (the bow ahead: sin, -cos; starboard: cos, sin; her frame's z aft)
+    const d = (p) => planDist(at.x + Math.cos(h) * p.x - Math.sin(h) * p.z, at.z + Math.sin(h) * p.x + Math.cos(h) * p.z, rec, r[o + 4], r[o + 5], PADDLER_PLAN.stern);
+    assert.ok(pts.length > 20, `${name}: her waterline found`);
+    const inside = Math.min(...pts.map(d)); assert.ok(inside > -0.01, `${name}: no waterline point inside her plan (a plan past her raised end): ${inside.toFixed(3)} m`);
+    assert.ok(inside < 0.02, `${name}: her plan meets her side at its widest (inside her rail, the line hid under it): ${inside.toFixed(3)} m in`);
+  }
+  // past the plan's ends a small hull's line and shade fade within endM (her ends rise clear or end in a thin tail), while at her
+  // side they stay (the line's pixel floor, foreshortened along the view, drew a dark tab off the board's tail)
+  const K = codeOf('k', CONTACT_LOOKS.small), lk = (dist, dz) => wgslScope(K, '@fragment fn fs(').lets(['kp', 'endK', 'line', 'ao'], { k: 0, dist, dz, fw: 0.1 });
+  assert.ok(lk(0.2, 0.2).line < 0.01 && lk(0.2, 0.2).ao < 0.02, `0.2 m off her end: ${lk(0.2, 0.2).line.toFixed(3)}, ${lk(0.2, 0.2).ao.toFixed(3)}`);
+  assert.ok(lk(0.2, -1).line > 0.05 && lk(0.2, -1).ao > 0.2, '0.2 m off her side: there');
+  const R = codeOf('r', BOAT_CONTACT);
+  near(wgslScope(R, '@fragment fn fs(').expr('let ao = ', { kp: 0, dist: 0.2, dz: 0.2 }), BOAT_CONTACT.ao * Math.exp(-0.2 / BOAT_CONTACT.aoM), 1e-6, 'a power craft: her shade round her ends');
+});
+
 test('the glass boat: a contact for each log at her waterline; her mirror sent up or down by the ripples\' slope, so her name breaks', () => {
   const g = gpu(), TB = createTourBoatRender({ ...base(g), contact: true });
   assert.ok(g.added.includes('tour-logs-contact'));
@@ -223,6 +279,7 @@ test('the glass boat: a contact for each log at her waterline; her mirror sent u
   // between the joints a post's image breaks into dashes: where a point's own shift parts from its joints' by a few radii it is gone
   const pb = (d) => wgslScope(src.codes.tour, 'fn postBreak(').expr('return ', { d });
   assert.equal(pb(PONTOON.postR), 1, 'within a radius: whole'); assert.equal(pb(-0.3), 0, '0.3 m off: gone');
+  assert.equal(pb(4.2 * PONTOON.postR), 0, 'past four radii: gone (a wider break read as one slanted stroke at 1x)');
   const onPost = (lp) => { const W = wgslScope(src.codes.tour, 'fn onPost('); const { dz } = W.lets(['dz'], { lp }); return W.expr('return ', { lp, dz }); };
   const mid = (PONTOON.postY[0] + PONTOON.postY[1]) / 2;
   assert.equal(onPost({ x: -PONTOON.postX, y: mid, z: PONTOON.posts[2] }), true, 'a post');
@@ -250,16 +307,35 @@ test('the paddle-wheeler\'s full tier draws her own look\'s contact; the moored 
   near(ao, CONTACT_LOOKS.paddle.ao * Math.exp(-1.2 / CONTACT_LOOKS.paddle.aoM), 1e-4, 'her look, not the runabout\'s');
   const m = gpu(); createMooredCraft({ ...base(m), tier: 'full', rows: [] });
   const src = Object.entries(m.codes).find(([, c]) => c.includes('fn fsContact('))?.[1];
-  const at = (sinE, dist = 0.5) => wgslScope(src, '@fragment fn fsContact(').lets(['hi', 'line', 'ao'], { F: { sun: { w: sinE } }, dist, fw: 0.01 });
+  // the quad's reach by kind (the shader's own function)
+  const reachOfKind = (k) => wgslScope(src, 'fn reachOfKind(').expr('return ', { k });
+  const env = (sinE, dist, k = 0) => ({ F: { sun: { w: sinE } }, dist, fw: 0.01, k, reachOfKind });
+  const at = (sinE, dist = 0.5, k = 0) => wgslScope(src, '@fragment fn fsContact(').lets(['rc', 'rim', 'hi', 'line', 'ao'], env(sinE, dist, k));
   assert.ok(at(0.95).ao > 1.3 * at(0.3).ao, `the shade 0.5 m out at noon: ${at(0.95).ao.toFixed(3)} vs ${at(0.3).ao.toFixed(3)}`);
   assert.ok(at(0.95, 0.15).line > 1.5 * at(0.3, 0.15).line, 'the line 15 cm out too');
   assert.ok(at(0.95, 0).line > 1.4 * at(0.3, 0).line && at(0.95, 0).ao > 1.7 * at(0.3, 0).ao, 'both deeper at her side');
   assert.ok(at(0.95, 0.4).line > 0.1, 'the line still there 0.4 m out (seen from above her flare hides the water at her side)');
   // her topsides' image gives way to the line, and at noon to her shade (her white image over them washed the contact out)
   const img = (sinE, dist) => {
-    const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['hi', 'line', 'ao', 'aD'], { F: { sun: { w: sinE } }, dist, fw: 0.01 });
+    const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['rc', 'rim', 'hi', 'line', 'ao', 'aD'], env(sinE, dist));
     return W.lets(['aRl'], { aR: 0.5 }).aRl;
   };
   assert.ok(img(0.3, 0) < 0.25 && img(0.3, 2) > 0.45, 'past the line, whole');
   assert.ok(img(0.95, 0.5) < 0.6 * img(0.3, 0.5), `noon, half a metre out: ${img(0.95, 0.5).toFixed(3)} vs ${img(0.3, 0.5).toFixed(3)}`);
+  // all of it stays inside the quad (a ball's noon shade ran past its 0.8 m quad, whose edge cut a dark square on the water): the
+  // drawn alpha at the reach is none, a ball's shade falls off within its small reach, a boat's near her side is as it was
+  const alpha = (sinE, dist, k) => {
+    const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['rc', 'rim', 'hi', 'line', 'ao', 'aD'], env(sinE, dist, k));
+    return W.expr('let a = ', { aRl: 0, fade: 1 });
+  };
+  const ball = MOORED_KINDS.indexOf('ball');
+  for (const k of [0, ball]) {
+    const rc = reachOfKind(k);
+    near(alpha(0.95, rc, k), 0, 1e-6, `kind ${k} at its reach`); assert.ok(alpha(0.95, 0.95 * rc, k) < 0.01, `kind ${k}, 5 % inside its reach`);
+    const W = wgslScope(src, '@fragment fn fsContact('); W.lets(['rc', 'rim'], env(0.95, rc, k));
+    assert.equal(W.args('vec4f(', { refl: 1, add: 1, aRl: 0.5, fade: 1 }, [0])[0], 0, `kind ${k}: her image and ripples gone there too`);
+  }
+  assert.ok(alpha(0.95, 0.4, ball) < 0.45, `a ball's noon shade half its reach out: ${alpha(0.95, 0.4, ball).toFixed(3)}`);
+  near(alpha(0.95, 1.0, 0), at(0.95, 1.0).line + at(0.95, 1.0).ao * (1 - at(0.95, 1.0).line), 1e-9, 'a boat\'s a metre out: her line and shade whole');
+  assert.ok(at(0.95, 1.0).ao > 0.3, 'her noon shade still deep a metre out');
 });

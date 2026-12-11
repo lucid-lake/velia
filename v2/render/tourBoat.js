@@ -40,7 +40,7 @@ const LOGS = Object.freeze({ z: Object.freeze([PONTOON.deckZ[0] + 0.1, PONTOON.d
 const RIPPLE = Object.freeze({ slope: Object.freeze([0.012, 0.09]), windM: Object.freeze([0.5, 7]),
   trains: Object.freeze([Object.freeze([0, 5.2]), Object.freeze([0.9, 8.3]), Object.freeze([-1.1, 12.6])]) });
 // a post's image gone where its own sideways shift parts from its joints' by these (post radii: from, to)
-const POST_BREAK = Object.freeze([3, 8]);
+const POST_BREAK = Object.freeze([1.5, 4]);
 const REC = 5;                                // vec4 per instance record
 const DEG = Math.PI / 180;
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });

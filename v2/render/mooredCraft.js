@@ -51,9 +51,10 @@ export function bedShade(kind, g, waterY, d) {
 // skylight her flare takes off the water beside her, the topsides in the surface by Fresnel (× reflK, at most reflMax, fading up them
 // over reflH m and out from her side over reflOut m, broken and blurred by the wavelets: the contact, not a mirror), a slow ring of ripples; within nearM of the eye, reach m round her plan (a ball's ballReach), drawn lift m
 // over her waterline (the waves' crests) and laid on it by the eye's ray; highSun: the sun's sine over which the line and shade grow
-// to their high-sun width and depth
+// to their high-sun width and depth; aoReach: the most the shade's fall-off may be as a share of the reach, rim: the share of the
+// reach where the contact starts fading to none at the quad's edge
 export const MOORED_CONTACT = Object.freeze({ nearM: 220, reach: 3.0, ballReach: 0.8, lift: 0.1, reflH: 0.9, reflK: 1.2, reflMax: 0.55, reflOut: 1.5, line: 0.6, ao: 0.45, aoM: 0.6, ripple: 0.3,
-  highSun: Object.freeze([0.5, 0.9]) });
+  highSun: Object.freeze([0.5, 0.9]), aoReach: 0.4, rim: 0.6 });
 // each kind's waterplane on WP_N + 1 stations even in z: [z, half-beam, sheer height] (render/loft.js waterplane; the pontoon's tubes
 // as one plan, the ball a circle); WP_Z its first and last z
 export const WP_N = 16;
@@ -272,13 +273,15 @@ fn wpOut(k: u32, q: vec2f) -> f32 {
   return select(dx, length(vec2f(max(dx, 0.0), dz)), dz > 0.0);
 }
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
+// the quad's reach round a kind's plan (m): a boat's, or a ball's
+fn reachOfKind(k: u32) -> f32 { return select(${f(MOORED_CONTACT.reach)}, ${f(MOORED_CONTACT.ballReach)}, k == ${MOORED_KINDS.indexOf('ball')}u); }
 @vertex fn vsContact(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TV {
   var o: TV; o.ii = ii; o.world = vec3f(0.0);
   let r0 = CI[ii * ${REC}u]; let r1 = CI[ii * ${REC}u + 1u]; let r2 = CI[ii * ${REC}u + 2u];
   let k = min(u32(CI[ii * ${REC}u + 3u].w), ${MOORED_KINDS.length - 1}u);
   if (distance(F.cam.xz, vec2f(r0.w, r2.w)) > ${f(MOORED_CONTACT.nearM)} || CI[ii * ${REC}u + 8u].z < 0.0) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); return o; }
   let b = k * ${WP_N + 1}u; var hb = 0.0; for (var i = 0u; i <= ${WP_N}u; i++) { hb = max(hb, WP_TAB[b + i].y); }
-  let rc = select(${f(MOORED_CONTACT.reach)}, ${f(MOORED_CONTACT.ballReach)}, k == ${MOORED_KINDS.indexOf('ball')}u);
+  let rc = reachOfKind(k);
   var cs = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0), vec2f(0.0, 0.0), vec2f(1.0, 1.0), vec2f(0.0, 1.0));
   let c = cs[vi]; let sc = length(r0.xyz);
   let l = vec4f(mix(-hb - rc, hb + rc, c.x), ${f(MOORED_CONTACT.lift)} / sc, mix(WP_TAB[b].x - rc, WP_TAB[b + ${WP_N}u].x + rc, c.y), 1.0);
@@ -296,6 +299,9 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let dl = P - org; let q = vec2f(dot(c0, dl), dot(c2, dl)) / s2;
   let dist = wpOut(k, q);
   if (dist < 0.0) { discard; }   // under her (her hull is drawn there)
+  // all of it stays inside the quad: her shade falls off within a share of its reach (a ball's high-sun shade ran past its 0.8 m
+  // quad and the quad's edge cut a dark square on the water), and all of it is gone at the quad's edge (rim)
+  let rc = reachOfKind(k); let rim = 1.0 - smoothstep(${f(MOORED_CONTACT.rim)} * rc, rc, dist);
   let eyeD = distance(F.cam.xyz, P); let fade = 1.0 - smoothstep(${f(MOORED_CONTACT.nearM * 0.7)}, ${f(MOORED_CONTACT.nearM)}, eyeD);
   let fres = 0.02 + 0.98 * pow(1.0 - min(-den, 1.0), 5.0);
   let tt = F.cam.w; let fw = max(fwidth(dist), 1e-4);
@@ -341,7 +347,7 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // own shadow lies on the water at her side and the lake's bright body light washes a light tuck out, so both grow (noon read weak)
   let hi = smoothstep(${f(MOORED_CONTACT.highSun[0])}, ${f(MOORED_CONTACT.highSun[1])}, F.sun.w);
   let line = (1.0 - smoothstep(0.0, 0.12 * (1.0 + 3.5 * hi) + 2.5 * fw, dist)) * min(${f(MOORED_CONTACT.line)} * (1.0 + 0.5 * hi), 0.9);
-  let ao = min(${f(MOORED_CONTACT.ao)} * (1.0 + 0.8 * hi), 0.85) * exp(-dist / (${f(MOORED_CONTACT.aoM)} * (1.0 + 0.8 * hi)));
+  let ao = min(${f(MOORED_CONTACT.ao)} * (1.0 + 0.8 * hi), 0.85) * exp(-dist / min(${f(MOORED_CONTACT.aoM)} * (1.0 + 0.8 * hi), ${f(MOORED_CONTACT.aoReach)} * rc));
   let aD = line + ao * (1.0 - line);
   // her topsides' image starts past the line (the line is the water's own fold against her; her white image over it hid the line),
   // and under a high sun her own shade takes it near her side (seen from above her flare hides the line; her white image washed out
@@ -351,8 +357,8 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var R = Dr; R.y = max(R.y, 0.02);
   let rip = pow(max(sin(dist * 24.0 - tt * 2.1 + wob * 4.0), 0.0), 6.0) * exp(-dist / 0.5) * ${f(MOORED_CONTACT.ripple)} * (1.0 - smoothstep(0.02, 0.08, fw));
   let add = skyMirror(normalize(R)) * fres * rip;
-  let a = (aRl + aD * (1.0 - aRl)) * fade;
-  return vec4f((refl * aRl + add) * fade, a);
+  let a = (aRl + aD * (1.0 - aRl)) * fade * rim;
+  return vec4f((refl * aRl + add) * fade * rim, a);
 }`;
 
 // Play as Tessie: the fleet seen from under the water, in two passes of one module (render/underMedium.js UNDER_SIDE_WGSL). The twin is

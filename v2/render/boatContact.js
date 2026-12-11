@@ -33,10 +33,12 @@ import { HERO_PLAN, HULL_RIM, HULL_BAND_WGSL, planHalfBeam } from './boat/hullRi
 // are full (a planing runabout, 5 m/s, and up); plane: the planing look's share (the line and shade deepen and widen with her speed,
 // the roll tears into a spray sheet streaming aft); lift: m the quad rides over her waterline (each pixel is laid back onto it along
 // the eye's ray); sunFloor: the foam's share of the sun when it is low (a volume, not a sheet); view: the eye's elevation (deg) over
-// which a small craft's foam fades in (a flat V seen low across the water reads as floating bars), null: always
+// which a small craft's foam fades in (a flat V seen low across the water reads as floating bars), null: always; endM: m past her
+// plan's ends over which her line and shade fade (0: as at her sides; a small hull's ends rise clear on the rocker or end in a thin
+// tail, and a side's shade laid on past them drew a dark tab off her ends, the line's pixel floor stretched along the view)
 export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, lineM: 0.1, px: 2.0, ao: 0.42, aoM: 0.7, wet: 0, wetM: 0.05, wetPx: 1.5, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
   lace: 0.8, laceM: 1.0, bow: 0.95, spread: 0.354, bowS: 1.6, armL: 2.0, armW: 0.12, roll: 1.3, rollM: 0.2, waves: 0, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0,
-  plane: 1.0, lift: 0.1, sunFloor: 0.35, view: null });
+  plane: 1.0, lift: 0.1, sunFloor: 0.35, view: null, endM: 0 });
 // the other craft's looks, each the power craft's with its own widths: the paddle-wheeler (a 46 m hull: her shade and ring as wide as
 // her flare's, a light wet line at her dark boot top, the lace stronger and in a wider band), a sloop on the rival slots (her line and
 // shade nearer the player's, no soft ring: the lace is hers), the kayaks and paddleboards (a dark tuck and shade under their low rails, a hand's ring, a V of broken wavelets off the bow
@@ -46,7 +48,8 @@ export const CONTACT_LOOKS = Object.freeze({
     ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
   sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
-    bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]) }),
+    bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
+    endM: 0.06 }),
   logs: Object.freeze({ ...BOAT_CONTACT, reach: 1.6, line: 0.6, lineM: 0.05, ao: 0.4, aoM: 0.4, ring: 0.2, ringM: Object.freeze([0.06, 0.3]), lace: 0.8, laceM: 0.7, plane: 0 }),
 });
 // STERN_FROM: the share of her length from the stem where a tapered plan (stern < 1) starts drawing in; planHalfBeam: her plan's
@@ -108,9 +111,10 @@ ${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens whe
   let line = (1.0 - smoothstep(0.0, max(0.1 * lw, ${f(L.px)} * fw), dist)) * ${f(hero.line)};
   let ao = ${f(hero.ao)} * (1.0 + ${f(hero.sunSide)} * away) * exp(-dist / ${f(hero.aoM)});` : `  // planing (plane > 0): the soft band beside her chines deepens and widens with her speed (her hull runs on a sheet of disturbed
   // water); the line keeps its width (a wider dark line drew her wetted plan's corners as a hard outline)
-  let kp = ${f(L.plane)} * k;
-  let line = (1.0 - smoothstep(0.0, max(${f(L.lineM)}, ${f(L.px)} * fw), dist)) * ${f(L.line)};
-  let ao = ${f(L.ao)} * (1.0 + 0.5 * kp) * exp(-dist / (${f(L.aoM)} * (1.0 + 0.8 * kp)));`}
+  let kp = ${f(L.plane)} * k;${L.endM > 0 ? `
+  let endK = exp(-max(dz, 0.0) / ${f(L.endM)});` : ''}
+  let line = (1.0 - smoothstep(0.0, max(${f(L.lineM)}, ${f(L.px)} * fw), dist)) * ${f(L.line)}${L.endM > 0 ? ' * endK' : ''};
+  let ao = ${f(L.ao)} * (1.0 + 0.5 * kp) * exp(-dist / (${f(L.aoM)} * (1.0 + 0.8 * kp)))${L.endM > 0 ? ' * endK' : ''};`}
   let aD = line + ao * (1.0 - line);
   // foam: at rest a ring that breathes with the ripples, broken (never a solid band); under way the bow wave along her forward sides
   // and out in two arms at the Kelvin angle, the quarter wash churned off her transom
