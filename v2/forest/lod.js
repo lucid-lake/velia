@@ -49,8 +49,9 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
       // above 6 m over the lake (the bank and the strand below keep their shore pines and aspens, as the aerial's tree line does)
       open: Object.freeze([Object.freeze([-3700, -23700, -3380, -24060, 70, 0.25, 6]), Object.freeze([-3380, -24060, -3080, -24330, 75, 0.25, 6]), Object.freeze([-3080, -24330, -2900, -24520, 55, 0.35, 6])]) }),
     // species: a denser mixed conifer stand (USFS Lake Tahoe Basin: Jeffrey pine with white fir, the firs' dark cones among the pines'
-    // open crowns), so the white fir's share × 2.4 and a closer stand (keepK)
-    species: Object.freeze([1.0, 0.35, 2.4, 1.0, 0.6]), keepK: 1.05,
+    // open crowns), so the white fir's share × 2.4 and a closer stand (keepK; 0.92 since its outcrops stand only on the steep faces: the
+    // trees they no longer cut, thinned evenly, keep the stand's count and its frame cost)
+    species: Object.freeze([1.0, 0.35, 2.4, 1.0, 0.6]), keepK: 0.92,
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top, but with
     // granite knobs on the hills' steep faces (outcrop), crowns of their own colour and height, grey red-brown stems
@@ -78,8 +79,10 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // pines in clumps with gaps and bare trunks, granite crowning the hill behind the cove), so more openings and grain, outcrops on the
   // steep faces, few lodgepoles on the dry sand shore, four in five of the firs and cedars Jeffrey pines, wider crowns' spread, no aspen.
   // The granite breaks keep the default slope band: the hills behind the cove are 88 % forest and 0 % bare rock in the land cover
-  // (NLCD 2021), and the aerial photo shows a closed stand there, so a break on their gentler faces read from a wing as a pale patch
-  'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]),   // x 6,656 to 17,152, z -12,032 to 0
+  // (NLCD 2021), and the aerial photo shows a closed stand there, so a break on their gentler faces read from a wing as a pale patch.
+  // keepK 0.86: the trees the dropped breaks and clearings left standing, thinned evenly (one in seven), so the stand's count and its
+  // frame cost stay as they were
+  'zephyr-cove': Object.freeze({ x0: 6656, z0: -12032, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, h: Object.freeze([4, 44, 1.05]), keepK: 0.86,   // x 6,656 to 17,152, z -12,032 to 0
     variety: Object.freeze({ gaps: 0.62, clump: 0.5, clumpM: 26, lodgeShore: 0.15, pine: 0.8, hStand: 0.25, lean: 0.04, crownJit: 0.25, snagExtra: 0.03, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.3, under: 0.45,
       outcrop: Object.freeze([0.85, 90, 30]), hJit: 0.35, crownVar: 0.14, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
 });

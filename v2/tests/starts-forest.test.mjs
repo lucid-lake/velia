@@ -154,6 +154,6 @@ test('the new starts\' crowns: heights spread per tree, a colour per tree and by
 test('Tahoe City: a denser mixed conifer stand, white firs among the pines, the aspens kept', () => {
   const R = REGIONS['tahoe-city'];
   assert.ok(R.species[2] >= 2 * R.species[0], 'white fir weighted over pine');
-  assert.ok(R.keepK > 1, 'a closer stand');
+  assert.ok(R.keepK >= 0.9, 'a close stand (its gentle hills no longer lose a fifth of it to outcrops, so 0.92 keeps more there than 1.05 did)');
   assert.ok(varietyOf(R).aspen > 0, 'aspens on the wet shore');
 });
