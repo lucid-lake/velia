@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS } from '../render/gliderPilot.js';
-import { POD, PILOT, HANG } from '../render/gliderMesh.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl } from '../render/gliderPilot.js';
+import { POD, PILOT, HANG, HANG_PT, SLOT, VF, buildHangMesh } from '../render/gliderMesh.js';
+import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
@@ -96,4 +97,46 @@ test('for the landing the hands move one at a time: the left leaves the bar firs
   assert.ok(HANDS.right[0] >= HANDS.left[1], 'the right waits for the left');
   const midRight = (HANDS.right[0] + HANDS.right[1]) / 2;
   assert.ok(still(T(midRight)[0], T(1)[0]) && !still(T(midRight)[1], T(1)[1]), 'the left is on its upright while the right moves');
+});
+
+// the pod's ring at z (the stations interpolated)
+const podRing = (z) => { let k = 0; while (k < POD.length - 2 && POD[k + 1].z < z) k++; const a = POD[k], b = POD[k + 1], t = Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z)));
+  const m = (f) => a[f] + (b[f] - a[f]) * t; return { y: m('y'), a: m('a'), b: m('b'), e: m('e') }; };
+
+test('the light\'s capsules stand on the posed figure: the shoulder, the elbow and the wrist within 3 cm of its joints', () => {
+  const { pal } = posed(0);
+  const [upper, fore] = [BODY[3], BODY[4]];
+  for (const [p, name] of [[upper[0], 'upperarm_r'], [upper[1], 'lowerarm_r'], [fore[1], 'hand_r']]) {
+    const j = jointAt(pal, name), d = Math.hypot(p[0] - j[0], p[1] - j[1], p[2] - j[2]);
+    assert.ok(d < 0.03, `${name}: the capsule's end ${(d * 100).toFixed(1)} cm from the joint`);
+  }
+});
+
+test('the harness: a leg fairing tapering a quarter metre past the feet to a tail on edge; the carabiner over the back on its straps', () => {
+  const { out } = posed(0);
+  let feet = -Infinity; for (const { p } of out) feet = Math.max(feet, p[2]);
+  const tail = POD.at(-1);
+  assert.ok(tail.z - feet > 0.25, `the tail ${(tail.z - feet).toFixed(2)} m past the toes`);
+  assert.ok(tail.b > tail.a, 'its end flattened on edge (taller than wide)');
+  const m = buildHangMesh(), K = HANG_PT.carabiner, ring = [];
+  for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.carabiner) ring.push([m.data[i * VF], m.data[i * VF + 1], m.data[i * VF + 2]]);
+  assert.ok(ring.length > 50, `${ring.length} carabiner vertices`);
+  const c = [0, 1, 2].map((r) => ring.reduce((s, p) => s + p[r], 0) / ring.length);
+  assert.ok(Math.hypot(c[0] - K[0], c[1] - K[1], c[2] - K[2]) < 0.01, 'the carabiner where the straps meet');
+  const top = podRing(K[2]); assert.ok(K[1] - (top.y + top.b) > 0.15, 'over the pilot\'s back, clear of it');
+  // each suspension strap ends on the pod's skin (its section's superellipse within 15 %)
+  for (const e of HANG_PT.suspension) { const r = podRing(e[2]), f = Math.abs(e[0] / r.a) ** r.e + Math.abs((e[1] - r.y) / r.b) ** r.e; assert.ok(Math.abs(f - 1) < 0.15, `a strap's end at ${e} on the pod (${f.toFixed(2)})`); }
+});
+
+test('the full-face helmet is a real one\'s size: 21 to 24.5 cm wide, 25 to 29 cm tall, 27 to 32 cm long with its chin bar', () => {
+  const m = buildHangMesh(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.helmet) for (let r = 0; r < 3; r++) { lo[r] = Math.min(lo[r], m.data[i * VF + r]); hi[r] = Math.max(hi[r], m.data[i * VF + r]); }
+  const [w, h, l] = [0, 1, 2].map((r) => hi[r] - lo[r]);
+  assert.ok(w > 0.21 && w < 0.245, `${(w * 100).toFixed(1)} cm wide`);
+  assert.ok(h > 0.25 && h < 0.29, `${(h * 100).toFixed(1)} cm tall`);
+  assert.ok(l > 0.27 && l < 0.32, `${(l * 100).toFixed(1)} cm long`);
+});
+
+test('the figure\'s own skin pipeline builds: every line it swaps in the kayaks\' skin is there', () => {
+  assert.doesNotThrow(() => pilotSkinWgsl('struct Frame { x: f32 }'));
 });

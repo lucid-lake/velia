@@ -52,7 +52,12 @@ ${SHADOW_READ('tShadowK', 'sShadowK')}
 // boat's, × sunVis: the share of the sun this fragment sees (1 unless its shader sets it: the hang glider's wing and pilot in the
 // terrain's shadow, the pilot in the wing's shade)
 var<private> sunVis: f32 = 1.0;
-fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis; }
+// and for a shader that sets them (the hang glider's pilot: render/pilotLight.js): sunTint, the sun's colour through a sail; skyMul
+// and skyAdd, the sky light a face sees scaled (the wing's cover, the body's occlusion) and added to (the sail's glow, the ground)
+var<private> sunTint: vec3f = vec3f(1.0);
+var<private> skyMul: f32 = 1.0;
+var<private> skyAdd: vec3f = vec3f(0.0);
+fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis * sunTint; }
 fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let a2 = max(rough * rough * rough * rough, 1e-4);
   let h = normalize(v + l);
@@ -84,7 +89,7 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   // blue sky light on coloured things); the warm hulls, PFDs and skin lost their colour and a third of their light under the
   // blue side light (v1's shade-side white balance did the same job by cutting the colour's green and blue: it is gone)
   let eSky0 = ambientAt(n);
-  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
+  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay()) * skyMul + skyAdd;
   let f0 = mix(vec3f(0.04), alb, metal) * (1.0 - 0.3 * skin);
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
@@ -295,11 +300,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let I = v.inst * ${IREC}u;
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
-  // the blade colour's spare alpha: the share of the sun the figure sees (1 every paddler; the glider's pilot under the wing less),
-  // negative: that share times the terrain's shadow (the pilot over the land)
-  let sv = INS[I + 12u].w;
-  sunVis = abs(sv);
-  if (sv < 0.0) { sunVis *= shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0)); }
+  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider's pilot's twin swaps this line: render/gliderPilot.js)
   var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {
@@ -520,6 +521,7 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
     // the glass boat's paddlers (v2/render/tourBoat.js) draw on this pipeline with their own palette and records: the layout, the
     // asset's buffers and parts, the record writer, the colours
     get share() { return asset ? { skinBGL, vb, ib, parts, writeInst, colours, afloat } : null; },
+    skinBGL,   // the skin pipeline's layout before the asset lands (the hang glider's pilot builds its twin with it: render/gliderPilot.js)
     get clips() { return clips; }, get ready() { return !!asset; },
     // fetch + parse + upload the asset (≈ 1 MB gzip); returns the clips for the fleet
     load(url) {

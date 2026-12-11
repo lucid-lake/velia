@@ -20,7 +20,7 @@ const DEG = Math.PI / 180;
 export const GCAM = Object.freeze({
   views: Object.freeze(['chase', 'eye']),
   chase: Object.freeze({
-    back: 18, backMax: 30, refAspect: 16 / 9, up: 6, pitchDeg: -10, fov: 50,
+    back: 13.5, backMax: 24, refAspect: 16 / 9, up: 8, pitchDeg: -19, fov: 50,
     yawW: 6, yawMax: 40, yawMaxReduced: 20,
     roll: 0.15, rollMaxDeg: 5, pitch: 0.2, pitchReduced: 0.08, pitchMaxDeg: 4, tau: 2.5,
     heaveTau: 1.2, heaveKeep: 0.3, heaveCapM: 1.5, lagCapM: 3,

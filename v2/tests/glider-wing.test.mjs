@@ -3,8 +3,9 @@
 // sail's shade.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM } from '../render/gliderMesh.js';
-import { lodOfPx, LOD_PX, gliderShadow, SHADE, pilotSunShare, PANELS } from '../render/glider.js';
+import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS } from '../render/gliderMesh.js';
+import { lodOfPx, LOD_PX, gliderShadow, SHADE } from '../render/glider.js';
+import { sailTransmit } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
 const m = buildHangMesh();
@@ -43,7 +44,7 @@ test('the wires: eight, each from a basetube corner to the nose, the keel\'s end
     else { ends.le++; assert.ok(Math.abs(b[3]) > 0.3 && Math.sign(b[3]) === Math.sign(b[0]), 'a leading-edge end follows the flex at its own side\'s span'); }
   }
   assert.deepEqual(ends, { nose: 2, tail: 2, le: 4 });
-  const wireSlot = [...slots({ first: 0, count: m.count })].filter((s) => s > SLOT.shoe);
+  const wireSlot = [...slots({ first: 0, count: m.count })].filter((s) => s > Math.max(...Object.values(SLOT)));
   assert.deepEqual(wireSlot, [], 'no wire is drawn as triangles');
 });
 
@@ -84,12 +85,16 @@ test('the shadow falls on the first ground along the sun: a ridge between the wi
   assert.ok(out[2] > 60 && out[2] < 90 && Math.abs(out[1] - 80) < 1e-6, `on the ridge at z ${out[2].toFixed(1)}, y ${out[1].toFixed(1)}`);
 });
 
-test('the pilot in the sail\'s shade: a sun over the wing leaves the film\'s share where the sail covers the body, a sun under its plane none of the shade', () => {
-  const rows = level(100);
-  // overhead: the head, the chest and the hips under the sail, the feet aft of the root's trailing edge in the sun
-  assert.ok(Math.abs(pilotSunShare(rows, unit(0, 1, 0), 0) - (1 - (1 - PANELS.transmit.film) * 3 / 4)) < 1e-9, `the sun overhead: ${pilotSunShare(rows, unit(0, 1, 0), 0).toFixed(3)}`);
-  assert.equal(pilotSunShare(rows, unit(0, -0.1, -1), 0), 1, 'the sun under the wing\'s plane');
-  const part = pilotSunShare(rows, unit(0, 0.35, -1), 0);
-  assert.ok(part > PANELS.transmit.film && part <= 1, `a low sun ahead: ${part.toFixed(2)}`);
+test('the sun through the sail at the pilot: the double surface\'s share of the panel over the body, the batten pockets darker, the open sky past the planform or under its plane', () => {
+  const chest = [0.12, 0.0, -0.6], T = PANELS.transmit;
+  const over = sailTransmit(chest, [0, 1, 0]);   // overhead: the leading-edge Dacron over the shoulder, under the double surface
+  assert.ok(Math.abs(over[2] - T.le * PANELS.ds * PANELS.tint[2]) < 1e-9 && over[0] < over[2], `overhead ${over.map((v) => v.toFixed(3))}: blue, ${T.le} × ${PANELS.ds}`);
+  const aft = sailTransmit([0.12, -0.13, 0.12], [0, 1, 0]);   // the hips under the film aft of the lower surface: the film alone, untinted
+  assert.ok(Math.abs(aft[0] - T.film) < 1e-9 && aft[0] === aft[2], `aft ${aft.map((v) => v.toFixed(3))}`);
+  assert.deepEqual(sailTransmit(chest, [0, -0.1, -1]), [1, 1, 1], 'the sun under the wing\'s plane');
+  assert.deepEqual(sailTransmit([6, 0, 0], [0, 1, 0]), [1, 1, 1], 'past the tip');
+  const u = 3 / HANG.battens, x = u * HANG.spanM / 2;   // straight under the third batten
+  const bat = sailTransmit([x, 0, 0.3], [0, 1, 0]), off = sailTransmit([x + 0.1, 0, 0.3], [0, 1, 0]);
+  assert.ok(bat[0] < 0.3 * off[0] + 1e-9, `the batten's pocket ${bat[0].toFixed(3)} against ${off[0].toFixed(3)} beside it`);
   assert.ok(PLANFORM.length === 6);
 });
