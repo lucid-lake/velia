@@ -380,3 +380,11 @@ test('the pad\'s A tries again: an edge, once per press', () => {
   readGliderPad(null, prev, 1 / 60, o);
   assert.ok(!o.again, 'hands off');
 });
+
+test('the pad\'s B skips the replay: an edge, once per press, apart from A', () => {
+  const prev = [], o = {};
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.skipBtn]), prev, 1 / 60, o);
+  assert.equal(GPAD.skipBtn, 1); assert.ok(o.skip && !o.again, 'B pressed');
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.skipBtn]), prev, 1 / 60, o);
+  assert.ok(!o.skip, 'held: no second edge');
+});

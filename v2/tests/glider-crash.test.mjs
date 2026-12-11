@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrashShow, CRASH_SHOW } from '../living/gliderCrash.js';
-import { createPoseRing, sideCamera, clearSight, REPLAY } from '../sim/glider/replay.js';
+import { createPoseRing, sideCamera, REPLAY } from '../sim/glider/replay.js';
 import { crashFx, FX } from '../sim/glider/crashFx.js';
 import { crashPlan } from '../audio/gliderCrashSound.js';
 import { createCanopyTop } from '../sim/glider/canopyTop.js';
@@ -18,6 +18,16 @@ import { mulberry32 } from '../../src/sim/core/rng.js';
 
 const DT = 1 / 60, STILL = { wx: 0, wy: 0, wz: 0, dw: 0 };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
+// the test's own line of sight (not replay.js clearSight): marched every 0.25 m from the lens to q, never under the surface, but for the
+// last REPLAY.losEndM where the craft meets the crowns or the ground
+function sees(e, q, surfaceAt) {
+  const d = Math.hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]);
+  for (let s = 0.25; s < d - REPLAY.losEndM; s += 0.25) {
+    const u = s / d;
+    if (e[1] + (q[1] - e[1]) * u < surfaceAt(e[0] + (q[0] - e[0]) * u, e[2] + (q[2] - e[2]) * u)) return false;
+  }
+  return true;
+}
 
 // a world: rolling hills with a steep face, a lake in the low ground, stands of 10–40 m trees on the land (the forest's records)
 const height = (x, z) => 30 + 40 * Math.sin(x / 210) * Math.cos(z / 260) + 25 * Math.max(0, Math.sin((x + z) / 90)) - 0.04 * x;
@@ -120,13 +130,18 @@ test('a fuzz of 200 crashes, every craft: the camera never under the crowns or t
     const k = crashOf(top, polar, { x: -700 + 1400 * r(), z: -700 + 1400 * r(), up: 2 + 40 * r(), heading: 2 * Math.PI * r(), ctl: (t) => ({ pitch, roll: t > turnAt ? roll : 0 }) });
     if (!k) continue;
     n++; kinds[k.end.cause] = (kinds[k.end.cause] ?? 0) + 1;
-    const { frames: F } = run(top, k);
+    const { frames: F, show } = run(top, k);
+    // the branches hold the wing at the crown's face: its rest under no crown higher than the contact's own or faceM over the contact
+    if (k.end.kind === 'trees' && !k.end.cut) {
+      const r = show.stopPose(CRASH_SHOW.restS, {}), face = Math.max(top.at(k.pose.x, k.pose.z), k.pose.y + CRASH_SHOW.faceM);
+      assert.ok(top.at(r.x, r.z) <= face + 1e-6, `crash ${n}: the rest under a crown ${(top.at(r.x, r.z) - face).toFixed(2)} m over the face`);
+    }
     for (const f of F) {
       frames++;
       const gap = f.pos[1] - top.at(f.pos[0], f.pos[2]);
       worst = Math.min(worst, gap);
       assert.ok(gap >= 1, `crash ${n} (${polar.id}, ${k.end.cause}) ${f.phase}: the camera ${gap.toFixed(2)} m over the surface`);
-      if (f.phase === 'replay' && f.pose && !clearSight(f.pos, [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z], (x, z) => top.at(x, z), { ...REPLAY, losM: 0 })) hidden++;   // the craft's middle, by a line that only grazes nothing
+      if (f.phase === 'replay' && f.pose && !sees(f.pos, [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z], (x, z) => top.at(x, z))) hidden++;   // the craft's middle
     }
   }
   assert.equal(n, 200, `${n} crashes in ${tries} tries`);
@@ -140,15 +155,15 @@ test('the tripod: beside the line, clear of the surface by 3 m, every point of t
   const flat = () => 0, path = [[0, 10, 0], [10, 8, 0], [20, 6, 0], [30, 4, 0]];
   const cam = sideCamera(path, [1, 0], flat);
   assert.ok(Math.abs(cam.pos[2]) >= REPLAY.dist[0] * 0.99, 'to the side');
-  assert.ok(path.every((q) => clearSight(cam.pos, q, flat)));
+  assert.ok(path.every((q) => sees(cam.pos, q, flat)));
   // a wall of crowns 60 m tall all round but the line's own slot: nothing beside it sees in; behind the contact, high, seeing it all
   const wall = (x, z) => (Math.abs(z) < 3 ? 0 : 60);
   const hi = sideCamera(path, [1, 0], wall);
-  assert.ok(hi.pos[1] - wall(hi.pos[0], hi.pos[2]) >= 40 && path.every((q) => clearSight(hi.pos, q, wall)), `behind and high: ${hi.pos}`);
+  assert.ok(hi.pos[1] - wall(hi.pos[0], hi.pos[2]) >= 40 && path.every((q) => sees(hi.pos, q, wall)), `behind and high: ${hi.pos}`);
   // a slot too narrow to see down: it rises until it does
   const deep = (x, z) => (Math.abs(z) < 0.5 && x > 25 ? 0 : x > 5 ? 60 : 0);
   const up = sideCamera(path, [1, 0], deep);
-  assert.ok(path.every((q) => clearSight(up.pos, q, deep)) || up.pos[1] >= 200, `rises: ${up.pos}`);
+  assert.ok(path.every((q) => sees(up.pos, q, deep)) || up.pos[1] >= 200, `rises: ${up.pos}`);
 });
 
 test('the particles: needles fall from a crown over 1.5 s, a dust puff for 1.2 s, a ring of spray never under the lake; deterministic', () => {

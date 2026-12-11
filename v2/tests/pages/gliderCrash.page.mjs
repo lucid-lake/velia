@@ -1,7 +1,9 @@
 // The glider's crash on the real page (live, not a capture), at Zephyr Cove:
 //   crowns     the forest's trees read back for the crowns a wing meets; at a tall tree's stem the surface is its drawn top (within 3 m)
-//   the pines  a low pass at W full into a stand: the crash, the wind cut, the replay from a tripod clear of the surface with the word
-//              across the screen; a key skips it; the card: the word, one line, one tip, Try again (focused), Launch, Menu
+//   the pines  a low pass at W full into a stand: the crash, the wind cut, the replay from a tripod clear of the surface and beside the
+//              line (not high over it), the word across the screen on one line (the longest word too, at 1280 and 390 px wide); the open
+//              keys panel steps aside from the contact until the card goes; a key skips the replay; the card: the word, one line, one
+//              tip, Try again (focused), Launch, Menu, the keys panel still aside (the card stands where it hangs), back once aloft
 //   R          aloft within 0.6 s, back on the line, the hands live; Space on the card's Try again and the pad's A do the same
 //   Reduce Motion  no replay: a plain cut to the still tripod with the word, then the card
 // Run by `npm run test:pages:v2 -- gliderCrash` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCrash.page.mjs --base http://127.0.0.1:<port>
@@ -70,16 +72,38 @@ try {
     });
     const within = crowns.d.filter((d) => d >= -0.05 && d <= 3).length;
     check(crowns.n > 10000 && crowns.d.length >= 30 && within / crowns.d.length >= 0.8, `the crowns from the forest's ${crowns.n} records: ${within} of ${crowns.d.length} tall stems within 3 m of their drawn top`);
-    // into the pines
+    // into the pines, the keys panel open (it stays as the player left it)
+    if (!(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()))) await page.keyboard.press('h');
+    check(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()), 'the keys panel open before the crash');
     const p = await intoPines(page);
     check(!!p, `a stand found (${JSON.stringify(p)})`);
     await crashed(page);
     let s = await G(page);
     check(s.end.cause === 'trees' && s.end.kind === 'trees' && s.sound.cut === 1 && s.crash.word === 'In the pines', `in the pines: the crash, the wind cut (${JSON.stringify({ cause: s.end.cause, cut: s.sound.cut, word: s.crash.word })})`);
+    const aside = await page.waitForFunction(() => !document.getElementById('lk-help')?.checkVisibility(), null, { timeout: 300, polling: 16 }).then(() => true, () => false);
+    check(aside, 'the keys panel steps aside at the contact');
     await page.waitForFunction(() => window.__velia.played.get('glider').stats().crash.phase === 'replay', null, { timeout: 3000, polling: 16 });
     await page.waitForTimeout(1500);
-    const rep = await page.evaluate(() => { const G = window.__velia.played.get('glider'), c = G.stats().crash; return { c, gap: c.tripod[1] - G.surface(c.tripod[0], c.tripod[2]), word: document.querySelector('#lk-crashword span')?.textContent, on: document.getElementById('lk-crashword')?.dataset.on != null }; });
-    check(rep.c.phase === 'replay' && rep.gap >= 1 && rep.on && rep.word === 'In the pines', `the replay from a tripod ${rep.gap.toFixed(1)} m over the surface, the word across it (${rep.word})`);
+    const rep = await page.evaluate(() => {
+      const G = window.__velia.played.get('glider'), st = G.stats(), c = st.crash, w = document.querySelector('#lk-crashword span');
+      return { c, gap: c.tripod[1] - G.surface(c.tripod[0], c.tripod[2]), over: c.tripod[1] - st.end.at.y, word: w?.textContent, on: document.getElementById('lk-crashword')?.dataset.on != null,
+        oneLine: w.getBoundingClientRect().height < 1.3 * parseFloat(getComputedStyle(w).fontSize), help: !!document.getElementById('lk-help')?.checkVisibility() }; });
+    check(rep.c.phase === 'replay' && rep.gap >= 1 && rep.on && rep.word === 'In the pines' && rep.oneLine,
+      `the replay from a tripod ${rep.gap.toFixed(1)} m over the surface, the word across it on one line (${rep.word})`);
+    check(rep.over <= 42, `the tripod beside the line, ${rep.over.toFixed(1)} m over the contact (not behind and high)`);
+    check(!rep.help, 'the keys panel still aside in the replay');
+    // the longest word on one line, inside the screen, at 1280 and at 390 px wide
+    for (const w of [1280, 390]) {
+      await page.setViewportSize({ width: w, height: w === 390 ? 844 : 720 });
+      const long = await page.evaluate(async () => {
+        const { createCrashWord } = await import('/ui/crashWord.js'), word = createCrashWord({ doc: document });
+        word.show('Sink behind the ridge'); await new Promise((r) => setTimeout(r, 100));
+        const sp = word.el.firstChild, r = sp.getBoundingClientRect(), f = parseFloat(getComputedStyle(sp).fontSize); word.el.remove();
+        return { h: r.height, f, l: r.left, r: r.right, vw: innerWidth };
+      });
+      check(long.h < 1.3 * long.f && long.l >= 15 && long.r <= long.vw - 15, `${w} px: "Sink behind the ridge" on one line at ${long.f.toFixed(0)} px (${long.l.toFixed(0)}–${long.r.toFixed(0)} of ${long.vw})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     const t0 = Date.now();
     await page.keyboard.press('x');
     check(await cardOn(page, 4000) && Date.now() - t0 < 2500, `a key skips the replay: the card in ${Date.now() - t0} ms`);
@@ -88,6 +112,7 @@ try {
       b: [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent), focus: document.activeElement?.textContent, word: document.getElementById('lk-crashword')?.dataset.on != null }));
     check(card.t === 'In the pines' && /^You clipped the crowns at \d+ km\/h\.$/.test(card.ln) && /15 m over the crowns/.test(card.tp) && card.b.join() === 'Try again,Launch,Menu' && card.focus === 'Try again' && !card.word,
       `the card: ${JSON.stringify(card)}`);
+    check(await page.evaluate(() => !document.getElementById('lk-help')?.checkVisibility()), 'the keys panel still aside with the card');
     // R: aloft within 0.6 s, back on the line, the hands live
     const ms = await aloftIn(page, () => page.keyboard.press('r'));
     s = await G(page);
@@ -96,11 +121,13 @@ try {
     await page.waitForTimeout(800);
     s = await G(page);
     check(s.craft.bank > 3, `the hands live at once (bank ${s.craft.bank}°)`);
+    check(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()), 'the keys panel back once aloft');
     // Space on the focused Try again, then the pad's A
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyW']));
     await crashed(page); await page.keyboard.press('x'); await cardOn(page, 6000); await page.waitForTimeout(900);
     const ms2 = await aloftIn(page, () => page.keyboard.press('Space'));
-    check(ms2 <= 800 && (await G(page)).state === 'aloft', `Space on Try again: aloft in ${ms2} ms`);
+    const after = await page.evaluate(() => { const s = window.__velia.played.get('glider').stats(); return { state: s.state, phase: s.crash.phase, card: document.getElementById('lk-end')?.dataset.on != null }; });
+    check(ms2 <= 800 && after.state === 'aloft', `Space on Try again: aloft in ${ms2} ms (${JSON.stringify(after)})`);
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyW']));
     await crashed(page);
     await page.waitForTimeout(700);

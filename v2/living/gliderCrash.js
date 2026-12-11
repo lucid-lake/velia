@@ -10,7 +10,8 @@
 //   show.pose(out) → the drawing's pose (the wing at its stop or rest, or the replay's), or null (a cut crash: not shown after the contact)
 //   show.camera(out) → the camera record    show.fx(out, offset, max) → particles written    show.cardDue    show.phase    show.stats()
 // t from the contact, on the crash's own clock (it stands still while the replay runs):
-//   0       the wing stops over STOP[surface] s (the branches give: 0.35 s; the ground 0.25 s; the water 0.3 s) and settles into its rest
+//   0       the wing stops over STOP[surface] s (the branches give: 0.35 s, never deeper than the crown's face; the ground 0.25 s; the
+//           water 0.3 s) and settles into its rest
 //           over 0.4 s; the camera keeps its own motion, slowing with τ 0.3 s, never under the surface; the wind cuts (the player's beds)
 //   0.6     the replay: the last REPLAY.preS s before the contact and postS after, at a third of their speed, from the tripod beside the
 //           line (sim/glider/replay.js sideCamera), the word over it; any key skips it. Reduce Motion: no replay, a plain cut to the
@@ -24,7 +25,7 @@ import { CRASH_WORDS } from '../ui/endCard.js';
 
 const DEG = Math.PI / 180;
 export const CRASH_SHOW = Object.freeze({ stop: Object.freeze({ trees: 0.35, ground: 0.25, water: 0.3 }), restS: 0.4, camTau: 0.3, camClearM: 1.5, aimTau: 0.15,
-  waveS: 1.2, waveRiseS: 0.4, cardS: 1.8, reducedWordS: 1.2, intoCrownM: 1.0, chaseBack: 14, chaseUp: 6, downDeg: 100,
+  waveS: 1.2, waveRiseS: 0.4, cardS: 1.8, reducedWordS: 1.2, intoCrownM: 1.0, faceM: 1.0, chaseBack: 14, chaseUp: 6, downDeg: 100,
   // the wing at rest, by craft and surface: pitch, bank (deg; the bank's side the contact's), its height (rest y: 'in' the contact less
   // intoCrownM, 'ground' its ground plus y·footM, 'water' the lake plus y), the pilot upright (1: hanging or standing), the paraglider's canopy down
   rest: Object.freeze({
@@ -37,7 +38,7 @@ const K = CRASH_SHOW;
 const smooth01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
 
 export function createCrashShow({ surfaceAt, height, word = null, sound = null, R = REPLAY }) {
-  const S = { up: 0, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null };
+  const S = { up: 0, travel: 1, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null };
   const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rest = { x: 0, y: 0, z: 0, pitch: 0, bank: 0, upright: 1, down: false }, rp = {};
   const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, rec = {}, tripod = { pos: [0, 0, 0], fov: R.fov }, aim = [0, 0, 0];
   let ring = null;
@@ -53,7 +54,13 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       p0.x = pose.x; p0.y = pose.y; p0.z = pose.z; v0[0] = vel[0]; v0[1] = vel[1]; v0[2] = vel[2];
       // the rest: the stop's end, the craft's pose for its surface
       const stop = K.stop[S.surface], row = (K.rest[polar.id] ?? K.rest.hang)[S.surface], side = (pose.bank ?? 0) < 0 ? -1 : 1;
-      rest.x = p0.x + v0[0] * stop / 2; rest.z = p0.z + v0[2] * stop / 2;
+      // the branches hold the wing at the crown's face: its stop runs on only while the crowns ahead stand at most faceM over the contact
+      S.travel = 1;
+      if (S.surface === 'trees') {
+        const full = Math.hypot(v0[0], v0[2]) * stop / 2, n = Math.ceil(full / 0.1);
+        for (let i = 1; i <= n; i++) if (surfaceAt(p0.x + v0[0] * stop / 2 * i / n, p0.z + v0[2] * stop / 2 * i / n) > p0.y + K.faceM) { S.travel = (i - 1) / n; break; }
+      }
+      rest.x = p0.x + v0[0] * stop / 2 * S.travel; rest.z = p0.z + v0[2] * stop / 2 * S.travel;
       rest.y = row.at === 'in' ? p0.y - K.intoCrownM : row.at === 'water' ? row.y : Math.max(0, height(rest.x, rest.z)) + row.y * polar.footM;
       rest.pitch = row.pitch * DEG; rest.bank = side * row.bank * DEG; rest.upright = row.upright; rest.down = !!row.down; rest.heading = pose.heading;
       // the live camera: its own motion from the last frame (a camera riding the wing starts behind it, as a chase would)
@@ -102,7 +109,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
     },
     // the wing at contact time u (s from the contact, ≥ 0): stopping along its path, then easing into its rest
     stopPose(u, out) {
-      const stop = K.stop[S.surface], s = Math.min(u, stop), k = smooth01(u / K.restS), along = s - (s * s) / (2 * stop);
+      const stop = K.stop[S.surface], s = Math.min(u, stop), k = smooth01(u / K.restS), along = (s - (s * s) / (2 * stop)) * S.travel;
       Object.assign(out, contact);
       out.x = p0.x + v0[0] * along; out.z = p0.z + v0[2] * along;
       out.y = p0.y + (rest.y - p0.y) * k;

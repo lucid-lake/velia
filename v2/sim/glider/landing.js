@@ -14,7 +14,7 @@
 // (polars.js crash) is a crash: the feet or a wingtip in a crown (canopyTop) at any flying speed, the ground too fast down or into a
 // slope, rock (past 31°) at more than a touch, the water fast; never within a boat's reach of the water. Under those lines water ends
 // with the wing's speed fading (τ 0.4 s) and rock with a calm "Down on the rocks". A crash's end names its cause: 'stall' (a break in
-// the last stallS), else 'lee' (the last 5 s in a ridge's sink), else its surface ('trees', 'water', 'ground'), with the numbers the
+// the last stallS), else 'lee' (the craft's last lee.s seconds in a ridge's sink), else its surface ('trees', 'water', 'ground'), with the numbers the
 // card's line reads, and cut (the craft's row, or a crown hit over cutMs: the card at the contact, no rest shown).
 import { smooth } from '../../../src/sim/core/math.js';
 
@@ -23,7 +23,7 @@ export const LANDING = Object.freeze({
   clean: { down: 2.0, ground: 8 }, hard: { down: 3.0, tipMs: 11.1 },
   settle: { contactS: 1.2 },
   standMs: 1, standS: 2.0, hardS: 1.5, fadeS: 0.8, cardS: 2.2, waterTau: 0.4,
-  leeHz: 4, slopeE: 2,   // the lee's look-back samples a second; the slope's half step (m)
+  leeHz: 4, leeKeepS: 10, slopeE: 2,   // the lee's look-back: samples a second, the longest window kept (a polar's lee.s, at most this); the slope's half step (m)
 });
 const L = LANDING;
 
@@ -52,7 +52,7 @@ function tipsOf(c, out) {
 
 export function createLanding({ height, kindAt, canopy = null, nearBoat = null }) {
   const tips = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
-  const N = 5 * L.leeHz, lee = { sink: new Float32Array(N), ridge: new Float32Array(N), h: new Float32Array(N), n: 0, i: 0, acc: 0 };
+  const N = L.leeKeepS * L.leeHz, lee = { sink: new Float32Array(N), ridge: new Float32Array(N), h: new Float32Array(N), n: 0, i: 0, acc: 0 };
   const brk = { last: Infinity, h: 0 };
   const self = {
     state: 'aloft', end: null, endT: null, since: 0,
@@ -72,13 +72,15 @@ export function createLanding({ height, kindAt, canopy = null, nearBoat = null }
         if (lee.acc >= 1 / L.leeHz) { lee.acc -= 1 / L.leeHz; lee.sink[lee.i] = sink; lee.ridge[lee.i] = ridge; lee.h[lee.i] = hAgl; lee.i = (lee.i + 1) % N; lee.n = Math.min(N, lee.n + 1); }
         const crash = (surface, more) => {
           let cause = surface;
+          // the lee: the craft's last lee.s seconds (the newest w samples)
+          const w = Math.min(N, Math.max(1, Math.round(X.lee.s * L.leeHz))), full = lee.n >= w, first = (lee.i - w + N) % N;
           let mean = 0, mr = 0;
-          if (lee.n === N) { for (let q = 0; q < N; q++) { mean += lee.sink[q]; mr += lee.ridge[q]; } mean /= N; mr /= N; }
+          if (full) { for (let q = 0; q < w; q++) { const j = (first + q) % N; mean += lee.sink[j]; mr += lee.ridge[j]; } mean /= w; mr /= w; }
           if (c.brkT < X.stallS) cause = 'stall';
-          else if (lee.n === N && mean > X.lee.sinkMs && mr < X.lee.ridgeMs) cause = 'lee';
+          else if (full && mean > X.lee.sinkMs && mr < X.lee.ridgeMs) cause = 'lee';
           const cut = X.cut || (surface === 'trees' && V > X.cutMs);
           return finish('crash', surface, 'crash', { cause, cut, speedMs: V, groundMs: Math.hypot(gx, gz), vDown: Math.max(0, sink), at: { x: c.p.x, y: c.p.y, z: c.p.z },
-            stallH: brk.h, leeH: lee.n === N ? lee.h[lee.i] : hAgl, leeSink: mean, ...more });
+            stallH: brk.h, leeH: full ? lee.h[first] : hAgl, leeSink: mean, ...more });
         };
         if (!c.ground && kind === 'town' && sink > 0 && hAgl / sink < L.settle.contactS) return finish('settle', kind, 'settle');
         // the crowns: the feet or either wingtip under a crown's top

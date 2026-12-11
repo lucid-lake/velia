@@ -87,3 +87,15 @@ test('the lidar\'s 8 m canopy grid misses most trees\' tops by over 3 m (why the
   }
   assert.ok(m > 2000 && within / m < 0.5, `${within} of ${m} trees within 3 m of the grid's top`);
 });
+
+test('a crown spills across its cell\'s edge: the point beside it in the next cell meets it (each of the 3 × 3 cells round the point is read)', () => {
+  const C = CANOPY_TOP.cellM;
+  for (const axis of [0, 1]) {   // along x, then along z
+    const recs = new Uint32Array(12), f = new Float32Array(recs.buffer);
+    const put = (k, d, h, r) => { f[4 * k + axis] = d; f[4 * k + 1 - axis] = 0; f[4 * k + 2] = 0; recs[4 * k + 3] = packBits(h, r, 0, false); };
+    put(0, 0, 10, 2); put(1, C - 0.5, 30, 6); put(2, 3 * C, 10, 2);   // the tall tree half a metre short of the first cell's edge
+    const top = createCanopyTop({ height: () => 0, cover: flatCover() });
+    top.setTrees(recs);
+    for (const d of [C + 1, C + 4]) near(axis ? top.at(0, d) : top.at(d, 0), crownAt(0, 30, 6, d - (C - 0.5)), 1e-3, `axis ${axis}: ${(d - C).toFixed(0)} m into the next cell`);
+  }
+});
