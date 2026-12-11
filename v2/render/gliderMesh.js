@@ -23,7 +23,8 @@ export const HANG = Object.freeze({
   frame: Object.freeze({ top: Object.freeze([0.05, 1.27, -0.05]), base: Object.freeze([0.70, -0.27, -0.38]), dt: Object.freeze([0.035, 0.013]), bt: Object.freeze([0.030, 0.012]) }),
   wireR: 0.0015,
 });
-export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14, visor: 15, carabiner: 16 });
+export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
+  visor: 15, carabiner: 16, cell: 17, cellUnder: 18, riser: 19 });   // 17 on: the paraglider's (render/paraMesh.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
@@ -80,7 +81,28 @@ export function sailLower(u, c) {
   return [top[0], top[1] - d - 2 * H.leR * (1 - c) ** 3, top[2]];
 }
 
-export function buildHangMesh() {
+// the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint); the paraglider's pilot
+// wears the same (render/paraMesh.js). The shell along the unit direction d from its centre: a rounded box, narrower and drawn out
+// toward the nape (the aerodynamic tail), the chin bar forward and down over the chin; helmetAt on a grid (i around, j from the crown to
+// the neck opening); visorAt the port's patch of the shell (render/glider.js draws the same port's seal on the shell), 5 mm proud of it
+function shellAt(d) {
+  const HC = PILOT.helmet;
+  const e = (t) => Math.sign(t) * Math.abs(t) ** 0.9, back = Math.max(0, -d[2]), chin = Math.max(0, d[2]) * Math.max(0, -d[1]) * HC.chinM;
+  return [HC.c[0] + HC.r[0] * e(d[0]) * (1 - HC.taper * back * back), HC.c[1] + HC.r[1] * e(d[1]) - chin * HC.chinDrop,
+    HC.c[2] + HC.r[2] * e(d[2]) * (1 + 0.6 * HC.taper * back * Math.max(0, d[1] + 0.4)) + chin];
+}
+export function helmetAt(i, j) { const az = i * 2 * Math.PI, pol = j * PILOT.helmet.openRad; return shellAt([Math.sin(pol) * Math.cos(az), Math.cos(pol), Math.sin(pol) * Math.sin(az)]); }
+export function visorAt(i, j) {
+  const HC = PILOT.helmet, t = i * 2 * Math.PI, r = 0.05 + j, P = HC.port, d = [P[0] * r * Math.cos(t), P[2] + P[1] * r * Math.sin(t), 0];
+  d[2] = Math.sqrt(Math.max(0, 1 - d[0] * d[0] - d[1] * d[1]));
+  const q = shellAt(d), o = [q[0] - HC.c[0], q[1] - HC.c[1], q[2] - HC.c[2]], l = Math.hypot(o[0], o[1], o[2]);
+  return [q[0] + o[0] / l * 0.005, q[1] + o[1] / l * 0.005, q[2] + o[2] / l * 0.005];
+}
+
+// a mesh builder (render/paraMesh.js builds with it too): plain vertex records of VF floats, each three pushes a triangle
+//   const M = meshBuilder();   M.push(p, n, slot, u, c), M.grid(f, nu, nv, slotOf, { flip, both, uv }), M.tube(a, b, ra, rb, seg, slot, long),
+//   M.loft(stations, slot, n, slotAt), M.run(from) → { first, count }, M.norm(v), M.v (the floats)
+export function meshBuilder() {
   const v = [], tri = [];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -141,24 +163,14 @@ export function buildHangMesh() {
     }
   }
 
+  const run = (from) => ({ first: from, count: v.length / VF - from });
+  return { v, push, grid, tube, loft, run, norm };
+}
+
+export function buildHangMesh() {
+  const { v, grid, tube, loft, run } = meshBuilder();
   const H = HANG, F = H.frame;
   const top = (s) => [s * F.top[0], F.top[1], F.top[2]], base = (s) => [s * F.base[0], F.base[1], F.base[2]];
-  const HC = PILOT.helmet;
-  // the shell along the unit direction d from its centre (head frame): a rounded box, narrower and drawn out toward the nape (the
-  // aerodynamic tail), the chin bar forward and down over the chin
-  const shellAt = (d) => {
-    const e = (t) => Math.sign(t) * Math.abs(t) ** 0.9, back = Math.max(0, -d[2]), chin = Math.max(0, d[2]) * Math.max(0, -d[1]) * HC.chinM;
-    return [HC.c[0] + HC.r[0] * e(d[0]) * (1 - HC.taper * back * back), HC.c[1] + HC.r[1] * e(d[1]) - chin * HC.chinDrop,
-      HC.c[2] + HC.r[2] * e(d[2]) * (1 + 0.6 * HC.taper * back * Math.max(0, d[1] + 0.4)) + chin];
-  };
-  const helmetAt = (i, j) => { const az = i * 2 * Math.PI, pol = j * HC.openRad; return shellAt([Math.sin(pol) * Math.cos(az), Math.cos(pol), Math.sin(pol) * Math.sin(az)]); };
-  // the visor: the port's patch of the shell (render/glider.js draws the same port's seal on the shell), standing 5 mm proud of it
-  const visorAt = (i, j) => {
-    const t = i * 2 * Math.PI, r = 0.05 + j, P = HC.port, d = [P[0] * r * Math.cos(t), P[2] + P[1] * r * Math.sin(t), 0];
-    d[2] = Math.sqrt(Math.max(0, 1 - d[0] * d[0] - d[1] * d[1]));
-    const q = shellAt(d), o = sub(q, HC.c), l = Math.hypot(o[0], o[1], o[2]);
-    return [q[0] + o[0] / l * 0.005, q[1] + o[1] / l * 0.005, q[2] + o[2] / l * 0.005];
-  };
   // the pilot's stand-in (the figure's asset still streaming, and the mid level): sleeves from the shoulders to the hands on the
   // basetube, gloves, the legs in trousers and shoes (inside the pod when prone)
   function limbs(seg) {
@@ -174,7 +186,6 @@ export function buildHangMesh() {
       tube([ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045, seg, SLOT.shoe);
     }
   }
-  const run = (from) => ({ first: from, count: v.length / VF - from });
 
   // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube

@@ -1,6 +1,9 @@
-// The hang glider's drawing (render/gliderMesh.js: the wing, the frame, the wires, the harness and the helmet; render/gliderPilot.js:
-// the pilot, the kayakers' figure on its own twin of their skin pipeline): five pipelines in the 'glider' group, built when the
-// activity is first picked (or with the load in a capture that asks for it).
+// The gliders' drawing: the hang glider (render/gliderMesh.js: the wing, the frame, the wires, the harness and the helmet) and the
+// paraglider (render/paraMesh.js: the canopy, its lines and risers, the seated harness, the helmet), each pilot the kayakers' figure
+// (render/gliderPilot.js, on its own twin of their skin pipeline): five pipelines in the 'glider' group, built when the activity is first
+// picked (or with the load in a capture that asks for it). The pose names its craft; the paraglider's mesh is built on its first
+// frame. The paraglider's canopy, lines and risers swing about the carabiners by the pose's swing (sim/glider/swing.js) and its trailing
+// edge bends down with each brake (paraDefl); its pilot sits, hands on the toggles, and stands for the landing.
 //   'glider-solid'  lit, opaque, both faces: the sail's top surface in three panels by chord (PANELS, gliderMesh.js: the navy Dacron
 //                   leading-edge panel, narrower toward the tips; the near-white film laminate over a diamond scrim; the lake-blue
 //                   trailing-edge Dacron, so the chase view from behind sees the colour too), navy piping on the seams and the keel's
@@ -17,8 +20,12 @@
 //                   the land's shadow map has it, the faces turned down lit by the sunlit ground; the pilot's things in the pilot's
 //                   light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky). Three levels by the
 //                   span's size on the screen (LOD_PX), handed over by a 0.5 s screen door (render/lodCut.js): near, mid (the
-//                   silhouette), far (the planform)
-//   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires as ribbons facing the eye, at least a pixel
+//                   silhouette), far (the planform). The paraglider's canopy: ripstop nylon in two
+//                   colours (marigold, the lake blue at the tips, a cream chevron), each cell's seams and its sheen on the bulge, glowing
+//                   against the sun; the lower skin a shade deeper with the cells' open mouths dark at the nose; the risers' webbing;
+//                   its seated pilot in the canopy's shade (pilotSunShare)
+//   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines of 2.2 mm, its 26
+//                   mains alone at the mid level) as ribbons facing the eye, at least a pixel
 //                   wide with their coverage scaled by their true width, so a far wire thins out instead of crawling
 //   'glider-shadow' premultiplied black, no depth written: the wing's and the pilot's soft shadow on the ground or the lake under the
 //                   sun (gliderShadow: the planform and the pilot projected along the sun onto the first ground they meet, blurred
@@ -30,17 +37,22 @@
 // 14 m/s. Lit as the kayaks and the boats (render/kayaks.js COMMON); aerial perspective as every far thing.
 //   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender, height, sun })
 //     height(x, z): the ground in m above the lake (negative: the lake bed); sun(): the unit vector to the sun { x, y, z }
-//   R.update(pose, motes, count, eye, focal)   once a frame: pose { x, y, z, heading, pitch, bank, n, shift, V, t, flutter, upright }
+//   R.update(pose, motes, count, eye, focal)   once a frame: pose { craft ('hang' | 'para'), x, y, z, heading, pitch, bank, n, shift, V,
+//                           t, flutter, upright, swing { roll, pitch } and brake [left, right] (the paraglider's) }
 //                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
 //                           (x, y, z, alpha) × count; eye and focal (px) for the level and the figure's detail
 //   R.drawSolid(pass, c)  scene.solid2      R.drawClear(pass, c)  scene.clear: the shadow, the wires, the motes      R.stats
 //   lodOfPx(px, last)     the level for a span of px on the screen, with 8 % of hysteresis about last; null past the far limit   pure
-//   gliderShadow(rows, sun, height, eye, upright, out) → out filled (SHADE.rec floats) or null (no shadow this frame)     pure
+//   pilotSunShare(rows, sun, upright, shape)  the share of the sun the paraglider's pilot sees through the canopy (1 none of it in shade)  pure
+//   gliderShadow(rows, sun, height, eye, upright, out, shape, canopy) → out filled (SHADE.rec floats) or null (no shadow this frame);
+//                                         canopy: the swing's rows (canopyRows) the outline moves by, or null                     pure
+//   SHAPES[craft]  { planform, wingY, points(k), transmit }: the outline the shade and the shadow read, its height, the pilot's points
 import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, chordAt } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
-import { createGliderPilotRender, proneHead } from './gliderPilot.js';
+import { buildParaMesh, LINE, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
+import { createGliderPilotRender, proneHead, pilotTargets } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
 export const MOTES_MAX = 160;
@@ -57,10 +69,15 @@ const LEVELS = ['near', 'mid', 'far'];
 const DEG = Math.PI / 180;
 export const SHADE = Object.freeze({ sunY: Object.freeze([Math.sin(3 * DEG), Math.sin(8 * DEG)]), land: 0.55, water: 0.38, fadeM: Object.freeze([400, 600]),
   disc: Math.tan(0.53 * DEG), chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
-const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(", ")})`;
-// vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, 0, 0); the helmet's three rows in the wing
-// frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow)
-const REC = 9 + SHADE.rec / 4;
+const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`;
+// vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, 0); the helmet's three rows in the wing
+// frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
+// canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
+// hang glider, 1 the paraglider, 0)
+const CR = 9 + SHADE.rec / 4, PR = CR + 3, REC = PR + 1;
+// the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them
+export const CANOPY = Object.freeze({ marigold: Object.freeze([0.56, 0.23, 0.018]), blue: Object.freeze([0.016, 0.062, 0.24]), cream: Object.freeze([0.60, 0.55, 0.46]),
+  tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
@@ -92,6 +109,15 @@ fn pilotW(p: vec3f, sl: u32) -> f32 {
   }
   return 1.0;
 }
+// the paraglider: the trailing edge pulled down its section's plane by its side's brake (render/paraMesh.js paraDefl); the canopy's rows
+fn paraDefl(s: f32, c: f32) -> vec2f {
+  let b = select(GI[${PR}].y, GI[${PR}].x, s < 0.0); let th = ${f(PARA.arcDeg * DEG)} * pow(abs(s), ${f(PARA.arcPow)});
+  let fc = smoothstep(${f(PARA.defl.from)}, 1.0, c);
+  let d = b * ${f(PARA.defl.m)} * fc * sqrt(fc) * (0.4 + 0.6 * smoothstep(${f(PARA.defl.s0)}, ${f(PARA.defl.s1)}, abs(s)));
+  return vec2f(-sign(s) * sin(th) * d, -cos(th) * d);
+}
+fn canopyAt(q: vec3f) -> vec3f { let q4 = vec4f(q, 1.0); return vec3f(dot(GI[${CR}], q4), dot(GI[${CR + 1}], q4), dot(GI[${CR + 2}], q4)); }
+fn canopyDir(q: vec3f) -> vec3f { let q4 = vec4f(q, 0.0); return vec3f(dot(GI[${CR}], q4), dot(GI[${CR + 1}], q4), dot(GI[${CR + 2}], q4)); }
 fn pilotRot(q: vec3f, a: f32) -> vec3f {   // nose-up by a about the hips (x axis)
   let d = q - HIPS; let c = cos(a); let s = sin(a);
   return HIPS + vec3f(d.x, d.y * c - d.z * s, d.y * s + d.z * c);
@@ -114,7 +140,11 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   if (sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u) {   // the helmet and its visor in the head's frame, carried by the figure's head
     let p4h = vec4f(pIn, 1.0); let n4h = vec4f(nIn, 0.0);
     p = vec3f(dot(GI[5], p4h), dot(GI[6], p4h), dot(GI[7], p4h)); n = vec3f(dot(GI[5], n4h), dot(GI[6], n4h), dot(GI[7], n4h));
-  } else if (sl >= ${SLOT.pod}u) { p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl); }
+  } else if (sl >= ${SLOT.pod}u && sl <= ${SLOT.carabiner}u) { p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl); }   // the pilot's things
+  else if (sl >= ${SLOT.cell}u) {   // the paraglider's canopy and risers: the brake's pull, then the swing about the carabiners
+    if (sl != ${SLOT.riser}u) { let d = paraDefl(uc.x, uc.y); p += vec3f(d.x, d.y, 0.0); }
+    p = canopyAt(p); n = canopyDir(n);
+  }
   if (sl <= ${SLOT.under}u) {
     p.y += flexY(uc.x, uc.y, pIn.x);
     let du = 2.0 * ${f(FLEX.rise)} * (clamp(GI[3].x, 0.0, 2.2) - 1.0) * uc.x / ${f(HANG.spanM / 2)};   // the tip rise's slope across the span
@@ -122,9 +152,9 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   }
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
-  // lp: the wing frame's point, the helmet's own (head frame) for the helmet and the visor, where its port and graphics are drawn;
-  // wf, wn: the wing frame's point and normal (the pilot's light: render/pilotLight.js)
-  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u); o.slot = sl; o.uc = uc; o.cut = GI[8][min(lvl, 2u)];
+  // lp: the wing frame's point, the helmet's own (head frame) for the helmet and the visor, where its port and graphics are drawn, the
+  // canopy's unswung; wf, wn: the wing frame's point and normal (the pilot's light: render/pilotLight.js)
+  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u || sl >= ${SLOT.cell}u); o.slot = sl; o.uc = uc; o.cut = GI[8][min(lvl, 2u)];
   o.wf = p; o.wn = n; return o;
 }
 fn gh(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -148,10 +178,10 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
   sunVis = shadowAt(v.world, abs(dot(n, sun)));
   skyAdd = groundBounce(n.y);
   // the pilot's things: the sail's shade, the body's own and the sky the wing hides, in the wing's frame (render/pilotLight.js)
-  if (v.slot >= ${SLOT.pod}u) {
+  if (v.slot >= ${SLOT.pod}u && v.slot <= ${SLOT.carabiner}u) {
     let sw = vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), sun), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), sun), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), sun));
     var nw = normalize(v.wn); if (!ff) { nw = -nw; }
-    pilotLight(v.wf, nw, sw, clamp(GI[4].y, 0.0, 1.0));
+    pilotLight(v.wf, nw, sw, clamp(GI[4].y, 0.0, 1.0), select(-1.0, GI[4].z, GI[${PR}].z > 0.5));   // the paraglider's: its sun share
   }
   let lp = v.lp; let au = abs(v.uc.x); let c = v.uc.y;
   let aa = max(length(fwidth(lp)), 1e-4);
@@ -216,7 +246,14 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
     case ${SLOT.fitting}u: { col = metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 0.9, 1.0); }
     case ${SLOT.carabiner}u: { col = metalShade(v.world, n, vec3f(0.70, 0.70, 0.72), 0.25, 1.0, 1.0); }
     case ${SLOT.pod}u, ${SLOT.chute}u: {
-      // the harness in nylon: slate-grey sides over a charcoal belly, a lake-blue panel over the back from the shoulders to the tail (its edge piped in pale
+      if (GI[${PR}].z > 0.5) {
+        // the paraglider's seated harness: matte charcoal nylon, the reserve's container a shade apart, creases along the body
+        let crease = gn(vec2f(lp.z * 9.0, atan2(lp.y + 0.1, lp.x) * 3.0));
+        let alb = select(vec3f(0.034, 0.036, 0.040), vec3f(0.050, 0.052, 0.056), v.slot == ${SLOT.chute}u) * (0.85 + 0.3 * crease);
+        col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
+        return finish(col, v.pos.xy, v.world);
+      }
+      // the hang glider's harness in nylon: slate-grey sides over a charcoal belly, a lake-blue panel over the back from the shoulders to the tail (its edge piped in pale
       // grey), the reserve's container under the chest a shade apart with its grey handle; the webbing a lighter grey: the shoulder
       // straps from the collar to the suspension straps' anchors, the leg bag's seam band; the zip along each side; the stiff tail cap.
       // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance)
@@ -270,6 +307,34 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let port = length(vec2f(d.x / ${f(PILOT.helmet.port[0])}, (d.y - ${f(PILOT.helmet.port[2])}) / ${f(PILOT.helmet.port[1])}));
       col = mix(paint(v.world, n, vec3f(0.010, 0.011, 0.016), 0.05, 1.0, 1.0, 1.0), shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0), smoothstep(0.96, 1.0, port));
     }
+    case ${SLOT.cell}u, ${SLOT.cellUnder}u: {
+      // ripstop nylon: the colour by span and chord (the lake blue past tipS, a cream chevron swept back toward the tips, marigold), the
+      // seams along each rib and where the colours meet, the ripstop grid up close; the cell's top skin bulges between its ribs (the
+      // mesh), so its sheen rolls across each cell. The lower skin a shade deeper; at its nose each cell's mouth is open and dark inside
+      let s = v.uc.x; let au = abs(s); let c = v.uc.y; let top = v.slot == ${SLOT.cell}u;
+      let ch = ${f(paraChord(0))} * sqrt(max(1.0 - ${f(PARA.ellK * PARA.ellK)} * s * s, 0.05));
+      let fc = fract((s + 1.0) * ${f(PARA.cells / 2)});   // the place across the cell (0 and 1 its ribs)
+      let cw = ${f(2 * PARA.flatSpanM / 2 / PARA.cells)};   // a cell's width (m)
+      let rib = gline((min(fc, 1.0 - fc)) * cw, 0.006, aa);
+      let cv = ${f(CANOPY.chevron[0])} + ${f(CANOPY.chevron[1])} * au;
+      let dc = abs(c - cv) - ${f(CANOPY.chevron[2])};
+      let isBlue = au > ${f(CANOPY.tipS)};
+      var alb = vec3f(${CANOPY.marigold.map(f).join(', ')});
+      if (dc < 0.0 && !isBlue) { alb = vec3f(${CANOPY.cream.map(f).join(', ')}); }
+      if (isBlue) { alb = vec3f(${CANOPY.blue.map(f).join(', ')}); }
+      let seam = max(gline(dc * ch, 0.005, aa) * select(1.0, 0.0, isBlue), gline((au - ${f(CANOPY.tipS)}) * ${f(PARA.flatSpanM / 2)}, 0.005, aa));
+      let rs = (gline(fract(lp.x * 40.0) - 0.5, 0.03, aa * 40.0) + gline(fract(lp.z * 40.0) - 0.5, 0.03, aa * 40.0)) * smoothstep(10.0, 3.0, length(F.cam.xyz - v.world));
+      let crinkle = 0.04 * (gn(vec2f(lp.x * 4.0, lp.z * 9.0)) - 0.5);
+      alb *= (1.0 + crinkle) * (1.0 - 0.06 * rs) * (1.0 - 0.22 * rib) * (1.0 - 0.18 * seam);
+      if (!top) { alb *= ${f(CANOPY.under)}; }
+      let mouth = select(0.0, (1.0 - smoothstep(0.02, 0.035, c)) * smoothstep(0.14, 0.22, fc) * smoothstep(0.86, 0.78, fc), !top);
+      // the sun through the cloth: filtered by both skins' dye, so it glows deeper than the cloth's own colour
+      let back = mix(alb, alb * alb * 2.5, 0.5) * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
+      // the lower skin seen from under the wing at a grazing angle: rougher, no sheen, so its colour stays its own
+      col = cloth(v.world, n, alb, select(0.8, 0.42, top), select(0.0, 0.25, top), ${f(CANOPY.transmit)}, back);
+      col = mix(col, col * 0.3, mouth);   // inside the cell: its own cloth, lit through, in shade
+    }
+    case ${SLOT.riser}u: { col = shadeM(v.world, n, vec3f(0.02, 0.025, 0.045), 0.6, 0.0, 0.3, 0.9, 0.0); }
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
     case ${SLOT.glove}u: { col = shadeM(v.world, n, vec3f(0.03, 0.03, 0.032), 0.65, 0.0, 0.5, 0.8, 0.0); }
     case ${SLOT.strap}u: { col = shadeM(v.world, n, vec3f(0.12, 0.12, 0.125), 0.75, 0.0, 0.4, 0.9, 0.0); }
@@ -324,9 +389,18 @@ fn wireEnd(e: vec4f) -> vec3f {
   var p = e.xyz; p.y += flexY(e.w, 0.0, p.x);
   let p4 = vec4f(p, 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
 }
+// a paraglider's line end: on the canopy (w 1) pulled by the brake at its (s, c); every end swings with the canopy
+fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
+  var p = e.xyz;
+  if (e.w > 0.5) { let d = paraDefl(sc.x, sc.y); p += vec3f(d.x, d.y, 0.0); }
+  let p4 = vec4f(canopyAt(p), 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
+}
 @vertex fn vsWire(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WV {
   var o: WV;
-  let a = wireEnd(WI[2u * ii]); let b = wireEnd(WI[2u * ii + 1u]);
+  let para = GI[${PR}].z > 0.5;
+  var a: vec3f; var b: vec3f;
+  if (para) { let x = WI[3u * ii + 2u]; a = lineEnd(WI[3u * ii], x.xy); b = lineEnd(WI[3u * ii + 1u], x.zw); }
+  else { a = wireEnd(WI[2u * ii]); b = wireEnd(WI[2u * ii + 1u]); }
   var A = F.viewProj * vec4f(a, 1.0); var B = F.viewProj * vec4f(b, 1.0);
   let eps = 0.05;
   if (A.w < eps && B.w < eps) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); return o; }
@@ -341,7 +415,7 @@ fn wireEnd(e: vec4f) -> vec3f {
   var P = select(A, B, k.x > 0.5); let wp = select(pa, pb, k.x > 0.5);
   // the wire's true width in px at this end: its diameter across the line of sight, projected
   let side = normalize(cross(b - a, wp - F.cam.xyz) + vec3f(1e-6, 0.0, 0.0));
-  let Q = F.viewProj * vec4f(wp + side * ${f(2 * HANG.wireR)}, 1.0);
+  let Q = F.viewProj * vec4f(wp + side * select(${f(2 * HANG.wireR)}, ${f(2 * PARA.lineR)}, para), 1.0);
   let w = length(Q.xy / Q.w * half - P.xy / P.w * half);
   let wide = 0.5 * max(w, 1.0) + 1.0;
   P = vec4f(P.xy + nrm * k.y * wide / half * P.w, P.zw);
@@ -414,6 +488,11 @@ function pilotPoints(k) {
   const a = Math.max(0, Math.min(1, k)) * PILOT.uprightDeg * DEG, H = PILOT.hips, c = Math.cos(a), sn = Math.sin(a);
   return [[0, -0.02, -0.80], [0, -0.06, -0.35], [0, H[1], H[2]], [0, -0.13, 1.0]].map((q) => { const dy = q[1] - H[1], dz = q[2] - H[2]; return [q[0], H[1] + dy * c - dz * sn, H[2] + dy * sn + dz * c]; });
 }
+// the outline each craft's shade and shadow read: its planform, the height it flies at over the CG, the pilot's points, the cloth's light
+export const SHAPES = Object.freeze({
+  hang: Object.freeze({ planform: PLANFORM, wingY: HANG.keelY, points: pilotPoints, transmit: PANELS.transmit.film }),
+  para: Object.freeze({ planform: PARA_PLANFORM, wingY: PARA.wingY, points: paraPilotPoints, transmit: CANOPY.transmit }),
+});
 function inside(poly, x, z) {
   let s = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -422,10 +501,20 @@ function inside(poly, x, z) {
   }
   return s;
 }
+// the share of the sun the hanging pilot sees: each of four points on the body is in the sail's shade when the ray to the sun crosses
+// the planform; there the cloth lets its transmit share through (the paraglider's seated pilot reads it; the hang glider's prone pilot
+// has its own light, render/pilotLight.js)
+export function pilotSunShare(rows, sun, upright = 0, shape = SHAPES.hang) {
+  const d = dirIn(rows, sun);
+  if (d[1] <= 1e-3) return 1;
+  let hits = 0;
+  for (const p of shape.points(upright)) { const t = (shape.wingY - p[1]) / d[1]; if (inside(shape.planform, p[0] + d[0] * t, p[2] + d[2] * t)) hits++; }
+  return 1 - (1 - shape.transmit) * hits / 4;
+}
 // the shadow this frame: the first ground the ray from the wing toward the sun's opposite meets (marched in steps that drop half the
 // height left, then bisected), the ground's plane there (the lake's level, or the land's slope by finite differences), the planform's six
 // corners and the pilot's ends projected along the sun onto it, in the plane's own 2D frame; its blur and darkness by the distance
-export function gliderShadow(rows, sun, height, eye, upright, out, planform = PLANFORM) {
+export function gliderShadow(rows, sun, height, eye, upright, out, shape = SHAPES.hang, canopy = null) {
   const S = SHADE;
   if (!sun || sun.y < S.sunY[0]) return null;
   const p = [rows[3], rows[7], rows[11]];
@@ -458,27 +547,51 @@ export function gliderShadow(rows, sun, height, eye, upright, out, planform = PL
   out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = op;
   out[4] = e1[0]; out[5] = e1[1]; out[6] = e1[2]; out[7] = blur;
   out[8] = e2[0]; out[9] = e2[1]; out[10] = e2[2]; out[11] = water ? 1 : 0;
-  for (let i = 0; i < 6; i++) flat([planform[i][0], HANG.keelY, planform[i][1]], 12 + 2 * i);
-  const P = pilotPoints(upright); flat(P[0], 24); flat(P[3], 26);
+  const C = [0, 0, 0];
+  for (let i = 0; i < 6; i++) { const q = [shape.planform[i][0], shape.wingY, shape.planform[i][1]]; flat(canopy ? toW(canopy, q, C).slice() : q, 12 + 2 * i); }
+  const P = shape.points(upright); flat(P[0], 24); flat(P[3], 26);
+  return out;
+}
+
+// a craft's swing about its carabiners as the canopy's rows in the wing frame (roll + more banked, pitch + the canopy ahead): R = Rx · Rz
+// about the pivot; the rows poseRows's turn takes (Rz by −roll, as the bank)
+export function canopyRows(swing, out, pivot = PARA.pivot) {
+  const r = -(swing?.roll ?? 0), a = -(swing?.pitch ?? 0), cz = Math.cos(r), sz = Math.sin(r), cx = Math.cos(a), sx = Math.sin(a);
+  const R = [cz, -sz, 0, cx * sz, cx * cz, -sx, sx * sz, sx * cz, cx];
+  for (let k = 0; k < 3; k++) {
+    out[k * 4] = R[k * 3]; out[k * 4 + 1] = R[k * 3 + 1]; out[k * 4 + 2] = R[k * 3 + 2];
+    out[k * 4 + 3] = pivot[k] - (R[k * 3] * pivot[0] + R[k * 3 + 1] * pivot[1] + R[k * 3 + 2] * pivot[2]);
+  }
   return out;
 }
 
 export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildHangMesh();
-  const vb = device.createBuffer({ label: 'glider-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(vb, 0, mesh.data);
-  const nWires = mesh.wires.length / WIRE;
-  const wbuf = device.createBuffer({ label: 'glider-wires', size: mesh.wires.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(wbuf, 0, mesh.wires);
   const inst = new Float32Array(REC * 4);
   const ibuf = device.createBuffer({ label: 'glider-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const mbuf = device.createBuffer({ label: 'glider-motes', size: MOTES_MAX * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'glider', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: VX, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } },
     { binding: 5, visibility: VX, buffer: { type: 'read-only-storage' } }] });
-  const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 1, resource: { buffer: mbuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } },
-    { binding: 5, resource: { buffer: wbuf } }] });
+  // each craft's mesh, its wires or lines and its bind group (the wires' buffer is its own), made on its first frame
+  const KINDS = {
+    hang: () => { const m = buildHangMesh(); return { mesh: m, lines: m.wires, nWires: m.wires.length / WIRE, mains: m.wires.length / WIRE, spanM: HANG.spanM, shape: SHAPES.hang, targets: (k) => pilotTargets(k), head: proneHead, flag: 0 }; },
+    para: () => { const m = buildParaMesh(); return { mesh: m, lines: m.lines, nWires: m.lines.length / LINE, mains: m.mains, spanM: 2 * PARA_PLANFORM[1][0], shape: SHAPES.para, targets: seatedTargets, head: seatedHead, flag: 1 }; },
+  };
+  const kinds = {};
+  function kindOf(craft) {
+    const id = KINDS[craft] ? craft : 'hang';
+    if (kinds[id]) return kinds[id];
+    const k = KINDS[id]();
+    k.vb = device.createBuffer({ label: `glider-mesh-${id}`, size: k.mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(k.vb, 0, k.mesh.data);
+    k.wbuf = device.createBuffer({ label: `glider-wires-${id}`, size: k.lines.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(k.wbuf, 0, k.lines);
+    k.bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 1, resource: { buffer: mbuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } },
+      { binding: 5, resource: { buffer: k.wbuf } }] });
+    stats.bytes += k.mesh.data.byteLength + k.lines.byteLength;
+    return (kinds[id] = k);
+  }
   const mod = reg.shader('glider', GLIDER_WGSL(frameStruct));
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }, { shaderLocation: 3, offset: 28, format: 'float32x2' }] };
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] });
@@ -491,30 +604,42 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('glider-shadow', clear('Shadow'));
   reg.add('glider-motes', clear('Mote', 'triangle-strip'));
   const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat });
-  const stats = { shown: false, lod: null, from: null, px: 0, calls: 0, triangles: mesh.tris, motes: 0, shadow: false, wires: 0, bytes: mesh.data.byteLength + mesh.wires.byteLength, pilot: pilot.stats };
-  const rows = new Float32Array(12), helmet = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
+  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wires: 0, sunShare: 1, bytes: 0, pilot: pilot.stats };
+  let K = kindOf('hang');
+  stats.triangles = K.mesh.tris;
+  const rows = new Float32Array(12), helmet = new Float32Array(12), canopy = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
   let shown = false, motes = 0, figure = false, shadowOn = false, lastT = null;
   function update(pose, moteData = null, moteCount = 0, eye = [0, 0, 0], focal = 1000) {
     shown = !!pose && [pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.bank].every(Number.isFinite);
+    if (shown) K = kindOf(pose.craft);
+    const para = K.flag === 1;
+    stats.craft = shown ? (para ? 'para' : 'hang') : null;
     const t = shown ? pose.t ?? 0 : null, dt = t != null && lastT != null ? Math.max(0, Math.min(0.25, t - lastT)) : 0; lastT = t;
-    const d = shown ? Math.hypot(eye[0] - pose.x, eye[1] - pose.y, eye[2] - pose.z) : Infinity, px = HANG.spanM * focal / Math.max(d, 1e-3);
+    const d = shown ? Math.hypot(eye[0] - pose.x, eye[1] - pose.y, eye[2] - pose.z) : Infinity, px = K.spanM * focal / Math.max(d, 1e-3);
     if (shown && d < LOD_PX.drawM) { lodFade(LV, px, { dt, pick: lodOfPx }); if (!LV.band && !LV.from) shown = false; } else { LV.band = null; LV.from = null; shown = false; }
     stats.shown = shown; stats.lod = LV.band; stats.from = LV.from; stats.px = +px.toFixed(1);
     figure = false; shadowOn = false;
     if (shown) {
       poseRows({ x: pose.x, y: pose.y, z: pose.z, yaw: -pose.heading, pitch: pose.pitch, roll: -pose.bank }, rows);
       inst.set(rows, 0);
-      const up = pose.upright ?? 0, s = sun?.() ?? null;
+      // the paraglider's seated pilot in its canopy's shade (pilotSunShare); the hang glider's prone pilot in the pilot's light
+      const up = pose.upright ?? 0, s = sun?.() ?? null, share = para && s ? pilotSunShare(rows, s, up, K.shape) : 1;
       inst[12] = pose.n ?? 1; inst[13] = pose.shift ?? 0; inst[14] = pose.V ?? FLEX.vTrim; inst[15] = pose.t ?? 0;
-      inst[16] = pose.flutter ?? 0; inst[17] = up;
+      // the shader's upright turn is the hang glider's prone pod (the paraglider's pilot stands by the figure's own targets)
+      inst[16] = pose.flutter ?? 0; inst[17] = para ? 0 : up; inst[18] = share;
+      const brake = pose.brake ?? [0, 0];
       // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
-      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal }) : pilot.update(null);
+      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: para ? share : null, targets: K.targets(up, brake) }) : pilot.update(null);
       figure = !!head;
-      inst.set(head ?? proneHead(up, helmet), 20);
+      inst.set(head ?? K.head(up, helmet), 20);
       for (let i = 0; i < 3; i++) inst[32 + i] = lodDraws(LV, LEVELS[i]) ? lodDither(LV, LEVELS[i]) : -1;
-      shadowOn = !!(height && gliderShadow(rows, s, height, eye, up, shade));
+      canopyRows(para ? pose.swing : null, canopy);
+      shadowOn = !!(height && gliderShadow(rows, s, height, eye, up, shade, K.shape, para ? canopy : null));
       if (shadowOn) inst.set(shade, 36);
+      inst.set(canopy, CR * 4);
+      inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag;
       device.queue.writeBuffer(ibuf, 0, inst);
+      stats.sunShare = +share.toFixed(2);
     } else pilot.update(null);
     stats.shadow = shadowOn;
     motes = shown && moteData ? Math.min(MOTES_MAX, moteCount) : 0;
@@ -524,8 +649,8 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   function drawSolid(pass, c) {
     stats.calls = 0; stats.triangles = 0;
     if (!shown) return;
-    pass.setPipeline(reg.get('glider-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    const R = mesh.runs;
+    pass.setPipeline(reg.get('glider-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, K.bg); pass.setVertexBuffer(0, K.vb);
+    const R = K.mesh.runs;
     for (let i = 0; i < 3; i++) {
       if (!lodDraws(LV, LEVELS[i])) continue;
       const r = i === 0 ? { first: R.near.first, count: R.near.count + (figure ? 0 : R.proxy.count) } : R[LEVELS[i]];   // near: the pilot's stand-in only while the figure is not drawn
@@ -533,14 +658,16 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     }
     pilot.draw(pass, c);
   }
-  // after the sky: the shadow on the ground, the wires (near and mid only: a far wing's wires are under a pixel), the motes
+  // after the sky: the shadow on the ground, the wires (near and mid only: a far wing's wires are under a pixel; the paraglider's mid
+  // level draws its mains alone), the motes
   function drawClear(pass, c) {
     stats.wires = 0;
     if (!shown) return;
-    pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
+    pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, K.bg);
     if (shadowOn) { pass.setPipeline(reg.get('glider-shadow')); pass.draw(6, 1, 0, 0); c.calls++; c.triangles += 2; stats.calls++; }
-    if (lodDraws(LV, 'near') || lodDraws(LV, 'mid')) { pass.setPipeline(reg.get('glider-wire')); pass.draw(6, nWires, 0, 0); c.calls++; c.triangles += 2 * nWires; stats.calls++; stats.wires = nWires; }
+    const n = lodDraws(LV, 'near') ? K.nWires : lodDraws(LV, 'mid') ? K.mains : 0;
+    if (n) { pass.setPipeline(reg.get('glider-wire')); pass.draw(6, n, 0, 0); c.calls++; c.triangles += 2 * n; stats.calls++; stats.wires = n; }
     if (motes) { pass.setPipeline(reg.get('glider-motes')); pass.draw(4, motes, 0, 0); c.calls++; c.triangles += motes * 2; stats.calls++; }
   }
-  return { update, drawSolid, drawClear, stats, mesh };
+  return { update, drawSolid, drawClear, stats, get mesh() { return K.mesh; } };
 }

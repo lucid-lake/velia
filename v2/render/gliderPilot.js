@@ -12,7 +12,10 @@
 //                                         up, z its face, origin the head joint), from the head slot's palette rows   pure
 //   proneHead(k, out)                     the same frame without the figure (its asset still streaming): the prone head turned by k
 //   const R = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat })
-//   R.update(rows, k, { eye, focal }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the pilot proxy)
+//   R.update(rows, k, { eye, focal, sunShare, targets }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the
+//                                         pilot proxy); targets: the pose (the paraglider's seated pilot, render/paraMesh.js seatedTargets),
+//                                         else pilotTargets(k); sunShare: the paraglider's, the sun the seated pilot sees through the canopy
+//                                         (render/glider.js pilotSunShare), else null: the hang glider's pilot light (render/pilotLight.js)
 //   R.draw(pass, c)   R.stats
 import { SLOTS, IREC, KIT, SKIN_WGSL } from './kayaks.js';
 import { PILOT_LIGHT_WGSL } from './pilotLight.js';
@@ -26,7 +29,7 @@ export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'm
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
-// the ground below) in the wing's frame, the instance's rows (the blade colour's spare alpha carries the landing's upright share);
+// the ground below) in the wing's frame, the instance's rows (the blade colour's spare alpha carries the landing's upright share, or the paraglider's sun share negated);
 // no buoyancy aid (the harness's pod holds the torso; the aid's shoulders showed over the arms); a black balaclava over the head
 // and the neck from BALACLAVA_Y up (the bind frame's height, m), where the helmet's opening shows them
 export const BALACLAVA_Y = 1.49;
@@ -34,7 +37,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
-    let s = normalize(F.sun.xyz); pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(INS[I + 12u].w, 0.0, 1.0)); }`],
+    let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0)); }`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
       if (v.bp.y > ${BALACLAVA_Y.toFixed(3)}) { alb = vec3f(0.032, 0.033, 0.036); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.4; }`],
@@ -124,17 +127,17 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     return true;
   };
   // rows: the wing's three world rows (render/glider.js); k the upright share; null rows: nothing drawn
-  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000 } = {}) {
+  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = null, targets = null } = {}) {
     drawn = false; stats.drawn = false;
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!rows || !ensure(share, clips)) return null;
-    rig.pose(look.sex, pilotTargets(k), pal, 0);
+    rig.pose(look.sex, targets ?? pilotTargets(k), pal, 0);
     share.writeInst(0, rows, 0, -1e4, share.colours({ colour: 'yellow', look }), null, ins, insU);
     const cut = PILOT_LOOK.cut;
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)
     ins[23] = cut.shirtHem; ins[27] = cut.cuff; ins[31] = cut.hem; ins[35] = cut.knee; ins[39] = cut.elbow;
     ins[47] = 0;   // no cap under the helmet (the cap colour's alpha: render/kayaks.js)
-    ins[51] = k;   // the landing's upright share, for the pilot's light (the blade colour's spare alpha: PILOT_SKIN_SWAPS)
+    ins[51] = sunShare == null ? k : -sunShare;   // the pilot's light (the blade colour's spare alpha: PILOT_SKIN_SWAPS): the hang glider's upright share, or the paraglider's sun share negated
     device.queue.writeBuffer(palBuf, 0, pal); device.queue.writeBuffer(insBuf, 0, ins);
     const d = Math.hypot(eye[0] - rows[3], eye[1] - rows[7], eye[2] - rows[11]);
     detail = 1.8 * focal / Math.max(1, d) > PILOT_DRAW.detailPx;

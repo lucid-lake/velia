@@ -11,7 +11,7 @@
 //   - The sky the wing hides: the sky light from above falls by the wing's cover of the hemisphere round the normal, and the
 //     sail's lit cloth glows down in its place; the sunlit ground below lights the faces turned down (GROUND albedo).
 //   sailTransmit(p, s) → [r, g, b]   the sun's share at p through the sail (s: the unit sun in the wing frame)   pure, the WGSL's mirror
-//   PILOT_LIGHT_WGSL                 fn pilotLight(p, nw, s, k): sets sunVis (× it), sunTint, skyMul and skyAdd for the shading that follows;
+//   PILOT_LIGHT_WGSL                 fn pilotLight(p, nw, s, k, para): sets sunVis (× it), sunTint, skyMul and skyAdd for the shading that follows;
 //                                    fn groundBounce(ny): the ground's light on a face (the wing's own faces turned down take it too)
 import { HANG, PILOT, GRIP, PANELS, chordAt, leZ } from './gliderMesh.js';
 
@@ -93,8 +93,10 @@ fn plOcc(p: vec3f, n: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
   if (l < r * 1.02) { return 0.0; }
   return max(dot(n, d / l), 0.0) * (r * r) / (l * l);
 }
-// p, nw: the point and its normal in the wing frame; s the unit sun there; k the landing's upright share
-fn pilotLight(p: vec3f, nw: vec3f, s: vec3f, k: f32) {
+// p, nw: the point and its normal in the wing frame; s the unit sun there; k the landing's upright share; para: the paraglider's sun
+// share through its canopy (render/glider.js pilotSunShare: the seated pilot has neither the sail's plane nor the prone body), else < 0
+fn pilotLight(p: vec3f, nw: vec3f, s: vec3f, k: f32, para: f32) {
+  if (para >= 0.0) { sunVis *= para; skyAdd = groundBounce(nw.y); return; }
   var vis = 1.0; var occ = 0.0;
 ${BODY.map(([a, b, r], i) => `  { let a${i} = plRot(${v3(a)}, k); let b${i} = plRot(${v3(b)}, k);${CASTS[i] ? ` vis *= plShadow(p, s, a${i}, b${i}, ${f(r)});` : ''} occ += plOcc(p, nw, a${i}, b${i}, ${f(r)}); }`).join('\n')}
   let ao = clamp(1.0 - occ, 0.35, 1.0);

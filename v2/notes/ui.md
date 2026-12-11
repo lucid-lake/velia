@@ -298,6 +298,18 @@ window at the foot (height above the lake; height over the ground under it). Amb
 them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 
+**The gliders: the hang glider and the paraglider.** With Glider picked on the menu card the pill's row holds the crafts, HANG GLIDER ·
+PARAGLIDER, in the sub-modes' widget (small caps on the hairline, the chosen one's amber pip; `ui/chart/panelPlan.js` `CRAFTS`). A press
+saves the settings' `glider` (`hang` | `para`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last
+picked, the end card's Launch re-flies it, and a change made on the card in flight relaunches when the card closes
+(`living/gliderPlayer.js`). One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the
+lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), a 200–300 m launch band (`sim/glider/launch.js`), its
+chase 24 m back (`sim/gliderCam.js` `GCAM_PARA`), a lower rush and the brakes' flutter (`audio/gliderMix.js` `VOICES`), its dial face to
+40 kn with a canopy mark and Vne at the bar's end. The canopy (`render/paraMesh.js`: 45 cells bulging between their ribs on an arc, 198
+lines from the risers, the seated harness, the kayakers' figure seated with its hands on the toggles) swings 7.5 m over the pilot
+(`sim/glider/swing.js`, drawn only), bends its trailing edge with each brake, and drops to the ground ahead of the standing pilot after
+a landing. Tests: `v2/tests/para-flight.test.mjs`, `para-mesh.test.mjs`, `glider-player.test.mjs`, `v2/tests/pages/gliderPara.page.mjs`.
+
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button
 directly above H, the same size and style (a small bar chart; "System stats"), opens the performance numbers in the keys panel's place
 and glass, as rows like the keys panel's (the label on the left, the value in a cap): FPS, frame, worst (5 s), GPU time (where the
