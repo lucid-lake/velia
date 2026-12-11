@@ -18,9 +18,9 @@ import { HANG, PILOT, GRIP, PANELS, chordAt, leZ } from './gliderMesh.js';
 const DEG = Math.PI / 180;
 // the ground's albedo under a pilot (the forest and the lake seen from a few hundred metres) and the wing's cover of the sky above a
 // face turned up (the planform seen from the pilot: about half the upper hemisphere's cosine-weighted light)
-export const GROUND = 0.11, WING_COVER = 0.55;
+const GROUND = 0.11, WING_COVER = 0.55;
 // the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), bluish
-export const GLOW = Object.freeze([0.12, 0.13, 0.15]);
+const GLOW = Object.freeze([0.12, 0.13, 0.15]);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b
 // (the elbow where the figure's IK puts it: render/gliderPilot.js pilotTargets, v2/tests/glider-pilot.test.mjs)
 const sh = PILOT.shoulder, el = [0.436, -0.026, -0.209];
@@ -37,7 +37,8 @@ const CASTS = BODY.map((_, i) => i === 0 || i >= 3);
 const SAIL_Y = HANG.keelY + 0.08;
 const BATTEN_M = 0.022;
 
-// the sun's share through the sail at p (JS mirror of pilotSail)
+const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// the sun's share through the sail at p (JS mirror of pilotSail, the batten's soft edge too)
 export function sailTransmit(p, s) {
   if (s[1] <= 1e-3) return [1, 1, 1];
   const t = (SAIL_Y - p[1]) / s[1], x = Math.abs(p[0] + s[0] * t), z = p[2] + s[2] * t, u = x / (HANG.spanM / 2);
@@ -47,7 +48,7 @@ export function sailTransmit(p, s) {
   const le = PANELS.le0 - PANELS.leTip * u, T = PANELS.transmit, tint = PANELS.tint;
   const k = c < le ? T.le : c > PANELS.te ? T.te : T.film, col = c < le || c > PANELS.te ? tint : [1, 1, 1];
   const ds = c < HANG.lower.closeAt && u < HANG.lower.spanShare ? PANELS.ds : 1;
-  const bd = Math.abs(((u * HANG.battens + 0.5) % 1) - 0.5) / HANG.battens * (HANG.spanM / 2), bat = bd < BATTEN_M ? 0.25 : 1;
+  const bd = Math.abs(((u * HANG.battens + 0.5) % 1) - 0.5) / HANG.battens * (HANG.spanM / 2), bat = 0.25 + 0.75 * smoothstep(BATTEN_M * 0.6, BATTEN_M * 1.4, bd);
   return col.map((v) => v * k * ds * bat);
 }
 

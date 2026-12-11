@@ -12,10 +12,11 @@
 //                   sun; the lower surface white Dacron with lake-blue outer panels, a navy band behind the leading edge and the keel's
 //                   pocket, chordwise seams, glowing in its own colours with the sun through the top's panel over it (the top's batten
 //                   pockets dark lines through both); satin anodised tubes, the carbon basetube with its grip tape, steel fittings and
-//                   the carabiner; the harness's nylon (slate sides, a charcoal belly, a lake-blue back panel piped in pale grey, grey
-//                   webbing: the shoulder straps, the leg bag's seam band, the hang and suspension straps; the zip along each side; a
-//                   stiff tail cap; soft creases; open round the arms), the reserve's container, the full-face helmet (gloss white, a
-//                   lake-blue crown stripe, a black rubber seal and trim) and its smoked visor on the figure's head. Worn, not new: sun
+//                   the carabiner; the harness's nylon (dark slate sides, a charcoal belly, a lake-blue back panel piped in pale grey,
+//                   pale grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's seam
+//                   band, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
+//                   round the sleeves), the reserve's container, the full-face helmet (gloss white, a lake-blue crown stripe, a black
+//                   rubber seal and trim, a charcoal chin curtain round the neck) and its smoked visor on the figure's head. Worn, not new: sun
 //                   fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the terrain's shadow where
 //                   the land's shadow map has it, the faces turned down lit by the sunlit ground; the pilot's things in the pilot's
 //                   light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky). Three levels by the
@@ -49,7 +50,7 @@
 //   SHAPES[craft]  { planform, wingY, points(k), transmit }: the outline the shade and the shadow read, its height, the pilot's points
 import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
-import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, chordAt } from './gliderMesh.js';
+import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { buildParaMesh, LINE, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets } from './gliderPilot.js';
@@ -58,6 +59,11 @@ import { poseRows } from '../sim/kayak-clip.js';
 export const MOTES_MAX = 160;
 // the harness's armholes: the pod is open within this of each upper arm's bone (m)
 export const ARMHOLE_M = 0.072;
+// the harness's webbing and trim (m): the webbing's width, where each shoulder strap meets the chest (half spacing at the collar and
+// at the chest strap, its z), the chest strap's width, the buckle's half sizes (across, along) and the armholes' bound edge
+export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, buckle: Object.freeze([0.032, 0.021]), bindM: 0.014 });
+// the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
+const FILM_CAMBER = 1.0;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
 // hysteresis about the last level); and the 6 km draw limit
@@ -163,6 +169,8 @@ fn gn(p: vec2f) -> f32 { let i = floor(p); let fr = fract(p); let u = fr * fr * 
   return mix(mix(gh(i), gh(i + vec2f(1.0, 0.0)), u.x), mix(gh(i + vec2f(0.0, 1.0)), gh(i + vec2f(1.0, 1.0)), u.x), u.y); }
 // a thin line at distance d of width w, kept to its energy under a pixel (aa: the pixel's size in the same units)
 fn gline(d: f32, w: f32, aa: f32) -> f32 { let ww = max(w, aa); return (1.0 - smoothstep(0.0, ww, abs(d))) * min(1.0, w / max(aa, 1e-5)); }
+// a flat band of half width w about d = 0 (webbing), its edges a pixel soft
+fn gband(d: f32, w: f32, aa: f32) -> f32 { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
 // cloth: shadeM's fabric terms, plus the sun through it when it is lit from the other side (transmit: its share)
 fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: f32, back: vec3f) -> vec3f {
   var col = shadeM(world, n, alb, rough, 0.0, 0.5, fabric, 0.0);
@@ -214,6 +222,11 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         let lit = smoothstep(-0.02, 0.12, dot(n, sun));
         let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(0.08, 0.45, c) * (1.0 - smoothstep(0.92, 1.0, c)) * lit;
         n = normalize(n + ax * sign(v.uc.x) * slope);
+        // the camber read from above: the section's chordwise slope (render/gliderMesh.js sailTop) once more on the normal, so the film
+        // brightens up its rising front and falls off over the long aft run, the way a cambered sail reads in the sun
+        let az = normalize(vec3f(GI[0].z, GI[1].z, GI[2].z)); let at = ${f(HANG.camber.at)};
+        let cs = mix(${f(HANG.camber.root)}, ${f(HANG.camber.tip)}, au) * select(-2.0 * (c - at) / ((1.0 - at) * (1.0 - at)), 2.0 * (at - c) / (at * at), c < at);
+        n = normalize(n - az * cs * ${f(FILM_CAMBER)} * lit);
       }
       // the lower surface's panels: white Dacron, the outer panels and the band behind the leading edge in the top's blues, chordwise
       // seams between its panels, the keel's pocket along the root
@@ -254,27 +267,52 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // the hang glider's harness in nylon: slate-grey sides over a charcoal belly with a pale piped seam between, the leg fairing's sides
-      // a lighter grey past the seam band at the waist, a lake-blue panel over the back from the shoulders to the tail (its edge piped in
-      // pale grey), the reserve's container under the chest a shade apart with its grey handle; the webbing a lighter grey: the shoulder
-      // straps from the collar to the suspension straps' anchors, the seam band; the zip along each side between pale tapes; the tail's
-      // stiff cap in gloss lake blue with a pale rim. Its folds: long soft creases down the body and tension wrinkles at the waist (a few
-      // mm, gone at a distance)
+      // the hang glider's harness in nylon: dark slate sides over a charcoal belly with a pale piped seam between, the leg fairing's
+      // sides a lighter grey past the seam band at the waist, a lake-blue panel over the back from behind the shoulders to the tail (its
+      // edge piped in pale grey), the reserve's container under the chest a shade apart with its grey handle. The webbing (45 mm, a
+      // lighter grey, raised, stitched along both edges): each shoulder strap from its suspension anchor over the shoulder and down the
+      // chest, the chest strap across between them with its aluminium buckle, the seam band; the armholes bound in a raised charcoal
+      // edge round the sleeves; the zip along each side between pale tapes; the tail's stiff cap in gloss lake blue with a pale rim.
+      // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance). Every line here
+      // is by the harness's place (lp), not its coarse rings' normals, ahead of the back panel
       // the armholes: the pod opens round each upper arm where it leaves the harness (the arms' bones from render/pilotLight.js BODY)
-      { let k = clamp(GI[4].y, 0.0, 1.0); let q = vec3f(abs(lp.x), lp.y, lp.z);
-        if (lp.z < -0.12 && length(q - plSeg(q, plRot(${v3(BODY[3][0])}, k), plRot(${v3(BODY[3][1])}, k))) < ${f(ARMHOLE_M)}) { discard; } }
+      let k = clamp(GI[4].y, 0.0, 1.0); let q = vec3f(abs(lp.x), lp.y, lp.z);
+      let dArm = length(q - plSeg(q, plRot(${v3(BODY[3][0])}, k), plRot(${v3(BODY[3][1])}, k)));
+      let fore = step(lp.z, -0.12);
+      if (fore > 0.5 && dArm < ${f(ARMHOLE_M)}) { discard; }
+      let bindT = clamp((dArm - ${f(ARMHOLE_M)}) / ${f(HARNESS.bindM)}, 0.0, 1.0);
+      let bind = (1.0 - smoothstep(0.8, 1.0, bindT)) * fore;
       var nw = normalize(v.wn); if (!ff) { nw = -nw; }
       let ang = atan2(lp.y + 0.12, lp.x);
-      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front, where the rings meet
+      // the pod's axis height ahead of the waist (its rings' centres, render/gliderMesh.js POD): which side of it is the back
+      let yc = mix(${f(POD[1].y)}, ${f(POD[5].y)}, clamp((lp.z - ${f(POD[1].z)}) / ${f(POD[5].z - POD[1].z)}, 0.0, 1.0));
+      let ends = HANG_SUSP;
+      let back = lp.y > yc;
+      // each shoulder strap: along the back from its anchor to the collar, over the front of the shoulder (the pod's rounded nose) at
+      // HARNESS.chestX[0] out, then aft under the chest to the chest strap
+      let sx = select(mix(${f(HARNESS.chestX[0])}, ${f(HARNESS.chestX[1])}, smoothstep(-0.43, ${f(HARNESS.chestZ)}, lp.z)), mix(${f(HARNESS.chestX[0])}, ends.x, smoothstep(-0.43, ends.z, lp.z)), back);
+      let sD = abs(lp.x) - sx;
+      let sOn = select(1.0 - smoothstep(${f(HARNESS.chestZ)}, ${f(HARNESS.chestZ + 0.06)}, lp.z), step(lp.z, ends.z), back);
+      let wHalf = ${f(HARNESS.webM / 2)};
+      let shoulder = gband(sD, wHalf, aa) * sOn;
+      let chestD = lp.z - ${f(HARNESS.chestZ)};
+      let under = select(1.0, 0.0, back) * smoothstep(0.02, 0.06, yc - lp.y);
+      let chest = gband(chestD, ${f(HARNESS.chestWebM / 2)}, aa) * (1.0 - smoothstep(sx - 0.005, sx + 0.005, abs(lp.x))) * under;
+      let bk = (1.0 - smoothstep(${f(HARNESS.buckle[0] - 0.003)}, ${f(HARNESS.buckle[0])}, abs(lp.x))) * (1.0 - smoothstep(${f(HARNESS.buckle[1] - 0.003)}, ${f(HARNESS.buckle[1])}, abs(chestD))) * under;
+      let bkSlot = (1.0 - smoothstep(${f(HARNESS.buckle[0] * 0.6 - 0.002)}, ${f(HARNESS.buckle[0] * 0.6)}, abs(lp.x))) * (1.0 - smoothstep(0.005, 0.007, abs(chestD))) * bk;
+      let stitch = max(gline(abs(sD) - wHalf * 0.72, 0.0012, aa) * shoulder, gline(abs(chestD) - ${f(HARNESS.chestWebM / 2)} * 0.7, 0.0012, aa) * chest) * step(0.45, fract((lp.z + lp.x) * 140.0));
+      let web = max(shoulder, chest);
+      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
       let waist = exp(-pow((lp.z + 0.02) / 0.12, 2.0));
-      let h = (0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near;
+      let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
+      let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near
+        + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
+        + (0.002 * web + 0.0025 * bk + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa));
       n = bumpN(n, v.rp, h);
       let ny = max(fwidth(nw.y), 1e-3);
-      let along = step(-0.44, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
+      let along = smoothstep(-0.32, -0.28, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
       let backW = smoothstep(0.42, 0.50, nw.y) * along;
       let pipe = gline(nw.y - 0.46, 0.04, ny) * along;
-      let ends = HANG_SUSP;
-      let shoulder = gline(abs(lp.x) - mix(0.07, ends.x, smoothstep(-0.46, ends.z, lp.z)), 0.022, aa) * step(-0.47, lp.z) * step(lp.z, ends.z) * step(0.0, nw.y);
       let band = gline(lp.z - 0.30, 0.02, aa);
       let zipD = nw.y + 0.05;
       let zip = gline(zipD, 0.022, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
@@ -282,20 +320,31 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
       let fairing = smoothstep(0.29, 0.33, lp.z);
-      let side = mix(vec3f(0.13, 0.14, 0.16), vec3f(0.21, 0.22, 0.235), fairing);
+      let side = mix(vec3f(0.055, 0.058, 0.066), vec3f(0.21, 0.22, 0.235), fairing);
       var alb = mix(side, vec3f(0.07, 0.072, 0.08), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
       alb = mix(alb, vec3f(0.42, 0.43, 0.44), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
       alb = mix(alb, vec3f(0.035, 0.095, 0.24), backW);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
       alb = mix(alb, vec3f(0.42, 0.43, 0.44), max(pipe, tape) * 0.9);
-      alb = mix(alb, vec3f(0.16, 0.165, 0.17), min(shoulder + band, 1.0));
+      alb = mix(alb, vec3f(0.16, 0.165, 0.17), band);
+      alb = mix(alb, vec3f(0.30, 0.305, 0.31), web);
+      alb = mix(alb, vec3f(0.06), stitch * 0.6);
+      alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
       alb = mix(alb, vec3f(0.035, 0.095, 0.24), tail);
       alb = mix(alb, vec3f(0.45, 0.46, 0.47), rim);
-      alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08;
-      col = shadeM(v.world, n, alb, mix(0.8, 0.35, tail), 0.0, 0.35, mix(0.85, 0.2, tail), 0.0);
+      alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08 * (1.0 - web);
+      alb = mix(alb, mix(vec3f(0.22, 0.225, 0.235), vec3f(0.02), bkSlot), bk);
+      col = shadeM(v.world, n, alb, mix(mix(0.88, 0.35, tail), 0.3, bk), 0.9 * bk * (1.0 - bkSlot), 0.5, mix(mix(0.9, 0.2, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
+      if (v.uc.y > 0.5) {   // the chin curtain (render/gliderMesh.js curtainAt): charcoal padded nylon, quilted in rings round the neck, a seam at the rim
+        let r = length(vec2f(lp.x / ${f(CURTAIN.neck.rx)}, (lp.z - ${f(CURTAIN.neck.z)}) / ${f(CURTAIN.neck.rz)}));
+        let quilt = 0.5 + 0.5 * cos(r * 18.0); let pleat = gn(vec2f(atan2(lp.z, lp.x) * 6.0, r * 2.0));
+        let alb = vec3f(0.055, 0.057, 0.062) * (0.8 + 0.25 * quilt + 0.15 * pleat);
+        col = shadeM(v.world, n, alb, 0.85, 0.0, 0.5, 0.9, 0.0);
+        return finish(col, v.pos.xy, v.world);
+      }
       // a full-face shell in gloss white with a lake-blue stripe over the crown, a navy pinstripe each side; the visor's port (the
       // visor is its own slot) ringed by a black rubber seal; a black rubber trim round the neck
       let d = normalize(lp - vec3f(${f(PILOT.helmet.c[0])}, ${f(PILOT.helmet.c[1])}, ${f(PILOT.helmet.c[2])}));

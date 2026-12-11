@@ -62,8 +62,11 @@ export const chordAt = (u) => HANG.tipChordM * u + (2 * HANG.areaM2 / HANG.spanM
 export const leZ = (u) => HANG.noseZ + u * (HANG.spanM / 2) * Math.tan((90 - HANG.noseDeg / 2) * DEG);
 // the planform's outline (x, z): the nose, the right tip's leading and trailing edges, the root's trailing edge, the left tip's
 export const PLANFORM = Object.freeze([[0, HANG.noseZ], [HANG.spanM / 2, leZ(1)], [HANG.spanM / 2, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-HANG.spanM / 2, leZ(1) + chordAt(1)], [-HANG.spanM / 2, leZ(1)]].map(Object.freeze));
-// the trailing edge's scallop between the batten tips (m of chord taken back)
-const scallop = (u) => { const f = (u * HANG.battens) % 1; return 0.06 * Math.sin(Math.PI * f) ** 2 * (u < 0.98 ? 1 : 0); };
+// the trailing edge's scallop between the batten tips (m of chord taken back): a shallow arc in each bay, the cloth pulled to a soft
+// point at each batten's tip; the top surface's columns a bay draw the arc in eight straight pieces, a few degrees' turn at each
+// (four pieces of a deeper sine squared turned up to 45° at a vertex: a stepped sawtooth like torn cloth)
+const SCALLOP = Object.freeze({ m: 0.03, cols: 8 });
+const scallop = (u) => { const f = (u * HANG.battens) % 1; return SCALLOP.m * Math.sin(Math.PI * f) * (u < 0.98 ? 1 : 0); };
 
 // the sail's top surface at span u (0 root … 1 tip) and chord c (0 … 1), x ≥ 0
 export function sailTop(u, c) {
@@ -93,6 +96,15 @@ function shellAt(d) {
     HC.c[2] + HC.r[2] * e(d[2]) * (1 + 0.6 * HC.taper * back * Math.max(0, d[1] + 0.4)) + chin];
 }
 export function helmetAt(i, j) { const az = i * 2 * Math.PI, pol = j * PILOT.helmet.openRad; return shellAt([Math.sin(pol) * Math.cos(az), Math.cos(pol), Math.sin(pol) * Math.sin(az)]); }
+// the chin curtain: padded fabric closing the shell's neck opening from its rim (helmetAt's last row) in to a ring round the neck,
+// sagging a few mm, so the opening seen from below is cloth round the neck and not a void (the figure's neck and jaw stand inside
+// CURTAIN.neck: v2/tests/glider-pilot.test.mjs)
+export const CURTAIN = Object.freeze({ neck: Object.freeze({ z: 0.0, y: -0.058, rx: 0.058, rz: 0.07 }), sag: 0.004 });
+export function curtainAt(i, j) {
+  const rim = helmetAt(i, 1), N = CURTAIN.neck, az = i * 2 * Math.PI, w = Math.sin(Math.PI * j) * CURTAIN.sag;
+  const inner = [N.rx * Math.cos(az), N.y, N.z + N.rz * Math.sin(az)];
+  return [rim[0] + (inner[0] - rim[0]) * j, rim[1] + (inner[1] - rim[1]) * j - w, rim[2] + (inner[2] - rim[2]) * j];
+}
 export function visorAt(i, j) {
   const HC = PILOT.helmet, t = i * 2 * Math.PI, r = 0.05 + j, P = HC.port, d = [P[0] * r * Math.cos(t), P[2] + P[1] * r * Math.sin(t), 0];
   d[2] = Math.sqrt(Math.max(0, 1 - d[0] * d[0] - d[1] * d[1]));
@@ -192,7 +204,7 @@ export function buildHangMesh() {
 
   // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube
-  grid((i, j) => sailTop(i, j), H.battens * 4, 17, () => SLOT.film, { uv: (i, j) => [i, j] });   // four columns a bay: a batten on every fourth, so each bay's scallop and sag are drawn   // its panels are the shader's, by chord (render/glider.js PANELS)
+  grid((i, j) => sailTop(i, j), H.battens * SCALLOP.cols, 17, () => SLOT.film, { uv: (i, j) => [i, j] });   // a batten on every SCALLOP.cols-th column, so each bay's scallop and sag are drawn; its panels are the shader's, by chord (render/glider.js PANELS)
   grid((i, j) => sailLower(i * H.lower.spanShare, j), 36, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
@@ -225,6 +237,7 @@ export function buildHangMesh() {
   // carries it by the figure's head): a shell over the skull, the chin bar forward (its visor is the shader's: render/glider.js)
   grid(helmetAt, 28, 12, () => SLOT.helmet, { both: false, flip: true });
   grid(visorAt, 24, 3, () => SLOT.visor, { both: false });
+  grid(curtainAt, 28, 3, () => SLOT.helmet, { both: false, uv: () => [0, 1] });   // the chin curtain (c = 1: the shader's fabric)
   const proxyFrom = v.length / VF;
   limbs(8);
   const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);

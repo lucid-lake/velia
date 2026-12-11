@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS } from '../render/gliderMesh.js';
 import { lodOfPx, LOD_PX, gliderShadow, SHADE } from '../render/glider.js';
-import { sailTransmit } from '../render/pilotLight.js';
+import { sailTransmit, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
 const m = buildHangMesh();
@@ -97,4 +97,37 @@ test('the sun through the sail at the pilot: the double surface\'s share of the 
   const bat = sailTransmit([x, 0, 0.3], [0, 1, 0]), off = sailTransmit([x + 0.1, 0, 0.3], [0, 1, 0]);
   assert.ok(bat[0] < 0.3 * off[0] + 1e-9, `the batten's pocket ${bat[0].toFixed(3)} against ${off[0].toFixed(3)} beside it`);
   assert.ok(PLANFORM.length === 6);
+});
+
+test('the trailing edge is a shallow arc in each bay, drawn smooth: under 8° of turn at each vertex between the batten tips, 1.5 to 4 cm deep', () => {
+  // the top surface's trailing-edge vertices (chord c = 1) on the right half of the near level, by span
+  const te = new Map();
+  for (let i = m.runs.near.first; i < m.runs.near.first + m.runs.near.count; i++) {
+    const o = i * VF; if (m.data[o + 6] !== SLOT.film || m.data[o + 8] !== 1 || m.data[o + 7] < 0) continue;
+    te.set(m.data[o + 7].toFixed(5), [m.data[o + 7], m.data[o], m.data[o + 2]]);
+  }
+  const P = [...te.values()].sort((a, b) => a[0] - b[0]);
+  assert.ok(P.length > 8 * HANG.battens, `${P.length} trailing-edge vertices`);
+  let worst = 0, deep = 0;
+  for (let k = 1; k < P.length - 1; k++) {
+    const f = (P[k][0] * HANG.battens) % 1;
+    if (Math.min(f, 1 - f) < 1e-3 || P[k][0] > 0.97) continue;   // a batten's tip (the cloth's soft point) or the tip's closure
+    const a = Math.atan2(P[k][2] - P[k - 1][2], P[k][1] - P[k - 1][1]), b = Math.atan2(P[k + 1][2] - P[k][2], P[k + 1][1] - P[k][1]);
+    worst = Math.max(worst, Math.abs(b - a) * 180 / Math.PI);
+  }
+  // the scallop's depth mid-bay: the chord there short of the straight line between its two batten tips
+  const bay = P.filter((p) => p[0] >= 3 / HANG.battens - 1e-6 && p[0] <= 4 / HANG.battens + 1e-6), A = bay[0], B = bay.at(-1);
+  for (const p of bay) deep = Math.max(deep, (A[2] + (B[2] - A[2]) * (p[1] - A[1]) / (B[1] - A[1])) - p[2]);
+  assert.ok(worst < 8, `${worst.toFixed(1)}° of turn at a trailing-edge vertex`);
+  assert.ok(deep > 0.015 && deep < 0.04, `the scallop ${(deep * 100).toFixed(1)} cm deep`);
+});
+
+test('the pilot\'s sail shade: the shader\'s batten edge and its JS mirror are one rule (a soft edge, the same thresholds)', () => {
+  const g = PILOT_LIGHT_WGSL.match(/k \*= mix\(0\.25, 1\.0, smoothstep\(([\d.]+), ([\d.]+), bd\)\);/);
+  assert.ok(g, 'the shader\'s batten line');
+  const [lo, hi] = [+g[1], +g[2]], u = 3 / HANG.battens, half = HANG.spanM / 2, at = (bd) => sailTransmit([u * half + bd, 0, 0.3], [0, 1, 0])[0];
+  const open = at(0.1);
+  assert.ok(Math.abs(at(0) / open - 0.25) < 1e-3 && Math.abs(at(lo) / open - 0.25) < 1e-3, 'full shade on the batten');
+  assert.ok(Math.abs(at(hi + 1e-4) / open - 1) < 1e-3, 'none past the edge');
+  assert.ok(Math.abs(at((lo + hi) / 2) / open - 0.625) < 1e-3, `half way at the edge's middle: ${(at((lo + hi) / 2) / open).toFixed(3)}`);
 });
