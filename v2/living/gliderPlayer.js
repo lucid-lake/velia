@@ -157,7 +157,7 @@ export function createGliderPlayer(ctx) {
   // ---- the keys: a base layer of the focus stack while you fly ----
   const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
   const onKey = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || typing() || !S.active || ctx.card?.()) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey || typing() || !S.active || ctx.card?.() || cardPress(e)) return false;
     if (crashKey(e)) return true;
     if (GLIDER_KEYS.has(e.code)) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -168,13 +168,13 @@ export function createGliderPlayer(ctx) {
     return false;
   };
   const onKeyUp = (e) => { held.delete(e.code); };
-  // after a crash (and on a calm end's card): R tries again from 0.4 s on; Space or Enter too, unless the card's own button has the focus
-  // (the browser presses it); any other key skips the replay. T, Esc and H go on to the switch, the menu and the panel
+  // Space or Enter on the end card's focused button: left untouched (not taken, nor kept inert), so the browser presses that button
+  const cardPress = (e) => (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && !!endCard?.isOpen && endCard.el.contains(doc?.activeElement);
+  // after a crash (and on a calm end's card): R tries again from 0.4 s on; Space or Enter too (on the card's focused button the browser
+  // presses it: cardPress); any other key skips the replay. T, Esc and H go on to the switch, the menu and the panel
   function crashKey(e) {
     const ended = land.state === 'crash' || land.state === 'ended';
     if (!ended || e.code === 'KeyT' || e.code === 'Escape' || e.code === 'KeyH') return false;
-    const onCard = !!endCard?.isOpen && endCard.el.contains(doc?.activeElement);
-    if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && onCard) return false;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat) return true;
     crashPress(e.code === 'KeyR' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter' ? 'again' : 'skip');

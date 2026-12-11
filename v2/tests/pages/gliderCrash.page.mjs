@@ -124,7 +124,12 @@ try {
     check(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()), 'the keys panel back once aloft');
     // Space on the focused Try again, then the pad's A
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyW']));
-    await crashed(page); await page.keyboard.press('x'); await cardOn(page, 6000); await page.waitForTimeout(900);
+    await crashed(page);
+    // the card up and its Try again focused (a crash over 80 km/h into the trees cuts to it at contact; a slower one skips its replay)
+    await page.waitForFunction(() => window.__velia.played.get('glider').stats().crash.phase === 'replay' || document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 3000, polling: 16 });
+    if (!(await page.evaluate(() => document.getElementById('lk-end')?.dataset.on != null))) await page.keyboard.press('x');
+    const focused = await cardOn(page, 4000) && await page.waitForFunction(() => document.activeElement?.matches?.('#lk-end .again'), null, { timeout: 2000, polling: 16 }).then(() => true, () => false);
+    check(focused, 'the card up, its Try again focused');
     const ms2 = await aloftIn(page, () => page.keyboard.press('Space'));
     const after = await page.evaluate(() => { const s = window.__velia.played.get('glider').stats(); return { state: s.state, phase: s.crash.phase, card: document.getElementById('lk-end')?.dataset.on != null }; });
     check(ms2 <= 800 && after.state === 'aloft', `Space on Try again: aloft in ${ms2} ms (${JSON.stringify(after)})`);
