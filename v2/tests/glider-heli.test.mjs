@@ -2,12 +2,13 @@
 // A glider over Zephyr Cove at 15:00 flying straight on to the launch column for 9 s and then circling it either way (24°/s), or
 // gliding straight: a helicopter 3 km or more away is put on its leg at Launch and passes her closest 15–35 s in, 150 m or more of
 // slant away and below her; circling the way the pass was aimed for (the eagle's), her chase camera sees it side-on: in view 4 s or
-// more at 40 px or more; a pilot who chases it at full speed with random banks never gets within 150 m of it with less than 50 m
+// more at 40 px or more, and over the real Zephyr Cove slope it is seen against the lake; a pilot who chases it at full speed with random banks never gets within 150 m of it with less than 50 m
 // between them; none north of the tours' box, none within 10 min of the last, and none out of the tour hours.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTracks, createHelicopters, MAP_BOX, GLIDER_PASS } from '../sim/helicopter.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
+import { heightAt } from '../../src/sim/terrain.js';
 
 const DEG = Math.PI / 180, ground = () => 0;
 const tracks = buildTracks({ groundAt: ground });
@@ -25,11 +26,11 @@ function onScreen(P, x, y, z, h) {
   return Math.abs(sx) < 640 && Math.abs(sy) < 360 ? (k * 11.66) / Math.hypot(...d) : 0;
 }
 
-function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, side = 1, column = COLUMN } = {}) {
+function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, side = 1, column = COLUMN, groundAt = ground } = {}) {
   const S = createHelicopters({ tracks, hour, seed: 3 });
   S.post(0.5, { hour });
-  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: 0, facingDeg: 270, speedMs: V, column: turnDegS ? column : null, side }, ground);
-  let x = start.x, z = start.z, y = start.y, h = 0, minSlant = Infinity, worst = Infinity, closeT = null, seen = 0;
+  const pass = S.gliderPass({ x: start.x, z: start.z, y: start.y, headingDeg: 0, facingDeg: 270, speedMs: V, column: turnDegS ? column : null, side }, groundAt);
+  let x = start.x, z = start.z, y = start.y, h = 0, minSlant = Infinity, worst = Infinity, closeT = null, seen = 0, close = null;
   const rnd = mulberry32(7);
   for (let t = 0; t < s; t += 0.25) {
     if (chase) {   // at full speed (20.8 m/s, 2.5 m/s down) straight at the passing helicopter, with random banks on top
@@ -39,18 +40,18 @@ function fly({ turnDegS = 24, s = 60, hour = 15, start = START, chase = null, si
       S.glider({ x, y, z, vx: Math.sin(h) * 20.8, vy: -2.5, vz: -Math.cos(h) * 20.8, wx: 0, wz: 0, climb: -2.5, headingDeg: h / DEG, turnDegS: 0 }, ground);
     } else {
       const w = t >= JOIN ? turnDegS * DEG : 0; h += w * 0.25; x += Math.sin(h) * V * 0.25; z -= Math.cos(h) * V * 0.25; y += 0.25;
-      S.glider({ x, y, z, vx: Math.sin(h) * V, vy: 1, vz: -Math.cos(h) * V, wx: 0, wz: 0, climb: 1, headingDeg: h / DEG, turnDegS: w / DEG }, ground);
+      S.glider({ x, y, z, vx: Math.sin(h) * V, vy: 1, vz: -Math.cos(h) * V, wx: 0, wz: 0, climb: 1, headingDeg: h / DEG, turnDegS: w / DEG }, groundAt);
     }
     S.post(0.25, { hour });
     for (const H of S.helis) {
       if (H.flight !== 'glider' || !H.pose.on) continue;
       const dH = Math.hypot(H.pose.x - x, H.pose.z - z), slant = Math.hypot(dH, H.pose.y - y);
-      if (slant < minSlant) { minSlant = slant; closeT = t; }
+      if (slant < minSlant) { minSlant = slant; closeT = t; close = { eye: [x - Math.sin(h) * 18, y + 6, z + Math.cos(h) * 18], at: [H.pose.x, H.pose.y, H.pose.z] }; }
       if (dH < GLIDER_PASS.hold.turnM) worst = Math.min(worst, y - H.pose.y);
       if (!chase && onScreen(H.pose, x, y, z, h) >= 40) seen += 0.25;
     }
   }
-  return { S, pass, minSlant, closeT, worst, seen };
+  return { S, pass, minSlant, closeT, worst, seen, close };
 }
 
 test('a pass: on its leg at Launch from 3 km or more, closest 15–35 s in, 150 m or more of slant, below her', () => {
@@ -74,6 +75,15 @@ test('her circle 50 m off the column it was aimed at: the pass re-aims where it 
   const r = fly({ turnDegS: 24, side: 1, column: { x: COLUMN.x - 45, z: COLUMN.z + 20 } });
   assert.ok(r.seen >= 4, `${r.seen} s at 40 px or more`);
   assert.ok(r.minSlant >= 150, `closest slant ${r.minSlant.toFixed(0)} m`);
+});
+
+test('over the real Zephyr Cove slope, at its closest the helicopter is seen against the lake: the chase camera\'s line through it meets water', () => {
+  const r = fly({ turnDegS: 24, side: 1, groundAt: heightAt });
+  assert.ok(r.pass && r.close, 'a pass');
+  const [ex, ey, ez] = r.close.eye, [hx, hy, hz] = r.close.at, d = Math.hypot(hx - ex, hy - ey, hz - ez);
+  let hit = null;
+  for (let k = 1; k < 4000 && !hit; k++) { const t = 1 + k / d, x = ex + (hx - ex) * t, y = ey + (hy - ey) * t, z = ez + (hz - ez) * t; if (y <= Math.max(0, heightAt(x, z))) hit = { x, z, h: heightAt(x, z) }; }
+  assert.ok(hit && hit.h < 0, `the line through it meets ${hit ? `ground ${hit.h.toFixed(0)} m up at (${hit.x.toFixed(0)}, ${hit.z.toFixed(0)})` : 'nothing'}`);
 });
 
 test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 50 m between them', () => {
