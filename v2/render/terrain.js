@@ -871,10 +871,11 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     // canopy grid's cover (render/canopy.js: the trees the cards and the near meshes draw) under the crowns and along the sun's line
     // out to a crown's full height over the sun's tangent, where a pine's shadow falls (long at a low sun, at its foot at noon);
     // past the grid the cover's forest share. A closed stand shows no sunlit floor; an open beach is shaded only round the trees
-    // that stand on it, not where the photo's own trees stood
+    // that stand on it, not where the photo's own trees stood. The shade is the shaded share itself: the share sharpened (a
+    // smoothstep on the 8 m grid) cut the floor into soft sunlit blobs tens of metres across, a camouflage read from the air
     let cgS = canopyAt(p.xz); let sunL = s.xz / max(s.y, 0.2) * cgS.y;
     let cvS = 1.0 - (1.0 - cgS.x) * (1.0 - canopyAt(p.xz + sunL * 0.5).x) * (1.0 - canopyAt(p.xz + sunL).x);
-    let floorSh = 1.0 - 0.8 * mix(smoothstep(0.3, 0.8, fshare) * forestNear(dist), smoothstep(0.2, 0.8, cvS), canopyIn(p.xz));
+    let floorSh = 1.0 - 0.8 * mix(smoothstep(0.3, 0.8, fshare) * forestNear(dist), cvS, canopyIn(p.xz));
     let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
