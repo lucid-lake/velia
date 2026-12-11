@@ -260,10 +260,10 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
   font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
-/* the glider's crafts: the sub-modes' strip (small caps on one hairline, spread across its width, the chosen one's amber pip), one
+/* the glider's crafts: the sub-modes' strip (small caps on the next row's hairline, spread across its width, the chosen one's amber pip), one
    line while the crafts fit, wrapped onto a second where they do not; the slot is measured (fitCaption), so nothing moves */
 ${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
-  column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
+  column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
 /* one column: the three crafts need the card's whole width for one line, so their strip reaches back over the term column's indent */
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
@@ -363,7 +363,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     tcap.setAttribute('role', 'radiogroup'); tcap.setAttribute('aria-label', 'Glider'); tcap.setAttribute('aria-description', cap);
     tcap.innerHTML = craftsHtml(craftOn());
   }
-  const craftOn = () => { const id = store()?.get?.('glider'); return CRAFTS.some(([c]) => c === id) ? id : CRAFTS[0][0]; };
+  const craftOn = () => store()?.get?.('glider') ?? CRAFTS[0][0];   // the settings refuse an unknown craft (src/ui/settings.js GLIDERS)
   // the Glider row's cartouche shows the craft picked (ui/activityArt.js craftArt), so the pick reads from the legend too
   function paintCraftArt() {
     const b = led.querySelector('[data-vb=glider]'), row = activityRow('glider'), svg = b?.querySelector('svg.vg');
@@ -542,7 +542,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true');
       m.classList.remove('craft'); pill.appendChild(m);
       for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
-      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (its hairline is its edge)
+      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge)
       if (crafts) {
         m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = craftsHtml('');
         h = Math.max(h, m.getBoundingClientRect().height - CAP_AIR);

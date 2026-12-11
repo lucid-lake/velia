@@ -13,7 +13,7 @@
 //     saves a craft picked on the end card (the settings' glider) for the Launch it starts
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
-//   G.again()   the end card's Launch: a fresh Launch under the veil
+//   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures)
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
@@ -243,7 +243,7 @@ export function createGliderPlayer(ctx) {
     const end = land.end ?? { kind: 'meadow', grade: 'clean' };
     const others = CRAFTS.filter(([id]) => id !== polar.id && POLARS[id]);   // Launch again in another craft, from the card's own buttons
     const model = endCardModel({ cause: 'glider', event: { kind: end.kind, grade: end.grade, place: placeName(), others } });
-    endCard ??= createEndCard({ onAgain: (m, other) => { endCard.hide(); if (other) ctx.setCraft?.(other); self.again(); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
+    endCard ??= createEndCard({ onAgain: (m, other) => { endCard.hide(); self.again(other); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
     endCard.show(model);
   }
   function placeName() {
@@ -368,8 +368,9 @@ export function createGliderPlayer(ctx) {
       else if (falling) ctx.veil?.(0, PLAY.veilIn);
       return true;
     },
-    again() {
+    again(other = null) {
       if (!S.active) return false;
+      if (other) ctx.setCraft?.(other);
       const L = launch();
       veiled(() => begin(L));
       return true;
@@ -414,7 +415,7 @@ export function createGliderPlayer(ctx) {
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x; camPose.vy = k.v.y + k.w.y; camPose.vz = k.v.z + k.w.z;
       camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
-      const out = cam.step(dt, camPose, orbit, { groundAt: height, kindAt, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
+      const out = cam.step(dt, camPose, orbit, { groundAt: height, kindAt, sun: ctx.sunAt?.(ctx.hour()), aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
       Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
       return out;

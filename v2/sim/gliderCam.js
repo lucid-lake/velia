@@ -7,12 +7,17 @@
 //   side    a slow three-quarter orbit: from azDeg[0] to azDeg[1] off the nose and back over periodS (at most about 4°/s), held at
 //           reducedAzDeg under Reduce Motion; front and side follow the heading on the chase's yaw spring and take no roll
 //           front and side pull in toward the craft (eased back out over reachS) when the ground would come between
-//   ground  (the row's `spot`) a spectator near the craft's track: a hillside near its height first (each degree of look up past
-//           goodElevDeg costs the spot as much as a doubled distance), on a beach, over the treetops elsewhere (treeTopM: the
-//           forest's tallest pines) or on a boat; a long lens keeps the craft a steady size against the hillside behind it, but some
-//           ground always shows: with no land behind the craft in the frame's lower third, the horizon stays at least skyH of the
-//           frame's height over its foot, so a craft high over the spot sits high in the frame (no higher than topK) with the land or
-//           the lake under it, the lens widening (to fovWide) as it must; when the craft is far off (over farM, or farK × the spot's first distance) or the
+//   ground  (the row's `spot`) a spectator within 560 m of the craft (ringM: nearer cover renders with its forest, farther looks
+//           flat through the haze), near its track: a hillside near its height first (each degree of look up past goodElevDeg costs
+//           the spot as much as a doubled distance), on a beach, over the treetops elsewhere (treeTopM: the forest's tallest pines;
+//           the line of sight clears them) or on a boat, with the sun behind it (a spot looking toward the sun costs up to sunCost:
+//           the craft would be a dark mark, the land behind it flat in the glare); with land behind the craft in the frame's lower
+//           third within backM of the spot, a long lens keeps the craft a steady size against it; else the horizon stays at least
+//           skyH of the frame's height over its foot, so a craft high over the spot sits high in the frame (no higher than topK) with
+//           the land or the lake under it, the lens widening (to fovWide) as it must, but never so wide that the craft's span (seen
+//           broadside) is under minPx of a refH-pixel screen, and only while the frame's foot meets the cover or the lake within backM;
+//           past that the long lens frames the craft in the middle against the sky, a spot the search takes only when none shows land
+//           or water near enough with it (skyCost); when the craft is far off (over farM, or farK × the spot's first distance) or the
 //           ground has hidden it for hideS, `due` is set and the player cuts to a new spot under the veil (cam.reset())
 // Every view outside the wing keeps 3 m over land and 1.5 m over water (ground; the spectator stands at eyeM on a beach), never inside
 // the wing (the row's `wing`: wingClear).
@@ -22,7 +27,8 @@
 //   wingClear(K, pos, pose) → m from the wing's skin to pos (negative inside), in the row's simple wing (a slab, or the canopy's arc)
 // pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma } (world metres, the ground velocity m/s; heading rad clockwise from north,
 // turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z)
-// → m above the lake (negative: the lake bed), kindAt(x, z) → the ground's kind (sim/glider/cover.js: 'trees', 'town', 'meadow' …), aspect, reduced }.
+// → m above the lake (negative: the lake bed), kindAt(x, z) → the ground's kind (sim/glider/cover.js: 'trees', 'town', 'meadow' …), sun
+// (sim/sun.js sunAt: { x east, y up, z south }; the spectator keeps it behind), aspect, reduced }.
 // The comfort rules, as numbers: the chase view takes 15 % of the low-passed bank (at most 5°) and 20 % of the climb angle (at most
 // 4°); its yaw follows the heading on a critically damped spring, never faster than 40°/s (20°/s under Reduce Motion, which also
 // takes no roll); the lens is fixed per view; the wing's fast vertical motion reaches the eye at 30 % at most (±1.5 m), so
@@ -50,8 +56,9 @@ export const GCAM = Object.freeze({
   // the left wingtip's camera: just past the tip, under the sail's level, looking in at the pilot under it; a short lens's near plane
   tip: Object.freeze({ at: Object.freeze([-5.4, 0.8, 1.2]), look: Object.freeze([0, 0.1, -0.2]), fov: 50, near: 0.1, roll: 0.3, rollMaxDeg: 10 }),
   side: Object.freeze({ dist: 15, up: 2.5, look: Object.freeze([0, 0.7, 0]), azDeg: Object.freeze([55, 125]), periodS: 60, reducedAzDeg: 70, fov: 45 }),
-  spot: Object.freeze({ ringM: Object.freeze([140, 200, 280, 400, 560, 800, 1100, 1500]), arcDeg: 100, stepDeg: 20, elevDeg: 2, elevPerDeg: 3, goodElevDeg: 15, passM: 60, passCost: 4, bestM: 220, wetCost: 0.6, open: Object.freeze(['sand']), treeTopM: 60,
-    eyeM: 1.7, look: Object.freeze([0, 0.7, 0]), frameM: 40, fovMin: 3, fovMax: 45, fovWide: 56, skyH: 0.12, topK: 0.82, backM: 4000, backStepM: 100, pitchTau: 1, fovTau: 2, aimTau: 0.35, farM: 700, farK: 1.8, hideS: 1.5, liftMaxM: 80 }),
+  spot: Object.freeze({ ringM: Object.freeze([140, 200, 280, 400, 560]), arcDeg: 100, stepDeg: 20, elevDeg: 2, elevPerDeg: 3, goodElevDeg: 15, passM: 60, passCost: 4, bestM: 220, wetCost: 0.6, open: Object.freeze(['sand']), treeTopM: 60,
+    eyeM: 1.7, look: Object.freeze([0, 0.7, 0]), frameM: 40, fovMin: 3, fovMax: 45, fovWide: 56, skyH: 0.12, skyAir: 0.04, topK: 0.82, backM: 1500, backStepM: 100, pitchTau: 1, fovTau: 2, aimTau: 0.35, farM: 700, farK: 1.8, hideS: 1.5, liftMaxM: 80,
+    span: 9.9, minPx: 64, refH: 720, skyCost: 6, skyHystDeg: 1, sunCost: 4, sightDipM: 5 }),
   reachS: 4,
   // the wing as the rules read it: a slab under the sail (the keel's height ± half its depth, the span, the nose to the trailing edge)
   wing: Object.freeze({ slab: Object.freeze({ y: 1.3, halfY: 0.35, halfX: 4.95, z0: -1.3, z1: 1.8 }) }),
@@ -68,7 +75,7 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-6.2, 4.4, 3.4]), look: Object.freeze([0.3, 3.8, 0]), fov: 66 }),
   front: Object.freeze({ dist: 17, up: 1.5, look: Object.freeze([0, 3.6, 0]), azDeg: Object.freeze([28, 28]), periodS: 60, reducedAzDeg: 28, fov: 50 }),
   side: Object.freeze({ ...GCAM.side, dist: 22, up: 2, look: Object.freeze([0, 3.6, 0]) }),
-  spot: Object.freeze({ ...GCAM.spot, look: Object.freeze([0, 3.6, 0]), frameM: 45 }),
+  spot: Object.freeze({ ...GCAM.spot, look: Object.freeze([0, 3.6, 0]), frameM: 45, span: 8.8 }),
   // the canopy as the rules read it: its arc at the chord's mid height (x out, y up: the centre, half span, 80 % and the tip; from
   // render/paraMesh.js), as thick as halfT each side, from the leading edge z0 to the trailing edge z1
   wing: Object.freeze({ arc: Object.freeze([[0, 7.6], [2.74, 7.15], [4.01, 6.09], [4.42, 5.05]].map(Object.freeze)), halfT: 0.45, z0: -0.8, z1: 1.8 }),
@@ -82,7 +89,7 @@ export const GCAM_SAIL = Object.freeze({ ...GCAM,
   approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-7.1, 0.95, 0.9]), look: Object.freeze([0, 0.15, -1.1]), fov: 50 }),
   side: Object.freeze({ ...GCAM.side, dist: 24, up: 2, look: Object.freeze([0, 0.1, 0.4]) }),
-  spot: Object.freeze({ ...GCAM.spot, look: Object.freeze([0, 0.1, 0]), frameM: 55 }),
+  spot: Object.freeze({ ...GCAM.spot, look: Object.freeze([0, 0.1, 0]), frameM: 55, span: 15 }),
   // the wing as the rules read it: a slab round the 15 m wing (its dihedral lifts the tips 0.39 m), the root's chord to the tip's
   wing: Object.freeze({ slab: Object.freeze({ y: 0.2, halfY: 0.3, halfX: 7.5, z0: -0.7, z1: 0.9 }) }),
 });
@@ -131,7 +138,7 @@ export function createGliderCam(K = GCAM) {
   const lvl = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 }, level = (q) => { lvl.x = q.x; lvl.y = q.y; lvl.z = q.z; lvl.heading = q.heading; return lvl; };   // the pose wings level
   const fovLP = createLowPass({ tau: Gv.fovTau }), gPitchLP = createLowPass({ tau: Gv.pitchTau }), aimLP = [0, 1, 2].map(() => createLowPass({ tau: Gv.aimTau }));
   const spot = [0, 0, 0], tgt = [0, 0, 0];
-  const S = { view: 'chase', back: false, fresh: true, env: null, t: 0, due: false, hidden: 0, spotM: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
+  const S = { view: 'chase', back: false, sky: false, e: 0, fov: 0, off: null, fresh: true, env: null, t: 0, due: false, hidden: 0, spotM: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
   const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 };   // the pose carried forward by this frame's dt
 
@@ -264,10 +271,16 @@ export function createGliderCam(K = GCAM) {
     out.fov = R.fov; out.near = 0.5;
   }
 
-  // the ground's line of sight from a to b clear (8 samples, 1 m of air)
+  // the cover's top at x, z for a line of sight: the lake's face, the open sand, the forest a little under its tallest pines elsewhere
+  // (the spectator stands treeTopM over the ground: the trees round it just under the lens)
+  const sightTop = (ga, x, z) => { const g = ga(x, z); return g + Gv.eyeM < Gd.waterM ? g : g + (Gv.open.includes(S.env?.kindAt?.(x, z)) ? 0 : Gv.treeTopM - Gv.sightDipM); };
+  // the line of sight from a to b clear of the cover by 1 m (32 samples)
   function sees(ga, a, b) {
     if (!ga) return true;
-    for (let i = 1; i < 8; i++) { const t = i / 8, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t; if (ga(x, z) + 1 > y) return false; }
+    for (let i = 1; i < 32; i++) {
+      const t = i / 32, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t;
+      if (sightTop(ga, x, z) + 1 > y) return false;
+    }
     return true;
   }
   // the spectator's spot: a ring of places around the craft (forward of its track first), each seeing it: on a beach at eye height
@@ -280,13 +293,21 @@ export function createGliderCam(K = GCAM) {
     const gy = (x, z) => (wet(x, z) ? Gd.waterM : ga(x, z) + (Gv.open.includes(env?.kindAt?.(x, z)) ? Gv.eyeM : Gv.treeTopM));
     bodyPoint(Gv.look, level(q), tgt);
     const v = Math.hypot(q.vx ?? 0, q.vz ?? 0), tr = v > 1 ? Math.atan2(q.vx, -q.vz) : q.heading;
+    const sun = env?.sun, sunH = sun && sun.y > 0 ? Math.hypot(sun.x, sun.z) : 0;
     let best = Infinity;
     for (const r of Gv.ringM) for (let a = -Gv.arcDeg; a <= Gv.arcDeg; a += Gv.stepDeg) {
       const h = tr + a * DEG, x = q.x + Math.sin(h) * r, z = q.z - Math.cos(h) * r, y = gy(x, z);
       const c = [x, y, z];
       if (!sees(ga, c, tgt)) continue;
-      const elev = Math.atan2(tgt[1] - y, r) / DEG;
-      const cost = Math.abs(elev - Gv.elevDeg) / Gv.elevPerDeg + Math.max(0, Math.abs(elev) - Gv.goodElevDeg) * 0.5 + 3 * Math.abs(Math.log(r / Gv.bestM)) + (wet(x, z) ? Gv.wetCost : 0) + (1 - Math.cos(a * DEG)) * 0.3
+      const elev = Math.atan2(tgt[1] - y, r) / DEG, d = Math.hypot(r, tgt[1] - y), f0 = fitOf(d);
+      const yaw = Math.atan2(tgt[0] - x, -(tgt[2] - z)), back = landBehind(ga, c, yaw, elev * DEG - Math.atan(Math.tan(f0 * DEG / 2) / 3));
+      // a spot whose frame would lose the ground (no land behind the craft, and the lens that would show the horizon too wide for
+      // the craft's size, or its foot meeting only far, hazed cover) frames the craft against the sky: kept only when no spot shows
+      // land or water near enough with it
+      const hf = back ? 0 : horizonLens(elev * DEG, f0, d), bare = !back && !(hf && footNear(ga, c, yaw, elev * DEG, hf));
+      // the sun behind the spectator: a spot looking toward it sees the craft dark and the land behind it flat in the glare
+      const sunward = sunH ? Math.max(0, (Math.sin(yaw) * sun.x - Math.cos(yaw) * sun.z) / sunH) : 0;
+      const cost = (bare ? Gv.skyCost : 0) + Gv.sunCost * sunward + Math.abs(elev - Gv.elevDeg) / Gv.elevPerDeg + Math.max(0, Math.abs(elev) - Gv.goodElevDeg) * 0.5 + 3 * Math.abs(Math.log(r / Gv.bestM)) + (wet(x, z) ? Gv.wetCost : 0) + (1 - Math.cos(a * DEG)) * 0.3
         + (Math.abs(a) < 90 && r * Math.abs(Math.sin(a * DEG)) < Gv.passM ? Gv.passCost : 0);
       if (cost < best) { best = cost; spot[0] = x; spot[1] = y; spot[2] = z; }
     }
@@ -300,26 +321,54 @@ export function createGliderCam(K = GCAM) {
     for (let i = 0; i < 3; i++) aimLP[i].reset(tgt[i]);
     const e = Math.atan2(tgt[1] - spot[1], Math.hypot(tgt[0] - spot[0], tgt[2] - spot[2])), f0 = fitOf(d);
     S.back = landBehind(ga, spot, Math.atan2(tgt[0] - spot[0], -(tgt[2] - spot[2])), e - Math.atan(Math.tan(f0 * DEG / 2) / 3));
-    fovLP.reset(S.back ? f0 : lens(e, f0)); gPitchLP.reset(S.back ? e : aimPitch(e, fovLP.value ?? f0));
+    S.sky = false; framing(e, f0, d, ga, spot, Math.atan2(tgt[0] - spot[0], -(tgt[2] - spot[2])));
+    fovLP.reset(S.fov); gPitchLP.reset(S.off(S.fov));
   }
-  // whether the land lies behind the craft along a ray from the spot at yaw and pitch (rad), within backM
-  function landBehind(ga, from, yaw, pitch) {
+  // whether the land lies along a ray from the spot at yaw and pitch (rad), within backM; with cover, the cover's top instead (the
+  // lake's face, the open sand, the forest's treetops elsewhere)
+  function hits(ga, from, yaw, pitch, cover) {
     if (!ga) return false;
-    const cp = Math.cos(pitch), sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = -Math.cos(yaw) * cp;
-    for (let d = Gv.backStepM; d <= Gv.backM; d += Gv.backStepM) if (ga(from[0] + sx * d, from[2] + sz * d) > from[1] + sy * d) return true;
+    const cp = Math.cos(pitch), sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = -Math.cos(yaw) * cp, kindAt = S.env?.kindAt;
+    for (let d = Gv.backStepM; d <= Gv.backM; d += Gv.backStepM) {
+      const x = from[0] + sx * d, z = from[2] + sz * d, g = ga(x, z);
+      const top = !cover ? g : g + Gv.eyeM < Gd.waterM ? 0 : g + (Gv.open.includes(kindAt?.(x, z)) ? 0 : Gv.treeTopM);
+      if (top > from[1] + sy * d) return true;
+    }
     return false;
   }
-  // the spectator's lens: the craft's own frame across frameM (fovMin to fovMax), widened (to fovWide) until the craft, e rad over the
-  // level, sits no higher than topK of the frame with the horizon skyH over its foot; the aim's pitch for a lens of f°: the craft in
+  const landBehind = (ga, from, yaw, pitch) => hits(ga, from, yaw, pitch, false);
+  // whether the frame's foot, for the horizon's framing of a craft e rad up on a lens of f°, meets the cover or the lake within backM
+  // (a spot high on a hillside sees only far, hazed cover there: no frame to keep)
+  const footNear = (ga, from, yaw, e, f) => !ga || hits(ga, from, yaw, aimPitch(e, f) - f * DEG / 2, true);
+  // the spectator's lens: the craft's own frame across frameM (fovMin to fovMax), widened (to fovWide, and no wider than the craft's
+  // size allows: capOf) until the craft, e rad over the level, sits no higher than topK of the frame with the horizon skyH (and skyAir
+  // of slack, so the lens's ease never lets it sink under skyH) over its foot (fits); the aim's pitch for a lens of f°: the craft in
   // the middle while the horizon still shows under it, else the horizon at skyH (the craft as high as topK at most)
   const fitOf = (d) => clamp(2 * Math.atan(Gv.frameM / 2 / d) / DEG, Gv.fovMin, Gv.fovMax);
   const aimPitch = (e, f) => { const t = Math.tan(f * DEG / 2); return Math.max(Math.min(e, Math.atan((1 - 2 * Gv.skyH) * t)), e - Math.atan((2 * Gv.topK - 1) * t)); };
-  function lens(e, f0) {
-    const fits = (f) => { const t = Math.tan(f * DEG / 2); return e <= Math.atan((1 - 2 * Gv.skyH) * t) + Math.atan((2 * Gv.topK - 1) * t); };
-    if (fits(f0)) return f0;
-    let lo = f0, hi = Gv.fovWide;
-    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+  const fits = (e, f) => { const t = Math.tan(f * DEG / 2); return e <= Math.atan((1 - 2 * (Gv.skyH + Gv.skyAir)) * t) + Math.atan((2 * Gv.topK - 1) * t); };
+  // the widest lens that still shows the craft's span (seen broadside, d m off) minPx tall on a refH-pixel screen
+  const capOf = (d) => 2 * Math.atan(Gv.span * Gv.refH / (2 * d * Gv.minPx)) / DEG;
+  // the frame for a craft e rad up, d m off, its own lens f0: with a backdrop the long lens and the craft in the middle; else the lens
+  // and the aim that keep the horizon in the frame, while the craft keeps its size; where they cannot (a craft high over the spot,
+  // no land behind it) the long lens and the craft in the middle against the sky (S.sky, with skyHystDeg of hysteresis so it never
+  // flickers at the edge); sets S.fov and S.off(f) (the aim's pitch less e for the lens f as drawn)
+  const noOff = () => 0, horizonOff = (f) => aimPitch(S.e, f) - S.e;
+  // the horizon's lens for a craft e rad up, d m off (its own f0, widened as the horizon needs and the craft's size allows), or 0
+  function horizonLens(e, f0, d) {
+    if (fits(e, f0)) return f0;
+    let lo = f0, hi = Math.max(f0, Math.min(Gv.fovWide, capOf(d)));
+    if (!fits(e, hi)) return 0;
+    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (fits(e, m)) hi = m; else lo = m; }
     return hi;
+  }
+  function framing(e, f0, d, ga, from, yaw) {
+    S.e = e;
+    if (S.back) { S.sky = false; S.fov = f0; S.off = noOff; return; }
+    const h = S.sky ? Gv.skyHystDeg * DEG : 0, f = horizonLens(e + h, f0, d);
+    S.sky = !f || !footNear(ga, from, yaw, e + h, f);
+    if (S.sky) { S.fov = f0; S.off = noOff; return; }
+    S.fov = horizonLens(e, f0, d) || f; S.off = horizonOff;
   }
   function ground(dt, pose, env) {
     bodyPoint(Gv.look, level(p), tgt);
@@ -330,10 +379,12 @@ export function createGliderCam(K = GCAM) {
     const dx = ax - out.pos[0], dy = ay - out.pos[1], dz = az - out.pos[2], l = Math.hypot(dx, dy, dz) || 1, e = Math.atan2(dy, Math.hypot(dx, dz));
     // the land behind the craft fills the frame's lower third (a hillside's backdrop): the long lens, the craft in the middle; else
     // the lens and the aim that keep the horizon in the frame (lens, aimPitch); a change of the two eases over pitchTau and fovTau
+    // (the aim's offset from the craft eases, so the aim itself follows the craft with no lag, however long the lens)
     const yaw = Math.atan2(dx, -dz), f0 = fitOf(l);
     S.back = landBehind(ga, out.pos, yaw, e - Math.atan(Math.tan(f0 * DEG / 2) / 3));
-    out.fov = fovLP.step(S.back ? f0 : lens(e, f0), dt); out.near = 0.5;
-    const [fx, fy, fz] = aim(yaw, gPitchLP.step(S.back ? e : aimPitch(e, out.fov), dt));
+    framing(e, f0, l, ga, out.pos, yaw);
+    out.fov = fovLP.step(S.fov, dt); out.near = 0.5;
+    const [fx, fy, fz] = aim(yaw, e + gPitchLP.step(S.off(out.fov), dt));
     setUp(fx, fy, fz, 0);
     // a new spot is due when the craft is far off or hidden for a while (the player cuts to it under the veil)
     S.hidden = sees(ga, out.pos, tgt) ? 0 : S.hidden + dt;

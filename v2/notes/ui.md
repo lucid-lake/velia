@@ -313,12 +313,16 @@ Side · Ground (each frames its canopy and its pilot together; from the seat the
 a camera fixed out on the tip looking in at the pilot (the sailplane's: on the tip's top, along the wing at the cockpit), riding the
 bank with the horizon near level (30 % of the bank, at most 10°). Front: ahead and to the side, looking back. Side: a slow
 three-quarter orbit (55° to 125° off the nose and back over 60 s, about 4°/s at most; held at 70° under Reduce Motion); front and side
-pull in toward the craft when a hill would come between. Ground: a spectator near the track, a hillside near the craft's height first
-(a look up of more than 15° costs a spot dearly), on a beach at eye height, over the treetops elsewhere or on a boat; a long lens keeps
-the craft a steady size, and when the craft is high over the spot the lens widens and aims below it, so the craft sits high in the frame
-with the horizon and the land or the lake under it in the lower part (never a craft alone on the sky); a new spot under the dip when it
-is far off or hidden. The views outside the pod keep 3 m over land and 1.5 m over the lake (the spectator stands at eye height, 1.7 m,
-on a beach) and clear of the wing (`wingClear`); front, side and ground take no roll. Tests: `v2/tests/glider-views.test.mjs`,
+pull in toward the craft when a hill would come between. Ground: a spectator within 560 m of the craft (farther, the haze flattens the
+cover), near the track, a hillside near the craft's height first (a look up of more than 15° costs a spot dearly), on a beach at eye
+height, over the treetops elsewhere (its line of sight clearing the trees) or on a boat, with the sun behind it (looking into the sun
+the craft is a dark mark); with land behind the craft within 1.5 km of the spot (it renders with its forest), a long lens keeps the
+craft a steady size against it; else, when the craft is high over the spot, the lens widens and aims below it, so the craft sits high
+in the frame with the horizon and near land or water under it, but never so wide that its span is under 64 px on a 720 px screen;
+where neither can hold (a craft hundreds of metres over open water, or a spot whose frame would hold only far, hazed hills) the long
+lens frames the craft in the middle against the sky, a spot taken only when none shows near land or water with it; a new spot under
+the dip when it is far off or hidden. The views outside the pod keep 3 m over land and 1.5 m over the lake (the spectator stands at
+eye height, 1.7 m, on a beach) and clear of the wing (`wingClear`); front, side and ground take no roll. Tests: `v2/tests/glider-views.test.mjs`,
 `v2/tests/pages/gliderViews.page.mjs`. The sailplane: its rig `GCAM_SAIL` (the chase 22 m back and low, the whole span and the T-tail
 in the frame). One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the
 lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), a 200–300 m launch band (`sim/glider/launch.js`), its
