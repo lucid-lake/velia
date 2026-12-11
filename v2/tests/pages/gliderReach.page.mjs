@@ -68,8 +68,9 @@ try {
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick[aria-label=View] button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));
     check(rows.join() === 'Chase,Pilot', `the camera ▾ lists the glider's views (${rows.join(', ')})`);
     await page.click('.lk-timepick[aria-label=View] button[data-id=eye]');
-    await maybe(page, () => window.__velia.played.get('glider').stats().view === 'eye', 3000, 'the pilot\'s eye');
-    check((await G(page)).view === 'eye' && (await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent)) === 'Pilot', 'a pick of Pilot: the pilot\'s eye, the button says Pilot');
+    await maybe(page, () => window.__velia.played.get('glider').stats().view === 'eye' && document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent === 'Pilot', 3000, 'the pilot\'s eye, the button repainted');
+    const pv = { view: (await G(page)).view, word: await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent) };
+    check(pv.view === 'eye' && pv.word === 'Pilot', `a pick of Pilot: the pilot's eye, the button says Pilot (${JSON.stringify(pv)})`);
     const help = await page.evaluate(() => [...document.querySelectorAll('.lk-help dt')].map((d) => d.textContent.trim().toLowerCase()));
     check(help.join('|') === 'bank|speed, flare|view|back to the boat', `the H panel: the glider's rows (${help.join(', ')})`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(700);
