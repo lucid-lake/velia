@@ -16,7 +16,8 @@
 // The horizontal air blends from the surface wind to the flow aloft between 300 and 600 m above the ground. Ridge lift is
 // the wind along the slope read from probes 250 and 750 m upwind of a point shifted upwind with height (so it holds over a
 // crest and moves upwind as you climb), faded with height and softened in the first 40 m above the ground. A clock cut
-// would move every thermal's strength at once, so each live thermal's w* and zi follow a 5 s low-pass. A launch pin's column
+// would move every thermal's strength at once, so each live thermal's w* and zi follow a 5 s low-pass; its lean follows a 30 s one
+// (the gusts passing its source would swing a 400 m column's top by tens of metres a minute). A launch pin's column
 // drifts with the horizontal air at the wing, integrated here frame by frame (thermals.js stays pure), at most 2 km from its
 // source; once the wing has been over 1 km from the drifted column for 30 s, the column stands over its source again.
 import { allenW, dayCurve } from '../thermals.js';
@@ -30,7 +31,7 @@ export const LIFT = Object.freeze({
   storm: { core: -2.0, front: 1.0 },
   turb: { lee: 0.4, leeWindMs: 5, cellM: 40, cellS: 3 },
   cues: { nearM: 600, minStrength: 0.25 },
-  smoothS: 5, wyMin: -4, wyMax: 5,
+  smoothS: 5, leanS: 30, wyMin: -4, wyMax: 5,
   pinDrift: { awayM: 1000, awayS: 30, capM: 2000 },
 });
 
@@ -59,7 +60,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
   const terms = { thermal: 0, ridge: 0, lake: 0, storm: 0, turb: 0 };
   const hg = (x, z) => Math.max(0, height(x, z));
   const env = {
-    windU: 0, windDirX: 0, windDirZ: 0, ceilM: ceilM ?? thermals.T.ceilM,
+    windAt: (x, z) => windField.sample(x, z, windT()), ceilM: ceilM ?? thermals.T.ceilM,
     shade: storm ? (x, y, z) => storm.shade(x, y, z) : null,
     rainAt: storm ? (x, z) => storm.rainAt(x, z) : null,
     drift: (id) => drifts.get(id) ?? null,
@@ -74,7 +75,6 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     F.hour = hour(); F.D = dayCurve(F.hour, thermals.T);
     const t = tReal(), dt = F.ok ? t - F.t : 0;
     F.t = t;
-    env.windU = F.U; env.windDirX = F.ux; env.windDirZ = F.uz;
     // the launch pins drift with the air the wing flies in, so a wing circling in the air mass stays in its thermal
     const b = smooth(L.blend[0], L.blend[1], p.y - Math.max(0, height(p.x, p.z)));
     const hx = F.sx * (1 - b) + F.ax * b, hz = F.sz * (1 - b) + F.az * b;
@@ -87,12 +87,12 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
       if (d.away >= D.awayS) { d.x = 0; d.z = 0; d.away = 0; }   // she has left it: a new bubble rises over the source
     }
     F.n = thermals.near(p.x, p.z, L.nearM, t, F.hour, sun(), env, live);
-    const k = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0;
+    const k = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0, kl = dt > 0 ? 1 - Math.exp(-dt / L.leanS) : 0;
     for (let i = 0; i < F.n; i++) {
       const th = live[i], m = smoothed.get(th.id);
-      if (!m) { smoothed.set(th.id, { w: th.wStar, zi: th.zi, seen: t }); continue; }
-      m.w += (th.wStar - m.w) * k; m.zi += (th.zi - m.zi) * k; m.seen = t;
-      th.wStar = m.w; th.zTop *= m.zi / th.zi; th.zi = m.zi;
+      if (!m) { smoothed.set(th.id, { w: th.wStar, zi: th.zi, lx: th.leanX, lz: th.leanZ, seen: t }); continue; }
+      m.w += (th.wStar - m.w) * k; m.zi += (th.zi - m.zi) * k; m.lx += (th.leanX - m.lx) * kl; m.lz += (th.leanZ - m.lz) * kl; m.seen = t;
+      th.wStar = m.w; th.zTop *= m.zi / th.zi; th.zi = m.zi; th.leanX = m.lx; th.leanZ = m.lz;
     }
     for (let i = 0; i < F.n; i++) {
       const th = live[i];

@@ -1,10 +1,10 @@
 // The glider's air (v2/sim/glider/lift.js): ridge lift's sign, fades, caps and crest hold; no ridge over the lake; lake
 // sink; the height blend of the wind; the one-frame cache and a clock cut; the storm terms; no NaN; spanDiff; the motes'
-// cues; one seed, one turbulence.
+// cues; one seed, one turbulence; a column's lean eased over a gust at its source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAir, LIFT } from '../sim/glider/lift.js';
-import { createThermals } from '../sim/thermals.js';
+import { createThermals, THERMALS } from '../sim/thermals.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const NOON = { x: 0, y: 0.95, z: 0.31, elevDeg: 72 };
@@ -165,4 +165,19 @@ test('a wing that flies away from the drifted column for 30 s leaves it standing
   P.step({ x: -1250, y: 600, z: 125 }, 35);   // 1.4 km upwind of the source, over 1 km from the drifted column, 35 s
   const after = (() => { const out = []; const n = P.air.cues(P.src(), out, 6); const c = out.slice(0, n).find((q) => q.launch); return c ? Math.hypot(c.x - P.src().x, c.z - P.src().z) : null; })();
   assert.ok(after != null && after < 31, `the column ${after} m from its source after she left it (5 s of drift since)`);
+});
+test('a gust passing a column\'s source swings its lean over 30 s, not at once', () => {
+  let t = 0, U = 2;
+  const field = { sample: (x) => (x < 500 ? { vx: U, vz: 0, speed: U } : { vx: 2, vz: 0, speed: 2 }) };   // the gust at the source only
+  const thermals = createThermals({ seed: 3, height: () => 200, anchors: [[0, 0]] });
+  const air = createAir({ windField: field, height: () => 200, thermals, sun: () => NOON, hour: () => 13, tReal: () => t });
+  const lean = () => { const out = []; const n = air.cues({ x: 0, z: 0 }, out, 6); return out.slice(0, n).find((q) => q.id === -1).leanX; };
+  const wing = { x: 900, y: 700, z: 0 };
+  air.frame(wing); const l0 = lean();
+  U = 8;   // the gust: 8 m/s at the source
+  for (let i = 0; i < 10; i++) { t += 0.1; air.frame(wing); }
+  const l1 = lean(), full = THERMALS.lean.max * 8 / THERMALS.lean.atMs;
+  near((l1 - l0) / (full - l0), 1 - Math.exp(-1 / LIFT.leanS), 0.02, 'a second of the gust moves the lean a 30 s ease\'s share');
+  for (let i = 0; i < 1800; i++) { t += 0.1; air.frame(wing); }
+  near(lean(), full, 1e-3, 'three minutes on it leans as the gust does');
 });

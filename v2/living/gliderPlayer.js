@@ -37,7 +37,7 @@ export const GLIDER_INERT = new Set(['Space', 'KeyN', 'KeyR', 'KeyF', 'KeyY', 'K
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
 export const PLAY = Object.freeze({ veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 4, pendingS: 8, runOutMs2: 3,
-  eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 70 }),   // the eagle's circle: clockwise; her 30° circle's time; 70° ahead of her
+  eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
   motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
 export const TIP = Object.freeze({ kind: 'tip.glider.bank', text: 'A and D to bank. Circle where the eagle circles.', afterS: 0.8 });
 
@@ -107,8 +107,8 @@ export function createGliderPlayer(ctx) {
       const periodS = 2 * Math.PI * V / (GRAV * Math.tan(b)), d = Math.hypot(p.x - col.x, p.z - col.z), joinS = Math.max(0, d - E.orbitM) / vt;
       const at = Math.atan2(p.z - col.z, p.x - col.x) + E.side * (E.leadDeg * DEG - (2 * Math.PI / periodS) * joinS);
       bd.guide({ x: col.x, y: L.eagle.y, z: col.z, side: E.side, top: p.y + 150, periodS, at, lead: E.leadDeg * DEG });
-      // a little higher in the same air, holding its lead on her
-      bd.setAir((y) => { const c = columnAt(y); if (c) { c.top = S.craft.p.y + PLAY.eagleOverM; c.her = { x: S.craft.p.x, z: S.craft.p.z }; } return c; });
+      // a little higher in the same air, holding its lead on her and climbing as she climbs
+      bd.setAir((y) => { const c = columnAt(y); if (c) { c.top = S.craft.p.y + PLAY.eagleOverM; c.her = { x: S.craft.p.x, z: S.craft.p.z }; c.climb = S.climb; } return c; });
     }
     // the helicopter's pass, aimed now (under the veil) at her flight as predicted: on to the column, then circling it the eagle's way
     S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg, speedMs: L.at.speedMs,
@@ -125,7 +125,7 @@ export function createGliderPlayer(ctx) {
   function launch() {
     const s = B.state, hour = ctx.hour();
     const L = findLaunch({ from: { x: s.x, z: s.z }, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], thermals,
-      wind: ctx.windField.sample(s.x, s.z, ctx.windT()) });
+      windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side });
     if (L.hourTo != null) ctx.glideHour?.(L.hourTo, 2);
     return L;
   }

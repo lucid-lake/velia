@@ -1,9 +1,10 @@
 // The glider's Launch: the best sunlit, lake-facing slope near the boat, and the first aloft pose beside its thermal. Pure.
-//   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, wind }) → LaunchResult
+//   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, windAt, side }) → LaunchResult
 //     from { x, z } the boat; hour the day clock; height(x, z) m above the lake; sunAt(h) → { x, y, z, elevDeg };
 //     cover: createCover(table); towns: [{ x, z, place }] (the region names; 'town' and 'village' are kept clear);
 //     sites: { launches: [{ id, name, slope: [x, z], facingDeg }] } or null; thermals (optional): pins the launch thermal;
-//     wind (optional) { vx, vz }: the surface wind, to aim at the leaning core.
+//     windAt (optional) (x, z) → { vx, vz }: the surface wind there (the lee, and the core's lean as the air leans it: by the
+//     wind at its source).
 //   → { ok: true, site: { id, name, slope: { x, z }, facingDeg, source }, thermalId, at: { p, heading, speedMs },
 //       eagle: { x, y, z }, hourTo: null | 17.5 }
 // The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
@@ -12,12 +13,14 @@
 // of town cover or 600 m of a town or village name. Score: the
 // sun on the slope, height, rock, nearness, water nearness, the start's detailed level, and the lee: a slope whose ground
 // falls away downwind would send the drifting thermal into sinking air, as pilots know, so the wind marks it down. It never
-// fails: with no slope, the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, its core ahead.
+// fails: with no slope, the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, on its circle.
 // Before the sun is 3° up the hour glides to 17:30 first.
-// The pose: 250–400 m above the thermal's source or the slope, whichever is higher (Allen's mean updraft peaks near a
-// quarter of the top, counted from the source), heading along the contour
-// with the low sun behind or beside the camera, starting one outer radius plus 5 s of flight before the core, at trim speed,
-// raised in 50 m steps until 600 m ahead clears the ground by 150 m.
+// The pose: a third of the lift's top above the thermal's source or the slope, whichever is higher, within 300–450 m (Allen's
+// mean updraft is near its peak from a quarter to a third of the top and wider there; that high, her chase view over a shore
+// slope looks out past the beach to the lake), heading along the contour
+// with the low sun behind or beside the camera, at trim speed, already on the circle a pilot flies in that core: 32 m from it on
+// the side she turns (side 1: clockwise from above, the eagle's way), 25 m ahead of abeam, so a bank keeps her climbing from the
+// first frame; raised in 50 m steps until 600 m ahead clears the ground by 150 m.
 import { THERMALS, dayCurve } from '../thermals.js';
 import { POLARS, steadyGlide } from './polars.js';
 import { rho } from './flight.js';
@@ -26,7 +29,7 @@ export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
-  height: [250, 400], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, edgeS: 5,
+  height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
@@ -34,7 +37,7 @@ export const LAUNCH = Object.freeze({
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
-export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, wind = null, polar = POLARS.hang }) {
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang }) {
   let h = hour, hourTo = null;
   if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
   const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };
@@ -67,11 +70,12 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     }
     return Infinity;
   };
-  // the ground's rise along the wind across the launch (250 m upwind to 500 m downwind), scaled by the wind: negative where the
-  // thermal would drift down a lee slope into sinking air; 0 in calm
-  const U0 = wind ? Math.hypot(wind.vx, wind.vz) : 0, ux = U0 > 0 ? wind.vx / U0 : 0, uz = U0 > 0 ? wind.vz / U0 : 0;
+  // the ground's rise along the wind across the launch (250 m upwind to 500 m downwind), scaled by the wind there: negative where
+  // the thermal would drift down a lee slope into sinking air; 0 in calm
   const leeOf = (x, z) => {
+    const wd = windAt?.(x, z), U0 = wd ? Math.hypot(wd.vx, wd.vz) : 0;
     if (!(U0 > 0)) return 0;
+    const ux = wd.vx / U0, uz = wd.vz / U0;
     const rise = (Math.max(0, height(x + ux * L.lee.downM, z + uz * L.lee.downM)) - Math.max(0, height(x - ux * L.lee.upM, z - uz * L.lee.upM))) / (L.lee.upM + L.lee.downM);
     return Math.max(-L.lee.cap, Math.min(L.lee.cap, rise)) * Math.min(1, U0 / L.lee.fullMs);
   };
@@ -117,7 +121,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
 
   function place(st, over = null) {
     const D = dayCurve(h), zi = Math.max(THERMALS.pin.zi, THERMALS.ziLo + (THERMALS.ziHi - THERMALS.ziLo) * D);
-    const up = over ?? Math.min(L.height[1], Math.max(L.height[0], 0.25 * zi));
+    const up = over ?? Math.min(L.height[1], Math.max(L.height[0], 0.32 * zi));
     const thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
     const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
     const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));
@@ -129,13 +133,13 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const fx = Math.sin(heading), fz = -Math.cos(heading);
     const y0 = Math.max(0, height(st.slope.x, st.slope.z), sy);   // Allen's heights count from the thermal's source
     let y = y0 + up;
-    const U = wind ? Math.hypot(wind.vx, wind.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
-    const zt = Math.max(0, y - sy), q = Math.min(0.99, zt / zi);
-    const r2 = Math.max(10, 0.102 * Math.cbrt(q) * (1 - 0.25 * q) * zi);
-    const cx = sx + (U > 0 ? (wind.vx / U) * lean * zt : 0), cz = sz + (U > 0 ? (wind.vz / U) * lean * zt : 0);
-    const vt = steadyGlide(polar, polar.clTrim, rho(y)).speedMs, d0 = r2 + L.edgeS * vt;
-    const lakeSide = { x: Math.sin(f), z: -Math.cos(f) };   // downslope points to the lake
-    const px = cx - fx * d0 + lakeSide.x * 1.5, pz = cz - fz * d0 + lakeSide.z * 1.5;
+    // the core at her height leans downwind by the wind at its source (sim/thermals.js leans each column by its own source's wind)
+    const wd = windAt?.(sx, sz), U = wd ? Math.hypot(wd.vx, wd.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
+    const zt = Math.max(0, y - sy);
+    const cx = sx + (U > 0 ? (wd.vx / U) * lean * zt : 0), cz = sz + (U > 0 ? (wd.vz / U) * lean * zt : 0);
+    // the core on her right (side 1) or left, and rollInM ahead of abeam: rolling into the bank carries her on about that far, so the
+    // circle she settles on is centred on it
+    const px = cx - side * Math.cos(heading) * L.circleM - fx * L.rollInM, pz = cz - side * Math.sin(heading) * L.circleM - fz * L.rollInM;
     for (let raise = 0; raise <= L.maxM - up; raise += L.raiseM) {
       let clear = true;
       for (let k = 1; k <= L.probes; k++) { const d = (L.aheadM * k) / L.probes; if (y - Math.max(0, height(px + fx * d, pz + fz * d)) < L.clearM) { clear = false; break; } }

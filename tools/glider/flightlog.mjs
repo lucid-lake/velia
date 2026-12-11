@@ -2,9 +2,9 @@
 // and over named thermal scenarios, through the real flight model (v2/sim/glider/flight.js) and air (lift.js, thermals.js).
 //   node tools/glider/flightlog.mjs                print the table: every birthplace at 12:00 and 18:45, then the scenarios
 //   node tools/glider/flightlog.mjs --fixture      also write v2/tests/fixtures/glider-ref.json (the reference outputs)
-// The pass line (read by v2/tests/glider-log.test.mjs): from each start's Launch, the circling pilot gains 60 m or more in
-// 2 min, and the same pilot with every vertical air term off (the no-lift mutant: no thermal, ridge, storm or turbulence;
-// the wind still carries it) does not. A hands-off beginner is recorded, not judged: a wings-level glide crosses a core
+// The pass line (read by v2/tests/glider-log.test.mjs): from each start's Launch, the circling pilot climbs 1.5 m/s or more over
+// 2 min at noon and 1 m/s or more at 18:45, and the same pilot with every vertical air term off (the no-lift mutant: no thermal, ridge, storm or turbulence;
+// the wind still carries it) gains less than 60 m. A hands-off beginner is recorded, not judged: a wings-level glide crosses a core
 // in seconds and glides minutes with no lift at all.
 // The pilot circles where the eagle circles: the eagle marks the launch thermal's column at the wing's height (the
 // motes' cue: its source plus the lean). It flies toward that point, then orbits it 30 m out, steering its heading to the
@@ -84,7 +84,7 @@ export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', sec
   const sunAt = (h) => ({ ...sun.sunAt(h) });
   const wind = new WindField({ seed, day: { hour } });
   const thermals = createThermals({ seed, height: heightAt, anchors: bayPlaces({ heightAt }, seed).thermals });
-  const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, thermals, wind: wind.sample(birth.x, birth.z, 0) });
+  const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, thermals, windAt: (x, z) => wind.sample(x, z, 0) });
   const h = L.hourTo ?? hour;
   let t = 0;
   const air = createAir({ windField: wind, windT: () => t, height: heightAt, thermals, sun: () => sunAt(h), hour: () => h, tReal: () => t, seed });

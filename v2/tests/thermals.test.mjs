@@ -1,6 +1,7 @@
 // The glider's thermals (v2/sim/thermals.js): Allen's check case as his Appendix B codes it, the launch pin's profile, the
 // sink-only ring, the day curve, determinism, life on real seconds, never off in one tick, placement on sunlit faces, the
-// cover rules, anchors first, the pin's floor, the ceiling, the wind break, storm shade and the work counts.
+// cover rules, anchors first, the pin's floor, the ceiling, the wind break, storm shade and the work counts; a column's lean and
+// wind break by its own source's wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createThermals, allenW, dayCurve, heat, zTopAt, THERMALS } from '../sim/thermals.js';
@@ -148,11 +149,22 @@ test('T13 T14 T15: the ceiling, the wind break and storm shade', () => {
   }
   assert.ok(seen > 0, 'some columns would lift at the ceiling without the fade');
   const dark = createThermals({ seed: 4, height: flatLand, anchors: [[1000, 1000]] });
-  const env = (o) => ({ windU: 0, windDirX: 1, windDirZ: 0, ceilM: 1800, ...o });
+  const env = ({ windU = 0, ...o } = {}) => ({ windAt: () => ({ vx: windU, vz: 0 }), ceilM: 1800, ...o });
   const w = (e) => { dark.near(1000, 1000, 1000, 100, 13, sun, e, out); return out[0].wStar; };
   near(w(env({ windU: 13 })) / w(env({ windU: 5 })), 0.4, 1e-9, 'wind break');
   const aw = (shade) => { const m = dark.near(1000, 1000, 1000, 100, 13, sun, env({ shade: () => shade }), out); return out.slice(0, m).find((o) => o.id === -1)?.wStar ?? 0; };
   assert.equal(aw(0.2), 0); assert.ok(aw(1) > 0); assert.equal(aw(1), w(env({})), 'full sun leaves w* unchanged');
+});
+
+test('a column leans and breaks by the wind at its own source, so it is the same column wherever the wing reads it from', () => {
+  const th = createThermals({ seed: 4, height: flatLand, anchors: [[1000, 1000]] }), sun = sunAt(13), out = pool();
+  // the surface wind 2 m/s east at the source, 9 m/s 600 m away (a crest's speed-up where the wing is)
+  const env = { windAt: (x) => ({ vx: x < 1300 ? 2 : 9, vz: 0 }), ceilM: 1800 };
+  const read = (x) => { const n = th.near(x, 1000, 1000, 100, 13, sun, env, out); const o = out.slice(0, n).find((q) => q.id === -1); return { lean: o.leanX, w: o.wStar }; };
+  const a = read(1000), b = read(1600);
+  assert.equal(a.lean, b.lean, 'the same lean from the source and from 600 m off');
+  assert.equal(a.w, b.w, 'the same wind break');
+  near(a.lean, THERMALS.lean.max * 2 / THERMALS.lean.atMs, 1e-12, 'the lean of a 2 m/s wind');
 });
 
 test('T16 T19: work counts; a young thermal grows from the ground up', () => {

@@ -1,5 +1,6 @@
 // The glider's headless flight log (tools/glider/flightlog.mjs) as a gate: from every birthplace's Launch at 12:00 and
-// 18:45, the scripted circling pilot gains 60 m or more in 2 min, and the no-lift mutant (nothing rises or sinks) does not;
+// 18:45, the scripted circling pilot climbs clearly (1.5 m/s or more over 2 min at noon, 1 m/s or more at 18:45: a hang glider in
+// a good thermal climbs 1–3 m/s), and the no-lift mutant (nothing rises or sinks) gains nothing;
 // on the named scenarios the day pin carries the pilot up in every wind and the 18:45 ordinary cell does not. The run
 // matches the committed reference outputs (v2/tests/fixtures/glider-ref.json), and Allen's check case is in them.
 import { test } from 'node:test';
@@ -10,10 +11,11 @@ import { runLog } from '../../tools/glider/flightlog.mjs';
 const ref = JSON.parse(readFileSync(new URL('./fixtures/glider-ref.json', import.meta.url), 'utf8'));
 const log = runLog();
 
-test('every start: the circling pilot gains 60 m in 2 min in the launch thermal; the no-lift mutant fails', () => {
+test('every start: the circling pilot climbs 1.5 m/s or more in the launch thermal at noon, 1 m/s or more at 18:45; the no-lift mutant fails', () => {
   assert.equal(log.starts.length, 14);
   for (const s of log.starts) {
-    assert.ok(s.gain >= 60, `${s.birth} at ${s.hour}: gained ${s.gain.toFixed(1)} m`);
+    const need = (s.hour === 12 ? 1.5 : 1) * 120;
+    assert.ok(s.gain >= need, `${s.birth} at ${s.hour}: gained ${s.gain.toFixed(1)} m in 2 min (${need} m asked)`);
     assert.ok(s.noLiftGain < 60, `${s.birth} at ${s.hour}: the mutant gained ${s.noLiftGain.toFixed(1)} m`);
   }
 });

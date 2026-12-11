@@ -11,7 +11,7 @@ import { activityRow, listed } from '../engine/activities.js';
 import { createGliderCam, GCAM } from '../sim/gliderCam.js';
 import { createKeyRamp, KEY_RAMP } from '../sim/gliderInput.js';
 import { gliderWind } from '../audio/gliderMix.js';
-import { createBirdSim } from '../sim/birds.js';
+import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
 import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
@@ -202,6 +202,25 @@ test('the guided eagle drifts with its column and holds its lead ahead of her ro
   }
   assert.ok(far < 2 * e.sp.flight.circleR, `the eagle kept within ${far.toFixed(0)} m of the drifting column`);
   assert.ok(Math.abs(sum / n - lead) < 30 * DEG, `its lead ${(sum / n / DEG).toFixed(0)}° (asked 70°)`);
+});
+
+test('the guided eagle climbs with her in a strong thermal, a little over her, and its planned place near her camera is kept', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const col = { x: 3000, z: -2000 }, periodS = 14.3, R = 30, w = 2 * Math.PI / periodS;
+  const e = S.guide({ x: col.x, y: 704, z: col.z, side: 1, top: 704, periodS, at: 0, lead: 30 * DEG });
+  let y = 700, her = { x: col.x + R, z: col.z }, under = 0, near = Infinity, wide = 0;
+  S.setAir(() => ({ x: col.x, z: col.z, top: y + 4, her, climb: 3 }));
+  for (let i = 0; i < 60 * 40; i++) {
+    const t = i / 60; y += 3 / 60;   // she climbs 3 m/s
+    her = { x: col.x + R * Math.cos(w * t), z: col.z + R * Math.sin(w * t) };
+    const cam = [her.x - 18 * -Math.sin(w * t), y + 6, her.z - 18 * Math.cos(w * t)];   // 18 m behind her on her circle
+    S.update(t, cam);
+    if (t > 10) { under = Math.max(under, y - e.pos[1]); near = Math.min(near, Math.hypot(e.pos[0] - cam[0], e.pos[1] - cam[1], e.pos[2] - cam[2])); wide = Math.max(wide, Math.hypot(e.pos[0] - col.x, e.pos[2] - col.z)); }
+  }
+  assert.ok(under < 5, `the eagle fell ${under.toFixed(1)} m under her while she climbed 3 m/s`);
+  assert.ok(near >= KEEP_M - 1e-6 && near < 60, `its nearest to her camera ${near.toFixed(1)} m (the birds' ${KEEP_M} m floor kept)`);
+  assert.ok(wide < 60, `it stayed round the column, ${wide.toFixed(0)} m from it at most (the floor moves it out a little; a soft push would drive it off)`);
 });
 
 test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is near, none where every way is shoal', () => {

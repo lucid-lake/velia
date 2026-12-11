@@ -199,7 +199,7 @@ export function stepSoar(b, dt, env, S) {
     const tx = -Math.sin(a) * S.dir, tz = Math.cos(a) * S.dir;
     const corr = clamp((d - S.radius) / S.radius, -1, 1) * 1.2;
     const wx = tx - Math.cos(a) * corr, wz = tz - Math.sin(a) * corr;
-    const climb = lerp(0.3, 1.8, lift) - 0.6;
+    const climb = S.climbMs ?? lerp(0.3, 1.8, lift) - 0.6;   // S.climbMs: a guide's climb (v2's glider eagle)
     b.steer(dt, Math.atan2(wx, wz), b.sp.flight.cruise, b.pos[1] < S.top ? climb : -0.4, { maxBankDeg: b.sp.flight.bankDeg * 1.4, ff: -S.dir * b.speed / S.radius });
     b.forceFlap = 0;
     if (b.pos[1] >= S.top || (S.left = (S.left ?? b.rand(60, 140)) - dt) <= 0) {
