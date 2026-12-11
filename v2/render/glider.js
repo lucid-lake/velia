@@ -69,8 +69,8 @@ const f = (x) => x.toFixed(4);
 // hang glider, 1 the paraglider, 0)
 const CR = 9 + SHADE.rec / 4, PR = CR + 3, REC = PR + 1;
 // the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them
-export const CANOPY = Object.freeze({ marigold: Object.freeze([0.74, 0.27, 0.025]), blue: Object.freeze([0.016, 0.062, 0.24]), cream: Object.freeze([0.78, 0.72, 0.60]),
-  tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.34, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
+export const CANOPY = Object.freeze({ marigold: Object.freeze([0.56, 0.23, 0.018]), blue: Object.freeze([0.016, 0.062, 0.24]), cream: Object.freeze([0.60, 0.55, 0.46]),
+  tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
@@ -257,8 +257,10 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       alb *= (1.0 + crinkle) * (1.0 - 0.06 * rs) * (1.0 - 0.22 * rib) * (1.0 - 0.18 * seam);
       if (!top) { alb *= ${f(CANOPY.under)}; }
       let mouth = select(0.0, (1.0 - smoothstep(0.02, 0.035, c)) * smoothstep(0.14, 0.22, fc) * smoothstep(0.86, 0.78, fc), !top);
-      let back = alb * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
-      col = cloth(v.world, n, alb, 0.42, 0.25, ${f(CANOPY.transmit)}, back);
+      // the sun through the cloth: filtered by both skins' dye, so it glows deeper than the cloth's own colour
+      let back = mix(alb, alb * alb * 2.5, 0.5) * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
+      // the lower skin seen from under the wing at a grazing angle: rougher, no sheen, so its colour stays its own
+      col = cloth(v.world, n, alb, select(0.8, 0.42, top), select(0.0, 0.25, top), ${f(CANOPY.transmit)}, back);
       col = mix(col, col * 0.3, mouth);   // inside the cell: its own cloth, lit through, in shade
     }
     case ${SLOT.riser}u: { col = shadeM(v.world, n, vec3f(0.02, 0.025, 0.045), 0.6, 0.0, 0.3, 0.9, 0.0); }
