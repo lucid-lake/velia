@@ -187,7 +187,7 @@ export function tick(c, ctl, air, groundY, dt) {
     c.v.x -= (D / m) * T.x * dt; c.v.z -= (D / m) * T.z * dt; c.v.y = 0;
     const N = Math.max(0, m * G - L * U.y), gx = c.v.x + c.w.x, gz = c.v.z + c.w.z, gs = Math.hypot(gx, gz);
     if (gs > 0) { const dv = Math.min(gs, (P.groundMu * N * dt) / m); c.v.x -= (gx / gs) * dv; c.v.z -= (gz / gs) * dv; }
-    c.p.x += (c.v.x + c.w.x - hx) * dt; c.p.z += (c.v.z + c.w.z - hz) * dt;
+    c.p.x += (c.v.x + c.w.x) * dt; c.p.z += (c.v.z + c.w.z) * dt;
   } else {
     c.ground = false;
     // 7–8. gravity and drag do work; the lift turns the velocity; the speed from the energy equation

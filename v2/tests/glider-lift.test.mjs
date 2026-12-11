@@ -184,6 +184,11 @@ test('the gusts roll and bump each craft; the long, heavy sailplane rocks slower
     assert.ok(r.pitch > 0, `${id}: nose and tail differ`);
   }
   assert.ok(sail.roll < hang.roll, `the sailplane rocks slower: ${(sail.roll * 57.3).toFixed(2)} vs ${(hang.roll * 57.3).toFixed(2)}°/s`);
+  // the long wing's gust is its centre's and tips' mean: steadier than its centre's alone
+  const Ps = POLARS.sailplane, ms = make({ windField: wind(6, 0), height: () => 100, gusts: true, hour: 14, seed: 3 }), rw = {}, rc = {};
+  let wing = 0, centre = 0;
+  for (let i = 0; i < 3000; i++) { const p = { x: i * 0.4, y: 260, z: 0 }; ms.setT(i / 60); ms.air.frame(p, Ps); ms.air.feel(p, Math.PI / 2, 0, Ps, rw); ms.air.at(p, rc); wing += rw.gw ** 2; centre += ms.air.view().terms.turb ** 2; }
+  assert.ok(wing < 0.95 * centre, `the wing's mean gust ${Math.sqrt(wing / 3000).toFixed(3)} vs its centre's ${Math.sqrt(centre / 3000).toFixed(3)} m/s`);
   assert.ok(sail.bump < 0.8 * hang.bump, `its bumps: ${sail.bump.toFixed(2)} vs ${hang.bump.toFixed(2)} m/s²`);
   console.log(`# trim, 6 m/s wind, 14:00: roll °/s hang ${(hang.roll * 57.3).toFixed(2)}, para ${(para.roll * 57.3).toFixed(2)}, sailplane ${(sail.roll * 57.3).toFixed(2)}; bumps m/s² ${hang.bump.toFixed(2)}, ${para.bump.toFixed(2)}, ${sail.bump.toFixed(2)}`);
   // in uniform still air feel() is at() with no roll from the gusts
@@ -208,6 +213,7 @@ test('the drawn band is the gust the wing flies into: the along-wind gust over t
   for (let i = 0; i <= 600; i++) { m.setT(i / 10); m.air.frame({ x: 50 * i / 10, y: 40, z: 0 }, POLARS.hang); }   // 60 s low over the lake: no slip
   const eye = { x: 300, y: 45, z: 20 }, rows = new Float32Array(4 * 122);
   assert.equal(m.air.drawn(eye, rows, 0), rows);
+  assert.deepEqual([rows[5], rows[6], rows[7]], [eye.x, eye.y, eye.z], 'the eye the phases are at');
   assert.ok(Math.abs(Math.hypot(rows[0], rows[1]) - 1) < 1e-6 && Math.abs(rows[2] - 5) < 1e-6 && rows[3] > 0, 'the head row: the wind\'s direction, its speed, the RMS');
   const g = {}, ux = 0.6, uz = -0.8;
   let sxy = 0, sxx = 0, syy = 0, n = 0;
