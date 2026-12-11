@@ -1,0 +1,93 @@
+// The paraglider's drawing, pure parts (v2/render/paraMesh.js, render/glider.js canopyRows, SHAPES, pilotSunShare, gliderShadow):
+// the canopy from its published figures (flat span and area, 45 cells bulging between their ribs, the arc's tips under the centre,
+// the projected span), its lines (cascaded from the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
+// pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildParaMesh, PARA, LINE, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
+import { SLOT, VF } from '../render/gliderMesh.js';
+import { canopyRows, SHAPES, pilotSunShare, gliderShadow } from '../render/glider.js';
+import { POLARS } from '../sim/glider/polars.js';
+
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
+const M = buildParaMesh();
+
+test('the canopy: its flat area and span, the arc\'s tips 2.4 m under the centre, the projected span the flight\'s, finite, its slots', () => {
+  let area = 0; for (let i = 0; i < 400; i++) { const s = -1 + (i + 0.5) / 200; area += chordAt(s) * PARA.flatSpanM / 400; }
+  near(area, PARA.flatAreaM2, 0.05, 'flat area m²'); near(chordAt(1) / ROOT_CHORD, 0.475, 0.01, 'tip chord share');
+  const tip = canopyUnder(1, 0.3), mid = canopyUnder(0, 0.3);
+  near(mid[1] - tip[1], 2.4, 0.15, 'tips under the centre m'); near(2 * PARA_PLANFORM[1][0], POLARS.para.spanM, 0.1, 'projected span m');
+  near((canopyTop(0, 0.3)[1] + mid[1]) / 2, POLARS.para.wingUpM, 0.2, 'the canopy over the CG at the lift point');
+  const slots = new Set(), R = M.runs;
+  for (let i = 0; i < R.near.count + R.proxy.count; i++) { for (let k = 0; k < VF; k++) assert.ok(Number.isFinite(M.data[i * VF + k]), 'finite'); slots.add(M.data[i * VF + 6]); }
+  for (const s of ['cell', 'cellUnder', 'riser', 'pod', 'chute', 'helmet', 'strap', 'fitting']) assert.ok(slots.has(SLOT[s]), `slot ${s} drawn`);
+  assert.ok(M.tris < 12000, `${M.tris} triangles at the near level`);
+  assert.ok(R.proxy.first === R.near.count && R.mid.count < R.near.count / 5 && R.far.count < 300, 'the stand-in after the near level; mid and far a fraction');
+});
+
+test('each of the 45 cells bulges between its ribs: the top skin stands out mid-cell, flush at the ribs; the trailing edge scallops', () => {
+  const w = 2 / PARA.cells;
+  for (const k of [10, 22, 30, 35]) {
+    const rib = -1 + k * w, midS = rib + w / 2, c = 0.4;
+    const out = (s) => { const p = canopyTop(s, c), q = canopyUnder(s, c); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+    assert.ok(out(midS) > out(rib) + 0.005 * chordAt(midS), `cell ${k}: ${out(midS).toFixed(3)} mid vs ${out(rib).toFixed(3)} m at the rib`);
+    assert.ok(canopyTop(midS, 1)[2] < (canopyTop(rib, 1)[2] + canopyTop(rib + w, 1)[2]) / 2 - 0.01, `cell ${k}: the trailing edge scalloped forward between the ribs`);
+  }
+});
+
+test('the lines: 198, the 26 mains first from the risers\' tops; every line hangs from another or a riser; leaves end on the lower skin\'s ribs', () => {
+  const n = M.lines.length / LINE, L = (i) => M.lines.subarray(i * LINE, (i + 1) * LINE);
+  assert.equal(n, 198); assert.equal(M.mains, 26);
+  const key = (x, y, z) => `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
+  const ends = new Set(); for (let i = 0; i < n; i++) { const l = L(i); ends.add(key(l[4], l[5], l[6])); }
+  let leaves = 0;
+  for (let i = 0; i < n; i++) {
+    const l = L(i), top = Math.abs(l[0]) > 0.2 && l[1] < 1;
+    if (i < M.mains) assert.ok(top, `main ${i} starts at a riser's top (${l[0].toFixed(2)}, ${l[1].toFixed(2)})`);
+    else assert.ok(ends.has(key(l[0], l[1], l[2])), `line ${i} hangs from another line's end`);
+    if (l[7] === 1) {
+      leaves++;
+      const [s, c] = [l[10], l[11]], p = canopyUnder(s, c);
+      near(Math.hypot(p[0] - l[4], p[1] - l[5], p[2] - l[6]), 0, 1e-4, `leaf ${i} on the lower skin`);
+    }
+    assert.ok(l[5] > l[1] - 0.3, `line ${i} runs up (out to a tip, a little across)`);
+  }
+  assert.equal(leaves, 2 * (3 * 16 + 8), 'per side: 16 attachments for each of the A, B, C rows and 8 on the trailing edge');
+});
+
+test('the brakes: each pulls its own side\'s trailing edge down, nothing ahead of mid-chord, more outboard; the hands come down with them', () => {
+  assert.deepEqual(paraDefl(0.5, 0.3, 1, 1), [-0, -0]);
+  const r = paraDefl(0.6, 1, 0, 1), l = paraDefl(-0.6, 1, 0, 1);
+  assert.ok(r[1] < -0.3 && l[1] === 0, `right brake: right edge ${r[1].toFixed(2)} m, left ${l[1]}`);
+  assert.ok(paraDefl(0.8, 1, 0, 1)[1] < paraDefl(0.05, 1, 0, 1)[1], 'more outboard');
+  near(Math.hypot(...paraDefl(0.9, 1, 0, 1)), PARA.defl.m * (0.4 + 0.6), 0.02, 'along the section, the full pull at the tip');
+  const up = seatedTargets(0, [0, 0]), down = seatedTargets(0, [1, 0]);
+  assert.ok(down.hands[0][1] < up.hands[0][1] - 0.3 && down.hands[1][1] === up.hands[1][1], 'the left hand down with the left brake, the right stays');
+  const stand = seatedTargets(1);
+  assert.ok(stand.feet[0][1] < up.feet[0][1] - 0.3 && Math.abs(stand.feet[0][2]) < 0.1, 'standing for the landing: the feet under the hips');
+});
+
+test('the swing\'s rows: none for no swing; the carabiners stay put; the canopy rolls with a turn\'s lead and surges ahead (−z) on the bar', () => {
+  const R = canopyRows(null, new Float32Array(12));
+  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].forEach((v, i) => near(R[i], v, 1e-9, `identity [${i}]`));
+  const at = (rows, p) => [0, 1, 2].map((r) => rows[r * 4] * p[0] + rows[r * 4 + 1] * p[1] + rows[r * 4 + 2] * p[2] + rows[r * 4 + 3]);
+  const S = canopyRows({ roll: 0.2, pitch: 0.3 }, new Float32Array(12));
+  at(S, PARA.pivot).forEach((v, i) => near(v, PARA.pivot[i], 1e-6, 'the pivot'));
+  const top = at(canopyRows({ roll: 0, pitch: 0.2 }, new Float32Array(12)), [0, 7.6, 0]);
+  assert.ok(top[2] < -1, `the bar: the canopy ${top[2].toFixed(2)} m ahead`);
+  // a right turn (+bank): the frame's roll is −bank; the canopy's lead turns it the same way as more bank
+  const right = at(canopyRows({ roll: 0.2, pitch: 0 }, new Float32Array(12)), [0, 7.6, 0]);
+  assert.ok(right[0] > 1, `leading into a right turn the canopy swings right of the pilot (${right[0].toFixed(2)} m)`);
+});
+
+test('the canopy shades the pilot under a high sun and casts its shadow from 7.6 m up, moved with the canopy when it swings', () => {
+  const rows = new Float32Array([1, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1, 0]);
+  const sun = { x: 0, y: 1, z: 0 };
+  near(pilotSunShare(rows, sun, 0, SHAPES.para), SHAPES.para.transmit, 1e-9, 'the whole pilot under the canopy: only its glow');
+  assert.equal(pilotSunShare(rows, { x: 0.9, y: 0.2, z: 0 }, 0, SHAPES.para), 1, 'a low sun from the side: in the sun');
+  const out = new Float32Array(28), flat = () => 0;
+  assert.ok(gliderShadow(rows, { x: 0, y: 0.9, z: 0.436 }, flat, [0, 100, 20], 0, out, SHAPES.para));
+  const a = [...out.slice(12, 24)];
+  assert.ok(gliderShadow(rows, { x: 0, y: 0.9, z: 0.436 }, flat, [0, 100, 20], 0, out, SHAPES.para, canopyRows({ roll: 0, pitch: 0.3 }, new Float32Array(12))));
+  assert.ok(a.some((v, i) => Math.abs(v - out[12 + i]) > 0.5), 'the swung canopy moves its shadow');
+});

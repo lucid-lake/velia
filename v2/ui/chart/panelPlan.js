@@ -21,6 +21,9 @@
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
 // offers: (id) → bool, whether the activity row shows that activity's tab (ui/sail.js reads engine/activities.js listed).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
+// The glider picked: the pill's row holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER, the sub-modes' widget: small caps on one
+// hairline, the chosen one's amber pip); a press picks at once, saved as the settings' glider (the next Launch flies it; in play it
+// launches when the card closes: living/gliderPlayer.js).
 // Another activity than Sail picked (one way to play, no sub-modes): its caption (CAPTIONS) holds the pill's row (place, time and the
 // button do not move), the go button reads its word (Dive in, Launch: front.js goWord; Sail is the mode under it); back on Sail the pill
 // returns with the mode lit before; the pick is the service 'vesselPick' ({ get(), set(id), mode() }): the play's swap reads it when
@@ -32,6 +35,7 @@ import { plateHtml, KIND_OF } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
 import { PANEL_ON } from './panelCss.js';
+import { pageSettings } from '../settingsStore.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -41,7 +45,9 @@ const ART_MIN_GAP = 64;   // px: under this the lighthouse coast stays away (a s
 export const SUB_LINES = Object.freeze({ cruise: 'Autopilot and music. Just watch.', regatta: 'Race other boats.', school: 'Learn to sail, step by step.' });
 export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's words in the panel (the shell keeps Sail)
 // each activity's line in the pill's row while it is picked (Sail's row is its sub-modes)
-export const CAPTIONS = Object.freeze({ tessie: 'Swims in water 10 m deep or more.', glider: 'Launches over the hills near your start.' });
+export const CAPTIONS = Object.freeze({ tessie: 'Swims in water 10 m deep or more.' });
+// the glider's crafts in the pill's row (the settings' glider ids, src/ui/settings.js GLIDERS), in the order they read
+export const CRAFTS = Object.freeze([Object.freeze(['hang', 'Hang glider']), Object.freeze(['para', 'Paraglider'])]);
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -191,6 +197,16 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan{display:block!important}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;font:italic 400 14px/1.2 var(--lk-font);letter-spacing:.02em;color:var(--navy);opacity:.84;white-space:nowrap}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
+${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex;left:0;right:0;height:36px;pointer-events:auto;align-items:stretch;
+  font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
+${T} .lk-sheet .lk-row.plan > .tcap.craft{height:44px}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
+  background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
    the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
@@ -221,7 +237,9 @@ export function ledgerHtml({ place = '', cond = '' } = {}) {
   return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
 }
 
-export function mountPanelPlan({ root, services, chart = null, offers = () => false, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+export function mountPanelPlan({ root, services, chart = null, offers = () => false, onLens = null, deepAt = null, settings = null,
+  doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+  const store = () => settings ?? pageSettings();
   if (!root) return null;
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
   if (!card || !plan) return null;
@@ -254,8 +272,30 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const word = PILL_WORDS[b.dataset.mode]; if (word) b.textContent = word;
     const line = SUB_LINES[b.dataset.mode]; if (line) { b.title = line; b.setAttribute('aria-description', line); }
   }
-  const tcap = pill ? doc.createElement('p') : null;
+  const tcap = pill ? doc.createElement('div') : null;
   if (tcap) { tcap.className = 'tcap'; pill.appendChild(tcap); }
+  // the row's words: the glider's crafts (a radio group, the chosen one lit), else the activity's caption
+  function paintCaption() {
+    if (!tcap) return;
+    const crafts = boat === 'glider';
+    tcap.classList.toggle('craft', crafts);
+    if (!crafts) { tcap.removeAttribute('role'); tcap.removeAttribute('aria-label'); tcap.textContent = CAPTIONS[boat] ?? ''; return; }
+    const on = store()?.get?.('glider') ?? 'hang';
+    tcap.setAttribute('role', 'radiogroup'); tcap.setAttribute('aria-label', 'Glider');
+    tcap.innerHTML = CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}" aria-checked="${id === on}"`
+      + ` tabindex="${id === on ? 0 : -1}">${word}</button>`).join('');
+  }
+  tcap?.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button[data-craft]'); if (!b) return;
+    e.stopPropagation(); store()?.set?.('glider', b.dataset.craft); paintCaption();
+    tcap.querySelector(`[data-craft=${b.dataset.craft}]`)?.focus({ preventScroll: true });
+  });
+  tcap?.addEventListener('keydown', (e) => {
+    const b = e.target.closest?.('button[data-craft]'); if (!b || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+    const all = [...tcap.querySelectorAll('button[data-craft]')];
+    const o = all[(all.indexOf(b) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length];
+    e.preventDefault(); e.stopPropagation(); o.click();
+  });
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
     for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
@@ -357,7 +397,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     boat = id;
     const own = boat !== 'halcyon', was = root.hasAttribute('data-vessel-own');
     root.toggleAttribute('data-vessel-own', own);
-    if (tcap) tcap.textContent = CAPTIONS[boat] ?? '';
+    paintCaption();
     if (!quiet && !own && was && modeBefore && root.dataset.state === 'home') { root.querySelector(`.lk-pick[data-mode=${modeBefore}]:not([aria-checked=true])`)?.click?.(); modeBefore = null; }   // the remembered mode lit again
     if (!quiet && own && root.dataset.state === 'home') {
       // its go word starts Sail under it (Sail selected under the hidden pill, the mode lit before kept for the way back)

@@ -56,7 +56,7 @@ try {
     await page.click('#lk-load .lk-ledger [data-vb=glider]');
     await page.waitForTimeout(400);
     const card = await page.evaluate(() => ({ go: document.querySelector('#lk-load .lk-links .lk-go')?.textContent.trim(), cap: [...document.querySelectorAll('.lk-sheet .lk-row.plan .tcap')].find((e) => e.getClientRects().length)?.textContent ?? null }));
-    check(card.go === 'Launch' && /near your start/.test(card.cap ?? ''), `picked: the go button reads Launch, its caption in the pill's row (${JSON.stringify(card)})`);
+    check(card.go === 'Launch' && /Hang glider\s*Paraglider/.test(card.cap ?? ''), `picked: the go button reads Launch, its crafts in the pill's row (${JSON.stringify(card)})`);
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);
     check((await page.evaluate(() => document.querySelector('#lk-load .lk-links .lk-go')?.textContent.trim())) === 'Set sail', 'Sail again: Set sail');
     const ms = await launchFromCard(page);
