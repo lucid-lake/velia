@@ -15,17 +15,20 @@
 //           sky.stormS0 = WEATHER.cruiseS0 = 70 while it runs: the cell builds out west in a quiet sky (the default seed's
 //           next strike is at 94.2 s, 24 s after the tap), the gust front 35 s after the tap, the rain from about 50 s, the
 //           rainbow from 145 s (full at 165 s). 60 would put a strike 2 s after the tap (62.2 s).
+//   Wave    v2's wave day, offered where the glider flies (wave: true): a stable west flow aloft over the ranges (v2/sim/weatherWind.js)
+//           under Clear's sky; the glider's air reads it (lee waves over the basin, rotor under them)
 // Clear or Fair during a storm sends it away by the storm's own path (storm.choose('fair'): it clears, or fades out if its rain
 // had not come yet) and the sky then eases to the pick. A storm that ends on its own leaves the sky that was chosen before it.
 // Cruise's Mood adds Cloudy (the deck up to WEATHER.cloudy); it is not a row here. Nothing is saved: a page starts on `start`
 // (Fair by default; v2 starts Clear).
 // Plain JS, no DOM, no three.js.
-//   const sky = weatherMenu({ storm, deck });   // deck: the cloud deck's coverage uniform ({ value }), src/core/world.js
-//   sky.rows → [{ id, name }] (no Storm row when storm is null: a phone)   sky.current() → 'clear' | 'fair' | 'storm' (| 'cloudy')   sky.pick(id, { at }) → the id, or null
+//   const sky = weatherMenu({ storm, deck, wave });   // deck: the cloud deck's coverage uniform ({ value }), src/core/world.js
+//   sky.rows → [{ id, name }] (no Storm row when storm is null: a phone)   sky.current() → 'clear' | 'fair' | 'storm' | 'wave' (| 'cloudy')   sky.pick(id, { at }) → the id, or null
 //   sky.update(t)                 // every frame (the storm's system): the deck eases to the chosen sky; t: the scene clock, s
 //   sky.holdClear(on)             // the staged first visit's opening minute (R0): on puts the deck at Clear at once
 //                                 // and holds it there whatever the choice; off lets it ease back to the choice (the clouds gather)
 export const WEATHER_ROWS = Object.freeze([{ id: 'clear', name: 'Clear' }, { id: 'fair', name: 'Fair' }, { id: 'storm', name: 'Storm' }]);
+export const WAVE_ROW = Object.freeze({ id: 'wave', name: 'Wave' });
 export const WEATHER = {
   clear: 0.12,     // the deck's coverage under Clear (Fair is the page's own, 0.6 by default): a few small clouds, blue between
   cloudy: 0.85,    // Cruise's Cloudy
@@ -37,16 +40,17 @@ export const WEATHER = {
 };
 
 // start: the sky a page opens on ('fair' by default, v1's; v2 opens on 'clear'), the deck set to it at once (no ease)
-export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER, start = 'fair' } = {}) {   // sky: false when no clouds are drawn (a phone)
+export function weatherMenu({ storm = null, deck = null, sky = true, W = WEATHER, start = 'fair', wave = false } = {}) {   // sky: false when no clouds are drawn (a phone); wave: the Wave row
   const cover0 = deck?.value ?? null;
   const target = { fair: cover0, clear: cover0 == null ? null : Math.min(cover0, W.clear), cloudy: cover0 == null ? null : Math.max(cover0, W.cloudy) };
+  if (wave) target.wave = target.clear;
   let choice = start in target ? start : 'fair', clearing = false, lastT = null, s0 = W.stormS0, held = false;
   if (deck && target[choice] != null) deck.value = target[choice];
   return {
     // no storm (a phone: src/core/features.js storm, owner 2026-11-18) → no Storm row: the menu offers Clear and Fair only
     // no clouds and no storm (a phone, owner 2026-11-21: "let user select weather on phone is a bug") → no rows: Clear and Fair would
     // look the same, so the top bar and the panel show no Weather at all
-    rows: !sky && !storm ? [] : WEATHER_ROWS.filter(({ id }) => id !== 'storm' || storm).map(({ id, name }) => ({ id, name })),
+    rows: !sky && !storm ? [] : [...WEATHER_ROWS.filter(({ id }) => id !== 'storm' || storm), ...(wave ? [WAVE_ROW] : [])].map(({ id, name }) => ({ id, name })),
     get choice() { return choice; },   // the sky under (or after) a storm
     get held() { return held; },
     holdClear(on) {

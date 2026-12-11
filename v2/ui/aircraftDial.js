@@ -13,17 +13,18 @@
 //               (its tip stays in the upper 260°, its tail is shorter than the gap). Climbing (lift: a thermal) the band, the pointer
 //               and the figures are amber; sinking they are cream. The unit's word sits over the hub, as on a real dial
 //     HEIGHT    the window at the foot: the height above the lake, large, and the height over the ground under it, small; at its left
-//               a slim tape under it from the lake (left) to the lift's ceiling (right; DIAL.tape: 0 to ceilM), a cream mark at the height, an
+//               a slim tape under it from the lake (left) to the lift's ceiling (right; DIAL.tape: 0 to ceilM, waveM on a wave day, whose
+//               lift climbs past the thermals' ceiling), a cream mark at the height, an
 //               amber tick at the day's best (the session's highest, never stored): it moves on as a climb beats it, no number
 //   THE MAP  Sail's chart (chartplotter drawMap) round the craft, heading up, its rim AIRCRAFT[craft].mapM away; the craft's mark at
 //            the centre, north riding the rim, the nearest place's name in the foot; a place reached this session (the island, a ridge
 //            run, a beach) a small engraved tick (f.ticks); the glider's air over it (sky(): ui/chart/flightLayer.js, the full chart's
 //            glider lens in small: its track, the lift, the fields and beaches, its launch, the glide's reach), the chart's sailor's marks
 //            and anchorages left out (drawMap's sea false)
-//   airReading(row, { iasMs, heightM, groundM, climbMs, bestM }, unit) → the instrument's reading (pure)
+//   airReading(row, { iasMs, heightM, groundM, climbMs, bestM, wave }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
 //   craftRow(craft, { stallMs, smoothMs, vneMs }) → the row airReading and aircraftSvg read (the face and the craft's indicated speeds)
-//   const D = mountFlightDials({ craft, speeds, unit, map, sky, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks }, dt), D.el
+//   const D = mountFlightDials({ craft, speeds, unit, map, sky, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks, wave }, dt), D.el
 //   tickPx(view, f, p) → [x, y] the map's px of a world point p { x, z } for the craft's pose f (heading up), or null past the rim  pure
 //   unit: 'kn' (the game's speeds, the top bar's wind) or 'kmh'. Nothing on them animates (the needles are set each frame, no
 //   transition), so reduced motion needs no rule of its own
@@ -52,7 +53,7 @@ export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.
   // the height tape under the window, as wide as its inside: its y, the lake's x and the ceiling's; the best's tick from bestUp over it
   // to bestDown under it (4.3 units, 5.6 px on the 170 px dial, 2.6 thick: 3.4 px), between the window and the tape, so the height's
   // mark under the tape never hides it; under the window, far from the speed scale's numbers (the 0 and the top sit beside the window)
-  tape: Object.freeze({ y: 117.4, x0: 46, x1: 86, ceilM: 1100, bestUp: 3.4, bestDown: 0.9 }) });
+  tape: Object.freeze({ y: 117.4, x0: 46, x1: 86, ceilM: 1100, waveM: 4000, bestUp: 3.4, bestDown: 0.9 }) });
 
 // the scale's angle (deg clockwise from 12 o'clock) of a speed in the unit; a point at radius r and angle a
 const angOf = (s, v) => DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, v / s.max));
@@ -60,15 +61,16 @@ const at = (a, r) => [+(66 + Math.sin(a * DEG) * r).toFixed(2), +(66 - Math.cos(
 const arc = (a1, a2, r) => { const [x1, y1] = at(a1, r), [x2, y2] = at(a2, r); return a2 - a1 < 0.05 ? '' : `M${x1} ${y1}A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
 const varioAng = (row, ms) => DIAL.vario.half * Math.max(-1, Math.min(1, ms / row.varioMs));
 
-const tapeX = (m) => +(DIAL.tape.x0 + (DIAL.tape.x1 - DIAL.tape.x0) * Math.min(1, Math.max(0, m / DIAL.tape.ceilM))).toFixed(2);
-export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null } = {}, unit = 'kn') {
+const tapeX = (m, top) => +(DIAL.tape.x0 + (DIAL.tape.x1 - DIAL.tape.x0) * Math.min(1, Math.max(0, m / top))).toFixed(2);
+export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null, wave = false } = {}, unit = 'kn') {
+  const top = wave ? DIAL.tape.waveM : DIAL.tape.ceilM;
   const U = SPEED_UNITS[unit] ?? SPEED_UNITS.kn, s = row.scale[unit] ?? row.scale.kn, v = Math.max(0, iasMs) / U.ms;
   const band = iasMs > row.vneMs ? 'over' : iasMs > row.smoothMs ? 'caution' : iasMs > 0.5 && iasMs < row.stallMs * DIAL.slowK ? 'slow' : 'normal';
   const h = Math.max(0, heightM), agl = groundM == null ? null : Math.max(0, h - groundM), c = Number.isFinite(climbMs) ? climbMs : 0;
   const c1 = Math.round(c * 10) / 10;
   return { speed: Math.round(v), unit: U.word, angle: +angOf(s, v).toFixed(1), band,
     height: Math.round(h), agl: agl == null ? null : Math.round(agl), climb: c1, climbText: `${c1 > 0 ? '+' : c1 < 0 ? '−' : ''}${Math.abs(c1).toFixed(1)}`,
-    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeX: tapeX(h), bestX: Number.isFinite(bestM) ? tapeX(Math.max(h, bestM)) : null };
+    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeX: tapeX(h, top), bestX: Number.isFinite(bestM) ? tapeX(Math.max(h, bestM), top) : null };
 }
 
 export function aircraftSvg(row, unit = 'kn') {
