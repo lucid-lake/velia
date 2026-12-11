@@ -66,7 +66,7 @@ try {
     check(!bar.cruise && bar.act === 'Glider', `the top bar: no Cruise toggle, the activity button says Glider (${JSON.stringify(bar)})`);
     await page.click('.lk-view .xt[data-x=views]'); await page.waitForTimeout(300);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick[aria-label=View] button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));
-    check(rows.join() === 'Chase,Pilot,Wingtip,Side,Ground', `the camera ▾ lists the hang glider's views (${rows.join(', ')})`);
+    check(rows.join() === 'Chase,Pilot,Wingtip,Side', `the camera ▾ lists the hang glider's views (${rows.join(', ')})`);
     await page.click('.lk-timepick[aria-label=View] button[data-id=eye]');
     await maybe(page, () => window.__velia.played.get('glider').stats().view === 'eye' && document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent === 'Pilot', 3000, 'the pilot\'s eye, the button repainted');
     const pv = { view: (await G(page)).view, word: await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent) };

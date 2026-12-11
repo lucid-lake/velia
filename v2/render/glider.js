@@ -59,7 +59,7 @@ import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodC
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { buildParaMesh, LINE, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
-import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
+import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
@@ -94,7 +94,7 @@ const DEG = Math.PI / 180;
 export const SHADE = Object.freeze({ sunY: Object.freeze([Math.sin(3 * DEG), Math.sin(8 * DEG)]), land: 0.55, water: 0.38, fadeM: Object.freeze([400, 600]),
   disc: Math.tan(0.53 * DEG), chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
 const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`, v2 = (a) => `vec2f(${f(a[0])}, ${f(a[1])})`;
-// vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, 0); the helmet's three rows in the wing
+// vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, the sailplane's climb m/s: its vario); the helmet's three rows in the wing
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
 // hang glider, 1 the paraglider, 0)
@@ -475,11 +475,39 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       col = paint(v.world, n, alb, 0.32, 0.9, 1.0, 1.0);
     }
     case ${SLOT.cockpit}u: { col = shadeM(v.world, n, vec3f(0.028, 0.03, 0.032), 0.8, 0.0, 0.5, 0.6, 0.0); }
-    case ${SLOT.panel}u: {   // the panel: matte black, the instruments' bezels as thin rings (the flight dial on the screen is the instrument)
-      var ring = 0.0;
-      for (var k = 0; k < 3; k++) { let cx = (f32(k) - 1.0) * 0.12; ring = max(ring, gline(length(v.lp.xy - vec2f(cx, 0.02)) - 0.04, 0.004, aa)); }
-      col = paint(v.world, n, vec3f(0.012, 0.012, 0.013) + vec3f(0.05) * ring, 0.7, 0.2, 0.7, 1.0);
+    case ${SLOT.panel}u: {
+      // the panel in the glare shield's shade (the more the higher under it): matte black, its instruments' black faces in worn bezels,
+      // white ticks and needles: the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine
+      // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the compass and the radio's dial
+      let q = v.lp.xy; var face = 0.0; var ink = 0.0; var bez = 0.0;
+      let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
+      let ang = array<f32, 5>(radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), radians(-90.0 + 27.0 * climb), 6.28318 * fract(ft / 1000.0), 0.0, 0.0);
+      let ctr = array<vec2f, 5>(vec2f(-0.105, -0.02), vec2f(0.0, -0.02), vec2f(0.105, -0.02), vec2f(-0.07, -0.098), vec2f(0.07, -0.098));
+      let rad = array<f32, 5>(0.038, 0.038, 0.038, 0.027, 0.027);
+      for (var k = 0; k < 5; k++) {
+        let d = q - ctr[k]; let l = length(d); let r = rad[k];
+        face = max(face, 1.0 - smoothstep(r - 0.002, r, l));
+        bez = max(bez, gline(l - r - 0.003, 0.0035, aa));
+        let a = atan2(d.x, d.y); let tk = abs(fract(a / 6.28318 * select(12.0, 8.0, k > 2) + 0.5) - 0.5) * 6.28318 * l;
+        ink = max(ink, gline(tk, 0.0011, aa) * step(0.74 * r, l) * step(l, 0.92 * r));
+        if (k < 3) {
+          let dir = vec2f(sin(ang[k]), cos(ang[k])); let t = clamp(dot(d, dir), -0.15 * r, 0.82 * r);
+          ink = max(ink, gline(length(d - dir * t), 0.0013, aa)); ink = max(ink, 1.0 - smoothstep(0.004, 0.0055, l));
+        }
+      }
+      let shade = mix(0.25, 1.0, smoothstep(${f(SAIL_CANOPY.panelTop)}, -0.12, q.y));
+      var alb = mix(vec3f(0.022, 0.022, 0.024), vec3f(0.008), face) + vec3f(0.10, 0.10, 0.095) * bez;
+      alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
+      col = paint(v.world, n, alb, mix(0.8, 0.15, face), 0.6 * face, shade, shade);
     }
+    case ${SLOT.hood}u: {
+      // the glare shield: a black anti-glare finish (rough, a faint grain); its rolled lip a little worn and smoother, catching the light
+      let lip = 1.0 - smoothstep(0.0, 0.06, v.uc.y);
+      let grain = gh(floor(v.lp.xz * 400.0)) - 0.5;
+      let alb = vec3f(0.011, 0.011, 0.012) * (1.0 + 0.25 * grain) + vec3f(0.03) * lip;
+      col = paint(v.world, n, alb, mix(0.95, 0.5, lip), 0.1 * lip, 1.0, 1.0);
+    }
+    case ${SLOT.wool}u: { col = shadeM(v.world, n, vec3f(0.55, 0.22, 0.05), 0.9, 0.0, 0.8, 1.0, 0.0); }
     case ${SLOT.tyre}u: { col = shadeM(v.world, n, vec3f(0.018, 0.018, 0.019), 0.85, 0.0, 0.3, 0.6, 0.0); }
     case ${SLOT.frame}u: { col = paint(v.world, n, vec3f(0.01, 0.01, 0.011), 0.5, 0.3, 1.0, 1.0); }
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
@@ -585,9 +613,23 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
   sunVis = shadowAt(v.world, abs(dot(n, s)));
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
-  let frame = 1.0 - smoothstep(0.005, 0.009, min(v.uc.y, 1.0 - v.uc.y));
-  let a = mix(clamp(0.08 + 0.92 * fr, 0.0, 1.0), 1.0, frame);
-  let rgb = mix(envAt(reflect(-V, n)) * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp(), paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame);
+  // the frame: the rim's black band at the ends and along both sills
+  let frame = 1.0 - smoothstep(0.008, 0.014, min(min(v.uc.y, 1.0 - v.uc.y), 0.6 * min(v.uc.x, 1.0 - v.uc.x)));
+  // seen from inside (the eye under the glass: the pilot's): the cockpit mirrored at a grazing angle (dark, the glare shield's lip and
+  // the panel's faint shapes low in the windscreen), the sky only where the reflection looks up; a light haze where the sun shines
+  // through the pane toward the eye (the glare a pilot squints through), and a soft sheen along the bubble's curve
+  let lo = vec3f(v.lp.x, v.lp.y + 0.08, 0.0);   // out from the fuselage's axis, in the airframe
+  let out = normalize(vec3f(dot(GI[0].xyz, lo), dot(GI[1].xyz, lo), dot(GI[2].xyz, lo)));
+  let inside = dot(out, V) < 0.0;
+  let R = reflect(-V, n); let lookUp = smoothstep(-0.1, 0.35, dot(R, normalize(vec3f(GI[0].y, GI[1].y, GI[2].y))));
+  let cockpitRefl = mix(vec3f(0.012, 0.012, 0.014) * (ambientAt(n) * 0.5 + sunPerp() * 0.05), envAt(R) * 0.22, lookUp);
+  let glare = pow(max(dot(-V, s), 0.0), 6.0) * 0.10 * sunVis;
+  let sheen = 0.02 * pow(1.0 - abs(dot(n, V)), 3.0);
+  let fi = 0.06 + 0.94 * pow(1.0 - abs(dot(n, V)), 4.0);
+  let aIn = clamp(0.05 + 0.3 * fi + glare + sheen, 0.0, 1.0);
+  let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * glare * 0.25 + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+  let a = mix(select(clamp(0.08 + 0.92 * fr, 0.0, 1.0), aIn, inside), 1.0, frame);
+  let rgb = mix(select(envAt(R) * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp(), rgbIn, inside), paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * Tair + inS * a, a);
 }
@@ -795,7 +837,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       const up = pose.upright ?? 0, s = sun?.() ?? null, share = para && s ? pilotSunShare(rows, s, up, K.shape) : 1;
       inst[12] = pose.n ?? 1; inst[13] = pose.shift ?? 0; inst[14] = pose.V ?? FLEX.vTrim; inst[15] = pose.t ?? 0;
       // the shader's upright turn is the hang glider's prone pod (the others' pilots sit by the figure's own targets)
-      inst[16] = pose.flutter ?? 0; inst[17] = K.id === 'hang' ? up : 0; inst[18] = share;
+      inst[16] = pose.flutter ?? 0; inst[17] = K.id === 'hang' ? up : 0; inst[18] = share; inst[19] = pose.vario ?? 0;
       const brake = pose.brake ?? [0, 0];
       // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
       const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: K.targets(up, brake), cap: !!K.cap }) : pilot.update(null);

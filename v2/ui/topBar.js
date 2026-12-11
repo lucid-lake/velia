@@ -5,6 +5,8 @@
 //   Sail     Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ │ 📷 camera ▾ │ Conditions ▾   (Chase · Helm · Action: Cruise's camera drop-down)   (Sail ⊛: the activity button, ui/activityWheel.js)
 //   Cruise   Menu · Full · Photo │ Sail ⊛ │ Cruise ⇄ (lit) │ 📷 camera ▾ │ Conditions ▾   (Auto · Cinematic · Chase · Helm · Action: the camera on screen on
 //            the button, its menu under it; Photo: a clean frame, as Full an icon and its word; in Sail too; none on a phone: src/core/features.js 'photo')
+//   Glider   Menu · Full · Photo │ Glider ⊛ │ ✈ Hang glider │ 📷 camera ▾ │ Conditions ▾   (the craft button in Cruise's place: the craft flown, its
+//            mark and its word; a press flies the next craft, ui/crafts.js order)
 // The mode button (owner, 2026-11-18: Menu and Esc open the chart now, so the Chart button went) is labelled with where it takes you
 // and switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.
 // Parked (in the DOM, hidden, their keys and code untouched): Setup (the Menu card's Setup row), Music, Wind, Weather, the clock (all in
@@ -73,8 +75,8 @@ const CSS = `
 .lk-view.nb .xt[data-x=cond] .ns{display:inline-flex;align-items:center;gap:.45em;opacity:.9}
 .lk-view.nb .xt[data-x=cond] .ns[hidden]{display:none}
 .lk-view.nb .xt[data-x=cond] .nt{width:round(1.05em,1px);height:round(1.05em,1px)}
-.lk-view.nb .xt[data-x=mode][hidden],.lk-view.nb .dv[hidden]{display:none!important}
-.lk-view.nb .xt[data-x=mode] svg{width:1.15em;height:1.15em}
+.lk-view.nb .xt[data-x=mode][hidden],.lk-view.nb .xt[data-x=craft][hidden],.lk-view.nb .dv[hidden]{display:none!important}
+.lk-view.nb .xt[data-x=mode] svg,.lk-view.nb .xt[data-x=craft] svg{width:1.15em;height:1.15em}
 .lk-view.nb .xt[data-x=mode].on,.lk-view.nb .xt[data-x=mode].on:hover{background:rgb(var(--lk-amber,247 192 96));color:rgb(var(--lk-brand-navy,28 35 64))}   /* Cruise on: a lit button (amber: an on state), never the camera switch's cream thumb */
 /* the camera switch: one rounded track led by a camera icon, the chosen view on a cream thumb that slides (Sail: Boat | Helm, a
    radiogroup "Camera"; Cruise: the track holds the camera on screen and opens its menu) */
@@ -142,7 +144,7 @@ const CSS = `
 const wxRows0 = (weather) => (weather?.rows ?? []).length;
 
 export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null, date = () => null, wind = () => null, windPick = null, weather = null,
-  clockMenu = null, music = () => null, radio = null, sound = null, photo = null, doc = globalThis.document } = {}) {   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
+  clockMenu = null, music = () => null, radio = null, sound = null, photo = null, craft = null, doc = globalThis.document } = {}) {   // craft: { now() → id | null, list() → [[id, word, icon paths]], go(id) } | null: the flown craft's button   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
   const el = vs.el, lay = el.querySelector('.lay.full');
   if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS + COND_CSS; doc.head.appendChild(st); }
   el.classList.add('nb'); el.dataset.bar = 'new';
@@ -163,6 +165,8 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // the mode button: Cruise, a toggle (lit while cruising; a press in Cruise returns to Just sail), a swap glyph beside it (no key: ` went)
   const modeBtn = mk(`<button type="button" class="xt" data-x="mode" aria-pressed="false" aria-label="Cruise">${svg(SWAP)}<span class="w">Cruise</span></button>`);
   const modeDv = dv();
+  // the craft button, in the mode button's place while a craft is flown: the craft's mark and word, Cruise's size and style; a press flies the next
+  const craftBtn = craft ? mk('<button type="button" class="xt" data-x="craft" hidden aria-label="Craft"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span class="w"></span></button>') : null;
   // sky → water → ear: the time, the weather beside it, the wind, the note only while music plays; no caret (the pill is the button,
   // aria-expanded says the sheet is open)
   const condBtn = mk(`<button type="button" class="xt" data-x="cond" aria-haspopup="dialog" aria-expanded="false" aria-label="Conditions"><b class="ct"></b>${svg(WEATHER_ICONS.fair, 'wx')}<span class="w"></span><span class="ns" hidden>·${svg(NOTE, 'nt')}</span></button>`);
@@ -170,7 +174,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // Photo (Sail and Cruise; not a phone): Full's style, an icon and its word, right after Full
   const photoBtn = photo ? mk(`<button type="button" class="xt" data-x="photo" aria-label="Photo" data-tip="Photo: a clean frame, no buttons">${svg(ICONS.photo)}<span class="w">Photo</span></button>`) : null;
   // Menu · Full · Photo │ the mode │ the view │ Conditions
-  const order = [menuBtn, fsBtn, photoBtn, ...(swap ? [modeDv, modeBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);
+  const order = [menuBtn, fsBtn, photoBtn, ...(swap || craftBtn ? [modeDv, ...(swap ? [modeBtn] : []), craftBtn] : []), ...(where ? [dv(), where] : []), dv(), condBtn].filter(Boolean);
   for (const n of order) lay.appendChild(n);
   // the camera switch (Sail's Boat | Helm, Cruise's camera button): reads as a camera, not an activity
   const CAM = '<svg class="cis" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h3l1.6-2.3h7.8l1.6 2.3h3v10h-17z"/><circle cx="12" cy="13.3" r="3.4"/></svg>';
@@ -183,7 +187,9 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     for (const sg of camPill.querySelectorAll('.seg')) sg.setAttribute('role', 'radio');
   }
   const camBtn = lay.querySelector('.xt[data-x=views]');
-  if (camBtn) { camBtn.classList.add('camt'); camBtn.insertAdjacentHTML('afterbegin', `<span class="ci" aria-hidden="true">${CAM}</span>`); camBtn.insertAdjacentHTML('beforeend', '<span class="cv" aria-hidden="true">▾</span>'); }
+  // the camera icon after the button's own (hidden) view icon: the views' paint (src/ui/viewSwitch.js paintVw) repaints the button's first
+  // svg with the view on screen, so the camera icon stays the camera whatever the view (a flown craft's chase wears its mark)
+  if (camBtn) { camBtn.classList.add('camt'); const own = camBtn.querySelector('svg'); if (own) own.insertAdjacentHTML('afterend', `<span class="ci" aria-hidden="true">${CAM}</span>`); else camBtn.insertAdjacentHTML('afterbegin', `<span class="ci" aria-hidden="true">${CAM}</span>`); camBtn.insertAdjacentHTML('beforeend', '<span class="cv" aria-hidden="true">▾</span>'); }
   let thumbKey = '';
   const paintCam = () => {
     if (!thumb) return;
@@ -193,10 +199,14 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     thumb.style.width = `${on.offsetWidth}px`; thumb.style.transform = `translateX(${on.offsetLeft}px)`;
   };
   const tips = sharedTips(doc);
-  for (const b of [modeBtn, condBtn, photoBtn]) if (b) tips.add(b, { side: 'down' });
+  for (const b of [modeBtn, craftBtn, condBtn, photoBtn]) if (b) tips.add(b, { side: 'down' });
   const eaten = (b) => !!tips.consumed?.(b);
   modeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   modeBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(modeBtn)) return; close(); swap?.go?.(); modeBtn.blur(); });
+  if (craftBtn) {
+    craftBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    craftBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(craftBtn)) return; close(); if (craftBtn.dataset.to) craft.go?.(craftBtn.dataset.to); craftBtn.blur(); });
+  }
   if (photoBtn) {
     photoBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     photoBtn.addEventListener('click', (e) => { e.stopPropagation(); if (eaten(photoBtn)) return; close(); photoBtn.blur(); photo.go?.(); });
@@ -204,14 +214,26 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   for (const ev of ['pointerenter', 'focus', 'touchstart']) modeBtn.addEventListener(ev, () => swap?.warm?.(), { passive: true, once: true });   // Cruise's chunk and lake load before the press
   let modeKey = '';
   const paintMode = () => {
-    if (!swap) return;
-    const show = swap.show ? !!swap.show() : true, to = swap.to?.() ?? 'cruise', k = `${show}|${to}`;
+    const now = craft?.now?.() ?? null, list = now ? craft.list?.() ?? [] : [], at = list.findIndex((r) => r[0] === now);
+    const show = !!swap && (swap.show ? !!swap.show() : true), to = swap?.to?.() ?? 'cruise', k = `${show}|${to}|${now}`;
     if (k === modeKey) return;
     modeKey = k;
+    modeDv.hidden = !show && at < 0;
+    if (craftBtn) {
+      // the craft flown, and the one a press flies (the next in the card's order)
+      craftBtn.hidden = at < 0;
+      if (at >= 0) {
+        const [, word, icon] = list[at], [nextId, nextWord] = list[(at + 1) % list.length];
+        craftBtn.querySelector('svg').innerHTML = icon ?? ''; craftBtn.querySelector('.w').textContent = word;
+        craftBtn.dataset.craft = now; craftBtn.dataset.to = nextId;
+        craftBtn.setAttribute('aria-label', `${word}: press to fly the ${nextWord.toLowerCase()}`); craftBtn.dataset.tip = `${word}: press to fly the ${nextWord.toLowerCase()}`;
+      }
+    }
+    if (!swap) return;
     // Cruise is a toggle that keeps its name: lit (the Boat | Helm pill's selected look) while cruising, a press back to Just sail; the bar's
     // activity button (ui/activityWheel.js) already says Sail, so no button here reads Sail
     const on = to === 'sail';
-    modeBtn.hidden = modeDv.hidden = !show;   // a race: not shown
+    modeBtn.hidden = !show;   // a race, or another thing played: not shown
     modeBtn.querySelector('.w').textContent = 'Cruise';
     modeBtn.classList.toggle('on', on); modeBtn.setAttribute('aria-pressed', String(on));
     modeBtn.setAttribute('aria-label', on ? 'Cruise on: press for Just sail' : 'Cruise');
@@ -347,14 +369,14 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   };
   const update0 = vs.update;
   const bar = {
-    el: sheet, pill: condBtn, mode: modeBtn, photo: photoBtn, order: () => [...lay.children].filter((n) => n.matches('button,.pill')).map((n) => n.dataset.x ?? (n.classList.contains('pill') ? 'view' : n.classList.contains('mn') ? 'menu' : '?')),
+    el: sheet, pill: condBtn, mode: modeBtn, craft: craftBtn, photo: photoBtn, order: () => [...lay.children].filter((n) => n.matches('button,.pill')).map((n) => n.dataset.x ?? (n.classList.contains('pill') ? 'view' : n.classList.contains('mn') ? 'menu' : '?')),
     open, close, get isOpen() { return !sheet.hidden; }, paint,
     update(dt) {
       unsqueeze(); paintCam();
       if (el.classList.contains('off')) close();
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },
-    dispose() { offSheet(); offDrag(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
+    dispose() { offSheet(); offDrag(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); if (craftBtn) tips.forget?.(craftBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
   };
   vs.update = (dt) => { update0(dt); bar.update(dt); };
   vs.topBar = bar;

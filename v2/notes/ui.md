@@ -306,26 +306,22 @@ chosen one's amber pip, one line while they fit and a second when they do not, t
 `sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
 re-flies it and its other buttons fly each other craft (saved: "Launch · Paraglider · Sailplane · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
+While you fly, the top bar's Cruise slot holds the craft button (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
+`crafts`, `craftId` and `switchCraft`): the craft flown, its mark and its word in Cruise's size and type ("Hang glider"), its tip naming
+the next; one press flies the next craft in the card's order, saved as the card's pick. Aloft the new craft takes over under the veil
+where the old one is, on its heading at its own trim speed, never under 150 m over the ground below (`LAUNCH.clearM`) and the sailplane
+never under its tow release (700 m over the lake, `LAUNCH.tow.upM`), the launch's thermal and eagle kept; on the ground or in the lake
+the press is a fresh Launch in the next craft. No key (keys stay for what a pilot needs mid-flight). The camera ▾ wears the camera icon
+whatever the view (the views' paint repaints only the button's hidden view icon). Tests: `v2/tests/glider-views.test.mjs`,
+`v2/tests/pages/gliderCraftBar.page.mjs`.
 Each craft has its own views, cycled by C (and the top bar's camera ▾ in the same order), each change under the dip, the view kept
 across a relaunch, T and the other craft (the same view, else the one in its place; `sim/gliderCam.js` `RIGS`, `living/gliderPlayer.js`
-`viewsOf`): the hang glider's and the sailplane's Chase · Pilot · Wingtip · Side · Ground, the paraglider's Chase · Wingtip · Front ·
-Side · Ground (each frames its canopy and its pilot together; from the seat the canopy is overhead, so it has no pilot's eye). Wingtip:
+`viewsOf`): the hang glider's and the sailplane's Chase · Pilot · Wingtip · Side, the paraglider's Chase · Wingtip · Front ·
+Side (each frames its canopy and its pilot together; from the seat the canopy is overhead, so it has no pilot's eye). Wingtip:
 a camera fixed out on the tip looking in at the pilot (the sailplane's: on the tip's top, along the wing at the cockpit), riding the
 bank with the horizon near level (30 % of the bank, at most 10°). Front: ahead and to the side, looking back. Side: a slow
 three-quarter orbit (55° to 125° off the nose and back over 60 s, about 4°/s at most; held at 70° under Reduce Motion); front and side
-pull in toward the craft when a hill would come between. Ground: a spectator within 560 m of the craft (farther, the haze flattens the
-cover), near the track, a hillside near the craft's height first (a look up of more than 15° costs a spot dearly), on a beach at eye
-height, over the treetops elsewhere (its line of sight clearing the trees) or on a boat, with the sun behind it (looking into the sun
-the craft is a dark mark); with land behind the craft within 1.5 km of the spot (it renders with its forest), a long lens keeps the
-craft a steady size against it; else, when the craft is high over the spot, the lens widens and aims below it, so the craft sits high
-in the frame with the horizon and near land or water under it, but never so wide that its span is under 64 px on a 720 px screen;
-where neither can hold (a craft hundreds of metres over open water, or a spot whose frame would hold only far, hazed hills) the long
-lens frames the craft in the middle against the sky, a spot taken only when none shows near land or water with it. A spot that would
-look up more than 40° as the craft passes it on its track is never taken; a craft too high for every near spot (the sailplane at its
-tow release, a climb out of a thermal) is framed on the sky alone from 800 to 1400 m off, where no land shows. The lens eases, but
-never wider than the craft's size allows as it flies away. A new spot under the dip when the craft is far off (or under 64 px on the
-longest lens), hidden, or more than 40° up; with no spot within the limits the nearest ahead holds, with no cut. The views outside the pod keep 3 m over land and 1.5 m over the lake (the spectator stands at
-eye height, 1.7 m, on a beach) and clear of the wing (`wingClear`); front, side and ground take no roll. Tests: `v2/tests/glider-views.test.mjs`,
+pull in toward the craft when a hill would come between. The views outside the pod keep 3 m over land and 1.5 m over the lake and clear of the wing (`wingClear`); front and side take no roll. Tests: `v2/tests/glider-views.test.mjs`,
 `v2/tests/pages/gliderViews.page.mjs`. The sailplane: its rig `GCAM_SAIL` (the chase 22 m back and low, the whole span and the T-tail
 in the frame). One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the
 lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), a 200–300 m launch band (`sim/glider/launch.js`), its
@@ -340,8 +336,14 @@ model's own: a pull at 150 km/h zooms it about 60 m back to 80. Launch is the to
 `release`, `LAUNCH.tow`): 700 m up, off the shore below the chosen slope, heading along it with the most lake in view. Its chase sits 22 m
 back and its pilot's eye under the canopy (`GCAM_SAIL`), its sound a hiss over the canopy (brighter, quieter, a third of the buffet), its
 dial face to 140 kn (260 km/h) with a plan-view mark. The airframe (`render/sailplaneMesh.js`: the double-tapered 15 m wing that bends up
-with the load, the fuselage and T-tail, the wheels, the cockpit with a minimal panel and the stick, the kayakers' figure semi-reclined in
-a cap) is white gelcoat; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
+with the load, the fuselage and T-tail, the wheels, the cockpit, the kayakers' figure semi-reclined in a cap) is white gelcoat. From the
+seat (the eye 0.28 m over the axis, pitched 6° down: the horizon 40 % down the frame, the lake ahead over the glare shield): the glare
+shield (`HOOD`, `hoodAt`: a black anti-glare visor from its worn lip 16 cm behind the panel forward to the canopy's front frame, so no
+inside of the nose shows), the panel in its shade with its instruments (the airspeed on the flight's airspeed, the vario on the climb,
+the altimeter on the height; the compass and the radio under them), the canopy's frame (its rim along the sills and its bow over the
+glare shield's front), the yaw string taped on the glass ahead, and the glass seen from inside (the cockpit faintly mirrored at a grazing
+angle, the sun's haze through the pane, a sheen along the bubble). The nose falls away under the canopy's front frame and the wing roots
+sit 0.6 m behind the pilot's eyes, so a forward look shows neither (as in the glider itself); a drag to the side shows the wing; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
 rest on a wingtip. Tests: `v2/tests/sailplane-flight.test.mjs`, `sailplane-mesh.test.mjs`, `glider-player.test.mjs`,
 `v2/tests/pages/gliderSail.page.mjs`.
 

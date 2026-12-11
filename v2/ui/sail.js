@@ -719,6 +719,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const SAIL_CAMS = VIEWS.map((id) => [id, CAM_ICONS[id], VIEW_WORDS[id]]);
   const markPaths = (id) => (ACT_MARKS[id] ?? '').replace(/^<svg[^>]*>|<\/svg>$/g, '');   // an activity's mark (ui/activityMarks.js) as the bar's icon paths
   const ownViews = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.views ? t : null; };
+  const ownCrafts = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.crafts ? t : null; };   // a played thing with crafts of its own (the glider)
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
   const viewSwitch = createViewSwitch({
     services, view: () => views.view, set: (v) => { const r = views.set(v); used(); return r; }, moveS: views.dur,
@@ -736,13 +737,15 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     sound: music?.core ? { toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the Music menu's mute: the sound itself (M moors the boat on v2)
   });
   services.provide('viewSwitch', viewSwitch);
-  // the top bar: Menu · Full │ the activity │ Cruise ⇄ │ the camera ▾ │ Conditions
+  // the top bar: Menu · Full │ the activity │ Cruise ⇄ (flying: the craft) │ the camera ▾ │ Conditions
   const shot = createPhotoShot({ afterFrame, canvas, name: () => photoName(null, clock.hour), share: () => isCoarse() });
   mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise; a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
+    // the craft button in the mode button's place while a played thing flies one of its crafts: its mark, its word, a press the next
+    craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id) },
     swap: feature('extraModes').on && { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
