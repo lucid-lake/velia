@@ -56,7 +56,7 @@ try {
     check(Math.abs(a.hour - 17.9) < 0.2 && b.hour > a.hour, `v1 Cruise's hour, running (${a.hour.toFixed(3)} → ${b.hour.toFixed(3)}, ${b.rate.toFixed(1)} game s per sim s)`);
     check(a.cruiseBar && !a.sailBar && a.theme, `one bar: Cruise's, Sail's away (${JSON.stringify({ cruise: a.cruiseBar, sail: a.sailBar })})`);
     check(a.words[0] === 'Menu' && a.words.includes('Sail') && a.slots.indexOf('mode') >= 0 && a.slots.indexOf('mode') < a.slots.indexOf('views') && a.slots.indexOf('views') < a.slots.indexOf('cond')
-      && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the mode button) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
+      && !a.words.includes('Take the helm') && !a.slots.includes('take') && !a.slots.includes('locker'), `the slots: Menu … Sail (the activity) · Cruise (the sub-mode) · the view · Conditions, no Take the helm or Locker (${a.slots.join(' · ')})`);
     check(!a.station, 'no cockpit station in Cruise (v1: Sail\'s station comes with the hand-over)');
     check(a.keys === 'steer view mark photo c-play c-next bino', `the keys panel shows Cruise's keys, TARGET too (${a.keys})`);
     check(a.music?.mode === 'cruise' && a.music.playlist && a.music.player, `music: Cruise's playlist from the start, the bar's Music drives it (${JSON.stringify(a.music)})`);
@@ -114,9 +114,9 @@ try {
     check(await page.evaluate(() => !!window.__velia.m4.ui.station?.cockpit), 'Sail\'s cockpit station is up');
     await page.keyboard.press('Backquote'); await page.waitForTimeout(800);
     check((await S(page)).mode === 'sail', ': the ` key does nothing now: still Sail');
-    await page.evaluate(() => document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click()); await page.waitForTimeout(1500);
+    await page.evaluate(() => { document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click(); document.querySelector('.lk-timepick[aria-label=Mode]:not([hidden]) button[data-id=cruise]').click(); }); await page.waitForTimeout(1500);
     const back = await S(page);
-    check(back.mode === 'cruise' && back.c.on && back.cruiseBar && !back.sailBar, `the top bar's Cruise button hands her back: she sails herself (${back.c.view}; "${back.line}")`);
+    check(back.mode === 'cruise' && back.c.on && back.cruiseBar && !back.sailBar, `the top bar's sub-mode menu, its Cruise row, hands her back: she sails herself (${back.c.view}; "${back.line}")`);
     check(back.music?.mode === 'cruise' && back.music.playlist && back.music.started, `music: the playlist again, the sound running since the first gesture (${JSON.stringify(back.music)})`);
     check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(' | ')})`);
     await page.close();

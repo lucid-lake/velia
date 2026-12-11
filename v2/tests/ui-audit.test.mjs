@@ -10,14 +10,16 @@ import { keyTable, KEY_TESSIE } from '../ui/keyMap.js';
 import { keysPageHtml } from '../ui/keysPage.js';
 import { ADVICE } from '../ui/loadWords.js';
 
-test('the top bar\'s activity button: the current activity\'s mark and name with the wheel glyph (it replaced Halcyon | Tessie)', async () => {
-  const { activityButtonHtml, MARKS } = await import('../ui/activityWheel.js');
+test('the top bar\'s activity control: the camera ▾\'s kind, the current activity\'s mark, its name on the pill, a ▾ that opens a menu (it replaced Halcyon | Tessie)', async () => {
+  const { activityPick, MARKS } = await import('../ui/activityWheel.js');
+  const { grpHtml } = await import('../ui/barPick.js');
   const { activityRow } = await import('../engine/activities.js');
-  for (const id of ['sail', 'tessie']) {
-    const r = activityRow(id), html = activityButtonHtml(r);
-    assert.ok(html.includes(MARKS[r.glyph]), `${id}: its mark`);
-    assert.match(html, new RegExp(`<span class="w">${r.label}</span>`), `${id}: its name`);
-    assert.match(html, /class="awg"/, 'the wheel glyph');
+  for (const id of ['sail', 'tessie', 'glider']) {
+    const r = activityRow(id), html = grpHtml({ x: 'act', ...activityPick(r) });
+    assert.ok(MARKS[r.glyph].includes(activityPick(r).icon) && activityPick(r).icon.length > 20, `${id}: its mark`);
+    assert.match(html, new RegExp(`<span class="w">${r.label}</span>`), `${id}: its name on the pill`);
+    assert.match(html, /class="xt grp" data-x="act" aria-haspopup="menu" aria-expanded="false" aria-label="Activity · /, `${id}: a grouped control that opens a menu`);
+    assert.match(html, /<span class="cv" aria-hidden="true">▾<\/span><\/button>$/, `${id}: the ▾ last`);
   }
 });
 

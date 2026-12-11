@@ -4,13 +4,14 @@
 // layer takes the pointer while it is up), by the arrows, or by a click on it; the switch picks the lit slot when T is let go, or by
 // 1–5 while T is held. Navy glass, cream ink, the lit slot amber and lifted, a thin cream bezel as the dials have.
 // Pure geometry for node (slotAt, wheelPath); the DOM only when opened.
-//   const W = createActivityWheel({ doc, win, onPick, onCancel })   W.open(rows, currentId, { click })   W.close()   W.lit → slot index | null
-//   click: opened by the top bar's activity button, it stays up until a slot is clicked or tapped (onPick), a click outside one or Esc
-//   (onCancel); held T picks on T's release instead. A click or tap picks the slot under it, lit or not (a finger has no hover)
-//   mountActivityButton({ doc, current, listed, onOpen }) → { update(), el }: the top bar's one activity button (every bar .lk-view.nb),
-//   the current activity's mark and name and the wheel glyph; hidden where one activity is listed (a phone)
+//   const W = createActivityWheel({ doc, win, onPick, onCancel })   W.open(rows, currentId)   W.close()   W.lit → slot index | null
+//   held T picks on T's release; a click or tap picks the slot under it, lit or not (onPick), a click off every slot cancels (onCancel)
+//   mountActivityButton({ doc, current, listed, onPick, can }) → { update(), el }: the top bar's activity control (every bar
+//   .lk-view.nb), the camera ▾'s kind (ui/barPick.js): the current activity's mark and name, ▾; its menu lists the activities this device
+//   offers (listed()), a pick is onPick(id); hidden where one activity is listed (a phone)
 //   W.move(d)   (the arrows: d = ±1 through the filled slots)   W.light(i)   W.isOpen   W.el
 import { MARKS } from './activityMarks.js';
+import { grpHtml, paintGrp, pickMenu } from './barPick.js';
 export { MARKS };   // the activities' marks (activityMarks.js), the top bar's too
 
 export const WHEEL = Object.freeze({ slots: 5, outer: 96, inner: 36, gapDeg: 2.4, labelR: 66, lift: 5, hubDead: 0.36, sizeVmin: 44, minPx: 280, maxPx: 440, inS: 0.14 });
@@ -58,7 +59,7 @@ const CSS = `
 `;
 
 export function createActivityWheel({ doc = globalThis.document ?? null, win = globalThis.window ?? null, onPick = () => {}, onCancel = () => {} } = {}) {
-  let el = null, rows = [], lit = null, open = false, hideT = null, click = false;
+  let el = null, rows = [], lit = null, open = false, hideT = null;
   const filled = () => rows.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
   function build() {
     if (el || !doc?.body) return el;
@@ -88,12 +89,11 @@ export function createActivityWheel({ doc = globalThis.document ?? null, win = g
     el.innerHTML = `<div class="aw"><div class="blur"></div>${svg}${labels}<div class="hb"><span class="kc">T</span><small>let go to pick</small></div></div>`;
   }
   const self = {
-    get el() { return el; }, get isOpen() { return open; }, get lit() { return lit; }, get click() { return click; },
-    open(list, currentId, { click: byClick = false } = {}) {
+    get el() { return el; }, get isOpen() { return open; }, get lit() { return lit; },
+    open(list, currentId) {
       if (!build()) return false;
       rows = Array.from({ length: WHEEL.slots }, (_, i) => list[i] ?? null);
-      lit = null; click = !!byClick; paint(currentId);
-      el.querySelector('.hb small').textContent = click ? 'pick one' : 'let go to pick';
+      lit = null; paint(currentId);
       clearTimeout(hideT); el.hidden = false; open = true;
       win?.requestAnimationFrame ? win.requestAnimationFrame(() => el?.classList.add('on')) : el.classList.add('on');
       return true;
@@ -115,16 +115,13 @@ export function createActivityWheel({ doc = globalThis.document ?? null, win = g
   return self;
 }
 
-// ---- the top bar's activity button ----
-const WHEEL_GLYPH = '<svg class="awg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5v5.5M20.1 9.4l-5.2 1.7M17 18.9l-3.2-4.4M7 18.9l3.2-4.4M3.9 9.4l5.2 1.7"/></svg>';
-export const activityButtonHtml = (row) => `<button type="button" class="xt" data-x="act" aria-haspopup="listbox" aria-label="Activity: ${row.label}. Switch activity (hold T)" data-tip="Switch activity (hold T)">${MARKS[row.glyph] ?? ''}<span class="w">${row.label}</span>${WHEEL_GLYPH}</button>`;
-const BTN_CSS = `.lk-view.nb .xt[data-x=act]{gap:.4em}
-.lk-view.nb .xt[data-x=act] svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.lk-view.nb .xt[data-x=act] .awg{width:.95em;height:.95em;opacity:.75;stroke-width:1.6}
-.lk-view.nb .xt[data-x=act][hidden],.lk-view.nb .dv.act[hidden]{display:none!important}
+// ---- the top bar's activity control ----
+const markPaths = (row) => (MARKS[row.glyph] ?? '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
+export const activityPick = (row) => ({ icon: markPaths(row), word: row.label, label: `Activity · ${row.label}` });
+const BTN_CSS = `.lk-view.nb .xt[data-x=act][hidden],.lk-view.nb .dv.act[hidden]{display:none!important}
 html[data-tessie-play] .lk-view.nb .lay.full > .dv:not(.act):not(:has(+ .xt[data-x=cond])){display:none!important}   /* as her the mode and view buttons go: one rule between the activity and the conditions */`;
-export function mountActivityButton({ doc = globalThis.document ?? null, current = () => null, listed = () => [], onOpen = () => {} } = {}) {
-  const made = new WeakSet();
+export function mountActivityButton({ doc = globalThis.document ?? null, current = () => null, listed = () => [], onPick = () => {}, can = () => true } = {}) {
+  const made = new WeakSet(), menus = [];
   let key = '';
   const self = {
     get el() { return doc?.querySelector?.('.lk-view.nb .xt[data-x=act]') ?? null; },
@@ -136,19 +133,20 @@ export function mountActivityButton({ doc = globalThis.document ?? null, current
         if (made.has(bar)) continue;
         const fs = bar.querySelector('.xt[data-x=photo]') ?? bar.querySelector('.xt[data-x=fullscreen]') ?? bar.querySelector('.mn'); if (!fs || !row) continue;   // after Full (Cruise: after Photo)
         made.add(bar);
-        const t = doc.createElement('span'); t.innerHTML = `<span class="dv act"></span>${activityButtonHtml(row)}`;
+        const t = doc.createElement('span'); t.innerHTML = `<span class="dv act"></span>${grpHtml({ x: 'act', ...activityPick(row) })}`;
         const [dvEl, btn] = [...t.children];
         fs.after(dvEl, btn);
-        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-        btn.addEventListener('click', (e) => { e.stopPropagation(); btn.blur(); onOpen(); });
+        menus.push(pickMenu({ button: btn, host: bar.closest('.lk-view') ?? bar, name: 'Activity', doc, can,
+          rows: () => listed().map((r) => [r.id, r.label, markPaths(r)]), current: () => current()?.id ?? null, pick: (id) => onPick(id) }));
         key = '';
       }
+      for (const m of menus) if (m.isOpen && m.el.parentElement?.classList.contains('off')) m.close();   // the bar hidden (a page, the card): its menu goes
       const k = `${row?.id}|${many}`;
       if (k === key) return;
       key = k;
       for (const btn of doc.querySelectorAll('.lk-view.nb .xt[data-x=act]')) {
         btn.hidden = !many; btn.previousElementSibling?.classList.contains('act') && (btn.previousElementSibling.hidden = !many);
-        if (row) { const t = doc.createElement('span'); t.innerHTML = activityButtonHtml(row); const n = t.firstElementChild; btn.innerHTML = n.innerHTML; btn.setAttribute('aria-label', n.getAttribute('aria-label')); btn.dataset.act = row.id; }
+        if (row) { paintGrp(btn, activityPick(row)); btn.dataset.act = row.id; }
       }
     },
   };

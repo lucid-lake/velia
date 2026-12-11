@@ -11,8 +11,8 @@
 //   S.maker(id, (mod) => thing)   how a row's played thing is made from its chunk (its plug-in registers it once it can)
 //   await S.load(id) → the thing (fetched and made once; null where it cannot be)
 //   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.pickSlot(i) (a click on the wheel)   S.current   S.loaded(id)   S.stats()
-//   S.openWheel()  the top bar's activity button: the wheel in click mode (up until a slot is picked, a click outside it or Esc; the
-//                  arrows light a slot, Enter picks it)   S.cancelWheel()
+//   S.pick(id)     the top bar's activity menu (ui/activityWheel.js mountActivityButton): that activity, as a slot of the wheel; false when
+//                  it is not listed, in a race or under the card   S.canPick()   S.cancelWheel() (a click off the held wheel)
 //   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
 // One generation counts the picks: every enter and leave takes the next number, and an enter still waiting on its chunk when a later
 // pick came returns { ok: false, why: 'superseded' } (the later pick wins). A leave, or an enter of another activity, calls back() on
@@ -27,7 +27,7 @@ const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, errors = null,
   win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
-  let last = null, held = null, cardWasUp = false, clickOpen = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
+  let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
   const log = { loads: [], enters: [], refused: [], errors: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
@@ -39,8 +39,8 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
   const drop = (keep = null) => { for (const [id, t] of made) if (id !== keep && !t.active) t.back?.({ cut: true }); };
   const self = {
     get current() { return current(); },
-    get open() { return !!held?.open || clickOpen; },
-    get held() { return !!held || clickOpen; },   // T is down: the page's Esc is the switch's (it cancels the wheel)
+    get open() { return !!held?.open; },
+    get held() { return !!held; },   // T is down: the page's Esc is the switch's (it cancels the wheel)
     list,
     maker(id, fn) { makers.set(id, fn); },
     loaded: (id) => made.get(id) ?? null,
@@ -97,16 +97,11 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     },
     // a click on a lit slot: picked at once, the wheel closed (T's release then does nothing)
     pickSlot(i) {
-      if (clickOpen) { self.cancelWheel(); return pickAt(i); }
       if (!held) return false; closeWheel(); held.picked = true; return pickAt(i);
     },
-    openWheel() {
-      if (list().length < 2 || race() || card() || held) return false;
-      if (clickOpen) { self.cancelWheel(); return false; }   // the button again: closed
-      clickOpen = true; wheel?.open?.(list(), current(), { click: true });
-      return true;
-    },
-    cancelWheel() { if (clickOpen) { clickOpen = false; wheel?.close?.(); } if (held) { closeWheel(); held.picked = true; } },
+    canPick: () => list().length > 1 && !race() && !card() && !held,
+    pick(id) { const i = list().findIndex((r) => r.id === id); return i >= 0 && self.canPick() && pickAt(i); },
+    cancelWheel() { if (held) { closeWheel(); held.picked = true; } },
     stats() { return { current: current(), last, listed: list().map((r) => r.id), loaded: [...made.keys()], open: !!held?.open, log }; },
     dispose() { for (const l of layers) l.remove(); win?.removeEventListener?.('keydown', onKey, true); win?.removeEventListener?.('keyup', onUp, true); win?.removeEventListener?.('blur', onBlur); },
   };
@@ -115,14 +110,6 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
   const blocked = (e) => e.ctrlKey || e.metaKey || e.altKey || typing() || !!card();
   // a keydown; true: the switch took it (quiet(e) stopped it). With the page's focus stack the dispatcher stops a taken key itself
   function onKey(e) {
-    if (clickOpen) {   // the wheel opened by the button: its keys
-      if (e.code === 'Escape') { quiet(e); self.cancelWheel(); return true; }
-      if (ARROWS[e.code]) { quiet(e); wheel?.move?.(ARROWS[e.code]); return true; }
-      if (e.code === 'Enter' || e.code === 'Space') { quiet(e); const i = wheel?.lit ?? null; if (i != null) self.pickSlot(i); return true; }
-      if (NUMBER_KEYS.includes(e.code)) { quiet(e); if (!e.repeat) self.pickSlot(NUMBER_KEYS.indexOf(e.code)); return true; }
-      if (e.code === SWITCH_KEY) self.cancelWheel();   // T: as ever (the click wheel goes first)
-      else return false;
-    }
     if (e.code === SWITCH_KEY) {
       if (blocked(e) || list().length < 2) return false;
       quiet(e);
@@ -151,14 +138,14 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     held = null;
     if (!h.picked && !blocked(e)) self.quick().catch(() => {});
   }
-  function onBlur() { closeWheel(); held = null; }   // (a click-opened wheel stays: a click outside or Esc closes it)
+  function onBlur() { closeWheel(); held = null; }
   // the page's focus stack: T is a base key (the boat's or Tessie's, under every card); while T is held or the wheel is open the 'switch'
   // layer has the numbers, Esc and (the wheel up) the arrows, Enter and Space; open, it is modal: nothing under the wheel hears a key
   let layers = [];
   if (focus) {
     layers = [
       focus.add({ id: 'switchKey', at: 'base', keys: [SWITCH_KEY], onKey, onKeyUp: onUp }),
-      focus.add({ id: 'switch', keys: '*', active: () => clickOpen || !!held, modal: () => clickOpen || !!held?.open, onKey, onKeyUp: onUp,
+      focus.add({ id: 'switch', keys: '*', active: () => !!held, modal: () => !!held?.open, onKey, onKeyUp: onUp,
         onEsc: (e) => onKey(e), release: () => {} }),
     ];
     win?.addEventListener?.('blur', onBlur);

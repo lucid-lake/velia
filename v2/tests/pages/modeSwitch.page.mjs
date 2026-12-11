@@ -1,7 +1,7 @@
-// The mode switch on a live v2 page: Sail → Cruise (by the button) → Regatta →
+// The mode switch on a live v2 page: Sail → Cruise (by the bar's menu) → Regatta →
 // Sail, and after each switch the engine (the same object everywhere), the clock's rate, the game speed, Pro, the keys and the
-// pilot. The top bar's Cruise ⇄ Sail button (owner, 2026-11-18; the ` key went 2026-11-20): in place, the same boat (position, heading, speed, clock, no
-// veil), the button reads where it goes and is not shown in a race. In Sail the keys reach the boat (R the jib sheet and the trim keys, Pro on or off; G and H + 6 do nothing) and the lessons (key steering,
+// pilot. The top bar's sub-mode menu (Just sail · Cruise; the ` key went 2026-11-20): in place, the same boat (position, heading, speed, clock, no
+// veil), the control reads the sub-mode on screen and is not shown in a race. In Sail the keys reach the boat (R the jib sheet and the trim keys, Pro on or off; G and H + 6 do nothing) and the lessons (key steering,
 // the sheet); Pro saved and a settings write turning it on and off live.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/modeSwitch.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -33,7 +33,8 @@ const SWITCH = async (page, how) => {
   const r = await page.evaluate(async (how) => {
     const V = window.__velia, B = V.boat.sim, snap = () => { const s = B.state; return { x: s.x, z: s.z, h: s.heading, sog: s.sog, t: B.t, hour: V.clock.hour, sheet: s.mainSheet ?? B.ctl.sheet ?? null, mode: V.mode.now() }; };
     const a = snap();
-    document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click();
+    document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click();   // the sub-mode's menu; its other row switches
+    document.querySelector('.lk-timepick[aria-label=Mode]:not([hidden]) button:not(.on)').click();
     const want = a.mode === 'sail' ? 'cruise' : 'sail', t0 = performance.now();
     while (V.mode.now() !== want && performance.now() - t0 < 20000) await new Promise((ok) => requestAnimationFrame(ok));
     const b = snap(), hs = [b.h];
@@ -106,15 +107,15 @@ try {
   check(h1.pilot === h0.pilot, `: H + 6 does nothing (steady hands is the code\'s rule: ${h0.pilot} → ${h1.pilot})`);
   if (h1.pilot !== h0.pilot) { await page.keyboard.down('h'); await page.waitForTimeout(300); await page.keyboard.press('6'); await page.waitForTimeout(100); await page.keyboard.up('h'); }
 
-  // ---------------- Cruise, where she is (the button; the ` key went) ----------------
+  // ---------------- Cruise, where she is (the bar's menu; the ` key went) ----------------
   const before = await S(page);
   await page.keyboard.press('Backquote'); await page.waitForTimeout(800);
   check((await S(page)).mode === 'sail', ': the ` key does nothing: still Sail');
-  await page.evaluate(() => document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click());
+  await page.evaluate(() => { document.querySelector('.lk-view:not(.off) .xt[data-x=mode]').click(); document.querySelector('.lk-timepick[aria-label=Mode]:not([hidden]) button[data-id=cruise]').click(); });
   await page.waitForFunction(() => window.__velia.cruise.c?.on, null, { timeout: 120000 }).catch(() => {});
   await page.waitForTimeout(500);
   const b = await S(page);
-  check(b.mode === 'cruise' && b.cruiseOn && b.driven, `DRV-10, U4: the button in a fresh Sail lets her sail herself (${JSON.stringify({ mode: b.mode, on: b.cruiseOn })})`);
+  check(b.mode === 'cruise' && b.cruiseOn && b.driven, `DRV-10, U4: the bar's Cruise row in a fresh Sail lets her sail herself (${JSON.stringify({ mode: b.mode, on: b.cruiseOn })})`);
   check(Math.hypot(b.x - before.x, b.z - before.z) < 30, `MODE-6: Cruise starts where she was (moved ${Math.hypot(b.x - before.x, b.z - before.z).toFixed(1)} m)`);
   check(b.speed === 1, `Cruise: 1 × (${b.speed})`);
   check(b.engineSame, `the one engine after the switch (the seamanship's is the boat's: ${b.engineSame})`);
@@ -147,33 +148,32 @@ try {
   check(rud > 0.05, `the keys still reach the boat after the switches (D: rudder ${rud.toFixed(2)})`);
   const d1 = await S(page);
   check(d1.pilot === a.pilot, `steady hands as set (${d1.pilot})`);
-  // ---------------- the top bar's Cruise ⇄ Sail button, and the ` key (owner, 2026-11-18) ----------------
+  // ---------------- the top bar's sub-mode menu (Just sail · Cruise), and the ` key ----------------
   await page.evaluate(() => window.__velia.cruise.load()); await page.evaluate(() => window.__velia.cruise.c.ready);
   await page.evaluate(() => { const t = window.__velia.m4.ui.chart?.chart?.toggle; if (t?.pinned) t.unpin(); });
   await page.mouse.move(600, 400); await page.mouse.move(620, 410); await page.waitForTimeout(500);
   await hold(page, 'd', 500); await page.waitForTimeout(1500);
   const wake = async (p) => { await p.mouse.move(600, 400); await p.mouse.move(620, 410); await p.waitForTimeout(400); };   // the bar rests while the player is quiet
-  const txt = async (p) => { await wake(p); return (await barBtn(p).first().innerText()).trim(); };
-  const lit = (p) => barBtn(p).first().evaluate((b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true');
-  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1 && !(await lit(page)), `Sail: the button reads Cruise, not lit (${await barBtn(page).count()} visible)`);
+  const txt = async (p) => { await wake(p); return (await barBtn(p).first().locator('.w').innerText()).trim(); };   // the sub-mode on screen, on its pill
+  check((await txt(page)) === 'Just sail' && await barBtn(page).count() === 1, `Sail: the sub-mode reads Just sail (${await barBtn(page).count()} visible)`);
   check(await page.locator('.lk-view:not(.off) .xt[data-x=chart]').filter({ visible: true }).count() === 0, 'Sail: no Chart button on the bar');
-  const sw1 = await SWITCH(page, 'click'); same(sw1, 'Sail → Cruise by the button');
+  const sw1 = await SWITCH(page, 'click'); same(sw1, 'Sail → Cruise by the bar\'s menu');
   await page.waitForTimeout(600);
   check(sw1.b.mode === 'cruise' && (await S(page)).cruiseOn && (await S(page)).driven, 'Cruise: the autopilot has the boat');
-  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1 && await lit(page), `Cruise: the button keeps its name and is lit (a toggle) (${await txt(page)})`);
+  check((await txt(page)) === 'Cruise' && await barBtn(page).count() === 1, `Cruise: the sub-mode reads Cruise (${await txt(page)})`);
   await page.waitForTimeout(1500);
-  const sw2 = await SWITCH(page, 'click'); same(sw2, 'Cruise → Sail by the button');
+  const sw2 = await SWITCH(page, 'click'); same(sw2, 'Cruise → Sail by the bar\'s menu');
   await page.waitForTimeout(600);
   const e1 = await S(page);
   check(e1.mode === 'sail' && !e1.cruiseOn && !e1.driven && e1.handed, `Sail again: the player has the helm (${JSON.stringify({ mode: e1.mode, cruise: e1.cruiseOn, driven: e1.driven })})`);
-  check((await txt(page)) === 'Cruise' && !(await lit(page)), `Sail again: the button reads Cruise, not lit (${await txt(page)})`);
+  check((await txt(page)) === 'Just sail', `Sail again: the sub-mode reads Just sail (${await txt(page)})`);
   await page.keyboard.press('Backquote'); await page.waitForTimeout(800);
   check((await S(page)).mode === 'sail', 'the ` key does nothing in Sail');
   await page.evaluate(() => window.__velia.mode.go('regatta'));
   await page.waitForFunction(() => window.__velia.regatta.r?.on, null, { timeout: 120000 }).catch(() => {});
   await page.waitForTimeout(1200);
   await wake(page);
-  check(await barBtn(page).count() === 0, 'Regatta: the mode button is not on the bar');
+  check(await barBtn(page).count() === 0, 'Regatta: the sub-mode is not on the bar');
   check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
   await page.close();
 } finally {

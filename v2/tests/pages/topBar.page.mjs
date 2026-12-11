@@ -1,16 +1,16 @@
 // The top bar on a live v2 page (v2/ui/topBar.js): the new bar by default (owner, 2026-11-15):
-//   Sail     Menu · Full · Photo │ Cruise ⇄ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it), no Setup, no Music, no
-//            Wind / Weather / clock buttons; Full right after Menu; the mode button reads where it goes (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
+//   Sail     Menu · Full · Photo │ Sail ▾ │ Just sail ▾ │ Chase ▾ (Chase · Helm · Action, Cruise's drop-down) │ Conditions: no Chart (Menu and Esc open it), no Setup, no Music, no
+//            Wind / Weather / clock buttons; Full right after Menu; the sub-mode reads Just sail, its menu Just sail · Cruise (modeSwitch.page.mjs switches); the pill shows the time, the wind and the weather now; each control in the sheet
 //            changes the world as the old buttons did (a time cut, the wind's level, the weather, the music's pause and next);
 //            Escape closes the sheet; the music's ] key still skips
-//   Cruise   Menu · Full · Photo │ Sail ⇄ │ Auto ▾ │ Conditions: no Take the helm, no Locker; the camera menu lists Auto · Cinematic ·
+//   Cruise   Menu · Full · Photo │ Sail ▾ │ Cruise ▾ (its menu, Cruise lit) │ Auto ▾ │ Conditions: no Take the helm, no Locker; the camera menu lists Auto · Cinematic ·
 //            Chase · Helm · Action only (no Glasses, no Photo) and picks; C loops the five; Photo (Full's style) takes a clean frame;
 //            no VHF switch in the sheet (the radio speaks by itself)
 //   phones   upright (390 × 844) and sideways (844 × 390): a phone plays Sail alone, so only Menu, the view and Conditions (no mode
 //            button: src/core/features.js 'extraModes'; no Photo: neither the button nor the function, 'photo'); no dev label and no
 //            key hints; nothing with words or an icon drawn over or under the bar's box, with a 47 px notch too
 //   a tablet's phone-sized frame (?profile=form:tablet at the same sizes) plays every mode: Cruise's bar there is Menu · Photo · the
-//            activity · Cruise (lit) · the view · Conditions, its camera menu the five cameras, nothing over or under the bar
+//            activity · Cruise ▾ · the view · Conditions, its camera menu the five cameras, nothing over or under the bar
 //   the sheet (owner 2026-11-15): sky → water → ear in the pill (the time, the weather icon, the wind, the note only
 //            while music plays; no caret, aria-expanded kept) and in the sheet (Time · Weather · Wind · Sound); one segmented bar for
 //            the hours (Dawn · Midday · Golden · Night) and for the weather; every header shows its value; no mute button; no scroll at
@@ -157,9 +157,14 @@ try {
     for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(500); const c = await camBtn(); loop.push(`${c?.word}/${c?.view}`); }
     check(loop.join(' ') === 'Chase/follow Helm/helm Action/action', `C loops the three: ${loop.join(' → ')}`);
     await page.keyboard.press('KeyC'); await page.waitForTimeout(700);
-    check(await page.evaluate(() => { const m = [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].find((x) => x.checkVisibility()); const a = [...document.querySelectorAll('.lk-view .xt[data-x=act]')].find((x) => x.checkVisibility()); return !!m && !!a && !m.closest('.cam') && !a.closest('.cam') && m.getAttribute('role') !== 'radio'; }), 'the Cruise toggle and the activity button are buttons outside the camera switch');
-    // the mode button reads where it goes (owner, 2026-11-18); no Chart button (Menu and Esc open the chart)
-    check(b.words.includes('Cruise') && !b.words.includes('Chart') && !b.items.includes('chart'), `Sail: the button reads Cruise, no Chart button (${b.words.join(' · ')})`);
+    check(await page.evaluate(() => { const m = [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].find((x) => x.checkVisibility()); const a = [...document.querySelectorAll('.lk-view .xt[data-x=act]')].find((x) => x.checkVisibility()); return !!m && !!a && !m.closest('.cam') && !a.closest('.cam') && m.getAttribute('role') !== 'radio'; }), 'the sub-mode and the activity are buttons outside the camera switch');
+    // the sub-mode reads the one on screen, Just sail, as the camera ▾ reads its view; no Chart button (Menu and Esc open the chart)
+    check(b.words.includes('Just sail') && !b.words.includes('Chart') && !b.items.includes('chart'), `Sail: the sub-mode reads Just sail, no Chart button (${b.words.join(' · ')})`);
+    await click(page, '.xt[data-x=mode]');
+    const subRowsS = await menuRows();
+    check(subRowsS.map((r) => r.w).join('|') === 'Just sail|Cruise' && subRowsS.filter((r) => r.on).map((r) => r.w).join() === 'Just sail', `Sail: its menu, Just sail · Cruise (no Regatta: it starts from the card), Just sail lit (${JSON.stringify(subRowsS)})`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    check((await menuRows()).length === 0, 'Esc closes it');
     // the sheet: open, each control, close
     await click(page, '.xt[data-x=cond]');
     check(await page.evaluate(() => !!document.querySelector('.lk-cond:not([hidden])') && document.querySelector('.lk-view:not(.off) .xt[data-x=cond]').getAttribute('aria-expanded') === 'true'), 'the pill opens the Conditions sheet');
@@ -254,8 +259,11 @@ try {
     const b = await bar(page);
     check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond']), `Cruise: Menu · Full · Photo · the activity (Sail) · Cruise (lit) · the view · Conditions (${b?.items.join(' · ')})`);
     await photoChecks(page, 'Cruise');
-    check(b.words.filter((w) => w === 'Sail').length === 1 && b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: one Sail (the activity), Cruise lit as a toggle (${b.words.join(' · ')})`);
-    check(await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).some((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true')), 'Cruise: the Cruise button lit (pressed)');
+    check(b.words.filter((w) => w === 'Sail').length === 1 && b.words.includes('Cruise') && !b.words.includes('Chart'), `Cruise: one Sail (the activity), the sub-mode reads Cruise (${b.words.join(' · ')})`);
+    await click(page, '.xt[data-x=mode]');
+    const subRowsC = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick')].filter((m) => !m.hidden).flatMap((m) => [...m.querySelectorAll('button')].map((x) => ({ w: x.textContent.trim(), on: x.getAttribute('aria-checked') === 'true' }))));
+    check(subRowsC.map((r) => r.w).join('|') === 'Just sail|Cruise' && subRowsC.filter((r) => r.on).map((r) => r.w).join() === 'Cruise', `Cruise: its menu, Just sail · Cruise, Cruise lit (${JSON.stringify(subRowsC)})`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     check(b.words.includes('Auto') && !b.words.includes('Boat'), `Cruise: the camera button reads Auto at the start (${b.words.join(' · ')})`);
     check(!b.words.includes('Take the helm') && !b.items.includes('take') && !b.items.includes('locker'), `Cruise: no Take the helm, no Locker (${b.words.join(' · ')})`);
     await click(page, '.xt[data-x=views]');
@@ -295,10 +303,10 @@ try {
     await page.evaluate(() => dispatchEvent(new Event('resize'))); await page.waitForTimeout(600);
     const b = await bar(page);
     const at = `${tablet ? 'a tablet\'s frame, ' : ''}${mode} ${w}×${h}${sat ? `, a ${sat} px notch` : ''}`;
-    const modeBtns = await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).map((m) => m.classList.contains('on') && m.getAttribute('aria-pressed') === 'true'));
+    const modeBtns = await page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=mode]')].filter((m) => m.getClientRects().length && m.checkVisibility()).map((m) => m.dataset.mode));
     if (tablet) {
       check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'photo', 'act', 'mode', 'views', 'cond']), `${at}: Menu · Photo · the activity · Cruise · the view · Conditions (${b?.items.join(' · ')})`);
-      check(modeBtns.length === 1 && modeBtns[0], `${at}: the Cruise button is on the bar, lit (${JSON.stringify(modeBtns)})`);
+      check(modeBtns.length === 1 && modeBtns[0] === 'cruise', `${at}: the sub-mode is on the bar, Cruise on screen (${JSON.stringify(modeBtns)})`);
     } else {
       check(b?.nb && JSON.stringify(b.items) === JSON.stringify(['menu', 'views', 'cond']), `${at}: Menu · the view · Conditions only, no mode button, no Photo (${b?.items.join(' · ')})`);
       check(await page.evaluate(() => !document.querySelector('.xt[data-x=photo]') && !document.getElementById('lk-photo-css')), `${at}: no Photo button in the page at all`);

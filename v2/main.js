@@ -1983,8 +1983,8 @@ async function boot() {
   // her player once made: read live (it is made on her first pick); reading it starts the fetch, so a page test's wait loads her
   Object.defineProperty(hook, 'tessiePlay', { configurable: true, enumerable: true, get: () => { const t = activities.loaded('tessie'); if (!t && plug('tessie')) activities.load('tessie'); return t?.raw ?? null; } });
   hook.activities = activities;
-  // the top bar's one activity button (every activity's bar): the wheel in click mode; hidden where one activity is listed (a phone)
-  actButton = P.headless ? null : mountActivityButton({ current: () => activityRow(activities.current), listed: () => activities.list(), onOpen: () => activities.openWheel() });
+  // the top bar's activity control (every bar): its menu, the activities offered; hidden where one is listed (a phone)
+  actButton = P.headless ? null : mountActivityButton({ current: () => activityRow(activities.current), listed: () => activities.list(), onPick: (id) => activities.pick(id), can: () => activities.canPick() });
   hook.actButton = actButton;
   m4.uiReady.then((u) => u?.services?.provide?.('activities', activities)).catch(() => {});
   // the chart's Be Tessie reads the service 'tessiePlay' (ui/chart/liveChart.js); until her player is made, this stands in: it fetches her and hands over

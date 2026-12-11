@@ -2,7 +2,7 @@
 // (mast, mainsail and jib over the hull line: chart/sailGlyph.js) and Tessie (her neck and head over two humps on a wave line:
 // chart/tessieGlyph.js), both open line drawings in one hand, so neither reads heavier than the other. Here on the 24 px grid (the
 // stroke from the button's own rules: 1.7, round caps and joins, currentColor): Tessie at her own units, the sloop at 1.5 of its own,
-// so its sails stay open under that stroke (at 1.2 they closed into a solid shape). One source for the top bar's activity button, the
+// so its sails stay open under that stroke (at 1.2 they closed into a solid shape). One source for the top bar's activity control, the
 // wheel (activityWheel.js), the menu card's boat label and its legend's fallback cartouche (activityArt.js); small, so the resident
 // wheel does not pull the panel into the boot bundle.
 import { SAIL_GLYPH } from './chart/sailGlyph.js';
@@ -18,7 +18,7 @@ export const MARKS = Object.freeze({
   // the hang glider seen from below and ahead: the delta wing (its nose, the swept leading edges, the scalloped trailing edge), the
   // keel, and the control frame's triangle hanging under it, in the same open line
   glider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 2 11.5c3.2-.6 6.5-.7 10-.2 3.5-.5 6.8-.4 10 .2Z"/><path d="M12 6v5.3M12 11.3 9.4 18h5.2Z"/></svg>',
-  // the hang glider seen from above, as the other crafts' marks (the top bar's craft button and its chase view; the activity's own mark
+  // the hang glider seen from above, as the other crafts' marks (the top bar's craft control and its chase view; the activity's own mark
   // above is the glider seen from ahead): the wide delta's leading edges from the nose to the tips, its trailing edge's shallow V, the keel
   hangglider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7 1.5 15.4c3.8-.4 7.2.1 10.5 1.5 3.3-1.4 6.7-1.9 10.5-1.5Z"/><path d="M12 7v11"/></svg>',
   // the paraglider seen from behind: the canopy's arc (its tips turned down), the lines gathering to the pilot under it; the flight

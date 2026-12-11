@@ -737,16 +737,16 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     sound: music?.core ? { toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the Music menu's mute: the sound itself (M moors the boat on v2)
   });
   services.provide('viewSwitch', viewSwitch);
-  // the top bar: Menu · Full │ the activity │ Cruise ⇄ (flying: the craft) │ the camera ▾ │ Conditions
+  // the top bar: Menu · Full │ the activity ▾ │ the sub-mode ▾ (Just sail · Cruise; flying: the craft ▾) │ the camera ▾ │ Conditions
   const shot = createPhotoShot({ afterFrame, canvas, name: () => photoName(null, clock.hour), share: () => isCoarse() });
   mountTopBar(viewSwitch, { mode: 'sail', hour: () => clock.hour, date: () => PLACE.date, windPick, weather, clockMenu: dayClock.menu,
     photo: shot.on ? { go: () => shot.go() } : null,   // Photo after Full, as in Cruise; a phone has none
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
-    // the craft button in the mode button's place while a played thing flies one of its crafts: its mark, its word, a press the next
+    // the craft in the sub-mode's place while a played thing flies one of its crafts: its mark and word, its menu the crafts
     craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id) },
-    swap: feature('extraModes').on && { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
+    swap: feature('extraModes').on && { home: true, to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
   // top bar's own quick picks (the time menu's cut under its fade, the Weather menu, the wind's level)

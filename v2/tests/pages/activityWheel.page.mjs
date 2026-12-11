@@ -2,6 +2,8 @@
 //   held T opens it centred on the screen, 280–440 px across at 1280 × 720, Sail, Tessie and the glider with their numbers, Sail marked
 //   now, two quiet free slots; the mouse's direction lights a slot (amber) without moving the view; letting T go picks it; let go with nothing
 //   lit, or Esc, cancels (Esc opens no menu); a tap on T stays the quick switch; a phone has no wheel
+//   the top bar's activity control (the camera ▾'s kind): its menu lists every activity, a row picks; the keyboard opens, moves and picks;
+//   a phone has no control (Sail alone)
 // Run by `npm run test:pages:v2 -- activityWheel`, or node v2/tests/pages/activityWheel.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -73,37 +75,42 @@ try {
   await page.keyboard.down('KeyT'); await page.waitForTimeout(40); const tapW = await wheel(page); await page.keyboard.up('KeyT');
   const back = await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 8000 }).then(() => true, () => false);
   check(back && !tapW?.on, 'a tap on T: back to the boat, no wheel');
-  // the top bar's activity button (every activity): Sail's mark and name; a click opens the wheel (click mode), a click on a slot picks,
-  // a click outside cancels; as her it reads Tessie; Enter on it opens it too
-  const btn = () => page.evaluate(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  // the top bar's activity control (every activity), the camera ▾'s kind: Sail's mark, its name on the pill, a ▾; a click opens its menu under
+  // it (the camera menu's rows: every activity this desktop offers, the current lit), a row picks, a click outside closes it; as her it reads
+  // Tessie; Enter on it opens the menu with the focus on the lit row, the arrows move, Enter picks, Esc closes it
+  const btn = () => page.evaluate(() => { const b = document.querySelector('.lk-view:not(.off) .xt[data-x=act]'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), x: r.left + r.width / 2, y: r.top + r.height / 2, open: b.getAttribute('aria-expanded') }; });
+  const menu = () => page.evaluate(() => { const m = [...document.querySelectorAll('.lk-timepick[aria-label=Activity]')].find((x) => !x.hidden && x.checkVisibility()); if (!m) return null;
+    return { rows: [...m.querySelectorAll('button')].map((b) => b.dataset.id), lit: [...m.querySelectorAll('button.on')].map((b) => b.dataset.id), focus: document.activeElement?.closest?.('.lk-timepick') === m ? document.activeElement.dataset.id : null }; });
   await page.waitForTimeout(800);   // the bar re-laid for Sail (its mode and view buttons back)
   const b0 = await btn();
-  check(b0?.t === 'Sail', `the bar's activity button reads Sail (${JSON.stringify(b0)})`);
+  check(b0?.t === 'Sail▾', `the bar's activity control reads Sail ▾ (${JSON.stringify(b0)})`);
   await page.mouse.click(b0.x, b0.y); await page.waitForTimeout(400);
-  const c0 = await wheel(page);
-  check(!!c0?.on && Math.abs(c0.cx - 640) <= 2 && Math.abs(c0.cy - 360) <= 2, 'a click on it opens the wheel, centred');
-  await page.waitForTimeout(900);
-  check(!!(await wheel(page))?.on, 'it stays up (click mode)');
+  const m0 = await menu();
+  check(m0?.rows.join() === 'sail,tessie,glider' && m0.lit.join() === 'sail' && (await btn()).open === 'true' && !(await wheel(page))?.on, `a click opens its menu: every activity, Sail lit, no wheel (${JSON.stringify(m0)})`);
   await page.mouse.click(40, 680); await page.waitForTimeout(400);
-  check(!(await wheel(page))?.on && (await as(page)) === 'boat', 'a click outside the wheel: cancelled');
+  check(!(await menu()) && (await as(page)) === 'boat', 'a click outside: closed, nothing picked');
   const b0b = await btn(); await page.mouse.click(b0b.x, b0b.y); await page.waitForTimeout(400);
-  await page.mouse.move(760, 330, { steps: 3 }); await page.mouse.click(760, 330);
+  await page.click('.lk-timepick[aria-label=Activity] button[data-id=tessie]');
   const byClick = await page.waitForFunction(() => window.__velia.played.as === 'tessie', null, { timeout: 15000 }).then(() => true, () => false);
-  await page.waitForFunction(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'); return b && b.getClientRects().length && b.textContent.trim() === 'Tessie'; }, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => { const b = document.querySelector('.lk-view:not(.off) .xt[data-x=act]'); return b && b.getClientRects().length && b.textContent.trim() === 'Tessie▾'; }, null, { timeout: 5000 }).catch(() => {});
   const b1 = await btn();
-  const dbg = await page.evaluate(() => { const b = document.querySelector('.lk-view .xt[data-x=act]'), v = document.querySelector('.lk-view'); return { as: window.__velia.played.as, t: b?.textContent.trim(), r: b?.getClientRects().length, vcls: v?.className, vop: v && getComputedStyle(v).opacity, card: document.getElementById('lk-load')?.dataset.state, off: document.getElementById('lk-load')?.hasAttribute('data-off'), html: document.documentElement.className }; });
-  check(byClick && b1?.t === 'Tessie' && !(await wheel(page))?.on, `a click on Tessie's slot: you are her; the button reads Tessie (${b1?.t}, ${byClick}, ${JSON.stringify(dbg)})`);
-  await page.focus('.lk-view .xt[data-x=act]'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
-  const kOpen = !!(await wheel(page))?.on;
+  check(byClick && b1?.t === 'Tessie▾' && !(await menu()), `the Tessie row: you are her; the control reads Tessie, the menu closed (${b1?.t}, ${byClick})`);
+  await page.focus('.lk-view:not(.off) .xt[data-x=act]'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  const k0 = await menu();
+  await page.keyboard.press('ArrowUp'); const k1 = await menu();
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  check(kOpen && !(await wheel(page))?.on && (await as(page)) === 'tessie', 'Enter on the focused button opens it; Esc closes it');
+  const kFocus = await page.evaluate(() => document.activeElement?.dataset?.x ?? null);
+  check(k0?.focus === 'tessie' && k1?.focus === 'sail' && !(await menu()) && kFocus === 'act' && (await as(page)) === 'tessie', `Enter opens it on the lit row, the arrows move, Esc closes it back to the control (${JSON.stringify({ k0, k1, kFocus })})`);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  const byKey = await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 15000 }).then(() => true, () => false);
+  check(byKey && !(await menu()), 'Enter on the Sail row: back to the boat');
   check(errors.length === 0, `no page errors (${errors.slice(0, 2).join(' | ')})`);
   await ctx.close();
   // a phone: no wheel (Sail alone)
   const ph = await open('seed=1&birth=fannette', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE });
   await ph.page.keyboard.down('KeyT'); await ph.page.waitForTimeout(500);
   check(!(await wheel(ph.page))?.on, 'a phone: no wheel');
-  check(!(await ph.page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=act]')].some((b) => b.getClientRects().length))), 'a phone: no activity button');
+  check(!(await ph.page.evaluate(() => [...document.querySelectorAll('.lk-view .xt[data-x=act]')].some((b) => b.getClientRects().length))), 'a phone: no activity control (Sail alone)');
   await ph.page.keyboard.up('KeyT');
   await ph.ctx.close();
 } finally { await browser.close(); }
