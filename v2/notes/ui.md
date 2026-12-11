@@ -298,11 +298,23 @@ window at the foot (height above the lake; height over the ground under it). Amb
 them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 
-**The gliders: the hang glider and the paraglider.** With Glider picked on the menu card the pill's row holds the crafts, HANG GLIDER ·
-PARAGLIDER, in the sub-modes' widget (small caps on the hairline, the chosen one's amber pip; `ui/chart/panelPlan.js` `CRAFTS`). A press
-saves the settings' `glider` (`hang` | `para`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last
-picked, the end card's Launch re-flies it, and a change made on the card in flight relaunches when the card closes
-(`living/gliderPlayer.js`). One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the
+**The gliders: the hang glider and the paraglider.** With Glider picked on the menu card the strip under its row holds the crafts, HANG
+GLIDER · PARAGLIDER, in the sub-modes' widget (small caps on the hairline spread across the term column, the chosen one's amber pip, one
+line while they fit and a second beside a third craft, the slot measured so nothing under it moves; `ui/crafts.js` `CRAFTS`,
+`ui/chart/panelPlan.js` `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js` `craftArt`: the paraglider's
+canopy, else the delta). A press saves the settings' `glider` (`hang` | `para`, the hang glider on a first visit); the next Launch flies
+it, T and the wheel fly the last picked, the end card's Launch re-flies it and its other buttons fly each other craft (saved: "Launch ·
+Paraglider · Menu"), and a change made on the card in flight relaunches when the card closes (`living/gliderPlayer.js`).
+Each craft has its own views, cycled by C (and the top bar's camera ▾ in the same order), each change under the dip, the view kept
+across a relaunch, T and the other craft (the same view, else the one in its place; `sim/gliderCam.js` `RIGS`, `living/gliderPlayer.js`
+`viewsOf`): the hang glider's Chase · Pilot · Wingtip · Side · Ground, the paraglider's Chase · Wingtip · Front · Side · Ground (each
+frames its canopy and its pilot together; from the seat the canopy is overhead, so it has no pilot's eye). Wingtip: a camera fixed out on
+the tip looking in at the pilot, riding the bank with the horizon near level (30 % of the bank, at most 10°). Front: ahead and to the
+side, looking back. Side: a slow three-quarter orbit (55° to 125° off the nose and back over 60 s, about 4°/s at most; held at 70° under
+Reduce Motion). Ground: a spectator on a beach, over the treetops elsewhere or on a boat, near the track and the craft's height, a long
+lens keeping the craft a steady size; a new spot under the dip when it is far off or hidden. Every view outside the pod keeps 3 m over
+land and 1.5 m over the lake and clear of the wing (`wingClear`); front, side and ground take no roll. Tests:
+`v2/tests/glider-views.test.mjs`, `v2/tests/pages/gliderViews.page.mjs`. One flight model, one row of `sim/glider/polars.js` each: the paraglider's EN-B polar (trim 40.6 km/h at the
 lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), a 200–300 m launch band (`sim/glider/launch.js`), its
 chase 24 m back (`sim/gliderCam.js` `GCAM_PARA`), a lower rush and the brakes' flutter (`audio/gliderMix.js` `VOICES`), its dial face to
 40 kn with a canopy mark and Vne at the bar's end. The canopy (`render/paraMesh.js`: 45 cells bulging between their ribs on an arc, 198

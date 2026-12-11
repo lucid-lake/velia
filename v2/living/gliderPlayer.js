@@ -1,22 +1,23 @@
 // The glider as the played thing (the seam: engine/player.js), in its own chunk (living/gliderPlay.js). Launch puts you aloft
 // beside a working thermal near your start; you fly the craft picked on the menu card (a hang glider or a paraglider: one flight model,
 // sim/glider/flight.js, a row of sim/glider/polars.js each; the paraglider's pilot swings under its canopy, sim/glider/swing.js) through the air
-// (sim/glider/lift.js, sim/thermals.js); the camera is the level-horizon chase or the pilot's eye (sim/gliderCam.js); a landing ends
+// (sim/glider/lift.js, sim/thermals.js); the camera is one of the craft's views, cycled by C (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft() }   touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
-//     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes
+//     pad(), craft(), setCraft(id) }   touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
+//     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes; setCraft
+//     saves a craft picked on the end card (the settings' glider) for the Launch it starts
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
-//   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (Chase, Pilot) and a pick, under the dip as C
+//   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again()   the end card's Launch: a fresh Launch under the veil
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures)
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
 // of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark. Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
-// and the turn holds), W/S or ↑/↓ faster and slower, C the other view; near the ground a held S flares. A gamepad: the left stick flies,
-// the right stick looks, Y the other view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
+// and the turn holds), W/S or ↑/↓ faster and slower, C the next view; near the ground a held S flares. A gamepad: the left stick flies,
+// the right stick looks, Y the next view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
 // right half flies the bar (sideways banks, up is faster, down near the ground flares), a ring under it while it is down; the left half
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
 // off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
@@ -30,12 +31,13 @@ import { findLaunch } from '../sim/glider/launch.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
 import { createCover, createKindAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
-import { createGliderCam, GCAM_PARA } from '../sim/gliderCam.js';
+import { createGliderCam, RIGS } from '../sim/gliderCam.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
 import { bayPlaces } from '../sim/birds.js';
 import { gliderWind } from '../audio/gliderMix.js';
 import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
+import { CRAFTS } from '../ui/crafts.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
@@ -56,9 +58,18 @@ export const TIPS = Object.freeze({
   bank: Object.freeze({ kind: 'tip.glider.bank', keys: 'A and D to bank. Circle where the eagle circles.', touch: 'Drag on the right to bank. Circle where the eagle circles.', afterS: 0.8 }),
   flare: Object.freeze({ kind: 'tip.glider.flare', keys: 'Near the ground, hold S to flare.', touch: 'Near the ground, drag down to flare.', belowM: 40 }),
 });
-// the views the top bar's camera ▾ lists while you fly: id (sim/gliderCam.js), its word, the bar's icon (ui/sail.js: a camera's, or an
-// activity's mark: the chase shows the wing, the pilot's eye the helm's eye)
-export const VIEWS = Object.freeze([Object.freeze(['chase', 'Chase', 'glider']), Object.freeze(['eye', 'Pilot', 'helm'])]);
+// the views' words and the bar's icons (ui/sail.js: a camera's id, an activity's mark, or the icon's own 24 px paths): the chase shows
+// the craft's mark (CHASE_MARK), the pilot's eye the helm's eye; the top bar's camera ▾ lists the flown craft's rig in its order (viewsOf)
+export const VIEW_ROWS = Object.freeze({
+  chase: Object.freeze(['Chase', null]),
+  eye: Object.freeze(['Pilot', 'helm']),
+  tip: Object.freeze(['Wingtip', '<path d="M3.5 7.4 20.5 4.8"/><rect x="2" y="9.2" width="5" height="3.6" rx=".8"/><path d="M7 11h1.8M14 6.4l-2 7.6h4.4Z"/>']),
+  front: Object.freeze(['Front', '<path d="M4 10C5.8 6.4 8.6 4.8 12 4.8s6.2 1.6 8 5.2"/><circle cx="12" cy="15" r="2.6"/><path d="M8.8 20.4h6.4"/>']),
+  side: Object.freeze(['Side', '<path d="M5 15.6A8 4 0 1 0 8.4 9"/><path d="M8.6 6.2 8.4 9l-2.7.6"/><path d="M9.4 12.4 12 11l2.6 1.4"/>']),
+  ground: Object.freeze(['Ground', '<path d="M2.5 20.5 8 15.6l3.4 3 4.2-4.6 5.9 6.5"/><path d="M13.8 7.4 16.8 5.8l3 1.6"/><path d="M6.4 13.4v-2.6M6.4 10.8 9.4 8.6"/>']),
+});
+export const CHASE_MARK = Object.freeze({ hang: 'glider', para: 'paraglider' });
+export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CHASE_MARK[craft] ?? 'glider']));
 // the ring under the flying finger: Tessie's tablet stick's look (living/tessiePlayer.js .tp-stick), shown only while the finger is down
 const RING = Object.freeze({ r: 60, knob: 28, travel: 46 });
 const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RING.r}px;height:${2 * RING.r}px;margin:-${RING.r}px 0 0 -${RING.r}px;border-radius:50%;box-sizing:border-box;
@@ -77,8 +88,8 @@ export function createGliderPlayer(ctx) {
   let tReal = 0;
   const air = createAir({ windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1 });
   const land = createLanding({ height, kindAt, coverOf: (x, z, o) => cover.coverOf(x, z, o) });
-  const cams = { hang: createGliderCam(), para: createGliderCam(GCAM_PARA) }, ramp = createKeyRamp(), swing = createSwing();
-  let cam = cams.hang, dialsFor = null;
+  const cams = {}, camOf = (id) => (cams[id] ??= createGliderCam(RIGS[id] ?? RIGS.hang)), ramp = createKeyRamp(), swing = createSwing();
+  let cam = camOf('hang'), dialsFor = null;
   const brake = [0, 0], drawnSwing = { roll: 0, pitch: 0 };   // the paraglider's brakes as drawn (left, right: 0..1) and its canopy's swing
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
@@ -161,7 +172,9 @@ export function createGliderPlayer(ctx) {
   function begin(L) {
     const p = L.at.p;
     polar = L.polar;
-    if (cams[polar.id] !== cam) { cams[polar.id].view(cam.mode); cam = cams[polar.id]; }
+    // the view kept across the crafts: the same view, else the one in its place in the other craft's order
+    const next = camOf(polar.id);
+    if (next !== cam) { next.view(next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)] ?? next.views[0]); cam = next; }
     if (doc && dialsFor !== polar.id) {
       dials?.el?.remove();
       dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
@@ -225,8 +238,9 @@ export function createGliderPlayer(ctx) {
     if (!doc || S.endShown) return;
     S.endShown = true;
     const end = land.end ?? { kind: 'meadow', grade: 'clean' };
-    const model = endCardModel({ cause: 'glider', event: { kind: end.kind, grade: end.grade, place: placeName() } });
-    endCard ??= createEndCard({ onAgain: () => { endCard.hide(); self.again(); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
+    const others = CRAFTS.filter(([id]) => id !== polar.id && POLARS[id]);   // Launch again in another craft, from the card's own buttons
+    const model = endCardModel({ cause: 'glider', event: { kind: end.kind, grade: end.grade, place: placeName(), others } });
+    endCard ??= createEndCard({ onAgain: (m, other) => { endCard.hide(); if (other) ctx.setCraft?.(other); self.again(); }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } });
     endCard.show(model);
   }
   function placeName() {
@@ -317,8 +331,8 @@ export function createGliderPlayer(ctx) {
 
   const self = {
     get active() { return S.active; },
-    views: VIEWS,
-    setView(to) { if (S.active && to !== cam.mode && VIEWS.some((v) => v[0] === to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
+    get views() { return viewsOf(polar.id); },
+    setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
     dives: false,
     threat: () => null,
     bubbles: () => null,
@@ -368,7 +382,8 @@ export function createGliderPlayer(ctx) {
       if (!S.active || !S.craft) return;
       if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { self.again(); return; }   // another craft picked on the menu card: launched when it closes
       if (!ctx.headless) stepPad(dt);
-      if (S.viewEdge) { S.viewEdge = false; self.setView(cam.mode === 'chase' ? 'eye' : 'chase'); }
+      if (S.viewEdge) { S.viewEdge = false; const v = cam.views; self.setView(v[(v.indexOf(cam.mode) + 1) % v.length]); }
+      if (cam.due && !S.veilT) veiled(() => cam.reset(), PLAY.dipOut, PLAY.dipIn);   // the spectator's next spot, under the dip
       stepFlight(dt);
       if (S.tip > 0) { S.tip -= dt; if (S.tip <= 0) tip(TIPS.bank); }
       const c = S.craft, V = airspeed(c);
@@ -393,7 +408,7 @@ export function createGliderPlayer(ctx) {
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x; camPose.vy = k.v.y + k.w.y; camPose.vz = k.v.z + k.w.z;
       camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
-      const out = cam.step(dt, camPose, orbit, { groundAt: height, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
+      const out = cam.step(dt, camPose, orbit, { groundAt: height, kindAt, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
       Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
       return out;
@@ -411,7 +426,7 @@ export function createGliderPlayer(ctx) {
       poseOf(c, prev); poseOf(c, cur); Object.assign(drawn, cur); cam.reset(); land.reset(); S.endShown = false;
       return true;
     },
-    hold(keys) { held.clear(); for (const k of keys ?? []) held.add(k); },   // the page tests' and captures' hands
+    hold(keys) { const c = held.has('KeyC'); held.clear(); for (const k of keys ?? []) held.add(k); if (!c && held.has('KeyC')) S.viewEdge = true; },   // the page tests' and captures' hands (C pressed: the next view)
     get hands() { return { roll: +ctl.roll.toFixed(3), pitch: +ctl.pitch.toFixed(3), finger: !!finger, pad: { roll: padIn.roll, pitch: padIn.pitch } }; },   // the merged command and its sources (the page tests)
     column: (y) => columnAt(y),   // the launch column's centre at height y (where the eagle circles), or null
     get cam() { return cam; },

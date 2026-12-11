@@ -42,3 +42,12 @@ test('the glider\'s end card: calm titles by the ground alone (the beach Landed,
     assert.ok(!/\d/.test(`${g.title} ${g.line} ${g.tip}`), `no number on the card: ${g.title} / ${g.line} / ${g.tip}`);
   }
 });
+
+test('the glider\'s end card offers each craft not flown beside Launch (the crafts\' order, named by their word), none when it has none', async () => {
+  const { gliderEndModel } = await import('../ui/endCard.js');
+  const { CRAFTS } = await import('../ui/crafts.js');
+  const m = endCardModel({ cause: 'glider', event: { kind: 'sand', grade: 'clean', others: CRAFTS.filter(([id]) => id !== 'hang') } });
+  assert.deepEqual(m.others.map((o) => [o.id, o.word]), [['para', 'Paraglider']]);
+  assert.equal(m.others[0].label, 'Launch the paraglider');
+  assert.deepEqual(gliderEndModel({ kind: 'sand' }).others, []);
+});

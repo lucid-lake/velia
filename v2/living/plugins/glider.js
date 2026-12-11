@@ -41,7 +41,7 @@ export const GLIDER = {
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
-          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider') });
+          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id) });
         return g.play;
       });
     },

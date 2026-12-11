@@ -5,7 +5,7 @@
 // ('knockdown' today; Tessie's revenge reuses it with 'tessie': "Tessie said no."; the glider's landings with 'glider': no log, Launch).
 //   endCardModel({ cause, event, log, hour })   pure: { cause, title, kicker, line, tip, log }
 //   knockdownLine(e), knockdownTip(e), logLine(log, hour)   pure: the words
-//   const card = createEndCard({ onAgain, onMenu });  card.show(model); card.hide(); card.isOpen
+//   const card = createEndCard({ onAgain(model, other), onMenu });   other: the id of a model.others button pressed (another craft), else null  card.show(model); card.hide(); card.isOpen
 // Pure parts: v2/tests/end-card.test.mjs; the DOM: v2/tests/pages/knockdown.page.mjs.
 const NM = 1852, KN = 1852 / 3600;
 
@@ -50,10 +50,12 @@ export function logLine(log = {}, hour = null) {
 const GLIDER_TITLES = Object.freeze({ trees: 'In the trees', town: 'Down in town', rock: 'Down on the rocks', water: 'Down in the lake' });
 const GLIDER_TIPS = Object.freeze({ clean: 'Into the wind, then flare at about a metre: hold S.', runout: 'Flare a moment earlier: hold S just above the sand.',
   hard: 'Come in a little faster, then flare.', settle: 'Keep a beach within reach as the lift fades.', water: 'Turn for the shore while you still have height.' });
-export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null } = {}) {
+// others: the crafts not flown, [[id, word]] (chart/panelPlan.js CRAFTS less the one landed): each a button beside Launch that launches it
+export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null, others = [] } = {}) {
   const title = GLIDER_TITLES[kind] ?? (kind === 'sand' ? 'Landed' : 'Landed out');
   const on = kind === 'sand' ? 'On the sand' : kind === 'water' ? 'In the water' : kind === 'trees' ? 'Among the trees' : 'Down';
-  return { cause: 'glider', kicker: null, title, line: place ? `${on} near ${place}.` : `${on}.`, tip: GLIDER_TIPS[grade] ?? GLIDER_TIPS.clean, log: null, again: 'Launch' };
+  return { cause: 'glider', kicker: null, title, line: place ? `${on} near ${place}.` : `${on}.`, tip: GLIDER_TIPS[grade] ?? GLIDER_TIPS.clean, log: null, again: 'Launch',
+    others: others.map(([id, word]) => ({ id, word, label: `Launch the ${word.toLowerCase()}` })) };
 }
 
 export function endCardModel({ cause = 'knockdown', event = {}, log = {}, hour = null, line = null, tip = null } = {}) {
@@ -81,7 +83,7 @@ const CSS = `
 #lk-end .tp{font-size:var(--lk-fs-caption);line-height:1.35;margin:0 0 10px;padding:6px 10px;border-left:2px solid rgb(var(--lk-cream) / .55);background:rgb(var(--lk-cream) / .07)}
 #lk-end .lg{font-size:var(--lk-fs-caption);font-variant-numeric:tabular-nums;color:rgb(var(--lk-cream) / .85);padding-top:8px;border-top:1px solid rgb(var(--lk-cream) / .25)}
 #lk-end .bt{display:flex;gap:8px;margin-top:14px}
-#lk-end .bt button{font:inherit;font-size:var(--lk-fs-caption);min-height:44px;padding:0 16px;flex:1;border-radius:var(--lk-radius);cursor:pointer;text-shadow:none;color:rgb(var(--lk-cream));background:transparent;border:1px solid rgb(var(--lk-cream) / .5)}
+#lk-end .bt button{font:inherit;font-size:var(--lk-fs-caption);min-height:44px;padding:0 12px;flex:1 1 auto;white-space:nowrap;border-radius:var(--lk-radius);cursor:pointer;text-shadow:none;color:rgb(var(--lk-cream));background:transparent;border:1px solid rgb(var(--lk-cream) / .5)}
 #lk-end .bt .again{border-color:rgb(var(--lk-cream) / .9);background:rgb(var(--lk-cream) / .1);font-weight:600}
 #lk-end .bt button:hover,#lk-end .bt button:focus-visible{background:rgb(var(--lk-cream) / .18);outline:none}
 :root[data-screen~=tight] #lk-end{width:min(340px,40vw);right:max(2vw,calc(env(safe-area-inset-right,0px) + 12px));padding:12px 14px 12px;top:calc(50% + 18px)}
@@ -100,9 +102,8 @@ export function createEndCard({ onAgain = () => {}, onMenu = () => {}, doc = glo
   let open = false, model = null, armedAt = 0;
   const now = () => globalThis.performance?.now?.() ?? Date.now();
   const armed = () => now() - armedAt > 600;   // a tap still landing from the helm never starts again by itself
-  const act = (btn) => { if (!armed()) return; if (btn === q('.again')) onAgain(model); else if (btn === q('.menu')) onMenu(model); };
-  q('.again').addEventListener('click', (e) => { e.stopPropagation(); act(e.currentTarget); });
-  q('.menu').addEventListener('click', (e) => { e.stopPropagation(); act(e.currentTarget); });
+  const act = (btn) => { if (!armed() || !btn) return; if (btn === q('.again')) onAgain(model, null); else if (btn.dataset.other) onAgain(model, btn.dataset.other); else if (btn === q('.menu')) onMenu(model); };
+  q('.bt').addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b) return; e.stopPropagation(); act(b); });
   const card = {
     el,
     get isOpen() { return open; }, get model() { return model; },
@@ -113,6 +114,8 @@ export function createEndCard({ onAgain = () => {}, onMenu = () => {}, doc = glo
       model = m; open = true; armedAt = now();
       q('.k').textContent = m.kicker ?? ''; q('.k').hidden = !m.kicker; q('h2').textContent = m.title; q('.ln').textContent = m.line; q('.tp').textContent = m.tip;
       q('.lg').textContent = m.log ?? ''; q('.lg').hidden = !m.log; q('.again').textContent = m.again ?? 'Start again';
+      for (const b of el.querySelectorAll('.bt [data-other]')) b.remove();
+      for (const o of m.others ?? []) { const b = doc.createElement('button'); b.type = 'button'; b.dataset.other = o.id; b.textContent = o.word; b.setAttribute('aria-label', o.label); q('.menu').before(b); }
       el.dataset.cause = m.cause; el.hidden = false;
       requestAnimationFrame(() => requestAnimationFrame(() => { if (open) el.dataset.on = ''; }));
       setTimeout(() => { if (open) try { q('.again').focus({ preventScroll: true }); } catch { /* */ } }, 650);

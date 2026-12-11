@@ -15,11 +15,12 @@ import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
 import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
-import { ledgerHtml, CRAFTS } from '../ui/chart/panelPlan.js';
+import { ledgerHtml } from '../ui/chart/panelPlan.js';
+import { CRAFTS } from '../ui/crafts.js';
 import { vignette } from '../ui/activityArt.js';
 import { GLIDERS } from '../../src/ui/settings.js';
 import { LEAN_CLASS, TIP as TIP_CLASS } from '../ui/leanSkipper.js';
-import { TIPS, VIEWS } from '../living/gliderPlayer.js';
+import { TIPS, viewsOf } from '../living/gliderPlayer.js';
 
 const DEG = Math.PI / 180;
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
@@ -342,5 +343,5 @@ test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s lin
     assert.ok(t.keys && t.touch && t.keys !== t.touch, `${t.kind}: both hands' words`);
   }
   assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/);
-  assert.deepEqual(VIEWS.map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
+  assert.deepEqual(viewsOf('hang').map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
 });

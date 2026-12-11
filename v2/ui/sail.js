@@ -723,8 +723,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const viewSwitch = createViewSwitch({
     services, view: () => views.view, set: (v) => { const r = views.set(v); used(); return r; }, moveS: views.dur,
     segments: [], nudge: false,   // no Helm segment to glow: the camera menu names all three
-    // the camera ▾: Sail's three; a played thing with views of its own (the glider: Chase · Pilot) lists those while it is played
-    views: { get cameras() { const t = ownViews(); return t ? t.views.map(([id, word, icon]) => [id, CAM_ICONS[icon] ?? markPaths(icon), word]) : SAIL_CAMS; },
+    // the camera ▾: Sail's three; a played thing with views of its own (the glider: its craft's views) lists those while it is played; a
+    // view's icon is a camera's id, an activity's mark or its own paths
+    views: { get cameras() { const t = ownViews(); return t ? t.views.map(([id, word, icon]) => [id, CAM_ICONS[icon] ?? (icon.startsWith('<') ? icon : markPaths(icon)), word]) : SAIL_CAMS; },
       get: () => ownViews()?.view().view ?? views.view, set: (v) => { const t = ownViews(); if (t) t.setView(v); else { views.set(v); used(); } } },
     subtitle: (text, o) => hint.flash?.(text, o), windPick, hidden: () => !sailing() || cardUp() || logOpen() || binoUp() || chartBig(),
     clock: barClock({ get sun() { return { hour: clock.hour }; } }), clockMenu: dayClock.menu, weatherMenu: weather,

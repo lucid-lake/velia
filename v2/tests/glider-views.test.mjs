@@ -1,0 +1,195 @@
+// The glider's camera views (v2/sim/gliderCam.js RIGS, v2/living/gliderPlayer.js viewsOf): each craft's 4-5 views in their C order,
+// each view's placement rules on straight, turning and climbing flights over land, a slope and the lake (over the ground or the
+// water, never inside the wing, its horizon within its limit), the paraglider's canopy and pilot in every one of its frames, the
+// side view's slow sweep, the spectator's spot and its next one, and the C cycle in the player (kept across a relaunch and a craft).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGliderCam, RIGS, GCAM, GCAM_PARA, wingClear } from '../sim/gliderCam.js';
+import { HORIZON } from '../sim/steadyCamera.js';
+import { createGliderPlayer, viewsOf, VIEW_ROWS } from '../living/gliderPlayer.js';
+import { createSun } from '../sim/sun.js';
+
+const DEG = Math.PI / 180;
+const ENV = { aspect: 16 / 9 };
+// a steady flight: straight or a turn at turnDegS, a bank and a climb angle, at height y
+function flight(t, { V = 12, turnDegS = 0, bankDeg = 0, gammaDeg = 0, y = 400 } = {}) {
+  const w = turnDegS * DEG, h = w * t, vy = V * Math.sin(gammaDeg * DEG);
+  if (!w) return { x: 0, y: y + vy * t, z: -V * t, vx: 0, vy, vz: -V, heading: 0, turn: 0, bank: bankDeg * DEG, gamma: gammaDeg * DEG };
+  const R = V / w;
+  return { x: R * (1 - Math.cos(h)), y: y + vy * t, z: -R * Math.sin(h), vx: V * Math.sin(h), vy, vz: -V * Math.cos(h), heading: h, turn: w, bank: bankDeg * DEG, gamma: gammaDeg * DEG };
+}
+const rollOf = (o) => { const f = [o.target[0] - o.pos[0], o.target[1] - o.pos[1], o.target[2] - o.pos[2]], l = Math.hypot(f[0], f[2]); const rx = -f[2] / l, rz = f[0] / l; return Math.asin(Math.max(-1, Math.min(1, o.up[0] * rx + o.up[2] * rz))); };
+const pitchOf = (o) => Math.atan2(o.target[1] - o.pos[1], Math.hypot(o.target[0] - o.pos[0], o.target[2] - o.pos[2]));
+// the craft's frame point l (x starboard, y up, z aft) in the world for pose q
+function at(l, q) {
+  const ch = Math.cos(q.heading), sh = Math.sin(q.heading), cb = Math.cos(q.bank), sb = Math.sin(q.bank), cg = Math.cos(q.gamma), sg = Math.sin(q.gamma);
+  const x1 = l[0] * cb + l[1] * sb, y1 = -l[0] * sb + l[1] * cb, y2 = y1 * cg - l[2] * sg, z2 = y1 * sg + l[2] * cg;
+  return [q.x + x1 * ch - z2 * sh, q.y + y2, q.z + x1 * sh + z2 * ch];
+}
+// whether world point w is inside the frame (fov vertical, 16:9), with a margin share of the half sizes
+function inFrame(o, w, margin = 0.95) {
+  const f = [o.target[0] - o.pos[0], o.target[1] - o.pos[1], o.target[2] - o.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
+  const u = o.up, r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], rl = Math.hypot(...r);
+  const uu = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const d = [w[0] - o.pos[0], w[1] - o.pos[1], w[2] - o.pos[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+  if (z <= 0) return false;
+  const x = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / rl / z, y = (d[0] * uu[0] + d[1] * uu[1] + d[2] * uu[2]) / rl / z, ty = Math.tan(o.fov * DEG / 2);
+  return Math.abs(y) <= ty * margin && Math.abs(x) <= ty * (16 / 9) * margin;
+}
+const run = (K, view, fl, env, s = 12, hz = 60) => { const c = createGliderCam(K); c.view(view); let o; for (let i = 0; i < s * hz; i++) o = c.step(1 / hz, fl(i / hz), null, env); return { o, p: fl((s * hz - 1) / hz + 1 / hz), cam: c }; };
+// the grounds: a lake at 0, a meadow 380 m up (the flight 20 m over it) and a 25° slope rising to the right of the track
+const GROUNDS = {
+  lake: { groundAt: () => -30, y: 400 },
+  meadow: { groundAt: () => 380, y: 400 },
+  slope: { groundAt: (x) => 360 + Math.max(0, x) * Math.tan(25 * DEG), y: 372 },
+};
+const FLIGHTS = { straight: {}, turn: { turnDegS: 18, bankDeg: 30 }, turnLeft: { turnDegS: -18, bankDeg: -30 }, climb: { gammaDeg: 6, bankDeg: 10, turnDegS: 6 }, dive: { gammaDeg: -12 } };
+const ROLL_MAX = { chase: GCAM.chase.rollMaxDeg, eye: 30 * HORIZON.roll, tip: GCAM.tip.rollMaxDeg, front: 0, side: 0, ground: 0 };
+
+test('each craft: 4 or 5 views in their C order, named in plain words; the paraglider has no pilot\'s eye (its canopy is overhead)', () => {
+  assert.deepEqual([...GCAM.views], ['chase', 'eye', 'tip', 'side', 'ground']);
+  assert.deepEqual([...GCAM_PARA.views], ['chase', 'tip', 'front', 'side', 'ground']);
+  for (const [id, K] of Object.entries(RIGS)) {
+    assert.ok(K.views.length >= 4 && K.views.length <= 5, `${id}: ${K.views.length} views`);
+    assert.equal(K.views[0], 'chase', `${id}: the chase first`);
+    const rows = viewsOf(id);
+    assert.deepEqual(rows.map((r) => r[0]), [...K.views], `${id}: the camera ▾ lists the rig in its order`);
+    for (const [v, word, icon] of rows) { assert.match(word, /^[A-Z][a-z]+$/, `${id} ${v}: one plain word`); assert.ok(icon, `${id} ${v}: an icon`); }
+  }
+  assert.equal(viewsOf('para')[0][2], 'paraglider', 'the paraglider\'s chase wears its mark');
+  for (const v of Object.keys(VIEW_ROWS)) assert.ok(Object.values(RIGS).some((K) => K.views.includes(v)), `${v}: a row some craft flies`);
+});
+
+test('every view on every flight and ground: over the ground (3 m over land, a spectator standing, 1.5 m over the lake), never inside the wing, the horizon within its limit', () => {
+  for (const [id, K] of Object.entries(RIGS)) for (const view of K.views) for (const [gname, G] of Object.entries(GROUNDS)) for (const [fname, F] of Object.entries(FLIGHTS)) {
+    const fl = (t) => flight(t, { ...F, y: G.y - (F.gammaDeg ?? 0) * 0 }), env = { ...ENV, groundAt: G.groundAt };
+    const c = createGliderCam(K); c.view(view);
+    let worstG = Infinity, worstW = Infinity, worstR = 0;
+    for (let i = 0; i < 8 * 60; i++) {
+      const p = fl(i / 60), o = c.step(1 / 60, p, null, env), carried = fl((i + 1) / 60);
+      if (view !== 'eye') worstG = Math.min(worstG, o.pos[1] - Math.max(G.groundAt(o.pos[0], o.pos[2]) + (view === 'ground' ? K.spot.eyeM : 3), 1.5));   // the spectator stands
+      worstW = Math.min(worstW, wingClear(K, o.pos, { ...carried, heading: p.heading + p.turn / 60 }));
+      worstR = Math.max(worstR, Math.abs(rollOf(o)) / DEG);
+    }
+    const what = `${id} ${view}, ${fname} over the ${gname}`;
+    if (view !== 'eye') assert.ok(worstG >= -1e-6, `${what}: ${worstG.toFixed(2)} m under the ground rule`);
+    assert.ok(worstW >= (view === 'eye' ? 0.2 : 0.3), `${what}: ${worstW.toFixed(2)} m from the wing`);
+    assert.ok(worstR <= ROLL_MAX[view] + 0.05, `${what}: roll ${worstR.toFixed(2)}° (limit ${ROLL_MAX[view]}°)`);
+  }
+});
+
+test('the views\' pitch: front and side look near level at the craft (within 20°), the spectator never steeper than 40°, the tip down at the pilot', () => {
+  for (const [id, K] of Object.entries(RIGS)) for (const view of K.views) {
+    const { o } = run(K, view, (t) => flight(t, { turnDegS: 18, bankDeg: 30 }), { ...ENV, groundAt: () => 0 });
+    const pitch = pitchOf(o) / DEG;
+    if (view === 'front' || view === 'side') assert.ok(Math.abs(pitch) <= 20, `${id} ${view}: pitch ${pitch.toFixed(1)}°`);
+    if (view === 'ground') assert.ok(Math.abs(pitch) <= 40, `${id} ground: looking ${pitch.toFixed(1)}° up`);
+    if (view === 'tip') assert.ok(pitch < 0 && pitch > -50, `${id} tip: ${pitch.toFixed(1)}°`);
+  }
+});
+
+test('the paraglider\'s every view frames the canopy and the pilot together; the hang glider\'s outside views frame its pilot and keel', () => {
+  const canopy = [[0, 7.6, 0.5], [-3.6, 6.5, 0.5], [3.6, 6.5, 0.5]], pilot = [[0, 0.6, 0.1], [0, -0.6, 0.1]];
+  for (const [fname, F] of Object.entries(FLIGHTS)) for (const view of GCAM_PARA.views) {
+    const { o, p } = run(GCAM_PARA, view, (t) => flight(t, F), { ...ENV, groundAt: () => 0 }, 20);
+    const q = { ...p, heading: p.heading };
+    // the tip camera's own (near) half of the canopy runs out of its frame past the lens, the arc curving away from it
+    for (const l of [...canopy.filter((c) => view !== 'tip' || c[0] >= 0), ...pilot]) assert.ok(inFrame(o, at(l, q)), `para ${view}, ${fname}: [${l}] in the frame`);
+  }
+  for (const view of GCAM.views.filter((v) => v !== 'eye')) {
+    const { o, p } = run(GCAM, view, (t) => flight(t, FLIGHTS.turn), { ...ENV, groundAt: () => 0 }, 20);
+    for (const l of [[0, 0, 0], [0, 1.3, -1.2], [0, 1.3, 1.1]]) assert.ok(inFrame(o, at(l, p)), `hang ${view}: [${l}] in the frame`);
+  }
+});
+
+test('the side view sweeps slowly (about 4°/s at most) between its azimuths; under Reduce Motion it holds still beside the craft', () => {
+  for (const K of Object.values(RIGS)) for (const reduced of [false, true]) {
+    const c = createGliderCam(K); c.view('side');
+    let was = null, max = 0, lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 90 * 60; i++) {
+      const p = flight(i / 60), o = c.step(1 / 60, p, null, { ...ENV, reduced });
+      const az = Math.atan2(o.pos[0] - p.x, -(o.pos[2] - (p.z + p.vz / 60))) / DEG;   // off the nose, clockwise
+      if (was != null) max = Math.max(max, Math.abs(az - was) * 60);
+      lo = Math.min(lo, az); hi = Math.max(hi, az); was = az;
+    }
+    if (reduced) assert.ok(hi - lo < 0.5, `reduced: held at ${lo.toFixed(1)}°`);
+    else {
+      assert.ok(max <= 4.5, `the sweep at ${max.toFixed(2)}°/s`);
+      assert.ok(lo < K.side.azDeg[0] + 8 && hi > K.side.azDeg[1] - 8, `from ${lo.toFixed(0)}° to ${hi.toFixed(0)}°`);
+    }
+  }
+});
+
+test('the spectator: a spot near the track that sees the craft over a hill, over the treetops or on a beach, a steady size on the screen, due when the craft is far, a new spot after the reset', () => {
+  // a ridge 40 m high across the track's left, 200 m ahead: the first candidate (the lower side) is blocked, the spot finds a clear one
+  const ridge = (x, z) => (x < -40 && x > -90 && z < -150 && z > -350 ? 395 : 300);
+  const c = createGliderCam(GCAM); c.view('ground');
+  const fl = (t) => flight(t, { y: 420 }), env = { ...ENV, groundAt: ridge };
+  let o = c.step(1 / 60, fl(0), null, env);
+  const spot = o.pos.slice();
+  assert.ok(spot[1] >= ridge(spot[0], spot[2]) + GCAM.spot.eyeM - 1e-6, 'on the ground, not in it');
+  const d0 = Math.hypot(spot[0], spot[2]);
+  assert.ok(d0 > 150 && d0 < 600, `${d0.toFixed(0)} m off`);
+  assert.ok(Math.abs(Math.atan2(420.7 - spot[1], d0) / DEG) < 25, 'near the craft\'s height, not under it');
+  const sizes = [];
+  let dueAt = null;
+  for (let i = 1; i < 200 * 60 && dueAt == null; i++) {
+    o = c.step(1 / 60, fl(i / 60), null, env);
+    const p = fl(i / 60), d = Math.hypot(p.x - o.pos[0], p.y + 0.7 - o.pos[1], p.z - o.pos[2]);
+    assert.deepEqual(o.pos, spot, 'the spot holds');
+    if (i > 240 && o.fov > GCAM.spot.fovMin + 0.5 && o.fov < GCAM.spot.fovMax - 0.5) sizes.push(GCAM.spot.frameM / (2 * d * Math.tan(o.fov * DEG / 2)));
+    if (c.due) dueAt = d;
+  }
+  assert.ok(dueAt != null && dueAt > GCAM.spot.farM - 20, `due at ${dueAt?.toFixed(0)} m`);
+  assert.ok(sizes.length > 100 && Math.min(...sizes) > 0.8 && Math.max(...sizes) < 1.25, `the craft's size on the screen ${Math.min(...sizes).toFixed(2)}–${Math.max(...sizes).toFixed(2)} of its frame`);
+  c.reset(); o = c.step(1 / 60, fl(200), null, env);
+  assert.ok(!c.due && Math.hypot(o.pos[0] - fl(200).x, o.pos[2] - fl(200).z) <= Math.max(...GCAM.spot.ringM) + 1, 'a new spot on the ring round the craft');
+  // a forest everywhere but a beach: on the beach at eye height; in the forest, over the treetops
+  const beach = (x, z) => Math.hypot(x - 300, z + 200) < 60, kindAt = (x, z) => (beach(x, z) ? 'sand' : 'trees');
+  const c3 = createGliderCam(GCAM); c3.view('ground'); o = c3.step(1 / 60, flight(0, { y: 75 }), null, { ...ENV, groundAt: () => 40, kindAt });
+  assert.ok(beach(o.pos[0], o.pos[2]) ? Math.abs(o.pos[1] - 40 - GCAM.spot.eyeM) < 1e-6 : o.pos[1] >= 40 + GCAM.spot.treeTopM - 1e-6, `on the beach or over the trees (${o.pos.map((v) => v.toFixed(0))})`);
+  const c4 = createGliderCam(GCAM); c4.view('ground'); o = c4.step(1 / 60, flight(0, { y: 75 }), null, { ...ENV, groundAt: () => 40, kindAt: () => 'trees' });
+  assert.ok(o.pos[1] >= 40 + GCAM.spot.treeTopM - 1e-6, `over the treetops (${o.pos[1].toFixed(1)} m)`);
+  // a craft 600 m up: the spot far enough out that it stands at most about 35° up
+  const c2 = createGliderCam(GCAM); c2.view('ground'); o = c2.step(1 / 60, flight(0, { y: 600 }), null, { ...ENV, groundAt: () => 0 });
+  assert.ok(pitchOf(o) / DEG <= 36, `${(pitchOf(o) / DEG).toFixed(1)}° up`);
+});
+
+const DT = 1 / 60, sun = createSun();
+function player(craft) {
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const veils = [];
+  const G = createGliderPlayer({ B, height: () => 50, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
+    veil: (op, s) => veils.push([op, s]), headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => craft.id });
+  return { G, veils };
+}
+const frames = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
+const press = (G) => { G.hold(['KeyC']); frames(G, 1); G.hold([]); frames(G, 40); };
+
+test('C cycles the craft\'s views in order under the dip, back to the chase; the view kept across a relaunch, a return and the other craft', () => {
+  const craft = { id: 'hang' }, { G, veils } = player(craft);
+  assert.ok(G.swap().ok); frames(G, 40);
+  assert.equal(G.view().view, 'chase');
+  const seen = [];
+  for (let i = 0; i < GCAM.views.length; i++) { const n = veils.length; press(G); seen.push(G.view().view); assert.equal(veils[n]?.[0], 1, 'each change under the dip'); }
+  assert.deepEqual(seen, [...GCAM.views.slice(1), 'chase'], 'C walks the order and wraps');
+  press(G); press(G); assert.equal(G.view().view, 'tip');
+  G.again(); frames(G, 60); assert.equal(G.view().view, 'tip', 'kept across the end card\'s Launch');
+  G.back(); frames(G, 60); G.swap(); frames(G, 60); assert.equal(G.view().view, 'tip', 'kept across T and back');
+  craft.id = 'para'; frames(G, 60);
+  assert.equal(G.craft.polar.id, 'para'); assert.equal(G.view().view, 'tip', 'the same view on the paraglider');
+  press(G); assert.equal(G.view().view, 'front', 'the paraglider\'s own next view');
+  assert.deepEqual(G.views.map((v) => v[0]), [...GCAM_PARA.views], 'the camera ▾ lists the paraglider\'s views');
+  craft.id = 'hang'; frames(G, 60); assert.equal(G.view().view, 'tip', 'front has no hang-glider twin: the view in its place in the order');
+});
+
+test('the spectator\'s next spot comes under the dip when it is due', () => {
+  const { G, veils } = player({ id: 'hang' });
+  G.swap(); frames(G, 40);
+  G.setView('ground'); frames(G, 40);
+  assert.equal(G.view().view, 'ground');
+  const n = veils.length, cam = G.cam;
+  cam.state.due = true; frames(G, 30);
+  assert.equal(veils[n]?.[0], 1, 'the dip falls'); assert.equal(cam.due, false, 'a new spot placed');
+});

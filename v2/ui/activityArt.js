@@ -26,6 +26,16 @@ export const ART = Object.freeze({
     bold: '<path class="w" d="M3 29.6 12.6 23 17.6 26 25.6 20 34.6 27 39 25 45 29.6"/><path class="s" d="M24 6 7.6 15C13.2 13.9 18.6 13.7 24 14.5 29.4 13.7 34.8 13.9 40.4 15Z"/><path class="s" d="M24 14.5 20.4 21.4H27.6Z"/><path class="n" d="M24 6.4V14.4"/>',
   }),
 });
+// the glider's crafts each drawn in the Glider row's cartouche (the craft picked on the card: chart/panelPlan.js CRAFTS); a craft with
+// no scene of its own keeps the hang glider's
+export const CRAFT_ART = Object.freeze({
+  para: Object.freeze({
+    // the canopy's arc from below and ahead, its cells, the lines down to the seated pilot; the ridge under it in one light line
+    fine: '<path class="w" d="M2.5 29.5 12 22.6 17 25.8 25 19.6 33.2 26 38 23.6 45.5 29.5"/><path class="s" d="M8.6 14.4C13 7.6 35 7.6 39.4 14.4L37.2 15.4C33 10.6 15 10.6 10.8 15.4Z"/><path class="g" d="M8.6 14.4C13 7.6 35 7.6 39.4 14.4"/><path class="k" d="M14.4 10.6l1.2 2M19 8.9l.6 2.2M24 8.4v2.2M29 8.9l-.6 2.2M33.6 10.6l-1.2 2M10.8 15.4 23.2 21.8M37.2 15.4 24.8 21.8M17.6 12.2 23.4 21.6M30.4 12.2 24.6 21.6"/><path class="s" d="M22.8 21.4h2.4l.4 2.6h-3.2Z"/>',
+    bold: '<path class="w" d="M3 29.6 12.6 23 17.6 26 25.6 20 34.6 27 39 25 45 29.6"/><path class="s" d="M8 14.6C12.6 7 35.4 7 40 14.6L37.4 15.8C33 10.4 15 10.4 10.6 15.8Z"/><path class="n" d="M10.8 15.6 23.4 22M37.2 15.6 24.6 22"/><path class="nf" d="M22.6 21.4h2.8l.4 2.8h-3.6Z"/>',
+  }),
+});
+export const craftArt = (id) => CRAFT_ART[id] ?? ART.glider;
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // the glyph's own drawing, set in the cartouche's middle on its 24 px grid (no transform: the stroke keeps its weight)
