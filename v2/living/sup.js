@@ -46,6 +46,7 @@ export function createSupSystem({ device, reg, frameBGL, frameStruct, sky, shado
     draw(pass, c) { if (self.on) R.draw(pass, c); },
     spook: (x, z, r) => fleet?.spook(x, z, r) ?? 0,
     marks: () => fleet?.marks() ?? [],
+    get boards() { return fleet && self.on ? fleet.boards : null; },   // the boards out this frame (their contact: render/paddlerContact.js)
     stats: () => ({ ...(fleet ? fleet.stats() : { boards: 0 }), render: { ...R.stats } }),
   };
   return self;

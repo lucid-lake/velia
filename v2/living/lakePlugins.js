@@ -27,15 +27,17 @@ import { BIRDS } from './plugins/birds.js';
 import { ANCHORED } from './plugins/anchored.js';
 import { BUSY_LAKE } from './plugins/busy.js';
 import { HERO_CONTACT_ROW } from './plugins/heroContact.js';
+import { RIVAL_CONTACT_ROW } from './plugins/rivalContact.js';
 import { SUN_RAYS } from './plugins/sunRays.js';
+import { CREST_SPRAY_ROW } from './plugins/crestSpray.js';
 import { GLIDER } from './plugins/glider.js';
 export { CREW_ROW, TESSIE, FIREWORKS };
 export { MOORED_KEEP } from './plugins/shared.js';
 
-export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE, HERO_CONTACT_ROW, SUN_RAYS, GLIDER];
+export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE, HERO_CONTACT_ROW, RIVAL_CONTACT_ROW, SUN_RAYS, CREST_SPRAY_ROW, GLIDER];
 
 export const ORDER = {
-  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'contact', 'sunRays'],
+  'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'contact', 'rivals', 'sunRays', 'crestSpray'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
   'create.glider': ['glider'],
@@ -53,18 +55,18 @@ export const ORDER = {
   'audio.late': ['tour', 'power', 'heli'],
   'audio.prepare': ['birds'],
   music: ['birds'],
-  'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds'],
+  'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds', 'crestSpray'],
   'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
-  'fill.living': ['kayaks', 'crew', 'tessie', 'contact', 'sunRays'],
+  'fill.living': ['kayaks', 'crew', 'tessie', 'contact', 'rivals', 'sunRays', 'crestSpray'],
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
   'scene.solid2': ['birds', 'fireworks', 'heli', 'glider'],
   'scene.solid3': ['tour', 'paddle', 'power'],
-  'scene.water': ['contact', 'birds', 'tour', 'paddle', 'power'],
+  'scene.water': ['contact', 'rivals', 'kayaks', 'birds', 'tour', 'paddle', 'power'],
   'scene.mirror': ['kayaks', 'tessie'],
   'scene.light': ['fireworks'],
-  'scene.clear': ['tour', 'heli', 'glider'],
+  'scene.clear': ['tour', 'heli', 'crestSpray', 'glider'],
   'sim.living': ['kayaks', 'crew', 'heli'],
   'sim.tessie': ['tessie'],
   'camera.cruise': ['fireworks'],

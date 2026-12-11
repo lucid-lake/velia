@@ -15,7 +15,7 @@ const glassOn = (c, s) => (!s.race || c.regatta.glassRace) && c.PG.boatfx;   // 
 export const TOUR = {
   id: 'tour', group: 'boatfx', createAt: 'living', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('glassBoat').tier !== 'off' && tourNear(c),
-  create: (c) => createTourBoatPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, kayaks: c.plugins.get('kayaks'), P: c.P, flags: c.flags, tier: c.feature('glassBoat').tier, mirrors: c.feature('boatMirrors').tier !== 'off', mirrorKayaks: c.feature('boatMirrors').tier === 'all', errors: c.errors, wake: c.wake, cast: castOf(CURRENT_WATERS).find((r) => r.id === 'glass') ?? null, under: c.under }),
+  create: (c) => createTourBoatPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, kayaks: c.plugins.get('kayaks'), P: c.P, flags: c.flags, tier: c.feature('glassBoat').tier, mirrors: c.feature('boatMirrors').tier !== 'off', mirrorKayaks: c.feature('boatMirrors').tier === 'all', contact: c.feature('craftContact').on, errors: c.errors, wake: c.wake, cast: castOf(CURRENT_WATERS).find((r) => r.id === 'glass') ?? null, under: c.under }),
   at: {
     // a first birth places her to be seen within a minute (sim/tourBoat.js birthPhase); a later move never re-places her; her run,
     // the yield, the bump in the boat's tick
@@ -30,7 +30,7 @@ export const TOUR = {
     'fill.boats': (t, c, f) => t.fill(f.eye, f.focal, f.sun.elevDeg, f.race && !c.regatta.glassRace, [f.sun.x, f.sun.y, f.sun.z]),   // her records
     'night.lights': (t, c, n, out, o) => (o.on && (!c.regatta?.on || c.regatta.glassRace) ? n + t.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // her nav lights (0 by day)
     'scene.solid3': (t, c, pass, cc, s) => { if (glassOn(c, s)) t.drawSolid(pass, cc, c.plugins.has('kayaks') && c.PG.kayaks); },   // the pontoon, the kayaks' rims and seats, her paddlers (opaque)
-    'scene.water': (t, c, pass, cc, s) => { if (glassOn(c, s) && c.L.water && !s.uw) t.drawMirror(pass, cc); },   // her mirror in the surface
+    'scene.water': (t, c, pass, cc, s) => { if (glassOn(c, s) && c.L.water && !s.uw) { t.drawContact(pass, cc); t.drawMirror(pass, cc); } },   // her logs' contact, then her mirror in the surface
     'scene.clear': (t, c, pass, cc, s) => { if (glassOn(c, s) && !s.uw) t.drawClear(pass, cc); },   // the clear hulls, the windows, the LEDs' pools, her wake
   },
   prime: { stage: 'boat', paths: ['capture', 'filmui'], run: (t) => t.prime() },   // her paddlers' asset in

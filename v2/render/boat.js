@@ -136,8 +136,7 @@ const SLOT = Object.freeze({ hull: 0, rig: 1, boom: 2, main: 3, jib: 4, glb: 5, 
 // R4 (Regatta's fleet): the near rivals at full detail, each with its own records after the player's (RIVAL_SLOT offsets from
 // SLOT.rivals + i × RIVAL_SLOT.n): the M3 hull, the keel, the rudder, the rig, the boom, v1's models, the main, the jib
 // 2026-11-18 (the race fixes): five, every rival of the six-boat cap, so a pack near the eye is all full detail (was 2: the third close
-// boat drew the lite model and a pass swapped models in view). Each slot is bound to a boat (pose.key) while she stays near: her sails
-// and colour never move to another slot's boat
+// boat drew the lite model and a pass swapped models in view). Each slot is bound to a boat (pose.key) while she stays near: her sails and colour never move to another slot's boat
 export const MAX_NEAR_RIVALS = 5;
 export const MIRROR_M = 450;   // m: a near rival's mirror in the water drawn within this of the eye (the player's always)
 export const RIVAL_SLOT = Object.freeze({ hull: 0, keel: 1, rudder: 2, rig: 3, boom: 4, glb: 5, main: 6, jib: 7, n: 8 });
@@ -1110,6 +1109,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         o.jibBacked = q.jibBacked ? 1 : 0; o.rudderAngle = q.rudderAngle ?? 0; o.tint = q.tint ?? 0; o.bare = q.bare ? 1 : 0; o.art = q.art ?? 0; o.dither = q.dither > 0 ? q.dither : 0;
       }
     },
+    eachRival(fn) { for (let k = 0; k < nRivals; k++) { const r = rivals[live[k]]; fn(r.pose, r.W, live[k]); } },   // the near rivals this frame: each one's pose, the water under her (her 5 × 3 patch) and her slot (render/rivalContact.js)
     get rivals() { return { n: nRivals, fills: rivalFills, shadows: rivalShadowN, max: MAX_NEAR_RIVALS, slots: rivals.map((r) => r.boat) }; },
     get triangles() { return drawnTriangles; },
     // the crew's frame (render/boatCrew.js): the hull's matrix, the drawn boom, rudder, heel, pitch and heave, the speed and yaw rate they balance
