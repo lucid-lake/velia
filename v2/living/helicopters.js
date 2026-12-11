@@ -6,7 +6,7 @@
 //   const HP = createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags, tier })
 //   HP.attach({ groundAt, hour, seed, birth, boat, sunsetH })   once the boat exists;   HP.post(dt, { hour, player })   the living clock
 //   HP.fill(eye, sunElevDeg, { race })   once a frame;   HP.draw(pass, c)   HP.drawRotors(pass, c)   HP.lights(out, o, opts)   HP.stats()
-//   HP.gliderPass(at) / HP.glider(pose)   the glider's pass below her in the first minutes
+//   HP.gliderPass(at) / HP.glider(pose)   the glider's pass below her in her first half minute
 import { buildTracks, createHelicopters, flybyTrack, parseHeli, DAY } from '../sim/helicopter.js';
 import { createHeliRender } from '../render/helicopter.js';
 import { createHeliSound } from './helicopter-sound.js';
@@ -44,7 +44,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
     look(dt, pose, input) { return S && active ? G.step(dt, pose, { helis: S.helis, input }) : pose; },
     hold() { held = true; },   // the menu card is up: the fleet waits (its first pass counts from the player's first look)
     // the glider's pass (sim/helicopter.js GLIDER_PASS): asked once at Launch; her live pose once a frame, null when she is not flown
-    gliderPass(at) { return S?.gliderPass?.(at) ?? null; },
+    gliderPass(at) { return S?.gliderPass?.(at, ground) ?? null; },
     glider(pose) { S?.glider?.(pose, ground); },
     post(dt, ctx = {}) {
       if (!S) return;

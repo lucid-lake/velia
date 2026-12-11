@@ -516,12 +516,14 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
   }
   return {
     update, cue, places, birds, stats, log, events, draw, snag, counts, tier: T,
-    // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 or −1), its circle's top at
-    // `top`; it stays there while the glider's air is set (setAir) and goes back to v1's soaring when it is cleared
-    guide({ x, y, z, side = 1, top = y + 60 }) {
-      const R = eagle.sp.flight.circleR;
+    // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 clockwise from above, or −1),
+    // its circle's top at `top`; periodS: its circle's time at its cruise (the radius from it; by default its own circleR), at: where
+    // on the circle it starts (rad from +x toward +z); it stays there while the glider's air is set (setAir) and goes back to v1's
+    // soaring when it is cleared
+    guide({ x, y, z, side = 1, top = y + 60, periodS = null, at = 0 }) {
+      const R = periodS ? eagle.sp.flight.cruise * periodS / (2 * Math.PI) : eagle.sp.flight.circleR;
       eagle.mode = 'soar'; eagle.homing = false; eagle.fade = 1; eagle.guided = true;
-      eagle.pos = [x + R, y, z]; eagle.yaw = side > 0 ? 0 : Math.PI;
+      eagle.pos = [x + R * Math.cos(at), y, z + R * Math.sin(at)]; eagle.yaw = Math.atan2(-Math.sin(at) * side, Math.cos(at) * side);
       eagle.state = { centre: [x, z], top, radius: R, phase: 'circle', dir: side, left: Infinity };
       return eagle;
     },

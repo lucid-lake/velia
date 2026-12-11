@@ -36,7 +36,9 @@ export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', '
 export const GLIDER_INERT = new Set(['Space', 'KeyN', 'KeyR', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
 export const PLAY = Object.freeze({ veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
-  boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 10, pendingS: 8, runOutMs2: 3, motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
+  boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 10, pendingS: 8, runOutMs2: 3,
+  eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 70 }),   // the eagle's circle: clockwise; her 30° circle's time; 70° ahead of her
+  motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
 export const TIP = Object.freeze({ kind: 'tip.glider.bank', text: 'A and D to bank. Circle where the eagle circles.', afterS: 0.8 });
 
 export function createGliderPlayer(ctx) {
@@ -95,13 +97,19 @@ export function createGliderPlayer(ctx) {
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur);
     S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIP.afterS; S.climb = 0;
     land.reset(); ramp.reset(); held.clear(); cam.reset();
-    // the eagle in the launch thermal, in the chase view: guided onto the column at its height, kept there while you fly
+    // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
+    // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
     const bd = ctx.birds?.();
     if (bd?.guide) {
-      bd.guide({ x: L.eagle.x, y: L.eagle.y, z: L.eagle.z, side: 1, top: p.y + 150 });
+      const E = PLAY.eagle, vt = steadyGlide(polar, polar.clTrim, rho(p.y)).speedMs, b = E.bankDeg * DEG, V = vt / Math.sqrt(Math.cos(b));
+      const periodS = 2 * Math.PI * V / (GRAV * Math.tan(b)), d = Math.hypot(p.x - L.eagle.x, p.z - L.eagle.z), joinS = Math.max(0, d - E.orbitM) / vt;
+      const at = Math.atan2(p.z - L.eagle.z, p.x - L.eagle.x) + E.side * (E.leadDeg * DEG - (2 * Math.PI / periodS) * joinS);
+      bd.guide({ x: L.eagle.x, y: L.eagle.y, z: L.eagle.z, side: E.side, top: p.y + 150, periodS, at });
       bd.setAir((y) => { const c = columnAt(y); if (c) c.top = S.craft.p.y + PLAY.eagleOverM; return c; });   // a little higher in the same air
     }
-    S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg }) ?? null;
+    // the helicopter's pass, aimed now (under the veil) at her flight as predicted: on to the column, then circling it the eagle's way
+    S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg, speedMs: L.at.speedMs,
+      column: { x: L.eagle.x, z: L.eagle.z }, side: PLAY.eagle.side }) ?? null;
   }
   // the launch column's centre at height y (the motes' cue: its source, its drift and its lean), or null when it is not near
   function columnAt(y) {

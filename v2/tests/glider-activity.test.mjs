@@ -167,6 +167,22 @@ test('the eagle: guided onto the launch column at its height, circling there whi
   assert.ok(!S.guided);
 });
 
+test('the eagle guided onto her circle\'s time: it starts where it is put and goes round in about the 14.3 s her 30° circle takes', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const col = { x: 3000, z: -2000 }, periodS = 14.3, at = 1.0;
+  const e = S.guide({ x: col.x, y: 700, z: col.z, side: 1, top: 720, periodS, at });
+  S.setAir(() => ({ x: col.x, z: col.z, top: 720 }));
+  assert.ok(Math.abs(Math.atan2(e.pos[2] - col.z, e.pos[0] - col.x) - at) < 1e-9, 'it starts at the angle asked');
+  let turned = 0, was = at;
+  for (let i = 0; i < 60 * 60; i++) {
+    S.update(i / 60, [0, 500, 0]);
+    const a = Math.atan2(e.pos[2] - col.z, e.pos[0] - col.x); if (i >= 600) turned += Math.atan2(Math.sin(a - was), Math.cos(a - was)); was = a;
+  }
+  const took = (50 * 2 * Math.PI) / turned;   // over the last 50 s
+  assert.ok(Math.abs(took - periodS) < 0.1 * periodS, `a circle in ${took.toFixed(1)} s`);
+});
+
 test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is near, none where every way is shoal', () => {
   const deep = () => 30, L = clearLeg(deep, 0, 0, 0);
   assert.equal(L, SKIPPER_LOOP.legM);

@@ -20,7 +20,7 @@
 //   S.helis                                                  [{ id, flight (route id | null), tIn, pose: { x, y, z, heading, bank, pitch, v, rotor, tail, on } }]
 //   S.lights(out, o, { sunElevDeg, eye })                   nav lights and the beacon as glow records (0 by day)
 //   birthShift(...) / sightings(...)                        the first pass's timetable shift; the passes an observer sees (tests)
-//   S.gliderPass({ x, z, y, headingDeg, facingDeg }) / S.glider(pose, groundAt) / S.pass   the glider's pass (GLIDER_PASS below)
+//   S.gliderPass({ x, z, y, headingDeg, facingDeg, speedMs, column, side }, groundAt) / S.glider(pose, groundAt) / S.pass   the glider's pass (GLIDER_PASS below)
 // Frames: x east, z south, y up from the lake's surface (m); heading rad, 0 north, + clockwise; bank + right wing down.
 import { GLOW_FLOATS, NAV_GLOW, navLevel, navSector } from './night.js';
 
@@ -317,20 +317,24 @@ export function flybyTrack({ x, z, headingDeg = 0, distM = 160, agl = 120, passS
   return buildTrack(route, { groundAt });
 }
 
-// --- the glider's pass: one helicopter crosses the glider's chase view below her in the first minutes (cheat on when and where) ---
-// At Launch a helicopter 3 km or more away is reserved; 35 s in, from her live state, its leg is aimed so its closest point falls
-// 160 m out on the chase camera's line about 90 s after Launch (circling: when that line next faces the lake), 80 m below her
-// predicted height (and 110 m or more over the ground there), side-on, flying the way she turns; 2,000 m in and 1,500 m out at
-// 70 kn, then home to the airport. On the leg its height follows hers less 80 m (it climbs at most 5 m/s, only while the gap is over
-// 80 m, and descends at most 4 m/s); within 300 m with a gap under 70 m it descends (never under 70 m over the ground), and within
-// 150 m with a gap under 60 m it turns away. No pass north of the tours' shown box (no route is mapped there), out of the regular
-// tour hours, or within 10 min of the last one.
-export const GLIDER_PASS = Object.freeze({ keepM: 3000, startS: 35, closeS: [80, 100], straightS: 90, outM: 160, belowM: 80, groundM: 110,
-  inM: 2000, onM: 1500, kn: 70, lagDeg: 9, againS: 600, trim: Object.freeze([32 / 36, 40 / 36]), hold: Object.freeze({ guardM: 300, gapM: 70, turnM: 150, floorM: 60, lookM: 70, awayMs: 10 }) });
-// the leg through the closest point c ([x, z], at y m over the lake), on course courseDeg; groundAt(x, z) the ground's height
-export function gliderPassTrack({ c, y, courseDeg, groundAt = () => 0, K = GLIDER_PASS }) {
+// --- the glider's pass: one helicopter crosses the glider's chase view below her in her first half minute (cheat on when and where) ---
+// At Launch (under the veil) the farthest helicopter 3 km or more away is put on a leg aimed at her predicted flight: straight on for
+// 9 s, then circling round the launch column the way the eagle there circles, at the lake's 30° turn (26°/s). Its closest point is
+// 160 m out on the chase camera's line the first time that line faces the lake 18–32 s after Launch, 80 m below her predicted
+// height (and 110 m or more over the ground there), side-on, flying the way she turns, so it stays in view about 5 s at about
+// 45 px; the leg comes in from as far as it flies at 80 kn by then and goes 1,500 m on, then home to the airport. Until 4 s before
+// the closest point its pace is trimmed (60–104 kn) from her live circle so her camera's line meets it. On the leg its height follows
+// hers less 80 m (it climbs at most 5 m/s, only while the gap is over 80 m, and descends at most 4 m/s); within 300 m with a gap under
+// 70 m, or when its closest approach in the next 6 s at the two craft's present velocities would be under 165 m of slant, it
+// descends (never under 70 m over the ground); then, or within 150 m with a gap under 60 m, it turns away across its track. No pass north of the
+// tours' shown box (no route is mapped there), out of the regular tour hours, or within 10 min of the last one.
+export const GLIDER_PASS = Object.freeze({ keepM: 3000, closeS: [18, 32], outM: 140, belowM: 80, groundM: 110, onM: 1500, kn: 80, lagDeg: 9, againS: 600,
+  trim: Object.freeze([0.75, 1.3]), trimEndS: 4, predict: Object.freeze({ joinS: 9, turnDegS: 26, climbMs: 0.5, speedMs: 12 }),
+  hold: Object.freeze({ guardM: 300, gapM: 70, turnM: 150, floorM: 60, slantM: 165, lookS: 6, lookM: 70, awayMs: 14 }) });
+// the leg through the closest point c ([x, z], at y m over the lake), on course courseDeg, starting inM before it; groundAt(x, z) the ground's height
+export function gliderPassTrack({ c, y, courseDeg, inM, groundAt = () => 0, K = GLIDER_PASS }) {
   const h = courseDeg * DEG, dx = Math.sin(h), dz = -Math.cos(h), agl = Math.max(30, y - Math.max(0, groundAt(c[0], c[1])));
-  const p0 = [c[0] - dx * K.inM, c[1] - dz * K.inM], p2 = [c[0] + dx * K.onM, c[1] + dz * K.onM];
+  const p0 = [c[0] - dx * inM, c[1] - dz * inM], p2 = [c[0] + dx * K.onM, c[1] + dz * K.onM];
   return buildTrack({ id: 'glider', name: 'Glider pass', pts: [w(p0, K.kn, agl), w(c, K.kn, agl), w(p2, K.kn, agl), w(A, R44.cruiseKn, 300)] }, { groundAt });
 }
 
@@ -488,33 +492,31 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   if (flyby) { helis.length = 1; Object.assign(helis[0], { flight: 'flyby', tIn: flyby.t0 ?? 0 }); }
   else place(hour, birth);
   const trackOf = (H) => (H.flight === 'flyby' ? flyby.track : H.flight === 'glider' ? gp.track : tracks[H.flight]);
-  // the pass's aim at its start, from her live state: the closest point, its moment, its height and the leg's course
+  // the pass's aim at Launch from her predicted flight (GLIDER_PASS): the closest point, its moment, its height, the leg's course
   function aimPass(P, K = GLIDER_PASS) {
-    const g = gl, V = Math.max(1, Math.hypot(g.vx, g.vz)), turn = g.turnDegS ?? 0, circling = Math.abs(turn) > 10;
-    const left = (P.t0 + K.closeS[0]) - t, span = K.closeS[1] - K.closeS[0];
+    const Pr = K.predict, turn = P.column ? P.side * Pr.turnDegS : 0, V = P.speedMs ?? Pr.speedMs;
     let best = null;
-    for (let s = 0; s <= span; s += 0.5) {
-      const dtC = left + s, hd = circling ? g.headingDeg + turn * dtC - Math.sign(turn) * K.lagDeg : g.headingDeg;
-      const off = Math.abs(wrapPi((hd - P.facingDeg) * DEG));
-      if (!best || off < best.off) best = { dtC, hd, off };
-      if (!circling) { best = { dtC: P.t0 + K.straightS - t, hd, off: 0 }; break; }
+    for (let s = K.closeS[0]; s <= K.closeS[1]; s += 0.5) {
+      const hd = turn ? P.headingDeg + turn * Math.max(0, s - Pr.joinS) - Math.sign(turn) * K.lagDeg : P.headingDeg;
+      const off = turn ? Math.abs(wrapPi((hd - P.facingDeg) * DEG)) : 0;
+      if (!best || off < best.off) best = { dtC: s, hd, off };
+      if (!turn) break;
     }
-    const R = circling ? V / (Math.abs(turn) * DEG) : 0, inward = g.headingDeg * DEG + Math.sign(turn) * Math.PI / 2;
-    const cx0 = g.x + Math.sin(inward) * R, cz0 = g.z - Math.cos(inward) * R;   // the circle's centre (her own point when straight)
-    const drift = [g.wx ?? 0, g.wz ?? 0];
-    const base = circling ? [cx0 + drift[0] * best.dtC, cz0 + drift[1] * best.dtC] : [g.x + g.vx * best.dtC, g.z + g.vz * best.dtC];
-    const line = best.hd * DEG, climb = g.climb ?? 0;
+    const h0 = P.headingDeg * DEG, base = turn ? [P.column.x, P.column.z] : [P.x + Math.sin(h0) * V * best.dtC, P.z - Math.cos(h0) * V * best.dtC];
+    const line = best.hd * DEG, yHer = P.y + Pr.climbMs * best.dtC;
     for (let out = K.outM; out <= 200; out += 25) {
       const c = [base[0] + Math.sin(line) * out, base[1] - Math.cos(line) * out];
-      const y = Math.max(g.y + climb * best.dtC - K.belowM, Math.max(0, gAt(c[0], c[1])) + K.groundM);
-      if (g.y + climb * best.dtC - y < K.hold.floorM) continue;
-      const course = best.hd + (circling ? Math.sign(turn) : 1) * 90;
-      return { c, y, courseDeg: course, closeAt: t + best.dtC };
+      const y = Math.max(yHer - K.belowM, Math.max(0, gAt(c[0], c[1])) + K.groundM);
+      if (yHer - y < K.hold.floorM) continue;
+      return { c, y, courseDeg: best.hd + (turn ? Math.sign(turn) : 1) * 90, dtC: best.dtC };
     }
     return null;
   }
-  // the pick at Launch: { heli, tStartS } or null
-  function gliderPass({ x, z, y, headingDeg = 0, facingDeg = 0 }, K = GLIDER_PASS) {
+  // at Launch: { heli, closeS } or null. at: { x, z, y, headingDeg, facingDeg, speedMs, column: { x, z } | null, side: 1 | −1 };
+  // groundAt: the ground's height (the leg's clearance)
+  function gliderPass(at, groundAt = null) {
+    const K = GLIDER_PASS, { x, z } = at;
+    if (groundAt) gAt = groundAt;
     if (flyby || z < MAP_BOX.z0 || !regularOpen(lastHour, sunsetH) || t - lastPassT < K.againS) return null;
     let pick = null, far = 0;
     for (const H of helis) {
@@ -522,24 +524,30 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
       const d = H.pose.on ? Math.hypot(H.pose.x - x, H.pose.z - z) : Math.hypot(A[0] - x, A[1] - z);
       if (d >= K.keepM && d > far) { far = d; pick = H; }
     }
-    if (!pick) return null;
-    gp = { heli: pick.i, id: pick.id, t0: t, tStart: t + K.startS, facingDeg, phase: 'reserved', track: null, closeAt: null, oy: 0, ox: 0, oz: 0, minSlant: Infinity, minGap: Infinity };
+    const aim = pick ? aimPass({ facingDeg: 0, headingDeg: 0, side: 1, ...at }) : null;
+    if (!aim) return null;
+    const track = gliderPassTrack({ c: aim.c, y: aim.y, courseDeg: aim.courseDeg, inM: K.kn * KN * aim.dtC, groundAt: gAt });
+    let tC = 0, best = Infinity;
+    for (let k = 0; k < track.n; k++) { const o = k * TRACK_STRIDE, d = Math.hypot(track.S[o] - aim.c[0], track.S[o + 2] - aim.c[1]); if (d < best) { best = d; tC = k * TRACK_DT; } }
+    gp = { heli: pick.i, id: pick.id, t0: t, phase: 'leg', track, tC, rate: 1, c: aim.c, y: aim.y, closeAt: t + aim.dtC, oy: 0, ox: 0, oz: 0, minSlant: Infinity, minGap: Infinity };
+    pick.flight = 'glider'; pick.tIn = 0;
     lastPassT = t;
-    return { heli: pick.id, tStartS: K.startS };
+    return { heli: pick.id, closeS: aim.dtC };
   }
-  // the live timing: until 8 s before the closest point the leg's pace is trimmed (32–40 m/s about its 36, ±1.2 m/s²) so the helicopter
-  // reaches it as her camera's line (her heading turned on by her turn rate, less the chase camera's lag) points at it
+  // the live timing: while she circles, until 4 s before the closest point, the leg's pace is trimmed (31–54 m/s about its 41, at
+  // most ±1.2 m/s²) so the helicopter reaches it as her camera's line (her heading turned on by her turn rate, less the chase
+  // camera's lag) points at it
   function passRate(dt, K = GLIDER_PASS) {
-    const g = gl;
-    if (!g || gp.tC == null) return gp.rate ?? 1;
+    const g = gl, turn = g?.turnDegS ?? 0;
+    if (!g || Math.abs(turn) <= 10) return gp.rate;
     const H = helis[gp.heli], left = gp.tC - H.tIn;
-    if (left > 8) {
-      const turn = g.turnDegS ?? 0, V = Math.max(1, Math.hypot(g.vx, g.vz)), circling = Math.abs(turn) > 10;
-      const R = circling ? V / (Math.abs(turn) * DEG) : 0, inward = g.headingDeg * DEG + Math.sign(turn) * Math.PI / 2;
+    if (left > K.trimEndS) {
+      const V = Math.max(1, Math.hypot(g.vx, g.vz));
+      const R = V / (Math.abs(turn) * DEG), inward = g.headingDeg * DEG + Math.sign(turn) * Math.PI / 2;
       const cx = g.x + Math.sin(inward) * R, cz = g.z - Math.cos(inward) * R;
       let best = gp.rate, err = Infinity;
       for (let r = K.trim[0]; r <= K.trim[1] + 1e-9; r += 0.01) {
-        const tau = left / r, hd = (g.headingDeg + (circling ? turn * tau - Math.sign(turn) * K.lagDeg : 0)) * DEG;
+        const tau = left / r, hd = (g.headingDeg + turn * tau - Math.sign(turn) * K.lagDeg) * DEG;
         const b = Math.atan2(gp.c[0] - (cx + (g.wx ?? 0) * tau), -(gp.c[1] - (cz + (g.wz ?? 0) * tau)));
         const e = Math.abs(wrapPi(hd - b)) + 0.05 * Math.abs(r - 1);
         if (e < err) { err = e; best = r; }
@@ -555,29 +563,26 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
     if (!g || !P.on) return;
     const trackY = P.y, want = g.y - K.belowM - trackY, gap = g.y - (trackY + gp.oy);
     const dH = Math.hypot(g.x - (P.x + gp.ox), g.z - (P.z + gp.oz));
+    // see and avoid, ahead: the closest approach within lookS at the two craft's present velocities (its own from its last pose)
+    const rx = P.x + gp.ox - g.x, ry = trackY + gp.oy - g.y, rz = P.z + gp.oz - g.z, lp = gp.lastP;
+    const vx = lp && dt > 0 ? (P.x + gp.ox - lp[0]) / dt - (g.vx ?? 0) : 0, vy = lp && dt > 0 ? (trackY + gp.oy - lp[1]) / dt - (g.vy ?? 0) : 0, vz = lp && dt > 0 ? (P.z + gp.oz - lp[2]) / dt - (g.vz ?? 0) : 0;
+    const vv = vx * vx + vy * vy + vz * vz, tc = vv > 1e-6 ? Math.min(Hd.lookS, Math.max(0, -(rx * vx + ry * vy + rz * vz) / vv)) : 0;
+    const soon = Math.hypot(rx + vx * tc, ry + vy * tc, rz + vz * tc) < Hd.slantM;
     let rate = Math.max(-FLY.descent, Math.min(gap > K.belowM ? FLY.climb : 0, (want - gp.oy) / FLY.pitchTau));
-    if (dH < Hd.guardM && gap < Hd.gapM) rate = -FLY.descent;   // see and avoid: down
+    if ((dH < Hd.guardM && gap < Hd.gapM) || soon) rate = -FLY.descent;   // down
     gp.oy += rate * dt;
     const floor = Math.max(0, gAt(P.x + gp.ox, P.z + gp.oz)) + Hd.lookM - trackY;
     if (gp.oy < floor) gp.oy = floor;
-    if (dH < Hd.turnM && g.y - (trackY + gp.oy) < Hd.floorM) {   // still close: away from her across its track
+    if ((dH < Hd.turnM && g.y - (trackY + gp.oy) < Hd.floorM) || soon) {   // close, or soon: away from her across its track
       const ax = (P.x + gp.ox - g.x) / Math.max(dH, 1), az = (P.z + gp.oz - g.z) / Math.max(dH, 1);
       gp.ox += ax * Hd.awayMs * dt; gp.oz += az * Hd.awayMs * dt;
     }
     P.x += gp.ox; P.y += gp.oy; P.z += gp.oz;
+    gp.lastP = [P.x, P.y, P.z];
     const slant = Math.hypot(g.x - P.x, g.y - P.y, g.z - P.z);
     gp.minSlant = Math.min(gp.minSlant, slant); gp.minGap = Math.min(gp.minGap, g.y - P.y);
   }
   function step(H, dt, h, rate) {
-    if (gp && gp.heli === H.i && gp.phase === 'reserved' && t >= gp.tStart) {
-      const aim = gl ? aimPass(gp) : null;
-      if (aim) {
-        gp.track = gliderPassTrack({ c: aim.c, y: aim.y, courseDeg: aim.courseDeg, groundAt: gAt }); gp.closeAt = aim.closeAt; gp.c = aim.c; gp.y = aim.y; gp.phase = 'leg'; H.flight = 'glider'; H.tIn = 0;
-        let best = Infinity; for (let k = 0; k < gp.track.n; k++) { const o = k * TRACK_STRIDE, d = Math.hypot(gp.track.S[o] - aim.c[0], gp.track.S[o + 2] - aim.c[1]); if (d < best) { best = d; gp.tC = k * TRACK_DT; } }
-        gp.rate = 1;
-      }
-      else gp.phase = 'done';
-    }
     if (H.flight) {
       H.tIn += dt * (H.flight === 'glider' ? passRate(dt) : 1);
       const tr = trackOf(H);
@@ -666,7 +671,7 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
     gliderPass,
     // her live pose once a frame ({ x, y, z, vx, vy, vz, wx, wz, climb, headingDeg, turnDegS }) or null (no glider: the pass ends);
     // groundAt: the ground's height for the leg's clearance
-    glider(pose, groundAt = null) { gl = pose ?? null; if (groundAt) gAt = groundAt; if (!pose && gp && gp.phase === 'reserved') gp.phase = 'done'; },
+    glider(pose, groundAt = null) { gl = pose ?? null; if (groundAt) gAt = groundAt; },
     get pass() { return gp ? { id: gp.id, phase: gp.phase, closeAt: gp.closeAt, c: gp.c ?? null, y: gp.y ?? null, minSlant: gp.minSlant, minGap: gp.minGap, t0: gp.t0 } : null; } };
 }
 
