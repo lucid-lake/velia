@@ -678,8 +678,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   }
   let hsLoc = length(SU.hs.xyz * gn.xyz);   // the sea's Hs here (each tile's at the boat × its gain here)
   let mtf = select(1.0, mtfMod(eta, hsLoc), suOn(${SURF_BITS.mtf}u));   // #56 M1 (v1's MTF): the short waves pile on the long waves' crests
-  // #56 M1: v1's slope gain on the 85 and 12 m tiles where the pixel resolves their waves (SURF.boostReach)
-  let bst = vec2f(mix(1.0, v.boost.x, 1.0 - smoothstep(0.5 * SU.reach.x, SU.reach.x, fp)), mix(1.0, v.boost.y, 1.0 - smoothstep(0.5 * SU.reach.y, SU.reach.y, fp)));
+  // #56 M1: v1's slope gain on the 85 and 12 m tiles where the pixel resolves their waves (SURF.boostReach): by the footprint's
+  // minor axis, the one the anisotropic sample resolves (at a low eye the waves across the view stay sharp far out)
+  let fpMin = sqrt(max(min(dot(dpdx(xzw), dpdx(xzw)), dot(dpdy(xzw), dpdy(xzw))), 1e-12));
+  let bst = vec2f(mix(1.0, v.boost.x, 1.0 - smoothstep(0.5 * SU.reach.x, SU.reach.x, fpMin)), mix(1.0, v.boost.y, 1.0 - smoothstep(0.5 * SU.reach.y, SU.reach.y, fpMin)));
   // waterDetail (features.js waterDetail): each cascade's slope gain from an aperiodic noise, filtered by the footprint (W2.far: the
   // lake's mean where a pixel spans its cells); vg on the slopes, vg2 on the second moments
   ${detail && !lite ? `let vgK = smoothstep(${W2_F(W2.far[0])}, ${W2_F(W2.far[1])}, fp); let vg = mix(v.vg, W2_G, vgK); let vg2 = mix(v.vg * v.vg, W2_G2, vgK);` : ''}

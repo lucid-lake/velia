@@ -29,9 +29,11 @@ export const SURF = Object.freeze({
   // the gain drawn on the 85 m and 12 m tiles' bay share: v1 draws both at BAY_SLOPE; the 12 m tile's short, fast waves at 2
   // added a quarter to the follow camera's jumps (60 frames: fades alone 3.45 %, 2 / 2 4.33 %, 2 / 1.5 3.73 %), so 1.5 there
   tileSlope: Object.freeze([2.0, 1.5]),
-  // the gain's reach: full where the pixel's footprint is under half of it, none past it (m; the 85 m and 12 m tiles), so it
-  // steepens the waves the pixel resolves; on the unresolved ones a doubled slope is per-frame flicker (the A/B in v2/notes/water.md)
-  boostReach: Object.freeze([1e9, 1e9]),
+  // the gain's reach: full where the footprint's minor axis (the one the anisotropic sample resolves) is under half of it, none
+  // past it (m; the 85 m and 12 m tiles), so it steepens the waves the pixel resolves; on the unresolved ones a doubled slope is
+  // per-frame flicker (the A/B in v2/notes/water.md), and seen from the air (2 m and more across) its tail tipped single pixels'
+  // normals to grazing: a pale speckle over the bay's patches. A boat's eye keeps all of it about 750 m out, some to 1.5 km
+  boostReach: Object.freeze([2, 2]),
   mtf: 2.2, mtfLo: 0.35, mtfHi: 2.2,          // v1's MTF and its clamp
   nearRay: Object.freeze([0.02, 0.12]),       // m of footprint: the mirror follows the pixel's normal under the first, the mean past the second
   maskFloor: 0.45,                            // v1's Smith masking on the mirror, floored (src/water.js)
@@ -149,6 +151,9 @@ export function smithMask(nv, m2) {
 }
 // 3: how much the mirror's ray follows the pixel's own normal at a footprint fp (m)
 export const nearRay = (fp) => 1 - smooth(SURF.nearRay[0], SURF.nearRay[1], fp);
+// 2: the share of the slope gain a pixel whose footprint's minor axis is fp (m) draws on tile t (0: the 85 m tile, 1: the 12 m;
+// the shader's bst)
+export const boostReach = (fp, t) => 1 - smooth(0.5 * SURF.boostReach[t], SURF.boostReach[t], fp);
 // 5: Ultra's erosion: the foam's cover over a pattern value p (0–1) at density d (0–1)
 export const foamCover = (d, p) => (d > 0 ? smooth(SURF.foamBias[0] - d, SURF.foamBias[1] - d, p) * Math.sqrt(d) : 0);
 // 5: v1's whitecap coverage: Monahan's share of the water at wind U (m/s), the threshold J0 that share of the turbulence
