@@ -32,13 +32,15 @@ const MAX_INST = 1 + 5 + 160;          // the pontoon, the kayaks, the spots
 const FIGURE_PX = 14;                  // a kayak this long on screen or more carries its paddlers (px)
 const KAYAK_DRAW_M = 900, SPOT_DRAW_M = 1200, MIRROR_M = 450;   // m: her mirror in the water drawn within MIRROR_M of the eye
 export const LED = Object.freeze({ pool: 0.03, hull: 0.3, deck: 0.35, under: 0.01, poolR: 2.2, cabin: 0.012, courtesy: 0.6, spill: 0.004 });   // the night LEDs' radiances and the pool's radius (m, over 1 m of water); cabin: the roof strip's warm fill under the roof; spill: the cabin's light on the water beside her
-// the ripples that break her mirror: their slope's spread on a glassy lake and at windM[1] m/s (rad), the wind's speeds between, and
-// the trains (their angle off the wind's travel, rad; their wavenumber, rad/m: 1.2, 0.76 and 0.5 m waves)
 // her logs' waterline in her frame: from the nose cone's foot to the tail's cap (z, m) and its half width at the waterline (a 0.32 m
 // tube whose centre rides 4 cm up)
 const LOGS = Object.freeze({ z: Object.freeze([PONTOON.deckZ[0] + 0.1, PONTOON.deckZ[1] + 0.35]), halfB: PONTOON.tubeR });
+// the ripples that break her mirror: their slope's spread on a glassy lake and at windM[1] m/s (rad), the wind's speeds between, and
+// the trains (their angle off the wind's travel, rad; their wavenumber, rad/m: 1.2, 0.76 and 0.5 m waves)
 const RIPPLE = Object.freeze({ slope: Object.freeze([0.012, 0.09]), windM: Object.freeze([0.5, 7]),
   trains: Object.freeze([Object.freeze([0, 5.2]), Object.freeze([0.9, 8.3]), Object.freeze([-1.1, 12.6])]) });
+// a post's image gone where its own sideways shift parts from its joints' by these (post radii: from, to)
+const POST_BREAK = Object.freeze([3, 8]);
 const REC = 5;                                // vec4 per instance record
 const DEG = Math.PI / 180;
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -60,7 +62,7 @@ const TOUR_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> TI: array<vec4f>;
 var<private> SEG: array<vec4f, ${SEGS.length}> = array<vec4f, ${SEGS.length}>(${SEGS.map((s) => `vec4f(${s.map((x) => x.toFixed(2)).join(', ')})`).join(', ')});
 var<private> CHS: array<vec2u, ${CH.length}> = array<vec2u, ${CH.length}>(${CH.map(([a, b]) => `vec2u(${a}u, ${b}u)`).join(', ')});
-struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) inst: u32 }
+struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) inst: u32, @location(5) lat: f32 }
 fn place(p: vec3f, n: vec3f, slot: f32, ii: u32, flip: bool) -> TV {
   let r0 = TI[ii * ${REC}u]; let r1 = TI[ii * ${REC}u + 1u]; let r2 = TI[ii * ${REC}u + 2u];
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
@@ -69,7 +71,27 @@ fn place(p: vec3f, n: vec3f, slot: f32, ii: u32, flip: bool) -> TV {
   var o: TV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = u32(slot + 0.5); o.inst = ii; return o;
 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> TV { return place(p, n, slot, ii, false); }
-@vertex fn vsMirror(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> TV { return place(p, n, slot, ii, true); }
+// her mirror's points sent across the view by the ripples (ripLat m along ripAcross): the facet at the surface point under the reflected
+// ray tips it sideways by twice its slope across the view times the ray's elevation there (sin), over the gap from that point to her,
+// so her posts' image wavers and kinks at each joint as a pole's does on a rippled lake (render/tourBoatMesh.js POST_STEP_M)
+fn ripAcross(wp: vec3f) -> vec2f { let d = wp - F.cam.xyz; return normalize(vec2f(-d.z, d.x) + vec2f(1e-5, 0.0)); }
+fn ripLat(wp: vec3f) -> f32 {
+  let eye = F.cam.xyz; let dir = wp - eye;
+  let S = eye.xz + dir.xz * ((eye.y - 0.12) / max(eye.y - wp.y, 1e-3));
+  let sinE = (eye.y - 0.12) / max(length(vec3f(S.x - eye.x, 0.12 - eye.y, S.y - eye.z)), 1e-3);
+  return 2.0 * dot(ripSlope(S, F.cam.w), ripAcross(wp)) * sinE * length(wp.xz - S);
+}
+@vertex fn vsMirror(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> TV {
+  var o = place(p, n, slot, ii, true); let wp = o.world; let lat = ripLat(wp); let ac = ripAcross(wp);
+  o.world = vec3f(wp.x + ac.x * lat, wp.y, wp.z + ac.y * lat); o.lat = lat; o.pos = F.viewProj * vec4f(o.world, 1.0); return o;
+}
+// a post's image breaks into dashes: where a point's own sideways shift parts from the one its joints carry by more than a few post
+// radii (POST_BREAK: from and to, radii), its image has moved off this pixel (onPost: a point of her posts, in her frame)
+fn onPost(lp: vec3f) -> bool {
+  let dz = min(${PONTOON.posts.map((z) => `abs(lp.z - ${z.toFixed(4)})`).reduce((a, b) => `min(${a}, ${b})`)}, 1e9);
+  return abs(abs(lp.x) - ${PONTOON.postX.toFixed(4)}) < ${(2 * PONTOON.postR).toFixed(4)} && dz < ${(2 * PONTOON.postR).toFixed(4)} && lp.y > ${PONTOON.postY[0].toFixed(4)} && lp.y < ${PONTOON.postY[1].toFixed(4)};
+}
+fn postBreak(d: f32) -> f32 { return 1.0 - smoothstep(${(POST_BREAK[0] * PONTOON.postR).toFixed(4)}, ${(POST_BREAK[1] * PONTOON.postR).toFixed(4)}, abs(d)); }
 fn toLocal(I: u32, d: vec3f) -> vec3f { let r0 = TI[I]; let r1 = TI[I + 1u]; let r2 = TI[I + 2u]; return normalize(vec3f(r0.x * d.x + r1.x * d.y + r2.x * d.z, r0.y * d.x + r1.y * d.y + r2.y * d.z, r0.z * d.x + r1.z * d.y + r2.z * d.z)); }
 fn th3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn vn3(p: vec3f) -> f32 {
@@ -242,7 +264,8 @@ struct TMOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
   let fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
   // the ripples break it: a moving shimmer across it (bands along the view, two scales), deeper parts fainter
   let rip = 0.55 + 0.45 * vn3(vec3f(v.world.x * 0.9, F.cam.w * 0.8, v.world.z * 0.9 + v.world.y * 3.0)) * vn3(vec3f(v.world.x * 3.1 + F.cam.w * 1.3, 0.0, v.world.z * 3.1));
-  let a = fres * 0.6 * exp(-src.world.y / 3.0) * rip;
+  var a = fres * 0.6 * exp(-src.world.y / 3.0) * rip;
+  if (onPost(v.lp)) { let ac = ripAcross(v.world); a *= postBreak(ripLat(vec3f(v.world.x - ac.x * v.lat, v.world.y, v.world.z - ac.y * v.lat)) - v.lat); }
   var o: TMOut; o.c = vec4f(col * a, a); o.depth = cp.z / cp.w; return o;
 }
 fn hashS(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

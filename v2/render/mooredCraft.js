@@ -340,15 +340,19 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // the dark line where she meets the water, the skylight her flare takes off the water beside her; under a high sun (hi) her flare's
   // own shadow lies on the water at her side and the lake's bright body light washes a light tuck out, so both grow (noon read weak)
   let hi = smoothstep(${f(MOORED_CONTACT.highSun[0])}, ${f(MOORED_CONTACT.highSun[1])}, F.sun.w);
-  let line = (1.0 - smoothstep(0.0, 0.12 * (1.0 + 1.2 * hi) + 2.0 * fw, dist)) * min(${f(MOORED_CONTACT.line)} * (1.0 + 0.3 * hi), 0.85);
-  let ao = min(${f(MOORED_CONTACT.ao)} * (1.0 + 0.6 * hi), 0.75) * exp(-dist / (${f(MOORED_CONTACT.aoM)} * (1.0 + 0.8 * hi)));
+  let line = (1.0 - smoothstep(0.0, 0.12 * (1.0 + 3.5 * hi) + 2.5 * fw, dist)) * min(${f(MOORED_CONTACT.line)} * (1.0 + 0.5 * hi), 0.9);
+  let ao = min(${f(MOORED_CONTACT.ao)} * (1.0 + 0.8 * hi), 0.85) * exp(-dist / (${f(MOORED_CONTACT.aoM)} * (1.0 + 0.8 * hi)));
   let aD = line + ao * (1.0 - line);
+  // her topsides' image starts past the line (the line is the water's own fold against her; her white image over it hid the line),
+  // and under a high sun her own shade takes it near her side (seen from above her flare hides the line; her white image washed out
+  // the shade beside it)
+  let aRl = aR * (1.0 - line) * (1.0 - hi * ao);
   // a slow ring of ripples off her sides as she works on her lines: the sky caught on their faces
   var R = Dr; R.y = max(R.y, 0.02);
   let rip = pow(max(sin(dist * 24.0 - tt * 2.1 + wob * 4.0), 0.0), 6.0) * exp(-dist / 0.5) * ${f(MOORED_CONTACT.ripple)} * (1.0 - smoothstep(0.02, 0.08, fw));
   let add = skyMirror(normalize(R)) * fres * rip;
-  let a = (aR + aD * (1.0 - aR)) * fade;
-  return vec4f((refl * aR + add) * fade, a);
+  let a = (aRl + aD * (1.0 - aRl)) * fade;
+  return vec4f((refl * aRl + add) * fade, a);
 }`;
 
 // Play as Tessie: the fleet seen from under the water, in two passes of one module (render/underMedium.js UNDER_SIDE_WGSL). The twin is

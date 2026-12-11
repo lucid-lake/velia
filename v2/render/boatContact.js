@@ -24,8 +24,9 @@ import { HERO_PLAN, HULL_RIM, HULL_BAND_WGSL, planHalfBeam } from './boat/hullRi
 
 // reach: m round her plan; floorPx: the least the quad reaches out from her plan, in pixels of the water there (a far hull's line);
 // line: the contact line's darkness, lineM its least width (m) and px its floor (pixels); ao and aoM: the flare's shade and its
-// fall-off (m); ring: the rest ring's foam (alpha) and its band (m off her side); lace: the broken lace's strength at the wind's gate
-// (0: none) and laceM the scale of its band (1: the player's, 0.56 m out); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
+// fall-off (m); wet: a light line at her foot (the wet film and the meniscus catching the sky: a dark hull's line on dark water reads
+// as nothing), wetM its least width (m) and wetPx its floor (pixels); ring: the rest ring's foam (alpha) and its band (m off her
+// side); lace: the broken lace's strength at the wind's gate (0: none) and laceM the scale of its band (1: the player's, 0.56 m out); bow: the bow wave's foam, its arms' spread (tan 19.5°, the
 // Kelvin angle), length (s of travel) and armL (m at rest), armW the arms' half width (m), waves their wavelets per metre (0: none),
 // roll the white roll's strength and rollM its
 // fall-off off her side (m); wash: the quarter wash's foam and its length (m + s of travel); full: m/s by which the wave and the wash
@@ -33,17 +34,17 @@ import { HERO_PLAN, HULL_RIM, HULL_BAND_WGSL, planHalfBeam } from './boat/hullRi
 // the roll tears into a spray sheet streaming aft); lift: m the quad rides over her waterline (each pixel is laid back onto it along
 // the eye's ray); sunFloor: the foam's share of the sun when it is low (a volume, not a sheet); view: the eye's elevation (deg) over
 // which a small craft's foam fades in (a flat V seen low across the water reads as floating bars), null: always
-export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, lineM: 0.1, px: 2.0, ao: 0.42, aoM: 0.7, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
+export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, lineM: 0.1, px: 2.0, ao: 0.42, aoM: 0.7, wet: 0, wetM: 0.05, wetPx: 1.5, ring: 0.26, ringM: Object.freeze([0.18, 0.6]),
   lace: 0.8, laceM: 1.0, bow: 0.95, spread: 0.354, bowS: 1.6, armL: 2.0, armW: 0.12, roll: 1.3, rollM: 0.2, waves: 0, wash: 0.6, washM: 3.0, washS: 1.4, full: 5.0,
   plane: 1.0, lift: 0.1, sunFloor: 0.35, view: null });
 // the other craft's looks, each the power craft's with its own widths: the paddle-wheeler (a 46 m hull: her shade and ring as wide as
-// her flare's, the lace in a wider band), a sloop on the rival slots (her line and shade nearer the player's, no soft ring: the lace
-// is hers), the kayaks and paddleboards (a hand's ring, a V of broken water off the bow from a cruise's 1.3 m/s at v1's 38° half
-// angle, nothing planing), the glass boat's logs (two 0.64 m tubes)
+// her flare's, a light wet line at her dark boot top, the lace stronger and in a wider band), a sloop on the rival slots (her line and
+// shade nearer the player's, no soft ring: the lace is hers), the kayaks and paddleboards (a dark tuck and shade under their low rails, a hand's ring, a V of broken wavelets off the bow
+// from a cruise's 1.3 m/s at v1's 38° half angle, nothing planing), the glass boat's logs (two 0.64 m tubes)
 export const CONTACT_LOOKS = Object.freeze({
-  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, ring: 0.22, ringM: Object.freeze([0.3, 1.1]), lace: 1.4, laceM: 2.2, plane: 0 }),
+  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.6, wetM: 0.07, wetPx: 1.6, ring: 0.22, ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
   sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
-  small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.6, lineM: 0.03, px: 2.0, ao: 0.3, aoM: 0.22, ring: 0.2, ringM: Object.freeze([0.03, 0.16]), lace: 0,
+  small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
     bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]) }),
   logs: Object.freeze({ ...BOAT_CONTACT, reach: 1.6, line: 0.6, lineM: 0.05, ao: 0.4, aoM: 0.4, ring: 0.2, ringM: Object.freeze([0.06, 0.3]), lace: 0.8, laceM: 0.7, plane: 0 }),
 });
@@ -121,6 +122,10 @@ ${!hero && L.lace > 0 ? `  // the lace against her side in a breeze (render/boat
   // on a glassy lake, giving way to the bow wave as she gathers way
   let lace = heroLace(P.xz / ${f(L.laceM)}, dist / ${f(L.laceM)}, tt, heroLaceGate(F.wind.x), fw / ${f(L.laceM)})
     * ${f(L.lace)} * (1.0 - k);` : '  let lace = 0.0;'}
+${!hero && L.wet > 0 ? `  // the wet line at her foot: the sky in the meniscus and the film on her boot top, thin, lit as the foam is (on dark paint and dark
+  // water the dark line alone is lost), the dark tuck just outside it
+  let wW = max(${f(L.wetM)}, ${f(L.wetPx)} * fw);
+  let wet = (1.0 - smoothstep(0.5 * wW, wW, dist)) * (0.45 + 0.55 * smoothstep(0.25, 0.75, n)) * ${f(L.wet)};` : '  let wet = 0.0;'}
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
   let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
@@ -135,8 +140,11 @@ ${!hero && L.lace > 0 ? `  // the lace against her side in a breeze (render/boat
   // the Kelvin angle, thin crests that thin and fade aft
   let bowAlong = ${f(L.roll)} * exp(-dist / (${f(L.rollM)} + 0.05 * sp)) * exp(min(s, 0.0) / 0.25) * (1.0 - smoothstep(0.2 * hl, 0.4 * hl + 0.3 * sp, sf));
   let arm = exp(-abs(dist - ${f(L.spread)} * sf) / (${f(L.armW)} + 0.03 * sf)) * exp(-sf / (${f(L.armL)} + ${f(L.bowS)} * sp)) * step(0.0, s);${L.waves > 0 ? `
-  // a small hull's arms in wavelets along them (v1's bow ripple: a slow hull's diverging waves, never one even streak)
-  let armW = arm * (0.35 + 0.65 * pow(cos(${f(Math.PI * L.waves)} * sf), 2.0));` : `
+  // a small hull's arms as short wavelets (v1's bow ripple: a slow hull's diverging waves, never one even streak): crests set across
+  // the arm in echelon (each one tipped back off the arm's line), apart, and torn by a fine grain of their own
+  let crest = pow(max(cos(${f(2 * Math.PI * L.waves)} * (sf - 2.0 * (dist - ${f(L.spread)} * sf))), 0.0), 3.0);
+  let brk = smoothstep(0.3, 0.7, blN3(vec3f(s * 6.0 - tt * 0.6, dist * 14.0, x * 2.0 + tt * 0.9)));
+  let armW = arm * crest * brk;` : `
   let armW = arm;`}
 ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet streaming aft along her chines (long streaks, fine across them), never one smooth smear;
   // it leaves her side a hand out (the sheet lifts off the chine), so no white rules her wetted plan's edge
@@ -151,7 +159,7 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));
   let vf = smoothstep(${f(L.view[0])}, ${f(L.view[1])}, el);` : '  let vf = 1.0;'}
-  let foam = clamp(ring + lace + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+  let foam = clamp(ring + lace + wet + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);

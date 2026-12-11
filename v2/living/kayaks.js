@@ -36,7 +36,7 @@ import { decodeGrid16 } from '../terrain/decode.js';   // a .lsz or a .lsh
 
 const KAYAK_URL = new URL('../assets/kayak/kayak.kyb.gz', import.meta.url);
 
-export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors = [], flags, P, tBase, manifest, terrain, mirrors = false, under = false, sup = null, contact = false }) {   // contact: the kayaks' and boards' contact with the lake (src/core/features.js craftContact)   // under: phase 2a (src/core/features.js tessieUnder)
+export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors = [], flags, P, tBase, manifest, terrain, mirrors = false, under = false, sup = null, contact = false }) {   // under: phase 2a (src/core/features.js tessieUnder); contact: the kayaks' and boards' contact with the lake (craftContact)
   if (!kayaksOn(flags.kayaks == null ? undefined : String(flags.kayaks))) return null;
   const R = createKayaksRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors, mirrors, under });
   const S = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, seed: P.seed });
@@ -163,7 +163,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     drawMirror(pass, c) { if (fleet && self.on) R.drawMirror(pass, c); },   // the kayakers in the water's mirror (after the water)
     splash: S, sup: U,   // the paddleboarders (living/sup.js; null off South Lake or on a phone)
     setAudio(audio) { if (!P.headless && audio) sound = createKayakSound({ audio }); },
-    stats() { return { ...(fleet ? fleet.stats() : { out: 0 }), render: R.stats, splash: S.stats, ms: t, ...(U ? { sup: U.stats() } : {}) }; },
+    stats() { return { ...(fleet ? fleet.stats() : { out: 0 }), render: R.stats, splash: S.stats, ms: t, ...(U ? { sup: U.stats() } : {}), ...(C ? { contact: { ...C.stats } } : {}) }; },   // contact: the hulls in the quad this frame, its draw
   };
   return self;
 }

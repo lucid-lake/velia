@@ -253,8 +253,10 @@ Every other hull on the lake shares the contact quad, each kind with its own loo
 - **The power craft** (`BOAT_CONTACT`; render/smallCraft.js, the committee boat): planing, the soft band beside her chines deepens and
   widens with her speed (x 1.5, over 1.8 x the width) while the line keeps its width (a wider line drew her wetted plan's corners as a
   hard outline); the bow's white roll tears into a spray sheet streaming aft along her keel's line, a hand off her side.
-- **The paddle-wheeler** (`paddle`): her shade over 1.6 m, a ring 0.3-1.1 m out, the lace in a band 1.8 x the player's. Why hers did not
-  show: the quad drew (a test paint covered her side), but its look was a runabout's: a 2 px dark line on her dark-red boot top and a
+- **The paddle-wheeler** (`paddle`): her shade over 1.6 m, a ring 0.3-1.1 m out, the lace stronger (2.2) in a band 2.2 x the player's,
+  and a light wet line at her foot (`wet`: the sky in the meniscus and the film on her boot top, 7 cm or 1.6 px, lit as the foam is,
+  broken by the ripples' noise), the dark tuck just outside it: on her dark-red boot top over dusk water the dark line alone read as
+  nothing at 1x. Why hers did not show: the quad drew (a test paint covered her side), but its look was a runabout's: a 2 px dark line on her dark-red boot top and a
   30 % darkening of the dusk water over 0.7 m, so 161 pixels changed at the review frame; and past about 100 m the quad's fixed 3 m reach
   was under a pixel, so a far hull's line had nothing to draw on.
 - **Every look:** the quad reaches at least `floorPx` (4) pixels of the water out from her plan at any range (`reachOf`, from the
@@ -265,15 +267,23 @@ Every other hull on the lake shares the contact quad, each kind with its own loo
   lake's boats and the boats at anchor. Each record is her waterline's centre on the mean of her own 5 x 3 patch (render/boat.js
   `eachRival`), shifted to lee by her heel, on the player's plan; her speed from her moves (settling over 0.6 s; a jump over 8 m is a new
   placement). They have no wake map, so her bow wave and quarter wash are the quad's own.
-- **The kayaks and paddleboards** (`small`; render/paddlerContact.js, made in living/kayaks.js): the line, a hand's ring, and v1's bow
-  ripple: a V at 38° each side from a cruise's 1.3 m/s, faded in between 8° and 18° of the eye's elevation (a flat V seen low across the
-  water reads as bars). Every kayak (full, mid and far) and board in one draw.
+- **The kayaks and paddleboards** (`small`; render/paddlerContact.js, made in living/kayaks.js): a dark tuck and shade under their low
+  rails (line 0.75 over 5 cm or 2.5 px, shade 0.45 over 0.35 m: a board on bright shallow water showed no change before), a hand's ring,
+  and v1's bow ripple: a V at 38° each side from a cruise's 1.3 m/s as short wavelets, 1.7 a metre, each crest tipped back off the arm's
+  line and torn by its own grain (one even arm read as a floating white bar), faded in between 8° and 18° of the eye's elevation. Their
+  plan draws in aft to 0.35 of its beam. Every kayak (full, mid and far) and board in one draw; a page test reads its records and draw
+  (`tests/pages/craftContact.page.mjs`).
 - **The glass boat's logs** (`logs`; render/tourBoat.js): one record a log, from the nose cone's foot to the tail's cap. Her mirror is
   broken by the ripples: at the surface point each facet tips the reflected ray by twice its slope along the view (`RIPPLE`: three short
   trains about the wind's travel, 0.012 rad of slope on a glassy lake to 0.09 at 7 m/s), so the ray meets her that much higher or lower
-  (the tilt times the gap to her side) and her name breaks into bands.
+  (the tilt times the gap to her side) and her name breaks into bands. Across the view the same facet sends the ray sideways by twice its
+  slope times the ray's elevation there (`ripLat`, in the mirror's vertex stage), so her posts, in 0.25 m lengths on the high mesh
+  (render/tourBoatMesh.js `POST_STEP_M`), kink at each joint; between the joints a post's fragment whose own shift parts from its joints'
+  by 3-8 radii fades out (`POST_BREAK`), so her posts' image breaks into tilted dashes, never a straight rule.
 - **The moored fleet** (render/mooredCraft.js fsContact): under a high sun (`highSun`, sin of the elevation 0.5-0.9) the line widens
-  to 2.2 x and darkens by 30 %, the shade deepens by 60 % over 1.8 x the width. The fleet is not drawn in a race; the start area's boats
+  to 4.5 x (0.54 m) and darkens by half (at most 0.9), the shade deepens by 80 % (at most 0.85) over 1.8 x the width, and her topsides'
+  image gives way to both (`aRl`: past the line, and at noon under her shade). Why noon read weak: seen from above, her flare hides the
+  water at her side, so a 0.26 m line lay under her hull, and her white image over the shade beside it washed it out. The fleet is not drawn in a race; the start area's boats
   are the committee boat and the rivals, which share the quads above.
 - **Phone:** none of these craft are on a phone but Regatta's one near rival, and `craftContact` is off there; the power craft and the
   paddle-wheeler keep their own tiers (no contact on a phone). Tests: `tests/craft-contact.test.mjs`.
