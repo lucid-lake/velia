@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGIONS } from '../forest/lod.js';
-import { VARIETY, varietyOf, vary, underAt, yardVary, JEFFREY_DATA, varietyScatterWgsl, varietyDrawWgsl, gladeAt, outcropAt, startGroundOf, startGroundWgsl } from '../forest/variety.js';
+import { VARIETY, varietyOf, vary, underAt, yardVary, JEFFREY_DATA, varietyScatterWgsl, varietyDrawWgsl, outcropAt, rockAt, OUTCROP_STEEP, startGroundOf, startGroundWgsl } from '../forest/variety.js';
 import { SPECIES, DATA_EXTRA, pickVariant } from '../forest/trees.js';
 import { SHAPES } from '../render/forest.js';
 import { LAYER_SHIFT, nearKey } from '../forest/near.js';
@@ -90,34 +90,44 @@ test('the far stand on the new starts\' hills: none at any other start, none on 
   }
 });
 
-test('the far hills at Tahoe City and Zephyr Cove: clearings and granite outcrops, the same patches in the stand and the ground', () => {
+test('the far hills at Tahoe City and Zephyr Cove: granite outcrops on the steep faces, the same patches in the stand and the ground', () => {
   for (const key of [...OLD, 'sand-harbor']) {
     const V = varietyOf(REGIONS[key]);
-    assert.equal(V.glade, 0); assert.equal(V.outcrop, null);
+    assert.equal(V.outcrop, null);
     assert.equal(startGroundOf(REGIONS[key]), null, `${key}: the terrain's text unchanged`);
     assert.equal(startGroundWgsl(startGroundOf(REGIONS[key])), '');
-    assert.doesNotMatch(varietyScatterWgsl(V), /vOutcrop|vGlade/);
+    assert.doesNotMatch(varietyScatterWgsl(V), /vOutcrop/);
   }
   for (const key of ['tahoe-city', 'zephyr-cove']) {
     const V = varietyOf(REGIONS[key]), G = startGroundOf(REGIONS[key]);
-    assert.ok(G && G.glade > 0 && G.outcrop, key);
-    assert.match(startGroundWgsl(G), /fn vGlade\(x: f32, z: f32\) -> f32[\s\S]*fn vOutcrop\(x: f32, z: f32, y: f32, steep: f32\) -> f32/);
-    assert.match(varietyScatterWgsl(V), /fn vOutcrop[\s\S]*fn vGlade|fn vGlade[\s\S]*fn vOutcrop/);
-    // over a 3 x 3 km hill: some ground in outcrops, some in clearings, most still stand
-    let rock = 0, glade = 0, n = 0, removed = 0;
+    assert.ok(G && G.outcrop, key);
+    assert.match(startGroundWgsl(G), /fn vOutcrop\(x: f32, z: f32, y: f32, steep: f32\) -> f32/);
+    assert.match(varietyScatterWgsl(V), /fn vOutcrop/);
+    // over a 3 x 3 km hill: on a steep face some ground in outcrops; on the gentle hilltops (the land cover's forest, no bare rock)
+    // none, so a far hill seen from a wing keeps its canopy, not pale patches; the stand mostly kept either way
+    let rock = 0, gentle = 0, n = 0, removed = 0;
     for (let i = 0; i < 120; i++) for (let j = 0; j < 120; j++) {
       const x = -6000 + 25 * i, z = -28000 + 25 * j; n++;
-      const o = outcropAt(x, z, 200, 0.3, V), g = gladeAt(x, z, V);
-      assert.ok(o >= 0 && o <= V.outcrop[0] + 1e-9 && g >= 0 && g <= V.glade + 1e-9);
-      if (o > 0.5) rock++; if (g > 0.5) glade++;
+      const o = outcropAt(x, z, 200, OUTCROP_STEEP[1], V);
+      assert.ok(o >= 0 && o <= V.outcrop[0] + 1e-9);
+      if (o > 0.5) rock++;
+      gentle = Math.max(gentle, outcropAt(x, z, 200, OUTCROP_STEEP[0], V), outcropAt(x, z, 200, 0.15, V));
       const t = vary({ x, z, y: 200, steep: 0.3, c: new Array(11).fill(0), h: 20, r: 3, layer: 0, p: 1, u: hashes(i * 131 + j) }, V);
       if (t.why || t.shrub) removed++;
     }
-    assert.ok(rock / n > 0.02 && rock / n < 0.2, `${key}: outcrops ${(100 * rock / n).toFixed(1)} %`);
-    assert.ok(glade / n > 0.01 && glade / n < 0.15, `${key}: clearings ${(100 * glade / n).toFixed(1)} %`);
+    assert.ok(rock / n > 0.02 && rock / n < 0.25, `${key}: outcrops on a steep face ${(100 * rock / n).toFixed(1)} %`);
+    assert.equal(gentle, 0, `${key}: no outcrop on ground gentler than ${OUTCROP_STEEP[0]} m / m`);
     assert.ok(removed / n < 0.6, `${key}: the stand mostly kept (${(100 * removed / n).toFixed(1)} % removed)`);
-    assert.equal(outcropAt(-6000, -28000, V.outcrop[2] - 1, 0.3, V), 0, 'no outcrop on the low shore');
+    assert.equal(outcropAt(-6000, -28000, V.outcrop[2] - 1, OUTCROP_STEEP[1], V), 0, 'no outcrop on the low shore');
   }
+});
+
+test('Zephyr Cove\'s hills (88 % forest, no bare rock in the land cover): granite breaks the stand only on the default steep band', () => {
+  const V = varietyOf(REGIONS['zephyr-cove']);
+  assert.deepEqual([V.rock, V.rockSlope], [VARIETY.rock, VARIETY.rockSlope]);
+  let broken = 0;
+  for (let i = 0; i < 200; i++) for (let j = 0; j < 200; j++) broken = Math.max(broken, rockAt(13000 + 20 * i, -9000 + 20 * j, 0.4, V));
+  assert.equal(broken, 0, 'a 22 deg face keeps its stand');
 });
 
 test('the new starts\' crowns: heights spread per tree, a colour per tree and by age, grey red-brown bark', () => {
