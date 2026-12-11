@@ -25,7 +25,7 @@ import { createCraft, stepFrame } from './flight.js';
 
 export const RIDGE = Object.freeze({
   lookS: 20, minM: 60, maxM: 100, lowS: 8, edgeM: 90, metS: Object.freeze([4, 6]), handsS: 120, clearM: 15,
-  everyS: 0.25, padM: 6, circleM: 32, tries: 16, climbM: 60,   // climbM: what the circling pilot gains in handsS from the start
+  everyS: 0.25, padM: 6, circleM: 32, tries: 16, refine: 2, weak: 3, climbM: 60,   // climbM: what the circling pilot gains in handsS from the start
   passes: Object.freeze([32, 60, -32]), metAts: Object.freeze([4.5, 5.5]),   // the glides tried on each heading: off the core (m), the edge's time (s)
 });
 const DT = 1 / 60, R = RIDGE;

@@ -3,12 +3,12 @@
   {
    "birth": "fannette",
    "hour": 12,
-   "site": "search",
+   "site": "authored",
    "ridge": false,
-   "gain": 304.215,
-   "noLiftGain": -139.275,
-   "handsGain": -3.763,
-   "handsClear": 174.339,
+   "gain": 255.691,
+   "noLiftGain": -147.838,
+   "handsGain": -177.131,
+   "handsClear": 474.641,
    "joinedAt": 0
   },
   {
@@ -25,13 +25,13 @@
   {
    "birth": "narrows",
    "hour": 12,
-   "site": "lake",
-   "ridge": true,
-   "gain": 282.63,
-   "noLiftGain": -131.191,
-   "handsGain": -126.985,
-   "handsClear": 37.334,
-   "joinedAt": 6.783
+   "site": "authored",
+   "ridge": false,
+   "gain": 255.691,
+   "noLiftGain": -147.838,
+   "handsGain": -177.131,
+   "handsClear": 474.641,
+   "joinedAt": 0
   },
   {
    "birth": "narrows",
@@ -49,44 +49,44 @@
    "hour": 12,
    "site": "authored",
    "ridge": true,
-   "gain": 343.181,
-   "noLiftGain": -75.928,
-   "handsGain": 16.575,
-   "handsClear": 66.035,
-   "joinedAt": 7.15
+   "gain": 344.923,
+   "noLiftGain": -75.728,
+   "handsGain": 17.065,
+   "handsClear": 65.758,
+   "joinedAt": 6.733
   },
   {
    "birth": "ski-run",
    "hour": 18.75,
    "site": "authored",
    "ridge": true,
-   "gain": 90.464,
-   "noLiftGain": -135.267,
-   "handsGain": -132.92,
-   "handsClear": 65.842,
-   "joinedAt": 7.783
+   "gain": 95.583,
+   "noLiftGain": -134.697,
+   "handsGain": -56.654,
+   "handsClear": 31.067,
+   "joinedAt": 6.35
   },
   {
    "birth": "harbour",
    "hour": 12,
    "site": "authored",
    "ridge": true,
-   "gain": 343.181,
-   "noLiftGain": -75.928,
-   "handsGain": 16.575,
-   "handsClear": 66.035,
-   "joinedAt": 7.15
+   "gain": 344.923,
+   "noLiftGain": -75.728,
+   "handsGain": 17.065,
+   "handsClear": 65.758,
+   "joinedAt": 6.733
   },
   {
    "birth": "harbour",
    "hour": 18.75,
    "site": "authored",
    "ridge": true,
-   "gain": 90.464,
-   "noLiftGain": -135.267,
-   "handsGain": -132.92,
-   "handsClear": 65.842,
-   "joinedAt": 7.783
+   "gain": 95.583,
+   "noLiftGain": -134.697,
+   "handsGain": -56.654,
+   "handsClear": 31.067,
+   "joinedAt": 6.35
   },
   {
    "birth": "zephyr-cove",
@@ -148,11 +148,11 @@
    "hour": 18.75,
    "site": "search",
    "ridge": true,
-   "gain": 155.558,
-   "noLiftGain": -35.182,
-   "handsGain": 75.605,
-   "handsClear": 80.291,
-   "joinedAt": 6.767
+   "gain": 154.534,
+   "noLiftGain": -32.092,
+   "handsGain": 64.311,
+   "handsClear": 66.953,
+   "joinedAt": 6.367
   }
  ],
  "scenarios": [

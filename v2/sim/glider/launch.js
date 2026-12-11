@@ -183,16 +183,26 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
         }
         if (!tr || tr.p.y < sy + RIDGE.minM) continue;
         // the score: the low seconds, the lake in the view, and her height over the column's source (a low column is narrow and weak)
-        tries.push({ b, tr, score: tr.lowS / RIDGE.lookS + L.w.view * viewShare(tr.p.x, tr.p.z, tr.p.y, b) + L.w.column * Math.min(1, (tr.p.y - sy) / L.columnM) });
+        tries.push({ b, tr, metAt, score: tr.lowS / RIDGE.lookS + L.w.view * viewShare(tr.p.x, tr.p.z, tr.p.y, b) + L.w.column * Math.min(1, (tr.p.y - sy) / L.columnM) });
       }
     }
     tries.sort((a, c) => c.score - a.score);
-    for (const { b, tr } of tries.slice(0, RIDGE.tries)) {
-      const at = { p: tr.p, heading: b, speedMs: steadyGlide(polar, polar.clTrim, rho(tr.p.y)).speedMs };
-      if (!ridgeOf(ridge.fly(polar, at, RIDGE.lookS)).ok || clearOf(ridge.fly(polar, at, RIDGE.handsS)) < RIDGE.clearM + RIDGE.padM) continue;   // with room for the flown air's own steps
-      if (climbOf(ridge.fly(polar, at, RIDGE.handsS, true)) < RIDGE.climbM) continue;   // and the circling pilot still climbs in its column
-      const c = col(tr.p.y);
-      return { ...pose, at, eagle: { x: c.x, y: tr.p.y + L.eagleUpM, z: c.z }, ridge: true };
+    let weak = 0;   // the starts from which the circling pilot did not climb: after RIDGE.weak of them the column is too young for this craft
+    for (const { b, tr, metAt } of tries.slice(0, RIDGE.tries)) {
+      if (weak >= RIDGE.weak) break;
+      const at = { p: { ...tr.p }, heading: b, speedMs: steadyGlide(polar, polar.clTrim, rho(tr.p.y)).speedMs };
+      // the straight glide is a guess (the air aloft, the ridge's lift and the edge's roll move her): flown, then moved along the
+      // heading by the edge's lateness and up or down by the least height's miss, at most RIDGE.refine times
+      let r = ridgeOf(ridge.fly(polar, at, RIDGE.lookS));
+      for (let k = 0; k < RIDGE.refine && !r.ok && r.metS != null && Number.isFinite(r.minM); k++) {
+        const ahead = (r.metS - metAt) * at.speedMs;
+        at.p.x += Math.sin(b) * ahead; at.p.z -= Math.cos(b) * ahead; at.p.y += RIDGE.minM + RIDGE.padM - r.minM;
+        r = ridgeOf(ridge.fly(polar, at, RIDGE.lookS));
+      }
+      if (!r.ok || at.p.y < sy + RIDGE.minM || clearOf(ridge.fly(polar, at, RIDGE.handsS)) < RIDGE.clearM + RIDGE.padM) continue;   // with room for the flown air's own steps
+      if (climbOf(ridge.fly(polar, at, RIDGE.handsS, true)) < RIDGE.climbM) { weak++; continue; }   // and the circling pilot still climbs in its column
+      const c = col(at.p.y);
+      return { ...pose, at, eagle: { x: c.x, y: at.p.y + L.eagleUpM, z: c.z }, ridge: true };
     }
     return pose;
   }

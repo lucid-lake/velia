@@ -31,13 +31,14 @@ import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch, LAUNCH } from '../sim/glider/launch.js';
 import { createHandsOff, crownsOf } from '../sim/glider/ridgeLine.js';
+import { createSkim } from '../sim/glider/skim.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
 import { createCover, createKindAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam, RIGS } from '../sim/gliderCam.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
 import { bayPlaces } from '../sim/birds.js';
-import { gliderWind } from '../audio/gliderMix.js';
+import { gliderWind, createCrownSwish } from '../audio/gliderMix.js';
 import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { CRAFTS } from '../ui/crafts.js';
@@ -104,9 +105,13 @@ export function createGliderPlayer(ctx) {
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
   const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null };
-  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0 };
-  const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0 };
-  const motes = new Float32Array(160 * 4), cues = [];
+  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
+  const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0 };
+  // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
+  const treeTop = (x, z) => { const c = crownsAt(x, z); return c > Math.max(0, height(x, z)) ? c : NaN; };
+  const swish = createCrownSwish(), feet = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  const motes = new Float32Array((160 + 64) * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray (64)
+  let sprayN = 0;
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null, dials = null;
   const VARIO_S = 1;   // the variometer's lag (s): a real vario's time constant, so a gust's jolt does not read as lift
@@ -197,7 +202,7 @@ export function createGliderPlayer(ctx) {
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur);
     S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.diveTip = !L.ridge; S.climb = 0; S.vario = 0; S.viewEdge = false;
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
-    land.reset(); ramp.reset(); held.clear(); cam.reset();
+    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0;
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
     // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
     const bd = ctx.birds?.(), col = columnAt(L.eagle.y) ?? L.eagle;   // the column at the eagle's height, as it will circle it
@@ -286,7 +291,7 @@ export function createGliderPlayer(ctx) {
       // near the ground a held S is the flare, not pitch (the assist ramps in from 1.5 m to full at 0.3 m)
       const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
-      const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0) };
+      const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0), dragCd: skim.drag };
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
       else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') stepFrame(c, tick, airRec, groundY, DT);
       const ev = land.step(c, DT, tReal);
@@ -313,6 +318,12 @@ export function createGliderPlayer(ctx) {
     sound.airspeed = V; sound.vTrim = steadyGlide(polar, polar.clTrim, r).speedMs;
     sound.vs = Math.sqrt((2 * polar.massKg * GRAV) / (r * polar.areaM2 * polar.clMax * Math.max(0.3, Math.cos(c.bank))));
     sound.hAgl = hAgl; sound.overWater = overWater; sound.craft = polar.id; sound.brake = polar.id === 'para' ? (brake[0] + brake[1]) / 2 : 0;
+    sound.hOver = c.p.y - polar.footM - Math.max(0, crownsAt(c.p.x, c.p.z));
+    feet.x = c.p.x; feet.y = c.p.y - polar.footM; feet.z = c.p.z; feet.vx = c.v.x + c.w.x; feet.vz = c.v.z + c.w.z;
+    if (land.state === 'aloft') swish.step(dt, feet, treeTop, sound.shots); else { sound.shots.length = 0; swish.reset(); }
+    // the skim: the feet's spray (after the thermals' motes) and the downwash on the lake under a low wing
+    sprayN = skim.step(land.state === 'aloft' ? dt : 0, { x: feet.x, y: feet.y, z: feet.z, vx: feet.vx, vz: feet.vz, hWing: c.p.y + polar.wingUpM, water: overWater && land.state === 'aloft' }, motes, moteN * 4);
+    sound.hiss = skim.hiss;
     const n = air.cues(c.p, cues, 6); let core = 0, edge = 0;
     for (let i = 0; i < n; i++) { const q = cues[i], d = Math.hypot(q.x + q.leanX * (c.p.y - q.y0) - c.p.x, q.z + q.leanZ * (c.p.y - q.y0) - c.p.z); core = Math.max(core, smooth(80, 20, d)); edge = Math.max(edge, smooth(160, 90, d) * (1 - smooth(60, 20, d))); }
     sound.core = core; sound.edge = edge;
@@ -432,7 +443,7 @@ export function createGliderPlayer(ctx) {
       const pitch = para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : polar.id === 'sailplane' ? drawn.pitch - polar.clTrim / polar.liftSlope : drawn.pitch;
       const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
       ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
-        n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake }, motes, moteN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
+        n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wash: skim.wash }, motes, moteN + sprayN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
     },
     camera(dt, c, orbit = null) {
       if (tReal < S.holdUntil) return S.held ?? c;
@@ -442,7 +453,8 @@ export function createGliderPlayer(ctx) {
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x; camPose.vy = k.v.y + k.w.y; camPose.vz = k.v.z + k.w.z;
       camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
-      const out = cam.step(dt, camPose, orbit, { groundAt: height, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
+      camPose.airspeed = drawn.airspeed; camPose.vTrim = sound.vTrim;
+      const out = cam.step(dt, camPose, orbit, { groundAt: height, crownsAt, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
       Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
       return out;
