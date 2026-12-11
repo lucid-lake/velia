@@ -877,6 +877,7 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
   const t0 = performance.now();
   // the loaded sets as one list (lake first, then south): the GPU's records, the chunks with their records' global offsets
   function rebuild() {
+    roofs = null;
     const order = Object.keys(SETS).filter((id) => loaded.has(id));
     let total = 0; for (const id of order) total += loaded.get(id).D.count;
     const inst = new Uint8Array(total * INST_FLOATS * 4);
@@ -926,8 +927,31 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
       return loads.get(id);
     }));
   }
+  // the roofs over a point (the glider's replay keeps its tripod above them): the loaded records' footprints in 50 m cells, made on
+  // the first ask after a set lands; a record's top is its ground (the terrain at its centre) plus its height and its roof
+  let roofs = null;
+  function roofIndex() {
+    const cells = new Map(), C = 50;
+    for (const { D } of loaded.values()) for (let i = 0; i < D.count; i++) {
+      const r = D.rec(i), top = r.mode === MODE.ground ? (terrain.field?.height?.(r.x, r.z) ?? 0) + r.h + r.roof : r.y + r.h, reach = Math.hypot(r.len, r.wid) / 2;
+      for (let cx = Math.floor((r.x - reach) / C); cx <= Math.floor((r.x + reach) / C); cx++) for (let cz = Math.floor((r.z - reach) / C); cz <= Math.floor((r.z + reach) / C); cz++) {
+        const k = `${cx},${cz}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push({ x: r.x, z: r.z, ca: Math.cos(r.yaw), sa: Math.sin(r.yaw), hl: r.len / 2, hw: r.wid / 2, top });
+      }
+    }
+    return cells;
+  }
+  function roofAt(x, z) {
+    roofs ??= roofIndex();
+    let best = -Infinity;
+    for (const q of roofs.get(`${Math.floor(x / 50)},${Math.floor(z / 50)}`) ?? []) {
+      const ux = x - q.x, uz = z - q.z;
+      if (Math.abs(ux * q.ca - uz * q.sa) < q.hl + 1 && Math.abs(ux * q.sa + uz * q.ca) < q.hw + 1 && q.top > best) best = q.top;
+    }
+    return best;
+  }
   return {
     stats, get loaded() { return [...loaded.keys()]; },
+    roofAt,   // (x, z) → the tallest roof over the point (m above the lake), −Infinity where none
     load, prime: (ids) => load(ids),
     setOn(v) { on = !!v; },
     // the records of a set (the tests, the probes): its decoded file

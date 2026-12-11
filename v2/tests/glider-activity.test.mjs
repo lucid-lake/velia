@@ -363,3 +363,20 @@ test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s lin
   assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/);
   assert.deepEqual(viewsOf('hang').map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
 });
+
+test('the crash\'s silence: the rush and the wires cut with the crash (cut 1), half at 0.5, untouched without it', () => {
+  const base = () => ({ gains: { wind: 1, lap: 1, birds: 1, loon: 1, rig: 0.5 }, hz: { wind: 1000 }, rate: { buffetDepth: 0.3 }, pan: { wind: 0, rig: 0 } });
+  const at = (cut) => gliderWind(base(), { airspeed: 12, vTrim: 12, vs: 10, hAgl: 300, cut });
+  assert.equal(at(1).gains.wind, 0); assert.equal(at(1).gains.rig, 0);
+  assert.ok(Math.abs(at(0.5).gains.wind - 0.5) < 1e-9 && Math.abs(at(undefined).gains.wind - 1) < 1e-9);
+});
+
+test('the pad\'s A tries again: an edge, once per press', () => {
+  const prev = [], o = {};
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.againBtn]), prev, 1 / 60, o);
+  assert.equal(GPAD.againBtn, 0); assert.ok(o.again, 'A pressed');
+  readGliderPad(pad([0, 0, 0, 0], [GPAD.againBtn]), prev, 1 / 60, o);
+  assert.ok(!o.again, 'held: no second edge');
+  readGliderPad(null, prev, 1 / 60, o);
+  assert.ok(!o.again, 'hands off');
+});

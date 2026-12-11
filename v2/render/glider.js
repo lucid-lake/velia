@@ -45,7 +45,8 @@
 //   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender, height, sun })
 //     height(x, z): the ground in m above the lake (negative: the lake bed); sun(): the unit vector to the sun { x, y, z }
 //   R.update(pose, motes, count, eye, focal)   once a frame: pose { craft ('hang' | 'para' | 'sailplane'), x, y, z, heading, pitch, bank, n, shift, V,
-//                           t, flutter, upright, swing { roll, pitch } and brake [left, right] (the paraglider's) }
+//                           t, flutter, upright, swing { roll, pitch }, brake [left, right] (the paraglider's) and wave (0..1: the pilot's
+//                           right hand up and waving after a crash) }
 //                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
 //                           (x, y, z, alpha) × count; eye and focal (px) for the level and the figure's detail
 //   R.drawSolid(pass, c)  scene.solid2      R.drawClear(pass, c)  scene.clear: the shadow, the wires, the motes      R.stats
@@ -60,10 +61,10 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { buildParaMesh, LINE, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
-import { createGliderPilotRender, proneHead, pilotTargets } from './gliderPilot.js';
+import { createGliderPilotRender, proneHead, pilotTargets, waveTargets } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
-export const MOTES_MAX = 160;
+export const MOTES_MAX = 256;   // the thermals' 160 and the crash's particles (sim/glider/crashFx.js)
 // the sailplane's wing bends up with the load: its tip SAIL_FLEX m per g over the 1 g shape
 export const SAIL_FLEX = 0.30;
 // the harness's armholes: the pod is open within this of each upper arm's bone (m)
@@ -548,21 +549,26 @@ fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) 
 }
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
-struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f }
+// a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray: sim/glider/crashFx.js)
+struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
+  let kind = u32(clamp(floor(m.w * 0.5), 0.0, 3.0)); let alpha = m.w - 2.0 * f32(kind);
   var cp = F.viewProj * vec4f(m.xyz, 1.0);
-  let sizeM = 0.006; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  let sizeM = array<f32, 4>(0.006, 0.03, 0.08, 0.06)[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
   cp = vec4f(cp.xy + corner * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw);
-  var o: MV; o.pos = cp; o.q = corner; o.a = m.w * min(1.0, (rN / r) * (rN / r)) * 40.0; o.world = m.xyz; return o;
+  let gain = select(1.0, 40.0, kind == 0u);   // a thermal's mote carries a faint alpha; the crash's carry their own
+  var o: MV; o.pos = cp; o.q = corner; o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain; o.world = m.xyz; o.kind = kind; return o;
 }
 @fragment fn fsMote(v: MV) -> @location(0) vec4f {
   let r2 = dot(v.q, v.q); if (r2 > 1.0) { discard; }
   let s = normalize(F.sun.xyz); let V = normalize(v.world - F.cam.xyz);
-  let g = 0.6; let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
-  let a = clamp(v.a * (1.0 - r2), 0.0, 0.6);
-  let rgb = vec3f(0.9, 0.82, 0.62) * sunPerp() * hg * 0.8 + ambientAt(vec3f(0.0, 1.0, 0.0)) * 0.05;
+  let g = select(0.3, 0.6, v.kind == 0u || v.kind == 3u); let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
+  let a = clamp(v.a * (1.0 - r2), 0.0, select(0.9, 0.6, v.kind == 0u));
+  let alb = array<vec3f, 4>(vec3f(0.9, 0.82, 0.62), vec3f(0.16, 0.17, 0.08), vec3f(0.55, 0.46, 0.34), vec3f(0.85, 0.9, 0.95))[v.kind];
+  let sky = ambientAt(vec3f(0.0, 1.0, 0.0));
+  let rgb = select(alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), alb * sunPerp() * hg * 0.8 + sky * 0.05, v.kind == 0u);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * a * Tair + inS * a * 0.2, a);
 }
@@ -852,7 +858,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[16] = pose.flutter ?? 0; inst[17] = K.id === 'hang' ? up : 0; inst[18] = share; inst[19] = pose.vario ?? 0;
       const brake = pose.brake ?? [0, 0];
       // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
-      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: K.targets(up, brake), cap: !!K.cap }) : pilot.update(null);
+      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: waveTargets(K.targets(up, brake), pose.wave ?? 0, pose.t ?? 0), cap: !!K.cap }) : pilot.update(null);
       figure = !!head;
       inst.set(head ?? K.head(up, helmet), 20);
       for (let i = 0; i < 3; i++) inst[32 + i] = lodDraws(LV, LEVELS[i]) ? lodDither(LV, LEVELS[i]) : -1;

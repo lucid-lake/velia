@@ -147,11 +147,10 @@ test('D9: a steady start in a 6 m/s wind; a missing wind throws', () => {
   assert.throws(() => createCraft('hang', { p: { x: 0, y: 0, z: 0 }, heading: 0, speedMs: 12 }), /finite p, w/);
 });
 
-test('S1–S4: one soft break near Vs on a ramped S, no second break, a quick hands-off recovery, little height lost', () => {
-  const c = craft({ y: 500 }), ref = craft({ y: 500 });
+test('S1 S2: one break near Vs on a ramped S, no second break while S stays held (the latch holds the CL under the stall)', () => {
+  const c = craft({ y: 500 });
   let brk = null;
   fly(c, 10, (t) => { if (brk == null && c.stall > 0.5) brk = airspeed(c); return { pitch: -Math.min(1, t / 10), roll: 0 }; });
-  fly(ref, 10, HANDS);
   assert.ok(brk != null, 'the wing broke');
   const vs = Math.sqrt((2 * P.massKg * 9.81) / (rho(c.p.y) * P.areaM2 * P.clMax));
   near(brk, vs, vs * 0.03, 'airspeed at the break');
@@ -159,25 +158,42 @@ test('S1–S4: one soft break near Vs on a ramped S, no second break, a quick ha
   let maxStall = 1;
   fly(held, 3, { pitch: -1, roll: 0 }); maxStall = 0;
   fly(held, 7, () => { maxStall = Math.max(maxStall, held.stall); return { pitch: -1, roll: 0 }; });
-  assert.ok(maxStall <= 0.05, `second break ${maxStall}`); near(held.cl, 1.33, 0.01, 'held CL');
-  // S3: release at the break
-  const r = craft({ y: 500 }), r0 = craft({ y: 500 });
-  let at = null;
-  fly(r, 10, (t) => { if (at == null && r.stall > 0.5) at = t; return at == null ? { pitch: -Math.min(1, t / 10), roll: 0 } : HANDS; });
-  const vt = trimV(r.p.y);
-  let tStall = null, tSpeed = null, minCl = Infinity;
-  fly(r, 10, (t) => {
-    const s = t - 10;
-    if (tStall == null && r.stall < 0.1) tStall = s;
-    if (tSpeed == null && Math.abs(airspeed(r) - vt) < 0.05 * vt && s > 0.2) tSpeed = s;
-    minCl = Math.min(minCl, r.cl);
-    return HANDS;
+  assert.ok(maxStall <= 0.05, `second break ${maxStall}`); near(held.cl, 1.33, 0.03, 'held CL');
+});
+
+// S3: the break with S still held (the latch keeps the CL under the stall): the nose falls about 20°, the low wing about 15°, and the
+// wing flies again (the stall gone, the path back within 2° of the steady glide at its CL), having lost 10–14 m; the sailplane, heavier
+// and faster, dives longer (20–32 m, 5 s)
+function breakAt(polar, y0 = 200) {
+  const c = craft({ polar, y: y0 }), pose = {};
+  let t0 = null, y = 0, minPitch = 0, bank0 = 0, bankD = 0, back = null;
+  fly(c, 20, (t) => {
+    if (t0 == null && c.brkT < 1) { t0 = t; y = c.p.y; bank0 = c.bank; }
+    if (t0 != null && back == null) {
+      poseOf(c, pose); minPitch = Math.min(minPitch, pose.pitch); bankD = Math.max(bankD, Math.abs(c.bank - bank0));
+      const g = Math.asin(c.v.y / airspeed(c)), sg = steadyGlide(polar, Math.max(0.2, c.cl), rho(c.p.y));
+      if (t - t0 > 1 && c.stall < 0.1 && g >= -Math.atan2(sg.sinkMs, sg.speedMs) - 2 * DEG) back = { s: t - t0, lost: y - c.p.y };
+    }
+    return { pitch: -Math.min(1, t / 10), roll: 0 };
   });
-  assert.ok(tStall <= 1.2, `stall under 0.1 after ${tStall}`); assert.ok(tSpeed <= 1.5, `speed back after ${tSpeed}`); assert.ok(minCl >= 0);
-  // S4: height cost against a trim glide over the same 10 s window
-  fly(r0, 20, HANDS);
-  const zt = (c0) => c0.p.y;
-  assert.ok(zt(r0) - zt(r) <= 1.0 + 0.2, `height lost ${zt(r0) - zt(r)}`);
+  return { minPitch: minPitch / DEG, bankD: bankD / DEG, back, t0 };
+}
+test('S3: the break drops the nose about 20° and the low wing about 15°; it flies again by 3 s, 10–14 m lower (each craft)', () => {
+  for (const [polar, lost, s] of [[P, [10, 14], 3.0], [POLARS.para, [10, 14], 3.0], [POLARS.sailplane, [20, 32], 5.0]]) {
+    const b = breakAt(polar);
+    assert.ok(b.t0 != null && b.back, `${polar.id}: broke and flew again`);
+    assert.ok(b.minPitch <= -16 && b.minPitch >= -30, `${polar.id}: nose ${b.minPitch.toFixed(1)}°`);
+    assert.ok(b.bankD >= 11 && b.bankD <= 18, `${polar.id}: the low wing ${b.bankD.toFixed(1)}°`);
+    assert.ok(b.back.s <= s, `${polar.id}: flying again after ${b.back.s.toFixed(2)} s`);
+    assert.ok(b.back.lost >= lost[0] && b.back.lost <= lost[1], `${polar.id}: ${b.back.lost.toFixed(1)} m lost`);
+  }
+});
+
+test('S4: one break per pull: a second pull past the stall breaks again only after S was let go', () => {
+  const c = craft({ y: 500 });
+  let breaks = 0, last = Infinity;
+  fly(c, 30, (t) => { if (c.brkT < last) breaks++; last = c.brkT; return { pitch: t < 15 ? -Math.min(1, t / 8) : t < 18 ? 0 : -1, roll: 0 }; });
+  assert.equal(breaks, 2, `${breaks} breaks over two pulls`);
 });
 
 test('G1 G2: the load factor stays ≤ 2.0; a pump at the phugoid never loops and never floors', () => {

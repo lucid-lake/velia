@@ -159,3 +159,33 @@ test('the sailplane: its fuselage drawn along the path at trim, nose down on a f
   const rest = poses.at(-1).bank - G.craft.bank;
   assert.ok(Math.abs(rest / DEG - 8) < 0.1, `at rest on its right wingtip (${(rest / DEG).toFixed(2)}°)`);
 });
+
+test('a low stall crashes: the wind cuts, the show runs (the stop, the replay, the rest); Try again puts it back aloft on the line 5 s before, within 0.6 s, its hands live', () => {
+  const { G, spy } = make();
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  // trim 11 m over the meadow, S eased in: the break, then the ground mid-dive
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 });
+  G.hold(['KeyS']);
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});
+  const s = G.stats();
+  assert.equal(s.state, 'crash'); assert.equal(s.end.cause, 'stall'); assert.equal(s.sound.cut, 1, 'the wind cut');
+  assert.equal(s.crash.phase, 'live'); assert.equal(s.crash.word, 'Stalled');
+  const phases = new Set();
+  for (let i = 0; i < 60 * 12; i++) { frame(G, {}); phases.add(G.stats().crash.phase); }
+  assert.deepEqual([...phases], ['live', 'replay', 'rest']);
+  // Try again: the snapshot 5 s before the end, lifted to 30 m over the meadow, aloft under the quick veil
+  const before = G.stats().kept, t0 = G.stats().tReal;
+  assert.ok(G.retry());
+  let aloftAt = null;
+  for (let i = 0; i < 60 && aloftAt == null; i++) { frame(G, {}); if (G.stats().state === 'aloft') aloftAt = G.stats().tReal; }
+  assert.ok(aloftAt != null && aloftAt - t0 <= 0.6, `aloft after ${(aloftAt - t0).toFixed(2)} s`);
+  assert.ok(spy.veil.some(([op, sec]) => op === 1 && sec === 0.2), 'dark in 0.2 s');
+  const c = G.craft;
+  assert.ok(c.p.y - POLARS.hang.footM - GROUND >= 30 - 1e-6, `${(c.p.y - POLARS.hang.footM - GROUND).toFixed(1)} m up`);
+  assert.equal(G.stats().sound.cut, 0); assert.equal(G.stats().crash.phase, 'off'); assert.equal(G.stats().retries, 1);
+  assert.ok(G.stats().kept < before, 'the failed seconds dropped from the ring');
+  G.hold(['KeyD']); const b0 = c.bank;
+  for (let i = 0; i < 60; i++) frame(G, {});
+  assert.ok(c.bank > b0 + 0.05, `the hands live at once: bank ${b0} → ${c.bank}, state ${G.stats().state}, hands ${JSON.stringify(G.hands)}`);
+});

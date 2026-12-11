@@ -1,0 +1,180 @@
+// The crash as shown (v2/living/gliderCrash.js with v2/sim/glider/replay.js and crashFx.js): the stop, the replay at a third of its
+// speed from a tripod that never moves, the word over it, the rest, the wave at 1.2 s and the card at 1.8 s on the crash's own clock;
+// any key skips the replay; Reduce Motion cuts plainly to a still; a cut crash shows no wing after its contact. A fuzz of 200 crashes of
+// all three crafts over hills, a lake and real-sized stands: the camera is never under the crowns or the ground (1 m), and the tripod
+// sees the whole line in. The particles and the voices: closed form, the counts the brief names.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCrashShow, CRASH_SHOW } from '../living/gliderCrash.js';
+import { createPoseRing, sideCamera, clearSight, REPLAY } from '../sim/glider/replay.js';
+import { crashFx, FX } from '../sim/glider/crashFx.js';
+import { crashPlan } from '../audio/gliderCrashSound.js';
+import { createCanopyTop } from '../sim/glider/canopyTop.js';
+import { createLanding } from '../sim/glider/landing.js';
+import { createCraft, stepFrame, poseOf, rho } from '../sim/glider/flight.js';
+import { POLARS, steadyGlide } from '../sim/glider/polars.js';
+import { packBits } from '../forest/format.js';
+import { mulberry32 } from '../../src/sim/core/rng.js';
+
+const DT = 1 / 60, STILL = { wx: 0, wy: 0, wz: 0, dw: 0 };
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
+
+// a world: rolling hills with a steep face, a lake in the low ground, stands of 10–40 m trees on the land (the forest's records)
+const height = (x, z) => 30 + 40 * Math.sin(x / 210) * Math.cos(z / 260) + 25 * Math.max(0, Math.sin((x + z) / 90)) - 0.04 * x;
+function world() {
+  const r = mulberry32(77), recs = [];
+  for (let z = -900; z < 900; z += 9) for (let x = -900; x < 900; x += 9) {
+    const jx = x + 7 * r(), jz = z + 7 * r(), y = height(jx, jz);
+    if (y < 1 || Math.sin(jx / 70) * Math.cos(jz / 55) < -0.2) continue;   // the lake, and the gaps between stands
+    recs.push([jx, jz, y, 10 + 30 * r(), 2 + 3 * r()]);
+  }
+  const u = new Uint32Array(recs.length * 4), f = new Float32Array(u.buffer);
+  recs.forEach(([x, z, y, h, rr], k) => { f[4 * k] = x; f[4 * k + 1] = z; f[4 * k + 2] = y; u[4 * k + 3] = packBits(h, rr, 0, false); });
+  const top = createCanopyTop({ height, cover: { coverOf: (x, z, o) => Object.assign(o, { forest: 0, urban: 0, rock: 0, known: true }) } });
+  top.setTrees(u);
+  return top;
+}
+const kindAt = (x, z) => { const h = height(x, z); if (h < 0) return 'water'; const e = 20, s = Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e); return s > 0.6 ? 'rock' : 'meadow'; };
+
+// fly a craft until its landing machine says crash, keeping the drawn poses: → { end, pose, vel, ring, t } or null (a calm end)
+function crashOf(top, polar, { x, z, up, heading, ctl }) {
+  const y = top.at(x, z) + up + polar.footM;
+  const c = createCraft(polar, { p: { x, y, z }, heading, speedMs: steadyGlide(polar, polar.clTrim, rho(y)).speedMs, w: { x: 0, y: 0, z: 0 } });
+  const lm = createLanding({ height, kindAt, canopy: top }), ring = createPoseRing(), pose = {};
+  let t = 0;
+  for (let i = 0; i < 40 * 60; i++) {
+    stepFrame(c, ctl(t), STILL, (a, b) => Math.max(0, height(a, b)), DT); t += DT;
+    poseOf(c, pose);
+    const rec = { craft: polar.id, x: pose.x, y: pose.y, z: pose.z, heading: pose.heading, pitch: pose.pitch, bank: pose.bank, n: 1, V: pose.airspeed, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
+    const e = lm.step(c, DT, t);
+    if (lm.state === 'crash') return { end: lm.end, pose: rec, vel: [c.v.x, c.v.y, c.v.z], ring, t, polar };
+    if (e && lm.state !== 'aloft' && lm.state !== 'flare') return null;
+    ring.push(t, rec);
+  }
+  return null;
+}
+// run a show to its card (or 30 s), checking each frame's camera; → the frames' records
+function run(top, k, { reduced = false, skipAt = null } = {}) {
+  const show = createCrashShow({ surfaceAt: (x, z) => top.at(x, z), height });
+  show.begin({ end: k.end, pose: k.pose, vel: k.vel, ring: k.ring, t: k.t, cam: null, view: 'chase', reduced, polar: k.polar });
+  const frames = [], cam = {}, pose = {};
+  let t = k.t;
+  for (let i = 0; i < 30 * 60 && !show.cardDue; i++) {
+    if (skipAt != null && i === skipAt) show.skip();
+    show.step(DT, t += DT);
+    const c = show.camera(cam, DT), p = show.pose(pose);
+    frames.push({ phase: show.phase, tc: show.stats().tc, pos: [...c.pos], pose: p ? { ...p } : null, wave: p?.wave ?? 0, word: show.stats().word });
+  }
+  return { show, frames };
+}
+
+test('the timeline: the stop, the replay at a third of its speed from a still tripod with the word, the rest, the wave at 1.2 s, the card at 1.8 s', () => {
+  const top = world();
+  // a hang glider at W full, 6 m over the crowns, into a stand
+  let k = null;
+  for (let x = -600; x < 600 && !k; x += 37) k = crashOf(top, POLARS.hang, { x, z: 0, up: 6, heading: Math.PI / 2, ctl: () => ({ pitch: 1, roll: 0 }) });
+  assert.ok(k, 'a crash'); assert.equal(k.end.cut, false);
+  const { show, frames } = run(top, k);
+  const phases = [...new Set(frames.map((f) => f.phase))];
+  assert.deepEqual(phases, ['live', 'replay', 'rest']);
+  const live = frames.filter((f) => f.phase === 'live'), rep = frames.filter((f) => f.phase === 'replay');
+  near(live.length * DT, REPLAY.liveS, 2 * DT, 'the stop shown live');
+  near(rep.length * DT, (Math.min(REPLAY.preS, k.t - k.ring.span[0]) + REPLAY.postS) / REPLAY.speed, 3 * DT, 'the replay at a third');
+  assert.ok(rep.every((f) => f.word === show.word && f.pos.every((v, i) => v === rep[0].pos[i])), 'the tripod never moves; the word over it');
+  assert.ok(frames.filter((f) => f.phase === 'rest').every((f) => f.pos.every((v, i) => v === rep[0].pos[i])), 'nor after it');
+  const wave = frames.find((f) => f.wave > 0);
+  near(wave.tc, CRASH_SHOW.waveS, 2 * DT, 'the wave'); near(frames.at(-1).tc, CRASH_SHOW.cardS, 2 * DT, 'the card');
+  // the stop: the wing at rest by 0.4 s, its speed gone
+  const rest = live.filter((f) => f.tc >= CRASH_SHOW.restS + DT);
+  assert.ok(rest.length && rest.every((f) => f.pose.V === 0), 'at rest');
+  // a key in the replay skips to the rest
+  const s2 = run(top, k, { skipAt: live.length + 30 });
+  assert.ok(s2.frames.length < frames.length - 200, 'skipped');
+});
+
+test('Reduce Motion: no replay, a plain cut to the still tripod with the word until the card; a cut crash shows no wing after the contact', () => {
+  const top = world();
+  let k = null;
+  for (let x = -600; x < 600 && !k; x += 37) k = crashOf(top, POLARS.hang, { x, z: 0, up: 6, heading: Math.PI / 2, ctl: () => ({ pitch: 1, roll: 0 }) });
+  const r = run(top, k, { reduced: true });
+  assert.deepEqual([...new Set(r.frames.map((f) => f.phase))], ['live', 'still', 'rest']);
+  assert.ok(r.frames.filter((f) => f.phase === 'still').every((f) => f.word), 'the word over the still');
+  // the sailplane cuts: the replay at once, ending before the contact, then nothing drawn
+  let s = null;
+  for (let x = -600; x < 600 && !s; x += 37) s = crashOf(top, POLARS.sailplane, { x, z: 100, up: 8, heading: Math.PI / 2, ctl: () => ({ pitch: 1, roll: 0 }) });
+  assert.ok(s?.end.cut, 'the sailplane cuts');
+  const c = run(top, s);
+  assert.equal(c.frames[0].phase, 'replay', 'the replay at once');
+  assert.ok(c.frames.filter((f) => f.phase === 'replay').every((f) => f.pose && Math.hypot(f.pose.x - s.pose.x, f.pose.z - s.pose.z) > 0.5), 'never the contact');
+  assert.ok(c.frames.filter((f) => f.phase === 'rest').every((f) => f.pose === null), 'no wing after it');
+  assert.ok(c.show.cardDue);
+});
+
+test('a fuzz of 200 crashes, every craft: the camera never under the crowns or the ground; the tripod sees the line in', () => {
+  const top = world(), r = mulberry32(2026), crafts = [POLARS.hang, POLARS.para, POLARS.sailplane];
+  let n = 0, tries = 0, frames = 0, worst = Infinity, hidden = 0;
+  const kinds = {};
+  while (n < 200 && tries < 4000) {
+    tries++;
+    const polar = crafts[tries % 3], pitch = r() < 0.6 ? 1 : r() * 2 - 1, roll = r() < 0.5 ? 0 : r() * 2 - 1, turnAt = 3 * r();
+    const k = crashOf(top, polar, { x: -700 + 1400 * r(), z: -700 + 1400 * r(), up: 2 + 40 * r(), heading: 2 * Math.PI * r(), ctl: (t) => ({ pitch, roll: t > turnAt ? roll : 0 }) });
+    if (!k) continue;
+    n++; kinds[k.end.cause] = (kinds[k.end.cause] ?? 0) + 1;
+    const { frames: F } = run(top, k);
+    for (const f of F) {
+      frames++;
+      const gap = f.pos[1] - top.at(f.pos[0], f.pos[2]);
+      worst = Math.min(worst, gap);
+      assert.ok(gap >= 1, `crash ${n} (${polar.id}, ${k.end.cause}) ${f.phase}: the camera ${gap.toFixed(2)} m over the surface`);
+      if (f.phase === 'replay' && f.pose && !clearSight(f.pos, [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z], (x, z) => top.at(x, z), { ...REPLAY, losM: 0 })) hidden++;   // the craft's middle, by a line that only grazes nothing
+    }
+  }
+  assert.equal(n, 200, `${n} crashes in ${tries} tries`);
+  assert.ok(Object.keys(kinds).length >= 3, JSON.stringify(kinds));
+  assert.ok(frames > 200 * 60, `${frames} frames`);
+  assert.equal(hidden, 0, `${hidden} replay frames with the craft out of the tripod's sight`);
+  console.log(`# 200 crashes ${JSON.stringify(kinds)}, ${frames} frames, the camera at least ${worst.toFixed(2)} m over the surface`);
+});
+
+test('the tripod: beside the line, clear of the surface by 3 m, every point of the line in clear sight; else high over the contact', () => {
+  const flat = () => 0, path = [[0, 10, 0], [10, 8, 0], [20, 6, 0], [30, 4, 0]];
+  const cam = sideCamera(path, [1, 0], flat);
+  assert.ok(Math.abs(cam.pos[2]) >= REPLAY.dist[0] * 0.99, 'to the side');
+  assert.ok(path.every((q) => clearSight(cam.pos, q, flat)));
+  // a wall of crowns 60 m tall all round but the line's own slot: nothing beside it sees in; behind the contact, high, seeing it all
+  const wall = (x, z) => (Math.abs(z) < 3 ? 0 : 60);
+  const hi = sideCamera(path, [1, 0], wall);
+  assert.ok(hi.pos[1] - wall(hi.pos[0], hi.pos[2]) >= 40 && path.every((q) => clearSight(hi.pos, q, wall)), `behind and high: ${hi.pos}`);
+  // a slot too narrow to see down: it rises until it does
+  const deep = (x, z) => (Math.abs(z) < 0.5 && x > 25 ? 0 : x > 5 ? 60 : 0);
+  const up = sideCamera(path, [1, 0], deep);
+  assert.ok(path.every((q) => clearSight(up.pos, q, deep)) || up.pos[1] >= 200, `rises: ${up.pos}`);
+});
+
+test('the particles: needles fall from a crown over 1.5 s, a dust puff for 1.2 s, a ring of spray never under the lake; deterministic', () => {
+  const out = new Float32Array(256 * 4), at = { x: 0, y: 20, z: 0 };
+  for (const [kind, F] of Object.entries(FX)) {
+    const n = crashFx(kind, 0.5, at, out, 0, 256), again = new Float32Array(256 * 4);
+    crashFx(kind, 0.5, at, again, 0, 256);
+    assert.ok(n > 0.6 * F.n && n <= F.n, `${kind}: ${n}`); assert.deepEqual([...out.slice(0, 4 * n)], [...again.slice(0, 4 * n)], `${kind}: the same each time`);
+    for (let i = 0; i < n; i++) assert.equal(Math.floor(out[4 * i + 3] / 2), F.kind, `${kind}: its shader kind`);
+    assert.equal(crashFx(kind, F.s + 0.5, at, out, 0, 256), 0, `${kind}: gone after its life`);
+  }
+  assert.ok(FX.trees.n >= 40 && FX.trees.n <= 80 && FX.ground.n === 30);
+  const a = new Float32Array(256 * 4), b = new Float32Array(256 * 4);
+  crashFx('trees', 0.3, at, a, 0, 256); crashFx('trees', 1.2, at, b, 0, 256);
+  assert.ok(b[1] < a[1], 'a needle falls');
+  const w = new Float32Array(256 * 4), nw = crashFx('water', 0.9, { x: 0, y: 0, z: 0 }, w, 0, 256);
+  for (let i = 0; i < nw; i++) assert.ok(w[4 * i + 1] >= 0, 'spray over the lake');
+  assert.equal(crashFx('trees', 0.5, at, out, 250, 3), 3, 'the room left in the buffer');
+});
+
+test('the voices: 3–5 branch cracks over 0.3 s and the sail\'s thump in a crown; a thud and a 0.4 s scrape on the ground; the splash on the water', () => {
+  for (let seed = 1; seed < 20; seed++) {
+    const t = crashPlan('trees', seed), cracks = t.filter((v) => v.type === 'crack');
+    assert.ok(cracks.length >= 3 && cracks.length <= 5); assert.ok(cracks.every((v) => v.at <= 0.3 && v.f >= 2000 && v.f <= 5000 && v.dur === 0.03));
+    assert.ok(t.some((v) => v.type === 'thump' && v.f === 70));
+  }
+  assert.deepEqual(crashPlan('ground').map((v) => v.type), ['thud', 'scrape']); assert.equal(crashPlan('ground')[1].dur, 0.4);
+  assert.deepEqual(crashPlan('water').map((v) => [v.type, v.gain]), [['splash', 0.6]]);
+});
