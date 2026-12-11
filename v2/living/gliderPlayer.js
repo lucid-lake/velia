@@ -21,7 +21,8 @@
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
 //   G.retry()        Try again: back aloft on the line, 5 s before the end (sim/glider/retry.js), under a quick veil
 //   G.surface(x, z)  the crowns, the ground or the lake there (m above the lake: the surface a wing meets)
-//   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures)
+//   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures); its state 'launch' while an entry waits (the pipelines,
+//               the trees) or its launch is still searched under the veil (no wing yet), else the landing's (sim/glider/landing.js)
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
 // of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark. Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
@@ -37,7 +38,7 @@ import { createSwing } from '../sim/glider/swing.js';
 import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch, LAUNCH } from '../sim/glider/launch.js';
-import { createHandsOff } from '../sim/glider/ridgeLine.js';
+import { createHandsOff, RIDGE } from '../sim/glider/ridgeLine.js';
 import { createSkim } from '../sim/glider/skim.js';
 import { createGoals } from '../sim/glider/goals.js';
 import { BAY_PLACES } from '../sim/anchorages.js';
@@ -303,11 +304,13 @@ export function createGliderPlayer(ctx) {
     return L;
   }
 
-  // a craft switched in flight (the top bar's craft button): the new craft where the old one is, on its heading at its own trim speed,
-  // never lower than LAUNCH.clearM over the ground under it (a craft swapped in on the approach would land at once); the sailplane, a
-  // towed craft, never under its tow release (LAUNCH.tow.upM over the lake). The launch's site, thermal and eagle are kept.
+  // a craft switched in flight (the top bar's craft button): the new craft where the old one is, on its heading at its own trim speed;
+  // under RIDGE.minM over the crowns or the ground (on the approach: it would land at once) raised to LAUNCH.clearM over the ground, and
+  // as high as it was from there up (a ridge line's 60 to 100 m over the crowns flies on as it was); the sailplane, a towed craft, never
+  // under its tow release (LAUNCH.tow.upM over the lake). The launch's site, thermal and eagle are kept.
   function inPlace(next) {
-    const c = S.craft, p = c.p, floor = Math.max(groundY(p.x, p.z) + LAUNCH.clearM, next.id === 'sailplane' ? LAUNCH.tow.upM : 0), y = Math.max(p.y, floor);
+    const c = S.craft, p = c.p, low = p.y - polar.footM - surface(p.x, p.z) < RIDGE.minM;
+    const floor = Math.max(low ? groundY(p.x, p.z) + LAUNCH.clearM : -Infinity, next.id === 'sailplane' ? LAUNCH.tow.upM : 0), y = Math.max(p.y, floor);
     return { ...S.launch, polar: next, hourTo: null, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs: steadyGlide(next, next.clTrim, rho(y)).speedMs } };
   }
 
@@ -626,7 +629,7 @@ export function createGliderPlayer(ctx) {
     get craft() { return S.craft; },
     stats() {
       const c = S.craft;
-      return { active: S.active, craftId: polar.id, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: land.state, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3), ridge: !!S.launch.ridge } : null,
+      return { active: S.active, craftId: polar.id, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: S.pending || (S.active && !c) ? 'launch' : land.state, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3), ridge: !!S.launch.ridge } : null,
         craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2) } : null,
         air: air.view(), motes: moteN, tReal: +tReal.toFixed(2), loop: S.loop?.state ?? null, pass: S.lastHeli ? { ...S.lastHeli } : null, sound: { ...sound },
         crash: show.stats(), tFlight: +S.tFlight.toFixed(2), retries: S.retries, kept: retries.count, trees: canopy.trees };

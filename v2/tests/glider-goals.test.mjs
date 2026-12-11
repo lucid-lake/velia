@@ -173,10 +173,10 @@ test('the dial: a slim height tape with the height\'s mark and the day\'s best a
   paintAircraft(el, R);
   assert.ok(attrs['.tb'].a.d.includes(` ${DIAL.tape.y1}H`), attrs['.tb'].a.d); assert.ok(attrs['.tn'].a.d.includes(` ${R.tapeY}l`), attrs['.tn'].a.d);
   assert.match(aircraftSvg(row), /class="tp"/);
-  // the tick reads at 1x: 5 units or more long (7 px on the 170 px dial), on the tape's left up to the height's mark, clear of the 0
+  // the tick reads at 1x: 4 units or more long (5 px on the 170 px dial), on the tape's left up to the height's mark, clear of the 0
   const [, x0, x1] = attrs['.tb'].a.d.match(/^M([\d.]+) [\d.]+H([\d.]+)$/).map(Number), mark = +attrs['.tn'].a.d.match(/^M([\d.]+)/)[1];
   const zero = +aircraftSvg(row).match(/<text class="sl" x="([\d.]+)"[^>]*>0<\/text>/)[1];
-  assert.ok(x1 - x0 >= 5 && x1 <= mark && x0 < DIAL.tape.x && x0 - zero >= 3.5, `the tick ${x0} to ${x1}, the mark at ${mark}, the 0 at ${zero}`);
+  assert.ok(x1 - x0 >= 4 && x1 <= mark && x0 < DIAL.tape.x && x0 - zero >= 4.5, `the tick ${x0} to ${x1}, the mark at ${mark}, the 0 at ${zero}`);
   const view = { ox: 60, oy: 60, size: 120, rimM: 3000 };
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: 0 }, { x: 0, z: -1000 }).map(Math.round), [60, 40], 'north, heading north: up');
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: Math.PI / 2 }, { x: 0, z: -1000 }).map(Math.round), [40, 60], 'north, heading east: left');

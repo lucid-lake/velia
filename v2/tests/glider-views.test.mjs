@@ -193,7 +193,7 @@ test('the first flight is the hang glider; the end card\'s craft button launches
   assert.equal(G.stats().craftId, 'para', 'Launch keeps it');
 });
 
-test('the top bar\'s craft switch: aloft, the next craft flies on from the same place and heading under the veil, never under 150 m over the ground, the sailplane never under its tow release; saved as the card\'s pick; on the ground, a fresh Launch', () => {
+test('the top bar\'s craft switch: aloft, the next craft flies on from the same place and heading under the veil, on the approach (under 60 m over the surface) raised to 150 m over the ground, the sailplane never under its tow release; saved as the card\'s pick; on the ground, a fresh Launch', () => {
   const craft = { id: 'hang' }, { G, veils } = player(craft);
   assert.equal(G.craftId, null, 'not flying: no craft on the bar');
   assert.ok(G.swap().ok); frames(G, 40);
@@ -212,6 +212,11 @@ test('the top bar\'s craft switch: aloft, the next craft flies on from the same 
   assert.equal(craft.id, 'para', 'saved as the pick'); assert.equal(after.craftId, 'para'); assert.equal(G.craftId, 'para');
   assert.ok(Math.hypot(after.craft.x - before.x, after.craft.z - before.z) < 15 && Math.abs(after.craft.y - before.y) < 15, `the same place (${JSON.stringify(before)} → ${JSON.stringify(after.craft)})`);
   assert.ok(Math.abs(after.craft.heading - before.heading) < 5, `the same heading (${before.heading}° → ${after.craft.heading}°)`);
+  // on a ridge line's height, 80 m over the ground (60 m or more over the crowns or the ground): the craft flies on at that height
+  G.place({ x: 300, y: 50 + 80, z: -200, heading: 0 }); frames(G, 2);
+  assert.ok(G.switchCraft('hang')); frames(G, 30);
+  assert.ok(Math.abs(G.stats().craft.y - 130) < 3, `the hang glider at ${G.stats().craft.y} m (it was at 130 m)`);
+  assert.ok(G.switchCraft('para')); frames(G, 30);
   // low on the approach: raised to 150 m over the ground; the sailplane to its tow release
   G.place({ x: 300, y: 50 + 30, z: -200, heading: 0 }); frames(G, 2);
   assert.ok(G.switchCraft('hang')); frames(G, 30);
