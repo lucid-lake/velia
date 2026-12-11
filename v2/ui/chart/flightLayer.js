@@ -1,50 +1,103 @@
 // The glider's lens on a chart: what the flight knows of the air and the ground (the played glider's chart(): sim/glider/chartAir.js),
 // drawn in the chart's own hand: cream line on a navy edge, no new colour, amber only on the craft itself. One drawing for the full
 // chart (liveChart.js, north up) and the flight dials' map (aircraftDial.js, heading up): the caller passes its own toPx.
-//   the beaches     a dotted cream line where the touchdown is sand (sim/glider/cover.js): the ground a pilot picks on the lake
+//   the beaches     a sand-dotted shore where the touchdown is sand (sim/glider/cover.js): cream dots on a navy edge at the chart's
+//                   shoreline weight, one a FLIGHT_LOOK.beachGapPx at most (a dense patch thins), the ground a pilot picks on the lake
 //   a field         an authored landing field (the region rows): its box along its landing direction, an arrow down its middle
 //   a ridge         the region rows' ridge wall: its crest line, and while the wind works it (works: sim/glider/chartAir.js) a
 //                   soft band out over that face, where the lift is; off the wind, only a dashed crest
-//   a thermal       each live thermal the air holds (within LIFT.nearM of the craft): a soft disc the size of its core in a thin ring,
-//                   both brighter as it is stronger
+//   a thermal       each live thermal the air holds (within LIFT.nearM of the craft): rising air, not a pin: a soft cream glow the size
+//                   of its core, fading out to its edge, two thin concentric rings in it and a small chevron rising at its middle, all
+//                   brighter as it is stronger
 //   the launch      the flight's launch: a small ramp pointing the way it faces
 //   the reach       the glide's reach from here to the lake's level, a dashed ring (carried downwind by the air)
 //   the track       (the dials' map only; the full chart draws its own fading track) the flight's path, thin
-//   drawFlight(g, F, { toPx, mpp, I, E, track, label }) → [[x0, y0, x1, y1], …] the boxes it drew (a name keeps clear of them)
+//   drawFlight(g, F, { toPx, mpp, I, E, track, label, avoid }) → [[x0, y0, x1, y1], …] the boxes it drew (a name keeps clear of them)
 //     toPx(x, z) → [px, py]; mpp: metres a px; I(a), E(a): the ink and its edge at alpha a; label: the launch's word beside its ramp, in the
-//     chart's italic at 12 px (the full chart)
+//     chart's italic at 12 px (the full chart): right of the ramp, else left of it, else not drawn, wherever it would touch a box of avoid
+//     (the player's mark: the word yields to it)
 //   drawPlayerMark(g, glyph, p, at, rot, k, E, A)   the played thing's mark at the px `at`, turned rot (rad), k as the sloop's: 'tessie' her top view
-//     (tessieGlyph.js), 'craft' the flown craft's (p.craft: ui/crafts.js CRAFT_MARKS): amber line over the dark edge E, as Sail's sloop
+//     (tessieGlyph.js), 'craft' the flown craft's (p.craft: ui/crafts.js CRAFT_MARKS) at CRAFT_LOOK.scale × k: a soft navy halo under it
+//     (it reads over the lift and any ground), amber line over the dark edge E(a), a closed wing with a faint amber fill, as Sail's sloop
+//   craftBox(at, k) → [x0, y0, x1, y1]   the room the craft's mark takes at the px `at` (any heading)
 //   flightStatus(F) → '640 m · 420 m AGL · +1.2 m/s'   the craft's heights and climb under its mark (where the boat's speed sits)
 //   flightState(F) → what the chart drew of it (the chart's state: the page tests and the probes), or null
-//   tagAt(at, text, W, H, ins) → [x, y]   where the status sits: under the mark (over it near the chart's foot), its centre kept so the
-//     words stay inside what the panel and the edges leave (a 12 px label's width estimated at 6.6 px a character; past the panel first where it cannot fit)
+//   tagAt(at, text, W, H, ins, { boxes, w, r, n }) → [x, y]   where the status's centre sits: the first of under the mark, over it, right
+//     of it, left of it (its words r px clear of its centre; each kept inside what the panel and the edges leave, past the panel first
+//     where it cannot fit) whose words touch none of boxes (the flight's, the mark's own, the points'); where every one touches, the one
+//     touching least. w: the words' width in px (absent: a 12 px label's estimated at 6.6 px a character); n: its lines (TAG_LINE_PX apart)
+//   tagBox([x, y], text, w, n) → [x0, y0, x1, y1]   the status's box at that centre
+//   flightTag(F, { at, mark, room, points, W, H, ins, measure }) → { text, lines, w, at, box, mark, room } | null   the full chart's
+//     status: its words (measure(text) → their px width) placed by tagAt round the mark's px `at`, clear of room (the chart's kept
+//     boxes), the mark's box and the boat's quiet mark among points (the drawn points, { kind, px, py }); where the free chart is narrower
+//     than the one line (a narrow window past the panel), one line a reading ("415 m", "71 m AGL", "+1.3 m/s"); boxes rounded to 0.1 px
 import { MARKS } from '../activityMarks.js';
 import { CRAFT_MARKS } from '../crafts.js';
 import { drawTessieTop } from './tessieGlyph.js';
 import { UI } from '../../../src/ui/tokens.js';
 
-const FLIGHT_LOOK = Object.freeze({ bandM: 160, coreM: 70, minCorePx: 3.5, beachPx: 1.1, rampPx: 6 });
+const FLIGHT_LOOK = Object.freeze({ bandM: 160, coreM: 70, minCorePx: 5, beachPx: 1.5, beachGapPx: 5, rampPx: 6 });
+export const CRAFT_LOOK = Object.freeze({ scale: 1.25, haloR: 16 });   // the mark's scale of its 24 px drawing × k; the halo's radius at k 1
 
 const paths = new Map();
 function markPaths(id) {
-  if (!paths.has(id)) paths.set(id, typeof Path2D === 'undefined' ? [] : [...(MARKS[id] ?? '').matchAll(/ d="([^"]+)"/g)].map((m) => new Path2D(m[1])));
+  if (!paths.has(id)) {   // each path, and whether it closes (a wing's outline takes the faint fill; a canopy's open arc does not)
+    const ds = [...(MARKS[id] ?? '').matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+    paths.set(id, typeof Path2D === 'undefined' ? [] : ds.map((d) => ({ p: new Path2D(d), shut: /z/i.test(d) })));
+  }
   return paths.get(id);
 }
 export function drawPlayerMark(g, glyph, p, at, rot, k, E, A) {
   g.save(); g.translate(at[0], at[1]); g.rotate(rot);
   if (glyph === 'craft') {
-    const ps = markPaths(CRAFT_MARKS[p.craft] ?? CRAFT_MARKS.hang), s = k * 0.85;   // about the sloop's length at the same k
+    // the hero: about twice the sloop's length, on its halo
+    const ps = markPaths(CRAFT_MARKS[p.craft] ?? CRAFT_MARKS.hang), s = k * CRAFT_LOOK.scale, R = CRAFT_LOOK.haloR * k;
+    const halo = g.createRadialGradient?.(0, 0, 0, 0, 0, R);
+    if (halo) { halo.addColorStop(0, E(0.42)); halo.addColorStop(0.6, E(0.28)); halo.addColorStop(1, E(0)); }
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = halo ?? E(0.3); g.fill();
     g.scale(s, s); g.translate(-12, -12); g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const q of ps) { g.strokeStyle = E; g.lineWidth = 3.6 / s; g.stroke(q); }
-    for (const q of ps) { g.strokeStyle = A(1); g.lineWidth = 1.6 / s; g.stroke(q); }
-  } else drawTessieTop(g, k, E, A);
+    for (const q of ps) { g.strokeStyle = E(0.85); g.lineWidth = 4.2 / s; g.stroke(q.p); }
+    for (const q of ps) { if (q.shut) { g.fillStyle = A(0.3); g.fill(q.p); } g.strokeStyle = A(1); g.lineWidth = 2 / s; g.stroke(q.p); }
+  } else drawTessieTop(g, k, E(0.85), A);
   g.restore();
 }
 
-export function tagAt(at, text, W, H, ins) {
-  const half = (String(text ?? '').length * 6.6) / 2 + 6, lo = (ins.left ?? 0) + half, hi = W - (ins.right ?? 0) - half;
-  return [lo < hi ? Math.min(hi, Math.max(lo, at[0])) : lo, at[1] > H - (ins.bottom ?? 0) - 60 ? at[1] - 26 : at[1] + 28];
+export function craftBox(at, k) {
+  const r = Math.max(CRAFT_LOOK.haloR * 0.75, 11.5 * CRAFT_LOOK.scale) * k;
+  return [at[0] - r, at[1] - r, at[0] + r, at[1] + r];
+}
+
+export const TAG_LINE_PX = 15;
+const tagW = (text, w) => w ?? String(text ?? '').length * 6.6, tagH = (n) => 9 + ((n - 1) * TAG_LINE_PX) / 2;
+export function tagBox([x, y], text, w, n = 1) {
+  const half = tagW(text, w) / 2 + 3;
+  return [x - half, y - tagH(n), x + half, y + tagH(n)];
+}
+const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+export function tagAt(at, text, W, H, ins, { boxes = [], w = null, r = 18, n = 1 } = {}) {
+  const tw = tagW(text, w), half = tw / 2 + 6, lo = (ins.left ?? 0) + half, hi = W - (ins.right ?? 0) - half, dy = r + 1 + tagH(n);
+  const top = (ins.top ?? 0) + 3 + tagH(n), foot = H - (ins.bottom ?? 0) - 3 - tagH(n);
+  const fitX = (x) => (lo < hi ? Math.min(hi, Math.max(lo, x)) : lo);
+  const tries = [[at[0], at[1] + dy], [at[0], at[1] - dy], [at[0] + r + tw / 2 + 4, at[1]], [at[0] - r - tw / 2 - 4, at[1]]]
+    .filter(([, y]) => y >= top && y <= foot).map(([x, y]) => [fitX(x), y]);
+  let best = null, least = Infinity;
+  for (const q of tries) {
+    const b = tagBox(q, text, tw, n), o = boxes.reduce((m, k) => m + overlap(b, k), 0);
+    if (o === 0) return q;
+    if (o < least) { least = o; best = q; }
+  }
+  return best ?? [fitX(at[0]), Math.min(foot, Math.max(top, at[1] + dy))];
+}
+
+const r1 = (b) => b.map((n) => Math.round(n * 10) / 10);
+export function flightTag(F, { at, mark = null, room = [], points = [], W, H, ins, measure }) {
+  if (!F || !at) return null;
+  const text = flightStatus(F), one = measure(text), boxes = [...room, ...(mark ? [mark] : [])];
+  const lines = one + 12 > W - (ins.left ?? 0) - (ins.right ?? 0) ? text.split(' · ') : [text], w = lines.length > 1 ? Math.max(...lines.map(measure)) : one;
+  for (const q of points) if (q.kind === 'second') boxes.push([q.px - 10, q.py - 10, q.px + 10, q.py + 10]);
+  const n = lines.length, p = tagAt(at, text, W, H, ins, { boxes, w, n, r: mark ? (mark[2] - mark[0]) / 2 : 18 });
+  return { text, lines, w, at: p, box: r1(tagBox(p, text, w, n)), mark: mark ? r1(mark) : null, room: boxes.map(r1) };
 }
 
 export function flightState(F) {
@@ -66,14 +119,21 @@ const line = (g, pts, toPx) => {
 };
 const cased = (g, E, I, a, w = 1.2) => { g.strokeStyle = E(0.55 * a); g.lineWidth = w + 2.2; g.stroke(); g.strokeStyle = I(a); g.lineWidth = w; g.stroke(); };
 
-export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null }) {
+export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null, avoid = [] }) {
   const boxes = [];
   if (!F) return boxes;
   g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
-  // the beaches: a dotted line of sand along the shore
-  const br = FLIGHT_LOOK.beachPx;
-  g.fillStyle = I(0.62);
-  for (const [x, z] of F.beaches ?? []) { const q = toPx(x, z); g.beginPath(); g.arc(q[0], q[1], br, 0, Math.PI * 2); g.fill(); }
+  // the beaches: sand dots along the shore, a navy edge under each cream dot (the shoreline's weight); a dense patch thins to a dot a gap
+  const br = FLIGHT_LOOK.beachPx, gap = FLIGHT_LOOK.beachGapPx, seen = new Set(), dots = [];
+  for (const [x, z] of F.beaches ?? []) {
+    const q = toPx(x, z), key = `${Math.round(q[0] / gap)},${Math.round(q[1] / gap)}`;
+    if (!seen.has(key)) { seen.add(key); dots.push(q); }
+  }
+  if (dots.length) for (const [ink, rr] of [[E(0.7), br + 1], [I(0.95), br]]) {
+    g.fillStyle = ink; g.beginPath();
+    for (const q of dots) { g.moveTo(q[0] + rr, q[1]); g.arc(q[0], q[1], rr, 0, Math.PI * 2); }
+    g.fill();
+  }
   // the fields: the box along the landing direction, the arrow down its middle
   for (const f of F.fields ?? []) {
     const b = (f.into * Math.PI) / 180, ux = Math.sin(b), uz = -Math.cos(b), vx = -uz, vz = ux, hl = f.lengthM / 2, hw = Math.max(f.widthM / 2, 3 * mpp);
@@ -105,10 +165,15 @@ export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null 
   }
   // the track (the dials' map: the full chart draws its own, fading)
   if (track && F.track?.length > 1) { line(g, [...F.track.map((t) => [t.x, t.z]), [F.x, F.z]], toPx); cased(g, E, I, 0.75, 1); }
-  // the thermals: a soft disc the size of the core in a thin ring
+  // the thermals: rising air: a soft glow fading to the core's edge, two thin rings in it, a small chevron rising at the middle
   for (const t of F.thermals ?? []) {
-    const q = toPx(t.x, t.z), r = Math.max(FLIGHT_LOOK.minCorePx, FLIGHT_LOOK.coreM / mpp), a = Math.min(1, 0.35 + 0.5 * t.strength);
-    g.beginPath(); g.arc(q[0], q[1], r, 0, Math.PI * 2); g.fillStyle = I(0.1 + 0.2 * Math.min(1, t.strength)); g.fill(); cased(g, E, I, a, 0.9);
+    const q = toPx(t.x, t.z), r = Math.max(FLIGHT_LOOK.minCorePx, FLIGHT_LOOK.coreM / mpp), st = Math.min(1, Math.max(0, t.strength)), a = 0.4 + 0.45 * st;
+    const glow = g.createRadialGradient?.(q[0], q[1], 0, q[0], q[1], r);
+    if (glow) { glow.addColorStop(0, I(0.24 + 0.24 * st)); glow.addColorStop(1, I(0)); }
+    g.beginPath(); g.arc(q[0], q[1], r, 0, Math.PI * 2); g.fillStyle = glow ?? I(0.12 + 0.15 * st); g.fill();
+    for (const [f, k] of [[1, 0.7], [0.58, 0.9]]) { g.beginPath(); g.arc(q[0], q[1], r * f, 0, Math.PI * 2); cased(g, E, I, a * k, 0.8); }
+    const c = Math.min(3, r * 0.3);
+    g.beginPath(); g.moveTo(q[0] - c, q[1] + c * 0.5); g.lineTo(q[0], q[1] - c * 0.5); g.lineTo(q[0] + c, q[1] + c * 0.5); cased(g, E, I, a, 1);
     boxes.push([q[0] - r, q[1] - r, q[0] + r, q[1] + r]);
   }
   // the launch: a small ramp pointing the way the slope faces
@@ -121,10 +186,18 @@ export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null 
     g.lineTo(bx - uy * R * 0.8, by + ux * R * 0.8); g.lineTo(bx + uy * R * 0.8, by - ux * R * 0.8); g.closePath();
     g.fillStyle = I(0.9); g.strokeStyle = E(0.85); g.lineWidth = 2.4; g.stroke(); g.fill();
     boxes.push([q[0] - R - 2, q[1] - R - 2, q[0] + R + 2, q[1] + R + 2]);
-    if (label) {
-      g.font = `italic 500 12px ${UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = E(0.75);
-      g.strokeText('Launch', q[0] + R + 5, q[1]); g.fillStyle = I(0.92); g.fillText('Launch', q[0] + R + 5, q[1]);
-      boxes.push([q[0] + R + 3, q[1] - 8, q[0] + R + 52, q[1] + 8]);
+    if (label) {   // right of the ramp, else left of it; where both would touch the player's mark, the word yields
+      g.font = `italic 500 12px ${UI}`; g.textBaseline = 'middle';
+      const lw = g.measureText?.('Launch')?.width || 40;
+      const sides = [['left', q[0] + R + 5, [q[0] + R + 3, q[1] - 8, q[0] + R + lw + 7, q[1] + 8]],
+        ['right', q[0] - R - 5, [q[0] - R - lw - 7, q[1] - 8, q[0] - R - 3, q[1] + 8]]];
+      const side = sides.find(([, , b]) => !avoid.some((k) => overlap(b, k) > 0));
+      if (side) {
+        const [align, x, b] = side;
+        g.textAlign = align; g.lineWidth = 3; g.strokeStyle = E(0.75);
+        g.strokeText('Launch', x, q[1]); g.fillStyle = I(0.92); g.fillText('Launch', x, q[1]);
+        boxes.push(b);
+      }
     }
   }
   g.restore();

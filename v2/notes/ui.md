@@ -303,11 +303,14 @@ The menu's chart takes the lens of who you are (`mapScreen.js` toMenu: the playe
 both ways (`vesselPick`). Sail's own layers (the route, its pins and pill, the pilot's line, Sail's mark, your wake, the boat's track,
 the wind's knots, the map boat with her speed) are Sail's lens only (`routes`, `wind`); Tessie's lens and the glider's draw their
 player's own track (`sources.trail`: `sim/trail.js`, recorded by the played thing) and their own mark. The glider's lens: the flown
-craft's top view in amber (`ui/crafts.js` `CRAFT_MARKS`), its height over the lake and the ground and its climb under it ("427 m ·
-48 m AGL · +1.3 m/s", where Sail's map boat reads her knots), and its air from the played glider's `chart()`: the live thermals the air
-holds (a soft disc each, the core's size), the region rows' ridge walls (a band out over the face while the wind blows onto it at 3 m/s
-or more, else a dashed crest), the authored fields and the beaches round the launch that a touchdown grades sand, the launch's ramp
-("Launch"), and the glide's reach to the lake's level (the craft's best glide from its polar, the ring carried downwind by the air at
+craft's top view in amber (`ui/crafts.js` `CRAFT_MARKS`), the hero: about twice the sloop's length on a soft navy halo, so it reads over
+the lift and any ground; its height over the lake and the ground and its climb beside it ("427 m · 48 m AGL · +1.3 m/s", where Sail's
+map boat reads her knots: under the mark, else over it, right of it or left of it, the first spot whose words touch no drawn box: the
+air, the launch and its word, the mark, the boat's quiet mark, the chart's corners; `flightLayer.js` `flightTag`), and its air from the
+played glider's `chart()`: the live thermals the air holds (rising air, not pins: a soft cream glow the core's size fading to its edge,
+two thin rings in it and a small chevron rising at its middle), the region rows' ridge walls (a band out over the face while the wind blows onto it at 3 m/s
+or more, else a dashed crest), the authored fields and the beaches round the launch that a touchdown grades sand (a sand-dotted shore: cream dots on a navy edge, a 5 px
+gap at most), the launch's ramp ("Launch" right of it, else left, and gone where both would touch the craft's mark), and the glide's reach to the lake's level (the craft's best glide from its polar, the ring carried downwind by the air at
 the wing over the glide's time). The menu opens on it at 6 m a pixel. At the entrance its starts read "Launch near here"; in flight
 there is no start pin and no Sail verb, the places keep their cards, the boat is a quiet second mark ("Back to the boat": the activity
 switch's leave). The flight dials' map draws the same air in small over the chart without the sailor's marks (`drawMap` `sea: false`).
