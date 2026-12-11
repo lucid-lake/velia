@@ -48,9 +48,11 @@ ${SHADOW_STRUCT}
 @group(2) @binding(3) var sShadowK: sampler_comparison;
 @group(2) @binding(4) var<uniform> SH: Shadow;
 ${SHADOW_READ('tShadowK', 'sShadowK')}
-// fix(v2) kayak light (2026-11-18: the kayaks read dark at every hour): lit as the boat beside them, term for term
-// (render/boat.js sunPerp, BOAT_LIGHT_WGSL): × the storm cell's shade at the eye as the boat's
-fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y; }
+// lit as the boat beside them, term for term (render/boat.js sunPerp, BOAT_LIGHT_WGSL): × the storm cell's shade at the eye as the
+// boat's, × sunVis: the share of the sun this fragment sees (1 unless its shader sets it: the hang glider's wing and pilot in the
+// terrain's shadow, the pilot in the wing's shade)
+var<private> sunVis: f32 = 1.0;
+fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis; }
 fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let a2 = max(rough * rough * rough * rough, 1e-4);
   let h = normalize(v + l);
@@ -293,6 +295,11 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let I = v.inst * ${IREC}u;
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
+  // the blade colour's spare alpha: the share of the sun the figure sees (1 every paddler; the glider's pilot under the wing less),
+  // negative: that share times the terrain's shadow (the pilot over the land)
+  let sv = INS[I + 12u].w;
+  sunVis = abs(sv);
+  if (sv < 0.0) { sunVis *= shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0)); }
   var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {

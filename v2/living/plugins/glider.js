@@ -5,7 +5,7 @@
 //   create.glider   the side record (the drawing made here only on a capture's load)
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
-//   scene.clear     the motes at thermal bases (blended, after the sky)
+//   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky)
 import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf } from '../../sim/regions.js';
@@ -15,7 +15,8 @@ const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load
 // the wing's drawing in its group; on a live page the group is released (built paced) and `ready` set when it is whole
 function makeRender(c, side) {
   side.render = c.inGroup('glider', () => side.mod.createGliderRender({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat,
-    kayakRender: c.plugins.get('kayaks')?.render ?? null }));   // the pilot is the kayakers' figure (none where the kayaks are off: the pilot's stand-in)
+    kayakRender: c.plugins.get('kayaks')?.render ?? null,   // the pilot is the kayakers' figure (none where the kayaks are off: the pilot's stand-in)
+    height: (x, z) => c.terrain.field.height(x, z), sun: () => c.sunNow }));   // the ground and the sun for the wing's shadow and the pilot's shade
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
@@ -41,7 +42,7 @@ export const GLIDER = {
       });
     },
     'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
-    'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawMotes(pass, cc); },
+    'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawClear(pass, cc); },
   },
   stats: (g) => ({ glider: g?.play ? g.play.stats() : null }),
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)

@@ -11,8 +11,8 @@
 //   PR.draw(pass, c)                              before the water (the boats' order)
 //   PR.drawContact(pass, c)                       after the water: her contact with it (render/boatContact.js; the full tier)
 import { COMMON } from './kayaks.js';
-import { lodDither, LOD_CUT_WGSL } from './lodCut.js';
-import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, lodFade, lodFadeState, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
+import { lodDither, LOD_CUT_WGSL, lodFade, lodFadeState } from './lodCut.js';
+import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
 import { buildPaddleTwo, lodForTwo, SHAPE_TWO, WINDOW_BANDS_TWO, RAIL_DECKS_TWO } from './paddleTwoMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { PADDLE, PADDLE_TWO } from '../sim/paddleWheeler.js';

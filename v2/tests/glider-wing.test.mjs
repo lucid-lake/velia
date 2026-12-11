@@ -1,0 +1,95 @@
+// The hang glider's wing as drawn (v2/render/gliderMesh.js, v2/render/glider.js): its three levels and their pick by the span's size
+// on the screen, the wires as their own list, the wing's and the pilot's shadow on the ground or the lake, and the pilot in the
+// sail's shade.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM } from '../render/gliderMesh.js';
+import { lodOfPx, LOD_PX, gliderShadow, SHADE, pilotSunShare, PANELS } from '../render/glider.js';
+import { poseRows } from '../sim/kayak-clip.js';
+
+const m = buildHangMesh();
+const span = (r) => { let lo = Infinity, hi = -Infinity; for (let i = r.first; i < r.first + r.count; i++) if (m.data[i * VF + 6] <= SLOT.under) { lo = Math.min(lo, m.data[i * VF]); hi = Math.max(hi, m.data[i * VF]); } return hi - lo; };
+const slots = (r) => { const s = new Set(); for (let i = r.first; i < r.first + r.count; i++) s.add(m.data[i * VF + 6]); return s; };
+
+test('three levels: the mid one keeps the silhouette in under 1,000 triangles, the far one the planform in under 100', () => {
+  const { near, proxy, mid, far } = m.runs;
+  assert.equal(mid.first, proxy.first + proxy.count); assert.equal(far.first, mid.first + mid.count); assert.equal(far.first + far.count, m.count);
+  assert.ok(mid.count / 3 < 1000 && mid.count / 3 > 300, `mid ${mid.count / 3} triangles`);
+  assert.ok(far.count / 3 < 100, `far ${far.count / 3} triangles`);
+  assert.ok(near.count / 3 > 5 * mid.count / 3, `near ${near.count / 3} triangles`);
+  for (const r of [near, mid, far]) assert.ok(Math.abs(span(r) - HANG.spanM) < 0.05, `span ${span(r).toFixed(2)} m`);
+  for (const s of [SLOT.film, SLOT.under, SLOT.tube, SLOT.carbon, SLOT.pod, SLOT.helmet, SLOT.sleeve]) assert.ok(slots(mid).has(s), `mid draws slot ${s}`);
+  for (const s of [SLOT.film, SLOT.tube, SLOT.carbon, SLOT.pod]) assert.ok(slots(far).has(s), `far draws slot ${s}`);
+});
+
+test('the level by the span on the screen: near from 160 px, mid to 16, far to 3, none under; 8 % hysteresis each way', () => {
+  assert.equal(lodOfPx(500), 'near'); assert.equal(lodOfPx(100), 'mid'); assert.equal(lodOfPx(10), 'far'); assert.equal(lodOfPx(2), null);
+  assert.equal(lodOfPx(LOD_PX.near * 0.95, 'near'), 'near', 'near holds a little under its line');
+  assert.equal(lodOfPx(LOD_PX.near * 1.05, 'mid'), 'mid', 'mid holds a little over it');
+  assert.equal(lodOfPx(LOD_PX.near * 1.1, 'mid'), 'near');
+  assert.equal(lodOfPx(LOD_PX.mid * 0.95, 'mid'), 'mid'); assert.equal(lodOfPx(LOD_PX.mid * 0.9, 'mid'), 'far');
+});
+
+test('the wires: eight, each from a basetube corner to the nose, the keel\'s end or the leading edge; only the leading-edge ends flex', () => {
+  const W = m.wires, n = W.length / WIRE, F = HANG.frame;
+  assert.equal(n, 8);
+  const ends = { nose: 0, tail: 0, le: 0 };
+  for (let i = 0; i < n; i++) {
+    const a = W.subarray(i * WIRE, i * WIRE + 4), b = W.subarray(i * WIRE + 4, i * WIRE + 8);
+    assert.ok(Math.abs(Math.abs(a[0]) - F.base[0]) < 0.05 && Math.abs(a[1] - F.base[1]) < 0.05, `wire ${i} starts at a basetube corner`);
+    assert.equal(a[3], 0, 'the corner end never moves');
+    if (Math.abs(b[0]) < 1e-6 && b[2] < 0) { ends.nose++; assert.equal(b[3], 0); }
+    else if (Math.abs(b[0]) < 1e-6) { ends.tail++; assert.equal(b[3], 0); }
+    else { ends.le++; assert.ok(Math.abs(b[3]) > 0.3 && Math.sign(b[3]) === Math.sign(b[0]), 'a leading-edge end follows the flex at its own side\'s span'); }
+  }
+  assert.deepEqual(ends, { nose: 2, tail: 2, le: 4 });
+  const wireSlot = [...slots({ first: 0, count: m.count })].filter((s) => s > SLOT.shoe);
+  assert.deepEqual(wireSlot, [], 'no wire is drawn as triangles');
+});
+
+const level = (y) => poseRows({ x: 0, y, z: 0, yaw: 0, pitch: 0, roll: 0 }, new Float32Array(12));
+const unit = (x, y, z) => { const l = Math.hypot(x, y, z); return { x: x / l, y: y / l, z: z / l }; };
+const flat = () => 0, lake = () => -20;
+const polyArea = (o) => { let a = 0; for (let i = 0, j = 5; i < 6; j = i++) a += o[12 + 2 * j] * o[13 + 2 * i] - o[12 + 2 * i] * o[13 + 2 * j]; return Math.abs(a) / 2; };
+
+test('the shadow: under a high sun the planform lands under the wing at its own size, darker on land than on the lake', () => {
+  const out = new Float32Array(SHADE.rec), sun = unit(0.3, 1, 0.2), rows = level(40), eye = [0, 45, 15];
+  assert.ok(gliderShadow(rows, sun, () => 5, eye, 0, out));
+  const t = (40 + HANG.keelY - 5) / sun.y;   // about: the wing's keel to the ground along the sun
+  assert.ok(Math.hypot(out[0] + sun.x * (40 - 5) / sun.y, out[2] + sun.z * (40 - 5) / sun.y) < 1, `the hit at (${out[0].toFixed(2)}, ${out[2].toFixed(2)})`);
+  assert.ok(Math.abs(out[1] - 5) < 1e-6, 'on the ground');
+  const area = polyArea(out), want = HANG.areaM2 / sun.y * 0.95;   // the planform stretched by the sun's slant (the sun's way is not across the span)
+  assert.ok(area > HANG.areaM2 * 0.98 && area < HANG.areaM2 / sun.y, `the outline ${area.toFixed(1)} m² (the wing ${HANG.areaM2} m², ${want.toFixed(1)} slanted)`);
+  assert.ok(Math.abs(out[7] - t * SHADE.disc) < 0.05, `blurred by the sun's disc: ${out[7].toFixed(3)} m`);
+  const land = out[3];
+  assert.ok(gliderShadow(rows, sun, lake, eye, 0, out)); assert.equal(out[11], 1, 'on the lake');
+  assert.ok(out[3] < land && out[3] > 0.2, `lake ${out[3].toFixed(2)} lighter than land ${land.toFixed(2)}`);
+});
+
+test('the shadow fades with the height and the low sun, and goes past 600 m, under a 3° sun or 1.2 km from the eye', () => {
+  const out = new Float32Array(SHADE.rec), sun = unit(0, 1, 0.3);
+  const op = (y) => (gliderShadow(level(y), sun, flat, [0, y, 15], 0, out) ? out[3] : 0);
+  assert.ok(op(10) > op(150) && op(150) > op(450) && op(450) > 0, `${op(10).toFixed(2)} > ${op(150).toFixed(2)} > ${op(450).toFixed(2)}`);
+  assert.equal(op(700), 0);
+  assert.equal(gliderShadow(level(30), unit(0, Math.sin(2 * Math.PI / 180), 1), flat, [0, 30, 15], 0, out), null);
+  assert.equal(gliderShadow(level(30), sun, flat, [0, 30, 1500], 0, out), null);
+  const low = gliderShadow(level(30), unit(0, Math.sin(5 * Math.PI / 180), 1), flat, [0, 30, 15], 0, out) ? out[3] : 0;
+  assert.ok(low > 0 && low < op(30) * 0.6, `a 5° sun's shadow ${low.toFixed(2)} fainter`);
+});
+
+test('the shadow falls on the first ground along the sun: a ridge between the wing and the flat below takes it', () => {
+  const out = new Float32Array(SHADE.rec), sun = unit(0, 0.5, -1);   // the sun to the north, low: the shadow goes south (+z)
+  const ridge = (x, z) => (z > 60 && z < 90 ? 80 : 0);
+  assert.ok(gliderShadow(level(100), sun, ridge, [0, 100, -15], 0, out));
+  assert.ok(out[2] > 60 && out[2] < 90 && Math.abs(out[1] - 80) < 1e-6, `on the ridge at z ${out[2].toFixed(1)}, y ${out[1].toFixed(1)}`);
+});
+
+test('the pilot in the sail\'s shade: a sun over the wing leaves the film\'s share where the sail covers the body, a sun under its plane none of the shade', () => {
+  const rows = level(100);
+  // overhead: the head, the chest and the hips under the sail, the feet aft of the root's trailing edge in the sun
+  assert.ok(Math.abs(pilotSunShare(rows, unit(0, 1, 0), 0) - (1 - (1 - PANELS.transmit.film) * 3 / 4)) < 1e-9, `the sun overhead: ${pilotSunShare(rows, unit(0, 1, 0), 0).toFixed(3)}`);
+  assert.equal(pilotSunShare(rows, unit(0, -0.1, -1), 0), 1, 'the sun under the wing\'s plane');
+  const part = pilotSunShare(rows, unit(0, 0.35, -1), 0);
+  assert.ok(part > PANELS.transmit.film && part <= 1, `a low sun ahead: ${part.toFixed(2)}`);
+  assert.ok(PLANFORM.length === 6);
+});
