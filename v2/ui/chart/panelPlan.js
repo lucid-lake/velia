@@ -261,6 +261,8 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex;left:0;right:0;height:36px;padding:0;pointer-events:auto;align-items:stretch;
   font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
 ${T} .lk-sheet .lk-row.plan > .tcap.craft{height:44px}
+/* one column: the glider's three crafts need the card's whole width, so their strip reaches back over the term column's indent */
+${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,

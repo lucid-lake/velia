@@ -133,9 +133,9 @@ export function buildSailMesh() {
       push([x, y, W.z], [sx, 0, 0], SLOT.tyre); push([x, y + Math.sin(a0) * W.r, W.z + Math.cos(a0) * W.r], [sx, 0, 0], SLOT.tyre); push([x, y + Math.sin(a1) * W.r, W.z + Math.cos(a1) * W.r], [sx, 0, 0], SLOT.tyre);
     }
   };
-  // the cockpit: its tub inside the lower skin (dark), the panel's half disc with its coaming, the bulkhead behind the seat, the seat back
+  // the cockpit: its tub inside the lower skin from the nose (dark: the legs' well under the panel too), the panel's half disc with its coaming, the bulkhead behind the seat, the seat back
   const cockpit = (nu, nv) => {
-    grid((i, j) => { const z = lerp(CANOPY.z0 + 0.04, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false });
+    grid((i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false });
     // the panel: the upper half of an ellipse from just under the widest line to the coaming (the legs pass under it to the pedals);
     // the bulkhead behind the seat closes the fuselage under the canopy's back
     const disc = (z, y0, yTop, yLow, w, slot, n) => {
