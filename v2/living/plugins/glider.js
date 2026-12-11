@@ -40,8 +40,8 @@ export const GLIDER = {
         return g.play;
       });
     },
-    'scene.solid2': (g, c, pass, cc, s) => { if (!s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
-    'scene.clear': (g, c, pass, cc, s) => { if (!s.race && !s.uw && g.ready && g.play?.active) g.render.drawMotes(pass, cc); },
+    'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
+    'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawMotes(pass, cc); },
   },
   stats: (g) => ({ glider: g?.play ? g.play.stats() : null }),
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)

@@ -236,3 +236,15 @@ test('the wing\'s mesh is wound by its normals: each triangle faces the way its 
   }
   assert.equal(bad, 0, `${bad} of ${n} triangles wound against their normals`);
 });
+
+test('the profile\'s layers (?layers=, __velia.setLayers): without "glider" the wing, its pilot and the motes are not drawn', async () => {
+  const { GLIDER } = await import('../living/plugins/glider.js');
+  const drawn = [];
+  const g = { ready: true, play: { active: true }, render: { drawSolid: () => drawn.push('solid'), drawMotes: () => drawn.push('motes') } };
+  for (const on of [true, false]) {
+    drawn.length = 0;
+    const c = { L: { glider: on } };
+    GLIDER.at['scene.solid2'](g, c, {}, {}, { race: false, uw: false }); GLIDER.at['scene.clear'](g, c, {}, {}, { race: false, uw: false });
+    assert.deepEqual(drawn, on ? ['solid', 'motes'] : [], `the glider layer ${on ? 'on' : 'off'}`);
+  }
+});

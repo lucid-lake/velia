@@ -704,7 +704,7 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns') });
+  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider') });
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
@@ -1516,7 +1516,7 @@ async function boot() {
   // perf(v2) phone: ?diag=2, the sweep (engine/sweep.js): each scene draw dropped, each compute pass skipped, each phone-path
   // lever flipped in turn, the GPU's busy span with and without; the governor and the ladder wait while it runs
   function makeSweep() {
-    const ALL_LAYERS = ['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns'];
+    const ALL_LAYERS = ['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns', 'glider'];
     const part = (name, drop) => ({ name, kind: 'part', flip: (on) => hook.setLayers(on ? ALL_LAYERS.filter((x) => !drop.includes(x)).join(',') : null) });
     const pass = (name) => ({ name, kind: 'pass', flip: (on) => { if (on) graph.skip.add(name); else graph.skip.delete(name); } });
     const lever = (name, k, phone) => { const phoneOn = levers[k] === phone; return { name, kind: 'lever', phoneOn, flip: (on) => applyLevers({ [k]: on !== phoneOn ? phone : LEVER_OFF[k] }, true) }; };
