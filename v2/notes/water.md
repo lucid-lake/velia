@@ -441,6 +441,35 @@ only the body terms remain (soft).
   shader and read the sky LUT again cost +0.7 to +0.9 ms at 2560: register pressure, not the terms' work.
 - The phone takes the same terms (all ALU, no texture read).
 
+## A storm's breaking crests (render/water-surface.js stormCapDensity, crestStretch; render/web-ocean/foamMap.js; render/water.js)
+
+Under a storm the whitecaps break along the crests and live in the foam map. The map's injection reads the 12 m tile's folds
+through fold cells drawn out `stretch` × along the crests (crestStretch: the across-wind part of the point shrunk), under J0 raised
+by `shift`, weighted by smoothstep(z0, z1, η / Hs) of the 85 and 12 m waves (stormCapDensity; `SURF.stormCrest` [0.28, 0.58,
+0.085, 3]), mixed in by the storm's outflow (`F.storm.x × F.front.w`, 0 on a fair day). So a cap is a short white line on a crest,
+never in a trough. The 600 m swell is left out of η: it is damped apart under 14 m; the 85 and 12 m tiles take the same chop
+calm, so the fs's per-point gains cancel in the ratio but for the bay's share.
+
+On the detail water (a desktop or a tablet at L0-L1) the fs draws a storm's caps from the map alone: the bare folds live a
+fraction of a second each and flickered as glitter far off. A cap's density is smoothstep(0.2, 1, 1.2 × the remembered foam) ×
+(0.55 settled to 0.85 fresh) (`STORM_WATER.capMem`, `capDens`): under 1, so the lace's holes always show, and falling with the
+map's 1.7 s half-life, so it erodes from the edge in over about 4 s. It erodes on the baked lace at 0.35 per m (the shore's
+white-water rule; far off the lace's mips keep it an even sheen, never specks), and its storm light takes the lace's own relief.
+With no map (the lite water, L2-L3) the caps stay few, on the big crests (`STORM_WATER.capKeep`). The marbled residue, the wave
+height, the lanes and the streaks are unchanged. Real whitecaps: Monahan & O'Muircheartaigh 1980 (W = 3.84e-6 U^3.41: 2.3 % at the
+storm's 12.8 m/s); a bright breaking stage A of under a second, then a decaying stage B of seconds (Monahan & Woolf 1989); 0.2-10.4 s
+per event at sea (Callaghan et al. 2012); force 6 "white foam crests more extensive everywhere", streaks along the wind only from
+force 7 (the Beaufort scale's sea criteria, WMO).
+
+- Zephyr Cove, the default storm (wind level 3, the sea's wind 12.8 m/s, W 2.3 %), the follow frame, boat box out, 3 frames 1 s
+  apart from 6 s: water lifted over 30 levels by the foam 2.71 % before (nearly all the residue) → 4.16 % (1.8 × W; the caps
+  0.63 × W); of the water lifted over 70 levels (the caps), 0.84 is still so 0.1 s later (before: 0.67, the bare folds); 22:00,
+  lifted over 10 levels (the water's luma about 1): 0.03 % → 1.58 % (`v2/tests/pages/stormCrests.page.mjs`). A calm day draws the
+  same frame as before. The rules' twins: `v2/tests/storm-crests.test.mjs`.
+- Cost (M5 Pro, headless Chrome, ABBA, the default storm): desktop 1280 × 720, L0, load 3.9-4.6, 10 rounds: the foam map
+  (water-sim) +0.064 ms, the scene less its composite +0.007 ms. The phone policy (lite water, no map) 844 × 390 at DPR 3, load
+  10-13, 16 rounds: total +0.013 ms, scene +0.006 ms.
+
 ## The wind lanes held in the water (2026-11-24: render/spume.js laneAt, spLane, laneDrift; render/water.js foam streaks)
 
 **The fault:** fine streaks slid across the water much faster than the waves, "like another plane under the boat", now and then.
