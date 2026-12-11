@@ -579,7 +579,7 @@ ${bedWgsl({ big: bedBoulders === 'full' })}
 ${SHADOW_READ('tTShadow', 'sTShadow')}
 ${ISLE_GRANITE_WGSL(granite)}
 ${ROCK_DETAIL_WGSL(rock)}
-struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f }
+struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) gu: f32 }   // gu: the glider's drawn gust there (render/gustDraw.js gdVertex)
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TV {
   let I = inst[ii];
   let g = vec2f(f32(vi % M1), f32(vi / M1));
@@ -603,7 +603,7 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f }
       p.y += c.y * (1.0 - pow(1.0 - c.x, 4.0)) * canopyIn(p.xz) * (1.0 - forestNear(dv)) * ${CANOPY.lift.toFixed(3)} * smoothstep(2.0, 30.0, p.y);
     }
   }
-  var o: TV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; return o;
+  var o: TV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; o.gu = gdVertex(p); return o;
 }
 // M5b: the share of the ground the forest's cards still cover at distance d (v2/forest/lod.js coverNear)
 const FLOOR = ${v3(ALBEDO.floor)}; const FLOOR_SHRUB = ${v3(ALBEDO.understory)};
@@ -903,7 +903,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     { // the glider's gusts pressing the grass (render/gustDraw.js): the meadows, the lawns and the open grassy ground, by the colour's green (as
       // FableFlight's farm rule reads its crops), off the forest, the cliffs and the snow
       let gsum = A.r + A.g + A.b + 0.02;
-      A *= gdGround(p, fp, smoothstep(0.03, 0.1, (2.0 * A.g - A.r - A.b) / gsum) * (1.0 - fshare) * (1.0 - cliff) * (1.0 - snow)); }
+      A *= gdGround(p, v.gu, smoothstep(0.03, 0.1, (2.0 * A.g - A.r - A.b) / gsum) * (1.0 - fshare) * (1.0 - cliff) * (1.0 - snow)); }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));
@@ -1341,7 +1341,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   entries.push({ binding: B.towns, visibility: FR, buffer: { type: 'read-only-storage' } });   // 10a
   entries.push({ binding: B.bedH, visibility: FR, buffer: { type: 'read-only-storage' } });   // ultra M2: the bay's codes (bedHeightAt)
   entries.push({ binding: B.caustic, visibility: FR, texture: { sampleType: 'float', viewDimension: '2d-array' } });   // ultra M2: the splatted caustics (render/caustics.js: the 12 m and 2.1 m cascades' layers; read with sSlope)
-  entries.push({ binding: B.gust, visibility: FR, buffer: { type: 'uniform' } });   // the glider's drawn gusts
+  entries.push({ binding: B.gust, visibility: VF, buffer: { type: 'uniform' } });   // the glider's drawn gusts (the vertex's band, the fragment's shade)
   entries.push({ binding: B.canopy, visibility: VF, buffer: { type: 'read-only-storage' } });   // T3: the canopy grid (render/canopy.js; a storage buffer: the fragment's 16 sampled textures are taken)
   const bgl = device.createBindGroupLayout({ label: 'terrain', entries });
   const sN = device.createSampler({ label: 'terrain-maps', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });

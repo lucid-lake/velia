@@ -3,7 +3,7 @@
 // small uniform the water and the terrain read; while nothing flies it is zero and both skip it (Sail's water is untouched).
 //   const g = createGustDraw(device)   (render/terrain.js makes it: terrain.gust)   g.buffer (GUST_BYTES)   g.rows (Float32Array, GUST_ROWS × 4: what the glider fills)
 //   g.write() uploads the rows; g.off() zeroes the head (once)
-//   GUST_DRAW_WGSL(group, binding)     the uniform and gdBand(P, minw), gdWater(world, fp), gdGround(world, dist, fp, k)
+//   GUST_DRAW_WGSL(group, binding)     the uniform and gdBand(P, minw), gdWater(world, fp), gdVertex(world), gdGround(world, u, k)
 // The rows (sim/glider/lift.js drawn): 0 (the surface wind's unit x, z, its speed m/s, the gusts' RMS along it over the lake m/s);
 // 1 (their RMS over land, the eye x, y, z: the waves' phases are at the eye); then VIS_ROWS of the field's waves and weights.
 // The band and the grass's pressed stalks follow FableFlight's common.wgsl gust_band and terrain.wgsl gust_ground
@@ -60,14 +60,21 @@ fn gdWater(world: vec3f, fp: f32) -> f32 {
   if (s <= 0.0) { return 0.0; }
   return smoothstep(${f(GUST_DRAW.water[0])}, ${f(GUST_DRAW.water[1])}, gdBand(P, max(12.0 * fp, 0.012 * dist))) * s;
 }
-// the meadows' stalks pressed over as a gust passes (k: the grass's share here): what the ground's colour is multiplied by
-fn gdGround(world: vec3f, fp: f32, k: f32) -> f32 {
+// the band on the ground, a vertex at a time (the terrain's grid is a metre or two near the eye, finer than the 31 m waves; a pixel
+// at a time it cost Sail's frame though nothing flew, the big ground shader's registers); 0 while off
+fn gdVertex(world: vec3f) -> f32 {
+  if (!gdOn()) { return 0.0; }
+  let P = world - GD.r[1].yzw;
+  return clamp(gdBand(P, max(1.0, 0.012 * length(P))), -2.5, 2.5);
+}
+// the meadows' stalks pressed over as a gust passes (u: gdVertex's band there, k: the grass's share): what the ground's colour is
+// multiplied by
+fn gdGround(world: vec3f, u: f32, k: f32) -> f32 {
   if (!gdOn() || k < 0.01) { return 1.0; }
   let P = world - GD.r[1].yzw; let dist = length(P);
   let U = GD.r[0].z;
   let s = k * smoothstep(${f(GUST_DRAW.grassWind[0])}, ${f(GUST_DRAW.grassWind[1])}, U) * (0.75 + 0.5 * clamp(GD.r[1].x / max(0.15 * U, 0.1), 0.0, 1.0)) * gdFar(dist);
   if (s < 0.01) { return 1.0; }
-  let u = clamp(gdBand(P, max(12.0 * fp, 0.012 * dist)), -2.5, 2.5);
   let wd = GD.r[0].xy;
   let look = dot(normalize(P.xz + vec2f(1e-3, 0.0)), wd);
   // seen from above the pressed stalks all look a little paler; low over the field it depends on which way they lean
