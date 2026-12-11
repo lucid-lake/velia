@@ -22,8 +22,9 @@ import { SHELF, SHELF_ZONE_WGSL, SHELF_KEEP_WGSL, BLOCK_WGSL, SHELF_PAINT_WGSL }
 import { ROCK_BOXES } from '../terrain/rocks-rules.js';
 // Sand Harbor's bed: its level's box and the share of the packed boulder layers it keeps (the shader's shBed)
 const SH_BED = Object.freeze({ ...ROCK_BOXES['sand-harbor'], k: 0.33 });
-// Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones) and the share of the packed boulder
-// layers it keeps (the shader's zcBed); the granite north point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
+// Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones): k the share of the rocky bed's
+// mean and of the waterline's cobbles it keeps; the packed boulder layers keep none there (the shader's zcK); the granite north
+// point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
 const ZC_BED = Object.freeze({ x0: 12300, z0: -6700, x1: 13300, z1: -5400, k: 0.06, pale: 1.45, edge: 250 });
 
 export { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, causticMean, boulderFits };
@@ -370,7 +371,8 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
     var bo: BL;
     if (BED_BIG && M.bed.x > 0.5) {
       // four packed layers (BIG), the highest dome wins where they meet; patchy thins them only a little (the photos' fields are dense)
-      let dk = rocky * (patchy * BG_PATCHY + 1.0 - BG_PATCHY) * bigDepthK(dep);
+      // none on the cove's sand shelf (zcK): thinned there, the sets left lone flat dark domes on the pale sand that read as rays
+      let dk = rocky * (patchy * BG_PATCHY + 1.0 - BG_PATCHY) * bigDepthK(dep) * (1.0 - zcK);
       let b1 = bigLayer(pd, BG_CELL1, BG_R01, BG_R11, BG_FLAT1, BG_SALT1, BG_DENS1 * dk, sunU, blur, dep);
       var b2 = BL(0.0, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, 0.0, 0.0, 1.0);
       if (blur < BG_BLUR2) { b2 = bigLayer(pd, BG_CELL2, BG_R02, BG_R12, BG_FLAT2, BG_SALT2, BG_DENS2 * dk * (1.0 - smoothstep(BG_BLUR2 * 0.6, BG_BLUR2, blur)), sunU, blur, dep); }
