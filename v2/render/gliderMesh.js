@@ -7,9 +7,13 @@
 // inboard, 4 % at the tip, at 35 % chord), 11° of washout, 1.5° of anhedral, the control frame (1.70 m downtubes, a 1.40 m
 // basetube raked 12° forward), 13 top battens a side. Battens, seams and the scrim are the shader's, not geometry.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
-// edge … 1 the trailing edge; the flex reads both: the frame, the wires and the pilot have u = 0 and never move).
-//   buildHangMesh() → { data: Float32Array, count, tris, proxyFrom, planform: [[x, z], …], hang: [0, 1.3, 0] }   (vertices from
-//   proxyFrom on: the pilot's stand-in, drawn only while the figure is not)
+// edge … 1 the trailing edge; the flex reads both: the frame and the pilot have u = 0 and never move).
+// Three levels in one buffer, picked by the wing's span on the screen (render/glider.js LOD_PX): near (the whole wing, about 7,500
+// triangles), mid (the silhouette: a coarse sail, four-sided tubes, the pod, the helmet and the pilot's limbs, about 900) and far
+// (the planform, the frame and the pod, under 100). The wires are not triangles: render/glider.js draws them as ribbons facing the eye.
+//   buildHangMesh() → { data: Float32Array, count, tris, runs: { near, proxy, mid, far }: { first, count } (vertices; proxy: the
+//   pilot's stand-in right after near, drawn only while the figure is not), wires: Float32Array (WIRE floats a wire: its two ends
+//   in the wing frame, each with the span u its flex follows), planform: PLANFORM, hang: [0, 1.3, 0] }
 export const HANG = Object.freeze({
   spanM: 9.9, areaM2: 13.4, noseDeg: 130,
   tipChordM: 0.75, keelM: 2.45, keelY: 1.3, noseZ: -1.30,
@@ -17,29 +21,33 @@ export const HANG = Object.freeze({
   lower: Object.freeze({ spanShare: 0.92, closeAt: 0.65, depth: 0.055 }),
   leR: 0.032, battens: 13,
   frame: Object.freeze({ top: Object.freeze([0.05, 1.27, -0.05]), base: Object.freeze([0.70, -0.27, -0.38]), dt: Object.freeze([0.035, 0.013]), bt: Object.freeze([0.030, 0.012]) }),
-  wireR: 0.0035,
+  wireR: 0.0015,
 });
-export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, wire: 6, fitting: 7, pod: 8, chute: 9, helmet: 10, visor: 11, sleeve: 12, glove: 13, strap: 14, trouser: 15, shoe: 16 });
+export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14 });
+export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
-// and the helmet: its centre, half sizes and the chin bar's reach in the head's frame (m), the neck opening's polar angle (rad)
+// and the helmet: its centre, half sizes and the chin bar's reach forward in the head's frame (m, and down: chinDrop × it), the neck
+// opening's polar angle (rad)
 export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shoulder: Object.freeze([0.21, 0.0, -0.33]), uprightDeg: 80, podFold: 0.72,
-  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.03, openRad: 2.55 }) });
+  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.06, chinDrop: 1.2, openRad: 2.65 }) });
 // the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame, enclosing the prone
 // figure's torso and legs by about 2 cm (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
 export const POD = Object.freeze([
-  { z: -0.47, y: 0.0, a: 0.10, b: 0.05, e: 2.2 }, { z: -0.42, y: -0.02, a: 0.235, b: 0.135, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.255, b: 0.175, e: 2.7 },
-  { z: -0.25, y: -0.06, a: 0.245, b: 0.19, e: 2.7 }, { z: -0.15, y: -0.08, a: 0.225, b: 0.18, e: 2.6 }, { z: -0.04, y: -0.12, a: 0.18, b: 0.145, e: 2.5 },
+  { z: -0.47, y: 0.0, a: 0.10, b: 0.05, e: 2.2 }, { z: -0.42, y: -0.02, a: 0.235, b: 0.135, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.26, b: 0.18, e: 2.7 },
+  { z: -0.25, y: -0.06, a: 0.25, b: 0.20, e: 2.7 }, { z: -0.15, y: -0.08, a: 0.225, b: 0.18, e: 2.6 }, { z: -0.04, y: -0.12, a: 0.18, b: 0.145, e: 2.5 },
   { z: 0.12, y: -0.13, a: 0.195, b: 0.15, e: 2.6 }, { z: 0.30, y: -0.145, a: 0.215, b: 0.13, e: 2.7 }, { z: 0.50, y: -0.148, a: 0.195, b: 0.105, e: 2.7 },
   { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.7 }, { z: 0.90, y: -0.125, a: 0.165, b: 0.10, e: 2.6 }, { z: 1.02, y: -0.15, a: 0.165, b: 0.105, e: 2.6 },
   { z: 1.16, y: -0.17, a: 0.145, b: 0.065, e: 2.5 }, { z: 1.25, y: -0.17, a: 0.10, b: 0.05, e: 2.3 }, { z: 1.31, y: -0.16, a: 0.03, b: 0.025, e: 2 },
 ].map(Object.freeze));
 export const VF = 9;
-// the right hand's grip on its downtube, 22 % up from the basetube: level with the prone shoulders, out to the side (the left mirrors it)
-export const GRIP = Object.freeze(HANG.frame.base.map((b, i) => b + (HANG.frame.top[i] - b) * 0.22));
+// the right wrist over the basetube, the hand closed over the bar a shoulder's width out (the left mirrors it): the prone pilot's hold
+export const GRIP = Object.freeze([0.34, HANG.frame.base[1] + 0.05, HANG.frame.base[2] + 0.04]);
 const DEG = Math.PI / 180;
 
 export const chordAt = (u) => HANG.tipChordM * u + (2 * HANG.areaM2 / HANG.spanM - HANG.tipChordM) * (1 - u);   // u: 0 the root … 1 the tip
 export const leZ = (u) => HANG.noseZ + u * (HANG.spanM / 2) * Math.tan((90 - HANG.noseDeg / 2) * DEG);
+// the planform's outline (x, z): the nose, the right tip's leading and trailing edges, the root's trailing edge, the left tip's
+export const PLANFORM = Object.freeze([[0, HANG.noseZ], [HANG.spanM / 2, leZ(1)], [HANG.spanM / 2, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-HANG.spanM / 2, leZ(1) + chordAt(1)], [-HANG.spanM / 2, leZ(1)]].map(Object.freeze));
 // the trailing edge's scallop between the batten tips (m of chord taken back)
 const scallop = (u) => { const f = (u * HANG.battens) % 1; return 0.035 * Math.sin(Math.PI * f) ** 2 * (u < 0.98 ? 1 : 0); };
 
@@ -121,10 +129,35 @@ export function buildHangMesh() {
     }
   }
 
-  const H = HANG, half = H.spanM / 2;
+  const H = HANG, F = H.frame;
+  const top = (s) => [s * F.top[0], F.top[1], F.top[2]], base = (s) => [s * F.base[0], F.base[1], F.base[2]];
+  const HC = PILOT.helmet;
+  const helmetAt = (i, j) => {
+    const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
+    const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
+    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy) - chin * HC.chinDrop, HC.c[2] + HC.r[2] * e(sz) + chin];
+  };
+  // the pilot's stand-in (the figure's asset still streaming, and the mid level): sleeves from the shoulders to the hands on the
+  // basetube, gloves, the legs in trousers and shoes (inside the pod when prone)
+  function limbs(seg) {
+    for (const s of [1, -1]) {
+      const sh = [s * PILOT.shoulder[0], PILOT.shoulder[1], PILOT.shoulder[2]], hand = [s * GRIP[0], GRIP[1], GRIP[2]], el = [s * 0.42, -0.10, -0.30];
+      tube(sh, el, 0.055, 0.05, seg, SLOT.sleeve); tube(el, hand, 0.045, 0.04, seg, SLOT.sleeve);
+      tube([hand[0], hand[1] + 0.01, hand[2] - 0.02], [hand[0], hand[1] - 0.06, hand[2] - 0.05], 0.042, 0.036, seg, SLOT.glove, [1, 0, 0]);
+    }
+    const hp = PILOT.hips;
+    for (const s of [1, -1]) {
+      const hip = [s * 0.09, hp[1], hp[2]], knee = [s * 0.095, hp[1] - 0.01, hp[2] + 0.46], ankle = [s * 0.09, hp[1] - 0.01, hp[2] + 0.86];
+      tube(hip, knee, 0.07, 0.065, seg, SLOT.trouser); tube(knee, ankle, 0.055, 0.05, seg, SLOT.trouser);
+      tube([ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045, seg, SLOT.shoe);
+    }
+  }
+  const run = (from) => ({ first: from, count: v.length / VF - from });
+
+  // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube
   grid((i, j) => sailTop(i, j), 48, 18, () => SLOT.film, { uv: (i, j) => [i, j] });   // its panels are the shader's, by chord (render/glider.js PANELS)
-  grid((i, j) => sailLower(i * H.lower.spanShare, j), 40, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
+  grid((i, j) => sailLower(i * H.lower.spanShare, j), 36, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
     return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 48, 6, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
@@ -134,48 +167,52 @@ export function buildHangMesh() {
   tube([0, H.keelY - 0.02, H.noseZ + 0.02], [0, H.keelY - 0.02, H.noseZ + H.keelM], 0.026, 0.026, 8, SLOT.tube);
   tube([0, H.keelY - 0.03, H.noseZ - 0.02], [0, H.keelY - 0.03, H.noseZ + 0.12], 0.04, 0.012, 6, SLOT.fitting, [0, 1, 0]);
   // the control frame: two streamlined downtubes and the carbon basetube (their long section along the flight), the apex bracket
-  const F = H.frame, top = (s) => [s * F.top[0], F.top[1], F.top[2]], base = (s) => [s * F.base[0], F.base[1], F.base[2]];
   for (const s of [1, -1]) tube(top(s), base(s), F.dt[0], F.dt[1], 10, SLOT.tube, [0, 0, -1]);
   tube(base(-1), base(1), F.bt[0], F.bt[1], 10, SLOT.carbon, [0, 0, -1]);
   for (const s of [1, -1]) tube([s * (F.base[0] - 0.03), F.base[1] + 0.01, F.base[2]], [s * (F.base[0] + 0.03), F.base[1] - 0.01, F.base[2]], 0.04, 0.03, 8, SLOT.fitting);
   tube([0, H.keelY - 0.05, -0.12], [0, H.keelY - 0.05, 0.08], 0.045, 0.035, 8, SLOT.fitting);
-  // the wires (3.5 mm): nose wires and rear wires from the basetube's corners, side wires to the leading edges at the crossbar
-  const le = (u) => { const p = sailTop(u, 0); return [p[0], p[1] - H.leR, p[2] + H.leR]; };
-  const nose = [0, H.keelY - 0.03, H.noseZ + 0.03], tail = [0, H.keelY - 0.03, H.noseZ + H.keelM - 0.02];
-  for (const s of [1, -1]) {
-    const b = base(s), l = le(0.56);
-    tube(b, nose, H.wireR, H.wireR, 4, SLOT.wire); tube(b, tail, H.wireR, H.wireR, 4, SLOT.wire);
-    tube(b, [s * l[0], l[1], l[2]], H.wireR, H.wireR, 4, SLOT.wire); tube([s * F.base[0] * 0.97, F.base[1] + 0.02, F.base[2] + 0.02], [s * l[0], l[1], l[2] + 0.04], H.wireR, H.wireR, 4, SLOT.wire);
-  }
   // the pilot's harness: a pod in charcoal nylon hugging the prone figure (render/gliderPilot.js) from the shoulders to past the
   // feet, the reserve's container under the chest, the hang strap from the hang loop to the harness's back
   loft(POD, SLOT.pod, 20, (k, i) => (k >= 3 && k <= 4 && i >= 13 && i <= 17 ? SLOT.chute : SLOT.pod));
   tube([0, H.keelY - 0.08, 0.0], [0, 0.07, 0.02], 0.012, 0.004, 6, SLOT.strap, [1, 0, 0]);
   // the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint: render/glider.js
-  // carries it by the figure's head): a matte shell over the skull, the chin bar forward, the smoked visor across the eyes
-  const HC = PILOT.helmet;
-  grid((i, j) => {
-    const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
-    const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
-    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy), HC.c[2] + HC.r[2] * e(sz) + chin];
-  }, 24, 12, (i, j) => { const az = i * 2 * Math.PI, pol = j * HC.openRad, fz = Math.sin(pol) * Math.sin(az), y = Math.cos(pol);
-    return fz > 0.62 && y < 0.38 && y > -0.12 ? SLOT.visor : SLOT.helmet; }, { both: false, flip: true });
-  // the pilot's stand-in while the figure's asset streams (drawn only then: proxyFrom): sleeves to the downtubes, gloves, the legs
+  // carries it by the figure's head): a shell over the skull, the chin bar forward (its visor is the shader's: render/glider.js)
+  grid(helmetAt, 28, 12, () => SLOT.helmet, { both: false, flip: true });
   const proxyFrom = v.length / VF;
+  limbs(8);
+  const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);
+
+  // ── mid: the silhouette at 16 to 160 px of span ──
+  const midFrom = v.length / VF;
+  grid((i, j) => sailTop(i, j), 16, 6, () => SLOT.film, { uv: (i, j) => [i, j] });
+  grid((i, j) => sailLower(i * H.lower.spanShare, j), 12, 3, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
+  tube([0, H.keelY - 0.02, H.noseZ + 0.02], [0, H.keelY - 0.02, H.noseZ + H.keelM], 0.026, 0.026, 4, SLOT.tube);
+  for (const s of [1, -1]) tube(top(s), base(s), F.dt[0], F.dt[1], 4, SLOT.tube, [0, 0, -1]);
+  tube(base(-1), base(1), F.bt[0], F.bt[1], 4, SLOT.carbon, [0, 0, -1]);
+  loft(POD.filter((_, k) => k % 2 === 0 || k === POD.length - 1), SLOT.pod, 8);
+  grid(helmetAt, 8, 5, () => SLOT.helmet, { both: false, flip: true });
+  limbs(4);
+  const mid = run(midFrom);
+
+  // ── far: the planform, the frame's triangle and the pod, a few pixels across ──
+  const farFrom = v.length / VF;
+  grid((i, j) => sailTop(i, j), 3, 1, () => SLOT.film, { uv: (i, j) => [i, j] });
+  for (const s of [1, -1]) tube(top(s), base(s), F.dt[0], F.dt[1], 3, SLOT.tube);
+  tube(base(-1), base(1), F.bt[0], F.bt[1], 3, SLOT.carbon);
+  loft([POD[1], POD[5], POD[9], POD[13]], SLOT.pod, 4);
+  const far = run(farFrom);
+
+  // the wires (3 mm, black coated): from each basetube corner a nose wire, a rear wire to the keel's end and two side wires up to the
+  // leading edge at the crossbar's junction; the leading-edge ends follow the wing's flex at their span
+  const le = (u) => { const p = sailTop(u, 0); return [p[0], p[1] - H.leR, p[2] + H.leR]; };
+  const nose = [0, H.keelY - 0.03, H.noseZ + 0.03], tail = [0, H.keelY - 0.03, H.noseZ + H.keelM - 0.02], uLE = 0.56;
+  const W = [];
   for (const s of [1, -1]) {
-    const sh = [s * PILOT.shoulder[0], PILOT.shoulder[1], PILOT.shoulder[2]], hand = [s * GRIP[0], GRIP[1], GRIP[2]], el = [s * 0.36, -0.06, -0.36];
-    const inA = (p, d) => [p[0] - s * d, p[1], p[2]];
-    tube(sh, el, 0.055, 0.05, 10, SLOT.sleeve); tube(el, inA(hand, 0.04), 0.045, 0.04, 10, SLOT.sleeve);
-    tube(inA(hand, 0.055), inA(hand, -0.015), 0.042, 0.036, 10, SLOT.glove, [0, 1, 0]);
+    const b = base(s), l = le(uLE), side = [s * l[0], l[1], l[2]];
+    W.push([b, 0, nose, 0], [b, 0, tail, 0], [b, 0, side, s * uLE], [[s * F.base[0] * 0.97, F.base[1] + 0.02, F.base[2] + 0.02], 0, [side[0], side[1], side[2] + 0.04], s * uLE]);
   }
-  const hp = PILOT.hips;
-  for (const s of [1, -1]) {
-    const hip = [s * 0.09, hp[1], hp[2]], knee = [s * 0.095, hp[1] - 0.01, hp[2] + 0.46], ankle = [s * 0.09, hp[1] - 0.01, hp[2] + 0.86];
-    tube(hip, knee, 0.07, 0.065, 10, SLOT.trouser); tube(knee, ankle, 0.055, 0.05, 10, SLOT.trouser);
-    tube([ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045, 8, SLOT.shoe);
-  }
+  const wires = new Float32Array(W.flatMap(([a, ua, b, ub]) => [...a, ua, ...b, ub]));
   const data = new Float32Array(v);
   const count = data.length / VF;
-  const planform = [[0, H.noseZ], [half, leZ(1)], [half, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-half, leZ(1) + chordAt(1)], [-half, leZ(1)]];
-  return { data, count, tris: count / 3, proxyFrom, planform, hang: [0, H.keelY, 0] };
+  return { data, count, tris: (near.count + proxy.count) / 3, runs: { near, proxy, mid, far }, wires, planform: PLANFORM, hang: [0, H.keelY, 0] };
 }

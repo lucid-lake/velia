@@ -247,12 +247,13 @@ test('the wing\'s mesh: the published span and area, the material slots it draws
   const m = buildHangMesh();
   assert.ok(m.tris < 8000, `${m.tris} triangles`);
   let minX = Infinity, maxX = -Infinity; const slots = new Set();
-  for (let i = 0; i < m.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
+  for (let i = 0; i < m.runs.near.count + m.runs.proxy.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
   assert.ok(Math.abs(maxX - minX - HANG.spanM) < 0.05, `span ${(maxX - minX).toFixed(2)} m`);
   const [n, , , rt, , lt] = m.planform; const area = (HANG.spanM / 2) * ((rt[1] - n[1]) + (m.planform[2][1] - m.planform[1][1]));
   assert.ok(Math.abs(area - HANG.areaM2) < 0.01, `planform area ${area.toFixed(2)} m²`); assert.ok(lt);
   for (const s of Object.values(SLOT)) assert.ok(slots.has(s), `slot ${s} drawn`);
-  assert.ok(m.proxyFrom > 0 && m.proxyFrom < m.count && m.proxyFrom % 3 === 0, 'the pilot\'s stand-in last, whole triangles');
+  const R = m.runs;
+  assert.ok(R.proxy.first === R.near.count && R.proxy.count > 0 && R.near.count % 3 === 0 && R.proxy.count % 3 === 0, 'the pilot\'s stand-in right after the near level, whole triangles');
 });
 
 test('the wing\'s mesh is wound by its normals: each triangle faces the way its vertices\' normals point (the shader lights its front)', () => {
@@ -268,15 +269,15 @@ test('the wing\'s mesh is wound by its normals: each triangle faces the way its 
   assert.equal(bad, 0, `${bad} of ${n} triangles wound against their normals`);
 });
 
-test('the profile\'s layers (?layers=, __velia.setLayers): without "glider" the wing, its pilot and the motes are not drawn', async () => {
+test('the profile\'s layers (?layers=, __velia.setLayers): without "glider" the wing, its pilot, its shadow, wires and motes are not drawn', async () => {
   const { GLIDER } = await import('../living/plugins/glider.js');
   const drawn = [];
-  const g = { ready: true, play: { active: true }, render: { drawSolid: () => drawn.push('solid'), drawMotes: () => drawn.push('motes') } };
+  const g = { ready: true, play: { active: true }, render: { drawSolid: () => drawn.push('solid'), drawClear: () => drawn.push('clear') } };
   for (const on of [true, false]) {
     drawn.length = 0;
     const c = { L: { glider: on } };
     GLIDER.at['scene.solid2'](g, c, {}, {}, { race: false, uw: false }); GLIDER.at['scene.clear'](g, c, {}, {}, { race: false, uw: false });
-    assert.deepEqual(drawn, on ? ['solid', 'motes'] : [], `the glider layer ${on ? 'on' : 'off'}`);
+    assert.deepEqual(drawn, on ? ['solid', 'clear'] : [], `the glider layer ${on ? 'on' : 'off'}`);
   }
 });
 

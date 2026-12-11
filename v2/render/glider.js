@@ -1,25 +1,39 @@
 // The hang glider's drawing (render/gliderMesh.js: the wing, the frame, the wires, the harness and the helmet; render/gliderPilot.js:
-// the pilot, the kayakers' figure): two pipelines in the 'glider' group, built when the activity is first picked (or with the load in a
-// capture that asks for it), and the figure on the kayaks' skin pipeline.
+// the pilot, the kayakers' figure): four pipelines in the 'glider' group, built when the activity is first picked (or with the load in
+// a capture that asks for it), and the figure on the kayaks' skin pipeline.
 //   'glider-solid'  lit, opaque, both faces: the sail's top surface in three panels by chord (PANELS: the muted lake-blue Dacron
-//                   leading-edge panel, narrower toward the tips; the near-white film laminate over a diamond scrim; the white Dacron
-//                   trailing-edge panel), the cloth sagging a little between the battens' ridges so each bay catches the light on one
+//                   leading-edge panel, narrower toward the tips; the near-white film laminate over a diamond scrim; the trailing-edge
+//                   Dacron panel in the same blue, so the chase view from behind sees the colour too), the cloth sagging a little between the battens' ridges so each bay catches the light on one
 //                   side and falls off on the other, a soft gloss with the sky in it, translucent against the sun (the battens, the
 //                   seams and the blue panel dark through it); the navy lower surface, satin anodised tubes, the carbon basetube with
 //                   its grip tape, black-coated wires, steel fittings; the harness's matte charcoal nylon with its lighter webbing and
 //                   seams, the reserve's container, the full-face helmet (matte off-white, a smoked visor) on the figure's head. Worn,
-//                   not new: sun fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green
+//                   not new: sun fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the
+//                   terrain's shadow where the land's shadow map has it; the pilot, the pod and the helmet also in the wing's own shade
+//                   (pilotSunShare). Three levels by the span's size on the screen (LOD_PX), handed over by a 0.5 s screen door
+//                   (render/lodCut.js): near, mid (the silhouette), far (the planform)
+//   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires as ribbons facing the eye, at least a pixel
+//                   wide with their coverage scaled by their true width, so a far wire thins out instead of crawling
+//   'glider-shadow' premultiplied black, no depth written: the wing's and the pilot's soft shadow on the ground or the lake under the
+//                   sun (gliderShadow: the planform and the pilot projected along the sun onto the first ground they meet, blurred
+//                   by the sun's disc with the distance, fading out 400 to 600 m up)
 //   'glider-motes'  premultiplied, no depth written: a few pollen and dust motes lifting in a slow spiral at working thermals' bases
 //                   near the eye, forward-scattering toward the sun, each at least 1.5 px with its energy kept
 // The wing flexes in the vertex shader (the frame never moves): the tips rise with the load, the trailing edge twists with the weight
 // shift (the low wing's edge up), the sail between the battens flattens with speed, and a small flutter at the trailing edge above
 // 14 m/s. Lit as the kayaks and the boats (render/kayaks.js COMMON); aerial perspective as every far thing.
-//   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender })
-//   R.update(pose, motes, count, eye, focal)   once a frame: pose { x, y, z, heading, pitch, bank, n, shift, V, t, flutter, upright } or
-//                           null (nothing drawn); motes: Float32Array of (x, y, z, alpha) × count; eye and focal (px) for the figure's detail
-//   R.drawSolid(pass, c)  scene.solid2      R.drawMotes(pass, c)  scene.clear      R.stats
+//   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender, height, sun })
+//     height(x, z): the ground in m above the lake (negative: the lake bed); sun(): the unit vector to the sun { x, y, z }
+//   R.update(pose, motes, count, eye, focal)   once a frame: pose { x, y, z, heading, pitch, bank, n, shift, V, t, flutter, upright }
+//                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
+//                           (x, y, z, alpha) × count; eye and focal (px) for the level and the figure's detail
+//   R.drawSolid(pass, c)  scene.solid2      R.drawClear(pass, c)  scene.clear: the shadow, the wires, the motes      R.stats
+//   lodOfPx(px, last)     the level for a span of px on the screen, with 8 % of hysteresis about last; null past the far limit   pure
+//   pilotSunShare(rows, sun, upright)      the share of the sun the hanging pilot sees through the wing (1 none of it in shade)   pure
+//   gliderShadow(rows, sun, height, eye, upright, out) → out filled (SHADE.rec floats) or null (no shadow this frame)     pure
 import { COMMON } from './kayaks.js';
-import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, chordAt } from './gliderMesh.js';
+import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
+import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, chordAt } from './gliderMesh.js';
 import { createGliderPilotRender, proneHead } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
@@ -27,13 +41,26 @@ export const MOTES_MAX = 160;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m) and the share of the sun through each cloth
-export const PANELS = Object.freeze({ le0: 0.30, leTip: 0.12, te: 0.84, sagM: 0.03, transmit: Object.freeze({ film: 0.24, le: 0.16, te: 0.22, under: 0.05 }) });
+export const PANELS = Object.freeze({ le0: 0.42, leTip: 0.16, te: 0.80, sagM: 0.03, transmit: Object.freeze({ film: 0.24, le: 0.16, te: 0.22, under: 0.05 }) });
+// the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
+// hysteresis about the last level); and the 6 km draw limit
+export const LOD_PX = Object.freeze({ near: 160, mid: 16, far: 3, hyst: 0.08, drawM: 6000 });
+const LEVELS = ['near', 'mid', 'far'];
+// the shadow: none with the sun under 3°, full from 8°; its darkness on land and on the lake; faded out from 400 to 600 m along the sun;
+// blurred by the sun's disc (0.53°) with the distance, a 1.44 m chord keeping chord / (chord + blur) of its dark; drawn within 1.2 km
+// of the eye; the pilot a capsule of radius pilotR; the march along the sun (each step drops half the height left, stepM to capM)
+const DEG = Math.PI / 180;
+export const SHADE = Object.freeze({ sunY: Object.freeze([Math.sin(3 * DEG), Math.sin(8 * DEG)]), land: 0.55, water: 0.38, fadeM: Object.freeze([400, 600]),
+  disc: Math.tan(0.53 * DEG), chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
 const f = (x) => x.toFixed(4);
-const REC = 8;   // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, 0, 0); the helmet's three rows in the wing frame
+// vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the pilot's sun share, 0); the helmet's three rows in the wing
+// frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow)
+const REC = 9 + SHADE.rec / 4;
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
-struct GV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) uc: vec2f }
+${LOD_CUT_WGSL}
+struct GV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) uc: vec2f, @location(5) @interpolate(flat) cut: f32 }
 // the flex (m, up) at span u (−1 … 1) and chord c (0 … 1); the frame, wires and pilot (u = 0, c = 0) never move
 fn flexY(u: f32, c: f32, lpx: f32) -> f32 {
   let r1 = GI[3]; let r2 = GI[4];
@@ -72,11 +99,12 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   let a = clamp(GI[4].y, 0.0, 1.0) * ${f(PILOT.uprightDeg * Math.PI / 180)} * pilotW(p, sl); let c = cos(a); let s = sin(a);
   return vec3f(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
 }
-@vertex fn vs(@location(0) pIn: vec3f, @location(1) nIn: vec3f, @location(2) slot: f32, @location(3) uc: vec2f) -> GV {
+// the instance index is the level (0 near, 1 mid, 2 far): its screen-door code from the record
+@vertex fn vs(@location(0) pIn: vec3f, @location(1) nIn: vec3f, @location(2) slot: f32, @location(3) uc: vec2f, @builtin(instance_index) lvl: u32) -> GV {
   let r0 = GI[0]; let r1 = GI[1]; let r2 = GI[2];
   var p = pIn; var n = nIn;
   let sl = u32(slot + 0.5);
-  if (sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u) {   // the helmet in the head's frame, carried by the figure's head
+  if (sl == ${SLOT.helmet}u) {   // the helmet in the head's frame, carried by the figure's head
     let p4h = vec4f(pIn, 1.0); let n4h = vec4f(nIn, 0.0);
     p = vec3f(dot(GI[5], p4h), dot(GI[6], p4h), dot(GI[7], p4h)); n = vec3f(dot(GI[5], n4h), dot(GI[6], n4h), dot(GI[7], n4h));
   } else if (sl >= ${SLOT.pod}u) { p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl); }
@@ -87,7 +115,8 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   }
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
-  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = sl; o.uc = uc; return o;
+  // lp: the wing frame's point, the helmet's own (head frame) for the helmet, where its visor and scuffs are drawn
+  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, sl == ${SLOT.helmet}u); o.slot = sl; o.uc = uc; o.cut = GI[8][min(lvl, 2u)]; return o;
 }
 fn gh(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn gn(p: vec2f) -> f32 { let i = floor(p); let fr = fract(p); let u = fr * fr * (3.0 - 2.0 * fr);
@@ -102,7 +131,10 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
   return col;
 }
 @fragment fn fsSolid(v: GV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
   var n = normalize(v.n); if (!ff) { n = -n; }
+  // the terrain's shadow (either face: the sail lit from behind is lit by the same sun); the pilot's things also in the wing's shade
+  sunVis = shadowAt(v.world, abs(dot(n, normalize(F.sun.xyz)))) * select(1.0, GI[4].z, v.slot >= ${SLOT.pod}u);
   let lp = v.lp; let au = abs(v.uc.x); let c = v.uc.y;
   let aa = max(length(fwidth(lp)), 1e-4);
   var col = vec3f(0.0);
@@ -132,10 +164,10 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         n = normalize(n + ax * sign(v.uc.x) * slope);
       }
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12;
-      // the film a cool, faintly grey laminate with a gloss; the Dacron panels matte woven: the blue, and a warm white at the trailing edge
+      // the film a cool, faintly grey laminate with a gloss; the Dacron panels matte woven in the lake blue
       if (kind == ${SLOT.film}u) { alb = vec3f(0.46, 0.48, 0.51) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
-      else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.022, 0.078, 0.21), vec3f(0.06, 0.12, 0.25), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; }
-      else if (kind == ${SLOT.dacronTE}u) { alb = vec3f(0.68, 0.66, 0.61) * (1.0 - 0.12 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; }
+      else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.028, 0.105, 0.28), vec3f(0.07, 0.15, 0.30), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; }
+      else if (kind == ${SLOT.dacronTE}u) { alb = vec3f(0.028, 0.105, 0.28) * (1.0 - 0.12 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; }
       else { alb = vec3f(0.011, 0.014, 0.032) * (1.0 + 0.6 * smoothstep(0.25, 0.0, au) * (1.0 - c)); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)}; }
       alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.22, top) * batten);   // the batten pockets a shade darker on the top surface
       let back = alb * (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam);
@@ -149,7 +181,6 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let grip = smoothstep(0.30, 0.34, abs(lp.x)) * (1.0 - smoothstep(0.5, 0.54, abs(lp.x)));
       col = paint(v.world, n, mix(vec3f(0.025, 0.026, 0.028), vec3f(0.05, 0.05, 0.05), grip), mix(0.4, 0.85, grip), mix(0.6, 0.0, grip), 1.0, 1.0);
     }
-    case ${SLOT.wire}u: { col = paint(v.world, n, vec3f(0.02), 0.5, 0.3, 1.0, 1.0); }
     case ${SLOT.fitting}u: { col = metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 0.9, 1.0); }
     case ${SLOT.pod}u, ${SLOT.chute}u: {
       // matte charcoal nylon, the reserve's container a shade apart; creases along the body; the webbing: two shoulder straps down the
@@ -164,11 +195,19 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       alb = mix(alb, vec3f(0.015), zip);
       col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
     }
-    case ${SLOT.helmet}u: {   // a matte off-white shell, small scuffs low at the chin
-      let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * smoothstep(0.03, -0.02, lp.y);
-      col = paint(v.world, n, vec3f(0.60, 0.60, 0.58) * (1.0 - 0.12 * scuff), 0.6, 0.15, 1.0, 1.0);
+    case ${SLOT.helmet}u: {
+      // a matte off-white shell with small scuffs low at the chin; the smoked visor across the eyes, its rounded port cut by the
+      // direction from the shell's centre (z the face, y up), a dark rubber seal round it; the sky glossed in the visor
+      let d = normalize(lp - vec3f(${f(PILOT.helmet.c[0])}, ${f(PILOT.helmet.c[1])}, ${f(PILOT.helmet.c[2])}));
+      let port = length(vec2f(d.x / 0.62, (d.y - 0.10) / 0.27));
+      let ew = max(fwidth(port), 1e-3);
+      let vis = (1.0 - smoothstep(1.0 - ew, 1.0 + ew, port)) * step(0.0, d.z);
+      let seal = (1.0 - smoothstep(1.10 - ew, 1.10 + ew, port)) * step(0.0, d.z) - vis;
+      let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * smoothstep(0.0, -0.08, d.y);
+      let shell = paint(v.world, n, vec3f(0.50, 0.50, 0.48) * (1.0 - 0.12 * scuff), 0.6, 0.15, 1.0, 1.0);
+      let visor = paint(v.world, n, vec3f(0.012, 0.013, 0.016), 0.08, 1.0, 1.0, 1.0);
+      col = mix(mix(shell, shell * 0.08, seal), visor, vis);
     }
-    case ${SLOT.visor}u: { col = paint(v.world, n, vec3f(0.01, 0.011, 0.013), 0.1, 1.0, 1.0, 1.0); }
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
     case ${SLOT.glove}u: { col = shadeM(v.world, n, vec3f(0.03, 0.03, 0.032), 0.65, 0.0, 0.5, 0.8, 0.0); }
     case ${SLOT.strap}u: { col = shadeM(v.world, n, vec3f(0.05, 0.05, 0.055), 0.7, 0.0, 0.4, 0.9, 0.0); }
@@ -214,60 +253,242 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   let rgb = vec3f(0.9, 0.82, 0.62) * sunPerp() * hg * 0.8 + ambientAt(vec3f(0.0, 1.0, 0.0)) * 0.05;
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * a * Tair + inS * a * 0.2, a);
+}
+// the wires: a ribbon facing the eye along each wire, its two ends in the wing frame (the leading-edge end rising with the sail's
+// flex at its span), a pixel wider than the wire on each side for its soft edge; across: px from the wire's axis, w: its true width
+@group(2) @binding(5) var<storage, read> WI: array<vec4f>;
+struct WV { @builtin(position) pos: vec4f, @location(0) across: f32, @location(1) @interpolate(flat) w: f32, @location(2) world: vec3f }
+fn wireEnd(e: vec4f) -> vec3f {
+  var p = e.xyz; p.y += flexY(e.w, 0.0, p.x);
+  let p4 = vec4f(p, 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
+}
+@vertex fn vsWire(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WV {
+  var o: WV;
+  let a = wireEnd(WI[2u * ii]); let b = wireEnd(WI[2u * ii + 1u]);
+  var A = F.viewProj * vec4f(a, 1.0); var B = F.viewProj * vec4f(b, 1.0);
+  let eps = 0.05;
+  if (A.w < eps && B.w < eps) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); return o; }
+  var pa = a; var pb = b;
+  if (A.w < eps) { let t = (eps - A.w) / (B.w - A.w); A = mix(A, B, t); pa = mix(a, b, t); }
+  if (B.w < eps) { let t = (eps - B.w) / (A.w - B.w); B = mix(B, A, t); pb = mix(b, a, t); }
+  let half = F.res.xy * 0.5;
+  let sa = A.xy / A.w * half; let sb = B.xy / B.w * half;
+  var d = sb - sa; let dl = length(d); d = select(vec2f(1.0, 0.0), d / dl, dl > 1e-4);
+  let nrm = vec2f(-d.y, d.x);
+  let k = array<vec2f, 6>(vec2f(0.0, -1.0), vec2f(1.0, -1.0), vec2f(0.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0))[vi];
+  var P = select(A, B, k.x > 0.5); let wp = select(pa, pb, k.x > 0.5);
+  // the wire's true width in px at this end: its diameter across the line of sight, projected
+  let side = normalize(cross(b - a, wp - F.cam.xyz) + vec3f(1e-6, 0.0, 0.0));
+  let Q = F.viewProj * vec4f(wp + side * ${f(2 * HANG.wireR)}, 1.0);
+  let w = length(Q.xy / Q.w * half - P.xy / P.w * half);
+  let wide = 0.5 * max(w, 1.0) + 1.0;
+  P = vec4f(P.xy + nrm * k.y * wide / half * P.w, P.zw);
+  o.pos = P; o.across = k.y * wide; o.w = w; o.world = wp; return o;
+}
+@fragment fn fsWire(v: WV) -> @location(0) vec4f {
+  let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * min(1.0, v.w);
+  // black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it
+  sunVis = shadowAt(v.world, 0.5);
+  let rgb = vec3f(0.018) / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * 0.004;
+  var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
+  return vec4f((rgb * Tair + inS) * cover, cover);
+}
+// the shadow: a quad over the projected outline on the ground's plane (its frame and outline from gliderShadow), lifted toward the eye;
+// the fragment darkens by the signed distance to the planform's six corners and the pilot's capsule, softened over the blur
+struct SV { @builtin(position) pos: vec4f, @location(0) q: vec2f }
+const SH0 = ${9 + 0}u;
+fn shCorner(i: u32) -> vec2f { let r = GI[SH0 + 3u + i / 2u]; return select(r.xy, r.zw, (i & 1u) == 1u); }
+@vertex fn vsShadow(@builtin(vertex_index) vi: u32) -> SV {
+  let c = GI[SH0]; let e1 = GI[SH0 + 1u]; let e2 = GI[SH0 + 2u]; let cap = GI[SH0 + 6u];
+  var lo = min(cap.xy, cap.zw); var hi = max(cap.xy, cap.zw);
+  for (var i = 0u; i < 6u; i++) { lo = min(lo, shCorner(i)); hi = max(hi, shCorner(i)); }
+  let m = e1.w + ${f(SHADE.pilotR)};
+  lo -= vec2f(m); hi += vec2f(m);
+  let k = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0), vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0))[vi];
+  let q = mix(lo, hi, k);
+  let nP = cross(e1.xyz, e2.xyz);
+  // pulled toward the eye along its own line of sight (its place on the screen unchanged): the drawn ground lies up to a metre off
+  // the height field (the terrain's mesh between its samples, the sand's ripples), and a lake's waves
+  let w0 = c.xyz + e1.xyz * q.x + e2.xyz * q.y + nP * 0.05; let toEye = F.cam.xyz - w0;
+  let w = w0 + normalize(toEye) * min(1.5 + 0.01 * length(toEye), 0.5 * length(toEye));
+  var o: SV; o.pos = F.viewProj * vec4f(w, 1.0); o.q = q; return o;
+}
+// the signed distance to a polygon (negative inside; concave allowed: the crossing count), Quilez's method
+fn sdPlanform(p: vec2f) -> f32 {
+  var d = dot(p - shCorner(0u), p - shCorner(0u)); var s = 1.0;
+  var j = 5u;
+  for (var i = 0u; i < 6u; i++) {
+    let vi = shCorner(i); let vj = shCorner(j);
+    let e = vj - vi; let w = p - vi;
+    let b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    d = min(d, dot(b, b));
+    let c = vec3<bool>(p.y >= vi.y, (p.y < vj.y), (e.x * w.y > e.y * w.x));
+    if (all(c) || !any(c)) { s = -s; }
+    j = i;
+  }
+  return s * sqrt(d);
+}
+fn sdCapsule(p: vec2f, a: vec2f, b: vec2f, r: f32) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * h) - r; }
+@fragment fn fsShadow(v: SV) -> @location(0) vec4f {
+  let c = GI[SH0]; let blur = max(GI[SH0 + 1u].w, 0.02); let cap = GI[SH0 + 6u];
+  let sd = min(sdPlanform(v.q), sdCapsule(v.q, cap.xy, cap.zw, ${f(SHADE.pilotR)}));
+  let a = (1.0 - smoothstep(-0.5 * blur, 0.5 * blur, sd)) * c.w * F.storm.y;
+  return vec4f(0.0, 0.0, 0.0, a);
 }`;
 
-export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null }) {
+// the level for a span of px on the screen, with hysteresis about the last level
+export function lodOfPx(px, last = null) {
+  const h = LOD_PX.hyst, k = (b, lo) => (last === lo ? b * (1 - h) : last == null ? b : b * (1 + h));
+  if (px >= k(LOD_PX.near, 'near')) return 'near';
+  if (px >= k(LOD_PX.mid, 'mid')) return 'mid';
+  if (px >= k(LOD_PX.far, 'far')) return 'far';
+  return null;
+}
+// a point or a direction of the wing frame to the world by the three pose rows, and back (the rows are a rotation and a place)
+const toW = (R, p, o) => { for (let r = 0; r < 3; r++) o[r] = R[r * 4] * p[0] + R[r * 4 + 1] * p[1] + R[r * 4 + 2] * p[2] + R[r * 4 + 3]; return o; };
+const dirIn = (R, d) => [R[0] * d.x + R[4] * d.y + R[8] * d.z, R[1] * d.x + R[5] * d.y + R[9] * d.z, R[2] * d.x + R[6] * d.y + R[10] * d.z];
+// the pilot's head, chest, hips and feet in the wing frame, prone or turned upright about the hips by k × uprightDeg
+function pilotPoints(k) {
+  const a = Math.max(0, Math.min(1, k)) * PILOT.uprightDeg * DEG, H = PILOT.hips, c = Math.cos(a), sn = Math.sin(a);
+  return [[0, -0.02, -0.80], [0, -0.06, -0.35], [0, H[1], H[2]], [0, -0.13, 1.0]].map((q) => { const dy = q[1] - H[1], dz = q[2] - H[2]; return [q[0], H[1] + dy * c - dz * sn, H[2] + dy * sn + dz * c]; });
+}
+function inside(poly, x, z) {
+  let s = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) s = !s;
+  }
+  return s;
+}
+// the share of the sun the hanging pilot sees: each of four points on the body is in the sail's shade when the ray to the sun crosses
+// the planform; there the film lets PANELS.transmit.film of it through
+export function pilotSunShare(rows, sun, upright = 0, planform = PLANFORM) {
+  const d = dirIn(rows, sun);
+  if (d[1] <= 1e-3) return 1;
+  let hits = 0;
+  for (const p of pilotPoints(upright)) { const t = (HANG.keelY - p[1]) / d[1]; if (inside(planform, p[0] + d[0] * t, p[2] + d[2] * t)) hits++; }
+  return 1 - (1 - PANELS.transmit.film) * hits / 4;
+}
+// the shadow this frame: the first ground the ray from the wing toward the sun's opposite meets (marched in steps that drop half the
+// height left, then bisected), the ground's plane there (the lake's level, or the land's slope by finite differences), the planform's six
+// corners and the pilot's ends projected along the sun onto it, in the plane's own 2D frame; its blur and darkness by the distance
+export function gliderShadow(rows, sun, height, eye, upright, out, planform = PLANFORM) {
+  const S = SHADE;
+  if (!sun || sun.y < S.sunY[0]) return null;
+  const p = [rows[3], rows[7], rows[11]];
+  if (Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]) > S.eyeM) return null;
+  const g = (x, z) => Math.max(height(x, z), 0);
+  const hAt = (t) => p[1] - sun.y * t - g(p[0] - sun.x * t, p[2] - sun.z * t);
+  let t0 = 0, t1 = -1, h = hAt(0);
+  if (h > S.fadeM[1]) return null;
+  for (let i = 0; i < S.steps && t1 < 0; i++) { const t = t0 + Math.max(S.stepM, Math.min(S.capM, 0.5 * h / sun.y)); const ht = hAt(t); if (ht <= 0) t1 = t; else { t0 = t; h = ht; } if (t0 > S.fadeM[1] / Math.max(sun.y, 0.05)) return null; }
+  if (t1 < 0) return null;
+  for (let i = 0; i < S.bisect; i++) { const m = 0.5 * (t0 + t1); if (hAt(m) > 0) t0 = m; else t1 = m; }
+  const t = t1;
+  if (t > S.fadeM[1]) return null;
+  const q = [p[0] - sun.x * t, 0, p[2] - sun.z * t], water = height(q[0], q[2]) <= 0;
+  q[1] = g(q[0], q[2]);
+  let n = [0, 1, 0];
+  if (!water) { const e = 2, dx = g(q[0] + e, q[2]) - g(q[0] - e, q[2]), dz = g(q[0], q[2] + e) - g(q[0], q[2] - e), l = Math.hypot(dx, 2 * e, dz); n = [-dx / l, 2 * e / l, -dz / l]; }
+  // the plane's frame: e1 across the sun's way, e2 = n × e1
+  let e1 = [n[1], -n[0], 0]; if (Math.hypot(e1[0], e1[1]) < 1e-3) e1 = [1, 0, 0];
+  { const l = Math.hypot(...e1); e1 = e1.map((v) => v / l); }
+  const e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+  const sn = sun.x * n[0] + sun.y * n[1] + sun.z * n[2];
+  if (sn < 0.05) return null;
+  const W = [0, 0, 0];
+  const flat = (pw, o) => { toW(rows, pw, W); const k = ((W[0] - q[0]) * n[0] + (W[1] - q[1]) * n[1] + (W[2] - q[2]) * n[2]) / sn;
+    const x = W[0] - sun.x * k - q[0], y = W[1] - sun.y * k - q[1], z = W[2] - sun.z * k - q[2]; out[o] = x * e1[0] + y * e1[1] + z * e1[2]; out[o + 1] = x * e2[0] + y * e2[1] + z * e2[2]; };
+  const blur = Math.max(0.02, t * S.disc);
+  const fade = (x, a, b) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const op = (water ? S.water : S.land) * S.chordM / (S.chordM + blur) * fade(sun.y, S.sunY[0], S.sunY[1]) * (1 - fade(t, S.fadeM[0], S.fadeM[1]));
+  out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = op;
+  out[4] = e1[0]; out[5] = e1[1]; out[6] = e1[2]; out[7] = blur;
+  out[8] = e2[0]; out[9] = e2[1]; out[10] = e2[2]; out[11] = water ? 1 : 0;
+  for (let i = 0; i < 6; i++) flat([planform[i][0], HANG.keelY, planform[i][1]], 12 + 2 * i);
+  const P = pilotPoints(upright); flat(P[0], 24); flat(P[3], 26);
+  return out;
+}
+
+export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const mesh = buildHangMesh();
   const vb = device.createBuffer({ label: 'glider-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
+  const nWires = mesh.wires.length / WIRE;
+  const wbuf = device.createBuffer({ label: 'glider-wires', size: mesh.wires.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(wbuf, 0, mesh.wires);
   const inst = new Float32Array(REC * 4);
   const ibuf = device.createBuffer({ label: 'glider-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const mbuf = device.createBuffer({ label: 'glider-motes', size: MOTES_MAX * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'glider', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: VX, buffer: { type: 'read-only-storage' } },
-    { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
-  const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 1, resource: { buffer: mbuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }] });
+    { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } },
+    { binding: 5, visibility: VX, buffer: { type: 'read-only-storage' } }] });
+  const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 1, resource: { buffer: mbuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } },
+    { binding: 5, resource: { buffer: wbuf } }] });
   const mod = reg.shader('glider', GLIDER_WGSL(frameStruct));
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }, { shaderLocation: 3, offset: 28, format: 'float32x2' }] };
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] });
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+  const clear = (entry, topology = 'triangle-list') => ({ layout, vertex: { module: mod, entryPoint: `vs${entry}` }, fragment: { module: mod, entryPoint: `fs${entry}`, targets: [{ ...hdrTarget, blend }] },
+    primitive: { topology }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   reg.add('glider-solid', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsSolid', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
-  reg.add('glider-motes', { layout, vertex: { module: mod, entryPoint: 'vsMote' }, fragment: { module: mod, entryPoint: 'fsMote', targets: [{ ...hdrTarget, blend }] },
-    primitive: { topology: 'triangle-strip' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
+  reg.add('glider-wire', clear('Wire'));
+  reg.add('glider-shadow', clear('Shadow'));
+  reg.add('glider-motes', clear('Mote', 'triangle-strip'));
   const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender });
-  const stats = { shown: false, calls: 0, triangles: mesh.tris, motes: 0, bytes: mesh.data.byteLength, pilot: pilot.stats };
-  const rows = new Float32Array(12), helmet = new Float32Array(12);
-  let shown = false, motes = 0, figure = false;
+  const stats = { shown: false, lod: null, from: null, px: 0, calls: 0, triangles: mesh.tris, motes: 0, shadow: false, wires: 0, sunShare: 1, bytes: mesh.data.byteLength + mesh.wires.byteLength, pilot: pilot.stats };
+  const rows = new Float32Array(12), helmet = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
+  let shown = false, motes = 0, figure = false, shadowOn = false, lastT = null;
   function update(pose, moteData = null, moteCount = 0, eye = [0, 0, 0], focal = 1000) {
     shown = !!pose && [pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.bank].every(Number.isFinite);
-    stats.shown = shown;
+    const t = shown ? pose.t ?? 0 : null, dt = t != null && lastT != null ? Math.max(0, Math.min(0.25, t - lastT)) : 0; lastT = t;
+    const d = shown ? Math.hypot(eye[0] - pose.x, eye[1] - pose.y, eye[2] - pose.z) : Infinity, px = HANG.spanM * focal / Math.max(d, 1e-3);
+    if (shown && d < LOD_PX.drawM) { lodFade(LV, px, { dt, pick: lodOfPx }); if (!LV.band && !LV.from) shown = false; } else { LV.band = null; LV.from = null; shown = false; }
+    stats.shown = shown; stats.lod = LV.band; stats.from = LV.from; stats.px = +px.toFixed(1);
+    figure = false; shadowOn = false;
     if (shown) {
       poseRows({ x: pose.x, y: pose.y, z: pose.z, yaw: -pose.heading, pitch: pose.pitch, roll: -pose.bank }, rows);
       inst.set(rows, 0);
+      const up = pose.upright ?? 0, s = sun?.() ?? null, share = s ? pilotSunShare(rows, s, up) : 1;
       inst[12] = pose.n ?? 1; inst[13] = pose.shift ?? 0; inst[14] = pose.V ?? FLEX.vTrim; inst[15] = pose.t ?? 0;
-      inst[16] = pose.flutter ?? 0; inst[17] = pose.upright ?? 0;
-      const head = pilot.update(rows, pose.upright ?? 0, { eye, focal });
+      inst[16] = pose.flutter ?? 0; inst[17] = up; inst[18] = share;
+      // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
+      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: share }) : pilot.update(null);
       figure = !!head;
-      inst.set(head ?? proneHead(pose.upright ?? 0, helmet), 20);
+      inst.set(head ?? proneHead(up, helmet), 20);
+      for (let i = 0; i < 3; i++) inst[32 + i] = lodDraws(LV, LEVELS[i]) ? lodDither(LV, LEVELS[i]) : -1;
+      shadowOn = !!(height && gliderShadow(rows, s, height, eye, up, shade));
+      if (shadowOn) inst.set(shade, 36);
       device.queue.writeBuffer(ibuf, 0, inst);
-    } else { pilot.update(null); figure = false; }
+      stats.sunShare = +share.toFixed(2);
+    } else pilot.update(null);
+    stats.shadow = shadowOn;
     motes = shown && moteData ? Math.min(MOTES_MAX, moteCount) : 0;
     stats.motes = motes;
     if (motes) device.queue.writeBuffer(mbuf, 0, moteData, 0, motes * 4);
   }
   function drawSolid(pass, c) {
-    stats.calls = 0;
+    stats.calls = 0; stats.triangles = 0;
     if (!shown) return;
     pass.setPipeline(reg.get('glider-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    const n = figure ? mesh.proxyFrom : mesh.count;   // the pilot's stand-in only while the figure is not drawn
-    pass.draw(n, 1, 0, 0); c.calls++; c.triangles += n / 3; stats.calls++;
+    const R = mesh.runs;
+    for (let i = 0; i < 3; i++) {
+      if (!lodDraws(LV, LEVELS[i])) continue;
+      const r = i === 0 ? { first: R.near.first, count: R.near.count + (figure ? 0 : R.proxy.count) } : R[LEVELS[i]];   // near: the pilot's stand-in only while the figure is not drawn
+      pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3;
+    }
     pilot.draw(pass, c);
   }
-  function drawMotes(pass, c) {
-    if (!motes) return;
-    pass.setPipeline(reg.get('glider-motes')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-    pass.draw(4, motes, 0, 0); c.calls++; c.triangles += motes * 2; stats.calls++;
+  // after the sky: the shadow on the ground, the wires (near and mid only: a far wing's wires are under a pixel), the motes
+  function drawClear(pass, c) {
+    stats.wires = 0;
+    if (!shown) return;
+    pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
+    if (shadowOn) { pass.setPipeline(reg.get('glider-shadow')); pass.draw(6, 1, 0, 0); c.calls++; c.triangles += 2; stats.calls++; }
+    if (lodDraws(LV, 'near') || lodDraws(LV, 'mid')) { pass.setPipeline(reg.get('glider-wire')); pass.draw(6, nWires, 0, 0); c.calls++; c.triangles += 2 * nWires; stats.calls++; stats.wires = nWires; }
+    if (motes) { pass.setPipeline(reg.get('glider-motes')); pass.draw(4, motes, 0, 0); c.calls++; c.triangles += motes * 2; stats.calls++; }
   }
-  return { update, drawSolid, drawMotes, stats, mesh };
+  return { update, drawSolid, drawClear, stats, mesh };
 }
