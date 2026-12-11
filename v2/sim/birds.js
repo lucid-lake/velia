@@ -12,6 +12,7 @@
 //   B.update(t, cam, beat)   beat (a live page; BACKLOG #24, owner 2026-11-17): the osprey's dive is staged (DIVE below):
 //        { playing, view: { x, z, yaw, hHalf } }; v1's random dives off, a dive under way tracked; without it v1's hunt as is
 //   B.tryDive(beat, dt)      the stage director's ask (v2/stage/acts.js 'ospreyDive'): the gates, then startDive → { ok, why }
+//   B.guide({ x, y, z, side, top }), B.setAir(air | null)   the glider's: the soaring eagle circling in its launch column (Sail never calls them)
 import { Bird, stepSoar, stepHunt, stepFlock, stepRaft, stepPerch, stepLowPass, rng, hashSeed } from '../../src/birds/flight.js';
 import { SPECIES } from '../../src/birds/species.js';
 import { clamp01 } from '../../src/sim/core/math.js';
@@ -414,12 +415,12 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
       if (b === hunter) directedHover();
       switch (b.mode) {
         case 'hunt': stepHunt(b, dt, env, b.state); if (b === hunter) directedAim(); break;
-        case 'soar': stepSoar(b, dt, env, b.state); break;
+        case 'soar': if (b.guided) guideStep(b); stepSoar(b, dt, env, b.state); break;
         case 'perch': stepPerch(b, dt, env, b.state); break;
         case 'raft': stepRaft(b, dt, env, b.state, geese); break;
         case 'lowpass': if (stepLowPass(b, dt, env, lowpass.S) === 'done') { b.mode = 'soar'; b.state = { centre: [b.pos[0] + 60, b.pos[2]], top: 160 }; } break;
       }
-      keepAway(b, env.camera, dt, !(b === hunter && dv.active) && b.mode !== 'circle', b.mode === 'circle' ? GULLS.keepM : KEEP_M);   // the staged dive and a circling gull: the soft push off (their distance is planned), the floor kept
+      keepAway(b, env.camera, dt, !(b === hunter && dv.active) && b.mode !== 'circle' && !b.guided, b.mode === 'circle' ? GULLS.keepM : KEEP_M);   // the staged dive, a circling gull and the glider's guided eagle: the soft push off (their distance is planned), the floor kept
       b.update(dt);
     }
     stepFlock(gulls, dt, env, flockGoal);
@@ -504,8 +505,50 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     stats.ms = (globalThis.performance?.now?.() ?? 0) - t0;
   }
 
+  // the guided eagle's climb under its circle's top: her climb (the air's: an eagle sinks about as a hang glider does), a little
+  // more, and k m/s for each metre it is under the top, so a strong thermal never leaves it under her; never under min
+  const GUIDE_CLIMB = { min: 0.6, over: 0.5, k: 0.3 };
+  // the glider's air while it is flown (living/gliderPlayer.js): the guided eagle circles where the launch column stands at its height
+  // and keeps circling (its circle's own clock held), so it marks the lift; v1's flight (src/birds/flight.js stepSoar) flies it,
+  // carried with the column as it drifts (a bird circling in a thermal moves with its air; a jump of over 5 m in a step is not
+  // drift: the column found anew). With
+  // her place given (her), it holds `lead` ahead of her round the column: its circle a little wider when it is too far ahead, a
+  // little tighter when behind (0.8–1.25 of its radius: a slower or quicker circle at its own cruise, a bank it can fly)
+  let air = null;
+  function guideStep(b) {
+    const c = air?.(b.pos[1]), S = b.state;
+    if (c && Number.isFinite(c.x) && Number.isFinite(c.z)) {
+      if (S.col) { const dx = c.x - S.col[0], dz = c.z - S.col[1]; if (Math.hypot(dx, dz) < 5) { b.pos[0] += dx; b.pos[2] += dz; } }
+      S.col = [c.x, c.z]; S.centre[0] = c.x; S.centre[1] = c.z;
+    }
+    if (Number.isFinite(c?.top)) S.top = c.top;
+    // the same air lifts it as it lifts her; under its top it gains on it
+    if (Number.isFinite(c?.climb)) S.climbMs = Math.max(GUIDE_CLIMB.min, c.climb + GUIDE_CLIMB.over + GUIDE_CLIMB.k * Math.max(0, S.top - b.pos[1]));
+    if (c?.her && S.lead != null) {
+      const ae = Math.atan2(b.pos[2] - S.centre[1], b.pos[0] - S.centre[0]), ah = Math.atan2(c.her.z - S.centre[1], c.her.x - S.centre[0]);
+      const err = wrapPi(S.dir * (ae - ah) - S.lead);
+      S.radius = S.r0 * Math.min(1.25, Math.max(0.8, 1 + 0.5 * err));
+    }
+    S.phase = 'circle'; S.left = Infinity;
+  }
   return {
     update, cue, places, birds, stats, log, events, draw, snag, counts, tier: T,
+    // the glider's Launch: the soaring eagle onto a circle round (x, z) at height y, turning `side` (1 clockwise from above, or −1),
+    // its circle's top at `top`; periodS: its circle's time at its cruise (the radius from it; by default its own circleR), at: where
+    // on the circle it starts (rad from +x toward +z), lead: how far ahead of the glider it holds round the circle (rad; the air's
+    // `her`); it stays there while the glider's air is set (setAir) and goes back to v1's soaring when it is cleared
+    guide({ x, y, z, side = 1, top = y + 60, periodS = null, at = 0, lead = null }) {
+      const R = periodS ? eagle.sp.flight.cruise * periodS / (2 * Math.PI) : eagle.sp.flight.circleR;
+      eagle.mode = 'soar'; eagle.homing = false; eagle.fade = 1; eagle.guided = true;
+      eagle.pos = [x + R * Math.cos(at), y, z + R * Math.sin(at)]; eagle.yaw = Math.atan2(-Math.sin(at) * side, Math.cos(at) * side);
+      eagle.state = { centre: [x, z], top, radius: R, r0: R, lead, phase: 'circle', dir: side, left: Infinity };
+      return eagle;
+    },
+    // air(y) → { x, z, top?, her?, climb? } the column's centre at height y while the glider flies (top: its circle's top now; her:
+    // the glider's { x, z }, for the lead; climb: her climb, m/s); null: the eagle
+    // soars on as v1's from where it is
+    setAir(fn) { air = fn ?? null; if (!air && eagle.guided) { eagle.guided = false; eagle.state.left = null; eagle.state.climbMs = undefined; } },
+    get guided() { return !!eagle.guided; },
     // the daylight: the sun's height (none in the air at night) and its direction (the shadows)
     setDaylight(elevDeg, dir) { sunElev = elevDeg; if (dir) { sunDir[0] = dir[0]; sunDir[1] = dir[1]; sunDir[2] = dir[2]; } },
     setShelter(s) { shelter = clamp01(s); },

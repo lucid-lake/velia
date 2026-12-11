@@ -20,8 +20,8 @@ import { steadyWind } from '../../src/sim/boat.js';
 const own = (id, code) => activityRow(id)?.keys?.[code] ?? null;   // an activity's own number key
 const desk = (n) => ({ on: n === 'playTessie' }), phone = () => ({ on: false });
 
-test('the table: Sail (no chunk, every device) and Tessie (her own chunk, her policy); a phone lists Sail alone; lenses for the chart', () => {
-  assert.deepEqual(activityRows().map((r) => r.id), ['sail', 'tessie']);
+test('the table: Sail (no chunk, every device), Tessie and the glider (their own chunks and policies); a phone lists Sail alone; lenses for the chart', () => {
+  assert.deepEqual(activityRows().map((r) => r.id), ['sail', 'tessie', 'glider']);
   assert.equal(homeActivity().id, 'sail');
   assert.equal(activityRow('sail').chunk, null);
   assert.equal(typeof activityRow('tessie').chunk, 'function');
@@ -32,7 +32,7 @@ test('the table: Sail (no chunk, every device) and Tessie (her own chunk, her po
   assert.equal(activityOf('regatta'), activityRow('sail')); assert.equal(activityOf('cruise'), activityRow('sail'));
   assert.deepEqual(activityRow('sail').keys, {}, 'Sail has no number keys (the points of sail went)'); assert.equal(own('tessie', 'Digit2'), 'sonar');
   assert.equal(own('tessie', 'Digit6'), null);
-  for (const r of activityRows()) assert.ok(r.dials?.left && r.dials?.right, `${r.id}: the two top-corner dials`);
+  for (const r of activityRows()) assert.ok(r.dials?.left && (r.dials?.right || r.id === 'glider'), `${r.id}: the top-corner dials (the glider: the chart alone)`);
 });
 
 test('a malformed row throws: an unknown key, a key on T or off 1–5, a duplicate id or played id', () => {

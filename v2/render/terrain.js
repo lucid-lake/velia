@@ -63,7 +63,7 @@ export const ALBEDO = Object.freeze({
   urban: [0.13, 0.12, 0.105], open: [0.14, 0.13, 0.10], rock: [0.20, 0.19, 0.165], forest: [0.022, 0.036, 0.021], shrub: [0.040, 0.047, 0.027],
   grassFresh: [0.055, 0.085, 0.030], grassDry: [0.13, 0.115, 0.07], snow: [0.80, 0.83, 0.88], sand: [0.40, 0.37, 0.30], wet: [0.20, 0.18, 0.145],
   bed: [0.46, 0.43, 0.36], silt: [0.20, 0.19, 0.16], pond: [0.02, 0.035, 0.06],
-  floor: [0.068, 0.066, 0.058],   // M5b: the forest floor between the drawn trees (needle duff and granite grit, in their shade)
+  floor: [0.13, 0.105, 0.075],   // M5b: the forest floor between the drawn trees (needle duff on decomposed-granite sand, sunlit)
 });
 // the water's optics: diffuse attenuation K and backscatter b per channel (1/m), so the deep colour is b / 2K; the
 // radiance crossing the surface up into the air keeps t / n² ≈ 0.54 of itself
@@ -151,6 +151,12 @@ ${SLOTS.map((s, k) => `  if (${k}u <= last) {
     }
   }`).join('\n')}
   return acc;
+}
+// 1 inside the coarsest held grid (the ground ends at its edge: past it the quadtree draws no node), else 0
+fn terrainHeld(x: f32, z: f32) -> f32 {
+  let L = TU.lv[u32(TU.hs.z)];
+  let fx = (x - L.a.x) * L.a.z; let fz = (z - L.a.y) * L.a.z;
+  return select(0.0, 1.0, min(min(fx, fz), min(L.b.x - 1.0 - fx, L.b.y - 1.0 - fz)) >= 0.0);
 }
 // the finest held grid's spacing at (x, z)
 fn terrainSpacing(x: f32, z: f32) -> f32 {
@@ -700,8 +706,10 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
 ` : ''}    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
     let fCut = fshare / max(fPre, 1e-4);
     // M5b: where the forest's cards stand (render/forest.js), the ground between them is the forest floor; the canopy's
-    // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve)
-    if (TU.forest.w > 0.5) { A = max(A + fshare * forestNear(dist) * cardsHere * (FLOOR - ${v3(ALBEDO.forest)}), vec3f(0.0)); }
+    // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve). The floor replaces the
+    // photo's colour there (an offset onto the photo's dark crowns left a grey-green slate); the crowns' shade is the light's
+    // (floorSh below)
+    if (TU.forest.w > 0.5) { A = mix(A, FLOOR * (0.8 + 0.4 * vnoise(p.xz / 13.0)), fshare * forestNear(dist) * cardsHere); }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
@@ -781,9 +789,11 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     if (sandAll > 0.01) {
       let sandW = sandAll * (1.0 - smoothstep(150.0, 250.0, dist));
       if (sandW > 0.01) {
-        let wq = p.xz + vec2f(vnoise(p.xz * 0.15), vnoise(p.xz * 0.15 + vec2f(7.0, 3.0))) * 9.0 + vec2f(vnoise(p.xz * 0.9), vnoise(p.xz * 0.9 + vec2f(2.0, 9.0))) * 0.8;
+        // the crests run roughly parallel and wander: the warp's slope stays well under 1 and the phase noise under the crests' own
+        // rate, so no crest closes on itself (a warp of 9 m over 7 m and a noise of 2 cycles a metre drew rings like a contour map)
+        let wq = p.xz + vec2f(vnoise(p.xz * 0.05), vnoise(p.xz * 0.05 + vec2f(7.0, 3.0))) * 6.0 + vec2f(vnoise(p.xz * 0.9), vnoise(p.xz * 0.9 + vec2f(2.0, 9.0))) * 0.15;
         let rd = vec2f(0.8, 0.6);
-        let ph2 = dot(wq, rd) / 0.32 + vnoise(p.xz * 0.7) * 2.0;
+        let ph2 = dot(wq, rd) / 0.32 + vnoise(p.xz * 0.35) * 0.5;
         let rk = 1.0 - smoothstep(0.3, 0.8, fwidth(ph2));
         let amp = rk * sandW * smoothstep(0.35, 0.75, vnoise(p.xz * 0.12 + vec2f(11.0, 5.0)));   // in patches, the trampled ground between them smooth
         n = normalize(n + vec3f(rd.x, 0.0, rd.y) * cos(ph2 * 6.2832) * 0.08 * amp);
@@ -857,11 +867,17 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
     // its ambient occlusion): here the bake's cavity, a gully darker and a ridge lighter, so a face out of the sun keeps
     // its relief
     let skyAO = clamp(1.0 + ${LAND_LOOK.cavitySky.toFixed(2)} * m.n.w, 0.35, 1.5);
-${ground ? `    // a start's own ground: the floor between the cards lies in the crowns' shade (a closed stand shows no sunlit ground between its
-    // trees; the shadow map holds the terrain only), the clearings and the outcrops in the open
-    let floorSh = 1.0 - 0.8 * smoothstep(0.3, 0.8, fshare) * max(forestNear(dist), smoothstep(-0.1, 0.8, dot(-Vf, s)));
-` : ''}    let E = sunAt(h, s) * nl2 * shadow${ground ? ' * floorSh' : ''} + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
-    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow${ground ? ' * floorSh' : ''}, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
+    // the crowns' shade on the ground (the shadow map holds the terrain, the boulders and the towns' boxes, never a tree): the
+    // canopy grid's cover (render/canopy.js: the trees the cards and the near meshes draw) under the crowns and along the sun's line
+    // out to a crown's full height over the sun's tangent, where a pine's shadow falls (long at a low sun, at its foot at noon);
+    // past the grid the cover's forest share. A closed stand shows no sunlit floor; an open beach is shaded only round the trees
+    // that stand on it, not where the photo's own trees stood. The shade is the shaded share itself: the share sharpened (a
+    // smoothstep on the 8 m grid) cut the floor into soft sunlit blobs tens of metres across, a camouflage read from the air
+    let cgS = canopyAt(p.xz); let sunL = s.xz / max(s.y, 0.2) * cgS.y;
+    let cvS = 1.0 - (1.0 - cgS.x) * (1.0 - canopyAt(p.xz + sunL * 0.5).x) * (1.0 - canopyAt(p.xz + sunL).x);
+    let floorSh = 1.0 - 0.8 * mix(smoothstep(0.3, 0.8, fshare) * forestNear(dist), cvS, canopyIn(p.xz));
+    let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
+    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
     // the ground the cards leave as they thin (1 − coverNear: the cards' own curve, so the forest's cover holds through the
     // hand-off): the needles' colour on the canopy's own normal (the ground's slope plus the crowns' surface: the sun rakes

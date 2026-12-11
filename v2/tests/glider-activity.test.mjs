@@ -1,0 +1,270 @@
+// The glider as an activity (phase 2): its policy on six devices (held behind ?glider=1, never a phone), its row, the camera rig's
+// comfort numbers (sim/gliderCam.js), the key ramp (sim/gliderInput.js), the wind at a flying ear (audio/gliderMix.js), the eagle
+// guided into the launch column (sim/birds.js guide, setAir), the boat's shuttle while you fly (sim/glider/skipperLoop.js), the
+// wing's mesh (render/gliderMesh.js) and the seam's beds input (engine/player.js beds).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFeatures, POLICIES } from '../../src/core/features.js';
+import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
+import { DEVICES } from '../../tests/helpers/devices.mjs';
+import { activityRow, listed } from '../engine/activities.js';
+import { createGliderCam, GCAM } from '../sim/gliderCam.js';
+import { createKeyRamp, KEY_RAMP } from '../sim/gliderInput.js';
+import { gliderWind } from '../audio/gliderMix.js';
+import { createBirdSim, KEEP_M } from '../sim/birds.js';
+import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
+import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
+import { createPlayer } from '../engine/player.js';
+
+const DEG = Math.PI / 180;
+const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
+const tierOf = (dev, gpu, flags = {}, headless = false) => createFeatures({ profile: fakeProfile({ ...DEVICES[dev], location: { search: '' } }, gpu), doc: null }).configure({ headless, flags }).feature('playGlider').tier;
+
+test('the policy: a desktop or a tablet at L0-L2 with ?glider=1 (a capture too); never a phone, L3, or without the flag', () => {
+  for (const [dev, g, want] of [['desktop', 0, 'on'], ['desktop', 2, 'on'], ['desktop', 3, 'off'], ['ipadPro', 1, 'on'], ['iphoneTurned', 1, 'off'], ['androidSideways', 0, 'off']]) assert.equal(tierOf(dev, g, { glider: '1' }), want, `${dev} L${g}`);
+  for (const dev of ['desktop', 'ipadPro', 'iphoneTurned']) assert.equal(tierOf(dev, 0), 'off', `${dev}: unlisted without the flag`);
+  assert.equal(tierOf('desktop', 0, { glider: '1' }, true), 'on', 'a capture with ?glider=1');
+  assert.equal(tierOf('desktop', 0, { glider: '0' }), 'off');
+  assert.ok(POLICIES.playGlider.why.length > 20);
+});
+
+test('the row: Glider, its own chunk and policy, Launch, one left dial; listed only where its policy is on', () => {
+  const r = activityRow('glider');
+  assert.equal(r.label, 'Glider'); assert.equal(r.sub, 'silent flight over the lake'); assert.equal(r.go, 'Launch');
+  assert.equal(r.feature, 'playGlider'); assert.equal(typeof r.chunk, 'function'); assert.equal(r.played, 'glider');
+  assert.deepEqual(r.dials, { left: 'chart', right: null }); assert.deepEqual(r.keys, {});
+  assert.deepEqual(listed((n) => ({ on: n === 'playGlider' })).map((x) => x.id), ['sail', 'glider']);
+  assert.deepEqual(listed(() => ({ on: false })).map((x) => x.id), ['sail']);
+});
+
+// a steady flight for the rig: a circle of radius R at speed V turning `turnDegS`, or straight
+function flight(t, { V = 12.5, turnDegS = 0, bankDeg = 0, gammaDeg = 0, x0 = 0, y = 500, z0 = 0 } = {}) {
+  const w = turnDegS * DEG, h = w * t;
+  if (!w) return { x: x0, y, z: z0 - V * t, vx: 0, vy: 0, vz: -V, heading: 0, bank: bankDeg * DEG, gamma: gammaDeg * DEG };
+  const R = V / w;
+  return { x: x0 + R * (1 - Math.cos(h)), y, z: z0 - R * Math.sin(h), vx: V * Math.sin(h), vy: 0, vz: -V * Math.cos(h), heading: h, turn: w, bank: bankDeg * DEG, gamma: gammaDeg * DEG };
+}
+const rollOf = (o) => { const f = [o.target[0] - o.pos[0], o.target[1] - o.pos[1], o.target[2] - o.pos[2]], l = Math.hypot(f[0], f[2]); const rx = -f[2] / l, rz = f[0] / l; return Math.asin(Math.max(-1, Math.min(1, o.up[0] * rx + o.up[2] * rz))); };
+const yawOf = (o) => Math.atan2(o.target[0] - o.pos[0], -(o.target[2] - o.pos[2]));
+const pitchOf = (o) => Math.atan2(o.target[1] - o.pos[1], Math.hypot(o.target[0] - o.pos[0], o.target[2] - o.pos[2]));
+
+test('the rig: 15 % of the bank in the view (at most 5°, none under Reduce Motion); the yaw never past 40°/s; a fixed lens; the up vector up', () => {
+  const cam = createGliderCam(), env = { aspect: 16 / 9 };
+  let o;
+  for (let i = 0; i < 1200; i++) o = cam.step(1 / 60, flight(i / 60, { bankDeg: 30 }), null, env);
+  assert.ok(Math.abs(rollOf(o) / DEG - 4.5) < 0.15, `roll ${rollOf(o) / DEG}`);
+  assert.ok(o.up[1] > 0.97, 'the camera is upright');
+  for (let i = 0; i < 1200; i++) o = cam.step(1 / 60, flight(i / 60, { bankDeg: 40 }), null, env);
+  assert.ok(Math.abs(rollOf(o) / DEG - 5) < 0.1, `capped roll ${rollOf(o) / DEG}`);
+  const red = createGliderCam();
+  for (let i = 0; i < 600; i++) o = red.step(1 / 60, flight(i / 60, { bankDeg: 30 }), null, { ...env, reduced: true });
+  assert.ok(Math.abs(rollOf(o)) < 1e-9, 'reduced: no roll');
+  // a heading step of 180°: the yaw rate never over 40°/s (20°/s reduced)
+  for (const [reduced, cap] of [[false, 40], [true, 20]]) {
+    const c2 = createGliderCam(); let was = null, max = 0;
+    for (let i = 0; i < 600; i++) { const p = flight(0); p.heading = i < 60 ? 0 : Math.PI; const q = c2.step(1 / 60, p, null, { ...env, reduced }); const y = yawOf(q); if (was != null) max = Math.max(max, Math.abs(Math.atan2(Math.sin(y - was), Math.cos(y - was))) * 60 / DEG); was = y; }
+    assert.ok(max <= cap + 0.5, `yaw rate ${max.toFixed(1)}°/s (cap ${cap})`);
+  }
+  assert.equal(o.fov, GCAM.chase.fov);
+  cam.view('eye'); o = cam.step(1 / 60, flight(0), null, env); assert.equal(o.fov, GCAM.eye.fov); assert.equal(o.near, GCAM.eye.near);
+});
+
+test('the rig in a circle: the steady yaw lag about 9° at 26.7°/s, under 15°; the same path at 30, 60 and 120 Hz', () => {
+  // the page hands the rig last frame's pose (placeCamera runs before the step): the pose at t − dt
+  const run = (hz, s = 30) => { const cam = createGliderCam(); let o; for (let i = 1; i <= s * hz; i++) o = cam.step(1 / hz, flight((i - 1) / hz, { turnDegS: 26.7, bankDeg: 32 }), null, {}); return { o, f: flight(s, { turnDegS: 26.7 }) }; };
+  const { o, f } = run(60), lag = Math.abs(Math.atan2(Math.sin(yawOf(o) - f.heading), Math.cos(yawOf(o) - f.heading))) / DEG;
+  assert.ok(lag > 7 && lag < 15, `lag ${lag.toFixed(2)}°`);
+  const a = run(30).o, b = run(120).o;
+  assert.ok(Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) < 0.05, 'eye path at 30 and 120 Hz');
+});
+
+test('the rig: the climb angle shows at 20 % (at most 4°); turbulence keeps under 30 % of the wing\'s fast heave; the eye over the ground', () => {
+  const cam = createGliderCam(); let o;
+  for (let i = 0; i < 1200; i++) o = cam.step(1 / 60, flight(i / 60, { gammaDeg: -10 }), null, {});
+  assert.ok(Math.abs(pitchOf(o) / DEG - (GCAM.chase.pitchDeg - 2)) < 0.15, `pitch ${pitchOf(o) / DEG}`);
+  const c2 = createGliderCam(); let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 1200; i++) { const p = flight(i / 60); p.y += 0.5 * Math.sin(2 * Math.PI * 2 * i / 60); const q = c2.step(1 / 60, p, null, {}); if (i > 600) { lo = Math.min(lo, q.pos[1]); hi = Math.max(hi, q.pos[1]); } }
+  assert.ok((hi - lo) / 2 <= 0.3 * 0.5 + 1e-3, `eye heave ±${((hi - lo) / 2).toFixed(3)} m of the wing's ±0.5 m`);
+  // a wing 5 m over a 30° slope rising behind it: the eye 3 m or more over the ground, never closer than 8 m
+  const slope = (x, z) => 100 + Math.max(0, z) * Math.tan(30 * DEG);
+  const c3 = createGliderCam();
+  for (let i = 0; i < 120; i++) o = c3.step(1 / 60, { ...flight(0, { y: 105 }), z: 0 }, null, { groundAt: slope });
+  assert.ok(o.pos[1] - slope(o.pos[0], o.pos[2]) >= 3 - 1e-6, `eye ${(o.pos[1] - slope(o.pos[0], o.pos[2])).toFixed(2)} m over the ground`);
+  assert.ok(Math.hypot(o.pos[0], o.pos[1] - 105, o.pos[2]) >= 8 - 1e-6);
+});
+
+test('the approach: near the ground the chase eases in to 11 m behind, 2.4 m over the wing and a near-level look; aloft it is as before', () => {
+  const cam = createGliderCam(), env = { groundAt: () => 0, aspect: 16 / 9 }, at = (y, n) => { let o; for (let i = 0; i < n; i++) o = cam.step(1 / 60, flight(0, { y }), null, env); return o; };
+  const behind = (o) => Math.hypot(o.pos[0], o.pos[2] - flight(0).vz / 60);   // from the pose carried forward by the frame
+  let o = at(300, 600);
+  assert.ok(Math.abs(behind(o) - GCAM.chase.back) < 0.05 && Math.abs(o.pos[1] - 300 - GCAM.chase.up) < 0.05, 'aloft: 18 m behind, 6 m up');
+  assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.chase.pitchDeg) < 0.1);
+  o = at(1, 1);
+  assert.ok(behind(o) > 15, 'no jump: the approach eases in');
+  o = at(1, 900);   // standing: the centre of gravity 1 m over the ground for 15 s
+  assert.ok(Math.abs(behind(o) - GCAM.approach.back) < 0.1, `${behind(o).toFixed(2)} m behind`);
+  assert.ok(Math.abs(o.pos[1] - 1 - GCAM.approach.up) < 0.05, `${(o.pos[1] - 1).toFixed(2)} m over the wing`);
+  assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.approach.pitchDeg) < 0.1, `pitch ${(pitchOf(o) / DEG).toFixed(2)}°`);
+});
+
+test('the rig carries last frame\'s pose forward by this frame\'s dt (no judder at 30 fps)', () => {
+  const cam = createGliderCam(), p = flight(1), o = cam.step(1 / 30, p, null, {});
+  const back = Math.hypot(o.pos[0] - p.x, o.pos[2] - (p.z + p.vz / 30));
+  assert.ok(Math.abs(back - GCAM.chase.back) < 1e-6, `the eye ${back} m behind the carried pose`);
+});
+
+test('the keys: 0 → 1 in 0.4 s held, back in 0.2 s; opposite keys cancel; the same at any frame rate', () => {
+  for (const hz of [30, 60, 120]) {
+    const r = createKeyRamp(), o = {};
+    let n = 0; while (o.pitch !== 1 && n < 1000) { r.step(1 / hz, new Set(['KeyW']), o); n++; }
+    assert.ok(Math.abs(n / hz - KEY_RAMP.upS) <= 1 / hz + 1e-9, `${hz} Hz up in ${n / hz} s`);
+    n = 0; while (o.pitch !== 0 && n < 1000) { r.step(1 / hz, new Set(), o); n++; }
+    assert.ok(Math.abs(n / hz - KEY_RAMP.downS) <= 1 / hz + 1e-9, `${hz} Hz down in ${n / hz} s`);
+  }
+  const r = createKeyRamp(), o = {};
+  for (let i = 0; i < 60; i++) r.step(1 / 60, new Set(['KeyA', 'KeyD']), o);
+  assert.equal(o.roll, 0);
+  for (let i = 0; i < 60; i++) r.step(1 / 60, new Set(['ArrowLeft']), o);
+  assert.equal(o.roll, -1);
+});
+
+test('the flying ear: louder and brighter with airspeed, thinner at the stall; no lap at 30 m over the water, no shore birds at 150 m', () => {
+  const base = () => ({ gains: { wind: 1, lap: 1, birds: 1, loon: 1 }, hz: { wind: 1000 }, rate: { buffetDepth: 0.3 }, pan: { wind: 0.4, rig: 0.2 } });
+  const at = (V, o = {}) => gliderWind(base(), { airspeed: V, vTrim: 12, vs: 10, hAgl: 300, overWater: true, ...o });
+  assert.ok(Math.abs(at(12).gains.wind - 1) < 1e-9); assert.ok(Math.abs(at(20.8).gains.wind - 1.8) < 1e-9);
+  assert.ok(at(15).gains.wind > at(12).gains.wind);
+  assert.ok(Math.abs(20 * Math.log10(at(10).gains.wind / at(11.5).gains.wind * Math.pow(11.5 / 10, 1.2)) + 3.1) < 0.2, 'about −3 dB at the stall');
+  assert.ok(at(10).hz.wind < at(12).hz.wind);
+  assert.equal(at(12, { hAgl: 30 }).gains.lap, 0); assert.equal(at(12, { hAgl: 0 }).gains.lap, 1); assert.equal(at(12, { hAgl: 0, overWater: false }).gains.lap, 0);
+  assert.equal(at(12, { hAgl: 150 }).gains.birds, 0); assert.equal(at(12, { hAgl: 30 }).gains.birds, 1);
+  assert.ok(at(12, { edge: 1 }).rate.buffetDepth > at(12).rate.buffetDepth); assert.ok(at(12, { core: 1 }).rate.buffetDepth < at(12).rate.buffetDepth);
+  assert.equal(at(12).pan.wind, 0);
+});
+
+test('the seam\'s beds: the played thing\'s ear on the input; the boat\'s input untouched', () => {
+  const P = createPlayer();
+  const thing = { active: false, beds: () => ({ earWind: 14, camDistMin: 2000, windAdjust: (o) => o }) };
+  P.add('glider', thing);
+  const inp = { earWind: 5, pan: 0.5, camDist: 20, windAdjust: null };
+  assert.deepEqual(P.beds({ ...inp }), inp, 'on the boat: as it was');
+  thing.active = true;
+  const o = P.beds({ ...inp });
+  assert.equal(o.earWind, 14); assert.equal(o.pan, 0); assert.equal(o.camDist, 2000); assert.equal(typeof o.windAdjust, 'function');
+});
+
+test('the eagle: guided onto the launch column at its height, circling there while the air is set; given back to v1\'s soaring after', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const col = { x: 3000, z: -2000 };
+  S.guide({ x: col.x, y: 700, z: col.z, side: 1, top: 720 });
+  S.setAir(() => ({ x: col.x, z: col.z, top: 720 }));
+  const e = S.find('eagle');
+  let far = 0;
+  for (let i = 0; i < 60 * 120; i++) { S.update(i / 60, [0, 500, 0]); if (i > 600) far = Math.max(far, Math.hypot(e.pos[0] - col.x, e.pos[2] - col.z)); }
+  assert.ok(far < 2.5 * e.sp.flight.circleR, `the eagle kept within ${far.toFixed(0)} m of the column for 2 min`);
+  assert.ok(S.guided); assert.equal(e.mode, 'soar');
+  S.setAir(null);
+  assert.ok(!S.guided);
+});
+
+test('the eagle guided onto her circle\'s time: it starts where it is put and goes round in about the 14.3 s her 30° circle takes', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const col = { x: 3000, z: -2000 }, periodS = 14.3, at = 1.0;
+  const e = S.guide({ x: col.x, y: 700, z: col.z, side: 1, top: 720, periodS, at });
+  S.setAir(() => ({ x: col.x, z: col.z, top: 720 }));
+  assert.ok(Math.abs(Math.atan2(e.pos[2] - col.z, e.pos[0] - col.x) - at) < 1e-9, 'it starts at the angle asked');
+  let turned = 0, was = at;
+  for (let i = 0; i < 60 * 60; i++) {
+    S.update(i / 60, [0, 500, 0]);
+    const a = Math.atan2(e.pos[2] - col.z, e.pos[0] - col.x); if (i >= 600) turned += Math.atan2(Math.sin(a - was), Math.cos(a - was)); was = a;
+  }
+  const took = (50 * 2 * Math.PI) / turned;   // over the last 50 s
+  assert.ok(Math.abs(took - periodS) < 0.1 * periodS, `a circle in ${took.toFixed(1)} s`);
+});
+
+test('the guided eagle drifts with its column and holds its lead ahead of her round it', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const periodS = 14.3, lead = 70 * DEG, w = 2 * Math.PI / periodS, R = 30;
+  let cx = 3000, cz = -2000;
+  const e = S.guide({ x: cx, y: 700, z: cz, side: 1, top: 720, periodS, at: 0, lead });
+  let her = { x: cx, z: cz }, far = 0, sum = 0, n = 0;
+  S.setAir(() => ({ x: cx, z: cz, top: 720, her }));
+  for (let i = 0; i < 60 * 60; i++) {
+    const t = i / 60; cx += 9 / 60;   // the column drifting east at 9 m/s (a 17 kn afternoon); she circles it clockwise from above (+x toward +z)
+    her = { x: cx + R * Math.cos(w * t + 1.0), z: cz + R * Math.sin(w * t + 1.0) };
+    S.update(t, [0, 500, 0]);
+    if (t > 20) {
+      far = Math.max(far, Math.hypot(e.pos[0] - cx, e.pos[2] - cz));
+      const d = Math.atan2(e.pos[2] - cz, e.pos[0] - cx) - Math.atan2(her.z - cz, her.x - cx); sum += Math.atan2(Math.sin(d), Math.cos(d)); n++;
+    }
+  }
+  assert.ok(far < 2 * e.sp.flight.circleR, `the eagle kept within ${far.toFixed(0)} m of the drifting column`);
+  assert.ok(Math.abs(sum / n - lead) < 30 * DEG, `its lead ${(sum / n / DEG).toFixed(0)}° (asked 70°)`);
+});
+
+test('the guided eagle climbs with her in a strong thermal, a little over her, and its planned place near her camera is kept', () => {
+  const S = createBirdSim({ terrain: { heightAt: () => 200 }, seed: 1 });
+  S.setDaylight(50, [0, 1, 0]);
+  const col = { x: 3000, z: -2000 }, periodS = 14.3, R = 30, w = 2 * Math.PI / periodS;
+  const e = S.guide({ x: col.x, y: 704, z: col.z, side: 1, top: 704, periodS, at: 0, lead: 30 * DEG });
+  let y = 700, her = { x: col.x + R, z: col.z }, under = 0, near = Infinity, wide = 0;
+  let climb = 0;   // her climb as the player reports it: over the last 10 s, so it lags her real 3 m/s
+  S.setAir(() => ({ x: col.x, z: col.z, top: y + 4, her, climb }));
+  for (let i = 0; i < 60 * 40; i++) {
+    const t = i / 60; y += 3 / 60; climb += (3 - climb) * (1 - Math.exp(-1 / 600));   // she climbs 3 m/s
+    her = { x: col.x + R * Math.cos(w * t), z: col.z + R * Math.sin(w * t) };
+    const cam = [her.x - 18 * -Math.sin(w * t), y + 6, her.z - 18 * Math.cos(w * t)];   // 18 m behind her on her circle
+    S.update(t, cam);
+    if (t > 10) { under = Math.max(under, y - e.pos[1]); near = Math.min(near, Math.hypot(e.pos[0] - cam[0], e.pos[1] - cam[1], e.pos[2] - cam[2])); wide = Math.max(wide, Math.hypot(e.pos[0] - col.x, e.pos[2] - col.z)); }
+  }
+  assert.ok(under < 5, `the eagle fell ${under.toFixed(1)} m under her while she climbed 3 m/s`);
+  assert.ok(near >= KEEP_M - 1e-6 && near < 60, `its nearest to her camera ${near.toFixed(1)} m (the birds' ${KEEP_M} m floor kept)`);
+  assert.ok(wide < 60, `it stayed round the column, ${wide.toFixed(0)} m from it at most (the floor moves it out a little; a soft push would drive it off)`);
+});
+
+test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is near, none where every way is shoal', () => {
+  const deep = () => 30, L = clearLeg(deep, 0, 0, 0);
+  assert.equal(L, SKIPPER_LOOP.legM);
+  const shore = (x, z) => (z < -400 ? 1 : 30);   // land 400 m north
+  assert.ok(clearLeg(shore, 0, 0, 0) < 400 && clearLeg(shore, 0, 0, 0) >= SKIPPER_LOOP.minM, `north toward the shore: ${clearLeg(shore, 0, 0, 0)} m`);
+  assert.equal(clearLeg(() => 1, 0, 0, 0), 0);
+});
+
+test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 8,000 triangles', () => {
+  const m = buildHangMesh();
+  assert.ok(m.tris < 8000, `${m.tris} triangles`);
+  let minX = Infinity, maxX = -Infinity; const slots = new Set();
+  for (let i = 0; i < m.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
+  assert.ok(Math.abs(maxX - minX - HANG.spanM) < 0.05, `span ${(maxX - minX).toFixed(2)} m`);
+  const [n, , , rt, , lt] = m.planform; const area = (HANG.spanM / 2) * ((rt[1] - n[1]) + (m.planform[2][1] - m.planform[1][1]));
+  assert.ok(Math.abs(area - HANG.areaM2) < 0.01, `planform area ${area.toFixed(2)} m²`); assert.ok(lt);
+  for (const s of Object.values(SLOT)) assert.ok(slots.has(s), `slot ${s} drawn`);
+  assert.ok(m.proxyFrom > 0 && m.proxyFrom < m.count && m.proxyFrom % 3 === 0, 'the pilot\'s stand-in last, whole triangles');
+});
+
+test('the wing\'s mesh is wound by its normals: each triangle faces the way its vertices\' normals point (the shader lights its front)', () => {
+  const m = buildHangMesh(), d = m.data, P = (k) => [d[k * VF], d[k * VF + 1], d[k * VF + 2]];
+  let bad = 0, n = 0;
+  for (let t = 0; t < m.count; t += 3) {
+    const a = P(t), b = P(t + 1), c = P(t + 2), e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const g = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (Math.hypot(...g) < 1e-12) continue;
+    let dot = 0; for (let k = 0; k < 3; k++) for (let q = 0; q < 3; q++) dot += g[q] * d[(t + k) * VF + 3 + q];
+    n++; if (dot < 0) bad++;
+  }
+  assert.equal(bad, 0, `${bad} of ${n} triangles wound against their normals`);
+});
+
+test('the profile\'s layers (?layers=, __velia.setLayers): without "glider" the wing, its pilot and the motes are not drawn', async () => {
+  const { GLIDER } = await import('../living/plugins/glider.js');
+  const drawn = [];
+  const g = { ready: true, play: { active: true }, render: { drawSolid: () => drawn.push('solid'), drawMotes: () => drawn.push('motes') } };
+  for (const on of [true, false]) {
+    drawn.length = 0;
+    const c = { L: { glider: on } };
+    GLIDER.at['scene.solid2'](g, c, {}, {}, { race: false, uw: false }); GLIDER.at['scene.clear'](g, c, {}, {}, { race: false, uw: false });
+    assert.deepEqual(drawn, on ? ['solid', 'motes'] : [], `the glider layer ${on ? 'on' : 'off'}`);
+  }
+});

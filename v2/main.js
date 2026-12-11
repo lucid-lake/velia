@@ -624,9 +624,8 @@ async function boot() {
     get race() { return !!regatta?.on; },
   };
   // --- end kayaks ---
-  // --- Tessie (M1): living/lakePlugins.js TESSIE, made only where the policy allows (a desktop at L0–L2); her three pipelines are
-  // the deferred group 'tessie' (built after the first frame), her model fetched once play has started ---
-  { const made = plugins.create('tessie'); if (made) await made; }
+  // --- Tessie and the glider: their rows in living/lakePlugins.js, each made where its policy allows ---
+  for (const id of ['tessie', 'glider']) { const made = plugins.create(id); if (made) await made; }
   const tessie = plug('tessie');   // her own features below (the stage's act, Cruise's cut, the sighting's assist, her revenge, the race, the hunts)
   // --- end Tessie ---
   // --- the fireworks: living/lakePlugins.js FIREWORKS, v1's July 4th show (src/fireworks/): built on the highlight day unless
@@ -705,7 +704,7 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns') });
+  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider') });
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
@@ -1164,7 +1163,7 @@ async function boot() {
       gustEvents: gustNow?.events ?? null, rushMul: gustNow?.rushMul ?? 1,   // audit W4: v1's sail-fill snap and the rising rush
       kdRoll: B.knockdownOn ? kdRoll(B.pose.heel ?? 0) : 0,
       dip: tessie ? tessie.dip() : 1 });   // TK: the wind and water dip under her drone (1: as they are)   // K2: the knockdown's sound (v2/audio/knockdownSound.js; 0 under 40°)
-    return bedsIn;
+    return player.beds(bedsIn);   // a played thing's own ear (a glider's airspeed)
   }
   const windStorm = { speedMs: 0, dirDeg: 0, travelRad: 0, gain: 1 };
   // --- end M5e plug-in ---
@@ -1517,7 +1516,7 @@ async function boot() {
   // perf(v2) phone: ?diag=2, the sweep (engine/sweep.js): each scene draw dropped, each compute pass skipped, each phone-path
   // lever flipped in turn, the GPU's busy span with and without; the governor and the ladder wait while it runs
   function makeSweep() {
-    const ALL_LAYERS = ['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns'];
+    const ALL_LAYERS = ['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns', 'glider'];
     const part = (name, drop) => ({ name, kind: 'part', flip: (on) => hook.setLayers(on ? ALL_LAYERS.filter((x) => !drop.includes(x)).join(',') : null) });
     const pass = (name) => ({ name, kind: 'pass', flip: (on) => { if (on) graph.skip.add(name); else graph.skip.delete(name); } });
     const lever = (name, k, phone) => { const phoneOn = levers[k] === phone; return { name, kind: 'lever', phoneOn, flip: (on) => applyLevers({ [k]: on !== phoneOn ? phone : LEVER_OFF[k] }, true) }; };

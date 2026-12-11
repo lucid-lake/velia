@@ -30,15 +30,17 @@ import { HERO_CONTACT_ROW } from './plugins/heroContact.js';
 import { RIVAL_CONTACT_ROW } from './plugins/rivalContact.js';
 import { SUN_RAYS } from './plugins/sunRays.js';
 import { CREST_SPRAY_ROW } from './plugins/crestSpray.js';
+import { GLIDER } from './plugins/glider.js';
 export { CREW_ROW, TESSIE, FIREWORKS };
 export { MOORED_KEEP } from './plugins/shared.js';
 
-export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE, HERO_CONTACT_ROW, RIVAL_CONTACT_ROW, SUN_RAYS, CREST_SPRAY_ROW];
+export const LAKE_PLUGINS = [KAYAKS, TOUR, PADDLE, POWER_BOATS, HELI, CREW_ROW, TESSIE, FIREWORKS, BIRDS, ANCHORED, BUSY_LAKE, HERO_CONTACT_ROW, RIVAL_CONTACT_ROW, SUN_RAYS, CREST_SPRAY_ROW, GLIDER];
 
 export const ORDER = {
   'create.living': ['kayaks', 'tour', 'paddle', 'power', 'heli', 'crew', 'contact', 'rivals', 'sunRays', 'crestSpray'],
   'create.birds': ['birds'],
   'create.tessie': ['tessie'],
+  'create.glider': ['glider'],
   'create.fireworks': ['fireworks'],
   'create.anchorage': ['anchored', 'busy'],
   boat: ['anchored', 'tour', 'busy', 'paddle', 'power', 'heli'],
@@ -48,7 +50,7 @@ export const ORDER = {
   'compute.forest': ['fireworks'],
   'scene.depth': ['fireworks', 'sunRays'],
   'start.pose': ['fireworks'],
-  attach: ['fireworks', 'kayaks', 'tessie'],
+  attach: ['fireworks', 'kayaks', 'tessie', 'glider'],
   audio: ['kayaks', 'tessie'],
   'audio.late': ['tour', 'power', 'heli'],
   'audio.prepare': ['birds'],
@@ -59,12 +61,12 @@ export const ORDER = {
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
   'scene.solid': ['kayaks', 'crew', 'tessie'],
-  'scene.solid2': ['birds', 'fireworks', 'heli'],
+  'scene.solid2': ['birds', 'fireworks', 'heli', 'glider'],
   'scene.solid3': ['tour', 'paddle', 'power'],
   'scene.water': ['contact', 'rivals', 'kayaks', 'birds', 'tour', 'paddle', 'power'],
   'scene.mirror': ['kayaks', 'tessie'],
   'scene.light': ['fireworks'],
-  'scene.clear': ['tour', 'heli', 'crestSpray'],
+  'scene.clear': ['tour', 'heli', 'crestSpray', 'glider'],
   'sim.living': ['kayaks', 'crew', 'heli'],
   'sim.tessie': ['tessie'],
   'camera.cruise': ['fireworks'],
@@ -83,5 +85,5 @@ export const ORDER = {
   'stats.tessie': ['tessie'],
   'stats.birds': ['birds'],
   'stats.show': ['fireworks'],
-  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli', 'sunRays'],
+  'stats.lake': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli', 'sunRays', 'glider'],
 };

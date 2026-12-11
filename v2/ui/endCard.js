@@ -2,7 +2,7 @@
 // menu card and can start again"). A calm logbook page, not a red GAME OVER: a navy card, cream ink, the
 // title, one line of what happened (from the sim), one tip, the session's line in the log (time, distance, top speed), and
 // Start again (the same mode, the same weather) beside Menu. One card for every way a sail can end: `cause` picks the words
-// ('knockdown' today; Tessie's revenge reuses it with 'tessie': "Tessie said no.").
+// ('knockdown' today; Tessie's revenge reuses it with 'tessie': "Tessie said no."; the glider's landings with 'glider': no log, Launch).
 //   endCardModel({ cause, event, log, hour })   pure: { cause, title, kicker, line, tip, log }
 //   knockdownLine(e), knockdownTip(e), logLine(log, hour)   pure: the words
 //   const card = createEndCard({ onAgain, onMenu });  card.show(model); card.hide(); card.isOpen
@@ -43,7 +43,21 @@ export function logLine(log = {}, hour = null) {
   return parts.join(' · ');
 }
 
+// the glider's calm endings (no log, no kicker: no time, distance or score): the title by the ground alone, the place, one teaching
+// line by the grade, and Launch one press away. A beach is the landing field ("Landed"); any other safe ground, a meadow, is a field
+// away from it ("Landed out", the soaring term), hard or clean alike. event: { kind: 'sand' | 'meadow' | 'trees' | 'town' | 'rock' | 'water', grade:
+// 'clean' | 'runout' | 'hard' | 'settle' | 'water', place }
+const GLIDER_TITLES = Object.freeze({ trees: 'In the trees', town: 'Down in town', rock: 'Down on the rocks', water: 'Down in the lake' });
+const GLIDER_TIPS = Object.freeze({ clean: 'Into the wind, then flare at about a metre: hold S.', runout: 'Flare a moment earlier: hold S just above the sand.',
+  hard: 'Come in a little faster, then flare.', settle: 'Keep a beach within reach as the lift fades.', water: 'Turn for the shore while you still have height.' });
+export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null } = {}) {
+  const title = GLIDER_TITLES[kind] ?? (kind === 'sand' ? 'Landed' : 'Landed out');
+  const on = kind === 'sand' ? 'On the sand' : kind === 'water' ? 'In the water' : kind === 'trees' ? 'Among the trees' : 'Down';
+  return { cause: 'glider', kicker: null, title, line: place ? `${on} near ${place}.` : `${on}.`, tip: GLIDER_TIPS[grade] ?? GLIDER_TIPS.clean, log: null, again: 'Launch' };
+}
+
 export function endCardModel({ cause = 'knockdown', event = {}, log = {}, hour = null, line = null, tip = null } = {}) {
+  if (cause === 'glider') return gliderEndModel(event);
   const k = cause === 'tessie' ? 'tessie' : 'knockdown';
   return {
     cause: k, title: END_TITLES[k], kicker: 'Logbook',
@@ -97,7 +111,8 @@ export function createEndCard({ onAgain = () => {}, onMenu = () => {}, doc = glo
     press(e) { if (!open || !el.contains(e.target)) return false; if (e.type === 'click') act(e.target.closest?.('button')); return true; },
     show(m) {
       model = m; open = true; armedAt = now();
-      q('.k').textContent = m.kicker ?? 'Logbook'; q('h2').textContent = m.title; q('.ln').textContent = m.line; q('.tp').textContent = m.tip; q('.lg').textContent = m.log;
+      q('.k').textContent = m.kicker ?? ''; q('.k').hidden = !m.kicker; q('h2').textContent = m.title; q('.ln').textContent = m.line; q('.tp').textContent = m.tip;
+      q('.lg').textContent = m.log ?? ''; q('.lg').hidden = !m.log; q('.again').textContent = m.again ?? 'Start again';
       el.dataset.cause = m.cause; el.hidden = false;
       requestAnimationFrame(() => requestAnimationFrame(() => { if (open) el.dataset.on = ''; }));
       setTimeout(() => { if (open) try { q('.again').focus({ preventScroll: true }); } catch { /* */ } }, 650);

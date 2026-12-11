@@ -60,6 +60,7 @@ export class BedsMix {
   //   shoreDist  the listener's distance to the shore (m); default 400 (open water)
   //   hour       the scene's hour
   //   sheet, pull, rudder, steer   the hands (the winch's clicks, the sheet running out)
+  //   windAdjust (o, input) → o, optional: a played thing's own ear on stepWind's output (the glider's: audio/gliderMix.js)
   // }
   step(inp) {
     const s = inp.state ?? {}, t = inp.t ?? 0, wallT = inp.wallT ?? t;
@@ -134,6 +135,7 @@ export class BedsMix {
     o.rate.buffet = BEDS.buffetRate[0] + BEDS.buffetRate[1] * earWind; o.rate.buffetDepth = BEDS.buffet[0] + BEDS.buffet[1] * uk;
     o.pan.wind = pan; o.pan.rig = 0.6 * pan;
     if (inp.kdRoll > 0) knockdownWind(o, inp.kdRoll);   // K2: the gust's roar while she is knocked down (v2/audio/knockdownSound.js)
+    if (inp.windAdjust) inp.windAdjust(o, inp);   // a played thing's own ear (the glider: audio/gliderMix.js gliderWind)
     return o;
   }
   withBoat(o, b) {

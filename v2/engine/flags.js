@@ -51,6 +51,7 @@ export const V2_ROWS = Object.freeze([
   str('sup', 'the stand-up paddleboarders off South Lake\'s beach (v2/living/sup.js; src/core/features.js paddleboards): ?sup=0 off, =1 full (a phone too), =lite two boards'),
   str('glassboat', 'the glass boat, "Velia Travel", and her clear kayaks (src/core/features.js glassBoat): ?glassboat=0 off, =1 full (a phone too), =lite the weak GPU\'s'),
   str('paddle', 'the paddle-wheeler (src/core/features.js paddleWheeler; on her route in play): ?paddle=0 off; ?paddle=x,z,heading[,kn[,2deck]] places her straight for review (world m, m, degrees true, knots: 8 by default; 0 lies stopped; 2deck: the two-deck boat)'),
+  str('glider', 'the glider activity (src/core/features.js playGlider; v2/engine/activities.js): ?glider=1 lists it on a desktop or a tablet (a capture too); unset or 0: not listed, no glider byte fetched'),
   str('heli', 'the sightseeing helicopters (v2/sim/helicopter.js; src/core/features.js helicopters): ?heli=0 off, =1 on (any device, a capture too), =lite the mid and far LODs, =near[,m[,s]] one flyby past the boat (closest m abeam at 60 s; s pre-rolls it) for captures'),
   str('heliglance', 'the look up at a passing helicopter (v2/sim/heliGlance.js): ?heliglance=0 off (the reduced-motion preference turns it off too)'),
   num('helit', 0, 'the sightseeing helicopters\' clock run on by this many seconds after the start\'s placement (captures of a natural pass; v2/living/helicopters.js)'),

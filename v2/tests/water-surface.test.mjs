@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FADES, seaTables, buildH0, spectrumFor, LENGTHS, N } from '../sim/spectrum.js';
-import { SURF, slopeBoost, modulate, nearRay, foamCover, foamDensity, foamWind, capCover, turbStep, foamLace, monahan, whitecapJ0, foldCell, whitecapJ0Field, capShare, J0_HIST, j0Glide, foldGate, crestPhase, crestBacklit } from '../render/water-surface.js';
+import { SURF, slopeBoost, boostReach, modulate, nearRay, foamCover, foamDensity, foamWind, capCover, turbStep, foamLace, monahan, whitecapJ0, foldCell, whitecapJ0Field, capShare, J0_HIST, j0Glide, foldGate, crestPhase, crestBacklit } from '../render/water-surface.js';
 
 const NN = N * N;
 const tileEnergy = (h0, c) => { let v = 0; for (let i = c * NN * 4, e = i + NN * 4; i < e; i++) v += h0[i] * h0[i]; return v; };
@@ -44,6 +44,16 @@ test('the slope gain is v1\'s BAY_SLOPE (2) on the bay sim\'s share of the tile,
   assert.equal(SURF.tileSlope[0], SURF.baySlope);
   assert.ok(SURF.tileSlope[1] > 1 && SURF.tileSlope[1] <= SURF.baySlope);
   assert.equal(slopeBoost(1, SURF.tileSlope[1]), SURF.tileSlope[1]);
+});
+
+test('the slope gain steepens only the waves a pixel resolves: all of it on a boat\'s water, none on the lake seen from the air', () => {
+  // a pixel's footprint across the view (its minor axis, m): the slant over the frame's 720 rows at a 50° lens
+  const across = (slant) => slant * 2 * Math.tan(25 * Math.PI / 180) / 720;
+  for (const t of [0, 1]) {
+    for (const d of [30, 300, 700]) assert.equal(boostReach(across(d), t), 1, `tile ${t}: a boat's water ${d} m off`);
+    // the glider 600–700 m over the lake sees the bay 1.6 km off: a doubled slope there tipped single pixels to grazing
+    assert.equal(boostReach(across(1600), t), 0, `tile ${t}: the lake from the air`);
+  }
 });
 
 test('the modulation transfer is v1\'s: 1 + 2.2 η / Hs, clamped to 0.35–2.2', () => {

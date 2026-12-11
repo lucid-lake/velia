@@ -15,6 +15,7 @@
 //   player.step(dt)         each played thing's step (its hands, its hits, its HUD); after the living clock
 //   player.threat()         the played thing as a threat the lake's boats keep clear of (null: none seen)
 //   player.bubbles(dt)      the played thing's bubble sources this step (null: none); every thing is asked (each clears its own state)
+//   player.beds(input)      the beds' input with the played thing's ear on it (its beds(): { earWind, camDistMin, windAdjust })
 //   player.dives            some played thing can take the eye under the water (the eye's medium is drawn only then)
 //   player.get(id)          the thing itself (tests and the page hooks)
 export function createPlayer({ boat = () => null } = {}) {
@@ -40,6 +41,14 @@ export function createPlayer({ boat = () => null } = {}) {
     step(dt) { for (const t of things.values()) t.step?.(dt); },
     threat() { const c = current(); return c ? (c[1].threat?.() ?? null) : null; },
     bubbles(dt) { let out = null; for (const t of things.values()) { const b = t.bubbles?.(dt) ?? null; if (b && !out) out = b; } return out; },
+    // the beds' input (main.js bedsInput) with the played thing's own ear on it: its wind at the ear, the boat's sounds at least
+    // camDistMin away, its adjust on the wind's output (windAdjust; null on the boat)
+    beds(input) {
+      const c = current(), pb = (c && c[1].beds?.()) ?? null;
+      input.windAdjust = pb?.windAdjust ?? null;
+      if (pb) { input.earWind = pb.earWind; input.pan = 0; input.camDist = Math.max(input.camDist, pb.camDistMin ?? 0); }
+      return input;
+    },
   };
   return player;
 }

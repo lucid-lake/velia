@@ -1,0 +1,215 @@
+{
+ "starts": [
+  {
+   "birth": "fannette",
+   "hour": 12,
+   "site": "search",
+   "gain": 304.514,
+   "noLiftGain": -140.28,
+   "handsGain": -175.013,
+   "joinedAt": 0
+  },
+  {
+   "birth": "fannette",
+   "hour": 18.75,
+   "site": "search",
+   "gain": 177.356,
+   "noLiftGain": -144.386,
+   "handsGain": -221.402,
+   "joinedAt": 0
+  },
+  {
+   "birth": "narrows",
+   "hour": 12,
+   "site": "lake",
+   "gain": 276.661,
+   "noLiftGain": -139.934,
+   "handsGain": -140.332,
+   "joinedAt": 0
+  },
+  {
+   "birth": "narrows",
+   "hour": 18.75,
+   "site": "lake",
+   "gain": 147.261,
+   "noLiftGain": -142.737,
+   "handsGain": -91.441,
+   "joinedAt": 0
+  },
+  {
+   "birth": "ski-run",
+   "hour": 12,
+   "site": "lake",
+   "gain": 310.618,
+   "noLiftGain": -142.698,
+   "handsGain": -119.899,
+   "joinedAt": 0
+  },
+  {
+   "birth": "ski-run",
+   "hour": 18.75,
+   "site": "lake",
+   "gain": 164.905,
+   "noLiftGain": -145.343,
+   "handsGain": -115.379,
+   "joinedAt": 0
+  },
+  {
+   "birth": "harbour",
+   "hour": 12,
+   "site": "lake",
+   "gain": 307.331,
+   "noLiftGain": -140.802,
+   "handsGain": -122.63,
+   "joinedAt": 0
+  },
+  {
+   "birth": "harbour",
+   "hour": 18.75,
+   "site": "lake",
+   "gain": 162.316,
+   "noLiftGain": -147.23,
+   "handsGain": -111.287,
+   "joinedAt": 0
+  },
+  {
+   "birth": "zephyr-cove",
+   "hour": 12,
+   "site": "search",
+   "gain": 296.996,
+   "noLiftGain": -143.59,
+   "handsGain": -157.712,
+   "joinedAt": 0
+  },
+  {
+   "birth": "zephyr-cove",
+   "hour": 18.75,
+   "site": "search",
+   "gain": 216.92,
+   "noLiftGain": -145.799,
+   "handsGain": -73.816,
+   "joinedAt": 0
+  },
+  {
+   "birth": "tahoe-city",
+   "hour": 12,
+   "site": "search",
+   "gain": 295.226,
+   "noLiftGain": -146.152,
+   "handsGain": -185.431,
+   "joinedAt": 0
+  },
+  {
+   "birth": "tahoe-city",
+   "hour": 18.75,
+   "site": "search",
+   "gain": 189.064,
+   "noLiftGain": -132.444,
+   "handsGain": -117.614,
+   "joinedAt": 0
+  },
+  {
+   "birth": "sand-harbor",
+   "hour": 12,
+   "site": "search",
+   "gain": 252.071,
+   "noLiftGain": -145.539,
+   "handsGain": -149.893,
+   "joinedAt": 0
+  },
+  {
+   "birth": "sand-harbor",
+   "hour": 18.75,
+   "site": "search",
+   "gain": 312.931,
+   "noLiftGain": -65.864,
+   "handsGain": 19.045,
+   "joinedAt": 0
+  }
+ ],
+ "scenarios": [
+  {
+   "scenario": "allen",
+   "windMs": 0,
+   "gain": 110.25,
+   "noLiftGain": -145.119
+  },
+  {
+   "scenario": "allen",
+   "windMs": 4,
+   "gain": 109.547,
+   "noLiftGain": -144.993
+  },
+  {
+   "scenario": "allen",
+   "windMs": 8,
+   "gain": 107.702,
+   "noLiftGain": -144.007
+  },
+  {
+   "scenario": "pin-day",
+   "windMs": 0,
+   "gain": 178.875,
+   "noLiftGain": -145.119
+  },
+  {
+   "scenario": "pin-day",
+   "windMs": 4,
+   "gain": 176.134,
+   "noLiftGain": -144.993
+  },
+  {
+   "scenario": "pin-day",
+   "windMs": 8,
+   "gain": 173.524,
+   "noLiftGain": -144.007
+  },
+  {
+   "scenario": "pin-low-sun",
+   "windMs": 0,
+   "gain": 127.496,
+   "noLiftGain": -145.118
+  },
+  {
+   "scenario": "pin-low-sun",
+   "windMs": 4,
+   "gain": 123.231,
+   "noLiftGain": -144.992
+  },
+  {
+   "scenario": "pin-low-sun",
+   "windMs": 8,
+   "gain": 119.899,
+   "noLiftGain": -144.007
+  },
+  {
+   "scenario": "evening-cell",
+   "windMs": 0,
+   "gain": -104.028,
+   "noLiftGain": -145.115
+  },
+  {
+   "scenario": "evening-cell",
+   "windMs": 4,
+   "gain": -103.964,
+   "noLiftGain": -144.989
+  },
+  {
+   "scenario": "evening-cell",
+   "windMs": 8,
+   "gain": -104.421,
+   "noLiftGain": -144.004
+  }
+ ],
+ "allen": {
+  "T1": [
+   2.739,
+   2.586,
+   1.867,
+   0.817,
+   0.155
+  ],
+  "A1": 0.804,
+  "A2": 0.535
+ }
+}

@@ -283,7 +283,7 @@ turns the shading off and `water.m1bits = n` keeps only the parts in n (`render/
 2. **v1's slope gain** (`src/water.js` BAY_SLOPE = 2). v2's one FFT sums the lake's and the bay's sims, so the gain is the same
    energy: √(1 + (k² − 1) × the bay's share of the tile here) (`sim/seaField.js` seaGainsShare, per vertex): on the 85 m tile
    k = 2 (v1's), on the 12 m tile k = 1.5 (v1's 2 there added a quarter to the follow camera's jumps: 60 frames, the fades
-   alone 3.45 %, 2 / 2 4.33 %, 2 / 1.5 3.73 %; `water.m1reach = [1e9, 1e9, 2, 2]` draws v1's). 1 on the open lake. Shading only: the pixel's normal (the Fresnel and the glint) and the roughness;
+   alone 3.45 %, 2 / 2 4.33 %, 2 / 1.5 3.73 %; `water.m1reach = [1e9, 1e9, 2, 2]` draws v1's). 1 on the open lake. Its reach is 2 m of the footprint's minor axis on both tiles (`SURF.boostReach`, the axis the anisotropic sample resolves): past it the waves are unresolved and, seen from the air, the doubled slope's tail tipped single pixels to grazing (a pale speckle over the bay's patches). A boat's eye keeps all of it about 750 m out and some to 1.5 km, so Sail's starts are unchanged (0 pixels moved at Sand Harbor 15:00). Shading only: the pixel's normal (the Fresnel and the glint) and the roughness;
    heights, the CPU surface and the boat are untouched. **Not on the mirror's mean ray** (bit `boostMirror`, off by default):
    with it the reflection's lookups swung with the doubled slope and the jumps at the 12 m start pose rose 0.53 % → 1.86 %;
    without it 0.54 %. The broad, steady mirror keeps its ray; the faces still turn light and dark through the Fresnel.
