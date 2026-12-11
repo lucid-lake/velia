@@ -1,7 +1,8 @@
 // The glider's air: the vertical and horizontal air at a point, summed from Allen thermals (sim/thermals.js), ridge lift from
-// the wind field over the slope, gentle sink over the lake, the storm's sink and gust-front lift, and seeded lee turbulence.
+// the wind field over the slope, gentle sink over the lake, the storm's sink and gust-front lift, seeded lee turbulence, and on a
+// wave day the lee waves and their rotor (sim/glider/wave.js).
 // Pure: every input arrives as an argument or a getter, nothing reads the page.
-//   const air = createAir({ windField, windT, aloft, height, thermals, sun, hour, tReal, storm, seed });
+//   const air = createAir({ windField, windT, aloft, height, thermals, sun, hour, tReal, storm, seed, wave });
 //   air.frame(p)                       once a frame before the ticks: the nearby thermals, one wind sample, the sun, the hour
 //   air.at(p, out) → out { wx, wy, wz } per tick, from the frame's cache; no allocation
 //   air.spanDiff(p, headingRad, spanM) the thermal lift at the left tip minus the right (the wing's edge roll)
@@ -14,7 +15,9 @@
 // windField.sample(x, z, t) → { vx, vz, speed } (the surface wind, crest and lee included); aloft() → { vx, vz } (the flow
 // above the surface layer); height(x, z) → m above the lake (negative: the lake bed); sun() → { x, y, z, elevDeg };
 // hour() the day clock; tReal() real seconds; storm (optional): { shade(x, y, z) → 0..1 (1 lit), rainAt(x, z), cellMask(x, z),
-// front(x, z) → 0..1 (1 on the gust front's line) }.
+// front(x, z) → 0..1 (1 on the gust front's line) }; wave() → 0..1, the wave day's weight (sim/weatherWind.js wave: 0 on the July
+// day, so its term is off and nothing is read). The wave reads the terrain along the flow aloft (sim/glider/wave.js); its rotor is
+// value noise scaled to the rotor's RMS, on its own coarser lattice.
 // The horizontal air blends from the surface wind to the flow aloft between 300 and 600 m above the ground. Ridge lift is
 // the wind along the slope read from probes 250 and 750 m upwind of a point shifted upwind with height (so it holds over a
 // crest and moves upwind as you climb), faded with height and softened in the first 40 m above the ground. A clock cut
@@ -24,6 +27,7 @@
 // source; once the wing has been over 1 km from the drifted column for 30 s, the column stands over its source again.
 import { allenW, dayCurve } from '../thermals.js';
 import { smooth, clamp } from '../../../src/sim/core/math.js';
+import { createWave } from './wave.js';
 
 export const LIFT = Object.freeze({
   nearM: 1000, maxLive: 8,
@@ -32,6 +36,7 @@ export const LIFT = Object.freeze({
   lake: { base: 0.10, day: 0.20, depth: [-5, -60] },
   storm: { core: -2.0, front: 1.0 },
   turb: { lee: 0.4, leeWindMs: 5, cellM: 40, cellS: 3 },
+  rotor: { rms: 2.7, cellM: 150, cellS: 4 },   // rms: the noise's gain to unit RMS (the lattice's value noise has an RMS of 0.37)
   cues: { nearM: 600, minStrength: 0.25 },
   smoothS: 5, leanS: 30, wyMin: -4, wyMax: 5,
   pinDrift: { awayM: 1000, awayS: 30, capM: 2000 },
@@ -55,11 +60,12 @@ function noise(x, z, t, seed, L) {
   return s;
 }
 
-export function createAir({ windField, windT = () => 0, aloft = () => null, height, thermals, sun, hour, tReal, storm = null, seed = 1, ceilM = null, L = LIFT }) {
+export function createAir({ windField, windT = () => 0, aloft = () => null, height, thermals, sun, hour, tReal, storm = null, seed = 1, ceilM = null, wave = () => 0, L = LIFT }) {
   const live = Array.from({ length: L.maxLive }, () => ({}));
   const smoothed = new Map(), drifts = new Map();   // per live thermal: the low-passed w* and zi; per pin: its drift (m)
-  const F = { ok: false, n: 0, ux: 0, uz: 0, U: 0, sx: 0, sz: 0, ax: 0, az: 0, hour: 12, t: 0, D: 0 };
-  const terms = { thermal: 0, ridge: 0, lake: 0, storm: 0, turb: 0 };
+  const F = { ok: false, n: 0, ux: 0, uz: 0, U: 0, sx: 0, sz: 0, ax: 0, az: 0, hour: 12, t: 0, D: 0, wave: 0 };
+  const terms = { thermal: 0, ridge: 0, lake: 0, storm: 0, turb: 0, wave: 0, rotor: 0 };
+  const lee = createWave({ height }), wv = { w: 0, rotor: 0 }, aloftAt = { vx: 0, vz: 0 };
   const hg = (x, z) => Math.max(0, height(x, z));
   const env = {
     windAt: (x, z) => windField.sample(x, z, windT()), ceilM: ceilM ?? thermals.T.ceilM,
@@ -74,6 +80,8 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     F.ux = F.U > 1e-6 ? s.vx / F.U : 0; F.uz = F.U > 1e-6 ? s.vz / F.U : 0;
     const a = aloft();
     F.ax = a?.vx ?? s.vx; F.az = a?.vz ?? s.vz;
+    const k = wave();
+    F.wave = Number.isFinite(k) ? clamp(k, 0, 1) : 0;
     F.hour = hour(); F.D = dayCurve(F.hour, thermals.T);
     const t = tReal(), dt = F.ok ? t - F.t : 0;
     F.t = t;
@@ -89,11 +97,11 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
       if (d.away >= D.awayS) { d.x = 0; d.z = 0; d.away = 0; }   // she has left it: a new bubble rises over the source
     }
     F.n = thermals.near(p.x, p.z, L.nearM, t, F.hour, sun(), env, live);
-    const k = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0, kl = dt > 0 ? 1 - Math.exp(-dt / L.leanS) : 0;
+    const ks = dt > 0 ? 1 - Math.exp(-dt / L.smoothS) : 0, kl = dt > 0 ? 1 - Math.exp(-dt / L.leanS) : 0;
     for (let i = 0; i < F.n; i++) {
       const th = live[i], m = smoothed.get(th.id);
       if (!m) { smoothed.set(th.id, { w: th.wStar, zi: th.zi, lx: th.leanX, lz: th.leanZ, seen: t }); continue; }
-      m.w += (th.wStar - m.w) * k; m.zi += (th.zi - m.zi) * k; m.lx += (th.leanX - m.lx) * kl; m.lz += (th.leanZ - m.lz) * kl; m.seen = t;
+      m.w += (th.wStar - m.w) * ks; m.zi += (th.zi - m.zi) * ks; m.lx += (th.leanX - m.lx) * kl; m.lz += (th.leanZ - m.lz) * kl; m.seen = t;
       th.wStar = m.w; th.zTop *= m.zi / th.zi; th.zi = m.zi; th.leanX = m.lx; th.leanZ = m.lz;
     }
     for (let i = 0; i < F.n; i++) {
@@ -104,6 +112,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     }
     for (const [id, m] of smoothed) if (t - m.seen > 60) smoothed.delete(id);
     for (const [id, d] of drifts) if (t - d.seen > 60) drifts.delete(id);
+    if (F.wave > 0) { aloftAt.vx = F.ax; aloftAt.vz = F.az; lee.update(p, aloftAt, t); }
     F.ok = true;
   }
 
@@ -139,7 +148,12 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     terms.lake = h < 0 ? -(L.lake.base + L.lake.day * F.D) * smooth(L.lake.depth[0], L.lake.depth[1], h) : 0;
     terms.storm = storm ? L.storm.core * storm.cellMask(x, z) + L.storm.front * storm.front(x, z) : 0;
     terms.turb = r && r.w0 < 0 && F.U > L.turb.leeWindMs ? L.turb.lee * noise(x, z, F.t, seed, L.turb) : 0;
-    const wy = terms.thermal + terms.ridge + terms.lake + terms.storm + terms.turb;
+    if (F.wave > 0) {
+      lee.at(x, y, z, wv);
+      terms.wave = F.wave * wv.w;
+      terms.rotor = F.wave * wv.rotor * L.rotor.rms * noise(x, z, F.t, seed + 7, L.rotor);
+    } else { terms.wave = 0; terms.rotor = 0; }
+    const wy = terms.thermal + terms.ridge + terms.lake + terms.storm + terms.turb + terms.wave + terms.rotor;
     out.wy = Number.isFinite(wy) ? clamp(wy, L.wyMin, L.wyMax) : 0;
     if (!Number.isFinite(out.wx) || !Number.isFinite(out.wz)) { out.wx = 0; out.wz = 0; }
     return out;
@@ -172,6 +186,6 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     frame, at, spanDiff, cues,
     get ridge() { return terms.ridge; },   // the last at()'s ridge term (m/s; negative in a ridge's lee: the crash's lee cause)
     cut() { F.ok = false; },
-    view() { return { live: F.n, thermals: live.slice(0, F.n).map((t) => t.id), ceilM: env.ceilM, terms: { ...terms } }; },
+    view() { return { live: F.n, thermals: live.slice(0, F.n).map((t) => t.id), ceilM: env.ceilM, terms: { ...terms }, wave: F.wave > 0 ? { weight: +F.wave.toFixed(2), ...lee.view() } : null }; },
   };
 }

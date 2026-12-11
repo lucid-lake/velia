@@ -5,7 +5,7 @@
 //   time      an engraved sun arc over a 0–24 h horizon: hour ticks, the figures 00 06 12 18 24, the sun now on its arc, and the four
 //             picks (Dawn · Midday · Golden · Night) as marks on the horizon at their hours, each a radio with its name in small caps
 //             under it; the in-game sheet adds the fireworks' starburst at the show's hour and the moon pair at the night end
-//   weather   three engraved symbols (Clear · Fair · Storm), round buttons with their names under them
+//   weather   the engraved symbols (Clear · Fair · Storm, and Wave where the glider flies), round buttons with their names under them
 //   wind      a compass rose with the wind's arrow as the chart draws it, beside four Beaufort feathers (one to four barbs), a radio row
 //             each: the feather, the level's name, its range in knots
 // The markup is pure (strings in, strings out); drawSky and drawRose paint the two drawings into a mounted element. The caller names
@@ -61,6 +61,9 @@ export const WX_ICONS = Object.freeze({
   fair: '<path d="M9.6 6.2A3.3 3.3 0 0 1 15.6 7.9"/><path d="M12.6 1.6V3M17.4 3.5 16.4 4.5M18.6 8.4H17.4M7.8 3.5 8.8 4.5"/>'
     + `<path d="${CLOUD}"/>`,   // the sun half behind a cloud
   storm: '<path d="M6.6 14.2H5.8A3.6 3.6 0 0 1 6.2 7.04 4.6 4.6 0 0 1 14.9 8.04 3.3 3.3 0 0 1 14.6 14.2H14"/><path d="M10.8 10.2 8.4 14.2H11.4L9.4 18.6"/>',
+  // the wave: two lenticular clouds stacked over a range's crest
+  wave: '<path d="M4.4 4.6C7.4 2.6 12.6 2.6 15.6 4.6 12.6 6.4 7.4 6.4 4.4 4.6Z"/><path d="M2.6 9.6C6.4 7.4 13.6 7.4 17.4 9.6 13.6 11.6 6.4 11.6 2.6 9.6Z"/>'
+    + '<path d="M1.4 18.4 6.8 13.4 9.6 15.8 12 13.8 18.6 18.4"/>',
 });
 // a Beaufort feather: a staff with n barbs (Light one … Strong four), the wind's speed as a chart's wind barb draws it
 export function featherPath(n) {
@@ -208,7 +211,7 @@ ${S} button.rb:hover,${S} .wx:hover .rb{background:rgb(var(--ink) / .08)}
 ${S} button.rb[role=radio][aria-checked=true],${S} .wx[aria-checked=true] .rb{background:rgb(var(--amb));color:rgb(var(--on-amb));
   box-shadow:inset 0 0 0 1px rgb(var(--ink) / .55)}
 ${S} button.rb:focus-visible{border-radius:50%}
-${S} .wxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+${S} .wxs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 ${S} .wx{display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 0}
 ${S} .wx .nm{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;opacity:.8}
 ${S} .wx[aria-checked=true] .nm{opacity:1}
