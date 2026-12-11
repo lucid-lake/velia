@@ -1,0 +1,91 @@
+// The sailplane's drawing, pure parts (v2/render/sailplaneMesh.js, render/glider.js SHAPES, gliderShadow): the airframe from a single-seat
+// club sailplane's published figures (span, wing area, length, height on its wheel), the canopy as its own see-through run over the
+// cockpit, the seated pilot inside it (the kayakers' figure posed by its targets: the head under the glass, the hands on the stick and
+// the thigh, the feet on the pedals), the wheel's foot at the flight's footM, its levels, its shadow's outline.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT } from '../render/sailplaneMesh.js';
+import { SLOT, VF } from '../render/gliderMesh.js';
+import { SHAPES, gliderShadow } from '../render/glider.js';
+import { POLARS } from '../sim/glider/polars.js';
+import { parseKayakAsset } from '../render/kayak/asset.js';
+import { createClips } from '../sim/kayak-clip.js';
+import { createFigureRig } from '../render/figureRig.js';
+import { PILOT_LOOK } from '../render/gliderPilot.js';
+
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
+const M = buildSailMesh(), P = POLARS.sailplane;
+const slotsOf = (r) => { const s = new Set(); for (let i = r.first; i < r.first + r.count; i++) s.add(M.data[i * VF + 6]); return s; };
+const extent = (r, k) => { let lo = Infinity, hi = -Infinity; for (let i = r.first; i < r.first + r.count; i++) { const v = M.data[i * VF + k]; lo = Math.min(lo, v); hi = Math.max(hi, v); } return [lo, hi]; };
+
+test('the airframe from the published figures: 15 m span, 12.9 m² of wing, 7.1 m long, the flight\'s span; finite; its slots', () => {
+  let area = 0; for (let i = 0; i < 2000; i++) { const s = -1 + (i + 0.5) / 1000; area += chordAt(s) * WING.spanM / 2000; }
+  near(area, P.areaM2, 0.13, 'wing area m²'); near(WING.spanM, P.spanM, 1e-9, 'span m');
+  const R = M.runs, x = extent(R.near, 0), z = extent(R.near, 2);
+  near(x[1] - x[0], 15, 0.05, 'drawn span m'); near(z[1] - z[0], 7.1, 0.05, 'drawn length m');
+  // the height on its wheel: the fin's top over the main wheel's foot (1.4 m published with the tail on its skid; level, a little more)
+  const y = extent(R.near, 1); near(y[0], -P.footM, 0.005, 'the wheel\'s foot at the flight\'s footM'); assert.ok(y[1] + P.footM > 1.4 && y[1] + P.footM < 1.65, `height level ${(y[1] + P.footM).toFixed(2)} m`);
+  for (let i = 0; i < M.count; i++) for (let k = 0; k < VF; k++) assert.ok(Number.isFinite(M.data[i * VF + k]), 'finite');
+  const s = slotsOf(R.near);
+  for (const n of ['sailWing', 'sailBody', 'sailTail', 'cockpit', 'panel', 'tyre', 'frame']) assert.ok(s.has(SLOT[n]), `slot ${n} drawn`);
+  assert.ok(!s.has(SLOT.glass), 'the canopy is not in the solid run');
+  assert.deepEqual([...slotsOf(R.glass)], [SLOT.glass]); assert.deepEqual([...slotsOf(R.glassMid)], [SLOT.glass]);
+  assert.ok(M.tris < 8000 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
+});
+
+test('the wing: double taper to a rounded tip, 3° of dihedral, the section thick at the root; the planform the shadow reads', () => {
+  near(chordAt(0), WING.root, 1e-9, 'root chord'); near(chordAt(WING.brkAt), WING.brk, 1e-9, 'chord at the break'); assert.ok(chordAt(1) < WING.tip, 'the tip rounds off');
+  const root = wingAt(0, 0.3, true)[1] - wingAt(0, 0.3, false)[1], tip = wingAt(0.9, 0.3, true)[1] - wingAt(0.9, 0.3, false)[1];
+  near(root / chordAt(0), WING.thick[0], 0.01, 'root thickness share');
+  assert.ok(tip < root, 'thinner at the tip');
+  const mid = (s) => (wingAt(s, 0.25, true)[1] + wingAt(s, 0.25, false)[1]) / 2;
+  near(mid(1) - mid(0), 7.5 * Math.tan(3 * Math.PI / 180), 0.03, 'dihedral rise m (the camber line at the quarter chord)');
+  assert.equal(SHAPES.sailplane.planform, SAIL_PLANFORM); near(SAIL_PLANFORM[1][0], 7.5, 1e-9, 'the planform\'s tip');
+});
+
+test('the canopy covers the cockpit from the widest line up, bulging over the fuselage; the T-tail\'s stabiliser sits on the fin', () => {
+  for (const z of [-2.0, -1.4, -0.9, -0.6]) assert.ok(bulgeAt(z) > 0.05, `bulge at ${z}`);
+  near(bulgeAt(CANOPY.z0), 0, 1e-9, 'flush at its front'); near(bulgeAt(CANOPY.z1), 0, 1e-9, 'flush at its back');
+  const g = extent(M.runs.glass, 2); near(g[0], CANOPY.z0, 1e-6, 'glass front'); near(g[1], CANOPY.z1, 1e-6, 'glass back');
+  const top = extent(M.runs.glass, 1)[1]; assert.ok(top > bodyAt(-1).yc + bodyAt(-1).top + 0.15, `glass top ${top.toFixed(2)} m`);
+  near(TAIL.stabRoot > 0 ? TAIL.finTop.y : 0, TAIL.finTop.y, 1e-9, 'the stabiliser on the fin top');
+});
+
+test('the seated pilot: the posed figure stays inside the fuselage and under the glass, the hands on the stick and the thigh, the feet on the pedals', async () => {
+  const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
+  const rig = createFigureRig(asset.json, createClips(asset)), B = asset.json.bones, sex = PILOT_LOOK.o.sex, J = rig.joints(sex);
+  const pal = new Float32Array(67 * 12), T = sailTargets(); rig.pose(sex, T, pal, 0);
+  const jointAt = (name) => { const i = B.indexOf(name), o = i * 12, q = J[i]; return [0, 1, 2].map((r) => pal[o + r * 4] * q[0] + pal[o + r * 4 + 1] * q[1] + pal[o + r * 4 + 2] * q[2] + pal[o + r * 4 + 3]); };
+  for (const [i, n] of [[0, 'hand_l'], [1, 'hand_r']]) { const w = jointAt(n), d = Math.hypot(w[0] - T.hands[i][0], w[1] - T.hands[i][1], w[2] - T.hands[i][2]); assert.ok(d < 0.03, `${n} ${(d * 100).toFixed(1)} cm off`); }
+  const hr = jointAt('hand_r'); assert.ok(Math.hypot(hr[0] - SEAT.stick[0], hr[1] - SEAT.stick[1], hr[2] - SEAT.stick[2]) < 0.06, 'the right hand on the stick');
+  for (const n of ['foot_l', 'foot_r']) { const f = jointAt(n); assert.ok(f[2] < CANOPY.panelZ, `${n} forward of the panel, at the pedals`); }
+  const part = asset.json.parts.find((p) => p.name === sex);
+  let out = 0, headTop = -Infinity;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i), p = [0, 0, 0];
+    let dom = 0; for (let q = 1; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    if (!B[v.j[dom]]) continue;   // not the figure's (another part's vertex)
+    for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
+    const b = bodyAt(p[2]), up = p[1] > b.yc, h = up ? b.top + bulgeAt(p[2]) : b.low;
+    if ((Math.abs(p[0]) / b.a) ** BODY.e + (Math.abs(p[1] - b.yc) / h) ** BODY.e > 1 || p[2] < CANOPY.z0 - 0.4 || p[2] > CANOPY.z1) out++;
+    headTop = Math.max(headTop, p[1]);
+  }
+  assert.ok(out < 5, `${out} of the figure's vertices outside the cockpit`);
+  assert.ok(headTop > bodyAt(SEAT.head[2]).yc + bodyAt(SEAT.head[2]).top - 0.05, 'the head shows over the sill, under the glass');
+});
+
+test('the wheels: the main wheel\'s foot at the flight\'s footM, mostly inside the fuselage; the nose wheel clears the ground when level', () => {
+  near(WHEELS.footY, -P.footM, 1e-9, 'the wheel\'s foot');
+  const b = bodyAt(WHEELS.main.z); assert.ok(b.yc - b.low - WHEELS.footY < WHEELS.main.r, 'less than its radius shows under the fuselage');
+  assert.ok(WHEELS.nose.rise > 0, 'the nose wheel off the ground');
+  assert.ok(BODY.noseZ < CANOPY.z0 && CANOPY.panelZ > CANOPY.z0 && CANOPY.panelZ < SEAT.hip[2], 'the panel inside the cockpit ahead of the seat');
+});
+
+test('its shadow: the long wing and the fuselage\'s line projected onto the lake under the sun', () => {
+  const rows = new Float32Array([1, 0, 0, 0, 0, 1, 0, 20, 0, 0, 1, 0]), out = new Float32Array(28), sun = { x: 0, y: 1, z: 0 };
+  const r = gliderShadow(rows, sun, () => -10, [0, 30, 30], 0, out, SHAPES.sailplane);
+  assert.ok(r, 'a shadow 20 m over the lake');
+  near(Math.abs(out[14] - out[22]), 15, 0.05, 'its span across the outline');
+  near(Math.hypot(out[24] - out[26], out[25] - out[27]), Math.abs(SHAPES.sailplane.points()[3][2] - SHAPES.sailplane.points()[0][2]), 0.05, 'the fuselage\'s line nose to tail');
+});

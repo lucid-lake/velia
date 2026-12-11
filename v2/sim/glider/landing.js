@@ -1,11 +1,11 @@
 // The glider's landings: the flare assist, the touchdown's grade and the calm endings. Pure; the played thing owns one.
 //   flareStrength(hFeet, pitch) → 0..1    while S is held (pitch ≤ −0.5): 0 at 1.5 m and above, 1 at 0.3 m and below
-//   gradeOf(vDown, groundSpeed, tip) → 'clean' | 'runout' | 'hard'
+//   gradeOf(vDown, groundSpeed, tip, groundMs?) → 'clean' | 'runout' | 'hard'   groundMs: the craft's clean ground speed (polar.landMs)
 //   const land = createLanding({ height, kindAt, coverOf });   kindAt(x, z) → a ground kind; coverOf(x, z, out) (cover.js)
 //   land.step(craft, dt, t) → null | an event { state, grade?, kind }   after each flight tick (t: real seconds)
 //   land.state 'aloft' | 'flare' | 'ground' | 'stand' | 'settle' | 'water' | 'ended';  land.end { kind, grade } once ended
 //   land.cardDue(t) → true 2.2 s after the end began
-// A touchdown is clean at 2.0 m/s down or less and 8 m/s over the ground or less; hard over 3 m/s down or with a wingtip on
+// A touchdown is clean at 2.0 m/s down or less and 8 m/s over the ground or less (a craft that lands on a wheel: its polar's landMs); hard over 3 m/s down or with a wingtip on
 // the ground over 40 km/h; else a run-out. Trees, town and rock are never touched: the settle guard begins the fade before
 // contact (contact under 1.2 s away while descending, or under 25 m over forest). Water ends with the wing's speed fading
 // (τ 0.4 s). No crash is ever shown; every ending is calm.
@@ -21,9 +21,9 @@ const L = LANDING;
 
 export const flareStrength = (hFeet, pitch) => (pitch <= L.flare.held ? 1 - smooth(L.flare.to, L.flare.from, hFeet) : 0);
 
-export function gradeOf(vDown, groundSpeed, tip) {
+export function gradeOf(vDown, groundSpeed, tip, groundMs = L.clean.ground) {
   if (vDown > L.hard.down || (tip && groundSpeed > L.hard.tipMs)) return 'hard';
-  if (vDown <= L.clean.down && groundSpeed <= L.clean.ground) return 'clean';
+  if (vDown <= L.clean.down && groundSpeed <= groundMs) return 'clean';
   return 'runout';
 }
 
@@ -45,11 +45,11 @@ export function createLanding({ height, kindAt, coverOf }) {
         coverOf(c.p.x, c.p.z, cv);
         if (!c.ground && SETTLE.has(kind) && ((sink > 0 && hAgl / sink < L.settle.contactS) || (cv.forest >= L.settle.forest && hAgl < L.settle.forestM)))
           return finish('settle', kind, 'settle');
-        if (k.tip && !c.ground) return finish('ground', kind, gradeOf(Math.max(0, sink), k.groundSpeed, true));
+        if (k.tip && !c.ground) return finish('ground', kind, gradeOf(Math.max(0, sink), k.groundSpeed, true, c.polar.landMs));
         if (c.ground) {
           if (kind === 'water') return finish('water', 'water', 'water');
           if (SETTLE.has(kind)) return finish('settle', kind, 'settle');
-          return finish('ground', kind, gradeOf(k.vDown, k.groundSpeed, k.tip));
+          return finish('ground', kind, gradeOf(k.vDown, k.groundSpeed, k.tip, c.polar.landMs));
         }
         self.state = hAgl < L.flare.from && c.flare > 0 ? 'flare' : 'aloft';
         return self.state !== st ? { state: self.state, kind } : null;
