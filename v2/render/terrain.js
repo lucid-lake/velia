@@ -46,6 +46,7 @@ import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
+import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';   // the glider's gusts on the meadows (zero while nothing flies)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
 // within 500 m, gain 0.32) and the rock's look under v2's light: a local material match, as the sail's CLOTH_AMB. v1's
@@ -116,6 +117,7 @@ B.towns = B.shadowU + 1;   // 10a: the towns' mask (a storage buffer: no sampled
 // caustics.js: one rgba16float array, two cascades' layers, the three depth slices in each layer's channels) take the 16th
 B.bedH = B.towns + 1; B.caustic = B.bedH + 1;
 B.canopy = B.caustic + 1;   // T3: the canopy grid's packed words (render/canopy.js: a storage buffer, the vertex's lift and the fragment's layer)
+B.gust = B.canopy + 1;   // the glider's drawn gusts (render/gustDraw.js: a uniform, zero while nothing flies)
 export const M5C_STRUCT = `
 struct PhotoL { a: vec4f, b: vec4f }   // a: x0, z0, 1/texel, on;  b: w (px), h (px), tile (px), layer
 struct M5cU { photo: array<PhotoL, 2>, bed: vec4f, bed2: vec4f, detail: vec4f, grid: vec4f }`;
@@ -135,7 +137,8 @@ ${SLOTS.map((s, k) => `@group(${g}) @binding(${B.maps + k}) var tM${k}: texture_
 @group(${g}) @binding(${B.m5c}) var<uniform> M: M5cU;
 @group(${g}) @binding(${B.bedH}) var<storage, read> bedH: array<u32>;
 @group(${g}) @binding(${B.caustic}) var tCaustic: texture_2d_array<f32>;
-@group(${g}) @binding(${B.canopy}) var<storage, read> canopyB: array<u32>;`;
+@group(${g}) @binding(${B.canopy}) var<storage, read> canopyB: array<u32>;
+${GUST_DRAW_WGSL(g, B.gust)}`;
 // the bake's group 1: the level records (binding 0) and the three cover grids
 export const COVER_BIND = (g) => `
 ${COVER_SLOTS.map((s, k) => `@group(${g}) @binding(${1 + k}) var tC${k}: texture_2d<u32>;`).join('\n')}`;
@@ -897,6 +900,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // on a face is rooted in the rock), none on the beach or the snow; an empty function where rockDetail is off
     let rockK = max(smoothstep(0.45, 0.9, steep), rockW) * (1.0 - max(beach, lowFlat)) * (1.0 - snow) * mix(1.0, 0.5, smoothstep(1.06, 1.3, A.g / max(0.5 * (A.r + A.b), 1e-4)));
     rockDetail(p, dist, fp, rockK, &A, &n);
+    { // the glider's gusts pressing the grass (render/gustDraw.js): the meadows, the lawns and the open grassy ground, by the colour's green (as
+      // FableFlight's farm rule reads its crops), off the forest, the cliffs and the snow
+      let gsum = A.r + A.g + A.b + 0.02;
+      A *= gdGround(p, fp, smoothstep(0.03, 0.1, (2.0 * A.g - A.r - A.b) / gsum) * (1.0 - fshare) * (1.0 - cliff) * (1.0 - snow)); }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));
@@ -1334,6 +1341,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   entries.push({ binding: B.towns, visibility: FR, buffer: { type: 'read-only-storage' } });   // 10a
   entries.push({ binding: B.bedH, visibility: FR, buffer: { type: 'read-only-storage' } });   // ultra M2: the bay's codes (bedHeightAt)
   entries.push({ binding: B.caustic, visibility: FR, texture: { sampleType: 'float', viewDimension: '2d-array' } });   // ultra M2: the splatted caustics (render/caustics.js: the 12 m and 2.1 m cascades' layers; read with sSlope)
+  entries.push({ binding: B.gust, visibility: FR, buffer: { type: 'uniform' } });   // the glider's drawn gusts
   entries.push({ binding: B.canopy, visibility: VF, buffer: { type: 'read-only-storage' } });   // T3: the canopy grid (render/canopy.js; a storage buffer: the fragment's 16 sampled textures are taken)
   const bgl = device.createBindGroupLayout({ label: 'terrain', entries });
   const sN = device.createSampler({ label: 'terrain-maps', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
@@ -1352,6 +1360,8 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   let bedBuf = null;
   const causticNone = device.createTexture({ label: 'terrain-caustic-none', size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: causticNone }, new Uint16Array(8).fill(0x3c00), { bytesPerRow: 8, rowsPerImage: 1 }, [1, 1, 2]);
+  // the glider's drawn gusts (render/gustDraw.js): made here, read by the meadows and by the water (main.js hands it on: terrain.gust)
+  const gust = createGustDraw(device), gustBuf = gust.buffer;
   const canopyNone = device.createBuffer({ label: 'terrain-canopy-none', size: 16, usage: GPUBufferUsage.STORAGE });   // T3: until the forest attaches its grid
   const ext = { canopy: null, photo: dummyArr('terrain-photo-none'), detail: dummyArr('terrain-detail-none'), slope: slopeNone, shadow: dummyDepth, sShadow: sShadowDflt, shadowU: null, towns: null, caustic: causticNone.createView({ dimension: '2d-array' }) };
   // the M5c record: the photo's two level records, the bed's look, the detail and photo switches (M5C_STRUCT)
@@ -1417,6 +1427,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     e.push({ binding: B.towns, resource: { buffer: ext.towns ?? townsNone } });   // 10a
     e.push({ binding: B.bedH, resource: { buffer: bedBuf ?? bedNone } }); e.push({ binding: B.caustic, resource: ext.caustic });   // ultra M2
     e.push({ binding: B.canopy, resource: { buffer: ext.canopy?.buffer ?? canopyNone } });   // T3
+    e.push({ binding: B.gust, resource: { buffer: gustBuf } });
     bg = device.createBindGroup({ label: 'terrain', layout: bgl, entries: e });
     const c = [{ binding: 0, resource: { buffer: ubuf } }];
     for (let k = 0; k < nC; k++) c.push({ binding: 1 + k, resource: (ctex[k] ?? emptyC).createView() });
@@ -1580,6 +1591,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   let probe = null, probeBG = null, probeOut = null, probeRead = null;
   return {
     bgl, hbgl, field, bounds, selector, stats, triangles: 0, look,
+    gust,   // the glider's drawn gusts (render/gustDraw.js createGustDraw): the water binds it too, the glider writes it
     heightScale: H,   // audit W1: the codes' offset and step (createHeightField's H)
     onSlot(fn) { slotFns.push(fn); for (const d of slotData) if (d) fn(d); },   // audit W1: every height grid, now and as each lands
     patch: { index: ibuf, count: idx.length },   // M5c: the shadow pass draws the same patch

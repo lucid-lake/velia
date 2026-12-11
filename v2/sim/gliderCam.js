@@ -19,7 +19,8 @@
 // The comfort rules, as numbers: the chase view takes 15 % of the low-passed bank (at most 5°) and 20 % of the climb angle (at most
 // 4°); its yaw follows the heading on a critically damped spring, never faster than 40°/s (20°/s under Reduce Motion, which also
 // takes no roll); the lens is fixed per view; the wing's fast vertical motion reaches the eye at 30 % at most (±1.5 m), so
-// turbulence moves the wing, never the camera. The eye stays 3 m over land and 1.5 m over water with a clear line to the wing.
+// turbulence moves the wing, never the camera; the pilot's eye takes its bob out up to ±0.15 m (steadyCamera.js HORIZON: ±0.22 m
+// under Reduce Motion). The eye stays 3 m over land and 1.5 m over water with a clear line to the wing.
 // The approach and the low pass: from 40 m over the surface (the crowns where trees stand, the ground, the lake) down the chase eases
 // (τ 2.5 s) in to 11 m behind, down to 2.4 m over the wing and to a near-level look (−4°), so a landing ends on the pilot standing
 // with the ground's far view behind, not on the ground, and a pass low over the pines or the water rides close behind the wing; its
@@ -123,14 +124,14 @@ export function createGliderCam(K = GCAM) {
   const rollLP = createLowPass({ tau: C.tau }), pitchLP = createLowPass({ tau: C.tau }), heave = createLowPass({ tau: C.heaveTau }), lowLP = createLowPass({ tau: Ap.tau }), fovLP = createLowPass({ tau: C.lowFovTau });
   const T = K.tip, O = { side: K.side, front: K.front };
   const tgt = [0, 0, 0];
-  const S = { view: 'chase', fresh: true, env: null, t: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
+  const S = { view: 'chase', fresh: true, env: null, t: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }), eyeHeave: createLowPass({ tau: HORIZON.heaveTau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
   const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 0 };   // the pose carried forward by this frame's dt
 
   function settle(pose) {
     S.yaw = pose.heading; S.goal = pose.heading; S.yawV = 0; S.lookYaw = 0; S.lookPitch = 0; S.lookAge = 99; S.lift = 0; S.reach = 1;
     rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env)); fovLP.reset(lensOf(pose, S.env));
-    S.eyeRoll.reset(pose.bank); S.eyePitch.reset(pose.gamma); S.fresh = false; S.t = 0;
+    S.eyeRoll.reset(pose.bank); S.eyePitch.reset(pose.gamma); S.eyeHeave.reset(); S.fresh = false; S.t = 0;
   }
   // the camera's up, rolled by r (rad, + right) about its view direction (dx, dy, dz)
   function setUp(dx, dy, dz, r) {
@@ -216,8 +217,10 @@ export function createGliderCam(K = GCAM) {
 
   function pilot(dt, pose, env) {
     const H = env.reduced ? HORIZON_REDUCED : HORIZON;
-    // the eye rides the airframe: the head's place turned by the heading, the climb and the bank
+    // the eye rides the airframe: the head's place turned by the heading, the climb and the bank, its bob taken out up to ±heaveCapM
+    // (the Helm view's rule: a gust's quick heave moves the wing, not the eye)
     bodyPoint(E.at, pose, out.pos);
+    out.pos[1] -= clamp(out.pos[1] - S.eyeHeave.step(out.pos[1], dt), -H.heaveCapM, H.heaveCapM);
     if (S.lookAge > (env.reduced ? C.waitReducedS : C.waitS)) { const st = C.yawMax * DEG * dt; S.lookYaw = Math.abs(S.lookYaw) <= st ? 0 : S.lookYaw - Math.sign(S.lookYaw) * st; S.lookPitch *= Math.exp(-dt * 2); }
     const roll = env.reduced ? 0 : S.eyeRoll.step(pose.bank, dt) * H.roll;
     if (env.reduced) S.eyeRoll.step(pose.bank, dt);

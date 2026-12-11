@@ -1,6 +1,7 @@
 // The glider's flight: a point mass flying a commanded CL and a commanded roll rate through real lift, drag and gravity.
 // Pure (no DOM, no clock, no randomness): numbers in, numbers out; tick() and stepFrame() allocate nothing.
-//   const c = createCraft('hang', { p: { x, y, z }, heading, speedMs, w: { x, y, z } });   a steady glide at that speed
+//   const c = createCraft('hang', { p: { x, y, z }, heading, speedMs, w: { x, y, z }, gw? });   a steady glide at that speed (gw: the gust's
+//                                              vertical air there, so the first tick feels no change)
 //   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h); c.contact.touched and .hit:
 //                                              a touchdown in this frame and its speed down (m/s), though the lift may have carried it off again
 //   tick(c, ctl, air, groundY, dt)             one tick of dt
@@ -9,12 +10,18 @@
 //   indicated(c): the airspeed a pitot reads (the true airspeed x sqrt(rho / RHO0)), so the stall is one figure at any height
 // ctl: { pitch −1..1 (+1 faster), roll −1..1 (+1 right), flare 0..1 or a boolean, dragCd 0..1 (an added drag coefficient: the feet in the
 // water's spray on a skim) }; non-finite reads as 0, outside is clamped.
-// air: { wx, wy, wz, dw } (m/s; dw = vertical air at the left tip minus the right tip). groundY(x, z): the ground or water
+// air: { wx, wy, wz, dw, dg?, dq?, gw?, gx?, gz? } (m/s; dw = vertical air at the left tip minus the right tip, dg the gusts' share
+// of it (rolled at kGust: the wing rolls with the air's own turn, dg over the span), dq the gust's vertical air at the nose minus the
+// tail; gw, gx, gz the gust over the wing, inside wy, wx, wz: lift.js feel). groundY(x, z): the ground or water
 // height (m above the lake). World frame: x east, y up (m above the lake surface), z south; heading 0 north, clockwise.
 // The velocity step keeps energy exactly: gravity and drag do their work, the lift turns the velocity (it does no work),
 // and the new speed comes from the energy equation, so ½V² + g·y changes only by drag and the air's own motion.
-// The craft flies in the air mass (ground track v + w); a change of the air keeps the inertial velocity (the thermal's real
-// nudge), spread at most 6 m/s² per axis. Bad states are impossible by construction: CL in [0, clMax] (clFlare in a flare),
+// The craft flies in the air mass (ground track v + w, less the gust's horizontal air: the eddies carry the thermals with the mean air,
+// so a gust changes the airspeed and the heading but never drifts the wing off its column); a change of the air keeps the inertial
+// velocity (the thermal's real nudge), spread at most 6 m/s² per axis. A gust also moves the angle of attack: a change of its vertical air tilts the airflow by
+// Δw/V while the wing's attitude holds, and its pitch across the craft (dq over lengthM, rad/s) turns the nose; both move the CL,
+// which eases back to the demand as the pilot holds the bar (the bump), never past GUST_CL × clMax (a gust never stalls the wing).
+// Bad states are impossible by construction: CL in [0, clMax] (clFlare in a flare),
 // load factor ≤ nMax, bank within ±70°, lift faded out between 30° and 45° of climb, no sideslip (no spin), and a NaN guard
 // that restores the last good tick.
 import { POLARS, G, RHO0, cdOf, steadyGlide } from './polars.js';
@@ -24,7 +31,7 @@ import { smooth, clamp, clamp01 } from '../../../src/sim/core/math.js';
 
 export { steadyGlide };
 const DEG = Math.PI / 180;
-const BANK_LIMIT = 70 * DEG, SHEAR_ACC = 6, SUB_H = 2, SUB_V = 55.6;
+const BANK_LIMIT = 70 * DEG, SHEAR_ACC = 6, SUB_H = 2, SUB_V = 55.6, GUST_CL = 0.95;
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 
 export function rho(y) {
@@ -51,7 +58,7 @@ function clForSpeed(polar, speedMs, r) {
 
 const vec = (o) => ({ x: o.x, y: o.y, z: o.z });
 const finite3 = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z);
-const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'broke', 'brkT', 'brkSide', 'vPrev', 'ground', 'heading', 't'];
+const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'broke', 'brkT', 'brkSide', 'vPrev', 'ground', 'heading', 't', 'gw'];
 
 export function createCraft(polarOrId, at) {
   const polar = typeof polarOrId === 'string' ? POLARS[polarOrId] : polarOrId;
@@ -63,7 +70,7 @@ export function createCraft(polarOrId, at) {
     polar, p: vec(at.p),
     v: { x: V * cosG * Math.sin(h), y: -V * sinG, z: -V * cosG * Math.cos(h) },
     bank: 0, held: null, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false, broke: false, brkT: Infinity, brkSide: 1,
-    w: vec(at.w), vPrev: V, ground: false, heading: h, t: 0,
+    w: vec(at.w), gw: fin(at.gw), vPrev: V, ground: false, heading: h, t: 0,
     contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false, hit: 0, touched: false },
     guards: { nan: 0, floor: 0 },
     good: null,
@@ -84,7 +91,7 @@ function restoreGood(c) {
   for (const k of KEYS) c[k] = g[k];
 }
 function isFiniteCraft(c) {
-  return finite3(c.p) && finite3(c.v) && finite3(c.w) && Number.isFinite(c.bank) && Number.isFinite(c.rollRate) &&
+  return finite3(c.p) && finite3(c.v) && finite3(c.w) && Number.isFinite(c.gw) && Number.isFinite(c.bank) && Number.isFinite(c.rollRate) &&
     Number.isFinite(c.cl) && Number.isFinite(c.clEff) && Number.isFinite(c.flare) && Number.isFinite(c.stall) && Number.isFinite(c.vPrev);
 }
 
@@ -149,7 +156,7 @@ export function tick(c, ctl, air, groundY, dt) {
     pCmd = c.held != null ? clamp(P.roll.kHold * (c.held - c.bank), -P.roll.rateMax, P.roll.rateMax) : brkOn ? 0 : -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
   }
   c.rollRate += (pCmd - c.rollRate) * easeK(1 / P.roll.tau, dt);
-  const pEdge = clamp((P.kEdge * fin(air?.dw)) / P.spanM, -P.edgeMaxRad, P.edgeMaxRad);
+  const pEdge = clamp((P.kEdge * fin(air?.dw) + P.kGust * fin(air?.dg)) / P.spanM, -P.edgeMaxRad, P.edgeMaxRad);
   const pBrk = brkOn ? c.brkSide * St.brk.rollRad * (Math.PI / (2 * St.brk.s)) * brkK : 0;   // the low wing drops brk.rollRad over the break
   c.bank = clamp(c.bank + (c.rollRate + pEdge + pBrk) * dt, -BANK_LIMIT, BANK_LIMIT);
   // 5. the shear step: the inertial velocity holds when the air changes (capped at 6 m/s² per axis)
@@ -157,8 +164,13 @@ export function tick(c, ctl, air, groundY, dt) {
   const dwx = clamp(air.wx - c.w.x, -cap, cap), dwy = clamp(air.wy - c.w.y, -cap, cap), dwz = clamp(air.wz - c.w.z, -cap, cap);
   c.v.x -= dwx; c.v.y -= dwy; c.v.z -= dwz; c.w.x += dwx; c.w.y += dwy; c.w.z += dwz;
   V = setDir(c);
+  // the gust's angle of attack (the same 6 m/s² spread): the bump, eased back by the CL's own lag
+  const dg = clamp(fin(air?.gw) - c.gw, -cap, cap);
+  c.gw += dg;
+  const dCl = P.liftSlope * (dg / Math.max(V, 1) + (fin(air?.dq) / P.lengthM) * dt);
+  c.cl = dCl > 0 ? Math.min(c.cl + dCl, Math.max(c.cl, GUST_CL * P.clMax)) : Math.max(0, c.cl + dCl);
   // forces
-  const r = rho(c.p.y), q = 0.5 * r * V * V, gY0 = groundY(c.p.x, c.p.z);
+  const r = rho(c.p.y), q = 0.5 * r * V * V, gY0 = groundY(c.p.x, c.p.z), hx = fin(air?.gx), hz = fin(air?.gz);
   liftDir(c, c.bank);
   const gamma = Math.asin(clamp(T.y, -1, 1));
   let clEff = Math.min(c.cl, P.clMax + (P.clFlare - P.clMax) * c.flare) * (1 - St.drop * c.stall);
@@ -175,7 +187,7 @@ export function tick(c, ctl, air, groundY, dt) {
     c.v.x -= (D / m) * T.x * dt; c.v.z -= (D / m) * T.z * dt; c.v.y = 0;
     const N = Math.max(0, m * G - L * U.y), gx = c.v.x + c.w.x, gz = c.v.z + c.w.z, gs = Math.hypot(gx, gz);
     if (gs > 0) { const dv = Math.min(gs, (P.groundMu * N * dt) / m); c.v.x -= (gx / gs) * dv; c.v.z -= (gz / gs) * dv; }
-    c.p.x += (c.v.x + c.w.x) * dt; c.p.z += (c.v.z + c.w.z) * dt;
+    c.p.x += (c.v.x + c.w.x - hx) * dt; c.p.z += (c.v.z + c.w.z - hz) * dt;
   } else {
     c.ground = false;
     // 7–8. gravity and drag do work; the lift turns the velocity; the speed from the energy equation
@@ -197,7 +209,7 @@ export function tick(c, ctl, air, groundY, dt) {
     if (V2 < floor) { V2 = floor; c.guards.floor++; }
     c.v.x = V2 * dx; c.v.y = V2 * dy; c.v.z = V2 * dz;
     // 9. position: the new velocity, carried by the air
-    c.p.x += (c.v.x + c.w.x) * dt; c.p.y += (c.v.y + c.w.y) * dt; c.p.z += (c.v.z + c.w.z) * dt;
+    c.p.x += (c.v.x + c.w.x - hx) * dt; c.p.y += (c.v.y + c.w.y) * dt; c.p.z += (c.v.z + c.w.z - hz) * dt;
   }
   // 10. the ground: feet, tip, contact facts
   contactStep(c, groundY);

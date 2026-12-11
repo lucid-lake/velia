@@ -295,6 +295,40 @@ test('A3 A4: a lift difference across the span rolls the wing away from the core
   assert.ok(hw.v.z + hw.w.z > 1.5, 'carried backwards');
 });
 
+test('A5: a gust: its rise at the wing bumps the CL up and the CL eases back; its pitch across the craft turns the nose; never a stall', () => {
+  const bump = craft({ y: 500 }), calm = craft({ y: 500 }), cl0 = bump.cl;
+  let peak = 0;
+  // the air at the wing rises 0.8 m/s over 0.5 s (the gust's own vertical air, gw, inside wy)
+  fly(bump, 3, () => { peak = Math.max(peak, bump.cl); return HANDS; }, { wx: 0, wy: 0.8, wz: 0, dw: 0, gw: 0.8 });
+  fly(calm, 3, HANDS, { wx: 0, wy: 0.8, wz: 0, dw: 0 });
+  assert.ok(peak > cl0 + 0.5 * P.liftSlope * 0.8 / trimV(500), `the bump: CL ${cl0.toFixed(3)} → ${peak.toFixed(3)}`);
+  near(bump.cl, calm.cl, 0.02, 'eased back to the demand');
+  assert.ok(peak > calm.cl + 0.1, 'only the gust bumps it (the same rise as a thermal\'s does not)');
+  const nose = fly(craft({ y: 500 }), 0.5, HANDS, { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0.5 });
+  assert.ok(nose.cl > cl0 + 0.02, `the nose up: CL ${nose.cl.toFixed(3)}`);
+  // slow, near the stall, a strong rising gust holds the CL under 0.95 clMax: no break
+  const slow = craft({ y: 500, speedMs: trimV(500) * 0.92 });
+  fly(slow, 2, { pitch: -0.5, roll: 0 });
+  const before = slow.cl;
+  let top = 0, stall = 0;
+  fly(slow, 2, () => { top = Math.max(top, slow.cl); stall = Math.max(stall, slow.stall); return { pitch: -0.5, roll: 0 }; }, { wx: 0, wy: 3, wz: 0, dw: 0, gw: 3, dq: 2 });
+  assert.ok(before < 0.95 * P.clMax && top <= 0.95 * P.clMax + 1e-9 && stall < 0.5, `CL ${before.toFixed(3)} → ${top.toFixed(3)}, stall ${stall.toFixed(2)}`);
+});
+
+test('A6: the gusts\' tip difference rolls the wing at the air\'s own rate; their horizontal air changes the airspeed but never drifts the wing off its air', () => {
+  const g = fly(craft({ y: 500 }), 1, HANDS, { wx: 0, wy: 0, wz: 0, dw: 0, dg: 0.3 }), t = fly(craft({ y: 500 }), 1, HANDS, { wx: 0, wy: 0, wz: 0, dw: 0.3 });
+  assert.ok(g.bank > 1.5 * t.bank && t.bank > 0, `a gust's ${(g.bank / DEG).toFixed(2)}° vs a thermal's ${(t.bank / DEG).toFixed(2)}°`);
+  // a 2 m/s gust from the north for 10 s: the airspeed changes; the wing keeps to the mean air (it carries the thermals too)
+  const a = craft({ y: 500 }), b = craft({ y: 500 }), v0 = airspeed(a);
+  fly(a, 10, HANDS, { wx: 0, wy: 0, wz: 2, dw: 0, gx: 0, gz: 2 });
+  fly(b, 10, HANDS, { wx: 0, wy: 0, wz: 2, dw: 0 });
+  assert.ok(Math.abs(airspeed(craft({ y: 500 })) - v0) < 1e-9);
+  assert.ok(b.p.z - a.p.z > 15, `the wind carries b ${(b.p.z - a.p.z).toFixed(1)} m further south than the gust carries a`);
+  let vMax = 0;
+  const c = craft({ y: 500 }); fly(c, 2, () => { vMax = Math.max(vMax, airspeed(c)); return HANDS; }, { wx: 0, wy: 0, wz: 2, dw: 0, gx: 0, gz: 2 });
+  assert.ok(vMax > v0 + 1, `the gust on the nose: airspeed ${v0.toFixed(1)} → ${vMax.toFixed(1)} m/s`);
+});
+
 test('L1 L3 L4 L6: a trim touchdown, a hard early flare, a banked tip strike, no speed gain on the ground', () => {
   const land = (ctlAt, o = {}) => {
     const c = craft({ y: o.y ?? 8 });

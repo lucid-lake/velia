@@ -39,6 +39,7 @@ import { SPUME_WGSL, SPUME } from './spume.js';
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
 import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX, GUST_BOX } from './windWater.js';
 import { WIND_TEX } from '../sim/windTex.js';   // audit W1–W3: the gusts, v1's whitecaps, the lanes
+import { GUST_DRAW_WGSL, GUST_BYTES, GUST_DRAW } from './gustDraw.js';   // the glider's gusts drawn as cat's paws (zero while nothing flies)
 import { GUST_LOOK } from '../../src/sim/water-spectrum.js';
 import { STREAK_ONSET } from '../../src/sim/windCues.js';   // v1's spume: the whitecaps' foam blown along the wind lanes past 12 m/s
 import { SHORE_STUB_WGSL } from './shore.js';   // #56 M3: the breakers, the swash and the wet sand (Ultra-Water's shore, MIT)
@@ -85,6 +86,7 @@ export const WARP_WGSL = `fn warpOf(x: f32, z: f32) -> vec2f {
                2.5 * sin(0.0377 * x - 0.0097 * z + 0.4) + sin(0.097 * z + 0.083 * x + 2.1));
 }`;
 export const FOAM_MAP_BINDING = 16;   // waterDetail: the persistent foam's buffer and uniform (16, 17), after the shore's 15
+export const GUST_BINDING = 18;   // the glider's drawn gusts (render/gustDraw.js), after the foam map's 16, 17
 const HEAD = (frameStruct) => `${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
 const C = ${C}u; const CPU_C = ${CPU_CASCADES}u;`;
@@ -398,6 +400,7 @@ ${SURF_WGSL}${SURF_FNS_WGSL}${FOAM_PROC_WGSL}
 const FOAM_LAYER = ${FOAM_LAYER};
 ${SPUME_WGSL}
 ${WIND_WATER_WGSL(WIND_BINDING)}
+${GUST_DRAW_WGSL(2, GUST_BINDING)}
 ${detail && !lite ? FOAM_MAP_READ_WGSL(FOAM_MAP_BINDING) : ''}
 ${shore ? shore.readWGSL(SHORE_BINDING, lite) : SHORE_STUB_WGSL}
 const SH_WET = ${SHORE_M3.wetDark.toFixed(3)};   // #56 M3: the wet sand's darkening
@@ -657,6 +660,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
   }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
+  // the glider's gusts (render/gustDraw.js): the field the wing feels, as cat's paws; the wind texture's broad patches kept faint under
+  // them, so the paws a pilot reads are the ones the wing meets
+  if (gdOn()) { gustW = max(gustW * ${GUST_DRAW.texKeep.toFixed(2)}, gdWater(v.world, fp)); }
   // 2026-12-02: over the clear shallows a gust's dark patch (it mirrors less) let the dim grazing bed through as a round dark disc on
   // the sand; there the patch keeps SHALLOW_GUST.k of its look, full again past the shelf (the gust still reads where a keel sails)
   gustW *= mix(${SHALLOW_GUST.k.toFixed(2)}, 1.0, smoothstep(${SHALLOW_GUST.depth[0].toFixed(1)}, ${SHALLOW_GUST.depth[1].toFixed(1)}, v.world.y - gP));
@@ -1172,7 +1178,7 @@ export function coarseGridIndices(side) {
 }
 
 // --- the GPU side ---
-export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT, lace = true }) {   // lace: the lace by the player's hull (src/core/features.js heroLace)
+export function createWater({ liteFirst = false, device, reg, graph, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, night, terrainBGL, reflectView, hdrTarget, msaa = 1, depthFormat = 'depth32float', seed = 1337, dt = 1 / 120, wake = null, asyncSea = false, groundAt = null, shoreMirror = null, m1 = true, crest = true, jelly = true, shore = null, detail = false, under = false, sea: seaName = SEA_DEFAULT, lace = true, gust = null }) {   // gust: render/gustDraw.js createGustDraw (none: a zero buffer, nothing drawn)   // lace: the lace by the player's hull (src/core/features.js heroLace)
     // sea: the sea state (v2/sim/spectrum.js SEA_STATES)   // crest, jelly: off for an A/B (render/water-surface.js SURF.crest, SURF.jelly)   // under: phase 2a's surface from below (src/core/features.js tessieUnder; its pipeline in the deferred 'under' group)   // shore: #56 M3, render/shore.js createShore (none: the water before M3)   // m1: #56 M1's surface (false: ?m1=0, the water before: M5c's fades and shading)   // shoreMirror: #41c, render/towns.js createShoreMirrorTarget (a zeroed stand-in without it)   // asyncSea: a live page builds the sea's tables in a worker (sim/sea-worker.js); captures and the film clock in the frame   // night: render/night.js (M5e): its record and maps ride the draw group (bindings 4–7)
   const seaSt = seaState(seaName), seaId = seaSt.id;   // the sea state's row: its tables (seaId) and its place weights (the real sea: the fetch law's at every point)
   const count = C * NN, ST = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, CS = GPUBufferUsage.COPY_SRC;
@@ -1224,10 +1230,11 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   device.queue.writeBuffer(surfBuf, 0, surfU);
   const surfLayout = [{ binding: SURF_BINDING, visibility: VF, buffer: { type: 'uniform' } }];
   const surfEntries = [{ binding: SURF_BINDING, resource: { buffer: surfBuf } }];
-  const bglDraw = device.createBindGroupLayout({ label: 'water-draw', entries: [{ binding: 0, visibility: VF, ...texArr }, { binding: 1, visibility: VF, ...texArr }, { binding: 2, visibility: VF, sampler: {} }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} }, ...nb.layout, ...(wake ? wake.layoutEntries(WAKE_BINDING) : []), ...seaLayout, { binding: SHORE_MIRROR_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, ...surfLayout, { binding: WIND_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, ...(shore ? [shore.layoutEntry(SHORE_BINDING)] : []), ...(detail ? [{ binding: FOAM_MAP_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: FOAM_MAP_BINDING + 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] : [])] });   // waterDetail: the foam map; wake: its maps and uniform; #21, #25: the sea field; #41c: the shore's mirror; #56 M1; #56 M3: the shore field
+  const bglDraw = device.createBindGroupLayout({ label: 'water-draw', entries: [{ binding: 0, visibility: VF, ...texArr }, { binding: 1, visibility: VF, ...texArr }, { binding: 2, visibility: VF, sampler: {} }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} }, ...nb.layout, ...(wake ? wake.layoutEntries(WAKE_BINDING) : []), ...seaLayout, { binding: SHORE_MIRROR_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, ...surfLayout, { binding: WIND_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: GUST_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }, ...(shore ? [shore.layoutEntry(SHORE_BINDING)] : []), ...(detail ? [{ binding: FOAM_MAP_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: FOAM_MAP_BINDING + 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] : [])] });   // waterDetail: the foam map; wake: its maps and uniform; #21, #25: the sea field; #41c: the shore's mirror; #56 M1; #56 M3: the shore field
   // audit W1–W3: the wind texture (sim/windTex.js: wind x, z, the mean speed as half floats, 256² texels of 16 m) in a storage
   // buffer (the fragment stage is at the 16 sampled textures' limit), written when a fill lands
   const windTexture = device.createBuffer({ label: 'water-wind', size: WIND_TEX * WIND_TEX * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const gustBuf = gust?.buffer ?? device.createBuffer({ label: 'water-gust-none', size: GUST_BYTES, usage: GPUBufferUsage.UNIFORM });   // zero: no glider's gusts
   const shoreMirrorBuf = shoreMirror?.buffer ?? device.createBuffer({ label: 'water-shore-mirror-none', size: 16, usage: GPUBufferUsage.STORAGE });   // #41c: its count word 0: no shore
 
   const bg = (layout, res) => device.createBindGroup({ layout, entries: res.map((r, i) => ({ binding: i, resource: r.buffer ? r : (r instanceof GPUBuffer ? { buffer: r } : r) })) });
@@ -1243,7 +1250,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   const bglBake = device.createBindGroupLayout({ label: 'water-foam-bake', entries: [{ binding: 0, visibility: CP, ...storArr }] });
   const bgBake = bg(bglBake, [level(slope, 0)]);
   let foamBaked = false;
-  const drawGroup = (sampler, fp = 0) => device.createBindGroup({ layout: bglDraw, entries: [...(foamMap ? foamMap.entries(FOAM_MAP_BINDING, fp) : []), { binding: 0, resource: disp.createView({ dimension: '2d-array' }) }, { binding: 1, resource: slope.createView({ dimension: '2d-array' }) }, { binding: 2, resource: sampler }, { binding: 3, resource: reflectView }, ...nb.entries, ...(wake ? wake.entries(WAKE_BINDING) : []), ...seaEntries, { binding: SHORE_MIRROR_BINDING, resource: { buffer: shoreMirrorBuf } }, ...surfEntries, { binding: WIND_BINDING, resource: { buffer: windTexture } }, ...(shore ? [shore.entry(SHORE_BINDING)] : [])] });   // wake: its maps and uniform; #21, #25: the sea field; #41c; #56 M1; #56 M3
+  const drawGroup = (sampler, fp = 0) => device.createBindGroup({ layout: bglDraw, entries: [...(foamMap ? foamMap.entries(FOAM_MAP_BINDING, fp) : []), { binding: 0, resource: disp.createView({ dimension: '2d-array' }) }, { binding: 1, resource: slope.createView({ dimension: '2d-array' }) }, { binding: 2, resource: sampler }, { binding: 3, resource: reflectView }, ...nb.entries, ...(wake ? wake.entries(WAKE_BINDING) : []), ...seaEntries, { binding: SHORE_MIRROR_BINDING, resource: { buffer: shoreMirrorBuf } }, ...surfEntries, { binding: WIND_BINDING, resource: { buffer: windTexture } }, { binding: GUST_BINDING, resource: { buffer: gustBuf } }, ...(shore ? [shore.entry(SHORE_BINDING)] : [])] });   // wake: its maps and uniform; #21, #25: the sea field; #41c; #56 M1; #56 M3
   // waterDetail, fix 2: the persistent foam (the draw reads the buffer its last run wrote: one draw group per parity)
   const foamMap = detail ? createFoamMap({ device, reg, frameBGL, dispView: disp.createView({ dimension: '2d-array' }), sampler: sRep, surfBuf,
     headWgsl: `${HEAD(frameStruct)}\nconst PI = 3.14159265359;\n${SURF_WGSL}${SURF_FNS_WGSL}\n${WARP_WGSL}` }) : null;

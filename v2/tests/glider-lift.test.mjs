@@ -1,10 +1,15 @@
 // The glider's air (v2/sim/glider/lift.js): ridge lift's sign, fades, caps and crest hold; no ridge over the lake; lake
 // sink; the height blend of the wind; the one-frame cache and a clock cut; the storm terms; no NaN; spanDiff; the motes'
-// cues; one seed, one turbulence; a column's lean eased over a gust at its source.
+// cues; a column's lean eased over a gust at its source; the terms' tests in still air between them (gusts: false). The gusts: one
+// seed, one field; rough in the lee and over sunlit land, smooth over the lake; the craft's feel (the tips' roll, the long wing's
+// averaging); the drawn band is the field the wing feels; a launch's fresh() air meets the look-ahead's gusts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAir, LIFT } from '../sim/glider/lift.js';
+import { createAir, gustSigma, LIFT } from '../sim/glider/lift.js';
 import { createThermals, THERMALS } from '../sim/thermals.js';
+import { POLARS, steadyGlide } from '../sim/glider/polars.js';
+import { createCraft, stepFrame } from '../sim/glider/flight.js';
+import { VIS_WAVES, PER } from '../sim/glider/gustField.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const NOON = { x: 0, y: 0.95, z: 0.31, elevDeg: 72 };
@@ -14,7 +19,7 @@ function make(o = {}) {
   let hour = o.hour ?? 13, t = o.t ?? 0;
   const air = createAir({
     windField: o.windField ?? wind(0, 0), aloft: o.aloft ?? (() => null), height: o.height ?? (() => 0),
-    thermals: o.thermals ?? none, sun: () => NOON, hour: () => hour, tReal: () => t, storm: o.storm ?? null, seed: o.seed ?? 1, L: o.L,
+    thermals: o.thermals ?? none, sun: () => NOON, hour: () => hour, tReal: () => t, storm: o.storm ?? null, seed: o.seed ?? 1, L: o.L, gusts: o.gusts ?? false,
   });
   return { air, setHour: (h) => { hour = h; }, setT: (v) => { t = v; } };
 }
@@ -130,15 +135,103 @@ test('L12 L13: spanDiff is positive with the core on the left, 0 in uniform air;
   for (let i = 0; i < n; i++) assert.ok(cues[i].strength >= 0.25 && Math.hypot(cues[i].x - row.sx, cues[i].z - row.sz) <= 600);
 });
 
-test('T18: the lee turbulence repeats for one seed and changes with another', () => {
+test('T18: the gusts repeat for one seed and change with another; still air with them off', () => {
   const ridge = (x) => Math.max(0, 400 - Math.abs(x) * 0.4);
-  const sample = (seed) => {
-    const m = make({ windField: wind(8, 0), height: ridge, seed }), out = [];
+  const sample = (seed, gusts = true) => {
+    const m = make({ windField: wind(8, 0), height: ridge, seed, gusts }), out = [];
     for (let i = 0; i < 40; i++) { m.setT(i * 0.7); out.push(wyAt(m.air, { x: 300 + i * 13, y: ridge(300 + i * 13) + 60, z: 0 })); }
     return out;
   };
   assert.deepEqual(sample(5), sample(5));
   assert.notDeepEqual(sample(5), sample(6));
+  assert.notDeepEqual(sample(5), sample(5, false));
+});
+
+test('the gusts: rough in a ridge\'s lee and over sunlit land, smooth over the lake; the vertical ones within maxW', () => {
+  const T = LIFT.turb, land = gustSigma(80, 6, 0, 0, 0), lee = gustSigma(80, 6, 1, 0, 0), sun = gustSigma(80, 6, 0, 0, 0.3), lake = gustSigma(80, 6, 0, 1, 0.3);
+  assert.ok(lee.sw > 1.8 * land.sw, `the lee ${lee.sw} vs the open slope ${land.sw}`);
+  assert.ok(sun.sw > land.sw * 1.2, `sunlit land ${sun.sw} vs ${land.sw}`);
+  assert.ok(lake.sw < 0.6 * land.sw, `the lake ${lake.sw} vs land ${land.sw}`);
+  assert.ok(land.sh > land.sw && land.lh > land.lw, 'near the ground the along-wind gusts are larger and longer');
+  assert.ok(gustSigma(80, 30, 1, 0, 1).sw <= T.maxW && gustSigma(80, 30, 1, 0, 1).sh <= T.hMax * T.maxW, 'capped');
+  // over the air's own frames: the lee of a ridge in 8 m/s reads rougher than the lake beside it in the same wind
+  const ridge = (x) => (x < 0 ? -40 : Math.max(0, 400 - x * 0.4));
+  const m = make({ windField: wind(-8, 0), height: ridge, gusts: true, hour: 18.75 });
+  const rms = (x, y) => { let s = 0; for (let i = 0; i < 300; i++) { m.setT(i / 10); s += wyAt(m.air, { x: x + i * 1.2, y, z: 0 }) ** 2; } return Math.sqrt(s / 300); };
+  const leeR = rms(300, 260), lakeR = rms(-1500, 60);
+  assert.ok(leeR > 2 * lakeR, `the lee ${leeR.toFixed(2)} m/s RMS vs the lake ${lakeR.toFixed(2)}`);
+});
+
+// fly each craft hands off and straight at trim through one air (feel() every tick, the flight model's own step): its roll rate,
+// the bumps (its vertical acceleration, m/s²) and its pitch
+function flyRun(id, { seed = 3, hour = 14 } = {}) {
+  const P = POLARS[id], m = make({ windField: wind(6, 0), height: () => 100, gusts: true, hour, seed }), rec = {}, ctl = { pitch: 0, roll: 0 };
+  const c = createCraft(P, { p: { x: 0, y: 320, z: 0 }, heading: Math.PI / 2, speedMs: steadyGlide(P, P.clTrim, 1.1).speedMs, w: { x: 6, y: 0, z: 0 } });
+  let roll = 0, bump = 0, pitch = 0, n = 0, vy0 = null, b0 = c.bank;
+  for (let i = 0; i < 60 * 90; i++) {
+    m.setT(i / 60); m.air.frame(c.p, P); m.air.feel(c.p, c.heading, c.bank, P, rec);
+    stepFrame(c, ctl, rec, () => -1e9, 1 / 60);
+    const vy = c.v.y + c.w.y;
+    if (i > 60 * 5) { roll += ((c.bank - b0) * 60) ** 2; bump += ((vy - vy0) * 60) ** 2; pitch += (rec.dq / P.lengthM) ** 2; n++; }
+    vy0 = vy; b0 = c.bank;
+  }
+  return { roll: Math.sqrt(roll / n), bump: Math.sqrt(bump / n), pitch: Math.sqrt(pitch / n) };
+}
+test('the gusts roll and bump each craft; the long, heavy sailplane rocks slower and bumps less than the hang glider; the nose and tail pitch', () => {
+  const hang = flyRun('hang'), para = flyRun('para'), sail = flyRun('sailplane');
+  for (const [id, r] of [['hang', hang], ['para', para], ['sailplane', sail]]) {
+    assert.ok(r.roll > 0.2 * Math.PI / 180, `${id}: the gusts roll it (${(r.roll * 57.3).toFixed(2)}°/s RMS)`);
+    assert.ok(r.pitch > 0, `${id}: nose and tail differ`);
+  }
+  assert.ok(sail.roll < hang.roll, `the sailplane rocks slower: ${(sail.roll * 57.3).toFixed(2)} vs ${(hang.roll * 57.3).toFixed(2)}°/s`);
+  assert.ok(sail.bump < 0.8 * hang.bump, `its bumps: ${sail.bump.toFixed(2)} vs ${hang.bump.toFixed(2)} m/s²`);
+  console.log(`# trim, 6 m/s wind, 14:00: roll °/s hang ${(hang.roll * 57.3).toFixed(2)}, para ${(para.roll * 57.3).toFixed(2)}, sailplane ${(sail.roll * 57.3).toFixed(2)}; bumps m/s² ${hang.bump.toFixed(2)}, ${para.bump.toFixed(2)}, ${sail.bump.toFixed(2)}`);
+  // in uniform still air feel() is at() with no roll from the gusts
+  const calm = make({}).air, rec = {}, p = { x: 0, y: 300, z: 0 };
+  calm.frame(p, POLARS.hang); calm.feel(p, 0, 0.3, POLARS.hang, rec);
+  assert.deepEqual([rec.dw, rec.dg, rec.dq, rec.gw, rec.gx, rec.gz], [0, 0, 0, 0, 0, 0]);
+});
+
+// what render/gustDraw.js's WGSL makes of the rows at a point P (eye-relative), with its own short cosine
+function drawnAt(rows, o, P) {
+  let u = 0;
+  for (let j = 0; j < VIS_WAVES; j++) {
+    const q = o + 4 * j, wq = o + 4 * (VIS_WAVES + 2 * Math.floor(j / PER) + Math.floor((j % PER) / 4)) + ((j % PER) % 4);
+    const x = rows[q] * P[0] + rows[q + 1] * P[1] + rows[q + 2] * P[2] + rows[q + 3];
+    const y = Math.abs(((x * 0.15915494) % 1 + 1) % 1 - 0.5) * 4 - 1;
+    u += rows[wq] * y * (1.5 - 0.5 * y * y);
+  }
+  return u;
+}
+test('the drawn band is the gust the wing flies into: the along-wind gust over the water and the field agree, away from the eye and after a drift', () => {
+  const m = make({ windField: wind(3, -4), height: () => -60, gusts: true, hour: 14 });
+  for (let i = 0; i <= 600; i++) { m.setT(i / 10); m.air.frame({ x: 50 * i / 10, y: 40, z: 0 }, POLARS.hang); }   // 60 s low over the lake: no slip
+  const eye = { x: 300, y: 45, z: 20 }, rows = new Float32Array(4 * 122);
+  assert.equal(m.air.drawn(eye, rows, 0), rows);
+  assert.ok(Math.abs(Math.hypot(rows[0], rows[1]) - 1) < 1e-6 && Math.abs(rows[2] - 5) < 1e-6 && rows[3] > 0, 'the head row: the wind\'s direction, its speed, the RMS');
+  const g = {}, ux = 0.6, uz = -0.8;
+  let sxy = 0, sxx = 0, syy = 0, n = 0;
+  for (let i = 0; i < 800; i++) {
+    const P = [((i * 37) % 101 - 50) * 12, -45 + ((i * 7) % 5), ((i * 53) % 103 - 51) * 12];
+    m.air.at({ x: eye.x + P[0], y: eye.y + P[1], z: eye.z + P[2] }, g);
+    const a = (g.wx - 3) * ux + (g.wz + 4) * uz, b = drawnAt(rows, 8, P);
+    sxy += a * b; sxx += a * a; syy += b * b; n++;
+  }
+  const r = sxy / Math.sqrt(sxx * syy);
+  assert.ok(r > 0.8, `drawn vs felt correlation ${r.toFixed(3)}`);
+  assert.ok(Math.sqrt(syy / n) > 0.5 && Math.sqrt(syy / n) < 1.6, `the drawn band's RMS ${Math.sqrt(syy / n).toFixed(2)}`);
+  assert.equal(make({ windField: wind(3, -4), height: () => -60 }).air.drawn(eye, rows, 0), null, 'no gusts: nothing drawn');
+});
+
+test('a launch\'s fresh() air meets the gusts a fresh air of the same seed meets (the look-ahead\'s)', () => {
+  const run = (air, setT) => { const out = [], rec = {}; for (let i = 0; i < 300; i++) { setT(i / 60); const p = { x: i * 0.2, y: 200, z: 0 }; air.frame(p, POLARS.hang); out.push(air.feel(p, Math.PI / 2, 0, POLARS.hang, rec).dg); } return out; };
+  const a = make({ windField: wind(6, 0), height: () => 50, gusts: true }), b = make({ windField: wind(6, 0), height: () => 50, gusts: true });
+  run(a.air, a.setT);   // a flight before: the field has drifted and turned
+  const t0 = 5;
+  a.air.fresh();
+  const again = run(a.air, (t) => a.setT(t0 + t)), first = run(b.air, b.setT);
+  assert.ok(first.some((d) => Math.abs(d) > 0.01), 'the gusts roll it');
+  first.forEach((d, i) => near(again[i], d, 1e-9, `tick ${i}`));
 });
 
 // the launch pin's drift with the air at the wing: bounded at 2 km, and back over its source once she has left it

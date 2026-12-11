@@ -213,7 +213,7 @@ test('a crash seen from the pilot\'s eye dips to dark and holds that view until 
 
 // a low stall into the meadow at (x, 0): S held from 11 m up, flown to the crash
 function stallCrash(G, x = 0) {
-  G.place({ x, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 }); G.hold(['KeyS']);
+  G.place({ x, y: GROUND + POLARS.hang.footM + 9, z: 0, heading: 0 }); G.hold(['KeyS']);
   for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});
   G.hold([]);
   return G.stats();

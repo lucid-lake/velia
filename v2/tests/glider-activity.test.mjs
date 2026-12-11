@@ -106,6 +106,24 @@ test('the rig: the climb angle shows at 20 % (at most 4°); turbulence keeps und
   assert.ok(Math.hypot(o.pos[0], o.pos[1] - 105, o.pos[2]) >= 8 - 1e-6);
 });
 
+test('the pilot\'s eye: a gust\'s quick heave of the airframe reaches the eye less 0.15 m of its bob (0.22 m under Reduce Motion), a slow climb in full', () => {
+  for (const [reduced, cap] of [[false, 0.15], [true, 0.22]]) {
+    const cam = createGliderCam(); cam.view('eye');
+    let lo = Infinity, hi = -Infinity, off = 0;
+    for (let i = 0; i < 1200; i++) {
+      const p = flight(i / 60, { y: 300 }), bob = 0.4 * Math.sin(2 * Math.PI * 1.5 * i / 60); p.y += bob;
+      const q = cam.step(1 / 60, p, null, { reduced });
+      if (i > 600) { lo = Math.min(lo, q.pos[1] - (p.y - bob)); hi = Math.max(hi, q.pos[1] - (p.y - bob)); off = Math.max(off, Math.abs(q.pos[1] - p.y - GCAM.eye.at[1])); }
+    }
+    assert.ok((hi - lo) / 2 < 0.4 - cap + 0.02 && (hi - lo) / 2 > 0.4 - cap - 0.05, `${reduced ? 'reduced' : 'full'}: the eye bobs ±${((hi - lo) / 2).toFixed(3)} m of the airframe's ±0.4 m`);
+    assert.ok(off <= cap + 0.13, 'never far from the seat');
+  }
+  // a steady climb of 3 m/s: the eye rides the airframe (no lag beyond the cap)
+  const cam = createGliderCam(); cam.view('eye'); let q, p;
+  for (let i = 0; i < 1200; i++) { p = flight(i / 60, { y: 300 + 3 * i / 60 }); q = cam.step(1 / 60, p, null, {}); }
+  assert.ok(Math.abs(q.pos[1] - p.y - GCAM.eye.at[1]) <= 0.15 + 0.13);
+});
+
 test('the approach: near the ground the chase eases in to 11 m behind, 2.4 m over the wing and a near-level look; aloft it is as before', () => {
   const cam = createGliderCam(), env = { groundAt: () => 0, aspect: 16 / 9 }, at = (y, n) => { let o; for (let i = 0; i < n; i++) o = cam.step(1 / 60, flight(0, { y }), null, env); return o; };
   const behind = (o) => Math.hypot(o.pos[0], o.pos[2] - flight(0).vz / 60);   // from the pose carried forward by the frame
