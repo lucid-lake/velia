@@ -18,7 +18,7 @@
 //   seatedTargets(k, brakes) → the figure's targets (render/figureRig.js) in this frame (k: 0 seated … 1 standing for the landing)
 //   seatedHead(k, out) → the helmet's frame without the figure (its asset still streaming)
 //   paraPilotPoints(k) → [head, chest, hips, feet]: the shade and the shadow's capsule (render/glider.js)
-import { meshBuilder, helmetAt, SLOT, VF } from './gliderMesh.js';
+import { meshBuilder, helmetAt, visorAt, SLOT, VF } from './gliderMesh.js';
 
 const DEG = Math.PI / 180;
 export const PARA = Object.freeze({
@@ -186,6 +186,7 @@ export function buildParaMesh() {
   risers(4);
   harness(18);
   grid(helmetAt, 28, 12, () => SLOT.helmet, { both: false, flip: true });
+  grid(visorAt, 24, 3, () => SLOT.visor, { both: false });
   const proxyFrom = v.length / VF;
   body(8);
   const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);
@@ -195,6 +196,7 @@ export function buildParaMesh() {
   grid((i, j) => canopyUnder(S(i), C(j)), 30, 3, () => SLOT.cellUnder, { both: false, flip: true, uv: cv });
   harness(6);
   grid(helmetAt, 8, 5, () => SLOT.helmet, { both: false, flip: true });
+  grid(visorAt, 8, 1, () => SLOT.visor, { both: false });
   body(4);
   const mid = run(midFrom);
   // ── far: the arc and a dot of a pilot ──

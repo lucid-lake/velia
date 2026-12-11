@@ -65,7 +65,7 @@ test('the rig: 15 % of the bank in the view (at most 5°, none under Reduce Moti
   let o;
   for (let i = 0; i < 1200; i++) o = cam.step(1 / 60, flight(i / 60, { bankDeg: 30 }), null, env);
   assert.ok(Math.abs(rollOf(o) / DEG - 4.5) < 0.15, `roll ${rollOf(o) / DEG}`);
-  assert.ok(o.up[1] > 0.97, 'the camera is upright');
+  assert.ok(o.up[1] > Math.cos((Math.abs(GCAM.chase.pitchDeg) + 6) * DEG), 'the camera is upright (only its look down and the roll tilt it)');
   for (let i = 0; i < 1200; i++) o = cam.step(1 / 60, flight(i / 60, { bankDeg: 40 }), null, env);
   assert.ok(Math.abs(rollOf(o) / DEG - 5) < 0.1, `capped roll ${rollOf(o) / DEG}`);
   const red = createGliderCam();
@@ -109,14 +109,32 @@ test('the approach: near the ground the chase eases in to 11 m behind, 2.4 m ove
   const cam = createGliderCam(), env = { groundAt: () => 0, aspect: 16 / 9 }, at = (y, n) => { let o; for (let i = 0; i < n; i++) o = cam.step(1 / 60, flight(0, { y }), null, env); return o; };
   const behind = (o) => Math.hypot(o.pos[0], o.pos[2] - flight(0).vz / 60);   // from the pose carried forward by the frame
   let o = at(300, 600);
-  assert.ok(Math.abs(behind(o) - GCAM.chase.back) < 0.05 && Math.abs(o.pos[1] - 300 - GCAM.chase.up) < 0.05, 'aloft: 18 m behind, 6 m up');
+  assert.ok(Math.abs(behind(o) - GCAM.chase.back) < 0.05 && Math.abs(o.pos[1] - 300 - GCAM.chase.up) < 0.05, 'aloft: the chase\'s own distance behind and height');
   assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.chase.pitchDeg) < 0.1);
   o = at(1, 1);
-  assert.ok(behind(o) > 15, 'no jump: the approach eases in');
+  assert.ok(behind(o) > GCAM.chase.back - 0.3 && o.pos[1] - 1 > GCAM.chase.up - 0.3, 'no jump: the approach eases in');
   o = at(1, 900);   // standing: the centre of gravity 1 m over the ground for 15 s
   assert.ok(Math.abs(behind(o) - GCAM.approach.back) < 0.1, `${behind(o).toFixed(2)} m behind`);
   assert.ok(Math.abs(o.pos[1] - 1 - GCAM.approach.up) < 0.05, `${(o.pos[1] - 1).toFixed(2)} m over the wing`);
   assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.approach.pitchDeg) < 0.1, `pitch ${(pitchOf(o) / DEG).toFixed(2)}°`);
+});
+
+test('the chase frames the wing big enough to read as a wing and the lake under it: the span over a third of the width, the root chord over 40 px, the horizon in the top quarter', () => {
+  const cam = createGliderCam(), W = 1280, H = 720; let o;
+  for (let i = 0; i < 600; i++) o = cam.step(1 / 60, flight(i / 60, { y: 300 }), null, { aspect: W / H });
+  const p = flight(10, { y: 300 }), f = [o.target[0] - o.pos[0], o.target[1] - o.pos[1], o.target[2] - o.pos[2]], fl = Math.hypot(...f), fw = f.map((v) => v / fl);
+  const r = [-fw[2], 0, fw[0]], rl = Math.hypot(...r), rt = r.map((v) => v / rl), up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
+  const k = (H / 2) / Math.tan(o.fov / 2 * DEG);
+  // a point in the wing's level frame (x starboard, y up, z aft; the heading's own) to the screen (px from the top left)
+  const scr = (x, y, z) => { const h = p.heading, w = [p.x + x * Math.cos(h) - z * Math.sin(h), p.y + y, p.z + x * Math.sin(h) + z * Math.cos(h)], d = [w[0] - o.pos[0], w[1] - o.pos[1], w[2] - o.pos[2]];
+    const zc = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]; return [W / 2 + k * (d[0] * rt[0] + d[2] * rt[2]) / zc, H / 2 - k * (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / zc]; };
+  const L = scr(-HANG.spanM / 2, HANG.keelY, 0), R = scr(HANG.spanM / 2, HANG.keelY, 0);
+  assert.ok((R[0] - L[0]) / W > 0.35, `the span ${(100 * (R[0] - L[0]) / W).toFixed(0)} % of the width`);
+  const nose = scr(0, HANG.keelY, HANG.noseZ), tail = scr(0, HANG.keelY, HANG.noseZ + 1.96);
+  assert.ok(Math.abs(tail[1] - nose[1]) > 40, `the root chord ${Math.abs(tail[1] - nose[1]).toFixed(0)} px tall`);
+  const horizon = H / 2 - k * Math.tan(-Math.asin(fw[1]));
+  assert.ok(horizon < H / 4 && horizon > 0, `the horizon ${horizon.toFixed(0)} px from the top`);
+  assert.ok(nose[1] > H / 2, 'the wing under the middle, the lake around it');
 });
 
 test('the rig carries last frame\'s pose forward by this frame\'s dt (no judder at 30 fps)', () => {
@@ -244,9 +262,9 @@ test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is ne
   assert.equal(clearLeg(() => 1, 0, 0, 0), 0);
 });
 
-test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 8,000 triangles', () => {
+test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 12,000 triangles (the trailing edge\'s eight columns a bay; the 0.6 ms frame budget is the perf gate)', () => {
   const m = buildHangMesh();
-  assert.ok(m.tris < 8000, `${m.tris} triangles`);
+  assert.ok(m.tris < 12000, `${m.tris} triangles`);
   let minX = Infinity, maxX = -Infinity; const slots = new Set();
   for (let i = 0; i < m.runs.near.count + m.runs.proxy.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
   assert.ok(Math.abs(maxX - minX - HANG.spanM) < 0.05, `span ${(maxX - minX).toFixed(2)} m`);

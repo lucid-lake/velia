@@ -52,7 +52,12 @@ ${SHADOW_READ('tShadowK', 'sShadowK')}
 // boat's, × sunVis: the share of the sun this fragment sees (1 unless its shader sets it: the hang glider's wing and pilot in the
 // terrain's shadow, the pilot in the wing's shade)
 var<private> sunVis: f32 = 1.0;
-fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis; }
+// and for a shader that sets them (the hang glider's pilot: render/pilotLight.js): sunTint, the sun's colour through a sail; skyMul
+// and skyAdd, the sky light a face sees scaled (the wing's cover, the body's occlusion) and added to (the sail's glow, the ground)
+var<private> sunTint: vec3f = vec3f(1.0);
+var<private> skyMul: f32 = 1.0;
+var<private> skyAdd: vec3f = vec3f(0.0);
+fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis * sunTint; }
 fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let a2 = max(rough * rough * rough * rough, 1e-4);
   let h = normalize(v + l);
@@ -84,7 +89,7 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   // blue sky light on coloured things); the warm hulls, PFDs and skin lost their colour and a third of their light under the
   // blue side light (v1's shade-side white balance did the same job by cutting the colour's green and blue: it is gone)
   let eSky0 = ambientAt(n);
-  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
+  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay()) * skyMul + skyAdd;
   let f0 = mix(vec3f(0.04), alb, metal) * (1.0 - 0.3 * skin);
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
@@ -101,10 +106,13 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   return diff + env + spec + sh;
 }
 // the cloth's bump (m): a height field h over the surface turned into a shading normal by its screen derivatives (the surface
-// gradient method, Mikkelsen 2010, "Bump Mapping Unparametrized Surfaces on the GPU"): no tangents needed
+// gradient method, Mikkelsen 2010, "Bump Mapping Unparametrized Surfaces on the GPU"): no tangents needed. pos must be small
+// numbers (the eye's offset, not the lake's coordinates: there a float's step is millimetres, the derivatives go to zero and the
+// normal to NaN, black and white specks); where they still vanish the surface keeps its own normal
 fn bumpN(n: vec3f, pos: vec3f, h: f32) -> vec3f {
   let dpx = dpdx(pos); let dpy = dpdy(pos); let dhx = dpdx(h); let dhy = dpdy(h);
   let r1 = cross(dpy, n); let r2 = cross(n, dpx); let det = dot(dpx, r1);
+  if (!(abs(det) > 1e-14)) { return n; }
   let grad = sign(det) * (dhx * r1 + dhy * r2);
   return normalize(abs(det) * n - grad);
 }
@@ -231,7 +239,7 @@ fn kitOf(j: vec4u, w: vec4f) -> vec2f {
 export const SKIN_WGSL = (fs) => `${COMMON(fs, { aboard: true })}
 @group(2) @binding(0) var<storage, read> PAL: array<vec4f>;
 @group(2) @binding(1) var<storage, read> INS: array<vec4f>;
-struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f }
+struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f, @location(9) rp: vec3f }
 ${KIT_FN}
 @vertex fn vs(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, false); }
 @vertex fn vsMirror(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, true); }
@@ -254,6 +262,8 @@ fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool)
   var wp = vec3f(dot(r0, kp4), dot(r1, kp4), dot(r2, kp4)); var wn = vec3f(dot(r0, kn4), dot(r1, kn4), dot(r2, kn4));
   if (flip) { wp = mirSway(vec3f(wp.x, -wp.y, wp.z)); wn.y = -wn.y; }
   var o: KV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn;
+  // rp: the point from the eye, the rows' turn and their offset from the eye summed apart, so the cloth's bump reads small numbers
+  o.rp = select(vec3f(dot(r0.xyz, kp), dot(r1.xyz, kp), dot(r2.xyz, kp)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz), wp - F.cam.xyz, flip);
   // the waterline: the kayak's own (its frame's draft), or the world's water level (a capsize: the hull rolled far, the
   // paddler in the water; INS[3].z set, .w the level)
   let i3 = INS[ii * ${IREC}u + 3u];
@@ -295,11 +305,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let I = v.inst * ${IREC}u;
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
-  // the blade colour's spare alpha: the share of the sun the figure sees (1 every paddler; the glider's pilot under the wing less),
-  // negative: that share times the terrain's shadow (the pilot over the land)
-  let sv = INS[I + 12u].w;
-  sunVis = abs(sv);
-  if (sv < 0.0) { sunVis *= shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0)); }
+  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider's pilot's twin swaps this line: render/gliderPilot.js)
   var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {
@@ -377,7 +383,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
         let gath = sin(atan2(v.bp.z, v.bp.x) * 22.0 + wob * 5.0) * gather;
         let near = 1.0 - smoothstep(0.004, 0.012, fp);
         let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;
-        nS = bumpN(nF, v.world, h);
+        nS = bumpN(nF, v.rp, h);
         // the folds' valleys a shade darker, the ridges and the worn edges (a hem, a cuff) a little paler
         let ridge = clamp(h / 0.004, -1.0, 1.0);
         alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));
@@ -520,6 +526,7 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
     // the glass boat's paddlers (v2/render/tourBoat.js) draw on this pipeline with their own palette and records: the layout, the
     // asset's buffers and parts, the record writer, the colours
     get share() { return asset ? { skinBGL, vb, ib, parts, writeInst, colours, afloat } : null; },
+    skinBGL,   // the skin pipeline's layout before the asset lands (the hang glider's pilot builds its twin with it: render/gliderPilot.js)
     get clips() { return clips; }, get ready() { return !!asset; },
     // fetch + parse + upload the asset (≈ 1 MB gzip); returns the clips for the fleet
     load(url) {
