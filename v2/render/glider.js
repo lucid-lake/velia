@@ -27,7 +27,7 @@ export const MOTES_MAX = 160;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m) and the share of the sun through each cloth
-export const PANELS = Object.freeze({ le0: 0.30, leTip: 0.12, te: 0.84, sagM: 0.016, transmit: Object.freeze({ film: 0.24, le: 0.16, te: 0.22, under: 0.05 }) });
+export const PANELS = Object.freeze({ le0: 0.30, leTip: 0.12, te: 0.84, sagM: 0.03, transmit: Object.freeze({ film: 0.24, le: 0.16, te: 0.22, under: 0.05 }) });
 const f = (x) => x.toFixed(4);
 const REC = 8;   // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, 0, 0); the helmet's three rows in the wing frame
 
@@ -112,7 +112,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
       let top = v.slot == ${SLOT.film}u;
-      let batten = gline(bd, 0.012, aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);
+      let batten = gline(bd, 0.022, aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);   // the batten's pocket, 22 mm
       // the top surface's panel by chord, its seams where the panels meet
       let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
       var kind = v.slot;
@@ -123,15 +123,17 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let wearN = smoothstep(0.35, 0.0, au) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
       // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
-      // slope tilts the normal along the wing's span (the world's way of the wing's x)
+      // slope tilts the normal along the wing's span (the world's way of the wing's x). Only on the sail's sunlit side: the side away
+      // from the sun takes no direct light whatever its slope, so it glows evenly with the sun through it, the battens dark
       if (top) {
         let ax = normalize(vec3f(GI[0].x, GI[1].x, GI[2].x));
-        let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(0.08, 0.45, c) * (1.0 - smoothstep(0.92, 1.0, c));
+        let lit = smoothstep(-0.02, 0.12, dot(n, normalize(F.sun.xyz)));
+        let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(0.08, 0.45, c) * (1.0 - smoothstep(0.92, 1.0, c)) * lit;
         n = normalize(n + ax * sign(v.uc.x) * slope);
       }
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12;
       // the film a cool, faintly grey laminate with a gloss; the Dacron panels matte woven: the blue, and a warm white at the trailing edge
-      if (kind == ${SLOT.film}u) { alb = vec3f(0.50, 0.52, 0.54) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.26; fabric = 0.15; tr = ${f(PANELS.transmit.film)}; }
+      if (kind == ${SLOT.film}u) { alb = vec3f(0.46, 0.48, 0.51) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
       else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.022, 0.078, 0.21), vec3f(0.06, 0.12, 0.25), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; }
       else if (kind == ${SLOT.dacronTE}u) { alb = vec3f(0.68, 0.66, 0.61) * (1.0 - 0.12 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; }
       else { alb = vec3f(0.011, 0.014, 0.032) * (1.0 + 0.6 * smoothstep(0.25, 0.0, au) * (1.0 - c)); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)}; }
