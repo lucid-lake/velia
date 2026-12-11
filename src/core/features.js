@@ -188,6 +188,13 @@ export const POLICIES = Object.freeze({
   heroContact: { fixed: true, axes: 'flags', aliases: '?contact=0 (off, the A/B)',
     why: 'the player\'s sloop sits in the water: the contact line, the shade beside her and the ripple ring (one quad) on every device; ?contact=0 the A/B',
     tier: (p, c) => (c.flags.contact === '0' || c.flags.contact === 0 || c.flags.contact === false ? 'off' : 'on') },
+  // --- the other craft's contact with the lake (v2/render/boatContact.js): the sloops on the boat's rival slots (Regatta's rivals, the busy
+  // lake, the boats at anchor), the kayaks and paddleboards, the glass boat's logs: one instanced quad per kind after the water (no
+  // texture, no new pass). A desktop or a tablet; a phone has none of these craft but Regatta's one near rival, and the phone is
+  // smooth sailing first ---
+  craftContact: { fixed: true, axes: 'form', aliases: '?craftcontact=0 (off, the A/B), ?craftcontact=1 (on, a phone too), ?profile=form:phone',
+    why: 'the other craft sit in the water (the sloops on the rival slots, the kayaks and paddleboards, the glass boat\'s logs: their line, shade, lace and bow water, one quad each kind) on a tablet or a desktop; a phone has none',
+    tier: (p, c) => (c.flags.craftcontact === '0' ? 'off' : c.flags.craftcontact === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   // --- Halcyon's live waterline on her hull (v2/render/boat/meniscus.js: the lap climbing her boot top, the wet strip over it and the
   // water's colour up to it): a desktop or a tablet; a phone keeps the contact tone on the drawn water (no lap noise or sines per hull
   // pixel: the phone is smooth sailing first) ---
