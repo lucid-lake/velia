@@ -898,14 +898,16 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   a player sees from the beach and the bay. The west wing's barge boards cross at its gable peaks and end in dragon heads turned out
   (the sod-roof photo); no lake photo shows a dragon head, and the east wing hides the west wing from the water. Far off, the
   granite and the shakes weather (render/landmarks.js `weathered`: patches and streaks, a shade darker), so the house sits in its
-  trees instead of standing out a flat pale grey. The grounds: the sand path from the doors across the lawn (kind 10), its rows
-  fixed by the lawn's depth, narrowing to a point just past the fence on the beach's sand; the split-rail fence with its gap.
+  trees instead of standing out a flat pale grey. The grounds: the sand path from the doors across the lawn (kind 10, the beach's
+  own tan), its rows fixed by its length, on past the fence and the beach's sand line (where the ground photo's lawn gives way to
+  the sand, about 18 m up from the water) and narrowing to a point 2.5 m onto the sand; the split-rail fence with its gap.
   Fifteen trees from the photos (old Jeffrey pines in front of the lake face, data layer 10, their crowns from half their height
   over the roofs; young pines, firs and a cedar by the wings) and eight manzanita shrubs at the walls' foot (layer 6) go to the
   forest's yard as given (`fixed`: no thinning or variety; forest/variety.js yardVary). The old pines stand 7 m and more out from
   the walls: the forest's far card draws a trunk a few metres behind itself, and nearer a wall cut the trunk off at a beach
-  player's distance. About 4,120 triangles; a phone (src/core/features.js landmarkDetail) leaves the `fine` parts out (frames,
-  carvings, fringe, fence) and draws about 2,100.
+  player's distance. The north range's vent is a squat red-painted box with dark louvres low on its lake slope, the tall brick
+  chimney behind it; the carved work is a dark red-brown stain. About 4,170 triangles; a phone (src/core/features.js
+  landmarkDetail) leaves the `fine` parts out (frames, carvings, fringe, fence) and draws about 2,160.
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest

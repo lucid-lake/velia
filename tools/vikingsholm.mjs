@@ -20,7 +20,7 @@
 //     sod-roof photo); no lake photo shows a dragon head, the east wing hides the west wing from the water
 //   the grounds: old Jeffrey pines tower right in front of the house and round it, their crowns high over the roofs, young pines
 //     and firs by its walls, shrubs at its foot, a lawn and a meadow between it and the beach behind a split-rail fence, a sand
-//     path from the house across the lawn to the beach's sand
+//     path from the house across the lawn and onto the beach's sand
 // The duplex (now the visitor centre) is a two-storey square house of false-log walls with a mortared stone porch, on its own
 // footprint south of the house (OpenStreetMap way 855154112, ODbL).
 //   VIKINGSHOLM (module)            the sizes (m), the materials (the landmarks' neutral-lit kinds: 6 plain, 7 logs, 8 boulders, 9 sod,
@@ -49,10 +49,11 @@ const VIKINGSHOLM = Object.freeze({
   // the duplex on its footprint (world m: OSM's centre, 10.5 by 7.5 m, its long side along world x), two log storeys over a granite
   // foot, its stone porch toward the lake
   duplex: Object.freeze({ at: Object.freeze([-538.0, 325.3]), len: 10.5, dep: 7.5, stone: 0.9, logs: 5.2, rise: 3.0, porch: Object.freeze({ w: 3.6, dep: 2.4, stone: 2.6, rise: 1.8 }) }),
-  // the grounds: the path from the door (u) across the lawn, its width, its rows' spacing, past the fence by out m onto the beach's
-  // sand, narrowing over its last taper rows; the fence along the lawn's lake edge (v), its ends (u) and its gap for the path,
-  // post spacing, rail heights
-  path: Object.freeze({ u: 1.0, w: 2.2, step: 2.0, out: 4.5, taper: 3 }),
+  // the grounds: the path from the door (u) across the lawn, its width, its rows' spacing, the beach's sand line on its line (v:
+  // where the ground photo's lawn gives way to the beach's sand, measured from above on the drawn ground), how far it runs on
+  // onto the sand (m), narrowing over its last taper rows; the fence along the lawn's lake edge (v), its ends (u) and its gap
+  // for the path, post spacing, rail heights
+  path: Object.freeze({ u: 1.0, w: 2.2, step: 2.0, sand: 36.0, onto: 2.5, taper: 3 }),
   fence: Object.freeze({ v: 23, u0: -19, u1: 26, gap: 2.4, step: 3.0, rails: Object.freeze([0.45, 0.95]), post: 1.15 }),
   // the trees round it (u, v, height m, the forest's data layer: 10 the old Jeffrey pine, its bare trunk to half its height,
   // 0 a pine, 2 a white fir, 4 an incense cedar): the old pines in front where the lake photo has their trunks (by the oriel,
@@ -78,14 +79,15 @@ const VIKINGSHOLM = Object.freeze({
     shingle: Object.freeze({ kind: 11, a: 0x4d4943, b: 0x34312d, rough: 0.95 }),  // the weathered grey shakes on the east wing, the towers, the west wing (in courses)
     soffit: Object.freeze({ kind: 6, a: 0x33271c, rough: 0.9 }),                  // the boards under the eaves, the barge boards
     timber: Object.freeze({ kind: 6, a: 0x4a3322, rough: 0.85 }),                 // the north tower's timber storey, the oriel's frame
-    carve: Object.freeze({ kind: 6, a: 0x6b3a26, rough: 0.8, fine: true }),       // the carved boards, fans, posts and dragon heads, a red-brown paint
+    carve: Object.freeze({ kind: 6, a: 0x52291a, rough: 0.8, fine: true }),       // the carved boards, fans, posts and dragon heads, a dark red-brown stain
     fan: Object.freeze({ kind: 6, a: 0x8a5a36, rough: 0.8, fine: true }),         // the sunburst fans' lighter rays
     glass: Object.freeze({ kind: 6, a: 0x161a1e, rough: 0.5 }),
     trim: Object.freeze({ kind: 6, a: 0x5a3222, rough: 0.8, fine: true }),        // the painted frames round the windows and doors
     door: Object.freeze({ kind: 6, a: 0x4a2a1c, rough: 0.85 }),
     brick: Object.freeze({ kind: 6, a: 0x7a3e2e, rough: 0.9 }),                   // the wings' red brick chimneys
+    vent: Object.freeze({ kind: 6, a: 0x9c3420, rough: 0.6 }),                    // the north range's vent, painted a bright red (the path photo)
     copper: Object.freeze({ kind: 6, a: 0x3f5a4c, rough: 0.6 }),                  // the turret's finial, weathered
-    path: Object.freeze({ kind: 10, a: 0x7f735c, b: 0x645946, rough: 1, who: 'grounds' }),   // the path's packed granite sand
+    path: Object.freeze({ kind: 10, a: 0x7d7053, b: 0x625741, rough: 1, who: 'grounds' }),   // the path's packed granite sand, the beach's own tan
     rail: Object.freeze({ kind: 6, a: 0x6f665a, rough: 0.95, fine: true, who: 'grounds' }),  // the split-rail fence, grey with weather
   }),
 });
@@ -405,8 +407,12 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
   {
     const Nr = K.north, nu = (Nr.u0 + Nr.u1) / 2, nv = Nr.front - Wg.wid / 2;
     const Nb = sodWing(nu, nv, (Nr.u1 - Nr.u0) / 2, Wg.wid / 2, true, 1, Nr.windows, [-1], [[Nr.chimney, nv + 0.9]], { ...Wg, stone: Nr.stone });
-    box('brick', Nr.vent, nv + 1.2, 0.35, 0.3, Nb.yE + 1.0, Nb.R.yR + 0.5, {});
-    box('shingle', Nr.vent, nv + 1.2, 0.5, 0.45, Nb.R.yR + 0.5, Nb.R.yR + 0.7, {});
+    // the vent: a squat painted box halfway down the lake's slope, its foot in the turf, dark louvres across its lake face, under
+    // a dark board cap
+    const R = Nb.R, d = 2.2, yT = R.yR + R.t - R.slope * d;
+    box('vent', Nr.vent, nv + d, 0.42, 0.3, yT - 0.4, yT + 0.85, {});
+    for (const y of [0.2, 0.42, 0.64]) box('soffit', Nr.vent, nv + d + 0.31, 0.34, 0.025, yT + y, yT + y + 0.08, {});
+    box('soffit', Nr.vent, nv + d, 0.52, 0.4, yT + 0.85, yT + 0.97, {});
   }
   // the west wing between them: logs under shingles; its cross gable to the courtyard, the carved beams ending in dragon heads
   const bv = -ehv - Wg.len + Bk.dep / 2 + 0.5, bu0 = K.wingsU[0] + Wg.wid / 2, bu1 = K.wingsU[1] - Wg.wid / 2, bu = (bu0 + bu1) / 2, bhu = (bu1 - bu0) / 2;
@@ -424,12 +430,12 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
   for (const u of [-9, 6]) box('stone', u, -2.0, 0.75, 0.75, eyE, eyE + Fr.rise + 0.4, {});
 
   // the grounds: the sand path from the arched doors down across the lawn, laid a hand over the ground, its rows fixed in number
-  // by the lawn's depth: past the fence it narrows to a point and ends on the beach, sand into sand; the split-rail fence along
-  // the lawn's lake edge with its gap for the path
+  // by its length: it runs on past the beach's sand line and narrows to a point on the sand, in the sand's own tone, so its end
+  // goes into the beach; the split-rail fence along the lawn's lake edge with its gap for the path
   {
-    const Pa = K.path, v0 = front + 0.3, rows = Math.ceil((K.fence.v + Pa.out - v0) / Pa.step), G = [];
+    const Pa = K.path, v0 = front + 0.3, v1 = Pa.sand + Pa.onto, rows = Math.ceil((v1 - v0) / Pa.step), G = [];
     for (let k = 0; k <= rows; k++) {
-      const v = v0 + (K.fence.v + Pa.out - v0) * k / rows, narrow = Math.min(1, 0.15 + 0.85 * (rows - k) / Pa.taper);
+      const v = v0 + (v1 - v0) * k / rows, narrow = Math.min(1, 0.15 + 0.85 * (rows - k) / Pa.taper);
       const row = [-1, 0, 1].map((q) => { const u = Pa.u + q * narrow * Pa.w / 2 * (1 + 0.15 * Math.sin(v * 0.7 + q)), [x, z] = toWorld(O, u, v); return [u, terrain.heightAt(x, z) + 0.06, v]; });
       G.push(row);
     }

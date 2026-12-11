@@ -58,7 +58,7 @@ test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain,
   assert.ok(near(osmDuplex[0], osmDuplex[1], 4) && near(osmDuplex[0] + 5, osmDuplex[1], 1.5) && near(osmDuplex[0] - 5, osmDuplex[1], 1.5), 'the duplex on the visitor centre\'s footprint');
   // the house's own carved work: the dragon heads' beams and the serpent boards in the carvings' paint, the logs over the wings'
   // granite, the towers' finials over the ridges
-  const carve = HP.find((p) => p.a === 0x6b3a26), logs = HP.find((p) => p.kind === 7);
+  const carve = HP.find((p) => p.a === 0x52291a), logs = HP.find((p) => p.kind === 7);
   assert.ok(carve && carve.idx.length / 3 > 150 && logs && logs.idx.length / 3 > 100, 'carvings and log walls');
   for (const p of HP) for (let i = 0; i < p.idx.length; i += 3) {   // every face wound to its normal (the shader turns a back face's normal round)
     const v = (k) => p.pos.slice(3 * p.idx[i + k], 3 * p.idx[i + k] + 3), a = v(0), b = v(1), c = v(2), n = p.nrm.slice(3 * p.idx[i], 3 * p.idx[i] + 3);
