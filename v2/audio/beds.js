@@ -90,12 +90,21 @@ export function createBeds(ctx, { destination = ctx.destination, materialSeed = 
   const whBP = F('bandpass', 900, 18), whLfo = mono(loop(B.lfo, lfoRate(5), 700 / sr), 1), whD = G(60), whBP2 = F('bandpass', 1900, 28), whMk = G(MAKEUP.whistle), whistleG = G(0);
   chain(white0, whBP, whMk); chain(whiteB0, whBP2, whMk); chain(whLfo, whD); whD.connect(whBP.frequency); chain(whMk, whistleG, rigPan);
 
+  // ---- the played thing's one-shots (the glider's crown swishes, audio/gliderMix.js): white noise band-passed 1.2–3 kHz, an 80 ms
+  // envelope per shot, panned to its side
+  const swBP = F('bandpass', 1900, 0.85), swG = G(0), swPan = pan();
+  chain(whiteB0, swBP, swG, swPan, amb);
+  const SHOT = Object.freeze({ attack: 0.006, holdS: 0.03, decay: 0.018 });
+  // and its steady hiss (the glider's feet in the spray of a skim): white noise over 2.5 kHz
+  const hsHP = F('highpass', 2500, 0.7), hissG = G(0);
+  chain(white0, hsHP, hissG, amb);
+
   // ---- parameters: the dead band
   const H = (p) => ({ p, v: NaN });
   const h = {
     wL1: H(wL1.frequency), wL2: H(wL2.frequency), wSh: H(wSh.gain), wG: H(wG.gain), wGd: H(wGd.gain), wD0: H(wDep[0].gain), wD1: H(wDep[1].gain), wRate: H(wLfo.playbackRate), wPan: H(wPan.pan),
     bus: H(boat.gain), dist: H(dist.frequency),
-    rigG: H(rigG.gain), rigPan: H(rigPan.pan), whistleG: H(whistleG.gain), whBP: H(whBP.frequency), whBP2: H(whBP2.frequency),
+    rigG: H(rigG.gain), rigPan: H(rigPan.pan), hissG: H(hissG.gain), whistleG: H(whistleG.gain), whBP: H(whBP.frequency), whBP2: H(whBP2.frequency),
   };
 
   let sets = 0;
@@ -111,6 +120,11 @@ export function createBeds(ctx, { destination = ctx.destination, materialSeed = 
     set('wRate', r.buffet / sr, at, 0.2); set('wPan', pn.wind, at, 0.3);
     set('bus', g.bus, at, 0.3); set('dist', z.dist, at, 0.3);
     set('rigG', g.rig, at, 0.4); set('rigPan', pn.rig, at, 0.3); set('whistleG', g.whistle, at, 0.6); set('whBP', z.whistleCs, at, 0.4); set('whBP2', z.whistle, at, 0.8);
+    set('hissG', g.hiss ?? 0, at, 0.08);
+    for (const sh of m.shots ?? []) {
+      hold(swG.gain, at); swG.gain.setTargetAtTime(sh.gain, at, SHOT.attack); swG.gain.setTargetAtTime(0, at + SHOT.holdS, SHOT.decay);
+      swPan.pan.setValueAtTime(sh.pan, at); sets++;
+    }
   }
 
   // ---- the switches and the fade (v1 Settings: sound mutes all, effects the boat; the page's hide)

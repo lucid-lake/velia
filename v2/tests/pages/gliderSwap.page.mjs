@@ -46,12 +46,15 @@ try {
   const t0 = Date.now();
   await page.keyboard.press('Digit3');
   await page.keyboard.up('KeyT');
-  await maybe(page, () => window.__velia.played.as === 'glider', 15000, 'the glider played');
+  // the glider played, and aloft once its launch is searched under the veil
+  await maybe(page, () => window.__velia.played.as === 'glider' && window.__velia.played.get('glider').stats().state === 'aloft', 15000, 'the glider aloft');
   const ms = Date.now() - t0;
   let s = await G(page);
   check(s?.active === true && s.state === 'aloft', `3 with T held launches: aloft (${s?.state}) in ${ms} ms`);
-  const ground = await page.evaluate(() => { const g = window.__velia.played.get('glider').craft.p; return g.y - Math.max(0, window.__velia.terrain.field.height(g.x, g.z)); });
-  check(ground > 150, `launched ${ground.toFixed(0)} m over the ground`);
+  // launched 150 m or more over the ground, or on the ridge line 60 m or more over the crowns (sim/glider/ridgeLine.js)
+  const up = await page.evaluate(() => { const G = window.__velia.played.get('glider'), g = G.craft.p, foot = G.craft.polar.footM;
+    return { ground: g.y - Math.max(0, window.__velia.terrain.field.height(g.x, g.z)), crowns: g.y - foot - G.surface(g.x, g.z), ridge: G.stats().launch.ridge }; });
+  check(up.ground > 150 || (up.ridge && up.crowns >= 60), `launched ${up.ground.toFixed(0)} m over the ground, ${up.crowns.toFixed(0)} m over the crowns (ridge line ${up.ridge})`);
   check(!!s?.loop && (s.loop.drift || s.loop.legM > 0), `the boat is the skipper's: a shuttle (${JSON.stringify(s?.loop)})`);
   await page.waitForTimeout(800);
   await page.keyboard.down('KeyD'); await page.waitForTimeout(1500); await page.keyboard.up('KeyD');   // (she starts on the core's circle: its lift on the inner tip resists the roll)

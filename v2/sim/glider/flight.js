@@ -7,7 +7,8 @@
 //   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, stall, flare, ground }
 //   teVario(prevE, c, dt), energy(c), airspeed(c), indicated(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
 //   indicated(c): the airspeed a pitot reads (the true airspeed x sqrt(rho / RHO0)), so the stall is one figure at any height
-// ctl: { pitch −1..1 (+1 faster), roll −1..1 (+1 right), flare 0..1 or a boolean }; non-finite reads as 0, outside is clamped.
+// ctl: { pitch −1..1 (+1 faster), roll −1..1 (+1 right), flare 0..1 or a boolean, dragCd 0..1 (an added drag coefficient: the feet in the
+// water's spray on a skim) }; non-finite reads as 0, outside is clamped.
 // air: { wx, wy, wz, dw } (m/s; dw = vertical air at the left tip minus the right tip). groundY(x, z): the ground or water
 // height (m above the lake). World frame: x east, y up (m above the lake surface), z south; heading 0 north, clockwise.
 // The velocity step keeps energy exactly: gravity and drag do their work, the lift turns the velocity (it does no work),
@@ -167,7 +168,7 @@ export function tick(c, ctl, air, groundY, dt) {
   c.clEff = clEff;
   const ge = groundEffect(c.p.y - gY0 + P.wingUpM, P.spanM);
   const vne = V > P.vneMs ? 0.02 * ((V / P.vneMs) ** 2 - 1) : 0;
-  const CD = P.cd[0] + P.cd[1] * clEff + P.cd[2] * clEff * clEff * ge + St.dCd * c.stall + P.dCdFlare * c.flare + vne;
+  const CD = P.cd[0] + P.cd[1] * clEff + P.cd[2] * clEff * clEff * ge + St.dCd * c.stall + P.dCdFlare * c.flare + vne + clamp(fin(ctl?.dragCd), 0, 1);
   const L = q * P.areaM2 * clEff, D = q * P.areaM2 * CD;
   // 6. the ground mode: horizontal only; drag and friction slow it, gravity does no work; lift-off when the lift carries the weight
   if (c.ground && L * U.y < m * G) {

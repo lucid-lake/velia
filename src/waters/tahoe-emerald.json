@@ -139,7 +139,9 @@
         { "id": "kayak-narrows", "drives": "kayak", "home": { "kind": "beach", "at": [490, -730], "name": "the boat-in campground, north shore" }, "board": 0, "laps": 4, "runs": [{ "dep": "08:00" }, { "dep": "15:30" }, { "dep": "18:15" }], "night": "dark", "story": "Early paddlers have the bay to themselves; by afternoon the wind sends most of them in, and the evening calm brings them out again." },
         { "id": "kayak-channel-east", "drives": "kayak", "home": { "kind": "beach", "at": [1590, -980], "name": "Eagle Point campground, bay shore" }, "board": 0, "laps": 3, "runs": [{ "dep": "10:00" }, { "dep": "17:30" }, { "dep": "19:15" }], "night": "dark", "story": "Early paddlers have the bay to themselves; by afternoon the wind sends most of them in, and the evening calm brings them out again." }
       ],
-      "cup": { "id": "emerald-bay", "name": "Emerald Bay", "line": "The legend and the island: sheltered water, short tacks, close scenery.", "races": ["tea-house-run", "tessies-deep", "glass-boat-chase"], "hunt": "chart-the-bay", "huntName": "Chart the Bay" }
+      "cup": { "id": "emerald-bay", "name": "Emerald Bay", "line": "The legend and the island: sheltered water, short tacks, close scenery.", "races": ["tea-house-run", "tessies-deep", "glass-boat-chase"], "hunt": "chart-the-bay", "huntName": "Chart the Bay" },
+      "glider": { "launches": [{ "id": "emerald-north", "name": "the north wall of Emerald Bay", "slope": [-544, -697], "facingDeg": 120 }],
+        "ridges": [{ "id": "emerald-north", "name": "the north wall of Emerald Bay", "path": [[-800, -150], [-600, -300], [-400, -400], [-200, -550], [0, -700], [200, -830], [400, -1000], [600, -1100]], "side": 1 }] }
     },
     {
       "id": "tahoe-west", "name": "Lake Tahoe", "centre": [1700, -2700], "radiusM": 3000, "area": [[1100, null, null, null], [null, null, null, -1000]], "neighbours": ["emerald-bay", "south-lake"],

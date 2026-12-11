@@ -11,7 +11,7 @@ import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { build, STRIDE, OFF, KIND } from '../../src/birds/build.js';
 import { SPECIES } from '../../src/birds/species.js';
-import { NAMES, ISTRIDE, SSTRIDE, SHADOW_MAX, BIRD_TIERS as BIRD_TIERS_REF, snagMesh as snagMeshRef, createBirdSim as createBirdSimRef } from '../sim/birds.js';
+import { NAMES, ISTRIDE, SSTRIDE, SHADOW_MAX, BIRD_TIERS as BIRD_TIERS_REF, RIDGE_HAWKS, FLUSH, snagMesh as snagMeshRef, createBirdSim as createBirdSimRef } from '../sim/birds.js';
 import { listenerCamera as listenerCam } from '../engine/birdAudio.js';
 import { createBirdSplash } from '../living/birds-splash.js';
 
@@ -224,7 +224,7 @@ const QP = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(1.0, -1.0),
 
 export function createBirdsRender({ device, reg, frameBGL, frameStruct, sky, shadow, sim, hdrTarget, msaa = 1, depthFormat = 'depth32float' }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  // the geometry: 4 species × 2 levels, uploaded once at boot (≈ 0.75 MB of floats)
+  // the geometry: every species (NAMES) × 2 levels, uploaded once at boot
   const geo = {};
   let geoBytes = 0;
   for (const n of NAMES) for (const lod of [0, 1]) {
@@ -340,7 +340,7 @@ export function createBirdsRender({ device, reg, frameBGL, frameStruct, sky, sha
 //   in the water-sim pass
 export function createBirds({ tier = 'high', sound = null, wake = null, dive = true, seed = 1, ...gpu }) {
   const T = BIRD_TIERS_REF[tier] ?? BIRD_TIERS_REF.high;
-  const counts = { osprey: 3, eagle: 3, gull: T.gulls, goose: T.geese };
+  const counts = { osprey: 3, eagle: 3, gull: T.gulls, goose: T.geese, hawk: RIDGE_HAWKS.n, jay: FLUSH.max };   // the sim's own (sim/birds.js createBirdSim)
   // the snag's topology is the terrain's alone in its height: a flat stand-in sizes its buffers at boot
   const proto = { counts, snag: snagMeshRef({ terrain: { heightAt: () => 0 }, at: [0, 0] }), draw: null };
   const R = createBirdsRender({ ...gpu, sim: proto });

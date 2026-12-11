@@ -360,7 +360,7 @@ test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s lin
     assert.equal(LEAN_CLASS[t.kind], TIP_CLASS, `${t.kind}: a tip row`);
     assert.ok(t.keys && t.touch && t.keys !== t.touch, `${t.kind}: both hands' words`);
   }
-  assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/);
+  assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/); assert.match(TIPS.dive.keys, /^W to dive/);
   assert.deepEqual(viewsOf('hang').map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
 });
 

@@ -101,7 +101,7 @@ test('South Lake and Zephyr Cove take their authored launches: the launch therma
   const ski = launch(births.find((x) => x.id === 'ski-run'), 18.75);
   cover.coverOf(ski.eagle.x, ski.eagle.z, cv);
   assert.ok(ski.site.source === 'lake' && cv.urban > 0.5, 'without the rows: the lake launch, its thermal over the town');
-  const far = launch({ x: 0, z: 0 }, 12, { sites });
+  const far = launch(births.find((x) => x.id === 'tahoe-city'), 12, { sites });
   assert.notEqual(far.site.source, 'authored', 'an authored launch past 3.5 km is not taken');
 });
 

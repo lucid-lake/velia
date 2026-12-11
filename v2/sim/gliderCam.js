@@ -12,15 +12,20 @@
 //   const cam = createGliderCam(K = GCAM);   cam.view(id) (one of cam.views)   cam.views   cam.reset()   (the next step starts settled: no spring motion)
 //   cam.step(dt, pose, look, env) → { pos, target, up, fov, near }   the camera record placeCamera reads (the same object each frame)
 //   wingClear(K, pos, pose) → m from the wing's skin to pos (negative inside), in the row's simple wing (a slab, or the canopy's arc)
-// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma } (world metres, the ground velocity m/s; heading rad clockwise from north,
-// turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z)
-// → m above the lake (negative: the lake bed), aspect, reduced }.
+// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma, airspeed?, vTrim? } (world metres, the ground velocity m/s; heading rad
+// clockwise from north, turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad; the airspeed and the craft's trim
+// speed, m/s, for the low pass's lens); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z) → m above the
+// lake (negative: the lake bed), crownsAt?(x, z) → the trees' top there (m above the lake), aspect, reduced }.
 // The comfort rules, as numbers: the chase view takes 15 % of the low-passed bank (at most 5°) and 20 % of the climb angle (at most
 // 4°); its yaw follows the heading on a critically damped spring, never faster than 40°/s (20°/s under Reduce Motion, which also
 // takes no roll); the lens is fixed per view; the wing's fast vertical motion reaches the eye at 30 % at most (±1.5 m), so
 // turbulence moves the wing, never the camera. The eye stays 3 m over land and 1.5 m over water with a clear line to the wing.
-// The approach: from 40 m over the ground down to the landing the chase eases (τ 2.5 s) in to 11 m behind, down to 2.4 m over the
-// wing and to a near-level look (−4°), so a landing ends on the pilot standing with the ground's far view behind, not on the ground.
+// The approach and the low pass: from 40 m over the surface (the crowns where trees stand, the ground, the lake) down the chase eases
+// (τ 2.5 s) in to 11 m behind, down to 2.4 m over the wing and to a near-level look (−4°), so a landing ends on the pilot standing
+// with the ground's far view behind, not on the ground, and a pass low over the pines or the water rides close behind the wing; its
+// line of sight to the wing and its own clearance read the crowns too. The low pass's lens: under 60 m over the surface (full under
+// 30 m) the chase's lens widens by lowFov (50° to 56°) as the airspeed runs from 1.25 to 1.75 of the craft's trim speed (the hang
+// glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own.
 // placeCamera runs before the player's step, so the pose is last frame's: it is carried forward by this frame's dt (v · dt and the
 // turn's rate), which keeps a 30 fps screen free of judder and every frame rate on one path.
 import { createLowPass } from './ease.js';
@@ -35,6 +40,7 @@ export const GCAM = Object.freeze({
     roll: 0.15, rollMaxDeg: 5, pitch: 0.2, pitchReduced: 0.08, pitchMaxDeg: 4, tau: 2.5,
     heaveTau: 1.2, heaveKeep: 0.3, heaveCapM: 1.5, lagCapM: 3,
     lookUp: 20, lookDown: 14, waitS: 1.5, waitReducedS: 3,
+    lowFov: 6, lowFovM: Object.freeze([60, 30]), lowFovV: Object.freeze([1.25, 1.75]), lowFovTau: 0.8,
   }),
   eye: Object.freeze({ at: Object.freeze([0, 0.12, -0.75]), pitchDeg: -12, fov: 60, near: 0.1, look: 60 }),
   ground: Object.freeze({ clearM: 3, waterM: 1.5, riseMs: 4, minBack: 8, los: 3 }),
@@ -114,16 +120,16 @@ export function wingClear(K, pos, pose) {
 
 export function createGliderCam(K = GCAM) {
   const C = K.chase, E = K.eye, Gd = K.ground, Ap = K.approach;
-  const rollLP = createLowPass({ tau: C.tau }), pitchLP = createLowPass({ tau: C.tau }), heave = createLowPass({ tau: C.heaveTau }), lowLP = createLowPass({ tau: Ap.tau });
+  const rollLP = createLowPass({ tau: C.tau }), pitchLP = createLowPass({ tau: C.tau }), heave = createLowPass({ tau: C.heaveTau }), lowLP = createLowPass({ tau: Ap.tau }), fovLP = createLowPass({ tau: C.lowFovTau });
   const T = K.tip, O = { side: K.side, front: K.front };
   const tgt = [0, 0, 0];
   const S = { view: 'chase', fresh: true, env: null, t: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
-  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 };   // the pose carried forward by this frame's dt
+  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 0 };   // the pose carried forward by this frame's dt
 
   function settle(pose) {
     S.yaw = pose.heading; S.goal = pose.heading; S.yawV = 0; S.lookYaw = 0; S.lookPitch = 0; S.lookAge = 99; S.lift = 0; S.reach = 1;
-    rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env));
+    rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env)); fovLP.reset(lensOf(pose, S.env));
     S.eyeRoll.reset(pose.bank); S.eyePitch.reset(pose.gamma); S.fresh = false; S.t = 0;
   }
   // the camera's up, rolled by r (rad, + right) about its view direction (dx, dy, dz)
@@ -139,9 +145,17 @@ export function createGliderCam(K = GCAM) {
     return [dx, dy, dz];
   }
 
-  // the approach's share: 0 at 40 m or more over the ground, 1 at 3 m (no ground known: 0)
-  const lowOf = (q, env) => (env?.groundAt ? 1 - clamp((q.y - Math.max(0, env.groundAt(q.x, q.z)) - Ap.toM) / (Ap.fromM - Ap.toM), 0, 1) : 0);
+  // the surface the eye reads: the crowns over land where trees stand, else the ground (negative: the lake bed)
+  const surfaceAt = (env, x, z) => { const g = env.groundAt(x, z); return g > 0 && env.crownsAt ? Math.max(g, env.crownsAt(x, z)) : g; };
+  // the approach's share: 0 at 40 m or more over the surface (the lake at 0), 1 at 3 m (no ground known: 0)
+  const lowOf = (q, env) => (env?.groundAt ? 1 - clamp((q.y - Math.max(0, surfaceAt(env, q.x, q.z)) - Ap.toM) / (Ap.fromM - Ap.toM), 0, 1) : 0);
   const lerp = (a, b, k) => a + (b - a) * k;
+  // the low pass's lens: C.fov, widened by lowFov low over the surface and fast for the craft (none under Reduce Motion)
+  const lensOf = (q, env) => {
+    if (!env?.groundAt || env.reduced || !(q.airspeed > 0) || !(q.vTrim > 0)) return C.fov;
+    const h = q.y - Math.max(0, surfaceAt(env, q.x, q.z)), lo = clamp((C.lowFovM[0] - h) / (C.lowFovM[0] - C.lowFovM[1]), 0, 1);
+    return C.fov + C.lowFov * lo * clamp((q.airspeed / q.vTrim - C.lowFovV[0]) / (C.lowFovV[1] - C.lowFovV[0]), 0, 1);
+  };
 
   // the heading's yaw on the critically damped spring (chase, front, side), the page's look easing back after its wait; returns
   // the view's yaw
@@ -158,10 +172,10 @@ export function createGliderCam(K = GCAM) {
     return S.yaw + S.lookYaw;
   }
 
-  // the eye lifted over the ground or the water: eased up at riseMs, never inside the ground whatever the ease
-  function clearGround(dt, ga) {
-    if (!ga) return;
-    const need = Math.max(ga(out.pos[0], out.pos[2]) + Gd.clearM, Gd.waterM) - out.pos[1];
+  // the eye lifted over the ground, the crowns or the water: eased up at riseMs, never inside them whatever the ease
+  function clearGround(dt, env) {
+    if (!env.groundAt) return;
+    const need = Math.max(surfaceAt(env, out.pos[0], out.pos[2]) + Gd.clearM, Gd.waterM) - out.pos[1];
     const goal = Math.max(0, need), st = Gd.riseMs * dt;
     S.lift = goal > S.lift ? Math.min(goal, S.lift + st) : Math.max(goal, S.lift - st);
     if (need > S.lift) S.lift = need;
@@ -177,11 +191,10 @@ export function createGliderCam(K = GCAM) {
     const eyeY = clamp(slow + fast, p.y - C.lagCapM, p.y + C.lagCapM) + lerp(C.up, Ap.up, low);
     let ex2 = p.x - back * Math.sin(yaw), ez2 = p.z + back * Math.cos(yaw), ey2 = eyeY;
     // the ground: a clear line to the wing (the eye pulled in along it, never under minBack), then lifted over the ground or water
-    const ga = env.groundAt;
-    if (ga) {
+    if (env.groundAt) {
       for (let i = 1; i <= Gd.los; i++) {
         const t = i / (Gd.los + 1), qx = ex2 + (p.x - ex2) * t, qy = ey2 + (p.y - ey2) * t, qz = ez2 + (p.z - ez2) * t;
-        if (ga(qx, qz) + 1 > qy) {
+        if (surfaceAt(env, qx, qz) + 1 > qy) {
           const d = Math.hypot(p.x - ex2, p.y - ey2, p.z - ez2), keep = Math.max(Gd.minBack / Math.max(d, 1e-6), t * 0.5);
           ex2 = p.x + (ex2 - p.x) * keep; ey2 = p.y + (ey2 - p.y) * keep; ez2 = p.z + (ez2 - p.z) * keep;
           break;
@@ -189,7 +202,7 @@ export function createGliderCam(K = GCAM) {
       }
     }
     out.pos[0] = ex2; out.pos[1] = ey2; out.pos[2] = ez2;
-    clearGround(dt, ga);
+    clearGround(dt, env);
     const roll = reduced ? 0 : clamp(rollLP.step(pose.bank, dt) * C.roll, -C.rollMaxDeg * DEG, C.rollMaxDeg * DEG);
     if (reduced) rollLP.step(pose.bank, dt);
     const share = reduced ? C.pitchReduced : C.pitch;
@@ -198,7 +211,7 @@ export function createGliderCam(K = GCAM) {
       (base - C.lookDown) * DEG, (base + C.lookUp) * DEG);
     const [dx, dy, dz] = aim(yaw, pitch);
     setUp(dx, dy, dz, roll);
-    out.fov = C.fov; out.near = 0.5;
+    out.fov = fovLP.step(lensOf(p, env), dt); out.near = 0.5;
   }
 
   function pilot(dt, pose, env) {
@@ -217,7 +230,7 @@ export function createGliderCam(K = GCAM) {
   // the wingtip's camera: fixed to the airframe (it rides the bank), looking at the pilot; the horizon near level (a share of the bank)
   function tip(dt, pose, env) {
     bodyPoint(T.at, p, out.pos); bodyPoint(T.look, p, tgt);
-    clearGround(dt, env.groundAt);
+    clearGround(dt, env);
     const dx = tgt[0] - out.pos[0], dy = tgt[1] - out.pos[1], dz = tgt[2] - out.pos[2], l = Math.hypot(dx, dy, dz) || 1;
     out.target[0] = out.pos[0] + dx / l * 10; out.target[1] = out.pos[1] + dy / l * 10; out.target[2] = out.pos[2] + dz / l * 10;
     const r = S.eyeRoll.step(pose.bank, dt);
@@ -234,15 +247,14 @@ export function createGliderCam(K = GCAM) {
     tgt[0] = p.x + R.look[0] * rx - R.look[2] * fx; tgt[1] = p.y + R.look[1]; tgt[2] = p.z + R.look[0] * rz - R.look[2] * fz;
     out.pos[0] = tgt[0] + R.dist * (fx * ca + rx * sa); out.pos[1] = tgt[1] + R.up; out.pos[2] = tgt[2] + R.dist * (fz * ca + rz * sa);
     // a hill between: in along the line to the craft at once, to the last clear eighth (never under minBack), out again over reachS
-    const ga = env.groundAt;
     let need = 1;
-    if (ga) for (let i = 1; i <= 8; i++) {
+    if (env.groundAt) for (let i = 1; i <= 8; i++) {
       const t = i / 8, y = tgt[1] + (out.pos[1] - tgt[1]) * t;
-      if (ga(tgt[0] + (out.pos[0] - tgt[0]) * t, tgt[2] + (out.pos[2] - tgt[2]) * t) + 1 > y) { need = Math.max(Gd.minBack / R.dist, (i - 1) / 8); break; }
+      if (surfaceAt(env, tgt[0] + (out.pos[0] - tgt[0]) * t, tgt[2] + (out.pos[2] - tgt[2]) * t) + 1 > y) { need = Math.max(Gd.minBack / R.dist, (i - 1) / 8); break; }
     }
     S.reach = need < S.reach ? need : Math.min(need, S.reach + dt / K.reachS);
     for (let i = 0; i < 3; i++) out.pos[i] = tgt[i] + (out.pos[i] - tgt[i]) * S.reach;
-    clearGround(dt, ga);
+    clearGround(dt, env);
     const dx = tgt[0] - out.pos[0], dy = tgt[1] - out.pos[1], dz = tgt[2] - out.pos[2], l = Math.hypot(dx, dy, dz) || 1;
     out.target[0] = tgt[0]; out.target[1] = tgt[1]; out.target[2] = tgt[2];
     setUp(dx / l, dy / l, dz / l, 0);
@@ -261,7 +273,7 @@ export function createGliderCam(K = GCAM) {
       S.env = env;
       if (S.fresh) settle(pose);
       p.x = pose.x + (pose.vx ?? 0) * d; p.y = pose.y + (pose.vy ?? 0) * d; p.z = pose.z + (pose.vz ?? 0) * d;
-      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma;
+      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim;
       if (look && (look[0] || look[1])) {
         const lim = S.view === 'eye' ? [-E.look * DEG, E.look * DEG] : [-C.lookDown * DEG, C.lookUp * DEG];
         S.lookYaw = wrap(S.lookYaw - look[0]); S.lookPitch = clamp(S.lookPitch - look[1], lim[0], lim[1]); S.lookAge = 0;
