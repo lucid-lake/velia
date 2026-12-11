@@ -185,7 +185,7 @@ export function buildParaMesh() {
   for (const sg of [1, -1]) grid((i, j) => { const a = canopyTop(sg, C(j)), b = canopyUnder(sg, C(j)); return [a[0] + (b[0] - a[0]) * i, a[1] + (b[1] - a[1]) * i, a[2] + (b[2] - a[2]) * i]; }, 2, 12, () => SLOT.cellUnder, { both: false, uv: (i, j) => [sg, C(j)] });
   risers(4);
   harness(18);
-  grid(helmetAt, 36, 14, () => SLOT.helmet, { both: false, flip: true });
+  grid(helmetAt, 32, 14, () => SLOT.helmet, { both: false, flip: true });
   grid(visorAt, 32, 4, () => SLOT.visor, { both: false });
   const proxyFrom = v.length / VF;
   body(8);

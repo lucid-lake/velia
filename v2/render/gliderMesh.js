@@ -244,9 +244,9 @@ export function buildHangMesh() {
   for (const end of HANG_PT.suspension) for (const sx of [1, -1]) tube([0.004 * sx, K[1] - 0.03, K[2]], [sx * end[0], end[1], end[2]], 0.011, 0.0015, 4, SLOT.strap, [1, 0, 0]);
   // the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint: render/glider.js
   // carries it by the figure's head): a shell over the skull, the chin bar forward (its visor is the shader's: render/glider.js)
-  grid(helmetAt, 36, 14, () => SLOT.helmet, { both: false, flip: true });
+  grid(helmetAt, 32, 14, () => SLOT.helmet, { both: false, flip: true });
   grid(visorAt, 32, 4, () => SLOT.visor, { both: false });
-  grid(curtainAt, 36, 3, () => SLOT.helmet, { both: false, uv: () => [0, 1] });   // the chin curtain (c = 1: the shader's fabric)
+  grid(curtainAt, 32, 3, () => SLOT.helmet, { both: false, uv: () => [0, 1] });   // the chin curtain (c = 1: the shader's fabric)
   const proxyFrom = v.length / VF;
   limbs(8);
   const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);
