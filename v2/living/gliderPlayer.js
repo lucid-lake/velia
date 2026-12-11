@@ -147,8 +147,8 @@ export function createGliderPlayer(ctx) {
   const goals = createGoals({ island: { x: isle.at[0], z: isle.at[1], topM: Math.max(0, height(isle.at[0], isle.at[1])), name: 'Fannette Island' }, ridges: sites?.ridges ?? [] });
   // a low pass flushes the jays: under FLUSH_M over the crowns, once a FLUSH_CELL m cell a minute, from the crowns ahead of the wing
   const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
-  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();
-  const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)   // the thermals' motes (160 at most), then the feet's spray or the crash's particles
+  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray or the crash's particles
+  const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
   let sprayN = 0;
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null, dials = null;
