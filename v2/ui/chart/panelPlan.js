@@ -24,7 +24,7 @@
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
 // offers: (id) → bool, whether the legend shows that activity's row (ui/sail.js reads engine/activities.js listed).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
-// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER, the sub-modes' widget: small caps on one
+// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER · SAILPLANE, the sub-modes' widget: small caps on one
 // hairline, the chosen one's amber pip); a press picks at once, saved as the settings' glider (the next Launch flies it; in play it
 // launches when the card closes: living/gliderPlayer.js).
 // Another activity than Sail picked (one way to play, no sub-modes): its row's caption holds the strip, the go button reads its row's
@@ -58,7 +58,7 @@ const ROW_H = 48, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
 // the glider's crafts in the strip (the settings' glider ids, src/ui/settings.js GLIDERS), in the order they read
-export const CRAFTS = Object.freeze([Object.freeze(['hang', 'Hang glider']), Object.freeze(['para', 'Paraglider'])]);
+export const CRAFTS = Object.freeze([Object.freeze(['hang', 'Hang glider']), Object.freeze(['para', 'Paraglider']), Object.freeze(['sailplane', 'Sailplane'])]);
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -261,7 +261,9 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex;left:0;right:0;height:36px;padding:0;pointer-events:auto;align-items:stretch;
   font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
 ${T} .lk-sheet .lk-row.plan > .tcap.craft{height:44px}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+/* one column: the glider's three crafts need the card's whole width, so their strip reaches back over the term column's indent */
+${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}

@@ -1,17 +1,19 @@
 // The light on a pilot hanging under a wing, in the wing's own frame (x starboard, y up, z aft; render/gliderMesh.js): one rule
 // for the harness, the helmet and the frame's pilot things (render/glider.js) and the figure (render/gliderPilot.js, its own
 // twin of the kayaks' skin pipeline). Pure data and WGSL text; the WGSL needs COMMON (render/kayaks.js: sunVis, sunTint, skyMul,
-// skyAdd, sunPerp, LIGHT).
-//   - The sun through the sail: a ray from the point toward the sun meets the sail's plane; under the planform it keeps the
-//     panel's share (sailTransmit: the leading-edge and trailing-edge Dacron tint it blue; the double surface ahead of closeAt
+// skyAdd, skyDesat, sunPerp, LIGHT).
+//   - The sun through the sail: a ray from the point toward the key (the sun, its elevation held under KEY.elevDeg) meets the
+//     sail's plane; under the planform it keeps the panel's share (sailTransmit: the leading-edge and trailing-edge Dacron tint it blue; the double surface ahead of closeAt
 //     passes less), the battens' pockets a darker line, so the sail's shadow edge and its battens cross the body.
 //   - The body's own shade: ambient occlusion from capsules round the helmet, the torso, the legs in the pod and the four arm
 //     bones, and soft shadows from the helmet and the arms, each keeping a quarter of the sun (BODY: prone, turned upright about
 //     the hips with the landing, as render/glider.js pilotRot).
 //   - The sky the wing hides: the sky light from above falls by the wing's cover of the hemisphere round the normal, and the
-//     sail's lit cloth glows down in its place; the sunlit ground below lights the faces turned down (GROUND albedo).
+//     sail's lit cloth glows down in its place; the sunlit ground below lights the faces turned down (GROUND albedo); a face turned
+//     down sees less of the horizon's sky, and the sky's light keeps more of its blue (KEY: the shade side darker and cooler).
 //   sailTransmit(p, s) → [r, g, b]   the sun's share at p through the sail (s: the unit sun in the wing frame)   pure, the WGSL's mirror
-//   PILOT_LIGHT_WGSL                 fn pilotLight(p, nw, s, k, para): sets sunVis (× it), sunTint, skyMul and skyAdd for the shading that follows;
+//   pilotKey(s) → [x, y, z]          the key the pilot's shade is read along (KEY)   pure, the WGSL's mirror
+//   PILOT_LIGHT_WGSL                 fn pilotLight(p, nw, s, k, para): sets sunVis (× it), sunTint, skyMul, skyAdd and skyDesat for the shading that follows;
 //                                    fn groundBounce(ny): the ground's light on a face (the wing's own faces turned down take it too)
 import { HANG, PILOT, GRIP, PANELS, chordAt, leZ } from './gliderMesh.js';
 
@@ -19,6 +21,17 @@ const DEG = Math.PI / 180;
 // the ground's albedo under a pilot (the forest and the lake seen from a few hundred metres) and the wing's cover of the sky above a
 // face turned up (the planform seen from the pilot: about half the upper hemisphere's cosine-weighted light)
 const GROUND = 0.11, WING_COVER = 0.55;
+// the key: the sun the sail's shade is read along, its elevation held at most elevDeg (its bearing kept), so a high sun from ahead
+// reaches the pilot under the sail's edge as a low sun would (along the sun itself the double-surfaced leading edge passes 3 % of it);
+// the shade side: the share of the sky a face turned fully down loses (the horizon's light the upright figure's sky term gives it:
+// from a few hundred metres up it sees the forest), and the share of the land's sky desaturation it keeps (the shade stays cool)
+export const KEY = Object.freeze({ elevDeg: 38, below: 0.65, desat: 0.15 });
+// the key's direction for the unit sun s (wing frame): s itself up to KEY.elevDeg, else its bearing at that elevation   pure, plKey's mirror
+export function pilotKey(s) {
+  const e = Math.sin(KEY.elevDeg * DEG); if (s[1] <= e) return s.slice();
+  const h = Math.hypot(s[0], s[2]) || 1, c = Math.cos(KEY.elevDeg * DEG);
+  return [s[0] / h * c, e, s[2] / h * c];
+}
 // the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), bluish
 const GLOW = Object.freeze([0.12, 0.13, 0.15]);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b
@@ -76,6 +89,14 @@ fn pilotSail(p: vec3f, s: vec3f) -> vec3f {
 }
 // the sunlit ground's light on a face whose normal's up is ny (the forest and the lake a few hundred metres down)
 fn groundBounce(ny: f32) -> vec3f { return (LIGHT.sun.rgb + LIGHT.sky.rgb) * ${f(GROUND)} * (0.5 - 0.5 * clamp(ny, -1.0, 1.0)); }
+// the key's direction (KEY.elevDeg) for the unit sun s
+fn plKey(s: vec3f) -> vec3f {
+  if (s.y <= ${f(Math.sin(KEY.elevDeg * DEG))}) { return s; }
+  let h = normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0));
+  return vec3f(h.x * ${f(Math.cos(KEY.elevDeg * DEG))}, ${f(Math.sin(KEY.elevDeg * DEG))}, h.z * ${f(Math.cos(KEY.elevDeg * DEG))});
+}
+// the shade side's sky: the share a face of up ny keeps (KEY.below)
+fn plBelow(ny: f32) -> f32 { return 1.0 - ${f(KEY.below)} * smoothstep(0.15, -0.75, ny); }
 // the closest point to p on the segment a-b
 fn plSeg(p: vec3f, a: vec3f, b: vec3f) -> vec3f { let ba = b - a; return a + ba * clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); }
 // a capsule's soft shadow along s: the ray's closest approach to its axis against its radius, the penumbra growing with the
@@ -97,11 +118,12 @@ fn plOcc(p: vec3f, n: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
 // p, nw: the point and its normal in the wing frame; s the unit sun there; k the landing's upright share; para: the paraglider's sun
 // share through its canopy (render/glider.js pilotSunShare: the seated pilot has neither the sail's plane nor the prone body), else < 0
 fn pilotLight(p: vec3f, nw: vec3f, s: vec3f, k: f32, para: f32) {
-  if (para >= 0.0) { sunVis *= para; skyAdd = groundBounce(nw.y); return; }
+  skyDesat = ${f(KEY.desat)};
+  if (para >= 0.0) { sunVis *= para; skyMul = plBelow(nw.y); skyAdd = groundBounce(nw.y); return; }
   var vis = 1.0; var occ = 0.0;
 ${BODY.map(([a, b, r], i) => `  { let a${i} = plRot(${v3(a)}, k); let b${i} = plRot(${v3(b)}, k);${CASTS[i] ? ` vis *= plShadow(p, s, a${i}, b${i}, ${f(r)});` : ''} occ += plOcc(p, nw, a${i}, b${i}, ${f(r)}); }`).join('\n')}
   let ao = clamp(1.0 - occ, 0.35, 1.0);
-  let tr = pilotSail(p, s);
+  let tr = pilotSail(p, plKey(s));
   // the sky: the wing's cover of the hemisphere round the normal, its lit cloth glowing in the covered share
   let cover = ${f(WING_COVER)} * smoothstep(-0.35, 1.0, nw.y);
   let sun0 = sunPerp();   // before sunVis takes the sail's shade: the open sun
@@ -109,7 +131,7 @@ ${BODY.map(([a, b, r], i) => `  { let a${i} = plRot(${v3(a)}, k); let b${i} = pl
   let ground = groundBounce(nw.y);
   sunVis *= vis;
   sunTint = tr;
-  skyMul = (1.0 - cover) * ao;
+  skyMul = (1.0 - cover) * ao * plBelow(nw.y);
   skyAdd = (glow + ground) * ao;
 }
 `;

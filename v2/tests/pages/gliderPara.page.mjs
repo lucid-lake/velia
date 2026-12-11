@@ -1,5 +1,5 @@
 // The paraglider on the real page (live, not a capture): the menu card's craft row and the flight it picks.
-//   desktop   the Glider tab shows HANG GLIDER · PARAGLIDER in the pill's row (the hang glider lit on a first visit); a press on
+//   desktop   the Glider tab shows HANG GLIDER · PARAGLIDER · SAILPLANE in the pill's row (the hang glider lit on a first visit); a press on
 //             Paraglider lights it and saves it; Launch flies the paraglider: its canopy drawn at the near level with its 198 lines, the
 //             dial's face to 40 kn with the canopy's mark on the map; a reload keeps the pick; the end card's Launch re-flies it
 //   iPad      the same row and the paraglider flies (a tablet stacks the dials)
@@ -36,10 +36,10 @@ async function open(ipad = false) {
 try {
   {
     const { ctx, page, errors } = await open();
-    check((await row(page)) === 'hang:true,para:false', `the Glider tab: the craft row, the hang glider lit on a first visit (${await row(page)})`);
+    check((await row(page)) === 'hang:true,para:false,sailplane:false', `the Glider tab: the craft row, the hang glider lit on a first visit (${await row(page)})`);
     await page.click('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').glider);
-    check((await row(page)) === 'hang:false,para:true' && saved === 'para', `Paraglider lit and saved (${await row(page)}, ${saved})`);
+    check((await row(page)) === 'hang:false,para:true,sailplane:false' && saved === 'para', `Paraglider lit and saved (${await row(page)}, ${saved})`);
     check((await page.evaluate(() => document.querySelector('#lk-load .lk-links .lk-go')?.textContent.trim())) === 'Launch', 'the go word stays Launch');
     await page.click('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(1500);
     const s = await page.evaluate(() => { const g = window.__velia.stats().glider ?? null; return { craft: g?.craftId, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, wires: g.render.wires, pilot: g.render.pilot?.drawn } : null,
@@ -51,14 +51,14 @@ try {
     const again = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.again(); for (let i = 0; i < 90; i++) await new Promise((r) => requestAnimationFrame(r)); return g.stats().craftId; });
     check(again === 'para', `the end card's Launch re-flies the paraglider (${again})`);
     await home(page);
-    check((await row(page)) === 'hang:false,para:true', `a reload keeps the pick (${await row(page)})`);
+    check((await row(page)) === 'hang:false,para:true,sailplane:false', `a reload keeps the pick (${await row(page)})`);
     check(errors.length === 0, `desktop: no page errors (${errors[0] ?? 'none'})`);
     await ctx.close();
   }
   {
     const { ctx, page, errors } = await open(true);
     await page.tap('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(300);
-    check((await row(page)) === 'hang:false,para:true', `iPad: the craft row picks with a tap (${await row(page)})`);
+    check((await row(page)) === 'hang:false,para:true,sailplane:false', `iPad: the craft row picks with a tap (${await row(page)})`);
     await page.tap('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(800);
     check((await page.evaluate(() => window.__velia.stats().glider?.craftId)) === 'para', 'iPad: the paraglider flies');
     check(errors.length === 0, `iPad: no page errors (${errors[0] ?? 'none'})`);

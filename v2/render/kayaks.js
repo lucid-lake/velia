@@ -53,10 +53,12 @@ ${SHADOW_READ('tShadowK', 'sShadowK')}
 // terrain's shadow, the pilot in the wing's shade)
 var<private> sunVis: f32 = 1.0;
 // and for a shader that sets them (the hang glider's pilot: render/pilotLight.js): sunTint, the sun's colour through a sail; skyMul
-// and skyAdd, the sky light a face sees scaled (the wing's cover, the body's occlusion) and added to (the sail's glow, the ground)
+// and skyAdd, the sky light a face sees scaled (the wing's cover, the body's occlusion) and added to (the sail's glow, the ground);
+// skyDesat, the share of the land's sky desaturation (LAND_SKY.desat) the face takes (the pilot's shade keeps more of the sky's blue)
 var<private> sunTint: vec3f = vec3f(1.0);
 var<private> skyMul: f32 = 1.0;
 var<private> skyAdd: vec3f = vec3f(0.0);
+var<private> skyDesat: f32 = 1.0;
 fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis * sunTint; }
 fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let a2 = max(rough * rough * rough * rough, 1e-4);
@@ -89,7 +91,7 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   // blue sky light on coloured things); the warm hulls, PFDs and skin lost their colour and a third of their light under the
   // blue side light (v1's shade-side white balance did the same job by cutting the colour's green and blue: it is gone)
   let eSky0 = ambientAt(n);
-  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay()) * skyMul + skyAdd;
+  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd;
   let f0 = mix(vec3f(0.04), alb, metal) * (1.0 - 0.3 * skin);
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
