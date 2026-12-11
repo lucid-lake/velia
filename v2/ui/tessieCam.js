@@ -71,11 +71,12 @@ export const TCAM = Object.freeze({
   // (heelTo), is down: her hull and her rig (rigR round: the boom's 3.3 m swing; laid past lieFrom° the sail lies flat on the water,
   // lieR round by lieDeg°), checked at heelN heels from her heel now to heelTo (the volume holds still while she falls); the lines from
   // the eye to her head and her middle (all but their last endM) stay sightM outside it too. The look keeps her head where it was in
-  // frame (step tips it by the angle the clearance moves the eye). With a down boat in reach and her swimming (outV m/s or more) the
-  // eye also steps across, so a wreck she swims past or over never fills the side or the bottom of the frame at arm's length: K.side
-  // out from her line, or the least of outs m further that keeps every down boat's hull and rig nearM off the eye's own point now and
-  // over the next nearLeadS (at the eye's velocity), else the furthest, on her side away from the middle of the down boats' hulls and
-  // rigs (behind her, if the eye stood on the wreck's side; the side is kept while one is in reach and she swims).
+  // frame (step tips it by the angle the clearance moves the eye). With a down boat in reach and her swimming (outV m/s or more; once
+  // out, until she drops under outV − outBand, so a pace about outV never steps it out and back) the eye also steps across, so a wreck
+  // she swims past or over never fills the side or the bottom of the frame at arm's length: K.side out from her line, or the least of
+  // outs m further that keeps every down boat's hull and rig nearM off the eye's own point now and over the next nearLeadS (at the eye's
+  // velocity), else the furthest, on her side away from the middle of the down boats' hulls and rigs (behind her, if the eye stood on
+  // the wreck's side; the side is kept while one is in reach and she swims).
   // The goal is the cheapest of pulls (m back along the line from her neck) × lifts (m) clear both now and leadS ahead (the eye and her
   // head and middle moved on at the eye's own velocity, so it starts early and moves slowly): a metre back costs 1, up liftCost, a
   // change of goal keepCost; the eye's goal never further back than farM nor higher than upM (the knockdown's pull-back and the strike's
@@ -84,7 +85,7 @@ export const TCAM = Object.freeze({
   // eye under with her)
   clear: Object.freeze({ hullPad: 0.3, hullY: 0.6, mastR: 0.5, rigY0: 2.0, rigY1: 11.5, rigR: 3.8, lieR: 1.2, lieFrom: 60, lieDeg: 86, heelN: 5,
     downDeg: 25, solidM: 0.5, sightM: 0.6, nearM: 5, endM: 3, farM: 20, upM: 8,
-    pulls: Object.freeze([0, -3, -6, -10]), lifts: Object.freeze([0, 2, 4, 6, 8]), outs: Object.freeze([0, 2, 4, 6, 8]), outV: 1.5,
+    pulls: Object.freeze([0, -3, -6, -10]), lifts: Object.freeze([0, 2, 4, 6, 8]), outs: Object.freeze([0, 2, 4, 6, 8]), outV: 1.5, outBand: 0.3,
     liftCost: 0.8, keepCost: 0.25, leadS: 2.5, nearLeadS: 5, pathN: 4, underK0: 0.6, vMax: 2.5, vOut: 1.5, aMax: 1.5, reachM: 60 }),
   assist: Object.freeze({ waitS: 1.0, levelS: 1.0, restS: 3.0, restRate: 15, pitchRate: 30, smooth: 30 }),   // s, s, s, °/s, °/s, 1/s (the drag's one-stage smoothing)
 });
@@ -240,7 +241,7 @@ export function createTessieCam({ K = TCAM } = {}) {
     const across = -(dx * rx + dz * rz);   // the eye's place across from her line now
     let dn = 0, mx = 0, mz = 0;
     for (let i = 0; i < n; i++) if (!caps[i].solid) { dn++; mx += caps[i].a[0] + caps[i].b[0]; mz += caps[i].a[2] + caps[i].b[2]; }
-    if (!dn || pace < CL.outV) away = 0;
+    if (!dn || pace < CL.outV - (away ? CL.outBand : 0)) away = 0;
     else if (!away) away = (mx / (2 * dn) - neck[0]) * rx + (mz / (2 * dn) - neck[2]) * rz > 0 ? -1 : 1;
     const ko = away ? outFor(away, n, sideM, across) : 0, am = away ? away * (sideM + CL.outs[ko < 0 ? CL.outs.length - 1 : ko]) - across : 0;
     if (n) {

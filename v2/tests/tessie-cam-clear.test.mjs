@@ -29,10 +29,11 @@ function screenY(c, p) {
   return -(v / along) / Math.tan(c.fov / 2 * DEG);
 }
 
-// secs of her swimming (hands at t); the boat each frame (from her head's place at the first call) through the camera's list (a busy-lake
-// boat: struck while `knock`, its heel read for the fall ahead), or none given; page(t, boat): the page's strike, pull and focus at t
-function film(secs, hands, boatAt, { give = true, page = () => ({}), knock = true } = {}) {
-  const sim = createTessie({ seed: 5, depthAt: () => 40 }), C = createTessiePlay({ sim, depthAt: () => 40 }), cam = createTessieCam();
+// secs of her swimming (hands at t, from her controller's state); the boat each frame (from her head's place at the first call) through the camera's list (a busy-lake
+// boat: struck while `knock`, its heel read for the fall ahead), or none given; page(t, boat): the page's strike, pull and focus at t;
+// K: the camera's constants; paced: her controller's speed handed to the camera, as the page does (else it reads her neck's motion)
+function film(secs, hands, boatAt, { give = true, page = () => ({}), knock = true, K = TCAM, paced = false } = {}) {
+  const sim = createTessie({ seed: 5, depthAt: () => 40 }), C = createTessiePlay({ sim, depthAt: () => 40 }), cam = createTessieCam({ K });
   C.begin({ x: 0, z: 0, heading: 0 });
   const boat = { id: 'b1', phys: { state: null }, knock: knock ? {} : null };
   const hulls = createCamHulls({ B: { state: null }, busy: () => ({ active: true, liveBoats: [boat] }), hull: { L: 8.5, B: 3 } });
@@ -40,13 +41,13 @@ function film(secs, hands, boatAt, { give = true, page = () => ({}), knock = tru
   let anchor = null;
   for (let i = 0; i < secs / DT; i++) {
     const t = i * DT;
-    sim.step(DT, { playing: true }); C.step(DT, hands(t), {});
+    sim.step(DT, { playing: true }); C.step(DT, hands(t, C.state), {});
     const n = sim.state.nose, sp = sim.state.spine;
     anchor ??= [sp[0], sp[2]];
     const b = boatAt(t, anchor);
     boat.phys.state = b;
     const list = hulls(DT);
-    const c = cam.step(DT, { spine: sp, L: sim.L, psi: n.psi, nose: C.state.nose, hulls: give ? list : null, ...page(t, b) });
+    const c = cam.step(DT, { spine: sp, L: sim.L, psi: n.psi, nose: C.state.nose, ...(paced ? { speed: C.state.speed } : {}), hulls: give ? list : null, ...page(t, b) });
     const now = [{ ...b, rig: true, L: 8.5, B: 3, heelTo: null, struck: true }], head = [sp[0], sp[1], sp[2]];
     const N = sp.length / 8, im = Math.round((N - 1) / 2) * 8, ia = Math.round(TCAM.backAlong / (sim.L / (N - 1))) * 8;
     const g = {}, mid = [sp[im], sp[im + 1], sp[im + 2]];
@@ -137,6 +138,20 @@ test('swimming on past a wreck beside her course: the eye steps out to keep it n
   const out = Math.max(...kept.map((r) => Math.abs(r.off[2])));
   assert.ok(out > 1 && out <= TCAM.side * 2 + Math.max(...CL.outs) + 0.05, `it steps out ${out.toFixed(2)} m`);
   calm(kept, bare, true);
+});
+
+// her pace swung about outV past the wreck beside her course (above outV + 0.1 and under it in turns, 1.5 s each, never under
+// outV − outBand): the eye steps out once and stays out; with no band it steps out and back with her pace
+const swung = (t, st) => ({ move: [0, t > 2 && t < 14 && st.speed < CL.outV + (Math.floor(t / 1.5) % 2 ? 0.3 : -0.1) ? 1 : 0], camYaw: 0 });
+const reversals = (rows) => { let n = 0, last = 0; for (const r of rows) { const s = Math.abs(r.v[2]) > 0.05 ? Math.sign(r.v[2]) : 0; if (s && last && s !== last) n++; if (s) last = s; } return n; };
+test('her pace about outV past a wreck beside her course: the eye steps out once and stays out (the band), never out and back', () => {
+  const kept = film(16, swung, beside, { paced: true }), bare = film(16, swung, beside, { paced: true, K: { ...TCAM, clear: { ...CL, outBand: 0 } } });
+  const sp = kept.filter((r) => r.t > 4 && r.t < 14).map((r) => r.speed), lo = Math.min(...sp), hi = Math.max(...sp);
+  assert.ok(lo < CL.outV && lo > CL.outV - CL.outBand && hi > CL.outV, `her pace ${lo.toFixed(2)} to ${hi.toFixed(2)} m/s, about ${CL.outV} m/s and inside the band`);
+  console.log(`her pace about outV: the eye's across move turns ${reversals(kept)} times with the band, ${reversals(bare)} without`);
+  assert.ok(reversals(bare) >= 4, `the fault: with no band the eye steps out and back ${reversals(bare)} times`);
+  assert.ok(reversals(kept) <= 1, `with the band its across move turns ${reversals(kept)} times`);
+  assert.ok(Math.max(...kept.map((r) => Math.abs(r.off[2]))) > 1 && worst(kept, 'near') >= worst(bare, 'near'), 'it steps out and keeps the wreck as far off the lens');
 });
 
 test('a knockdown beside the eye with the page\'s framing, a guard: the page\'s own pull-back keeps the eye out of the falling rig; the clearance makes nothing worse, calm', () => {
