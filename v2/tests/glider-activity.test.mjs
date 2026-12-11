@@ -93,6 +93,20 @@ test('the rig: the climb angle shows at 20 % (at most 4°); turbulence keeps und
   assert.ok(Math.hypot(o.pos[0], o.pos[1] - 105, o.pos[2]) >= 8 - 1e-6);
 });
 
+test('the approach: near the ground the chase eases in to 11 m behind, 2.4 m over the wing and a near-level look; aloft it is as before', () => {
+  const cam = createGliderCam(), env = { groundAt: () => 0, aspect: 16 / 9 }, at = (y, n) => { let o; for (let i = 0; i < n; i++) o = cam.step(1 / 60, flight(0, { y }), null, env); return o; };
+  const behind = (o) => Math.hypot(o.pos[0], o.pos[2] - flight(0).vz / 60);   // from the pose carried forward by the frame
+  let o = at(300, 600);
+  assert.ok(Math.abs(behind(o) - GCAM.chase.back) < 0.05 && Math.abs(o.pos[1] - 300 - GCAM.chase.up) < 0.05, 'aloft: 18 m behind, 6 m up');
+  assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.chase.pitchDeg) < 0.1);
+  o = at(1, 1);
+  assert.ok(behind(o) > 15, 'no jump: the approach eases in');
+  o = at(1, 900);   // standing: the centre of gravity 1 m over the ground for 15 s
+  assert.ok(Math.abs(behind(o) - GCAM.approach.back) < 0.1, `${behind(o).toFixed(2)} m behind`);
+  assert.ok(Math.abs(o.pos[1] - 1 - GCAM.approach.up) < 0.05, `${(o.pos[1] - 1).toFixed(2)} m over the wing`);
+  assert.ok(Math.abs(pitchOf(o) / DEG - GCAM.approach.pitchDeg) < 0.1, `pitch ${(pitchOf(o) / DEG).toFixed(2)}°`);
+});
+
 test('the rig carries last frame\'s pose forward by this frame\'s dt (no judder at 30 fps)', () => {
   const cam = createGliderCam(), p = flight(1), o = cam.step(1 / 30, p, null, {});
   const back = Math.hypot(o.pos[0] - p.x, o.pos[2] - (p.z + p.vz / 30));
@@ -170,4 +184,18 @@ test('the wing\'s mesh: the published span and area, the material slots it draws
   const [n, , , rt, , lt] = m.planform; const area = (HANG.spanM / 2) * ((rt[1] - n[1]) + (m.planform[2][1] - m.planform[1][1]));
   assert.ok(Math.abs(area - HANG.areaM2) < 0.01, `planform area ${area.toFixed(2)} m²`); assert.ok(lt);
   for (const s of Object.values(SLOT)) assert.ok(slots.has(s), `slot ${s} drawn`);
+  assert.ok(m.proxyFrom > 0 && m.proxyFrom < m.count && m.proxyFrom % 3 === 0, 'the pilot\'s stand-in last, whole triangles');
+});
+
+test('the wing\'s mesh is wound by its normals: each triangle faces the way its vertices\' normals point (the shader lights its front)', () => {
+  const m = buildHangMesh(), d = m.data, P = (k) => [d[k * VF], d[k * VF + 1], d[k * VF + 2]];
+  let bad = 0, n = 0;
+  for (let t = 0; t < m.count; t += 3) {
+    const a = P(t), b = P(t + 1), c = P(t + 2), e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const g = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (Math.hypot(...g) < 1e-12) continue;
+    let dot = 0; for (let k = 0; k < 3; k++) for (let q = 0; q < 3; q++) dot += g[q] * d[(t + k) * VF + 3 + q];
+    n++; if (dot < 0) bad++;
+  }
+  assert.equal(bad, 0, `${bad} of ${n} triangles wound against their normals`);
 });

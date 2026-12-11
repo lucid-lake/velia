@@ -3,7 +3,7 @@
 // (sim/glider/lift.js, sim/thermals.js); the camera is the level-horizon chase or the pilot's eye (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
-//     glideHour(h, s), sunAt(h), towns, seed, render, veil(op, s), services(), reduced(), headless, aspect(), birds(), heli(),
+//     glideHour(h, s), sunAt(h), towns, seed, render, veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(),
 //     openMenu(), card(), wheelOpen(), played() }
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
 //   G.again()   the end card's Launch: a fresh Launch under the veil
@@ -264,7 +264,7 @@ export function createGliderPlayer(ctx) {
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);
       ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch: drawn.pitch, bank: drawn.bank,
-        n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright }, motes, moteN);
+        n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright }, motes, moteN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
     },
     camera(dt, c, orbit = null) {
       if (tReal < S.holdUntil) return S.held ?? c;

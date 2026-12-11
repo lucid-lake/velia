@@ -391,7 +391,10 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3; }
     case ${CLASSES.paddler_brows}u: { alb = INS[I + 10u].rgb * 0.75; rough = 0.8; }
     case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; }
-    case ${CLASSES.paddler_hat}u: { alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0; }   // a cotton twill cap
+    case ${CLASSES.paddler_hat}u: {   // a cotton twill cap; none where the colour's alpha is 0 (a hang glider's pilot: a helmet in its place)
+      if (INS[I + 11u].w < 0.5) { discard; }
+      alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0;
+    }
     case ${CLASSES.paddler_shoe_l}u: { alb = mix(INS[I + 8u].rgb * 0.6, vec3f(0.22, 0.22, 0.21), col.x); rough = 0.8; fabric = 0.5; }
     case ${CLASSES.mid_torso}u: { alb = compensate(INS[I + 5u].rgb, nF, 1.0); rough = 0.8; }
     case ${CLASSES.mid_head}u: { alb = vec3f(0.0232, 0.0194, 0.0159); rough = 0.85; }

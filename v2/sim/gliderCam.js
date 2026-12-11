@@ -9,6 +9,8 @@
 // 4°); its yaw follows the heading on a critically damped spring, never faster than 40°/s (20°/s under Reduce Motion, which also
 // takes no roll); the lens is fixed per view; the wing's fast vertical motion reaches the eye at 30 % at most (±1.5 m), so
 // turbulence moves the wing, never the camera. The eye stays 3 m over land and 1.5 m over water with a clear line to the wing.
+// The approach: from 40 m over the ground down to the landing the chase eases (τ 2.5 s) in to 11 m behind, down to 2.4 m over the
+// wing and to a near-level look (−4°), so a landing ends on the pilot standing with the ground's far view behind, not on the ground.
 // placeCamera runs before the player's step, so the pose is last frame's: it is carried forward by this frame's dt (v · dt and the
 // turn's rate), which keeps a 30 fps screen free of judder and every frame rate on one path.
 import { createLowPass } from './ease.js';
@@ -26,20 +28,21 @@ export const GCAM = Object.freeze({
   }),
   eye: Object.freeze({ at: Object.freeze([0, 0.12, -0.75]), pitchDeg: -12, fov: 60, near: 0.1, look: 60 }),
   ground: Object.freeze({ clearM: 3, waterM: 1.5, riseMs: 4, minBack: 8, los: 3 }),
+  approach: Object.freeze({ fromM: 40, toM: 3, back: 11, up: 2.4, pitchDeg: -4, tau: 2.5 }),
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function createGliderCam(K = GCAM) {
-  const C = K.chase, E = K.eye, Gd = K.ground;
-  const rollLP = createLowPass({ tau: C.tau }), pitchLP = createLowPass({ tau: C.tau }), heave = createLowPass({ tau: C.heaveTau });
-  const S = { view: 'chase', fresh: true, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
+  const C = K.chase, E = K.eye, Gd = K.ground, Ap = K.approach;
+  const rollLP = createLowPass({ tau: C.tau }), pitchLP = createLowPass({ tau: C.tau }), heave = createLowPass({ tau: C.heaveTau }), lowLP = createLowPass({ tau: Ap.tau });
+  const S = { view: 'chase', fresh: true, env: null, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
   const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 };   // the pose carried forward by this frame's dt
 
   function settle(pose) {
     S.yaw = pose.heading; S.goal = pose.heading; S.yawV = 0; S.lookYaw = 0; S.lookPitch = 0; S.lookAge = 99; S.lift = 0;
-    rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y);
+    rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env));
     S.eyeRoll.reset(pose.bank); S.eyePitch.reset(pose.gamma); S.fresh = false;
   }
   // the camera's up, rolled by r (rad, + right) about its view direction (dx, dy, dz)
@@ -55,6 +58,10 @@ export function createGliderCam(K = GCAM) {
     return [dx, dy, dz];
   }
 
+  // the approach's share: 0 at 40 m or more over the ground, 1 at 3 m (no ground known: 0)
+  const lowOf = (q, env) => (env?.groundAt ? 1 - clamp((q.y - Math.max(0, env.groundAt(q.x, q.z)) - Ap.toM) / (Ap.fromM - Ap.toM), 0, 1) : 0);
+  const lerp = (a, b, k) => a + (b - a) * k;
+
   function chase(dt, pose, env) {
     const reduced = !!env.reduced, yawMax = (reduced ? C.yawMaxReduced : C.yawMax) * DEG, wait = reduced ? C.waitReducedS : C.waitS;
     if (S.lookAge > wait && S.lookYaw !== 0) { const st = yawMax * dt; S.lookYaw = Math.abs(S.lookYaw) <= st ? 0 : S.lookYaw - Math.sign(S.lookYaw) * st; }
@@ -66,9 +73,10 @@ export function createGliderCam(K = GCAM) {
     const next = pose.heading + u + ess, step = clamp(wrap(next - S.yaw), -yawMax * dt, yawMax * dt);
     S.yaw = wrap(S.yaw + step); S.yawV = clamp(du + r, -yawMax, yawMax); S.goal = pose.heading;
     const yaw = S.yaw + S.lookYaw;
-    const back = clamp(C.back * C.refAspect / (env.aspect || C.refAspect), C.back, C.backMax);
+    const low = lowLP.step(lowOf(p, env), dt);
+    const back = lerp(clamp(C.back * C.refAspect / (env.aspect || C.refAspect), C.back, C.backMax), Ap.back, low);
     const slow = heave.step(p.y, dt), fast = clamp(C.heaveKeep * (p.y - slow), -C.heaveCapM, C.heaveCapM);
-    const eyeY = clamp(slow + fast, p.y - C.lagCapM, p.y + C.lagCapM) + C.up;
+    const eyeY = clamp(slow + fast, p.y - C.lagCapM, p.y + C.lagCapM) + lerp(C.up, Ap.up, low);
     let ex2 = p.x - back * Math.sin(yaw), ez2 = p.z + back * Math.cos(yaw), ey2 = eyeY;
     // the ground: a clear line to the wing (the eye pulled in along it, never under minBack), then lifted over the ground or water
     const ga = env.groundAt;
@@ -91,8 +99,9 @@ export function createGliderCam(K = GCAM) {
     const roll = reduced ? 0 : clamp(rollLP.step(pose.bank, dt) * C.roll, -C.rollMaxDeg * DEG, C.rollMaxDeg * DEG);
     if (reduced) rollLP.step(pose.bank, dt);
     const share = reduced ? C.pitchReduced : C.pitch;
-    const pitch = clamp(C.pitchDeg * DEG + clamp(pitchLP.step(pose.gamma, dt) * share, -C.pitchMaxDeg * DEG, C.pitchMaxDeg * DEG) + S.lookPitch,
-      (C.pitchDeg - C.lookDown) * DEG, (C.pitchDeg + C.lookUp) * DEG);
+    const base = lerp(C.pitchDeg, Ap.pitchDeg, low);
+    const pitch = clamp(base * DEG + clamp(pitchLP.step(pose.gamma, dt) * share, -C.pitchMaxDeg * DEG, C.pitchMaxDeg * DEG) + S.lookPitch,
+      (base - C.lookDown) * DEG, (base + C.lookUp) * DEG);
     const [dx, dy, dz] = aim(yaw, pitch);
     setUp(dx, dy, dz, roll);
     out.fov = C.fov; out.near = 0.5;
@@ -122,6 +131,7 @@ export function createGliderCam(K = GCAM) {
     step(dt, pose, look, env = {}) {
       const d = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
       if (![pose?.x, pose?.y, pose?.z, pose?.heading, pose?.bank, pose?.gamma].every(Number.isFinite)) return out;
+      S.env = env;
       if (S.fresh) settle(pose);
       p.x = pose.x + (pose.vx ?? 0) * d; p.y = pose.y + (pose.vy ?? 0) * d; p.z = pose.z + (pose.vz ?? 0) * d;
       p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma;

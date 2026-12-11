@@ -1,28 +1,35 @@
-// The hang glider's drawing (render/gliderMesh.js: the wing, the frame, the wires and the prone pilot): two pipelines in the
-// 'glider' group, built when the activity is first picked (or with the load in a capture that asks for it).
-//   'glider-solid'  lit, opaque, both faces: the sail's film (a near-white laminate over a diamond scrim, a soft gloss with the sky in
-//                   it, translucent against the sun: the battens and the seams dark through it), the Dacron leading- and trailing-edge
-//                   panels (muted lake blue, white), the navy lower surface, satin anodised tubes, the carbon basetube with its grip
-//                   tape, black-coated wires, steel fittings; the pilot's charcoal pod and reserve container, the matte white helmet
-//                   with a smoked visor, slate-blue sleeves and dark gloves. Worn, not new: sun fade at the nose, dust under the root,
-//                   scuffed tubes. No maker's mark, no red or green
+// The hang glider's drawing (render/gliderMesh.js: the wing, the frame, the wires, the harness and the helmet; render/gliderPilot.js:
+// the pilot, the kayakers' figure): two pipelines in the 'glider' group, built when the activity is first picked (or with the load in a
+// capture that asks for it), and the figure on the kayaks' skin pipeline.
+//   'glider-solid'  lit, opaque, both faces: the sail's top surface in three panels by chord (PANELS: the muted lake-blue Dacron
+//                   leading-edge panel, narrower toward the tips; the near-white film laminate over a diamond scrim; the white Dacron
+//                   trailing-edge panel), the cloth sagging a little between the battens' ridges so each bay catches the light on one
+//                   side and falls off on the other, a soft gloss with the sky in it, translucent against the sun (the battens, the
+//                   seams and the blue panel dark through it); the navy lower surface, satin anodised tubes, the carbon basetube with
+//                   its grip tape, black-coated wires, steel fittings; the harness's matte charcoal nylon with its lighter webbing and
+//                   seams, the reserve's container, the full-face helmet (matte off-white, a smoked visor) on the figure's head. Worn,
+//                   not new: sun fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green
 //   'glider-motes'  premultiplied, no depth written: a few pollen and dust motes lifting in a slow spiral at working thermals' bases
 //                   near the eye, forward-scattering toward the sun, each at least 1.5 px with its energy kept
 // The wing flexes in the vertex shader (the frame never moves): the tips rise with the load, the trailing edge twists with the weight
 // shift (the low wing's edge up), the sail between the battens flattens with speed, and a small flutter at the trailing edge above
 // 14 m/s. Lit as the kayaks and the boats (render/kayaks.js COMMON); aerial perspective as every far thing.
-//   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat })
-//   R.update(pose, motes)   once a frame: pose { x, y, z, heading, pitch, bank, n, shift, V, t, flutter, upright } or null (nothing drawn);
-//                           motes: Float32Array of (x, y, z, alpha) × count, count
+//   const R = createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender })
+//   R.update(pose, motes, count, eye, focal)   once a frame: pose { x, y, z, heading, pitch, bank, n, shift, V, t, flutter, upright } or
+//                           null (nothing drawn); motes: Float32Array of (x, y, z, alpha) × count; eye and focal (px) for the figure's detail
 //   R.drawSolid(pass, c)  scene.solid2      R.drawMotes(pass, c)  scene.clear      R.stats
 import { COMMON } from './kayaks.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, chordAt } from './gliderMesh.js';
+import { createGliderPilotRender, proneHead } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
 export const MOTES_MAX = 160;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
+// the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
+// from te; the cloth's sag between the battens (m) and the share of the sun through each cloth
+export const PANELS = Object.freeze({ le0: 0.30, leTip: 0.12, te: 0.84, sagM: 0.016, transmit: Object.freeze({ film: 0.24, le: 0.16, te: 0.22, under: 0.05 }) });
 const f = (x) => x.toFixed(4);
-const REC = 5;   // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, 0, 0)
+const REC = 8;   // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, 0, 0); the helmet's three rows in the wing frame
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
@@ -69,7 +76,10 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   let r0 = GI[0]; let r1 = GI[1]; let r2 = GI[2];
   var p = pIn; var n = nIn;
   let sl = u32(slot + 0.5);
-  if (sl >= ${SLOT.pod}u) { p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl); }
+  if (sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u) {   // the helmet in the head's frame, carried by the figure's head
+    let p4h = vec4f(pIn, 1.0); let n4h = vec4f(nIn, 0.0);
+    p = vec3f(dot(GI[5], p4h), dot(GI[6], p4h), dot(GI[7], p4h)); n = vec3f(dot(GI[5], n4h), dot(GI[6], n4h), dot(GI[7], n4h));
+  } else if (sl >= ${SLOT.pod}u) { p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl); }
   if (sl <= ${SLOT.under}u) {
     p.y += flexY(uc.x, uc.y, pIn.x);
     let du = 2.0 * ${f(FLEX.rise)} * (clamp(GI[3].x, 0.0, 2.2) - 1.0) * uc.x / ${f(HANG.spanM / 2)};   // the tip rise's slope across the span
@@ -98,23 +108,36 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
   var col = vec3f(0.0);
   switch (v.slot) {
     case ${SLOT.film}u, ${SLOT.dacronLE}u, ${SLOT.dacronTE}u, ${SLOT.under}u: {
-      // the battens: chordwise lines at their stations (a faint ridge lit, dark against the light); the seams along the panels; the scrim
+      // the battens: chordwise lines at their stations (a ridge lit, dark against the light); the seams along the panels; the scrim
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
-      let batten = gline(bd, 0.012, aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), v.slot == ${SLOT.film}u);
-      let seam = max(gline((c - 0.13) * ch, 0.006, aa), gline((c - 0.86) * ch, 0.006, aa));
+      let top = v.slot == ${SLOT.film}u;
+      let batten = gline(bd, 0.012, aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);
+      // the top surface's panel by chord, its seams where the panels meet
+      let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
+      var kind = v.slot;
+      if (top) { kind = select(select(${SLOT.film}u, ${SLOT.dacronTE}u, c > ${f(PANELS.te)}), ${SLOT.dacronLE}u, c < le); }
+      let seam = select(0.0, max(gline((c - le) * ch, 0.006, aa), gline((c - ${f(PANELS.te)}) * ch, 0.006, aa)), top);
       let sx = lp.x * 9.0 + lp.z * 9.0; let sz = lp.x * 9.0 - lp.z * 9.0;
       let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5 * smoothstep(12.0, 4.0, length(F.cam.xyz - v.world));
       let wearN = smoothstep(0.35, 0.0, au) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
+      // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
+      // slope tilts the normal along the wing's span (the world's way of the wing's x)
+      if (top) {
+        let ax = normalize(vec3f(GI[0].x, GI[1].x, GI[2].x));
+        let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(0.08, 0.45, c) * (1.0 - smoothstep(0.92, 1.0, c));
+        n = normalize(n + ax * sign(v.uc.x) * slope);
+      }
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12;
-      if (v.slot == ${SLOT.film}u) { alb = vec3f(0.80, 0.80, 0.78) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.35; fabric = 0.25; tr = 0.14; }
-      else if (v.slot == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.036, 0.11, 0.30), vec3f(0.10, 0.18, 0.34), 0.5 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.72; fabric = 0.9; tr = 0.18; }
-      else if (v.slot == ${SLOT.dacronTE}u) { alb = vec3f(0.74, 0.74, 0.72) * (1.0 - 0.12 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.7; fabric = 0.9; tr = 0.22; }
-      else { alb = vec3f(0.017, 0.022, 0.045) * (1.0 + 0.6 * smoothstep(0.25, 0.0, au) * (1.0 - c)); rough = 0.75; fabric = 0.9; tr = 0.05; }
-      alb *= 1.0 - 0.12 * seam;
+      // the film a cool, faintly grey laminate with a gloss; the Dacron panels matte woven: the blue, and a warm white at the trailing edge
+      if (kind == ${SLOT.film}u) { alb = vec3f(0.50, 0.52, 0.54) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.26; fabric = 0.15; tr = ${f(PANELS.transmit.film)}; }
+      else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.022, 0.078, 0.21), vec3f(0.06, 0.12, 0.25), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; }
+      else if (kind == ${SLOT.dacronTE}u) { alb = vec3f(0.68, 0.66, 0.61) * (1.0 - 0.12 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; }
+      else { alb = vec3f(0.011, 0.014, 0.032) * (1.0 + 0.6 * smoothstep(0.25, 0.0, au) * (1.0 - c)); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)}; }
+      alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.22, top) * batten);   // the batten pockets a shade darker on the top surface
       let back = alb * (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam);
-      col = cloth(v.world, n, alb * (1.0 + 0.10 * batten), rough, fabric, tr, back);
+      col = cloth(v.world, n, alb, rough, fabric, tr, back);
     }
     case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised; worn near the corners and the hang point
       let scr = gn(vec2f(lp.y * 40.0, lp.x * 40.0 + lp.z * 40.0));
@@ -126,12 +149,23 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
     }
     case ${SLOT.wire}u: { col = paint(v.world, n, vec3f(0.02), 0.5, 0.3, 1.0, 1.0); }
     case ${SLOT.fitting}u: { col = metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 0.9, 1.0); }
-    case ${SLOT.pod}u, ${SLOT.chute}u: {   // nylon: charcoal, the reserve's container a shade apart; creases along the body
+    case ${SLOT.pod}u, ${SLOT.chute}u: {
+      // matte charcoal nylon, the reserve's container a shade apart; creases along the body; the webbing: two shoulder straps down the
+      // back to the hang loop, the chest strap and the leg bag's seam, a lighter grey; the zip along the side
       let crease = gn(vec2f(lp.z * 9.0, atan2(lp.y + 0.1, lp.x) * 3.0));
-      let alb = select(vec3f(0.030, 0.032, 0.036), vec3f(0.045, 0.047, 0.05), v.slot == ${SLOT.chute}u) * (0.85 + 0.3 * crease);
-      col = shadeM(v.world, n, alb, 0.6, 0.0, 0.6, 0.8, 0.0);
+      let backSide = smoothstep(0.0, 0.06, lp.y + 0.09);
+      let strap = gline(abs(lp.x) - 0.085, 0.022, aa) * backSide * step(lp.z, 0.22) * step(-0.40, lp.z);
+      let band = max(gline(lp.z + 0.24, 0.02, aa), gline(lp.z - 0.30, 0.008, aa));
+      let zip = gline(abs(lp.x) - 0.17, 0.006, aa) * (1.0 - backSide);
+      var alb = select(vec3f(0.034, 0.036, 0.040), vec3f(0.050, 0.052, 0.056), v.slot == ${SLOT.chute}u) * (0.85 + 0.3 * crease);
+      alb = mix(alb, vec3f(0.11, 0.115, 0.12), max(strap, band));
+      alb = mix(alb, vec3f(0.015), zip);
+      col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
     }
-    case ${SLOT.helmet}u: { col = paint(v.world, n, vec3f(0.70, 0.70, 0.68), 0.55, 0.25, 1.0, 1.0); }
+    case ${SLOT.helmet}u: {   // a matte off-white shell, small scuffs low at the chin
+      let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * smoothstep(0.03, -0.02, lp.y);
+      col = paint(v.world, n, vec3f(0.60, 0.60, 0.58) * (1.0 - 0.12 * scuff), 0.6, 0.15, 1.0, 1.0);
+    }
     case ${SLOT.visor}u: { col = paint(v.world, n, vec3f(0.01, 0.011, 0.013), 0.1, 1.0, 1.0, 1.0); }
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
     case ${SLOT.glove}u: { col = shadeM(v.world, n, vec3f(0.03, 0.03, 0.032), 0.65, 0.0, 0.5, 0.8, 0.0); }
@@ -180,7 +214,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   return vec4f(rgb * a * Tair + inS * a * 0.2, a);
 }`;
 
-export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float' }) {
+export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const mesh = buildHangMesh();
   const vb = device.createBuffer({ label: 'glider-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -199,10 +233,11 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   reg.add('glider-motes', { layout, vertex: { module: mod, entryPoint: 'vsMote' }, fragment: { module: mod, entryPoint: 'fsMote', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-strip' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
-  const stats = { shown: false, calls: 0, triangles: mesh.tris, motes: 0, bytes: mesh.data.byteLength };
-  const rows = new Float32Array(12);
-  let shown = false, motes = 0;
-  function update(pose, moteData = null, moteCount = 0) {
+  const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender });
+  const stats = { shown: false, calls: 0, triangles: mesh.tris, motes: 0, bytes: mesh.data.byteLength, pilot: pilot.stats };
+  const rows = new Float32Array(12), helmet = new Float32Array(12);
+  let shown = false, motes = 0, figure = false;
+  function update(pose, moteData = null, moteCount = 0, eye = [0, 0, 0], focal = 1000) {
     shown = !!pose && [pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.bank].every(Number.isFinite);
     stats.shown = shown;
     if (shown) {
@@ -210,8 +245,11 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst.set(rows, 0);
       inst[12] = pose.n ?? 1; inst[13] = pose.shift ?? 0; inst[14] = pose.V ?? FLEX.vTrim; inst[15] = pose.t ?? 0;
       inst[16] = pose.flutter ?? 0; inst[17] = pose.upright ?? 0;
+      const head = pilot.update(rows, pose.upright ?? 0, { eye, focal });
+      figure = !!head;
+      inst.set(head ?? proneHead(pose.upright ?? 0, helmet), 20);
       device.queue.writeBuffer(ibuf, 0, inst);
-    }
+    } else { pilot.update(null); figure = false; }
     motes = shown && moteData ? Math.min(MOTES_MAX, moteCount) : 0;
     stats.motes = motes;
     if (motes) device.queue.writeBuffer(mbuf, 0, moteData, 0, motes * 4);
@@ -220,7 +258,9 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     stats.calls = 0;
     if (!shown) return;
     pass.setPipeline(reg.get('glider-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    pass.draw(mesh.count, 1, 0, 0); c.calls++; c.triangles += mesh.tris; stats.calls++;
+    const n = figure ? mesh.proxyFrom : mesh.count;   // the pilot's stand-in only while the figure is not drawn
+    pass.draw(n, 1, 0, 0); c.calls++; c.triangles += n / 3; stats.calls++;
+    pilot.draw(pass, c);
   }
   function drawMotes(pass, c) {
     if (!motes) return;

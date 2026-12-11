@@ -8,7 +8,8 @@
 // basetube raked 12° forward), 13 top battens a side. Battens, seams and the scrim are the shader's, not geometry.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
 // edge … 1 the trailing edge; the flex reads both: the frame, the wires and the pilot have u = 0 and never move).
-//   buildHangMesh() → { data: Float32Array, count, tris, planform: [[x, z], …], hang: [0, 1.3, 0] }
+//   buildHangMesh() → { data: Float32Array, count, tris, proxyFrom, planform: [[x, z], …], hang: [0, 1.3, 0] }   (vertices from
+//   proxyFrom on: the pilot's stand-in, drawn only while the figure is not)
 export const HANG = Object.freeze({
   spanM: 9.9, areaM2: 13.4, noseDeg: 130,
   tipChordM: 0.75, keelM: 2.45, keelY: 1.3, noseZ: -1.30,
@@ -20,10 +21,21 @@ export const HANG = Object.freeze({
 });
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, wire: 6, fitting: 7, pod: 8, chute: 9, helmet: 10, visor: 11, sleeve: 12, glove: 13, strap: 14, trouser: 15, shoe: 16 });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
-export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shoulder: Object.freeze([0.19, -0.05, -0.40]), uprightDeg: 80, podFold: 0.72 });
+// and the helmet: its centre, half sizes and the chin bar's reach in the head's frame (m), the neck opening's polar angle (rad)
+export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shoulder: Object.freeze([0.21, 0.0, -0.33]), uprightDeg: 80, podFold: 0.72,
+  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.03, openRad: 2.55 }) });
+// the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame, enclosing the prone
+// figure's torso and legs by about 2 cm (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
+export const POD = Object.freeze([
+  { z: -0.47, y: 0.0, a: 0.10, b: 0.05, e: 2.2 }, { z: -0.42, y: -0.02, a: 0.235, b: 0.135, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.255, b: 0.175, e: 2.7 },
+  { z: -0.25, y: -0.06, a: 0.245, b: 0.19, e: 2.7 }, { z: -0.15, y: -0.08, a: 0.225, b: 0.18, e: 2.6 }, { z: -0.04, y: -0.12, a: 0.18, b: 0.145, e: 2.5 },
+  { z: 0.12, y: -0.13, a: 0.195, b: 0.15, e: 2.6 }, { z: 0.30, y: -0.145, a: 0.215, b: 0.13, e: 2.7 }, { z: 0.50, y: -0.148, a: 0.195, b: 0.105, e: 2.7 },
+  { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.7 }, { z: 0.90, y: -0.125, a: 0.165, b: 0.10, e: 2.6 }, { z: 1.02, y: -0.15, a: 0.165, b: 0.105, e: 2.6 },
+  { z: 1.16, y: -0.17, a: 0.145, b: 0.065, e: 2.5 }, { z: 1.25, y: -0.17, a: 0.10, b: 0.05, e: 2.3 }, { z: 1.31, y: -0.16, a: 0.03, b: 0.025, e: 2 },
+].map(Object.freeze));
 export const VF = 9;
-// the right hand's grip on its downtube, 35 % up from the basetube (the left mirrors it)
-export const GRIP = Object.freeze(HANG.frame.base.map((b, i) => b + (HANG.frame.top[i] - b) * 0.35));
+// the right hand's grip on its downtube, 22 % up from the basetube: level with the prone shoulders, out to the side (the left mirrors it)
+export const GRIP = Object.freeze(HANG.frame.base.map((b, i) => b + (HANG.frame.top[i] - b) * 0.22));
 const DEG = Math.PI / 180;
 
 export const chordAt = (u) => HANG.tipChordM * u + (2 * HANG.areaM2 / HANG.spanM - HANG.tipChordM) * (1 - u);   // u: 0 the root … 1 the tip
@@ -49,13 +61,21 @@ export function sailLower(u, c) {
 }
 
 export function buildHangMesh() {
-  const v = [];
-  const push = (p, n, s, u = 0, c = 0) => v.push(p[0], p[1], p[2], n[0], n[1], n[2], s, u, c);
+  const v = [], tri = [];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // every three pushes are a triangle, wound counter-clockwise about its vertices' normals (the shader's front face is the normal's
+  // side: render/glider.js flips the normal on a back face)
+  const push = (p, n, s, u = 0, c = 0) => {
+    tri.push([p, n, s, u, c]);
+    if (tri.length < 3) return;
+    const [A, B, C] = tri, g = cross(sub(B[0], A[0]), sub(C[0], A[0])), m = [A[1][0] + B[1][0] + C[1][0], A[1][1] + B[1][1] + C[1][1], A[1][2] + B[1][2] + C[1][2]];
+    for (const [q, nq, sq, uq, cq] of g[0] * m[0] + g[1] * m[1] + g[2] * m[2] < 0 ? [A, C, B] : [A, B, C]) v.push(q[0], q[1], q[2], nq[0], nq[1], nq[2], sq, uq, cq);
+    tri.length = 0;
+  };
   const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const mir = (p) => [-p[0], p[1], p[2]];
-  // a smooth surface patch f(i/nu, j/nv) on a grid, its normal from the grid (flip: wound the other way); mirrored for both wings
+  // a smooth surface patch f(i/nu, j/nv) on a grid, its normal from the grid (flip: the other side's); mirrored for both wings
   function grid(f, nu, nv, slotOf, { flip = false, both = true, uv = null } = {}) {
     const P = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(f(i / nu, j / nv));
@@ -64,8 +84,7 @@ export function buildHangMesh() {
     for (const side of both ? [1, -1] : [1]) {
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
         const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        const order = (flip ? side > 0 : side < 0) ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
-        for (const k of order) {
+        for (const k of [0, 1, 2, 0, 2, 3]) {
           const [a, b] = q[k], p = at(a, b), n = nrm(a, b), s = slotOf(a / nu, b / nv), w = uv ? uv(a / nu, b / nv) : [0, 0];
           push(side > 0 ? p : mir(p), side > 0 ? n : [-n[0], n[1], n[2]], s, w[0] * side, w[1]);
         }
@@ -98,14 +117,13 @@ export function buildHangMesh() {
     }
     for (const [k, dir] of [[0, -1], [R.length - 1, 1]]) {
       const c = R[k].reduce((m, p) => [m[0] + p[0] / n, m[1] + p[1] / n, m[2] + p[2] / n], [0, 0, 0]), nn = [0, 0, dir];
-      for (let i = 0; i < n; i++) { const a = R[k][i], b = R[k][(i + 1) % n]; if (dir > 0) { push(c, nn, s); push(a, nn, s); push(b, nn, s); } else { push(c, nn, s); push(b, nn, s); push(a, nn, s); } }
+      for (let i = 0; i < n; i++) { push(c, nn, s); push(R[k][i], nn, s); push(R[k][(i + 1) % n], nn, s); }
     }
   }
 
   const H = HANG, half = H.spanM / 2;
-  // the sail: the top surface (the leading-edge panel, the film, the trailing-edge panel by chord), the lower surface, the pocket round the tube
-  const topSlot = (u, c) => (c < 0.13 ? SLOT.dacronLE : c > 0.86 ? SLOT.dacronTE : SLOT.film);
-  grid((i, j) => sailTop(i, j), 48, 18, (i, j) => topSlot(i, j), { uv: (i, j) => [i, j] });
+  // the sail: the top surface, the lower surface, the pocket round the tube
+  grid((i, j) => sailTop(i, j), 48, 18, () => SLOT.film, { uv: (i, j) => [i, j] });   // its panels are the shader's, by chord (render/glider.js PANELS)
   grid((i, j) => sailLower(i * H.lower.spanShare, j), 40, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
@@ -129,25 +147,27 @@ export function buildHangMesh() {
     tube(b, nose, H.wireR, H.wireR, 4, SLOT.wire); tube(b, tail, H.wireR, H.wireR, 4, SLOT.wire);
     tube(b, [s * l[0], l[1], l[2]], H.wireR, H.wireR, 4, SLOT.wire); tube([s * F.base[0] * 0.97, F.base[1] + 0.02, F.base[2] + 0.02], [s * l[0], l[1], l[2] + 0.04], H.wireR, H.wireR, 4, SLOT.wire);
   }
-  // the pilot: prone in a pod harness (charcoal nylon, the reserve's container on the chest), a full-face helmet, arms in sleeves to
-  // the downtubes at 35 % up from the basetube (palms in), gloved hands; the hang strap from the hang loop to the harness's back
-  const pod = [
-    { z: -0.50, y: -0.06, a: 0.10, b: 0.10, e: 2.4 }, { z: -0.44, y: -0.08, a: 0.20, b: 0.15, e: 2.6 }, { z: -0.30, y: -0.10, a: 0.23, b: 0.17, e: 2.8 },
-    { z: -0.05, y: -0.11, a: 0.22, b: 0.16, e: 2.8 }, { z: 0.25, y: -0.11, a: 0.21, b: 0.15, e: 2.7 }, { z: 0.60, y: -0.10, a: 0.19, b: 0.13, e: 2.6 },
-    { z: 0.95, y: -0.08, a: 0.15, b: 0.11, e: 2.4 }, { z: 1.20, y: -0.04, a: 0.10, b: 0.08, e: 2.2 }, { z: 1.32, y: -0.01, a: 0.03, b: 0.03, e: 2 },
-  ];
-  loft(pod, SLOT.pod, 20, (k, i) => (k >= 1 && k <= 2 && i >= 13 && i <= 17 ? SLOT.chute : SLOT.pod));
-  loft([{ z: -0.80, y: 0.00, a: 0.02, b: 0.02 }, { z: -0.77, y: 0.0, a: 0.10, b: 0.11, e: 2.1 }, { z: -0.68, y: 0.01, a: 0.135, b: 0.14, e: 2.1 },
-    { z: -0.56, y: 0.01, a: 0.13, b: 0.135, e: 2.1 }, { z: -0.48, y: -0.01, a: 0.09, b: 0.10, e: 2.1 }, { z: -0.45, y: -0.02, a: 0.02, b: 0.02 }], SLOT.helmet, 20,
-  (k, i) => (k <= 1 && (i <= 4 || i >= 15) ? SLOT.visor : SLOT.helmet));
+  // the pilot's harness: a pod in charcoal nylon hugging the prone figure (render/gliderPilot.js) from the shoulders to past the
+  // feet, the reserve's container under the chest, the hang strap from the hang loop to the harness's back
+  loft(POD, SLOT.pod, 20, (k, i) => (k >= 3 && k <= 4 && i >= 13 && i <= 17 ? SLOT.chute : SLOT.pod));
+  tube([0, H.keelY - 0.08, 0.0], [0, 0.07, 0.02], 0.012, 0.004, 6, SLOT.strap, [1, 0, 0]);
+  // the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint: render/glider.js
+  // carries it by the figure's head): a matte shell over the skull, the chin bar forward, the smoked visor across the eyes
+  const HC = PILOT.helmet;
+  grid((i, j) => {
+    const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
+    const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
+    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy), HC.c[2] + HC.r[2] * e(sz) + chin];
+  }, 24, 12, (i, j) => { const az = i * 2 * Math.PI, pol = j * HC.openRad, fz = Math.sin(pol) * Math.sin(az), y = Math.cos(pol);
+    return fz > 0.62 && y < 0.38 && y > -0.12 ? SLOT.visor : SLOT.helmet; }, { both: false, flip: true });
+  // the pilot's stand-in while the figure's asset streams (drawn only then: proxyFrom): sleeves to the downtubes, gloves, the legs
+  const proxyFrom = v.length / VF;
   for (const s of [1, -1]) {
-    const sh = [s * PILOT.shoulder[0], PILOT.shoulder[1], PILOT.shoulder[2]], hand = [s * GRIP[0], GRIP[1], GRIP[2]], el = [s * 0.36, -0.14, -0.38];
+    const sh = [s * PILOT.shoulder[0], PILOT.shoulder[1], PILOT.shoulder[2]], hand = [s * GRIP[0], GRIP[1], GRIP[2]], el = [s * 0.36, -0.06, -0.36];
     const inA = (p, d) => [p[0] - s * d, p[1], p[2]];
     tube(sh, el, 0.055, 0.05, 10, SLOT.sleeve); tube(el, inA(hand, 0.04), 0.045, 0.04, 10, SLOT.sleeve);
     tube(inA(hand, 0.055), inA(hand, -0.015), 0.042, 0.036, 10, SLOT.glove, [0, 1, 0]);
   }
-  tube([0, H.keelY - 0.08, 0.0], [0, 0.07, 0.02], 0.012, 0.004, 6, SLOT.strap, [1, 0, 0]);
-  // the legs inside the pod (charcoal trousers, dark approach shoes): seen when the pod folds up behind for a landing
   const hp = PILOT.hips;
   for (const s of [1, -1]) {
     const hip = [s * 0.09, hp[1], hp[2]], knee = [s * 0.095, hp[1] - 0.01, hp[2] + 0.46], ankle = [s * 0.09, hp[1] - 0.01, hp[2] + 0.86];
@@ -157,5 +177,5 @@ export function buildHangMesh() {
   const data = new Float32Array(v);
   const count = data.length / VF;
   const planform = [[0, H.noseZ], [half, leZ(1)], [half, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-half, leZ(1) + chordAt(1)], [-half, leZ(1)]];
-  return { data, count, tris: count / 3, planform, hang: [0, H.keelY, 0] };
+  return { data, count, tris: count / 3, proxyFrom, planform, hang: [0, H.keelY, 0] };
 }
