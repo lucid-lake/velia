@@ -135,9 +135,10 @@ export const RIDGE_HAWKS = Object.freeze({ n: 2, leadM: 60, outM: 110, overM: 60
   // a little under its height, so from the chase camera they fly beside the wing against the bay's water, near the 40 m floor (KEEP_M):
   // 1.24 m of wing reads as 16 px or more at 1x, about 20 px for the nearer. Each flies leadM + gapM × i ahead, latM + gapM × i out from
   // the slope, dropM + 4 × i under the wing, floorM over the ground: the wing's ground track (eased over trackS) plus catchK of the way to
-  // its place each second, within minMs to maxMs along the track (a hawk's glide in ridge lift) and sideMs across it. One far off when
-  // the glider comes is placed fromM ahead of its place, gliding back to it
-  ride: Object.freeze({ joinM: 500, leaveM: 700, leadM: 30, gapM: 4, latM: 22, dropM: 2, floorM: 20, minMs: 7, maxMs: 24, catchK: 0.35, sideMs: 5, fromM: 100, farM: 250, trackS: 1.5 }) });
+  // its place each second, within minMs to maxMs along the track (a hawk's glide in ridge lift) and sideMs across it. One farM off when
+  // the glider comes, or lostM off after a cut of the wing's, is placed fromM ahead of its place, gliding back to it. Each weaves
+  // weaveDeg either way over weaveS (a hawk's S-turns on a ridge, 2 m either side), so its banks show its wings, not their edge, from behind
+  ride: Object.freeze({ joinM: 500, leaveM: 700, leadM: 30, gapM: 4, latM: 20, dropM: 2, floorM: 20, minMs: 7, maxMs: 24, catchK: 0.35, sideMs: 5, fromM: 100, farM: 250, lostM: 400, trackS: 1.5, weaveDeg: 14, weaveS: 4 }) });
 // a low pass's flushed jays: 6 to 10, up at climbMs for climbS, spread 20–60° off the track, gone after lifeS; their own floor
 export const FLUSH = Object.freeze({ max: 10, n: Object.freeze([6, 10]), climbMs: 2.5, climbS: 1.5, spreadDeg: Object.freeze([20, 60]), lifeS: 7, keepM: 12 });
 
@@ -602,18 +603,20 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     const ul = Math.hypot(S.ux, S.uz) || 1, ux = S.ux / ul, uz = S.uz / ul;
     const lead = E.leadM + E.gapM * i, lat = E.latM + E.gapM * i;
     const tx = w.x + ux * lead + off.ox * lat, tz = w.z + uz * lead + off.oz * lat, ty = Math.max(w.y - E.dropM - 4 * i, Math.max(0, env.heightAt(tx, tz)) + E.floorM);
-    if (!S.riding) {
-      S.riding = true;
-      if (Math.hypot(tx - b.pos[0], tz - b.pos[2]) > E.farM) {   // far up or down the wall: met ahead, gliding back to its place
-        b.pos = [tx + ux * E.fromM, ty, tz + uz * E.fromM]; b.yaw = Math.atan2(ux, uz); b.speed = gs * 0.6; b.vy = 0; b.fade = 1;
-      }
-    }
+    // far up or down the wall as the glider comes (or lost by a cut of the wing's: a relaunch, Try again): met ahead, gliding back to
+    // its place (from that far it is a speck: the move does not show)
+    const away = Math.hypot(tx - b.pos[0], ty - b.pos[1], tz - b.pos[2]);
+    if ((!S.riding && away > E.farM) || away > E.lostM) { b.pos = [tx + ux * E.fromM, ty, tz + uz * E.fromM]; b.yaw = Math.atan2(ux, uz); b.speed = gs * 0.6; b.vy = 0; b.fade = 1; }
+    S.riding = true;
     // the velocity it wants: the wing's own track plus catchK of the way to its place each second, forward along the track at minMs or
     // more and across it at sideMs or less (so in its place it flies the wing's line, and off it glides back without turning round)
     const ga = (tx - b.pos[0]) * ux + (tz - b.pos[2]) * uz, gl = (tx - b.pos[0]) * -uz + (tz - b.pos[2]) * ux;   // the gap along the track, across it
     const va = Math.max(E.minMs, Math.min(E.maxMs, gs + E.catchK * ga)), vl = Math.max(-E.sideMs, Math.min(E.sideMs, E.catchK * gl));   // never back along it
     const vx = ux * va - uz * vl, vz = uz * va + ux * vl, sp = Math.hypot(vx, vz);
-    b.steer(dt, Math.atan2(vx, vz), sp, Math.max(-3, Math.min(3, (ty - b.pos[1]) / 4)), { maxBankDeg: 40, accel: 4 });
+    // a ridge hawk's S-turns: weaveDeg either way over weaveS, each its own phase; the banks show its wings from behind
+    S.wt = (S.wt ?? 0) + dt;
+    const om = TAU / E.weaveS, ph = om * S.wt + i * Math.PI * 0.7, A = E.weaveDeg * Math.PI / 180;
+    b.steer(dt, Math.atan2(vx, vz) + A * Math.sin(ph), sp, Math.max(-3, Math.min(3, (ty - b.pos[1]) / 4)), { maxBankDeg: 40, accel: 4, ff: A * om * Math.cos(ph) });
     b.soar = 1; b.wings(dt, { soar: 0.7 });
   }
   // a flushed jay: up out of the crown and away from the wing in quick bursts, then gone into the trees again past FLUSH.lifeS
@@ -668,7 +671,7 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
       ridgeLine = null;
       return true;
     },
-    get ridge() { return ridgeHawks.map((b) => ({ mode: b.mode, pos: [...b.pos], fade: b.fade })); },
+    get ridge() { return ridgeHawks.map((b) => ({ mode: b.mode, pos: [...b.pos], fade: b.fade, roll: b.roll })); },
     // a low pass flushes the jays: 6–10 up out of the crown at (x, y, z), away from the track (ux, uz) on either side
     flush({ x, y, z, ux = 0, uz = 1 }) {
       while (jays.length < FLUSH.max) jays.push(make('jay', 'gone', { pos: [0, 0, 0] }));

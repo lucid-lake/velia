@@ -67,7 +67,7 @@ test('two hawks beat along the wall in its band, back and forth, after v1\'s cas
   assert.ok(B.ridge.every((h) => h.mode === 'soar'), 'null: they leave it');
 });
 
-test('with the glider on the wall the pair ride with it: ahead of the wing at the chase camera\'s distance (16 px or more at 1x), in its frame beside the wing, against the water behind them', () => {
+test('with the glider on the wall the pair ride with it: ahead of the wing at the chase camera\'s distance (16 px or more at 1x), in its frame beside the wing, banking in S-turns, against the water behind them', () => {
   const B = bay(), len = pathLen(wall.path), wing = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
   // the wing along the wall at 15 m/s, about 90 m over the ground, 60 m out from the line toward the lake; the hang glider's chase camera 13.5 m behind and 7.5 m up, looking 15° down (sim/gliderCam.js GCAM.chase)
   const at = (s) => { let d = s; for (let i = 1; i < wall.path.length; i++) { const [ax, az] = wall.path[i - 1], [bx, bz] = wall.path[i], l = Math.hypot(bx - ax, bz - az); if (d <= l) return { x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, ux: (bx - ax) / l, uz: (bz - az) / l }; d -= l; } return null; };
@@ -83,26 +83,32 @@ test('with the glider on the wall the pair ride with it: ahead of the wing at th
     return [wing.x - Math.sin(hd) * 13.5, wing.y + 7.5, wing.z - Math.cos(hd) * 13.5];
   };
   B.ridgeBeat({ path: wall.path, side: wall.side, wing: () => wing });
-  const px = [], lake = [];
+  const px = [], lake = [], roll = [0, 0];
   for (let k = 0; k < 400 && s < len - 150; k++) {
     s += 1.5; const cam = place(); B.update((t += 0.1), cam);
     if (k < 150) continue;   // 15 s to take their places
-    for (const h of B.ridge) {
+    for (const [i, h] of B.ridge.entries()) {
+      roll[i] = Math.max(roll[i], Math.abs(h.roll));
       const [x, y, z] = h.pos, d = Math.hypot(x - cam[0], y - cam[1], z - cam[2]);
       assert.ok(d >= 40 && d <= 60, `a hawk ${d.toFixed(0)} m from the camera`);
       assert.ok(y < cam[1] - 4, `a hawk ${(cam[1] - y).toFixed(0)} m under the camera`);
       assert.ok((x - wing.x) * wing.vx + (z - wing.z) * wing.vz > 0, 'ahead of the wing');
-      // in the frame (50° lens, 16:9: 39° across each side, 25° up and down round the 15° look down), clear of the wing at its centre
+      // in the frame (50° lens, 16:9: 39.7° across each side, 25° up and down round the 15° look down), 35° or less across, clear of the wing at its centre
       const along = ((x - cam[0]) * wing.vx + (z - cam[2]) * wing.vz) / 15, across = ((x - cam[0]) * wing.vz - (z - cam[2]) * wing.vx) / 15;
       const az = Math.atan2(Math.abs(across), along) / (Math.PI / 180), el = Math.atan2(y - cam[1], Math.hypot(along, across)) / (Math.PI / 180) + 15;
-      assert.ok(az < 32 && az > 8 && Math.abs(el) < 20, `a hawk ${az.toFixed(1)}° across, ${el.toFixed(1)}° up from the frame's centre`);
+      assert.ok(az < 35 && az > 8 && Math.abs(el) < 20, `a hawk ${az.toFixed(1)}° across, ${el.toFixed(1)}° up from the frame's centre`);
       px.push((1.24 / (2 * d * Math.tan(25 * Math.PI / 180))) * 720);
       const k0 = cam[1] / (cam[1] - y);   // the line from the camera through the hawk, on down to the lake's level
       lake.push(heightAt(cam[0] + (x - cam[0]) * k0, cam[2] + (z - cam[2]) * k0) < 0);
     }
   }
   assert.ok(px.length > 200 && Math.min(...px) >= 16, `the hawks ${Math.min(...px).toFixed(1)} px across at the least (50° lens, 720 px)`);
+  assert.ok(roll.every((r) => r > 15 * Math.PI / 180), `their banks in the S-turns: ${roll.map((r) => (r * 180 / Math.PI).toFixed(0)).join('°, ')}° (their wings seen, not their edge)`);
   assert.ok(lake.filter(Boolean).length / lake.length > 0.9, `${lake.filter(Boolean).length} of ${lake.length}: the water behind them`);
+  // a cut of the wing's (a relaunch further along the wall): they meet it ahead again within 10 s, not a long chase
+  wing.x += 600 * wing.vx / 15; wing.z += 600 * wing.vz / 15;
+  for (let k = 0; k < 100; k++) { const cam = [wing.x - wing.vx / 15 * 13.5, wing.y + 7.5, wing.z - wing.vz / 15 * 13.5]; B.update((t += 0.1), cam); wing.x += wing.vx * 0.1; wing.z += wing.vz * 0.1; }
+  for (const h of B.ridge) assert.ok(Math.hypot(h.pos[0] - wing.x, h.pos[2] - wing.z) < 80, `a hawk ${Math.hypot(h.pos[0] - wing.x, h.pos[2] - wing.z).toFixed(0)} m from the wing after its cut`);
   // the glider gone from the wall: they beat along it again
   B.update((t += 0.1), [3000, 50, 3000]); wing.x = 6000; wing.z = 6000;
   for (let k = 0; k < 300; k++) B.update((t += 0.1), [3000, 50, 3000]);
