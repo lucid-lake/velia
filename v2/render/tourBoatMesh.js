@@ -61,6 +61,7 @@ export const PONTOON = Object.freeze({
   ...BASE, length: SIZE.length, beam: SIZE.beam, deckZ: sz(BASE.deckZ), tubeX: +(BASE.tubeX * KX).toFixed(4), chamfer: +(BASE.chamfer * KZ).toFixed(4),
   winTop: +mapY(BASE.winTop).toFixed(4), headerTop: +mapY(BASE.headerTop).toFixed(4), roofY: SIZE.roofY, roofT: +(BASE.roofT * KY).toFixed(4),
   roofZ: sz(BASE.roofZ), roofHalfW: +(BASE.roofHalfW * KX).toFixed(4), posts: sz(BASE.posts), postX: +(BASE.postX * KX).toFixed(4),
+  postY: Object.freeze([+mapY(BASE.band[1]).toFixed(4), +mapY(BASE.winTop).toFixed(4)]),
   glass: Object.freeze({ halfW: +(BASE.glass.halfW * KX).toFixed(4), z: sz(BASE.glass.z) }),
   swim: Object.freeze({ z: sz(BASE.swim.z), y: BASE.swim.y, x: sx(BASE.swim.x) }), outX: sx(BASE.outX), outZ: +(BASE.outZ * KZ).toFixed(4),
   text: Object.freeze({ ...BASE.text, zc: +(BASE.text.zc * KZ).toFixed(4) }),
@@ -68,6 +69,7 @@ export const PONTOON = Object.freeze({
 // the clear kayak (3.4 m × 0.85 m, two seats; ours as deep as the paddlers' seat needs)
 export const CLEAR_KAYAK = Object.freeze({ length: 3.4, beam: 0.85, z0: -1.75, z1: 1.65, sheer: 0.31, sheerEnd: 0.37, rocker: 0.08, seats: Object.freeze([0.2, -0.65]), seatTop: 0.105, cockpit: Object.freeze([-1.15, 0.78]) });
 export const LOD_M = 260;   // the high pontoon within this of the eye
+export const POST_STEP_M = 0.25;   // m: the posts' lengths between joints (the shortest ripple 0.5 m)
 // the name's strokes in letter units (a cap 7 tall, 4 wide; a stroke STROKE wide), for the shader's distance-field lettering
 export const STROKE = 0.95;
 export const GLYPH_SEGS = Object.freeze({
@@ -216,8 +218,10 @@ export function buildPontoon({ lod = 'high' } = {}) {
   const capPts = [[hw - c, dz0], [hw, dz0 + c], [hw, dz1 - 0.5], [0.95, dz1]], capP = [[-hw + c, dz0], [-hw, dz0 + c], [-hw, dz1 - 0.5], [-0.05, dz1]];
   B.tube(capPts.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube); B.tube(capP.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube);
   if (hi) for (const pts of [capPts, capP]) B.tube(pts.map(([x, z]) => [x * 1.003, b1 - 0.09, z]), 0.008, 4, S.cream);
-  // the posts (2 in aluminium) to the header; the smoked windows go between them (buildPontoonGlass)
-  for (const z of P.posts) for (const sx of [-1, 1]) B.cyl([sx * P.postX, b1, z], [sx * P.postX, P.winTop, z], P.postR, hi ? 10 : 4, S.tube);
+  // the posts (2 in aluminium) to the header, in POST_STEP_M lengths up close (her mirror bends each joint with the ripples:
+  // render/tourBoat.js ripLat; past LOD_M a post is a pixel and one length); the smoked windows go between them (buildPontoonGlass)
+  const postN = hi ? Math.ceil((P.winTop - b1) / POST_STEP_M) : 1;
+  for (const z of P.posts) for (const sx of [-1, 1]) B.tube(Array.from({ length: postN + 1 }, (_, i) => [sx * P.postX, b1 + (P.winTop - b1) * i / postN, z]), P.postR, hi ? 6 : 4, S.tube);
   if (hi) for (const sx of [-1, 1]) B.tube([[sx * P.postX, P.winTop, P.posts[0]], [sx * P.postX, P.winTop, P.posts[P.posts.length - 1]]], P.postR * 0.9, 8, S.tube);   // the window head rail
   // the header: a white panel from the window head to the roof, all round her cabin (her sides and its front and back)
   const [rz0, rz1] = P.roofZ, hx = P.postX + 0.01;

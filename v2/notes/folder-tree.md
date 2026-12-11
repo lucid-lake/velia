@@ -47,6 +47,8 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
                        water's mirror of the land, the GPU height probe
   render/water.js      the FFT sea (M1); M2: blended over the bed, the depth, the deep body, the soft shore, the mirrored land;
                        M5c: the footprint's roughness, the averaged mirror, the rough Fresnel, v1's Beckmann glint
+  render/crestSpray.js the spray blown off a storm's breaking crests (slots thrown from the foam map's fresh caps, one billboard pass after the water)
+  sim/crestSpray.js    its numbers and the JS twins of its weight, source, throws and flight (pure)
   render/water-aa.js   M5c: the specular anti-aliasing maths (JS, tested) and the same formulas as WGSL
   render/shaders.js    the shared WGSL head, the fullscreen triangle (reversed z), the tonemap
   sim/clouds.js        M5a: the deck's numbers (v1's CLOUD_DECK), the key's direction mapping, the amortised bake schedule,

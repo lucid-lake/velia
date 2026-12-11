@@ -183,6 +183,13 @@ export const POLICIES = Object.freeze({
   heroContact: { fixed: true, axes: 'flags', aliases: '?contact=0 (off, the A/B)',
     why: 'the player\'s sloop sits in the water: the contact line, the shade beside her and the ripple ring (one quad) on every device; ?contact=0 the A/B',
     tier: (p, c) => (c.flags.contact === '0' || c.flags.contact === 0 || c.flags.contact === false ? 'off' : 'on') },
+  // --- the other craft's contact with the lake (v2/render/boatContact.js): the sloops on the boat's rival slots (Regatta's rivals, the busy
+  // lake, the boats at anchor), the kayaks and paddleboards, the glass boat's logs: one instanced quad per kind after the water (no
+  // texture, no new pass). A desktop or a tablet; a phone has none of these craft but Regatta's one near rival, and the phone is
+  // smooth sailing first ---
+  craftContact: { fixed: true, axes: 'form', aliases: '?craftcontact=0 (off, the A/B), ?craftcontact=1 (on, a phone too), ?profile=form:phone',
+    why: 'the other craft sit in the water (the sloops on the rival slots, the kayaks and paddleboards, the glass boat\'s logs: their line, shade, lace and bow water, one quad each kind) on a tablet or a desktop; a phone has none',
+    tier: (p, c) => (c.flags.craftcontact === '0' ? 'off' : c.flags.craftcontact === '1' ? 'on' : phoneOnly(p, c) ? 'off' : 'on') },
   // --- Halcyon's live waterline on her hull (v2/render/boat/meniscus.js: the lap climbing her boot top, the wet strip over it and the
   // water's colour up to it): a desktop or a tablet; a phone keeps the contact tone on the drawn water (no lap noise or sines per hull
   // pixel: the phone is smooth sailing first) ---
@@ -441,6 +448,12 @@ export const POLICIES = Object.freeze({
   shoreSpray: { fixed: false, axes: 'gpu', aliases: '?levers=lite (main.js pins it)',
     why: 'the shore\'s lite train (one train, no lean, lace or spray) at L2-L3',
     tier: (p) => (p.gpu != null && p.gpu >= 2 ? 'lite' : 'full') },
+  // the spray blown off a storm's breaking crests (v2/render/crestSpray.js: one compute and one billboard pass, its pipelines in
+  // the storm's group, thrown from the foam map's caps): a desktop and a tablet whose water keeps the foam map (waterDetail); a
+  // phone never builds it
+  crestSpray: { fixed: true, axes: 'form', aliases: '?profile=form:phone (off)',
+    why: 'the spray blown off the breaking crests in a storm or a gale (v2/render/crestSpray.js) on a desktop or a tablet with the foam map (waterDetail); none on a phone',
+    tier: (p, c) => (phoneOnly(p, c) ? 'off' : 'on') },
   // --- Regatta's fleet (the race fixes, 2026-11-18) ---
   fleetDetail: { fixed: false, axes: 'form, gpu', aliases: '',
     why: 'the sailboats\' full-detail budget (Regatta\'s rivals, the lake\'s cruising boats and the boats at anchor): every boat 72 px tall or more on a desktop at L0-L1; one on a phone or at L2-L3 (a tablet by its level; v2/regatta/lod.js LOD_BANDS.lite). The rest draw the middle boat',

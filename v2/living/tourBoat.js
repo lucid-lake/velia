@@ -17,10 +17,10 @@ import { createVesselWake } from '../render/vesselWake.js';
 
 const WAKE_M = 1500;   // m: her wake's map is written while she is this near the eye
 
-export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null, under = false, caustics = null }) {
+export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null, under = false, contact = false, caustics = null }) {   // contact: her logs' contact with the water (src/core/features.js craftContact)
   // her wake on the water (the full tier: the vessels' map in the player's wake buffer, render/vesselWake.js); lite keeps the foam discs
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake }) : null;
-  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks, under, caustics });
+  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks, under, contact, caustics });
   let T = null, water = null, terrain = null, windField = null, clips = null, asking = null, sound = null, lastEye = [0, 0, 0], simT = 0, clk = null;
   const lite = tier === 'lite';
   const ask = () => {
@@ -63,6 +63,7 @@ export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, 
     set wakeRepeat(n) { if (VW) VW.repeat = Math.max(1, n | 0); },
     drawSolid(pass, c, figures = true) { if (T && self.on) R.drawSolid(pass, c, { figures }); },
     drawClear(pass, c) { if (T && self.on) R.drawClear(pass, c); },
+    drawContact(pass, c) { if (T && self.on) R.drawContact(pass, c); },   // her logs' contact with the water (after the water)
     drawMirror(pass, c) { if (T && self.on) R.drawMirror(pass, c); },   // her mirror in the water (after the water)
     lights(out, o, opts) { return T && self.on ? T.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     setAudio(audio) { if (!P.headless && audio) sound = createTourSound({ audio }); },
