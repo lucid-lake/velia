@@ -47,7 +47,7 @@ test('the glider\'s end card offers each craft not flown beside Launch (the craf
   const { gliderEndModel } = await import('../ui/endCard.js');
   const { CRAFTS } = await import('../ui/crafts.js');
   const m = endCardModel({ cause: 'glider', event: { kind: 'sand', grade: 'clean', others: CRAFTS.filter(([id]) => id !== 'hang') } });
-  assert.deepEqual(m.others.map((o) => [o.id, o.word]), [['para', 'Paraglider']]);
+  assert.deepEqual(m.others.map((o) => [o.id, o.word]), [['para', 'Paraglider'], ['sailplane', 'Sailplane']]);
   assert.equal(m.others[0].label, 'Launch the paraglider');
   assert.deepEqual(gliderEndModel({ kind: 'sand' }).others, []);
 });

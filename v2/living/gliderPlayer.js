@@ -1,6 +1,8 @@
 // The glider as the played thing (the seam: engine/player.js), in its own chunk (living/gliderPlay.js). Launch puts you aloft
-// beside a working thermal near your start; you fly the craft picked on the menu card (a hang glider or a paraglider: one flight model,
-// sim/glider/flight.js, a row of sim/glider/polars.js each; the paraglider's pilot swings under its canopy, sim/glider/swing.js) through the air
+// beside a working thermal near your start (the sailplane: at the tow's release over the lake, sim/glider/launch.js); you fly the craft
+// picked on the menu card (a hang glider, a paraglider or a sailplane: one flight model, sim/glider/flight.js, a row of
+// sim/glider/polars.js each; the paraglider's pilot swings under its canopy, sim/glider/swing.js; the sailplane comes to rest on a
+// wingtip) through the air
 // (sim/glider/lift.js, sim/thermals.js); the camera is one of the craft's views, cycled by C (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
@@ -48,6 +50,7 @@ export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', '
 export const GLIDER_INERT = new Set(['Space', 'KeyN', 'KeyR', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
 export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglider down: its canopy surges on and drops to the ground ahead of the standing pilot over 2 s
+  restDeg: 8,   // the sailplane at rest: it leans over the same 2 s onto its right wingtip (the main wheel and a tip on the ground)
   veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
@@ -68,7 +71,7 @@ export const VIEW_ROWS = Object.freeze({
   side: Object.freeze(['Side', '<path d="M5 15.6A8 4 0 1 0 8.4 9"/><path d="M8.6 6.2 8.4 9l-2.7.6"/><path d="M9.4 12.4 12 11l2.6 1.4"/>']),
   ground: Object.freeze(['Ground', '<path d="M2.5 20.5 8 15.6l3.4 3 4.2-4.6 5.9 6.5"/><path d="M13.8 7.4 16.8 5.8l3 1.6"/><path d="M6.4 13.4v-2.6M6.4 10.8 9.4 8.6"/>']),
 });
-export const CHASE_MARK = Object.freeze({ hang: 'glider', para: 'paraglider' });
+export const CHASE_MARK = Object.freeze({ hang: 'glider', para: 'paraglider', sailplane: 'sailplane' });
 export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CHASE_MARK[craft] ?? 'glider']));
 // the ring under the flying finger: Tessie's tablet stick's look (living/tessiePlayer.js .tp-stick), shown only while the finger is down
 const RING = Object.freeze({ r: 60, knob: 28, travel: 46 });
@@ -395,9 +398,12 @@ export function createGliderPlayer(ctx) {
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);
-      // the paraglider hangs on its lines: drawn along the air's force on it (lift and drag), which is upright in a steady glide
-      const para = polar.id === 'para', cl = Math.max(drawn.cl, 0.3), pitch = para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : drawn.pitch;
-      ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank,
+      // the paraglider hangs on its lines: drawn along the air's force on it (lift and drag), which is upright in a steady glide; the
+      // sailplane's wing is rigged so its fuselage lies along the path at trim (nose down faster, up slower)
+      const para = polar.id === 'para', cl = Math.max(drawn.cl, 0.3);
+      const pitch = para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : polar.id === 'sailplane' ? drawn.pitch - polar.clTrim / polar.liftSlope : drawn.pitch;
+      const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
+      ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
         n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake }, motes, moteN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
     },
     camera(dt, c, orbit = null) {

@@ -73,7 +73,8 @@ test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen 
   assert.deepEqual(bs, CRAFTS.map(([id, word]) => [id, String(id === 'para'), id === 'para' ? '0' : '-1', word]));
   assert.equal(craftArt('hang'), ART.glider, 'the hang glider: the row\'s own scene');
   assert.equal(craftArt('para'), CRAFT_ART.para, 'the paraglider: its canopy');
-  assert.equal(craftArt('sailplane-test'), ART.glider, 'a craft with no scene keeps the hang glider\'s');
+  assert.equal(craftArt('sailplane'), CRAFT_ART.sailplane, 'the sailplane: its long wing');
+  assert.equal(craftArt('glider-test'), ART.glider, 'a craft with no scene keeps the hang glider\'s');
   const g = activityRow('glider'), para = vignette({ ...g, art: craftArt('para') });
   assert.ok(para.includes(CRAFT_ART.para.bold) && para.includes(CRAFT_ART.para.fine) && !para.includes(ART.glider.bold), 'both cuts of the canopy, not the delta');
 });

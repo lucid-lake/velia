@@ -1,8 +1,8 @@
 // The glider's craft choice and cameras on the real page (live, not a capture):
-//   desktop   Glider picked: its crafts on one line right under its row, indented to the term column; Paraglider draws the canopy in
+//   desktop   Glider picked: its three crafts on one line right under its row, across the card's width; Paraglider draws the canopy in
 //             the Glider cartouche; Launch flies it; the top bar's camera ▾ lists the paraglider's five views; C walks them in order
-//             (each under the dip) back to the chase; down in the lake the end card offers the hang glider beside Launch, and its
-//             press flies the hang glider (saved, the card's strip lit on it), the view kept
+//             (each under the dip) back to the chase; down in the lake the end card offers the other two crafts beside Launch, and the
+//             hang glider's press flies it (saved, the card's strip lit on it), the view kept
 //   iPad      the crafts on one line of 44 px buttons under the Glider row, none cut
 // Run by `npm run test:pages:v2 -- gliderViews` (LAKESHORE_BASE set), or node v2/tests/pages/gliderViews.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -33,9 +33,9 @@ async function open(ipad = false) {
 // the strip as laid out under the Glider row: each craft's box, cut or not, lit or not
 const strip = (page) => page.evaluate(() => {
   const box = (e) => { const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), h: Math.round(b.height), b: Math.round(b.bottom), r: Math.round(b.right) }; };
-  const row = document.querySelector('#lk-load .lk-ledger [data-vb=glider]'), nm = row.querySelector('.nm');
+  const row = document.querySelector('#lk-load .lk-ledger [data-vb=glider]');
   const cs = [...document.querySelectorAll('#lk-load .lk-row.plan .lk-craft')].filter((b) => b.getClientRects().length);
-  return { row: box(row), term: box(nm), card: box(document.querySelector('#lk-load .lk-card')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
+  return { row: box(row), card: box(document.querySelector('#lk-load .lk-card')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
     crafts: cs.map((b) => ({ id: b.dataset.craft, on: b.getAttribute('aria-checked') === 'true', lines: (() => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; })(), ...box(b) })) };
 });
 const flying = (page, craft) => page.waitForFunction((c) => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft' && g.craftId === c; }, craft, { timeout: 45000, polling: 16 });
@@ -44,9 +44,9 @@ try {
   {
     const { ctx, page, errors, tap } = await open();
     let s = await strip(page);
-    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === 'hang:true,para:false', `the hang glider lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
+    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === 'hang:true,para:false,sailplane:false', `the hang glider lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
     check(s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && Math.abs(c.y - s.row.b) <= 4 && c.h >= 36), `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, row ends ${s.row.b})`);
-    check(Math.abs(s.crafts[0].x - s.term.x) <= 14 && s.crafts.at(-1).r <= s.card.r, `on the term column, inside the card (first at ${s.crafts[0].x}, term at ${s.term.x})`);
+    check(Math.abs(s.crafts[0].x - s.row.x) <= 4 && s.crafts.at(-1).r <= s.card.r && s.crafts.every((c) => c.lines === 1), `across the card from the row's edge, inside it, none wrapped (first at ${s.crafts[0].x}, row at ${s.row.x}, card ends ${s.card.r})`);
     await tap('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(400);
     s = await strip(page);
     check(s.art === 'para' && s.crafts.find((c) => c.id === 'para').on, `Paraglider: lit, the canopy drawn in the Glider cartouche (${s.art})`);
@@ -63,7 +63,7 @@ try {
     await page.waitForFunction(() => document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 30000 });
     await page.waitForTimeout(800);
     const btns = await page.evaluate(() => [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent.trim()));
-    check(btns.join() === 'Launch,Hang glider,Menu', `the end card: Launch, the other craft, Menu (${btns.join()})`);
+    check(btns.join() === 'Launch,Hang glider,Sailplane,Menu', `the end card: Launch, the other crafts, Menu (${btns.join()})`);
     await page.click('#lk-end .bt [data-other=hang]'); await flying(page, 'hang'); await page.waitForTimeout(600);
     const after = await page.evaluate(() => ({ saved: JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').glider, view: window.__velia.played.get('glider').stats().view }));
     check(after.saved === 'hang' && after.view === 'tip', `its press flies the hang glider, saved, the wingtip kept (${JSON.stringify(after)})`);
@@ -73,7 +73,7 @@ try {
   {
     const { ctx, page, errors } = await open(true);
     const s = await strip(page);
-    check(s.crafts.length === 2 && s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && c.h >= 44 && c.lines === 1), `iPad: the crafts on one line of 44 px buttons, none wrapped (${JSON.stringify(s.crafts)})`);
+    check(s.crafts.length === 3 && s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && c.h >= 44 && c.lines === 1), `iPad: the crafts on one line of 44 px buttons, none wrapped (${JSON.stringify(s.crafts)})`);
     check(errors.length === 0, `iPad: no page errors (${errors[0] ?? 'none'})`);
     await ctx.close();
   }

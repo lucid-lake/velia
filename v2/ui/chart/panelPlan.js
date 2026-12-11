@@ -24,7 +24,7 @@
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
 // offers: (id) → bool, whether the legend shows that activity's row (ui/sail.js reads engine/activities.js listed).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
-// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER, the sub-modes' widget: small caps on one
+// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER · SAILPLANE, the sub-modes' widget: small caps on one
 // hairline, the chosen one's amber pip); a press picks at once, saved as the settings' glider (the next Launch flies it; in play it
 // launches when the card closes: living/gliderPlayer.js).
 // Another activity than Sail picked (one way to play, no sub-modes): its row's caption holds the strip, the go button reads its row's
@@ -260,14 +260,16 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
   font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
-/* the glider's crafts: the sub-modes' strip (small caps on one hairline, spread across the term column, the chosen one's amber pip),
-   one line while the crafts fit, wrapped onto a second line beside a third craft; the slot is measured (fitCaption), so nothing moves */
+/* the glider's crafts: the sub-modes' strip (small caps on one hairline, spread across its width, the chosen one's amber pip), one
+   line while the crafts fit, wrapped onto a second where they do not; the slot is measured (fitCaption), so nothing moves */
 ${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
-  column-gap:14px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
+  column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
+/* one column: the three crafts need the card's whole width for one line, so their strip reaches back over the term column's indent */
+${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
   cursor:pointer;white-space:nowrap;
-  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;

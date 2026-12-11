@@ -21,6 +21,7 @@
 // most lake with a low sun out of the frame, at trim speed, already on the circle a pilot flies in that core: 32 m from it on
 // the side she turns (side 1: clockwise from above, the eagle's way), 25 m ahead of abeam, so a bank keeps her climbing from the
 // first frame; raised in 50 m steps until 600 m ahead clears the ground by 150 m.
+// The sailplane does not foot-launch: the same search picks the slope, and the tow releases it over the lake (release: LAUNCH.tow).
 import { THERMALS, dayCurve } from '../thermals.js';
 import { POLARS, steadyGlide } from './polars.js';
 import { rho } from './flight.js';
@@ -30,7 +31,10 @@ export const LAUNCH = Object.freeze({
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
   height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
-  bands: { para: [200, 300] },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
+  bands: { para: [200, 300] },
+  // the sailplane starts at the tow's release, over the lake: the release point up to offM off the nearest shore toward the chosen slope
+  // (or the boat's own place when nearer the shore), upM over the lake, heading along that shore with the most lake in the view
+  tow: { upM: 700, offM: 900, stepM: 50, findM: 6000 },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
@@ -120,7 +124,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     if (best) { site = { id: 'search', name: null, slope: { x: best.x, z: best.z }, facingDeg: facingOf(best.n), source: 'search' }; break; }
   }
   if (!site) return lakeLaunch();
-  return place(site);
+  return polar.id === 'sailplane' ? release(site) : place(site);
 
   function place(st, over = null) {
     const D = dayCurve(h), zi = Math.max(THERMALS.pin.zi, THERMALS.ziLo + (THERMALS.ziHi - THERMALS.ziLo) * D);
@@ -174,6 +178,25 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     return ((best % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   }
 
+  // the sailplane's start: the tow releases it over the lake near the boat, offM off the shore below the chosen slope, upM over the lake
+  // (under the lift's ceiling), heading along the shore (the slope's wall on one hand, its ridge lift and its pinned thermal a turn away)
+  // with the most lake in the view; the eagle circles the slope's thermal as for every craft
+  function release(st) {
+    const T = L.tow, thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
+    const dx = st.slope.x - from.x, dz = st.slope.z - from.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    // the last water on the way from the boat to the slope, then back offM from it (never behind the boat)
+    let shore = 0;
+    for (let k = 0; k <= Math.min(d, T.findM); k += T.stepM) { if (height(from.x + ux * k, from.z + uz * k) >= 0) break; shore = k; }
+    const back = Math.max(0, shore - T.offM), px = from.x + ux * back, pz = from.z + uz * back;
+    const y = Math.max(T.upM, Math.max(0, height(px, pz)) + L.clearM);
+    const along = Math.atan2(ux, -uz) + Math.PI / 2;   // the shore's way: across the line to the slope
+    const heading = lakeHeading(px, pz, y, along);
+    const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
+    const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
+    const ey = Math.max(0, height(st.slope.x, st.slope.z), src?.sy ?? 0) + L.height[0];
+    return { ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { x: src?.sx ?? st.slope.x, y: ey, z: src?.sz ?? st.slope.z } };
+  }
+
   // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead
   function lakeLaunch() {
     let shore = null;
@@ -183,6 +206,6 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     }
     const b = shore ? shore.b : 0, sx = shore ? shore.x : from.x, sz = shore ? shore.z : from.z;
     const st = { id: 'lake', name: null, slope: { x: sx + L.lake.offM * Math.sin(b), z: sz - L.lake.offM * Math.cos(b) }, facingDeg: ((b / DEG) + 180) % 360, source: 'lake' };
-    return place(st, L.lake.up);
+    return polar.id === 'sailplane' ? release(st) : place(st, L.lake.up);
   }
 }

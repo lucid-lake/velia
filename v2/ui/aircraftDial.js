@@ -33,6 +33,9 @@ export const AIRCRAFT = Object.freeze({
   hang: Object.freeze({ id: 'hang', mark: 'glider', scale: Object.freeze({ kn: Object.freeze({ max: 60, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 3000 }),
   // the paraglider: 22 to 55 km/h fills the face (its trim near the top, the bar's end two thirds round); it stays low and local
   para: Object.freeze({ id: 'para', mark: 'paraglider', scale: Object.freeze({ kn: Object.freeze({ max: 40, major: 10, minor: 2 }), kmh: Object.freeze({ max: 80, major: 20, minor: 5 }) }), varioMs: 5, mapM: 2000 }),
+  // the sailplane: 0 to 140 kn (260 km/h) holds its stall near 30 kn, its rough-air top near 80 and its Vne near 120; it goes far, so
+  // the map reaches 8 km
+  sailplane: Object.freeze({ id: 'sailplane', mark: 'sailplane', scale: Object.freeze({ kn: Object.freeze({ max: 140, major: 20, minor: 5 }), kmh: Object.freeze({ max: 260, major: 40, minor: 10 }) }), varioMs: 5, mapM: 8000 }),
 });
 // speeds: m/s indicated (stallMs: the lowest steady flight; smoothMs: the top of the normal range; vneMs: never exceed)
 export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({ ...AIRCRAFT[craft], stallMs, smoothMs, vneMs });
