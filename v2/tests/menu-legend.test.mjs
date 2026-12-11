@@ -64,3 +64,17 @@ test('a new activity row appears in the legend with no card code: appended after
   const own = addActivity({ id: 'heli-test', label: 'Helicopter', sub: 'the whole lake from above', art: { fine: '<path class="s" d="M1 1h2"/>', bold: '<path class="s" d="M1 1h3"/>' }, feature: null, chunk: null, played: 'heli-test', pipes: [], modes: [] });
   assert.match(vignette(own), /<g class="f"><path class="s" d="M1 1h2"\/><\/g><g class="b"><path class="s" d="M1 1h3"\/><\/g>/, 'a row may bring its own scene');
 });
+
+test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen one lit and the tab stop), and the Glider cartouche drawn as the craft picked', async () => {
+  const { craftsHtml } = await import('../ui/chart/panelPlan.js');
+  const { CRAFTS } = await import('../ui/crafts.js');
+  const { craftArt, CRAFT_ART } = await import('../ui/activityArt.js');
+  const bs = [...craftsHtml('para').matchAll(/data-craft="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">([^<]+)</g)].map((m) => [m[1], m[2], m[3], m[4]]);
+  assert.deepEqual(bs, CRAFTS.map(([id, word]) => [id, String(id === 'para'), id === 'para' ? '0' : '-1', word]));
+  assert.equal(craftArt('hang'), ART.glider, 'the hang glider: the row\'s own scene');
+  assert.equal(craftArt('para'), CRAFT_ART.para, 'the paraglider: its canopy');
+  assert.equal(craftArt('sailplane'), CRAFT_ART.sailplane, 'the sailplane: its long wing');
+  assert.equal(craftArt('glider-test'), ART.glider, 'a craft with no scene keeps the hang glider\'s');
+  const g = activityRow('glider'), para = vignette({ ...g, art: craftArt('para') });
+  assert.ok(para.includes(CRAFT_ART.para.bold) && para.includes(CRAFT_ART.para.fine) && !para.includes(ART.glider.bold), 'both cuts of the canopy, not the delta');
+});

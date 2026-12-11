@@ -37,10 +37,11 @@ import { shipClock } from '../../../src/ui/shipClock.js';
 import { plateHtml, KIND_OF } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
-import { vignette } from '../activityArt.js';
+import { vignette, craftArt } from '../activityArt.js';
 import { activityRows, activityRow, homeActivity } from '../../engine/activities.js';
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
+import { CRAFTS } from '../crafts.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -57,8 +58,9 @@ const ROW_H = 48, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
-// the glider's crafts in the strip (the settings' glider ids, src/ui/settings.js GLIDERS), in the order they read
-export const CRAFTS = Object.freeze([Object.freeze(['hang', 'Hang glider']), Object.freeze(['para', 'Paraglider']), Object.freeze(['sailplane', 'Sailplane'])]);
+// the glider's crafts' strip (ui/crafts.js CRAFTS): its radio buttons, the chosen one lit and the tab stop
+export const craftsHtml = (on) => CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}"`
+  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${esc(word)}</button>`).join('');
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -258,13 +260,16 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
   font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
-${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex;left:0;right:0;height:36px;padding:0;pointer-events:auto;align-items:stretch;
-  font:500 14px/1 var(--lk-font);opacity:1;border-bottom:1px solid rgb(28 35 64 / .22)}
-${T} .lk-sheet .lk-row.plan > .tcap.craft{height:44px}
-/* one column: the glider's three crafts need the card's whole width, so their strip reaches back over the term column's indent */
+/* the glider's crafts: the sub-modes' strip (small caps on the next row's hairline, spread across its width, the chosen one's amber pip), one
+   line while the crafts fit, wrapped onto a second where they do not; the slot is measured (fitCaption), so nothing moves */
+${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
+  column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1}
+${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
+/* one column: the three crafts need the card's whole width for one line, so their strip reaches back over the term column's indent */
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
-  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
+  cursor:pointer;white-space:nowrap;
+  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
@@ -355,14 +360,22 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     tcap.classList.toggle('craft', crafts);
     const cap = boat === 'halcyon' ? '' : pickRow(boat)?.caption ?? '';
     if (!crafts) { for (const a of ['role', 'aria-label', 'aria-description']) tcap.removeAttribute(a); tcap.textContent = cap; return; }
-    const on = store()?.get?.('glider') ?? 'hang';
     tcap.setAttribute('role', 'radiogroup'); tcap.setAttribute('aria-label', 'Glider'); tcap.setAttribute('aria-description', cap);
-    tcap.innerHTML = CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}" aria-checked="${id === on}"`
-      + ` tabindex="${id === on ? 0 : -1}">${word}</button>`).join('');
+    tcap.innerHTML = craftsHtml(craftOn());
+  }
+  const craftOn = () => store()?.get?.('glider') ?? CRAFTS[0][0];   // the settings refuse an unknown craft (src/ui/settings.js GLIDERS)
+  // the Glider row's cartouche shows the craft picked (ui/activityArt.js craftArt), so the pick reads from the legend too
+  function paintCraftArt() {
+    const b = led.querySelector('[data-vb=glider]'), row = activityRow('glider'), svg = b?.querySelector('svg.vg');
+    if (!svg || !row) return;
+    const id = craftOn();
+    if (svg.dataset.craft === id) return;
+    const box = doc.createElement('div'); box.innerHTML = vignette({ ...row, art: craftArt(id) });
+    const next = box.firstElementChild; next.dataset.craft = id; svg.replaceWith(next);
   }
   tcap?.addEventListener('click', (e) => {
     const b = e.target.closest?.('button[data-craft]'); if (!b) return;
-    e.stopPropagation(); store()?.set?.('glider', b.dataset.craft); paintCaption();
+    e.stopPropagation(); store()?.set?.('glider', b.dataset.craft); paintCaption(); paintCraftArt();
     tcap.querySelector(`[data-craft=${b.dataset.craft}]`)?.focus({ preventScroll: true });
   });
   tcap?.addEventListener('keydown', (e) => {
@@ -520,13 +533,20 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   function fitCaption(live) {
     if (!tcap) return;
     const caps = live.map((b) => (b.dataset.vb === 'halcyon' ? '' : pickRow(b.dataset.vb)?.caption ?? '')).filter(Boolean);
-    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}`;
+    const crafts = live.some((b) => b.dataset.vb === 'glider');
+    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}|${crafts}`;
     if (key === capKey) return;
     capKey = key;
     let h = 0;
-    if (pill.clientWidth && caps.length) {
-      const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true'); pill.appendChild(m);
+    if (pill.clientWidth && (caps.length || crafts)) {
+      const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true');
+      m.classList.remove('craft'); pill.appendChild(m);
       for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
+      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge)
+      if (crafts) {
+        m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = craftsHtml('');
+        h = Math.max(h, m.getBoundingClientRect().height - CAP_AIR);
+      }
       m.remove();
     }
     const v = h ? `${Math.ceil(h + CAP_AIR)}px` : '';
@@ -552,7 +572,9 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       if (plan.style.getPropertyValue('--lk-after') !== after) plan.style.setProperty('--lk-after', after);
       const cap = seg.querySelector('.lgcap'), r = pickRow(boat), h = r ? `<b>${esc(r.label)}</b>${r.sub ? `, <i>${esc(r.sub)}</i>` : ''}` : '';
       if (cap && cap.innerHTML !== h) cap.innerHTML = h;
-      fitCaption(live); }
+      paintCraftArt(); fitCaption(live); }
+    // a craft picked elsewhere (the end card)
+    if (boat === 'glider' && tcap?.querySelector('[aria-checked=true]')?.dataset.craft !== craftOn()) paintCaption();
     const place = text('[data-v=place]') || bp()?.name?.() || '';
     set('place', place);
     const c = cond();

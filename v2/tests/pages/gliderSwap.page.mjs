@@ -1,7 +1,7 @@
 // The glider on the real page (living/gliderPlayer.js through the activity switch), live (not a capture):
 //   the default page lists the glider (a desktop) and fetches no glider file before its first pick; held T opens the wheel with Glider
 //   in its third slot; 3 while T is held launches: aloft within seconds, over 150 m up, the boat handed to the skipper's shuttle; D held
-//   1.5 s banks the wing past 10° and the turn holds when let go; C steps to the pilot's eye and back; a tap on T is the boat again,
+//   1.5 s banks the wing past 10° and the turn holds when let go; C steps to the pilot's eye, then the wingtip; a tap on T is the boat again,
 //   the shuttle gone, no page error
 // Run by `npm run test:pages:v2 -- gliderSwap` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSwap.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -65,7 +65,7 @@ try {
   const v1 = (await G(page)).view;
   await page.keyboard.press('KeyC'); await page.waitForTimeout(900);
   const v2 = (await G(page)).view;
-  check(v1 === 'eye' && v2 === 'chase', `C: the pilot's eye (${v1}), then the chase again (${v2})`);
+  check(v1 === 'eye' && v2 === 'tip', `C: the pilot's eye (${v1}), then the wingtip (${v2})`);
   await page.keyboard.press('KeyT');
   await maybe(page, () => window.__velia.played.as === 'boat', 5000, 'the boat played again');
   s = await G(page);

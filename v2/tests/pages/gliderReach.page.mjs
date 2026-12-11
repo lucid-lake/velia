@@ -1,6 +1,6 @@
 // The glider reached from every surface and flown by every hand, on the real page (live, not a capture):
 //   desktop   the menu card's activity row shows Glider; its tab reads Launch with its caption; Launch puts you aloft within 3 s; the top
-//             bar drops Cruise and its camera ▾ lists Chase · Pilot (a pick steps the view); the H panel shows the glider's rows; Menu ›
+//             bar drops Cruise and its camera ▾ lists Chase · Pilot · Wingtip · Side · Ground (a pick steps the view); the H panel shows the glider's rows; Menu ›
 //             Keys opens on the Glider tab
 //   gamepad   (a stubbed standard pad) the left stick banks the wing, Y steps the view, d-pad up (T's tap) takes you back to the boat
 //   iPad      (its UA, a finger) a finger on the right half flies the bar: the wing banks and a ring shows under it while it is down; a
@@ -66,7 +66,7 @@ try {
     check(!bar.cruise && bar.act === 'Glider', `the top bar: no Cruise toggle, the activity button says Glider (${JSON.stringify(bar)})`);
     await page.click('.lk-view .xt[data-x=views]'); await page.waitForTimeout(300);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-timepick[aria-label=View] button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));
-    check(rows.join() === 'Chase,Pilot', `the camera ▾ lists the glider's views (${rows.join(', ')})`);
+    check(rows.join() === 'Chase,Pilot,Wingtip,Side,Ground', `the camera ▾ lists the hang glider's views (${rows.join(', ')})`);
     await page.click('.lk-timepick[aria-label=View] button[data-id=eye]');
     await maybe(page, () => window.__velia.played.get('glider').stats().view === 'eye' && document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent === 'Pilot', 3000, 'the pilot\'s eye, the button repainted');
     const pv = { view: (await G(page)).view, word: await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent) };
