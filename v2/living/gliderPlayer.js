@@ -19,7 +19,7 @@ import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch } from '../sim/glider/launch.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
-import { createCover, groundKind } from '../sim/glider/cover.js';
+import { createCover, groundKind, beachAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam } from '../sim/gliderCam.js';
 import { createKeyRamp } from '../sim/gliderInput.js';
@@ -63,7 +63,8 @@ export function createGliderPlayer(ctx) {
 
   function kindAt(x, z) {
     const h = height(x, z), e = 20, sl = Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e);
-    return groundKind(h, sl, cover.coverOf(x, z, cv));
+    cover.coverOf(x, z, cv);
+    return groundKind(h, sl, cv, beachAt(height, x, z, sl, cv.urban));
   }
 
   // ---- the keys: a base layer of the focus stack while you fly ----

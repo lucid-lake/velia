@@ -1,7 +1,8 @@
 // The glider's ground cover near the starts (v2/sim/glider/cover.js reads it): v2 holds no cover on the CPU, so the
 // launch search's town rule, its rock weight and the landing's ground kinds read a baked table. Per 200 m cell within
-// 4 km of every birthplace of a region (one box per region), four bytes: the urban, forest, rock and beach shares (0–255),
-// each the mean of 4 × 4 samples of the lake-wide grids (src/sim/terrain.js coverAt, NLCD 2021). Each region's 4 m level
+// 4 km of every birthplace of a region (one box per region), three bytes: the urban, forest and rock shares (0–255), each
+// the mean of 4 × 4 samples of the lake-wide grids (src/sim/terrain.js coverAt, NLCD 2021). The beach, a strip tens of
+// metres wide at the water, is not a cell's share: cover.js beachAt finds it at the point from the height. Each region's 4 m level
 // box rides along (its manifest's box, else the bay's 2 m grid), so the search can prefer the start's detailed ground.
 //   node tools/v2-glider-cover-bake.mjs            write v2/sim/glider/cover.json
 //   node tools/v2-glider-cover-bake.mjs --check    exit 1 if the committed file differs from a fresh bake
@@ -25,20 +26,20 @@ export function bakeCover() {
     if (!births.length) continue;
     const i0 = Math.floor((Math.min(...births.map((b) => b.x)) - REACH) / CELL), i1 = Math.floor((Math.max(...births.map((b) => b.x)) + REACH) / CELL);
     const j0 = Math.floor((Math.min(...births.map((b) => b.z)) - REACH) / CELL), j1 = Math.floor((Math.max(...births.map((b) => b.z)) + REACH) / CELL);
-    const ni = i1 - i0 + 1, nj = j1 - j0 + 1, bytes = new Uint8Array(ni * nj * 4);
+    const ni = i1 - i0 + 1, nj = j1 - j0 + 1, bytes = new Uint8Array(ni * nj * 3);
     for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) {
-      const s = [0, 0, 0, 0];
+      const s = [0, 0, 0];
       for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) {
         const c = coverAt((i0 + i + (a + 0.5) / SUB) * CELL, (j0 + j + (b + 0.5) / SUB) * CELL);
-        s[0] += c.urban; s[1] += c.forest; s[2] += c.rock; s[3] += c.beach;
+        s[0] += c.urban; s[1] += c.forest; s[2] += c.rock;
       }
-      for (let k = 0; k < 4; k++) bytes[(j * ni + i) * 4 + k] = Math.round((255 * s[k]) / (SUB * SUB));
+      for (let k = 0; k < 3; k++) bytes[(j * ni + i) * 3 + k] = Math.round((255 * s[k]) / (SUB * SUB));
     }
     const man = r.level ? resolve(ROOT, 'terrain', r.level.dir, r.level.full) : null;
     const level = man && existsSync(man) ? JSON.parse(readFileSync(man, 'utf8')).box : bayBox;
     regions.push({ id: r.id, i0, j0, ni, nj, level, data: Buffer.from(bytes).toString('base64') });
   }
-  return `${JSON.stringify({ v: 1, cellM: CELL, regions })}\n`;
+  return `${JSON.stringify({ v: 2, cellM: CELL, regions })}\n`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

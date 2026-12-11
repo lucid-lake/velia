@@ -3,7 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { flareStrength, gradeOf, createLanding, LANDING } from '../sim/glider/landing.js';
-import { groundKind } from '../sim/glider/cover.js';
+import { readFileSync } from 'node:fs';
+import { createCover, groundKind, beachAt } from '../sim/glider/cover.js';
+import { heightAt } from '../../src/sim/terrain.js';
+import { gliderEndModel } from '../ui/endCard.js';
 import { createCraft, stepFrame, rho, steadyGlide } from '../sim/glider/flight.js';
 import { POLARS } from '../sim/glider/polars.js';
 
@@ -27,7 +30,7 @@ function land({ kind = 'sand', bank = 0, assist = true, forest = 0, h = 6, groun
   const air = { wx: 0, wy: 0, wz: head, dw: 0 };   // head: a wind from the north (m/s), into the wing's heading
   const c = createCraft(P, { p: { x: 0, y: h, z: 0 }, heading: 0, speedMs: steadyGlide(P, 1, rho(h)).speedMs, w: { x: 0, y: 0, z: head } });
   c.bank = bank;
-  const lm = createLanding({ height: groundY, kindAt: () => kind, coverOf: (x, z, o) => Object.assign(o, { urban: 0, forest, rock: 0, beach: 0, known: true }) });
+  const lm = createLanding({ height: groundY, kindAt: () => kind, coverOf: (x, z, o) => Object.assign(o, { urban: 0, forest, rock: 0, known: true }) });
   const events = [];
   let touched = false, t = 0;
   for (let i = 0; i < s * 60 && lm.state !== 'ended'; i++) {
@@ -77,10 +80,21 @@ test('over forest the settle begins before any contact; water fades the wing\'s 
   assert.ok(Math.hypot(c.v.x, c.v.z) < 0.5, `speed ${Math.hypot(c.v.x, c.v.z)}`);
 });
 
-test('ground kinds from the cover', () => {
-  const c = (o) => ({ urban: 0, forest: 0, rock: 0, beach: 0, known: true, ...o });
+test('ground kinds from the cover and the beach at the point', () => {
+  const c = (o) => ({ urban: 0, forest: 0, rock: 0, known: true, ...o });
   assert.equal(groundKind(-1, 0, c({})), 'water'); assert.equal(groundKind(5, 0.7, c({})), 'rock');
   assert.equal(groundKind(5, 0, c({ urban: 0.4 })), 'town'); assert.equal(groundKind(5, 0, c({ forest: 0.6 })), 'trees');
-  assert.equal(groundKind(1, 0, c({ beach: 0.5 })), 'sand'); assert.equal(groundKind(5, 0, c({})), 'meadow');
+  assert.equal(groundKind(1, 0, c({ forest: 0.6 }), 0.5), 'sand'); assert.equal(groundKind(5, 0, c({})), 'meadow');
   assert.equal(groundKind(5, 0.1, { known: false }), 'meadow');
+});
+
+test('the real beaches are sand, though a 200 m cover cell holds only a strip of them: Sand Harbor\'s and Zephyr Cove\'s land "Landed"', () => {
+  const cover = createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8')));
+  const kind = (x, z) => { const e = 20, sl = Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e), cv = cover.coverOf(x, z, {});
+    return groundKind(heightAt(x, z), sl, cv, beachAt(heightAt, x, z, sl, cv.urban)); };
+  for (const [name, x, z] of [['Sand Harbor, the main beach', 14748, -26896], ['Sand Harbor, the boat ramp\'s beach', 14530, -27326], ['Zephyr Cove\'s beach', 13135, -6270]]) {
+    assert.equal(kind(x, z), 'sand', name);
+    assert.equal(gliderEndModel({ kind: kind(x, z), grade: 'clean' }).title, 'Landed', name);
+  }
+  assert.equal(kind(15100, -27500), 'trees', 'the forest above Sand Harbor');
 });
