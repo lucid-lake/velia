@@ -502,8 +502,11 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       screen = mountMapScreen({ host, services, ux: wakeStore ? { wake: wakeStore, layers: true, cursor: true, sailor: parseV2Flags(globalThis.location?.search ?? '').chartlayers !== false } : null, mapHint: { seen: () => !!settings?.get('mapHintSeen'), done: () => settings?.set('mapHintSeen', true), sailSeen: () => !!settings?.get('sailHereSeen'), sailDone: () => settings?.set('sailHereSeen', true) }, box: feature('phoneCard').on, glass: feature('chartGlass').on, setupScene: feature('setupScene').on,
         sources: { boat: () => phys.state, track,
           windAt: () => (windField?.sample ? (x, z, over) => windField.sampleWithin(x, z, B.t, over) : null),   // the Wind row's streaks and the lake buoys' arrows
-          // the played thing while it is not the boat (Tessie: { x, z, heading, depth }): her lens draws her mark, the boat a quiet second one
-          player: () => { const pl = services.get('played'); return pl?.played && pl.as === 'tessie' ? pl.pose?.() ?? null : null; },
+          // the played thing while it is not the boat (Tessie: { x, z, heading, depth }; the glider: { x, z, heading, alt, craft }), with
+          // its id: its lens draws its mark and its own track (trail), the boat a quiet second one; the glider's lens its air (flight)
+          player: () => { const pl = services.get('played'), p = pl?.played ? pl.pose?.() ?? null : null; return p ? { ...p, as: pl.as } : null; },
+          trail: () => { const pl = services.get('played'); return pl?.played ? pl.get?.(pl.as)?.trail?.() ?? [] : []; },
+          flight: () => { const pl = services.get('played'); return pl?.played ? pl.get?.(pl.as)?.chart?.() ?? null : null; },
           // Tessie's Sightings (her lens's second pill): the last time the sailor saw her, else her water (stage/areas.js); the form is
           fireworks: () => day.places?.() ?? [],   // the July 4th shows' places and start times: starbursts and notes on the chart (chartLenses.js showNotes)
           seen: () => seenRows(), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
@@ -529,7 +532,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
         mark: () => world.sailMark?.()?.mark ?? null });
       screen.chart.on('mark', (p) => { const ct = services.get('chartTarget'), r = ct?.sailHere ? ct.sailHere(p) : setWater(p); if (!r.ok && r.text) hint.flash?.(r.text, { secs: 5, kind: 'refuse.mark' }); });   // a double-click (a double-tap) on the map's water: Sail here's shortcut (the target, NAV on it)
       // the Coach's boat on the map in play (mapBoat.js: the cockpit Coach's own drawing, turned to her heading), in place of the sloop glyph
-      import('./chart/mapBoat.js').then(({ mountMapBoatLayer }) => { mapBoatLayer = mountMapBoatLayer({ chart: screen.chart, host, state: () => phys.state, shown: () => !screen.entrance && !host.hidden && !(services.get('played')?.played) }); }).catch((e) => console.error(e));   // as Tessie the chart draws the boat as her quiet second mark
+      import('./chart/mapBoat.js').then(({ mountMapBoatLayer }) => { mapBoatLayer = mountMapBoatLayer({ chart: screen.chart, host, state: () => phys.state, shown: () => !screen.entrance && !host.hidden && !(services.get('played')?.played) && screen.chart.lens?.routes !== false }); }).catch((e) => console.error(e));   // Sail's lens only: as Tessie or the glider the chart draws the boat as a quiet second mark, and another activity's lens picked on the boat draws her plain sloop (no speed, no point of sail)
       services.provide('liveChart', screen.chart);
       services.provide('raceHere', async (id) => { const r = await world.racePlace?.(id); if (!r) return { ok: false, why: 'unknown' }; services.get('menu')?.close?.(); return { ok: true }; });   // a race pin's Race here
       services.provide('mapScreen', screen);

@@ -2,6 +2,7 @@
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { DEG } from '../../engine/math.js';
 import { KIND_DIMS } from '../../sim/mooredFleet.js';
+import { createTrail } from '../../sim/trail.js';
 
 // the moored fleet and the balls as Tessie sees them (v2/sim/tessieHits.js 'still': never a target, held off near the surface, passed
 // under when deep): the hulls from v2/sim/mooredBodies.js near, the balls from the world's ball registry (v2/sim/ballRegistry.js)
@@ -41,8 +42,9 @@ const TESSIE_SIDE = new WeakMap();   // the plug-in → { mod: her chunk, play: 
 // her played thing (engine/player.js): the player's swap, camera, hands and threat under the seam's names; her bubbles (phase 2b,
 //: her run, a sharp turn, a fast dive, the breach and its fall) as the seam's bubble sources
 function playedTessie(P, t) {
-  const was = { psi: null, phase: null, fell: false };
+  const was = { psi: null, phase: null, fell: false, on: false };   // on: played last step (a new visit starts her track afresh)
   let seen = null, clock = 0;   // the last sighting the sailor saw (session only, never stored)
+  const trail = createTrail();   // her swim while she is played, for her lens on the chart (a new visit starts a new one)
   return {
     get active() { return P.active; },
     raw: P,   // her player itself (the page hooks: tessiePlay)
@@ -50,13 +52,14 @@ function playedTessie(P, t) {
     swap: (entry, at) => P.become(entry, at),
     back: (o) => P.back(o),
     camera: (dt, c, orbit) => P.camera(dt, c, orbit),
-    step: (dt) => { P.step(dt); clock += dt; const st = t.sim?.state; if (!P.active && st?.visible && st.spine) seen = { x: st.spine[0], z: st.spine[2], t: clock }; },
+    step: (dt) => { P.step(dt); clock += dt; const st = t.sim?.state; if (!P.active && st?.visible && st.spine) seen = { x: st.spine[0], z: st.spine[2], t: clock }; if (P.active && !was.on) trail.clear(); was.on = P.active; if (P.active && st?.spine) trail.step(dt, st.spine[0], st.spine[2]); },
     threat: () => P.threat(),
     view: () => ({ view: P.view, cam: P.cam }),
     // her head (the kayaks' launch: "no kayaker near the player"), her heading (rad, clockwise from north: her nose's) and her depth
     // (m under the surface) for the chart's mark
     pose() { const s = t.sim?.state, sp = s?.spine; if (!sp) return null; const psi = s.nose?.psi; return { x: sp[0], z: sp[2], heading: Number.isFinite(psi) ? psi : 0, depth: Math.max(0, -sp[1]) }; },
     // the chart's "Tessie seen here": the last time the sailor saw her (her head where she showed, its age in s on the lake's clock); null before
+    trail: () => trail.points,   // her track while she is played (her lens on the chart)
     seen() { return seen ? { x: seen.x, z: seen.z, ageS: clock - seen.t } : null; },
     water: () => t.sim?.area ?? null,   // her water ({ x, z, r }): where she is seen
     bubbles(dt) {

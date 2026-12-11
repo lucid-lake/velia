@@ -20,8 +20,11 @@ test('lensOf: the panel\'s activity ids map to a lens; Sail is the default', () 
   assert.equal(lensOf('halcyon'), LENSES.sail);
   assert.equal(lensOf('boat'), LENSES.sail);
   assert.equal(lensOf('tessie'), LENSES.tessie);
+  assert.equal(lensOf('glider'), LENSES.glider);
   assert.equal(lensOf(undefined), LENSES.sail);
-  for (const L of Object.values(LENSES)) assert.equal(barLayers(L.id).length, 2, `${L.id} has two chips`);
+  for (const L of [LENSES.sail, LENSES.tessie]) assert.equal(barLayers(L.id).length, 2, `${L.id} has two chips`);
+  assert.deepEqual(barLayers(LENSES.glider.id), [], 'the glider: no choice chips (its air is always drawn)');
+  assert.deepEqual(layersFor(LENSES.glider.id).map((l) => l.id), ['depth'], 'the glider keeps Depth only: no Marks, Wind or Services');
   assert.deepEqual(barLayers(LENSES.tessie.id).map((l) => l.word), ['Dive spots', 'Sightings']);
   assert.deepEqual(barLayers(LENSES.sail.id).map((l) => l.word), ['Starts', 'Anchorages']);
 });
@@ -104,4 +107,24 @@ test('the bar\'s chips follow the lens; Races joins only Sail\'s, in Regatta', (
   assert.equal(layerOf('anchorage', barLayers('tessie')), null);
   assert.equal(layerOf('anchorage'), 'anchorages');
   assert.equal(layerOf('racePin', barLayers('boat', true)), 'races');
+});
+
+test('the glider lens: no Sail verb, route, boat speed or wind; its starts at the entrance ("Launch near here"), the boat\'s card in flight', () => {
+  const G = LENSES.glider;
+  assert.deepEqual({ glyph: G.glyph, routes: G.routes, vector: G.vector, wind: G.wind, flight: G.flight, second: G.second },
+    { glyph: 'craft', routes: false, vector: false, wind: false, flight: true, second: 'boat' });
+  for (const L of [LENSES.sail, LENSES.tessie]) assert.equal(L.flight, false, `${L.id}: no glider air`);
+  assert.equal(LENSES.sail.routes, true); assert.equal(LENSES.tessie.routes, false, 'Tessie: no Sail route either');
+  const ent = lensRows(buildPois(src, { mode: 'entrance' }), G, env(), 'entrance');
+  assert.deepEqual(ent.filter((r) => r.kind === 'birthplace').map((r) => [r.ref, r.action]), [['fannette', 'launchNear'], ['narrows', 'launchNear'], ['harbour', 'launchNear']]);
+  assert.equal(ACTION_WORDS.launchNear, 'Launch near here');
+  const play = lensRows(buildPois(src, { mode: 'play' }), G, env(), 'play');
+  assert.ok(!play.some((r) => r.kind === 'birthplace'), 'in flight no start pin (no Start here)');
+  for (const rows of [ent, play]) {
+    assert.ok(!rows.some((r) => ['anchorage', 'buoy', 'racePin', 'raceMark', 'corner'].includes(r.kind)), 'no Sail marks');
+    assert.ok(!rows.some((r) => ['sail', 'target', 'anchor', 'race', 'raceHere', 'startNear', 'swim'].includes(r.action)), 'no Sail or Tessie verb');
+    assert.ok(rows.some((r) => r.kind === 'place' && r.action === null), 'a place keeps its card, with no action');
+  }
+  assert.equal(G.actions('second', 'play'), 'backToBoat'); assert.equal(G.actions('second', 'entrance'), null); assert.equal(G.actions('birthplace', 'hub'), null);
+  assert.deepEqual(lensStarts([{ id: 'a', x: 0, z: 0 }], G, env()).map((r) => r.id), ['a'], 'it frames every start, as Sail');
 });

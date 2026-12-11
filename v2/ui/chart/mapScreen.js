@@ -43,7 +43,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   const st = () => root.dataset.state, off = () => root.hasAttribute('data-off');
   const bp = () => services?.get?.('birthplace') ?? null;
   const rawBoat = () => { try { return sources.boat?.() ?? null; } catch { return null; } };
-  const rawPlayer = () => { try { const p = sources.player?.() ?? null; return p && Number.isFinite(p.x) ? p : null; } catch { return null; } };   // the played thing (Tessie), null on the boat
+  const rawPlayer = () => { try { const p = sources.player?.() ?? null; return p && Number.isFinite(p.x) ? p : null; } catch { return null; } };   // the played thing ({ as, x, z, … }: Tessie, the glider), null on the boat
   const me = () => rawPlayer() ?? rawBoat();
   let entrance = true;   // the entrance (home, and the zoom-in that leaves it): no boat of her own on the map, the pins say where she starts
 
@@ -66,6 +66,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
       if (entrance) return actions.sail(row);
       return chartActions(services).swim(row);
     },
+    // the glider's "Launch near here" (the entrance only): the pick and the go button (Launch), as Start here
+    launchNear(row) { return actions.sail(row); },
   };
   const chart = createChart({ hint: mapHint, el: host, size: box ? 'card' : 'menu', mode: 'entrance', services, actions, ground, touch, reduced, ux, edgePan,   // ux: the cursor's reading, layers and wake (?mapux=0 none); the Layers button over + and − on desktop and phone alike
     panKeys: () => (st() === 'home' || st() === 'menu') && !off(),   // the keys pan the map only while the card is up: from Set sail (out) or a closing menu they steer
@@ -120,7 +122,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function toMenu() {
     entrance = false;
     chart.setMode('play'); chart.setSize(box ? 'card' : 'menu'); chart.setGlass(glass ? 0.9 : 1);
-    { const L = !box && rawPlayer() ? LENSES.tessie : LENSES.sail; lensId = L.id; chart.setLens(L); }   // in play the lens is who you are: Tessie's while she is played
+    { const L = box ? LENSES.sail : lensOf(rawPlayer()?.as); lensId = L.id; chart.setLens(L); }   // in play the lens is who you are: Tessie's or the glider's while one is played
     syncInsets(); host.hidden = false; chart.show(true); fact?.show(false);
     centreOnBoat(false);
     lake(!glass);
@@ -128,7 +130,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   function centreOnBoat(animate) {
     const b = me(), w = chart.state.w, h = chart.state.h;
     if (!b || !w) { const v = fitPins(); if (v) chart.setView({ ...v, animate: false }); return; }
-    const { min, max } = chart.range(), mpp = clamp(lastMpp, min ?? 1.2, max ?? 6.5), c = centreFor(b.x, b.z, mpp, insets());
+    const { min, max } = chart.range(), mpp = clamp(chart.lens?.menuMpp ?? lastMpp, min ?? 1.2, max ?? 6.5), c = centreFor(b.x, b.z, mpp, insets());
     chart.setView({ center: { x: c.cx, z: c.cz }, mpp, animate: false });
     chart.recentre();   // follows her from here (the chip returns after a pan); she is already where the glide ends: nothing moves
   }

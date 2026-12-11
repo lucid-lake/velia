@@ -1,23 +1,29 @@
 // The chart's lenses: one chart of the whole lake, and each activity a lens on it (its key area, its pins and its one card
 // verb). Picking an activity glides the chart to its frame (mapScreen.js setLens); the page still opens on Sail with nothing gliding.
 // Pure data and small reads: no DOM, no canvas, no imports from the activities (the chart gets a lens as data through its sources).
-//   LENSES[id]          { id, name, line, nearM, kinds, glyph, vector, wind, routes, second, deepOnly, actions }
+//   LENSES[id]          { id, name, line, nearM, kinds, glyph, vector, wind, routes, flight, second, deepOnly, actions }
 //                       (every lens frames by one rule: the padded box of its own starts near the chosen one, chartModel.js
 //                       frameBirthplaces over lensStarts; no lens holds a box of its own)
 //     nearM             how far from the chosen start its frame reaches, m (absent: chartModel.js FRAME.nearM; Tessie's: a dive spot's neighbours in her bay)
+//     menuMpp           the in-play menu's first zoom, m a px (absent: the map screen's, a bay about the boat; the glider's wider: its reach is km)
 //     (the bar's chips and toggles are not here: the layer table, layerIcons.js LAYERS, lists the lens ids each layer shows in)
-//     kinds             the point kinds the lens draws (null: every kind, as before lenses); a lit point always shows
-//     glyph             the player's mark: 'sloop' (today's) or 'tessie' (a top view: a head and three humps, turning with her heading)
+//     kinds             the point kinds the lens draws (null: every kind, as before lenses), or (mode) → them; a lit point always shows
+//     glyph             the player's mark: 'sloop' (today's), 'tessie' (a top view: a head and three humps, turning with her heading) or
+//                       'craft' (the flown craft's top view, ui/crafts.js CRAFT_MARKS, turning with its heading)
 //     vector, wind      the one-minute vector and the wind arrow
-//     routes            Sail here, the route's line and its stops
+//     routes            Sail's own layers: Sail here, the route's line and its stops, the pilot's line, Sail's mark, your wake, the boat's
+//                       track (a lens without them draws its player's own track, sources.trail)
+//     flight            the glider's air (flightLayer.js: its lift, its fields, its launch, the glide's reach) and its heights under its mark
 //     second            another thing drawn as a quiet mark ('boat': the sloop while you are Tessie), its card "Back to the boat"
 //     deepOnly          a start shallower than deepM is not hers: hidden, and no card offers it
 //     actions(kind, mode, row, env)   the card's action, or undefined to keep chartModel.js actionFor; env { depth(x, z), deepM }
-//   lensOf(activity)    'halcyon' | 'boat' → LENSES.sail (its id 'boat': the played seam's word); 'tessie' → LENSES.tessie; else LENSES.sail
+//   lensOf(activity)    'halcyon' | 'boat' → LENSES.sail (its id 'boat': the played seam's word); 'tessie' → LENSES.tessie; 'glider' →
+//                       LENSES.glider; else LENSES.sail
 //   lensRows(rows, lens, env)   the rows the lens draws (its kinds; deepOnly drops shallow starts), each with the lens's action
 //   lensStarts(list, lens, env)   the starts the lens frames: every one, or only the deep ones for a deepOnly lens
 //   OVERVIEW_MPP        past this many metres a pixel the chart is the overview: each start named by its place, no activity logo
 export const OVERVIEW_MPP = 30;
+const GLIDER_ENTRANCE = Object.freeze(['birthplace', 'place']), GLIDER_PLAY = Object.freeze(['place', 'second']);
 export const DEEP_M_DEFAULT = 10;
 
 const deepEnough = (row, env) => {
@@ -28,13 +34,13 @@ const deepEnough = (row, env) => {
 export const LENSES = Object.freeze({
   sail: Object.freeze({
     id: 'boat', name: 'Sail',
-    kinds: null, glyph: 'sloop', vector: true, wind: true, routes: true, second: null, deepOnly: false,
+    kinds: null, glyph: 'sloop', vector: true, wind: true, routes: true, flight: false, second: null, deepOnly: false,
     actions: () => undefined,
   }),
   tessie: Object.freeze({
     id: 'tessie', name: 'Tessie', nearM: 2500,
     kinds: Object.freeze(['birthplace', 'place', 'second']),
-    glyph: 'tessie', vector: false, wind: false, routes: false, second: 'boat', deepOnly: true,
+    glyph: 'tessie', vector: false, wind: false, routes: false, flight: false, second: 'boat', deepOnly: true,
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back
     actions: (kind, mode, row, env) => {
       if (mode === 'hub') return null;
@@ -43,17 +49,30 @@ export const LENSES = Object.freeze({
       return null;   // a place: a card only (the point form of her way in waits on her own code)
     },
   }),
+  // the glider: at the entrance the starts it launches near ("Launch near here": the pick and the go button, Launch) and the places; in
+  // flight the places and the boat as a quiet second mark, its card "Back to the boat": no Sail verb, no route, no boat speed
+  glider: Object.freeze({
+    id: 'glider', name: 'Glider', menuMpp: 6,
+    kinds: (mode) => (mode === 'entrance' ? GLIDER_ENTRANCE : GLIDER_PLAY),
+    glyph: 'craft', vector: false, wind: false, routes: false, flight: true, second: 'boat', deepOnly: false,
+    actions: (kind, mode) => {
+      if (mode === 'hub') return null;
+      if (kind === 'birthplace') return mode === 'entrance' ? 'launchNear' : null;
+      if (kind === 'second') return mode === 'play' ? 'backToBoat' : null;
+      return null;   // a place: a card only
+    },
+  }),
 });
 
 export function lensOf(activity) {
-  return activity === 'tessie' ? LENSES.tessie : LENSES.sail;
+  return activity === 'tessie' ? LENSES.tessie : activity === 'glider' ? LENSES.glider : LENSES.sail;
 }
 
 export function lensRows(rows, lens, env = {}, mode = 'play') {
   if (!lens || lens === LENSES.sail || !lens.kinds) return rows;
-  const out = [];
+  const out = [], kinds = typeof lens.kinds === 'function' ? lens.kinds(mode) : lens.kinds;
   for (const r of rows) {
-    if (!lens.kinds.includes(r.kind)) continue;
+    if (!kinds.includes(r.kind)) continue;
     if (lens.deepOnly && r.kind === 'birthplace' && !deepEnough(r, env)) continue;
     const a = lens.actions(r.kind, mode, r, env);
     if (a === undefined) { out.push(r); continue; }

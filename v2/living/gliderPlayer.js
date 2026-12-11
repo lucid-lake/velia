@@ -36,7 +36,9 @@
 import { createCraft, stepFrame, poseOf, lerpPose, airspeed, indicated, rho } from '../sim/glider/flight.js';
 import { POLARS, steadyGlide, speedsOf, cdOf, G as GRAV } from '../sim/glider/polars.js';
 import { createSwing } from '../sim/glider/swing.js';
-import { createAir } from '../sim/glider/lift.js';
+import { createAir, LIFT } from '../sim/glider/lift.js';
+import { bestGlide, reachRing, ridgeInto, beachCells, RIDGE_WORKS_MS } from '../sim/glider/chartAir.js';
+import { createTrail } from '../sim/trail.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch, LAUNCH } from '../sim/glider/launch.js';
 import { createHandsOff, RIDGE } from '../sim/glider/ridgeLine.js';
@@ -50,7 +52,7 @@ import { createPoseRing } from '../sim/glider/replay.js';
 import { createCrashShow } from './gliderCrash.js';
 import { createCrashWord } from '../ui/crashWord.js';
 import { createGliderCrashSound } from '../audio/gliderCrashSound.js';
-import { createCover, createKindAt, fieldAt } from '../sim/glider/cover.js';
+import { createCover, createKindAt, fieldAt, beachAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam, RIGS } from '../sim/gliderCam.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
@@ -59,7 +61,7 @@ import { gliderWind, createCrownSwish } from '../audio/gliderMix.js';
 import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { MOTES_MAX } from '../render/glider.js';
-import { CRAFTS } from '../ui/crafts.js';
+import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
@@ -85,7 +87,7 @@ export const TIPS = Object.freeze({
   dive: Object.freeze({ kind: 'tip.glider.dive', keys: 'W to dive. The pines are below.', touch: 'Drag up to dive. The pines are below.', climbM: 100 }),
 });
 // the views' words and the bar's icons (ui/sail.js: a camera's id, an activity's mark, or the icon's own 24 px paths): the chase shows
-// the craft's mark (CHASE_MARK), the pilot's eye the helm's eye; the top bar's camera ▾ lists the flown craft's rig in its order (viewsOf)
+// the craft's mark (ui/crafts.js CRAFT_MARKS), the pilot's eye the helm's eye; the top bar's camera ▾ lists the flown craft's rig in its order (viewsOf)
 export const VIEW_ROWS = Object.freeze({
   chase: Object.freeze(['Chase', null]),
   eye: Object.freeze(['Pilot', 'helm']),
@@ -93,8 +95,7 @@ export const VIEW_ROWS = Object.freeze({
   front: Object.freeze(['Front', '<path d="M4 10C5.8 6.4 8.6 4.8 12 4.8s6.2 1.6 8 5.2"/><circle cx="12" cy="15" r="2.6"/><path d="M8.8 20.4h6.4"/>']),
   side: Object.freeze(['Side', '<path d="M5 15.6A8 4 0 1 0 8.4 9"/><path d="M8.6 6.2 8.4 9l-2.7.6"/><path d="M9.4 12.4 12 11l2.6 1.4"/>']),
 });
-export const CHASE_MARK = Object.freeze({ hang: 'hangglider', para: 'paraglider', sailplane: 'sailplane' });
-export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CHASE_MARK[craft] ?? CHASE_MARK.hang]));
+export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CRAFT_MARKS[craft] ?? CRAFT_MARKS.hang]));
 // the ring under the flying finger: Tessie's tablet stick's look (living/tessiePlayer.js .tp-stick), shown only while the finger is down
 const RING = Object.freeze({ r: 60, knob: 28, travel: 46 });
 const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RING.r}px;height:${2 * RING.r}px;margin:-${RING.r}px 0 0 -${RING.r}px;border-radius:50%;box-sizing:border-box;
@@ -146,7 +147,8 @@ export function createGliderPlayer(ctx) {
   const goals = createGoals({ island: { x: isle.at[0], z: isle.at[1], topM: Math.max(0, height(isle.at[0], isle.at[1])), name: 'Fannette Island' }, ridges: sites?.ridges ?? [] });
   // a low pass flushes the jays: under FLUSH_M over the crowns, once a FLUSH_CELL m cell a minute, from the crowns ahead of the wing
   const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
-  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray or the crash's particles
+  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();
+  const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)   // the thermals' motes (160 at most), then the feet's spray or the crash's particles
   let sprayN = 0;
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null, dials = null;
@@ -262,7 +264,7 @@ export function createGliderPlayer(ctx) {
     if (next !== cam) { next.view(next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)] ?? next.views[0]); cam = next; }
     if (doc && dialsFor !== polar.id) {
       dials?.el?.remove();
-      dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
+      dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, { ...view, sea: false }) ?? null, sky: () => self.chart() });
       dialsFor = polar.id;
     }
     dials?.show(S.active);
@@ -273,6 +275,7 @@ export function createGliderPlayer(ctx) {
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur); fillDrawPose();
     S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.diveTip = !L.ridge; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
+    if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
     land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
     // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
@@ -318,7 +321,7 @@ export function createGliderPlayer(ctx) {
   function inPlace(next) {
     const c = S.craft, p = c.p, low = p.y - polar.footM - surface(p.x, p.z) < RIDGE.minM;
     const floor = Math.max(low ? groundY(p.x, p.z) + LAUNCH.clearM : -Infinity, next.id === 'sailplane' ? LAUNCH.tow.upM : 0), y = Math.max(p.y, floor);
-    return { ...S.launch, polar: next, hourTo: null, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs: steadyGlide(next, next.clTrim, rho(y)).speedMs } };
+    return { ...S.launch, polar: next, hourTo: null, keepTrail: true, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs: steadyGlide(next, next.clTrim, rho(y)).speedMs } };
   }
 
   // a crash's show or an end card on screen: the page's keys panel steps aside (ui/sail.js reads data-glider-show), clear of the word
@@ -419,7 +422,7 @@ export function createGliderPlayer(ctx) {
     // the end: the card 2.2 s after it began; the wing no longer drawn once a settle or the water has faded out; a crash's card when its show says
     if (land.cardDue(tReal) && !S.endShown) { endCardShow(); if (ctx.veil && (land.end?.grade === 'settle' || land.end?.grade === 'water')) ctx.veil(0, PLAY.veilIn); }
     if (land.state === 'crash') { show.step(dt, tReal); if (show.cardDue && !S.endShown) endCardShow(); }
-    else if (land.state === 'aloft' || land.state === 'flare') { S.tFlight += dt; retries.push(c, S.tFlight); }
+    else if (land.state === 'aloft' || land.state === 'flare') { S.tFlight += dt; retries.push(c, S.tFlight); trail.step(dt, c.p.x, c.p.z); }
   }
 
   // the wing for the ridge hawks: its place and ground track while it flies (they ride the wall with it), else null
@@ -498,7 +501,7 @@ export function createGliderPlayer(ctx) {
     get active() { return S.active; },
     get views() { return viewsOf(polar.id); },
     // the top bar's craft button while you fly: [[id, word, mark]] in the card's order, the craft flown, and a switch to another
-    get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CHASE_MARK[id]]); },
+    get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
     get craftId() { return S.active ? polar.id : null; },
     // the craft id, saved as the card's pick: aloft, it is flown on from here (inPlace); on the ground or in the water, a fresh Launch
     switchCraft(id) {
@@ -627,7 +630,37 @@ export function createGliderPlayer(ctx) {
       return out;
     },
     // the ground point under the craft (the busy lake, the kayaks' launch), its heading and its height
-    pose() { const p = S.craft?.p; return S.active && p ? { x: p.x, z: p.z, heading: S.craft.heading, alt: p.y } : null; },
+    pose() { const p = S.craft?.p; return S.active && p ? { x: p.x, z: p.z, heading: S.craft.heading, alt: p.y, craft: polar.id } : null; },
+    trail: () => trail.points,   // the flight's track (its lens on the chart draws it in the boat's track's place)
+    // the glider's lens on the chart (ui/chart/flightLayer.js): the craft and its heights, its track, the air the sim holds now (the live
+    // thermals within LIFT.nearM, the region rows' ridges with the wind onto each face), where it can land (the region rows' fields, the
+    // beaches round its launch), its launch and the glide's reach from here; null while it does not fly
+    chart() {
+      const c = S.craft;
+      if (!S.active || !c || (land.state !== 'aloft' && land.state !== 'flare')) return null;
+      const p = c.p, hLake = p.y - polar.footM, near = (x, z, m) => Math.hypot(x - p.x, z - p.z) < m;
+      const n = air.cues(p, chartCues, 8, LIFT.nearM), site = S.launch?.site ?? null;
+      const wt = ctx.windT?.() ?? 0, windAt = (x, z) => ctx.windField?.sample?.(x, z, wt) ?? null;
+      if (site && beaches.key !== site.slope) {   // the beaches round the launch: read once a launch (a few thousand height reads)
+        const cv = {};
+        beaches.key = site.slope;
+        beaches.cells = beachCells({ height, beachAt, urbanAt: (x, z) => cover.coverOf(x, z, cv).urban, x: site.slope.x, z: site.slope.z });
+      }
+      return {
+        craft: polar.id, x: p.x, z: p.z, heading: c.heading, heightM: hLake, aglM: hLake - groundY(p.x, p.z), varioMs: S.vario,
+        track: trail.points,
+        thermals: chartCues.slice(0, n).map((q) => ({ x: q.x, z: q.z, strength: q.strength, launch: q.launch })),
+        ridges: (sites?.ridges ?? []).filter((r) => r.path.some(([x, z]) => near(x, z, 8000))).map((r) => {
+          const m = r.path[Math.floor((r.path.length - 1) / 2)], w = windAt(m[0], m[1]);
+          const intoMs = w ? ridgeInto(r, w) : 0;
+          return { id: r.id, path: r.path, side: r.side ?? 1, intoMs, works: intoMs >= RIDGE_WORKS_MS };
+        }),
+        fields: (sites?.fields ?? []).filter((f) => near(f.centre[0], f.centre[1], 12000)),
+        beaches: beaches.cells,
+        launch: site ? { x: site.slope.x, z: site.slope.z, facingDeg: site.facingDeg ?? null } : null,
+        reach: reachRing({ x: p.x, z: p.z, heightM: hLake, best: bestGlide(polar, rho(p.y)), wind: { vx: airRec.wx, vz: airRec.wz } }),
+      };
+    },
     view() { return { view: cam.mode, state: land.state }; },
     // the page's beds: the wind at the ear is the airspeed, the boat's sounds far off, the glider's own adjust on the wind
     beds() { return S.active ? { earWind: sound.airspeed, camDistMin: PLAY.boatFarM, windAdjust: (o) => gliderWind(o, sound) } : null; },

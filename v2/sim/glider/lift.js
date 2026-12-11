@@ -5,8 +5,9 @@
 //   air.frame(p)                       once a frame before the ticks: the nearby thermals, one wind sample, the sun, the hour
 //   air.at(p, out) → out { wx, wy, wz } per tick, from the frame's cache; no allocation
 //   air.spanDiff(p, headingRad, spanM) the thermal lift at the left tip minus the right (the wing's edge roll)
-//   air.cues(eye, out, max) → n        working thermal bases near the eye, launch pins first (the motes' and the eagle's
-//                                      data): { id, launch, x, z, y0, strength, phase, leanX, leanZ }
+//   air.cues(eye, out, max, nearM?) → n   working thermal bases within nearM of the eye (LIFT.cues.nearM; the chart asks for every
+//                                      live one), launch pins first (the motes', the eagle's and the chart's data): { id, launch, x, z,
+//                                      y0, strength, phase, leanX, leanZ }
 //   air.ridge                          the last at()'s ridge term (negative in a ridge's lee)
 //   air.cut()                          a clock cut: at() reads zeros until the next frame()
 //   air.view() → { live, thermals, ceilM, terms }
@@ -151,14 +152,14 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     return Number.isFinite(d) ? d : 0;
   }
 
-  function cues(eye, out, max) {
+  function cues(eye, out, max, nearM = L.cues.nearM) {
     let m = 0;
     const W = thermals.T.wPeak, C = L.cues;
     for (const pass of [0, 1]) for (let i = 0; i < F.n && m < max; i++) {
       const th = live[i];
       if ((th.kind === 'launch') !== (pass === 0)) continue;
       const strength = (th.amp * th.wStar) / W;
-      if (strength < C.minStrength || Math.hypot(th.cx - eye.x, th.cz - eye.z) > C.nearM) continue;
+      if (strength < C.minStrength || Math.hypot(th.cx - eye.x, th.cz - eye.z) > nearM) continue;
       const o = out[m] ?? (out[m] = {});
       o.id = th.id; o.launch = th.kind === 'launch'; o.x = th.cx; o.z = th.cz; o.y0 = th.sy; o.strength = strength; o.phase = (th.id % 997) / 997;
       o.leanX = th.leanX; o.leanZ = th.leanZ;
