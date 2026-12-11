@@ -189,3 +189,21 @@ test('a low stall crashes: the wind cuts, the show runs (the stop, the replay, t
   for (let i = 0; i < 60; i++) frame(G, {});
   assert.ok(c.bank > b0 + 0.05, `the hands live at once: bank ${b0} → ${c.bank}, state ${G.stats().state}, hands ${JSON.stringify(G.hands)}`);
 });
+
+test('a crash seen from the pilot\'s eye dips to dark and holds that view until it is, then shows the stop from behind', () => {
+  const { G, spy } = make();
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  G.setView('eye'); for (let i = 0; i < 40; i++) frame(G, {});
+  assert.equal(G.stats().view, 'eye');
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 }); G.hold(['KeyS']);
+  let last = null;
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) last = frame(G, {});
+  const seen = [...last.pos], n = spy.veil.length;
+  const held = frame(G, {});
+  assert.ok(spy.veil.slice(n - 1).some(([op, s]) => op === 1 && s === 0.15), `the dip (${JSON.stringify(spy.veil.slice(-3))})`);
+  assert.deepEqual([...held.pos], seen, 'the eye held while it darkens');
+  for (let i = 0; i < 30; i++) last = frame(G, {});
+  const c = G.craft;
+  assert.ok(Math.hypot(last.pos[0] - c.p.x, last.pos[2] - c.p.z) > 5, 'then from behind, off the wing');
+});

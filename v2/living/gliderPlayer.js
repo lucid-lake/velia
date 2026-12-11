@@ -146,7 +146,7 @@ export function createGliderPlayer(ctx) {
   };
   const onKeyUp = (e) => { held.delete(e.code); };
   // after a crash (and on a calm end's card): R tries again from 0.4 s on; Space or Enter too, unless the card's own button has the focus
-  // (the browser presses it); any other key skips the replay. T, Esc and H pass to their owners
+  // (the browser presses it); any other key skips the replay. T, Esc and H go on to the switch, the menu and the panel
   function crashKey(e) {
     const ended = land.state === 'crash' || land.state === 'ended';
     if (!ended || e.code === 'KeyT' || e.code === 'Escape' || e.code === 'KeyH') return false;
@@ -365,6 +365,8 @@ export function createGliderPlayer(ctx) {
     sound.cut = 1; held.clear(); dropFinger(); dials?.show(false);   // the replay and the rest are the world's: no flight dials
     show.begin({ end: land.end, pose: drawPose, vel: [c.v.x + c.w.x, c.v.y + c.w.y, c.v.z + c.w.z], ring: poses, t: tReal, cam: lastCam.pos ? lastCam : null, view: cam.mode,
       reduced: !!ctx.reduced?.(), polar });
+    // a view riding the wing holds until the dip is dark, then the stop from behind
+    if ((cam.mode === 'eye' || cam.mode === 'tip') && ctx.veil && lastCam.pos) { const hold = { ...lastCam }; veiled(() => {}, PLAY.dipOut, PLAY.dipIn); holdCam(hold); }
   }
   // the craft's surface under the feet: the crowns, the ground or the lake
   const surface = (x, z) => canopy.at(x, z);
