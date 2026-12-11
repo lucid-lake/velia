@@ -5,7 +5,13 @@
 // Everything that lists or tells the activities apart reads this table: the activity switch (engine/activitySwitch.js: T and the
 // number keys while T is held), the Keys page (ui/keyMap.js keyTable), the chart's lenses (lensOf), the per-device list (listed).
 //   id        stable: flags, storage and tests use it
-//   label     the button's word; sub: an optional small second line under it; glyph: its mark (the card's, ui/chart/panelPlan.js MARKS)
+//   label     the button's word; sub: its italic line on the menu card's legend; glyph: its 24 px mark (ui/activityMarks.js: the top bar,
+//             the wheel, and the legend's fallback for a row with no engraved vignette in ui/activityArt.js)
+//   caption   the menu card's one line while it is picked (the slot Sail's sub-modes take); go: the go button's word (Set sail, Dive in)
+//   art       optional { fine, bold }: the row's own engraved vignette markup (ui/activityArt.js's frame); a row without it and without
+//             an entry in ui/activityArt.js ART shows its glyph in the cartouche
+// The table's order is each activity's fixed slot: the card, the wheel and the number keys list them in it, and a new row is appended,
+// never inserted, so nothing a player knows moves.
 //   feature   a src/core/features.js policy name, or null (every device). Off: the row is not listed and its chunk never fetched
 //   chunk     () → the activity's chunk (a dynamic import); null for Sail
 //   played    the played seam's id while it is active (engine/player.js: 'boat' is the boat)
@@ -16,15 +22,15 @@
 //   pipes     pipeline groups only it needs
 //   home      true: the activity a page starts in and a race returns to
 const ROWS = [
-  { id: 'sail', label: 'Sail', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
+  { id: 'sail', label: 'Sail', sub: 'a 28 ft sloop', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
     dials: { left: 'chart', right: 'coach' }, chart: 'sail', modes: ['sail', 'cruise', 'regatta'], pipes: [], home: true },
-  { id: 'tessie', label: 'Tessie', sub: 'the lake monster', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
+  { id: 'tessie', label: 'Tessie', sub: 'the lake monster', caption: 'Swims in water 10\u00a0m deep or more.', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'sonar', right: 'depth' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
-  { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
+  { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', caption: 'Launches over the hills near your start.', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
     dials: { left: 'chart', right: null }, chart: 'sail', modes: [], under: 'sail', pipes: ['glider'] },
 ];
-const KEYS = new Set(['id', 'label', 'sub', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
+const KEYS = new Set(['id', 'label', 'sub', 'caption', 'art', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
 export const NUMBER_KEYS = Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 export const SWITCH_KEY = 'KeyT';   // the activity switch's key: reserved, nothing else binds it (v2/tests/activity-keys.test.mjs)
 

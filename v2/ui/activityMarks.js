@@ -2,8 +2,9 @@
 // (mast, mainsail and jib over the hull line: chart/sailGlyph.js) and Tessie (her neck and head over two humps on a wave line:
 // chart/tessieGlyph.js), both open line drawings in one hand, so neither reads heavier than the other. Here on the 24 px grid (the
 // stroke from the button's own rules: 1.7, round caps and joins, currentColor): Tessie at her own units, the sloop at 1.5 of its own,
-// so its sails stay open under that stroke (at 1.2 they closed into a solid shape). One source for the card's activity tabs (chart/panelPlan.js), the top bar's activity button and the
-// wheel (activityWheel.js); small, so the resident wheel does not pull the panel into the boot bundle.
+// so its sails stay open under that stroke (at 1.2 they closed into a solid shape). One source for the top bar's activity button, the
+// wheel (activityWheel.js), the menu card's boat label and its legend's fallback cartouche (activityArt.js); small, so the resident
+// wheel does not pull the panel into the boot bundle.
 import { SAIL_GLYPH } from './chart/sailGlyph.js';
 import { TESSIE_GLYPH } from './chart/tessieGlyph.js';
 

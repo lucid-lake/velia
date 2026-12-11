@@ -11,7 +11,7 @@
 //   the current activity's mark and name and the wheel glyph; hidden where one activity is listed (a phone)
 //   W.move(d)   (the arrows: d = ±1 through the filled slots)   W.light(i)   W.isOpen   W.el
 import { MARKS } from './activityMarks.js';
-export { MARKS };   // the activities' marks (activityMarks.js), the card's too
+export { MARKS };   // the activities' marks (activityMarks.js), the top bar's too
 
 export const WHEEL = Object.freeze({ slots: 5, outer: 96, inner: 36, gapDeg: 2.4, labelR: 66, lift: 5, hubDead: 0.36, sizeVmin: 44, minPx: 280, maxPx: 440, inS: 0.14 });
 const DEG = Math.PI / 180;

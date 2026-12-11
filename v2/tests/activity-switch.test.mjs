@@ -182,8 +182,8 @@ test('the wheel\'s geometry: five slots from the top clockwise; the mouse\'s dir
   assert.equal(slotAt(5, 5, r), null, 'the hub');
   assert.equal(WHEEL.slots, 5);
   assert.match(wheelPath(0), /^M.*Z$/);
-  const { MARKS } = await import('../ui/activityWheel.js'), card = (await import('../ui/chart/panelPlan.js')).MARKS;
-  for (const r of activityRows()) assert.equal(MARKS[r.glyph], card[r.glyph], `${r.id}: the wheel's mark is the card's`);
+  const { MARKS } = await import('../ui/activityWheel.js'), shared = (await import('../ui/activityMarks.js')).MARKS;
+  for (const r of activityRows()) assert.ok(MARKS[r.glyph] && MARKS[r.glyph] === shared[r.glyph], `${r.id}: the wheel's mark is the shared one (the top bar's)`);
 });
 
 test('T does nothing on a phone (one activity), with the card up, or in a text field; the card\'s pick applies as it closes', async () => {
