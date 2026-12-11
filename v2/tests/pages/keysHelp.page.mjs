@@ -1,4 +1,4 @@
-// The desktop key help on the LEAN key set on the real v2 page: Menu › Keys has the tabs Sail · Tessie · On screen; Sail lists the lean
+// The desktop key help on the LEAN key set on the real v2 page: Menu › Keys has the tabs Sail · Tessie · Glider · On screen; Sail lists the lean
 // keys (PRO under Sails, Cruise's two keys, the foot), no scroll at 1280 × 720 on any tab; On screen is the cockpit still with its seven
 // dots, each still on its live control (the manifest's box against the control's rect now), and the stills load only when the tab
 // opens. H opens and closes the keys panel (never the fold) and holds no list; C steps the cameras and Shift+C does nothing; the removed keys do nothing
@@ -105,7 +105,7 @@ try {
     return { tabs: [...pg.querySelectorAll('[role=tab]')].map((t) => t.dataset.tab), rows: [...(tp ?? pg).querySelectorAll('[data-row]')].map((r) => r.dataset.row),
       over: b.scrollHeight - b.clientHeight, tpOver: tp ? tp.scrollHeight - tp.clientHeight : 0, footIn: !foot || foot.bottom <= c.bottom + 1, h: Math.round(tp?.scrollHeight ?? 0), lines: Math.round((tp?.scrollHeight ?? 0) / (parseFloat(getComputedStyle(tp).fontSize) * 1.6)) }; }, tab);
   const k = await fit('keys');
-  check(JSON.stringify(k.tabs) === JSON.stringify(['keys', 'tessie', 'screen']), `Keys: Sail · Tessie · On screen, Tessie's on a desktop (playTessie) (${k.tabs.join(' ')})`);
+  check(JSON.stringify(k.tabs) === JSON.stringify(['keys', 'tessie', 'glider', 'screen']), `Keys: Sail · Tessie · Glider · On screen, Tessie's and the glider's on a desktop (playTessie, playGlider) (${k.tabs.join(' ')})`);
   check(['steer', 'tack', 'nav', 'main', 'jib', 'furl', 'trav', 'twist', 'backstay', 'lead', 'engine', 'throttle', 'anchor', 'moor', 'view', 'photo', 'bino', 'c-play', 'c-next', 'menu', 'switch'].every((r) => k.rows.includes(r)),
     `Sail: the lean rows, PRO under Sails, Cruise's two keys, N NAV, M the moor, T in the foot (${k.rows.join(' ')})`);
   check(!['gybe', 'chart', 'fold', 'auto', 'c-cam', 'c-photo', 'c-helm', 'c-back', 'look', 'zoom', 'mark', 'reef', 'wind', 'log', 'sound', 'points', 'neutral', 'sheets'].some((r) => k.rows.includes(r)), 'Sail: none of the removed rows');

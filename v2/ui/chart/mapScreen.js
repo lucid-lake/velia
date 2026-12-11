@@ -14,7 +14,7 @@
 // camera), so a change in Setup is seen at once. A phone's card fills the screen, so it keeps the paused lake (setupScene off).
 // Desktop and tablet (data-map-card=panel): the host fills the shell and the card is the slim left panel (panelCss.js PANEL_CSS, in the page's first paint: tools/loading_shell.py). A phone
 // (data-map-card=box): the approved phone card (layout A, ui/phoneCard.js) stays; the chart takes the left box where its mini chart was.
-//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, setupScene, home, ux, showTessie, deepAt, edgePan });   ux: the cursor's reading, layers and wake (liveChart.js); edgePan: the map moves at its edge (a mouse)
+//   const screen = mountMapScreen({ host, root, services, sources, ground, touch, reduced, box, glass, setupScene, home, ux, offers, deepAt, edgePan });   ux: the cursor's reading, layers and wake (liveChart.js); edgePan: the map moves at its edge (a mouse)
 // factDate: () => the Date whose lake fact the chart shows (chartFact.js; null on a deterministic page: the first)
 //   screen.chart, screen.fact, screen.showAll() (the card's CHART: the whole bay at the entrance, the boat in the menu), screen.panelWidth(), screen.destroy()
 import { createChart, chartActions, CHART_TIMING } from './liveChart.js';
@@ -34,7 +34,7 @@ import { clampT as clamp } from '../../../src/sim/core/math.js';
 import { LAKE_ATTR, LAKE_PAGE_CSS, lakePageWanted } from '../lakePage.js';   // a page over the live lake: the chart out
 
 export function mountMapScreen({ host, root = globalThis.document?.getElementById('lk-load'), services, sources = {}, ground = {}, touch = () => false, reduced = () => false,
-  box = false, glass = true, setupScene = false, mapHint = null, ux = null, edgePan = () => false, home = () => services?.get?.('menu') ?? null, showTessie = () => false, deepAt = null, factDate = () => new Date() } = {}) {
+  box = false, glass = true, setupScene = false, mapHint = null, ux = null, edgePan = () => false, home = () => services?.get?.('menu') ?? null, offers = () => false, deepAt = null, factDate = () => new Date() } = {}) {
   if (!host || !root) return null;
   const doc = root.getRootNode?.() ?? globalThis.document, html = doc.documentElement, win = doc.defaultView ?? globalThis;
   html.dataset.mapCard = box ? 'box' : 'panel';
@@ -74,7 +74,7 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
   // a start on another level reloads the page (main.js reloadForPick): the map's pending destination rides across it (main.js DEST_KEY)
   try { const ss = win.sessionStorage, v = JSON.parse(ss?.getItem(DEST_KEY) ?? 'null'); ss?.removeItem(DEST_KEY); if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) chart.carryDest?.({ x: v.x, z: v.z, name: String(v.name ?? '') }); } catch { /* blocked */ }
   // the panel's float plan: the ledger rows, the conditions plate, the art (desktop and tablet; the phone card keeps layout A)
-  const plan = box ? null : mountPanelPlan({ root, services, chart, showTessie, deepAt, onLens: (b, o) => pickLens(b, o) });   // showTessie: feature('playTessie').on; deepAt: her deep pins
+  const plan = box ? null : mountPanelPlan({ root, services, chart, offers, deepAt, onLens: (b, o) => pickLens(b, o) });   // offers(id): the activity row's tabs; deepAt: Tessie's deep pins
 
   // the day's lake fact: the chart's quiet caption at the entrance (chartFact.js); a phone's goes under its box, on the card
   const fact = null;   // the lake fact left the map: nothing prints over the pins

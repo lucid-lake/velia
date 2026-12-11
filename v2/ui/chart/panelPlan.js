@@ -1,9 +1,10 @@
 // The panel's float plan (owner, 2026-11-18: "the left side is blank … we need a good, scalable design for the left side card"; the
 // pick of renders/panel-scalable option A). On the desktop and tablet panel (mapScreen.js, data-map-card=panel) the voyage line
 // becomes a short ledger of rows, one thing a player may change per row, each with its own small mark instead of a label:
-//   ⛵ SAIL      ~ TESSIE     the activity row: two quiet engraved tabs, each its icon, its name in the chart's small caps and its
-//     a 28 ft sloop  the lake monster   line in italic; the chosen one at full ink with its icon in a small amber disc; a press picks at
-//                            once (no plate). Where feature('playTessie') is off (a phone) Halcyon alone, a plain label
+//   ⛵ SAIL      ~ TESSIE     the activity row: quiet engraved tabs (Sail, Tessie, the glider on a second row of the same grid), each
+//     a 28 ft sloop  the lake monster   its icon, its name in the chart's small caps and its line in italic; the chosen one at full ink
+//   △ GLIDER                 with its icon in a small amber disc; a press picks at once (no plate). A tab shows only where its
+//     silent flight over the lake   activity is offered (offers(id)); where only Sail is (a phone) Halcyon alone, a plain label
 //   JUST SAIL · CRUISE · REGATTA   the sub-modes: three small-caps words on one hairline, the chosen one with an amber pip (the shared
 //                            shell's mode picks, moved here and relabelled inside the panel only)
 //   ⌖ Off Fannette ›        the start: the Start plate (a pick selects its pin on the map, like a click on it)
@@ -13,16 +14,17 @@
 // panelPlates.js): Start an engraved list of the starts, the conditions the in-game sheet's three strips (condChart.js: the sun arc
 // with its four marks, the weather symbols, the rose and the wind's feathers). One plate at a time; it closes on Esc, a press outside,
 // a second press on its row, or a pick that completes it (start; the conditions stay for more than one pick). Later rows join by data,
-// never by a new screen: a tab in the activity row when a third activity exists, the lake word growing to "Lake Tahoe · Emerald Bay"
+// never by a new screen: a tab in the activity row for each activity, the lake word growing to "Lake Tahoe · Emerald Bay"
 // when a second region opens.
 // The panel's art also lives here: the N3 card's gold compass rose (top right) and its lighthouse coast (bottom left, sized to the
 // free gap between the page links and the foot, gone when the gap is short), both behind the glass and clear of the text.
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
-// showTessie: () => bool, the activity row's Tessie tab (mapScreen.js passes feature('playTessie').on).
+// offers: (id) → bool, whether the activity row shows that activity's tab (ui/sail.js reads engine/activities.js listed).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
-// Tessie picked (one way to play, no Swim · Hunt): her caption holds the pill's row (place, time and the button do not move), the
-// go button reads Dive in (front.js goWord; Sail is the mode under her); back on Sail the pill returns with the mode lit before; the pick is
-// the service 'vesselPick' ({ get(), set(id), mode() }): the play's swap reads it when the card closes and sets it when T swaps.
+// Another activity than Sail picked (one way to play, no sub-modes): its caption (CAPTIONS) holds the pill's row (place, time and the
+// button do not move), the go button reads its word (Dive in, Launch: front.js goWord; Sail is the mode under it); back on Sail the pill
+// returns with the mode lit before; the pick is the service 'vesselPick' ({ get(), set(id), mode() }): the play's swap reads it when
+// the card closes and sets it when T swaps.
 // services: 'conditions' (v2/ui/sail.js: { hour(), date(), wind(), level(), setLevel(n), levels, weather: { current(), pick(id), rows },
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
@@ -38,7 +40,8 @@ const ART_MIN_GAP = 64;   // px: under this the lighthouse coast stays away (a s
 // each sub-mode's one plain line (the pill cell's title, shown on a long press, and its aria-description; Just sail needs none)
 export const SUB_LINES = Object.freeze({ cruise: 'Autopilot and music. Just watch.', regatta: 'Race other boats.', school: 'Learn to sail, step by step.' });
 export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's words in the panel (the shell keeps Sail)
-export const TESSIE_CAPTION = 'Swims in water 10 m deep or more.';   // her line in the pill's row while she is picked
+// each activity's line in the pill's row while it is picked (Sail's row is its sub-modes)
+export const CAPTIONS = Object.freeze({ tessie: 'Swims in water 10 m deep or more.', glider: 'Launches over the hills near your start.' });
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -165,6 +168,8 @@ ${P} .lk-ledger .lr.vs .vb[aria-checked=true]{color:rgb(28 35 64)}
 ${P} .lk-ledger .lr.vs .vb[aria-checked=true] svg{background:rgb(var(--lk-amber))}
 ${P} .lk-ledger .lr.vs .vb:focus-visible,${P} .lk-ledger .lr:focus-visible,${P} .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy)!important;outline-offset:2px!important}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
+${P} .lk-ledger .lr.vs .vb[hidden]{display:none}   /* an activity this device does not offer */
+${P} .lk-ledger .lr.vs .vb:nth-child(3){grid-column:1 / -1}   /* the third tab alone on its row: the row's full width, so its line reads whole */
 ${P} .lk-sheet .lk-row.plan .v.picks{display:flex!important;align-items:stretch!important;gap:0;box-sizing:border-box;width:100%!important;
   max-width:100%;height:36px!important;
   margin:0!important;padding:0!important;border:0!important;border-bottom:1px solid rgb(28 35 64 / .22)!important;border-radius:0!important;
@@ -181,11 +186,11 @@ ${P} .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]::before{content:''!impor
   border-radius:50%;background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
 ${T} .lk-sheet .lk-row.plan .v.picks{height:44px!important}
 ${P} .lk-sheet .lk-row.plan .lk-sep{display:none!important}
-/* Tessie: the pill's row keeps its height and holds her caption, so place, time and the button do not move */
-${P}[data-vessel-tessie] .lk-sheet .lk-row.plan{display:block!important}
-${P}[data-vessel-tessie] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
+/* another activity than Sail: the pill's row keeps its height and holds its caption, so place, time and the button do not move */
+${P}[data-vessel-own] .lk-sheet .lk-row.plan{display:block!important}
+${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;font:italic 400 14px/1.2 var(--lk-font);letter-spacing:.02em;color:var(--navy);opacity:.84;white-space:nowrap}
-${P}[data-vessel-tessie] .lk-sheet .lk-row.plan > .tcap{display:block}
+${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
    the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
@@ -198,7 +203,7 @@ ${P} .lk-hero .hs2{display:block;margin:0;font-size:calc(var(--lk-panel) * .039)
 #lk-load .lk-cond[hidden]{display:none}
 #lk-load[data-pg] .lk-livechart .lkc-fact{visibility:hidden}   /* a page open (Setup, Keys, Photobook, About): the map is its backdrop; its fact line sat over the wide pages' edge and the scale (2026-12-02) */
 @keyframes lk-condin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#lk-load[data-help] .pg[data-page=keys] .tabs{gap:.1em}#lk-load[data-help] .pg[data-page=keys] .tabs .tab{padding:0 .5em;letter-spacing:.02em}   /* five tabs where Tessie is playable: they keep clear of the page's title */
+#lk-load[data-help] .pg[data-page=keys] .tabs{gap:.1em}#lk-load[data-help] .pg[data-page=keys] .tabs .tab{padding:0 .5em;letter-spacing:.02em}   /* the Keys page's tabs where Tessie and the glider are playable: they keep clear of the page's title */
 ${T} .lk-ledger .lr{min-height:44px}
 ${P} .lk-card{container:lk-panel / inline-size}
 @container lk-panel (max-width:320px){${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
@@ -210,13 +215,13 @@ export function ledgerHtml({ place = '', cond = '' } = {}) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"';
   const row = (id, label, v = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${POP}${v ? '' : ' hidden'}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v">${esc(v)}</span><i class="ch" aria-hidden="true">›</i></button>`;
-  // the vessel: a radio group of two buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
-  const vb = (id, name, sub, on) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${name}, ${sub}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${MARKS[id === 'tessie' ? 'tessie' : 'vessel']}<span class="nm"><b>${name}</b><small>${sub}</small></span></button>`;
-  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows" aria-label="Activity">${vb('halcyon', 'Sail', 'a 28 ft sloop', true)}${vb('tessie', 'Tessie', 'the lake monster', false)}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
+  // the vessel: a radio group of the activities' buttons (one tab stop, ← → move, Space or Enter picks); a phone: Halcyon, a plain label
+  const vb = (id, mark, name, sub, on) => `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${name}, ${sub}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${MARKS[mark]}<span class="nm"><b>${name}</b><small>${sub}</small></span></button>`;
+  const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows" aria-label="Activity">${vb('halcyon', 'vessel', 'Sail', 'a 28 ft sloop', true)}${vb('tessie', 'tessie', 'Tessie', 'the lake monster', false)}${vb('glider', 'glider', 'Glider', 'silent flight over the lake', false)}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
   return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
 }
 
-export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+export function mountPanelPlan({ root, services, chart = null, offers = () => false, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
   if (!root) return null;
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
   if (!card || !plan) return null;
@@ -250,14 +255,14 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     const line = SUB_LINES[b.dataset.mode]; if (line) { b.title = line; b.setAttribute('aria-description', line); }
   }
   const tcap = pill ? doc.createElement('p') : null;
-  if (tcap) { tcap.className = 'tcap'; tcap.textContent = TESSIE_CAPTION; pill.appendChild(tcap); }
+  if (tcap) { tcap.className = 'tcap'; pill.appendChild(tcap); }
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
     for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
   // the side plate: one element, rebuilt for the row that opens it (start · conditions)
   const pl = doc.createElement('div'); pl.className = 'lk-cond cc'; pl.id = 'lk-cond'; pl.hidden = true; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Conditions');
   root.appendChild(pl);
-  let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when Tessie was picked (back on the Halcyon)
+  let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when another activity was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
   const LABEL = { start: 'Start', cond: 'Conditions' };
   function buildPlate(k) {
@@ -345,30 +350,33 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     all[(i + d + all.length) % all.length]?.focus({ preventScroll: true }); e.preventDefault(); e.stopPropagation();
   });
 
-  // the boat picked: Tessie reads Dive in, no mode pill, her deep pins only; the pick is the service 'vesselPick'
+  // the activity picked: another than Sail reads its go word, no mode pill, its caption; Tessie her deep pins only; the pick is the
+  // service 'vesselPick'
   function setBoat(id, { quiet = false } = {}) {
-    if (id === 'tessie' && !showTessie?.()) id = 'halcyon';
+    if (id !== 'halcyon' && !offers?.(id)) id = 'halcyon';
     boat = id;
-    const was = root.hasAttribute('data-vessel-tessie');
-    root.toggleAttribute('data-vessel-tessie', boat === 'tessie');
-    if (!quiet && boat !== 'tessie' && was && modeBefore && root.dataset.state === 'home') { root.querySelector(`.lk-pick[data-mode=${modeBefore}]:not([aria-checked=true])`)?.click?.(); modeBefore = null; }   // the remembered mode lit again
-    if (!quiet && boat === 'tessie' && root.dataset.state === 'home') {
-      // Dive in starts Sail as her (Sail selected under the hidden pill, the mode lit before kept for the way back); a shallow pin moves to her water
+    const own = boat !== 'halcyon', was = root.hasAttribute('data-vessel-own');
+    root.toggleAttribute('data-vessel-own', own);
+    if (tcap) tcap.textContent = CAPTIONS[boat] ?? '';
+    if (!quiet && !own && was && modeBefore && root.dataset.state === 'home') { root.querySelector(`.lk-pick[data-mode=${modeBefore}]:not([aria-checked=true])`)?.click?.(); modeBefore = null; }   // the remembered mode lit again
+    if (!quiet && own && root.dataset.state === 'home') {
+      // its go word starts Sail under it (Sail selected under the hidden pill, the mode lit before kept for the way back)
       if (!was) modeBefore = root.querySelector('.lk-pick[aria-checked=true]')?.dataset.mode ?? null;
       root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.();
+      // Tessie: a shallow pin moves to her water
       const s = bp(), cur = s?.list?.().find((r) => r.id === (s.current ?? s.chosen));
-      if (s && cur && !deepOk(cur)) { const deep = s.list().find((r) => !r.locked && deepOk(r)); if (deep) pickStart(deep.id); }
+      if (boat === 'tessie' && s && cur && !deepOk(cur)) { const deep = s.list().find((r) => !r.locked && deepOk(r)); if (deep) pickStart(deep.id); }
     }
     paint();
-    services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in)
+    services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in, Launch)
     onLens?.(boat, { quiet });   // the chart's lens follows the activity (mapScreen.js: the glide to its frame)
   }
   services?.provide?.('vesselPick', { get: () => boat, set: (id, o) => setBoat(id, o) });
-  // Dive in at the entrance: Sail is the mode under her (selected first, then the go button's own press starts it)
+  // Dive in or Launch at the entrance: Sail is the mode under it (selected first, then the go button's own press starts it)
   const goBtn = root.querySelector('.lk-links .lk-go');
-  goBtn?.addEventListener('click', () => { if (boat === 'tessie' && root.dataset.state === 'home') root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.(); }, true);
+  goBtn?.addEventListener('click', () => { if (boat !== 'halcyon' && root.dataset.state === 'home') root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.(); }, true);
 
-  // a row opens (or closes) its plate; the rows carry no page link; the activity row's two buttons pick at once (setBoat)
+  // a row opens (or closes) its plate; the rows carry no page link; the activity row's buttons pick at once (setBoat)
   led.addEventListener('click', (e) => {
     const v = e.target.closest?.('button[data-vb]');
     if (v) { e.stopPropagation(); closePlate(); if (v.dataset.vb !== boat) setBoat(v.dataset.vb); return; }
@@ -377,7 +385,7 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   });
   led.addEventListener('keydown', (e) => {
     const v = e.target.closest?.('button[data-vb]'); if (!v || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-    const all = [...led.querySelectorAll('button[data-vb]')], o = all[(all.indexOf(v) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length];
+    const all = [...led.querySelectorAll('button[data-vb]:not([hidden])')], o = all[(all.indexOf(v) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length];
     e.preventDefault(); e.stopPropagation(); for (const b of all) b.tabIndex = b === o ? 0 : -1; o.focus({ preventScroll: true });
   });
   // a press anywhere else closes the plate (not the rows that open it)
@@ -392,10 +400,12 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
   function paint() {
     const set = (id, v) => { const el = R(id); if (!el) return; el.hidden = !v; const s = el.querySelector('.v'); if (s.textContent !== v) s.textContent = v; };
-    // the vessel: the two buttons where Tessie may be played, the chosen one filled; else Halcyon, a plain label
-    { const two = !!showTessie?.(), seg = R('vessel'), one = R('vessel1');
+    // the vessel: a button per activity offered, the chosen one filled; where Sail alone is offered, Halcyon, a plain label
+    { const seg = R('vessel'), one = R('vessel1'), tabs = [...seg.querySelectorAll('[data-vb]')];
+      for (const b of tabs) b.hidden = b.dataset.vb !== 'halcyon' && !offers?.(b.dataset.vb);
+      const two = tabs.filter((b) => !b.hidden).length > 1;
       seg.hidden = !two; one.hidden = two; one.querySelector('.v').textContent = text('[data-v=vessel]') || 'Halcyon';
-      for (const b of seg.querySelectorAll('[data-vb]')) { const on = b.dataset.vb === boat; b.setAttribute('aria-checked', String(on)); if (doc.activeElement?.parentNode !== seg) b.tabIndex = on ? 0 : -1; } }
+      for (const b of tabs) { const on = b.dataset.vb === boat; b.setAttribute('aria-checked', String(on)); if (doc.activeElement?.parentNode !== seg) b.tabIndex = on ? 0 : -1; } }
     const place = text('[data-v=place]') || bp()?.name?.() || '';
     set('place', place);
     const c = cond();
@@ -451,6 +461,6 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }

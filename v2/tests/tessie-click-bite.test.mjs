@@ -142,7 +142,7 @@ test('the Keys page and her legend: bite is Space (the click in words), no F', (
   const caps = [...m[1].matchAll(/data-k="([^"]+)"/g)].map((x) => x[1]);
   assert.deepEqual(caps, ['Space'], 'the row\'s cap is Space; the click is its quiet line');
   assert.match(m[1], /class="kg">or a left click on the water</);
-  const bite = helpModel(['base', 'tessie'], { played: true }).rows.find((r) => r.id === 't-bite');
+  const bite = helpModel(['base', 'tessie'], { played: 'tessie' }).rows.find((r) => r.id === 't-bite');
   assert.deepEqual(bite.caps, ['SPC'], 'the keys panel: SPC (a click is never drawn as a key cap)');
   assert.ok(!bite.codes.includes('KeyF'));
 });

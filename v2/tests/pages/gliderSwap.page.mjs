@@ -1,8 +1,8 @@
 // The glider on the real page (living/gliderPlayer.js through the activity switch), live (not a capture):
-//   default page   the glider is not listed and no glider file is fetched (its policy waits for ?glider=1)
-//   ?glider=1      held T opens the wheel with Glider in its third slot; 3 while T is held launches: aloft within seconds, over 150 m
-//                  up, the boat handed to the skipper's shuttle; D held 1.5 s banks the wing past 10° and the turn holds when let go; C
-//                  steps to the pilot's eye and back; a tap on T is the boat again, the shuttle gone, no page error
+//   the default page lists the glider (a desktop) and fetches no glider file before its first pick; held T opens the wheel with Glider
+//   in its third slot; 3 while T is held launches: aloft within seconds, over 150 m up, the boat handed to the skipper's shuttle; D held
+//   1.5 s banks the wing past 10° and the turn holds when let go; C steps to the pilot's eye and back; a tap on T is the boat again,
+//   the shuttle gone, no page error
 // Run by `npm run test:pages:v2 -- gliderSwap` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSwap.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -34,16 +34,10 @@ async function open(q) {
 const GLIDER_FILE = /glider(Play|Player|Pilot|Cam|Mesh|Input|Mix)\b|render\/glider\.js|sim\/glider\/|cover\.json/;
 const G = (page) => page.evaluate(() => window.__velia.played.get('glider')?.stats?.() ?? null);
 try {
-  {
-    const { ctx, page, errors, fetched } = await open(Q);
-    const listed = await page.evaluate(() => window.__velia.activities.list().map((r) => r.id));
-    check(!listed.includes('glider'), `default page: the glider is not listed (${listed.join(', ')})`);
-    check(!fetched.some((u) => GLIDER_FILE.test(u)), `default page: no glider file fetched (${fetched.filter((u) => GLIDER_FILE.test(u)).slice(0, 2).join(', ') || 'none'})`);
-    check(errors.length === 0, `default page: no page errors (${errors[0] ?? 'none'})`);
-    await ctx.close();
-  }
-  const { ctx, page, errors, fetched } = await open(`${Q}&glider=1`);
-  check(!fetched.some((u) => GLIDER_FILE.test(u)), 'with ?glider=1: the chunk is not fetched before the first pick');
+  const { ctx, page, errors, fetched } = await open(Q);
+  const listed = await page.evaluate(() => window.__velia.activities.list().map((r) => r.id));
+  check(listed.includes('glider'), `the default page lists the glider (${listed.join(', ')})`);
+  check(!fetched.some((u) => GLIDER_FILE.test(u)), `no glider file fetched before the first pick (${fetched.filter((u) => GLIDER_FILE.test(u)).slice(0, 2).join(', ') || 'none'})`);
   await page.mouse.move(640, 360);
   await page.keyboard.down('KeyT');
   await maybe(page, () => !!document.querySelector('.lk-awheel.on'), 3000, 'the wheel open');

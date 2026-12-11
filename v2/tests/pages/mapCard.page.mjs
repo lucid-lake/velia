@@ -256,9 +256,9 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   const pc = await plate();
   check(pc.kind === 'cond' && pc.caps.join() === 'Time of day,Weather,Wind', `plates: the conditions plate wears its captions (${pc.caps.join()})`);
-  await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);   //: the vessel row is two buttons (no plate)
+  await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);   //: the vessel row's buttons (no plate)
   const vb = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=vessel] [data-vb]')].map((b) => `${b.textContent.trim()}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
-  check(!(await plate()).shown && vb.join() === 'Saila 28 ft sloop*,Tessiethe lake monster', `the vessel row: Sail | Tessie, Sail chosen; a press closes the open plate and opens none (${vb.join('|')})`);
+  check(!(await plate()).shown && vb.join() === 'Saila 28 ft sloop*,Tessiethe lake monster,Glidersilent flight over the lake', `the vessel row: Sail | Tessie | Glider, Sail chosen; a press closes the open plate and opens none (${vb.join('|')})`);
   // the activity tabs and the sub-modes in the chart's language: no fill over a tab or a word, the chosen one's one amber mark (the icon's
   // disc, the word's pip), Set sail the card's one amber fill
   {
@@ -268,7 +268,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
       const picks = [...root.querySelectorAll('.lk-row.plan .lk-pick')].map((b) => ({ fill: getComputedStyle(b).backgroundColor, pip: getComputedStyle(b, '::before').backgroundColor, on: b.getAttribute('aria-checked') === 'true' }));
       const fills = [...root.querySelectorAll('.lk-card *')].filter((e) => e.checkVisibility() && am(getComputedStyle(e).backgroundColor) && e.getBoundingClientRect().width > 40).map((e) => e.className);
       return { tabs, picks, fills, am: tabs.map((t) => am(t.disc)), pm: picks.map((p) => p.on && am(p.pip)) }; });
-    check(ac.tabs.every((t) => !/247, 192/.test(t.fill) && !t.cut) && ac.am.join() === 'true,false' && ac.pm.filter(Boolean).length === 1 && ac.picks.every((p) => !/247, 192/.test(p.fill)) && ac.fills.length === 1 && /lk-go/.test(ac.fills[0]),
+    check(ac.tabs.every((t) => !/247, 192/.test(t.fill) && !t.cut) && ac.am.join() === 'true,false,false' && ac.pm.filter(Boolean).length === 1 && ac.picks.every((p) => !/247, 192/.test(p.fill)) && ac.fills.length === 1 && /lk-go/.test(ac.fills[0]),
       `activity tabs and sub-modes: no fills, one amber disc and one amber pip for the chosen, Set sail the one amber fill (${JSON.stringify(ac)})`);
   }
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);

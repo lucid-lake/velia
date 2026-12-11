@@ -83,9 +83,11 @@ export function installFront({ settings, B, windField = null, clock, views = nul
   const plainWords = createWords();
   const urlPro = FLAGS.pro != null;
   seedProfile(settings);   // no skill question: a new player starts as New (nothing on v2 changes it)
+  // the current activity other than Sail: the card's pick, else the one played (null: Sail); its Keys tab opens first, Tessie's Logbook page
+  const actNow = () => { const S = ui?.services, vp = S?.get('vesselPick')?.get?.(), as = S?.get('played')?.as ?? 'boat'; return vp != null ? (vp === 'halcyon' ? null : vp) : as === 'boat' ? null : as; };
+  const asTessie = () => actNow() === 'tessie';
   // the logbook over the menu: it opens as a page over the live lake, as Setup does (ui/logbook.js: Setup's place, the Menu card aside);
   // Esc closes it back to the menu (the book is the focus stack's layer above the card: only it hears that Esc)
-  const asTessie = () => { const S = ui?.services, vp = S?.get('vesselPick')?.get?.(); return vp != null ? vp === 'tessie' : S?.get('played')?.as === 'tessie'; };   // the current activity is Tessie (the card's pick; else the one played)
   const openLog = () => { const l = ui?.services.get('logbook')?.logbook; if (!l) return false; if (asTessie() && l.show) l.show('tessie'); else l.open(); return true; };
   // the photobook over the menu: its own chunk, fetched on the first press (ui/photobook.js); a page over the live lake as the Logbook:
   // it opens over the card, Esc closes it back to the menu
@@ -113,10 +115,11 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     canEnter: () => buildGate.ready,   // a phone: Sail starts once every pipeline is built (a tap before is remembered); a tablet or a desktop: at once
     modeSelects: () => document.documentElement.dataset.mapCard === 'panel',   // the desktop and tablet panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): a mode press selects, Set sail starts it, Resume in play; the phone card keeps a tap entering
     remembered: () => settings.get('lastMode'),   // the mode last entered is lit first on the panel (?mode= wins)
-    goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in; in play Resume, or the word of a changed pick
-      const S = ui?.services, tessie = S?.get('vesselPick')?.get?.() === 'tessie', word = tessie ? GO_WORDS.tessie : GO_WORDS[mode] ?? GO_WORDS.sail;
+    goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in, Launch; in play Resume, or the word of a changed pick
+      const S = ui?.services, vp = S?.get('vesselPick')?.get?.() ?? 'halcyon', act = vp === 'halcyon' ? null : vp, word = act ? GO_WORDS[act] : GO_WORDS[mode] ?? GO_WORDS.sail;
       if (!menu) return word;
-      return changed || tessie !== (S?.get('played')?.as === 'tessie') ? word : null;
+      const as = S?.get('played')?.as ?? 'boat';
+      return changed || (act ?? 'boat') !== as ? word : null;
     },
     welcome: false,   // no "How do you sail?" and no "show the welcome again" (owner, 2026-11-21): the profile lives in Setup
     pickToEnter: true,   // no ENTER button on the first card (menuCard.js removes it); a desk lights Sail and Enter starts it (deskEnter below, owner 2026-11-17), touch has no lit mode
@@ -125,7 +128,7 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     wind: { get: () => windField?.level ?? null, set: (n) => ui?.setLevel(n) },
     weather: weather ? { get: () => weather.current(), set: (id) => weather.pick(id) } : null,   // M5e: Setup's Weather row on the same state as the top bar's menu
     keysHtml: () => (ui?.words ?? plainWords).expand(keysPageHtml({ hand: feature('flatControls').on ? 'touch' : 'keys',
-      tessie: feature('playTessie').on, played: asTessie(), photo: feature('photo').on, bino: feature('binoculars').on, finger: feature('fingerTargets').on })),   // the phone's flat controls: their picture alone; a tablet the desktop's page; as Tessie her tab opens first
+      tessie: feature('playTessie').on, glider: feature('playGlider').on, played: actNow(), photo: feature('photo').on, bino: feature('binoculars').on, finger: feature('fingerTargets').on })),   // the phone's flat controls: their picture alone; a tablet the desktop's page; as Tessie her tab opens first
     scene: () => {
       const s = B?.phys?.state;
       return { mode: modes?.now?.() ?? 'sail', windLevel: windField?.level ?? null, hour: clock?.hour, x: s?.x, z: s?.z, headingDeg: s ? ((s.heading * 180 / Math.PI) % 360 + 360) % 360 : undefined,

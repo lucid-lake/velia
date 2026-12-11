@@ -60,7 +60,7 @@ const KEY_FOOT = [
   { id: 'help', k: ['H'], codes: ['KeyH'], v: 'keys panel', modes: ALL },
 ];
 // the activity switch (engine/activitySwitch.js): T, everywhere in play, and nothing else ever binds it
-export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'activity, hold: wheel', modes: ['sail', 'cruise', 'tessie'] };
+export const KEY_SWITCH = { id: 'switch', k: ['T'], codes: ['KeyT'], v: 'activity, hold: wheel', modes: ['sail', 'cruise', 'tessie', 'glider'] };
 // the map's own keys (ui/chart/edgePan.js KEY_PAN and KEY_ZOOM, the map layer's) and the book's (ui/book.js BOOK_KEYS): the foot's quiet line
 export const BOOK_KEYS = Object.freeze({ KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyW: 'ArrowUp', KeyS: 'ArrowDown' });   // W A S D are the book's arrows
 const KEY_MAP = { id: 'map', title: 'On the map', rows: [
@@ -81,12 +81,22 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
   { id: 't-updown', k: ['E', 'Q'], codes: ['KeyE', 'KeyQ'], v: 'up, down', modes: ['tessie'] },
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
 ] };
+// The glider (living/gliderPlayer.js GLIDER_KEYS; its key ramp sim/gliderInput.js): its own tab, only where feature('playGlider') is on.
+// The boat's keys do nothing while you fly; T is the switch's. The two quiet lines are the two things a player would not guess: the
+// turn holds, and S flares near the ground. touch: a finger's way (a tablet: the flying finger, feature gliderTouch); pad: a gamepad's
+export const KEY_GLIDER = { id: 'glider', title: 'Glider',
+  touch: 'A finger on the right half flies the bar: sideways banks, up is faster, down near the ground flares. A drag on the left looks.',
+  pad: 'Left stick flies, right stick looks, Y the camera, d-pad up the activity.', rows: [
+  { id: 'g-bank', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], v: 'bank', g: 'let go: she holds the turn', modes: ['glider'] },
+  { id: 'g-speed', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'faster, slower', g: 'near the ground, S flares', modes: ['glider'] },
+  { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },
+] };
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the group gap before it; lit: the moment that lights its cap ('shore' the shore near);
 // pro: listed only while PRO is on (the key works either way); feature: shown only where that feature is on; 'mark': the double-click
 // (KEY_MARK), the one mouse row. HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the
-// passenger (Cruise), Tessie, the menu's map, the binoculars, and any other card (Esc closes it; a book and Setup open over the live
+// passenger (Cruise), Tessie, the glider, the menu's map, the binoculars, and any other card (Esc closes it; a book and Setup open over the live
 // lake, where the panel steps out of the boat's way).
 // The boat's panel: STEER first; no BINOCULARS row (B works, on the Keys page), so the rows fit.
 export const KEY_PANEL = Object.freeze({
@@ -98,6 +108,7 @@ export const KEY_PANEL = Object.freeze({
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
+  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'switch', word: 'back to the boat', gap: true }],
   map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }, { ref: 'menu', word: 'close', gap: true }],
   bino: [{ ref: 'bino', word: 'lower' }, { ref: 'menu', word: 'close' }],
   dialog: [{ ref: 'menu', word: 'close' }],
@@ -135,13 +146,14 @@ export const KEY_MARK = Object.freeze({ id: 'mark', k: ['2×'], codes: [], gestu
 // the filled caps: the first keys a new sailor learns
 export const ESSENTIAL_IDS = Object.freeze(['steer', 'main', 'tack', 'menu']);
 
-// the Keys page's table for this device: the activity switch and Tessie's tab only where she is playable (src/core/features.js playTessie)
-export const keyTable = ({ tessie = false } = {}) => ({ groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: tessie ? [...KEY_FOOT, KEY_SWITCH] : KEY_FOOT,
-  quiet: [KEY_MAP, KEY_BOOK], tessie: tessie ? KEY_TESSIE : null });
+// the Keys page's table for this device: Tessie's and the glider's tabs only where each is playable (src/core/features.js playTessie,
+// playGlider), and the activity switch where either is
+export const keyTable = ({ tessie = false, glider = false } = {}) => ({ groups: KEY_GROUPS, columns: KEY_COLUMNS, foot: tessie || glider ? [...KEY_FOOT, KEY_SWITCH] : KEY_FOOT,
+  quiet: [KEY_MAP, KEY_BOOK], tessie: tessie ? KEY_TESSIE : null, glider: glider ? KEY_GLIDER : null });
 // every key the boat's page binds, as listed (the keys-help test holds it to the handlers)
 export const KEY_ROWS = [...KEY_GROUPS.flatMap((g) => g.rows), ...KEY_FOOT];
 // every row any table can show, the double-click target too (the reserved-key test reads it)
-export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows, ...KEY_MAP.rows, ...KEY_BOOK.rows, KEY_MARK];
+export const ALL_KEY_ROWS = [...KEY_ROWS, KEY_SWITCH, ...KEY_TESSIE.rows, ...KEY_GLIDER.rows, ...KEY_MAP.rows, ...KEY_BOOK.rows, KEY_MARK];
 // the top bar's "(K)" in a mode (src/ui/viewSwitch.js keyCap): a cap a row binds there, else '' (no label names a key nothing acts on)
 export function barCap(mode) {
   const caps = new Set(KEY_ROWS.filter((r) => r.modes.includes(mode)).flatMap((r) => r.k));

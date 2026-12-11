@@ -8,7 +8,7 @@
 // visit, then the area is as the player left it (per browser: keys, stats or neither).
 //   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse }] }; the
 //                             PRO rows only while facts.pro (the keys work either way); more than HELP.maxRows throws
-//                             facts: { played (Tessie), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
+//                             facts: { played (the played thing's id, 'tessie' or 'glider'; else none: the boat), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
 //   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc });   ui/sail.js. It runs on events, never a loop of
 //   its own: the rows are made again when the focus stack changes (focus.onChange: a card opens, closes), on a resize, on open, and when
@@ -35,19 +35,19 @@ import { ensureTokens } from '../../src/ui/tokens.js';
 export const HELP = Object.freeze({ store: 'lakeshore.keyhelp.v1', maxRows: 15, row: 36, minRow: 23, groupGap: 8, pad: 10, tab: Object.freeze({ w: 36, h: 36, gap: 8 }),
   fadeMs: 240, swapMs: 120, momentS: 0.25, code: 'KeyH' });
 
-// each focus-stack id → the panel's context. 'base': the boat, Cruise or Tessie by the facts (ids that sit at the base place); the T
+// each focus-stack id → the panel's context. 'base': the boat, Cruise, Tessie or the glider by the facts (ids that sit at the base place); the T
 // wheel ('switch') counts only while it is drawn, so a quick T tap never flashes the dialog rows. An id missing here reads as a dialog
 // (Esc closes it); the unit test lists every id the page registers, so a new layer cannot ship without its rows.
 export const CONTEXT_OF = Object.freeze({
-  base: 'base', 'menu-open': 'base', switchKey: 'base', tessie: 'base',
+  base: 'base', 'menu-open': 'base', switchKey: 'base', tessie: 'base', glider: 'base',
   binoculars: 'bino', 'chart-play': 'dialog', switch: 'dialog', menu: 'dialog', map: 'map',
   sheet: 'dialog', conditions: 'dialog', barMenu: 'dialog', book: 'dialog', photobook: 'dialog', hub: 'dialog', ask: 'dialog', end: 'dialog',
 });
 // the layer each context's keys go to (the drift test asks the real stack's who(code) for every row)
-export const OWNER_OF = Object.freeze({ boat: ['base'], passenger: ['base'], tessie: ['tessie', 'switchKey'], map: ['map', 'menu'],
+export const OWNER_OF = Object.freeze({ boat: ['base'], passenger: ['base'], tessie: ['tessie', 'switchKey'], glider: ['glider', 'switchKey'], map: ['map', 'menu'],
   bino: ['base', 'binoculars'], dialog: null });
 
-const baseCtx = (f) => (f.played ? 'tessie' : f.cruise ? 'passenger' : 'boat');
+const baseCtx = (f) => (f.played && f.played in KEY_PANEL ? f.played : f.cruise ? 'passenger' : 'boat');
 export function contextOf(stack = [], facts = {}) {
   for (let i = stack.length - 1; i >= 0; i--) {
     const id = stack[i];
