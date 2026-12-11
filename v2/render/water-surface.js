@@ -374,7 +374,10 @@ fn smithMask(nv: f32, m2: f32) -> f32 {
   return max(1.0 / (lam + 1.0), SU_MASK);
 }
 fn capDens(jS: f32, open: f32, jL: f32, j0: f32) -> f32 { return clamp((j0 - (jS + SU_LONGK * (jL - 1.0))) / SU_FSPAN, 0.0, 1.0) * open; }   // capDensity's twin
-fn stormCapDens(jS: f32, open: f32, jL: f32, j0: f32, eta: f32, hs: f32) -> f32 { return capDens(jS, open, jL, j0 + SU_SCREST.z) * smoothstep(SU_SCREST.x, SU_SCREST.y, eta / max(hs, 0.05)); }   // stormCapDensity's twin
+// stormCapDensity's twin
+fn stormCapDens(jS: f32, open: f32, jL: f32, j0: f32, eta: f32, hs: f32) -> f32 {
+  return capDens(jS, open, jL, j0 + SU_SCREST.z) * smoothstep(SU_SCREST.x, SU_SCREST.y, eta / max(hs, 0.05));
+}
 fn crestStretch(p: vec2f, wd: vec2f) -> vec2f { let a = dot(p, wd); let c = (wd.x * p.y - wd.y * p.x) / SU_SCREST.w; return vec2f(a * wd.x - c * wd.y, a * wd.y + c * wd.x); }   // crestStretch's twin
 fn foamCover(d: f32, p: f32) -> f32 { return select(0.0, smoothstep(SU_FB0 - d, SU_FB1 - d, p) * sqrt(d), d > 0.0); }
 // Ultra's sun lobe: its height-correlated Smith visibility, Schlick and floor (α ≥ 0.015: the sun a small area light) over

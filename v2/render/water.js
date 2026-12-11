@@ -844,7 +844,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
         let aged = clamp(fm.x * FM_GAIN, 0.0, 1.0) * mix(smoothstep(0.25, 0.75, st) * 1.2, 1.0, freshK);
         // a storm's cap (STORM_WATER.capMem, capDens): densest while it breaks, then its density falls with the remembered foam
         // (half-life 1.7 s), so the lace erodes it from the edge in over seconds; its own lace replaces the film
-        let capMem = smoothstep(${STORM_WATER.capMem[1].toFixed(2)}, 1.0, fm.x * ${STORM_WATER.capMem[0].toFixed(2)}) * mix(${STORM_WATER.capDens[0].toFixed(2)}, ${STORM_WATER.capDens[1].toFixed(2)}, freshK);
+        let capMem = smoothstep(${STORM_WATER.capMem[1].toFixed(2)}, 1.0, fm.x * ${STORM_WATER.capMem[0].toFixed(2)})
+          * mix(${STORM_WATER.capDens[0].toFixed(2)}, ${STORM_WATER.capDens[1].toFixed(2)}, freshK);
         dens = max(dens, mix(aged, capMem, skB) * v.damp.y);
         fmFilm = aged * v.damp.y * (1.0 - freshK) * FM_FILM * (1.0 - skB);
       }` : ''}
