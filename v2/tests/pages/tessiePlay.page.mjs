@@ -58,8 +58,8 @@ try {
     await page.click('.lk-ledger [data-lr=cond]');
     const caps = await page.evaluate(() => [...document.querySelectorAll('#lk-cond h3')].map((c) => c.textContent));
     check(caps.join('|') === 'Time of day|Weather|Wind', `panel: the conditions row opens the captioned plate (${caps.join(' · ')})`);
-    // the activity row's tabs, Sail | Tessie | Glider (icon, name, line), the chosen one's icon in an amber disc; no plate
-    const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), disc: getComputedStyle(b.querySelector('svg')).backgroundColor, tab: b.tabIndex })));
+    // the activity legend's rows, Sail | Tessie | Glider (vignette, name, line), the chosen one's cartouche filled amber; no plate
+    const vb = await page.evaluate(() => [...document.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => ({ id: b.dataset.vb, name: b.textContent.trim(), icon: !!b.querySelector('svg'), on: b.getAttribute('aria-checked'), role: b.getAttribute('role'), disc: getComputedStyle(b.querySelector('svg .cart')).fill, tab: b.tabIndex })));
     check(vb.map((b) => `${b.id}:${b.name}:${b.on}`).join() === 'halcyon:Saila 28 ft sloop:true,tessie:Tessiethe lake monster:false,glider:Glidersilent flight over the lake:false' && vb.every((b) => b.icon && b.role === 'radio') && vb[0].disc === 'rgb(247, 192, 96)' && vb[1].disc !== vb[0].disc && vb[0].tab === 0 && vb[1].tab === -1, `panel: the tabs, Sail | Tessie | Glider, icon, name and line, the chosen one's icon in an amber disc, one tab stop (${JSON.stringify(vb)})`);
     const pick = async (id) => { await page.click(`.lk-ledger [data-vb=${id}]`); await page.waitForTimeout(300); };
     await pick('tessie');
@@ -80,7 +80,7 @@ try {
     const back = await lit();
     check(back.shown.join() === 'sail,cruise,regatta' && back.lit === 'cruise', `panel: back on Sail, Just sail · Cruise · Regatta return with the mode lit before (${JSON.stringify(back)})`);
     await pick('tessie');
-    check(p.go === 'Dive in' && /^Dive in$/i.test(p.after) && p.cap === 'Swims in water 10 m deep or more.', `panel: the button reads Dive in in its own text; her caption holds the pill's row (${p.go}, ${p.after}, ${p.cap})`);
+    check(p.go === 'Dive in' && /^Dive in$/i.test(p.after) && p.cap === 'Swims in water 10\u00a0m deep or more.', `panel: the button reads Dive in in its own text; her caption holds the pill's row (${p.go}, ${p.after}, ${p.cap})`);
     // the links row follows the activity: with Tessie lit, Keys opens on her tab; Esc returns to the card, still Tessie
     await page.click('#lk-load .lk-links > [data-go=keys]'); await page.waitForTimeout(500);
     const kt = await page.evaluate(() => document.querySelector('#lk-load .pg[data-page=keys] [role=tab][aria-selected=true]')?.dataset.tab ?? null);
