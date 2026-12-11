@@ -15,14 +15,15 @@ const ROWS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.jso
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
 const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
+const GLIDE = ['glidecove', 'glidepilot'];   // the two glider pictures over Zephyr Cove (desktop only, no start's signature)
 test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
-  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS]);
+  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
   assert.deepEqual(desk, LOAD_STILLS);
   assert.equal(FIRST_STILL, 'glassboat');
   assert.deepEqual(phone, ['glassboat', 'emerald', ...SIGS]);
-  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS]);
-  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, 'glassboat']);
+  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
+  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE, 'glassboat']);
   for (const gone of ['marina', 'kayak', 'teahouse']) assert.ok(!desk.includes(gone), `${gone} is out of the turn`);
 });
 
@@ -44,7 +45,7 @@ test('pickStill: a start carried by the load shows its signature, with no sessio
 
 test('pickStill: the first load of a session is random over the device\'s set, a later one is the saved start\'s signature', () => {
   const seen = new Set();
-  for (let k = 0; k < 22; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 22 }).id);
+  for (let k = 0; k < 26; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 26 }).id);
   assert.deepEqual([...seen].sort(), [...LOAD_STILLS].sort(), 'every still comes up on some first load');
   assert.equal(pickStill({ firstOfSession: true, rand: () => 0.9999 }).why, 'first');
   const ph = new Set();
@@ -201,7 +202,7 @@ test('install: a slow first load on a desktop brings the others in after 6 s and
   P.run(ROTATE.afterMs - 1);
   assert.equal(P.bg.children.length, 1);
   P.run(1);
-  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
+  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
   P.run(ROTATE.everyMs - ROTATE.afterMs);
   assert.ok(P.bg.children[1].classList.contains('on'), 'the first cross-fade at 8 s');
   assert.equal(P.b.textContent, 'Test Cove \u00b7 Lake Tahoe', 'the caption follows the picture');
