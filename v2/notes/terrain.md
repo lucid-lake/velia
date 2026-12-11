@@ -893,11 +893,19 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   (kind 11: courses, each shake its own tone) with dormers, three arched doors and two arched windows with carved sunburst fans,
   the carved oriel; the square tower north with its timber storey of windows, the round turret south with its corbelled band and
   cone; the north and south wings in dark timber between carved posts under living sod (a lumpy grid off its planes, kind 9's grass
-  and straw, the fringe over the eaves), red brick chimneys; the dragon heads where the photos put them, on the west wing. The
-  grounds: the sand path from the doors to the beach (kind 10) and the split-rail fence with its gap. Fourteen trees from the
-  photos (tall pines in front of the lake face, firs and a cedar by the wings) go to the forest's yard as given (`fixed`: no
-  thinning or variety; forest/variety.js yardVary). About 3,480 triangles; a phone (src/core/features.js landmarkDetail) leaves
-  the `fine` parts out (frames, carvings, fringe, fence) and draws about 1,780.
+  and straw, tussocks a metre or two across, the fringe over the eaves), red brick chimneys. The north wing's range runs on past the
+  square tower, set back from its face, its long wall and its turf to the lake: the one sod roof the lake photos show, and the turf
+  a player sees from the beach and the bay. The west wing's barge boards cross at its gable peaks and end in dragon heads turned out
+  (the sod-roof photo); no lake photo shows a dragon head, and the east wing hides the west wing from the water. Far off, the
+  granite and the shakes weather (render/landmarks.js `weathered`: patches and streaks, a shade darker), so the house sits in its
+  trees instead of standing out a flat pale grey. The grounds: the sand path from the doors across the lawn (kind 10), its rows
+  fixed by the lawn's depth, narrowing to a point just past the fence on the beach's sand; the split-rail fence with its gap.
+  Fifteen trees from the photos (old Jeffrey pines in front of the lake face, data layer 10, their crowns from half their height
+  over the roofs; young pines, firs and a cedar by the wings) and eight manzanita shrubs at the walls' foot (layer 6) go to the
+  forest's yard as given (`fixed`: no thinning or variety; forest/variety.js yardVary). The old pines stand 7 m and more out from
+  the walls: the forest's far card draws a trunk a few metres behind itself, and nearer a wall cut the trunk off at a beach
+  player's distance. About 4,120 triangles; a phone (src/core/features.js landmarkDetail) leaves the `fine` parts out (frames,
+  carvings, fringe, fence) and draws about 2,100.
 - **Walls in the TRPA's colours (2026-12-02):** every house and block wall from the TRPA's approved chart (Colors of the Lake
   Tahoe Landscape, 2013: olives, ochres, browns, rusts, dark greens; no white, cream or grey): `WALLS` and `BIG` in
   towns/buildings.js, the marina's sidings in render/harbour.js (the kiosk olive, the grey stain brown, the grey-green forest

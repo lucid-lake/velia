@@ -13,10 +13,14 @@
 //     windows over it under a low hipped roof; at its south end a round turret, a corbelled band of little arches round it, a
 //     conical roof of shakes
 //   the north and south wings: long low walls of dark hewn timber between carved posts on a granite foot, under sod roofs of
-//     grass (green with dry straw, lumpy, hanging over the eaves), red brick chimneys with tiled caps
-//   the west wing: shingled, its carved roof beams ending in dragon heads over its gables (to the courtyard and past the wings)
-//   the grounds: old Jeffrey pines tower right in front of the house and round it, young pines and firs by its walls, a lawn and
-//     a meadow between it and the beach behind a split-rail fence, a sand path from the house to the beach
+//     grass (green with dry straw, lumpy, hanging over the eaves), red brick chimneys with tiled caps; the north wing's range runs
+//     on north past the square tower, set back from it, its long wall and its turf to the lake (from the lake: "Vikingsholm.jpg";
+//     the same range, its red chimney and vent on the turf, from the path in front: "Vikingsholm Castle, Lake Tahoe, CA.jpg")
+//   the west wing: shingled, its carved barge boards crossing at the gable peaks and ending in dragon heads turned out (the
+//     sod-roof photo); no lake photo shows a dragon head, the east wing hides the west wing from the water
+//   the grounds: old Jeffrey pines tower right in front of the house and round it, their crowns high over the roofs, young pines
+//     and firs by its walls, shrubs at its foot, a lawn and a meadow between it and the beach behind a split-rail fence, a sand
+//     path from the house across the lawn to the beach's sand
 // The duplex (now the visitor centre) is a two-storey square house of false-log walls with a mortared stone porch, on its own
 // footprint south of the house (OpenStreetMap way 855154112, ODbL).
 //   VIKINGSHOLM (module)            the sizes (m), the materials (the landmarks' neutral-lit kinds: 6 plain, 7 logs, 8 boulders, 9 sod,
@@ -24,7 +28,8 @@
 //   vikingsholmParts(terrain)       → [{ who: 'house' | 'grounds', kind, a, b, rough, double, fine, pos, nrm, idx }] on the terrain
 //                                     (heightAt, shoreDistance) at its landmark spot (terrain.landmarks.house), its front to the
 //                                     water; fine: a detail a phone leaves out (render/landmarks.js landmarkParts)
-//   vikingsholmTrees(terrain)       → [{ x, z, h, r, layer, fixed: true }] the trees round it (the forest's yard: render/forest.js setYard)
+//   vikingsholmTrees(terrain)       → [{ x, z, h, r, layer, fixed: true }] the trees and shrubs round it (the forest's yard:
+//                                     render/forest.js setYard)
 
 const VIKINGSHOLM = Object.freeze({
   // the east wing along the shore (u runs south, v toward the lake): two granite storeys under a steep hipped roof
@@ -35,29 +40,40 @@ const VIKINGSHOLM = Object.freeze({
   arches: Object.freeze([-2.5, 1.0, 4.5]),                                                      // the arched glazed doors' centres (u), ground floor
   wing: Object.freeze({ wid: 8, len: 22, stone: 1.1, logs: 3.3, rise: 3.1 }),                   // the north and south wings, under sod
   wingsU: Object.freeze([-16.2, 13.2]),
+  // the north wing's range past the square tower: its ends (u), its lake wall (v), its windows, its chimney and red vent (u)
+  // (no granite storey over its floor: the ground falls to the lake under it and bares a metre of its foot there)
+  north: Object.freeze({ u0: -37.5, u1: -19.6, front: 0.6, windows: 6, chimney: -24.5, vent: -30.5, stone: 0 }),
   back: Object.freeze({ dep: 7, stone: 0.9, logs: 2.8, rise: 2.9, cross: Object.freeze({ w: 5.2, out: 2.4, rise: 3.0 }) }),   // the west wing, its cross gable to the courtyard
   // the turf: its grid (m a cell), lumps (m), the mid-span sag (m), the fringe hanging past the eaves (m)
   sod: Object.freeze({ cell: 1.8, rows: 5, lump: 0.24, sag: 0.12, fringe: 0.38 }),
   // the duplex on its footprint (world m: OSM's centre, 10.5 by 7.5 m, its long side along world x), two log storeys over a granite
   // foot, its stone porch toward the lake
   duplex: Object.freeze({ at: Object.freeze([-538.0, 325.3]), len: 10.5, dep: 7.5, stone: 0.9, logs: 5.2, rise: 3.0, porch: Object.freeze({ w: 3.6, dep: 2.4, stone: 2.6, rise: 1.8 }) }),
-  // the grounds: the path from the door (u) down to the beach, its width; the fence along the lawn's lake edge (v), its ends (u)
-  // and its gap for the path, post spacing, rail heights
-  path: Object.freeze({ u: 1.0, w: 2.2, step: 2.0, toBeachM: 7 }),
+  // the grounds: the path from the door (u) across the lawn, its width, its rows' spacing, past the fence by out m onto the beach's
+  // sand, narrowing over its last taper rows; the fence along the lawn's lake edge (v), its ends (u) and its gap for the path,
+  // post spacing, rail heights
+  path: Object.freeze({ u: 1.0, w: 2.2, step: 2.0, out: 4.5, taper: 3 }),
   fence: Object.freeze({ v: 23, u0: -19, u1: 26, gap: 2.4, step: 3.0, rails: Object.freeze([0.45, 0.95]), post: 1.15 }),
-  // the trees round it (u, v, height m, the forest's data layer: 0 the pine with the Jeffrey's cinnamon bark,
-  // 2 a white fir, 4 an incense cedar): the tall pines in front of the north tower, the oriel
-  // and the turret, young pines and firs by the walls, firs and cedars round the wings
+  // the trees round it (u, v, height m, the forest's data layer: 10 the old Jeffrey pine, its bare trunk to half its height,
+  // 0 a pine, 2 a white fir, 4 an incense cedar): the old pines in front where the lake photo has their trunks (by the oriel,
+  // the north tower, the turret, the north range), out on the lawn 7 m and more from the walls (the forest's far card draws a
+  // trunk a few m behind itself: nearer, a wall cut it off), young pines and firs by the walls, firs and cedars round the wings
   trees: Object.freeze([
-    [-11.5, 9.5, 40, 0], [3.2, 10.5, 37, 0], [12.5, 9.0, 31, 0], [21.5, 6.5, 36, 0], [-26.5, 4.0, 33, 0],
-    [-21.0, 15.5, 6.5, 0], [8.8, 13.0, 5.2, 0], [-4.0, 14.5, 4.2, 2], [17.5, 13.5, 7.5, 2],
+    [-5.3, 13.5, 40, 10], [-12.7, 13.0, 38, 10], [14.9, 12.5, 34, 10], [21.5, 10.0, 36, 10], [-22.6, 8.5, 36, 10], [-31.0, 7.5, 32, 0],
+    [-21.0, 15.5, 6.5, 0], [8.8, 13.0, 5.2, 0], [-2.2, 16.0, 4.2, 2], [17.5, 15.5, 7.5, 2],
     [27.0, -6.0, 31, 4], [-27.0, -16.0, 34, 2], [24.0, -30.0, 38, 0], [-10.0, -38.0, 36, 2], [36.0, 30.0, 24, 2],
+  ]),
+  // the shrubs at its foot (u, v, height m; the forest's manzanita, data layer 6): under the arched windows, by the turret,
+  // along the north range (the lake photos' bushes against the walls)
+  shrubs: Object.freeze([
+    [-5.0, 6.5, 1.2], [-10.6, 6.2, 1.0], [6.8, 6.3, 0.9], [12.4, 6.8, 1.3], [19.6, 4.6, 1.5],
+    [-23.8, 2.2, 1.6], [-29.2, 2.0, 1.3], [-34.6, 2.5, 1.8],
   ]),
   eave: 0.7, sodT: 0.3, foot: 0.5,
   mat: Object.freeze({
     stone: Object.freeze({ kind: 8, a: 0x7d7972, b: 0x53504a, rough: 0.92 }),    // pale grey granite boulders in light mortar (the shader's), a few rust-tan
     logs: Object.freeze({ kind: 7, a: 0x5a4130, b: 0x2a1d13, rough: 0.88 }),     // hand-hewn pine and fir, a weathered brown stain, dark between the courses
-    sod: Object.freeze({ kind: 9, a: 0x4c6626, b: 0x7c6e48, rough: 1 }),          // the turf: green grass (a) and dry straw (b), in patches and tufts
+    sod: Object.freeze({ kind: 9, a: 0x4b5c2b, b: 0x7a6c48, rough: 1 }),          // the turf: green grass (a) and dry straw (b), in patches and tufts
     fringe: Object.freeze({ kind: 9, a: 0x6b6a35, b: 0x7f6c43, rough: 1, fine: true }),   // the grass hanging over the eaves, drier
     shingle: Object.freeze({ kind: 11, a: 0x4d4943, b: 0x34312d, rough: 0.95 }),  // the weathered grey shakes on the east wing, the towers, the west wing (in courses)
     soffit: Object.freeze({ kind: 6, a: 0x33271c, rough: 0.9 }),                  // the boards under the eaves, the barge boards
@@ -69,7 +85,7 @@ const VIKINGSHOLM = Object.freeze({
     door: Object.freeze({ kind: 6, a: 0x4a2a1c, rough: 0.85 }),
     brick: Object.freeze({ kind: 6, a: 0x7a3e2e, rough: 0.9 }),                   // the wings' red brick chimneys
     copper: Object.freeze({ kind: 6, a: 0x3f5a4c, rough: 0.6 }),                  // the turret's finial, weathered
-    path: Object.freeze({ kind: 10, a: 0x8a7d64, b: 0x6c604c, rough: 1, who: 'grounds' }),   // the path's packed granite sand
+    path: Object.freeze({ kind: 10, a: 0x7f735c, b: 0x645946, rough: 1, who: 'grounds' }),   // the path's packed granite sand
     rail: Object.freeze({ kind: 6, a: 0x6f665a, rough: 0.95, fine: true, who: 'grounds' }),  // the split-rail fence, grey with weather
   }),
 });
@@ -91,9 +107,10 @@ function frameOf(terrain) {
 const toWorld = (O, u, v) => [O.x + O.fu[0] * u + O.fv[0] * v, O.z + O.fu[1] * u + O.fv[1] * v];
 
 export function vikingsholmTrees(terrain, K = VIKINGSHOLM) {
-  const O = frameOf(terrain);
-  return K.trees.map(([u, v, h, layer]) => { const [x, z] = toWorld(O, u, v); return { x: r3(x), z: r3(z), h, r: r3((0.9 + 0.09 * h) * 1.1), layer, fixed: true }; })
-    .filter((t) => terrain.shoreDistance(t.x, t.z) > 4);
+  const O = frameOf(terrain), at = (u, v) => toWorld(O, u, v).map(r3);
+  const trees = K.trees.map(([u, v, h, layer]) => { const [x, z] = at(u, v); return { x, z, h, r: r3((0.9 + 0.09 * h) * 1.1), layer, fixed: true }; });
+  const shrubs = K.shrubs.map(([u, v, h]) => { const [x, z] = at(u, v); return { x, z, h, r: r3(0.6 * h + 0.2), layer: 6, fixed: true }; });   // a mound a little wider than tall
+  return [...trees, ...shrubs].filter((t) => terrain.shoreDistance(t.x, t.z) > 4);
 }
 
 export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
@@ -229,17 +246,18 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
     }
     box('copper', u, v, 0.1, 0.1, yE + rise - 0.2, yE + rise + 1.0, {});
   };
-  // a carved beam's end past the gable as a dragon's head: the ridge beam out past the barge boards, rising, the head turned
-  // up and out, the jaw open (Norwegian stave-church dragons, the west wing's beams)
-  const dragon = (P, s, yR, t) => {
-    const k = (ds, dy) => P(s * (ds), yR + t + dy, 0);
-    const a = k(0, 0.05), b = k(0.55, 0.35), c = k(0.95, 0.85), hd = k(1.35, 1.05), jaw = k(1.25, 0.8);
-    beam('carve', a, b, 0.16, 0.2); beam('carve', b, c, 0.14, 0.18); beam('carve', c, hd, 0.15, 0.22); beam('carve', c, jaw, 0.08, 0.08);
-    beam('carve', k(0.9, 0.95), k(0.7, 1.35), 0.04, 0.12);   // the crest
-  };
-  // crossed barge boards over a gable's apex (the carved ends standing past the ridge)
-  const crossed = (P, s, yR, hd, slope, t) => {
-    for (const sd of [-1, 1]) { const y0 = yR - (hd * 0.55) * slope; beam('carve', P(s, y0 + t + 0.05, sd * hd * 0.55), P(s, yR + t + 0.75, -sd * 0.45), 0.08, 0.26); }
+  // the dragon heads at a gable's peak (the sod-roof photo): the two barge boards run up the slopes, cross at the apex and stand
+  // on past it, each rising into a neck and a head turned out and level, its jaw open and a crest on its neck; all in the
+  // gable's plane (s), so the pair reads as an X with two heads against the sky
+  const dragons = (P, s, yR, hd, slope, t) => {
+    for (const sd of [-1, 1]) {
+      const k = (d, dy) => P(s, yR + t + dy, -sd * d), d0 = hd * 0.6;
+      beam('carve', k(-d0, 0.05 - d0 * slope), k(0.5, 0.6), 0.1, 0.28);   // the barge board, up its slope and past the apex
+      beam('carve', k(0.5, 0.6), k(0.82, 1.1), 0.1, 0.24);                // the neck
+      beam('carve', k(0.82, 1.1), k(1.45, 1.2), 0.13, 0.27);              // the head, turned out
+      beam('carve', k(0.9, 0.98), k(1.38, 0.92), 0.08, 0.08);             // the open jaw
+      beam('carve', k(0.62, 1.02), k(0.5, 1.42), 0.04, 0.12);             // the crest
+    }
   };
   // a point on a wall: along it at s, y up, out from its face; the wall's plane at c (sign sv), along u when alongU
   const onWall = (alongU, c, sv) => (s, y, out) => (alongU ? [s, y, c + sv * out] : [c + sv * out, y, s]);
@@ -361,44 +379,59 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
     cone(Tu.u, Tu.v, Tu.r + 0.1, Tu.n, yE, Tu.rise);
     box('stone', Tu.u - 2.4, Tu.v - 3.2, 0.6, 0.6, yE - 1, yE + Tu.rise + 0.4, {});   // the chimney behind it
   }
-  // the north and south wings back from the east wing's ends: dark timber over a granite foot between carved posts, under sod,
-  // red brick chimneys through the turf; windows on their outer faces
-  for (const [k, wu] of K.wingsU.entries()) {
-    const su = k ? 1 : -1, wv = -ehv - Wg.len / 2 + 0.5;
-    const Wb = block(wu, wv, Wg.wid / 2, Wg.len / 2, Wg, false, { roofO: { ends: [-1] } });
-    corners(wu, wv, Wg.wid / 2, Wg.len / 2, Wb.F.y + Wg.stone, Wb.yE);
-    const out = wu + su * (Wg.wid / 2 + 0.08);
-    windows(false, out, -ehv - Wg.len + 1.5, -ehv - 1, su, Wb.F.y + Wg.stone + 1.6, 5);
-    for (let j = 0; j <= 5; j++) {   // the carved posts between the bays
-      const pv = -ehv - Wg.len + 0.5 + (Wg.len - 1.5) * j / 5;
-      box('carve', out + su * 0.06, pv, 0.1, 0.16, Wb.F.y + Wg.stone, Wb.yE - 0.1, {});
+  // a sod wing: dark timber over a granite foot between carved posts, under sod, red brick chimneys through the turf; centred at
+  // (cs, cc) in (along, across) of its ridge (along u when alongU), half its length hl and its width hw, n windows on its outer
+  // face (side so across the ridge), its gable ends, its chimneys (along, across the ridge); B its storeys (the wings')
+  const sodWing = (cs, cc, hl, hw, alongU, so, n, ends, chims, B = Wg) => {
+    const uv = (s, c) => (alongU ? [s, c] : [c, s]), [cu, cv] = uv(cs, cc), [hu, hv] = alongU ? [hl, hw] : [hw, hl];
+    const Wb = block(cu, cv, hu, hv, B, alongU, { roofO: { ends } });
+    corners(cu, cv, hu, hv, Wb.F.y + B.stone, Wb.yE);
+    const out = cc + so * (hw + 0.08);
+    windows(alongU, out, cs - hl + 1.5, cs + hl - 1.0, so, Wb.F.y + B.stone + 1.6, n);
+    for (let j = 0; j <= n; j++) {   // the carved posts between the bays
+      const [pu, pv] = uv(cs - hl + 0.5 + (2 * hl - 1.5) * j / n, out + so * 0.06), [qu, qv] = alongU ? [0.16, 0.1] : [0.1, 0.16];
+      box('carve', pu, pv, qu, qv, Wb.F.y + B.stone, Wb.yE - 0.1, {});
     }
-    for (const pv of [wv - 4.5, wv + 5.5]) chimney(wu + 0.5, pv, Wb.yE + 1.0, Wb.R.yR + 1.3);
+    for (const [s, c] of chims) chimney(...uv(s, c), Wb.yE + 1.0, Wb.R.yR + 1.3);
+    return Wb;
+  };
+  // the north and south wings back from the east wing's ends, windows on their outer faces
+  for (const [k, wu] of K.wingsU.entries()) {
+    const wv = -ehv - Wg.len / 2 + 0.5;
+    sodWing(wv, wu, Wg.len / 2, Wg.wid / 2, false, k ? 1 : -1, 5, [-1], [[wv - 4.5, wu + 0.5], [wv + 5.5, wu + 0.5]]);
+  }
+  // the north wing's range on past the square tower, set back from its face: its long wall, windows and turf to the lake, its
+  // gable to the north, its south end run into the tower; the brick chimney and the red-painted vent on the lake's slope
+  {
+    const Nr = K.north, nu = (Nr.u0 + Nr.u1) / 2, nv = Nr.front - Wg.wid / 2;
+    const Nb = sodWing(nu, nv, (Nr.u1 - Nr.u0) / 2, Wg.wid / 2, true, 1, Nr.windows, [-1], [[Nr.chimney, nv + 0.9]], { ...Wg, stone: Nr.stone });
+    box('brick', Nr.vent, nv + 1.2, 0.35, 0.3, Nb.yE + 1.0, Nb.R.yR + 0.5, {});
+    box('shingle', Nr.vent, nv + 1.2, 0.5, 0.45, Nb.R.yR + 0.5, Nb.R.yR + 0.7, {});
   }
   // the west wing between them: logs under shingles; its cross gable to the courtyard, the carved beams ending in dragon heads
   const bv = -ehv - Wg.len + Bk.dep / 2 + 0.5, bu0 = K.wingsU[0] + Wg.wid / 2, bu1 = K.wingsU[1] - Wg.wid / 2, bu = (bu0 + bu1) / 2, bhu = (bu1 - bu0) / 2;
-  const Bw = block(bu, bv, bhu, Bk.dep / 2, Bk, true, { winFront: 5, roofO: { cover: 'shingle', ends: [] } });
+  const Bw = block(bu, bv, bhu, Bk.dep / 2, Bk, true, { winFront: 5, roofO: { cover: 'shingle' } });
   {
     const X = Bk.cross, cv = bv + Bk.dep / 2 + X.out / 2 - 0.3;
     box('logs', bu, cv, X.w / 2, X.out / 2, Bw.F.y + Bk.stone, Bw.yE, { top: false });
     const R = roof(bu, cv, X.w / 2, X.out / 2, Bw.yE, X.rise, false, { cover: 'shingle', ends: [1] });
-    dragon(R.P, R.hs, R.yR, R.t); crossed(R.P, R.hs, R.yR, R.hd, R.slope, R.t);
+    dragons(R.P, R.hs, R.yR, R.hd, R.slope, R.t);
     windows(true, cv + X.out / 2 + 0.08, bu - X.w / 2 + 1, bu + X.w / 2 - 1, 1, Bw.yE - 1.3, 2, { carved: true });
   }
-  // the dragon heads at the west wing's own ridge ends, over the wings' roofs (the beams run out past its gables)
-  for (const su of [-1, 1]) dragon(Bw.R.P, su * Bw.R.hs, Bw.R.yR, Bw.R.t);
+  // the dragon heads at the west wing's own gables, over the wings' roofs
+  for (const su of [-1, 1]) dragons(Bw.R.P, su * Bw.R.hs, Bw.R.yR, Bw.R.hd, Bw.R.slope, Bw.R.t);
   // the east wing's stone chimneys through its roof
   for (const u of [-9, 6]) box('stone', u, -2.0, 0.75, 0.75, eyE, eyE + Fr.rise + 0.4, {});
 
-  // the grounds: the sand path from the arched doors down across the lawn to the beach, laid a hand over the ground; the split-rail
-  // fence along the lawn's lake edge with its gap for the path
+  // the grounds: the sand path from the arched doors down across the lawn, laid a hand over the ground, its rows fixed in number
+  // by the lawn's depth: past the fence it narrows to a point and ends on the beach, sand into sand; the split-rail fence along
+  // the lawn's lake edge with its gap for the path
   {
-    const Pa = K.path, v0 = front + 0.3, G = [];
-    for (let v = v0; ; v += Pa.step) {
-      const [cx, cz] = toWorld(O, Pa.u, v);
-      const row = [-1, 0, 1].map((q) => { const [x, z] = toWorld(O, Pa.u + q * Pa.w / 2 * (1 + 0.15 * Math.sin(v * 0.7 + q)), v); return [Pa.u + q * Pa.w / 2 * (1 + 0.15 * Math.sin(v * 0.7 + q)), terrain.heightAt(x, z) + 0.06, v]; });
+    const Pa = K.path, v0 = front + 0.3, rows = Math.ceil((K.fence.v + Pa.out - v0) / Pa.step), G = [];
+    for (let k = 0; k <= rows; k++) {
+      const v = v0 + (K.fence.v + Pa.out - v0) * k / rows, narrow = Math.min(1, 0.15 + 0.85 * (rows - k) / Pa.taper);
+      const row = [-1, 0, 1].map((q) => { const u = Pa.u + q * narrow * Pa.w / 2 * (1 + 0.15 * Math.sin(v * 0.7 + q)), [x, z] = toWorld(O, u, v); return [u, terrain.heightAt(x, z) + 0.06, v]; });
       G.push(row);
-      if (terrain.shoreDistance(cx, cz) < Pa.toBeachM) break;
     }
     grid('path', G);
   }

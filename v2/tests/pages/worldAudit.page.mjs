@@ -11,11 +11,14 @@
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/worldAudit.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
+import { readFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
+// the trees and shrubs round Vikingsholm the bake wrote (tools/vikingsholm.mjs vikingsholmTrees)
+const YARD = JSON.parse(readFileSync(new URL('../../assets/towns/landmarks.json', import.meta.url), 'utf8')).trees.length;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function open(q) {
@@ -45,14 +48,14 @@ try {
     check(r.airborne === 0, `L1: no bird left in the air after 10 s (${r.airborne}; before 15)`);
     check(r.want === 2, `L2: the kayak fleet wants v1's 2 at 10:00 in the storm (${r.want}; before 5)`);
     check(r.landmarks.ready && r.landmarks.parts.solid > 300 && r.landmarks.parts.blend > 40, `G1: the ruin, the house and the waterfall drawn (${JSON.stringify(r.landmarks.parts)})`);
-    check(r.landmarks.trees === 14 && r.yard >= 14 && r.landmarks.lite === false, `G1: Vikingsholm's 14 trees in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
+    check(r.landmarks.trees === YARD && r.yard >= YARD && r.landmarks.lite === false, `G1: Vikingsholm's ${YARD} trees and shrubs in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
     check(r.flags.length === 1 && r.flags[0].name === 'stone-house-lawn' && r.flags.every((f) => f.dot > 0.95), `G2: the lawn's flag alone (no burgee on a pier), flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
   }
   {   // a phone (forced): Vikingsholm without its fine parts (src/core/features.js landmarkDetail), the trees still round it
     const { page, errors } = await open('mode=sail&hour=10&profile=form:phone');
     const L = await page.evaluate(async () => { const h = window.__velia; await h.renderOnce(); return h._stats().landmarks; });
     await page.close();
-    check(!errors.length && L.ready && L.lite === true && L.parts.solid < 2000 && L.trees === 14, `G1: a phone draws Vikingsholm without its fine parts (${L.parts?.solid} solid triangles, lite ${L.lite}, ${L.trees} trees)`);
+    check(!errors.length && L.ready && L.lite === true && L.parts.solid < 3000 && L.trees === YARD, `G1: a phone draws Vikingsholm without its fine parts (${L.parts?.solid} solid triangles, lite ${L.lite}, ${L.trees} trees and shrubs)`);
   }
   {
     const { page, errors } = await open('mode=sail&hour=21.5&settle=5&camyaw=135&camdist=3&timerate=0');

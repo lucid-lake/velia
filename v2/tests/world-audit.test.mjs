@@ -38,13 +38,14 @@ test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain,
   // the ruin on Fannette's summit (4.9 m square, rotated 0.35 rad: its walls within 4 m of the point), 4.6 m tall
   assert.ok(Math.hypot((R[0] + R[3]) / 2 - LANDMARKS.ruin.x, (R[2] + R[5]) / 2 - LANDMARKS.ruin.z) < 1, 'the ruin at the summit');
   assert.ok(Math.abs(R[4] - R[1] - 4.6) < 0.05 && R[1] < heightAt(LANDMARKS.ruin.x, LANDMARKS.ruin.z), `the gable 4.6 m over a floor sunk into the knob (${(R[4] - R[1]).toFixed(2)} m)`);
-  // Vikingsholm at the bay's head: its wings round a courtyard span some 45 m, its tall tower's finial some 17 m over the ground;
+  // Vikingsholm at the bay's head: its wings round a courtyard and the north range past the tower span some 60 m on the map's
+  // axes, its tall tower's finial some 17 m over the ground;
   // sod and shakes on its roofs, granite and logs on its walls, no stray part
   const HP = J.parts.filter((p) => p.who === 'house');
   const M = [Infinity, Infinity, -Infinity, -Infinity];   // the house itself (the duplex stands 108 m south on its own footprint)
   for (const p of HP) for (let i = 0; i < p.pos.length; i += 3) if (Math.hypot(p.pos[i] - LANDMARKS.house.x, p.pos[i + 2] - LANDMARKS.house.z) < 50) { M[0] = Math.min(M[0], p.pos[i]); M[1] = Math.min(M[1], p.pos[i + 2]); M[2] = Math.max(M[2], p.pos[i]); M[3] = Math.max(M[3], p.pos[i + 2]); }
   assert.ok(Math.hypot((M[0] + M[2]) / 2 - LANDMARKS.house.x, (M[1] + M[3]) / 2 - LANDMARKS.house.z) < 15, 'Vikingsholm at its spot');
-  assert.ok(Math.max(M[2] - M[0], M[3] - M[1]) > 38 && Math.max(M[2] - M[0], M[3] - M[1]) < 60, `its spread ${(M[2] - M[0]).toFixed(0)} × ${(M[3] - M[1]).toFixed(0)} m`);
+  assert.ok(Math.max(M[2] - M[0], M[3] - M[1]) > 38 && Math.max(M[2] - M[0], M[3] - M[1]) < 68, `its spread ${(M[2] - M[0]).toFixed(0)} × ${(M[3] - M[1]).toFixed(0)} m`);
   const tall = H[4] - heightAt(LANDMARKS.house.x, LANDMARKS.house.z);
   assert.ok(tall > 13 && tall < 20, `its tower's ridge ${tall.toFixed(1)} m over the ground`);
   assert.deepEqual([...new Set(HP.map((p) => p.kind))].sort((a, b) => a - b), [6, 7, 8, 9, 11], 'in the neutral light: plain boards and trim, the hewn logs, the granite boulders, the sod, the shakes');

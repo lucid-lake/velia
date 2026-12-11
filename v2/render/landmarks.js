@@ -2,7 +2,7 @@
 //   The landmarks: the tea-house ruin on Fannette's summit and the waterfall's white ribbon streaming down the creek's bed and its
 //     plunge foam (v1's src/landmarks.js geometry), and Vikingsholm at the bay's head (tools/vikingsholm.mjs), baked by
 //     tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json; the materials in the shader: stoneMaterial (the stones'
-//     MaterialX noise and the mortar's lines), the turf's grass and straw, the hewn logs' courses, the path's sand, the waterfall's streaks scrolled by the
+//     MaterialX noise and the mortar's lines), the turf's grass and straw, the hewn logs' courses, the path's sand, Vikingsholm's granite and shakes weathered far off (weathered), the waterfall's streaks scrolled by the
 //     scene's time (uTime × 1.8) and its edge fade. The boulders are render/rocks.js's.
 //   The shore flag (v1's src/shoreFlags.js): the pole on Vikingsholm's lawn and its cloth, flown from the local wind
 //     (v2/sim/shoreFlags.js), the cloth written on the CPU each frame (27 vertices a flag).
@@ -117,6 +117,16 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return out;
 }
+// Vikingsholm's granite and shakes weathered (× their albedo): patches a few m across (damp, lichen, the stones' own runs) and
+// streaks down from the eaves and sills, along: m across the face. Near (sharp 1) a light touch over the stones' and shakes' own
+// tones; far off (sharp 0), where those average to one flat pale grey that stood out bright against the forest, all of it and a
+// shade darker, as the photos from the water show the house in its trees
+fn weathered(p: vec3f, along: f32, sharp: f32) -> f32 {
+  let blot = mxNoise3(p * 0.45);
+  let streak = mxNoise(vec2f(along * 0.5, p.y * 0.22));
+  let tone = 0.74 + 0.32 * blot + 0.14 * streak;
+  return mix(1.0, tone, 0.2 + 0.8 * (1.0 - sharp));
+}
 @fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let p = v.world; let kind0 = u32(round(v.a.w));
   // the neutral-lit kinds (litTea, trimmed by night): the tea house's (render/teaHouse.js, a desktop's) and the Rubicon light's 5
@@ -145,6 +155,7 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
     let joint = 1.0 - smoothstep(0.04, 0.1, d2 - d1);
     A = mix(mix(v.b.rgb, v.a.rgb, 0.5), mix(stone, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), joint * 0.6), sharp);
     A = mix(A, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), 0.08 * (1.0 - sharp));   // far off: the joints' mean
+    A *= weathered(p, p.x * n.z - p.z * n.x, sharp);
   } else if (kind == 7u) {   // hewn logs: courses about 0.26 m, each its own tone and grain, rounded to a dark groove between them
     let cy = p.y / 0.26; let row = floor(cy); let c = fract(cy);
     let fw = max(fwidth(cy), 1e-4); let sharp = 1.0 - smoothstep(0.25, 0.7, fw);
@@ -162,6 +173,7 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
     let g = 0.5 + mid * (clump - 0.5) * 0.9 + sharp * ((blade - 0.5) * 0.35 + (streak - 0.5) * 0.4);
     A = mix(v.b.rgb, v.a.rgb, lush) * (0.55 + 0.9 * g);
     A = mix(A, v.b.rgb * 0.9, (1.0 - lush) * smoothstep(0.62, 0.85, clump) * 0.6 * mid);   // the dry clumps' straw
+    A *= 1.0 + 0.4 * mxNoise(q * 0.55 + 3.1);   // tussocks and hollows a metre or two across: the turf's grain from the water
   } else if (kind == 11u) {   // weathered shakes: courses about 0.3 m up the slope, each shake its own tone, a dark shadow line under each course
     let cy = p.y / 0.3; let row = floor(cy); let c = fract(cy);
     let along = (p.x * n.z - p.z * n.x) / max(length(n.xz), 0.2);   // along the course: level across the slope
@@ -169,7 +181,7 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
     let fw = max(fwidth(cy), 1e-4); let sharp = 1.0 - smoothstep(0.25, 0.7, fw);
     let tone = fract(sin(cell * 12.9898 + row * 78.233) * 43758.55);
     let line = smoothstep(0.0, 0.18, c);
-    A = mix(mix(v.b.rgb, v.a.rgb, 0.7), mix(v.b.rgb, v.a.rgb, (0.55 + 0.45 * tone) * line), sharp);
+    A = mix(mix(v.b.rgb, v.a.rgb, 0.7), mix(v.b.rgb, v.a.rgb, (0.55 + 0.45 * tone) * line), sharp) * weathered(p, along, sharp);
   } else if (kind == 10u) {   // the path's packed granite sand: grain near, worn tracks along it
     let fw = max(fwidth(p.x) + fwidth(p.z), 1e-4); let sharp = 1.0 - smoothstep(0.05, 0.3, fw);
     let grain = fract(sin(dot(floor(p.xz * 30.0), vec2f(12.9898, 78.233))) * 43758.55);
