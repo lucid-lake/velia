@@ -274,10 +274,10 @@ test('from under the water (play as Tessie): a viewing well under the deck\'s gl
     createBindGroupLayout: (d) => d, createBindGroup: (d) => d, createPipelineLayout: (d) => d,
     createShaderModule: ({ label, code }) => { mods.push({ label, code }); return { label, code, getCompilationInfo: async () => ({ messages: [] }) }; },
     createComputePipelineAsync: async (d) => ({ label: d.label }), createRenderPipelineAsync: async (d) => ({ label: d.label }),
-    queue: { writeBuffer() {} }, pushErrorScope() {}, popErrorScope: async () => null,
+    queue: { writeBuffer() {}, writeTexture() {} }, pushErrorScope() {}, popErrorScope: async () => null,
   };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }; globalThis.GPUBufferUsage ??= { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
-  globalThis.GPUBufferUsage.VERTEX ??= 32;
+  globalThis.GPUBufferUsage.VERTEX ??= 32; globalThis.GPUTextureUsage ??= { COPY_DST: 2, TEXTURE_BINDING: 4 };
   const base = { device: dev, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, shadow: { view: {}, sampler: {}, buffer: {} }, hdrTarget: { format: 'rgba16float' } };
   const off = createPipelineRegistry(dev, {}); createTourBoatRender({ ...base, reg: off });
   assert.ok(!off.names().includes('tour-solid-under'), 'no twin where the under-water row is off');

@@ -5,9 +5,10 @@
 //     drawn for the pontoon and its well (the under pipeline compiles and draws on the GPU), the well's glass bottom a lit window
 //     brighter than the water and the logs round it, by day and (her underwater lights round it) by night
 //   - from her deck under the roof, looking down through the deck's glass panel: the well drawn on 'tour-well' (its walls and its
-//     bottom glass at the opening's depth, so the water never shows inside the dry well), its white walls brighter than the dark deck;
-//     by day the lake under her through the glass (the sun's ripple light on the bed 5 m down: no flat board); by night the right-hand
-//     wall lit evenly from the opening down to the glass
+//     bottom glass at the opening's depth, so the water never shows inside the dry well), its white walls brighter than the dark deck,
+//     each lit by its own face (the back wall and the side wall differ: the corner between them reads), by day and by night; by day the
+//     lake under her through the glass (the lake's caustic light on the bed 5 m down, soft: no flat board, no crisp drawn web); by night the right-hand wall lit
+//     evenly from the opening down to the glass
 //   - no page error
 // Run by `npm run test:pages:v2 -- glassWell`, or node v2/tests/pages/glassWell.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
@@ -25,7 +26,13 @@ const lums = (png, x0, y0, x1, y1) => {
   return a;
 };
 const lum = (...a) => { const v = lums(...a); return v.reduce((s, x) => s + x, 0) / v.length; };
-const spread = (...a) => { const v = lums(...a), m = v.reduce((s, x) => s + x, 0) / v.length; return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length); };
+// the fine detail in a box: the mean gap between each pixel's luma and its 5 × 5 mean (0 on a flat or smoothly shaded face)
+const detail = (png, x0, y0, x1, y1) => {
+  const L = (x, y) => { const i = (y * png.width + x) * 4; return 0.2126 * png.data[i] + 0.7152 * png.data[i + 1] + 0.0722 * png.data[i + 2]; };
+  let s = 0, n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { let m = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) m += L(x + i, y + j); s += Math.abs(L(x, y) - m / 25); n++; }
+  return s / n;
+};
 const ready = () => !!(window.__velia.tour?.stats?.()?.render?.pontoon);
 
 try {
@@ -61,6 +68,8 @@ try {
     const png = PNG.sync.read(await t.page.screenshot());
     const wall = lum(png, 300, 40, 340, 60), floor = lum(png, 40, 300, 80, 330);
     check(wall > floor + 15, `its white walls through the deck's glass, brighter than her dark deck (luma ${wall.toFixed(0)} against ${floor.toFixed(0)})`);
+    const back = lum(png, 240, 65, 300, 95), side = lum(png, 340, 100, 360, 130);
+    check(Math.abs(side - back) > 8, `each wall lit by its own face: the back wall and the side wall differ, the corner between them reads (luma ${back.toFixed(0)} and ${side.toFixed(0)}, by more than 8)`);
     look(png);
     check(t.errors.length === 0, `no page errors on her deck (${t.errors.slice(0, 2).join(' | ')})`);
     await t.close();
@@ -68,8 +77,8 @@ try {
   await under(BASE_Q, 'by day', 12);
   await under(NIGHT_Q, 'by night', 55);
   await deck(BASE_Q, 'by day', (png) => {
-    const sd = spread(png, 245, 118, 315, 148);
-    check(sd > 12, `the lake under her through the glass, the sun's ripple light on the bed, no flat board (luma spread ${sd.toFixed(1)})`);
+    const dt = detail(png, 272, 125, 340, 150);   // the glass outside her shade
+    check(dt > 0.8 && dt < 4, `the lake under her through the glass: the lake's caustic light on the bed 5 m down, soft (no flat board, no crisp web; detail ${dt.toFixed(2)}, between 0.8 and 4)`);
   });
   await deck(NIGHT_Q, 'by night', (png) => {
     const deep = lum(png, 360, 128, 380, 142), high = lum(png, 435, 185, 455, 200);

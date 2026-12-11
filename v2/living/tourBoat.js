@@ -17,10 +17,10 @@ import { createVesselWake } from '../render/vesselWake.js';
 
 const WAKE_M = 1500;   // m: her wake's map is written while she is this near the eye
 
-export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null, under = false }) {
+export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayaks = null, P, flags = {}, tier = 'full', errors = [], wake = null, mirrors = false, mirrorKayaks = false, cast = null, under = false, caustics = null }) {
   // her wake on the water (the full tier: the vessels' map in the player's wake buffer, render/vesselWake.js); lite keeps the foam discs
   const VW = tier === 'full' ? createVesselWake({ device, reg, wake }) : null;
-  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks, under });
+  const R = createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, kayakRender: kayaks?.render ?? null, mirrors, mirrorKayaks, under, caustics });
   let T = null, water = null, terrain = null, windField = null, clips = null, asking = null, sound = null, lastEye = [0, 0, 0], simT = 0, clk = null;
   const lite = tier === 'lite';
   const ask = () => {
