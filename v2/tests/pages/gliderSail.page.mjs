@@ -1,6 +1,7 @@
 // The sailplane on the real page (live, not a capture): the menu card's third craft and the flight it picks.
 //   desktop   the Glider tab's row holds three words, each inside its own place (HANG GLIDER · PARAGLIDER · SAILPLANE); a press on
-//             Sailplane lights it and saves it; Launch flies the sailplane from the tow's release over the lake at 700 m: drawn at the near
+//             Sailplane lights it and saves it; Launch flies the sailplane from the tow's release over the lake at 700 m (or along the ridge
+//             line low over the trees, where its circling pilot would still climb): drawn at the near
 //             level with its pilot under the glass, the dial's face to 140 kn with the sailplane's mark on the map; C puts the eye in the
 //             cockpit; the end card's Launch re-flies it
 //   iPad      the same row and the sailplane flies (a tablet stacks the dials)
@@ -50,10 +51,11 @@ try {
     check((await row(page)) === 'hang:false,para:false,sailplane:true' && saved === 'sailplane', `Sailplane lit and saved (${await row(page)}, ${saved})`);
     await page.click('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(1500);
     const s = await page.evaluate(() => { const V = window.__velia, g = V.stats().glider ?? null, at = g?.launch?.at;
-      return { craft: g?.craftId, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls } : null,
+      return { craft: g?.craftId, ridge: !!g?.launch?.ridge, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls } : null,
         face: [...document.querySelectorAll('#lk-fly .fd-air text.sl')].map((t) => +t.textContent), mark: document.querySelector('#lk-fly .fd-map .me path')?.getAttribute('d') ?? '' }; });
     check(s.craft === 'sailplane', `Launch flies the sailplane (${s.craft})`);
-    check(s.at?.y === 700 && s.at.ground < 0, `from the tow's release over the lake at 700 m (${JSON.stringify(s.at)})`);
+    // released by the tow over the lake at 700 m, or along the ridge line low over the trees (sim/glider/ridgeLine.js), 60 m or more over the ground
+    check((s.at?.y === 700 && s.at.ground < 0) || (s.ridge && s.at.y - Math.max(0, s.at.ground) >= 60), `from the tow's release over the lake at 700 m, or on the ridge line (${JSON.stringify(s.at)}, ridge ${s.ridge})`);
     check(s.render?.craft === 'sailplane' && s.render.lod === 'near' && s.render.pilot, `drawn at the near level with its pilot (${JSON.stringify(s.render)})`);
     check(Math.max(...s.face) === 140 && /^M1.5 10.6/.test(s.mark), `the dial's face to 140 kn, the sailplane's mark on the map (${s.face.join(' ')})`);
     const eye = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.setView('eye'); for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(r)); return { view: g.stats().view, near: window.__velia.stats().glider?.render?.lod }; });
