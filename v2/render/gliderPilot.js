@@ -30,7 +30,8 @@ export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
 // the ground below) in the wing's frame, the instance's rows (the blade colour's spare alpha carries the landing's upright share, or the paraglider's sun share negated);
-// no buoyancy aid (the harness's pod holds the torso; the aid's shoulders showed over the arms); a black balaclava over the head
+// no buoyancy aid on the hang glider's pilot (the pod holds the torso; the aid's shoulders showed over the arms: the paraglider's
+// seated pilot keeps it, the harness's chest); a black balaclava over the head
 // and the neck where the helmet's opening shows them: in the bind frame (m) above y, the line rising rise metres a metre out from x0 off
 // the spine, so it takes the neck and the head and stops short of the shoulders and the upper arms (they reach 1.54 m in the bind pose)
 export const BALACLAVA = Object.freeze({ y: 1.49, x0: 0.09, rise: 4.0 });
@@ -51,7 +52,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
       if (v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.032, 0.033, 0.036); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.4; }`],
-  ['      let around = col.x; let up = col.y;', '      discard;\n      let around = col.x; let up = col.y;'],
+  ['      let around = col.x; let up = col.y;', '      if (INS[I + 12u].w >= 0.0) { discard; }\n      let around = col.x; let up = col.y;'],
   // the flight suit's sleeves in the wind: a deeper drape drawn out along the arm, the elbow's creases bunched where the arm bends, and the wind's long ripples
   // along the arm (the bind frame's x runs down the arm); the folds' valleys and ridges a stronger shade apart, so they read at a glance
   ['        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;',
