@@ -21,7 +21,7 @@ import { pickLook } from '../../src/sim/props/paddler/look.js';
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
   kit: Object.freeze({ top: '#3E5470', shorts: '#2B2D31', shoes: '#3A3530' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
-export const PILOT_DRAW = Object.freeze({ detailPx: 140, uprightDeg: PILOT.uprightDeg });
+export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 const DEG = Math.PI / 180;
 
 // a point or a direction of the prone pose turned nose-up by a about the hips (render/glider.js pilotRot, the same turn)

@@ -29,7 +29,7 @@ async function open(q) {
   return { ctx, page, errors, fetched };
 }
 // the glider's own files (the chunk and what only it imports; the resident row's wiring is not among them)
-const GLIDER_FILE = /glider(Play|Player|Cam|Mesh|Input|Mix)\b|render\/glider\.js|sim\/glider\/|cover\.json/;
+const GLIDER_FILE = /glider(Play|Player|Pilot|Cam|Mesh|Input|Mix)\b|render\/glider\.js|sim\/glider\/|cover\.json/;
 const G = (page) => page.evaluate(() => window.__velia.played.get('glider')?.stats?.() ?? null);
 try {
   {

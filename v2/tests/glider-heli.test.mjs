@@ -2,7 +2,7 @@
 // A glider over Zephyr Cove at 15:00 flying straight on to the launch column for 9 s and then circling it either way (24°/s), or
 // gliding straight: a helicopter 3 km or more away is put on its leg at Launch and passes her closest 15–35 s in, 150 m or more of
 // slant away and below her; circling the way the pass was aimed for (the eagle's), her chase camera sees it side-on: in view 4 s or
-// more at 40 px or more; a pilot who chases it at full speed with random banks never gets within 150 m of it with less than 60 m
+// more at 40 px or more; a pilot who chases it at full speed with random banks never gets within 150 m of it with less than 50 m
 // between them; none north of the tours' box, none within 10 min of the last, and none out of the tour hours.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,7 +76,7 @@ test('her circle 50 m off the column it was aimed at: the pass re-aims where it 
   assert.ok(r.minSlant >= 150, `closest slant ${r.minSlant.toFixed(0)} m`);
 });
 
-test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 60 m between them', () => {
+test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 50 m between them', () => {
   const r = fly({ chase: true, s: 130 });
   assert.ok(r.pass);
   assert.ok(r.worst >= GLIDER_PASS.hold.floorM, `the gap within 150 m: ${r.worst.toFixed(1)} m`);

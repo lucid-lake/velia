@@ -320,18 +320,18 @@ export function flybyTrack({ x, z, headingDeg = 0, distM = 160, agl = 120, passS
 // --- the glider's pass: one helicopter crosses the glider's chase view below her in her first half minute (cheat on when and where) ---
 // At Launch (under the veil) the farthest helicopter 3 km or more away is put on a leg aimed at her predicted flight: straight on for
 // 9 s, then circling round the launch column the way the eagle there circles, at the lake's 30° turn (26°/s). Its closest point is
-// 160 m out on the chase camera's line the first time that line faces the lake 18–32 s after Launch, 80 m below her predicted
-// height (and 110 m or more over the ground there), side-on, flying the way she turns, so it stays in view about 5 s at about
-// 45 px; the leg comes in from as far as it flies at 80 kn by then and goes 1,500 m on, then home to the airport. Until 2 s before
+// 140 m out on the chase camera's line the first time that line faces the lake 18–32 s after Launch, 65 m below her predicted
+// height (154 m of slant; 110 m or more over the ground there), side-on, flying the way she turns, so it stays in view about 5 s
+// at about 45 px, in the frame's lower half; the leg comes in from as far as it flies at 80 kn by then and goes 1,500 m on, then home to the airport. Until 2 s before
 // the closest point its pace is trimmed (60–104 kn) from her live circle so her camera's line meets it, and its track eases sideways
 // (at most 8 m/s, a course 11° off) by as far as her live circle's centre lies off the predicted one. On the leg its height follows
-// hers less 80 m (it climbs at most 5 m/s, only while the gap is over 80 m, and descends at most 4 m/s); within 300 m with a gap under
-// 70 m, or when its closest approach in the next 6 s at the two craft's present velocities would be under 165 m of slant, it
-// descends (never under 70 m over the ground); then, or within 150 m with a gap under 60 m, it turns away across its track. No pass north of the
+// hers less 65 m (it climbs at most 5 m/s, only while the gap is over 65 m, and descends at most 4 m/s); within 300 m with a gap under
+// 55 m, or when its closest approach in the next 6 s at the two craft's present velocities would be under 150 m of slant, it
+// descends (never under 70 m over the ground); then, or within 150 m with a gap under 50 m, it turns away across its track. No pass north of the
 // tours' shown box (no route is mapped there), out of the regular tour hours, or within 10 min of the last one.
-export const GLIDER_PASS = Object.freeze({ keepM: 3000, closeS: [18, 32], outM: 140, belowM: 80, groundM: 110, onM: 1500, kn: 80, lagDeg: 9, againS: 600,
+export const GLIDER_PASS = Object.freeze({ keepM: 3000, closeS: [18, 32], outM: 140, belowM: 65, groundM: 110, onM: 1500, kn: 80, lagDeg: 9, againS: 600,
   trim: Object.freeze([0.75, 1.3]), trimEndS: 2, trimAccel: 2.0, reaimMs: 8, predict: Object.freeze({ joinS: 9, turnDegS: 26, climbMs: 0.5, speedMs: 12 }),
-  hold: Object.freeze({ guardM: 300, gapM: 70, turnM: 150, floorM: 60, slantM: 165, lookS: 6, lookM: 70, awayMs: 14 }) });
+  hold: Object.freeze({ guardM: 300, gapM: 55, turnM: 150, floorM: 50, slantM: 150, lookS: 6, lookM: 70, awayMs: 14 }) });
 // the leg through the closest point c ([x, z], at y m over the lake), on course courseDeg, starting inM before it; groundAt(x, z) the ground's height
 export function gliderPassTrack({ c, y, courseDeg, inM, groundAt = () => 0, K = GLIDER_PASS }) {
   const h = courseDeg * DEG, dx = Math.sin(h), dz = -Math.cos(h), agl = Math.max(30, y - Math.max(0, groundAt(c[0], c[1])));
