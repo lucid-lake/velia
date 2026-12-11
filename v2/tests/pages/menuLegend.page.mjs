@@ -1,10 +1,10 @@
 // The menu card's activity legend on the real page (v2/ui/chart/panelPlan.js; the markup's half: v2/tests/menu-legend.test.mjs):
 //   desktop   Sail, Tessie, Glider in one column, 48 px rows; Sail's sub-modes sit right under Sail's row on the term column; a pick lights
-//             one row, moves its caption under it, reads its go word, and the go button does not move; ↑ ↓ Home End walk the rows and Enter
+//             one row, moves its caption under it (quieter ink, clear of the next rule), reads its go word, and the go button does not move; ↑ ↓ Home End walk the rows and Enter
 //             picks; the paint loop keeps aria-checked true to the pick; no name or line is cut
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
 //             columns, the chosen one's line in the caption under it, a new row's go word, and the go button stays high on a 1280 x 720 card
-//   iPad      (its UA, a finger) rows of 44 px or more; the four page links keep a real gap between each
+//   iPad      (its UA, a finger) rows of 44 px or more; the four page links keep 12 px between words (the divider 6 px from each) in the column
 // Run by `npm run test:pages:v2 -- menuLegend` (LAKESHORE_BASE set), or node v2/tests/pages/menuLegend.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -42,7 +42,8 @@ const read = (page) => page.evaluate(() => {
   const shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const go = document.querySelector('#lk-load .lk-links .lk-go');
   return { legend: document.querySelector('#lk-load .lk-plan')?.dataset.legend, rows, strip: strip ? box(strip) : null, picks: shown(picks) ? box(picks) : null,
-    cap: shown(cap) ? { ...box(cap), text: cap.textContent } : null, lgcap: (() => { const c = document.querySelector('#lk-load .lk-ledger .lgcap'); return shown(c) ? c.textContent : null; })(),
+    cap: shown(cap) ? { ...box(cap), text: cap.textContent, ink: +getComputedStyle(cap).opacity } : null,
+    place: (() => { const p = document.querySelector('#lk-load .lk-ledger [data-lr=place]'); return p ? box(p) : null; })(), lgcap: (() => { const c = document.querySelector('#lk-load .lk-ledger .lgcap'); return shown(c) ? c.textContent : null; })(),
     go: go ? { ...box(go), word: go.textContent.trim() } : null, focus: document.activeElement?.dataset?.vb ?? null };
 });
 const near = (a, b, tol = 3) => Math.abs(a - b) <= tol;
@@ -58,12 +59,15 @@ try {
     check(!!L.picks && near(L.strip.y, sail.b) && near(L.strip.x, sail.text.x) && L.go.word === 'Set sail',
       `Sail chosen: its sub-modes right under its row, on the term column (strip ${JSON.stringify(L.strip)}, Sail ${JSON.stringify(sail)}), Set sail`);
     const go0 = L.go.y;
-    for (const [id, word] of [['tessie', 'Dive in'], ['glider', 'Launch']]) {
+    for (const [id, word, said, next] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider'], ['glider', 'Launch', /^Launches /, null]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);
       check(L.rows.filter((x) => x.on).map((x) => x.id).join() === id && r.tab === 0, `${id}: the one lit row and the tab stop`);
-      check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, r.text.x) && L.cap.text.length > 10, `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
+      check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, r.text.x) && said.test(L.cap.text), `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
+      const below = next ? L.rows.find((x) => x.id === next).y : L.place.y;
+      check(L.cap.b + 6 <= below, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
+      check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the row's line (${L.cap.ink})`);
       check(L.go.word === word && L.go.y === go0, `${id}: the go button reads ${word} and stays at y ${go0} (${L.go.word}, ${L.go.y})`);
     }
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);
@@ -100,7 +104,7 @@ try {
     check(L.legend === '1' && L.rows.length === 3 && L.rows.every((r) => r.h >= 44), `iPad: three rows of 44 px or more (${L.rows.map((r) => r.h).join(', ')})`);
     const links = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(b.left), Math.round(b.right)]; }));
     const gaps = links.slice(1).map((l, i) => l[1] - links[i][2]);
-    check(links.length === 4 && gaps.every((g) => g >= 6), `iPad: the page links keep a gap of 6 px or more (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
+    check(links.length === 4 && gaps.every((g) => g >= 12) && links.at(-1)[2] <= L.place.x + L.place.w + 1, `iPad: the page links keep 12 px or more between words, inside the card's column (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
   }

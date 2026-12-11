@@ -49,7 +49,7 @@ export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's 
 // of 6 rows would push the go button under 540 px at 1280 x 720; two columns of 8 are about 200 px)
 export const FOLD_AT = 5;
 // the legend's row heights (px), one column and folded: the strip under the chosen row is placed by them
-const ROW_H = 48, ROW_H2 = 42;
+const ROW_H = 48, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's last line and the next rule
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
@@ -135,8 +135,9 @@ ${P} .lk-card .lk-links .lk-link[data-go=logbook]{order:4}
 ${P} .lk-card .lk-links .lk-link[data-go=logbook]::before,${P} .lk-card .lk-links .lk-link[data-go=keys]::before,${P} .lk-card .lk-links .lk-link.lk-pb::before{content:''!important}
 ${P} .lk-card .lk-links .lk-link:not(.lk-go){font-size:15px!important;letter-spacing:.05em!important;padding-left:0!important;padding-right:0!important;white-space:nowrap;min-height:40px!important;height:40px!important}
 ${P} .lk-card .lk-links .lk-link:not(.lk-go)::before{left:calc(var(--xg,18px) / -2)!important}
-${T} .lk-card .lk-links .lk-link:not(.lk-go){min-height:44px!important;height:44px!important;font-size:13px!important;letter-spacing:0!important}
-${T} .lk-links{column-gap:6px!important}   /* the finger's longer words (Controls): 13 px untracked keeps a 7 px gap with the divider in its middle */
+${T} .lk-card .lk-links .lk-link:not(.lk-go){min-height:44px!important;height:44px!important;font-size:12px!important;letter-spacing:0!important}
+/* the finger's longer words (Controls) on the 300 px panel: 12 px untracked leaves 12 px or more between words, the divider 6 px or more from each */
+${T} .lk-links{column-gap:12px!important}
 ${P} .lk-card .lk-links .lk-foot{order:9;contain:inline-size}
 ${P} .lk-card .lk-links .lk-link.lk-go{contain:inline-size}   /* the spanning go button and foot add no width to the four columns */
 ${P} .lk-card .lk-links .lk-link:not(.lk-go){justify-self:start}
@@ -155,7 +156,8 @@ ${P} .lk-sheet .lk-row.plan .v.picks{padding:3px;box-sizing:border-box;height:au
    cartouche), no box and no fill; one amber mark for the chosen (its cartouche; the sub-mode's pip); a 2 px navy focus ring (never amber). */
 ${P} .lk-ledger{display:contents}
 ${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4}
-${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;min-height:36px;width:100%}
+${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;
+  min-height:var(--lk-strip);width:100%}
 ${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
 ${P} .lk-ledger .lr[data-lr=place]{order:6}
 ${P} .lk-ledger .lr[data-lr=cond]{order:7}
@@ -201,16 +203,17 @@ ${P} .lk-ledger .vb[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
    (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */
-${P} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-strip:36px;--lk-after:${Math.max(0, activityRows().length - 1)}}
-${T} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-strip:44px}
+/* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
+   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked */
+${P} .lk-plan{--lk-strip0:36px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
+${T} .lk-plan{--lk-strip0:44px}
+${P} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:${Math.max(0, activityRows().length - 1)}}
 ${P} .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-ledger .lr.vs .vb[aria-checked=true]{margin-bottom:var(--lk-strip)}
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan{margin:calc(var(--lk-strip) * -1 - 4px) 0 4px 68px!important;
   width:calc(100% - 68px);min-height:var(--lk-strip);  top:calc(var(--lk-after) * -${ROW_H}px)}
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .v.picks{border-bottom:0!important}
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .lk-pick{flex:none;justify-content:flex-start}
 ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .v.picks{justify-content:space-between!important}
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap{top:0;bottom:0;transform:none;display:none;align-items:center}
-${P}[data-vessel-own] .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap{display:flex}
 /* two columns (FOLD_AT or more): cartouche and name, the chosen one's line in the caption under them; the strip under the whole legend */
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));justify-content:space-between;
   column-gap:10px;row-gap:0}   /* each column as wide as its longest name: Helicopter or Seaplane whole */
@@ -244,8 +247,10 @@ ${P} .lk-sheet .lk-row.plan .lk-sep{display:none!important}
 /* another activity than Sail: the pill's row keeps its height and holds its caption, so place, time and the button do not move */
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan{display:block!important}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
-${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);margin:0;
-  font:italic 400 15px/1.2 var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.9;text-wrap:balance}
+/* the caption: the same 15 px italic in a quieter voice than the row's own line (.7 ink, 5 px of air above it), so the row's name and
+   line read first and the caption as the note under them */
+${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
+  font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
@@ -466,6 +471,24 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   const onKey = () => root.setAttribute('data-kbd', ''), onPtr = () => root.removeAttribute('data-kbd');
   doc.addEventListener('keydown', onKey, true); doc.addEventListener('pointerdown', onPtr, true);
 
+  // the strip's slot as tall as the tallest caption an offered row may show (CAP_AIR below it), measured on the strip's own width in its
+  // own font, again when the width, the rows or the font's load change; the slot never changes with the pick, so nothing under it moves
+  let capKey = '';
+  function fitCaption(live) {
+    if (!tcap) return;
+    const caps = live.map((b) => (b.dataset.vb === 'halcyon' ? '' : pickRow(b.dataset.vb)?.caption ?? '')).filter(Boolean);
+    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}`;
+    if (key === capKey) return;
+    capKey = key;
+    let h = 0;
+    if (pill.clientWidth && caps.length) {
+      const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true'); pill.appendChild(m);
+      for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
+      m.remove();
+    }
+    const v = h ? `${Math.ceil(h + CAP_AIR)}px` : '';
+    if (plan.style.getPropertyValue('--lk-cap-h') !== v) { if (v) plan.style.setProperty('--lk-cap-h', v); else plan.style.removeProperty('--lk-cap-h'); }
+  }
   // the words: the hidden voyage line keeps the waters, vessel and place (home.js paint); the clock and the wind from 'conditions'
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
   function paint() {
@@ -485,7 +508,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       const after = String(Math.max(0, live.length - 1 - live.findIndex((b) => b.dataset.vb === boat)));
       if (plan.style.getPropertyValue('--lk-after') !== after) plan.style.setProperty('--lk-after', after);
       const cap = seg.querySelector('.lgcap'), r = pickRow(boat), h = r ? `<b>${esc(r.label)}</b>${r.sub ? `, <i>${esc(r.sub)}</i>` : ''}` : '';
-      if (cap && cap.innerHTML !== h) cap.innerHTML = h; }
+      if (cap && cap.innerHTML !== h) cap.innerHTML = h;
+      fitCaption(live); }
     const place = text('[data-v=place]') || bp()?.name?.() || '';
     set('place', place);
     const c = cond();
@@ -541,6 +565,6 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.style.removeProperty('--lk-after'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.style.removeProperty('--lk-after'); plan.style.removeProperty('--lk-cap-h'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }
