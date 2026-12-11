@@ -1,4 +1,4 @@
-// The Keys page (Menu › Keys, v2/ui/keysPage.js on v2/ui/keyMap.js): tabs Sail · Tessie · On screen. The picture's callouts name real
+// The Keys page (Menu › Keys, v2/ui/keysPage.js on v2/ui/keyMap.js): tabs Sail · Tessie · Glider · On screen. The picture's callouts name real
 // controls and the committed stills (v2/assets/keys/, tools/keys-stills.mjs) still match the cockpit; every word lives once in the key
 // map; the page carries no stray markup, no removed key and no key twice; a finger sees no caps. The page itself on the live game:
 // v2/tests/pages/keysHelp.page.mjs.
@@ -8,7 +8,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KEY_SCREEN, KEY_FLAT, KEY_MARK, KEY_TESSIE, ESSENTIAL_IDS, keyTable, rowById } from '../ui/keyMap.js';
+import { KEY_SCREEN, KEY_FLAT, KEY_MARK, KEY_TESSIE, KEY_GLIDER, ESSENTIAL_IDS, keyTable, rowById } from '../ui/keyMap.js';
+import { GLIDER_KEYS } from '../living/gliderPlayer.js';
 import { keysPageHtml, SHOTS } from '../ui/keysPage.js';
 import { CONTROL_TIPS } from '../ui/controlTips.js';
 import { FLAT_TARGETS } from '../ui/flat.js';
@@ -61,8 +62,8 @@ test('one table: every key a callout shows, and every id the first-sail hints an
 });
 
 test('no removed key on any tab, and no key twice on one tab', () => {
-  const T = keyTable({ tessie: true });
-  const tabs = { sail: [...T.groups.flatMap((g) => g.rows), ...T.foot], tessie: [...T.tessie.rows, ...T.foot] };
+  const T = keyTable({ tessie: true, glider: true });
+  const tabs = { sail: [...T.groups.flatMap((g) => g.rows), ...T.foot], tessie: [...T.tessie.rows, ...T.foot], glider: [...T.glider.rows, ...T.foot] };
   const GONE = ['KeyG', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit0', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
   for (const [name, rows] of Object.entries(tabs)) {
     const codes = rows.flatMap((r) => r.codes);
@@ -129,4 +130,22 @@ test('v2 no longer reads v1\'s keys sheet', () => {
   const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'node_modules' ? [] : files(p)) : /\.m?js$/.test(p) ? [p] : []; });
   const hits = files(V2).filter((f) => /from ['"][^'"]*src\/ui\/keysContent\.js['"]|import\(['"][^'"]*keysContent/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(hits.map((f) => f.slice(V2.length + 1)), []);
+});
+
+test('the glider\'s tab: its keys (bank, speed and flare, view) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
+  for (const r of KEY_GLIDER.rows) for (const c of r.codes) assert.ok(GLIDER_KEYS.has(c), `${r.id} ${c}: a key the glider takes`);
+  assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S faster, slower', 'C next camera']);
+  assert.match(rowById('g-speed').g, /S flares/);
+  const off = keysPageHtml({ tessie: true });
+  assert.ok(!/tab-keys-glider/.test(off) && !/data-row="g-/.test(off), 'no tab where it is not playable');
+  assert.deepEqual(keyTable({ glider: true }).foot.map((r) => r.id), ['menu', 'help', 'switch'], 'T in the foot where only the glider is playable');
+  const on = keysPageHtml({ tessie: true, glider: true });
+  assert.match(on, /id="tab-keys-glider"[^>]*>Glider</);
+  for (const id of ['g-bank', 'g-speed', 'g-view']) assert.match(on, new RegExp(`data-row="${id}"`));
+  assert.ok(/aria-selected="true" data-tab="keys"/.test(on), 'Sail first on the boat');
+  const flying = keysPageHtml({ tessie: true, glider: true, played: 'glider' });
+  assert.ok(/aria-selected="true" data-tab="glider"/.test(flying) && /data-tp="glider">/.test(flying), 'the glider\'s tab first while it is flown');
+  assert.ok(/aria-selected="true" data-tab="tessie"/.test(keysPageHtml({ tessie: true, glider: true, played: 'tessie' })), 'hers first as her');
+  assert.ok(!/data-hand="touch"/.test(on) && /data-hand="gamepad"/.test(on), 'a mouse hand: the pad\'s line, no touch line');
+  assert.ok(/data-hand="touch"[^]*right half/.test(keysPageHtml({ glider: true, finger: true })), 'a finger: the flying finger\'s line');
 });

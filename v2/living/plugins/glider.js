@@ -1,7 +1,7 @@
 // The glider's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER): wiring only, so a page that
 // never flies loads none of its files. Its chunk (living/gliderPlay.js: the player and the wing's drawing) is fetched by the activity
 // switch on the first pick and its pipelines are built then, in their own group 'glider' (after the first frame: a late group the
-// registry builds paced); a page without the deferred build (a capture with ?glider=1) loads the chunk and builds them with the load.
+// registry builds paced); a page without the deferred build (a capture) loads the chunk and builds them with the load.
 //   create.glider   the side record (the drawing made here only on a capture's load)
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
@@ -12,6 +12,8 @@ import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 
 const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const s = el.dataset.state; return ((s === 'home' || s === 'menu' || s === 'attract' || s === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
+// the first standard-mapping gamepad (the glider polls it while you fly), or null
+const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
 // the wing's drawing in its group; on a live page the group is released (built paced) and `ready` set when it is whole
 function makeRender(c, side) {
   side.render = c.inGroup('glider', () => side.mod.createGliderRender({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat,
@@ -37,7 +39,8 @@ export const GLIDER = {
           aloft: () => c.weatherWind?.aloft ?? null, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
-          openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as });
+          openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
+          touch: () => c.feature('gliderTouch').on, pad: firstPad });
         return g.play;
       });
     },

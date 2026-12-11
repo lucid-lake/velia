@@ -1,6 +1,6 @@
 // The activity wheel on the real page (v2/ui/activityWheel.js, held T in v2/engine/activitySwitch.js):
-//   held T opens it centred on the screen, 280–440 px across at 1280 × 720, Sail and Tessie with their numbers, Sail marked now, three
-//   quiet free slots; the mouse's direction lights a slot (amber) without moving the view; letting T go picks it; let go with nothing
+//   held T opens it centred on the screen, 280–440 px across at 1280 × 720, Sail, Tessie and the glider with their numbers, Sail marked
+//   now, two quiet free slots; the mouse's direction lights a slot (amber) without moving the view; letting T go picks it; let go with nothing
 //   lit, or Esc, cancels (Esc opens no menu); a tap on T stays the quick switch; a phone has no wheel
 // Run by `npm run test:pages:v2 -- activityWheel`, or node v2/tests/pages/activityWheel.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -39,7 +39,7 @@ try {
   await page.keyboard.down('KeyT');
   const w0 = await page.waitForFunction(() => document.querySelector('.lk-awheel.on') ? true : null, null, { timeout: 3000 }).then(() => page.waitForTimeout(300)).then(() => wheel(page), () => null);
   check(!!w0 && Math.abs(w0.cx - 640) <= 2 && Math.abs(w0.cy - 360) <= 2 && w0.d >= 280 && w0.d <= 440, `held T: the wheel centred, ${w0?.d} px across (${JSON.stringify(w0 && { cx: w0.cx, cy: w0.cy })})`);
-  check(!!w0 && w0.labels.length === 2 && /^Sail ?1 ?now$/.test(w0.labels[0].t) && w0.labels[0].i === 0 && /^Tessie ?2$/.test(w0.labels[1].t) && w0.labels[1].i === 1 && w0.free === 3, `slots: Sail 1 (now), Tessie 2, three quiet free slots (${JSON.stringify(w0?.labels)}, free ${w0?.free})`);
+  check(!!w0 && w0.labels.length === 3 && /^Sail ?1 ?now$/.test(w0.labels[0].t) && w0.labels[0].i === 0 && /^Tessie ?2$/.test(w0.labels[1].t) && w0.labels[1].i === 1 && /^Glider ?3$/.test(w0.labels[2].t) && w0.labels[2].i === 2 && w0.free === 2, `slots: Sail 1 (now), Tessie 2, Glider 3, two quiet free slots (${JSON.stringify(w0?.labels)}, free ${w0?.free})`);
   check(!!w0 && w0.lit.length === 0, 'nothing lit with the mouse at the centre');
   // the mouse's direction: up-right is slot 2 (Tessie), lit amber; the view does not move
   await page.mouse.move(640 + 110, 360 - 40, { steps: 4 }); await page.waitForTimeout(150);

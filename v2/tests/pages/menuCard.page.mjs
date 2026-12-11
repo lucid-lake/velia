@@ -69,7 +69,7 @@ try {
       const m0 = await menu();
       check(m0.picks.join() === 'sail:Just sail,cruise:Cruise,regatta:Regatta' && m0.order.join() === 'halcyon,sail,cruise,regatta,place,cond', `${vn}: the pill reads Just sail · Cruise · Regatta, after the activity row and before the start (${m0.picks.join()} / ${m0.order.join()})`);
       check(m0.titles.join('|') === '|Autopilot and music. Just watch.|Race other boats.' && m0.desc.join('|') === m0.titles.join('|'), `${vn}: Cruise and Regatta carry their plain line (${m0.titles.join(' | ')})`);
-      check(m0.group === 'Activity' && m0.act === 'Sail, a 28 ft sloop|Tessie, the lake monster', `${vn}: the activity row: Sail, a 28 ft sloop · Tessie, the lake monster (${m0.group}: ${m0.act})`);
+      check(m0.group === 'Activity' && m0.act === 'Sail, a 28 ft sloop|Tessie, the lake monster|Glider, silent flight over the lake', `${vn}: the activity row: Sail, a 28 ft sloop · Tessie, the lake monster · Glider, silent flight over the lake (${m0.group}: ${m0.act})`);
       check(/^set sail$/i.test(m0.go) && m0.goLabel === 'Set sail' && (m0.after === 'none' || m0.after === 'normal'), `${vn}: the go button reads Set sail in its own text (${m0.go}, ${m0.goLabel}, ::after ${m0.after})`);
       for (const [md, w] of [['cruise', 'Start cruise'], ['regatta', 'Start race'], ['sail', 'Set sail']]) {
         await press(`#lk-load .lk-pick[data-mode=${md}]`); await page.waitForTimeout(150);

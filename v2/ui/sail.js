@@ -43,6 +43,8 @@ import { trimCue, heelCue, nearestPoi, poiRow, shoreArcs, mountDialsLayout, DIAL
 import { probeAround, glanceScale, placeLine } from './chart/chartGlance.js';
 import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Chart   // the Chart dial at a glance: north-up, the zoom, the place line
 import { showsDials, homeId } from '../engine/modes.js';
+import { listed } from '../engine/activities.js';   // the menu card's activity tabs: the activities this device offers
+import { MARKS as ACT_MARKS } from './activityMarks.js';   // a played thing's own view icons
 import { REFUSALS } from './birthplaceCard.js';   // the birthplace move's refusals, in plain words
 import { createToolDock, ICONS } from '../../src/ui/toolDock.js';
 import { createModality } from '../../src/ui/pointer.js';
@@ -515,7 +517,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           corners: () => services.get('hunts')?.chart?.() ?? [] },   //: the cups' hunts' corners (◇, filled once found), in every mode   //: the place races' pins (Races layer), only while Regatta is the mode (owner 2026-11-19); Tessie's Deep only where she can go
         ground: { live: feature('chartGround').tier === 'live', heightAt: terrainShim.heightAt, ready: () => terrain.field?.slot?.(1)?.variant === 'full' },
         touch: () => feature('fingerTargets').on, reduced: () => reducedNow(), edgePan: () => feature('chartEdgePan').on,
-        showTessie: () => feature('playTessie').on, deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the activity row's Tessie tab and her deep pins
+        offers: (id) => listed(feature).some((r) => r.id === id), deepAt: (x, z) => -terrainShim.heightAt(x, z),   // the activity row's tabs (the activities this device offers) and Tessie's deep pins
         factDate: () => (flags.hour == null ? new Date() : null) });   // the chart's lake fact: the day's; ?hour (a deterministic page): the first
       if (!screen) return;
       // what the binoculars can name and act on (ui/captain.js, ui/binoAim.js): the chart's places (sailed to by their anchorage's water
@@ -714,11 +716,16 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const camVeil = sea?.hooks?.dip ? createVeilPaint((op) => sea.hooks.dip(op)) : null;
   if (camVeil) views.setDip(true);
   // the top bar (deck.mountBar)
+  const SAIL_CAMS = VIEWS.map((id) => [id, CAM_ICONS[id], VIEW_WORDS[id]]);
+  const markPaths = (id) => (ACT_MARKS[id] ?? '').replace(/^<svg[^>]*>|<\/svg>$/g, '');   // an activity's mark (ui/activityMarks.js) as the bar's icon paths
+  const ownViews = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.views ? t : null; };
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
   const viewSwitch = createViewSwitch({
     services, view: () => views.view, set: (v) => { const r = views.set(v); used(); return r; }, moveS: views.dur,
     segments: [], nudge: false,   // no Helm segment to glow: the camera menu names all three
-    views: { cameras: VIEWS.map((id) => [id, CAM_ICONS[id], VIEW_WORDS[id]]), get: () => views.view, set: (v) => { views.set(v); used(); } },
+    // the camera ▾: Sail's three; a played thing with views of its own (the glider: Chase · Pilot) lists those while it is played
+    views: { get cameras() { const t = ownViews(); return t ? t.views.map(([id, word, icon]) => [id, CAM_ICONS[icon] ?? markPaths(icon), word]) : SAIL_CAMS; },
+      get: () => ownViews()?.view().view ?? views.view, set: (v) => { const t = ownViews(); if (t) t.setView(v); else { views.set(v); used(); } } },
     subtitle: (text, o) => hint.flash?.(text, o), windPick, hidden: () => !sailing() || cardUp() || logOpen() || binoUp() || chartBig(),
     clock: barClock({ get sun() { return { hour: clock.hour }; } }), clockMenu: dayClock.menu, weatherMenu: weather,
     quiet: () => (hint.current === 'none' || hint.current === 'whisper'), modality: () => modality.hand ?? 'mouse', once,
@@ -735,7 +742,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
-    swap: feature('extraModes').on && { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() },   // Sail ⇄ Cruise (owner, 2026-11-18): in place; dropped in a race
+    swap: feature('extraModes').on && { to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
   // top bar's own quick picks (the time menu's cut under its fade, the Weather menu, the wind's level)
@@ -749,7 +756,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const loadState = () => { const l = document.getElementById('lk-load'); return !l || H.classList.contains('lk-nol') ? 'gone' : l.dataset.state ?? 'company'; };   // ?noload: no card
   const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), stats: () => services.get('perfStats') ?? null,
     hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR); },   // out: the loading card went straight to play
-    facts: () => ({ played: !!services.get('played')?.played, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
+    facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 

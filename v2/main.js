@@ -577,7 +577,7 @@ async function boot() {
   const player = createPlayer({ boat: () => B?.state ?? null });
   // the activity switch (engine/activitySwitch.js, engine/activities.js): T; Tessie's player chunk is fetched on her first pick. The
   // menu card up (#lk-load's states, as the played things read it), a race, typing: T does nothing
-  let carriedAs = pendingPick?.go && pendingPick.as === 'tessie' ? 'tessie' : null;   // Dive in on another level's pin: the reload enters her there (the panel's pick is not kept across it)
+  let carriedAs = pendingPick?.go && pendingPick.as !== 'halcyon' ? pendingPick.as ?? null : null;   // a go word on a far pin: the reload enters that activity there
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
   let actButton = null;   // the top bar's activity button (made with the hooks below)
   const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
