@@ -6,7 +6,8 @@
 //             no map boat with her speed; the craft's own mark, its heights in metres under it, its track, its air (the thermals the
 //             sim holds, the bay's north wall, its launch, the glide's reach); the boat a quiet second mark whose card reads "Back to
 //             the boat"; the water's card offers no Sail verb; the flight dials' map draws the air too
-//   swap      the paraglider picked aloft (the craft control's hot swap): the mark is the paraglider's at once; then the sailplane
+//   swap      the paraglider picked aloft (the craft control's hot swap): the mark is the paraglider's at once
+//   sailplane after the boat, a fresh sailplane launch over the bay's water: its heights clear of the boxes and of "EMERALD BAY"
 //   names     each glider frame: the heights touch no shown name (each name's box from the chart's label rows)
 //   back      "Back to the boat" lands the boat back; the menu's chart is Sail's again, its route back
 //   tessie    as Tessie: her lens, her mark and her own track, no route, no wind knots, no map boat
@@ -92,16 +93,11 @@ if (flying) {
   check(sw && s.lens === 'glider' && s.mark === 'craft:para' && s.routeLine === 0, `swap: the paraglider's mark at once, still no route (${s.mark})`);
   check(tagClear(s.flightTag) && heroMark(s.flightTag), `swap: the heights clear of every drawn box (${JSON.stringify(s.flightTag?.box)})`);
   check(namesUnder(s).length === 0, `swap: the heights over no shown name (${namesUnder(s).join() || 'none'})`);
+  // the sailplane picked aloft too: saved, the next launch flies it
   await closeMenu();
-  // the sailplane aloft: it flies on over the bay's open water, by its name
   const sp = await lc(() => window.__velia.played.get('glider').switchCraft('sailplane'));
-  const sailAloft = () => { const g = window.__velia.played.get('glider').stats(); return g.craftId === 'sailplane' && g.state === 'aloft'; };
-  await h.maybe(t.until(sailAloft, null, { what: 'swap: the sailplane aloft', within: 20 }), 'swap: sailplane');
-  await t.wait(1000);
+  check(sp, 'swap: the sailplane picked aloft');
   await openMenu('swap: the sailplane\'s menu');
-  s = await st();
-  check(sp && s.mark === 'craft:sailplane' && tagClear(s.flightTag) && namesUnder(s).length === 0,
-    `swap: the sailplane's heights clear of every drawn box and shown name (${s.mark}, ${namesUnder(s).join() || 'none'}, ${JSON.stringify(s.flightTag?.box)})`);
   // back to the boat from its card
   await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('second'));
   const back = !!await h.maybe(t.until(() => window.__velia.played.as === 'boat', null, { what: 'back: the boat', within: 15 }), 'back: the boat');
@@ -112,6 +108,20 @@ if (flying) {
     s = await st();
     check(s.lens === 'boat' && s.routeLine > 0 && !!s.wind && s.flight === null && s.flightTag === null && s.mark === 'mapBoat', `back: Sail's chart again, its route and wind back, no glider air (${s.lens}, route ${s.routeLine}, wind ${s.wind}, ${s.mark})`);
     await closeMenu();
+    // the sailplane, the last craft picked: a fresh launch, its tow released over the bay's open water by "EMERALD BAY"
+    await lc(() => window.__velia.activities.pick('glider'));
+    const sailAloft = () => {
+      const g = window.__velia.played.get?.('glider')?.stats?.();
+      return window.__velia.played.as === 'glider' && g?.craftId === 'sailplane' && g.state === 'aloft';
+    };
+    if (await h.maybe(t.until(sailAloft, null, { what: 'sailplane: aloft', within: 60, timeout: 180000, step: 0.25 }), 'sailplane: aloft')) {
+      await t.wait(1000);
+      await openMenu('sailplane: the menu');
+      s = await st();
+      check(s.mark === 'craft:sailplane' && tagClear(s.flightTag) && namesUnder(s).length === 0,
+        `sailplane: its heights clear of every drawn box and shown name (${s.mark}, ${namesUnder(s).join() || 'none'}, ${JSON.stringify(s.flightTag?.box)})`);
+      await closeMenu();
+    }
   }
 }
 
