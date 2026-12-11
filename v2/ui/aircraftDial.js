@@ -2,11 +2,11 @@
 // the craft, its heading up) and the flight instrument top-right (a tablet stacks it under the map). One module for any craft: a row
 // of AIRCRAFT gives its speed scale and its arcs (the hang glider now; a helicopter is another row).
 //   THE INSTRUMENT  one round face, as a light aircraft's airspeed indicator with a glider's variometer and an altimeter's window:
-//     AIRSPEED  the outer scale, 0 at the lower left, clockwise through the top over 280°; the needle reads the indicated airspeed (what
+//     AIRSPEED  the outer scale, 0 at the lower left, clockwise through the top over 260°; the needle reads the indicated airspeed (what
 //               a pitot reads: the stall stays at one mark at any height). The arcs inside the ticks, in the instrument's own order: the
 //               normal range (from the stall to the top of the smooth-air range) a solid cream band, the caution range (to the never-
 //               exceed speed) a dashed band, the never-exceed speed a heavy radial line. Amber lights only a range the needle is in
-//               that needs care: the caution band, and the last few knots above the stall
+//               that needs care: the caution band, past Vne its line, and the first 7 % over the stall
 //     CLIMB     a variometer's arc over the hub: zero at the top, climb clockwise, sink anticlockwise, ±5 m/s at its ends, a pointer
 //               riding it and a band from zero to it; the rate in figures inside it. Climbing (lift: a thermal) the band, the pointer
 //               and the figures are amber; sinking they are cream
@@ -15,10 +15,11 @@
 //            the centre, north riding the rim, the nearest place's name in the foot
 //   airReading(row, { iasMs, heightM, groundM, climbMs }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
-//   const D = mountFlightDials({ craft, unit, map, doc, reduced })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs }, dt), D.el
+//   const D = mountFlightDials({ craft, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs }, dt), D.el
+//   unit: 'kn' (the game's speeds, the top bar's wind) or 'kmh'. Nothing on them animates (the needles are set each frame, no
+//   transition), so reduced motion needs no rule of its own
 import { dialSpotCss } from './activityDials.js';
 import { MARKS } from './activityMarks.js';
-import { DIAL_MODULES } from './dials.js';
 import { POLARS, steadyGlide, RHO0, G } from '../sim/glider/polars.js';
 
 const DEG = Math.PI / 180, KN = 1.852 / 3.6, KMH = 1 / 3.6;
@@ -134,10 +135,7 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 #lk-fly .fd-map .me path{fill:none;stroke:rgb(var(--lk-cream));stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 #lk-fly .fd-map .me .ho{stroke:rgb(var(--lk-brand-navy) / .85);stroke-width:4.4}
 #lk-fly .fd-map .pl{position:absolute;left:14%;right:14%;bottom:13%;text-align:center;font:500 7.6cqw/1.1 var(--lk-font,var(--lk-ui,system-ui));font-variant:small-caps;letter-spacing:.08em;color:rgb(var(--lk-cream));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
-:root.lk-hud-clear #lk-fly{display:none}
-#lk-fly .fd{transition:opacity var(--lk-calm-fade,.6s) ease}
-:root.lk-hud-calm.lk-calm-dash #lk-fly .fd{opacity:${DIAL_MODULES.dim}}   /* Calm's idle dims them as Sail's dials */
-@media (prefers-reduced-motion:reduce){#lk-fly .fd{transition:none}}`;
+`;
 // the craft's mark at the map's centre (heading up): its activity mark, a navy halo under its cream line so it reads on any ground
 const markSvg = (id) => { const d = [...(MARKS[id] ?? MARKS.glider).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]); const p = d.map((x) => `<path d="${x}"/>`).join(''); return `<g class="me" transform="translate(54 54)"><g class="ho">${p}</g>${p}</g>`; };
 

@@ -291,8 +291,8 @@ airspeed in knots, 0 at the lower left over 260°; the normal range a solid crea
 never-exceed speed a heavy radial line), a glider's variometer arc over the hub (zero at the top, climb clockwise, ±5 m/s, the rate in
 figures; amber in lift) and an altimeter window (height above the lake; height over the ground under it). Amber lights only a range the
 needle is in that needs care (the caution band, the margin over the stall) and lift. A craft is a row of `AIRCRAFT` (its speeds, scales
-per unit, the vario's end, the map's rim), so a helicopter is a new row. A tablet stacks the instrument under the map; Calm's idle dims
-them as Sail's dials and Clear hides them; T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
+per unit, the vario's end, the map's rim), so a helicopter is a new row. A tablet stacks the instrument under the map; Calm never dims
+them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button

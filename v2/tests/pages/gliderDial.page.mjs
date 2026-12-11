@@ -2,7 +2,7 @@
 //   desktop   Launch: the moving map in the top-left spot and the flight instrument in the top-right (ui/activityDials.js); the
 //             instrument reads the flight: the indicated airspeed in knots, the height above the lake and over the ground, the climb
 //             (amber in the launch thermal's lift); the H panel shows the glider's keys and its dial's tips, no Esc row; T back to the boat
-//             hides both dials
+//             hides both dials; full ink all flight (Calm's idle never dims them)
 //   iPad      the instrument stacks under the map (a tablet's spots)
 // Run by `npm run test:pages:v2 -- gliderDial` (LAKESHORE_BASE set), or node v2/tests/pages/gliderDial.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -57,6 +57,8 @@ try {
     let lift = null;
     for (let i = 0; i < 40 && !lift; i++) { await page.waitForTimeout(250); const q = await read(page); if (q.lift) lift = q; }
     check(!!lift && /^\+\d/.test(lift.climb) && lift.g.climb > 0, `in the thermal the climb reads up, amber (${lift ? `${lift.climb} m/s, the flight ${lift.g.climb}` : 'never'})`);
+    const op = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-fly .fd-air')).opacity);
+    check(op === '1', `in flight the instrument is at full ink, never Calm-dimmed (${op})`);
     // H: the glider's keys and the dial's tips, no Esc row
     if (!(await page.evaluate(() => window.__velia.m4.ui.keyHelp.isOpen))) { await page.keyboard.press('KeyH'); await page.waitForTimeout(300); }
     const help = await page.evaluate(() => ({ keys: [...document.querySelectorAll('#lk-help dt:not(.tip)')].map((d) => d.dataset.row), tips: [...document.querySelectorAll('#lk-help dt.tip')].map((d) => d.textContent), text: document.getElementById('lk-help').textContent }));
