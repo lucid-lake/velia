@@ -195,6 +195,10 @@
         { "id": "lakeview-commons", "name": "Lakeview Commons", "at": [10669, 965] },
         { "id": "pope-beach", "name": "Pope Beach", "at": [6291, 1878] }
       ],
+      "glider": {
+        "launches": [{ "id": "stateline-hill", "name": "the hill above Stateline", "slope": [15000, 325], "facingDeg": 270 }],
+        "fields": [{ "id": "nevada-beach", "name": "Nevada Beach", "kind": "sand", "centre": [12930, -2850], "into": 205, "lengthM": 260, "widthM": 40 }]
+      },
       "sups": [
         { "id": "sup-ski-run-beach", "lane": [[12546, -37], [12456, 73], [12342, 183], [12315, 153], [12429, 43], [12519, -67]], "board": "white", "pfd": "orange", "cap": "navy", "mate": { "board": "yellow", "pfd": "blue", "cap": "white" }},
         { "id": "sup-ski-run-marina", "lane": [[12154, 329], [12010, 419], [11983, 390], [12127, 300]], "board": "red", "pfd": "yellow", "cap": "white", "mate": { "board": "white", "pfd": "red", "cap": "navy" }}
@@ -241,6 +245,13 @@
       "launchSpots": [
         { "id": "zephyr-beach", "name": "Zephyr Cove's beach", "at": [13125, -6100] }
       ],
+      "glider": {
+        "launches": [{ "id": "zephyr-slope", "name": "the slope above Zephyr Cove", "slope": [14335, -6625], "facingDeg": 296 }],
+        "fields": [
+          { "id": "zephyr-beach-pier", "name": "Zephyr Cove's beach", "kind": "sand", "centre": [13160, -6000], "into": 186, "lengthM": 240, "widthM": 60 },
+          { "id": "zephyr-beach-south", "name": "Zephyr Cove's beach", "kind": "sand", "centre": [13150, -6330], "into": 190, "lengthM": 220, "widthM": 60 }
+        ]
+      },
       "traffic": [
         { "id": "paddle-zephyr", "kind": "paddle", "fastKn": 10, "stopS": { "pier": 300, "shore": 3400 }, "route": [{ "at": [13023.5, -5916.2], "stop": "pier", "name": "alongside Zephyr Cove's pier head", "slow": true }, { "at": [13010.3, -5884.4], "slow": true }, { "at": [12978.5, -5871.2], "slow": true }, { "at": [12700, -5885], "slow": true }, [12150, -5650], [11650, -5250], [11900, -4300], [11900, -3500], [12250, -2300], [12350, -1250], [11800, -1050], [10500, -1150], [8000, -1180], [5200, -1250], [2600, -1600], { "at": [1900, -1480], "slow": true }, { "at": [1700, -1360], "slow": true }, { "at": [1650, -1315], "slow": true }, { "at": [1585, -1245], "slow": true }, { "at": [1535, -1160], "slow": true }, { "at": [1440, -1075], "slow": true }, { "at": [1300, -950], "slow": true }, { "at": [1020, -800], "slow": true }, { "at": [680, -500], "slow": true }, { "at": [350, -330], "slow": true }, { "at": [80, -260], "slow": true }, { "at": [-120, -130], "slow": true }, { "at": [-280, 0], "slow": true }, { "at": [-280, 250], "slow": true }, { "at": [100, 330], "slow": true }, { "at": [450, 200], "slow": true }, { "at": [650, -100], "slow": true }, { "at": [900, -600], "slow": true }, { "at": [1080, -860], "slow": true }, { "at": [1300, -950], "slow": true }, { "at": [1440, -1075], "slow": true }, { "at": [1535, -1160], "slow": true }, { "at": [1585, -1245], "slow": true }, { "at": [1650, -1315], "slow": true }, { "at": [1700, -1360], "slow": true }, { "at": [1900, -1500], "slow": true }, [2700, -1900], [5200, -1550], [8000, -1420], [11000, -1380], [12000, -1600], [12000, -2300], [11650, -3500], [11650, -4300], [11450, -5250], [11900, -5600], { "at": [12100, -5680], "slow": true }, { "at": [12600, -5965], "slow": true }, { "at": [12930, -5962], "slow": true }, { "at": [12978.5, -5961.2], "slow": true }, { "at": [13007.4, -5950.7], "slow": true }, { "at": [13029.2, -5940.5], "slow": true }], "laps": { "dinner": [{ "at": [13023.5, -5916.2], "stop": "pier", "name": "alongside Zephyr Cove's pier head", "slow": true }, { "at": [13010.3, -5884.4], "slow": true }, { "at": [12978.5, -5871.2], "slow": true }, { "at": [12700, -5885], "slow": true }, [12150, -5650], [11650, -5250], [11900, -4300], [11900, -3500], [12250, -2300], [12200, -1500], { "at": [12118, -557], "stop": "shore", "name": "off Ski Run" }, [11950, -1700], [11650, -3500], [11650, -4300], [11450, -5250], [11900, -5600], { "at": [12100, -5680], "slow": true }, { "at": [12600, -5965], "slow": true }, { "at": [12930, -5962], "slow": true }, { "at": [12978.5, -5961.2], "slow": true }, { "at": [13007.4, -5950.7], "slow": true }, { "at": [13029.2, -5940.5], "slow": true }]}},
         { "id": "runabout-zephyr", "kind": "power", "prio": 1, "hull": "#f2f0e9", "stripe": "#14344f", "kn": [16, 24], "route": [{ "at": [12200, -6420], "slow": true }, [11300, -7400], [10400, -6800], [10600, -5600], [11400, -6100]] },

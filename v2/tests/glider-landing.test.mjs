@@ -98,3 +98,21 @@ test('the real beaches are sand, though a 200 m cover cell holds only a strip of
   }
   assert.equal(kind(15100, -27500), 'trees', 'the forest above Sand Harbor');
 });
+
+test('the authored fields say what the ground is: Zephyr Cove\'s beach lands on sand where the cover\'s 200 m cells read the resort as town; Nevada Beach too', async () => {
+  const { gliderSitesOf } = await import('../sim/regions.js');
+  const { createKindAt, fieldAt } = await import('../sim/glider/cover.js');
+  const waters = JSON.parse(readFileSync(new URL('../../src/waters/tahoe-emerald.json', import.meta.url), 'utf8'));
+  const cover = createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8')));
+  const { fields } = gliderSitesOf(waters);
+  const withFields = createKindAt({ height: heightAt, cover, fields }), bare = createKindAt({ height: heightAt, cover });
+  assert.equal(bare(13175, -5960), 'town', 'the beach by the pier, as the cover alone reads it');
+  assert.equal(withFields(13175, -5960), 'sand');
+  assert.equal(fieldAt(fields, 13175, -5960).name, 'Zephyr Cove\'s beach');
+  assert.equal(withFields(13000, -6000), 'water', 'a field never makes the lake dry');
+  assert.equal(withFields(12930, -2850), 'sand');
+  for (const f of fields) {
+    assert.ok(f.lengthM >= 35 && f.kind === 'sand', `${f.id}: a 35 m run or more`);
+    assert.ok(heightAt(f.centre[0], f.centre[1]) >= 0.3 && heightAt(f.centre[0], f.centre[1]) <= 8, `${f.id}: its centre on dry, low ground`);
+  }
+});

@@ -20,6 +20,7 @@ import { createAir } from '../../v2/sim/glider/lift.js';
 import { createCraft, stepFrame } from '../../v2/sim/glider/flight.js';
 import { POLARS } from '../../v2/sim/glider/polars.js';
 import { findLaunch } from '../../v2/sim/glider/launch.js';
+import { gliderSitesOf } from '../../v2/sim/regions.js';
 import { createCover } from '../../v2/sim/glider/cover.js';
 import { bayPlaces } from '../../v2/sim/birds.js';
 import { createSun } from '../../v2/sim/sun.js';
@@ -29,7 +30,7 @@ export const FIXTURE = resolve(ROOT, 'v2/tests/fixtures/glider-ref.json');
 const DT = 1 / 60, DEG = Math.PI / 180;
 const waters = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8'));
 const cover = createCover(JSON.parse(readFileSync(resolve(ROOT, 'v2/sim/glider/cover.json'), 'utf8')));
-const towns = waters.regions.flatMap((r) => r.names ?? []);
+const towns = waters.regions.flatMap((r) => r.names ?? []), sites = gliderSitesOf(waters);
 const sun = createSun();
 export const BIRTHS = waters.regions.flatMap((r) => (r.birthplaces ?? []).map((b) => ({ id: b.id, x: b.x, z: b.z })));
 
@@ -84,7 +85,7 @@ export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', sec
   const sunAt = (h) => ({ ...sun.sunAt(h) });
   const wind = new WindField({ seed, day: { hour } });
   const thermals = createThermals({ seed, height: heightAt, anchors: bayPlaces({ heightAt }, seed).thermals });
-  const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, thermals, windAt: (x, z) => wind.sample(x, z, 0) });
+  const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, sites, thermals, windAt: (x, z) => wind.sample(x, z, 0) });
   const h = L.hourTo ?? hour;
   let t = 0;
   const air = createAir({ windField: wind, windT: () => t, height: heightAt, thermals, sun: () => sunAt(h), hour: () => h, tReal: () => t, seed });
