@@ -66,7 +66,7 @@ try {
     // H: the glider's keys and the dial's tips, no Esc row
     if (!(await page.evaluate(() => window.__velia.m4.ui.keyHelp.isOpen))) { await page.keyboard.press('KeyH'); await page.waitForTimeout(300); }
     const help = await page.evaluate(() => ({ keys: [...document.querySelectorAll('#lk-help dt:not(.tip)')].map((d) => d.dataset.row), tips: [...document.querySelectorAll('#lk-help dt.tip')].map((d) => d.textContent), text: document.getElementById('lk-help').textContent }));
-    check(help.keys.join() === 'g-bank,g-speed,g-view,switch' && help.tips.length === 3 && !/esc/i.test(help.text), `the H panel: the flight keys and three tips, no Esc (${help.keys.join(', ')} | ${help.tips.join(' | ')})`);
+    check(help.keys.join() === 'g-bank,g-speed,g-view,g-again,switch' && help.tips.length === 3 && !/esc/i.test(help.text), `the H panel: the flight keys and three tips, no Esc (${help.keys.join(', ')} | ${help.tips.join(' | ')})`);
     await page.keyboard.press('KeyT');
     await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 5000 });
     await page.waitForTimeout(300);

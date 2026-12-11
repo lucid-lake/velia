@@ -83,13 +83,14 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
 ] };
 // The glider (living/gliderPlayer.js GLIDER_KEYS; its key ramp sim/gliderInput.js): its own tab, only where feature('playGlider') is on.
 // The boat's keys do nothing while you fly; T is the switch's. The two quiet lines are the two things a player would not guess: the
-// turn holds, and S flares near the ground. touch: a finger's way (a tablet: the flying finger, feature gliderTouch); pad: a gamepad's
+// turn holds, and S flares near the ground; R tries again after a crash. touch: a finger's way (a tablet: the flying finger, feature gliderTouch); pad: a gamepad's
 export const KEY_GLIDER = { id: 'glider', title: 'Glider',
   touch: 'A finger on the right half flies the bar: sideways banks, up is faster, down near the ground flares. A drag on the left looks.',
-  pad: 'Left stick flies, right stick looks, Y the camera, d-pad up the activity.', rows: [
+  pad: 'Left stick flies, right stick looks, Y the camera, A tries again after a crash, B skips its replay, d-pad up the activity.', rows: [
   { id: 'g-bank', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], v: 'bank', g: 'let go: she holds the turn', modes: ['glider'] },
   { id: 'g-speed', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'faster, slower', g: 'near the ground, S flares', modes: ['glider'] },
   { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },
+  { id: 'g-again', k: ['R'], codes: ['KeyR'], v: 'try again', g: 'after a crash: back 5 s, on the same line', modes: ['glider'] },
 ] };
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
@@ -109,7 +110,7 @@ export const KEY_PANEL = Object.freeze({
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
-  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'switch', word: 'back to the boat', gap: true },
+  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'g-again', word: 'try again' }, { ref: 'switch', word: 'back to the boat', gap: true },
     { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle on the solid arc.' }, { tip: 'Land into the wind, on a beach or a field.' }],
   map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }],
   bino: [{ ref: 'bino', word: 'lower' }],

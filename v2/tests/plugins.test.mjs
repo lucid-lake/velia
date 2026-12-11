@@ -23,7 +23,7 @@ const RECORDED = {
   'scene.depth': ['fireworks', 'sunRays'],
   'start.pose': ['fireworks'],
   attach: ['fireworks', 'kayaks', 'tessie', 'glider'],
-  audio: ['kayaks', 'tessie'],
+  audio: ['kayaks', 'tessie', 'glider'],
   'audio.late': ['tour', 'power', 'heli'],
   'audio.prepare': ['birds'],
   music: ['birds'],

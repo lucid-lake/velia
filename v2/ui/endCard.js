@@ -3,7 +3,8 @@
 // title, one line of what happened (from the sim), one tip, the session's line in the log (time, distance, top speed), and
 // Start again (the same mode, the same weather) beside Menu. One card for every way a sail can end: `cause` picks the words
 // ('knockdown' today; Tessie's revenge reuses it with 'tessie': "Tessie said no."; the glider's landings with 'glider': no log, Launch).
-//   endCardModel({ cause, event, log, hour })   pure: { cause, title, kicker, line, tip, log }
+//   endCardModel({ cause, event, log, hour })   pure: { cause, title, kicker, line, tip, log } (a glider's crash: crashEndModel, its word too)
+//   crashLine(e), crashTip(e), CRASH_WORDS   pure: the glider crash's words
 //   knockdownLine(e), knockdownTip(e), logLine(log, hour)   pure: the words
 //   const card = createEndCard({ onAgain(model, other), onMenu });   other: the id of a model.others button pressed (another craft), else null  card.show(model); card.hide(); card.isOpen
 // Pure parts: v2/tests/end-card.test.mjs; the DOM: v2/tests/pages/knockdown.page.mjs.
@@ -58,8 +59,34 @@ export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null,
     others: others.map(([id, word]) => ({ id, word, label: `Launch the ${word.toLowerCase()}` })) };
 }
 
+// the glider's crashes: the word (the full-screen word over the replay, living/gliderCrash.js, and the card's title), one line with the
+// numbers from the sim, one pilot's tip; Try again first (5 s back on the same line), then Launch and Menu. event: the landing's end
+// (sim/glider/landing.js: { cause: 'trees' | 'water' | 'ground' | 'stall' | 'lee', speedMs, vDown, vNormal, slope, rock, stallH, leeH, leeSink })
+export const CRASH_WORDS = Object.freeze({ trees: 'In the pines', water: 'Splashdown', stall: 'Stalled', ground: 'Hard landing', lee: 'Sink behind the ridge' });
+const CRASH_TIPS = Object.freeze({ trees: 'Keep 15 m over the crowns, more when slow.', water: 'Skim at 4 m, not lower.', stall: 'Near the ground, keep your speed: ease off S.',
+  slope: 'On a ridge, always turn away from the slope.', ground: 'Flare at about a metre: hold S.', rock: 'Land on a beach or a field, never on rock.', lee: 'Cross a ridge high, or not at all.' });
+const kmh = (ms) => Math.round((ms ?? 0) * 3.6), m1 = (v) => Math.max(0, v ?? 0).toFixed(0);
+export function crashLine(e = {}) {
+  switch (e.cause) {
+    case 'trees': return `You clipped the crowns at ${kmh(e.speedMs)} km/h.`;
+    case 'water': return `You met the water at ${kmh(e.speedMs)} km/h.`;
+    case 'stall': return `The wing stalled ${m1(e.stallH)} m up.`;
+    case 'lee': return `You crossed the ridge ${m1(e.leeH)} m up into ${(e.leeSink ?? 0).toFixed(1)} m/s of sink.`;
+    default: return e.rock ? `You met the rocks at ${(e.vNormal ?? 0).toFixed(1)} m/s.` : e.slope ? `You met the slope at ${(e.vNormal ?? 0).toFixed(1)} m/s.` : `You came down at ${(e.vDown ?? 0).toFixed(1)} m/s.`;
+  }
+}
+export function crashTip(e = {}) {
+  if (e.cause === 'ground') return e.rock ? CRASH_TIPS.rock : e.slope ? CRASH_TIPS.slope : CRASH_TIPS.ground;
+  return CRASH_TIPS[e.cause] ?? CRASH_TIPS.trees;
+}
+export function crashEndModel(e = {}) {
+  const word = CRASH_WORDS[e.cause] ?? CRASH_WORDS.ground;
+  return { cause: 'glider', crash: true, kicker: null, title: word, word, line: crashLine(e), tip: crashTip(e), log: null, again: 'Try again',
+    others: [{ id: 'launch', word: 'Launch', label: 'Launch again' }] };
+}
+
 export function endCardModel({ cause = 'knockdown', event = {}, log = {}, hour = null, line = null, tip = null } = {}) {
-  if (cause === 'glider') return gliderEndModel(event);
+  if (cause === 'glider') return event.grade === 'crash' ? crashEndModel(event) : gliderEndModel(event);
   const k = cause === 'tessie' ? 'tessie' : 'knockdown';
   return {
     cause: k, title: END_TITLES[k], kicker: 'Logbook',

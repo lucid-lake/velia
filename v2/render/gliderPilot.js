@@ -8,6 +8,7 @@
 // dark slate flight suit over the arms and legs, charcoal trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
 // helmet and its visor are the wing's mesh: the helmet is carried by the figure's head (headRows), so it sits on the real head.
 //   pilotTargets(k) → the figure's targets in the wing frame (k: 0 prone … 1 upright)   pure
+//   waveTargets(targets, k, t) → targets with the right hand raised and waving (the crash's "unhurt")   pure
 //   headRows(pal, o, joint, scale, out) → out: the helmet's frame in the wing frame (three rows of a 3 × 4: x the head's left, y its
 //                                         up, z its face, origin the head joint), from the head slot's palette rows   pure
 //   proneHead(k, out)                     the same frame without the figure (its asset still streaming): the prone head turned by k
@@ -117,6 +118,18 @@ export function pilotTargets(k = 0) {
   };
 }
 
+// the wave after a crash (living/gliderCrash.js): the right hand rises over the head and swings side to side, k of the way (0 none,
+// 1 up), t the real seconds; on any craft's targets (the hang glider's, the paraglider's seated pilot's), in place
+export const WAVE = Object.freeze({ up: 1.05, out: 0.32, swing: 0.14, hz: 1.6 });
+export function waveTargets(tg, k, t) {
+  if (!(k > 0)) return tg;
+  const q = Math.min(1, k), s = WAVE.out + WAVE.swing * Math.sin(2 * Math.PI * WAVE.hz * t);
+  const goal = [0, 1, 2].map((i) => tg.hip[i] + tg.up[i] * WAVE.up + tg.across[i] * s);
+  tg.hands[1] = lerp(tg.hands[1], goal, q);
+  tg.elbowPole[1] = lerp(tg.elbowPole[1], tg.across, q);
+  tg.palm[1] = lerp(tg.palm[1], [0, 0, -1], q);
+  return tg;
+}
 // the head slot's rows (s · R, and the joint's place) → the helmet's frame: R without the scale, the origin at the head joint
 export function headRows(pal, o, J, s, out) {
   for (let r = 0; r < 3; r++) {

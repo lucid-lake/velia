@@ -353,6 +353,27 @@ neither (as in the glider itself); a drag to the side shows the wing; the canopy
 rest on a wingtip. Tests: `v2/tests/sailplane-flight.test.mjs`, `sailplane-mesh.test.mjs`, `glider-player.test.mjs`,
 `v2/tests/pages/gliderSail.page.mjs`.
 
+**Low flying, the crash and Try again.** The trees are a surface: the crowns a wing meets are the forest's own records, read back from
+the GPU whenever a place or scatter moves them (`render/forest.js` `readTrees`, `sim/glider/canopyTop.js`: each crown its card's outline
+from the side, the cover's forest standing 16 m where no record is indexed). The settle guard stays for a town and its roofs only
+(`render/buildings.js` `roofAt`). A contact past the craft's crash lines (`sim/glider/polars.js` `crash`: any crown at a flying speed; the
+ground over 5 m/s down or into a slope over 4 m/s; rock over 2.5 m/s; the water over 3 m/s down or 10 m/s over it, never within 30 m of
+a boat) is a crash, its cause the low stall (a break in the last 4 s: the break drops the nose about 20° and the low wing 15°, 10–14 m
+lost, `flight.js`), the lee (the row's `lee.s`, 5 s, of the ridge's sink) or its surface (`sim/glider/landing.js`). The show (`living/gliderCrash.js`): the
+wing stops in 0.25–0.35 s (in a crown, never deeper than its face) with the wind cut to silence (`audio/gliderMix.js` `cut`), branch cracks, a thud or the splash
+(`audio/gliderCrashSound.js`) and needles, dust or spray (`sim/glider/crashFx.js`, the motes' pipeline); at 0.6 s the last 2 s and the
+stop again at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
+crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
+(`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
+from the contact until the card goes (`data-glider-show`; a calm end's card too); any key or the pad's B skips it; Reduce Motion cuts
+plainly to the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
+one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). The sailplane, and any
+craft into the crowns over 80 km/h, shows no rest: the replay ends before the contact and the card comes over the place. R (from 0.4 s),
+Space or Enter, or the pad's A (from 0.4 s too): aloft in 0.25 s, 5 s back on the same line, lifted to 30 m over the crowns or the lake,
+the controls neutral; a second crash within 10 s of the last retry (counted to the crash, not to the press) goes 10 s back at 50 m (`sim/glider/retry.js`). Tests: `glider-landing`, `glider-canopy`,
+`glider-retry`, `glider-crash` (a fuzz of 200 crashes: the camera never under the crowns or the ground), `glider-player.test.mjs`,
+`v2/tests/pages/gliderCrash.page.mjs`.
+
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button
 directly above H, the same size and style (a small bar chart; "System stats"), opens the performance numbers in the keys panel's place
 and glass, as rows like the keys panel's (the label on the left, the value in a cap): FPS, frame, worst (5 s), GPU time (where the

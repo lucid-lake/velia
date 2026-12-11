@@ -9,12 +9,12 @@ import { POLARS } from '../sim/glider/polars.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
-    veil: veil ? (op, s) => spy.veil.push([op, s]) : null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
+    veil: veil ? (op, s) => spy.veil.push([op, s]) : null, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
@@ -158,4 +158,122 @@ test('the sailplane: its fuselage drawn along the path at trim, nose down on a f
   assert.equal(G.stats().end.grade, 'clean', 'held off onto its wheel at its landing speed: a clean landing, no balloon');
   const rest = poses.at(-1).bank - G.craft.bank;
   assert.ok(Math.abs(rest / DEG - 8) < 0.1, `at rest on its right wingtip (${(rest / DEG).toFixed(2)}°)`);
+});
+
+test('a low stall crashes: the wind cuts, the show runs (the stop, the replay, the rest); Try again puts it back aloft on the line 5 s before, within 0.6 s, its hands live', () => {
+  const { G, spy } = make();
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  // trim 11 m over the meadow, S eased in: the break, then the ground mid-dive
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 });
+  G.hold(['KeyS']);
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});
+  const s = G.stats();
+  assert.equal(s.state, 'crash'); assert.equal(s.end.cause, 'stall'); assert.equal(s.sound.cut, 1, 'the wind cut');
+  assert.equal(s.crash.phase, 'live'); assert.equal(s.crash.word, 'Stalled');
+  const phases = new Set();
+  for (let i = 0; i < 60 * 12; i++) { frame(G, {}); phases.add(G.stats().crash.phase); }
+  assert.deepEqual([...phases], ['live', 'replay', 'rest']);
+  // Try again: the snapshot 5 s before the end, lifted to 30 m over the meadow, aloft under the quick veil
+  const before = G.stats().kept, t0 = G.stats().tReal;
+  assert.ok(G.retry());
+  let aloftAt = null;
+  for (let i = 0; i < 60 && aloftAt == null; i++) { frame(G, {}); if (G.stats().state === 'aloft') aloftAt = G.stats().tReal; }
+  assert.ok(aloftAt != null && aloftAt - t0 <= 0.6, `aloft after ${(aloftAt - t0).toFixed(2)} s`);
+  assert.ok(spy.veil.some(([op, sec]) => op === 1 && sec === 0.2), 'dark in 0.2 s');
+  const c = G.craft;
+  assert.ok(c.p.y - POLARS.hang.footM - GROUND >= 30 - 1e-6, `${(c.p.y - POLARS.hang.footM - GROUND).toFixed(1)} m up`);
+  assert.equal(G.stats().sound.cut, 0); assert.equal(G.stats().crash.phase, 'off'); assert.equal(G.stats().retries, 1);
+  assert.equal(G.stats().upright, c.p.y - POLARS.hang.footM - GROUND < 40 ? 1 : 0, 'the pilot as the line had them (prone over 40 m)');
+  assert.ok(G.stats().kept < before, 'the failed seconds dropped from the ring');
+  G.hold(['KeyD']); const b0 = c.bank;
+  for (let i = 0; i < 60; i++) frame(G, {});
+  assert.ok(c.bank > b0 + 0.05, `the hands live at once: bank ${b0} → ${c.bank}, state ${G.stats().state}, hands ${JSON.stringify(G.hands)}`);
+});
+
+test('a crash seen from the pilot\'s eye dips to dark and holds that view until it is, then shows the stop from behind', () => {
+  const { G, spy } = make();
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  G.setView('eye'); for (let i = 0; i < 40; i++) frame(G, {});
+  assert.equal(G.stats().view, 'eye');
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 }); G.hold(['KeyS']);
+  let last = null;
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) last = frame(G, {});
+  const seen = [...last.pos], n = spy.veil.length;
+  const held = frame(G, {});
+  assert.ok(spy.veil.slice(n - 1).some(([op, s]) => op === 1 && s === 0.15), `the dip (${JSON.stringify(spy.veil.slice(-3))})`);
+  assert.deepEqual([...held.pos], seen, 'the eye held while it darkens');
+  for (let i = 0; i < 30; i++) last = frame(G, {});
+  const c = G.craft;
+  assert.ok(Math.hypot(last.pos[0] - c.p.x, last.pos[2] - c.p.z) > 5, 'then from behind, off the wing');
+});
+
+// a low stall into the meadow at (x, 0): S held from 11 m up, flown to the crash
+function stallCrash(G, x = 0) {
+  G.place({ x, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 }); G.hold(['KeyS']);
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});
+  G.hold([]);
+  return G.stats();
+}
+
+test('a second crash 8 s after a retry, its whole replay watched before R: 10 s back and 50 m up, not the same doomed line', () => {
+  const { G } = make();
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  assert.equal(stallCrash(G).state, 'crash');
+  for (let i = 0; i < 60 * 12; i++) frame(G, {});
+  assert.ok(G.retry());
+  for (let i = 0; i < 30; i++) frame(G, {});
+  const tRetry = G.stats().tReal;
+  const s = stallCrash(G, 500), since = s.tReal - tRetry;
+  assert.equal(s.state, 'crash'); assert.ok(since < 10, `the second crash ${since.toFixed(1)} s after the retry`);
+  for (let i = 0; i < 60 * 12; i++) frame(G, {});   // the stop, the replay, the rest, the card: well past 10 s since the retry
+  assert.ok(G.stats().tReal - tRetry > 10, 'R pressed over 10 s after the retry');
+  assert.ok(G.retry());
+  for (let i = 0; i < 30; i++) frame(G, {});
+  const agl = G.craft.p.y - POLARS.hang.footM - GROUND;
+  assert.ok(agl >= 50 - 1e-6, `lifted to ${agl.toFixed(1)} m`);
+});
+
+test('the pad: A does nothing for 0.4 s after the contact, then tries again; B skips the replay', () => {
+  const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  const press = (G, i) => { pad.buttons[i].pressed = true; frame(G, {}); pad.buttons[i].pressed = false; frame(G, {}); };
+  const { G } = make({ pad });
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  assert.equal(stallCrash(G).state, 'crash');
+  press(G, 0);   // 2 frames after the contact
+  for (let i = 0; i < 30; i++) frame(G, {});
+  assert.equal(G.stats().state, 'crash', 'A in the first 0.4 s: still the crash'); assert.equal(G.stats().retries, 0);
+  for (let i = 0; i < 60 && G.stats().crash.phase !== 'replay'; i++) frame(G, {});
+  assert.equal(G.stats().crash.phase, 'replay');
+  press(G, 1);
+  assert.equal(G.stats().crash.phase, 'rest', 'B skipped the replay');
+  press(G, 0);
+  for (let i = 0; i < 40; i++) frame(G, {});
+  assert.equal(G.stats().state, 'aloft', 'then A tries again'); assert.equal(G.stats().retries, 1);
+});
+
+test('a roof is a town\'s: the settle guard fades the wing before it, over a meadow\'s cover', () => {
+  const roofAt = (x, z) => (Math.abs(x) < 40 && z < -10 && z > -80 ? GROUND + 9 : -Infinity);
+  const { G } = make({ roofAt });
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 3, z: 0, heading: 0, climb: -2 });   // heading north (−z), sinking onto the roofs
+  const states = new Set();
+  for (let i = 0; i < 60 * 6 && G.stats().state === 'aloft'; i++) { frame(G, {}); states.add(G.stats().state); }
+  assert.equal(G.stats().end?.kind, 'town', `${JSON.stringify(G.stats().end)}`); assert.equal(G.stats().end.grade, 'settle');
+});
+
+test('a crash on the first tick after a cut shows the craft where it is now, not where it was drawn before the cut', () => {
+  const { G } = make();
+  assert.ok(G.swap().ok);
+  G.hold(['KeyW']); for (let i = 0; i < 180; i++) frame(G, {});   // fast, high over the meadow
+  G.hold([]);
+  G.place({ x: 800, y: GROUND + POLARS.hang.footM + 0.05, z: 300, heading: 0, climb: -12 });
+  for (let i = 0; i < 3 && G.stats().state !== 'crash'; i++) frame(G, {});
+  const s = G.stats();
+  assert.equal(s.state, 'crash', JSON.stringify(s.end));
+  assert.ok(Math.hypot(s.crash.rest.x - 800, s.crash.rest.z - 300) < 10 && Math.abs(s.crash.rest.y - GROUND) < 3, `the rest at ${JSON.stringify(s.crash.rest)}`);
 });

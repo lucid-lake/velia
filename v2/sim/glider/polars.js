@@ -15,6 +15,17 @@
 export const G = 9.81;
 export const RHO0 = 1.225;
 const KMH = 1 / 3.6;
+// the stall's break (flight.js): the lift falls by up to `drop` over `s` seconds (a half sine) and the low wing drops rollRad, so the
+// nose falls 20–30° and the wing flies again by about 3 s, having lost 10–14 m: a break at 10 m meets the ground mid-dive, over 5 m/s
+// down (the sailplane, faster and heavier, dives longer, as a club sailplane's stall costs more height); no bank is held before flyS
+// the crash lines (sim/glider/landing.js), per craft: a crown is a crash at any flying speed (over crownMs); the ground over downMs
+// down, or into a slope (along its normal, the slope adding to it) over slopeMs; rock (past 31°) over rockMs; the water over
+// waterDownMs down or waterMs over it, never within boatM of a boat. The cause: a stall break within stallS before the contact, or
+// the lee: the last lee.s seconds held over lee.sinkMs of net sink in the ridge's sink (its term under lee.ridgeMs). A crash cuts to
+// the card at the contact (no rest shown) on a craft whose row says cut, or into a crown over cutMs (80 km/h): nothing honest to show
+const crash = (o) => Object.freeze({ crownMs: 6, downMs: 5.0, slopeMs: 4.0, rockMs: 2.5, waterDownMs: 3.0, waterMs: 10, boatM: 30, cutMs: 80 / 3.6, cut: false,
+  stallS: 4, lee: Object.freeze({ s: 5, sinkMs: 1.5, ridgeMs: -0.3 }), ...o });
+const brk = (o) => Object.freeze({ s: 2.4, drop: 0.55, rollRad: 15 * Math.PI / 180, flyS: 3.0, ...o });
 
 const HANG = Object.freeze({
   id: 'hang', massKg: 100, areaM2: 13.4, spanM: 9.9,
@@ -26,9 +37,10 @@ const HANG = Object.freeze({
   tauCl: 0.40, tauClFlare: 0.15, tauFlare: 0.15,
   roll: Object.freeze({ k: 0.8, kHold: 3, tau: 0.6, rateMax: 0.349 }),   // 1/s, 1/s (a let-go bank held: 2° off it against the 6°/s edge roll), s, rad/s (20°/s)
   kV: 0.20,                                           // the phugoid damper: CL target + kV·(dV/dt)/g
-  stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.25, tauOut: 0.60, latch: 0.95, ease: -0.3 }),
+  stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.25, tauOut: 0.60, latch: 0.95, ease: -0.3, brk: brk() }),
   dCdFlare: 1.00, kEdge: 0.5, edgeMaxRad: 0.1047,     // 6°/s
   footM: 1.0, wingUpM: 1.3, groundMu: 0.6,            // CG to the feet; CG to the wing; a running stop
+  crash: crash(),
 });
 
 // The paraglider: XCSoar's "Para EN B/DHV12" points at 100 kg (numbers only), fitted the same way. Wikipedia's ranges (trim
@@ -49,9 +61,10 @@ const PARA = Object.freeze({
   tauCl: 0.6, tauClFlare: 0.3, tauFlare: 0.3,
   roll: Object.freeze({ k: 0.8, kHold: 3, tau: 0.9, rateMax: 0.436 }),   // 25°/s
   kV: 0.20,
-  stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.40, tauOut: 0.90, latch: 0.95, ease: -0.3 }),
+  stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.40, tauOut: 0.90, latch: 0.95, ease: -0.3, brk: brk({ s: 2.6, drop: 0.65 }) }),
   dCdFlare: 0.6, kEdge: 0.5, edgeMaxRad: 0.1047,
   footM: 1.0, wingUpM: 7.6, groundMu: 0.8,
+  crash: crash(),
 });
 
 // The sailplane: a single-seat glass club sailplane (Wikipedia "Schleicher ASK 23": 15 m, 12.9 m², 7.1 m long, best glide 34, stall
@@ -74,9 +87,10 @@ const SAIL = Object.freeze({
   tauCl: 0.30, tauClFlare: 0.3, tauFlare: 0.3,
   roll: Object.freeze({ k: 1.0, kHold: 3, tau: 0.8, rateMax: 0.297 }),   // 17°/s
   kV: 0.35,
-  stall: Object.freeze({ drop: 0.30, dCd: 0.06, tauIn: 0.40, tauOut: 0.80, latch: 0.95, ease: -0.3 }),
+  stall: Object.freeze({ drop: 0.30, dCd: 0.06, tauIn: 0.40, tauOut: 0.80, latch: 0.95, ease: -0.3, brk: brk({ s: 1.6, drop: 0.8, flyS: 4.5 }) }),
   dCdFlare: 0, kEdge: 0.5, edgeMaxRad: 0.1047,
   footM: 0.58, wingUpM: 0.25, groundMu: 0.25, landMs: 25,
+  crash: crash({ cut: true }),   // its pilot sits in a closed cockpit at 80 km/h and more: every crash cuts to the card at the contact
 });
 
 export const POLARS = Object.freeze({ hang: HANG, para: PARA, sailplane: SAIL });

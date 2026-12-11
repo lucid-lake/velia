@@ -240,3 +240,18 @@ test('from the sailplane\'s seat the eye is in the pilot\'s own head (its head n
   assert.ok(!eyeInHead(rows, H, world([0, C.up, C.back])), 'the chase');
   assert.ok(!eyeInHead(rows, H, world([0, 0.2, -2.0])), 'over the panel: not in the head');
 });
+
+test('the wave after a crash: the right hand rises over the head and swings side to side; the left stays; none at 0', async () => {
+  const { waveTargets, WAVE } = await import('../render/gliderPilot.js');
+  const { seatedTargets } = await import('../render/paraMesh.js');
+  for (const make of [() => pilotTargets(1), () => seatedTargets(1, [0, 0])]) {
+    const rest = make(), still = waveTargets(make(), 0, 1);
+    assert.deepEqual(still.hands, rest.hands, 'none at 0');
+    const a = waveTargets(make(), 1, 0), b = waveTargets(make(), 1, 0.25 / WAVE.hz);
+    const up = (h) => (h[0] - a.hip[0]) * a.up[0] + (h[1] - a.hip[1]) * a.up[1] + (h[2] - a.hip[2]) * a.up[2];
+    const u2 = a.up[0] ** 2 + a.up[1] ** 2 + a.up[2] ** 2;
+    assert.ok(up(a.hands[1]) > up(rest.hands[1]) + 0.3 && Math.abs(up(a.hands[1]) - WAVE.up * u2) < 1e-9, `raised over the head: ${up(a.hands[1])}`);
+    assert.ok(Math.abs(b.hands[1][0] - a.hands[1][0]) > 0.1, 'it swings');
+    assert.deepEqual(a.hands[0], rest.hands[0], 'the left hand stays');
+  }
+});
