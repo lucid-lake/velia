@@ -1,8 +1,9 @@
 // The glider's flight dials on the real page (live, not a capture), v2/ui/aircraftDial.js:
 //   desktop   Launch: the moving map in the top-left spot and the flight instrument in the top-right (ui/activityDials.js); the
 //             instrument reads the flight: the indicated airspeed in knots, the height above the lake and over the ground, the climb
-//             (amber in the launch thermal's lift); the H panel shows the glider's keys and its dial's tips, no Esc row; T back to the boat
-//             hides both dials; full ink all flight (Calm's idle never dims them)
+//             (amber in the launch thermal's lift) in figures under the hub, clear of the speed needle; the H panel shows the
+//             glider's keys and its dial's tips, no Esc row; T back to the boat hides both dials; full ink all flight (Calm's idle
+//             never dims them)
 //   iPad      the instrument stacks under the map (a tablet's spots)
 // Run by `npm run test:pages:v2 -- gliderDial` (LAKESHORE_BASE set), or node v2/tests/pages/gliderDial.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -57,6 +58,9 @@ try {
     let lift = null;
     for (let i = 0; i < 40 && !lift; i++) { await page.waitForTimeout(250); const q = await read(page); if (q.lift) lift = q; }
     check(!!lift && /^\+\d/.test(lift.climb) && lift.g.climb > 0, `in the thermal the climb reads up, amber (${lift ? `${lift.climb} m/s, the flight ${lift.g.climb}` : 'never'})`);
+    // the climb figures as drawn (the font in use) inside the box the unit test keeps the speed needle out of (66 ± 21.2 in the face's units)
+    const fig = await page.evaluate(() => { const b = document.querySelector('#lk-fly .fd-air .vr').getBBox(); return { x0: +b.x.toFixed(1), x1: +(b.x + b.width).toFixed(1) }; });
+    check(fig.x0 >= 66 - 21.2 && fig.x1 <= 66 + 21.2, `the climb figures within the needle-free box under the hub (${fig.x0} to ${fig.x1}, box 44.8 to 87.2)`);
     const op = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-fly .fd-air')).opacity);
     check(op === '1', `in flight the instrument is at full ink, never Calm-dimmed (${op})`);
     // H: the glider's keys and the dial's tips, no Esc row
