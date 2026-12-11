@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DIAL, SPEED_UNITS, craftRow, airReading, aircraftSvg } from '../ui/aircraftDial.js';
 import { POLARS, steadyGlide, speedsOf, RHO0 } from '../sim/glider/polars.js';
+import { MARKS } from '../ui/activityMarks.js';
 
 const H = craftRow('hang', speedsOf(POLARS.hang)), KN = SPEED_UNITS.kn.ms;
 
@@ -66,4 +67,13 @@ test('the climb figures sit where the speed needle never passes in the air: from
     const a = airReading(H, { iasMs: v }, 'kn').angle * Math.PI / 180;
     assert.ok(!hits(a, 4.4, DIAL.needleR) && !hits(a + Math.PI, 4.4, tail), `the needle at ${(v / KN).toFixed(1)} kn crosses the climb figures`);
   }
+});
+
+test('the paraglider\'s row: 0–40 kn (0–80 km/h), its canopy mark, normal to trim, caution on the bar, Vne at the bar\'s end, a 2 km map', () => {
+  const P = craftRow('para', speedsOf(POLARS.para)), trim = steadyGlide(POLARS.para, POLARS.para.clTrim, RHO0).speedMs;
+  assert.equal(P.mark, 'paraglider'); assert.ok(MARKS.paraglider, 'its mark is drawn'); assert.equal(P.scale.kn.max, 40); assert.equal(P.scale.kmh.max, 80); assert.equal(P.mapM, 2000);
+  assert.equal(airReading(P, { iasMs: trim * 0.97 }).band, 'normal', 'hands up: normal');
+  assert.equal(airReading(P, { iasMs: (trim + P.vneMs) / 2 }).band, 'caution', 'on the bar: caution');
+  assert.equal(airReading(P, { iasMs: P.vneMs + 0.5 }).band, 'over');
+  assert.ok(airReading(P, { iasMs: P.vneMs }).angle < DIAL.a0 + DIAL.sweep, 'the bar\'s end on the face');
 });

@@ -1,6 +1,6 @@
 // A flying craft's two dials, in every activity's two spots (ui/activityDials.js): the moving map top-left (Sail's chart drawn round
 // the craft, its heading up) and the flight instrument top-right (a tablet stacks it under the map). One module for any craft: a row
-// of AIRCRAFT gives its face (the speed scale, the variometer's end, the map's rim; the hang glider now, a helicopter is another row);
+// of AIRCRAFT gives its face (the speed scale, the variometer's end, the map's rim; the hang glider and the paraglider, a helicopter is another row);
 // its speeds (the arcs) come from its own flight model (sim/glider/polars.js speedsOf for the glider).
 //   THE INSTRUMENT  one round face, as a light aircraft's airspeed indicator with a glider's variometer and an altimeter's window:
 //     AIRSPEED  the outer scale, 0 at the lower left, clockwise through the top over 260°; the needle reads the indicated airspeed (what
@@ -31,6 +31,8 @@ export const SPEED_UNITS = Object.freeze({ kn: Object.freeze({ ms: KN, word: 'KN
 // variometer's end (m/s), the map's rim (m)
 export const AIRCRAFT = Object.freeze({
   hang: Object.freeze({ id: 'hang', mark: 'glider', scale: Object.freeze({ kn: Object.freeze({ max: 60, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 3000 }),
+  // the paraglider: 22 to 55 km/h fills the face (its trim near the top, the bar's end two thirds round); it stays low and local
+  para: Object.freeze({ id: 'para', mark: 'paraglider', scale: Object.freeze({ kn: Object.freeze({ max: 40, major: 10, minor: 2 }), kmh: Object.freeze({ max: 80, major: 20, minor: 5 }) }), varioMs: 5, mapM: 2000 }),
 });
 // speeds: m/s indicated (stallMs: the lowest steady flight; smoothMs: the top of the normal range; vneMs: never exceed)
 export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({ ...AIRCRAFT[craft], stallMs, smoothMs, vneMs });

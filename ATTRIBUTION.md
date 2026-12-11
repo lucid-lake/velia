@@ -382,10 +382,14 @@ Everything is made in code on the kayakers' figure: no texture, model or third-p
 
 ## The glider (feat/glider-phase1, 2026-12-10: `v2/sim/glider/`, `v2/sim/thermals.js`, `v2/render/gliderMesh.js`)
 
-The flight model, the air and the hang glider are our own code from published figures and maths: no third-party code, model or texture.
+The flight model, the air, the hang glider and the paraglider are our own code from published figures and maths: no third-party code, model or texture. Both pilots are the kayakers' figure (credited with the kayaks).
 
 | Fact or method | Source | Licence | Fetched | Used for |
 |---|---|---|---|---|
 | The thermal updraft profile, radii, downdraft ring and environment sink, and the check case | M. J. Allen, "Updraft Model for Development of Autonomous Soaring Uninhabited Air Vehicles", NASA (2006), [ntrs.nasa.gov/citations/20060004052](https://ntrs.nasa.gov/citations/20060004052) | public domain (a NASA report; the maths implemented from the paper) | 2026-12-10 | `v2/sim/thermals.js` allenW |
 | The hang glider's three polar points (class 4, 100 kg) | XCSoar's polar store, [github.com/XCSoar/XCSoar](https://raw.githubusercontent.com/XCSoar/XCSoar/master/src/Polar/PolarStore.cpp) | numbers only (facts); XCSoar's code is GPL and none of it is used | 2026-12-10 | `v2/sim/glider/polars.js` |
 | A topless T2C-class wing's span (9.9 m), area (13.4 m²), nose angle (127–132°), 92 % double surface, leading-edge tubes, the control frame's parts and the landing position | Wills Wing, "T2 Overview", [willswing.com/hang-gliders/t2c](https://willswing.com/hang-gliders/t2c/), and the T2 owner's manual | published figures (facts; nothing copied, no maker's mark drawn) | 2026-12-10 | `v2/render/gliderMesh.js` |
+| The paraglider's three polar points ("Para EN B/DHV12", 100 kg) | XCSoar's polar store, [github.com/XCSoar/XCSoar](https://raw.githubusercontent.com/XCSoar/XCSoar/master/src/Polar/PolarStore.cpp) | numbers only (facts); XCSoar's code is GPL and none of it is used | 2026-12-10 | `v2/sim/glider/polars.js` POLARS.para |
+| The paraglider (facts): trim and speed ranges, glide, area and span bands, the risers, main and upper lines' lengths, the brakes and the speed bar, the flare | Wikipedia, "Paragliding", [en.wikipedia.org/wiki/Paragliding](https://en.wikipedia.org/wiki/Paragliding) | CC BY-SA 4.0 (figures used as facts; no text copied) | 2026-12-10 | `v2/sim/glider/polars.js`, `v2/render/paraMesh.js` |
+| EN-B wings' published trim, top speed and minimum sink (a cross-check of the ranges only) | makers' EN-B data sheets (via search) | published figures (facts; nothing copied, no maker's shape traced or mark drawn) | 2026-12-10 | `v2/sim/glider/polars.js` |
+| The canopy's sections: the NACA four-digit thickness and camber formulas | NACA Report 460, Jacobs, Ward and Pinkerton (1933), via Wikipedia, "NACA airfoil", [en.wikipedia.org/wiki/NACA_airfoil](https://en.wikipedia.org/wiki/NACA_airfoil) | public domain (a US government report; the formulas implemented) | 2026-12-10 | `v2/render/paraMesh.js` profile |

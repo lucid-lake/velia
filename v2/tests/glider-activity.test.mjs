@@ -15,7 +15,8 @@ import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
 import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
-import { ledgerHtml, CAPTIONS, MARKS } from '../ui/chart/panelPlan.js';
+import { ledgerHtml, CAPTIONS, CRAFTS, MARKS } from '../ui/chart/panelPlan.js';
+import { GLIDERS } from '../../src/ui/settings.js';
 import { GO_WORDS } from '../ui/frontPlan.js';
 import { LEAN_CLASS, TIP as TIP_CLASS } from '../ui/leanSkipper.js';
 import { TIPS, VIEWS } from '../living/gliderPlayer.js';
@@ -251,7 +252,7 @@ test('the wing\'s mesh: the published span and area, the material slots it draws
   assert.ok(Math.abs(maxX - minX - HANG.spanM) < 0.05, `span ${(maxX - minX).toFixed(2)} m`);
   const [n, , , rt, , lt] = m.planform; const area = (HANG.spanM / 2) * ((rt[1] - n[1]) + (m.planform[2][1] - m.planform[1][1]));
   assert.ok(Math.abs(area - HANG.areaM2) < 0.01, `planform area ${area.toFixed(2)} m²`); assert.ok(lt);
-  for (const s of Object.values(SLOT)) assert.ok(slots.has(s), `slot ${s} drawn`);
+  for (const s of Object.values(SLOT)) if (s < SLOT.cell) assert.ok(slots.has(s), `slot ${s} drawn`);   // from cell on: the paraglider's (para-mesh.test.mjs)
   const R = m.runs;
   assert.ok(R.proxy.first === R.near.count && R.proxy.count > 0 && R.near.count % 3 === 0 && R.proxy.count % 3 === 0, 'the pilot\'s stand-in right after the near level, whole triangles');
 });
@@ -330,7 +331,8 @@ test('the menu card: a Glider tab in the activity row (its mark, its line, the r
   assert.deepEqual(tabs.map((t) => t.id), ['halcyon', 'tessie', 'glider'], 'the table\'s order');
   const g = tabs[2], r = activityRow('glider');
   assert.deepEqual([g.name, g.sub, g.svg], [r.label, r.sub, MARKS.glider]);
-  assert.match(CAPTIONS.glider, /near your start/);
+  assert.equal(CAPTIONS.glider, undefined, 'the glider\'s row holds its crafts, not a caption');
+  assert.deepEqual(CRAFTS.map(([id]) => id), GLIDERS, 'the crafts are the settings\' gliders, in order');
   assert.equal(GO_WORDS.glider, r.go);
 });
 

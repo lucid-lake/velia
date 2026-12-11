@@ -23,7 +23,8 @@ export const HANG = Object.freeze({
   frame: Object.freeze({ top: Object.freeze([0.05, 1.27, -0.05]), base: Object.freeze([0.70, -0.27, -0.38]), dt: Object.freeze([0.035, 0.013]), bt: Object.freeze([0.030, 0.012]) }),
   wireR: 0.0015,
 });
-export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14 });
+export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
+  cell: 15, cellUnder: 16, riser: 17 });   // 15 on: the paraglider's (render/paraMesh.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet: its centre, half sizes and the chin bar's reach forward in the head's frame (m, and down: chinDrop × it), the neck
@@ -68,7 +69,19 @@ export function sailLower(u, c) {
   return [top[0], top[1] - d - 2 * H.leR * (1 - c) ** 3, top[2]];
 }
 
-export function buildHangMesh() {
+// the full-face helmet's shell in the head's own frame (x the head's left, y up, z the face; the origin the head joint), on a grid
+// (i around, j from the crown to the neck opening): the paraglider's pilot wears the same (render/paraMesh.js)
+export function helmetAt(i, j) {
+  const HC = PILOT.helmet;
+  const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
+  const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
+  return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy) - chin * HC.chinDrop, HC.c[2] + HC.r[2] * e(sz) + chin];
+}
+
+// a mesh builder (render/paraMesh.js builds with it too): plain vertex records of VF floats, each three pushes a triangle
+//   const M = meshBuilder();   M.push(p, n, slot, u, c), M.grid(f, nu, nv, slotOf, { flip, both, uv }), M.tube(a, b, ra, rb, seg, slot, long),
+//   M.loft(stations, slot, n, slotAt), M.run(from) → { first, count }, M.norm(v), M.v (the floats)
+export function meshBuilder() {
   const v = [], tri = [];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -129,14 +142,14 @@ export function buildHangMesh() {
     }
   }
 
+  const run = (from) => ({ first: from, count: v.length / VF - from });
+  return { v, push, grid, tube, loft, run, norm };
+}
+
+export function buildHangMesh() {
+  const { v, grid, tube, loft, run } = meshBuilder();
   const H = HANG, F = H.frame;
   const top = (s) => [s * F.top[0], F.top[1], F.top[2]], base = (s) => [s * F.base[0], F.base[1], F.base[2]];
-  const HC = PILOT.helmet;
-  const helmetAt = (i, j) => {
-    const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
-    const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
-    return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy) - chin * HC.chinDrop, HC.c[2] + HC.r[2] * e(sz) + chin];
-  };
   // the pilot's stand-in (the figure's asset still streaming, and the mid level): sleeves from the shoulders to the hands on the
   // basetube, gloves, the legs in trousers and shoes (inside the pod when prone)
   function limbs(seg) {
@@ -152,7 +165,6 @@ export function buildHangMesh() {
       tube([ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045, seg, SLOT.shoe);
     }
   }
-  const run = (from) => ({ first: from, count: v.length / VF - from });
 
   // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube

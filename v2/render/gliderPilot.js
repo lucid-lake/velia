@@ -12,8 +12,9 @@
 //                                         up, z its face, origin the head joint), from the head slot's palette rows   pure
 //   proneHead(k, out)                     the same frame without the figure (its asset still streaming): the prone head turned by k
 //   const R = createGliderPilotRender({ device, reg, sky, shadow, kayakRender })
-//   R.update(rows, k, { eye, focal, sunShare }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the pilot
-//                                         proxy); sunShare: the sun the figure sees through the wing (render/glider.js pilotSunShare)
+//   R.update(rows, k, { eye, focal, sunShare, targets }) → the helmet's rows (12 floats; the figure drawn) or null (not drawn: draw the
+//                                         pilot proxy); sunShare: the sun the figure sees through the wing (render/glider.js pilotSunShare);
+//                                         targets: the pose (the paraglider's seated pilot, render/paraMesh.js seatedTargets), else pilotTargets(k)
 //   R.draw(pass, c)   R.stats
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
@@ -95,11 +96,11 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender 
     return true;
   };
   // rows: the wing's three world rows (render/glider.js); k the upright share; null rows: nothing drawn
-  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = 1 } = {}) {
+  function update(rows, k = 0, { eye = [0, 0, 0], focal = 1000, sunShare = 1, targets = null } = {}) {
     drawn = false; stats.drawn = false;
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!rows || !ensure(share, clips)) return null;
-    rig.pose(look.sex, pilotTargets(k), pal, 0);
+    rig.pose(look.sex, targets ?? pilotTargets(k), pal, 0);
     share.writeInst(0, rows, 0, -1e4, share.colours({ colour: 'yellow', look }), null, ins, insU);
     const cut = PILOT_LOOK.cut;
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)

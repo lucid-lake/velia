@@ -1,8 +1,10 @@
 // The glider's polar rows: one frozen row per craft, read by sim/glider/flight.js. Pure data plus a load-time check.
 //   POLARS.hang   the hang glider (a T2C-class topless wing, 13.4 m², 9.9 m span, 100 kg flying mass)
+//   POLARS.para   the paraglider (an EN-B wing, 22 m² projected, 8.8 m projected span, 100 kg all up): slower, tighter, a gentle glide
 //   steadyGlide(polar, cl, rhoKgM3, massKg?) → { speedMs, sinkMs, glide }   the steady straight glide at one CL (closed form)
 //   speedsOf(polar) → { stallMs, smoothMs, vneMs }   its indicated speeds for an airspeed dial: the stall at clMax, the top of the
-//                                                  normal range at the fast glide (clFast), the never-exceed speed
+//                                                  normal range at the fast glide (clFast; a row's clSmooth wins), the never-exceed
+//                                                  speed (a row's vneIasMs wins over its vneMs, which the flight reads as true airspeed)
 //   quadPolar(points) → { a, b, c }            the sink quadratic w(V) = aV² + bV + c (V m/s, sink m/s down) through 3 points
 // The drag is a 3-term fit CD = cd[0] + cd[1]·CL + cd[2]·CL², exact through XCSoar's three class-4 hang-glider points at
 // sea level (numbers only; XCSoar's code is not used). A parabola CD0 + k·CL² cannot pass through them and puts the
@@ -28,7 +30,30 @@ const HANG = Object.freeze({
   footM: 1.0, wingUpM: 1.3, groundMu: 0.6,            // CG to the feet; CG to the wing; a running stop
 });
 
-export const POLARS = Object.freeze({ hang: HANG });
+// The paraglider: XCSoar's "Para EN B/DHV12" points at 100 kg (numbers only), fitted the same way. Wikipedia's ranges (trim
+// 32–40 km/h, 22–55 km/h, glide 9.3) and the makers' EN-B sheets (trim 37–39, min sink 1.05–1.2 m/s) bracket it. At the lake: trim
+// 40.6 km/h, best glide 8.5 at 39.6 km/h, minimum sink 1.20 m/s at 34.3 km/h, 26.4 km/h on full brakes to 54.9 on the full bar.
+// Its controls are the brakes and the speed bar on the same record: A/D one brake (the roll, slower than a hang glider's: τ 0.9 s),
+// S both brakes (the slow end is the brakes' stall at CL 1.6), W the bar (clFast). The flare is the brakes, so clFlare is clMax.
+// vneMs is true airspeed (the flight's drag past it); the full bar is 15.3 m/s true at the lake, so the bar never meets it. Its
+// dial reads indicated: normal up to trim (clSmooth, hands up), caution on the bar, Vne the bar's end at sea level (vneIasMs).
+// footM: the pilot stands for the landing; wingUpM: the canopy 7.6 m over the pilot (risers 0.5 m, lines about 7 m).
+const PARA = Object.freeze({
+  id: 'para', massKg: 100, areaM2: 22, spanM: 8.8,
+  points: Object.freeze([[29.5, 1.1], [37, 1.2], [50, 2.3]]),     // XCSoar EN-B points (km/h, sink m/s) at 100 kg, sea level
+  cd: Object.freeze([0.08075, -0.10701, 0.15573]),
+  clMax: 1.60, clTrim: 0.684, clFast: 0.372, clSlow: 1.728, clFlare: 1.60, clSmooth: 0.684,
+  liftSlope: 4.1,                                     // per rad, projected AR 3.6
+  nMax: 2.0, vneMs: 17.0, vneIasMs: 13.9, bankMaxRad: 0.6109,   // 61 km/h true; the dial's 50 km/h; 35°
+  tauCl: 0.6, tauClFlare: 0.3, tauFlare: 0.3,
+  roll: Object.freeze({ k: 0.8, kHold: 3, tau: 0.9, rateMax: 0.436 }),   // 25°/s
+  kV: 0.20,
+  stall: Object.freeze({ drop: 0.30, dCd: 0.10, tauIn: 0.40, tauOut: 0.90, latch: 0.95, ease: -0.3 }),
+  dCdFlare: 0.6, kEdge: 0.5, edgeMaxRad: 0.1047,
+  footM: 1.0, wingUpM: 7.6, groundMu: 0.8,
+});
+
+export const POLARS = Object.freeze({ hang: HANG, para: PARA });
 
 export const cdOf = (polar, cl) => polar.cd[0] + polar.cd[1] * cl + polar.cd[2] * cl * cl;
 
@@ -40,7 +65,8 @@ export function steadyGlide(polar, cl, rhoKgM3, massKg = polar.massKg) {
 }
 
 export function speedsOf(polar) {
-  return { stallMs: Math.sqrt((2 * polar.massKg * G) / (RHO0 * polar.areaM2 * polar.clMax)), smoothMs: steadyGlide(polar, polar.clFast, RHO0).speedMs, vneMs: polar.vneMs };
+  return { stallMs: Math.sqrt((2 * polar.massKg * G) / (RHO0 * polar.areaM2 * polar.clMax)), smoothMs: steadyGlide(polar, polar.clSmooth ?? polar.clFast, RHO0).speedMs,
+    vneMs: polar.vneIasMs ?? polar.vneMs };
 }
 
 export function quadPolar(points) {
