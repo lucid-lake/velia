@@ -7,8 +7,10 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS } from '../render/gliderPilot.js';
-import { POD, PILOT, HANG } from '../render/gliderMesh.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod } from '../render/gliderPilot.js';
+import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
+import { HARNESS, ARMHOLE_M } from '../render/glider.js';
+import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
@@ -96,4 +98,112 @@ test('for the landing the hands move one at a time: the left leaves the bar firs
   assert.ok(HANDS.right[0] >= HANDS.left[1], 'the right waits for the left');
   const midRight = (HANDS.right[0] + HANDS.right[1]) / 2;
   assert.ok(still(T(midRight)[0], T(1)[0]) && !still(T(midRight)[1], T(1)[1]), 'the left is on its upright while the right moves');
+});
+
+// the pod's ring at z (the stations interpolated)
+const podRing = (z) => { let k = 0; while (k < POD.length - 2 && POD[k + 1].z < z) k++; const a = POD[k], b = POD[k + 1], t = Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z)));
+  const m = (f) => a[f] + (b[f] - a[f]) * t; return { y: m('y'), a: m('a'), b: m('b'), e: m('e') }; };
+
+test('the light\'s capsules stand on the posed figure: the shoulder, the elbow and the wrist within 3 cm of its joints', () => {
+  const { pal } = posed(0);
+  const [upper, fore] = [BODY[3], BODY[4]];
+  for (const [p, name] of [[upper[0], 'upperarm_r'], [upper[1], 'lowerarm_r'], [fore[1], 'hand_r']]) {
+    const j = jointAt(pal, name), d = Math.hypot(p[0] - j[0], p[1] - j[1], p[2] - j[2]);
+    assert.ok(d < 0.03, `${name}: the capsule's end ${(d * 100).toFixed(1)} cm from the joint`);
+  }
+});
+
+test('the harness: a leg fairing tapering a quarter metre past the feet to a tail on edge; the carabiner over the back on its straps', () => {
+  const { out } = posed(0);
+  let feet = -Infinity; for (const { p } of out) feet = Math.max(feet, p[2]);
+  const tail = POD.at(-1);
+  assert.ok(tail.z - feet > 0.25, `the tail ${(tail.z - feet).toFixed(2)} m past the toes`);
+  assert.ok(tail.b > tail.a, 'its end flattened on edge (taller than wide)');
+  const m = buildHangMesh(), K = HANG_PT.carabiner, ring = [];
+  for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.carabiner) ring.push([m.data[i * VF], m.data[i * VF + 1], m.data[i * VF + 2]]);
+  assert.ok(ring.length > 50, `${ring.length} carabiner vertices`);
+  const c = [0, 1, 2].map((r) => ring.reduce((s, p) => s + p[r], 0) / ring.length);
+  assert.ok(Math.hypot(c[0] - K[0], c[1] - K[1], c[2] - K[2]) < 0.01, 'the carabiner where the straps meet');
+  const top = podRing(K[2]); assert.ok(K[1] - (top.y + top.b) > 0.15, 'over the pilot\'s back, clear of it');
+  // each suspension strap ends on the pod's skin (its section's superellipse within 15 %)
+  for (const e of HANG_PT.suspension) { const r = podRing(e[2]), f = Math.abs(e[0] / r.a) ** r.e + Math.abs((e[1] - r.y) / r.b) ** r.e; assert.ok(Math.abs(f - 1) < 0.15, `a strap's end at ${e} on the pod (${f.toFixed(2)})`); }
+});
+
+test('the full-face helmet is a real one\'s size: 21 to 24.5 cm wide, 25 to 29 cm tall, 27 to 32 cm long with its chin bar', () => {
+  const m = buildHangMesh(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.helmet) for (let r = 0; r < 3; r++) { lo[r] = Math.min(lo[r], m.data[i * VF + r]); hi[r] = Math.max(hi[r], m.data[i * VF + r]); }
+  const [w, h, l] = [0, 1, 2].map((r) => hi[r] - lo[r]);
+  assert.ok(w > 0.21 && w < 0.245, `${(w * 100).toFixed(1)} cm wide`);
+  assert.ok(h > 0.25 && h < 0.29, `${(h * 100).toFixed(1)} cm tall`);
+  assert.ok(l > 0.27 && l < 0.32, `${(l * 100).toFixed(1)} cm long`);
+});
+
+test('the figure\'s own skin pipeline builds: every line it swaps in the kayaks\' skin is there', () => {
+  assert.doesNotThrow(() => pilotSkinWgsl('struct Frame { x: f32 }'));
+});
+
+test('the balaclava covers the neck and the head, never the shoulders past the neck or the arms (in the bind frame, where the shader paints it)', () => {
+  const miss = { neck: 0, arm: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const n = B[v.j[dom]], on = underBalaclava(v.p);
+    if (/^neck/.test(n) && !on) miss.neck++;
+    if ((/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(n) || (/clavicle/.test(n) && Math.abs(v.p[0]) > 0.11)) && on) miss.arm++;
+  }
+  assert.equal(miss.neck, 0, `${miss.neck} neck vertices bare under the helmet's opening`);
+  assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
+});
+
+test('prone in the pod the calves and the feet are not drawn (the pod hides them); standing, and seated under a paraglider, all of the legs are', () => {
+  const legs = { prone: 0, standing: 0, para: 0, n: 0, thighs: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const n = B[v.j[dom]];
+    if (/calf|foot|ball/.test(n)) { legs.n++; if (hiddenInPod(v.p, 0)) legs.prone++; if (hiddenInPod(v.p, 1)) legs.standing++; if (hiddenInPod(v.p, -0.6)) legs.para++; }
+    if (/spine|pelvis|clavicle|upperarm|hand|Head/.test(n) && hiddenInPod(v.p, 0)) legs.thighs++;
+  }
+  assert.ok(legs.prone >= 0.97 * legs.n, `prone: ${legs.prone} of ${legs.n} calf and foot vertices hidden`);
+  assert.equal(legs.standing + legs.para, 0, 'standing or seated, no leg hidden');
+  assert.equal(legs.thighs, 0, 'the body above the hips always drawn');
+});
+
+test('the helmet\'s chin curtain closes its neck opening round the neck: the neck fills its ring, no jaw or neck below the cloth past it', () => {
+  const { out, pal } = posed(0), hi = B.indexOf('Head'), H = headRows(pal, hi * 12, J[hi], rig.scale(sex), new Float32Array(12)), N = CURTAIN.neck;
+  const S = []; for (let i = 0; i < 360; i++) for (let j = 0; j <= 40; j++) S.push(curtainAt(i / 360, j / 40));
+  const at = []; let pokes = 0, worst = 0;
+  for (const { p, slot } of out) {
+    const d = [p[0] - H[3], p[1] - H[7], p[2] - H[11]], l = [0, 1, 2].map((c) => d[0] * H[c] + d[1] * H[4 + c] + d[2] * H[8 + c]);
+    if (l[1] > N.y - 0.03 && l[1] < N.y + 0.06) at.push(l);   // the body from just under the ring to 6 cm over it (the neck, the throat, the jaw)
+    if ((l[0] / N.rx) ** 2 + ((l[2] - N.z) / N.rz) ** 2 < 1 || !/^(neck|Head)/.test(B[slot])) continue;
+    let best = Infinity, y = 0; for (const q of S) { const e = Math.hypot(q[0] - l[0], q[2] - l[2]); if (e < best) { best = e; y = q[1]; } }
+    if (best < 0.006 && l[1] < y - 0.002) { pokes++; worst = Math.max(worst, y - l[1]); }
+  }
+  // looking up through the ring: every point of it within 1.5 cm of the body there (the neck and the jaw fill it; no void beside them)
+  let gap = 0;
+  for (let i = -10; i <= 10; i++) for (let k = -10; k <= 10; k++) {
+    const x = (i / 10) * N.rx, z = N.z + (k / 10) * N.rz; if ((i / 10) ** 2 + (k / 10) ** 2 >= 1) continue;
+    let best = Infinity; for (const l of at) best = Math.min(best, Math.hypot(l[0] - x, l[2] - z)); gap = Math.max(gap, best);
+  }
+  assert.ok(gap < 0.015, `a void ${(gap * 100).toFixed(1)} cm across inside the ring`);
+  assert.equal(pokes, 0, `${pokes} jaw or neck points under the cloth past the ring (by ${(worst * 1000).toFixed(1)} mm)`);
+});
+
+test('the harness\'s shoulder straps run from the back over the shoulder to the chest strap clear of the armholes, the buckle between them on the chest', () => {
+  const arm = BODY[3], seg = (q) => { const [a, b] = arm, ba = b.map((v, i) => v - a[i]), t = Math.max(0, Math.min(1, ba.reduce((s, v, i) => s + v * (q[i] - a[i]), 0) / ba.reduce((s, v) => s + v * v, 0))); return Math.hypot(...q.map((v, i) => v - (a[i] + ba[i] * t))); };
+  const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const end = HANG_PT.suspension[0], half = HARNESS.webM / 2;
+  let near = Infinity;
+  for (let z = -0.43; z <= end[2]; z += 0.01) {   // along the back: the strap's edge toward the arm, on the pod's skin over the strap's line
+    const x = HARNESS.chestX[0] + (end[0] - HARNESS.chestX[0]) * ss(-0.43, end[2], z) + half, r = podRing(z), y = r.y + r.b * (1 - Math.abs(x / r.a) ** r.e) ** (1 / r.e);
+    near = Math.min(near, seg([x, y, z]));
+  }
+  for (let z = -0.43; z <= HARNESS.chestZ; z += 0.01) {   // under the chest
+    const x = HARNESS.chestX[0] + (HARNESS.chestX[1] - HARNESS.chestX[0]) * ss(-0.43, HARNESS.chestZ, z) + half, r = podRing(z), y = r.y - r.b * (1 - Math.abs(x / r.a) ** r.e) ** (1 / r.e);
+    near = Math.min(near, seg([x, y, z]));
+  }
+  assert.ok(near > ARMHOLE_M + 0.01, `a strap's edge ${(near * 100).toFixed(1)} cm from the arm (the armhole ${(ARMHOLE_M * 100).toFixed(1)} cm)`);
+  const r = podRing(HARNESS.chestZ);
+  assert.ok(HARNESS.buckle[0] < HARNESS.chestX[1] - half && HARNESS.chestX[1] + half < r.a, 'the buckle between the straps, the straps on the chest');
 });
