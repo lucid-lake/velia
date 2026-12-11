@@ -95,7 +95,8 @@ export function createGliderPlayer(ctx) {
     air.at(p, airRec);
     S.craft = createCraft(polar, { p, heading: L.at.heading, speedMs: L.at.speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz } });
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur);
-    S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIP.afterS; S.climb = 0;
+    S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIP.afterS; S.climb = 0; S.viewEdge = false;
+    lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
     land.reset(); ramp.reset(); held.clear(); cam.reset();
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
     // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
@@ -245,8 +246,11 @@ export function createGliderPlayer(ctx) {
       thermals.clearPins();
       endCard?.hide();
       apply(false); held.clear();
-      S.veilT = null; S.holdUntil = -1; moteN = 0;   // a relaunch or a change of view still under the veil is dropped with the flight
+      // a relaunch or a change of view still under the veil is dropped with the flight; the veil it was lowering still lifts
+      const falling = S.veilT != null;
+      S.veilT = null; S.holdUntil = -1; moteN = 0;
       if (!cut && lastCam.pos) { veiled(() => {}); holdCam(lastCam); }
+      else if (falling) ctx.veil?.(0, PLAY.veilIn);
       return true;
     },
     again() {

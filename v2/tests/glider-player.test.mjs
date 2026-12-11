@@ -1,6 +1,6 @@
 // The glider as the played thing (v2/living/gliderPlayer.js), headless on flat ground: every cut of the view under the veil (the
-// camera holds until the screen is dark, at the entry and at the exit), a relaunch dropped when you leave under its veil, and a
-// landing that runs out on the pilot's feet to a stand and ends.
+// camera holds until the screen is dark, at the entry and at the exit), a relaunch dropped when you leave under its veil, the veil
+// lifted again when you leave before it is dark, and a landing that runs out on the pilot's feet to a stand and ends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
@@ -36,6 +36,31 @@ test('a relaunch under the veil is dropped when you leave before it is dark: the
   }
 });
 
+test('leaving while the screen is still going dark lifts the veil again and gives the boat its own camera', () => {
+  const boat = { pos: [1, 2, 3], target: [0, 0, 0], up: [0, 1, 0] };
+  const lifted = (spy, what) => assert.equal(spy.veil.at(-1)?.[0], 0, `${what}: the veil ends lifted (${JSON.stringify(spy.veil)})`);
+  for (const cut of [false, true]) {   // the first entry, left 0.1 s in: no view of the flight drawn yet
+    const { G, spy } = make();
+    G.swap(); for (let i = 0; i < 6; i++) frame(G, boat);
+    G.back({ cut }); for (let i = 0; i < 60; i++) assert.equal(frame(G, boat), boat, `entry, cut ${cut}: the boat's camera`);
+    lifted(spy, `entry, cut ${cut}`);
+  }
+  {   // the end card's Launch, left with a cut while its veil falls
+    const { G, spy } = make();
+    G.swap(); for (let i = 0; i < 60; i++) frame(G, boat);
+    G.again(); for (let i = 0; i < 6; i++) frame(G, boat);
+    G.back({ cut: true }); for (let i = 0; i < 60; i++) frame(G, boat);
+    lifted(spy, 'relaunch');
+  }
+  {   // a second entry, left 0.1 s in: the first flight's last view is not held over the boat
+    const { G, spy } = make();
+    G.swap(); for (let i = 0; i < 60; i++) frame(G, boat);
+    G.back(); for (let i = 0; i < 60; i++) frame(G, boat);
+    G.swap(); for (let i = 0; i < 6; i++) frame(G, boat);
+    G.back(); for (let i = 0; i < 60; i++) assert.equal(frame(G, boat), boat, 'second entry: the boat\'s camera');
+    lifted(spy, 'second entry');
+  }
+});
 test('the entry and the exit cut under the veil: the camera holds until the screen is dark, then cuts', () => {
   const { G, spy } = make(), boat = { pos: [1, 2, 3], target: [0, 0, 0], up: [0, 1, 0] };
   assert.ok(G.swap().ok);
