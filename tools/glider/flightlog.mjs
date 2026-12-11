@@ -20,7 +20,8 @@ import { createAir } from '../../v2/sim/glider/lift.js';
 import { createCraft, stepFrame } from '../../v2/sim/glider/flight.js';
 import { POLARS } from '../../v2/sim/glider/polars.js';
 import { findLaunch } from '../../v2/sim/glider/launch.js';
-import { createHandsOff, crownsOf, circleRoll, PILOT } from '../../v2/sim/glider/ridgeLine.js';
+import { createHandsOff, circleRoll, PILOT } from '../../v2/sim/glider/ridgeLine.js';
+import { drawnTrees } from './drawnTrees.mjs';
 export { PILOT };
 import { gliderSitesOf } from '../../v2/sim/regions.js';
 import { createCover } from '../../v2/sim/glider/cover.js';
@@ -77,12 +78,16 @@ const still = (air, noLift) => (noLift
   ? { at: (p, o) => { air.at(p, o); o.wy = 0; return o; }, spanDiff: () => 0 }
   : { at: air.at, spanDiff: air.spanDiff });
 
+// the crowns the page draws round a start (drawnTrees.mjs: the lidar's and the start region's rules' trees), one set a start
+const trees = new Map();
+const treesOf = (id) => { if (!trees.has(id)) trees.set(id, drawnTrees({ birth: id, height: heightAt })); return trees.get(id); };
+
 // one start's Launch at an hour in a craft (a POLARS id): the real terrain, the shared wind field, the sun, the Emerald Bay anchors
 export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', seconds = 120, seed = 1, craft = 'hang' }) {
   const sunAt = (h) => ({ ...sun.sunAt(h) });
   const wind = new WindField({ seed, day: { hour } });
   const thermals = createThermals({ seed, height: heightAt, anchors: bayPlaces({ heightAt }, seed).thermals });
-  const groundY = (x, z) => Math.max(0, heightAt(x, z)), crownsAt = crownsOf(cover, heightAt);
+  const groundY = (x, z) => Math.max(0, heightAt(x, z)), crownsAt = treesOf(birth.id).at;
   const fly = createHandsOff({ groundY, crownsAt, makeAir: (clock) => createAir({ windField: wind, windT: clock, height: heightAt, thermals, sun: () => sunAt(hour), hour: () => hour, tReal: clock, seed }) });
   const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, sites, thermals, windAt: (x, z) => wind.sample(x, z, 0), ridge: { fly, crownsAt }, polar: POLARS[craft] });
   const h = L.hourTo ?? hour;
@@ -93,7 +98,7 @@ export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', sec
   const wing = createCraft(craft, { ...L.at, w: { x: w0.wx, y: w0.wy, z: w0.wz } });
   const clocked = { frame: (p) => { air.frame(p); t += DT; }, ...still(air, noLift) };   // real seconds tick with the flight
   const centre = columnCentre(air, () => wing.p, { x: L.eagle.x, z: L.eagle.z });
-  const rec = flyPilot({ craft: wing, air: clocked, groundY, seconds, pilot, centre, surface: (x, z) => Math.max(groundY(x, z), crownsAt(x, z)) });
+  const rec = flyPilot({ craft: wing, air: clocked, groundY, seconds, pilot, centre, surface: crownsAt });
   return { birth: birth.id, hour, site: L.site.source, ridge: !!L.ridge, ...rec };
 }
 

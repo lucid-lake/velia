@@ -5,7 +5,7 @@
 //     the ground or the lake (m above the lake); crownsAt(x, z) the crowns' top there (m above the lake; the ground where none)
 //   fly(polar, at, seconds, circling?) → [{ t, x, y, z, over, wood, dCore }] every RIDGE.everyS: the flight model (sim/glider/flight.js)
 //     with nothing held (the edge roll still turns the wing), or circling: the scripted pilot (circleRoll) round the launch column;
-//     over: the feet over the surface (the crowns, the ground or the lake), wood: crowns under the wing, dCore: m from the launch
+//     over: the feet over the surface (the canopy: canopyOf; the ground or the lake), wood: the canopy under the wing, dCore: m from the launch
 //     column at the wing's height (Infinity with no launch pin near)
 //   circleRoll(craft, centre, st, P = PILOT) → the roll command of a pilot who circles where the eagle circles: toward the column's
 //     centre (x, z) at the wing's height, then round it P.radiusM out (wider for a craft too fast for that circle at the base bank), the heading steered to the orbit's tangent turned in or out by
@@ -20,20 +20,20 @@
 //     middle, raised until the glide clears the surface by minM + padM; lowS: the predicted seconds over crowns (wood(x, z)) within
 //     maxM − padM; null under RIDGE.lowS, or where the ground track would cover under RIDGE.trackM. passM: how far off the core the glide passes (RIDGE.passes; negative: the other side);
 //     metAt: when it meets the edge (s)
-//   crownsOf(cover, height) → (x, z) → the crowns' top from the cover table (sim/glider/cover.js): the ground plus 16 m × the forest's
-//     share where it is 0.5 or more, the ground elsewhere and over the lake
+//   canopyOf(crownsAt, r = RIDGE.nearM) → (x, z) → the canopy a wing flies over: the highest of the crowns' top at the point and r m to
+//     each side (crowns stand apart; the gaps of a stand are under its canopy, not open ground). The look-ahead's height over the
+//     trees, its wood and its clearance read it, so they never see a gap where a crown stands a few metres off the sampled point
 import { createCraft, stepFrame } from './flight.js';
 
 export const RIDGE = Object.freeze({
   lookS: 20, minM: 60, maxM: 100, lowS: 8, edgeM: 90, metS: Object.freeze([4, 6]), handsS: 120, clearM: 15, trackM: 160,
-  everyS: 0.25, padM: 6, circleM: 32, tries: 16, refine: 2, weak: 3, climbM: 60,   // climbM: what the circling pilot gains in handsS from the start
+  everyS: 0.25, nearM: 10, padM: 6, circleM: 32, tries: 16, refine: 2, weak: 3, climbM: 60,   // climbM: what the circling pilot gains in handsS from the start
   passes: Object.freeze([32, 60, -32]), metAts: Object.freeze([4.5, 5.5]),   // the glides tried on each heading: off the core (m), the edge's time (s)
 });
 const DT = 1 / 60, R = RIDGE;
 
-export function crownsOf(cover, height, topM = 16, share = 0.5) {
-  const cv = {};
-  return (x, z) => { const h = height(x, z); if (!(h > 0)) return Math.max(0, h); cover.coverOf(x, z, cv); return cv.known && cv.forest >= share ? h + topM * cv.forest : h; };
+export function canopyOf(crownsAt, r = R.nearM) {
+  return (x, z) => Math.max(crownsAt(x, z), crownsAt(x + r, z), crownsAt(x - r, z), crownsAt(x, z + r), crownsAt(x, z - r));
 }
 
 export const PILOT = Object.freeze({ radiusM: 30, joinM: 60, baseDeg: 30, kBank: 0.6, kRadiusM: 40, maxDeg: 32 });
@@ -51,6 +51,7 @@ export function circleRoll(craft, centre, st, P = PILOT) {
 export const climbOf = (path) => (path.length ? path[path.length - 1].y - path[0].y : 0);
 
 export function createHandsOff({ makeAir, groundY, crownsAt }) {
+  const canopy = canopyOf(crownsAt);
   const rec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, cues = [], col = { x: 0, z: 0, ok: false };
   return function fly(polar, at, seconds, circling = false) {
     let t = 0;
@@ -62,7 +63,7 @@ export function createHandsOff({ makeAir, groundY, crownsAt }) {
     for (let i = 0; i <= seconds / DT; i++) {
       if (i % every === 0) {
         air.frame(c.p);
-        const g = groundY(c.p.x, c.p.z), top = crownsAt(c.p.x, c.p.z), n = air.cues(c.p, cues, 6);
+        const g = groundY(c.p.x, c.p.z), top = canopy(c.p.x, c.p.z), n = air.cues(c.p, cues, 6);
         let d = Infinity;
         for (let k = 0; k < n; k++) if (cues[k].launch) { const q = cues[k]; col.x = q.x + q.leanX * (c.p.y - q.y0); col.z = q.z + q.leanZ * (c.p.y - q.y0); col.ok = true; d = Math.hypot(col.x - c.p.x, col.z - c.p.z); }
         out.push({ t, x: c.p.x, y: c.p.y, z: c.p.z, over: c.p.y - polar.footM - Math.max(g, top), wood: top > g, dCore: d });

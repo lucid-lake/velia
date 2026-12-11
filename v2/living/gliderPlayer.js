@@ -269,7 +269,7 @@ export function createGliderPlayer(ctx) {
     land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
     // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
     const wall = sites?.ridges?.[0];
-    if (wall) ctx.birds?.()?.ridgeBeat?.({ path: wall.path, side: wall.side });
+    if (wall) ctx.birds?.()?.ridgeBeat?.({ path: wall.path, side: wall.side, wing: hawkWing });
     // the eagle in the launch thermal, in the chase view: guided onto the column at its height on a circle as long in time as her own
     // 30° circle, started ahead of where she will join it, so it keeps circling in her view as she climbs; kept there while you fly
     const bd = ctx.birds?.(), col = columnAt(L.eagle.y) ?? L.eagle;   // the column at the eagle's height, as it will circle it
@@ -405,10 +405,19 @@ export function createGliderPlayer(ctx) {
     else if (land.state === 'aloft' || land.state === 'flare') { S.tFlight += dt; retries.push(c, S.tFlight); }
   }
 
+  // the wing for the ridge hawks: its place and ground track while it flies (they ride the wall with it), else null
+  const wingAt = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+  function hawkWing() {
+    const c = S.craft;
+    if (!S.active || !c || (land.state !== 'aloft' && land.state !== 'flare')) return null;
+    wingAt.x = c.p.x; wingAt.y = c.p.y; wingAt.z = c.p.z; wingAt.vx = c.v.x + c.w.x; wingAt.vz = c.v.z + c.w.z;
+    return wingAt;
+  }
   // the crash: the wind cuts, the show takes the wing and the camera (living/gliderCrash.js)
   function beginCrash() {
     const c = S.craft;
     sound.cut = 1; held.clear(); dropFinger(); dials?.show(false);   // the replay and the rest are the world's: no flight dials
+    skim.reset(); sprayN = 0;   // the feet's spray and the downwash end with the flight
     show.begin({ end: land.end, pose: drawPose, vel: [c.v.x + c.w.x, c.v.y + c.w.y, c.v.z + c.w.z], ring: poses, t: tReal, cam: lastCam.pos ? lastCam : null, view: cam.mode,
       reduced: !!ctx.reduced?.(), polar });
     // a view riding the wing holds until the dip is dark, then the stop from behind
@@ -470,7 +479,7 @@ export function createGliderPlayer(ctx) {
       const up = land.state === 'aloft' || land.state === 'flare';
       endCard?.hide();
       if (up) veiled(() => begin(inPlace(POLARS[id])));
-      else { const L = launch(); veiled(() => begin(L)); }
+      else veiled(() => begin(launch()));   // the search under the veil
       return true;
     },
     setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
@@ -483,11 +492,12 @@ export function createGliderPlayer(ctx) {
       // read the crowns: sim/glider/canopyTop.js): entered when both are in
       if (!ctx.render?.() || !treesIn()) { S.pending ??= { entry, t: tReal }; readTrees(); return { ok: false, why: 'loading' }; }
       S.pending = null;
-      const L = launch();
-      veiled(() => {});
+      // the launch's search (the ridge line's look-ahead flies a few minutes of hands-off flight: a few hundred ms on a tablet) runs
+      // under the veil, once the screen is dark; until then no wing is flown or drawn
+      S.craft = null; S.launch = null; lastCam.pos = null;   // nor a view of the last flight held over the boat if you leave before it
       holdCam(null);
       apply(true);
-      begin(L);
+      veiled(() => begin(launch()));
       // the boat to the skipper: a beam reach back and forth from where you left her (unless an autopilot already has her)
       if (!B.driven) { const w = B.phys.state.trueWind, from = B.phys.state.heading + (w?.angle ?? 0); S.loop = createSkipperLoop({ B, depthAt: (x, z) => -height(x, z), windFrom: from }); B.drive(S.loop.drive); }
       return { ok: true, entry };
@@ -532,8 +542,7 @@ export function createGliderPlayer(ctx) {
     again(other = null) {
       if (!S.active) return false;
       if (other) ctx.setCraft?.(other);
-      const L = launch();
-      veiled(() => begin(L));
+      veiled(() => begin(launch()));   // the search under the veil, once the screen is dark
       return true;
     },
     step(dt) {
@@ -571,7 +580,7 @@ export function createGliderPlayer(ctx) {
         n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash });
       let pose = drawPose, nFx = moteN + sprayN;
       if (land.state === 'aloft' || land.state === 'flare') poses.push(tReal, drawPose);
-      else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx += show.fx(motes, moteN, MOTES_MAX - moteN); }
+      else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = moteN + show.fx(motes, moteN, MOTES_MAX - moteN); }   // the crash's particles in the spray's place
       else if (land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water')) pose = null;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
     },

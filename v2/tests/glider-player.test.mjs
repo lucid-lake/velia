@@ -61,11 +61,12 @@ test('leaving while the screen is still going dark lifts the veil again and give
     lifted(spy, 'second entry');
   }
 });
-test('the entry and the exit cut under the veil: the camera holds until the screen is dark, then cuts', () => {
+test('the entry and the exit cut under the veil: the camera holds until the screen is dark, then cuts; the launch is searched only then', () => {
   const { G, spy } = make(), boat = { pos: [1, 2, 3], target: [0, 0, 0], up: [0, 1, 0] };
   assert.ok(G.swap().ok);
   assert.deepEqual(spy.veil[0], [1, 0.22], 'the veil falls over 0.22 s');
   assert.ok(G.active, 'the keys are yours at once');
+  assert.equal(G.stats().launch, null, 'no launch searched while the screen is still lit');
   let t = 0, cutAt = null;
   for (let i = 0; i < 40; i++) { const c = frame(G, boat); if (c !== boat && cutAt == null) cutAt = t; t += DT; }
   assert.ok(cutAt >= 0.22 && cutAt <= 0.3, `the camera cut at ${cutAt?.toFixed(3)} s, the screen dark at 0.22 s`);
@@ -82,6 +83,7 @@ test('the entry and the exit cut under the veil: the camera holds until the scre
 test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand within a few seconds, then the end', () => {
   const { G } = make({ vx: 0, vz: 3 });   // 3 m/s from the north, behind a wing heading south
   G.swap();
+  for (let i = 0; i < 30 && !G.craft; i++) G.step(DT);   // the launch's search runs once the veil is dark
   G.place({ x: 0, y: GROUND + POLARS.hang.footM + 4, z: 0, heading: Math.PI });
   const seen = [], at = {};
   let touch = null;

@@ -30,7 +30,7 @@
 import { THERMALS, dayCurve } from '../thermals.js';
 import { POLARS, steadyGlide } from './polars.js';
 import { rho } from './flight.js';
-import { RIDGE, ridgeTrack, ridgeOf, clearOf, climbOf } from './ridgeLine.js';
+import { RIDGE, ridgeTrack, ridgeOf, clearOf, climbOf, canopyOf } from './ridgeLine.js';
 
 export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
@@ -169,7 +169,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
   // the ridge line in place of the pose: null ridge, no pinned thermal or no heading that keeps the rule leaves the pose as it is
   function alongRidge(pose, col, sy, wd) {
     if (!ridge || pose.thermalId == null) return pose;
-    const surface = (x, z) => Math.max(0, height(x, z), ridge.crownsAt(x, z)), wood = (x, z) => ridge.crownsAt(x, z) > Math.max(0, height(x, z));
+    const canopy = canopyOf(ridge.crownsAt), surface = (x, z) => Math.max(0, height(x, z), canopy(x, z)), wood = (x, z) => canopy(x, z) > Math.max(0, height(x, z));
     const tries = [];
     for (let k = 0; k < L.bearings; k++) {
       const b = (k * 2 * Math.PI) / L.bearings;

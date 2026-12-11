@@ -1,19 +1,24 @@
 // The ridge line at Launch (v2/sim/glider/ridgeLine.js, launch.js): the rule on a path (60 m or more over the crowns, 100 m or
 // less over them for 8 s, the column's edge met at 4–6 s), the start a heading's glide asks for, the launch pin's floor (as wide and
-// strong low down as at a fifth of its depth), every craft from every start at 12:00 and 18:45 hands off for 2 min never within
-// 15 m of the crowns, the ground or the lake, and the dive's line on the skipper's line once after the first 100 m climbed from a
+// strong low down as at a fifth of its depth), the sweep's nearest starts hands off for 2 min never within 15 m of the crowns the page
+// draws, the ground or the lake, and the dive's line on the skipper's line once after the first 100 m climbed from a
 // ridge line, never from the plain pose.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heightAt } from '../../src/sim/terrain.js';
 import { WindField } from '../../src/sim/wind.js';
-import { RIDGE, ridgeOf, clearOf, climbOf, ridgeTrack, crownsOf, circleRoll } from '../sim/glider/ridgeLine.js';
+import { RIDGE, ridgeOf, clearOf, climbOf, ridgeTrack, canopyOf, circleRoll } from '../sim/glider/ridgeLine.js';
+import { createCanopyTop } from '../sim/glider/canopyTop.js';
+import { decodeForest } from '../forest/format.js';
+import { drawnTrees } from '../../tools/glider/drawnTrees.mjs';
+import { gunzipSync } from 'node:zlib';
 import { allenW, THERMALS } from '../sim/thermals.js';
-import { createCover } from '../sim/glider/cover.js';
 import { flyLaunch, BIRTHS } from '../../tools/glider/flightlog.mjs';
 import { createGliderPlayer, TIPS } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { readFileSync } from 'node:fs';
+
+const FOREST = decodeForest(gunzipSync(readFileSync(new URL('../forest/data/trees.vft', import.meta.url))));
 
 // a 20 s path every RIDGE.everyS at 12 m/s over the ground: over(t) m over the surface, wood everywhere, the column dCore(t) m away
 const pathOf = (over, dCore, wood = () => true) => Array.from({ length: RIDGE.lookS / RIDGE.everyS + 1 }, (_, i) => { const t = i * RIDGE.everyS; return { t, x: 12 * t, y: 300 - t, z: 0, over: over(t), wood: wood(t), dCore: dCore(t) }; });
@@ -49,13 +54,39 @@ test('the start a heading asks for: over a wooded 0.25 slope along its contour i
   assert.equal(ridgeTrack({ core, heading: Math.PI / 2, side: 1, V: 12, sink: 1, wind: { vx: -5, vz: 0 }, surface, wood }), null, 'into a 5 m/s wind');
 });
 
-test('the crowns from the cover table: 16 m x the forest share where it is 0.5 or more; the ground elsewhere; the lake at 0', () => {
-  const cover = createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8'))), c = {};
-  const at = crownsOf(cover, heightAt), x = 15323, z = -27946;   // the forest over Sand Harbor
-  cover.coverOf(x, z, c);
-  assert.ok(Math.abs(at(x, z) - (heightAt(x, z) + 16 * c.forest)) < 1e-9);
-  assert.equal(crownsOf(cover, () => -20)(x, z), 0);
-  assert.equal(crownsOf({ coverOf: (_x, _z, o) => Object.assign(o, { known: true, forest: 0.49 }) }, () => 100)(0, 0), 100);
+test('the canopy a wing flies over: the highest crown at the point or 10 m to a side; a gap in a stand is under its canopy', () => {
+  const pine = (x, z) => (Math.hypot(x - 8, z) < 4 ? 140 : 100);   // one 40 m crown 8 m east of the point, ground 100 m up
+  const at = canopyOf(pine);
+  assert.equal(pine(0, 0), 100, 'the point itself: the ground between crowns');
+  assert.equal(at(0, 0), 140, 'the crown beside it');
+  assert.equal(at(-30, 0), 100, 'open ground 30 m off');
+  assert.equal(RIDGE.nearM, 10);
+});
+
+test('the drawn trees for the node runs (tools/glider/drawnTrees.mjs) are the page\'s crowns: over the lidar stand round Emerald Bay the canopy\'s own surface from the same records; the rules\' trees outside it', () => {
+  const T = drawnTrees({ birth: 'fannette', height: heightAt });
+  // the lidar's records in a box on the bay's west slope, on the ground under each (the place pass), through canopyTop
+  const f = new Float32Array(FOREST.inst.buffer), keep = [];
+  for (let q = 0; q < FOREST.n; q++) if (f[4 * q] >= -1300 && f[4 * q] < -900 && f[4 * q + 1] >= -200 && f[4 * q + 1] < 200) keep.push(q);
+  const recs = new Uint32Array(keep.length * 4), rf = new Float32Array(recs.buffer);
+  keep.forEach((q, k) => { rf[4 * k] = f[4 * q]; rf[4 * k + 1] = f[4 * q + 1]; rf[4 * k + 2] = heightAt(f[4 * q], f[4 * q + 1]); recs[4 * k + 3] = (FOREST.inst[4 * q + 3] | (1 << 23)) >>> 0; });
+  const top = createCanopyTop({ height: heightAt, cover: { coverOf: (x, z, o) => Object.assign(o, { forest: 0 }) } });
+  top.setTrees(recs);
+  let n = 0, tall = 0, best = 0;
+  for (let x = -1250; x < -950; x += 7.3) for (let z = -150; z < 150; z += 7.9) {
+    if (heightAt(x, z) < 1) continue;
+    n++;
+    assert.ok(Math.abs(T.at(x, z) - top.at(x, z)) < 0.05, `${x}, ${z}: ${T.at(x, z)} vs ${top.at(x, z)}`);
+    const over = T.at(x, z) - heightAt(x, z);
+    if (over > 16) tall++;
+    best = Math.max(best, over);
+  }
+  assert.ok(n > 500 && tall > 0.05 * n && best > 30, `${tall} of ${n} points under crowns over 16 m (the cover's stand-in's height), the tallest ${best.toFixed(1)} m`);
+  // Tahoe City's rules (lod.js REGIONS: 9 + 30 u^1.25 m, its tall pines over the town): crowns well past the stand-in's 16 m on its wooded slope
+  const tc = drawnTrees({ birth: 'tahoe-city', height: heightAt });
+  best = 0;
+  for (let x = -3000; x < -2000; x += 6) best = Math.max(best, tc.crown(x, -24900) - heightAt(x, -24900));
+  assert.ok(best > 24, `Tahoe City's tallest crown on the line (the stand-in's 16 m): ${best.toFixed(1)} m`);
 });
 
 test('the launch pin keeps a fifth of its depth\'s width and strength low down; a house thermal does not', () => {
@@ -76,18 +107,16 @@ test('the circling pilot turns toward the column, then round it on its turning s
   assert.ok(fast.orbit, 'a sailplane at 23 m/s joins at twice its own circle (93 m), not at 60 m');
 });
 
-// (the hang glider's runs are the flight log's: glider-log.test.mjs; the sailplane's circle, 90 m round at its speed, is wider than a
-// launch column low over the trees, so it keeps the tow's release where the circling pilot would not climb from the ridge line)
-test('every craft from every start at 12:00 and 18:45: hands off for 2 min never within 15 m of the crowns, the ground or the lake; the paraglider mostly on the ridge line', () => {
-  for (const [craft, most] of [['para', 10], ['sailplane', 0]]) {
-    let ridged = 0;
-    for (const birth of BIRTHS) for (const hour of [12, 18.75]) {
-      const r = flyLaunch({ birth, hour, pilot: 'hands', craft });
-      assert.ok(r.clear >= RIDGE.clearM, `${craft} ${birth.id} ${hour}: ${r.clear.toFixed(1)} m`);
-      assert.equal(r.ground, false);
-      if (r.ridge) ridged++;
-    }
-    assert.ok(ridged >= most, `${craft}: ${ridged} of 14 on the ridge line`);
+// the sweep's sample (the whole sweep: slow/glider-ridge.slow.mjs; the hang glider's runs are the flight log's, glider-log.test.mjs): the
+// starts nearest the 15 m line over the drawn crowns (the paraglider at Tahoe City and the Narrows at 18:45, at Zephyr Cove at 15:00), and
+// the sailplane's ridge-line start (Sand Harbor at 18:45: its 90 m circle is wider than a young column low over the trees, so it mostly
+// keeps the tow's release); each hands off for 2 min never within 15 m of the crowns, the ground or the lake, never down
+test('the sweep\'s nearest starts: hands off for 2 min never within 15 m of the crowns, the ground or the lake; the sailplane\'s ridge-line start too', () => {
+  for (const [craft, id, hour, ridge] of [['para', 'tahoe-city', 18.75, true], ['para', 'narrows', 18.75, true], ['para', 'zephyr-cove', 15, true], ['sailplane', 'sand-harbor', 18.75, true]]) {
+    const r = flyLaunch({ birth: BIRTHS.find((b) => b.id === id), hour, pilot: 'hands', craft });
+    assert.ok(r.clear >= RIDGE.clearM, `${craft} ${id} ${hour}: ${r.clear.toFixed(1)} m`);
+    assert.equal(r.ground, false, `${craft} ${id} ${hour}: down`);
+    assert.equal(r.ridge, ridge, `${craft} ${id} ${hour}: on the ridge line`);
   }
 });
 
