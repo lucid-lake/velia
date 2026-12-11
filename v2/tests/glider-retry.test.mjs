@@ -81,3 +81,21 @@ test('a second crash within 10 s of a retry goes 10 s back and lifts to 50 m; th
   assert.equal(second.lift, RETRY.againLiftM);
   assert.equal(ring.pick(t, { sinceRetryS: 11 }).lift, RETRY.liftM, 'after 10 s, the usual 5 s and 30 m');
 });
+
+test('the cut: a retried line keeps its own snapshots from its point on, none of the failed attempt', () => {
+  const ring = createRetryRing(), c = craft(400);
+  ring.push(c, 0);
+  let t = fly(c, ring, 20, { pitch: 0, roll: 0 });
+  t = fly(c, ring, 8, { pitch: 1, roll: 1 }, t);   // the failed attempt: a diving turn
+  const snap = ring.pick(t), kept = ring.count;
+  ring.cut(snap);
+  assert.ok(ring.count < kept, `the failed seconds dropped (${kept} → ${ring.count})`);
+  restore(c, snap, () => 0);
+  // the retried line: straight on; its positions by flight time
+  const seen = new Map();
+  let tr = snap.tFlight;
+  for (let i = 0; i < 7 * 60; i++) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => -1e9, DT); tr += DT; ring.push(c, tr); seen.set(Math.round(tr * 60), { ...c.p }); }
+  const next = ring.pick(tr), want = seen.get(Math.round(next.tFlight * 60));
+  near(next.tFlight, tr - RETRY.backS, 1 / RETRY.hz + 1e-9, 'the point on the retried line');
+  assert.ok(want && Math.hypot(next.p.x - want.x, next.p.y - want.y, next.p.z - want.z) < 1e-6, `the retried line's own position (${JSON.stringify(next.p)} vs ${JSON.stringify(want)})`);
+});

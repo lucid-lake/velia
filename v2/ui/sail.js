@@ -756,10 +756,10 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   views.onChange(() => viewSwitch.used?.());
   // the keys panel: H or its tab, where a keyboard is the hand; the keys for what is on top of the focus stack. The stats button above
   // it opens the system stats in its place (main.js provides 'perfStats', ui/perfHud.js). Out of the way while the page loads, on the
-  // first card, the attract reel and a page over the live lake (the boat framed beside it)
+  // first card, the attract reel, a page over the live lake (the boat framed beside it) and a glider crash's show until its card
   const loadState = () => { const l = document.getElementById('lk-load'); return !l || H.classList.contains('lk-nol') ? 'gone' : l.dataset.state ?? 'company'; };   // ?noload: no card
   const keyHelp = createKeyHelp({ focus: pageFocus(), settings, moments: readMoments(services), stats: () => services.get('perfStats') ?? null,
-    hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR); },   // out: the loading card went straight to play
+    hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR) || H.hasAttribute('data-glider-show'); },   // out: the loading card went straight to play; a glider crash's replay and word (living/gliderPlayer.js)
     facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays

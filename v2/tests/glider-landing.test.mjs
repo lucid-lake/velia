@@ -149,6 +149,20 @@ test('the cause: a break at 10 m ends Stalled, over 5 m/s down; 5 s of the lee\'
   }
 });
 
+test('the lee looks back over the craft\'s own lee.s: 2.5 s of the sink after a level glide is the lee on a 2 s row, a hard landing on the 5 s row', () => {
+  const short = { ...P, crash: { ...P.crash, lee: { ...P.crash.lee, s: 2 } } };
+  for (const [polar, cause] of [[short, 'lee'], [P, 'ground']]) {
+    const lm = machine(), c = fake({ polar, y: 40, vy: 0, vx: 10 });
+    let t = 0;
+    for (let i = 0; i < 3 * 60; i++) lm.step(c, DT, t += DT, 0);
+    c.v.y = -2.4;
+    for (let i = 0; i < 2.5 * 60; i++) lm.step(c, DT, t += DT, -1.8);
+    c.ground = true; c.contact.vDown = 5.5; c.p.y = P.footM;
+    lm.step(c, DT, t += DT, -1.8);
+    assert.equal(lm.end.cause, cause, `lee.s ${polar.crash.lee.s}`);
+  }
+});
+
 test('ground kinds from the cover and the beach at the point', () => {
   const c = (o) => ({ urban: 0, forest: 0, rock: 0, known: true, ...o });
   assert.equal(groundKind(-1, 0, c({})), 'water'); assert.equal(groundKind(5, 0.7, c({})), 'rock');

@@ -86,7 +86,7 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
 // turn holds, and S flares near the ground; R tries again after a crash. touch: a finger's way (a tablet: the flying finger, feature gliderTouch); pad: a gamepad's
 export const KEY_GLIDER = { id: 'glider', title: 'Glider',
   touch: 'A finger on the right half flies the bar: sideways banks, up is faster, down near the ground flares. A drag on the left looks.',
-  pad: 'Left stick flies, right stick looks, Y the camera, A tries again after a crash, d-pad up the activity.', rows: [
+  pad: 'Left stick flies, right stick looks, Y the camera, A tries again after a crash, B skips its replay, d-pad up the activity.', rows: [
   { id: 'g-bank', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], v: 'bank', g: 'let go: she holds the turn', modes: ['glider'] },
   { id: 'g-speed', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'faster, slower', g: 'near the ground, S flares', modes: ['glider'] },
   { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },

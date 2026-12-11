@@ -11,7 +11,7 @@
 // crowns or the ground. Nothing found: behind the contact, skyM over the surface or higher until it sees the line. The camera never moves; it turns to follow the
 // craft on a critically damped aim (aimTau), so nothing shakes.
 export const REPLAY = Object.freeze({ hz: 60, keepS: 3.4, preS: 2.0, postS: 0.4, cutPreS: 0.12, speed: 1 / 3, liveS: 0.6,
-  dist: Object.freeze([26, 34, 46, 60]), up: Object.freeze([3, 7, 13, 22, 34]), back: 0.35, clearM: 3, losM: 0.6, losEndM: 5, losStepM: 2, skyM: 40,
+  dist: Object.freeze([26, 34, 46, 60]), up: Object.freeze([3, 7, 13, 22, 34]), back: 0.35, clearM: 3, losM: 0.6, losEndM: 5, losStepM: 1, skyM: 40,
   fov: 40, near: 0.3, aimTau: 0.25 });
 const FIELDS = ['x', 'y', 'z', 'heading', 'pitch', 'bank', 'n', 'shift', 'V', 'vario', 'flutter', 'upright'];
 

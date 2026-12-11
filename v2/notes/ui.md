@@ -359,17 +359,17 @@ from the side, the cover's forest standing 16 m where no record is indexed). The
 (`render/buildings.js` `roofAt`). A contact past the craft's crash lines (`sim/glider/polars.js` `crash`: any crown at a flying speed; the
 ground over 5 m/s down or into a slope over 4 m/s; rock over 2.5 m/s; the water over 3 m/s down or 10 m/s over it, never within 30 m of
 a boat) is a crash, its cause the low stall (a break in the last 4 s: the break drops the nose about 20° and the low wing 15°, 10–14 m
-lost, `flight.js`), the lee (5 s of the ridge's sink) or its surface (`sim/glider/landing.js`). The show (`living/gliderCrash.js`): the
-wing stops in 0.25–0.35 s with the wind cut to silence (`audio/gliderMix.js` `cut`), branch cracks, a thud or the splash
+lost, `flight.js`), the lee (the row's `lee.s`, 5 s, of the ridge's sink) or its surface (`sim/glider/landing.js`). The show (`living/gliderCrash.js`): the
+wing stops in 0.25–0.35 s (in a crown, never deeper than its face) with the wind cut to silence (`audio/gliderMix.js` `cut`), branch cracks, a thud or the splash
 (`audio/gliderCrashSound.js`) and needles, dust or spray (`sim/glider/crashFx.js`, the motes' pipeline); at 0.6 s the last 2 s and the
 stop again at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
 crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
-(`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge); any key skips it; Reduce Motion cuts plainly to
-the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
+(`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
+from the contact to the card (`data-glider-show`); any key or the pad's B skips it; Reduce Motion cuts plainly to the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
 one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). The sailplane, and any
 craft into the crowns over 80 km/h, shows no rest: the replay ends before the contact and the card comes over the place. R (from 0.4 s),
-Space or Enter, or the pad's A: aloft in 0.25 s, 5 s back on the same line, lifted to 30 m over the crowns or the lake, the controls
-neutral; a second crash within 10 s goes 10 s back at 50 m (`sim/glider/retry.js`). Tests: `glider-landing`, `glider-canopy`,
+Space or Enter, or the pad's A (from 0.4 s too): aloft in 0.25 s, 5 s back on the same line, lifted to 30 m over the crowns or the lake,
+the controls neutral; a second crash within 10 s of the last retry (counted to the crash, not to the press) goes 10 s back at 50 m (`sim/glider/retry.js`). Tests: `glider-landing`, `glider-canopy`,
 `glider-retry`, `glider-crash` (a fuzz of 200 crashes: the camera never under the crowns or the ground), `glider-player.test.mjs`,
 `v2/tests/pages/gliderCrash.page.mjs`.
 
