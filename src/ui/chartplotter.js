@@ -27,7 +27,8 @@
 //     hidden: () => bool });
 //   cp.update(dt)        // each frame (real time)
 //   cp.setPro(on); cp.setWaypoint({ x, z } | null); cp.dispose();
-//   cp.drawMap(canvas, { x, z, heading, size, rimM, up, at })   // the small round chart for another dial (v2: Tessie's sonar), no boat layer
+//   cp.drawMap(canvas, { x, z, heading, size, rimM, up, at, sea })   // the small round chart for another dial (v2: Tessie's sonar, the glider's
+//                                                                // map: sea false leaves out the marks, the aids, the anchorages, the race marks and the areas), no boat layer
 // Cruise (owner, 2026-10-30): onPick({ x, z, name }) is told of a click on the enlarged chart (name: the named place
 // within 22 px, else null); the owner of the callback answers by cp.setDestination({ x, z, name } | null), which draws the
 // mark (a ring, a dashed line from the boat, its name). In pro the waypoint click is the same click: onPick wins.
@@ -690,7 +691,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     }
   }
 
-  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null, bare = false }) {
+  function drawChart(g, S, view, { isBig, rWorld, wc, inside, gl = null, bare = false, sea = true }) {
     const night = nightOf(sunElevDeg()), pal = night > 0.5 ? PALETTES.night : PALETTES.day;
     const ink = lerp3(PALETTES.day.ink, PALETTES.night.ink, night), bg = lerp3(PALETTES.day.bg, PALETTES.night.bg, night);
     const I = (a) => rgba(ink, a * (1 - 0.18 * night));
@@ -726,48 +727,51 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       g.strokeStyle = I(0.42); g.lineWidth = 0.8; g.stroke();
     }
     // the sailor layers' share (an optional hook, v2's: the 2 m and 5 m lines, rocks, the wreck, the 5 mph line); v1 passes none
-    if (sailor) drawn[isBig ? 'sailorBig' : 'sailorSmall'] = sailor(g, view, { wc, rWorld, mpp, ink, halo: bg, night });
-    // the marks in their real colours and shapes: mooring balls and the 5-mph line are yellow special marks (a sphere; the
-    // line's with an X topmark), a hazard is an isolated-danger buoy (red over black, a diamond), the light a magenta flare
+    if (sailor && sea) drawn[isBig ? 'sailorBig' : 'sailorSmall'] = sailor(g, view, { wc, rWorld, mpp, ink, halo: bg, night });
     const dot = Math.max(1.5, Math.min(2.4, 12 / mpp)), dim = 1 - 0.45 * night;
     const YEL = (a) => rgba([247 * dim, 205 * dim, 70 * dim], a), RED = (a) => rgba([232 * dim, 78 * dim, 64 * dim], a), MAG = (a) => rgba([226 * dim, 92 * dim, 190 * dim], a);
-    for (const m of marks) {
-      if (m.k !== 'ball' && m.k !== 'speed') continue;
-      if (!near(m.x, m.z)) continue;
-      view.toPx(m.x, m.z, P);
-      g.beginPath(); g.arc(P[0], P[1], dot, 0, Math.PI * 2); g.fillStyle = YEL(0.95); g.fill(); g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 0.9; g.stroke();
-      if (m.k === 'speed') { const r = dot * 0.55; g.beginPath(); g.moveTo(P[0] - r, P[1] - r); g.lineTo(P[0] + r, P[1] + r); g.moveTo(P[0] + r, P[1] - r); g.lineTo(P[0] - r, P[1] + r); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 0.8; g.stroke(); }
-    }
-    for (const m of marks) {
-      if ((m.k !== 'hazard' && m.k !== 'light') || !near(m.x, m.z)) continue;
-      view.toPx(m.x, m.z, P);
-      if (m.k === 'hazard') {
-        const r = isBig ? 3.8 : 3.4; g.beginPath(); g.moveTo(P[0], P[1] - r); g.lineTo(P[0] + r, P[1]); g.lineTo(P[0], P[1] + r); g.lineTo(P[0] - r, P[1]); g.closePath();
-        g.fillStyle = RED(0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke();
-        g.beginPath(); g.moveTo(P[0] - r * 0.5, P[1]); g.lineTo(P[0] + r * 0.5, P[1]); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1.2; g.stroke();
-      } else {   // a light: a dot and a magenta flare (a chart's light symbol), the flare toward the top of the chart
-        g.beginPath(); g.arc(P[0], P[1], 1.8, 0, Math.PI * 2); g.fillStyle = MAG(1); g.fill();
-        g.beginPath(); g.moveTo(P[0] + 1.2, P[1] - 1.2); g.quadraticCurveTo(P[0] + 6, P[1] - 4, P[0] + 7.5, P[1] - 9); g.quadraticCurveTo(P[0] + 3, P[1] - 7, P[0] + 1.2, P[1] - 1.2);
-        g.fillStyle = MAG(0.75); g.fill();
-      }
-    }
-    // the aids to navigation (v2's channel markers): the buoys in their chart symbols, the lit ones' flares; numbers close in
-    if (mpp < AID_MARK.showMpp) {
-      drawn[isBig ? 'aidsBig' : 'aidsSmall'] = drawAidMarks(g, view, aids(), { k: isBig ? 1.15 : 1, near, dim, bg, ink: I,
-        label: isBig && mpp < AID_MARK.labelMpp ? (t, x, y, align) => txt(t, x, y, { align, fs: 12 }) : null });
-    } else drawn[isBig ? 'aidsBig' : 'aidsSmall'] = [];
-    // the anchorages (v2): a small anchor each in the chart's ink, on a chip of its ground (a chart's anchorage symbol)
+    // the sailor's marks, the aids, the anchorages (sea false: another activity's map, drawMap's glider: the ground and the landmarks only)
     const anc = [];
-    for (const a of anchorages() ?? []) {
-      if (!near(a.x, a.z, 20)) continue;
-      view.toPx(a.x, a.z, P);
-      // a.lit (v2's anchorage cue): the boat is inside it; the glyph lifts (a size up, a fine amber ring round its chip)
-      const gs = (isBig ? ANCHOR_GLYPH.big : ANCHOR_GLYPH.small) * (a.lit ? ANCHOR_GLYPH.lift : 1);
-      drawAnchorGlyph(g, P[0], P[1], gs, I(0.92), rgba(bg, 0.82));
-      if (a.lit) { g.setLineDash([]); g.beginPath(); g.arc(P[0], P[1], gs * 1.25 + 2.5, 0, Math.PI * 2); g.lineWidth = 1.2; g.strokeStyle = A(0.9); g.stroke(); }
-      anc.push({ name: a.name, x: a.x, z: a.z, px: +P[0].toFixed(1), py: +P[1].toFixed(1), lit: !!a.lit });
+    if (sea) {
+      // the marks in their real colours and shapes: mooring balls and the 5-mph line are yellow special marks (a sphere; the
+      // line's with an X topmark), a hazard is an isolated-danger buoy (red over black, a diamond), the light a magenta flare
+      for (const m of marks) {
+        if (m.k !== 'ball' && m.k !== 'speed') continue;
+        if (!near(m.x, m.z)) continue;
+        view.toPx(m.x, m.z, P);
+        g.beginPath(); g.arc(P[0], P[1], dot, 0, Math.PI * 2); g.fillStyle = YEL(0.95); g.fill(); g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 0.9; g.stroke();
+        if (m.k === 'speed') { const r = dot * 0.55; g.beginPath(); g.moveTo(P[0] - r, P[1] - r); g.lineTo(P[0] + r, P[1] + r); g.moveTo(P[0] + r, P[1] - r); g.lineTo(P[0] - r, P[1] + r); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 0.8; g.stroke(); }
+      }
+      for (const m of marks) {
+        if ((m.k !== 'hazard' && m.k !== 'light') || !near(m.x, m.z)) continue;
+        view.toPx(m.x, m.z, P);
+        if (m.k === 'hazard') {
+          const r = isBig ? 3.8 : 3.4; g.beginPath(); g.moveTo(P[0], P[1] - r); g.lineTo(P[0] + r, P[1]); g.lineTo(P[0], P[1] + r); g.lineTo(P[0] - r, P[1]); g.closePath();
+          g.fillStyle = RED(0.95); g.fill(); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1; g.stroke();
+          g.beginPath(); g.moveTo(P[0] - r * 0.5, P[1]); g.lineTo(P[0] + r * 0.5, P[1]); g.strokeStyle = rgba(bg, 0.9); g.lineWidth = 1.2; g.stroke();
+        } else {   // a light: a dot and a magenta flare (a chart's light symbol), the flare toward the top of the chart
+          g.beginPath(); g.arc(P[0], P[1], 1.8, 0, Math.PI * 2); g.fillStyle = MAG(1); g.fill();
+          g.beginPath(); g.moveTo(P[0] + 1.2, P[1] - 1.2); g.quadraticCurveTo(P[0] + 6, P[1] - 4, P[0] + 7.5, P[1] - 9); g.quadraticCurveTo(P[0] + 3, P[1] - 7, P[0] + 1.2, P[1] - 1.2);
+          g.fillStyle = MAG(0.75); g.fill();
+        }
+      }
+      // the aids to navigation (v2's channel markers): the buoys in their chart symbols, the lit ones' flares; numbers close in
+      if (mpp < AID_MARK.showMpp) {
+        drawn[isBig ? 'aidsBig' : 'aidsSmall'] = drawAidMarks(g, view, aids(), { k: isBig ? 1.15 : 1, near, dim, bg, ink: I,
+          label: isBig && mpp < AID_MARK.labelMpp ? (t, x, y, align) => txt(t, x, y, { align, fs: 12 }) : null });
+      } else drawn[isBig ? 'aidsBig' : 'aidsSmall'] = [];
+      // the anchorages (v2): a small anchor each in the chart's ink, on a chip of its ground (a chart's anchorage symbol)
+      for (const a of anchorages() ?? []) {
+        if (!near(a.x, a.z, 20)) continue;
+        view.toPx(a.x, a.z, P);
+        // a.lit (v2's anchorage cue): the boat is inside it; the glyph lifts (a size up, a fine amber ring round its chip)
+        const gs = (isBig ? ANCHOR_GLYPH.big : ANCHOR_GLYPH.small) * (a.lit ? ANCHOR_GLYPH.lift : 1);
+        drawAnchorGlyph(g, P[0], P[1], gs, I(0.92), rgba(bg, 0.82));
+        if (a.lit) { g.setLineDash([]); g.beginPath(); g.arc(P[0], P[1], gs * 1.25 + 2.5, 0, Math.PI * 2); g.lineWidth = 1.2; g.strokeStyle = A(0.9); g.stroke(); }
+        anc.push({ name: a.name, x: a.x, z: a.z, px: +P[0].toFixed(1), py: +P[1].toFixed(1), lit: !!a.lit });
+      }
+      drawn[isBig ? 'anchorsBig' : 'anchorsSmall'] = anc;
     }
-    drawn[isBig ? 'anchorsBig' : 'anchorsSmall'] = anc;
     // the birthplaces (v2): a compass-point mark each, on the enlarged chart; the lit one amber and named, one hovered, walked to or opened
     // lifted (a wider ring) and named
     if (isBig && pins) {
@@ -787,7 +791,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
       pinRows = rows; drawn.pinsBig = rows;
     }
     // the racing marks (a practice course): orange marks, the start line between the committee boat and the pin, the legs dashed
-    if (course?.laid) {
+    if (course?.laid && sea) {
       const cm = course.marks(), byId = Object.fromEntries(cm.map((m) => [m.id, m])), seq = course.sequence, nxt = course.next;
       const ORG = (a) => rgba([255 * dim, 106 * dim, 26 * dim], a), YL2 = (a) => rgba([255 * dim, 208 * dim, 40 * dim], a);
       const cb = byId.committee, pn = byId.pin;
@@ -826,7 +830,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     // the named areas (v2: Tessie's water): the glyph upright on both charts; until the first visit a faint water ring widens
     // from it and fades, two at once (still: one quiet ring); its name goes with the names below
     const areaRows = [];
-    for (const a of areas()) {
+    for (const a of sea ? areas() : []) {
       const [w, h] = areaPx(a, isBig, mpp);
       if (!near(a.x, a.z, Math.max(w, h) * mpp)) continue;
       view.toPx(a.x, a.z, P);
@@ -1205,7 +1209,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   // the turn, at the pose's height (× size). The bases build
   // on demand. → { rimM, up, ox, oy, size, place, depthM } (ox, oy: the pose's px; place: the glance's place line; depthM: the chart's
   // depth under the pose), or null
-  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, up = null, at = null, size = 0 } = {}) {
+  function drawMap(cv, { x = 0, z = 0, heading = 0, rimM = null, up = null, at = null, size = 0, sea = true } = {}) {
     if (disposed || !cv || !(size > 0)) return null;
     build('day'); moreBases();
     dpr = Math.min(3, globalThis.devicePixelRatio || 1);
@@ -1219,7 +1223,7 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
     const wc = view.toWorld(size / 2, size / 2), inside = (px, pz, pad = 0) => Math.hypot(px - wc[0], pz - wc[1]) < rim + pad;
     const keep = { ...drawn };
     g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
-    drawChart(g, size, view, { isBig: false, rWorld: rim, wc, inside, gl, bare: true });
+    drawChart(g, size, view, { isBig: false, rWorld: rim, wc, inside, gl, bare: true, sea });
     g.restore();
     for (const k of Object.keys(drawn)) if (!(k in keep)) delete drawn[k];
     Object.assign(drawn, keep);   // Sail's own dial's record stays its own

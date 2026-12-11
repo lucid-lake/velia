@@ -49,7 +49,7 @@ export const LAYERS = Object.freeze([
   { id: 'races', word: 'Races', hint: 'where each race starts', icon: RACES, kind: 'choice', kinds: ['racePin'], opensCard: 'race', lenses: ['boat'], regatta: true },
   { id: 'dive', word: 'Dive spots', hint: 'spots 10 m or deeper', icon: DIVE, kind: 'choice', kinds: ['birthplace'], opensCard: 'start', lenses: ['tessie'] },
   { id: 'seen', word: 'Sightings', hint: 'where Tessie was seen', icon: SEEN, kind: 'choice', kinds: [], opensCard: false, lenses: ['tessie'] },   // her sightings are notes on the chart, not points
-  { id: 'depth', word: 'Depth', hint: 'contours and soundings', icon: DEPTH, kind: 'toggle', kinds: [], default: true, lenses: ['boat', 'tessie'] },
+  { id: 'depth', word: 'Depth', hint: 'contours and soundings', icon: DEPTH, kind: 'toggle', kinds: [], default: true, lenses: ['boat', 'tessie', 'glider'] },
   { id: 'marks', word: 'Marks', hint: 'buoys, rocks and the 5 mph line', icon: MARKS, kind: 'toggle', kinds: [], default: true, lenses: ['boat'] },
   { id: 'wind', word: 'Wind', hint: 'the wind at the four lake buoys', icon: WIND, kind: 'toggle', kinds: [], default: true, lenses: ['boat'] },
   { id: 'services', word: 'Services', hint: 'marinas, fuel and ramps', icon: SERVICES, kind: 'toggle', kinds: [], default: false, lenses: ['boat'] },   // services.js: off until turned on

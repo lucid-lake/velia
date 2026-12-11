@@ -29,7 +29,7 @@ test('the table: Sail (no chunk, every device), Tessie and the glider (their own
   assert.equal(activityRow('tessie').label, 'Tessie'); assert.equal(activityRow('tessie').sub, 'the lake monster');
   assert.deepEqual(listed(desk).map((r) => r.id), ['sail', 'tessie']);
   assert.deepEqual(listed(phone).map((r) => r.id), ['sail'], 'phones: Sail only (no Tessie code fetched)');
-  assert.equal(lensOf('tessie'), 'tessie'); assert.equal(lensOf('sail'), 'sail'); assert.equal(lensOf('nope'), 'sail');
+  assert.equal(lensOf('tessie'), 'tessie'); assert.equal(lensOf('glider'), 'glider'); assert.equal(lensOf('sail'), 'sail'); assert.equal(lensOf('nope'), 'sail');
   assert.equal(activityOf('regatta'), activityRow('sail')); assert.equal(activityOf('cruise'), activityRow('sail'));
   assert.deepEqual(activityRow('sail').keys, {}, 'Sail has no number keys (the points of sail went)'); assert.equal(own('tessie', 'Digit2'), 'sonar');
   assert.equal(own('tessie', 'Digit6'), null);

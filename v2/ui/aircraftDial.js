@@ -17,16 +17,19 @@
 //               amber tick at the day's best (the session's highest, never stored): it moves on as a climb beats it, no number
 //   THE MAP  Sail's chart (chartplotter drawMap) round the craft, heading up, its rim AIRCRAFT[craft].mapM away; the craft's mark at
 //            the centre, north riding the rim, the nearest place's name in the foot; a place reached this session (the island, a ridge
-//            run, a beach) a small engraved tick (f.ticks)
+//            run, a beach) a small engraved tick (f.ticks); the glider's air over it (sky(): ui/chart/flightLayer.js, the full chart's
+//            glider lens in small: its track, the lift, the fields and beaches, its launch, the glide's reach), the chart's sailor's marks
+//            and anchorages left out (drawMap's sea false)
 //   airReading(row, { iasMs, heightM, groundM, climbMs, bestM }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
 //   craftRow(craft, { stallMs, smoothMs, vneMs }) → the row airReading and aircraftSvg read (the face and the craft's indicated speeds)
-//   const D = mountFlightDials({ craft, speeds, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks }, dt), D.el
+//   const D = mountFlightDials({ craft, speeds, unit, map, sky, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks }, dt), D.el
 //   tickPx(view, f, p) → [x, y] the map's px of a world point p { x, z } for the craft's pose f (heading up), or null past the rim  pure
 //   unit: 'kn' (the game's speeds, the top bar's wind) or 'kmh'. Nothing on them animates (the needles are set each frame, no
 //   transition), so reduced motion needs no rule of its own
 import { dialSpotCss } from './activityDials.js';
 import { MARKS } from './activityMarks.js';
+import { drawFlight } from './chart/flightLayer.js';
 
 const DEG = Math.PI / 180, KN = 1.852 / 3.6, KMH = 1 / 3.6;
 // a unit's factor (m/s per unit) and its word on the face
@@ -163,10 +166,23 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 // the craft's mark at the map's centre (heading up): its activity mark, a navy halo under its cream line so it reads on any ground
 const markSvg = (id) => { const d = [...(MARKS[id] ?? MARKS.glider).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]); const p = d.map((x) => `<path d="${x}"/>`).join(''); return `<g class="me" transform="translate(54 54)"><g class="ho">${p}</g>${p}</g>`; };
 
+// the map's px of a world point (heading up), unclipped
+function mapPx(view, f, x, z) {
+  const mpp = view.rimM / (view.size / 2), dx = x - f.x, dz = z - f.z, c = Math.cos(f.heading), s = Math.sin(f.heading);
+  return [view.ox + (dx * c + dz * s) / mpp, view.oy - (dx * s - dz * c) / mpp];
+}
 export function tickPx(view, f, p) {
-  const mpp = view.rimM / (view.size / 2), dx = p.x - f.x, dz = p.z - f.z, c = Math.cos(f.heading), s = Math.sin(f.heading);
-  const x = view.ox + (dx * c + dz * s) / mpp, y = view.oy - (dx * s - dz * c) / mpp;
+  const [x, y] = mapPx(view, f, p.x, p.z);
   return Math.hypot(x - view.size / 2, y - view.size / 2) <= view.size / 2 - 6 ? [x, y] : null;
+}
+// the glider's air on the map (ui/chart/flightLayer.js), inside its round edge
+function drawAir(cv, view, f, F) {
+  const g = cv.getContext?.('2d'); if (!g || !F) return;
+  const dpr = cv.width / view.size, R = view.size / 2;
+  g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.clip();
+  drawFlight(g, F, { toPx: (x, z) => mapPx(view, f, x, z), mpp: view.rimM / R, track: true,
+    I: (a) => `rgb(239 230 210 / ${a.toFixed(3)})`, E: (a) => `rgb(18 24 48 / ${a.toFixed(3)})` });
+  g.restore();
 }
 // the places reached: a small check engraved on the chart (a navy cut under a cream line), heading up with the map
 function drawTicks(cv, view, f) {
@@ -180,7 +196,7 @@ function drawTicks(cv, view, f) {
   g.restore();
 }
 
-export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = null, doc = globalThis.document, mapHz = 5 } = {}) {
+export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = null, sky = null, doc = globalThis.document, mapHz = 5 } = {}) {
   if (!doc?.body) return null;
   const row = craftRow(craft, speeds);
   if (!doc.getElementById('lk-fly-css')) { const st = doc.createElement('style'); st.id = 'lk-fly-css'; st.textContent = CSS; doc.head.appendChild(st); }
@@ -204,6 +220,7 @@ export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = nu
         let m = null; const size = mapEl.clientWidth;
         if (size > 0) { try { m = map(cv, { x: f.x, z: f.z, heading: f.heading, size, rimM: row.mapM, up: 'head', at: 0.5 }) || null; } catch { m = null; } }
         if (m) {
+          const F = sky?.() ?? null; drawAir(cv, m, f, F); mapEl.toggleAttribute('data-air', !!F);   // data-air: the glider's air drawn (the page tests)
           drawTicks(cv, m, f);
           const a = -f.heading;
           nn.setAttribute('transform', `translate(${(66 + 58.6 * Math.sin(a)).toFixed(2)} ${(66 - 58.6 * Math.cos(a)).toFixed(2)})`);

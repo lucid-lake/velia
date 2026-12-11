@@ -28,9 +28,17 @@ export function chartActions(services, mode = () => 'play') {
     target(row, aim) { const t = get('chartTarget'); return t?.set ? (t.set({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
     anchor(row, aim) { const t = get('chartTarget'); return t?.anchor ? (t.anchor({ ...aim, name: row.name }) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
     async raceHere(row) { const f = get('raceHere'); return f ? ((await f(row.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // a place race's pin: the page's raceHere(id) → R.racePlace(id)
-    // Tessie's lens: "Dive in here" on a deep start (her way in from the chart, at that start); the boat's card goes back to the boat;
+    // Tessie's lens: "Dive in here" on a deep start (her way in from the chart, at that start)
     async swim(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
-    backToBoat() { const t = get('tessiePlay'); if (!t?.back) return { ok: false, why: 'unknown' }; t.back(); return { ok: true }; },
+    // the boat's card while another is played: Tessie's own way back (her glide), else the activity switch's (T's: the glider)
+    backToBoat() {
+      const t = get('tessiePlay');
+      if (t?.active && t.back) { t.back(); return { ok: true }; }
+      const a = get('activities');
+      if (a?.leave && get('played')?.played) { a.leave(); return { ok: true }; }
+      if (!t?.back) return { ok: false, why: 'unknown' };
+      t.back(); return { ok: true };
+    },
     async beTessie(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // play as Tessie: the veil, the boat moved to the flagged pin's water, then you are her there
     race() { const c = get('chart')?.course; if (!c?.lay) return { ok: false, why: 'unknown' }; c.lay('windward-leeward'); return { ok: true }; },
     // the open water's card (sail.js's chartTarget: the checks and their plain refusals are its own)

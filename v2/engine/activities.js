@@ -29,7 +29,7 @@ const ROWS = [
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'sonar', right: 'depth' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
   { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', caption: 'Launches over the hills near your start.', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
-    dials: { left: 'chart', right: null }, chart: 'sail', modes: [], under: 'sail', pipes: ['glider'] },
+    dials: { left: 'chart', right: null }, chart: 'glider', modes: [], under: 'sail', pipes: ['glider'] },
 ];
 const KEYS = new Set(['id', 'label', 'sub', 'caption', 'art', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
 export const NUMBER_KEYS = Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);

@@ -17,8 +17,9 @@
 //     services,                the page's service registry (get(name)): 'birthplace' (the pins, Sail from here: pick() at the entrance,
 //                              moveTo() in play), 'chartTarget' ({ set(p), anchor(p) }: Set as target, Anchor here), 'chart' (its
 //                              course.lay(kind): Start a race here)
-//     sources: { boat, track, wind, anchorages, aids, places, areas, channel, barges, raceMarks, racePins },   getters, each optional:
+//     sources: { boat, track, wind, anchorages, aids, places, areas, channel, barges, raceMarks, racePins, player, trail, flight },   getters, each optional:
 //                              boat() → { x, z, heading, sog, cog, trueWind: { angle, speed } } | null; track() → [{ x, z }];
+//                              player() → the played thing { as, x, z, heading, … } | null, trail() its track, flight() the glider's air
 //                              wind() → { fromRad, kn } | null (default: the boat's true wind); the rest as buildPois' src
 //     actions,                 optional overrides of the default service calls: { sail(row), target(row, aim), anchor(row, aim), race(row) }
 //                              → { ok, why? } or its promise
@@ -61,7 +62,7 @@ import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { S
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
-import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg, drawTessieTop } from './tessieGlyph.js';
+import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg } from './tessieGlyph.js';
 import { sailGlyphSvg, sloopPath } from './sailGlyph.js';
 import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
@@ -81,6 +82,8 @@ import { CSS } from './chartCss.js';
 import { display } from '../../engine/frameDriver.js';   // the page's frames: the display's, or the test clock's under ?testclock=1
 import { createFollow, createSlide, watchSize, pctOf } from './chartFollow.js';   // the drawn layer while the view follows: when to redraw, lay out, slide
 import { titleBlock, drawTitleBlock } from './titleBlock.js';
+import { drawFlight, drawPlayerMark, flightStatus, flightState } from './flightLayer.js';   // the glider's lens: its air, its fields, its launch, its reach, its heights
+import { drawTrack, windArrow, farWord } from './chartStrokes.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
 // a chart file by its row's asset (the sheets: ground.js SHEETS; the resorts' patches: sheetData.js PATCH_BAKE), in v2/assets/chart
@@ -117,7 +120,7 @@ const now = () => performance.now();   // a cost's clock (a draw's ms, a slice's
 const canvas2d = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
 export { chartActions, TRACK_JUMP_M, trackJump } from './chartActions.js';   // the default service calls behind the actions; her track's jumps
-import { chartActions, trackJump } from './chartActions.js';
+import { chartActions } from './chartActions.js';
 
 export function createChart({ hint = null, el, size = 'play', mode = 'play', services = null, sources = {}, actions = null, ground = {}, insets = {},
   touch: touchRead = () => false, reduced = () => false, view: view0 = null, ux = null, edgePan = () => false, panKeys = () => true } = {}) {
@@ -153,7 +156,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
   // the lens (chartLenses.js): which pins, pills, mark and verb this activity's chart has; Sail's is the chart as it was
   let lens = LENSES.sail;
   // the player's mark: the played thing ({ x, z, heading, depth }) while the lens draws it (Tessie's), else the boat; the boat then a quiet second mark
-  const player = () => { if (lens.glyph === 'sloop') return null; const p = src('player', null); return p && Number.isFinite(p.x) ? boatMark(p) : null; };
+  const player = () => { if (lens.glyph === 'sloop') return null; const p = src('player', null); return p && Number.isFinite(p.x) && (p.as ?? lens.id) === lens.id ? boatMark(p) : null; };
   const who = () => player() ?? boat();
   const secondOn = () => !!lens.second && !!player();
   const maxClass = (t = touch()) => (t && S.maxClass === 'C' ? 'B' : S.maxClass);
@@ -644,28 +647,18 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const mpp = v.mpp, mc = maxClass(touchNow), inView = (x, z, pad = 40) => { v.toPx(x, z, P); return P[0] > -pad && P[0] < W + pad && P[1] > -pad && P[1] < H + pad; };
 
     // your wake (with ux): every water sailed on this device, a faint broad band under today's track
-    if (uxApi?.wakeOn()) drawWake(g, v, uxApi.wake.voyages, { rgba, ink, deep: bg, mpp });
+    if (lens.routes && uxApi?.wakeOn()) drawWake(g, v, uxApi.wake.voyages, { rgba, ink, deep: bg, mpp });
     const wm = [];   // the boxes the streaks keep clear of: the buoys' arrows, the soundings, the names
     if (uxApi?.sailor?.wind) stats.stations += drawStations(g, v, src('windAt', null), { inView, inkOver, rgba, font: `500 13px ${UI}`, haloA: GROUND_INK.haloA, boxes: wm });   // the Wind row: the lake buoys' arrows, under the pins and names
-    // her track: a thin cream line on a navy edge, fading over the last CHART_TIMING.trackMin minutes of points (oldest faintest)
-    const tr = src('track', []);
-    if (tr.length > 1) {
-      const n = tr.length, keep = Math.min(n, Math.round(CHART_TIMING.trackMin * 60 / 1.5)), parts = 4;
-      g.lineWidth = 1.2; g.setLineDash([]);
-      for (let p = 0; p < parts; p++) {
-        const a0 = n - keep + Math.floor((keep * p) / parts), a1 = n - keep + Math.floor((keep * (p + 1)) / parts);
-        if (a1 - a0 < 1) continue;
-        g.beginPath(); v.toPx(tr[Math.max(0, a0 - 1)].x, tr[Math.max(0, a0 - 1)].z, P); g.moveTo(P[0], P[1]);
-        for (let i = a0; i < a1; i++) {   // a jump (a new start, a move by the storm) breaks the line: no stroke across water she never sailed
-          const q = tr[Math.max(0, i - 1)]; v.toPx(tr[i].x, tr[i].z, P);
-          if (trackJump(q, tr[i])) g.moveTo(P[0], P[1]); else g.lineTo(P[0], P[1]);
-        }
-        const ta = 0.18 + 0.5 * ((p + 1) / parts);
-        g.strokeStyle = rgba(bg, 0.5 * ta); g.lineWidth = 3.2; g.stroke(); g.strokeStyle = I(ta + 0.15); g.lineWidth = 1.2; g.stroke();
-      }
-    }
+    // her track (chartStrokes.js) over its last CHART_TIMING.trackMin minutes; another lens draws the played thing's own, never the boat's
+    const tr = lens.routes ? src('track', []) : player() ? src('trail', []) : [];
+    drawn.track = tr.length > 1 ? (lens.routes ? 'boat' : lens.id) : null;
+    if (tr.length > 1) drawTrack(g, v, tr, { keepN: Math.round(CHART_TIMING.trackMin * 40), I, E: (a) => rgba(bg, a) });
     // the passage plan's route (dashed ink: from the boat, through each waypoint, numbered) and Sail's mark (a brass ring: the beacon)
-    const rt = src('route', null), bNow = boat();
+    // the glider's air (flightLayer.js)
+    const F = drawn.flight = lens.flight && player() ? src('flight', null) : null;
+    const flightBoxes = F ? drawFlight(g, F, { toPx: (x, z) => v.toPx(x, z, [0, 0]), mpp, I, E: (a) => rgba(bg, a), label: true }) : [];
+    const rt = lens.routes ? src('route', null) : null, bNow = boat();
     const line = drawn.routeLine = rt?.pts?.length ? routeLine(bNow, rt, src('navLine', null)) : [];   // each leg round land (the planner's bends)
     if (line.length) {
       g.save(); g.beginPath();
@@ -675,7 +668,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     const routeKeep = route.pins(g, v, rt, I, bg);   // the numbered pins; a badge ("3–5") where pins would overlap: no name or label over them
     // the pilot's line to the target while NAV sails her there: the route's own dashed ink, from the boat through the planner's bends round land
-    const navPts = src('navLine', null);
+    const navPts = lens.routes ? src('navLine', null) : null;
     drawn.navLine = navPts && navPts.length > 1 ? navPts.map((q) => [q[0], q[1]]) : [];
     if (drawn.navLine.length) {
       g.save(); g.beginPath();
@@ -683,7 +676,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       g.lineWidth = 3.6; g.strokeStyle = rgba(bg, 0.6); g.stroke();
       g.setLineDash([6, 5]); g.lineWidth = 1.5; g.strokeStyle = I(0.92); g.stroke(); g.restore();
     }
-    const mk = src('mark', null);
+    const mk = lens.routes ? src('mark', null) : null;
     if (mk && Number.isFinite(mk.x)) {
       v.toPx(mk.x, mk.z, P);
       g.beginPath(); g.arc(P[0], P[1], 8, 0, Math.PI * 2); g.fillStyle = rgba(bg, 0.55); g.fill(); g.lineWidth = 1.4; g.strokeStyle = A(0.95); g.stroke();
@@ -692,7 +685,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     }
     // the points
     // a point fades in and out with its zoom class as the names do (0.2 s): the anchorages arrive at the middle zoom
-    const pois = [], keep = [];
+    const pois = [], keep = [...flightBoxes];
     poiFading = false;
     const heads = rows.filter((r) => isPin(r) && inView(r.x, r.z)).map((r) => { v.toPx(r.x, r.z, P); const ps = pinS(); return [P[0] - ps.R - 6, P[1] - ps.H - 6, P[0] + ps.R + 6, P[1] - ps.H + 2 * ps.R + 6]; });   // each pin's head: an anchorage glyph under it is not drawn (its name stays)
     // the Services row's marks: one a site, none touching a start's pin (head to tip) or another
@@ -793,24 +786,28 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       v.toPx(b.x, b.z, P);
       const hd = b.heading ?? 0, [hx, hy] = v.dirPx(hd), [cx, cy] = v.dirPx(b.cog ?? hd), vv = ((b.sog ?? 0) * 60) / mpp;
       if (vv > 3 && ownBoat && lens.vector && !pl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
-      if (pl) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy)); drawTessieTop(g, touchNow ? 1.5 : 1.3, rgba(bg, 0.85), A); g.restore(); }   // Tessie from above, turning with her heading
+      if (pl) {   // Tessie or the craft from above, turned to the heading; the craft's heights under it
+        drawPlayerMark(g, lens.glyph, pl, P, Math.atan2(hx, -hy), touchNow ? 1.5 : 1.3, rgba(bg, 0.85), A);
+        const ty = P[1] > H - ins.bottom - 60 ? P[1] - 26 : P[1] + 28, k = inkOver([[P[0] - 50, ty], [P[0] + 50, ty]], v);
+        if (F) stamp(g, flightStatus(F), k, { size: 12, base: 'middle', align: 'center' }, P[0], ty + 0.5);
+      }
       else if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
       const k = touchNow ? 1.5 : 1.3;
       sloopPath(g, k);
       g.strokeStyle = rgba(bg, 0.85); g.lineWidth = 3.6; g.stroke(); g.fillStyle = A(0.3); g.fill(); g.strokeStyle = A(1); g.lineWidth = 1.6; g.stroke();
       g.restore(); }   // ownBoat false: the map's boat layer (mapBoat.js) draws her, her heading and her wake instead
-      if (b.far) { g.font = `500 11px ${UI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = P[1] < H / 2 ? P[1] + 26 : P[1] - 26; g.lineWidth = 3; g.strokeStyle = rgba(bg, 0.85); g.strokeText(`${b.km} km ${b.dir} ›`, P[0], ty); g.fillStyle = A(0.95); g.fillText(`${b.km} km ${b.dir} ›`, P[0], ty); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }   // past the chart's edge: how far, which way
+      if (b.far) farWord(g, b, P, H, rgba(bg, 0.85), A(0.95));   // past the chart's edge: how far, which way
     }
     // the wind: one quiet arrow in the top-left corner (past the owner's inset), the knots beside it in tabular numerals at 60 %
     const tw = lens.wind ? b?.trueWind : null, wind = lens.wind ? (src('wind', null) ?? (tw ? { fromRad: (b.heading ?? 0) + tw.angle, kn: tw.speed / 0.514444 } : null)) : null;
     if (wind) {
-      const ax = ins.left + 30, ay = ins.top + 30, [ux, uy] = v.dirPx(wind.fromRad), L2 = 18;
-      const bx = ax + ux * L2 / 2, by = ay + uy * L2 / 2, hx = ax - ux * L2 / 2, hy = ay - uy * L2 / 2, px = -uy, py = ux;
-      g.beginPath(); g.moveTo(bx, by); g.lineTo(hx, hy); g.moveTo(hx + ux * 4.5 + px * 3.2, hy + uy * 4.5 + py * 3.2); g.lineTo(hx, hy); g.lineTo(hx + ux * 4.5 - px * 3.2, hy + uy * 4.5 - py * 3.2);
+      const ax = ins.left + 30, ay = ins.top + 30; windArrow(g, v, wind, ax, ay);
       const k = inkOver([[ax - 8, ay - 8], [ax + 8, ay + 8], [ax + 28, ay], [ax + 48, ay]], v);
       g.lineJoin = 'round'; g.strokeStyle = rgba(k.halo, 0.8); g.lineWidth = 3.5; g.stroke(); g.strokeStyle = rgba(k.ink, 0.92); g.lineWidth = 1.5; g.stroke();
       stamp(g, `${Math.round(wind.kn)} kn`, k, { size: 13, base: 'middle' }, ax + 18, ay + 0.5);
     }
+    drawn.wind = wind ? `${Math.round(wind.kn)} kn` : null;
+    drawn.mark = !b ? null : pl ? (lens.glyph === 'craft' ? `craft:${pl.craft}` : lens.glyph) : ownBoat ? 'sloop' : 'mapBoat';
     // the scale in nautical miles and north, bottom-right
     {
       const { nm, x0, x1, y, nx } = sc, k = inkOver([[nx, y - 14], [x0 - 24, y - 4], [x0, y - 2], [(x0 + x1) / 2, y - 2], [x1, y - 2]], v);
@@ -932,7 +929,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const ct = services?.get?.('chartTarget');
     if (curMode !== 'play' || !ct?.setWater) return false;
     // a tap on the target itself: its own card, Clear target (as a tap on the mark let it go on the old chart)
-    const mk = src('mark', null), mq = mk && Number.isFinite(mk.x) ? visView().toPx(mk.x, mk.z, [0, 0]) : null;
+    const mk = lens.routes ? src('mark', null) : null, mq = mk && Number.isFinite(mk.x) ? visView().toPx(mk.x, mk.z, [0, 0]) : null;
     if (mq && Math.hypot(mq[0] - px, mq[1] - py) <= (touch() ? 24 : 16)) {
       waterRow = { id: 'water', kind: 'water', x: mk.x, z: mk.z, name: 'Your target', line: '', actions: ['clearTarget'] };
       openCard(waterRow);
@@ -943,8 +940,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const land = Number.isFinite(d) && d <= 0, shoal = Number.isFinite(d) && d > 0 && d < 2;
     // Cruise: its navigator's one mark (no route). Sail (owner, 2026-12-01, Google-Maps-like): no route, Sail here · Plan route;
     // a planned route, Add stop · Make this the destination; sailing (a route under way or the Sail-here mark), Add stop · New destination
-    const acts = sailHereOn() ? routeActs() : lens.routes ? ['waterTarget'] : [];   // Cruise: its navigator's one mark (no route); Tessie: the depth only
-    const thin = !lens.routes && Number.isFinite(d) && d > 0 && d < src('deepM', 10) ? ' Too shallow for her.' : '';
+    const acts = sailHereOn() ? routeActs() : lens.routes ? ['waterTarget'] : [];   // Cruise: its navigator's one mark (no route); another lens: the depth only
+    const thin = lens.deepOnly && Number.isFinite(d) && d > 0 && d < src('deepM', 10) ? ' Too shallow for her.' : '';
     waterRow = { id: 'water', kind: 'water', x, z, name: land ? 'The shore' : shoal ? 'Shallows' : 'Open water',
       line: !Number.isFinite(d) ? '' : land ? 'Dry land.' : `${d < 10 ? d.toFixed(1) : Math.round(d)} m of water.${thin}`, actions: acts };
     openCard(waterRow);
@@ -1305,7 +1302,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     get shown() { return shown; },
     openWater: (x, z) => { const q = visView().toPx(x, z); return openWater(q[0], q[1]); },   // a test's and a probe's way to the water card
     get state() {
-      return { lens: lens.id, overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, gliding: !!anim, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
+      return { lens: lens.id, mark: drawn.mark ?? null, wind: drawn.wind ?? null, track: drawn.track ?? null, flight: flightState(drawn.flight), overview: size !== 'play' && view.mpp > OVERVIEW_MPP, legend: null, notes: drawn.notes.map((t) => ({ ...t })), pendingDest: pendingDest ? { ...pendingDest } : null, water: waterRow ? { x: +waterRow.x.toFixed(1), z: +waterRow.z.toFixed(1), actions: [...waterRow.actions] } : null, size, mode: curMode, view: { ...view }, gliding: !!anim, following, hover, focus: focusId, selected: selId, card: card.hidden ? null : { name: cardT.textContent, action: cardGo.hidden ? null : cardGo.textContent, say: cardSay.textContent },
         route: route.state(), ground: drawn.ground, sheets: [...drawn.sheets], sheetsLoaded: Object.keys(SHEETS).filter((id) => !!sheetImgs[id]), wide: { tier: wideTier, fetched: fl.asked, far: fl.state(), at: wideAt, drawn: drawn.wide, bytes: wideBake?.bytes ?? 0, stateLine: drawn.stateLine, pistes: { on: pistesOn, asked: pistesAsked, loaded: !!pistes, drawn: pistesDrawn, patches: Object.keys(patchImgs), patchesDrawn: drawn.patches ?? 0 }, seams: drawn.seams ?? 0, names: drawn.labels.filter((l) => l.id.startsWith('f-') && l.shown).map((l) => l.id) }, live: !!live, pois: drawn.pois.map((p) => ({ ...p })), labels: drawn.labels.map((l) => ({ ...l })), w: W, h: H, insets: { ...ins }, zoom: zoomRange(W, H, size, undefined, freeIns(), PAN),
         edge: { on: !!edgePan() && !touch(), dir: edgeDir, armed: edge.armed, pointer: ptrAt ? { ...ptrAt } : null, out: ptrOut ? { ...ptrOut } : null } };
     },

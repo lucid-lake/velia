@@ -298,6 +298,21 @@ window at the foot (height above the lake; height over the ground under it). Amb
 them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 
+**The chart follows the activity (`ui/chart/chartLenses.js` `LENSES.glider`, `ui/chart/flightLayer.js`, `sim/glider/chartAir.js`).**
+The menu's chart takes the lens of who you are (`mapScreen.js` toMenu: the played seam's id), and the panel's pick changes it at once
+both ways (`vesselPick`). Sail's own layers (the route, its pins and pill, the pilot's line, Sail's mark, your wake, the boat's track,
+the wind's knots, the map boat with her speed) are Sail's lens only (`routes`, `wind`); Tessie's lens and the glider's draw their
+player's own track (`sources.trail`: `sim/trail.js`, recorded by the played thing) and their own mark. The glider's lens: the flown
+craft's top view in amber (`ui/crafts.js` `CRAFT_MARKS`), its height over the lake and the ground and its climb under it ("427 m ·
+48 m AGL · +1.3 m/s", where Sail's map boat reads her knots), and its air from the played glider's `chart()`: the live thermals the air
+holds (a soft disc each, the core's size), the region rows' ridge walls (a band out over the face while the wind blows onto it at 3 m/s
+or more, else a dashed crest), the authored fields and the beaches round the launch that a touchdown grades sand, the launch's ramp
+("Launch"), and the glide's reach to the lake's level (the craft's best glide from its polar, the ring carried downwind by the air at
+the wing over the glide's time). The menu opens on it at 6 m a pixel. At the entrance its starts read "Launch near here"; in flight
+there is no start pin and no Sail verb, the places keep their cards, the boat is a quiet second mark ("Back to the boat": the activity
+switch's leave). The flight dials' map draws the same air in small over the chart without the sailor's marks (`drawMap` `sea: false`).
+Tests: `v2/tests/glider-chart.test.mjs`, `v2/tests/chart-lenses.test.mjs`, `v2/tests/pages/chartActivity.page.mjs`.
+
 **The gliders: the hang glider, the paraglider and the sailplane.** With Glider picked on the menu card the strip under its row holds
 the crafts, HANG GLIDER · PARAGLIDER · SAILPLANE, in the sub-modes' widget (small caps on the hairline spread across the term column, the
 chosen one's amber pip, one line while they fit and a second when they do not, the slot measured so nothing under it moves;
@@ -307,7 +322,7 @@ chosen one's amber pip, one line while they fit and a second when they do not, t
 re-flies it and its other buttons fly each other craft (saved: "Launch · Paraglider · Sailplane · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
 While you fly, the top bar's sub-mode slot holds the craft control (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
-`crafts`, `craftId` and `switchCraft`), the camera ▾'s kind (`ui/barPick.js`): the craft flown, its mark (`CHASE_MARK`: each craft's own,
+`crafts`, `craftId` and `switchCraft`), the camera ▾'s kind (`ui/barPick.js`): the craft flown, its mark (`ui/crafts.js` `CRAFT_MARKS`: each craft's own,
 the hang glider's a plan view, so it never repeats the activity's glider beside it), its word on the cream pill ("Hang glider") and a ▾;
 its menu lists the three crafts in the card's order, the flown one lit, and a row flies that craft, saved as the card's pick. Aloft the
 new craft takes over under the veil
