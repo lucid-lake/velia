@@ -7,8 +7,9 @@
 //   - from her deck under the roof, looking down through the deck's glass panel: the well drawn on 'tour-well' (its walls and its
 //     bottom glass at the opening's depth, so the water never shows inside the dry well), its white walls brighter than the dark deck,
 //     each lit by its own face (the back wall and the side wall differ: the corner between them reads), by day and by night; by day the
-//     lake under her through the glass (the lake's caustic light on the bed 5 m down, soft: no flat board, no crisp drawn web); by night the right-hand wall lit
-//     evenly from the opening down to the glass
+//     lake under her through the glass (the lake's caustic light on the bed 5 m down, soft: no flat board, no crisp drawn web), and in
+//     her shade the bed's own stones and boulders still read (no even haze); by night the right-hand wall lit evenly from the opening
+//     down to the glass
 //   - no page error
 // Run by `npm run test:pages:v2 -- glassWell`, or node v2/tests/pages/glassWell.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
@@ -79,6 +80,8 @@ try {
   await deck(BASE_Q, 'by day', (png) => {
     const dt = detail(png, 272, 125, 340, 150);   // the glass outside her shade
     check(dt > 0.8 && dt < 4, `the lake under her through the glass: the lake's caustic light on the bed 5 m down, soft (no flat board, no crisp web; detail ${dt.toFixed(2)}, between 0.8 and 4)`);
+    const ds = detail(png, 270, 158, 335, 185);   // the glass in her shade
+    check(ds > 0.8, `in her shade the lakebed's stones and boulders read through the glass, no even haze (detail ${ds.toFixed(2)}, over 0.8)`);
   });
   await deck(NIGHT_Q, 'by night', (png) => {
     const deep = lum(png, 360, 128, 380, 142), high = lum(png, 435, 185, 455, 200);
