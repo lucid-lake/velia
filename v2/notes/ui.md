@@ -66,6 +66,7 @@ chart; mounted once the terrain is whole), the station's `controlPanel.js`, `thr
 | `ui/plan.js`, `ui/planChart.js`, `ui/lakeBox.js` | the passage plan on the enlarged chart: v1's planner and course as v1's attachChart wires them, on the whole-lake chart from the baked grid `ui/planChart.bin` (the bay level v1's navigator chart; § The passage plan) |
 | `render/cockpit.js` | the cockpit on the GPU (below) |
 | `render/cockpit/asset.js` | the CKB1 reader (gzip, the JSON, the planar vertex streams, the atlas PNG, the PRO cover's frames), `composeNodes` |
+| `render/cockpit/switches.js` | the toggles seated as a boat's switch panel: each bat, its nut, boot and shadow 25 mm higher, its word 85 mm lower on REEF's word's line, DAWN's cap placard at 0.8 so ANCHOR's lit bat clears it (`seatSwitches`, in `render/cockpit.js editCockpit`) |
 | `render/cockpit/rig.js` | v1's cockpit3d.js `set()` on the baked nodes (toggles, key, needle, lever, TACK, MOOR, BINOS / VHF, PRO cover and cars, the fold's tip and sink, the faces' backlight, the night labels), the wheel and the winches as helmStation turns them, the compass card, the camera (v1's `cockpitView`), the projections |
 | `tools/v2-cockpit-bake.mjs` | the bake: v1's own Sail page in headless Chrome, its cockpit serialized (237 nodes, 146 draws, 58,627 triangles, 60 materials, a 2048² atlas of the engraved words, the compass card, the blob shadows and the sole's AO) → `assets/cockpit/{desktop,phone}.ckb.gz` (1.13 MB, 1.06 MB; committed; re-run after any change to v1's cockpit) |
 | `tools/v2-ui-film.mjs` | a film of the live UI with scripted hands on the film clock |
@@ -132,7 +133,7 @@ always show a Moor pill left of "⋯", as the anchor's control. Every MOOR surfa
 press): the cockpit's rocker, the grid's push, the flat pill and the upright phone's Moor cell), the plain **ANCHOR toggle** with its lamp as before the rotary (J's rule: lit while the anchor is out or she is on
 a ball), the REEF rotary unchanged. The cap's push-button is DAWN's alone. The cockpit's cells come from the bake's own `t:` anchors
 (`ui/station.js cockpitRects`), so a toggle added to the bake's row gets its cell; `controlPanel.js COCKPIT_ONLY` holds the MOOR rocker
-cell (the grid and the phone keep their small MOOR push). **The control hints:** each frame `createControlHints().step()` reads the
+cell (the grid and the phone keep their small MOOR push). **Each bat stands above its word:** a panel toggle over its engraved word, never across it, thrown on or off, at desktop and iPad sizes (`render/cockpit/switches.js`; the throw `rig.js TOGGLE_THROW`, 30° up from the panel's normal when on, 12° down when off; `tests/cockpit-switches.test.mjs` fails when a bat's screen box meets any word's). **The control hints:** each frame `createControlHints().step()` reads the
 seamanship and says which switch is wanted and when the skipper's line should name it. **The hinted switch glows so it is seen at 1×:**
 its lamp wears the cue material, which breathes between `CUE_GLOW` and the lit lamp's full amber at 1 Hz (a raised cosine; under Reduce
 Motion a steady 0.85), and its placard word glows the lamp's amber with it (the day map's cream letters lit in `HINT_INK`, `HINT_WORD` × the pulse; the
@@ -276,12 +277,26 @@ most nine rows hanging from a fixed top, and a 36 px glass button on the screen'
 closed, the same spot. H (a focus-stack global: over every card, never typed into a field, no repeat, no chord, no pad or dock key) or a
 click on the tab opens and closes it; the tab is out of the Tab order, so Space stays the round key. Rows by context, each a Keys page
 row by id (`ui/keyMap.js` `KEY_PANEL`): the boat (W S, Space, C, TARGET (the double-click on the water, `KEY_MARK`: a mouse cap "2×"); B, I, J lit by the moments of `src/ui/moments.js` `readMoments`, M moor always;
-then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the Menu's map, the binoculars, and Esc for any
-other card (the T wheel only once drawn). Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
+then the Pro row R F, always shown, its PRO tag lit while Pro is on), Cruise, Tessie, the glider (its flight keys, then three tip rows
+on reading its flight dial: full-width lines, no caps), the Menu's map and the binoculars. No row says Esc closes: every card closes on
+Esc, so a card with no keys of its own (the T wheel only once drawn) has no rows and the plate and its button step out of its way. Independent of the cockpit: the fold, Clear, the Calm fade and the helm view never move it.
 Out of the way while loading, on the first card and on a page over the live lake (Setup, Keys, the Logbook: the boat beside the card).
 Open on the first visit, then as left (`lakeshore.keyhelp.v1`; a stored key hints off starts it closed once). Where a keyboard is the
 hand (`src/core/features.js` `keyHelp`, live; `?keyhelp=0|1`; off in a capture). H no longer folds the cockpit on v2 (`calmHud.js`
 `foldKey: false`); the fold tabs do. Tests: `v2/tests/keyHelp.test.mjs`, `v2/tests/pages/keyHelp.page.mjs`.
+
+**The flight dials (`ui/aircraftDial.js`):** while the glider flies it owns both dial spots (Sail's Chart and Coach are off, as for
+Tessie): top-left the moving map (Sail's chart drawn round the wing by `drawMap`, heading up, a 3 km rim, north riding the rim, the place
+name in the foot), top-right the flight instrument, one round face read at 176 px: a light aircraft's airspeed indicator (indicated
+airspeed in knots, 0 at the lower left over 260°; the normal range a solid cream arc from the stall, the caution range dashed, the
+never-exceed speed a heavy radial line), a glider's variometer arc over the hub (zero at the top, climb clockwise, ±5 m/s; amber in lift), the
+rate in figures just under the hub, where the speed needle never passes in flight (the unit's word over the hub), and an altimeter
+window at the foot (height above the lake; height over the ground under it). Amber lights only a range the needle is in that needs care
+(the caution band, the margin over the stall) and lift, so the tip reads "Keep the speed needle on the solid arc". A craft is a row of
+`AIRCRAFT` (its face: scales per unit, the vario's end, the map's rim) plus its indicated speeds from its own flight model
+(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. A tablet stacks the instrument under the map; Calm never dims
+them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
+`v2/tests/pages/gliderDial.page.mjs`.
 
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button
 directly above H, the same size and style (a small bar chart; "System stats"), opens the performance numbers in the keys panel's place

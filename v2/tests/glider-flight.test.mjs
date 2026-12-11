@@ -3,8 +3,8 @@
 // energy, frame-rate independence, the air's carry and the ground contact. Every case runs through stepFrame at 1/60 s.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { POLARS, steadyGlide, quadPolar, checkPolar, RHO0 } from '../sim/glider/polars.js';
-import { createCraft, stepFrame, tick, rho, clTarget, airspeed, energy, teVario, poseOf, lerpPose } from '../sim/glider/flight.js';
+import { POLARS, steadyGlide, quadPolar, checkPolar, speedsOf, RHO0 } from '../sim/glider/polars.js';
+import { createCraft, stepFrame, tick, rho, clTarget, airspeed, indicated, energy, teVario, poseOf, lerpPose } from '../sim/glider/flight.js';
 import { createStepper, clampFrame } from '../../src/sim/sail/stepper.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 
@@ -320,4 +320,13 @@ test('L5: a glide onto the lake meets the water plane with its feet', () => {
   let at = null;
   fly(c, 10, () => { if (at == null && c.ground) at = { y: c.p.y, vDown: c.contact.vDown }; return HANDS; }, STILL, () => 0);
   near(at.y, P.footM, 1e-9, 'contact height'); assert.ok(at.vDown > 0);
+});
+
+test('indicated airspeed: what a pitot reads (true x sqrt(rho / RHO0)), so the stall is one figure at the lake and 600 m over it', () => {
+  const stall = speedsOf(P).stallMs;
+  for (const y of [0, 600]) {
+    const c = craft({ y, speedMs: stall * Math.sqrt(RHO0 / rho(y)) });
+    near(indicated(c), stall, 1e-9, `the stall at ${y} m, indicated`);
+    assert.ok(airspeed(c) > indicated(c) * 1.08, `${y} m: the true ${airspeed(c).toFixed(2)} m/s is over 8 % above the indicated (the lake sits at 1897 m)`);
+  }
 });

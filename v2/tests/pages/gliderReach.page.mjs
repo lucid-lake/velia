@@ -71,7 +71,7 @@ try {
     await maybe(page, () => window.__velia.played.get('glider').stats().view === 'eye' && document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent === 'Pilot', 3000, 'the pilot\'s eye, the button repainted');
     const pv = { view: (await G(page)).view, word: await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent) };
     check(pv.view === 'eye' && pv.word === 'Pilot', `a pick of Pilot: the pilot's eye, the button says Pilot (${JSON.stringify(pv)})`);
-    const help = await page.evaluate(() => [...document.querySelectorAll('.lk-help dt')].map((d) => d.textContent.trim().toLowerCase()));
+    const help = await page.evaluate(() => [...document.querySelectorAll('.lk-help dt:not(.tip)')].map((d) => d.textContent.trim().toLowerCase()));
     check(help.join('|') === 'bank|speed, flare|view|back to the boat', `the H panel: the glider's rows (${help.join(', ')})`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(700);
     await page.click('#lk-load .lk-links [data-go=keys]'); await page.waitForTimeout(700);

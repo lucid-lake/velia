@@ -125,7 +125,7 @@ try {
   // the binoculars
   await page.keyboard.press('KeyB'); await wait(page, 900);
   s = await snap(page);
-  check(s.ctx === 'bino' && s.rows === 'bino menu', `the binoculars: lower B, close Esc (${s.ctx}: ${s.rows}; ${s.stack})`);
+  check(s.ctx === 'bino' && s.rows === 'bino', `the binoculars: lower B, no Esc row (Esc closes every card) (${s.ctx}: ${s.rows}; ${s.stack})`);
   await page.keyboard.press('Escape'); await wait(page, 900);
   s = await snap(page);
   check(s.ctx === 'boat' && s.open === true && s.load === 'gone', `Esc lowers them; the panel stays open on the boat's rows (${s.ctx}, ${s.load})`);
@@ -133,7 +133,7 @@ try {
   // the Menu's map, a book over it
   await page.keyboard.press('Escape'); await wait(page, 900);
   s = await snap(page);
-  check(s.load === 'menu' && s.ctx === 'map' && s.rows === 'map-move map-zoom menu' && s.plate, `the Menu: the map's rows over the card (${s.ctx}: ${s.rows}; ${s.stack})`);
+  check(s.load === 'menu' && s.ctx === 'map' && s.rows === 'map-move map-zoom' && s.plate, `the Menu: the map's rows over the card, no Esc row (${s.ctx}: ${s.rows}; ${s.stack})`);
   const map0 = await page.evaluate(() => { const c = window.__velia.m4.ui.services.get('liveChart'); return c ? [c.state.view.cx, c.state.view.cz] : null; });
   await page.click('#lk-load .lk-link[data-go=logbook]').catch(() => page.evaluate(() => window.__velia.m4.ui.services.get('logbook').logbook.open()));
   await page.waitForFunction(() => document.querySelector('.lk-log')?.dataset.state === 'open', null, { timeout: 8000 }).catch(() => {});
