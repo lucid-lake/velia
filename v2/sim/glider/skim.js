@@ -1,6 +1,6 @@
 // The skim over the water: the feet's spray and the downwash under a wing low over the lake. Pure; one per played glider.
 //   const sk = createSkim();  sk.step(dt, w, out, at) → n   w: { x, y, z (the feet), vx, vz (the ground track, m/s), hWing (the wing over
-//     the lake, m), water (true over the lake) }; writes n spray drops (x, y, z, −alpha: the drawing's spray kind) into out from float
+//     the lake, m), water (true over the lake) }; writes n spray drops (x, y, z, then 6 + alpha: the drawing's spray kind 3, render/glider.js) into out from float
 //     index at; sk.drag the added drag coefficient now, sk.hiss 0..1 (the spray's hiss), sk.wash { x, z, ux, uz, k } or null
 //   sk.reset()
 // The spray: the feet 0 to 0.4 m over the water at over 10 m/s throw a thin trail of drops (SKIM.rate a second, each living lifeS,
@@ -8,7 +8,7 @@
 // over the lake the wing's air darkens the water under it (k 0 at 5 m, 1 at 1.5 m and under), along its track.
 export const SKIM = Object.freeze({ feetM: Object.freeze([0, 0.4]), fastMs: 10, rate: 90, lifeS: 0.8, max: 64, dragCd: 0.05, up: Object.freeze([1.5, 3.5]),
   back: 0.35, spread: 1.2, washM: Object.freeze([5, 1.5]) });
-const G = 9.81;
+const G = 9.81, SPRAY_KIND = 3;   // the motes' spray kind (render/glider.js vsMote)
 const hash = (n, k) => { let h = Math.imul(n, 0x27d4eb2d) ^ Math.imul(k, 0x165667b1); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 
 export function createSkim(K = SKIM) {
@@ -38,7 +38,7 @@ export function createSkim(K = SKIM) {
         if (!(d.t < K.lifeS)) continue;
         d.t += dt; d.x += d.vx * dt; d.z += d.vz * dt; d.vy -= G * dt; d.y += d.vy * dt;
         if (d.t >= K.lifeS || d.y < 0) { d.t = Infinity; continue; }
-        if (out && at + 4 * m + 3 < out.length) { const o = at + 4 * m; out[o] = d.x; out[o + 1] = d.y; out[o + 2] = d.z; out[o + 3] = -(1 - d.t / K.lifeS); m++; }
+        if (out && at + 4 * m + 3 < out.length) { const o = at + 4 * m; out[o] = d.x; out[o + 1] = d.y; out[o + 2] = d.z; out[o + 3] = 2 * SPRAY_KIND + Math.min(0.999, 1 - d.t / K.lifeS); m++; }
       }
       // the downwash
       const k = w.water && gs > 1 ? Math.min(1, Math.max(0, (K.washM[0] - w.hWing) / (K.washM[0] - K.washM[1]))) : 0;

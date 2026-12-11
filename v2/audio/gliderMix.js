@@ -1,9 +1,10 @@
 // The glider's sound, pure: the coded wind bed (audio/bedsMix.js stepWind) fed the pilot's airspeed as the wind at the ear, then
 // adjusted the way a flying ear hears it. No Web Audio here; the page's beds apply the result (main.js bedsInput's windAdjust).
 //   gliderWind(o, s) → o   o: stepWind's output (gains, hz, rate, pan, shots); s: { airspeed, vTrim, vs, edge, core, hAgl, overWater, craft,
-//     brake, hOver, shots }   craft: a VOICES row's id (the hang glider when absent); brake: 0..1, the brakes pulled (the paraglider's);
+//     brake, hOver, shots, hiss, cut }   craft: a VOICES row's id (the hang glider when absent); brake: 0..1, the brakes pulled (the paraglider's);
 //     hOver: the feet over the surface (the crowns, the ground, the lake); shots: this frame's crown swishes (createCrownSwish), passed on;
-//     hiss: 0..1 the feet's spray on a skim (sim/glider/skim.js), its hiss at GLIDER_WIND.hiss
+//     hiss: 0..1 the feet's spray on a skim (sim/glider/skim.js), its hiss at GLIDER_WIND.hiss; cut: 0..1, the crash's silence (1: the rush
+//     and the wires gone: the silence is the hit; living/gliderCrash.js)
 //   const sw = createCrownSwish(); sw.step(dt, wing, treeTop, out) → out   wing { x, y, z (the feet), vx, vz (the ground track) }, treeTop(x, z)
 //     the trees' top there (m above the lake), NaN where none stand: each
 //     crown top that passes abeam within SWISH.nearM of the feet this frame gives one shot { gain, pan } (gain SWISH.gain × (1 − d /
@@ -40,6 +41,8 @@ export function gliderWind(o, s, K = GLIDER_WIND) {
   o.gains.lap *= s.overWater ? 1 - smooth(K.lap[0], K.lap[1], h) : 0;
   o.gains.birds *= 1 - smooth(K.birds[0], K.birds[1], h);
   o.gains.loon *= 1 - smooth(K.birds[0], K.birds[1], h);
+  const quiet = 1 - Math.max(0, Math.min(1, s.cut ?? 0));
+  o.gains.wind *= quiet; if (o.gains.rig != null) o.gains.rig *= quiet;
   o.pan.wind = 0; o.pan.rig = 0;
   if (s.shots?.length && o.shots) o.shots.push(...s.shots);
   o.gains.hiss = K.hiss * Math.max(0, Math.min(1, s.hiss ?? 0));

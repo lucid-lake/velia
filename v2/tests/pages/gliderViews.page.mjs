@@ -58,8 +58,8 @@ try {
     for (let i = 0; i < 4; i++) { await page.keyboard.press('c'); await page.waitForTimeout(700); seen.push(await view(page)); }
     check(seen.join() === 'tip,front,side,chase', `C walks the views and wraps (${seen.join()})`);
     await page.keyboard.press('c'); await page.waitForTimeout(700);   // the wingtip, kept into the next flight
-    // down in the lake by the boat: the end card offers the hang glider
-    await page.evaluate(() => { const b = window.__velia.boat.state; window.__velia.played.get('glider').place({ x: b.x + 40, y: 2.2, z: b.z, heading: 0 }); });
+    // down in the lake by the boat (touching within its 30 m: a calm end, never a crash): the end card offers the hang glider
+    await page.evaluate(() => { const b = window.__velia.boat.state; window.__velia.played.get('glider').place({ x: b.x + 10, y: 1.4, z: b.z, heading: 0 }); });
     await page.waitForFunction(() => document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 30000 });
     await page.waitForTimeout(800);
     const btns = await page.evaluate(() => [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent.trim()));

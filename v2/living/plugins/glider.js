@@ -4,6 +4,7 @@
 // registry builds paced); a page without the deferred build (a capture) loads the chunk and builds them with the load.
 //   create.glider   the side record (the drawing made here only on a capture's load)
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
+//   audio           the page's sound door, kept for the crash's voices
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky)
 import { createSun } from '../../sim/sun.js';
@@ -28,7 +29,7 @@ export const GLIDER = {
   id: 'glider', group: 'glider', createAt: 'glider', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('playGlider').on,
   load: (c) => (c.pipesDefer ? null : import('../gliderPlay.js')),
-  create: (c, mod) => { const side = { mod: mod ?? null, render: null, ready: false, play: null }; if (mod) makeRender(c, side); return side; },
+  create: (c, mod) => { const side = { mod: mod ?? null, render: null, ready: false, play: null, audio: null }; if (mod) makeRender(c, side); return side; },
   at: {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
@@ -41,10 +42,12 @@ export const GLIDER = {
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
-          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id) });
+          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id),
+          forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null });
         return g.play;
       });
     },
+    audio: (g, c, audio) => { g.audio = audio; },   // the page's sound door: the crash's voices (audio/gliderCrashSound.js)
     'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawClear(pass, cc); },
   },

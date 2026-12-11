@@ -1,7 +1,8 @@
 // The glider's flight: a point mass flying a commanded CL and a commanded roll rate through real lift, drag and gravity.
 // Pure (no DOM, no clock, no randomness): numbers in, numbers out; tick() and stepFrame() allocate nothing.
 //   const c = createCraft('hang', { p: { x, y, z }, heading, speedMs, w: { x, y, z } });   a steady glide at that speed
-//   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h)
+//   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h); c.contact.touched and .hit:
+//                                              a touchdown in this frame and its speed down (m/s), though the lift may have carried it off again
 //   tick(c, ctl, air, groundY, dt)             one tick of dt
 //   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, stall, flare, ground }
 //   teVario(prevE, c, dt), energy(c), airspeed(c), indicated(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
@@ -50,7 +51,7 @@ function clForSpeed(polar, speedMs, r) {
 
 const vec = (o) => ({ x: o.x, y: o.y, z: o.z });
 const finite3 = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z);
-const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'vPrev', 'ground', 'heading', 't'];
+const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'broke', 'brkT', 'brkSide', 'vPrev', 'ground', 'heading', 't'];
 
 export function createCraft(polarOrId, at) {
   const polar = typeof polarOrId === 'string' ? POLARS[polarOrId] : polarOrId;
@@ -61,9 +62,9 @@ export function createCraft(polarOrId, at) {
   const c = {
     polar, p: vec(at.p),
     v: { x: V * cosG * Math.sin(h), y: -V * sinG, z: -V * cosG * Math.cos(h) },
-    bank: 0, held: null, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false,
+    bank: 0, held: null, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false, broke: false, brkT: Infinity, brkSide: 1,
     w: vec(at.w), vPrev: V, ground: false, heading: h, t: 0,
-    contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false },
+    contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false, hit: 0, touched: false },
     guards: { nan: 0, floor: 0 },
     good: null,
   };
@@ -126,10 +127,15 @@ export function tick(c, ctl, air, groundY, dt) {
   if (c.latched) target = Math.min(target, St.latch * P.clMax);
   target = Math.max(0, target + (P.kV * dVdt) / G);
   c.cl += (target - c.cl) * easeK(1 / (c.flare > 0.3 ? P.tauClFlare : P.tauCl), dt);
-  // 3. the stall: builds while the demand is past clMax (not in a flare), one break per pull
+  // 3. the stall: builds while the demand is past clMax (not in a flare), one break per pull. The break (St.brk) drops the nose and
+  // the low wing: the lift falls by up to brk.drop over brk.s, then comes back under the latch, so the wing dives, gathers speed and
+  // flies again, having lost about 10–14 m (none of it below 3 m: there S is the flare)
   if (c.cl > P.clMax && c.flare <= 0.3) c.stall += (1 - c.stall) * easeK(1 / St.tauIn, dt);
   else c.stall -= c.stall * easeK(1 / St.tauOut, dt);
+  if (pitch > St.ease) c.broke = false;
+  if (c.stall > 0.5 && !c.broke) { c.broke = true; c.brkT = 0; c.brkSide = c.bank < 0 ? -1 : 1; }
   if (c.stall > 0.5 && pitch <= St.ease) c.latched = true;
+  const brkOn = c.brkT < St.brk.s, brkK = brkOn ? Math.sin((Math.PI * c.brkT) / St.brk.s) : 0;
   // 4. the roll: a rate command toward the bank cap; let go above 10° holds that bank (the pilot holds the bar against a
   // thermal's push on one tip), below 8° rolls level
   const bankMax = P.bankMaxRad;
@@ -139,12 +145,13 @@ export function tick(c, ctl, air, groundY, dt) {
     const lim = Math.abs(roll) * P.roll.rateMax * (1 - 0.5 * c.stall);
     pCmd = clamp(P.roll.k * (Math.sign(roll) * bankMax - c.bank), -lim, lim);
   } else {
-    if (c.held == null && Math.abs(c.bank) > 10 * DEG) c.held = c.bank;
-    pCmd = c.held != null ? clamp(P.roll.kHold * (c.held - c.bank), -P.roll.rateMax, P.roll.rateMax) : -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
+    if (c.held == null && Math.abs(c.bank) > 10 * DEG && !(c.brkT < St.brk.flyS)) c.held = c.bank;
+    pCmd = c.held != null ? clamp(P.roll.kHold * (c.held - c.bank), -P.roll.rateMax, P.roll.rateMax) : brkOn ? 0 : -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
   }
   c.rollRate += (pCmd - c.rollRate) * easeK(1 / P.roll.tau, dt);
   const pEdge = clamp((P.kEdge * fin(air?.dw)) / P.spanM, -P.edgeMaxRad, P.edgeMaxRad);
-  c.bank = clamp(c.bank + (c.rollRate + pEdge) * dt, -BANK_LIMIT, BANK_LIMIT);
+  const pBrk = brkOn ? c.brkSide * St.brk.rollRad * (Math.PI / (2 * St.brk.s)) * brkK : 0;   // the low wing drops brk.rollRad over the break
+  c.bank = clamp(c.bank + (c.rollRate + pEdge + pBrk) * dt, -BANK_LIMIT, BANK_LIMIT);
   // 5. the shear step: the inertial velocity holds when the air changes (capped at 6 m/s² per axis)
   const cap = SHEAR_ACC * dt;
   const dwx = clamp(air.wx - c.w.x, -cap, cap), dwy = clamp(air.wy - c.w.y, -cap, cap), dwz = clamp(air.wz - c.w.z, -cap, cap);
@@ -155,6 +162,7 @@ export function tick(c, ctl, air, groundY, dt) {
   liftDir(c, c.bank);
   const gamma = Math.asin(clamp(T.y, -1, 1));
   let clEff = Math.min(c.cl, P.clMax + (P.clFlare - P.clMax) * c.flare) * (1 - St.drop * c.stall);
+  if (brkOn) clEff *= 1 - St.brk.drop * brkK;
   if (q > 0) clEff = Math.min(clEff, (P.nMax * m * G) / (q * P.areaM2));
   clEff = Math.max(0, clEff) * (1 - smooth(30 * DEG, 45 * DEG, gamma));
   c.clEff = clEff;
@@ -196,6 +204,7 @@ export function tick(c, ctl, air, groundY, dt) {
   // 11. guards
   if (!isFiniteCraft(c)) { restoreGood(c); c.guards.nan++; }
   else saveGood(c);
+  if (c.brkT !== Infinity) c.brkT += dt;
   c.t += dt;
   return c;
 }
@@ -205,7 +214,7 @@ function contactStep(c, groundY) {
   k.hFeet = c.p.y - P.footM - gY;
   k.vDown = 0;
   if (!c.ground && k.hFeet <= 0 && Number.isFinite(gY)) {
-    k.vDown = Math.max(0, -(c.v.y + c.w.y));
+    k.vDown = Math.max(0, -(c.v.y + c.w.y)); k.hit = Math.max(k.hit, k.vDown); k.touched = true;
     c.p.y = gY + P.footM; c.v.y = 0; c.ground = true; k.hFeet = 0;
   } else if (c.ground && Number.isFinite(gY)) { c.p.y = gY + P.footM; k.hFeet = 0; }
   k.groundSpeed = Math.hypot(c.v.x + c.w.x, c.v.z + c.w.z);
@@ -220,6 +229,7 @@ function contactStep(c, groundY) {
 
 export function stepFrame(c, ctl, air, groundY, dt) {
   const V = Math.hypot(c.v.x, c.v.y, c.v.z);
+  c.contact.hit = 0; c.contact.touched = false;   // this frame's touchdowns (a touch in its first half tick that lifts off in the second still counts)
   if (c.contact.hFeet < SUB_H || V > SUB_V) { tick(c, ctl, air, groundY, dt / 2); tick(c, ctl, air, groundY, dt / 2); }
   else tick(c, ctl, air, groundY, dt);
   return c;

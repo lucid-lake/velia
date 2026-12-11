@@ -107,7 +107,7 @@ test('the skim: the feet 0–0.4 m over the lake at over 10 m/s throw spray, his
   const at = (o) => { const sk = createSkim(), out = new Float32Array(400); let n = 0; for (let i = 0; i < 30; i++) n = sk.step(1 / 60, { x: 0, y: 0.2, z: -i * 0.3, vx: 0, vz: -18, hWing: 1.5, water: true, ...o }, out, 8); return { sk, n, out }; };
   const on = at({});
   assert.ok(on.n > 20 && on.sk.drag === SKIM.dragCd && on.sk.hiss > 0, `${on.n} drops`);
-  assert.ok(on.out[8 + 3] < 0 && on.out[8 + 1] >= 0, 'a drop: the spray kind, over the water');
+  assert.ok(Math.floor(on.out[8 + 3] / 2) === 3 && on.out[8 + 3] > 6 && on.out[8 + 1] >= 0, 'a drop: the motes\' spray kind (3), over the water');
   assert.equal(on.out[3], 0, 'the motes before it untouched');
   for (const o of [{ y: 0.5 }, { vz: -9 }, { water: false }]) { const r = at(o); assert.equal(r.n, 0, JSON.stringify(o)); assert.equal(r.sk.drag, 0); assert.equal(r.sk.hiss, 0); }
   assert.ok(Math.abs(at({}).sk.wash.k - 1) < 1e-9 && Math.abs(at({ hWing: 3.25 }).sk.wash.k - 0.5) < 1e-9);

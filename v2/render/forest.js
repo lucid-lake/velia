@@ -1366,6 +1366,20 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     },
     // test only (v2/tests/pages/towns.page.mjs): records [first, first + count) of the instance buffer, read back (makes a buffer)
     regionSlots: REGION_SLOTS, region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile],   // the rules' box (the start level's)
+    // the trees as drawn (the lidar's, the rules', the yards'; GPU records: x, z, the ground y, the packed bits), read back for the
+    // glider's crowns (sim/glider/canopyTop.js); treesVersion counts the places and scatters that move them (read again on a change)
+    get treesVersion() { return stats.places + stats.regionRuns; },
+    async readTrees() {
+      const parts = [[OFF.trees, picker.src.trees?.n ?? 0], [OFF.region, picker.src.region ? REGION_SLOTS : 0], [OFF.yard, yardN]].filter((p) => p[1] > 0);
+      const n = parts.reduce((s, p) => s + p[1], 0);
+      if (!n) return null;
+      const buf = device.createBuffer({ label: 'forest-trees-read', size: n * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      let o = 0;
+      for (const [first, count] of parts) { enc.copyBufferToBuffer(inst, first * 16, buf, o * 16, count * 16); o += count; }
+      device.queue.submit([enc.finish()]);
+      try { await buf.mapAsync(GPUMapMode.READ); return new Uint32Array(buf.getMappedRange().slice(0)); } finally { if (buf.mapState === 'mapped') buf.unmap(); buf.destroy(); }
+    },
     async readInst(first, count) {
       const buf = device.createBuffer({ size: count * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       const enc = device.createCommandEncoder(); enc.copyBufferToBuffer(inst, first * 16, buf, 0, count * 16); device.queue.submit([enc.finish()]);

@@ -7,6 +7,7 @@
 //   air.spanDiff(p, headingRad, spanM) the thermal lift at the left tip minus the right (the wing's edge roll)
 //   air.cues(eye, out, max) → n        working thermal bases near the eye, launch pins first (the motes' and the eagle's
 //                                      data): { id, launch, x, z, y0, strength, phase, leanX, leanZ }
+//   air.ridge                          the last at()'s ridge term (negative in a ridge's lee)
 //   air.cut()                          a clock cut: at() reads zeros until the next frame()
 //   air.view() → { live, thermals, ceilM, terms }
 // windField.sample(x, z, t) → { vx, vz, speed } (the surface wind, crest and lee included); aloft() → { vx, vz } (the flow
@@ -168,6 +169,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
 
   return {
     frame, at, spanDiff, cues,
+    get ridge() { return terms.ridge; },   // the last at()'s ridge term (m/s; negative in a ridge's lee: the crash's lee cause)
     cut() { F.ok = false; },
     view() { return { live: F.n, thermals: live.slice(0, F.n).map((t) => t.id), ceilM: env.ceilM, terms: { ...terms } }; },
   };
