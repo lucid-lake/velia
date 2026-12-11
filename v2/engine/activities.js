@@ -7,7 +7,8 @@
 //   id        stable: flags, storage and tests use it
 //   label     the button's word; sub: its italic line on the menu card's legend; glyph: its 24 px mark (ui/activityMarks.js: the top bar,
 //             the wheel, and the legend's fallback for a row with no engraved vignette in ui/activityArt.js)
-//   caption   the menu card's one line while it is picked (the slot Sail's sub-modes take); go: the go button's word (Set sail, Dive in)
+//   caption   the menu card's one line while it is picked (the slot Sail's sub-modes take; the glider's slot shows its crafts, ui/chart/
+//             panelPlan.js CRAFTS, and its caption is their group's description); go: the go button's word (Set sail, Dive in)
 //   art       optional { fine, bold }: the row's own engraved vignette markup (ui/activityArt.js's frame); a row without it and without
 //             an entry in ui/activityArt.js ART shows its glyph in the cartouche
 // The table's order is each activity's fixed slot: the card, the wheel and the number keys list them in it, and a new row is appended,

@@ -96,3 +96,42 @@ test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand withi
   assert.ok(Math.hypot(end.x - touch.x, end.z - touch.z) < 60, `ran out ${Math.hypot(end.x - touch.x, end.z - touch.z).toFixed(1)} m`);
   assert.equal(end.airspeed, 0); assert.ok(Math.abs(end.y - GROUND - POLARS.hang.footM) < 1e-6, 'on the feet');
 });
+
+test('the craft picked flies: the paraglider\'s polar, its camera rig farther back, its swing in a turn\'s entry, the drawn pose\'s craft, brakes and swing', () => {
+  let craft = 'para';
+  const poses = [];
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
+    veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => craft });
+  assert.ok(G.swap().ok);
+  assert.equal(G.craft.polar, POLARS.para, 'the paraglider\'s row');
+  let cam = null; for (let i = 0; i < 30; i++) cam = frame(G, {});
+  const p = G.craft.p, back = Math.hypot(cam.pos[0] - p.x, cam.pos[2] - p.z);
+  assert.ok(back > 20, `the chase sits ${back.toFixed(1)} m back to frame the canopy and the pilot`);
+  G.hold(['KeyD']); let lead = 0;
+  for (let i = 0; i < 90; i++) { frame(G, {}); lead = Math.max(lead, G.stats().swing.roll); }
+  assert.ok(lead > 1, `entering the turn the canopy leads the pilot by ${lead}°`);
+  const last = poses.at(-1);
+  assert.equal(last.craft, 'para'); assert.ok(last.brake[1] > 0.5 && last.brake[0] === 0, `the right brake pulled (${last.brake})`);
+  // another craft picked on the card: the flight relaunches as it
+  craft = 'hang'; G.hold([]); for (let i = 0; i < 3; i++) frame(G, {});
+  assert.equal(G.craft.polar, POLARS.hang, 'relaunched as the hang glider');
+  assert.equal(poses.at(-1).craft, 'hang');
+});
+
+test('the paraglider down: the brakes on and its canopy surges over the standing pilot to the ground ahead within 2 s', () => {
+  const poses = [];
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
+    veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'para' });
+  G.swap(); frame(G, {});
+  G.place({ x: 0, y: GROUND + POLARS.para.footM + 4, z: 0, heading: 0 });
+  for (let i = 0; i < 60 * 12 && !['stand', 'ended'].includes(G.stats().state); i++) { G.hold(G.craft.contact.hFeet < 2.5 ? ['KeyS'] : []); frame(G, {}); }
+  for (let i = 0; i < 150; i++) frame(G, {});
+  const s = G.stats(), last = poses.at(-1);
+  assert.ok(['stand', 'ended'].includes(s.state), `down (${s.state})`);
+  assert.ok(Math.abs(s.swing.pitch - 100) < 1, `the canopy on the ground ahead (${s.swing.pitch}°)`);
+  assert.deepEqual(last.brake, [1, 1]);
+});

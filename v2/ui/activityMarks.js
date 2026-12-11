@@ -18,4 +18,7 @@ export const MARKS = Object.freeze({
   // the hang glider seen from below and ahead: the delta wing (its nose, the swept leading edges, the scalloped trailing edge), the
   // keel, and the control frame's triangle hanging under it, in the same open line
   glider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 2 11.5c3.2-.6 6.5-.7 10-.2 3.5-.5 6.8-.4 10 .2Z"/><path d="M12 6v5.3M12 11.3 9.4 18h5.2Z"/></svg>',
+  // the paraglider seen from behind: the canopy's arc (its tips turned down), the lines gathering to the pilot under it; the flight
+  // dials' map draws it at the craft (ui/aircraftDial.js)
+  paraglider: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5C4.6 6.6 8 4.8 12 4.8s7.4 1.8 9 5.7"/><path d="M4.6 9.6 11 18.4M19.4 9.6 13 18.4M12 18.6h0"/></svg>',
 });

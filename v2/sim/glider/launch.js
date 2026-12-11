@@ -5,7 +5,7 @@
 //     sites: { launches: [{ id, name, slope: [x, z], facingDeg? }] } or null (the region rows' authored launches: regions.js
 //     gliderSitesOf; one within 3.5 km of the boat and sunlit enough now is taken first); thermals (optional): pins the launch thermal;
 //     windAt (optional) (x, z) → { vx, vz }: the surface wind there (the lee, and the core's lean as the air leans it: by the
-//     wind at its source).
+//     wind at its source); polar: the craft's row (its trim speed, and its height band: LAUNCH.bands, else height).
 //   → { ok: true, site: { id, name, slope: { x, z }, facingDeg, source }, thermalId, at: { p, heading, speedMs },
 //       eagle: { x, y, z }, hourTo: null | 17.5 }
 // The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
@@ -30,6 +30,7 @@ export const LAUNCH = Object.freeze({
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
   authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
   height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
+  bands: { para: [200, 300] },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
@@ -123,7 +124,8 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
 
   function place(st, over = null) {
     const D = dayCurve(h), zi = Math.max(THERMALS.pin.zi, THERMALS.ziLo + (THERMALS.ziHi - THERMALS.ziLo) * D);
-    const up = over ?? Math.min(L.height[1], Math.max(L.height[0], 0.32 * zi));
+    const band = L.bands[polar.id] ?? L.height;
+    const up = over ?? Math.min(band[1], Math.max(band[0], 0.32 * zi));
     const thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
     const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
     const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));

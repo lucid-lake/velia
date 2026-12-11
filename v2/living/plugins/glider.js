@@ -10,6 +10,7 @@ import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
+import { pageSettings } from '../../ui/settingsStore.js';
 
 const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const s = el.dataset.state; return ((s === 'home' || s === 'menu' || s === 'attract' || s === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
@@ -40,14 +41,14 @@ export const GLIDER = {
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
-          touch: () => c.feature('gliderTouch').on, pad: firstPad });
+          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider') });
         return g.play;
       });
     },
     'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawClear(pass, cc); },
   },
-  stats: (g) => ({ glider: g?.play ? g.play.stats() : null }),
+  stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)
   hook: (g, c) => ({ glider: g?.play ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; } }),
 };

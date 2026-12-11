@@ -59,7 +59,8 @@ try {
     check(!!L.picks && near(L.strip.y, sail.b) && near(L.strip.x, sail.text.x) && L.go.word === 'Set sail',
       `Sail chosen: its sub-modes right under its row, on the term column (strip ${JSON.stringify(L.strip)}, Sail ${JSON.stringify(sail)}), Set sail`);
     const go0 = L.go.y;
-    for (const [id, word, said, next] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider'], ['glider', 'Launch', /^Launches /, null]]) {
+    // the glider's strip holds its crafts (controls, full ink like Sail's sub-modes), Tessie's her caption
+    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider$/, null, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);
@@ -67,7 +68,7 @@ try {
       check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, r.text.x) && said.test(L.cap.text), `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
       const below = next ? L.rows.find((x) => x.id === next).y : L.place.y;
       check(L.cap.b + 6 <= below, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
-      check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the row's line (${L.cap.ink})`);
+      if (quiet) check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the row's line (${L.cap.ink})`);
       check(L.go.word === word && L.go.y === go0, `${id}: the go button reads ${word} and stays at y ${go0} (${L.go.word}, ${L.go.y})`);
     }
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);

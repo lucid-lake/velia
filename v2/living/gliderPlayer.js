@@ -1,11 +1,13 @@
 // The glider as the played thing (the seam: engine/player.js), in its own chunk (living/gliderPlay.js). Launch puts you aloft
-// beside a working thermal near your start; you fly a hang glider on the real flight model (sim/glider/flight.js) through the air
+// beside a working thermal near your start; you fly the craft picked on the menu card (a hang glider or a paraglider: one flight model,
+// sim/glider/flight.js, a row of sim/glider/polars.js each; the paraglider's pilot swings under its canopy, sim/glider/swing.js) through the air
 // (sim/glider/lift.js, sim/thermals.js); the camera is the level-horizon chase or the pilot's eye (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad() }   touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null
+//     pad(), craft() }   touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
+//     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (Chase, Pilot) and a pick, under the dip as C
 //   G.again()   the end card's Launch: a fresh Launch under the veil
@@ -20,14 +22,15 @@
 // off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
 // airspeed, climb and height top-right), shown only while you fly.
 import { createCraft, stepFrame, poseOf, lerpPose, airspeed, indicated, rho } from '../sim/glider/flight.js';
-import { POLARS, steadyGlide, speedsOf, G as GRAV } from '../sim/glider/polars.js';
+import { POLARS, steadyGlide, speedsOf, cdOf, G as GRAV } from '../sim/glider/polars.js';
+import { createSwing } from '../sim/glider/swing.js';
 import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch } from '../sim/glider/launch.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
 import { createCover, createKindAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
-import { createGliderCam } from '../sim/gliderCam.js';
+import { createGliderCam, GCAM_PARA } from '../sim/gliderCam.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
 import { bayPlaces } from '../sim/birds.js';
 import { gliderWind } from '../audio/gliderMix.js';
@@ -42,7 +45,8 @@ export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', '
 // every other key Sail binds: taken and dropped while you fly (the boat never hears them); T, Esc and H pass to their owners
 export const GLIDER_INERT = new Set(['Space', 'KeyN', 'KeyR', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
-export const PLAY = Object.freeze({ veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
+export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglider down: its canopy surges on and drops to the ground ahead of the standing pilot over 2 s
+  veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5,
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
   motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9 }) });
@@ -64,20 +68,24 @@ const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RIN
 
 export function createGliderPlayer(ctx) {
   const { B, height } = ctx;
-  const polar = POLARS.hang;
+  // the craft: the one picked (ctx.craft(): the menu card's craft row, the settings' glider), read at each Launch; a flight keeps its own
+  let polar = POLARS.hang;
+  const pick = () => { const id = ctx.craft?.(); return POLARS[id] ? id : 'hang'; };
   const groundY = (x, z) => Math.max(0, height(x, z));
   const cover = createCover(coverTable), sites = ctx.sites ?? null, kindAt = createKindAt({ height, cover, fields: sites?.fields });
   const thermals = createThermals({ seed: ctx.seed ?? 1, height, anchors: bayPlaces({ heightAt: height }, ctx.seed ?? 1).thermals });
   let tReal = 0;
   const air = createAir({ windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1 });
   const land = createLanding({ height, kindAt, coverOf: (x, z, o) => cover.coverOf(x, z, o) });
-  const cam = createGliderCam(), ramp = createKeyRamp();
+  const cams = { hang: createGliderCam(), para: createGliderCam(GCAM_PARA) }, ramp = createKeyRamp(), swing = createSwing();
+  let cam = cams.hang, dialsFor = null;
+  const brake = [0, 0], drawnSwing = { roll: 0, pitch: 0 };   // the paraglider's brakes as drawn (left, right: 0..1) and its canopy's swing
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
-  const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null };
+  const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0 };
-  const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false };
+  const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0 };
   const motes = new Float32Array(160 * 4), cues = [];
   const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
   let moteN = 0, endCard = null, dials = null;
@@ -152,6 +160,15 @@ export function createGliderPlayer(ctx) {
   // ---- the flight ----
   function begin(L) {
     const p = L.at.p;
+    polar = L.polar;
+    if (cams[polar.id] !== cam) { cams[polar.id].view(cam.mode); cam = cams[polar.id]; }
+    if (doc && dialsFor !== polar.id) {
+      dials?.el?.remove();
+      dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
+      dialsFor = polar.id;
+    }
+    dials?.show(S.active);
+    swing.reset(); brake[0] = 0; brake[1] = 0; S.down = 0;
     air.frame(p);
     air.at(p, airRec);
     S.craft = createCraft(polar, { p, heading: L.at.heading, speedMs: L.at.speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz } });
@@ -184,16 +201,17 @@ export function createGliderPlayer(ctx) {
 
   function launch() {
     const s = B.state, hour = ctx.hour();
+    const next = POLARS[pick()];
     const L = findLaunch({ from: { x: s.x, z: s.z }, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], sites, thermals,
-      windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side });
+      windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side, polar: next });
     if (L.hourTo != null) ctx.glideHour?.(L.hourTo, 2);
+    L.polar = next;
     return L;
   }
 
   function apply(on) {
     S.active = on;
     doc?.documentElement?.toggleAttribute('data-glider-play', on);
-    if (on && doc && !dials) dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
     dials?.show(on);
     svc()?.get?.('hint')?.away?.(on, (kind) => /(^|\.)glider(\.|$)/.test(kind ?? ''));
     svc()?.get?.('vesselPick')?.set?.(on ? 'glider' : 'halcyon', { quiet: true });
@@ -243,7 +261,17 @@ export function createGliderPlayer(ctx) {
       const ev = land.step(c, DT, tReal);
       if (ev?.state === 'settle' && ctx.veil) ctx.veil(1, PLAY.settleVeilS);
       poseOf(c, cur);
+      if (polar.id === 'para') swing.step(DT, (cur.bank - prev.bank) / DT, (cur.airspeed - prev.airspeed) / DT);
     }
+    // the brakes as drawn: a bank pulls its side, slower (S) pulls both, a flare both all the way
+    const both = Math.max(0, -ctl.pitch) + c.flare;
+    brake[0] = Math.min(1, Math.max(0, -ctl.roll) + both); brake[1] = Math.min(1, Math.max(0, ctl.roll) + both);
+    // down on the ground the pilot pulls both brakes; the canopy, no longer carrying them, surges on over their head and drops ahead
+    const grounded = land.state === 'ground' || land.state === 'stand' || land.state === 'ended';
+    S.down = grounded ? Math.min(1, S.down + dt / PLAY.downS) : 0;
+    if (grounded) { brake[0] = 1; brake[1] = 1; }
+    const e = S.down * S.down * (3 - 2 * S.down);
+    drawnSwing.roll = swing.roll * (1 - e); drawnSwing.pitch = swing.pitch * (1 - e) + e * PLAY.downDeg * DEG;
     lerpPose(prev, cur, S.acc / DT, drawn);
     // the pilot: upright for the landing below 40 m over land, prone again over 60 m
     const hAgl = c.p.y - polar.footM - groundY(c.p.x, c.p.z), overWater = height(c.p.x, c.p.z) < 0;
@@ -253,7 +281,7 @@ export function createGliderPlayer(ctx) {
     const V = airspeed(c), r = rho(c.p.y);
     sound.airspeed = V; sound.vTrim = steadyGlide(polar, polar.clTrim, r).speedMs;
     sound.vs = Math.sqrt((2 * polar.massKg * GRAV) / (r * polar.areaM2 * polar.clMax * Math.max(0.3, Math.cos(c.bank))));
-    sound.hAgl = hAgl; sound.overWater = overWater;
+    sound.hAgl = hAgl; sound.overWater = overWater; sound.craft = polar.id; sound.brake = polar.id === 'para' ? (brake[0] + brake[1]) / 2 : 0;
     const n = air.cues(c.p, cues, 6); let core = 0, edge = 0;
     for (let i = 0; i < n; i++) { const q = cues[i], d = Math.hypot(q.x + q.leanX * (c.p.y - q.y0) - c.p.x, q.z + q.leanZ * (c.p.y - q.y0) - c.p.z); core = Math.max(core, smooth(80, 20, d)); edge = Math.max(edge, smooth(160, 90, d) * (1 - smooth(60, 20, d))); }
     sound.core = core; sound.edge = edge;
@@ -338,6 +366,7 @@ export function createGliderPlayer(ctx) {
         else if (ctx.render?.()) self.swap(S.pending.entry);
       }
       if (!S.active || !S.craft) return;
+      if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { self.again(); return; }   // another craft picked on the menu card: launched when it closes
       if (!ctx.headless) stepPad(dt);
       if (S.viewEdge) { S.viewEdge = false; self.setView(cam.mode === 'chase' ? 'eye' : 'chase'); }
       stepFlight(dt);
@@ -351,8 +380,10 @@ export function createGliderPlayer(ctx) {
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);
-      ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch: drawn.pitch, bank: drawn.bank,
-        n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright }, motes, moteN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
+      // the paraglider hangs on its lines: drawn along the air's force on it (lift and drag), which is upright in a steady glide
+      const para = polar.id === 'para', cl = Math.max(drawn.cl, 0.3), pitch = para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : drawn.pitch;
+      ctx.render?.()?.update(land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water') ? null : { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank,
+        n, shift: ctl.roll, V, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake }, motes, moteN, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
     },
     camera(dt, c, orbit = null) {
       if (tReal < S.holdUntil) return S.held ?? c;
@@ -387,7 +418,7 @@ export function createGliderPlayer(ctx) {
     get craft() { return S.craft; },
     stats() {
       const c = S.craft;
-      return { active: S.active, state: land.state, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3) } : null,
+      return { active: S.active, craftId: polar.id, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: land.state, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3) } : null,
         craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2) } : null,
         air: air.view(), motes: moteN, tReal: +tReal.toFixed(2), loop: S.loop?.state ?? null, pass: S.lastHeli ? { ...S.lastHeli } : null, sound: { ...sound } };
     },

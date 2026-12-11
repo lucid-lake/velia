@@ -34,6 +34,7 @@ export const SETTINGS = {
   lang: 'en',                // the language (LANGS; the picker is the chip on the loading card, src/ui/loading.js setLang; P2: Chinese)
   vessel: 'halcyon',         // the chosen vessel (src/vessels/); ?vessel= wins
   lastMode: '',              // v2's panel (modeSelects): the mode last entered (cruise | sail | regatta), lit first on the entrance; '' none yet (Sail)
+  glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para
   birthplace: '',            // where a sail starts (v2/sim/birthplace.js): '' none picked yet (the first visit's row, Off Fannette; an old 'tessie' reads as it), or a row id of the waters' birthplaces (an old 'random' reads as the first); ?birth= wins for one load
 };
 const PROFILE_IDS = ['new', 'sail', 'race'];
@@ -46,6 +47,7 @@ export const EDGE_INSTRUMENTS = ['auto', 'always', 'off'];
 export const WIND_LINES = ['on', 'auto', 'off'];
 // the quality choices: auto picks a tier at start (and a slow governor steps it down); the others pin one
 export const QUALITY = ['auto', 'high', 'balanced', 'low'];
+export const GLIDERS = ['hang', 'para'];   // the gliders v2 flies (v2/sim/glider/polars.js POLARS)
 const KEY = 'lakeshore.settings.v1';
 // The store keeps only the keys the player chose (format 2, `_v: 2`), so a later change of a default reaches them. Format 1
 // (before 2026-11-12) saved every value at each change, which froze the defaults of the day: a player who touched any
@@ -66,6 +68,7 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
     v[k] = saved[k]; chosen.add(k);
   }
   if (!QUALITY.includes(v.quality)) v.quality = 'auto';
+  if (!GLIDERS.includes(v.glider)) v.glider = 'hang';
   if (!WORDS.includes(v.words)) v.words = 'both';
   if (!GENNAKER_MODES.includes(v.gennaker)) v.gennaker = 'auto';
   if (!WIND_LINES.includes(v.windLines)) v.windLines = 'off';
@@ -82,7 +85,7 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
     all: () => ({ ...v }),
     set(k, value) {
       if (k === 'hud' && value === 'off') value = 'clear';
-      if (!(k in SETTINGS) || typeof value !== typeof SETTINGS[k] || (k === 'quality' && !QUALITY.includes(value)) || (k === 'words' && !WORDS.includes(value)) || (k === 'gennaker' && !GENNAKER_MODES.includes(value)) || (k === 'windLines' && !WIND_LINES.includes(value)) || (k === 'display' && !DISPLAY.includes(value)) || (k === 'edgeInstruments' && !EDGE_INSTRUMENTS.includes(value)) || (k === 'hud' && !HUD.includes(value)) || (k === 'profile' && !PROFILE_IDS.includes(value)) || (k === 'lang' && !LANGS.includes(value))) return v[k];
+      if (!(k in SETTINGS) || typeof value !== typeof SETTINGS[k] || (k === 'quality' && !QUALITY.includes(value)) || (k === 'words' && !WORDS.includes(value)) || (k === 'gennaker' && !GENNAKER_MODES.includes(value)) || (k === 'windLines' && !WIND_LINES.includes(value)) || (k === 'display' && !DISPLAY.includes(value)) || (k === 'edgeInstruments' && !EDGE_INSTRUMENTS.includes(value)) || (k === 'hud' && !HUD.includes(value)) || (k === 'profile' && !PROFILE_IDS.includes(value)) || (k === 'lang' && !LANGS.includes(value)) || (k === 'glider' && !GLIDERS.includes(value))) return v[k];
       v[k] = value; chosen.add(k);
       const out = { _v: FORMAT }; for (const c of chosen) out[c] = v[c];
       try { storage?.setItem(KEY, JSON.stringify(out)); } catch { /* private mode: memory only */ }
