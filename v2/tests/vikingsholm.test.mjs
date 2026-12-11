@@ -206,7 +206,11 @@ test('the granite\'s and the shakes\' own shading take the weathering, at their 
   assert.equal(S11.expr('A = ', { weathered, p, v: { a: one, b: one }, tone: 0.5, line: 1, along: 2, sharp: 0.8 }), mark, 'the shakes weathered');
   assert.deepEqual(seen, [0.3, 0.8], 'at the shakes\' own sharpness');
   // the turf (kind 9): its tussocks and hollows, a factor round 1 from the noise, a metre or two across
-  const tuss = (q, nz) => { let at = null; const k = wgslScope(src, '} else if (kind == 9u) {').every('A *= ', { q, mxNoise: (x) => { at = x; return nz; } }, '} else if (kind == 11u) {'); return { k, at }; };
+  const tuss = (q, nz) => {
+    let at = null;
+    const k = wgslScope(src, '} else if (kind == 9u) {').every('A *= ', { q, mxNoise: (x) => { at = x; return nz; } }, '} else if (kind == 11u) {');
+    return { k, at };
+  };
   const lo = tuss(0, -0.6).k, hi = tuss(0, 0.6).k;
   assert.ok(lo.length === 1 && hi[0] - lo[0] > 0.3 && Math.abs((hi[0] + lo[0]) / 2 - 1) < 0.05, `the tussocks ${lo[0]?.toFixed(2)}..${hi[0]?.toFixed(2)} of the turf's tone`);
   const size = 1 / (tuss(1, 0).at - tuss(0, 0).at);
