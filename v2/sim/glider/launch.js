@@ -2,7 +2,8 @@
 //   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, windAt, side }) → LaunchResult
 //     from { x, z } the boat; hour the day clock; height(x, z) m above the lake; sunAt(h) → { x, y, z, elevDeg };
 //     cover: createCover(table); towns: [{ x, z, place }] (the region names; 'town' and 'village' are kept clear);
-//     sites: { launches: [{ id, name, slope: [x, z], facingDeg }] } or null; thermals (optional): pins the launch thermal;
+//     sites: { launches: [{ id, name, slope: [x, z], facingDeg? }] } or null (the region rows' authored launches: regions.js
+//     gliderSitesOf; one within 3.5 km of the boat and sunlit enough now is taken first); thermals (optional): pins the launch thermal;
 //     windAt (optional) (x, z) → { vx, vz }: the surface wind there (the lee, and the core's lean as the air leans it: by the
 //     wind at its source).
 //   → { ok: true, site: { id, name, slope: { x, z }, facingDeg, source }, thermalId, at: { p, heading, speedMs },
@@ -16,9 +17,8 @@
 // fails: with no slope, the thermal goes 300 m inland of the nearest shore and the wing 400 m above it, on its circle.
 // Before the sun is 3° up the hour glides to 17:30 first.
 // The pose: a third of the lift's top above the thermal's source or the slope, whichever is higher, within 300–450 m (Allen's
-// mean updraft is near its peak from a quarter to a third of the top and wider there; that high, her chase view over a shore
-// slope looks out past the beach to the lake), heading along the contour
-// with the low sun behind or beside the camera, at trim speed, already on the circle a pilot flies in that core: 32 m from it on
+// mean updraft is near its peak from a quarter to a third of the top and wider there), heading where her chase view holds the
+// most lake with a low sun out of the frame, at trim speed, already on the circle a pilot flies in that core: 32 m from it on
 // the side she turns (side 1: clockwise from above, the eagle's way), 25 m ahead of abeam, so a bank keeps her climbing from the
 // first frame; raised in 50 m steps until 600 m ahead clears the ground by 150 m.
 import { THERMALS, dayCurve } from '../thermals.js';
@@ -34,6 +34,7 @@ export const LAUNCH = Object.freeze({
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4 },
   lee: { upM: 250, downM: 500, cap: 0.5, fullMs: 6 },
+  view: { fromDeg: 3, toDeg: 34, rays: 16, sunHighDeg: 25, sunOffDeg: 45 },   // the launch heading: the chase view's lower band (its lens 50°, pitched 10° down)
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
@@ -104,8 +105,9 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
 
   let site = null;
   for (const a of sites?.launches ?? []) {
+    if (Math.hypot(a.slope[0] - from.x, a.slope[1] - from.z) > L.reach[1]) continue;
     const n = normal(a.slope[0], a.slope[1]);
-    if (ins(n) >= L.authoredIns) { site = { id: a.id, name: a.name, slope: { x: a.slope[0], z: a.slope[1] }, facingDeg: a.facingDeg, source: 'authored' }; break; }
+    if (ins(n) >= L.authoredIns) { site = { id: a.id, name: a.name, slope: { x: a.slope[0], z: a.slope[1] }, facingDeg: a.facingDeg ?? facingOf(n), source: 'authored' }; break; }
   }
   for (const R of site ? [] : L.reach) {
     let best = null;
@@ -125,14 +127,10 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
     const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
     const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));
-    // along the contour, the way that keeps the sun behind or beside
-    const f = st.facingDeg * DEG, az = Math.atan2(sun.x, -sun.z);
-    const opts = [f + Math.PI / 2, f - Math.PI / 2];
-    const away = (hd) => Math.abs(Math.atan2(Math.sin(hd - az), Math.cos(hd - az)));
-    const heading = (away(opts[0]) >= away(opts[1]) ? opts[0] : opts[1] + 2 * Math.PI) % (2 * Math.PI);
-    const fx = Math.sin(heading), fz = -Math.cos(heading);
     const y0 = Math.max(0, height(st.slope.x, st.slope.z), sy);   // Allen's heights count from the thermal's source
     let y = y0 + up;
+    const heading = lakeHeading(sx, sz, y, st.facingDeg * DEG);
+    const fx = Math.sin(heading), fz = -Math.cos(heading);
     // the core at her height leans downwind by the wind at its source (sim/thermals.js leans each column by its own source's wind)
     const wd = windAt?.(sx, sz), U = wd ? Math.hypot(wd.vx, wd.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
     const zt = Math.max(0, y - sy);
@@ -152,6 +150,26 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
       at: { p: { x: px, y, z: pz }, heading, speedMs },
       eagle: { x: cx, y: y + L.eagleUpM, z: cz },
     };
+  }
+
+  // the heading whose chase view holds the most lake: the share of water under the view's lower part (3° to 34° under the
+  // horizon), looked for every 15°; a low sun (under 25°) stays out of the frame (45° or more off the heading); ties go to the
+  // bearing nearest the slope's facing
+  function lakeHeading(x, z, y, facing) {
+    const az = Math.atan2(sun.x, -sun.z), low = s.elevDeg < L.view.sunHighDeg, off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    let best = facing, bestW = -1, bestOff = Infinity;
+    for (let k = 0; k < L.bearings; k++) {
+      const b = (k * 2 * Math.PI) / L.bearings;
+      if (low && off(b, az) < L.view.sunOffDeg * DEG) continue;
+      let w = 0;
+      for (let j = 0; j < L.view.rays; j++) {
+        const a = (L.view.fromDeg + ((L.view.toDeg - L.view.fromDeg) * j) / (L.view.rays - 1)) * DEG, d = y / Math.tan(a);
+        if (height(x + Math.sin(b) * d, z - Math.cos(b) * d) < 0) w++;
+      }
+      const o = off(b, facing);
+      if (w > bestW || (w === bestW && o < bestOff)) { best = b; bestW = w; bestOff = o; }
+    }
+    return ((best % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   }
 
   // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead
