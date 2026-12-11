@@ -82,7 +82,7 @@ import { CSS } from './chartCss.js';
 import { display } from '../../engine/frameDriver.js';   // the page's frames: the display's, or the test clock's under ?testclock=1
 import { createFollow, createSlide, watchSize, pctOf } from './chartFollow.js';   // the drawn layer while the view follows: when to redraw, lay out, slide
 import { titleBlock, drawTitleBlock } from './titleBlock.js';
-import { drawFlight, drawPlayerMark, flightStatus, flightState } from './flightLayer.js';   // the glider's lens: its air, its fields, its launch, its reach, its heights
+import { drawFlight, drawPlayerMark, flightStatus, flightState, tagAt } from './flightLayer.js';   // the glider's lens: its air, its fields, its launch, its reach, its heights
 import { drawTrack, windArrow, farWord } from './chartStrokes.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -788,8 +788,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       if (vv > 3 && ownBoat && lens.vector && !pl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
       if (pl) {   // Tessie or the craft from above, turned to the heading; the craft's heights under it
         drawPlayerMark(g, lens.glyph, pl, P, Math.atan2(hx, -hy), touchNow ? 1.5 : 1.3, rgba(bg, 0.85), A);
-        const ty = P[1] > H - ins.bottom - 60 ? P[1] - 26 : P[1] + 28, k = inkOver([[P[0] - 50, ty], [P[0] + 50, ty]], v);
-        if (F) stamp(g, flightStatus(F), k, { size: 12, base: 'middle', align: 'center' }, P[0], ty + 0.5);
+        const t = F && flightStatus(F), [tx, ty] = tagAt(P, t, W, H, ins);
+        if (F) stamp(g, t, inkOver([[tx - 50, ty], [tx + 50, ty]], v), { size: 12, base: 'middle', align: 'center' }, tx, ty + 0.5);
       }
       else if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
       const k = touchNow ? 1.5 : 1.3;

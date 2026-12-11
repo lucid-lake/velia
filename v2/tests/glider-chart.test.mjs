@@ -8,7 +8,7 @@ import { POLARS, steadyGlide, RHO0 } from '../sim/glider/polars.js';
 import { bestGlide, reachRing, ridgeInto, beachCells, RIDGE_WORKS_MS } from '../sim/glider/chartAir.js';
 import { beachAt } from '../sim/glider/cover.js';
 import { createTrail, TRAIL } from '../sim/trail.js';
-import { drawFlight, flightStatus, flightState } from '../ui/chart/flightLayer.js';
+import { drawFlight, flightStatus, flightState, tagAt } from '../ui/chart/flightLayer.js';
 import { chartActions } from '../ui/chart/chartActions.js';
 import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
 import { MARKS } from '../ui/activityMarks.js';
@@ -131,4 +131,13 @@ test('the dials\' map for the glider: drawMap with sea false reads no anchorage,
   cp.drawMap(cv, { x: 0, z: 0, size: 160, rimM: 3000, up: 'head', at: 0.5 });
   assert.ok(reads.anc === 1 && reads.areas >= 1, `Tessie's sonar map as before (${JSON.stringify(reads)})`);
   cp.dispose();
+});
+
+test('the status sits under the mark, over it near the foot, and stays clear of the panel and the edges', () => {
+  const t = flightStatus(F0), ins = { left: 300, right: 0, bottom: 0 };
+  assert.deepEqual(tagAt([700, 300], t, 1280, 720, ins), [700, 328]);
+  assert.deepEqual(tagAt([700, 690], t, 1280, 720, ins), [700, 664], 'near the foot: above');
+  const [x] = tagAt([310, 300], t, 390, 844, ins);
+  assert.ok(x - (t.length * 6.6) / 2 >= 300, `beside the panel: the words start past it (${x})`);
+  assert.ok(tagAt([1275, 300], t, 1280, 720, ins)[0] + (t.length * 6.6) / 2 <= 1280, 'at the right edge: inside');
 });

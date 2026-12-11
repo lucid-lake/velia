@@ -17,6 +17,8 @@
 //     (tessieGlyph.js), 'craft' the flown craft's (p.craft: ui/crafts.js CRAFT_MARKS): amber line over the dark edge E, as Sail's sloop
 //   flightStatus(F) → '640 m · 420 m AGL · +1.2 m/s'   the craft's heights and climb under its mark (where the boat's speed sits)
 //   flightState(F) → what the chart drew of it (the chart's state: the page tests and the probes), or null
+//   tagAt(at, text, W, H, ins) → [x, y]   where the status sits: under the mark (over it near the chart's foot), its centre kept so the
+//     words stay inside what the panel and the edges leave (a 12 px label's width estimated at 6.6 px a character; past the panel first where it cannot fit)
 import { MARKS } from '../activityMarks.js';
 import { CRAFT_MARKS } from '../crafts.js';
 import { drawTessieTop } from './tessieGlyph.js';
@@ -38,6 +40,11 @@ export function drawPlayerMark(g, glyph, p, at, rot, k, E, A) {
     for (const q of ps) { g.strokeStyle = A(1); g.lineWidth = 1.6 / s; g.stroke(q); }
   } else drawTessieTop(g, k, E, A);
   g.restore();
+}
+
+export function tagAt(at, text, W, H, ins) {
+  const half = (String(text ?? '').length * 6.6) / 2 + 6, lo = (ins.left ?? 0) + half, hi = W - (ins.right ?? 0) - half;
+  return [lo < hi ? Math.min(hi, Math.max(lo, at[0])) : lo, at[1] > H - (ins.bottom ?? 0) - 60 ? at[1] - 26 : at[1] + 28];
 }
 
 export function flightState(F) {
