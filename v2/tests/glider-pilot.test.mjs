@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod } from '../render/gliderPilot.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, buildHangMesh } from '../render/gliderMesh.js';
 import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
@@ -139,4 +139,31 @@ test('the full-face helmet is a real one\'s size: 21 to 24.5 cm wide, 25 to 29 c
 
 test('the figure\'s own skin pipeline builds: every line it swaps in the kayaks\' skin is there', () => {
   assert.doesNotThrow(() => pilotSkinWgsl('struct Frame { x: f32 }'));
+});
+
+test('the balaclava covers the neck and the head, never the shoulders past the neck or the arms (in the bind frame, where the shader paints it)', () => {
+  const miss = { neck: 0, arm: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const n = B[v.j[dom]], on = underBalaclava(v.p);
+    if (/^neck/.test(n) && !on) miss.neck++;
+    if ((/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky/.test(n) || (/clavicle/.test(n) && Math.abs(v.p[0]) > 0.11)) && on) miss.arm++;
+  }
+  assert.equal(miss.neck, 0, `${miss.neck} neck vertices bare under the helmet's opening`);
+  assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
+});
+
+test('prone in the pod the calves and the feet are not drawn (the pod hides them); standing, and seated under a paraglider, all of the legs are', () => {
+  const legs = { prone: 0, standing: 0, para: 0, n: 0, thighs: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const n = B[v.j[dom]];
+    if (/calf|foot|ball/.test(n)) { legs.n++; if (hiddenInPod(v.p, 0)) legs.prone++; if (hiddenInPod(v.p, 1)) legs.standing++; if (hiddenInPod(v.p, -0.6)) legs.para++; }
+    if (/spine|pelvis|clavicle|upperarm|hand|Head/.test(n) && hiddenInPod(v.p, 0)) legs.thighs++;
+  }
+  assert.ok(legs.prone >= 0.97 * legs.n, `prone: ${legs.prone} of ${legs.n} calf and foot vertices hidden`);
+  assert.equal(legs.standing + legs.para, 0, 'standing or seated, no leg hidden');
+  assert.equal(legs.thighs, 0, 'the body above the hips always drawn');
 });

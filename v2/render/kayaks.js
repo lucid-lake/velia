@@ -106,10 +106,13 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   return diff + env + spec + sh;
 }
 // the cloth's bump (m): a height field h over the surface turned into a shading normal by its screen derivatives (the surface
-// gradient method, Mikkelsen 2010, "Bump Mapping Unparametrized Surfaces on the GPU"): no tangents needed
+// gradient method, Mikkelsen 2010, "Bump Mapping Unparametrized Surfaces on the GPU"): no tangents needed. pos must be small
+// numbers (the eye's offset, not the lake's coordinates: there a float's step is millimetres, the derivatives go to zero and the
+// normal to NaN, black and white specks); where they still vanish the surface keeps its own normal
 fn bumpN(n: vec3f, pos: vec3f, h: f32) -> vec3f {
   let dpx = dpdx(pos); let dpy = dpdy(pos); let dhx = dpdx(h); let dhy = dpdy(h);
   let r1 = cross(dpy, n); let r2 = cross(n, dpx); let det = dot(dpx, r1);
+  if (!(abs(det) > 1e-14)) { return n; }
   let grad = sign(det) * (dhx * r1 + dhy * r2);
   return normalize(abs(det) * n - grad);
 }
@@ -236,7 +239,7 @@ fn kitOf(j: vec4u, w: vec4f) -> vec2f {
 export const SKIN_WGSL = (fs) => `${COMMON(fs, { aboard: true })}
 @group(2) @binding(0) var<storage, read> PAL: array<vec4f>;
 @group(2) @binding(1) var<storage, read> INS: array<vec4f>;
-struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f }
+struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f, @location(9) rp: vec3f }
 ${KIT_FN}
 @vertex fn vs(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, false); }
 @vertex fn vsMirror(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, true); }
@@ -259,6 +262,8 @@ fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool)
   var wp = vec3f(dot(r0, kp4), dot(r1, kp4), dot(r2, kp4)); var wn = vec3f(dot(r0, kn4), dot(r1, kn4), dot(r2, kn4));
   if (flip) { wp = mirSway(vec3f(wp.x, -wp.y, wp.z)); wn.y = -wn.y; }
   var o: KV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn;
+  // rp: the point from the eye, the rows' turn and their offset from the eye summed apart, so the cloth's bump reads small numbers
+  o.rp = select(vec3f(dot(r0.xyz, kp), dot(r1.xyz, kp), dot(r2.xyz, kp)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz), wp - F.cam.xyz, flip);
   // the waterline: the kayak's own (its frame's draft), or the world's water level (a capsize: the hull rolled far, the
   // paddler in the water; INS[3].z set, .w the level)
   let i3 = INS[ii * ${IREC}u + 3u];
@@ -378,7 +383,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
         let gath = sin(atan2(v.bp.z, v.bp.x) * 22.0 + wob * 5.0) * gather;
         let near = 1.0 - smoothstep(0.004, 0.012, fp);
         let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;
-        nS = bumpN(nF, v.world, h);
+        nS = bumpN(nF, v.rp, h);
         // the folds' valleys a shade darker, the ridges and the worn edges (a hem, a cuff) a little paler
         let ridge = clamp(h / 0.004, -1.0, 1.0);
         alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));

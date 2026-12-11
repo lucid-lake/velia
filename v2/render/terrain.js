@@ -67,7 +67,12 @@ export const ALBEDO = Object.freeze({
   understory: [0.060, 0.066, 0.034],   // and the shrubs on it (greenleaf manzanita, huckleberry oak: the open stands' ground cover)
 });
 const FLOOR_OPEN = 0.85;   // the share of the understory on the open ground between the stands
-const GLADE_FAR_KEEP = 0.55;   // the far canopy's share kept over a start's clearings and outcrops
+// the far canopy's share kept over a start's clearings and outcrops: near, then far past the eye's distance (m) from a to b (a hill
+// 1 to 4 km off sees a clearing's scattered trees and brush as a thinner stand, not a pale hole)
+const GLADE_FAR_KEEP = Object.freeze({ near: 0.55, far: 0.88, a: 1200, b: 4000 });
+// a start's clearings and outcrops far off (the eye's distance from a to b, m): the share of each a noise breaks away, the rock's
+// value (lichen, its boulders' shade) and the grass's share turned to brush
+const GROUND_FAR = Object.freeze({ a: 900, b: 3000, breakup: 0.55, rock: 0.6, brush: 0.6 });
 // the water's optics: diffuse attenuation K and backscatter b per channel (1/m), so the deep colour is b / 2K; the
 // radiance crossing the surface up into the air keeps t / n² ≈ 0.54 of itself
 export const WATER = Object.freeze({ K: WATER_K, Rinf: WATER_K.map((k, c) => WATER_B[c] / (2 * k)), up: 0.54 });
@@ -667,7 +672,10 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let fBoost = max(fshare, ${SKI_FOREST.share.toFixed(2)} * (1.0 - snow));
     fshare = mix(fshare, fBoost, skiF.y);
     let fPre = fshare;
-    let cardsHere = 1.0 - skiF.x * (1.0 - canopyIn(p.xz));
+    // where the cards stand: none past the canopy grid's box once it is attached (the rules' region is the only place they scatter; a
+    // far ridge past it showed the floor under trees that were never drawn, a bare grey slope with the clearings pale on it)
+    let cIn = canopyIn(p.xz);
+    let cardsHere = (1.0 - skiF.x * (1.0 - cIn)) * mix(1.0, cIn, TU.canopy2.y);
     A = mix(A, ph.rgb, top);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
     townsPaint(p, n, fp, skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
@@ -694,16 +702,21 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
         let fC = max(fshare, m.a.a * gOff);
         if (fC > fshare) { A = mix(A, ${v3(SKI_FOREST.floor)} * (0.8 + 0.4 * vnoise(p.xz / 17.0)), fC - fshare); fshare = fC; }
         fPreG = fshare;
-        let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5);
-        let gO = vOutcrop(p.x, p.z, h, steep) * gOff;
+        // past a kilometre (where the cards' trees have thinned to specks) a clearing and an outcrop break up: brush, boulders and the
+        // odd tree through them (a 30 m noise takes up to half of each), their rock greyer and in its own shade, the grass toward the
+        // brush, so a far hill shows broken, scattered openings, not solid pale shapes with hard edges (a camouflage from a wing)
+        let gFar = smoothstep(${GROUND_FAR.a.toFixed(1)}, ${GROUND_FAR.b.toFixed(1)}, dist);
+        let gBreak = mix(1.0, ${(1 - GROUND_FAR.breakup).toFixed(2)} + ${GROUND_FAR.breakup.toFixed(2)} * smoothstep(0.3, 0.7, vnoise(p.xz / 30.0 + vec2f(6.1, 3.9)) * 0.7 + vnoise(p.xz / 9.0 + vec2f(1.3, 8.7)) * 0.3), gFar);
+        let gG = vGlade(p.x, p.z) * gOff * saturate(fshare * 1.5) * gBreak;
+        let gO = vOutcrop(p.x, p.z, h, steep) * gOff * gBreak;
         if (gG + gO > 0.0) {
-          let mead = mix(vec3f(0.12, 0.108, 0.068), vec3f(0.062, 0.076, 0.036), smoothstep(0.25, 0.6, vnoise(p.xz / 41.0))) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita (the shrub the more)
+          let mead = mix(mix(vec3f(0.12, 0.108, 0.068), vec3f(0.062, 0.076, 0.036), smoothstep(0.25, 0.6, vnoise(p.xz / 41.0))), vec3f(0.062, 0.076, 0.036), ${GROUND_FAR.brush.toFixed(2)} * gFar) * (0.8 + 0.4 * vnoise(p.xz / 9.0 + vec2f(3.3, 7.1)));   // straw grass, manzanita (the shrub the more; far, the more)
           A = mix(A, mead, gG); fshare *= 1.0 - gG;
           // the granite in slabs and boulders, weathered buff-grey, with brush in its cracks (a finer noise breaks the patch)
           if (gO > 0.0) {
             let gR = 0.3 + 0.7 * smoothstep(0.35, 0.65, vnoise(p.xz / 13.0 + vec2f(8.1, 2.7)) * 0.7 + vnoise(p.xz / 4.0) * 0.3);
             // (lichen and desert varnish grey it, the boulders' own shade darkens its mean once a pixel spans them)
-            A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.66, 0.65, 0.62) * (0.6 + 0.5 * vnoise(p.xz / 23.0)) * mix(1.0, 0.8, smoothstep(1.0, 4.0, fp)), gR), gO); fshare *= 1.0 - gO; skiRock = max(skiRock, gO);
+            A = mix(A, mix(mead, ${v3(ALBEDO.rock)} * vec3f(0.66, 0.65, 0.62) * (0.6 + 0.5 * vnoise(p.xz / 23.0)) * mix(1.0, 0.8, smoothstep(1.0, 4.0, fp)) * mix(1.0, ${GROUND_FAR.rock.toFixed(2)}, gFar), gR), gO); fshare *= 1.0 - gO;
           }
           gCut = (1.0 - gG) * (1.0 - gO);
         }
@@ -922,7 +935,8 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
         // (the start's clearings and outcrops: the far canopy over them keeps a share of the stand they cut, GLADE_FAR_KEEP: a stand thins
         // into an outcrop through scattered trees; cut whole, they read from a wing as pale patches with hard edges, a camouflage like old
         // snow on the far slopes)
-        let fC = ${ground ? `mix(fshare, fPreG, ${GLADE_FAR_KEEP.toFixed(2)} * (1.0 - fN))` : 'fshare'};
+        let gKeep = mix(${GLADE_FAR_KEEP.near.toFixed(2)}, ${GLADE_FAR_KEEP.far.toFixed(2)}, smoothstep(${GLADE_FAR_KEEP.a.toFixed(1)}, ${GLADE_FAR_KEEP.b.toFixed(1)}, dist));
+        let fC = ${ground ? `mix(fshare, fPreG, gKeep * (1.0 - fN))` : 'fshare'};
         var cov = 1.0 - pow(max(1.0 - mix(fC * ${CANOPY.fallback} * rockG, cg.x, inG), 1e-4), slant);   // (past the grid: the scatter's granite breaks, forest/variety.js)
         // the ski areas' stand fades in by its tone weight on the cover itself, not on the share (a slant view saturates the cover
         // from a modest share, so a share blend would leave the box's dark shape at any weight)
@@ -953,7 +967,7 @@ ${ground ? `    // the start's own ground (forest/variety.js glade, outcrop): th
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
         let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
-        let wc = (cov * (1.0 - fN)${ground ? ` * mix(gCut, 1.0, ${GLADE_FAR_KEEP.toFixed(2)})` : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow);   // (gCut, the same share kept far)
+        let wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow);   // (gCut, the same share kept far)
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)

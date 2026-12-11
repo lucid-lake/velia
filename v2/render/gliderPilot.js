@@ -31,17 +31,34 @@ export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
 // the ground below) in the wing's frame, the instance's rows (the blade colour's spare alpha carries the landing's upright share, or the paraglider's sun share negated);
 // no buoyancy aid (the harness's pod holds the torso; the aid's shoulders showed over the arms); a black balaclava over the head
-// and the neck from BALACLAVA_Y up (the bind frame's height, m), where the helmet's opening shows them
-export const BALACLAVA_Y = 1.49;
+// and the neck where the helmet's opening shows them: in the bind frame (m) above y, the line rising rise metres a metre out from x0 off
+// the spine, so it takes the neck and the head and stops short of the shoulders and the upper arms (they reach 1.54 m in the bind pose)
+export const BALACLAVA = Object.freeze({ y: 1.49, x0: 0.09, rise: 4.0 });
+export const underBalaclava = (bp) => bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);   // the shader's rule
+// prone in the pod (the upright share under k), the legs below the bind frame's height y (m: the calves and the feet) are not drawn:
+// the pod hides them, and where its fairing narrows past the knees the loose trousers' cloth and the shoes stood out through it
+export const IN_POD = Object.freeze({ k: 0.02, y: 0.75 });
+export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y;   // w: the instance's spare alpha (the shader's rule)
+// the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; shade: the valleys' and the
+// ridges' share of the cloth's colour), deeper than a paddler's shirt
+export const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, shade: 0.16 });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
-    `  sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
+    `  if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
+  sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0)); }`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
-      if (v.bp.y > ${BALACLAVA_Y.toFixed(3)}) { alb = vec3f(0.032, 0.033, 0.036); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.4; }`],
+      if (v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.032, 0.033, 0.036); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.4; }`],
   ['      let around = col.x; let up = col.y;', '      discard;\n      let around = col.x; let up = col.y;'],
+  // the flight suit's sleeves in the wind: a deeper drape drawn out along the arm, the elbow's creases bunched where the arm bends, and the wind's long ripples
+  // along the arm (the bind frame's x runs down the arm); the folds' valleys and ridges a stronger shade apart, so they read at a glance
+  ['        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;',
+    `        let drapeA = vnoise3(v.bp * vec3f(4.0, 30.0, 30.0)) - 0.5;
+        let ripple = sin(ax * 52.0 + wob * 9.0 + drapeA * 6.0) * v.g.x * smoothstep(0.22, 0.30, ax);
+        let h = (0.006 * drape * gy + ${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.ripple.toFixed(4)} * ripple) * near;`],
+  ['        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));', `        alb *= 1.0 + cloth * (${SUIT.shade.toFixed(3)} * ridge + 0.1 * (1.0 - cutLine));`],
 ]);
 // the twin's text (pure; v2/tests/glider-pilot.test.mjs checks every swap lands)
 export function pilotSkinWgsl(fs) {

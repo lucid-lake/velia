@@ -29,7 +29,7 @@ export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
 // Dacron's tint on the light through it, and the share the double surface (ahead of lower.closeAt) lets through of what the top did
-export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, sagM: 0.04,
+export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, sagM: 0.06,
   transmit: Object.freeze({ film: 0.30, le: 0.20, te: 0.20, under: 0.24 }), tint: Object.freeze([0.30, 0.52, 1.0]), ds: 0.30 });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet: its centre, half sizes and the chin bar's reach forward in the head's frame (m, and down: chinDrop × it), the neck
@@ -40,13 +40,14 @@ export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shou
   helmet: Object.freeze({ c: Object.freeze([0, 0.088, 0.03]), r: Object.freeze([0.115, 0.13, 0.145]), chinM: 0.07, chinDrop: 1.1, openRad: 2.62,
     port: Object.freeze([0.74, 0.31, 0.10]), taper: 0.14 }) });
 // the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame, enclosing the prone
-// figure's torso and legs by about 2 cm, its leg fairing tapering past the feet to a tail flattened on edge (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
+// figure's torso and legs by about 2 cm, its leg fairing tapering past the feet to a tail flattened on edge, a cleft (g) under it
+// between the legs (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
 export const POD = Object.freeze([
   { z: -0.49, y: 0.0, a: 0.09, b: 0.05, e: 2.2 }, { z: -0.43, y: -0.02, a: 0.228, b: 0.128, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.25, b: 0.175, e: 2.8 },
   { z: -0.25, y: -0.058, a: 0.245, b: 0.198, e: 2.8 }, { z: -0.15, y: -0.075, a: 0.23, b: 0.185, e: 2.7 }, { z: -0.04, y: -0.115, a: 0.185, b: 0.15, e: 2.5 },
-  { z: 0.12, y: -0.13, a: 0.198, b: 0.152, e: 2.6 }, { z: 0.30, y: -0.142, a: 0.215, b: 0.132, e: 2.8 }, { z: 0.50, y: -0.146, a: 0.198, b: 0.107, e: 2.8 },
-  { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.8 }, { z: 0.90, y: -0.123, a: 0.168, b: 0.10, e: 2.7 }, { z: 1.02, y: -0.148, a: 0.165, b: 0.105, e: 2.6 },
-  { z: 1.16, y: -0.162, a: 0.15, b: 0.085, e: 2.6 }, { z: 1.28, y: -0.152, a: 0.115, b: 0.072, e: 2.4 }, { z: 1.40, y: -0.137, a: 0.07, b: 0.062, e: 2.2 },
+  { z: 0.12, y: -0.13, a: 0.198, b: 0.152, e: 2.6 }, { z: 0.30, y: -0.142, a: 0.215, b: 0.132, e: 2.8 }, { z: 0.50, y: -0.146, a: 0.198, b: 0.107, e: 2.8, g: 0.016 },
+  { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.8, g: 0.022 }, { z: 0.90, y: -0.123, a: 0.168, b: 0.10, e: 2.7, g: 0.022 }, { z: 1.02, y: -0.148, a: 0.165, b: 0.105, e: 2.6, g: 0.02 },
+  { z: 1.16, y: -0.162, a: 0.15, b: 0.085, e: 2.6, g: 0.012 }, { z: 1.28, y: -0.152, a: 0.115, b: 0.072, e: 2.4 }, { z: 1.40, y: -0.137, a: 0.07, b: 0.062, e: 2.2 },
   { z: 1.50, y: -0.117, a: 0.022, b: 0.036, e: 2 },
 ].map(Object.freeze));
 export const VF = 9;
@@ -62,7 +63,7 @@ export const leZ = (u) => HANG.noseZ + u * (HANG.spanM / 2) * Math.tan((90 - HAN
 // the planform's outline (x, z): the nose, the right tip's leading and trailing edges, the root's trailing edge, the left tip's
 export const PLANFORM = Object.freeze([[0, HANG.noseZ], [HANG.spanM / 2, leZ(1)], [HANG.spanM / 2, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-HANG.spanM / 2, leZ(1) + chordAt(1)], [-HANG.spanM / 2, leZ(1)]].map(Object.freeze));
 // the trailing edge's scallop between the batten tips (m of chord taken back)
-const scallop = (u) => { const f = (u * HANG.battens) % 1; return 0.035 * Math.sin(Math.PI * f) ** 2 * (u < 0.98 ? 1 : 0); };
+const scallop = (u) => { const f = (u * HANG.battens) % 1; return 0.06 * Math.sin(Math.PI * f) ** 2 * (u < 0.98 ? 1 : 0); };
 
 // the sail's top surface at span u (0 root … 1 tip) and chord c (0 … 1), x ≥ 0
 export function sailTop(u, c) {
@@ -146,10 +147,12 @@ export function meshBuilder() {
       push(p00, n0, s); push(p10, n0, s); push(p11, n1, s); push(p00, n0, s); push(p11, n1, s); push(p01, n1, s);
     }
   }
-  // a lofted body along z: rings of (centre y, half width, half height, superellipse e) at stations; closed at both ends
+  // a lofted body along z: rings of (centre y, half width, half height, superellipse e, groove g) at stations; closed at both ends.
+  // g (m): the underside drawn up along its middle, a soft V the width of a few ring points (a leg fairing's cleft between the legs)
   function loft(stations, s, n = 18, slotAt = null) {
     const ring = (st) => Array.from({ length: n }, (_, i) => { const t = (i / n) * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t), e = st.e ?? 2.5;
-      return [(st.x ?? 0) + st.a * Math.sign(c) * Math.abs(c) ** (2 / e), st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e), st.z]; });
+      const x = st.a * Math.sign(c) * Math.abs(c) ** (2 / e), g = (st.g ?? 0) * Math.max(0, -sn) * Math.exp(-((x / (0.4 * st.a)) ** 2));
+      return [(st.x ?? 0) + x, st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e) + g, st.z]; });
     const R = stations.map((st) => ring(st));
     const nAt = (k, i) => { const a = R[k][(i + 1) % n], b = R[k][(i + n - 1) % n], f = R[Math.min(R.length - 1, k + 1)][i], g = R[Math.max(0, k - 1)][i]; return norm(cross(sub(a, b), sub(f, g))); };
     for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < n; i++) {
@@ -189,7 +192,7 @@ export function buildHangMesh() {
 
   // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube
-  grid((i, j) => sailTop(i, j), 48, 18, () => SLOT.film, { uv: (i, j) => [i, j] });   // its panels are the shader's, by chord (render/glider.js PANELS)
+  grid((i, j) => sailTop(i, j), H.battens * 4, 17, () => SLOT.film, { uv: (i, j) => [i, j] });   // four columns a bay: a batten on every fourth, so each bay's scallop and sag are drawn   // its panels are the shader's, by chord (render/glider.js PANELS)
   grid((i, j) => sailLower(i * H.lower.spanShare, j), 36, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);

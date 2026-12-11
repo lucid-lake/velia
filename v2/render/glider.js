@@ -83,7 +83,7 @@ const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
 ${LOD_CUT_WGSL}
 ${PILOT_LIGHT_WGSL}
-struct GV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) uc: vec2f, @location(5) @interpolate(flat) cut: f32, @location(6) wf: vec3f, @location(7) wn: vec3f }
+struct GV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) uc: vec2f, @location(5) @interpolate(flat) cut: f32, @location(6) wf: vec3f, @location(7) wn: vec3f, @location(8) rp: vec3f }
 // the flex (m, up) at span u (−1 … 1) and chord c (0 … 1); the frame, wires and pilot (u = 0, c = 0) never move
 fn flexY(u: f32, c: f32, lpx: f32) -> f32 {
   let r1 = GI[3]; let r2 = GI[4];
@@ -155,7 +155,8 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   // lp: the wing frame's point, the helmet's own (head frame) for the helmet and the visor, where its port and graphics are drawn, the
   // canopy's unswung; wf, wn: the wing frame's point and normal (the pilot's light: render/pilotLight.js)
   var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, sl == ${SLOT.helmet}u || sl == ${SLOT.visor}u || sl >= ${SLOT.cell}u); o.slot = sl; o.uc = uc; o.cut = GI[8][min(lvl, 2u)];
-  o.wf = p; o.wn = n; return o;
+  // rp: the point from the eye, the turn and the offset summed apart (small numbers for the harness's bump: render/kayaks.js bumpN)
+  o.wf = p; o.wn = n; o.rp = vec3f(dot(r0.xyz, p), dot(r1.xyz, p), dot(r2.xyz, p)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz); return o;
 }
 fn gh(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn gn(p: vec2f) -> f32 { let i = floor(p); let fr = fract(p); let u = fr * fr * (3.0 - 2.0 * fr);
@@ -193,7 +194,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
       let top = v.slot == ${SLOT.film}u; let low = v.slot == ${SLOT.under}u;
-      let batten = gline(bd, 0.022, aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);   // the batten's pocket, 22 mm
+      let batten = gline(bd, select(0.022, 0.032, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, smoothstep(0.98, 0.9, c), top);   // the batten's pocket: 22 mm, on top its sewn channel 32 mm
       // the top surface's panel by chord (the lower surface's light comes through the top's panel over it), its piping where the panels
       // meet, the centre seam over the keel
       let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
@@ -222,7 +223,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12; var back = vec3f(0.9);
       // the film a cool, faintly grey laminate with a gloss; the Dacron matte woven: navy at the leading edge, the lake's blue aft
       if (kind == ${SLOT.film}u) { alb = vec3f(0.50, 0.51, 0.53) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
-      else if (kind == ${SLOT.dacronLE}u) { alb = mix(NAVY, vec3f(0.05, 0.08, 0.17), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint)} * 0.8; }
+      else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.010, 0.024, 0.085), vec3f(0.04, 0.065, 0.15), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint)} * 0.8; }
       else if (kind == ${SLOT.dacronTE}u) { alb = LAKE * (1.0 - 0.18 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; back = ${v3(PANELS.tint)} * 0.8; }
       else {
         alb = mix(mix(vec3f(0.40, 0.41, 0.42), LAKE, outer), NAVY, max(band, keelP)) * (1.0 + crinkle) * (1.0 - 0.35 * uSeam); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)};
@@ -230,7 +231,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         let topT = select(vec3f(${f(PANELS.transmit.film)}), ${v3(PANELS.tint)} * ${f(PANELS.transmit.le)}, over != ${SLOT.film}u);
         back = mix(mix(vec3f(0.9), ${v3(PANELS.tint)} * 0.8, outer), ${v3(PANELS.tint)} * 0.35, max(band, keelP)) * topT * (1.0 - 0.75 * gline(bd, 0.022, aa)) * (1.0 - 0.5 * uSeam);
       }
-      alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.45, top) * batten);   // the batten pockets a shade darker on top
+      alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.6, top) * batten);   // the batten pockets darker on top: the ribs read from the chase
       alb = mix(alb, NAVY, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
       if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
       col = cloth(v.world, n, alb, rough, fabric, tr, back);
@@ -253,10 +254,12 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // the hang glider's harness in nylon: slate-grey sides over a charcoal belly, a lake-blue panel over the back from the shoulders to the tail (its edge piped in pale
-      // grey), the reserve's container under the chest a shade apart with its grey handle; the webbing a lighter grey: the shoulder
-      // straps from the collar to the suspension straps' anchors, the leg bag's seam band; the zip along each side; the stiff tail cap.
-      // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance)
+      // the hang glider's harness in nylon: slate-grey sides over a charcoal belly with a pale piped seam between, the leg fairing's sides
+      // a lighter grey past the seam band at the waist, a lake-blue panel over the back from the shoulders to the tail (its edge piped in
+      // pale grey), the reserve's container under the chest a shade apart with its grey handle; the webbing a lighter grey: the shoulder
+      // straps from the collar to the suspension straps' anchors, the seam band; the zip along each side between pale tapes; the tail's
+      // stiff cap in gloss lake blue with a pale rim. Its folds: long soft creases down the body and tension wrinkles at the waist (a few
+      // mm, gone at a distance)
       // the armholes: the pod opens round each upper arm where it leaves the harness (the arms' bones from render/pilotLight.js BODY)
       { let k = clamp(GI[4].y, 0.0, 1.0); let q = vec3f(abs(lp.x), lp.y, lp.z);
         if (lp.z < -0.12 && length(q - plSeg(q, plRot(${v3(BODY[3][0])}, k), plRot(${v3(BODY[3][1])}, k))) < ${f(ARMHOLE_M)}) { discard; } }
@@ -265,25 +268,32 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
       let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front, where the rings meet
       let waist = exp(-pow((lp.z + 0.02) / 0.12, 2.0));
       let h = (0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near;
-      n = bumpN(n, v.world, h);
-      let backW = smoothstep(0.42, 0.50, nw.y) * step(-0.44, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
-      let pipe = gline(nw.y - 0.46, 0.035, max(fwidth(nw.y), 1e-3)) * step(-0.44, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
+      n = bumpN(n, v.rp, h);
+      let ny = max(fwidth(nw.y), 1e-3);
+      let along = step(-0.44, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
+      let backW = smoothstep(0.42, 0.50, nw.y) * along;
+      let pipe = gline(nw.y - 0.46, 0.04, ny) * along;
       let ends = HANG_SUSP;
       let shoulder = gline(abs(lp.x) - mix(0.07, ends.x, smoothstep(-0.46, ends.z, lp.z)), 0.022, aa) * step(-0.47, lp.z) * step(lp.z, ends.z) * step(0.0, nw.y);
-      let band = gline(lp.z - 0.30, 0.016, aa);
-      let zip = gline(nw.y + 0.05, 0.03, max(fwidth(nw.y), 1e-3)) * step(-0.3, lp.z) * step(lp.z, 1.2);
-      let tail = smoothstep(1.32, 1.36, lp.z);
+      let band = gline(lp.z - 0.30, 0.02, aa);
+      let zipD = nw.y + 0.05;
+      let zip = gline(zipD, 0.022, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
+      let tape = gline(abs(zipD) - 0.05, 0.02, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
+      let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
-      var alb = mix(vec3f(0.085, 0.088, 0.096), vec3f(0.055, 0.057, 0.062), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
-      alb = mix(alb, vec3f(0.30, 0.31, 0.32), gline(nw.y + 0.62, 0.03, max(fwidth(nw.y), 1e-3)) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.8);   // the belly panel's piped seam
+      let fairing = smoothstep(0.29, 0.33, lp.z);
+      let side = mix(vec3f(0.13, 0.14, 0.16), vec3f(0.21, 0.22, 0.235), fairing);
+      var alb = mix(side, vec3f(0.07, 0.072, 0.08), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
+      alb = mix(alb, vec3f(0.42, 0.43, 0.44), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
       alb = mix(alb, vec3f(0.035, 0.095, 0.24), backW);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
-      alb = mix(alb, vec3f(0.36, 0.37, 0.38), pipe * 0.9);
+      alb = mix(alb, vec3f(0.42, 0.43, 0.44), max(pipe, tape) * 0.9);
       alb = mix(alb, vec3f(0.16, 0.165, 0.17), min(shoulder + band, 1.0));
       alb = mix(alb, vec3f(0.012), zip * 0.9);
-      alb = mix(alb, vec3f(0.028, 0.029, 0.032), tail);
+      alb = mix(alb, vec3f(0.035, 0.095, 0.24), tail);
+      alb = mix(alb, vec3f(0.45, 0.46, 0.47), rim);
       alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08;
-      col = shadeM(v.world, n, alb, mix(0.8, 0.55, tail), 0.0, 0.35, mix(0.85, 0.3, tail), 0.0);
+      col = shadeM(v.world, n, alb, mix(0.8, 0.35, tail), 0.0, 0.35, mix(0.85, 0.2, tail), 0.0);
     }
     case ${SLOT.helmet}u: {
       // a full-face shell in gloss white with a lake-blue stripe over the crown, a navy pinstripe each side; the visor's port (the
