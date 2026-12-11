@@ -11,10 +11,13 @@
 //                   layer) takes over the deck's drift by the storm's front envelope, and the storm cell's track rides the same
 //                   flow (sim/storm.js: the cell, its outflow front, its strikes and the shaders' drift), so the deck, the cells
 //                   and the outflow move together on the one wind;
+//   the wave day    the Weather menu's Wave: a stable west-south-west flow aloft across the Sierra crest and the Carson Range (the
+//                   flow over the surface layer turns to it over W.wave.easeS), and `wave`, its weight 0..1, the glider's lee
+//                   waves read (sim/glider/lift.js); the surface wind stays the day's;
 //   the gulls       `eye` and `at(x, z)`: the getter their calls read (the gulls' own module reads it; nothing here plays a sound).
 //   const ww = createWeatherWind({ field });   steerFlow(base) → { fromDeg, speedMs, dir }: the storm's steering from the day's wind
-//   ww.update({ eye, t, windT, base, storm, cut })   each frame, after the storm's step (the field has the outflow)
-//   ww.eye → { vx, vz, speedMs, fromDeg, mean, gust }   ww.rain → { vx, vz, lean }   ww.drift → [x, z] (m)   ww.at(x, z, out)
+//   ww.update({ eye, t, windT, base, storm, wave, cut })   each frame, after the storm's step (the field has the outflow)
+//   ww.wave → 0..1 (eased)   ww.waveDay → the Wave weather is chosen (the tow's height reads it at once)   ww.eye → { vx, vz, speedMs, fromDeg, mean, gust }   ww.rain → { vx, vz, lean }   ww.drift → [x, z] (m)   ww.at(x, z, out)
 // Deterministic: no wall clock, no Math.random(); the means and the drift step on the scene clock and reset on a time cut.
 const DEG = Math.PI / 180;
 
@@ -32,6 +35,9 @@ export const WEATHER_WIND = Object.freeze({
   steerVeerDeg: 50,
   steerMs: 14,       // its speed (m/s): the deck races under a storm (the cell's own pace is the arc's compressed table)
   maxDt: 0.25,       // a frame longer than this is a jump, not a step
+  // the wave day's flow aloft (the soaring handbooks' wave: 15–20 kt or more at the crest, within 30 deg of across it): from 250 deg at 16 m/s
+  // (31 kt) over the Sierra crest's north-north-west line; eased in and out over easeS (s) on the scene clock
+  wave: Object.freeze({ fromDeg: 250, speedMs: 16, easeS: 20 }),
 });
 
 // toward (x east, z south) of a FROM bearing, as src/sim/wind.js
@@ -64,9 +70,12 @@ export function createWeatherWind({ field, W = WEATHER_WIND } = {}) {
   const rain = { vx: 0, vz: 0, lean: 0, k: 1 };
   const aloft = { vx: 0, vz: 0, speedMs: 0, fromDeg: 0 };
   const drift = [0, 0];
-  let lastT = null, lastCut = null, windT = 0;
+  let lastT = null, lastCut = null, windT = 0, waveW = 0, waveDay = false;
+  const [wtx, wtz] = towardOf(W.wave.fromDeg);
   return {
     eye, rain, aloft, drift,
+    get wave() { return waveW; },
+    get waveDay() { return waveDay; },
     // a point's wind for a reader that needs it elsewhere (the gulls' calls): the field's own sample (outflow included)
     at(x, z, out = {}) {
       const s = field ? field.sample(x, z, windT) : { vx: 0, vz: 0, speed: 0, dirDeg: 0 };
@@ -74,9 +83,10 @@ export function createWeatherWind({ field, W = WEATHER_WIND } = {}) {
       return out;
     },
     // eye [x, y, z]; t the scene clock (the drift's and the means' clock); windT the field's clock (the boat's sim time);
-    // base { speedMs, dirDeg } the day's free-air wind; storm { on, front } (front: the outflow's envelope 0–1); cut: the clock's cut count
-    update({ eye: e, t = 0, windT: wt = t, base = null, storm = null, cut = 0 }) {
-      windT = wt;
+    // base { speedMs, dirDeg } the day's free-air wind; storm { on, front } (front: the outflow's envelope 0–1); wave: the Wave weather
+    // is chosen; cut: the clock's cut count
+    update({ eye: e, t = 0, windT: wt = t, base = null, storm = null, wave = false, cut = 0 }) {
+      windT = wt; waveDay = !!wave;
       const s = field ? field.sample(e[0], e[2], wt) : { vx: 0, vz: 0, speed: 0, dirDeg: 0 };
       const jump = lastT == null || cut !== lastCut || !(t - lastT >= 0) || t - lastT > W.maxDt;
       const dt = jump ? 0 : t - lastT;
@@ -88,7 +98,10 @@ export function createWeatherWind({ field, W = WEATHER_WIND } = {}) {
       rain.vx = r.vx; rain.vz = r.vz; rain.lean = r.lean; rain.k = r.k;
       const w = storm && storm.on ? Math.max(0, Math.min(1, storm.front ?? 0)) : 0;
       const a = aloftWind(base?.speedMs ?? s.speed, base?.dirDeg ?? s.dirDeg, w, W);
-      aloft.vx = a.vx; aloft.vz = a.vz; aloft.speedMs = a.speedMs; aloft.fromDeg = a.fromDeg;
+      waveW = jump ? (wave ? 1 : 0) : Math.max(0, Math.min(1, waveW + (wave ? dt : -dt) / W.wave.easeS));
+      const ww = waveW * waveW * (3 - 2 * waveW);
+      a.vx += (wtx * W.wave.speedMs - a.vx) * ww; a.vz += (wtz * W.wave.speedMs - a.vz) * ww;
+      aloft.vx = a.vx; aloft.vz = a.vz; aloft.speedMs = Math.hypot(a.vx, a.vz); aloft.fromDeg = fromOf(a.vx, a.vz);
       // the deck's drift: on a jump (the first frame, a time cut) it is placed where speed × t puts it (the old drift, so a
       // still wind draws the same deck); after that it moves at the wind aloft's speed now
       if (jump) { drift[0] = a.vx * W.driftMul * t; drift[1] = a.vz * W.driftMul * t; }

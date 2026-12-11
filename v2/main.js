@@ -1113,8 +1113,8 @@ async function boot() {
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
   if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
   const deckCover = { value: clouds.deck.coverage };
-  const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, W: V2_WEATHER, start: startSky({ flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl }) });   // a phone: no Storm row (the top bar's, Setup's, Cruise's); V2_WEATHER: Clear is cloudless (sim/clouds.js CLEAR_COVER); start: a page opens Clear (sim/clouds.js startSky)
-  if (pendingPick?.weather === 'storm' && wx.rows.some((r) => r.id === 'storm')) wx.pick('storm');   // the card's weather, kept across the start's reload (Clear and Fair are the menu's start)
+  const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, W: V2_WEATHER, wave: feature('playGlider').on, start: startSky({ flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl }) });   // a phone: no Storm row; V2_WEATHER: Clear is cloudless (sim/clouds.js); start: Clear (startSky); wave: a Wave row where the glider flies
+  if (pendingPick?.weather === 'storm' && wx.rows.some((r) => r.id === 'storm')) wx.pick('storm');   // the card's Storm, kept across the start's reload (the others: startSky)
   // the storm's place: a Storm picked from the Weather menu builds where she is, in a bay or on the open lake; she is never moved. Its
   // sea stays real there (fetch-limited: a bay's short fetch gives a small sea; sim/stormSea.js)
   // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
@@ -1595,7 +1595,7 @@ async function boot() {
     storm.update(clock.hour, { steer: steerFlow(windNow.dirDeg), cut: clock.cuts });
     wx.update(clock.t);
     storm.waterWind(windNow, windStorm);   // the day's wind at the hour (windNow), then the outflow on it
-    weatherWind.update({ eye, t: clock.t, windT: B ? B.t : clock.t, base: windNow, storm: { on: storm.weather.on, front: storm.weather.front[3] }, cut: clock.cuts });   // the one wind at the eye (the field has the outflow now)
+    weatherWind.update({ eye, t: clock.t, windT: B ? B.t : clock.t, base: windNow, storm: { on: storm.weather.on, front: storm.weather.front[3] }, wave: wx.current() === 'wave', cut: clock.cuts });   // the one wind at the eye (outflow in)
     const lookNow = wlook.update({ cover: deckCover.value, on: storm.weather.on, dark: storm.weather.dark, rain: storm.weather.rain, gold: storm.weather.gold, t: clock.t, cut: clock.cuts });   // the weather's look, eased
     water.setWind(seaNow(windStorm));   // v1's sea at the boat (spectrum.js): the tables rebuilt only when the wind moves, re-weighted by the fetch
     coverNow = coverAt();

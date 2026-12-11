@@ -33,13 +33,14 @@ import { pageFocus } from './focusStack.js';
 export const WIND_LEVELS = [{ name: 'Light', range: '4–7 kn' }, { name: 'Moderate', range: '8–12 kn' }, { name: 'Fresh', range: '13–17 kn' }, { name: 'Strong', range: '18–24 kn' }];
 
 // The Weather button's symbols (weatherMenu.js; 24 × 24, the bar's hairline strokes): the sun; the sun behind a cloud; a cloud with a
-// bolt; a cloud alone (Cruise's Cloudy, which has no row here). The bar's button wears the one that is now.
+// bolt; a cloud alone (Cruise's Cloudy, which has no row here); two lenticular clouds over a crest (v2's Wave). The bar's button wears the one that is now.
 const CLOUD = 'M7.2 18.6h9.6a3.6 3.6 0 0 0 .5-7.17 5.2 5.2 0 0 0-9.9-1.1A4.2 4.2 0 0 0 7.2 18.6Z';
 export const WEATHER_ICONS = {
   clear: '<circle cx="12" cy="12" r="3.9"/><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.4 5.4 7 7M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/>',
   fair: '<path d="M12.6 6.6a3.5 3.5 0 0 1 6.3 2.9"/><path d="M15.6 1.6v1.7M21.3 3.9l-1.2 1.2M22.6 9.2h-1.7M10 3.9l1.1 1.1"/><path d="M5.9 20.2h8.9a3.3 3.3 0 0 0 .5-6.57 4.8 4.8 0 0 0-9.1-1A3.9 3.9 0 0 0 5.9 20.2Z"/>',
   storm: '<path d="M8.2 15.2H7.2a4.2 4.2 0 0 1 .2-8.37 5.2 5.2 0 0 1 9.9 1.1 3.6 3.6 0 0 1-.5 7.17h-.6"/><path d="M12.9 11.2 10 15.9h3.6l-2.4 5.3"/>',
   cloudy: `<path d="${CLOUD}"/>`,
+  wave: '<path d="M5.3 5.5c3.6-2.4 9.8-2.4 13.4 0-3.6 2.2-9.8 2.2-13.4 0Z"/><path d="M3.1 11.5c4.6-2.6 13.2-2.6 17.8 0-4.6 2.4-13.2 2.4-17.8 0Z"/><path d="M1.7 22.1l6.5-6 3.3 2.9 2.9-2.4 7.9 5.5"/>',   // v2's Wave: two lenticulars over a crest
 };
 
 export const NUDGE = { atS: 20, waitMaxS: 10, glowS: 2.4, lineS: 6, key: 'lakeshore.view.v1' };

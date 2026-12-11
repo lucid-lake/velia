@@ -1,5 +1,5 @@
 // The glider's Launch: the best sunlit, lake-facing slope near the boat, and the first aloft pose beside its thermal. Pure.
-//   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, windAt, side }) → LaunchResult
+//   findLaunch({ from, hour, tReal, height, sunAt, cover, towns, sites, thermals, windAt, side, wave }) → LaunchResult
 //     from { x, z } the boat; hour the day clock; height(x, z) m above the lake; sunAt(h) → { x, y, z, elevDeg };
 //     cover: createCover(table); towns: [{ x, z, place }] (the region names; 'town' and 'village' are kept clear);
 //     sites: { launches: [{ id, name, slope: [x, z], facingDeg? }] } or null (the region rows' authored launches: regions.js
@@ -40,7 +40,8 @@ export const LAUNCH = Object.freeze({
   bands: { para: [200, 300] },
   // the sailplane starts at the tow's release, over the lake: the release point up to offM off the nearest shore toward the chosen slope
   // (or the boat's own place when nearer the shore), upM over the lake, heading along that shore with the most lake in the view
-  tow: { upM: 700, offM: 900, stepM: 50, findM: 6000 },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
+  // waveUpM: on a wave day the tow climbs over the ridge tops, into the wave's smooth air
+  tow: { upM: 700, waveUpM: 1200, offM: 900, stepM: 50, findM: 6000 },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4, view: 1.0, column: 2.0 },   // view, column: the ridge line's (the lake in its view, her height over the source)
@@ -50,7 +51,7 @@ export const LAUNCH = Object.freeze({
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
-export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang, ridge = null }) {
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang, ridge = null, wave = false }) {
   let h = hour, hourTo = null;
   if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
   const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };
@@ -242,7 +243,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     let shore = 0;
     for (let k = 0; k <= Math.min(d, T.findM); k += T.stepM) { if (height(from.x + ux * k, from.z + uz * k) >= 0) break; shore = k; }
     const back = Math.max(0, shore - T.offM), px = from.x + ux * back, pz = from.z + uz * back;
-    const y = Math.max(T.upM, Math.max(0, height(px, pz)) + L.clearM);
+    const y = Math.max(wave ? T.waveUpM : T.upM, Math.max(0, height(px, pz)) + L.clearM);
     const along = Math.atan2(ux, -uz) + Math.PI / 2;   // the shore's way: across the line to the slope
     const heading = lakeHeading(px, pz, y, along);
     const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
