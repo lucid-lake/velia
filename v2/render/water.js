@@ -812,7 +812,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     var fmFilm = 0.0;   // waterDetail: the remembered foam's thin film (web-ocean's translucent margin), over the eroded caps
     if (windF > 0.0) {
       let fc = foldCells(v.uv0 + w, F.water[2], 2, fgx, fgy, v.damp.y, F.cam.w);   // the cell's weight on the density: the foam erodes as it closes
-      dens = capDens(fc.x, fc.y, jacL, capJ0Crest(SU.share.w, eta, hsLoc, F.storm.x * F.front.w));   // the long waves' folds steepen the 12 m cell's, never cap alone (SURF.longK); a storm's caps gather on the long crests
+      // the long waves' folds steepen the 12 m cell's, never cap alone (SURF.longK); a storm's caps gather on the long crests
+      dens = capDens(fc.x, fc.y, jacL, capJ0Crest(SU.share.w, eta, hsLoc, F.storm.x * F.front.w));
       ${detail && !lite ? `// waterDetail, fix 2 (web-ocean's foam map, MIT): the caps' foam remembered where it broke, fading over seconds, drifting
       // downwind; aged foam (no freshness left) broken into wind-aligned streaks, fresh foam dense (its read); never more than
       // the density's own ceiling, so the caps' share and their shading stay v2's; the depth's calm as the caps'

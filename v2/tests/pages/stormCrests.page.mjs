@@ -27,7 +27,8 @@ function whiteShare(a, b) {
   }
   return w / n;
 }
-const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
   for (const [hour, lo, hi] of [[15, 1.5, 3], [22, 0.2, 2]]) {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -51,7 +52,9 @@ try {
     const law = monahan(st.U);
     check(!errors.length, `${hour}:00 no page errors (${errors.slice(0, 2).join(' | ')})`);
     check(st.on === 1 && st.front > 0.99 && st.flash === 0, `${hour}:00 the storm over her at its full outflow, no flash (${JSON.stringify(st)})`);
-    check(share >= lo * law && share <= hi * law, `${hour}:00 the whitecaps cover ${(100 * share).toFixed(2)} % of the water: ${lo}-${hi} × Monahan's ${(100 * law).toFixed(2)} % at the sea's ${st.U.toFixed(1)} m/s`);
+    const pc = (v) => (100 * v).toFixed(2);
+    check(share >= lo * law && share <= hi * law,
+      `${hour}:00 the whitecaps cover ${pc(share)} % of the water: ${lo}-${hi} × Monahan's ${pc(law)} % at the sea's ${st.U.toFixed(1)} m/s`);
   }
 } finally { await browser.close(); }
 if (fails) { console.log(`${fails} FAIL`); process.exit(1); }
