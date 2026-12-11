@@ -14,7 +14,7 @@ const CHART_LIMIT = 160;
 const CEILING = {
   'main.js': { lines: 2239, long: 70, bytes: 267989 },
   'living/tessiePlayer.js': { lines: 1459, long: 24 },
-  'ui/chart/liveChart.js': { lines: 1315, long: 7, bytes: 113376 },
+  'ui/chart/liveChart.js': { lines: 1314, long: 7, bytes: 113376 },
   'render/boat.js': { lines: 1418, long: 21 },
 };
 
@@ -34,7 +34,7 @@ const LONG_CHART = {
   'groundPix.js': 2,
   'harbourGlyph.js': 1,
   'layerIcons.js': 8,
-  'liveChart.js': 135,
+  'liveChart.js': 134,
   'mapBoat.js': 7,
   'mapScreen.js': 18,
   'mapUx.js': 21,

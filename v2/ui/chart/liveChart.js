@@ -82,7 +82,7 @@ import { CSS } from './chartCss.js';
 import { display } from '../../engine/frameDriver.js';   // the page's frames: the display's, or the test clock's under ?testclock=1
 import { createFollow, createSlide, watchSize, pctOf } from './chartFollow.js';   // the drawn layer while the view follows: when to redraw, lay out, slide
 import { titleBlock, drawTitleBlock } from './titleBlock.js';
-import { drawFlight, drawPlayerMark, flightState, flightTag, craftBox, TAG_LINE_PX } from './flightLayer.js';   // the glider's lens: its air, its fields, its launch, its reach, its heights
+import { drawFlight, drawPlayerMark, flightState, flightOverNames, stampTag, craftBox } from './flightLayer.js';   // the glider's lens: its air, its fields, its launch, its reach, its heights
 import { drawTrack, windArrow, farWord, drawScale } from './chartStrokes.js';
 
 const GROUND_URL = new URL('../../assets/chart/emerald-bay-sunlit.webp', import.meta.url).href;
@@ -641,7 +641,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // the inks: the cream on a navy disc or edge (the pins, the route, the track: drawn the same on any ground); the names, the soundings,
     // the wind and the scale in the ink their ground picks (inkFor*), each on an outline of the other; the amber for a lit state
     const ink = CREAM, amber = TOKENS.amber, bg = NAVY;
-    const I = (a) => rgba(ink, Math.min(1, a)), A = (a) => rgba(amber, a);
+    const I = (a) => rgba(ink, Math.min(1, a)), A = (a) => rgba(amber, a), E = (a) => rgba(bg, a);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintGround(g, v);
     if (stats.draws >= 1) sailor.ask();
@@ -654,13 +654,14 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     // her track (chartStrokes.js) over its last CHART_TIMING.trackMin minutes; another lens draws the played thing's own, never the boat's
     const tr = lens.routes ? src('track', []) : player() ? src('trail', []) : [];
     drawn.track = tr.length > 1 ? (lens.routes ? 'boat' : lens.id) : null;
-    if (tr.length > 1) drawTrack(g, v, tr, { keepN: Math.round(CHART_TIMING.trackMin * 40), I, E: (a) => rgba(bg, a) });
+    if (tr.length > 1) drawTrack(g, v, tr, { keepN: Math.round(CHART_TIMING.trackMin * 40), I, E });
     // the passage plan's route (dashed ink: from the boat, through each waypoint, numbered) and Sail's mark (a brass ring: the beacon)
-    // the glider's air (flightLayer.js); its launch's word yields to the craft's mark
+    // the glider's air (flightLayer.js); its launch's word yields to its mark and the buttons; beaches after the names
     const b = who(), pl = player(), markK = touchNow ? 1.5 : 1.3, markAt = b ? v.toPx(b.x, b.z, [0, 0]) : null;
-    const markBox = pl && lens.glyph === 'craft' ? craftBox(markAt, markK) : null, avoid = markBox ? [markBox] : [];
-    const F = drawn.flight = lens.flight && pl ? src('flight', null) : null;
-    const flightBoxes = F ? drawFlight(g, F, { toPx: (x, z) => v.toPx(x, z, [0, 0]), mpp, I, E: (a) => rgba(bg, a), label: true, avoid }) : [];
+    const markBox = pl && lens.glyph === 'craft' ? craftBox(markAt, markK) : null, avoid = [markBox, ...ctlKeep()].filter(Boolean);
+    const inside = [ins.left, ins.top, W - ins.right, H - ins.bottom];
+    const F = drawn.flight = lens.flight && pl ? src('flight', null) : null, flyPx = (x, z) => v.toPx(x, z, [0, 0]);
+    const flightBoxes = F ? drawFlight(g, F, { toPx: flyPx, mpp, I, E, label: { avoid, inside }, beaches: false }) : [];
     const rt = lens.routes ? src('route', null) : null, bNow = boat();
     const line = drawn.routeLine = rt?.pts?.length ? routeLine(bNow, rt, src('navLine', null)) : [];   // each leg round land (the planner's bends)
     if (line.length) {
@@ -727,8 +728,6 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
     const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
-    // the craft's heights: clear of the air, its mark, the points and the chart's corners
-    const tag = drawn.flightTag = flightTag(F, { at: markAt, mark: markBox, room: keep, points: pois, W, H, ins, measure: (t) => stamp(null, t, INK_DARK, TAG_LOOK) });
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
     // left: past the panel; clear: a land name on land, a water name on water
@@ -745,6 +744,9 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const [sx, sy] = sliding ? follow.shift(v) : [0, 0];
     const lay = layout0.map((L) => ({ ...L, x: L.x - sx, y: L.y - sy }));   // route.rest hides a minor name under a leg's label: on this frame's copy
     route.rest(legs, legOpts, keep, lay, nById, labelBox);   // the other legs' labels; a minor name under one gives way
+    // the craft's heights and beaches past the names (none laid out as it flies): flightLayer.js flightOverNames
+    const tag = drawn.flightTag = flightOverNames(g, F, { at: markAt, mark: markBox, keep, lay, nameBox: (L) => labelBox(L, nById.get(L.id)), points: pois,
+      W, H, ins, toPx: flyPx, mpp, I, E, measure: (t) => stamp(null, t, INK_DARK, TAG_LOOK) });
     // the soundings (the closest zoom, or Depth's ring tier at B): numerals never under a name or a point (sailorLayer.js)
     sailor.stamp(g, v, W, H, mpp, { keep, lay, nById, closest: classVisible('C', mpp, mc) && !touchNow, out: wm });
     let fading = false;
@@ -791,11 +793,8 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const hd = b.heading ?? 0, [hx, hy] = v.dirPx(hd), [cx, cy] = v.dirPx(b.cog ?? hd), vv = ((b.sog ?? 0) * 60) / mpp;
       if (vv > 3 && ownBoat && lens.vector && !pl) { g.beginPath(); g.moveTo(P[0], P[1]); g.lineTo(P[0] + cx * vv, P[1] + cy * vv); g.strokeStyle = rgba(bg, 0.7); g.lineWidth = 3.4; g.stroke(); g.strokeStyle = A(0.9); g.lineWidth = 1.4; g.stroke(); }
       if (pl) {   // Tessie or the craft from above, turned to the heading; the craft's heights under it
-        drawPlayerMark(g, lens.glyph, pl, P, Math.atan2(hx, -hy), markK, (a) => rgba(bg, a), A);
-        if (tag) {   // one line, or a reading a line where the free chart is narrow
-          const [tx, ty] = tag.at, hw = tag.w / 2, k = inkOver([[tx - hw, ty], [tx, ty], [tx + hw, ty]], v), n = tag.lines.length;
-          tag.lines.forEach((l, i) => stamp(g, l, k, TAG_LOOK, tx, ty + 0.5 + (i - (n - 1) / 2) * TAG_LINE_PX));
-        }
+        drawPlayerMark(g, lens.glyph, pl, P, Math.atan2(hx, -hy), markK, E, A);
+        if (tag) stampTag(tag, (pts) => inkOver(pts, v), (l, k, x, y) => stamp(g, l, k, TAG_LOOK, x, y));
       }
       else if (ownBoat) { g.save(); g.translate(P[0], P[1]); g.rotate(Math.atan2(hx, -hy));
       const k = touchNow ? 1.5 : 1.3;

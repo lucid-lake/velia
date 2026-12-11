@@ -12,25 +12,36 @@
 //   the launch      the flight's launch: a small ramp pointing the way it faces
 //   the reach       the glide's reach from here to the lake's level, a dashed ring (carried downwind by the air)
 //   the track       (the dials' map only; the full chart draws its own fading track) the flight's path, thin
-//   drawFlight(g, F, { toPx, mpp, I, E, track, label, avoid }) → [[x0, y0, x1, y1], …] the boxes it drew (a name keeps clear of them)
-//     toPx(x, z) → [px, py]; mpp: metres a px; I(a), E(a): the ink and its edge at alpha a; label: the launch's word beside its ramp, in the
-//     chart's italic at 12 px (the full chart): right of the ramp, else left of it, else not drawn, wherever it would touch a box of avoid
-//     (the player's mark: the word yields to it)
+//   drawFlight(g, F, { toPx, mpp, I, E, track, label, beaches }) → [[x0, y0, x1, y1], …] the boxes it drew (a name keeps clear of them)
+//     toPx(x, z) → [px, py]; mpp: metres a px; I(a), E(a): the ink and its edge at alpha a; label { avoid, inside }: the launch's word
+//     beside its ramp, in the chart's italic at 12 px (the full chart): right of the ramp, else left of it, else not drawn, wherever it
+//     would touch a box of avoid (the player's mark, the chart's buttons: the word yields to them) or leave inside ([x0, y0, x1, y1]: the
+//     free chart past the panel); beaches false: the caller draws them later with drawBeaches (the full chart: after its names)
 //   drawPlayerMark(g, glyph, p, at, rot, k, E, A)   the played thing's mark at the px `at`, turned rot (rad), k as the sloop's: 'tessie' her top view
 //     (tessieGlyph.js), 'craft' the flown craft's (p.craft: ui/crafts.js CRAFT_MARKS) at CRAFT_LOOK.scale × k: a soft navy halo under it
 //     (it reads over the lift and any ground), amber line over the dark edge E(a), a closed wing with a faint amber fill, as Sail's sloop
 //   craftBox(at, k) → [x0, y0, x1, y1]   the room the craft's mark takes at the px `at` (any heading)
 //   flightStatus(F) → '640 m · 420 m AGL · +1.2 m/s'   the craft's heights and climb under its mark (where the boat's speed sits)
+//   flightOverNames(g, F, { keep, lay, nameBox, toPx, mpp, I, E, ...flightTag's }) → flightTag's | null   the full chart's status and
+//     beaches, after its names: the status clear of keep and, where it can be, of lay's shown names (nameBox(L) → a name's box) and of
+//     the flight's own lines (the reach's ring, the track to the craft: toPx, mpp); a name it still
+//     touches gives way (its shown false: the craft's own reading wins at its mark); its box joins keep (the soundings yield to it); the
+//     beaches' dots skip keep and the names: the shore's dotting breaks under the lettering, as a chart's line does
+//   stampTag(tag, inkAt, put)   draws flightTag's lines through the chart's own stamp (put), in the ink its ground picks (inkAt)
 //   flightState(F) → what the chart drew of it (the chart's state: the page tests and the probes), or null
-//   tagAt(at, text, W, H, ins, { boxes, w, r, n }) → [x, y]   where the status's centre sits: the first of under the mark, over it, right
-//     of it, left of it (its words r px clear of its centre; each kept inside what the panel and the edges leave, past the panel first
-//     where it cannot fit) whose words touch none of boxes (the flight's, the mark's own, the points'); where every one touches, the one
-//     touching least. w: the words' width in px (absent: a 12 px label's estimated at 6.6 px a character); n: its lines (TAG_LINE_PX apart)
+//   tagAt(at, text, W, H, ins, { boxes, soft, rings, paths, w, r, n }) → [x, y]   where the status's centre sits: the first of under the
+//     mark, over it, right of it, left of it, then the four corners round it (its words r px clear of its centre; each kept inside what
+//     the panel and the edges leave, past the panel first where it cannot fit) whose words touch none of boxes (the flight's, the mark's
+//     own, the points'), nor of soft (the shown names), nor cross a ring ([x, y, r]) or a path ([[x, y], …]); else the first clear of
+//     boxes and soft; else of boxes alone (a name there gives way); where every one touches, the one touching least. w: the words'
+//     width in px (absent: a 12 px label's estimated at 6.6 px a character); n: its lines (TAG_LINE_PX apart)
 //   tagBox([x, y], text, w, n) → [x0, y0, x1, y1]   the status's box at that centre
-//   flightTag(F, { at, mark, room, points, W, H, ins, measure }) → { text, lines, w, at, box, mark, room } | null   the full chart's
-//     status: its words (measure(text) → their px width) placed by tagAt round the mark's px `at`, clear of room (the chart's kept
-//     boxes), the mark's box and the boat's quiet mark among points (the drawn points, { kind, px, py }); where the free chart is narrower
-//     than the one line (a narrow window past the panel), one line a reading ("415 m", "71 m AGL", "+1.3 m/s"); boxes rounded to 0.1 px
+//   flightTag(F, { at, mark, room, names, rings, paths, points, W, H, ins, measure }) → { text, lines, w, at, box, mark, room, gone }
+//     | null   the full chart's status: its words (measure(text) → their px width) placed by tagAt round the mark's px `at`, clear of
+//     room (the chart's kept boxes), the mark's box and the boat's quiet mark among points (the drawn points, { kind, px, py }), and of
+//     names ({ id, box }: the laid-out names shown), rings and paths (tagAt's) where it can be; gone: the ids of the names it still
+//     touches (they give way: the craft's own reading wins at its mark); where the free chart is narrower than the one line (a narrow
+//     window past the panel), one line a reading ("415 m", "71 m AGL", "+1.3 m/s"); boxes rounded to 0.1 px
 import { MARKS } from '../activityMarks.js';
 import { CRAFT_MARKS } from '../crafts.js';
 import { drawTessieTop } from './tessieGlyph.js';
@@ -67,37 +78,76 @@ export function craftBox(at, k) {
   return [at[0] - r, at[1] - r, at[0] + r, at[1] + r];
 }
 
-export const TAG_LINE_PX = 15;
+const TAG_LINE_PX = 15;
 const tagW = (text, w) => w ?? String(text ?? '').length * 6.6, tagH = (n) => 9 + ((n - 1) * TAG_LINE_PX) / 2;
 export function tagBox([x, y], text, w, n = 1) {
   const half = tagW(text, w) / 2 + 3;
   return [x - half, y - tagH(n), x + half, y + tagH(n)];
 }
 const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+// a ring's line through the box: its centre's nearest point of the box inside the ring, its farthest corner outside
+const ringCrosses = (b, [x, y, r]) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3])) <= r
+  && Math.hypot(Math.max(x - b[0], b[2] - x), Math.max(y - b[1], b[3] - y)) >= r;
+// a segment through the box (clipped to it, Liang-Barsky)
+function segCrosses(b, [x0, y0], [x1, y1]) {
+  let t0 = 0, t1 = 1;
+  const dx = x1 - x0, dy = y1 - y0;
+  for (const [p, q] of [[-dx, x0 - b[0]], [dx, b[2] - x0], [-dy, y0 - b[1]], [dy, b[3] - y0]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+const pathCrosses = (b, pts) => pts.some((q, i) => i > 0 && segCrosses(b, pts[i - 1], q));
 
-export function tagAt(at, text, W, H, ins, { boxes = [], w = null, r = 18, n = 1 } = {}) {
+export function tagAt(at, text, W, H, ins, { boxes = [], soft = [], rings = [], paths = [], w = null, r = 18, n = 1 } = {}) {
   const tw = tagW(text, w), half = tw / 2 + 6, lo = (ins.left ?? 0) + half, hi = W - (ins.right ?? 0) - half, dy = r + 1 + tagH(n);
   const top = (ins.top ?? 0) + 3 + tagH(n), foot = H - (ins.bottom ?? 0) - 3 - tagH(n);
   const fitX = (x) => (lo < hi ? Math.min(hi, Math.max(lo, x)) : lo);
-  const tries = [[at[0], at[1] + dy], [at[0], at[1] - dy], [at[0] + r + tw / 2 + 4, at[1]], [at[0] - r - tw / 2 - 4, at[1]]]
+  const sx = r + tw / 2 + 4, cx = r * 0.7 + tw / 2, cy = r * 0.7 + tagH(n);
+  const tries = [[at[0], at[1] + dy], [at[0], at[1] - dy], [at[0] + sx, at[1]], [at[0] - sx, at[1]],
+    [at[0] + cx, at[1] + cy], [at[0] - cx, at[1] + cy], [at[0] + cx, at[1] - cy], [at[0] - cx, at[1] - cy]]
     .filter(([, y]) => y >= top && y <= foot).map(([x, y]) => [fitX(x), y]);
+  const touch = (q, bs) => { const b = tagBox(q, text, tw, n); return bs.reduce((m, k) => m + overlap(b, k), 0); };
+  const lined = (q) => { const b = tagBox(q, text, tw, n); return rings.some((k) => ringCrosses(b, k)) || paths.some((p) => pathCrosses(b, p)); };
+  const free = tries.find((q) => touch(q, boxes) + touch(q, soft) === 0 && !lined(q)) ?? tries.find((q) => touch(q, boxes) + touch(q, soft) === 0)
+    ?? tries.find((q) => touch(q, boxes) === 0);
+  if (free) return free;
   let best = null, least = Infinity;
-  for (const q of tries) {
-    const b = tagBox(q, text, tw, n), o = boxes.reduce((m, k) => m + overlap(b, k), 0);
-    if (o === 0) return q;
-    if (o < least) { least = o; best = q; }
-  }
+  for (const q of tries) { const o = touch(q, boxes) + touch(q, soft); if (o < least) { least = o; best = q; } }
   return best ?? [fitX(at[0]), Math.min(foot, Math.max(top, at[1] + dy))];
 }
 
 const r1 = (b) => b.map((n) => Math.round(n * 10) / 10);
-export function flightTag(F, { at, mark = null, room = [], points = [], W, H, ins, measure }) {
+export function flightTag(F, { at, mark = null, room = [], names = [], rings = [], paths = [], points = [], W, H, ins, measure }) {
   if (!F || !at) return null;
   const text = flightStatus(F), one = measure(text), boxes = [...room, ...(mark ? [mark] : [])];
   const lines = one + 12 > W - (ins.left ?? 0) - (ins.right ?? 0) ? text.split(' · ') : [text], w = lines.length > 1 ? Math.max(...lines.map(measure)) : one;
   for (const q of points) if (q.kind === 'second') boxes.push([q.px - 10, q.py - 10, q.px + 10, q.py + 10]);
-  const n = lines.length, p = tagAt(at, text, W, H, ins, { boxes, w, n, r: mark ? (mark[2] - mark[0]) / 2 : 18 });
-  return { text, lines, w, at: p, box: r1(tagBox(p, text, w, n)), mark: mark ? r1(mark) : null, room: boxes.map(r1) };
+  const soft = names.map((m) => [m.box[0] - 2, m.box[1] - 2, m.box[2] + 2, m.box[3] + 2]);   // a name's box and a 2 px gap
+  const n = lines.length, p = tagAt(at, text, W, H, ins, { boxes, soft, rings, paths, w, n, r: mark ? (mark[2] - mark[0]) / 2 : 18 });
+  const box = tagBox(p, text, w, n), gone = names.filter((m, i) => overlap(box, soft[i]) > 0).map((m) => m.id);
+  return { text, lines, w, at: p, box: r1(box), mark: mark ? r1(mark) : null, room: boxes.map(r1), gone };
+}
+
+export function flightOverNames(g, F, { keep, lay, nameBox, toPx, mpp, I, E, ...o }) {
+  if (!F) return null;
+  const names = lay.filter((L) => L.shown && Number.isFinite(L.x)).map((L) => ({ id: L.id, box: nameBox(L) }));
+  const rings = F.reach?.r > 0 ? [[...toPx(F.reach.x, F.reach.z), F.reach.r / mpp]] : [];
+  const paths = [[...(F.track ?? []).map((t) => toPx(t.x, t.z)), toPx(F.x, F.z)]];
+  const tag = flightTag(F, { ...o, room: keep, names, rings, paths });
+  if (tag) { for (const L of lay) L.shown &&= !tag.gone.includes(L.id); keep.push(tag.box); }
+  drawBeaches(g, F, { toPx, I, E, skip: [...keep, ...names.map((m) => m.box)] });
+  return tag;
+}
+
+// the status's lines centred on tag.at, TAG_LINE_PX apart, in the ink the ground under it picks: inkAt([[x, y], …]) → ink;
+// put(line, ink, x, y) stamps one line
+export function stampTag(tag, inkAt, put) {
+  const [tx, ty] = tag.at, hw = tag.w / 2, k = inkAt([[tx - hw, ty], [tx, ty], [tx + hw, ty]]), n = tag.lines.length;
+  tag.lines.forEach((l, i) => put(l, k, tx, ty + 0.5 + (i - (n - 1) / 2) * TAG_LINE_PX));
 }
 
 export function flightState(F) {
@@ -119,21 +169,28 @@ const line = (g, pts, toPx) => {
 };
 const cased = (g, E, I, a, w = 1.2) => { g.strokeStyle = E(0.55 * a); g.lineWidth = w + 2.2; g.stroke(); g.strokeStyle = I(a); g.lineWidth = w; g.stroke(); };
 
-export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null, avoid = [] }) {
-  const boxes = [];
-  if (!F) return boxes;
-  g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
-  // the beaches: sand dots along the shore, a navy edge under each cream dot (the shoreline's weight); a dense patch thins to a dot a gap
+// the beaches: sand dots along the shore, a navy edge under each cream dot (the shoreline's weight); a dense patch thins to a dot a gap;
+// none under a box of skip
+function drawBeaches(g, F, { toPx, I, E, skip = [] }) {
   const br = FLIGHT_LOOK.beachPx, gap = FLIGHT_LOOK.beachGapPx, seen = new Set(), dots = [];
-  for (const [x, z] of F.beaches ?? []) {
-    const q = toPx(x, z), key = `${Math.round(q[0] / gap)},${Math.round(q[1] / gap)}`;
-    if (!seen.has(key)) { seen.add(key); dots.push(q); }
+  for (const [x, z] of F?.beaches ?? []) {
+    const q = toPx(x, z), key = `${Math.round(q[0] / gap)},${Math.round(q[1] / gap)}`, e = br + 1;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!skip.some((k) => overlap([q[0] - e, q[1] - e, q[0] + e, q[1] + e], k) > 0)) dots.push(q);
   }
   if (dots.length) for (const [ink, rr] of [[E(0.7), br + 1], [I(0.95), br]]) {
     g.fillStyle = ink; g.beginPath();
     for (const q of dots) { g.moveTo(q[0] + rr, q[1]); g.arc(q[0], q[1], rr, 0, Math.PI * 2); }
     g.fill();
   }
+}
+
+export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null, beaches = true }) {
+  const boxes = [];
+  if (!F) return boxes;
+  g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (beaches) drawBeaches(g, F, { toPx, I, E });
   // the fields: the box along the landing direction, the arrow down its middle
   for (const f of F.fields ?? []) {
     const b = (f.into * Math.PI) / 180, ux = Math.sin(b), uz = -Math.cos(b), vx = -uz, vz = ux, hl = f.lengthM / 2, hw = Math.max(f.widthM / 2, 3 * mpp);
@@ -186,12 +243,14 @@ export function drawFlight(g, F, { toPx, mpp, I, E, track = false, label = null,
     g.lineTo(bx - uy * R * 0.8, by + ux * R * 0.8); g.lineTo(bx + uy * R * 0.8, by - ux * R * 0.8); g.closePath();
     g.fillStyle = I(0.9); g.strokeStyle = E(0.85); g.lineWidth = 2.4; g.stroke(); g.fill();
     boxes.push([q[0] - R - 2, q[1] - R - 2, q[0] + R + 2, q[1] + R + 2]);
-    if (label) {   // right of the ramp, else left of it; where both would touch the player's mark, the word yields
+    if (label) {   // right of the ramp, else left of it; where both would touch the player's mark or a button, or leave the free chart, the word yields
       g.font = `italic 500 12px ${UI}`; g.textBaseline = 'middle';
       const lw = g.measureText?.('Launch')?.width || 40;
       const sides = [['left', q[0] + R + 5, [q[0] + R + 3, q[1] - 8, q[0] + R + lw + 7, q[1] + 8]],
         ['right', q[0] - R - 5, [q[0] - R - lw - 7, q[1] - 8, q[0] - R - 3, q[1] + 8]]];
-      const side = sides.find(([, , b]) => !avoid.some((k) => overlap(b, k) > 0));
+      const { avoid = [], inside = null } = label;
+      const within = (b) => !inside || (b[0] >= inside[0] && b[1] >= inside[1] && b[2] <= inside[2] && b[3] <= inside[3]);
+      const side = sides.find(([, , b]) => within(b) && !avoid.some((k) => overlap(b, k) > 0));
       if (side) {
         const [align, x, b] = side;
         g.textAlign = align; g.lineWidth = 3; g.strokeStyle = E(0.75);

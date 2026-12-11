@@ -8,7 +8,7 @@ import { POLARS, steadyGlide, RHO0 } from '../sim/glider/polars.js';
 import { bestGlide, reachRing, ridgeInto, beachCells, RIDGE_WORKS_MS } from '../sim/glider/chartAir.js';
 import { beachAt } from '../sim/glider/cover.js';
 import { createTrail, TRAIL } from '../sim/trail.js';
-import { drawFlight, drawPlayerMark, flightStatus, flightState, flightTag, tagAt, tagBox, craftBox, CRAFT_LOOK } from '../ui/chart/flightLayer.js';
+import { drawFlight, drawPlayerMark, flightStatus, flightState, flightTag, flightOverNames, tagAt, tagBox, craftBox, CRAFT_LOOK } from '../ui/chart/flightLayer.js';
 import { chartActions } from '../ui/chart/chartActions.js';
 import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
 import { MARKS } from '../ui/activityMarks.js';
@@ -104,12 +104,18 @@ test('drawFlight: the beaches thin to a dot a 5 px gap; the thermal\'s glow fade
   assert.ok(h.calls.some((c) => c[0] === '=fillStyle' && c[1] === grad), 'the glow fills the core');
 });
 
-test('drawFlight: the launch\'s word right of its ramp, left where the mark sits there, gone where both would touch it', () => {
-  const words = (avoid) => { const g = recorder(); drawFlight(g, { ...F0, thermals: [], fields: [], beaches: [], ridges: [], reach: null }, opt({ label: true, avoid })); return g.calls; };
+test('drawFlight: the launch\'s word right of its ramp, left where the mark sits there or the chart ends, gone where neither fits', () => {
+  const words = (avoid, inside = null) => {
+    const g = recorder(); drawFlight(g, { ...F0, thermals: [], fields: [], beaches: [], ridges: [], reach: null }, opt({ label: { avoid, inside } })); return g.calls;
+  };
   const said = (c) => c.filter((k) => k[0] === 'fillText' && k[1] === 'Launch').map((k) => k[2]);
   assert.deepEqual(said(words([])), [-10 + 6 + 5], 'free: right of the ramp');
   assert.deepEqual(said(words([[0, -14, 30, -6]])), [-10 - 6 - 5], 'the mark on its right: left of it');
   assert.deepEqual(said(words([[-60, -14, 30, -6]])), [], 'the mark on both sides: the word yields');
+  // the ramp at x -10, the word 40 px: right of it ends at 43, left of it starts at -63
+  assert.deepEqual(said(words([], [-100, -100, 45, 100])), [-10 + 6 + 5], 'the chart\'s edge past the word: right of the ramp');
+  assert.deepEqual(said(words([], [-100, -100, 30, 100])), [-10 - 6 - 5], 'the chart\'s right edge through the word: left of the ramp');
+  assert.deepEqual(said(words([], [-50, -100, 30, 100])), [], 'no room either side (the panel on the left): no word');
 });
 
 test('the craft\'s mark: the hero, about twice the sloop\'s length, on a soft navy halo; its box holds it', () => {
@@ -192,10 +198,66 @@ test('the status keeps clear of every box: under, over, right, left; where all t
   assert.ok(left[1] === 300 && left[0] < 700 && clear(left, [under, over, right]), `and the right: left (${left})`);
   const r = 30, far = tagAt(at, t, 1280, 720, ins, { w, r });
   assert.equal(far[1], 300 + r + 10, 'r: past the mark\'s own room');
-  const band = [0, 290, 1280, 345], small = [690, 260, 710, 285];
-  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, boxes: [band, small] }), [700, 272], 'every one touches: the one touching least (over)');
+  const sides = [under, over, right, [590, 295, 600, 305]];
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, boxes: sides }), [792.6, 321.6], 'under, over and the sides taken: the corner under the right');
+  const band = [0, 286, 1280, 345], nick = [690, 262, 710, 264];
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, boxes: [band, nick] }), [700, 272], 'every one touches: the one touching least (over)');
   const b = tagBox([700, 300], t, w);
   assert.deepEqual(b, [617, 291, 783, 309]);
+});
+
+test('the status keeps clear of the names where it can; else of the drawn boxes alone, a name under it', () => {
+  const t = flightStatus(F0), ins = { left: 300, right: 0, bottom: 0, top: 0 }, w = 160, at = [700, 300];
+  const under = [690, 320, 710, 340], over = [690, 260, 710, 280];
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, soft: [under] }), [700, 272], 'a name under: over the mark');
+  const named = tagAt(at, t, 1280, 720, ins, { w, boxes: [over], soft: [under] });
+  assert.ok(named[1] === 300 && named[0] > 700, `a thermal over, a name under: right (${named})`);
+  // a nick of air over the mark, the air on the sides and the corners, a name under: under (the name gives way), not the least touched (over)
+  const air = [[690, 262, 710, 264], [0, 290, 1280, 310], [790, 312, 900, 318], [500, 312, 610, 318], [790, 282, 900, 287], [500, 282, 610, 287]];
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, boxes: air, soft: [[617, 319, 783, 337]] }), [700, 328], 'the first clear of the air: under the name');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, boxes: [...air, [617, 319, 783, 337]] }), [700, 272], 'air there too: the least touched (over)');
+});
+
+test('the status keeps off the flight\'s own lines where it can: the reach\'s ring, the track', () => {
+  const t = flightStatus(F0), ins = { left: 300, right: 0, bottom: 0, top: 0 }, w = 160, at = [700, 300];   // under: [617, 319, 783, 337]
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, rings: [[700, 360, 35]] }), [700, 272], 'the ring\'s line through under: over');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, rings: [[700, 300, 500]] }), [700, 328], 'inside the ring, its line far: under');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w: 40, rings: [[700, 328, 30]] }), [700, 328], 'a short status inside a small ring: under');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, rings: [[700, 400, 20]] }), [700, 328], 'a ring short of it: under');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, paths: [[[500, 200], [650, 330], [900, 330]]] }), [700, 272], 'the track through under: over');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, paths: [[[500, 328], [600, 328]]] }), [700, 328], 'a track that ends short: under');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, paths: [[[700, 500], [700, 330]]] }), [700, 272], 'a track ending inside it: over');
+  const all = [[700, 300, 30]];   // its line through every spot
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, rings: all }), [700, 328], 'the ring through every spot: under, the first');
+  assert.deepEqual(tagAt(at, t, 1280, 720, ins, { w, rings: all, soft: [[617, 319, 783, 337]] }), [700, 272], 'and a name under: a line before a name (over)');
+});
+
+test('flightOverNames: after the names, the status clear of them; one it still touches gives way; the soundings\' room; beaches skip names', () => {
+  const at = [700, 300], mark = craftBox(at, 1.3), o = { at, mark, W: 1280, H: 720, ins: { left: 300 }, measure: (t) => t.length * 6, points: [] };
+  const box = (L) => [L.x - L.w / 2, L.y - L.h / 2, L.x + L.w / 2, L.y + L.h / 2];
+  const nameAt = (id, x, y, w = 100) => ({ id, x, y, w, h: 14, shown: true });
+  const run = (lay, F = F0) => { const keep = [], g = recorder(); return { tag: flightOverNames(g, F, { ...o, keep, lay, nameBox: box, ...opt() }), keep, lay, g }; };
+  const free = run([]).tag, close = run([nameAt('n-close', 700, free.box[3] + 1 + 7)]).tag;
+  assert.ok(close.at[1] < at[1] && close.gone.length === 0, `a name 1 px under the status: 2 px apart at least, so it moves over (${close.at})`);
+  const near = run([nameAt('n-bay', 700, 330)]);
+  assert.ok(near.tag.at[1] < at[1] && near.lay[0].shown && near.tag.gone.length === 0, `a bay name under the mark: the status over it (${near.tag.at})`);
+  assert.deepEqual(near.keep, [near.tag.box], 'its box joins the room the soundings keep clear of');
+  const ring = [nameAt('a', 700, 330, 400), nameAt('b', 700, 270, 400), nameAt('c', 700, 300, 900)];
+  const crowd = run(ring);
+  assert.ok(crowd.tag.gone.length > 0 && crowd.lay.every((L) => L.shown === !crowd.tag.gone.includes(L.id)), `names all round: those it touches give way (${crowd.tag.gone})`);
+  const tb = crowd.tag.box;
+  assert.ok(crowd.lay.filter((L) => L.shown).every((L) => { const b = box(L); return tb[2] <= b[0] || tb[0] >= b[2] || tb[3] <= b[1] || tb[1] >= b[3]; }), 'no shown name under the status');
+  const dots = (lay) => run(lay, { ...F0, beaches: [[3000, 3000], [6000, 3000]] }).g.calls.filter((c) => c[0] === 'arc' && c[3] === 1.5).map((c) => c[1]);
+  assert.deepEqual(dots([]), [300, 600], 'two beach dots');
+  assert.deepEqual(dots([nameAt('v', 600, 300, 60)]), [300], 'a name over a beach: its dot left out, the other kept');
+  assert.equal(run([], null).tag, null, 'no flight: nothing');
+  // the craft at 7000, 3000 (px 700, 300 at 10 m a px)
+  const reach = run([], { ...F0, x: 7000, z: 3000, track: [], reach: { x: 7000, z: 3600, r: 300 } }).tag;
+  assert.ok(reach.at[1] < at[1], `the reach's ring through under the mark: over it (${reach.at})`);
+  const track = run([], { ...F0, x: 7000, z: 3000, reach: null, track: [{ x: 6000, z: 3280 }, { x: 8000, z: 3280 }] }).tag;
+  assert.ok(track.at[1] < at[1], `its track through under the mark: over it (${track.at})`);
+  const flown = run([], { ...F0, x: 7000, z: 3000, reach: null, track: [{ x: 7000, z: 4000 }] }).tag;
+  assert.ok(flown.at[1] < at[1], `the track's last leg up to the craft from below: over (${flown.at})`);
 });
 
 test('flightTag: the full chart\'s status clear of the room, the mark and the boat\'s quiet mark; none without a flight', () => {

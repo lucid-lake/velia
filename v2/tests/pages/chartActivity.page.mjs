@@ -6,7 +6,8 @@
 //             no map boat with her speed; the craft's own mark, its heights in metres under it, its track, its air (the thermals the
 //             sim holds, the bay's north wall, its launch, the glide's reach); the boat a quiet second mark whose card reads "Back to
 //             the boat"; the water's card offers no Sail verb; the flight dials' map draws the air too
-//   swap      the paraglider picked aloft (the craft control's hot swap): the mark is the paraglider's at once
+//   swap      the paraglider picked aloft (the craft control's hot swap): the mark is the paraglider's at once; then the sailplane
+//   names     each glider frame: the heights touch no shown name (each name's box from the chart's label rows)
 //   back      "Back to the boat" lands the boat back; the menu's chart is Sail's again, its route back
 //   tessie    as Tessie: her lens, her mark and her own track, no route, no wind knots, no map boat
 // Run by `npm run test:pages:v2 -- chartActivity` (LAKESHORE_BASE set), or node v2/tests/pages/chartActivity.page.mjs --base http://127.0.0.1:<port>
@@ -25,6 +26,16 @@ const chartUntil = (what, pred, arg = null) => t.until(new Function('arg', `cons
 // the craft's heights touch no box of the room it keeps clear of (the air, the mark, the points, the chart's corners); the mark the hero's size
 const tagClear = (ft) => !!ft && ft.room.every((k) => ft.box[2] <= k[0] || ft.box[0] >= k[2] || ft.box[3] <= k[1] || ft.box[1] >= k[3]);
 const heroMark = (ft) => !!ft?.mark && ft.mark[2] - ft.mark[0] >= 28;
+// the shown names whose box (anchor, alignment, angle) the heights touch
+const namesUnder = (s) => {
+  const t = s.flightTag?.box;
+  return !t ? [] : s.labels.filter((l) => l.shown && l.alpha > 0 && l.w).filter((l) => {
+    const x0 = l.align === 'left' ? 0 : l.align === 'right' ? -l.w : -l.w / 2, a = ((l.angle ?? 0) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+    const q = [[x0, -l.h / 2], [x0 + l.w, -l.h / 2], [x0, l.h / 2], [x0 + l.w, l.h / 2]].map(([x, y]) => [l.x + x * c - y * n, l.y + x * n + y * c]);
+    const b = [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))];
+    return !(t[2] <= b[0] || t[0] >= b[2] || t[3] <= b[1] || t[1] >= b[3]);
+  }).map((l) => l.id);
+};
 const SAIL_WORDS = ['Start here', 'Set as target', 'Anchor here', 'Start a race here', 'Sail here', 'Plan route', 'Add stop', 'Be Tessie'];
 const openMenu = async (what) => {
   await page.keyboard.press('Escape');
@@ -60,6 +71,7 @@ if (flying) {
   check(s.wind === null && !s.mapBoat && !/kn/.test(s.flight?.status ?? 'kn'), `glider: no boat speed and no knots (wind ${s.wind}, map boat ${s.mapBoat}, status "${s.flight?.status}")`);
   check(s.mark === 'craft:hang' && /^\d+ m · \d+ m AGL · [+−]?\d+\.\d m\/s$/.test(s.flight?.status ?? ''), `glider: the hang glider's mark and its heights under it (${s.mark}, "${s.flight?.status}")`);
   check(tagClear(s.flightTag) && heroMark(s.flightTag), `glider: the heights clear of every drawn box, the mark ${s.flightTag?.mark ? Math.round(s.flightTag.mark[2] - s.flightTag.mark[0]) : '?'} px (${JSON.stringify(s.flightTag?.box)} of ${s.flightTag?.room.length} boxes)`);
+  check(namesUnder(s).length === 0, `glider: the heights over no shown name (${namesUnder(s).join() || 'none'})`);
   const f = s.flight ?? {};
   check(s.track === 'glider' && f.track >= 2, `glider: its own track (${s.track}, ${f.track} points)`);
   check(f.thermals >= 1 && f.launch && f.reach > 1000 && f.ridges?.some((r) => r.id === 'emerald-north'), `glider: its air: ${f.thermals} thermals, the launch, the reach ${f.reach} m, ridges ${JSON.stringify(f.ridges)}`);
@@ -79,6 +91,17 @@ if (flying) {
   s = await st();
   check(sw && s.lens === 'glider' && s.mark === 'craft:para' && s.routeLine === 0, `swap: the paraglider's mark at once, still no route (${s.mark})`);
   check(tagClear(s.flightTag) && heroMark(s.flightTag), `swap: the heights clear of every drawn box (${JSON.stringify(s.flightTag?.box)})`);
+  check(namesUnder(s).length === 0, `swap: the heights over no shown name (${namesUnder(s).join() || 'none'})`);
+  await closeMenu();
+  // the sailplane aloft: it flies on over the bay's open water, by its name
+  const sp = await lc(() => window.__velia.played.get('glider').switchCraft('sailplane'));
+  const sailAloft = () => { const g = window.__velia.played.get('glider').stats(); return g.craftId === 'sailplane' && g.state === 'aloft'; };
+  await h.maybe(t.until(sailAloft, null, { what: 'swap: the sailplane aloft', within: 20 }), 'swap: sailplane');
+  await t.wait(1000);
+  await openMenu('swap: the sailplane\'s menu');
+  s = await st();
+  check(sp && s.mark === 'craft:sailplane' && tagClear(s.flightTag) && namesUnder(s).length === 0,
+    `swap: the sailplane's heights clear of every drawn box and shown name (${s.mark}, ${namesUnder(s).join() || 'none'}, ${JSON.stringify(s.flightTag?.box)})`);
   // back to the boat from its card
   await lc(() => window.__velia.m4.ui.services.get('liveChart').runAction('second'));
   const back = !!await h.maybe(t.until(() => window.__velia.played.as === 'boat', null, { what: 'back: the boat', within: 15 }), 'back: the boat');
