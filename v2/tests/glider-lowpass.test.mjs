@@ -107,12 +107,22 @@ test('the skim: the feet 0–0.4 m over the lake at over 10 m/s throw spray, his
   const at = (o) => { const sk = createSkim(), out = new Float32Array(400); let n = 0; for (let i = 0; i < 30; i++) n = sk.step(1 / 60, { x: 0, y: 0.2, z: -i * 0.3, vx: 0, vz: -18, hWing: 1.5, water: true, ...o }, out, 8); return { sk, n, out }; };
   const on = at({});
   assert.ok(on.n > 20 && on.sk.drag === SKIM.dragCd && on.sk.hiss > 0, `${on.n} drops`);
-  assert.ok(Math.floor(on.out[8 + 3] / 2) === 3 && on.out[8 + 3] > 6 && on.out[8 + 1] >= 0, 'a drop: the motes\' spray kind (3), over the water');
+  assert.ok(Math.floor(on.out[8 + 3] / 2) === 4 && on.out[8 + 3] > 8 && on.out[8 + 1] >= 0, 'a drop: the motes\' skim kind (4), over the water');
   assert.equal(on.out[3], 0, 'the motes before it untouched');
   for (const o of [{ y: 0.5 }, { vz: -9 }, { water: false }]) { const r = at(o); assert.equal(r.n, 0, JSON.stringify(o)); assert.equal(r.sk.drag, 0); assert.equal(r.sk.hiss, 0); }
   assert.ok(Math.abs(at({}).sk.wash.k - 1) < 1e-9 && Math.abs(at({ hWing: 3.25 }).sk.wash.k - 0.5) < 1e-9);
   assert.equal(at({ hWing: 5.1 }).sk.wash, null); assert.equal(at({ water: false }).sk.wash, null);
   assert.deepEqual([at({}).sk.wash.ux, at({}).sk.wash.uz], [0, -1], 'along the track');
+});
+
+test('the spray reads from the chase view: a rooster tail up over 0.8 m that trails 4 m or more behind the feet', () => {
+  const sk = createSkim(), out = new Float32Array(4 * SKIM.max);
+  let top = 0, back = 0;
+  for (let i = 0; i < 90; i++) {
+    const z = -i * 0.3, n = sk.step(1 / 60, { x: 0, y: 0.2, z, vx: 0, vz: -18, hWing: 1.5, water: true }, out, 0);
+    for (let k = 0; k < n; k++) { top = Math.max(top, out[4 * k + 1]); back = Math.max(back, out[4 * k + 2] - z); }
+  }
+  assert.ok(top > 0.8 && back >= 4, `up to ${top.toFixed(2)} m, ${back.toFixed(1)} m behind`);
 });
 
 test('the spray\'s drag slows the wing (energy lost, the rest of the model as it was)', () => {

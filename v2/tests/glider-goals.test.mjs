@@ -172,17 +172,19 @@ test('the goals: Fannette within 30 m over its top and 120 m of it, not 35 m ove
 test('the dial: a slim height tape with the height\'s mark and the day\'s best as an amber tick; the map\'s ticks heading up', () => {
   const row = craftRow('hang', { stallMs: 10, smoothMs: 15, vneMs: 23 });
   const R = airReading(row, { heightM: 550, bestM: 1100 });
-  assert.ok(Math.abs(R.tapeY - (DIAL.tape.y0 + DIAL.tape.y1) / 2) < 0.01 && Math.abs(R.bestY - DIAL.tape.y1) < 1e-9);
-  assert.equal(airReading(row, { heightM: 550 }).bestY, null, 'no best before a flight');
-  assert.equal(airReading(row, { heightM: 600, bestM: 500 }).bestY, airReading(row, { heightM: 600 }).tapeY, 'a climb past it carries it');
+  assert.ok(Math.abs(R.tapeX - (DIAL.tape.x0 + DIAL.tape.x1) / 2) < 0.01 && Math.abs(R.bestX - DIAL.tape.x1) < 1e-9);
+  assert.equal(airReading(row, { heightM: 550 }).bestX, null, 'no best before a flight');
+  assert.equal(airReading(row, { heightM: 600, bestM: 500 }).bestX, airReading(row, { heightM: 600 }).tapeX, 'a climb past it carries it');
   const attrs = {}, el = { querySelector: (q) => (attrs[q] ??= { a: {}, t: '', getAttribute(k) { return this.a[k] ?? null; }, setAttribute(k, v) { this.a[k] = v; }, set textContent(v) { this.t = v; }, get textContent() { return this.t; } }) };
   paintAircraft(el, R);
-  assert.ok(attrs['.tb'].a.d.includes(` ${DIAL.tape.y1}H`), attrs['.tb'].a.d); assert.ok(attrs['.tn'].a.d.includes(` ${R.tapeY}l`), attrs['.tn'].a.d);
+  assert.ok(attrs['.tb'].a.d.startsWith(`M${DIAL.tape.x1} `), attrs['.tb'].a.d); assert.ok(attrs['.tn'].a.d.startsWith(`M${R.tapeX} `), attrs['.tn'].a.d);
   assert.match(aircraftSvg(row), /class="tp"/);
-  // the tick reads at 1x: 4 units or more long (5 px on the 170 px dial), on the tape's left up to the height's mark, clear of the 0
-  const [, x0, x1] = attrs['.tb'].a.d.match(/^M([\d.]+) [\d.]+H([\d.]+)$/).map(Number), mark = +attrs['.tn'].a.d.match(/^M([\d.]+)/)[1];
-  const zero = +aircraftSvg(row).match(/<text class="sl" x="([\d.]+)"[^>]*>0<\/text>/)[1];
-  assert.ok(x1 - x0 >= 4 && x1 <= mark && x0 < DIAL.tape.x && x0 - zero >= 4.5, `the tick ${x0} to ${x1}, the mark at ${mark}, the 0 at ${zero}`);
+  // the tick reads at 1x as a height, not a speed: 4 units or more long (5 px on the 170 px dial), between the height's window and the
+  // tape, down to the height's mark under it, and 10 units (13 px) or more from every number of the speed scale
+  const svg = aircraftSvg(row), [, bx, y0, y1] = attrs['.tb'].a.d.match(/^M([\d.]+) ([\d.]+)V([\d.]+)$/).map(Number), mark = +attrs['.tn'].a.d.match(/^M[\d.]+ ([\d.]+)/)[1];
+  const win = svg.match(/<rect class="win" x="[\d.]+" y="([\d.]+)"[^>]*height="([\d.]+)"/).slice(1).map(Number), nums = [...svg.matchAll(/<text class="sl" x="([\d.]+)" y="([\d.]+)"/g)].map((m) => [+m[1], +m[2] - 2.9]);
+  const near = Math.min(...nums.map(([x, y]) => Math.hypot(x - bx, y - (y0 + y1) / 2)));
+  assert.ok(y1 - y0 >= 4 && y0 >= win[0] + win[1] + 0.8 && y1 <= mark && near >= 10, `the tick ${y0} to ${y1} at x ${bx}, the window's foot ${win[0] + win[1]}, the mark at ${mark}, the nearest number ${near.toFixed(1)}`);
   const view = { ox: 60, oy: 60, size: 120, rimM: 3000 };
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: 0 }, { x: 0, z: -1000 }).map(Math.round), [60, 40], 'north, heading north: up');
   assert.deepEqual(tickPx(view, { x: 0, z: 0, heading: Math.PI / 2 }, { x: 0, z: -1000 }).map(Math.round), [40, 60], 'north, heading east: left');

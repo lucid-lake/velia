@@ -13,8 +13,8 @@
 //               (its tip stays in the upper 260°, its tail is shorter than the gap). Climbing (lift: a thermal) the band, the pointer
 //               and the figures are amber; sinking they are cream. The unit's word sits over the hub, as on a real dial
 //     HEIGHT    the window at the foot: the height above the lake, large, and the height over the ground under it, small; at its left
-//               a slim tape beside it from the lake to the lift's ceiling (DIAL.tape: 0 to ceilM), a cream mark at the height, an amber tick at
-//               the day's best (the session's highest, never stored): it moves up as a climb beats it, no number
+//               a slim tape under it from the lake (left) to the lift's ceiling (right; DIAL.tape: 0 to ceilM), a cream mark at the height, an
+//               amber tick at the day's best (the session's highest, never stored): it moves on as a climb beats it, no number
 //   THE MAP  Sail's chart (chartplotter drawMap) round the craft, heading up, its rim AIRCRAFT[craft].mapM away; the craft's mark at
 //            the centre, north riding the rim, the nearest place's name in the foot; a place reached this session (the island, a ridge
 //            run, a beach) a small engraved tick (f.ticks)
@@ -46,10 +46,10 @@ export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({
 // tail: the needle's tail (from the hub); climbY: the climb figures' baseline, their top clear of the tail at every angle
 export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
   climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2,   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
-  // the height tape beside the window: its x, the lake's y and the ceiling's; the best's tick from bestL left of it to bestR right of it
-  // (4.3 units, 5.6 px on the 170 px dial, 2.6 thick: 3.4 px), on the tape's left so the height's mark on its right never hides it, its
-  // left end 2.4 units (3 px) clear of the speed scale's 0 (its right edge near x 35)
-  tape: Object.freeze({ x: 40.8, y0: 110.4, y1: 90.6, ceilM: 1100, bestL: 3.4, bestR: 0.9 }) });
+  // the height tape under the window, as wide as its inside: its y, the lake's x and the ceiling's; the best's tick from bestUp over it
+  // to bestDown under it (4.3 units, 5.6 px on the 170 px dial, 2.6 thick: 3.4 px), between the window and the tape, so the height's
+  // mark under the tape never hides it; under the window, far from the speed scale's numbers (the 0 and the top sit beside the window)
+  tape: Object.freeze({ y: 117.4, x0: 46, x1: 86, ceilM: 1100, bestUp: 3.4, bestDown: 0.9 }) });
 
 // the scale's angle (deg clockwise from 12 o'clock) of a speed in the unit; a point at radius r and angle a
 const angOf = (s, v) => DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, v / s.max));
@@ -57,7 +57,7 @@ const at = (a, r) => [+(66 + Math.sin(a * DEG) * r).toFixed(2), +(66 - Math.cos(
 const arc = (a1, a2, r) => { const [x1, y1] = at(a1, r), [x2, y2] = at(a2, r); return a2 - a1 < 0.05 ? '' : `M${x1} ${y1}A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
 const varioAng = (row, ms) => DIAL.vario.half * Math.max(-1, Math.min(1, ms / row.varioMs));
 
-const tapeY = (m) => +(DIAL.tape.y0 + (DIAL.tape.y1 - DIAL.tape.y0) * Math.min(1, Math.max(0, m / DIAL.tape.ceilM))).toFixed(2);
+const tapeX = (m) => +(DIAL.tape.x0 + (DIAL.tape.x1 - DIAL.tape.x0) * Math.min(1, Math.max(0, m / DIAL.tape.ceilM))).toFixed(2);
 export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null } = {}, unit = 'kn') {
   const U = SPEED_UNITS[unit] ?? SPEED_UNITS.kn, s = row.scale[unit] ?? row.scale.kn, v = Math.max(0, iasMs) / U.ms;
   const band = iasMs > row.vneMs ? 'over' : iasMs > row.smoothMs ? 'caution' : iasMs > 0.5 && iasMs < row.stallMs * DIAL.slowK ? 'slow' : 'normal';
@@ -65,7 +65,7 @@ export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbM
   const c1 = Math.round(c * 10) / 10;
   return { speed: Math.round(v), unit: U.word, angle: +angOf(s, v).toFixed(1), band,
     height: Math.round(h), agl: agl == null ? null : Math.round(agl), climb: c1, climbText: `${c1 > 0 ? '+' : c1 < 0 ? '−' : ''}${Math.abs(c1).toFixed(1)}`,
-    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeY: tapeY(h), bestY: Number.isFinite(bestM) ? tapeY(Math.max(h, bestM)) : null };
+    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeX: tapeX(h), bestX: Number.isFinite(bestM) ? tapeX(Math.max(h, bestM)) : null };
 }
 
 export function aircraftSvg(row, unit = 'kn') {
@@ -87,7 +87,7 @@ export function aircraftSvg(row, unit = 'kn') {
 <text class="u" x="66" y="55.4">${U.word}</text>
 <text class="vr" x="66" y="${DIAL.climbY}"><tspan class="vv">0.0</tspan><tspan class="vu" dx="1.4">m/s</tspan></text>
 <rect class="win" x="44" y="88" width="44" height="25" rx="3.5"/><text class="h" x="78.6" y="102.2"><tspan class="hv">0</tspan></text><text class="hu" x="79.8" y="102.2">m</text>
-<path class="tp" d="M${DIAL.tape.x} ${DIAL.tape.y0}V${DIAL.tape.y1}"/><path class="tb" d=""/><path class="tn" d=""/>
+<path class="tp" d="M${DIAL.tape.x0} ${DIAL.tape.y}H${DIAL.tape.x1}"/><path class="tb" d=""/><path class="tn" d=""/>
 <text class="ag" x="66" y="110.2"></text>
 <g class="nd" transform="rotate(${DIAL.a0} 66 66)"><path class="nt" d="M64.6 66L65.3 ${66 + DIAL.tail}H66.7L67.4 66Z"/><path class="nb" d="M66 ${66 - DIAL.needleR}L67.9 62L66 70L64.1 62Z"/></g><circle class="hub" cx="66" cy="66" r="4.4"/><circle class="hub2" cx="66" cy="66" r="1.4"/></svg>`;
 }
@@ -100,9 +100,9 @@ export function paintAircraft(el, R) {
   set(q('.vp'), 'transform', `rotate(${R.varioAngle} 66 66)`);
   set(q('.vb'), 'd', R.varioAngle >= 0 ? arc(0, R.varioAngle, DIAL.vario.r) : arc(R.varioAngle, 0, DIAL.vario.r));
   txt(q('.vv'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
-  const X = DIAL.tape.x;
-  set(q('.tn'), 'd', `M${X + 0.9} ${R.tapeY}l2.4 -1.5v3Z`);
-  set(q('.tb'), 'd', R.bestY == null ? '' : `M${X - DIAL.tape.bestL} ${R.bestY}H${X + DIAL.tape.bestR}`);
+  const Y = DIAL.tape.y;
+  set(q('.tn'), 'd', `M${R.tapeX} ${Y + 0.9}l-1.5 2.4h3Z`);
+  set(q('.tb'), 'd', R.bestX == null ? '' : `M${R.bestX} ${Y - DIAL.tape.bestUp}V${Y + DIAL.tape.bestDown}`);
   if (el.dataset) {
     if (el.dataset.band !== R.band) el.dataset.band = R.band;
     el.toggleAttribute('data-lift', R.lift);

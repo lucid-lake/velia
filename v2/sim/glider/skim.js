@@ -1,14 +1,15 @@
 // The skim over the water: the feet's spray and the downwash under a wing low over the lake. Pure; one per played glider.
 //   const sk = createSkim();  sk.step(dt, w, out, at) → n   w: { x, y, z (the feet), vx, vz (the ground track, m/s), hWing (the wing over
-//     the lake, m), water (true over the lake) }; writes n spray drops (x, y, z, then 6 + alpha: the drawing's spray kind 3, render/glider.js) into out from float
+//     the lake, m), water (true over the lake) }; writes n spray drops (x, y, z, then 8 + alpha: the drawing's skim kind 4, render/glider.js) into out from float
 //     index at; sk.drag the added drag coefficient now, sk.hiss 0..1 (the spray's hiss), sk.wash { x, z, ux, uz, k } or null
 //   sk.reset()
-// The spray: the feet 0 to 0.4 m over the water at over 10 m/s throw a thin trail of drops (SKIM.rate a second, each living lifeS,
-// thrown back and up off the feet and falling under gravity) and drag a little (SKIM.dragCd). The downwash: under 5 m of wing height
+// The spray: the feet 0 to 0.4 m over the water at over 10 m/s throw a rooster tail of drops (SKIM.rate a second, each living lifeS,
+// thrown back and up off the feet, up to about 1.3 m, and falling under gravity; it trails 5 to 15 m behind, out from under the wing
+// where the chase view sees it) and drag a little (SKIM.dragCd). The downwash: under 5 m of wing height
 // over the lake the wing's air darkens the water under it (k 0 at 5 m, 1 at 1.5 m and under), along its track.
-export const SKIM = Object.freeze({ feetM: Object.freeze([0, 0.4]), fastMs: 10, rate: 90, lifeS: 0.8, max: 64, dragCd: 0.05, up: Object.freeze([1.5, 3.5]),
-  back: 0.35, spread: 1.2, washM: Object.freeze([5, 1.5]) });
-const G = 9.81, SPRAY_KIND = 3;   // the motes' spray kind (render/glider.js vsMote)
+export const SKIM = Object.freeze({ feetM: Object.freeze([0, 0.4]), fastMs: 10, rate: 100, lifeS: 1.0, max: 96, dragCd: 0.05, up: Object.freeze([2.5, 5]),
+  back: 0.6, spread: 1.2, washM: Object.freeze([5, 1.5]) });
+const G = 9.81, SPRAY_KIND = 4;   // the motes' skim kind (render/glider.js vsMote)
 const hash = (n, k) => { let h = Math.imul(n, 0x27d4eb2d) ^ Math.imul(k, 0x165667b1); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 
 export function createSkim(K = SKIM) {
