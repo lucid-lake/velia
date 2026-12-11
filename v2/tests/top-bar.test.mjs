@@ -1,7 +1,7 @@
 // The new top bar's pure parts (v2/ui/topBar.js): the flag, the pill's words, the compass, the fireworks' mark (the sun arc: cond-chart.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { condWords, compass8, BAR_ORDER, PARKED, fwMark } from '../ui/topBar.js';
+import { condWords, compass8, BAR_ORDER, PARKED, fwMark, subRows } from '../ui/topBar.js';
 import { SUN } from '../ui/chart/condChart.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 
@@ -23,6 +23,14 @@ test('the order and the parked buttons', () => {
   assert.deepEqual(BAR_ORDER.sail, ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], 'Sail: Photo right after Full');
   assert.deepEqual(BAR_ORDER.cruise, ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], 'Cruise: Photo right after Full');
   for (const p of ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker']) assert.ok(PARKED.includes(p), p);
+});
+
+test('the sub-mode menu: the home first as Just sail, then its swap partner by its own name', () => {
+  const R = subRows('sail', 'cruise');
+  assert.deepEqual(R.map((r) => r.slice(0, 2)), [['sail', 'Just sail'], ['cruise', 'Cruise']]);
+  assert.deepEqual(subRows('sail', null).map((r) => r[0]), ['sail'], 'no partner: the home alone');
+  for (const r of R) assert.match(r[2], /<path|<circle/, `${r[0]}: an icon`);
+  assert.notEqual(R[0][2], R[1][2], 'each its own icon');
 });
 
 test('the fireworks mark names the show\'s time, in the night after sunset', () => {

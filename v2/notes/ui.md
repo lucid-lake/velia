@@ -306,13 +306,14 @@ chosen one's amber pip, one line while they fit and a second when they do not, t
 `sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
 re-flies it and its other buttons fly each other craft (saved: "Launch · Paraglider · Sailplane · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
-While you fly, the top bar's Cruise slot holds the craft button (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
-`crafts`, `craftId` and `switchCraft`): the craft flown, its mark (`CHASE_MARK`: each craft's own, the hang glider's a plan view, so it
-never repeats the activity button's glider beside it) and its word in Cruise's size and type ("Hang glider"), its tip naming
-the next; one press flies the next craft in the card's order, saved as the card's pick. Aloft the new craft takes over under the veil
+While you fly, the top bar's sub-mode slot holds the craft control (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
+`crafts`, `craftId` and `switchCraft`), the camera ▾'s kind (`ui/barPick.js`): the craft flown, its mark (`CHASE_MARK`: each craft's own,
+the hang glider's a plan view, so it never repeats the activity's glider beside it), its word on the cream pill ("Hang glider") and a ▾;
+its menu lists the three crafts in the card's order, the flown one lit, and a row flies that craft, saved as the card's pick. Aloft the
+new craft takes over under the veil
 where the old one is, on its heading at its own trim speed, never under 150 m over the ground below (`LAUNCH.clearM`) and the sailplane
 never under its tow release (700 m over the lake, `LAUNCH.tow.upM`), the launch's thermal and eagle kept; on the ground or in the lake
-the press is a fresh Launch in the next craft. No key (keys stay for what a pilot needs mid-flight). The camera ▾ wears the camera icon
+the pick is a fresh Launch in that craft. No key (keys stay for what a pilot needs mid-flight). The camera ▾ wears the camera icon
 whatever the view (the views' paint repaints only the button's hidden view icon). Tests: `v2/tests/glider-views.test.mjs`,
 `v2/tests/pages/gliderCraftBar.page.mjs`.
 Each craft has its own views, cycled by C (and the top bar's camera ▾ in the same order), each change under the dip, the view kept
@@ -875,10 +876,24 @@ glide and veil, the birthplace and time-pick veils, the anchor's arrival, the ma
 nudge, the drag and the wheel. A capture (`?headless`, `?view=`) never picks, so it never dips. Tests: `v2/tests/cam-dip.test.mjs`,
 `v2/tests/pages/camDip.page.mjs`.
 
+## The bar's grouped controls (ui/barPick.js, ui/topBar.js, ui/activityWheel.js)
+
+The activity, the sub-mode, the craft and the camera are one kind of control: a glyph, the current pick on a cream pill, a ▾, in one
+bordered navy group (CSS `.xt.grp` in `ui/topBar.js`; the camera keeps its camera glyph, the others wear the current pick's mark), with
+the same height, padding and type; a press opens the camera menu's own rows (`.lk-timepick`) under it, the current row lit amber.
+Activity (every bar): the activities this device offers (`engine/activities.js` `listed`; a phone lists Sail alone and shows no control);
+a row is `activities.pick(id)`, a slot of the wheel, refused in a race, under the card and while T is held. T keeps its tap (the last
+two) and its hold (the wheel). Sub-mode (Sail's and Cruise's bars, a tablet and a desktop: `extraModes`): Just sail · Cruise, the bar's own
+mode and its swap partner; a row of the other switches in place, as the old Cruise toggle did (`modeSwitch.swap`). Regatta is not listed:
+a race starts from the menu card or a race pin, and the control is not shown in one. Craft (while you fly, in the sub-mode's place): the
+three crafts. Keys: Enter on the control opens its menu on the lit row, the arrows move, Enter picks (the keys then go back to the boat),
+Esc closes it back to the control; one bar menu at a time. Tests: `v2/tests/pages/gliderCraftBar.page.mjs`, `activityWheel.page.mjs`,
+`topBar.page.mjs`, `modeSwitch.page.mjs`.
+
 ## Cruise's five cameras and Photo on the bar (cruise/cameras.js, cruise/voyage.js, ui/topBar.js)
 
 Cruise's camera drop-down lists Auto · Cinematic · Chase · Helm · Action, nothing else (no Glasses, no Photo, no Above). Auto is
 the director's cut among Chase, Cinematic and Action (Action only by its breeze and heel thresholds), never Helm; Cinematic is the
 director's shots alone; Chase, Helm and Action hold. C loops the five. Photo sits on the top bar right after Full, in
-Full's style (an icon and the word), on a phone too (after Menu there, where Full is hidden); the activity button follows it.
+Full's style (an icon and the word), on a phone too (after Menu there, where Full is hidden); the activity control follows it.
 Tests: `v2/tests/cruise.test.mjs`, `v2/tests/top-bar.test.mjs`, `v2/tests/pages/topBar.page.mjs`, `v2/tests/pages/cruise.page.mjs`.

@@ -217,7 +217,7 @@ html[data-tessie-play] .lk-view.off{opacity:1!important;transform:none!important
 html[data-tessie-play] .lk-view.off .isl,html[data-tessie-play] .lk-view.off .isl *{pointer-events:auto!important}   /* the bar stays while you are her (her keys never wake the Calm HUD) */
 ${BOAT_HUD.map((q) => `html[data-tessie-play] ${q}`).join(',')}{display:none!important}`;
 
-// the top bar's who-you-are switch went: one activity button on the bar opens the activity wheel (v2/ui/activityWheel.js)
+// the top bar's who-you-are switch went: one activity control on the bar opens the activities' menu (v2/ui/activityWheel.js)
 
 // Her lines on Sail's skipper line (the UI audit, owner 2026-11-21: "we used the skipper lines format for hint always"): each goes
 // through hint.note with its 'tip.tessie.*' kind, so the lean skipper decides (v2/ui/leanSkipper.js: once ever, the 20 s gap, nothing

@@ -666,6 +666,7 @@ export function createViewSwitch({ root = document.body, view, set, hidden = () 
   }
   return {
     el, nudge, update, used, say, wake,
+    closeMenus() { closeWind(); closeSnd(); for (const m of barMenus) m.close(); },   // v2's other bar menus close these as they open (v2/ui/barPick.js)
     get shown() { return !!shown; }, get view() { return cur; },
     get box() { const r = isl.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; },
     dispose() { disposed = true; for (const m of barMenus) m.close(); removeEventListener('resize', onResize); ro?.disconnect(); for (const b of tipped) tags.forget(b); el.remove(); },
