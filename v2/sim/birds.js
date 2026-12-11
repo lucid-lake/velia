@@ -505,9 +505,9 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
     stats.ms = (globalThis.performance?.now?.() ?? 0) - t0;
   }
 
-  // the guided eagle's climb under its circle's top: her climb (the air's: an eagle sinks about as a hang glider does) and a little
-  // more, so a strong thermal never leaves it under her; never under min
-  const GUIDE_CLIMB = { min: 0.6, over: 0.5 };
+  // the guided eagle's climb under its circle's top: her climb (the air's: an eagle sinks about as a hang glider does), a little
+  // more, and k m/s for each metre it is under the top, so a strong thermal never leaves it under her; never under min
+  const GUIDE_CLIMB = { min: 0.6, over: 0.5, k: 0.3 };
   // the glider's air while it is flown (living/gliderPlayer.js): the guided eagle circles where the launch column stands at its height
   // and keeps circling (its circle's own clock held), so it marks the lift; v1's flight (src/birds/flight.js stepSoar) flies it,
   // carried with the column as it drifts (a bird circling in a thermal moves with its air; a jump of over 5 m in a step is not
@@ -522,7 +522,8 @@ export function createBirdSim({ terrain, waterAt = null, wind = null, seed = 1, 
       S.col = [c.x, c.z]; S.centre[0] = c.x; S.centre[1] = c.z;
     }
     if (Number.isFinite(c?.top)) S.top = c.top;
-    if (Number.isFinite(c?.climb)) S.climbMs = Math.max(GUIDE_CLIMB.min, c.climb + GUIDE_CLIMB.over);   // the same air lifts it as it lifts her
+    // the same air lifts it as it lifts her; under its top it gains on it
+    if (Number.isFinite(c?.climb)) S.climbMs = Math.max(GUIDE_CLIMB.min, c.climb + GUIDE_CLIMB.over + GUIDE_CLIMB.k * Math.max(0, S.top - b.pos[1]));
     if (c?.her && S.lead != null) {
       const ae = Math.atan2(b.pos[2] - S.centre[1], b.pos[0] - S.centre[0]), ah = Math.atan2(c.her.z - S.centre[1], c.her.x - S.centre[0]);
       const err = wrapPi(S.dir * (ae - ah) - S.lead);

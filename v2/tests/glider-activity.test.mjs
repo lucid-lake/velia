@@ -210,9 +210,10 @@ test('the guided eagle climbs with her in a strong thermal, a little over her, a
   const col = { x: 3000, z: -2000 }, periodS = 14.3, R = 30, w = 2 * Math.PI / periodS;
   const e = S.guide({ x: col.x, y: 704, z: col.z, side: 1, top: 704, periodS, at: 0, lead: 30 * DEG });
   let y = 700, her = { x: col.x + R, z: col.z }, under = 0, near = Infinity, wide = 0;
-  S.setAir(() => ({ x: col.x, z: col.z, top: y + 4, her, climb: 3 }));
+  let climb = 0;   // her climb as the player reports it: over the last 10 s, so it lags her real 3 m/s
+  S.setAir(() => ({ x: col.x, z: col.z, top: y + 4, her, climb }));
   for (let i = 0; i < 60 * 40; i++) {
-    const t = i / 60; y += 3 / 60;   // she climbs 3 m/s
+    const t = i / 60; y += 3 / 60; climb += (3 - climb) * (1 - Math.exp(-1 / 600));   // she climbs 3 m/s
     her = { x: col.x + R * Math.cos(w * t), z: col.z + R * Math.sin(w * t) };
     const cam = [her.x - 18 * -Math.sin(w * t), y + 6, her.z - 18 * Math.cos(w * t)];   // 18 m behind her on her circle
     S.update(t, cam);
