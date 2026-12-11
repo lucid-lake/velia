@@ -5,12 +5,13 @@
 // body side-on crossing her view 4 s or more at 33 px or more, 37 px or more at its nearest (the slant floor allows 42 at most; the
 // guard keeps 10 m over it),
 // and from the game's own Launch over the real Zephyr Cove slope it crosses her view (28 px or more) 4 s or more, the lake behind it
-// all that time, its gap under her held; in a 9 m/s wind the orbit drifts with her circle; a pilot who chases it at full speed with random banks never
+// all that time, its gap under her held; at its key moment her view toward it lies past the slope's facing the way she turns; its
+// orbit is level over spurs and gullies; in a 9 m/s wind the orbit drifts with her circle; a pilot who chases it at full speed with random banks never
 // gets within 150 m of it with less than 50 m between them; none north of the tours' box, none within 10 min of the last, and none
 // out of the tour hours.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTracks, createHelicopters, MAP_BOX, GLIDER_PASS } from '../sim/helicopter.js';
+import { buildTracks, createHelicopters, MAP_BOX, GLIDER_PASS, gliderPassTrack, TRACK_STRIDE } from '../sim/helicopter.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { heightAt } from '../../src/sim/terrain.js';
 import { readFileSync } from 'node:fs';
@@ -124,6 +125,35 @@ test('from the game\'s own Launch over the real Zephyr Cove slope the helicopter
   assert.equal(ground.length, 0, `${ground.length} of ${r.views.length} views meet ground (${ground.slice(0, 3).map((h) => h.toFixed(0)).join(', ')} m up)`);
   // the orbit is flown level over the slope's spurs and gullies: the gap under her holds while it crosses her view
   assert.ok(r.gapRange[1] - r.gapRange[0] < 6, `the gap under her ranged ${r.gapRange.map((g) => g.toFixed(0)).join('–')} m while in view`);
+});
+
+test('at its key moment her view toward it lies past the slope\'s facing the way she turns, so the crossing that follows spans the water', () => {
+  for (const [turnDegS, side] of [[24, 1], [-24, -1]]) for (const facingDeg of [270, 200]) {
+    const S = createHelicopters({ tracks, hour: 15, seed: 3 });
+    S.post(0.5, { hour: 15 });
+    const column = { x: START.x + 32 * side, z: START.z };
+    const pass = S.gliderPass({ ...START, headingDeg: 0, facingDeg, speedMs: V, column, side }, ground);
+    let x = START.x, z = START.z, y = START.y, h = 0, past = null;
+    for (let t = 0; past == null && t < 40; t += 0.25) {
+      const w = t >= JOIN ? turnDegS * DEG : 0; h += w * 0.25; x += Math.sin(h) * V * 0.25; z -= Math.cos(h) * V * 0.25; y += 0.5;
+      S.glider({ x, y, z, vx: Math.sin(h) * V, vy: 2, vz: -Math.cos(h) * V, wx: 0, wz: 0, climb: 2, headingDeg: h / DEG, turnDegS: w / DEG }, ground);
+      S.post(0.25, { hour: 15 });
+      const H = S.helis.find((q) => q.flight === 'glider');
+      if (H && t + 0.25 >= pass.closeS) past = side * ((((Math.atan2(H.pose.x - x, -(H.pose.z - z)) / DEG - facingDeg) % 360) + 540) % 360 - 180);
+    }
+    assert.ok(past >= 5, `turn ${turnDegS}, facing ${facingDeg}: her view to it ${past?.toFixed(1)}° past the facing`);
+  }
+});
+
+test('the orbit is flown level over ridges and gullies (its height the key point\'s, as she circles in the air)', () => {
+  const centre = [START.x, START.z], c = [centre[0] + 150, centre[1]];
+  // spurs and gullies under the orbit and round it (a lake past 500 m, so the legs in and out lift it nowhere)
+  const ridges = (x, z) => (Math.hypot(x - centre[0], z - centre[1]) < 500 ? 200 + 120 * Math.sin(x / 70) * Math.cos(z / 90) : 0);
+  const tr = gliderPassTrack({ c, y: 600, courseDeg: 180, inM: 900, centre, side: 1, groundAt: ridges });
+  const onOrbit = [];
+  for (let k = 0; k < tr.n; k++) { const o = k * TRACK_STRIDE; if (Math.abs(Math.hypot(tr.S[o] - centre[0], tr.S[o + 2] - centre[1]) - 150) < 8) onOrbit.push(tr.S[o + 1]); }
+  assert.ok(onOrbit.length >= 15, `${onOrbit.length} samples on the orbit`);
+  assert.ok(Math.max(...onOrbit) - Math.min(...onOrbit) < 2, `its height ranged ${Math.min(...onOrbit).toFixed(0)}–${Math.max(...onOrbit).toFixed(0)} m`);
 });
 
 test('the guard: a pilot chasing it at full speed never gets within 150 m with less than 50 m between them', () => {
