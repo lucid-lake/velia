@@ -2,7 +2,8 @@
 //   The landmarks: the tea-house ruin on Fannette's summit and the waterfall's white ribbon streaming down the creek's bed and its
 //     plunge foam (v1's src/landmarks.js geometry), and Vikingsholm at the bay's head (tools/vikingsholm.mjs), baked by
 //     tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json; the materials in the shader: stoneMaterial (the stones'
-//     MaterialX noise and the mortar's lines), the turf's grass and straw, the hewn logs' courses, the path's sand, Vikingsholm's granite and shakes weathered far off (weathered), the waterfall's streaks scrolled by the
+//     MaterialX noise and the mortar's lines), the turf's grass and straw, the hewn logs' courses, the path's sand,
+//     Vikingsholm's granite and shakes weathered far off (weathered), the waterfall's streaks scrolled by the
 //     scene's time (uTime × 1.8) and its edge fade. The boulders are render/rocks.js's.
 //   The shore flag (v1's src/shoreFlags.js): the pole on Vikingsholm's lawn and its cloth, flown from the local wind
 //     (v2/sim/shoreFlags.js), the cloth written on the CPU each frame (27 vertices a flag).

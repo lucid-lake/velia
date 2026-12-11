@@ -48,14 +48,16 @@ try {
     check(r.airborne === 0, `L1: no bird left in the air after 10 s (${r.airborne}; before 15)`);
     check(r.want === 2, `L2: the kayak fleet wants v1's 2 at 10:00 in the storm (${r.want}; before 5)`);
     check(r.landmarks.ready && r.landmarks.parts.solid > 300 && r.landmarks.parts.blend > 40, `G1: the ruin, the house and the waterfall drawn (${JSON.stringify(r.landmarks.parts)})`);
-    check(r.landmarks.trees === YARD && r.yard >= YARD && r.landmarks.lite === false, `G1: Vikingsholm's ${YARD} trees and shrubs in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
+    check(r.landmarks.trees === YARD && r.yard >= YARD && r.landmarks.lite === false,
+      `G1: Vikingsholm's ${YARD} trees and shrubs in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
     check(r.flags.length === 1 && r.flags[0].name === 'stone-house-lawn' && r.flags.every((f) => f.dot > 0.95), `G2: the lawn's flag alone (no burgee on a pier), flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
   }
   {   // a phone (forced): Vikingsholm without its fine parts (src/core/features.js landmarkDetail), the trees still round it
     const { page, errors } = await open('mode=sail&hour=10&profile=form:phone');
     const L = await page.evaluate(async () => { const h = window.__velia; await h.renderOnce(); return h._stats().landmarks; });
     await page.close();
-    check(!errors.length && L.ready && L.lite === true && L.parts.solid < 3000 && L.trees === YARD, `G1: a phone draws Vikingsholm without its fine parts (${L.parts?.solid} solid triangles, lite ${L.lite}, ${L.trees} trees and shrubs)`);
+    check(!errors.length && L.ready && L.lite === true && L.parts.solid < 3000 && L.trees === YARD,
+      `G1: a phone draws Vikingsholm without its fine parts (${L.parts?.solid} solid triangles, lite ${L.lite}, ${L.trees} trees and shrubs)`);
   }
   {
     const { page, errors } = await open('mode=sail&hour=21.5&settle=5&camyaw=135&camdist=3&timerate=0');
