@@ -5,6 +5,10 @@
 //   cover.inLevel(x, z) → true inside a region's detailed level (its 4 m level, or the bay's 2 m grid)
 //   beachAt(height, x, z, slope, urban) → 0..1   the beach at the point: coverAt's rule (src/sim/terrain.js), low gentle ground at the water
 //   groundKind(height, slope, c, beach) → 'sand' | 'meadow' | 'trees' | 'rock' | 'town' | 'water'   (c from coverOf, beach from beachAt)
+//   fieldAt(fields, x, z) → the authored landing field holding the point, or null   fields: [{ id, name, kind, centre: [x, z],
+//     into (deg, the landing direction), lengthM, widthM }] (the region rows: regions.js gliderSitesOf)
+//   createKindAt({ height, cover, fields }) → (x, z) → the ground kind there: an authored field's own kind on dry ground, else
+//     groundKind on the slope over ±20 m, the cover and the beach
 import { smooth } from '../../../src/sim/core/math.js';
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -67,4 +71,26 @@ export function groundKind(height, slope, c, beach = 0) {
   if (c.forest > 0.5) return 'trees';
   if (c.rock > 0.5) return 'rock';
   return 'meadow';
+}
+
+// an authored field is a box along its landing direction: the cover's 200 m cells blur a beach tens of metres wide into the lodge
+// and the houses behind it, so the field says what the ground under it is
+export function fieldAt(fields, x, z) {
+  for (const f of fields ?? []) {
+    const b = (f.into * Math.PI) / 180, dx = x - f.centre[0], dz = z - f.centre[1];
+    const along = dx * Math.sin(b) - dz * Math.cos(b), across = dx * Math.cos(b) + dz * Math.sin(b);
+    if (Math.abs(along) <= f.lengthM / 2 && Math.abs(across) <= f.widthM / 2) return f;
+  }
+  return null;
+}
+
+export function createKindAt({ height, cover, fields = [] }) {
+  const cv = {};
+  return (x, z) => {
+    const h = height(x, z);
+    if (h >= 0) { const f = fieldAt(fields, x, z); if (f) return f.kind; }
+    const e = 20, sl = Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e);
+    cover.coverOf(x, z, cv);
+    return groundKind(h, sl, cv, beachAt(height, x, z, sl, cv.urban));
+  };
 }

@@ -8,7 +8,7 @@
 //   scene.clear     the motes at thermal bases (blended, after the sky)
 import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
-import { regionNamesOf } from '../../sim/regions.js';
+import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 
 const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const s = el.dataset.state; return ((s === 'home' || s === 'menu' || s === 'attract' || s === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
@@ -28,12 +28,12 @@ export const GLIDER = {
   at: {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
-      const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS);
+      const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         if (!g.render) makeRender(c, g);
         g.play = mod.createGliderPlayer({ B: c.B, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
-          aloft: () => c.weatherWind?.aloft ?? null, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, seed: c.P.seed,
+          aloft: () => c.weatherWind?.aloft ?? null, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as });

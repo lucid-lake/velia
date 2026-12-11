@@ -3,7 +3,7 @@
 // (sim/glider/lift.js, sim/thermals.js); the camera is the level-horizon chase or the pilot's eye (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
-//     glideHour(h, s), sunAt(h), towns, seed, render, veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(),
+//     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render, veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(),
 //     openMenu(), card(), wheelOpen(), played() }
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
 //   G.again()   the end card's Launch: a fresh Launch under the veil
@@ -19,7 +19,7 @@ import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch } from '../sim/glider/launch.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
-import { createCover, groundKind, beachAt } from '../sim/glider/cover.js';
+import { createCover, createKindAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam } from '../sim/gliderCam.js';
 import { createKeyRamp } from '../sim/gliderInput.js';
@@ -45,11 +45,11 @@ export function createGliderPlayer(ctx) {
   const { B, height } = ctx;
   const polar = POLARS.hang;
   const groundY = (x, z) => Math.max(0, height(x, z));
-  const cover = createCover(coverTable), cv = {};
+  const cover = createCover(coverTable), sites = ctx.sites ?? null, kindAt = createKindAt({ height, cover, fields: sites?.fields });
   const thermals = createThermals({ seed: ctx.seed ?? 1, height, anchors: bayPlaces({ heightAt: height }, ctx.seed ?? 1).thermals });
   let tReal = 0;
   const air = createAir({ windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1 });
-  const land = createLanding({ height, kindAt: (x, z) => kindAt(x, z), coverOf: (x, z, o) => cover.coverOf(x, z, o) });
+  const land = createLanding({ height, kindAt, coverOf: (x, z, o) => cover.coverOf(x, z, o) });
   const cam = createGliderCam(), ramp = createKeyRamp();
   const held = new Set();
   const S = { active: false, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, pending: null };
@@ -60,12 +60,6 @@ export function createGliderPlayer(ctx) {
   let moteN = 0, endCard = null;
   const doc = ctx.headless ? null : globalThis.document ?? null;
   const svc = () => ctx.services?.() ?? null;
-
-  function kindAt(x, z) {
-    const h = height(x, z), e = 20, sl = Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e);
-    cover.coverOf(x, z, cv);
-    return groundKind(h, sl, cv, beachAt(height, x, z, sl, cv.urban));
-  }
 
   // ---- the keys: a base layer of the focus stack while you fly ----
   const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(doc?.activeElement?.tagName ?? '');
@@ -124,7 +118,7 @@ export function createGliderPlayer(ctx) {
 
   function launch() {
     const s = B.state, hour = ctx.hour();
-    const L = findLaunch({ from: { x: s.x, z: s.z }, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], thermals,
+    const L = findLaunch({ from: { x: s.x, z: s.z }, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], sites, thermals,
       windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side });
     if (L.hourTo != null) ctx.glideHour?.(L.hourTo, 2);
     return L;

@@ -30,7 +30,7 @@ export const ZEPHYR = Object.freeze({
   shore: Object.freeze({
     axis: [0.974, -0.225],   // along the pier: the store and the shack stand square to it
     buildings: Object.freeze([
-      { kind: 'store', at: [13228, -5943], w: 14, d: 9, h: 3.0, storeys: 1, roof: 'charcoal', wall: 'grey' },    // the marina's store and office by the pier's foot (brown lap siding)
+      { kind: 'store', at: [13228, -5943], w: 14, d: 9, h: 3.0, storeys: 1, roof: 'charcoal', wall: 'timber' },    // the marina's store and office by the pier's foot (brown lap siding)
       { kind: 'shack', at: [13147, -5913], w: 6, d: 4.5, h: 2.7, storeys: 1, roof: 'brown', wall: 'timber' },     // the rental shack on the beach
     ]),
     rentals: Object.freeze({ a: [13134, -5929], b: [13152, -5926] }),   // the rental craft on the sand south of the pier, from the water inland
@@ -43,8 +43,9 @@ export const ZEPHYR = Object.freeze({
   // painted signs on two posts (no words): by the boardwalk under the store, and at the rental corner ([x, z, the board's long axis, its colour])
   signs: Object.freeze([[13196, -5925.5, 0.42, 0.91, 2], [13141.5, -5921, 0.25, 0.97, 4]]),
   // the beach's groups: one every stepM along the crescent on average, thicker by the pier; each a family's spot (placeMesh.js lays
-  // it out): an umbrella with chairs and towels, a pop-up canopy over chairs and a cooler, or towels alone
-  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 12, apartM: 4.2, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.52], ['canopy', 0.14], ['towels', 0.34]] }),
+  // it out): an umbrella with chairs and towels, or a pop-up canopy over chairs and a cooler. Few: seen from the air and from a
+  // landing wing a carpet of gear read as toys, and towels alone as flat coloured tiles
+  beach: Object.freeze({ z: [-6400, -5585], x: [12930, 13260], stepM: 30, apartM: 4.2, nearPier: [240, 2.2], back: [6, 30], ground: [0.45, 3.2], pierM: 9, kinds: [['umbrella', 0.8], ['canopy', 0.2]] }),
 });
 
 // a spot's ground: its height and its slope over ±2 m (the props and their shadows lie on that plane)
