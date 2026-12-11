@@ -1329,6 +1329,8 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   const s0 = GRID.a * (Math.exp(GRID.b) - 1);
   return {
     disp, slope, surface, ring, lengths: LENGTHS, grid: GRID, triangles: quads * 2, indexCount: idx.length,
+    foamMap,   // waterDetail's persistent foam (null without it): a storm's caps, the crests' spray's source (render/crestSpray.js)
+    bindFrame: (pass) => pass.setBindGroup(0, frameBG, [U.byteOffset]),   // the frame's group 0 in a compute after the water's (render/crestSpray.js toss)
     // perf(v2) phone: the phone path's rows, live (both pipelines, samplers and index buffers exist from the load)
     get look() { return { ...look }; },
     setLook(o = {}) {
