@@ -8,7 +8,7 @@
 // basetube raked 12° forward), 13 top battens a side. Battens, seams and the scrim are the shader's, not geometry.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
 // edge … 1 the trailing edge; the flex reads both: the frame and the pilot have u = 0 and never move).
-// Three levels in one buffer, picked by the wing's span on the screen (render/glider.js LOD_PX): near (the whole wing, about 7,500
+// Three levels in one buffer, picked by the wing's span on the screen (render/glider.js LOD_PX): near (the whole wing, about 7,800
 // triangles), mid (the silhouette: a coarse sail, four-sided tubes, the pod, the helmet and the pilot's limbs, about 900) and far
 // (the planform, the frame and the pod, under 100). The wires are not triangles: render/glider.js draws them as ribbons facing the eye.
 //   buildHangMesh() → { data: Float32Array, count, tris, runs: { near, proxy, mid, far }: { first, count } (vertices; proxy: the
@@ -24,23 +24,36 @@ export const HANG = Object.freeze({
   wireR: 0.0015,
 });
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
-  cell: 15, cellUnder: 16, riser: 17 });   // 15 on: the paraglider's (render/paraMesh.js)
+  visor: 15, carabiner: 16, cell: 17, cellUnder: 18, riser: 19 });   // 17 on: the paraglider's (render/paraMesh.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
+// the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
+// from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
+// Dacron's tint on the light through it, and the share the double surface (ahead of lower.closeAt) lets through of what the top did
+export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, sagM: 0.06,
+  transmit: Object.freeze({ film: 0.30, le: 0.20, te: 0.20, under: 0.24 }), tint: Object.freeze([0.30, 0.52, 1.0]), ds: 0.30 });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet: its centre, half sizes and the chin bar's reach forward in the head's frame (m, and down: chinDrop × it), the neck
 // opening's polar angle (rad)
+// (a real full-face hang-gliding helmet's 0.23 × 0.26 × 0.29 m shell), the visor port (half sizes of the direction from the centre,
+// its centre's height) and the shell's taper toward the nape
 export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shoulder: Object.freeze([0.21, 0.0, -0.33]), uprightDeg: 80, podFold: 0.72,
-  helmet: Object.freeze({ c: Object.freeze([0, 0.105, 0.02]), r: Object.freeze([0.128, 0.15, 0.145]), chinM: 0.06, chinDrop: 1.2, openRad: 2.65 }) });
+  helmet: Object.freeze({ c: Object.freeze([0, 0.088, 0.03]), r: Object.freeze([0.115, 0.13, 0.145]), chinM: 0.07, chinDrop: 1.1, openRad: 2.62,
+    port: Object.freeze([0.74, 0.31, 0.10]), taper: 0.14 }) });
 // the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame, enclosing the prone
-// figure's torso and legs by about 2 cm (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
+// figure's torso and legs by about 2 cm, its leg fairing tapering past the feet to a tail flattened on edge, a cleft (g) under it
+// between the legs (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
 export const POD = Object.freeze([
-  { z: -0.47, y: 0.0, a: 0.10, b: 0.05, e: 2.2 }, { z: -0.42, y: -0.02, a: 0.235, b: 0.135, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.26, b: 0.18, e: 2.7 },
-  { z: -0.25, y: -0.06, a: 0.25, b: 0.20, e: 2.7 }, { z: -0.15, y: -0.08, a: 0.225, b: 0.18, e: 2.6 }, { z: -0.04, y: -0.12, a: 0.18, b: 0.145, e: 2.5 },
-  { z: 0.12, y: -0.13, a: 0.195, b: 0.15, e: 2.6 }, { z: 0.30, y: -0.145, a: 0.215, b: 0.13, e: 2.7 }, { z: 0.50, y: -0.148, a: 0.195, b: 0.105, e: 2.7 },
-  { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.7 }, { z: 0.90, y: -0.125, a: 0.165, b: 0.10, e: 2.6 }, { z: 1.02, y: -0.15, a: 0.165, b: 0.105, e: 2.6 },
-  { z: 1.16, y: -0.17, a: 0.145, b: 0.065, e: 2.5 }, { z: 1.25, y: -0.17, a: 0.10, b: 0.05, e: 2.3 }, { z: 1.31, y: -0.16, a: 0.03, b: 0.025, e: 2 },
+  { z: -0.49, y: 0.0, a: 0.09, b: 0.05, e: 2.2 }, { z: -0.43, y: -0.02, a: 0.228, b: 0.128, e: 2.6 }, { z: -0.35, y: -0.04, a: 0.25, b: 0.175, e: 2.8 },
+  { z: -0.25, y: -0.058, a: 0.245, b: 0.198, e: 2.8 }, { z: -0.15, y: -0.075, a: 0.23, b: 0.185, e: 2.7 }, { z: -0.04, y: -0.115, a: 0.185, b: 0.15, e: 2.5 },
+  { z: 0.12, y: -0.13, a: 0.198, b: 0.152, e: 2.6 }, { z: 0.30, y: -0.142, a: 0.215, b: 0.132, e: 2.8 }, { z: 0.50, y: -0.146, a: 0.198, b: 0.107, e: 2.8, g: 0.016 },
+  { z: 0.70, y: -0.11, a: 0.195, b: 0.10, e: 2.8, g: 0.022 }, { z: 0.90, y: -0.123, a: 0.168, b: 0.10, e: 2.7, g: 0.022 }, { z: 1.02, y: -0.148, a: 0.165, b: 0.105, e: 2.6, g: 0.02 },
+  { z: 1.16, y: -0.162, a: 0.15, b: 0.085, e: 2.6, g: 0.012 }, { z: 1.28, y: -0.152, a: 0.115, b: 0.072, e: 2.4 }, { z: 1.40, y: -0.137, a: 0.07, b: 0.062, e: 2.2 },
+  { z: 1.50, y: -0.117, a: 0.022, b: 0.036, e: 2 },
 ].map(Object.freeze));
 export const VF = 9;
+// the hang (wing frame, m): the carabiner over the pilot's back, and where the harness's suspension straps meet the pod (the shoulders
+// and the hips, the right side's; the left mirrors them)
+export const HANG_PT = Object.freeze({ carabiner: Object.freeze([0, 0.40, 0.03]), suspension: Object.freeze([Object.freeze([0.12, 0.14, -0.27]), Object.freeze([0.13, -0.01, 0.22])]) });
 // the right wrist over the basetube, the hand closed over the bar a shoulder's width out (the left mirrors it): the prone pilot's hold
 export const GRIP = Object.freeze([0.34, HANG.frame.base[1] + 0.05, HANG.frame.base[2] + 0.04]);
 const DEG = Math.PI / 180;
@@ -49,8 +62,11 @@ export const chordAt = (u) => HANG.tipChordM * u + (2 * HANG.areaM2 / HANG.spanM
 export const leZ = (u) => HANG.noseZ + u * (HANG.spanM / 2) * Math.tan((90 - HANG.noseDeg / 2) * DEG);
 // the planform's outline (x, z): the nose, the right tip's leading and trailing edges, the root's trailing edge, the left tip's
 export const PLANFORM = Object.freeze([[0, HANG.noseZ], [HANG.spanM / 2, leZ(1)], [HANG.spanM / 2, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-HANG.spanM / 2, leZ(1) + chordAt(1)], [-HANG.spanM / 2, leZ(1)]].map(Object.freeze));
-// the trailing edge's scallop between the batten tips (m of chord taken back)
-const scallop = (u) => { const f = (u * HANG.battens) % 1; return 0.035 * Math.sin(Math.PI * f) ** 2 * (u < 0.98 ? 1 : 0); };
+// the trailing edge's scallop between the batten tips (m of chord taken back): a shallow arc in each bay, the cloth pulled to a soft
+// point at each batten's tip; the top surface's columns a bay draw the arc in eight straight pieces, a few degrees' turn at each
+// (four pieces of a deeper sine squared turned up to 45° at a vertex: a stepped sawtooth like torn cloth)
+const SCALLOP = Object.freeze({ m: 0.03, cols: 8 });
+const scallop = (u) => { const f = (u * HANG.battens) % 1; return SCALLOP.m * Math.sin(Math.PI * f) * (u < 0.98 ? 1 : 0); };
 
 // the sail's top surface at span u (0 root … 1 tip) and chord c (0 … 1), x ≥ 0
 export function sailTop(u, c) {
@@ -69,13 +85,31 @@ export function sailLower(u, c) {
   return [top[0], top[1] - d - 2 * H.leR * (1 - c) ** 3, top[2]];
 }
 
-// the full-face helmet's shell in the head's own frame (x the head's left, y up, z the face; the origin the head joint), on a grid
-// (i around, j from the crown to the neck opening): the paraglider's pilot wears the same (render/paraMesh.js)
-export function helmetAt(i, j) {
+// the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint); the paraglider's pilot
+// wears the same (render/paraMesh.js). The shell along the unit direction d from its centre: a rounded box, narrower and drawn out
+// toward the nape (the aerodynamic tail), the chin bar forward and down over the chin; helmetAt on a grid (i around, j from the crown to
+// the neck opening); visorAt the port's patch of the shell (render/glider.js draws the same port's seal on the shell), 5 mm proud of it
+function shellAt(d) {
   const HC = PILOT.helmet;
-  const az = i * 2 * Math.PI, pol = j * HC.openRad, sx = Math.sin(pol) * Math.cos(az), sz = Math.sin(pol) * Math.sin(az), sy = Math.cos(pol);
-  const e = (t) => Math.sign(t) * Math.abs(t) ** 0.85, chin = Math.max(0, sz) * Math.max(0, -sy) * HC.chinM;
-  return [HC.c[0] + HC.r[0] * e(sx), HC.c[1] + HC.r[1] * e(sy) - chin * HC.chinDrop, HC.c[2] + HC.r[2] * e(sz) + chin];
+  const e = (t) => Math.sign(t) * Math.abs(t) ** 0.9, back = Math.max(0, -d[2]), chin = Math.max(0, d[2]) * Math.max(0, -d[1]) * HC.chinM;
+  return [HC.c[0] + HC.r[0] * e(d[0]) * (1 - HC.taper * back * back), HC.c[1] + HC.r[1] * e(d[1]) - chin * HC.chinDrop,
+    HC.c[2] + HC.r[2] * e(d[2]) * (1 + 0.6 * HC.taper * back * Math.max(0, d[1] + 0.4)) + chin];
+}
+export function helmetAt(i, j) { const az = i * 2 * Math.PI, pol = j * PILOT.helmet.openRad; return shellAt([Math.sin(pol) * Math.cos(az), Math.cos(pol), Math.sin(pol) * Math.sin(az)]); }
+// the chin curtain: padded fabric closing the shell's neck opening from its rim (helmetAt's last row) in to a ring round the neck,
+// sagging a few mm, so the opening seen from below is cloth round the neck and not a void (the figure's neck and jaw stand inside
+// CURTAIN.neck: v2/tests/glider-pilot.test.mjs)
+export const CURTAIN = Object.freeze({ neck: Object.freeze({ z: 0.0, y: -0.058, rx: 0.058, rz: 0.07 }), sag: 0.004 });
+export function curtainAt(i, j) {
+  const rim = helmetAt(i, 1), N = CURTAIN.neck, az = i * 2 * Math.PI, w = Math.sin(Math.PI * j) * CURTAIN.sag;
+  const inner = [N.rx * Math.cos(az), N.y, N.z + N.rz * Math.sin(az)];
+  return [rim[0] + (inner[0] - rim[0]) * j, rim[1] + (inner[1] - rim[1]) * j - w, rim[2] + (inner[2] - rim[2]) * j];
+}
+export function visorAt(i, j) {
+  const HC = PILOT.helmet, t = i * 2 * Math.PI, r = 0.05 + j, P = HC.port, d = [P[0] * r * Math.cos(t), P[2] + P[1] * r * Math.sin(t), 0];
+  d[2] = Math.sqrt(Math.max(0, 1 - d[0] * d[0] - d[1] * d[1]));
+  const q = shellAt(d), o = [q[0] - HC.c[0], q[1] - HC.c[1], q[2] - HC.c[2]], l = Math.hypot(o[0], o[1], o[2]);
+  return [q[0] + o[0] / l * 0.005, q[1] + o[1] / l * 0.005, q[2] + o[2] / l * 0.005];
 }
 
 // a mesh builder (render/paraMesh.js builds with it too): plain vertex records of VF floats, each three pushes a triangle
@@ -125,10 +159,12 @@ export function meshBuilder() {
       push(p00, n0, s); push(p10, n0, s); push(p11, n1, s); push(p00, n0, s); push(p11, n1, s); push(p01, n1, s);
     }
   }
-  // a lofted body along z: rings of (centre y, half width, half height, superellipse e) at stations; closed at both ends
+  // a lofted body along z: rings of (centre y, half width, half height, superellipse e, groove g) at stations; closed at both ends.
+  // g (m): the underside drawn up along its middle, a soft V the width of a few ring points (a leg fairing's cleft between the legs)
   function loft(stations, s, n = 18, slotAt = null) {
     const ring = (st) => Array.from({ length: n }, (_, i) => { const t = (i / n) * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t), e = st.e ?? 2.5;
-      return [(st.x ?? 0) + st.a * Math.sign(c) * Math.abs(c) ** (2 / e), st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e), st.z]; });
+      const x = st.a * Math.sign(c) * Math.abs(c) ** (2 / e), g = (st.g ?? 0) * Math.max(0, -sn) * Math.exp(-((x / (0.4 * st.a)) ** 2));
+      return [(st.x ?? 0) + x, st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e) + g, st.z]; });
     const R = stations.map((st) => ring(st));
     const nAt = (k, i) => { const a = R[k][(i + 1) % n], b = R[k][(i + n - 1) % n], f = R[Math.min(R.length - 1, k + 1)][i], g = R[Math.max(0, k - 1)][i]; return norm(cross(sub(a, b), sub(f, g))); };
     for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < n; i++) {
@@ -168,11 +204,11 @@ export function buildHangMesh() {
 
   // ── near ──
   // the sail: the top surface, the lower surface, the pocket round the tube
-  grid((i, j) => sailTop(i, j), 48, 18, () => SLOT.film, { uv: (i, j) => [i, j] });   // its panels are the shader's, by chord (render/glider.js PANELS)
+  grid((i, j) => sailTop(i, j), H.battens * SCALLOP.cols, 17, () => SLOT.film, { uv: (i, j) => [i, j] });   // a batten on every SCALLOP.cols-th column, so each bay's scallop and sag are drawn; its panels are the shader's, by chord (render/glider.js PANELS)
   grid((i, j) => sailLower(i * H.lower.spanShare, j), 36, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
-    return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 48, 6, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
+    return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 48, 4, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
   // the tip: a closure from the top to the lower surface along the last station
   grid((i, j) => { const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]]; }, 2, 10, () => SLOT.dacronTE);
   // the keel (aft of the sail's root a short pocket) and the nose plate
@@ -185,11 +221,23 @@ export function buildHangMesh() {
   tube([0, H.keelY - 0.05, -0.12], [0, H.keelY - 0.05, 0.08], 0.045, 0.035, 8, SLOT.fitting);
   // the pilot's harness: a pod in charcoal nylon hugging the prone figure (render/gliderPilot.js) from the shoulders to past the
   // feet, the reserve's container under the chest, the hang strap from the hang loop to the harness's back
-  loft(POD, SLOT.pod, 20, (k, i) => (k >= 3 && k <= 4 && i >= 13 && i <= 17 ? SLOT.chute : SLOT.pod));
-  tube([0, H.keelY - 0.08, 0.0], [0, 0.07, 0.02], 0.012, 0.004, 6, SLOT.strap, [1, 0, 0]);
+  loft(POD, SLOT.pod, 24, (k, i) => (k >= 3 && k <= 4 && i >= 16 && i <= 20 ? SLOT.chute : SLOT.pod));
+  // the hang: the main strap (25 mm webbing) and its slack backup from the hang loop to the carabiner over the pilot's back, the
+  // carabiner, and the harness's four suspension straps from it to the pod's shoulders and hips
+  const K = HANG_PT.carabiner, top0 = [0, H.keelY - 0.07, 0.0];
+  tube([0.006, top0[1], top0[2]], [0.006, K[1] + 0.03, K[2]], 0.0125, 0.0015, 4, SLOT.strap, [0, 0, 1]);
+  const slack = [-0.014, (top0[1] + K[1]) / 2, K[2] + 0.05];
+  tube([-0.012, top0[1], top0[2]], slack, 0.0125, 0.0015, 4, SLOT.strap, [0, 0, 1]); tube(slack, [-0.012, K[1] + 0.03, K[2]], 0.0125, 0.0015, 4, SLOT.strap, [0, 0, 1]);
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * 2 * Math.PI, a1 = ((i + 1) / 8) * 2 * Math.PI, ring = (a) => [K[0], K[1] + 0.035 * Math.cos(a), K[2] + 0.022 * Math.sin(a)];
+    tube(ring(a0), ring(a1), 0.0055, 0.0055, 4, SLOT.carabiner);
+  }
+  for (const end of HANG_PT.suspension) for (const sx of [1, -1]) tube([0.004 * sx, K[1] - 0.03, K[2]], [sx * end[0], end[1], end[2]], 0.011, 0.0015, 4, SLOT.strap, [1, 0, 0]);
   // the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint: render/glider.js
   // carries it by the figure's head): a shell over the skull, the chin bar forward (its visor is the shader's: render/glider.js)
   grid(helmetAt, 28, 12, () => SLOT.helmet, { both: false, flip: true });
+  grid(visorAt, 24, 3, () => SLOT.visor, { both: false });
+  grid(curtainAt, 28, 3, () => SLOT.helmet, { both: false, uv: () => [0, 1] });   // the chin curtain (c = 1: the shader's fabric)
   const proxyFrom = v.length / VF;
   limbs(8);
   const near = { first: 0, count: proxyFrom }, proxy = run(proxyFrom);
@@ -203,6 +251,7 @@ export function buildHangMesh() {
   tube(base(-1), base(1), F.bt[0], F.bt[1], 4, SLOT.carbon, [0, 0, -1]);
   loft(POD.filter((_, k) => k % 2 === 0 || k === POD.length - 1), SLOT.pod, 8);
   grid(helmetAt, 8, 5, () => SLOT.helmet, { both: false, flip: true });
+  grid(visorAt, 8, 1, () => SLOT.visor, { both: false });
   limbs(4);
   const mid = run(midFrom);
 
