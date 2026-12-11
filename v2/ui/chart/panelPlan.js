@@ -186,7 +186,6 @@ ${P} .lk-ledger .vg .w{fill:none;stroke:#1c2340;stroke-width:.9;opacity:.7}
 ${P} .lk-ledger .vg .w2{fill:none;stroke:#1c2340;stroke-width:1;opacity:.75}
 ${P} .lk-ledger .vg .n{fill:none;stroke:#1c2340;stroke-width:1.3}
 ${P} .lk-ledger .vg .g{fill:none;stroke:var(--brass,#9a7636);stroke-width:1.5}
-${P} .lk-ledger .vg .gd{fill:var(--brass,#9a7636)}
 ${P} .lk-ledger .vg .e,${P} .lk-ledger .vg .nf{fill:#1c2340}
 ${P} .lk-ledger .vg .b .s{stroke-width:1.7}
 ${P} .lk-ledger .vg .b .w,${P} .lk-ledger .vg .b .w2{stroke-width:1.2}
@@ -199,7 +198,6 @@ ${P} .lk-ledger .vb[aria-checked=true] .vg .cart{fill:rgb(var(--lk-amber));strok
 ${P} .lk-ledger .vb[aria-checked=true] .vg .cart2{stroke:rgb(28 35 64 / .45)}
 ${P} .lk-ledger .vb[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
 ${P} .lk-ledger .vb[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
-${P} .lk-ledger .vb[aria-checked=true] .vg .gd{fill:#1c2340}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
    (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */

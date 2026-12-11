@@ -35,7 +35,7 @@ test('each vignette: the oval cartouche, its own clip, and two cuts of one scene
     assert.match(v, /<ellipse class="cart" /); assert.match(v, new RegExp(`clip-path="url\\(#${clip}\\)"`));
     assert.match(v, /<g class="f">[^]+<\/g><g class="b">[^]+<\/g>/, `${r.id}: both cuts`);
     assert.notEqual(ART[r.id].fine, ART[r.id].bold, `${r.id}: the 1x cut is its own drawing`);
-    assert.doesNotMatch(ART[r.id].bold, /class="(k|gd)"/, `${r.id}: no hatching or gold dots at 1x`);
+    assert.doesNotMatch(ART[r.id].bold, /class="k"/, `${r.id}: no hatching at 1x`);
   }
 });
 
