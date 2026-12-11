@@ -2,8 +2,8 @@
 //   crowns     the forest's trees read back for the crowns a wing meets; at a tall tree's stem the surface is its drawn top (within 3 m)
 //   the pines  a low pass at W full into a stand: the crash, the wind cut, the replay from a tripod clear of the surface and beside the
 //              line (not high over it), the word across the screen on one line (the longest word too, at 1280 and 390 px wide); the open
-//              keys panel steps aside from the contact to the card; a key skips the replay; the card: the word, one line, one tip, Try
-//              again (focused), Launch, Menu, the keys panel back
+//              keys panel steps aside from the contact until the card goes; a key skips the replay; the card: the word, one line, one
+//              tip, Try again (focused), Launch, Menu, the keys panel still aside (the card stands where it hangs), back once aloft
 //   R          aloft within 0.6 s, back on the line, the hands live; Space on the card's Try again and the pad's A do the same
 //   Reduce Motion  no replay: a plain cut to the still tripod with the word, then the card
 // Run by `npm run test:pages:v2 -- gliderCrash` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCrash.page.mjs --base http://127.0.0.1:<port>
@@ -112,7 +112,7 @@ try {
       b: [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent), focus: document.activeElement?.textContent, word: document.getElementById('lk-crashword')?.dataset.on != null }));
     check(card.t === 'In the pines' && /^You clipped the crowns at \d+ km\/h\.$/.test(card.ln) && /15 m over the crowns/.test(card.tp) && card.b.join() === 'Try again,Launch,Menu' && card.focus === 'Try again' && !card.word,
       `the card: ${JSON.stringify(card)}`);
-    check(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()), 'the keys panel back with the card');
+    check(await page.evaluate(() => !document.getElementById('lk-help')?.checkVisibility()), 'the keys panel still aside with the card');
     // R: aloft within 0.6 s, back on the line, the hands live
     const ms = await aloftIn(page, () => page.keyboard.press('r'));
     s = await G(page);
@@ -121,6 +121,7 @@ try {
     await page.waitForTimeout(800);
     s = await G(page);
     check(s.craft.bank > 3, `the hands live at once (bank ${s.craft.bank}°)`);
+    check(await page.evaluate(() => !!document.getElementById('lk-help')?.checkVisibility()), 'the keys panel back once aloft');
     // Space on the focused Try again, then the pad's A
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyW']));
     await crashed(page); await page.keyboard.press('x'); await cardOn(page, 6000); await page.waitForTimeout(900);

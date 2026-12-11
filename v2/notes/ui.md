@@ -365,7 +365,8 @@ wing stops in 0.25–0.35 s (in a crown, never deeper than its face) with the wi
 stop again at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
 crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
 (`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
-from the contact to the card (`data-glider-show`); any key or the pad's B skips it; Reduce Motion cuts plainly to the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
+from the contact until the card goes (`data-glider-show`; a calm end's card too); any key or the pad's B skips it; Reduce Motion cuts
+plainly to the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
 one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). The sailplane, and any
 craft into the crowns over 80 km/h, shows no rest: the replay ends before the contact and the card comes over the place. R (from 0.4 s),
 Space or Enter, or the pad's A (from 0.4 s too): aloft in 0.25 s, 5 s back on the same line, lifted to 30 m over the crowns or the lake,

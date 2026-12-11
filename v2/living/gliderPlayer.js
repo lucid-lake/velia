@@ -7,7 +7,7 @@
 // calmly with the end card ("Landed", Launch one press away); a crash (the crowns, the ground too fast, fast water, a low stall:
 // sim/glider/landing.js) shows its stop, a slow side replay with its word and the pilot's wave (living/gliderCrash.js), then the card
 // with Try again; R (Space or Enter there, the pad's A) puts you back aloft 5 s before it on the same line (sim/glider/retry.js; any
-// other key or the pad's B skips the replay); the keys panel (ui/keyHelp.js) steps aside from the contact to the card (data-glider-show);
+// other key or the pad's B skips the replay); the keys panel (ui/keyHelp.js) steps aside from the contact until the card goes (data-glider-show);
 // T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
@@ -280,9 +280,10 @@ export function createGliderPlayer(ctx) {
     return { ...S.launch, polar: next, hourTo: null, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs: steadyGlide(next, next.clTrim, rho(y)).speedMs } };
   }
 
-  // the crash's show on screen, from the contact to the card: the page's keys panel steps aside (ui/sail.js reads data-glider-show)
+  // a crash's show or an end card on screen: the page's keys panel steps aside (ui/sail.js reads data-glider-show), clear of the word
+  // and of the card, which stands where the panel hangs
   function markShow() {
-    const on = S.active && land.state === 'crash' && !S.endShown;
+    const on = S.active && (land.state === 'crash' || !!endCard?.isOpen);
     if (on !== S.showing) { S.showing = on; doc?.documentElement?.toggleAttribute('data-glider-show', on); }
   }
   function apply(on) {
