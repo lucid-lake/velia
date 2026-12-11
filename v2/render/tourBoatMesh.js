@@ -214,7 +214,7 @@ export function buildPontoon({ lod = 'high' } = {}) {
   B.tube(capPts.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube); B.tube(capP.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube);
   if (hi) for (const pts of [capPts, capP]) B.tube(pts.map(([x, z]) => [x * 1.003, b1 - 0.09, z]), 0.008, 4, S.cream);
   // the posts (2 in aluminium) to the header, in POST_STEP_M lengths up close (her mirror bends each joint with the ripples:
-  // render/tourBoat.js ripShift; past LOD_M a post is a pixel and one length); the smoked windows go between them (buildPontoonGlass)
+  // render/tourBoat.js ripLat; past LOD_M a post is a pixel and one length); the smoked windows go between them (buildPontoonGlass)
   const postN = hi ? Math.ceil((P.winTop - b1) / POST_STEP_M) : 1;
   for (const z of P.posts) for (const sx of [-1, 1]) B.tube(Array.from({ length: postN + 1 }, (_, i) => [sx * P.postX, b1 + (P.winTop - b1) * i / postN, z]), P.postR, hi ? 6 : 4, S.tube);
   if (hi) for (const sx of [-1, 1]) B.tube([[sx * P.postX, P.winTop, P.posts[0]], [sx * P.postX, P.winTop, P.posts[P.posts.length - 1]]], P.postR * 0.9, 8, S.tube);   // the window head rail

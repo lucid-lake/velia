@@ -290,7 +290,11 @@ Every other hull on the lake shares the contact quad, each kind with its own loo
 - **Cost** (M5 Pro Mac, headless Chrome, `?gov=0&quality=0`, 1280 x 720, 10 ABBA rounds of 240 frames, load average 4-15): Regatta's
   start with five rivals +0.07 ms (-0.44 to 0.64) against `?craftcontact=0`; the kayaks -0.04 ms (noisy, -8.6 to 8.3); against the
   commit before: the glass boat +0.18 ms (-0.96 to 4.89), the paddle-wheeler +0.05 ms, a planing runabout 0.00 ms, the moored fleet at
-  noon -0.02 ms; the phone profile (844 x 390, Battery) at two starts +0.01 and -0.01 ms (-0.07 to 0.04).
+  noon -0.02 ms; the phone profile (844 x 390, Battery) at two starts +0.01 and -0.01 ms (-0.07 to 0.04). With the wet line, the
+  wavelets, the noon line and the broken posts, against main (8 rounds, load average 4-13): the paddle-wheeler at dusk -0.02 ms, the
+  kayaks +0.11 ms (-0.05 to 0.43), the moored fleet at noon +0.01 ms, the glass boat +0.65 ms in total (-0.52 to 4.31; her scene pass
+  +0.20 ms, the rest drift in passes she does not touch); the phone profile at South Lake and Zephyr Cove +0.01 and +0.02 ms (at most
+  0.06).
 
 ### The water at her hull (render/boat/hullRim.js; render/water.js; render/heroContact.js RINGS; sim/idleBob.js)
 The water side of her waterline, so she sits in the lake and not on it. One plan and one height law, read by every draw that meets
