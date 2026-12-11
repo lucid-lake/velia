@@ -110,7 +110,7 @@ export const KEY_PANEL = Object.freeze({
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
   glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-speed', word: 'speed, flare' }, { ref: 'g-view', word: 'view' }, { ref: 'switch', word: 'back to the boat', gap: true },
-    { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle out of the amber.' }, { tip: 'Land into the wind, on a beach or a field.' }],
+    { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle on the solid arc.' }, { tip: 'Land into the wind, on a beach or a field.' }],
   map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }],
   bino: [{ ref: 'bino', word: 'lower' }],
   dialog: [],

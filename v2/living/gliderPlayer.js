@@ -19,8 +19,8 @@
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
 // off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
 // airspeed, climb and height top-right), shown only while you fly.
-import { createCraft, stepFrame, poseOf, lerpPose, airspeed, rho } from '../sim/glider/flight.js';
-import { POLARS, steadyGlide, G as GRAV, RHO0 } from '../sim/glider/polars.js';
+import { createCraft, stepFrame, poseOf, lerpPose, airspeed, indicated, rho } from '../sim/glider/flight.js';
+import { POLARS, steadyGlide, speedsOf, G as GRAV } from '../sim/glider/polars.js';
 import { createAir } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { findLaunch } from '../sim/glider/launch.js';
@@ -193,7 +193,7 @@ export function createGliderPlayer(ctx) {
   function apply(on) {
     S.active = on;
     doc?.documentElement?.toggleAttribute('data-glider-play', on);
-    if (on && doc && !dials) dials = mountFlightDials({ craft: polar.id, doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
+    if (on && doc && !dials) dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, view) ?? null });
     dials?.show(on);
     svc()?.get?.('hint')?.away?.(on, (kind) => /(^|\.)glider(\.|$)/.test(kind ?? ''));
     svc()?.get?.('vesselPick')?.set?.(on ? 'glider' : 'halcyon', { quiet: true });
@@ -347,7 +347,7 @@ export function createGliderPlayer(ctx) {
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
       S.vario += (c.v.y + c.w.y - S.vario) * (1 - Math.exp(-dt / VARIO_S));
       const hLake = c.p.y - polar.footM;
-      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: V * Math.sqrt(rho(c.p.y) / RHO0), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario }, dt);
+      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario }, dt);
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       const n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);

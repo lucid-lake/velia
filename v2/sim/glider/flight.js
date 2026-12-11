@@ -4,7 +4,8 @@
 //   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h)
 //   tick(c, ctl, air, groundY, dt)             one tick of dt
 //   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, stall, flare, ground }
-//   teVario(prevE, c, dt), energy(c), airspeed(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
+//   teVario(prevE, c, dt), energy(c), airspeed(c), indicated(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
+//   indicated(c): the airspeed a pitot reads (the true airspeed x sqrt(rho / RHO0)), so the stall is one figure at any height
 // ctl: { pitch −1..1 (+1 faster), roll −1..1 (+1 right), flare 0..1 or a boolean }; non-finite reads as 0, outside is clamped.
 // air: { wx, wy, wz, dw } (m/s; dw = vertical air at the left tip minus the right tip). groundY(x, z): the ground or water
 // height (m above the lake). World frame: x east, y up (m above the lake surface), z south; heading 0 north, clockwise.
@@ -224,6 +225,7 @@ export function stepFrame(c, ctl, air, groundY, dt) {
 }
 
 export const airspeed = (c) => Math.hypot(c.v.x, c.v.y, c.v.z);
+export const indicated = (c) => airspeed(c) * Math.sqrt(rho(c.p.y) / RHO0);
 export const energy = (c) => { const V = airspeed(c); return 0.5 * V * V + G * c.p.y; };
 export const teVario = (prevE, c, dt) => (energy(c) - prevE) / (G * dt);
 

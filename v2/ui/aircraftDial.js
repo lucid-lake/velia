@@ -1,6 +1,7 @@
 // A flying craft's two dials, in every activity's two spots (ui/activityDials.js): the moving map top-left (Sail's chart drawn round
 // the craft, its heading up) and the flight instrument top-right (a tablet stacks it under the map). One module for any craft: a row
-// of AIRCRAFT gives its speed scale and its arcs (the hang glider now; a helicopter is another row).
+// of AIRCRAFT gives its face (the speed scale, the variometer's end, the map's rim; the hang glider now, a helicopter is another row);
+// its speeds (the arcs) come from its own flight model (sim/glider/polars.js speedsOf for the glider).
 //   THE INSTRUMENT  one round face, as a light aircraft's airspeed indicator with a glider's variometer and an altimeter's window:
 //     AIRSPEED  the outer scale, 0 at the lower left, clockwise through the top over 260°; the needle reads the indicated airspeed (what
 //               a pitot reads: the stall stays at one mark at any height). The arcs inside the ticks, in the instrument's own order: the
@@ -8,33 +9,34 @@
 //               exceed speed) a dashed band, the never-exceed speed a heavy radial line. Amber lights only a range the needle is in
 //               that needs care: the caution band, past Vne its line, and the first 7 % over the stall
 //     CLIMB     a variometer's arc over the hub: zero at the top, climb clockwise, sink anticlockwise, ±5 m/s at its ends, a pointer
-//               riding it and a band from zero to it; the rate in figures inside it. Climbing (lift: a thermal) the band, the pointer
-//               and the figures are amber; sinking they are cream
-//     HEIGHT    the window under the hub: the height above the lake, large, and the height over the ground under it, small
+//               riding it and a band from zero to it; the rate in figures just under the hub, where the speed needle never sweeps
+//               (its tip stays in the upper 260°, its tail is shorter than the gap). Climbing (lift: a thermal) the band, the pointer
+//               and the figures are amber; sinking they are cream. The unit's word sits over the hub, as on a real dial
+//     HEIGHT    the window at the foot: the height above the lake, large, and the height over the ground under it, small
 //   THE MAP  Sail's chart (chartplotter drawMap) round the craft, heading up, its rim AIRCRAFT[craft].mapM away; the craft's mark at
 //            the centre, north riding the rim, the nearest place's name in the foot
 //   airReading(row, { iasMs, heightM, groundM, climbMs }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
-//   const D = mountFlightDials({ craft, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs }, dt), D.el
+//   craftRow(craft, { stallMs, smoothMs, vneMs }) → the row airReading and aircraftSvg read (the face and the craft's indicated speeds)
+//   const D = mountFlightDials({ craft, speeds, unit, map, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs }, dt), D.el
 //   unit: 'kn' (the game's speeds, the top bar's wind) or 'kmh'. Nothing on them animates (the needles are set each frame, no
 //   transition), so reduced motion needs no rule of its own
 import { dialSpotCss } from './activityDials.js';
 import { MARKS } from './activityMarks.js';
-import { POLARS, steadyGlide, RHO0, G } from '../sim/glider/polars.js';
 
 const DEG = Math.PI / 180, KN = 1.852 / 3.6, KMH = 1 / 3.6;
 // a unit's factor (m/s per unit) and its word on the face
 export const SPEED_UNITS = Object.freeze({ kn: Object.freeze({ ms: KN, word: 'KNOTS' }), kmh: Object.freeze({ ms: KMH, word: 'KM/H' }) });
-const hang = POLARS.hang, stallAt = (cl) => Math.sqrt((2 * hang.massKg * G) / (RHO0 * hang.areaM2 * cl));
-// a craft's row: its speeds in m/s, indicated (stall: the lowest steady flight; smooth: the top of the normal range; vne: never exceed),
-// the scale per unit (max, a heavy tick and number each major, a fine tick each minor), the variometer's end (m/s), the map's rim (m)
+// a craft's face: its activity mark, the scale per unit (max, a heavy tick and number each major, a fine tick each minor), the
+// variometer's end (m/s), the map's rim (m)
 export const AIRCRAFT = Object.freeze({
-  // the hang glider (sim/glider/polars.js): the stall at CL max, the normal range up to the polar's fast glide, Vne the wing's
-  hang: Object.freeze({ id: 'hang', mark: 'glider', stallMs: +stallAt(hang.clMax).toFixed(2), smoothMs: +steadyGlide(hang, hang.clFast, RHO0).speedMs.toFixed(2), vneMs: hang.vneMs,
-    scale: Object.freeze({ kn: Object.freeze({ max: 60, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 3000 }),
+  hang: Object.freeze({ id: 'hang', mark: 'glider', scale: Object.freeze({ kn: Object.freeze({ max: 60, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 3000 }),
 });
-export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52,
-  vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2 });   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
+// speeds: m/s indicated (stallMs: the lowest steady flight; smoothMs: the top of the normal range; vneMs: never exceed)
+export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({ ...AIRCRAFT[craft], stallMs, smoothMs, vneMs });
+// tail: the needle's tail (from the hub); climbY: the climb figures' baseline, their top clear of the tail at every angle
+export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
+  climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2 });   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
 
 // the scale's angle (deg clockwise from 12 o'clock) of a speed in the unit; a point at radius r and angle a
 const angOf = (s, v) => DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, v / s.max));
@@ -68,11 +70,11 @@ export function aircraftSvg(row, unit = 'kn') {
 <path class="ab ok" d="${arc(A(row.stallMs), A(row.smoothMs), DIAL.arcR)}"/><path class="ab cau" d="${arc(A(row.smoothMs), A(row.vneMs), DIAL.arcR)}"/><path class="ab slow" d="${arc(A(row.stallMs), A(row.stallMs * DIAL.slowK), DIAL.arcR)}"/>
 <path class="vne" d="M${nx0} ${ny0}L${nx1} ${ny1}"/>
 <path class="vk" d="${arc(-V.half, V.half, V.r)}"/><path class="vt" d="${vt}"/>${[[-1, '−'], [1, '+']].map(([k, w]) => { const [x, y] = at(k * (V.half + 9), V.r); return `<text class="vs" x="${x}" y="${(y + 3).toFixed(2)}">${w}</text>`; }).join('')}<path class="vb" d=""/><g class="vp" transform="rotate(0 66 66)"><path d="M66 ${66 - V.r + 0.8}l-4 -7.4h8Z"/></g>
-<text class="vr" x="66" y="54.4">0.0</text>
-<text class="u" x="66" y="81">${U.word}</text>
-<rect class="win" x="44" y="86.5" width="44" height="26" rx="3.5"/><text class="h" x="78.6" y="101.2"><tspan class="hv">0</tspan></text><text class="hu" x="79.8" y="101.2">m</text>
-<text class="ag" x="66" y="109.4"></text>
-<g class="nd" transform="rotate(${DIAL.a0} 66 66)"><path class="nt" d="M64.6 66L65.3 75H66.7L67.4 66Z"/><path class="nb" d="M66 ${66 - DIAL.needleR}L67.9 62L66 70L64.1 62Z"/></g><circle class="hub" cx="66" cy="66" r="4.4"/><circle class="hub2" cx="66" cy="66" r="1.4"/></svg>`;
+<text class="u" x="66" y="55.4">${U.word}</text>
+<text class="vr" x="66" y="${DIAL.climbY}"><tspan class="vv">0.0</tspan><tspan class="vu" dx="1.4">m/s</tspan></text>
+<rect class="win" x="44" y="88" width="44" height="25" rx="3.5"/><text class="h" x="78.6" y="102.2"><tspan class="hv">0</tspan></text><text class="hu" x="79.8" y="102.2">m</text>
+<text class="ag" x="66" y="110.2"></text>
+<g class="nd" transform="rotate(${DIAL.a0} 66 66)"><path class="nt" d="M64.6 66L65.3 ${66 + DIAL.tail}H66.7L67.4 66Z"/><path class="nb" d="M66 ${66 - DIAL.needleR}L67.9 62L66 70L64.1 62Z"/></g><circle class="hub" cx="66" cy="66" r="4.4"/><circle class="hub2" cx="66" cy="66" r="1.4"/></svg>`;
 }
 
 // write a reading into the instrument (el: its root): only the attributes and texts that changed
@@ -82,7 +84,7 @@ export function paintAircraft(el, R) {
   set(q('.nd'), 'transform', `rotate(${R.angle} 66 66)`);
   set(q('.vp'), 'transform', `rotate(${R.varioAngle} 66 66)`);
   set(q('.vb'), 'd', R.varioAngle >= 0 ? arc(0, R.varioAngle, DIAL.vario.r) : arc(R.varioAngle, 0, DIAL.vario.r));
-  txt(q('.vr'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
+  txt(q('.vv'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
   if (el.dataset) {
     if (el.dataset.band !== R.band) el.dataset.band = R.band;
     el.toggleAttribute('data-lift', R.lift);
@@ -115,10 +117,11 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 #lk-fly .fd-air .vt{fill:none;stroke:rgb(var(--lk-cream) / .8);stroke-width:1.2}
 #lk-fly .fd-air .vb{fill:none;stroke:rgb(var(--lk-cream) / .85);stroke-width:3.2}
 #lk-fly .fd-air .vp path{fill:rgb(var(--lk-cream));stroke:rgb(var(--lk-brand-navy) / .9);stroke-width:.6;stroke-linejoin:round}
-#lk-fly .fd-air .vr{font:600 11px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-fly .fd-air .vr{font:650 12.5px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:middle;font-variant-numeric:tabular-nums}
+#lk-fly .fd-air .vu{font:500 6.4px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream) / .8)}
 #lk-fly .fd-air[data-lift] .vb{stroke:rgb(var(--lk-amber,240 172 64))}
 #lk-fly .fd-air[data-lift] .vp path{fill:rgb(var(--lk-amber,240 172 64))}
-#lk-fly .fd-air[data-lift] .vr{fill:rgb(var(--lk-amber,240 172 64))}
+#lk-fly .fd-air[data-lift] .vv{fill:rgb(var(--lk-amber,240 172 64))}
 #lk-fly .fd-air .u{font:600 6.2px/1 var(--lk-ui,system-ui);letter-spacing:.16em;fill:rgb(var(--lk-cream) / .85);text-anchor:middle}
 #lk-fly .fd-air .win{fill:rgb(4 10 18 / .72);stroke:rgb(var(--lk-cream) / .4);stroke-width:.7}
 #lk-fly .fd-air .h{font:600 14.5px/1 var(--lk-ui,system-ui);fill:rgb(var(--lk-cream));text-anchor:end;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -139,9 +142,9 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 // the craft's mark at the map's centre (heading up): its activity mark, a navy halo under its cream line so it reads on any ground
 const markSvg = (id) => { const d = [...(MARKS[id] ?? MARKS.glider).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]); const p = d.map((x) => `<path d="${x}"/>`).join(''); return `<g class="me" transform="translate(54 54)"><g class="ho">${p}</g>${p}</g>`; };
 
-export function mountFlightDials({ craft = 'hang', unit = 'kn', map = null, doc = globalThis.document, mapHz = 5 } = {}) {
+export function mountFlightDials({ craft = 'hang', speeds, unit = 'kn', map = null, doc = globalThis.document, mapHz = 5 } = {}) {
   if (!doc?.body) return null;
-  const row = AIRCRAFT[craft];
+  const row = craftRow(craft, speeds);
   if (!doc.getElementById('lk-fly-css')) { const st = doc.createElement('style'); st.id = 'lk-fly-css'; st.textContent = CSS; doc.head.appendChild(st); }
   const el = doc.createElement('div'); el.id = 'lk-fly'; el.hidden = true; el.setAttribute('aria-hidden', 'true');
   el.innerHTML = `<div class="fd fd-map"><canvas class="mp"></canvas><i class="sc"></i><svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="63.9"/><g class="nn" transform="translate(66 7.4)"><circle r="5.2"/><text y="2.7">N</text></g>${markSvg(row.mark)}</svg><b class="pl"></b></div>
