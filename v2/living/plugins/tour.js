@@ -15,7 +15,7 @@ const glassOn = (c, s) => (!s.race || c.regatta.glassRace) && c.PG.boatfx;   // 
 export const TOUR = {
   id: 'tour', group: 'boatfx', createAt: 'living', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('glassBoat').tier !== 'off' && tourNear(c),
-  create: (c) => createTourBoatPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, kayaks: c.plugins.get('kayaks'), P: c.P, flags: c.flags, tier: c.feature('glassBoat').tier, mirrors: c.feature('boatMirrors').tier !== 'off', mirrorKayaks: c.feature('boatMirrors').tier === 'all', contact: c.feature('craftContact').on, errors: c.errors, wake: c.wake, cast: castOf(CURRENT_WATERS).find((r) => r.id === 'glass') ?? null, under: c.under }),
+  create: (c) => createTourBoatPlugin({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat, kayaks: c.plugins.get('kayaks'), P: c.P, flags: c.flags, tier: c.feature('glassBoat').tier, mirrors: c.feature('boatMirrors').tier !== 'off', mirrorKayaks: c.feature('boatMirrors').tier === 'all', contact: c.feature('craftContact').on, errors: c.errors, wake: c.wake, cast: castOf(CURRENT_WATERS).find((r) => r.id === 'glass') ?? null, under: c.under, caustics: c.caustics }),
   at: {
     // a first birth places her to be seen within a minute (sim/tourBoat.js birthPhase); a later move never re-places her; her run,
     // the yield, the bump in the boat's tick

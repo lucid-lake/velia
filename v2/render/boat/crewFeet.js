@@ -9,11 +9,12 @@
 //                                     at, m, if it ever leaves the sole: a foot wanted higher or lower steps there), wantYaw [a, a] (the toes' way, rad:
 //                                     (cos a, sin a) in x-z); t the clock (s); hip [x, z, reach?]: the foot left furthest behind it steps first;
 //                                     reach (m, across the deck): a planted foot further from the hips than the leg reaches steps
-//   F.foot(i) → { x, z, y (the height it stands at, or between take-off and landing in a swing), to (the landing's height), lift
-//                (m above y), yaw, planted, q (the swing's progress 0-1, -1 planted) }      F.reset()
+//   F.foot(i) → { x, z, y (the height it stands at, or between take-off and landing in a swing), from (the take-off's height), to (the
+//                landing's height), lift (m above y), yaw, planted, q (the swing's progress 0-1, -1 planted) }      F.reset()
 //   F.next → the foot swinging now, else the one that steps next (out of place, most behind), else -1: the other one is the
 //            stance foot the hips carry the weight over (render/boat/crew.js), before the lift as well as during the swing
 //   F.ready → the feet have been set down (false before the first update: foot() has no place yet)
+//   F.t → the clock of the last update (−1 before the first)
 export const FEET = Object.freeze({
   tol: 0.045,       // m: a foot further than this from where it is wanted steps
   yawTol: 0.5,      // rad: a foot turned further than this from its wanted way steps (a pivot step as the body turns round)
@@ -38,7 +39,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 
 export function createFeet(K = FEET) {
-  const mk = () => ({ x: 0, z: 0, y: 0, yaw: 0, q: -1, dur: 0.3, fx: 0, fz: 0, fy: 0, fyaw: 0, tx: 0, tz: 0, ty: 0, tyaw: 0, len: 0, out: { x: 0, z: 0, y: 0, to: 0, lift: 0, yaw: 0, planted: true } });
+  const mk = () => ({ x: 0, z: 0, y: 0, yaw: 0, q: -1, dur: 0.3, fx: 0, fz: 0, fy: 0, fyaw: 0, tx: 0, tz: 0, ty: 0, tyaw: 0, len: 0, out: { x: 0, z: 0, y: 0, from: 0, to: 0, lift: 0, yaw: 0, planted: true } });
   const hOf = (w) => w[2] ?? 0;
   const F = [mk(), mk()];
   const prevWant = [[0, 0], [0, 0]], vel = [[0, 0], [0, 0]];
@@ -97,11 +98,11 @@ export function createFeet(K = FEET) {
   }
   function foot(i) {
     const f = F[i], o = f.out;
-    if (f.q < 0) { o.x = f.x; o.z = f.z; o.y = o.to = f.y; o.lift = 0; o.yaw = f.yaw; o.planted = true; o.q = -1; return o; }
+    if (f.q < 0) { o.x = f.x; o.z = f.z; o.y = o.from = o.to = f.y; o.lift = 0; o.yaw = f.yaw; o.planted = true; o.q = -1; return o; }
     const dy = f.ty - f.fy, climb = Math.abs(dy) > 0.05 ? Math.sign(dy) : 0, len = Math.hypot(f.tx - f.fx, f.tz - f.fz);
     const e = climb > 0 ? smooth(K.over[0], K.over[1], f.q) : climb < 0 ? smooth(K.downOver[0], K.downOver[1], f.q) : smooth(0.1, 0.9, f.q);
     const ey = climb > 0 ? smooth(K.up[0], K.up[1], f.q) : climb < 0 ? smooth(K.down[0], K.down[1], f.q) : e;
-    o.x = f.fx + (f.tx - f.fx) * e; o.z = f.fz + (f.tz - f.fz) * e; o.y = f.fy + dy * ey; o.to = f.ty;
+    o.x = f.fx + (f.tx - f.fx) * e; o.z = f.fz + (f.tz - f.fz) * e; o.y = f.fy + dy * ey; o.from = f.fy; o.to = f.ty;
     o.yaw = f.fyaw + wrap(f.tyaw - f.fyaw) * e;
     o.lift = (K.lift[0] + (K.lift[1] - K.lift[0]) * smooth(0.05, 0.4, len)) * Math.sin(Math.PI * f.q) ** 0.7;
     o.planted = false; o.q = f.q;
@@ -112,6 +113,7 @@ export function createFeet(K = FEET) {
     get stats() { return { steps: st.steps }; },
     get next() { return st.next; },
     get ready() { return st.init; },   // false until the first update has set the feet down
+    get t() { return st.t; },
     reset() { st.init = false; st.t = -1; st.pick = -1; st.next = -1; for (const f of F) f.q = -1; },
   };
 }

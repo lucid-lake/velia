@@ -1,8 +1,8 @@
-// The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): the boats' words keep Tessie out until her flag is on; Start
-// is an engraved list of the starts (pin, name, shore); the conditions are the in-game sheet's three strips under their captions.
+// The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): Start is an engraved list of the starts (pin, name, shore);
+// the conditions are the in-game sheet's three strips under their captions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plateHtml, boatsShown, KIND_OF, CAPTIONS, SHORES } from '../ui/chart/panelPlates.js';
+import { plateHtml, KIND_OF, CAPTIONS, SHORES } from '../ui/chart/panelPlates.js';
 
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
@@ -11,12 +11,6 @@ test('every ledger row opens a plate kind; one conditions row (owner, 2026-11-20
   const h = plateHtml('start', { births: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', disabled: true }] });
   assert.match(h, /data-pc="start:b"[^>]* disabled/, 'a shallow pin is greyed while Tessie is picked');
   assert.doesNotMatch(h, /data-pc="start:a"[^>]* disabled/);
-});
-
-test('Boat: no plate any more (the row is two buttons); the boats’ words stay, Tessie only where she may be played', () => {
-  assert.equal(plateHtml('boat', { tessie: true }), '');
-  assert.deepEqual(boatsShown().map((b) => b.id), ['halcyon']);
-  assert.deepEqual(boatsShown({ tessie: true }).map((b) => b.id), ['halcyon', 'tessie']);
 });
 
 test('Start: one row per start, its pin, its name as on the map, its shore; no Surprise me', () => {

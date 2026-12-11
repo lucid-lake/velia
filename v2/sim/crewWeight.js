@@ -40,10 +40,10 @@ export const HELM_SEAT = Object.freeze({ x: 1.0, y: 1.11, z: 2.80, heelOn: 10, h
 // anywhere. Her hips eased on a critically damped spring (w rad/s up, wOut down; lifting lift m as she moves). The order is a
 // person's: going up she steps her feet up onto the seat first and lifts herself onto the coaming once they have had upS; going
 // down she slides off the coaming and steps her feet down to the sole as her hips come under feetK of the way up; she goes
-// nowhere (a job, a tack) until her hips are under clearK and her feet have had downS to step down (roomClear). The roll counts her
-// hips there and holds her moves as long (createCrewWeight); the choreography draws her there and holds hers by the same rule
-// (render/boat/crew.js rail, plan): one place, one time
-export const CREW_ROOM = Object.freeze({ x: 1.32, y: 1.30, z: 2.22, turnDeg: 45, feetDeg: 40, feetX: 0.95, feetZ: 1.67, half: 0.09, w: 4, wOut: 5, lift: 0.04, upS: 1.0, feetK: 0.9, clearK: 0.15, downS: 1.25 });
+// nowhere (a job, a tack) until her hips are under clearK and both feet are down on the sole. The roll counts her hips there and,
+// headless, gives her two steps down downS (roomClear) before it moves her (createCrewWeight); the choreography draws her there and
+// holds her until its own drawn feet are planted on the sole (render/boat/crew.js roomDown; roomClear only while she is not drawn)
+export const CREW_ROOM = Object.freeze({ x: 1.32, y: 1.30, z: 2.22, turnDeg: 45, feetDeg: 40, feetX: 0.95, feetZ: 1.67, half: 0.09, w: 4, wOut: 5, lift: 0.04, upS: 1.0, feetK: 0.9, clearK: 0.15, downS: 1.5 });
 // one step of that move: r { k (her hips: 0 on her seat … 1 on the coaming), v, feet (1: her feet wanted on the seat), t (s since
 // she was to go up), down (s since her feet were let down) }, want 0 | 1
 export function stepRoom(r, want, dt, K = CREW_ROOM) {
@@ -53,7 +53,7 @@ export function stepRoom(r, want, dt, K = CREW_ROOM) {
   for (let i = 0; i < n; i++) { r.v += (w * w * (go - r.k) - 2 * w * r.v) * h; r.k += r.v * h; }
   return r;
 }
-// down off the coaming with her feet on the sole: free to go
+// down off the coaming, her feet given downS to step down to the sole: free to go (the roll's copy of her steps)
 export const roomClear = (r, K = CREW_ROOM) => r.k <= K.clearK && !r.feet && r.down >= K.downS;
 export const CREW_WEIGHT = Object.freeze({
   g: 9.81,

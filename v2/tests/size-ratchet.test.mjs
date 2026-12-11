@@ -42,7 +42,7 @@ const LONG_CHART = {
   'nameRoom.js': 10,
   'nameSprite.js': 6,
   'panelCss.js': 6,
-  'panelPlan.js': 41,
+  'panelPlan.js': 40,
   'pistes.js': 6,
   'pistesData.js': 1,
   'rivers.js': 1,

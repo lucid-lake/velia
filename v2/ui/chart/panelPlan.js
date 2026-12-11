@@ -12,12 +12,13 @@
 // The start and conditions rows open a plate of the chart's sand paper beside the panel (the plates' words and markup are
 // panelPlates.js): Start an engraved list of the starts, the conditions the in-game sheet's three strips (condChart.js: the sun arc
 // with its four marks, the weather symbols, the rose and the wind's feathers). One plate at a time; it closes on Esc, a press outside,
-// a second press on its row, or a pick that completes it (start; the conditions stay for more than one pick). Later rows join by data, never by a new screen: an activity row ("Sail · Kayak")
-// when a second activity exists, the lake word growing to "Lake Tahoe · Emerald Bay" when a second region opens.
+// a second press on its row, or a pick that completes it (start; the conditions stay for more than one pick). Later rows join by data,
+// never by a new screen: a tab in the activity row when a third activity exists, the lake word growing to "Lake Tahoe · Emerald Bay"
+// when a second region opens.
 // The panel's art also lives here: the N3 card's gold compass rose (top right) and its lighthouse coast (bottom left, sized to the
 // free gap between the page links and the foot, gone when the gap is short), both behind the glass and clear of the text.
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
-// showTessie: () => bool, the Tessie cell on the Boat plate (mapScreen.js passes feature('playTessie').on); onBoat(id): a boat picked.
+// showTessie: () => bool, the activity row's Tessie tab (mapScreen.js passes feature('playTessie').on).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
 // Tessie picked (one way to play, no Swim · Hunt): her caption holds the pill's row (place, time and the button do not move), the
 // go button reads Dive in (front.js goWord; Sail is the mode under her); back on Sail the pill returns with the mode lit before; the pick is
@@ -215,7 +216,7 @@ export function ledgerHtml({ place = '', cond = '' } = {}) {
   return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
 }
 
-export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onBoat = null, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
+export function mountPanelPlan({ root, services, chart = null, showTessie = () => false, onLens = null, deepAt = null, doc = root?.getRootNode?.() ?? globalThis.document } = {}) {
   if (!root) return null;
   const card = root.querySelector('.lk-card'), plan = root.querySelector('.lk-plan'), sum = root.querySelector('.lk-sum');
   if (!card || !plan) return null;
@@ -253,12 +254,12 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
     for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
-  // the side plate: one element, rebuilt for the row that opens it (boat · start · conditions)
+  // the side plate: one element, rebuilt for the row that opens it (start · conditions)
   const pl = doc.createElement('div'); pl.className = 'lk-cond cc'; pl.id = 'lk-cond'; pl.hidden = true; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Conditions');
   root.appendChild(pl);
   let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when Tessie was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
-  const LABEL = { boat: 'Boat', start: 'Start', cond: 'Conditions' };
+  const LABEL = { start: 'Start', cond: 'Conditions' };
   function buildPlate(k) {
     const c = cond();
     const births = (bp()?.list?.() ?? []).filter((r) => !r.locked)
@@ -367,11 +368,10 @@ export function mountPanelPlan({ root, services, chart = null, showTessie = () =
   const goBtn = root.querySelector('.lk-links .lk-go');
   goBtn?.addEventListener('click', () => { if (boat === 'tessie' && root.dataset.state === 'home') root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.(); }, true);
 
-  // a row opens (or closes) its plate; the rows carry no page link any more ; the vessel's two
-  // buttons pick at once (setBoat and onBoat, as the old plate's pick)
+  // a row opens (or closes) its plate; the rows carry no page link; the activity row's two buttons pick at once (setBoat)
   led.addEventListener('click', (e) => {
     const v = e.target.closest?.('button[data-vb]');
-    if (v) { e.stopPropagation(); closePlate(); if (v.dataset.vb !== boat) { setBoat(v.dataset.vb); onBoat?.(boat); } return; }
+    if (v) { e.stopPropagation(); closePlate(); if (v.dataset.vb !== boat) setBoat(v.dataset.vb); return; }
     const b = e.target.closest?.('button[data-lr]'); if (!b) return;
     e.stopPropagation(); openPlate(b);
   });

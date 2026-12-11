@@ -40,13 +40,10 @@ const TU_FLOATS = SPINE_N * 8 + 12;   // the spine (pos, up) + p (L, N, wetAge, 
 export const POSE = Object.freeze({ fore: Object.freeze([5.0, -0.25, 0.56]), hind: Object.freeze([10.2, -0.28, 0.64]), split: 7.6, sweep: 0.35,   // the flipper roots (rest x, y, |z| m), the pair's split, the stroke's fore-aft share
   hinge: 0.95, mouth: 0.44, corner: 0.20, cheekW: 0.36, jawY: Object.freeze([-0.03, -0.05]), back: 0.15, crease: 0.03, dark: 0.6, gapeMax: 15 });   // the jaw: its hinge (rest x m), the mouth's line under the snout (x 0.44 m, 0.20 m further back at the corners), the cheek's half-width, the jaw's line y = a + b x, the gape's pull back, the crease's width (m) and darkening
 // the played Tessie's life on top of the swim, in the vertex stage (no skeleton, nothing per vertex on the CPU; a sighting draws
-// without it): a slow breath swells her ribs (her girth out from the spine by `swell`, `swellSwim` while she swims, so the humps over the ribs rise and fall a little), the inhale
-// `inhale` of each `breathS` s cycle; at a drift (calm: her pace under calmV m/s) the tail's last `tailM` m sway a little (`idle` m at
-// the tip, every `idleS` s) and flick once in each `flickEvery` s, at a hashed moment in its first `flickJit` s (`flickM` m at the
-// tip, a wave running out to the tip over `flickS` s)
-export const LIFE = Object.freeze({ breathS: 5.6, inhale: 0.4, swell: 0.035, swellSwim: 0.015, chest: Object.freeze([3.4, 10.0]),
-  tailM: 4.5, idle: 0.025, idleS: 4.3, flickM: 0.11, flickS: 1.6, flickEvery: 9.0, flickJit: 3.0, calmV: Object.freeze([0.7, 2.0]) });
-// her calm (1 at a drift, 0 from a cruise): the share of the tail's sway and flick and of the full breath, by her pace (m/s)
+// without it): a slow breath swells her ribs (her girth out from the spine by `swell` at a drift, calm: her pace under calmV m/s;
+// `swellSwim` while she swims), so the humps over the ribs rise and fall a little, the inhale `inhale` of each `breathS` s cycle
+export const LIFE = Object.freeze({ breathS: 5.6, inhale: 0.4, swell: 0.035, swellSwim: 0.015, chest: Object.freeze([3.4, 10.0]), calmV: Object.freeze([0.7, 2.0]) });
+// her calm (1 at a drift, 0 from a cruise): the share of the full breath, by her pace (m/s)
 export function lifeCalm(speed) {
   const [a, b] = LIFE.calmV, t = Math.min(1, Math.max(0, ((speed ?? 0) - a) / (b - a)));
   return 1 - t * t * (3 - 2 * t);
@@ -203,23 +200,10 @@ fn sculpt(p: vec3f, n: vec3f, m: vec4f) -> Posed {
   return o;
 }
 const LF_BREATH = ${LIFE.breathS.toFixed(3)}; const LF_IN = ${LIFE.inhale.toFixed(3)}; const LF_SWELL = ${LIFE.swell.toFixed(4)}; const LF_SWELL_SWIM = ${LIFE.swellSwim.toFixed(4)};
-const LF_CHEST0 = ${LIFE.chest[0].toFixed(3)}; const LF_CHEST1 = ${LIFE.chest[1].toFixed(3)}; const LF_TAIL = ${LIFE.tailM.toFixed(3)};
-const LF_IDLE = ${LIFE.idle.toFixed(4)}; const LF_IDLE_S = ${LIFE.idleS.toFixed(3)}; const LF_FLICK = ${LIFE.flickM.toFixed(4)}; const LF_FLICK_S = ${LIFE.flickS.toFixed(3)};
-const LF_EVERY = ${LIFE.flickEvery.toFixed(3)}; const LF_JIT = ${LIFE.flickJit.toFixed(3)};
+const LF_CHEST0 = ${LIFE.chest[0].toFixed(3)}; const LF_CHEST1 = ${LIFE.chest[1].toFixed(3)};
 // the breath's swell at a time (0 out, 1 in; an inhale over LF_IN of the cycle, a longer exhale; smooth at both turns)
 fn breathK(t: f32) -> f32 { let u = fract(t / LF_BREATH); return select(1.0 - smoothstep(LF_IN, 1.0, u), smoothstep(0.0, LF_IN, u), u < LF_IN); }
-// the tail's side offset (m, toward her left) at rest x and time t, before her calm: the sway, and the flick in its window
-fn tailZ(x: f32, t: f32) -> f32 {
-  let u = clamp((x - (TU.p.x - LF_TAIL)) / LF_TAIL, 0.0, 1.0);
-  if (u <= 0.0) { return 0.0; }
-  let w = u * u;   // grows to the tip: the root stays on the spine
-  var z = LF_IDLE * sin(6.2831853 * t / LF_IDLE_S - 1.6 * u);
-  let c = floor(t / LF_EVERY);
-  let k = (t - c * LF_EVERY - LF_JIT * fract(sin(c * 91.7 + 17.3) * 43758.5453)) / LF_FLICK_S;
-  if (k > 0.0 && k < 1.0) { let e = sin(3.14159265 * k); z += LF_FLICK * e * e * sin(6.2831853 * 1.5 * k - 2.4 * u); }
-  return z * w;
-}
-// her breath and her tail on the posed rest point (fins ride their root's swell: they stay on the flank)
+// her breath on the posed rest point (fins ride their root's swell: they stay on the flank)
 fn life(o: Posed, m: vec4f) -> Posed {
   if (TU.q.y < 0.5) { return o; }   // only the played Tessie: a sighting's approved swim is drawn as it was
   var q = o;
@@ -231,13 +215,6 @@ fn life(o: Posed, m: vec4f) -> Posed {
     let root = select(PO_HIND, PO_FORE, o.p.x < PO_SPLIT);
     q.p.z = q.p.z + sign(o.p.z) * root.z * s; q.p.y = q.p.y + root.y * s;
   } else { q.p.z = q.p.z * (1.0 + s); q.p.y = q.p.y * (1.0 + s); }
-  if (calm > 0.0) {
-    let dz = tailZ(o.p.x, t) * calm;
-    if (dz != 0.0) {
-      let g = (tailZ(o.p.x + 0.05, t) * calm - dz) / 0.05;   // the offset's slope along her: the normal turns with the skin
-      q.p.z = q.p.z + dz; q.n = normalize(vec3f(q.n.x - g * q.n.z, q.n.y, q.n.z));
-    }
-  }
   return q;
 }
 fn pose(p0: vec3f, n0: vec3f, m: vec4f) -> Posed {
@@ -875,7 +852,7 @@ export function createTessieRender({ device, reg, frameBGL, frameStruct, sky, sh
       for (let i = 0; i < SPINE_N; i++) tu[i * 8 + 3] = 1;
       const o = SPINE_N * 8; tu[o] = asset.L; tu[o + 1] = SPINE_N; tu[o + 2] = st.wetAge; tu[o + 3] = st.t; tu[o + 4] = Number.isFinite(bedDepth) ? Math.max(0, bedDepth) : 30; tu[o + 5] = st.played ? 1 : 0;
       tu[o + 6] = st.paddle?.phase ?? 0; tu[o + 7] = st.paddle?.amp ?? 0; tu[o + 8] = st.gape ?? 0;   // played: the player swims her (her wet back); the paddle and the gape (0 for a sighting)
-      tu[o + 9] = lifeCalm(st.nose?.speed);   // her calm: the tail's flick and the full breath at a drift
+      tu[o + 9] = lifeCalm(st.nose?.speed);   // her calm: the full breath at a drift
       device.queue.writeBuffer(ubuf, 0, tu);
       if (!waterLive) return;
       const E = mapExtent(st.water.reach ?? 0), cell = E / CREATURE.size;
