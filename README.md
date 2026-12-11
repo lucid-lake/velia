@@ -20,15 +20,15 @@ Sail it now. Free, no sign-up.
 [![WebGPU](https://img.shields.io/badge/WebGPU-raw_WGSL-1C2340.svg)](v2/README.md)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support_Velia-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/lucidlake)
 
-<a href="https://velia.lucidlakelabs.com"><img src="brand/stills/load-emerald-1920.webp" alt="Velia: Lake Tahoe Sim. Emerald Bay from the slope above: Fannette Island in the green water, the snow-capped ridges behind and a sailboat in the bay" width="100%"></a>
+<a href="https://velia.lucidlakelabs.com"><img src="brand/stills/cockpit-sandharbor-1920.webp" alt="Velia: Lake Tahoe Sim. The sloop Halcyon sails off Sand Harbor in late-afternoon sun, her helmsman and crew in the cockpit, the forested slope and the beach behind. In the foreground is the player's cockpit with the wheel, winches and switch panel; the chart dial sits top left and the wind dial top right" width="100%"></a>
 
 </div>
 
 ## Watch
 
-[![Velia: week 3 update (YouTube, 2026-11-18)](https://img.youtube.com/vi/hbosudzwbSk/maxresdefault.jpg)](https://www.youtube.com/watch?v=hbosudzwbSk)
+[![Velia: Lake Tahoe Sailing Sim (YouTube, 2026-12-10)](https://img.youtube.com/vi/yGWWeA01w8I/maxresdefault.jpg)](https://www.youtube.com/watch?v=yGWWeA01w8I)
 
-**▶ [Week 3 update](https://www.youtube.com/watch?v=hbosudzwbSk)** (2026-11-18). More videos: [July 4th fireworks and kayaks](https://www.youtube.com/watch?v=uqyhSGskhOs) (2026-11-11) · [Week 2 progress](https://www.youtube.com/watch?v=gvN_RuO8S2A) (2026-11-06) · [We built a sailing sim of Lake Tahoe](https://www.youtube.com/watch?v=MDWkyLbLV9g) (2026-11-01).
+**▶ [Velia: Lake Tahoe Sailing Sim](https://www.youtube.com/watch?v=yGWWeA01w8I)** (2026-12-10). More videos: [Week 3 update](https://www.youtube.com/watch?v=hbosudzwbSk) (2026-11-18) · [July 4th fireworks and kayaks](https://www.youtube.com/watch?v=uqyhSGskhOs) (2026-11-11) · [Week 2 progress](https://www.youtube.com/watch?v=gvN_RuO8S2A) (2026-11-06) · [We built a sailing sim of Lake Tahoe](https://www.youtube.com/watch?v=MDWkyLbLV9g) (2026-11-01).
 
 ## What Velia is
 
