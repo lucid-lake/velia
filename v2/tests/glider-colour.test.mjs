@@ -39,7 +39,7 @@ test('the dyes: the orange and the day-glo warm, rich and deep, across the wheel
   warm(DYE.dayglo, 'the day-glo', DAYGLO_LUM);
   assert.ok(hue(DYE.dayglo) < hue(DYE.orange) + 5, 'the day-glo a red-orange');
   // on screen the gelcoat's gloss mirrors the blue sky into the day-glo and pulls its hue toward red: the lit pixels measured
-  // 11 to 15.5° below the paint's own sRGB hue (2026-12-12, view C at headings 75 and 250 and the chase over the lake, the paint at
+  // 11 to 15.5° below the paint's own sRGB hue (view C at headings 75 and 250 and the chase over the lake, the paint at
   // 0.66, 0.15, 0.010 reading 26.5°; at 0.66, 0.075, 0.020, 13°, they read −5 to 3°, a pink-red). The lit day-glo must land in the
   // crafts' orange band, 10 to 18° (the hang glider's orange reads 20°, the paraglider's 21°), at both ends of that shift.
   const SKY_SHIFT = [-15, -11], litBand = [10, 18];
