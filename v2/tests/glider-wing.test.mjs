@@ -3,8 +3,9 @@
 // sail's shade; the wing's construction (the nose cone, the keel pocket, the film's X-ply, its tension wrinkles) and the pod's folds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS, chordAt, leZ } from '../render/gliderMesh.js';
-import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD } from '../render/glider.js';
+import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS, POD, POD_SUB, chordAt, leZ } from '../render/gliderMesh.js';
+import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD, GLIDER_WGSL } from '../render/glider.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { sailTransmit, pilotKey, KEY, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
@@ -157,8 +158,34 @@ test('the nose cone caps the nose plate and the keel pocket closes round the kee
 test('the wing\'s construction reads at a clip\'s range: the X-ply\'s fibres a few pixels apart at 5 m, the tension wrinkles and the pod\'s folds steep enough to shade', () => {
   const px5 = 5 * 2 * Math.tan(25 * Math.PI / 180) / 720;   // a pixel at 5 m (720 px, 50°)
   assert.ok(XPLY.pitchM / px5 >= 8 && XPLY.wM >= px5 / 3 && XPLY.dark >= 0.5, `X-ply ${(XPLY.pitchM / px5).toFixed(1)} px apart`);
+  // a scrim's diamond (a few centimetres: Wills Wing's X-ply), never a coarse lattice across the panel: many diamonds across a 1.5 m panel
+  assert.ok(XPLY.pitchM >= 0.03 && XPLY.pitchM <= 0.15 && 1.5 / XPLY.pitchM >= 10, `the diamond ${XPLY.pitchM} m`);
   const noseSpacing = (1 * Math.PI / 2) / WRINKLE.noseN;   // at 1 m from the nose
   assert.ok(noseSpacing > 0.04 && noseSpacing < 0.15 && WRINKLE.m >= 0.002 && WRINKLE.m <= 0.008, `nose wrinkles ${noseSpacing.toFixed(3)} m apart`);
   assert.ok(WRINKLE.lower >= 0.4 && WRINKLE.lower <= 1, 'the lower skin wrinkled too (seen from under the wing), a little less');
   assert.ok(2 * Math.PI * POD_FOLD.m / POD_FOLD.waveM >= 0.4 && POD_FOLD.cavity >= 0.2, 'the folds\' slope and their troughs\' shade');
+});
+
+test('the pod\'s folds: rings of bunched cloth at the waist and behind the knees, none at the shoulders or the tail; its near skin in rows a few centimetres apart, so the folds move its outline', () => {
+  const fold = (z, a = 0) => wgslScope(GLIDER_WGSL(''), 'fn podFold(').lets(['ang', 'waist', 'ring'], { p: { x: 0.2 * Math.cos(a), y: 0.2 * Math.sin(a) - 0.12, z }, gn: () => 0.5, atan2: Math.atan2 });
+  assert.ok(fold(POD_FOLD.waistZ).waist > 0.95 && fold(-0.45).waist < 0.05 && fold(1.45).waist < 0.05, 'the folds at the waist, gone at the shoulders and the tail');
+  let lo = Infinity, hi = -Infinity; for (let z = 0; z < 0.25; z += 0.005) { const r = fold(z).ring; lo = Math.min(lo, r); hi = Math.max(hi, r); }
+  assert.ok(lo < -0.8 && hi > 0.8, `a full ring of folds across the waist: ${lo.toFixed(2)} … ${hi.toFixed(2)}`);
+  assert.ok(POD_FOLD.lumpM >= 0.008 && POD_FOLD.lumpM <= 0.03, 'slack lumps a centimetre or two: the outline breaks, the body still reads');
+  // the near pod's rows along z between the waist and the knees: the folds' wavelength needs a row every POD_FOLD.waveM / 2 at most
+  const zs = new Set(); const R = m.runs.near;
+  for (let i = R.first; i < R.first + R.count; i++) if (m.data[i * VF + 6] === SLOT.pod) zs.add(+m.data[i * VF + 2].toFixed(4));
+  const rows = [...zs].filter((z) => z > POD[3].z && z < POD[10].z).sort((a, b) => a - b);
+  let gap = 0; for (let i = 1; i < rows.length; i++) gap = Math.max(gap, rows[i] - rows[i - 1]);
+  assert.ok(POD_SUB >= 2 && gap <= POD_FOLD.waveM / 2, `the rows ${gap.toFixed(3)} m apart at most`);
+});
+
+test('the control frame\'s tubes are closed: an end plug at each end of both downtubes and the basetube, never an open cut pipe', () => {
+  const F = HANG.frame, R = m.runs.near, ends = [];
+  for (const s of [1, -1]) ends.push([s * F.top[0], F.top[1], F.top[2]], [s * F.base[0], F.base[1], F.base[2]]);
+  for (const e of ends) {
+    let hit = 0;
+    for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (m.data[o + 6] === SLOT.fitting && Math.hypot(m.data[o] - e[0], m.data[o + 1] - e[1], m.data[o + 2] - e[2]) < 1e-6) hit++; }
+    assert.ok(hit >= 10, `a plug's centre at ${e.map((x) => x.toFixed(2))}: ${hit} fan triangles`);
+  }
 });

@@ -7,7 +7,7 @@
 // Estimated here, not published: a flat span of 11.2 m and a flat area of 24 m² (aspect 5.2), 45 cells, an elliptical chord to 0.47
 // of the root at the tip, the arc (each section turned by 82° × |s|^1.7, which puts the tips 2.4 m under the centre and
 // the projected span at 8.8 m), a 15.5 % NACA thickness at the root (11 % at the tip) with 3.5 % camber, each cell's top skin
-// bulging 1 % of the chord between its ribs, the trailing edge scalloped 18 mm between them (a soft wave, each rib's point rounded:
+// bulging 1 % of the chord (± 30 % cell to cell: cellBulge) between its ribs, the trailing edge scalloped 18 mm between them (a soft wave, each rib's point rounded:
 // sin², no cusp to read as a saw).
 // A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT), span s (−1 left tip … 1 right tip; 0 off the
 // canopy), chord c (0 the leading edge … 1 the trailing edge). The canopy and the risers swing about the carabiners and the trailing
@@ -24,7 +24,7 @@ import { meshBuilder, helmetAt, visorAt, SLOT, VF } from './gliderMesh.js';
 const DEG = Math.PI / 180;
 export const PARA = Object.freeze({
   flatSpanM: 11.2, flatAreaM2: 24, cells: 45, arcDeg: 82, arcPow: 1.7, ellK: 0.88, sweepM: 0.3, liftAt: 0.3, wingY: 7.6,
-  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeUnder: 0.005, scallopM: 0.018,
+  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeVary: 0.3, bulgeUnder: 0.005, scallopM: 0.018,
   pivot: Object.freeze([0, 0.30, 0]),            // the carabiners: what the canopy, the lines and the risers swing about
   riserTop: Object.freeze([0.25, 0.80, -0.03]),  // where the lines meet the risers (right side)
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
@@ -36,10 +36,11 @@ export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, the
                           // uppers to the canopy) and the canopy end's (s, c)
 // the lines' rows, as a maker colour-codes them (the A, B and C rows at PARA.rows, the brakes), and each row's colour (linear: sun-faded
 // sheathed Dyneema, matte): the A lines red, the B yellow, the C blue, the brakes orange; each level's radius up the cascade (m: the
-// mains thickest, the uppers to the canopy thinnest)
+// mains thickest, the uppers to the canopy thinnest), and the least share of a pixel each level covers far off
 export const LINE_ROW = Object.freeze({ a: 0, b: 1, c: 2, brake: 3 });
 export const LINE_LOOK = Object.freeze({ colour: Object.freeze([Object.freeze([0.30, 0.032, 0.022]), Object.freeze([0.42, 0.27, 0.025]),
-  Object.freeze([0.022, 0.05, 0.17]), Object.freeze([0.50, 0.14, 0.018])]), r: Object.freeze([0.0012, 0.0008, 0.0006]) });
+  Object.freeze([0.022, 0.05, 0.17]), Object.freeze([0.50, 0.14, 0.018])]), r: Object.freeze([0.0012, 0.0008, 0.0006]),
+  minCover: Object.freeze([0.45, 0.3, 0.2]) });   // each level's least coverage of its pixel, however far (render/glider.js fsWire)
 const B = PARA.flatSpanM / 2, ARC = PARA.arcDeg * DEG;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -67,7 +68,10 @@ function canopyAt(s, c, h) {
   const z = zLE(s) + c * chordAt(s) - PARA.scallopM * Math.sin(Math.PI * cellF(s)) ** 2 * c ** 4;
   return [ax + ux * h, PARA.wingY + ay + uy * h, z];
 }
-export function canopyTop(s, c) { const ch = chordAt(s), [top] = profile(s, c); return canopyAt(s, c, top * ch + PARA.bulge * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * Math.min(1, c / 0.95)) ** 0.6); }
+// each cell's own bulge: its cloth cut and loaded a little apart from its neighbours' (PARA.bulgeVary of the bulge, by the cell's index)
+const cellOf = (s) => Math.min(PARA.cells - 1, Math.floor(((s + 1) / 2) * PARA.cells));
+export const cellBulge = (s) => 1 + PARA.bulgeVary * (2 * (((Math.sin(cellOf(s) * 12.9898) * 43758.5453) % 1 + 1) % 1) - 1);
+export function canopyTop(s, c) { const ch = chordAt(s), [top] = profile(s, c); return canopyAt(s, c, top * ch + PARA.bulge * cellBulge(s) * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * Math.min(1, c / 0.95)) ** 0.6); }
 export function canopyUnder(s, c) { const ch = chordAt(s), [, lo] = profile(s, c); return canopyAt(s, c, lo * ch - PARA.bulgeUnder * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * c) ** 0.8); }
 // the brake's pull at (s, c): down the section's up, by its side's brake
 export function paraDefl(s, c, brakeL, brakeR) {

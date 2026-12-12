@@ -25,7 +25,7 @@ export const HANG = Object.freeze({
 });
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
   visor: 15, carabiner: 16, cell: 17, cellUnder: 18, riser: 19,   // 17 to 19: the paraglider's (render/paraMesh.js)
-  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29, knob: 30 });   // 20 on: the sailplane's (render/sailplaneMesh.js)
+  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29, knob: 30, compass: 31 });   // 20 on: the sailplane's (render/sailplaneMesh.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
@@ -54,6 +54,8 @@ export const POD = Object.freeze([
   { z: 1.16, y: -0.162, a: 0.15, b: 0.085, e: 2.6, g: 0.012 }, { z: 1.28, y: -0.152, a: 0.115, b: 0.072, e: 2.4 }, { z: 1.40, y: -0.137, a: 0.07, b: 0.062, e: 2.2 },
   { z: 1.50, y: -0.117, a: 0.022, b: 0.036, e: 2 },
 ].map(Object.freeze));
+// the pod's rows drawn per station gap at the near level (the folds its vertex shader puts in the cloth need rows a few cm apart)
+export const POD_SUB = 3;
 export const VF = 9;
 // the nose cone: rings (z from the nose, y from the keel's line, half width, half height; m) from its rounded tip over the nose plate
 // to where it meets the sail's leading edges; the keel pocket: rings (z, y from the keel's line, half width, half height) from the
@@ -175,14 +177,18 @@ export function meshBuilder() {
   }
   // a lofted body along z: rings of (centre y, half width, half height, superellipse e, groove g) at stations; closed at both ends.
   // g (m): the underside drawn up along its middle, a soft V the width of a few ring points (a leg fairing's cleft between the legs)
-  function loft(stations, s, n = 18, slotAt = null) {
+  // per: rows drawn per station gap (each station's values blended to the next), slotAt(k, i) by the station k the row starts from
+  function loft(stations0, s, n = 18, slotAt = null, per = 1) {
+    const lerpSt = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) => [key, a[key] + ((b[key] ?? 0) - a[key]) * t]));
+    const stations = per > 1 ? stations0.flatMap((st, k) => (k === stations0.length - 1 ? [st] : Array.from({ length: per }, (_, q) => lerpSt(st, stations0[k + 1], q / per)))) : stations0;
+    const from = (k) => Math.floor(k / per);
     const ring = (st) => Array.from({ length: n }, (_, i) => { const t = (i / n) * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t), e = st.e ?? 2.5;
       const x = st.a * Math.sign(c) * Math.abs(c) ** (2 / e), g = (st.g ?? 0) * Math.max(0, -sn) * Math.exp(-((x / (0.4 * st.a)) ** 2));
       return [(st.x ?? 0) + x, st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e) + g, st.z]; });
     const R = stations.map((st) => ring(st));
     const nAt = (k, i) => { const a = R[k][(i + 1) % n], b = R[k][(i + n - 1) % n], f = R[Math.min(R.length - 1, k + 1)][i], g = R[Math.max(0, k - 1)][i]; return norm(cross(sub(a, b), sub(f, g))); };
     for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, sl = slotAt ? slotAt(k, i) : s;
+      const j = (i + 1) % n, sl = slotAt ? slotAt(from(k), i) : s;
       push(R[k][i], nAt(k, i), sl); push(R[k + 1][i], nAt(k + 1, i), sl); push(R[k + 1][j], nAt(k + 1, j), sl);
       push(R[k][i], nAt(k, i), sl); push(R[k + 1][j], nAt(k + 1, j), sl); push(R[k][j], nAt(k, j), sl);
     }
@@ -192,12 +198,19 @@ export function meshBuilder() {
     }
   }
 
+  // a flat cap closing a tube's end at o (its axis ax out of the tube; its cross-section as tube() makes it about long)
+  function cap(o, ax0, ra, rb, seg, s, long = null) {
+    const ax = norm(ax0);
+    const u = long ? norm(sub(long, ax.map((x) => x * (long[0] * ax[0] + long[1] * ax[1] + long[2] * ax[2])))) : norm(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+    const w = cross(ax, u), at = (t) => [0, 1, 2].map((r) => o[r] + u[r] * Math.cos(t) * ra + w[r] * Math.sin(t) * rb);
+    for (let i = 0; i < seg; i++) { push(o, ax, s); push(at((i / seg) * 2 * Math.PI), ax, s); push(at(((i + 1) / seg) * 2 * Math.PI), ax, s); }
+  }
   const run = (from) => ({ first: from, count: v.length / VF - from });
-  return { v, push, grid, tube, loft, run, norm };
+  return { v, push, grid, tube, loft, cap, run, norm };
 }
 
 export function buildHangMesh() {
-  const { v, grid, tube, loft, run } = meshBuilder();
+  const { v, grid, tube, loft, cap, run } = meshBuilder();
   const H = HANG, F = H.frame;
   const top = (s) => [s * F.top[0], F.top[1], F.top[2]], base = (s) => [s * F.base[0], F.base[1], F.base[2]];
   // the pilot's stand-in (the figure's asset still streaming, and the mid level): sleeves from the shoulders to the hands on the
@@ -233,12 +246,15 @@ export function buildHangMesh() {
   loft(KEEL_POCKET.map((r) => ({ z: r[0], y: H.keelY + r[1], a: r[2], b: r[3], e: 2.4 })), SLOT.dacronTE, 6);
   // the control frame: two streamlined downtubes and the carbon basetube (their long section along the flight), the apex bracket
   for (const s of [1, -1]) tube(top(s), base(s), F.dt[0], F.dt[1], 10, SLOT.tube, [0, 0, -1]);
+  // each downtube's ends closed by its moulded end plug (the fittings' steel): at the apex bracket and at the corner fitting
+  for (const s of [1, -1]) { const t = top(s), b = base(s), d = [b[0] - t[0], b[1] - t[1], b[2] - t[2]]; cap(t, d.map((x) => -x), F.dt[0], F.dt[1], 10, SLOT.fitting, [0, 0, -1]); cap(b, d, F.dt[0], F.dt[1], 10, SLOT.fitting, [0, 0, -1]); }
   tube(base(-1), base(1), F.bt[0], F.bt[1], 10, SLOT.carbon, [0, 0, -1]);
+  for (const s of [1, -1]) cap(base(s), [s, 0, 0], F.bt[0], F.bt[1], 10, SLOT.fitting, [0, 0, -1]);
   for (const s of [1, -1]) tube([s * (F.base[0] - 0.03), F.base[1] + 0.01, F.base[2]], [s * (F.base[0] + 0.03), F.base[1] - 0.01, F.base[2]], 0.04, 0.03, 8, SLOT.fitting);
   tube([0, H.keelY - 0.05, -0.12], [0, H.keelY - 0.05, 0.08], 0.045, 0.035, 8, SLOT.fitting);
   // the pilot's harness: a pod in charcoal nylon hugging the prone figure (render/gliderPilot.js) from the shoulders to past the
   // feet, the reserve's container under the chest, the hang strap from the hang loop to the harness's back
-  loft(POD, SLOT.pod, 24, (k, i) => (k >= 3 && k <= 4 && i >= 16 && i <= 20 ? SLOT.chute : SLOT.pod));
+  loft(POD, SLOT.pod, 24, (k, i) => (k >= 3 && k <= 4 && i >= 16 && i <= 20 ? SLOT.chute : SLOT.pod), POD_SUB);
   // the hang: the main strap (25 mm webbing) and its slack backup from the hang loop to the carabiner over the pilot's back, the
   // carabiner, and the harness's four suspension straps from it to the pod's shoulders and hips
   const K = HANG_PT.carabiner, top0 = [0, H.keelY - 0.07, 0.0];

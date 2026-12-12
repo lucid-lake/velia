@@ -37,6 +37,11 @@ export const CANOPY = Object.freeze({ z0: -2.30, z1: -0.40, bulgeM: 0.25, peakAt
 // facing the pilot), its top running straight forward to the canopy's front frame just inside the glass, so from the seat the panel
 // sits in its shade and nothing of the nose's inside shows; the canopy's frame (its rim inside the glass: frameR round), and the yaw
 // string taped on the glass's front ahead of the pilot (wool: from z0 + at, len long, its free end trailing aft)
+// the compass on the glare shield's top (m): its place along the shield (j of hoodAt from the lip), its bowl's radius and depth; tilted
+// back toward the pilot by tiltDeg; its face (u, c: −1 … 1 across it) drawn by the shader with the card turning to the heading
+export const COMPASS = Object.freeze({ j: 0.16, r: 0.03, depth: 0.035, tiltDeg: 55 });
+// the sills: how far inside the fuselage's widest line their rail runs (m)
+export const SILL = Object.freeze({ in: 0.016 });
 export const HOOD = Object.freeze({ backM: 0.12, lipY: 0.078, lipH: 0.022, frameR: 0.02, wool: Object.freeze({ at: 0.035, len: 0.12, w: 0.004 }) });
 // the tail: the fin (its root on the boom, its top under the stabiliser), the stabiliser on the fin's top; the rudder and elevator hinge
 // lines are the shader's (render/glider.js)
@@ -166,7 +171,7 @@ export function buildSailMesh() {
   };
   // the cockpit: its tub inside the lower skin from the nose (dark: the legs' well under the panel too), the panel's half disc under its glare shield, the bulkhead behind the seat, the seat back
   const cockpit = (nu, nv, knobs = false) => {
-    grid((i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false });
+    grid((i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false, uv: (i) => [i, 0] });
     // the glare shield over it (hoodAt), forward to the canopy's front frame
     grid(hoodAt, 2 * nu, Math.max(2, nv >> 1), () => SLOT.hood, { both: false, uv: (i, j) => [i, j] });
     // its rim: the lip turned down toward the pilot (v −1: the rim's own shade, the worn edge)
@@ -190,6 +195,16 @@ export function buildSailMesh() {
       tube([x, floor, P.z + 0.04], [x, P.y, P.z], 0.008, 0.008, 6, SLOT.frame);
       tube([x - P.w / 2, P.y, P.z], [x + P.w / 2, P.y, P.z], P.h / 2, 0.006, 6, SLOT.fitting, [0, 1, 0.3]);
     }
+    // the compass on the glare shield's top (COMPASS, the near level only): a black bowl (u 2) with its face toward the pilot
+    if (knobs) {
+      const C = COMPASS, base = hoodAt(0.5, C.j), t = C.tiltDeg * DEG, ax = [0, Math.cos(t), Math.sin(t)], top = base.map((x, i) => x + ax[i] * C.depth);
+      tube([base[0], base[1] - 0.01, base[2]], top, C.r, C.r, 10, SLOT.compass, null, 2);
+      const across = [1, 0, 0], up = [0, Math.sin(t), -Math.cos(t)], n = 16, at = (a, k) => top.map((x, i) => x + (across[i] * Math.cos(a) + up[i] * Math.sin(a)) * C.r * k);
+      for (let k = 0; k < n; k++) {
+        const a0 = (2 * Math.PI * k) / n, a1 = (2 * Math.PI * (k + 1)) / n;
+        push(top, ax, SLOT.compass, 0, 0); push(at(a0, 1), ax, SLOT.compass, Math.cos(a0), Math.sin(a0)); push(at(a1, 1), ax, SLOT.compass, Math.cos(a1), Math.sin(a1));
+      }
+    }
     // the handles a pilot knows by colour (KNOBS, the near level only): each a black lever from its wall or the panel's foot to its knob
     if (knobs) for (const k of KNOBS) {
       tube(k.from, k.to, k.lever, k.lever, 6, SLOT.frame);
@@ -211,8 +226,13 @@ export function buildSailMesh() {
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);
   cockpit(12, 10, true);
   // the canopy's frame: its rim along each sill and its bow across the front (inside the glass, the arch over the glare shield's front)
-  for (const sx of [-1, 1]) for (let k = 0; k < 10; k++) { const za = lerp(CANOPY.z0, CANOPY.z1, k / 10), zb = lerp(CANOPY.z0, CANOPY.z1, (k + 1) / 10), a = bodyPt(za, sx > 0 ? 0 : Math.PI), b = bodyPt(zb, sx > 0 ? 0 : Math.PI); tube(a, b, HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
-  for (let k = 0; k < 20; k++) { const a = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * k / 20), b = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * (k + 1) / 20); tube([a[0] * 0.97, a[1] - 0.008, a[2]], [b[0] * 0.97, b[1] - 0.008, b[2]], HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
+  // the sills (u 1: the cockpit's edge, white gelcoat under the canopy's black rubber seal), sunk SILL.in inside the skin so from outside
+  // only the seal's line shows along the canopy's foot
+  for (const sx of [-1, 1]) for (let k = 0; k < 10; k++) {
+    const za = lerp(CANOPY.z0, CANOPY.z1, k / 10), zb = lerp(CANOPY.z0, CANOPY.z1, (k + 1) / 10), a = bodyPt(za, sx > 0 ? 0 : Math.PI), b = bodyPt(zb, sx > 0 ? 0 : Math.PI);
+    tube([a[0] - sx * SILL.in, a[1], a[2]], [b[0] - sx * SILL.in, b[1], b[2]], HOOD.frameR, HOOD.frameR, 6, SLOT.frame, null, 1);
+  }
+  for (let k = 0; k < 16; k++) { const a = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * k / 16), b = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * (k + 1) / 16); tube([a[0] * 0.97, a[1] - 0.008, a[2]], [b[0] * 0.97, b[1] - 0.008, b[2]], HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
   // the yaw string: a strand of wool on the glass's front ahead of the pilot, lying aft along the pane with a slight curl (u 0 its taped
   // end, 1 its free end)
   { const W = HOOD.wool, glassY = (z) => bodyAt(z).yc + bodyAt(z).top + bulgeAt(z) + 0.003, n = 5, up = [0, 1, 0];

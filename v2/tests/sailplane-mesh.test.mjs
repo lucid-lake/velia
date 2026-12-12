@@ -6,10 +6,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD, KNOBS, KNOB_CODE,
-  PEDALS } from '../render/sailplaneMesh.js';
+  PEDALS, COMPASS, SILL } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { SHAPES, gliderShadow, KNOB_COLOUR, PANEL } from '../render/glider.js';
+import { SHAPES, gliderShadow, KNOB_COLOUR, PANEL, AIRBRAKE, TUB, GLIDER_WGSL } from '../render/glider.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { POLARS } from '../sim/glider/polars.js';
 import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
@@ -159,4 +160,54 @@ test('the moving map reads as a lit screen: brighter than the panel by its own l
   assert.ok(PANEL.lit >= 6, `its light ${PANEL.lit}`);
   assert.ok(PANEL.water[2] > 2 * PANEL.water[0] && lum(PANEL.high) > 1.5 * lum(PANEL.land), 'water blue, the high ground paler than the low');
   assert.ok(PANEL.ringM < PANEL.mapM && PANEL.barM < PANEL.map.half[1] / 2, 'the ring and the bar inside the screen');
+});
+
+// a point of the airframe on the pilot's view (GCAM_SAIL.eye: its place, pitch and lens; 16:9): [right, up] in the frame's half sizes
+// (±1 at its edges), or null behind the eye
+function onEye(p) {
+  const E = GCAM_SAIL.eye, e = E.at, pitch = E.pitchDeg * Math.PI / 180, half = (E.fov / 2) * Math.PI / 180;
+  const d = [p[0] - e[0], p[1] - e[1], -(p[2] - e[2])];   // forward is −z
+  const f = d[2] * Math.cos(pitch) + d[1] * Math.sin(pitch), u = d[1] * Math.cos(pitch) - d[2] * Math.sin(pitch);
+  if (f <= 0) return null;
+  return [d[0] / f / (Math.tan(half) * 16 / 9), u / f / Math.tan(half)];
+}
+const inView = (p) => { const q = onEye(p); return !!q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1; };
+
+test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, both sills running forward, the handles, the compass on the glare shield and the panel\'s five instruments', () => {
+  assert.ok(inView(SEAT.stick), 'the stick\'s grip');
+  for (const z of [-1.3, -1.6]) for (const sx of [-1, 1]) { const b = bodyAt(z); assert.ok(inView([sx * (b.a - SILL.in), b.yc, z]), `the ${sx > 0 ? 'right' : 'left'} sill at z ${z}`); }
+  for (const k of KNOBS.filter((k) => k.code === 'airbrake' || k.code === 'release')) assert.ok(inView(k.to), `the ${k.code} handle`);
+  assert.ok(inView(hoodAt(0.5, COMPASS.j)), 'the compass');
+  for (const x of [-0.2, 0.2]) assert.ok(inView([x, -0.06, CANOPY.panelZ]), `the outboard instrument at x ${x}`);
+  assert.ok(onEye([0, 0, -400])[1] > 0, 'the horizon over the frame\'s middle: the lake ahead and the cockpit under it');
+});
+
+test('the compass sits on the glare shield\'s top, inside the canopy, its face turned up and back toward the pilot (near level only); the sills sunk inside the skin', () => {
+  const R = M.runs; let face = 0, bowl = 0, toEye = 0;
+  const slotsOf = (r) => { const s = new Set(); for (let i = r.first; i < r.first + r.count; i++) s.add(M.data[i * VF + 6]); return s; };
+  for (let i = R.near.first; i < R.near.first + R.near.count; i++) {
+    const o = i * VF; if (M.data[o + 6] !== SLOT.compass) continue;
+    const p = [M.data[o], M.data[o + 1], M.data[o + 2]], n = [M.data[o + 3], M.data[o + 4], M.data[o + 5]], b = bodyAt(p[2]);
+    assert.ok(Math.abs(p[0]) < b.a && p[1] < b.yc + b.top + bulgeAt(p[2]) && p[1] > hoodAt(0.5, COMPASS.j)[1] - 0.035, `inside the canopy, on the shield: ${p.map((v) => v.toFixed(3))}`);
+    if (M.data[o + 7] > 1.5) bowl++;
+    else { face++; const e = GCAM_SAIL.eye.at, d = [e[0] - p[0], e[1] - p[1], e[2] - p[2]], l = Math.hypot(...d); if ((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / l > Math.cos(50 * Math.PI / 180)) toEye++; }
+  }
+  assert.ok(bowl > 0 && face > 0 && toEye === face, `its bowl, its face toward the eye: ${toEye} of ${face}`);
+  assert.ok(!slotsOf(R.mid).has(SLOT.compass) && !slotsOf(R.far).has(SLOT.compass), 'drawn near only');
+  let sills = 0;
+  for (let i = R.near.first; i < R.near.first + R.near.count; i++) {
+    const o = i * VF; if (M.data[o + 6] !== SLOT.frame || M.data[o + 7] !== 1) continue;
+    sills++; const z = M.data[o + 2], b = bodyAt(z);
+    assert.ok(Math.abs(M.data[o]) < b.a + HOOD.frameR - SILL.in + 0.002, `the sill inside the skin at z ${z.toFixed(2)}: ${Math.abs(M.data[o]).toFixed(3)} vs ${b.a.toFixed(3)}`);
+  }
+  assert.ok(sills > 100 && SILL.in >= HOOD.frameR * 0.6, `${sills} sill vertices, sunk ${SILL.in} m`);
+});
+
+test('the cockpit\'s tub as the shader shades it: a light gelcoat, dark down in the footwell and under the legs, a pocket on each wall; the airbrake\'s cover a hairline seam', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(TUB.gelcoat) > 0.3 && lum(TUB.gelcoat) < 0.5 && TUB.deep < 0.2 && TUB.legs < 0.6, 'never a black tub, never toy white');
+  const pocket = (ac, z) => wgslScope(GLIDER_WGSL(''), 'let ac = ').lets(['ac', 'well', 'up', 'pk', 'pocket'], { v: { uc: { x: 0.5 + ac / 2 }, lp: { z } }, aa: 1e-4, vec2f: (x, y) => Object.assign([x, y], { x, y }),
+    rbox: (q, b, r) => { const dx = Math.abs(q[0]) - b[0] + r, dy = Math.abs(q[1]) - b[1] + r; return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r; } }).pocket;
+  assert.ok(pocket(TUB.pocket.c[0], TUB.pocket.c[1]) === 1 && pocket(0.1, TUB.pocket.c[1]) === 0 && pocket(TUB.pocket.c[0], -1.9) === 0, 'a pocket on the wall by the hips, none on the floor or the footwell');
+  assert.ok(AIRBRAKE.seamM < 0.003 && AIRBRAKE.dark <= 0.6, 'the airbrake\'s cover flush: a seam finer and lighter than a hinge\'s gap');
 });

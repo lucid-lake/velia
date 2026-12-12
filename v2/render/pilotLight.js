@@ -34,6 +34,9 @@ export function pilotKey(s) {
 }
 // the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), bluish
 const GLOW = Object.freeze([0.12, 0.13, 0.15]);
+// the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit, 0.16) in the
+// marigold dye's colour, over the share of the pilot's sky the canopy fills (about a third)
+export const PARA_GLOW = Object.freeze([0.075, 0.042, 0.016]);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b
 // (the elbow where the figure's IK puts it: render/gliderPilot.js pilotTargets, v2/tests/glider-pilot.test.mjs)
 const sh = PILOT.shoulder, el = [0.436, -0.026, -0.209];
@@ -119,7 +122,13 @@ fn plOcc(p: vec3f, n: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
 // share through its canopy (render/glider.js pilotSunShare: the seated pilot has neither the sail's plane nor the prone body), else < 0
 fn pilotLight(p: vec3f, nw: vec3f, s: vec3f, k: f32, para: f32) {
   skyDesat = ${f(KEY.desat)};
-  if (para >= 0.0) { sunVis *= para; skyMul = plBelow(nw.y); skyAdd = groundBounce(nw.y); return; }
+  // the paraglider's seated pilot: the canopy's shade (para), and its sunlit cloth glowing down from 7 m over the pilot in the dye's
+  // warm colour (PARA_GLOW, by the sun's height and how far the face turns up); the ground below
+  if (para >= 0.0) {
+    sunVis *= para; skyMul = plBelow(nw.y);
+    skyAdd = groundBounce(nw.y) + sunPerp() * max(s.y, 0.0) * ${v3(PARA_GLOW)} * smoothstep(-0.5, 1.0, nw.y);
+    return;
+  }
   var vis = 1.0; var occ = 0.0;
 ${BODY.map(([a, b, r], i) => `  { let a${i} = plRot(${v3(a)}, k); let b${i} = plRot(${v3(b)}, k);${CASTS[i] ? ` vis *= plShadow(p, s, a${i}, b${i}, ${f(r)});` : ''} occ += plOcc(p, nw, a${i}, b${i}, ${f(r)}); }`).join('\n')}
   let ao = clamp(1.0 - occ, 0.35, 1.0);

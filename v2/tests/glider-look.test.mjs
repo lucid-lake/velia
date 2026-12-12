@@ -2,7 +2,7 @@
 // horizon (the land's share under the craft, the skyline round it), the white held under the boats' cap, the sailplane's contest letters on its fin.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOK, COAT, RIDGE, HZ_N, GLIDER_LOOK_WGSL } from '../render/gliderLook.js';
+import { LOOK, COAT, RIDGE, HZ_N, SHORE, GLIDER_LOOK_WGSL } from '../render/gliderLook.js';
 import { landShare, LAND_RING, SAIL_MARK, horizonRing, HORIZON } from '../render/glider.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { TAIL } from '../render/sailplaneMesh.js';
@@ -33,23 +33,37 @@ test('the contest letters sit on the fin\'s side with a margin: behind its leadi
   assert.ok(SAIL_MARK.stroke >= SAIL_MARK.h / 8, 'a bold stroke, readable on a pass');
 });
 
-test('the skyline round a craft: a hill to the east stands up on the east bearing only; open water dips under the level', () => {
-  const y = 70, out = new Float32Array(HZ_N), dip = Math.atan2(-y, HORIZON.distM.at(-1));   // the lake at its farthest sample
+test('the shore round a craft: a hill to the east stands up on the east bearing only, its waterline at the hill\'s foot; open water dips under the level to its far edge', () => {
+  const y = 70, out = new Float32Array(2 * HZ_N), far = Math.atan2(-y, HORIZON.distM.at(-1));   // the lake at its farthest sample
   horizonRing(() => -20, 0, y, 0, out);
-  for (const e of out) assert.ok(Math.abs(e - dip) < 1e-6 && e < 0, `open water ${e}`);
+  for (let i = 0; i < HZ_N; i++) assert.ok(Math.abs(out[i] - far) < 1e-6 && Math.abs(out[HZ_N + i] - far) < 1e-6, `open water ${out[i]}, ${out[HZ_N + i]}`);
   const hill = (x, z) => (x > 500 && x < 900 && Math.abs(z) < 400 ? 330 : -20);   // 330 m high, 500 to 900 m east
   horizonRing(hill, 0, y, 0, out);
-  const east = Math.atan2(330 - y, 600);   // its nearest sample on the east bearing
+  const east = Math.atan2(330 - y, 600);   // its nearest sample over the hill on the east bearing
   assert.ok(Math.abs(out[0] - east) < 1e-6, `east ${out[0].toFixed(3)} vs ${east.toFixed(3)}`);
-  for (let i = 2; i < HZ_N - 1; i++) assert.ok(Math.abs(out[i] - dip) < 1e-6, `bearing ${i}: ${out[i]}`);
+  // the waterline found between the samples (400 and 600 m) by halving, within a few metres of the hill's foot at 500 m
+  const foot = Math.atan2(-y, 500);
+  assert.ok(Math.abs(out[HZ_N] - foot) < 0.002 && out[HZ_N] < far, `the waterline ${out[HZ_N].toFixed(4)} vs ${foot.toFixed(4)}`);
+  for (let i = 2; i < HZ_N - 1; i++) assert.ok(Math.abs(out[i] - far) < 1e-6, `bearing ${i}: ${out[i]}`);
+  assert.ok(HZ_N >= 16 && HORIZON.distM.length >= 8, 'a hill a few hundred metres wide stands on a bearing of its own');
 });
 
-test('a polished skin mirrors the skyline: under its line the ridge, over it the sky; the line a few pixels sharp', () => {
-  const hillsAt = (ry) => { const W = wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline('); return W.lets(['ridge', 'hills'], { R: { x: 1, y: ry, z: 0 }, skylineAt: () => 0.2 }).hills; };
-  assert.equal(hillsAt(0.1), 1, 'under the skyline: the ridge');
-  assert.equal(hillsAt(0.3), 0, 'over it: the sky');
-  assert.ok(hillsAt(0.2) > 0.4 && hillsAt(0.2) < 0.6, 'the line itself half way');
+test('a polished skin mirrors the shore: over the skyline the sky, under it the forest down to its waterline, under that the lake mirroring the shore at its depth', () => {
+  const env = (ry, ridge = 0.2, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['ridge', 'sh', 'soft', 'hills', 'm', 'hillsM', 'down'],
+    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh });
+  const sky = env(0.3), slope = env(0.05), lake = env(-0.15), deep = env(-0.5);
+  assert.ok(sky.hills === 0 && sky.down === 0, 'over the skyline: the sky');
+  assert.ok(slope.hills === 1 && slope.down === 0, 'between the waterline and the skyline: the shore\'s slope');
+  assert.ok(lake.down === 1 && lake.hillsM === 1, 'just under the waterline: the lake with the shore mirrored in it');
+  assert.ok(deep.down === 1 && deep.hillsM === 0, 'far under it: the lake mirroring the sky');
+  const edge = env(-0.1);
+  assert.ok(edge.down > 0.4 && edge.down < 0.6, 'the waterline itself half way');
   assert.ok(RIDGE.soft <= 0.01 && RIDGE.base > 0 && RIDGE.base + RIDGE.amp < 0.06, 'a crisp line; the far ridges a degree or three over open water');
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(LOOK.land) < lum(SHORE.granite) && lum(SHORE.granite) < lum(SHORE.sand) && lum(LOOK.land) < 0.04, 'dark conifer forest, paler granite through it, the sand palest');
+  assert.ok(SHORE.beach > 0.001 && SHORE.beach < 0.01 && SHORE.trees > 0 && SHORE.trees < RIDGE.amp, 'a thin sand band at the water, a fine tree line on the ridge');
+  const sand = (y, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['k', 'rock', 'land', 'sandK'], { y, sh, r: { t: 0 }, gn: () => 0.5, vec2f: (x) => x, vec3f: (x) => x, mix: (a, b, t) => a + (b - a) * t }).sandK;
+  assert.ok(sand(-0.1) === 1 && sand(-0.1 + SHORE.beach / 2) > 0.3 && sand(-0.1 + 2 * SHORE.beach) === 0, 'the sand at the waterline, the forest over it');
 });
 
 test('the gelcoat\'s polish: the world takes a third or more of a skin turned 70° away, a seventh head on, never chrome', () => {
