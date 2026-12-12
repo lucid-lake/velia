@@ -662,9 +662,9 @@ async function boot() {
   // their pipelines are a late group of their own ('raceKit', engine/pipelines.js), built paced, and exist only once built. A capture, a
   // page opened in a race and a build-first page that plays Regatta (built behind the card before its modes light; never a phone)
   // declare them with the load (group 'regatta') ---
-  let raceLines = null, raceProps = null, raceKitP = null;
-  const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
-    const g = boot ? RACE_PIPE : 'raceKit', a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
+  let raceLines = null, raceProps = null, raceKitP = null, raceKitG = null;
+  const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitG = boot ? RACE_PIPE : 'raceKit', raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
+    const g = raceKitG, a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
     const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps({ ...a, shadow: tshadow, water, tier: feature('powerBoats').tier }));
     if (!boot) await reg.release(g);
     raceLines = lines; raceProps = props;
@@ -1496,7 +1496,7 @@ async function boot() {
     Q.steps.push({ from: Q.level, to: k, why, at: +(now - t0).toFixed(0) });
     Q.level = k; Q.why = why; levelRef = k; profile.setGpu(k); crash?.beat(true); Q.pending = pendingRows(Q.built, k);
     raceQ.setLevel(k);   // step D2: the race's ladder steps from the page's level
-    msw.want(buildFirst ? P.msaa : msaaOf(k, qExplicit.has('msaa') || msaaOne ? P.msaa : null));   // #31: live once its set is built (a phone holds its start count: no build in play; the stored level's count comes with the next load)
+    msw.want(buildFirst ? P.msaa : msaaOf(k, qExplicit.has('msaa') || msaaOne ? P.msaa : null));   // #31: live once its set is built (a phone holds its start count; a stored level's count comes with the next load)
     if (store) writeStored(storage, qKey, k, why, Date.now(), measured);   // perf(v2) phone round 2: with the busy span it was decided on
   }
   hook.quality = { get state() { return { ...Q, name: LEVELS[Q.level].name, msaa: msaaState(), ladder: ladder.state(), race: raceQ.state(), caps: sizer.caps, key: qKey, signals, hold: qHold, busy: busyProbe ? { span: busyProbe.span, count: busyProbe.count, failed: busyProbe.failed } : null }; }, set: (k) => applyLevel(Math.max(0, Math.min(LEVELS.length - 1, k | 0)), `set by the hook: L${k}`, false), levels: LEVELS,
@@ -1754,8 +1754,8 @@ async function boot() {
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
   const coverTier = () => (buildFirst ? 'view' : feature('compileCover').tier);
   const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, names: firstView.names(), items: firstView.items(), cover: coverTier() });   // the caption's line, the bar's share (ui/loading.js L.view)
-  // the groups the card waits for (a started race kit too), their shaders built of all: one list
-  const cardGroups = () => coverGroups(coverTier(), { order: PIPE_ORDER, view: viewGroups(), extra: [plugins.has('glider') && 'glider', raceKitP && 'raceKit'].filter(Boolean) });
+  // the groups the card waits for (the race kit's: raceKitG) and their shaders: one list
+  const cardGroups = () => coverGroups(coverTier(), { order: PIPE_ORDER, view: viewGroups(), extra: [plugins.has('glider') && 'glider', raceKitG].filter(Boolean) });
   const viewPipes = () => coverCount(reg, cardGroups(), (g) => pipeQ.has(g));
   function firstViewOpen() { viewOpened = true; const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });

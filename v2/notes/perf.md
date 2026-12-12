@@ -22,7 +22,7 @@ Measured on an M5 Pro, Safari 27.2 against Chrome 158, one production build, 144
   anchor), with the card's ceiling at 120 s, and the ladder holds its settle meanwhile (the compile frames read 200 ms). The card's
   shader count and its bar read the same groups as its wait (`coverGroups`, `coverCount`), and the shaders then take 80 % of the
   bar (`coverWeights`, ui/loadLines.js; the bar's glide follows the raised ceiling), so a cold card counts its compiles to the end
-  instead of standing at N/N. `pages/compileCover.page.mjs` checks both quirks on the live page (forced by `?profile=quirks:`).
+  instead of standing at N/N. `v2/tests/pages/compileCover.page.mjs` checks both quirks on the live page (forced by `?profile=quirks:`).
   One lane or four: the same total; four keeps it as it was.
 - The instruments' canvas uploads cost 1.6 ms a call in Safari while its GPU was saturated at 4x; at 1x they cost 0.45 ms a call.
 

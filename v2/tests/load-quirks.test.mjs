@@ -2,7 +2,7 @@
 // absent), the held-compiler watch on the frames, the first view's raised ceiling, the dev label
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { perSample, readProbe, writeProbe, clearVerdict, PROBE_DAYS, PIXEL_DAYS, PER_SAMPLE_RATIO, CLEAR_BELOW, CLEAR_FROM } from '../engine/msaaProbe.js';
+import { perSample, probeMsaa, readProbe, writeProbe, clearVerdict, PROBE_DAYS, PIXEL_DAYS, PER_SAMPLE_RATIO, CLEAR_BELOW, CLEAR_FROM } from '../engine/msaaProbe.js';
 import { loadQuirks, createHeldWatch, readLastBuild, writeLastBuild, HELD_MS, coverGroups, coverCount } from '../engine/loadQuirks.js';
 import { coverWeights, viewFraction, VIEW_WEIGHTS, HELD_PIPE_SHARE } from '../ui/loadLines.js';
 import { profile } from '../../src/core/profile.js';
@@ -94,6 +94,30 @@ test('the card waits for and counts the same groups: the whole order and the gli
   assert.deepEqual(coverCount(fakeReg(withGlider, built), card, has), { done: 7, total: 9, unit: 'compiled' }, 'its pipelines declared: counted');
   built.add('wing'); built.add('wire'); ready.add('glider');
   assert.deepEqual(coverCount(fakeReg(withGlider, built), card, has), { done: 9, total: 9, unit: 'compiled' });
+  const quiet = coverGroups('card', { order, view, extra: ['regatta'] });
+  assert.deepEqual(coverCount(fakeReg(withGlider, built), quiet, (g) => g === 'regatta' || has(g)), { done: 7, total: 7, unit: 'compiled' }, 'a group ready with no pipeline declared is not one to come');
+  assert.deepEqual(coverCount(fakeReg(withGlider, built), quiet, has), { done: 7, total: 8, unit: 'compiled' }, 'the same group not ready: one to come');
+});
+
+// a device whose queue takes the times given, in the probe's order: one warm-up each, then runs of (1x, 4x)
+const fakeDevice = () => {
+  globalThis.GPUTextureUsage ??= { RENDER_ATTACHMENT: 16 };   // node has no WebGPU constants
+  const tex = () => ({ createView: () => ({}), destroy() {} });
+  return {
+    createShaderModule: () => ({}), createRenderPipelineAsync: async () => ({}), createTexture: tex,
+    createCommandEncoder: () => ({ beginRenderPass: () => ({ setPipeline() {}, draw() {}, end() {} }), finish: () => ({}) }),
+    queue: { submit() {}, onSubmittedWorkDone: async () => {} },
+  };
+};
+const clockOf = (ms) => { let t = 0, i = 0, start = true; return () => { if (start) { start = false; return t; } t += ms[i++]; start = true; return t; }; };
+
+test('probeMsaa: the ratio of the fastest 4x run to the fastest 1x run (the least disturbed), after one warm-up each', async () => {
+  const r = await probeMsaa(fakeDevice(), { runs: 3, now: clockOf([50, 50, 4, 12, 2, 8, 9, 30]) });
+  assert.deepEqual(r, { ratio: 4, ms1: 2, ms4: 8 }, 'min 8 / min 2 (the medians would read 3; the warm-ups 1)');
+  const floor = await probeMsaa(fakeDevice(), { runs: 1, now: clockOf([1, 1, 0.1, 1.5]) });
+  assert.equal(floor.ratio, 3, '1x under 0.5 ms reads as 0.5 ms');
+  const bad = fakeDevice(); bad.createRenderPipelineAsync = async () => { throw new Error('no'); };
+  assert.equal(await probeMsaa(bad), null, 'a failed probe: no verdict');
 });
 
 test('a card covering the whole build gives the shaders HELD_PIPE_SHARE of the bar; any other cover the measured weights', () => {
