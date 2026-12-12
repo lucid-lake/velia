@@ -3,8 +3,9 @@
 //   node tools/glider/flightlog.mjs                print the table: every birthplace at 12:00 and 18:45, then the scenarios
 //   node tools/glider/flightlog.mjs --fixture      also write v2/tests/fixtures/glider-ref.json (the reference outputs)
 // The pass line (read by v2/tests/glider-log.test.mjs): from each start's Launch, the circling pilot climbs 1.5 m/s or more over
-// 2 min at noon and 1 m/s or more at 18:45, and the same pilot with every vertical air term off (the no-lift mutant: no thermal, ridge, storm or turbulence;
-// the wind still carries it) gains less than 60 m. The hands-off beginner is judged on the ridge line (sim/glider/ridgeLine.js): from
+// 2 min at noon and 100 m or more at 18:45 in the launch thermal, in the gusts (gain), at about the climb of the same flight with the
+// gusts off (calmGain) across the starts, and the same pilot with every vertical air term off (the no-lift mutant: no
+// thermal, ridge, storm or gust; the wind still carries it) gains less than 60 m. The hands-off beginner is judged on the ridge line (sim/glider/ridgeLine.js): from
 // every start it never comes within 15 m of the crowns, the ground or the lake in 2 min (handsClear: its feet's least height over them).
 // The pilot circles where the eagle circles: the eagle marks the launch thermal's column at the wing's height (the
 // motes' cue: its source plus the lean). It flies toward that point, then orbits it 30 m out, steering its heading to the
@@ -41,13 +42,12 @@ export const BIRTHS = waters.regions.flatMap((r) => (r.birthplaces ?? []).map((b
 // (surface(x, z): the crowns' top or the ground, for the least height over them: rec.clear)
 export function flyPilot({ craft, air, groundY, centre, seconds = 120, pilot = 'circling', P = PILOT, surface = groundY }) {
   const rec = { y0: craft.p.y, yMax: craft.p.y, joinedAt: null, ground: false, clear: Infinity };
-  const airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0 };
+  const airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0 };
   const st = { orbit: false };
   let t = 0;
   for (let i = 0; i < seconds * 60; i++) {
-    air.frame(craft.p);
-    air.at(craft.p, airRec);
-    airRec.dw = air.spanDiff(craft.p, craft.heading, craft.polar.spanM);
+    air.frame(craft.p, craft.polar);
+    air.feel(craft.p, craft.heading, craft.bank, craft.polar, airRec);
     if (pilot === 'circling') {
       ctl.roll = circleRoll(craft, centre(craft.p.y), st, P);
       if (st.orbit && rec.joinedAt == null) rec.joinedAt = t;
@@ -73,17 +73,17 @@ function columnCentre(air, eye, fallback) {
   };
 }
 
-// the air's at() and spanDiff(), or the no-lift mutant's: the same horizontal air with nothing rising or sinking
+// the air's feel(), or the no-lift mutant's: the same horizontal air with nothing rising or sinking
 const still = (air, noLift) => (noLift
-  ? { at: (p, o) => { air.at(p, o); o.wy = 0; return o; }, spanDiff: () => 0 }
-  : { at: air.at, spanDiff: air.spanDiff });
+  ? { feel: (p, h, b, c, o) => { air.feel(p, h, b, c, o); o.wy = 0; o.dw = 0; o.dq = 0; o.gw = 0; return o; } }
+  : { feel: air.feel });
 
 // the crowns the page draws round a start (drawnTrees.mjs: the lidar's and the start region's rules' trees), one set a start
 const trees = new Map();
 const treesOf = (id) => { if (!trees.has(id)) trees.set(id, drawnTrees({ birth: id, height: heightAt })); return trees.get(id); };
 
 // one start's Launch at an hour in a craft (a POLARS id): the real terrain, the shared wind field, the sun, the Emerald Bay anchors
-export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', seconds = 120, seed = 1, craft = 'hang' }) {
+export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', seconds = 120, seed = 1, craft = 'hang', gusts = true }) {
   const sunAt = (h) => ({ ...sun.sunAt(h) });
   const wind = new WindField({ seed, day: { hour } });
   const thermals = createThermals({ seed, height: heightAt, anchors: bayPlaces({ heightAt }, seed).thermals });
@@ -92,11 +92,11 @@ export function flyLaunch({ birth, hour, noLift = false, pilot = 'circling', sec
   const L = findLaunch({ from: birth, hour, height: heightAt, sunAt, cover, towns, sites, thermals, windAt: (x, z) => wind.sample(x, z, 0), ridge: { fly, crownsAt }, polar: POLARS[craft] });
   const h = L.hourTo ?? hour;
   let t = 0;
-  const air = createAir({ windField: wind, windT: () => t, height: heightAt, thermals, sun: () => sunAt(h), hour: () => h, tReal: () => t, seed });
-  air.frame(L.at.p);
-  const w0 = air.at(L.at.p, {});
-  const wing = createCraft(craft, { ...L.at, w: { x: w0.wx, y: w0.wy, z: w0.wz } });
-  const clocked = { frame: (p) => { air.frame(p); t += DT; }, ...still(air, noLift) };   // real seconds tick with the flight
+  const air = createAir({ windField: wind, windT: () => t, height: heightAt, thermals, sun: () => sunAt(h), hour: () => h, tReal: () => t, seed, gusts });
+  air.frame(L.at.p, POLARS[craft]);
+  const w0 = air.feel(L.at.p, L.at.heading, 0, POLARS[craft], {});
+  const wing = createCraft(craft, { ...L.at, w: { x: w0.wx, y: w0.wy, z: w0.wz }, gw: w0.gw });
+  const clocked = { frame: (p, c) => { air.frame(p, c); t += DT; }, ...still(air, noLift) };   // real seconds tick with the flight
   const centre = columnCentre(air, () => wing.p, { x: L.eagle.x, z: L.eagle.z });
   const rec = flyPilot({ craft: wing, air: clocked, groundY, seconds, pilot, centre, surface: crownsAt });
   return { birth: birth.id, hour, site: L.site.source, ridge: !!L.ridge, ...rec };
@@ -122,10 +122,10 @@ export function flyScenario({ scenario, windMs, noLift = false, pilot = 'circlin
   const air = createAir({ windField: { sample: () => ({ vx, vz, speed: U }) }, height: () => 200, thermals: one,
     sun: () => ({ x: 0, y: 1, z: 0, elevDeg: 60 }), hour: () => 13, tReal: () => t });
   const y = 450, cx = th.leanX * 250, cz = th.leanZ * 250;
-  air.frame({ x: cx, y, z: cz });
-  const w0 = air.at({ x: cx - 140, y, z: cz }, {});
-  const craft = createCraft('hang', { p: { x: cx - 140, y, z: cz + 1.5 }, heading: Math.PI / 2, speedMs: 12.4, w: { x: w0.wx, y: w0.wy, z: w0.wz } });
-  const clocked = { frame: (p) => { air.frame(p); t += DT; }, ...still(air, noLift) };
+  air.frame({ x: cx, y, z: cz }, POLARS.hang);
+  const w0 = air.feel({ x: cx - 140, y, z: cz }, Math.PI / 2, 0, POLARS.hang, {});
+  const craft = createCraft('hang', { p: { x: cx - 140, y, z: cz + 1.5 }, heading: Math.PI / 2, speedMs: 12.4, w: { x: w0.wx, y: w0.wy, z: w0.wz }, gw: w0.gw });
+  const clocked = { frame: (p, c) => { air.frame(p, c); t += DT; }, ...still(air, noLift) };
   const centre = (yy) => ({ x: vx * t + th.leanX * (yy - 200), z: vz * t + th.leanZ * (yy - 200) });
   return { scenario: scenario.id, windMs, ...flyPilot({ craft, air: clocked, groundY: () => 200, seconds, pilot, centre }) };
 }
@@ -140,11 +140,11 @@ export function circleClimb(offM) {
   const polar = { ...POLARS.hang, bankMaxRad: 30 * DEG };
   const R = 29.6, craft = createCraft(polar, { p: { x: offM, y: 280, z: -R }, heading: Math.PI / 2, speedMs: 13, w: { x: 0, y: 0, z: 0 } });
   craft.bank = 30 * DEG;
-  const a = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 1 };
+  const a = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 1 };
   let y30 = 0;
   for (let i = 0; i < 90 * 60; i++) {
     if (i === 30 * 60) y30 = craft.p.y;
-    air.frame(craft.p); air.at(craft.p, a); a.dw = air.spanDiff(craft.p, craft.heading, polar.spanM);
+    air.frame(craft.p, polar); air.feel(craft.p, craft.heading, craft.bank, polar, a);
     stepFrame(craft, ctl, a, () => -1e9, DT);
   }
   return (craft.p.y - y30) / 60;
@@ -153,8 +153,8 @@ export function circleClimb(offM) {
 export function runLog() {
   const starts = [], scen = [];
   for (const birth of BIRTHS) for (const hour of [12, 18.75]) {
-    const lift = flyLaunch({ birth, hour }), none = flyLaunch({ birth, hour, noLift: true }), hands = flyLaunch({ birth, hour, pilot: 'hands' });
-    starts.push({ birth: birth.id, hour, site: lift.site, ridge: lift.ridge, gain: lift.gain, noLiftGain: none.gain, handsGain: hands.gain, handsClear: hands.clear, joinedAt: lift.joinedAt });
+    const lift = flyLaunch({ birth, hour }), calm = flyLaunch({ birth, hour, gusts: false }), none = flyLaunch({ birth, hour, noLift: true }), hands = flyLaunch({ birth, hour, pilot: 'hands' });
+    starts.push({ birth: birth.id, hour, site: lift.site, ridge: lift.ridge, gain: lift.gain, calmGain: calm.gain, noLiftGain: none.gain, handsGain: hands.gain, handsClear: hands.clear, joinedAt: lift.joinedAt });
   }
   for (const s of SCENARIOS) for (const w of [0, 4, 8]) {
     const lift = flyScenario({ scenario: s, windMs: w }), none = flyScenario({ scenario: s, windMs: w, noLift: true });
@@ -168,8 +168,8 @@ export function runLog() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const r = runLog();
   const f = (v) => (v == null ? '–' : v.toFixed(1)).padStart(7);
-  console.log('start         hour  site     ridge  gain  no-lift  hands  hands clear  joined at (s)');
-  for (const s of r.starts) console.log(`${s.birth.padEnd(13)} ${String(s.hour).padEnd(5)} ${s.site.padEnd(6)} ${s.ridge ? 'yes' : 'no '} ${f(s.gain)} ${f(s.noLiftGain)} ${f(s.handsGain)} ${f(s.handsClear)} ${f(s.joinedAt)}`);
+  console.log('start         hour  site     ridge  gain  calm  no-lift  hands  hands clear  joined at (s)');
+  for (const s of r.starts) console.log(`${s.birth.padEnd(13)} ${String(s.hour).padEnd(5)} ${s.site.padEnd(6)} ${s.ridge ? 'yes' : 'no '} ${f(s.gain)} ${f(s.calmGain)} ${f(s.noLiftGain)} ${f(s.handsGain)} ${f(s.handsClear)} ${f(s.joinedAt)}`);
   console.log('\nscenario      wind  gain  no-lift');
   for (const s of r.scenarios) console.log(`${s.scenario.padEnd(13)} ${String(s.windMs).padEnd(4)} ${f(s.gain)} ${f(s.noLiftGain)}`);
   console.log(`\nAllen's example: w at 0–80 m ${r.allen.T1.map((w) => w.toFixed(2)).join(' / ')}; circling at 30°: centred ${r.allen.A1.toFixed(2)} m/s, 20 m off ${r.allen.A2.toFixed(2)} m/s`);

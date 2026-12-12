@@ -1,7 +1,9 @@
 // The glider's headless flight log (tools/glider/flightlog.mjs) as a gate: from every birthplace's Launch at 12:00 and
-// 18:45, the scripted circling pilot climbs clearly (1.5 m/s or more over 2 min at noon: a hang glider in a good thermal climbs
-// 1–3 m/s; 100 m or more at 18:45, from the ridge line low over the trees where the column is young, and 200 m or more over the
-// no-lift mutant's run from the same start), and the no-lift mutant (nothing rises or sinks) gains under 60 m; the hands-off beginner
+// 18:45, the scripted circling pilot climbs clearly in the gusts (1.5 m/s or more over 2 min at noon: a hang glider in a good thermal
+// climbs 1–3 m/s; 100 m or more at 18:45, from the ridge line low over the trees where the column is young, and 200 m or more over the
+// no-lift mutant's run from the same start); across the starts it keeps GUSTS.keep of the same flights' climb with the gusts off (the
+// gusts cost a circling pilot a little, never the thermal), and the no-lift mutant (nothing rises or sinks) gains under 60 m; the
+// hands-off beginner
 // never comes within 15 m of the crowns the page draws (tools/glider/drawnTrees.mjs), the ground or the lake in 2 min, and 12 or more
 // of the 14 launch on the ridge line;
 // on the named scenarios the day pin carries the pilot up in every wind and the 18:45 ordinary cell does not. The run
@@ -15,8 +17,9 @@ import { RIDGE } from '../sim/glider/ridgeLine.js';
 const ref = JSON.parse(readFileSync(new URL('./fixtures/glider-ref.json', import.meta.url), 'utf8'));
 const log = runLog();
 const EVENING = Object.freeze({ climbM: 100, overMutantM: 200 });   // the 18:45 climb: 40 m clear of the mutant's 60 m line, and 200 m over its own run
+const GUSTS = Object.freeze({ keep: 0.95 });
 
-test('every start: the circling pilot climbs 1.5 m/s or more in the launch thermal at noon, 100 m or more at 18:45 and 200 m over the no-lift run; the mutant fails; hands off never near the trees', () => {
+test('every start, in the gusts: the pilot climbs 1.5 m/s or more at noon, 100 m or more at 18:45, 200 m over the no-lift run; hands off clear', () => {
   assert.equal(log.starts.length, 14);
   assert.ok(log.starts.filter((s) => s.ridge).length >= 12, 'on the ridge line');
   for (const s of log.starts) {
@@ -26,6 +29,9 @@ test('every start: the circling pilot climbs 1.5 m/s or more in the launch therm
     assert.ok(s.noLiftGain < 60, `${s.birth} at ${s.hour}: the mutant gained ${s.noLiftGain.toFixed(1)} m`);
     assert.ok(s.gain - s.noLiftGain >= EVENING.overMutantM, `${s.birth} at ${s.hour}: ${(s.gain - s.noLiftGain).toFixed(1)} m over the mutant`);
   }
+  const sum = (k) => log.starts.reduce((a, s) => a + s[k], 0);
+  assert.ok(sum('gain') >= GUSTS.keep * sum('calmGain'), `the gusts kept ${(sum('gain') / sum('calmGain')).toFixed(2)} of the calm climb`);
+  assert.ok(log.starts.some((s) => Math.abs(s.gain - s.calmGain) > 1), 'the gusts move the flown climbs');
 });
 
 test('the scenarios: Allen\'s example and the pin floor (full and low sun) lift the pilot in 0, 4 and 8 m/s; the evening cell and the mutant do not', () => {

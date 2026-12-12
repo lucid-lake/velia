@@ -12,8 +12,9 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio() }   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
-//     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
+//     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio(), gusts() }   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
+//     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
+//     uniform (render/gustDraw.js) or null; touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
 //     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes; setCraft
 //     saves a craft picked on the end card (the settings' glider) for the Launch it starts; forest: render/forest.js (its trees read back for the
 //     crowns a wing meets: sim/glider/canopyTop.js) or null; roofAt: the roofs' top there (render/buildings.js; the replay's tripod stays
@@ -127,7 +128,7 @@ export function createGliderPlayer(ctx) {
   const camSurface = (x, z) => Math.max(canopy.at(x, z), ctx.roofAt?.(x, z) ?? -Infinity);
   const show = createCrashShow({ surfaceAt: camSurface, height, word: doc0 ? createCrashWord({ doc: doc0 }) : null, sound: { play: (k) => crashSound?.play(k) } });
   // the ridge line's look-ahead: a hands-off flight in an air of its own on its own clock (the flown air and its pins' drift untouched),
-  // over the crowns the wing meets (the canopy's, the forest's drawn trees)
+  // over the crowns the wing meets (the canopy's, the forest's drawn trees); its gusts are the ones a launch's fresh air meets
   const handsOff = createHandsOff({ crownsAt: surface, groundY: (x, z) => Math.max(0, height(x, z)),
     makeAir: (clock) => createAir({ windField: ctx.windField, windT: () => ctx.windT() + clock(), aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal + clock(), seed: ctx.seed ?? 1, wave: waveW }) });
   const cams = {}, camOf = (id) => (cams[id] ??= createGliderCam(RIGS[id] ?? RIGS.hang)), ramp = createKeyRamp(), swing = createSwing();
@@ -138,7 +139,7 @@ export function createGliderPlayer(ctx) {
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
   const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false };
-  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
+  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
   const treeTop = (x, z) => { const c = canopy.at(x, z); return c > Math.max(0, height(x, z)) ? c : NaN; };
@@ -152,7 +153,7 @@ export function createGliderPlayer(ctx) {
   const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray or the crash's particles
   const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
   let sprayN = 0;
-  const lastCam = { pos: null };   // the glider's last view, held over the exit's cut
+  const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
   let moteN = 0, endCard = null, dials = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
@@ -273,9 +274,9 @@ export function createGliderPlayer(ctx) {
     }
     dials?.show(S.active);
     swing.reset(); brake[0] = 0; brake[1] = 0; S.down = 0;
-    air.frame(p);
-    air.at(p, airRec);
-    S.craft = createCraft(polar, { p, heading: L.at.heading, speedMs: L.at.speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz } });
+    air.fresh(); air.frame(p, polar);
+    air.feel(p, L.at.heading, 0, polar, airRec);
+    S.craft = createCraft(polar, { p, heading: L.at.heading, speedMs: L.at.speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz }, gw: airRec.gw });
     poseOf(S.craft, prev); poseOf(S.craft, cur); Object.assign(drawn, cur); fillDrawPose();
     S.launch = L; S.acc = 0; S.upright = 0; S.endShown = false; S.tip = TIPS.bank.afterS; S.flareTip = false; S.diveTip = !L.ridge; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
@@ -374,13 +375,12 @@ export function createGliderPlayer(ctx) {
     touchFly(finger, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720, fingerCtl);
     mergeHands(ctl, keyCtl, padIn, fingerCtl);
     const sHeld = ctl.pitch <= -0.5;
-    air.frame(c.p);
+    air.frame(c.p, polar);
     S.acc = Math.min(S.acc + dt, 0.1);
     while (S.acc >= DT) {
       S.acc -= DT;
       Object.assign(prev, cur);
-      air.at(c.p, airRec);
-      airRec.dw = air.spanDiff(c.p, c.heading, polar.spanM);
+      air.feel(c.p, c.heading, c.bank, polar, airRec);
       // near the ground a held S is the flare, not pitch (the assist ramps in from 1.5 m to full at 0.3 m)
       const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
@@ -590,7 +590,7 @@ export function createGliderPlayer(ctx) {
         if (tReal - S.pending.t > PLAY.pendingS || ctx.played?.() !== 'boat') S.pending = null;   // too late (the boat keeps her keys), or another pick
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }
       }
-      if (!S.active || !S.craft) return;
+      if (!S.active || !S.craft) { ctx.gusts?.()?.off(); return; }   // the drawn gusts go with the glider
       readTrees();
       if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { self.again(); return; }   // another craft picked on the menu card: launched when it closes
       if (!ctx.headless) stepPad(dt);
@@ -613,6 +613,13 @@ export function createGliderPlayer(ctx) {
       else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = moteN + show.fx(motes, moteN, MOTES_MAX - moteN); }   // the crash's particles in the spray's place
       else if (land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water')) pose = null;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
+      // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)
+      const gd = ctx.gusts?.();
+      if (gd) {
+        const e = lastCam.pos;
+        if (e) { gustEye.x = e[0]; gustEye.y = e[1]; gustEye.z = e[2]; }
+        if (e && air.drawn(gustEye, gd.rows, 0)) gd.write(); else gd.off();
+      }
     },
     camera(dt, c, orbit = null) {
       if (tReal < S.holdUntil) return S.held ?? c;

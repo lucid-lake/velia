@@ -722,7 +722,7 @@ fn washNoise(p: vec2f) -> f32 {
 @fragment fn fsWash(v: DV) -> @location(0) vec4f {
   let b = GI[${WR + 1}u]; let t = b.y;
   let across = 1.0 - smoothstep(0.1, 1.0, abs(v.q.x));
-  let along = smoothstep(${f(WASH.aheadM)}, 0.0, v.q.y) * smoothstep(-${f(WASH.lenM)}, -${f(WASH.lenM * 0.3)}, v.q.y);
+  let along = (1.0 - smoothstep(0.0, ${f(WASH.aheadM)}, v.q.y)) * smoothstep(-${f(WASH.lenM)}, -${f(WASH.lenM * 0.3)}, v.q.y);
   // the gusts' wavelets: two octaves of value noise (cells 0.6 and 0.25 m) stirring in place, their lit faces in scattered flecks, over
   // a faint roughening; the patch's edge broken by a coarser noise (cells 2 m) so it reads as a cat's paw, not a shape
   let w = v.world.xz;
