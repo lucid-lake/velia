@@ -43,6 +43,14 @@ test('the canopy\'s frit: solid at the band, its dots\' share falling to none ac
   const seal = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit', 'seal'], {
     v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => 0.5, vec2f: (a) => a }).seal;
   assert.equal(seal(SAIL_GLASS.sealW / 2), 1); assert.equal(seal(SAIL_GLASS.frameW), 0);
+  // the seal drawn where it is: opaque matte rubber over the pane
+  assert.equal(wgslScope(W, 'let black = ').cond('seal > 0.0', { seal: 1 }), true, 'the seal applied');
+  const sa = wgslScope(W, 'if (seal > 0.0) {').expr('a = ', { a: 0.2, seal: 1 }); assert.equal(sa, 1, 'opaque');
+});
+
+test('the sailplane pilot\'s collar stands up the nape, 8 cm over the throat\'s line, so no bare neck shows between the cap and the shirt from the wingtip', async () => {
+  const { shirtLine } = await import('../render/gliderPilot.js');
+  assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.075, `${(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05])).toFixed(3)} m`);
 });
 
 test('the face under the cap\'s brim loses the sky the brim hides: the brow most, nothing under skyM, nothing behind the face', () => {
