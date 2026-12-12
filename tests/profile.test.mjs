@@ -57,4 +57,6 @@ test('gpu follows what the page sets; facts read safely from a bare object', () 
   assert.equal(profileOf(f, {}, { gpu: 3 }).gpu, 3);
   assert.equal(profileOf(f, { gpu: 1 }, { gpu: 3 }).gpu, 1, 'a forced gpu wins');
   assert.ok(profileOf(f, {}, { slowCompiler: true }).quirks.includes('slow-compiler'));
+  assert.ok(profileOf(f, {}, { bootGpuLoss: true }).quirks.includes('boot-gpu-loss'));
+  assert.deepEqual(parseProfileFlag('quirks:boot-gpu-loss'), { quirks: ['boot-gpu-loss'] });
 });

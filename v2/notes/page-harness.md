@@ -46,6 +46,7 @@ removes all three.
 | `mapUx.page.mjs` | a 120 s wall sail; `over50` frame gaps gated | the sail bounded in test time; the far ground counted in frames; the longest gap reported |
 | `liveChart.page.mjs` (its cost check only) | `drawMsP95 < 1.5` gated | reported with `budget()`; the touch-read count still gated |
 | `testClock.page.mjs` | new | on the harness |
+| `gliderCrash.page.mjs` | a swallowed wait for aloft; wall-clock bounds on the card and Try again in `check()` | the same bounds in test time, gated; the wall times reported with `budget()` |
 
 ## Not moved yet
 

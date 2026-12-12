@@ -12,7 +12,8 @@ import { createSky } from './sky.js';
 import { createMilkyWay } from './milkyway.js';
 import { createMeteors } from './meteors.js';
 import { NIGHT_LIGHT_FLOOR } from '../../../src/core/milkyway-math.js';
-import { guardLut, waitForLut } from './skyGuard.js';
+import { guardLut, waitForLut, skipLut } from './skyGuard.js';
+import { feature } from '../../../src/core/features.js';
 import { applySkyFallback } from './skyFallback.js';
 import { track } from '../../../src/metrics.js';
 import { createWorld } from './world.js';
@@ -89,14 +90,14 @@ export async function boot(modeModule, { services = createServices() } = {}) {  
 
   const { atmosphere, sunWorld, elev, matrixWorldToECEF, originECEF, place } = createSky({ renderer, scene, camera, hour: HOUR, exposure: EXPOSURE, fogA: FOG_A * flags.mist * (farLookOn(flags) ? FAR_LOOK.mistK : 1), fogB: FOG_B, mistGain: farLookOn(flags) ? FAR_LOOK.mistGain : 1, place: makePlace(waters) });
   // fix/sky-load: the LUT build's own errors are caught here (the library rethrew them into an unhandled rejection);
-  // ?sky=fallback fails it on purpose (the plain sky's captures and the page test)
+  // the plainSky policy (?sky=fallback, or a device whose GPU was lost in a recent load) skips the build: the plain sky
   // the boat's shadow map (High 2048, Balanced 1024, Low none; ?boatshadow=): set before any shader is
   // built, since the sun's castShadow is part of every lit material's key (src/core/sunShadow.js)
   const sunShadow = setupSunShadow({ renderer, scene, size: shadowSizeFor(quality.build, flags.boatshadow) });
   D.boatShadow = sunShadow?.size ?? 0;
   let lutError = null;
   guardLut(atmosphere.lutNode, (e) => { lutError ??= e ?? new Error('LUT build failed'); D.error('sky', `LUT build: ${lutError?.message ?? lutError}`); });
-  if (flags.sky === 'fallback') lutError = new Error('forced (?sky=fallback)');
+  if (feature('plainSky').on) { skipLut(atmosphere.lutNode); lutError = new Error(flags.sky === 'fallback' ? 'forced (?sky=fallback)' : 'a GPU loss in a recent load'); }
   // The Milky Way: in the sky's stars term; 4K, 2K on the Low tier (phones). Its textures load after the
   // first live frame, once the sun is below −6° (captures: before the probe).
   // The starlit night (owner, 2026-11-07: "a photographer's lens, not the naked eye"): the airglow, the
@@ -206,7 +207,7 @@ export async function boot(modeModule, { services = createServices() } = {}) {  
   const useSkyFallback = (reason) => {
     if (skyFallback) return;
     skyFallback = String(reason).slice(0, 100); D.skyFallback = skyFallback; D.error('sky', `fallback: ${skyFallback}`);
-    applySkyFallback({ scene, sunWorld, elev, lum: 0.6 / EXPOSURE });
+    applySkyFallback({ scene, sunWorld, elev, lum: 0.6 / EXPOSURE, lightOnly: [pc.hud.scene].filter(Boolean) });
     pc.plainSky();
     track('sky_fallback', { reason: skyFallback });
   };

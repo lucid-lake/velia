@@ -23,17 +23,20 @@ const NO_GPU = (gl2) => {
   };
 };
 
-test('no WebGPU: WebGL2 is used when it exists; the hard-stop card only when neither works', { skip, timeout: 180000 }, async (t) => {
+test('no WebGPU: WebGL2 is used when it exists; the hard-stop card only when neither works, with no error after it', { skip, timeout: 180000 }, async (t) => {
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const run = async (gl2) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e?.message ?? e)));
     await page.addInitScript(NO_GPU, gl2);
     await page.goto(`${BASE}/?mode=sail&hour=12&gate=0&attract=0&welcome=0&first=0&metrics=0`, { waitUntil: 'load' });
     await page.waitForFunction(() => (window.__veliaLoading?.log ?? []).some((r) => /^fail|^gpu$/.test(r[0])) && (window.__lakeshore?.diag?.backendWanted || window.__veliaLoading.state === 'fail'), null, { timeout: 120000 });
+    if (!gl2) await page.waitForTimeout(3000);   // the boot's promise settles, then the shell's import would run
     const r = await page.evaluate(() => ({ log: window.__veliaLoading.log.map((x) => x[0]), state: window.__veliaLoading.state, wanted: window.__lakeshore?.diag?.backendWanted ?? null }));
     await page.close();
-    return r;
+    return { ...r, errors };
   };
   await t.test('WebGL2 there: no fail card first; the gpu stage runs and the WebGL2 backend is asked for', async () => {
     const r = await run(true);
@@ -46,6 +49,7 @@ test('no WebGPU: WebGL2 is used when it exists; the hard-stop card only when nei
     assert.equal(r.state, 'fail'); assert.ok(r.log.includes('fail:nowebgpu'), `${r.log}`);
     assert.equal(r.log.includes('gpu'), false, 'it stops before the renderer');
     assert.equal(r.wanted, null);
+    assert.deepEqual(r.errors, [], 'no shell over the card: nothing reads the absent core (the field\'s "reading \'audio\'")');
   });
   await browser.close();
 });

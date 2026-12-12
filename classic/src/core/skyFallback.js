@@ -18,7 +18,7 @@ function skyColours(elev, lum) {
   return { zenith: zenith.multiplyScalar(k), horizon: horizon.multiplyScalar(k), ground: ground.multiplyScalar(k), t };
 }
 
-export function applySkyFallback({ scene, sunWorld, elev, lum }) {
+export function applySkyFallback({ scene, sunWorld, elev, lum, lightOnly = [] }) {
   const c = skyColours(elev, lum);
   const uZen = uniform(c.zenith), uHor = uniform(c.horizon), uGnd = uniform(c.ground);
   const dir = normalize(normalWorldGeometry);   // the background sphere's own direction (three's Background.js samples a cube by it)
@@ -26,7 +26,15 @@ export function applySkyFallback({ scene, sunWorld, elev, lum }) {
   const sky = mix(uHor, uZen, pow(smoothstep(0, 1, up), 0.6));
   scene.backgroundNode = mix(uGnd, sky, smoothstep(-0.04, 0.02, dir.y));
   scene.environmentNode = null;
-  // the sky model's light reads the transmittance LUT: hide it, light the world with a plain sun and sky
+  // lightOnly: other scenes lit by the sky model (the helm's objects, src/ui/hud3d.js) get the plain light, not the background
+  const lights = [], hidden = [];
+  for (const s of [scene, ...lightOnly]) { const r = plainLight(s, c, sunWorld, lum); lights.push(...r.lights); hidden.push(...r.hidden); }
+  return { colours: c, lights, hidden };
+}
+
+// the sky model's light reads the transmittance LUT: hide it, light the scene with a plain sun and sky
+function plainLight(scene, c, sunWorld, lum) {
+  scene.environmentNode = null;
   const old = [];
   scene.traverse((o) => { if (o instanceof AtmosphereLight) old.push(o); });
   for (const o of old) o.visible = false;
@@ -36,5 +44,5 @@ export function applySkyFallback({ scene, sunWorld, elev, lum }) {
   const hemi = new THREE.HemisphereLight(c.zenith.clone().multiplyScalar(1.4), c.ground.clone(), 3);
   hemi.name = 'sky-fallback-hemi';
   scene.add(sun, sun.target, hemi);
-  return { colours: c, lights: [sun, hemi], hidden: old };
+  return { lights: [sun, hemi], hidden: old };
 }
