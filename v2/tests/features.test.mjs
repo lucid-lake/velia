@@ -263,11 +263,12 @@ test('every policy is named in a six-device table, with its axes and a reason', 
   }
 });
 
-test('plainSky (v1): on after a recent boot GPU loss (boot-gpu-loss) or ?sky=fallback, on every device; never by the quirk in a capture', () => {
+test('plainSky (v1): on after a recent boot GPU loss (boot-gpu-loss) or ?sky=fallback, on every device; never by the quirk in a capture; off with ?sky=full', () => {
   for (const dev of Object.keys(LEVEL)) assert.equal(make(dev, LEVEL[dev]).f.feature('plainSky').on, false, `${dev}: the sky precompute by default`);
   for (const dev of Object.keys(LEVEL)) assert.equal(make(dev, LEVEL[dev], {}, '?profile=quirks:boot-gpu-loss').f.feature('plainSky').on, true, `${dev} after a loss`);
   assert.equal(make('desktop', 0, { headless: true }, '?profile=quirks:boot-gpu-loss').f.feature('plainSky').on, false, 'a capture keeps the sky');
   assert.equal(make('desktop', 0, { headless: true, flags: { sky: 'fallback' } }).f.feature('plainSky').on, true, '?sky=fallback forces it');
+  assert.equal(make('desktop', 0, { flags: { sky: 'full' } }, '?profile=quirks:boot-gpu-loss').f.feature('plainSky').on, false, '?sky=full forces the full sky');
 });
 
 test('play as Tessie under the water (phase 2a): full at L0-L1, lite at L2, none at L3 and on a phone', () => {

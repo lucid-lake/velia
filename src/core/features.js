@@ -522,10 +522,11 @@ export const POLICIES = Object.freeze({
     tier: (p) => (p.quirks.includes('slow-compiler') ? 'off' : 'on') },
   // v1's sky (classic/src/core/index.js): its atmosphere LUTs are a precompute at load (four heavy passes, the scattering one 32
   // draws). A weak GPU's driver can reset during it, and the load then never ends: a device that lost its GPU in a recent
-  // load skips it and draws the plain sky
-  plainSky: { fixed: true, axes: 'quirks', aliases: '?sky=fallback (on)',
-    why: 'v1 skips its sky precompute and draws the plain sky on a device whose GPU was lost during a recent load (boot-gpu-loss); never in a capture',
-    tier: (p, c) => (c.flags.sky === 'fallback' || (!c.headless && p.quirks.includes('boot-gpu-loss')) ? 'on' : 'off') },
+  // load skips it and draws the plain sky. Any loss before the first frame marks the device (not only one in the sky's
+  // steps): the field's losses fell in warm, probe and lut alike, and each of those runs the precompute
+  plainSky: { fixed: true, axes: 'quirks', aliases: '?sky=fallback (on), ?sky=full (off)',
+    why: 'v1 skips its sky precompute and draws the plain sky on a device whose GPU was lost during a recent load (boot-gpu-loss); never in a capture; ?sky=full forces the full sky',
+    tier: (p, c) => (c.flags.sky === 'full' ? 'off' : c.flags.sky === 'fallback' || (!c.headless && p.quirks.includes('boot-gpu-loss')) ? 'on' : 'off') },
 });
 
 const attrKey = (n) => `f${n[0].toUpperCase()}${n.slice(1)}`;   // the dataset key: fTownsTier is data-f-towns-tier

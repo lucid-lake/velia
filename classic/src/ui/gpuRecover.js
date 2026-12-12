@@ -14,9 +14,10 @@
 //   const step = nextRecovery(storage, reason)     // { action: 'reload' | 'webgl' | 'none', n }
 //   backendWanted(storage, flags)                  // 'gl' when this tab already fell back (or ?backend=gl)
 //   resumeWanted(storage)                          // true once, on the page a recovery reloaded: skip the card
-//   markBootLoss(storage, step) / bootLossRecent(storage)   // a loss before the first frame, kept BOOT_LOSS_DAYS in localStorage:
-//                                                  // the device profile's boot-gpu-loss quirk, so its next loads skip the sky's
-//                                                  // precompute (src/core/features.js plainSky)
+//   markBootLoss(storage, step) / bootLossRecent(storage)   // a loss before the first frame, in any boot step, kept BOOT_LOSS_DAYS
+//                                                  // in localStorage: the device profile's boot-gpu-loss quirk, so its next loads
+//                                                  // skip the sky's precompute (src/core/features.js plainSky)
+//   clearBootLoss(storage)                         // forget it (?sky=full: the full sky again)
 import { FLAGS, toFlags } from '../../../src/sim/core/flags.js';
 const GPU_KEY = 'lakeshore.gpu.v1';
 export const RESUME_KEY = 'lakeshore.resume.v1';
@@ -66,6 +67,9 @@ const BOOT_LOSS_KEY = 'lakeshore.bootloss.v1';
 export const BOOT_LOSS_DAYS = 7;
 export function markBootLoss(storage, step = '', now = Date.now()) {
   try { storage?.setItem(BOOT_LOSS_KEY, JSON.stringify({ at: now, step: String(step).slice(0, 20) })); } catch { /* private mode */ }
+}
+export function clearBootLoss(storage) {
+  try { storage?.removeItem(BOOT_LOSS_KEY); } catch { /* private mode */ }
 }
 export function bootLossRecent(storage, now = Date.now()) {
   let g = null; try { g = JSON.parse(storage?.getItem(BOOT_LOSS_KEY) ?? 'null'); } catch { return false; }

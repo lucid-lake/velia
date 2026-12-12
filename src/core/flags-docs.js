@@ -105,7 +105,7 @@ export const FLAG_DOCS = Object.freeze({
   "diag": "1: the owner's on-page readout (src/ui/diag.js); present: the GPU memory estimate",
   "gputime": "=1 GPU timer queries on a live page (the probes' GPU ms; ?diag and ?headless have them; off for visitors: src/core/gpu.js gpuTiming)",
   "backend": "gl / gpu: force the renderer backend (src/ui/gpuRecover.js)",
-  "sky": "fallback: force the sky fallback",
+  "sky": "fallback: force the sky fallback; full: the full sky (its precompute) even on a device marked by a GPU loss during a load (v1 plainSky), and clear the mark",
   "stream": "0: no streaming manager; pcm: no streamed music on iOS (src/audioFormat.js)",
   "aa": "none / fxaa / traa: the anti-aliasing A/B",
   "storms": "natural: the storms come by themselves",

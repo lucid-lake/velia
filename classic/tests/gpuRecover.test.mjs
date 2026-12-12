@@ -3,7 +3,7 @@
 // v1 only (/classic/): trimmed to its representative check(s).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextRecovery, backendWanted, resumeWanted, markBootLoss, bootLossRecent, BOOT_LOSS_DAYS } from '../src/ui/gpuRecover.js';
+import { nextRecovery, backendWanted, resumeWanted, markBootLoss, bootLossRecent, clearBootLoss, BOOT_LOSS_DAYS } from '../src/ui/gpuRecover.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 
@@ -25,6 +25,8 @@ test('a GPU lost before the first frame is kept for the device for BOOT_LOSS_DAY
   markBootLoss(s, 'lut', 1000);
   assert.equal(bootLossRecent(s, 1000 + day), true);
   assert.equal(bootLossRecent(s, 1000 + BOOT_LOSS_DAYS * day), false);
+  markBootLoss(s, 'warm', 2000); clearBootLoss(s);
+  assert.equal(bootLossRecent(s, 2000 + day), false, 'cleared (?sky=full)');
   assert.equal(bootLossRecent({ getItem: () => { throw new Error('blocked'); } }), false, 'no storage: no quirk');
   assert.equal(bootLossRecent({ getItem: () => '{oops' }), false);
 });

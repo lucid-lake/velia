@@ -5,6 +5,7 @@
 //   guardLut(lut, onError)   the LUT build's own errors land in onError. @takram/three-atmosphere 0.19.1 starts the
 //                            build from updateBefore() and rethrows its error inside a detached promise: an unhandled
 //                            rejection nothing could catch, and the wait below would end with a black sky.
+//                            lut.builds counts the builds started (none after skipLut).
 //   waitForLut(lut, opts)    waits until the build ends, for at most budgetMs of *visible* time (a hidden tab throttles
 //                            timers to 1 s and idle callbacks, so its time does not count). The old wait was 600 × 20 ms
 //                            by count, ten minutes in a hidden tab. Returns { ok: true } or { ok: false, reason }.
@@ -20,7 +21,9 @@ export const lutBusy = (lut) => !!lut && (lut.updating === true || lut.currentVe
 export function guardLut(lut, onError) {
   if (!lut || typeof lut.updateTextures !== 'function' || lut.__skyGuard) return lut;
   const build = lut.updateTextures.bind(lut);
+  lut.builds = 0;
   lut.updateTextures = (renderer) => {
+    lut.builds++;
     let p;
     try { p = build(renderer); } catch (e) { onError(e); return Promise.resolve(); }
     return Promise.resolve(p).catch((e) => { onError(e); });
