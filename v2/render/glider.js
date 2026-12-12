@@ -571,7 +571,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       // smooth enough to catch the light
       let rim = select(0.0, 1.0, v.uc.y < -0.5);
       let grain = gh(floor(v.lp.xz * 500.0)) - 0.5;
-      let dust = step(0.985, gh(floor(v.lp.xz * 900.0))) * (1.0 - smoothstep(0.0008, 0.002, aa));
+      let dust = step(0.985, gh(floor(v.lp.xz * 900.0))) * (1.0 - smoothstep(0.0008, 0.002, aa)) * (1.0 - rim);   // on its top, never streaked down the rim
       let alb = vec3f(0.020, 0.020, 0.021) * (1.0 + 0.35 * grain) + vec3f(0.035, 0.032, 0.028) * dust + vec3f(0.03) * rim;
       col = shadeM(v.world, n, alb, mix(1.0, 0.6, rim), 0.0, 0.0, 1.0 - 0.6 * rim, 0.0) * mix(0.75, 0.85, rim);
     }
