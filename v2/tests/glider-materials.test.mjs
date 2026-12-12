@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, TUB, AIRBRAKE, CANOPY, SAIL_MIRROR, SAIL_AIL, SAIL_TAPE, PANEL, COMPASS_GLASS, SAIL_GLASS, POD_FOLD, POD_CLOTH } from '../render/glider.js';
 import { PILOT_LIGHT_WGSL, PARA_GLOW } from '../render/pilotLight.js';
-import { pilotSkinWgsl, GLOVE, SUIT, CAP, SEAT_ENV, SEAT_HARNESS, PILOT_LOOK, underGlove } from '../render/gliderPilot.js';
+import { pilotSkinWgsl, GLOVE, SUIT, SEAT_ENV, SEAT_HARNESS, PILOT_LOOK, underGlove } from '../render/gliderPilot.js';
 import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, HOOD, bodyAt } from '../render/sailplaneMesh.js';
 import { PANELS } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -32,7 +32,7 @@ test('each paraglider cell its own dye lot: the cloth a few per cent apart cell 
 });
 
 test('from under the paraglider each cell\'s lower skin sags up between its ribs, flush at the ribs; the top skin\'s own bulge is the mesh\'s', () => {
-  const sag = (fc, top = false) => wgslScope(W, 'let sagH = ').lets(['sagH'], { fc, top }).sagH;
+  const sag = (fc, top = false) => wgslScope(W, 'let sagH = ').lets(['sagH'], { fc, top, gather: 0 }).sagH;
   assert.ok(Math.abs(sag(0.5) + CANOPY.sagM) < 1e-4 && Math.abs(sag(0)) < 1e-9 && sag(0.5, true) === 0, `${sag(0.5)} m mid-cell`);
 });
 
@@ -116,7 +116,7 @@ test('the compass\'s domed glass mirrors the sky under a white card\'s light: a 
 test('the canopy from the seat: the side panes mirror the lit tub, ahead the black glare shield; its frame a band along the sills', () => {
   const low = (fwd) => wgslScope(W, 'let fwd = dot(R').lets(['fwd', 'tubLit', 'low'], { dot: () => fwd, R: 0, GI: [{ z: 0 }, { z: 0 }, { z: 0 }], normalize: () => 0, vec3f: ch(1), ambientAt: () => 1, sunPerp: () => 1, n: 0 }).low;
   assert.ok(low(0) > 0.05 && low(0) / low(1) > 8, `the tub's pale mirror at the sides ${low(0).toFixed(3)}, dark ahead ${low(1).toFixed(4)}`);
-  const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;
+  const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;
   assert.ok(frame(SAIL_GLASS.frameW / 2) === 1 && frame(0.3) === 0 && SAIL_GLASS.frameW >= 0.02, 'a frame a few centimetres wide along each sill');
   assert.ok(SAIL_GLASS.tubRefl > 0.3, 'the acrylic carries the cockpit');
 });
@@ -136,13 +136,6 @@ test('the seated pilot\'s trousers: the knee\'s creases bunched unevenly (never 
   const weave = (fp) => wgslScope(SKIN, 'let fp = length(fwidth(v.bp))').lets(['weave'], { fp, vnoise3: () => 1, v: { bp: 0 } }).weave;
   assert.equal(weave(0.0015), 0, 'gone at a close thigh\'s 1.5 mm pixel'); assert.ok(weave(0.0002) > 0.4, 'there at a macro\'s');
   assert.ok(SUIT.knee[0] < 150, 'longer than a paddler\'s even ripples');
-});
-
-test('the sailplane pilot\'s cap shades the face under its brim from a high sun; none from a low one, none down the face', () => {
-  const brim = (e, dy, z = 0.09) => wgslScope(SKIN, 'let e = clamp(dot(s, c1)').lets(['e', 'under', 'brim'], { dot: () => e, s: 0, c1: 0, v: { bp: { y: CAP.crownY - dy, z } } }).brim;
-  assert.equal(brim(0.8, 0.03), 1, 'the brow and the eyes under a high sun'); assert.equal(brim(0.8, 0.2), 0, 'not the chin');
-  assert.equal(brim(0.05, 0.03), 0, 'a low sun under the brim'); assert.equal(brim(0.8, 0.03, -0.05), 0, 'not the back of the head');
-  assert.ok(CAP.brimShade >= 0.6, 'a real shade');
 });
 
 test('the seated pilot mirrors the sky only where the reflection looks up out of the cockpit; the other pilots everywhere', () => {

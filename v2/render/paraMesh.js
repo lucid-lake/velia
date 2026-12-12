@@ -81,6 +81,12 @@ export function paraDefl(s, c, brakeL, brakeR) {
 // the projected outline (x, z): the root's leading edge, the right tip's leading and trailing edges, the root's trailing edge, the left's
 export const PARA_PLANFORM = Object.freeze([[0, zLE(0)], [arcAt(1)[0], zLE(1)], [arcAt(1)[0], zLE(1) + chordAt(1)], [0, zLE(0) + chordAt(0)], [-arcAt(1)[0], zLE(1) + chordAt(1)], [-arcAt(1)[0], zLE(1)]].map(Object.freeze));
 
+// the seat harness's side panels (m, the right side; the left its mirror): a bilinear patch from the back protector's low edge (backLow)
+// to the seat's front (seatFront) and from the back protector under the arm (backTop) to the carabiner (cara), bulged out by bulge at its
+// middle (the hips' padding); the leg loops round each thigh (their centre on the right, their radius)
+export const HARNESS_SIDE = Object.freeze({ backLow: Object.freeze([0.20, -0.10, 0.12]), seatFront: Object.freeze([0.21, -0.14, -0.18]),
+  backTop: Object.freeze([0.185, 0.31, 0.19]), cara: Object.freeze([0.195, 0.26, 0.0]), bulge: 0.025,
+  loop: Object.freeze({ c: Object.freeze([0.10, -0.01, -0.13]), r: 0.088 }) });
 // ── the pilot, seated: the torso leaning back 20°, the thighs on the seat, the shins hanging forward; for the landing (k → 1) standing
 // with the legs under the hips. Hands on the brake toggles at the risers; each brake brings its hand down toward the hip ──
 const LEAN = 20 * DEG;
@@ -157,8 +163,17 @@ export function buildParaMesh() {
   const lean = [0, Math.cos(LEAN), Math.sin(LEAN)], back = [0, -Math.sin(LEAN), Math.cos(LEAN)];
   const spine = (t, off) => [0, lean[1] * t + back[1] * off, lean[2] * t + back[2] * off];
   // the harness: the seat board's cushion under the thighs, the foam protector under it, the back protector behind the leaning back,
-  // the shoulder straps over to the carabiners, the chest strap between them, the carabiners
+  // the side panels (HARNESS_SIDE) wrapping the hips from the back protector to the seat's front and up to the carabiners, so the pilot
+  // sits in the harness, not on a chair; the leg loops round the thighs, the shoulder straps over to the carabiners, the chest strap
+  // between them, the carabiners
   function harness(seg) {
+    const S = HARNESS_SIDE, lerp3 = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+    grid((i, j) => { const p = lerp3(lerp3(S.backLow, S.seatFront, i), lerp3(S.backTop, S.cara, i), j);
+      return [p[0] + S.bulge * Math.sin(Math.PI * i) * Math.sin(Math.PI * j), p[1], p[2]]; }, Math.max(3, seg >> 1), Math.max(2, seg >> 2), () => SLOT.pod);
+    if (seg > 8) for (const sg of [1, -1]) {
+      const c = [sg * S.loop.c[0], S.loop.c[1], S.loop.c[2]], ring = (t) => [c[0] + S.loop.r * Math.cos(t), c[1] + S.loop.r * Math.sin(t), c[2]];
+      for (let k = 0; k < 10; k++) tube(ring(k / 10 * 2 * Math.PI), ring((k + 1) / 10 * 2 * Math.PI), 0.012, 0.004, 4, SLOT.strap, [0, 0, 1]);
+    }
     loft([{ z: 0.17, y: -0.15, a: 0.10, b: 0.04 }, { z: 0.11, y: -0.16, a: 0.20, b: 0.06 }, { z: -0.06, y: -0.16, a: 0.21, b: 0.055 },
       { z: -0.26, y: -0.15, a: 0.20, b: 0.045 }, { z: -0.36, y: -0.14, a: 0.15, b: 0.025 }], SLOT.pod, seg);
     loft([{ z: 0.19, y: -0.24, a: 0.07, b: 0.04 }, { z: 0.12, y: -0.29, a: 0.17, b: 0.10 }, { z: -0.08, y: -0.30, a: 0.18, b: 0.11 },

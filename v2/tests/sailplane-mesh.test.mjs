@@ -34,7 +34,8 @@ test('the airframe from the published figures: 15 m span, 12.9 m² of wing, 7.1 
   for (const n of ['sailWing', 'sailBody', 'sailTail', 'cockpit', 'panel', 'hood', 'wool', 'tyre', 'frame']) assert.ok(s.has(SLOT[n]), `slot ${n} drawn`);
   assert.ok(!s.has(SLOT.glass), 'the canopy is not in the solid run');
   assert.deepEqual([...slotsOf(R.glass)], [SLOT.glass]); assert.deepEqual([...slotsOf(R.glassMid)], [SLOT.glass]);
-  assert.ok(M.tris < 8000 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
+  assert.ok(M.tris < 9500 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
+  assert.ok(R.head.count / 3 < 9000, `the pilot's head: ${R.head.count / 3} triangles`);
 });
 
 test('the wing: double taper to a rounded tip, 3° of dihedral, the section thick at the root; the planform the shadow reads', () => {
@@ -223,4 +224,17 @@ test('the handles and the stick\'s grip are closed at their ends (never an open 
     assert.ok(at(e, SLOT.knob, KNOB_CODE[k.code]) >= 8, `the ${k.code} knob's end closed in its colour`);
   }
   assert.ok(at([SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], SLOT.frame) >= 8, 'the grip\'s top closed');
+});
+
+test('the T-tail\'s bullet: a body faired over the fin\'s top from ahead of the stabiliser\'s leading edge back to its trailing edge, near only', () => {
+  const top = TAIL.finTop, z0 = top.z0 - 0.04, pts = [];
+  for (const r of ['near', 'mid']) {
+    const R = M.runs[r];
+    for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.sailBody && M.data[o + 1] > top.y) pts.push([r, M.data[o + 1], M.data[o + 2], M.data[o]]); }
+  }
+  const near = pts.filter((p) => p[0] === 'near');
+  assert.ok(near.length > 0 && pts.every((p) => p[0] === 'near'), 'drawn at the near level only');
+  const zs = near.map((p) => p[2]), xs = near.map((p) => Math.abs(p[3]));
+  assert.ok(Math.min(...zs) < z0 - 0.1 && Math.max(...zs) > z0 + TAIL.stabRoot - 0.02, `from ${Math.min(...zs).toFixed(2)} to ${Math.max(...zs).toFixed(2)} m`);
+  assert.ok(Math.max(...xs) > TAIL.stabThick * TAIL.stabRoot / 2, 'thicker than the stabiliser\'s root, so it reads as a body');
 });

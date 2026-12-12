@@ -58,8 +58,9 @@ try {
     check((s.at?.y === 700 && s.at.ground < 0) || (s.ridge && s.at.y - Math.max(0, s.at.ground) >= 60), `from the tow's release over the lake at 700 m, or on the ridge line (${JSON.stringify(s.at)}, ridge ${s.ridge})`);
     check(s.render?.craft === 'sailplane' && s.render.lod === 'near' && s.render.pilot, `drawn at the near level with its pilot (${JSON.stringify(s.render)})`);
     check(Math.max(...s.face) === 140 && /^M1.5 10.6/.test(s.mark), `the dial's face to 140 kn, the sailplane's mark on the map (${s.face.join(' ')})`);
-    const eye = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.setView('eye'); for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(r)); return { view: g.stats().view, near: window.__velia.stats().glider?.render?.lod }; });
+    const eye = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.setView('eye'); for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(r)); return { view: g.stats().view, near: window.__velia.stats().glider?.render?.lod, gear: window.__velia.stats().glider?.render?.gear }; });
     check(eye.view === 'eye' && eye.near === 'near', `the pilot's view: the eye in the cockpit (${JSON.stringify(eye)})`);
+    check(eye.gear === 0, `aloft over the lake its wheels drawn retracted (${eye.gear})`);
     const again = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.again(); for (let i = 0; i < 90; i++) await new Promise((r) => requestAnimationFrame(r)); return g.stats().craftId; });
     check(again === 'sailplane', `the end card's Launch re-flies the sailplane (${again})`);
     check(errors.length === 0, `desktop: no page errors (${errors[0] ?? 'none'})`);
