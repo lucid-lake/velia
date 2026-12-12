@@ -1,14 +1,14 @@
 // The sailplane's drawing, pure parts (v2/render/sailplaneMesh.js, render/glider.js SHAPES, gliderShadow): the airframe from a single-seat
 // club sailplane's published figures (span, wing area, length, height on its wheel), the canopy as its own see-through run over the
 // cockpit, the seated pilot inside it (the kayakers' figure posed by its targets: the head under the glass, the hands on the stick and
-// the thigh, the feet on the pedals), the wheel's foot at the flight's footM, its levels, its shadow's outline.
+// the thigh, the feet on the pedals; the pedals and the lit moving map), the wheel's foot at the flight's footM, its levels, its shadow's outline.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD, KNOBS, KNOB_CODE } from '../render/sailplaneMesh.js';
+import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD, KNOBS, KNOB_CODE, PEDALS } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { SHAPES, gliderShadow, KNOB_COLOUR } from '../render/glider.js';
+import { SHAPES, gliderShadow, KNOB_COLOUR, PANEL } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
@@ -138,4 +138,31 @@ test('the cockpit\'s colour-coded handles: the airbrake, the trim, the release a
     assert.ok(Object.values(KNOB_CODE).includes(u), `its colour code ${u}`);
   }
   for (let a = 0; a < 4; a++) for (let c = a + 1; c < 4; c++) assert.ok(Math.max(...KNOB_COLOUR[a].map((x, j) => Math.abs(x - KNOB_COLOUR[c][j]))) > 0.15, `colours ${a} and ${c} apart`);
+});
+
+test('the rudder pedals stand under the pilot\'s feet, just ahead of the soles, inside the cockpit (the near level)', () => {
+  const M = buildSailMesh(), N = M.runs.near, feet = sailTargets().feet;
+  for (const f of feet) {
+    let plate = 0;
+    for (let i = N.first; i < N.first + N.count; i++) {
+      const p = [M.data[i * VF], M.data[i * VF + 1], M.data[i * VF + 2]];
+      if (M.data[i * VF + 6] === SLOT.fitting && Math.abs(p[0] - f[0]) < PEDALS.w && Math.abs(p[1] - f[1]) < PEDALS.h && p[2] < f[2] && p[2] > f[2] - 0.15) plate++;
+    }
+    assert.ok(plate > 6, `a plate ahead of the foot at ${f}: ${plate} vertices`);
+    const b = bodyAt(PEDALS.z); assert.ok(Math.abs(f[0]) + PEDALS.w / 2 < b.a && PEDALS.y > b.yc - b.low, 'inside the cockpit');
+  }
+});
+
+test('the moving map reads as a lit screen: brighter than the panel by its own light, the chart\'s water and its land and high ground apart, its reach ring on it', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(PANEL.lit >= 6, `its light ${PANEL.lit}`);
+  assert.ok(PANEL.water[2] > 2 * PANEL.water[0] && lum(PANEL.high) > 1.5 * lum(PANEL.land), 'water blue, the high ground paler than the low');
+  assert.ok(PANEL.ringM < PANEL.mapM && PANEL.barM < PANEL.map.half[1] / 2, 'the ring and the bar inside the screen');
+});
+
+test('from the seat the cockpit holds the lower half of the view: the glare shield\'s lip a little under the middle, the lake over it', () => {
+  const E = GCAM_SAIL.eye, lip = hoodAt(0.5, 0), d = [lip[1] - E.at[1], lip[2] - E.at[2]];
+  const below = Math.atan2(-d[0], -d[1]) + E.pitchDeg * Math.PI / 180;   // under the view's axis
+  const down = 0.5 + 0.5 * Math.tan(below) / Math.tan((E.fov / 2) * Math.PI / 180);   // from the top of the frame
+  assert.ok(down > 0.45 && down < 0.62, `the lip ${(100 * down).toFixed(0)} % down the view`);
 });

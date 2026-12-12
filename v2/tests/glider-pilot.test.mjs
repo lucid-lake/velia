@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
@@ -168,6 +168,29 @@ test('the balaclava covers the neck and the head, never the shoulders past the n
   }
   assert.equal(miss.neck, 0, `${miss.neck} neck vertices bare under the helmet's opening`);
   assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
+});
+
+test('the sailplane\'s capped pilot: no balaclava (a bare face and neck under the cap), sunglasses, the white cockpit\'s warm bounce', () => {
+  let n = 0;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) if (underBalaclava(asset.vertices.vertex(i).p, true)) n++;
+  assert.equal(n, 0, `${n} vertices under a balaclava with the cap on`);
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(SUNGLASSES.lens) < 0.03 && SUNGLASSES.rough < 0.2, 'dark glossy lenses');
+  assert.ok(COCKPIT_BOUNCE.warm[0] > COCKPIT_BOUNCE.warm[2] && COCKPIT_BOUNCE.k >= 0.2 && COCKPIT_BOUNCE.k <= 0.6, 'a warm bounce, a fair share of the sun');
+});
+
+test('the sailplane\'s four-point harness lies on the torso: its straps over the chest and the shoulders, its lap belt across the hips; never on the arms, the hands, the head or the legs', () => {
+  const n = { web: 0, chest: 0, wrong: 0, buckle: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], h = onSeatHarness(v.p);
+    if (h.web) { n.web++; if (/spine|clavicle/.test(b)) n.chest++; if (/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|Head|calf|foot/.test(b)) n.wrong++; }
+    if (h.buckle) n.buckle++;
+  }
+  assert.ok(n.chest > 100 && n.buckle > 5, `${n.chest} strap vertices on the chest, ${n.buckle} on the buckle`);
+  assert.equal(n.wrong, 0, `${n.wrong} strap vertices on the arms, the head or the legs`);
+  assert.ok(SEAT_HARNESS.webM >= 0.035, 'webbing a real harness\'s width');
 });
 
 test('every pilot wears gloves: each hand and finger is gloved (in the bind frame, where the shader paints it), '

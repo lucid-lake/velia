@@ -123,18 +123,21 @@ export const WASH = Object.freeze({ widthM: 6, lenM: 20, aheadM: 2, glint: 0.7, 
 // the sailplane's contest letters on the fin (m, the airframe's frame): their centre's height and place along, each glyph's width and
 // height, the pitch from one to the next, the stroke's width
 export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pitch: 0.235, stroke: 0.045 });
-// the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green)
-export const SAIL_GLASS = Object.freeze({ smoke: 0.26, tint: Object.freeze([0.020, 0.028, 0.028]) });
+// the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green);
+// from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun
+export const SAIL_GLASS = Object.freeze({ smoke: 0.26, tint: Object.freeze([0.020, 0.028, 0.028]), dust: 0.004 });
 // the sailplane's handle knobs (linear, by render/sailplaneMesh.js KNOB_CODE): the airbrake blue, the release yellow, the canopy red, the trim green
 export const KNOB_COLOUR = Object.freeze([Object.freeze([0.02, 0.07, 0.30]), Object.freeze([0.55, 0.40, 0.02]), Object.freeze([0.38, 0.03, 0.02]), Object.freeze([0.03, 0.16, 0.05])]);
 // the panel's displays (m, the airframe's x across and y up in the panel's plane): the moving map (its centre, half sizes), the radio's
 // LCD (centre, half sizes) and the FLARM's round display (centre, radius); lit: their light against the sky's on a white card
 export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05, -0.092]), half: Object.freeze([0.04, 0.026]) }),
-  radio: Object.freeze({ c: Object.freeze([-0.07, -0.092]), half: Object.freeze([0.03, 0.013]) }), flarm: Object.freeze({ c: Object.freeze([-0.135, -0.072]), r: 0.017 }), lit: 4.0,
+  radio: Object.freeze({ c: Object.freeze([-0.07, -0.092]), half: Object.freeze([0.03, 0.013]) }), flarm: Object.freeze({ c: Object.freeze([-0.135, -0.072]), r: 0.017 }), lit: 6.5,
   // the map's reach (m from its centre to its side), the lake and Emerald Bay as ellipses over the world's x, z fitted to the terrain's
-  // shore (their centres and radii; the shore broken by noise) and its colours (linear: the chart's water and land)
+  // shore (their centres and radii; the shore broken by noise) and its colours (linear: the chart's water and low land)
   mapM: 3000, lake: Object.freeze({ c: Object.freeze([6500, -15500]), r: Object.freeze([8800, 16500]) }),
-  bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.03, 0.09, 0.30]), land: Object.freeze([0.22, 0.24, 0.13]) });
+  bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.05, 0.20, 0.62]), land: Object.freeze([0.16, 0.30, 0.10]),
+  // the land's high ground's tint, the glide's reach ring (m from the glider), the status bar's height (m of the panel)
+  high: Object.freeze([0.50, 0.42, 0.24]), ringM: 1500, barM: 0.009 });
 // the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them; the cloth's finish (top, lower)
 export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016]), blue: Object.freeze([0.012, 0.040, 0.13]), cream: Object.freeze([0.50, 0.46, 0.38]),
   tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75,   // chevron: c at the root, its sweep back by |s|, half width
@@ -562,7 +565,8 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       // the panel in the glare shield's shade (the more the higher under it): matte black, its instruments' black faces in worn bezels,
       // white ticks and needles: the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine
       // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the lit displays (PANEL):
-      // the moving map (the lake and the land about the craft, heading up, the course line and the glider's mark), the radio's amber
+      // the moving map (the lake and the land about the craft, heading up, a topographic tint with contours, the shore line, the glide's
+      // reach ring, the course line, the glider's mark, a status bar), the radio's amber
       // LCD with its frequency, the FLARM's round display (its ring of lights, one lit toward the traffic it last saw)
       let q = v.lp.xy; var face = 0.0; var ink = 0.0; var bez = 0.0;
       let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
@@ -588,10 +592,21 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       let wq = vec2f(GI[0].w, GI[2].w) + rt * mq.x + fw * mq.y;
       let lake = min(length((wq - ${v2(PANEL.lake.c)}) / ${v2(PANEL.lake.r)}), length((wq - ${v2(PANEL.bay.c)}) / ${v2(PANEL.bay.r)})) + 0.12 * (gn(wq / 900.0) - 0.5) + 0.05 * (gn(wq / 260.0) - 0.5);
       let mpx = max(fwidth(mq.x), 1.0);
-      var mapC = mix(${v3(PANEL.water)}, ${v3(PANEL.land)}, smoothstep(1.0 - mpx / 4000.0, 1.0 + mpx / 4000.0, lake));
+      // the land a topographic tint, low green to high tan, its contour lines; the water a bright chart blue edged by its shore line
+      let hgt = 0.6 * gn(wq / 1100.0) + 0.4 * gn(wq / 380.0 + vec2f(3.1, 1.7));
+      let contour = gline(fract(hgt * 7.0) - 0.5, 0.05, max(fwidth(hgt * 7.0), 1e-3));
+      let landC = mix(${v3(PANEL.land)}, ${v3(PANEL.high)}, smoothstep(0.3, 0.8, hgt)) * (1.0 - 0.35 * contour);
+      let onLand = smoothstep(1.0 - mpx / 4000.0, 1.0 + mpx / 4000.0, lake);
+      var mapC = mix(${v3(PANEL.water)}, landC, onLand);
+      mapC = mix(mapC, ${v3(PANEL.water)} * 0.35, gline(lake - 1.0, 18.0 / 4000.0, mpx / 4000.0));   // the shore line
+      mapC = mix(mapC, vec3f(0.85, 0.86, 0.9), 0.8 * gline(length(mq) - ${f(PANEL.ringM)}, 22.0, mpx));   // the glide's reach ring
       mapC = mix(mapC, vec3f(0.55, 0.05, 0.45), gline(mq.x, 40.0, mpx) * step(0.0, mq.y));   // the course line ahead
       let tri = max(abs(mq.x) * 2.2 + mq.y * 0.9, -mq.y) - 160.0;
       mapC = mix(mapC, vec3f(0.01), 1.0 - smoothstep(-mpx, mpx, tri));   // the glider's mark at the centre
+      // the status bar along its top: dark, its numbers in pale blocks
+      let bq = q - ${v2(PANEL.map.c)}; let bar = step(${f(PANEL.map.half[1] - PANEL.barM)}, bq.y);
+      let barDigits = step(abs(bq.y - ${f(PANEL.map.half[1] - PANEL.barM / 2)}), ${f(PANEL.barM * 0.28)}) * step(0.4, fract(bq.x * 230.0)) * step(abs(abs(bq.x) - 0.02), 0.014);
+      mapC = mix(mapC, mix(vec3f(0.015), vec3f(0.8, 0.82, 0.8), barDigits), bar);
       let rd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.radio.half)}; let lcd = 1.0 - smoothstep(-0.0008, 0.0, max(rd.x, rd.y));
       let rq = q - ${v2(PANEL.radio.c)};
       let digits = step(abs(rq.y), 0.0045) * step(0.35, fract(rq.x * 160.0)) * step(abs(rq.x), 0.022);
@@ -735,8 +750,12 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   // bow, never a shape of its own)
   let sheen = 0.15 * pow(1.0 - abs(dot(n, V)), 3.0);
   let fi = 0.06 + 0.94 * pow(1.0 - abs(dot(n, V)), 4.0);
-  let aIn = clamp(0.05 + 0.3 * fi + glare + sheen, 0.0, 1.0);
-  let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * glare * 0.25 + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+  // the day's dust and fine scratches on the acrylic: specks that light up only toward the sun (forward scatter), gone where a pixel
+  // covers several
+  let speck = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * (1.0 - smoothstep(0.0015, 0.004, length(fwidth(v.wf))));
+  let dust = speck * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
+  let aIn = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust, 0.0, 1.0);
+  let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
   // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the horizon's
   // line and the lake or the land under it (envAt), so the bubble reads as glass and the pilot sits behind it, not in the open
   let smoke = ${f(SAIL_GLASS.smoke)};

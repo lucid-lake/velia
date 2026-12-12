@@ -22,6 +22,7 @@
 //   R.draw(pass, c)   R.stats
 import { SLOTS, IREC, KIT, SKIN_WGSL } from './kayaks.js';
 import { PILOT_LIGHT_WGSL } from './pilotLight.js';
+import { CLASSES } from './kayak/asset.js';
 import { createFigureRig } from './figureRig.js';
 import { PILOT, HANG, GRIP } from './gliderMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
@@ -35,11 +36,11 @@ export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
 // the ground below) in the wing's frame, the instance's rows (the blade colour's spare alpha carries the landing's upright share, or the paraglider's sun share negated);
 // no buoyancy aid on the hang glider's pilot (the pod holds the torso; the aid's shoulders showed over the arms: the paraglider's
-// seated pilot keeps it, the harness's chest); a charcoal balaclava over the head
+// seated pilot keeps it, the harness's chest); a charcoal balaclava over the head under a helmet (the sailplane's capped pilot bare-headed)
 // and the neck where the helmet's opening shows them: in the bind frame (m) above y, the line rising rise metres a metre out from x0 off
 // the spine, so it takes the neck and the head and stops short of the shoulders and the upper arms (they reach 1.54 m in the bind pose)
 export const BALACLAVA = Object.freeze({ y: 1.49, x0: 0.09, rise: 4.0 });
-export const underBalaclava = (bp) => bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);   // the shader's rule
+export const underBalaclava = (bp, capped = false) => !capped && bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);   // the shader's rule (capped: the sailplane's pilot)
 // the eye in the pilot's own head (the pilot's view, and a glance round from it): the head and the neck under the balaclava's line are
 // not drawn (the record's spare float: the water cut's height, unused with no cut), so the eye never looks out through the face or
 // the cap; eyeInHead(rows, head, eye) → true when the eye is within r of the head joint (rows: the wing's, head: headRows' frame)
@@ -60,6 +61,21 @@ export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y
 export const GLOVE = Object.freeze({ y: 1.25, over: 0.05, band: 0.035, palm: Object.freeze([0.028, 0.028, 0.031]), cuff: Object.freeze([0.06, 0.064, 0.072]) });
 export const underGlove = (bp, cuff) => bp[1] > GLOVE.y && Math.abs(bp[0]) > cuff - GLOVE.over;
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
+// the sailplane's pilot (the cap's flag: the instance's cap alpha): the seat's four-point harness over the suit (bind frame, m: each
+// shoulder strap webM wide at strapX out, from the lap belt at lapY up over the shoulders at topY; the lap belt across to lapX; the
+// round buckle's radius; the webbing's and the buckle's colours, linear), the sunglasses' lenses (linear, their roughness) and the white
+// cockpit's warm bounce from below on the pilot (its share k of the sun, its colour)
+export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.5, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
+  web: Object.freeze([0.03, 0.032, 0.036]), metal: Object.freeze([0.42, 0.42, 0.43]) });
+export const SUNGLASSES = Object.freeze({ lens: Object.freeze([0.012, 0.013, 0.016]), rough: 0.08 });
+// the shader's rule for the seat's harness on the sailplane's pilot: { web, buckle } at a bind-frame point
+export function onSeatHarness(bp) {
+  const H = SEAT_HARNESS, ax = Math.abs(bp[0]), half = H.webM / 2;
+  const strap = Math.abs(ax - H.strapX) < half && bp[1] >= H.lapY && bp[1] <= H.topY, lap = Math.abs(bp[1] - H.lapY) < half && ax <= H.lapX;
+  const buckle = Math.hypot(bp[0], bp[1] - H.lapY) < H.buckleR;
+  return { web: (strap || lap) && !buckle, buckle };
+}
+export const COCKPIT_BOUNCE = Object.freeze({ k: 0.35, warm: Object.freeze([1.0, 0.86, 0.7]) });
 // the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; shade: the valleys' and the
 // ridges' share of the cloth's colour), deeper than a paddler's shirt
 const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, shade: 0.16 });
@@ -69,20 +85,35 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
   sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
-    let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0)); }`],
+    let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0));
+    if (INS[I + 11u].w > 0.5) { skyAdd += sunPerp() * ${v3(COCKPIT_BOUNCE.warm)} * ${COCKPIT_BOUNCE.k.toFixed(3)} * (0.5 - 0.5 * dot(c1, nF)); } }`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
-      if (v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5; }
+      if (INS[I + 11u].w < 0.5 && v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5; }
       if (v.bp.y > ${GLOVE.y.toFixed(3)} && abs(v.bp.x) > INS[I + 6u].w - ${GLOVE.over.toFixed(3)}) {
         let cuffBand = 1.0 - smoothstep(${GLOVE.band.toFixed(3)} - 0.003, ${GLOVE.band.toFixed(3)} + 0.003, abs(v.bp.x) - INS[I + 6u].w + ${GLOVE.over.toFixed(3)});
         alb = mix(${v3(GLOVE.palm)}, ${v3(GLOVE.cuff)}, cuffBand) * (0.92 + 0.16 * vnoise3(v.bp * 160.0) * (1.0 - smoothstep(0.0015, 0.005, length(fwidth(v.bp)))));
         rough = 0.62; fabric = 0.7; skinK = 0.0; sheen = 0.35;
+      }
+      if (INS[I + 11u].w > 0.5) {
+        let hw = max(length(fwidth(v.bp)), 1e-4); let ax = abs(v.bp.x);
+        let strap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(ax - ${SEAT_HARNESS.strapX.toFixed(4)})))
+          * step(${SEAT_HARNESS.lapY.toFixed(4)}, v.bp.y) * step(v.bp.y, ${SEAT_HARNESS.topY.toFixed(4)});
+        let lap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)}))) * step(ax, ${SEAT_HARNESS.lapX.toFixed(4)});
+        let buckle = 1.0 - smoothstep(${SEAT_HARNESS.buckleR.toFixed(4)} - hw, ${SEAT_HARNESS.buckleR.toFixed(4)} + hw, length(vec2f(v.bp.x, v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)})));
+        let web = max(strap, lap) * (1.0 - buckle);
+        alb = mix(alb, ${v3(SEAT_HARNESS.web)}, web); rough = mix(rough, 0.7, web); fabric = mix(fabric, 0.8, web); skinK = skinK * (1.0 - max(web, buckle));
+        alb = mix(alb, ${v3(SEAT_HARNESS.metal)}, buckle); rough = mix(rough, 0.35, buckle); fabric = mix(fabric, 0.0, buckle); sheen = mix(sheen, 0.6, buckle);
       }`],
+  // the sailplane pilot's sunglasses: dark polarised lenses over the eyes, a gloss that carries the sky
+  [`    case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; }`,
+    `    case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; if (INS[I + 11u].w > 0.5) { alb = ${v3(SUNGLASSES.lens)}; rough = ${SUNGLASSES.rough.toFixed(3)}; } }`],
   // the sailplane pilot's cotton twill cap: its diagonal weave (gone once a pixel spans it) and its crown sun-faded
   ['      alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0;',
     `      alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0;
       alb *= (0.96 + 0.08 * sin((v.bp.x + v.bp.y) * 2400.0) * (1.0 - smoothstep(0.0003, 0.0008, length(fwidth(v.bp))))) * (1.0 + 0.25 * smoothstep(0.3, 0.9, nF.y));`],
-  ['      let around = col.x; let up = col.y;', '      if (INS[I + 12u].w >= 0.0) { discard; }\n      let around = col.x; let up = col.y;'],
+  // no buoyancy aid on the hang glider's pilot (the pod holds the torso) nor on the sailplane's (the seat's harness over the suit)
+  ['      let around = col.x; let up = col.y;', '      if (INS[I + 12u].w >= 0.0 || INS[I + 11u].w > 0.5) { discard; }\n      let around = col.x; let up = col.y;'],
   // the flight suit's sleeves in the wind: a deeper drape drawn out along the arm, the elbow's creases bunched where the arm bends, and the wind's long ripples
   // along the arm (the bind frame's x runs down the arm); the folds' valleys and ridges a stronger shade apart, so they read at a glance
   ['        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;',

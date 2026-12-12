@@ -49,6 +49,9 @@ export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.36, -1.20]), leanD
 // the cockpit's handles in the colour code every glider pilot knows: the airbrake's blue lever on the left wall by the pilot's left
 // hand, the trim's green lever ahead of it, the tow release's yellow knob under the panel's left, a red canopy lock on each sill; each
 // a lever (from, to, its radius) and its knob (radius, length) past its end (m, this frame)
+// the rudder pedals (m, this frame): each plate's centre across (x), up (y) and along (z, just ahead of the feet's soles), its width
+// across and its height
+export const PEDALS = Object.freeze({ x: 0.10, y: -0.25, z: -2.13, w: 0.08, h: 0.11 });
 export const KNOB_CODE = Object.freeze({ airbrake: 0, release: 1, canopy: 2, trim: 3 });
 export const KNOBS = Object.freeze([
   { code: 'airbrake', from: [-0.27, -0.18, -1.24], to: [-0.25, -0.12, -1.37], lever: 0.009, knob: [0.016, 0.04] },
@@ -181,6 +184,12 @@ export function buildSailMesh() {
     // the stick: a black rod from the floor between the knees to its grip under the right hand
     tube([SEAT.stick[0], bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9, SEAT.stick[2] - 0.05], SEAT.stick, 0.012, 0.012, 6, SLOT.frame);
     tube([SEAT.stick[0], SEAT.stick[1] - 0.06, SEAT.stick[2]], [SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], 0.02, 0.02, 6, SLOT.frame);
+    // the rudder pedals under the pilot's feet: each a plate on its arm from the floor (PEDALS, the near level only, with the handles)
+    if (knobs) for (const sx of [-1, 1]) {
+      const P = PEDALS, x = sx * P.x, floor = bodyAt(P.z).yc - bodyAt(P.z).low * 0.85;
+      tube([x, floor, P.z + 0.04], [x, P.y, P.z], 0.008, 0.008, 6, SLOT.frame);
+      tube([x - P.w / 2, P.y, P.z], [x + P.w / 2, P.y, P.z], P.h / 2, 0.006, 6, SLOT.fitting, [0, 1, 0.3]);
+    }
     // the handles a pilot knows by colour (KNOBS, the near level only): each a black lever from its wall or the panel's foot to its knob
     if (knobs) for (const k of KNOBS) {
       tube(k.from, k.to, k.lever, k.lever, 6, SLOT.frame);
