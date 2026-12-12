@@ -181,7 +181,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
 
   // events: a pin tapped at the entrance is the pick; a move in the menu closes it so the veil is seen; the card's Esc goes to the chart's card first
   const offSel = chart.on('select', (row) => { if (entrance && st() === 'home' && row?.kind === 'birthplace' && row.via !== 'chip') bp()?.pick?.(row.ref); });   // a pin tapped is the pick; a chip only shows the card (its Sail from here picks)
-  const offAct = chart.on('action', (e) => { if (!entrance && (e.action === 'sail' || e.action === 'swim' || e.action === 'launchHere' || e.action === 'backToBoat') && e.result?.ok) home()?.close?.(); });
+  const MOVES = new Set(['sail', 'swim', 'launchHere', 'backToBoat']);
+  const offAct = chart.on('action', (e) => { if (!entrance && MOVES.has(e.action) && e.result?.ok) home()?.close?.(); });
   // a press on the boat on the map resumes sailing from where she is: the same close as Esc or Resume (NAV is kept as it is)
   const offBoat = chart.on('boat', () => { if (!entrance && st() === 'menu') home()?.close?.(); });
   // a tap on the water no longer closes the menu (owner, 2026-11-18): in play it opens the water's card (Set as target, Add waypoint);

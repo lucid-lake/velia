@@ -14,11 +14,17 @@ const STARTS = Object.freeze([{ id: 'home', x: 0, z: 0 }, { id: 'far-cove', x: 9
 function make({ craft = 'hang' } = {}) {
   let driver = null, card = false;
   const ps = { x: 0, z: 0, heading: 0, trueWind: { angle: 0 } };
-  const B = { get state() { return { x: ps.x, z: ps.z }; }, phys: { state: ps, P: { rudder: { maxDeg: 30 } } }, get driven() { return !!driver; }, drive(fn) { driver = fn ?? null; }, drivenBy: (fn) => !!fn && driver === fn };
+  const B = { get state() { return { x: ps.x, z: ps.z }; }, phys: { state: ps, P: { rudder: { maxDeg: 30 } } },
+    get driven() { return !!driver; }, drive(fn) { driver = fn ?? null; }, drivenBy: (fn) => !!fn && driver === fn };
   const moves = [];
   // the birthplace service: a move on this page places the boat at once (instant); another level's start only reloads (current kept)
   const bp = { current: 'home', list: () => STARTS.map((r) => ({ ...r })),
-    moveTo(id, opts) { moves.push([id, opts]); const r = STARTS.find((s) => s.id === id); if (id === 'other-level') return Promise.resolve({ ok: true, reload: true }); Object.assign(ps, { x: r.x, z: r.z }); bp.current = id; return Promise.resolve({ ok: true, id }); } };
+    moveTo(id, opts) {
+      moves.push([id, opts]);
+      if (id === 'other-level') return Promise.resolve({ ok: true, reload: true });
+      const r = STARTS.find((s) => s.id === id); Object.assign(ps, { x: r.x, z: r.z }); bp.current = id;
+      return Promise.resolve({ ok: true, id });
+    } };
   const services = { get: (n) => (n === 'birthplace' ? bp : null) };
   const veils = [];
   const G = createGliderPlayer({ B, height: () => -50, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,

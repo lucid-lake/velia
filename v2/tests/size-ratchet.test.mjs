@@ -36,7 +36,7 @@ const LONG_CHART = {
   'layerIcons.js': 8,
   'liveChart.js': 134,
   'mapBoat.js': 7,
-  'mapScreen.js': 18,
+  'mapScreen.js': 17,
   'mapUx.js': 21,
   'nameLeader.js': 2,
   'nameRoom.js': 10,

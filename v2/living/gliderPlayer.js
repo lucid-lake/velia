@@ -618,7 +618,8 @@ export function createGliderPlayer(ctx) {
         if (tReal - S.pending.t > PLAY.pendingS || ctx.played?.() !== 'boat') S.pending = null;   // too late (the boat keeps her keys), or another pick
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }
       }
-      if (S.startTo && S.active && !ctx.card?.() && !S.veilT) { const id = S.startTo; S.startTo = null; veiled(() => startAt(id)); }   // before a craft's relaunch: the start's Launch flies the craft picked
+      // a start picked in flight, once the card is gone; before a craft's relaunch below, as the start's Launch flies the craft picked
+      if (S.startTo && S.active && !ctx.card?.() && !S.veilT) { const id = S.startTo; S.startTo = null; veiled(() => startAt(id)); }
       if (!S.active || !S.craft) { ctx.gusts?.()?.off(); return; }   // the drawn gusts go with the glider
       readTrees();
       if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { self.again(); return; }   // another craft picked on the menu card: launched when it closes

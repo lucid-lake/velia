@@ -30,7 +30,8 @@ const openMenu = async (what) => {
   await t.until(() => !window.__velia.m4.ui.services.get('liveChart').state.gliding, null, { what: `${what}: still`, within: 15 }); await t.wait(300);
 };
 const glider = () => lc(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); const b = window.__velia.boat.state;
-  return { as: window.__velia.played.as, g: g ? { craftId: g.craftId, state: g.state, tFlight: g.tFlight, launch: g.launch } : null, boat: { x: b.x, z: b.z }, current: window.__velia.birthplaces.current }; });
+  return { as: window.__velia.played.as, g: g ? { craftId: g.craftId, state: g.state, tFlight: g.tFlight, launch: g.launch } : null, boat: { x: b.x, z: b.z },
+    current: window.__velia.birthplaces.current }; });
 const startOf = (id) => lc((id) => window.__velia.m4.ui.services.get('birthplace').list().find((r) => r.id === id), id);
 const aloftAt = (what, id, craft) => t.until(({ id, craft }) => {
   const g = window.__velia.played.get?.('glider')?.stats?.(), r = window.__velia.m4.ui.services.get('birthplace').list().find((q) => q.id === id), b = window.__velia.boat.state;
@@ -44,7 +45,8 @@ const pickCraft = async (craft) => { const b = page.locator(`#lk-load .lk-craft[
 await page.click('#lk-load .lk-links .lk-go');
 await t.until(() => window.__veliaLoading?.state === 'gone' && window.__velia.m4.ui.services.get('played')?.as === 'boat', null, { what: 'sail: under way', within: 60, timeout: 120000 });
 await lc(() => window.__velia.activities.pick('glider'));
-await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft' && window.__velia.played.as === 'glider', null, { what: 'glider: aloft', within: 60, timeout: 180000, step: 0.25 });
+await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft' && window.__velia.played.as === 'glider', null,
+  { what: 'glider: aloft', within: 60, timeout: 180000, step: 0.25 });
 
 let at = 'fannette', n = 0;
 for (const craft of ['hang', 'para', 'sailplane']) {
