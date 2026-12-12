@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, TUB, AIRBRAKE, CANOPY, SAIL_MIRROR, SAIL_AIL, SAIL_TAPE, PANEL, COMPASS_GLASS, SAIL_GLASS, POD_FOLD, POD_CLOTH } from '../render/glider.js';
 import { PILOT_LIGHT_WGSL, PARA_GLOW } from '../render/pilotLight.js';
-import { pilotSkinWgsl, GLOVE, SUIT, CAP, SEAT_ENV, SEAT_HARNESS } from '../render/gliderPilot.js';
+import { pilotSkinWgsl, GLOVE, SUIT, CAP, SEAT_ENV, SEAT_HARNESS, PILOT_LOOK, underGlove } from '../render/gliderPilot.js';
 import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, HOOD, bodyAt } from '../render/sailplaneMesh.js';
 import { PANELS } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -126,6 +126,8 @@ test('the pilots\' gloves: dark leather with a soft gloss, its wrist strap black
   const rough = S.expr('rough = '), fabric = S.expr('fabric = '), sheen = S.expr('sheen = ');
   assert.ok(rough === GLOVE.rough && fabric <= 0.2 && sheen <= 0.1, `rough ${rough}, fabric ${fabric}, sheen ${sheen}`);
   assert.ok(lum(GLOVE.cuff) < 0.03 && lum(GLOVE.palm) < 0.04, 'dark all over');
+  const cuff = PILOT_LOOK.cut.cuff;
+  assert.ok(underGlove([cuff - 0.07, 1.4, 0], cuff) && !underGlove([PILOT_LOOK.cut.elbow, 1.4, 0], cuff), 'the gauntlet 7 cm over the sleeve\'s pale cuff edge, short of the elbow');
 });
 
 test('the seated pilot\'s trousers: the knee\'s creases bunched unevenly (never a stack of even rings); the weave\'s mottle gone before it stipples a close thigh', () => {

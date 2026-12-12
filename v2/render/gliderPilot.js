@@ -61,7 +61,7 @@ export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y
 // (a gauntlet over it) out to the fingertips, its cuff band band wide (the wrist's hook-and-loop strap, a black a shade apart from the dark
 // synthetic leather, linear: never pale, where the cockpit's warm bounce read as bare skin); the leather's finish: a soft gloss
 // (rough), no velvet rim (sheen, fabric: a cloth's grazing sheen ringed the hands in the sky's pale blue); underGlove(bp, cuff) is the shader's rule
-export const GLOVE = Object.freeze({ y: 1.25, over: 0.05, band: 0.035, palm: Object.freeze([0.028, 0.028, 0.031]), cuff: Object.freeze([0.018, 0.018, 0.02]),
+export const GLOVE = Object.freeze({ y: 1.25, over: 0.08, band: 0.035, palm: Object.freeze([0.028, 0.028, 0.031]), cuff: Object.freeze([0.018, 0.018, 0.02]),
   rough: 0.5, sheen: 0.06, fabric: 0.15 });
 export const underGlove = (bp, cuff) => bp[1] > GLOVE.y && Math.abs(bp[0]) > cuff - GLOVE.over;
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
