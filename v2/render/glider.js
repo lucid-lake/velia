@@ -222,8 +222,8 @@ export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pit
 // the sailplane's wheels retracted: how far each rises into the fuselage (m: its foot to inside the belly's skin over it,
 // render/sailplaneMesh.js WHEELS and BODY), and the gear doors' seams on the belly over the bay (half width across, half length along, m)
 export const SAIL_GEAR = Object.freeze({ mainUp: 0.22, noseUp: 0.14, door: Object.freeze({ main: Object.freeze([0.07, 0.24]), nose: Object.freeze([0.045, 0.14]) }), seamM: 0.0025 });
-export const SAIL_GLASS = Object.freeze({ smoke: 0.86, tint: Object.freeze([0.030, 0.040, 0.034]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
-  frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, blue: 0.2, mirror: 0.22,
+export const SAIL_GLASS = Object.freeze({ smoke: 0.55, tint: Object.freeze([0.030, 0.040, 0.034]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
+  frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, blue: 0.2, mirror: 0.2,
   streak: Object.freeze([0.2, 0.45]) });
 // the compass's domed glass over its card: its share of a clear coat's mirror and glint, the most its mirrored sky may give against a
 // white card's light (a bright sky near the sun in the whole dome read as a white ball), its glint's roughness (one tight spot)

@@ -58,7 +58,7 @@ test('a face turned up to the sky keeps the plain mirror: the level view only on
 });
 
 test('pinned finishes: the canopy\'s mirror floor, the webbing\'s satin, the cap\'s sun-faded blotches', () => {
-  assert.equal(SAIL_GLASS.mirror, 0.22, 'the canopy\'s floor: the world along the flank, never a mirror ball');
+  assert.equal(SAIL_GLASS.mirror, 0.2, 'the canopy\'s floor: the world along the flank, never a mirror ball');
   assert.equal(WEB.rough, 0.55, 'the woven nylon\'s satin against the Cordura\'s matte');
   const rough = wgslScope(W, '// the sides\' matte Cordura against').args('shadeM(', { mix, backW: 0, tail: 0, web: 1, tongue: 0, bk: 0 }, [3])[3];
   assert.equal(rough, WEB.rough, 'wired: the webbing shaded at its satin');

@@ -19,13 +19,13 @@ const first = (...a) => a[0];
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const rbox = (p, b, r) => { const q = [Math.abs(p[0]) - b[0] + r, Math.abs(p[1]) - b[1] + r]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(q[0], q[1]), 0) - r; };
 
-test('the canopy from outside: a dark pane with the world mirrored over a floor (its horizon along the flank), the pilot dim behind the smoke, the sky\'s blue mirrored weakly, its body a grey-green', () => {
+test('the canopy from outside: a light smoked pane with the world mirrored over a floor (its horizon along the flank), the pilot plainly seen through it, the sky\'s blue mirrored weakly, its body a grey-green', () => {
   const S = (ci) => wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'smoke', 'fr2'], { dot: () => ci, n: 0, V: 0 });
   const head = S(1);
   assert.equal(head.fr2, SAIL_GLASS.mirror, `head on ${head.fr2.toFixed(3)}: the floor`);
   assert.ok(S(Math.cos(80 * Math.PI / 180)).fr2 > 0.4, 'toward grazing a mirror: the sky\'s streak along the bubble\'s turn');
   const a = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').expr('\n    a = ', { smoke: SAIL_GLASS.smoke, fr2: head.fr2, clamp: (x, l, h) => Math.min(h, Math.max(l, x)) });
-  assert.ok(a > 0.85, `the cockpit behind the pane at ${((1 - a) * 100).toFixed(0)} % (the pilot dim)`);
+  assert.ok(a > 0.55 && a < 0.75, `the cockpit behind the pane at ${((1 - a) * 100).toFixed(0)} % (the pilot seen from outside)`);
   // the mirrored sky: a saturated blue in, its colour kept only at SAIL_GLASS.blue over its brightness
   const blue = [0.1, 0.3, 0.9], L = lum(blue);
   const env = [0, 1, 2].map((c) => wgslScope(W, 'let env0 = env1 + ').expr('let env = ', { env0: blue[c], dot: () => L, vec3f: first }));
