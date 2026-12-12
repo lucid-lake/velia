@@ -15,8 +15,8 @@
 //                   pockets dark lines through both); dull grey anodised tubes, the carbon basetube with its grip tape, steel fittings and
 //                   the carabiner; the harness's Cordura (near-black sides, a charcoal belly, a faded charcoal back panel, its piping a shade over,
 //                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's welted
-//                   seam, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
-//                   round the sleeves), the reserve's container, the full-face helmet (satin anthracite over a carbon-look chin bar and
+//                   seam, the hang and suspension straps; the zip along each side; a stiff tail fairing; soft creases; the armholes bound
+//                   round the sleeves), the reserve's container, the full-face helmet (satin grey over a carbon-look chin bar and
 //                   lower band, a black rubber seal, trim and visor pivots, a charcoal chin curtain round the neck) and its wide smoked
 //                   visor with a bronze mirror on the figure's head. Worn, not new: sun
 //                   fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the terrain's shadow where
@@ -122,24 +122,28 @@ export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052
 // depth runs apart from the next (0 … 1: some folds deep, some gone, never the even rings of a caterpillar); sheen: the nylon's grazing
 // sheen (matte: a high one ringed the pod's outline like a pool float's); crease: the long soft creases' height down the body (m);
 // pull: the straps' tension creases over the back (height, spacing, how far back they run, m); gather: the cloth bunched either side of
-// each leg strap where it cinches the bag (the ridges' height, their distance from the strap's middle, their half width, m)
-export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.6, lumpM: 0.02, uneven: 0.85, sheen: 0.06, crease: 0.007,
+// each leg strap where it cinches the bag (the ridges' height, their distance from the strap's middle, their half width, m); lumpK: the
+// lumps' rate along the body (per m: a few long slack bulges, so the chase camera's outline wanders); fair: the moulded tail fairing
+// aft of the leg bag (its seam's z, the folds' fade ahead of it, m): a stiff satin shell, no folds, its seam a dark welt
+export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.6, lumpM: 0.03, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
+  fair: Object.freeze([1.10, 0.08]),
   pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.016, 0.045, 0.025]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
 export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner: 0.007, tongue: Object.freeze([0.012, 0.0165]), slot: Object.freeze([0.0075, 0.0022, 0.009]),
   tabs: Object.freeze([0.019, 0.008, 0.011]), rib: 0.0032, raise: 0.003, bevel: 0.004 });
-// the helmet's paint: a sun-faded anthracite in a satin finish (linear; its clear coat's share coat and roughness: a gloss blue metallic
-// read as a toy's ball from the chase camera), the carbon-look band's top edge (the direction's height from the centre at the sides,
+// the helmet's paint: a sun-faded mid grey in a satin finish, light enough that its vents and its carbon band read over the dark pod
+// from the chase camera (an anthracite shell read as a plain dark ball there) (linear; its clear coat's share coat and roughness: a gloss
+// blue metallic read as a toy's ball), the carbon-look band's top edge (the direction's height from the centre at the sides,
 // rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius), the visor's bronze mirror and the
 // shell's vents (a plain ball from the chase camera without them)
-export const HELMET = Object.freeze({ shell: Object.freeze([0.055, 0.057, 0.062]), coat: 0.15, rough: 0.55, band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
+export const HELMET = Object.freeze({ shell: Object.freeze([0.17, 0.172, 0.176]), coat: 0.15, rough: 0.55, band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
   mirror: Object.freeze([0.05, 0.042, 0.03]),
   // the vents, in the shell's direction from its centre: the crown's slots (across, their half length along, their middle along; a
   // second pair further out at crown2 across), the rear exhausts (across, up, their half height), the slots' half widths (crown, rear),
   // the moulded lip round each (its width in the direction's units, its height, m)
-  vents: Object.freeze({ crown: Object.freeze([0.13, 0.32, -0.38]), crown2: 0.4, rear: Object.freeze([0.28, 0.12, 0.1]), half: Object.freeze([0.045, 0.07]), lip: 0.06, lipM: 0.0015 }) });
+  vents: Object.freeze({ crown: Object.freeze([0.13, 0.32, -0.38]), crown2: 0.4, rear: Object.freeze([0.28, 0.12, 0.1]), half: Object.freeze([0.06, 0.09]), lip: 0.06, lipM: 0.0015 }) });
 // the sail's tension wrinkles (m: their height at 1 g, each ridge its own share of it; the cloth pulled from the nose and from each
 // tip): ridges fanning aft from the nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's
 // leading edge (tipN, tipL); a ridge is gone where a pixel covers a quarter of its spacing; lower: the lower skin's share. The film's
@@ -337,14 +341,16 @@ fn podFold(p: vec3f) -> f32 {
   let waist = exp(-pow((p.z - ${f(POD_FOLD.waistZ)}) / ${f(POD_FOLD.waistW)}, 2.0)) + 0.6 * exp(-pow((p.z - ${f(POD_FOLD.kneeZ)}) / ${f(POD_FOLD.waistW * 0.7)}, 2.0));
   let ring = sin(p.z * ${f(2 * Math.PI / POD_FOLD.waveM)} + ang * 0.8 + 1.2 * gn(vec2f(p.z * 2.5, ang * 0.7))) * waist
     * (1.0 + ${f(POD_FOLD.uneven)} * (2.0 * gn(vec2f(p.z * ${f(1 / POD_FOLD.waveM)}, ang * 0.5 + 3.7)) - 1.0));
-  let lump = (gn(vec2f(p.z * 4.0, ang * 1.6)) - 0.5) * smoothstep(-0.35, -0.2, p.z) * (1.0 - smoothstep(1.2, 1.35, p.z));
+  let lump = (gn(vec2f(p.z * ${f(POD_FOLD.lumpK)}, ang * 1.6)) - 0.5) * smoothstep(-0.35, -0.2, p.z);
   // the cloth gathered either side of each leg strap (POD_STRAP), cinched under it: a ridge each side, the webbing's line pulled in
   var gather = 0.0;
   for (var k = 0; k < 2; k++) {
     let dz = p.z - select(${f(POD_STRAP.z[0])}, ${f(POD_STRAP.z[1])}, k == 1);
     gather += (exp(-pow((abs(dz) - ${f(POD_FOLD.gather[1])}) / ${f(POD_FOLD.gather[2])}, 2.0)) * (0.7 + 0.6 * gn(vec2f(ang * 3.0, f32(k) * 7.0))) - 0.8 * exp(-pow(dz / ${f(POD_STRAP.webM * 0.6)}, 2.0)));
   }
-  return ${f(POD_FOLD.m)} * ring + ${f(POD_FOLD.lumpM)} * lump + ${f(POD_FOLD.gather[0])} * gather;
+  // the moulded tail fairing aft of POD_FOLD.fair[0]: stiff, so the cloth's folds end ahead of its seam
+  let soft = 1.0 - smoothstep(${f(POD_FOLD.fair[0] - POD_FOLD.fair[1])}, ${f(POD_FOLD.fair[0])}, p.z);
+  return (${f(POD_FOLD.m)} * ring + ${f(POD_FOLD.lumpM)} * lump + ${f(POD_FOLD.gather[0])} * gather) * soft;
 }
 // the folds' slope along the pod (z) and round it (per m of arc), by central differences
 fn podSlope(p: vec3f) -> vec2f {
@@ -576,7 +582,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envSkyline), the sun's glint on it
       if (kind == ${SLOT.film}u) {
         let V = normalize(F.cam.xyz - v.world); let fF = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-        col = col * (1.0 - fF) + envSkyline(reflect(-V, n)) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
+        col = col * (1.0 - fF) + envSkyline(reflect(-V, n), 0.0) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
       }
     }
     case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
@@ -610,8 +616,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       // shoulders to the tail (LOOK.podBack, its edge piped a shade over it), the reserve's container under the chest a shade apart with
       // its grey handle. The webbing (45 mm, a lighter grey, raised, stitched along both edges): each shoulder strap from its suspension
       // anchor over the shoulder and down the chest, the chest strap across between them with its aluminium buckle; the armholes bound
-      // in a raised charcoal edge round the sleeves; the zip along each side between its tapes; the tail's stiff cap in the back's nylon
-      // with a welted rim.
+      // in a raised charcoal edge round the sleeves; the zip along each side between its tapes; the moulded tail fairing (POD_FOLD.fair) in the back's nylon
+      // satin, with a welted rim at its seam.
       // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance). Every line here
       // is by the harness's place (lp), not its coarse rings' normals, ahead of the back panel
       // the armholes: the pod opens round each upper arm where it leaves the harness (the arms' bones from render/pilotLight.js BODY)
@@ -657,7 +663,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let web = max(max(shoulder, chest), legStrap);
       let legDz = min(abs(lp.z - ${f(POD_STRAP.z[0])}), abs(lp.z - ${f(POD_STRAP.z[1])}));
       let legStitch = gline(legDz - ${f(POD_STRAP.webM / 2 * 0.72)}, 0.0012, aa) * legStrap * step(0.45, fract((lp.x + lp.y) * 140.0));
-      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
+      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.fair[0] - 0.02)}, ${f(POD_FOLD.fair[0])}, lp.z));   // none on the fairing, none on the chest's rounded front (its rings' angle would streak there)
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
       // the back's cloth pulled by the shoulder straps and the weight in the harness: creases running back and out from each strap's
       // anchor over the shoulders, fading down the back (POD_FOLD.pull: their height, their spacing across, how far back they run)
@@ -683,7 +689,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let zipD = nw.y + 0.05;
       let zip = gline(zipD, 0.022, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
       let tape = gline(abs(zipD) - 0.05, 0.02, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
-      let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
+      let tail = smoothstep(${f(POD_FOLD.fair[0])}, ${f(POD_FOLD.fair[0] + 0.02)}, lp.z); let rim = gline(lp.z - ${f(POD_FOLD.fair[0] + 0.01)}, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
       let fairing = smoothstep(0.29, 0.33, lp.z);
       let side = mix(${v3(POD_SIDE.side)}, ${v3(POD_SIDE.fairing)}, fairing);
@@ -716,7 +722,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, metalA, bk);
       alb = mix(alb, vec3f(0.035, 0.036, 0.04), ladder);   // the ladder locks' black anodised aluminium
       // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
-      col = shadeM(v.world, n, alb, mix(mix(mix(mix(0.9, 0.75, backW), 0.6, tail), ${f(WEB.rough)}, web), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
+      col = shadeM(v.world, n, alb, mix(mix(mix(mix(0.9, 0.75, backW), 0.45, tail), ${f(WEB.rough)}, web), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
         mix(mix(mix(0.95, 0.9, backW), 0.6, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
@@ -1283,7 +1289,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     let fr2 = max(2.0 * fa / (1.0 + fa), ${f(SAIL_GLASS.mirror)});
     // the sky's blue is polarised and a pane near Brewster's angle mirrors it weakly (SAIL_GLASS.blue: the share of its colour kept
     // over its brightness), so the bubble carries the sky's light and the horizon's line, never a royal-blue cast
-    let env0 = envSkyline(reflect(-levelView(V), n)); let env = mix(vec3f(dot(env0, vec3f(0.2126, 0.7152, 0.0722))), env0, ${f(SAIL_GLASS.blue)});
+    let env0 = envSkyline(reflect(-levelView(V, n), n), 0.0); let env = mix(vec3f(dot(env0, vec3f(0.2126, 0.7152, 0.0722))), env0, ${f(SAIL_GLASS.blue)});
     a = clamp(smoke + (1.0 - smoke) * fr2, 0.0, 1.0);
     refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
     // the smoked acrylic's own body: a grey-green glow of the light it scatters (SAIL_GLASS.tint), never a clear pane's black

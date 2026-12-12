@@ -115,7 +115,7 @@ test('the wheels retract into the fuselage in flight (the record\'s gear 0) and 
 
 test('the shirt\'s finishes are applied where the pilot is shaded: the harness\'s pull on the shirt, the webbing\'s rolled edges', () => {
   const first = (...a) => a[0];
-  const h = wgslScope(SKIN, 'let pull = select(').expr('let h = ', { drape: 0, drapeA: 0, gy: 0, gx: 0, crease: 0, gath: 0, ripple: 0, pull: 1, near: 1 });
+  const h = wgslScope(SKIN, 'let pull = select(').expr('let h = ', { drape: 0, drapeA: 0, gy: 0, gx: 0, crease: 0, gath: 0, ripple: 0, pull: 1, near: 1, nearA: 1 });
   assert.equal(h, +SUIT.pull[0].toFixed(4), 'the harness\'s pull in the shirt\'s folds');
   const web = wgslScope(SKIN, 'let wStitch = ').expr('\n        alb = ', { alb: 0, web: 1, wEdge: 1, wStitch: 0, vec3f: first });
   assert.ok(web < SEAT_HARNESS.web[0] * 0.6, `the webbing's rolled edge darker (${web})`);

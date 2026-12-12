@@ -15,7 +15,7 @@ const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];   // a vecNf read as one channel
 
 test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing root) over the world, by its share', () => {
-  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, R: 0, land: 0, near });
+  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, R: 0, dim: 0, vec3f: first, near });
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 1 }) - 0.45) < 1e-9, 'all the fuselage where it fills the mirror');
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }) - 0.1) < 1e-9, 'the world where it does not');
 });

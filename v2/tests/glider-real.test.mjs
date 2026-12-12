@@ -28,7 +28,7 @@ test('the canopy from outside: a dark pane with the world mirrored over a floor 
   assert.ok(a > 0.85, `the cockpit behind the pane at ${((1 - a) * 100).toFixed(0)} % (the pilot dim)`);
   // the mirrored sky: a saturated blue in, its colour kept only at SAIL_GLASS.blue over its brightness
   const blue = [0.1, 0.3, 0.9], L = lum(blue);
-  const env = [0, 1, 2].map((c) => wgslScope(W, 'let env0 = envSkyline(reflect(-levelView(V), n));').expr('let env = ', { env0: blue[c], dot: () => L, vec3f: first }));
+  const env = [0, 1, 2].map((c) => wgslScope(W, 'let env0 = envSkyline(reflect(-levelView(V, n), n), 0.0);').expr('let env = ', { env0: blue[c], dot: () => L, vec3f: first }));
   const chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
   assert.ok(chroma(env) < 0.6 * chroma(blue), `the sky's blue weak in it (${env.map((x) => x.toFixed(3))})`);
   assert.ok(SAIL_GLASS.tint[1] >= SAIL_GLASS.tint[0] && SAIL_GLASS.tint[1] > SAIL_GLASS.tint[2], 'a grey-green acrylic');
@@ -108,7 +108,7 @@ test('the hang glider\'s webbing is black nylon with its weave, never a pale ban
   assert.ok(lum(WEB.nylon) < 0.08, 'black webbing');
   const alb = wgslScope(W, 'let wRib = ').expr('alb = ', { alb: 0, web: 1, wRib: 0.5, vec3f: first, mix: (a, b, t) => a + (b - a) * t });
   assert.ok(Math.abs(alb - WEB.nylon[0]) < 1e-9, `the strap's colour ${alb}`);
-  const ret = wgslScope(W, 'fn podFold(').expr('  return ', { ring: 0, lump: 0, gather: 1 });
+  const ret = wgslScope(W, 'fn podFold(').expr('  return ', { ring: 0, lump: 0, gather: 1, soft: 1 });
   assert.equal(ret, POD_FOLD.gather[0], 'the gathers in the pod\'s folds');
   assert.ok(POD_FOLD.gather[1] > POD_STRAP.webM / 2, 'the ridges beside the strap, never under it');
   assert.ok(SUIT.shade >= 0.25 && SUIT.drape >= 0.009, 'the sleeves\' folds read at a chase camera');
@@ -133,7 +133,8 @@ globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 const refl = (d, n) => { const k = 2 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]); return d.map((x, i) => x - k * n[i]); };
-const levelView = (V) => wgslScope(GLIDER_LOOK_WGSL, 'fn levelView(').expr('return ', { V: { x: V[0], y: V[1], z: V[2] }, vec3f: (...a) => a, normalize: norm });
+const levelView = (V, n = [1, 0, 0]) => { const S = wgslScope(GLIDER_LOOK_WGSL, 'fn levelView('), env = { V: { x: V[0], y: V[1], z: V[2] }, n: { x: n[0], y: n[1], z: n[2] }, vec3f: (...a) => a, normalize: norm };
+  return S.expr('return ', { ...env, ...S.lets(['k'], env) }); };
 
 test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', () => {
   const obj = (label) => ({ label, createView: () => ({}) }), writes = new Map();
@@ -166,10 +167,11 @@ test('a gloss skin mirrors as from a level eye: the horizon along a fuselage\'s 
   assert.ok(plain[1] < -0.3 && lv[1] > 0.5 * plain[1] && lv[1] < 0, `down ${plain[1].toFixed(3)} plain, ${lv[1].toFixed(3)} level`);
   assert.deepEqual(levelView([0.6, -0.8, 0]).map((x) => +x.toFixed(6)), [0.6, -0.8, 0], 'from below: the plain mirror (a wing\'s underside sees the ground)');
   // where the mirror sees the land under the skyline, the white takes a share of its dark (COAT.landDim)
-  const land = (Ry, sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: Ry }), skylineAt: () => sky }).land;
-  assert.equal(land(-0.1, 0.02), 1, 'under the skyline'); assert.equal(land(0.2, 0.02), 0, 'the sky over it');
-  const ret = (l) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 1, land: l, fc: 0, glint: 0, satin: 0, envSkyline: () => 0, R: 0, near: { rgb: 0, a: 0 } });
-  assert.ok(Math.abs(ret(1) - (1 - COAT.landDim)) < 1e-9 && COAT.landDim >= 0.2, `the land's band in the white: ${ret(1)}`);
+  const land = (Ry, sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: Ry }), skylineAt: () => sky, landStands: () => 1 }).land;
+  assert.equal(land(-0.2, 0.02), 1, 'under the skyline'); assert.equal(land(0.2, 0.02), 0, 'the sky over it');
+  // the land's dark in the white: green kept over red and blue (the forest's colour, COAT.hue), its share COAT.landDim on green
+  const dim = [0, 1, 2].map((k) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let dim = ', { land: 1, vec3f: (...a) => (a.length === 1 ? a[0] : a[k]) }));
+  assert.ok(Math.abs(dim[1] - COAT.landDim) < 1e-9 && dim[0] > dim[1] && dim[2] > dim[1] && COAT.landDim >= 0.2, `the land's band in the white: ${dim}`);
   // the canopy mirrors from the same level view
   const glassR = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'smoke', 'fr2', 'env0'], { dot: () => 1, n: 'n', V: 2, levelView: (v) => v + 3, reflect: (a, b) => [a, b], envSkyline: (r) => r }).env0;
   assert.deepEqual(glassR, [-5, 'n'], 'the canopy\'s mirror along the level view');

@@ -102,12 +102,13 @@ export function onSeatHarness(bp) {
 // the seated pilot's mirror of the sky: none where the reflection looks down under SEAT_ENV[0] of the airframe's up, all of it over SEAT_ENV[1]
 export const SEAT_ENV = Object.freeze([-0.05, 0.35]);
 export const COCKPIT_BOUNCE = Object.freeze({ k: 0.22, warm: Object.freeze([1.0, 0.86, 0.7]) });
-// the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; pull: the sailplane pilot's
+// the flight suit's folds (m: the sleeves' drape, its rate along the arm and round it, drapeK, per m, and the footprint it fades over,
+// drapeFade, m of the bind frame per pixel; the elbow's creases, the wind's ripples along the arm; pull: the sailplane pilot's
 // shirt creased by the harness's shoulder straps, their depth, their rate across and their slant down the chest, rad/m; shade: the valleys' and the
 // ridges' share of the cloth's colour), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
 // their rate along the leg, rad/m, the noise that bends them, rad, and how far each one's depth runs apart, 0 … 1: never a stack of
 // even rings); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
-export const SUIT = Object.freeze({ drape: 0.016, crease: 0.009, ripple: 0.006, pull: Object.freeze([0.0035, 70, 40]), shade: 0.42, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
+export const SUIT = Object.freeze({ drape: 0.026, drapeK: Object.freeze([4, 18]), drapeFade: Object.freeze([0.012, 0.03]), crease: 0.009, ripple: 0.009, pull: Object.freeze([0.0035, 70, 40]), shade: 0.6, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
@@ -192,14 +193,17 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   // the flight suit's sleeves in the wind: a deeper drape drawn out along the arm, the elbow's creases bunched where the arm bends, and the wind's long ripples
   // along the arm (the bind frame's x runs down the arm); the folds' valleys and ridges a stronger shade apart, so they read at a glance
   ['        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;',
-    `        let drapeA = vnoise3(v.bp * vec3f(4.0, 30.0, 30.0)) - 0.5;
+    `        let drapeA = vnoise3(v.bp * vec3f(${SUIT.drapeK[0].toFixed(1)}, ${SUIT.drapeK[1].toFixed(1)}, ${SUIT.drapeK[1].toFixed(1)})) - 0.5;
         let ripple = sin(ax * 52.0 + wob * 9.0 + drapeA * 6.0) * v.g.x * smoothstep(0.22, 0.30, ax);
         // the sailplane pilot's shirt pulled by the harness: creases fanning down and out from each shoulder strap across the chest
         // and the back (SUIT.pull: their depth, rate across, slant), bunched unevenly, gone on the arms
         let px = ax - ${SEAT_HARNESS.strapX.toFixed(4)};
         let pull = select(0.0, sin(px * ${SUIT.pull[1].toFixed(1)} + (v.bp.y - 1.3) * ${SUIT.pull[2].toFixed(1)} + drapeA * 5.0) * (0.5 + vnoise3(v.bp * vec3f(12.0, 5.0, 12.0)))
           * smoothstep(0.012, 0.03, abs(px)) * (1.0 - smoothstep(0.17, 0.21, ax)) * smoothstep(1.05, 1.2, v.bp.y) * (1.0 - smoothstep(1.46, 1.52, v.bp.y)) * gx, INS[I + 11u].w > 0.5);
-        let h = (0.006 * drape * gy + ${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.ripple.toFixed(4)} * ripple + ${SUIT.pull[0].toFixed(4)} * pull) * near;`],
+        // the sleeve's drape and the wind's ripples are several centimetres across, so they stay until a pixel covers a third of a fold
+        // (SUIT.drapeFade, the bind frame's m), long after the fine creases have gone: the chase camera sees the sleeves' folds
+        let nearA = 1.0 - smoothstep(${SUIT.drapeFade[0].toFixed(4)}, ${SUIT.drapeFade[1].toFixed(4)}, fp);
+        let h = (0.006 * drape * gy + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.pull[0].toFixed(4)} * pull) * near + (${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.ripple.toFixed(4)} * ripple) * nearA;`],
   ['        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));', `        alb *= 1.0 + cloth * (${SUIT.shade.toFixed(3)} * ridge + 0.1 * (1.0 - cutLine));`],
 ]);
 // the twin's text (pure; v2/tests/glider-pilot.test.mjs checks every swap lands)
