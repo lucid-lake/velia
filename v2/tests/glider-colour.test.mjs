@@ -63,7 +63,8 @@ test('the paraglider\'s canopy: orange over most of the span, nowhere in the lak
 });
 
 test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahead of the canopy, a band in from each tip, the fin\'s top over the letters', () => {
-  const at = (lp, wing, tail, au) => wgslScope(W, 'fn sailDayglo(').lets(['nose', 'tip', 'fin'], { lp, wing, tail, au, aa: 0.002, gband: (d, w, aa) => 1 - Math.min(1, Math.max(0, (Math.abs(d) - (w - aa)) / (2 * aa))) });
+  const gband = (d, w, aa) => 1 - Math.min(1, Math.max(0, (Math.abs(d) - (w - aa)) / (2 * aa)));   // the WGSL's, its edges a pixel soft
+  const at = (lp, wing, tail, au) => wgslScope(W, 'fn sailDayglo(').lets(['nose', 'tip', 'fin'], { lp, wing, tail, au, aa: 0.002, gband });
   const g = (lp, wing, tail, au) => { const r = at(lp, wing, tail, au); return wing ? r.tip : tail ? r.fin : r.nose; };
   assert.equal(g({ x: 0, y: -0.1, z: BODY.noseZ + 0.1 }, false, false, 0), 1, 'the nose');
   assert.equal(g({ x: 0, y: 0.1, z: SAIL_CANOPY.z0 }, false, false, 0), 0, 'clear of the canopy\'s frame');
@@ -76,6 +77,7 @@ test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahea
   assert.equal(g({ x: 0, y: SAIL_MARK.y, z: 4 }, false, true, 0), 0, 'the letters on white');
   assert.ok(SAIL_DAYGLO.finY > SAIL_MARK.y + SAIL_MARK.h / 2 + 0.02, 'the band clear of the letters');
   // the skin's colour where the mark is whole: the day-glo, warm against the lake
-  const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['alb'], { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailDayglo: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0, vec3f: v }).alb);
+  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailDayglo: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
+  const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint', 'alb'], { ...env, vec3f: v }).alb);
   warm(skin, 'the marked gelcoat', 0.22);
 });

@@ -600,19 +600,23 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12; var back = vec3f(0.9);
       // the film a clear laminate over the orange, with a gloss; the Dacron matte woven: orange at the leading edge (paler where the sun
       // has faded it toward the nose), cream aft; the keel's pocket (the trailing edge's cloth sewn round the keel) charcoal
-      if (kind == ${SLOT.film}u) { alb = ${v3(PANELS.dye.film)} * (1.0 + crinkle) * (1.0 - ${f(XPLY.dark)} * scrim); rough = 0.6; fabric = 1.0; tr = ${f(PANELS.transmit.film)}; back = ${v3(PANELS.tint.film)}; }
-      else if (kind == ${SLOT.dacronLE}u) { alb = ${v3(PANELS.dye.le)} * (1.0 + 0.25 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint.le)}; }
+      if (kind == ${SLOT.film}u) { alb = ${v3(PANELS.dye.film)} * (1.0 + crinkle) * (1.0 - ${f(XPLY.dark)} * scrim);
+        rough = 0.6; fabric = 1.0; tr = ${f(PANELS.transmit.film)}; back = ${v3(PANELS.tint.film)}; }
+      else if (kind == ${SLOT.dacronLE}u) { alb = ${v3(PANELS.dye.le)} * (1.0 + 0.25 * wearN) * (1.0 + 0.5 * crinkle);
+        rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint.le)}; }
       else if (kind == ${SLOT.dacronTE}u) {
         let pocket = select(0.0, 1.0, v.slot == ${SLOT.dacronTE}u && abs(lp.x) < 0.1);
         alb = mix(${v3(PANELS.dye.te)}, ${v3(PANELS.dye.keel)}, pocket) * (1.0 - 0.18 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)};
         back = mix(${v3(PANELS.tint.te)}, ${v3(throughTint(PANELS.dye.keel))}, pocket);
       }
       else {
-        alb = mix(mix(mix(${v3(PANELS.dye.under)}, ${v3(PANELS.dye.outer)}, outer), ${v3(PANELS.dye.band)}, band), ${v3(PANELS.dye.keel)}, keelP) * (1.0 + crinkle) * (1.0 - 0.35 * uSeam); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)};
+        alb = mix(mix(mix(${v3(PANELS.dye.under)}, ${v3(PANELS.dye.outer)}, outer), ${v3(PANELS.dye.band)}, band), ${v3(PANELS.dye.keel)}, keelP);
+        alb *= (1.0 + crinkle) * (1.0 - 0.35 * uSeam); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.under)};
         // the light through it: its own colour (an orange panel glows orange, never the red of two orange layers' product), dimmed by
         // the top's panel over it and that panel's batten pockets
         let topT = select(${f(PANELS.transmit.film)}, ${f(PANELS.transmit.le)}, over != ${SLOT.film}u);
-        back = mix(mix(mix(${v3(throughTint(PANELS.dye.under))}, ${v3(throughTint(PANELS.dye.outer))}, outer), ${v3(throughTint(PANELS.dye.band))}, band), ${v3(throughTint(PANELS.dye.keel))}, keelP) * topT * (1.0 - 0.75 * gline(bd, 0.022, aa)) * (1.0 - 0.5 * uSeam);
+        back = mix(mix(mix(${v3(throughTint(PANELS.dye.under))}, ${v3(throughTint(PANELS.dye.outer))}, outer), ${v3(throughTint(PANELS.dye.band))}, band),
+          ${v3(throughTint(PANELS.dye.keel))}, keelP) * topT * (1.0 - 0.75 * gline(bd, 0.022, aa)) * (1.0 - 0.5 * uSeam);
       }
       alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.6, top) * batten);   // the batten pockets darker on top: the ribs read from the chase
       alb = mix(alb, ${v3(PANELS.dye.pipe)}, select(0.0, 0.85, top) * seam);   // the charcoal piping on the panels' seams
@@ -933,7 +937,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let nm = bumpN(n, v.rp, lam);
       n = bumpN(n, v.rp, lam + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine);
       // the sealing tape a cooler white than the gelcoat (a clear film over the hinge, its edge a band a chase camera still sees)
-      let alb = mix(${v3(LOOK.gelcoat)}, ${v3(DYE.dayglo)}, sailDayglo(v.lp, wing, tail, au, aa)) * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink) * mix(vec3f(1.0), ${v3(SAIL_TAPE)}, tape);
+      let paint = mix(${v3(LOOK.gelcoat)}, ${v3(DYE.dayglo)}, sailDayglo(v.lp, wing, tail, au, aa));
+      let alb = paint * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink) * mix(vec3f(1.0), ${v3(SAIL_TAPE)}, tape);
       // the root's mirror: the fuselage and the canopy in the wing's polish (the wing's top inboard), from the airframe's frame
       var near = vec4f(0.0);
       if (wing && top && au < ${f(2 * SAIL_MIRROR.reachM / SAIL_WING.spanM)}) {
