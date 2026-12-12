@@ -162,6 +162,23 @@ test('the gusts: rough in a ridge\'s lee and over sunlit land, smooth over the l
   assert.ok(leeR > 2 * lakeR, `the lee ${leeR.toFixed(2)} m/s RMS vs the lake ${lakeR.toFixed(2)}`);
 });
 
+test('the gusts: a rotor only where the lee slope is steep enough to part the flow; the evening air goes smooth aloft (glass-off), never at the surface', () => {
+  // the craft 20 m over a slope falling downwind at 1 in 20 (no rotor) and at 0.4 (a rotor), against flat land, in 7 m/s at dusk
+  const swOver = (fall) => {
+    const m = make({ windField: wind(7, 0), height: (x) => Math.max(0, 400 - fall * x), gusts: true, hour: 20.5 }), p = { x: 500, y: 400 - fall * 500 + 20, z: 0 };
+    m.setT(0); m.air.frame(p, POLARS.hang);
+    return m.air.view().gust.sw;
+  };
+  const flat = swOver(0), gentle = swOver(0.05), steep = swOver(0.4);
+  assert.ok(Math.abs(gentle - flat) < 0.02 * flat, `a 1-in-20 lee ${gentle.toFixed(3)} vs flat land ${flat.toFixed(3)} m/s`);
+  assert.ok(steep > 1.5 * flat, `a 0.4 lee ${steep.toFixed(3)} vs flat land ${flat.toFixed(3)} m/s`);
+  // the day's heating D: at 0.29 (18:45) the wind's eddies 150 m up keep under half their noon strength; at the surface (the
+  // cat's paws' 10 m) and at noon nothing changes
+  const noon = gustSigma(150, 9, 0, 0, 0, 1), eve = gustSigma(150, 9, 0, 0, 0, 0.29);
+  assert.ok(eve.sw < 0.5 * noon.sw && eve.sh < 0.5 * noon.sh, `150 m at 18:45 ${eve.sw.toFixed(2)} vs noon ${noon.sw.toFixed(2)} m/s`);
+  assert.equal(gustSigma(10, 9, 0, 1, 0, 0.29).sh, gustSigma(10, 9, 0, 1, 0, 1).sh);
+});
+
 // fly each craft hands off and straight at trim through one air (feel() every tick, the flight model's own step): its roll rate,
 // the bumps (its vertical acceleration, m/s²) and its pitch
 function flyRun(id, { seed = 3, hour = 14 } = {}) {

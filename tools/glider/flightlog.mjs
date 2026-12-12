@@ -3,8 +3,8 @@
 //   node tools/glider/flightlog.mjs                print the table: every birthplace at 12:00 and 18:45, then the scenarios
 //   node tools/glider/flightlog.mjs --fixture      also write v2/tests/fixtures/glider-ref.json (the reference outputs)
 // The pass line (read by v2/tests/glider-log.test.mjs): from each start's Launch, the circling pilot climbs 1.5 m/s or more over
-// 2 min at noon and 100 m or more at 18:45 in the launch thermal (calmGain: the same flight with the gusts off), still climbs in the
-// gusts (gain) at about the calm rate across the starts, and the same pilot with every vertical air term off (the no-lift mutant: no
+// 2 min at noon and 100 m or more at 18:45 in the launch thermal, in the gusts (gain), at about the climb of the same flight with the
+// gusts off (calmGain) across the starts, and the same pilot with every vertical air term off (the no-lift mutant: no
 // thermal, ridge, storm or gust; the wind still carries it) gains less than 60 m. The hands-off beginner is judged on the ridge line (sim/glider/ridgeLine.js): from
 // every start it never comes within 15 m of the crowns, the ground or the lake in 2 min (handsClear: its feet's least height over them).
 // The pilot circles where the eagle circles: the eagle marks the launch thermal's column at the wing's height (the

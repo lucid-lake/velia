@@ -213,7 +213,8 @@ test('a crash seen from the pilot\'s eye dips to dark and holds that view until 
   assert.ok(Math.hypot(last.pos[0] - c.p.x, last.pos[2] - c.p.z) > 5, 'then from behind, off the wing');
 });
 
-// a low stall into the meadow at (x, 0): S held from 11 m up, flown to the crash
+// a low stall into the meadow at (x, 0): S held from 9 m up, flown to the crash (from 11 m the 15:00 sun's convective gusts can let
+// the wing recover from the stall's break and land on its feet: a sure crash starts lower)
 function stallCrash(G, x = 0) {
   G.place({ x, y: GROUND + POLARS.hang.footM + 9, z: 0, heading: 0 }); G.hold(['KeyS']);
   for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});

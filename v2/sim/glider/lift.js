@@ -35,9 +35,9 @@
 // drifts with the horizontal air at the wing, integrated here frame by frame (thermals.js stays pure), at most 2 km from its
 // source; once the wing has been over 1 km from the drifted column for 30 s, the column stands over its source again.
 // The gusts' strength is set once a frame where the craft is (gustSigma): the wind's mechanical turbulence (MIL-F-8785C's low-
-// altitude model: σw = 0.1 × the surface wind, the horizontal gusts larger and longer near the ground), stronger in a ridge's lee
-// (the rotor), plus the convection over sunlit land by the day's heating; over the lake the cold water stops the convection and the
-// smooth surface takes some of the wind's. A slow lognormal level (bursts, about 100 s long) makes quiet stretches and rough ones.
+// altitude model: σw = 0.1 × the surface wind, the horizontal gusts larger and longer near the ground), stronger in a steep lee
+// (the rotor), settling above the surface layer as the day's heating fades (the evening's glass-off), plus the convection over
+// sunlit land by the day's heating; over the lake the cold water stops the convection and the smooth surface takes some of the wind's. A slow lognormal level (bursts, about 100 s long) makes quiet stretches and rough ones.
 // The field and its bursts are a function of the seed and the time since fresh() (a launch), so the launch's look-ahead (a fresh
 // air of the same seed: sim/glider/ridgeLine.js) flies the gusts the wing will meet.
 // The drawn band follows FableFlight's scene (gust_globals): the field read at the water and the grass, slipped back to the surface
@@ -55,11 +55,13 @@ export const LIFT = Object.freeze({
   ridge: { probes: [250, 750], wts: [0.6, 0.4], shift: 0.4, lr: 300, rampM: 40, lee: 0.6, min: -2.5, max: 3.0 },
   lake: { base: 0.10, day: 0.20, depth: [-5, -60] },
   storm: { core: -2.0, front: 1.0 },
-  // the gusts (gustSigma): σw per m/s of surface wind (MIL-F-8785C's 0.1, calmed); × (1 + lee) in a ridge's lee over leeWindMs; σw per
-  // m/s of the day's thermal strength over sunlit land; the lake's share of the wind's; σw at most maxW m/s, σu at most hMax × maxW;
-  // cutM: vertical eddies over about this size are the thermals' and the ridge's air, so the wing's vertical gusts taper above it; the
-  // burst level's time (s) and its scale
-  turb: Object.freeze({ mech: 0.06, lee: 1.5, leeWindMs: 5, conv: 0.08, lake: 0.5, maxW: 0.8, hMax: 1.5, cutM: 150, burstS: 100, burst: 0.3 }),
+  // the gusts (gustSigma): σw per m/s of surface wind (MIL-F-8785C's 0.1, calmed); × (1 + lee) in a ridge's lee over leeWindMs, where the
+  // lee slope (the ground's fall along the wind) is steep enough to part the flow into a rotor (leeSlope: none under 1 in 10, full at
+  // 0.3); σw per m/s of the day's thermal strength over sunlit land; the lake's share of the wind's; σw at most maxW m/s, σu at most
+  // hMax × maxW; cutM: vertical eddies over about this size are the thermals' and the ridge's air, so the wing's vertical gusts taper
+  // above it; the burst level's time (s) and its scale; glassM: as the day's heating fades the air settles (the evening's glass-off, the
+  // morning's still air) and the wind's eddies die above the surface layer, from glassM[0] to glassM[1] m above the ground
+  turb: Object.freeze({ mech: 0.06, lee: 1.5, leeWindMs: 5, leeSlope: Object.freeze([0.1, 0.3]), conv: 0.08, lake: 0.5, maxW: 0.8, hMax: 1.5, cutM: 150, burstS: 100, burst: 0.3, glassM: Object.freeze([30, 150]) }),
   // the drawn band (air.drawn): the slip eases in over [100, 400] m above the ground, out over slipS; the bands' scale within lenM
   draw: Object.freeze({ highM: Object.freeze([100, 400]), slipS: 20, lenM: Object.freeze([80, 500]) }),
   rotor: { rms: 2.7, cellM: 150, cellS: 4 },   // rms: the noise's gain to unit RMS (the lattice's value noise has an RMS of 0.37)
@@ -90,11 +92,13 @@ const FT = 0.3048;
 // the gusts' RMS (m/s) and length scales (m) at zg m above the ground in a surface wind of U m/s: leeK 0..1 the ridge's lee there,
 // lakeK 0..1 the lake under it, convW the convection's σw (m/s) there; MIL-F-8785C's low-altitude form (h in feet: Lw = h,
 // Lu = h / (0.177 + 0.000823 h)^1.2, σu = σw / (0.177 + 0.000823 h)^0.4 to 1,000 ft), blended to its 1,750 ft scale by 2,000 ft;
-// the convection's eddies isotropic, at the same scales; σw within maxW, σu within hMax × maxW → out { sh, lh, sw, lw }
-export function gustSigma(zg, U, leeK, lakeK, convW, T = LIFT.turb, out = {}) {
+// the convection's eddies isotropic, at the same scales; heat 0..1 the day's heating (dayCurve): the wind's eddies above the surface
+// layer keep only its share (glassM); σw within maxW, σu within hMax × maxW → out { sh, lh, sw, lw }
+export function gustSigma(zg, U, leeK, lakeK, convW, heat = 1, T = LIFT.turb, out = {}) {
   const hf = Math.max(10, zg / FT), lowLu = hf / (0.177 + 0.000823 * Math.min(hf, 1000)) ** 1.2, lowR = 1 / (0.177 + 0.000823 * Math.min(hf, 1000)) ** 0.4;
   const up = smooth(1000, 2000, hf), lw = (Math.min(hf, 1000) * (1 - up) + 1750 * up) * FT, lh = (lowLu * (1 - up) + 1750 * up) * FT;
-  const mech = T.mech * Math.max(0, U) * (1 + T.lee * leeK) * (1 - (1 - T.lake) * lakeK) * (1 - 0.7 * smooth(300, 1500, zg));
+  const mech = T.mech * Math.max(0, U) * (1 + T.lee * leeK) * (1 - (1 - T.lake) * lakeK) * (1 - 0.7 * smooth(300, 1500, zg))
+    * (1 - (1 - clamp(heat, 0, 1)) * smooth(T.glassM[0], T.glassM[1], zg));
   const ratio = lowR * (1 - up) + up, conv = Math.max(0, convW) * (1 - lakeK);
   out.sw = Math.min(T.maxW, Math.hypot(mech, conv)); out.sh = Math.min(T.hMax * T.maxW, Math.hypot(mech * ratio, conv));
   out.lw = lw; out.lh = lh;
@@ -171,10 +175,10 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     gs.fresh = false;
     const h = height(p.x, p.z), zg = Math.max(0, p.y - Math.max(0, h));
     const r = ridge(p.x, p.z, zg);
-    const leeK = r && r.w0 < 0 ? smooth(0, 0.5, -r.w0) * smooth(T.leeWindMs - 1, T.leeWindMs + 1, F.U) / (1 + (zg / L.ridge.lr) ** 2) : 0;
+    const leeK = r && r.w0 < 0 ? smooth(T.leeSlope[0], T.leeSlope[1], -r.w0 / F.U) * smooth(T.leeWindMs - 1, T.leeWindMs + 1, F.U) / (1 + (zg / L.ridge.lr) ** 2) : 0;
     const lakeK = h < 0 ? smooth(-2, -20, h) : 0;
     const convW = T.conv * thermals.T.wPeak * F.D * (1 - smooth(0.8 * env.ceilM, env.ceilM, p.y));
-    gustSigma(zg, F.U, leeK, lakeK, convW, T, sg);
+    gustSigma(zg, F.U, leeK, lakeK, convW, F.D, T, sg);
     if (dt > 0) gs.t += dt;
     gs.k = Math.min(3, Math.exp(T.burst * burstAt(gs.t) - T.burst * T.burst));
     gs.chord = craft ? craft.areaM2 / craft.spanM : 0;
@@ -266,7 +270,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
   function drawn(eye, out, o = 0) {
     if (!field || !F.ok || !(F.U > 0.05)) return null;
     const T = L.turb, convW = T.conv * thermals.T.wPeak * F.D;
-    gustSigma(10, F.U, 0, 1, 0, T, sea); gustSigma(10, F.U, 0, 0, convW, T, land);
+    gustSigma(10, F.U, 0, 1, 0, F.D, T, sea); gustSigma(10, F.U, 0, 0, convW, F.D, T, land);
     if (!(sea.sh > 0) && !(land.sh > 0)) return null;
     out[o] = F.ux; out[o + 1] = F.uz; out[o + 2] = F.U; out[o + 3] = sea.sh * gs.k;
     out[o + 4] = land.sh * gs.k; out[o + 5] = eye.x; out[o + 6] = eye.y; out[o + 7] = eye.z;
