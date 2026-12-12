@@ -575,8 +575,8 @@ async function boot() {
   // ctx is the bag they share (getters: what boot makes later). plugins.run(anchor) stands where a feature was called by hand ---
   // the played seam (engine/player.js): the boat, or a played thing added by its row (Tessie: living/lakePlugins.js TESSIE attach)
   const player = createPlayer({ boat: () => B?.state ?? null });
-  // the activity switch (engine/activitySwitch.js, engine/activities.js): T; an activity's chunk is fetched on its first pick, a veiled
-  // one's entry under the page's veil (sea.hooks). The menu card up, a race, typing: T does nothing
+  // the activity switch (engine/activitySwitch.js, engine/activities.js): T; a chunk fetched on its first pick, a veiled row
+  // entered under sea.hooks' veil. The card up, a race, typing: T does nothing
   let carriedAs = pendingPick?.go && pendingPick.as !== 'halcyon' ? pendingPick.as ?? null : null;   // a go word on a far pin: the reload enters that activity there
   const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
   let actButton = null;   // the top bar's activity button (made with the hooks below)
@@ -585,8 +585,8 @@ async function boot() {
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
     card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { if (carriedAs && (activities.current === carriedAs || activities.stats().last === carriedAs)) carriedAs = null; if (carriedAs) return carriedAs; const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity
-    picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; },   // carriedAs kept while its chunk could not be made (the next close tries again)
-    veil: () => sea?.hooks,
+    picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; },   // kept while her chunk could not be made (the next close tries again)
+    due: () => !!carriedAs, veil: () => sea?.hooks,
     wheel: P.headless ? null : activityWheel });
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)

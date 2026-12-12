@@ -6,7 +6,8 @@
 //             reduced motion it is a cut (the chart's own glide)
 //   menu      Esc, the bar's Menu or Chart, N: the same chart centred on the boat (the panel's width kept clear on the left, so the panel
 //             never covers her), her track behind her; the ground is glass over the live lake on a desktop and a tablet (90 %, a 14 px
-//             blur), opaque with the lake paused on a phone; a pin's one action is Sail from here (a move under the veil, then the menu closes)
+//             blur), opaque with the lake paused on a phone; a pin's one action is Sail from here (a move under the veil, then the menu closes;
+//             flying the glider, Launch here: the menu closes and the craft launches there)
 //   gone      the chart stops (no frame loop)
 // A page over the live lake (feature setupScene, a desktop and a tablet: ui/lakePage.js): while a Help page (Setup, Keys, What's new,
 // Credits, About) is on the card at home or in the menu, or a book (the Photobook, the Logbook) sits in its place, the chart fades out
@@ -180,7 +181,8 @@ export function mountMapScreen({ host, root = globalThis.document?.getElementByI
 
   // events: a pin tapped at the entrance is the pick; a move in the menu closes it so the veil is seen; the card's Esc goes to the chart's card first
   const offSel = chart.on('select', (row) => { if (entrance && st() === 'home' && row?.kind === 'birthplace' && row.via !== 'chip') bp()?.pick?.(row.ref); });   // a pin tapped is the pick; a chip only shows the card (its Sail from here picks)
-  const offAct = chart.on('action', (e) => { if (!entrance && (e.action === 'sail' || e.action === 'swim' || e.action === 'backToBoat') && e.result?.ok) home()?.close?.(); });
+  const MOVES = new Set(['sail', 'swim', 'launchHere', 'backToBoat']);
+  const offAct = chart.on('action', (e) => { if (!entrance && MOVES.has(e.action) && e.result?.ok) home()?.close?.(); });
   // a press on the boat on the map resumes sailing from where she is: the same close as Esc or Resume (NAV is kept as it is)
   const offBoat = chart.on('boat', () => { if (!entrance && st() === 'menu') home()?.close?.(); });
   // a tap on the water no longer closes the menu (owner, 2026-11-18): in play it opens the water's card (Set as target, Add waypoint);

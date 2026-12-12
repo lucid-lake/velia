@@ -848,7 +848,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       dialModules?.update();
       keyHelp.frame();   // the keys panel: its rows again when the page's facts differ, the boat's moments while it is open (ui/keyHelp.js)
       // the cockpit up (ui/cockpitUp.js): the helm line reads it
-      ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played });
+      ckUp = cockpitUp({ form: station?.form ?? null, stationShown: !!station?.shown, fold: !!calm.fold, preset: calm.mode, modeDials: showsDials(world.modeId?.() ?? homeId()), played: !!services.get('played')?.played || !!services.get('activities')?.entering });
       dayClock.step(dt);   // a time pick's fade and its cut, in every mode (Cruise's sheet picks too), before the frame draws
       if (!sailing()) { flat?.update(dt); chart?.update(dt); return; }   // Cruise: the Calm HUD, the edges (they hide by mode), the chart
       // the two-boats cue (owner, 2026-11-27): one line, once ever, with the cockpit up in Sail; the lean skipper's TIP rule places it

@@ -112,8 +112,8 @@ test('the veil lifts on the step after the cut, so the first frame it shows is t
     assert.ok(cut, 'the flight drawn');
   }
   const { G } = make({ render: () => null });
-  assert.equal(G.swap().why, 'loading'); assert.equal(G.waiting, true, 'waiting on the pipelines');
-  G.back({ cut: true }); assert.equal(G.waiting, false, 'dropped by a back');
+  assert.equal(G.swap().why, 'loading'); assert.equal(G.entering, true, 'entering: waiting on the pipelines');
+  G.back({ cut: true }); assert.equal(G.entering, false, 'dropped by a back');
 });
 
 test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand within a few seconds, then the end', () => {
