@@ -40,7 +40,8 @@ export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // and the neck where the helmet's opening shows them: in the bind frame (m) above y, the line rising rise metres a metre out from x0 off
 // the spine, so it takes the neck and the head and stops short of the shoulders and the upper arms (they reach 1.54 m in the bind pose)
 export const BALACLAVA = Object.freeze({ y: 1.49, x0: 0.09, rise: 4.0 });
-export const underBalaclava = (bp, capped = false) => !capped && bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);   // the shader's rule (capped: the sailplane's pilot)
+// the shader's rule (capped: the sailplane's pilot, bare-headed)
+export const underBalaclava = (bp, capped = false) => !capped && bp[1] > BALACLAVA.y + BALACLAVA.rise * Math.max(Math.abs(bp[0]) - BALACLAVA.x0, 0);
 // the eye in the pilot's own head (the pilot's view, and a glance round from it): the head and the neck under the balaclava's line are
 // not drawn (the record's spare float: the water cut's height, unused with no cut), so the eye never looks out through the face or
 // the cap; eyeInHead(rows, head, eye) → true when the eye is within r of the head joint (rows: the wing's, head: headRows' frame)
@@ -93,7 +94,9 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     if (INS[I + 11u].w > 0.5) { skyAdd += sunPerp() * ${v3(COCKPIT_BOUNCE.warm)} * ${COCKPIT_BOUNCE.k.toFixed(3)} * (0.5 - 0.5 * dot(c1, nF)); } }`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
-      if (INS[I + 11u].w < 0.5 && v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5; }
+      if (INS[I + 11u].w < 0.5 && v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) {
+        alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5;
+      }
       if (v.bp.y > ${GLOVE.y.toFixed(3)} && abs(v.bp.x) > INS[I + 6u].w - ${GLOVE.over.toFixed(3)}) {
         let cuffBand = 1.0 - smoothstep(${GLOVE.band.toFixed(3)} - 0.003, ${GLOVE.band.toFixed(3)} + 0.003, abs(v.bp.x) - INS[I + 6u].w + ${GLOVE.over.toFixed(3)});
         alb = mix(${v3(GLOVE.palm)}, ${v3(GLOVE.cuff)}, cuffBand) * (0.92 + 0.16 * vnoise3(v.bp * 160.0) * (1.0 - smoothstep(0.0015, 0.005, length(fwidth(v.bp)))));
@@ -111,7 +114,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let hw = max(length(fwidth(v.bp)), 1e-4); let ax = abs(v.bp.x);
         let strap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(ax - ${SEAT_HARNESS.strapX.toFixed(4)})))
           * step(${SEAT_HARNESS.lapY.toFixed(4)}, v.bp.y) * step(v.bp.y, ${SEAT_HARNESS.topY.toFixed(4)});
-        let lap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)}))) * step(ax, ${SEAT_HARNESS.lapX.toFixed(4)});
+        let lap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)})))
+          * step(ax, ${SEAT_HARNESS.lapX.toFixed(4)});
         let buckle = 1.0 - smoothstep(${SEAT_HARNESS.buckleR.toFixed(4)} - hw, ${SEAT_HARNESS.buckleR.toFixed(4)} + hw, length(vec2f(v.bp.x, v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)})));
         let web = max(strap, lap) * (1.0 - buckle);
         alb = mix(alb, ${v3(SEAT_HARNESS.web)}, web); rough = mix(rough, 0.7, web); fabric = mix(fabric, 0.8, web); skinK = skinK * (1.0 - max(web, buckle));
