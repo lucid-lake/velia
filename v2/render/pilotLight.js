@@ -32,11 +32,12 @@ export function pilotKey(s) {
   const h = Math.hypot(s[0], s[2]) || 1, c = Math.cos(KEY.elevDeg * DEG);
   return [s[0] / h * c, e, s[2] / h * c];
 }
-// the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), bluish
-const GLOW = Object.freeze([0.12, 0.13, 0.15]);
+// the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), warm
+// with the orange and cream cloth it comes through (gliderMesh.js PANELS.dye)
+const GLOW = Object.freeze([0.17, 0.12, 0.08]);
 // the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit) in the
-// marigold dye's colour, over the share of the pilot's sky the canopy fills (about a third)
-export const PARA_GLOW = Object.freeze([0.075, 0.042, 0.016]);
+// orange dye's colour, over the share of the pilot's sky the canopy fills (about a third)
+export const PARA_GLOW = Object.freeze([0.082, 0.038, 0.010]);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b
 // (the elbow where the figure's IK puts it: render/gliderPilot.js pilotTargets, v2/tests/glider-pilot.test.mjs)
 const sh = PILOT.shoulder, el = [0.436, -0.026, -0.209];
@@ -62,7 +63,7 @@ export function sailTransmit(p, s) {
   const c = (z - leZ(u)) / chordAt(u);
   if (c <= 0 || c >= 1) return [1, 1, 1];
   const le = PANELS.le0 - PANELS.leTip * u, T = PANELS.transmit, tint = PANELS.tint;
-  const k = c < le ? T.le : c > PANELS.te ? T.te : T.film, col = c < le || c > PANELS.te ? tint : [1, 1, 1];
+  const k = c < le ? T.le : c > PANELS.te ? T.te : T.film, col = c < le ? tint.le : c > PANELS.te ? tint.te : tint.film;
   const ds = c < HANG.lower.closeAt && u < HANG.lower.spanShare ? PANELS.ds : 1;
   const bd = Math.abs(((u * HANG.battens + 0.5) % 1) - 0.5) / HANG.battens * (HANG.spanM / 2), bat = 0.25 + 0.75 * smoothstep(BATTEN_M * 0.6, BATTEN_M * 1.4, bd);
   return col.map((v) => v * k * ds * bat);
@@ -85,10 +86,11 @@ fn pilotSail(p: vec3f, s: vec3f) -> vec3f {
   let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * u;
   let dac = c < le || c > ${f(PANELS.te)};
   var k = select(${f(PANELS.transmit.film)}, select(${f(PANELS.transmit.te)}, ${f(PANELS.transmit.le)}, c < le), dac);
+  let tint = select(${v3(PANELS.tint.film)}, select(${v3(PANELS.tint.te)}, ${v3(PANELS.tint.le)}, c < le), dac);
   if (c < ${f(HANG.lower.closeAt)} && u < ${f(HANG.lower.spanShare)}) { k *= ${f(PANELS.ds)}; }
   let bd = abs(fract(u * ${HANG.battens}.0 + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
   k *= mix(0.25, 1.0, smoothstep(${f(BATTEN_M * 0.6)}, ${f(BATTEN_M * 1.4)}, bd));
-  return select(vec3f(1.0), ${v3(PANELS.tint)}, dac) * k;
+  return tint * k;
 }
 // the sunlit ground's light on a face whose normal's up is ny (the forest and the lake a few hundred metres down)
 fn groundBounce(ny: f32) -> vec3f { return (LIGHT.sun.rgb + LIGHT.sky.rgb) * ${f(GROUND)} * (0.5 - 0.5 * clamp(ny, -1.0, 1.0)); }
