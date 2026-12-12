@@ -25,7 +25,7 @@ export const HANG = Object.freeze({
 });
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
   visor: 15, carabiner: 16, cell: 17, cellUnder: 18, riser: 19,   // 17 to 19: the paraglider's (render/paraMesh.js)
-  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29 });   // 20 on: the sailplane's (render/sailplaneMesh.js)
+  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29, knob: 30 });   // 20 on: the sailplane's (render/sailplaneMesh.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
@@ -155,8 +155,8 @@ export function meshBuilder() {
       }
     }
   }
-  // a tube from a to b, radius r (an ellipse ra × rb, the long axis along `long` when given), seg sides
-  function tube(a, b, ra, rb, seg, s, long = null) {
+  // a tube from a to b, radius r (an ellipse ra × rb, the long axis along `long` when given), seg sides; uc its vertices' u
+  function tube(a, b, ra, rb, seg, s, long = null, uc = 0) {
     const ax = norm(sub(b, a));
     let u = long ? norm(sub(long, ax.map((x) => x * (long[0] * ax[0] + long[1] * ax[1] + long[2] * ax[2])))) : norm(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
     const w = cross(ax, u);
@@ -165,7 +165,7 @@ export function meshBuilder() {
     for (let i = 0; i < seg; i++) {
       const t0 = (i / seg) * 2 * Math.PI, t1 = ((i + 1) / seg) * 2 * Math.PI;
       const p00 = ring(a, t0), p01 = ring(a, t1), p10 = ring(b, t0), p11 = ring(b, t1), n0 = nAt(t0), n1 = nAt(t1);
-      push(p00, n0, s); push(p10, n0, s); push(p11, n1, s); push(p00, n0, s); push(p11, n1, s); push(p01, n1, s);
+      push(p00, n0, s, uc); push(p10, n0, s, uc); push(p11, n1, s, uc); push(p00, n0, s, uc); push(p11, n1, s, uc); push(p01, n1, s, uc);
     }
   }
   // a lofted body along z: rings of (centre y, half width, half height, superellipse e, groove g) at stations; closed at both ends.

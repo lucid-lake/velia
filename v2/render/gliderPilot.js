@@ -28,7 +28,7 @@ import { pickLook } from '../../src/sim/props/paddler/look.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
-  kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }), cap: Object.freeze([0.36, 0.30, 0.19, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
+  kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }), cap: Object.freeze([0.055, 0.065, 0.085, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
@@ -53,6 +53,12 @@ export function eyeInHead(rows, head, eye) {
 // the pod hides them, and where its fairing narrows past the knees the loose trousers' cloth and the shoes stood out through it
 export const IN_POD = Object.freeze({ k: 0.02, y: 0.75 });
 export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y;   // w: the instance's spare alpha (the shader's rule)
+// the gloves every pilot wears (bind frame, m: the arms out along x at the shoulders' height, over y): from over inside the sleeve's cuff
+// (a gauntlet over it) out to the fingertips, its cuff band band wide in a lighter nylon over the dark synthetic leather (linear);
+// underGlove(bp, cuff) is the shader's rule
+export const GLOVE = Object.freeze({ y: 1.25, over: 0.05, band: 0.035, palm: Object.freeze([0.028, 0.028, 0.031]), cuff: Object.freeze([0.06, 0.064, 0.072]) });
+export const underGlove = (bp, cuff) => bp[1] > GLOVE.y && Math.abs(bp[0]) > cuff - GLOVE.over;
+const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; shade: the valleys' and the
 // ridges' share of the cloth's colour), deeper than a paddler's shirt
 const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, shade: 0.16 });
@@ -65,7 +71,16 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0)); }`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
-      if (v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5; }`],
+      if (v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) { alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5; }
+      if (v.bp.y > ${GLOVE.y.toFixed(3)} && abs(v.bp.x) > INS[I + 6u].w - ${GLOVE.over.toFixed(3)}) {
+        let cuffBand = 1.0 - smoothstep(${GLOVE.band.toFixed(3)} - 0.003, ${GLOVE.band.toFixed(3)} + 0.003, abs(v.bp.x) - INS[I + 6u].w + ${GLOVE.over.toFixed(3)});
+        alb = mix(${v3(GLOVE.palm)}, ${v3(GLOVE.cuff)}, cuffBand) * (0.92 + 0.16 * vnoise3(v.bp * 160.0) * (1.0 - smoothstep(0.0015, 0.005, length(fwidth(v.bp)))));
+        rough = 0.62; fabric = 0.7; skinK = 0.0; sheen = 0.35;
+      }`],
+  // the sailplane pilot's cotton twill cap: its diagonal weave (gone once a pixel spans it) and its crown sun-faded
+  ['      alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0;',
+    `      alb = max(compensate(INS[I + 11u].rgb, nF, 0.7), vec3f(0.04)); rough = 0.9; sheen = 0.45; fabric = 1.0;
+      alb *= (0.96 + 0.08 * sin((v.bp.x + v.bp.y) * 2400.0) * (1.0 - smoothstep(0.0003, 0.0008, length(fwidth(v.bp))))) * (1.0 + 0.25 * smoothstep(0.3, 0.9, nF.y));`],
   ['      let around = col.x; let up = col.y;', '      if (INS[I + 12u].w >= 0.0) { discard; }\n      let around = col.x; let up = col.y;'],
   // the flight suit's sleeves in the wind: a deeper drape drawn out along the arm, the elbow's creases bunched where the arm bends, and the wind's long ripples
   // along the arm (the bind frame's x runs down the arm); the folds' valleys and ridges a stronger shade apart, so they read at a glance
@@ -180,7 +195,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     const cut = PILOT_LOOK.cut;
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)
     ins[23] = cut.shirtHem; ins[27] = cut.cuff; ins[31] = cut.hem; ins[35] = cut.knee; ins[39] = cut.elbow;
-    // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a sand twill cap (the cap colour: render/kayaks.js)
+    // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a faded navy twill cap (the cap colour: render/kayaks.js)
     if (cap) ins.set(PILOT_LOOK.cap, 44); else ins[47] = 0;
     ins[51] = sunShare == null ? k : -sunShare;   // the pilot's light (the blade colour's spare alpha: PILOT_SKIN_SWAPS): the hang glider's upright share, or the paraglider's sun share negated
     const hi = kayakRender.json.bones.indexOf('Head');

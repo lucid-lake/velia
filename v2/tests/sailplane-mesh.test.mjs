@@ -5,10 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD } from '../render/sailplaneMesh.js';
+import { buildSailMesh, chordAt, wingAt, bodyAt, bulgeAt, sailTargets, hoodAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, HOOD, KNOBS, KNOB_CODE } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { SHAPES, gliderShadow } from '../render/glider.js';
+import { SHAPES, gliderShadow, KNOB_COLOUR } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
@@ -124,4 +124,17 @@ test('from the pilot\'s seat: the glare shield spans the cockpit sill to sill ov
   assert.ok(-pitch < half * 0.4, `the horizon ${(((-pitch) / half) * 50 + 50).toFixed(0)} % down the frame`);
   assert.ok(down([0, CANOPY.panelTop, CANOPY.z0]) - pitch > 0, 'the canopy\'s front under the frame\'s middle: the lake ahead over it');
   assert.ok(HOOD.wool.at + HOOD.wool.len < CANOPY.panelZ - CANOPY.z0, 'the yaw string ahead of the panel');
+});
+
+test('the cockpit\'s colour-coded handles: the airbrake, the trim, the release and both canopy locks, each knob inside the cockpit, at most on the sill, at the near level only, in four colours a pilot knows apart', () => {
+  const R = M.runs, knobs = [];
+  for (let i = R.near.first; i < R.near.first + R.near.count; i++) if (M.data[i * VF + 6] === SLOT.knob) knobs.push([M.data[i * VF], M.data[i * VF + 1], M.data[i * VF + 2], M.data[i * VF + 7]]);
+  assert.ok(knobs.length > 0 && !slotsOf(R.mid).has(SLOT.knob) && !slotsOf(R.far).has(SLOT.knob), 'drawn near, not mid or far');
+  assert.deepEqual([...new Set(KNOBS.map((k) => k.code))].sort(), Object.keys(KNOB_CODE).sort(), 'every handle');
+  for (const [x, y, z, u] of knobs) {
+    const b = bodyAt(z);
+    assert.ok(Math.abs(x) < b.a * 0.94 && y < b.yc + 0.02 && y > b.yc - b.low, `a knob at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)} inside the cockpit, at most on the sill`);
+    assert.ok(Object.values(KNOB_CODE).includes(u), `its colour code ${u}`);
+  }
+  for (let a = 0; a < 4; a++) for (let c = a + 1; c < 4; c++) assert.ok(Math.max(...KNOB_COLOUR[a].map((x, j) => Math.abs(x - KNOB_COLOUR[c][j]))) > 0.15, `colours ${a} and ${c} apart`);
 });

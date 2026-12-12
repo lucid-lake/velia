@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod, eyeInHead } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
@@ -168,6 +168,20 @@ test('the balaclava covers the neck and the head, never the shoulders past the n
   }
   assert.equal(miss.neck, 0, `${miss.neck} neck vertices bare under the helmet's opening`);
   assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
+});
+
+test('every pilot wears gloves: each hand and finger is gloved (in the bind frame, where the shader paints it), the glove\'s gauntlet over the sleeve\'s cuff, never the upper arm, the body or the head', () => {
+  const n = { hand: 0, bare: 0, wrong: 0 }, cuff = PILOT_LOOK.cut.cuff;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], on = underGlove(v.p, cuff);
+    if (/hand|thumb|index|middle|ring|pinky/.test(b)) { n.hand++; if (!on) n.bare++; }
+    if (/upperarm|spine|pelvis|neck|Head|clavicle|thigh|calf|foot/.test(b) && on) n.wrong++;
+  }
+  assert.ok(n.hand > 50, `${n.hand} hand vertices`);
+  assert.equal(n.bare, 0, `${n.bare} of ${n.hand} hand vertices bare`);
+  assert.equal(n.wrong, 0, `${n.wrong} vertices off the hands and forearms gloved`);
 });
 
 test('prone in the pod the calves and the feet are not drawn (the pod hides them); standing, and seated under a paraglider, all of the legs are', () => {

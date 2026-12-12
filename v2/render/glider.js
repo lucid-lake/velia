@@ -12,11 +12,11 @@
 //                   catches the light on one side and falls off on the other, a soft gloss with the sky in it, translucent against the
 //                   sun; the lower surface white Dacron with lake-blue outer panels, a navy band behind the leading edge and the keel's
 //                   pocket, chordwise seams, glowing in its own colours with the sun through the top's panel over it (the top's batten
-//                   pockets dark lines through both); satin anodised tubes, the carbon basetube with its grip tape, steel fittings and
+//                   pockets dark lines through both); dull grey anodised tubes, the carbon basetube with its grip tape, steel fittings and
 //                   the carabiner; the harness's nylon (dark slate sides, a charcoal belly, a lake-blue back panel piped in pale grey,
-//                   pale grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's seam
+//                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's seam
 //                   band, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
-//                   round the sleeves), the reserve's container, the full-face helmet (blue metallic over a carbon-look chin bar and
+//                   round the sleeves), the reserve's container, the full-face helmet (navy metallic over a carbon-look chin bar and
 //                   lower band, a black rubber seal, trim and visor pivots, a charcoal chin curtain round the neck) and its wide smoked
 //                   visor with a bronze mirror on the figure's head. Worn, not new: sun
 //                   fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the terrain's shadow where
@@ -27,16 +27,18 @@
 //                   colours (marigold, the lake blue at the tips, a cream chevron), each cell's seams and its sheen on the bulge, glowing
 //                   against the sun; the lower skin a shade deeper with the cells' open mouths dark at the nose; the risers' webbing;
 //                   its seated pilot in the canopy's shade (pilotSunShare)
-//   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines of 2.2 mm, its 26
-//                   mains alone at the mid level) as ribbons facing the eye, at least a pixel
+//   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines, colour-coded by
+//                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level) as ribbons facing the eye, at least a pixel
 //                   wide with their coverage scaled by their true width, so a far wire thins out instead of crawling
 //   'glider-shadow' premultiplied black, no depth written: the wing's and the pilot's soft shadow on the ground or the lake under the
 //                   sun (gliderShadow: the planform and the pilot projected along the sun onto the first ground they meet, blurred
 //                   by the sun's disc with the distance, fading out 400 to 600 m up)
 //   'glider-glass'  premultiplied, depth-tested, no depth written, both faces: the sailplane's canopy over the cockpit and the pilot
-//                   (fsGlass: the sky by Fresnel, the sun's glint, a faint smoke, the frame's black band at its ends). The sailplane's skin
-//                   is white gelcoat under a clear coat with its control surfaces' cut lines, bugs on the leading edges and grime on the
-//                   belly; its wing bends up SAIL_FLEX m a g at the tip
+//                   (fsGlass: the world by Fresnel, the sun's glint, the acrylic's smoke, the frame's black band at its ends). The sailplane's
+//                   skin is white gelcoat polished under a clear coat, mirroring the sky, the horizon and the lake or the land under it
+//                   (render/gliderLook.js envAt), with its control surfaces' gaps and sealing tape, the contest letters on its fin, bugs on
+//                   the leading edges and grime on the belly; its cockpit's colour-coded handles and its lit displays; its wing bends up
+//                   SAIL_FLEX m a g at the tip
 //   'glider-motes'  premultiplied, no depth written: a few pollen and dust motes lifting in a slow spiral at working thermals' bases
 //                   near the eye, forward-scattering toward the sun, each at least 1.5 px with its energy kept; and the feet's spray
 //                   on a skim (kind 4: fine white drops)
@@ -63,8 +65,8 @@ import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
-import { GLIDER_LOOK_WGSL } from './gliderLook.js';
-import { buildParaMesh, LINE, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
+import { GLIDER_LOOK_WGSL, LOOK } from './gliderLook.js';
+import { buildParaMesh, LINE, LINE_LOOK, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -84,7 +86,7 @@ export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner
   tabs: Object.freeze([0.019, 0.008, 0.011]), rib: 0.0032, raise: 0.003, bevel: 0.004 });
 // the helmet's paint: the blue metallic (linear), the carbon-look band's top edge (the direction's height from the centre at the sides,
 // rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius) and the visor's bronze mirror
-export const HELMET = Object.freeze({ blue: Object.freeze([0.032, 0.105, 0.36]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
+export const HELMET = Object.freeze({ blue: Object.freeze([0.020, 0.045, 0.110]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
   mirror: Object.freeze([0.05, 0.042, 0.03]) });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
@@ -103,14 +105,28 @@ const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`, v2 =
 // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, the sailplane's climb m/s: its vario); the helmet's three rows in the wing
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
-// hang glider, 1 the paraglider, 0); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, 0, 0)
+// hang glider, 1 the paraglider, the land's share under it: landShare); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, 0, 0)
 const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, REC = WR + 2;
 // the downwash: a skim under 5 m over the water ruffles a patch under the wing (its gusts roughen the water as a cat's paw does), the
 // ripples' faces catching the bright sky over the deep blue lake (a dark patch is lost on it), WASH.widthM wide, trailing WASH.lenM
 // behind, drifting back along the track; glint: the ripples' sky share at full strength, cover: how much of the lake under them they hide
 export const WASH = Object.freeze({ widthM: 6, lenM: 20, aheadM: 2, glint: 0.7, cover: 0.3 });
+// the sailplane's contest letters on the fin (m, the airframe's frame): their centre's height and place along, each glyph's width and
+// height, the pitch from one to the next, the stroke's width
+export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pitch: 0.235, stroke: 0.045 });
+// the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green)
+export const SAIL_GLASS = Object.freeze({ smoke: 0.26, tint: Object.freeze([0.020, 0.028, 0.028]) });
+// the sailplane's handle knobs (linear, by render/sailplaneMesh.js KNOB_CODE): the airbrake blue, the release yellow, the canopy red, the trim green
+export const KNOB_COLOUR = Object.freeze([Object.freeze([0.02, 0.07, 0.30]), Object.freeze([0.55, 0.40, 0.02]), Object.freeze([0.38, 0.03, 0.02]), Object.freeze([0.03, 0.16, 0.05])]);
+// the panel's displays (m, the airframe's x across and y up in the panel's plane): the moving map (its centre, half sizes), the radio's
+// LCD (centre, half sizes) and the FLARM's round display (centre, radius); lit: their light against the sky's on a white card
+export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05, -0.092]), half: Object.freeze([0.04, 0.026]) }),
+  radio: Object.freeze({ c: Object.freeze([-0.07, -0.092]), half: Object.freeze([0.03, 0.013]) }), flarm: Object.freeze({ c: Object.freeze([-0.135, -0.072]), r: 0.017 }), lit: 4.0,
+  // the map's reach (m from its centre to its side), the lake and Emerald Bay as ellipses over the world's x, z fitted to the terrain's
+  // shore (their centres and radii; the shore broken by noise) and its colours (linear: the chart's water and land)
+  mapM: 3000, lake: Object.freeze({ c: Object.freeze([6500, -15500]), r: Object.freeze([8800, 16500]) }), bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.03, 0.09, 0.30]), land: Object.freeze([0.22, 0.24, 0.13]) });
 // the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them
-export const CANOPY = Object.freeze({ marigold: Object.freeze([0.56, 0.23, 0.018]), blue: Object.freeze([0.016, 0.062, 0.24]), cream: Object.freeze([0.60, 0.55, 0.46]),
+export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016]), blue: Object.freeze([0.012, 0.040, 0.13]), cream: Object.freeze([0.50, 0.46, 0.38]),
   tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
@@ -207,6 +223,24 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   // rp: the point from the eye, the turn and the offset summed apart (small numbers for the harness's bump: render/kayaks.js bumpN)
   o.wf = p; o.wn = n; o.rp = vec3f(dot(r0.xyz, p), dot(r1.xyz, p), dot(r2.xyz, p)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz); return o;
 }
+// the fin's contest letters (SAIL_MARK: a fictional pair, black vinyl on both sides), read nose to tail from either side: by the
+// segments of each glyph in the fin's plane (along z, up y), their stroke's coverage at least a pixel soft
+fn sailSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+fn sailLetters(lp: vec3f, aa: f32) -> f32 {
+  let side = select(-1.0, 1.0, lp.x < 0.0);
+  let q = vec2f(side * (lp.z - ${f(SAIL_MARK.z)}) + ${f((SAIL_MARK.pitch + SAIL_MARK.w) / 2)}, lp.y - ${f(SAIL_MARK.y - SAIL_MARK.h / 2)});
+  let W = ${f(SAIL_MARK.w)}; let H = ${f(SAIL_MARK.h)};
+  var d = 1e3;
+  // K: the stem, the arm up to the right, the leg from the arm down to the right
+  d = min(d, sailSeg(q, vec2f(0.0, 0.0), vec2f(0.0, H)));
+  d = min(d, sailSeg(q, vec2f(0.0, 0.40 * H), vec2f(W, H)));
+  d = min(d, sailSeg(q, vec2f(0.38 * W, 0.628 * H), vec2f(W, 0.0)));
+  // T, one pitch on
+  let t = q - vec2f(${f(SAIL_MARK.pitch)}, 0.0);
+  d = min(d, sailSeg(t, vec2f(0.0, H), vec2f(W, H)));
+  d = min(d, sailSeg(t, vec2f(0.5 * W, 0.0), vec2f(0.5 * W, H)));
+  return 1.0 - smoothstep(${f(SAIL_MARK.stroke / 2)} - aa, ${f(SAIL_MARK.stroke / 2)} + aa, d);
+}
 @fragment fn fsSolid(v: GV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
   var n = normalize(v.n); if (!ff) { n = -n; }
@@ -215,6 +249,7 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
   // turned down (the sail's lower surface, the tubes' undersides)
   sunVis = shadowAt(v.world, abs(dot(n, sun)));
   skyAdd = groundBounce(n.y);
+  gEnvLand = GI[${PR}].w;
   // the pilot's things: the sail's shade, the body's own and the sky the wing hides, in the wing's frame (render/pilotLight.js)
   if (v.slot >= ${SLOT.pod}u && v.slot <= ${SLOT.carabiner}u) {
     let sw = vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), sun), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), sun), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), sun));
@@ -241,7 +276,7 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
       if (top) { kind = over; }
       let seam = select(0.0, max(max(gline((c - le) * ch, 0.012, aa), gline((c - ${f(PANELS.te)}) * ch, 0.012, aa)), gline(lp.x, 0.012, aa) * (1.0 - smoothstep(0.0, 0.05, au))), top);
       let sx = lp.x * 9.0 + lp.z * 9.0; let sz = lp.x * 9.0 - lp.z * 9.0;
-      let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5 * (1.0 - smoothstep(4.0, 12.0, length(F.cam.xyz - v.world)));
+      let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5;   // gline keeps its energy: a far scrim greys to its mean
       let wearN = (1.0 - smoothstep(0.0, 0.35, au)) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
       // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
@@ -265,7 +300,7 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
       let NAVY = vec3f(0.018, 0.045, 0.14); let LAKE = vec3f(0.03, 0.10, 0.28);
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12; var back = vec3f(0.9);
       // the film a cool, faintly grey laminate with a gloss; the Dacron matte woven: navy at the leading edge, the lake's blue aft
-      if (kind == ${SLOT.film}u) { alb = vec3f(0.50, 0.51, 0.53) * (1.0 + crinkle) * (1.0 - 0.10 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
+      if (kind == ${SLOT.film}u) { alb = ${v3(LOOK.film)} * (1.0 + crinkle) * (1.0 - 0.45 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
       else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.010, 0.024, 0.085), vec3f(0.04, 0.065, 0.15), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint)} * 0.8; }
       else if (kind == ${SLOT.dacronTE}u) { alb = LAKE * (1.0 - 0.18 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; back = ${v3(PANELS.tint)} * 0.8; }
       else {
@@ -279,16 +314,16 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
       if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
       col = cloth(v.world, n, alb, rough, fabric, tr, back);
     }
-    case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised; worn near the corners and the hang point
+    case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
       let scr = gn(vec2f(lp.y * 40.0, lp.x * 40.0 + lp.z * 40.0));
-      col = metalShade(v.world, n, vec3f(0.52, 0.53, 0.55) * (0.9 + 0.15 * scr), 0.45, 1.0, 1.0);
+      col = metalShade(v.world, n, ${v3(LOOK.anodised)} * (0.9 + 0.15 * scr), 0.6, 1.0, 1.0);
     }
     case ${SLOT.carbon}u: {   // the carbon basetube under a clear coat; lighter matte grip tape at the hands
       let grip = smoothstep(0.30, 0.34, abs(lp.x)) * (1.0 - smoothstep(0.5, 0.54, abs(lp.x)));
       col = paint(v.world, n, mix(vec3f(0.025, 0.026, 0.028), vec3f(0.05, 0.05, 0.05), grip), mix(0.4, 0.85, grip), mix(0.6, 0.0, grip), 1.0, 1.0);
     }
-    case ${SLOT.fitting}u: { col = metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 0.9, 1.0); }
-    case ${SLOT.carabiner}u: { col = metalShade(v.world, n, vec3f(0.70, 0.70, 0.72), 0.25, 1.0, 1.0); }
+    case ${SLOT.fitting}u: { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.45, 0.9, 1.0); }
+    case ${SLOT.carabiner}u: { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.35, 1.0, 1.0); }
     case ${SLOT.pod}u, ${SLOT.chute}u: {
       if (GI[${PR}].z > 0.5) {
         // the paraglider's seated harness: matte charcoal nylon, the reserve's container a shade apart, creases along the body
@@ -361,19 +396,19 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
       let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
       let fairing = smoothstep(0.29, 0.33, lp.z);
-      let side = mix(vec3f(0.055, 0.058, 0.066), vec3f(0.21, 0.22, 0.235), fairing);
+      let side = mix(vec3f(0.055, 0.058, 0.066), vec3f(0.12, 0.125, 0.132), fairing);
       var alb = mix(side, vec3f(0.07, 0.072, 0.08), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
-      alb = mix(alb, vec3f(0.42, 0.43, 0.44), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
-      alb = mix(alb, vec3f(0.035, 0.095, 0.24), backW);
+      alb = mix(alb, vec3f(0.14, 0.145, 0.15), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
+      alb = mix(alb, ${v3(LOOK.podBack)}, backW);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
-      alb = mix(alb, vec3f(0.42, 0.43, 0.44), max(pipe, tape) * 0.9);
+      alb = mix(alb, vec3f(0.14, 0.145, 0.15), max(pipe, tape) * 0.9);
       alb = mix(alb, vec3f(0.16, 0.165, 0.17), band);
-      alb = mix(alb, vec3f(0.30, 0.305, 0.31), web);
+      alb = mix(alb, vec3f(0.19, 0.195, 0.2), web);
       alb = mix(alb, vec3f(0.06), stitch * 0.6);
       alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
-      alb = mix(alb, vec3f(0.035, 0.095, 0.24), tail);
-      alb = mix(alb, vec3f(0.45, 0.46, 0.47), rim);
+      alb = mix(alb, ${v3(LOOK.podBack)}, tail);
+      alb = mix(alb, vec3f(0.16, 0.165, 0.17), rim);
       alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08 * (1.0 - web);
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
@@ -451,24 +486,34 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
     }
     case ${SLOT.riser}u: { col = shadeM(v.world, n, vec3f(0.02, 0.025, 0.045), 0.6, 0.0, 0.3, 0.9, 0.0); }
     case ${SLOT.sailWing}u, ${SLOT.sailTail}u, ${SLOT.sailBody}u: {
-      // white gelcoat under a clear coat, as the glass-fibre skin is finished: the wing's aileron and airbrake cut lines, the tail's
-      // rudder and elevator hinges (fine dark gaps); the day's bugs along the leading edges; a little grime on the belly behind the wheel
+      // white gelcoat polished under a clear coat, as the glass-fibre skin is finished: it mirrors the sky, the horizon's line and
+      // the lake or the land under it (envAt); the laminate's long waves and the orange peel break that mirror (faded where a pixel
+      // covers the pebble), the spar's line printing through the wing's top. The control surfaces' hinge gaps: a dark slot with its
+      // shadow side and the sealing tape's satin band along the top skin; the airbrake's cover; the day's bugs along the leading edges;
+      // a little grime on the belly behind the wheel; the contest letters on the fin (sailLetters)
       let wing = v.slot == ${SLOT.sailWing}u; let tail = v.slot == ${SLOT.sailTail}u;
       let top = v.uc.y >= 0.0; let c = abs(v.uc.y); let au = abs(v.uc.x);
-      var gap = 0.0;
+      var gap = 0.0; var tape = 0.0; var ch = 1.0;
       if (wing) {
-        let ch = ${f(SAIL_WING.root)} * (1.0 - 0.5 * au);
-        gap = gline((c - 0.80) * ch, 0.004, aa) * smoothstep(0.545, 0.55, au) * (1.0 - smoothstep(0.95, 0.955, au));
-        gap = max(gap, gline((au - 0.55) * ${f(SAIL_WING.spanM / 2)}, 0.004, aa) * step(0.80, c) * select(1.0, 0.0, au > 0.56));
+        ch = ${f(SAIL_WING.root)} * (1.0 - 0.5 * au);
+        let hinge = (c - 0.80) * ch; let outer = smoothstep(0.545, 0.55, au) * (1.0 - smoothstep(0.95, 0.955, au));
+        gap = gline(hinge, 0.003, aa) * outer + 0.45 * gline(hinge - 0.006, 0.006, aa) * outer;   // the slot, then its shadow aft of it
+        gap = max(gap, gline((au - 0.55) * ${f(SAIL_WING.spanM / 2)}, 0.003, aa) * step(0.80, c) * select(1.0, 0.0, au > 0.56));
+        tape = gband(hinge + 0.03, 0.022, aa) * outer * select(0.0, 1.0, top);
         // the airbrake's cover on the top skin: a box from 30 to 42 % of the half span, 48 to 52 % of the chord
         let box = gline(max((abs(au - 0.36) - 0.06) * ${f(SAIL_WING.spanM / 2)}, (abs(c - 0.50) - 0.02) * ch), 0.003, aa);
         gap = max(gap, box * select(0.0, 1.0, top));
       }
-      if (tail) { let fin = v.lp.y < ${f(TAIL.finTop.y - 0.01)}; gap = gline((c - select(0.68, 0.62, fin)) * select(0.5, 0.7, fin), 0.004, aa); }
+      if (tail) { let fin = v.lp.y < ${f(TAIL.finTop.y - 0.01)}; let hz = (c - select(0.68, 0.62, fin)) * select(0.5, 0.7, fin); gap = gline(hz, 0.003, aa) + 0.45 * gline(hz - 0.006, 0.006, aa); }
       let bugs = select(0.0, step(0.93, gh(floor(v.lp.xz * 90.0))) * (1.0 - smoothstep(0.004, 0.03, c)) * (1.0 - smoothstep(0.9, 0.95, au)), wing || tail);
       let belly = select(0.0, (1.0 - smoothstep(-0.38, -0.25, v.lp.y)) * smoothstep(0.1, 0.3, v.lp.z) * (1.0 - smoothstep(0.6, 1.6, v.lp.z)), v.slot == ${SLOT.sailBody}u);
-      let alb = vec3f(0.80, 0.80, 0.78) * (1.0 - 0.75 * gap) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly);
-      col = paint(v.world, n, alb, 0.32, 0.9, 1.0, 1.0);
+      let ink = select(0.0, sailLetters(v.lp, aa), tail);
+      let fine = 1.0 - smoothstep(0.004, 0.015, aa);
+      let hb = ${f(LOOK.waveM)} * gn(vec2f(v.lp.x * 1.3 + v.lp.y * 0.7, v.lp.z * 2.1)) + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine
+        + select(0.0, 0.0008 * exp(-pow((c - 0.32) * ch / 0.05, 2.0)), wing && top);
+      n = bumpN(n, v.rp, hb);
+      let alb = ${v3(LOOK.gelcoat)} * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink);
+      col = paint(v.world, n, alb, mix(0.32, 0.5, tape), mix(1.0, 0.55, max(tape, ink)), 1.0, 1.0);
     }
     case ${SLOT.cockpit}u: {   // the tub's grey gelcoat, the footwell under the panel and the glare shield in their shade
       let well = smoothstep(${f(SAIL_CANOPY.panelZ - 0.15)}, ${f(SAIL_CANOPY.panelZ + 0.45)}, v.lp.z);
@@ -477,40 +522,62 @@ fn pilotN(n: vec3f, p: vec3f, sl: u32) -> vec3f {
     case ${SLOT.panel}u: {
       // the panel in the glare shield's shade (the more the higher under it): matte black, its instruments' black faces in worn bezels,
       // white ticks and needles: the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine
-      // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the compass and the FLARM's dial
+      // o'clock, on the climb) and the altimeter (a turn a 1000 ft, on the height over the lake); under them the lit displays (PANEL):
+      // the moving map (the lake and the land about the craft, heading up, the course line and the glider's mark), the radio's amber
+      // LCD with its frequency, the FLARM's round display (its ring of lights, one lit toward the traffic it last saw)
       let q = v.lp.xy; var face = 0.0; var ink = 0.0; var bez = 0.0;
       let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
-      let ang = array<f32, 5>(radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), radians(-90.0 + 27.0 * climb), 6.28318 * fract(ft / 1000.0), 0.0, 0.0);
-      let ctr = array<vec2f, 5>(vec2f(-0.105, -0.02), vec2f(0.0, -0.02), vec2f(0.105, -0.02), vec2f(-0.07, -0.098), vec2f(0.07, -0.098));
-      let rad = array<f32, 5>(0.038, 0.038, 0.038, 0.027, 0.027);
-      for (var k = 0; k < 5; k++) {
-        let d = q - ctr[k]; let l = length(d); let r = rad[k];
+      let ang = array<f32, 3>(radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), radians(-90.0 + 27.0 * climb), 6.28318 * fract(ft / 1000.0));
+      let ctr = array<vec2f, 3>(vec2f(-0.105, -0.02), vec2f(0.0, -0.02), vec2f(0.105, -0.02));
+      for (var k = 0; k < 3; k++) {
+        let d = q - ctr[k]; let l = length(d); let r = 0.038;
         face = max(face, 1.0 - smoothstep(r - 0.002, r, l));
         bez = max(bez, gline(l - r - 0.003, 0.0035, aa));
-        let a = atan2(d.x, d.y); let tk = abs(fract(a / 6.28318 * select(12.0, 8.0, k > 2) + 0.5) - 0.5) * 6.28318 * l;
+        let a = atan2(d.x, d.y); let tk = abs(fract(a / 6.28318 * 12.0 + 0.5) - 0.5) * 6.28318 * l;
         ink = max(ink, gline(tk, 0.0011, aa) * step(0.74 * r, l) * step(l, 0.92 * r));
-        if (k < 3) {
-          let dir = vec2f(sin(ang[k]), cos(ang[k])); let t = clamp(dot(d, dir), -0.15 * r, 0.82 * r);
-          ink = max(ink, gline(length(d - dir * t), 0.0013, aa)); ink = max(ink, 1.0 - smoothstep(0.004, 0.0055, l));
-        }
+        let dir = vec2f(sin(ang[k]), cos(ang[k])); let t = clamp(dot(d, dir), -0.15 * r, 0.82 * r);
+        ink = max(ink, gline(length(d - dir * t), 0.0013, aa)); ink = max(ink, 1.0 - smoothstep(0.004, 0.0055, l));
       }
-      // the radio between them: a grey LCD, its frequency a row of dim digits
-      let rd = abs(q - vec2f(0.0, -0.098)) - vec2f(0.032, 0.016);
-      let lcd = 1.0 - smoothstep(-0.001, 0.0, max(rd.x, rd.y));
-      let digits = step(abs(q.y + 0.098), 0.0035) * step(0.4, fract(q.x * 170.0)) * step(abs(q.x), 0.02);
       let shade = mix(0.25, 1.0, 1.0 - smoothstep(-0.12, ${f(SAIL_CANOPY.panelTop)}, q.y));
       var alb = mix(vec3f(0.022, 0.022, 0.024), vec3f(0.008), face) + vec3f(0.10, 0.10, 0.095) * bez;
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
-      alb = mix(alb, mix(vec3f(0.09, 0.095, 0.09), vec3f(0.025), digits), lcd);
-      col = paint(v.world, n, alb, mix(0.8, 0.15, face), 0.6 * face, shade, shade);
+      // the displays: their glass a gloss black over the light they give (lit: a sunlit screen's read beside the panel's paint)
+      let lit = dot(ambientAt(vec3f(0.0, 1.0, 0.0)), vec3f(0.2126, 0.7152, 0.0722)) / PI * ${f(PANEL.lit)};
+      let md = abs(q - ${v2(PANEL.map.c)}) - ${v2(PANEL.map.half)}; let mapIn = 1.0 - smoothstep(-0.0008, 0.0, max(md.x, md.y));
+      let mq = (q - ${v2(PANEL.map.c)}) / ${f(PANEL.map.half[0])} * ${f(PANEL.mapM)};
+      let rt = normalize(vec2f(GI[0].x, GI[2].x)); let fw = -normalize(vec2f(GI[0].z, GI[2].z));
+      let wq = vec2f(GI[0].w, GI[2].w) + rt * mq.x + fw * mq.y;
+      let lake = min(length((wq - ${v2(PANEL.lake.c)}) / ${v2(PANEL.lake.r)}), length((wq - ${v2(PANEL.bay.c)}) / ${v2(PANEL.bay.r)})) + 0.12 * (gn(wq / 900.0) - 0.5) + 0.05 * (gn(wq / 260.0) - 0.5);
+      let mpx = max(fwidth(mq.x), 1.0);
+      var mapC = mix(${v3(PANEL.water)}, ${v3(PANEL.land)}, smoothstep(1.0 - mpx / 4000.0, 1.0 + mpx / 4000.0, lake));
+      mapC = mix(mapC, vec3f(0.55, 0.05, 0.45), gline(mq.x, 40.0, mpx) * step(0.0, mq.y));   // the course line ahead
+      let tri = max(abs(mq.x) * 2.2 + mq.y * 0.9, -mq.y) - 160.0;
+      mapC = mix(mapC, vec3f(0.01), 1.0 - smoothstep(-mpx, mpx, tri));   // the glider's mark at the centre
+      let rd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.radio.half)}; let lcd = 1.0 - smoothstep(-0.0008, 0.0, max(rd.x, rd.y));
+      let rq = q - ${v2(PANEL.radio.c)};
+      let digits = step(abs(rq.y), 0.0045) * step(0.35, fract(rq.x * 160.0)) * step(abs(rq.x), 0.022);
+      let fl = length(q - ${v2(PANEL.flarm.c)}); let flIn = 1.0 - smoothstep(${f(PANEL.flarm.r)} - 0.0008, ${f(PANEL.flarm.r)}, fl);
+      let fa = atan2(q.x - ${f(PANEL.flarm.c[0])}, q.y - ${f(PANEL.flarm.c[1])});
+      let led = (1.0 - smoothstep(0.0018, 0.0026, length(vec2f(fl - ${f(PANEL.flarm.r * 0.72)}, (fract(fa / 6.28318 * 12.0 + 0.5) - 0.5) * 6.28318 * fl)))) * flIn;
+      let ledOn = step(abs(fa - 0.9), 0.3);
+      alb = mix(alb, vec3f(0.006), max(max(mapIn, lcd), flIn));
+      col = paint(v.world, n, alb, mix(mix(0.8, 0.15, face), 0.08, max(max(mapIn, lcd), flIn)), max(0.6 * face, 0.9 * max(max(mapIn, lcd), flIn)), shade, shade);
+      col += lit * (mapC * mapIn + mix(vec3f(0.05, 0.035, 0.012), vec3f(0.9, 0.55, 0.12), digits) * lcd + (mix(vec3f(0.04), vec3f(0.95, 0.6, 0.1), ledOn) * led + vec3f(0.01) * flIn));
     }
     case ${SLOT.hood}u: {
-      // the glare shield: black flock (it kills the panel's reflection in the glass: no gloss, a faint grain, the canopy's frame and
-      // the pilot shading it from the sky); its rim facing the pilot a moulded edge, a little worn, smooth enough to catch the light
+      // the glare shield: black flock (it kills the panel's reflection in the glass: no gloss, a fine grain, the canopy's frame and
+      // the pilot shading it from the sky), the day's dust settled on it; its rim facing the pilot a moulded edge, a little worn,
+      // smooth enough to catch the light
       let rim = select(0.0, 1.0, v.uc.y < -0.5);
       let grain = gh(floor(v.lp.xz * 500.0)) - 0.5;
-      let alb = vec3f(0.010, 0.010, 0.011) * (1.0 + 0.3 * grain) + vec3f(0.03) * rim;
-      col = shadeM(v.world, n, alb, mix(1.0, 0.6, rim), 0.0, 0.0, 1.0 - 0.6 * rim, 0.0) * mix(0.55, 0.8, rim);
+      let dust = step(0.985, gh(floor(v.lp.xz * 900.0))) * (1.0 - smoothstep(0.0008, 0.002, aa));
+      let alb = vec3f(0.020, 0.020, 0.021) * (1.0 + 0.35 * grain) + vec3f(0.035, 0.032, 0.028) * dust + vec3f(0.03) * rim;
+      col = shadeM(v.world, n, alb, mix(1.0, 0.6, rim), 0.0, 0.0, 1.0 - 0.6 * rim, 0.0) * mix(0.75, 0.85, rim);
+    }
+    case ${SLOT.knob}u: {   // the handles' moulded knobs in their colour code (KNOB_COLOUR by KNOB_CODE: render/sailplaneMesh.js), satin, a little worn
+      let k = u32(clamp(round(v.uc.x), 0.0, 3.0));
+      let alb = array<vec3f, 4>(${KNOB_COLOUR.map(v3).join(', ')})[k] * (0.9 + 0.2 * gn(vec2f(v.lp.y * 300.0, v.lp.z * 300.0)));
+      col = paint(v.world, n, alb, 0.45, 0.35, 0.7, 1.0);
     }
     case ${SLOT.wool}u: { col = shadeM(v.world, n, vec3f(0.62, 0.12, 0.06), 0.9, 0.0, 0.8, 1.0, 0.0); }   // the yaw string: red wool
     case ${SLOT.tyre}u: { col = shadeM(v.world, n, vec3f(0.018, 0.018, 0.019), 0.85, 0.0, 0.3, 0.6, 0.0); }
@@ -555,7 +622,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
 // the wires: a ribbon facing the eye along each wire, its two ends in the wing frame (the leading-edge end rising with the sail's
 // flex at its span), a pixel wider than the wire on each side for its soft edge; across: px from the wire's axis, w: its true width
 @group(2) @binding(5) var<storage, read> WI: array<vec4f>;
-struct WV { @builtin(position) pos: vec4f, @location(0) across: f32, @location(1) @interpolate(flat) w: f32, @location(2) world: vec3f }
+struct WV { @builtin(position) pos: vec4f, @location(0) across: f32, @location(1) @interpolate(flat) w: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) row: f32 }
 fn wireEnd(e: vec4f) -> vec3f {
   var p = e.xyz; p.y += flexY(e.w, 0.0, p.x);
   let p4 = vec4f(p, 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
@@ -569,8 +636,9 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
 @vertex fn vsWire(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WV {
   var o: WV;
   let para = GI[${PR}].z > 0.5;
-  var a: vec3f; var b: vec3f;
-  if (para) { let x = WI[3u * ii + 2u]; a = lineEnd(WI[3u * ii], x.xy); b = lineEnd(WI[3u * ii + 1u], x.zw); }
+  var a: vec3f; var b: vec3f; var r = ${f(HANG.wireR)}; o.row = -1.0;
+  if (para) { let x = WI[3u * ii + 2u]; a = lineEnd(WI[3u * ii], vec2f(0.0)); b = lineEnd(WI[3u * ii + 1u], x.zw); o.row = x.x;
+    r = array<f32, 3>(${LINE_LOOK.r.map(f).join(', ')})[u32(clamp(x.y, 0.0, 2.0))]; }
   else { a = wireEnd(WI[2u * ii]); b = wireEnd(WI[2u * ii + 1u]); }
   var A = F.viewProj * vec4f(a, 1.0); var B = F.viewProj * vec4f(b, 1.0);
   let eps = 0.05;
@@ -586,7 +654,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var P = select(A, B, k.x > 0.5); let wp = select(pa, pb, k.x > 0.5);
   // the wire's true width in px at this end: its diameter across the line of sight, projected
   let side = normalize(cross(b - a, wp - F.cam.xyz) + vec3f(1e-6, 0.0, 0.0));
-  let Q = F.viewProj * vec4f(wp + side * select(${f(2 * HANG.wireR)}, ${f(2 * PARA.lineR)}, para), 1.0);
+  let Q = F.viewProj * vec4f(wp + side * 2.0 * r, 1.0);
   let w = length(Q.xy / Q.w * half - P.xy / P.w * half);
   let wide = 0.5 * max(w, 1.0) + 1.0;
   P = vec4f(P.xy + nrm * k.y * wide / half * P.w, P.zw);
@@ -594,9 +662,12 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
 }
 @fragment fn fsWire(v: WV) -> @location(0) vec4f {
   let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * min(1.0, v.w);
-  // black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it
+  // the hang glider's black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it; the paraglider's
+  // lines in their row's colour (LINE_LOOK), matte sheathed Dyneema
   sunVis = shadowAt(v.world, 0.5);
-  let rgb = vec3f(0.018) / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * 0.004;
+  var alb = vec3f(0.018); var glint = 0.004;
+  if (v.row >= 0.0) { alb = array<vec3f, 4>(${LINE_LOOK.colour.map(v3).join(', ')})[u32(clamp(v.row, 0.0, 3.0))]; glint = 0.0015; }
+  let rgb = alb / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * glint;
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f((rgb * Tair + inS) * cover, cover);
 }
@@ -608,6 +679,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var n = normalize(v.n); if (!ff) { n = -n; }
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
   sunVis = shadowAt(v.world, abs(dot(n, s)));
+  gEnvLand = GI[${PR}].w;
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the frame: the rim's black band at the ends and along both sills
   let frame = 1.0 - smoothstep(0.008, 0.014, min(min(v.uc.y, 1.0 - v.uc.y), 0.6 * min(v.uc.x, 1.0 - v.uc.x)));
@@ -626,8 +698,13 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let fi = 0.06 + 0.94 * pow(1.0 - abs(dot(n, V)), 4.0);
   let aIn = clamp(0.05 + 0.3 * fi + glare + sheen, 0.0, 1.0);
   let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * glare * 0.25 + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
-  let a = mix(select(clamp(0.08 + 0.92 * fr, 0.0, 1.0), aIn, inside), 1.0, frame);
-  let rgb = mix(select(envAt(R) * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp(), rgbIn, inside), paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame);
+  // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the horizon's
+  // line and the lake or the land under it (envAt), so the bubble reads as glass and the pilot sits behind it, not in the open
+  let smoke = ${f(SAIL_GLASS.smoke)};
+  let aOut = clamp(smoke + (1.0 - smoke) * fr, 0.0, 1.0);
+  let rgbOut = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr) / PI + envAt(R) * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
+  let a = mix(select(aOut, aIn, inside), 1.0, frame);
+  let rgb = mix(select(rgbOut, rgbIn, inside), paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * Tair + inS * a, a);
 }
@@ -799,6 +876,15 @@ export function canopyRows(swing, out, pivot = PARA.pivot) {
   return out;
 }
 
+// the share of land under a craft at (x, z) that its gloss mirrors (render/gliderLook.js envAt): the ground's samples on a ring of
+// LAND_RING.r m about it and under it, 0 all lake … 1 all land
+export const LAND_RING = Object.freeze({ r: 150, n: 8 });
+export function landShare(height, x, z) {
+  let land = height(x, z) > 0 ? 1 : 0;
+  for (let i = 0; i < LAND_RING.n; i++) { const a = (2 * Math.PI * i) / LAND_RING.n; if (height(x + LAND_RING.r * Math.cos(a), z + LAND_RING.r * Math.sin(a)) > 0) land++; }
+  return land / (LAND_RING.n + 1);
+}
+
 export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const inst = new Float32Array(REC * 4);
@@ -876,7 +962,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       shadowOn = !!(height && gliderShadow(rows, s, height, eye, up, shade, K.shape, para ? canopy : null));
       if (shadowOn) inst.set(shade, 36);
       inst.set(canopy, CR * 4);
-      inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag;
+      inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag; inst[PR * 4 + 3] = height ? landShare(height, pose.x, pose.z) : 0;
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }

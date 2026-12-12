@@ -28,9 +28,15 @@ export const PARA = Object.freeze({
   riserTop: Object.freeze([0.25, 0.80, -0.03]),  // where the lines meet the risers (right side)
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
   defl: Object.freeze({ m: 0.45, from: 0.5, s0: 0.05, s1: 0.6 }),   // the brake's pull (m at the trailing edge), from 50 % of the chord, more outboard
-  lineR: 0.0011,
 });
-export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (s, c) at each end
+export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (its row: LINE_ROW, its level up the cascade: 0 a main, 1, 2 the
+                          // uppers to the canopy) and the canopy end's (s, c)
+// the lines' rows, as a maker colour-codes them (the A, B and C rows at PARA.rows, the brakes), and each row's colour (linear: sun-faded
+// sheathed Dyneema, matte): the A lines red, the B yellow, the C blue, the brakes orange; each level's radius up the cascade (m: the
+// mains thickest, the uppers to the canopy thinnest)
+export const LINE_ROW = Object.freeze({ a: 0, b: 1, c: 2, brake: 3 });
+export const LINE_LOOK = Object.freeze({ colour: Object.freeze([Object.freeze([0.30, 0.032, 0.022]), Object.freeze([0.42, 0.27, 0.025]),
+  Object.freeze([0.022, 0.05, 0.17]), Object.freeze([0.50, 0.14, 0.018])]), r: Object.freeze([0.0012, 0.0008, 0.0006]) });
 const B = PARA.flatSpanM / 2, ARC = PARA.arcDeg * DEG;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -99,29 +105,29 @@ function buildLines() {
   const ribS = (j, n) => (2 * Math.round(j * 22 / (n - 1)) + 1) / 45;   // the j-th of n attachments, on a rib (45 cells: ribs at odd 45ths)
   const cen = (P) => P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length, m[2] + p[2] / P.length], [0, 0, 0]);
   const toward = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const line = (out, a, b, sc = null) => out.push([a, b, sc]);
+  const line = (out, a, b, sc = null, row = 0, lvl = 0) => out.push([a, b, sc, row, lvl]);
   for (const sg of [1, -1]) {
     const R = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2]];
     // a cascade: the main from R toward the group's centre, then halves of the group in turn; leaves end on the canopy
-    const cascade = (pts, t, first) => {
-      if (pts.length === 1) { line(rest, first, pts[0].p, pts[0].sc); return; }
+    const cascade = (pts, t, first, row, lvl) => {
+      if (pts.length === 1) { line(rest, first, pts[0].p, pts[0].sc, row, lvl); return; }
       const M = toward(first, cen(pts.map((q) => q.p)), t), h = pts.length / 2;
       return [M, pts.slice(0, h), pts.slice(h)];
     };
-    const grow = (from, pts, out, t) => {
-      const node = cascade(pts, t, from); if (!node) return;
-      const [M, a, b] = node; line(out, from, M);
-      grow(M, a, rest, 0.5); grow(M, b, rest, 0.5);
+    const grow = (from, pts, out, t, row, lvl = 0) => {
+      const node = cascade(pts, t, from, row, lvl); if (!node) return;
+      const [M, a, b] = node; line(out, from, M, null, row, lvl);
+      grow(M, a, rest, 0.5, row, lvl + 1); grow(M, b, rest, 0.5, row, lvl + 1);
     };
-    for (const c of PARA.rows) for (let g = 0; g < 4; g++) {
+    PARA.rows.forEach((c, row) => { for (let g = 0; g < 4; g++) {
       const pts = Array.from({ length: 4 }, (_, j) => { const s = sg * ribS(g * 4 + j, 16); return { p: canopyUnder(s, c), sc: [s, c] }; });
-      grow(R, pts, mains, 0.55);
-    }
+      grow(R, pts, mains, 0.55, row);
+    } });
     const tail = Array.from({ length: 8 }, (_, j) => { const s = sg * (0.2 + 0.8 * j / 7), cc = 0.99; return { p: canopyUnder(s, cc), sc: [s, cc] }; });
-    grow([R[0], R[1], R[2] + 0.06], tail, mains, 0.55);
+    grow([R[0], R[1], R[2] + 0.06], tail, mains, 0.55, LINE_ROW.brake);
   }
   const all = [...mains, ...rest], out = new Float32Array(all.length * LINE);
-  all.forEach(([a, b, sc], i) => { out.set([...a, 0, ...b, sc ? 1 : 0, 0, 0, sc?.[0] ?? 0, sc?.[1] ?? 0], i * LINE); });
+  all.forEach(([a, b, sc, row, lvl], i) => { out.set([...a, 0, ...b, sc ? 1 : 0, row, Math.min(lvl, 2), sc?.[0] ?? 0, sc?.[1] ?? 0], i * LINE); });
   return { lines: out, mains: mains.length };
 }
 

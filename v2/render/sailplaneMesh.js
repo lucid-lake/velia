@@ -46,6 +46,17 @@ export const WHEELS = Object.freeze({ main: Object.freeze({ z: 0.05, r: 0.19, w:
 // the pilot, semi-reclined: the hips low in the seat, the back 38° aft of upright, the feet on the pedals, the right hand on the stick
 export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.36, -1.20]), leanDeg: 40, head: Object.freeze([0, 0.144, -0.81]), stick: Object.freeze([0.02, -0.17, -1.47]) });
 
+// the cockpit's handles in the colour code every glider pilot knows: the airbrake's blue lever on the left wall by the pilot's left
+// hand, the trim's green lever ahead of it, the tow release's yellow knob under the panel's left, a red canopy lock on each sill; each
+// a lever (from, to, its radius) and its knob (radius, length) past its end (m, this frame)
+export const KNOB_CODE = Object.freeze({ airbrake: 0, release: 1, canopy: 2, trim: 3 });
+export const KNOBS = Object.freeze([
+  { code: 'airbrake', from: [-0.27, -0.18, -1.24], to: [-0.25, -0.12, -1.37], lever: 0.009, knob: [0.016, 0.04] },
+  { code: 'trim', from: [-0.27, -0.19, -1.50], to: [-0.25, -0.12, -1.54], lever: 0.006, knob: [0.012, 0.03] },
+  { code: 'release', from: [-0.12, -0.19, -1.76], to: [-0.12, -0.19, -1.71], lever: 0.005, knob: [0.016, 0.022] },
+  { code: 'canopy', from: [0.285, -0.09, -1.02], to: [0.25, -0.085, -0.98], lever: 0.006, knob: [0.011, 0.025] },
+  { code: 'canopy', from: [-0.285, -0.09, -1.02], to: [-0.25, -0.085, -0.98], lever: 0.006, knob: [0.011, 0.025] },
+].map(Object.freeze));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const sp = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
@@ -151,7 +162,7 @@ export function buildSailMesh() {
     }
   };
   // the cockpit: its tub inside the lower skin from the nose (dark: the legs' well under the panel too), the panel's half disc under its glare shield, the bulkhead behind the seat, the seat back
-  const cockpit = (nu, nv) => {
+  const cockpit = (nu, nv, knobs = false) => {
     grid((i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i); const b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; }, nu, nv, () => SLOT.cockpit, { both: false });
     // the glare shield over it (hoodAt), forward to the canopy's front frame
     grid(hoodAt, 2 * nu, Math.max(2, nv >> 1), () => SLOT.hood, { both: false, uv: (i, j) => [i, j] });
@@ -170,6 +181,12 @@ export function buildSailMesh() {
     // the stick: a black rod from the floor between the knees to its grip under the right hand
     tube([SEAT.stick[0], bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9, SEAT.stick[2] - 0.05], SEAT.stick, 0.012, 0.012, 6, SLOT.frame);
     tube([SEAT.stick[0], SEAT.stick[1] - 0.06, SEAT.stick[2]], [SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], 0.02, 0.02, 6, SLOT.frame);
+    // the handles a pilot knows by colour (KNOBS, the near level only): each a black lever from its wall or the panel's foot to its knob
+    if (knobs) for (const k of KNOBS) {
+      tube(k.from, k.to, k.lever, k.lever, 6, SLOT.frame);
+      const d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), e = k.to.map((x, i) => x + (d[i] / l) * k.knob[1]);
+      tube(k.to, e, k.knob[0], k.knob[0], 8, SLOT.knob, null, KNOB_CODE[k.code]);
+    }
   };
   // the stand-in pilot (the figure still streaming, and the mid level): the torso reclined in the seat and the head
   const body = (seg) => {
@@ -183,7 +200,7 @@ export function buildSailMesh() {
   lower(14, 40); upper(Z0, CANOPY.z0, 14, 10); upper(CANOPY.z1, Z1, 14, 28);
   fin(10, 16); stab(10, 14);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);
-  cockpit(12, 10);
+  cockpit(12, 10, true);
   // the canopy's frame: its rim along each sill and its bow across the front (inside the glass, the arch over the glare shield's front)
   for (const sx of [-1, 1]) for (let k = 0; k < 10; k++) { const za = lerp(CANOPY.z0, CANOPY.z1, k / 10), zb = lerp(CANOPY.z0, CANOPY.z1, (k + 1) / 10), a = bodyPt(za, sx > 0 ? 0 : Math.PI), b = bodyPt(zb, sx > 0 ? 0 : Math.PI); tube(a, b, HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }
   for (let k = 0; k < 20; k++) { const a = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * k / 20), b = bodyPt(CANOPY.z0 + HOOD.frameR, Math.PI * (k + 1) / 20); tube([a[0] * 0.97, a[1] - 0.008, a[2]], [b[0] * 0.97, b[1] - 0.008, b[2]], HOOD.frameR, HOOD.frameR, 6, SLOT.frame); }

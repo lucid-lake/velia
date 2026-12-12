@@ -4,7 +4,7 @@
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildParaMesh, PARA, LINE, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
+import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { canopyRows, SHAPES, pilotSunShare, gliderShadow } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
@@ -90,4 +90,20 @@ test('the canopy shades the pilot under a high sun and casts its shadow from 7.6
   const a = [...out.slice(12, 24)];
   assert.ok(gliderShadow(rows, { x: 0, y: 0.9, z: 0.436 }, flat, [0, 100, 20], 0, out, SHAPES.para, canopyRows({ roll: 0, pitch: 0.3 }, new Float32Array(12))));
   assert.ok(a.some((v, i) => Math.abs(v - out[12 + i]) > 0.5), 'the swung canopy moves its shadow');
+});
+
+test('the lines are colour-coded by row as a maker does (A, B, C, brakes), each line its row\'s from its riser to the canopy, thinner up the cascade', () => {
+  const n = M.lines.length / LINE, L = (i) => M.lines.subarray(i * LINE, (i + 1) * LINE), rowAt = [...PARA.rows, 0.99];
+  const seen = new Set();
+  for (let i = 0; i < n; i++) {
+    const l = L(i), row = l[8], lvl = l[9]; seen.add(row);
+    assert.ok(Number.isInteger(row) && row >= 0 && row <= LINE_ROW.brake, `line ${i}: row ${row}`);
+    if (i < M.mains) assert.equal(lvl, 0, `main ${i} at the cascade's foot`); else assert.ok(lvl >= 1, `line ${i} up the cascade`);
+    if (l[7] > 0.5) near(l[11], rowAt[row], 1e-6, `leaf ${i}: its row's chord station`);
+  }
+  assert.deepEqual([...seen].sort(), [0, 1, 2, 3], 'all four rows');
+  for (let k = 1; k < LINE_LOOK.r.length; k++) assert.ok(LINE_LOOK.r[k] < LINE_LOOK.r[k - 1], 'each level up thinner');
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) assert.ok(Math.max(...LINE_LOOK.colour[a].map((x, j) => Math.abs(x - LINE_LOOK.colour[b][j]))) > 0.1, `rows ${a} and ${b} apart`);
+  for (const c of LINE_LOOK.colour) assert.ok(lum(c) < 0.35, 'sun-faded, never neon');
 });
