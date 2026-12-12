@@ -103,7 +103,7 @@ test('the brim shades the face under it from a high sun ahead, never from a sun 
 
 test('the gliders\' glass and film mirror the world: the canopy\'s outer face and the hang glider\'s Mylar take envSkyline along R', () => {
   const env = 0.37;
-  const g = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['env'], { abs: Math.abs, dot: () => 0.5, n: 0, V: 0, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), sqrt: Math.sqrt, max: Math.max, envSkyline: () => env, R: 0 });
+  const g = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['env0', 'env'], { abs: Math.abs, dot: () => env, n: 0, V: 0, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), sqrt: Math.sqrt, max: Math.max, envSkyline: () => env, reflect: () => 0, levelView: () => 0, R: 0, vec3f: (...a) => a[0] });
   assert.equal(g.env, env, 'the canopy\'s mirror is the world along R');
   const refl = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').expr('refl = ', { env, fr2: 0.5, ggxSpec: () => 0, sunPerp: () => 0, n: 0, V: 0, s: 0, vec3f: (...a) => a[0] });
   assert.ok(Math.abs(refl - env * 0.5) < 1e-9, 'its reflection carries that mirror by Fresnel');

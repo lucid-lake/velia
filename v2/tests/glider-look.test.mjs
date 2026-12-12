@@ -86,8 +86,9 @@ test('the mirror is prefiltered by its own footprint: where R turns fast over a 
   assert.ok(k(1e-5, 0.9).k !== k(1e-5, 0.1).k, 'the slope\'s noise up close');
   assert.ok(k(0.05, 0.9).k === k(0.05, 0.1).k && k(0.05, 0.9).rock === k(0.05, 0.1).rock, 'its mean over a wide pixel');
   // and the gelcoat mirrors along the laminate's long waves only: the orange peel's bumps never reach its mirror
-  const mirrored = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 1, V: 0, n: 3, nm: 7, near: { rgb: 0, a: 0 }, reflect: (a, b) => b, envSkyline: (r) => r });
-  assert.equal(mirrored, 7, 'the mirror along nm');
+  const G = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(');
+  const { R } = G.lets(['R'], { V: 2, n: 3, nm: 7, levelView: (v) => v + 3, reflect: (a, b) => [a, b] });
+  assert.deepEqual(R, [-5, 7], 'the mirror along nm, seen from the level view (render/gliderLook.js levelView)');
 });
 
 test('the gelcoat\'s polish: the world takes half or more of a skin turned 70° away, a fifth head on (a waxed polish the shore reads in), never chrome', () => {

@@ -55,16 +55,16 @@ export const WHEELS = Object.freeze({ main: Object.freeze({ z: 0.05, r: 0.19, w:
 // the pilot, reclined: the hips low in the seat, the feet on the pedals, the right hand on the stick
 // (the chest leanDeg aft of upright over a pelvis pelvisDeg aft: the back lies along the seat, so only the head, the shoulders and the
 // harness's straps show over the sills), the head held toward level by headLevel against the headrest
-export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.38, -1.20]), leanDeg: 48, pelvisDeg: 34, headLevel: 0.8, head: Object.freeze([0, 0.144, -0.81]), stick: Object.freeze([0.02, -0.17, -1.47]) });
+export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.39, -1.18]), leanDeg: 54, pelvisDeg: 34, headLevel: 0.8, head: Object.freeze([0, 0.096, -0.76]), stick: Object.freeze([0.02, -0.17, -1.47]) });
 
 // what the pilot lies against, in the chest's frame (along: up the back from the hip by SEAT.leanDeg; behind: aft of that line, m;
 // across: half widths, m): the parachute pack worn on the back (its harness's container: a padded slab), the moulded seat shell behind
 // it (its sides curling forward round the pack), the headrest's pad behind the head on its post from the shell's top. Each a rounded
 // slab: [along0, along1], [behind0, behind1], half width, the power that squares it (2 an ellipse, more a box); u codes the part
 export const SEAT_BACK = Object.freeze({
-  chute: Object.freeze({ along: Object.freeze([0.10, 0.64]), behind: Object.freeze([0.095, 0.19]), half: 0.205, e: 5, u: 1 }),
-  shell: Object.freeze({ along: Object.freeze([0.15, 0.72]), behind: Object.freeze([0.19, 0.215]), half: 0.22, e: 6, u: 0, curl: 0.07 }),
-  rest: Object.freeze({ along: Object.freeze([0.65, 0.81]), behind: Object.freeze([-0.034, 0.026]), half: 0.095, e: 4, u: 2 }),
+  chute: Object.freeze({ along: Object.freeze([0.18, 0.76]), behind: Object.freeze([0.095, 0.19]), half: 0.205, e: 5, u: 1 }),
+  shell: Object.freeze({ along: Object.freeze([0.25, 0.72]), behind: Object.freeze([0.19, 0.215]), half: 0.22, e: 6, u: 0, curl: 0.07 }),
+  rest: Object.freeze({ along: Object.freeze([0.65, 0.81]), behind: Object.freeze([-0.048, 0.012]), half: 0.095, e: 4, u: 2 }),
   post: Object.freeze({ r: 0.012, u: 3 }) });
 export const SEAT_PART = Object.freeze({ shell: 0, chute: 1, rest: 2, post: 3 });
 // a point of the chest's frame in the airframe's

@@ -79,7 +79,7 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
 // the wingtip's camera sits on the left tip's top looking in along the wing at the cockpit (the classic glider shot)
 export const GCAM_SAIL = Object.freeze({ ...GCAM,
   chase: Object.freeze({ ...GCAM.chase, back: 22, backMax: 32, up: 3.2, pitchDeg: -6 }),
-  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.18, -0.96]), pitchDeg: -13, fov: 70, near: 0.05, heaveCapM: 0, holdDeg: 2 }),
+  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.16, -0.93]), pitchDeg: -13, fov: 70, near: 0.05, heaveCapM: 0, holdDeg: 2 }),
   approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-7.1, 0.95, 0.9]), look: Object.freeze([0, 0.15, -1.1]), fov: 50 }),
   side: Object.freeze({ ...GCAM.side, dist: 24, up: 2, look: Object.freeze([0, 0.1, 0.4]) }),

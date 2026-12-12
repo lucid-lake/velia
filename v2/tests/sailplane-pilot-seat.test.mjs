@@ -32,17 +32,19 @@ const BODY_E = 2.3;
 const lean = SEAT.leanDeg * Math.PI / 180, UP = [0, Math.cos(lean), Math.sin(lean)], AFT = [0, -Math.sin(lean), Math.cos(lean)];
 const chest = (p) => { const d = [p[0] - SEAT.hip[0], p[1] - SEAT.hip[1], p[2] - SEAT.hip[2]]; return { along: d[1] * UP[1] + d[2] * UP[2], behind: d[1] * AFT[1] + d[2] * AFT[2] }; };
 
-test('reclined deep in the seat: over the sills only the head, the neck and the shoulders\' tops; the back 40° or more aft of upright', () => {
+test('reclined deep in the seat: over the sills only the head, the neck and the shoulders\' tops; the back 45° or more aft of upright', () => {
   const above = posed.filter((q) => q.p[1] > bodyAt(q.p[2]).yc + 0.02 && q.cls !== CLASSES.paddler_hat);
   const low = above.filter((q) => /spine_01|pelvis|thigh|calf/.test(q.bone));
   assert.equal(low.length, 0, `the belly and the hips under the sills: ${low.length} points over`);
   const chestTop = Math.max(...above.filter((q) => q.bone === 'spine_02').map((q) => q.p[1] - bodyAt(q.p[2]).yc));
-  assert.ok(chestTop < 0.1, `a little of the chest over the sills: ${(chestTop * 100).toFixed(1)} cm`);
+  assert.ok(chestTop < 0.08, `a little of the chest over the sills: ${(chestTop * 100).toFixed(1)} cm`);
+  const armTop = Math.max(...above.filter((q) => /upperarm/.test(q.bone)).map((q) => q.p[1] - bodyAt(q.p[2]).yc), 0);
+  assert.ok(armTop < 0.05, `the upper arms under the sills but for the shoulders: ${(armTop * 100).toFixed(1)} cm`);
   const shoulders = ['upperarm_l', 'upperarm_r'].map((n) => posed.find((q) => q.bone === n && Math.abs(q.bind[0]) > 0.2));
   // the back's line from the hip to the neck's base, against the airframe's up
   const neck = posed.filter((q) => q.bone === 'neck_01'), ny = neck.reduce((s, q) => s + q.p[1], 0) / neck.length, nz = neck.reduce((s, q) => s + q.p[2], 0) / neck.length;
   const back = Math.atan2(nz - SEAT.hip[2], ny - SEAT.hip[1]) * 180 / Math.PI;
-  assert.ok(back >= 40 && back <= 60, `the back ${back.toFixed(1)}° aft of upright`);
+  assert.ok(back >= 45 && back <= 65, `the back ${back.toFixed(1)}° aft of upright`);
   assert.ok(shoulders.every(Boolean));
 });
 
@@ -73,16 +75,17 @@ test('what the pilot lies against: the parachute pack between the back and the s
   assert.ok(top[1] > bodyAt(top[2]).yc, 'the headrest shows over the sills behind the head');
 });
 
-test('the canopy\'s acrylic: its own Fresnel over Schlick\'s at the bubble\'s mid angles, two faces mirroring, never under the smoked pane\'s floor; a tint over the cockpit', () => {
+test('the canopy\'s acrylic: its own Fresnel over Schlick\'s at the bubble\'s mid angles, two faces mirroring over a floor; a dense smoke over the cockpit', () => {
   const lets = (deg) => { const ci = Math.cos(deg * Math.PI / 180); return wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'fr2'], { dot: () => ci, n: 0, V: 0 }); };
   const two = (deg) => lets(deg).fr2;
   const schlick = (deg) => 0.04 + 0.96 * (1 - Math.cos(deg * Math.PI / 180)) ** 5;
   const fa = lets(0).fa, plain = 2 * fa / (1 + fa);
   assert.ok(plain > 0.07 && plain < 0.085, `head on ${plain.toFixed(3)}: two faces of 4 %`);
-  assert.ok(two(0) === SAIL_GLASS.mirror && SAIL_GLASS.mirror > plain && SAIL_GLASS.mirror <= 0.2, `head on the floor ${two(0)}: the sky reads on the side panes`);
+  assert.equal(two(0), SAIL_GLASS.mirror, `head on ${two(0)}: the floor over the two faces, so the world's horizon reads along the flank`);
+  assert.ok(SAIL_GLASS.mirror > plain && SAIL_GLASS.mirror < 0.3, 'over the plain two faces, never a mirror ball');
   assert.ok(two(60) > 1.9 * schlick(60), `at 60° ${two(60).toFixed(3)} against one Schlick face's ${schlick(60).toFixed(3)}`);
   assert.ok(two(85) > 0.5 && two(85) < 1, `at grazing a mirror (${two(85).toFixed(2)})`);
-  assert.ok(SAIL_GLASS.smoke >= 0.5 && SAIL_GLASS.smoke <= 0.65, 'a smoked pane, the cockpit behind it dark as photos show it, the pilot still seen');
+  assert.ok(SAIL_GLASS.smoke >= 0.8 && SAIL_GLASS.smoke <= 0.92, 'a smoked pane, the cockpit behind it near black as photos show it, the pilot seen dimly');
 });
 
 test('the wheels retract into the fuselage in flight (the record\'s gear 0) and stand at the flight\'s foot when down (1); the doors\' seams round each bay', () => {
