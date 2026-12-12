@@ -146,7 +146,7 @@ export function createGliderPlayer(ctx) {
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
   const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false };
-  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
+  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 12 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
   const treeTop = (x, z) => { const c = canopy.at(x, z); return c > Math.max(0, height(x, z)) ? c : NaN; };
@@ -475,12 +475,16 @@ export function createGliderPlayer(ctx) {
     return wingAt;
   }
   // the drawing's pose from the interpolated flight pose (drawn): the crash show starts from it, so a cut (place, Try again) fills it at once
+  // the airframe's attitude as drawn (rad, nose up): the paraglider hangs on its lines, drawn along the air's force on it (lift and
+  // drag), which is upright in a steady glide; the sailplane's wing is rigged so its fuselage lies along the path at trim (nose down
+  // faster, up slower). The drawing and the pilot's eye in the seat both ride it
+  function drawnPitch() {
+    const para = polar.id === 'para', cl = Math.max(drawn.cl, 0.3);
+    return para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : polar.id === 'sailplane' ? drawn.pitch - polar.clTrim / polar.liftSlope : drawn.pitch;
+  }
   function fillDrawPose() {
     const c = S.craft, V = airspeed(c), n = 0.5 * rho(c.p.y) * V * V * polar.areaM2 * c.clEff / (polar.massKg * GRAV);
-    // the paraglider hangs on its lines: drawn along the air's force on it (lift and drag), which is upright in a steady glide; the
-    // sailplane's wing is rigged so its fuselage lies along the path at trim (nose down faster, up slower)
-    const para = polar.id === 'para', cl = Math.max(drawn.cl, 0.3);
-    const pitch = para ? drawn.pitch - drawn.cl / polar.liftSlope + Math.atan2(cdOf(polar, cl), cl) : polar.id === 'sailplane' ? drawn.pitch - polar.clTrim / polar.liftSlope : drawn.pitch;
+    const pitch = drawnPitch();
     const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
     Object.assign(drawPose, { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
       n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash });
@@ -681,7 +685,7 @@ export function createGliderPlayer(ctx) {
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x; camPose.vy = k.v.y + k.w.y; camPose.vz = k.v.z + k.w.z;
       camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
-      camPose.airspeed = drawn.airspeed; camPose.vTrim = sound.vTrim;
+      camPose.pitch = drawnPitch(); camPose.airspeed = drawn.airspeed; camPose.vTrim = sound.vTrim;
       const out = cam.step(dt, camPose, orbit, { groundAt: height, crownsAt: surface, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
       Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });

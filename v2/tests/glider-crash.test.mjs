@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrashShow, CRASH_SHOW } from '../living/gliderCrash.js';
-import { createPoseRing, sideCamera, REPLAY } from '../sim/glider/replay.js';
+import { createPoseRing, sideCamera, REPLAY, replayFov } from '../sim/glider/replay.js';
 import { crashFx, FX } from '../sim/glider/crashFx.js';
 import { crashPlan } from '../audio/gliderCrashSound.js';
 import { createCanopyTop } from '../sim/glider/canopyTop.js';
@@ -192,4 +192,27 @@ test('the voices: 3–5 branch cracks over 0.3 s and the sail\'s thump in a crow
   }
   assert.deepEqual(crashPlan('ground').map((v) => v.type), ['thud', 'scrape']); assert.equal(crashPlan('ground')[1].dur, 0.4);
   assert.deepEqual(crashPlan('water').map((v) => [v.type, v.gain]), [['splash', 0.6]]);
+});
+
+test('the replay\'s lens holds the craft large in the frame: it closes on the craft by its distance (its span about half the frame\'s height), never wider than the tripod\'s nor tighter than its least', () => {
+  for (const [span, d] of [[9.9, 26], [15, 46], [8.8, 60], [15, 200]]) {
+    const fov = replayFov(span, d), share = span / (2 * d * Math.tan((fov / 2) * Math.PI / 180));
+    assert.ok(fov <= REPLAY.fov && fov >= REPLAY.fovMin, `${fov.toFixed(1)}°`);
+    if (fov > REPLAY.fovMin && fov < REPLAY.fov) assert.ok(Math.abs(share - 1 / REPLAY.frameK) < 1e-9, `the span ${share.toFixed(2)} of the frame at ${d} m`);
+  }
+  assert.ok(replayFov(9.9, 60) < 25 && replayFov(9.9, 5) === REPLAY.fov, 'tight far off, the tripod\'s own lens close by');
+  // in a show: the replay's frames carry the lens on the craft
+  const top = world(); let k = null;
+  for (let x = -600; x < 600 && !k; x += 37) k = crashOf(top, POLARS.hang, { x, z: 0, up: 6, heading: Math.PI / 2, ctl: () => ({ pitch: 1, roll: 0 }) });
+  const show = createCrashShow({ surfaceAt: (x, z) => top.at(x, z), height });
+  show.begin({ end: k.end, pose: k.pose, vel: k.vel, ring: k.ring, t: k.t, cam: null, view: 'chase', reduced: false, polar: k.polar });
+  let t = k.t, tight = 0, small = 0, n = 0; const cam = {};
+  for (let i = 0; i < 600 && !show.cardDue; i++) {
+    show.step(DT, t += DT); const c = show.camera(cam, DT);
+    if (show.phase !== 'replay') continue;
+    n++; if (c.fov < REPLAY.fov) tight++;
+    const d = Math.hypot(c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]), share = k.polar.spanM / (2 * d * Math.tan((c.fov / 2) * Math.PI / 180));
+    if (share < 1 / REPLAY.frameK - 1e-6 && c.fov > REPLAY.fovMin) small++;
+  }
+  assert.ok(n > 0 && tight > 0 && small === 0, `${tight} of ${n} replay frames on a closed lens; ${small} with the craft under its share of the frame`);
 });

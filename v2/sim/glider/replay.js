@@ -5,14 +5,15 @@
 //   sideCamera(path, dir, surfaceAt) → { pos: [x, y, z], fov, tries }   path: [[x, y, z], …] the craft's points over the replay (the
 //     contact's last); dir: [dx, dz] the flight's direction at the contact; surfaceAt(x, z) → the crowns, the ground or the lake (m)
 //   aimAt(cam, target, out) → the camera record { pos, target, up, fov, near } for placeCamera (the same out each frame)
+//   replayFov(spanM, d, fov) → the tripod's lens (degrees) on a craft of spanM at d m
 // The tripod stands beside the line, a little behind the contact (REPLAY.back of its distance), at the first of REPLAY's distances and
 // heights (the side the ground falls away first) from which every point of the path is in clear sight and the lens is clear of every
 // surface by clearM. A line of sight is clear when it stays losM over the surface except its last losEndM, where the craft meets the
 // crowns or the ground. Nothing found: behind the contact, skyM over the surface or higher until it sees the line. The camera never moves; it turns to follow the
-// craft on a critically damped aim (aimTau), so nothing shakes.
+// craft on a critically damped aim (aimTau), so nothing shakes; its lens closes on the craft by its distance (replayFov), on the same aim.
 export const REPLAY = Object.freeze({ hz: 60, keepS: 3.4, preS: 2.0, postS: 0.4, cutPreS: 0.12, speed: 1 / 3, liveS: 0.6,
   dist: Object.freeze([26, 34, 46, 60]), up: Object.freeze([3, 7, 13, 22, 34]), back: 0.35, clearM: 3, losM: 0.6, losEndM: 5, losStepM: 1, skyM: 40,
-  fov: 40, near: 0.3, aimTau: 0.25 });
+  fov: 40, near: 0.3, aimTau: 0.25, frameK: 2.2, fovMin: 12 });
 const FIELDS = ['x', 'y', 'z', 'heading', 'pitch', 'bank', 'n', 'shift', 'V', 'vario', 'flutter', 'upright'];
 
 export function createPoseRing(R = REPLAY) {
@@ -81,6 +82,11 @@ export function sideCamera(path, dir, surfaceAt, R = REPLAY) {
   return { pos: e, fov: R.fov + 10, tries };
 }
 
+// the tripod's lens on a craft of span spanM at d m: the frame's height frameK spans (so a clip, cropped tall, holds the whole craft
+// across it), never wider than the tripod's own fov nor tighter than fovMin (degrees)
+export function replayFov(spanM, d, fov = REPLAY.fov, R = REPLAY) {
+  return Math.max(R.fovMin, Math.min(fov, 2 * Math.atan((R.frameK * spanM) / (2 * Math.max(d, 1e-3))) * 180 / Math.PI));
+}
 export function aimAt(cam, target, out, R = REPLAY) {
   out.pos ??= [0, 0, 0]; out.target ??= [0, 0, 0]; out.up ??= [0, 1, 0];
   out.pos[0] = cam.pos[0]; out.pos[1] = cam.pos[1]; out.pos[2] = cam.pos[2];

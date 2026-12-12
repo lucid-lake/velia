@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { POLARS } from '../sim/glider/polars.js';
+import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
@@ -187,6 +188,12 @@ test('the sailplane: its fuselage drawn along the path at trim, nose down on a f
   G.hold(['KeyW']); for (let i = 0; i < 300; i++) frame(G, {});
   const c2 = G.craft, g2 = Math.asin(c2.v.y / Math.hypot(c2.v.x, c2.v.y, c2.v.z));
   assert.ok(poses.at(-1).pitch - g2 < -3 * DEG, `fast, the nose below the path (${((poses.at(-1).pitch - g2) / DEG).toFixed(2)}°)`);
+  // from the seat the eye rides the airframe as drawn: its look down over the panel the fuselage's, not the path's (within the hold)
+  G.setView('eye'); let o; for (let i = 0; i < 120; i++) o = frame(G, {});
+  const look = Math.atan2(o.target[1] - o.pos[1], Math.hypot(o.target[0] - o.pos[0], o.target[2] - o.pos[2]));
+  assert.ok(Math.abs(look - (poses.at(-1).pitch + GCAM_SAIL.eye.pitchDeg * DEG)) <= (GCAM_SAIL.eye.holdDeg + 0.5) * DEG,
+    `the seat's look ${(look / DEG).toFixed(1)}° on the airframe's ${(poses.at(-1).pitch / DEG).toFixed(1)}°`);
+  G.setView('chase');
   // a landing on the flat: held off on its wheel, run out, at rest the right wingtip down
   G.hold([]); for (let i = 0; i < 60 * 40; i++) frame(G, {});   // back to its trim speed
   G.place({ x: 0, y: GROUND + POLARS.sailplane.footM + 3, z: 0, heading: 0 });

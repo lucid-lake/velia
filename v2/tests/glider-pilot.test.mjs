@@ -7,13 +7,17 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, hiddenInPod, eyeInHead } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE,
+  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook,
+  underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
-import { GCAM_SAIL } from '../sim/gliderCam.js';
+import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
+import { poseRows } from '../sim/kayak-clip.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
 import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
 const rig = createFigureRig(asset.json, createClips(asset)), B = asset.json.bones, sex = PILOT_LOOK.o.sex;
@@ -170,6 +174,44 @@ test('the balaclava covers the neck and the head, never the shoulders past the n
   assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
 });
 
+test('the sailplane\'s capped pilot: no balaclava (a bare face and neck under the cap), sunglasses, the white cockpit\'s warm bounce', () => {
+  let n = 0;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) if (underBalaclava(asset.vertices.vertex(i).p, true)) n++;
+  assert.equal(n, 0, `${n} vertices under a balaclava with the cap on`);
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(SUNGLASSES.lens) < 0.03 && SUNGLASSES.rough < 0.2, 'dark glossy lenses');
+  assert.ok(COCKPIT_BOUNCE.warm[0] > COCKPIT_BOUNCE.warm[2] && COCKPIT_BOUNCE.k >= 0.2 && COCKPIT_BOUNCE.k <= 0.6, 'a warm bounce, a fair share of the sun');
+});
+
+test('the sailplane\'s four-point harness lies on the torso: its straps over the chest and the shoulders, its lap belt across the hips; never on the arms, the hands, the head or the legs', () => {
+  const n = { web: 0, chest: 0, wrong: 0, buckle: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], h = onSeatHarness(v.p);
+    if (h.web) { n.web++; if (/spine|clavicle/.test(b)) n.chest++; if (/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|Head|calf|foot/.test(b)) n.wrong++; }
+    if (h.buckle) n.buckle++;
+  }
+  assert.ok(n.chest > 100 && n.buckle > 5, `${n.chest} strap vertices on the chest, ${n.buckle} on the buckle`);
+  assert.equal(n.wrong, 0, `${n.wrong} strap vertices on the arms, the head or the legs`);
+  assert.ok(SEAT_HARNESS.webM >= 0.035, 'webbing a real harness\'s width');
+});
+
+test('every pilot wears gloves: each hand and finger is gloved (in the bind frame, where the shader paints it), '
+  + 'the glove\'s gauntlet over the sleeve\'s cuff, never the upper arm, the body or the head', () => {
+  const n = { hand: 0, bare: 0, wrong: 0 }, cuff = PILOT_LOOK.cut.cuff;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], on = underGlove(v.p, cuff);
+    if (/hand|thumb|index|middle|ring|pinky/.test(b)) { n.hand++; if (!on) n.bare++; }
+    if (/upperarm|spine|pelvis|neck|Head|clavicle|thigh|calf|foot/.test(b) && on) n.wrong++;
+  }
+  assert.ok(n.hand > 50, `${n.hand} hand vertices`);
+  assert.equal(n.bare, 0, `${n.bare} of ${n.hand} hand vertices bare`);
+  assert.equal(n.wrong, 0, `${n.wrong} vertices off the hands and forearms gloved`);
+});
+
 test('prone in the pod the calves and the feet are not drawn (the pod hides them); standing, and seated under a paraglider, all of the legs are', () => {
   const legs = { prone: 0, standing: 0, para: 0, n: 0, thighs: 0 };
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
@@ -254,4 +296,127 @@ test('the wave after a crash: the right hand rises over the head and swings side
     assert.ok(Math.abs(b.hands[1][0] - a.hands[1][0]) > 0.1, 'it swings');
     assert.deepEqual(a.hands[0], rest.hands[0], 'the left hand stays');
   }
+});
+
+test('every pilot wears boots: each foot in leather to the ankle, never the calf\'s top, the knee or anything above', () => {
+  const n = { foot: 0, bare: 0, wrong: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], on = underBoot(v.p);
+    if (/foot|ball|toe/i.test(b)) { n.foot++; if (!on) n.bare++; }
+    if (/thigh|pelvis|spine|hand|Head/.test(b) && on) n.wrong++;
+  }
+  assert.ok(n.foot > 50, `${n.foot} foot vertices`);
+  assert.equal(n.bare, 0, `${n.bare} of ${n.foot} foot vertices bare`);
+  assert.equal(n.wrong, 0, `${n.wrong} vertices above the boot`);
+});
+
+// the WGSL's vector built-ins over plain arrays (wgslScope runs scalars): enough for the sunglasses' and the cap's lines
+const V2 = (x, y = x) => Object.assign([x, y], { x, y });
+const vecOps = { vec2f: V2, vec3f: (x) => x, length: (a) => (Array.isArray(a) ? Math.hypot(...a) : Math.abs(a)),
+  max: (a, b) => (Array.isArray(a) ? V2(...a.map((x, i) => Math.max(x, Array.isArray(b) ? b[i] : b))) : Math.max(a, b)),
+  min: (a, b) => (Array.isArray(a) ? V2(...a.map((x, i) => Math.min(x, Array.isArray(b) ? b[i] : b))) : Math.min(a, b)), atan2: Math.atan2 };
+// the capped pilot's paint at a bind-frame point, by the shader's own lines: the sunglasses' lens and frame and the colour they paint
+// over the skin (alb 1: the skin's, a scalar for its colour)
+function glassesAt(bp) {
+  const W = wgslScope(pilotSkinWgsl(''), 'let gq = ');
+  const env = { ...vecOps, v: { bp: { x: bp[0], y: bp[1], z: bp[2] } }, ax: Math.abs(bp[0]), hw: 1e-4, alb: 1, rough: 0.5, fabric: 0, sheen: 0, skinK: 1 };
+  const L = W.lets(['gq', 'gd', 'gFront', 'lens', 'band', 'temple', 'gFrame'], env);
+  return { ...L, alb: W.expr('alb = ', { ...env, ...L }) };
+}
+
+test('the sailplane pilot\'s sunglasses as the shader paints them: dark lenses over both eyes, a frame round them and the temples to the ears; the cheeks, the nose\'s tip and the brow bare', () => {
+  const eyes = [], other = [];
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) { const v = asset.vertices.vertex(i); if (v.cls === CLASSES.paddler_eyes) eyes.push(v.p); }
+  let covered = 0;
+  for (const p of eyes) { const front = [p[0], p[1], Math.max(p[2], SUNGLASSES.front + 0.005)]; if (glassesAt(front).lens > 0.99 && onSunglasses(front).lens) covered++; }
+  assert.ok(covered / eyes.length > 0.9, `${covered} of ${eyes.length} eye points under a lens`);
+  const lens = glassesAt([SUNGLASSES.c[0], SUNGLASSES.c[1], 0.07]);
+  assert.ok(lens.lens === 1 && Math.abs(lens.alb - SUNGLASSES.lens[0]) < 1e-9, `the lens paints its own dark colour: ${lens.alb}`);
+  for (const p of [[0.04, 1.62, 0.07], [0, 1.64, 0.11], [0.03, 1.73, 0.07], [0.09, 1.6, 0.0]]) other.push(glassesAt(p));
+  for (const g of other) assert.ok(g.lens === 0 && g.alb === 1, 'the cheek, the nose\'s tip, the brow and the jaw keep the skin');
+  const rim = glassesAt([SUNGLASSES.c[0] + SUNGLASSES.half[0] + SUNGLASSES.rim / 2, SUNGLASSES.c[1], 0.06]);
+  assert.ok(rim.gFrame === 1 && Math.abs(rim.alb - SUNGLASSES.frame[0]) < 1e-9, 'the frame round the lens');
+  const temple = glassesAt([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, 0.02]);
+  assert.ok(temple.temple === 1 && onSunglasses([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, 0.02]).frame, 'a temple along the head\'s side');
+});
+
+test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {
+  const n = { torso: 0, bare: 0, head: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_body) continue; let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]];
+    if (/spine_03|clavicle/.test(b)) { n.torso++; if (!inShirt(v.p)) n.bare++; }
+    if (/^Head$/.test(b) && inShirt(v.p)) n.head++;
+  }
+  assert.ok(n.torso > 300 && n.bare === 0, `${n.bare} of ${n.torso} chest, back and shoulder points bare`);
+  assert.equal(n.head, 0, 'the head never in the shirt');
+  assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
+  // the shader's line is the same rule
+  for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {
+    const L = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line'], { ax: Math.abs(p[0]), v: { bp: { x: p[0], y: p[1], z: p[2] } } }).line;
+    assert.ok(Math.abs(L - shirtLine(p)) < 1e-4, `the shader's line at ${p}: ${L} vs ${shirtLine(p)}`);
+  }
+});
+
+test('the sailplane pilot\'s cap is sewn: six gores whose seams run up to the button, darker than the cloth between, gone where a pixel covers several', () => {
+  const at = (a, cw = 1e-4) => { const bp = { x: 0.08 * Math.sin(a), y: 1.78, z: CAP.axisZ + 0.08 * Math.cos(a) };
+    return wgslScope(pilotSkinWgsl(''), 'let ga = ').lets(['ga', 'gr', 'gs', 'crown', 'seam'], { ...vecOps, cw, v: { bp } }).seam; };
+  const seamAt = 2 * Math.PI / CAP.gores, mid = seamAt / 2;
+  assert.ok(at(seamAt) > 0.9 && at(2 * seamAt) > 0.9 && at(0) > 0.9, 'on each gore\'s seam');
+  assert.ok(at(mid) === 0 && at(seamAt + mid) === 0, 'none mid gore');
+  assert.ok(at(seamAt, 0.01) < 0.2, 'a seam kept to its energy when a pixel covers a centimetre');
+});
+
+test('a pilot\'s head is alive: it holds the horizon as the craft banks, looks into the turn and glances about, never past LOOK.max', () => {
+  const rowsAt = (bank) => { const c = Math.cos(bank), sn = Math.sin(bank); return new Float32Array([c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0]); };   // a roll about z: right wing down for bank > 0
+  const right = pilotLook({ headUp: [0, 1, 0] }, rowsAt(0.5), 0), left = pilotLook({ headUp: [0, 1, 0] }, rowsAt(-0.5), 0), level = pilotLook({ headUp: [0, 1, 0] }, rowsAt(0), 0);
+  // the right wing down: the world's up leans to the craft's left (−x); the head turns to its right (+ yaw)
+  assert.ok(right.headUp[0] < -0.4 && left.headUp[0] > 0.4, `the head's up the world's: ${right.headUp[0].toFixed(2)}`);
+  assert.ok(right.headYaw > 0.3 && left.headYaw < -0.3, `into the turn: ${right.headYaw.toFixed(2)}, ${left.headYaw.toFixed(2)}`);
+  let lo = Infinity, hi = -Infinity; for (let t = 0; t < 60; t += 0.5) { const y = pilotLook({}, rowsAt(0), t).headYaw; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  assert.ok(hi - lo > 0.2 && Math.abs(level.headYaw) < 0.1, `a slow glance about in level flight: ${lo.toFixed(2)} … ${hi.toFixed(2)}`);
+  assert.ok(Math.abs(pilotLook({}, rowsAt(1.2), 3).headYaw) <= LOOK.max + LOOK.glance[0] + LOOK.glance[1] + 1e-9, 'never past its limit');
+});
+
+test('from the sailplane\'s seat the pilot\'s own body near the eye (within 0.35 m: the chest, the shoulders) covers under 5 % of the frame, in sink, in a thermal, nose up or down and banked', () => {
+  const pal = new Float32Array(67 * 12); rig.pose(sex, sailTargets(), pal, 0);
+  const P = [], cut = [];
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i), p = [0, 0, 0];
+    for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
+    P.push(p); cut.push(underBalaclava(v.p));   // the head and the neck are not drawn from inside the head
+  }
+  const GX = 96, GY = 54, V = 22;
+  let worst = 0, at = '';
+  for (const vy of [-4, -1, 0, 3]) for (const attDeg of [-12, -2.4, 8, 14]) for (const bankDeg of [0, 35]) {
+    const att = attDeg * Math.PI / 180, bank = bankDeg * Math.PI / 180;
+    const pose = { x: 100, y: 300, z: -50, vx: 0, vy, vz: -V, heading: 0, turn: 0, bank, gamma: Math.asin(vy / Math.hypot(V, vy)), pitch: att, airspeed: V, vTrim: V };
+    const cam = createGliderCam(GCAM_SAIL); cam.view('eye'); let o;
+    for (let i = 0; i < 240; i++) { pose.y += vy / 60; pose.z -= V / 60; o = cam.step(1 / 60, pose, null, { aspect: 16 / 9 }); }
+    // the airframe's rows as the drawing makes them; the camera back into its frame
+    const R = poseRows({ x: pose.x, y: pose.y + vy / 60, z: pose.z - V / 60, yaw: -pose.heading, pitch: att, roll: -bank });
+    const inv = (w, pt) => { const d = [w[0] - (pt ? R[3] : 0), w[1] - (pt ? R[7] : 0), w[2] - (pt ? R[11] : 0)]; return [0, 1, 2].map((c) => R[c] * d[0] + R[4 + c] * d[1] + R[8 + c] * d[2]); };
+    const e = inv(o.pos, true), tg = inv(o.target, true), f0 = tg.map((x, i) => x - e[i]), fl = Math.hypot(...f0), f = f0.map((x) => x / fl), u0 = inv(o.up, false);
+    const r0 = [f[1] * u0[2] - f[2] * u0[1], f[2] * u0[0] - f[0] * u0[2], f[0] * u0[1] - f[1] * u0[0]], rl = Math.hypot(...r0), rt = r0.map((x) => x / rl);
+    const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]], t = Math.tan(o.fov * Math.PI / 360);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const proj = (p) => { const d = [p[0] - e[0], p[1] - e[1], p[2] - e[2]], z = dot(d, f); return z < o.near ? null : [dot(d, rt) / z / t / (16 / 9), dot(d, up) / z / t]; };
+    const hit = new Uint8Array(GX * GY);
+    for (let k = part.firstIndex; k < part.firstIndex + part.indexCount; k += 3) {
+      const ix = [asset.indices[k], asset.indices[k + 1], asset.indices[k + 2]];
+      if (ix.some((i) => cut[i]) || ix.some((i) => Math.hypot(P[i][0] - e[0], P[i][1] - e[1], P[i][2] - e[2]) > 0.35)) continue;
+      const [a, b, c] = ix.map((i) => proj(P[i])); if (!a || !b || !c) continue;
+      for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+        const px = (x + 0.5) / GX * 2 - 1, py = (y + 0.5) / GY * 2 - 1;
+        const s1 = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]), s2 = (c[0] - b[0]) * (py - b[1]) - (c[1] - b[1]) * (px - b[0]), s3 = (a[0] - c[0]) * (py - c[1]) - (a[1] - c[1]) * (px - c[0]);
+        if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) hit[y * GX + x] = 1;
+      }
+    }
+    const cover = hit.reduce((n, h) => n + h, 0) / (GX * GY);
+    if (cover > worst) { worst = cover; at = `${vy} m/s, ${attDeg}° nose, ${bankDeg}° bank`; }
+  }
+  assert.ok(worst < 0.05, `the pilot's own body near the eye covers ${(worst * 100).toFixed(1)} % of the frame at ${at}`);
 });

@@ -1,12 +1,15 @@
 // The paraglider's drawing, pure parts (v2/render/paraMesh.js, render/glider.js canopyRows, SHAPES, pilotSunShare, gliderShadow):
 // the canopy from its published figures (flat span and area, 45 cells bulging between their ribs, the arc's tips under the centre,
-// the projected span), its lines (cascaded from the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
+// the projected span, the trailing edge's soft scallop, the coated cloth's satin finish, the cells' mouths), its lines (cascaded from
+// the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildParaMesh, PARA, LINE, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
+import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM, cellBulge } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { canopyRows, SHAPES, pilotSunShare, gliderShadow } from '../render/glider.js';
+import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY, RISER_LOOK, PARA_HARNESS, GLIDER_WGSL } from '../render/glider.js';
+import { PARA_GLOW } from '../render/pilotLight.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { POLARS } from '../sim/glider/polars.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
@@ -32,6 +35,9 @@ test('each of the 45 cells bulges between its ribs: the top skin stands out mid-
     const out = (s) => { const p = canopyTop(s, c), q = canopyUnder(s, c); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
     assert.ok(out(midS) > out(rib) + 0.005 * chordAt(midS), `cell ${k}: ${out(midS).toFixed(3)} mid vs ${out(rib).toFixed(3)} m at the rib`);
     assert.ok(canopyTop(midS, 1)[2] < (canopyTop(rib, 1)[2] + canopyTop(rib + w, 1)[2]) / 2 - 0.01, `cell ${k}: the trailing edge scalloped forward between the ribs`);
+    // a soft wave, never a saw: a twelfth of a cell either side of a rib the edge has moved under an eighth of the scallop
+    const z = (s) => canopyTop(s, 1)[2] - (canopyTop(rib, 1)[2] + (s - rib) * (canopyTop(rib + w, 1)[2] - canopyTop(rib, 1)[2]) / w);
+    for (const e of [-w / 12, w / 12]) assert.ok(Math.abs(z(rib + e)) < PARA.scallopM / 8, `cell ${k}: the edge at its rib ${e > 0 ? 'aft' : 'ahead'} ${(z(rib + e) * 1000).toFixed(1)} mm`);
   }
 });
 
@@ -90,4 +96,94 @@ test('the canopy shades the pilot under a high sun and casts its shadow from 7.6
   const a = [...out.slice(12, 24)];
   assert.ok(gliderShadow(rows, { x: 0, y: 0.9, z: 0.436 }, flat, [0, 100, 20], 0, out, SHAPES.para, canopyRows({ roll: 0, pitch: 0.3 }, new Float32Array(12))));
   assert.ok(a.some((v, i) => Math.abs(v - out[12 + i]) > 0.5), 'the swung canopy moves its shadow');
+});
+
+test('the lines are colour-coded by row as a maker does (A, B, C, brakes), each line its row\'s from its riser to the canopy, thinner up the cascade', () => {
+  const n = M.lines.length / LINE, L = (i) => M.lines.subarray(i * LINE, (i + 1) * LINE), rowAt = [...PARA.rows, 0.99];
+  const seen = new Set();
+  for (let i = 0; i < n; i++) {
+    const l = L(i), row = l[8], lvl = l[9]; seen.add(row);
+    assert.ok(Number.isInteger(row) && row >= 0 && row <= LINE_ROW.brake, `line ${i}: row ${row}`);
+    if (i < M.mains) assert.equal(lvl, 0, `main ${i} at the cascade's foot`); else assert.ok(lvl >= 1, `line ${i} up the cascade`);
+    if (l[7] > 0.5) near(l[11], rowAt[row], 1e-6, `leaf ${i}: its row's chord station`);
+  }
+  assert.deepEqual([...seen].sort(), [0, 1, 2, 3], 'all four rows');
+  for (let k = 1; k < LINE_LOOK.r.length; k++) assert.ok(LINE_LOOK.r[k] < LINE_LOOK.r[k - 1], 'each level up thinner');
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) assert.ok(Math.max(...LINE_LOOK.colour[a].map((x, j) => Math.abs(x - LINE_LOOK.colour[b][j]))) > 0.1, `rows ${a} and ${b} apart`);
+  for (const c of LINE_LOOK.colour) assert.ok(lum(c) < 0.35, 'sun-faded, never neon');
+});
+
+test('the canopy\'s coated ripstop is satin cloth, not wet plastic: its sky mirror at grazing (render/kayaks.js shadeM) a low sheen; the lower skin matte', () => {
+  const mirror = (rough, fabric) => (1 - 0.8 * rough) * (1 - 0.92 * fabric);
+  assert.ok(mirror(CANOPY.rough[0], CANOPY.fabric[0]) <= 0.3, `top ${mirror(CANOPY.rough[0], CANOPY.fabric[0]).toFixed(2)}`);
+  assert.ok(CANOPY.rough[1] >= CANOPY.rough[0], 'the lower skin no glossier than the top');
+});
+
+test('each cell\'s mouth is a rounded opening behind the nose, inside its ribs with its lip, the cell lit inside (never a black dash)', () => {
+  const m = CANOPY.mouth;
+  assert.ok(m.hw * (1 + m.vary) * (1 + m.shark) * (1 + m.lip) < 0.5, 'the largest mouth\'s lip clear of the ribs');
+  // its lip as the shader draws it: a reinforced band just outside the opening (md: the distance in the mouth's own radii), none inside
+  // the opening or far from it
+  const lip = (md) => wgslScope(GLIDER_WGSL(''), 'let mq = ').lets(['inMouth', 'lip'], { md, me: 0.02, top: false }).lip;
+  assert.ok(m.lip >= 0.12 && lip(1 + m.lip / 2) > 0.9 && lip(0.8) < 0.01 && lip(1 + 2 * m.lip) < 0.01, `the lip a band ${m.lip} of the radius wide`);
+  assert.ok(m.c - m.hc >= 0 && m.c + m.hc * (1 + m.lip) < 0.06, 'behind the nose, in the first few per cent of the chord');
+  assert.ok(m.deep[1] < m.deep[0] && m.deep[1] >= 0.2, `inside: ${m.deep}`);
+});
+
+test('each riser\'s top carries its steel maillon where the lines meet it (it swings with the riser); the webbing\'s bar-tacks a few centimetres apart', () => {
+  const N = M.runs.near; let tops = 0;
+  for (const sg of [1, -1]) for (const dz of [-0.025, 0.02]) {
+    const t = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2] + dz]; let hit = 0;
+    for (let i = N.first; i < N.first + N.count; i++) {
+      const o = i * VF;
+      if (M.data[o + 6] === SLOT.riser && M.data[o + 7] === RISER_MAILLON && Math.hypot(M.data[o] - t[0], M.data[o + 1] - t[1], M.data[o + 2] - t[2]) < 0.05) hit++;
+    }
+    if (hit > 0) tops++;
+  }
+  assert.equal(tops, 4, 'a maillon on all four risers');
+  // the maillon's mark only at the tops: the webbing below is webbing (never steel down the riser)
+  let web = 0, low = 0;
+  for (let i = N.first; i < N.first + N.count; i++) {
+    const o = i * VF; if (M.data[o + 6] !== SLOT.riser) continue;
+    if (M.data[o + 7] === RISER_MAILLON) { if (M.data[o + 1] < PARA.riserTop[1] - 0.08) low++; } else web++;
+  }
+  assert.ok(web > 0 && low === 0, `${web} webbing vertices; ${low} steel ones down the riser`);
+  assert.ok(RISER_LOOK.tackM >= 0.04 && RISER_LOOK.tackM <= 0.12, 'bar-tacks along the webbing');
+});
+
+test('the seated harness reads as kit, not a dark board: its Cordura and airbag off black, piped and panelled, the reserve\'s handle on the seat\'s side', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.045 && PARA_HARNESS.airbag[2] > 2 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
+  assert.ok(lum(PARA_HARNESS.pipe) > 2 * lum(PARA_HARNESS.seat) && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the handle read against it');
+  const h = PARA_HARNESS.handle; assert.ok(h[0] > -0.36 && h[0] < 0.17 && Math.abs(h[1] + 0.15) < 0.05, 'the handle on the seat cushion\'s side');
+});
+
+test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the chevron\'s apex rounded over the root, no crease', () => {
+  const mk = (cell) => wgslScope(GLIDER_WGSL(''), 'let mk = ').lets(['mk'], { ch2: ((Math.sin(cell * 7.3) * 43758.5) % 1 + 1) % 1 }).mk;
+  const ks = [0, 1, 2, 3, 4, 5].map(mk);
+  assert.ok(Math.max(...ks) - Math.min(...ks) > 0.1 && Math.max(...ks) <= 1 + CANOPY.mouth.vary + 1e-9 && Math.min(...ks) >= 1 - CANOPY.mouth.vary - 1e-9, `mouth sizes ${ks.map((k) => k.toFixed(2))}`);
+  const b = Array.from({ length: PARA.cells }, (_, c) => cellBulge(-1 + (2 * c + 0.5) / PARA.cells));
+  assert.ok(Math.max(...b) - Math.min(...b) > 0.3 && Math.max(...b) <= 1 + PARA.bulgeVary && Math.min(...b) >= 1 - PARA.bulgeVary, `bulges ${Math.min(...b).toFixed(2)} … ${Math.max(...b).toFixed(2)}`);
+  const w = 2 / PARA.cells; assert.equal(cellBulge(-1 + w * 3.1), cellBulge(-1 + w * 3.9), 'one bulge across a cell');
+  assert.ok(CANOPY.lot > 0.02 && CANOPY.lot < 0.12, 'dye lots a few per cent apart');
+  const cv = (au) => wgslScope(GLIDER_WGSL(''), 'let cv = ').lets(['cv'], { au }).cv;
+  const slope0 = (cv(0.01) - cv(0)) / 0.01, slopeTip = (cv(0.6) - cv(0.59)) / 0.01;
+  assert.ok(Math.abs(slope0) < 0.1 * CANOPY.chevron[1] && Math.abs(slopeTip - CANOPY.chevron[1]) < 0.02, `the apex ${slope0.toFixed(3)}, the sweep ${slopeTip.toFixed(3)}`);
+  assert.ok(Math.abs(cv(0) - CANOPY.chevron[0]) < 1e-9, 'the chevron on its station at the root');
+});
+
+test('the lines read at a clip\'s range: each level keeps a share of its pixel however far (the mains most), as the shader draws it; the hang glider\'s wires their true width', () => {
+  for (let k = 1; k < 3; k++) assert.ok(LINE_LOOK.minCover[k] < LINE_LOOK.minCover[k - 1], 'the uppers lighter than the mains');
+  assert.ok(LINE_LOOK.minCover[0] <= 0.5 && LINE_LOOK.minCover[2] >= 0.1, 'a line, never a cable');
+  const weight = (w, row, lvl) => wgslScope(GLIDER_WGSL(''), '@fragment fn fsWire(').lets(['least', 'weight'], { v: { w, row, lvl } }).weight;
+  assert.ok(Math.abs(weight(0.02, 0, 0) - LINE_LOOK.minCover[0]) < 1e-6 && Math.abs(weight(0.02, 2, 2) - LINE_LOOK.minCover[2]) < 1e-6, 'a far line keeps its weight');
+  assert.ok(Math.abs(weight(0.02, -1, 0) - 0.02) < 1e-9, 'a wire its true width');
+  assert.equal(weight(2, 1, 1), 1, 'a near line whole');
+});
+
+test('the seated pilot under the canopy: lit by its cloth glowing down, warm as the dye, a share of the sun', () => {
+  assert.ok(PARA_GLOW[0] > PARA_GLOW[1] && PARA_GLOW[1] > PARA_GLOW[2], 'warm, as the marigold cloth');
+  const lum = 0.2126 * PARA_GLOW[0] + 0.7152 * PARA_GLOW[1] + 0.0722 * PARA_GLOW[2];
+  assert.ok(lum > 0.02 && lum < CANOPY.transmit, `a fill, never a second sun: ${lum.toFixed(3)}`);
 });

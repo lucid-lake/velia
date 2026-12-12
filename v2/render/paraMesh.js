@@ -7,7 +7,8 @@
 // Estimated here, not published: a flat span of 11.2 m and a flat area of 24 m² (aspect 5.2), 45 cells, an elliptical chord to 0.47
 // of the root at the tip, the arc (each section turned by 82° × |s|^1.7, which puts the tips 2.4 m under the centre and
 // the projected span at 8.8 m), a 15.5 % NACA thickness at the root (11 % at the tip) with 3.5 % camber, each cell's top skin
-// bulging 1 % of the chord between its ribs, the trailing edge scalloped 25 mm between them.
+// bulging 1 % of the chord (± 30 % cell to cell: cellBulge) between its ribs, the trailing edge scalloped 18 mm between them (a soft wave, each rib's point rounded:
+// sin², no cusp to read as a saw).
 // A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT), span s (−1 left tip … 1 right tip; 0 off the
 // canopy), chord c (0 the leading edge … 1 the trailing edge). The canopy and the risers swing about the carabiners and the trailing
 // edge bends down with each brake in the vertex shader (render/glider.js; the same paraDefl as here); the harness and the pilot do not.
@@ -23,14 +24,23 @@ import { meshBuilder, helmetAt, visorAt, SLOT, VF } from './gliderMesh.js';
 const DEG = Math.PI / 180;
 export const PARA = Object.freeze({
   flatSpanM: 11.2, flatAreaM2: 24, cells: 45, arcDeg: 82, arcPow: 1.7, ellK: 0.88, sweepM: 0.3, liftAt: 0.3, wingY: 7.6,
-  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeUnder: 0.005, scallopM: 0.025,
+  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeVary: 0.3, bulgeUnder: 0.005, scallopM: 0.018,
   pivot: Object.freeze([0, 0.30, 0]),            // the carabiners: what the canopy, the lines and the risers swing about
   riserTop: Object.freeze([0.25, 0.80, -0.03]),  // where the lines meet the risers (right side)
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
   defl: Object.freeze({ m: 0.45, from: 0.5, s0: 0.05, s1: 0.6 }),   // the brake's pull (m at the trailing edge), from 50 % of the chord, more outboard
-  lineR: 0.0011,
 });
-export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (s, c) at each end
+// a riser's vertex u marking its maillon (steel, not webbing: render/glider.js)
+export const RISER_MAILLON = 2;
+export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (its row: LINE_ROW, its level up the cascade: 0 a main, 1, 2 the
+                          // uppers to the canopy) and the canopy end's (s, c)
+// the lines' rows, as a maker colour-codes them (the A, B and C rows at PARA.rows, the brakes), and each row's colour (linear: sun-faded
+// sheathed Dyneema, matte): the A lines red, the B yellow, the C blue, the brakes orange; each level's radius up the cascade (m: the
+// mains thickest, the uppers to the canopy thinnest), and the least share of a pixel each level covers far off
+export const LINE_ROW = Object.freeze({ a: 0, b: 1, c: 2, brake: 3 });
+export const LINE_LOOK = Object.freeze({ colour: Object.freeze([Object.freeze([0.30, 0.032, 0.022]), Object.freeze([0.42, 0.27, 0.025]),
+  Object.freeze([0.022, 0.05, 0.17]), Object.freeze([0.50, 0.14, 0.018])]), r: Object.freeze([0.0012, 0.0008, 0.0006]),
+  minCover: Object.freeze([0.45, 0.3, 0.2]) });   // each level's least coverage of its pixel, however far (render/glider.js fsWire)
 const B = PARA.flatSpanM / 2, ARC = PARA.arcDeg * DEG;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -55,10 +65,13 @@ function profile(s, c) {
 // a point of the canopy at span s, chord c, h metres out along the section's up; the brake's pull adds along the same plane
 function canopyAt(s, c, h) {
   const [ax, ay] = arcAt(s), th = thetaAt(s), ux = Math.sign(s) * Math.sin(th), uy = Math.cos(th);
-  const z = zLE(s) + c * chordAt(s) - PARA.scallopM * Math.sin(Math.PI * cellF(s)) * c ** 4;
+  const z = zLE(s) + c * chordAt(s) - PARA.scallopM * Math.sin(Math.PI * cellF(s)) ** 2 * c ** 4;
   return [ax + ux * h, PARA.wingY + ay + uy * h, z];
 }
-export function canopyTop(s, c) { const ch = chordAt(s), [top] = profile(s, c); return canopyAt(s, c, top * ch + PARA.bulge * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * Math.min(1, c / 0.95)) ** 0.6); }
+// each cell's own bulge: its cloth cut and loaded a little apart from its neighbours' (PARA.bulgeVary of the bulge, by the cell's index)
+const cellOf = (s) => Math.min(PARA.cells - 1, Math.floor(((s + 1) / 2) * PARA.cells));
+export const cellBulge = (s) => 1 + PARA.bulgeVary * (2 * (((Math.sin(cellOf(s) * 12.9898) * 43758.5453) % 1 + 1) % 1) - 1);
+export function canopyTop(s, c) { const ch = chordAt(s), [top] = profile(s, c); return canopyAt(s, c, top * ch + PARA.bulge * cellBulge(s) * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * Math.min(1, c / 0.95)) ** 0.6); }
 export function canopyUnder(s, c) { const ch = chordAt(s), [, lo] = profile(s, c); return canopyAt(s, c, lo * ch - PARA.bulgeUnder * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * c) ** 0.8); }
 // the brake's pull at (s, c): down the section's up, by its side's brake
 export function paraDefl(s, c, brakeL, brakeR) {
@@ -99,29 +112,29 @@ function buildLines() {
   const ribS = (j, n) => (2 * Math.round(j * 22 / (n - 1)) + 1) / 45;   // the j-th of n attachments, on a rib (45 cells: ribs at odd 45ths)
   const cen = (P) => P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length, m[2] + p[2] / P.length], [0, 0, 0]);
   const toward = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const line = (out, a, b, sc = null) => out.push([a, b, sc]);
+  const line = (out, a, b, sc = null, row = 0, lvl = 0) => out.push([a, b, sc, row, lvl]);
   for (const sg of [1, -1]) {
     const R = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2]];
     // a cascade: the main from R toward the group's centre, then halves of the group in turn; leaves end on the canopy
-    const cascade = (pts, t, first) => {
-      if (pts.length === 1) { line(rest, first, pts[0].p, pts[0].sc); return; }
+    const cascade = (pts, t, first, row, lvl) => {
+      if (pts.length === 1) { line(rest, first, pts[0].p, pts[0].sc, row, lvl); return; }
       const M = toward(first, cen(pts.map((q) => q.p)), t), h = pts.length / 2;
       return [M, pts.slice(0, h), pts.slice(h)];
     };
-    const grow = (from, pts, out, t) => {
-      const node = cascade(pts, t, from); if (!node) return;
-      const [M, a, b] = node; line(out, from, M);
-      grow(M, a, rest, 0.5); grow(M, b, rest, 0.5);
+    const grow = (from, pts, out, t, row, lvl = 0) => {
+      const node = cascade(pts, t, from, row, lvl); if (!node) return;
+      const [M, a, b] = node; line(out, from, M, null, row, lvl);
+      grow(M, a, rest, 0.5, row, lvl + 1); grow(M, b, rest, 0.5, row, lvl + 1);
     };
-    for (const c of PARA.rows) for (let g = 0; g < 4; g++) {
+    PARA.rows.forEach((c, row) => { for (let g = 0; g < 4; g++) {
       const pts = Array.from({ length: 4 }, (_, j) => { const s = sg * ribS(g * 4 + j, 16); return { p: canopyUnder(s, c), sc: [s, c] }; });
-      grow(R, pts, mains, 0.55);
-    }
+      grow(R, pts, mains, 0.55, row);
+    } });
     const tail = Array.from({ length: 8 }, (_, j) => { const s = sg * (0.2 + 0.8 * j / 7), cc = 0.99; return { p: canopyUnder(s, cc), sc: [s, cc] }; });
-    grow([R[0], R[1], R[2] + 0.06], tail, mains, 0.55);
+    grow([R[0], R[1], R[2] + 0.06], tail, mains, 0.55, LINE_ROW.brake);
   }
   const all = [...mains, ...rest], out = new Float32Array(all.length * LINE);
-  all.forEach(([a, b, sc], i) => { out.set([...a, 0, ...b, sc ? 1 : 0, 0, 0, sc?.[0] ?? 0, sc?.[1] ?? 0], i * LINE); });
+  all.forEach(([a, b, sc, row, lvl], i) => { out.set([...a, 0, ...b, sc ? 1 : 0, row, Math.min(lvl, 2), sc?.[0] ?? 0, sc?.[1] ?? 0], i * LINE); });
   return { lines: out, mains: mains.length };
 }
 
@@ -160,11 +173,13 @@ export function buildParaMesh() {
     }
     tube([-0.17, PARA.pivot[1] - 0.02, 0], [0.17, PARA.pivot[1] - 0.02, 0], 0.016, 0.005, 6, SLOT.strap, [0, 1, 0]);
   }
-  // the risers: two flat webbings a side from the carabiner to the lines (front A, rear C and the brake's pulley)
-  function risers(seg) {
+  // the risers: two flat webbings a side from the carabiner to the lines (front A, rear C and the brake's pulley), and at each top the
+  // steel maillon the lines hang from (u = RISER_MAILLON: the shader's steel; they swing with the risers)
+  function risers(seg, maillons = false) {
     for (const sg of [1, -1]) for (const dz of [-0.025, 0.02]) {
       const t = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2] + dz];
       tube([sg * 0.19, PARA.pivot[1] + 0.04, dz * 0.4], t, 0.0125, 0.0025, seg, SLOT.riser, [0, 0, 1]);
+      if (maillons) tube([t[0], t[1] - 0.012, t[2]], [t[0], t[1] + 0.03, t[2]], 0.008, 0.008, 6, SLOT.riser, null, RISER_MAILLON);
     }
   }
   // the stand-in pilot (the figure's asset still streaming, and the mid level): torso, arms to the toggles, legs forward
@@ -183,7 +198,7 @@ export function buildParaMesh() {
   grid((i, j) => canopyTop(S(i), C(j)), N * 4, 20, () => SLOT.cell, { both: false, uv: cv });
   grid((i, j) => canopyUnder(S(i), C(j)), N * 2, 12, () => SLOT.cellUnder, { both: false, flip: true, uv: cv });
   for (const sg of [1, -1]) grid((i, j) => { const a = canopyTop(sg, C(j)), b = canopyUnder(sg, C(j)); return [a[0] + (b[0] - a[0]) * i, a[1] + (b[1] - a[1]) * i, a[2] + (b[2] - a[2]) * i]; }, 2, 12, () => SLOT.cellUnder, { both: false, uv: (i, j) => [sg, C(j)] });
-  risers(4);
+  risers(4, true);
   harness(18);
   grid(helmetAt, 32, 14, () => SLOT.helmet, { both: false, flip: true });
   grid(visorAt, 32, 4, () => SLOT.visor, { both: false });

@@ -19,7 +19,7 @@
 //   then    the tripod holds on the wing at rest; at 1.2 s the pilot raises an arm and waves; at 1.8 s the card
 // A cut crash (the sailplane; a crown at over 80 km/h): no stop is shown: the replay at once, ending REPLAY.cutPreS before the contact,
 // then the card over the place with no wing drawn (Reduce Motion: the tripod, still, the word, then the card).
-import { REPLAY, sideCamera, aimAt } from '../sim/glider/replay.js';
+import { REPLAY, sideCamera, aimAt, replayFov } from '../sim/glider/replay.js';
 import { crashFx } from '../sim/glider/crashFx.js';
 import { CRASH_WORDS } from '../ui/endCard.js';
 
@@ -40,7 +40,7 @@ const smooth01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * 
 export function createCrashShow({ surfaceAt, height, word = null, sound = null, R = REPLAY }) {
   const S = { up: 0, travel: 1, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null };
   const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rest = { x: 0, y: 0, z: 0, pitch: 0, bank: 0, upright: 1, down: false }, rp = {};
-  const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, rec = {}, tripod = { pos: [0, 0, 0], fov: R.fov }, aim = [0, 0, 0];
+  const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, rec = {}, tripod = { pos: [0, 0, 0], fov: R.fov }, lens = { pos: null, fov: R.fov }, aim = [0, 0, 0];
   let ring = null;
   const self = {
     get phase() { return S.phase; },
@@ -139,7 +139,9 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       const q = S.phase === 'replay' ? self.pose(rp) : null, goal = q ? [q.x, q.y + S.up, q.z] : S.cut ? [p0.x, p0.y + S.up, p0.z] : [rest.x, rest.y + S.up, rest.z];
       if (S.phase === 'still' || S.reduced || !S.replay) { aim[0] = goal[0]; aim[1] = goal[1]; aim[2] = goal[2]; }
       else { const k = 1 - Math.exp(-dt / R.aimTau); for (let i = 0; i < 3; i++) aim[i] += (goal[i] - aim[i]) * k; }
-      return aimAt(tripod, aim, out, R);
+      // the lens closes on the craft by its distance (the aim's, so it eases as the aim does)
+      lens.pos = tripod.pos; lens.fov = replayFov(S.polar?.spanM ?? 10, Math.hypot(aim[0] - tripod.pos[0], aim[1] - tripod.pos[1], aim[2] - tripod.pos[2]), tripod.fov, R);
+      return aimAt(lens, aim, out, R);
     },
     fx(out, offset, max) {
       if (S.phase === 'off' || S.cut) return 0;
