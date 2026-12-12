@@ -80,7 +80,8 @@ async function cardCase({ label, birth, ipad, hold }) {
   await press('#lk-load .lk-ledger [data-vb=glider]');
   const f = await frames(t, label, () => press('#lk-load .lk-links .lk-go'));
   check(f.drawn, `${label}: the glider's view drawn after ${f.n} frames`);
-  check(f.leak === 0, `${label}: no frame of the boat or the sail HUD between the card and the glider (${f.leak} of ${f.shown}${f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : ''})`);
+  const at = f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : '';
+  check(f.leak === 0, `${label}: no frame of the boat or the sail HUD between the card and the glider (${f.leak} of ${f.shown}${at})`);
   check(f.veilAtFirst >= 0.9, `${label}: the veil still down on the glider's first frame (${f.veilAtFirst})`);
   const again = await cardBack(t, label);
   check(again === 0, `${label}: the first card never shows again as the veil lifts (${again} frames)`);

@@ -389,7 +389,8 @@ test('a veiled row (the glider): the veil down over the HUD at the pick, before 
     {   // the menu card's Glider pick: covering from the moment the card closes
       const c = slowChunk(); activityRow('glider').chunk = c.fn;
       let up = true, dark = false;
-      const veil = [], player = createPlayer({ boat: () => null }), wing = { active: false, waiting: false, swap(e) { wing.active = true; return { ok: true, entry: e }; }, back() { wing.active = false; return true; } };
+      const veil = [], player = createPlayer({ boat: () => null });
+      const wing = { active: false, waiting: false, swap(e) { wing.active = true; return { ok: true, entry: e }; }, back() { wing.active = false; return true; } };
       const S = createActivitySwitch({ player, feature, win: null, card: () => up, pick: () => 'glider', veil: () => ({ veil: (op, s, over = false) => veil.push([op, s, over]), dark: () => dark }) });
       S.maker('glider', () => wing);
       S.step(); assert.equal(S.covering, false, 'the card up: nothing picked yet');
