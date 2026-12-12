@@ -385,6 +385,9 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
   }
   assert.ok(neck > 30 && bareNeck <= neck * 0.05, `${bareNeck} of ${neck} points of the neck's sides and nape bare`);
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
+  // all of the cloth under the line, the kit's own blended neckline too (its skin share part way: a stair of pink over the collar)
+  const sh = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'shirt'], { ax: 0.05, hw: 1e-4, skinK: 0.4, v: { bp: { x: 0.05, y: 1.55, z: 0 } } });
+  assert.equal(sh.shirt, 1, `the shirt over a half-skin neckline: ${sh.shirt}`);
   // the shader's line is the same rule
   for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {
     const L = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line'], { ax: Math.abs(p[0]), v: { bp: { x: p[0], y: p[1], z: p[2] } } }).line;
