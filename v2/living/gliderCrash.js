@@ -33,13 +33,17 @@ export const CRASH_SHOW = Object.freeze({ stop: Object.freeze({ trees: 0.35, gro
       water: Object.freeze({ pitch: 0, bank: 0, at: 'water', y: -1.05, upright: 1 }) }),
     para: Object.freeze({ trees: Object.freeze({ pitch: 0, bank: 6, at: 'in', upright: 1 }), ground: Object.freeze({ pitch: 0, bank: 0, at: 'ground', y: 1, upright: 1, down: true }),
       water: Object.freeze({ pitch: 0, bank: 0, at: 'water', y: -0.1, upright: 1, down: true }) }),
-  }) });
+  }),
+  // the hang glider's wing on a hard contact with the crowns or the ground: the side that struck (the bank's) folds up and back at its
+  // broken leading edge, all of it by speed[1] m/s over the ground, none under speed[0] (a soft arrival keeps its wing whole); the lake
+  // takes the wing whole
+  fold: Object.freeze({ speed: Object.freeze([6, 12]), surfaces: Object.freeze(['trees', 'ground']) }) });
 const K = CRASH_SHOW;
 const smooth01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
 
 export function createCrashShow({ surfaceAt, height, word = null, sound = null, R = REPLAY }) {
   const S = { up: 0, travel: 1, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null };
-  const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rest = { x: 0, y: 0, z: 0, pitch: 0, bank: 0, upright: 1, down: false }, rp = {};
+  const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rest = { x: 0, y: 0, z: 0, pitch: 0, bank: 0, upright: 1, down: false, fold: 0 }, rp = {};
   const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, rec = {}, tripod = { pos: [0, 0, 0], fov: R.fov }, lens = { pos: null, fov: R.fov }, aim = [0, 0, 0];
   let ring = null;
   const self = {
@@ -63,6 +67,8 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       rest.x = p0.x + v0[0] * stop / 2 * S.travel; rest.z = p0.z + v0[2] * stop / 2 * S.travel;
       rest.y = row.at === 'in' ? p0.y - K.intoCrownM : row.at === 'water' ? row.y : Math.max(0, height(rest.x, rest.z)) + row.y * polar.footM;
       rest.pitch = row.pitch * DEG; rest.bank = side * row.bank * DEG; rest.upright = row.upright; rest.down = !!row.down; rest.heading = pose.heading;
+      const hard = smooth01((Math.hypot(...v0) - K.fold.speed[0]) / (K.fold.speed[1] - K.fold.speed[0]));
+      rest.fold = (polar.id ?? 'hang') === 'hang' && K.fold.surfaces.includes(S.surface) && hard > 0 ? side * hard : 0;
       // the live camera: its own motion from the last frame (a camera riding the wing starts behind it, as a chase would)
       const rides = view === 'eye' || view === 'tip', fx = Math.sin(pose.heading), fz = -Math.cos(pose.heading);
       if (rides || !last?.pos) { cam.pos[0] = p0.x - fx * K.chaseBack; cam.pos[1] = p0.y + K.chaseUp; cam.pos[2] = p0.z - fz * K.chaseBack; }
@@ -118,12 +124,13 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       out.swing = { roll: contact.swing.roll * (1 - k), pitch: rest.down ? contact.swing.pitch + (K.downDeg * DEG - contact.swing.pitch) * smooth01(u / 2) : contact.swing.pitch * (1 - k) };
       out.brake = rest.down ? [1, 1] : contact.brake;
       out.wave = S.cut ? 0 : smooth01((S.tc - K.waveS) / K.waveRiseS);
+      out.fold = rest.fold * smooth01(u / stop);   // the wing breaks as it stops
       return out;
     },
     pose(out) {
       if (S.phase === 'off') return null;
       if (S.phase === 'replay') {
-        if (S.rt <= S.tContact) { ring.at(S.rt, out); out.wave = 0; return out; }
+        if (S.rt <= S.tContact) { ring.at(S.rt, out); out.wave = 0; out.fold = 0; return out; }
         return self.stopPose(S.rt - S.tContact, out);
       }
       if (S.cut) return null;

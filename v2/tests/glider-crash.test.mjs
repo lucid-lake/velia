@@ -216,3 +216,27 @@ test('the replay\'s lens holds the craft large in the frame: it closes on the cr
   }
   assert.ok(n > 0 && tight > 0 && small === 0, `${tight} of ${n} replay frames on a closed lens; ${small} with the craft under its share of the frame`);
 });
+
+test('a hard crash breaks the hang glider\'s wing: the side that struck folds up as the wing stops, by the contact\'s speed; a soft arrival, the lake and the other crafts keep their wings whole', async () => {
+  const { GLIDER_WGSL, HANG_FOLD } = await import('../render/glider.js');
+  const { wgslScope } = await import('./helpers/wgslEval.mjs');
+  const fold = (speed, { kind = 'ground', polar = POLARS.hang, bank = -0.3 } = {}) => {
+    const ring = createPoseRing(), rec = { x: 0, y: 20, z: 0, heading: 0, pitch: 0, bank, n: 1, V: speed, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
+    for (let i = 0; i < 60; i++) ring.push(i / 60, { ...rec, x: i * speed / 60 });
+    const show = createCrashShow({ surfaceAt: () => 0, height: () => 0 });
+    show.begin({ end: { kind, cut: false, cause: kind }, pose: { ...rec, x: speed }, vel: [speed, -1, 0], ring, t: 1, cam: null, view: 'chase', reduced: true, polar });
+    const out = {}; return [show.stopPose(0, out).fold, show.stopPose(CRASH_SHOW.stop[kind], out).fold, show.stopPose(3, out).fold];
+  };
+  const hard = fold(14);
+  assert.ok(hard[0] === 0 && hard[1] === -1 && hard[2] === -1, `the struck (left) wing folds as it stops: ${hard}`);
+  assert.equal(fold(14, { bank: 0.3 })[2], 1, 'the right wing when it struck');
+  assert.equal(fold(4)[2], 0, 'a soft arrival');
+  const mid = fold(9)[2]; assert.ok(mid < -0.2 && mid > -0.8, `a middling one part way: ${mid}`);
+  assert.equal(fold(14, { kind: 'water' })[2], 0, 'the lake');
+  assert.equal(fold(14, { polar: POLARS.para })[2], 0, 'the paraglider (its canopy comes down)');
+  // the vertex shader turns only the struck side outboard of the hinge, by the fold's share of HANG_FOLD.deg
+  const fa = (u, fd) => wgslScope(GLIDER_WGSL(''), 'let fd = GI[').lets(['fd', 'fs', 'fa'], { GI: Array(64).fill({ w: fd }), uc: { x: u } }).fa;
+  const full = HANG_FOLD.deg * Math.PI / 180;
+  assert.ok(Math.abs(fa(-0.8, -1) - full) < 1e-3 && fa(0.8, -1) === 0 && fa(-0.2, -1) === 0, 'the left wing outboard of the hinge');
+  assert.ok(Math.abs(fa(0.8, 0.5) - full / 2) < 1e-3 && fa(0.8, 0) === 0, 'by the amount; none in flight');
+});

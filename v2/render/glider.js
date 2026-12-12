@@ -117,6 +117,10 @@ export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16
 export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
+// the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
+// hingeU of the half span the wing turns up about a line along the keel by deg at the full amount, and back by sweep of the distance
+// it turns through (the leading edge snapped at the crossbar's end)
+export const HANG_FOLD = Object.freeze({ hingeU: 0.42, deg: 65, sweep: 0.35 });
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
 // hysteresis about the last level); and the 6 km draw limit
@@ -334,6 +338,14 @@ fn podSlope(p: vec3f) -> vec2f {
   }
   if (sl <= ${SLOT.under}u) {
     p.y += flexY(uc.x, uc.y, pIn.x);
+    // a hard crash's broken wing (HANG_FOLD): the side that struck turned up and back outboard of the hinge
+    let fd = GI[${WR + 1}].w; let fs = select(-1.0, 1.0, fd >= 0.0);
+    let fa = step(${f(HANG_FOLD.hingeU)}, uc.x * fs) * abs(fd) * ${f(HANG_FOLD.deg * DEG)};
+    if (fa > 0.0) {
+      let fx0 = fs * ${f(HANG_FOLD.hingeU * HANG.spanM / 2)}; let fdx = p.x - fx0; let ft = fs * fa;
+      p = vec3f(fx0 + fdx * cos(ft) - p.y * sin(ft), fdx * sin(ft) + p.y * cos(ft), p.z + abs(fdx) * sin(fa) * ${f(HANG_FOLD.sweep)});
+      n = vec3f(n.x * cos(ft) - n.y * sin(ft), n.x * sin(ft) + n.y * cos(ft), n.z);
+    }
     let du = 2.0 * ${f(FLEX.rise)} * (clamp(GI[3].x, 0.0, 2.2) - 1.0) * uc.x / ${f(HANG.spanM / 2)};   // the tip rise's slope across the span
     n = normalize(vec3f(n.x - du * n.y, n.y, n.z));
   }
@@ -1403,6 +1415,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
       inst[WR * 4 + 6] = pose.gear ?? 1; stats.gear = inst[WR * 4 + 6];   // the sailplane's wheels as drawn: 1 down, 0 retracted
+      inst[WR * 4 + 7] = pose.fold ?? 0; stats.fold = inst[WR * 4 + 7];   // the hang glider's broken wing (HANG_FOLD)
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
       device.queue.writeBuffer(ibuf, 0, inst);
       stats.sunShare = +share.toFixed(2);
