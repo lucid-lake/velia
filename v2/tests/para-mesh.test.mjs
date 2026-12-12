@@ -5,9 +5,9 @@
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
+import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY } from '../render/glider.js';
+import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY, RISER_LOOK, PARA_HARNESS } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
@@ -123,4 +123,25 @@ test('each cell\'s mouth is a rounded opening behind the nose, inside its ribs w
   assert.ok(m.hw * (1 + m.lip) < 0.5, 'the lip clear of the ribs');
   assert.ok(m.c - m.hc >= 0 && m.c + m.hc * (1 + m.lip) < 0.06, 'behind the nose, in the first few per cent of the chord');
   assert.ok(m.deep[1] < m.deep[0] && m.deep[1] >= 0.2, `inside: ${m.deep}`);
+});
+
+test('each riser\'s top carries its steel maillon where the lines meet it (it swings with the riser); the webbing\'s bar-tacks a few centimetres apart', () => {
+  const N = M.runs.near; let tops = 0;
+  for (const sg of [1, -1]) for (const dz of [-0.025, 0.02]) {
+    const t = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2] + dz]; let hit = 0;
+    for (let i = N.first; i < N.first + N.count; i++) {
+      const o = i * VF;
+      if (M.data[o + 6] === SLOT.riser && M.data[o + 7] === RISER_MAILLON && Math.hypot(M.data[o] - t[0], M.data[o + 1] - t[1], M.data[o + 2] - t[2]) < 0.05) hit++;
+    }
+    if (hit > 0) tops++;
+  }
+  assert.equal(tops, 4, 'a maillon on all four risers');
+  assert.ok(RISER_LOOK.tackM >= 0.04 && RISER_LOOK.tackM <= 0.12, 'bar-tacks along the webbing');
+});
+
+test('the seated harness reads as kit, not a dark board: its Cordura and airbag off black, piped and panelled, the reserve\'s handle on the seat\'s side', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.045 && PARA_HARNESS.airbag[2] > 2 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
+  assert.ok(lum(PARA_HARNESS.pipe) > 2 * lum(PARA_HARNESS.seat) && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the handle read against it');
+  const h = PARA_HARNESS.handle; assert.ok(h[0] > -0.36 && h[0] < 0.17 && Math.abs(h[1] + 0.15) < 0.05, 'the handle on the seat cushion\'s side');
 });

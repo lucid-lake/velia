@@ -67,6 +67,10 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // cockpit's warm bounce from below on the pilot (its share k of the sun, its colour)
 export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.5, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
   web: Object.freeze([0.03, 0.032, 0.036]), metal: Object.freeze([0.42, 0.42, 0.43]) });
+// every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours)
+export const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.05, 0.036, 0.026]), rubber: Object.freeze([0.025, 0.025, 0.027]),
+  midsole: Object.freeze([0.3, 0.29, 0.27]) });
+export const underBoot = (bp) => bp[1] < BOOT.top;   // the shader's rule
 export const SUNGLASSES = Object.freeze({ lens: Object.freeze([0.012, 0.013, 0.016]), rough: 0.08 });
 // the shader's rule for the seat's harness on the sailplane's pilot: { web, buckle } at a bind-frame point
 export function onSeatHarness(bp) {
@@ -94,6 +98,14 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let cuffBand = 1.0 - smoothstep(${GLOVE.band.toFixed(3)} - 0.003, ${GLOVE.band.toFixed(3)} + 0.003, abs(v.bp.x) - INS[I + 6u].w + ${GLOVE.over.toFixed(3)});
         alb = mix(${v3(GLOVE.palm)}, ${v3(GLOVE.cuff)}, cuffBand) * (0.92 + 0.16 * vnoise3(v.bp * 160.0) * (1.0 - smoothstep(0.0015, 0.005, length(fwidth(v.bp)))));
         rough = 0.62; fabric = 0.7; skinK = 0.0; sheen = 0.35;
+      }
+      // every pilot's boots: dark leather over the foot to the ankle, a rubber sole under a pale midsole line (BOOT)
+      if (v.bp.y < ${BOOT.top.toFixed(3)}) {
+        let bw = max(length(fwidth(v.bp)), 1e-4);
+        let sole = 1.0 - smoothstep(${BOOT.sole.toFixed(3)} - bw, ${BOOT.sole.toFixed(3)} + bw, v.bp.y);
+        let mid = (1.0 - smoothstep(0.006 - bw, 0.006 + bw, abs(v.bp.y - ${(BOOT.sole + 0.006).toFixed(3)})));
+        alb = mix(mix(${v3(BOOT.leather)}, ${v3(BOOT.rubber)}, sole), ${v3(BOOT.midsole)}, mid * (1.0 - sole));
+        rough = mix(0.55, 0.8, sole); fabric = 0.3; skinK = 0.0; sheen = 0.3;
       }
       if (INS[I + 11u].w > 0.5) {
         let hw = max(length(fwidth(v.bp)), 1e-4); let ax = abs(v.bp.x);

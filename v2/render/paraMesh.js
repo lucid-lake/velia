@@ -30,6 +30,8 @@ export const PARA = Object.freeze({
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
   defl: Object.freeze({ m: 0.45, from: 0.5, s0: 0.05, s1: 0.6 }),   // the brake's pull (m at the trailing edge), from 50 % of the chord, more outboard
 });
+// a riser's vertex u marking its maillon (steel, not webbing: render/glider.js)
+export const RISER_MAILLON = 2;
 export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (its row: LINE_ROW, its level up the cascade: 0 a main, 1, 2 the
                           // uppers to the canopy) and the canopy end's (s, c)
 // the lines' rows, as a maker colour-codes them (the A, B and C rows at PARA.rows, the brakes), and each row's colour (linear: sun-faded
@@ -167,11 +169,13 @@ export function buildParaMesh() {
     }
     tube([-0.17, PARA.pivot[1] - 0.02, 0], [0.17, PARA.pivot[1] - 0.02, 0], 0.016, 0.005, 6, SLOT.strap, [0, 1, 0]);
   }
-  // the risers: two flat webbings a side from the carabiner to the lines (front A, rear C and the brake's pulley)
-  function risers(seg) {
+  // the risers: two flat webbings a side from the carabiner to the lines (front A, rear C and the brake's pulley), and at each top the
+  // steel maillon the lines hang from (u = RISER_MAILLON: the shader's steel; they swing with the risers)
+  function risers(seg, maillons = false) {
     for (const sg of [1, -1]) for (const dz of [-0.025, 0.02]) {
       const t = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2] + dz];
       tube([sg * 0.19, PARA.pivot[1] + 0.04, dz * 0.4], t, 0.0125, 0.0025, seg, SLOT.riser, [0, 0, 1]);
+      if (maillons) tube([t[0], t[1] - 0.012, t[2]], [t[0], t[1] + 0.03, t[2]], 0.008, 0.008, 6, SLOT.riser, null, RISER_MAILLON);
     }
   }
   // the stand-in pilot (the figure's asset still streaming, and the mid level): torso, arms to the toggles, legs forward
@@ -190,7 +194,7 @@ export function buildParaMesh() {
   grid((i, j) => canopyTop(S(i), C(j)), N * 4, 20, () => SLOT.cell, { both: false, uv: cv });
   grid((i, j) => canopyUnder(S(i), C(j)), N * 2, 12, () => SLOT.cellUnder, { both: false, flip: true, uv: cv });
   for (const sg of [1, -1]) grid((i, j) => { const a = canopyTop(sg, C(j)), b = canopyUnder(sg, C(j)); return [a[0] + (b[0] - a[0]) * i, a[1] + (b[1] - a[1]) * i, a[2] + (b[2] - a[2]) * i]; }, 2, 12, () => SLOT.cellUnder, { both: false, uv: (i, j) => [sg, C(j)] });
-  risers(4);
+  risers(4, true);
   harness(18);
   grid(helmetAt, 32, 14, () => SLOT.helmet, { both: false, flip: true });
   grid(visorAt, 32, 4, () => SLOT.visor, { both: false });

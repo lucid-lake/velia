@@ -66,7 +66,7 @@ import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodC
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt, leZ } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N } from './gliderLook.js';
-import { buildParaMesh, LINE, LINE_LOOK, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
+import { buildParaMesh, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets } from './gliderPilot.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -138,6 +138,12 @@ export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05
   bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.05, 0.20, 0.62]), land: Object.freeze([0.16, 0.30, 0.10]),
   // the land's high ground's tint, the glide's reach ring (m from the glider), the status bar's height (m of the panel)
   high: Object.freeze([0.50, 0.42, 0.24]), ringM: 1500, barM: 0.009 });
+// the paraglider's harness (linear): the seat's and the back's Cordura, the airbag's nylon, the piping (its distance out along the
+// seat's sides, m), the airbag's sewn panels' length (m), the reserve's handle (its centre along and up, m; its colour)
+export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.07, 0.072, 0.078]), airbag: Object.freeze([0.03, 0.055, 0.11]), pipe: Object.freeze([0.2, 0.2, 0.21]),
+  pipeX: 0.19, panelM: 0.12, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.42, 0.41, 0.38]) });
+// the paraglider's risers (linear): the webbing, its bar-tacks' thread and their spacing (m), the front riser's coloured tab's length
+export const RISER_LOOK = Object.freeze({ web: Object.freeze([0.035, 0.04, 0.065]), tack: Object.freeze([0.30, 0.30, 0.28]), tackM: 0.07, tabM: 0.06 });
 // the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them; the cloth's finish (top, lower)
 export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016]), blue: Object.freeze([0.012, 0.040, 0.13]), cream: Object.freeze([0.50, 0.46, 0.38]),
   tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75,   // chevron: c at the root, its sweep back by |s|, half width
@@ -362,10 +368,18 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
     case ${SLOT.carabiner}u: { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.35, 1.0, 1.0); }
     case ${SLOT.pod}u, ${SLOT.chute}u: {
       if (GI[${PR}].z > 0.5) {
-        // the paraglider's seated harness: matte charcoal nylon, the reserve's container a shade apart, creases along the body
+        // the paraglider's seated harness (PARA_HARNESS): the seat and the back in charcoal Cordura piped in pale grey along their
+        // edges, the reserve's handle on the right of the seat; the airbag under the seat a faded navy, sewn in panels across it;
+        // creases along the body
         let crease = gn(vec2f(lp.z * 9.0, atan2(lp.y + 0.1, lp.x) * 3.0));
-        let alb = select(vec3f(0.034, 0.036, 0.040), vec3f(0.050, 0.052, 0.056), v.slot == ${SLOT.chute}u) * (0.85 + 0.3 * crease);
-        col = shadeM(v.world, n, alb, 0.85, 0.0, 0.15, 0.9, 0.0);
+        let bag = v.slot == ${SLOT.chute}u;
+        var alb = select(${v3(PARA_HARNESS.seat)}, ${v3(PARA_HARNESS.airbag)}, bag) * (0.85 + 0.3 * crease);
+        let pipe = select(gline(abs(lp.x) - ${f(PARA_HARNESS.pipeX)}, 0.008, aa), gline(fract(lp.z / ${f(PARA_HARNESS.panelM)} + 0.5) - 0.5, 0.06, aa / ${f(PARA_HARNESS.panelM)}), bag);
+        alb = mix(alb, ${v3(PARA_HARNESS.pipe)}, 0.85 * pipe);
+        let hq = vec2f(lp.z - ${f(PARA_HARNESS.handle[0])}, lp.y - ${f(PARA_HARNESS.handle[1])});
+        let handle = select(0.0, 1.0 - smoothstep(-0.002, 0.002, rbox(hq, vec2f(0.04, 0.015), 0.008)), !bag && lp.x > 0.15);
+        alb = mix(alb, ${v3(PARA_HARNESS.handleC)}, handle);
+        col = shadeM(v.world, n, alb, 0.85, 0.0, 0.3, mix(0.9, 0.5, handle), 0.0);
         return finish(col, v.pos.xy, v.world);
       }
       // the hang glider's harness in nylon: dark slate sides over a charcoal belly with a pale piped seam between, the leg fairing's
@@ -526,7 +540,18 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       col = cloth(v.world, n, alb, select(${f(CANOPY.rough[1])}, ${f(CANOPY.rough[0])}, top), select(${f(CANOPY.fabric[1])}, ${f(CANOPY.fabric[0])}, top), ${f(CANOPY.transmit)}, back);
       col = mix(col, col * mix(${f(CANOPY.mouth.deep[0])}, ${f(CANOPY.mouth.deep[1])}, clamp(1.0 - md, 0.0, 1.0)), inMouth);
     }
-    case ${SLOT.riser}u: { col = shadeM(v.world, n, vec3f(0.02, 0.025, 0.045), 0.6, 0.0, 0.3, 0.9, 0.0); }
+    case ${SLOT.riser}u: {
+      // the risers' webbing: dark nylon with its weave along it, paler bar-tack stitching every few centimetres, the front (A) riser's
+      // red tab near its top (the line code's colour); the maillons at their tops steel
+      if (v.uc.x > ${(RISER_MAILLON - 0.5).toFixed(1)}) { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.3, 1.0, 1.0); }
+      else {
+        let tack = gline(fract(lp.y / ${f(RISER_LOOK.tackM)} + 0.5) - 0.5, 0.12, aa / ${f(RISER_LOOK.tackM)});
+        let tab = select(0.0, 1.0, lp.z < ${f(PARA.riserTop[2] - 0.01)} && lp.y > ${f(PARA.riserTop[1] - RISER_LOOK.tabM)});
+        var alb = ${v3(RISER_LOOK.web)} * (0.9 + 0.2 * gn(vec2f(lp.y * 300.0, lp.x * 40.0)));
+        alb = mix(alb, ${v3(RISER_LOOK.tack)}, 0.8 * tack); alb = mix(alb, ${v3(LINE_LOOK.colour[LINE_ROW.a])}, tab);
+        col = shadeM(v.world, n, alb, 0.75, 0.0, 0.4, 0.9, 0.0);
+      }
+    }
     case ${SLOT.sailWing}u, ${SLOT.sailTail}u, ${SLOT.sailBody}u: {
       // white gelcoat polished under a clear coat, as the glass-fibre skin is finished: it mirrors the sky, the horizon's line and
       // the lake or the land under it (envAt); the laminate's long waves and the orange peel break that mirror (faded where a pixel

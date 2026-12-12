@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE,
+  underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
@@ -292,4 +293,18 @@ test('the wave after a crash: the right hand rises over the head and swings side
     assert.ok(Math.abs(b.hands[1][0] - a.hands[1][0]) > 0.1, 'it swings');
     assert.deepEqual(a.hands[0], rest.hands[0], 'the left hand stays');
   }
+});
+
+test('every pilot wears boots: each foot in leather to the ankle, never the calf\'s top, the knee or anything above', () => {
+  const n = { foot: 0, bare: 0, wrong: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    const b = B[v.j[dom]], on = underBoot(v.p);
+    if (/foot|ball|toe/i.test(b)) { n.foot++; if (!on) n.bare++; }
+    if (/thigh|pelvis|spine|hand|Head/.test(b) && on) n.wrong++;
+  }
+  assert.ok(n.foot > 50, `${n.foot} foot vertices`);
+  assert.equal(n.bare, 0, `${n.bare} of ${n.foot} foot vertices bare`);
+  assert.equal(n.wrong, 0, `${n.wrong} vertices above the boot`);
 });
