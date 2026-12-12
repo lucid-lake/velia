@@ -16,6 +16,8 @@
 //   quirks   a list of: 'ios-webkit' (every iOS and iPadOS browser), 'standalone' (a Home Screen launch), 'slow-compiler'
 //            (this GPU's last load took over RETRY_SLOW_MS to build its first frame's pipelines: the page sets it),
 //            'boot-gpu-loss' (v1: this device's GPU was lost during one of its recent loads, before the first frame: the page sets it),
+//            'msaa-per-sample' (v2: this GPU path shades every sample at 4x MSAA, v2/engine/msaaProbe.js: the page sets it),
+//            'held-compiler' (v2: this load's pipeline compiles hold the page's thread, seen in its frames: the page sets it),
 //            'rotated' (an upright phone's page turned on its side).
 // v2 installs it (profile.install(): its own listeners); v1's watchDevice (src/ui/device.js) refreshes it on its resize.
 // On <html>: data-input, data-form, data-screen (the tier, then its tokens: "compact narrow low"), data-gpu, data-quirks
@@ -39,7 +41,7 @@ export const LIMITS = Object.freeze({
 export const INPUTS = Object.freeze(['touch', 'keys', 'mixed']);
 const FORMS = Object.freeze(['phone', 'tablet', 'desktop']);
 const SCREENS = Object.freeze(['short', 'compact', 'full']);
-const QUIRKS = Object.freeze(['ios-webkit', 'standalone', 'slow-compiler', 'boot-gpu-loss', 'rotated']);
+const QUIRKS = Object.freeze(['ios-webkit', 'standalone', 'slow-compiler', 'boot-gpu-loss', 'msaa-per-sample', 'held-compiler', 'rotated']);
 
 const PHONE_UA = /iPhone|iPod|Android.+Mobile|Mobile Safari|Windows Phone/i;
 const TABLET_UA = /iPad|Tablet|Android(?!.*Mobile)/i;
@@ -80,12 +82,14 @@ export function screenTokens(w = 1280, h = 720, fh = null) {
   if (h > w) t.push('portrait');
   return t;
 }
-function quirksOf({ ua = '', platform = '', touchPoints = 0, standalone = false, rotated = false, slowCompiler = false, bootGpuLoss = false } = {}) {
+function quirksOf({ ua = '', platform = '', touchPoints = 0, standalone = false, rotated = false, slowCompiler = false, bootGpuLoss = false, msaaPerSample = false, heldCompiler = false } = {}) {
   const q = [];
   if (/iPhone|iPad|iPod/.test(ua) || (MAC_UA.test(ua + platform) && touchPoints > 1)) q.push('ios-webkit');
   if (standalone) q.push('standalone');
   if (slowCompiler) q.push('slow-compiler');
   if (bootGpuLoss) q.push('boot-gpu-loss');
+  if (msaaPerSample) q.push('msaa-per-sample');
+  if (heldCompiler) q.push('held-compiler');
   if (rotated) q.push('rotated');
   return q;
 }
@@ -131,13 +135,13 @@ export function readFacts(win = globalThis) {
 }
 
 // the profile from facts (pure): { input, form, screen, tokens, gpu, quirks, w, h }; force: the forced axes (forcedOf), set: what
-// the page told it ({ gpu, slowCompiler, bootGpuLoss })
+// the page told it ({ gpu, slowCompiler, bootGpuLoss, msaaPerSample, heldCompiler })
 export function profileOf(facts, force = {}, set = {}) {
   const input = inputOf(facts);
   const form = formOf({ ...facts, input });
   const tokens = screenTokens(facts.w, facts.h, facts.fh);
   if (force.screen) tokens[0] = force.screen;
-  const quirks = force.quirks ?? quirksOf({ ...facts, slowCompiler: !!set.slowCompiler, bootGpuLoss: !!set.bootGpuLoss });
+  const quirks = force.quirks ?? quirksOf({ ...facts, slowCompiler: !!set.slowCompiler, bootGpuLoss: !!set.bootGpuLoss, msaaPerSample: !!set.msaaPerSample, heldCompiler: !!set.heldCompiler });
   const gpu = force.gpu ?? (Number.isInteger(set.gpu) ? set.gpu : null);
   return Object.freeze({ input: force.input ?? input, form: force.form ?? form, screen: tokens[0], tokens: Object.freeze(tokens), gpu, quirks: Object.freeze(quirks), w: facts.w, h: facts.h, forced: Object.keys(force).length > 0 });
 }
@@ -156,10 +160,10 @@ export function profileFor(win = globalThis) {
 
 // ---- the page's profile (one per page) ---------------------------------------------------------------------------------------
 // the quirks the page sets (setQuirk), by their key in set
-const SET_QUIRKS = Object.freeze({ 'slow-compiler': 'slowCompiler', 'boot-gpu-loss': 'bootGpuLoss' });
+const SET_QUIRKS = Object.freeze({ 'slow-compiler': 'slowCompiler', 'boot-gpu-loss': 'bootGpuLoss', 'msaa-per-sample': 'msaaPerSample', 'held-compiler': 'heldCompiler' });
 const ATTRS = { input: 'input', form: 'form', screen: 'screen', gpu: 'gpu', quirks: 'quirks' };
 function createProfile(win = globalThis) {
-  const set = { gpu: null, slowCompiler: false, bootGpuLoss: false };
+  const set = { gpu: null, slowCompiler: false, bootGpuLoss: false, msaaPerSample: false, heldCompiler: false };
   const subs = new Set(), pubs = new Set();
   let now = null, installed = false;
   const search = () => { try { return win.location?.search ?? ''; } catch { return ''; } };

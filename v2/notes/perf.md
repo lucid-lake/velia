@@ -3,6 +3,25 @@
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
 
+## Safari: MSAA, compiles and the measured quirks (2026-12-12: engine/msaaProbe.js, engine/loadQuirks.js; main.js, src/core/features.js)
+
+Measured on an M5 Pro, Safari 27.2 against Chrome 158, one production build, 1440 × 928 at DPR 2.
+
+- **Safari shades every sample at 4x MSAA.** A blended full-screen draw: 12 ms at 1x and 44 to 53 ms at 4x in Safari; 10 and 9.4 ms
+  in Chrome. A shader with no inputs at all costs the same 4x: no WGSL construct causes it, and none avoids it. The scene at L0 MSAA 4
+  ran 118 ms a frame (the water most of it); the ladder then dropped Safari to L1 at 0.6x or L2.
+- `engine/msaaProbe.js` times that draw at 1x and 4x on the page's own device (about 15 ms of GPU work in Chrome, 60 ms in Safari)
+  and stores the ratio per GPU for 14 days. At 2 or more the profile's `msaa-per-sample` quirk is set and `sceneMsaa` draws every
+  level at 1x: one sample count, so no second count's pipelines are built and no MSAA switch happens in play. Safari then holds L0
+  at 5.3 Mpx and 60 fps. Never in a capture, on a phone (it starts at 1x) or with `?msaa=`.
+- **Safari's compiles hold the page's thread when its shader cache is cold.** The first frame's set took 18 to 20 s, and after it
+  each batch of four froze every frame for 1 to 4 s (about 70 s of compiles in all). With a warm cache none of it shows.
+  `createHeldWatch` (engine/loadQuirks.js) reads a frame interval over 600 ms while the build runs as the `held-compiler` quirk:
+  `compileCover` then keeps the home card up until every group of the order is built (the glider's too, via its `pipes.held`
+  anchor), with the card's ceiling at 120 s, and the ladder holds its settle meanwhile (the compile frames read 200 ms).
+  One lane or four: the same total; four keeps it as it was.
+- The instruments' canvas uploads cost 1.6 ms a call in Safari while its GPU was saturated at 4x; at 1x they cost 0.45 ms a call.
+
 ## The chart following the boat (2026-12-04: ui/chart/chartFollow.js, liveChart.js, windStreaks.js, engine/frameDriver.js)
 
 The in-play chart used to redraw and lay its names out on every frame while it followed her, and the Wind row's grid sampled

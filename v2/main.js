@@ -93,7 +93,8 @@ import { actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   /
 import { createPerfHud, adapterName } from './ui/perfHud.js'; import { statsQuality } from './ui/setup.js';   // the system stats; its quality buttons: Setup's row
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
-import { RETRY_SLOW_MS } from './engine/quality.js';
+import { loadQuirks, writeLastBuild, createHeldWatch, HELD_CARD_MS } from './engine/loadQuirks.js';   // the load's measured quirks
+import { createDevLabel } from './ui/devLabel.js';
 import { shotPose } from './sim/shots.js';
 import { WindField } from '../src/sim/wind.js';
 import { streamPlan, pickVariant, packStages } from './terrain/levels.js';
@@ -183,12 +184,11 @@ let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a 
 const t0 = performance.now();
 // perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:
 // the hero; then what the opening view shows; then what waits for a time, a weather or a mode); PIPE_SLOW_MS, the first
-// frame's set slower than this marks a slow compiler (engine/pipelines.js); PIPE_STORE, the last load's build time
+// frame's set slower than this marks a slow compiler (engine/pipelines.js)
 const PIPE_ORDER = ['boatModels', 'ground', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'shore', 'rocks', 'water-alt', 'tessie', 'probes', 'birds', 'under', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js). The crew's figures (kayaks: their skin) right after her models, then the towns (the marina's docks and buildings) and the craft (boatfx): the people and the marina early in the load, not last; the ground's one small mip pipeline second (the photo tiles, fetched from the first frame, upload once it is built) and the shore's spray before the rocks
 const CRUISE = modeRow('cruise'), REGATTA = modeRow('regatta');   // the two chunk modes this page loads (cruiseLoad, regattaLoad)
 const RACE_PIPE = REGATTA.pipes[0];   // the race's pipeline group (the props, lines and fleet: built behind the card)
 const PIPE_SLOW_MS = 1500;
-const PIPE_STORE = 'velia.v2.pipes';
 const PIPE_WAIT_MS = 6000;   // a slow compiler's groups start at the card's hand-over, or this long after the first frame
 const CK_FIRST_MS = 3000;   // perf/v2-phone-load: the longest the after-first-frame streams wait for the cockpit's asset (from its fetch)
 const VIEW_TELL_MS = 250;   // the loading card hears the first view's live counts at most this often (its caption and bar)
@@ -251,13 +251,14 @@ async function boot() {
   const capsOpts = { desk: deskCaps, raise: !desk && !P.headless && feature('pixelRaise').on };   // a tablet's 30 fps pixel raise
   const qSetup = P.headless || (flags.quality ?? profile.forced().gpu) != null ? null : pinnedLevel(pageSettings().get('quality'));   // Setup's row (high L0, balanced L1, low L2; auto: the ladder; unsaved: features qualityDefault); the URL wins
   const ceilOf = (k) => k != null && k >= 2 && feature('batteryLadder').tier === 'ceiling';   // a phone's Battery: a ceiling, not a hold
-  // perf(v2) iOS pipelines: the last load's pipeline build on this GPU (a slow compiler is not sent on a retry)
-  const lastBuildMs = (() => { try { const o = JSON.parse(storage?.getItem?.(PIPE_STORE) ?? 'null'); return o?.gpu === qKey && Number.isFinite(o.ms) ? o.ms : null; } catch { return null; } })();
-  profile.setQuirk('slow-compiler', lastBuildMs > RETRY_SLOW_MS);   // the device profile's slow-compiler quirk (iPhone WebKit: one pipeline at a time)
-  const qStart0 = startLevel({ pinned: pinnedLevel(flags.quality ?? profile.forced().gpu), headless: P.headless, stored: P.headless ? null : readStored(storage, qKey), guess: guessLevel(signals), lastBuildMs, slowCompiler: !feature('levelRetry').on });
+  // the measured quirks (engine/loadQuirks.js); a level stored before a fresh per-sample verdict boots at the guess
+  const { lastBuildMs, msaa: msaaProbe, fresh: msaaFresh } = await loadQuirks({ profile, storage, key: qKey, device: gpu.device, ask: !P.headless && !new URLSearchParams(location.search).has('msaa') && !signals.phone });
+  const msaaOne = feature('sceneMsaa').tier === 'one';   // every level at 1x
+  const qStart0 = startLevel({ pinned: pinnedLevel(flags.quality ?? profile.forced().gpu), headless: P.headless, stored: P.headless || (msaaFresh && msaaOne) ? null : readStored(storage, qKey), guess: guessLevel(signals), lastBuildMs, slowCompiler: !feature('levelRetry').on });
   const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality ${ceilOf(qSetup) ? 'at most' : 'held at'} L${qSetup}` } : qStart0;
   const qExplicit = new Set(new URLSearchParams(location.search).keys());
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
+  if (msaaOne && !qExplicit.has('msaa')) P = Object.freeze({ ...P, msaa: 1 });   // src/core/features.js sceneMsaa
   levelRef = qStart.level;
   // --- Cruise: a page opened in Cruise (?mode=cruise) starts at v1 Cruise's hour (17:54) unless ?hour names one ---
   // a mode entered from the first card whose start lies on another detail level reloads the page into it (levelModes below; a page
@@ -344,7 +345,7 @@ async function boot() {
   // BACKLOG-v2 #31, MSAA live: the sample counts this page may draw the scene at (the levels' 4 and 1), each count's scene
   // pipelines declared at load; the start count built at load, the other in the background after the first frame (below).
   // A capture (the goldens) and a URL ?msaa= keep one count
-  const msaaCounts = P.headless || qExplicit.has('msaa') ? [P.msaa] : [...new Set([P.msaa, ...LEVELS.map((l) => l.msaa)])];
+  const msaaCounts = P.headless || qExplicit.has('msaa') || msaaOne ? [P.msaa] : [...new Set([P.msaa, ...LEVELS.map((l) => l.msaa)])];
   const hdrBGLs = new Map(msaaCounts.map((n) => [n, device.createBindGroupLayout({ label: `hdr@${n}x`, entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled: n > 1 } }] })]));   // M5e: the scene's depth for the storm's grade
   // fix(v2) frame look: v1's noon grade as a 17³ 3D texture (render/grade.js gradeLutData: computed here, ≈ 1 ms, no fetch), group 2 of the composite
   const lutTex = device.createTexture({ label: 'grade-lut', size: [GRADE.size, GRADE.size, GRADE.size], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -826,7 +827,7 @@ async function boot() {
   // only: a desk compiles in parallel, and a busy desk (a long build under load) keeps the desk's timing (its streams at once)
   const pipesSlow = !desk && pipelineBuildMs > PIPE_SLOW_MS;
   { const tm = reg.timings(); lmFact('pipes', { n: tm.n, ms: Math.round(pipelineBuildMs), families: tm.families.slice(0, 6), top: tm.top.slice(0, 5), deferred: reg.size + reg.perCount - tm.n, slow: pipesSlow }); }
-  try { if (storage && !P.headless) storage.setItem(PIPE_STORE, JSON.stringify({ gpu: qKey, ms: Math.round(pipelineBuildMs), n: reg.timings().n })); } catch { /* storage blocked */ }
+  if (!P.headless) writeLastBuild(storage, qKey, pipelineBuildMs, reg.timings().n);
   lmStart('sky');
   sky.bakeOnce();   // the transmittance and multi-scattering LUTs, once, before the first frame
   window.__veliaLoading?.tell?.('terrain', { files: terrain.stats.files, bytes: terrain.stats.firstBytes });   // the caption's lake-bed line
@@ -1480,7 +1481,7 @@ async function boot() {
     Q.pending = pendingRows(Q.built, Q.level);
     return true;
   }
-  const msaaState = () => ({ now: graph.msaa, want: msw.wanted, counts: reg.counts, ready: Object.fromEntries(reg.counts.map((n) => [n, reg.ready(n)])), background: reg.background(), switches: MS.switches.slice(), failed: MS.failed });
+  const msaaState = () => ({ now: graph.msaa, want: msw.wanted, probe: msaaProbe, one: msaaOne, counts: reg.counts, ready: Object.fromEntries(reg.counts.map((n) => [n, reg.ready(n)])), background: reg.background(), switches: MS.switches.slice(), failed: MS.failed });
   // --- end #31 ---
   function applyLevel(k, why, store, now = performance.now(), measured = null) {
     const Lv = LEVELS[k], Lc = levelCaps(k, capsOpts);
@@ -1495,7 +1496,7 @@ async function boot() {
     Q.steps.push({ from: Q.level, to: k, why, at: +(now - t0).toFixed(0) });
     Q.level = k; Q.why = why; levelRef = k; profile.setGpu(k); crash?.beat(true); Q.pending = pendingRows(Q.built, k);
     raceQ.setLevel(k);   // step D2: the race's ladder steps from the page's level
-    msw.want(buildFirst ? P.msaa : msaaOf(k, qExplicit.has('msaa') ? P.msaa : null));   // #31: live once its set is built (a phone holds its start count: no build in play; the stored level's count comes with the next load)
+    msw.want(buildFirst ? P.msaa : msaaOf(k, qExplicit.has('msaa') || msaaOne ? P.msaa : null));   // #31: live once its set is built (a phone holds its start count: no build in play; the stored level's count comes with the next load)
     if (store) writeStored(storage, qKey, k, why, Date.now(), measured);   // perf(v2) phone round 2: with the busy span it was decided on
   }
   hook.quality = { get state() { return { ...Q, name: LEVELS[Q.level].name, msaa: msaaState(), ladder: ladder.state(), race: raceQ.state(), caps: sizer.caps, key: qKey, signals, hold: qHold, busy: busyProbe ? { span: busyProbe.span, count: busyProbe.count, failed: busyProbe.failed } : null }; }, set: (k) => applyLevel(Math.max(0, Math.min(LEVELS.length - 1, k | 0)), `set by the hook: L${k}`, false), levels: LEVELS,
@@ -1759,7 +1760,7 @@ async function boot() {
   firstView
     // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the
     // towns are in (engine/buildGate.js, the build card says so), and the kayak fleet is made with its group: its card waits only for the rest
-    .need('pipelines', () => !pipesDefer || buildFirst || viewGroups().every((g) => pipeQ.has(g)), viewPipes)
+    .need('pipelines', () => !pipesDefer || buildFirst || (feature('compileCover').tier === 'card' ? [...PIPE_ORDER, ...(plugins.has('glider') ? ['glider'] : [])] : viewGroups()).every((g) => pipeQ.has(g)), viewPipes)
     .need('terrain+boat', () => buildFirst || stream.doneMs != null)   // the whole grids uploaded, her models in (the stream's end waits for both)
     .need('forest', () => !forest || (forestDone && !forest.queued), () => forest?.progress?.())
     .need('ground', () => landedSet.has('ground') && !ground.queued, () => ({ done: ground.stats.tiles, total: ground.stats.tilesTotal, unit: 'tiles' }))
@@ -1866,7 +1867,11 @@ async function boot() {
   // PIPE_WAIT_MS after the first frame), one group at a time; a group the frame needs now (the sun low, the storm in, a race
   // or the practice marks on) jumps the queue. The span 'pipes.late' times the whole background build (the load report)
   let pipesLateMarked = false;
+  // held-compiler: the whole order under the card (src/core/features.js compileCover), its ceiling raised
+  const held = createHeldWatch({ building: () => pipeQ.started && !PIPE_ORDER.every((g) => pipeQ.has(g)), onHeld: (ms) => {
+    profile.setQuirk('held-compiler', true); plugins.run('pipes.held'); if (!firstView.open) firstView.extend(HELD_CARD_MS); lmFact('compileHeld', { ms: Math.round(ms), card: !firstView.open }); } });
   function pipesTick() {
+    held.tick(performance.now(), document.visibilityState !== 'hidden');
     if (!pipeQ.started) {
       const handed = !B || lmHas('handover:e');
       if (!pipesSlow || buildFirst || handed || performance.now() - firstFrameFromNavMs > PIPE_WAIT_MS) {   // a phone: at once (its modes wait for the build)
@@ -1895,19 +1900,7 @@ async function boot() {
   }
   let builtAtPlay = null;
   if (buildFirst && !P.headless) addEventListener('lakeshore:entered', () => { builtAtPlay ??= reg.built; }, { once: true });   // the player starts: no pipeline after this (stats pipelines.afterPlay)
-  const labelEl = document.getElementById('label-hour'), windEl = document.getElementById('label-wind');
-  const hh = () => { const h = clock.hour, m = Math.floor((h % 1) * 60); return `${String(Math.floor(h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
-  let lastLabel = '';
-  const boatEl = document.getElementById('label-boat');
-  function label() {
-    const st = B?.state, bs = st ? `${(st.sog / 0.514444).toFixed(1)}|${Math.round(st.heading * 57.2958)}|${Math.round(st.heel * 57.2958)}` : '';
-    const s = `${hh()}|${windNow.speedMs.toFixed(1)}|${Math.round(windNow.dirDeg)}|${bs}`;
-    if (s === lastLabel) return;
-    lastLabel = s;
-    if (labelEl) labelEl.textContent = hh();
-    if (windEl) windEl.textContent = `${(windNow.speedMs / 0.514444).toFixed(0)} kn from ${String(Math.round(windNow.dirDeg)).padStart(3, '0')}°`;
-    if (boatEl && st) boatEl.textContent = `${(st.sog / 0.514444).toFixed(1)} kn · ${String(((Math.round(st.heading * 57.2958) % 360) + 360) % 360).padStart(3, '0')}° · heel ${Math.round(Math.abs(st.heel * 57.2958))}°`;
-  }
+  const label = createDevLabel({ hour: () => clock.hour, wind: () => windNow, boat: () => B?.state });
 
   hook._stats = () => {
     const g = graph.gpuMs();
@@ -2210,7 +2203,7 @@ async function boot() {
     const racing = !!regatta?.racing?.();
     if (racing && (!raceQ.active || regatta.raceN !== raceSeen)) { raceSeen = regatta.raceN; raceQ.start(now, Q.level); }
     else if (!racing && raceQ.active) raceQ.stop(now);
-    ladder.hold(racing);
+    ladder.hold(racing || (held.seen && !PIPE_ORDER.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
     const rq = racing && qHold == null && P.gov && Q.source !== 'pinned' ? raceQ.feed(dtMs, now, regatta.quiet()) : null;
     if (rq) {
       if (rq.rung === 'level') { applyLevel(rq.level, `${Q.startWhy} · ${rq.why}`, false, now); ladder.force(rq.level, now); }

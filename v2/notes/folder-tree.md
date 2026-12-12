@@ -15,6 +15,8 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   engine/clock.js      the fixed-step sim clock (1/120 s, ≤ 10 steps a frame) and the day clock on it: v1's schedule or a constant
                        rate, cuts and pace changes, the hour a pure function of sim time (§ The day clock and the keys panel)
   engine/uniforms.js   the one per-frame uniform block (Frame struct, 256 B) as a 3-slot ring; one writeBuffer a frame
+  engine/msaaProbe.js  the MSAA cost probe: 4x against 1x on this device; per-sample shading (Safari) → every level at 1x
+  engine/loadQuirks.js the load's measured quirks: slow-compiler, msaa-per-sample (the probe), held-compiler (the frames)
   engine/pipelines.js  the registry: add() → buildAll() (all async) → seal(); anything later is a counted error
   engine/frame.js      the frame graph: render and compute passes, one encoder, one submit; GPU timestamps per pass (+ medians)
   engine/readback.js   the readback ring: 3 mappable staging buffers, mapped async, never a new buffer
@@ -78,6 +80,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   sim/boat.js          M3: v1's sloop on the shared sim: BoatPhysics (src/sim/boat.js), the hull float and ride, the bottom,
                        the follow camera, Sail's hands (the helm + pilot, the sheet + winch), the capture's settle, v1's film contract
   sim/controls.js      M3: the two verbs from v1's keys (A/D ←/→, W/S ↑/↓) and the phone's hands; the orbit and zoom maps (pure)
+  ui/devLabel.js       the page's dev label: the hour, the wind, the boat (written only on a change)
   ui/flat.js C: a touch phone's flat controls in place of the 3D cockpit (corner quarters Tack and Auto, the steer and sheet arcs, ⋯, the lever, the drawer, the dials, the camera's ease back); flatLayout() pure
   ui/touch.js          the hands on the canvas: v1's one-finger tiller and rope (#2; on a phone with the flat controls one finger looks instead), two fingers look and pinch, the mouse's drag and wheel; M3's helm strip (a tablet only now)
   render/boat/hullShape.js  M3: v1's hull lines and deck (blender/m1_hull.py) in JS: the sheer, the sections, the deck, the stations

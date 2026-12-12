@@ -158,7 +158,7 @@ export const FLAG_DOCS = Object.freeze({
   "opus": "0: the AAC path on any browser",
   "prebake": "0: no load-time bake",
   "slow": "1 the slow-link loading (sounds after the card, the coarse photo ground first), 0 never; absent: measured",
-  "profile": "1: the load profile spans (src/profile.js); axis:value pairs force the device profile (src/core/profile.js): form:phone|tablet|desktop, input:touch|keys|mixed, screen:short|compact|full, gpu:0-3, quirks:ios-webkit+standalone+slow-compiler+boot-gpu-loss+rotated",
+  "profile": "1: the load profile spans (src/profile.js); axis:value pairs force the device profile (src/core/profile.js): form:phone|tablet|desktop, input:touch|keys|mixed, screen:short|compact|full, gpu:0-3, quirks:ios-webkit+standalone+slow-compiler+boot-gpu-loss+msaa-per-sample+held-compiler+rotated",
   "rumble": "0: no gamepad rumble",
   "shifts": "0: no wind shifts",
   "station": "0: the old helm row and strip, no helm station",

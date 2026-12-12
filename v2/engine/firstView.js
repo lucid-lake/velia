@@ -46,6 +46,7 @@ export function createFirstView({ maxMs = FIRST_VIEW.maxMs, warn = (m) => consol
       }
       return false;
     },
+    extend(ms) { if (ms > maxMs) maxMs = ms; return api; },   // a longer ceiling (the whole build under the card: main.js held-compiler)
     get open() { return open; },
     get started() { return t0 != null; },
     get landed() { return Object.keys(at).length; },   // the checks that held so far (the voyage bar's share)
