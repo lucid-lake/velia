@@ -19,7 +19,7 @@ const log = runLog();
 const EVENING = Object.freeze({ climbM: 100, overMutantM: 200 });   // the 18:45 climb: 40 m clear of the mutant's 60 m line, and 200 m over its own run
 const GUSTS = Object.freeze({ keep: 0.95 });
 
-test('every start: the circling pilot climbs in the gusts 1.5 m/s or more in the launch thermal at noon, 100 m or more at 18:45 and 200 m over the no-lift run; the mutant fails; hands off never near the trees', () => {
+test('every start, in the gusts: the pilot climbs 1.5 m/s or more at noon, 100 m or more at 18:45, 200 m over the no-lift run; hands off clear', () => {
   assert.equal(log.starts.length, 14);
   assert.ok(log.starts.filter((s) => s.ridge).length >= 12, 'on the ridge line');
   for (const s of log.starts) {

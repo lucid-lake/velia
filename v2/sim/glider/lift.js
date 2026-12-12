@@ -37,7 +37,8 @@
 // The gusts' strength is set once a frame where the craft is (gustSigma): the wind's mechanical turbulence (MIL-F-8785C's low-
 // altitude model: σw = 0.1 × the surface wind, the horizontal gusts larger and longer near the ground), stronger in a steep lee
 // (the rotor), settling above the surface layer as the day's heating fades (the evening's glass-off), plus the convection over
-// sunlit land by the day's heating; over the lake the cold water stops the convection and the smooth surface takes some of the wind's. A slow lognormal level (bursts, about 100 s long) makes quiet stretches and rough ones.
+// sunlit land by the day's heating; over the lake the cold water stops the convection and the smooth surface takes some of the wind's.
+// A slow lognormal level (bursts, about 100 s long) makes quiet stretches and rough ones.
 // The field and its bursts are a function of the seed and the time since fresh() (a launch), so the launch's look-ahead (a fresh
 // air of the same seed: sim/glider/ridgeLine.js) flies the gusts the wing will meet.
 // The drawn band follows FableFlight's scene (gust_globals): the field read at the water and the grass, slipped back to the surface
@@ -61,7 +62,10 @@ export const LIFT = Object.freeze({
   // hMax × maxW; cutM: vertical eddies over about this size are the thermals' and the ridge's air, so the wing's vertical gusts taper
   // above it; the burst level's time (s) and its scale; glassM: as the day's heating fades the air settles (the evening's glass-off, the
   // morning's still air) and the wind's eddies die above the surface layer, from glassM[0] to glassM[1] m above the ground
-  turb: Object.freeze({ mech: 0.06, lee: 1.5, leeWindMs: 5, leeSlope: Object.freeze([0.1, 0.3]), conv: 0.08, lake: 0.5, maxW: 0.8, hMax: 1.5, cutM: 150, burstS: 100, burst: 0.3, glassM: Object.freeze([30, 150]) }),
+  turb: Object.freeze({
+    mech: 0.06, lee: 1.5, leeWindMs: 5, leeSlope: Object.freeze([0.1, 0.3]), conv: 0.08, lake: 0.5, maxW: 0.8, hMax: 1.5, cutM: 150,
+    burstS: 100, burst: 0.3, glassM: Object.freeze([30, 150]),
+  }),
   // the drawn band (air.drawn): the slip eases in over [100, 400] m above the ground, out over slipS; the bands' scale within lenM
   draw: Object.freeze({ highM: Object.freeze([100, 400]), slipS: 20, lenM: Object.freeze([80, 500]) }),
   rotor: { rms: 2.7, cellM: 150, cellS: 4 },   // rms: the noise's gain to unit RMS (the lattice's value noise has an RMS of 0.37)
