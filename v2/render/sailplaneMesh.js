@@ -119,6 +119,34 @@ export function hoodAt(i, j) {
 }
 
 // ── the pilot ──
+// the cockpit's sun (COCKPIT_SUN_WGSL, the airframe's frame), for the tub, its handles and the seated pilot: a point in the cockpit under
+// the sills (the canopy's widest line: the section's centre height and half width, render/sailplaneMesh.js BODY) is lit where its ray
+// to the sun climbs out over them between the glare shield's lip and the canopy's rear frame, through the acrylic (glass: its
+// share); the edge soft by soft m, wider by spread m a metre along the ray (the sun's disc, the sills' rounding)
+export const COCKPIT_SUN = Object.freeze({ glass: 0.85, soft: 0.006, spread: 0.012 });
+const w4 = (x) => x.toFixed(4);
+export const COCKPIT_SUN_WGSL = `
+// the fuselage's section at z (the centre's height, the half width, the half height over the centre: BODY's rows, linear between
+// them), the canopy's bubble over the cockpit
+fn sailSec(z: f32) -> vec3f {
+  var s = vec3f(${w4(BODY.rows[0][1])}, ${w4(BODY.rows[0][2])}, ${w4(BODY.rows[0][3])});
+${BODY.rows.slice(1).map((r, i) => `  s = mix(s, vec3f(${w4(r[1])}, ${w4(r[2])}, ${w4(r[3])}), clamp((z - (${w4(BODY.rows[i][0])})) / ${w4(r[0] - BODY.rows[i][0])}, 0.0, 1.0));`).join('\n')}
+  let t = clamp((z - (${w4(CANOPY.z0)})) / ${w4(CANOPY.z1 - CANOPY.z0)}, 0.0, 1.0);
+  let k = select((1.0 - t) / ${w4(1 - CANOPY.peakAt)}, t / ${w4(CANOPY.peakAt)}, t < ${w4(CANOPY.peakAt)});
+  return s + vec3f(0.0, 0.0, ${w4(CANOPY.bulgeM)} * pow(sin(1.5708 * clamp(k, 0.0, 1.0)), 0.8));
+}
+fn cockpitSun(p: vec3f, s: vec3f) -> f32 {
+  let s0 = sailSec(p.z);
+  if (p.y >= s0.x || abs(p.x) >= s0.y || p.z > ${w4(CANOPY.z1)}) { return 1.0; }
+  if (s.y <= 0.01) { return 0.0; }
+  var t = (s0.x - p.y) / s.y; var q = p + s * t;
+  let s1 = sailSec(q.z); t = max((s1.x - p.y) / s.y, 0.0); q = p + s * t;
+  let w = ${w4(COCKPIT_SUN.soft)} + ${w4(COCKPIT_SUN.spread)} * t;
+  let side = 1.0 - smoothstep(-w, w, abs(q.x) - s1.y);
+  let fore = smoothstep(${w4(CANOPY.panelZ + HOOD.backM)} - w, ${w4(CANOPY.panelZ + HOOD.backM)} + w, q.z);
+  let aft = 1.0 - smoothstep(${w4(CANOPY.z1)} - w, ${w4(CANOPY.z1)} + w, q.z);
+  return side * fore * aft * ${w4(COCKPIT_SUN.glass)};
+}`;
 export function sailTargets() {
   const lean = SEAT.leanDeg * DEG, H = SEAT.hip;
   return {

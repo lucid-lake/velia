@@ -34,7 +34,7 @@ export function pilotKey(s) {
 }
 // the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), bluish
 const GLOW = Object.freeze([0.12, 0.13, 0.15]);
-// the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit, 0.16) in the
+// the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit) in the
 // marigold dye's colour, over the share of the pilot's sky the canopy fills (about a third)
 export const PARA_GLOW = Object.freeze([0.075, 0.042, 0.016]);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b

@@ -31,7 +31,7 @@ export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
 // Dacron's tint on the light through it, and the share the double surface (ahead of lower.closeAt) lets through of what the top did
 export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, sagM: 0.06,
-  transmit: Object.freeze({ film: 0.30, le: 0.20, te: 0.20, under: 0.24 }), tint: Object.freeze([0.30, 0.52, 1.0]), ds: 0.30 });
+  transmit: Object.freeze({ film: 0.38, le: 0.20, te: 0.28, under: 0.30 }), tint: Object.freeze([0.30, 0.52, 1.0]), ds: 0.30 });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet, a full-face hang-gliding helmet's (the Charly Insider's and the Icaro Divo's published shapes: a close-fitting shell
 // with no tail, its sides pulled down and in, a long chin guard tapering forward, a wide visor over the face opening), in the head's

@@ -15,7 +15,7 @@
 // harness's back panel (a deep, sun-faded blue)
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.70, 0.70, 0.68]), waveM: 0.0018, peelM: 0.0003,
-  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.022, 0.045, 0.095]) });
+  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.020, 0.036, 0.075]) });
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite
 // and bare slopes showing through it, the pale sand and boulders at the water's edge; rock: the share of a slope that is granite
 // where its noise says so; beach: the sand's band over the waterline (radians of the mirror's angle); trees: the tree line's
@@ -24,9 +24,9 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
   trees: 0.004, crowns: 35 });
 // the sailplane's polished clear coat (gelcoat): its reflectance head on (f0: over a bare dielectric's 0.04, a waxed show polish) and
 // how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
-// waxed glass-fibre wing reads in photos), the sun's
+// waxed glass-fibre wing reads in photos; not so far under it that a tight curve, the nose or a sill, turns to a chrome's mirror), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.14, pow: 1.8, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
+export const COAT = Object.freeze({ f0: 0.14, pow: 2.6, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
@@ -121,15 +121,16 @@ fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f
   return diff * (1.0 - fc * cc) + base + coat;
 }
 // the sailplane's skin: white gelcoat under its polish (COAT, its share cc: 1 the polished skin, less on the tape and the vinyl); the
-// world mirrored by envAt takes the place of the white's diffuse as the skin turns away (energy kept: diffuse × (1 − the mirror's share))
-fn gelcoat(world: vec3f, n: vec3f, alb: vec3f, cc: f32) -> vec3f {
+// world mirrored by envSkyline takes the place of the white's diffuse as the skin turns away (energy kept: diffuse × (1 − the mirror's
+// share)); near: what the airframe itself puts in the mirror there (its colour, its share: the fuselage and the canopy in the wing's root)
+fn gelcoat(world: vec3f, n: vec3f, alb: vec3f, cc: f32, near: vec4f) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp(); let eSky0 = ambientAt(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
   let fc = (${f4(COAT.f0)} + ${f4(1 - COAT.f0)} * pow(1.0 - max(dot(n, V), 0.0), ${f4(COAT.pow)})) * cc;
   let diff = alb / PI * (eSun * nl + eSky) * (1.0 - fc);
   let glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;
   let satin = ggxSpec(n, V, s, 0.35, vec3f(0.04)) * eSun * (1.0 - cc);
-  return diff + envSkyline(reflect(-V, n)) * fc + glint + satin;
+  return diff + mix(envSkyline(reflect(-V, n)), near.rgb, near.a) * fc + glint + satin;
 }
 fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
