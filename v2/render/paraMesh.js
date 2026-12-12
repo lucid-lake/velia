@@ -7,7 +7,8 @@
 // Estimated here, not published: a flat span of 11.2 m and a flat area of 24 m² (aspect 5.2), 45 cells, an elliptical chord to 0.47
 // of the root at the tip, the arc (each section turned by 82° × |s|^1.7, which puts the tips 2.4 m under the centre and
 // the projected span at 8.8 m), a 15.5 % NACA thickness at the root (11 % at the tip) with 3.5 % camber, each cell's top skin
-// bulging 1 % of the chord between its ribs, the trailing edge scalloped 25 mm between them.
+// bulging 1 % of the chord between its ribs, the trailing edge scalloped 18 mm between them (a soft wave, each rib's point rounded:
+// sin², no cusp to read as a saw).
 // A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT), span s (−1 left tip … 1 right tip; 0 off the
 // canopy), chord c (0 the leading edge … 1 the trailing edge). The canopy and the risers swing about the carabiners and the trailing
 // edge bends down with each brake in the vertex shader (render/glider.js; the same paraDefl as here); the harness and the pilot do not.
@@ -23,7 +24,7 @@ import { meshBuilder, helmetAt, visorAt, SLOT, VF } from './gliderMesh.js';
 const DEG = Math.PI / 180;
 export const PARA = Object.freeze({
   flatSpanM: 11.2, flatAreaM2: 24, cells: 45, arcDeg: 82, arcPow: 1.7, ellK: 0.88, sweepM: 0.3, liftAt: 0.3, wingY: 7.6,
-  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeUnder: 0.005, scallopM: 0.025,
+  thick: Object.freeze([0.155, 0.11]), camber: 0.035, camberAt: 0.35, bulge: 0.010, bulgeUnder: 0.005, scallopM: 0.018,
   pivot: Object.freeze([0, 0.30, 0]),            // the carabiners: what the canopy, the lines and the risers swing about
   riserTop: Object.freeze([0.25, 0.80, -0.03]),  // where the lines meet the risers (right side)
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
@@ -61,7 +62,7 @@ function profile(s, c) {
 // a point of the canopy at span s, chord c, h metres out along the section's up; the brake's pull adds along the same plane
 function canopyAt(s, c, h) {
   const [ax, ay] = arcAt(s), th = thetaAt(s), ux = Math.sign(s) * Math.sin(th), uy = Math.cos(th);
-  const z = zLE(s) + c * chordAt(s) - PARA.scallopM * Math.sin(Math.PI * cellF(s)) * c ** 4;
+  const z = zLE(s) + c * chordAt(s) - PARA.scallopM * Math.sin(Math.PI * cellF(s)) ** 2 * c ** 4;
   return [ax + ux * h, PARA.wingY + ay + uy * h, z];
 }
 export function canopyTop(s, c) { const ch = chordAt(s), [top] = profile(s, c); return canopyAt(s, c, top * ch + PARA.bulge * ch * Math.sin(Math.PI * cellF(s)) * Math.sin(Math.PI * Math.min(1, c / 0.95)) ** 0.6); }

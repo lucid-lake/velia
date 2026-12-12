@@ -25,7 +25,7 @@
 //                   span's size on the screen (LOD_PX), handed over by a 0.5 s screen door (render/lodCut.js): near, mid (the
 //                   silhouette), far (the planform). The paraglider's canopy: ripstop nylon in two
 //                   colours (marigold, the lake blue at the tips, a cream chevron), each cell's seams and its sheen on the bulge, glowing
-//                   against the sun; the lower skin a shade deeper with the cells' open mouths dark at the nose; the risers' webbing;
+//                   against the sun; the lower skin a shade deeper with the cells' rounded mouths behind the nose; the risers' webbing;
 //                   its seated pilot in the canopy's shade (pilotSunShare)
 //   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines, colour-coded by
 //                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level) as ribbons facing the eye, at least a pixel
@@ -126,9 +126,15 @@ export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05
   // shore (their centres and radii; the shore broken by noise) and its colours (linear: the chart's water and land)
   mapM: 3000, lake: Object.freeze({ c: Object.freeze([6500, -15500]), r: Object.freeze([8800, 16500]) }),
   bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.03, 0.09, 0.30]), land: Object.freeze([0.22, 0.24, 0.13]) });
-// the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them
+// the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them; the cloth's finish (top, lower)
 export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016]), blue: Object.freeze([0.012, 0.040, 0.13]), cream: Object.freeze([0.50, 0.46, 0.38]),
-  tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
+  tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75,   // chevron: c at the root, its sweep back by |s|, half width
+  // the coated ripstop's finish (render/kayaks.js shadeM: roughness, the fabric share): a soft satin, the top skin's sky mirror over
+  // its cells' bulges a low sheen, never a wet streak; the lower skin rougher, its colour its own seen from under the wing
+  rough: Object.freeze([0.62, 0.8]), fabric: Object.freeze([0.55, 0.0]),
+  // each cell's mouth on the lower skin behind the nose: an ellipse at chord c, its half height hc (chord) and half width hw (the cell),
+  // its reinforced lip lip × its radius wide; inside, the cloth's light × deep (at the rim, at the middle)
+  mouth: Object.freeze({ c: 0.022, hc: 0.02, hw: 0.36, lip: 0.22, deep: Object.freeze([0.6, 0.25]) }) });
 
 const GLIDER_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> GI: array<vec4f>;
@@ -478,12 +484,17 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       let crinkle = 0.04 * (gn(vec2f(lp.x * 4.0, lp.z * 9.0)) - 0.5);
       alb *= (1.0 + crinkle) * (1.0 - 0.06 * rs) * (1.0 - 0.22 * rib) * (1.0 - 0.18 * seam);
       if (!top) { alb *= ${f(CANOPY.under)}; }
-      let mouth = select(0.0, (1.0 - smoothstep(0.02, 0.035, c)) * smoothstep(0.14, 0.22, fc) * (1.0 - smoothstep(0.78, 0.86, fc)), !top);
+      // the cell's mouth (CANOPY.mouth): a rounded opening between its ribs behind the nose, its lip a reinforced band a shade paler,
+      // inside the cell's own cloth lit through it, deeper toward the middle
+      let mq = vec2f((fc - 0.5) / ${f(CANOPY.mouth.hw)}, (c - ${f(CANOPY.mouth.c)}) / ${f(CANOPY.mouth.hc)}); let md = length(mq);
+      let me = clamp(fwidth(md), 0.02, 0.5);
+      let inMouth = select(0.0, 1.0 - smoothstep(1.0 - me, 1.0 + me, md), !top);
+      let lip = select(0.0, smoothstep(1.0 - me, 1.0 + me, md) * (1.0 - smoothstep(${f(1 + CANOPY.mouth.lip)} - me, ${f(1 + CANOPY.mouth.lip)} + me, md)), !top);
+      alb *= 1.0 + 0.18 * lip;
       // the sun through the cloth: filtered by both skins' dye, so it glows deeper than the cloth's own colour
       let back = mix(alb, alb * alb * 2.5, 0.5) * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
-      // the lower skin seen from under the wing at a grazing angle: rougher, no sheen, so its colour stays its own
-      col = cloth(v.world, n, alb, select(0.8, 0.42, top), select(0.0, 0.25, top), ${f(CANOPY.transmit)}, back);
-      col = mix(col, col * 0.3, mouth);   // inside the cell: its own cloth, lit through, in shade
+      col = cloth(v.world, n, alb, select(${f(CANOPY.rough[1])}, ${f(CANOPY.rough[0])}, top), select(${f(CANOPY.fabric[1])}, ${f(CANOPY.fabric[0])}, top), ${f(CANOPY.transmit)}, back);
+      col = mix(col, col * mix(${f(CANOPY.mouth.deep[0])}, ${f(CANOPY.mouth.deep[1])}, clamp(1.0 - md, 0.0, 1.0)), inMouth);
     }
     case ${SLOT.riser}u: { col = shadeM(v.world, n, vec3f(0.02, 0.025, 0.045), 0.6, 0.0, 0.3, 0.9, 0.0); }
     case ${SLOT.sailWing}u, ${SLOT.sailTail}u, ${SLOT.sailBody}u: {

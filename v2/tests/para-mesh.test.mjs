@@ -1,12 +1,12 @@
 // The paraglider's drawing, pure parts (v2/render/paraMesh.js, render/glider.js canopyRows, SHAPES, pilotSunShare, gliderShadow):
 // the canopy from its published figures (flat span and area, 45 cells bulging between their ribs, the arc's tips under the centre,
-// the projected span), its lines (cascaded from the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
+// the projected span, the trailing edge's soft scallop, the coated cloth's satin finish), its lines (cascaded from the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
-import { canopyRows, SHAPES, pilotSunShare, gliderShadow } from '../render/glider.js';
+import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY } from '../render/glider.js';
 import { POLARS } from '../sim/glider/polars.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
@@ -32,6 +32,9 @@ test('each of the 45 cells bulges between its ribs: the top skin stands out mid-
     const out = (s) => { const p = canopyTop(s, c), q = canopyUnder(s, c); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
     assert.ok(out(midS) > out(rib) + 0.005 * chordAt(midS), `cell ${k}: ${out(midS).toFixed(3)} mid vs ${out(rib).toFixed(3)} m at the rib`);
     assert.ok(canopyTop(midS, 1)[2] < (canopyTop(rib, 1)[2] + canopyTop(rib + w, 1)[2]) / 2 - 0.01, `cell ${k}: the trailing edge scalloped forward between the ribs`);
+    // a soft wave, never a saw: a twelfth of a cell either side of a rib the edge has moved under an eighth of the scallop
+    const z = (s) => canopyTop(s, 1)[2] - (canopyTop(rib, 1)[2] + (s - rib) * (canopyTop(rib + w, 1)[2] - canopyTop(rib, 1)[2]) / w);
+    for (const e of [-w / 12, w / 12]) assert.ok(Math.abs(z(rib + e)) < PARA.scallopM / 8, `cell ${k}: the edge at its rib ${e > 0 ? 'aft' : 'ahead'} ${(z(rib + e) * 1000).toFixed(1)} mm`);
   }
 });
 
@@ -106,4 +109,17 @@ test('the lines are colour-coded by row as a maker does (A, B, C, brakes), each 
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) assert.ok(Math.max(...LINE_LOOK.colour[a].map((x, j) => Math.abs(x - LINE_LOOK.colour[b][j]))) > 0.1, `rows ${a} and ${b} apart`);
   for (const c of LINE_LOOK.colour) assert.ok(lum(c) < 0.35, 'sun-faded, never neon');
+});
+
+test('the canopy\'s coated ripstop is satin cloth, not wet plastic: its sky mirror at grazing (render/kayaks.js shadeM) a low sheen; the lower skin matte', () => {
+  const mirror = (rough, fabric) => (1 - 0.8 * rough) * (1 - 0.92 * fabric);
+  assert.ok(mirror(CANOPY.rough[0], CANOPY.fabric[0]) <= 0.3, `top ${mirror(CANOPY.rough[0], CANOPY.fabric[0]).toFixed(2)}`);
+  assert.ok(CANOPY.rough[1] >= CANOPY.rough[0], 'the lower skin no glossier than the top');
+});
+
+test('each cell\'s mouth is a rounded opening behind the nose, inside its ribs with its lip, the cell lit inside (never a black dash)', () => {
+  const m = CANOPY.mouth;
+  assert.ok(m.hw * (1 + m.lip) < 0.5, 'the lip clear of the ribs');
+  assert.ok(m.c - m.hc >= 0 && m.c + m.hc * (1 + m.lip) < 0.06, 'behind the nose, in the first few per cent of the chord');
+  assert.ok(m.deep[1] < m.deep[0] && m.deep[1] >= 0.2, `inside: ${m.deep}`);
 });
