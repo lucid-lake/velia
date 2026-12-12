@@ -70,7 +70,7 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // round buckle's radius; the webbing's and the buckle's colours, linear), the sunglasses' lenses (linear, their roughness) and the white
 // cockpit's warm bounce from below on the pilot (its share k of the sun, its colour)
 export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.5, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
-  web: Object.freeze([0.13, 0.135, 0.145]), metal: Object.freeze([0.42, 0.42, 0.43]) });
+  web: Object.freeze([0.105, 0.11, 0.12]), metal: Object.freeze([0.42, 0.42, 0.43]), edge: 0.004 });
 // every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours)
 const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.026, 0.022, 0.019]), rubber: Object.freeze([0.025, 0.025, 0.027]),
   midsole: Object.freeze([0.3, 0.29, 0.27]) });
@@ -96,7 +96,7 @@ export function onSunglasses(bp) {
 // neck, the line rising rise metres a metre out past x0 over the shoulders; the arms' sleeves are the kit's), its collar a band collarM
 // deep under that line, a shade apart, standing up the nape (the line backM higher behind the neck, from z back[0] to back[1]); the
 // face's skin mottle (its share) under the cap
-export const SHIRT = Object.freeze({ y: 1.545, x0: 0.06, rise: 2.0, backM: 0.05, back: Object.freeze([-0.08, 0.0]), collarM: 0.025, mottle: 0.14 });
+export const SHIRT = Object.freeze({ y: 1.565, x0: 0.06, rise: 2.0, backM: 0.05, back: Object.freeze([-0.08, 0.0]), collarM: 0.03, mottle: 0.14 });
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]));
 export const inShirt = (bp) => bp[1] < shirtLine(bp);   // the shader's rule (on the capped pilot's bare skin)
@@ -104,6 +104,19 @@ export const inShirt = (bp) => bp[1] < shirtLine(bp);   // the shader's rule (on
 // brim's rows of stitching (pitch m apart, ahead of brimZ under crownY); the brim's shade on the face (brimM: its reach ahead of the brow,
 // brimShade: the sun it takes)
 export const CAP = Object.freeze({ axisZ: 0.0, gores: 6, seamM: 0.0018, crownY: 1.70, brimZ: 0.11, pitch: 0.008, brimM: 0.065, brimShade: 0.85 });
+// the capped pilot's head (bind frame, m): each ear on the head's side (its centre at y, z, out past the skull's side x; half sizes:
+// up and along; tilt: its top leaning aft, rad) drawn into the shading normal as a rim, a bowl and a lobe (rim, bowl: their heights)
+// with the crease behind it dark; the jaw's and the lip's stubble (y over the chin to under the nose, ahead of front: its shade);
+// the throat under the jaw in the head's own shade (y under jaw, its darkness); the hair a dark brown, its strands' streaks
+export const HEAD = Object.freeze({ ear: Object.freeze({ x: 0.066, y: 1.668, z: -0.014, half: Object.freeze([0.031, 0.017]), tilt: 0.25, rim: 0.0035, bowl: 0.003 }),
+  stubble: Object.freeze({ y: Object.freeze([1.585, 1.648]), front: 0.035, shade: Object.freeze([0.80, 0.79, 0.82]) }), jaw: Object.freeze({ y: 1.61, dark: 0.35 }),
+  hair: Object.freeze([0.030, 0.021, 0.015]) });
+// the shader's rule for the ear: its signed distance in its own ellipse (under 1 on the ear), at a bind-frame point
+export function earAt(bp) {
+  const E = HEAD.ear, dy = bp[1] - E.y, dz = bp[2] - E.z, c = Math.cos(E.tilt), s = Math.sin(E.tilt);
+  const u = (dy * c - dz * s) / E.half[0], w = (dy * s + dz * c) / E.half[1];
+  return Math.abs(bp[0]) > E.x ? Math.hypot(u, w) : Infinity;
+}
 // the shader's rule for the seat's harness on the sailplane's pilot: { web, buckle } at a bind-frame point
 export function onSeatHarness(bp) {
   const H = SEAT_HARNESS, ax = Math.abs(bp[0]), half = H.webM / 2;
@@ -114,11 +127,12 @@ export function onSeatHarness(bp) {
 // the seated pilot's mirror of the sky: none where the reflection looks down under SEAT_ENV[0] of the airframe's up, all of it over SEAT_ENV[1]
 export const SEAT_ENV = Object.freeze([-0.05, 0.35]);
 export const COCKPIT_BOUNCE = Object.freeze({ k: 0.22, warm: Object.freeze([1.0, 0.86, 0.7]) });
-// the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; shade: the valleys' and the
+// the flight suit's folds (m: the sleeves' drape, the elbow's creases, the wind's ripples along the arm; pull: the sailplane pilot's
+// shirt creased by the harness's shoulder straps, their depth, their rate across and their slant down the chest, rad/m; shade: the valleys' and the
 // ridges' share of the cloth's colour), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
 // their rate along the leg, rad/m, the noise that bends them, rad, and how far each one's depth runs apart, 0 … 1: never a stack of
 // even rings); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
-export const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, shade: 0.16, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
+export const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, pull: Object.freeze([0.0035, 70, 40]), shade: 0.16, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
@@ -179,9 +193,46 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
           * step(ax, ${SEAT_HARNESS.lapX.toFixed(4)});
         let buckle = 1.0 - smoothstep(${SEAT_HARNESS.buckleR.toFixed(4)} - hw, ${SEAT_HARNESS.buckleR.toFixed(4)} + hw, length(vec2f(v.bp.x, v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)})));
         let web = max(strap, lap) * (1.0 - buckle);
-        alb = mix(alb, ${v3(SEAT_HARNESS.web)}, web); rough = mix(rough, 0.7, web); fabric = mix(fabric, 0.8, web); skinK = skinK * (1.0 - max(web, buckle));
+        // the webbing's edges rolled darker and stitched (its own thickness reads against the shirt)
+        let wd = max(min(abs(ax - ${SEAT_HARNESS.strapX.toFixed(4)}) * step(${SEAT_HARNESS.lapY.toFixed(4)} + ${(SEAT_HARNESS.webM / 2).toFixed(4)}, v.bp.y), abs(v.bp.y - ${SEAT_HARNESS.lapY.toFixed(4)})), 0.0);
+        let wEdge = smoothstep(${(SEAT_HARNESS.webM / 2 - SEAT_HARNESS.edge).toFixed(4)}, ${(SEAT_HARNESS.webM / 2).toFixed(4)}, wd);
+        let wStitch = (1.0 - smoothstep(0.0, max(0.0008, hw), abs(wd - ${(SEAT_HARNESS.webM / 2 - 2 * SEAT_HARNESS.edge).toFixed(4)}))) * min(1.0, 0.0008 / hw);
+        alb = mix(alb, ${v3(SEAT_HARNESS.web)} * (1.0 - 0.45 * wEdge) * (1.0 + 0.6 * wStitch), web); rough = mix(rough, 0.7, web); fabric = mix(fabric, 0.8, web); skinK = skinK * (1.0 - max(web, buckle));
         alb = mix(alb, ${v3(SEAT_HARNESS.metal)}, buckle); rough = mix(rough, 0.35, buckle); fabric = mix(fabric, 0.0, buckle); sheen = mix(sheen, 0.6, buckle);
       }`],
+  // the capped pilot's head: the ears drawn into the shading normal over the skin and the hair (HEAD.ear: the helix's rim, the bowl, the
+  // crease behind), the stubble on the jaw and the lip, the throat in the jaw's shade, the hair a dark brown with strands
+  ['  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);',
+    `  if (INS[I + 11u].w > 0.5 && v.bp.y > 1.5) {
+    let ax = abs(v.bp.x); let hw = max(length(fwidth(v.bp)), 1e-4);
+    let dy = v.bp.y - ${HEAD.ear.y.toFixed(4)}; let dz = v.bp.z - (${HEAD.ear.z.toFixed(4)});
+    let eu = (dy * ${Math.cos(HEAD.ear.tilt).toFixed(4)} - dz * ${Math.sin(HEAD.ear.tilt).toFixed(4)}) / ${HEAD.ear.half[0].toFixed(4)};
+    let ew = (dy * ${Math.sin(HEAD.ear.tilt).toFixed(4)} + dz * ${Math.cos(HEAD.ear.tilt).toFixed(4)}) / ${HEAD.ear.half[1].toFixed(4)};
+    let ed = length(vec2f(eu, ew)) + 0.25 * max(-eu, 0.0) * step(0.0, ew);   // the lobe's narrower front
+    let side = smoothstep(${(HEAD.ear.x - 0.006).toFixed(4)}, ${HEAD.ear.x.toFixed(4)}, ax);
+    let onEar = (1.0 - smoothstep(0.95, 1.0, ed)) * side;
+    if (onEar > 0.0) {
+      // the helix's rolled rim, the bowl inside it, deepest ahead of the middle; the crease behind and under the rim in shade
+      let rimH = exp(-pow((ed - 0.8) / 0.13, 2.0)); let bowl = (1.0 - smoothstep(0.2, 0.7, length(vec2f(eu + 0.15, ew - 0.2))));
+      let h = (${HEAD.ear.rim.toFixed(4)} * rimH - ${HEAD.ear.bowl.toFixed(4)} * bowl) * onEar * (1.0 - smoothstep(0.004, 0.012, hw));
+      nS = bumpN(nS, v.rp, h);
+      alb = mix(alb, INS[I + 9u].rgb * 0.82 * mix(1.0, 0.55, bowl) * vec3f(1.03, 0.95, 0.93), onEar);
+      rough = mix(rough, 0.6, onEar); fabric = mix(fabric, 0.0, onEar); sheen = mix(sheen, 0.1, onEar); skinK = max(skinK, onEar);
+    }
+    let crease = (1.0 - smoothstep(0.0, 0.12, abs(ed - 1.04))) * side * step(ew, 0.0);
+    alb *= 1.0 - 0.6 * crease;
+    if (skinK > 0.5) {
+      // the stubble (HEAD.stubble) and the throat under the jaw in the head's shade (HEAD.jaw)
+      let stub = smoothstep(${HEAD.stubble.y[0].toFixed(4)}, ${(HEAD.stubble.y[0] + 0.012).toFixed(4)}, v.bp.y) * (1.0 - smoothstep(${(HEAD.stubble.y[1] - 0.008).toFixed(4)}, ${HEAD.stubble.y[1].toFixed(4)}, v.bp.y)) * smoothstep(${(HEAD.stubble.front - 0.02).toFixed(4)}, ${HEAD.stubble.front.toFixed(4)}, v.bp.z);
+      alb *= mix(vec3f(1.0), ${v3(HEAD.stubble.shade)}, stub * (0.7 + 0.3 * vnoise3(v.bp * 900.0) * (1.0 - smoothstep(0.0004, 0.0012, hw))));
+      alb *= 1.0 - ${HEAD.jaw.dark.toFixed(3)} * (1.0 - smoothstep(${(HEAD.jaw.y - 0.035).toFixed(4)}, ${HEAD.jaw.y.toFixed(4)}, v.bp.y)) * smoothstep(-0.02, 0.04, v.bp.z) * (1.0 - smoothstep(0.0, 0.06, ax - 0.02));
+    }
+  }
+  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);`],
+  // the capped pilot's hair: a dark brown, its strands streaked along the head (gone once a pixel spans one)
+  [`    case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3; }`,
+    `    case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3;
+      if (INS[I + 11u].w > 0.5) { let hw = max(length(fwidth(v.bp)), 1e-4); alb = ${v3(HEAD.hair)} * (0.8 + 0.4 * vnoise3(v.bp * vec3f(600.0, 40.0, 600.0)) * (1.0 - smoothstep(0.0004, 0.0012, hw)) + 0.2 * (1.0 - smoothstep(0.0004, 0.0012, hw))); rough = 0.6; sheen = 0.5; } }`],
   // the sailplane pilot's sunglasses: dark polarised lenses over the eyes, a gloss that carries the sky
   [`    case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; }`,
     `    case ${CLASSES.paddler_eyes}u: { alb = vec3f(0.48, 0.45, 0.40) * 0.62; rough = 0.5; if (INS[I + 11u].w > 0.5) { alb = ${v3(SUNGLASSES.lens)}; rough = ${SUNGLASSES.rough.toFixed(3)}; } }`],
@@ -217,7 +268,12 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   ['        let h = (0.006 * drape * gy + 0.0025 * drape * gx + 0.0022 * crease + 0.002 * gath) * near;',
     `        let drapeA = vnoise3(v.bp * vec3f(4.0, 30.0, 30.0)) - 0.5;
         let ripple = sin(ax * 52.0 + wob * 9.0 + drapeA * 6.0) * v.g.x * smoothstep(0.22, 0.30, ax);
-        let h = (0.006 * drape * gy + ${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.ripple.toFixed(4)} * ripple) * near;`],
+        // the sailplane pilot's shirt pulled by the harness: creases fanning down and out from each shoulder strap across the chest
+        // and the back (SUIT.pull: their depth, rate across, slant), bunched unevenly, gone on the arms
+        let px = ax - ${SEAT_HARNESS.strapX.toFixed(4)};
+        let pull = select(0.0, sin(px * ${SUIT.pull[1].toFixed(1)} + (v.bp.y - 1.3) * ${SUIT.pull[2].toFixed(1)} + drapeA * 5.0) * (0.5 + vnoise3(v.bp * vec3f(12.0, 5.0, 12.0)))
+          * smoothstep(0.012, 0.03, abs(px)) * (1.0 - smoothstep(0.17, 0.21, ax)) * smoothstep(1.05, 1.2, v.bp.y) * (1.0 - smoothstep(1.46, 1.52, v.bp.y)) * gx, INS[I + 11u].w > 0.5);
+        let h = (0.006 * drape * gy + ${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.ripple.toFixed(4)} * ripple + ${SUIT.pull[0].toFixed(4)} * pull) * near;`],
   ['        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));', `        alb *= 1.0 + cloth * (${SUIT.shade.toFixed(3)} * ridge + 0.1 * (1.0 - cutLine));`],
 ]);
 // the twin's text (pure; v2/tests/glider-pilot.test.mjs checks every swap lands)

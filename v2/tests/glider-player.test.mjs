@@ -362,3 +362,32 @@ test('the variometer in a thermal reads the lift: the climb the circle makes, wi
   assert.ok(Math.abs(mean(read) - mean(raw)) <= 0.3, `the vario's mean ${mean(read).toFixed(2)} vs the climb's ${mean(raw).toFixed(2)} m/s`);
   assert.ok(spread(read) < 0.7 * spread(lagged), `the vario swings ${spread(read).toFixed(2)} m/s, the raw climb lagged 1 s ${spread(lagged).toFixed(2)}`);
 });
+
+test('the sailplane\'s wheels: up in flight over 30 m (in 1.5 s), down for the last 15 m of a landing over land and on the ground, up over water at any height', () => {
+  const poses = [];
+  const ctx = (h) => {
+    const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+    return createGliderPlayer({ B, height: h, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+      hour: () => 15, glideHour() {}, sunAt: (t) => sun.sunAt(t), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
+      veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'sailplane' });
+  };
+  const G = ctx(() => GROUND), foot = POLARS.sailplane.footM;
+  assert.ok(G.swap().ok);
+  G.place({ x: 0, y: GROUND + foot + 120, z: 0, heading: 0 });
+  for (let i = 0; i < 60; i++) frame(G, {});
+  assert.ok(G.stats().gear < 0.5 && G.stats().gear > 0, `retracting over 1.5 s: ${G.stats().gear} after 1 s`);
+  for (let i = 0; i < 60; i++) frame(G, {});
+  assert.equal(G.stats().gear, 0, 'up in flight'); assert.equal(poses.at(-1).gear, 0, 'the drawing told');
+  // the approach: down under 15 m over the meadow, and on through the landing to the rest
+  G.place({ x: 0, y: GROUND + foot + 14, z: 0, heading: 0 });
+  for (let i = 0; i < 100; i++) frame(G, {});
+  assert.equal(G.stats().gear, 1, 'down for the landing\'s last metres');
+  for (let i = 0; i < 60 * 30 && G.stats().state !== 'ended'; i++) { G.hold(G.craft.contact.hFeet < 2.5 ? ['KeyS'] : []); frame(G, {}); }
+  assert.equal(G.stats().state, 'ended'); assert.equal(G.stats().gear, 1, 'on its wheel on the ground');
+  // over the lake a pass at 10 m keeps them up
+  const W = ctx(() => -20);
+  assert.ok(W.swap().ok);
+  W.place({ x: 0, y: foot + 10, z: 0, heading: 0 });
+  for (let i = 0; i < 120; i++) frame(W, {});
+  assert.equal(W.stats().gear, 0, 'up over water');
+});

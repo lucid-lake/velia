@@ -6,7 +6,8 @@
 // the main wheel's foot 0.58 m under it), the wing's root chord line at WING.y.
 // Estimated here, not published: the double-tapered planform (root 1.12 m, 0.90 m at 55 % of the half span, tip 0.48 m; the quarter-
 // chord line straight), 3° of dihedral, 2° of washout, a 14.5 % section at the root (13 % at the tip) with 3.5 % camber, the fuselage's
-// sections (BODY), the canopy's bubble (CANOPY: from the widest line up, 0.25 m over the fuselage's own top at its peak), the tail
+// sections (BODY), the canopy's bubble (CANOPY: from the widest line up, 0.16 m over the fuselage's own top at its peak, a few centimetres
+// over the reclined pilot's head, and ending a hand behind the headrest), the tail
 // (a fin 0.75 m tall, a stabiliser of 2.9 m on its top), the wheels' sizes.
 // A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT), u, c. The wing's u is its span (−1 left tip … 1 right
 // tip) and c its chord (0 the leading edge … 1 the trailing edge; negative on the lower skin): the wing bends up with the load in the
@@ -31,7 +32,7 @@ export const BODY = Object.freeze({ noseZ: -2.75, e: 2.3, rows: Object.freeze([
   [2.20, 0.07, 0.11, 0.12, 0.13], [3.20, 0.10, 0.088, 0.095, 0.10], [4.00, 0.12, 0.075, 0.085, 0.085], [4.35, 0.13, 0.03, 0.04, 0.04],
 ].map(Object.freeze)) });
 // the canopy over the cockpit (z0 … z1), its bubble's height over the fuselage's top at its peak (at peakAt along it)
-export const CANOPY = Object.freeze({ z0: -2.30, z1: -0.40, bulgeM: 0.25, peakAt: 0.62, panelZ: -1.78, panelTop: 0.06 });
+export const CANOPY = Object.freeze({ z0: -2.30, z1: -0.50, bulgeM: 0.16, peakAt: 0.70, panelZ: -1.78, panelTop: 0.06 });
 // the glare shield: a moulded visor over the panel, flocked black, sill to sill: its lip an arch over the panel's outline (backM behind
 // the panel over the middle, a little less at the sides, lipY high at the top, down to the panel's foot at the sides; its rim lipH deep,
 // facing the pilot), its top running straight forward to the canopy's front frame just inside the glass, so from the seat the panel
@@ -49,15 +50,33 @@ export const HOOD = Object.freeze({ backM: 0.12, lipY: 0.078, lipH: 0.022, frame
 export const TAIL = Object.freeze({ finRoot: Object.freeze({ y: 0.17, z0: 3.50, c: 0.85 }), finTop: Object.freeze({ y: 0.92, z0: 3.80, c: 0.56 }), finThick: 0.11,
   stabSpanM: 2.9, stabRoot: 0.60, stabTip: 0.36, stabThick: 0.10 });
 export const WHEELS = Object.freeze({ main: Object.freeze({ z: 0.05, r: 0.19, w: 0.10 }), nose: Object.freeze({ z: -1.95, r: 0.10, w: 0.06, rise: 0.06 }), footY: -0.58 });
-// the pilot, semi-reclined: the hips low in the seat, the back 38° aft of upright, the feet on the pedals, the right hand on the stick
-export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.36, -1.20]), leanDeg: 40, head: Object.freeze([0, 0.144, -0.81]), stick: Object.freeze([0.02, -0.17, -1.47]) });
+// the pilot, reclined: the hips low in the seat, the feet on the pedals, the right hand on the stick
+// (the chest leanDeg aft of upright over a pelvis pelvisDeg aft: the back lies along the seat, so only the head, the shoulders and the
+// harness's straps show over the sills), the head held toward level by headLevel against the headrest
+export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.38, -1.20]), leanDeg: 48, pelvisDeg: 34, headLevel: 0.8, head: Object.freeze([0, 0.144, -0.81]), stick: Object.freeze([0.02, -0.17, -1.47]) });
+
+// what the pilot lies against, in the chest's frame (along: up the back from the hip by SEAT.leanDeg; behind: aft of that line, m;
+// across: half widths, m): the parachute pack worn on the back (its harness's container: a padded slab), the moulded seat shell behind
+// it (its sides curling forward round the pack), the headrest's pad behind the head on its post from the shell's top. Each a rounded
+// slab: [along0, along1], [behind0, behind1], half width, the power that squares it (2 an ellipse, more a box); u codes the part
+export const SEAT_BACK = Object.freeze({
+  chute: Object.freeze({ along: Object.freeze([0.10, 0.58]), behind: Object.freeze([0.095, 0.19]), half: 0.175, e: 5, u: 1 }),
+  shell: Object.freeze({ along: Object.freeze([0.15, 0.72]), behind: Object.freeze([0.19, 0.215]), half: 0.22, e: 6, u: 0, curl: 0.07 }),
+  rest: Object.freeze({ along: Object.freeze([0.65, 0.81]), behind: Object.freeze([-0.034, 0.026]), half: 0.095, e: 4, u: 2 }),
+  post: Object.freeze({ r: 0.012, u: 3 }) });
+export const SEAT_PART = Object.freeze({ shell: 0, chute: 1, rest: 2, post: 3 });
+// a point of the chest's frame in the airframe's
+export function seatPt(along, behind, x = 0) {
+  const a = SEAT.leanDeg * DEG, H = SEAT.hip;
+  return [x, H[1] + along * Math.cos(a) - behind * Math.sin(a), H[2] + along * Math.sin(a) + behind * Math.cos(a)];
+}
 
 // the cockpit's handles in the colour code every glider pilot knows: the airbrake's blue lever on the left wall by the pilot's left
 // hand, the trim's green lever ahead of it, the tow release's yellow knob under the panel's left, a red canopy lock on each sill; each
 // a lever (from, to, its radius) and its knob (radius, length) past its end (m, this frame)
 // the rudder pedals (m, this frame): each plate's centre across (x), up (y) and along (z, just ahead of the feet's soles), its width
 // across and its height
-export const PEDALS = Object.freeze({ x: 0.10, y: -0.25, z: -2.13, w: 0.08, h: 0.11 });
+export const PEDALS = Object.freeze({ x: 0.085, y: -0.225, z: -2.13, w: 0.08, h: 0.11 });
 export const KNOB_CODE = Object.freeze({ airbrake: 0, release: 1, canopy: 2, trim: 3 });
 export const KNOBS = Object.freeze([
   { code: 'airbrake', from: [-0.27, -0.18, -1.24], to: [-0.25, -0.12, -1.37], lever: 0.009, knob: [0.016, 0.04] },
@@ -121,9 +140,9 @@ export function hoodAt(i, j) {
 // ── the pilot ──
 // the cockpit's sun (COCKPIT_SUN_WGSL, the airframe's frame), for the tub, its handles and the seated pilot: a point in the cockpit under
 // the sills (the canopy's widest line: the section's centre height and half width, render/sailplaneMesh.js BODY) is lit where its ray
-// to the sun climbs out over them between the glare shield's lip and the canopy's rear frame, through the acrylic (glass: its
+// to the sun climbs out over them between the glare shield's lip and the canopy's rear frame, through the smoked acrylic (glass: its
 // share); the edge soft by soft m, wider by spread m a metre along the ray (the sun's disc, the sills' rounding)
-export const COCKPIT_SUN = Object.freeze({ glass: 0.85, soft: 0.006, spread: 0.012 });
+export const COCKPIT_SUN = Object.freeze({ glass: 0.72, soft: 0.006, spread: 0.012 });
 const w4 = (x) => x.toFixed(4);
 export const COCKPIT_SUN_WGSL = `
 // the fuselage's section at z (the centre's height, the half width, the half height over the centre: BODY's rows, linear between
@@ -150,13 +169,13 @@ fn cockpitSun(p: vec3f, s: vec3f) -> f32 {
 export function sailTargets() {
   const lean = SEAT.leanDeg * DEG, H = SEAT.hip;
   return {
-    hip: H.slice(), up: [0, Math.cos(lean), Math.sin(lean)], across: [1, 0, 0],
+    hip: H.slice(), up: [0, Math.cos(lean), Math.sin(lean)], pelvisUp: [0, Math.cos(SEAT.pelvisDeg * DEG), Math.sin(SEAT.pelvisDeg * DEG)], across: [1, 0, 0],
     // the left hand rests on the thigh by the airbrake lever, the right holds the stick between the knees
     hands: [[-0.15, -0.24, -1.42], [SEAT.stick[0] + 0.01, SEAT.stick[1] - 0.02, SEAT.stick[2] + 0.02]],
     elbowPole: [[-1, -0.6, 0.6], [1, -0.6, 0.6]], palm: [[0.4, -0.3, -1], [-0.6, 0, -0.6]],
-    feet: [[-0.10, -0.26, -2.06], [0.10, -0.26, -2.06]],
+    feet: [[-0.085, -0.235, -2.06], [0.085, -0.235, -2.06]],
     kneePole: [[-0.15, 1, -0.2], [0.15, 1, -0.2]], footFwds: [[-0.05, 0.5, -1], [0.05, 0.5, -1]], footTurn: 0.05,
-    headLevel: 0.75, headUp: [0, 1, 0.1], armReach: 1.0,
+    headLevel: SEAT.headLevel, headUp: [0, 1, 0.1], armReach: 1.0,
   };
 }
 export function sailHead(k, out) {
@@ -236,6 +255,21 @@ export function buildSailMesh() {
         const a0 = (2 * Math.PI * k) / n, a1 = (2 * Math.PI * (k + 1)) / n;
         push(top, ax, SLOT.compass, 0, 0); push(at(a0, 1), nAt(a0), SLOT.compass, Math.cos(a0), Math.sin(a0)); push(at(a1, 1), nAt(a1), SLOT.compass, Math.cos(a1), Math.sin(a1));
       }
+    }
+    // the seat (SEAT_BACK, the near level only): the shell, the parachute pack on the pilot's back, the headrest on its post
+    if (knobs) {
+      const slab = (P, nu, nv) => grid((i, j) => {
+        // round the slab's section (i: across and through) along its length (j), its ends closed by the same power
+        const t = 2 * Math.PI * i, ph = Math.PI * (j - 0.5), ce = Math.cos(ph), se = Math.sin(ph);
+        const r = sp(Math.abs(ce), P.e) * 1, x = P.half * sp(Math.cos(t), P.e) * r, th = sp(Math.sin(t), P.e) * r;
+        const mid = (P.behind[0] + P.behind[1]) / 2, hw = (P.behind[1] - P.behind[0]) / 2, am = (P.along[0] + P.along[1]) / 2, ah = (P.along[1] - P.along[0]) / 2;
+        // the shell's sides curl forward round the pack (curl m at its edges)
+        const curl = (P.curl ?? 0) * (Math.abs(x) / P.half) ** 4;
+        return seatPt(am + ah * sp(se, P.e), mid + hw * th - curl, x);
+      }, nu, nv, () => SLOT.seat, { both: false, uv: () => [P.u, 0] });
+      slab(SEAT_BACK.shell, 12, 8); slab(SEAT_BACK.chute, 10, 6); slab(SEAT_BACK.rest, 10, 6);
+      const R = SEAT_BACK.rest, S = SEAT_BACK.shell, pb = (R.behind[1] + S.behind[0]) / 2;
+      tube(seatPt(S.along[1] - 0.06, pb), seatPt(R.along[0] + 0.04, pb), SEAT_BACK.post.r, SEAT_BACK.post.r, 6, SLOT.seat, null, SEAT_BACK.post.u);
     }
     // the handles a pilot knows by colour (KNOBS, the near level only): each a black lever from its wall or the panel's foot to its knob
     if (knobs) for (const k of KNOBS) {
