@@ -55,8 +55,10 @@ export const POD = Object.freeze([
   { z: 1.16, y: -0.162, a: 0.15, b: 0.085, e: 2.6, g: 0.012 }, { z: 1.28, y: -0.152, a: 0.115, b: 0.072, e: 2.4 }, { z: 1.40, y: -0.137, a: 0.07, b: 0.062, e: 2.2 },
   { z: 1.50, y: -0.117, a: 0.022, b: 0.036, e: 2 },
 ].map(Object.freeze));
-// the pod's rows drawn per station gap at the near level (the folds its vertex shader puts in the cloth need rows a few cm apart)
+// the pod's rows drawn per station gap at the near level (the folds its vertex shader puts in the cloth need rows a few cm apart), and
+// its faces round the body there (POD_ROUND: under it a close camera saw the flank's outline as a polygon)
 export const POD_SUB = 3;
+export const POD_ROUND = 36;
 export const VF = 9;
 // the nose cone: rings (z from the nose, y from the keel's line, half width, half height; m) from its rounded tip over the nose plate
 // to where it meets the sail's leading edges; the keel pocket: rings (z, y from the keel's line, half width, half height) from the
@@ -255,7 +257,7 @@ export function buildHangMesh() {
   tube([0, H.keelY - 0.05, -0.12], [0, H.keelY - 0.05, 0.08], 0.045, 0.035, 8, SLOT.fitting);
   // the pilot's harness: a pod in charcoal nylon hugging the prone figure (render/gliderPilot.js) from the shoulders to past the
   // feet, the reserve's container under the chest, the hang strap from the hang loop to the harness's back
-  loft(POD, SLOT.pod, 24, (k, i) => (k >= 3 && k <= 4 && i >= 16 && i <= 20 ? SLOT.chute : SLOT.pod), POD_SUB);
+  loft(POD, SLOT.pod, POD_ROUND, (k, i) => (k >= 3 && k <= 4 && i * 24 >= 16 * POD_ROUND && i * 24 <= 20 * POD_ROUND ? SLOT.chute : SLOT.pod), POD_SUB);
   // the hang: the main strap (25 mm webbing) and its slack backup from the hang loop to the carabiner over the pilot's back, the
   // carabiner, and the harness's four suspension straps from it to the pod's shoulders and hips
   const K = HANG_PT.carabiner, top0 = [0, H.keelY - 0.07, 0.0];

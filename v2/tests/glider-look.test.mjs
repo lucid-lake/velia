@@ -50,7 +50,7 @@ test('the shore round a craft: a hill to the east stands up on the east bearing 
 
 test('a polished skin mirrors the shore: over the skyline the sky, under it the forest down to its waterline, under that the lake mirroring the shore at its depth', () => {
   const env = (ry, ridge = 0.2, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['ridge', 'sh', 'soft', 'hills', 'm', 'hillsM', 'down'],
-    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh, shoreLand: () => 0, fw: 1e-5 });
+    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh, shoreLand: () => 0, fw: 1e-5, blur: 0 });
   const sky = env(0.3), slope = env(0.05), lake = env(-0.15), deep = env(-0.5);
   assert.ok(sky.hills === 0 && sky.down === 0, 'over the skyline: the sky');
   assert.ok(slope.hills === 1 && slope.down === 0, 'between the waterline and the skyline: the shore\'s slope');
@@ -78,7 +78,7 @@ test('the mirrored shore\'s noises run along the bearing, barely up the slope: a
 
 test('the mirror is prefiltered by its own footprint: where R turns fast over a pixel (a curved fuselage, a grazing wing) the crowns\' serration and the slope\'s noises fade to their means and the skyline and waterline widen to a pixel, so no crinkled band or specks', () => {
   const env = (fw) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['fw', 'ridge', 'sh', 'haze', 'land', 'soft'], {
-    R: { x: 1, y: 0, z: 0 }, fwidth: () => 0, length: () => fw, skylineAt: () => 0.1, gn: () => 1, r: { i: 0, w: 0, t: 0 }, ringAt: () => -0.1, shoreLand: () => 0, sky: 0, lit: 1, LIGHT: { sky: { rgb: 0 }, sun: { rgb: 0 } }, PI: Math.PI, skyMirror: () => 0, normalize: (x) => x, vec3f: (x) => x, max: Math.max, ringOf: () => ({ i: 0, w: 0, t: 0 }), mix: (a, b, t) => a + (b - a) * t, vec2f: (x) => x });
+    R: { x: 1, y: 0, z: 0 }, fwidth: () => 0, length: () => fw, skylineAt: () => 0.1, gn: () => 1, r: { i: 0, w: 0, t: 0 }, ringAt: () => -0.1, shoreLand: () => 0, sky: 0, lit: 1, LIGHT: { sky: { rgb: 0 }, sun: { rgb: 0 } }, PI: Math.PI, skyMirror: () => 0, normalize: (x) => x, vec3f: (x) => x, max: Math.max, ringOf: () => ({ i: 0, w: 0, t: 0 }), mix: (a, b, t) => a + (b - a) * t, vec2f: (x) => x, blur: 0 });
   const sharp = env(1e-5), wide = env(0.05);
   assert.ok(Math.abs(sharp.ridge - 0.1 - SHORE.trees) < 1e-9 && Math.abs(wide.ridge - 0.1) < 1e-9, `the crowns: ${sharp.ridge} sharp, ${wide.ridge} over a wide pixel`);
   assert.ok(sharp.soft === RIDGE.soft && wide.soft === 0.05, `the edges' half width: ${sharp.soft}, ${wide.soft}`);

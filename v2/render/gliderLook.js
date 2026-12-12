@@ -30,8 +30,14 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze); the sun's streak along a wing's span
 // (streak: the lobe's roughness along the span, across the chord, its share: coatStreak); level: the share of an eye's height over the
 // skin the mirror drops (levelView); landDim: the share of the white's light taken where the mirror sees the land under the skyline
-// (the shore's dark band reads in the white at 1x, as in photos of a polished wing; without it the white's diffuse drowned the band)
-export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.5]), level: 0.7, landDim: 0.22 });
+// (the shore's dark band reads in the white at 1x, as in photos of a polished wing; without it the white's diffuse drowned the band);
+// up: the normal's height over which a face keeps the plain mirror (from up[0], fully at up[1]: a canopy's top and a wing's upper skin
+// mirror the sky over them); blur: the coat's gloss lobe (rad), the half width of the land's falloff in the white and of the mirrored
+// shore's edges, so the band follows the skin's curve softly, never a crisp line along the chord; stands: the forest's stands in the
+// band (cycles per bearing step, per radian down from the skyline, how far a stand's dark parts from its mean); hue: how much more of
+// the red and the blue than of the green the band takes (the conifers' colour, never a grey stain)
+export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.5]), level: 0.7, landDim: 0.45,
+  up: Object.freeze([0.94, 1.0]), blur: 0.08, stands: Object.freeze([4, 14, 0.55]), hue: 0.5 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
@@ -130,7 +136,7 @@ fn shoreLand(r: GRing, y: f32, sh: f32, lit: vec3f, fw: f32) -> vec3f {
   let sandK = 1.0 - smoothstep(sh, sh + ${f4(SHORE.beach)} + fw, y);
   return mix(land, ${v3(SHORE.sand)} * (0.8 + 0.4 * k), sandK) * lit;
 }
-fn envSkyline(R: vec3f) -> vec3f {
+fn envSkyline(R: vec3f, blur: f32) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
   let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI;   // the day's light on the ground (its sky and its sun, as groundBounce reads them)
   let r = ringOf(R);
@@ -142,7 +148,7 @@ fn envSkyline(R: vec3f) -> vec3f {
   let sh = mix(ringAt(true, r.i), ringAt(true, r.i + 1u), r.w);
   let haze = ${f4(RIDGE.haze)} * (1.0 - smoothstep(${f4(RIDGE.nearY[0])}, ${f4(RIDGE.nearY[1])}, ridge - sh));
   let land = mix(shoreLand(r, R.y, sh, lit, fw), sky, haze);
-  let soft = max(${f4(RIDGE.soft)}, fw);
+  let soft = max(${f4(RIDGE.soft)}, fw) + blur;
   let hills = 1.0 - smoothstep(ridge - soft, ridge + soft, R.y);
   // under the waterline the lake, mirroring the shore at its depth (the slope's angle reflected about the waterline: 2 sh − y)
   let m = 2.0 * sh - R.y;
@@ -186,8 +192,20 @@ fn coatStreak(n: vec3f, V: vec3f, L: vec3f, t: vec3f) -> f32 {
 }
 // the view a large gloss surface mirrors for: the eye's height over the skin taken down by COAT.level (an eye from above only), so the
 // world's horizon and its shore sit along a fuselage's widest line, a wing's forward chord and a canopy's flank, as a camera level with
-// the craft shows them in photos; from above the plain mirror shows these faces only the land under them and the sky's top
-fn levelView(V: vec3f) -> vec3f { return normalize(vec3f(V.x, V.y * (1.0 - ${f4(COAT.level)} * step(0.0, V.y)), V.z)); }
+// the craft shows them in photos; from above the plain mirror shows these faces only the land under them and the sky's top. A face
+// turned up to the sky (n's height over COAT.up) keeps the plain mirror: a canopy's top and a wing's upper skin mirror the sky over them
+fn levelView(V: vec3f, n: vec3f) -> vec3f {
+  let k = ${f4(COAT.level)} * step(0.0, V.y) * (1.0 - smoothstep(${f4(COAT.up[0])}, ${f4(COAT.up[1])}, n.y));
+  return normalize(vec3f(V.x, V.y * (1.0 - k), V.z));
+}
+// the forest's stands as the polish mirrors them: dark stands and paler clearings along the mirrored bearing and down from the
+// skyline (below, rad), as soft as the gloss lobe blurs them (COAT.stands: cycles per bearing step, per radian down, how far a stand's
+// dark parts from its mean)
+fn landStands(R: vec3f, below: f32) -> f32 {
+  let r = ringOf(R);
+  let k = 0.6 * gn(vec2f(r.t * ${f4(COAT.stands[0])}, below * ${f4(COAT.stands[1])})) + 0.4 * gn(vec2f(r.t * ${f4(COAT.stands[0] * 2.3)} + 5.1, below * ${f4(COAT.stands[1] * 2.3)} + 2.7));
+  return 1.0 + ${f4(COAT.stands[2])} * (2.0 * k - 1.0);
+}
 fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, span: vec3f) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp(); let eSky0 = ambientAt(n) * worldShare(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
@@ -196,10 +214,14 @@ fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, 
   var glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;
   if (dot(span, span) > 0.0) { glint += coatStreak(n, V, s, span) * ${f4(COAT.streak[2])} * eSun * cc; }
   let satin = ggxSpec(n, V, s, 0.35, vec3f(0.04)) * eSun * (1.0 - cc);
-  let R = reflect(-levelView(V), nm);
-  // the share of the white's light the land's band takes where the mirror sees it under the skyline (COAT.landDim)
-  let land = smoothstep(-0.03, 0.01, skylineAt(R) - R.y) * cc;
-  return diff * (1.0 - ${f4(COAT.landDim)} * land) + mix(envSkyline(R), near.rgb, near.a) * fc + glint + satin;
+  let R = reflect(-levelView(V, nm), nm);
+  // the share of the white's light the land's band takes where the mirror sees it under the skyline (COAT.landDim), its falloff as
+  // wide as the coat's gloss lobe (COAT.blur), and darker where the mirror meets a stand of forest than a clearing (landStands)
+  let below = skylineAt(R) - R.y;
+  let land = smoothstep(-${f4(COAT.blur)}, ${f4(COAT.blur)}, below) * cc * landStands(R, below);
+  // the dark the forest's colour: red and blue taken more than green (COAT.hue), so the band reads as conifers mirrored, never grey paint
+  let dim = ${f4(COAT.landDim)} * land * (vec3f(1.0) + ${f4(COAT.hue)} * (vec3f(1.0) - ${v3(LOOK.land.map((c) => c / Math.max(...LOOK.land)))}));
+  return diff * (vec3f(1.0) - dim) + mix(envSkyline(R, ${f4(COAT.blur)}), near.rgb, near.a) * fc + glint + satin;
 }
 fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
