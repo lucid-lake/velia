@@ -27,8 +27,11 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // the sailplane's polished clear coat (gelcoat): its reflectance head on (f0: over a bare dielectric's 0.04, a waxed show polish) and
 // how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
 // waxed glass-fibre wing reads in photos; not so far under it that a tight curve, the nose or a sill, turns to a chrome's mirror), the sun's
-// tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45 });
+// tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze); the sun's streak along a wing's span
+// (streak: the lobe's roughness along the span, across the chord, its share: coatStreak); level: the share of an eye's height over the
+// skin the mirror drops (levelView); landDim: the share of the white's light taken where the mirror sees the land under the skyline
+// (the shore's dark band reads in the white at 1x, as in photos of a polished wing; without it the white's diffuse drowned the band)
+export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.5]), level: 0.7, landDim: 0.22 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
@@ -171,14 +174,32 @@ fn worldShare(n: vec3f) -> f32 {
 }
 // nm: the mirror's normal, the laminate's long waves only (the orange peel's fine bumps, in n, break up the sun's glint; in the mirror
 // they turned the shore's clean line into a crinkled foil band)
-fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f) -> vec3f {
+// the sun's streak along a wing's span: GGX stretched along t (the span: the laminate's spanwise waves and the long sanding strokes
+// spread the sun's glint along the wing, as a wingtip camera sees it), tight across the chord (COAT.streak: the two roughnesses, its share)
+fn coatStreak(n: vec3f, V: vec3f, L: vec3f, t: vec3f) -> f32 {
+  let tt = normalize(t - n * dot(t, n)); let b = cross(n, tt); let h = normalize(V + L);
+  let x = dot(h, tt) / ${f4(COAT.streak[0])}; let y = dot(h, b) / ${f4(COAT.streak[1])}; let z = dot(h, n);
+  let q = x * x + y * y + z * z;
+  let D = 1.0 / (PI * ${f4(COAT.streak[0] * COAT.streak[1])} * q * q);
+  let F = ${f4(COAT.f0)} + ${f4(1 - COAT.f0)} * pow(1.0 - max(dot(h, V), 0.0), 5.0);
+  return D * F * 0.25 / max(dot(h, V) * dot(h, V), 0.1) * max(dot(n, L), 0.0);
+}
+// the view a large gloss surface mirrors for: the eye's height over the skin taken down by COAT.level (an eye from above only), so the
+// world's horizon and its shore sit along a fuselage's widest line, a wing's forward chord and a canopy's flank, as a camera level with
+// the craft shows them in photos; from above the plain mirror shows these faces only the land under them and the sky's top
+fn levelView(V: vec3f) -> vec3f { return normalize(vec3f(V.x, V.y * (1.0 - ${f4(COAT.level)} * step(0.0, V.y)), V.z)); }
+fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, span: vec3f) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp(); let eSky0 = ambientAt(n) * worldShare(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
   let fc = (${f4(COAT.f0)} + ${f4(1 - COAT.f0)} * pow(1.0 - max(dot(nm, V), 0.0), ${f4(COAT.pow)})) * cc;
   let diff = alb / PI * (eSun * nl + eSky) * (1.0 - fc);
-  let glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;
+  var glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;
+  if (dot(span, span) > 0.0) { glint += coatStreak(n, V, s, span) * ${f4(COAT.streak[2])} * eSun * cc; }
   let satin = ggxSpec(n, V, s, 0.35, vec3f(0.04)) * eSun * (1.0 - cc);
-  return diff + mix(envSkyline(reflect(-V, nm)), near.rgb, near.a) * fc + glint + satin;
+  let R = reflect(-levelView(V), nm);
+  // the share of the white's light the land's band takes where the mirror sees it under the skyline (COAT.landDim)
+  let land = smoothstep(-0.03, 0.01, skylineAt(R) - R.y) * cc;
+  return diff * (1.0 - ${f4(COAT.landDim)} * land) + mix(envSkyline(R), near.rgb, near.a) * fc + glint + satin;
 }
 fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);

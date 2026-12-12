@@ -77,7 +77,7 @@ export function headAt(i, j) {
 // (crease, fold: the soft cotton of an unstructured cap, never a moulded shell); the brim pre-curved:
 // its reach ahead at the middle, its ends' angle round the band, how far it droops at its sides and tilts down ahead, its thickness
 export const CAP_FORM = Object.freeze({ c: Object.freeze([0, 0.104, -0.004]), r: Object.freeze([0.088, 0.114, 0.114, 0.106]), e: 2.6, band: Object.freeze([0.126, 0.074]),
-  gores: 6, puff: 0.0045, flat: 0.08, dent: 0.0035, crease: 0.006, fold: 0.45, brim: Object.freeze({ reach: 0.074, end: 1.2, droop: 0.026, tilt: 0.2, thick: 0.004 }) });
+  gores: 6, puff: 0.0045, flat: 0.08, dent: 0.005, crease: 0.008, fold: 0.45, slouch: 0.012, brim: Object.freeze({ reach: 0.074, end: 1.2, droop: 0.026, tilt: 0.2, thick: 0.004 }) });
 const bandY = (a) => { const B = CAP_FORM.band; return (B[0] + B[1]) / 2 + (B[0] - B[1]) / 2 * Math.cos(a); };
 // a point of the crown at angle a round it (0 ahead, + toward the head's left) and polar share j (0 the button, 1 the band)
 function crownPt(a, j, puffK = 1) {
@@ -86,7 +86,10 @@ function crownPt(a, j, puffK = 1) {
   const seamK = Math.abs(Math.sin(a * C.gores / 2));   // 0 on a seam, 1 at a gore's middle
   // an unstructured cap's front panels folded in across the crown (crease: its depth, at the share fold down from the button)
   const fold = C.crease * g2(j - C.fold, 0.12) * Math.max(0, c) ** 2;
-  const r = 1 + puffK * (C.puff * seamK * seamK * Math.sin(Math.PI * Math.min(1, j * 1.15)) + C.dent * Math.sin(a * 5 + 1.3) * Math.sin(j * 7.0) - fold) / 0.1;
+  // the worn cotton's slouch: the crown's cloth hung off the skull more on one side and toward the back, a broken dome, never a
+  // turned one (outward only: the skull never through it)
+  const slouch = C.slouch * (0.5 + 0.5 * Math.sin(a * 2 + 0.7)) * Math.sin(Math.PI * j) * (0.6 + 0.4 * Math.sin(a * 3 + 2.1));
+  const r = 1 + puffK * (C.puff * seamK * seamK * Math.sin(Math.PI * Math.min(1, j * 1.15)) + C.dent * Math.sin(a * 5 + 1.3) * Math.sin(j * 7.0) - fold + slouch) / 0.1;
   const y = C.c[1] + ry * Math.cos(phi) * (1 - C.flat * (1 - j) * (1 - j));
   // the crown's plan a rounded square (C.e), as the gores' panels sit square over the brow and the temples
   return [rx * Math.sin(phi) * pw(s, 2 / C.e) * r, y, (c > 0 ? rf : rb) * Math.sin(phi) * pw(c, 2 / C.e) * r + C.c[2]];
@@ -112,12 +115,18 @@ export function lensAt(i, j) {
   const yy = foot + (top - foot) * j, k = yy / S.h;
   return [S.rx * Math.sin(a), S.y + yy, S.rz * Math.cos(a) - S.curve * k * k];
 }
-// an ear: a flattened lump on the head's side, tilted back at its top and flared out behind, its bowl dished in (EAR)
-export const EAR = Object.freeze({ c: Object.freeze([0.073, 0.064, -0.012]), r: Object.freeze([0.006, 0.027, 0.016]), tilt: 0.25, flare: 0.3, bowl: 0.004 });
+// an ear: a flattened lump on the head's side, tilted back at its top and flared out behind; its bowl (the concha) dished in, the
+// helix a rolled rim round its top and back (helix: its height, its place out toward the edge, its width), the lobe narrower than the
+// top (lobe: the share of the depth it keeps at its foot), so it reads as an ear, never a round tab (EAR)
+export const EAR = Object.freeze({ c: Object.freeze([0.073, 0.064, -0.012]), r: Object.freeze([0.006, 0.025, 0.015]), tilt: 0.25, flare: 0.3, bowl: 0.005,
+  helix: Object.freeze([0.005, 0.85, 0.15]), lobe: 0.7 });
 export function earAt(i, j, side) {
   const E = EAR, t = i * 2 * Math.PI, ph = j * Math.PI;   // ph: 0 the outer face's middle … π the inner's
-  const ly = E.r[1] * Math.sin(ph) * Math.sin(t), lz = E.r[2] * Math.sin(ph) * Math.cos(t);
-  let lx = E.r[0] * Math.cos(ph) - E.bowl * g2(Math.sin(ph), 0.6) * (Math.cos(ph) > 0 ? 1 : 0);
+  const out = Math.cos(ph) > 0 ? 1 : 0, low = Math.max(0, -Math.sin(t));   // low: toward the lobe
+  const ly = E.r[1] * Math.sin(ph) * Math.sin(t), lz = E.r[2] * Math.sin(ph) * Math.cos(t) * (1 - (1 - E.lobe) * low);
+  // the helix rolls round the top and the back (not the front, where the ear meets the cheek), none down the lobe
+  const rimK = (1 - low) * Math.min(1, Math.max(0, 0.5 - 0.5 * Math.cos(t)) * 1.6);
+  let lx = E.r[0] * Math.cos(ph) - E.bowl * g2(Math.sin(ph), 0.6) * out + E.helix[0] * g2(Math.sin(ph) - E.helix[1], E.helix[2]) * out * rimK;
   // flared out behind: the back of the ear stands off the head
   lx += Math.max(0, -lz) * E.flare;
   const ct = Math.cos(E.tilt), st = Math.sin(E.tilt);
@@ -161,15 +170,17 @@ export function buildPilotHead(M, slots, { round = 56, rows = 48 } = {}) {
   }
 }
 
-// the head's look (linear; render/glider.js shades it): the skin an outdoor tan; the hair a dark brown under the cap, from the nape (hair[0]: its line's height
+// the head's look (linear; render/glider.js shades it): the skin an outdoor tan, a quiet one (a saturated tan read as an orange mannequin); the hair a dark brown under the cap, from the nape (hair[0]: its line's height
 // behind) up to the temples (hair[1]: in front, by z hairZ); the stubble over the jaw and the upper lip (its rows, its shade); the
 // sun's flush on the nose, the cheeks and the ears (centres, radius, the ears' share, tint); the throat in the jaw's shade (its darkness); the shirt's
 // collar round the neck (its line's height ahead and behind, its band's depth); the cap's six gores (seams, top stitching, the
 // sweatband's stitch over the band, the brim's rows of stitching across its reach, the sweat's darkening near the band, the crown's sun
-// fade); the lens: a smoked shield under a bronze mirror coat (its reflectance head on, its tint: a pale blue mirror read as a toy's), the frame matte black
-export const HEAD_LOOK = Object.freeze({ skin: Object.freeze([0.29, 0.21, 0.17]), hair: Object.freeze([0.025, 0.095]), hairZ: Object.freeze([-0.06, 0.045]), hairCol: Object.freeze([0.030, 0.021, 0.015]),
+// fade); crumple: the worn cloth's creases (their height, m; their frequency round the crown and up it), the seams' pucker (m), the
+// sun-faded blotches' share; the lens: a smoked shield under a bronze mirror coat (its reflectance head on, its tint: a pale blue mirror read as a toy's), the frame matte black
+export const HEAD_LOOK = Object.freeze({ skin: Object.freeze([0.24, 0.185, 0.155]), hair: Object.freeze([0.025, 0.095]), hairZ: Object.freeze([-0.06, 0.045]), hairCol: Object.freeze([0.030, 0.021, 0.015]),
   stubble: Object.freeze({ y: Object.freeze([-0.008, 0.046]), z: 0.04, shade: Object.freeze([0.80, 0.79, 0.82]) }),
-  flush: Object.freeze({ nose: Object.freeze([0, 0.052, 0.125]), cheek: Object.freeze([0.05, 0.068, 0.085]), r: 0.028, ear: 0.4, warm: Object.freeze([1.12, 0.92, 0.88]) }),
+  flush: Object.freeze({ nose: Object.freeze([0, 0.052, 0.125]), cheek: Object.freeze([0.05, 0.068, 0.085]), r: 0.028, ear: 0.4, warm: Object.freeze([1.08, 0.95, 0.92]) }),
+  crumple: Object.freeze({ m: 0.0016, across: 5.0, along: 70.0, pucker: 0.0006, blotch: 0.14 }),
   jaw: 0.35, collar: Object.freeze({ y: Object.freeze([-0.034, 0.022]), m: 0.022 }), seam: 0.0018, stitch: 0.0007, brimRows: 6, sweat: 0.15, fade: 0.2,
   lens: Object.freeze({ f0: 0.3, tint: Object.freeze([0.46, 0.43, 0.38]), smoke: Object.freeze([0.006, 0.006, 0.006]) }), frame: Object.freeze([0.016, 0.016, 0.017]) });
 // the face's hollows in the head's frame, each a soft blob of occlusion on the sky's light (and a share k of the sun's, the skin's

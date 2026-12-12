@@ -107,9 +107,10 @@ export const POD_CLOTH = Object.freeze({ seamX: 0.07, weave: 0.2 });
 // the leg bag's compression straps: their places along the body (m, the wing frame's z), the webbing's width, each ladder-lock buckle's
 // place out on the side and its half sizes (across, along)
 export const POD_STRAP = Object.freeze({ z: Object.freeze([0.62, 0.98]), webM: 0.038, buckleX: 0.12, buckle: Object.freeze([0.022, 0.026]) });
-// the harness's webbing (linear): black nylon a shade over the pod's Cordura, its weave's ribs (their pitch along the strap, m; their
-// share of its colour) and the bar-tack thread a grey over it (the pale grey of the old straps read as stickers)
-export const WEB = Object.freeze({ nylon: Object.freeze([0.07, 0.072, 0.078]), ribM: 0.0025, rib: 0.3, thread: Object.freeze([0.16, 0.16, 0.165]) });
+// the harness's webbing (linear): black nylon under the pod's Cordura, its weave's ribs (their pitch along the strap, m; their share of
+// its colour), the bar-tack thread a grey over it (the pale grey of the old straps read as stickers), its satin sheen (rough: the woven
+// nylon's, against the Cordura's matte) and the strap's shade on the bag either side where it cinches it (shadeM: its reach, m; shade: how dark)
+export const WEB = Object.freeze({ nylon: Object.freeze([0.020, 0.020, 0.023]), ribM: 0.0025, rib: 0.3, thread: Object.freeze([0.16, 0.16, 0.165]), rough: 0.55, shadeM: 0.012, shade: 0.4 });
 // the pod's Cordura (linear): its sides near black, the leg fairing past the waist a charcoal a shade lighter, the belly between (a
 // competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade
 // over it (a pale piping outlined the pod like a toy's moulding); the waist's seam and the tail's rim sewn welts in the cloth's own shade
@@ -122,8 +123,8 @@ export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052
 // sheen (matte: a high one ringed the pod's outline like a pool float's); crease: the long soft creases' height down the body (m);
 // pull: the straps' tension creases over the back (height, spacing, how far back they run, m); gather: the cloth bunched either side of
 // each leg strap where it cinches the bag (the ridges' height, their distance from the strap's middle, their half width, m)
-export const POD_FOLD = Object.freeze({ m: 0.02, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.6, lumpM: 0.02, uneven: 0.85, sheen: 0.06, crease: 0.007,
-  pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.008, 0.045, 0.025]) });
+export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.6, lumpM: 0.02, uneven: 0.85, sheen: 0.06, crease: 0.007,
+  pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.016, 0.045, 0.025]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
@@ -196,12 +197,14 @@ export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pit
 // mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side); inboard of it the
 // black frit printed on the acrylic's inner face, its dots shrinking over frit (share of the width) on a pitch of fritM (m, across
 // the canopy's girth girthM and along its length lenM; drawn as dots only where a cell spans over 1 / fritFade[0] pixels, its share
-// alone (a smooth grey ramp, as the eye sees a printed frit) by 1 / fritFade[1]: dots of a few pixels read as a screen door), the outer face's mirror over both; the rubber seal at the sill (sealW, share)
+// alone (a smooth grey ramp, as the eye sees a printed frit) by 1 / fritFade[1]: dots of a few pixels read as a screen door), the outer face's mirror over both; the rubber seal at the sill (sealW, share);
+// blue: the share of the mirrored sky's colour kept over its brightness; mirror: the least the outer face mirrors (over the two faces'
+// own 8 % head on, so the world's horizon reads along the bubble's flank from the wingtip, never a flat black blob)
 // the sailplane's wheels retracted: how far each rises into the fuselage (m: its foot to inside the belly's skin over it,
 // render/sailplaneMesh.js WHEELS and BODY), and the gear doors' seams on the belly over the bay (half width across, half length along, m)
 export const SAIL_GEAR = Object.freeze({ mainUp: 0.22, noseUp: 0.14, door: Object.freeze({ main: Object.freeze([0.07, 0.24]), nose: Object.freeze([0.045, 0.14]) }), seamM: 0.0025 });
 export const SAIL_GLASS = Object.freeze({ smoke: 0.86, tint: Object.freeze([0.030, 0.040, 0.034]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
-  frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, blue: 0.25 });
+  frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, blue: 0.2, mirror: 0.22 });
 // the compass's domed glass over its card: its share of a clear coat's mirror and glint, the most its mirrored sky may give against a
 // white card's light (a bright sky near the sun in the whole dome read as a white ball), its glint's roughness (one tight spot)
 export const COMPASS_GLASS = Object.freeze({ share: 0.3, envMax: 0.35, rough: 0.03 });
@@ -707,11 +710,13 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, ${v3(LOOK.podBack)}, tail);
       alb *= 1.0 - 0.45 * rim;
       alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
+      let legEdge = legDz - ${f(POD_STRAP.webM / 2)};
+      alb *= 1.0 - ${f(WEB.shade)} * (1.0 - smoothstep(0.0, ${f(WEB.shadeM)}, legEdge)) * step(0.0, legEdge) * smoothstep(-0.35, -0.15, nw.y);   // the strap's shade on the bag
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
       alb = mix(alb, vec3f(0.035, 0.036, 0.04), ladder);   // the ladder locks' black anodised aluminium
       // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
-      col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), 0.6, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
+      col = shadeM(v.world, n, alb, mix(mix(mix(mix(0.9, 0.75, backW), 0.6, tail), ${f(WEB.rough)}, web), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
         mix(mix(mix(0.95, 0.9, backW), 0.6, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
@@ -872,7 +877,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let Rw = reflect(normalize(v.world - F.cam.xyz), nm);
         near = sailFuseMirror(v.lp, vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), Rw), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), Rw), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), Rw)));
       }
-      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)), near);
+      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)), near, select(vec3f(0.0), vec3f(GI[0].x, GI[1].x, GI[2].x), wing));
     }
     case ${SLOT.cockpit}u: {
       // the tub: the glass-fibre's own light grey gelcoat (TUB), darker down the walls into the floor (the light it gets from the canopy
@@ -1097,6 +1102,12 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let crown = 1.0 - step(0.5, part);
       let band = ${f((CAP_FORM.band[0] + CAP_FORM.band[1]) / 2)} + ${f((CAP_FORM.band[0] - CAP_FORM.band[1]) / 2)} * cos(ga);
       let seam = gline(gs, ${f(HEAD_LOOK.seam)}, aa) * crown;
+      // the worn cotton's creases across the crown and the seams puckered by their stitching (HEAD_LOOK.crumple), in the normal only
+      // and gone where a pixel spans them; the sun-faded blotches and the sweat's tide marks in the twill's dye
+      let wr = gn(vec2f(ga * ${f(HEAD_LOOK.crumple.across)} + lp.y * 20.0, lp.y * ${f(HEAD_LOOK.crumple.along)})) - 0.5;
+      let puck = exp(-pow(gs / 0.0035, 2.0)) * (0.5 + 0.5 * sin((gr + lp.y) * 700.0));
+      n = bumpN(n, v.rp, (${f(HEAD_LOOK.crumple.m)} * wr + ${f(HEAD_LOOK.crumple.pucker)} * puck) * crown * (1.0 - smoothstep(0.001, 0.004, aa)));
+      alb *= 1.0 - ${f(HEAD_LOOK.crumple.blotch)} * smoothstep(0.55, 0.8, gn(vec2f(lp.x * 45.0 + lp.y * 20.0, lp.z * 45.0))) * crown;
       let topst = max(gline(gs - 0.004, ${f(HEAD_LOOK.stitch)}, aa), gline(lp.y - band - 0.009, ${f(HEAD_LOOK.stitch)}, aa)) * crown * step(0.5, fract((gr + lp.y) * 300.0));
       let rows = gline((fract(v.uc.y * ${HEAD_LOOK.brimRows}.0 + 0.5) - 0.5) * ${f(CAP_FORM.brim.reach / HEAD_LOOK.brimRows)}, ${f(HEAD_LOOK.stitch)}, aa) * select(0.0, 1.0, part > 0.5 && part < 1.5) * step(0.08, v.uc.y);
       alb *= (1.0 - 0.45 * seam) * (1.0 + 0.5 * max(topst, rows)) * (1.0 - ${f(HEAD_LOOK.sweat)} * crown * (1.0 - smoothstep(0.0, 0.025, lp.y - band)))
@@ -1263,16 +1274,16 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the shore's
     // skyline, the shore and the lake or the land under it (envSkyline), so the bubble reads as glass and the pilot sits behind it
     // the acrylic's own Fresnel (n 1.49, unpolarised: over Schlick's curve at the bubble's mid angles, where a wingtip camera sees its
-    // sides); the inner face mirrors too, its light through the smoked pane twice (fr2), so the bubble reads near black head on, the
-    // world's sky and horizon bright in it only toward grazing, where its curve turns away
+    // sides); the inner face mirrors too, its light through the smoked pane twice (fr2), over a floor (SAIL_GLASS.mirror); seen from the
+    // level view (levelView), so the world's sky, its horizon and the shore under it run along the bubble's flank over the dark pane
     let ci = clamp(abs(dot(n, V)), 0.0, 1.0); let ct = sqrt(1.0 - (1.0 - ci * ci) / ${f(1.49 * 1.49)});
     let rs = (ci - 1.49 * ct) / (ci + 1.49 * ct); let rp = (ct - 1.49 * ci) / (ct + 1.49 * ci);
     let fa = 0.5 * (rs * rs + rp * rp);
     let smoke = ${f(SAIL_GLASS.smoke)};
-    let fr2 = 2.0 * fa / (1.0 + fa);
+    let fr2 = max(2.0 * fa / (1.0 + fa), ${f(SAIL_GLASS.mirror)});
     // the sky's blue is polarised and a pane near Brewster's angle mirrors it weakly (SAIL_GLASS.blue: the share of its colour kept
     // over its brightness), so the bubble carries the sky's light and the horizon's line, never a royal-blue cast
-    let env0 = envSkyline(R); let env = mix(vec3f(dot(env0, vec3f(0.2126, 0.7152, 0.0722))), env0, ${f(SAIL_GLASS.blue)});
+    let env0 = envSkyline(reflect(-levelView(V), n)); let env = mix(vec3f(dot(env0, vec3f(0.2126, 0.7152, 0.0722))), env0, ${f(SAIL_GLASS.blue)});
     a = clamp(smoke + (1.0 - smoke) * fr2, 0.0, 1.0);
     refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
     // the smoked acrylic's own body: a grey-green glow of the light it scatters (SAIL_GLASS.tint), never a clear pane's black

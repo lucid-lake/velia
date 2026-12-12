@@ -1,12 +1,14 @@
 // The gliders as real kit from the wingtip camera (v2/render/glider.js, gliderLook.js, pilotHead.js, sailplaneMesh.js, gliderPilot.js):
 // the sailplane's canopy a near-black smoked bubble with the world's light in it, its gelcoat mirroring the ground under it, the
 // pilot's face shaded in its hollows and lit through the acrylic, the pilot drawn with the sculpted head carried by the figure's head;
-// the hang glider's webbing black nylon, its pod gathered at the straps, its helmet vented; the crash's slack sail.
+// the hang glider's webbing black nylon, its pod gathered at the straps, its helmet vented; the crash's slack sail. The gloss seen
+// from a level eye (the horizon along the flank), the land's band in the white, the sun's streak along the span, the craft's height
+// over the ground in its record, the ear's helix and the cap's slouch and creases, the straps' shade on the bag.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, POD_STRAP, HELMET, HANG_FOLD, solidRuns, SEAT_CHUTE } from '../render/glider.js';
-import { GLIDER_LOOK_WGSL, LOOK, GROUND } from '../render/gliderLook.js';
-import { FACE_AO, FRONT, LIPS, spline } from '../render/pilotHead.js';
+import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, POD_STRAP, POD_SIDE, HELMET, HANG_FOLD, solidRuns, SEAT_CHUTE, createGliderRender } from '../render/glider.js';
+import { GLIDER_LOOK_WGSL, LOOK, GROUND, COAT } from '../render/gliderLook.js';
+import { FACE_AO, FRONT, LIPS, EAR, HEAD_LOOK, CAP_FORM, spline, earAt, capAt } from '../render/pilotHead.js';
 import { buildSailMesh, filletAt, COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT } from '../render/gliderPilot.js';
@@ -17,16 +19,16 @@ const first = (...a) => a[0];
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const rbox = (p, b, r) => { const q = [Math.abs(p[0]) - b[0] + r, Math.abs(p[1]) - b[1] + r]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(q[0], q[1]), 0) - r; };
 
-test('the canopy from outside: near black head on (two faces of acrylic, no floor), the pilot dim behind the smoke, the sky\'s blue mirrored weakly, its body a grey-green', () => {
+test('the canopy from outside: a dark pane with the world mirrored over a floor (its horizon along the flank), the pilot dim behind the smoke, the sky\'s blue mirrored weakly, its body a grey-green', () => {
   const S = (ci) => wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'smoke', 'fr2'], { dot: () => ci, n: 0, V: 0 });
   const head = S(1);
-  assert.ok(head.fr2 > 0.07 && head.fr2 < 0.085, `head on ${head.fr2.toFixed(3)}: the acrylic's own two faces`);
+  assert.equal(head.fr2, SAIL_GLASS.mirror, `head on ${head.fr2.toFixed(3)}: the floor`);
   assert.ok(S(Math.cos(80 * Math.PI / 180)).fr2 > 0.4, 'toward grazing a mirror: the sky\'s streak along the bubble\'s turn');
   const a = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').expr('\n    a = ', { smoke: SAIL_GLASS.smoke, fr2: head.fr2, clamp: (x, l, h) => Math.min(h, Math.max(l, x)) });
   assert.ok(a > 0.85, `the cockpit behind the pane at ${((1 - a) * 100).toFixed(0)} % (the pilot dim)`);
   // the mirrored sky: a saturated blue in, its colour kept only at SAIL_GLASS.blue over its brightness
   const blue = [0.1, 0.3, 0.9], L = lum(blue);
-  const env = [0, 1, 2].map((c) => wgslScope(W, 'let env0 = envSkyline(R);').expr('let env = ', { env0: blue[c], dot: () => L, vec3f: first }));
+  const env = [0, 1, 2].map((c) => wgslScope(W, 'let env0 = envSkyline(reflect(-levelView(V), n));').expr('let env = ', { env0: blue[c], dot: () => L, vec3f: first }));
   const chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
   assert.ok(chroma(env) < 0.6 * chroma(blue), `the sky's blue weak in it (${env.map((x) => x.toFixed(3))})`);
   assert.ok(SAIL_GLASS.tint[1] >= SAIL_GLASS.tint[0] && SAIL_GLASS.tint[1] > SAIL_GLASS.tint[2], 'a grey-green acrylic');
@@ -125,4 +127,95 @@ test('a hard crash\'s broken side goes slack: its cloth dropped between the batt
   const S = (fk, x, y) => wgslScope(W, '// the broken side\'s sail gone slack').expr('p.y -= ', { fk, uc: { x, y } });
   assert.ok(S(1, 0.7, 0.8) > 0 && S(1, 0.7, 0.8) <= HANG_FOLD.slackM, 'the cloth drops, at most slackM');
   assert.equal(S(0, 0.7, 0.8), 0, 'none where the wing is whole');
+});
+
+globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+const refl = (d, n) => { const k = 2 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]); return d.map((x, i) => x - k * n[i]); };
+const levelView = (V) => wgslScope(GLIDER_LOOK_WGSL, 'fn levelView(').expr('return ', { V: { x: V[0], y: V[1], z: V[2] }, vec3f: (...a) => a, normalize: norm });
+
+test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', () => {
+  const obj = (label) => ({ label, createView: () => ({}) }), writes = new Map();
+  const device = new Proxy({ createBuffer: (d) => obj(d?.label), queue: { writeBuffer: (b, off, data) => { if (b?.label) writes.set(b.label, Float32Array.from(data)); } } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
+  const reg = { shader: () => ({}), add() {}, get: () => ({}), group: () => null };
+  const ground = (x, z) => 1900 + 0.01 * x - 0.02 * z;
+  const R = createGliderRender({ device, reg, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, shadow: { view: {}, sampler: {}, buffer: {} }, height: ground });
+  // the height row is the record's last (render/glider.js REC = GR + 1)
+  const at = (x, y, z) => { R.update({ craft: 'sailplane', x, y, z, heading: 0, pitch: 0, bank: 0, t: 0 }, null, 0, [x, y + 1, z + 20], 1000); const I = writes.get('glider-instance'); return I[I.length - 4]; };
+  assert.ok(Math.abs(at(100, 2200, 0) - (2200 - ground(100, 0))) < 1e-3, 'over the ground under it');
+  assert.ok(Math.abs(at(-300, 2050, 500) - (2050 - ground(-300, 500))) < 1e-3, 'another place, another height');
+});
+
+test('the ground\'s mirror: the land\'s stands near, hazed to the sky far off, its patches faded to their mean once a pixel spans them', () => {
+  const ret = (L) => wgslScope(GLIDER_LOOK_WGSL, 'fn groundMirror(').expr('  return ', { land: 0.05, lit: 2, far: 1, L });
+  assert.ok(Math.abs(ret(200) - 0.1) < 1e-9, `the land under a craft 200 m up: ${ret(200)}`);
+  assert.equal(ret(GROUND.haze[1] + 1), 1, 'the far ground the sky\'s haze');
+  // the craft's height moves where R meets the ground: higher, the same R looks farther
+  const L = (h) => wgslScope(GLIDER_LOOK_WGSL, 'fn groundMirror(').lets(['h', 'dd', 'L'], { gGround: h, d: 0.2 }).L;
+  assert.ok(Math.abs(L(100) - 500) < 1e-6 && Math.abs(L(400) - 2000) < 1e-6, `${L(100)}, ${L(400)}`);
+  const kA = (foot) => wgslScope(GLIDER_LOOK_WGSL, 'fn groundMirror(').expr('let kA = ', { foot });
+  assert.equal(kA(1), 1, 'a patch over many pixels: its noise'); assert.equal(kA(GROUND.patch[0]), 0, 'a patch under two pixels: its mean');
+});
+
+test('a gloss skin mirrors as from a level eye: the horizon along a fuselage\'s flank seen from above, the land in the dark under it', () => {
+  // an eye 20° over the fuselage's side (its normal level, toward the eye): the plain mirror looks 20° down at the ground, the level
+  // view's within COAT.level's share of it, so the skyline sits along the flank as photos show it
+  const V = norm([1, Math.tan(20 * Math.PI / 180), 0]), n = [1, 0, 0];
+  const plain = refl(V.map((x) => -x), n), lv = refl(levelView(V).map((x) => -x), n);
+  assert.ok(plain[1] < -0.3 && lv[1] > 0.5 * plain[1] && lv[1] < 0, `down ${plain[1].toFixed(3)} plain, ${lv[1].toFixed(3)} level`);
+  assert.deepEqual(levelView([0.6, -0.8, 0]).map((x) => +x.toFixed(6)), [0.6, -0.8, 0], 'from below: the plain mirror (a wing\'s underside sees the ground)');
+  // where the mirror sees the land under the skyline, the white takes a share of its dark (COAT.landDim)
+  const land = (Ry, sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: Ry }), skylineAt: () => sky }).land;
+  assert.equal(land(-0.1, 0.02), 1, 'under the skyline'); assert.equal(land(0.2, 0.02), 0, 'the sky over it');
+  const ret = (l) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 1, land: l, fc: 0, glint: 0, satin: 0, envSkyline: () => 0, R: 0, near: { rgb: 0, a: 0 } });
+  assert.ok(Math.abs(ret(1) - (1 - COAT.landDim)) < 1e-9 && COAT.landDim >= 0.2, `the land's band in the white: ${ret(1)}`);
+  // the canopy mirrors from the same level view
+  const glassR = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'smoke', 'fr2', 'env0'], { dot: () => 1, n: 'n', V: 2, levelView: (v) => v + 3, reflect: (a, b) => [a, b], envSkyline: (r) => r }).env0;
+  assert.deepEqual(glassR, [-5, 'n'], 'the canopy\'s mirror along the level view');
+});
+
+test('the sun\'s streak on the wing runs along the span: the coat\'s lobe stretched along it, tight across the chord; the wing gives its span, the body none', () => {
+  const D = (hx, hy) => { let k = 0; const names = ['tt', 'h'];
+    return wgslScope(GLIDER_LOOK_WGSL, 'fn coatStreak(').lets(['tt', 'b', 'h', 'x', 'y', 'z', 'q', 'D'], { n: 0, V: 0, L: 0, t: 0, PI: Math.PI, normalize: () => names[k++], cross: () => 'b',
+      dot: (a, b) => (b === 'tt' ? hx : b === 'b' ? hy : Math.sqrt(1 - hx * hx - hy * hy)) }).D; };
+  assert.ok(D(0.15, 0) > 20 * D(0, 0.15), `along the span ${D(0.15, 0).toFixed(2)}, across the chord ${D(0, 0.15).toFixed(4)}`);
+  assert.ok(COAT.streak[0] > 3 * COAT.streak[1] && COAT.streak[2] > 0);
+  const glint = (span) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('glint += ', { glint: 0, coatStreak: () => 2, n: 0, V: 0, s: 0, span, eSun: 1, cc: 1 });
+  assert.equal(glint(1), 2 * COAT.streak[2], 'the streak in the coat\'s glint');
+  const span = (wing) => wgslScope(W, 'col = gelcoat(v.world').args('gelcoat(', { wing, GI: [{ x: 'a' }, { x: 'b' }, { x: 'c' }], vec3f: (...a) => a, select: (f, t, c) => (c ? t : f), v: {}, n: 0, nm: 0, alb: 0, mix: (a) => a, max: Math.max, tape: 0, ink: 0, near: 0 }, [6])[6];
+  assert.deepEqual(span(true), ['a', 'b', 'c'], 'the wing: its span axis'); assert.deepEqual(span(false), [0], 'the body and tail: none');
+});
+
+test('the review\'s survivors: the canopy body a dim grey-green glow, the vents\' holes black, the face\'s hollows in the skin\'s colour, the webbing\'s weave', () => {
+  const rgb = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').expr('\n    rgb = ', { n: 0, dot: () => 1, ambientAt: () => 1, smoke: 0.86, fr2: 0.2, refl: 0, PI: Math.PI, vec3f: first });
+  assert.ok(Math.abs(rgb - SAIL_GLASS.tint[0] * 0.86 * 0.8 / Math.PI) < 1e-9 && rgb < 0.01, `the pane's body under the sky's light: ${rgb}`);
+  assert.ok(Math.abs(wgslScope(W, 'let hole = 1.0 - smoothstep(-dw, dw, vd);').expr('\n      alb = ', { alb: 0.05, hole: 1, vec3f: first }) - 0.006) < 1e-12, 'a vent\'s hole black');
+  const face = (ao, skinK) => wgslScope(W, 'let ao = mix(faceAO(lp)').expr('alb *= ', { ao, skinK });
+  assert.ok(Math.abs(face(0.4, 1) - (1 - FACE_AO.k * 0.6)) < 1e-9 && face(0.4, 0) === 1, 'the skin darker in its hollows, the hair and the shirt not');
+  const rib = (wAlong, aa) => wgslScope(W, 'let wAlong = ').expr('let wRib = ', { wAlong, aa });
+  assert.ok(Math.abs(rib(WEB.ribM / 4, 1e-4) - 1) < 1e-6 && Math.abs(rib(3 * WEB.ribM / 4, 1e-4)) < 1e-6, 'the weave\'s ribs up close');
+  assert.equal(rib(WEB.ribM / 4, 0.01), 0.5, 'their mean once a pixel spans them');
+});
+
+test('the pilot: an ear with a rolled helix round its dished bowl, a slouched cap\'s crown, creased cotton, a quiet tan', () => {
+  // the outer face across the ear's top: the bowl low, the helix proud near the rim
+  const x = (j) => earAt(0.25, j, 1)[0] - EAR.c[0];
+  assert.ok(x(0.3) - x(0.05) > 0.003, `the helix ${(x(0.3) * 1000).toFixed(1)} mm over the bowl's ${(x(0.05) * 1000).toFixed(1)} mm`);
+  assert.ok(Math.abs(earAt(0.75, 0.3, 1)[2] - EAR.c[2]) < Math.abs(earAt(0.25, 0.3, 1)[2] - EAR.c[2]) + 1e-3, 'the lobe no deeper than the top');
+  // the crown's cloth hangs off one side more than the other: never a turned dome
+  const r = (i) => { const p = capAt(i, 0.5); return Math.hypot(p[0], p[2] - CAP_FORM.c[2]); };
+  let side = 0; for (let k = 1; k < 48; k++) side += (r(k / 96) - r(1 - k / 96)) / 47;
+  assert.ok(Math.abs(side) > 0.001, `one side's cloth ${(side * 1000).toFixed(2)} mm off the other's on average`);
+  const bump = (wr, aa) => wgslScope(W, 'let wr = gn(').args('n = bumpN(', { wr, puck: 0, crown: 1, aa, smoothstep: (a, b, x) => (x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a)) }, [2])[2];
+  assert.ok(Math.abs(bump(0.5, 1e-4) - HEAD_LOOK.crumple.m * 0.5) < 1e-9 && bump(0.5, 0.01) === 0, 'the creases up close, gone once a pixel spans them');
+  const chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+  assert.ok(chroma(HEAD_LOOK.skin) < 0.4 && HEAD_LOOK.skin[0] > HEAD_LOOK.skin[2], `a tan, never an orange mannequin (${chroma(HEAD_LOOK.skin).toFixed(2)})`);
+});
+
+test('the hang glider\'s straps: black webbing under the pod\'s Cordura, the bag in its shade either side where it cinches it', () => {
+  assert.ok(lum(WEB.nylon) < 0.8 * lum(POD_SIDE.side), 'darker than the pod: webbing, never a pale band');
+  const sh = (legEdge) => wgslScope(W, 'let legEdge = ').expr('alb *= ', { legEdge, nw: { y: 0.5 } });
+  assert.ok(Math.abs(sh(0.0005) - (1 - WEB.shade * (1 - (0.0005 / WEB.shadeM) ** 2 * (3 - 2 * 0.0005 / WEB.shadeM)))) < 1e-9 && sh(0.0005) < 0.7, `beside the strap ${sh(0.0005)}`);
+  assert.equal(sh(WEB.shadeM + 0.01), 1, 'clear of it'); assert.equal(sh(-0.005), 1, 'the strap itself');
 });

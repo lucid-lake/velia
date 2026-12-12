@@ -107,7 +107,7 @@ export const COCKPIT_BOUNCE = Object.freeze({ k: 0.22, warm: Object.freeze([1.0,
 // ridges' share of the cloth's colour), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
 // their rate along the leg, rad/m, the noise that bends them, rad, and how far each one's depth runs apart, 0 … 1: never a stack of
 // even rings); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
-export const SUIT = Object.freeze({ drape: 0.010, crease: 0.0065, ripple: 0.004, pull: Object.freeze([0.0035, 70, 40]), shade: 0.28, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
+export const SUIT = Object.freeze({ drape: 0.016, crease: 0.009, ripple: 0.006, pull: Object.freeze([0.0035, 70, 40]), shade: 0.42, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
