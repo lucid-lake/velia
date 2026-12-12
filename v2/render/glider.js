@@ -92,9 +92,10 @@ export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner
 // rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius) and the visor's bronze mirror
 export const HELMET = Object.freeze({ blue: Object.freeze([0.020, 0.045, 0.110]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
   mirror: Object.freeze([0.05, 0.042, 0.03]) });
-// the sail's tension wrinkles (m: their height at 1 g; the cloth pulled from the nose and from each tip): ridges fanning aft from the
-// nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's leading edge (tipN, tipL); a ridge is
-// gone where a pixel covers a quarter of its spacing; lower: the lower skin's share. The film's X-ply: its dark fibres' pitch (m) and their share of the light
+// the sail's tension wrinkles (m: their height at 1 g, each ridge its own share of it; the cloth pulled from the nose and from each
+// tip): ridges fanning aft from the nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's
+// leading edge (tipN, tipL); a ridge is gone where a pixel covers a quarter of its spacing; lower: the lower skin's share. The film's
+// X-ply: its dark fibres' pitch and width (m) and how much of the light they take
 export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1, lower: 0.7 });
 export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
@@ -324,11 +325,11 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         let load = clamp(GI[3].x, 0.5, 2.0);
         let qn = vec2f(abs(lp.x), lp.z - ${f(HANG.noseZ)}); let rn = length(qn);
         let an = atan2(qn.x, qn.y) * ${f(2 * WRINKLE.noseN / Math.PI)};
-        let wN = sin(6.28318 * an + 2.0 * gn(vec2f(an, 3.1))) * exp(-rn / ${f(WRINKLE.noseL)}) * smoothstep(0.1, 0.35, rn)
+        let wN = sin(6.28318 * an) * (0.5 + gh(vec2f(floor(an + 0.5), 3.1))) * exp(-rn / ${f(WRINKLE.noseL)}) * smoothstep(0.1, 0.35, rn)
           * (1.0 - smoothstep(0.25, 0.5, aa * ${f(2 * WRINKLE.noseN / Math.PI)} / max(rn, 0.1)));
         let qt = vec2f(${f(HANG.spanM / 2)} - abs(lp.x), lp.z - ${f(leZ(1))}); let rt = length(qt);
         let aT = atan2(qt.y, qt.x) * ${f(2 * WRINKLE.tipN / Math.PI)};
-        let wT = sin(6.28318 * aT + 2.0 * gn(vec2f(aT, 7.7))) * exp(-rt / ${f(WRINKLE.tipL)}) * smoothstep(0.05, 0.25, rt)
+        let wT = sin(6.28318 * aT) * (0.5 + gh(vec2f(floor(aT + 0.5), 7.7))) * exp(-rt / ${f(WRINKLE.tipL)}) * smoothstep(0.05, 0.25, rt)
           * (1.0 - smoothstep(0.25, 0.5, aa * ${f(2 * WRINKLE.tipN / Math.PI)} / max(rt, 0.1)));
         n = bumpN(n, v.rp, ${f(WRINKLE.m)} * load * select(${f(WRINKLE.lower)}, 1.0, top) * (wN + 0.8 * wT));
       }
@@ -773,7 +774,11 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let ce = dc.x * GI[0].xyz + dc.y * GI[1].xyz + dc.z * GI[2].xyz;   // the eye in the airframe
   let inside = ce.z > ${f(SAIL_CANOPY.z0)} && ce.z < ${f(SAIL_CANOPY.z1)} && abs(ce.x) < 0.33 && ce.y < 0.5 && ce.y > -0.4;
   let R = reflect(-V, n); let lookUp = smoothstep(-0.1, 0.35, dot(R, normalize(vec3f(GI[0].y, GI[1].y, GI[2].y))));
-  let cockpitRefl = mix(vec3f(0.012, 0.012, 0.014) * (ambientAt(n) * 0.5 + sunPerp() * 0.05), envAt(R) * 0.22, lookUp);
+  // the world the pane mirrors: from outside the sky, the shore's skyline and the lake (envAt); from the seat, where the pane mostly
+  // mirrors the cockpit, the sky alone
+  var env: vec3f;
+  if (inside) { env = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z))); } else { env = envAt(R); }
+  let cockpitRefl = mix(vec3f(0.012, 0.012, 0.014) * (ambientAt(n) * 0.5 + sunPerp() * 0.05), env * 0.22, lookUp);
   let glare = pow(max(dot(-V, s), 0.0), 6.0) * 0.10 * sunVis;
   // the pane's own read from the seat: the sky mirrored faintly where the bubble turns away (a soft gradient toward the sills and the
   // bow, never a shape of its own)
@@ -781,15 +786,16 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let fi = 0.06 + 0.94 * pow(1.0 - abs(dot(n, V)), 4.0);
   // the day's dust and fine scratches on the acrylic: specks that light up only toward the sun (forward scatter), gone where a pixel
   // covers several
-  let speck = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * (1.0 - smoothstep(0.0015, 0.004, length(fwidth(v.wf))));
-  let dust = speck * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
+  let fine = 1.0 - smoothstep(0.0015, 0.004, length(fwidth(v.wf)));
+  var dust = 0.0;
+  if (inside) { dust = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * fine * pow(max(dot(-V, s), 0.0), 4.0) * sunVis; }
   let aIn = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust, 0.0, 1.0);
-  let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + envAt(R) * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+  let rgbIn = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + env * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
   // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the horizon's
   // line and the lake or the land under it (envAt), so the bubble reads as glass and the pilot sits behind it, not in the open
   let smoke = ${f(SAIL_GLASS.smoke)};
   let aOut = clamp(smoke + (1.0 - smoke) * fr, 0.0, 1.0);
-  let rgbOut = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr) / PI + envAt(R) * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
+  let rgbOut = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr) / PI + env * fr + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
   let a = mix(select(aOut, aIn, inside), 1.0, frame);
   let rgb = mix(select(rgbOut, rgbIn, inside), paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame);
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);

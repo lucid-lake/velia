@@ -69,7 +69,7 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.5, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
   web: Object.freeze([0.03, 0.032, 0.036]), metal: Object.freeze([0.42, 0.42, 0.43]) });
 // every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours)
-export const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.05, 0.036, 0.026]), rubber: Object.freeze([0.025, 0.025, 0.027]),
+const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.05, 0.036, 0.026]), rubber: Object.freeze([0.025, 0.025, 0.027]),
   midsole: Object.freeze([0.3, 0.29, 0.27]) });
 export const underBoot = (bp) => bp[1] < BOOT.top;   // the shader's rule
 export const SUNGLASSES = Object.freeze({ lens: Object.freeze([0.012, 0.013, 0.016]), rough: 0.08 });

@@ -58,8 +58,8 @@ export const VF = 9;
 // the nose cone: rings (z from the nose, y from the keel's line, half width, half height; m) from its rounded tip over the nose plate
 // to where it meets the sail's leading edges; the keel pocket: rings (z, y from the keel's line, half width, half height) from the
 // root's trailing edge to the keel's end, closed round the tube
-export const NOSE = Object.freeze([[-0.07, 0.0, 0.022, 0.02], [-0.035, 0.002, 0.056, 0.045], [0.04, 0.004, 0.066, 0.05], [0.13, 0.006, 0.05, 0.04]].map(Object.freeze));
-export const KEEL_POCKET = Object.freeze([[0.62, 0.004, 0.022, 0.045], [0.68, -0.006, 0.042, 0.05], [1.10, -0.016, 0.032, 0.038], [1.16, -0.02, 0.012, 0.016]].map(Object.freeze));
+const NOSE = Object.freeze([[-0.07, 0.0, 0.022, 0.02], [-0.035, 0.002, 0.056, 0.045], [0.04, 0.004, 0.066, 0.05], [0.13, 0.006, 0.05, 0.04]].map(Object.freeze));
+const KEEL_POCKET = Object.freeze([[0.62, 0.004, 0.022, 0.045], [0.68, -0.006, 0.042, 0.05], [1.10, -0.016, 0.032, 0.038], [1.16, -0.02, 0.012, 0.016]].map(Object.freeze));
 // the hang (wing frame, m): the carabiner over the pilot's back, and where the harness's suspension straps meet the pod (the shoulders
 // and the hips, the right side's; the left mirrors them)
 export const HANG_PT = Object.freeze({ carabiner: Object.freeze([0, 0.40, 0.03]), suspension: Object.freeze([Object.freeze([0.12, 0.14, -0.27]), Object.freeze([0.13, -0.01, 0.22])]) });

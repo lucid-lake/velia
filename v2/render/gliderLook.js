@@ -21,7 +21,7 @@ export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), 
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
 export const COAT = Object.freeze({ f0: 0.14, pow: 1.8, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
-// base (the far ridges past the samples) and amp × a noise by the bearing (the line's small peaks); soft: the line's half width;
+// base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the skyline stands over nearY[1] (a near slope); shore: how far under
 // the horizon the water or the land takes over
 export const HZ_N = 8;
@@ -58,7 +58,7 @@ fn hzAt(i: u32) -> f32 { let k = i % ${HZ_N}u; return gHz[k / 4u][k % 4u]; }
 fn skylineAt(R: vec3f) -> f32 {
   let t = fract(atan2(-R.z, R.x) / 6.28318) * ${HZ_N}.0; let i = u32(floor(t)); let w = smoothstep(0.0, 1.0, fract(t));
   let bear = vec2f(R.x, R.z) / max(length(vec2f(R.x, R.z)), 1e-3);
-  return mix(hzAt(i), hzAt(i + 1u), w) + ${f4(RIDGE.base)} + ${f4(RIDGE.amp)} * (0.65 * gn(bear * 2.3 + vec2f(7.1, 3.3)) + 0.35 * gn(bear * 9.0 + vec2f(1.9, 5.7)));
+  return mix(hzAt(i), hzAt(i + 1u), w) + ${f4(RIDGE.base)} + ${f4(RIDGE.amp)} * gn(bear * 4.0 + vec2f(7.1, 3.3));
 }
 fn envAt(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
