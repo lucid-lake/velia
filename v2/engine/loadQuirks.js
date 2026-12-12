@@ -7,6 +7,8 @@
 //   const q = await loadQuirks({ profile, storage, key, device, ask });   q.lastBuildMs, q.msaa ({ ratio, ms1, ms4 } | null), q.fresh
 //   writeLastBuild(storage, key, ms, n)   after the first frame's build
 //   const w = createHeldWatch({ building: () => …, onHeld: (ms) => … });   w.tick(now, visible) once a frame; w.seen
+//   coverGroups(tier, { order, view, extra })   the deferred groups the home card waits for (compileCover's tier)
+//   coverCount(reg, groups, has)   those groups' pipelines built now of all: the card's shader count ({ done, total, unit })
 import { RETRY_SLOW_MS } from './quality.js';
 import { probeMsaa, perSample, readProbe, writeProbe } from './msaaProbe.js';
 import { lmFact } from './loadMarks.js';
@@ -46,3 +48,20 @@ export function createHeldWatch({ building, onHeld, heldMs = HELD_MS }) {
     },
   };
 }
+
+// the deferred groups the home card waits for: 'card' (held-compiler) the whole build order and the groups built under the card
+// beside it (extra: the glider's), 'view' the first view's groups. The card's need and its shader count read this one list
+export function coverGroups(tier, { order = [], view = [], extra = [] } = {}) {
+  return tier === 'card' ? [...new Set([...order, ...extra])] : [...view];
+}
+
+// the pipelines of 'core' and those groups built now, of all declared. A group with no pipeline declared yet (the glider's before
+// its chunk lands) and not ready (has(g)) counts as one pipeline not built, so the count never reads done while the wait is not
+export function coverCount(reg, groups, has = () => false) {
+  const gs = new Set(['core', ...groups]), seen = new Set();
+  let done = 0, total = 0;
+  for (const n of reg.names()) { const g = reg.groupOf(n); if (!gs.has(g)) continue; seen.add(g); total++; if (reg.has(n)) done++; }
+  for (const g of groups) if (!seen.has(g) && !has(g)) total++;
+  return { done, total, unit: 'compiled' };
+}
+

@@ -3,7 +3,7 @@
 // v2/tests/pages/loadingFeel.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creep, scaleOf, installLoadBar, MILESTONES, MAX_BEFORE_READY, REARM_MS, VIEW_CAP, VIEW_PUSH } from '../ui/loadBar.js';
+import { creep, scaleOf, installLoadBar, MILESTONES, MAX_BEFORE_READY, REARM_MS, VIEW_CAP, VIEW_PUSH, VIEW_MIN_RATE } from '../ui/loadBar.js';
 const NO_TIMER = { every: () => 0, clear: () => {} };   // the rearm interval is driven by hand here
 
 test('a creep rises from its start, slows, never reaches its cap, and still moves long after its half time', () => {
@@ -134,5 +134,23 @@ test('the first view\'s wait (after the first frame): an even glide that arrives
   assert.ok(bar.value() < VIEW_CAP && bar.value() > scales(a)[0], 'still on its way, under the cap');
   t += 300; bar.ready();
   assert.equal(scales(S.anims.at(-1)).at(-1), 1, 'ready ends at 1');
+  delete globalThis.getComputedStyle;
+});
+
+test('a raised ceiling (the whole shader build under the card) slows the glide to the new wait: no run to the cap on the old one', () => {
+  globalThis.getComputedStyle = () => ({ transform: 'none' });
+  let t = 0; const root = fakeRoot();
+  const bar = installLoadBar({ root, now: () => t, every: () => 7, clear: () => {} });
+  const S = root.els['.lk-sailed'];
+  for (const n of ['gate', 'gpu', 'terrain', 'water', 'sky', 'boat']) { t += 300; bar.mark(n); }
+  t += 300; const v0 = bar.value();
+  bar.view(0, 22000);
+  t += 4000; bar.view(0.1, 116000, 0.2);   // the ceiling raised to 120 s from the first frame
+  const a = S.anims.at(-1);
+  assert.equal(a.opts.duration, 116000, 'the glide runs to the new ceiling');
+  t += 20000;   // 28 s after the first frame: past the old 22 s ceiling, where the glide used to stand at VIEW_CAP
+  const v = bar.value(), least = scales(a)[0] + VIEW_MIN_RATE * 20;
+  assert.ok(v >= least - 1e-3 && v < least + 0.02, `the least pace on toward the new ceiling, never still (${v.toFixed(3)}, from ${scales(a)[0].toFixed(3)})`);
+  assert.ok(v < VIEW_CAP - 0.3, `far from the cap (${v.toFixed(3)}; started at ${v0.toFixed(3)})`);
   delete globalThis.getComputedStyle;
 });

@@ -93,7 +93,7 @@ import { actionLens, actionShare, createSprayLens } from './sim/camTilt.js';   /
 import { createPerfHud, adapterName } from './ui/perfHud.js'; import { statsQuality } from './ui/setup.js';   // the system stats; its quality buttons: Setup's row
 import { createFirstView, firstViewGroups } from './engine/firstView.js';   // the loading card lifts when the first view is drawn (no pop-in after it)
 import { buildGate, PHONE_ORDER } from './engine/buildGate.js';   // owner 2026-11-17: a phone builds every pipeline, then presents the modes   // the feature registry: each device-dependent feature's policy, once
-import { loadQuirks, writeLastBuild, createHeldWatch, HELD_CARD_MS } from './engine/loadQuirks.js';   // the load's measured quirks
+import { loadQuirks, writeLastBuild, createHeldWatch, HELD_CARD_MS, coverGroups, coverCount } from './engine/loadQuirks.js';   // the load's measured quirks
 import { createDevLabel } from './ui/devLabel.js';
 import { shotPose } from './sim/shots.js';
 import { WindField } from '../src/sim/wind.js';
@@ -1752,15 +1752,17 @@ async function boot() {
   function landed(name, p) { Promise.resolve(p).catch(() => {}).finally(() => landedSet.add(name)); return p; }
   const firstView = createFirstView({ maxMs: P.headless ? 0 : undefined });
   // everything the first view draws is drawn (or the ceiling): the card may lift (the load report's fact: each loader's ms, the late ones)
-  const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, names: firstView.names(), items: firstView.items() });   // the caption's first-view line and the bar's share (ui/loading.js L.view)
-  // the shaders the first view draws with, built now of all (the pipelines check's own count)
-  const viewPipes = () => { const gs = new Set(['core', ...viewGroups()]); let done = 0, total = 0; for (const n of reg.names()) if (gs.has(reg.groupOf(n))) { total++; if (reg.has(n)) done++; } return { done, total, unit: 'compiled' }; };
+  const coverTier = () => (buildFirst ? 'view' : feature('compileCover').tier);
+  const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, names: firstView.names(), items: firstView.items(), cover: coverTier() });   // the caption's line, the bar's share (ui/loading.js L.view)
+  // the groups the card waits for (a started race kit too), their shaders built of all: one list
+  const cardGroups = () => coverGroups(coverTier(), { order: PIPE_ORDER, view: viewGroups(), extra: [plugins.has('glider') && 'glider', raceKitP && 'raceKit'].filter(Boolean) });
+  const viewPipes = () => coverCount(reg, cardGroups(), (g) => pipeQ.has(g));
   function firstViewOpen() { viewOpened = true; const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
   const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
   firstView
     // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the
     // towns are in (engine/buildGate.js, the build card says so), and the kayak fleet is made with its group: its card waits only for the rest
-    .need('pipelines', () => !pipesDefer || buildFirst || (feature('compileCover').tier === 'card' ? [...PIPE_ORDER, ...(plugins.has('glider') ? ['glider'] : [])] : viewGroups()).every((g) => pipeQ.has(g)), viewPipes)
+    .need('pipelines', () => !pipesDefer || buildFirst || cardGroups().every((g) => pipeQ.has(g)), viewPipes)
     .need('terrain+boat', () => buildFirst || stream.doneMs != null)   // the whole grids uploaded, her models in (the stream's end waits for both)
     .need('forest', () => !forest || (forestDone && !forest.queued), () => forest?.progress?.())
     .need('ground', () => landedSet.has('ground') && !ground.queued, () => ({ done: ground.stats.tiles, total: ground.stats.tilesTotal, unit: 'tiles' }))
@@ -1867,11 +1869,13 @@ async function boot() {
   // PIPE_WAIT_MS after the first frame), one group at a time; a group the frame needs now (the sun low, the storm in, a race
   // or the practice marks on) jumps the queue. The span 'pipes.late' times the whole background build (the load report)
   let pipesLateMarked = false;
-  // held-compiler: the whole order under the card (src/core/features.js compileCover), its ceiling raised
-  const held = createHeldWatch({ building: () => pipeQ.started && !PIPE_ORDER.every((g) => pipeQ.has(g)), onHeld: (ms) => {
-    profile.setQuirk('held-compiler', true); plugins.run('pipes.held'); if (!firstView.open) firstView.extend(HELD_CARD_MS); lmFact('compileHeld', { ms: Math.round(ms), card: !firstView.open }); } });
+  // held-compiler: the compiles hold the page's thread (src/core/features.js compileCover)
+  const held = createHeldWatch({ building: () => pipeQ.started && !PIPE_ORDER.every((g) => pipeQ.has(g)), onHeld: (ms) => { profile.setQuirk('held-compiler', true); lmFact('compileHeld', { ms: Math.round(ms), card: !firstView.open }); } });
+  // a 'card' cover however set (the frames, ?profile=): the glider's chunk, a long ceiling
+  let coverCard = false;
   function pipesTick() {
     held.tick(performance.now(), document.visibilityState !== 'hidden');
+    if (!coverCard && coverTier() === 'card') { coverCard = true; plugins.run('pipes.held'); firstView.extend(HELD_CARD_MS); }
     if (!pipeQ.started) {
       const handed = !B || lmHas('handover:e');
       if (!pipesSlow || buildFirst || handed || performance.now() - firstFrameFromNavMs > PIPE_WAIT_MS) {   // a phone: at once (its modes wait for the build)
@@ -2203,7 +2207,7 @@ async function boot() {
     const racing = !!regatta?.racing?.();
     if (racing && (!raceQ.active || regatta.raceN !== raceSeen)) { raceSeen = regatta.raceN; raceQ.start(now, Q.level); }
     else if (!racing && raceQ.active) raceQ.stop(now);
-    ladder.hold(racing || (held.seen && !PIPE_ORDER.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
+    ladder.hold(racing || (coverCard && !PIPE_ORDER.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
     const rq = racing && qHold == null && P.gov && Q.source !== 'pinned' ? raceQ.feed(dtMs, now, regatta.quiet()) : null;
     if (rq) {
       if (rq.rung === 'level') { applyLevel(rq.level, `${Q.startWhy} · ${rq.why}`, false, now); ladder.force(rq.level, now); }

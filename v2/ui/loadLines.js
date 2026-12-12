@@ -5,6 +5,7 @@
 //   lineFor(stage, facts)      the caption for a stage (null: keep the one on screen)
 //   viewLine({ landed, total, item })   the first view's line: a pending check with its own count, n of m (viewItemLine)
 //   VIEW_WEIGHTS[table], viewFraction(info, w), viewNext(f, info, w)   each check's measured share; the bar's place and next stop
+//   coverWeights(w, cover)     the shares when the card waits for the whole shader build (cover 'card': the shaders' HELD_PIPE_SHARE)
 //   createViewCycle()          the caption's turn through the pending checks (CYCLE_MS each)
 //   stageLine(gateState)       the phone build card's stage line (engine/buildGate.js state): the stage and its shader count
 //   milestones(table)          the bar's floors and caps from WEIGHTS[table] ('desk' | 'phone')
@@ -113,6 +114,15 @@ export const VIEW_WEIGHTS = Object.freeze({
   desk: Object.freeze({ pipelines: 0.212, 'terrain+boat': 0.044, forest: 0.112, ground: 0.123, towns: 0.028, landmarks: 0.028, buildings: 0.014, shore: 0.13, harbour: 0.071, crew: 0.1, kayaks: 0.138 }),
   phone: Object.freeze({ pipelines: 0.01, 'terrain+boat': 0.01, forest: 0.174, ground: 0.174, towns: 0.014, landmarks: 0.204, buildings: 0.13, shore: 0.174, harbour: 0.09, crew: 0.01, kayaks: 0.01 }),
 });
+// a card that waits for the whole shader build (src/core/features.js compileCover 'card': a held compiler, Safari with a cold shader
+// cache: 163 deferred pipelines in 80 s of an 81 s wait after the first frame) waits mostly on the shaders: their share is then
+// HELD_PIPE_SHARE of the whole, so the bar moves with each compile; any other cover keeps the measured weights
+export const HELD_PIPE_SHARE = 0.8;
+export function coverWeights(weights, cover, share = HELD_PIPE_SHARE) {
+  if (cover !== 'card' || !(weights?.pipelines > 0)) return weights;
+  const rest = Object.entries(weights).reduce((s, [k, w]) => s + (k === 'pipelines' ? 0 : w), 0);
+  return Object.freeze({ ...weights, pipelines: rest > 0 ? (rest * share) / (1 - share) : 1 });
+}
 // the share of the first view done (info: main.js viewInfo, { names, items }): a landed check its whole weight, a pending one its
 // weight times its own count's fraction (no count: nothing yet); a name with no weight gets the mean of the others
 export function viewFraction({ names = [], items = [] } = {}, weights = {}) {

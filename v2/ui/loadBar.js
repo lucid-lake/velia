@@ -107,12 +107,14 @@ export function installLoadBar({ root, table = 'desk', now = () => performance.n
   const api = {
     log, value,
     // the first view's wait: start (f = 0, leftMs: the ceiling's time left), then each loader landed (f: the share landed, 0..1)
-    // next: the share once the next loader lands (the glide never passes it); omitted, the glide runs on to VIEW_CAP
+    // next: the share once the next loader lands (the glide never passes it); omitted, the glide runs on to VIEW_CAP. Each call's
+    // leftMs sets the end, so a raised ceiling (the whole shader build under the card) slows the glide to the new wait
     view(f = 0, leftMs = 22000, next = null) {
       if (stopped || done) return;
       clear(timer);   // the even glide needs no rearm
       const now0 = value();
-      if (!view) view = { v0: now0, end: now() + leftMs };
+      if (!view) view = { v0: now0 };
+      view.end = now() + leftMs;
       const floor = view.v0 + VIEW_PUSH * Math.min(1, Math.max(0, f)) * (VIEW_CAP - view.v0);
       const to = next == null ? VIEW_CAP : view.v0 + Math.min(1, Math.max(0, next)) * (VIEW_CAP - view.v0);
       glide(Math.min(VIEW_CAP, Math.max(now0 + 0.0005, floor)), f > 0 ? 'landed' : 'view', to);
