@@ -22,6 +22,8 @@
 //   modes     the mode-table rows it runs (sub-modes); under: the mode that runs under it
 //   pipes     pipeline groups only it needs
 //   home      true: the activity a page starts in and a race returns to
+//   veiled    true: its entry is a cut under the veil, lowered over the scene and the HUD at the pick, before its chunk loads, and lifted
+//             by its played thing on its first frame (engine/activitySwitch.js), so nothing of the boat shows while it loads
 const ROWS = [
   { id: 'sail', label: 'Sail', sub: 'a 28 ft sloop', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
     dials: { left: 'chart', right: 'coach' }, chart: 'sail', modes: ['sail', 'cruise', 'regatta'], pipes: [], home: true },
@@ -29,9 +31,9 @@ const ROWS = [
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'sonar', right: 'depth' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
   { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', caption: 'Launches over the hills near your start.', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
-    dials: { left: 'chart', right: null }, chart: 'glider', modes: [], under: 'sail', pipes: ['glider'] },
+    dials: { left: 'chart', right: null }, chart: 'glider', modes: [], under: 'sail', pipes: ['glider'], veiled: true },
 ];
-const KEYS = new Set(['id', 'label', 'sub', 'caption', 'art', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home']);
+const KEYS = new Set(['id', 'label', 'sub', 'caption', 'art', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home', 'veiled']);
 export const NUMBER_KEYS = Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 export const SWITCH_KEY = 'KeyT';   // the activity switch's key: reserved, nothing else binds it (v2/tests/activity-keys.test.mjs)
 
