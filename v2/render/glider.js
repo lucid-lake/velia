@@ -214,8 +214,10 @@ export const SAIL_FLAP = Object.freeze({ span: Object.freeze([0.05, 0.55]), gapM
 export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pitch: 0.235, stroke: 0.045 });
 // the anti-collision marks in day-glo (gliderLook.js DYE.dayglo), where real sailplanes carry them: the nose cap ahead of noseZ (m,
 // its edge leaning back lean m per m up, just ahead of the canopy's frame), a band round each wing (its centre tipM out along the half
-// span and its half width halfM, inboard of the tip's own curve) and the fin's top above finY under the tailplane
-export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, halfM: 0.35, finY: 0.68 });
+// span and its half width halfM, inboard of the tip's own curve) and the fin's top above finY under the tailplane; coat: the clear
+// coat's share over the marks (a fluorescent film laid on the gelcoat, half the polish's mirror, so the blue sky it mirrors never washes
+// the orange to a salmon or a pink)
+export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, halfM: 0.35, finY: 0.68, coat: 0.5 });
 // the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green);
 // from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun, the lit tub's share in its
 // mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side); inboard of it the
@@ -937,7 +939,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let nm = bumpN(n, v.rp, lam);
       n = bumpN(n, v.rp, lam + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine);
       // the sealing tape a cooler white than the gelcoat (a clear film over the hinge, its edge a band a chase camera still sees)
-      let paint = mix(${v3(LOOK.gelcoat)}, ${v3(DYE.dayglo)}, sailDayglo(v.lp, wing, tail, au, aa));
+      let glo = sailDayglo(v.lp, wing, tail, au, aa);
+      let paint = mix(${v3(LOOK.gelcoat)}, ${v3(DYE.dayglo)}, glo);
       let alb = paint * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink) * mix(vec3f(1.0), ${v3(SAIL_TAPE)}, tape);
       // the root's mirror: the fuselage and the canopy in the wing's polish (the wing's top inboard), from the airframe's frame
       var near = vec4f(0.0);
@@ -945,7 +948,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let Rw = reflect(normalize(v.world - F.cam.xyz), nm);
         near = sailFuseMirror(v.lp, vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), Rw), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), Rw), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), Rw)));
       }
-      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)), near, select(vec3f(0.0), vec3f(GI[0].x, GI[1].x, GI[2].x), wing));
+      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)) * mix(1.0, ${f(SAIL_DAYGLO.coat)}, glo), near, select(vec3f(0.0), vec3f(GI[0].x, GI[1].x, GI[2].x), wing));
     }
     case ${SLOT.cockpit}u: {
       // the tub: the glass-fibre's own light grey gelcoat (TUB), darker down the walls into the floor (the light it gets from the canopy

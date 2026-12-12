@@ -21,8 +21,8 @@ const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 const LAKE_HUE = hue(LOOK.lake);
-// the day-glo's cap: a fluorescent paint, brighter than a dyed cloth (its green lifted to read orange on screen, not pink-red)
-const DAYGLO_LUM = 0.25;
+// the day-glo's cap: a fluorescent paint, brighter than a dyed cloth
+const DAYGLO_LUM = 0.22;
 // warm: an orange's hue, rich (saturated), deep (under a toy's brightness), and across the wheel from the lake
 const warm = (c, what, lumMax = 0.15) => {
   assert.ok(hue(c) >= 5 && hue(c) <= 40, `${what}: hue ${hue(c).toFixed(1)}° in the orange band`);
@@ -38,11 +38,14 @@ test('the dyes: the orange and the day-glo warm, rich and deep, across the wheel
   warm(DYE.orange, 'the orange cloth');
   warm(DYE.dayglo, 'the day-glo', DAYGLO_LUM);
   assert.ok(hue(DYE.dayglo) < hue(DYE.orange) + 5, 'the day-glo a red-orange');
-  // on screen the gelcoat's gloss mirrors the blue sky into the day-glo and pulls its hue toward red: the lit pixels measured
-  // 11 to 15.5° below the paint's own sRGB hue (view C at headings 75 and 250 and the chase over the lake, the paint at
-  // 0.66, 0.15, 0.010 reading 26.5°; at 0.66, 0.075, 0.020, 13°, they read −5 to 3°, a pink-red). The lit day-glo must land in the
-  // crafts' orange band, 10 to 18° (the hang glider's orange reads 20°, the paraglider's 21°), at both ends of that shift.
-  const SKY_SHIFT = [-15, -11], litBand = [10, 18];
+  // on screen the marks' clear coat mirrors the blue sky into the day-glo and pulls its hue toward red: with the coat at
+  // SAIL_DAYGLO.coat 0.5 the lit pixels measured 6 to 8.6° below the paint's own sRGB hue (view C at headings 75 and 250 and the
+  // chase over the lake: 14.0, 16.4 and 14.2° for the paint at 0.62, 0.10, 0.006, reading 22.6°). Under the full polish the shift
+  // was 11 to 15.5° and washed the chase's tip bands to a salmon (saturation 0.39 against the cloths' 0.69); at 0.66, 0.075, 0.020
+  // the lit pixels read −5 to 3°, a pink-red. The lit day-glo must land mid the crafts' orange band, 12 to 17° (the hang glider's
+  // orange reads 20°, the paraglider's 21°), at both ends of that shift.
+  const SKY_SHIFT = [-9, -6], litBand = [12, 17];
+  assert.ok(SAIL_DAYGLO.coat >= 0.4 && SAIL_DAYGLO.coat <= 0.6, `the shift measured with the marks' coat at 0.5: ${SAIL_DAYGLO.coat}`);
   assert.ok(hue(DYE.dayglo) + SKY_SHIFT[0] >= litBand[0] && hue(DYE.dayglo) + SKY_SHIFT[1] <= litBand[1],
     `the day-glo lit on screen at ${(hue(DYE.dayglo) + SKY_SHIFT[0]).toFixed(1)} to ${(hue(DYE.dayglo) + SKY_SHIFT[1]).toFixed(1)}°, in ${litBand.join(' to ')}° (never a pink-red)`);
   assert.ok(sat(DYE.cream) < 0.5 && hue(DYE.cream) > 20 && hue(DYE.cream) < 60, 'the cream a warm off-white');
@@ -91,9 +94,16 @@ test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahea
   assert.equal(g({ x: 0, y: SAIL_MARK.y, z: 4 }, false, true, 0), 0, 'the letters on white');
   assert.ok(SAIL_DAYGLO.finY > SAIL_MARK.y + SAIL_MARK.h / 2 + 0.02, 'the band clear of the letters');
   // the skin's colour where the mark is whole: the day-glo, warm against the lake
-  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailDayglo: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
+  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, glo: 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
   const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint', 'alb'], { ...env, vec3f: v }).alb);
   warm(skin, 'the marked gelcoat', DAYGLO_LUM);
+  // the marks' clear coat: the gelcoat's share times SAIL_DAYGLO.coat over the day-glo (the sky shift above measured with it)
+  assert.ok(W.includes('let glo = sailDayglo(v.lp, wing, tail, au, aa);'), 'the marks read once for the paint and the coat');
+  const coatArg = W.match(/col = gelcoat\(v\.world, n, nm, alb, (.*?), near,/)?.[1];
+  assert.ok(coatArg, 'the skin\'s coat share in its gelcoat call');
+  const mix = (x, y, t) => x * (1 - t) + y * t, coat = (glo) => Function('mix', 'max', 'tape', 'ink', 'glo', `return ${coatArg};`)(mix, Math.max, 0, 0, glo);
+  assert.equal(coat(0), 1, 'the white gelcoat its full polish');
+  assert.ok(Math.abs(coat(1) - SAIL_DAYGLO.coat) < 1e-6, `the marked coat ${coat(1)}, SAIL_DAYGLO.coat ${SAIL_DAYGLO.coat}`);
   // the fuselage in the wing's mirror at the root: its nose cap the same day-glo
   const mirror = rgb((v) => wgslScope(W, 'fn sailFuseMirror(').expr('let white = ', { sailDayglo: () => 1, q: {}, lit: 1, vec3f: v }));
   assert.deepEqual(mirror.map((x) => +x.toFixed(4)), DYE.dayglo.map((x) => +x.toFixed(4)), 'the mirrored nose the day-glo');
@@ -106,6 +116,6 @@ test('the hang glider\'s pilot lit by the sail glowing down: warm as the orange 
   assert.ok(m, 'the glow\'s colour in pilotLight');
   const glow = m[1].split(',').map(Number);
   assert.ok(glow[0] > glow[1] && glow[1] > glow[2], `warm: ${glow}`);
-  assert.ok(hue(glow) >= 15 && hue(glow) <= 45 && sat(glow) < 0.85, `a soft orange, hue ${hue(glow).toFixed(0)}°, saturation ${sat(glow).toFixed(2)}`);
+  assert.ok(hue(glow) >= 15 && hue(glow) <= 45 && sat(glow) > 0.3 && sat(glow) < 0.85, `a soft orange, hue ${hue(glow).toFixed(0)}°, saturation ${sat(glow).toFixed(2)}`);
   assert.ok(apart(hue(glow), LAKE_HUE) >= 150, 'across the wheel from the lake');
 });
