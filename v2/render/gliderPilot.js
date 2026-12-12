@@ -60,9 +60,12 @@ export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y
 // the gloves every pilot wears (bind frame, m: the arms out along x at the shoulders' height, over y): from over inside the sleeve's cuff
 // (a gauntlet over it) out to the fingertips, its cuff band band wide (the wrist's hook-and-loop strap, a black a shade apart from the dark
 // synthetic leather, linear: never pale, where the cockpit's warm bounce read as bare skin); the leather's finish: a soft gloss
-// (rough), no velvet rim (sheen, fabric: a cloth's grazing sheen ringed the hands in the sky's pale blue); underGlove(bp, cuff) is the shader's rule
-export const GLOVE = Object.freeze({ y: 1.25, over: 0.08, band: 0.035, palm: Object.freeze([0.028, 0.028, 0.031]), cuff: Object.freeze([0.018, 0.018, 0.02]),
-  rough: 0.5, sheen: 0.06, fabric: 0.15 });
+// (rough), no velvet rim (sheen, fabric: a cloth's grazing sheen ringed the hands in the sky's pale blue); the leather a worn dark brown,
+// so its creases read; the hand's build in it (m past the sleeve's cuff, along the arm): the knuckles' ridge (knuckle: its place, half
+// width and height), the creases over the knuckles (crease: their pitch and depth), the gauntlet's seam (seam: its place and width);
+// underGlove(bp, cuff) is the shader's rule
+export const GLOVE = Object.freeze({ y: 1.25, over: 0.08, band: 0.035, palm: Object.freeze([0.045, 0.031, 0.021]), cuff: Object.freeze([0.018, 0.018, 0.02]),
+  rough: 0.5, sheen: 0.06, fabric: 0.15, knuckle: Object.freeze([0.09, 0.01, 0.003]), crease: Object.freeze([0.008, 0.0004]), seam: Object.freeze([0.012, 0.0012]) });
 export const underGlove = (bp, cuff) => bp[1] > GLOVE.y && Math.abs(bp[0]) > cuff - GLOVE.over;
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // the sailplane's pilot (the cap's flag: the instance's cap alpha): the seat's four-point harness over the suit (bind frame, m: each
@@ -213,7 +216,18 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   // the capped pilot's head: the ears drawn into the shading normal over the skin and the hair (HEAD.ear: the helix's rim, the bowl, the
   // crease behind), the stubble on the jaw and the lip, the throat in the jaw's shade, the hair a dark brown with strands
   ['  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);',
-    `  if (INS[I + 11u].w > 0.5 && v.bp.y > 1.5) {
+    `  // the gloves' build (GLOVE): the knuckles' ridge over the back of the hand, the leather's creases over it, the gauntlet's seam a
+  // groove; each gone once a pixel covers it
+  if (v.bp.y > ${GLOVE.y.toFixed(3)} && abs(v.bp.x) > INS[I + 6u].w - ${GLOVE.over.toFixed(3)}) {
+    let gx = abs(v.bp.x) - INS[I + 6u].w; let gw = max(length(fwidth(v.bp)), 1e-4);
+    let kn = exp(-pow((gx - ${GLOVE.knuckle[0].toFixed(4)}) / ${GLOVE.knuckle[1].toFixed(4)}, 2.0));
+    let cr = sin(gx * ${(2 * Math.PI / GLOVE.crease[0]).toFixed(2)} + 6.0 * vnoise3(v.bp * 60.0)) * (0.3 + vnoise3(v.bp * vec3f(40.0, 90.0, 90.0))) * smoothstep(0.03, 0.06, gx) * (1.0 - smoothstep(0.11, 0.13, gx));
+    let sm = 1.0 - smoothstep(${GLOVE.seam[1].toFixed(4)}, ${GLOVE.seam[1].toFixed(4)} + gw, abs(gx - ${GLOVE.seam[0].toFixed(4)}));
+    let fine = 1.0 - smoothstep(0.0008, 0.003, gw);
+    nS = bumpN(nS, v.rp, (${GLOVE.knuckle[2].toFixed(4)} * kn + ${GLOVE.crease[1].toFixed(4)} * cr - 0.0008 * sm) * fine);
+    alb *= (1.0 - 0.35 * sm * fine) * (1.0 + 0.12 * kn * fine);   // the seam's groove darker, the knuckles' leather rubbed paler
+  }
+  if (INS[I + 11u].w > 0.5 && v.bp.y > 1.5) {
     let ax = abs(v.bp.x); let hw = max(length(fwidth(v.bp)), 1e-4);
     let dy = v.bp.y - ${HEAD.ear.y.toFixed(4)}; let dz = v.bp.z - (${HEAD.ear.z.toFixed(4)});
     let eu = (dy * ${Math.cos(HEAD.ear.tilt).toFixed(4)} - dz * ${Math.sin(HEAD.ear.tilt).toFixed(4)}) / ${HEAD.ear.half[0].toFixed(4)};

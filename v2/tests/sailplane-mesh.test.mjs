@@ -34,7 +34,7 @@ test('the airframe from the published figures: 15 m span, 12.9 m² of wing, 7.1 
   for (const n of ['sailWing', 'sailBody', 'sailTail', 'cockpit', 'panel', 'hood', 'wool', 'tyre', 'frame']) assert.ok(s.has(SLOT[n]), `slot ${n} drawn`);
   assert.ok(!s.has(SLOT.glass), 'the canopy is not in the solid run');
   assert.deepEqual([...slotsOf(R.glass)], [SLOT.glass]); assert.deepEqual([...slotsOf(R.glassMid)], [SLOT.glass]);
-  assert.ok(M.tris < 8500 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
+  assert.ok(M.tris < 8700 && R.mid.count / 3 < 1100 && R.far.count / 3 < 150, `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles`);
 });
 
 test('the wing: double taper to a rounded tip, 3° of dihedral, the section thick at the root; the planform the shadow reads', () => {

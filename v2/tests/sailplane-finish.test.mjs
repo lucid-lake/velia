@@ -1,0 +1,89 @@
+// The sailplane's finishes read at their call sites (tests/helpers/wgslEval.mjs runs the shader's own lines): the gelcoat lit by the
+// world it faces (worldShare), the canopy's frit and seal over the pane's mirror, the face under the cap's brim, the gloves' build,
+// and the handles' moulded knobs (render/sailplaneMesh.js KNOB_SHAPE) with their grip and rubbed ends.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GLIDER_WGSL, SAIL_GLASS, KNOB_GRIP, KNOB_COLOUR } from '../render/glider.js';
+import { GLIDER_LOOK_WGSL, WORLD_LIGHT } from '../render/gliderLook.js';
+import { pilotSkinWgsl, CAP, GLOVE } from '../render/gliderPilot.js';
+import { buildSailMesh, KNOBS, KNOB_SHAPE, KNOB_CODE } from '../render/sailplaneMesh.js';
+import { SLOT, VF } from '../render/gliderMesh.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
+
+const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
+const first = (...a) => a[0];
+
+test('the gelcoat takes the sky light its world sends: a face turned to a dark shore down to the floor, a face turned up all of it', () => {
+  const share = (ny, world, sky = 1) => wgslScope(GLIDER_LOOK_WGSL, 'fn worldShare(').expr('return ', { n: { x: 1, y: ny, z: 0 }, w: world, k: sky });
+  assert.equal(share(-0.6, 0.05), WORLD_LIGHT.floor, 'a face turned down toward the forest: the floor');
+  assert.ok(Math.abs(share(-0.6, 0.6) - 0.6) < 1e-9, 'toward open sky at the horizon: its ratio');
+  const side = share(0, 0.05); assert.ok(side > WORLD_LIGHT.floor && side < 0.5, `a side toward the forest: most of the way down (${side.toFixed(3)})`);
+  assert.equal(share(0.8, 0.05), 1, 'a face turned up: the whole sky');
+  // wired: the gelcoat's sky light is ambientAt × worldShare
+  const eSky0 = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let eSky0 = ', { ambientAt: () => 2, worldShare: () => 0.4, n: 0 });
+  assert.ok(Math.abs(eSky0 - 0.8) < 1e-9, `${eSky0}`);
+});
+
+test('the canopy\'s frit: solid at the band, its dots\' share falling to none across it; black under the pane\'s own mirror; the seal at the sill', () => {
+  const at = (x, fwx = 1e-4) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov'], { v: { uc: { x, y: 0.5 } }, fwidth: () => fwx });
+  assert.equal(at(SAIL_GLASS.frameW).cov, 1); assert.equal(at(SAIL_GLASS.frameW + SAIL_GLASS.frit + 0.001).cov, 0);
+  const mid = at(SAIL_GLASS.frameW + SAIL_GLASS.frit / 2).cov; assert.ok(mid > 0.3 && mid < 0.7, `half way ${mid}`);
+  // far off (a pixel over many dots) the frit is its share, never a moire of dots
+  const far = wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
+    v: { uc: { x: SAIL_GLASS.frameW + SAIL_GLASS.frit / 2, y: 0.5 } }, fwidth: () => 5, length: () => 5 });
+  assert.ok(Math.abs(far.frit - far.cov) < 1e-9, `far: ${far.frit} vs ${far.cov}`);
+  // the black under the pane's mirror (refl) and the seal's matte rubber, each where its share says
+  const black = wgslScope(W, 'let black = ').expr('let black = ', { frame: 0, frit: 1, inside: false, select: (f, t, c) => (c ? t : f) });
+  assert.equal(black, 1, 'the frit from outside');
+  assert.equal(wgslScope(W, 'let black = ').expr('let black = ', { frame: 0, frit: 1, inside: true, select: (f, t, c) => (c ? t : f) }), 0, 'no dots from the seat');
+  const rgb = wgslScope(W, 'if (black > 0.0) {').expr('rgb = ', { rgb: 5, refl: 0.3, black: 1, vec3f: first, ambientAt: () => 0, n: 0, PI: Math.PI });
+  assert.ok(Math.abs(rgb - 0.3) < 1e-9, `the pane's mirror over the black: ${rgb}`);
+  const seal = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit', 'seal'], {
+    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => 0.5, vec2f: (a) => a }).seal;
+  assert.equal(seal(SAIL_GLASS.sealW / 2), 1); assert.equal(seal(SAIL_GLASS.frameW), 0);
+});
+
+test('the face under the cap\'s brim loses the sky the brim hides: the brow most, nothing under skyM, nothing behind the face', () => {
+  const sky = (y, z) => wgslScope(SKIN, '// and the sky over the brow').expr('skyMul *= ', { skyMul: 1, under: CAP.crownY - y, v: { bp: { z } } });
+  assert.ok(Math.abs(sky(CAP.crownY - 0.001, 0.08) - (1 - CAP.brimSky)) < 0.02, 'the brow');
+  assert.equal(sky(CAP.crownY - CAP.skyM - 0.01, 0.08), 1, 'the chin');
+  assert.equal(sky(CAP.crownY - 0.03, -0.05), 1, 'the back of the head');
+});
+
+test('the gloves\' build: the knuckles\' ridge, the creases over it and the gauntlet\'s seam bend the normal, gone where a pixel covers them', () => {
+  const S = () => wgslScope(SKIN, '// the gloves\' build');
+  const h = (gx, gw = 1e-4) => { const s = S(); const L = s.lets(['gx', 'gw', 'kn', 'cr', 'sm', 'fine'], { v: { bp: { x: 0.74 + gx, y: 1.4 } }, INS: [{}, {}, {}, {}, {}, {}, { w: 0.74 }], I: 0, abs: Math.abs, length: () => gw, fwidth: () => gw, vnoise3: () => 0.5, vec3f: first });
+    return { ...L, h: s.args('bumpN(', { ...L, nS: 0, v: { rp: 0 } }, [2])[2] }; };
+  const k = h(GLOVE.knuckle[0]);
+  assert.ok(k.kn > 0.99 && k.h > GLOVE.knuckle[2] * 0.5, `the knuckles ${k.h}`);
+  assert.ok(h(GLOVE.seam[0]).sm === 1 && h(GLOVE.seam[0]).h < 0, 'the seam a groove');
+  assert.equal(h(GLOVE.knuckle[0], 0.01).h, 0, 'far off: a smooth glove');
+  assert.ok(GLOVE.palm[0] > GLOVE.palm[2] * 1.5, 'brown leather');
+});
+
+test('the handles\' knobs are moulded: each swells and narrows along its length to a closed end (never a plain cylinder), its share of the length carried for the grip', () => {
+  const M = buildSailMesh(), R = M.runs.near;
+  for (const k of KNOBS) {
+    const code = KNOB_CODE[k.code], d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), ax = d.map((x) => x / l), rad = new Map();
+    for (let i = R.first; i < R.first + R.count; i++) {
+      const o = i * VF; if (M.data[o + 6] !== SLOT.knob || M.data[o + 7] !== code) continue;
+      const p = [0, 1, 2].map((r) => M.data[o + r] - k.to[r]), along = p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2];
+      if (Math.hypot(...p) > 0.1) continue;   // the other side's canopy lock
+      const r = Math.hypot(...p.map((x, j) => x - along * ax[j])); const c = M.data[o + 8];
+      assert.ok(Math.abs(along - c * k.knob[1]) < 1e-5, `${k.code}: c is the share of its length`);
+      rad.set(c.toFixed(3), r);
+    }
+    const rs = [...rad.values()], mx = Math.max(...rs);
+    assert.ok(Math.abs(mx - k.knob[0]) < 1e-5 && Math.min(...rs) < 1e-5, `${k.code}: its widest at its radius, closed at its end`);
+    assert.ok(KNOB_SHAPE[k.code].length >= 4 && new Set(rs.map((r) => r.toFixed(4))).size >= 3, `${k.code}: shaped`);
+  }
+});
+
+test('the knobs\' finish: grime in the grip\'s valleys, the end rubbed paler, a satin moulding (never a candy gloss), dull dyes', () => {
+  const S = wgslScope(W, 'let k = u32(clamp(round(v.uc.x)');
+  const L = S.lets(['k', 'ring', 'rk'], { v: { uc: { x: 0, y: 0.5 } }, u32: (x) => x, round: Math.round, aa: 1e-5 });
+  assert.ok(L.rk === 1, 'the grip up close');
+  const grime = S.expr('alb *= 1.0 - ', { ...L, ring: -1 }); assert.ok(Math.abs(grime - KNOB_GRIP.grime) < 1e-9, `${grime}`);
+  const paint = S.args('paint(', { n: 0, alb: 0 }, [3, 4]); assert.ok(paint[3] >= 0.5 && paint[4] <= 0.15, `rough ${paint[3]}, coat ${paint[4]}`);
+  for (const c of KNOB_COLOUR) assert.ok(Math.max(...c) <= 0.4, `a dull dye ${c}`);
+});

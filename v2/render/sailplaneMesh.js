@@ -85,6 +85,15 @@ export const KNOBS = Object.freeze([
   { code: 'canopy', from: [0.285, -0.09, -1.02], to: [0.25, -0.085, -0.98], lever: 0.006, knob: [0.011, 0.025] },
   { code: 'canopy', from: [-0.285, -0.09, -1.02], to: [-0.25, -0.085, -0.98], lever: 0.006, knob: [0.011, 0.025] },
 ].map(Object.freeze));
+// each handle's moulded shape: its radius (a share of the knob's) at shares of its length from the lever: the airbrake's and the
+// trim's long grips swelling under the fingers to a rounded end, the release's ball on a neck, the canopy locks' short tapered knobs;
+// the last station ends on the axis (the knob's end closed)
+export const KNOB_SHAPE = Object.freeze({
+  airbrake: [[0, 0.65], [0.12, 0.9], [0.35, 1.0], [0.6, 0.92], [0.82, 1.0], [0.94, 0.8], [1, 0]],
+  trim: [[0, 0.7], [0.2, 1.0], [0.7, 0.95], [0.9, 0.75], [1, 0]],
+  release: [[0, 0.45], [0.25, 0.5], [0.45, 0.95], [0.7, 1.0], [0.9, 0.75], [1, 0]],
+  canopy: [[0, 0.8], [0.5, 1.0], [0.85, 0.85], [1, 0]],
+});
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const sp = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
@@ -280,10 +289,27 @@ export function buildSailMesh() {
     if (knobs) for (const k of KNOBS) {
       tube(k.from, k.to, k.lever, k.lever, 6, SLOT.frame);
       const d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), e = k.to.map((x, i) => x + (d[i] / l) * k.knob[1]);
-      tube(k.to, e, k.knob[0], k.knob[0], 10, SLOT.knob, null, KNOB_CODE[k.code]);
-      cap(e, d, k.knob[0], k.knob[0], 10, SLOT.knob, null, KNOB_CODE[k.code]);   // the knob's end closed, in its colour
+      knob(k.to, e, k.knob[0], KNOB_SHAPE[k.code], 8, KNOB_CODE[k.code]);   // its moulded shape, its end closed, in its colour
     }
   };
+  // a handle's knob turned from a to b by its profile (KNOB_SHAPE: [share of the length, share of the radius r]); its colour code in u,
+  // the share of its length in c (the shader's grip rings and the thumb's rubbed end)
+  function knob(a, b, r, prof, seg, code) {
+    const ax = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...ax), z = ax.map((x) => x / L);
+    const u0 = Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], ux = [z[1] * u0[2] - z[2] * u0[1], z[2] * u0[0] - z[0] * u0[2], z[0] * u0[1] - z[1] * u0[0]];
+    const ul = Math.hypot(...ux), u = ux.map((x) => x / ul), w = [z[1] * u[2] - z[2] * u[1], z[2] * u[0] - z[0] * u[2], z[0] * u[1] - z[1] * u[0]];
+    const at = (k, t) => { const [s0, q] = prof[k], c = Math.cos(t), sn = Math.sin(t); return [0, 1, 2].map((i) => a[i] + z[i] * s0 * L + (u[i] * c + w[i] * sn) * q * r); };
+    const nAt = (k, t) => {   // the profile's slope tilts the normal along the axis
+      const k0 = Math.max(0, k - 1), k1 = Math.min(prof.length - 1, k + 1), dr = (prof[k1][1] - prof[k0][1]) * r, dz = (prof[k1][0] - prof[k0][0]) * L;
+      const c = Math.cos(t), sn = Math.sin(t), rad = [0, 1, 2].map((i) => u[i] * c + w[i] * sn), n = [0, 1, 2].map((i) => rad[i] * dz - z[i] * dr), l = Math.hypot(...n);
+      return n.map((x) => x / l);
+    };
+    for (let k = 0; k < prof.length - 1; k++) for (let i = 0; i < seg; i++) {
+      const t0 = (i / seg) * 2 * Math.PI, t1 = ((i + 1) / seg) * 2 * Math.PI, c0 = prof[k][0], c1 = prof[k + 1][0];
+      push(at(k, t0), nAt(k, t0), SLOT.knob, code, c0); push(at(k + 1, t0), nAt(k + 1, t0), SLOT.knob, code, c1); push(at(k + 1, t1), nAt(k + 1, t1), SLOT.knob, code, c1);
+      push(at(k, t0), nAt(k, t0), SLOT.knob, code, c0); push(at(k + 1, t1), nAt(k + 1, t1), SLOT.knob, code, c1); push(at(k, t1), nAt(k, t1), SLOT.knob, code, c0);
+    }
+  }
   // the stand-in pilot (the figure still streaming, and the mid level): the torso reclined in the seat and the head
   const body = (seg) => {
     const lean = SEAT.leanDeg * DEG, H = SEAT.hip, sh = [0, H[1] + 0.48 * Math.cos(lean), H[2] + 0.48 * Math.sin(lean)];

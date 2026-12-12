@@ -161,8 +161,11 @@ export const COMPASS_GLASS = Object.freeze({ share: 0.3, envMax: 0.35, rough: 0.
 export const TUB = Object.freeze({ gelcoat: Object.freeze([0.40, 0.40, 0.385]), floor: 0.25, deep: 0.10, legs: 0.45,
   pocket: Object.freeze({ c: Object.freeze([0.72, -1.25]), half: Object.freeze([0.13, 0.17]) }),
   crease: Object.freeze([0.45, 0.07]), sill: Object.freeze([0.5, 0.8]), bond: Object.freeze([0.9, 0.004]), speckle: Object.freeze([0.12, 0.35]) });
-// the sailplane's handle knobs (linear, by render/sailplaneMesh.js KNOB_CODE): the airbrake blue, the release yellow, the canopy red, the trim green
-export const KNOB_COLOUR = Object.freeze([Object.freeze([0.02, 0.055, 0.22]), Object.freeze([0.55, 0.40, 0.02]), Object.freeze([0.38, 0.03, 0.02]), Object.freeze([0.03, 0.16, 0.05])]);
+// the sailplane's handle knobs (linear, by render/sailplaneMesh.js KNOB_CODE): the airbrake blue, the release yellow, the canopy red, the
+// trim green, each the dull dye of a moulded handle years in the sun (never a toy's candy); KNOB_GRIP: the moulded grip's rings along
+// the knob (pitch, m; their depth), the grime in them (its share) and the thumb's polish on the end (its share of the paint rubbed thin)
+export const KNOB_COLOUR = Object.freeze([Object.freeze([0.020, 0.040, 0.19]), Object.freeze([0.36, 0.26, 0.025]), Object.freeze([0.24, 0.030, 0.020]), Object.freeze([0.025, 0.12, 0.035])]);
+export const KNOB_GRIP = Object.freeze({ pitch: 0.01, m: 0.00025, grime: 0.2, rub: 0.25 });
 // the panel's displays (m, the airframe's x across and y up in the panel's plane): the moving map (its centre, half sizes), the radio's
 // LCD (centre, half sizes) and the FLARM's round display (centre, radius); lit: their light against the sky's on a white card
 export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05, -0.092]), half: Object.freeze([0.04, 0.026]) }),
@@ -866,8 +869,13 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
     }
     case ${SLOT.knob}u: {   // the handles' moulded knobs in their colour code (KNOB_COLOUR by KNOB_CODE: render/sailplaneMesh.js), satin, a little worn
       let k = u32(clamp(round(v.uc.x), 0.0, 3.0));
-      let alb = array<vec3f, 4>(${KNOB_COLOUR.map(v3).join(', ')})[k] * (0.9 + 0.2 * gn(vec2f(v.lp.y * 300.0, v.lp.z * 300.0)));
-      col = paint(v.world, n, alb, 0.45, 0.35, 0.7, 1.0);
+      // the moulded grip's rings along the knob (its length v.uc.y, 0 at the lever), grime in their valleys, the end rubbed by the thumb
+      let ring = sin(v.uc.y * ${f(2 * Math.PI * 0.04 / KNOB_GRIP.pitch)}); let rk = 1.0 - smoothstep(0.0005, 0.002, aa);
+      n = bumpN(n, v.rp, ${f(KNOB_GRIP.m)} * ring * rk * smoothstep(0.1, 0.25, v.uc.y) * (1.0 - smoothstep(0.75, 0.9, v.uc.y)));
+      var alb = array<vec3f, 4>(${KNOB_COLOUR.map(v3).join(', ')})[k] * (0.9 + 0.2 * gn(vec2f(v.lp.y * 300.0, v.lp.z * 300.0)));
+      alb *= 1.0 - ${f(KNOB_GRIP.grime)} * max(-ring, 0.0) * rk;
+      alb = mix(alb, vec3f(dot(alb, vec3f(0.2126, 0.7152, 0.0722)) * 1.4 + 0.01), ${f(KNOB_GRIP.rub)} * smoothstep(0.8, 1.0, v.uc.y));
+      col = paint(v.world, n, alb, 0.6, 0.1, 0.7, 1.0);
     }
     case ${SLOT.wool}u: { col = shadeM(v.world, n, vec3f(0.62, 0.12, 0.06), 0.9, 0.0, 0.8, 1.0, 0.0); }   // the yaw string: red wool
     case ${SLOT.tyre}u: { col = shadeM(v.world, n, vec3f(0.018, 0.018, 0.019), 0.85, 0.0, 0.3, 0.6, 0.0); }
@@ -1072,9 +1080,9 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
     rgb = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr2) / PI + refl;
   }
-  // the frame's black band and the frit: black behind the acrylic, its outer face still mirroring over them; the rubber seal at the
-  // sill, matte
-  let black = max(frame, frit);
+  // the frame's black band and the frit: black behind the acrylic, its outer face still mirroring over them (the frit's dots from
+  // outside only: from the seat a hand's width away they read as a printed halftone over the view); the rubber seal at the sill, matte
+  let black = max(frame, select(frit, 0.0, inside));
   if (black > 0.0) { a = mix(a, 1.0, black); rgb = mix(rgb, refl + vec3f(0.004) * ambientAt(n) / PI, black); }
   if (seal > 0.0) { a = mix(a, 1.0, seal); rgb = mix(rgb, shadeM(v.world, n, vec3f(0.035, 0.035, 0.038), 0.6, 0.0, 0.5, 0.6, 0.0), seal); }
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
