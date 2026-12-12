@@ -1,0 +1,68 @@
+// The gliders' finishes are wired where they are drawn: each test runs the shader's own line where a feature is applied (its call site
+// in render/glider.js, render/gliderLook.js or render/gliderPilot.js, read by tests/helpers/wgslEval.mjs) and checks what it computes,
+// so a feature defined but not used, or used with the wrong input, fails here: the polished wing root's mirror of the fuselage, the
+// gelcoat's Fresnel curve, the ailerons' normals, the panel's screws, the canopy sill's seal, the compass's glint, the cockpit's and
+// the seated pilot's sill shade, the hang glider pod's centre seam, its weave and its sheen.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GLIDER_WGSL, POD_FOLD, POD_CLOTH, COMPASS_GLASS } from '../render/glider.js';
+import { GLIDER_LOOK_WGSL, COAT } from '../render/gliderLook.js';
+import { pilotSkinWgsl } from '../render/gliderPilot.js';
+import { SLOT } from '../render/gliderMesh.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
+
+const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
+const first = (...a) => a[0];   // a vecNf read as one channel
+
+test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing root) over the world, by its share', () => {
+  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, reflect: () => 0, V: 0, n: 0, near });
+  assert.ok(Math.abs(ret({ rgb: 0.9, a: 1 }) - 0.45) < 1e-9, 'all the fuselage where it fills the mirror');
+  assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }) - 0.1) < 1e-9, 'the world where it does not');
+});
+
+test('the gelcoat\'s polish climbs toward grazing slower than a chrome\'s: under a fifth at 45°, over a third at 75°', () => {
+  const fc = (deg) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let fc = ', { dot: () => Math.cos(deg * Math.PI / 180), n: 0, V: 0, cc: 1 });
+  assert.ok(fc(0) === COAT.f0 && fc(45) < 0.2 && fc(75) > 0.33, `${fc(0)}, ${fc(45).toFixed(3)}, ${fc(75).toFixed(3)}`);
+});
+
+test('the ailerons\' normals turn with their deflection (the light on a moving aileron changes)', () => {
+  const S = wgslScope(W, 'let dA = ');
+  const n = S.expr('\n    n = ', { n: { x: 0, y: 1, z: 0 }, dA: 0.3, cos: Math.cos, sin: Math.sin });
+  assert.ok(Math.abs(n[1] - Math.cos(0.3)) < 1e-9 && Math.abs(n[2] + Math.sin(0.3)) < 1e-9, `${n}`);
+});
+
+test('the panel\'s instrument screws are painted: dull steel heads, their slot dark', () => {
+  const alb = (slot) => wgslScope(W, 'let crinkle = (gn(q').expr('\n      alb = ', { alb: 0.05, screw: 1, slot, vec3f: first });
+  assert.ok(Math.abs(alb(0) - 0.3) < 1e-9, 'the head'); assert.ok(Math.abs(alb(1) - 0.02) < 1e-9, 'the slot');
+});
+
+test('the canopy sill\'s rubber seal covers the rail\'s inner face too (the edge a pilot sees from the seat)', () => {
+  const seal = (inX) => wgslScope(W, 'let inward = ').lets(['inward', 'seal'], { v: { lp: { x: 0.3 } }, n: 0, GI: [{ x: 'X', y: 'Y' }, { x: 'X', y: 'Y' }, { x: 'X', y: 'Y' }],
+    vec3f: (...a) => a, normalize: (a) => a, sign: Math.sign, dot: (a, b) => (b[0] === 'X' ? inX : -0.5) }).seal;
+  assert.equal(seal(-1), 1, 'the face turned inboard'); assert.equal(seal(1), 0, 'the outboard face, turned down, not');
+});
+
+test('the compass glass carries the sun\'s tight glint over its card', () => {
+  const col = wgslScope(W, 'let env = envAt(R); let envL').expr('col = face + ', { face: 0, env: 0, envL: 0, fr: 1, dot: () => 1, vec3f: first, ggxSpec: () => 1,
+    normalize: (a) => a, F: { sun: { xyz: 0 } }, n: 0, V: 0, sunPerp: () => 1 });
+  assert.equal(col, COMPASS_GLASS.share);
+});
+
+test('the sailplane\'s tub, handles, seat and stick sit in the sills\' shade; the wing and the wool do not', () => {
+  const inShade = (slot) => wgslScope(W, 'let aa = max(length(fwidth(lp))').cond(`v.slot == ${SLOT.cockpit}u`, { v: { slot, uc: { x: 0 } } });
+  for (const s of ['cockpit', 'knob', 'seat', 'frame']) assert.equal(inShade(SLOT[s]), true, s);
+  for (const s of ['sailWing', 'wool', 'panel']) assert.equal(inShade(SLOT[s]), false, s);
+});
+
+test('the seated sailplane pilot takes the sills\' shade on the sun', () => {
+  const vis = wgslScope(SKIN, '// the sailplane\'s pilot: the white cockpit').expr('sunVis *= ', { sunVis: 1, cockpitSun: () => 0.3, v: { lp: 0 }, vec3f: first, dot: () => 0, c0: 0, c1: 0, c2: 0, s: 0 });
+  assert.equal(vis, 0.3);
+});
+
+test('the hang glider pod\'s back panel: its centre seams a darker welt, the nylon\'s weave up close, the back\'s soft sheen', () => {
+  const alb = (cseam, weaveP) => wgslScope(W, 'let weaveP = ').expr('alb *= ', { alb: 1, cseam, weaveP });
+  assert.ok(Math.abs(alb(1, 0) - 0.55) < 1e-9, `the seam ${alb(1, 0)}`);
+  assert.ok(Math.abs(alb(0, 0.5) - (1 + POD_CLOTH.weave * 0.5)) < 1e-9, 'the weave');
+  const sheen = wgslScope(W, '// the sides\' matte Cordura against').args('shadeM(', { bk: 0 }, [5])[5];
+  assert.equal(sheen, +POD_FOLD.sheen.toFixed(4));
+});
