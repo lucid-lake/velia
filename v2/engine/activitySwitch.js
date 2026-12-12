@@ -12,7 +12,8 @@
 //   await S.load(id) → the thing (fetched and made once; null where it cannot be)
 //   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.pickSlot(i) (a click on the wheel)   S.current   S.loaded(id)   S.stats()
 //   S.entering     an activity is on its way in: due() (the page's: a reload carried it, entered as the card closes), a pick's chunk
-//                  still loading, or its thing's entry waiting (thing.entering: the glider's pipelines and trees); the boat's cockpit is not up for it meanwhile (ui/cockpitUp.js: no first-sail line to a flyer)
+//                  still loading, or its thing's entry waiting (thing.entering: the glider's pipelines and trees); the boat's cockpit
+//                  is not up for it meanwhile (ui/cockpitUp.js: no first-sail line to a flyer)
 //   S.pick(id)     the top bar's activity menu (ui/activityWheel.js mountActivityButton): that activity, as a slot of the wheel; false when
 //                  it is not listed, in a race or under the card   S.canPick()   S.cancelWheel() (a click off the held wheel)
 //   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
@@ -29,7 +30,8 @@ const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, due = () => false, errors = null,
   win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
-  let last = null, held = null, cardWasUp = false, gen = 0, into = null;   // into: the pick (its generation) still fetching its chunk   // last: the other activity last played (tap T's way back to it); held: T's press
+  let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
+  let into = null;   // the pick (its generation) still fetching its chunk
   const log = { loads: [], enters: [], refused: [], errors: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;

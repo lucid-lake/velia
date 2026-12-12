@@ -57,7 +57,8 @@ export const LAUNCH = Object.freeze({
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
-export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang, ridge = null, wave = false, others = null }) {
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1,
+  polar = POLARS.hang, ridge = null, wave = false, others = null }) {
   let h = hour, hourTo = null;
   if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
   const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };

@@ -73,7 +73,8 @@ for (const craft of ['hang', 'para', 'sailplane']) {
     await t.wait(300);
     const c = await card();
     check(c?.action === 'Launch here', `${craft} ${via}: ${r.name}'s card reads "Launch here" (${c?.action})`);
-    { const look = await lc(() => { const el = document.querySelector('.lk-livechart .lkc-card'); return { line: el?.querySelector('.w')?.textContent ?? null, glider: !!el?.querySelector('.lg svg.cg'), sloop: !!el?.querySelector('.lg svg.sg') }; });
+    { const look = await lc(() => { const el = document.querySelector('.lk-livechart .lkc-card');
+        return { line: el?.querySelector('.w')?.textContent ?? null, glider: !!el?.querySelector('.lg svg.cg'), sloop: !!el?.querySelector('.lg svg.sg') }; });
       check(look.line === '' && look.glider && !look.sloop, `${craft} ${via}: the card shows the glider's mark and no water line (${JSON.stringify(look)})`); }
     if (!n) await shot('2-launch-here-card');
     await page.click('.lk-livechart .lkc-card .go');
