@@ -11,12 +11,19 @@
 // The gliders' palette and finishes (linear): the lake's deep colour and the land's (forest over granite) as a gloss surface mirrors
 // them from above, the wind waves' slope that keeps the lake's mirror dark (slope: their faces' tilt toward the eye, the sine); the sailplane's gelcoat,
 // polished white held under 0.70 (never toy white, as the boats' cap: render/boatLook.js), the laminate's long waves and the orange
-// peel (m: their heights); the hang glider's dull anodised tubes and its steel fittings (never chrome), the film laminate's grey, the
+// peel (m: their heights); the hang glider's dull anodised tubes and its steel fittings (never chrome), the
 // harness's back panel (a sun-faded charcoal
 // nylon: the chase camera sees it most, and a saturated blue there read as a pool float)
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.64, 0.64, 0.62]), waveM: 0.0018, peelM: 0.0003,
-  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
+  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
+// the crafts' dyes and paints (linear): a warm subject against the cool lake and forest, each a real pigment held deep and clean,
+// never a toy's bright: dayglo the sailplane's fluorescent red-orange anti-collision paint (its nose, wingtips and fin tip); orange a
+// deep, rich orange cloth (the hang glider's top, the paraglider's canopy); cream an undyed sailcloth; charcoal a dark grey cloth
+export const DYE = Object.freeze({ dayglo: Object.freeze([0.66, 0.075, 0.020]), orange: Object.freeze([0.30, 0.052, 0.002]),
+  cream: Object.freeze([0.46, 0.40, 0.29]), charcoal: Object.freeze([0.030, 0.031, 0.034]) });
+// the sun through a dyed cloth: the dye's own colour, its brightest channel at 0.9 (a dark cloth passes a dim grey)
+export const throughTint = (c) => { const m = Math.max(...c); return Object.freeze(m < 0.1 ? [0.2, 0.2, 0.21] : c.map((x) => 0.9 * x / m)); };
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite
 // and bare slopes showing through it, the pale sand and boulders at the water's edge; rock: the share of a slope that is granite
 // where its noise says so; beach: the sand's band over the waterline (radians of the mirror's angle); trees: the tree line's

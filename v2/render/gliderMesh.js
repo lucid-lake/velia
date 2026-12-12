@@ -14,6 +14,7 @@
 //   buildHangMesh() → { data: Float32Array, count, tris, runs: { near, proxy, mid, far }: { first, count } (vertices; proxy: the
 //   pilot's stand-in right after near, drawn only while the figure is not), wires: Float32Array (WIRE floats a wire: its two ends
 //   in the wing frame, each with the span u its flex follows), planform: PLANFORM, hang: [0, 1.3, 0] }
+import { DYE, throughTint } from './gliderLook.js';
 export const HANG = Object.freeze({
   spanM: 9.9, areaM2: 13.4, noseDeg: 130,
   tipChordM: 0.75, keelM: 2.45, keelY: 1.3, noseZ: -1.30,
@@ -29,10 +30,15 @@ export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3,
   face: 33, capCloth: 34, shades: 35 });   // 20 on: the sailplane's (render/sailplaneMesh.js); 33 to 35 its pilot's head (render/pilotHead.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
-// from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the
-// Dacron's tint on the light through it, and the share the double surface (ahead of lower.closeAt) lets through of what the top did
+// from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), and
+// the share the double surface (ahead of lower.closeAt) lets through of what the top did. The sail's colours (dye, gliderLook.js DYE):
+// the top's leading-edge Dacron and the film laminate in the deep orange, the trailing-edge Dacron cream; under, cream with orange outer
+// panels and an orange band behind the leading edge, the keel's pocket and the seams' piping charcoal; tint: each top panel's colour on
+// the light through it
+const HANG_DYE = Object.freeze({ le: DYE.orange, film: DYE.orange, te: DYE.cream, under: DYE.cream, outer: DYE.orange, band: DYE.orange, keel: DYE.charcoal, pipe: DYE.charcoal });
 export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, sagM: 0.06,
-  transmit: Object.freeze({ film: 0.38, le: 0.20, te: 0.28, under: 0.30 }), tint: Object.freeze([0.30, 0.52, 1.0]), ds: 0.30 });
+  transmit: Object.freeze({ film: 0.38, le: 0.20, te: 0.28, under: 0.30 }), ds: 0.30, dye: HANG_DYE,
+  tint: Object.freeze({ le: throughTint(HANG_DYE.le), film: throughTint(HANG_DYE.film), te: throughTint(HANG_DYE.te) }) });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet, a full-face hang-gliding helmet's (the Charly Insider's and the Icaro Divo's published shapes: a close-fitting shell
 // with no tail, its sides pulled down and in, a long chin guard tapering forward, a wide visor over the face opening), in the head's
@@ -241,7 +247,7 @@ export function buildHangMesh() {
     return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 44, 4, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
   // the tip: a closure from the top to the lower surface along the last station
   grid((i, j) => { const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]]; }, 2, 10, () => SLOT.dacronTE);
-  // the keel and the nose plate; the nose cone (NOSE: a moulded cap in the leading edge's navy over the nose plate and the tubes'
+  // the keel and the nose plate; the nose cone (NOSE: a moulded cap in the leading edge's orange over the nose plate and the tubes'
   // junction); the keel pocket (KEEL_POCKET: the sail's cloth sewn round the keel aft of the root's trailing edge)
   tube([0, H.keelY - 0.02, H.noseZ + 0.02], [0, H.keelY - 0.02, H.noseZ + H.keelM], 0.026, 0.026, 8, SLOT.tube);
   tube([0, H.keelY - 0.03, H.noseZ - 0.02], [0, H.keelY - 0.03, H.noseZ + 0.12], 0.04, 0.012, 6, SLOT.fitting, [0, 1, 0]);

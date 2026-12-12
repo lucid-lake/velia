@@ -174,7 +174,7 @@ test('the pilot sits in the harness, not on a chair: side panels wrap each hip f
   const st = seatedTargets(0); assert.ok(HARNESS_SIDE.loop.c[0] - Math.abs(st.feet[0][0]) < 0.05, 'each loop on its own leg');
 });
 
-test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the chevron\'s apex rounded over the root, no crease', () => {
+test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the cream centre panel whole cells, the orange, the charcoal tips', () => {
   const mk = (cell) => wgslScope(GLIDER_WGSL(''), 'let mk = ').lets(['mk'], { ch2: ((Math.sin(cell * 7.3) * 43758.5) % 1 + 1) % 1 }).mk;
   const ks = [0, 1, 2, 3, 4, 5].map(mk);
   assert.ok(Math.max(...ks) - Math.min(...ks) > 0.1 && Math.max(...ks) <= 1 + CANOPY.mouth.vary + 1e-9 && Math.min(...ks) >= 1 - CANOPY.mouth.vary - 1e-9, `mouth sizes ${ks.map((k) => k.toFixed(2))}`);
@@ -182,10 +182,13 @@ test('each cell its own: the mouths sized and placed apart cell by cell, the top
   assert.ok(Math.max(...b) - Math.min(...b) > 0.3 && Math.max(...b) <= 1 + PARA.bulgeVary && Math.min(...b) >= 1 - PARA.bulgeVary, `bulges ${Math.min(...b).toFixed(2)} … ${Math.max(...b).toFixed(2)}`);
   const w = 2 / PARA.cells; assert.equal(cellBulge(-1 + w * 3.1), cellBulge(-1 + w * 3.9), 'one bulge across a cell');
   assert.ok(CANOPY.lot > 0.02 && CANOPY.lot < 0.12, 'dye lots a few per cent apart');
-  const cv = (au) => wgslScope(GLIDER_WGSL(''), 'let cv = ').lets(['cv'], { au }).cv;
-  const slope0 = (cv(0.01) - cv(0)) / 0.01, slopeTip = (cv(0.6) - cv(0.59)) / 0.01;
-  assert.ok(Math.abs(slope0) < 0.1 * CANOPY.chevron[1] && Math.abs(slopeTip - CANOPY.chevron[1]) < 0.02, `the apex ${slope0.toFixed(3)}, the sweep ${slopeTip.toFixed(3)}`);
-  assert.ok(Math.abs(cv(0) - CANOPY.chevron[0]) < 1e-9, 'the chevron on its station at the root');
+  // the cloth's colour by span, as the shader picks it: cream over the middle cells, orange, charcoal past the tips' seam
+  const dye = (au) => wgslScope(GLIDER_WGSL(''), 'case ' + SLOT.cell + 'u').expr('var alb = ', { au });
+  const close = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 1e-4);
+  assert.ok(close(dye(0), CANOPY.centre) && close(dye(0.4), CANOPY.main) && close(dye(0.85), CANOPY.tip), `${dye(0)} | ${dye(0.4)} | ${dye(0.85)}`);
+  const edge = (CANOPY.centreS + 1) * PARA.cells / 2;
+  assert.ok(Math.abs(edge - Math.round(edge)) < 1e-9, `the centre panel ends on a rib (${edge})`);
+  assert.equal(Math.round(2 * CANOPY.centreS * PARA.cells / 2), 5, 'five centre cells');
 });
 
 test('the lines read at a clip\'s range: each level keeps a share of its pixel however far (the mains most), as the shader draws it; the hang glider\'s wires their true width', () => {

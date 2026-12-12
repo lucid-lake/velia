@@ -87,7 +87,7 @@ test('the ailerons turn on their hinge with the roll: the rising wing\'s trailin
 });
 
 test('the hinge\'s sealing tape a cooler, greyer white than the gelcoat (a band a chase camera still sees)', () => {
-  const alb = (tape, c) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['alb'], { gap: 0, bugs: 0, belly: 0, ink: 0, tape, vec3f: ch(c) }).alb;
+  const alb = (tape, c) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['alb'], { gap: 0, bugs: 0, belly: 0, ink: 0, tape, sailDayglo: () => 0, v: {}, wing: false, tail: false, au: 0, aa: 0, vec3f: ch(c) }).alb;
   assert.ok(alb(1, 2) / alb(1, 0) > alb(0, 2) / alb(0, 0) + 0.02 && alb(1, 1) < 0.95 * alb(0, 1), `the tape ${[0, 1, 2].map((c) => alb(1, c).toFixed(3))}`);
   assert.ok(SAIL_TAPE[2] > SAIL_TAPE[0], 'cool');
 });
