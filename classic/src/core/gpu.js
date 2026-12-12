@@ -7,7 +7,8 @@ import * as THREE from 'three/webgpu';
 import { attachKtx2 } from '../ktx2.js';
 import { gpuClass } from '../../../src/metrics.js';
 import { diagState, trackGpu, touchDevice } from '../ui/diag.js';
-import { isGpuError, nextRecovery, backendWanted, lastLoss } from '../ui/gpuRecover.js';
+import { isGpuError, nextRecovery, backendWanted, lastLoss, markBootLoss, bootLossRecent, clearBootLoss } from '../ui/gpuRecover.js';
+import { profile } from '../../../src/core/profile.js';
 import { FLAGS } from '../../../src/sim/core/flags.js';
 
 // the GPU's coarse class (src/metrics.js gpuClass): WebGPU's adapter vendor, or WebGL's renderer string, classified here
@@ -76,9 +77,15 @@ export async function startGpu({ flags, msg, stage }) {
     setTimeout(() => location.reload(), 50);
     return step;
   };
+  // a GPU lost before the boot ended (D.bootStep 'live') marks the device: its next loads skip the sky's precompute;
+  // ?sky=full clears the mark
+  const deviceStore = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })();
+  if (flags.sky === 'full') clearBootLoss(deviceStore);
+  if (flags.headless == null) profile.setQuirk('boot-gpu-loss', bootLossRecent(deviceStore));
   const gpuDead = (reason) => {
     if (D.gpuState === 'lost') return;
     D.gpuState = 'lost'; D.gpuLost = String(reason || 'lost').slice(0, 120); D.error('gpu lost', D.gpuLost);
+    if (flags.headless == null && D.bootStep !== 'live') markBootLoss(deviceStore, D.bootStep ?? 'start');
     recover(D.gpuLost);
   };
   D.gpuDead = gpuDead;
