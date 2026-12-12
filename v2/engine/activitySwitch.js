@@ -17,21 +17,32 @@
 //   S.pick(id)     the top bar's activity menu (ui/activityWheel.js mountActivityButton): that activity, as a slot of the wheel; false when
 //                  it is not listed, in a race or under the card   S.canPick()   S.cancelWheel() (a click off the held wheel)
 //   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
+//   S.covering     a veiled entry covers the screen: from the card's close on a veiled pick (applied at the next step), or the pick,
+//                  until its thing plays under a dark veil. The page's HUD stays off meanwhile (ui/sail.js: the keys panel, over the card)
 // One generation counts the picks: every enter and leave takes the next number, and an enter still waiting on its chunk when a later
 // pick came returns { ok: false, why: 'superseded' } (the later pick wins). A leave, or an enter of another activity, calls back() on
 // each made thing not played: a played thing's back() when it is not played drops the entry it was holding (Tessie's, while her model
 // loads, or the chart's Be Tessie waiting for the card to close). An enter that throws is logged to errors (log.errors, and the page's
 // errors list when given) and answers { ok: false, why: 'error' }.
+// A veiled row (the glider: engine/activities.js veiled) is entered under the page's veil (veil(): the page's { veil(op, s, over), dark() },
+// ui/seamanship.js): lowered at the pick over the scene and the HUD, before its chunk is fetched; from another played thing the cut
+// through the boat waits until it is dark; the thing lifts it on its first frame. An entry that ends without the thing played (refused,
+// superseded, its waiting entry dropped: thing.entering false) lifts it at the next step; a leave or another activity's enter at once.
 import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITCH_KEY } from './activities.js';
 
-export const SWITCH = Object.freeze({ holdS: 0.15 });
+export const SWITCH = Object.freeze({ holdS: 0.15, coverS: 0.22, liftS: 0.4 });   // coverS, liftS: a veiled entry's veil down and up
 const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, due = () => false, errors = null,
-  win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {},
+  due = () => false, errors = null, veil = null, win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
   let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
   let into = null;   // the pick (its generation) still fetching its chunk
+  let cover = null, inFlight = 0;   // cover: the veiled activity whose entry the veil covers; inFlight: enters still running
+  const darks = [];   // enters waiting for the veil to be down (resolved by step)
+  const veiledPick = () => { const want = pick(), r = want && want !== current() ? activityRow(want) : null; return !!(r?.veiled && list().includes(r) && veil?.()?.veil); };
+  const lower = (op, s, over) => veil?.()?.veil?.(op, s, over), dark = () => veil?.()?.dark?.() ?? true;
+  const uncover = () => { if (cover) { cover = null; lower(0, K.liftS); } };
   const log = { loads: [], enters: [], refused: [], errors: [] };
   const list = () => listed(feature);
   const current = () => activityOfPlayed(player.as).id;
@@ -45,6 +56,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     get current() { return current(); },
     get open() { return !!held?.open; },
     get held() { return !!held; },   // T is down: the page's Esc is the switch's (it cancels the wheel)
+    get covering() { return !!cover || (cardWasUp && !card() && veiledPick()); },
     // an activity on its way in: its chunk still fetched for a pick, or a made thing not played yet holding an entry (its entering)
     get entering() { if (into != null || due()) return true; for (const t of made.values()) if (!t.active && t.entering) return true; return false; },
     list,
@@ -74,6 +86,8 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       if (race()) return refuse(id, 'race');
       if (r === home) { self.leave(); return { ok: true }; }
       drop(id);
+      if (r.veiled && veil?.()?.veil) { cover = id; lower(1, K.coverS, true); } else uncover();
+      inFlight++;
       into = my;
       try {
         const thing = await self.load(id);
@@ -81,14 +95,15 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
         if (!thing) return refuse(id, 'unloaded');
         if (id === current()) return { ok: false, why: 'already' };
         if (race()) return refuse(id, 'race');
+        if (player.played && cover === id && !dark()) { await new Promise((go) => darks.push(go)); if (my !== gen) return refuse(id, 'superseded'); }
         if (player.played) player.back({ cut: true });   // one activity to another: through the boat
         const res = player.swap(r.played, entry, at) ?? { ok: false, why: 'unknown' };
         if (res.ok) last = id;
         log.enters.push({ id, entry, ok: !!res.ok, why: res.why ?? null });
         return res;
-      } finally { if (into === my) into = null; }
+      } finally { inFlight--; if (into === my) into = null; }
     },
-    leave() { gen++; const was = current(); if (was !== homeActivity().id) last = was; const out = player.back(); drop(); return out; },
+    leave() { gen++; uncover(); const was = current(); if (was !== homeActivity().id) last = was; const out = player.back(); drop(); return out; },
     // tap T: back to Sail from anything else; from Sail to the activity last played, else the first other listed
     quick() {
       const home = homeActivity().id;
@@ -97,6 +112,10 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       return to ? self.enter(to, { entry: 'swap' }).catch(failed(to)) : Promise.resolve({ ok: false, why: 'none' });
     },
     step() {
+      if (darks.length && dark()) for (const r of darks.splice(0)) r();
+      // a veiled entry's veil: the played thing's once it plays and the screen is dark (its HUD comes on under the dark, never over the
+      // boat's view while the veil falls); lifted when its entry ended without it (refused, its wait dropped)
+      if (cover && !inFlight) { const t = made.get(cover); if (t?.active) { if (dark()) cover = null; } else if (!t?.entering) uncover(); }
       // the menu's activity pick, applied as the card closes (Dive in, Resume): only on that close, so a swap made with the card down (T,
       // the wheel, a page hook) is never undone by a pick the card left behind
       const c = !!card();
