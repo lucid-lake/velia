@@ -5,7 +5,7 @@
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM, cellBulge } from '../render/paraMesh.js';
+import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM, cellBulge, HARNESS_SIDE } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY, RISER_LOOK, PARA_HARNESS, GLIDER_WGSL } from '../render/glider.js';
 import { PARA_GLOW } from '../render/pilotLight.js';
@@ -157,6 +157,21 @@ test('the seated harness reads as kit, not a dark board: its Cordura and airbag 
   assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.045 && PARA_HARNESS.airbag[2] > 2 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
   assert.ok(lum(PARA_HARNESS.pipe) > 2 * lum(PARA_HARNESS.seat) && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the handle read against it');
   const h = PARA_HARNESS.handle; assert.ok(h[0] > -0.36 && h[0] < 0.17 && Math.abs(h[1] + 0.15) < 0.05, 'the handle on the seat cushion\'s side');
+});
+
+test('the pilot sits in the harness, not on a chair: side panels wrap each hip from the back protector to the seat\'s front and up to the carabiner; leg loops round the thighs', () => {
+  const N = M.runs.near, side = { 1: { lo: 9, hi: -9, n: 0 }, [-1]: { lo: 9, hi: -9, n: 0 } }; let loops = 0;
+  for (let i = N.first; i < N.first + N.count; i++) {
+    const o = i * VF, x = M.data[o], y = M.data[o + 1], z = M.data[o + 2], s = M.data[o + 6];
+    if (s === SLOT.pod && Math.abs(x) >= 0.18 && z > -0.2 && z < 0.2) { const k = side[Math.sign(x)]; k.n++; k.lo = Math.min(k.lo, y); k.hi = Math.max(k.hi, y); }
+    if (s === SLOT.strap && Math.abs(Math.hypot(Math.abs(x) - HARNESS_SIDE.loop.c[0], y - HARNESS_SIDE.loop.c[1]) - HARNESS_SIDE.loop.r) < 0.02 && Math.abs(z - HARNESS_SIDE.loop.c[2]) < 0.02) loops++;
+  }
+  for (const sg of [1, -1]) {
+    const k = side[sg];
+    assert.ok(k.n > 20 && k.lo < -0.1 && k.hi > PARA.pivot[1] - 0.06, `side ${sg}: ${k.n} points from ${k.lo.toFixed(2)} to ${k.hi.toFixed(2)} m`);
+  }
+  assert.ok(loops >= 40, `${loops} leg loop points`);
+  const st = seatedTargets(0); assert.ok(HARNESS_SIDE.loop.c[0] - Math.abs(st.feet[0][0]) < 0.05, 'each loop on its own leg');
 });
 
 test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the chevron\'s apex rounded over the root, no crease', () => {
