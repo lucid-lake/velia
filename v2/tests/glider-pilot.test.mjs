@@ -283,6 +283,19 @@ test('from the sailplane\'s seat the eye is in the pilot\'s own head (its head n
   assert.ok(!eyeInHead(rows, H, world([0, 0.2, -2.0])), 'over the panel: not in the head');
 });
 
+test('the sailplane\'s pilot\'s-eye camera sits at the reclined pilot\'s own eyes: their height (never over them, the old upright seat\'s), a hand ahead of them', () => {
+  const pal = new Float32Array(67 * 12); rig.pose(sex, sailTargets(), pal, 0);
+  const e = [0, 0, 0]; let n = 0;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_eyes) continue; n++;
+    for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) e[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
+  }
+  const eyes = e.map((x) => x / n), at = GCAM_SAIL.eye.at;
+  assert.ok(n > 100 && Math.abs(at[0] - eyes[0]) < 0.01, `on the pilot's middle (${n} eye points)`);
+  assert.ok(at[1] <= eyes[1] + 0.01 && at[1] >= eyes[1] - 0.03, `the eye's height ${at[1]} at the pilot's eyes' ${eyes[1].toFixed(3)}`);
+  assert.ok(eyes[2] - at[2] > 0.05 && eyes[2] - at[2] < 0.15, `${((eyes[2] - at[2]) * 100).toFixed(1)} cm ahead of the eyes (out of the head, short of the panel)`);
+});
+
 test('the wave after a crash: the right hand rises over the head and swings side to side; the left stays; none at 0', async () => {
   const { waveTargets, WAVE } = await import('../render/gliderPilot.js');
   const { seatedTargets } = await import('../render/paraMesh.js');

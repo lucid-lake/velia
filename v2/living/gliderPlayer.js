@@ -447,9 +447,9 @@ export function createGliderPlayer(ctx) {
     const hAgl = c.p.y - polar.footM - groundY(c.p.x, c.p.z), overWater = height(c.p.x, c.p.z) < 0;
     const want = !overWater && hAgl < PLAY.uprightBelowM ? 1 : hAgl > PLAY.uprightAboveM ? 0 : S.upright > 0.5 ? 1 : 0;
     S.upright += Math.max(-dt / PLAY.uprightS, Math.min(dt / PLAY.uprightS, (land.state === 'aloft' || land.state === 'flare' ? want : 1) - S.upright));
-    // the sailplane's wheels: retracted in flight, lowered for the landing's last metres over land and on the ground (the same hold
-    // between the two heights as the pilot's upright turn)
-    const gearWant = land.state !== 'aloft' && land.state !== 'flare' ? 1 : !overWater && hAgl < PLAY.gearBelowM ? 1 : overWater || hAgl > PLAY.gearAboveM ? 0 : S.gear > 0.5 ? 1 : 0;
+    // the sailplane's wheels: retracted in flight, lowered for the landing's last metres over land, so down on the ground there; up
+    // over water at any height, a ditching included (the same hold between the two heights as the pilot's upright turn)
+    const gearWant = !overWater && hAgl < PLAY.gearBelowM ? 1 : overWater || hAgl > PLAY.gearAboveM ? 0 : S.gear > 0.5 ? 1 : 0;
     S.gear += Math.max(-dt / PLAY.gearS, Math.min(dt / PLAY.gearS, gearWant - S.gear));
     // the sound's inputs
     const V = airspeed(c), r = rho(c.p.y);
