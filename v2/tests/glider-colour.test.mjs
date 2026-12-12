@@ -94,8 +94,8 @@ test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahea
   assert.equal(g({ x: 0, y: SAIL_MARK.y, z: 4 }, false, true, 0), 0, 'the letters on white');
   assert.ok(SAIL_DAYGLO.finY > SAIL_MARK.y + SAIL_MARK.h / 2 + 0.02, 'the band clear of the letters');
   // the skin's colour where the mark is whole: the day-glo, warm against the lake
-  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, glo: 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
-  const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint', 'alb'], { ...env, vec3f: v }).alb);
+  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailDayglo: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
+  const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['glo', 'paint', 'alb'], { ...env, vec3f: v }).alb);
   warm(skin, 'the marked gelcoat', DAYGLO_LUM);
   // the marks' clear coat: the gelcoat's share times SAIL_DAYGLO.coat over the day-glo (the sky shift above measured with it)
   assert.ok(W.includes('let glo = sailDayglo(v.lp, wing, tail, au, aa);'), 'the marks read once for the paint and the coat');
