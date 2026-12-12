@@ -63,7 +63,7 @@
 //   SHAPES[craft]  { planform, wingY, points(k), transmit }: the outline the shade and the shadow read, its height, the pilot's points
 import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
-import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt } from './gliderMesh.js';
+import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt, leZ } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N } from './gliderLook.js';
 import { buildParaMesh, LINE, LINE_LOOK, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
@@ -79,6 +79,10 @@ export const ARMHOLE_M = 0.072;
 // the harness's webbing and trim (m): the webbing's width, where each shoulder strap meets the chest (half spacing at the collar and
 // at the chest strap, its z), the chest strap's width, the buckle's half sizes (across, along) and the armholes' bound edge
 export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, bindM: 0.014 });
+// the pod's folds (m): the cloth bunched at the waist where the pod bends and behind the knees (their z, the band's half width), the
+// folds' height and their spacing along the body, large enough to shade at a chase camera's 2 m; cavity: how much darker a trough's
+// cloth is than a crest's
+export const POD_FOLD = Object.freeze({ m: 0.011, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.3 });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
@@ -88,6 +92,11 @@ export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner
 // rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius) and the visor's bronze mirror
 export const HELMET = Object.freeze({ blue: Object.freeze([0.020, 0.045, 0.110]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
   mirror: Object.freeze([0.05, 0.042, 0.03]) });
+// the sail's tension wrinkles (m: their height at 1 g; the cloth pulled from the nose and from each tip): ridges fanning aft from the
+// nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's leading edge (tipN, tipL); a ridge is
+// gone where a pixel covers a quarter of its spacing. The film's X-ply: its dark fibres' pitch (m) and their share of the light
+export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1 });
+export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
@@ -282,8 +291,9 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       var kind = v.slot;
       if (top) { kind = over; }
       let seam = select(0.0, max(max(gline((c - le) * ch, 0.012, aa), gline((c - ${f(PANELS.te)}) * ch, 0.012, aa)), gline(lp.x, 0.012, aa) * (1.0 - smoothstep(0.0, 0.05, au))), top);
-      let sx = lp.x * 9.0 + lp.z * 9.0; let sz = lp.x * 9.0 - lp.z * 9.0;
-      let scrim = (gline(fract(sx) - 0.5, 0.012, aa * 9.0) + gline(fract(sz) - 0.5, 0.012, aa * 9.0)) * 0.5;   // gline keeps its energy: a far scrim greys to its mean
+      // the film's X-ply: dark fibres on the diagonals under the clear film (gline keeps its energy: a far scrim greys to its mean)
+      let xk = ${f(1 / XPLY.pitchM)}; let sx = (lp.x + lp.z) * xk; let sz = (lp.x - lp.z) * xk;
+      let scrim = (gline(fract(sx) - 0.5, ${f(XPLY.wM)} * xk, aa * xk) + gline(fract(sz) - 0.5, ${f(XPLY.wM)} * xk, aa * xk)) * 0.5;
       let wearN = (1.0 - smoothstep(0.0, 0.35, au)) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
       // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
@@ -299,6 +309,17 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         let az = normalize(vec3f(GI[0].z, GI[1].z, GI[2].z)); let at = ${f(HANG.camber.at)};
         let cs = mix(${f(HANG.camber.root)}, ${f(HANG.camber.tip)}, au) * select(-2.0 * (c - at) / ((1.0 - at) * (1.0 - at)), 2.0 * (at - c) / (at * at), c < at);
         n = normalize(n - az * cs * ${f(FILM_CAMBER)} * lit);
+        // the tension wrinkles (WRINKLE): from the nose and from each tip, deeper with the load
+        let load = clamp(GI[3].x, 0.5, 2.0);
+        let qn = vec2f(abs(lp.x), lp.z - ${f(HANG.noseZ)}); let rn = length(qn);
+        let an = atan2(qn.x, qn.y) * ${f(2 * WRINKLE.noseN / Math.PI)};
+        let wN = sin(6.28318 * an + 2.0 * gn(vec2f(an, 3.1))) * exp(-rn / ${f(WRINKLE.noseL)}) * smoothstep(0.1, 0.35, rn)
+          * (1.0 - smoothstep(0.25, 0.5, aa * ${f(2 * WRINKLE.noseN / Math.PI)} / max(rn, 0.1)));
+        let qt = vec2f(${f(HANG.spanM / 2)} - abs(lp.x), lp.z - ${f(leZ(1))}); let rt = length(qt);
+        let aT = atan2(qt.y, qt.x) * ${f(2 * WRINKLE.tipN / Math.PI)};
+        let wT = sin(6.28318 * aT + 2.0 * gn(vec2f(aT, 7.7))) * exp(-rt / ${f(WRINKLE.tipL)}) * smoothstep(0.05, 0.25, rt)
+          * (1.0 - smoothstep(0.25, 0.5, aa * ${f(2 * WRINKLE.tipN / Math.PI)} / max(rt, 0.1)));
+        n = bumpN(n, v.rp, ${f(WRINKLE.m)} * load * (wN + 0.8 * wT));
       }
       // the lower surface's panels: white Dacron, the outer panels and the band behind the leading edge in the top's blues, chordwise
       // seams between its panels, the keel's pocket along the root
@@ -307,7 +328,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       let NAVY = vec3f(0.018, 0.045, 0.14); let LAKE = vec3f(0.03, 0.10, 0.28);
       var alb = vec3f(0.0); var rough = 0.4; var fabric = 0.3; var tr = 0.12; var back = vec3f(0.9);
       // the film a cool, faintly grey laminate with a gloss; the Dacron matte woven: navy at the leading edge, the lake's blue aft
-      if (kind == ${SLOT.film}u) { alb = ${v3(LOOK.film)} * (1.0 + crinkle) * (1.0 - 0.45 * scrim); rough = 0.16; fabric = 0.04; tr = ${f(PANELS.transmit.film)}; }
+      if (kind == ${SLOT.film}u) { alb = ${v3(LOOK.film)} * (1.0 + crinkle) * (1.0 - ${f(XPLY.dark)} * scrim); rough = 0.6; fabric = 1.0; tr = ${f(PANELS.transmit.film)}; }
       else if (kind == ${SLOT.dacronLE}u) { alb = mix(vec3f(0.010, 0.024, 0.085), vec3f(0.04, 0.065, 0.15), 0.6 * wearN) * (1.0 + 0.5 * crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint)} * 0.8; }
       else if (kind == ${SLOT.dacronTE}u) { alb = LAKE * (1.0 - 0.18 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)}; back = ${v3(PANELS.tint)} * 0.8; }
       else {
@@ -320,6 +341,11 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       alb = mix(alb, NAVY, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
       if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
       col = cloth(v.world, n, alb, rough, fabric, tr, back);
+      // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envAt), the sun's glint on it
+      if (kind == ${SLOT.film}u) {
+        let V = normalize(F.cam.xyz - v.world); let fF = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+        col = col * (1.0 - fF) + envAt(reflect(-V, n)) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
+      }
     }
     case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
       let scr = gn(vec2f(lp.y * 40.0, lp.x * 40.0 + lp.z * 40.0));
@@ -384,9 +410,9 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       let stitch = max(gline(abs(sD) - wHalf * 0.72, 0.0012, aa) * shoulder, gline(abs(chestD) - ${f(HARNESS.chestWebM / 2)} * 0.7, 0.0012, aa) * chest) * step(0.45, fract((lp.z + lp.x) * 140.0));
       let web = max(shoulder, chest);
       let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
-      let waist = exp(-pow((lp.z + 0.02) / 0.12, 2.0));
+      let waist = exp(-pow((lp.z - ${f(POD_FOLD.waistZ)}) / ${f(POD_FOLD.waistW)}, 2.0)) + 0.6 * exp(-pow((lp.z - ${f(POD_FOLD.kneeZ)}) / ${f(POD_FOLD.waistW * 0.7)}, 2.0));
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
-      let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + 0.0025 * sin(lp.z * 70.0 + ang * 9.0 + 3.0 * gn(vec2f(lp.z * 9.0, ang * 7.0))) * waist) * near
+      let h = ((0.006 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) + ${f(POD_FOLD.m)} * sin(lp.z * ${f(2 * Math.PI / POD_FOLD.waveM)} + ang * 3.0 + 3.0 * gn(vec2f(lp.z * 6.0, ang * 4.0))) * waist) * near
         + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
         + (0.002 * web + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa))
         + (${f(BUCKLE.raise)} * (1.0 - smoothstep(-${f(BUCKLE.bevel)}, 0.0, dBody)) + 0.0012 * (1.0 - smoothstep(-0.0015, 0.0, dTongue)) - 0.0015 * bkSlot - 0.0006 * rib)
@@ -403,8 +429,8 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
       let fairing = smoothstep(0.29, 0.33, lp.z);
-      let side = mix(vec3f(0.055, 0.058, 0.066), vec3f(0.12, 0.125, 0.132), fairing);
-      var alb = mix(side, vec3f(0.07, 0.072, 0.08), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
+      let side = mix(vec3f(0.10, 0.104, 0.114), vec3f(0.15, 0.155, 0.162), fairing);
+      var alb = mix(side, vec3f(0.13, 0.133, 0.14), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
       alb = mix(alb, vec3f(0.14, 0.145, 0.15), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
       alb = mix(alb, ${v3(LOOK.podBack)}, backW);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
@@ -416,10 +442,11 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       alb = mix(alb, vec3f(0.012), zip * 0.9);
       alb = mix(alb, ${v3(LOOK.podBack)}, tail);
       alb = mix(alb, vec3f(0.16, 0.165, 0.17), rim);
-      alb *= 1.0 + clamp(h / 0.004, -1.0, 1.0) * 0.08 * (1.0 - web);
+      alb *= 1.0 + clamp(h / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)} * (1.0 - web);   // the folds' troughs in their own shade
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
-      col = shadeM(v.world, n, alb, mix(mix(0.88, 0.35, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), 0.5, mix(mix(0.9, 0.2, tail), 0.0, bk), 0.0);
+      // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
+      col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), 0.35, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), 0.5, mix(mix(mix(0.95, 0.75, backW), 0.2, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
       if (v.uc.y > 0.5) {   // the chin curtain (render/gliderMesh.js curtainAt): charcoal padded nylon, quilted in rings round the neck, a seam at the rim

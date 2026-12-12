@@ -1,6 +1,7 @@
 // The paraglider's drawing, pure parts (v2/render/paraMesh.js, render/glider.js canopyRows, SHAPES, pilotSunShare, gliderShadow):
 // the canopy from its published figures (flat span and area, 45 cells bulging between their ribs, the arc's tips under the centre,
-// the projected span, the trailing edge's soft scallop, the coated cloth's satin finish), its lines (cascaded from the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
+// the projected span, the trailing edge's soft scallop, the coated cloth's satin finish, the cells' mouths), its lines (cascaded from
+// the risers to the ribs of the lower skin, the mains first), the brake's pull, the seated
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

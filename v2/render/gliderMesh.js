@@ -55,6 +55,11 @@ export const POD = Object.freeze([
   { z: 1.50, y: -0.117, a: 0.022, b: 0.036, e: 2 },
 ].map(Object.freeze));
 export const VF = 9;
+// the nose cone: rings (z from the nose, y from the keel's line, half width, half height; m) from its rounded tip over the nose plate
+// to where it meets the sail's leading edges; the keel pocket: rings (z, y from the keel's line, half width, half height) from the
+// root's trailing edge to the keel's end, closed round the tube
+export const NOSE = Object.freeze([[-0.07, 0.0, 0.022, 0.02], [-0.035, 0.002, 0.056, 0.045], [0.04, 0.004, 0.066, 0.05], [0.13, 0.006, 0.05, 0.04]].map(Object.freeze));
+export const KEEL_POCKET = Object.freeze([[0.62, 0.004, 0.022, 0.045], [0.68, -0.006, 0.042, 0.05], [1.10, -0.016, 0.032, 0.038], [1.16, -0.02, 0.012, 0.016]].map(Object.freeze));
 // the hang (wing frame, m): the carabiner over the pilot's back, and where the harness's suspension straps meet the pod (the shoulders
 // and the hips, the right side's; the left mirrors them)
 export const HANG_PT = Object.freeze({ carabiner: Object.freeze([0, 0.40, 0.03]), suspension: Object.freeze([Object.freeze([0.12, 0.14, -0.27]), Object.freeze([0.13, -0.01, 0.22])]) });
@@ -217,12 +222,15 @@ export function buildHangMesh() {
   grid((i, j) => sailLower(i * H.lower.spanShare, j), 36, 10, () => SLOT.under, { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt] });
   // the leading-edge pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   grid((i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
-    return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 48, 4, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
+    return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 44, 4, () => SLOT.dacronLE, { flip: true, uv: (i) => [i, 0] });
   // the tip: a closure from the top to the lower surface along the last station
   grid((i, j) => { const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]]; }, 2, 10, () => SLOT.dacronTE);
-  // the keel (aft of the sail's root a short pocket) and the nose plate
+  // the keel and the nose plate; the nose cone (NOSE: a moulded cap in the leading edge's navy over the nose plate and the tubes'
+  // junction); the keel pocket (KEEL_POCKET: the sail's cloth sewn round the keel aft of the root's trailing edge)
   tube([0, H.keelY - 0.02, H.noseZ + 0.02], [0, H.keelY - 0.02, H.noseZ + H.keelM], 0.026, 0.026, 8, SLOT.tube);
   tube([0, H.keelY - 0.03, H.noseZ - 0.02], [0, H.keelY - 0.03, H.noseZ + 0.12], 0.04, 0.012, 6, SLOT.fitting, [0, 1, 0]);
+  loft(NOSE.map((r) => ({ z: H.noseZ + r[0], y: H.keelY + r[1], a: r[2], b: r[3], e: 2.2 })), SLOT.dacronLE, 8);
+  loft(KEEL_POCKET.map((r) => ({ z: r[0], y: H.keelY + r[1], a: r[2], b: r[3], e: 2.4 })), SLOT.dacronTE, 6);
   // the control frame: two streamlined downtubes and the carbon basetube (their long section along the flight), the apex bracket
   for (const s of [1, -1]) tube(top(s), base(s), F.dt[0], F.dt[1], 10, SLOT.tube, [0, 0, -1]);
   tube(base(-1), base(1), F.bt[0], F.bt[1], 10, SLOT.carbon, [0, 0, -1]);

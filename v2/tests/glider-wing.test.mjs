@@ -1,10 +1,10 @@
 // The hang glider's wing as drawn (v2/render/gliderMesh.js, v2/render/glider.js): its three levels and their pick by the span's size
 // on the screen, the wires as their own list, the wing's and the pilot's shadow on the ground or the lake, and the pilot in the
-// sail's shade.
+// sail's shade; the wing's construction (the nose cone, the keel pocket, the film's X-ply, its tension wrinkles) and the pod's folds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS } from '../render/gliderMesh.js';
-import { lodOfPx, LOD_PX, gliderShadow, SHADE } from '../render/glider.js';
+import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS, chordAt, leZ } from '../render/gliderMesh.js';
+import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD } from '../render/glider.js';
 import { sailTransmit, pilotKey, KEY, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
@@ -140,4 +140,24 @@ test('the pilot\'s sail shade: the shader\'s batten edge and its JS mirror are o
   assert.ok(Math.abs(at(0) / open - 0.25) < 1e-3 && Math.abs(at(lo) / open - 0.25) < 1e-3, 'full shade on the batten');
   assert.ok(Math.abs(at(hi + 1e-4) / open - 1) < 1e-3, 'none past the edge');
   assert.ok(Math.abs(at((lo + hi) / 2) / open - 0.625) < 1e-3, `half way at the edge's middle: ${(at((lo + hi) / 2) / open).toFixed(3)}`);
+});
+
+test('the nose cone caps the nose plate and the keel pocket closes round the keel aft of the sail, both cloth, at the near level', () => {
+  const N = m.runs.near; let cone = false, pocket = false;
+  const rootTE = leZ(0) + chordAt(0);
+  for (let i = N.first; i < N.first + N.count; i++) {
+    const x = m.data[i * VF], y = m.data[i * VF + 1], z = m.data[i * VF + 2], sl = m.data[i * VF + 6];
+    if (sl === SLOT.dacronLE && Math.abs(x) < 0.03 && z < HANG.noseZ - 0.05 && Math.abs(y - HANG.keelY) < 0.05) cone = true;
+    if (sl === SLOT.dacronTE && Math.abs(x) < 0.05 && z > rootTE + 0.3 && z < HANG.noseZ + HANG.keelM + 0.02) pocket = true;
+  }
+  assert.ok(cone, 'a cone ahead of the nose plate');
+  assert.ok(pocket, 'a pocket along the keel behind the sail');
+});
+
+test('the wing\'s construction reads at a clip\'s range: the X-ply\'s fibres a few pixels apart at 5 m, the tension wrinkles and the pod\'s folds steep enough to shade', () => {
+  const px5 = 5 * 2 * Math.tan(25 * Math.PI / 180) / 720;   // a pixel at 5 m (720 px, 50°)
+  assert.ok(XPLY.pitchM / px5 >= 8 && XPLY.wM >= px5 / 3 && XPLY.dark >= 0.5, `X-ply ${(XPLY.pitchM / px5).toFixed(1)} px apart`);
+  const noseSpacing = (1 * Math.PI / 2) / WRINKLE.noseN;   // at 1 m from the nose
+  assert.ok(noseSpacing > 0.04 && noseSpacing < 0.15 && WRINKLE.m >= 0.002 && WRINKLE.m <= 0.008, `nose wrinkles ${noseSpacing.toFixed(3)} m apart`);
+  assert.ok(2 * Math.PI * POD_FOLD.m / POD_FOLD.waveM >= 0.4 && POD_FOLD.cavity >= 0.2, 'the folds\' slope and their troughs\' shade');
 });

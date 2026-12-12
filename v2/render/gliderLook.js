@@ -14,7 +14,7 @@
 // harness's back panel (a deep, sun-faded blue)
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), land: Object.freeze([0.055, 0.062, 0.045]),
   gelcoat: Object.freeze([0.70, 0.70, 0.68]), waveM: 0.0018, peelM: 0.0003,
-  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.012, 0.026, 0.06]) });
+  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.022, 0.045, 0.095]) });
 // the sailplane's polished clear coat (gelcoat): its reflectance head on (f0) and how fast it climbs toward grazing (pow: under the
 // Schlick 5, so the polish mirrors the world over more of a curved skin, the way a waxed glass-fibre wing reads in photos), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
