@@ -9,6 +9,7 @@
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice } from './engine/device.js';
 import { fail, startStage, saveResume as saveResumeKeys } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
+import { fetchManifests } from './engine/bootFetch.js';   // retried on a network drop
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
 import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
@@ -308,8 +309,7 @@ async function boot() {
   // the terrain's manifests (v1's, unchanged) fetched while the device warms up
   const tBase = new URL(`${CURRENT_WATERS.terrain.dir}/`, document.baseURI);
   lmStart('manifests');
-  const manifestsP = Promise.all([CURRENT_WATERS.terrain.full, CURRENT_WATERS.terrain.phone].map(async (f) => { const r = await fetch(new URL(f, tBase)); if (!r.ok) throw new Error(`terrain manifest ${f}: ${r.status}`); const t = await r.text(); return [JSON.parse(t), t.length]; }));
-
+  const manifestsP = fetchManifests([CURRENT_WATERS.terrain.full, CURRENT_WATERS.terrain.phone], tBase, { tell: (k, v) => window.__veliaLoading?.tell?.(k, v) });
   manifestsP.then(() => lmEnd('manifests'), () => {});
   // the start's detail level (owner, 2026-11-24: every birthplace outside the bay loads when it is selected; v2/terrain/region.js):
   // a start at a birthplace whose region row declares a `level` fetches that level (its manifest and photo manifest now, with the
