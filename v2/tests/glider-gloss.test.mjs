@@ -53,7 +53,7 @@ test('a face turned up to the sky keeps the plain mirror: the level view only on
   // wired: the gelcoat and the canopy pass the face's normal
   const gArgs = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').args('let R = reflect(-levelView(', { V: 0, nm: 0 }, null);
   assert.equal(gArgs.length, 2);
-  const cArgs = wgslScope(W, 'let fr2 = max(').args('envSkyline(reflect(-levelView(', { V: 0, n: 0 }, null);
+  const cArgs = wgslScope(W, 'let fr2 = max(').args('let Rl = reflect(-levelView(', { V: 0, n: 0 }, null);
   assert.equal(cArgs.length, 2);
 });
 
@@ -70,7 +70,7 @@ test('pinned finishes: the canopy\'s mirror floor, the webbing\'s satin, the cap
 test('the hang glider\'s pod: its cloth\'s folds end ahead of a stiff tail fairing; its slack lumps long enough to break the outline', () => {
   const soft = (z) => wgslScope(W, 'fn podFold(').expr('let soft = ', { p: { z } });
   assert.equal(soft(POD_FOLD.fair[0]), 0, 'none on the fairing'); assert.equal(soft(POD_FOLD.fair[0] - POD_FOLD.fair[1]), 1, 'all of them ahead of it');
-  assert.equal(wgslScope(W, 'fn podFold(').expr('  return ', { ring: 1, lump: 0, gather: 0, soft: 0 }), 0, 'wired: the folds scaled by it');
+  assert.equal(wgslScope(W, 'fn podFold(').expr('  return ', { ring: 1, lump: 0, gather: 0, soft: 0, lc: 0, longK: 1 }), 0, 'wired: the folds scaled by it');
   const tail = (z) => wgslScope(W, 'let ny = max(fwidth(nw.y)').expr('let tail = ', { lp: { z } });
   assert.equal(tail(POD_FOLD.fair[0] + 0.03), 1, 'the fairing\'s shell from its seam'); assert.equal(tail(POD_FOLD.fair[0] - 0.01), 0);
   const creases = (z) => wgslScope(W, '// the hang glider\'s harness in Cordura').expr('let near = ', { aa: 0, lp: { z } });
@@ -98,5 +98,5 @@ test('the sleeves\' drape and the wind\'s ripples stay to a chase camera\'s foot
   // the drape's folds several centimetres round the arm, so a few span a sleeve at the chase camera
   const ks = []; wgslScope(SKIN, 'let drapeA = ').expr('let drapeA = ', { vnoise3: () => 0.5, v: { bp: 0 }, vec3f: (...a) => { ks.push(a); return 0; } });
   assert.deepEqual(ks[0], SUIT.drapeK.concat(SUIT.drapeK[1]).map((x) => +x.toFixed(1)), 'wired: the drape\'s rate');
-  assert.ok(1 / SUIT.drapeK[1] >= 0.05, 'a fold 5 cm or more round the arm');
+  assert.ok(1 / SUIT.drapeK[1] >= 0.03, 'creases 3 cm or more apart round the arm');
 });

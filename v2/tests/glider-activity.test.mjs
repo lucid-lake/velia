@@ -281,9 +281,9 @@ test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is ne
   assert.equal(clearLeg(() => 1, 0, 0, 0), 0);
 });
 
-test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 14,000 triangles (the trailing edge\'s eight columns a bay, the pod\'s rows for its folds; the 0.6 ms frame budget is the perf gate)', () => {
+test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 15,000 triangles (the trailing edge\'s eight columns a bay, the pod\'s rows for its folds and its faces round the body for a round outline up close; the 0.6 ms frame budget is the perf gate)', () => {
   const m = buildHangMesh();
-  assert.ok(m.tris < 14000, `${m.tris} triangles`);
+  assert.ok(m.tris < 15000, `${m.tris} triangles`);
   let minX = Infinity, maxX = -Infinity; const slots = new Set();
   for (let i = 0; i < m.runs.near.count + m.runs.proxy.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
   assert.ok(Math.abs(maxX - minX - HANG.spanM) < 0.05, `span ${(maxX - minX).toFixed(2)} m`);
