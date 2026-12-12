@@ -8,7 +8,7 @@ import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE,
-  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook, HEAD as HEAD_LOOK,
+  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook, HEAD as HEAD_LOOK, flushAt,
   underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
@@ -390,6 +390,21 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
     const L = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line'], { ax: Math.abs(p[0]), v: { bp: { x: p[0], y: p[1], z: p[2] } } }).line;
     assert.ok(Math.abs(L - shirtLine(p)) < 1e-4, `the shader's line at ${p}: ${L} vs ${shirtLine(p)}`);
   }
+});
+
+test('the sailplane pilot\'s face is flushed by the sun over the nose and the cheekbones, never one flat tone; none on the neck, the ears or the back of the head', () => {
+  const n = { face: 0, flushed: 0, wrong: 0 };
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_body) continue; let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    if (B[v.j[dom]] !== 'Head') continue;
+    const k = flushAt(v.p);
+    if (v.p[2] > 0.06 && v.p[1] > 1.62 && v.p[1] < 1.68) { n.face++; if (k > 0.3) n.flushed++; }
+    if (k > 0.1 && (v.p[2] < 0.02 || v.p[1] < 1.6)) n.wrong++;
+  }
+  assert.ok(n.flushed > 10 && n.flushed < n.face, `${n.flushed} of ${n.face} face points flushed`);
+  assert.equal(n.wrong, 0, 'none behind the face or under the jaw');
+  assert.ok(HEAD_LOOK.flush.warm[0] > 1 && HEAD_LOOK.flush.warm[2] < 1, 'warm');
 });
 
 test('the sailplane pilot\'s cap is sewn: six gores whose seams run up to the button, darker than the cloth between, gone where a pixel covers several', () => {

@@ -119,11 +119,18 @@ export const CAP = Object.freeze({ axisZ: 0.0, gores: 6, seamM: 0.0018, crownY: 
 // the capped pilot's head (bind frame, m): each ear on the head's side (its centre at y, z, out past the skull's side x; half sizes:
 // up and along; tilt: its top leaning aft, rad) drawn into the shading normal as a rim, a bowl and a lobe (rim, bowl: their heights)
 // with the crease behind it dark; the jaw's and the lip's stubble (y over the chin to under the nose, ahead of front: its shade);
-// the throat under the jaw in the head's own shade (y under jaw, its darkness); the hair a dark brown, its strands' streaks
-export const HEAD = Object.freeze({ ear: Object.freeze({ x: 0.066, y: 1.668, z: -0.014, half: Object.freeze([0.031, 0.017]), tilt: 0.25, rim: 0.0025, bowl: 0.003 }),
+// the throat under the jaw in the head's own shade (y under jaw, its darkness); the hair a dark brown, its strands' streaks; the sun's
+// flush over the nose and the cheekbones (bind frame centres, radius r, the warm tint at their middle: a face of one flat tone read
+// as a figurine's)
+export const HEAD = Object.freeze({ flush: Object.freeze({ nose: Object.freeze([0, 1.655, 0.105]), cheek: Object.freeze([0.045, 1.645, 0.075]), r: 0.03,
+  warm: Object.freeze([1.12, 0.92, 0.88]) }), ear: Object.freeze({ x: 0.066, y: 1.668, z: -0.014, half: Object.freeze([0.031, 0.017]), tilt: 0.25, rim: 0.0025, bowl: 0.003 }),
   stubble: Object.freeze({ y: Object.freeze([1.585, 1.648]), front: 0.035, shade: Object.freeze([0.80, 0.79, 0.82]) }), jaw: Object.freeze({ y: 1.61, dark: 0.35 }),
   hair: Object.freeze([0.030, 0.021, 0.015]) });
 // the shader's rule for the ear: its signed distance in its own ellipse (under 1 on the ear), at a bind-frame point
+const HEAD_FLUSH = HEAD.flush;
+// the flush's share at a bind-frame point (the shader's rule)
+export const flushAt = (bp) => { const F = HEAD.flush, g = (c, p) => Math.exp(-((Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) / F.r) ** 2));
+  return Math.max(g(F.nose, bp), g(F.cheek, [Math.abs(bp[0]), bp[1], bp[2]])); };
 export function earAt(bp) {
   const E = HEAD.ear, dy = bp[1] - E.y, dz = bp[2] - E.z, c = Math.cos(E.tilt), s = Math.sin(E.tilt);
   const u = (dy * c - dz * s) / E.half[0], w = (dy * s + dz * c) / E.half[1];
@@ -188,7 +195,9 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         // blood under the tan: a warmer, a paler patch a few centimetres across)
         let line = ${SHIRT.y.toFixed(4)} + ${SHIRT.rise.toFixed(4)} * max(ax - ${SHIRT.x0.toFixed(4)}, 0.0) + ${SHIRT.backM.toFixed(4)} * (1.0 - smoothstep(${SHIRT.back[0].toFixed(4)}, ${SHIRT.back[1].toFixed(4)}, v.bp.z))
           - ${SHIRT.frontM.toFixed(4)} * smoothstep(${SHIRT.front[0].toFixed(4)}, ${SHIRT.front[1].toFixed(4)}, v.bp.z);
-        let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * skinK;   // its edge a pixel soft (a step stair-stepped across the shoulders)
+        // its edge a pixel soft (a step stair-stepped across the shoulders); all of the cloth under it, the kit's own neckline too (its
+        // vertex colours blend skin into cloth across whole triangles, a stair of pink over the collar)
+        let shirt = 1.0 - smoothstep(-hw, hw, v.bp.y - line);
         let collar = (1.0 - smoothstep(${SHIRT.collarM.toFixed(4)} - hw, ${SHIRT.collarM.toFixed(4)} + hw, line - v.bp.y)) * shirt;
         alb = mix(alb * (1.0 + ${SHIRT.mottle.toFixed(3)} * (vnoise3(v.bp * 38.0) - 0.5)) * mix(vec3f(1.0), vec3f(1.06, 0.97, 0.95), vnoise3(v.bp * 11.0 + 4.1)), INS[I + 6u].rgb * (1.0 - 0.25 * collar), shirt);
         rough = mix(rough, 0.9, shirt); fabric = mix(fabric, 1.0, shirt); sheen = mix(sheen, 0.5, shirt); skinK = skinK * (1.0 - shirt);
@@ -243,7 +252,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     if (onEar > 0.0) {
       // the helix's rolled rim, the bowl inside it, deepest ahead of the middle; the crease behind and under the rim in shade
       let rimH = exp(-pow((ed - 0.75) / 0.25, 2.0)); let bowl = (1.0 - smoothstep(0.2, 0.75, length(vec2f(eu + 0.15, ew - 0.2))));
-      let h = (${HEAD.ear.rim.toFixed(4)} * rimH - ${HEAD.ear.bowl.toFixed(4)} * bowl) * onEar * (1.0 - smoothstep(0.004, 0.012, hw));
+      // the relief eased to none at the ear's edge (a height cut off there lit its outline as a dotted wire)
+      let h = (${HEAD.ear.rim.toFixed(4)} * rimH - ${HEAD.ear.bowl.toFixed(4)} * bowl) * onEar * (1.0 - smoothstep(0.7, 0.95, ed)) * (1.0 - smoothstep(0.004, 0.012, hw));
       nS = bumpN(nS, v.rp, h);
       alb = mix(alb, INS[I + 9u].rgb * 0.9 * mix(1.0, 0.72, bowl) * vec3f(1.06, 0.94, 0.92), onEar);
       rough = mix(rough, 0.6, onEar); fabric = mix(fabric, 0.0, onEar); sheen = mix(sheen, 0.1, onEar); skinK = max(skinK, onEar);
@@ -255,6 +265,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
       let stub = smoothstep(${HEAD.stubble.y[0].toFixed(4)}, ${(HEAD.stubble.y[0] + 0.012).toFixed(4)}, v.bp.y) * (1.0 - smoothstep(${(HEAD.stubble.y[1] - 0.008).toFixed(4)}, ${HEAD.stubble.y[1].toFixed(4)}, v.bp.y)) * smoothstep(${(HEAD.stubble.front - 0.02).toFixed(4)}, ${HEAD.stubble.front.toFixed(4)}, v.bp.z);
       alb *= mix(vec3f(1.0), ${v3(HEAD.stubble.shade)}, stub * (0.7 + 0.3 * vnoise3(v.bp * 900.0) * (1.0 - smoothstep(0.0004, 0.0012, hw))));
       alb *= 1.0 - ${HEAD.jaw.dark.toFixed(3)} * (1.0 - smoothstep(${(HEAD.jaw.y - 0.035).toFixed(4)}, ${HEAD.jaw.y.toFixed(4)}, v.bp.y)) * smoothstep(-0.02, 0.04, v.bp.z) * (1.0 - smoothstep(0.0, 0.06, ax - 0.02));
+      let fl = max(exp(-pow(length(v.bp - ${v3(HEAD_FLUSH.nose)}) / ${HEAD_FLUSH.r.toFixed(4)}, 2.0)), exp(-pow(length(vec3f(ax, v.bp.y, v.bp.z) - ${v3(HEAD_FLUSH.cheek)}) / ${HEAD_FLUSH.r.toFixed(4)}, 2.0)));
+      alb *= mix(vec3f(1.0), ${v3(HEAD_FLUSH.warm)}, fl);
     }
   }
   var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);`],

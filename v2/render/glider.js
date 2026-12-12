@@ -180,9 +180,10 @@ export const TUB = Object.freeze({ gelcoat: Object.freeze([0.40, 0.40, 0.385]), 
   pocket: Object.freeze({ c: Object.freeze([0.72, -1.25]), half: Object.freeze([0.13, 0.17]) }),
   crease: Object.freeze([0.45, 0.07]), sill: Object.freeze([0.5, 0.8]), bond: Object.freeze([0.9, 0.004]), speckle: Object.freeze([0.12, 0.35]) });
 // the sailplane's handle knobs (linear, by render/sailplaneMesh.js KNOB_CODE): the airbrake blue, the release yellow, the canopy red, the
-// trim green, each the dull dye of a moulded handle years in the sun (never a toy's candy); KNOB_GRIP: the moulded grip's rings along
+// trim green, each the dull dye of a moulded handle years in the sun, greyed (its weakest channel at least a fifth of its strongest: a
+// pure hue read as a toy's candy); KNOB_GRIP: the moulded grip's rings along
 // the knob (pitch, m; their depth), the grime in them (its share) and the thumb's polish on the end (its share of the paint rubbed thin)
-export const KNOB_COLOUR = Object.freeze([Object.freeze([0.020, 0.040, 0.19]), Object.freeze([0.36, 0.26, 0.025]), Object.freeze([0.24, 0.030, 0.020]), Object.freeze([0.025, 0.12, 0.035])]);
+export const KNOB_COLOUR = Object.freeze([Object.freeze([0.035, 0.055, 0.14]), Object.freeze([0.30, 0.23, 0.07]), Object.freeze([0.19, 0.05, 0.04]), Object.freeze([0.04, 0.10, 0.05])]);
 export const KNOB_GRIP = Object.freeze({ pitch: 0.01, m: 0.00025, grime: 0.2, rub: 0.25 });
 // the panel's displays (m, the airframe's x across and y up in the panel's plane): the moving map (its centre, half sizes), the radio's
 // LCD (centre, half sizes) and the FLARM's round display (centre, radius); lit: their light against the sky's on a white card
