@@ -32,9 +32,9 @@ export const COAT = Object.freeze({ f0: 0.22, pow: 2.2, rough: 0.06, hazeRough: 
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
 // soft edge where the sky meets the ground under the horizon over open water
-// the world's light on the gelcoat (worldShare): the face's look tilted toward its horizon (tilt: its up kept), and the least of the
-// sky's light a face keeps (the lake and the forest's own bounce, the haze)
-export const WORLD_LIGHT = Object.freeze({ tilt: 0.5, floor: 0.35 });
+// the world's light on the gelcoat (worldShare): the least of the sky's light a face turned down to the shore keeps (the lake and
+// the forest's own bounce, the haze)
+export const WORLD_LIGHT = Object.freeze({ floor: 0.35 });
 export const HZ_N = 16;
 export const RIDGE = Object.freeze({ base: 0.012, amp: 0.025, soft: 0.006, haze: 0.5, nearY: Object.freeze([0.04, 0.2]), shore: 0.02 });
 const f4 = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f4).join(', ')})`;
@@ -131,12 +131,12 @@ fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f
 // world mirrored by envSkyline takes the place of the white's diffuse as the skin turns away (energy kept: diffuse × (1 − the mirror's
 // share)); near: what the airframe itself puts in the mirror there (its colour, its share: the fuselage and the canopy in the wing's root)
 // how much of the sky light ambientAt gives a face of normal n its world really sends: the sky's generic side light assumes the open
-// horizon's glow, but a face turned toward the shore sees the forest and the lake there (envSkyline along the way the face looks,
-// tilted toward its horizon); the ratio of that world to the sky it replaces, by how much the face looks sideways or down (WORLD_LIGHT)
+// horizon's glow, but under the shore's skyline (skylineAt, along the way the face looks) the face sees the forest and the lake. The
+// share of its hemisphere under that line, smooth with the face's tilt (an irradiance, never a mirror's crisp line), takes the
+// sky's light down to WORLD_LIGHT.floor
 fn worldShare(n: vec3f) -> f32 {
-  let d = normalize(vec3f(n.x, n.y * ${f4(WORLD_LIGHT.tilt)}, n.z));
-  let w = dot(envSkyline(d), vec3f(0.2126, 0.7152, 0.0722)); let k = dot(skyMirror(normalize(vec3f(d.x, max(d.y, 0.02), d.z))), vec3f(0.2126, 0.7152, 0.0722));
-  return mix(1.0, clamp(w / max(k, 1e-5), ${f4(WORLD_LIGHT.floor)}, 1.0), 1.0 - smoothstep(-0.2, 0.6, n.y));
+  let below = smoothstep(-1.0, 1.0, skylineAt(n) - n.y);
+  return 1.0 - ${f4(1 - WORLD_LIGHT.floor)} * below;
 }
 fn gelcoat(world: vec3f, n: vec3f, alb: vec3f, cc: f32, near: vec4f) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);

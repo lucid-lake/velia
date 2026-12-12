@@ -13,12 +13,14 @@ import { wgslScope } from './helpers/wgslEval.mjs';
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
 
-test('the gelcoat takes the sky light its world sends: a face turned to a dark shore down to the floor, a face turned up all of it', () => {
-  const share = (ny, world, sky = 1) => wgslScope(GLIDER_LOOK_WGSL, 'fn worldShare(').expr('return ', { n: { x: 1, y: ny, z: 0 }, w: world, k: sky });
-  assert.equal(share(-0.6, 0.05), WORLD_LIGHT.floor, 'a face turned down toward the forest: the floor');
-  assert.ok(Math.abs(share(-0.6, 0.6) - 0.6) < 1e-9, 'toward open sky at the horizon: its ratio');
-  const side = share(0, 0.05); assert.ok(side > WORLD_LIGHT.floor && side < 0.5, `a side toward the forest: most of the way down (${side.toFixed(3)})`);
-  assert.equal(share(0.8, 0.05), 1, 'a face turned up: the whole sky');
+test('the gelcoat takes the sky light its world sends: a face turned down to the shore down to the floor, a face turned up all of it, smooth between', () => {
+  const share = (ny, ridge = 0.02) => { const S = wgslScope(GLIDER_LOOK_WGSL, 'fn worldShare('); const { below } = S.lets(['below'], { n: { y: ny }, skylineAt: () => ridge }); return S.expr('return ', { below }); };
+  assert.ok(Math.abs(share(-1, 0.02) - WORLD_LIGHT.floor) < 0.01, 'a belly turned down to the shore: the floor');
+  assert.ok(share(1, 0.02) > 0.98, 'a face turned up: the whole sky');
+  const side = share(0, 0.02), hills = share(0, 0.2);
+  assert.ok(side > 0.55 && side < 0.75 && hills < side, `a side: about half its hemisphere the shore (${side.toFixed(3)}), less light under a high ridge (${hills.toFixed(3)})`);
+  // smooth with the tilt: no step where the face's look crosses the skyline (the fuselage's sides banded)
+  for (let y = -0.2; y < 0.2; y += 0.01) assert.ok(Math.abs(share(y + 0.01) - share(y)) < 0.01, `smooth at ${y.toFixed(2)}`);
   // wired: the gelcoat's sky light is ambientAt × worldShare
   const eSky0 = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let eSky0 = ', { ambientAt: () => 2, worldShare: () => 0.4, n: 0 });
   assert.ok(Math.abs(eSky0 - 0.8) < 1e-9, `${eSky0}`);
