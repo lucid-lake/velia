@@ -224,3 +224,16 @@ test('the handles and the stick\'s grip are closed at their ends (never an open 
   }
   assert.ok(at([SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], SLOT.frame) >= 8, 'the grip\'s top closed');
 });
+
+test('the T-tail\'s bullet: a body faired over the fin\'s top from ahead of the stabiliser\'s leading edge back to its trailing edge, near only', () => {
+  const top = TAIL.finTop, z0 = top.z0 - 0.04, pts = [];
+  for (const r of ['near', 'mid']) {
+    const R = M.runs[r];
+    for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.sailBody && M.data[o + 1] > top.y) pts.push([r, M.data[o + 1], M.data[o + 2], M.data[o]]); }
+  }
+  const near = pts.filter((p) => p[0] === 'near');
+  assert.ok(near.length > 0 && pts.every((p) => p[0] === 'near'), 'drawn at the near level only');
+  const zs = near.map((p) => p[2]), xs = near.map((p) => Math.abs(p[3]));
+  assert.ok(Math.min(...zs) < z0 - 0.1 && Math.max(...zs) > z0 + TAIL.stabRoot - 0.02, `from ${Math.min(...zs).toFixed(2)} to ${Math.max(...zs).toFixed(2)} m`);
+  assert.ok(Math.max(...xs) > TAIL.stabThick * TAIL.stabRoot / 2, 'thicker than the stabiliser\'s root, so it reads as a body');
+});

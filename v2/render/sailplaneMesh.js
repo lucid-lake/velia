@@ -48,7 +48,7 @@ export const HOOD = Object.freeze({ backM: 0.12, lipY: 0.078, lipH: 0.022, frame
 // the tail: the fin (its root on the boom, its top under the stabiliser), the stabiliser on the fin's top; the rudder and elevator hinge
 // lines are the shader's (render/glider.js)
 export const TAIL = Object.freeze({ finRoot: Object.freeze({ y: 0.17, z0: 3.50, c: 0.85 }), finTop: Object.freeze({ y: 0.92, z0: 3.80, c: 0.56 }), finThick: 0.11,
-  stabSpanM: 2.9, stabRoot: 0.60, stabTip: 0.36, stabThick: 0.10 });
+  stabSpanM: 2.9, stabRoot: 0.60, stabTip: 0.36, stabThick: 0.10, bullet: Object.freeze({ ahead: 0.16, behind: 0.0, half: Object.freeze([0.05, 0.045]) }) });
 export const WHEELS = Object.freeze({ main: Object.freeze({ z: 0.05, r: 0.19, w: 0.10 }), nose: Object.freeze({ z: -1.95, r: 0.10, w: 0.06, rise: 0.06 }), footY: -0.58 });
 // the pilot, reclined: the hips low in the seat, the feet on the pedals, the right hand on the stick
 // (the chest leanDeg aft of upright over a pelvis pelvisDeg aft: the back lies along the seat, so only the head, the shoulders and the
@@ -186,7 +186,7 @@ export function sailHead(k, out) {
 export const sailPoints = () => [[0, -0.1, BODY.noseZ + 0.2], [0, -0.05, -1.0], [0, 0, 1.0], [0, 0.12, 4.2]];
 
 export function buildSailMesh() {
-  const { v, grid, tube, cap, run, push } = meshBuilder();
+  const { v, grid, tube, loft, cap, run, push } = meshBuilder();
   const Z0 = BODY.noseZ, Z1 = BODY.rows[BODY.rows.length - 1][0];
   const zAt = (j) => Z0 + (Z1 - Z0) * j;
   // the wing: the skin wrapped round its section, the trailing edge to the leading edge over the top and back under (j), root to tip (i)
@@ -206,6 +206,11 @@ export function buildSailMesh() {
   }, nu, nv, () => SLOT.sailTail, { both, flip: true, uv: (i, j) => [i, (j < 0.5 ? 1 : -1) * (1 + Math.cos(2 * Math.PI * j)) / 2] });
   const fin = (nu, nv) => surface({ p: [0, TAIL.finRoot.y, TAIL.finRoot.z0], c: TAIL.finRoot.c }, { p: [0, TAIL.finTop.y, TAIL.finTop.z0], c: TAIL.finTop.c }, 0, TAIL.finThick, nu, nv, false);
   const stabY = TAIL.finTop.y + 0.02, sw = 0.10;
+  // the T-tail's bullet: the fairing where the stabiliser sits on the fin's top, a slim body from ahead of the stabiliser's leading
+  // edge back to its trailing edge (TAIL.bullet: its length's share ahead, its half width and height), so the two read as one moulding
+  const bullet = (n) => { const B = TAIL.bullet, z0 = TAIL.finTop.z0 - 0.04 - B.ahead, z1 = TAIL.finTop.z0 - 0.04 + TAIL.stabRoot + B.behind;
+    loft([0, 0.08, 0.3, 0.55, 0.8, 1].map((t) => { const k = Math.sin(Math.PI * Math.min(1, t * 1.6 + 0.04)) ** 0.5 * (t < 0.6 ? 1 : 1 - 0.75 * ((t - 0.6) / 0.4) ** 1.5);
+      return { y: stabY + 0.005, a: B.half[0] * k, b: B.half[1] * k, z: lerp(z0, z1, t), e: 2 }; }), SLOT.sailBody, n); };
   const stab = (nu, nv) => surface({ p: [0, stabY, TAIL.finTop.z0 - 0.04], c: TAIL.stabRoot }, { p: [TAIL.stabSpanM / 2, stabY + 0.03, TAIL.finTop.z0 - 0.04 + sw], c: TAIL.stabTip }, 1, TAIL.stabThick, nu, nv, true);
   // a wheel: the tyre as a short drum with its sides, half in the fuselage; its foot rise over the main wheel's foot (the nose wheel
   // clears the ground while the sailplane sits level on its main wheel)
@@ -289,7 +294,7 @@ export function buildSailMesh() {
   // ── near ──
   wing(38, 22);
   lower(14, 40); upper(Z0, CANOPY.z0, 14, 10); upper(CANOPY.z1, Z1, 14, 28);
-  fin(10, 16); stab(10, 14);
+  fin(10, 16); stab(10, 14); bullet(12);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);
   cockpit(12, 10, true);
   // the canopy's frame: its rim along each sill and its bow across the front (inside the glass, the arch over the glare shield's front)
