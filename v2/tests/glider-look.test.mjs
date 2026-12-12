@@ -52,9 +52,9 @@ test('a polished skin mirrors the skyline: under its line the ridge, over it the
   assert.ok(RIDGE.soft <= 0.01 && RIDGE.base > 0 && RIDGE.base + RIDGE.amp < 0.06, 'a crisp line; the far ridges a degree or three over open water');
 });
 
-test('the gelcoat\'s polish: the world takes a third or more of a skin turned 70° away, never chrome head on', () => {
+test('the gelcoat\'s polish: the world takes a third or more of a skin turned 70° away, a seventh head on, never chrome', () => {
   const fc = (nv) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['fc'], { n: 0, V: 0, cc: 1, dot: () => nv }).fc;
-  assert.ok(fc(Math.cos(70 * Math.PI / 180)) >= 0.33, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
-  assert.ok(fc(1) <= 0.12, `head on: ${fc(1)}`);
+  assert.ok(fc(1) >= 0.12 && fc(Math.cos(70 * Math.PI / 180)) >= 0.4, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
+  assert.ok(fc(1) <= 0.16, `head on: ${fc(1)}`);   // a polished white, never a chrome's half or more
   assert.ok(COAT.f0 >= 0.04 && COAT.pow < 5, 'over the plain Schlick curve');
 });

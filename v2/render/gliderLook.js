@@ -15,10 +15,11 @@
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), land: Object.freeze([0.055, 0.062, 0.045]),
   gelcoat: Object.freeze([0.70, 0.70, 0.68]), waveM: 0.0018, peelM: 0.0003,
   anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.022, 0.045, 0.095]) });
-// the sailplane's polished clear coat (gelcoat): its reflectance head on (f0) and how fast it climbs toward grazing (pow: under the
-// Schlick 5, so the polish mirrors the world over more of a curved skin, the way a waxed glass-fibre wing reads in photos), the sun's
+// the sailplane's polished clear coat (gelcoat): its reflectance head on (f0: over a bare dielectric's 0.04, a waxed show polish) and
+// how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
+// waxed glass-fibre wing reads in photos), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.10, pow: 2.0, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
+export const COAT = Object.freeze({ f0: 0.14, pow: 1.8, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's small peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the skyline stands over nearY[1] (a near slope); shore: how far under
