@@ -74,10 +74,13 @@ test('what the pilot lies against: the parachute pack between the back and the s
   assert.ok(top[1] > bodyAt(top[2]).yc, 'the headrest shows over the sills behind the head');
 });
 
-test('the canopy\'s acrylic: its own Fresnel over Schlick\'s at the bubble\'s mid angles, two faces mirroring; a tint over the cockpit', () => {
-  const two = (deg) => { const ci = Math.cos(deg * Math.PI / 180); return wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'fr2'], { dot: () => ci, n: 0, V: 0 }).fr2; };
+test('the canopy\'s acrylic: its own Fresnel over Schlick\'s at the bubble\'s mid angles, two faces mirroring, never under the smoked pane\'s floor; a tint over the cockpit', () => {
+  const lets = (deg) => { const ci = Math.cos(deg * Math.PI / 180); return wgslScope(W, 'let ci = clamp(abs(dot(n, V))').lets(['ci', 'ct', 'rs', 'rp', 'fa', 'fr2'], { dot: () => ci, n: 0, V: 0 }); };
+  const two = (deg) => lets(deg).fr2;
   const schlick = (deg) => 0.04 + 0.96 * (1 - Math.cos(deg * Math.PI / 180)) ** 5;
-  assert.ok(two(0) > 0.07 && two(0) < 0.085, `head on ${two(0).toFixed(3)}: two faces of 4 %`);
+  const fa = lets(0).fa, plain = 2 * fa / (1 + fa);
+  assert.ok(plain > 0.07 && plain < 0.085, `head on ${plain.toFixed(3)}: two faces of 4 %`);
+  assert.ok(two(0) === SAIL_GLASS.mirror && SAIL_GLASS.mirror > plain && SAIL_GLASS.mirror <= 0.2, `head on the floor ${two(0)}: the sky reads on the side panes`);
   assert.ok(two(60) > 1.9 * schlick(60), `at 60° ${two(60).toFixed(3)} against one Schlick face's ${schlick(60).toFixed(3)}`);
   assert.ok(two(85) > 0.5 && two(85) < 1, `at grazing a mirror (${two(85).toFixed(2)})`);
   assert.ok(SAIL_GLASS.smoke >= 0.35 && SAIL_GLASS.smoke <= 0.5, 'a smoked pane, the pilot behind it a shade darker');

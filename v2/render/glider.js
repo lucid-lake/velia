@@ -140,11 +140,16 @@ export const SAIL_AIL = Object.freeze({ span: Object.freeze([0.55, 0.95]), hinge
 export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pitch: 0.235, stroke: 0.045 });
 // the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green);
 // from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun, the lit tub's share in its
-// mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side)
+// mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side); inboard of it the
+// black frit printed on the acrylic's inner face, its dots shrinking over frit (share of the width) on a pitch of fritM (m, across
+// the canopy's girth girthM and along its length lenM), the outer face's mirror over both; the rubber seal at the sill (sealW, share);
+// mirror: the least the bubble mirrors from outside (a smoked pane's front face over a dark cockpit, as photos show it, where the
+// plain double-face Fresnel gives a clear pane head on)
 // the sailplane's wheels retracted: how far each rises into the fuselage (m: its foot to inside the belly's skin over it,
 // render/sailplaneMesh.js WHEELS and BODY), and the gear doors' seams on the belly over the bay (half width across, half length along, m)
 export const SAIL_GEAR = Object.freeze({ mainUp: 0.22, noseUp: 0.14, door: Object.freeze({ main: Object.freeze([0.07, 0.24]), nose: Object.freeze([0.045, 0.14]) }), seamM: 0.0025 });
-export const SAIL_GLASS = Object.freeze({ smoke: 0.40, tint: Object.freeze([0.020, 0.028, 0.028]), dust: 0.004, tubRefl: 0.6, frameW: 0.03 });
+export const SAIL_GLASS = Object.freeze({ smoke: 0.40, tint: Object.freeze([0.020, 0.028, 0.028]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
+  frit: 0.025, fritM: 0.004, girthM: 1.15, lenM: 1.35, sealW: 0.007, mirror: 0.16 });
 // the compass's domed glass over its card: its share of a clear coat's mirror and glint, the most its mirrored sky may give against a
 // white card's light (a bright sky near the sun in the whole dome read as a white ball), its glint's roughness (one tight spot)
 export const COMPASS_GLASS = Object.freeze({ share: 0.3, envMax: 0.35, rough: 0.03 });
@@ -1012,7 +1017,16 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the frame: the rim's black band at the ends and along both sills
   let fw = max(fwidth(v.uc.x), 1e-4);
-  let frame = max(1.0 - smoothstep(0.008, 0.014, min(v.uc.y, 1.0 - v.uc.y)), 1.0 - smoothstep(${f(SAIL_GLASS.frameW)} - fw, ${f(SAIL_GLASS.frameW)} + fw, min(v.uc.x, 1.0 - v.uc.x)));
+  let edge = min(v.uc.x, 1.0 - v.uc.x);
+  let frame = max(1.0 - smoothstep(0.008, 0.014, min(v.uc.y, 1.0 - v.uc.y)), 1.0 - smoothstep(${f(SAIL_GLASS.frameW)} - fw, ${f(SAIL_GLASS.frameW)} + fw, edge));
+  // the frit inboard of the band: printed dots whose share falls from all to none across SAIL_GLASS.frit, each dot's radius by its
+  // share; where a pixel covers a dot, the share itself
+  let cov = 1.0 - smoothstep(${f(SAIL_GLASS.frameW)}, ${f(SAIL_GLASS.frameW + SAIL_GLASS.frit)}, edge);
+  let cell = vec2f(v.uc.x * ${f(SAIL_GLASS.girthM / SAIL_GLASS.fritM)}, v.uc.y * ${f(SAIL_GLASS.lenM / SAIL_GLASS.fritM)});
+  let cpx = max(length(fwidth(cell)), 1e-4);
+  let dotD = length(fract(cell + vec2f(0.0, 0.5 * floor(cell.x % 2.0))) - 0.5); let dotR = sqrt(cov / 3.14159);
+  let frit = mix(1.0 - smoothstep(dotR - cpx, dotR + cpx, dotD), cov, smoothstep(0.3, 0.7, cpx)) * select(0.0, 1.0, cov > 0.0);
+  let seal = 1.0 - smoothstep(${f(SAIL_GLASS.sealW)} - fw, ${f(SAIL_GLASS.sealW)} + fw, edge);
   // seen from inside (the eye in the cockpit, under the glass: the pilot's): the cockpit mirrored at a grazing angle (dark, the glare
   // shield's lip and the panel's faint shapes low in the windscreen), the sky only where the reflection looks up; a light haze where the
   // sun shines through the pane toward the eye (the glare a pilot squints through), and a soft sheen along the bubble's curve
@@ -1021,7 +1035,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let inside = ce.z > ${f(SAIL_CANOPY.z0)} && ce.z < ${f(SAIL_CANOPY.z1)} && abs(ce.x) < 0.33 && ce.y < 0.5 && ce.y > -0.4;
   let R = reflect(-V, n);
   let fine = 1.0 - smoothstep(0.0015, 0.004, length(fwidth(v.wf)));
-  var a: f32; var rgb: vec3f;
+  var a: f32; var rgb: vec3f; var refl: vec3f;   // refl: the outer face's mirror alone (over the frit's black)
   if (inside) {
     // from the seat, where the pane mostly mirrors the cockpit: the sky alone where the reflection looks up
     let lookUp = smoothstep(-0.1, 0.35, dot(R, normalize(vec3f(GI[0].y, GI[1].y, GI[2].y))));
@@ -1041,7 +1055,8 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     // covers several (fine)
     let dust = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * fine * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
     a = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust, 0.0, 1.0);
-    rgb = cockpitRefl * fi + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + env * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+    refl = cockpitRefl * fi + env * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+    rgb = refl + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08);
   } else {
     // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the shore's
     // skyline, the shore and the lake or the land under it (envSkyline), so the bubble reads as glass and the pilot sits behind it
@@ -1050,14 +1065,18 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     let ci = clamp(abs(dot(n, V)), 0.0, 1.0); let ct = sqrt(1.0 - (1.0 - ci * ci) / ${f(1.49 * 1.49)});
     let rs = (ci - 1.49 * ct) / (ci + 1.49 * ct); let rp = (ct - 1.49 * ci) / (ct + 1.49 * ci);
     let fa = 0.5 * (rs * rs + rp * rp);
-    let fr2 = 2.0 * fa / (1.0 + fa);
+    let fr2 = max(2.0 * fa / (1.0 + fa), ${f(SAIL_GLASS.mirror)});
     let env = envSkyline(R);
     let smoke = ${f(SAIL_GLASS.smoke)};
     a = clamp(smoke + (1.0 - smoke) * fr2, 0.0, 1.0);
-    rgb = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr2) / PI + env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
+    refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
+    rgb = ${v3(SAIL_GLASS.tint)} * (ambientAt(n) * 0.3) * smoke * (1.0 - fr2) / PI + refl;
   }
-  // the frame's black band, shaded only where it shows
-  if (frame > 0.0) { a = mix(a, 1.0, frame); rgb = mix(rgb, paint(v.world, n, vec3f(0.01), 0.5, 0.3, 1.0, 1.0), frame); }
+  // the frame's black band and the frit: black behind the acrylic, its outer face still mirroring over them; the rubber seal at the
+  // sill, matte
+  let black = max(frame, frit);
+  if (black > 0.0) { a = mix(a, 1.0, black); rgb = mix(rgb, refl + vec3f(0.004) * ambientAt(n) / PI, black); }
+  if (seal > 0.0) { a = mix(a, 1.0, seal); rgb = mix(rgb, shadeM(v.world, n, vec3f(0.035, 0.035, 0.038), 0.6, 0.0, 0.5, 0.6, 0.0), seal); }
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * Tair + inS * a, a);
 }

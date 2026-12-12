@@ -116,7 +116,7 @@ test('the compass\'s domed glass mirrors the sky under a white card\'s light: a 
 test('the canopy from the seat: the side panes mirror the lit tub, ahead the black glare shield; its frame a band along the sills', () => {
   const low = (fwd) => wgslScope(W, 'let fwd = dot(R').lets(['fwd', 'tubLit', 'low'], { dot: () => fwd, R: 0, GI: [{ z: 0 }, { z: 0 }, { z: 0 }], normalize: () => 0, vec3f: ch(1), ambientAt: () => 1, sunPerp: () => 1, n: 0 }).low;
   assert.ok(low(0) > 0.05 && low(0) / low(1) > 8, `the tub's pale mirror at the sides ${low(0).toFixed(3)}, dark ahead ${low(1).toFixed(4)}`);
-  const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;
+  const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;
   assert.ok(frame(SAIL_GLASS.frameW / 2) === 1 && frame(0.3) === 0 && SAIL_GLASS.frameW >= 0.02, 'a frame a few centimetres wide along each sill');
   assert.ok(SAIL_GLASS.tubRefl > 0.3, 'the acrylic carries the cockpit');
 });
