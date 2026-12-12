@@ -657,7 +657,7 @@ hit; the phone card lists it in the ⋯ menu between Support Velia and About (44
 dot: ui/phoneCard.js). Help › About adds "Velia is open source (MIT)." and the repo's address under the studio line (ui/aboutPage.js).
 Tests: v2/tests/source-link.test.mjs; the panel's foot in pages/mapCard.page.mjs.
 
-## The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/bootFail.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs)
+## The launch gate (2026-11-14: start.js, engine/gpuCheck.js, engine/bootFail.js, engine/bootFetch.js, engine/device.js, sim/steadyCamera.js, ui/seaText.js; tools/build/base-path.mjs, site.mjs)
 
 Once this merges, v2 is the public Velia (velia.lucidlakelabs.com) and v1, frozen, is the classic page at `/classic/`.
 Screens for the owner: `renders/launch-gate/` (desktop 1280 × 720 and phone 390 × 844 upright).
@@ -678,6 +678,13 @@ back there. A code chunk reloads once, then shows the menu card's Couldn't-load 
 under a navy veil, the navy card's double rule, VELIA in Jost, "This browser can't draw the lake", one line, **Play the classic
 version** (`/classic/`, a plain link: no redirect), "Or open Velia in" (Chrome or Edge; Chrome on Android 12+; Safari 26 on Mac,
 iPhone, iPad; Firefox 141+ Windows, 147+ Mac; sources) and the reason in small print.
+
+**Boot fetches ride out a drop** (`engine/bootFetch.js`). The terrain's two manifests (`main.js`) and the terrain worker's grids
+(`terrain/worker.js`) are the files the first frame cannot start without. A "Failed to fetch", a 5xx or a response not started in
+15 s is tried again after 0.5, 1.5 and 4 s (3 retries); any 4xx fails at once. A retry that runs past 3 s puts one quiet caption
+line up, "The connection · trying again" (`ui/loadLines.js NET_WAIT_LINE`), and the stage's own line comes back when the file
+lands. When every retry fails, the boot fails as before (`start:manifests`), and `load_fail`'s err ends "(3 retries)".
+Tests: `v2/tests/boot-fetch.test.mjs`, `v2/tests/pages/bootFetch.page.mjs`.
 
 **The sea-sickness watermark** (owner, 2026-11-14: "add it to the loading page as a watermark"): `#lk-sea` in `index.html`, after
 v1's shell markers, "Velia moves like a real boat. If you feel sea-sick, take a break." (words also

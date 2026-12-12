@@ -12,6 +12,7 @@
 //                              that ends before its turn is dropped, never queued
 export const MAX_CHARS = 44;
 export const MIN_LINE_MS = 700;
+export const NET_WAIT_LINE = 'The connection · trying again';
 
 // each stage's share of the load (to ready), measured on a production build (dist-v2 on tools/serve_dist.mjs, a first visit, no
 // cache, 2 runs each, 2026-12-01): desk = Chrome 1280 × 720, no throttle (ready 2.7 to 2.9 s); phone = a 390 × 844 touch page,
@@ -55,8 +56,9 @@ const gpuName = (g) => {
   const a = (g.architecture ?? '').replace(/-/g, ' ');
   return [v, a].filter(Boolean).join(' ') || g.description || 'WebGPU';
 };
-// facts: lmFacts() plus the counts start.js and main.js told (gpuWait: { on }, pipes: { built, n }, terrain: { files, bytes })
+// facts: lmFacts() plus the counts start.js and main.js told (gpuWait: { on }, netWait: { on }, pipes: { built, n }, terrain: { files, bytes })
 export function lineFor(stage, facts = {}) {
+  if (facts.netWait?.on) return NET_WAIT_LINE;   // a boot fetch retrying past engine/bootFetch.js BOOT_SLOW_MS: the stage's own line comes back after
   const q = facts.quality?.name?.split(' ')[0];
   switch (stage) {
     // start.js asks for WebGPU next; a slow driver's wait (engine/gpuCheck.js GATE_SLOW_MS) says so
