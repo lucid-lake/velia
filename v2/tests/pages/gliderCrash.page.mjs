@@ -83,7 +83,8 @@ try {
     await crashed(t, 'the pines: the contact');
     let s = await G(t);
     check(s.end.cause === 'trees' && s.end.kind === 'trees' && s.sound.cut === 1 && s.crash.word === 'In the pines', `in the pines: the crash, the wind cut (${JSON.stringify({ cause: s.end.cause, cut: s.sound.cut, word: s.crash.word })})`);
-    const aside = !!await h.maybe(t.until(() => !document.getElementById('lk-help')?.checkVisibility(), null, { what: 'the keys panel aside', within: 0.3, step: 1 / 30, alsoWall: true }), 'the keys panel aside');
+    const aside = !!await h.maybe(t.until(() => !document.getElementById('lk-help')?.checkVisibility(), null,
+      { what: 'the keys panel aside', within: 0.3, step: 1 / 30, alsoWall: true }), 'the keys panel aside');
     check(aside, 'the keys panel steps aside at the contact');
     await t.until(() => window.__velia.played.get('glider').stats().crash.phase === 'replay', null, { what: 'the replay', within: 3, step: 1 / 30 });
     await t.pause(1500);
@@ -115,8 +116,9 @@ try {
     h.budget(skipMs, 2500, 'a key skips the replay: the card (wall)');
     check(skipped, 'a key skips the replay: the card within 2.5 s');
     await t.pause(800);
-    const card = await t.eval(() => ({ t: document.querySelector('#lk-end h2').textContent, ln: document.querySelector('#lk-end .ln').textContent, tp: document.querySelector('#lk-end .tp').textContent,
-      b: [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent), focus: document.activeElement?.textContent, word: document.getElementById('lk-crashword')?.dataset.on != null }), null, 'the card');
+    const card = await t.eval(() => ({ t: document.querySelector('#lk-end h2').textContent, ln: document.querySelector('#lk-end .ln').textContent,
+      tp: document.querySelector('#lk-end .tp').textContent, b: [...document.querySelectorAll('#lk-end .bt button')].map((b) => b.textContent),
+      focus: document.activeElement?.textContent, word: document.getElementById('lk-crashword')?.dataset.on != null }), null, 'the card');
     check(card.t === 'In the pines' && /^You clipped the crowns at \d+ km\/h\.$/.test(card.ln) && /15 m over the crowns/.test(card.tp) && card.b.join() === 'Try again,Launch,Menu' && card.focus === 'Try again' && !card.word,
       `the card: ${JSON.stringify(card)}`);
     check(!(await helpShown(t)), 'the keys panel still aside with the card');
@@ -142,7 +144,10 @@ try {
       && !!await h.maybe(t.until(() => !!document.activeElement?.matches?.('#lk-end .again'), null, { what: 'Try again focused', within: 2, step: 1 / 30, alsoWall: true }), 'Try again focused');
     check(focused, 'the card up, its Try again focused');
     const spaceUp = await aloftIn(t, 'Space on Try again: aloft', () => t.page.keyboard.press('Space'), 0.8);
-    const after = await t.eval(() => { const s = window.__velia.played.get('glider').stats(); return { state: s.state, phase: s.crash.phase, card: document.getElementById('lk-end')?.dataset.on != null }; }, null, 'after Space');
+    const after = await t.eval(() => {
+      const s = window.__velia.played.get('glider').stats();
+      return { state: s.state, phase: s.crash.phase, card: document.getElementById('lk-end')?.dataset.on != null };
+    }, null, 'after Space');
     check(spaceUp && after.state === 'aloft', `Space on Try again: aloft within 0.8 s (${JSON.stringify(after)})`);
     await t.eval(() => window.__velia.played.get('glider').hold(['KeyW']), null, 'hold W');
     await crashed(t, 'the third contact');
