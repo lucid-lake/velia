@@ -198,6 +198,9 @@ export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016
   tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), chevronR: 0.08, transmit: 0.30, under: 0.75,   // chevron: c at the root, its sweep back by |s|, half width; chevronR: its apex's rounding (span)
   lot: 0.07,   // each cell's dye lot: its share of the colour apart
   sagM: 0.03,   // the lower skin's sag up into each cell between its ribs (m)
+  // the line tabs on the lower skin: a reinforced patch at every second rib (the load-bearing ones) where a line attaches, on rows of the chord (A, B, C, D: tabC), its
+  // half size (m) and how much darker its doubled cloth reads; the cloth gathered toward each tab (pull: its height, m)
+  tabC: Object.freeze([0.12, 0.36, 0.6, 0.82]), tabM: 0.02, tabDark: 0.18, tabPull: 0.006,
   // the coated ripstop's finish (render/kayaks.js shadeM: roughness, the fabric share): a soft satin, the top skin's sky mirror over
   // its cells' bulges a low sheen, never a wet streak; the lower skin rougher, its colour its own seen from under the wing
   rough: Object.freeze([0.62, 0.8]), fabric: Object.freeze([0.55, 0.0]),
@@ -672,7 +675,14 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       if (!top) { alb *= ${f(CANOPY.under)}; }
       // the lower skin sags up into each cell between its ribs (CANOPY.sagM), so from under the wing each cell catches the light on one
       // side and falls off on the other, never one flat sheet
-      let sagH = select(0.0, -${f(CANOPY.sagM)} * sin(3.14159 * fc), !top);
+      // the line tabs (CANOPY.tabC): a doubled patch over each load-bearing rib on each row, the cloth gathered toward it in a few short creases
+      // every second rib carries lines: the nearest rib's index (round of the cells' count across) even
+      let tx = select(9.0, min(fc, 1.0 - fc) * cw, (u32(round((s + 1.0) * ${f(PARA.cells / 2)})) & 1u) == 0u);
+      let ty = min(min(abs(c - ${f(CANOPY.tabC[0])}), abs(c - ${f(CANOPY.tabC[1])})), min(abs(c - ${f(CANOPY.tabC[2])}), abs(c - ${f(CANOPY.tabC[3])}))) * ch;
+      let tab = select(0.0, 1.0 - smoothstep(${f(CANOPY.tabM)} - aa, ${f(CANOPY.tabM)} + aa, max(tx, ty)), !top);
+      let gather = select(0.0, exp(-length(vec2f(tx, ty)) / 0.08) * sin(atan2(ty, tx) * 6.0), !top) * (1.0 - smoothstep(0.004, 0.02, aa));
+      alb *= 1.0 - ${f(CANOPY.tabDark)} * tab;
+      let sagH = select(0.0, -${f(CANOPY.sagM)} * sin(3.14159 * fc), !top) + ${f(CANOPY.tabPull)} * gather;
       n = bumpN(n, v.rp, sagH);
       // the cell's mouth (CANOPY.mouth): a rounded opening between its ribs behind the nose, its lip a reinforced band a shade paler,
       // inside the cell's own cloth lit through it, deeper toward the middle

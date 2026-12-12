@@ -80,3 +80,17 @@ test('the hang glider pod\'s back is pulled by the straps: creases near their an
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   assert.ok(lum(POD_SIDE.side) < 0.06 && lum(POD_SIDE.pipe) - lum(POD_SIDE.fairing) < 0.02, 'dark sides, the piping a shade over the fairing');
 });
+
+test('the paraglider\'s lower skin carries its line tabs: a doubled patch on every second rib at each line row, the cloth gathered toward it; none on the top skin', async () => {
+  const { CANOPY } = await import('../render/glider.js');
+  const at = (fcv, c, s, top = false) => wgslScope(W, 'let tx = select(').lets(['tx', 'ty', 'tab', 'gather'], {
+    fc: fcv, c, s, cw: 0.24, ch: 2.0, top, aa: 1e-4, u32: (x) => x, round: Math.round, length: (v) => Math.hypot(...v), atan2: Math.atan2, vec2f: (...a) => a });
+  const sEven = -1;   // the wing's tip: rib index 0 (even, load-bearing)
+  const on = at(0.0, CANOPY.tabC[1], sEven);
+  assert.equal(on.tab, 1, 'on a load-bearing rib at the B row');
+  assert.ok(Math.abs(on.gather) >= 0, 'the gather defined there');
+  assert.equal(at(0.0, (CANOPY.tabC[1] + CANOPY.tabC[2]) / 2, sEven).tab, 0, 'between the rows');
+  assert.equal(at(0.5, CANOPY.tabC[1], sEven).tab, 0, 'mid cell');
+  assert.equal(at(0.0, CANOPY.tabC[1], sEven, true).tab, 0, 'not on the top skin');
+  const alb = wgslScope(W, 'let tx = select(').expr('alb *= ', { tab: 1 }); assert.ok(Math.abs(alb - (1 - CANOPY.tabDark)) < 1e-9, 'its doubled cloth darker');
+});
