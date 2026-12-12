@@ -4,6 +4,7 @@
 // registry builds paced); a page without the deferred build (a capture) loads the chunk and builds them with the load.
 //   create.glider   the side record (the drawing made here only on a capture's load)
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
+//   pipes.held      a load whose compiles hold the page's thread: the chunk and the group built under the home card
 //   audio           the page's sound door, kept for the crash's voices
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky)
@@ -49,6 +50,8 @@ export const GLIDER = {
       });
     },
     audio: (g, c, audio) => { g.audio = audio; },   // the page's sound door: the crash's voices (audio/gliderCrashSound.js)
+    // a held-compiler load (main.js): the wing's chunk and pipelines now, under the home card, so the first pick compiles nothing
+    'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : import('../gliderPlay.js')).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
     'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawClear(pass, cc); },
   },

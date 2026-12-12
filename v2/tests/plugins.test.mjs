@@ -18,6 +18,7 @@ const RECORDED = {
   boat: ['anchored', 'tour', 'busy', 'paddle', 'power', 'heli'],
   'boot.night': ['fireworks'],
   'boot.pipes': ['fireworks'],
+  'pipes.held': ['glider'],
   'graph.post': ['fireworks', 'sunRays'],
   'compute.forest': ['fireworks'],
   'scene.depth': ['fireworks', 'sunRays'],

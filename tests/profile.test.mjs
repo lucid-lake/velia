@@ -58,5 +58,8 @@ test('gpu follows what the page sets; facts read safely from a bare object', () 
   assert.equal(profileOf(f, { gpu: 1 }, { gpu: 3 }).gpu, 1, 'a forced gpu wins');
   assert.ok(profileOf(f, {}, { slowCompiler: true }).quirks.includes('slow-compiler'));
   assert.ok(profileOf(f, {}, { bootGpuLoss: true }).quirks.includes('boot-gpu-loss'));
+  assert.ok(profileOf(f, {}, { msaaPerSample: true }).quirks.includes('msaa-per-sample'));
+  assert.ok(profileOf(f, {}, { heldCompiler: true }).quirks.includes('held-compiler'));
+  assert.ok(!profileOf(f, {}, {}).quirks.includes('msaa-per-sample') && !profileOf(f, {}, {}).quirks.includes('held-compiler'));
   assert.deepEqual(parseProfileFlag('quirks:boot-gpu-loss'), { quirks: ['boot-gpu-loss'] });
 });

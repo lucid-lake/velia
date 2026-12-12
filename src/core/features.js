@@ -517,6 +517,18 @@ export const POLICIES = Object.freeze({
   audioDoor: { fixed: true, axes: 'quirks', aliases: '?headless (off)',
     why: 'the first gesture during the load starts the sound (the page\'s AudioContext made in it); ios-webkit: the playback session first; off in a capture',
     tier: (p, c) => (c.headless ? 'off' : p.quirks.includes('ios-webkit') ? 'playback' : 'on') },
+  // the scene's sample count where 4x MSAA shades every sample (v2/engine/msaaProbe.js: about 4 times the fragment work, the water's
+  // pass 118 ms a frame at L0 against 17 ms at 1x): every level draws at 1x there, so the ladder keeps the pixels instead of cutting
+  // them, and no second sample count's pipelines are built or switched to in play
+  sceneMsaa: { fixed: true, axes: 'quirks', aliases: '?msaa=1|4 (the URL pins the count)',
+    why: 'the levels\' own MSAA (4 at L0-L1, 1 at L2-L3); msaa-per-sample: 1 at every level (this GPU path shades each sample at 4x)',
+    tier: (p) => (p.quirks.includes('msaa-per-sample') ? 'one' : 'level') },
+  // where the deferred pipelines compile when this load's compiles hold the page's thread (held-compiler, seen in its frames: WebKit
+  // with a cold shader cache): the card waits for the whole build order (night, storm, the fireworks and the view under the water too),
+  // so none compiles in play; elsewhere it waits for the first view's groups and the rest builds in the background
+  compileCover: { fixed: false, axes: 'quirks', aliases: '',
+    why: 'the home card waits for the first view\'s pipelines; held-compiler: for every deferred group, none compiles in play',
+    tier: (p) => (p.quirks.includes('held-compiler') ? 'card' : 'view') },
   levelRetry: { fixed: true, axes: 'quirks', aliases: '',
     why: 'a level settled on the frame interval alone is retried one up, unless this GPU compiles slowly (slow-compiler)',
     tier: (p) => (p.quirks.includes('slow-compiler') ? 'off' : 'on') },
