@@ -7,9 +7,8 @@ import { readFileSync } from 'node:fs';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
-import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE,
-  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook, HEAD as HEAD_LOOK, flushAt,
-  underBoot } from '../render/gliderPilot.js';
+import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, COCKPIT_BOUNCE,
+  SHIRT, shirtLine, inShirt, LOOK, pilotLook, underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -174,12 +173,10 @@ test('the balaclava covers the neck and the head, never the shoulders past the n
   assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
 });
 
-test('the sailplane\'s capped pilot: no balaclava (a bare face and neck under the cap), sunglasses, the white cockpit\'s warm bounce', () => {
+test('the sailplane\'s capped pilot: no balaclava (a bare face and neck under the cap), the white cockpit\'s warm bounce', () => {
   let n = 0;
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) if (underBalaclava(asset.vertices.vertex(i).p, true)) n++;
   assert.equal(n, 0, `${n} vertices under a balaclava with the cap on`);
-  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(SUNGLASSES.lens) < 0.03 && SUNGLASSES.rough < 0.2, 'dark glossy lenses');
   assert.ok(COCKPIT_BOUNCE.warm[0] > COCKPIT_BOUNCE.warm[2] && COCKPIT_BOUNCE.k >= 0.2 && COCKPIT_BOUNCE.k <= 0.6, 'a warm bounce, a fair share of the sun');
 });
 
@@ -329,41 +326,6 @@ test('every pilot wears boots: each foot in leather to the ankle, never the calf
   assert.equal(n.wrong, 0, `${n.wrong} vertices above the boot`);
 });
 
-// the WGSL's vector built-ins over plain arrays (wgslScope runs scalars): enough for the sunglasses' and the cap's lines
-const V2 = (x, y = x) => Object.assign([x, y], { x, y });
-const vecOps = { vec2f: V2, vec3f: (x) => x, length: (a) => (Array.isArray(a) ? Math.hypot(...a) : Math.abs(a)),
-  max: (a, b) => (Array.isArray(a) ? V2(...a.map((x, i) => Math.max(x, Array.isArray(b) ? b[i] : b))) : Math.max(a, b)),
-  min: (a, b) => (Array.isArray(a) ? V2(...a.map((x, i) => Math.min(x, Array.isArray(b) ? b[i] : b))) : Math.min(a, b)), atan2: Math.atan2 };
-// the capped pilot's paint at a bind-frame point, by the shader's own lines: the sunglasses' lens and frame and the colour they paint
-// over the skin (alb 1: the skin's, a scalar for its colour)
-function glassesAt(bp) {
-  const W = wgslScope(pilotSkinWgsl(''), 'let gq = ');
-  const env = { ...vecOps, v: { bp: { x: bp[0], y: bp[1], z: bp[2] } }, ax: Math.abs(bp[0]), hw: 1e-4, alb: 1, rough: 0.5, fabric: 0, sheen: 0, skinK: 1 };
-  const L = W.lets(['gq', 'gd', 'gFront', 'gWrap', 'gwd', 'lens', 'band', 'temple', 'gFrame'], env);
-  return { ...L, alb: W.expr('alb = ', { ...env, ...L }) };
-}
-
-test('the sailplane pilot\'s sunglasses as the shader paints them: dark lenses over both eyes, a frame round them and the temples to the ears; the cheeks, the nose\'s tip and the brow bare', () => {
-  const eyes = [], other = [];
-  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) { const v = asset.vertices.vertex(i); if (v.cls === CLASSES.paddler_eyes) eyes.push(v.p); }
-  let covered = 0;
-  for (const p of eyes) { const front = [p[0], p[1], Math.max(p[2], SUNGLASSES.front + 0.005)]; if (glassesAt(front).lens > 0.99 && onSunglasses(front).lens) covered++; }
-  assert.ok(covered / eyes.length > 0.9, `${covered} of ${eyes.length} eye points under a lens`);
-  const lens = glassesAt([SUNGLASSES.c[0], SUNGLASSES.c[1], 0.07]);
-  assert.ok(lens.lens === 1 && Math.abs(lens.alb - SUNGLASSES.lens[0]) < 1e-9, `the lens paints its own dark colour: ${lens.alb}`);
-  for (const p of [[0.04, 1.62, 0.07], [0, 1.64, 0.11], [0.03, 1.73, 0.07], [0.09, 1.6, 0.0]]) other.push(glassesAt(p));
-  for (const g of other) assert.ok(g.lens === 0 && g.alb === 1, 'the cheek, the nose\'s tip, the brow and the jaw keep the skin');
-  const rim = glassesAt([SUNGLASSES.c[0] + SUNGLASSES.half[0] + SUNGLASSES.rim / 2, SUNGLASSES.c[1], 0.06]);
-  assert.ok(rim.gFrame === 1 && Math.abs(rim.alb - SUNGLASSES.frame[0]) < 1e-9, 'the frame round the lens');
-  const temple = glassesAt([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, -0.01]);
-  assert.ok(temple.temple === 1 && onSunglasses([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, -0.01]).frame, 'a temple along the head\'s side');
-  // the sport lens wraps round the side of the face, so the glasses read in profile (a wingtip camera's view): dark at the temple's front
-  const side = [SUNGLASSES.wrapX + 0.01, SUNGLASSES.c[1], (SUNGLASSES.wrapZ + SUNGLASSES.front) / 2];
-  assert.ok(glassesAt(side).lens === 1 && onSunglasses(side).lens && Math.abs(glassesAt(side).alb - SUNGLASSES.lens[0]) < 1e-9, 'the wrap\'s lens on the side of the face');
-  const over = [side[0], SUNGLASSES.c[1] + SUNGLASSES.half[1] + 0.006, side[2]];
-  assert.ok(glassesAt(over).lens === 0 && !onSunglasses(over).lens, 'the temple over the wrap bare');
-});
-
 test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {
   const n = { torso: 0, bare: 0, head: 0 };
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
@@ -371,7 +333,7 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
     for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
     const b = B[v.j[dom]];
     if (/spine_03|clavicle/.test(b)) { n.torso++; if (!inShirt(v.p)) n.bare++; }
-    if (/^Head$/.test(b) && inShirt(v.p) && v.p[2] > HEAD_LOOK.ear.z) n.head++;   // the collar may stand over the nape behind the ears
+    if (/^Head$/.test(b) && inShirt(v.p) && v.p[2] > -0.014) n.head++;   // the collar may stand over the nape behind the ears
   }
   assert.ok(n.torso > 300 && n.bare === 0, `${n.bare} of ${n.torso} chest, back and shoulder points bare`);
   assert.equal(n.head, 0, 'the face and the jaw never in the shirt');
@@ -393,30 +355,6 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
     const L = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line'], { ax: Math.abs(p[0]), v: { bp: { x: p[0], y: p[1], z: p[2] } } }).line;
     assert.ok(Math.abs(L - shirtLine(p)) < 1e-4, `the shader's line at ${p}: ${L} vs ${shirtLine(p)}`);
   }
-});
-
-test('the sailplane pilot\'s face is flushed by the sun over the nose and the cheekbones, never one flat tone; none on the neck, the ears or the back of the head', () => {
-  const n = { face: 0, flushed: 0, wrong: 0 };
-  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
-    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_body) continue; let dom = 0;
-    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
-    if (B[v.j[dom]] !== 'Head') continue;
-    const k = flushAt(v.p);
-    if (v.p[2] > 0.06 && v.p[1] > 1.62 && v.p[1] < 1.68) { n.face++; if (k > 0.3) n.flushed++; }
-    if (k > 0.1 && (v.p[2] < 0.02 || v.p[1] < 1.6)) n.wrong++;
-  }
-  assert.ok(n.flushed > 10 && n.flushed < n.face, `${n.flushed} of ${n.face} face points flushed`);
-  assert.equal(n.wrong, 0, 'none behind the face or under the jaw');
-  assert.ok(HEAD_LOOK.flush.warm[0] > 1 && HEAD_LOOK.flush.warm[2] < 1, 'warm');
-});
-
-test('the sailplane pilot\'s cap is sewn: six gores whose seams run up to the button, darker than the cloth between, gone where a pixel covers several', () => {
-  const at = (a, cw = 1e-4) => { const bp = { x: 0.08 * Math.sin(a), y: 1.78, z: CAP.axisZ + 0.08 * Math.cos(a) };
-    return wgslScope(pilotSkinWgsl(''), 'let ga = ').lets(['ga', 'gr', 'gs', 'crown', 'seam'], { ...vecOps, cw, v: { bp } }).seam; };
-  const seamAt = 2 * Math.PI / CAP.gores, mid = seamAt / 2;
-  assert.ok(at(seamAt) > 0.9 && at(2 * seamAt) > 0.9 && at(0) > 0.9, 'on each gore\'s seam');
-  assert.ok(at(mid) === 0 && at(seamAt + mid) === 0, 'none mid gore');
-  assert.ok(at(seamAt, 0.01) < 0.2, 'a seam kept to its energy when a pixel covers a centimetre');
 });
 
 test('a pilot\'s head is alive: it holds the horizon as the craft banks, looks into the turn and glances about, never past LOOK.max', () => {

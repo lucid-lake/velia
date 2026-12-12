@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, KNOB_GRIP, KNOB_COLOUR } from '../render/glider.js';
 import { GLIDER_LOOK_WGSL, WORLD_LIGHT } from '../render/gliderLook.js';
-import { pilotSkinWgsl, CAP, GLOVE } from '../render/gliderPilot.js';
+import { pilotSkinWgsl, GLOVE } from '../render/gliderPilot.js';
 import { buildSailMesh, KNOBS, KNOB_SHAPE, KNOB_CODE } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -70,13 +70,6 @@ test('the canopy\'s frit: solid at the band, its dots\' share falling to none ac
 test('the sailplane pilot\'s collar stands up the nape, 8 cm over the throat\'s line, so no bare neck shows between the cap and the shirt from the wingtip', async () => {
   const { shirtLine } = await import('../render/gliderPilot.js');
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.075, `${(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05])).toFixed(3)} m`);
-});
-
-test('the face under the cap\'s brim loses the sky the brim hides: the brow most, nothing under skyM, nothing behind the face', () => {
-  const sky = (y, z) => wgslScope(SKIN, '// and the sky over the brow').expr('skyMul *= ', { skyMul: 1, under: CAP.crownY - y, v: { bp: { z } } });
-  assert.ok(Math.abs(sky(CAP.crownY - 0.001, 0.08) - (1 - CAP.brimSky)) < 0.02, 'the brow');
-  assert.equal(sky(CAP.crownY - CAP.skyM - 0.01, 0.08), 1, 'the chin');
-  assert.equal(sky(CAP.crownY - 0.03, -0.05), 1, 'the back of the head');
 });
 
 test('the gloves\' build: the knuckles\' ridge, the creases over it and the gauntlet\'s seam bend the normal, gone where a pixel covers them', () => {

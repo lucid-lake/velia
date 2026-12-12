@@ -15,11 +15,13 @@
 // across it (0 and 1 its sills), c along it (0 its front, 1 its back).
 //   buildSailMesh() → { data, count, tris, runs: { near, proxy, mid, far, glass, glassMid }, planform: SAIL_PLANFORM, wingY }
 //     glass, glassMid: the canopy (drawn after the solids, see-through: render/glider.js 'glider-glass'), not in near or mid
+//     head: the pilot's sculpted head in the head's frame (render/pilotHead.js), drawn with the figure only
 //   sailTargets() → the seated pilot's targets (render/figureRig.js) in this frame; sailHead(k, out) the head's frame without the figure
 //   sailPoints() → the fuselage's line from the nose to the tail (the shadow's capsule: render/glider.js SHAPES)
 //   wingAt(s, c, up) → a point of the wing's skin (up true: the top)   bodyAt(z) → { yc, a, top, low }: the fuselage's section at z
 //   hoodAt(i, j) → a point of the glare shield (i across, j from its lip forward)
 import { meshBuilder, SLOT, VF } from './gliderMesh.js';
+import { buildPilotHead } from './pilotHead.js';
 
 const DEG = Math.PI / 180;
 export const WING = Object.freeze({ spanM: 15, root: 1.12, brk: 0.90, tip: 0.48, brkAt: 0.55, quarterZ: -0.02, y: 0.05, dihedralDeg: 3, washoutDeg: 2,
@@ -147,7 +149,8 @@ export function hoodAt(i, j) {
 }
 
 // ── the pilot ──
-// the cockpit's sun (COCKPIT_SUN_WGSL, the airframe's frame), for the tub, its handles and the seated pilot: a point in the cockpit under
+// the cockpit's sun (COCKPIT_SUN_WGSL, the airframe's frame), for the tub, its handles and the seated pilot: a point over the sills
+// under the bubble takes the sun through the acrylic (glass); a point in the cockpit under
 // the sills (the canopy's widest line: the section's centre height and half width, render/sailplaneMesh.js BODY) is lit where its ray
 // to the sun climbs out over them between the glare shield's lip and the canopy's rear frame, through the smoked acrylic (glass: its
 // share); the edge soft by soft m, wider by spread m a metre along the ray (the sun's disc, the sills' rounding)
@@ -165,7 +168,9 @@ ${BODY.rows.slice(1).map((r, i) => `  s = mix(s, vec3f(${w4(r[1])}, ${w4(r[2])},
 }
 fn cockpitSun(p: vec3f, s: vec3f) -> f32 {
   let s0 = sailSec(p.z);
-  if (p.y >= s0.x || abs(p.x) >= s0.y || p.z > ${w4(CANOPY.z1)}) { return 1.0; }
+  if (abs(p.x) >= s0.y || p.z > ${w4(CANOPY.z1)}) { return 1.0; }
+  // over the sills, under the bubble (the pilot's head and shoulders): the sun through the smoked acrylic
+  if (p.y >= s0.x) { return select(1.0, ${w4(COCKPIT_SUN.glass)}, p.y < s0.x + s0.z && p.z > ${w4(CANOPY.z0)}); }
   if (s.y <= 0.01) { return 0.0; }
   var t = (s0.x - p.y) / s.y; var q = p + s * t;
   let s1 = sailSec(q.z); t = max((s1.x - p.y) / s.y, 0.0); q = p + s * t;
@@ -358,6 +363,10 @@ export function buildSailMesh() {
   const glassRun = run(gFrom), gmFrom = v.length / VF;
   glass(6, 5);
   const glassMid = run(gmFrom);
+  // ── the pilot's head (render/pilotHead.js), in the head's own frame: drawn with the figure, carried by its head ──
+  const hFrom = v.length / VF;
+  buildPilotHead({ push }, { skin: SLOT.face, cap: SLOT.capCloth, shades: SLOT.shades });
+  const head = run(hFrom);
   const data = new Float32Array(v);
-  return { data, count: data.length / VF, tris: (near.count + proxy.count) / 3, runs: { near, proxy, mid, far, glass: glassRun, glassMid }, planform: SAIL_PLANFORM, wingY: WING.y };
+  return { data, count: data.length / VF, tris: (near.count + proxy.count) / 3, runs: { near, proxy, mid, far, glass: glassRun, glassMid, head }, planform: SAIL_PLANFORM, wingY: WING.y };
 }

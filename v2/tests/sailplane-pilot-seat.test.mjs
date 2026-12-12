@@ -1,15 +1,14 @@
 // The sailplane's pilot as a person in a real glider (v2/render/sailplaneMesh.js SEAT, SEAT_BACK, CANOPY; render/glider.js fsGlass,
-// SAIL_GEAR; render/gliderPilot.js HEAD): reclined deep in the seat, so over the sills only the head, the shoulders and the harness show;
+// SAIL_GEAR): reclined deep in the seat, so over the sills only the head, the shoulders and the harness show;
 // the head against the headrest, the parachute pack and the seat's shell behind the back; the canopy close over the head; the acrylic's
-// two faces and its own Fresnel; the wheels retracted into the fuselage in flight, the doors' seams round their bays; the head's ears,
-// stubble and the throat's shade.
+// two faces and its own Fresnel; the wheels retracted into the fuselage in flight, the doors' seams round their bays.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSailMesh, bodyAt, bulgeAt, sailTargets, seatPt, SEAT, SEAT_BACK, SEAT_PART, CANOPY, WHEELS } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { GLIDER_WGSL, SAIL_GEAR, SAIL_GLASS } from '../render/glider.js';
-import { pilotSkinWgsl, PILOT_LOOK, HEAD, earAt, SUIT, SEAT_HARNESS } from '../render/gliderPilot.js';
+import { pilotSkinWgsl, PILOT_LOOK, SUIT, SEAT_HARNESS } from '../render/gliderPilot.js';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
@@ -83,7 +82,7 @@ test('the canopy\'s acrylic: its own Fresnel over Schlick\'s at the bubble\'s mi
   assert.ok(two(0) === SAIL_GLASS.mirror && SAIL_GLASS.mirror > plain && SAIL_GLASS.mirror <= 0.2, `head on the floor ${two(0)}: the sky reads on the side panes`);
   assert.ok(two(60) > 1.9 * schlick(60), `at 60° ${two(60).toFixed(3)} against one Schlick face's ${schlick(60).toFixed(3)}`);
   assert.ok(two(85) > 0.5 && two(85) < 1, `at grazing a mirror (${two(85).toFixed(2)})`);
-  assert.ok(SAIL_GLASS.smoke >= 0.35 && SAIL_GLASS.smoke <= 0.5, 'a smoked pane, the pilot behind it a shade darker');
+  assert.ok(SAIL_GLASS.smoke >= 0.5 && SAIL_GLASS.smoke <= 0.65, 'a smoked pane, the cockpit behind it dark as photos show it, the pilot still seen');
 });
 
 test('the wheels retract into the fuselage in flight (the record\'s gear 0) and stand at the flight\'s foot when down (1); the doors\' seams round each bay', () => {
@@ -111,26 +110,8 @@ test('the wheels retract into the fuselage in flight (the record\'s gear 0) and 
   assert.ok(seam(0, WHEELS.nose.z + SAIL_GEAR.door.nose[1]) > 0.5, 'the nose door\'s edge drawn');
 });
 
-test('the capped pilot\'s head: an ear on each side (a rim over a bowl), the stubble on the jaw, the throat in the jaw\'s shade; the hair a dark brown', () => {
-  // the ear's rule finds the head's side points and none on the face or the back of the head
-  const side = posed.filter((q) => q.bone === 'Head' && earAt(q.bind) < 1);
-  assert.ok(side.length >= 4 && side.every((q) => Math.abs(q.bind[0]) > HEAD.ear.x && Math.abs(q.bind[2]) < 0.06), `${side.length} points of the head under the ears`);
-  const S = (bp, nS = 'N') => wgslScope(SKIN, 'if (INS[I + 11u].w > 0.5 && v.bp.y > 1.5) {').lets(['ax', 'hw', 'dy', 'dz', 'eu', 'ew', 'ed', 'side', 'onEar'], { v: { bp: { x: bp[0], y: bp[1], z: bp[2] } }, fwidth: () => 0, length: (a) => (Array.isArray(a) ? Math.hypot(...a) : Math.abs(a)), vec2f: (a, b) => [a, b] });
-  assert.equal(S([HEAD.ear.x + 0.008, HEAD.ear.y, HEAD.ear.z]).onEar, 1, 'on the ear');
-  assert.equal(S([0.0, HEAD.ear.y, 0.1]).onEar, 0, 'not on the face');
-  assert.equal(S([HEAD.ear.x + 0.008, HEAD.ear.y + 0.06, HEAD.ear.z]).onEar, 0, 'not over it');
-  const stub = (y, z) => { const L = wgslScope(SKIN, '// the stubble (HEAD.stubble)'); return L.lets(['stub'], { v: { bp: { x: 0, y, z } } }).stub; };
-  assert.equal(stub(1.62, 0.08), 1, 'the jaw\'s front'); assert.equal(stub(1.70, 0.08), 0, 'not the cheeks under the glasses'); assert.equal(stub(1.62, -0.05), 0, 'not the nape');
-  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(HEAD.hair) < 0.03 && HEAD.hair[0] > HEAD.hair[2], 'dark brown hair');
-  assert.ok(lum(HEAD.stubble.shade) < 1 && HEAD.jaw.dark >= 0.25, 'a real shade under the jaw');
-});
-
-test('the head\'s and the shirt\'s finishes are applied where the pilot is shaded: the stubble\'s shade, the hair\'s brown, the harness\'s pull on the shirt, the webbing\'s rolled edges', () => {
+test('the shirt\'s finishes are applied where the pilot is shaded: the harness\'s pull on the shirt, the webbing\'s rolled edges', () => {
   const first = (...a) => a[0];
-  const stubbed = wgslScope(SKIN, '// the stubble (HEAD.stubble)').expr('alb *= ', { alb: 1, stub: 1, vnoise3: () => 1, v: { bp: 0 }, hw: 0, vec3f: first });
-  assert.ok(Math.abs(stubbed - HEAD.stubble.shade[0]) < 1e-9, `the jaw shaded by the stubble (${stubbed})`);
-  assert.equal(wgslScope(SKIN, `case ${CLASSES.paddler_hair}u:`).cond('INS[I + 11u].w > 0.5) { let hw = max(length(fwidth(v.bp)), 1e-4); alb = ', { INS: Array.from({ length: 16 }, () => ({ w: 1 })), I: 0 }), true, 'the capped pilot\'s hair');
   const h = wgslScope(SKIN, 'let pull = select(').expr('let h = ', { drape: 0, drapeA: 0, gy: 0, gx: 0, crease: 0, gath: 0, ripple: 0, pull: 1, near: 1 });
   assert.equal(h, +SUIT.pull[0].toFixed(4), 'the harness\'s pull in the shirt\'s folds');
   const web = wgslScope(SKIN, 'let wStitch = ').expr('\n        alb = ', { alb: 0, web: 1, wEdge: 1, wStitch: 0, vec3f: first });

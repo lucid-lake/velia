@@ -25,7 +25,8 @@ export const HANG = Object.freeze({
 });
 export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3, tube: 4, carbon: 5, fitting: 6, pod: 7, chute: 8, helmet: 9, sleeve: 10, glove: 11, strap: 12, trouser: 13, shoe: 14,
   visor: 15, carabiner: 16, cell: 17, cellUnder: 18, riser: 19,   // 17 to 19: the paraglider's (render/paraMesh.js)
-  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29, knob: 30, compass: 31, seat: 32 });   // 20 on: the sailplane's (render/sailplaneMesh.js)
+  sailWing: 20, sailBody: 21, sailTail: 22, glass: 23, cockpit: 24, panel: 25, tyre: 26, frame: 27, hood: 28, wool: 29, knob: 30, compass: 31, seat: 32,
+  face: 33, capCloth: 34, shades: 35 });   // 20 on: the sailplane's (render/sailplaneMesh.js); 33 to 35 its pilot's head (render/pilotHead.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
 // from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), the

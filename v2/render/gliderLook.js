@@ -9,12 +9,12 @@
 //                           without the shore, for small parts
 //   paint, metalShade       a painted or gelcoat finish under a clear coat; bare or anodised metal
 // The gliders' palette and finishes (linear): the lake's deep colour and the land's (forest over granite) as a gloss surface mirrors
-// them from above; the sailplane's gelcoat,
+// them from above, the wind waves' slope that keeps the lake's mirror dark (slope: their faces' tilt toward the eye, the sine); the sailplane's gelcoat,
 // polished white held under 0.70 (never toy white, as the boats' cap: render/boatLook.js), the laminate's long waves and the orange
 // peel (m: their heights); the hang glider's dull anodised tubes and its steel fittings (never chrome), the film laminate's grey, the
 // harness's back panel (a sun-faded charcoal
 // nylon: the chase camera sees it most, and a saturated blue there read as a pool float)
-export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), land: Object.freeze([0.020, 0.030, 0.016]),
+export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.70, 0.70, 0.68]), waveM: 0.0018, peelM: 0.0003,
   anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite
@@ -28,7 +28,7 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
 // waxed glass-fibre wing reads in photos; not so far under it that a tight curve, the nose or a sill, turns to a chrome's mirror), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.22, pow: 2.2, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
+export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
@@ -83,10 +83,14 @@ fn skylineAt(R: vec3f) -> f32 {
 }
 // the same world without the skyline (the sky over the horizon, the lake or the land under it), for the small glossy parts (the
 // helmet, its visor, the tubes and fittings, the panel, the knobs), where the shore would not show and its cost would
+// the lake's own mirror seen along R (d: how far R looks down, its sine): the water's Fresnel on its wind waves, whose faces tip toward
+// the eye by LOOK.slope, so the lake a craft mirrors reads as the deep blue the game's water shows to its horizon, never the sky's
+// near-white a flat pane gives at grazing
+fn lakeFresnel(d: f32) -> f32 { return 0.02 + 0.98 * pow(1.0 - min(d + ${f4(LOOK.slope)}, 1.0), 5.0); }
 fn envAt(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
   let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI; let d = max(-R.y, 0.0);
-  let lake = ${v3(LOOK.lake)} * lit + sky * (0.02 + 0.98 * pow(1.0 - d, 5.0));
+  let lake = ${v3(LOOK.lake)} * lit + sky * lakeFresnel(d);
   return mix(sky, mix(lake, ${v3(LOOK.land)} * lit, gEnvLand), smoothstep(0.0, ${f4(RIDGE.shore)}, d));
 }
 // the shore's slope at the mirror's angle y on ring place r: forest, granite through it by a noise along the bearing (stands of
@@ -120,7 +124,7 @@ fn envSkyline(R: vec3f) -> vec3f {
   let m = 2.0 * sh - R.y;
   let hillsM = 1.0 - smoothstep(ridge - soft, ridge + soft, m);
   let d = max(-R.y, 0.0);
-  let lake = ${v3(LOOK.lake)} * lit + mix(sky, mix(shoreLand(r, m, sh, lit, fw), sky, haze), hillsM) * (0.02 + 0.98 * pow(1.0 - d, 5.0));
+  let lake = ${v3(LOOK.lake)} * lit + mix(sky, mix(shoreLand(r, m, sh, lit, fw), sky, haze), hillsM) * lakeFresnel(d);
   let down = 1.0 - smoothstep(sh - soft * 0.5, sh + soft * 0.5, R.y);
   return mix(mix(sky, land, hills), mix(lake, ${v3(LOOK.land)} * lit, gEnvLand), down);
 }
