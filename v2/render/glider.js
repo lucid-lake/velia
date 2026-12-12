@@ -183,7 +183,7 @@ export const TUB = Object.freeze({ gelcoat: Object.freeze([0.40, 0.40, 0.385]), 
 // trim green, each the dull dye of a moulded handle years in the sun, greyed (its weakest channel at least a fifth of its strongest: a
 // pure hue read as a toy's candy); KNOB_GRIP: the moulded grip's rings along
 // the knob (pitch, m; their depth), the grime in them (its share) and the thumb's polish on the end (its share of the paint rubbed thin)
-export const KNOB_COLOUR = Object.freeze([Object.freeze([0.035, 0.055, 0.14]), Object.freeze([0.30, 0.23, 0.07]), Object.freeze([0.19, 0.05, 0.04]), Object.freeze([0.04, 0.10, 0.05])]);
+export const KNOB_COLOUR = Object.freeze([Object.freeze([0.045, 0.07, 0.22]), Object.freeze([0.30, 0.23, 0.07]), Object.freeze([0.21, 0.05, 0.042]), Object.freeze([0.045, 0.17, 0.05])]);
 export const KNOB_GRIP = Object.freeze({ pitch: 0.01, m: 0.00025, grime: 0.2, rub: 0.25 });
 // the panel's displays (m, the airframe's x across and y up in the panel's plane): the moving map (its centre, half sizes), the radio's
 // LCD (centre, half sizes) and the FLARM's round display (centre, radius); lit: their light against the sky's on a white card
