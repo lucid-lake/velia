@@ -215,3 +215,12 @@ test('the cockpit\'s tub as the shader shades it: a light gelcoat, dark down in 
   assert.ok(pocket(TUB.pocket.c[0], TUB.pocket.c[1]) === 1 && pocket(0.1, TUB.pocket.c[1]) === 0 && pocket(TUB.pocket.c[0], -1.9) === 0, 'a pocket on the wall by the hips, none on the floor or the footwell');
   assert.ok(AIRBRAKE.seamM < 0.003 && AIRBRAKE.dark <= 0.6, 'the airbrake\'s cover flush: a seam finer and lighter than a hinge\'s gap');
 });
+
+test('the handles and the stick\'s grip are closed at their ends (never an open cut tube), each knob\'s end in its own colour', () => {
+  const R = M.runs.near, at = (q, slot, u = null) => { let n = 0; for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (M.data[o + 6] === slot && (u == null || M.data[o + 7] === u) && Math.hypot(M.data[o] - q[0], M.data[o + 1] - q[1], M.data[o + 2] - q[2]) < 1e-6) n++; } return n; };
+  for (const k of KNOBS) {
+    const d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), e = k.to.map((x, i) => x + (d[i] / l) * k.knob[1]);
+    assert.ok(at(e, SLOT.knob, KNOB_CODE[k.code]) >= 8, `the ${k.code} knob's end closed in its colour`);
+  }
+  assert.ok(at([SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], SLOT.frame) >= 8, 'the grip\'s top closed');
+});

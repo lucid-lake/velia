@@ -198,12 +198,12 @@ export function meshBuilder() {
     }
   }
 
-  // a flat cap closing a tube's end at o (its axis ax out of the tube; its cross-section as tube() makes it about long)
-  function cap(o, ax0, ra, rb, seg, s, long = null) {
+  // a flat cap closing a tube's end at o (its axis ax out of the tube; its cross-section as tube() makes it about long; uc its u, as tube's)
+  function cap(o, ax0, ra, rb, seg, s, long = null, uc = 0) {
     const ax = norm(ax0);
     const u = long ? norm(sub(long, ax.map((x) => x * (long[0] * ax[0] + long[1] * ax[1] + long[2] * ax[2])))) : norm(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
     const w = cross(ax, u), at = (t) => [0, 1, 2].map((r) => o[r] + u[r] * Math.cos(t) * ra + w[r] * Math.sin(t) * rb);
-    for (let i = 0; i < seg; i++) { push(o, ax, s); push(at((i / seg) * 2 * Math.PI), ax, s); push(at(((i + 1) / seg) * 2 * Math.PI), ax, s); }
+    for (let i = 0; i < seg; i++) { push(o, ax, s, uc); push(at((i / seg) * 2 * Math.PI), ax, s, uc); push(at(((i + 1) / seg) * 2 * Math.PI), ax, s, uc); }
   }
   const run = (from) => ({ first: from, count: v.length / VF - from });
   return { v, push, grid, tube, loft, cap, run, norm };

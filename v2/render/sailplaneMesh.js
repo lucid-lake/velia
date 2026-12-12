@@ -139,7 +139,7 @@ export function sailHead(k, out) {
 export const sailPoints = () => [[0, -0.1, BODY.noseZ + 0.2], [0, -0.05, -1.0], [0, 0, 1.0], [0, 0.12, 4.2]];
 
 export function buildSailMesh() {
-  const { v, grid, tube, run, push } = meshBuilder();
+  const { v, grid, tube, cap, run, push } = meshBuilder();
   const Z0 = BODY.noseZ, Z1 = BODY.rows[BODY.rows.length - 1][0];
   const zAt = (j) => Z0 + (Z1 - Z0) * j;
   // the wing: the skin wrapped round its section, the trailing edge to the leading edge over the top and back under (j), root to tip (i)
@@ -189,7 +189,8 @@ export function buildSailMesh() {
     { const z = CANOPY.z1 - 0.02, b = bodyAt(z); disc(z, b.yc, b.yc + b.top + bulgeAt(z), b.yc - b.low * 0.95, b.a * 0.95, SLOT.cockpit, 2 * nu); }
     // the stick: a black rod from the floor between the knees to its grip under the right hand
     tube([SEAT.stick[0], bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9, SEAT.stick[2] - 0.05], SEAT.stick, 0.012, 0.012, 6, SLOT.frame);
-    tube([SEAT.stick[0], SEAT.stick[1] - 0.06, SEAT.stick[2]], [SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], 0.02, 0.02, 6, SLOT.frame);
+    tube([SEAT.stick[0], SEAT.stick[1] - 0.06, SEAT.stick[2]], [SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], 0.02, 0.02, knobs ? 10 : 6, SLOT.frame);
+    if (knobs) cap([SEAT.stick[0], SEAT.stick[1] + 0.05, SEAT.stick[2]], [0, 1, 0], 0.02, 0.02, 10, SLOT.frame);   // the grip's rounded top closed
     // the rudder pedals under the pilot's feet: each a plate on its arm from the floor (PEDALS, the near level only, with the handles)
     if (knobs) for (const sx of [-1, 1]) {
       const P = PEDALS, x = sx * P.x, floor = bodyAt(P.z).yc - bodyAt(P.z).low * 0.85;
@@ -212,7 +213,8 @@ export function buildSailMesh() {
     if (knobs) for (const k of KNOBS) {
       tube(k.from, k.to, k.lever, k.lever, 6, SLOT.frame);
       const d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), e = k.to.map((x, i) => x + (d[i] / l) * k.knob[1]);
-      tube(k.to, e, k.knob[0], k.knob[0], 8, SLOT.knob, null, KNOB_CODE[k.code]);
+      tube(k.to, e, k.knob[0], k.knob[0], 10, SLOT.knob, null, KNOB_CODE[k.code]);
+      cap(e, d, k.knob[0], k.knob[0], 10, SLOT.knob, null, KNOB_CODE[k.code]);   // the knob's end closed, in its colour
     }
   };
   // the stand-in pilot (the figure still streaming, and the mid level): the torso reclined in the seat and the head
@@ -223,7 +225,7 @@ export function buildSailMesh() {
   };
 
   // ── near ──
-  wing(40, 22);
+  wing(38, 22);
   lower(14, 40); upper(Z0, CANOPY.z0, 14, 10); upper(CANOPY.z1, Z1, 14, 28);
   fin(10, 16); stab(10, 14);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);
