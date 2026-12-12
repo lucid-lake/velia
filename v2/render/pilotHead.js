@@ -16,15 +16,15 @@
 // is across (a superellipse's power: over 2 a flat face, under it a pointed chin); the nose (NOSE: how far it stands out of the face,
 // NOSE_W: its half width), the lips (LIPS); an adult man's head (chin to crown 0.21 m, 0.155 m wide, 0.20 m deep), sized to the
 // figure's own (its chin at the head joint's height, its nose 0.13 m ahead of it)
-export const FRONT = Object.freeze([[-0.05, 0.040], [-0.028, 0.045], [-0.014, 0.060], [-0.005, 0.086], [0.004, 0.101], [0.016, 0.106], [0.03, 0.104],
-  [0.05, 0.103], [0.07, 0.101], [0.088, 0.096], [0.103, 0.105], [0.125, 0.103], [0.15, 0.094], [0.175, 0.068], [0.196, 0.030], [0.208, 0.0]].map(Object.freeze));
+export const FRONT = Object.freeze([[-0.05, 0.040], [-0.028, 0.045], [-0.014, 0.058], [-0.005, 0.080], [0.004, 0.093], [0.016, 0.097], [0.03, 0.100],
+  [0.05, 0.102], [0.07, 0.101], [0.088, 0.096], [0.103, 0.105], [0.125, 0.103], [0.15, 0.094], [0.175, 0.068], [0.196, 0.030], [0.208, 0.0]].map(Object.freeze));
 export const BACK = Object.freeze([[-0.05, -0.090], [-0.028, -0.086], [0.0, -0.072], [0.03, -0.077], [0.06, -0.089], [0.09, -0.097], [0.12, -0.099],
   [0.15, -0.093], [0.175, -0.074], [0.196, -0.038], [0.208, 0.0]].map(Object.freeze));
 export const WIDE = Object.freeze([[-0.05, 0.064], [-0.028, 0.062], [0.0, 0.06], [0.02, 0.063], [0.05, 0.068], [0.08, 0.073], [0.11, 0.077], [0.14, 0.077],
   [0.165, 0.068], [0.19, 0.045], [0.208, 0.0]].map(Object.freeze));
 const EF = Object.freeze([[-0.05, 2.2], [0.0, 2.4], [0.03, 2.9], [0.08, 3.1], [0.14, 2.8], [0.208, 2.4]].map(Object.freeze));
-export const NOSE = Object.freeze([[0.036, 0.0], [0.043, 0.012], [0.049, 0.023], [0.056, 0.022], [0.068, 0.016], [0.08, 0.010], [0.092, 0.004], [0.1, 0.0]].map(Object.freeze));
-const NOSE_W = Object.freeze([[0.036, 0.016], [0.046, 0.015], [0.056, 0.010], [0.08, 0.008], [0.1, 0.009]].map(Object.freeze));
+export const NOSE = Object.freeze([[0.036, 0.0], [0.041, 0.010], [0.046, 0.019], [0.052, 0.022], [0.06, 0.019], [0.07, 0.014], [0.08, 0.010], [0.092, 0.004], [0.1, 0.0]].map(Object.freeze));
+const NOSE_W = Object.freeze([[0.036, 0.019], [0.046, 0.017], [0.056, 0.011], [0.08, 0.008], [0.1, 0.009]].map(Object.freeze));
 export const LIPS = Object.freeze({ y: Object.freeze([0.021, 0.037]), m: 0.0045, w: 0.024, mouth: 0.0312, mouthM: 0.0018, chin: Object.freeze([0.011, 0.004, 0.019]),
   eye: Object.freeze({ x: 0.033, y: 0.088, r: Object.freeze([0.013, 0.011]), m: 0.007 }), cheek: Object.freeze({ y: 0.074, a: 0.9, m: 0.004 }) });
 // the figure's head and neck are not drawn above y (bind frame: just under its chin) within x0 of the spine, the line rising steeply
@@ -73,17 +73,20 @@ export function headAt(i, j) {
 
 // the cap: its crown a dome over the skull (CAP_FORM: its centre, half sizes across, up, ahead and behind), its sweatband on a plane
 // tilted down toward the back (band: its height at the front, at the back), six gores puffed a few millimetres between their seams
-// (puff), the crown a little flattened under the button (flat), the cloth's soft dents (dent: their height); the brim pre-curved:
+// (puff), the crown a little flattened under the button (flat), the cloth's soft dents (dent: their height), the front panels folded in
+// (crease, fold: the soft cotton of an unstructured cap, never a moulded shell); the brim pre-curved:
 // its reach ahead at the middle, its ends' angle round the band, how far it droops at its sides and tilts down ahead, its thickness
 export const CAP_FORM = Object.freeze({ c: Object.freeze([0, 0.104, -0.004]), r: Object.freeze([0.088, 0.114, 0.114, 0.106]), e: 2.6, band: Object.freeze([0.126, 0.074]),
-  gores: 6, puff: 0.0028, flat: 0.05, dent: 0.0012, brim: Object.freeze({ reach: 0.074, end: 1.2, droop: 0.026, tilt: 0.2, thick: 0.004 }) });
+  gores: 6, puff: 0.0045, flat: 0.08, dent: 0.0035, crease: 0.006, fold: 0.45, brim: Object.freeze({ reach: 0.074, end: 1.2, droop: 0.026, tilt: 0.2, thick: 0.004 }) });
 const bandY = (a) => { const B = CAP_FORM.band; return (B[0] + B[1]) / 2 + (B[0] - B[1]) / 2 * Math.cos(a); };
 // a point of the crown at angle a round it (0 ahead, + toward the head's left) and polar share j (0 the button, 1 the band)
 function crownPt(a, j, puffK = 1) {
   const C = CAP_FORM, [rx, ry, rf, rb] = C.r, c = Math.cos(a), s = Math.sin(a);
   const cb = Math.max(-1, Math.min(1, (bandY(a) - C.c[1]) / ry)), phi = Math.acos(cb) * j;
   const seamK = Math.abs(Math.sin(a * C.gores / 2));   // 0 on a seam, 1 at a gore's middle
-  const r = 1 + puffK * (C.puff * seamK * seamK * Math.sin(Math.PI * Math.min(1, j * 1.15)) + C.dent * Math.sin(a * 5 + 1.3) * Math.sin(j * 7.0)) / 0.1;
+  // an unstructured cap's front panels folded in across the crown (crease: its depth, at the share fold down from the button)
+  const fold = C.crease * g2(j - C.fold, 0.12) * Math.max(0, c) ** 2;
+  const r = 1 + puffK * (C.puff * seamK * seamK * Math.sin(Math.PI * Math.min(1, j * 1.15)) + C.dent * Math.sin(a * 5 + 1.3) * Math.sin(j * 7.0) - fold) / 0.1;
   const y = C.c[1] + ry * Math.cos(phi) * (1 - C.flat * (1 - j) * (1 - j));
   // the crown's plan a rounded square (C.e), as the gores' panels sit square over the brow and the temples
   return [rx * Math.sin(phi) * pw(s, 2 / C.e) * r, y, (c > 0 ? rf : rb) * Math.sin(phi) * pw(c, 2 / C.e) * r + C.c[2]];
@@ -163,12 +166,18 @@ export function buildPilotHead(M, slots, { round = 56, rows = 48 } = {}) {
 // sun's flush on the nose, the cheeks and the ears (centres, radius, the ears' share, tint); the throat in the jaw's shade (its darkness); the shirt's
 // collar round the neck (its line's height ahead and behind, its band's depth); the cap's six gores (seams, top stitching, the
 // sweatband's stitch over the band, the brim's rows of stitching across its reach, the sweat's darkening near the band, the crown's sun
-// fade); the lens: a smoked shield under a blue mirror coat (its reflectance head on, its tint), the frame matte black
-export const HEAD_LOOK = Object.freeze({ skin: Object.freeze([0.36, 0.22, 0.15]), hair: Object.freeze([0.025, 0.095]), hairZ: Object.freeze([-0.06, 0.045]), hairCol: Object.freeze([0.030, 0.021, 0.015]),
+// fade); the lens: a smoked shield under a bronze mirror coat (its reflectance head on, its tint: a pale blue mirror read as a toy's), the frame matte black
+export const HEAD_LOOK = Object.freeze({ skin: Object.freeze([0.29, 0.21, 0.17]), hair: Object.freeze([0.025, 0.095]), hairZ: Object.freeze([-0.06, 0.045]), hairCol: Object.freeze([0.030, 0.021, 0.015]),
   stubble: Object.freeze({ y: Object.freeze([-0.008, 0.046]), z: 0.04, shade: Object.freeze([0.80, 0.79, 0.82]) }),
   flush: Object.freeze({ nose: Object.freeze([0, 0.052, 0.125]), cheek: Object.freeze([0.05, 0.068, 0.085]), r: 0.028, ear: 0.4, warm: Object.freeze([1.12, 0.92, 0.88]) }),
   jaw: 0.35, collar: Object.freeze({ y: Object.freeze([-0.034, 0.022]), m: 0.022 }), seam: 0.0018, stitch: 0.0007, brimRows: 6, sweat: 0.15, fade: 0.2,
-  lens: Object.freeze({ f0: 0.3, tint: Object.freeze([0.55, 0.62, 0.78]), smoke: Object.freeze([0.006, 0.006, 0.008]) }), frame: Object.freeze([0.016, 0.016, 0.017]) });
+  lens: Object.freeze({ f0: 0.3, tint: Object.freeze([0.46, 0.43, 0.38]), smoke: Object.freeze([0.006, 0.006, 0.006]) }), frame: Object.freeze([0.016, 0.016, 0.017]) });
+// the face's hollows in the head's frame, each a soft blob of occlusion on the sky's light (and a share k of the sun's, the skin's
+// darker there): the eye sockets under the glasses' lens, under the nose, the folds from the nose's wings to the mouth's corners, under
+// the lower lip; [centre x (mirrored), y, z], its radius, its depth; ear: the ear's bowl's depth
+export const FACE_AO = Object.freeze({ k: 0.35, ear: 0.45, blobs: Object.freeze([
+  Object.freeze({ c: Object.freeze([0.034, 0.086, 0.086]), r: 0.017, d: 0.6 }), Object.freeze({ c: Object.freeze([0, 0.038, 0.112]), r: 0.011, d: 0.45 }),
+  Object.freeze({ c: Object.freeze([0.024, 0.040, 0.098]), r: 0.010, d: 0.3 }), Object.freeze({ c: Object.freeze([0, 0.016, 0.104]), r: 0.008, d: 0.3 })]) });
 // the brim's shade on the face and the glasses (head frame): its plane's height, where it leaves the crown ahead, its reach and half width
 export const BRIM_SHADE = Object.freeze({ y: 0.115, z0: 0.1, reach: CAP_FORM.brim.reach, half: 0.09, sky: 0.5 });
 // the shader's rule (render/gliderPilot.js): true where the figure's own head is not drawn, at a bind-frame point

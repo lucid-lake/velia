@@ -15,7 +15,7 @@
 // harness's back panel (a sun-faded charcoal
 // nylon: the chase camera sees it most, and a saturated blue there read as a pool float)
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
-  gelcoat: Object.freeze([0.70, 0.70, 0.68]), waveM: 0.0018, peelM: 0.0003,
+  gelcoat: Object.freeze([0.64, 0.64, 0.62]), waveM: 0.0018, peelM: 0.0003,
   anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), film: Object.freeze([0.44, 0.45, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite
 // and bare slopes showing through it, the pale sand and boulders at the water's edge; rock: the share of a slope that is granite
@@ -28,15 +28,21 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
 // waxed glass-fibre wing reads in photos; not so far under it that a tight curve, the nose or a sill, turns to a chrome's mirror), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
+export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
 // soft edge where the sky meets the ground under the horizon over open water
 // the world's light on the gelcoat (worldShare): the least of the sky's light a face turned down to the shore keeps (the lake and
 // the forest's own bounce, the haze)
-export const WORLD_LIGHT = Object.freeze({ floor: 0.35 });
+export const WORLD_LIGHT = Object.freeze({ floor: 0.25 });
 export const HZ_N = 16;
+// the land a gloss surface mirrors under the craft (gGround: the craft's height over it, m; gCraft: its x, z): where R meets the
+// ground's plane, stands of forest (LOOK.land) broken by clearings of dry grass (meadow) and granite or dirt (rock, SHORE.granite) at
+// patch[0] m and patch[1] m (their shares: open, rock), so a wing's underside and a fuselage's lower side carry the ground passing under
+// it, never one flat tone; each noise fades to its mean where a patch spans under two pixels on the ground, and the ground hazes to the
+// skyline's far colour past haze[0] … haze[1] m (minH: the least height read, so a skim never stretches the ground to a smear)
+export const GROUND = Object.freeze({ meadow: Object.freeze([0.075, 0.07, 0.035]), patch: Object.freeze([90, 22]), open: 0.35, rock: 0.25, haze: Object.freeze([1500, 6000]), minH: 20 });
 export const RIDGE = Object.freeze({ base: 0.012, amp: 0.025, soft: 0.006, haze: 0.5, nearY: Object.freeze([0.04, 0.2]), shore: 0.02 });
 const f4 = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f4).join(', ')})`;
 export const GLIDER_LOOK_WGSL = `
@@ -65,6 +71,7 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
 // lake … 1 all land). So a polished wing carries the shore's forest, its sand line, the horizon and the lake, never the sky upside
 // down; the shore is fixed to the world, so it slides along the skin as the craft turns
 var<private> gEnvLand: f32 = 0.0;
+var<private> gGround: f32 = 100.0; var<private> gCraft: vec2f = vec2f(0.0);
 var<private> gHz: array<vec4f, ${HZ_N / 4}>; var<private> gSh: array<vec4f, ${HZ_N / 4}>;
 // the value on bearing i of a ring of HZ_N held in vec4s, picked by selects from constant reads (a private array read by a varying index
 // spills to memory on many GPUs)
@@ -87,6 +94,20 @@ fn skylineAt(R: vec3f) -> f32 {
 // the eye by LOOK.slope, so the lake a craft mirrors reads as the deep blue the game's water shows to its horizon, never the sky's
 // near-white a flat pane gives at grazing
 fn lakeFresnel(d: f32) -> f32 { return 0.02 + 0.98 * pow(1.0 - min(d + ${f4(LOOK.slope)}, 1.0), 5.0); }
+// the ground under the craft seen along R (d: how far R looks down, its sine; fw: R's turn over a pixel): stands of forest, meadows
+// and rock where R meets the ground's plane, faded to their mean by the pixel's footprint there, hazed toward the sky's far colour
+fn groundMirror(R: vec3f, d: f32, lit: vec3f, fw: f32, far: vec3f) -> vec3f {
+  let h = max(gGround, ${f4(GROUND.minH)}); let dd = max(d, 0.01); let L = h / dd;
+  let g = gCraft + vec2f(R.x, R.z) / max(length(vec2f(R.x, R.z)), 1e-4) * L * sqrt(max(1.0 - dd * dd, 0.0));
+  let foot = fw * L / dd;   // the pixel's footprint on the ground (m)
+  let kA = 1.0 - smoothstep(0.25, 0.5, foot / ${f4(GROUND.patch[0])}); let kB = 1.0 - smoothstep(0.25, 0.5, foot / ${f4(GROUND.patch[1])});
+  let a = mix(0.5, gn(g / ${f4(GROUND.patch[0])} + vec2f(3.7, 1.9)), kA); let b = mix(0.5, gn(g / ${f4(GROUND.patch[1])} + vec2f(8.3, 5.1)), kB);
+  let n = 0.65 * a + 0.35 * b;
+  let open = smoothstep(${f4(1 - GROUND.open - 0.1)}, ${f4(1 - GROUND.open + 0.1)}, n) * mix(${f4(GROUND.open)}, 1.0, kA);
+  let rock = smoothstep(0.55, 0.8, mix(0.5, gn(g / ${f4(GROUND.patch[1] * 1.7)} + vec2f(1.3, 9.7)), kB)) * open;
+  let land = mix(mix(${v3(LOOK.land)} * (0.75 + 0.5 * b), ${v3(GROUND.meadow)}, open), ${v3(SHORE.granite)}, ${f4(GROUND.rock / GROUND.open)} * rock);
+  return mix(land * lit, far, smoothstep(${f4(GROUND.haze[0])}, ${f4(GROUND.haze[1])}, L));
+}
 fn envAt(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
   let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI; let d = max(-R.y, 0.0);
@@ -126,7 +147,7 @@ fn envSkyline(R: vec3f) -> vec3f {
   let d = max(-R.y, 0.0);
   let lake = ${v3(LOOK.lake)} * lit + mix(sky, mix(shoreLand(r, m, sh, lit, fw), sky, haze), hillsM) * lakeFresnel(d);
   let down = 1.0 - smoothstep(sh - soft * 0.5, sh + soft * 0.5, R.y);
-  return mix(mix(sky, land, hills), mix(lake, ${v3(LOOK.land)} * lit, gEnvLand), down);
+  return mix(mix(sky, land, hills), mix(lake, groundMirror(R, d, lit, fw, sky), gEnvLand), down);
 }
 fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);

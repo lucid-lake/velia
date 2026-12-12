@@ -25,7 +25,7 @@ import { PILOT_LIGHT_WGSL } from './pilotLight.js';
 import { CLASSES } from './kayak/asset.js';
 import { createFigureRig } from './figureRig.js';
 import { PILOT, HANG, GRIP } from './gliderMesh.js';
-import { COCKPIT_SUN_WGSL } from './sailplaneMesh.js';
+import { COCKPIT_SUN_WGSL, COCKPIT_SUN } from './sailplaneMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { NECK_CUT } from './pilotHead.js';
 
@@ -107,7 +107,7 @@ export const COCKPIT_BOUNCE = Object.freeze({ k: 0.22, warm: Object.freeze([1.0,
 // ridges' share of the cloth's colour), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
 // their rate along the leg, rad/m, the noise that bends them, rad, and how far each one's depth runs apart, 0 … 1: never a stack of
 // even rings); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
-export const SUIT = Object.freeze({ drape: 0.007, crease: 0.0045, ripple: 0.0028, pull: Object.freeze([0.0035, 70, 40]), shade: 0.16, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
+export const SUIT = Object.freeze({ drape: 0.010, crease: 0.0065, ripple: 0.004, pull: Object.freeze([0.0035, 70, 40]), shade: 0.28, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
@@ -118,7 +118,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0));
     // the sailplane's pilot: the white cockpit's warm bounce from below, then the sills' shade on the sun (render/sailplaneMesh.js cockpitSun)
-    if (INS[I + 11u].w > 0.5) { skyAdd += sunPerp() * ${v3(COCKPIT_BOUNCE.warm)} * ${COCKPIT_BOUNCE.k.toFixed(3)} * (0.5 - 0.5 * dot(c1, nF)); sunVis *= cockpitSun(v.lp, vec3f(dot(c0, s), dot(c1, s), dot(c2, s))); seatUp = c1; } }`],
+    // and the sky's light through the smoked acrylic
+    if (INS[I + 11u].w > 0.5) { skyAdd += sunPerp() * ${v3(COCKPIT_BOUNCE.warm)} * ${COCKPIT_BOUNCE.k.toFixed(3)} * (0.5 - 0.5 * dot(c1, nF)); sunVis *= cockpitSun(v.lp, vec3f(dot(c0, s), dot(c1, s), dot(c2, s))); skyMul *= ${COCKPIT_SUN.glass.toFixed(3)}; seatUp = c1; } }`],
   // the seated pilot's gloss mirrors the sky only where it looks up out of the cockpit (seatUp: the airframe's up; a downward look sees
   // the tub, not the sky: the sky's pale blue had ringed the gloves and the sleeves)
   ['  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);',
