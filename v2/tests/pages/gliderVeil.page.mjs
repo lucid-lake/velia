@@ -154,7 +154,8 @@ try {
       await t.booted(`${label}: the reload`, () => window.__velia?.birthplaces?.current === 'zephyr-cove');
     } });
     check(navs > 0 && f.drawn, `${label}: the page reloaded and the glider's view drawn (${navs} navigations, ${f.n} frames)`);
-    check(f.leak === 0, `${label}: no frame of the boat or the sail HUD on the new page before the glider (${f.leak} of ${f.shown}${f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : ''})`);
+    const at = f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : '';
+    check(f.leak === 0, `${label}: no frame of the boat or the sail HUD on the new page before the glider (${f.leak} of ${f.shown}${at})`);
     await lifted(t, label);
     check(t.errors.length === 0, `${label}: no page errors (${t.errors[0] ?? 'none'})`);
     await t.close();
