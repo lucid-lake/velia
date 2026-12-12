@@ -235,8 +235,10 @@ test('a hard crash breaks the hang glider\'s wing: the side that struck folds up
   assert.equal(fold(14, { kind: 'water' })[2], 0, 'the lake');
   assert.equal(fold(14, { polar: POLARS.para })[2], 0, 'the paraglider (its canopy comes down)');
   // the vertex shader turns only the struck side outboard of the hinge, by the fold's share of HANG_FOLD.deg
-  const fa = (u, fd) => wgslScope(GLIDER_WGSL(''), 'let fd = GI[').lets(['fd', 'fs', 'fa'], { GI: Array(64).fill({ w: fd }), uc: { x: u } }).fa;
+  const fa = (u, fd) => wgslScope(GLIDER_WGSL(''), 'let fd = GI[').lets(['fd', 'fs', 'fk', 'fa'], { GI: Array(64).fill({ w: fd }), uc: { x: u } }).fa;
   const full = HANG_FOLD.deg * Math.PI / 180;
   assert.ok(Math.abs(fa(-0.8, -1) - full) < 1e-3 && fa(0.8, -1) === 0 && fa(-0.2, -1) === 0, 'the left wing outboard of the hinge');
   assert.ok(Math.abs(fa(0.8, 0.5) - full / 2) < 1e-3 && fa(0.8, 0) === 0, 'by the amount; none in flight');
+  const halfway = fa(-(HANG_FOLD.hingeU + HANG_FOLD.bendU / 2), -1);
+  assert.ok(halfway > full * 0.3 && halfway < full * 0.7, `a bend over the span, never one sharp crease: ${(halfway / full).toFixed(2)} of the turn half way`);
 });

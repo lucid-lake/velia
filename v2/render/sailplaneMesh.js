@@ -125,6 +125,25 @@ export const SAIL_PLANFORM = Object.freeze([[0, leZ(0)], [HALF, leZ(1)], [HALF, 
 
 // ── the fuselage ──
 // its section at z: the rows interpolated on a Catmull-Rom spline, the nose rounding off as an ellipse ahead of the first row
+// the root fairing's radius (m) at the chord's middle, tapering to nothing at the leading and trailing edges (taper: the power on the
+// chord's sine)
+export const ROOT_FILLET = Object.freeze({ r: 0.09, taper: 0.6 });
+// the fuselage's half width at height y over its section at z (its superellipse)
+export function bodyHalfAt(z, y) {
+  const b = bodyAt(z), h = y > b.yc ? b.top + bulgeAt(z) : b.low, q = Math.min(1, Math.abs(y - b.yc) / h);
+  return b.a * Math.max(0, 1 - q ** BODY.e) ** (1 / BODY.e);
+}
+// a point of the root fairing (the right side; i along the root chord, j from the wing's skin to the fuselage's side; up: over the wing)
+export function filletAt(i, j, up) {
+  const sgn = up ? 1 : -1, z0 = wingAt(0, i, up)[2], sec = bodyAt(z0);
+  // over the wing the fillet stays under half the room to the fuselage's top (the wing sits high on the body)
+  const x0 = bodyHalfAt(z0, WING.y), room = up ? (sec.yc + sec.top + bulgeAt(z0) - wingAt(x0 / HALF, i, up)[1]) / 2 : Infinity;
+  const R = Math.min(ROOT_FILLET.r, room) * Math.sin(Math.PI * i) ** ROOT_FILLET.taper;
+  const w = wingAt((x0 + R) / HALF, i, up);
+  const xc = bodyHalfAt(w[2], w[1]), xt = bodyHalfAt(w[2], w[1] + sgn * R);
+  const p0 = [xc + R, w[1]], p1 = [xc, w[1]], p2 = [xt, w[1] + sgn * R], a = (1 - j) * (1 - j), b = 2 * j * (1 - j), c = j * j;
+  return [a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1], w[2]];
+}
 export function bodyAt(z) {
   const R = BODY.rows, n = R.length;
   if (z <= R[0][0]) { const k = Math.sqrt(Math.max(0, 1 - ((R[0][0] - z) / (R[0][0] - BODY.noseZ)) ** 2)); return { yc: R[0][1], a: R[0][2] * k, top: R[0][3] * k, low: R[0][4] * k }; }
@@ -324,8 +343,12 @@ export function buildSailMesh() {
     tube(nk, brow, 0.09, 0.10, seg, SLOT.glove, null, 1); tube(brow, top, 0.105, 0.09, seg, SLOT.trouser, null, 1);
   };
 
+  // the wing's root fairing: a fillet top and bottom from the wing's skin round into the fuselage's side (ROOT_FILLET), so the wing
+  // grows out of the body as a moulded glass-fibre airframe does, never a slab pushed into it
+  const fillet = (nu, nv) => { for (const up of [true, false]) grid((i, j) => filletAt(i, j, up), nu, nv, () => SLOT.sailBody, { flip: !up }); };
+
   // ── near ──
-  wing(38, 22);
+  wing(38, 22); fillet(16, 6);
   lower(14, 40); upper(Z0, CANOPY.z0, 14, 10); upper(CANOPY.z1, Z1, 14, 28);
   fin(10, 16); stab(10, 14); bullet(12);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);

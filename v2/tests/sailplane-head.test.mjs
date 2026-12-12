@@ -149,3 +149,36 @@ test('the whole trailing edge is hinged: the flaps inboard of the ailerons carry
   assert.equal(outer(SAIL_FLAP.span[0] - 0.02), 0, 'the root');
   assert.ok(SAIL_FLAP.span[1] === SAIL_AIL.span[0] && SAIL_FLAP.gapM > 0.002, 'the flap runs to the aileron, a gap between');
 });
+
+test('every pilot keeps their colours (a blue jacket over khaki trousers, never one grey); a crash\'s needles fall as dark debris, never pale dots', async () => {
+  const { STAND_IN, MOTE_ALB } = await import('../render/glider.js');
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+  assert.ok(chroma(STAND_IN.top) > 0.6 && STAND_IN.top[2] > STAND_IN.top[0], `a blue jacket (${STAND_IN.top.map((x) => x.toFixed(3))})`);
+  assert.ok(chroma(STAND_IN.trouser) > 0.25 && STAND_IN.trouser[0] > STAND_IN.trouser[2] && lum(STAND_IN.trouser) > 1.3 * lum(STAND_IN.top), 'khaki trousers, lighter than the jacket');
+  assert.ok(lum(MOTE_ALB[1]) < 0.06, 'the needles dark');
+});
+
+test('the hang glider\'s leg bag carries its compression straps in the webbing\'s grey, a ladder lock on each side; none between them nor under the belly', async () => {
+  const { POD_STRAP } = await import('../render/glider.js');
+  const at = (z, ny = 0.5, x = 0.05) => { const S = wgslScope(W, 'let legStrap = '), env = { lp: { x, z }, nw: { y: ny }, aa: 1e-4, gband: (d, w) => (Math.abs(d) < w ? 1 : 0), smoothstep: (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); },
+    vec2f: (...a) => a, rbox: (q, b) => Math.max(Math.abs(q[0]) - b[0], Math.abs(q[1]) - b[1]), shoulder: 0, chest: 0 };
+    return { ...S.lets(['legStrap', 'lad', 'ladder', 'web'], env) }; };
+  assert.equal(at(POD_STRAP.z[0]).web, 1, 'the first strap'); assert.equal(at(POD_STRAP.z[1]).web, 1, 'the second');
+  assert.equal(at((POD_STRAP.z[0] + POD_STRAP.z[1]) / 2).web, 0, 'none between');
+  assert.equal(at(POD_STRAP.z[0], -0.6).legStrap, 0, 'none under the belly');
+  assert.equal(at(POD_STRAP.z[0], 0, POD_STRAP.buckleX).ladder, 1, 'the ladder lock on the side');
+  const alb = wgslScope(W, 'metalA, bk);').expr('alb = ', { alb: 1, ladder: 1, mix: (a, b, t) => a + (b - a) * t, vec3f: (...a) => a[0] });
+  assert.ok(alb < 0.05, 'a black buckle');
+});
+
+test('the wing grows out of the fuselage through a root fairing: a fillet over and under the wing from its skin round to the body\'s side, none at the leading and trailing edges', async () => {
+  const { filletAt, bodyHalfAt, ROOT_FILLET } = await import('../render/sailplaneMesh.js');
+  for (const up of [true, false]) {
+    const a = filletAt(0.5, 0, up), b = filletAt(0.5, 1, up);
+    assert.ok(a[0] - b[0] > 0.03, `the fillet spans out from the body ${(a[0] - b[0]).toFixed(3)} m`);
+    assert.ok(up ? b[1] > a[1] + 0.02 : b[1] < a[1] - 0.05, 'up the body\'s side over the wing, down it under');
+    assert.ok(Math.abs(b[0] - bodyHalfAt(b[2], b[1])) < 0.003, 'it ends on the body\'s skin');
+    const e = filletAt(0, 0, up), f = filletAt(0, 1, up); assert.ok(Math.hypot(e[0] - f[0], e[1] - f[1]) < 0.002, 'none at the leading edge');
+  }
+  assert.ok(ROOT_FILLET.r >= 0.06, 'a moulded radius');
+});

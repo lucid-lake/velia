@@ -5,7 +5,7 @@
 // shoulder's width apart, the legs together inside the pod. For a landing the body swings upright about the hips by k × 80° (the pod's
 // own turn in render/glider.js) and the legs come down out of the pod, the hands moving one at a time (the left first, the right
 // 1.25 s later, as the T2 manual asks) from the basetube to the uprights at shoulder height. Dressed as a pilot: a
-// dark slate flight suit over the arms and legs, charcoal trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
+// faded blue flight jacket over the arms, khaki trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
 // helmet and its visor are the wing's mesh: the helmet is carried by the figure's head (headRows), so it sits on the real head.
 //   pilotTargets(k) → the figure's targets in the wing frame (k: 0 prone … 1 upright)   pure
 //   waveTargets(targets, k, t) → targets with the right hand raised and waving (the crash's "unhurt")   pure
@@ -29,9 +29,10 @@ import { COCKPIT_SUN_WGSL } from './sailplaneMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { NECK_CUT } from './pilotHead.js';
 
-// the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
+// the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here); the kit a faded blue
+// jacket over khaki trousers, two colours apart, so the pilot reads as a person in clothes from any light, never a grey mannequin
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
-  kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }),
+  kit: Object.freeze({ top: '#28486E', shorts: '#57503F', shoes: '#3A3530' }),
   cap: Object.freeze([0.20, 0.18, 0.14, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the

@@ -79,7 +79,10 @@ export const STAND_IN = Object.freeze({ top: Object.freeze(hexLinear(PILOT_LOOK.
   shoe: Object.freeze(hexLinear(PILOT_LOOK.kit.shoes)), glove: GLOVE.palm, skin: Object.freeze([0.30, 0.19, 0.13]), cap: Object.freeze(PILOT_LOOK.cap.slice(0, 3)) });
 // the sailplane pilot's sculpted head is drawn with the figure only (its body; the stand-in has its own), never round an eye in it
 export const drawsHead = (runs, figure, eyeInHead) => !!runs.head && !!figure && !eyeInHead;
-export const MOTES_MAX = 256;   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
+export const MOTES_MAX = 256;
+// the motes' colours (linear, by kind): a thermal's pollen, a crown's needles and bits of leaf (dark: they fall in the crown's shade and
+// read as debris, never as pale dots hung round the trees), the ground's dust, the crash's spray, the feet's spray
+export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.05, 0.055, 0.03], [0.55, 0.46, 0.34], [0.85, 0.9, 0.95], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
 // the sailplane's wing bends up with the load: its tip SAIL_FLEX m per g over the 1 g shape
 export const SAIL_FLEX = 0.30;
 // the harness's armholes: the pod is open within this of each upper arm's bone (m)
@@ -89,6 +92,9 @@ export const ARMHOLE_M = 0.072;
 export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, bindM: 0.014 });
 // the pod's cloth: the back's centre panel's seams (m across from the keel line) and the weave's share of the nylon's light up close
 export const POD_CLOTH = Object.freeze({ seamX: 0.07, weave: 0.2 });
+// the leg bag's compression straps: their places along the body (m, the wing frame's z), the webbing's width, each ladder-lock buckle's
+// place out on the side and its half sizes (across, along)
+export const POD_STRAP = Object.freeze({ z: Object.freeze([0.62, 0.98]), webM: 0.038, buckleX: 0.12, buckle: Object.freeze([0.022, 0.026]) });
 // the pod's Cordura (linear): its sides near black, the leg fairing past the waist a charcoal a shade lighter, the belly between (a
 // competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade
 // over it (a pale piping outlined the pod like a toy's moulding); the waist's seam and the tail's rim sewn welts in the cloth's own shade
@@ -121,9 +127,11 @@ export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 // the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
-// hingeU of the half span the wing turns up about a line along the keel by deg at the full amount, and back by sweep of the distance
-// it turns through (the leading edge snapped at the crossbar's end)
-export const HANG_FOLD = Object.freeze({ hingeU: 0.42, deg: 65, sweep: 0.35 });
+// hingeU of the half span the wing turns up about a line along the keel by deg at the full amount, bending over bendU of the half span
+// (a tube bent and a sail creased over a span, never one sharp fold), and back by sweep of the distance it turns through (the leading
+// edge snapped at the crossbar's end); the broken side's sail slack: rippled down by slackM toward the trailing edge, slackK rad per
+// unit of span
+export const HANG_FOLD = Object.freeze({ hingeU: 0.42, bendU: 0.22, deg: 65, sweep: 0.35, slackM: 0.12, slackK: 38 });
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
 // hysteresis about the last level); and the 6 km draw limit
@@ -348,8 +356,11 @@ fn podSlope(p: vec3f) -> vec2f {
     p.y += flexY(uc.x, uc.y, pIn.x);
     // a hard crash's broken wing (HANG_FOLD): the side that struck turned up and back outboard of the hinge
     let fd = GI[${WR + 1}].w; let fs = select(-1.0, 1.0, fd >= 0.0);
-    let fa = step(${f(HANG_FOLD.hingeU)}, uc.x * fs) * abs(fd) * ${f(HANG_FOLD.deg * DEG)};
+    let fk = smoothstep(${f(HANG_FOLD.hingeU)}, ${f(HANG_FOLD.hingeU + HANG_FOLD.bendU)}, uc.x * fs) * abs(fd);
+    let fa = fk * ${f(HANG_FOLD.deg * DEG)};
     if (fa > 0.0) {
+      // the broken side's sail gone slack: its cloth rippled loose between the battens
+      p.y -= ${f(HANG_FOLD.slackM)} * fk * (0.5 + 0.5 * sin(uc.x * ${f(HANG_FOLD.slackK)} + uc.y * 7.0)) * uc.y;
       let fx0 = fs * ${f(HANG_FOLD.hingeU * HANG.spanM / 2)}; let fdx = p.x - fx0; let ft = fs * fa;
       p = vec3f(fx0 + fdx * cos(ft) - p.y * sin(ft), fdx * sin(ft) + p.y * cos(ft), p.z + abs(fdx) * sin(fa) * ${f(HANG_FOLD.sweep)});
       n = vec3f(n.x * cos(ft) - n.y * sin(ft), n.x * sin(ft) + n.y * cos(ft), n.z);
@@ -600,7 +611,12 @@ fn pilotBrim(hp: vec3f, sH: vec3f) -> f32 {
       let tab = step(0.0, tabX) * step(tabX, ${f(BUCKLE.tabs[1])}) * step(abs(chestD), ${f(BUCKLE.tabs[2])}) * bk;
       let rib = gline(fract(chestD / ${f(BUCKLE.rib)} + 0.5) - 0.5, 0.25, aa / ${f(BUCKLE.rib)}) * tab;
       let stitch = max(gline(abs(sD) - wHalf * 0.72, 0.0012, aa) * shoulder, gline(abs(chestD) - ${f(HARNESS.chestWebM / 2)} * 0.7, 0.0012, aa) * chest) * step(0.45, fract((lp.z + lp.x) * 140.0));
-      let web = max(shoulder, chest);
+      // the leg bag's compression straps round its top and sides (POD_STRAP), each with its ladder-lock buckle on the side: the
+      // webbing's grey across the dark Cordura, so the bag reads as a harness's, never a smooth float
+      let legStrap = max(gband(lp.z - ${f(POD_STRAP.z[0])}, ${f(POD_STRAP.webM / 2)}, aa), gband(lp.z - ${f(POD_STRAP.z[1])}, ${f(POD_STRAP.webM / 2)}, aa)) * smoothstep(-0.35, -0.15, nw.y);
+      let lad = min(rbox(vec2f(abs(lp.x) - ${f(POD_STRAP.buckleX)}, lp.z - ${f(POD_STRAP.z[0])}), ${v2(POD_STRAP.buckle)}, 0.004), rbox(vec2f(abs(lp.x) - ${f(POD_STRAP.buckleX)}, lp.z - ${f(POD_STRAP.z[1])}), ${v2(POD_STRAP.buckle)}, 0.004));
+      let ladder = (1.0 - smoothstep(-0.0008, 0.0008, lad)) * step(-0.2, nw.y);
+      let web = max(max(shoulder, chest), legStrap);
       let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
       // the back's cloth pulled by the shoulder straps and the weight in the harness: creases running back and out from each strap's
@@ -640,7 +656,8 @@ fn pilotBrim(hp: vec3f, sH: vec3f) -> f32 {
       let weaveP = (gn(vec2f(lp.x, lp.z) * 1400.0) - 0.5) * (1.0 - smoothstep(0.0006, 0.0018, aa));
       alb *= (1.0 - 0.45 * cseam) * (1.0 + ${f(POD_CLOTH.weave)} * weaveP);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
-      alb = mix(alb, ${v3(POD_SIDE.pipe)}, max(pipe, tape) * 0.9);
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, pipe * 0.9);
+      alb = mix(alb, vec3f(0.16, 0.165, 0.17), tape * 0.9);   // the zip's tapes a grey the chase camera sees along each side
       alb *= 1.0 - 0.45 * band;   // the waist's seam a sewn welt in the cloth's own shade, never a pale ring
       alb = mix(alb, vec3f(0.19, 0.195, 0.2), web);
       alb = mix(alb, vec3f(0.06), stitch * 0.6);
@@ -651,6 +668,7 @@ fn pilotBrim(hp: vec3f, sH: vec3f) -> f32 {
       alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
+      alb = mix(alb, vec3f(0.035, 0.036, 0.04), ladder);   // the ladder locks' black anodised aluminium
       // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
       col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), 0.6, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
         mix(mix(mix(0.95, 0.9, backW), 0.6, tail), 0.0, bk), 0.0);
@@ -1070,7 +1088,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   let s = normalize(F.sun.xyz); let V = normalize(v.world - F.cam.xyz);
   let wet = v.kind >= 3u; let g = select(0.3, 0.6, v.kind == 0u || wet); let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
   let a = clamp(v.a * (1.0 - r2), 0.0, select(0.9, 0.6, v.kind == 0u));
-  let alb = array<vec3f, 5>(vec3f(0.9, 0.82, 0.62), vec3f(0.16, 0.17, 0.08), vec3f(0.55, 0.46, 0.34), vec3f(0.85, 0.9, 0.95), vec3f(0.85, 0.9, 0.95))[v.kind];
+  let alb = array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[v.kind];
   let sky = ambientAt(vec3f(0.0, 1.0, 0.0));
   // needles and dust: lit like leaves and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
   let lit = select(alb * (sunPerp() * 0.3 + sky * 0.5), alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), wet);

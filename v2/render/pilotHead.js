@@ -137,20 +137,20 @@ function patch(M, f, nu, nv, slot, uc, { flipN = false } = {}) {
 }
 // the head into the builder: slots { skin, cap, shades } (render/gliderMesh.js SLOT); u, c: the head's skin (0, j up it), the ears
 // (1, j), the crown (0, j), the brim (1 top, 2 under, j out), the sweatband's button (3); the lens (0, j), the frame and temples (1)
-export function buildPilotHead(M, slots, { round = 72, rows = 64 } = {}) {
+export function buildPilotHead(M, slots, { round = 56, rows = 48 } = {}) {
   patch(M, headAt, round, rows, slots.skin, (i, j) => [0, j], { flipN: true });
   for (const side of [1, -1]) patch(M, (i, j) => earAt(i, j, side), 14, 8, slots.skin, (i, j) => [1, j], { flipN: side < 0 });
-  patch(M, capAt, round, 18, slots.cap, (i, j) => [0, j]);
+  patch(M, capAt, round, 14, slots.cap, (i, j) => [0, j]);
   patch(M, (i, j) => brimAt(i, j, true), 24, 6, slots.cap, (i, j) => [1, j], { flipN: true });
   patch(M, (i, j) => brimAt(i, j, false), 24, 6, slots.cap, (i, j) => [2, j]);
   patch(M, (i, k) => { const t = brimAt(i, 1, true), b = brimAt(i, 1, false); return t.map((x, q) => x + (b[q] - x) * k); }, 24, 1, slots.cap, () => [2, 1]);
   // the button on the crown: a small cloth-covered dome
   patch(M, (i, j) => { const t = i * 2 * Math.PI, r = 0.0075 * Math.sin(j * Math.PI / 2), top = crownPt(0, 0, 0); return [r * Math.sin(t), top[1] + 0.003 * Math.cos(j * Math.PI / 2), top[2] + r * Math.cos(t)]; }, 10, 3, slots.cap, () => [3, 0], { flipN: true });
-  patch(M, lensAt, 40, 6, slots.shades, (i, j) => [0, j], { flipN: true });
+  patch(M, lensAt, 32, 6, slots.shades, (i, j) => [0, j], { flipN: true });
   // the frame: a thin bar along the lens's top, the temples back to over the ears
   const S = SHADES, bar = (i) => { const p = lensAt(i, 1); return [p[0], p[1] + S.rim * 0.5, p[2]]; };
   patch(M, (i, j) => { const p = bar(i), a = j * 2 * Math.PI, n = [Math.sin((i - 0.5) * 2 * S.end), 0, Math.cos((i - 0.5) * 2 * S.end)];
-    return [p[0] + n[0] * S.rim * Math.cos(a), p[1] + S.rim * Math.sin(a), p[2] + n[2] * S.rim * Math.cos(a)]; }, 32, 5, slots.shades, () => [1, 0]);
+    return [p[0] + n[0] * S.rim * Math.cos(a), p[1] + S.rim * Math.sin(a), p[2] + n[2] * S.rim * Math.cos(a)]; }, 24, 5, slots.shades, () => [1, 0]);
   for (const side of [1, -1]) {
     const from = lensAt(side > 0 ? 1 : 0, 0.75), to = [side * S.temple.to[0], S.temple.to[1], S.temple.to[2]];
     patch(M, (i, j) => { const p = from.map((x, q) => x + (to[q] - x) * i), a = j * 2 * Math.PI; return [p[0] + side * S.temple.r * Math.cos(a) * 0.6, p[1] + S.temple.r * Math.sin(a) * 1.6, p[2]]; },
