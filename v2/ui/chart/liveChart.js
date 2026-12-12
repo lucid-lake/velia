@@ -62,11 +62,11 @@ import { drawLateralBuoy, drawSpecialBuoy } from './sailorGlyphs.js'; import { S
 import { PISTE, pistesWanted, decodePistes, drawPistes, resortLabels, onLand, fullGround } from './pistes.js';   // the resorts' runs and lifts, their names
 import { feature } from '../../../src/core/features.js';   // lakeHalf: a phone frees the sheets the view has left
 import { REFUSALS } from '../birthplaceCard.js';
-import { drawTessieGlyph, tessieGlyphWidth, tessieGlyphSvg } from './tessieGlyph.js';
-import { sailGlyphSvg, sloopPath } from './sailGlyph.js';
+import { drawTessieGlyph, tessieGlyphWidth } from './tessieGlyph.js';
+import { sloopPath } from './sailGlyph.js';
 import { nameSprite, labelSprite } from './nameSprite.js';   // each name drawn once into its sprite
 import { harbourRingR } from './harbourGlyph.js';   // the harbour's mark in Tessie's view: a mooring cleat in a ring (the start tied up in a slip)
-import { drawStartPin, startPinSize, startPinSvg } from './startPin.js';
+import { drawStartPin, startPinSize } from './startPin.js';
 import { drawLeader } from './nameLeader.js';   // a start's pin: a teardrop with a pennant (the harbour's, a cleat)
 import { chartAriaLabel, SIZES, INK, HIT_PX, ACTION_WORDS, NAMES, chartView, zoomAbout, panBy, clampView, coverBox, panBoxFor, zoomRange, centreFor, classVisible,
   fadeTo, buildPois, aimOf, poiShown, hitTest, nearestStart, walkOrder, layoutLabels, ease, sheetWanted, pastExtent, boatMark, FAR_NAMES, STATE_LINE, FAR_NAME_MPP, namesNear, activeCorners, DEEPEST } from './chartModel.js';
@@ -74,7 +74,7 @@ import { buildNames, nameRank, labelled, MARK, createIslandScan } from './chartN
 import { mountMapUx, drawWake, nearestOf, UX } from './mapUx.js';   // with ux (the mock): the cursor's reading, the layers, your wake
 import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE, KEY_ZOOM } from './edgePan.js';
 import { pageFocus } from '../../../src/ui/focusStack.js';
-import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
+import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, startMarks, startLine, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
 import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
@@ -370,7 +370,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
       const depth = sources.depth ? (x, z) => { const k = `${Math.round(x)}|${Math.round(z)}`; let d = depthMemo.get(k); if (d === undefined) { try { d = sources.depth(x, z); } catch { d = null; } if (depthMemo.size > 400) depthMemo.clear(); depthMemo.set(k, d); } return d; } : null;
       const env = { depth, deepM: src('deepM', 10) };
       rows = lensRows(rows, lens, env, curMode)
-        .map((r) => (r.kind === 'birthplace' ? { ...r, mark: '', line: depth ? `${Math.round(depth(r.at ? r.at[0] : r.x, r.at ? r.at[1] : r.z))} m of water.` : r.line } : r));
+        .map((r) => (r.kind === 'birthplace' ? { ...r, mark: '', line: startLine(lens, r, depth) } : r));
       const b = b2;
       if (b) rows.push({ id: 'second', kind: 'second', x: b.x, z: b.z, heading: b.heading ?? 0, name: 'The boat', line: '', zoomClass: 'A', action: lens.actions('second', curMode) ?? null });
     }
@@ -852,7 +852,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     const a0 = actsOf(r0, sailFirst), r = a0 ? { ...r0, action: null, actions: a0 } : r0;
     selId = r.id; focusId = r.id;
     if (curMode === 'entrance' && r.kind !== 'birthplace') pendingDest = (r.action ?? r.actions?.[0]) === 'startNear' ? destOf(r) : null;
-    cardT.textContent = r.name; cardLg.innerHTML = r.kind === 'birthplace' ? `${startPinSvg('pn', 20, { lit: !!r.lit, harbour: !!r.harbour })}${sailGlyphSvg('sg', 17)}${r.mark ? tessieGlyphSvg('tg', 17, 1.5) : ''}` : ''; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
+    cardT.textContent = r.name; cardLg.innerHTML = r.kind === 'birthplace' ? startMarks(lens, r) : ''; cardW.textContent = r.line ?? ''; cardSay.textContent = '';
     const first = r.action ?? r.actions?.[0] ?? null;
     cardGo.hidden = !first; cardGo.textContent = first ? WORDS[first] : ''; cardGo.dataset.act = first ?? ''; card.dataset.first = first ?? '';   // the entrance's Start nearby and sail here: a wider card, the button on one line
     cardMore.replaceChildren(...(r.actions ?? []).slice(1).map((a) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.act = a; b.textContent = WORDS[a]; return b; }));

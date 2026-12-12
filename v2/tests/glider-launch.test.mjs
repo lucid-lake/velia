@@ -1,7 +1,7 @@
 // The glider's Launch (v2/sim/glider/launch.js) on the real lake-wide terrain and the baked cover: every birthplace finds a
 // launch within 3.5 km at 12:00 and 18:45, never near a town, the same one twice, clear of the ground ahead, starting on the
 // circle round the eagle's thermal (its core on her right, a roll-in ahead); no land gives the lake launch; a dark sky glides the
-// hour; the search stays cheap.
+// hour; the search stays cheap; a start picked to launch from flies from a launch of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +11,8 @@ import { createCover } from '../sim/glider/cover.js';
 import { createThermals } from '../sim/thermals.js';
 import { createSun } from '../sim/sun.js';
 import { createAir } from '../sim/glider/lift.js';
+import { POLARS } from '../sim/glider/polars.js';
+import { gliderSitesOf } from '../sim/regions.js';
 
 const waters = JSON.parse(readFileSync(new URL('../../src/waters/tahoe-emerald.json', import.meta.url), 'utf8'));
 const table = JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8'));
@@ -119,4 +121,24 @@ test('the launch heads where the chase view holds the lake, a low sun out of the
       assert.ok(off >= LAUNCH.view.sunOffDeg * Math.PI / 180 - 1e-9, `${id} at ${hour}: the low sun ${(off * 180 / Math.PI).toFixed(0)}° off the view`);
     }
   }
+});
+
+test('a start picked to launch from flies from its own launch: two starts of one bay never share a slope, in any craft', () => {
+  const sites = gliderSitesOf(waters);
+  const own = (b, hour, polar) => launch(b, hour, { sites, polar: POLARS[polar], others: births.filter((o) => o !== b) });
+  for (const hour of [12, 18.75]) for (const polar of ['hang', 'para', 'sailplane']) {
+    const got = new Map(births.map((b) => [b.id, own(b, hour, polar)]));
+    for (const b of births) {
+      const { x, z } = got.get(b.id).site.slope, d = Math.hypot(x - b.x, z - b.z);
+      for (const o of births) if (o !== b) assert.ok(Math.hypot(x - o.x, z - o.z) >= d, `${polar} ${hour} ${b.id}: its launch is nearer ${o.id}`);
+      for (const o of births) if (o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 4000) {
+        const p = got.get(b.id).at.p, q = got.get(o.id).at.p;
+        assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1000, `${polar} ${hour}: ${b.id} and ${o.id} launch ${Math.round(Math.hypot(p.x - q.x, p.z - q.z))} m apart`);
+      }
+    }
+  }
+  const fannette = births.find((b) => b.id === 'fannette'), narrows = births.find((b) => b.id === 'narrows');
+  assert.equal(own(fannette, 12, 'hang').site.id, 'emerald-north', 'Off Fannette keeps the north wall of Emerald Bay');
+  assert.notEqual(own(narrows, 12, 'hang').site.id, 'emerald-north', 'the narrows flies from its own');
+  assert.equal(launch(narrows, 12, { sites }).site.id, 'emerald-north', 'from the boat (no start picked) the nearest authored launch, as before');
 });

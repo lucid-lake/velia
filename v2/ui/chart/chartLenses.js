@@ -16,12 +16,21 @@
 //     flight            the glider's air (flightLayer.js: its lift, its fields, its launch, the glide's reach) and its heights under its mark
 //     second            another thing drawn as a quiet mark ('boat': the sloop while you are Tessie), its card "Back to the boat"
 //     deepOnly          a start shallower than deepM is not hers: hidden, and no card offers it
+//     depthLine         a start's card reads its water ("31 m of water.": Tessie's dive); else no line (the glider's: a flight, not a sail).
+//                       Sail's cards keep their own line; a 'craft' glyph puts the glider's mark beside the pin, not the sloop's
 //     actions(kind, mode, row, env)   the card's action, or undefined to keep chartModel.js actionFor; env { depth(x, z), deepM }
 //   lensOf(activity)    'halcyon' | 'boat' → LENSES.sail (its id 'boat': the played seam's word); 'tessie' → LENSES.tessie; 'glider' →
 //                       LENSES.glider; else LENSES.sail
 //   lensRows(rows, lens, env)   the rows the lens draws (its kinds; deepOnly drops shallow starts), each with the lens's action
 //   lensStarts(list, lens, env)   the starts the lens frames: every one, or only the deep ones for a deepOnly lens
+//   startMarks(lens, row)  a start's card marks (its pin, then the activity's: the sloop, the glider's under a 'craft' lens; Tessie's
+//                          beside the sloop where the row offers her), as HTML
+//   startLine(lens, row, depth)  a start's card line under a lens other than Sail's: its water for a depthLine lens, else none
 //   OVERVIEW_MPP        past this many metres a pixel the chart is the overview: each start named by its place, no activity logo
+import { startPinSvg } from './startPin.js';
+import { sailGlyphSvg } from './sailGlyph.js';
+import { tessieGlyphSvg } from './tessieGlyph.js';
+import { cardMark } from '../activityMarks.js';
 export const OVERVIEW_MPP = 30;
 const GLIDER_ENTRANCE = Object.freeze(['birthplace', 'place']), GLIDER_PLAY = Object.freeze(['birthplace', 'place', 'second']);
 export const DEEP_M_DEFAULT = 10;
@@ -40,7 +49,7 @@ export const LENSES = Object.freeze({
   tessie: Object.freeze({
     id: 'tessie', name: 'Tessie', nearM: 2500,
     kinds: Object.freeze(['birthplace', 'place', 'second']),
-    glyph: 'tessie', vector: false, wind: false, routes: false, flight: false, second: 'boat', deepOnly: true,
+    glyph: 'tessie', vector: false, wind: false, routes: false, flight: false, second: 'boat', deepOnly: true, depthLine: true,
     // one verb: "Dive in here" on her deep starts (the entrance picks it and dives in; in play the chart's way in); the boat's card goes back
     actions: (kind, mode, row, env) => {
       if (mode === 'hub') return null;
@@ -81,6 +90,15 @@ export function lensRows(rows, lens, env = {}, mode = 'play') {
     out.push({ ...rest, action: a });
   }
   return out;
+}
+
+export function startMarks(lens, r) {
+  const act = lens?.glyph === 'craft' ? cardMark('glider', 'cg', 24) : sailGlyphSvg('sg', 17);
+  return `${startPinSvg('pn', 20, { lit: !!r.lit, harbour: !!r.harbour })}${act}${r.mark ? tessieGlyphSvg('tg', 17, 1.5) : ''}`;
+}
+export function startLine(lens, r, depth) {
+  if (!lens?.depthLine) return '';
+  return depth ? `${Math.round(depth(r.at ? r.at[0] : r.x, r.at ? r.at[1] : r.z))} m of water.` : r.line;
 }
 
 // the starts a lens frames (list: [{ x, z, ... }], the service's): all of them, or for a deepOnly lens the dive spots (deep enough)

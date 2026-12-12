@@ -2,7 +2,7 @@
 // its one card verb. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, lensStarts, sightingNotes } from '../ui/chart/chartLenses.js';
+import { LENSES, lensOf, lensRows, lensStarts, sightingNotes, startMarks, startLine } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS, frameBirthplaces, chartAriaLabel, chartRegions } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf } from '../ui/chart/mapUx.js';
 import { LAYERS, layersFor } from '../ui/chart/layerIcons.js';
@@ -129,4 +129,14 @@ test('the glider lens: no Sail verb, route, boat speed or wind; its starts at th
   }
   assert.equal(G.actions('second', 'play'), 'backToBoat'); assert.equal(G.actions('second', 'entrance'), null); assert.equal(G.actions('birthplace', 'hub'), null);
   assert.deepEqual(lensStarts([{ id: 'a', x: 0, z: 0 }], G, env()).map((r) => r.id), ['a'], 'it frames every start, as Sail');
+});
+
+test('a start\'s card under a lens: the glider\'s shows its own mark and no water line; Tessie\'s keeps the sloop and the water', () => {
+  const row = { kind: 'birthplace', x: 0, z: 0, line: 'Off the island.', mark: '' }, depth = () => 31.4;
+  const g = startMarks(LENSES.glider, row), t = startMarks(LENSES.tessie, row);
+  assert.ok(g.includes('class="cg"') && !g.includes('class="sg"') && g.includes('class="pn'), 'the glider: the pin and its own mark, no sloop');
+  assert.ok(t.includes('class="sg"') && !t.includes('class="cg"'), 'Tessie: the sloop as before');
+  assert.equal(startLine(LENSES.glider, row, depth), '', 'the glider: no water line on a flight\'s start');
+  assert.equal(startLine(LENSES.tessie, row, depth), '31 m of water.', 'Tessie: the water at her dive');
+  assert.equal(startLine(LENSES.tessie, row, null), 'Off the island.', 'Tessie with no depth source: the row\'s own line');
 });

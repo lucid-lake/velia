@@ -1,11 +1,14 @@
 // A start picked while you fly the glider (v2/living/gliderPlayer.js fromStart, ui/chart/chartLenses.js LENSES.glider, chartActions.js
 // launchHere, mapScreen.js), on the real v2 page at Emerald Bay, 1280 × 720, mouse. For each craft (hang glider, paraglider, sailplane),
 // picked on the menu card's crafts strip:
-//   row       the menu card's Start row: its plate's pin opens the start's card on the chart, "Launch here"; its press closes the menu,
-//             and under one veil the boat is at that start and the craft picked flies from a fresh launch near it
+//   row       the menu card's Start row: its plate's pin opens the start's card on the chart, "Launch here" (the glider's mark beside
+//             the pin, no water line); its press closes the menu, and under one veil the boat is at that start and the craft picked
+//             flies from a fresh launch of that start's own
+//   apart     the two starts' launches (Off Fannette's, the narrows') more than 1 km apart, in each craft
 //   pin       the same from the chart's own pin (a click on it, its card's Launch here)
 //   back      T's way back: the boat at the last start picked, the menu's chart Sail's again with its own verb (Start here)
-//   far       a start on another level (Zephyr Cove) from the Start row: the page reloads into it and the glider flies there
+//   far       a start on another level (Zephyr Cove) from the Start row: the page reloads into it and the glider flies from its own
+//             launch there, with no Sail line on the way in (the helm line)
 // Run by `npm run test:pages:v2 -- gliderStarts` (LAKESHORE_BASE set), or node v2/tests/pages/gliderStarts.page.mjs --base http://127.0.0.1:<port>
 // [--shots <dir>] [--scale 2]: stills of the Start plate, the card and each arrival (the evidence's)
 import { harness, SEEN } from './lib/harness.mjs';
@@ -49,6 +52,7 @@ await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 
   { what: 'glider: aloft', within: 60, timeout: 180000, step: 0.25 });
 
 let at = 'fannette', n = 0;
+const launched = {};   // craft → start → the launch's pose
 for (const craft of ['hang', 'para', 'sailplane']) {
   for (const via of ['row', 'pin']) {
     const to = at === 'fannette' ? 'narrows' : 'fannette', r = await startOf(to);
@@ -69,14 +73,22 @@ for (const craft of ['hang', 'para', 'sailplane']) {
     await t.wait(300);
     const c = await card();
     check(c?.action === 'Launch here', `${craft} ${via}: ${r.name}'s card reads "Launch here" (${c?.action})`);
+    { const look = await lc(() => { const el = document.querySelector('.lk-livechart .lkc-card'); return { line: el?.querySelector('.w')?.textContent ?? null, glider: !!el?.querySelector('.lg svg.cg'), sloop: !!el?.querySelector('.lg svg.sg') }; });
+      check(look.line === '' && look.glider && !look.sloop, `${craft} ${via}: the card shows the glider's mark and no water line (${JSON.stringify(look)})`); }
     if (!n) await shot('2-launch-here-card');
     await page.click('.lk-livechart .lkc-card .go');
     const ok = !!await h.maybe(aloftAt(`${craft} ${via}: aloft at ${to}`, to, craft), `${craft} ${via}: aloft at ${to}`);
     const s = await glider();
     check(ok, `${craft} ${via}: the menu closed, the boat at ${r.name} and the ${craft} aloft from a fresh launch there (${JSON.stringify(s)})`);
-    if (ok && via === 'pin' && (craft === 'hang' || craft === 'sailplane')) { await t.wait(1500); await shot(`3-arrive-${craft}-${to}`); }
+    if (s.g?.launch) (launched[craft] ??= {})[to] = s.g.launch.at;
+    if (ok && (craft === 'hang' || (craft === 'sailplane' && via === 'pin'))) { await t.wait(1500); await shot(`3-arrive-${craft}-${to}`); }
     at = to; n++;
   }
+}
+
+for (const craft of ['hang', 'para', 'sailplane']) {
+  const a = launched[craft]?.fannette, b = launched[craft]?.narrows, d = a && b ? Math.hypot(a.x - b.x, a.z - b.z) : null;
+  check(d > 1000, `apart: the ${craft}'s launches from Off Fannette and the narrows ${d == null ? '(missing)' : `${Math.round(d)} m`} apart (over 1 km)`);
 }
 
 // ---- back to the boat: at the last start picked; Sail's chart and verb again ----
@@ -106,9 +118,16 @@ if (await h.maybe(t.until(() => window.__velia.played.get?.('glider')?.stats?.()
   for (let i = 0; i < 100 && !navs; i++) { try { await t.wait(100); } catch { /* the page went */ } }   // the veil falls on the test clock, then the reload
   check(navs > 0, 'far: the page reloads into Zephyr Cove\'s level');
   await t.booted('far: the reload', () => !!window.__velia?.m4?.ui && window.__velia.birthplaces?.current === 'zephyr-cove');
-  const ok = !!await h.maybe(t.until(() => window.__velia.played?.as === 'glider' && window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft' && window.__veliaLoading?.state === 'gone',
-    null, { what: 'far: the glider at Zephyr Cove', within: 60, timeout: 240000, step: 0.25 }), 'far: the glider at Zephyr Cove');
-  check(ok, `far: the glider flies at Zephyr Cove after the reload (${JSON.stringify(await glider().catch(() => null))})`);
+  // until aloft, every step: the line on the skipper's row (Sail's helm line must not greet a flyer on the way in)
+  const said = new Set();
+  const ok = !!await h.maybe(t.until(() => {
+    for (const r of document.querySelectorAll('.lk-hint .row.in')) (window.__said ??= new Set()).add(r.textContent);
+    return window.__velia.played?.as === 'glider' && window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft' && window.__veliaLoading?.state === 'gone';
+  }, null, { what: 'far: the glider at Zephyr Cove', within: 60, timeout: 240000, step: 0.25 }), 'far: the glider at Zephyr Cove');
+  for (const l of await lc(() => [...(window.__said ?? [])])) said.add(l);
+  const s = await glider().catch(() => null), z = await startOf('zephyr-cove'), L = s?.g?.launch;
+  check(ok && L && Math.hypot(L.at.x - z.x, L.at.z - z.z) < 3500, `far: the glider flies from Zephyr Cove's own launch after the reload (${JSON.stringify(s)})`);
+  check(![...said].some((l) => /Halcyon/.test(l)), `far: no Sail line on the way in (${JSON.stringify([...said])})`);
   if (ok) { await t.wait(1500); await shot('4-arrive-zephyr-cove'); }
 }
 check(!errors.length, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);

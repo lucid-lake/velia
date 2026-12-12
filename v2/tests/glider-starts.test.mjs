@@ -1,7 +1,9 @@
 // A start picked in flight (v2/living/gliderPlayer.js fromStart, the chart's "Launch here": ui/chart/chartLenses.js, chartActions.js):
 // nothing moves while the menu card is up; once it closes, under one veil, the boat is placed at that start, the skipper's reach is
 // made again from there and a fresh Launch is searched near her, in the craft picked (hang, para, sailplane); a start on another level
-// (the birthplace service reloads the page: its current start does not change) launches nothing; leaving first drops the pick.
+// (the birthplace service reloads the page: its current start does not change) launches nothing; leaving first drops the pick. The
+// start's launch is its own (sim/glider/launch.js others): never an authored launch nearer another start, also on each Launch after it
+// and on the first entry after a reload carried the glider there; an entry from the boat takes the nearest as before.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
@@ -9,9 +11,11 @@ import { chartActions } from '../ui/chart/chartActions.js';
 import { createSun } from '../sim/sun.js';
 
 const DT = 1 / 60, sun = createSun();
-const STARTS = Object.freeze([{ id: 'home', x: 0, z: 0 }, { id: 'far-cove', x: 9000, z: -4000 }, { id: 'other-level', x: -15000, z: 20000 }]);
-// open water everywhere (50 m deep): the launch over the lake beside the boat, the skipper's reach clear
-function make({ craft = 'hang' } = {}) {
+const STARTS = Object.freeze([{ id: 'home', x: 0, z: 0 }, { id: 'far-cove', x: 9000, z: -4000 }, { id: 'other-level', x: -15000, z: 20000 }, { id: 'cove', x: 2000, z: 0 }]);
+// an authored launch 500 m from home, 2.5 km from the cove: home's own, within the cove's reach
+const SITES = Object.freeze({ launches: [{ id: 'west-wall', name: 'the west wall', slope: [-500, 0], facingDeg: 90 }], fields: [], ridges: [] });
+// open water everywhere (50 m deep): the launch over the lake beside the boat (the authored one when near), the skipper's reach clear
+function make({ craft = 'hang', carried = null } = {}) {
   let driver = null, card = false;
   const ps = { x: 0, z: 0, heading: 0, trueWind: { angle: 0 } };
   const B = { get state() { return { x: ps.x, z: ps.z }; }, phys: { state: ps, P: { rudder: { maxDeg: 30 } } },
@@ -30,8 +34,8 @@ function make({ craft = 'hang' } = {}) {
   const G = createGliderPlayer({ B, height: () => -50, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => services, reduced: () => false,
     veil: (op, s) => veils.push([op, s]), headless: true, aspect: () => 16 / 9, card: () => card, wheelOpen: () => false, played: () => 'boat',
-    craft: () => craft, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
-  return { G, B, bp, moves, veils, setCard: (on) => { card = on; } };
+    craft: () => craft, sites: SITES, startCarried: () => carried, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
+  return { G, B, bp, ps, moves, veils, setCard: (on) => { card = on; } };
 }
 const run = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
 const near = (p, s, m) => Math.hypot(p.x - s.x, p.z - s.z) < m;
@@ -66,9 +70,9 @@ test('a start on another level launches nothing here (the page reloads into it);
   {
     const { G, setCard } = make();
     G.swap(); run(G, 60);
-    const at = G.stats().launch.at;
+    const t0 = G.stats().tFlight;
     setCard(true); assert.ok(G.fromStart('other-level').ok); setCard(false); run(G, 60);
-    assert.deepEqual(G.stats().launch.at, at, 'no relaunch: the reload carries the glider to that start');
+    assert.ok(G.stats().tFlight > t0 + 0.9, `no relaunch: the flight flies on (${t0} → ${G.stats().tFlight} s); the reload carries the glider to that start`);
   }
   {
     const { G } = make();
@@ -81,6 +85,9 @@ test('a start on another level launches nothing here (the page reloads into it);
     G.swap(); run(G, 60);
     setCard(true); G.fromStart('far-cove'); G.back({ cut: true }); setCard(false); run(G, 60);
     assert.equal(moves.length, 0, 'back to the boat first: no move, no launch');
+    G.swap(); run(G, 60);
+    assert.equal(moves.length, 0, 'the glider taken again: the dropped start stays dropped');
+    assert.ok(near(G.stats().launch.at, STARTS[0], 2000), 'launched near the boat');
   }
 });
 
@@ -93,4 +100,29 @@ test('the chart\'s Launch here goes to the played thing\'s own start move', asyn
   assert.deepEqual(calls, ['far-cove']);
   const idle = chartActions({ get: (n) => (n === 'played' ? { played: false, as: 'boat', get: () => null } : null) });
   assert.equal((await idle.launchHere({ ref: 'far-cove' })).ok, false, 'on the boat: nothing to launch');
+});
+
+test('a start\'s own launch: the cove flies from its own, not home\'s authored wall (in reach), on each Launch after it, until T', () => {
+  const { G, ps, setCard } = make();
+  G.swap(); run(G, 60);
+  assert.equal(G.stats().launch.id, 'west-wall', 'from the boat at home: the authored wall');
+  setCard(true); G.fromStart('cove'); setCard(false); run(G, 60);
+  const s = G.stats(), wall = { x: -500, z: 0 };
+  assert.notEqual(s.launch.id, 'west-wall', 'the cove: not home\'s wall, though it is within 3.5 km');
+  assert.ok(!near(s.launch.at, wall, 1500) && near(s.launch.at, STARTS[3], 1500), `the cove's own launch (${JSON.stringify(s.launch.at)})`);
+  Object.assign(ps, { x: -300, z: 0 });   // the skipper sails her off toward the wall: a Launch again still flies from the cove
+  G.again(); run(G, 60);
+  assert.ok(near(G.stats().launch.at, STARTS[3], 1500), `Launch again: from the cove's own (${JSON.stringify(G.stats().launch.at)})`);
+  G.back({ cut: true }); run(G, 10); G.swap(); run(G, 60);
+  assert.equal(G.stats().launch.id, 'west-wall', 'after T, the glider taken near the wall: the nearest authored launch, as before');
+});
+
+test('a reload that carried the glider to a start: its first entry launches from that start\'s own launch, the next from the boat', () => {
+  const { G, ps, bp } = make({ carried: 'cove' });
+  Object.assign(ps, { x: 2000, z: 0 }); bp.current = 'cove';
+  G.swap(); run(G, 60);
+  assert.notEqual(G.stats().launch.id, 'west-wall', 'the carried start: its own launch, not the wall in reach');
+  assert.ok(near(G.stats().launch.at, STARTS[3], 1500));
+  G.back({ cut: true }); run(G, 10); G.swap(); run(G, 60);
+  assert.equal(G.stats().launch.id, 'west-wall', 'the next entry, from the boat: the nearest authored launch');
 });

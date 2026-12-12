@@ -12,6 +12,9 @@ import { TESSIE_GLYPH } from './chart/tessieGlyph.js';
 const SLOOP_D = SAIL_GLYPH.d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g,
   (_, x, y) => `${+(x * 1.5 + 1.5).toFixed(2)} ${+(y * 1.5 + 0.8).toFixed(2)}`);
 
+// a mark at px on a chart card (a start's card under the glider's lens, liveChart.js): its stroke and ink set on the svg
+const LINE = 'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"';
+export const cardMark = (id, cls, px) => MARKS[id].replace('<svg ', `<svg class="${cls}" width="${px}" height="${px}" ${LINE} `);
 export const MARKS = Object.freeze({
   vessel: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SLOOP_D}"/></svg>`,
   tessie: `<svg viewBox="0 0 24 24" aria-hidden="true"><path transform="translate(0 5)" d="${TESSIE_GLYPH.d}"/></svg>`,
