@@ -66,3 +66,17 @@ test('the hang glider pod\'s back panel: its centre seams a darker welt, the nyl
   const sheen = wgslScope(W, '// the sides\' matte Cordura against').args('shadeM(', { bk: 0 }, [5])[5];
   assert.equal(sheen, +POD_FOLD.sheen.toFixed(4));
 });
+
+test('the hang glider pod\'s back is pulled by the straps: creases near their anchor, none down the leg bag nor on the belly; the kit dark, its piping a shade over it', async () => {
+  const { POD_SIDE } = await import('../render/glider.js');
+  const S = () => wgslScope(W, 'let pullK = ');
+  const at = (z, back = true) => { const ends = { z: -0.3 }; const s = S(); const L = s.lets(['pullK', 'pull'], { lp: { x: 0.1, z }, ends, back, gn: () => 0.3, vec2f: first, abs: Math.abs });
+    return { ...L, h: s.expr('let h = ', { ...L, gn: () => 0.5, vec2f: first, lp: { z, x: 0.1 }, ang: 0, near: 1, web: 0, fore: 0, bindT: 1, aa: 1, dBody: 1, dTongue: 1, bkSlot: 0, rib: 0, under: 0, noseF: 0 }) }; };
+  const sh = at(-0.25);
+  assert.ok(sh.pullK > 0.8 && Math.abs(sh.pull) > 0, `by the shoulders ${sh.pullK.toFixed(2)}`);
+  assert.ok(at(1.2).pullK < 0.05, 'down the leg bag');
+  assert.equal(at(-0.25, false).pullK, 0, 'the belly');
+  assert.ok(Math.abs(sh.h) > 0, 'the crease reaches the normal');
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(POD_SIDE.side) < 0.06 && lum(POD_SIDE.pipe) - lum(POD_SIDE.fairing) < 0.02, 'dark sides, the piping a shade over the fairing');
+});

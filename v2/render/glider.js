@@ -81,12 +81,19 @@ export const ARMHOLE_M = 0.072;
 export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10, 0.105]), chestZ: -0.38, chestWebM: 0.025, bindM: 0.014 });
 // the pod's cloth: the back's centre panel's seams (m across from the keel line) and the weave's share of the nylon's light up close
 export const POD_CLOTH = Object.freeze({ seamX: 0.07, weave: 0.2 });
+// the pod's Cordura (linear): its sides near black, the leg fairing past the waist a charcoal a shade lighter, the belly between (a
+// competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping, the seam band and the tail's rim a
+// grey a shade over it (a pale piping outlined the pod like a toy's moulding)
+export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052]), fairing: Object.freeze([0.075, 0.077, 0.082]), belly: Object.freeze([0.06, 0.062, 0.066]),
+  pipe: Object.freeze([0.085, 0.087, 0.092]) });
 // the pod's folds (m): the cloth bunched at the waist where the pod bends and behind the knees (their z, the band's half width), the
 // folds' height and their spacing along the body, large enough to shade at a chase camera's 2 m; cavity: how much darker a trough's
 // cloth is than a crest's; lumpM: the slack lumps' height along the leg bag (they break the pod's outline); uneven: how far each fold's
 // depth runs apart from the next (0 … 1: some folds deep, some gone, never the even rings of a caterpillar); sheen: the nylon's grazing
-// sheen (matte: a high one ringed the pod's outline like a pool float's)
-export const POD_FOLD = Object.freeze({ m: 0.011, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.3, lumpM: 0.016, uneven: 0.85, sheen: 0.12 });
+// sheen (matte: a high one ringed the pod's outline like a pool float's); crease: the long soft creases' height down the body (m);
+// pull: the straps' tension creases over the back (height, spacing, how far back they run, m)
+export const POD_FOLD = Object.freeze({ m: 0.016, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, cavity: 0.45, lumpM: 0.02, uneven: 0.85, sheen: 0.06, crease: 0.007,
+  pull: Object.freeze([0.004, 0.06, 0.45]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
@@ -545,7 +552,11 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       let web = max(shoulder, chest);
       let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z);   // none on the chest's rounded front (its rings' angle would streak there)
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
-      let h = (0.003 * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) * near
+      // the back's cloth pulled by the shoulder straps and the weight in the harness: creases running back and out from each strap's
+      // anchor over the shoulders, fading down the back (POD_FOLD.pull: their height, their spacing across, how far back they run)
+      let pullK = exp(-max(lp.z - ends.z, 0.0) / ${f(POD_FOLD.pull[2])}) * smoothstep(ends.z - 0.12, ends.z, lp.z) * select(0.0, 1.0, back);
+      let pull = sin((abs(lp.x) * 0.8 + (lp.z - ends.z) * 0.6) * ${f(2 * Math.PI / POD_FOLD.pull[1])} + 2.0 * gn(vec2f(lp.x * 9.0, lp.z * 3.0))) * pullK;
+      let h = (${f(POD_FOLD.crease)} * (gn(vec2f(lp.z * 5.0, ang * 4.0)) - 0.5) * near + ${f(POD_FOLD.pull[0])} * pull * near
         + 0.005 * (gn(vec2f(lp.x * 11.0, lp.y * 7.0 + lp.z * 4.0)) - 0.5) * noseF * (1.0 - smoothstep(0.004, 0.02, aa))) * (1.0 - web)
         + (0.002 * web + 0.003 * sin(3.14159 * bindT) * fore * step(bindT, 0.999)) * (1.0 - smoothstep(0.004, 0.02, aa))
         + (${f(BUCKLE.raise)} * (1.0 - smoothstep(-${f(BUCKLE.bevel)}, 0.0, dBody)) + 0.0012 * (1.0 - smoothstep(-0.0015, 0.0, dTongue)) - 0.0015 * bkSlot - 0.0006 * rib)
@@ -568,9 +579,9 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       let tail = smoothstep(1.32, 1.36, lp.z); let rim = gline(lp.z - 1.34, 0.008, aa);
       let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
       let fairing = smoothstep(0.29, 0.33, lp.z);
-      let side = mix(vec3f(0.10, 0.104, 0.114), vec3f(0.15, 0.155, 0.162), fairing);
-      var alb = mix(side, vec3f(0.13, 0.133, 0.14), belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
-      alb = mix(alb, vec3f(0.14, 0.145, 0.15), gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
+      let side = mix(${v3(POD_SIDE.side)}, ${v3(POD_SIDE.fairing)}, fairing);
+      var alb = mix(side, ${v3(POD_SIDE.belly)}, belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
       alb = mix(alb, ${v3(LOOK.podBack)}, backW);
       // the back's centre panel sewn in along the body (POD_CLOTH: its seams' place across, each a darker welt with its stitching), and
       // the nylon's weave up close: cloth, never a moulded float
@@ -578,14 +589,14 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       let weaveP = (gn(vec2f(lp.x, lp.z) * 1400.0) - 0.5) * (1.0 - smoothstep(0.0006, 0.0018, aa));
       alb *= (1.0 - 0.45 * cseam) * (1.0 + ${f(POD_CLOTH.weave)} * weaveP);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
-      alb = mix(alb, vec3f(0.14, 0.145, 0.15), max(pipe, tape) * 0.9);
-      alb = mix(alb, vec3f(0.115, 0.118, 0.125), band);
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, max(pipe, tape) * 0.9);
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, band);
       alb = mix(alb, vec3f(0.19, 0.195, 0.2), web);
       alb = mix(alb, vec3f(0.06), stitch * 0.6);
       alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
       alb = mix(alb, ${v3(LOOK.podBack)}, tail);
-      alb = mix(alb, vec3f(0.16, 0.165, 0.17), rim);
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, rim);
       alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
