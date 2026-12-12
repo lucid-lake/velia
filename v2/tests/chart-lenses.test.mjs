@@ -2,7 +2,7 @@
 // its one card verb. Behaviour only: the module's output.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENSES, lensOf, lensRows, lensStarts, sightingNotes } from '../ui/chart/chartLenses.js';
+import { LENSES, lensOf, lensRows, lensStarts, sightingNotes, startMarks, startLine } from '../ui/chart/chartLenses.js';
 import { buildPois, ACTION_WORDS, frameBirthplaces, chartAriaLabel, chartRegions } from '../ui/chart/chartModel.js';
 import { barLayers, layerOf } from '../ui/chart/mapUx.js';
 import { LAYERS, layersFor } from '../ui/chart/layerIcons.js';
@@ -109,7 +109,7 @@ test('the bar\'s chips follow the lens; Races joins only Sail\'s, in Regatta', (
   assert.equal(layerOf('racePin', barLayers('boat', true)), 'races');
 });
 
-test('the glider lens: no Sail verb, route, boat speed or wind; its starts at the entrance ("Launch near here"), the boat\'s card in flight', () => {
+test('the glider lens: no Sail verb, route, boat speed or wind; its starts at the entrance ("Launch near here") and in flight ("Launch here"), the boat\'s card in flight', () => {
   const G = LENSES.glider;
   assert.deepEqual({ glyph: G.glyph, routes: G.routes, vector: G.vector, wind: G.wind, flight: G.flight, second: G.second },
     { glyph: 'craft', routes: false, vector: false, wind: false, flight: true, second: 'boat' });
@@ -119,7 +119,9 @@ test('the glider lens: no Sail verb, route, boat speed or wind; its starts at th
   assert.deepEqual(ent.filter((r) => r.kind === 'birthplace').map((r) => [r.ref, r.action]), [['fannette', 'launchNear'], ['narrows', 'launchNear'], ['harbour', 'launchNear']]);
   assert.equal(ACTION_WORDS.launchNear, 'Launch near here');
   const play = lensRows(buildPois(src, { mode: 'play' }), G, env(), 'play');
-  assert.ok(!play.some((r) => r.kind === 'birthplace'), 'in flight no start pin (no Start here)');
+  assert.deepEqual(play.filter((r) => r.kind === 'birthplace').map((r) => [r.ref, r.action]), [['fannette', 'launchHere'], ['narrows', 'launchHere'], ['harbour', 'launchHere']],
+    'in flight every start offers Launch here (no Start here)');
+  assert.equal(ACTION_WORDS.launchHere, 'Launch here');
   for (const rows of [ent, play]) {
     assert.ok(!rows.some((r) => ['anchorage', 'buoy', 'racePin', 'raceMark', 'corner'].includes(r.kind)), 'no Sail marks');
     assert.ok(!rows.some((r) => ['sail', 'target', 'anchor', 'race', 'raceHere', 'startNear', 'swim'].includes(r.action)), 'no Sail or Tessie verb');
@@ -127,4 +129,14 @@ test('the glider lens: no Sail verb, route, boat speed or wind; its starts at th
   }
   assert.equal(G.actions('second', 'play'), 'backToBoat'); assert.equal(G.actions('second', 'entrance'), null); assert.equal(G.actions('birthplace', 'hub'), null);
   assert.deepEqual(lensStarts([{ id: 'a', x: 0, z: 0 }], G, env()).map((r) => r.id), ['a'], 'it frames every start, as Sail');
+});
+
+test('a start\'s card under a lens: the glider\'s shows its own mark and no water line; Tessie\'s keeps the sloop and the water', () => {
+  const row = { kind: 'birthplace', x: 0, z: 0, line: 'Off the island.', mark: '' }, depth = () => 31.4;
+  const g = startMarks(LENSES.glider, row), t = startMarks(LENSES.tessie, row);
+  assert.ok(g.includes('class="cg"') && !g.includes('class="sg"') && g.includes('class="pn'), 'the glider: the pin and its own mark, no sloop');
+  assert.ok(t.includes('class="sg"') && !t.includes('class="cg"'), 'Tessie: the sloop as before');
+  assert.equal(startLine(LENSES.glider, row, depth), '', 'the glider: no water line on a flight\'s start');
+  assert.equal(startLine(LENSES.tessie, row, depth), '31 m of water.', 'Tessie: the water at her dive');
+  assert.equal(startLine(LENSES.tessie, row, null), 'Off the island.', 'Tessie with no depth source: the row\'s own line');
 });

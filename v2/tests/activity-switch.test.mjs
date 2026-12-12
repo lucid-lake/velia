@@ -72,7 +72,7 @@ test('T is reserved: no key table binds KeyT but the activity switch, and 1–5 
 });
 
 // a page stand-in: window's keydown and keyup in the capture phase, a clock the test moves
-function rig({ feature = desk, race = false, card = false, chunk = null } = {}) {
+function rig({ feature = desk, race = false, card = false, chunk = null, due = () => false } = {}) {
   const L = { keydown: [], keyup: [], blur: [] }, win = { addEventListener: (t, f) => L[t].push(f), removeEventListener() {} };
   const fire = (type, code, o = {}) => { const e = { code, repeat: false, ...o, stopped: false, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; for (const f of L[type]) f(e); return e; };
   let t = 0, loads = 0;
@@ -80,7 +80,7 @@ function rig({ feature = desk, race = false, card = false, chunk = null } = {}) 
   const wheel = { opened: [], closed: 0, lit: null, open(rows, cur) { wheel.opened.push({ ids: rows.map((r) => r.id), cur }); wheel.isOpen = true; }, close() { wheel.closed++; wheel.isOpen = false; wheel.lit = null; }, move(d) { wheel.lit = wheel.lit == null ? (d > 0 ? 0 : 1) : (wheel.lit + d + 2) % 2; } };
   const player = createPlayer({ boat: () => ({ x: 0, z: 0 }) });
   const her = { active: false, swap(entry) { her.active = true; her.entry = entry; return { ok: true, entry }; }, back() { her.active = false; return true; } };
-  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, now: () => t });
+  const S = createActivitySwitch({ player, feature, win, race: () => race, card: () => card, wheel, due, now: () => t });
   S.maker('tessie', (mod) => { assert.equal(mod.chunk, 'tessie'); return her; });
   const real = activityRow('tessie').chunk;
   activityRow('tessie').chunk = async () => { loads++; return chunk ? chunk() : { chunk: 'tessie' }; };   // a stub chunk (the real one is the browser's); chunk: one the test resolves
@@ -254,6 +254,29 @@ test('one generation: a pick made while her chunk loads wins; T back to Sail dur
     assert.ok(Q.S.loaded('tessie'), 'the chunk is kept: the next pick needs no fetch');
     assert.deepEqual(await Q.S.enter('tessie'), { ok: true, entry: 'swap' });
     assert.equal(Q.loads, 1);
+  } finally { Q.restore(); }
+});
+
+test('entering: a reload\'s activity due, then its chunk loading, then its thing\'s waiting entry; not once it is played, or left', async () => {
+  let due = false;
+  const c = slowChunk(), R = rig({ chunk: c.fn, due: () => due });
+  try {
+    assert.equal(R.S.entering, false, 'on the boat, nothing picked');
+    due = true; assert.equal(R.S.entering, true, 'a reload carried an activity: on its way in before any pick');
+    due = false;
+    R.her.swap = () => { R.her.entering = true; return { ok: false, why: 'loading' }; };   // her entry waits on her pipelines
+    const p = R.S.enter('tessie'); await tick();
+    assert.equal(R.S.entering, true, 'her chunk fetching');
+    c.resolve(); assert.deepEqual(await p, { ok: false, why: 'loading' });
+    assert.equal(R.S.entering, true, 'her entry waiting');
+    R.her.entering = false; R.her.active = true;
+    assert.equal(R.S.entering, false, 'played: in');
+  } finally { R.restore(); }
+  const d = slowChunk(), Q = rig({ chunk: d.fn });
+  try {
+    const p = Q.S.enter('tessie'); await tick();
+    Q.S.leave(); d.resolve(); await p;
+    assert.equal(Q.S.entering, false, 'left while her chunk loaded: nothing on its way');
   } finally { Q.restore(); }
 });
 

@@ -12,16 +12,22 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio(), gusts() }   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
+//     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio(), gusts(), startCarried() }   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
 //     uniform (render/gustDraw.js) or null; touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
 //     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes; setCraft
 //     saves a craft picked on the end card (the settings' glider) for the Launch it starts; forest: render/forest.js (its trees read back for the
 //     crowns a wing meets: sim/glider/canopyTop.js) or null; roofAt: the roofs' top there (render/buildings.js; the replay's tripod stays
-//     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null
-//   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
+//     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null; startCarried: the start a reload carried the glider
+//     to (main.js reloadForPick), or null
+//   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds(); entering: an entry waits
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
+//   G.fromStart(id)  a start picked in flight (the chart's Launch here, the menu card's Start row: ui/chart/chartLenses.js): once the card
+//                    closes, under one veil, the boat moved to that start (the birthplace service's move; another level's start reloads into
+//                    it, the glider carried: main.js reloadForPick) and a fresh Launch from that start's own launch in the craft picked
+//                    (sim/glider/launch.js others: never a neighbouring start's slope); each Launch after it flies from there until T,
+//                    which goes back to the boat at that start
 //   G.retry()        Try again: back aloft on the line, 5 s before the end (sim/glider/retry.js), under a quick veil
 //   G.surface(x, z)  the crowns, the ground or the lake there (m above the lake: the surface a wing meets)
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures); its state 'launch' while an entry waits (the pipelines,
@@ -137,7 +143,7 @@ export function createGliderPlayer(ctx) {
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
-  const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null,
+  const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
@@ -309,10 +315,37 @@ export function createGliderPlayer(ctx) {
     return null;
   }
 
+  // the boat to the skipper: a beam reach back and forth from where she is (unless an autopilot other than his already has her)
+  function skipper() {
+    if (S.loop && B.drivenBy?.(S.loop.drive)) B.drive(null);
+    S.loop = null;
+    if (B.driven) return;
+    const w = B.phys.state.trueWind, from = B.phys.state.heading + (w?.angle ?? 0);
+    S.loop = createSkipperLoop({ B, depthAt: (x, z) => -height(x, z), windFrom: from }); B.drive(S.loop.drive);
+  }
+  // a start picked in flight, under the veil: the boat placed there at once (the birthplace service's move with no veil of its own), the
+  // skipper's reach from there, then the Launch near her; a start on another level reloads the page instead (no move here)
+  function startAt(id) {
+    const bp = svc()?.get?.('birthplace');
+    if (!S.active || !bp) return;
+    bp.moveTo(id, { instant: true });
+    if (bp.current !== id) return;
+    S.start = id;
+    endCard?.hide();
+    skipper();
+    begin(launch());
+  }
+  // the start picked to launch from (S.start: a start picked in flight, or the one a reload carried the glider to), as findLaunch
+  // reads it: its place, and the other starts, so its launch is its own (sim/glider/launch.js others); null: near the boat
+  function startOf(id) {
+    const list = id ? svc()?.get?.('birthplace')?.list?.() ?? [] : [], r = list.find((q) => q.id === id);
+    return r ? { from: { x: r.x, z: r.z }, others: list.filter((q) => q !== r).map((q) => ({ x: q.x, z: q.z })) } : null;
+  }
+
   function launch() {
     const s = B.state, hour = ctx.hour();
-    const next = POLARS[pick()];
-    const L = findLaunch({ from: { x: s.x, z: s.z }, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], sites, thermals,
+    const next = POLARS[pick()], st = startOf(S.start);
+    const L = findLaunch({ from: st?.from ?? { x: s.x, z: s.z }, others: st?.others ?? null, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], sites, thermals,
       windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side, polar: next, ridge: { fly: handsOff, crownsAt: surface }, wave: !!ctx.waveDay?.() });
     if (L.hourTo != null) ctx.glideHour?.(L.hourTo, 2);
     L.polar = next;
@@ -505,6 +538,7 @@ export function createGliderPlayer(ctx) {
 
   const self = {
     get active() { return S.active; },
+    get entering() { return !!S.pending; },   // an entry waiting on the pipelines and the trees (engine/activitySwitch.js entering)
     get views() { return viewsOf(polar.id); },
     // the top bar's craft button while you fly: [[id, word, mark]] in the card's order, the craft flown, and a switch to another
     get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
@@ -529,18 +563,19 @@ export function createGliderPlayer(ctx) {
       // read the crowns: sim/glider/canopyTop.js): entered when both are in
       if (!ctx.render?.() || !treesIn()) { S.pending ??= { entry, t: tReal }; readTrees(); return { ok: false, why: 'loading' }; }
       S.pending = null;
+      // the first entry after a reload that carried the glider to a start launches from that start's own launch; any later one near the boat
+      S.start = S.carried ? ctx.startCarried?.() ?? null : null; S.carried = false;
       // the launch's search (the ridge line's look-ahead flies a few minutes of hands-off flight: a few hundred ms on a tablet) runs
       // under the veil, once the screen is dark; until then no wing is flown or drawn
       S.craft = null; S.launch = null; lastCam.pos = null;   // nor a view of the last flight held over the boat if you leave before it
       holdCam(null);
       apply(true);
       veiled(() => begin(launch()));
-      // the boat to the skipper: a beam reach back and forth from where you left her (unless an autopilot already has her)
-      if (!B.driven) { const w = B.phys.state.trueWind, from = B.phys.state.heading + (w?.angle ?? 0); S.loop = createSkipperLoop({ B, depthAt: (x, z) => -height(x, z), windFrom: from }); B.drive(S.loop.drive); }
+      skipper();
       return { ok: true, entry };
     },
     back({ cut = false } = {}) {
-      S.pending = null;   // an entry still waiting on the pipelines is dropped, played or not
+      S.pending = null; S.startTo = null;   // an entry or a start still waiting is dropped, played or not
       if (!S.active) return false;
       if (S.loop) { if (B.drivenBy?.(S.loop.drive)) B.drive(null); S.loop = null; }
       ctx.birds?.()?.setAir?.(null); ctx.birds?.()?.ridgeBeat?.(null);
@@ -576,6 +611,11 @@ export function createGliderPlayer(ctx) {
       return true;
     },
     surface,
+    fromStart(id) {
+      if (!S.active || !svc()?.get?.('birthplace')?.list?.().some((r) => r.id === id)) return { ok: false, why: 'unknown' };
+      S.startTo = id;
+      return { ok: true };
+    },
     again(other = null) {
       if (!S.active) return false;
       if (other) ctx.setCraft?.(other);
@@ -590,6 +630,8 @@ export function createGliderPlayer(ctx) {
         if (tReal - S.pending.t > PLAY.pendingS || ctx.played?.() !== 'boat') S.pending = null;   // too late (the boat keeps her keys), or another pick
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }
       }
+      // a start picked in flight, once the card is gone; before a craft's relaunch below, as the start's Launch flies the craft picked
+      if (S.startTo && S.active && !ctx.card?.() && !S.veilT) { const id = S.startTo; S.startTo = null; veiled(() => startAt(id)); }
       if (!S.active || !S.craft) { ctx.gusts?.()?.off(); return; }   // the drawn gusts go with the glider
       readTrees();
       if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { self.again(); return; }   // another craft picked on the menu card: launched when it closes

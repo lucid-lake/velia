@@ -316,9 +316,14 @@ or more, else a dashed crest), the authored fields and the beaches round the lau
 gap at most, drawn after the names: the dotting breaks under a name, the heights, a point or a button), the launch's ramp ("Launch"
 right of it, else left, and gone where both would touch the craft's mark or a button or leave the free chart), and the glide's reach to the lake's level (the craft's best glide from its polar, the ring carried downwind by the air at
 the wing over the glide's time). The menu opens on it at 6 m a pixel. At the entrance its starts read "Launch near here"; in flight
-there is no start pin and no Sail verb, the places keep their cards, the boat is a quiet second mark ("Back to the boat": the activity
-switch's leave). The flight dials' map draws the same air in small over the chart without the sailor's marks (`drawMap` `sea: false`).
-Tests: `v2/tests/glider-chart.test.mjs`, `v2/tests/chart-lenses.test.mjs`, `v2/tests/pages/chartActivity.page.mjs`.
+each start reads "Launch here" (its pin's card, or the menu card's Start row, which opens that card): the menu closes and, under one veil,
+the boat is placed at that start and the craft picked on the card launches from that start's own launch (`living/gliderPlayer.js` `fromStart`;
+`sim/glider/launch.js` `others`: a launch nearer that start than any other, 1.2 km clear of another start's authored launch, so Off Fannette
+flies the north wall of Emerald Bay and the narrows its own headland; a start on another level reloads into it with the glider carried, and
+its first Launch is that start's own). Its card shows the glider's mark beside the pin and no water line. There is no Sail verb, the places keep their cards, the boat is a quiet second mark ("Back to
+the boat": the activity switch's leave, the boat at the start last picked). The flight dials' map draws the same air in small over the chart without the sailor's marks (`drawMap` `sea: false`).
+Tests: `v2/tests/glider-chart.test.mjs`, `v2/tests/chart-lenses.test.mjs`, `v2/tests/glider-starts.test.mjs`, `v2/tests/pages/chartActivity.page.mjs`,
+`v2/tests/pages/gliderStarts.page.mjs`.
 
 **The gliders: the hang glider, the paraglider and the sailplane.** With Glider picked on the menu card the strip under its row holds
 the crafts, HANG GLIDER · PARAGLIDER · SAILPLANE, in the sub-modes' widget (small caps on the hairline spread across the term column, the

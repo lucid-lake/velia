@@ -5,9 +5,15 @@
 //     sites: { launches: [{ id, name, slope: [x, z], facingDeg? }] } or null (the region rows' authored launches: regions.js
 //     gliderSitesOf; one within 3.5 km of the boat and sunlit enough now is taken first); thermals (optional): pins the launch thermal;
 //     windAt (optional) (x, z) → { vx, vz }: the surface wind there (the lee, and the core's lean as the air leans it: by the
-//     wind at its source); polar: the craft's row (its trim speed, and its height band: LAUNCH.bands, else height).
+//     wind at its source); polar: the craft's row (its trim speed, and its height band: LAUNCH.bands, else height);
+//     others (optional) [{ x, z }]: the other starts, when from is a start picked to launch from (living/gliderPlayer.js): its launch is
+//     then its own, never a neighbour's (below).
 //   → { ok: true, site: { id, name, slope: { x, z }, facingDeg, source }, thermalId, at: { p, heading, speedMs },
 //       eagle: { x, y, z }, hourTo: null | 17.5 }
+// A start's own launch (others given): every launch, authored or searched, lies nearer to from than to any other start, and a searched
+// one (or the lake launch's thermal) keeps apartM from the authored launches that are another start's; so two starts never fly from
+// the same slope (Off Fannette keeps the north wall of Emerald Bay; the narrows, with no slope of its own clear of the houses, flies
+// over its south headland).
 // The search: authored launches first (sunlit enough now), then rings every 150 m out to 2.5 km on 24 bearings (3.5 km
 // if none passes), each candidate a real slope (10°–38°, 60 m or more up), lake-facing (water within 2 km down the fall
 // line), sunlit, inside the cover table, low enough to climb 250 m before the lift fades under the ceiling, never within 500 m
@@ -35,7 +41,7 @@ import { RIDGE, ridgeTrack, ridgeOf, clearOf, climbOf, canopyOf } from './ridgeL
 export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
-  authoredIns: 0.4, darkElevDeg: 3, darkHour: 17.5,
+  authoredIns: 0.4, apartM: 1200, darkElevDeg: 3, darkHour: 17.5,
   height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
   bands: { para: [200, 300] },
   // the sailplane starts at the tow's release, over the lake: the release point up to offM off the nearest shore toward the chosen slope
@@ -51,7 +57,8 @@ export const LAUNCH = Object.freeze({
 });
 const DEG = Math.PI / 180, L = LAUNCH;
 
-export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1, polar = POLARS.hang, ridge = null, wave = false }) {
+export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns = [], sites = null, thermals = null, windAt = null, side = 1,
+  polar = POLARS.hang, ridge = null, wave = false, others = null }) {
   let h = hour, hourTo = null;
   if (sunAt(h).elevDeg < L.darkElevDeg) { h = L.darkHour; hourTo = L.darkHour; }
   const s = sunAt(h), sun = { x: s.x, y: s.y, z: s.z };
@@ -93,11 +100,15 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const rise = (Math.max(0, height(x + ux * L.lee.downM, z + uz * L.lee.downM)) - Math.max(0, height(x - ux * L.lee.upM, z - uz * L.lee.upM))) / (L.lee.upM + L.lee.downM);
     return Math.max(-L.lee.cap, Math.min(L.lee.cap, rise)) * Math.min(1, U0 / L.lee.fullMs);
   };
+  // a point of this start's own (nearer to from than to every other start); the authored launches that are another start's
+  const mine = (x, z) => { const d = Math.hypot(x - from.x, z - from.z); return !others || others.every((o) => Math.hypot(x - o.x, z - o.z) >= d); };
+  const theirs = others ? (sites?.launches ?? []).filter((a) => !mine(a.slope[0], a.slope[1])) : [];
+  const own = (x, z) => mine(x, z) && !theirs.some((a) => Math.hypot(a.slope[0] - x, a.slope[1] - z) < L.apartM);
   const facingOf = (n) => ((Math.atan2(-n.gx, n.gz) / DEG) + 360) % 360;   // downslope: −∇h, as a compass bearing (0 north)
 
   function candidate(x, z, R) {
     const hh = height(x, z);
-    if (hh < L.minH) return null;
+    if (hh < L.minH || !own(x, z)) return null;
     // room to climb: the lowest launch height over the slope or its cell's source still roomM under the lift's fade at the ceiling
     const src = thermals?.cell(Math.floor(x / THERMALS.cellM), Math.floor(z / THERMALS.cellM)) ?? null;
     if (Math.max(hh, src?.sy ?? hh) + L.height[0] + L.roomM > THERMALS.ceilM - THERMALS.ceilFadeM) return null;
@@ -118,7 +129,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
 
   let site = null;
   for (const a of sites?.launches ?? []) {
-    if (Math.hypot(a.slope[0] - from.x, a.slope[1] - from.z) > L.reach[1]) continue;
+    if (Math.hypot(a.slope[0] - from.x, a.slope[1] - from.z) > L.reach[1] || !mine(a.slope[0], a.slope[1])) continue;
     const n = normal(a.slope[0], a.slope[1]);
     if (ins(n) >= L.authoredIns) { site = { id: a.id, name: a.name, slope: { x: a.slope[0], z: a.slope[1] }, facingDeg: a.facingDeg ?? facingOf(n), source: 'authored' }; break; }
   }
@@ -255,13 +266,17 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     return alongRidge({ ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { x: sx, y: ey, z: sz } }, col, sy, wd);
   }
 
-  // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead
+  // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead (a start's own: the
+  // nearest land whose thermal is its own, else the nearest)
   function lakeLaunch() {
-    let shore = null;
+    let shore = null, first = null;
     for (let d = 100; d <= L.lake.findM && !shore; d += 100) for (let k = 0; k < L.bearings; k++) {
       const b = (k * 360 * DEG) / L.bearings, x = from.x + d * Math.sin(b), z = from.z - d * Math.cos(b);
-      if (height(x, z) > 0) { shore = { x, z, b }; break; }
+      if (!(height(x, z) > 0)) continue;
+      first ??= { x, z, b };
+      if (own(x + L.lake.offM * Math.sin(b), z - L.lake.offM * Math.cos(b))) { shore = { x, z, b }; break; }
     }
+    shore ??= first;
     const b = shore ? shore.b : 0, sx = shore ? shore.x : from.x, sz = shore ? shore.z : from.z;
     const st = { id: 'lake', name: null, slope: { x: sx + L.lake.offM * Math.sin(b), z: sz - L.lake.offM * Math.cos(b) }, facingDeg: ((b / DEG) + 180) % 360, source: 'lake' };
     return polar.id === 'sailplane' ? release(st) : place(st, L.lake.up);
