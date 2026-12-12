@@ -7,6 +7,7 @@ import { DYE, LOOK } from '../render/gliderLook.js';
 import { PANELS, SLOT } from '../render/gliderMesh.js';
 import { GLIDER_WGSL, CANOPY, SAIL_DAYGLO, SAIL_MARK } from '../render/glider.js';
 import { TAIL, WING, BODY, CANOPY as SAIL_CANOPY } from '../render/sailplaneMesh.js';
+import { PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 
 const W = GLIDER_WGSL('');
@@ -20,6 +21,8 @@ const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const apart = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 const LAKE_HUE = hue(LOOK.lake);
+// the day-glo's cap: a fluorescent paint, brighter than a dyed cloth (its green lifted to read orange on screen, not pink-red)
+const DAYGLO_LUM = 0.25;
 // warm: an orange's hue, rich (saturated), deep (under a toy's brightness), and across the wheel from the lake
 const warm = (c, what, lumMax = 0.15) => {
   assert.ok(hue(c) >= 5 && hue(c) <= 40, `${what}: hue ${hue(c).toFixed(1)}° in the orange band`);
@@ -33,8 +36,15 @@ const neverLake = (c, what) => assert.ok(apart(hue(c), LAKE_HUE) > 40 || sat(c) 
 test('the dyes: the orange and the day-glo warm, rich and deep, across the wheel from the lake; the cream and charcoal neutral', () => {
   assert.ok(LAKE_HUE > 190 && LAKE_HUE < 240, `the lake ${LAKE_HUE.toFixed(0)}°`);
   warm(DYE.orange, 'the orange cloth');
-  warm(DYE.dayglo, 'the day-glo', 0.22);
+  warm(DYE.dayglo, 'the day-glo', DAYGLO_LUM);
   assert.ok(hue(DYE.dayglo) < hue(DYE.orange) + 5, 'the day-glo a red-orange');
+  // on screen the gelcoat's gloss mirrors the blue sky into the day-glo and pulls its hue toward red: the lit pixels measured
+  // 11 to 15.5° below the paint's own sRGB hue (2026-12-12, view C at headings 75 and 250 and the chase over the lake, the paint at
+  // 0.66, 0.15, 0.010 reading 26.5°; at 0.66, 0.075, 0.020, 13°, they read −5 to 3°, a pink-red). The lit day-glo must land in the
+  // crafts' orange band, 10 to 18° (the hang glider's orange reads 20°, the paraglider's 21°), at both ends of that shift.
+  const SKY_SHIFT = [-15, -11], litBand = [10, 18];
+  assert.ok(hue(DYE.dayglo) + SKY_SHIFT[0] >= litBand[0] && hue(DYE.dayglo) + SKY_SHIFT[1] <= litBand[1],
+    `the day-glo lit on screen at ${(hue(DYE.dayglo) + SKY_SHIFT[0]).toFixed(1)} to ${(hue(DYE.dayglo) + SKY_SHIFT[1]).toFixed(1)}°, in ${litBand.join(' to ')}° (never a pink-red)`);
   assert.ok(sat(DYE.cream) < 0.5 && hue(DYE.cream) > 20 && hue(DYE.cream) < 60, 'the cream a warm off-white');
   assert.ok(sat(DYE.charcoal) < 0.2 && lum(DYE.charcoal) < 0.05, 'the charcoal a dark neutral');
 });
@@ -64,14 +74,18 @@ test('the paraglider\'s canopy: orange over most of the span, nowhere in the lak
 
 test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahead of the canopy, a band in from each tip, the fin\'s top over the letters', () => {
   const gband = (d, w, aa) => 1 - Math.min(1, Math.max(0, (Math.abs(d) - (w - aa)) / (2 * aa)));   // the WGSL's, its edges a pixel soft
-  const at = (lp, wing, tail, au) => wgslScope(W, 'fn sailDayglo(').lets(['nose', 'tip', 'fin'], { lp, wing, tail, au, aa: 0.002, gband });
-  const g = (lp, wing, tail, au) => { const r = at(lp, wing, tail, au); return wing ? r.tip : tail ? r.fin : r.nose; };
+  // the function's own return, so each mark is read through the select that picks it for its part of the skin
+  const g = (lp, wing, tail, au) => { const env = { lp, wing, tail, au, aa: 0.002, gband }, s = wgslScope(W, 'fn sailDayglo(');
+    s.lets(['nose', 'tip', 'fin'], env); return s.expr('return ', env); };
   assert.equal(g({ x: 0, y: -0.1, z: BODY.noseZ + 0.1 }, false, false, 0), 1, 'the nose');
   assert.equal(g({ x: 0, y: 0.1, z: SAIL_CANOPY.z0 }, false, false, 0), 0, 'clear of the canopy\'s frame');
   assert.equal(g({ x: 0, y: 0, z: 0 }, false, false, 0), 0, 'the fuselage white');
   const half = WING.spanM / 2;
   assert.equal(g({ x: 0, y: 0, z: 0 }, true, false, SAIL_DAYGLO.tipM / half), 1, 'the wing\'s band');
   assert.equal(g({ x: 0, y: 0, z: 0 }, true, false, 0.5), 0, 'the wing white inboard');
+  assert.equal(g({ x: 0, y: 0, z: BODY.noseZ + 0.1 }, true, false, 0.5), 0, 'the nose\'s cap never on the wing');
+  assert.equal(g({ x: 0, y: (SAIL_DAYGLO.finY + TAIL.finTop.y) / 2, z: 4 }, true, false, 0.5), 0, 'the fin\'s top never on the wing');
+  assert.equal(g({ x: 0, y: 0, z: BODY.noseZ + 0.1 }, false, true, 0), 0, 'the nose\'s cap never on the tail');
   assert.ok((SAIL_DAYGLO.tipM + SAIL_DAYGLO.halfM) / half <= WING.tipFrom, 'the band inboard of the tip\'s curve');
   assert.equal(g({ x: 0, y: (SAIL_DAYGLO.finY + TAIL.finTop.y) / 2, z: 4 }, false, true, 0), 1, 'the fin\'s top');
   assert.equal(g({ x: 0, y: SAIL_MARK.y, z: 4 }, false, true, 0), 0, 'the letters on white');
@@ -79,5 +93,19 @@ test('the sailplane\'s day-glo where real sailplanes carry it: the nose cap ahea
   // the skin's colour where the mark is whole: the day-glo, warm against the lake
   const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailDayglo: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
   const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint', 'alb'], { ...env, vec3f: v }).alb);
-  warm(skin, 'the marked gelcoat', 0.22);
+  warm(skin, 'the marked gelcoat', DAYGLO_LUM);
+  // the fuselage in the wing's mirror at the root: its nose cap the same day-glo
+  const mirror = rgb((v) => wgslScope(W, 'fn sailFuseMirror(').expr('let white = ', { sailDayglo: () => 1, q: {}, lit: 1, vec3f: v }));
+  assert.deepEqual(mirror.map((x) => +x.toFixed(4)), DYE.dayglo.map((x) => +x.toFixed(4)), 'the mirrored nose the day-glo');
+  const gel = rgb((v) => wgslScope(W, 'fn sailFuseMirror(').expr('let white = ', { sailDayglo: () => 0, q: {}, lit: 1, vec3f: v }));
+  assert.deepEqual(gel.map((x) => +x.toFixed(4)), LOOK.gelcoat.map((x) => +x.toFixed(4)), 'the mirrored fuselage the gelcoat');
+});
+
+test('the hang glider\'s pilot lit by the sail glowing down: warm as the orange and cream cloth it comes through', () => {
+  const m = PILOT_LIGHT_WGSL.match(/let glow = [^;]*vec3f\(([^)]*)\)/);
+  assert.ok(m, 'the glow\'s colour in pilotLight');
+  const glow = m[1].split(',').map(Number);
+  assert.ok(glow[0] > glow[1] && glow[1] > glow[2], `warm: ${glow}`);
+  assert.ok(hue(glow) >= 15 && hue(glow) <= 45 && sat(glow) < 0.85, `a soft orange, hue ${hue(glow).toFixed(0)}°, saturation ${sat(glow).toFixed(2)}`);
+  assert.ok(apart(hue(glow), LAKE_HUE) >= 150, 'across the wheel from the lake');
 });

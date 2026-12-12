@@ -201,7 +201,7 @@ test('the lines read at a clip\'s range: each level keeps a share of its pixel h
 });
 
 test('the seated pilot under the canopy: lit by its cloth glowing down, warm as the dye, a share of the sun', () => {
-  assert.ok(PARA_GLOW[0] > PARA_GLOW[1] && PARA_GLOW[1] > PARA_GLOW[2], 'warm, as the marigold cloth');
+  assert.ok(PARA_GLOW[0] > PARA_GLOW[1] && PARA_GLOW[1] > PARA_GLOW[2], 'warm, as the orange cloth');
   const lum = 0.2126 * PARA_GLOW[0] + 0.7152 * PARA_GLOW[1] + 0.0722 * PARA_GLOW[2];
   assert.ok(lum > 0.02 && lum < CANOPY.transmit, `a fill, never a second sun: ${lum.toFixed(3)}`);
 });

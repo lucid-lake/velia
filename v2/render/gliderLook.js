@@ -20,7 +20,7 @@ export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), 
 // the crafts' dyes and paints (linear): a warm subject against the cool lake and forest, each a real pigment held deep and clean,
 // never a toy's bright: dayglo the sailplane's fluorescent red-orange anti-collision paint (its nose, wingtips and fin tip); orange a
 // deep, rich orange cloth (the hang glider's top, the paraglider's canopy); cream an undyed sailcloth; charcoal a dark grey cloth
-export const DYE = Object.freeze({ dayglo: Object.freeze([0.66, 0.075, 0.020]), orange: Object.freeze([0.30, 0.052, 0.002]),
+export const DYE = Object.freeze({ dayglo: Object.freeze([0.66, 0.15, 0.010]), orange: Object.freeze([0.30, 0.052, 0.002]),
   cream: Object.freeze([0.46, 0.40, 0.29]), charcoal: Object.freeze([0.030, 0.031, 0.034]) });
 // the sun through a dyed cloth: the dye's own colour, its brightest channel at 0.9 (a dark cloth passes a dim grey)
 export const throughTint = (c) => { const m = Math.max(...c); return Object.freeze(m < 0.1 ? [0.2, 0.2, 0.21] : c.map((x) => 0.9 * x / m)); };
