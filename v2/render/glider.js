@@ -980,8 +980,8 @@ export function landShare(height, x, z) {
 
 // the skyline round a craft at (x, y, z) as its gloss mirrors it (render/gliderLook.js skylineAt): on each of HZ_N bearings (east
 // first, counter-clockwise toward −z) the highest the terrain stands over the craft's level along it, as an angle (radians; the lake,
-// at 0 m, under the craft's own height gives a negative one, held at HORIZON.floor)
-export const HORIZON = Object.freeze({ distM: Object.freeze([250, 600, 1400, 3000, 6000]), floor: -0.05 });
+// at 0 m, under the craft's own height gives a negative one, held at HORIZON.floor); sampled again once the craft has moved againM
+export const HORIZON = Object.freeze({ distM: Object.freeze([250, 600, 1400, 3000, 6000]), floor: -0.05, againM: 30 });
 export function horizonRing(height, x, y, z, out, at = 0) {
   for (let i = 0; i < HZ_N; i++) {
     const a = (2 * Math.PI * i) / HZ_N, dx = Math.cos(a), dz = -Math.sin(a);
@@ -1040,6 +1040,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   let K = kindOf('hang');
   stats.triangles = K.mesh.tris;
   const rows = new Float32Array(12), helmet = new Float32Array(12), canopy = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
+  const hz = { at: null };   // where the skyline in the record was sampled
   let shown = false, motes = 0, figure = false, shadowOn = false, washOn = false, lastT = null;
   function update(pose, moteData = null, moteCount = 0, eye = [0, 0, 0], focal = 1000) {
     shown = !!pose && [pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.bank].every(Number.isFinite);
@@ -1070,7 +1071,11 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       if (shadowOn) inst.set(shade, 36);
       inst.set(canopy, CR * 4);
       inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag; inst[PR * 4 + 3] = height ? landShare(height, pose.x, pose.z) : 0;
-      if (height) horizonRing(height, pose.x, pose.y, pose.z, inst, HR * 4); else inst.fill(HORIZON.floor, HR * 4, REC * 4);
+      // the skyline again only once the craft has moved HORIZON.againM (it changes slowly; its samples cost a frame's time)
+      if (!height) inst.fill(HORIZON.floor, HR * 4, REC * 4);
+      else if (!hz.at || Math.hypot(pose.x - hz.at[0], pose.y - hz.at[1], pose.z - hz.at[2]) > HORIZON.againM) {
+        horizonRing(height, pose.x, pose.y, pose.z, inst, HR * 4); hz.at = [pose.x, pose.y, pose.z];
+      }
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
