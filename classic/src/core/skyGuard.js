@@ -8,6 +8,8 @@
 //   waitForLut(lut, opts)    waits until the build ends, for at most budgetMs of *visible* time (a hidden tab throttles
 //                            timers to 1 s and idle callbacks, so its time does not count). The old wait was 600 × 20 ms
 //                            by count, ten minutes in a hidden tab. Returns { ok: true } or { ok: false, reason }.
+//   skipLut(lut)             the LUT build never runs (the plain sky from the start: src/core/features.js plainSky); its
+//                            textures stay empty, as after a build that failed at once.
 //   skyStepOf(step)          the load_fail detail inside the sky stage ('sky:probe', 'sky:compile', ...).
 
 export const SKY_BUDGET_MS = 12000;   // the old wait's 600 × 20 ms
@@ -24,6 +26,11 @@ export function guardLut(lut, onError) {
     return Promise.resolve(p).catch((e) => { onError(e); });
   };
   lut.__skyGuard = true;
+  return lut;
+}
+
+export function skipLut(lut) {
+  if (lut) lut.updateTextures = () => Promise.resolve();
   return lut;
 }
 

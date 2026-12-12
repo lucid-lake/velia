@@ -15,6 +15,7 @@
 //                                         on every step, the race's steps too (setGpu). null where no ladder runs (v1, tests).
 //   quirks   a list of: 'ios-webkit' (every iOS and iPadOS browser), 'standalone' (a Home Screen launch), 'slow-compiler'
 //            (this GPU's last load took over RETRY_SLOW_MS to build its first frame's pipelines: the page sets it),
+//            'boot-gpu-loss' (v1: this device's GPU was lost during one of its recent loads, before the first frame: the page sets it),
 //            'rotated' (an upright phone's page turned on its side).
 // v2 installs it (profile.install(): its own listeners); v1's watchDevice (src/ui/device.js) refreshes it on its resize.
 // On <html>: data-input, data-form, data-screen (the tier, then its tokens: "compact narrow low"), data-gpu, data-quirks
@@ -38,7 +39,7 @@ export const LIMITS = Object.freeze({
 export const INPUTS = Object.freeze(['touch', 'keys', 'mixed']);
 const FORMS = Object.freeze(['phone', 'tablet', 'desktop']);
 const SCREENS = Object.freeze(['short', 'compact', 'full']);
-const QUIRKS = Object.freeze(['ios-webkit', 'standalone', 'slow-compiler', 'rotated']);
+const QUIRKS = Object.freeze(['ios-webkit', 'standalone', 'slow-compiler', 'boot-gpu-loss', 'rotated']);
 
 const PHONE_UA = /iPhone|iPod|Android.+Mobile|Mobile Safari|Windows Phone/i;
 const TABLET_UA = /iPad|Tablet|Android(?!.*Mobile)/i;
@@ -79,11 +80,12 @@ export function screenTokens(w = 1280, h = 720, fh = null) {
   if (h > w) t.push('portrait');
   return t;
 }
-function quirksOf({ ua = '', platform = '', touchPoints = 0, standalone = false, rotated = false, slowCompiler = false } = {}) {
+function quirksOf({ ua = '', platform = '', touchPoints = 0, standalone = false, rotated = false, slowCompiler = false, bootGpuLoss = false } = {}) {
   const q = [];
   if (/iPhone|iPad|iPod/.test(ua) || (MAC_UA.test(ua + platform) && touchPoints > 1)) q.push('ios-webkit');
   if (standalone) q.push('standalone');
   if (slowCompiler) q.push('slow-compiler');
+  if (bootGpuLoss) q.push('boot-gpu-loss');
   if (rotated) q.push('rotated');
   return q;
 }
@@ -129,13 +131,13 @@ export function readFacts(win = globalThis) {
 }
 
 // the profile from facts (pure): { input, form, screen, tokens, gpu, quirks, w, h }; force: the forced axes (forcedOf), set: what
-// the page told it ({ gpu, slowCompiler })
+// the page told it ({ gpu, slowCompiler, bootGpuLoss })
 export function profileOf(facts, force = {}, set = {}) {
   const input = inputOf(facts);
   const form = formOf({ ...facts, input });
   const tokens = screenTokens(facts.w, facts.h, facts.fh);
   if (force.screen) tokens[0] = force.screen;
-  const quirks = force.quirks ?? quirksOf({ ...facts, slowCompiler: !!set.slowCompiler });
+  const quirks = force.quirks ?? quirksOf({ ...facts, slowCompiler: !!set.slowCompiler, bootGpuLoss: !!set.bootGpuLoss });
   const gpu = force.gpu ?? (Number.isInteger(set.gpu) ? set.gpu : null);
   return Object.freeze({ input: force.input ?? input, form: force.form ?? form, screen: tokens[0], tokens: Object.freeze(tokens), gpu, quirks: Object.freeze(quirks), w: facts.w, h: facts.h, forced: Object.keys(force).length > 0 });
 }
@@ -153,9 +155,11 @@ export function profileFor(win = globalThis) {
 }
 
 // ---- the page's profile (one per page) ---------------------------------------------------------------------------------------
+// the quirks the page sets (setQuirk), by their key in set
+const SET_QUIRKS = Object.freeze({ 'slow-compiler': 'slowCompiler', 'boot-gpu-loss': 'bootGpuLoss' });
 const ATTRS = { input: 'input', form: 'form', screen: 'screen', gpu: 'gpu', quirks: 'quirks' };
 function createProfile(win = globalThis) {
-  const set = { gpu: null, slowCompiler: false };
+  const set = { gpu: null, slowCompiler: false, bootGpuLoss: false };
   const subs = new Set(), pubs = new Set();
   let now = null, installed = false;
   const search = () => { try { return win.location?.search ?? ''; } catch { return ''; } };
@@ -185,7 +189,7 @@ function createProfile(win = globalThis) {
     install() { install(); return this.get(); },   // v2/start.js: follow resizes, the turn, the screen tier, a Home Screen launch (v1: watchDevice refreshes on its resize)
     on(ev, fn) { const set = ev === 'change' ? subs : ev === 'publish' ? pubs : null; if (!set || typeof fn !== 'function') return () => {}; set.add(fn); return () => set.delete(fn); },   // change: an axis moved; publish: the attributes were written (every refresh)
     setGpu(level) { const v = Number.isInteger(level) ? level : null; if (set.gpu === v) return; set.gpu = v; if (now) refresh(); },
-    setQuirk(name, on) { if (name === 'slow-compiler') { if (set.slowCompiler === !!on) return; set.slowCompiler = !!on; if (now) refresh(); } },
+    setQuirk(name, on) { const k = SET_QUIRKS[name]; if (!k || set[k] === !!on) return; set[k] = !!on; if (now) refresh(); },
     forced: () => forcedOf(search()),
   };
 }

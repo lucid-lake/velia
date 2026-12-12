@@ -83,6 +83,7 @@ const stepsNow = () => { const L = window.__veliaLoading; return loadSteps({ sta
   setTimeout(() => failed('timeout'), 90e3);   // 90 s and still no first frame
 }
 ready.then((api) => {
+  if (!api) return;   // no core: the browser cannot draw (the plain card); no shell, no diag over it
   // the core's api: renderOnce, stats, camera, core … but not its switchMode(module): the 'switchMode' service is the
   // shell's switch by id (src/shell.js); the core's stays at services.get('core').switchMode
   for (const [k, v] of Object.entries(api ?? {})) if (k !== 'switchMode') services.provide(k, v);
