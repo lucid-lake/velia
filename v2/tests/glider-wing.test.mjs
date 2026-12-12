@@ -159,5 +159,6 @@ test('the wing\'s construction reads at a clip\'s range: the X-ply\'s fibres a f
   assert.ok(XPLY.pitchM / px5 >= 8 && XPLY.wM >= px5 / 3 && XPLY.dark >= 0.5, `X-ply ${(XPLY.pitchM / px5).toFixed(1)} px apart`);
   const noseSpacing = (1 * Math.PI / 2) / WRINKLE.noseN;   // at 1 m from the nose
   assert.ok(noseSpacing > 0.04 && noseSpacing < 0.15 && WRINKLE.m >= 0.002 && WRINKLE.m <= 0.008, `nose wrinkles ${noseSpacing.toFixed(3)} m apart`);
+  assert.ok(WRINKLE.lower >= 0.4 && WRINKLE.lower <= 1, 'the lower skin wrinkled too (seen from under the wing), a little less');
   assert.ok(2 * Math.PI * POD_FOLD.m / POD_FOLD.waveM >= 0.4 && POD_FOLD.cavity >= 0.2, 'the folds\' slope and their troughs\' shade');
 });

@@ -94,8 +94,8 @@ export const HELMET = Object.freeze({ blue: Object.freeze([0.020, 0.045, 0.110])
   mirror: Object.freeze([0.05, 0.042, 0.03]) });
 // the sail's tension wrinkles (m: their height at 1 g; the cloth pulled from the nose and from each tip): ridges fanning aft from the
 // nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's leading edge (tipN, tipL); a ridge is
-// gone where a pixel covers a quarter of its spacing. The film's X-ply: its dark fibres' pitch (m) and their share of the light
-export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1 });
+// gone where a pixel covers a quarter of its spacing; lower: the lower skin's share. The film's X-ply: its dark fibres' pitch (m) and their share of the light
+export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1, lower: 0.7 });
 export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
@@ -318,7 +318,9 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         let az = normalize(vec3f(GI[0].z, GI[1].z, GI[2].z)); let at = ${f(HANG.camber.at)};
         let cs = mix(${f(HANG.camber.root)}, ${f(HANG.camber.tip)}, au) * select(-2.0 * (c - at) / ((1.0 - at) * (1.0 - at)), 2.0 * (at - c) / (at * at), c < at);
         n = normalize(n - az * cs * ${f(FILM_CAMBER)} * lit);
-        // the tension wrinkles (WRINKLE): from the nose and from each tip, deeper with the load
+      }
+      // the tension wrinkles (WRINKLE): from the nose and from each tip, deeper with the load, on both skins (the lower a little less)
+      if (top || low) {
         let load = clamp(GI[3].x, 0.5, 2.0);
         let qn = vec2f(abs(lp.x), lp.z - ${f(HANG.noseZ)}); let rn = length(qn);
         let an = atan2(qn.x, qn.y) * ${f(2 * WRINKLE.noseN / Math.PI)};
@@ -328,7 +330,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         let aT = atan2(qt.y, qt.x) * ${f(2 * WRINKLE.tipN / Math.PI)};
         let wT = sin(6.28318 * aT + 2.0 * gn(vec2f(aT, 7.7))) * exp(-rt / ${f(WRINKLE.tipL)}) * smoothstep(0.05, 0.25, rt)
           * (1.0 - smoothstep(0.25, 0.5, aa * ${f(2 * WRINKLE.tipN / Math.PI)} / max(rt, 0.1)));
-        n = bumpN(n, v.rp, ${f(WRINKLE.m)} * load * (wN + 0.8 * wT));
+        n = bumpN(n, v.rp, ${f(WRINKLE.m)} * load * select(${f(WRINKLE.lower)}, 1.0, top) * (wN + 0.8 * wT));
       }
       // the lower surface's panels: white Dacron, the outer panels and the band behind the leading edge in the top's blues, chordwise
       // seams between its panels, the keel's pocket along the root
