@@ -14,6 +14,8 @@
 //   S.pick(id)     the top bar's activity menu (ui/activityWheel.js mountActivityButton): that activity, as a slot of the wheel; false when
 //                  it is not listed, in a race or under the card   S.canPick()   S.cancelWheel() (a click off the held wheel)
 //   S.step()       each frame: the menu card's activity pick applied as the card closes (pick(): the picked id; picked(id, res): its result)
+//   S.covering     a veiled entry covers the screen: from the card's close on a veiled pick (applied at the next step), or the pick,
+//                  until its thing plays under a dark veil. The page's HUD stays off meanwhile (ui/sail.js: the keys panel, over the card)
 // One generation counts the picks: every enter and leave takes the next number, and an enter still waiting on its chunk when a later
 // pick came returns { ok: false, why: 'superseded' } (the later pick wins). A leave, or an enter of another activity, calls back() on
 // each made thing not played: a played thing's back() when it is not played drops the entry it was holding (Tessie's, while her model
@@ -34,6 +36,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
   let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
   let cover = null, inFlight = 0;   // cover: the veiled activity whose entry the veil covers; inFlight: enters still running
   const darks = [];   // enters waiting for the veil to be down (resolved by step)
+  const veiledPick = () => { const want = pick(), r = want && want !== current() ? activityRow(want) : null; return !!(r?.veiled && list().includes(r) && veil?.()?.veil); };
   const lower = (op, s, over) => veil?.()?.veil?.(op, s, over), dark = () => veil?.()?.dark?.() ?? true;
   const uncover = () => { if (cover) { cover = null; lower(0, K.liftS); } };
   const log = { loads: [], enters: [], refused: [], errors: [] };
@@ -49,6 +52,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     get current() { return current(); },
     get open() { return !!held?.open; },
     get held() { return !!held; },   // T is down: the page's Esc is the switch's (it cancels the wheel)
+    get covering() { return !!cover || (cardWasUp && !card() && veiledPick()); },
     list,
     maker(id, fn) { makers.set(id, fn); },
     loaded: (id) => made.get(id) ?? null,
@@ -102,8 +106,9 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     },
     step() {
       if (darks.length && dark()) for (const r of darks.splice(0)) r();
-      // a veiled entry's veil: the played thing's once it plays; lifted when its entry ended without it (refused, its wait dropped)
-      if (cover && !inFlight) { const t = made.get(cover); if (t?.active) cover = null; else if (!t?.waiting) uncover(); }
+      // a veiled entry's veil: the played thing's once it plays and the screen is dark (its HUD comes on under the dark, never over the
+      // boat's view while the veil falls); lifted when its entry ended without it (refused, its wait dropped)
+      if (cover && !inFlight) { const t = made.get(cover); if (t?.active) { if (dark()) cover = null; } else if (!t?.waiting) uncover(); }
       // the menu's activity pick, applied as the card closes (Dive in, Resume): only on that close, so a swap made with the card down (T,
       // the wheel, a page hook) is never undone by a pick the card left behind
       const c = !!card();

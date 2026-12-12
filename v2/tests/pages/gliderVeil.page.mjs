@@ -4,8 +4,8 @@
 //            (a cold fetch): the card goes, the veil covers the boat, the glider's first frame comes before the veil lifts
 //   iPad, Zephyr Cove: the same with taps and the chunk as it comes; as the veil lifts the first card is gone, never seen again
 //   desktop, Zephyr Cove, in play: Tessie, then Glider (the cut through the boat waits under the veil), T back to Sail (the boat's
-//            view under a lifted veil), then Glider from the top bar's activity menu
-// Each case steps the page one frame of 1/30 s at a time (the test clock) and reads what that frame shows.
+//            view under a lifted veil), then Glider from the top bar's activity menu (a click on the control, a click on its row)
+// Each case steps the page one frame of 1/30 s at a time (the test clock) and reads what that frame and the display frames since show.
 // Run by `npm run test:pages:v2 -- gliderVeil` (LAKESHORE_BASE set), or node v2/tests/pages/gliderVeil.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
 
@@ -15,7 +15,9 @@ const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15
 const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0';
 const HOLD_MS = 1500;   // the glider's chunk held this long: a first fetch on a real network
 // what one frame shows: the boat's camera (the eye within 60 m of her, under 30 m up), the sail HUD, and whether the scene and the HUD
-// are covered (the card up; the veil lowered over the HUD; or the veil and a fading card at 90 % or more as drawn)
+// are covered (the card up; the veil lowered over the HUD; or the veil and a fading card at 90 % or more as drawn). The HUD is two
+// layers: under the card (the cockpit, the coach dial: the card and the raised veil cover them) and over it (the keys panel and its
+// buttons: only the raised veil covers them)
 const INSTALL = () => { window.__gliderVeilSnap = () => {
   const V = window.__velia, g = V.played.get('glider')?.stats?.() ?? null, e = V.camera.eye, b = V.boat.state;
   const shown = (q) => { const el = document.querySelector(q); if (!el) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 && el.getBoundingClientRect().width > 0; };
@@ -24,23 +26,40 @@ const INSTALL = () => { window.__gliderVeilSnap = () => {
   const cardOp = st === 'home' || st === 'menu' || st === 'out' ? +getComputedStyle(L).opacity : 0;
   const vOp = veil ? +getComputedStyle(veil).opacity : 0, over = +(veil?.style.zIndex || 9) > 12, down = veil?.style.opacity === '1' && over;
   const boatCam = Math.hypot(e[0] - b.x, e[2] - b.z) < 60 && e[1] < 30;
-  return { as: V.played.as, boatCam, hud: shown('.lk-cp') || shown('.lk-cv'),
+  const keysOver = shown('.lk-help:not([hidden])') || shown('button.lk-help-tab');
+  return { as: V.played.as, boatCam, hud: shown('.lk-cp') || shown('.lk-cv'), keys: keysOver,
     scene: cardUp || down || 1 - (1 - vOp) * (1 - cardOp) >= 0.9, hudCov: cardUp || down || 1 - (1 - (over ? vOp : 0)) * (1 - cardOp) >= 0.9,
+    keysCov: down || (over && vOp >= 0.9),
     drawn: !!(g?.active && g.craft && g.state !== 'launch') && !boatCam, vOp: +vOp.toFixed(2), card: +cardOp.toFixed(2) };
-}; };
+};
+// every display frame's snap while on: the CSS fades (the veil, the card) run on the wall clock between the test clock's frames, so
+// a layer shown before the veil is dark is seen on the display frames in between
+const rows = window.__gliderVeilRows = { on: false, list: [] };
+const tick = () => { if (rows.on) try { rows.list.push(window.__gliderVeilSnap()); } catch { /* the page not up yet */ } requestAnimationFrame(tick); };
+requestAnimationFrame(tick);
+};
 const SNAP = () => window.__gliderVeilSnap();
-// frames from a pick until the glider's view is drawn: the boat counts as seen on a frame showing her camera or the sail HUD uncovered;
-// once she was off the screen (covered, or another camera), every such frame is a leak
-async function frames(t, what, max = 900) {
-  let gone = false, leak = 0, first = null, n = 0, s = null;
-  for (; n < max; n++) {
-    await t.sailFor(1 / 30);
-    s = await t.eval(SNAP, null, `${what}: frame ${n}`);
-    if (s.drawn) break;
-    const seen = (s.boatCam && !s.scene) || (s.hud && !s.hudCov);
-    if (!seen) gone = true; else if (gone) { leak++; first ??= n; }
-  }
-  return { leak, first, n, drawn: !!s?.drawn, veilAtFirst: s?.vOp };
+// frames from a pick (go()) until the glider's view is drawn: the boat counts as seen on a frame showing her camera or the sail HUD
+// uncovered; once she was off the screen (covered, or another camera), every such frame is a leak. Each test-clock frame's snap and
+// the display frames' since (the pick's own included) are read in order
+async function frames(t, what, go, max = 900) {
+  let gone = false, leak = 0, first = null, n = 0, s = null, shown = 0, row = null;
+  await t.eval(() => { window.__gliderVeilRows.list.length = 0; window.__gliderVeilRows.on = true; }, null, `${what}: rows on`);
+  await go();
+  try {
+    for (; n < max; n++) {
+      await t.sailFor(1 / 30);
+      const all = await t.eval(() => [...window.__gliderVeilRows.list.splice(0), window.__gliderVeilSnap()], null, `${what}: frame ${n}`);
+      for (s of all) {
+        if (s.drawn) break;
+        shown++;
+        const seen = (s.boatCam && !s.scene) || (s.hud && !s.hudCov) || (s.keys && !s.keysCov);
+        if (!seen) gone = true; else if (gone) { leak++; first ??= n; row ??= s; }
+      }
+      if (s?.drawn) break;
+    }
+  } finally { await t.eval(() => { window.__gliderVeilRows.on = false; }, null, `${what}: rows off`); }
+  return { leak, first, row, n, shown, drawn: !!s?.drawn, veilAtFirst: s?.vOp };
 }
 // frames from the glider's first until the veil is up: how many show the first card again
 async function cardBack(t, what, max = 300) {
@@ -59,10 +78,9 @@ async function cardCase({ label, birth, ipad, hold }) {
   const press = (sel) => (ipad ? t.page.tap(sel) : t.page.click(sel));
   if (hold) await holdChunk(t.page);
   await press('#lk-load .lk-ledger [data-vb=glider]');
-  await press('#lk-load .lk-links .lk-go');
-  const f = await frames(t, label);
+  const f = await frames(t, label, () => press('#lk-load .lk-links .lk-go'));
   check(f.drawn, `${label}: the glider's view drawn after ${f.n} frames`);
-  check(f.leak === 0, `${label}: no frame of the boat or the sail HUD between the card and the glider (${f.leak}${f.first != null ? `, first at frame ${f.first}` : ''})`);
+  check(f.leak === 0, `${label}: no frame of the boat or the sail HUD between the card and the glider (${f.leak} of ${f.shown}${f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : ''})`);
   check(f.veilAtFirst >= 0.9, `${label}: the veil still down on the glider's first frame (${f.veilAtFirst})`);
   const again = await cardBack(t, label);
   check(again === 0, `${label}: the first card never shows again as the veil lifts (${again} frames)`);
@@ -83,8 +101,7 @@ try {
     await t.until(() => window.__velia.played.as === 'tessie' && !!window.__velia.played.get('tessie')?.active, null, { what: 'Tessie played', within: 20, timeout: 120000 });
     await t.sailFor(3);
     await holdChunk(t.page);
-    await t.eval(() => { window.__velia.activities.enter('glider'); }, null, 'Glider picked as Tessie');
-    let f = await frames(t, 'Tessie to Glider');
+    let f = await frames(t, 'Tessie to Glider', () => t.eval(() => { window.__velia.activities.enter('glider'); }, null, 'Glider picked as Tessie'));
     check(f.drawn && f.leak === 0, `Tessie to Glider: the glider drawn, no frame of the boat in between (${f.leak}${f.first != null ? `, first at frame ${f.first}` : ''})`);
     await lifted(t, 'Tessie to Glider');
     await t.sailFor(2);
@@ -94,8 +111,11 @@ try {
     const back = await t.eval(SNAP, null, 'back on the boat');
     check(back.boatCam && back.hud, `Glider to Sail: the boat's view and the sail HUD back under a lifted veil (${JSON.stringify(back)})`);
     await t.sailFor(2);
-    check(await t.eval(() => window.__velia.activities.pick('glider'), null, 'Glider from the top bar'), 'the top bar\'s activity menu picks Glider');
-    f = await frames(t, 'Sail to Glider');
+    // the top bar's activity control: a click opens its menu, a click on the Glider row picks it
+    await t.page.click('.lk-view:not(.off) .xt[data-x=act]');
+    const row = '.lk-timepick[aria-label=Activity] button[data-id=glider]';
+    await t.until((q) => !!document.querySelector(q)?.checkVisibility(), row, { what: 'the activity menu open', within: 3, alsoWall: true });
+    f = await frames(t, 'Sail to Glider', () => t.page.click(row));
     check(f.drawn && f.leak === 0, `Sail to Glider from the top bar: the glider drawn, no frame of the boat once the veil covered her (${f.leak})`);
     await lifted(t, 'Sail to Glider');
     check(t.errors.length === 0, `${label}: no page errors (${t.errors[0] ?? 'none'})`);

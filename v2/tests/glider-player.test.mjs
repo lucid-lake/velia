@@ -98,6 +98,19 @@ test('the veil lifts on the step after the cut, so the first frame it shows is t
     if (down) assert.ok(cutAt <= 0.1, `the switch's veil already down: cut at ${cutAt.toFixed(3)} s`);
     else assert.ok(cutAt >= 0.22, `the veil falls first: cut at ${cutAt.toFixed(3)} s`);
   }
+  // a veil already down on a clock that does not land on the hold's end (2.9 s in, 10 ms frames): the flight's own view still comes
+  // with its first step, never the boat's as the veil lifts
+  {
+    const { G, spy } = make({ dark: () => true });
+    G.step(2.9); G.swap();
+    let cut = false;
+    for (let i = 0; i < 40; i++) {
+      const c = G.camera(0.01, boat, null); G.step(0.01);   // the frame drawn after both
+      if (c !== boat) cut = true;
+      else assert.ok(!spy.veil.some(([op]) => op === 0), `frame ${i}: the boat's view drawn as the veil lifts`);
+    }
+    assert.ok(cut, 'the flight drawn');
+  }
   const { G } = make({ render: () => null });
   assert.equal(G.swap().why, 'loading'); assert.equal(G.waiting, true, 'waiting on the pipelines');
   G.back({ cut: true }); assert.equal(G.waiting, false, 'dropped by a back');
