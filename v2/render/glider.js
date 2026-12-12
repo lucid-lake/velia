@@ -65,7 +65,7 @@ import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
-import { GLIDER_LOOK_WGSL, LOOK } from './gliderLook.js';
+import { GLIDER_LOOK_WGSL, LOOK, HZ_N } from './gliderLook.js';
 import { buildParaMesh, LINE, LINE_LOOK, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, sailTargets, sailHead, sailPoints } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets } from './gliderPilot.js';
@@ -106,7 +106,7 @@ const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`, v2 =
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
 // hang glider, 1 the paraglider, the land's share under it: landShare); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, 0, 0)
-const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, REC = WR + 2;
+const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, REC = HR + HZ_N / 4;
 // the downwash: a skim under 5 m over the water ruffles a patch under the wing (its gusts roughen the water as a cat's paw does), the
 // ripples' faces catching the bright sky over the deep blue lake (a dark patch is lost on it), WASH.widthM wide, trailing WASH.lenM
 // behind, drifting back along the track; glint: the ripples' sky share at full strength, cover: how much of the lake under them they hide
@@ -250,7 +250,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
   // turned down (the sail's lower surface, the tubes' undersides)
   sunVis = shadowAt(v.world, abs(dot(n, sun)));
   skyAdd = groundBounce(n.y);
-  gEnvLand = GI[${PR}].w;
+  gEnvLand = GI[${PR}].w; gHz = array<vec4f, 2>(GI[${HR}], GI[${HR + 1}]);
   // the pilot's things: the sail's shade, the body's own and the sky the wing hides, in the wing's frame (render/pilotLight.js)
   if (v.slot >= ${SLOT.pod}u && v.slot <= ${SLOT.carabiner}u) {
     let sw = vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), sun), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), sun), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), sun));
@@ -514,7 +514,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         + select(0.0, 0.0008 * exp(-pow((c - 0.32) * ch / 0.05, 2.0)), wing && top);
       n = bumpN(n, v.rp, hb);
       let alb = ${v3(LOOK.gelcoat)} * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink);
-      col = paint(v.world, n, alb, mix(0.32, 0.5, tape), mix(1.0, 0.55, max(tape, ink)), 1.0, 1.0);
+      col = gelcoat(v.world, n, alb, mix(1.0, 0.55, max(tape, ink)));
     }
     case ${SLOT.cockpit}u: {   // the tub's grey gelcoat, the footwell under the panel and the glare shield in their shade
       let well = smoothstep(${f(SAIL_CANOPY.panelZ - 0.15)}, ${f(SAIL_CANOPY.panelZ + 0.45)}, v.lp.z);
@@ -680,7 +680,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var n = normalize(v.n); if (!ff) { n = -n; }
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
   sunVis = shadowAt(v.world, abs(dot(n, s)));
-  gEnvLand = GI[${PR}].w;
+  gEnvLand = GI[${PR}].w; gHz = array<vec4f, 2>(GI[${HR}], GI[${HR + 1}]);
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the frame: the rim's black band at the ends and along both sills
   let frame = 1.0 - smoothstep(0.008, 0.014, min(min(v.uc.y, 1.0 - v.uc.y), 0.6 * min(v.uc.x, 1.0 - v.uc.x)));
@@ -886,6 +886,20 @@ export function landShare(height, x, z) {
   return land / (LAND_RING.n + 1);
 }
 
+// the skyline round a craft at (x, y, z) as its gloss mirrors it (render/gliderLook.js skylineAt): on each of HZ_N bearings (east
+// first, counter-clockwise toward −z) the highest the terrain stands over the craft's level along it, as an angle (radians; the lake,
+// at 0 m, under the craft's own height gives a negative one, held at HORIZON.floor)
+export const HORIZON = Object.freeze({ distM: Object.freeze([250, 600, 1400, 3000, 6000]), floor: -0.05 });
+export function horizonRing(height, x, y, z, out, at = 0) {
+  for (let i = 0; i < HZ_N; i++) {
+    const a = (2 * Math.PI * i) / HZ_N, dx = Math.cos(a), dz = -Math.sin(a);
+    let e = HORIZON.floor;
+    for (const d of HORIZON.distM) e = Math.max(e, Math.atan2(Math.max(height(x + dx * d, z + dz * d), 0) - y, d));
+    out[at + i] = e;
+  }
+  return out;
+}
+
 export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const inst = new Float32Array(REC * 4);
@@ -964,6 +978,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       if (shadowOn) inst.set(shade, 36);
       inst.set(canopy, CR * 4);
       inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag; inst[PR * 4 + 3] = height ? landShare(height, pose.x, pose.z) : 0;
+      if (height) horizonRing(height, pose.x, pose.y, pose.z, inst, HR * 4); else inst.fill(HORIZON.floor, HR * 4, REC * 4);
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
