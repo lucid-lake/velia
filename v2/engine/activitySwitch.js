@@ -33,8 +33,8 @@ import { activityRow, homeActivity, activityOfPlayed, listed, NUMBER_KEYS, SWITC
 export const SWITCH = Object.freeze({ holdS: 0.15, coverS: 0.22, liftS: 0.4 });   // coverS, liftS: a veiled entry's veil down and up
 const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {}, due = () => false, errors = null,
-  veil = null, win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
+export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {},
+  due = () => false, errors = null, veil = null, win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
   const makers = new Map(), made = new Map(), loading = new Map();
   let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
   let into = null;   // the pick (its generation) still fetching its chunk

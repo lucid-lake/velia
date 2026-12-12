@@ -5,9 +5,11 @@
 //   iPad, Zephyr Cove: the same with taps and the chunk as it comes; as the veil lifts the first card is gone, never seen again
 //   desktop, Zephyr Cove, in play: Tessie, then Glider (the cut through the boat waits under the veil), T back to Sail (the boat's
 //            view under a lifted veil), then Glider from the top bar's activity menu (a click on the control, a click on its row)
+//   desktop, a start on another level picked in flight (Off Fannette to Zephyr Cove, the menu card's Start row): the page reloads with
+//            the glider carried (main.js reloadForPick); from the new page's first frame, the loading card and the veil cover the boat
 // Each case steps the page one frame of 1/30 s at a time (the test clock) and reads what that frame and the display frames since show.
 // Run by `npm run test:pages:v2 -- gliderVeil` (LAKESHORE_BASE set), or node v2/tests/pages/gliderVeil.page.mjs --base http://127.0.0.1:<port>
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const { check } = h;
@@ -15,38 +17,45 @@ const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15
 const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0';
 const HOLD_MS = 1500;   // the glider's chunk held this long: a first fetch on a real network
 // what one frame shows: the boat's camera (the eye within 60 m of her, under 30 m up), the sail HUD, and whether the scene and the HUD
-// are covered (the card up; the veil lowered over the HUD; or the veil and a fading card at 90 % or more as drawn). The HUD is two
-// layers: under the card (the cockpit, the coach dial: the card and the raised veil cover them) and over it (the keys panel and its
-// buttons: only the raised veil covers them)
+// are covered (the card up, or the veil and a fading card at 90 % or more as drawn: their computed opacity, never the veil's target,
+// which is set as it starts to fall). The HUD is two layers: under the card (the cockpit, the coach dial: the card and the raised veil
+// cover them) and over it (the keys panel and its buttons: only the raised veil covers them)
 const INSTALL = () => { window.__gliderVeilSnap = () => {
   const V = window.__velia, g = V.played.get('glider')?.stats?.() ?? null, e = V.camera.eye, b = V.boat.state;
   const shown = (q) => { const el = document.querySelector(q); if (!el) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 && el.getBoundingClientRect().width > 0; };
   const L = document.getElementById('lk-load'), st = L?.dataset.state, veil = document.querySelector('body > div[data-veil="page"]');
-  const cardUp = (st === 'home' || st === 'menu') && !L.hasAttribute('data-off');
-  const cardOp = st === 'home' || st === 'menu' || st === 'out' ? +getComputedStyle(L).opacity : 0;
-  const vOp = veil ? +getComputedStyle(veil).opacity : 0, over = +(veil?.style.zIndex || 9) > 12, down = veil?.style.opacity === '1' && over;
+  const cardUp = (st === 'home' || st === 'menu' || st === 'company') && !L.hasAttribute('data-off');
+  const cardOp = st === 'home' || st === 'menu' || st === 'company' || st === 'out' ? +getComputedStyle(L).opacity : 0;
+  const vOp = veil ? +getComputedStyle(veil).opacity : 0, over = +(veil?.style.zIndex || 9) > 12;
   const boatCam = Math.hypot(e[0] - b.x, e[2] - b.z) < 60 && e[1] < 30;
   const keysOver = shown('.lk-help:not([hidden])') || shown('button.lk-help-tab');
   return { as: V.played.as, boatCam, hud: shown('.lk-cp') || shown('.lk-cv'), keys: keysOver,
-    scene: cardUp || down || 1 - (1 - vOp) * (1 - cardOp) >= 0.9, hudCov: cardUp || down || 1 - (1 - (over ? vOp : 0)) * (1 - cardOp) >= 0.9,
-    keysCov: down || (over && vOp >= 0.9),
+    scene: cardUp || 1 - (1 - vOp) * (1 - cardOp) >= 0.9, hudCov: cardUp || 1 - (1 - (over ? vOp : 0)) * (1 - cardOp) >= 0.9,
+    keysCov: over && vOp >= 0.9,
     drawn: !!(g?.active && g.craft && g.state !== 'launch') && !boatCam, vOp: +vOp.toFixed(2), card: +cardOp.toFixed(2) };
 };
 // every display frame's snap while on: the CSS fades (the veil, the card) run on the wall clock between the test clock's frames, so
-// a layer shown before the veil is dark is seen on the display frames in between
-const rows = window.__gliderVeilRows = { on: false, list: [] };
+// a layer shown before the veil is dark is seen on the display frames in between; on from a page's first frame when the page before
+// it was recording (a reload)
+const rows = window.__gliderVeilRows = { on: (() => { try { return sessionStorage.getItem('gliderVeilRows') === '1'; } catch { return false; } })(), list: [] };
 const tick = () => { if (rows.on) try { rows.list.push(window.__gliderVeilSnap()); } catch { /* the page not up yet */ } requestAnimationFrame(tick); };
 requestAnimationFrame(tick);
 };
 const SNAP = () => window.__gliderVeilSnap();
 // frames from a pick (go()) until the glider's view is drawn: the boat counts as seen on a frame showing her camera or the sail HUD
 // uncovered; once she was off the screen (covered, or another camera), every such frame is a leak. Each test-clock frame's snap and
-// the display frames' since (the pick's own included) are read in order
-async function frames(t, what, go, max = 900) {
+// the display frames' since (the pick's own included) are read in order. reload: the pick reloads the page; read from the new page's
+// first frame once it is booted
+async function frames(t, what, go, { max = 900, reload = null } = {}) {
   let gone = false, leak = 0, first = null, n = 0, s = null, shown = 0, row = null;
-  await t.eval(() => { window.__gliderVeilRows.list.length = 0; window.__gliderVeilRows.on = true; }, null, `${what}: rows on`);
+  // the frame before the pick first: whether the boat is already off the screen never waits on a display frame landing before it
+  await t.eval(() => {
+    const r = window.__gliderVeilRows; r.list.length = 0; r.list.push(window.__gliderVeilSnap()); r.on = true;
+    try { sessionStorage.setItem('gliderVeilRows', '1'); } catch { /* no session storage: the reload's case fails on its first frames */ }
+  }, null, `${what}: rows on`);
   await go();
   try {
+    await reload?.();
     for (; n < max; n++) {
       await t.sailFor(1 / 30);
       const all = await t.eval(() => [...window.__gliderVeilRows.list.splice(0), window.__gliderVeilSnap()], null, `${what}: frame ${n}`);
@@ -58,7 +67,7 @@ async function frames(t, what, go, max = 900) {
       }
       if (s?.drawn) break;
     }
-  } finally { await t.eval(() => { window.__gliderVeilRows.on = false; }, null, `${what}: rows off`); }
+  } finally { await t.eval(() => { window.__gliderVeilRows.on = false; sessionStorage.removeItem('gliderVeilRows'); }, null, `${what}: rows off`); }
   return { leak, first, row, n, shown, drawn: !!s?.drawn, veilAtFirst: s?.vOp };
 }
 // frames from the glider's first until the veil is up: how many show the first card again
@@ -119,6 +128,34 @@ try {
     f = await frames(t, 'Sail to Glider', () => t.page.click(row));
     check(f.drawn && f.leak === 0, `Sail to Glider from the top bar: the glider drawn, no frame of the boat once the veil covered her (${f.leak})`);
     await lifted(t, 'Sail to Glider');
+    check(t.errors.length === 0, `${label}: no page errors (${t.errors[0] ?? 'none'})`);
+    await t.close();
+  }
+  {
+    const label = 'desktop, Off Fannette to Zephyr Cove in flight';
+    // the settings written once: the reload keeps the pick it saved (the harness's own settings script runs on every load)
+    const once = (v) => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } };
+    const t = await h.boot({ viewport: [1280, 720], query: `${Q}&birth=fannette`, person: true, settings: null,
+      init: [[once, { ...SEEN, mapHintSeen: true, sailHereSeen: true }], [INSTALL]],
+      ready: () => document.getElementById('lk-load')?.dataset.state === 'home' && !!window.__velia.m4?.ui?.services?.get('liveChart')?.shown });
+    await t.page.click('#lk-load .lk-links .lk-go');
+    await t.until(() => document.getElementById('lk-load')?.dataset.state === 'gone', null, { what: 'sailing', within: 10, alsoWall: true });
+    await t.eval(() => { window.__velia.activities.enter('glider'); }, null, 'Glider picked');
+    await t.until(() => window.__velia.played.get('glider')?.stats?.()?.state === 'aloft', null, { what: 'aloft', within: 60, timeout: 180000, step: 0.25 });
+    await t.page.keyboard.press('Escape');
+    await t.until(() => document.getElementById('lk-load')?.dataset.state === 'menu' && !window.__velia.m4.ui.services.get('liveChart').state.gliding, null, { what: 'the menu', within: 15 });
+    await t.page.click('#lk-load .lk-ledger [data-lr=place]');
+    await t.page.click('#lk-cond [data-pc="start:zephyr-cove"]');
+    await t.until(() => window.__velia.m4.ui.services.get('liveChart').state.card?.action === 'Launch here', null, { what: 'Zephyr Cove\'s card', within: 10 });
+    let navs = 0;
+    t.page.on('framenavigated', (fr) => { if (fr === t.page.mainFrame()) navs++; });
+    const f = await frames(t, label, () => t.page.click('.lk-livechart .lkc-card .go'), { reload: async () => {
+      for (let i = 0; i < 100 && !navs; i++) { try { await t.wait(100); } catch { /* the page went */ } }   // the veil falls on the test clock, then the reload
+      await t.booted(`${label}: the reload`, () => window.__velia?.birthplaces?.current === 'zephyr-cove');
+    } });
+    check(navs > 0 && f.drawn, `${label}: the page reloaded and the glider's view drawn (${navs} navigations, ${f.n} frames)`);
+    check(f.leak === 0, `${label}: no frame of the boat or the sail HUD on the new page before the glider (${f.leak} of ${f.shown}${f.first != null ? `, first at frame ${f.first}: ${JSON.stringify(f.row)}` : ''})`);
+    await lifted(t, label);
     check(t.errors.length === 0, `${label}: no page errors (${t.errors[0] ?? 'none'})`);
     await t.close();
   }
