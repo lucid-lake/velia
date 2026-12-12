@@ -31,7 +31,7 @@ import { pickLook } from '../../src/sim/props/paddler/look.js';
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
   kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }),
-  cap: Object.freeze([0.055, 0.065, 0.085, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
+  cap: Object.freeze([0.20, 0.18, 0.14, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,
@@ -77,33 +77,38 @@ const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.0
 export const underBoot = (bp) => bp[1] < BOOT.top;   // the shader's rule
 // the sailplane pilot's sunglasses on the face (bind frame, m): each lens a rounded rectangle about c (x out, y up) of half sizes half and
 // corner r, in front of the face (z over front), a frame rim wide round it, the bridge across between them at bridgeY, the temples
-// along the head's sides (|x| over templeX, y within templeW of bridgeY, back to templeZ); the lenses' and the frame's colours
-// (linear) and the lenses' roughness
+// along the head's sides (|x| over templeX, y within templeW of bridgeY, back to templeZ); the sport lens wrapping round each side of
+// the face (|x| over wrapX, z from wrapZ to front: its height half.y tapering to taper of it at the back), so the glasses read from
+// the side, where a wingtip camera sees the pilot; the lenses' and the frame's colours (linear) and the lenses' roughness
 export const SUNGLASSES = Object.freeze({ lens: Object.freeze([0.012, 0.013, 0.016]), rough: 0.08, frame: Object.freeze([0.016, 0.016, 0.017]),
-  c: Object.freeze([0.034, 1.699]), half: Object.freeze([0.024, 0.018]), r: 0.009, rim: 0.003, front: 0.035, bridgeY: 1.706, templeX: 0.058, templeW: 0.0025, templeZ: -0.03 });
+  c: Object.freeze([0.034, 1.699]), half: Object.freeze([0.024, 0.018]), r: 0.009, rim: 0.003, front: 0.035, bridgeY: 1.706, templeX: 0.058, templeW: 0.0045, templeZ: -0.03,
+  wrapX: 0.048, wrapZ: 0.004, taper: 0.6 });
 // the shader's rule: { lens, frame } at a bind-frame point (1 on it, 0 off; no soft edge here)
 export function onSunglasses(bp) {
   const G = SUNGLASSES, ax = Math.abs(bp[0]);
   const qx = Math.abs(ax - G.c[0]) - G.half[0] + G.r, qy = Math.abs(bp[1] - G.c[1]) - G.half[1] + G.r;
   const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - G.r;
   const front = bp[2] > G.front;
-  const lens = front && d < 0;
+  const wrap = ax > G.wrapX && bp[2] > G.wrapZ && bp[2] <= G.front;
+  const wd = Math.abs(bp[1] - G.c[1]) - G.half[1] * (G.taper + (1 - G.taper) * Math.min(Math.max((bp[2] - G.wrapZ) / (G.front - G.wrapZ), 0), 1));
+  const lens = (front && d < 0) || (wrap && wd < 0);
   const temple = ax > G.templeX && Math.abs(bp[1] - G.bridgeY) < G.templeW && bp[2] > G.templeZ && bp[2] < G.front + 0.04;
-  const frame = !lens && ((front && d < G.rim) || (front && ax < G.c[0] - G.half[0] + 0.002 && Math.abs(bp[1] - G.bridgeY) < G.templeW) || temple);
+  const frame = !lens && ((front && d < G.rim) || (wrap && wd < G.rim) || (front && ax < G.c[0] - G.half[0] + 0.002 && Math.abs(bp[1] - G.bridgeY) < G.templeW) || temple);
   return { lens, frame };
 }
 // the sailplane pilot's shirt: a collared flight shirt over the torso and the shoulders to the neck's base (bind frame: under y at the
 // neck, the line rising rise metres a metre out past x0 over the shoulders; the arms' sleeves are the kit's), its collar a band collarM
 // deep under that line, a shade apart, standing up the nape (the line backM higher behind the neck, from z back[0] to back[1]); the
 // face's skin mottle (its share) under the cap
-export const SHIRT = Object.freeze({ y: 1.565, x0: 0.06, rise: 2.0, backM: 0.05, back: Object.freeze([-0.08, 0.0]), collarM: 0.03, mottle: 0.14 });
+export const SHIRT = Object.freeze({ y: 1.565, x0: 0.06, rise: 2.0, backM: 0.08, back: Object.freeze([-0.08, 0.0]), collarM: 0.03, mottle: 0.14 });
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]));
 export const inShirt = (bp) => bp[1] < shirtLine(bp);   // the shader's rule (on the capped pilot's bare skin)
 // the cap's six gores meeting at its button (bind frame: the crown's axis at x 0, z axisZ; its seams over brimY's height) and the
 // brim's rows of stitching (pitch m apart, ahead of brimZ under crownY); the brim's shade on the face (brimM: its reach ahead of the brow,
-// brimShade: the sun it takes)
-export const CAP = Object.freeze({ axisZ: 0.0, gores: 6, seamM: 0.0018, crownY: 1.70, brimZ: 0.11, pitch: 0.008, brimM: 0.065, brimShade: 0.85 });
+// brimShade: the sun it takes; brimSky: the sky it hides from the face under it, down to skyM under the crown's line, ahead of skyZ)
+export const CAP = Object.freeze({ axisZ: 0.0, gores: 6, seamM: 0.0018, crownY: 1.70, brimZ: 0.11, pitch: 0.008, brimM: 0.065, brimShade: 0.85,
+  brimSky: 0.5, skyM: 0.09, skyZ: 0.02 });
 // the capped pilot's head (bind frame, m): each ear on the head's side (its centre at y, z, out past the skull's side x; half sizes:
 // up and along; tilt: its top leaning aft, rad) drawn into the shading normal as a rim, a bowl and a lobe (rim, bowl: their heights)
 // with the crease behind it dark; the jaw's and the lip's stubble (y over the chin to under the nose, ahead of front: its shade);
@@ -145,7 +150,9 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
       // the cap's brim shades the face under it from a high sun (CAP.brimM: its reach ahead of the brow)
       let e = clamp(dot(s, c1), 0.0, 0.999); let under = ${CAP.crownY.toFixed(4)} - v.bp.y;
       let brim = step(0.0, under) * step(0.02, v.bp.z) * (1.0 - smoothstep(0.7, 1.3, under / max(${CAP.brimM.toFixed(4)} * e / sqrt(1.0 - e * e), 1e-3)));
-      sunVis *= 1.0 - ${CAP.brimShade.toFixed(3)} * brim; } }`],
+      sunVis *= 1.0 - ${CAP.brimShade.toFixed(3)} * brim;
+      // and the sky over the brow: the face under the brim in its shade, the eyes and the brow darkest, the chin in the open
+      skyMul *= 1.0 - ${CAP.brimSky.toFixed(3)} * step(0.0, under) * (1.0 - smoothstep(0.0, ${CAP.skyM.toFixed(4)}, under)) * smoothstep(${(CAP.skyZ - 0.02).toFixed(4)}, ${CAP.skyZ.toFixed(4)}, v.bp.z); } }`],
   // the seated pilot's gloss mirrors the sky only where it looks up out of the cockpit (seatUp: the airframe's up; a downward look sees
   // the tub, not the sky: the sky's pale blue had ringed the gloves and the sleeves)
   ['  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);',
@@ -173,7 +180,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         // the shirt over the torso's skin to the neck's base (SHIRT), its collar a band over the line; the face's skin mottled (its
         // blood under the tan: a warmer, a paler patch a few centimetres across)
         let line = ${SHIRT.y.toFixed(4)} + ${SHIRT.rise.toFixed(4)} * max(ax - ${SHIRT.x0.toFixed(4)}, 0.0) + ${SHIRT.backM.toFixed(4)} * (1.0 - smoothstep(${SHIRT.back[0].toFixed(4)}, ${SHIRT.back[1].toFixed(4)}, v.bp.z));
-        let shirt = step(v.bp.y, line) * skinK;
+        let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * skinK;   // its edge a pixel soft (a step stair-stepped across the shoulders)
         let collar = (1.0 - smoothstep(${SHIRT.collarM.toFixed(4)} - hw, ${SHIRT.collarM.toFixed(4)} + hw, line - v.bp.y)) * shirt;
         alb = mix(alb * (1.0 + ${SHIRT.mottle.toFixed(3)} * (vnoise3(v.bp * 38.0) - 0.5)) * mix(vec3f(1.0), vec3f(1.06, 0.97, 0.95), vnoise3(v.bp * 11.0 + 4.1)), INS[I + 6u].rgb * (1.0 - 0.25 * collar), shirt);
         rough = mix(rough, 0.9, shirt); fabric = mix(fabric, 1.0, shirt); sheen = mix(sheen, 0.5, shirt); skinK = skinK * (1.0 - shirt);
@@ -181,10 +188,13 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let gq = vec2f(abs(ax - ${SUNGLASSES.c[0].toFixed(4)}) - ${SUNGLASSES.half[0].toFixed(4)} + ${SUNGLASSES.r.toFixed(4)}, abs(v.bp.y - ${SUNGLASSES.c[1].toFixed(4)}) - ${SUNGLASSES.half[1].toFixed(4)} + ${SUNGLASSES.r.toFixed(4)});
         let gd = length(max(gq, vec2f(0.0))) + min(max(gq.x, gq.y), 0.0) - ${SUNGLASSES.r.toFixed(4)};
         let gFront = step(${SUNGLASSES.front.toFixed(4)}, v.bp.z);
-        let lens = (1.0 - smoothstep(-hw, hw, gd)) * gFront;
+        let gWrap = step(${SUNGLASSES.wrapX.toFixed(4)}, ax) * step(${SUNGLASSES.wrapZ.toFixed(4)}, v.bp.z) * step(v.bp.z, ${SUNGLASSES.front.toFixed(4)});
+        let gwd = abs(v.bp.y - ${SUNGLASSES.c[1].toFixed(4)}) - ${SUNGLASSES.half[1].toFixed(4)} * mix(${SUNGLASSES.taper.toFixed(3)}, 1.0, clamp((v.bp.z - ${SUNGLASSES.wrapZ.toFixed(4)}) / ${(SUNGLASSES.front - SUNGLASSES.wrapZ).toFixed(4)}, 0.0, 1.0));
+        let lens = max((1.0 - smoothstep(-hw, hw, gd)) * gFront, (1.0 - smoothstep(-hw, hw, gwd)) * gWrap);
         let band = 1.0 - smoothstep(${SUNGLASSES.templeW.toFixed(4)} - hw, ${SUNGLASSES.templeW.toFixed(4)} + hw, abs(v.bp.y - ${SUNGLASSES.bridgeY.toFixed(4)}));
         let temple = band * step(${SUNGLASSES.templeX.toFixed(4)}, ax) * step(${SUNGLASSES.templeZ.toFixed(4)}, v.bp.z) * step(v.bp.z, ${(SUNGLASSES.front + 0.04).toFixed(4)});
-        let gFrame = max(max((1.0 - smoothstep(${SUNGLASSES.rim.toFixed(4)} - hw, ${SUNGLASSES.rim.toFixed(4)} + hw, gd)) * gFront, band * gFront * step(ax, ${(SUNGLASSES.c[0] - SUNGLASSES.half[0] + 0.002).toFixed(4)})), temple) * (1.0 - lens);
+        let gFrame = max(max(max((1.0 - smoothstep(${SUNGLASSES.rim.toFixed(4)} - hw, ${SUNGLASSES.rim.toFixed(4)} + hw, gd)) * gFront, (1.0 - smoothstep(${SUNGLASSES.rim.toFixed(4)} - hw, ${SUNGLASSES.rim.toFixed(4)} + hw, gwd)) * gWrap),
+          band * gFront * step(ax, ${(SUNGLASSES.c[0] - SUNGLASSES.half[0] + 0.002).toFixed(4)})), temple) * (1.0 - lens);
         alb = mix(mix(alb, ${v3(SUNGLASSES.frame)}, gFrame), ${v3(SUNGLASSES.lens)}, lens);
         rough = mix(mix(rough, 0.45, gFrame), ${SUNGLASSES.rough.toFixed(3)}, lens); fabric = fabric * (1.0 - max(lens, gFrame)); sheen = mix(sheen, 0.2, max(lens, gFrame)); skinK = skinK * (1.0 - max(lens, gFrame));
         let strap = (1.0 - smoothstep(${(SEAT_HARNESS.webM / 2).toFixed(4)} - hw, ${(SEAT_HARNESS.webM / 2).toFixed(4)} + hw, abs(ax - ${SEAT_HARNESS.strapX.toFixed(4)})))
@@ -392,7 +402,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     const cut = PILOT_LOOK.cut;
     ins[19] = KIT.sailing;   // the long sleeves and trousers over the figure's limbs (render/kayaks.js KIT)
     ins[23] = cut.shirtHem; ins[27] = cut.cuff; ins[31] = cut.hem; ins[35] = cut.knee; ins[39] = cut.elbow;
-    // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a faded navy twill cap (the cap colour: render/kayaks.js)
+    // no cap under the helmet; the sailplane's pilot, bareheaded under the glass, wears a sun-faded stone twill cap (the cap colour: render/kayaks.js)
     if (cap) ins.set(PILOT_LOOK.cap, 44); else ins[47] = 0;
     ins[51] = sunShare == null ? k : -sunShare;   // the pilot's light (the blade colour's spare alpha: PILOT_SKIN_SWAPS): the hang glider's upright share, or the paraglider's sun share negated
     const hi = kayakRender.json.bones.indexOf('Head');

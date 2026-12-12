@@ -8,7 +8,7 @@ import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, SUNGLASSES, COCKPIT_BOUNCE,
-  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook,
+  onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook, HEAD as HEAD_LOOK,
   underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
@@ -322,7 +322,7 @@ const vecOps = { vec2f: V2, vec3f: (x) => x, length: (a) => (Array.isArray(a) ? 
 function glassesAt(bp) {
   const W = wgslScope(pilotSkinWgsl(''), 'let gq = ');
   const env = { ...vecOps, v: { bp: { x: bp[0], y: bp[1], z: bp[2] } }, ax: Math.abs(bp[0]), hw: 1e-4, alb: 1, rough: 0.5, fabric: 0, sheen: 0, skinK: 1 };
-  const L = W.lets(['gq', 'gd', 'gFront', 'lens', 'band', 'temple', 'gFrame'], env);
+  const L = W.lets(['gq', 'gd', 'gFront', 'gWrap', 'gwd', 'lens', 'band', 'temple', 'gFrame'], env);
   return { ...L, alb: W.expr('alb = ', { ...env, ...L }) };
 }
 
@@ -338,8 +338,13 @@ test('the sailplane pilot\'s sunglasses as the shader paints them: dark lenses o
   for (const g of other) assert.ok(g.lens === 0 && g.alb === 1, 'the cheek, the nose\'s tip, the brow and the jaw keep the skin');
   const rim = glassesAt([SUNGLASSES.c[0] + SUNGLASSES.half[0] + SUNGLASSES.rim / 2, SUNGLASSES.c[1], 0.06]);
   assert.ok(rim.gFrame === 1 && Math.abs(rim.alb - SUNGLASSES.frame[0]) < 1e-9, 'the frame round the lens');
-  const temple = glassesAt([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, 0.02]);
-  assert.ok(temple.temple === 1 && onSunglasses([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, 0.02]).frame, 'a temple along the head\'s side');
+  const temple = glassesAt([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, -0.01]);
+  assert.ok(temple.temple === 1 && onSunglasses([SUNGLASSES.templeX + 0.005, SUNGLASSES.bridgeY, -0.01]).frame, 'a temple along the head\'s side');
+  // the sport lens wraps round the side of the face, so the glasses read in profile (a wingtip camera's view): dark at the temple's front
+  const side = [SUNGLASSES.wrapX + 0.01, SUNGLASSES.c[1], (SUNGLASSES.wrapZ + SUNGLASSES.front) / 2];
+  assert.ok(glassesAt(side).lens === 1 && onSunglasses(side).lens && Math.abs(glassesAt(side).alb - SUNGLASSES.lens[0]) < 1e-9, 'the wrap\'s lens on the side of the face');
+  const over = [side[0], SUNGLASSES.c[1] + SUNGLASSES.half[1] + 0.006, side[2]];
+  assert.ok(glassesAt(over).lens === 0 && !onSunglasses(over).lens, 'the temple over the wrap bare');
 });
 
 test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {
@@ -349,10 +354,10 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
     for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
     const b = B[v.j[dom]];
     if (/spine_03|clavicle/.test(b)) { n.torso++; if (!inShirt(v.p)) n.bare++; }
-    if (/^Head$/.test(b) && inShirt(v.p)) n.head++;
+    if (/^Head$/.test(b) && inShirt(v.p) && v.p[2] > HEAD_LOOK.ear.z) n.head++;   // the collar may stand over the nape behind the ears
   }
   assert.ok(n.torso > 300 && n.bare === 0, `${n.bare} of ${n.torso} chest, back and shoulder points bare`);
-  assert.equal(n.head, 0, 'the head never in the shirt');
+  assert.equal(n.head, 0, 'the face and the jaw never in the shirt');
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
   // the shader's line is the same rule
   for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {
