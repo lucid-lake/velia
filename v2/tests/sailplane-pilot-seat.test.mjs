@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { buildSailMesh, bodyAt, bulgeAt, sailTargets, seatPt, SEAT, SEAT_BACK, SEAT_PART, CANOPY, WHEELS } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { GLIDER_WGSL, SAIL_GEAR, SAIL_GLASS } from '../render/glider.js';
-import { pilotSkinWgsl, PILOT_LOOK, HEAD, earAt } from '../render/gliderPilot.js';
+import { pilotSkinWgsl, PILOT_LOOK, HEAD, earAt, SUIT, SEAT_HARNESS } from '../render/gliderPilot.js';
 import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
@@ -121,4 +121,20 @@ test('the capped pilot\'s head: an ear on each side (a rim over a bowl), the stu
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   assert.ok(lum(HEAD.hair) < 0.03 && HEAD.hair[0] > HEAD.hair[2], 'dark brown hair');
   assert.ok(lum(HEAD.stubble.shade) < 1 && HEAD.jaw.dark >= 0.25, 'a real shade under the jaw');
+});
+
+test('the head\'s and the shirt\'s finishes are applied where the pilot is shaded: the stubble\'s shade, the hair\'s brown, the harness\'s pull on the shirt, the webbing\'s rolled edges', () => {
+  const first = (...a) => a[0];
+  const stubbed = wgslScope(SKIN, '// the stubble (HEAD.stubble)').expr('alb *= ', { alb: 1, stub: 1, vnoise3: () => 1, v: { bp: 0 }, hw: 0, vec3f: first });
+  assert.ok(Math.abs(stubbed - HEAD.stubble.shade[0]) < 1e-9, `the jaw shaded by the stubble (${stubbed})`);
+  assert.equal(wgslScope(SKIN, `case ${CLASSES.paddler_hair}u:`).cond('INS[I + 11u].w > 0.5) { let hw = max(length(fwidth(v.bp)), 1e-4); alb = ', { INS: Array.from({ length: 16 }, () => ({ w: 1 })), I: 0 }), true, 'the capped pilot\'s hair');
+  const h = wgslScope(SKIN, 'let pull = select(').expr('let h = ', { drape: 0, drapeA: 0, gy: 0, gx: 0, crease: 0, gath: 0, ripple: 0, pull: 1, near: 1 });
+  assert.equal(h, +SUIT.pull[0].toFixed(4), 'the harness\'s pull in the shirt\'s folds');
+  const web = wgslScope(SKIN, 'let wStitch = ').expr('\n        alb = ', { alb: 0, web: 1, wEdge: 1, wStitch: 0, vec3f: first });
+  assert.ok(web < SEAT_HARNESS.web[0] * 0.6, `the webbing's rolled edge darker (${web})`);
+});
+
+test('the seat\'s parts each shaded as their own: the parachute pack in Cordura, the headrest, the post, the shell', () => {
+  const part = (p) => wgslScope(W, '// the seat (render/sailplaneMesh.js SEAT_BACK)').cond(`part == ${SEAT_PART.chute}u`, { part: p });
+  assert.equal(part(SEAT_PART.chute), true); assert.equal(part(SEAT_PART.shell), false);
 });

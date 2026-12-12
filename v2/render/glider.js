@@ -1303,7 +1303,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('glider-glass', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsGlass', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat });
-  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, bytes: 0, pilot: pilot.stats };
+  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, gear: 1, bytes: 0, pilot: pilot.stats };
   let K = kindOf('hang');
   stats.triangles = K.mesh.tris;
   const rows = new Float32Array(12), helmet = new Float32Array(12), canopy = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
@@ -1345,7 +1345,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       }
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
-      inst[WR * 4 + 6] = pose.gear ?? 1;   // the sailplane's wheels: 1 down, 0 retracted
+      inst[WR * 4 + 6] = pose.gear ?? 1; stats.gear = inst[WR * 4 + 6];   // the sailplane's wheels as drawn: 1 down, 0 retracted
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
       device.queue.writeBuffer(ibuf, 0, inst);
       stats.sunShare = +share.toFixed(2);
