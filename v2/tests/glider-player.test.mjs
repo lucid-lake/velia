@@ -391,3 +391,21 @@ test('the sailplane\'s wheels: up in flight over 30 m (in 1.5 s), down for the l
   for (let i = 0; i < 120; i++) frame(W, {});
   assert.equal(W.stats().gear, 0, 'up over water');
 });
+
+test('the crash shows its own particles only: the thermals\' pollen, drawn aloft, is gone from the frame while the crash runs', () => {
+  const seen = { aloft: new Set(), crash: new Set() }; let G = null;
+  const { G: g } = make({ render: () => ({ update(p, motes, n) { if (!G) return; const k = G.stats().state === 'crash' ? 'crash' : G.stats().state === 'aloft' ? 'aloft' : null;
+    if (k) for (let i = 0; i < n; i++) seen[k].add(Math.floor(motes[i * 4 + 3] / 2)); } }) });
+  G = g;
+  assert.ok(G.swap().ok);
+  for (let i = 0; i < 30; i++) frame(G, {});
+  // the low stall into the meadow (the day's thermals' pollen drawn on the way)
+  G.place({ x: 0, y: GROUND + POLARS.hang.footM + 11, z: 0, heading: 0 });
+  G.hold(['KeyS']);
+  for (let i = 0; i < 60 * 20 && G.stats().state !== 'crash'; i++) frame(G, {});
+  for (let i = 0; i < 60 * 3; i++) frame(G, {});
+  assert.equal(G.stats().state, 'crash');
+  assert.ok(seen.aloft.has(0), 'the pollen drawn aloft');
+  assert.ok(![...seen.crash].includes(0), `kinds drawn in the crash: ${[...seen.crash]}`);
+  assert.ok(seen.crash.size > 0, 'the crash\'s own dust');
+});

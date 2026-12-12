@@ -87,3 +87,19 @@ test('the knobs\' finish: grime in the grip\'s valleys, the end rubbed paler, a 
   const paint = S.args('paint(', { n: 0, alb: 0 }, [3, 4]); assert.ok(paint[3] >= 0.5 && paint[4] <= 0.15, `rough ${paint[3]}, coat ${paint[4]}`);
   for (const c of KNOB_COLOUR) assert.ok(Math.max(...c) <= 0.4, `a dull dye ${c}`);
 });
+
+test('the pilot\'s stand-in (a replay\'s far tripod, the mid level) keeps the figure\'s colours: its kit, its gloves, the sailplane pilot\'s face and cap', async () => {
+  const { STAND_IN } = await import('../render/glider.js');
+  const { PILOT_LOOK } = await import('../render/gliderPilot.js');
+  const { hexLinear } = await import('../render/boat/colour.js');
+  assert.deepEqual([...STAND_IN.top], hexLinear(PILOT_LOOK.kit.top)); assert.deepEqual([...STAND_IN.cap], [...PILOT_LOOK.cap.slice(0, 3)]);
+  const pick = (slot, u) => wgslScope(W, `case \${SLOT.${slot}}u: { col = shadeM(`.replace('${SLOT.' + slot + '}', String(SLOT[slot]))).args('shadeM(', { v: { uc: { x: u } }, vec3f: first, n: 0 }, [2])[2];
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-4, `${what}: ${a} vs ${b}`);   // the shader's four decimals
+  near(pick('glove', 1), STAND_IN.skin[0], 'the face'); near(pick('glove', 0), STAND_IN.glove[0], 'a glove');
+  near(pick('trouser', 1), STAND_IN.cap[0], 'the cap'); near(pick('trouser', 0), STAND_IN.trouser[0], 'the trousers');
+  near(pick('sleeve', 0), STAND_IN.top[0], 'the shirt');
+  // the sailplane's stand-in head carries both (u 1)
+  const M = buildSailMesh(), R = M.runs.proxy, kinds = new Set();
+  for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (M.data[o + 7] === 1 && (M.data[o + 6] === SLOT.glove || M.data[o + 6] === SLOT.trouser)) kinds.add(M.data[o + 6]); }
+  assert.equal(kinds.size, 2, 'the face and the cap');
+});

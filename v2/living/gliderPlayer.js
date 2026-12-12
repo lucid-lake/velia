@@ -665,7 +665,8 @@ export function createGliderPlayer(ctx) {
       fillDrawPose();
       let pose = drawPose, nFx = moteN + sprayN;
       if (land.state === 'aloft' || land.state === 'flare') poses.push(tReal, drawPose);
-      else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = moteN + show.fx(motes, moteN, MOTES_MAX - moteN); }   // the crash's particles in the spray's place
+      // the crash's particles alone: the thermals' pollen, held still while the replay runs back, hung over it as pale dots
+      else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = show.fx(motes, 0, MOTES_MAX); }
       else if (land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water')) pose = null;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
       // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)

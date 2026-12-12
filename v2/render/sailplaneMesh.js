@@ -314,7 +314,9 @@ export function buildSailMesh() {
   const body = (seg) => {
     const lean = SEAT.leanDeg * DEG, H = SEAT.hip, sh = [0, H[1] + 0.48 * Math.cos(lean), H[2] + 0.48 * Math.sin(lean)];
     tube(H, sh, 0.17, 0.12, seg, SLOT.sleeve, [1, 0, 0]);
-    tube([0, sh[1] + 0.04, sh[2] + 0.02], [0, SEAT.head[1] + 0.12, SEAT.head[2] + 0.02], 0.10, 0.10, seg, SLOT.trouser);
+    // the head: the neck and the face in skin, the cap over them (u 1: render/glider.js STAND_IN)
+    const nk = [0, sh[1] + 0.04, sh[2] + 0.02], top = [0, SEAT.head[1] + 0.12, SEAT.head[2] + 0.02], brow = nk.map((x, i) => x + (top[i] - x) * 0.7);
+    tube(nk, brow, 0.09, 0.10, seg, SLOT.glove, null, 1); tube(brow, top, 0.105, 0.09, seg, SLOT.trouser, null, 1);
   };
 
   // ── near ──

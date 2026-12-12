@@ -32,7 +32,7 @@ test('each paraglider cell its own dye lot: the cloth a few per cent apart cell 
 });
 
 test('from under the paraglider each cell\'s lower skin sags up between its ribs, flush at the ribs; the top skin\'s own bulge is the mesh\'s', () => {
-  const sag = (fc, top = false) => wgslScope(W, 'let sagH = ').lets(['sagH'], { fc, top }).sagH;
+  const sag = (fc, top = false) => wgslScope(W, 'let sagH = ').lets(['sagH'], { fc, top, gather: 0 }).sagH;
   assert.ok(Math.abs(sag(0.5) + CANOPY.sagM) < 1e-4 && Math.abs(sag(0)) < 1e-9 && sag(0.5, true) === 0, `${sag(0.5)} m mid-cell`);
 });
 

@@ -68,9 +68,14 @@ import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N } from './gliderLook.js';
 import { buildParaMesh, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS } from './sailplaneMesh.js';
-import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, pilotLook, SEAT_HARNESS } from './gliderPilot.js';
+import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE } from './gliderPilot.js';
+import { hexLinear } from './boat/colour.js';
 import { poseRows } from '../sim/kayak-clip.js';
 
+// the pilot's stand-in's colours (linear): the figure's own kit (render/gliderPilot.js PILOT_LOOK), its gloves, a tanned skin and the
+// sailplane pilot's cap
+export const STAND_IN = Object.freeze({ top: Object.freeze(hexLinear(PILOT_LOOK.kit.top)), trouser: Object.freeze(hexLinear(PILOT_LOOK.kit.shorts)),
+  shoe: Object.freeze(hexLinear(PILOT_LOOK.kit.shoes)), glove: GLOVE.palm, skin: Object.freeze([0.30, 0.19, 0.13]), cap: Object.freeze(PILOT_LOOK.cap.slice(0, 3)) });
 export const MOTES_MAX = 256;   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
 // the sailplane's wing bends up with the load: its tip SAIL_FLEX m per g over the 1 g shape
 export const SAIL_FLEX = 0.30;
@@ -942,11 +947,13 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
         col = paint(v.world, n, alb, 0.5, 0.15, 0.8, 1.0);
       }
     }
-    case ${SLOT.sleeve}u: { col = shadeM(v.world, n, vec3f(0.06, 0.09, 0.14), 0.7, 0.0, 0.6, 0.9, 0.0); }
-    case ${SLOT.glove}u: { col = shadeM(v.world, n, vec3f(0.03, 0.03, 0.032), 0.65, 0.0, 0.5, 0.8, 0.0); }
+    // the pilot's stand-in (the mid level, a replay's far tripod): the figure's own kit (STAND_IN), so a far pilot keeps their
+    // colours; the sailplane's head in its skin and its cap (u 1)
+    case ${SLOT.sleeve}u: { col = shadeM(v.world, n, ${v3(STAND_IN.top)}, 0.8, 0.0, 0.6, 0.9, 0.0); }
+    case ${SLOT.glove}u: { col = shadeM(v.world, n, select(${v3(STAND_IN.glove)}, ${v3(STAND_IN.skin)}, v.uc.x > 0.5), 0.65, 0.0, 0.5, select(0.6, 0.0, v.uc.x > 0.5), select(0.0, 1.0, v.uc.x > 0.5)); }
     case ${SLOT.strap}u: { col = shadeM(v.world, n, vec3f(0.12, 0.12, 0.125), 0.75, 0.0, 0.4, 0.9, 0.0); }
-    case ${SLOT.trouser}u: { col = shadeM(v.world, n, vec3f(0.035, 0.037, 0.04), 0.75, 0.0, 0.6, 0.9, 0.0); }
-    case ${SLOT.shoe}u: { col = shadeM(v.world, n, vec3f(0.06, 0.05, 0.045), 0.6, 0.0, 0.4, 0.5, 0.0); }
+    case ${SLOT.trouser}u: { col = shadeM(v.world, n, select(${v3(STAND_IN.trouser)}, ${v3(STAND_IN.cap)}, v.uc.x > 0.5), 0.8, 0.0, 0.6, 0.9, 0.0); }
+    case ${SLOT.shoe}u: { col = shadeM(v.world, n, ${v3(STAND_IN.shoe)}, 0.6, 0.0, 0.4, 0.5, 0.0); }
     default: {}
   }
   return finish(col, v.pos.xy, v.world);
