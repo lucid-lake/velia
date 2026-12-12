@@ -42,9 +42,9 @@ fn envAt(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
   let d = max(-R.y, 0.0);
   if (d <= 0.0) { return sky; }
-  let up = ambientAt(vec3f(0.0, 1.0, 0.0)); let sunDown = sunPerp() * max(normalize(F.sun.xyz).y, 0.0);
-  let lake = ${v3(LOOK.lake)} * (up + sunDown) / PI + sky * (0.02 + 0.98 * pow(1.0 - d, 5.0));
-  let land = ${v3(LOOK.land)} * (up + sunDown) / PI;
+  let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI;   // the day's light on the ground (its sky and its sun, as groundBounce reads them)
+  let lake = ${v3(LOOK.lake)} * lit + sky * (0.02 + 0.98 * pow(1.0 - d, 5.0));
+  let land = ${v3(LOOK.land)} * lit;
   return mix(sky, mix(lake, land, gEnvLand), smoothstep(0.0, ${LOOK.hazeY.toFixed(3)}, d));
 }
 fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f32) -> vec3f {

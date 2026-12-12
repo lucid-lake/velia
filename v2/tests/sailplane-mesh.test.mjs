@@ -126,7 +126,8 @@ test('from the pilot\'s seat: the glare shield spans the cockpit sill to sill ov
   assert.ok(HOOD.wool.at + HOOD.wool.len < CANOPY.panelZ - CANOPY.z0, 'the yaw string ahead of the panel');
 });
 
-test('the cockpit\'s colour-coded handles: the airbrake, the trim, the release and both canopy locks, each knob inside the cockpit, at most on the sill, at the near level only, in four colours a pilot knows apart', () => {
+test('the cockpit\'s colour-coded handles: the airbrake, the trim, the release and both canopy locks, each knob inside the cockpit, '
+  + 'at most on the sill, at the near level only, in four colours a pilot knows apart', () => {
   const R = M.runs, knobs = [];
   for (let i = R.near.first; i < R.near.first + R.near.count; i++) if (M.data[i * VF + 6] === SLOT.knob) knobs.push([M.data[i * VF], M.data[i * VF + 1], M.data[i * VF + 2], M.data[i * VF + 7]]);
   assert.ok(knobs.length > 0 && !slotsOf(R.mid).has(SLOT.knob) && !slotsOf(R.far).has(SLOT.knob), 'drawn near, not mid or far');

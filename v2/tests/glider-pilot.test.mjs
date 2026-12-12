@@ -170,7 +170,8 @@ test('the balaclava covers the neck and the head, never the shoulders past the n
   assert.equal(miss.arm, 0, `${miss.arm} shoulder and arm vertices painted black`);
 });
 
-test('every pilot wears gloves: each hand and finger is gloved (in the bind frame, where the shader paints it), the glove\'s gauntlet over the sleeve\'s cuff, never the upper arm, the body or the head', () => {
+test('every pilot wears gloves: each hand and finger is gloved (in the bind frame, where the shader paints it), '
+  + 'the glove\'s gauntlet over the sleeve\'s cuff, never the upper arm, the body or the head', () => {
   const n = { hand: 0, bare: 0, wrong: 0 }, cuff = PILOT_LOOK.cut.cuff;
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
     const v = asset.vertices.vertex(i); let dom = 0;

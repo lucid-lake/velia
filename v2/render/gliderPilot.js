@@ -28,7 +28,8 @@ import { pickLook } from '../../src/sim/props/paddler/look.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here)
 export const PILOT_LOOK = Object.freeze({ seed: 9301, o: Object.freeze({ sex: 'male', pfd: '#2B2E33' }),
-  kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }), cap: Object.freeze([0.055, 0.065, 0.085, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
+  kit: Object.freeze({ top: '#2E3A4C', shorts: '#2B2D31', shoes: '#3A3530' }),
+  cap: Object.freeze([0.055, 0.065, 0.085, 1]), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.74, hem: 0.1, knee: 0.548, elbow: 0.463 }) });
 export const PILOT_DRAW = Object.freeze({ detailPx: 140 });
 // the figure's own twin of the kayaks' skin pipeline ('glider-pilot-skin'): the skin's text with these lines swapped. Its sun is the
 // terrain's shadow and the pilot's light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky,

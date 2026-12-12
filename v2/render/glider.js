@@ -124,7 +124,8 @@ export const PANEL = Object.freeze({ map: Object.freeze({ c: Object.freeze([0.05
   radio: Object.freeze({ c: Object.freeze([-0.07, -0.092]), half: Object.freeze([0.03, 0.013]) }), flarm: Object.freeze({ c: Object.freeze([-0.135, -0.072]), r: 0.017 }), lit: 4.0,
   // the map's reach (m from its centre to its side), the lake and Emerald Bay as ellipses over the world's x, z fitted to the terrain's
   // shore (their centres and radii; the shore broken by noise) and its colours (linear: the chart's water and land)
-  mapM: 3000, lake: Object.freeze({ c: Object.freeze([6500, -15500]), r: Object.freeze([8800, 16500]) }), bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.03, 0.09, 0.30]), land: Object.freeze([0.22, 0.24, 0.13]) });
+  mapM: 3000, lake: Object.freeze({ c: Object.freeze([6500, -15500]), r: Object.freeze([8800, 16500]) }),
+  bay: Object.freeze({ c: Object.freeze([350, -200]), r: Object.freeze([850, 550]) }), water: Object.freeze([0.03, 0.09, 0.30]), land: Object.freeze([0.22, 0.24, 0.13]) });
 // the paraglider's canopy colours (linear): marigold, the lake blue, cream; the lower skin's share of them
 export const CANOPY = Object.freeze({ marigold: Object.freeze([0.50, 0.17, 0.016]), blue: Object.freeze([0.012, 0.040, 0.13]), cream: Object.freeze([0.50, 0.46, 0.38]),
   tipS: 0.70, chevron: Object.freeze([0.30, 0.30, 0.075]), transmit: 0.16, under: 0.75 });   // chevron: c at the root, its sweep back by |s|, half width
