@@ -663,7 +663,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let web = max(max(shoulder, chest), legStrap);
       let legDz = min(abs(lp.z - ${f(POD_STRAP.z[0])}), abs(lp.z - ${f(POD_STRAP.z[1])}));
       let legStitch = gline(legDz - ${f(POD_STRAP.webM / 2 * 0.72)}, 0.0012, aa) * legStrap * step(0.45, fract((lp.x + lp.y) * 140.0));
-      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.fair[0] - 0.02)}, ${f(POD_FOLD.fair[0])}, lp.z));   // none on the fairing, none on the chest's rounded front (its rings' angle would streak there)
+      // none on the fairing, none on the chest's rounded front (its rings' angle would streak there)
+      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.fair[0] - 0.02)}, ${f(POD_FOLD.fair[0])}, lp.z));
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
       // the back's cloth pulled by the shoulder straps and the weight in the harness: creases running back and out from each strap's
       // anchor over the shoulders, fading down the back (POD_FOLD.pull: their height, their spacing across, how far back they run)
