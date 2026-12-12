@@ -104,11 +104,15 @@ test('its camera: the chase farther back for the 15 m wing; the pilot\'s eye ahe
   assert.ok(chase.pos[2] - pose.z >= 20, `the chase ${(chase.pos[2] - pose.z).toFixed(1)} m behind`);
   cam.view('eye'); const eye = cam.step(1 / 60, pose, null, { aspect: 16 / 9 });
   near(eye.pos[2], pose.z + pose.vz / 60 + GCAM_SAIL.eye.at[2], 1e-9, 'the eye forward of the CG (the pose carried on by the frame)'); assert.ok(eye.near <= 0.05, 'a near plane that keeps the canopy');
-  // a steady climb and a sink: the eye's bob taken out by a few centimetres at most, so it never drops into the pilot's chest
-  for (const vy of [4, -4]) {
+  // a steady climb, a sink and a gust's quick heave: the eye rides the head strapped to the seat (no bob taken out), so the cockpit holds
+  // still in the frame and the eye never drops into the pilot's chest
+  for (const [vy, bob] of [[4, 0], [-4, 0], [0, 0.3]]) {
     const c2 = createGliderCam(GCAM_SAIL), q = { ...pose, vy }; c2.view('eye'); let worst = 0;
-    for (let i = 0; i < 600; i++) { q.y += vy / 60; const e = c2.step(1 / 60, q, null, { aspect: 16 / 9 }); worst = Math.max(worst, Math.abs(e.pos[1] - (q.y + vy / 60 + GCAM_SAIL.eye.at[1]))); }
-    assert.ok(worst <= GCAM_SAIL.eye.heaveCapM + 0.01 && GCAM_SAIL.eye.heaveCapM <= 0.05, `${vy} m/s: the eye ${worst.toFixed(3)} m off the head`);
+    for (let i = 0; i < 600; i++) {
+      const dy = bob * 2 * Math.PI * 1.5 * Math.cos(2 * Math.PI * 1.5 * i / 60); q.vy = vy + dy; q.y += q.vy / 60;
+      const e = c2.step(1 / 60, q, null, { aspect: 16 / 9 }); worst = Math.max(worst, Math.abs(e.pos[1] - (q.y + q.vy / 60 + GCAM_SAIL.eye.at[1])));
+    }
+    assert.ok(worst <= 1e-6, `${vy} m/s, a ${bob} m heave: the eye ${worst.toFixed(3)} m off the head`);
   }
 });
 

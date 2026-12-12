@@ -11,7 +11,8 @@ import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclav
   onSunglasses, SHIRT, shirtLine, inShirt, CAP, LOOK, pilotLook,
   underBoot } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
-import { GCAM_SAIL } from '../sim/gliderCam.js';
+import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
+import { poseRows } from '../sim/kayak-clip.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
 import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
@@ -378,4 +379,44 @@ test('a pilot\'s head is alive: it holds the horizon as the craft banks, looks i
   let lo = Infinity, hi = -Infinity; for (let t = 0; t < 60; t += 0.5) { const y = pilotLook({}, rowsAt(0), t).headYaw; lo = Math.min(lo, y); hi = Math.max(hi, y); }
   assert.ok(hi - lo > 0.2 && Math.abs(level.headYaw) < 0.1, `a slow glance about in level flight: ${lo.toFixed(2)} … ${hi.toFixed(2)}`);
   assert.ok(Math.abs(pilotLook({}, rowsAt(1.2), 3).headYaw) <= LOOK.max + LOOK.glance[0] + LOOK.glance[1] + 1e-9, 'never past its limit');
+});
+
+test('from the sailplane\'s seat the pilot\'s own body near the eye (within 0.35 m: the chest, the shoulders) covers under 5 % of the frame, in sink, in a thermal, nose up or down and banked', () => {
+  const pal = new Float32Array(67 * 12); rig.pose(sex, sailTargets(), pal, 0);
+  const P = [], cut = [];
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i), p = [0, 0, 0];
+    for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
+    P.push(p); cut.push(underBalaclava(v.p));   // the head and the neck are not drawn from inside the head
+  }
+  const GX = 96, GY = 54, V = 22;
+  let worst = 0, at = '';
+  for (const vy of [-4, -1, 0, 3]) for (const attDeg of [-12, -2.4, 8, 14]) for (const bankDeg of [0, 35]) {
+    const att = attDeg * Math.PI / 180, bank = bankDeg * Math.PI / 180;
+    const pose = { x: 100, y: 300, z: -50, vx: 0, vy, vz: -V, heading: 0, turn: 0, bank, gamma: Math.asin(vy / Math.hypot(V, vy)), pitch: att, airspeed: V, vTrim: V };
+    const cam = createGliderCam(GCAM_SAIL); cam.view('eye'); let o;
+    for (let i = 0; i < 240; i++) { pose.y += vy / 60; pose.z -= V / 60; o = cam.step(1 / 60, pose, null, { aspect: 16 / 9 }); }
+    // the airframe's rows as the drawing makes them; the camera back into its frame
+    const R = poseRows({ x: pose.x, y: pose.y + vy / 60, z: pose.z - V / 60, yaw: -pose.heading, pitch: att, roll: -bank });
+    const inv = (w, pt) => { const d = [w[0] - (pt ? R[3] : 0), w[1] - (pt ? R[7] : 0), w[2] - (pt ? R[11] : 0)]; return [0, 1, 2].map((c) => R[c] * d[0] + R[4 + c] * d[1] + R[8 + c] * d[2]); };
+    const e = inv(o.pos, true), tg = inv(o.target, true), f0 = tg.map((x, i) => x - e[i]), fl = Math.hypot(...f0), f = f0.map((x) => x / fl), u0 = inv(o.up, false);
+    const r0 = [f[1] * u0[2] - f[2] * u0[1], f[2] * u0[0] - f[0] * u0[2], f[0] * u0[1] - f[1] * u0[0]], rl = Math.hypot(...r0), rt = r0.map((x) => x / rl);
+    const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]], t = Math.tan(o.fov * Math.PI / 360);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const proj = (p) => { const d = [p[0] - e[0], p[1] - e[1], p[2] - e[2]], z = dot(d, f); return z < o.near ? null : [dot(d, rt) / z / t / (16 / 9), dot(d, up) / z / t]; };
+    const hit = new Uint8Array(GX * GY);
+    for (let k = part.firstIndex; k < part.firstIndex + part.indexCount; k += 3) {
+      const ix = [asset.indices[k], asset.indices[k + 1], asset.indices[k + 2]];
+      if (ix.some((i) => cut[i]) || ix.some((i) => Math.hypot(P[i][0] - e[0], P[i][1] - e[1], P[i][2] - e[2]) > 0.35)) continue;
+      const [a, b, c] = ix.map((i) => proj(P[i])); if (!a || !b || !c) continue;
+      for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+        const px = (x + 0.5) / GX * 2 - 1, py = (y + 0.5) / GY * 2 - 1;
+        const s1 = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]), s2 = (c[0] - b[0]) * (py - b[1]) - (c[1] - b[1]) * (px - b[0]), s3 = (a[0] - c[0]) * (py - c[1]) - (a[1] - c[1]) * (px - c[0]);
+        if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) hit[y * GX + x] = 1;
+      }
+    }
+    const cover = hit.reduce((n, h) => n + h, 0) / (GX * GY);
+    if (cover > worst) { worst = cover; at = `${vy} m/s, ${attDeg}° nose, ${bankDeg}° bank`; }
+  }
+  assert.ok(worst < 0.05, `the pilot's own body near the eye covers ${(worst * 100).toFixed(1)} % of the frame at ${at}`);
 });

@@ -12,8 +12,9 @@
 //   const cam = createGliderCam(K = GCAM);   cam.view(id) (one of cam.views)   cam.views   cam.reset()   (the next step starts settled: no spring motion)
 //   cam.step(dt, pose, look, env) → { pos, target, up, fov, near }   the camera record placeCamera reads (the same object each frame)
 //   wingClear(K, pos, pose) → m from the wing's skin to pos (negative inside), in the row's simple wing (a slab, or the canopy's arc)
-// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma, airspeed?, vTrim? } (world metres, the ground velocity m/s; heading rad
-// clockwise from north, turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad; the airspeed and the craft's trim
+// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma, pitch?, airspeed?, vTrim? } (world metres, the ground velocity m/s; heading rad
+// clockwise from north, turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad, pitch the airframe's drawn attitude
+// rad nose up (a seat's eye rides it; gamma without it); the airspeed and the craft's trim
 // speed, m/s, for the low pass's lens); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z) → m above the
 // lake (negative: the lake bed), crownsAt?(x, z) → the trees' top there (m above the lake), aspect, reduced }.
 // The comfort rules, as numbers: the chase view takes 15 % of the low-passed bank (at most 5°) and 20 % of the climb angle (at most
@@ -70,12 +71,15 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
   wing: Object.freeze({ arc: Object.freeze([[0, 7.6], [2.74, 7.15], [4.01, 6.09], [4.42, 5.05]].map(Object.freeze)), halfT: 0.45, z0: -0.8, z1: 1.8 }),
 });
 // the sailplane's rig: its 15 m wing needs the chase farther back and lower, nearly level, so the whole span and the T-tail frame with
-// the lake beyond; the pilot's eye sits under the canopy at the seated pilot's eyes, pitched down over the panel, the stick and the sills,
-// its bob taken out by at most heaveCapM (the head rides the seat: more would drop the eye into the pilot's own chest);
+// the lake beyond; the pilot's eye sits under the canopy at the seated pilot's eyes, pitched down over the panel, the stick and the sills.
+// The seat's eye rides the airframe as it is drawn (the pose's pitch, its attitude, not the path's climb: in sink or a thermal the two
+// part by several degrees, and an eye placed by the path dropped into the pilot's own chest), its bob not taken out (heaveCapM 0: the
+// head is strapped to the seat, so the cockpit holds still in the frame while the world moves), and its look down over the panel is
+// the airframe's, holding the horizon by at most holdDeg (more and a pull-up tips the look into the pilot's chest);
 // the wingtip's camera sits on the left tip's top looking in along the wing at the cockpit (the classic glider shot)
 export const GCAM_SAIL = Object.freeze({ ...GCAM,
   chase: Object.freeze({ ...GCAM.chase, back: 22, backMax: 32, up: 3.2, pitchDeg: -6 }),
-  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.20, -0.95]), pitchDeg: -13, fov: 70, near: 0.05, heaveCapM: 0.03 }),
+  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.23, -0.97]), pitchDeg: -13, fov: 70, near: 0.05, heaveCapM: 0, holdDeg: 2 }),
   approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-7.1, 0.95, 0.9]), look: Object.freeze([0, 0.15, -1.1]), fov: 50 }),
   side: Object.freeze({ ...GCAM.side, dist: 24, up: 2, look: Object.freeze([0, 0.1, 0.4]) }),
@@ -127,12 +131,14 @@ export function createGliderCam(K = GCAM) {
   const tgt = [0, 0, 0];
   const S = { view: 'chase', fresh: true, env: null, t: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }), eyeHeave: createLowPass({ tau: HORIZON.heaveTau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
-  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 0 };   // the pose carried forward by this frame's dt
+  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 0 };   // the pose carried forward by this frame's dt
+  const seat = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 };   // the airframe as drawn: a seat's eye rides it (its attitude as gamma)
+  const attOf = (q) => (Number.isFinite(q.pitch) ? q.pitch : q.gamma);
 
   function settle(pose) {
     S.yaw = pose.heading; S.goal = pose.heading; S.yawV = 0; S.lookYaw = 0; S.lookPitch = 0; S.lookAge = 99; S.lift = 0; S.reach = 1;
     rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env)); fovLP.reset(lensOf(pose, S.env));
-    S.eyeRoll.reset(pose.bank); S.eyePitch.reset(pose.gamma); S.eyeHeave.reset(); S.fresh = false; S.t = 0;
+    S.eyeRoll.reset(pose.bank); S.eyePitch.reset(E.holdDeg != null ? attOf(pose) : pose.gamma); S.eyeHeave.reset(); S.fresh = false; S.t = 0;
   }
   // the camera's up, rolled by r (rad, + right) about its view direction (dx, dy, dz)
   function setUp(dx, dy, dz, r) {
@@ -220,13 +226,16 @@ export function createGliderCam(K = GCAM) {
     const H = env.reduced ? HORIZON_REDUCED : HORIZON;
     // the eye rides the airframe: the head's place turned by the heading, the climb and the bank, its bob taken out up to ±heaveCapM
     // (the Helm view's rule: a gust's quick heave moves the wing, not the eye)
-    bodyPoint(E.at, pose, out.pos);
+    const held = E.holdDeg != null;
+    if (held) { seat.x = pose.x; seat.y = pose.y; seat.z = pose.z; seat.heading = pose.heading; seat.bank = pose.bank; seat.gamma = attOf(pose); }
+    bodyPoint(E.at, held ? seat : pose, out.pos);
     const cap = Math.min(H.heaveCapM, E.heaveCapM ?? Infinity);   // a seat's head (E.heaveCapM) stays by its eyes, over the pilot's own body
     out.pos[1] -= clamp(out.pos[1] - S.eyeHeave.step(out.pos[1], dt), -cap, cap);
     if (S.lookAge > (env.reduced ? C.waitReducedS : C.waitS)) { const st = C.yawMax * DEG * dt; S.lookYaw = Math.abs(S.lookYaw) <= st ? 0 : S.lookYaw - Math.sign(S.lookYaw) * st; S.lookPitch *= Math.exp(-dt * 2); }
     const roll = env.reduced ? 0 : S.eyeRoll.step(pose.bank, dt) * H.roll;
     if (env.reduced) S.eyeRoll.step(pose.bank, dt);
-    const pitch = E.pitchDeg * DEG + S.eyePitch.step(pose.gamma, dt) * H.pitch + S.lookPitch;
+    const pitch = held ? seat.gamma + E.pitchDeg * DEG - clamp((1 - H.pitch) * S.eyePitch.step(seat.gamma, dt), -E.holdDeg * DEG, E.holdDeg * DEG) + S.lookPitch
+      : E.pitchDeg * DEG + S.eyePitch.step(pose.gamma, dt) * H.pitch + S.lookPitch;
     const [dx, dy, dz] = aim(pose.heading + S.lookYaw, pitch);
     setUp(dx, dy, dz, roll);
     out.fov = E.fov; out.near = E.near;
@@ -278,7 +287,7 @@ export function createGliderCam(K = GCAM) {
       S.env = env;
       if (S.fresh) settle(pose);
       p.x = pose.x + (pose.vx ?? 0) * d; p.y = pose.y + (pose.vy ?? 0) * d; p.z = pose.z + (pose.vz ?? 0) * d;
-      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim;
+      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.pitch = pose.pitch; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim;
       if (look && (look[0] || look[1])) {
         const lim = S.view === 'eye' ? [-E.look * DEG, E.look * DEG] : [-C.lookDown * DEG, C.lookUp * DEG];
         S.lookYaw = wrap(S.lookYaw - look[0]); S.lookPitch = clamp(S.lookPitch - look[1], lim[0], lim[1]); S.lookAge = 0;
