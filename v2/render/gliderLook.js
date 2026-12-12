@@ -4,8 +4,8 @@
 //   gh, gn                  a hash and a value noise
 //   gline, gband, rbox      a thin line kept to its energy under a pixel, a flat band, a rounded rectangle's distance
 //   cloth                   shadeM's fabric terms plus the sun through the cloth
-//   envAt, skylineAt        what a gloss surface mirrors along R: the sky, the skyline round the craft (gHz, RIDGE), the lake and the
-//                           land under it (gEnvLand)
+//   envSkyline, skylineAt   what a large gloss surface mirrors along R: the sky, the skyline round the craft (gHz0, gHz1, RIDGE),
+//                           the lake and the land under it (gEnvLand); envAt the same without the skyline, for small parts
 //   paint, metalShade       a painted or gelcoat finish under a clear coat; bare or anodised metal
 // The gliders' palette and finishes (linear): the lake's deep colour and the land's (forest over granite) as a gloss surface mirrors
 // them from above; the sailplane's gelcoat,
@@ -46,21 +46,33 @@ fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: 
 }
 // a painted finish and a metal (the R44's terms)
 // what a gloss surface mirrors along R: the sky over the horizon, and in front of it the land round the craft up to its skyline by the
-// ray's bearing (gHz: the skyline's height in radians on HZ_N bearings, east first, counter-clockwise toward −z; render/glider.js
+// ray's bearing (gHz0, gHz1: the skyline's height in radians on HZ_N bearings, east first, counter-clockwise toward −z; render/glider.js
 // horizonRing samples the terrain), its line broken by a little noise (RIDGE), near slopes in their own dark forest, far ones hazed
 // toward the horizon's sky; under the horizon the world below the craft: the lake (its deep blue, with the sky or the skyline it
 // mirrors toward grazing: the water's Fresnel) or the land under it, mixed by the land's share there (gEnvLand: 0 all lake … 1 all
 // land). So a polished wing carries the shore's ridges, the horizon's line and the lake, never the sky upside down; the skyline is
 // fixed to the world, so it slides along the skin as the craft turns
 var<private> gEnvLand: f32 = 0.0;
-var<private> gHz: array<vec4f, 2>;
-fn hzAt(i: u32) -> f32 { let k = i % ${HZ_N}u; return gHz[k / 4u][k % 4u]; }
+var<private> gHz0: vec4f; var<private> gHz1: vec4f;
+// the skyline on bearing i, picked by selects (a private array read by a varying index spills to memory on many GPUs)
+fn hzAt(i: u32) -> f32 {
+  let k = i % ${HZ_N}u; let c = k % 4u; let v = select(gHz0, gHz1, k >= 4u);
+  return dot(v, vec4f(select(0.0, 1.0, c == 0u), select(0.0, 1.0, c == 1u), select(0.0, 1.0, c == 2u), select(0.0, 1.0, c == 3u)));
+}
 fn skylineAt(R: vec3f) -> f32 {
   let t = fract(atan2(-R.z, R.x) / 6.28318) * ${HZ_N}.0; let i = u32(floor(t)); let w = smoothstep(0.0, 1.0, fract(t));
   let bear = vec2f(R.x, R.z) / max(length(vec2f(R.x, R.z)), 1e-3);
   return mix(hzAt(i), hzAt(i + 1u), w) + ${f4(RIDGE.base)} + ${f4(RIDGE.amp)} * gn(bear * 4.0 + vec2f(7.1, 3.3));
 }
+// the same world without the skyline (the sky over the horizon, the lake or the land under it), for the small glossy parts (the
+// helmet, its visor, the tubes and fittings, the panel, the knobs), where the skyline would not show and its cost would
 fn envAt(R: vec3f) -> vec3f {
+  let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
+  let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI; let d = max(-R.y, 0.0);
+  let lake = ${v3(LOOK.lake)} * lit + sky * (0.02 + 0.98 * pow(1.0 - d, 5.0));
+  return mix(sky, mix(lake, ${v3(LOOK.land)} * lit, gEnvLand), smoothstep(0.0, ${f4(RIDGE.shore)}, d));
+}
+fn envSkyline(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z)));
   let lit = (LIGHT.sky.rgb + LIGHT.sun.rgb) / PI;   // the day's light on the ground (its sky and its sun, as groundBounce reads them)
   let ridge = skylineAt(R);
@@ -91,7 +103,7 @@ fn gelcoat(world: vec3f, n: vec3f, alb: vec3f, cc: f32) -> vec3f {
   let diff = alb / PI * (eSun * nl + eSky) * (1.0 - fc);
   let glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;
   let satin = ggxSpec(n, V, s, 0.35, vec3f(0.04)) * eSun * (1.0 - cc);
-  return diff + envAt(reflect(-V, n)) * fc + glint + satin;
+  return diff + envSkyline(reflect(-V, n)) * fc + glint + satin;
 }
 fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);

@@ -45,7 +45,7 @@ test('the skyline round a craft: a hill to the east stands up on the east bearin
 });
 
 test('a polished skin mirrors the skyline: under its line the ridge, over it the sky; the line a few pixels sharp', () => {
-  const hillsAt = (ry) => { const W = wgslScope(GLIDER_LOOK_WGSL, 'fn envAt('); return W.lets(['ridge', 'hills'], { R: { x: 1, y: ry, z: 0 }, skylineAt: () => 0.2 }).hills; };
+  const hillsAt = (ry) => { const W = wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline('); return W.lets(['ridge', 'hills'], { R: { x: 1, y: ry, z: 0 }, skylineAt: () => 0.2 }).hills; };
   assert.equal(hillsAt(0.1), 1, 'under the skyline: the ridge');
   assert.equal(hillsAt(0.3), 0, 'over it: the sky');
   assert.ok(hillsAt(0.2) > 0.4 && hillsAt(0.2) < 0.6, 'the line itself half way');

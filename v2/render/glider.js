@@ -275,7 +275,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
   // turned down (the sail's lower surface, the tubes' undersides)
   sunVis = shadowAt(v.world, abs(dot(n, sun)));
   skyAdd = groundBounce(n.y);
-  gEnvLand = GI[${PR}].w; gHz = array<vec4f, 2>(GI[${HR}], GI[${HR + 1}]);
+  gEnvLand = GI[${PR}].w; gHz0 = GI[${HR}]; gHz1 = GI[${HR + 1}];
   // the pilot's things: the sail's shade, the body's own and the sky the wing hides, in the wing's frame (render/pilotLight.js)
   if (v.slot >= ${SLOT.pod}u && v.slot <= ${SLOT.carabiner}u) {
     let sw = vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), sun), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), sun), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), sun));
@@ -353,10 +353,10 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
       alb = mix(alb, NAVY, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
       if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
       col = cloth(v.world, n, alb, rough, fabric, tr, back);
-      // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envAt), the sun's glint on it
+      // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envSkyline), the sun's glint on it
       if (kind == ${SLOT.film}u) {
         let V = normalize(F.cam.xyz - v.world); let fF = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-        col = col * (1.0 - fF) + envAt(reflect(-V, n)) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
+        col = col * (1.0 - fF) + envSkyline(reflect(-V, n)) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
       }
     }
     case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
@@ -763,7 +763,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var n = normalize(v.n); if (!ff) { n = -n; }
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
   sunVis = shadowAt(v.world, abs(dot(n, s)));
-  gEnvLand = GI[${PR}].w; gHz = array<vec4f, 2>(GI[${HR}], GI[${HR + 1}]);
+  gEnvLand = GI[${PR}].w; gHz0 = GI[${HR}]; gHz1 = GI[${HR + 1}];
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the frame: the rim's black band at the ends and along both sills
   let frame = 1.0 - smoothstep(0.008, 0.014, min(min(v.uc.y, 1.0 - v.uc.y), 0.6 * min(v.uc.x, 1.0 - v.uc.x)));
@@ -774,10 +774,10 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let ce = dc.x * GI[0].xyz + dc.y * GI[1].xyz + dc.z * GI[2].xyz;   // the eye in the airframe
   let inside = ce.z > ${f(SAIL_CANOPY.z0)} && ce.z < ${f(SAIL_CANOPY.z1)} && abs(ce.x) < 0.33 && ce.y < 0.5 && ce.y > -0.4;
   let R = reflect(-V, n); let lookUp = smoothstep(-0.1, 0.35, dot(R, normalize(vec3f(GI[0].y, GI[1].y, GI[2].y))));
-  // the world the pane mirrors: from outside the sky, the shore's skyline and the lake (envAt); from the seat, where the pane mostly
+  // the world the pane mirrors: from outside the sky, the shore's skyline and the lake (envSkyline); from the seat, where the pane mostly
   // mirrors the cockpit, the sky alone
   var env: vec3f;
-  if (inside) { env = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z))); } else { env = envAt(R); }
+  if (inside) { env = skyMirror(normalize(vec3f(R.x, max(R.y, 0.02), R.z))); } else { env = envSkyline(R); }
   let cockpitRefl = mix(vec3f(0.012, 0.012, 0.014) * (ambientAt(n) * 0.5 + sunPerp() * 0.05), env * 0.22, lookUp);
   let glare = pow(max(dot(-V, s), 0.0), 6.0) * 0.10 * sunVis;
   // the pane's own read from the seat: the sky mirrored faintly where the bubble turns away (a soft gradient toward the sills and the

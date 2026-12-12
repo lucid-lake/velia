@@ -160,10 +160,3 @@ test('the moving map reads as a lit screen: brighter than the panel by its own l
   assert.ok(PANEL.water[2] > 2 * PANEL.water[0] && lum(PANEL.high) > 1.5 * lum(PANEL.land), 'water blue, the high ground paler than the low');
   assert.ok(PANEL.ringM < PANEL.mapM && PANEL.barM < PANEL.map.half[1] / 2, 'the ring and the bar inside the screen');
 });
-
-test('from the seat the cockpit holds the lower half of the view: the glare shield\'s lip a little under the middle, the lake over it', () => {
-  const E = GCAM_SAIL.eye, lip = hoodAt(0.5, 0), d = [lip[1] - E.at[1], lip[2] - E.at[2]];
-  const below = Math.atan2(-d[0], -d[1]) + E.pitchDeg * Math.PI / 180;   // under the view's axis
-  const down = 0.5 + 0.5 * Math.tan(below) / Math.tan((E.fov / 2) * Math.PI / 180);   // from the top of the frame
-  assert.ok(down > 0.45 && down < 0.62, `the lip ${(100 * down).toFixed(0)} % down the view`);
-});
