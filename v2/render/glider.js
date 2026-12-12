@@ -129,6 +129,8 @@ export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pit
 // the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green);
 // from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun
 export const SAIL_GLASS = Object.freeze({ smoke: 0.26, tint: Object.freeze([0.020, 0.028, 0.028]), dust: 0.004 });
+// the compass glass's share of a clear coat's gloss over its card
+export const COMPASS_GLASS = 0.3;
 // the sailplane's cockpit tub (linear): its gelcoat, the floor's share of the walls' span (under it the floor), the light left deep in
 // the footwell, and on the floor's middle under the legs; the side pocket on each wall (its centre: the share across and z, half sizes: across and along, m)
 export const TUB = Object.freeze({ gelcoat: Object.freeze([0.40, 0.40, 0.385]), floor: 0.25, deep: 0.10, legs: 0.45,
@@ -731,7 +733,7 @@ fn sailLetters(lp: vec3f, aa: f32) -> f32 {
         var alb = mix(vec3f(0.012, 0.012, 0.014), vec3f(0.70, 0.68, 0.62), ink * step(r, 0.9));
         alb = mix(alb, vec3f(0.80, 0.80, 0.78), lubber);
         alb = mix(alb, vec3f(0.02), smoothstep(0.86, 0.9, r));   // the bowl's black rim round the glass
-        col = paint(v.world, n, alb, 0.4, 1.0, 1.0, 1.0);
+        col = paint(v.world, n, alb, 0.75, ${f(COMPASS_GLASS)}, 1.0, 1.0);   // a matte card under its glass's faint gloss (a full mirror hid it)
       }
     }
     case ${SLOT.knob}u: {   // the handles' moulded knobs in their colour code (KNOB_COLOUR by KNOB_CODE: render/sailplaneMesh.js), satin, a little worn

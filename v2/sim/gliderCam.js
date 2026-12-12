@@ -70,11 +70,12 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
   wing: Object.freeze({ arc: Object.freeze([[0, 7.6], [2.74, 7.15], [4.01, 6.09], [4.42, 5.05]].map(Object.freeze)), halfT: 0.45, z0: -0.8, z1: 1.8 }),
 });
 // the sailplane's rig: its 15 m wing needs the chase farther back and lower, nearly level, so the whole span and the T-tail frame with
-// the lake beyond; the pilot's eye sits under the canopy at the seated pilot's eyes, the coaming and the glass's frame low in the view;
+// the lake beyond; the pilot's eye sits under the canopy at the seated pilot's eyes, pitched down over the panel, the stick and the sills,
+// its bob taken out by at most heaveCapM (the head rides the seat: more would drop the eye into the pilot's own chest);
 // the wingtip's camera sits on the left tip's top looking in along the wing at the cockpit (the classic glider shot)
 export const GCAM_SAIL = Object.freeze({ ...GCAM,
   chase: Object.freeze({ ...GCAM.chase, back: 22, backMax: 32, up: 3.2, pitchDeg: -6 }),
-  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.20, -0.95]), pitchDeg: -13, fov: 70, near: 0.05 }),
+  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.20, -0.95]), pitchDeg: -13, fov: 70, near: 0.05, heaveCapM: 0.03 }),
   approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-7.1, 0.95, 0.9]), look: Object.freeze([0, 0.15, -1.1]), fov: 50 }),
   side: Object.freeze({ ...GCAM.side, dist: 24, up: 2, look: Object.freeze([0, 0.1, 0.4]) }),
@@ -220,7 +221,8 @@ export function createGliderCam(K = GCAM) {
     // the eye rides the airframe: the head's place turned by the heading, the climb and the bank, its bob taken out up to ±heaveCapM
     // (the Helm view's rule: a gust's quick heave moves the wing, not the eye)
     bodyPoint(E.at, pose, out.pos);
-    out.pos[1] -= clamp(out.pos[1] - S.eyeHeave.step(out.pos[1], dt), -H.heaveCapM, H.heaveCapM);
+    const cap = Math.min(H.heaveCapM, E.heaveCapM ?? Infinity);   // a seat's head (E.heaveCapM) stays by its eyes, over the pilot's own body
+    out.pos[1] -= clamp(out.pos[1] - S.eyeHeave.step(out.pos[1], dt), -cap, cap);
     if (S.lookAge > (env.reduced ? C.waitReducedS : C.waitS)) { const st = C.yawMax * DEG * dt; S.lookYaw = Math.abs(S.lookYaw) <= st ? 0 : S.lookYaw - Math.sign(S.lookYaw) * st; S.lookPitch *= Math.exp(-dt * 2); }
     const roll = env.reduced ? 0 : S.eyeRoll.step(pose.bank, dt) * H.roll;
     if (env.reduced) S.eyeRoll.step(pose.bank, dt);

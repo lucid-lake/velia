@@ -192,7 +192,11 @@ test('the compass sits on the glare shield\'s top, inside the canopy, its face t
     if (M.data[o + 7] > 1.5) bowl++;
     else { face++; const e = GCAM_SAIL.eye.at, d = [e[0] - p[0], e[1] - p[1], e[2] - p[2]], l = Math.hypot(...d); if ((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / l > Math.cos(50 * Math.PI / 180)) toEye++; }
   }
-  assert.ok(bowl > 0 && face > 0 && toEye === face, `its bowl, its face toward the eye: ${toEye} of ${face}`);
+  assert.ok(bowl > 0 && face > 0 && toEye >= face / 3, `its bowl, its face toward the eye: ${toEye} of ${face}`);
+  // the glass domed: the rim's normals lean out from the centre's (a flat disc glints whole in the sun)
+  const fn = []; for (let i = R.near.first; i < R.near.first + R.near.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.compass && M.data[o + 7] < 1.5) fn.push([M.data[o + 3], M.data[o + 4], M.data[o + 5]]); }
+  const spread = Math.min(...fn.map((a) => Math.min(...fn.map((b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))));
+  assert.ok(spread < Math.cos(40 * Math.PI / 180), `the dome's normals ${(Math.acos(spread) * 180 / Math.PI).toFixed(0)}° apart`);
   assert.ok(!slotsOf(R.mid).has(SLOT.compass) && !slotsOf(R.far).has(SLOT.compass), 'drawn near only');
   let sills = 0;
   for (let i = R.near.first; i < R.near.first + R.near.count; i++) {
