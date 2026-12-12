@@ -121,6 +121,7 @@ export function createLineKeeper({ say = () => {}, shownText = () => '', now = (
 
 // M: the moor (v2 only; v1's M is its sound): the crew looks round and brings her in to a ball or a pier; moored or alongside, it lets go
 export const MOOR_KEY = 'KeyM';
+export const VEIL_OVER_Z = 23;   // the veil over the HUD (its top layers: the keys panel and the name tags, z-index 22) and the card (#lk-load, 20)
 const LEVER_KEYS = { [KEY.ahead]: 1, NumpadAdd: 1, [KEY.astern]: -1, NumpadSubtract: -1 };
 
 // the keys (pure): e → an action name or null (v1's seamanship keydown, the codes from src/sail/keys.js KEY); Shift is the trims' chord
@@ -162,13 +163,30 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   };
   // the pure half's voice, the controls' click and the sunrise veil go through this page
   const veilEl = doc?.createElement?.('div');
-  if (veilEl) { veilEl.style.cssText = 'position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;z-index:9;transition:opacity 1.6s cubic-bezier(.4,0,.6,1)'; doc.body.appendChild(veilEl); }
+  if (veilEl) { veilEl.dataset.veil = 'page'; veilEl.style.cssText = 'position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;z-index:9;transition:opacity 1.6s cubic-bezier(.4,0,.6,1)'; doc.body.appendChild(veilEl); }
   // the camera pick's dip (ui/camDip.js): the veil's twin on the same layer, so a dip never cuts short a sunrise or a birthplace
   // fade (two dark layers only add up, never reveal); written by the frame with no transition
   const dipEl = veilEl ? doc.createElement('div') : null;
   if (dipEl) { dipEl.dataset.veil = 'dip'; dipEl.style.cssText = 'position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;z-index:9'; doc.body.appendChild(dipEl); }
   const api = sea;
-  Object.assign(sea.hooks, { say, veil: (op, s) => { if (!veilEl) return; veilEl.style.transition = `opacity ${s}s cubic-bezier(.4,0,.6,1)`; veilEl.style.opacity = String(op); },
+  // veil(op, s, over): over (a veiled activity's entry, engine/activitySwitch.js) raises it above the HUD and the card until it has next
+  // lifted, so the boat's dials and cockpit go with the scene and the new HUD fades in with the new view; the first card fading out
+  // (#lk-load 'out') is gone once it is dark, so it never shows again as the veil lifts. dark(): it is down (opacity 1 reached; no veil: true)
+  const veilTo = { op: 0, at: 0 }, nowMs = () => globalThis.performance?.now?.() ?? 0;
+  let veilZT = 0, cardT = 0;
+  Object.assign(sea.hooks, { say,
+    veil: (op, s, over = false) => {
+      if (!veilEl) return;
+      clearTimeout(veilZT);
+      if (over) {
+        veilEl.style.zIndex = String(VEIL_OVER_Z);
+        clearTimeout(cardT);
+        cardT = setTimeout(() => { const L = doc.getElementById('lk-load'); if (veilTo.op >= 1 && L?.dataset.state === 'out') { L.style.transition = 'none'; L.style.opacity = '0'; } }, s * 1000);
+      } else if (!(op > 0)) veilZT = setTimeout(() => { veilEl.style.zIndex = '9'; }, s * 1000);
+      veilEl.style.transition = `opacity ${s}s cubic-bezier(.4,0,.6,1)`; veilEl.style.opacity = String(op);
+      veilTo.op = op; veilTo.at = nowMs() + s * 1000;
+    },
+    dark: () => !veilEl || (veilTo.op >= 1 && nowMs() >= veilTo.at),
     dip: dipEl ? (op) => { dipEl.style.opacity = String(op); } : null });
   const icon = (k) => icons[k] ?? SEA_ICONS[k] ?? icons.pro;
   const eng = sea.engine;
@@ -211,6 +229,6 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
     // the panel's rocker progress (v1's anP): the chain out (or in) of its target
     anchorProgress: () => { const a = sea.tackle.state.anchor; if (['falling', 'down'].includes(a.phase)) return Math.min(1, a.out / Math.max(1, a.target)); if (['weighing', 'up'].includes(a.phase)) return 1 - Math.min(1, a.out / Math.max(1, a.target)); return null; },
     say, armVoice: arm,   // armVoice(id): the voice waits again for the row to show the line (ui/sail.js: the holding line's retry)
-    dispose() { veilEl?.remove(); dipEl?.remove(); services.remove?.('seamanship'); },
+    dispose() { clearTimeout(veilZT); clearTimeout(cardT); veilEl?.remove(); dipEl?.remove(); services.remove?.('seamanship'); },
   };
 }

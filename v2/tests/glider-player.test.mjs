@@ -11,12 +11,12 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang' } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, render = () => ({ update() {} }) } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
-    veil: veil ? (op, s) => spy.veil.push([op, s]) : null, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
+    veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
@@ -80,6 +80,27 @@ test('the entry and the exit cut under the veil: the camera holds until the scre
   assert.ok(cutAt >= 0.22 && cutAt <= 0.3, `back to the boat's camera at ${cutAt?.toFixed(3)} s`);
   const { G: G2 } = make({ veil: false });   // no veil on the page: nothing to wait for
   G2.swap(); assert.notEqual(frame(G2, boat), boat);
+});
+
+test('the veil lifts on the step after the cut, so the first frame it shows is the flight\'s own; a veil the switch already lowered cuts at once; an entry waiting on the pipelines says so', () => {
+  const boat = { pos: [1, 2, 3], target: [0, 0, 0], up: [0, 1, 0] };
+  for (const down of [false, true]) {
+    const { G, spy } = make({ dark: () => down });
+    G.swap();
+    let t = 0, cutAt = null, liftAt = null;
+    for (let i = 0; i < 40; i++) {
+      const c = frame(G, boat);   // this frame's camera, then its step: the frame is drawn after both
+      if (c !== boat && cutAt == null) cutAt = t;
+      if (liftAt == null && spy.veil.some(([op]) => op === 0)) { liftAt = t; assert.notEqual(c, boat, `dark ${down}: the frame drawn as the veil lifts is the flight's`); }
+      t += DT;
+    }
+    assert.ok(cutAt != null && liftAt >= cutAt, `dark ${down}: cut at ${cutAt?.toFixed(3)} s, lifted at ${liftAt?.toFixed(3)} s`);
+    if (down) assert.ok(cutAt <= 0.1, `the switch's veil already down: cut at ${cutAt.toFixed(3)} s`);
+    else assert.ok(cutAt >= 0.22, `the veil falls first: cut at ${cutAt.toFixed(3)} s`);
+  }
+  const { G } = make({ render: () => null });
+  assert.equal(G.swap().why, 'loading'); assert.equal(G.waiting, true, 'waiting on the pipelines');
+  G.back({ cut: true }); assert.equal(G.waiting, false, 'dropped by a back');
 });
 
 test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand within a few seconds, then the end', () => {

@@ -11,7 +11,7 @@
 // T takes you back to the boat at any time.
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
-//     veil(op, s), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
+//     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
 //     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio(), gusts() }   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
 //     uniform (render/gustDraw.js) or null; touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
@@ -19,7 +19,8 @@
 //     saves a craft picked on the end card (the settings' glider) for the Launch it starts; forest: render/forest.js (its trees read back for the
 //     crowns a wing meets: sim/glider/canopyTop.js) or null; roofAt: the roofs' top there (render/buildings.js; the replay's tripod stays
 //     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null
-//   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds()
+//   the seam's members: active, waiting (an entry waits on the pipelines or the trees), swap(entry), back({ cut }), camera(dt, c, orbit), step(dt),
+//   pose(), view(), beds()
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
 //   G.retry()        Try again: back aloft on the line, 5 s before the end (sim/glider/retry.js), under a quick veil
@@ -28,7 +29,8 @@
 //               the trees) or its launch is still searched under the veil (no wing yet), else the landing's (sim/glider/landing.js)
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
-// of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark. Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
+// of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark, and the veil lifts
+// on the step after the cut, so the first frame it shows is the new view's (an entry the switch has already veiled cuts at once). Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
 // and the turn holds), W/S or ↑/↓ faster and slower, C the next view; near the ground a held S flares. A gamepad: the left stick flies,
 // the right stick looks, Y the next view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
 // right half flies the bar (sideways banks, up is faster, down near the ground flares), a ring under it while it is down; the left half
@@ -137,7 +139,7 @@ export function createGliderPlayer(ctx) {
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0 }, padIn = { roll: 0, pitch: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y }; its ring; the pad's look since the last camera frame
-  const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null,
+  const S = { active: false, down: 0, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed: 0, vTrim: 12 };
   const sound = { airspeed: 0, vTrim: 12, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
@@ -241,10 +243,10 @@ export function createGliderPlayer(ctx) {
     if (padIn.look) padLook = padLook ? [padLook[0] + padIn.look[0], padLook[1] + padIn.look[1]] : [...padIn.look];
   }
 
-  // ---- the veil: a cut under darkness (the entry, the exit, a relaunch, a change of view) ----
-  function veiled(fn, out = PLAY.veilOut, inS = PLAY.veilIn) { if (ctx.veil) { ctx.veil(1, out); S.veilT = { t: out + 0.05, fn, inS }; } else fn(); }
+  // ---- the veil: a cut under darkness (the entry, the exit, a relaunch, a change of view); lifted (S.lift) on the step after the cut ----
+  function veiled(fn, out = PLAY.veilOut, inS = PLAY.veilIn) { if (ctx.veil) { ctx.veil(1, out); S.veilT = { t: out + 0.05, fn, inS }; S.lift = null; } else fn(); }
   // the camera held on `pose` (null: the camera handed in, the boat's) until the veil is down
-  function holdCam(pose) { if (!ctx.veil) return; S.holdUntil = tReal + PLAY.veilOut + 0.05; S.held = pose; }
+  function holdCam(pose, out = PLAY.veilOut) { if (!ctx.veil) return; S.holdUntil = tReal + out + 0.05; S.held = pose; }
 
   // ---- the goals and the world's answers ----
   function stepGoals(dt, c, hLake) {
@@ -282,6 +284,7 @@ export function createGliderPlayer(ctx) {
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
     if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
+    S.holdUntil = -1;   // the next frame is the flight's own view
     land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
     // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
     const wall = sites?.ridges?.[0];
@@ -505,6 +508,7 @@ export function createGliderPlayer(ctx) {
 
   const self = {
     get active() { return S.active; },
+    get waiting() { return !!S.pending; },
     get views() { return viewsOf(polar.id); },
     // the top bar's craft button while you fly: [[id, word, mark]] in the card's order, the craft flown, and a switch to another
     get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
@@ -532,9 +536,10 @@ export function createGliderPlayer(ctx) {
       // the launch's search (the ridge line's look-ahead flies a few minutes of hands-off flight: a few hundred ms on a tablet) runs
       // under the veil, once the screen is dark; until then no wing is flown or drawn
       S.craft = null; S.launch = null; lastCam.pos = null;   // nor a view of the last flight held over the boat if you leave before it
-      holdCam(null);
+      const out = ctx.dark?.() ? 0 : PLAY.veilOut;   // the switch's veil already down (a veiled pick): the launch at once
+      holdCam(null, out);
       apply(true);
-      veiled(() => begin(launch()));
+      veiled(() => begin(launch()), out);
       // the boat to the skipper: a beam reach back and forth from where you left her (unless an autopilot already has her)
       if (!B.driven) { const w = B.phys.state.trueWind, from = B.phys.state.heading + (w?.angle ?? 0); S.loop = createSkipperLoop({ B, depthAt: (x, z) => -height(x, z), windFrom: from }); B.drive(S.loop.drive); }
       return { ok: true, entry };
@@ -549,8 +554,8 @@ export function createGliderPlayer(ctx) {
       endCard?.hide(); show.end(); sound.cut = 0;
       apply(false); held.clear(); dropFinger(); padLook = null;
       // a relaunch or a change of view still under the veil is dropped with the flight; the veil it was lowering still lifts
-      const falling = S.veilT != null;
-      S.veilT = null; S.holdUntil = -1; moteN = 0;
+      const falling = S.veilT != null || S.lift != null;
+      S.veilT = null; S.lift = null; S.holdUntil = -1; moteN = 0;
       if (!cut && lastCam.pos) { veiled(() => {}); holdCam(lastCam); }
       else if (falling) ctx.veil?.(0, PLAY.veilIn);
       return true;
@@ -585,7 +590,8 @@ export function createGliderPlayer(ctx) {
     step(dt) {
       if (!(dt > 0)) return;
       tReal += dt;
-      if (S.veilT) { S.veilT.t -= dt; if (S.veilT.t <= 0) { const v = S.veilT; S.veilT = null; v.fn?.(); ctx.veil?.(0, v.inS); } }
+      if (S.lift != null) { ctx.veil?.(0, S.lift); S.lift = null; }
+      if (S.veilT) { S.veilT.t -= dt; if (S.veilT.t <= 0) { const v = S.veilT; S.veilT = null; v.fn?.(); S.lift = v.inS; } }
       if (S.pending && !S.active) {
         if (tReal - S.pending.t > PLAY.pendingS || ctx.played?.() !== 'boat') S.pending = null;   // too late (the boat keeps her keys), or another pick
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }

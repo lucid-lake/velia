@@ -326,3 +326,63 @@ test('a far pin\'s reload: its activity is kept through an \'unloaded\' refusal 
 test('the old "Tessie\'s up." line is gone', () => {
   assert.equal(classOf('tip.tessie.be'), 'chat');
 });
+
+test('a veiled row (the glider): the veil down over the HUD at the pick, before its chunk; the thing\'s once it plays; kept while its entry waits; lifted when the entry ends without it, at once on a leave; from Tessie the cut waits for the dark', async () => {
+  const feature = (n) => ({ on: n === 'playTessie' || n === 'playGlider' });
+  const real = { glider: activityRow('glider').chunk, tessie: activityRow('tessie').chunk };
+  const mk = ({ maker = true, dark = () => true } = {}) => {
+    const veil = [], player = createPlayer({ boat: () => null });
+    const wing = { active: false, waiting: false, wait: false,
+      swap(e) { if (wing.wait) { wing.waiting = true; return { ok: false, why: 'loading' }; } wing.active = true; return { ok: true, entry: e }; },
+      back() { wing.waiting = false; const was = wing.active; wing.active = false; return was; } };
+    const her = { active: false, swap(e) { her.active = true; return { ok: true, entry: e }; }, back() { const was = her.active; her.active = false; return was; } };
+    const S = createActivitySwitch({ player, feature, win: null, veil: () => ({ veil: (op, s, over = false) => veil.push([op, s, over]), dark }) });
+    if (maker) S.maker('glider', () => wing);
+    S.maker('tessie', () => her);
+    return { S, veil, wing, her, player };
+  };
+  const DOWN = [1, SWITCH.coverS, true], UP = [0, SWITCH.liftS, false];
+  activityRow('tessie').chunk = async () => ({});
+  try {
+    {   // the pick: down before the chunk comes; the glider plays: its own veil from then on
+      const c = slowChunk(); activityRow('glider').chunk = c.fn;
+      const R = mk(), p = R.S.enter('glider');
+      assert.deepEqual(R.veil, [DOWN], 'down at the pick, over the HUD, while the chunk loads');
+      c.resolve(); assert.equal((await p).ok, true);
+      R.S.step(); R.S.step();
+      assert.deepEqual(R.veil, [DOWN], 'handed to the glider: the switch never lifts it');
+    }
+    {   // its entry waits (the pipelines): kept down; the wait dropped: lifted at the next step
+      activityRow('glider').chunk = async () => ({});
+      const R = mk(); R.wing.wait = true;
+      assert.equal((await R.S.enter('glider')).why, 'loading');
+      R.S.step(); assert.deepEqual(R.veil, [DOWN], 'kept while the entry waits');
+      R.wing.waiting = false; R.S.step();
+      assert.deepEqual(R.veil, [DOWN, UP], 'lifted once the wait is dropped');
+    }
+    {   // no thing made (its plug-in not up): refused, lifted
+      const R = mk({ maker: false });
+      assert.equal((await R.S.enter('glider')).why, 'unloaded');
+      R.S.step(); assert.deepEqual(R.veil, [DOWN, UP]);
+    }
+    {   // T back to Sail while the chunk loads: lifted at once
+      const c = slowChunk(); activityRow('glider').chunk = c.fn;
+      const R = mk(), p = R.S.enter('glider'); await tick();
+      R.S.leave(); assert.deepEqual(R.veil, [DOWN, UP], 'a leave lifts it at once');
+      c.resolve(); assert.equal((await p).why, 'superseded'); R.S.step();
+      assert.deepEqual(R.veil, [DOWN, UP], 'once');
+    }
+    {   // as Tessie: her cut through the boat waits until the veil is down
+      activityRow('glider').chunk = async () => ({});
+      let dark = false;
+      const R = mk({ dark: () => dark });
+      await R.S.enter('tessie'); assert.equal(R.player.as, 'tessie');
+      const p = R.S.enter('glider'); await tick(); await tick();
+      R.S.step(); await tick();
+      assert.ok(R.her.active && !R.wing.active, 'still Tessie while the screen goes dark');
+      dark = true; R.S.step(); await tick();
+      assert.equal((await p).ok, true); assert.equal(R.player.as, 'glider');
+      assert.ok(!R.her.active, 'her cut made under the dark');
+    }
+  } finally { activityRow('glider').chunk = real.glider; activityRow('tessie').chunk = real.tessie; }
+});
