@@ -19,18 +19,22 @@ export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), 
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite
 // and bare slopes showing through it, the pale sand and boulders at the water's edge; rock: the share of a slope that is granite
 // where its noise says so; beach: the sand's band over the waterline (radians of the mirror's angle); trees: the tree line's
-// serration over the ridge (radians) and how many crowns span one bearing step (HZ_N)
+// serration over the ridge (radians) and how many crowns span one bearing step (HZ_N); slopeK: how fast the slope's noises change
+// with the mirror's angle over the waterline (per radian)
 export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085]), sand: Object.freeze([0.30, 0.27, 0.21]), rock: 0.45, beach: 0.0035,
-  trees: 0.004, crowns: 35 });
+  trees: 0.004, crowns: 35, slopeK: 4 });
 // the sailplane's polished clear coat (gelcoat): its reflectance head on (f0: over a bare dielectric's 0.04, a waxed show polish) and
 // how fast it climbs toward grazing (pow: under the Schlick 5, so the polish mirrors the world over more of a curved skin, the way a
 // waxed glass-fibre wing reads in photos; not so far under it that a tight curve, the nose or a sill, turns to a chrome's mirror), the sun's
 // tight glint (rough) and the haze round it from the orange peel (hazeRough, its share haze)
-export const COAT = Object.freeze({ f0: 0.14, pow: 2.6, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
+export const COAT = Object.freeze({ f0: 0.22, pow: 2.2, rough: 0.06, hazeRough: 0.22, haze: 0.35 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
 // soft edge where the sky meets the ground under the horizon over open water
+// the world's light on the gelcoat (worldShare): the face's look tilted toward its horizon (tilt: its up kept), and the least of the
+// sky's light a face keeps (the lake and the forest's own bounce, the haze)
+export const WORLD_LIGHT = Object.freeze({ tilt: 0.5, floor: 0.35 });
 export const HZ_N = 16;
 export const RIDGE = Object.freeze({ base: 0.012, amp: 0.025, soft: 0.006, haze: 0.5, nearY: Object.freeze([0.04, 0.2]), shore: 0.02 });
 const f4 = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f4).join(', ')})`;
@@ -84,10 +88,13 @@ fn envAt(R: vec3f) -> vec3f {
   let lake = ${v3(LOOK.lake)} * lit + sky * (0.02 + 0.98 * pow(1.0 - d, 5.0));
   return mix(sky, mix(lake, ${v3(LOOK.land)} * lit, gEnvLand), smoothstep(0.0, ${f4(RIDGE.shore)}, d));
 }
-// the shore's slope at the mirror's angle y on ring place r: forest, granite through it by a noise along the bearing and up the
-// slope, the sand band over its waterline sh
+// the shore's slope at the mirror's angle y on ring place r: forest, granite through it by a noise along the bearing (stands of
+// trees and rock faces side by side, as a far slope reads), the slope a little darker toward its waterline; the sand band over its
+// waterline sh. Its noises vary along the bearing only, slowly up the slope (SHORE.slopeK): a wing's polish seen at grazing spreads a
+// small turn of the mirror's angle over the whole skin, so a noise up the slope grows into blotches there (a camouflage)
 fn shoreLand(r: GRing, y: f32, sh: f32, lit: vec3f) -> vec3f {
-  let k = gn(vec2f(r.t * 9.0, y * 160.0)); let rock = smoothstep(0.55, 0.85, gn(vec2f(r.t * 4.0 + 11.0, y * 60.0)));
+  let up = clamp((y - sh) * ${f4(SHORE.slopeK)}, 0.0, 1.0);
+  let k = gn(vec2f(r.t * 9.0, up)) * (0.85 + 0.3 * up); let rock = smoothstep(0.55, 0.85, gn(vec2f(r.t * 4.0 + 11.0, 0.5 * up)));
   let land = mix(${v3(LOOK.land)} * (0.7 + 0.6 * k), ${v3(SHORE.granite)}, ${f4(SHORE.rock)} * rock);
   let sandK = 1.0 - smoothstep(sh, sh + ${f4(SHORE.beach)}, y);
   return mix(land, ${v3(SHORE.sand)} * (0.8 + 0.4 * k), sandK) * lit;
@@ -123,9 +130,17 @@ fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f
 // the sailplane's skin: white gelcoat under its polish (COAT, its share cc: 1 the polished skin, less on the tape and the vinyl); the
 // world mirrored by envSkyline takes the place of the white's diffuse as the skin turns away (energy kept: diffuse × (1 − the mirror's
 // share)); near: what the airframe itself puts in the mirror there (its colour, its share: the fuselage and the canopy in the wing's root)
+// how much of the sky light ambientAt gives a face of normal n its world really sends: the sky's generic side light assumes the open
+// horizon's glow, but a face turned toward the shore sees the forest and the lake there (envSkyline along the way the face looks,
+// tilted toward its horizon); the ratio of that world to the sky it replaces, by how much the face looks sideways or down (WORLD_LIGHT)
+fn worldShare(n: vec3f) -> f32 {
+  let d = normalize(vec3f(n.x, n.y * ${f4(WORLD_LIGHT.tilt)}, n.z));
+  let w = dot(envSkyline(d), vec3f(0.2126, 0.7152, 0.0722)); let k = dot(skyMirror(normalize(vec3f(d.x, max(d.y, 0.02), d.z))), vec3f(0.2126, 0.7152, 0.0722));
+  return mix(1.0, clamp(w / max(k, 1e-5), ${f4(WORLD_LIGHT.floor)}, 1.0), 1.0 - smoothstep(-0.2, 0.6, n.y));
+}
 fn gelcoat(world: vec3f, n: vec3f, alb: vec3f, cc: f32, near: vec4f) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
-  let eSun = sunPerp(); let eSky0 = ambientAt(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
+  let eSun = sunPerp(); let eSky0 = ambientAt(n) * worldShare(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
   let fc = (${f4(COAT.f0)} + ${f4(1 - COAT.f0)} * pow(1.0 - max(dot(n, V), 0.0), ${f4(COAT.pow)})) * cc;
   let diff = alb / PI * (eSun * nl + eSky) * (1.0 - fc);
   let glint = (ggxSpec(n, V, s, ${f4(COAT.rough)}, vec3f(${f4(COAT.f0)})) + ggxSpec(n, V, s, ${f4(COAT.hazeRough)}, vec3f(${f4(COAT.f0)})) * ${f4(COAT.haze)}) * eSun * cc;

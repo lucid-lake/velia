@@ -50,7 +50,7 @@ test('the shore round a craft: a hill to the east stands up on the east bearing 
 
 test('a polished skin mirrors the shore: over the skyline the sky, under it the forest down to its waterline, under that the lake mirroring the shore at its depth', () => {
   const env = (ry, ridge = 0.2, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['ridge', 'sh', 'soft', 'hills', 'm', 'hillsM', 'down'],
-    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh });
+    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh, shoreLand: () => 0 });
   const sky = env(0.3), slope = env(0.05), lake = env(-0.15), deep = env(-0.5);
   assert.ok(sky.hills === 0 && sky.down === 0, 'over the skyline: the sky');
   assert.ok(slope.hills === 1 && slope.down === 0, 'between the waterline and the skyline: the shore\'s slope');
@@ -62,13 +62,23 @@ test('a polished skin mirrors the shore: over the skyline the sky, under it the 
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   assert.ok(lum(LOOK.land) < lum(SHORE.granite) && lum(SHORE.granite) < lum(SHORE.sand) && lum(LOOK.land) < 0.04, 'dark conifer forest, paler granite through it, the sand palest');
   assert.ok(SHORE.beach > 0.001 && SHORE.beach < 0.01 && SHORE.trees > 0 && SHORE.trees < RIDGE.amp, 'a thin sand band at the water, a fine tree line on the ridge');
-  const sand = (y, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['k', 'rock', 'land', 'sandK'], { y, sh, r: { t: 0 }, gn: () => 0.5, vec2f: (x) => x, vec3f: (x) => x, mix: (a, b, t) => a + (b - a) * t }).sandK;
+  const sand = (y, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'k', 'rock', 'land', 'sandK'], { y, sh, r: { t: 0 }, gn: () => 0.5, vec2f: (x) => x, vec3f: (x) => x, mix: (a, b, t) => a + (b - a) * t }).sandK;
   assert.ok(sand(-0.1) === 1 && sand(-0.1 + SHORE.beach / 2) > 0.3 && sand(-0.1 + 2 * SHORE.beach) === 0, 'the sand at the waterline, the forest over it');
 });
 
-test('the gelcoat\'s polish: the world takes a third or more of a skin turned 70° away, a seventh head on, never chrome', () => {
+test('the mirrored shore\'s noises run along the bearing, barely up the slope: a wing seen at grazing spreads a small turn of its mirror\'s angle over the whole skin, and a noise up the slope grew into a camouflage there', () => {
+  // the noises' inputs up the slope for two mirror angles a hundredth of a radian apart, and along the bearing for a step of one
+  const args = (y, t) => { const at = []; wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'k', 'rock'], { y, sh: -0.1, r: { t }, gn: (p) => { at.push(p); return 0.5; }, vec2f: (a, b) => [a, b], smoothstep: () => 0, clamp: (x, a, b) => Math.min(Math.max(x, a), b) }); return at; };
+  const a = args(-0.05, 3), b = args(-0.04, 3), c = args(-0.05, 4);
+  for (let i = 0; i < a.length; i++) {
+    assert.ok(Math.abs(b[i][1] - a[i][1]) <= 0.05, `noise ${i}: ${Math.abs(b[i][1] - a[i][1]).toFixed(3)} of its cell up the slope for a hundredth of a radian`);
+    assert.ok(Math.abs(c[i][0] - a[i][0]) >= 4, `noise ${i}: several cells along one bearing step`);
+  }
+});
+
+test('the gelcoat\'s polish: the world takes half or more of a skin turned 70° away, a fifth head on (a waxed polish the shore reads in), never chrome', () => {
   const fc = (nv) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['fc'], { n: 0, V: 0, cc: 1, dot: () => nv }).fc;
-  assert.ok(fc(1) >= 0.12 && fc(Math.cos(70 * Math.PI / 180)) >= 0.4, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
-  assert.ok(fc(1) <= 0.16, `head on: ${fc(1)}`);   // a polished white, never a chrome's half or more
+  assert.ok(fc(1) >= 0.2 && fc(Math.cos(70 * Math.PI / 180)) >= 0.5, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
+  assert.ok(fc(1) <= 0.25, `head on: ${fc(1)}`);   // a polished white, never a chrome's half or more
   assert.ok(COAT.f0 >= 0.04 && COAT.pow < 5, 'over the plain Schlick curve');
 });

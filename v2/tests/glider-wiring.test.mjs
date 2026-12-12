@@ -20,9 +20,9 @@ test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }) - 0.1) < 1e-9, 'the world where it does not');
 });
 
-test('the gelcoat\'s polish climbs toward grazing slower than a chrome\'s: under a fifth at 45°, over a third at 75°', () => {
+test('the gelcoat\'s polish climbs toward grazing slower than a chrome\'s: under 0.3 at 45°, over 0.6 at 75°', () => {
   const fc = (deg) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let fc = ', { dot: () => Math.cos(deg * Math.PI / 180), n: 0, V: 0, cc: 1 });
-  assert.ok(fc(0) === COAT.f0 && fc(45) < 0.2 && fc(75) > 0.33, `${fc(0)}, ${fc(45).toFixed(3)}, ${fc(75).toFixed(3)}`);
+  assert.ok(fc(0) === COAT.f0 && fc(45) < 0.3 && fc(75) > 0.6, `${fc(0)}, ${fc(45).toFixed(3)}, ${fc(75).toFixed(3)}`);
 });
 
 test('the ailerons\' normals turn with their deflection (the light on a moving aileron changes)', () => {
