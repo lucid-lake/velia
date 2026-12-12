@@ -30,6 +30,11 @@ export function chartActions(services, mode = () => 'play') {
     async raceHere(row) { const f = get('raceHere'); return f ? ((await f(row.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },   // a place race's pin: the page's raceHere(id) → R.racePlace(id)
     // Tessie's lens: "Dive in here" on a deep start (her way in from the chart, at that start)
     async swim(row) { const t = get('tessiePlay'); return t?.fromChart ? ((await t.fromChart(row?.ref)) ?? { ok: true }) : { ok: false, why: 'unknown' }; },
+    // the glider's lens in flight: "Launch here" on a start (the played craft's own move: the boat to that start, a fresh Launch near it)
+    launchHere(row) {
+      const p = get('played'), t = p?.played ? p.get?.(p.as) : null;
+      return t?.fromStart ? t.fromStart(row?.ref) : { ok: false, why: 'unknown' };
+    },
     // the boat's card while another is played: Tessie's own way back (her glide), else the activity switch's (T's: the glider)
     backToBoat() {
       const t = get('tessiePlay');

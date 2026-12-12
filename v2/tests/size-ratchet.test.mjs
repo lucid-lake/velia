@@ -12,9 +12,9 @@ import { fileURLToPath } from 'node:url';
 const LONG = 300;
 const CHART_LIMIT = 160;
 const CEILING = {
-  'main.js': { lines: 2239, long: 70, bytes: 267989 },
+  'main.js': { lines: 2238, long: 70, bytes: 267971 },
   'living/tessiePlayer.js': { lines: 1459, long: 24 },
-  'ui/chart/liveChart.js': { lines: 1314, long: 7, bytes: 113376 },
+  'ui/chart/liveChart.js': { lines: 1314, long: 7, bytes: 113168 },
   'render/boat.js': { lines: 1418, long: 21 },
 };
 
@@ -34,9 +34,9 @@ const LONG_CHART = {
   'groundPix.js': 2,
   'harbourGlyph.js': 1,
   'layerIcons.js': 8,
-  'liveChart.js': 134,
+  'liveChart.js': 133,
   'mapBoat.js': 7,
-  'mapScreen.js': 18,
+  'mapScreen.js': 17,
   'mapUx.js': 21,
   'nameLeader.js': 2,
   'nameRoom.js': 10,

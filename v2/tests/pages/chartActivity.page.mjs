@@ -3,7 +3,7 @@
 //   sail      a route to the narrows sailed: the menu's chart draws Sail's lens (the route's line, the wind's knots, the boat): the
 //             owner's screenshot's chart, kept as it was
 //   glider    the top bar's pick flies the glider; the menu's chart is its lens: no route, no route pin, no pilot line, no wind knots,
-//             no map boat with her speed; the craft's own mark, its heights in metres under it, its track, its air (the thermals the
+//             no map boat with her speed (its starts offer Launch here: gliderStarts.page.mjs); the craft's own mark, its heights in metres under it, its track, its air (the thermals the
 //             sim holds, the bay's north wall, its launch, the glide's reach); the boat a quiet second mark whose card reads "Back to
 //             the boat"; the water's card offers no Sail verb; the flight dials' map draws the air too
 //   swap      the paraglider picked aloft (the craft control's hot swap): the mark is the paraglider's at once
@@ -68,7 +68,7 @@ if (flying) {
   await openMenu('glider: the menu');
   s = await st();
   check(s.lens === 'glider', `glider: the menu's chart takes its lens (${s.lens})`);
-  check(s.routeLine === 0 && s.navLine === 0 && !s.kinds.some((k) => ['birthplace', 'anchorage', 'racePin', 'buoy'].includes(k)), `glider: no route, no pilot line, no start, anchorage or race pin (route ${s.routeLine}, nav ${s.navLine}; ${[...new Set(s.kinds)].join(', ')})`);
+  check(s.routeLine === 0 && s.navLine === 0 && !s.kinds.some((k) => ['anchorage', 'racePin', 'buoy'].includes(k)), `glider: no route, no pilot line, no anchorage or race pin (route ${s.routeLine}, nav ${s.navLine}; ${[...new Set(s.kinds)].join(', ')})`);
   check(s.wind === null && !s.mapBoat && !/kn/.test(s.flight?.status ?? 'kn'), `glider: no boat speed and no knots (wind ${s.wind}, map boat ${s.mapBoat}, status "${s.flight?.status}")`);
   check(s.mark === 'craft:hang' && /^\d+ m · \d+ m AGL · [+−]?\d+\.\d m\/s$/.test(s.flight?.status ?? ''), `glider: the hang glider's mark and its heights under it (${s.mark}, "${s.flight?.status}")`);
   check(tagClear(s.flightTag) && heroMark(s.flightTag), `glider: the heights clear of every drawn box, the mark ${s.flightTag?.mark ? Math.round(s.flightTag.mark[2] - s.flightTag.mark[0]) : '?'} px (${JSON.stringify(s.flightTag?.box)} of ${s.flightTag?.room.length} boxes)`);
