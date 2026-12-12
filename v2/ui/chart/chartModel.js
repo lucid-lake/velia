@@ -53,8 +53,8 @@ export const SIZES = Object.freeze({
 export const INK = Object.freeze({ water: 0.92, land: 0.92, lifted: 1, sounding: 0.82, soundingHalo: 0.6 });
 export const HIT_PX = Object.freeze({ mouse: 16, touch: 24, anchorage: Object.freeze({ mouse: 9, touch: 16 }) });   // anchorage: about its glyph, fixed on screen (a click near but off it is the water's)
 export const ACTION_WORDS = Object.freeze({ sail: 'Start here', target: 'Set as target', anchor: 'Anchor here', race: 'Start a race here', raceHere: 'Race here', beTessie: 'Be Tessie', startNear: 'Start nearby and sail here',
-  // beTessie: her water's card in play; swim: Tessie's lens; launchNear: the glider's; backToBoat: both (chartLenses.js)
-  swim: 'Dive in here', launchNear: 'Launch near here', backToBoat: 'Back to the boat' });
+  // beTessie: her water's card in play; swim: Tessie's lens; launchNear: the glider's at the entrance, launchHere in flight; backToBoat: both (chartLenses.js)
+  swim: 'Dive in here', launchNear: 'Launch near here', launchHere: 'Launch here', backToBoat: 'Back to the boat' });
 
 import { clampT as clamp } from '../../../src/sim/core/math.js';
 

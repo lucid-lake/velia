@@ -23,7 +23,7 @@
 //   lensStarts(list, lens, env)   the starts the lens frames: every one, or only the deep ones for a deepOnly lens
 //   OVERVIEW_MPP        past this many metres a pixel the chart is the overview: each start named by its place, no activity logo
 export const OVERVIEW_MPP = 30;
-const GLIDER_ENTRANCE = Object.freeze(['birthplace', 'place']), GLIDER_PLAY = Object.freeze(['place', 'second']);
+const GLIDER_ENTRANCE = Object.freeze(['birthplace', 'place']), GLIDER_PLAY = Object.freeze(['birthplace', 'place', 'second']);
 export const DEEP_M_DEFAULT = 10;
 
 const deepEnough = (row, env) => {
@@ -50,14 +50,15 @@ export const LENSES = Object.freeze({
     },
   }),
   // the glider: at the entrance the starts it launches near ("Launch near here": the pick and the go button, Launch) and the places; in
-  // flight the places and the boat as a quiet second mark, its card "Back to the boat": no Sail verb, no route, no boat speed
+  // flight the starts ("Launch here": the boat moved there and a fresh Launch near it, in the craft picked: living/gliderPlayer.js
+  // fromStart), the places and the boat as a quiet second mark, its card "Back to the boat": no Sail verb, no route, no boat speed
   glider: Object.freeze({
     id: 'glider', name: 'Glider', menuMpp: 6,
     kinds: (mode) => (mode === 'entrance' ? GLIDER_ENTRANCE : GLIDER_PLAY),
     glyph: 'craft', vector: false, wind: false, routes: false, flight: true, second: 'boat', deepOnly: false,
     actions: (kind, mode) => {
       if (mode === 'hub') return null;
-      if (kind === 'birthplace') return mode === 'entrance' ? 'launchNear' : null;
+      if (kind === 'birthplace') return mode === 'entrance' ? 'launchNear' : 'launchHere';
       if (kind === 'second') return mode === 'play' ? 'backToBoat' : null;
       return null;   // a place: a card only
     },
