@@ -215,9 +215,9 @@ export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pit
 // the anti-collision marks in day-glo (gliderLook.js DYE.dayglo), where real sailplanes carry them: the nose cap ahead of noseZ (m,
 // its edge leaning back lean m per m up, just ahead of the canopy's frame), a band round each wing (its centre tipM out along the half
 // span and its half width halfM, inboard of the tip's own curve) and the fin's top above finY under the tailplane; coat: the clear
-// coat's share over the marks (a fluorescent film laid on the gelcoat, half the polish's mirror, so the blue sky it mirrors never washes
-// the orange to a salmon or a pink)
-export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, halfM: 0.35, finY: 0.68, coat: 0.5 });
+// coat's share over the marks (a fluorescent film laid on the gelcoat, a third of the polish's mirror, so the blue sky it mirrors
+// never washes the orange to a salmon or a pink)
+export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, halfM: 0.35, finY: 0.68, coat: 0.3 });
 // the sailplane's canopy from outside: the acrylic's smoke (its share over what is under it) and the smoke's tint (linear, a cool grey-green);
 // from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun, the lit tub's share in its
 // mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side); inboard of it the

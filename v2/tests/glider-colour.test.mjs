@@ -39,13 +39,13 @@ test('the dyes: the orange and the day-glo warm, rich and deep, across the wheel
   warm(DYE.dayglo, 'the day-glo', DAYGLO_LUM);
   assert.ok(hue(DYE.dayglo) < hue(DYE.orange) + 5, 'the day-glo a red-orange');
   // on screen the marks' clear coat mirrors the blue sky into the day-glo and pulls its hue toward red: with the coat at
-  // SAIL_DAYGLO.coat 0.5 the lit pixels measured 6 to 8.6° below the paint's own sRGB hue (view C at headings 75 and 250 and the
-  // chase over the lake: 14.0, 16.4 and 14.2° for the paint at 0.62, 0.10, 0.006, reading 22.6°). Under the full polish the shift
-  // was 11 to 15.5° and washed the chase's tip bands to a salmon (saturation 0.39 against the cloths' 0.69); at 0.66, 0.075, 0.020
-  // the lit pixels read −5 to 3°, a pink-red. The lit day-glo must land mid the crafts' orange band, 12 to 17° (the hang glider's
-  // orange reads 20°, the paraglider's 21°), at both ends of that shift.
-  const SKY_SHIFT = [-9, -6], litBand = [12, 17];
-  assert.ok(SAIL_DAYGLO.coat >= 0.4 && SAIL_DAYGLO.coat <= 0.6, `the shift measured with the marks' coat at 0.5: ${SAIL_DAYGLO.coat}`);
+  // SAIL_DAYGLO.coat 0.3 the lit pixels measured 4.4 to 7° below the paint's own sRGB hue (view C at headings 75 and 250 and the
+  // chase over the lake: 14.2, 16.8 and 14.7° for the paint at 0.62, 0.09, 0.006, reading 21.2°). Under the full polish the shift
+  // was 11 to 15.5° and washed the chase's tip bands to a salmon (saturation 0.39 against the cloths' 0.69) and the fin's top to a
+  // mauve; at 0.66, 0.075, 0.020 the lit pixels read −5 to 3°, a pink-red. The lit day-glo must land mid the crafts' orange band,
+  // 12 to 17° (the hang glider's orange reads 20°, the paraglider's 21°), at both ends of that shift.
+  const SKY_SHIFT = [-7.5, -4.5], litBand = [12, 17];
+  assert.ok(SAIL_DAYGLO.coat >= 0.2 && SAIL_DAYGLO.coat <= 0.4, `the shift measured with the marks' coat at 0.3: ${SAIL_DAYGLO.coat}`);
   assert.ok(hue(DYE.dayglo) + SKY_SHIFT[0] >= litBand[0] && hue(DYE.dayglo) + SKY_SHIFT[1] <= litBand[1],
     `the day-glo lit on screen at ${(hue(DYE.dayglo) + SKY_SHIFT[0]).toFixed(1)} to ${(hue(DYE.dayglo) + SKY_SHIFT[1]).toFixed(1)}°, in ${litBand.join(' to ')}° (never a pink-red)`);
   assert.ok(sat(DYE.cream) < 0.5 && hue(DYE.cream) > 20 && hue(DYE.cream) < 60, 'the cream a warm off-white');
