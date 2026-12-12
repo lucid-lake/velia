@@ -26,6 +26,16 @@ test('the gelcoat takes the sky light its world sends: a face turned down to the
   assert.ok(Math.abs(eSky0 - 0.8) < 1e-9, `${eSky0}`);
 });
 
+test('the gelcoat\'s mirror rides the laminate\'s long waves only; the orange peel\'s fine bumps break up the sun\'s glint, never the mirrored shore', async () => {
+  const { LOOK } = await import('../render/gliderLook.js');
+  const env = { gn: () => 1, vec2f: first, v: { lp: { x: 0, y: 0, z: 0 }, rp: 0 }, wing: false, top: false, c: 0, ch: 1, n: 0, fine: 1 };
+  const S = wgslScope(W, 'let lam = '); S.lets(['lam'], env);
+  const [, , hm] = S.args('bumpN(', env, [2]); const [, , hn] = S.args('bumpN(', env, [2]);
+  assert.ok(Math.abs(hm - LOOK.waveM) < 1e-9, `the mirror's normal: the waves ${hm}`);
+  assert.ok(Math.abs(hn - LOOK.waveM - LOOK.peelM) < 1e-9, `the shading normal: the waves and the peel ${hn}`);
+  assert.deepEqual(S.args('gelcoat(', { ...env, n: 'n', nm: 'nm' }, [1, 2]).slice(1, 3), ['n', 'nm'], 'both reach the gelcoat');
+});
+
 test('the canopy\'s frit: solid at the band, its dots\' share falling to none across it; black under the pane\'s own mirror; the seal at the sill', () => {
   const at = (x, fwx = 1e-4) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov'], { v: { uc: { x, y: 0.5 } }, fwidth: () => fwx });
   assert.equal(at(SAIL_GLASS.frameW).cov, 1); assert.equal(at(SAIL_GLASS.frameW + SAIL_GLASS.frit + 0.001).cov, 0);
@@ -34,6 +44,15 @@ test('the canopy\'s frit: solid at the band, its dots\' share falling to none ac
   const far = wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
     v: { uc: { x: SAIL_GLASS.frameW + SAIL_GLASS.frit / 2, y: 0.5 } }, fwidth: () => 5, length: () => 5 });
   assert.ok(Math.abs(far.frit - far.cov) < 1e-9, `far: ${far.frit} vs ${far.cov}`);
+  // up close each dot's radius grows with the share (a dot 0.35 of a cell from its centre: inside at a half share, outside at a tenth);
+  // a cell of a few pixels (cpx over fritFade[1] cells a pixel) draws the share alone, never a screen door
+  const dotAt = (x, cpx, d) => { const ls = [cpx, d]; return wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
+    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => ls.shift(), vec2f: first }); };
+  const covAt = (c) => SAIL_GLASS.frameW + SAIL_GLASS.frit * (1 - c);   // near where the share is c
+  const half = dotAt(covAt(0.5), 1e-3, 0.35), tenth = dotAt(covAt(0.1), 1e-3, 0.35);
+  assert.ok(half.frit > 0.99 && tenth.frit < 0.01, `the dot's radius by its share: ${half.cov.toFixed(2)} → ${half.frit}, ${tenth.cov.toFixed(2)} → ${tenth.frit}`);
+  const fewPx = dotAt(covAt(0.5), 1 / 4, 0.35);
+  assert.ok(Math.abs(fewPx.frit - fewPx.cov) < 1e-9, `a cell of 4 px draws the share: ${fewPx.frit} vs ${fewPx.cov}`);
   // the black under the pane's mirror (refl) and the seal's matte rubber, each where its share says
   const black = wgslScope(W, 'let black = ').expr('let black = ', { frame: 0, frit: 1, inside: false, select: (f, t, c) => (c ? t : f) });
   assert.equal(black, 1, 'the frit from outside');
@@ -96,6 +115,10 @@ test('the knobs\' finish: grime in the grip\'s valleys, the end rubbed paler, a 
   const grime = S.expr('alb *= 1.0 - ', { ...L, ring: -1 }); assert.ok(Math.abs(grime - KNOB_GRIP.grime) < 1e-9, `${grime}`);
   const paint = S.args('paint(', { n: 0, alb: 0 }, [3, 4]); assert.ok(paint[3] >= 0.5 && paint[4] <= 0.15, `rough ${paint[3]}, coat ${paint[4]}`);
   for (const c of KNOB_COLOUR) assert.ok(Math.max(...c) <= 0.4, `a dull dye ${c}`);
+  // the end rubbed paler by the thumb (the knob's far end, v.uc.y 1), the dye untouched down the grip
+  const rub = (y) => { const K = wgslScope(W, 'let k = u32(clamp(round(v.uc.x)'), env = { alb: 0.1, ring: 0, rk: 1, v: { uc: { y } }, vec3f: first, dot: (a) => a };
+    K.expr('alb *= ', env); return K.expr('alb = ', env); };
+  assert.ok(rub(1) > 0.1 + 1e-3 && Math.abs(rub(0.5) - 0.1) < 1e-9, `the end ${rub(1)}, the grip ${rub(0.5)}`);
 });
 
 test('the pilot\'s stand-in (a replay\'s far tripod, the mid level) keeps the figure\'s colours: its kit, its gloves, the sailplane pilot\'s face and cap', async () => {

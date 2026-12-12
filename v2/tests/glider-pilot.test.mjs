@@ -184,16 +184,20 @@ test('the sailplane\'s capped pilot: no balaclava (a bare face and neck under th
 });
 
 test('the sailplane\'s four-point harness lies on the torso: its straps over the chest and the shoulders, its lap belt across the hips; never on the arms, the hands, the head or the legs', () => {
-  const n = { web: 0, chest: 0, wrong: 0, buckle: 0 };
+  const n = { web: 0, chest: 0, wrong: 0, buckle: 0, over: 0, neck: 0 };
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
     const v = asset.vertices.vertex(i); let dom = 0;
     for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
     const b = B[v.j[dom]], h = onSeatHarness(v.p);
-    if (h.web) { n.web++; if (/spine|clavicle/.test(b)) n.chest++; if (/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|Head|calf|foot/.test(b)) n.wrong++; }
+    if (h.web) { n.web++; if (/spine|clavicle/.test(b)) n.chest++; if (/upperarm|lowerarm|hand|thumb|index|middle|ring|pinky|Head|calf|foot/.test(b)) n.wrong++;
+      if (v.p[1] > 1.52 && /clavicle|spine_03/.test(b)) n.over++; if (/neck/.test(b)) n.neck++; }
     if (h.buckle) n.buckle++;
   }
   assert.ok(n.chest > 100 && n.buckle > 5, `${n.chest} strap vertices on the chest, ${n.buckle} on the buckle`);
   assert.equal(n.wrong, 0, `${n.wrong} strap vertices on the arms, the head or the legs`);
+  // each strap runs on over the shoulder's top to the pack behind it, where a side camera sees it cross the shoulder, short of the neck
+  assert.ok(n.over > 20, `${n.over} strap vertices over the shoulders' top`);
+  assert.ok(n.neck < n.over / 4, `${n.neck} on the neck`);
   assert.ok(SEAT_HARNESS.webM >= 0.035, 'webbing a real harness\'s width');
 });
 
@@ -371,6 +375,15 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
   }
   assert.ok(n.torso > 300 && n.bare === 0, `${n.bare} of ${n.torso} chest, back and shoulder points bare`);
   assert.equal(n.head, 0, 'the face and the jaw never in the shirt');
+  // the reclined pilot's neck faces a side camera: its sides and its nape in the collar, only the throat's front bare
+  let neck = 0, bareNeck = 0;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_body) continue; let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    if (B[v.j[dom]] !== 'neck_01' || (Math.abs(v.p[0]) < 0.04 && v.p[2] > -0.02)) continue;
+    neck++; if (!inShirt(v.p)) bareNeck++;
+  }
+  assert.ok(neck > 30 && bareNeck <= neck * 0.05, `${bareNeck} of ${neck} points of the neck's sides and nape bare`);
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
   // the shader's line is the same rule
   for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {

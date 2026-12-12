@@ -60,7 +60,7 @@ export const SEAT = Object.freeze({ hip: Object.freeze([0, -0.38, -1.20]), leanD
 // it (its sides curling forward round the pack), the headrest's pad behind the head on its post from the shell's top. Each a rounded
 // slab: [along0, along1], [behind0, behind1], half width, the power that squares it (2 an ellipse, more a box); u codes the part
 export const SEAT_BACK = Object.freeze({
-  chute: Object.freeze({ along: Object.freeze([0.10, 0.58]), behind: Object.freeze([0.095, 0.19]), half: 0.175, e: 5, u: 1 }),
+  chute: Object.freeze({ along: Object.freeze([0.10, 0.64]), behind: Object.freeze([0.095, 0.19]), half: 0.205, e: 5, u: 1 }),
   shell: Object.freeze({ along: Object.freeze([0.15, 0.72]), behind: Object.freeze([0.19, 0.215]), half: 0.22, e: 6, u: 0, curl: 0.07 }),
   rest: Object.freeze({ along: Object.freeze([0.65, 0.81]), behind: Object.freeze([-0.034, 0.026]), half: 0.095, e: 4, u: 2 }),
   post: Object.freeze({ r: 0.012, u: 3 }) });

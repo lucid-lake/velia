@@ -13,10 +13,10 @@
 //                   sun; the lower surface white Dacron with lake-blue outer panels, a navy band behind the leading edge and the keel's
 //                   pocket, chordwise seams, glowing in its own colours with the sun through the top's panel over it (the top's batten
 //                   pockets dark lines through both); dull grey anodised tubes, the carbon basetube with its grip tape, steel fittings and
-//                   the carabiner; the harness's nylon (dark slate sides, a charcoal belly, a lake-blue back panel piped in pale grey,
-//                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's seam
-//                   band, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
-//                   round the sleeves), the reserve's container, the full-face helmet (navy metallic over a carbon-look chin bar and
+//                   the carabiner; the harness's Cordura (near-black sides, a charcoal belly, a faded charcoal back panel, its piping a shade over,
+//                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's welted
+//                   seam, the hang and suspension straps; the zip along each side; a stiff tail cap; soft creases; the armholes bound
+//                   round the sleeves), the reserve's container, the full-face helmet (satin anthracite over a carbon-look chin bar and
 //                   lower band, a black rubber seal, trim and visor pivots, a charcoal chin curtain round the neck) and its wide smoked
 //                   visor with a bronze mirror on the figure's head. Worn, not new: sun
 //                   fade at the nose, dust under the root, scuffed tubes. No maker's mark, no red or green. In the terrain's shadow where
@@ -87,8 +87,8 @@ export const HARNESS = Object.freeze({ webM: 0.045, chestX: Object.freeze([0.10,
 // the pod's cloth: the back's centre panel's seams (m across from the keel line) and the weave's share of the nylon's light up close
 export const POD_CLOTH = Object.freeze({ seamX: 0.07, weave: 0.2 });
 // the pod's Cordura (linear): its sides near black, the leg fairing past the waist a charcoal a shade lighter, the belly between (a
-// competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping, the seam band and the tail's rim a
-// grey a shade over it (a pale piping outlined the pod like a toy's moulding)
+// competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade
+// over it (a pale piping outlined the pod like a toy's moulding); the waist's seam and the tail's rim sewn welts in the cloth's own shade
 export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052]), fairing: Object.freeze([0.075, 0.077, 0.082]), belly: Object.freeze([0.06, 0.062, 0.066]),
   pipe: Object.freeze([0.085, 0.087, 0.092]) });
 // the pod's folds (m): the cloth bunched at the waist where the pod bends and behind the knees (their z, the band's half width), the
@@ -104,9 +104,10 @@ export const POD_FOLD = Object.freeze({ m: 0.016, waveM: 0.14, waistZ: 0.10, kne
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
 export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner: 0.007, tongue: Object.freeze([0.012, 0.0165]), slot: Object.freeze([0.0075, 0.0022, 0.009]),
   tabs: Object.freeze([0.019, 0.008, 0.011]), rib: 0.0032, raise: 0.003, bevel: 0.004 });
-// the helmet's paint: the blue metallic (linear), the carbon-look band's top edge (the direction's height from the centre at the sides,
+// the helmet's paint: a sun-faded anthracite in a satin finish (linear; its clear coat's share coat and roughness: a gloss blue metallic
+// read as a toy's ball from the chase camera), the carbon-look band's top edge (the direction's height from the centre at the sides,
 // rising by rise toward the nape), the visor pivots (the direction across and up, the disc's radius) and the visor's bronze mirror
-export const HELMET = Object.freeze({ blue: Object.freeze([0.020, 0.045, 0.110]), band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
+export const HELMET = Object.freeze({ shell: Object.freeze([0.055, 0.057, 0.062]), coat: 0.3, rough: 0.45, band: Object.freeze({ y: -0.34, rise: 0.30 }), pivot: Object.freeze([0.93, 0.26, 0.11]),
   mirror: Object.freeze([0.05, 0.042, 0.03]) });
 // the sail's tension wrinkles (m: their height at 1 g, each ridge its own share of it; the cloth pulled from the nose and from each
 // tip): ridges fanning aft from the nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's
@@ -154,14 +155,15 @@ export const SAIL_MARK = Object.freeze({ y: 0.48, z: 3.97, w: 0.17, h: 0.30, pit
 // from inside, the share of its cells carrying a speck of dust or a scratch that lights up toward the sun, the lit tub's share in its
 // mirror (tubRefl), the frame's black band along the sills (frameW: its share of the canopy's width each side); inboard of it the
 // black frit printed on the acrylic's inner face, its dots shrinking over frit (share of the width) on a pitch of fritM (m, across
-// the canopy's girth girthM and along its length lenM), the outer face's mirror over both; the rubber seal at the sill (sealW, share);
+// the canopy's girth girthM and along its length lenM; drawn as dots only where a cell spans over 1 / fritFade[0] pixels, its share
+// alone (a smooth grey ramp, as the eye sees a printed frit) by 1 / fritFade[1]: dots of a few pixels read as a screen door), the outer face's mirror over both; the rubber seal at the sill (sealW, share);
 // mirror: the least the bubble mirrors from outside (a smoked pane's front face over a dark cockpit, as photos show it, where the
 // plain double-face Fresnel gives a clear pane head on)
 // the sailplane's wheels retracted: how far each rises into the fuselage (m: its foot to inside the belly's skin over it,
 // render/sailplaneMesh.js WHEELS and BODY), and the gear doors' seams on the belly over the bay (half width across, half length along, m)
 export const SAIL_GEAR = Object.freeze({ mainUp: 0.22, noseUp: 0.14, door: Object.freeze({ main: Object.freeze([0.07, 0.24]), nose: Object.freeze([0.045, 0.14]) }), seamM: 0.0025 });
 export const SAIL_GLASS = Object.freeze({ smoke: 0.40, tint: Object.freeze([0.020, 0.028, 0.028]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
-  frit: 0.025, fritM: 0.004, girthM: 1.15, lenM: 1.35, sealW: 0.007, mirror: 0.16 });
+  frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, mirror: 0.16 });
 // the compass's domed glass over its card: its share of a clear coat's mirror and glint, the most its mirrored sky may give against a
 // white card's light (a bright sky near the sun in the whole dome read as a white ball), its glint's roughness (one tight spot)
 export const COMPASS_GLASS = Object.freeze({ share: 0.3, envMax: 0.35, rough: 0.03 });
@@ -514,12 +516,13 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.3, mix(0.9, 0.5, handle), 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // the hang glider's harness in nylon: dark slate sides over a charcoal belly with a pale piped seam between, the leg fairing's
-      // sides a lighter grey past the seam band at the waist, a lake-blue panel over the back from behind the shoulders to the tail (its
-      // edge piped in pale grey), the reserve's container under the chest a shade apart with its grey handle. The webbing (45 mm, a
-      // lighter grey, raised, stitched along both edges): each shoulder strap from its suspension anchor over the shoulder and down the
-      // chest, the chest strap across between them with its aluminium buckle, the seam band; the armholes bound in a raised charcoal
-      // edge round the sleeves; the zip along each side between pale tapes; the tail's stiff cap in gloss lake blue with a pale rim.
+      // the hang glider's harness in Cordura (POD_SIDE): near-black sides over a charcoal belly with a piped seam between, the leg
+      // fairing's sides a shade lighter past the welted seam at the waist, a sun-faded charcoal nylon panel over the back from behind the
+      // shoulders to the tail (LOOK.podBack, its edge piped a shade over it), the reserve's container under the chest a shade apart with
+      // its grey handle. The webbing (45 mm, a lighter grey, raised, stitched along both edges): each shoulder strap from its suspension
+      // anchor over the shoulder and down the chest, the chest strap across between them with its aluminium buckle; the armholes bound
+      // in a raised charcoal edge round the sleeves; the zip along each side between its tapes; the tail's stiff cap in the back's nylon
+      // with a welted rim.
       // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance). Every line here
       // is by the harness's place (lp), not its coarse rings' normals, ahead of the back panel
       // the armholes: the pod opens round each upper arm where it leaves the harness (the arms' bones from render/pilotLight.js BODY)
@@ -598,19 +601,19 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       alb *= (1.0 - 0.45 * cseam) * (1.0 + ${f(POD_CLOTH.weave)} * weaveP);
       if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
       alb = mix(alb, ${v3(POD_SIDE.pipe)}, max(pipe, tape) * 0.9);
-      alb = mix(alb, ${v3(POD_SIDE.pipe)}, band);
+      alb *= 1.0 - 0.45 * band;   // the waist's seam a sewn welt in the cloth's own shade, never a pale ring
       alb = mix(alb, vec3f(0.19, 0.195, 0.2), web);
       alb = mix(alb, vec3f(0.06), stitch * 0.6);
       alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
       alb = mix(alb, ${v3(LOOK.podBack)}, tail);
-      alb = mix(alb, ${v3(POD_SIDE.pipe)}, rim);
+      alb *= 1.0 - 0.45 * rim;
       alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
       alb = mix(alb, metalA, bk);
       // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
-      col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), 0.35, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
-        mix(mix(mix(0.95, 0.9, backW), 0.2, tail), 0.0, bk), 0.0);
+      col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), 0.6, tail), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
+        mix(mix(mix(0.95, 0.9, backW), 0.6, tail), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
       if (v.uc.y > 0.5) {   // the chin curtain (render/gliderMesh.js curtainAt): charcoal padded nylon, quilted in rings round the neck, a seam at the rim
@@ -620,7 +623,7 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.5, 0.9, 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // a two-tone full-face shell (HELMET): blue metallic over the crown and the upper sides under a clear coat; the chin bar and a
+      // a two-tone full-face shell (HELMET): satin anthracite over the crown and the upper sides, scuffed low; the chin bar and a
       // band along the lower rim, rising toward the nape, in carbon look (a fine 2/2 twill, gone at a distance), a thin silver pin
       // line between the two; the wide visor's port ringed by a black rubber seal; a black visor pivot at each temple with its screw;
       // a black rubber trim round the neck
@@ -638,11 +641,10 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       let tw = lp * 260.0; let weave = step(0.5, fract((tw.x + tw.y + tw.z) * 0.5 + 0.25 * step(0.5, fract((tw.x - tw.y) * 0.5))));
       let fine = 1.0 - smoothstep(0.001, 0.0025, aa);
       let scuff = gn(vec2f(lp.x * 60.0, lp.y * 60.0)) * (1.0 - smoothstep(-0.08, 0.0, d.y));
-      let V = normalize(F.cam.xyz - v.world); let flop = mix(0.55, 1.0, max(dot(n, V), 0.0));   // the metallic flake darker at the grazing edge
-      var alb = ${v3(HELMET.blue)} * flop * (1.0 - 0.06 * scuff);
+      var alb = ${v3(HELMET.shell)} * (1.0 - 0.15 * scuff) * (0.94 + 0.12 * gn(vec2f(lp.x * 9.0, lp.z * 9.0)));
       alb = mix(alb, vec3f(0.022, 0.023, 0.026) * (1.0 + 0.25 * (weave - 0.5) * fine), carbon);
       alb = mix(alb, vec3f(0.55, 0.56, 0.58), pin * 0.9);
-      let shell = paint(v.world, n, alb, mix(0.32, 0.22, carbon), 1.0, 1.0, 1.0);
+      let shell = paint(v.world, n, alb, mix(${f(HELMET.rough)}, 0.22, carbon), mix(${f(HELMET.coat)}, 1.0, carbon), 1.0, 1.0);
       let rubber = shadeM(v.world, n, vec3f(0.02), 0.7, 0.0, 0.2, 0.3, 0.0);
       col = mix(shell, rubber, max(max(seal, trim), pivot * (1.0 - seal)));
       col = mix(col, metalShade(v.world, n, vec3f(0.62, 0.62, 0.63), 0.3, 1.0, 1.0), screw * (1.0 - seal));
@@ -748,18 +750,18 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
       let belly = select(0.0, (1.0 - smoothstep(-0.38, -0.25, v.lp.y)) * smoothstep(0.1, 0.3, v.lp.z) * (1.0 - smoothstep(0.6, 1.6, v.lp.z)), v.slot == ${SLOT.sailBody}u);
       let ink = select(0.0, sailLetters(v.lp, aa), tail);
       let fine = 1.0 - smoothstep(0.004, 0.015, aa);
-      let hb = ${f(LOOK.waveM)} * gn(vec2f(v.lp.x * 1.3 + v.lp.y * 0.7, v.lp.z * 2.1)) + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine
-        + select(0.0, 0.0008 * exp(-pow((c - 0.32) * ch / 0.05, 2.0)), wing && top);
-      n = bumpN(n, v.rp, hb);
+      let lam = ${f(LOOK.waveM)} * gn(vec2f(v.lp.x * 1.3 + v.lp.y * 0.7, v.lp.z * 2.1)) + select(0.0, 0.0008 * exp(-pow((c - 0.32) * ch / 0.05, 2.0)), wing && top);
+      let nm = bumpN(n, v.rp, lam);
+      n = bumpN(n, v.rp, lam + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine);
       // the sealing tape a cooler white than the gelcoat (a clear film over the hinge, its edge a band a chase camera still sees)
       let alb = ${v3(LOOK.gelcoat)} * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink) * mix(vec3f(1.0), ${v3(SAIL_TAPE)}, tape);
       // the root's mirror: the fuselage and the canopy in the wing's polish (the wing's top inboard), from the airframe's frame
       var near = vec4f(0.0);
       if (wing && top && au < ${f(2 * SAIL_MIRROR.reachM / SAIL_WING.spanM)}) {
-        let Rw = reflect(normalize(v.world - F.cam.xyz), n);
+        let Rw = reflect(normalize(v.world - F.cam.xyz), nm);
         near = sailFuseMirror(v.lp, vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), Rw), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), Rw), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), Rw)));
       }
-      col = gelcoat(v.world, n, alb, mix(1.0, 0.55, max(tape, ink)), near);
+      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)), near);
     }
     case ${SLOT.cockpit}u: {
       // the tub: the glass-fibre's own light grey gelcoat (TUB), darker down the walls into the floor (the light it gets from the canopy
@@ -928,7 +930,7 @@ fn sailFuseMirror(p: vec3f, R: vec3f) -> vec4f {
         let pipe = gline(edge - 0.018, 0.004, aa); let flap = gline(v.lp.x, 0.0025, aa) * step(0.03, edge);
         let web = gband(ax - ${f(SEAT_HARNESS.strapX)}, ${f(SEAT_HARNESS.webM / 2)}, aa);
         let box = web * gline(along - ${f(SEAT_BACK.chute.along[1] - 0.06)}, 0.003, aa);
-        var alb = vec3f(0.024, 0.030, 0.048) * (0.9 + 0.2 * gn(vec2f(v.lp.x * 20.0, along * 14.0)));
+        var alb = vec3f(0.045, 0.058, 0.090) * (0.9 + 0.2 * gn(vec2f(v.lp.x * 20.0, along * 14.0)));
         alb = mix(alb, alb * 0.55, max(pipe, flap));
         alb = mix(alb, ${v3(SEAT_HARNESS.web)} * (1.0 - 0.4 * box), web);
         col = shadeM(v.world, n, alb, 0.8, 0.0, 0.5, 0.9, 0.0);
@@ -1056,12 +1058,12 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let edge = min(v.uc.x, 1.0 - v.uc.x);
   let frame = max(1.0 - smoothstep(0.008, 0.014, min(v.uc.y, 1.0 - v.uc.y)), 1.0 - smoothstep(${f(SAIL_GLASS.frameW)} - fw, ${f(SAIL_GLASS.frameW)} + fw, edge));
   // the frit inboard of the band: printed dots whose share falls from all to none across SAIL_GLASS.frit, each dot's radius by its
-  // share; where a pixel covers a dot, the share itself
+  // share; where a cell spans few pixels (SAIL_GLASS.fritFade), the share itself
   let cov = 1.0 - smoothstep(${f(SAIL_GLASS.frameW)}, ${f(SAIL_GLASS.frameW + SAIL_GLASS.frit)}, edge);
   let cell = vec2f(v.uc.x * ${f(SAIL_GLASS.girthM / SAIL_GLASS.fritM)}, v.uc.y * ${f(SAIL_GLASS.lenM / SAIL_GLASS.fritM)});
   let cpx = max(length(fwidth(cell)), 1e-4);
   let dotD = length(fract(cell + vec2f(0.0, 0.5 * floor(cell.x % 2.0))) - 0.5); let dotR = sqrt(cov / 3.14159);
-  let frit = mix(1.0 - smoothstep(dotR - cpx, dotR + cpx, dotD), cov, smoothstep(0.3, 0.7, cpx)) * select(0.0, 1.0, cov > 0.0);
+  let frit = mix(1.0 - smoothstep(dotR - cpx, dotR + cpx, dotD), cov, smoothstep(${f(SAIL_GLASS.fritFade[0])}, ${f(SAIL_GLASS.fritFade[1])}, cpx)) * select(0.0, 1.0, cov > 0.0);
   let seal = 1.0 - smoothstep(${f(SAIL_GLASS.sealW)} - fw, ${f(SAIL_GLASS.sealW)} + fw, edge);
   // seen from inside (the eye in the cockpit, under the glass: the pilot's): the cockpit mirrored at a grazing angle (dark, the glare
   // shield's lip and the panel's faint shapes low in the windscreen), the sky only where the reflection looks up; a light haze where the

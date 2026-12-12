@@ -21,7 +21,7 @@ test('never toy white: the gelcoat at or under the boats\' new cap; the lake mir
   assert.ok(lum(LOOK.gelcoat) <= BOAT_LOOK.gelcoatMax[0] + 1e-9, `gelcoat ${lum(LOOK.gelcoat).toFixed(3)}`);
   assert.ok(lum(LOOK.lake) < lum(LOOK.land) && lum(LOOK.land) < 0.2, 'the lake under the land, both dark');
   assert.ok(lum(LOOK.anodised) < 0.4 && lum(LOOK.steel) < 0.5, 'dull metal, never chrome');
-  assert.ok(lum(LOOK.podBack) >= 0.035 && LOOK.podBack[2] > 2 * LOOK.podBack[0], `the pod's back a faded blue, never black: ${lum(LOOK.podBack).toFixed(3)}`);
+  assert.ok(lum(LOOK.podBack) >= 0.03 && lum(LOOK.podBack) < 0.06 && LOOK.podBack[2] < 1.4 * LOOK.podBack[0], `the pod's back a faded charcoal, never black nor a saturated blue: ${LOOK.podBack}`);
 });
 
 test('the contest letters sit on the fin\'s side with a margin: behind its leading edge, ahead of its trailing edge, over the boom, under the stabiliser', () => {
@@ -50,7 +50,7 @@ test('the shore round a craft: a hill to the east stands up on the east bearing 
 
 test('a polished skin mirrors the shore: over the skyline the sky, under it the forest down to its waterline, under that the lake mirroring the shore at its depth', () => {
   const env = (ry, ridge = 0.2, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['ridge', 'sh', 'soft', 'hills', 'm', 'hillsM', 'down'],
-    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh, shoreLand: () => 0 });
+    { R: { x: 1, y: ry, z: 0 }, skylineAt: () => ridge, gn: () => 0, r: { i: 0, w: 0, t: 0 }, ringAt: () => sh, shoreLand: () => 0, fw: 1e-5 });
   const sky = env(0.3), slope = env(0.05), lake = env(-0.15), deep = env(-0.5);
   assert.ok(sky.hills === 0 && sky.down === 0, 'over the skyline: the sky');
   assert.ok(slope.hills === 1 && slope.down === 0, 'between the waterline and the skyline: the shore\'s slope');
@@ -62,13 +62,13 @@ test('a polished skin mirrors the shore: over the skyline the sky, under it the 
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   assert.ok(lum(LOOK.land) < lum(SHORE.granite) && lum(SHORE.granite) < lum(SHORE.sand) && lum(LOOK.land) < 0.04, 'dark conifer forest, paler granite through it, the sand palest');
   assert.ok(SHORE.beach > 0.001 && SHORE.beach < 0.01 && SHORE.trees > 0 && SHORE.trees < RIDGE.amp, 'a thin sand band at the water, a fine tree line on the ridge');
-  const sand = (y, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'k', 'rock', 'land', 'sandK'], { y, sh, r: { t: 0 }, gn: () => 0.5, vec2f: (x) => x, vec3f: (x) => x, mix: (a, b, t) => a + (b - a) * t }).sandK;
+  const sand = (y, sh = -0.1) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'kK', 'rK', 'k', 'rock', 'land', 'sandK'], { y, sh, fw: 0, r: { t: 0 }, gn: () => 0.5, vec2f: (x) => x, vec3f: (x) => x, mix: (a, b, t) => a + (b - a) * t }).sandK;
   assert.ok(sand(-0.1) === 1 && sand(-0.1 + SHORE.beach / 2) > 0.3 && sand(-0.1 + 2 * SHORE.beach) === 0, 'the sand at the waterline, the forest over it');
 });
 
 test('the mirrored shore\'s noises run along the bearing, barely up the slope: a wing seen at grazing spreads a small turn of its mirror\'s angle over the whole skin, and a noise up the slope grew into a camouflage there', () => {
   // the noises' inputs up the slope for two mirror angles a hundredth of a radian apart, and along the bearing for a step of one
-  const args = (y, t) => { const at = []; wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'k', 'rock'], { y, sh: -0.1, r: { t }, gn: (p) => { at.push(p); return 0.5; }, vec2f: (a, b) => [a, b], smoothstep: () => 0, clamp: (x, a, b) => Math.min(Math.max(x, a), b) }); return at; };
+  const args = (y, t) => { const at = []; wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'kK', 'rK', 'k', 'rock'], { y, sh: -0.1, fw: 0, r: { t }, gn: (p) => { at.push(p); return 0.5; }, vec2f: (a, b) => [a, b], smoothstep: () => 0, clamp: (x, a, b) => Math.min(Math.max(x, a), b) }); return at; };
   const a = args(-0.05, 3), b = args(-0.04, 3), c = args(-0.05, 4);
   for (let i = 0; i < a.length; i++) {
     assert.ok(Math.abs(b[i][1] - a[i][1]) <= 0.05, `noise ${i}: ${Math.abs(b[i][1] - a[i][1]).toFixed(3)} of its cell up the slope for a hundredth of a radian`);
@@ -76,8 +76,22 @@ test('the mirrored shore\'s noises run along the bearing, barely up the slope: a
   }
 });
 
+test('the mirror is prefiltered by its own footprint: where R turns fast over a pixel (a curved fuselage, a grazing wing) the crowns\' serration and the slope\'s noises fade to their means and the skyline and waterline widen to a pixel, so no crinkled band or specks', () => {
+  const env = (fw) => wgslScope(GLIDER_LOOK_WGSL, 'fn envSkyline(').lets(['fw', 'ridge', 'sh', 'haze', 'land', 'soft'], {
+    R: { x: 1, y: 0, z: 0 }, fwidth: () => 0, length: () => fw, skylineAt: () => 0.1, gn: () => 1, r: { i: 0, w: 0, t: 0 }, ringAt: () => -0.1, shoreLand: () => 0, sky: 0, lit: 1, LIGHT: { sky: { rgb: 0 }, sun: { rgb: 0 } }, PI: Math.PI, skyMirror: () => 0, normalize: (x) => x, vec3f: (x) => x, max: Math.max, ringOf: () => ({ i: 0, w: 0, t: 0 }), mix: (a, b, t) => a + (b - a) * t, vec2f: (x) => x });
+  const sharp = env(1e-5), wide = env(0.05);
+  assert.ok(Math.abs(sharp.ridge - 0.1 - SHORE.trees) < 1e-9 && Math.abs(wide.ridge - 0.1) < 1e-9, `the crowns: ${sharp.ridge} sharp, ${wide.ridge} over a wide pixel`);
+  assert.ok(sharp.soft === RIDGE.soft && wide.soft === 0.05, `the edges' half width: ${sharp.soft}, ${wide.soft}`);
+  const k = (fw, g) => wgslScope(GLIDER_LOOK_WGSL, 'fn shoreLand(').lets(['up', 'kK', 'rK', 'k', 'rock'], { y: 0, sh: -0.1, fw, r: { t: 3 }, gn: () => g, vec2f: (x) => x });
+  assert.ok(k(1e-5, 0.9).k !== k(1e-5, 0.1).k, 'the slope\'s noise up close');
+  assert.ok(k(0.05, 0.9).k === k(0.05, 0.1).k && k(0.05, 0.9).rock === k(0.05, 0.1).rock, 'its mean over a wide pixel');
+  // and the gelcoat mirrors along the laminate's long waves only: the orange peel's bumps never reach its mirror
+  const mirrored = wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 1, V: 0, n: 3, nm: 7, near: { rgb: 0, a: 0 }, reflect: (a, b) => b, envSkyline: (r) => r });
+  assert.equal(mirrored, 7, 'the mirror along nm');
+});
+
 test('the gelcoat\'s polish: the world takes half or more of a skin turned 70° away, a fifth head on (a waxed polish the shore reads in), never chrome', () => {
-  const fc = (nv) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['fc'], { n: 0, V: 0, cc: 1, dot: () => nv }).fc;
+  const fc = (nv) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['fc'], { n: 0, nm: 0, V: 0, cc: 1, dot: () => nv }).fc;
   assert.ok(fc(1) >= 0.2 && fc(Math.cos(70 * Math.PI / 180)) >= 0.5, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
   assert.ok(fc(1) <= 0.25, `head on: ${fc(1)}`);   // a polished white, never a chrome's half or more
   assert.ok(COAT.f0 >= 0.04 && COAT.pow < 5, 'over the plain Schlick curve');

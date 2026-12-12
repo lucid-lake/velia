@@ -72,7 +72,7 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // shoulder strap webM wide at strapX out, from the lap belt at lapY up over the shoulders at topY; the lap belt across to lapX; the
 // round buckle's radius; the webbing's and the buckle's colours, linear), the sunglasses' lenses (linear, their roughness) and the white
 // cockpit's warm bounce from below on the pilot (its share k of the sun, its colour)
-export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.5, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
+export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.565, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
   web: Object.freeze([0.105, 0.11, 0.12]), metal: Object.freeze([0.42, 0.42, 0.43]), edge: 0.004 });
 // every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours)
 const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.026, 0.022, 0.019]), rubber: Object.freeze([0.025, 0.025, 0.027]),
@@ -101,11 +101,15 @@ export function onSunglasses(bp) {
 }
 // the sailplane pilot's shirt: a collared flight shirt over the torso and the shoulders to the neck's base (bind frame: under y at the
 // neck, the line rising rise metres a metre out past x0 over the shoulders; the arms' sleeves are the kit's), its collar a band collarM
-// deep under that line, a shade apart, standing up the nape (the line backM higher behind the neck, from z back[0] to back[1]); the
-// face's skin mottle (its share) under the cap
-export const SHIRT = Object.freeze({ y: 1.565, x0: 0.06, rise: 2.0, backM: 0.08, back: Object.freeze([-0.08, 0.0]), collarM: 0.03, mottle: 0.14 });
+// deep under that line, a shade apart, standing up round the neck's sides to the jaw's angle and up the nape (the line backM higher behind
+// the neck, from z back[0] to back[1]), open at the throat (frontM lower ahead of the neck's middle, from z front[0] to front[1], under
+// the chin); the face's skin mottle (its share) under the cap. The reclined pilot's head is held level over a chest laid back, so the
+// neck's sides and nape face a side camera: a collar at the neck's base left a bare band from the jaw to the shoulder (a tank top)
+export const SHIRT = Object.freeze({ y: 1.595, x0: 0.035, rise: 0.8, backM: 0.06, back: Object.freeze([-0.08, -0.015]), frontM: 0.03, front: Object.freeze([0.0, 0.03]),
+  collarM: 0.03, mottle: 0.14 });
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]));
+export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]))
+  - SHIRT.frontM * sm(SHIRT.front[0], SHIRT.front[1], bp[2]);
 export const inShirt = (bp) => bp[1] < shirtLine(bp);   // the shader's rule (on the capped pilot's bare skin)
 // the cap's six gores meeting at its button (bind frame: the crown's axis at x 0, z axisZ; its seams over brimY's height) and the
 // brim's rows of stitching (pitch m apart, ahead of brimZ under crownY); the brim's shade on the face (brimM: its reach ahead of the brow,
@@ -116,7 +120,7 @@ export const CAP = Object.freeze({ axisZ: 0.0, gores: 6, seamM: 0.0018, crownY: 
 // up and along; tilt: its top leaning aft, rad) drawn into the shading normal as a rim, a bowl and a lobe (rim, bowl: their heights)
 // with the crease behind it dark; the jaw's and the lip's stubble (y over the chin to under the nose, ahead of front: its shade);
 // the throat under the jaw in the head's own shade (y under jaw, its darkness); the hair a dark brown, its strands' streaks
-export const HEAD = Object.freeze({ ear: Object.freeze({ x: 0.066, y: 1.668, z: -0.014, half: Object.freeze([0.031, 0.017]), tilt: 0.25, rim: 0.0035, bowl: 0.003 }),
+export const HEAD = Object.freeze({ ear: Object.freeze({ x: 0.066, y: 1.668, z: -0.014, half: Object.freeze([0.031, 0.017]), tilt: 0.25, rim: 0.0025, bowl: 0.003 }),
   stubble: Object.freeze({ y: Object.freeze([1.585, 1.648]), front: 0.035, shade: Object.freeze([0.80, 0.79, 0.82]) }), jaw: Object.freeze({ y: 1.61, dark: 0.35 }),
   hair: Object.freeze([0.030, 0.021, 0.015]) });
 // the shader's rule for the ear: its signed distance in its own ellipse (under 1 on the ear), at a bind-frame point
@@ -182,7 +186,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let hw = max(length(fwidth(v.bp)), 1e-4); let ax = abs(v.bp.x);
         // the shirt over the torso's skin to the neck's base (SHIRT), its collar a band over the line; the face's skin mottled (its
         // blood under the tan: a warmer, a paler patch a few centimetres across)
-        let line = ${SHIRT.y.toFixed(4)} + ${SHIRT.rise.toFixed(4)} * max(ax - ${SHIRT.x0.toFixed(4)}, 0.0) + ${SHIRT.backM.toFixed(4)} * (1.0 - smoothstep(${SHIRT.back[0].toFixed(4)}, ${SHIRT.back[1].toFixed(4)}, v.bp.z));
+        let line = ${SHIRT.y.toFixed(4)} + ${SHIRT.rise.toFixed(4)} * max(ax - ${SHIRT.x0.toFixed(4)}, 0.0) + ${SHIRT.backM.toFixed(4)} * (1.0 - smoothstep(${SHIRT.back[0].toFixed(4)}, ${SHIRT.back[1].toFixed(4)}, v.bp.z))
+          - ${SHIRT.frontM.toFixed(4)} * smoothstep(${SHIRT.front[0].toFixed(4)}, ${SHIRT.front[1].toFixed(4)}, v.bp.z);
         let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * skinK;   // its edge a pixel soft (a step stair-stepped across the shoulders)
         let collar = (1.0 - smoothstep(${SHIRT.collarM.toFixed(4)} - hw, ${SHIRT.collarM.toFixed(4)} + hw, line - v.bp.y)) * shirt;
         alb = mix(alb * (1.0 + ${SHIRT.mottle.toFixed(3)} * (vnoise3(v.bp * 38.0) - 0.5)) * mix(vec3f(1.0), vec3f(1.06, 0.97, 0.95), vnoise3(v.bp * 11.0 + 4.1)), INS[I + 6u].rgb * (1.0 - 0.25 * collar), shirt);
@@ -237,14 +242,14 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     let onEar = (1.0 - smoothstep(0.95, 1.0, ed)) * side;
     if (onEar > 0.0) {
       // the helix's rolled rim, the bowl inside it, deepest ahead of the middle; the crease behind and under the rim in shade
-      let rimH = exp(-pow((ed - 0.8) / 0.13, 2.0)); let bowl = (1.0 - smoothstep(0.2, 0.7, length(vec2f(eu + 0.15, ew - 0.2))));
+      let rimH = exp(-pow((ed - 0.75) / 0.25, 2.0)); let bowl = (1.0 - smoothstep(0.2, 0.75, length(vec2f(eu + 0.15, ew - 0.2))));
       let h = (${HEAD.ear.rim.toFixed(4)} * rimH - ${HEAD.ear.bowl.toFixed(4)} * bowl) * onEar * (1.0 - smoothstep(0.004, 0.012, hw));
       nS = bumpN(nS, v.rp, h);
-      alb = mix(alb, INS[I + 9u].rgb * 0.82 * mix(1.0, 0.55, bowl) * vec3f(1.03, 0.95, 0.93), onEar);
+      alb = mix(alb, INS[I + 9u].rgb * 0.9 * mix(1.0, 0.72, bowl) * vec3f(1.06, 0.94, 0.92), onEar);
       rough = mix(rough, 0.6, onEar); fabric = mix(fabric, 0.0, onEar); sheen = mix(sheen, 0.1, onEar); skinK = max(skinK, onEar);
     }
-    let crease = (1.0 - smoothstep(0.0, 0.12, abs(ed - 1.04))) * side * step(ew, 0.0);
-    alb *= 1.0 - 0.6 * crease;
+    let crease = (1.0 - smoothstep(0.0, 0.25, abs(ed - 1.06))) * side * step(ew, 0.0);
+    alb *= 1.0 - 0.3 * crease;
     if (skinK > 0.5) {
       // the stubble (HEAD.stubble) and the throat under the jaw in the head's shade (HEAD.jaw)
       let stub = smoothstep(${HEAD.stubble.y[0].toFixed(4)}, ${(HEAD.stubble.y[0] + 0.012).toFixed(4)}, v.bp.y) * (1.0 - smoothstep(${(HEAD.stubble.y[1] - 0.008).toFixed(4)}, ${HEAD.stubble.y[1].toFixed(4)}, v.bp.y)) * smoothstep(${(HEAD.stubble.front - 0.02).toFixed(4)}, ${HEAD.stubble.front.toFixed(4)}, v.bp.z);

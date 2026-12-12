@@ -15,13 +15,13 @@ const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];   // a vecNf read as one channel
 
 test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing root) over the world, by its share', () => {
-  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, reflect: () => 0, V: 0, n: 0, near });
+  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, reflect: () => 0, V: 0, n: 0, nm: 0, near });
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 1 }) - 0.45) < 1e-9, 'all the fuselage where it fills the mirror');
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }) - 0.1) < 1e-9, 'the world where it does not');
 });
 
 test('the gelcoat\'s polish climbs toward grazing slower than a chrome\'s: under 0.3 at 45°, over 0.6 at 75°', () => {
-  const fc = (deg) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let fc = ', { dot: () => Math.cos(deg * Math.PI / 180), n: 0, V: 0, cc: 1 });
+  const fc = (deg) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let fc = ', { dot: () => Math.cos(deg * Math.PI / 180), n: 0, nm: 0, V: 0, cc: 1 });
   assert.ok(fc(0) === COAT.f0 && fc(45) < 0.3 && fc(75) > 0.6, `${fc(0)}, ${fc(45).toFixed(3)}, ${fc(75).toFixed(3)}`);
 });
 
@@ -92,5 +92,10 @@ test('the paraglider\'s lower skin carries its line tabs: a doubled patch on eve
   assert.equal(at(0.0, (CANOPY.tabC[1] + CANOPY.tabC[2]) / 2, sEven).tab, 0, 'between the rows');
   assert.equal(at(0.5, CANOPY.tabC[1], sEven).tab, 0, 'mid cell');
   assert.equal(at(0.0, CANOPY.tabC[1], sEven, true).tab, 0, 'not on the top skin');
+  const { PARA } = await import('../render/paraMesh.js');
+  const ribS = (i) => 2 * i / PARA.cells - 1;   // the wing's place on rib i (0 the tip)
+  assert.equal(at(0.0, CANOPY.tabC[1], ribS(1)).tab, 0, 'none on an odd rib (it carries no lines)');
+  assert.equal(at(0.0, CANOPY.tabC[1], ribS(3)).tab, 0, 'none on the next odd rib');
+  assert.equal(at(0.0, CANOPY.tabC[1], ribS(2)).tab, 1, 'on the next even rib');
   const alb = wgslScope(W, 'let tx = select(').expr('alb *= ', { tab: 1 }); assert.ok(Math.abs(alb - (1 - CANOPY.tabDark)) < 1e-9, 'its doubled cloth darker');
 });
