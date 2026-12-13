@@ -1,0 +1,61 @@
+// The glider's wingtip smoke on the real page (render/wingSmoke.js), The Narrows in the hang glider:
+//   course     no choice made: the smoke is on during a course, its points laid and its one draw recorded each frame
+//   on screen  the side view, drawn again 1 ms later with the smoke's draw dropped (the ?layers measurement switch): at least 2000 more
+//              pixels change than between two draws 1 ms apart with it (the control: what still moves on its own)
+//   G          G turns it off (no more points; the trail still hangs) and the choice is kept on this device; G again turns it on
+//   Sail       back on the boat (T): the smoke's draw is never recorded
+// Run by `npm run test:pages:v2 -- gliderSmoke` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSmoke.page.mjs --base http://127.0.0.1:<port>
+import { PNG } from 'pngjs';
+import { harness } from './lib/harness.mjs';
+import { LAYERS } from '../../../tools/lib/airBudget.mjs';
+
+const h = await harness();
+const { check } = h;
+const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette';
+
+try {
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  await t.pause(1200);
+  await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
+  await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
+  await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
+  await t.page.click('#lk-load .lk-links .lk-go');
+  await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null,
+    { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
+  await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
+  const smoke = () => t.eval(() => window.__velia.played.get('glider').stats().smoke, null, 'the smoke');
+  await t.sailFor(6);
+  const a = await smoke();
+  await t.sailFor(1);
+  const b = await smoke();
+  check(a.on && a.points > 100 && b.points > a.points && b.draws > a.draws && b.alive, `course: on with no choice made, ${a.points} then ${b.points} points, ${b.draws - a.draws} draws in 1 s`);
+  // the side view: two frames 1 ms apart with the smoke (the control), then the next without its draw
+  await t.eval(() => window.__velia.played.get('glider').setView('side'), null, 'the side view'); await t.sailFor(1.5);
+  const shot = async () => PNG.sync.read(await t.page.screenshot({ type: 'png' }));
+  const step = (keep) => t.eval((k) => window.__velia.setLayers(k), keep, 'the layers').then(() => t.sailFor(0.001)).then(shot);   // a frame with next to no time: the same view
+  const A = await step(null), B = await step(null), C = await step(LAYERS.filter((l) => l !== 'smoke').join(','));
+  await t.eval(() => window.__velia.setLayers(null), null, 'all layers');
+  const diff = (p, q) => { let n = 0; for (let i = 0; i < p.data.length; i += 4) if (Math.abs(p.data[i + 1] - q.data[i + 1]) > 12) n++; return n; };
+  const control = diff(A, B), changed = diff(B, C);
+  check(changed >= control + 2000, `on screen: the trail changes ${changed} pixels in the side view, the control ${control}`);
+  // G: off, kept; again: on
+  await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
+  const off = await smoke(); await t.sailFor(1); const off2 = await smoke();
+  const kept = await t.eval(() => import('/ui/settingsStore.js').then((m) => [m.pageSettings().chosen('gliderSmoke'), m.pageSettings().get('gliderSmoke')]), null, 'the kept choice');
+  check(!off.on && off2.points === off.points && off2.alive && kept[0] && kept[1] === false,
+    `G: off (${off.points} points, then ${off2.points}; the trail still hangs: ${off2.alive}), kept ${JSON.stringify(kept)}`);
+  await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
+  const on = await smoke();
+  check(on.on && on.points > off2.points, `G again: on (${on.points} points)`);
+  // Sail: back on the boat, the smoke's draw never recorded
+  await t.page.keyboard.press('KeyT');
+  await t.until(() => !window.__velia.played.get('glider').active, null, { what: 'back on the boat', within: 10, step: 0.2, alsoWall: true });
+  await t.sailFor(1.5);
+  const s1 = await smoke(); await t.sailFor(1); const s2 = await smoke();
+  check(s2.draws === s1.draws, `Sail: no smoke drawn (${s1.draws} then ${s2.draws} draws)`);
+  check(t.errors.length === 0, `no page errors (${t.errors.join(' | ')})`);
+  await t.close();
+} catch (e) {
+  h.check(false, `the smoke's page: ${e.stack ?? e}`);
+}
+await h.done();
