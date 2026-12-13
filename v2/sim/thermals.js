@@ -3,7 +3,7 @@
 //   const th = createThermals({ seed, height, anchors });   height(x, z): m above the lake; anchors: [[x, z], …] (permanent)
 //   th.near(x, z, r, tReal, hour, sun, env, out) → n     fills out[0..n) from a fixed pool: anchors, then pins, then cells
 //   th.pin({ x, z, tReal, minLifeS }) → id;  th.pinSource(id) → { x, z } its source;  th.unpin(id);  th.clearPins()
-//   th.cell(i, j) → the memoised heat cell or null;  th.stats → { cells, memoHits, visited } (work counts)
+//   th.cell(i, j) → the memoised heat cell or null (memoMax cells kept, the least recently read dropped);  th.stats → { cells, memoHits, visited } (work counts)
 //   allenW(t, x, y, z, areaM2?) → m/s   the vertical air of one thermal record at a point (Allen 2006, as his Appendix B codes it)
 //   dayCurve(hour), heat(row, sun), zTopAt(t, tReal)
 // sun: { x, y, z, elevDeg } (unit vector, y up). env: { windAt(x, z) → { vx, vz } (the surface wind: a thermal's wind break and lean
@@ -122,8 +122,10 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
   }
   function cell(i, j) {
     const key = i * 65536 + j;
-    if (memo.has(key)) { stats.memoHits++; return memo.get(key); }
-    if (memo.size >= T.memoMax) memo.clear();
+    // least recently read first out: a hit moves to the end, a full memo drops its oldest cell, so a wing's sky scan (lives) keeps
+    // its window and computes only the cells it newly reaches
+    if (memo.has(key)) { stats.memoHits++; const r = memo.get(key); memo.delete(key); memo.set(key, r); return r; }
+    if (memo.size >= T.memoMax) memo.delete(memo.keys().next().value);
     const x0 = i * T.cellM, z0 = j * T.cellM;
     let land = 0;
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const h = height(x0 + a * step, z0 + b * step); hs[b * n + a] = h; if (h >= T.minH) land++; }

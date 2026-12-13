@@ -62,6 +62,28 @@ test('a weak or shallow column stays blue: no cloud over it', () => {
   assert.equal(sky(1, 18.75).clouds.length, 0, 'the evening: no column strong enough');
 });
 
+test('a strong column that tops out under the ceiling stays blue; the same column reaching it carries a cloud', () => {
+  const col = (id, top) => ({ id, kind: 'anchor', wStar: THERMALS.wPeak, sy: 300, zi: top - 300, cx: id * 5000, cz: 0, leanX: 0, leanZ: 0, born: -Infinity, ended: -Infinity, hmax: 1 });
+  const out = [];
+  assert.equal(pickClouds([col(1, CEIL - 2 * C.depthM)], 1, { ceilM: CEIL, tReal: T0 }, out), 0, 'strong but shallow: blue');
+  assert.equal(pickClouds([col(1, CEIL + 2 * C.depthM)], 1, { ceilM: CEIL, tReal: T0 }, out), 1, 'strong and deep: a cloud');
+  assert.equal(out[0].w, 1);
+});
+
+test('a wing\'s sky scans compute only the cells newly in reach, past the memo\'s size (no whole re-scan)', () => {
+  const th = createThermals({ seed: 1, height: heightAt }), lives = [], sun = sunAt(14);
+  th.lives(AT[0], AT[1], C.reachM, T0, 14, sun, { ceilM: CEIL }, lives, C.decayS);
+  const first = th.stats.cells, side = 2 * Math.ceil(C.reachM / THERMALS.cellM) + 1;
+  let worst = 0;
+  for (let k = 1; k <= 400; k++) {   // 60 km east, a scan each 150 m: the window passes THERMALS.memoMax cells
+    const was = th.stats.cells;
+    th.lives(AT[0] + k * 150, AT[1], C.reachM, T0 + k, 14, sun, { ceilM: CEIL }, lives, C.decayS);
+    worst = Math.max(worst, th.stats.cells - was);
+  }
+  assert.ok(th.stats.cells > THERMALS.memoMax, `${th.stats.cells} cells read in all`);
+  assert.ok(first > 1000 && worst <= side + 1, `the first scan ${first} cells, then at most ${worst} a scan (a new column ${side})`);
+});
+
 test('the lift ends at the cloud base: none at the ceiling or above it in the Sim air or the arcade\'s columns, lift under it', () => {
   const { lives } = sky(1, 14), l = lives.find((x) => strong(x) && x.kind === 'house' && x.sy < 400);
   const th = createThermals({ seed: 1, height: heightAt });
@@ -109,6 +131,7 @@ test('the glider sky: a flight under the opening Clear sets Fair and gives Clear
   const deck = { value: DEFAULT_COVER };
   const g = createGliderSky(weatherMenu({ deck, start: 'clear' }));
   g.air(true); assert.equal(g.menu.current(), 'fair'); assert.ok(g.set);
+  assert.equal(g.saved(), 'clear', 'a reload under the glider\'s Fair carries Clear: the next card has no chosen weather');
   g.air(true); assert.equal(g.menu.current(), 'fair');
   g.air(false); assert.equal(g.menu.current(), 'clear'); assert.ok(!g.set);
   g.menu.pick('clear'); g.air(true); assert.equal(g.menu.current(), 'clear', 'the player picked Clear: a blue day aloft');
@@ -119,7 +142,8 @@ test('the glider sky: a flight under the opening Clear sets Fair and gives Clear
     assert.equal(page.menu.current(), kept, `opened on ${JSON.stringify(start)}: aloft ${kept}`);
   }
   const mid = createGliderSky(weatherMenu({ deck, start: 'clear' }));
-  mid.air(true); mid.menu.pick('fair'); mid.air(false); assert.equal(mid.menu.current(), 'fair', 'Fair picked in flight: kept on the boat');
+  mid.air(true); mid.menu.pick('fair'); assert.equal(mid.saved(), 'fair', 'Fair picked in flight: a reload carries it');
+  mid.air(false); assert.equal(mid.menu.current(), 'fair', 'Fair picked in flight: kept on the boat');
 });
 
 function fakeDevice() {

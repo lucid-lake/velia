@@ -1286,7 +1286,7 @@ async function boot() {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie's Dive in on a far pin rides across the reload)
-    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: wx?.current?.() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky?.saved() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which

@@ -5,6 +5,7 @@
 //   gs.menu        the menu every control uses: its pick() marks the weather chosen
 //   gs.air(on)     each frame: the glider flies (true) or not
 //   gs.chosen, gs.set   the player chose a weather; the glider set Fair (and will put Clear back)
+//   gs.saved()     the weather a reload carries to the next load's card: the player's, so Clear while the glider's own Fair is up
 //   skyMenu({ storm, deck, sky, wave, start }) → gs   the page's Weather menu (v2's numbers: Clear has no cloud) wrapped: start is
 //                  startSky's input (sim/clouds.js); a weather the URL or the card named is chosen, but the card's Clear (the page's own default)
 import { weatherMenu } from '../../src/sim/weather/weatherMenu.js';
@@ -24,6 +25,7 @@ export function createGliderSky(menu, { chosen = false } = {}) {
       if (on && !chosen && !set && menu.current() === 'clear') { menu.pick('fair'); set = true; }
       else if (!on && set) { menu.pick('clear'); set = false; }
     },
+    saved: () => (set ? 'clear' : menu.current()),
     get chosen() { return chosen; },
     get set() { return set; },
   };
