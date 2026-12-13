@@ -1,0 +1,84 @@
+// The forest from above reads as a forest (render/forest.js ABOVE, topSpokes; scatter.js AIR_FILL; render/terrain.js the stand's floor):
+// over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
+//   100 m straight down at noon: a crown is its boughs, sharp and dark against their gaps, not a smooth blurred star: the mean step of the
+//     brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
+//   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
+//     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
+//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over GOLD_MIN.
+// Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
+import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
+import { AIR_SCENES } from '../../living/airScene.js';
+
+const argv = process.argv.slice(2);
+const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
+const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
+if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+const W = 1280, H = 720, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 29;
+const S = AIR_SCENES.forest;
+const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+// the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
+function boughs(p) {
+  let sum = 0, n = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W - 1; x++) {
+    const i = (y * W + x) * 4, j = i + 4;
+    if (luma(p.data, i) > 90 || luma(p.data, j) > 90 || p.data[i + 1] < p.data[i]) continue;
+    sum += Math.abs(luma(p.data, i) - luma(p.data, j)); n++;
+  }
+  return { step: sum / Math.max(n, 1), n };
+}
+// the bare floor: a pale, warm pixel (the tan of decomposed granite and dry duff in the sun), as a share of the frame
+function pale(p) {
+  let n = 0;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4; if (luma(p.data, i) > 70 && p.data[i] > p.data[i + 1]) n++; }
+  return n / (H * W / 4);
+}
+const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
+const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+// the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
+async function views(hour, list) {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+  await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
+  await page.goto(`${BASE}/?birth=${S.birth}&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0&headless=1`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
+  await page.evaluate(async ([x, z, hd]) => {
+    const V = window.__velia;
+    for (let i = 0; i < 20; i++) await V.renderOnce();
+    await V.gliderLoad(); for (let k = 0; k < 600; k++) { const r = await V.activities.enter('glider', { entry: 'swap' }); if (r?.ok) break; await V.renderOnce(); }
+    const G = V.played.get('glider');
+    for (let i = 0; i < 2000 && !G.stats().active; i++) await V.renderOnce();
+    const g = Math.max(0, V.terrain.field.height(x, z)), cam0 = G.camera.bind(G), h = hd * Math.PI / 180, f = [Math.sin(h), 0, -Math.cos(h)];
+    window.__shot = { agl: 100, pitch: 90 };
+    G.camera = (dt, c, orbit) => { const out = cam0(dt, c, orbit); const y = g + window.__shot.agl, pt = window.__shot.pitch * Math.PI / 180;
+      G.place({ x, y: y + 6, z, heading: h });
+      const target = [x + f[0] * Math.cos(pt) * 100, y - Math.sin(pt) * 100, z + f[2] * Math.cos(pt) * 100];
+      return { ...out, pos: [x, y, z], target, up: pt > 1.5 ? f : [0, 1, 0], fov: 55, near: 0.5 }; };
+    for (let i = 0; i < 60; i++) await V.renderOnce();
+  }, [S.at[0], S.at[1], S.headingDeg]);
+  await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
+  const out = [];
+  for (const [agl, pitch, name] of list) {
+    await page.evaluate(async ([a, p]) => { window.__shot = { agl: a, pitch: p }; for (let i = 0; i < 90; i++) await window.__velia.renderOnce(); await new Promise((r) => setTimeout(r, 800)); for (let i = 0; i < 30; i++) await window.__velia.renderOnce(); }, [agl, pitch]);
+    const shot = await page.screenshot({ type: 'png' });
+    if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
+    out.push(PNG.sync.read(shot));
+  }
+  check(errors.length === 0, `no page errors at ${hour}:00 (${errors[0] ?? 'none'})`);
+  await page.close();
+  return out;
+}
+try {
+  const [d100, d800] = await views(12, [[100, 90, 'd100'], [800, 90, 'd800']]);
+  const b = boughs(d100), pl = pale(d800);
+  check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
+  check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
+  const [g100] = await views(19, [[100, 32, 'g100']]);
+  const m = greens(g100);
+  check(m > GOLD_MIN, `100 m, 32 deg down at 19:00: the crowns' mean brightness ${m.toFixed(1)} (over ${GOLD_MIN})`);
+} finally { await browser.close(); }
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

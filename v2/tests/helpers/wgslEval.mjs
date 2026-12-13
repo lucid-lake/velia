@@ -23,7 +23,7 @@ function statementEnd(src, i) {
   }
   throw new Error(`no ';' after ${src.slice(i, i + 40)}`);
 }
-const toJs = (e) => e.replace(/\(\*s\)\./g, 's.').replace(/(\d)u\b/g, '$1');
+const toJs = (e) => e.replace(/\(\*s\)\./g, 's.').replace(/\b(0x[0-9a-fA-F]+)u\b/g, '$1').replace(/(\d)u\b/g, '$1');
 export function wgslScope(src, start = '') {
   const from = start ? src.indexOf(start) : 0;
   if (from < 0) throw new Error(`no ${start} in the WGSL`);

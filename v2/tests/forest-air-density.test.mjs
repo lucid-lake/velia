@@ -5,8 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOREST, REGIONS, keepAt, AIR_THIN, inBox } from '../forest/lod.js';
-import { AIR_FILL, airFillRegion, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
-import { CULL_WGSL, CROWN_K } from '../render/forest.js';
+import { AIR_FILL, airFillRegion, airFillReach, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
+import { CULL_WGSL, CROWN_K, SXZ_MAX, ABOVE, CARD_DRAW_WGSL, NEAR_DRAW_WGSL, ATLAS, SHAPES } from '../render/forest.js';
+import { wgslStruct } from '../engine/uniforms.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';
 import { ground, TAHOE } from './helpers/ground.mjs';
@@ -30,10 +31,9 @@ test('air mode: the cull keeps by the footprint (the WGSL\'s rule is the twin\'s
 
 test('the fill shows round the eye, inside its window: a window move adds or drops no tree (the cull\'s fillE, evaluated)', () => {
   const R = REGIONS['south-lake'], scope = () => wgslScope(CULL_WGSL, 'fn decide(');
-  // the cull's share of the fill kept for a tree at (x, z), the eye at e and the window at w (its first tile), as the WGSL has it
+  // the cull's share of the fill kept for a tree at (x, z), the eye at e (the window w, its first tile, only bounds the trees there are), as the WGSL has it
   const share = (x, z, e, w) => {
-    const mid = [R.x0 + (w[0] + AIR_FILL.tiles / 2) * R.tile, R.z0 + (w[1] + AIR_FILL.tiles / 2) * R.tile];
-    const { fillE } = scope().lets(['fillE'], { rec: { x, y: z }, U: { eye: { x: e[0], y: e[1], z: e[2] }, air: { z: mid[0], w: mid[1] } } });
+    const { fillE } = scope().lets(['fillE'], { rec: { x, y: z }, U: { eye: { x: e[0], y: e[1], z: e[2] } } });
     const k = 1 - Math.min(1, Math.max(0, (fillE - (1 - AIR_FILL.fade)) / AIR_FILL.fade));
     return k * k * (3 - 2 * k);
   };
@@ -80,4 +80,57 @@ test('the fill\'s trees: the rules\' own guards (no lake, no box, no snow), smal
   }
   assert.ok(valid > 200, `the fill's trees in the scene's tile: ${valid}`);
   assert.equal(tall, 0, 'no fill tree taller than its young heights');
+});
+
+test('air mode: the cull lifts the keep share by the footprint only in the air, and the widening follows the lifted share (the GPU\'s own use of kAir)', () => {
+  const env = { r: 5, d: 2500, U: { lod2: { y: FOCAL }, air: { y: AIR_THIN.px, x: 1 }, lod: { w: 1.5 } }, wmax: 1.5 };
+  const kDist = (L.thin / 2500) ** 2;
+  const lift = (air) => { const W = wgslScope(CULL_WGSL, 'fn decide('), { kAir } = W.lets(['kAir'], env);
+    const k = W.expr('    k = ', { ...env, k: kDist, kAir, U: { ...env.U, air: { ...env.U.air, x: air } } });
+    return { kAir, k, widen: W.expr('widen = ', { ...env, k, wmax: 1.5 }) }; };
+  const on = lift(1), off = lift(0);
+  assert.ok(on.kAir > kDist * 1.2, 'the footprint rule keeps more than the distance rule here');
+  assert.equal(off.k, kDist, 'on the boat the keep share is the distance\'s');
+  assert.equal(on.k, Math.max(kDist, on.kAir), 'in the air the larger share');
+  assert.ok(on.widen < off.widen, `a lifted share widens less: ${on.widen} against ${off.widen}`);
+});
+
+test('the fill fades out over the outer share of its reach by its own hash (the cull\'s edge, evaluated), and its reach is wide enough to close a stand', () => {
+  const R = REGIONS['south-lake'];
+  assert.ok(airFillReach(R) >= 800, `the fill reaches ${airFillReach(R)} m from the eye`);
+  const shown = (hv, fillE) => wgslScope(CULL_WGSL, 'fn decide(').expr('if (fill) { keep = keep && ', { hash01: () => hv, treeSeed: () => 1, rec: { x: 0, y: 0 }, fillE });
+  for (const fillE of [0, 0.3, 0.6, 0.7, 0.8, 0.9, 0.99, 1]) for (const hv of [0.05, 0.3, 0.5, 0.8, 0.95]) {
+    const k = Math.min(1, Math.max(0, (fillE - (1 - AIR_FILL.fade)) / AIR_FILL.fade));
+    assert.equal(shown(hv, fillE), hv < 1 - k * k * (3 - 2 * k), `fillE ${fillE} hash ${hv}`);
+  }
+});
+
+const CARD = () => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), '@vertex fn vs(');
+test('air mode: the far crowns widen with the distance from the eye (closing a stand), the near ones and the boat\'s do not', () => {
+  const sxz = (air, dEye) => CARD().lets(['sxz'], { CROWN: CROWN_K, r: 3, h: 14, S: { rho: 0.2 }, widen: 1, crownJit: () => 1, seed: 1, dl: 0, dEye, U: { air: { x: air } } }).sxz;
+  const base = sxz(0, 600);
+  assert.equal(sxz(1, ABOVE.growAt[0]), base, 'a crown nearer than the first distance keeps its width');
+  assert.ok(Math.abs(sxz(1, ABOVE.growAt[1]) / base - (1 + ABOVE.grow)) < 1e-9, 'a crown at the far distance is wider by ABOVE.grow');
+  assert.equal(sxz(0, 5000), base, 'on the boat no crown widens');
+  assert.ok(SXZ_MAX > 0 && sxz(1, 400) > sxz(1, 300), 'between the two distances it grows');
+});
+
+test('air mode: the near meshes and the cards take one olive grade from above, the same share from the side', () => {
+  const NEAR = () => wgslScope(NEAR_DRAW_WGSL(wgslStruct(), 4, SHAPES.map(() => ({ i0: 0, ni: 3 }))), '@vertex fn vs(');
+  const near = (air, down) => NEAR().lets(['grade'], { U: { air: { x: air, z: down } } }).grade;
+  const card = (air, we, fe0) => CARD().lets(['topW'], { U: { air: { x: air } }, we, fe0, NE: ATLAS.el.length }).topW;
+  assert.equal(near(0, 1), 0, 'on the boat no grade');
+  assert.equal(near(1, 0), ABOVE.side, 'in the air from the side the grade keeps its side share');
+  assert.equal(near(1, 1), 1, 'looking straight down, the whole grade');
+  assert.equal(card(1, 1, ATLAS.el.length - 1), 1, 'a card on the top tile takes the whole grade');
+  assert.equal(card(1, 0.3, 0), ABOVE.side, 'a card from the side takes the side share, as the near mesh');
+  assert.equal(card(0, 1, ATLAS.el.length - 1), 0);
+});
+
+test('air mode: the exposure lift under a low sun, none on the boat or under a high sun', () => {
+  const lift = (air, sunY) => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), 'fn airLift(').expr('return ', { air, sunY });
+  assert.equal(lift(0, 0.1), 1);
+  assert.equal(lift(1, 0.9), 1);
+  assert.ok(Math.abs(lift(1, ABOVE.liftSun[0]) - (1 + ABOVE.lift)) < 1e-9);
+  assert.ok(lift(1, 0.2) > 1 && lift(1, 0.2) < lift(1, 0.1));
 });
