@@ -6,7 +6,8 @@
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
 //              medal on the plate
 //   R          the course again from its start within 1 s of test time: the countdown, the clock at 0, the first gate next
-//   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s
+//   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s; into the
+//              crowns at over 80 km/h: the wing drawn at its stop and on screen for the whole beat; low over them no flight tip shows
 //   off        T back to the boat: no HUD, no gates drawn
 // Run by `npm run test:pages:v2 -- gliderCourse` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCourse.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
@@ -29,6 +30,8 @@ try {
   check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
+  // the skipper's lines from here on (the flight's tips go through it)
+  await t.eval(() => { const h = window.__velia.m4.ui.services.get('hint'), note = h.note; window.__lines = []; h.note = (text, ...a) => { window.__lines.push(String(text)); return note(text, ...a); }; }, null, 'the lines heard');
   // Launch: straight into The Narrows' countdown, the pilot's hands on
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
@@ -82,6 +85,44 @@ try {
   const g3 = await G(t), last = [-430, 215, -420];
   check(lens.phase === 'live' && lens.beat && flying && hit.course.state === 'run', `the hit live (no replay, ${JSON.stringify(lens)}), flying again within 1.5 s`);
   check(Math.hypot(g3.craft.x - last[0], g3.craft.y - last[1], g3.craft.z - last[2]) < 25 && g3.course.next === 1 && g3.course.state === 'run', `back at gate 1, already flying (${JSON.stringify(g3.craft)}, next ${g3.course.next})`);
+  // a fast crown hit (over 80 km/h, a cut crash out of a course): the wing drawn at its stop, inside the frame, for the whole beat
+  const pass = await t.eval(() => {
+    const P = window.__velia.played.get('glider'), s = (x, z) => P.surface(x, z), h = (x, z) => window.__velia.terrain.field.height(x, z), c0 = P.stats().craft;
+    const clear = (x, z, dx, dz, len, y) => { for (let d = 0; d < len; d += 5) if (s(x + dx * d, z + dz * d) > y - 4) return false; return true; };
+    for (let r = 150; r < 3000; r += 60) for (let a = 0; a < 6.28; a += 0.15) {
+      const x = c0.x + r * Math.cos(a), z = c0.z + r * Math.sin(a), top = s(x, z), g = h(x, z);
+      if (g < 5 || top - g < 22) continue;
+      for (let b = 0; b < 6.28; b += 0.4) { const dx = Math.cos(b), dz = Math.sin(b), y = top - 3; if (!clear(x - dx * 60, z - dz * 60, dx, dz, 50, y)) continue;
+        P.autopilot(false); const c = P.craft, k = 28 / Math.hypot(c.v.x, c.v.y, c.v.z); c.v.x *= k; c.v.y *= k; c.v.z *= k;
+        P.place({ x: x - dx * 60, y, z: z - dz * 60, heading: Math.atan2(dx, -dz), climb: -1 }); P.hold(['KeyW']); return { x, z }; }
+    }
+    return null;
+  }, null, 'a fast pass into the crowns');
+  check(!!pass, `a stand of tall crowns found (${JSON.stringify(pass)})`);
+  await t.until(() => window.__velia.played.get('glider').stats().state === 'crash', null, { what: 'the crown hit', within: 6, step: 1 / 60 });
+  await t.eval(() => window.__velia.played.get('glider').hold([]), null, 'hands off');
+  // low over the pines (under 40 m over the ground), as from the course's start: a free flight's tips would have come
+  const lines = await t.eval(() => window.__lines, null, 'the skipper\'s lines');
+  check(!lines.some((l) => /bank|flare|dive|drop/i.test(l)), `no flight tip under the HUD during the course: ${JSON.stringify(lines)}`);
+  const frames = [];
+  for (let i = 0; i < 7; i++) {
+    frames.push(await t.eval(() => { const s = window.__velia.played.get('glider').stats(); return { end: s.end, beat: s.course.beat, shown: s.shown, eye: s.eye, phase: s.crash.phase }; }, null, 'the hit\'s frame'));
+    await t.sailFor(0.1);
+  }
+  // the wing's place on the screen through the lens (its vertical fov, 1280 x 720)
+  const onScreen = ({ shown: q, eye: e }) => {
+    if (!q || !e) return false;
+    const f = e.target.map((v, i) => v - e.pos[i]), fl = Math.hypot(...f), F = f.map((v) => v / fl);
+    const R = [F[1] * e.up[2] - F[2] * e.up[1], F[2] * e.up[0] - F[0] * e.up[2], F[0] * e.up[1] - F[1] * e.up[0]], rl = Math.hypot(...R), Rn = R.map((v) => v / rl);
+    const U = [Rn[1] * F[2] - Rn[2] * F[1], Rn[2] * F[0] - Rn[0] * F[2], Rn[0] * F[1] - Rn[1] * F[0]], w = [q.x - e.pos[0], q.y - e.pos[1], q.z - e.pos[2]];
+    const zf = w[0] * F[0] + w[1] * F[1] + w[2] * F[2], ty = Math.tan((e.fov * Math.PI) / 360);
+    return zf > 1 && Math.abs((w[0] * Rn[0] + w[1] * Rn[1] + w[2] * Rn[2]) / (zf * ty * 1280 / 720)) < 0.8 && Math.abs((w[0] * U[0] + w[1] * U[1] + w[2] * U[2]) / (zf * ty)) < 0.8;
+  };
+  const fast = frames[0].end;
+  check(fast?.kind === 'trees' && fast.cut && fast.speedMs > 80 / 3.6, `a crown hit at ${(fast?.speedMs * 3.6).toFixed(0)} km/h, a cut crash out of a course (${JSON.stringify({ kind: fast?.kind, cut: fast?.cut })})`);
+  const live = frames.filter((f) => f.beat && f.phase === 'live');
+  check(live.length >= 6 && live.every(onScreen), `the wing drawn and on screen through the beat: ${live.length} frames, ${live.filter(onScreen).length} on screen (${JSON.stringify(live.map((f) => f.shown))})`);
+  await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'aloft' && !s.course.beat; }, null, { what: 'flying again', within: 1.5, step: 1 / 60 }), 'flying again after the crowns');
   // T: back to the boat, the course gone with the glider
   await t.page.keyboard.press('t');
   await t.until(() => !window.__velia.played.get('glider').stats().active, null, { what: 'back to the boat', within: 3, step: 1 / 30 });

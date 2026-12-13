@@ -19,9 +19,10 @@
 //   then    the tripod holds on the wing at rest; at 1.2 s the pilot raises an arm and waves; at 1.8 s the card
 // The live camera's lens frames the craft at CRASH_SHOW.frameShare of the frame's width, whatever its distance (fovMin to fovMax).
 // quick (a course's crash, sim/glider/game.js): the hit plays live and holds there, its own motion fading in quickTau, no replay and
-// no word; the played thing flies on from the last gate after its beat.
-// A cut crash (the sailplane; a crown at over 80 km/h): no stop is shown: the replay at once, ending REPLAY.cutPreS before the contact,
-// then the card over the place with no wing drawn (Reduce Motion: the tripod, still, the word, then the card).
+// no word; the played thing flies on from the last gate after its beat. A course's crash is never cut: the wing stops and breaks in
+// front of the closer lens, its needles, dust or spray and its sound with it, however fast it struck.
+// A cut crash out of a course (the sailplane; a crown at over 80 km/h): no stop is shown: the replay at once, ending REPLAY.cutPreS
+// before the contact, then the card over the place with no wing drawn (Reduce Motion: the tripod, still, the word, then the card).
 import { REPLAY, sideCamera, aimAt, replayFov } from '../sim/glider/replay.js';
 import { crashFx } from '../sim/glider/crashFx.js';
 import { CRASH_WORDS } from '../ui/endCard.js';
@@ -58,7 +59,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
     get word() { return S.end ? CRASH_WORDS[S.end.cause] ?? CRASH_WORDS.ground : null; },
     get cut() { return S.cut; },
     begin({ end, pose, vel, ring: rg, t, cam: last, view, reduced, polar, quick = false }) {
-      ring = rg; S.end = end; S.quick = !!quick; S.polar = polar; S.cut = !!end.cut; S.reduced = !!reduced; S.surface = end.kind === 'trees' || end.kind === 'water' ? end.kind : 'ground';
+      ring = rg; S.end = end; S.quick = !!quick; S.polar = polar; S.cut = !!end.cut && !S.quick; S.reduced = !!reduced; S.surface = end.kind === 'trees' || end.kind === 'water' ? end.kind : 'ground';
       S.tContact = t; S.tc = 0; S.rt = 0;
       Object.assign(contact, pose, { swing: { ...(pose.swing ?? { roll: 0, pitch: 0 }) }, brake: [...(pose.brake ?? [0, 0])] });
       p0.x = pose.x; p0.y = pose.y; p0.z = pose.z; v0[0] = vel[0]; v0[1] = vel[1]; v0[2] = vel[2];
@@ -94,7 +95,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       Object.assign(tripod, sideCamera(path, hz, surfaceAt, R));
       aim[0] = path[0][0]; aim[1] = path[0][1]; aim[2] = path[0][2];
       if (!S.cut) sound?.play?.(S.surface);
-      if (S.cut && !S.quick) self.enterReplay(); else S.phase = 'live';
+      if (S.cut) self.enterReplay(); else S.phase = 'live';
     },
     enterReplay() {
       if (S.reduced || !S.replay) { S.phase = 'still'; word?.show(self.word); return; }

@@ -1,6 +1,6 @@
 // The courses' scripted pilot: a pure controller that flies the arcade craft (sim/glider/arcade.js) through a course of
-// sim/glider/courses.js as the game (sim/glider/game.js) sees it, and the flight it drives off the page. Its results set the medals
-// (tools/glider-course-pars.mjs → coursePars.json), the tests prove with it that every course can be flown with every craft it allows,
+// sim/flightCourses.js as the game (sim/glider/game.js) sees it, and the flight it drives off the page. Its results set the medals
+// (tools/v2-glider-course-pars.mjs → sim/flightCoursePars.json), the tests prove with it that every course can be flown with every craft it allows,
 // and the page's hook flies a course with it (living/gliderPlayer.js autopilot: the page test, the captures).
 //   const P = createCoursePilot(course, { surfaceAt })   surfaceAt(x, z): the crowns, the ground or the lake (m over the lake)
 //   P.control(c, view, out) → out { pitch, roll, brake }   c: the arcade craft; view: the game's view (its next gate)

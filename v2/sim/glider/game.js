@@ -1,4 +1,4 @@
-// The glider's game: one course played (sim/glider/courses.js), a pure state machine. The played thing (living/gliderPlayer.js) hands it
+// The glider's game: one course played (sim/flightCourses.js), a pure state machine. The played thing (living/gliderPlayer.js) hands it
 // the craft's pose each flight tick and reads back the state, the next gate, the clock and the score; no DOM, no GPU, no clock of its own.
 //   const g = createGame(course, { craft });   g.start() (the countdown; also a retry: everything from the top)
 //   g.step(dt, s) → events [{ type, i? }]   s: { x, y, z, near, hOver, landed }: the craft's place (m), its feet's distance to the nearest
@@ -7,8 +7,8 @@
 //   g.crash() → a ring run's respawn { p: { x, y, z }, heading (rad) } (the last gate passed, else the start); null in the other types,
 //     which end there (the proximity run banks its score, the landing scores nothing)
 //   g.view → { state, type, wait (the countdown's seconds left), clock, score, mult, next, count, missed, result, medal, ended }
-//   medalOf(course, craft, value) → 'gold' | 'silver' | 'bronze' | null      goalOf(course, craft, best) → { medal, value } | null
-//   better(course, a, b) → true when a beats b (a time lower, a score higher; any result beats none)
+//   newBest(course, view, best) → true when the run that ended sets a new best: a result over 0 that beats it (a finish, or a proximity
+//     run's banked score: its card's medal is the one the menu card's plate shows)
 // States: 'idle' → 'countdown' (GAME.countdownS, the craft flying hands on from the start) → 'run' → 'end'.
 // Ring: the clock runs from the go; a gate counts when the craft crosses its plane (the way of its heading) inside its ring, in order;
 // a crossing outside the ring but within GAME.missK radii is a miss, flagged at once, the gate still next (go back through it, or
@@ -18,32 +18,15 @@
 // GAME.multMax) and a climb past GAME.breakM over the surface breaks it back to 1. The end banner ends the run; a crash banks the score.
 // Spot: the touchdown ends the run: GAME.spotPts × (1 − the distance from the centre over the outer ring) × the softness (1 at
 // GAME.soft[0] m/s down or less, GAME.softMin at GAME.soft[1] and more); off the outer ring, a crash or the water: 0.
-// Medals from the scripted pilot's result per craft (course.pars): gold at GAME.medals.gold times its time, silver, bronze; for a
-// score the same shares of it (gold at its score / 1.1).
+// Medals: sim/flightCourses.js medalOf (the scripted pilot's result per craft).
+import { medalOf, better } from '../flightCourses.js';
+
+const DEG = Math.PI / 180;
+
 export const GAME = Object.freeze({
   countdownS: 3, missK: 6, nearM: 15, breakM: 30, chainS: 2, multMax: 5, bannerTopM: 120, spotPts: 1000, soft: Object.freeze([1, 4]), softMin: 0.4,
-  medals: Object.freeze({ gold: 1.1, silver: 1.3, bronze: 1.6 }),
 });
-export const MEDALS = Object.freeze(['gold', 'silver', 'bronze']);
-const DEG = Math.PI / 180;
-const timed = (course) => course.type === 'ring';
-
-export function medalOf(course, craft, value) {
-  const par = course.pars?.[craft];
-  if (!(par > 0) || !Number.isFinite(value)) return null;
-  for (const m of MEDALS) if (timed(course) ? value <= par * GAME.medals[m] : value >= par / GAME.medals[m]) return m;
-  return null;
-}
-// the next medal to aim for over the best so far (bronze with none); past gold, the best itself
-export function goalOf(course, craft, best = null) {
-  const par = course.pars?.[craft];
-  if (!(par > 0)) return null;
-  const have = best == null ? null : medalOf(course, craft, best), i = have ? MEDALS.indexOf(have) : MEDALS.length;
-  if (i === 0) return { medal: 'best', value: best };
-  const m = MEDALS[i - 1], k = GAME.medals[m];
-  return { medal: m, value: timed(course) ? par * k : par / k };
-}
-export const better = (course, a, b) => Number.isFinite(a) && (!Number.isFinite(b) || (timed(course) ? a < b : a > b));
+export const newBest = (course, view, best) => view.state === 'end' && view.result > 0 && better(course, view.result, best);
 
 // a gate's or a banner's plane: its centre, the unit way through it (horizontal)
 const planeOf = (g) => { const h = g.heading * DEG; return { x: g.at[0], y: g.at.length > 2 ? g.at[1] : 0, z: g.at.length > 2 ? g.at[2] : g.at[1], ux: Math.sin(h), uz: -Math.cos(h) }; };

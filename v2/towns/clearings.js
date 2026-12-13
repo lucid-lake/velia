@@ -1,13 +1,13 @@
 // The forest's clearings: ground the towns' keep-out (towns/wgsl.js twKeepOut, format.js keepOut) holds free of trees though no road
 // or run marks it: the glider's hill launches (the region rows' hills), each ramp's slot from the car park on the road, down the deck
-// and on past its lip (sim/glider/hill.js clearingOf), so the run and the first seconds of flight pass no tree; and each landing course's
-// target with its way in (sim/glider/courses.js: the rings and LANE.inM up its approach), so the rings lie in the open.
+// and on past its lip (sim/hillLaunch.js clearingOf), so the run and the first seconds of flight pass no tree; and each landing course's
+// target with its way in (sim/flightCourses.js: the rings and LANE.inM up its approach), so the rings lie in the open.
 //   CLEARINGS   [{ a: [x, z], b: [x, z], r }]: capsules (world m)
 //   inClearing(x, z) → true inside one        CLEARINGS_WGSL: the same, fn twClearing(x, z) -> bool
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { gliderSitesOf } from '../sim/regions.js';
-import { clearingOf } from '../sim/glider/hill.js';
-import { COURSES } from '../sim/glider/courses.js';
+import { clearingOf } from '../sim/hillLaunch.js';
+import { COURSES } from '../sim/flightCourses.js';
 
 export const LANE = Object.freeze({ inM: 70, padM: 3 });
 const laneOf = (t) => {

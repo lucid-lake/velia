@@ -1,20 +1,36 @@
 // The glider's hill launches as the landmarks draw them (tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json): for each ramp
-// of a hill (the region rows' hills, v2/sim/glider/hill.js), the timber deck down its slope on its posts, a windsock beside its top (a
-// shore flag: an orange pennant flown from the local wind, render/landmarks.js), and a gravel car park on the road above with two
-// cars, one with a hang glider's bag on its roof rack, one with a paraglider's pack in its open boot. Plain boxes (the gravel laid on
-// the ground as a grid), world-space
-// triangles, the landmarks' plain material (kind 0); fine: a phone, which flies no glider, leaves them out.
+// of a hill (the region rows' hills, v2/sim/hillLaunch.js), the timber deck down its slope, planked across, on its stringers and
+// posts, a windsock beside its top clear of a hang glider's wing (a shore flag: an orange pennant flown from the local wind,
+// render/landmarks.js), and a gravel car park on the road above with two cars, one with a hang glider's bag on its roof rack, one with
+// a paraglider's pack in its open boot. The car park keeps off the ground behind the ramp's top (HILL.backM, SITE.backHalfM either
+// side of its line), where the run's camera stands: it slides along the road, the nearer way, until it is clear. Plain boxes (the
+// gravel laid on the ground as a grid), world-space triangles, the landmarks' plain material (kind 0); fine: a phone, which flies no
+// glider, leaves them out.
 //   launchParts(heightAt) → { parts, flags }   flags: the windsocks' sites in the bake's flag rows
+//   carParkOf(ramp) → { x, z, yaw }   the gravel pull-out's centre and its yaw (along the road)
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
 import { gliderSitesOf } from '../v2/sim/regions.js';
-import { HILL } from '../v2/sim/glider/hill.js';
+import { HILL } from '../v2/sim/hillLaunch.js';
+import { POLARS } from '../v2/sim/glider/polars.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const r4 = (v) => Math.round(v * 10000) / 10000 + 0;
 const DEG = Math.PI / 180;
+// the site's layout (m): the windsock abeam of the deck's top, past half a hang glider's span and a margin; the car park's gravel (half
+// sizes along and across the road) set in from the road toward the ramp, kept backHalfM off the line behind the ramp's top; the planks
+export const SITE = Object.freeze({ sockM: POLARS.hang.spanM / 2 + 2.5, parkHalf: Object.freeze([9, 4]), parkInM: 7, backHalfM: 6, plankM: 0.45, gapM: 0.05 });
+const segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u); };
+export function carParkOf(r) {
+  const yaw = r.roadDeg * DEG, along = [Math.sin(yaw), -Math.cos(yaw)], across = [Math.cos(yaw), Math.sin(yaw)], toRamp = [r.at[0] - r.road[0], r.at[1] - r.road[1]], l = Math.hypot(...toRamp) || 1;
+  const f = [Math.sin(r.facingDeg * DEG), -Math.cos(r.facingDeg * DEG)], a = r.at, b = [a[0] - f[0] * HILL.backM, a[1] - f[1] * HILL.backM];
+  const x0 = r.road[0] + (toRamp[0] / l) * SITE.parkInM, z0 = r.road[1] + (toRamp[1] / l) * SITE.parkInM, [hl, hw] = SITE.parkHalf;
+  const clear = (x, z) => { for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) if (segDist([x + along[0] * u * hl + across[0] * v * hw, z + along[1] * u * hl + across[1] * v * hw], a, b) < SITE.backHalfM) return false; return true; };
+  for (let k = 0; k <= 60; k++) for (const sgn of [1, -1]) { const x = x0 + along[0] * k * sgn, z = z0 + along[1] * k * sgn; if (clear(x, z)) return { x, z, yaw }; }
+  throw new Error(`launch ${r.id}: no car park clear of the ramp's back`);
+}
 // the materials: weathered timber, its darker posts, the gravel, two car colours, glass, the bags' dark nylon
 export const LAUNCH_LOOK = Object.freeze({
-  deck: { kind: 0, a: 0x8c6c4c, rough: 0.9 }, post: { kind: 0, a: 0x5e4630, rough: 0.9 }, gravel: { kind: 0, a: 0x9a8f7e, rough: 1 },
+  deck: { kind: 0, a: 0x8c6c4c, rough: 0.9 }, post: { kind: 0, a: 0x5e4630, rough: 0.9 }, gravel: { kind: 0, a: 0x766e60, rough: 1 },
   carA: { kind: 0, a: 0xd9dad6, rough: 0.35 }, carB: { kind: 0, a: 0x2e3b4c, rough: 0.35 }, glass: { kind: 0, a: 0x1b2026, rough: 0.15 },
   bag: { kind: 0, a: 0x2a2a2c, rough: 0.8 }, rack: { kind: 0, a: 0x18181a, rough: 0.6 },
   sock: Object.freeze({ h: 5, shape: 'pennant', col: 0xe0712c, L: 2.6, H: 0.8 }),
@@ -57,21 +73,22 @@ export function launchParts(heightAt) {
   };
   for (const hill of gliderSitesOf(CURRENT_WATERS).hills) for (const r of hill.ramps) {
     const yaw = r.facingDeg * DEG, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)], top = ground(r.at[0], r.at[1]), tilt = HILL.deckDeg * DEG;
-    // the deck: 3 m wide, from its top on the ground down its line; posts every 2.5 m down to the slope
-    const mid = HILL.rampM / 2;
-    box('deck', r.at[0] + f[0] * mid, top - mid * Math.tan(tilt) - 0.15, r.at[1] + f[1] * mid, yaw, mid, 1.5, 0.15, tilt);
+    // the deck: 3 m wide, from its top on the ground down its line, planked across with a finger's gap, on two stringers; posts every
+    // 2.5 m down to the slope
+    const mid = HILL.rampM / 2, n = Math.floor(HILL.rampM / (SITE.plankM + SITE.gapM)), step = HILL.rampM / n;
+    for (let i = 0; i < n; i++) { const a = (i + 0.5) * step; box('deck', r.at[0] + f[0] * a, top - a * Math.tan(tilt) - 0.12, r.at[1] + f[1] * a, yaw, (step - SITE.gapM) / 2, 1.5, 0.06, tilt); }
+    for (const side of [-1, 1]) box('post', r.at[0] + f[0] * mid + s[0] * side * 1.3, top - mid * Math.tan(tilt) - 0.32, r.at[1] + f[1] * mid + s[1] * side * 1.3, yaw, mid, 0.07, 0.2, tilt);
     for (let a = 2.5; a <= HILL.rampM; a += 2.5) for (const side of [-1, 1]) {
       const x = r.at[0] + f[0] * a + s[0] * side * 1.3, z = r.at[1] + f[1] * a + s[1] * side * 1.3, yTop = top - a * Math.tan(tilt) - 0.15, g = ground(x, z);
       if (yTop - g > 0.2) box('post', x, g - 0.3, z, yaw, 0.08, 0.08, yTop - g + 0.3);
     }
-    // the windsock beside the deck's top, on the side away from the road's bend
-    const sx = r.at[0] - s[0] * 3.2, sz = r.at[1] - s[1] * 3.2;
+    // the windsock beside the deck's top, on the side away from the road's bend, clear of a hang glider's wing on the deck
+    const sx = r.at[0] - s[0] * SITE.sockM, sz = r.at[1] - s[1] * SITE.sockM;
     flags.push({ name: `windsock-${hill.id}-${r.id}`, x: r3(sx), z: r3(sz), y: r3(ground(sx, sz)), ...L.sock, col: L.sock.col });
     // the car park: a gravel pull-out beside the road on the ramp's side, two cars nosed in
-    const roadYaw = r.roadDeg * DEG, along = [Math.sin(roadYaw), -Math.cos(roadYaw)], toRamp = [r.at[0] - r.road[0], r.at[1] - r.road[1]], l = Math.hypot(...toRamp) || 1;
-    const px = r.road[0] + (toRamp[0] / l) * 7, pz = r.road[1] + (toRamp[1] / l) * 7;
-    drape('gravel', px, pz, roadYaw, 9, 4);
-    const nose = Math.atan2(toRamp[0], -toRamp[1]);   // nosed in toward the ramp
+    const { x: px, z: pz, yaw: roadYaw } = carParkOf(r), along = [Math.sin(roadYaw), -Math.cos(roadYaw)];
+    drape('gravel', px, pz, roadYaw, ...SITE.parkHalf);
+    const nose = Math.atan2(r.at[0] - r.road[0], -(r.at[1] - r.road[1]));   // nosed in toward the ramp
     car(px + along[0] * 3.5, pz + along[1] * 3.5, nose, 'carA', 'hang');
     car(px - along[0] * 3.5, pz - along[1] * 3.5, nose, 'carB', 'para');
   }

@@ -8,14 +8,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { heightAt } from '../../src/sim/terrain.js';
 import { createCover } from '../sim/glider/cover.js';
-import { COURSES, courseOf, nextCourse } from '../sim/glider/courses.js';
-import { createGame, medalOf, goalOf, better, GAME } from '../sim/glider/game.js';
+import { COURSES, courseOf, nextCourse, medalOf, goalOf, better } from '../sim/flightCourses.js';
+import { createGame, newBest, GAME } from '../sim/glider/game.js';
 import { flyCourse, stillWorld } from '../sim/glider/coursePilot.js';
 import { CRAFTS } from '../ui/crafts.js';
 
 const W = stillWorld({ height: heightAt, cover: createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8'))) });
 const fly = (course, craft) => flyCourse(course, craft, { height: heightAt, surfaceAt: W.surfaceAt, nearAt: W.nearAt, landing: W.landing() });
-const PARS = JSON.parse(readFileSync(new URL('../sim/glider/coursePars.json', import.meta.url), 'utf8'));
+const PARS = JSON.parse(readFileSync(new URL('../sim/flightCoursePars.json', import.meta.url), 'utf8'));
 
 test('three courses at Emerald Bay: a ring run, a proximity run and a spot landing, each finished by the pilot with every craft it allows; the pars are its results', () => {
   assert.deepEqual(COURSES.map((c) => [c.id, c.type]), [['narrows', 'ring'], ['pine-skim', 'prox'], ['tea-time', 'spot']]);
@@ -103,6 +103,23 @@ test('a ring run from recorded poses: the gates in order, then the finish; a mis
   assert.deepEqual(Object.values(early.crash().p), C.start.p);
 });
 
+test('a ring run counts a gate only flown through the way of its heading; a respawn never counts a crossing from where it crashed', () => {
+  // a U-turn: gate 0 at the start flown north, gate 1 100 m on, flown south (gate 0 lies on its far side)
+  const C = { id: 'u-turn', type: 'ring', start: { p: [0, 50, 40], heading: 0 }, gates: [{ at: [0, 50, 0], heading: 0, r: 10 }, { at: [0, 50, -100], heading: 180, r: 10 }, { at: [0, 50, -300], heading: 0, r: 10 }] };
+  const p = (z, x = 0) => ({ x, y: 50, z, near: Infinity, hOver: 50 });
+  const g = createGame(C, { craft: 'hang' }).start();
+  play(g, [p(40)], GAME.countdownS);
+  assert.equal(play(g, [p(20), p(-20)]).filter((e) => e.type === 'gate').length, 1, 'gate 0 the right way');
+  // on through gate 1 the wrong way (north): no gate
+  assert.deepEqual(play(g, [p(-80), p(-150)]).filter((e) => e.type === 'gate'), [], 'gate 1 the wrong way: not counted');
+  assert.equal(g.view.next, 1);
+  // a crash there: back at gate 0, which lies past gate 1's plane; the jump from the crash is no crossing
+  const back = g.crash();
+  assert.deepEqual([back.p.x, back.p.z], [0, 0]);
+  assert.deepEqual(play(g, [p(0), p(-5)]).filter((e) => e.type === 'gate'), [], 'the respawn: no crossing from the crash');
+  assert.equal(g.view.next, 1);
+});
+
 test('a proximity run: points only between the banners, each metre near the surface times the speed times the chain; a climb past 30 m breaks the chain; a crash banks the score', () => {
   const C = courseOf('pine-skim'), [b0, b1] = C.banners, g = createGame(C, { craft: 'hang' }).start();
   const line = (from, to, n, y, near, hOver) => Array.from({ length: n }, (_, i) => ({ x: from[0] + (to[0] - from[0]) * (i / (n - 1)), y, z: from[1] + (to[1] - from[1]) * (i / (n - 1)), near, hOver }));
@@ -122,6 +139,8 @@ test('a proximity run: points only between the banners, each metre near the surf
   const banked = g.view.score;
   g.crash();
   assert.deepEqual([g.view.state, g.view.ended, g.view.result], ['end', 'crash', banked]);
+  // the banked score is a best, as the card's medal says (the plate shows it): over none, over a lower one, not over a higher
+  assert.ok(newBest(C, g.view, null) && newBest(C, g.view, banked - 1) && !newBest(C, g.view, banked + 1), 'a banked score sets the best it beats');
   // flown high all the way: no points
   const hi = createGame(C, { craft: 'hang' }).start();
   play(hi, [{ ...run[0], x: b0.at[0] - 40, near: Infinity, hOver: 60 }], GAME.countdownS);
@@ -141,6 +160,8 @@ test('a spot landing: 1000 at the centre and soft, less with the distance to not
   play(g, [{ x, y: 300, z: z - 200, near: Infinity, hOver: 280 }], 1);
   assert.equal(g.crash(), null);
   assert.deepEqual([g.view.ended, g.view.result, g.view.medal], ['crash', 0, null]);
+  assert.ok(!newBest(C, g.view, null) && !newBest(C, land(R + 1, 0.5), null), 'a crash or a miss: no best');
+  assert.ok(newBest(C, land(0, 0.8), null), 'a landing on the rings: a best');
 });
 
 test('the landing course\'s rings lie in the open: the forest keeps its target and its way in clear (towns/clearings.js)', async () => {

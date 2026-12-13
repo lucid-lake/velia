@@ -1,4 +1,4 @@
-// The hill launch above Emerald Bay on the real page (v2/sim/glider/hill.js; the hang glider, 15:00, the up-bay breeze from the
+// The hill launch above Emerald Bay on the real page (v2/sim/hillLaunch.js; the hang glider, 15:00, the up-bay breeze from the
 // south-south-west): the Launch stands you at the top of the north ramp, the one the wind blows up, the wing ready, the run's line on
 // the skipper's row; a held W runs the deck and about three seconds later the craft flies off its lip, over the slot the forest keeps
 // clear; the run is saved as seen; the next Launch stands you there again, and R starts already flying.

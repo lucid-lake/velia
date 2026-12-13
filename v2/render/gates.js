@@ -1,4 +1,4 @@
-// The glider course's world cues (sim/glider/courses.js, game.js), drawn only during a course: the ring run's gates as thin rings of
+// The glider course's world cues (sim/flightCourses.js, game.js), drawn only during a course: the ring run's gates as thin rings of
 // warm light (the next one bright and breathing, the one after faint, no other) and a few soft chevrons in the air along the line
 // between them; the proximity run's start and end banners (two posts and two bars of light, the next one bright); the landing's three
 // rings painted on the ground. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' screen-space

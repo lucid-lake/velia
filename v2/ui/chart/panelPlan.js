@@ -42,8 +42,7 @@ import { activityRows, activityRow, homeActivity } from '../../engine/activities
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
 import { CRAFTS } from '../crafts.js';
-import { COURSES, courseOf } from '../../sim/glider/courses.js';
-import { medalOf, better } from '../../sim/glider/game.js';
+import { COURSES, courseOf, medalOf, better } from '../../sim/flightCourses.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];

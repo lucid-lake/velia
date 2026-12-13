@@ -35,7 +35,7 @@ export const SETTINGS = {
   vessel: 'halcyon',         // the chosen vessel (src/vessels/); ?vessel= wins
   lastMode: '',              // v2's panel (modeSelects): the mode last entered (cruise | sail | regatta), lit first on the entrance; '' none yet (Sail)
   glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
-  gliderCourse: '',          // the glider's course picked on the menu card (v2/sim/glider/courses.js ids; v2/ui/chart/panelPlates.js): '' free flight
+  gliderCourse: '',          // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlates.js): '' free flight
   gliderBests: {},           // the glider courses' bests on this device, { 'course:craft:mode': s or points } (v2/ui/gliderGame.js bestKey)
   launchRun: false,          // the glider's foot launch was run once (v2/sim/glider/launch.js): from then on R or Space starts already flying
   birthplace: '',            // where a sail starts (v2/sim/birthplace.js): '' none picked yet (the first visit's row, Off Fannette; an old 'tessie' reads as it), or a row id of the waters' birthplaces (an old 'random' reads as the first); ?birth= wins for one load

@@ -1,4 +1,4 @@
-// The glider's hill launch above Emerald Bay by Highway 89 (v2/sim/glider/hill.js; the region row's hills): a ramp for each of the
+// The glider's hill launch above Emerald Bay by Highway 89 (v2/sim/hillLaunch.js; the region row's hills): a ramp for each of the
 // bay's winds, the one the wind blows up picked at every hour of the day, so a launch always runs into the wind; the run three
 // seconds down the deck; from its lip each craft it serves (the hang glider, the paraglider) flies away hands off and clears the
 // trees by 15 m past the cleared slot (the tallest pines, 35 m, on every metre of ground); the ramps are by the road; the slot the
@@ -9,8 +9,9 @@ import { heightAt } from '../../src/sim/terrain.js';
 import { WindField } from '../../src/sim/wind.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { gliderSitesOf } from '../sim/regions.js';
-import { HILL, hillNear, rampFor, runAt, releaseOf, clearingOf } from '../sim/glider/hill.js';
+import { HILL, hillNear, rampFor, runAt, releaseOf, clearingOf } from '../sim/hillLaunch.js';
 import * as ARCADE from '../sim/glider/arcade.js';
+import { POLARS } from '../sim/glider/polars.js';
 
 const SITES = gliderSitesOf(CURRENT_WATERS), DEG = Math.PI / 180, TREE_M = 35, CLEAR_M = 15;
 const hill = SITES.hills.find((h) => h.id === 'emerald-launch');
@@ -80,22 +81,37 @@ test('the forest keeps each ramp\'s slot clear: from the car park on the road, d
   }
 });
 
-test('each ramp in the landmarks (tools/launchSite.mjs): its deck, posts, car park and cars, and a windsock beside its top that streams downwind', async () => {
+test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts, car park and cars, and a windsock beside its top, clear of a hang glider\'s wing, that streams downwind', async () => {
   const { readFileSync } = await import('node:fs');
   const { createShoreFlagsSim } = await import('../sim/shoreFlags.js');
   const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
   const launch = J.parts.filter((p) => p.who === 'launch'), near = (p, x, z, m) => { for (let i = 0; i < p.pos.length; i += 3) if (Math.hypot(p.pos[i] - x, p.pos[i + 2] - z) < m) return true; return false; };
   for (const r of hill.ramps) {
     for (const k of [0x8c6c4c, 0x5e4630]) assert.ok(launch.some((p) => p.a === k && near(p, r.at[0], r.at[1], HILL.rampM + 2)), `${r.id}: the deck and its posts`);
-    assert.ok(launch.some((p) => p.a === 0x9a8f7e && near(p, r.road[0], r.road[1], 20)), `${r.id}: the car park by the road`);
-    const s = J.flags.sites.find((q) => q.name === `windsock-${hill.id}-${r.id}`);
-    assert.ok(s && Math.hypot(s.x - r.at[0], s.z - r.at[1]) < 6, `${r.id}: the windsock by the deck's top`);
+    const deck = launch.find((p) => p.a === 0x8c6c4c), tops = new Set();
+    for (let i = 0; i < deck.pos.length; i += 3) if (Math.hypot(deck.pos[i] - r.at[0], deck.pos[i + 2] - r.at[1]) < HILL.rampM + 1) tops.add(`${deck.pos[i]},${deck.pos[i + 2]}`);
+    assert.ok(tops.size >= 15 * 4, `${r.id}: the deck in planks (${tops.size / 4} plank corners' sets)`);
+    assert.ok(launch.some((p) => p.a === 0x766e60 && near(p, r.road[0], r.road[1], 25)), `${r.id}: the car park by the road`);
+    const s = J.flags.sites.find((q) => q.name === `windsock-${hill.id}-${r.id}`), off = s ? Math.hypot(s.x - r.at[0], s.z - r.at[1]) : Infinity;
+    assert.ok(off >= POLARS.hang.spanM / 2 + 2 && off < 10, `${r.id}: the windsock ${off.toFixed(1)} m beside the deck's top, past half the hang glider's ${POLARS.hang.spanM} m span`);
     for (const dir of [0.4, 2.2, 4.0]) {
       const F = createShoreFlagsSim({ sites: [s], wind: { sample: () => ({ vx: 6 * Math.sin(dir), vz: 6 * Math.cos(dir), speed: 6 }) }, seed: 1 });
       for (let k = 0; k <= 120; k++) F.update(k / 60);
       const f = F.flight(0);
       assert.ok(Math.abs(f.fx - Math.sin(dir)) < 1e-3 && Math.abs(f.fz - Math.cos(dir)) < 1e-3, `${r.id}: the sock streams downwind`);
     }
+  }
+});
+
+test('the ground behind each ramp\'s top stays clear: no gravel and no car within 6 m of the line 14 m back (the run\'s camera stands there)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
+  const built = J.parts.filter((p) => p.who === 'launch' && [0x766e60, 0xd9dad6, 0x2e3b4c, 0x1b2026, 0x2a2a2c, 0x18181a].includes(p.a));
+  for (const r of hill.ramps) {
+    const f = [Math.sin(r.facingDeg * DEG), -Math.cos(r.facingDeg * DEG)], back = [r.at[0] - f[0] * HILL.backM, r.at[1] - f[1] * HILL.backM];
+    let least = Infinity;
+    for (const p of built) for (let i = 0; i < p.pos.length; i += 3) least = Math.min(least, segDist([p.pos[i], p.pos[i + 2]], r.at, back));
+    assert.ok(least >= 6 - 0.5, `${r.id}: the car park ${least.toFixed(1)} m off the line behind the ramp`);
   }
 });
 

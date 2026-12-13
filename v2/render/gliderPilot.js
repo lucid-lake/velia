@@ -269,7 +269,7 @@ export function waveTargets(tg, k, t) {
   tg.palm[1] = lerp(tg.palm[1], [0, 0, -1], q);
   return tg;
 }
-// the run down a launch ramp (sim/glider/hill.js): standing (k 1 of pilotTargets, the paraglider's seated pilot stood up), the feet
+// the run down a launch ramp (sim/hillLaunch.js): standing (k 1 of pilotTargets, the paraglider's seated pilot stood up), the feet
 // stride fore and aft RUN_STRIDE.reach m about where they stand, each lifted RUN_STRIDE.lift m as it swings through; on any craft's
 // targets, in place; k 0..1 the stride's share (0: as they stand), phase (rad) the cycle's
 export const RUN_STRIDE = Object.freeze({ reach: 0.32, lift: 0.18 });

@@ -4,7 +4,7 @@
 //   start    Start: an engraved list, one row per start: its pin as the chart draws it (the harbour's cleat at a berth start; the chosen
 //            pin's head amber), its name as on the map, its shore in italic; a pick selects its pin, it never starts the sail
 //   cond     Time of day · Weather · Wind: the in-game Conditions sheet's three strips (condChart.js), the same drawing
-//   course   the glider's courses (sim/glider/courses.js): Free flight, then each course, its medal (the best won with the craft picked:
+//   course   the glider's courses (sim/flightCourses.js): Free flight, then each course, its medal (the best won with the craft picked:
 //            a filled disc in its metal, else an empty ring), its name, its kind in italic; a pick is flown when the card closes
 export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond', course: 'course' });   // cond: the one conditions row; the activity row has no plate
 export const CAPTIONS = Object.freeze({ start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind', course: 'Course' });

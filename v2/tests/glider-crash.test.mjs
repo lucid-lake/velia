@@ -1,6 +1,6 @@
 // The crash as shown (v2/living/gliderCrash.js with v2/sim/glider/replay.js and crashFx.js): the stop, the replay at a third of its
 // speed from a tripod that never moves, the word over it, the rest, the wave at 1.2 s and the card at 1.8 s on the crash's own clock;
-// any key skips the replay; Reduce Motion cuts plainly to a still; a cut crash shows no wing after its contact. A fuzz of 200 crashes of
+// any key skips the replay; Reduce Motion cuts plainly to a still; a cut crash shows no wing after its contact, but a course's never cuts. A fuzz of 200 crashes of
 // all three crafts over hills, a lake and real-sized stands: the camera is never under the crowns or the ground (1 m), and the tripod
 // sees the whole line in. The particles and the voices: closed form, the counts the brief names.
 import { test } from 'node:test';
@@ -269,6 +269,32 @@ test('the closer camera: the live lens holds the craft at a fifth of the frame\'
   assert.deepEqual([...phases], ['live'], 'live on the hit for 3 s: no replay');
   assert.equal(words.length, 0, 'no word');
   assert.ok(far >= CRASH_SHOW.frameShare - 0.01, `the craft framed at ${(far * 100).toFixed(0)} % of the width`);
+});
+
+test('a course\'s fast crown hit is never cut: the wing drawn at its stop in front of the closer lens, the needles falling and the sound, for the whole beat', () => {
+  const ring = createPoseRing(), rec = { x: 0, y: 20, z: 0, heading: Math.PI / 2, pitch: 0, bank: 0, n: 1, V: 27, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
+  for (let i = 0; i < 120; i++) ring.push(i / 60, { ...rec, x: i * 27 / 60 });
+  for (const polar of [POLARS.hang, POLARS.sailplane]) {
+    const played = [], show = createCrashShow({ surfaceAt: (x) => (x > 54 ? 19.5 : 0), height: () => 0, sound: { play: (s) => played.push(s) } });
+    show.begin({ end: { kind: 'trees', cut: true, cause: 'trees' }, pose: { ...rec, x: 54 }, vel: [27, -3, 0], ring, t: 2, cam: { pos: [20, 30, 0] }, view: 'chase', reduced: false, polar, quick: true });
+    const cam = {}, out = {};
+    let t = 2, drawn = 0, fx = 0, inFrame = 0;
+    for (let i = 0; i < 90; i++) {
+      show.step(1 / 60, t += 1 / 60);
+      const q = show.pose(out), c = show.camera(cam, 1 / 60, 16 / 9);
+      if (!q) continue;
+      drawn++; fx = Math.max(fx, show.fx(new Float32Array(4 * 512), 0, 512));
+      // the wing's centre inside the lens's middle half, its span at a fifth of the width or more
+      const f = [c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]], d = Math.hypot(...f), w = [q.x - c.pos[0], q.y - c.pos[1], q.z - c.pos[2]];
+      const off = Math.acos(Math.min(1, (f[0] * w[0] + f[1] * w[1] + f[2] * w[2]) / (d * Math.hypot(...w)))) * 180 / Math.PI;
+      if (off < c.fov / 4 && polar.spanM / (2 * Math.hypot(...w) * Math.tan((c.fov * Math.PI) / 360) * 16 / 9) >= CRASH_SHOW.frameShare - 0.01) inFrame++;
+    }
+    assert.equal(show.cut, false, `${polar.id}: not a cut crash`);
+    assert.equal(drawn, 90, `${polar.id}: the wing drawn every frame of the beat (${drawn} of 90)`);
+    assert.ok(inFrame >= 80, `${polar.id}: framed close and centred ${inFrame} of 90 frames`);
+    assert.ok(fx > 20, `${polar.id}: the needles fall (${fx} motes)`);
+    assert.deepEqual(played, ['trees'], `${polar.id}: the hit heard`);
+  }
 });
 
 test('the struck crown shakes: its shake starts at full amplitude and dies away over about 3 s (render/forest.js CROWN_HIT)', async () => {

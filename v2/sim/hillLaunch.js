@@ -13,7 +13,8 @@
 //   clearingOf(ramp) → { a: [x, z], b: [x, z], r }: the slot the forest keeps clear, from the road through the ramp and aheadM down its line
 // The deck: rampM long, falling deckDeg from its top (on the ground) along the ramp's facing; the slope under it falls faster, so its
 // lip stands over the ground.
-export const HILL = Object.freeze({ runS: 3, rampM: 10, deckDeg: 12, liftM: 0.6, calmMs: 1, clearR: 60, aheadM: 90 });
+// backM: the ground kept clear behind the deck's top (nothing built there: the run's camera stands in it, living/gliderPlayer.js RUN_CAM)
+export const HILL = Object.freeze({ runS: 3, rampM: 10, deckDeg: 12, liftM: 0.6, calmMs: 1, clearR: 60, aheadM: 90, backM: 14 });
 const DEG = Math.PI / 180;
 const fwd = (deg) => [Math.sin(deg * DEG), -Math.cos(deg * DEG)];
 

@@ -1,4 +1,4 @@
-// The glider's courses (the game in air mode, sim/glider/game.js): data only. Every course is open from the start; the menu card's
+// The glider's courses (the game in air mode, sim/glider/game.js): data and their medals. Every course is open from the start; the menu card's
 // Glider plate lists them with their medals (ui/chart/panelPlates.js), and the scripted pilot (sim/glider/coursePilot.js) must finish
 // each one with every craft it allows (v2/tests/glider-courses.test.mjs), so no course ships that cannot be flown.
 // World metres (x east, y up over the lake, z south; Fannette's summit at 0, 0); headings in compass degrees (0 north, clockwise).
@@ -12,8 +12,13 @@
 //                    side, from the ground to GAME.bannerTopM over it)
 //   target           spot: { at: [x, z], rings: [m, m, m], approach }: the three painted rings' radii (the score's reach is the outer one)
 //                    and the way the pilot comes in (deg: up the slope, so the rising ground ends the float)
-//   pars             tools/glider-course-pars.mjs → sim/glider/coursePars.json: the pilot's result per craft (s, or points)
-import PARS from './coursePars.json' with { type: 'json' };
+//   pars             tools/v2-glider-course-pars.mjs → sim/flightCoursePars.json: the pilot's result per craft (s, or points)
+// Read by the resident side too (the menu card's plate, the forest's clearings), so it stays out of the glider's own chunk (sim/glider/).
+//   medalOf(course, craft, value) → 'gold' | 'silver' | 'bronze' | null      goalOf(course, craft, best) → { medal, value } | null
+//   better(course, a, b) → true when a beats b (a time lower, a score higher; any result beats none)
+// Medals from the scripted pilot's result per craft (course.pars): gold at MEDAL_SHARES.gold times its time, silver, bronze; for a
+// score the same shares of it (gold at its score / 1.1).
+import PARS from './flightCoursePars.json' with { type: 'json' };
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v); } return o; };
 
@@ -53,3 +58,24 @@ export const COURSES = freeze([
 export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;
 // the course after this one in the list (the end card's Next), the first after the last
 export const nextCourse = (id) => { const i = COURSES.findIndex((c) => c.id === id); return COURSES[(i + 1) % COURSES.length]; };
+
+export const MEDAL_SHARES = Object.freeze({ gold: 1.1, silver: 1.3, bronze: 1.6 });
+export const MEDALS = Object.freeze(['gold', 'silver', 'bronze']);
+const timed = (course) => course.type === 'ring';
+
+export function medalOf(course, craft, value) {
+  const par = course.pars?.[craft];
+  if (!(par > 0) || !Number.isFinite(value)) return null;
+  for (const m of MEDALS) if (timed(course) ? value <= par * MEDAL_SHARES[m] : value >= par / MEDAL_SHARES[m]) return m;
+  return null;
+}
+// the next medal to aim for over the best so far (bronze with none); past gold, the best itself
+export function goalOf(course, craft, best = null) {
+  const par = course.pars?.[craft];
+  if (!(par > 0)) return null;
+  const have = best == null ? null : medalOf(course, craft, best), i = have ? MEDALS.indexOf(have) : MEDALS.length;
+  if (i === 0) return { medal: 'best', value: best };
+  const m = MEDALS[i - 1], k = MEDAL_SHARES[m];
+  return { medal: m, value: timed(course) ? par * k : par / k };
+}
+export const better = (course, a, b) => Number.isFinite(a) && (!Number.isFinite(b) || (timed(course) ? a < b : a > b));

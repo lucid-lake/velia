@@ -4,7 +4,9 @@
 // speed. The same calls as sim/glider/flight.js, so the played thing swaps one for the other (PRO flies flight.js).
 // Pure (no DOM, no clock, no randomness): numbers in, numbers out; tick() and stepFrame() allocate nothing.
 //   const c = createCraft('hang', { p, heading, speedMs, w, gw? })   level on the hands-off glide at speedMs (at least the craft's floor)
-//   stepFrame(c, ctl, air, groundY, 1 / 60)   one 1/60 s tick (2 × 1/120 s under 2 m over the ground); c.contact as flight.js's
+//   stepFrame(c, ctl, air, groundY, 1 / 60, crownsY?)   one 1/60 s tick (2 × 1/120 s under 2 m over the ground); c.contact as
+//                                               flight.js's (crownsY(x, z): the crowns' top there, the ground where none: the guard's
+//                                               reading; groundY without)
 //   poseOf(c, out), lerpPose(a, b, alpha, out)   the drawn pose (flight.js's record: x, y, z, heading, pitch, bank, airspeed, climb, cl,
 //                                               stall 0, flare, ground), plus brake and flow (0..1)
 //   airspeed(c), indicated(c), energy(c), teVario(prevE, c, dt)   the path's speed (m/s; no density correction: the table's km/h),
@@ -30,9 +32,11 @@
 // top speed and holds it level.
 // Never stuck: under floorM over the ground, slow and with no flow, a gentle floor of lift holds the sink to floorSinkMs (not while
 // the brake is held or the nose is pushed down), so a slow craft reaches the next lift column. Hands off, the guard raises the path to
-// clear the ground ahead (guard.landM over land: the crowns' height and more; guard.waterM over the lake) and, where even a full climb
-// will not clear it, banks away toward the lower side until the way ahead is clear (never so steeply that the low tip comes within
-// guard.tipM of the ground), so a craft left alone skims the lake and climbs the slopes instead of flying into them.
+// clear the ground ahead (guard.landM over land: the crowns' height and more, and guard.crownM over the crowns read, where they
+// stand taller; guard.waterM over the lake) and, where even a full climb will not clear it (too steep, or higher than the speed over
+// the floor can buy, where it rises above the height kept here), banks away toward the lower side until the way ahead is clear (never
+// so steeply that the low tip comes within guard.tipM of the ground), so a craft left alone skims the lake and climbs the slopes
+// instead of flying into them.
 // The landing (settle): the brake held within settle.topM of the surface arms it. Let go above fullM, it stands down, so a brake
 // dropped to skimming height and let go flies on low with flow and the floor of lift; under fullM it stays armed, so let go there and
 // the craft glides in, unless it is still faster than fastK of cruise (a tap of the brake on a fast skim flies on). Armed, the floor
@@ -54,7 +58,7 @@ export const ARC = Object.freeze({
   flowM: 15, flowInS: 1.2, flowOutS: 3, flowTopS: 4,
   floorM: 60, floorSinkMs: 0.3,
   settle: Object.freeze({ fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
-  guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45, tipM: 1 }),
+  guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, crownM: 25, crownStepM: 6, reachK: 0.5, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45, tipM: 1 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
 });
 // floor, cruise and top (km/h); glideDeg: the hands-off glide's path at cruise (the paraglider about 1 in 9.5, the hang glider 1 in 13,
@@ -109,7 +113,7 @@ export const indicated = airspeed;
 export const energy = (c) => { const V = airspeed(c); return 0.5 * V * V + G * c.p.y; };
 export const teVario = (prevE, c, dt) => (energy(c) - prevE) / (G * dt);
 
-function tick(c, ctl, air, groundY, dt) {
+function tick(c, ctl, air, groundY, dt, crownsY) {
   const A = c.arcade, S = c.speeds;
   const pitch = clamp(fin(ctl?.pitch), -1, 1), roll = clamp(fin(ctl?.roll), -1, 1);
   const fl = ctl?.flare === true ? 1 : clamp01(fin(ctl?.flare)), brk = clamp01(fin(ctl?.brake));
@@ -129,7 +133,7 @@ function tick(c, ctl, air, groundY, dt) {
   const land = c.settle ? 1 : 0, coming = land || c.flare > 0.01;
   // hands off, the guard: the path that clears the ground ahead, and a turn away from ground it cannot climb over (landing or
   // flaring: only ground rising ahead)
-  const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, V, coming ? gY : NaN) : -Infinity;
+  const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, crownsY, V, coming ? gY : NaN) : -Infinity;
   const k = coming ? smooth(Z.topM, Z.fullM, hAgl) * Math.max(land, c.flare) : 0;
   // the air: the mean air less the gusts, eased in at ARC.shear m/s² per axis (a lift column's edge is felt, not a step); settling,
   // its drift fades (k), so the craft touches down at its own speed over the ground, whatever the wind
@@ -139,7 +143,7 @@ function tick(c, ctl, air, groundY, dt) {
   c.w.z += clamp((fin(air?.wz) - fin(air?.gz)) * (1 - k) - c.w.z, -cap, cap);
   c.gw = fin(air?.gw);
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
-  else if (need > ARC.upDeg * DEG * ARC.guard.turnK && c.guardTurn === 0) c.guardTurn = lowerSide(c, groundY, V);
+  else if ((need > ARC.upDeg * DEG * ARC.guard.turnK || guardTop > Math.max(c.p.y + reachUp(c, V), clearTop(gY, crownsY(c.p.x, c.p.z)))) && c.guardTurn === 0) c.guardTurn = lowerSide(c, crownsY, V);
   // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard, never so
   // steeply that the low tip comes within guard.tipM of the ground under the craft)
   const P = c.polar, tipMax = Math.asin(clamp((hAgl + P.footM + P.wingUpM - ARC.guard.tipM) / (P.spanM / 2), 0, 1));
@@ -202,22 +206,41 @@ function tick(c, ctl, air, groundY, dt) {
   return c;
 }
 const A_FOOT = (c) => c.polar.footM;
-// the guard's path: the steepest climb that keeps guard.landM over the ground (guard.waterM over the lake) at each of guard.aheadS
-// seconds of flight ahead; landing (gHere: the ground under the craft), only where the ground there rises steeper than settle.riseK
-function clearPath(c, groundY, V, gHere) {
+// the height the guard keeps over ground g whose crowns stand at crowns (the lake: g ≤ 0)
+const clearTop = (g, crowns) => (g > 0 ? Math.max(g + ARC.guard.landM, crowns + ARC.guard.crownM) : g + ARC.guard.waterM);
+let guardTop = -Infinity;   // clearPath's highest height to clear ahead (read by the tick that called it)
+// the guard's path: the steepest climb that keeps guard.landM over the ground and guard.crownM over its crowns (guard.waterM over the
+// lake) at each of guard.aheadS seconds of flight ahead (the crowns read every guard.crownStepM over that reach); landing (gHere: the ground under the craft), only where the ground there rises
+// steeper than settle.riseK
+function clearPath(c, groundY, crownsY, V, gHere) {
   const ux = Math.sin(c.heading), uz = -Math.cos(c.heading), Gd = ARC.guard;
   let need = -Infinity;
+  guardTop = -Infinity;
   for (const k of Gd.aheadS) {
-    const d = Math.max(Gd.minM, V * k), g = groundY(c.p.x + ux * d, c.p.z + uz * d);
+    const d = Math.max(Gd.minM, V * k), x = c.p.x + ux * d, z = c.p.z + uz * d, g = groundY(x, z);
     if (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d)) continue;
-    if (Number.isFinite(g)) need = Math.max(need, Math.atan2(g + (g > 0 ? Gd.landM : Gd.waterM) - c.p.y, d));
+    if (!Number.isFinite(g)) continue;
+    const top = clearTop(g, crownsY(x, z));
+    guardTop = Math.max(guardTop, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
+  }
+  // the crowns read between (a lone pine stands between the seconds' points): every guard.crownStepM over the same reach
+  if (crownsY === groundY) return need;
+  const far = Math.max(Gd.minM, V * Gd.aheadS[Gd.aheadS.length - 1]);
+  for (let d = Gd.minM; d < far; d += Gd.crownStepM) {
+    const x = c.p.x + ux * d, z = c.p.z + uz * d, g = groundY(x, z);
+    if (!(g > 0) || (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d))) continue;
+    const top = crownsY(x, z) + Gd.crownM;
+    guardTop = Math.max(guardTop, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
   }
   return need;
 }
-// the side to turn to: the one whose ground guard.sideDeg off the heading, guard.aheadS[1] seconds out, is lower (+1 right)
-function lowerSide(c, groundY, V) {
+// the height a climb can be counted on to gain: guard.reachK of the speed over the floor's nose-down, given back at eta (the path's
+// lag and the drag take the rest)
+const reachUp = (c, V) => (ARC.guard.reachK * ARC.eta * Math.max(0, V * V - (c.speeds.floorMs * 1.1) ** 2)) / (2 * G);
+// the side to turn to: the one whose crowns or ground guard.sideDeg off the heading, guard.aheadS[1] seconds out, is lower (+1 right)
+function lowerSide(c, crownsY, V) {
   const Gd = ARC.guard, d = Math.max(Gd.minM, V * Gd.aheadS[1]), a = Gd.sideDeg * DEG;
-  const at = (s) => groundY(c.p.x + Math.sin(c.heading + s * a) * d, c.p.z - Math.cos(c.heading + s * a) * d);
+  const at = (s) => crownsY(c.p.x + Math.sin(c.heading + s * a) * d, c.p.z - Math.cos(c.heading + s * a) * d);
   return at(1) <= at(-1) ? 1 : -1;
 }
 const finiteCraft = (c) => [c.p.x, c.p.y, c.p.z, c.v.x, c.v.y, c.v.z, c.w.x, c.w.y, c.w.z, c.bank, c.gamma, c.drop, c.flow].every(Number.isFinite);
@@ -229,10 +252,10 @@ function reset(c, groundY) {
   c.heading = h; c.bank = 0; c.gamma = 0; c.drop = 0; c.flow = 0; c.rock = 0;
 }
 
-export function stepFrame(c, ctl, air, groundY, dt) {
+export function stepFrame(c, ctl, air, groundY, dt, crownsY = groundY) {
   c.contact.hit = 0; c.contact.touched = false;
-  if (c.contact.hFeet < ARC.subH) { tick(c, ctl, air, groundY, dt / 2); tick(c, ctl, air, groundY, dt / 2); }
-  else tick(c, ctl, air, groundY, dt);
+  if (c.contact.hFeet < ARC.subH) { tick(c, ctl, air, groundY, dt / 2, crownsY); tick(c, ctl, air, groundY, dt / 2, crownsY); }
+  else tick(c, ctl, air, groundY, dt, crownsY);
   return c;
 }
 

@@ -26,7 +26,7 @@
 //   glider             { launches: [{ id, name, slope: [x, z], facingDeg }], fields: [{ id, name, kind, centre: [x, z], into, lengthM,
 //                      widthM }], hills: [{ id, name, ramps: [{ id, at: [x, z], facingDeg, road: [x, z], roadDeg }] }] } (optional): the
 //                      glider's authored launches, tried before the search, its landing fields (v2/sim/glider/launch.js, cover.js
-//                      fieldAt) and its hill launches (a ramp per wind, its car park on the road: v2/sim/glider/hill.js)
+//                      fieldAt) and its hill launches (a ramp per wind, its car park on the road: v2/sim/hillLaunch.js)
 //
 //   regionsOf(waters)      → the rows, frozen (a profile without `regions`: [])
 //   birthplaceRows(waters) → the birthplaces, each with its region, in table order (a profile with the old top-level list: that list)
