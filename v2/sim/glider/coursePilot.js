@@ -28,7 +28,7 @@ import { wrap } from '../../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
 export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, tipM: 4, brakeOverM: 40, lowK: 0.45, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
-  spot: Object.freeze({ outM: 250, overM: 4, armM: 4, slackM: 25, steepDeg: 15 }) });
+  spot: Object.freeze({ outM: 250, overM: 4, armM: 4, slackM: 25, steepDeg: 15, aimM: 30 }) });
 const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: Infinity });
 
 export function createCoursePilot(course, { surfaceAt }) {
@@ -48,7 +48,8 @@ export function createCoursePilot(course, { surfaceAt }) {
   const steer = (c, x, z, out) => {
     const over = c.p.y - c.polar.footM + c.polar.wingUpM - surfaceAt(c.p.x, c.p.z) - PILOT.tipM;
     const max = Math.asin(Math.max(0.05, Math.min(1, over / (c.polar.spanM / 2)))) / (ARC.bankDeg * DEG);
-    out.roll = Math.max(-Math.min(1, max), Math.min(Math.min(1, max), wrap(Math.atan2(x - c.p.x, -(z - c.p.z)) - c.heading) * PILOT.rollK));
+    const track = Math.atan2(c.v.x + c.w.x, -(c.v.z + c.w.z));   // the ground track: in a wind the craft crabs onto its line
+    out.roll = Math.max(-Math.min(1, max), Math.min(Math.min(1, max), wrap(Math.atan2(x - c.p.x, -(z - c.p.z)) - track) * PILOT.rollK));
   };
   // the stick for path g: the hands-off glide at 0, the full dive and the full pull at ±1; the brake where g is steeper than the dive
   const pitchFor = (c, g, out) => {
@@ -85,7 +86,8 @@ export function createCoursePilot(course, { surfaceAt }) {
           if (g < -PILOT.spot.steepDeg * DEG && hOver > ARC.settle.topM + PILOT.spot.overM) { out.pitch = 0; out.brake = 1; } else pitchFor(c, pathTo(c, foot, ty + PILOT.spot.overM + foot, dA, V), out);
           return out;
         }
-        steer(c, t.at[0] + ux * 40, t.at[1] + uz * 40, out);
+        const on = Math.min(along + PILOT.spot.aimM, PILOT.spot.outM + 40);   // a point on the line aimM ahead of the craft's place along it
+        steer(c, ax + ux * on, az + uz * on, out);
         // the float from here once armed (arcade settle): its sink at the touchdown speed over the target's height, and the speed it
         // still has to bleed (over the settle's tau)
         const float = Math.max(0, c.p.y - foot - ty) / ARC.settle.sinkMs * c.speeds.touchMs + Math.max(0, V - c.speeds.touchMs) * ARC.settle.tauS;
