@@ -118,7 +118,9 @@ export function createSunRays({ device, reg, frameBGL, sky, frameStruct, hdrForm
   const blurBGL = device.createBindGroupLayout({ label: 'sun-rays-blur', entries: [{ binding: 0, visibility: FR, texture: { sampleType: 'unfilterable-float' } }] });
   const L = { ray: [rayBGL(false), rayBGL(true)], up: [upBGL(false), upBGL(true)] };
   const half = { format: 'rgba16float' };
-  const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
+  // the light is added scaled by the frame's alpha: 1 everywhere but under the wingtip smoke, which leaves the share of the frame it does not cover there (render/wingSmoke.js), so the haze
+  // behind a thread of smoke is not lit over it
+  const add = { color: { srcFactor: 'dst-alpha', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
   reg.add('sun-rays', (c) => { const ms = c > 1, m = reg.shader(`sun-rays${ms ? '-ms' : ''}`, RAY_WGSL(frameStruct, ms));
     return { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, L.ray[ms ? 1 : 0]] }), vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [half] }, primitive: { topology: 'triangle-list' } }; });
   const bm = reg.shader('sun-rays-blur', SHAFT_BLUR_WGSL);
