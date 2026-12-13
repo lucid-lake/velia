@@ -707,7 +707,7 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider') });
+  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') });
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };

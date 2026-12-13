@@ -25,8 +25,9 @@ Air mode (the glider) is allowed its own load, behind a loading screen, in excha
 - **The budget harness** (`node tools/air-budget.mjs [--browser safari] [--off forest]`) serves the build with the frame recorder of the
   Safari profile as the first script, flies each scene 30 s and reports the median, the 95th percentile and the frames over 33 and
   100 ms. `--off` flies the same path again with those scene draws dropped (`__velia.setLayers`), then all again: a layer's cost is the
-  difference. `--gpu` asks the page for its GPU timer (`?gputime=1`) and adds the GPU's median frame and each pass's own median and
-  mean (the JSON's `passMs`, `passMeanMs`): a layer's cost under the display's 60 Hz cap, which the frame intervals cannot show.
+  difference. `--gpu` asks the page for its GPU timer (`?gputime=1`) and adds the GPU's work a frame (median, p25, mean); with
+  `--off` a last run flips the layers every 400 ms and books the work to each side, the A/B under the same GPU clocks: a layer's
+  cost under the display's 60 Hz cap, which the frame intervals cannot show.
   `v2/tests/pages/airFrames.page.mjs` fails a scene with a frame over 100 ms once it has loaded.
 - **The quality ladder's air steps** (`createAirSteps`, the page's `AIR_STEPS`): a from-above layer registers the one thing it can give
   up (in order: the cars, the far forest's texture, the canopy map's size, the buildings' range, the tree density). Two slow windows

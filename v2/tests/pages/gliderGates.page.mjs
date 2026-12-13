@@ -3,8 +3,11 @@
 //   width      the craft placed level 30 m and 70 m short of gate 4 (index 3), heading through it: the ring's two sides, on the row
 //              of its centre, are as wide as GATES.w.ring at their distance through the lens (within 1.5 px), never wider, and the
 //              nearer ring is the wider
-//   steady     the same pose 0.5 s of test time later: the same width and the same brightness (no pulse, no breath, no flash)
-//   far        800 m short: the ring still drawn, a thin ring of light where its centre falls
+//   steady     the same pose drawn four times, 0.5 to 0.8 s of test time apart: the same width each time, and the same light, summed as
+//              the luma of the ring's pixels under saturation (a clipped pixel cannot show a flicker), within 3 % (no pulse, no breath, no flash)
+//   far        800 m short: the ring still drawn, a thin ring of light where its centre falls, at least the width floor (raceLines.js
+//              LINE_LOOK.minPx) thick: each side's run of lit pixels on the centre's row is 2 px or more where the ring is a fraction of one,
+//              and the lit pixels round it are at least 2.5 a pixel of its circumference (a ring drawn at its true width lights about 2)
 // Run by `npm run test:pages:v2 -- gliderGates` (LAKESHORE_BASE set), or node v2/tests/pages/gliderGates.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
 import { harness } from './lib/harness.mjs';
@@ -23,6 +26,9 @@ try {
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
+  // no wingtip smoke (on by itself in a course): a trail laid at one placing would hang over the ring at the next
+  await t.page.keyboard.press('KeyG');
+  await t.until(() => window.__velia.played.get('glider').stats().smoke?.on === false, null, { what: 'the smoke off', within: 2, step: 0.1 });
   await t.until((k) => window.__velia.played.get('glider').stats().course?.next >= k, K, { what: `gate ${K + 1} next`, within: 120, step: 0.25 });
   const { gate, ringM } = await t.eval((k) => Promise.all([import('/sim/flightCourses.js'), import('/render/gates.js')])
     .then(([c, g]) => ({ gate: c.courseOf('narrows').gates[k], ringM: g.GATES.w.ring })), K, 'the gate and the ring\'s width');
@@ -44,7 +50,8 @@ try {
   const hd = (gate.heading * Math.PI) / 180, across = [Math.cos(hd), 0, Math.sin(hd)];
   const sides = [-1, 1].map((s) => gate.at.map((v, i) => v + across[i] * gate.r * s));
   // the frame: each side's run of ring pixels on the centre's row (red over 150: the lake and the sky behind stay under 110), its width
-  // and the ring's light (the summed red over the run)
+  // and the ring's light: the luma summed over the run's inner pixels (its two edge pixels, which a sub-pixel shift moves, left out)
+  // that have no channel clipped (a clipped pixel cannot show a flicker), and how many there were
   const read = async () => {
     const e = (await t.eval(() => window.__velia.played.get('glider').stats().eye, null, 'the eye'));
     const png = PNG.sync.read(await t.page.screenshot({ type: 'png' })), W = png.width;
@@ -52,23 +59,27 @@ try {
     const c = project(e, gate.at), y = Math.round(c.y);
     return sides.map((q) => {
       const p = project(e, q), x0 = Math.round(p.x);
-      let a = -1, b = -1, light = 0;
+      let a = -1, b = -1, light = 0, under = 0;
+      const px = (x) => png.data.subarray((y * W + x) * 4, (y * W + x) * 4 + 3), luma = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
       for (let x = x0 - 12; x <= x0 + 12; x++) if (red(x, y) > 150) { if (a < 0) a = x; b = x; }
-      if (a >= 0) for (let x = a; x <= b; x++) light += red(x, y);
-      return { px: a < 0 ? 0 : b - a + 1, want: (ringM * p.fy) / p.zf, light, at: [x0, y] };
+      if (a >= 0) for (let x = a + 1; x < b; x++) if (Math.max(...px(x)) < 255) { light += luma(px(x)); under++; }
+      return { px: a < 0 ? 0 : b - a + 1, want: (ringM * p.fy) / p.zf, light, under, at: [x0, y] };
     });
   };
   const near = (await place(30), await read());
-  const nearLater = (await t.sailFor(0.1), await place(30), await read());
+  // three more draws of the same pose, each after 0.1, 0.25 and 0.4 s more of test time than the place's own settling
+  const later = [];
+  for (const extra of [0.1, 0.25, 0.4]) later.push((await t.sailFor(extra), await place(30), await read()));
   const mid = (await place(70), await read());
   for (const [s, r] of [['30 m', near], ['70 m', mid]]) {
     check(r.every((q) => q.px > 0 && Math.abs(q.px - q.want) <= 1.5 && q.px <= q.want + 1.5),
       `${s} short: the ring's sides ${r.map((q) => q.px).join(' and ')} px wide, its ${ringM} m through the lens ${r.map((q) => q.want.toFixed(1)).join(' and ')} px (${JSON.stringify(r.map((q) => q.at))})`);
   }
   check(near[0].px + near[1].px > mid[0].px + mid[1].px, `nearer, wider: ${near[0].px + near[1].px} px at 30 m against ${mid[0].px + mid[1].px} px at 70 m`);
-  const lightOf = (r) => r[0].light + r[1].light;
-  check(near.every((q, i) => q.px === nearLater[i].px) && Math.abs(lightOf(near) - lightOf(nearLater)) <= 0.03 * lightOf(near),
-    `steady: the same pose 0.5 s later draws the same ring (${near.map((q) => q.px).join('/')} px, light ${lightOf(near)} then ${nearLater.map((q) => q.px).join('/')} px, light ${lightOf(nearLater)})`);
+  const lightOf = (r) => (r[0].light + r[1].light) / Math.max(1, r[0].under + r[1].under), draws = [near, ...later], lights = draws.map(lightOf);
+  check(draws.every((r) => r[0].under + r[1].under > 0), `steady: the ring's light is read under saturation (${draws.map((r) => r[0].under + r[1].under).join(', ')} unclipped pixels a draw)`);
+  check(draws.every((r) => r.every((q, i) => Math.abs(q.px - near[i].px) <= 1)) && Math.max(...lights) - Math.min(...lights) <= 0.03 * Math.max(...lights),
+    `steady: four draws of the same pose 0.5 to 0.8 s apart, the same ring (${draws.map((r) => r.map((q) => q.px).join('/')).join(', ')} px; mean luma ${lights.map((l) => l.toFixed(1)).join(', ')})`);
   // 800 m short: a ring of light where the centre falls (red over the window's median by 40)
   await place(800);
   const e = await t.eval(() => window.__velia.played.get('glider').stats().eye, null, 'the eye');
@@ -77,6 +88,17 @@ try {
   for (let y = cy - 20; y <= cy + 20; y++) for (let x = cx - 20; x <= cx + 20; x++) reds.push(png.data[(y * png.width + x) * 4]);
   const med = [...reds].sort((a, b) => a - b)[reds.length >> 1], lit = reds.filter((r) => r > med + 40).length;
   check(lit >= 2 * rpx, `800 m short: the ring drawn, ${lit} lit pixels round (${cx}, ${cy}) for a ring ${(2 * rpx).toFixed(1)} px across`);
+  // the floor: on the centre's row each side's run of lit pixels (red over the window's median by 40) about its projected point
+  const farSides = sides.map((q) => {
+    const x0 = Math.round(project(e, q).x);
+    let run = 0, best = 0;
+    for (let x = x0 - 4; x <= x0 + 4; x++) { run = png.data[(cy * png.width + x) * 4] > med + 40 ? run + 1 : 0; best = Math.max(best, run); }
+    return best;
+  });
+  const farPx = (ringM * c.fy) / c.zf;
+  const round = 2 * Math.PI * rpx;
+  check(farSides.every((r) => r >= 2) && lit >= 2.5 * round,
+    `800 m short: the ring held at its width floor, each side ${farSides.join(' and ')} px on the centre's row where its ${ringM} m is ${farPx.toFixed(2)} px; ${lit} lit pixels for ${round.toFixed(0)} px round`);
   const gs = await t.eval(() => window.__velia.played.get('glider').stats().gates, null, 'the gates\' stats');
   check(gs.course === 'narrows' && gs.next === K && gs.draws > 0, `the gates drawn: ${JSON.stringify(gs)}`);
   check(t.errors.length === 0, `no page errors (${t.errors.join(' | ')})`);
