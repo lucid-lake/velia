@@ -527,7 +527,7 @@ export function createBoatSim({ water, heightAt = null, wind, start = START, ves
       const proNow = `${ctl.traveller}|${ctl.twist}|${ctl.backstay}|${ctl.jibLead}`;
       const proMoved = proSeen != null && proNow !== proSeen; proSeen = proNow;
       const viewNow = B.viewOf?.() ?? 'follow', view = viewNow === 'action' ? 'follow' : viewNow;   // the Chase camera's upkeep runs under Action (it is the view Action returns to)
-      const k = nudge.update(dt, { trimming: !driver && (trimHand || proMoved), dragging: !!input.orbit, view, cruise: !!driver, reduced: reducedNow(), boom: phys.state.boomAngle ?? 0 });
+      const k = nudge.update(dt, { trimming: !driver && (trimHand || proMoved), dragging: !!input.orbit, view, cruise: !!driver, reduced: reducedNow(), boom: phys.state.boomAngle ?? 0, held: !!B.sea?.bowLook });   // the anchor's bow look holds it (its 15°/s cap)
       trimHand = false;
       input.orbit = null; input.zoom = 0;
       // the speed camera first (the follow pose is this frame's own object: lowered and widened in place), then the nudge on it
