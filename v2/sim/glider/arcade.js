@@ -5,7 +5,6 @@
 // Pure (no DOM, no clock, no randomness): numbers in, numbers out; tick() and stepFrame() allocate nothing.
 //   const c = createCraft('hang', { p, heading, speedMs, w, gw? })   level on the hands-off glide at speedMs (at least the craft's floor)
 //   stepFrame(c, ctl, air, groundY, 1 / 60)   one 1/60 s tick (2 × 1/120 s under 2 m over the ground); c.contact as flight.js's
-//   tick(c, ctl, air, groundY, dt)            one tick of dt
 //   poseOf(c, out), lerpPose(a, b, alpha, out)   the drawn pose (flight.js's record: x, y, z, heading, pitch, bank, airspeed, climb, cl,
 //                                               stall 0, flare, ground), plus brake and flow (0..1)
 //   airspeed(c), indicated(c), energy(c), teVario(prevE, c, dt)   the path's speed (m/s; no density correction: the table's km/h),
@@ -97,7 +96,7 @@ export const indicated = airspeed;
 export const energy = (c) => { const V = airspeed(c); return 0.5 * V * V + G * c.p.y; };
 export const teVario = (prevE, c, dt) => (energy(c) - prevE) / (G * dt);
 
-export function tick(c, ctl, air, groundY, dt) {
+function tick(c, ctl, air, groundY, dt) {
   const A = c.arcade, S = c.speeds;
   const pitch = clamp(fin(ctl?.pitch), -1, 1), roll = clamp(fin(ctl?.roll), -1, 1);
   const fl = ctl?.flare === true ? 1 : clamp01(fin(ctl?.flare)), brk = clamp01(fin(ctl?.brake));
