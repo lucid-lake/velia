@@ -62,7 +62,12 @@ async function views(hour, list) {
   await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
   const out = [];
   for (const [agl, pitch, name] of list) {
-    await page.evaluate(async ([a, p]) => { window.__shot = { agl: a, pitch: p }; for (let i = 0; i < 90; i++) await window.__velia.renderOnce(); await new Promise((r) => setTimeout(r, 800)); for (let i = 0; i < 30; i++) await window.__velia.renderOnce(); }, [agl, pitch]);
+    await page.evaluate(async ([a, p]) => {
+      const V = window.__velia; window.__shot = { agl: a, pitch: p };
+      for (let i = 0; i < 90; i++) await V.renderOnce();
+      await new Promise((r) => setTimeout(r, 800));
+      for (let i = 0; i < 30; i++) await V.renderOnce();
+    }, [agl, pitch]);
     const shot = await page.screenshot({ type: 'png' });
     if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
     out.push(PNG.sync.read(shot));
