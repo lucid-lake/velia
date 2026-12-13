@@ -660,12 +660,23 @@ export function createGliderPlayer(ctx) {
     if (q.k >= 1) release();
     else c.p.y = Math.max(c.p.y, 0);
   }
+  // on the ramp: a camera behind the pilot and over the wing, looking down the deck and out over the slope it falls to
+  const RUN_CAM = Object.freeze({ back: 9, up: 3.6, ahead: 14, down: 4, fov: 55, clearM: 3 }), runCamRec = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: RUN_CAM.fov, near: 0.3 };
+  function runCam() {
+    const fx = Math.sin(drawn.heading), fz = -Math.cos(drawn.heading), C = RUN_CAM, R = runCamRec;
+    R.pos[0] = drawn.x - fx * C.back; R.pos[2] = drawn.z - fz * C.back;
+    let top = -Infinity;   // the slope behind and beside the lens (the drawn ground runs over the height a little): kept C.clearM under it
+    for (const [a, b] of [[0, 0], [0, 4], [0, -4], [3, 0], [-3, 0]]) top = Math.max(top, surface(R.pos[0] - fx * a + fz * b, R.pos[2] - fz * a - fx * b));
+    R.pos[1] = Math.max(drawn.y + C.up, top + C.clearM);
+    R.target[0] = drawn.x + fx * C.ahead; R.target[1] = drawn.y - C.down; R.target[2] = drawn.z + fz * C.ahead;
+    return R;
+  }
   // off the lip: the craft that waited there flies (its poses fresh), the run seen once
   function release() {
     if (!S.run) return;
     S.run = null; ctx.setRan?.(true);
     const c = S.craft;
-    land.reset(); FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); S.upright = 1; S.acc = 0; retries.clear(); retries.push(c, 0);
+    land.reset(); cam.reset(); FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); S.upright = 1; S.acc = 0; retries.clear(); retries.push(c, 0);
   }
 
   // the wing for the ridge hawks: its place and ground track while it flies (they ride the wall with it), else null
@@ -907,6 +918,7 @@ export function createGliderPlayer(ctx) {
         Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
         return out;
       }
+      if (S.run) { const out = runCam(); stepMotes(out.pos); Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] }); return out; }
       const k = S.craft, Vg = Math.hypot(k.v.x + k.w.x, k.v.y + k.w.y, k.v.z + k.w.z) || 1;
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x; camPose.vy = k.v.y + k.w.y; camPose.vz = k.v.z + k.w.z;

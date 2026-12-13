@@ -1,7 +1,8 @@
 // The glider's hill launches as the landmarks draw them (tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json): for each ramp
 // of a hill (the region rows' hills, v2/sim/glider/hill.js), the timber deck down its slope on its posts, a windsock beside its top (a
 // shore flag: an orange pennant flown from the local wind, render/landmarks.js), and a gravel car park on the road above with two
-// cars, one with a hang glider's bag on its roof rack, one with a paraglider's pack in its open boot. Plain boxes, world-space
+// cars, one with a hang glider's bag on its roof rack, one with a paraglider's pack in its open boot. Plain boxes (the gravel laid on
+// the ground as a grid), world-space
 // triangles, the landmarks' plain material (kind 0); fine: a phone, which flies no glider, leaves them out.
 //   launchParts(heightAt) → { parts, flags }   flags: the windsocks' sites in the bake's flag rows
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
@@ -36,6 +37,16 @@ export function launchParts(heightAt) {
     quad([P(-1, 1, 0), P(1, 1, 0), P(1, 1, 1), P(-1, 1, 1)], [s[0], 0, s[1]]);
     quad([P(1, -1, 0), P(-1, -1, 0), P(-1, -1, 1), P(1, -1, 1)], [-s[0], 0, -s[1]]);
   };
+  // a patch laid on the ground: a grid hl × hw (half sizes, m) along yaw, each vertex lift m over the terrain
+  const drape = (name, cx, cz, yaw, hl, hw, lift = 0.08, n = 8) => {
+    const p = part(name), f = [Math.sin(yaw), -Math.cos(yaw)], sd = [Math.cos(yaw), Math.sin(yaw)], base = p.pos.length / 3, m = Math.max(2, Math.round(n * hw / hl));
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+      const a = (2 * i / n - 1) * hl, b = (2 * j / m - 1) * hw, x = cx + f[0] * a + sd[0] * b, z = cz + f[1] * a + sd[1] * b;
+      const e = 1, gx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), gz = (ground(x, z + e) - ground(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz);
+      p.pos.push(r3(x), r3(ground(x, z) + lift), r3(z)); p.nrm.push(r4(-gx / l), r4(1 / l), r4(-gz / l));
+    }
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = base + j * (n + 1) + i; p.idx.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); }
+  };
   const car = (x, z, yaw, colour, roof) => {
     const y = ground(x, z), f = [Math.sin(yaw), -Math.cos(yaw)];
     box(colour, x, y + 0.3, z, yaw, 2.2, 0.88, 0.75);
@@ -59,7 +70,7 @@ export function launchParts(heightAt) {
     // the car park: a gravel pull-out beside the road on the ramp's side, two cars nosed in
     const roadYaw = r.roadDeg * DEG, along = [Math.sin(roadYaw), -Math.cos(roadYaw)], toRamp = [r.at[0] - r.road[0], r.at[1] - r.road[1]], l = Math.hypot(...toRamp) || 1;
     const px = r.road[0] + (toRamp[0] / l) * 7, pz = r.road[1] + (toRamp[1] / l) * 7;
-    box('gravel', px, ground(px, pz) - 0.4, pz, roadYaw, 9, 4, 0.45);
+    drape('gravel', px, pz, roadYaw, 9, 4);
     const nose = Math.atan2(toRamp[0], -toRamp[1]);   // nosed in toward the ramp
     car(px + along[0] * 3.5, pz + along[1] * 3.5, nose, 'carA', 'hang');
     car(px - along[0] * 3.5, pz - along[1] * 3.5, nose, 'carB', 'para');
