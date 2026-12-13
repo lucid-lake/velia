@@ -94,6 +94,7 @@ export const KEY_GLIDER = { id: 'glider', title: 'Glider',
   { id: 'g-pitch', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'dive, climb', g: 'Sim: faster, slower; near the ground, S flares', modes: ['glider'] },
   { id: 'g-brake', k: ['Space'], codes: ['Space'], v: 'brake: drop', g: 'Arcade only; with W too: drop fast', modes: ['glider'] },
   { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },
+  { id: 'g-smoke', k: ['G'], codes: ['KeyG'], v: 'wingtip smoke', g: 'on by itself in a course; your pick is kept', modes: ['glider'] },
   { id: 'g-again', k: ['R'], codes: ['KeyR'], v: 'try again', g: 'after a crash: back 5 s, on the same line', modes: ['glider'] },
 ] };
 
@@ -115,7 +116,7 @@ export const KEY_PANEL = Object.freeze({
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
   glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-pitch', word: 'dive, climb', pro: false }, { ref: 'g-pitch', word: 'Sim: speed, flare', pro: true }, { ref: 'g-brake', word: 'Arcade: drop', pro: false },
-    { ref: 'g-view', word: 'view' }, { ref: 'g-again', word: 'try again' }, { ref: 'switch', word: 'back to the boat', gap: true },
+    { ref: 'g-view', word: 'view' }, { ref: 'g-smoke', word: 'smoke' }, { ref: 'g-again', word: 'try again' }, { ref: 'switch', word: 'back to the boat', gap: true },
     { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Fly low over trees or water: the flow gives you speed.', pro: false },
     { tip: 'Keep the speed needle on the solid arc.', pro: true }, { tip: 'Land into the wind, on a beach or a field.' }],
   map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }],

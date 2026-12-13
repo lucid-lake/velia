@@ -224,7 +224,8 @@ ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
    (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
-   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked */
+   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
+   glider picked adds only its flights' line */
 ${P} .lk-plan{--lk-strip0:36px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
 ${T} .lk-plan{--lk-strip0:44px}
 ${P} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:${Math.max(0, activityRows().length - 1)}}
@@ -560,13 +561,14 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   doc.addEventListener('keydown', onKey, true); doc.addEventListener('pointerdown', onPtr, true);
 
   // the strip's slot as tall as the tallest caption an offered row may show (CAP_AIR below it), measured on the strip's own width in its
-  // own font, again when the width, the rows or the font's load change; the slot never changes with the pick, so nothing under it moves
+  // own font, again when the width, the rows, the font's load or the glider's pick change; only the glider's flights' line grows it with
+  // the glider picked, so Sail and Tessie keep one slot and nothing under it moves between them
   let capKey = '';
   function fitCaption(live) {
     if (!tcap) return;
     const caps = live.map((b) => (b.dataset.vb === 'halcyon' ? '' : pickRow(b.dataset.vb)?.caption ?? '')).filter(Boolean);
-    const crafts = live.some((b) => b.dataset.vb === 'glider');
-    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}|${crafts}`;
+    const crafts = live.some((b) => b.dataset.vb === 'glider'), flights = crafts && boat === 'glider';
+    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}|${crafts}|${flights}`;
     if (key === capKey) return;
     capKey = key;
     let h = 0;
@@ -574,11 +576,11 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true');
       m.classList.remove('craft'); pill.appendChild(m);
       for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
-      // the glider's strip: its own height (the crafts' line, or two beside a third craft, and the flights' line) and the captions' air
-      // under it, so its second line clears the next rule
+      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge);
+      // with the glider picked its flights' line under them too, and the captions' air, so that second line clears the next rule
       if (crafts) {
-        m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = gliderStripHtml('', '');
-        h = Math.max(h, m.getBoundingClientRect().height);
+        m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = flights ? gliderStripHtml('', '') : craftsHtml('');
+        h = Math.max(h, m.getBoundingClientRect().height - (flights ? 0 : CAP_AIR));
       }
       m.remove();
     }
