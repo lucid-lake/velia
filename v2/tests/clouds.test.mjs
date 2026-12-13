@@ -71,7 +71,7 @@ test('the drift rides the shared wind at 1.5 × its speed, toward where it blows
   const z = cloudDrift(6, 123, 0); near(z[0], 0, 1e-12); near(z[1], 0, 1e-12);
 });
 
-test('the params record: 32 floats, the schedule and the deck in their slots, the storm cell and its towers only while a storm is on', () => {
+test('the params record: 36 floats, the schedule and the deck in their slots, the storm cell and its towers only while a storm is on', () => {
   const out = new Float32Array(PARAM_FLOATS);
   const w = createWeatherState(); w.cell = [1200, -900, 3000]; w.cover = 0.8; w.slab = 2500; w.shade = 0.6;
   w.shelfDrop = 460; w.under = 700; w.rainCore = 0.9; w.tall = 0.7;
@@ -82,7 +82,8 @@ test('the params record: 32 floats, the schedule and the deck in their slots, th
   assert.deepEqual(Array.from(out.subarray(12, 16)), [1200, -900, 3000, 0], 'off: no cover');
   assert.equal(out[16], 0); assert.equal(out[17], 0); near(out[18], DECK.density, 1e-7); assert.equal(out[19], 0);
   assert.equal(out[20], 7); assert.equal(out[21], 0.5);
-  assert.equal(PARAM_FLOATS, 32);
+  assert.equal(PARAM_FLOATS, 36);
+  assert.deepEqual(Array.from(out.subarray(32, 36)), [0, 0, 0, 0], 'Sail: no air mode');
   assert.deepEqual(Array.from(out.subarray(28, 32)), [0, 0, 0, 0], 'off: no towers');
   assert.deepEqual(Array.from(out.subarray(24, 28)), [1, 1, 1, 0], 'no light match given: v2\'s own light');
   fillParams(out, { match: [1.5, 9, 0.5] });
@@ -90,6 +91,9 @@ test('the params record: 32 floats, the schedule and the deck in their slots, th
   w.on = 1; fillParams(out, { weather: w });
   near(out[15], 0.8, 1e-6); assert.equal(out[16], 2500); near(out[17], 0.6, 1e-6);
   near(out[28], w.dir[0], 1e-6); near(out[29], w.dir[1], 1e-6); assert.equal(out[30], 0); near(out[31], 0.7, 1e-6);   // on: the cell's drift (storm round 2)
+  // air mode: the slab on the ceiling, the full-sphere key, the thermal map's centre and the clouds' weight
+  fillParams(out, { air: { cx: 1250, cz: -625, weight: 0.5, baseM: 1100, thickM: 900 } });
+  assert.deepEqual(Array.from(out.subarray(6, 8)), [1100, 900]); assert.deepEqual(Array.from(out.subarray(32, 36)), [1, 1250, -625, 0.5]);
   fillParams(out, { weather: { ...createWeatherState(), cell: [0, 0, 0] } });
   assert.equal(out[14], 1, 'a zero radius is clamped to 1 m');
 });
@@ -146,7 +150,7 @@ function fakeDevice() {
     createComputePipelineAsync: async (d) => { calls.pipelines.push(d.label); return { label: d.label }; },
     createRenderPipelineAsync: async (d) => ({ label: d.label }),
     createCommandEncoder: () => ({ beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups(...a) { calls.dispatches.push(a); }, end() {} }), finish: () => ({}) }),
-    queue: { writeBuffer: () => { calls.writes++; }, submit() {} },
+    queue: { writeBuffer: () => { calls.writes++; }, writeTexture: (dst, data) => { calls.textures = (calls.textures ?? 0) + 1; calls.texData = data; }, submit() {} },
     pushErrorScope() {}, popErrorScope: async () => null,
   };
 }

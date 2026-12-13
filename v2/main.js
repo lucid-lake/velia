@@ -49,7 +49,7 @@ import { createCaustics } from './render/caustics.js';
 import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
-import { V2_WEATHER, startSky } from './sim/clouds.js';   // the Weather menu's numbers: Clear has no cloud; the sky a page opens on
+import { skyMenu } from './sim/gliderSky.js';   // the Weather menu (v2's numbers: Clear has no cloud; the sky a page opens on) and the glider sky
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
@@ -71,7 +71,6 @@ import { createMusic, createLateCore } from './audio/music.js';   // music: v1's
 import { arriveOnEntry } from '../src/audio.js';   // music: the gesture that enters Sail cues a piece (v1's daysail)
 import { setStreamMusic } from '../src/audioFormat.js';   // music: every piece streams (no decoded PCM)
 import { visitSeed } from '../src/visitSeed.js';   // music: a seed per visit for the pieces' order (v1's)
-import { weatherMenu } from '../src/sim/weather/weatherMenu.js';
 import { createWeatherWind, steerFlow } from './sim/weatherWind.js';   // the one wind every weather effect reads (the rain, the clouds' drift, the gulls' calls, the storm's track)
 import { mistDrift, mistLevel, mistFlagOf } from './sim/mist.js';   // storm round 2: the spray mist's drift and level
 import { createWeatherLook, createLensWater, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
@@ -1115,7 +1114,7 @@ async function boot() {
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
   if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
   const deckCover = { value: clouds.deck.coverage };
-  const wx = weatherMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, W: V2_WEATHER, wave: feature('playGlider').on, start: startSky({ flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl }) });   // a phone: no Storm row; V2_WEATHER: Clear is cloudless (sim/clouds.js); start: Clear (startSky); wave: a Wave row where the glider flies
+  const gliderSky = skyMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, wave: feature('playGlider').on, start: { flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl } }), wx = gliderSky.menu;   // a phone: no Storm row; V2_WEATHER: Clear is cloudless (sim/clouds.js); start: Clear (startSky); wave: a Wave row where the glider flies
   if (pendingPick?.weather === 'storm' && wx.rows.some((r) => r.id === 'storm')) wx.pick('storm');   // the card's Storm, kept across the start's reload (the others: startSky)
   // the storm's place: a Storm picked from the Weather menu builds where she is, in a bay or on the open lake; she is never moved. Its
   // sea stays real there (fetch-limited: a bay's short fetch gives a small sea; sim/stormSea.js)
@@ -1595,13 +1594,14 @@ async function boot() {
     // storm round 2: the day's wind first, so the storm's step rides its steering flow (sim/weatherWind.js steerFlow: the cell's track)
     windNowAt(clock.hour);
     storm.update(clock.hour, { steer: steerFlow(windNow.dirDeg), cut: clock.cuts });
+    const airSky = plug('glider')?.play?.sky?.() ?? null; gliderSky.air(!!airSky);   // the glider's sky while it flies: its thermals' cumulus
     wx.update(clock.t);
     storm.waterWind(windNow, windStorm);   // the day's wind at the hour (windNow), then the outflow on it
     weatherWind.update({ eye, t: clock.t, windT: B ? B.t : clock.t, base: windNow, storm: { on: storm.weather.on, front: storm.weather.front[3] }, wave: wx.current() === 'wave', cut: clock.cuts });   // the one wind at the eye (outflow in)
     const lookNow = wlook.update({ cover: deckCover.value, on: storm.weather.on, dark: storm.weather.dark, rain: storm.weather.rain, gold: storm.weather.gold, t: clock.t, cut: clock.cuts });   // the weather's look, eased
     water.setWind(seaNow(windStorm));   // v1's sea at the boat (spectrum.js): the tables rebuilt only when the wind moves, re-weighted by the fetch
     coverNow = coverAt();
-    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0) });   // a time cut re-bakes the key at once (fix 2026-11-18)   // M5a: the drift, the key schedule's step, its params (one writeBuffer); M5e: the storm cell, the menu's coverage
+    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky });   // a time cut re-bakes the key at once (fix 2026-11-18)   // M5a: the drift, the key schedule's step, its params (one writeBuffer); M5e: the storm cell, the menu's coverage
     // the readback window sits on the boat (its float reads it); without one, on the eye as M2
     const g = B ? water.centreFor(B.state.x, B.state.z, clock.t) : water.centreFor(eye[0], eye[2], clock.t);
     underFill();   // phase 2a: the eye's depth under the drawn surface at the lens (play as Tessie only; 0 otherwise)

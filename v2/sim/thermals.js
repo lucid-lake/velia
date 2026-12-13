@@ -145,9 +145,10 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
     memo.set(key, row); stats.cells++;
     return row;
   }
-  // the house thermal's life in the cycle holding tReal, or null when it does not fire in that cycle
-  function life(i, j, row, tReal) {
-    const c = Math.floor((tReal + row.phase) / row.period);
+  // the house thermal's life in the cycle holding tReal (or in cycle c), or null when it does not fire in that cycle
+  const cycleOf = (row, tReal) => Math.floor((tReal + row.phase) / row.period);
+  const life = (i, j, row, tReal) => lifeIn(i, j, row, cycleOf(row, tReal));
+  function lifeIn(i, j, row, c) {
     const r = mulberry32(cellSeed(i, j, c, seed));
     const L = T.lifeS[0] + r() * (T.lifeS[1] - T.lifeS[0]);
     const room = row.period - L - 2 * T.fadeS - T.gapS;
@@ -191,6 +192,14 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
 
   const anchorRows = anchors.map(([x, z]) => pointRow(x, z, height(x, z), 0));
   const cellOf = (x, z) => [Math.floor(x / T.cellM), Math.floor(z / T.cellM)];
+  // a life's record at its full strength (the clouds read a thermal's working strength through its birth and after its end)
+  const putLife = (out, m, kind, id, i, j, row, born, L, tReal, hour, sun, env) => {
+    const o = out[m] ?? (out[m] = {});
+    const working = L === Infinity ? tReal : Math.min(Math.max(tReal, born), born + L);
+    if (!fill(o, kind, id, i, j, row, born, L, working, hour, sun, env)) return false;
+    o.ended = L === Infinity ? -Infinity : tReal - (born + L); o.hmax = row.hmax;
+    return true;
+  };
 
   return {
     T, stats,
@@ -228,6 +237,37 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
         if (!row || Math.hypot(row.sx - x, row.sz - z) > r) continue;
         const l = life(i, j, row, tReal);
         if (l) put('house', ((i + 128) * 256 + (j + 128)) * 4096 + (((l.c % 4095) + 4095) % 4095), i, j, row, l.born, l.L, tReal, hour, sun, env);
+      }
+      return m;
+    },
+    // the lives a sky reads (sim/thermalClouds.js): every thermal within r of (x, z) that is alive now or ended under keepS ago (a
+    // house cell's life in this cycle, else in the last one), each filled at its working strength (amp 1) at the hour, with
+    // ended: seconds since its life ended (negative while it works; −Infinity for an anchor) and hmax: its source's noon heating.
+    // Fills out[0..n); out grows as needed
+    lives(x, z, r, tReal, hour, sun, env, out, keepS) {
+      let m = 0;
+      for (let k = 0; k < anchorRows.length; k++) {
+        const a = anchorRows[k];
+        if (Math.hypot(a.sx - x, a.sz - z) > r) continue;
+        const [i, j] = cellOf(a.sx, a.sz);
+        if (putLife(out, m, 'anchor', -1 - k, i, j, a, -Infinity, Infinity, tReal, hour, sun, env)) m++;
+      }
+      for (const p of pins) {
+        const off = env?.drift ? env.drift(p.id) : null, px = p.row.sx + (off?.x ?? 0), pz = p.row.sz + (off?.z ?? 0);
+        if (Math.hypot(px - x, pz - z) <= r + T.cellM && tReal - (p.born + p.L) < keepS && putLife(out, m, 'launch', p.id, p.i, p.j, p.row, p.born, p.L, tReal, hour, sun, env)) m++;
+      }
+      const i0 = Math.floor((x - r) / T.cellM), i1 = Math.floor((x + r) / T.cellM), j0 = Math.floor((z - r) / T.cellM), j1 = Math.floor((z + r) / T.cellM);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        if (pins.some((p) => p.i === i && p.j === j)) continue;
+        if (anchorRows.some((a) => Math.floor(a.sx / T.cellM) === i && Math.floor(a.sz / T.cellM) === j)) continue;
+        const row = cell(i, j);
+        if (!row || Math.hypot(row.sx - x, row.sz - z) > r) continue;
+        const c = cycleOf(row, tReal);
+        let l = lifeIn(i, j, row, c);
+        if (l && tReal < l.born - T.fadeS) l = null;   // this cycle's life is still to come: the last cycle's may still be fading
+        l ??= lifeIn(i, j, row, c - 1);
+        if (l && tReal - (l.born + l.L) >= keepS) l = null;
+        if (l && putLife(out, m, 'house', ((i + 128) * 256 + (j + 128)) * 4096 + (((l.c % 4095) + 4095) % 4095), i, j, row, l.born, l.L, tReal, hour, sun, env)) m++;
       }
       return m;
     },

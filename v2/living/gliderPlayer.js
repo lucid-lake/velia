@@ -34,6 +34,7 @@
 //                    now (Arcade or Sim), from the same point
 //   G.flight         the flight flown: 'pro' (Sim) or 'arcade' (the keys panel's rows), null on the ground
 //   G.surface(x, z)  the crowns, the ground or the lake there (m above the lake: the surface a wing meets)
+//   G.sky()          the cumulus over the strong thermals round the craft while it flies (sim/thermalClouds.js; render/clouds.js air), or null
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures; shown: where the wing was last drawn, or null;
 //               eye: the last view's lens; wind: the air's horizontal wind at the craft [x, z] m/s; hour: the page's hour); its state
 //               'launch' while an entry waits (the pipelines, the trees) or its launch is still
@@ -90,6 +91,7 @@ import { createCourseAir, courseWind } from '../sim/glider/courseAir.js';
 import { createCourseHud, courseEndModel, bestKey } from '../ui/gliderGame.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
+import { THERMAL_CLOUDS, pickClouds } from '../sim/thermalClouds.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
 
 const DT = 1 / 60, DEG = Math.PI / 180;
@@ -201,6 +203,7 @@ export function createGliderPlayer(ctx) {
   const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
   const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim(), lines = createSpeedLines(), groundV = { x: 0, y: 0, z: 0 };   // the thermals' motes (160 at most), then the feet's spray and the arcade's speed lines, or the crash's particles
   const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
+  const skyLives = [], skyRec = { clouds: [], n: 0, version: 0, x: 0, z: 0, ceilM: thermals.T.ceilM, t: -Infinity, hour: NaN, air: null };   // self.sky
   let sprayN = 0;
   const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
   let moteN = 0, endCard = null, dials = null;
@@ -974,6 +977,19 @@ export function createGliderPlayer(ctx) {
     // the ground point under the craft (the busy lake, the kayaks' launch), its heading and its height
     pose() { const p = S.craft?.p; return S.active && p ? { x: p.x, z: p.z, heading: S.craft.heading, alt: p.y, craft: polar.id } : null; },
     trail: () => trail.points,   // the flight's track (its lens on the chart draws it in the boat's track's place)
+    // the glider's sky while it flies (render/clouds.js update's air): the cumulus over the strong thermals round the craft (sim/thermalClouds.js),
+    // re-read once a real second and at once when the hour moves (a clock cut); version counts the re-reads; null on the ground
+    sky() {
+      const c = S.craft;
+      if (!S.active || !c) return null;
+      const hour = ctx.hour(), C = THERMAL_CLOUDS;
+      if (tReal - skyRec.t >= C.refreshS || Math.abs(hour - skyRec.hour) >= C.hourStep || skyRec.air !== air) {
+        const n = air.lives(c.p, C.reachM, skyLives, C.decayS);
+        skyRec.n = pickClouds(skyLives, n, { ceilM: skyRec.ceilM, tReal }, skyRec.clouds);
+        skyRec.x = c.p.x; skyRec.z = c.p.z; skyRec.t = tReal; skyRec.hour = hour; skyRec.air = air; skyRec.version++;
+      }
+      return skyRec;
+    },
     // the glider's lens on the chart (ui/chart/flightLayer.js): the craft and its heights, its track, the air the sim holds now (the live
     // thermals within LIFT.nearM, the region rows' ridges with the wind onto each face), where it can land (the region rows' fields, the
     // beaches round its launch), its launch and the glide's reach from here; null while it does not fly

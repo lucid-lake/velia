@@ -781,7 +781,7 @@ ${STORM_FOG_WGSL}
   // the v1 grade (2026-11-18): under the storm's dark the deck reads soft (v1's per-pixel deck in its fog), not the key's hard
   // cauliflower clumps: the key's mip chain (STORM_OVERCAST.lod) takes over as the storm darkens, gone in the clearing's gold
   if (F.storm.x > 0.5) { k = mix(k, cloudAtLod(d, ${STORM_OVERCAST.lod.toFixed(1)}), smoothstep(0.3, 0.9, F.storm.z) * (1.0 - F.storm.w)); }
-  k = mix(vec4f(0.0, 0.0, 0.0, 1.0), k, smoothstep(-0.004, 0.0, d.y));   // M5a: the deck over the sky and the discs (its light is premultiplied; a its transmittance)
+  k = mix(vec4f(0.0, 0.0, 0.0, 1.0), k, max(smoothstep(-0.004, 0.0, d.y), step(0.5, CL.i.x)));   // M5a: the deck over the sky and the discs (its light is premultiplied; a its transmittance); air mode's key holds the clouds under the horizon too
   // #18: a storm's thick deck seals the sun's disc and the low sun's glow (v1's cloudSeal: under 1.5 % of the light through it, none)
   var Ta = k.a; if (F.storm.x > 0.5) { Ta = k.a * mix(1.0, smoothstep(0.015, 0.05, k.a), F.cell.w); }
   var o = c * Ta + k.rgb;
