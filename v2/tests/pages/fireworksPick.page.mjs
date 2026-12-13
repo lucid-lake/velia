@@ -27,10 +27,15 @@ async function playerCase({ label, ipad }) {
     if (!(await t.eval(READ, null, `${label}: read`)).open) {
       // the bar fades when the player is idle (src/ui/calmHud.js): a mouse move, or a tap on the water, brings it back, as a player does
       if (ipad) await t.page.touchscreen.tap(590, 560); else { await t.page.mouse.move(600, 400); await t.page.mouse.move(620, 410); }
-      await t.until((sel) => { const b = document.querySelector(sel); return !!b && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && +getComputedStyle(b.closest('.lk-view')).opacity > 0.9; }, PILL, { what: `${label}: the bar back`, within: 3, alsoWall: true });
+      const shown = (sel) => {
+        const b = document.querySelector(sel);
+        return !!b && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && +getComputedStyle(b.closest('.lk-view')).opacity > 0.9;
+      };
+      await t.until(shown, PILL, { what: `${label}: the bar back`, within: 3, alsoWall: true });
       await press(PILL);
     }
-    await t.until(() => !document.querySelector('div[role=dialog].lk-cond').hidden && !!document.querySelector('div[role=dialog].lk-cond .arc .fwb'), null, { what: `${label}: the sheet open`, within: 3, alsoWall: true });
+    const up = (sel) => !document.querySelector(sel).hidden && !!document.querySelector(`${sel} .arc .fwb`);
+    await t.until(up, SHEET, { what: `${label}: the sheet open`, within: 3, alsoWall: true });
   };
   // the show after a pick: the cut lands 10 game s before it, the sheet closes, the show's clock runs and shells go up
   const showAfterPick = async (what, h0) => {
@@ -38,7 +43,9 @@ async function playerCase({ label, ipad }) {
     const a = await t.eval(READ, null, `${what}: after the cut`);
     h.check(Math.abs(a.hour - (SHOW0 - LEAD)) < 0.004, `${what}: the clock lands 10 game s before the show (${a.hour.toFixed(4)} h, want ${(SHOW0 - LEAD).toFixed(4)})`);
     h.check(!a.open, `${what}: the sheet closes on the pick`);
-    const b = await t.until(() => { const f = window.__velia.stats().fireworks ?? {}; return f.showT != null && f.showT > 2 && f.spawned > 0; }, null, { what: `${what}: the show plays`, within: 8, alsoWall: true }).then(() => true, (e) => { console.log(String(e.message).slice(0, 300)); return false; });
+    const plays = () => { const f = window.__velia.stats().fireworks ?? {}; return f.showT != null && f.showT > 2 && f.spawned > 0; };
+    const b = await t.until(plays, null, { what: `${what}: the show plays`, within: 8, alsoWall: true })
+      .then(() => true, (e) => { console.log(String(e.message).slice(0, 300)); return false; });
     const s = await t.eval(READ, null, `${what}: the show`);
     h.check(b, `${what}: the show plays (show clock ${s.showT}, ${s.spawned} shells)`);
   };
