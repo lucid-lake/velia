@@ -2,7 +2,8 @@
 // reads between the crowns, at its 1 to 10 m scale (render/terrain.js calls these where the floor, the open ground and the granite are
 // drawn; each feature fades to its mean as a pixel grows past it, so nothing shimmers from higher up):
 //   under the stand    needle duff, warm brown and uneven, darker under the crowns; manzanita clumps (dark olive, 3 to 8 m); granite
-//                      boulders breaking through (2 to 5 m); fallen logs (6 to 15 m long, silver-grey, a few a hectare)
+//                      boulders breaking through (2 to 5 m: warm lichen grey, a lit and a shaded side, a shadow on the duff); fallen
+//                      logs (6 to 15 m long, weathered brown-grey, round: lit on the sun's side, a shadow beside, tapered ends)
 //   in the clearings   dry meadow grass (straw, greener in its hollows) with bare decomposed-granite patches and a footpath winding
 //                      through
 //   on the granite     small pines rooted in its cracks: dark crowns 2 to 3 m across, along the joints
@@ -10,8 +11,8 @@
 export const AIR_FLOOR = Object.freeze({
   duff: Object.freeze([[0.088, 0.066, 0.044], [0.128, 0.098, 0.064]]),
   manzanita: Object.freeze([0.040, 0.054, 0.028]),
-  boulder: Object.freeze([0.12, 0.11, 0.092]),   // lichen-dark granite under the trees
-  log: Object.freeze([0.13, 0.115, 0.095]),   // weathered grey-brown
+  boulder: Object.freeze([0.14, 0.12, 0.088]),   // lichen-dark granite under the trees (warm: the sky's blue in the shade cools it)
+  log: Object.freeze([0.105, 0.088, 0.064]),   // weathered brown-grey, darker than the duff's light patches
   logCell: 16,          // m: one log a cell at most
   logShare: 0.35,       // of the cells
   meadow: Object.freeze([[0.122, 0.104, 0.064], [0.088, 0.094, 0.048]]),
@@ -30,20 +31,32 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 export const AIR_FLOOR_WGSL = `
 fn afEdge(x: f32, a: f32, b: f32, fp: f32, s: f32) -> f32 { let w = 0.5 * fp / s; return smoothstep(a - w, b + w, x); }
 fn afSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let ba = b - a; let t = clamp(dot(p - a, ba) / dot(ba, ba), 0.0, 1.0); return length(p - a - ba * t); }
-// the floor under the stand at xz: its albedo; shade: the crowns' shade over it (the canopy map's r)
-fn airDuff(xz: vec2f, fp: f32, shade: f32) -> vec3f {
+// the floor under the stand at xz: its albedo; shade: the crowns' shade over it (the canopy map's r); sd: the sun's level direction
+// (toward it, its length the sun's level share: a high sun lights the boulders' and logs' tops, a low one their sides)
+fn airDuff(xz: vec2f, fp: f32, shade: f32, sd: vec2f) -> vec3f {
+  let sl = length(sd); let su = select(vec2f(1.0, 0.0), sd / max(sl, 1e-4), sl > 1e-4);
   let n1 = vnoise(xz / 3.1 + vec2f(5.3, 1.9)); let n2 = vnoise(xz / 13.0 + vec2f(2.1, 7.7));
   var n3 = 0.5; if (fp < 1.0) { n3 = mix(vnoise(xz / 0.9), 0.5, fp); }   // (the finest grain only while a pixel is under a metre)
   var c = mix(${v3(AIR_FLOOR.duff[0])}, ${v3(AIR_FLOOR.duff[1])}, n2) * (0.84 + 0.3 * mix(n1, 0.5, saturate(fp / 3.0)) + 0.1 * n3);
   c *= 1.0 - 0.25 * shade;   // under a crown: needles thicker and damp
   let mz = afEdge(vnoise(xz / 6.5 + vec2f(9.1, 3.3)) * 0.75 + n1 * 0.25, 0.6, 0.68, fp, 5.0);
   c = mix(c, ${v3(AIR_FLOOR.manzanita)} * (0.8 + 0.4 * n3), mz * (1.0 - 0.6 * shade));
-  // boulders: few, broken outlines (the grain cuts their edge), each its own tone
-  let bd = afEdge(vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0);
-  c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * n2), bd);
+  // boulders: few, broken outlines (the grain cuts their edge), each its own tone; a dome on the boulder's field: lit where the
+  // field falls toward the sun, shaded where it falls away, and its shadow on the duff away from the sun (gone past a 3 m pixel)
+  let bf = vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25;
+  let bd = afEdge(bf, 0.74, 0.78, fp, 3.0);
+  var bl = 1.0;
+  if (fp < 3.0) {
+    let bfS = vnoise((xz + su * 0.6) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25;
+    let bsh = afEdge(vnoise((xz + su * (0.6 + 1.6 * sl)) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0) * (1.0 - bd);
+    let fade = 1.0 - smoothstep(1.0, 3.0, fp);
+    c *= 1.0 - 0.45 * bsh * sl * fade;
+    bl = 1.0 + clamp((bf - bfS) * 6.0, -0.45, 0.3) * sl * fade;
+  }
+  c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * n2) * bl, bd);
   // the fallen logs: a cell's log by its hash (its centre, its angle, its length), the log's width 0.6 m; gone past a 1.2 m pixel
   // (no cells read there). A log is at most 7.5 m from its cell's centre, so the cell and its nearer neighbours hold every log here
-  var lg = 0.0;
+  var lg = 0.0; var lgLit = 1.0; var lgSh = 0.0;
   if (fp < 1.2) {
     let cell = floor(xz / ${AIR_FLOOR.logCell.toFixed(1)});
     let nb = select(vec2f(-1.0), vec2f(1.0), fract(xz / ${AIR_FLOOR.logCell.toFixed(1)}) > vec2f(0.5));
@@ -52,12 +65,20 @@ fn airDuff(xz: vec2f, fp: f32, shade: f32) -> vec3f {
       if (h > ${AIR_FLOOR.logShare.toFixed(2)}) { continue; }
       let c0 = (q + vec2f(hash(q + vec2f(1.1, 0.0)), hash(q + vec2f(0.0, 2.3)))) * ${AIR_FLOOR.logCell.toFixed(1)};
       let an = hash(q + vec2f(5.5, 5.5)) * 3.1416; let half = 3.0 + 4.5 * hash(q + vec2f(8.8, 1.2));
-      let ax = vec2f(cos(an), sin(an)) * half;
-      lg = max(lg, saturate(0.5 - (afSeg(xz, c0 - ax, c0 + ax) - 0.3) / max(fp, 0.05)));
+      let au = vec2f(cos(an), sin(an)); let ax = au * half;
+      // the log's width tapers to its ends (a broken top, a root end), its cross-section a cylinder: across it, the side toward the
+      // sun lit, the far side shaded; beside it on the far side its shadow
+      let rel = xz - c0; let al = clamp(dot(rel, au) / half, -1.0, 1.0); let w = 0.3 * (1.0 - 0.45 * al * al);
+      let side = dot(rel, vec2f(-au.y, au.x)) / w;
+      let cov = saturate(0.5 - (afSeg(xz, c0 - ax, c0 + ax) - w) / max(fp, 0.05));
+      if (cov > lg) { lg = cov; lgLit = 1.0 + 0.45 * clamp(side * dot(vec2f(-au.y, au.x), su), -1.0, 1.0) * sl; }
+      lgSh = max(lgSh, saturate(0.5 - (afSeg(xz + su * (0.25 + 0.5 * sl), c0 - ax, c0 + ax) - w) / max(fp, 0.05)));
     }
-    lg *= 1.0 - smoothstep(0.4, 1.2, fp);
+    let fade = 1.0 - smoothstep(0.4, 1.2, fp);
+    lg *= fade; lgSh *= fade * (1.0 - lg);
   }
-  return mix(c, ${v3(AIR_FLOOR.log)} * (0.85 + 0.3 * n3), lg);
+  c *= 1.0 - 0.4 * lgSh * sl;
+  return mix(c, ${v3(AIR_FLOOR.log)} * (0.85 + 0.3 * n3) * lgLit, lg);
 }
 // a clearing's dry meadow at xz: straw grass, greener in its hollows, bare patches and a footpath
 fn airMeadow(xz: vec2f, fp: f32) -> vec3f {

@@ -2,7 +2,7 @@
 // scene's slope (living/airScene.js forest) from 800 m to 20 m over the stand's crowns, 1.5 % lower each step, nothing appears or goes at
 // once: between two frames, once the earlier one is zoomed about the point under the eye as the descent moves things (the ground by
 // the heights' ratio, the crowns nearer the eye by more: up to ZOOMS steps of it, each block taking the zoom and the neighbour that
-// explain it best), no frame has more than 0.5 % of its area change by a pop. Read on 4 × 4 px blocks (a block's mean, so the
+// explain it best), no frame has more than 0.3 % of its area change by a pop. Read at 1,280 × 720 on 2 × 2 px blocks (a block's mean, so the
 // sub-pixel shimmer of a moving view is not a pop), a pop being a block whose brightness moves by more than POP of 255; the cards,
 // the near meshes, the canopy map's rebuilds (its texel grows with the height), the fill and the far blanket all hand over in it.
 // A live page (a capture's hand-overs snap, a player's dissolve): the descent at the frames' own pace, two frames a step.
@@ -16,7 +16,7 @@ const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : proces
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 640, H = 360, B = 4, POP = 40, MAX_SHARE = 0.005, TOP = 800, BOTTOM = 20, STEP = 0.985, ZOOMS = 4;
+const W = 1280, H = 720, B = 2, POP = 24, MAX_SHARE = 0.003, TOP = 800, BOTTOM = 20, STEP = 0.985, ZOOMS = 4;
 const DEBUG = argv.includes('--debug');
 const S = AIR_SCENES.forest, SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });

@@ -97,7 +97,7 @@ export const WATER_WGSL = `const WK = ${v3(WATER.K)}; const RINF = ${v3(WATER.Ri
 // --- the WGSL pieces (the water shares the bindings and the height function at its own group) ---
 export const TERRAIN_STRUCT = `
 struct Level { a: vec4f, b: vec4f }   // a: x0, z0, 1/step, held (0 | 1); b: w, h, step, 0
-struct TerrainU { lv: array<Level, ${SLOTS.length}>, cv: array<Level, ${COVER_SLOTS.length}>, hs: vec4f, season: vec4f, season2: vec4f, forest: vec4f, canopy: vec4f, canopy2: vec4f, cmap: vec4f, cmap2: vec4f }`;   // forest: M5b's card range (thin, fade, far, on); T3's canopy grid: x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel; air mode's canopy map (render/canopyMap.js): x0, z0, texel, n | on
+struct TerrainU { lv: array<Level, ${SLOTS.length}>, cv: array<Level, ${COVER_SLOTS.length}>, hs: vec4f, season: vec4f, season2: vec4f, forest: vec4f, canopy: vec4f, canopy2: vec4f, cmap: vec4f, cmap2: vec4f, cmap3: vec4f }`;   // forest: M5b's card range (thin, fade, far, on); T3's canopy grid: x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel; air mode's canopy map (render/canopyMap.js U): x0, z0, texel, n | on, the old map's weight, the shown half | the old map's x0, z0, texel
 // the heights group (the water's group 3, the probe's group 0; the first six bindings of the terrain's own group 2)
 export const TERRAIN_BIND = (g) => `${TERRAIN_STRUCT}
 @group(${g}) @binding(0) var<uniform> TU: TerrainU;
@@ -764,7 +764,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     }
     // air mode's canopy map here (render/canopyMap.js): its weight and its shade and shadow, read once for the floor and its light
     var cmW = 0.0; var cm = vec2f(0.0);
-    if (TU.cmap2.x > 0.5) { cmW = cmapIn(p.xz); if (cmW > 0.0) { cm = cmapAt(p.xz, fp); } }
+    if (TU.cmap2.x > 0.5) { cmW = cmapIn(p.xz); if (cmW > 0.0) { cm = cmapAt(p.xz, fp, s.xz); } }
     // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
     // the fallen logs; in the clearings the dry meadow with its bare patches and a path
     if (cmW > 0.0) {
@@ -774,7 +774,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         // ground is open (the open ground's understory weight)
         let under = smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz);
         let wD = under * aw; let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;
-        if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x), wD); }
+        if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x, s.xz), wD); }
         if (wM > 0.01) { A = mix(A, airMeadow(p.xz, fp), wM); }
       }
     }
@@ -1424,10 +1424,10 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     { binding: 2, visibility: C, storageTexture: { access: 'write-only', format: 'rgba8unorm' } }] });
   const kbgl1 = device.createBindGroupLayout({ label: 'terrain-bake-cover', entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, ...COVER_SLOTS.map((s, k) => ({ binding: 1 + k, visibility: C, texture: { sampleType: 'uint' } }))] });
 
-  const UFLOATS = (nS + nC) * 8 + 32;
+  const UFLOATS = (nS + nC) * 8 + 36;
   const forestU = [2500, 6000, 8000, 0];   // M5b: the cards' range (setForest): thin, fade, far, on
   const canopyU = [0, 0, 1, 1, 1, 0, 2, 1];   // T3: the canopy grid (x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel)
-  const cmapU = [0, 0, 1, 1, 0, 0, 0, 0];   // air mode's canopy map (x0, z0, texel, n | on): off until its first map
+  const cmapU = [0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0];   // air mode's canopy map (render/canopyMap.js U): off until its first map
   const uData = new Float32Array(UFLOATS);
   const ubuf = device.createBuffer({ label: 'terrain-levels', size: UFLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const instBuf = device.createBuffer({ label: 'terrain-instances', size: TREE.maxInstances * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -1455,7 +1455,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     uData[o + 8] = season.grassDry; uData[o + 9] = season.bloom; uData[o + 10] = treeline; uData[o + 11] = surfaceY0;
     for (let i = 0; i < 4; i++) uData[o + 12 + i] = forestU[i];
     for (let i = 0; i < 8; i++) uData[o + 16 + i] = canopyU[i];
-    for (let i = 0; i < 8; i++) uData[o + 24 + i] = cmapU[i];
+    for (let i = 0; i < 12; i++) uData[o + 24 + i] = cmapU[i];
     device.queue.writeBuffer(ubuf, 0, uData);
   }
   let bg = null, hbg = null, cbg = null;
@@ -1662,8 +1662,8 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     setLook(o) { Object.assign(look, o); writeM5c(); },
     // M5b: the forest's card range (v2/forest/lod.js FOREST): the floor shows under the drawn trees, the canopy past them
     setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },   // T3: the cards' wmax (the canopy takes what they leave)
-    // air mode's canopy map's record (render/canopyMap.js U: x0, z0, texel, n, on), when a new map is in or it goes off
-    setCanopyMap(u) { for (let i = 0; i < 8; i++) cmapU[i] = u[i]; writeLevels(); },
+    // air mode's canopy map's record (render/canopyMap.js U), when a new map is in, while it fades in, or when it goes off
+    setCanopyMap(u) { for (let i = 0; i < 12; i++) cmapU[i] = u[i]; writeLevels(); },
     setCanopyOn(on) { if (ext.canopy) { canopyU[5] = on ? 1 : 0; writeLevels(); } },   // T3: the in-page A/B (the canopy layer off and on, the same frame)
     get bindGroup() { return bg; },
     get bakes() { return bakes; },
