@@ -34,7 +34,9 @@ export function pickMenu({ button, host, name, rows, current = () => null, pick,
   host.appendChild(m);
   let built = '';
   const build = () => {
-    const html = rows().map((r, i, all) => (!r ? '' : `<button type="button"${i && !all[i - 1] ? ' class="sep"' : ''} role="menuitemradio" aria-checked="false" data-id="${esc(r[0])}"><svg viewBox="0 0 24 24" aria-hidden="true">${r[2] ?? ''}</svg>${esc(r[1])}</button>`)).join('');
+    const row = ([id, word, icon], sep) => `<button type="button"${sep ? ' class="sep"' : ''} role="menuitemradio" aria-checked="false" data-id="${esc(id)}">`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${icon ?? ''}</svg>${esc(word)}</button>`;
+    const html = rows().map((r, i, all) => (r ? row(r, i > 0 && !all[i - 1]) : '')).join('');
     if (html !== built) { built = html; m.innerHTML = html; }
     const now = [current()].flat();
     for (const b of m.querySelectorAll('button')) { const on = now.includes(b.dataset.id); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
