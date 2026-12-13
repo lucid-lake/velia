@@ -7,8 +7,9 @@
 // (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeScreen, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
 import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
+import { SMOKE_WGSL } from '../render/wingSmoke.js';
 import { createSunRays } from '../render/sunRays.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
@@ -55,14 +56,15 @@ test('a soft line at any depth: its core at most 1.5 px a side at 1x and 3 px at
     }
     // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
     const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
-    assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.33, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
-    assert.ok(far.half >= SMOKE.minPx * k && far.alpha < 0.5, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
+    assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.7, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
+    // visible over a busy background: a core at least 1.3 px a side and, even at 800 m, over half of its alpha
+    assert.ok(far.half >= 1.3 * k && far.alpha >= 0.55 && far.alpha < 0.8, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
   }
 });
 
-test('the stretch nearest the eye fades but stays faintly visible: a third of its alpha at the eye, rising evenly to all of it from 16 m; its width never grows there', () => {
-  assert.ok(smokeNear(0) === SMOKE.nearMin && smokeNear(2) === SMOKE.nearMin && SMOKE.nearMin >= 0.25 && SMOKE.nearMin <= 0.4, `at the eye ${smokeNear(0)}: faint, not gone`);
-  assert.ok(smokeNear(16) === 1 && smokeNear(400) === 1, 'from 16 m all of it');
+test('the stretch nearest the eye fades but stays visible: half its alpha at the eye, rising evenly to all of it from 10 m; its width never grows there', () => {
+  assert.ok(smokeNear(0) === SMOKE.nearMin && smokeNear(2) === SMOKE.nearMin && SMOKE.nearMin >= 0.45 && SMOKE.nearMin <= 0.6, `at the eye ${smokeNear(0)}: faint, not gone`);
+  assert.ok(smokeNear(10) === 1 && smokeNear(400) === 1, 'from 10 m all of it');
   let last = 0;
   for (let d = 0; d <= 40; d += 0.5) { const v = smokeNear(d); assert.ok(v >= last, `rising at ${d} m`); last = v; }
   // no band by a chase camera: however close, the core stays the cap and the whole width stays a few pixels
@@ -73,11 +75,11 @@ test('the stretch nearest the eye fades but stays faintly visible: a third of it
 test('it puffs and thins along the trail: wider where denser, its alpha translucent at the thin stretches, each tip its own', () => {
   for (const k of [0, 1]) {
     const r = puffRange(k);
-    assert.ok(r.w[0] <= 0.8 && r.w[1] >= 1.25 && r.a[0] <= 0.7 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
+    assert.ok(r.w[0] <= 0.8 && r.w[1] >= 1.25 && r.a[0] <= 0.8 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
   }
   const p = smokePuff(50, 0), q = smokePuff(50, 1);
   assert.ok(p.w !== q.w);
-  assert.ok(SMOKE.alpha <= 0.8, `the core ${SMOKE.alpha}: translucent, not solid`);
+  assert.ok(SMOKE.alpha <= 0.9, `the core ${SMOKE.alpha}: translucent, not solid`);
 });
 
 // the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
@@ -113,13 +115,76 @@ test('a nearly straight line with fine, dense, uneven, jagged wobbles of mixed s
   assert.ok(Math.max(...line(0, 0.05, 40, 40, 0, 0.02).map(Math.abs)) < 0.05, 'fresh: straight');
 });
 
+// a trail seen d m off by a 55° lens at `lines` lines: a pixel is mpp m across, k720 the lines over 720
+const seenAt = (d, lines = 720) => ({ mpp: d / (0.5 * lines * (1 / Math.tan((55 * Math.PI) / 360))), k720: Math.max(1, lines / 720) });
+// the screen-sized wobble in 720-line pixels along 400 m of tip k's trail, sampled each 0.01 m
+const screenLine = (d, k, axis, lines = 720) => {
+  const v = seenAt(d, lines);
+  return Array.from({ length: 40001 }, (_, i) => smokeScreen(40 + i * 0.01, 15, k, v.mpp, v.k720)[axis] / (v.mpp * v.k720));
+};
+
+test('a wobble sized on the screen, so the thread reads jagged at chase and far range: a few pixels of lateral jitter in dense small cells at 40 to 900 m, no big meander, each tip its own', () => {
+  for (const d of [40, 150, 400, 900]) for (const k of [0, 1]) for (const axis of [0, 1]) {
+    const Y = screenLine(d, k, axis), rms = Math.sqrt(Y.reduce((a, y) => a + y * y, 0) / Y.length), peak = Math.max(...Y.map(Math.abs));
+    assert.ok(rms >= 0.8 && rms <= 4.5 && peak <= 14, `${d} m, tip ${k}, axis ${axis}: ${rms.toFixed(2)} px rms, ${peak.toFixed(1)} px at most`);
+    // dense: the line along the trail turns (a local extreme) at least every 14 px of its run
+    const pxPerM = 1 / seenAt(d).mpp, step = 0.01;
+    let turns = 0;
+    for (let i = 1; i < Y.length - 1; i++) if ((Y[i] - Y[i - 1]) * (Y[i + 1] - Y[i]) < 0) turns++;
+    const run = 400 * pxPerM;
+    assert.ok(turns >= run / 14 || d >= 900, `${d} m: ${turns} turns over ${run.toFixed(0)} px of the line`);
+  }
+  assert.notEqual(smokeScreen(100, 15, 0, 0.2)[0], smokeScreen(100, 15, 1, 0.2)[0], 'each tip its own');
+});
+
+test('the screen-sized wobble reads the same at 1x and 2x (the same metres), is gone at birth, and drops its cells that fall under a pixel or grow past a meander', () => {
+  for (const d of [60, 300]) {
+    const a = seenAt(d, 720), b = seenAt(d, 1440);
+    for (const s of [41.3, 210.7, 377.2]) {
+      const p = smokeScreen(s, 15, 0, a.mpp, a.k720), q = smokeScreen(s, 15, 0, b.mpp, b.k720);
+      assert.ok(Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9, `${d} m, s ${s}: the same offset at 1x and 2x`);
+    }
+  }
+  assert.deepEqual(smokeScreen(100, 0, 0, 0.3), [0, 0], 'fresh: straight');
+  // the finest cells alone (0.3 m) are sub-pixel at 1 m a pixel and so dropped; the coarsest (9.6 m) is a meander at 0.05 m a pixel and so dropped
+  const only = (i) => ({ ...SMOKE, screen: { ...SMOKE.screen, lambda: [SMOKE.screen.lambda[i]] } });
+  assert.deepEqual(smokeScreen(100, 15, 0, 1, 1, only(0)), [0, 0], 'a 0.3 m cell under a pixel');
+  assert.deepEqual(smokeScreen(100, 15, 0, 0.05, 1, only(5)), [0, 0], 'a 9.6 m cell of 190 px');
+  assert.notDeepEqual(smokeScreen(100, 15, 0, 0.1, 1, only(0)), [0, 0], 'a 0.3 m cell of 3 px is kept');
+});
+
+test('a ragged edge in cells of about 3 pixels at any range, 1x or 2x: the core\'s width and the density break up between 1 less their share and 1, never wider than the quad', () => {
+  for (const d of [30, 200, 800]) for (const lines of [720, 1440]) {
+    const v = seenAt(d, lines), r = [];
+    for (let i = 0; i < 6000; i++) r.push(smokeRag(40 + (i * v.mpp * v.k720) / 10, 0, v.mpp, v.k720));   // a tenth of a 720-line pixel a step
+    const e = r.map((x) => x.edge), al = r.map((x) => x.a);
+    assert.ok(Math.max(...e) <= 1 && Math.min(...e) <= 0.7 && Math.min(...al) >= 1 - SMOKE.rag.a - 1e-9, `${d} m, ${lines} lines: core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    // cells about 3 px: along 600 px of the line the edge turns (a local extreme) between 36 and 240 times
+    let turns = 0;
+    for (let i = 1; i < e.length - 1; i++) if ((e[i] - e[i - 1]) * (e[i + 1] - e[i]) < 0) turns++;
+    assert.ok(turns >= 36 && turns <= 240, `${d} m, ${lines} lines: ${turns} turns over 600 px`);
+  }
+  // the same metres at 1x and 2x; each tip its own
+  const a = seenAt(100, 720), b = seenAt(100, 1440);
+  assert.deepEqual(smokeRag(77.7, 0, a.mpp, a.k720), smokeRag(77.7, 0, b.mpp, b.k720));
+  assert.notEqual(smokeRag(77.7, 0, a.mpp).edge, smokeRag(77.7, 1, a.mpp).edge);
+});
+
+test('the shader holds the screen-sized wobble: every octave in it, added after the ink (a few pixels never stretch a piece), the pixel taken at the point\'s depth', () => {
+  const w = SMOKE_WGSL('');
+  assert.equal((w.match(/lin1\(q\)/g) ?? []).length, SMOKE.screen.lambda.length, 'an octave each');
+  assert.ok(/let p0 = lensed\(w0, a, b, f0, k\); let p1 = lensed\(w1, a, b, f1, k\);/.test(w), 'the pieces are the wobbled points');
+  assert.ok(/distance\(w0, w1\)/.test(w) && !/distance\(p0, p1\)/.test(w), 'the ink from the metres\' wobble alone');
+  assert.ok(/distance\(p, F\.cam\.xyz\) \/ \(0\.5 \* F\.res\.y \* lensY\(\)\)/.test(w), 'a pixel\'s size at the point');
+});
+
 test('a fuzzy, broken-up thread: its density and its edge vary along it in fine and coarse cells, each tip its own; the finest cells fade out where they fall under a pixel', () => {
   for (const k of [0, 1]) {
     const a = [], e = [];
     for (let s = 0; s < 800; s += 0.02) { const g = smokeGrain(s, k); a.push(g.a); e.push(g.edge); }
-    assert.ok(Math.min(...a) <= 0.55 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.7 && Math.max(...e) >= 0.95, `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    assert.ok(Math.min(...a) <= 0.85 && Math.min(...a) >= 0.75 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.7 && Math.max(...e) >= 0.95, `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
     // fine: neighbouring 2 cm steps differ (cells 0.13 m), so it is not just a slow swell
-    let moves = 0; for (let i = 1; i < a.length; i++) if (Math.abs(a[i] - a[i - 1]) > 0.002) moves++;
+    let moves = 0; for (let i = 1; i < a.length; i++) if (Math.abs(a[i] - a[i - 1]) > 0.0008) moves++;
     assert.ok(moves > 0.9 * a.length, 'fine-grained');
   }
   assert.notEqual(smokeGrain(100, 0).a, smokeGrain(100, 1).a);
