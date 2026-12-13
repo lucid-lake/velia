@@ -10,7 +10,7 @@ import { createAir, ARCADE_LIFT } from './lift.js';
 import { THERMALS } from '../thermals.js';
 import { WindField } from '../../../src/sim/wind.js';
 
-const NONE = Object.freeze({ T: THERMALS, near: () => 0, pinSource: () => null });   // a course's air has no thermals
+const NONE = Object.freeze({ T: THERMALS, near: () => 0, lives: () => 0, pinSource: () => null });   // a course's air has no thermals (nor their clouds)
 
 export const courseWind = (course) => new WindField({ base: { dirDeg: course.air.fromDeg, speedMs: course.air.ms }, gust: { strength: 0 }, shift: { deg: 0 } });
 
