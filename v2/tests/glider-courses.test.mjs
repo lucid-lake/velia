@@ -142,3 +142,11 @@ test('a spot landing: 1000 at the centre and soft, less with the distance to not
   assert.equal(g.crash(), null);
   assert.deepEqual([g.view.ended, g.view.result, g.view.medal], ['crash', 0, null]);
 });
+
+test('the landing course\'s rings lie in the open: the forest keeps its target and its way in clear (towns/clearings.js)', async () => {
+  const { inClearing, LANE } = await import('../towns/clearings.js');
+  const C = courseOf('tea-time'), [x, z] = C.target.at, h = (C.target.approach * Math.PI) / 180;
+  for (const d of [0, 20, LANE.inM - 5]) assert.ok(inClearing(x - Math.sin(h) * d, z + Math.cos(h) * d), `${d} m up its way in`);
+  assert.ok(inClearing(x + C.target.rings.at(-1), z), 'the outer ring');
+  assert.ok(!inClearing(x + 60 * Math.cos(h), z + 60 * Math.sin(h)), '60 m abeam: the island\'s trees');
+});

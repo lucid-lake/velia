@@ -15,7 +15,8 @@
 // clearance PILOT.skimClearM; a span over PILOT.spanM adds spanK of the rest to both, so a long wing's tips clear a slope abeam); spot, to
 // an approach point PILOT.spot.outM before the target on its line (PILOT.spot.overM over the target), then down the line, the brake
 // held once the float of the arcade's landing (sim/glider/arcade.js settle: its sink at the craft's touchdown speed) reaches the
-// target. Every path is raised to keep PILOT.clearM over the ground or the crowns PILOT.aheadS ahead (PILOT.waterM over the lake), and a path steeper than the dive holds the brake.
+// target. Every path is raised to keep PILOT.clearM over the ground or the crowns (PILOT.waterM over the lake), read every PILOT.stepM
+// out to PILOT.aheadS s of flight; a path steeper than the dive holds the brake.
 import * as ARCADE from './arcade.js';
 import { ARC, arcadeSpeeds } from './arcade.js';
 import { createGame } from './game.js';
@@ -25,7 +26,7 @@ import { createLanding } from './landing.js';
 import { wrap } from '../../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
-export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, lowK: 0.45, clearM: 14, waterM: 6, aheadS: Object.freeze([0.5, 1, 2, 3]), skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
+export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, lowK: 0.45, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
   spot: Object.freeze({ outM: 250, overM: 4, armM: 4, slackM: 25, steepDeg: 15 }) });
 const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: Infinity });
 
@@ -35,8 +36,9 @@ export function createCoursePilot(course, { surfaceAt }) {
   const pathTo = (c, foot, y, d, V, clear = PILOT.clearM) => {
     let g = Math.atan2(y - c.p.y, Math.max(d, 1));
     const ux = Math.sin(c.heading), uz = -Math.cos(c.heading);
-    for (const s of PILOT.aheadS) {
-      const a = Math.max(V * s, 10), top = surfaceAt(c.p.x + ux * a, c.p.z + uz * a), need = top + (top > 0.5 ? clear : PILOT.waterM) + foot;
+    // every PILOT.stepM out to aheadS of flight (a lone tall crown between two reads is still seen)
+    for (let a = 10, end = Math.max(V * PILOT.aheadS, 30); a <= end; a += PILOT.stepM) {
+      const top = surfaceAt(c.p.x + ux * a, c.p.z + uz * a), need = top + (top > 0.5 ? clear : PILOT.waterM) + foot;
       g = Math.max(g, Math.atan2(need - c.p.y, a));
     }
     return g;

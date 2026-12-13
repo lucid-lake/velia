@@ -445,9 +445,9 @@ export function createGliderPlayer(ctx) {
     if (S.beat) { courseIn.x = S.beat.r.p.x; courseIn.y = S.beat.r.p.y; courseIn.z = S.beat.r.p.z; }   // the hit's beat: the clock runs on, nothing crossed
     else { courseIn.x = c.p.x; courseIn.y = c.p.y; courseIn.z = c.p.z; }
     courseIn.near = nearOf(c); courseIn.hOver = c.p.y - foot - surface(c.p.x, c.p.z); courseIn.landed = S.landed; S.landed = null;
-    const was = G.view.state;
     G.step(dt, courseIn);
-    if (was !== 'end' && G.view.state === 'end' && S.endAt == null) S.endAt = tReal + (land.state === 'crash' ? PLAY.course.endS : 0);
+    // the end (the finish, a landing's score, or a crash's: courseDown) shows its card at once, or endS after a crash's hit
+    if (G.view.state === 'end' && S.endAt == null) S.endAt = tReal + (land.state === 'crash' ? PLAY.course.endS : 0);
     if (S.endAt != null && tReal >= S.endAt && !S.endShown) courseCard();
     const v = G.view, best = (ctx.bests?.() ?? {})[bestKey(S.course.id, G.craft, S.pro ? 'pro' : 'arcade')];
     hud?.paint(v, goalOf(S.course, G.craft, best ?? null));
