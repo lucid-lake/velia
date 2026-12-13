@@ -3,7 +3,7 @@
 //             instrument reads the flight: the airspeed in knots (the arcade's path speed), the height above the lake and over the ground, the climb
 //             (amber in the launch thermal's lift) in figures under the hub, clear of the speed needle; the H panel shows the
 //             glider's keys and its dial's tips, no Esc row; T back to the boat hides both dials; full ink all flight (Calm's idle
-//             never dims them)
+//             never dims them); low over the lake the arcade's flow arc runs round the face
 //   iPad      the instrument stacks under the map (a tablet's spots)
 // Run by `npm run test:pages:v2 -- gliderDial` (LAKESHORE_BASE set), or node v2/tests/pages/gliderDial.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -64,6 +64,12 @@ try {
     check(fig.x0 >= 66 - 21.2 && fig.x1 <= 66 + 21.2, `the climb figures within the needle-free box under the hub (${fig.x0} to ${fig.x1}, box 44.8 to 87.2)`);
     const op = await page.evaluate(() => getComputedStyle(document.querySelector('#lk-fly .fd-air')).opacity);
     check(op === '1', `in flight the instrument is at full ink, never Calm-dimmed (${op})`);
+    // low over the lake the flow fills, and the dial's thin amber arc runs round from the scale's zero as far as it is full
+    await page.evaluate(() => { const b = window.__velia.boat.state, G = window.__velia.played.get('glider'); G.place({ x: b.x + 10, y: 6, z: b.z, heading: 0 }); G.hold([]); });
+    await page.waitForTimeout(2500);
+    const fl = await page.evaluate(() => ({ flow: window.__velia.played.get('glider').stats().arcade?.flow ?? 0, d: document.querySelector('#lk-fly .fd-air .fl')?.getAttribute('d') ?? '' }));
+    const fn = (fl.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), chord = fn.length >= 4 ? Math.hypot(fn.at(-2) - fn[0], fn.at(-1) - fn[1]) : 0;
+    check(fl.flow > 0.3 && chord > 20, `low over the lake the flow arc shows (flow ${fl.flow}, the arc's chord ${chord.toFixed(1)} units: ${fl.d})`);
     // H: the glider's keys and the dial's tips, no Esc row
     if (!(await page.evaluate(() => window.__velia.m4.ui.keyHelp.isOpen))) { await page.keyboard.press('KeyH'); await page.waitForTimeout(300); }
     const help = await page.evaluate(() => ({ keys: [...document.querySelectorAll('#lk-help dt:not(.tip)')].map((d) => d.dataset.row), tips: [...document.querySelectorAll('#lk-help dt.tip')].map((d) => d.textContent), text: document.getElementById('lk-help').textContent }));
