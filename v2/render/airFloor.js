@@ -18,6 +18,7 @@ export const AIR_FLOOR = Object.freeze({
   bare: Object.freeze([0.165, 0.145, 0.108]),   // decomposed granite, never pale enough to read as snow from the air
   path: Object.freeze([0.16, 0.14, 0.104]),
   pathW: 0.8,           // m: the footpath's width
+  pathSlope: 100,       // m per unit of the path's noise (its mean slope's inverse: the distance from its contour)
   crackPine: Object.freeze([0.028, 0.042, 0.030]),
   pineCell: 7,          // m: one small pine a cell at most, on rock
   crownM: 8,            // m: the far canopy's crown spacing from the air
@@ -31,36 +32,43 @@ fn afEdge(x: f32, a: f32, b: f32, fp: f32, s: f32) -> f32 { let w = 0.5 * fp / s
 fn afSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let ba = b - a; let t = clamp(dot(p - a, ba) / dot(ba, ba), 0.0, 1.0); return length(p - a - ba * t); }
 // the floor under the stand at xz: its albedo; shade: the crowns' shade over it (the canopy map's r)
 fn airDuff(xz: vec2f, fp: f32, shade: f32) -> vec3f {
-  let n1 = vnoise(xz / 3.1 + vec2f(5.3, 1.9)); let n2 = vnoise(xz / 13.0 + vec2f(2.1, 7.7)); let n3 = vnoise(xz / 0.9);
-  var c = mix(${v3(AIR_FLOOR.duff[0])}, ${v3(AIR_FLOOR.duff[1])}, n2) * (0.84 + 0.3 * mix(n1, 0.5, saturate(fp / 3.0)) + 0.1 * mix(n3, 0.5, saturate(fp)));
+  let n1 = vnoise(xz / 3.1 + vec2f(5.3, 1.9)); let n2 = vnoise(xz / 13.0 + vec2f(2.1, 7.7));
+  var n3 = 0.5; if (fp < 1.0) { n3 = mix(vnoise(xz / 0.9), 0.5, fp); }   // (the finest grain only while a pixel is under a metre)
+  var c = mix(${v3(AIR_FLOOR.duff[0])}, ${v3(AIR_FLOOR.duff[1])}, n2) * (0.84 + 0.3 * mix(n1, 0.5, saturate(fp / 3.0)) + 0.1 * n3);
   c *= 1.0 - 0.25 * shade;   // under a crown: needles thicker and damp
-  let mz = afEdge(vnoise(xz / 6.5 + vec2f(9.1, 3.3)) * 0.75 + vnoise(xz / 2.1) * 0.25, 0.6, 0.68, fp, 5.0);
-  c = mix(c, ${v3(AIR_FLOOR.manzanita)} * (0.8 + 0.4 * mix(n3, 0.5, saturate(fp))), mz * (1.0 - 0.6 * shade));
-  // boulders: few, broken outlines (a fine noise cuts their edge), each its own tone
-  let bd = afEdge(vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.6 + vnoise(xz / 0.8) * 0.4, 0.74, 0.78, fp, 3.0);
-  c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * vnoise(xz / 2.3 + vec2f(4.0, 4.0))), bd);
-  // the fallen logs: a cell's log by its hash (its centre, its angle, its length), the log's width 0.6 m
-  let cell = floor(xz / ${AIR_FLOOR.logCell.toFixed(1)}); var lg = 0.0;
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
-    let q = cell + vec2f(f32(i), f32(j)); let h = hash(q * 1.37 + vec2f(3.1, 7.9));
-    if (h > ${AIR_FLOOR.logShare.toFixed(2)}) { continue; }
-    let c0 = (q + vec2f(hash(q + vec2f(1.1, 0.0)), hash(q + vec2f(0.0, 2.3)))) * ${AIR_FLOOR.logCell.toFixed(1)};
-    let an = hash(q + vec2f(5.5, 5.5)) * 3.1416; let half = 3.0 + 4.5 * hash(q + vec2f(8.8, 1.2));
-    let ax = vec2f(cos(an), sin(an)) * half;
-    lg = max(lg, saturate(0.5 - (afSeg(xz, c0 - ax, c0 + ax) - 0.3) / max(fp, 0.05)));
-  } }
-  lg *= 1.0 - smoothstep(0.6, 2.5, fp);   // past a pixel a log's width, gone (its share of the ground is small)
+  let mz = afEdge(vnoise(xz / 6.5 + vec2f(9.1, 3.3)) * 0.75 + n1 * 0.25, 0.6, 0.68, fp, 5.0);
+  c = mix(c, ${v3(AIR_FLOOR.manzanita)} * (0.8 + 0.4 * n3), mz * (1.0 - 0.6 * shade));
+  // boulders: few, broken outlines (the grain cuts their edge), each its own tone
+  let bd = afEdge(vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0);
+  c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * n2), bd);
+  // the fallen logs: a cell's log by its hash (its centre, its angle, its length), the log's width 0.6 m; gone past a 1.2 m pixel
+  // (no cells read there). A log is at most 7.5 m from its cell's centre, so the cell and its nearer neighbours hold every log here
+  var lg = 0.0;
+  if (fp < 1.2) {
+    let cell = floor(xz / ${AIR_FLOOR.logCell.toFixed(1)});
+    let nb = select(vec2f(-1.0), vec2f(1.0), fract(xz / ${AIR_FLOOR.logCell.toFixed(1)}) > vec2f(0.5));
+    for (var k = 0; k < 4; k++) {
+      let q = cell + vec2f(select(0.0, nb.x, (k & 1) == 1), select(0.0, nb.y, (k & 2) == 2)); let h = hash(q * 1.37 + vec2f(3.1, 7.9));
+      if (h > ${AIR_FLOOR.logShare.toFixed(2)}) { continue; }
+      let c0 = (q + vec2f(hash(q + vec2f(1.1, 0.0)), hash(q + vec2f(0.0, 2.3)))) * ${AIR_FLOOR.logCell.toFixed(1)};
+      let an = hash(q + vec2f(5.5, 5.5)) * 3.1416; let half = 3.0 + 4.5 * hash(q + vec2f(8.8, 1.2));
+      let ax = vec2f(cos(an), sin(an)) * half;
+      lg = max(lg, saturate(0.5 - (afSeg(xz, c0 - ax, c0 + ax) - 0.3) / max(fp, 0.05)));
+    }
+    lg *= 1.0 - smoothstep(0.4, 1.2, fp);
+  }
   return mix(c, ${v3(AIR_FLOOR.log)} * (0.85 + 0.3 * n3), lg);
 }
 // a clearing's dry meadow at xz: straw grass, greener in its hollows, bare patches and a footpath
 fn airMeadow(xz: vec2f, fp: f32) -> vec3f {
-  let n1 = vnoise(xz / 5.0 + vec2f(4.4, 2.2)); let n2 = vnoise(xz / 23.0 + vec2f(7.1, 9.3)); let n3 = vnoise(xz / 1.3);
-  var c = mix(${v3(AIR_FLOOR.meadow[0])}, ${v3(AIR_FLOOR.meadow[1])}, smoothstep(0.55, 0.8, n2)) * (0.82 + 0.3 * mix(n1, 0.5, saturate(fp / 4.0)) + 0.12 * mix(n3, 0.5, saturate(fp)));
+  let n1 = vnoise(xz / 5.0 + vec2f(4.4, 2.2)); let n2 = vnoise(xz / 23.0 + vec2f(7.1, 9.3));
+  var n3 = 0.5; if (fp < 1.0) { n3 = mix(vnoise(xz / 1.3), 0.5, fp); }
+  var c = mix(${v3(AIR_FLOOR.meadow[0])}, ${v3(AIR_FLOOR.meadow[1])}, smoothstep(0.55, 0.8, n2)) * (0.82 + 0.3 * mix(n1, 0.5, saturate(fp / 4.0)) + 0.12 * n3);
   c = mix(c, ${v3(AIR_FLOOR.bare)} * (0.85 + 0.25 * n3), afEdge(vnoise(xz / 8.0 + vec2f(3.9, 0.7)) * 0.8 + n1 * 0.2, 0.7, 0.76, fp, 6.0));
-  // the path: a contour of a slow noise (a line that winds and never closes in a few hundred metres), where another noise allows one
-  let pn = vnoise(xz / 70.0 + vec2f(11.0, 3.0));
-  let g = max(length(vec2f(vnoise((xz + vec2f(1.0, 0.0)) / 70.0 + vec2f(11.0, 3.0)), vnoise((xz + vec2f(0.0, 1.0)) / 70.0 + vec2f(11.0, 3.0))) - pn), 1.0 / 140.0);   // per metre
-  let dist = abs(pn - 0.5) / g;
+  // the path: a contour of a slow noise (a line that winds and never closes in a few hundred metres), where another noise allows one;
+  // its width from the noise's mean slope (about 1 / 100 a metre), read only while a pixel is under 4 m
+  if (fp >= 4.0) { return c; }
+  let dist = abs(vnoise(xz / 70.0 + vec2f(11.0, 3.0)) - 0.5) * ${AIR_FLOOR.pathSlope.toFixed(1)};
   let on = smoothstep(0.45, 0.6, vnoise(xz / 160.0 + vec2f(1.0, 9.0)));
   let pw = saturate(0.5 - (dist - ${(AIR_FLOOR.pathW / 2).toFixed(2)}) / max(fp, 0.05)) * on * (1.0 - smoothstep(1.0, 4.0, fp));
   return mix(c, ${v3(AIR_FLOOR.path)} * (0.9 + 0.2 * n3), pw);
@@ -86,8 +94,10 @@ fn airCrackPine(xz: vec2f, fp: f32, k: vec2f) -> vec2f {
 fn airCrowns(xz: vec2f, cover: f32) -> vec4f {
   let q = xz / ${AIR_FLOOR.crownM.toFixed(1)}; let cell = floor(q);
   var best = 9.0; var off = vec2f(0.0); var rad = 0.5;
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
-    let c = cell + vec2f(f32(i), f32(j));
+  // the cell and its three neighbours toward the point's own quarter (a crown is at most 0.64 of a cell across its centre)
+  let nb = select(vec2f(-1.0), vec2f(1.0), fract(q) > vec2f(0.5));
+  for (var k = 0; k < 4; k++) { let i = select(0.0, nb.x, (k & 1) == 1); let j = select(0.0, nb.y, (k & 2) == 2); {
+    let c = cell + vec2f(i, j);
     let ctr = c + 0.15 + 0.7 * vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4)));
     let r = 0.42 + 0.22 * hash(c + vec2f(3.7, 3.7));
     let d = length(q - ctr) / r;

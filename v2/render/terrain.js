@@ -762,16 +762,20 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       A = mix(A, fl * mix(vec3f(1.0), clamp(A / max(fl, vec3f(1e-4)), vec3f(0.7), vec3f(1.6)), 0.35), openW);
     }
+    // air mode's canopy map here (render/canopyMap.js): its weight and its shade and shadow, read once for the floor and its light
+    var cmW = 0.0; var cm = vec2f(0.0);
+    if (TU.cmap2.x > 0.5) { cmW = cmapIn(p.xz); if (cmW > 0.0) { cm = cmapAt(p.xz, fp); } }
     // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
     // the fallen logs; in the clearings the dry meadow with its bare patches and a path
-    if (TU.cmap2.x > 0.5) {
-      let aw = cmapIn(p.xz) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+    if (cmW > 0.0) {
+      let aw = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       if (aw > 0.0) {
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees), a meadow in its gaps where the
         // ground is open (the open ground's understory weight)
         let under = smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz);
-        A = mix(A, airDuff(p.xz, fp, cmapAt(p.xz, fp).x), under * aw);
-        A = mix(A, airMeadow(p.xz, fp), saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw);
+        let wD = under * aw; let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;
+        if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x), wD); }
+        if (wM > 0.01) { A = mix(A, airMeadow(p.xz, fp), wM); }
       }
     }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
@@ -807,10 +811,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
     // stone, not a smooth skin (the 1 m lidar holds the shape, not the ledges); a branch: forest and far ground skip it
     let rockW = max(cliffS, bare * (1.0 - lowFlat));
-    // air mode: small pines rooted in the granite's cracks (render/airFloor.js), on the sloping slabs (the photo's or the cover's bare
-    // rock on a slope; flat bare ground is decomposed granite), not the walls; each with its shadow on the rock
-    if (TU.cmap2.x > 0.5) {
-      let slab = max(cliffS, bare * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmapIn(p.xz) * (1.0 - snow);
+    // air mode: small pines rooted in the granite's cracks (render/airFloor.js), on the sloping slabs (the photo's bare rock on a slope;
+    // flat bare ground is decomposed granite), not the walls; each with its shadow on the rock
+    if (cmW > 0.0) {
+      let slab = max(cliffS, ph.bare * top * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmW * (1.0 - snow);
       if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
     }
     // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
@@ -960,10 +964,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // air mode's canopy map (render/canopyMap.js): round the eye each tree's own shadow along the sun and its crown's shade under it
     // (the sky's light too) take the place of the stand's mean shade, so the floor between the crowns is lit and each tree stands on
     // the ground by its shadow
-    if (TU.cmap2.x > 0.5) {
-      let cw = cmapIn(p.xz);
-      if (cw > 0.0) { let cm = cmapAt(p.xz, fp); floorSh = mix(floorSh, 1.0 - cm.y, cw); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cw); }
-    }
+    if (cmW > 0.0) { floorSh = mix(floorSh, 1.0 - cm.y, cmW); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cmW); }
     let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
