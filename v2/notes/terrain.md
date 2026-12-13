@@ -362,7 +362,7 @@ what it drew before, byte for byte.
   above shows its round crown. `v2/tests/forest-above.test.mjs`: straight down at 100 and 300 m over the bay's densest lidar stand,
   every tree's drawn axis within 0.13° of the view (it leaned up to 30°).
 - **The canopy map** (render/canopyMap.js): round the eye, 1,024² texels (512² at L2-L3: features.js `canopyMap`), 1 m a texel up to
-  250 m over the ground, 2 m to 1,000 m, 4 m above (`aglScale`, with a margin each way). Every tree the forest holds is drawn into it
+  about 275 m over the ground, 2 m to about 550 m, 4 m above (`aglScale`, with a margin each way). Every tree the forest holds is drawn into it
   as its crown's shade straight down and its shadow along the sun (a cone from the crown's base to its top, the stem; softer and
   thinner away from the crown), blended by max, then packed into a buffer the terrain reads (its fragment's 16 sampled textures are
   taken). Re-made when the eye moves an eighth of its extent, the sun moves or the trees do: the draws over 12 frames (the graph pass

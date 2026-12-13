@@ -85,7 +85,8 @@ fn airCrackPine(xz: vec2f, fp: f32, k: vec2f) -> vec2f {
   let rr = r * (0.8 + 0.4 * vnoise((xz - c0) * 2.5 + c0));
   let crown = saturate(0.5 - (length(xz - c0) - rr) / max(fp, 0.05));
   let sh = saturate(0.5 - (afSeg(xz, c0, c0 + k * ht) - 0.7 * r) / max(fp, 0.05)) * (1.0 - crown);
-  return vec2f(crown, sh) * (1.0 - smoothstep(2.0, 6.0, fp));
+  // (from a low eye a painted crown reads flat: they show from about 100 m up, where a real one is a few pixels)
+  return vec2f(crown, sh) * smoothstep(0.08, 0.2, fp) * (1.0 - smoothstep(2.0, 6.0, fp));
 }
 // the far forest from the air (past the cards: the canopy blanket, render/terrain.js): round crowns at about crownM m (a jittered
 // grid's nearest centre, each its own size), the crown a dome whose normal the sun lights (its far side in its own shade), the gaps

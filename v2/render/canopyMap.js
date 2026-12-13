@@ -36,7 +36,7 @@ export const CANOPY_MAP = Object.freeze({
   tailThin: 0.35,      // and its far end keeps 1 - this of its darkness
   tipTexels: 0.6,      // the shadow's tip ends round, this many texels across its radius (a sharper one thins away between texels)
   edge: 0.15,          // the terrain's blend into the far rule over the map's edge, a share of its extent
-  aglTexel: 250,       // m of the eye over the ground a texel's size doubles for (1, 2 or 4 × the tier's), with a margin each way
+  aglTexel: 125,       // m of the eye over the ground a texel's size doubles for (1, 2 or 4 × the tier's), with a margin each way
 });
 // the texel's scale for an eye agl m over the ground, kept at `was` while the eye stays within a margin of its band
 export function aglScale(agl, was = 1) {
