@@ -38,7 +38,8 @@ test('the fill\'s grid: twice the region\'s cells where they are coarse, young h
 test('the fill\'s trees: the rules\' own guards (no lake, no box, no snow), smaller than the stand, a stand round the forest scene', async () => {
   const [D, G] = await Promise.all([loadTerrain('full'), ground('full')]);
   const Sm = makeSampler(D), tmp = new Float32Array(11);
-  const ctx = { field: { height: (x, z) => G.height(x, z) }, cover: (x, z) => Array.from(Sm.cover(x, z, tmp)), S: pickDay(CURRENT_WATERS, 'highlight').season, treeline: CURRENT_WATERS.treeline, y0: TAHOE.y0 ?? 1897.89 };
+  const ctx = { field: { height: (x, z) => G.height(x, z) }, cover: (x, z) => Array.from(Sm.cover(x, z, tmp)), S: pickDay(CURRENT_WATERS, 'highlight').season,
+    treeline: CURRENT_WATERS.treeline, y0: TAHOE.y0 ?? 1897.89 };
   const R = airFillRegion(REGIONS['south-lake']);
   // the 256 m tile under the forest scene (living/airScene.js forest: 14826, 1707)
   const ti = Math.floor((14826 - R.x0) / R.tile), tj = Math.floor((1707 - R.z0) / R.tile);

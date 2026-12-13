@@ -8,7 +8,7 @@
 //   The cards (T5): 7 trees (Jeffrey pine, lodgepole, white fir, red fir, incense cedar, a snag, a manzanita) built as
 //   meshes on the CPU (v2/forest/trees.js: Cold Smoke's boughs, sprays and curtains, MIT), plus (T1) a young
 //   and an old tree for the pine and the two firs, picked per tree in the draw (13 layers), drawn once into an atlas:
-//   12 azimuths × 3 elevations (0°, 30°, 60°) a tree, the needles cut per pixel; the atlas keeps the true normal + alpha,
+//   12 azimuths × 3 elevations (0°, 30°, 60°) a tree and its top view (air mode: ABOVE), the needles cut per pixel; the atlas keeps the true normal + alpha,
 //   and the depth, ao, tone and bark, no colour (TREE_BAKE_WGSL → CARD_DOWN → CARD_DILATE; a layer a frame on a live
 //   page, then the mips). A card faces the camera in the tree's own unit frame; its pixels mix the frames round the
 //   view (2 azimuths × 2 elevations; their alphas mixed, then cut), then the species' colour lit here by the M1 sun and

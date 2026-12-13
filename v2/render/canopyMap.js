@@ -170,8 +170,10 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
   const buffer = device.createBuffer({ label: 'canopy-map', size: n * n * 4, usage: GPUBufferUsage.STORAGE });
   const ubuf = device.createBuffer({ label: 'canopy-map-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const V = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE;
-  const dbgl = device.createBindGroupLayout({ label: 'canopy-map-draw', entries: [{ binding: 0, visibility: V | FR, buffer: { type: 'uniform' } }, { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } }] });
-  const pbgl = device.createBindGroupLayout({ label: 'canopy-map-pack', entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, texture: { sampleType: 'float' } }, { binding: 2, visibility: C, buffer: { type: 'storage' } }] });
+  const dbgl = device.createBindGroupLayout({ label: 'canopy-map-draw', entries: [{ binding: 0, visibility: V | FR, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } }] });
+  const pbgl = device.createBindGroupLayout({ label: 'canopy-map-pack', entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: C, texture: { sampleType: 'float' } }, { binding: 2, visibility: C, buffer: { type: 'storage' } }] });
   const dbg = device.createBindGroup({ layout: dbgl, entries: [{ binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: { buffer: inst } }] });
   const pbg = device.createBindGroup({ layout: pbgl, entries: [{ binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: target.createView() }, { binding: 2, resource: { buffer } }] });
   const mD = reg.shader('canopy-map', CANOPY_MAP_WGSL), mP = reg.shader('canopy-map-pack', CANOPY_PACK_WGSL);

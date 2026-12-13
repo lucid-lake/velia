@@ -350,7 +350,36 @@ needles cut at the screen's own resolution, the boughs moving in the wind).
 - Not done: the near trees cast no shadow of their own on the ground (the terrain's map is 2.4 m a texel); the shrub keeps its
   card until it is very close; the near trees' colour is the cards' (the owner's round-2 palette).
 
-## The clear shallows and the island ground (M5c: render/bed.js, ground.js, shadow.js, rocks.js; terrain/photo.js, rocks-rules.js)
+## The forest from the air (air mode only: render/forest.js ABOVE, render/canopyMap.js, render/airFloor.js, forest/scatter.js AIR_FILL)
+
+The world was built for an eye 2 m over the water; from a wing the trees leaned, stood alone on a flat floor and the far land was a
+blurred photo. Everything here runs only while the glider flies (`update(..., { air })`, the terrain's `TU.cmap2.x`): Sail draws
+what it drew before, byte for byte.
+
+- **The top view.** Each tree's mesh is photographed once more, straight down, into a tile of its own (the top texture: a tile a
+  tree, 3 MB, not a 90° row of 12 identical frames). From 65° to 75° of view elevation the card turns from facing the eye to lying
+  flat on the crown, and the frames are picked by the card's own elevation, blending the 60° row into the top: a tree seen from
+  above shows its round crown. `v2/tests/forest-above.test.mjs`: straight down at 100 and 300 m over the bay's densest lidar stand,
+  every tree's drawn axis within 0.13° of the view (it leaned up to 30°).
+- **The canopy map** (render/canopyMap.js): round the eye, 1,024² texels (512² at L2-L3: features.js `canopyMap`), 1 m a texel up to
+  250 m over the ground, 2 m to 1,000 m, 4 m above (`aglScale`, with a margin each way). Every tree the forest holds is drawn into it
+  as its crown's shade straight down and its shadow along the sun (a cone from the crown's base to its top, the stem; softer and
+  thinner away from the crown), blended by max, then packed into a buffer the terrain reads (its fragment's 16 sampled textures are
+  taken). Re-made when the eye moves an eighth of its extent, the sun moves or the trees do: the draws over 12 frames (the graph pass
+  `canopy-map`), the pack, the swap at the next frame. The terrain lights the floor by it and dims the sky under a crown.
+  `v2/tests/pages/canopyMap.page.mjs`: a lone pine's shadow tip within 1 m of the sun's point at 65°, 35° and 12°.
+- **Density under the eye**: the cull keeps by the crown's footprint too (`AIR_THIN`: 6 px or more is never thinned); the fill
+  scatters the rules again on a grid twice as fine in 4 × 4 region tiles round the eye (young trees, shrubs; none at Sand Harbor),
+  thinned over the window's outer quarter, moved 128 m at a time. The card cap was never reached (18,211 cards at 800 m oblique).
+- **The floor** (render/airFloor.js), inside the map's window: duff, manzanita, boulders and fallen logs under the stand (where the
+  canopy grid's cover says the drawn trees stand); dry meadow, bare patches and a path in the clearings; small pines with their
+  shadows along the joints of the sloping granite. Each fades to its mean as a pixel grows past it.
+- **The far forest**: past the cards the canopy blanket draws 8 m crowns as sunlit domes with dark gaps and 30 m clumps, faded to the
+  blanket's own mean by a 10 m footprint. The finer 8 m ground photo round the starts (LLD-4 § 5) is not built: it needs new data.
+- **No pop**: `v2/tests/pages/forestDescent.page.mjs`, a live descent from 800 m to 20 m over the crowns.
+- **The ladder's air steps** (engine/quality.js): `canopyMap` (its texel doubled) and `treeDensity` (the fill and the footprint off).
+
+ render/bed.js, ground.js, shadow.js, rocks.js; terrain/photo.js, rocks-rules.js)
 
 The owner on the island comparison (v1's cam I at 13:00, 2026-11-13): "the clear water transition part, the clear water
 stone part, the island texture get worse a lot." v1 is the reference for the shallows, the bed, the stones and the island
