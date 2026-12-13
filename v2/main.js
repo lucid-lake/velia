@@ -505,9 +505,10 @@ async function boot() {
   const forest = inGroup('forest', () => createForest({ device, reg, graph, frameBGL, U, frameStruct, sky, terrain, hdrTarget, msaa: P.msaa, depthFormat, variant: pickVariant(flags), errors, shadow: tshadow, wind: water.windTexture,   // the trees sway in the water's wind texture (forest/sway.js)
     near: feature('nearTrees').tier === 'mesh' && pickVariant(flags) !== 'phone' ? NEAR.desktop : null,   // the near trees (LOD0): real meshes for the trees big on the screen (src/core/features.js nearTrees)
     region: withVarietyFlag(forestRegion(levelKey, pickVariant(flags)), flags.treevariety == null ? null : String(flags.treevariety)),   // ?treevariety= (forest/variety.js): the A/B   // the rules' box round the start's level (a south start: Heavenly and the town; the bay's unchanged)
+    canopyMapTier: feature('canopyMap').tier,
     reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
-  if (forest) terrain.attach({ canopy: forest.canopy });   // T3: the far forest's canopy grid on the terrain (render/canopy.js)
+  if (forest) terrain.attach({ canopy: forest.canopy, canopyMap: forest.canopyMap });
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
   // --- towns plug-in: the piers and breakwaters round the lake (one pipeline, instanced), and the ground's marks (the ski
   // runs, Hwy 89's asphalt and cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture:
@@ -705,7 +706,7 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') });
+  const setLayers = () => { forest?.setAirParts(layer); Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
@@ -1618,7 +1619,7 @@ async function boot() {
     if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
-    forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless });   // M5b: the tiles in range and view, the cull's uniform (a capture snaps)
+    forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: sunNow, fwd, air: player.as === 'glider' });
     // M5c: the light box and its patches (empty with the sun down or ?tshadow=0), the boulders' cull uniform
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones

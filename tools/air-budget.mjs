@@ -6,6 +6,8 @@
 //                             [--dist dist-v2] [--headless] [--quality <level>] [--smoke] [--gpu] [--passes cloud-key,water] [--query clouds=0] [--out renders/air-budget/<name>.json]
 //   --off <layer,...>   measurement only: the same path flown twice in the same page, all layers, then those scene draws dropped
 //                       (__velia.setLayers, main.js ?layers=), so a layer's cost is the difference; never a player's setting
+//                       (the forest's air parts apart: canopymap, the map's rebuilds and the terrain's read of it; airfloor, the
+//                       floor's terms; airdensity, the fill and the footprint's thinning)
 //   --query <a=b&c=d>   measurement only: rows added to every scene's URL (an A/B of a page flag, ?clouds=0: the clouds' cost)
 //   --quality <level>   the ladder pinned at a level (?quality=; 2 is a tablet's Battery, the iPad tier)
 //   --smoke             the glider's wingtip smoke on (the player's G choice saved), so --off smoke measures its draw

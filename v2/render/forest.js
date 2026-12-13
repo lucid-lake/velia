@@ -8,7 +8,7 @@
 //   The cards (T5): 7 trees (Jeffrey pine, lodgepole, white fir, red fir, incense cedar, a snag, a manzanita) built as
 //   meshes on the CPU (v2/forest/trees.js: Cold Smoke's boughs, sprays and curtains, MIT), plus (T1) a young
 //   and an old tree for the pine and the two firs, picked per tree in the draw (13 layers), drawn once into an atlas:
-//   12 azimuths × 3 elevations (0°, 30°, 60°) a tree, the needles cut per pixel; the atlas keeps the true normal + alpha,
+//   12 azimuths × 3 elevations (0°, 30°, 60°) a tree and its top view (air mode: ABOVE), the needles cut per pixel; the atlas keeps the true normal + alpha,
 //   and the depth, ao, tone and bark, no colour (TREE_BAKE_WGSL → CARD_DOWN → CARD_DILATE; a layer a frame on a live
 //   page, then the mips). A card faces the camera in the tree's own unit frame; its pixels mix the frames round the
 //   view (2 azimuths × 2 elevations; their alphas mixed, then cut), then the species' colour lit here by the M1 sun and
@@ -23,8 +23,8 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
-import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker } from '../forest/lod.js';
-import { scatterWgsl } from '../forest/scatter.js';
+import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE } from '../forest/lod.js';
+import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
 import { ASPEN_DATA } from '../forest/variety.js';
@@ -34,12 +34,30 @@ import { SWAY, SWAY_WGSL } from '../forest/sway.js';   // the trees sway in the 
 import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTex.js), the water's own texture
 import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
+import { createCanopyMap } from './canopyMap.js';   // air mode: the trees' shade and shadows on the ground round the eye
+import { AIR_STEPS } from '../engine/quality.js';   // air mode's steps the ladder may give up: the canopy map's texel, the density
 // the near trees (LOD0): the real meshes for the trees big on the screen
 import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
 import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL, yardVary } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
 export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
+// the view from above (air mode only: U.air.x): each tree's crown photographed straight down into a tile of its own (the top
+// texture: one frame a tree, as every azimuth sees the same crown from above), past the 60° row; the card lies flat on the crown
+// from flat[0]° to flat[1]° of the view's elevation, and the frames are picked by the card's own elevation (60° to 90° blends the
+// 60° row into the top), so a tree seen from above shows its round crown, never its 60° picture laid on the ground as a lean.
+// The top tile is read bias mips coarser (its whorls' points round off and its edge's normals soften: a crown from above is an
+// uneven disc, not a star with a dark rim), and each tree's crown from above takes its own value (± tone).
+// Looking steeply down (the camera's pitch past look[0]° to look[1]°: U.air.z), the cards lie flat from down[0]° to down[1]° already,
+// so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
+// stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
+// oliveMin of the way to olive
+export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], bias: 2.0, tone: 0.15, value: 0.8, oliveMin: 0.55, olive: Object.freeze([1.12, 1.0, 0.62]) });
+// the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
+export function lookDown(sinDown) {
+  const a = Math.sin(ABOVE.look[0] * Math.PI / 180), b = Math.sin(ABOVE.look[1] * Math.PI / 180), t = Math.min(1, Math.max(0, (sinDown - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
 // width R (≥ rho), the kind (0 pine clumps, 1 fir whorls, 2 cedar, 3 snag, 4 shrub dome), tiers, droop, trunk radius;
 // the needle and bark albedos (linear: v1's species colours, src/forest/species.js). (the near cards
@@ -113,7 +131,7 @@ const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
 var<private> SH: array<Shape, ${ATLAS_LAYERS}> = array<Shape, ${ATLAS_LAYERS}>(${SHAPES.map((s) => `Shape(${f(s.cb)}, ${f(s.rho)}, ${f(s.R)}, ${f(s.kind)}, ${f(s.tiers)}, ${f(s.droop)}, ${f(s.trunk)}, 0.0)`).join(', ')});
 const NA = ${ATLAS.az}u; const NE = ${ATLAS.el.length}u; const AZS = ${(2 * Math.PI / ATLAS.az).toFixed(7)}; const ELS = ${(ATLAS.el[1] * Math.PI / 180).toFixed(7)};
-const EMAX = ${(ATLAS.el[ATLAS.el.length - 1] * Math.PI / 180).toFixed(7)};
+const EMAX = ${(ATLAS.el[ATLAS.el.length - 1] * Math.PI / 180).toFixed(7)}; const ETOP = ${(Math.PI / 2).toFixed(7)};
 // the frame's window in the tree's unit frame for view elevation e: u ∈ [−R, R], v ∈ [−R|sin e|, cos e + R|sin e|]
 fn vWin(e: f32, R: f32) -> vec2f { let s = abs(sin(e)); return vec2f(-R * s, cos(e) + R * s); }
 fn viewBasis(d: vec3f, right: ptr<function, vec3f>, up: ptr<function, vec3f>) {
@@ -329,10 +347,11 @@ struct LP { layer: u32, p1: u32, p2: u32, p3: u32 }
 @group(0) @binding(2) var dA: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(3) var dB: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(4) var<uniform> D: LP;
+// (D.p1: the scratch row the destination starts at: 0 for the atlas, the top row for the top texture)
 @compute @workgroup_size(8, 8) fn dilate(@builtin(global_invocation_id) g: vec3u) {
-  let dim = textureDimensions(sA);
+  let dim = textureDimensions(dA);
   if (g.x >= dim.x || g.y >= dim.y) { return; }
-  let p = vec2i(g.xy);
+  let p = vec2i(g.xy) + vec2i(0, i32(D.p1) * FH); let o = vec2i(g.xy);
   var A = textureLoad(sA, p, 0); var B = textureLoad(sB, p, 0);
   if (A.a <= 0.0) {
     let t0 = (p / vec2i(FW, FH)) * vec2i(FW, FH); let t1 = t0 + vec2i(FW - 1, FH - 1);
@@ -352,7 +371,7 @@ struct LP { layer: u32, p1: u32, p2: u32, p3: u32 }
     if (n > 0.0) { A = vec4f(sa / n, 0.5 - 0.07 * f32(ring)); B = sb / n; }
     else { A = vec4f(0.5, 1.0, 0.5, 0.0); B = vec4f(0.5, 0.5, 0.5, 0.0); }
   }
-  textureStore(dA, p, i32(D.layer), A); textureStore(dB, p, i32(D.layer), B);
+  textureStore(dA, o, i32(D.layer), A); textureStore(dB, o, i32(D.layer), B);
 }`;
 
 // the atlas's mips: the alpha a plain mean; the channels weighted by it (a texel far outside the outline adds nothing)
@@ -394,8 +413,9 @@ ${TOWNS_READ}
   inst[PL.first + i] = vec4f(r.x, r.y, y, bitcast<f32>(p));
 }`;
 
-// the rules' scatter: one thread a slot of the region (v2/forest/scatter.js), a fixed slot a cell
-export const scatterPassWgsl = (R = REGION) => `${TERRAIN_BIND(0)}
+// the rules' scatter: one thread a slot of the region (v2/forest/scatter.js), a fixed slot a cell. fill (air mode's fill, AIR_FILL):
+// a window of fill × fill of the region's tiles from tile (SC.p1, SC.p2), R its finer grid (airFillRegion)
+export const scatterPassWgsl = (R = REGION, fill = 0) => `${TERRAIN_BIND(0)}
 ${TERRAIN_HEIGHT}
 ${COVER_BIND(1)}
 ${GROUND_WGSL}
@@ -408,9 +428,10 @@ ${TOWNS_READ}
 const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
 @compute @workgroup_size(64) fn scatterMain(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
-  if (i >= ${regionSlots(R)}u) { return; }
+  if (i >= ${fill ? fill * fill * R.n * R.n : regionSlots(R)}u) { return; }
   let t = i / PER; let c = i % PER;
-  let ci = i32((t % TWR) * NR + c % NR); let cj = i32((t / TWR) * NR + c / NR);
+  ${fill ? `let ti = SC.p1 + t % ${fill}u; let tj = SC.p2 + t / ${fill}u;` : 'let ti = t % TWR; let tj = t / TWR;'}
+  let ci = i32(ti * NR + c % NR); let cj = i32(tj * NR + c / NR);
   var rec = scatter(ci, cj);
   // 10a: v1's keepOut and the runs' thinning (scatterTrees: towns.keepOut, towns.treeDensity)
   if (rec.w != 0.0 && (twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
@@ -438,7 +459,8 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // sway: the trees' sway gain (0: still; the level's knob), the near band, near on; fade: the hand-over's step this frame (the
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
 // hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
-const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f }`;
+// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, z: the view looking down (ABOVE.look), w: unused
+const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f }`;
 // the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
 // (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
 // away over tau s (hitAmp)
@@ -508,7 +530,9 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   return vec4f(rec.xyz, bitcast<f32>((p & 0x007fffffu) | (u32(round(w * 255.0)) << 24u)));
 }
 // the rule for one instance: keep or not, and its record for the draw (the widening in bits 24–31)
-fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
+// fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
+// reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
+fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
   if (((p >> 23u) & 1u) == 0u) { return false; }
@@ -522,11 +546,16 @@ fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
     keep = d < U.lod2.x && u < (U.lod2.x - d) / (0.3 * U.lod2.x);
   } else if (d < far) {
     var k = select(1.0, (thin / d) * (thin / d), d > thin);
+    // air mode: by the crown's footprint on the screen too (forest/lod.js AIR_THIN): a crown U.air.y px across or more is never thinned
+    let kAir = min(1.0, (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y) * (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y));
+    k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
     keep = u < k;
   }
   keep = keep && h * U.lod2.y > 0.8 * d;   // a card under 0.8 px tall is dropped
+  let fillE = max(abs(rec.x - U.eye.x), abs(rec.y - U.eye.z)) / ${f(airFillReach(REGION))};
+  if (fill) { keep = keep && hash01(treeSeed(rec.x, rec.y) ^ 0x2c1b3c6du) < 1.0 - smoothstep(${f(1 - AIR_FILL.fade)}, 1.0, fillE); }
   let rad = max(0.6 * h, 1.7 * r * widen);   // the frustum: a sphere round the crown
   for (var q = 0u; q < 5u; q++) { keep = keep && dot(U.planes[q].xyz, c) + U.planes[q].w > -rad; }
   // the guard: never a tree in the lake (the place pass drops those; this counts any that slipped through)
@@ -539,7 +568,7 @@ fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
   let cnt = workgroupUniformLoad(&wn);
   let T = tiles[wg.x];
   var mine = 0u; var rec: vec4f;
-  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, &rec)) { mine++; } }
+  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, &rec)) { mine++; } }
   part[li] = mine;
   workgroupBarrier();
   if (li == 0u) { var t = 0u; for (var k = 0u; k < 64u; k++) { t += part[k]; } tcount[wg.x] = t; }
@@ -563,7 +592,7 @@ fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
   for (var b = 0u; b < cnt; b += 64u) {
     let i = b + li;
     var rec: vec4f; var keep = false;
-    if (i < cnt) { keep = decide(inst[T.first + i], false, &rec); }
+    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, &rec); }
     flags[li] = select(0u, 1u, keep);
     workgroupBarrier();
     var rank = 0u; for (var k = 0u; k < li; k++) { rank += flags[k]; }
@@ -701,14 +730,16 @@ fn covMask(p: vec2f, a: f32) -> u32 {
 
 export const CARD_DRAW_WGSL = (frameStruct, msaa, fw, fh, V = VARIETY) => `${DRAW_HEAD(frameStruct, `@group(2) @binding(1) var tA: texture_2d_array<f32>;
 @group(2) @binding(2) var tN: texture_2d_array<f32>;
-@group(2) @binding(3) var sA: sampler;`, V)}
+@group(2) @binding(3) var sA: sampler;
+@group(2) @binding(9) var tTA: texture_2d_array<f32>;   // the top view (ABOVE): a tile a tree, normal + alpha
+@group(2) @binding(10) var tTN: texture_2d_array<f32>;  // and its depth, ao, tone, bark`, V)}
 struct CV {
   @builtin(position) pos: vec4f,
   @location(0) world: vec3f,
   @location(1) uv01: vec4f,       // frames 0 and 1 (az0 el0, az1 el0): the frame-local uv
   @location(2) uv23: vec4f,       // frames 2 and 3 (az0 el1, az1 el1)
   @location(3) w: vec4f,          // their weights
-  @location(4) @interpolate(flat) fr: vec4u,   // az0, az1, el0, layer
+  @location(4) @interpolate(flat) fr: vec4u,   // az0, az1, el0 (el0 + 1 past the atlas's rows: the top texture), layer
   @location(5) @interpolate(flat) rot: vec4f,  // the tree's yaw (cos, sin), its height over its crown's scale, its tint
   @location(6) ofs: vec4f,        // the card's point from the stem's foot (world m), the tree's height
   @location(7) @interpolate(flat) dW: vec4f,   // a unit of the frame's depth toward the viewer (world m), the crown's radius (m)
@@ -739,8 +770,14 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let cw = rotY(F.cam.xyz - base, cy, -sy);
   let ql = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   let d = normalize(ql - vec3f(0.0, 0.5, 0.0));
-  var right: vec3f; var up: vec3f; viewBasis(d, &right, &up);
-  let e = asin(clamp(d.y, -1.0, 1.0));
+  // in the air (ABOVE) the card turns from facing the view to lying flat on the crown, and its elevation e picks the frames
+  let e0 = asin(clamp(d.y, -1.0, 1.0));
+  let flUp = smoothstep(${f(ABOVE.flat[0] * Math.PI / 180)}, ${f(ABOVE.flat[1] * Math.PI / 180)}, e0);
+  let fl = U.air.x * max(flUp, U.air.z * smoothstep(${f(ABOVE.down[0] * Math.PI / 180)}, ${f(ABOVE.down[1] * Math.PI / 180)}, e0));
+  let e = mix(e0, ETOP, fl);
+  let hx = max(length(d.xz), 1e-6);
+  let nd = select(d, vec3f(d.x / hx * cos(e), sin(e), d.z / hx * cos(e)), fl > 0.0);
+  var right: vec3f; var up: vec3f; viewBasis(nd, &right, &up);
   let win = vWin(e, S.R);
   // the strip's rows, foot to top (the uvs stay affine in q: the rows change no pixel of a still card)
   let cu = select(-S.R, S.R, (vi & 1u) == 1u); let cv = mix(win.x, win.y, f32(vi >> 1u) / ${f(SWAY.rows - 1)});
@@ -755,7 +792,10 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // the 4 frames round the view: 2 azimuths × 2 elevations (from below: the 0° row)
   let a = atan2(d.x, d.z); let af = (a + select(0.0, 6.2831853, a < 0.0)) / AZS;
   let fa0 = u32(floor(af)) % NA; let fa1 = (fa0 + 1u) % NA; let wa = fract(af);
-  let ef = clamp(e, 0.0, EMAX) / ELS; let fe0 = min(u32(floor(ef)), NE - 2u); let we = clamp(ef - f32(fe0), 0.0, 1.0);
+  let emax = select(EMAX, ETOP, U.air.x > 0.0);
+  let ef = clamp(e, 0.0, emax) / ELS;
+  let fe0 = min(u32(floor(ef)), select(NE - 2u, NE - 1u, U.air.x > 0.0));
+  let we = clamp(ef - f32(fe0), 0.0, 1.0);
   var o: CV;
   o.pos = F.viewProj * vec4f(world, 1.0); o.world = world;
   o.uv01 = vec4f(frameUV(q, fa0, fe0, S.R), frameUV(q, fa1, fe0, S.R));
@@ -764,10 +804,14 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.fr = vec4u(fa0, fa1, fe0, layer);
   o.rot = vec4f(cy, sy, h / sxz, 0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u));
   o.ofs = vec4f(ofs, h);
-  o.dW = vec4f(rotY(vec3f(d.x * sxz, d.y * h, d.z * sxz), cy, sy), S.rho * sxz);
+  o.dW = vec4f(rotY(vec3f(nd.x * sxz, nd.y * h, nd.z * sxz), cy, sy), S.rho * sxz);
   // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
+  let topW = U.air.x * select(0.0, we, fe0 + 1u >= NE);
+  let topK = ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0))
+    * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
   o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
@@ -778,6 +822,7 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
   let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)});   // half a texel: never the next frame's
   return vec2f((f32(fa) + clamp(uv.x, m.x, 1.0 - m.x)) / f32(NA), (f32(fe) + clamp(uv.y, m.y, 1.0 - m.y)) / f32(NE));
 }
+fn topUV(uv: vec2f) -> vec2f { let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)}); return clamp(uv, m, 1.0 - m); }
 struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
 @fragment fn fs(v: CV) -> CO {
   // the card going (the crossfade): its share of the samples under MSAA, else of the pixels
@@ -788,16 +833,25 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   // the raised row only when the view is raised (every boat view: none; its weight is the instance's, so the branch is
   // coherent): 4 reads, not 8
   let raised = v.w.z + v.w.w > 0.0;
+  // the raised row is the top view (air mode, past 60°): one tile, the same crown for both azimuths
+  let top = v.fr.z + 1u >= NE;
+  let ut = topUV(v.uv23.xy);
   let a0 = textureSample(tA, sA, u0, L); let a1 = textureSample(tA, sA, u1, L);
   var a2 = vec4f(0.0); var a3 = vec4f(0.0);
-  if (raised) { a2 = textureSample(tA, sA, u2, L); a3 = textureSample(tA, sA, u3, L); }
+  if (raised) {
+    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a3 = a2; }
+    else { a2 = textureSample(tA, sA, u2, L); a3 = textureSample(tA, sA, u3, L); }
+  }
   // the outline: the frames' falling alphas mixed, then cut (a frame's edge moves toward the next, never doubles)
   let al = dot(v.w, vec4f(a0.a, a1.a, a2.a, a3.a));
   let thr = ${CARD_CUT.toFixed(2)};
   ${msaa > 1 ? 'let aa = clamp((al - thr) / max(fwidth(al), 1e-4) + 0.5, 0.0, 1.0);\n  if (aa <= 0.0) { discard; }' : 'if (al < thr) { discard; }\n  let aa = 1.0;'}
   let b0 = textureSample(tN, sA, u0, L); let b1 = textureSample(tN, sA, u1, L);
   var b2 = vec4f(0.0); var b3 = vec4f(0.0);
-  if (raised) { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
+  if (raised) {
+    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b3 = b2; }
+    else { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
+  }
   // the channels: each frame by its weight and its own alpha (a frame whose texel lies outside its outline says little)
   let wc = v.w * vec4f(a0.a, a1.a, a2.a, a3.a); let ws = max(wc.x + wc.y + wc.z + wc.w, 1e-4);
   let nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
@@ -1050,7 +1104,7 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
 }`;
 
 // wind: the water's wind texture (render/water.js windTexture: sim/windTex.js's fills), the one wind the trees sway in
-export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wgslStruct(), sky, terrain, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', variant = 'full', errors = [], reach = null, wind = null, region = REGION, near = null }) {   // near: the near trees' config (forest/near.js NEAR.desktop; null: cards only, src/core/features.js nearTrees); region: the rules' box (forest/lod.js forestRegion: the start level's)
+export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wgslStruct(), sky, terrain, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', variant = 'full', errors = [], reach = null, wind = null, region = REGION, near = null, canopyMapTier = 'off' }) {   // near: the near trees' config (forest/near.js NEAR.desktop; null: cards only, src/core/features.js nearTrees); region: the rules' box (forest/lod.js forestRegion: the start level's)
   const REGION_SLOTS = regionSlots(region);
   // the phone pass: a mutable copy, so a quality level's reach (engine/quality.js forestAt: thin, fade, far, shrubFar) can
   // change live through setReach (the picker and the cull read it each frame; the terrain's floor ↔ canopy blend is told too)
@@ -1060,7 +1114,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const C = GPUShaderStage.COMPUTE, VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const shrubCap = L.shrubs ? CAP.shrubs : 0;
   const OFF = { trees: 0, shrubs: CAP.trees, region: CAP.trees + shrubCap, yard: CAP.trees + shrubCap + REGION_SLOTS };
-  const nInst = OFF.yard + CAP.yard;
+  // air mode's fill (forest/scatter.js AIR_FILL): its window's slots after the yard's, only where air mode can run
+  const fillR = canopyMapTier === 'off' ? null : airFillRegion(region), FILL_SLOTS = fillR ? AIR_FILL.tiles * AIR_FILL.tiles * fillR.n * fillR.n : 0;
+  OFF.fill = OFF.yard + CAP.yard;
+  const nInst = OFF.fill + FILL_SLOTS;
 
   // --- buffers and textures (all made now) ---
   const inst = device.createBuffer({ label: 'forest-instances', size: nInst * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });   // COPY_SRC: readInst (10a's page test)
@@ -1068,15 +1125,31 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const args = device.createBuffer({ label: 'forest-args', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC });
   // T3: the canopy grid (render/canopy.js) from the lidar's trees and the region's slots, re-made with every place and scatter
   const canopy = createCanopy({ device, reg, inst, variant, region, ranges: [{ first: OFF.trees, count: 0 }, { first: OFF.region, count: REGION_SLOTS }] });
+  // air mode: the canopy map round the eye (render/canopyMap.js; features.js canopyMap: none on a phone)
+  const canopyMap = canopyMapTier === 'off' ? null : createCanopyMap({ device, reg, inst, tier: canopyMapTier });
+  let treesVersion = 0;   // counts every place and scatter (the trees moved: the canopy map is re-made)
+  // the ladder's air steps (engine/quality.js): the canopy map's coarse texels; the density under the eye (the fill, the footprint)
+  let densityOff = false;
+  // the measurement switch's air parts (main.js ?layers=: canopymap, airfloor, airdensity; tools/air-budget.mjs --off): all on in play
+  const parts = { map: true, density: true };
+  if (canopyMap) {
+    AIR_STEPS.register({ id: 'canopyMap', on: () => airK > 0, give: () => canopyMap.coarse(true), take: () => canopyMap.coarse(false) });
+    AIR_STEPS.register({ id: 'treeDensity', on: () => airK > 0, give: () => { densityOff = true; }, take: () => { densityOff = false; } });
+  }
   const tilesBuf = device.createBuffer({ label: 'forest-tiles', size: MAX_TILES * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const fuData = new Float32Array(44);
+  const fuData = new Float32Array(48);
   let hit = null;   // the struck crown: { x, z, age }
+  let airK = 0;     // air mode (update's air): the view from above
+  const sunA = [0, 1, 0];   // update's sun as the canopy map reads it
   fuData[32] = 1;   // the sway's gain (setSway)
   if (near) { fuData[33] = near.px0; fuData[34] = near.px1; }   // the near trees' band (on: fuData[35], each update)
-  const fu = device.createBuffer({ label: 'forest-uniform', size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const fu = device.createBuffer({ label: 'forest-uniform', size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   // T5: atlas A the true normal + the alpha, atlas B (tN) the depth, ao, tone and bark (no colour: the draw lights it)
   const atlas = (what) => device.createTexture({ label: `forest-atlas-${what}`, size: [AW, AH, ATLAS_LAYERS], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
   const tA = atlas('normal'), tN = atlas('depth-ao-tone');
+  // the top view (ABOVE): a tile a tree (fw × fh, the frame's own size), its two channels as the atlas's
+  const topTex = (what) => device.createTexture({ label: `forest-top-${what}`, size: [fw, fh, ATLAS_LAYERS], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+  const tTA = topTex('normal'), tTN = topTex('depth-ao-tone');
   const view = (t, base, count = 1) => t.createView({ dimension: '2d-array', baseMipLevel: base, mipLevelCount: count });
   const sAtlas = device.createSampler({ label: 'forest-atlas', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 1 });
 
@@ -1109,28 +1182,32 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const hiA = mk(device.createTexture({ label: 'forest-bake-hi-a', size: [RW, RH], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }));
   const hiB = mk(device.createTexture({ label: 'forest-bake-hi-b', size: [RW, RH], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }));
   const hiD = mk(device.createTexture({ label: 'forest-bake-hi-depth', size: [RW, RH], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT }));
-  const scA = mk(device.createTexture({ label: 'forest-bake-scratch-a', size: [AW, AH], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
-  const scB = mk(device.createTexture({ label: 'forest-bake-scratch-b', size: [AW, AH], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+  const scA = mk(device.createTexture({ label: 'forest-bake-scratch-a', size: [AW, AH + fh], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+  const scB = mk(device.createTexture({ label: 'forest-bake-scratch-b', size: [AW, AH + fh], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
   const hiViews = { a: hiA.createView(), b: hiB.createView(), d: hiD.createView() };
-  const NE_ = ATLAS.el.length;
-  const bakeParams = mk(device.createBuffer({ label: 'forest-bake-params', size: 256 * ATLAS_LAYERS * NE_, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-  for (let l = 0; l < ATLAS_LAYERS; l++) for (let e = 0; e < NE_; e++) {
+  // the rows a tree's bake writes: the atlas's elevations, then the top view (row NE_, at 90°: frameDir's next step of ELS)
+  const NE_ = ATLAS.el.length, NR = NE_ + 1;
+  const bakeParams = mk(device.createBuffer({ label: 'forest-bake-params', size: 256 * ATLAS_LAYERS * NR, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+  for (let l = 0; l < ATLAS_LAYERS; l++) for (let e = 0; e < NR; e++) {
     const d = new ArrayBuffer(16); new Uint32Array(d, 0, 2).set([l, e]); new Float32Array(d, 8, 2).set([SPECIES[l].H, SHAPES[l].R]);
-    device.queue.writeBuffer(bakeParams, 256 * (l * NE_ + e), d);
+    device.queue.writeBuffer(bakeParams, 256 * (l * NR + e), d);
   }
   const bakeBGL = device.createBindGroupLayout({ label: 'forest-bake', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'uniform' } }] });
-  const bakeBGs = Array.from({ length: ATLAS_LAYERS * NE_ }, (_, k) => device.createBindGroup({ layout: bakeBGL, entries: [{ binding: 0, resource: { buffer: bakeParams, offset: 256 * k, size: 16 } }] }));
+  const bakeBGs = Array.from({ length: ATLAS_LAYERS * NR }, (_, k) => device.createBindGroup({ layout: bakeBGL, entries: [{ binding: 0, resource: { buffer: bakeParams, offset: 256 * k, size: 16 } }] }));
   const tex2 = (b) => ({ binding: b, visibility: C, texture: { sampleType: 'unfilterable-float' } });
   const st2 = (b) => ({ binding: b, visibility: C, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '2d' } });
   const downBGL = device.createBindGroupLayout({ label: 'forest-down', entries: [tex2(0), tex2(1), st2(2), st2(3), { binding: 4, visibility: C, buffer: { type: 'uniform' } }] });
-  const downBGs = Array.from({ length: NE_ }, (_, e) => device.createBindGroup({ layout: downBGL, entries: [{ binding: 0, resource: hiViews.a }, { binding: 1, resource: hiViews.b }, { binding: 2, resource: scA.createView() }, { binding: 3, resource: scB.createView() }, { binding: 4, resource: { buffer: bakeParams, offset: 256 * e, size: 16 } }] }));
+  const downBGs = Array.from({ length: NR }, (_, e) => device.createBindGroup({ layout: downBGL, entries: [{ binding: 0, resource: hiViews.a }, { binding: 1, resource: hiViews.b }, { binding: 2, resource: scA.createView() }, { binding: 3, resource: scB.createView() }, { binding: 4, resource: { buffer: bakeParams, offset: 256 * e, size: 16 } }] }));
   const st = (b, fmt) => ({ binding: b, visibility: C, storageTexture: { access: 'write-only', format: fmt, viewDimension: '2d-array' } });
   const dilBGL = device.createBindGroupLayout({ label: 'forest-dilate', entries: [tex2(0), tex2(1), st(2, 'rgba8unorm'), st(3, 'rgba8unorm'), { binding: 4, visibility: C, buffer: { type: 'uniform' } }] });
-  const dilBGs = Array.from({ length: ATLAS_LAYERS }, (_, l) => device.createBindGroup({ layout: dilBGL, entries: [{ binding: 0, resource: scA.createView() }, { binding: 1, resource: scB.createView() }, { binding: 2, resource: view(tA, 0) }, { binding: 3, resource: view(tN, 0) }, { binding: 4, resource: { buffer: bakeParams, offset: 256 * (l * NE_), size: 16 } }] }));
+  const dilBGs = Array.from({ length: ATLAS_LAYERS }, (_, l) => device.createBindGroup({ layout: dilBGL, entries: [{ binding: 0, resource: scA.createView() }, { binding: 1, resource: scB.createView() }, { binding: 2, resource: view(tA, 0) }, { binding: 3, resource: view(tN, 0) }, { binding: 4, resource: { buffer: bakeParams, offset: 256 * (l * NR), size: 16 } }] }));
+  // the top view's tile: the scratch's top row (its record's p1: NE_) dilated into the top texture
+  const dilTopBGs = Array.from({ length: ATLAS_LAYERS }, (_, l) => device.createBindGroup({ layout: dilBGL, entries: [{ binding: 0, resource: scA.createView() }, { binding: 1, resource: scB.createView() }, { binding: 2, resource: view(tTA, 0) }, { binding: 3, resource: view(tTN, 0) }, { binding: 4, resource: { buffer: bakeParams, offset: 256 * (l * NR + NE_), size: 16 } }] }));
 
   // --- layouts, bind groups, pipelines ---
   const mipBGL = device.createBindGroupLayout({ label: 'forest-mip', entries: [{ binding: 0, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }, { binding: 1, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }, st(2, 'rgba8unorm'), st(3, 'rgba8unorm')] });
   const mipBGs = Array.from({ length: mips - 1 }, (_, k) => device.createBindGroup({ layout: mipBGL, entries: [{ binding: 0, resource: view(tA, k) }, { binding: 1, resource: view(tN, k) }, { binding: 2, resource: view(tA, k + 1) }, { binding: 3, resource: view(tN, k + 1) }] }));
+  const mipTopBGs = Array.from({ length: mips - 1 }, (_, k) => device.createBindGroup({ layout: mipBGL, entries: [{ binding: 0, resource: view(tTA, k) }, { binding: 1, resource: view(tTN, k) }, { binding: 2, resource: view(tTA, k + 1) }, { binding: 3, resource: view(tTN, k + 1) }] }));
   const ub = (b, vis_ = C) => ({ binding: b, visibility: vis_, buffer: { type: 'uniform' } });
   const sb = (b, type, vis_ = C) => ({ binding: b, visibility: vis_, buffer: { type } });
   const placeBGL = device.createBindGroupLayout({ label: 'forest-place', entries: [ub(0), sb(1, 'storage'), sb(2, 'read-only-storage')] });
@@ -1150,11 +1227,13 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     entries: [fu, inst, tilesBuf, vis, args, tcountBuf, nearBuf, handBuf].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   // M5c: the terrain's shadow map, its comparison sampler and its record (render/shadow.js) at bindings 5–7
   const drawBGL = device.createBindGroupLayout({ label: 'forest-draw', entries: [sb(0, 'read-only-storage', VX), { binding: 1, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 2, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 3, visibility: FR, sampler: {} }, ub(4, VX | FR),
-    { binding: 5, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 6, visibility: FR, sampler: { type: 'comparison' } }, ub(7, FR), sb(8, 'read-only-storage', VX)] });
+    { binding: 5, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 6, visibility: FR, sampler: { type: 'comparison' } }, ub(7, FR), sb(8, 'read-only-storage', VX),
+    { binding: 9, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 10, visibility: FR, texture: { viewDimension: '2d-array' } }] });
   // the sway's wind: the water's texture (no wind texture given: a still one, the frame's mean wind read)
   const windBuf = wind ?? device.createBuffer({ label: 'forest-wind-none', size: WIND_TEX * WIND_TEX * 8, usage: GPUBufferUsage.STORAGE });
   const drawBG = device.createBindGroup({ layout: drawBGL, entries: [{ binding: 0, resource: { buffer: vis } }, { binding: 1, resource: view(tA, 0, mips) }, { binding: 2, resource: view(tN, 0, mips) }, { binding: 3, resource: sAtlas }, { binding: 4, resource: { buffer: fu } },
-    { binding: 5, resource: shadow.view }, { binding: 6, resource: shadow.sampler }, { binding: 7, resource: { buffer: shadow.buffer } }, { binding: 8, resource: { buffer: windBuf } }] });
+    { binding: 5, resource: shadow.view }, { binding: 6, resource: shadow.sampler }, { binding: 7, resource: { buffer: shadow.buffer } }, { binding: 8, resource: { buffer: windBuf } },
+    { binding: 9, resource: view(tTA, 0, mips) }, { binding: 10, resource: view(tTN, 0, mips) }] });
 
   const pl = (...g) => device.createPipelineLayout({ bindGroupLayouts: g });
   // T5: the bake draws a tree's mesh into a row of frames (two colour targets: A and B), then the down and dilate passes
@@ -1173,6 +1252,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   reg.add('forest-place', { layout: pl(terrain.hbgl, placeBGL), compute: { module: mPlace, entryPoint: 'place' } });
   const mScatter = reg.shader('forest-scatter', scatterPassWgsl(region));
   reg.add('forest-scatter', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mScatter, entryPoint: 'scatterMain' } });
+  const fillParams = fillR && device.createBuffer({ label: 'forest-fill-params', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const fillBGOf = () => fillR && device.createBindGroup({ layout: scatterBGL, entries: [{ binding: 0, resource: { buffer: fillParams } }, { binding: 1, resource: { buffer: inst } }, { binding: 2, resource: { buffer: townsBuf } }] });
+  let fillBG = fillBGOf();
+  if (fillR) reg.add('forest-fill', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: reg.shader('forest-fill', scatterPassWgsl(fillR, AIR_FILL.tiles)), entryPoint: 'scatterMain' } });
   const mCull = reg.shader('forest-cull', CULL_WGSL);
   for (const e of ['reset', 'countTiles', 'scanTiles', 'writeTiles']) reg.add(`forest-${e}`, { layout: pl(cullBGL), compute: { module: mCull, entryPoint: e } });
   // #31 (MSAA live): the cut changes with the sample count (alpha to coverage under MSAA, a plain cut without), so the draw is
@@ -1242,7 +1325,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const planes = new Float64Array(20);
 
   // --- the data stream: a worker decodes; the frame uploads ≤ 1 MB slices ---
-  const stats = { region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile], bytes: 0, files: 0, decodeMs: 0, trees: 0, shrubs: 0, regionRuns: 0, places: 0, baked: 0, mipsDone: false, ready: false, uploads: 0, tiles: 0, tested: 0, visible: 0, total: 0, guard: 0, overflow: 0, log: [] };
+  const stats = { region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile], bytes: 0, files: 0, decodeMs: 0, trees: 0, shrubs: 0, regionRuns: 0, fills: 0, places: 0, baked: 0, mipsDone: false, ready: false, uploads: 0, tiles: 0, tested: 0, visible: 0, total: 0, guard: 0, overflow: 0, log: [] };
   const queue = [];   // { data: Uint32Array, dst (byte offset), off (bytes done) }
   let worker = null, nextId = 1;
   const pending = new Map();
@@ -1285,18 +1368,19 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // layer dilated into the atlas's mip 0
   function encodeBake(enc, l) {
     const m = meshes[l];
-    for (let e = 0; e < NE_; e++) {
+    for (let e = 0; e < NR; e++) {
       const rp = enc.beginRenderPass({ label: `forest-bake-${l}-${e}`, colorAttachments: [{ view: hiViews.a, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }, { view: hiViews.b, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
         depthStencilAttachment: { view: hiViews.d, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' } });
-      rp.setPipeline(reg.get('forest-bake')); rp.setBindGroup(0, bakeBGs[l * NE_ + e]);
-      rp.setVertexBuffer(0, vbs[l]); rp.setIndexBuffer(ibs[l], 'uint32'); rp.drawIndexed(m.ni, ATLAS.az);
+      rp.setPipeline(reg.get('forest-bake')); rp.setBindGroup(0, bakeBGs[l * NR + e]);
+      rp.setVertexBuffer(0, vbs[l]); rp.setIndexBuffer(ibs[l], 'uint32'); rp.drawIndexed(m.ni, e < NE_ ? ATLAS.az : 1);   // the top view: one frame
       rp.end();
       const cp = enc.beginComputePass({ label: `forest-down-${l}-${e}` });
-      cp.setPipeline(reg.get('forest-down')); cp.setBindGroup(0, downBGs[e]); cp.dispatchWorkgroups(Math.ceil(AW / 8), Math.ceil(fh / 8));
+      cp.setPipeline(reg.get('forest-down')); cp.setBindGroup(0, downBGs[e]); cp.dispatchWorkgroups(Math.ceil((e < NE_ ? AW : fw) / 8), Math.ceil(fh / 8));
       cp.end();
     }
     const cp = enc.beginComputePass({ label: `forest-dilate-${l}` });
     cp.setPipeline(reg.get('forest-dilate')); cp.setBindGroup(0, dilBGs[l]); cp.dispatchWorkgroups(Math.ceil(AW / 8), Math.ceil(AH / 8));
+    cp.setBindGroup(0, dilTopBGs[l]); cp.dispatchWorkgroups(Math.ceil(fw / 8), Math.ceil(fh / 8));
     cp.end();
     stats.baked++;
   }
@@ -1304,6 +1388,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     const pass = enc.beginComputePass({ label: 'forest-mips' });
     pass.setPipeline(reg.get('forest-mip'));
     for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipBGs[k]); pass.dispatchWorkgroups(Math.ceil((AW >> (k + 1)) / 8), Math.ceil((AH >> (k + 1)) / 8), ATLAS_LAYERS); }
+    for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipTopBGs[k]); pass.dispatchWorkgroups(Math.ceil((fw >> (k + 1)) / 8), Math.ceil((fh >> (k + 1)) / 8), ATLAS_LAYERS); }
     pass.end();
     stats.mipsDone = true;
   }
@@ -1318,6 +1403,28 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // perf(v2) iOS pipelines: the bake waits for the forest's group (main.js builds it after the first frame on a live page)
   const pipesIn = () => (reg.groupOf ? reg.ready(reg.groupOf('forest-bake')) : true);
   graph.onBeforeSubmit((enc) => { if (!stats.mipsDone && pipesIn()) bakeStep(enc, false); else if (stats.mipsDone && !tuftsBaked && merged && pipesIn()) bakeTufts(enc); });
+  // the canopy map's records: the rows of tiles (the lidar's trees and shrubs, the region's slots) that touch the box, the yard's all
+  function rangesIn(x0, z0, x1, z1) {
+    const out = [];
+    const rows = (g, base) => {
+      if (!g) return;
+      const i0 = Math.max(0, Math.floor((x0 - g.x0) / g.tile)), i1 = Math.min(g.tw - 1, Math.floor((x1 - g.x0) / g.tile));
+      const j0 = Math.max(0, Math.floor((z0 - g.z0) / g.tile)), j1 = Math.min(g.th - 1, Math.floor((z1 - g.z0) / g.tile));
+      for (let j = j0; j <= j1 && i0 <= i1; j++) { const a = g.start[j * g.tw + i0], b = g.start[j * g.tw + i1 + 1]; if (b > a) out.push([base + a, b - a]); }
+    };
+    rows(picker.src.trees, OFF.trees); rows(picker.src.shrubs, OFF.shrubs);
+    if (picker.src.region) {
+      const per = region.n * region.n;
+      const i0 = Math.max(0, Math.floor((x0 - region.x0) / region.tile)), i1 = Math.min(region.tw - 1, Math.floor((x1 - region.x0) / region.tile));
+      const j0 = Math.max(0, Math.floor((z0 - region.z0) / region.tile)), j1 = Math.min(region.th - 1, Math.floor((z1 - region.z0) / region.tile));
+      for (let j = j0; j <= j1 && i0 <= i1; j++) out.push([OFF.region + (j * region.tw + i0) * per, (i1 - i0 + 1) * per]);
+    }
+    if (yardN) out.push([OFF.yard, yardN]);
+    if (picker.src.fill) out.push([OFF.fill, FILL_SLOTS]);
+    return out;
+  }
+  // the canopy map's rebuild: a graph pass of its own (timed with the frame's passes), work only on the frames a rebuild runs
+  if (canopyMap) graph.addPass({ name: 'canopy-map', kind: 'custom', encode: (enc, ctx, c, ts) => airK > 0 && parts.map && canopyMap.encode(enc, ts) });
   graph.onAfterSubmit(freeBake);
   function dispatchPlace(pass) {
     const parts = [[OFF.trees, picker.src.trees?.n ?? 0], [OFF.shrubs, picker.src.shrubs?.n ?? 0], [OFF.yard, yardN]];
@@ -1328,6 +1435,19 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   for (let k = 0; k < 2; k++) device.queue.writeBuffer(placeParams, 256 * k, new Uint32Array([k ? OFF.shrubs : OFF.trees, 0, 0, 0]));
   device.queue.writeBuffer(placeParams, 512, new Uint32Array([OFF.yard, 0, 0, 0]));
   let yardN = 0, yardDirty = false;   // the yard trees (setYard): their count; a place due on them
+  // air mode's fill: its window's origin tile (null: none scattered), the window the eye wants
+  let fillAt = null, fillWant = null;
+  function dispatchFill(pass) {
+    const [ti, tj] = fillWant, T = AIR_FILL.tiles, per = fillR.n * fillR.n;
+    device.queue.writeBuffer(fillParams, 0, new Uint32Array([OFF.fill, ti, tj, 0]));
+    pass.setPipeline(reg.get('forest-fill')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, terrain.coverBindGroup); pass.setBindGroup(2, fillBG);
+    pass.dispatchWorkgroups(Math.ceil(FILL_SLOTS / 64));
+    picker.src.fill = Array.from({ length: T * T }, (_, t) => {
+      const x0 = region.x0 + (ti + t % T) * region.tile, z0 = region.z0 + (tj + Math.floor(t / T)) * region.tile;
+      return { x0, z0, x1: x0 + region.tile, z1: z0 + region.tile, first: OFF.fill + t * per, count: per, fill: true };
+    });
+    fillAt = fillWant; stats.fills++;
+  }
   function dispatchScatter(pass) {
     pass.setPipeline(reg.get('forest-scatter')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, terrain.coverBindGroup); pass.setBindGroup(2, scatterBG);
     pass.dispatchWorkgroups(Math.ceil(REGION_SLOTS / 64)); stats.regionRuns++; picker.src.region = true;
@@ -1342,8 +1462,9 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       device.queue.writeBuffer(placeParams, 512 + 4, new Uint32Array([yardN]));
       dispatchPlace(pass); placeDirty = false; yardDirty = false; moved = true;
     }
-    if (scatterDirty) { dispatchScatter(pass); scatterDirty = false; moved = true; }
-    if (moved) { canopy.setCount(0, picker.src.trees?.n ?? 0); canopy.run(pass); }   // T3: the canopy follows the trees
+    if (scatterDirty) { dispatchScatter(pass); scatterDirty = false; moved = true; fillAt = null; }
+    if (fillR && airK > 0 && picker.src.region && fillWant && (!fillAt || fillAt[0] !== fillWant[0] || fillAt[1] !== fillWant[1])) { dispatchFill(pass); treesVersion++; }   // (the far canopy grid never holds the fill)
+    if (moved) { canopy.setCount(0, picker.src.trees?.n ?? 0); canopy.run(pass); treesVersion++; }   // T3: the canopy follows the trees
     stats.ready = stats.mipsDone && !!picker.src.trees && picker.src.region && !queue.length;
   }
 
@@ -1363,6 +1484,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   let active = false, tileCount = 0;
   return {
     canopy,   // T3: the terrain binds its packed grid (main.js: terrain.attach({ canopy }))
+    canopyMap,   // air mode: the terrain binds its packed map (main.js: terrain.attach({ canopyMap }))
     L, stats, picker, OFF, atlas: { width: AW, height: AH, mips, frame: [fw, fh] },
     base: variant === 'phone' ? FOREST.phone : FOREST.desktop,
     // the sway's gain (1: v1's; 0: the trees stand still), the level's knob; read by the next update
@@ -1374,6 +1496,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     setNearBand(b) { if (!merged) return; nearLevelOff = !b; if (b) { fuData[33] = b.px0; fuData[34] = b.px1; } },
     get nearOn() { return nearOn && !nearLevelOff; }, near: merged ? { ...near, bytes: merged.V.byteLength + merged.I.byteLength, tris: merged.ranges.map((r) => r.ni / 3), ms: nearMeshMs } : null,
     get sway() { return fuData[32]; },
+    get air() { return airK; },
+    // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
+    // floor, the density under the eye
+    setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
     setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(L, true); },
     get queued() { return queue.length; },
     load, pump,
@@ -1406,7 +1532,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       await buf.mapAsync(GPUMapMode.READ); const out = Array.from(new Float32Array(buf.getMappedRange().slice(0))); buf.unmap(); buf.destroy(); return out;
     },
     // 10a: the towns' mask (render/towns.js): the place and the scatter re-run with v1's keep-out
-    setTowns(buf) { townsBuf = buf; placeBGs = placeBGOf(); scatterBG = scatterBGOf(); placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; },
+    setTowns(buf) { townsBuf = buf; placeBGs = placeBGOf(); scatterBG = scatterBGOf(); fillBG = fillBGOf(); fillAt = null; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; },
     // the yard trees (render/buildings.js yardTrees): records { x, z, h, r, layer } in cells ([{ x0, z0, x1, z1, recs }]), drawn as the
     // forest's own trees (the same cards, species, cull, thinning, cap and tier); the place pass grounds them (none in the lake)
     setYard(cells) {
@@ -1437,22 +1563,30 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     meshStats: { ms: meshMs, tris: meshes.map((m) => m.ni / 3), verts: meshes.map((m) => m.nv), boughs: meshes.map((m) => m.boughs), bytes: meshes.reduce((s, m) => s + m.V.byteLength + m.I.byteLength, 0) },
     // test only (tests/pages/forestBake.page.mjs): one layer's mip 0 of both atlases, read back (makes a buffer)
     async readLayer(layer) {
-      const bpr = Math.ceil(AW * 4 / 256) * 256, out = {};
-      for (const [k, t] of [['a', tA], ['b', tN]]) {
-        const buf = device.createBuffer({ size: bpr * AH, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const read = async (t, w, h) => {
+        const bpr = Math.ceil(w * 4 / 256) * 256;
+        const buf = device.createBuffer({ size: bpr * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         const enc = device.createCommandEncoder();
-        enc.copyTextureToBuffer({ texture: t, mipLevel: 0, origin: [0, 0, layer] }, { buffer: buf, bytesPerRow: bpr }, [AW, AH, 1]);
+        enc.copyTextureToBuffer({ texture: t, mipLevel: 0, origin: [0, 0, layer] }, { buffer: buf, bytesPerRow: bpr }, [w, h, 1]);
         device.queue.submit([enc.finish()]);
         await buf.mapAsync(GPUMapMode.READ);
-        const src = new Uint8Array(buf.getMappedRange()), px = new Uint8Array(AW * AH * 4);
-        for (let y = 0; y < AH; y++) px.set(src.subarray(y * bpr, y * bpr + AW * 4), y * AW * 4);
-        buf.unmap(); buf.destroy(); out[k] = Array.from(px);
-      }
+        const src = new Uint8Array(buf.getMappedRange()), px = new Uint8Array(w * h * 4);
+        for (let y = 0; y < h; y++) px.set(src.subarray(y * bpr, y * bpr + w * 4), y * w * 4);
+        buf.unmap(); buf.destroy(); return Array.from(px);
+      };
+      // both atlases, then the top view's tile (ABOVE), its two channels
+      const out = { a: await read(tA, AW, AH), b: await read(tN, AW, AH), ta: await read(tTA, fw, fh), tb: await read(tTN, fw, fh) };
       return { width: AW, height: AH, frame: [fw, fh], az: ATLAS.az, el: ATLAS.el, R: SHAPES[layer].R, ...out };
     },
     // per frame, before the graph runs: the swaps since the last frame, the tiles in range and view, the uniform; dt the
     // frame's (s), snap: the near trees take their side at once (a capture: each still the same however it was reached)
-    update(eye, viewProj, focalPx, { dt = 0, snap = false } = {}) {
+    // air: air mode (the glider flying: the top view and the flat card, ABOVE); sun ({ x, y, z } toward the sun) and fwd (the view's direction)
+    // steer its canopy map
+    update(eye, viewProj, focalPx, { dt = 0, snap = false, sun = null, fwd = null, air = false } = {}) {
+      airK = air ? 1 : 0;
+      // air mode's fill: the window of tiles centred on the eye's, moved once the eye is AIR_FILL.move m past its middle
+      const dOff = densityOff || !parts.density;
+      if (fillR && airK > 0 && !dOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
@@ -1464,6 +1598,16 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
+      fuData[44] = airK; fuData[45] = dOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
+      fuData[46] = fwd ? lookDown(-fwd[1] / Math.hypot(fwd[0], fwd[1], fwd[2])) : 0;   // how steeply the view looks down (ABOVE.look)
+      if (canopyMap) {
+        const on = airK > 0 && parts.map;
+        if (sun) { sunA[0] = sun.x; sunA[1] = sun.y; sunA[2] = sun.z; }
+        const agl = eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0);
+        const changed = on && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun: sunA, agl, ranges: rangesIn, version: treesVersion, all: snap })
+          : on ? false : canopyMap.off();
+        if (changed) terrain?.setCanopyMap?.(canopyMap.U);
+      }
       if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;
       device.queue.writeBuffer(fu, 0, fuData);
       active = stats.mipsDone && tileCount > 0;

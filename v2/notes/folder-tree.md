@@ -55,8 +55,11 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   render/shaders.js    the shared WGSL head, the fullscreen triangle (reversed z), the tonemap
   sim/clouds.js        M5a: the deck's numbers (v1's CLOUD_DECK), the key's direction mapping, the amortised bake schedule,
                        the drift from the shared wind, the params record, the JS twins of the WGSL noise and density (pure)
-  render/forest.js     M5b: the cards' bake (T5: the trees' meshes drawn → a 12 × 3-frame atlas a layer, its mips), the place and scatter, the needle light
+  render/forest.js     M5b: the cards' bake (T5: the trees' meshes drawn → a 12 × 3-frame atlas a layer and its top view, its mips), the place and scatter, the needle light
                        passes, the per-frame cull (indirect arguments) and the one indirect draw
+  render/canopyMap.js  air mode: the trees' shade and shadows round the eye (a render pass of soft shapes, packed for the terrain)
+  render/airFloor.js   air mode: the forest floor's WGSL (duff, manzanita, boulders, logs; meadow and paths; pines in the granite;
+                       the far crowns)
   forest/format.js     M5b: the packed lidar files (encode for the tool, decode for the worker; pure)
   forest/lod.js        M5b: the ranges, the keep rule, the per-frame tile pick (pure)
   forest/scatter.js    M5b: the rules' trees round the box: the WGSL and its JS twin (pure)
