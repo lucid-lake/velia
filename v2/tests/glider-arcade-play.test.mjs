@@ -85,7 +85,8 @@ function approach(craft, ground, plan, { s = 30, upM = 40, wind } = {}) {
   return { state: G.stats().state, end: null, t: s };
 }
 
-test('a landing is forgiving: from 40 m over a meadow and over the lake, the brake then S (calm or with 10 m/s behind), the brake held, or the brake let go at 10 m, every craft is down calmly inside 15 s', () => {
+// from 40 m over a meadow and over the lake: the brake then S (calm, or with 10 m/s behind), the brake held, the brake let go at 10 m
+test('a landing is forgiving: every craft is down calmly inside 15 s, whichever natural way it comes in', () => {
   const S = (h) => (h > 3 ? ['Space'] : ['KeyS']), calm = { vx: 0, vz: 0 }, behind = { vx: 0, vz: -10 };
   const plans = [['brake then S', S, calm], ['brake then S', S, behind], ['brake held', () => ['Space'], calm], ['brake let go', (h) => (h > 10 ? ['Space'] : []), calm]];
   for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) for (const [what, plan, wind] of plans) {
