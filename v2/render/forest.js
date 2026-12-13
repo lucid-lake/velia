@@ -1403,7 +1403,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     if (picker.src.fill) out.push([OFF.fill, FILL_SLOTS]);
     return out;
   }
-  if (canopyMap) graph.onBeforeSubmit((enc) => { if (airK > 0) canopyMap.encode(enc); });
+  // the canopy map's rebuild: a graph pass of its own (timed with the frame's passes), work only on the frames a rebuild runs
+  if (canopyMap) graph.addPass({ name: 'canopy-map', kind: 'custom', encode: (enc, ctx, c, ts) => airK > 0 && canopyMap.encode(enc, ts) });
   graph.onAfterSubmit(freeBake);
   function dispatchPlace(pass) {
     const parts = [[OFF.trees, picker.src.trees?.n ?? 0], [OFF.shrubs, picker.src.shrubs?.n ?? 0], [OFF.yard, yardN]];

@@ -9,6 +9,8 @@
 //   --browser safari    real Safari through safaridriver (`safaridriver --enable` once); one session at a time, on a quiet machine
 // The recorder (the frame recorder of the Safari profile, trimmed): rAF intervals and a 20 ms heartbeat (a late beat: the main
 // thread was held), injected as the page's first script by the harness's own static server (no Vite: the build, as players get it).
+// Where the browser has GPU timestamps (Chrome), each run also reports the GPU's median frame and each pass's own median (the JSON's
+// passMs): a layer's cost under the display's cap, which the frame intervals cannot show.
 // The page is a returning player's (?attract=0, no welcome), as a person (navigator.webdriver hidden). Ports: LAKESHORE_PORT (the
 // server), LAKESHORE_DRIVER_PORT (safaridriver; it is started and stopped here).
 import { createServer } from 'node:http';
@@ -110,10 +112,15 @@ async function fly({ seconds, keep, tag }) {
   V().setLayers(keep);
   await R.sleep(4000);   // the veil up, the streams near the path in
   const air = V().air(); air.t = 0;   // the path from its start
-  R.mark(`${tag}:s`); await R.sleep(seconds * 1000); R.mark(`${tag}:e`);
+  // the GPU's own time each quarter second (where the browser has timestamps): the frame's total and each pass's own
+  const gpu = { total: [], pass: {} };
+  const sample = () => { const s = V().stats?.(); if (!s || s.gpuMs == null) return; gpu.total.push(s.gpuMs); (s.gpuPassNames ?? []).forEach((n, i) => { const v = s.gpuPassOwnMs?.[i]; if (v != null) (gpu.pass[n] ??= []).push(v); }); };
+  R.mark(`${tag}:s`); const tick = setInterval(sample, 250); await R.sleep(seconds * 1000); clearInterval(tick); R.mark(`${tag}:e`);
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? +b[b.length >> 1].toFixed(3) : null; };
+  const gpuMs = med(gpu.total), passMs = Object.fromEntries(Object.entries(gpu.pass).map(([n, a]) => [n, med(a)]));
   const q = V().quality?.state;
   const held = R.beats.filter(([t]) => t > performance.now() - seconds * 1000).length;
-  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, errors: R.errors.slice(0, 5) };
+  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, gpuMs, passMs, errors: R.errors.slice(0, 5) };
 }
 
 const load = () => loadavg()[0];
@@ -127,10 +134,11 @@ try {
     for (const [layers, keep] of runs) {
       const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
       if (r.failed) { results.push({ scene: id, browser: BROWSER, layers, failed: r.failed }); console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} FAILED: ${r.failed}`); break; }
-      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), errors: r.errors };
+      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), gpuMs: r.gpuMs, passMs: r.passMs, errors: r.errors };
       results.push(row);
       console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, `
-        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`);
+        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`
+        + (row.gpuMs != null ? `; GPU median ${row.gpuMs} ms` : ''));
     }
   }
 } finally { await S.close(); server.close(); }

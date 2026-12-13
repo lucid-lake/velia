@@ -14,7 +14,8 @@
 //   M.update({ eye, fwd, sun, agl, ranges, version, all }) → true when the terrain's record changed (a map packed last frame swapped in);
 //                       agl: the eye over the ground (m): the texel grows with it (aglTexel), so a high eye sees a wider map, never one
 //                       finer than its pixels
-//   M.encode(enc)       the frame's slice (a render pass) or the pack (a compute pass), on the frame's encoder after its passes
+//   M.encode(enc, ts)   the frame's slice (a render pass) or the pack (a compute pass): the forest's own graph pass 'canopy-map' (ts: its
+//                       timestamps); false when there is no work this frame
 //   M.U                 the terrain's record: [x0, z0, texel, n, on, 0, 0, 0]       M.buffer: the packed map (u32 a texel: shade | shadow << 8)
 //   M.coarse(on)        the air step: 2 × the texel, the same texels (twice the reach, a quarter of the work)
 //   M.probe(tree, sun)  test only: one tree drawn alone into a 256² map at 1 m round its foot, read back (makes its resources)
@@ -185,14 +186,15 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
   let shown = null; // the map shown: { cx, cz, k, version, texel }
   const stats = { builds: 0, draws: 0, trees: 0 };
   const writeU = (x0, z0, texel, k) => { uData.set([x0, z0, texel, n, k[0], k[1], 0, 0]); device.queue.writeBuffer(ubuf, 0, uData); };
-  function drawSlice(enc, draws, first) {
-    const rp = enc.beginRenderPass({ label: 'canopy-map', colorAttachments: [{ view: target.createView(), loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
+  function drawSlice(enc, draws, first, ts) {
+    const rp = enc.beginRenderPass({ label: 'canopy-map', colorAttachments: [{ view: target.createView(), loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+      ...(ts ? { timestampWrites: ts } : {}) });
     rp.setPipeline(reg.get('canopy-map')); rp.setBindGroup(0, dbg);
     for (const [a, c] of draws) { rp.draw(12, c, 0, a); stats.draws++; stats.trees += c; }
     rp.end();
   }
-  function pack(enc) {
-    const cp = enc.beginComputePass({ label: 'canopy-map-pack' });
+  function pack(enc, ts) {
+    const cp = enc.beginComputePass({ label: 'canopy-map-pack', ...(ts ? { timestampWrites: ts } : {}) });
     cp.setPipeline(reg.get('canopy-map-pack')); cp.setBindGroup(0, pbg); cp.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8));
     cp.end();
   }
@@ -225,17 +227,18 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
       return false;
     },
     // on the frame's encoder: the next slice of the rebuild's draws, then the pack (the next update swaps the terrain's record)
-    encode(enc) {
-      if (!job || job.packed) return;
+    encode(enc, ts) {
+      if (!job || job.packed) return false;
       if (!job.drawn) {
         writeU(job.x0, job.z0, job.texel, job.k);
-        drawSlice(enc, job.draws.slice(job.at, job.at + job.perSlice), job.at === 0);
+        drawSlice(enc, job.draws.slice(job.at, job.at + job.perSlice), job.at === 0, ts);
         job.at += job.perSlice;
         if (job.at >= job.draws.length) job.drawn = true;
-        return;
+        return true;
       }
-      pack(enc);
+      pack(enc, ts);
       job.packed = true;
+      return true;
     },
     // the air step (engine/quality.js 'canopyMap'): coarse texels, the same count; the next update re-makes the map
     coarse(on) { coarseK = on ? 2 : 1; job = null; },
