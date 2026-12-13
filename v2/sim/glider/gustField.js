@@ -42,10 +42,12 @@
 //   DEALINGS IN THE SOFTWARE.
 // (The full text: LICENSES/fableflight-MIT.txt.)
 
+import { PER, VIS_FIRST, VIS_SHELLS, VIS_WAVES, VIS_ROWS } from '../gustRows.js';   // the drawn band's layout (shared with render/gustDraw.js)
+export { PER, VIS_FIRST, VIS_SHELLS, VIS_WAVES, VIS_ROWS };
+
 const TAU = 2 * Math.PI;
-export const SHELLS = 30, PER = 6, WAVES = SHELLS * PER;
+export const SHELLS = 30, WAVES = SHELLS * PER;
 const K_MIN = TAU / 6000, K_MAX = TAU / 2;
-export const VIS_FIRST = 5, VIS_SHELLS = 15, VIS_WAVES = VIS_SHELLS * PER, VIS_ROWS = VIS_WAVES + 2 * VIS_SHELLS;
 const SKIP = 0.02;
 // cos(x) within 2e-9, about 3 times Math.cos's speed (the launch's look-ahead samples the field 5 times a tick for minutes): the
 // quadrant by π/2 in two parts, then Taylor terms to z^5 on |r| ≤ π/4
