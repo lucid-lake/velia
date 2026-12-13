@@ -24,8 +24,9 @@
 //   cup                { id, name, line, races: [place race ids], hunt, huntName } or null (v2/sim/racePlaces.js)
 //   cast               [{ id, home, runs | out, night, story }] its timetabled craft, by the region of their home (v2/sim/lakeLife.js)
 //   glider             { launches: [{ id, name, slope: [x, z], facingDeg }], fields: [{ id, name, kind, centre: [x, z], into, lengthM,
-//                      widthM }] } (optional): the glider's authored launches, tried before the search, and its landing fields
-//                      (v2/sim/glider/launch.js, cover.js fieldAt)
+//                      widthM }], hills: [{ id, name, ramps: [{ id, at: [x, z], facingDeg, road: [x, z], roadDeg }] }] } (optional): the
+//                      glider's authored launches, tried before the search, its landing fields (v2/sim/glider/launch.js, cover.js
+//                      fieldAt) and its hill launches (a ramp per wind, its car park on the road: v2/sim/hillLaunch.js)
 //
 //   regionsOf(waters)      → the rows, frozen (a profile without `regions`: [])
 //   birthplaceRows(waters) → the birthplaces, each with its region, in table order (a profile with the old top-level list: that list)
@@ -37,7 +38,7 @@
 //   cupAtOf(waters)        → (x, z) → cup id (places.js cupAt)
 //   regionLabelsOf(waters) → the chart's region names (chartModel.js NAMES)
 //   regionNamesOf(waters)  → the regions' other chart names (their `names`, in table order)
-//   gliderSitesOf(waters)  → { launches, fields, ridges }: every region's glider rows, each with its region, in table order (a ridge: a wall
+//   gliderSitesOf(waters)  → { launches, fields, ridges, hills }: every region's glider rows, each with its region, in table order (a ridge: a wall
 //                            in the wind, its path [[x, z], …] along it and the side it faces, 1 to the right of the path's way)
 
 const deepFreeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
@@ -87,4 +88,5 @@ export const gliderSitesOf = (waters) => Object.freeze({
   launches: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.launches ?? []).map((l) => Object.freeze({ ...l, region: r.id })))),
   fields: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.fields ?? []).map((f) => Object.freeze({ ...f, region: r.id })))),
   ridges: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.ridges ?? []).map((g) => Object.freeze({ ...g, region: r.id })))),
+  hills: Object.freeze(regionsOf(waters).flatMap((r) => (r.glider?.hills ?? []).map((g) => Object.freeze({ ...g, region: r.id })))),
 });

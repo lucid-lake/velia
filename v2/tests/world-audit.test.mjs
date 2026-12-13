@@ -77,11 +77,11 @@ test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain,
 
 test('G2: the lawn\'s flag at v1\'s site with v1\'s pole; no burgee on a pier (no photo shows one) and none at v1\'s invented harbour', () => {
   const S = J.flags.sites;
-  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn']);
+  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'windsock-emerald-launch-north', 'windsock-emerald-launch-south']);   // and the glider launch's windsocks (tools/launchSite.mjs)
   // the audit's v1 probe: the lawn's pole at (−534, 186)
   const probe = [[-534, 186]];
-  S.forEach((s, i) => assert.ok(Math.hypot(s.x - probe[i][0], s.z - probe[i][1]) < 1.5, `${s.name} at (${s.x}, ${s.z})`));
-  assert.equal(J.poles.length, 1);
+  S.slice(0, probe.length).forEach((s, i) => assert.ok(Math.hypot(s.x - probe[i][0], s.z - probe[i][1]) < 1.5, `${s.name} at (${s.x}, ${s.z})`));
+  assert.equal(J.poles.length, S.length);
   for (const [i, p] of J.poles.entries()) { let top = -Infinity; for (let k = 1; k < p.pos.length; k += 3) top = Math.max(top, p.pos[k]); assert.ok(Math.abs(top - S[i].y - S[i].h) < 1e-3, `${S[i].name}'s pole ${S[i].h} m`); }
 });
 
@@ -102,14 +102,14 @@ test('G2: the cloth is v1\'s flagShape, flagFlight and flagVertex number for num
 test('G2: each flag flies from the local wind at 5 Hz: limp under 0.6 m/s, level by 5.5 m/s, downwind, eased', () => {
   const sites = J.flags.sites;
   let speed = 0.3, calls = 0;
-  const wind = { sample: (x, z, t) => { calls++; return { vx: speed * Math.sin(1.1), vz: speed * Math.cos(1.1), speed }; } };
+  const wind = { sample: (x, z, t) => { if (x === sites[0].x) calls++; return { vx: speed * Math.sin(1.1), vz: speed * Math.cos(1.1), speed }; } };   // the first flag's samples
   const F = createShoreFlagsSim({ sites, wind, seed: 1 });
   F.update(0);
   for (let i = 0; i < sites.length; i++) assert.ok(F.flight(i).droop > 70 * Math.PI / 180, 'limp: hangs ≈ 82° below level');
   speed = 8; calls = 0;
   for (let k = 1; k <= 600; k++) F.update(k / 60);   // 10 s at 60 fps
   // v1's cadence: each flag's next sample 1 / 5 s + 0.031 s × its index on (the one flag: 5 Hz, about 50 in 10 s)
-  assert.ok(calls >= 45 && calls <= 55, `≈ 5 samples a second a flag (${calls} in 10 s)`);
+  assert.ok(calls >= 45 && calls <= 55, `≈ 5 samples a second a flag (${calls} in 10 s, the first)`);
   // the stagger (more than one site): the k-th flag's next sample 0.031 s × k later each time (5, 4.3, 3.8 Hz)
   {
     const three = [0, 1, 2].map((k) => ({ ...sites[0], x: sites[0].x + k * 10 })), per = [0, 0, 0];

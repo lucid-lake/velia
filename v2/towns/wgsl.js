@@ -3,6 +3,7 @@
 // cut's decomposed granite) and the forest's keep-out (v1's keepOut and the runs' thinning). The buffer before the data
 // lands is 16 zero bytes: no rasters, no paint, nothing kept out.
 import { KEEP, RASTER, SKI_FOREST, SKI_RUN } from './format.js';
+import { CLEARINGS_WGSL } from './clearings.js';
 
 const lin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 const v3c = (c) => `vec3f(${c.map((x) => x.toFixed(3)).join(', ')})`;
@@ -52,8 +53,11 @@ fn twMarks(x: f32, z: f32, fp: f32) -> vec3f {
   }
   return m;
 }
-// v1's keep-out (src/towns-layout.js makeQueries keepOut; the footprints wait for the buildings) and the runs' thinning
+${CLEARINGS_WGSL}
+// v1's keep-out (src/towns-layout.js makeQueries keepOut; the footprints wait for the buildings) and the runs' thinning; the clearings
+// (towns/clearings.js: the glider's launch slots)
 fn twKeepOut(x: f32, z: f32) -> bool {
+  if (twClearing(x, z)) { return true; }
   let m = twMarks(x, z, 0.0);
   return m.z > ${KEEP.ski} || m.x > ${KEEP.road} || m.y > ${KEEP.cut};
 }

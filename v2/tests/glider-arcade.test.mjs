@@ -201,3 +201,32 @@ test('determinism: the same inputs give the same flight, bit for bit', () => {
   };
   assert.deepEqual(fly(), fly());
 });
+
+test('hands off, the guard reads the crowns: a tall stand on low ground ahead (an island\'s pines) is cleared by 15 m or turned away from, never flown into', () => {
+  // the island 600 m north: 5 m of ground, its pines' tops 43 m over the lake, 120 m round
+  const isle = (x, z) => Math.hypot(x, z + 600), ground = (x, z) => (isle(x, z) < 130 ? 5 : 0), crowns = (x, z) => (isle(x, z) < 120 ? 43 : ground(x, z));
+  const over = (id, y, read) => {
+    const c = craftAt(id, { y });
+    let min = Infinity;
+    for (let i = 0; i < 60 / DT; i++) {
+      if (read) stepFrame(c, { pitch: 0, roll: 0 }, STILL, ground, DT, crowns); else stepFrame(c, { pitch: 0, roll: 0 }, STILL, ground, DT);
+      if (isle(c.p.x, c.p.z) < 120) min = Math.min(min, c.p.y - c.polar.footM - crowns(c.p.x, c.p.z));
+    }
+    return min;
+  };
+  for (const id of ['hang', 'para']) for (const y of [50, 60, 70, 80, 100]) {
+    const m = over(id, y, true);
+    assert.ok(m >= 15, `${id} from ${y} m: ${m === Infinity ? 'turned away' : `${m.toFixed(1)} m over the pines`}`);
+  }
+  assert.ok(over('hang', 70, false) < 0, 'the ground alone: into the pines');
+});
+
+test('hands off over a level forest at the height the guard keeps over its crowns, the craft flies straight on: no turn away from the crowns it is over', () => {
+  // 30 m pines on 5 m ground everywhere: turning cannot find lower crowns, and the guard's 25 m over them is already kept
+  for (const id of ['hang', 'para']) for (const speed of ['floorMs', 'cruiseMs']) {
+    const c = craftAt(id, { y: 56, speedMs: arcadeSpeeds(id)[speed] });
+    let turn = 0;
+    for (let i = 0; i < 10 / DT; i++) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 5, DT, () => 35); turn = Math.max(turn, Math.abs(c.heading) / DEG); }
+    assert.ok(turn < 5, `${id} at its ${speed}: turned ${turn.toFixed(1)} deg`);
+  }
+});

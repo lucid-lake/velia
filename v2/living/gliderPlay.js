@@ -4,3 +4,4 @@
 // the first paint, and never on a phone (src/core/features.js playGlider).
 export { createGliderPlayer } from './gliderPlayer.js';
 export { createGliderRender } from '../render/glider.js';
+export { createGates } from '../render/gates.js';

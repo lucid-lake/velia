@@ -141,7 +141,7 @@ try {
     await t.page.click('#lk-load .lk-links .lk-go');
     await t.until(() => document.getElementById('lk-load')?.dataset.state === 'gone', null, { what: 'sailing', within: 10, alsoWall: true });
     await t.eval(() => { window.__velia.activities.enter('glider'); }, null, 'Glider picked');
-    await t.until(() => window.__velia.played.get('glider')?.stats?.()?.state === 'aloft', null, { what: 'aloft', within: 60, timeout: 180000, step: 0.25 });
+    await t.until(() => { const G = window.__velia.played.get('glider'); if (G?.stats?.()?.state === 'stand') G.runNow(); return G?.stats?.()?.state === 'aloft'; }, null, { what: 'aloft', within: 60, timeout: 180000, step: 0.25 });
     await t.page.keyboard.press('Escape');
     await t.until(() => document.getElementById('lk-load')?.dataset.state === 'menu' && !window.__velia.m4.ui.services.get('liveChart').state.gliding, null, { what: 'the menu', within: 15 });
     await t.page.click('#lk-load .lk-ledger [data-lr=place]');

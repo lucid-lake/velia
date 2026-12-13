@@ -38,7 +38,7 @@ try {
   check(await page.evaluate(() => window.__velia.terrain.gust.on === false), 'Sail: no gusts drawn');
   await page.click('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
   await page.click('#lk-load .lk-links .lk-go');
-  await page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 60000, polling: 50 });
+  await page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); if (g?.state === 'stand') window.__velia.played.get('glider').runNow(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 60000, polling: 50 });
   await page.evaluate(() => window.__velia.played.get('glider').place({ x: 3600, y: 230, z: -2300, heading: 4.6 }));
   await page.waitForTimeout(2500);
   const head = await page.evaluate(() => { const V = window.__velia, g = V.terrain.gust, r = g.rows, s = V.played.get('glider').stats(); return { on: g.on, ux: r[0], uz: r[1], U: r[2], sea: r[3], eye: [r[5], r[6], r[7]], wave: r[8] !== 0 || r[9] !== 0, gust: s.air?.gust ?? null }; });

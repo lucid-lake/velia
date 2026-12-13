@@ -4,8 +4,12 @@
 //   start    Start: an engraved list, one row per start: its pin as the chart draws it (the harbour's cleat at a berth start; the chosen
 //            pin's head amber), its name as on the map, its shore in italic; a pick selects its pin, it never starts the sail
 //   cond     Time of day · Weather · Wind: the in-game Conditions sheet's three strips (condChart.js), the same drawing
-export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond' });   // cond: the one conditions row; the activity row has no plate
-export const CAPTIONS = Object.freeze({ start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind' });
+//   course   the glider's courses (sim/flightCourses.js): Free flight, then each course, its medal (the best won with the craft picked:
+//            a filled disc in its metal, else an empty ring), its name, its kind in italic; a pick is flown when the card closes
+export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond', course: 'course' });   // cond: the one conditions row; the activity row has no plate
+export const CAPTIONS = Object.freeze({ start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind', course: 'Course' });
+// a course row's italic: its kind, or the crafts it allows when the craft picked is not one of them
+export const COURSE_KINDS = Object.freeze({ free: 'Fly anywhere', ring: 'Ring run', prox: 'Proximity run', spot: 'Spot landing' });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 import { tessieGlyphSvg } from './tessieGlyph.js';
@@ -22,12 +26,22 @@ const startRow = (r) => `<button type="button" role="radio" class="st" ${attr('s
   + `${r.disabled ? ' disabled aria-disabled="true"' : ''}>${pin(r)}<span class="nm">${esc(r.name)}${r.mark ? ` ${tessieGlyphSvg('tg')}` : ''}</span>`
   + `${SHORES[r.region] ? `<i class="rg">${SHORES[r.region]}</i>` : ''}</button>`;
 
-// kind: 'start' | 'cond'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the conditions
-// rows as the plan reads them: levels [{ name, range }])
+// a course's row: its medal's mark, its name, its kind (or the crafts it flies); { id ('' free flight), name, kind, medal }
+const courseRow = (r) => `<button type="button" role="radio" class="st cs" ${attr('course', r.id)} aria-checked="false"`
+  + `${r.medal ? ` aria-description="${esc(r.medal)} medal"` : ''}>`
+  + `<i class="md"${r.medal ? ` data-medal="${esc(r.medal)}"` : r.id ? '' : ' data-free'} aria-hidden="true"></i>`
+  + `<span class="nm">${esc(r.name)}</span><i class="rg">${esc(r.kind)}</i></button>`;
+
+// kind: 'start' | 'cond' | 'course'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the
+// conditions rows as the plan reads them: levels [{ name, range }]), courses: [{ id, name, kind, medal }] (the course plate's)
 export function plateHtml(kind, d = {}) {
   if (kind === 'start') {
     return `<div class="grp">${head('start', CAPTIONS.start)}<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Where she starts">`
       + `${(d.births ?? []).map(startRow).join('')}</div></div>`;
+  }
+  if (kind === 'course') {
+    return `<div class="grp">${head('course', CAPTIONS.course)}<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Course">`
+      + `${(d.courses ?? []).map(courseRow).join('')}</div></div>`;
   }
   if (kind === 'cond') {
     return (d.times?.length ? `<div class="grp">${head('time', CAPTIONS.time)}${skyHtml({ times: d.times, attr })}</div>` : '')
@@ -53,5 +67,13 @@ ${L} .st:hover{color:rgb(28 35 64)}
 ${L} .st[aria-checked=true]{color:rgb(28 35 64)}
 ${L} .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 ${L} .st[disabled]{cursor:not-allowed;opacity:.45}
+${L}[data-kind=course]{width:320px}
+${L} .st .md{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
+${L} .st .md[data-free]{border-style:dashed}
+${L} .st .md[data-medal]{border-color:rgb(28 35 64 / .7)}
+${L} .st .md[data-medal=gold]{background:#E2B24A}
+${L} .st .md[data-medal=silver]{background:#C3C7CC}
+${L} .st .md[data-medal=bronze]{background:#B87A4B}
+${L} .st[aria-checked=true] .md{box-shadow:0 0 0 3px #F7C060}
 html[data-hand=touch] ${L} .st{height:44px}
 ${COND_CSS}`;

@@ -101,7 +101,7 @@ export const LEAN_CLASS = Object.freeze({
   'sea.letFlyJib': TIP, 'sea.letFlyJibPlain': TIP, 'sea.letFlyBoth': TIP,
   'tip.first.nav': TIP, 'tip.first.irons': TIP,                      // the first sail's new lines (v2/ui/firstHints.js): NAV after 90 s of steering, the way out of irons
   'tip.tessie.story': TIP,                                           // her first entry ever: the legend in one line (v2/living/tessiePlayer.js)
-  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP, 'tip.glider.brake': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees, the arcade's brake (v2/living/gliderPlayer.js TIPS)
+  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP, 'tip.glider.brake': TIP, 'tip.glider.run': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees, the arcade's brake, the hill launch's run (v2/living/gliderPlayer.js TIPS)
   'tip.plan': TIP,                                                   // the chart's first open: how to add a waypoint
   'tip.helm': TIP,                                                   // the bar's helm-view nudge
   'tip.logbook': TIP,                                                // the first find: "… added to your logbook" (no L cap on v2)
@@ -123,7 +123,8 @@ export const COACH_HINTS = Object.freeze(['pull', 'ease', 'irons', 'heavy']);   
 // afterS: a LEAN_JUMP kind still waits this long after the last line, so the line it follows is read (0: none). The level-up line
 // ("Level N: pick one skill to grow: [1] or [2].") is the only door to the pick (a press picks only while it is up), so it jumps the gap
 // too: a why-line or a first-time line that took the row a moment before no longer holds it back 20 s (it waits out a note's 7 s)
-export const LEAN_JUMP = Object.freeze({ 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }) });
+export const LEAN_JUMP = Object.freeze({ 'tip.tessie.level': Object.freeze({ busyMaxS: 3, afterS: 7 }),
+  'tip.glider.run': Object.freeze({ busyMaxS: 3, afterS: 2 }) });   // the hill launch's run: the only way off the ramp
 export const LEAN_REPEAT = Object.freeze({ 'tip.tessie.level': Object.freeze({ everyS: 0, max: Infinity }),
   ...Object.fromEntries(['sailsHint', 'engineHint'].map((k) => [`sea.${k}`, Object.freeze({ everyS: 60, max: 8 })])) });   // the control hints: controlHints.js keeps its own per-situation clock   // the level line keeps its own clock (tessieLevelUp.js)
 // A line that arrives with no kind (the shared modules that never pass one: the bar's say, the Calm HUD's line, the logbook's find,

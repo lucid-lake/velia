@@ -437,7 +437,22 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // → write (a workgroup a tile again: the same rule, each survivor at its tile's first slot + its rank in the tile)
 // sway: the trees' sway gain (0: still; the level's knob), the near band, near on; fade: the hand-over's step this frame (the
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
-const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f }`;
+// hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
+const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f }`;
+// the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
+// (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
+// away over tau s (hitAmp)
+export const CROWN_HIT = Object.freeze({ r: 9, amp: 1.4, tau: 0.7, hz: 2.2, offAt: 0.01 });
+export const hitAmp = (age) => { const a = CROWN_HIT.amp * Math.exp(-age / CROWN_HIT.tau); return a < CROWN_HIT.offAt ? 0 : a; };
+const CROWN_HIT_WGSL = `
+fn crownHit(xz: vec2f, h01: f32, height: f32) -> vec2f {
+  if (U.hit.w <= 0.0) { return vec2f(0.0); }
+  let d = xz - U.hit.xy; let r = length(d);
+  if (r >= U.hit.z) { return vec2f(0.0); }
+  let dir = select(vec2f(1.0, 0.0), d / max(r, 1e-3), r > 1e-3);
+  let k = U.hit.w * (1.0 - r / U.hit.z) * h01 * h01 * min(height, 30.0) / 30.0;
+  return dir * k * sin(F.cam.w * ${(2 * Math.PI * CROWN_HIT.hz).toFixed(5)});
+}`;
 // the card: a strip of SWAY.rows rows (2: the quad; the sway moves its top, the foot stays: forest/sway.js)
 export const CARD_VERTS = 2 * SWAY.rows;
 // the near list (forest/near.js): sway.y, sway.z the band (px of a tree's height), sway.w on (1) or off (0). A tree over the
@@ -589,6 +604,7 @@ ${SHADOW_STRUCT}
 ${SHADOW_READ('tFShadow', 'sFShadow', 'TSH')}
 ${WIND_READ_WGSL(8)}
 ${SWAY_WGSL}
+${CROWN_HIT_WGSL}
 ${TREE_OF_WGSL}
 ${NEAR_SHARE_WGSL}
 ${varietyDrawWgsl(V)}
@@ -734,7 +750,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   var sw = vec2f(0.0);
   if (U.sway.x > 0.0) { sw = treeSway(windLocal(rec.xy).xy, F.cam.w, hash01(seed ^ SWAY_SALT) * 6.2831853, q.y, h, U.sway.x); }
   let ln = treeLean(seed) * q.y * h;   // the stem's own lean (forest/variety.js), bent from the foot as the sway
-  let world = base + ofs + vec3f(sw.x + ln.x, 0.0, sw.y + ln.y);
+  let shake = crownHit(rec.xy, q.y, h);   // a struck crown's shake
+  let world = base + ofs + vec3f(sw.x + ln.x + shake.x, 0.0, sw.y + ln.y + shake.y);
   // the 4 frames round the view: 2 azimuths × 2 elevations (from below: the 0° row)
   let a = atan2(d.x, d.z); let af = (a + select(0.0, 6.2831853, a < 0.0)) / AZS;
   let fa0 = u32(floor(af)) % NA; let fa1 = (fa0 + 1u) % NA; let wa = fract(af);
@@ -931,7 +948,8 @@ struct NV {
     }
   }
   let ln = treeLean(seed) * a.pos.y * h;   // the card's lean (forest/variety.js)
-  let world = base + ofs + sw + vec3f(ln.x, 0.0, ln.y);
+  let shake = crownHit(rec.xy, a.pos.y, h);   // a struck crown's shake
+  let world = base + ofs + sw + vec3f(ln.x + shake.x, 0.0, ln.y + shake.y);
   let cw = rotY(F.cam.xyz - base, cy, -sy);
   var o: NV;
   o.pos = F.viewProj * vec4f(world, 1.0); o.world = world;
@@ -1051,10 +1069,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // T3: the canopy grid (render/canopy.js) from the lidar's trees and the region's slots, re-made with every place and scatter
   const canopy = createCanopy({ device, reg, inst, variant, region, ranges: [{ first: OFF.trees, count: 0 }, { first: OFF.region, count: REGION_SLOTS }] });
   const tilesBuf = device.createBuffer({ label: 'forest-tiles', size: MAX_TILES * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const fuData = new Float32Array(40);
+  const fuData = new Float32Array(44);
+  let hit = null;   // the struck crown: { x, z, age }
   fuData[32] = 1;   // the sway's gain (setSway)
   if (near) { fuData[33] = near.px0; fuData[34] = near.px1; }   // the near trees' band (on: fuData[35], each update)
-  const fu = device.createBuffer({ label: 'forest-uniform', size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const fu = device.createBuffer({ label: 'forest-uniform', size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   // T5: atlas A the true normal + the alpha, atlas B (tN) the depth, ao, tone and bark (no colour: the draw lights it)
   const atlas = (what) => device.createTexture({ label: `forest-atlas-${what}`, size: [AW, AH, ATLAS_LAYERS], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
   const tA = atlas('normal'), tN = atlas('depth-ao-tone');
@@ -1348,6 +1367,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     base: variant === 'phone' ? FOREST.phone : FOREST.desktop,
     // the sway's gain (1: v1's; 0: the trees stand still), the level's knob; read by the next update
     setSway(g = 1) { fuData[32] = Math.max(0, +g || 0); },
+    strike(x, z) { hit = { x, z, age: 0 }; },   // a crown struck there: it shakes (CROWN_HIT), from the next update
     // the near trees (LOD0) on or off in place (the A/B; off: every tree a card, as before); read by the next update
     setNear(on = true) { nearOn = !!on && !!merged; },
     // the quality level's band (forest/near.js nearAt): null turns the meshes off until a level brings them back
@@ -1444,6 +1464,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
+      if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;
       device.queue.writeBuffer(fu, 0, fuData);
       active = stats.mipsDone && tileCount > 0;
     },

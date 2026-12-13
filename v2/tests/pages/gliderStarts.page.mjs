@@ -39,7 +39,7 @@ const startOf = (id) => lc((id) => window.__velia.m4.ui.services.get('birthplace
 const aloftAt = (what, id, craft) => t.until(({ id, craft }) => {
   const g = window.__velia.played.get?.('glider')?.stats?.(), r = window.__velia.m4.ui.services.get('birthplace').list().find((q) => q.id === id), b = window.__velia.boat.state;
   return window.__veliaLoading?.state === 'gone' && window.__velia.played.as === 'glider' && window.__velia.birthplaces.current === id && Math.hypot(b.x - r.x, b.z - r.z) < 150
-    && g?.craftId === craft && g.state === 'aloft' && g.tFlight < 6;
+    && g?.craftId === craft && (g.state === 'stand' && window.__velia.played.get('glider').runNow(), g.state === 'aloft') && g.tFlight < 6;   // a ramp: its run started
 }, { id, craft }, { what, within: 30, timeout: 120000, step: 0.25 });
 // the craft picked on the menu card's strip (the next launch flies it)
 const pickCraft = async (craft) => { const b = page.locator(`#lk-load .lk-craft[data-craft=${craft}]`); if (await b.count()) await b.first().click(); };
@@ -48,7 +48,7 @@ const pickCraft = async (craft) => { const b = page.locator(`#lk-load .lk-craft[
 await page.click('#lk-load .lk-links .lk-go');
 await t.until(() => window.__veliaLoading?.state === 'gone' && window.__velia.m4.ui.services.get('played')?.as === 'boat', null, { what: 'sail: under way', within: 60, timeout: 120000 });
 await lc(() => window.__velia.activities.pick('glider'));
-await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft' && window.__velia.played.as === 'glider', null,
+await t.until(() => { const G = window.__velia.played.get?.('glider'); if (G?.stats?.()?.state === 'stand') G.runNow(); return G?.stats?.()?.state === 'aloft' && window.__velia.played.as === 'glider'; }, null,
   { what: 'glider: aloft', within: 60, timeout: 180000, step: 0.25 });
 
 let at = 'fannette', n = 0;
@@ -109,7 +109,7 @@ await t.until(() => window.__veliaLoading?.state === 'gone', null, { what: 'back
 
 // ---- another level: Zephyr Cove from the Start row reloads into it, the glider flying there ----
 await lc(() => window.__velia.activities.pick('glider'));
-if (await h.maybe(t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 'aloft', null, { what: 'far: aloft', within: 60, timeout: 180000, step: 0.25 }), 'far: aloft')) {
+if (await h.maybe(t.until(() => { const G = window.__velia.played.get?.('glider'); if (G?.stats?.()?.state === 'stand') G.runNow(); return G?.stats?.()?.state === 'aloft'; }, null, { what: 'far: aloft', within: 60, timeout: 180000, step: 0.25 }), 'far: aloft')) {
   await openMenu('far: the menu');
   await page.click('#lk-load .lk-ledger [data-lr=place]');
   await page.click('#lk-cond [data-pc="start:zephyr-cove"]');

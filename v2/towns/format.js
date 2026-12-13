@@ -24,6 +24,8 @@
 //   Instances run mesh by mesh, each mesh's sorted by its 1 km chunk (the loader's culling cells).
 // Deterministic: v1's layouts hash indices only; the same inputs give the same bytes (the test demands the shipped ones).
 
+import { inClearing } from './clearings.js';
+
 export const MASK_MAGIC = 'VTM1', SHORE_MAGIC = 'VSH1';
 export const RASTER = Object.freeze({ FINE: 0, SKI: 1 });
 export const MESH = Object.freeze({ box: 0, pile: 1 });
@@ -167,8 +169,8 @@ export function maskAt(M, x, z) {
   });
   return o;
 }
-// v1's keep-out (src/towns-layout.js makeQueries keepOut, without the footprints: v2 has no buildings yet)
-export function keepOut(M, x, z) { const m = maskAt(M, x, z); return m.ski > KEEP.ski || m.road > KEEP.road || m.cut > KEEP.cut; }
+// v1's keep-out (src/towns-layout.js makeQueries keepOut, without the footprints: v2 has no buildings yet), and the clearings (towns/clearings.js)
+export function keepOut(M, x, z) { if (inClearing(x, z)) return true; const m = maskAt(M, x, z); return m.ski > KEEP.ski || m.road > KEEP.road || m.cut > KEEP.cut; }
 // v1's treeDensity on the runs (the towns' thinning of built ground waits for the buildings)
 export function keepOutR(M, x, z, r) {
   if (keepOut(M, x, z)) return true;

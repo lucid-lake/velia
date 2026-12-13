@@ -1,0 +1,20 @@
+// A course's own air (sim/flightCourses.js air): the wind it is flown in, fixed like its start, so a medal set by the scripted pilot
+// (sim/glider/coursePilot.js flyCourse, tools/v2-glider-course-pars.mjs) means the same on the page, whatever the lake's wind is.
+// The glider's air (sim/glider/lift.js createAir) on a steady wind field (src/sim/wind.js with no gusts and no shifts) at the course's
+// fixed hour: the ridge lift that wind makes on the slopes and the lake's sink stay; the thermals, the gusts, the wave and the storm are
+// left out (none of them steady: the luck of the moment, not the flying).
+//   const air = createCourseAir(course, { height, L, tReal })   L: ARCADE_LIFT (the arcade) or LIFT (PRO); tReal: the page's clock
+//     (the test's: its flight time); createAir's interface (frame, feel, at, cues, drawn, ridge, cut, fresh, view)
+//   courseWind(course) → the course's steady wind field: sample(x, z, t) → { vx, vz, speed, dirDeg } the same everywhere, always
+import { createAir, ARCADE_LIFT } from './lift.js';
+import { THERMALS } from '../thermals.js';
+import { WindField } from '../../../src/sim/wind.js';
+
+const NONE = Object.freeze({ T: THERMALS, near: () => 0, pinSource: () => null });   // a course's air has no thermals
+
+export const courseWind = (course) => new WindField({ base: { dirDeg: course.air.fromDeg, speedMs: course.air.ms }, gust: { strength: 0 }, shift: { deg: 0 } });
+
+export function createCourseAir(course, { height, L = ARCADE_LIFT, tReal = () => 0 }) {
+  const hour = course.air.hour;
+  return createAir({ windField: courseWind(course), height, thermals: NONE, sun: () => null, hour: () => hour, tReal, gusts: false, L });
+}
