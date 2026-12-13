@@ -5,6 +5,7 @@
 //   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h); c.contact.touched and .hit:
 //                                              a touchdown in this frame and its speed down (m/s), though the lift may have carried it off again
 //   tick(c, ctl, air, groundY, dt)             one tick of dt
+//   contactStep(c, groundY)                    the feet and the wingtip against the ground after a move (sim/glider/arcade.js shares it)
 //   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, stall, flare, ground }
 //   teVario(prevE, c, dt), energy(c), airspeed(c), indicated(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
 //   indicated(c): the airspeed a pitot reads (the true airspeed x sqrt(rho / RHO0)), so the stall is one figure at any height
@@ -221,7 +222,7 @@ export function tick(c, ctl, air, groundY, dt) {
   return c;
 }
 
-function contactStep(c, groundY) {
+export function contactStep(c, groundY) {
   const P = c.polar, k = c.contact, gY = groundY(c.p.x, c.p.z);
   k.hFeet = c.p.y - P.footM - gY;
   k.vDown = 0;

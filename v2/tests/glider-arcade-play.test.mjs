@@ -1,0 +1,136 @@
+// The arcade flight as played (v2/living/gliderPlayer.js with sim/glider/arcade.js): PRO off flies the arcade, PRO on the real polar, and
+// a switch mid-flight flies on in place in the other; Space is the brake (the sailplane's airbrakes out, the hang glider's pilot sat up,
+// the paraglider's brakes deep); flow fills low over the lake. Its hands (sim/gliderInput.js): Space, the pad's left trigger and a second
+// finger brake. Its feel: the chase's lens widens with speed (sim/gliderCam.js), the wind rises with speed and flow (audio/gliderMix.js),
+// the speed lines (sim/glider/speedLines.js), the dial's flow arc (ui/aircraftDial.js); the airbrake plates (render/sailplaneMesh.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGliderPlayer } from '../living/gliderPlayer.js';
+import { createSun } from '../sim/sun.js';
+import { createKeyRamp, readGliderPad, touchFly, mergeHands, GPAD } from '../sim/gliderInput.js';
+import { createGliderCam, GCAM } from '../sim/gliderCam.js';
+import { gliderWind } from '../audio/gliderMix.js';
+import { createSpeedLines, SPEED } from '../sim/glider/speedLines.js';
+import { airReading, craftRow, DIAL } from '../ui/aircraftDial.js';
+import { buildSailMesh, SPOILER } from '../render/sailplaneMesh.js';
+import { VF, SLOT } from '../render/gliderMesh.js';
+import { arcadeSpeeds } from '../sim/glider/arcade.js';
+
+const DT = 1 / 60, sun = createSun();
+// open water 50 m deep under a calm sky; pro() the switch; the drawn poses kept
+function make({ craft = 'hang', pro = false, height = () => -50 } = {}) {
+  const sw = { pro }, poses = [];
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push({ ...p }); } }), services: () => null,
+    reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => craft, pro: () => sw.pro,
+    birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
+  return { G, sw, poses };
+}
+const run = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
+
+test('PRO off flies the arcade, PRO on the real polar; switched aloft, the craft flies on where it is in the other', () => {
+  const { G, sw } = make();
+  assert.ok(G.swap().ok); run(G, 30);
+  assert.equal(G.stats().mode, 'arcade');
+  assert.equal(G.craft.arcade?.id, 'hang', 'an arcade craft');
+  G.place({ x: 100, y: 400, z: 0, heading: 0 }); run(G, 10);
+  sw.pro = true; run(G, 10);
+  const s = G.stats();
+  assert.equal(s.mode, 'pro'); assert.equal(G.craft.arcade, undefined, 'the real polar\'s craft');
+  assert.ok(Math.abs(s.craft.x - 100) < 30 && Math.abs(s.craft.y - 400) < 10, `flown on in place: ${JSON.stringify(s.craft)}`);
+  const pro = make({ pro: true });
+  pro.G.swap(); run(pro.G, 30); assert.equal(pro.G.stats().mode, 'pro');
+});
+
+test('Space is the brake in the arcade: the craft drops at 10 m/s; the sailplane\'s airbrakes out, the hang glider\'s pilot sat up, the paraglider\'s brakes deep', () => {
+  for (const craft of ['hang', 'para', 'sailplane']) {
+    const { G, poses } = make({ craft });
+    G.swap(); run(G, 30); G.place({ x: 0, y: 800, z: 0, heading: 0 });
+    G.hold(['Space']); run(G, 180);
+    const s = G.stats(), last = poses.at(-1);
+    assert.ok(s.arcade.brake > 0.95 && s.craft.climb < -9.5, `${craft}: brake ${s.arcade.brake}, climb ${s.craft.climb}`);
+    if (craft === 'sailplane') assert.ok(last.spoiler > 0.95, `airbrakes ${last.spoiler}`);
+    if (craft === 'hang') assert.ok(last.upright > 0.95, `pilot upright ${last.upright}`);
+    if (craft === 'para') assert.ok(last.brake.every((b) => b > 0.99), `brakes ${last.brake}`);
+    G.hold([]); run(G, 120);
+    assert.ok(G.stats().arcade.brake < 0.05 && poses.at(-1).spoiler < 0.05, `${craft}: let go, the brake is in again`);
+  }
+  const pro = make({ craft: 'sailplane', pro: true });
+  pro.G.swap(); run(pro.G, 30); pro.G.place({ x: 0, y: 800, z: 0, heading: 0 }); pro.G.hold(['Space']); run(pro.G, 120);
+  assert.equal(pro.poses.at(-1).spoiler, 0, 'PRO\'s sailplane has no arcade brake');
+});
+
+test('flow: low over the lake it fills, high over it it stays empty', () => {
+  const { G } = make();
+  G.swap(); run(G, 30);
+  G.place({ x: 0, y: 300, z: 0, heading: 0 }); run(G, 120);
+  assert.equal(G.stats().arcade.flow, 0);
+  G.place({ x: 0, y: 9, z: 0, heading: 0 }); run(G, 300);
+  assert.ok(G.stats().arcade.flow > 0.95, `flow ${G.stats().arcade.flow}`);
+});
+
+test('the hands: Space, the pad\'s left trigger and a second finger brake; the strongest hand wins', () => {
+  const ramp = createKeyRamp(), k = {}, pad = {}, f = {}, out = {};
+  ramp.step(DT, new Set(['Space']), k); assert.equal(k.brake, 1);
+  ramp.step(DT, new Set(), k); assert.equal(k.brake, 0);
+  const gp = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === GPAD.brakeBtn, value: i === GPAD.brakeBtn ? 0.6 : 0 })) };
+  readGliderPad(gp, [], DT, pad); assert.equal(GPAD.brakeBtn, 6); assert.equal(pad.brake, 0.6);
+  touchFly({ x0: 0, y0: 0, x: 0, y: 0, brake: true }, 1000, 800, f); assert.equal(f.brake, 1);
+  mergeHands(out, k, pad, f); assert.equal(out.brake, 1);
+  mergeHands(out, k, pad, { roll: 0, pitch: 0, brake: 0 }); assert.equal(out.brake, 0.6);
+});
+
+test('the chase\'s lens widens with the arcade\'s speed: 60° at cruise to 75° at the top; PRO\'s lens is its own; Reduce Motion holds it', () => {
+  const pose = (airspeed, vTop) => ({ x: 0, y: 500, z: 0, vx: 0, vy: 0, vz: -airspeed, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed, vTrim: 16, vTop });
+  const env = (reduced = false) => ({ groundAt: () => 0, aspect: 16 / 9, reduced });
+  const lens = (p, e = env()) => { const cam = createGliderCam(); let o; for (let i = 0; i < 300; i++) o = cam.step(DT, p, null, e); return o.fov; };
+  assert.ok(Math.abs(lens(pose(16, 40)) - 60) < 0.01 && Math.abs(lens(pose(40, 40)) - 75) < 0.01 && Math.abs(lens(pose(28, 40)) - 67.5) < 0.01);
+  assert.equal(lens(pose(40, 0)), GCAM.chase.fov, 'PRO: no speed lens high over the ground');
+  assert.ok(Math.abs(lens(pose(40, 40), env(true)) - 60) < 0.01, 'Reduce Motion: the cruise\'s lens');
+});
+
+test('the wind\'s rush rises with the arcade\'s speed past the gain\'s cap, and the flow adds its own', () => {
+  const o = () => ({ gains: { wind: 1, lap: 1, birds: 1, loon: 1 }, hz: { wind: 1000 }, rate: { buffetDepth: 0 }, pan: {} });
+  const at = (airspeed, flow = 0, vTop = 40) => gliderWind(o(), { airspeed, vTrim: 16, vTop, flow, vs: 10, hAgl: 300 });
+  const cruise = at(16), fast = at(40), flowing = at(40, 1), pro = at(40, 0, 0);
+  assert.ok(fast.gains.wind > pro.gains.wind * 1.39 && fast.hz.wind > pro.hz.wind * 1.49, 'faster, louder and brighter than PRO\'s capped rush');
+  assert.ok(Math.abs(flowing.gains.wind / fast.gains.wind - 1.3) < 1e-9, 'the flow\'s soft rush');
+  assert.ok(Math.abs(cruise.gains.wind - at(16, 0, 0).gains.wind) < 1e-9, 'at cruise the same as PRO\'s');
+});
+
+test('the speed lines: none at cruise; at speed a fixed set of streaks ahead in a ring round the track, each from its point along the track, set again once passed', () => {
+  const L = createSpeedLines(), out = new Float32Array(320 * 4), eye = [0, 100, 0], v = { x: 0, y: 0, z: -40 };
+  assert.equal(L.step(eye, v, 0, out, 0, 320), 0, 'no share: none');
+  const n = L.step(eye, v, 1, out, 10, 320);
+  assert.equal(n, 2 * SPEED.n);
+  for (let i = 0; i < n; i += 2) {
+    const o = (10 + i) * 4, ahead = -(out[o + 2] - eye[2]), off = Math.hypot(out[o] - eye[0], out[o + 1] - eye[1]);
+    assert.ok(Math.floor(out[o + 3] / 2) === 5 && Math.floor(out[o + 7] / 2) === 6, 'a head and its tail');
+    assert.ok(ahead >= SPEED.aheadM[0] - 1e-6 && ahead <= SPEED.aheadM[1] + 1e-6 && off >= SPEED.innerM - 1e-6 && off <= SPEED.outerM + 1e-6, `placed ${ahead}, ${off}`);
+    assert.ok(Math.abs(out[o + 6] - out[o + 2] - v.z * SPEED.lenS) < 1e-4, 'the tail along the track');
+  }
+  const first = out[10 * 4 + 2];
+  L.step([0, 100, -200], v, 1, out, 10, 320);
+  assert.ok(out[10 * 4 + 2] < -200 && out[10 * 4 + 2] !== first, 'a passed line set again ahead');
+});
+
+test('the dial\'s flow arc: the arcade\'s face shows it from the scale\'s zero as far as the flow is full; PRO\'s has none', () => {
+  const S = arcadeSpeeds('hang'), row = craftRow('hang', { stallMs: S.floorMs, smoothMs: S.topMs, vneMs: S.topMs, flow: true, scale: { kn: { max: 80, major: 20, minor: 5 } } });
+  assert.equal(airReading(row, { flow: 0 }).flowAngle, DIAL.a0);
+  assert.equal(airReading(row, { flow: 0.5 }).flowAngle, DIAL.a0 + DIAL.sweep / 2);
+  assert.equal(row.scale.kn.max, 80, 'the arcade\'s own scale');
+  assert.equal(airReading(craftRow('hang', { stallMs: 10, smoothMs: 20, vneMs: 24 }), { flow: 1 }).flowAngle, null);
+});
+
+test('the sailplane\'s airbrakes: a plate on each wing\'s top at the cover, built standing SPOILER.h tall (the shader folds it in)', () => {
+  const M = buildSailMesh(), R = M.runs.near, xs = [], top = [];
+  for (let i = R.first; i < R.first + R.count; i++) {
+    const o = i * VF;
+    if (M.data[o + 6] === SLOT.sailWing && M.data[o + 8] >= SPOILER.code - 0.5) { xs.push(M.data[o]); top.push(M.data[o + 8] - SPOILER.code); }
+  }
+  assert.ok(xs.some((x) => x > 2) && xs.some((x) => x < -2), 'both wings');
+  assert.ok(Math.abs(Math.max(...top) - SPOILER.h) < 1e-5 && Math.abs(Math.min(...top)) < 1e-5, `standing from the skin to its height: ${Math.min(...top)} to ${Math.max(...top)}`);
+  const span = xs.filter((x) => x > 0);
+  assert.ok(Math.min(...span) >= 7.5 * SPOILER.s[0] - 1e-6 && Math.max(...span) <= 7.5 * SPOILER.s[1] + 1e-6, 'under the airbrake\'s cover');
+});

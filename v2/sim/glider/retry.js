@@ -13,8 +13,8 @@ import { steadyGlide } from './polars.js';
 import { rho } from './flight.js';
 
 export const RETRY = Object.freeze({ hz: 4, keepS: 20, backS: 5, earlyBackS: 4, earlyS: 6, liftM: 30, againS: 10, againBackS: 10, againLiftM: 50 });
-const SCALARS = ['heading', 'bank', 'rollRate', 'cl', 'clEff', 'vPrev'];
-const blank = () => ({ tFlight: -Infinity, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: 0, bank: 0, rollRate: 0, cl: 0, clEff: 0, vPrev: 0, lift: RETRY.liftM });
+const SCALARS = ['heading', 'bank', 'rollRate', 'cl', 'clEff', 'vPrev', 'drop'];   // drop: the arcade's brake and floor share of v.y (sim/glider/arcade.js)
+const blank = () => ({ tFlight: -Infinity, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: 0, bank: 0, rollRate: 0, cl: 0, clEff: 0, vPrev: 0, drop: 0, lift: RETRY.liftM });
 const copy3 = (a, b) => { a.x = b.x; a.y = b.y; a.z = b.z; };
 
 export function createRetryRing(R = RETRY) {

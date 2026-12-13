@@ -68,7 +68,7 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
-import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS } from './sailplaneMesh.js';
+import { buildSailMesh, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE, COCKPIT_BOUNCE } from './gliderPilot.js';
 import { CAP_FORM, HEAD_LOOK, BRIM_SHADE, FACE_AO } from './pilotHead.js';
 import { hexLinear } from './boat/colour.js';
@@ -92,7 +92,9 @@ export function solidRuns(R, draws, figure, eyeInHead) {
   if (drawsHead(R, figure, eyeInHead)) out.push([R.head.count, R.head.first, 0]);
   return out;
 }
-export const MOTES_MAX = 256;
+export const MOTES_MAX = 320;
+// a speed line's width on the screen (px)
+export const SPEED_LINE_PX = 1.2;
 // the motes' colours (linear, by kind): a thermal's pollen, a crown's needles and bits of leaf (dark: they fall in the crown's shade and
 // read as debris, never as pale dots hung round the trees), the ground's dust, the crash's spray, the feet's spray
 export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.05, 0.055, 0.03], [0.55, 0.46, 0.34], [0.85, 0.9, 0.95], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
@@ -190,7 +192,7 @@ const norm3 = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); }
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
 // hang glider, 1 the paraglider, the land's share under it: landShare); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, the wheels, the broken wing); the skyline's ring
-// and its waterline's (horizonRing); (the craft's height over the ground under it, 0, 0, 0)
+// and its waterline's (horizonRing); (the craft's height over the ground under it, the sailplane's airbrakes 0..1, 0, 0)
 const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, GR = HR + HZ_N / 2, REC = GR + 1;
 // the downwash: a skim under 5 m over the water ruffles a patch under the wing (its gusts roughen the water as a cat's paw does), the
 // ripples' faces catching the bright sky over the deep blue lake (a dark patch is lost on it), WASH.widthM wide, trailing WASH.lenM
@@ -404,6 +406,8 @@ fn podSlope(p: vec3f) -> vec2f {
     p = canopyAt(p); n = canopyDir(n);
   }
   if (sl == ${SLOT.sailWing}u) {
+    // the airbrake plates (SPOILER: c past its code) fold down into the skin as the pose's spoiler goes from 1 (out) to 0
+    if (uc.y >= ${f(SPOILER.code - 0.5)}) { p.y -= (1.0 - clamp(GI[${GR}].y, 0.0, 1.0)) * (uc.y - ${f(SPOILER.code)}); }
     p.y += ${f(SAIL_FLEX)} * (clamp(GI[3].x, 0.0, 3.2) - 1.0) * uc.x * uc.x;
     // the ailerons (SAIL_AIL) turn on their hinge with the roll's input, the rising wing's down: its trailing edge and its normal
     let ca = abs(uc.y); let ua = abs(uc.x);
@@ -1209,11 +1213,26 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
 // a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray: sim/glider/crashFx.js;
-// 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye)
+// 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye; 5 a speed line's head and 6 its tail, the
+// next record: sim/glider/speedLines.js, a thin ribbon from the head, bright, to the tail, clear, lit as the skim's drops)
 struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
+// a speed line: its head's record h and its tail's t, a ribbon SPEED_LINE_PX wide on the screen; a tail's own instance draws nothing
+fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
+  var o: MV; o.kind = 4u; o.world = h.xyz; o.q = vec2f(0.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0); o.a = 0.0; o.pos = vec4f(0.0, 0.0, 2.0, 1.0);
+  let a = F.viewProj * vec4f(h.xyz, 1.0); let b = F.viewProj * vec4f(t.xyz, 1.0);
+  if (isTail || a.w < 0.5 || b.w < 0.5) { return o; }
+  let aspect = F.res.x / F.res.y;
+  let dir = normalize((b.xy / b.w - a.xy / a.w) * vec2f(aspect, 1.0) + vec2f(1e-6, 0.0));
+  let nrm = vec2f(-dir.y, dir.x) / vec2f(aspect, 1.0);
+  let atTail = (vi & 1u) == 1u; let c = select(a, b, atTail);
+  o.pos = vec4f(c.xy + nrm * (${f(SPEED_LINE_PX)} / F.res.y) * o.q.y * c.w, c.zw); o.a = select(alpha, 0.0, atTail); o.world = select(h.xyz, t.xyz, atTail);
+  return o;
+}
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
-  let kind = u32(clamp(floor(m.w * 0.5), 0.0, 4.0)); let alpha = m.w - 2.0 * f32(kind);
+  let k6 = u32(clamp(floor(m.w * 0.5), 0.0, 6.0));
+  if (k6 >= 5u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(k6), vi, k6 == 6u); }
+  let kind = min(k6, 4u); let alpha = m.w - 2.0 * f32(kind);
   var cp = F.viewProj * vec4f(m.xyz, 1.0);
   let sizeM = array<f32, 5>(0.006, 0.03, 0.08, 0.06, 0.022)[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
@@ -1622,7 +1641,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('glider-glass', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsGlass', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat });
-  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, gear: 1, bytes: 0, pilot: pilot.stats };
+  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, gear: 1, spoiler: 0, bytes: 0, pilot: pilot.stats };
   let K = kindOf('hang');
   stats.triangles = K.mesh.tris;
   const rows = new Float32Array(12), helmet = new Float32Array(12), canopy = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
@@ -1659,6 +1678,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag; inst[PR * 4 + 3] = height ? landShare(height, pose.x, pose.z) : 0;
       // the skyline again only once the craft has moved HORIZON.againM (it changes slowly; its samples cost a frame's time)
       inst[GR * 4] = height ? pose.y - height(pose.x, pose.z) : pose.y;   // the craft's height over the ground under it (the gloss's mirror: render/gliderLook.js groundMirror)
+      inst[GR * 4 + 1] = pose.spoiler ?? 0; stats.spoiler = inst[GR * 4 + 1];   // the sailplane's airbrakes as drawn: 0 in, 1 out
       if (!height) inst.fill(HORIZON.floor, HR * 4, GR * 4);   // no terrain: a flat skyline and waterline under the level
       else if (!hz.at || Math.hypot(pose.x - hz.at[0], pose.y - hz.at[1], pose.z - hz.at[2]) > HORIZON.againM) {
         horizonRing(height, pose.x, pose.y, pose.z, inst, HR * 4); hz.at = [pose.x, pose.y, pose.z];
