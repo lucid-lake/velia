@@ -1,0 +1,68 @@
+// The glider's hill launches as the landmarks draw them (tools/v2-landmarks-bake.mjs → v2/assets/towns/landmarks.json): for each ramp
+// of a hill (the region rows' hills, v2/sim/glider/hill.js), the timber deck down its slope on its posts, a windsock beside its top (a
+// shore flag: an orange pennant flown from the local wind, render/landmarks.js), and a gravel car park on the road above with two
+// cars, one with a hang glider's bag on its roof rack, one with a paraglider's pack in its open boot. Plain boxes, world-space
+// triangles, the landmarks' plain material (kind 0); fine: a phone, which flies no glider, leaves them out.
+//   launchParts(heightAt) → { parts, flags }   flags: the windsocks' sites in the bake's flag rows
+import { CURRENT_WATERS } from '../src/sim/waters/current.js';
+import { gliderSitesOf } from '../v2/sim/regions.js';
+import { HILL } from '../v2/sim/glider/hill.js';
+
+const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
+const r4 = (v) => Math.round(v * 10000) / 10000 + 0;
+const DEG = Math.PI / 180;
+// the materials: weathered timber, its darker posts, the gravel, two car colours, glass, the bags' dark nylon
+export const LAUNCH_LOOK = Object.freeze({
+  deck: { kind: 0, a: 0x8c6c4c, rough: 0.9 }, post: { kind: 0, a: 0x5e4630, rough: 0.9 }, gravel: { kind: 0, a: 0x9a8f7e, rough: 1 },
+  carA: { kind: 0, a: 0xd9dad6, rough: 0.35 }, carB: { kind: 0, a: 0x2e3b4c, rough: 0.35 }, glass: { kind: 0, a: 0x1b2026, rough: 0.15 },
+  bag: { kind: 0, a: 0x2a2a2c, rough: 0.8 }, rack: { kind: 0, a: 0x18181a, rough: 0.6 },
+  sock: Object.freeze({ h: 5, shape: 'pennant', col: 0xe0712c, L: 2.6, H: 0.8 }),
+});
+
+export function launchParts(heightAt) {
+  const L = LAUNCH_LOOK, parts = new Map(), flags = [];
+  const ground = (x, z) => Math.max(0, heightAt(x, z));
+  const part = (name) => { if (!parts.has(name)) parts.set(name, { who: 'launch', ...L[name], b: L[name].a, double: false, fine: true, pos: [], nrm: [], idx: [] }); return parts.get(name); };
+  // a box: its centre's foot (x, y, z), its yaw (rad, its length along the heading), half sizes (along, across), its height; pitch
+  // (rad) tips its length down ahead
+  const box = (name, x, y, z, yaw, hl, hw, h, pitch = 0) => {
+    const p = part(name), f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)];
+    const P = (a, b, c) => { const along = a * hl * Math.cos(pitch), drop = -a * hl * Math.sin(pitch); return [x + f[0] * along + s[0] * b * hw, y + drop + c * h, z + f[1] * along + s[1] * b * hw]; };
+    const quad = (q, n) => { const base = p.pos.length / 3; for (const v of q) { p.pos.push(...v.map(r3)); p.nrm.push(...n.map(r4)); } p.idx.push(base, base + 1, base + 2, base, base + 2, base + 3); };
+    const fn = [f[0] * Math.cos(pitch), Math.sin(pitch), f[1] * Math.cos(pitch)], up = [f[0] * Math.sin(pitch), Math.cos(pitch), f[1] * Math.sin(pitch)];
+    quad([P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1)], up);
+    quad([P(1, -1, 0), P(1, 1, 0), P(1, 1, 1), P(1, -1, 1)], fn);
+    quad([P(-1, 1, 0), P(-1, -1, 0), P(-1, -1, 1), P(-1, 1, 1)], fn.map((v) => -v));
+    quad([P(-1, 1, 0), P(1, 1, 0), P(1, 1, 1), P(-1, 1, 1)], [s[0], 0, s[1]]);
+    quad([P(1, -1, 0), P(-1, -1, 0), P(-1, -1, 1), P(1, -1, 1)], [-s[0], 0, -s[1]]);
+  };
+  const car = (x, z, yaw, colour, roof) => {
+    const y = ground(x, z), f = [Math.sin(yaw), -Math.cos(yaw)];
+    box(colour, x, y + 0.3, z, yaw, 2.2, 0.88, 0.75);
+    box('glass', x - f[0] * 0.3, y + 1.05, z - f[1] * 0.3, yaw, 1.2, 0.8, 0.45);
+    box(colour, x - f[0] * 0.3, y + 1.5, z - f[1] * 0.3, yaw, 1.1, 0.78, 0.04);
+    if (roof === 'hang') { box('rack', x - f[0] * 0.3, y + 1.54, z - f[1] * 0.3, yaw + Math.PI / 2, 0.04, 0.85, 0.06); box('bag', x - f[0] * 0.4, y + 1.6, z - f[1] * 0.4, yaw, 2.9, 0.14, 0.26); }
+    else box('bag', x - f[0] * 1.9, y + 0.9, z - f[1] * 1.9, yaw, 0.3, 0.35, 0.45);
+  };
+  for (const hill of gliderSitesOf(CURRENT_WATERS).hills) for (const r of hill.ramps) {
+    const yaw = r.facingDeg * DEG, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)], top = ground(r.at[0], r.at[1]), tilt = HILL.deckDeg * DEG;
+    // the deck: 3 m wide, from its top on the ground down its line; posts every 2.5 m down to the slope
+    const mid = HILL.rampM / 2;
+    box('deck', r.at[0] + f[0] * mid, top - mid * Math.tan(tilt) - 0.15, r.at[1] + f[1] * mid, yaw, mid, 1.5, 0.15, tilt);
+    for (let a = 2.5; a <= HILL.rampM; a += 2.5) for (const side of [-1, 1]) {
+      const x = r.at[0] + f[0] * a + s[0] * side * 1.3, z = r.at[1] + f[1] * a + s[1] * side * 1.3, yTop = top - a * Math.tan(tilt) - 0.15, g = ground(x, z);
+      if (yTop - g > 0.2) box('post', x, g - 0.3, z, yaw, 0.08, 0.08, yTop - g + 0.3);
+    }
+    // the windsock beside the deck's top, on the side away from the road's bend
+    const sx = r.at[0] - s[0] * 3.2, sz = r.at[1] - s[1] * 3.2;
+    flags.push({ name: `windsock-${hill.id}-${r.id}`, x: r3(sx), z: r3(sz), y: r3(ground(sx, sz)), ...L.sock, col: L.sock.col });
+    // the car park: a gravel pull-out beside the road on the ramp's side, two cars nosed in
+    const roadYaw = r.roadDeg * DEG, along = [Math.sin(roadYaw), -Math.cos(roadYaw)], toRamp = [r.at[0] - r.road[0], r.at[1] - r.road[1]], l = Math.hypot(...toRamp) || 1;
+    const px = r.road[0] + (toRamp[0] / l) * 7, pz = r.road[1] + (toRamp[1] / l) * 7;
+    box('gravel', px, ground(px, pz) - 0.4, pz, roadYaw, 9, 4, 0.45);
+    const nose = Math.atan2(toRamp[0], -toRamp[1]);   // nosed in toward the ramp
+    car(px + along[0] * 3.5, pz + along[1] * 3.5, nose, 'carA', 'hang');
+    car(px - along[0] * 3.5, pz - along[1] * 3.5, nose, 'carB', 'para');
+  }
+  return { parts: [...parts.values()], flags };
+}
