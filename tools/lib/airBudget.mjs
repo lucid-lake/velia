@@ -1,7 +1,7 @@
 // The air budget's numbers (tools/air-budget.mjs, v2/tests/pages/airFrames.page.mjs): a run's frame intervals as the contract reads
 // them, and the scene draws the measurement switch can drop (main.js ?layers= and __velia.setLayers: the names it keeps).
 //   frameReport(ms[]) → { n, median, p95, over33, over100, max }   (ms, two decimals; nulls for no frames)
-export const LAYERS = Object.freeze(['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns', 'glider', 'smoke']);
+export const LAYERS = Object.freeze(['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns', 'glider', 'smoke', 'canopymap', 'airfloor', 'airdensity']);
 const r2 = (v) => +v.toFixed(2);
 export function frameReport(ms) {
   const a = ms.filter(Number.isFinite).slice().sort((x, y) => x - y), n = a.length;

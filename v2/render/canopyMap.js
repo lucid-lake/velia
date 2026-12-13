@@ -45,6 +45,12 @@ export const CANOPY_MAP = Object.freeze({
   edge: 0.15,          // the terrain's blend into the far rule over the map's edge, a share of its extent
   aglTexel: 125,       // m of the eye over the ground a texel's size doubles for (1, 2 or 4 × the tier's), with a margin each way
   fade: 16,            // frames the terrain fades from the old map to a new one over
+  // the stand's mean shadow (cmapStand): what share of a stand's floor a low sun leaves lit, from the canopy grid's cover. A tree's
+  // shadow on level ground covers its crown's disc plus a band 2 R wide and its crown's length × cot(sun) long, so the floor's lit share
+  // is (1 - cover)^(1 + e · cot(sun) · top) with e = 2 · 0.6 / (π · 2.5 m): a closed stand under a low sun is dark floor and lit
+  // crowns, its clearings lit, their edges shaded from the stand upsun (the cover read along the sun out to `reach` × cot(sun))
+  stand: Object.freeze({ e: 0.153, reach: 14, k: 0.9, sun: Object.freeze([0.24, 0.42]), fp: Object.freeze([1.5, 3]),
+    open: Object.freeze([0.03, 0.12]) }),   // the cover over which the ground is a stand, not open ground
 });
 // the texel's scale for an eye agl m over the ground, kept at `was` while the eye stays within a margin of its band
 export function aglScale(agl, was = 1) {
@@ -192,6 +198,25 @@ fn cmapAt(xz: vec2f, fp: f32, sd: vec2f) -> vec2f {
   let cur = cmapOne(xz, fp, sd, TU.cmap.xyz, cmapHalf(false));
   if (TU.cmap2.y <= 0.0) { return cur; }
   return mix(cur, cmapOne(xz, fp, sd, TU.cmap3.xyz, cmapHalf(true)), TU.cmap2.y);
+}
+// the stand's mean shadow at xz for the sun s (toward it): isotropic, from the canopy grid (render/canopy.js canopyAt: cover, top).
+// The terrain takes it over the map's own shadows where those would comb: under a low sun every tree's shadow is as long (kMax), and
+// the lit gaps between their rows run hundreds of metres along the sun; and where a pixel spans texels, the map's shadows alias
+fn cmapStand(xz: vec2f, s: vec3f) -> vec2f {
+  let lv = length(s.xz); let k = min(lv / max(s.y, 1e-3), ${f(CANOPY_MAP.kMax)});
+  let u = select(vec2f(0.0), s.xz / max(lv, 1e-4), lv > 1e-4) * k * ${f(CANOPY_MAP.stand.reach)};
+  let c0 = canopyAt(xz); let c1 = canopyAt(xz + 0.5 * u); let c2 = canopyAt(xz + u);
+  let cov = clamp((c0.x + c1.x + c2.x) / 3.0, 0.0, 0.98); let top = max(max(c0.y, c1.y), max(c2.y, 8.0));
+  return vec2f(${f(CANOPY_MAP.stand.k)} * (1.0 - pow(1.0 - cov, 1.0 + ${f(CANOPY_MAP.stand.e)} * k * top)), cov);
+}
+// the floor's shadow: the map's (cm: its shade and shadow at xz, fp the pixel's footprint), taken over by the stand's mean under a low
+// sun or once a pixel spans the map's texels: inside a stand wholly (its rows' lit gaps were the comb), on open ground only where the
+// mean is darker (a lone tree there keeps its own long shadow)
+fn cmapShadow(cm: vec2f, xz: vec2f, fp: f32, s: vec3f) -> f32 {
+  let w = max(1.0 - smoothstep(${f(CANOPY_MAP.stand.sun[0])}, ${f(CANOPY_MAP.stand.sun[1])}, s.y), smoothstep(${f(CANOPY_MAP.stand.fp[0])}, ${f(CANOPY_MAP.stand.fp[1])}, fp / TU.cmap.z));
+  if (w <= 0.0) { return cm.y; }
+  let st = cmapStand(xz, s);
+  return mix(cm.y, mix(max(cm.y, st.x), st.x, smoothstep(${f(CANOPY_MAP.stand.open[0])}, ${f(CANOPY_MAP.stand.open[1])}, st.y)), w);
 }
 fn cmapIn(xz: vec2f) -> f32 {
   var w = cmapEdge(xz, TU.cmap.xyz);

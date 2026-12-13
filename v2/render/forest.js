@@ -47,9 +47,17 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // from flat[0]° to flat[1]° of the view's elevation, and the frames are picked by the card's own elevation (60° to 90° blends the
 // 60° row into the top), so a tree seen from above shows its round crown, never its 60° picture laid on the ground as a lean.
 // The top tile is read bias mips coarser (its whorls' points round off and its edge's normals soften: a crown from above is an
-// uneven disc, not a star with a dark rim), and each tree's crown from above takes its own value (± tone) and, for some, an olive
-// cast (a pine's sunlit yellow-green and a fir's blue-green side by side, as an aerial photo shows a stand)
-export const ABOVE = Object.freeze({ flat: [65, 75], bias: 1.0, tone: 0.18, olive: Object.freeze([1.08, 1.03, 0.8]) });
+// uneven disc, not a star with a dark rim), and each tree's crown from above takes its own value (± tone).
+// Looking steeply down (the camera's pitch past look[0]° to look[1]°: U.air.z), the cards lie flat from down[0]° to down[1]° already,
+// so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
+// stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
+// oliveMin of the way to olive
+export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], bias: 2.0, tone: 0.15, value: 0.8, oliveMin: 0.55, olive: Object.freeze([1.12, 1.0, 0.62]) });
+// the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
+export function lookDown(sinDown) {
+  const a = Math.sin(ABOVE.look[0] * Math.PI / 180), b = Math.sin(ABOVE.look[1] * Math.PI / 180), t = Math.min(1, Math.max(0, (sinDown - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
 // width R (≥ rho), the kind (0 pine clumps, 1 fir whorls, 2 cedar, 3 snag, 4 shrub dome), tiers, droop, trunk radius;
 // the needle and bark albedos (linear: v1's species colours, src/forest/species.js). (the near cards
@@ -451,7 +459,7 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // sway: the trees' sway gain (0: still; the level's knob), the near band, near on; fade: the hand-over's step this frame (the
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
 // hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
-// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, zw: unused
+// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, z: the view looking down (ABOVE.look), w: unused
 const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f }`;
 // the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
 // (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
@@ -764,7 +772,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let d = normalize(ql - vec3f(0.0, 0.5, 0.0));
   // in the air (ABOVE) the card turns from facing the view to lying flat on the crown, and its elevation e picks the frames
   let e0 = asin(clamp(d.y, -1.0, 1.0));
-  let fl = U.air.x * smoothstep(${f(ABOVE.flat[0] * Math.PI / 180)}, ${f(ABOVE.flat[1] * Math.PI / 180)}, e0);
+  let fl = U.air.x * max(smoothstep(${f(ABOVE.flat[0] * Math.PI / 180)}, ${f(ABOVE.flat[1] * Math.PI / 180)}, e0), U.air.z * smoothstep(${f(ABOVE.down[0] * Math.PI / 180)}, ${f(ABOVE.down[1] * Math.PI / 180)}, e0));
   let e = mix(e0, ETOP, fl);
   let hx = max(length(d.xz), 1e-6);
   let nd = select(d, vec3f(d.x / hx * cos(e), sin(e), d.z / hx * cos(e)), fl > 0.0);
@@ -800,7 +808,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
   let topW = U.air.x * select(0.0, we, fe0 + 1u >= NE);
-  let topK = (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0)) * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), hash01(seed ^ 0xa54ff53au));
+  let topK = ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0)) * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
@@ -1120,6 +1128,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   let treesVersion = 0;   // counts every place and scatter (the trees moved: the canopy map is re-made)
   // the ladder's air steps (engine/quality.js): the canopy map's coarse texels; the density under the eye (the fill, the footprint)
   let densityOff = false;
+  // the measurement switch's air parts (main.js ?layers=: canopymap, airfloor, airdensity; tools/air-budget.mjs --off): all on in play
+  const parts = { map: true, density: true };
   if (canopyMap) {
     AIR_STEPS.register({ id: 'canopyMap', on: () => airK > 0, give: () => canopyMap.coarse(true), take: () => canopyMap.coarse(false) });
     AIR_STEPS.register({ id: 'treeDensity', on: () => airK > 0, give: () => { densityOff = true; }, take: () => { densityOff = false; } });
@@ -1411,7 +1421,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     return out;
   }
   // the canopy map's rebuild: a graph pass of its own (timed with the frame's passes), work only on the frames a rebuild runs
-  if (canopyMap) graph.addPass({ name: 'canopy-map', kind: 'custom', encode: (enc, ctx, c, ts) => airK > 0 && canopyMap.encode(enc, ts) });
+  if (canopyMap) graph.addPass({ name: 'canopy-map', kind: 'custom', encode: (enc, ctx, c, ts) => airK > 0 && parts.map && canopyMap.encode(enc, ts) });
   graph.onAfterSubmit(freeBake);
   function dispatchPlace(pass) {
     const parts = [[OFF.trees, picker.src.trees?.n ?? 0], [OFF.shrubs, picker.src.shrubs?.n ?? 0], [OFF.yard, yardN]];
@@ -1484,6 +1494,9 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     get nearOn() { return nearOn && !nearLevelOff; }, near: merged ? { ...near, bytes: merged.V.byteLength + merged.I.byteLength, tris: merged.ranges.map((r) => r.ni / 3), ms: nearMeshMs } : null,
     get sway() { return fuData[32]; },
     get air() { return airK; },
+    // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
+    // floor, the density under the eye
+    setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
     setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(L, true); },
     get queued() { return queue.length; },
     load, pump,
@@ -1569,7 +1582,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     update(eye, viewProj, focalPx, { dt = 0, snap = false, sun = null, fwd = null, air = false } = {}) {
       airK = air ? 1 : 0;
       // air mode's fill: the window of tiles centred on the eye's, moved once the eye is AIR_FILL.move m past its middle
-      if (fillR && airK > 0 && !densityOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
+      const dOff = densityOff || !parts.density;
+      if (fillR && airK > 0 && !dOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
@@ -1581,9 +1595,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
-      fuData[44] = airK; fuData[45] = densityOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
+      fuData[44] = airK; fuData[45] = dOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
+      fuData[46] = fwd ? lookDown(-fwd[1] / Math.hypot(fwd[0], fwd[1], fwd[2])) : 0;   // how steeply the view looks down (ABOVE.look)
       if (canopyMap) {
-        const changed = airK > 0 && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, agl: eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0), ranges: rangesIn, version: treesVersion, all: snap }) : airK > 0 ? false : canopyMap.off();
+        const on = airK > 0 && parts.map;
+        const changed = on && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, agl: eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0), ranges: rangesIn, version: treesVersion, all: snap }) : on ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);
       }
       if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;
