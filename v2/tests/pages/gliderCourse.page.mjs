@@ -6,6 +6,7 @@
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
 //              medal on the plate
 //   R          the course again from its start within 1 s of test time: the countdown, the clock at 0, the first gate next
+//   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s
 //   off        T back to the boat: no HUD, no gates drawn
 // Run by `npm run test:pages:v2 -- gliderCourse` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCourse.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
@@ -68,6 +69,19 @@ try {
     { what: 'the course again', within: 1, step: 1 / 30, alsoWall: true }), 'the course again');
   const g2 = await G(t);
   check(!!back && Math.hypot(g2.craft.x + 640, g2.craft.z + 610) < 40, `R: back at the start in the countdown within 1 s (${g2.craft.x}, ${g2.craft.z})`);
+  // a crash in the ring run: the hit plays, the camera holds close, then flying again from the last gate within 1.5 s
+  await t.until(() => window.__velia.played.get('glider').stats().course?.next >= 1, null, { what: 'gate 1 passed again', within: 20, step: 0.1 });
+  await t.eval(() => { const P = window.__velia.played.get('glider'); P.autopilot(false); P.place({ x: -200, y: 6, z: 150, heading: 2.36, climb: -12 }); P.hold(['KeyW']); }, null, 'into the lake, W held');
+  await t.until(() => window.__velia.played.get('glider').stats().state === 'crash', null, { what: 'the hit', within: 3, step: 1 / 60 });
+  await t.eval(() => window.__velia.played.get('glider').hold([]), null, 'hands off');
+  const hit = await G(t);
+  const lens = await t.eval(() => { const s = window.__velia.played.get('glider').stats(); return { phase: s.crash.phase, word: s.crash.word, beat: s.course.beat }; }, null, 'the hit\'s show');
+  const t0 = Date.now();
+  const flying = !!await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'aloft' && !s.course.beat; }, null, { what: 'flying again', within: 1.5, step: 1 / 60 }), 'flying again');
+  h.budget(Date.now() - t0, 1500, 'the respawn (wall)');
+  const g3 = await G(t), last = [-430, 215, -420];
+  check(lens.phase === 'live' && lens.beat && flying && hit.course.state === 'run', `the hit live (no replay, ${JSON.stringify(lens)}), flying again within 1.5 s`);
+  check(Math.hypot(g3.craft.x - last[0], g3.craft.y - last[1], g3.craft.z - last[2]) < 25 && g3.course.next === 1 && g3.course.state === 'run', `back at gate 1, already flying (${JSON.stringify(g3.craft)}, next ${g3.course.next})`);
   // T: back to the boat, the course gone with the glider
   await t.page.keyboard.press('t');
   await t.until(() => !window.__velia.played.get('glider').stats().active, null, { what: 'back to the boat', within: 3, step: 1 / 30 });

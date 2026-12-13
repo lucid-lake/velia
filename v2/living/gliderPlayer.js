@@ -644,13 +644,13 @@ export function createGliderPlayer(ctx) {
 
   // the hill launch's run: standing until W (a finger's or a stick's push), then down the deck for HILL.runS; the pilot upright, the
   // hang glider carried nose up, the paraglider's canopy rising from behind over the pilot's head; at the lip the craft flies
-  const RUN = Object.freeze({ goPitch: 0.5, carryDeg: 12, canopyDeg: -85 });
+  const RUN = Object.freeze({ goPitch: 0.5, carryDeg: 12, canopyDeg: -85, strideHz: Object.freeze([1.2, 2.6]) });   // strides a second, from the first step to the lip
   function stepRun(dt) {
     const R = S.run, c = S.craft;
     if (!R.going && ctl.pitch > RUN.goPitch) R.going = true;
     // the run's line once the veil is up, asked again each second while standing (the row may be busy; once shown it never comes back)
     if (!R.going && (R.tipIn -= dt) <= 0) { R.tipIn = 1; tip({ ...TIPS.run, keys: ctx.ranOnce?.() ? TIPS.run.again : TIPS.run.keys }); }
-    if (R.going) R.t += dt;
+    if (R.going) { R.t += dt; R.phase = (R.phase ?? 0) + dt * 2 * Math.PI * (RUN.strideHz[0] + (RUN.strideHz[1] - RUN.strideHz[0]) * Math.min(1, R.t / HILL.runS)); }
     const q = runAt(R.ramp, R.t, height, R.pose);
     drawn.x = q.x; drawn.y = q.y + polar.footM; drawn.z = q.z; drawn.heading = q.heading; drawn.bank = 0; drawn.airspeed = Math.max(q.speed, 0.5);
     drawn.pitch = polar.id === 'hang' ? RUN.carryDeg * DEG * (1 - q.k * 0.5) : 0; drawn.cl = polar.clTrim; drawn.climb = 0;
@@ -690,7 +690,8 @@ export function createGliderPlayer(ctx) {
     const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
     Object.assign(drawPose, { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
       n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash, gear: S.gear,
-      spoiler: polar.id === 'sailplane' && !S.pro ? drawn.brake : 0 });   // the sailplane's airbrakes out on the arcade's brake
+      spoiler: polar.id === 'sailplane' && !S.pro ? drawn.brake : 0,   // the sailplane's airbrakes out on the arcade's brake
+      run: S.run?.going ? 1 : 0, runPhase: S.run?.phase ?? 0 });   // the pilot's stride down a launch ramp (render/gliderPilot.js runTargets)
   }
   // the crash: the wind cuts, the show takes the wing and the camera (living/gliderCrash.js)
   function beginCrash() {
@@ -699,7 +700,8 @@ export function createGliderPlayer(ctx) {
     sound.cut = 1; held.clear(); dropFinger(); dials?.show(false);   // the replay and the rest are the world's: no flight dials
     skim.reset(); sprayN = 0;   // the feet's spray and the downwash end with the flight
     show.begin({ end: land.end, pose: drawPose, vel: [c.v.x + c.w.x, c.v.y + c.w.y, c.v.z + c.w.z], ring: poses, t: tReal, cam: lastCam.pos ? lastCam : null, view: cam.mode,
-      reduced: !!ctx.reduced?.(), polar });
+      reduced: !!ctx.reduced?.(), polar, quick: !!S.game });
+    if (land.end?.kind === 'trees') ctx.forest?.()?.strike?.(c.p.x, c.p.z);   // the struck crown shakes (render/forest.js)
     // a view riding the wing holds until the dip is dark, then the stop from behind
     if ((cam.mode === 'eye' || cam.mode === 'tip') && ctx.veil && lastCam.pos) { const hold = { ...lastCam }; veiled(() => {}, PLAY.dipOut, PLAY.dipIn); holdCam(hold); }
   }
@@ -900,7 +902,7 @@ export function createGliderPlayer(ctx) {
       if (!S.active || !S.craft) return c;
       if (padLook) { orbit = orbit ? [orbit[0] + padLook[0], orbit[1] + padLook[1]] : padLook; padLook = null; }
       if (land.state === 'crash') {
-        const out = show.camera(crashCam, dt);
+        const out = show.camera(crashCam, dt, ctx.aspect?.() ?? 16 / 9);
         stepMotes(out.pos);
         Object.assign(lastCam, out, { pos: [...out.pos], target: [...out.target], up: [...out.up] });
         return out;

@@ -5,7 +5,7 @@
 // sees the whole line in. The particles and the voices: closed form, the counts the brief names.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCrashShow, CRASH_SHOW } from '../living/gliderCrash.js';
+import { createCrashShow, CRASH_SHOW, liveFov } from '../living/gliderCrash.js';
 import { createPoseRing, sideCamera, REPLAY, replayFov } from '../sim/glider/replay.js';
 import { crashFx, FX } from '../sim/glider/crashFx.js';
 import { crashPlan } from '../audio/gliderCrashSound.js';
@@ -166,15 +166,21 @@ test('the tripod: beside the line, clear of the surface by 3 m, every point of t
   assert.ok(path.every((q) => sees(up.pos, q, deep)) || up.pos[1] >= 200, `rises: ${up.pos}`);
 });
 
-test('the particles: needles fall from a crown over 1.5 s, a dust puff for 1.2 s, a ring of spray never under the lake; deterministic', () => {
+test('the particles: needles fall from a crown over 1.5 s, a dust puff for 1.2 s, the splash (a ring, a column, the foam) never under the lake; deterministic', () => {
   const out = new Float32Array(256 * 4), at = { x: 0, y: 20, z: 0 };
   for (const [kind, F] of Object.entries(FX)) {
-    const n = crashFx(kind, 0.5, at, out, 0, 256), again = new Float32Array(256 * 4);
+    const n = crashFx(kind, 0.5, at, out, 0, 256), again = new Float32Array(256 * 4), all = F.n + (F.column?.n ?? 0) + (F.foam?.n ?? 0);
     crashFx(kind, 0.5, at, again, 0, 256);
-    assert.ok(n > 0.6 * F.n && n <= F.n, `${kind}: ${n}`); assert.deepEqual([...out.slice(0, 4 * n)], [...again.slice(0, 4 * n)], `${kind}: the same each time`);
+    assert.ok(n > 0.6 * F.n && n <= all, `${kind}: ${n}`); assert.deepEqual([...out.slice(0, 4 * n)], [...again.slice(0, 4 * n)], `${kind}: the same each time`);
     for (let i = 0; i < n; i++) assert.equal(Math.floor(out[4 * i + 3] / 2), F.kind, `${kind}: its shader kind`);
-    assert.equal(crashFx(kind, F.s + 0.5, at, out, 0, 256), 0, `${kind}: gone after its life`);
+    const life = Math.max(F.s, F.column?.s ?? 0, F.foam ? F.foam.from + 0.3 + F.foam.s : 0);
+    assert.equal(crashFx(kind, life + 0.5, at, out, 0, 256), 0, `${kind}: gone after its life`);
   }
+  // the splash: its column up over 2 m at 0.5 s; its foam still on the water at 3 s, spread past 3 m
+  const sp = new Float32Array(256 * 4), on = (t) => { const n = crashFx('water', t, { x: 0, y: 0, z: 0 }, sp, 0, 256); return Array.from({ length: n }, (_, i) => [sp[4 * i], sp[4 * i + 1], sp[4 * i + 2]]); };
+  assert.ok(Math.max(...on(0.5).map((q) => q[1])) > 2, 'the column thrown up');
+  const foam = on(3);
+  assert.ok(foam.length >= 20 && foam.every((q) => q[1] < 0.1) && Math.max(...foam.map((q) => Math.hypot(q[0], q[2]))) > 3, `the foam at 3 s: ${foam.length} flecks`);
   assert.ok(FX.trees.n >= 40 && FX.trees.n <= 80 && FX.ground.n === 30);
   const a = new Float32Array(256 * 4), b = new Float32Array(256 * 4);
   crashFx('trees', 0.3, at, a, 0, 256); crashFx('trees', 1.2, at, b, 0, 256);
@@ -241,4 +247,33 @@ test('a hard crash breaks the hang glider\'s wing: the side that struck folds up
   assert.ok(Math.abs(fa(0.8, 0.5) - full / 2) < 1e-3 && fa(0.8, 0) === 0, 'by the amount; none in flight');
   const halfway = fa(-(HANG_FOLD.hingeU + HANG_FOLD.bendU / 2), -1);
   assert.ok(halfway > full * 0.3 && halfway < full * 0.7, `a bend over the span, never one sharp crease: ${(halfway / full).toFixed(2)} of the turn half way`);
+});
+
+test('the closer camera: the live lens holds the craft at a fifth of the frame\'s width (more when nearer than its widest lens allows); a course\'s quick crash holds live on the hit, no replay, no word', () => {
+  for (const d of [12, 25, 40, 60]) for (const aspect of [16 / 9, 4 / 3]) {
+    const fov = liveFov(POLARS.hang.spanM, d, aspect), share = POLARS.hang.spanM / (2 * d * Math.tan((fov * Math.PI) / 360) * aspect);
+    // a fifth where the lens can open that wide (from about 30 m); nearer, at its widest, the craft fills more
+    assert.ok(d < 30 ? share >= CRASH_SHOW.frameShare : Math.abs(share - CRASH_SHOW.frameShare) < 0.005, `${d} m, aspect ${aspect.toFixed(2)}: the span ${(share * 100).toFixed(1)} % of the width`);
+  }
+  const ring = createPoseRing(), rec = { x: 0, y: 20, z: 0, heading: 0, pitch: 0, bank: 0, n: 1, V: 14, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
+  for (let i = 0; i < 120; i++) ring.push(i / 60, { ...rec, x: i * 14 / 60 });
+  const words = [], show = createCrashShow({ surfaceAt: () => 0, height: () => 0, word: { show: (w) => words.push(w), hide() {} } });
+  show.begin({ end: { kind: 'ground', cut: false, cause: 'ground' }, pose: { ...rec, x: 28 }, vel: [14, -2, 0], ring, t: 2, cam: { pos: [-60, 30, 0] }, view: 'chase', reduced: false, polar: POLARS.hang, quick: true });
+  const cam = {}, phases = new Set();
+  let t = 2, far = 0;
+  for (let i = 0; i < 180; i++) {
+    show.step(1 / 60, t += 1 / 60); phases.add(show.phase);
+    const c = show.camera(cam, 1 / 60, 16 / 9), d = Math.hypot(c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]);
+    far = Math.max(far, POLARS.hang.spanM / (2 * d * Math.tan((c.fov * Math.PI) / 360) * 16 / 9));
+  }
+  assert.deepEqual([...phases], ['live'], 'live on the hit for 3 s: no replay');
+  assert.equal(words.length, 0, 'no word');
+  assert.ok(far >= CRASH_SHOW.frameShare - 0.01, `the craft framed at ${(far * 100).toFixed(0)} % of the width`);
+});
+
+test('the struck crown shakes: its shake starts at full amplitude and dies away over about 3 s (render/forest.js CROWN_HIT)', async () => {
+  const { CROWN_HIT, hitAmp } = await import('../render/forest.js');
+  assert.equal(hitAmp(0), CROWN_HIT.amp);
+  assert.ok(hitAmp(0.5) < hitAmp(0.2) && hitAmp(0.5) > 0.3, `half a second: ${hitAmp(0.5).toFixed(2)} m`);
+  assert.equal(hitAmp(4), 0, 'still again by 4 s');
 });
