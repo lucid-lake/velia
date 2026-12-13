@@ -1,13 +1,13 @@
 // The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): Start is an engraved list of the starts (pin, name, shore);
-// the conditions are the in-game sheet's three strips under their captions.
+// the conditions are the in-game sheet's three strips under their captions; the glider's courses a list with their medals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plateHtml, KIND_OF, CAPTIONS, SHORES } from '../ui/chart/panelPlates.js';
+import { plateHtml, KIND_OF, CAPTIONS, SHORES, COURSE_KINDS } from '../ui/chart/panelPlates.js';
 
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
 test('every ledger row opens a plate kind; one conditions row (owner, 2026-11-20)', () => {
-  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond' });   // the vessel row has no plate (two buttons in the row)
+  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond', course: 'course' });   // the vessel row has no plate (two buttons in the row)
   const h = plateHtml('start', { births: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', disabled: true }] });
   assert.match(h, /data-pc="start:b"[^>]* disabled/, 'a shallow pin is greyed while Tessie is picked');
   assert.doesNotMatch(h, /data-pc="start:a"[^>]* disabled/);
@@ -35,6 +35,19 @@ test('conditions: a caption over each strip, each strip one radio group under th
     assert.match(h, new RegExp(`role="radiogroup" data-own-keys="arrows" aria-label="${label}"`));
   }
   assert.deepEqual(keys(h), ['time:dawn', 'weather:fair', 'wind:1']);
+});
+
+test('the glider\'s courses: Free flight, then each course, its medal\'s disc (or an empty ring), its name and its kind; one radio group', () => {
+  const h = plateHtml('course', { courses: [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medal: null },
+    { id: 'narrows', name: 'The Narrows', kind: COURSE_KINDS.ring, medal: 'gold' }, { id: 'tea-time', name: 'Tea time', kind: 'Hang glider, Paraglider', medal: null }] });
+  assert.deepEqual(keys(h), ['course:', 'course:narrows', 'course:tea-time']);
+  assert.match(h, new RegExp(`<h3><span>${CAPTIONS.course}</span></h3>`));
+  assert.match(h, /role="radiogroup" data-own-keys="arrows" aria-label="Course"/);
+  assert.match(h, /data-pc="course:narrows"[^>]*aria-description="gold medal"><i class="md" data-medal="gold"/);
+  assert.match(h, /data-pc="course:"[^>]*><i class="md" data-free/, 'free flight: a dashed ring');
+  assert.match(h, /data-pc="course:tea-time"[^>]*><i class="md" aria-hidden/, 'no medal yet: an empty ring');
+  assert.match(h, /<i class="rg">Ring run<\/i>/);
+  assert.match(h, /<i class="rg">Hang glider, Paraglider<\/i>/);
 });
 
 test('names are escaped', () => {

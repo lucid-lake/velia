@@ -34,7 +34,7 @@
 // services: 'conditions' (v2/ui/sail.js: { hour(), date(), wind(), level(), setLevel(n), levels, weather: { current(), pick(id), rows },
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
-import { plateHtml, KIND_OF } from './panelPlates.js';
+import { plateHtml, KIND_OF, COURSE_KINDS } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
 import { vignette, craftArt } from '../activityArt.js';
@@ -42,6 +42,8 @@ import { activityRows, activityRow, homeActivity } from '../../engine/activities
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
 import { CRAFTS } from '../crafts.js';
+import { COURSES, courseOf } from '../../sim/glider/courses.js';
+import { medalOf, better } from '../../sim/glider/game.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -69,6 +71,7 @@ const MARKS = {
   place: ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   time: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   sky: ic('<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>'),
+  course: ic('<ellipse cx="14" cy="12" rx="4.5" ry="7.5"/><path d="M2 12h11m-3-3 3 3-3 3"/>'),   // a ring gate and the line through it
 };
 
 const P = `${PANEL_ON} #lk-load:not([data-pg])`;
@@ -303,14 +306,15 @@ export function legendHtml(rows = activityRows(), chosen = 'halcyon') {
 }
 
 // the ledger's markup, one source for the page's first paint (tools/loading_shell.py) and the mount: the activity legend (Sail lit, its
-// tab stop), the phone's plain boat label (hidden), the start and the conditions. place and cond: the rows' first words (paint() sets
-// the live ones)
+// tab stop), the phone's plain boat label (hidden), the glider's course (shown with the glider picked), the start and the conditions.
+// place and cond: the rows' first words (paint() sets the live ones)
 export function ledgerHtml({ place = '', cond = '' } = {}) {
   const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"';
   const row = (id, label, v = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${POP}${v ? '' : ' hidden'}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v">${esc(v)}</span><i class="ch" aria-hidden="true">›</i></button>`;
   // the activities: the legend; a phone: Halcyon, a plain label
   const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows Home End" aria-label="Activity">${legendHtml()}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
-  return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('place', 'Where she starts', place)}${row('cond', 'Conditions', cond)}</div>`;
+  return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('course', 'Course', '')}${row('place', 'Where she starts', place)}`
+    + `${row('cond', 'Conditions', cond)}</div>`;
 }
 
 export function mountPanelPlan({ root, services, chart = null, offers = () => false, onLens = null, deepAt = null, settings = null,
@@ -325,7 +329,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
 
   // the ledger, before the mode row (the voyage line stays in the DOM for v1's page code and the phone, hidden on the panel)
   // the page's first paint carries the ledger already (tools/loading_shell.py writes ledgerHtml into v2/index.html): it is taken as it is
-  const IDS = ['place', 'cond'];
+  const IDS = ['course', 'place', 'cond'];
   const pill = plan.querySelector('.lk-row.plan');
   let led = plan.querySelector(':scope > .lk-ledger');
   const own = !led;   // drawn here (a page without the first paint's ledger): dispose() takes it away again
@@ -392,7 +396,19 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   root.appendChild(pl);
   let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when another activity was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
-  const LABEL = { start: 'Start', cond: 'Conditions' };
+  const LABEL = { start: 'Start', cond: 'Conditions', course: 'Course' };
+  // the glider's courses as the plate lists them: Free flight, then each with its best medal in the craft picked (any mode)
+  const courseOn = () => courseOf(store()?.get?.('gliderCourse') ?? '')?.id ?? '';
+  function courseRows() {
+    const craft = craftOn(), bests = store()?.get?.('gliderBests') ?? {};
+    return [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medal: null }, ...COURSES.map((c) => {
+      let best = null;
+      for (const mode of ['arcade', 'pro']) { const v = bests[`${c.id}:${craft}:${mode}`]; if (better(c, v, best)) best = v; }
+      const flies = CRAFTS.filter(([id]) => c.crafts.includes(id)).map(([, w]) => w).join(', ');   // the crafts it allows
+      const kind = c.crafts.includes(craft) ? COURSE_KINDS[c.type] : flies;
+      return { id: c.id, name: c.name, kind, medal: medalOf(c, craft, best) };
+    })];
+  }
   function buildPlate(k) {
     const c = cond();
     const births = (bp()?.list?.() ?? []).filter((r) => !r.locked)
@@ -404,6 +420,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       d.weather = c.weather?.rows ?? [];
       d.levels = c.levels ?? [];
     }
+    if (k === 'course') d.courses = courseRows();
     if (k === 'start' && !d.births.length) return false;
     offDrag?.(); offDrag = null;
     pl.innerHTML = plateHtml(k, d); pl.dataset.kind = k; pl.setAttribute('aria-label', LABEL[k]);
@@ -418,7 +435,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (pl.hidden) return;
     const c = cond(), s = bp();
     const now = { time: c?.time?.current?.() ?? null, weather: c?.weather?.current?.() ?? null, wind: String(c?.level?.() ?? ''), boat,
-      start: s ? (s.current ?? (s.chosen)) : null };
+      start: s ? (s.current ?? (s.chosen)) : null, course: courseOn() };
     for (const b of pl.querySelectorAll('[data-pc]')) { const [k, id] = b.dataset.pc.split(':'); b.setAttribute('aria-checked', String(now[k] === id)); }
     const sky = pl.querySelector('.sky'), rose = pl.querySelector('.rose'), w = c?.wind?.(), st = skyState();
     const key = [pl.dataset.kind, Math.round((st.hour ?? 0) * 60), st.chosen, Math.round(w?.fromDeg ?? 0), Math.round(w?.kn ?? 0), sky?.clientWidth].join('|');
@@ -468,6 +485,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const b = e.target.closest?.('[data-pc]'); if (!b || b.disabled) return;
     const [k, id] = b.dataset.pc.split(':');
     if (k === 'start') { closePlate(false); pickStart(id); return; }
+    if (k === 'course') { closePlate(true); store()?.set?.('gliderCourse', id); paint(); return; }   // flown when the card closes
     pickCond(k, id);
   });
   // arrows move inside a plate's group, as a radio group does (the start list, each conditions strip)
@@ -577,6 +595,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (boat === 'glider' && tcap?.querySelector('[aria-checked=true]')?.dataset.craft !== craftOn()) paintCaption();
     const place = text('[data-v=place]') || bp()?.name?.() || '';
     set('place', place);
+    // the glider's course row: the course picked, or Free flight; shown only with the glider picked
+    const course = boat === 'glider' ? courseOf(courseOn())?.name ?? 'Free flight' : '';
+    set('course', course);
+    R('course')?.setAttribute('aria-label', `Course: ${course}`);
     const c = cond();
     const clock = c ? shipClock({ hour: c.hour?.(), date: c.date?.() }) : null;
     // the one conditions row: the clock, the weather and the wind; a narrow panel drops the wind's speed, then its word

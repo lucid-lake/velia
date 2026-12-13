@@ -6,7 +6,7 @@
 //     touches down (spot only) { vDown, crash }; the array is reused, read it before the next step
 //   g.crash() → a ring run's respawn { p: { x, y, z }, heading (rad) } (the last gate passed, else the start); null in the other types,
 //     which end there (the proximity run banks its score, the landing scores nothing)
-//   g.view → { state, type, clock, score, mult, next, count, missed, result, medal, ended }
+//   g.view → { state, type, wait (the countdown's seconds left), clock, score, mult, next, count, missed, result, medal, ended }
 //   medalOf(course, craft, value) → 'gold' | 'silver' | 'bronze' | null      goalOf(course, craft, best) → { medal, value } | null
 //   better(course, a, b) → true when a beats b (a time lower, a score higher; any result beats none)
 // States: 'idle' → 'countdown' (GAME.countdownS, the craft flying hands on from the start) → 'run' → 'end'.
@@ -67,7 +67,7 @@ export function createGame(course, { craft = 'hang' } = {}) {
   const self = {
     course, craft,
     get view() {
-      return { state: S.state, type, clock: S.clock, score: Math.round(S.score), mult: S.mult, next: S.next, count: planes.length, missed: S.missed, result: S.result,
+      return { state: S.state, type, wait: S.state === 'countdown' ? GAME.countdownS - S.t : 0, clock: S.clock, score: Math.round(S.score), mult: S.mult, next: S.next, count: planes.length, missed: S.missed, result: S.result,
         medal: S.state === 'end' ? medalOf(course, craft, S.result) : null, ended: S.ended };
     },
     start() {
