@@ -64,7 +64,10 @@ export const ARCADE = Object.freeze({
   hang: Object.freeze({ id: 'hang', floor: 35, cruise: 60, top: 140, touch: 25, glideDeg: 4.5, turnS: 3.5, rollDegS: 120 }),
   sailplane: Object.freeze({ id: 'sailplane', floor: 70, cruise: 110, top: 220, touch: 30, glideDeg: 2, turnS: 6, rollDegS: 90 }),
 });
-export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH, touchMs: A.touch * KMH, glideRad: A.glideDeg * DEG }; };
+export const arcadeSpeeds = (id) => {
+  const A = ARCADE[id] ?? ARCADE.hang;
+  return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH, touchMs: A.touch * KMH, glideRad: A.glideDeg * DEG };
+};
 
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 // the drag's deceleration at V (m/s²): the glide's share at cruise and the pull toward cruise either side of it (never under dragMin of
