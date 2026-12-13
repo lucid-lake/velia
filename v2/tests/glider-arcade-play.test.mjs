@@ -18,10 +18,10 @@ import { arcadeSpeeds } from '../sim/glider/arcade.js';
 
 const DT = 1 / 60, sun = createSun();
 // open water 50 m deep under a calm sky; pro() the switch; the drawn poses kept
-function make({ craft = 'hang', pro = false, height = () => -50 } = {}) {
+function make({ craft = 'hang', pro = false, height = () => -50, wind = { vx: 0, vz: 0 } } = {}) {
   const sw = { pro }, poses = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, height, windField: { sample: () => ({ ...wind, speed: Math.hypot(wind.vx, wind.vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push({ ...p }); } }), services: () => null,
     reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => craft, pro: () => sw.pro,
     birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
@@ -70,9 +70,10 @@ test('flow: low over the lake it fills, high over it it stays empty', () => {
   assert.ok(G.stats().arcade.flow > 0.95, `flow ${G.stats().arcade.flow}`);
 });
 
-// from upM over the surface, fly plan(hFeet, t) → keys until the flight ends (or s seconds); → { state, end, t }
-function approach(craft, ground, plan, { s = 30, upM = 40 } = {}) {
-  const { G } = make({ craft, height: () => ground });
+// from upM over the surface heading north (in wind { vx, vz } m/s), fly plan(hFeet, t) → keys until the flight ends (or s seconds);
+// → { state, end, t }
+function approach(craft, ground, plan, { s = 30, upM = 40, wind } = {}) {
+  const { G } = make({ craft, height: () => ground, wind });
   G.swap(); run(G, 30);
   G.place({ x: 0, y: Math.max(0, ground) + G.craft.polar.footM + upM, z: 0, heading: 0 });
   Object.assign(G.craft.w, { x: 0, y: 0, z: 0 });   // the launch's air left behind (place keeps it)
@@ -84,12 +85,14 @@ function approach(craft, ground, plan, { s = 30, upM = 40 } = {}) {
   return { state: G.stats().state, end: null, t: s };
 }
 
-test('a landing is forgiving: from 40 m over a meadow and over the lake, the brake then S, the brake held, or the brake let go at 10 m, every craft is down calmly inside 15 s', () => {
-  const plans = { 'brake then S': (h) => (h > 3 ? ['Space'] : ['KeyS']), 'brake held': () => ['Space'], 'brake let go': (h) => (h > 10 ? ['Space'] : []) };
-  for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) for (const [what, plan] of Object.entries(plans)) {
-    const r = approach(craft, ground, plan);
+test('a landing is forgiving: from 40 m over a meadow and over the lake, the brake then S (calm or with 10 m/s behind), the brake held, or the brake let go at 10 m, every craft is down calmly inside 15 s', () => {
+  const S = (h) => (h > 3 ? ['Space'] : ['KeyS']), calm = { vx: 0, vz: 0 }, behind = { vx: 0, vz: -10 };
+  const plans = [['brake then S', S, calm], ['brake then S', S, behind], ['brake held', () => ['Space'], calm], ['brake let go', (h) => (h > 10 ? ['Space'] : []), calm]];
+  for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) for (const [what, plan, wind] of plans) {
+    const r = approach(craft, ground, plan, { wind });
+    const how = wind === behind ? 'a 10 m/s tailwind' : 'calm';
     const calm = ground > 0 ? r.state === 'ground' && ['clean', 'runout'].includes(r.end?.grade) : r.state === 'water' && r.end?.grade === 'water';
-    assert.ok(calm && r.t < 15, `${craft} on the ${where}, ${what}: ${r.state} ${JSON.stringify(r.end && { grade: r.end.grade, cause: r.end.cause })} at ${r.t.toFixed(1)} s`);
+    assert.ok(calm && r.t < 15, `${craft} on the ${where}, ${what}, ${how}: ${r.state} ${JSON.stringify(r.end && { grade: r.end.grade, cause: r.end.cause })} at ${r.t.toFixed(1)} s`);
   }
 });
 

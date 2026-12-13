@@ -37,8 +37,9 @@
 // settle.armM above the ground stands it down. Armed, the floor of lift, flow's push and the guard stand down (the guard still
 // lifts it over ground ahead rising steeper than riseK), so let go and it glides in. From topM down to fullM over the ground, armed
 // or flaring, the brake's drop fades out, the path eases to a gentle sink of sinkMs and the speed bleeds toward the craft's
-// touchdown speed over tauS (no stall: the floor's nose-down and its floor of lift stand down too): a held flare touches down
-// gently instead of floating, and a brake held to the ground lands.
+// touchdown speed over tauS (no stall: the floor's nose-down and its floor of lift stand down too), and the wind's drift fades: a
+// held flare touches down gently instead of floating, a brake held to the ground lands, and a downwind landing is no faster over
+// the ground than a calm one.
 import { G, POLARS } from './polars.js';
 import { contactStep, lerpPose as lerpFlight, rho } from './flight.js';
 import { clamp, clamp01, smooth, wrap } from '../../../src/sim/core/math.js';
@@ -118,12 +119,6 @@ function tick(c, ctl, air, groundY, dt) {
   const vy0 = c.v.y - c.drop, hV = Math.hypot(c.v.x, c.v.z);
   if (V > 1e-6) { c.gamma = Math.asin(clamp(vy0 / V, -1, 1)); if (hV > 1e-6) c.heading = Math.atan2(c.v.x, -c.v.z); }
   if (!(V > 0.1)) V = S.floorMs;
-  // the air: the mean air less the gusts, eased in at ARC.shear m/s² per axis (a lift column's edge is felt, not a step)
-  const cap = ARC.shear * dt;
-  c.w.x += clamp(fin(air?.wx) - fin(air?.gx) - c.w.x, -cap, cap);
-  c.w.y += clamp(fin(air?.wy) - fin(air?.gw) - c.w.y, -cap, cap);
-  c.w.z += clamp(fin(air?.wz) - fin(air?.gz) - c.w.z, -cap, cap);
-  c.gw = fin(air?.gw);
   const gY = groundY(c.p.x, c.p.z), hAgl = c.p.y - A_FOOT(c) - (Number.isFinite(gY) ? gY : -Infinity);
   // the landing: armed by the brake low, stood down by a pull, a dive's speed or height; its strength k low over the ground
   const Z = ARC.settle;
@@ -134,6 +129,13 @@ function tick(c, ctl, air, groundY, dt) {
   // flaring: only ground rising ahead)
   const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, V, coming ? gY : NaN) : -Infinity;
   const k = coming ? smooth(Z.topM, Z.fullM, hAgl) * Math.max(land, c.flare) : 0;
+  // the air: the mean air less the gusts, eased in at ARC.shear m/s² per axis (a lift column's edge is felt, not a step); settling,
+  // its drift fades (k), so the craft touches down at its own speed over the ground, whatever the wind
+  const cap = ARC.shear * dt;
+  c.w.x += clamp((fin(air?.wx) - fin(air?.gx)) * (1 - k) - c.w.x, -cap, cap);
+  c.w.y += clamp(fin(air?.wy) - fin(air?.gw) - c.w.y, -cap, cap);
+  c.w.z += clamp((fin(air?.wz) - fin(air?.gz)) * (1 - k) - c.w.z, -cap, cap);
+  c.gw = fin(air?.gw);
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
   else if (need > ARC.upDeg * DEG * ARC.guard.turnK && c.guardTurn === 0) c.guardTurn = lowerSide(c, groundY, V);
   // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard)
