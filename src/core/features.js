@@ -42,6 +42,10 @@ export const POLICIES = Object.freeze({
     why: 'the near trees as their real meshes (boughs, sprays and tufts in 3D, the needles cut at the screen\'s resolution, about 0.3-1.5 M triangles near a forest) on a desktop or a tablet at L0-L1; the baked cards alone on a phone and at L2-L3',
     tier: (p, c) => { const f = c.flags.neartrees == null ? '' : String(c.flags.neartrees);
       return f === '0' || f === 'false' ? 'cards' : f === '1' || f === 'true' ? 'mesh' : lite(p) ? 'cards' : 'mesh'; } },
+  // --- the canopy map (v2/render/canopyMap.js): air mode's tree shade and shadows on the ground round the eye ---
+  canopyMap: { fixed: true, axes: 'form, gpu', aliases: '?profile=form:phone',
+    why: 'air mode\'s canopy map: 1 km round the eye at 1 m on a desktop or a tablet at L0-L1; at 2 m at L2-L3 (and the air step coarsens it again when a level is slow); none on a phone (no air mode there)',
+    tier: (p) => (!desktopLike(p) ? 'off' : lite(p) ? 'half' : 'full') },
   // --- the osprey's dive (owner, 2026-11-17: desktop only; 2026-11-18: a tablet is a desktop; BACKLOG #24) ---
   ospreyDive: { fixed: true, axes: 'form, gpu', aliases: '?birddive=0 (off)',
     why: 'the osprey\'s staged dive, its splash and rings on a desktop or a tablet at L0-L2; a phone never dives (no director, no splash, no rings map: 0 cost), the other birds fly as before',

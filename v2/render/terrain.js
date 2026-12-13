@@ -42,6 +42,8 @@ import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL, startStandWgsl } from '../tow
 import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
+import { CANOPY_MAP_READ, CANOPY_MAP_LOOK } from './canopyMap.js';   // air mode: the trees' shade and shadows round the eye
+import { AIR_FLOOR_WGSL, AIR_FLOOR_PINE, AIR_FLOOR } from './airFloor.js';   // air mode's forest floor
 import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
@@ -95,7 +97,7 @@ export const WATER_WGSL = `const WK = ${v3(WATER.K)}; const RINF = ${v3(WATER.Ri
 // --- the WGSL pieces (the water shares the bindings and the height function at its own group) ---
 export const TERRAIN_STRUCT = `
 struct Level { a: vec4f, b: vec4f }   // a: x0, z0, 1/step, held (0 | 1); b: w, h, step, 0
-struct TerrainU { lv: array<Level, ${SLOTS.length}>, cv: array<Level, ${COVER_SLOTS.length}>, hs: vec4f, season: vec4f, season2: vec4f, forest: vec4f, canopy: vec4f, canopy2: vec4f }`;   // forest: M5b's card range (thin, fade, far, on); T3's canopy grid: x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel
+struct TerrainU { lv: array<Level, ${SLOTS.length}>, cv: array<Level, ${COVER_SLOTS.length}>, hs: vec4f, season: vec4f, season2: vec4f, forest: vec4f, canopy: vec4f, canopy2: vec4f, cmap: vec4f, cmap2: vec4f, cmap3: vec4f }`;   // forest: M5b's card range (thin, fade, far, on); T3's canopy grid: x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel; air mode's canopy map (render/canopyMap.js U): x0, z0, texel, n | on, the old map's weight, the shown half | the old map's x0, z0, texel, the air floor on
 // the heights group (the water's group 3, the probe's group 0; the first six bindings of the terrain's own group 2)
 export const TERRAIN_BIND = (g) => `${TERRAIN_STRUCT}
 @group(${g}) @binding(0) var<uniform> TU: TerrainU;
@@ -118,6 +120,7 @@ B.towns = B.shadowU + 1;   // 10a: the towns' mask (a storage buffer: no sampled
 B.bedH = B.towns + 1; B.caustic = B.bedH + 1;
 B.canopy = B.caustic + 1;   // T3: the canopy grid's packed words (render/canopy.js: a storage buffer, the vertex's lift and the fragment's layer)
 B.gust = B.canopy + 1;   // the glider's drawn gusts (render/gustDraw.js: a uniform, zero while nothing flies)
+B.cmap = B.gust + 1;   // air mode's canopy map (render/canopyMap.js: a storage buffer, the fragment's shade and shadows)
 export const M5C_STRUCT = `
 struct PhotoL { a: vec4f, b: vec4f }   // a: x0, z0, 1/texel, on;  b: w (px), h (px), tile (px), layer
 struct M5cU { photo: array<PhotoL, 2>, bed: vec4f, bed2: vec4f, detail: vec4f, grid: vec4f }`;
@@ -138,6 +141,7 @@ ${SLOTS.map((s, k) => `@group(${g}) @binding(${B.maps + k}) var tM${k}: texture_
 @group(${g}) @binding(${B.bedH}) var<storage, read> bedH: array<u32>;
 @group(${g}) @binding(${B.caustic}) var tCaustic: texture_2d_array<f32>;
 @group(${g}) @binding(${B.canopy}) var<storage, read> canopyB: array<u32>;
+@group(${g}) @binding(${B.cmap}) var<storage, read> cmapB: array<u32>;
 ${GUST_DRAW_WGSL(g, B.gust)}`;
 // the bake's group 1: the level records (binding 0) and the three cover grids
 export const COVER_BIND = (g) => `
@@ -571,6 +575,8 @@ ${TOWNS_PAINT_WGSL}${startStandWgsl(stand)}
 ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
+${CANOPY_MAP_READ}
+${AIR_FLOOR_WGSL}
 ${STAND_TONE_WGSL}
 ${startGroundWgsl(ground)}const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
 ${WATER_WGSL}
@@ -756,6 +762,24 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       A = mix(A, fl * mix(vec3f(1.0), clamp(A / max(fl, vec3f(1e-4)), vec3f(0.7), vec3f(1.6)), 0.35), openW);
     }
+    // air mode's canopy map here (render/canopyMap.js): its weight and its shade and shadow, read once for the floor and its light
+    var cmW = 0.0; var cm = vec2f(0.0);
+    if (TU.cmap2.x > 0.5) { cmW = cmapIn(p.xz); if (cmW > 0.0) { cm = cmapAt(p.xz, fp, s.xz); } }
+    // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
+    // the fallen logs; in the clearings the dry meadow with its bare patches and a path
+    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+      let aw = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      if (aw > 0.0) {
+        // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
+        // photo's crown colour left on the floor between the cards), a meadow in its gaps where the ground is open (the open ground's
+        // understory weight); once a pixel spans several crowns (FLOOR_PHOTO), the photo's closed stand again, as off the map
+        let under = max(smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz), smoothstep(0.3, 0.8, fshare));
+        let wD = under * aw * (1.0 - top * smoothstep(${FLOOR_PHOTO.a.toFixed(1)}, ${FLOOR_PHOTO.b.toFixed(1)}, fp));
+        let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;
+        if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x, s.xz), wD); }
+        if (wM > 0.01) { A = mix(A, airMeadow(p.xz, fp), wM); }
+      }
+    }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
@@ -789,6 +813,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
     // stone, not a smooth skin (the 1 m lidar holds the shape, not the ledges); a branch: forest and far ground skip it
     let rockW = max(cliffS, bare * (1.0 - lowFlat));
+    // air mode: small pines rooted in the granite's cracks (render/airFloor.js), on the sloping slabs (the photo's bare rock on a slope;
+    // flat bare ground is decomposed granite), not the walls; each with its shadow on the rock
+    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+      let slab = max(cliffS, ph.bare * top * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmW * (1.0 - snow);
+      if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
+    }
     // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
     // sand (tan to beige), richer lawn green, the same on every shore of the lake (checked against the bay's NAIP: beach 178,167,141)
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
@@ -931,8 +961,13 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // smoothstep on the 8 m grid) cut the floor into soft sunlit blobs tens of metres across, a camouflage read from the air
     let cgS = canopyAt(p.xz); let sunL = s.xz / max(s.y, 0.2) * cgS.y;
     let cvS = 1.0 - (1.0 - cgS.x) * (1.0 - canopyAt(p.xz + sunL * 0.5).x) * (1.0 - canopyAt(p.xz + sunL).x);
-    let floorSh = 1.0 - 0.8 * mix(smoothstep(0.3, 0.8, fshare) * forestNear(dist), cvS, canopyIn(p.xz));
-    let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyAO + nightLand() * (0.5 + 0.5 * n.y);
+    var floorSh = 1.0 - 0.8 * mix(smoothstep(0.3, 0.8, fshare) * forestNear(dist), cvS, canopyIn(p.xz));
+    var skyK = skyAO;
+    // air mode's canopy map (render/canopyMap.js): round the eye each tree's own shadow along the sun and its crown's shade under it
+    // (the sky's light too) take the place of the stand's mean shade, so the floor between the crowns is lit and each tree stands on
+    // the ground by its shadow; under a low sun, or past the map's texel, the stand's own mean where it is darker (cmapShadow)
+    if (cmW > 0.0) { floorSh = mix(floorSh, 1.0 - cmapShadow(cm, p.xz, fp, s), cmW); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cmW); }
+    let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
     // the ground the cards leave as they thin (1 − coverNear: the cards' own curve, so the forest's cover holds through the
@@ -1003,7 +1038,17 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches${ground?.crownVar > 0 ? '\n          Ac *= crownPatch(p.xz);   // a start\'s own stands of light and dark, of fir and pine (the cards\' crownK)' : ''}
           // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
-          let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
+          // air mode (render/airFloor.js airCrowns): the blanket as round crowns lit by the sun, dark gaps between them, clumps
+          var ncL = nc;
+          if (TU.cmap2.x > 0.5 && TU.cmap3.w > 0.5) {
+            let cwF = 1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fp);
+            if (cwF > 0.0) {
+              let cr = airCrowns(p.xz, cov);
+              ncL = normalize(mix(nc, normalize(nc + vec3f(cr.x, 0.0, cr.y)), cr.z * cwF));
+              Ac *= mix(1.0, mix(0.45, 1.0, cr.z) * cr.w / ${AIR_FLOOR.farMean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
+            }
+          }
+          let sC = sunAt(h, s) * saturate((dot(ncL, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
           // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
           // surface lit as one; the cards' trees are dark against a low sun), so the sun's share falls as the view turns to it
           let sC2 = sC * (1.0 - 0.7 * smoothstep(-0.1, 0.8, dot(normalize(p - F.cam.xyz), s)));` : ''}   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
@@ -1343,6 +1388,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   entries.push({ binding: B.caustic, visibility: FR, texture: { sampleType: 'float', viewDimension: '2d-array' } });   // ultra M2: the splatted caustics (render/caustics.js: the 12 m and 2.1 m cascades' layers; read with sSlope)
   entries.push({ binding: B.gust, visibility: VF, buffer: { type: 'uniform' } });   // the glider's drawn gusts (the vertex's band, the fragment's shade)
   entries.push({ binding: B.canopy, visibility: VF, buffer: { type: 'read-only-storage' } });   // T3: the canopy grid (render/canopy.js; a storage buffer: the fragment's 16 sampled textures are taken)
+  entries.push({ binding: B.cmap, visibility: FR, buffer: { type: 'read-only-storage' } });   // air mode's canopy map
   const bgl = device.createBindGroupLayout({ label: 'terrain', entries });
   const sN = device.createSampler({ label: 'terrain-maps', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   const sPhoto = device.createSampler({ label: 'terrain-photo', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 });
@@ -1380,9 +1426,10 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     { binding: 2, visibility: C, storageTexture: { access: 'write-only', format: 'rgba8unorm' } }] });
   const kbgl1 = device.createBindGroupLayout({ label: 'terrain-bake-cover', entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, ...COVER_SLOTS.map((s, k) => ({ binding: 1 + k, visibility: C, texture: { sampleType: 'uint' } }))] });
 
-  const UFLOATS = (nS + nC) * 8 + 24;
+  const UFLOATS = (nS + nC) * 8 + 36;
   const forestU = [2500, 6000, 8000, 0];   // M5b: the cards' range (setForest): thin, fade, far, on
   const canopyU = [0, 0, 1, 1, 1, 0, 2, 1];   // T3: the canopy grid (x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel)
+  const cmapU = [0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1];   // air mode's canopy map (render/canopyMap.js U): off until its first map; [11] the air floor on
   const uData = new Float32Array(UFLOATS);
   const ubuf = device.createBuffer({ label: 'terrain-levels', size: UFLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const instBuf = device.createBuffer({ label: 'terrain-instances', size: TREE.maxInstances * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -1410,6 +1457,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     uData[o + 8] = season.grassDry; uData[o + 9] = season.bloom; uData[o + 10] = treeline; uData[o + 11] = surfaceY0;
     for (let i = 0; i < 4; i++) uData[o + 12 + i] = forestU[i];
     for (let i = 0; i < 8; i++) uData[o + 16 + i] = canopyU[i];
+    for (let i = 0; i < 12; i++) uData[o + 24 + i] = cmapU[i];
     device.queue.writeBuffer(ubuf, 0, uData);
   }
   let bg = null, hbg = null, cbg = null;
@@ -1428,6 +1476,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     e.push({ binding: B.bedH, resource: { buffer: bedBuf ?? bedNone } }); e.push({ binding: B.caustic, resource: ext.caustic });   // ultra M2
     e.push({ binding: B.canopy, resource: { buffer: ext.canopy?.buffer ?? canopyNone } });   // T3
     e.push({ binding: B.gust, resource: { buffer: gustBuf } });
+    e.push({ binding: B.cmap, resource: { buffer: ext.canopyMap?.buffer ?? canopyNone } });
     bg = device.createBindGroup({ label: 'terrain', layout: bgl, entries: e });
     const c = [{ binding: 0, resource: { buffer: ubuf } }];
     for (let k = 0; k < nC; k++) c.push({ binding: 1 + k, resource: (ctex[k] ?? emptyC).createView() });
@@ -1598,7 +1647,8 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     coverBGL: kbgl1, get coverBindGroup() { return cbg; },   // M5b: the forest's scatter reads the cover grids as the bake does
     // M5c: the externals the draw reads (render/ground.js: the photo tiles and the detail set; render/water.js: the slope
     // cascades; render/shadow.js: the map, its sampler, its record); all before the first frame, then a rebind
-    attach({ photo, detail, slope, shadow, sShadow, shadowU, towns, caustic, canopy } = {}) {
+    attach({ photo, detail, slope, shadow, sShadow, shadowU, towns, caustic, canopy, canopyMap } = {}) {
+      if (canopyMap) ext.canopyMap = canopyMap;   // air mode's canopy map (render/canopyMap.js); its record comes with setCanopyMap
       if (canopy) { ext.canopy = canopy; const G = canopy.G; canopyU.splice(0, 8, G.x0, G.z0, 1 / G.texel, G.nx, G.nz, 1, canopyU[6], G.texel); writeLevels(); }   // T3: render/canopy.js's grid
       if (photo) ext.photo = photo; if (detail) ext.detail = detail; if (slope) ext.slope = slope;
       if (caustic) ext.caustic = caustic;   // ultra M2: render/caustics.js's texture
@@ -1614,6 +1664,9 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     setLook(o) { Object.assign(look, o); writeM5c(); },
     // M5b: the forest's card range (v2/forest/lod.js FOREST): the floor shows under the drawn trees, the canopy past them
     setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },   // T3: the cards' wmax (the canopy takes what they leave)
+    // air mode's canopy map's record (render/canopyMap.js U), when a new map is in, while it fades in, or when it goes off
+    setCanopyMap(u) { for (let i = 0; i < 11; i++) cmapU[i] = u[i]; writeLevels(); },
+    setAirFloor(on) { cmapU[11] = on ? 1 : 0; writeLevels(); },   // measurement only (forest.js setAirParts): the air floor's terms off
     setCanopyOn(on) { if (ext.canopy) { canopyU[5] = on ? 1 : 0; writeLevels(); } },   // T3: the in-page A/B (the canopy layer off and on, the same frame)
     get bindGroup() { return bg; },
     get bakes() { return bakes; },
