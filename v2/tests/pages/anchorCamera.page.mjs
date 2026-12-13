@@ -2,7 +2,7 @@
 // the cockpit's ANCHOR switch clicked under way, and J when she is already stopped with Reduce Motion on (the OS's).
 // Each frame the probe reads the anchor's own turn (the views' pose in, v2/sim/seamanship.js camera() out) and the frame's camera
 // (window.__velia.camera, after every later stage). Checks: the frame's camera turns toward the bow, never faster than 15°/s (0.25 s
-// windows), no later stage pulls it off; a click on the water or a key is no look; the shot ends at the splash (easing back from it,
+// windows), no later stage pulls it off; a click on the water or a trim key is no look and starts no trim nudge; the shot ends at the splash (easing back from it,
 // gone within seconds) and is never held at anchor; before the splash a drag on the view or a steering key takes the camera within
 // 2 frames, and the shot does not come back at the let-go.
 // Run by `npm run test:pages:v2 -- anchorCamera` (LAKESHORE_BASE set), or node v2/tests/pages/anchorCamera.page.mjs --base http://127.0.0.1:<port>
@@ -77,10 +77,16 @@ async function anchorCase(browser, name, { reduce = false, under = true, drop })
   const t0 = await page.evaluate(() => performance.now() / 1000);
   await drop(page);
   check(await until(page, () => !!window.__velia.sea.bowLook, 15000), `${name}: the bow look starts (${JSON.stringify(await page.evaluate(() => ({ mode: window.__velia.sea.state.mode, stopping: window.__velia.sea.stopping })))})`);
-  // a click on the water and a key (Q: no boat key in basic) while it runs are no look: it keeps going
+  // a click on the water and a trim key (Q: the traveller down, Pro on or off) while it runs are no look: it keeps going, and the
+  // trim's camera nudge waits (it swings the view 15° and would break the cap). Q is held a few frames so the trim always lands (a
+  // press's down and up in one frame is no trim)
   await page.waitForTimeout(800);
-  await page.mouse.click(640, 260); await page.keyboard.press('KeyQ'); await page.waitForTimeout(300);
+  const trav0 = await page.evaluate(() => window.__velia.boat.sim.ctl.traveller ?? null);
+  await page.mouse.click(640, 260); await page.keyboard.down('KeyQ'); await page.waitForTimeout(150); await page.keyboard.up('KeyQ'); await page.waitForTimeout(300);
+  const trim = await page.evaluate(() => ({ trav: window.__velia.boat.sim.ctl.traveller ?? null, nudge: window.__velia.boat.sim.nudge }));
+  check(trim.trav != null && trim.trav !== trav0, `${name}: Q trimmed the traveller (${trav0} → ${trim.trav})`);
   check(await page.evaluate(() => { const b = window.__velia.sea.bowLook; return !b || !b.yielding; }), `${name}: a click on the water and a key do not take the camera`);
+  check(Math.abs(trim.nudge) < 1e-3, `${name}: the trim's camera nudge waits for the bow look (${trim.nudge.toFixed(3)})`);
   // the shot ends the moment the anchor is in the water: the ease back from the splash, gone within its few seconds
   check(await until(page, () => !['stowed', 'falling'].includes(window.__velia.sea.state.anchor.phase) || (window.__velia.sea.bowLook?.out ?? null) != null, 30000), `${name}: the anchor reaches the water`);
   const atSplash = await page.evaluate(() => ({ phase: window.__velia.sea.state.anchor.phase, out: window.__velia.sea.bowLook?.out ?? null, on: !!window.__velia.sea.bowLook }));

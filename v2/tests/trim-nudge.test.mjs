@@ -1,6 +1,6 @@
 // The trim camera nudge (v2/sim/trimNudge.js; owner, 2026-11-16): trimming in the Boat view eases the follow camera off the
 // centreline toward the boom's side and up; 2 s after the trim stops it eases back; never while the player drags the
-// camera (and 1 s after), never in the Helm view or under Cruise's autopilot; off with Reduce Motion.
+// camera (and 1 s after), never in the Helm view or under Cruise's autopilot; off with Reduce Motion; held still under the anchor's bow look.
 // On the boat sim: W held nudges the camera, hands off it comes back to the exact follow pose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,6 +31,18 @@ test('never during a camera drag (and 1 s after), never in the Helm view or unde
   for (const o of [{ view: 'helm' }, { cruise: true }, { reduced: true }]) assert.equal(run(createTrimNudge(), 2, { trimming: true, boom: 0.3, ...o }), 0, JSON.stringify(o));
   const m = createTrimNudge(); run(m, 2, { trimming: true, boom: 0.3 });
   assert.equal(m.update(DT, { trimming: true, boom: 0.3, reduced: true }), 0, 'reduced motion: none at once');
+});
+
+test('held (the anchor\'s bow look): a trim starts no nudge; one under way coasts to a stop where it is, never faster; after it, back as before', () => {
+  assert.equal(run(createTrimNudge(), 2, { trimming: true, boom: 0.3, held: true }), 0, 'no nudge from a trim while held');
+  const n = createTrimNudge(); const x0 = run(n, 0.3, { trimming: true, boom: 0.3 });
+  let prev = x0, lastStep = Infinity;
+  for (let i = 0; i < 180; i++) {
+    const x = n.update(DT, { trimming: true, boom: 0.3, held: true }), st = Math.abs(x - prev);
+    assert.ok(st <= lastStep + 1e-12, 'it only slows'); lastStep = st; prev = x;
+  }
+  assert.ok(prev > x0 && prev < 1 && lastStep < 1e-4, `stopped where it was: ${x0.toFixed(3)} → ${prev.toFixed(3)}`);
+  assert.equal(run(n, 6, { trimming: false, boom: 0.3 }), 0, 'after it: back to none (the trims while held never counted)');
 });
 
 test('the pose: turned round the boat toward the boom\'s side by 15°, raised by 4° of its distance; none at 0', () => {
