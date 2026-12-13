@@ -37,6 +37,14 @@ test('a drag lands on the nearest mark', () => {
   assert.equal(pickNear(x(23.5), 288, IDS), 'night');
 });
 
+test('the fireworks\' burst is a mark where the strip draws it: a press on it is the show, not Night', () => {
+  const x = (h) => arcPoint(h, 288).x, fw = 21 + 44 / 60, hours = { ...MARK_HOURS, fireworks: fw }, ids = [...IDS, 'fireworks'];
+  assert.equal(pickNear(x(fw), 288, IDS), 'night', 'the four marks alone: the burst\'s hour lands on Night');
+  assert.equal(pickNear(x(fw), 288, ids, SKY, hours), 'fireworks');
+  assert.equal(pickNear(x(22.4), 288, ids, SKY, hours), 'night', 'Night keeps its own side');
+  assert.equal(pickNear(x(19.5), 288, ids, SKY, hours), 'golden', 'Golden hour keeps its own side');
+});
+
 test('a feather has one barb per level', () => {
   assert.deepEqual([1, 2, 3, 4].map((n) => (featherPath(n).match(/l8\.4-2\.6/g) ?? []).length), [1, 2, 3, 4]);
 });
