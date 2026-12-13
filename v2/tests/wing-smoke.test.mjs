@@ -1,10 +1,12 @@
 // The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
 // through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
-// ring wrapping in two writes, nothing drawn once the last trail has faded; and the glider laying it (living/gliderPlayer.js): only as
-// G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
+// ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a hairline at birth, widening only a little, and
+// dark grey whatever the sun, a backlit trail at golden hour never orange or bright (the shader's twins); and the glider laying it
+// (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokeLit } from '../render/wingSmoke.js';
+import { ATMO, SUN } from '../render/sky.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { HANG } from '../render/gliderMesh.js';
@@ -26,6 +28,35 @@ test('the tips: each craft\'s two wingtips, mirrored across its keel, turned wit
   }
   const swung = wingTips(level('para', { swing: { roll: 0.2, pitch: 0 } })), still = wingTips(level('para'));
   assert.ok(Math.abs(swung[0] - still[0]) > 0.5, 'the paraglider\'s canopy tips swing with it');
+});
+
+test('a hairline at birth (at most 0.15 m, as thin as an air show\'s trail at the same distance), widening only a little as it ages', () => {
+  assert.ok(smokeWidth(0) <= 0.15, `${smokeWidth(0).toFixed(3)} m wide at birth`);
+  for (const age of [5, 20, SMOKE.lifeS[1]]) assert.ok(smokeWidth(age) > smokeWidth(0) && smokeWidth(age) <= 3 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`);
+});
+
+// the sun's light at the lake (render/sky.js's atmosphere: Rayleigh, Mie and ozone along the ray to the top) at an elevation (deg)
+function sunAt(elevDeg) {
+  const r0 = ATMO.Rg + SUN.lakeAltKm, mu = Math.sin((elevDeg * Math.PI) / 180), b = r0 * mu, d = -b + Math.sqrt(b * b - r0 * r0 + ATMO.Rt ** 2), n = 400, od = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const t = ((i + 0.5) / n) * d, h = Math.sqrt(r0 * r0 + t * t + 2 * r0 * t * mu) - ATMO.Rg;
+    const ray = Math.exp(-h / ATMO.rayleighH), mie = Math.exp(-h / ATMO.mieH), oz = Math.max(0, 1 - Math.abs(h - ATMO.ozoneCentre) / ATMO.ozoneWidth);
+    for (let c = 0; c < 3; c++) od[c] += (ATMO.rayleigh[c] * ray + (ATMO.mie + ATMO.mieAbs) * mie + ATMO.ozone[c] * oz) * (d / n);
+  }
+  return od.map((o) => SUN.illuminance * Math.exp(-o));
+}
+const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+
+test('dark neutral grey in any sun: backlit at golden hour it may warm a little, never orange, never bright', () => {
+  for (const elev of [2, 4, 8, 15, 30, 60]) {
+    const sun = sunAt(elev);
+    // the sun alone (no sky light to grey it): the colour's saturation and its share of the sun's light
+    const back = smokeLit([0, 0, 0], sun, 1), side = smokeLit([0, 0, 0], sun, 0);
+    assert.ok(sat(back) <= 0.35, `sun ${elev}°: backlit saturation ${sat(back).toFixed(2)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
+    assert.ok(lum(back) <= 1.5 * lum(side), `sun ${elev}°: backlit ${(lum(back) / lum(side)).toFixed(2)} × the side-lit trail`);
+    assert.ok(lum(back) <= 0.012 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light: dark`);
+  }
 });
 
 // a device that keeps every write: [buffer label, byte offset, the floats written]

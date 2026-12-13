@@ -37,6 +37,8 @@ import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 
+// the craft menu's wingtip smoke row: [id, word, icon paths (24 px)], two kinked trails off a wingtip
+const SMOKE_ROW = Object.freeze(['smoke', 'Wingtip smoke', '<path d="M3 9.5h4.5"/><path d="M7.5 9.5c2 0 2.4-1.6 4-1.4s1.6 1.9 3.3 1.6 1.7-2 3.6-1.8 1.5 1.3 2.6 1.1"/><path d="M3 14.5h4.5"/><path d="M7.5 14.5c1.7.2 2.3 1.8 4.1 1.5s1.5-1.9 3.2-1.8 2 1.7 3.6 1.5 1.4-.9 2.6-.8"/>']);
 export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -147,7 +149,7 @@ const CSS = `
 const wxRows0 = (weather) => (weather?.rows ?? []).length;
 
 export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null, date = () => null, wind = () => null, windPick = null, weather = null,
-  clockMenu = null, music = () => null, radio = null, sound = null, photo = null, craft = null, doc = globalThis.document } = {}) {   // craft: { now() → id | null, list() → [[id, word, icon paths]], go(id), flights() → [[id, word, icon paths]], flight() → id, fly(id) } | null: the flown craft's menu   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
+  clockMenu = null, music = () => null, radio = null, sound = null, photo = null, craft = null, doc = globalThis.document } = {}) {   // craft: { now() → id | null, list() → [[id, word, icon paths]], go(id), flights() → [[id, word, icon paths]], flight() → id, fly(id), smoke() → bool | null, toggleSmoke() } | null: the flown craft's menu   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
   const el = vs.el, lay = el.querySelector('.lay.full');
   if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS + COND_CSS; doc.head.appendChild(st); }
   el.classList.add('nb'); el.dataset.bar = 'new';
@@ -209,10 +211,13 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   // from where the craft is); a race, the one sub-mode that cannot start mid-sail, is not listed (it starts from the menu card or a race pin)
   const subs = () => (swap?.home ? subRows(mode, swap.to?.()) : subRows(swap?.to?.(), mode));   // swap.home: this bar's own mode is the home (Sail's bar)
   const modeM = pickMenu({ button: modeBtn, host: el, name: 'Mode', doc, rows: subs, current: () => mode, pick: () => swap?.go?.(), eaten });
-  // the craft menu: the crafts, then the flights (Arcade · Sim, under the clock menu's hairline): a craft flies at once, a flight from the next launch or retry
-  const flights = () => craft.flights?.() ?? [], isFlight = (id) => flights().some((r) => r[0] === id);
-  const craftM = craftBtn ? pickMenu({ button: craftBtn, host: el, name: 'Craft', doc, rows: () => [...(craft.list?.() ?? []), ...(flights().length ? [null, ...flights()] : [])],
-    current: () => [craft.now?.() ?? null, craft.flight?.() ?? null], pick: (id) => (isFlight(id) ? craft.fly?.(id) : craft.go?.(id)), eaten }) : null;
+  // the craft menu: the crafts, then the flights (Arcade · Sim, under the clock menu's hairline): a craft flies at once, a flight from the next launch or retry;
+  // then the wingtip smoke (under another hairline), lit while it smokes, a press turns it the other way (as G)
+  const flights = () => craft.flights?.() ?? [], isFlight = (id) => flights().some((r) => r[0] === id), smokes = () => craft.smoke?.() ?? null;
+  const craftM = craftBtn ? pickMenu({ button: craftBtn, host: el, name: 'Craft', doc,
+    rows: () => [...(craft.list?.() ?? []), ...(flights().length ? [null, ...flights()] : []), ...(smokes() != null ? [null, SMOKE_ROW] : [])],
+    current: () => [craft.now?.() ?? null, craft.flight?.() ?? null, smokes() ? SMOKE_ROW[0] : null],
+    pick: (id) => (id === SMOKE_ROW[0] ? craft.toggleSmoke?.() : isFlight(id) ? craft.fly?.(id) : craft.go?.(id)), eaten, toggles: [SMOKE_ROW[0]] }) : null;
   const offCloser = barCloser(() => { vs.closeMenus?.(); close(); });   // a pick menu opening closes the camera menu and the sheet
   if (photoBtn) {
     photoBtn.addEventListener('pointerdown', (e) => e.stopPropagation());

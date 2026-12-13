@@ -3,6 +3,8 @@
 //   on screen  the side view, drawn again 1 ms later with the smoke's draw dropped (the ?layers measurement switch): at least 2000 more
 //              pixels change than between two draws 1 ms apart with it (the control: what still moves on its own)
 //   G          G turns it off (no more points; the trail still hangs) and the choice is kept on this device; G again turns it on
+//   the bar    the top bar's craft menu has a Wingtip smoke row (an on-off row) after the flights, lit while it smokes: a press turns it
+//              off (kept, as G's), the row unlit; a press again turns it on
 //   Sail       back on the boat (T): the smoke's draw is never recorded
 // Run by `npm run test:pages:v2 -- gliderSmoke` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSmoke.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
@@ -47,6 +49,23 @@ try {
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const on = await smoke();
   check(on.on && on.points > off2.points, `G again: on (${on.points} points)`);
+  // the bar: the craft menu's Wingtip smoke row, a touch's and a pad's way to G
+  const row = () => t.page.evaluate(() => { const m = [...document.querySelectorAll('.lk-timepick[aria-label=Craft]')].find((x) => !x.hidden && x.checkVisibility());
+    const b = m?.querySelector('button[data-id=smoke]'); return b ? { lit: b.classList.contains('on'), checked: b.getAttribute('aria-checked'), role: b.getAttribute('role'), last: m.lastElementChild === b, sep: b.classList.contains('sep') } : null; });
+  // the keys put the bar away; a pointer's move brings it back
+  const openCraft = async () => { await t.page.mouse.move(600, 400); await t.page.mouse.move(620, 410); await t.pause(300); await t.page.click('.lk-view:not(.off) .xt[data-x=craft]'); await t.pause(300); };
+  await openCraft();
+  const r0 = await row();
+  check(r0?.lit && r0.checked === 'true' && r0.role === 'menuitemcheckbox' && r0.last && r0.sep, `the bar: the craft menu's last row, Wingtip smoke, lit while it smokes (${JSON.stringify(r0)})`);
+  await t.page.click('.lk-timepick[aria-label=Craft] button[data-id=smoke]'); await t.sailFor(0.5);
+  const barOff = await smoke(); await t.sailFor(1); const barOff2 = await smoke();
+  const barKept = await t.eval(() => import('/ui/settingsStore.js').then((m) => m.pageSettings().get('gliderSmoke')), null, 'the kept choice');
+  await openCraft(); const r1 = await row();
+  check(!barOff.on && barOff2.points === barOff.points && barKept === false && r1 && !r1.lit && r1.checked === 'false',
+    `the bar: its press turns it off (${barOff.points} then ${barOff2.points} points, kept ${barKept}), the row unlit (${JSON.stringify(r1)})`);
+  await t.page.click('.lk-timepick[aria-label=Craft] button[data-id=smoke]'); await t.sailFor(0.5);
+  const barOn = await smoke();
+  check(barOn.on && barOn.points > barOff2.points, `the bar: a press again turns it on (${barOn.points} points)`);
   // Sail: back on the boat, the smoke's draw never recorded
   await t.page.keyboard.press('KeyT');
   await t.until(() => !window.__velia.played.get('glider').active, null, { what: 'back on the boat', within: 10, step: 0.2, alsoWall: true });
