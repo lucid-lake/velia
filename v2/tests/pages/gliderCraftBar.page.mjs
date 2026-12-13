@@ -63,7 +63,8 @@ try {
     check(b.camIcon, 'the camera ▾ wears the camera icon, not the craft\'s mark');
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await page.waitForTimeout(300);
     const m0 = await menu(page, 'Craft');
-    check(m0?.rows.join() === 'hang,para,sailplane,arcade,pro,smoke' && m0.lit.join() === 'hang,arcade', `its menu: the three crafts, the flights, the wingtip smoke; the hang glider and Arcade lit, the smoke off in free flight (${JSON.stringify(m0)})`);
+    check(m0?.rows.join() === 'hang,para,sailplane,arcade,pro,smoke' && m0.lit.join() === 'hang,arcade',
+      `its menu: the three crafts, the flights, the wingtip smoke; the hang glider and Arcade lit, the smoke off in free flight (${JSON.stringify(m0)})`);
     const before = await G(page);
     await tap('.lk-timepick[aria-label=Craft] button[data-id=para]'); await flying(page, 'para'); await page.waitForTimeout(700);
     const para = await G(page); b = await bar(page);

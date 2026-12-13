@@ -50,10 +50,15 @@ try {
   const on = await smoke();
   check(on.on && on.points > off2.points, `G again: on (${on.points} points)`);
   // the bar: the craft menu's Wingtip smoke row, a touch's and a pad's way to G
-  const row = () => t.page.evaluate(() => { const m = [...document.querySelectorAll('.lk-timepick[aria-label=Craft]')].find((x) => !x.hidden && x.checkVisibility());
-    const b = m?.querySelector('button[data-id=smoke]'); return b ? { lit: b.classList.contains('on'), checked: b.getAttribute('aria-checked'), role: b.getAttribute('role'), last: m.lastElementChild === b, sep: b.classList.contains('sep') } : null; });
+  const row = () => t.page.evaluate(() => {
+    const m = [...document.querySelectorAll('.lk-timepick[aria-label=Craft]')].find((x) => !x.hidden && x.checkVisibility()), b = m?.querySelector('button[data-id=smoke]');
+    return b ? { lit: b.classList.contains('on'), checked: b.getAttribute('aria-checked'), role: b.getAttribute('role'), last: m.lastElementChild === b, sep: b.classList.contains('sep') } : null;
+  });
   // the keys put the bar away; a pointer's move brings it back
-  const openCraft = async () => { await t.page.mouse.move(600, 400); await t.page.mouse.move(620, 410); await t.pause(300); await t.page.click('.lk-view:not(.off) .xt[data-x=craft]'); await t.pause(300); };
+  const openCraft = async () => {
+    await t.page.mouse.move(600, 400); await t.page.mouse.move(620, 410); await t.pause(300);
+    await t.page.click('.lk-view:not(.off) .xt[data-x=craft]'); await t.pause(300);
+  };
   await openCraft();
   const r0 = await row();
   check(r0?.lit && r0.checked === 'true' && r0.role === 'menuitemcheckbox' && r0.last && r0.sep, `the bar: the craft menu's last row, Wingtip smoke, lit while it smokes (${JSON.stringify(r0)})`);

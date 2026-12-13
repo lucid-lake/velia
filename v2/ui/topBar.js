@@ -38,7 +38,8 @@ import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 
 // the craft menu's wingtip smoke row: [id, word, icon paths (24 px)], two kinked trails off a wingtip
-const SMOKE_ROW = Object.freeze(['smoke', 'Wingtip smoke', '<path d="M3 9.5h4.5"/><path d="M7.5 9.5c2 0 2.4-1.6 4-1.4s1.6 1.9 3.3 1.6 1.7-2 3.6-1.8 1.5 1.3 2.6 1.1"/><path d="M3 14.5h4.5"/><path d="M7.5 14.5c1.7.2 2.3 1.8 4.1 1.5s1.5-1.9 3.2-1.8 2 1.7 3.6 1.5 1.4-.9 2.6-.8"/>']);
+const SMOKE_ROW = Object.freeze(['smoke', 'Wingtip smoke', '<path d="M3 9.5h4.5"/><path d="M7.5 9.5c2 0 2.4-1.6 4-1.4s1.6 1.9 3.3 1.6 1.7-2 3.6-1.8 1.5 1.3 2.6 1.1"/>'
+  + '<path d="M3 14.5h4.5"/><path d="M7.5 14.5c1.7.2 2.3 1.8 4.1 1.5s1.5-1.9 3.2-1.8 2 1.7 3.6 1.5 1.4-.9 2.6-.8"/>']);
 export const BAR_ORDER = { sail: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'], cruise: ['menu', 'fullscreen', 'photo', 'act', 'mode', 'views', 'cond'] };
 export const PARKED = ['settings', 'sound', 'wind', 'weather', 'clock', 'take', 'locker'];
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];

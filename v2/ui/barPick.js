@@ -35,7 +35,8 @@ export function pickMenu({ button, host, name, rows, current = () => null, pick,
   host.appendChild(m);
   let built = '';
   const build = () => {
-    const row = ([id, word, icon], sep) => `<button type="button"${sep ? ' class="sep"' : ''} role="${toggles.includes(id) ? 'menuitemcheckbox' : 'menuitemradio'}" aria-checked="false" data-id="${esc(id)}">`
+    const role = (id) => (toggles.includes(id) ? 'menuitemcheckbox' : 'menuitemradio');
+    const row = ([id, word, icon], sep) => `<button type="button"${sep ? ' class="sep"' : ''} role="${role(id)}" aria-checked="false" data-id="${esc(id)}">`
       + `<svg viewBox="0 0 24 24" aria-hidden="true">${icon ?? ''}</svg>${esc(word)}</button>`;
     const html = rows().map((r, i, all) => (r ? row(r, i > 0 && !all[i - 1]) : '')).join('');
     if (html !== built) { built = html; m.innerHTML = html; }
