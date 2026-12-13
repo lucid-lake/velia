@@ -1,6 +1,7 @@
 // The glider's game on the real page at Emerald Bay (live, not a capture): The Narrows flown by the scripted pilot (sim/glider/coursePilot.js,
 // the player's autopilot) in the hang glider, from the start to the end card:
-//   the run    the countdown in the course's own air (its steady wind and hour, not the page's), then the clock; the HUD top centre (the clock, the gate count, the medal's mark to beat); the gates drawn
+//   the run    the countdown in the course's own air (its steady wind and hour, not the page's), then the clock; the HUD top centre
+//              (the clock, the gate count, the medal's mark to beat); the gates drawn
 //              (render/gates.js: one draw, the next ring and the one after); every gate in order, the finish
 //   the plate  the menu card's Course row with the Glider picked: Free flight and the three courses with their medals; a pick, then Launch
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
