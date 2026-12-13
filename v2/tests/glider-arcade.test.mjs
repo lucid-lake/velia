@@ -163,6 +163,18 @@ test('the landing: only the brake held near the surface arms it; let go above 3 
   }
 });
 
+test('the guard never banks a low tip into the ground: hands off at the floor speed 5 m over a flat meadow, every craft comes down on its feet', () => {
+  for (const id of CRAFTS) {
+    const S = arcadeSpeeds(id), P = POLARS[id], c = craftAt(id, { y: 5 + P.footM, speedMs: S.floorMs * 1.05 });
+    let low = Infinity;
+    for (let t = 0; t < 60 && !c.contact.touched && !c.contact.tip; t += DT) {
+      stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 0, DT);
+      low = Math.min(low, c.p.y + P.wingUpM - (P.spanM / 2) * Math.sin(Math.abs(c.bank)));
+    }
+    assert.ok(!c.contact.tip && low > ARC.guard.tipM / 2, `${id}: the low tip ${low.toFixed(2)} m over the meadow${c.contact.tip ? ', struck' : ''}`);
+  }
+});
+
 test('drop, then run: the brake held from 300 m down to 25 or 15 m over the lake, then let go (hands off or weaving), flies on low and flow takes it well past cruise', () => {
   for (const id of CRAFTS) for (const rel of [25, 15]) for (const weave of [false, true]) {
     const S = arcadeSpeeds(id), c = craftAt(id, { y: 300 + POLARS[id].footM }), hOf = () => c.p.y - POLARS[id].footM;

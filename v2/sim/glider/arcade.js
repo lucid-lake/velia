@@ -31,8 +31,8 @@
 // Never stuck: under floorM over the ground, slow and with no flow, a gentle floor of lift holds the sink to floorSinkMs (not while
 // the brake is held or the nose is pushed down), so a slow craft reaches the next lift column. Hands off, the guard raises the path to
 // clear the ground ahead (guard.landM over land: the crowns' height and more; guard.waterM over the lake) and, where even a full climb
-// will not clear it, banks away toward the lower side until the way ahead is clear, so a craft left alone skims the lake and climbs
-// the slopes instead of flying into them.
+// will not clear it, banks away toward the lower side until the way ahead is clear (never so steeply that the low tip comes within
+// guard.tipM of the ground), so a craft left alone skims the lake and climbs the slopes instead of flying into them.
 // The landing (settle): the brake held within settle.topM of the surface arms it. Let go above fullM, it stands down, so a brake
 // dropped to skimming height and let go flies on low with flow and the floor of lift; under fullM it stays armed, so let go there and
 // the craft glides in, unless it is still faster than fastK of cruise (a tap of the brake on a fast skim flies on). Armed, the floor
@@ -54,7 +54,7 @@ export const ARC = Object.freeze({
   flowM: 15, flowInS: 1.2, flowOutS: 3, flowTopS: 4,
   floorM: 60, floorSinkMs: 0.3,
   settle: Object.freeze({ fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
-  guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45 }),
+  guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45, tipM: 1 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
 });
 // floor, cruise and top (km/h); glideDeg: the hands-off glide's path at cruise (the paraglider about 1 in 9.5, the hang glider 1 in 13,
@@ -140,8 +140,10 @@ function tick(c, ctl, air, groundY, dt) {
   c.gw = fin(air?.gw);
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
   else if (need > ARC.upDeg * DEG * ARC.guard.turnK && c.guardTurn === 0) c.guardTurn = lowerSide(c, groundY, V);
-  // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard)
-  const want = (roll !== 0 ? roll : c.guardTurn * ARC.guard.bankK) * ARC.bankDeg * DEG, rate = A.rollDegS * DEG;
+  // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard, never so
+  // steeply that the low tip comes within guard.tipM of the ground under the craft)
+  const P = c.polar, tipMax = Math.asin(clamp((hAgl + P.footM + P.wingUpM - ARC.guard.tipM) / (P.spanM / 2), 0, 1));
+  const want = roll !== 0 ? roll * ARC.bankDeg * DEG : clamp(c.guardTurn * ARC.guard.bankK * ARC.bankDeg * DEG, -tipMax, tipMax), rate = A.rollDegS * DEG;
   const nb = c.bank + clamp((want - c.bank) * 6, -rate, rate) * dt;
   c.rollRate = (nb - c.bank) / dt; c.bank = nb;
   // the gusts rock the drawn wing (a third of PRO's air, never the line)
