@@ -134,3 +134,24 @@ test('the sailplane\'s airbrakes: a plate on each wing\'s top at the cover, buil
   const span = xs.filter((x) => x > 0);
   assert.ok(Math.min(...span) >= 7.5 * SPOILER.s[0] - 1e-6 && Math.max(...span) <= 7.5 * SPOILER.s[1] + 1e-6, 'under the airbrake\'s cover');
 });
+
+test('the comfort rules hold in the arcade\'s tightest turn: the chase\'s yaw within its cap, its roll within 5°, while the wing turns past 180° in 7 s', () => {
+  for (const craft of ['para', 'hang', 'sailplane']) {
+    const { G } = make({ craft });
+    G.swap(); run(G, 30); G.place({ x: 0, y: 600, z: 0, heading: 0 }); run(G, 60);
+    G.hold(['KeyD']);
+    let prev = null, maxYaw = 0, maxRoll = 0, turned = 0, h = G.craft.heading;
+    for (let i = 0; i < 420; i++) {
+      const o = G.camera(DT, {}, null); G.step(DT);
+      turned += Math.atan2(Math.sin(G.craft.heading - h), Math.cos(G.craft.heading - h)); h = G.craft.heading;
+      const yaw = Math.atan2(o.target[0] - o.pos[0], -(o.target[2] - o.pos[2]));
+      if (prev != null) maxYaw = Math.max(maxYaw, Math.abs(Math.atan2(Math.sin(yaw - prev), Math.cos(yaw - prev))) / DT);
+      prev = yaw;
+      const right = [-(o.target[2] - o.pos[2]), 0, o.target[0] - o.pos[0]], rl = Math.hypot(right[0], right[2]) || 1;
+      maxRoll = Math.max(maxRoll, Math.abs(Math.asin((o.up[0] * right[0] + o.up[2] * right[2]) / rl)));
+    }
+    assert.ok(turned > Math.PI, `${craft}: the wing turned ${(turned * 57.3).toFixed(0)}° in 7 s`);
+    assert.ok(maxYaw <= GCAM.chase.yawMax * Math.PI / 180 + 1e-6, `${craft}: the chase's yaw ${(maxYaw * 57.3).toFixed(1)}°/s, the cap ${GCAM.chase.yawMax}°/s`);
+    assert.ok(maxRoll <= GCAM.chase.rollMaxDeg * Math.PI / 180 + 1e-3, `${craft}: its roll ${(maxRoll * 57.3).toFixed(2)}°`);
+  }
+});

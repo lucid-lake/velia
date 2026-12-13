@@ -115,7 +115,8 @@ test('the arcade\'s air: a working thermal is a lift column of 8 to 12 m/s where
   }
   assert.ok(found >= 3, `${found} working cores sampled`);
   // the ridge: a wind-facing slope (the Carson Range's west face over Sand Harbor in a 6 m/s westerly) lifts 2.5 times as hard
-  const west = { sample: () => ({ vx: 6, vz: 0, speed: 6 }) }, rid = (L) => createAir({ windField: west, height: heightAt, thermals: { near: () => 0, T: thermals.T }, sun: () => sun.sunAt(14), hour: () => 14, tReal: () => 0, seed: 1, L, gusts: false });
+  const west = { sample: () => ({ vx: 6, vz: 0, speed: 6 }) }, none = { near: () => 0, T: thermals.T };
+  const rid = (L) => createAir({ windField: west, height: heightAt, thermals: none, sun: () => sun.sunAt(14), hour: () => 14, tReal: () => 0, seed: 1, L, gusts: false });
   const ra = rid(ARCADE_LIFT), rp = rid(LIFT), face = { x: 15323, y: Math.max(0, heightAt(15323, -27946)) + 400, z: -27946 };
   ra.frame(face); rp.frame(face); ra.at(face, out); const ridA = ra.ridge; rp.at(face, out); const ridP = rp.ridge;
   assert.ok(ridP > 0.3 && Math.abs(ridA - Math.min(ARCADE_LIFT.ridge.max, 2.5 * ridP)) < 1e-6, `ridge: arcade ${ridA.toFixed(2)}, PRO ${ridP.toFixed(2)} m/s`);
@@ -147,7 +148,9 @@ test('never stuck: hands off for 3 minutes from every start\'s launch and from 2
 test('determinism: the same inputs give the same flight, bit for bit', () => {
   const fly = () => {
     const c = craftAt('hang', { y: 400 });
-    for (let i = 0; i < 3000; i++) stepFrame(c, { pitch: Math.sin(i / 90), roll: Math.cos(i / 70), brake: i % 500 < 120 ? 1 : 0 }, { ...STILL, wy: (i % 300) / 100, near: (i % 400) / 20 }, () => 0, DT);
+    for (let i = 0; i < 3000; i++) {
+      stepFrame(c, { pitch: Math.sin(i / 90), roll: Math.cos(i / 70), brake: i % 500 < 120 ? 1 : 0 }, { ...STILL, wy: (i % 300) / 100, near: (i % 400) / 20 }, () => 0, DT);
+    }
     return [c.p.x, c.p.y, c.p.z, c.v.x, c.v.y, c.v.z, c.bank, c.flow, c.drop];
   };
   assert.deepEqual(fly(), fly());

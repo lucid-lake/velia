@@ -62,7 +62,10 @@ export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; retur
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 // the drag's deceleration at V (m/s²): the glide's share at cruise and the pull toward cruise either side of it (never under dragMin of
 // the glide's share, so level flight never gains), both faded out in a swoop (swoop 0..1); the cap past the top
-const dragOf = (S, V, swoop = 0) => { const g0 = G * Math.sin(S.glideRad); return Math.max(ARC.dragMin * g0, g0 + (V - S.cruiseMs) / ARC.tauS) * (1 - swoop) + (V > S.topMs ? ARC.capK * (V - S.topMs) ** 2 : 0); };
+const dragOf = (S, V, swoop = 0) => {
+  const g0 = G * Math.sin(S.glideRad);
+  return Math.max(ARC.dragMin * g0, g0 + (V - S.cruiseMs) / ARC.tauS) * (1 - swoop) + (V > S.topMs ? ARC.capK * (V - S.topMs) ** 2 : 0);
+};
 // the turn's gain: a full bank flown at cruise turns 180° in turnS, the roll-in counted (the bank reaches ARC.bankDeg at rollDegS)
 function turnGain(A, S) {
   const rollS = ARC.bankDeg / A.rollDegS, w = Math.PI / (A.turnS - rollS);
@@ -72,7 +75,8 @@ function turnGain(A, S) {
 export function createCraft(id, at) {
   const A = ARCADE[typeof id === 'string' ? id : id?.id];
   if (!A) throw new Error(`no arcade craft ${id?.id ?? id}`);
-  if (!at || !Number.isFinite(at.p?.x) || !Number.isFinite(at.p?.y) || !Number.isFinite(at.p?.z) || !Number.isFinite(at.heading) || !(at.speedMs > 0)) throw new Error('createCraft needs a finite p, heading and speedMs');
+  const ok = at && Number.isFinite(at.p?.x) && Number.isFinite(at.p?.y) && Number.isFinite(at.p?.z) && Number.isFinite(at.heading) && at.speedMs > 0;
+  if (!ok) throw new Error('createCraft needs a finite p, heading and speedMs');
   const S = arcadeSpeeds(A.id), V = Math.max(at.speedMs, S.floorMs), h = at.heading, gam = -S.glideRad;
   const c = {
     polar: POLARS[A.id], arcade: A, speeds: S, kTurn: turnGain(A, S),

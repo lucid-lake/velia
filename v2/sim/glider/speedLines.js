@@ -1,7 +1,8 @@
 // The arcade's speed lines: thin streaks hung in the air round the eye, which the wing flies past, so its speed reads in the air itself
 // (the dial's needle is not the only cue). Each line is a point fixed in the air, drawn from it to where the eye saw it SPEED.lenS
 // seconds ago (on along the ground track: the streak a passing point leaves on a moving eye; render/glider.js draws a head record of
-// kind 5 and its tail, the next, of kind 6). A line that falls behind the eye or out of reach is set again ahead, in a ring round the track at innerM to outerM off it, a hashed place each time (no randomness).
+// kind 5 and its tail, the next, of kind 6). A line that falls behind the eye or out of reach is set again ahead, in a ring round the
+// track at innerM to outerM off it, a hashed place each time (no randomness).
 // Its strength: none at cruise, full at the top speed, the flow adding its share; nothing under Reduce Motion (the caller's share 0).
 // Pure; nothing allocated per frame.
 //   const L = createSpeedLines(S = SPEED);   L.reset()
