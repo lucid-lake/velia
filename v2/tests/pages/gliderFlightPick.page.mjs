@@ -62,8 +62,8 @@ try {
     check(s.flown === 'pro', `Launch flies the real polar (${s.flown})`);
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await page.waitForTimeout(300);
     const m = await menu(page);
-    check(m?.rows.join() === 'hang,para,sailplane,arcade,pro' && m.lit.join() === 'hang,pro' && m.sep.join() === 'arcade' && m.words.slice(3).join() === 'Arcade,Sim',
-      `the craft menu: the crafts, a hairline, Arcade · Sim; the hang glider and Sim lit (${JSON.stringify(m)})`);
+    check(m?.rows.join() === 'hang,para,sailplane,arcade,pro,smoke' && m.lit.join() === 'hang,pro' && m.sep.join() === 'arcade,smoke' && m.words.slice(3, 5).join() === 'Arcade,Sim',
+      `the craft menu: the crafts, a hairline, Arcade · Sim, a hairline, the wingtip smoke; the hang glider and Sim lit (${JSON.stringify(m)})`);
     await tap('.lk-timepick[aria-label=Craft] button[data-id=arcade]'); await page.waitForTimeout(800);
     s = await state(page);
     check(s.saved === false && !s.boatPro && s.flown === 'pro' && !(await menu(page)), `Arcade picked aloft: saved, the boat's PRO off, the wing flown on in Sim (${JSON.stringify(s)})`);

@@ -94,7 +94,7 @@ export const KEY_GLIDER = { id: 'glider', title: 'Glider',
   { id: 'g-pitch', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'dive, climb', g: 'Sim: faster, slower; near the ground, S flares', modes: ['glider'] },
   { id: 'g-brake', k: ['Space'], codes: ['Space'], v: 'brake: drop', g: 'Arcade only; with W too: drop fast', modes: ['glider'] },
   { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },
-  { id: 'g-smoke', k: ['G'], codes: ['KeyG'], v: 'wingtip smoke', g: 'on by itself in a course; your pick is kept', modes: ['glider'] },
+  { id: 'g-smoke', k: ['G'], codes: ['KeyG'], v: 'wingtip smoke', g: 'or the craft menu\'s row; on by itself in a course; your pick is kept', modes: ['glider'] },
   { id: 'g-again', k: ['R'], codes: ['KeyR'], v: 'try again', g: 'after a crash: back 5 s, on the same line', modes: ['glider'] },
 ] };
 
