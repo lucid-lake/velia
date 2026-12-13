@@ -38,7 +38,7 @@ export function carParkOf(r) {
 }
 // the materials: weathered timber, its darker posts, the gravel, two car colours, glass, the bags' dark nylon
 export const LAUNCH_LOOK = Object.freeze({
-  deck: { kind: 0, a: 0x8c6c4c, rough: 0.9 }, post: { kind: 0, a: 0x5e4630, rough: 0.9 }, gravel: { kind: 0, a: 0x766e60, rough: 1 },
+  deck: { kind: 0, a: 0x8c6c4c, rough: 0.9 }, post: { kind: 0, a: 0x5e4630, rough: 0.9 }, gravel: { kind: 0, a: 0x5a5244, rough: 1 },
   carA: { kind: 0, a: 0xd9dad6, rough: 0.35 }, carB: { kind: 0, a: 0x2e3b4c, rough: 0.35 }, glass: { kind: 0, a: 0x1b2026, rough: 0.15 },
   bag: { kind: 0, a: 0x2a2a2c, rough: 0.8 }, rack: { kind: 0, a: 0x18181a, rough: 0.6 },
   sock: Object.freeze({ h: 5, shape: 'pennant', col: 0xe0712c, L: 2.6, H: 0.8 }),

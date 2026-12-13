@@ -1,6 +1,6 @@
 // The glider's game on the real page at Emerald Bay (live, not a capture): The Narrows flown by the scripted pilot (sim/glider/coursePilot.js,
 // the player's autopilot) in the hang glider, from the start to the end card:
-//   the run    the countdown, then the clock; the HUD top centre (the clock, the gate count, the medal's mark to beat); the gates drawn
+//   the run    the countdown in the course's own air (its steady wind and hour, not the page's), then the clock; the HUD top centre (the clock, the gate count, the medal's mark to beat); the gates drawn
 //              (render/gates.js: one draw, the next ring and the one after); every gate in order, the finish
 //   the plate  the menu card's Course row with the Glider picked: Free flight and the three courses with their medals; a pick, then Launch
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
@@ -42,6 +42,10 @@ try {
   await h.maybe(t.page.locator('canvas').first().click({ position: { x: 640, y: 360 } }), 'a click on the canvas (the keys\' focus)');
   const c0 = await G(t);
   check(c0.course.id === 'narrows' && c0.craftId === 'hang' && Math.hypot(c0.craft.x + 640, c0.craft.z + 610) < 40, `at The Narrows' start in the hang glider (${c0.craft.x}, ${c0.craft.z})`);
+  // the course's own air, whatever the lake's (this page: ?wind=3 at 15:00): its steady 2 m/s from 200 deg, the page turned to 12:00
+  const to = (380 * Math.PI) / 180, aw = c0.wind;
+  check(Math.hypot(aw[0] - Math.sin(to) * 2, aw[1] + Math.cos(to) * 2) < 0.05 && Math.abs(c0.hour - 12) < 0.1 && c0.air.live === 0,
+    `The Narrows' own air: wind ${JSON.stringify(aw)} m/s at ${c0.hour} h, ${c0.air.live} thermals`);
   await t.until(() => window.__velia.played.get('glider').stats().course?.state === 'run', null, { what: 'the go', within: 4, step: 1 / 30 });
   const hud = await t.eval(() => { const el = document.getElementById('lk-ghud'); return { on: !!el?.checkVisibility() && el.dataset.on != null, text: el?.innerText ?? '', box: el?.getBoundingClientRect().toJSON() }; }, null, 'the HUD');
   check(hud.on && /1 \/ 8/.test(hud.text) && /Bronze|Silver|Gold/.test(hud.text), `the HUD shows the clock, 1 / 8 and the mark to beat: ${JSON.stringify(hud.text)}`);
@@ -54,6 +58,9 @@ try {
   seen.push(...await t.eval(() => [...window.__seen], null, 'the gates passed'));
   const end = (await G(t)).course;
   check(end.ended === 'finish' && end.next === 8 && end.result > 50 && end.result < 120, `The Narrows finished in ${end.result} s, ${end.next} of 8 gates, medal ${end.medal}`);
+  // in the same air as the pilot's par: the same time within 2 s (the page's drawn crowns differ a little from the test's)
+  const par = await t.eval(() => import('/sim/flightCourses.js').then((m) => m.courseOf('narrows').pars.hang), null, 'the par');
+  check(Math.abs(end.result - par) < 2 && end.medal === 'gold', `the page's time ${end.result} s against the par ${par} s (${end.medal})`);
   check([0, 1, 2, 3, 4, 5, 6, 7].every((i) => seen.includes(i)), `every gate next in turn: ${seen.join(' ')}`);
   await t.until(() => document.getElementById('lk-end')?.dataset.on != null, null, { what: 'the end card', within: 3, step: 1 / 30, alsoWall: true });
   const card = await t.eval(() => { const el = document.getElementById('lk-end'); return { k: el.querySelector('.k').textContent, t: el.querySelector('h2').textContent, ln: el.querySelector('.ln').textContent,

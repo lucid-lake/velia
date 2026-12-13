@@ -1,6 +1,7 @@
 // The glider courses' medal lines (v2/sim/flightCourses.js pars): the scripted pilot (v2/sim/glider/coursePilot.js) flies every
-// course with every craft it allows, in still air over the real ground, and its result is the course's par for that craft (a ring
-// run's time in s to 0.01, a score in points). The game's medals are shares of it (v2/sim/flightCourses.js MEDAL_SHARES).
+// course with every craft it allows, in the course's own air (v2/sim/glider/courseAir.js) over the real ground, and its result is
+// the course's par for that craft (a ring run's time in s to 0.01, a score in points). The game's medals are shares of it
+// (v2/sim/flightCourses.js MEDAL_SHARES).
 //   node tools/v2-glider-course-pars.mjs            write v2/sim/flightCoursePars.json
 //   node tools/v2-glider-course-pars.mjs --check    exit 1 if the committed file differs from a fresh flight
 import { readFileSync, writeFileSync } from 'node:fs';

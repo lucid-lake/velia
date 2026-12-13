@@ -1,7 +1,8 @@
 // The glider's game: one course played (sim/flightCourses.js), a pure state machine. The played thing (living/gliderPlayer.js) hands it
 // the craft's pose each flight tick and reads back the state, the next gate, the clock and the score; no DOM, no GPU, no clock of its own.
 //   const g = createGame(course, { craft });   g.start() (the countdown; also a retry: everything from the top)
-//   g.step(dt, s) → events [{ type, i? }]   s: { x, y, z, near, hOver, landed }: the craft's place (m), its feet's distance to the nearest
+//   g.step(dt, s) → events [{ type, i? }]   ('go', 'gate' i, 'miss' i, 'chain' i: the multiplier grown to i, 'break': a chain over ×1
+//     broken, 'finish' or 'crash': the end)   s: { x, y, z, near, hOver, landed }: the craft's place (m), its feet's distance to the nearest
 //     trees, rock or water (m, Infinity: none within reach), its feet's height over the surface under it (m), and on the tick it first
 //     touches down (spot only) { vDown, crash }; the array is reused, read it before the next step
 //   g.crash() → a ring run's respawn { p: { x, y, z }, heading (rad) } (the last gate passed, else the start); null in the other types,
@@ -74,7 +75,12 @@ export function createGame(course, { craft = 'hang' } = {}) {
           const P = planes[S.next], off = Number.isFinite(S.px) && S.next < 2 ? crossing(P, s.x, s.y, s.z, true) : null, half = course.banners[Math.min(S.next, 1)].halfM;
           if (S.next === 1 && Number.isFinite(S.px)) {
             const ds = Math.hypot(s.x - S.px, s.y - S.py, s.z - S.pz);
-            if (s.near <= GAME.nearM) { S.chainT += dt; S.mult = Math.min(GAME.multMax, 1 + Math.floor(S.chainT / GAME.chainS)); S.score += ds * (ds / dt) / 10 * S.mult; }
+            if (s.near <= GAME.nearM) {
+              S.chainT += dt;
+              const m = Math.min(GAME.multMax, 1 + Math.floor(S.chainT / GAME.chainS));
+              if (m > S.mult) ev('chain', m);
+              S.mult = m; S.score += ds * (ds / dt) / 10 * S.mult;
+            }
             if (S.hOver > GAME.breakM && S.chainT > 0) { if (S.mult > 1) ev('break'); S.chainT = 0; S.mult = 1; }
           }
           if (off != null && off <= half) { ev('gate', S.next); S.next++; S.missed = null; if (S.next === 2) finish(Math.round(S.score)); }

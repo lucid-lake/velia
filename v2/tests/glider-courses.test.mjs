@@ -1,4 +1,4 @@
-// The glider's game (v2/sim/glider/game.js) on its courses (courses.js): every course finished by the scripted pilot
+// The glider's game (v2/sim/glider/game.js) on its courses (courses.js): every course finished by the scripted pilot in each course's own air
 // (coursePilot.js) in arcade with every craft it allows, over the real ground; the medal lines are that pilot's results
 // (tools/v2-glider-course-pars.mjs); the state machine on recorded poses: the gates in order, a missed gate flagged and held, a retry
 // mid-run, a crash and the respawn at the last gate, the finish; a proximity run's score, its chain and its banked crash; a landing's
@@ -11,7 +11,9 @@ import { createCover } from '../sim/glider/cover.js';
 import { COURSES, courseOf, nextCourse, medalOf, goalOf, better } from '../sim/flightCourses.js';
 import { createGame, newBest, GAME } from '../sim/glider/game.js';
 import { flyCourse, stillWorld } from '../sim/glider/coursePilot.js';
+import { createCourseAir } from '../sim/glider/courseAir.js';
 import { CRAFTS } from '../ui/crafts.js';
+import { chainTone } from '../audio/gliderChainSound.js';
 
 const W = stillWorld({ height: heightAt, cover: createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8'))) });
 const fly = (course, craft) => flyCourse(course, craft, { height: heightAt, surfaceAt: W.surfaceAt, nearAt: W.nearAt, landing: W.landing() });
@@ -34,6 +36,26 @@ test('three courses at Emerald Bay: a ring run, a proximity run and a spot landi
   // The Narrows takes a minute to a minute and a half
   for (const craft of courseOf('narrows').crafts) assert.ok(PARS.narrows[craft] >= 60 && PARS.narrows[craft] <= 90, `narrows ${craft}: ${PARS.narrows[craft]} s`);
   assert.equal(nextCourse('tea-time').id, 'narrows');
+});
+
+test('every course is flown in its own air: a steady wind and an hour of its own, the same air the page flies it in; the landing course calm', () => {
+  const rec = {};
+  for (const c of COURSES) {
+    const { hour, fromDeg, ms } = c.air, to = ((fromDeg + 180) * Math.PI) / 180;
+    assert.ok(hour >= 7 && hour <= 18 && ms >= 0 && ms <= 4, `${c.id}: a daylight hour and a light wind (${hour} h, ${ms} m/s)`);
+    // the same everywhere and always: no gusts, no thermals, no shifts (the luck of the moment is not the flying)
+    for (const [x, z, t] of [[c.start.p[0], c.start.p[2], 0], [0, 0, 90], [-1500, 300, 400]]) {
+      const air = createCourseAir(c, { height: heightAt, tReal: () => t }), p = { x, y: Math.max(0, heightAt(x, z)) + 900, z };
+      air.frame(p); air.at(p, rec);
+      assert.ok(Math.abs(rec.wx - Math.sin(to) * ms) < 1e-9 && Math.abs(rec.wz + Math.cos(to) * ms) < 1e-9, `${c.id}: the wind at (${x}, ${z}) at ${t} s: ${rec.wx}, ${rec.wz}`);
+      assert.equal(air.view().live, 0, `${c.id}: no thermals`);
+    }
+  }
+  assert.equal(courseOf('tea-time').air.ms, 0, 'Tea time: calm, so the float onto the rock is the flying');
+  // the wind counts: The Narrows flown calm is another time (the pars are its own wind's)
+  const N = courseOf('narrows'), calm = fly({ ...N, air: { ...N.air, ms: 0 } }, 'hang');
+  assert.equal(calm.view.ended, 'finish');
+  assert.notEqual(calm.result, N.pars.hang, `The Narrows calm: ${calm.result} s, in its wind ${N.pars.hang} s`);
 });
 
 test('medals: gold at 1.1 times the pilot\'s time, silver 1.3, bronze 1.6; a score the same shares of the pilot\'s; the goal is the next medal over the best', () => {
@@ -129,11 +151,16 @@ test('a proximity run: points only between the banners, each metre near the surf
   assert.equal(g.view.score, 0);
   // 20 m steps every 0.25 s (80 m/s... the speed is the step over the tick): near all the way; the chain grows every 2 s
   const run = line([b0.at[0] + 10, b0.at[1] + 1], [b1.at[0] - 10, b1.at[1] - 1], 40, 200, 5, 5);
-  play(g, [{ ...run[0], x: b0.at[0] - 5 }, ...run.slice(0, 20)], 0.25);
+  const evs0 = play(g, [{ ...run[0], x: b0.at[0] - 5 }, ...run.slice(0, 20)], 0.25);
   assert.equal(g.view.next, 1);
   assert.ok(g.view.score > 0 && g.view.mult === Math.min(GAME.multMax, 1 + Math.floor((20 * 0.25 + 0.25) / GAME.chainS)), `mult ${g.view.mult}`);
+  // the chain heard: an event at each step of the multiplier, each tone higher than the last; the break a falling tone
+  assert.deepEqual(evs0.filter((e) => e.type === 'chain').map((e) => e.i), Array.from({ length: g.view.mult - 1 }, (_, i) => i + 2));
+  const tones = [2, 3, 4, 5].map(chainTone);
+  assert.ok(tones.every((t, i) => t.to === t.f && (i === 0 || t.f > tones[i - 1].f)), 'each step a fourth up');
+  assert.ok(chainTone(0).to < chainTone(0).f, 'the break falls');
   const before = g.view.score;
-  play(g, [{ ...run[20], hOver: 40 }], 0.25);
+  assert.deepEqual(play(g, [{ ...run[20], hOver: 40 }], 0.25).map((e) => e.type), ['break']);
   assert.equal(g.view.mult, 1, 'a climb past 30 m breaks the chain');
   assert.ok(g.view.score > before, 'still near: the metre counts, at 1x');
   play(g, run.slice(21, 30), 0.25);

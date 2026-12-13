@@ -220,3 +220,13 @@ test('hands off, the guard reads the crowns: a tall stand on low ground ahead (a
   }
   assert.ok(over('hang', 70, false) < 0, 'the ground alone: into the pines');
 });
+
+test('hands off over a level forest at the height the guard keeps over its crowns, the craft flies straight on: no turn away from the crowns it is over', () => {
+  // 30 m pines on 5 m ground everywhere: turning cannot find lower crowns, and the guard's 25 m over them is already kept
+  for (const id of ['hang', 'para']) for (const speed of ['floorMs', 'cruiseMs']) {
+    const c = craftAt(id, { y: 56, speedMs: arcadeSpeeds(id)[speed] });
+    let turn = 0;
+    for (let i = 0; i < 10 / DT; i++) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 5, DT, () => 35); turn = Math.max(turn, Math.abs(c.heading) / DEG); }
+    assert.ok(turn < 5, `${id} at its ${speed}: turned ${turn.toFixed(1)} deg`);
+  }
+});

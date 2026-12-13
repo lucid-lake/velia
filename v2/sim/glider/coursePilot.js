@@ -4,9 +4,10 @@
 // and the page's hook flies a course with it (living/gliderPlayer.js autopilot: the page test, the captures).
 //   const P = createCoursePilot(course, { surfaceAt })   surfaceAt(x, z): the crowns, the ground or the lake (m over the lake)
 //   P.control(c, view, out) → out { pitch, roll, brake }   c: the arcade craft; view: the game's view (its next gate)
-//   flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS }) → { result, view, s, crashes, track }   in still air at
-//     1/60 s from the course's start: landing a sim/glider/landing.js machine (the crash lines); a ring run's crash respawns at the
-//     last gate as the game says; track: the craft's place every 0.25 s and at the end
+//   flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS }) → { result, view, s, crashes, track }   in the course's own
+//     air (sim/glider/courseAir.js, the page's air during a course) at 1/60 s from the course's start, over the crowns: landing a
+//     sim/glider/landing.js machine (the crash lines); a ring run's crash respawns at the last gate as the game says; track: the craft's
+//     place every 0.25 s and at the end
 //   stillWorld({ height, cover }) → { surfaceAt, nearAt, landing() }   the world off the page: the crowns where the cover's forest
 //     stands (canopyTop's fallback: no drawn trees read), the flow's nearness by the played thing's rule (trees, rock or water within
 //     ARC.flowM under the feet), a fresh landing machine on that ground
@@ -24,12 +25,13 @@ import { createGame } from './game.js';
 import { createCanopyTop } from './canopyTop.js';
 import { createKindAt } from './cover.js';
 import { createLanding } from './landing.js';
+import { createCourseAir } from './courseAir.js';
+import { POLARS } from './polars.js';
 import { wrap } from '../../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
 export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, tipM: 4, brakeOverM: 40, lowK: 0.45, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
   spot: Object.freeze({ outM: 250, overM: 4, armM: 4, slackM: 25, steepDeg: 15, aimM: 30 }) });
-const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: Infinity });
 
 export function createCoursePilot(course, { surfaceAt }) {
   const T = course.type;
@@ -102,17 +104,21 @@ export function createCoursePilot(course, { surfaceAt }) {
 
 export function flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS = 300 }) {
   const groundY = (x, z) => Math.max(0, height(x, z)), DEGH = course.start.heading * DEG, sp = course.start.p;
-  const make = (p, h) => ARCADE.createCraft(craft, { p, heading: h, speedMs: arcadeSpeeds(craft).cruiseMs, w: { x: 0, y: 0, z: 0 } });
-  let c = make({ x: sp[0], y: sp[1], z: sp[2] }, DEGH);
-  const game = createGame(course, { craft }).start(), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 }, air = { ...STILL };
-  const s = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, track = [];
   let t = 0, crashes = 0;
+  const air = createCourseAir(course, { height, tReal: () => t }), rec = { near: Infinity };
+  // a craft placed in the air there (as the page's begin and respawn: the air felt, the craft at the wind's pace)
+  const make = (p, h) => { air.frame(p); air.feel(p, h, 0, POLARS[craft], rec);
+    return ARCADE.createCraft(craft, { p, heading: h, speedMs: arcadeSpeeds(craft).cruiseMs, w: { x: rec.wx, y: rec.wy, z: rec.wz } }); };
+  let c = make({ x: sp[0], y: sp[1], z: sp[2] }, DEGH);
+  const game = createGame(course, { craft }).start(), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 };
+  const s = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, track = [];
   landing.reset();
   while (t < maxS && game.view.state !== 'end') {
     pilot.control(c, game.view, ctl);
     const foot = c.polar.footM;
-    air.near = nearAt(c.p.x, c.p.y - foot, c.p.z);
-    ARCADE.stepFrame(c, ctl, air, groundY, DT);
+    air.frame(c.p, c.polar); air.feel(c.p, c.heading, c.bank, c.polar, rec);
+    rec.near = nearAt(c.p.x, c.p.y - foot, c.p.z);
+    ARCADE.stepFrame(c, ctl, rec, groundY, DT, surfaceAt);
     t += DT;
     const e = landing.step(c, DT, t);
     s.x = c.p.x; s.y = c.p.y; s.z = c.p.z; s.near = nearAt(c.p.x, c.p.y - foot, c.p.z); s.hOver = c.p.y - foot - surfaceAt(c.p.x, c.p.z);

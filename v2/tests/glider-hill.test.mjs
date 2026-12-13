@@ -92,7 +92,7 @@ test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts
     const deck = launch.find((p) => p.a === 0x8c6c4c), tops = new Set();
     for (let i = 0; i < deck.pos.length; i += 3) if (Math.hypot(deck.pos[i] - r.at[0], deck.pos[i + 2] - r.at[1]) < HILL.rampM + 1) tops.add(`${deck.pos[i]},${deck.pos[i + 2]}`);
     assert.ok(tops.size >= 15 * 4, `${r.id}: the deck in planks (${tops.size / 4} plank corners' sets)`);
-    assert.ok(launch.some((p) => p.a === 0x766e60 && near(p, r.road[0], r.road[1], 25)), `${r.id}: the car park by the road`);
+    assert.ok(launch.some((p) => p.a === 0x5a5244 && near(p, r.road[0], r.road[1], 25)), `${r.id}: the car park by the road`);
     const s = J.flags.sites.find((q) => q.name === `windsock-${hill.id}-${r.id}`), off = s ? Math.hypot(s.x - r.at[0], s.z - r.at[1]) : Infinity;
     assert.ok(off >= POLARS.hang.spanM / 2 + 2 && off < 10, `${r.id}: the windsock ${off.toFixed(1)} m beside the deck's top, past half the hang glider's ${POLARS.hang.spanM} m span`);
     for (const dir of [0.4, 2.2, 4.0]) {
@@ -107,7 +107,7 @@ test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts
 test('the ground behind each ramp\'s top stays clear: no gravel and no car within 6 m of the line 14 m back (the run\'s camera stands there)', async () => {
   const { readFileSync } = await import('node:fs');
   const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
-  const built = J.parts.filter((p) => p.who === 'launch' && [0x766e60, 0xd9dad6, 0x2e3b4c, 0x1b2026, 0x2a2a2c, 0x18181a].includes(p.a));
+  const built = J.parts.filter((p) => p.who === 'launch' && [0x5a5244, 0xd9dad6, 0x2e3b4c, 0x1b2026, 0x2a2a2c, 0x18181a].includes(p.a));
   for (const r of hill.ramps) {
     const f = [Math.sin(r.facingDeg * DEG), -Math.cos(r.facingDeg * DEG)], back = [r.at[0] - f[0] * HILL.backM, r.at[1] - f[1] * HILL.backM];
     let least = Infinity;
