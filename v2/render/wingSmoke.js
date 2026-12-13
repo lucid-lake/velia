@@ -143,7 +143,8 @@ fn pointAt(k: u32, j: u32) -> Pt {
   let tip = 131.0 * f32(k);
   let patchy = 0.65 + 0.35 * noise1(s / ${f(SMOKE.kink.patchM)} + tip + 5.0);
   var kink = vec2f(0.0);
-${SMOKE.kink.lambda.map((l, i, _, n = SMOKE.kink.sharp[i] ? 'sharp1' : 'noise1') => `  kink += vec2f(${n}(s / ${f(l)} + tip + ${f(17 * i)}), ${n}(s / ${f(l)} + tip + ${f(17 * i + 61)})) * ${f(SMOKE.kink.m[i])}`
+${SMOKE.kink.lambda.map((l, i, _, n = SMOKE.kink.sharp[i] ? 'sharp1' : 'noise1') => `  kink += vec2f(${n}(s / ${f(l)} + tip + ${f(17 * i)}), `
+  + `${n}(s / ${f(l)} + tip + ${f(17 * i + 61)})) * ${f(SMOKE.kink.m[i])}`
   + ` * (1.0 - exp(-age / ${f(SMOKE.kink.s[i])}))${i < 3 ? ' * patchy' : ''};`).join('\n')}
   p += e1 * kink.x + e2 * kink.y;
   o.p = p;
