@@ -105,7 +105,8 @@ test('a ring run from recorded poses: the gates in order, then the finish; a mis
 
 test('a ring run counts a gate only flown through the way of its heading; a respawn never counts a crossing from where it crashed', () => {
   // a U-turn: gate 0 at the start flown north, gate 1 100 m on, flown south (gate 0 lies on its far side)
-  const C = { id: 'u-turn', type: 'ring', start: { p: [0, 50, 40], heading: 0 }, gates: [{ at: [0, 50, 0], heading: 0, r: 10 }, { at: [0, 50, -100], heading: 180, r: 10 }, { at: [0, 50, -300], heading: 0, r: 10 }] };
+  const C = { id: 'u-turn', type: 'ring', start: { p: [0, 50, 40], heading: 0 },
+    gates: [{ at: [0, 50, 0], heading: 0, r: 10 }, { at: [0, 50, -100], heading: 180, r: 10 }, { at: [0, 50, -300], heading: 0, r: 10 }] };
   const p = (z, x = 0) => ({ x, y: 50, z, near: Infinity, hOver: 50 });
   const g = createGame(C, { craft: 'hang' }).start();
   play(g, [p(40)], GAME.countdownS);

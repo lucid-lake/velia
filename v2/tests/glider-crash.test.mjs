@@ -276,7 +276,8 @@ test('a course\'s fast crown hit is never cut: the wing drawn at its stop in fro
   for (let i = 0; i < 120; i++) ring.push(i / 60, { ...rec, x: i * 27 / 60 });
   for (const polar of [POLARS.hang, POLARS.sailplane]) {
     const played = [], show = createCrashShow({ surfaceAt: (x) => (x > 54 ? 19.5 : 0), height: () => 0, sound: { play: (s) => played.push(s) } });
-    show.begin({ end: { kind: 'trees', cut: true, cause: 'trees' }, pose: { ...rec, x: 54 }, vel: [27, -3, 0], ring, t: 2, cam: { pos: [20, 30, 0] }, view: 'chase', reduced: false, polar, quick: true });
+    show.begin({ end: { kind: 'trees', cut: true, cause: 'trees' }, pose: { ...rec, x: 54 }, vel: [27, -3, 0], ring, t: 2, cam: { pos: [20, 30, 0] }, view: 'chase',
+      reduced: false, polar, quick: true });
     const cam = {}, out = {};
     let t = 2, drawn = 0, fx = 0, inFrame = 0;
     for (let i = 0; i < 90; i++) {

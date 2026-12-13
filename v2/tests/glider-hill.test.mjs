@@ -81,7 +81,8 @@ test('the forest keeps each ramp\'s slot clear: from the car park on the road, d
   }
 });
 
-test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts, car park and cars, and a windsock beside its top, clear of a hang glider\'s wing, that streams downwind', async () => {
+test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts, car park and cars, and a windsock beside its top, clear of a '
+  + 'hang glider\'s wing, that streams downwind', async () => {
   const { readFileSync } = await import('node:fs');
   const { createShoreFlagsSim } = await import('../sim/shoreFlags.js');
   const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));

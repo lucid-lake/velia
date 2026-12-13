@@ -19,12 +19,20 @@ const DEG = Math.PI / 180;
 // the site's layout (m): the windsock abeam of the deck's top, past half a hang glider's span and a margin; the car park's gravel (half
 // sizes along and across the road) set in from the road toward the ramp, kept backHalfM off the line behind the ramp's top; the planks
 export const SITE = Object.freeze({ sockM: POLARS.hang.spanM / 2 + 2.5, parkHalf: Object.freeze([9, 4]), parkInM: 7, backHalfM: 6, plankM: 0.45, gapM: 0.05 });
-const segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u); };
+const segDist = (p, a, b) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u);
+};
 export function carParkOf(r) {
   const yaw = r.roadDeg * DEG, along = [Math.sin(yaw), -Math.cos(yaw)], across = [Math.cos(yaw), Math.sin(yaw)], toRamp = [r.at[0] - r.road[0], r.at[1] - r.road[1]], l = Math.hypot(...toRamp) || 1;
   const f = [Math.sin(r.facingDeg * DEG), -Math.cos(r.facingDeg * DEG)], a = r.at, b = [a[0] - f[0] * HILL.backM, a[1] - f[1] * HILL.backM];
   const x0 = r.road[0] + (toRamp[0] / l) * SITE.parkInM, z0 = r.road[1] + (toRamp[1] / l) * SITE.parkInM, [hl, hw] = SITE.parkHalf;
-  const clear = (x, z) => { for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) if (segDist([x + along[0] * u * hl + across[0] * v * hw, z + along[1] * u * hl + across[1] * v * hw], a, b) < SITE.backHalfM) return false; return true; };
+  const clear = (x, z) => {
+    for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) {
+      if (segDist([x + along[0] * u * hl + across[0] * v * hw, z + along[1] * u * hl + across[1] * v * hw], a, b) < SITE.backHalfM) return false;
+    }
+    return true;
+  };
   for (let k = 0; k <= 60; k++) for (const sgn of [1, -1]) { const x = x0 + along[0] * k * sgn, z = z0 + along[1] * k * sgn; if (clear(x, z)) return { x, z, yaw }; }
   throw new Error(`launch ${r.id}: no car park clear of the ramp's back`);
 }

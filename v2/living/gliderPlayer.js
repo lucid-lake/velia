@@ -334,7 +334,8 @@ export function createGliderPlayer(ctx) {
     FM.poseOf(S.craft, prev); FM.poseOf(S.craft, cur); Object.assign(drawn, cur); fillDrawPose();
     // a hill launch: standing at the top of its ramp until the run (hill.js); the craft waits at the lip
     S.run = L.ramp ? { ramp: L.ramp, t: 0, going: false, pose: {}, tipIn: TIPS.run.afterS } : null;
-    S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = S.pro ? -1 : TIPS.brake.afterS; S.flareTip = false; S.diveTip = !L.ridge && !L.ramp; S.climb = 0; S.vario = 0; S.viewEdge = false;
+    S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = S.pro ? -1 : TIPS.brake.afterS;
+    S.flareTip = false; S.diveTip = !L.ridge && !L.ramp; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
     if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
@@ -582,7 +583,9 @@ export function createGliderPlayer(ctx) {
       if (land.state === 'crash') break;   // the crash show has the wing now
       let te = 0;   // nothing climbs on the ground or in the water
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
-      else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') { const e0 = FM.energy(c); FM.stepFrame(c, tick, airRec, groundY, DT, surface); te = FM.teVario(e0, c, DT); }
+      else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') {
+        const e0 = FM.energy(c); FM.stepFrame(c, tick, airRec, groundY, DT, surface); te = FM.teVario(e0, c, DT);
+      }
       S.vario += (te - S.vario) * VARIO_K;
       const ev = land.step(c, DT, tReal, air.ridge);
       if (ev?.state === 'ground' && (ev.grade === 'clean' || ev.grade === 'runout')) goals.land(fieldAt(sites?.fields, c.p.x, c.p.z));

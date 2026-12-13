@@ -31,7 +31,10 @@ try {
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
   // the skipper's lines from here on (the flight's tips go through it)
-  await t.eval(() => { const h = window.__velia.m4.ui.services.get('hint'), note = h.note; window.__lines = []; h.note = (text, ...a) => { window.__lines.push(String(text)); return note(text, ...a); }; }, null, 'the lines heard');
+  await t.eval(() => {
+    const h = window.__velia.m4.ui.services.get('hint'), note = h.note;
+    window.__lines = []; h.note = (text, ...a) => { window.__lines.push(String(text)); return note(text, ...a); };
+  }, null, 'the lines heard');
   // Launch: straight into The Narrows' countdown, the pilot's hands on
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
@@ -106,7 +109,10 @@ try {
   check(!lines.some((l) => /bank|flare|dive|drop/i.test(l)), `no flight tip under the HUD during the course: ${JSON.stringify(lines)}`);
   const frames = [];
   for (let i = 0; i < 7; i++) {
-    frames.push(await t.eval(() => { const s = window.__velia.played.get('glider').stats(); return { end: s.end, beat: s.course.beat, shown: s.shown, eye: s.eye, phase: s.crash.phase }; }, null, 'the hit\'s frame'));
+    frames.push(await t.eval(() => {
+      const s = window.__velia.played.get('glider').stats();
+      return { end: s.end, beat: s.course.beat, shown: s.shown, eye: s.eye, phase: s.crash.phase };
+    }, null, 'the hit\'s frame'));
     await t.sailFor(0.1);
   }
   // the wing's place on the screen through the lens (its vertical fov, 1280 x 720)
@@ -119,10 +125,13 @@ try {
     return zf > 1 && Math.abs((w[0] * Rn[0] + w[1] * Rn[1] + w[2] * Rn[2]) / (zf * ty * 1280 / 720)) < 0.8 && Math.abs((w[0] * U[0] + w[1] * U[1] + w[2] * U[2]) / (zf * ty)) < 0.8;
   };
   const fast = frames[0].end;
-  check(fast?.kind === 'trees' && fast.cut && fast.speedMs > 80 / 3.6, `a crown hit at ${(fast?.speedMs * 3.6).toFixed(0)} km/h, a cut crash out of a course (${JSON.stringify({ kind: fast?.kind, cut: fast?.cut })})`);
+  check(fast?.kind === 'trees' && fast.cut && fast.speedMs > 80 / 3.6,
+    `a crown hit at ${(fast?.speedMs * 3.6).toFixed(0)} km/h, a cut crash out of a course (${JSON.stringify({ kind: fast?.kind, cut: fast?.cut })})`);
   const live = frames.filter((f) => f.beat && f.phase === 'live');
-  check(live.length >= 6 && live.every(onScreen), `the wing drawn and on screen through the beat: ${live.length} frames, ${live.filter(onScreen).length} on screen (${JSON.stringify(live.map((f) => f.shown))})`);
-  await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'aloft' && !s.course.beat; }, null, { what: 'flying again', within: 1.5, step: 1 / 60 }), 'flying again after the crowns');
+  check(live.length >= 6 && live.every(onScreen),
+    `the wing drawn and on screen through the beat: ${live.length} frames, ${live.filter(onScreen).length} on screen (${JSON.stringify(live.map((f) => f.shown))})`);
+  await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'aloft' && !s.course.beat; }, null,
+    { what: 'flying again', within: 1.5, step: 1 / 60 }), 'flying again after the crowns');
   // T: back to the boat, the course gone with the glider
   await t.page.keyboard.press('t');
   await t.until(() => !window.__velia.played.get('glider').stats().active, null, { what: 'back to the boat', within: 3, step: 1 / 30 });

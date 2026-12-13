@@ -47,7 +47,10 @@ async function handsOff(page, craft, first) {
     const t0 = performance.now();
     for (;;) { await frame(); const s = g.stats(); if (s.state === 'stand') g.runNow(); if (V.played.as === 'glider' && s.active && s.state === 'aloft' && s.craftId === craft && performance.now() - t0 > 1500) break; if (performance.now() - t0 > 45000) return { err: `not aloft: ${JSON.stringify(g.stats().state)}` }; }
     const s0 = g.stats(), c = g.craft, foot = c.polar.footM, slot = SLOTS[s0.launch.ramp] ?? null;
-    const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u); };
+    const segDist = (x, z, a, b) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u);
+    };
     // min: the feet over the surface (a ramp's start: over the trees and the ground past its slot until it first reaches the lake);
     // lake: a ramp's start over the lake; near: a ramp's start over the land after it
     let min = Infinity, worst = null, lake = Infinity, near = Infinity, nearAt = null, wetOnce = false, crash = false;
@@ -62,7 +65,8 @@ async function handsOff(page, craft, first) {
       if (over < min) { min = over; worst = { t: +(i / 60).toFixed(2), x: +c.p.x.toFixed(1), z: +c.p.z.toFixed(1), y: +c.p.y.toFixed(1) }; }
       if (i % 600 === 599) await frame();
     }
-    return { ridge: s0.launch.ridge, ramp: s0.launch.ramp, lake: +lake.toFixed(1), near: +near.toFixed(1), nearAt, at: s0.launch.at, atOver: g.surface(s0.launch.at.x, s0.launch.at.z), trees: s0.trees, min: +min.toFixed(1), worst, crash };
+    return { ridge: s0.launch.ridge, ramp: s0.launch.ramp, lake: +lake.toFixed(1), near: +near.toFixed(1), nearAt, at: s0.launch.at,
+      atOver: g.surface(s0.launch.at.x, s0.launch.at.z), trees: s0.trees, min: +min.toFixed(1), worst, crash };
   }, [craft, first, SLOTS]);
 }
 
@@ -86,12 +90,17 @@ try {
       const r = await handsOff(page, craft, k === 0);
       if (r.err) { check(false, `${birth} ${craft}: ${r.err}`); continue; }
       check(r.trees > 1000, `${birth} ${craft}: the launch read the drawn trees (${r.trees} crowns)`);
-      if (ramped.includes(craft)) check(!!r.ramp && !r.ridge && r.lake >= LAKE_M && r.near >= NEAR_M, `${birth} ${craft}: from the ${r.ramp} ramp, ${r.lake} m at the least over the lake, ${r.near} m over the land after it (${JSON.stringify(r.nearAt)})`);
+      if (ramped.includes(craft)) {
+        check(!!r.ramp && !r.ridge && r.lake >= LAKE_M && r.near >= NEAR_M,
+          `${birth} ${craft}: from the ${r.ramp} ramp, ${r.lake} m at the least over the lake, ${r.near} m over the land after it (${JSON.stringify(r.nearAt)})`);
+      }
       else if (craft === 'sailplane') {
         const towed = r.at.y === LAUNCH.tow.upM && r.atOver === 0, where = r.ridge ? 'on the ridge line' : `the tow's release, ${LAUNCH.tow.upM} m over the lake`;
         check(r.ridge || towed, `${birth} sailplane: ${where} (${JSON.stringify(r.at)}, the surface ${r.atOver.toFixed(1)} m)`);
       }
-      check(!r.crash && r.min >= CLEAR_M, `${birth} ${craft}${r.ridge ? ' (ridge line)' : r.ramp ? ' (ramp, past its slot to the lake)' : ''}: 2 min hands off, ${r.min} m at the least over the crowns, the ground${r.ramp ? '' : ' or the lake'} (${JSON.stringify(r.worst)}${r.crash ? `, ended ${r.crash}` : ''})`);
+      const how = r.ridge ? ' (ridge line)' : r.ramp ? ' (ramp, past its slot to the lake)' : '';
+      check(!r.crash && r.min >= CLEAR_M, `${birth} ${craft}${how}: 2 min hands off, ${r.min} m at the least over the crowns, the ground${r.ramp ? '' : ' or the lake'} `
+        + `(${JSON.stringify(r.worst)}${r.crash ? `, ended ${r.crash}` : ''})`);
     }
     check(errors.length === 0, `${birth}: no page errors (${errors[0] ?? 'none'})`);
     await ctx.close();
