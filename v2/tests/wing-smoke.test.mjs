@@ -1,12 +1,13 @@
 // The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
 // through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
 // ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a thin soft line at birth, widening only a little,
-// curling round (no corners) in mixed sizes, its two threads a span apart, puffing and thinning, and dark grey whatever the sun and the
+// nearly straight with fine, dense, round wobbles of mixed small sizes (no large meander), never a band by a chase camera, its two
+// threads a span apart, puffing and thinning, and dark grey whatever the sun and the
 // haze, a backlit trail at golden hour never orange or bright (the shader's twins); and the glider laying it
 // (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeInk, smokePx, smokeSeen } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeInk, smokePx, smokeNear, smokeSeen } from '../render/wingSmoke.js';
 import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
@@ -43,19 +44,31 @@ test('thin at birth (under 0.15 m at its widest puff, as an air show\'s trail at
   for (const age of [5, 20, SMOKE.lifeS[1]]) assert.ok(smokeWidth(age) > smokeWidth(0) && smokeWidth(age) <= 3 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`);
 });
 
-test('a soft line at any depth: by a chase camera its core at most 1.3 px a side, never a band; far off a faint line, not gone', () => {
+test('a soft line at any depth: its core at most 1.5 px a side at 1x and 3 px at 2x and the feather beyond it a px or so, down to a metre from the eye; far off a faint line, not gone', () => {
   const fy = 1 / Math.tan((55 * Math.PI) / 360);   // a 55° view
   for (const resY of [720, 1440]) {
     const k = resY / 720;
-    for (const depth of [3, 5, 10]) {
+    for (const depth of [1, 3, 5, 10]) {
       const d = smokePx(smokeWidth(0), depth, fy, resY);
-      assert.ok(d.half <= 1.3 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side`);
+      assert.ok(d.half <= 1.5 * k && d.wide <= d.half + 1.2 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
     }
     // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
     const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
     assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.33, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
     assert.ok(far.half >= SMOKE.minPx * k && far.alpha < 0.5, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
   }
+});
+
+test('the stretch nearest the eye fades out, so a chase camera never sees a band: none under 5 m, little at 8 m, all of it from 18 m, even in between', () => {
+  assert.ok(smokeNear(3) === 0 && smokeNear(5) === 0 && smokeNear(8) < 0.15, `3 m ${smokeNear(3)}, 8 m ${smokeNear(8).toFixed(3)}`);
+  assert.ok(smokeNear(18) === 1 && smokeNear(400) === 1, 'from 18 m all of it');
+  let last = 0;
+  for (let d = 0; d <= 40; d += 0.5) { const v = smokeNear(d); assert.ok(v >= last, `rising at ${d} m`); last = v; }
+  // where it still shows (a third of its alpha), the wobble's whole reach across the screen stays a few pixels: no ribbon of many
+  const fy = 1 / Math.tan((55 * Math.PI) / 360), reach = 2 * Math.max(...SMOKE.curl.m) + 0.1;
+  let d = 5; while (smokeNear(d) < 0.33) d += 0.1;
+  const px = (reach * 360 * fy) / d;
+  assert.ok(px <= 30, `${reach.toFixed(2)} m of wobble at ${d.toFixed(1)} m (a third of its alpha): ${px.toFixed(1)} px of 720 lines`);
 });
 
 test('it puffs and thins along the trail: wider where denser, its alpha translucent at the thin stretches, each tip its own', () => {
@@ -76,31 +89,33 @@ function maxTurn(Y, h) {
   for (let i = 2; i < Y.length; i++) m = Math.max(m, Math.abs(Math.atan((Y[i] - Y[i - 1]) / h) - Math.atan((Y[i - 1] - Y[i - 2]) / h)));
   return (m * 180) / Math.PI;
 }
-test('curled round, not kinked: no corner anywhere, hooks and S-curls of mixed sizes, irregular, the trail keeping its direction', () => {
+test('a nearly straight line with fine, dense, round wobbles of mixed small sizes: no corner, no large meander, hooks per 400 m, the trail keeping its direction', () => {
   for (const k of [0, 1]) for (const axis of [0, 1]) {
     // round: the turn between neighbouring steps falls with the step (a corner keeps its whole turn however fine the step)
     const coarse = maxTurn(line(k, 15, 40, 400, axis, 0.02), 0.02), fine = maxTurn(line(k, 15, 40, 400, axis, 0.004), 0.004);
     assert.ok(fine <= 0.35 * coarse, `tip ${k}, axis ${axis}: the sharpest turn ${coarse.toFixed(1)}° a 2 cm step, ${fine.toFixed(1)}° a 4 mm step`);
-    // the hooks: where the curvature peaks over 0.5 /m (a bend of radius under 2 m)
+    // the wobbles: where the curvature peaks over 0.5 /m (a bend of radius under 2 m)
     const h = 0.02, Y = line(k, 15, 40, 400, axis, h), kap = [];
     for (let i = 1; i < Y.length - 1; i++) { const d1 = (Y[i + 1] - Y[i - 1]) / (2 * h), d2 = (Y[i + 1] - 2 * Y[i] + Y[i - 1]) / (h * h); kap.push(Math.abs(d2) / (1 + d1 * d1) ** 1.5); }
     const hooks = [];
     for (let i = 1; i < kap.length - 1; i++) if (kap[i] > 0.5 && kap[i] > kap[i - 1] && kap[i] >= kap[i + 1]) hooks.push([i * h, 1 / kap[i]]);
     const radii = hooks.map((x) => x[1]).sort((a, b) => a - b), gaps = hooks.slice(1).map((x, i) => x[0] - hooks[i][0]);
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length, cv = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length) / mean;
-    assert.ok(hooks.length >= 120, `tip ${k}, axis ${axis}: ${hooks.length} hooks in 400 m`);
-    const mid = radii[radii.length >> 1];
-    assert.ok(radii.at(-1) >= 4 * radii[0] && mid < 1.2, `mixed sizes: radii ${radii[0].toFixed(2)} to ${radii.at(-1).toFixed(2)} m, the middle ${mid.toFixed(2)} m`);
-    assert.ok(cv >= 0.5, `irregular, not a sine: the gaps between hooks vary by ${cv.toFixed(2)} of their mean`);
-    // its direction kept: the line's slope off its axis small on the whole
+    assert.ok(hooks.length >= 600, `tip ${k}, axis ${axis}: ${hooks.length} wobbles in 400 m (dense: 600 or more; a meander has 300)`);
+    assert.ok(radii.at(-1) >= 4 * radii[0] && radii[radii.length >> 1] < 2, `mixed small sizes: radii ${radii[0].toFixed(2)} to ${radii.at(-1).toFixed(2)} m, the middle ${radii[radii.length >> 1].toFixed(2)} m`);
+    assert.ok(cv >= 0.4, `irregular, not a sine: the gaps between wobbles vary by ${cv.toFixed(2)} of their mean`);
+    // nearly straight: a small rms slope, and no large meander (the line's range over any 20 m under 0.7 m, the reach at most 0.4 m)
     const slope = Math.sqrt(Y.slice(1).reduce((a, y, i) => a + ((y - Y[i]) / h) ** 2, 0) / (Y.length - 1));
-    assert.ok(slope <= 0.6, `the trail runs along its way: rms slope ${slope.toFixed(2)}`);
+    assert.ok(slope >= 0.05 && slope <= 0.25, `rms slope ${slope.toFixed(2)}: small and dense, not a meander (0.45 to 0.55)`);
+    let range = 0;
+    for (let i = 0; i + 1000 < Y.length; i += 250) { const w = Y.slice(i, i + 1000); range = Math.max(range, Math.max(...w) - Math.min(...w)); }
+    assert.ok(range <= 0.7 && Math.max(...Y.map(Math.abs)) <= 0.4, `no large meander: ${range.toFixed(2)} m over 20 m, at most ${Math.max(...Y.map(Math.abs)).toFixed(2)} m off its axis`);
   }
   // fresh from the nozzle the trail is still nearly straight
   assert.ok(Math.max(...line(0, 0.05, 40, 40, 0, 0.02).map(Math.abs)) < 0.05, 'fresh: straight');
 });
 
-test('the ink kept: a piece\'s alpha falls as its curls stretch it, so a tight coil seen from afar never stacks into a dark bead', () => {
+test('the ink kept: a piece\'s alpha falls as its wobbles stretch it, so a tight wobble seen from afar never stacks into a dark bead', () => {
   const ds = SMOKE.spacingM / SMOKE.sub;
   for (const k of [0, 1]) {
     let worst = 0, least = 1;
@@ -110,12 +125,12 @@ test('the ink kept: a piece\'s alpha falls as its curls stretch it, so a tight c
       if (ink > SMOKE.inkMin) worst = Math.max(worst, (ink * len) / ds);
       least = Math.min(least, ink);
     }
-    assert.ok(worst <= 1 + 1e-9 && least < 0.9 && least >= SMOKE.inkMin, `tip ${k}: at most ${worst.toFixed(3)} of the run's ink; the least kept ${least.toFixed(2)}`);
+    assert.ok(worst <= 1 + 1e-9 && least < 0.97 && least >= SMOKE.inkMin, `tip ${k}: at most ${worst.toFixed(3)} of the run's ink; the least kept ${least.toFixed(2)}`);
   }
   assert.equal(smokeInk(50, 50 + ds, 0, 0), 1, 'fresh and straight: all of it');
 });
 
-test('two threads a span apart: the long meanders shared, the tips\' own curls never closing the gap by more than a fifth of the smallest span', () => {
+test('two threads a span apart: the longest cells shared, the tips\' own wobbles never closing the gap by more than a fifth of the smallest span', () => {
   const span = Math.min(dist(wingTips(level('para'))), HANG.spanM, SAIL_WING.spanM);
   let worst = 0;
   for (const age of [5, 15, 30]) for (let s = 0; s < 2000; s += 0.25) {
@@ -123,7 +138,7 @@ test('two threads a span apart: the long meanders shared, the tips\' own curls n
     worst = Math.max(worst, Math.hypot(a[0] - b[0], a[1] - b[1]));
   }
   assert.ok(worst <= 0.2 * span, `the threads' offsets differ by at most ${worst.toFixed(2)} m (the span ${span.toFixed(1)} m)`);
-  assert.notDeepEqual(smokeKink(100, 15, 0), smokeKink(100, 15, 1), 'each its own curls');
+  assert.notDeepEqual(smokeKink(100, 15, 0), smokeKink(100, 15, 1), 'each its own wobbles');
 });
 
 // the sun's light at the lake (render/sky.js's atmosphere: Rayleigh, Mie and ozone along the ray to the top) at an elevation (deg)
@@ -139,12 +154,12 @@ function sunAt(elevDeg) {
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
 
-test('dark neutral grey in any sun: backlit at golden hour it may warm a little, never orange, never bright', () => {
+test('dark neutral grey in any sun: backlit or at golden hour, never warm, never orange, never bright', () => {
   for (const elev of [2, 4, 8, 15, 30, 60]) {
     const sun = sunAt(elev);
     // the sun alone (no sky light to grey it): the colour's saturation and its share of the sun's light
     const back = smokeLit([0, 0, 0], sun, 1), side = smokeLit([0, 0, 0], sun, 0);
-    assert.ok(sat(back) <= 0.35, `sun ${elev}°: backlit saturation ${sat(back).toFixed(2)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
+    assert.ok(sat(back) <= 0.02 && sat(side) <= 0.02, `sun ${elev}°: backlit saturation ${sat(back).toFixed(3)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
     assert.ok(lum(back) <= 1.5 * lum(side), `sun ${elev}°: backlit ${(lum(back) / lum(side)).toFixed(2)} × the side-lit trail`);
     assert.ok(lum(back) <= 0.012 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light: dark`);
   }
@@ -158,11 +173,11 @@ test('the air: the trail takes the land\'s share of the aerial perspective, grey
     const land = lit.map((c, i) => c + (c * T[i] + inS[i] - c) * LAND_LOOK.hazeK);
     assert.ok(lum(seen) <= lum(land) + 1e-9, `the trail ${lum(seen).toFixed(4)}, the land ${lum(land).toFixed(4)}`);
     assert.ok(lum(seen) < 0.2 * lum(inS), `the air on it ${(lum(seen) / lum(inS)).toFixed(2)} of the full in-scatter`);
-    assert.ok(sat(seen) <= 0.15, `through the haze (its own saturation ${sat(inS).toFixed(2)}): ${sat(seen).toFixed(2)}, grey`);
+    assert.ok(sat(seen) <= 0.02, `through the haze (its own saturation ${sat(inS).toFixed(2)}): ${sat(seen).toFixed(2)}, grey`);
   }
   // lit by a golden sky and a low sun, backlit: the light greyed too
   const gold = smokeLit([0.9, 0.55, 0.3], sunAt(3), 1);
-  assert.ok(sat(gold) <= 0.2, `a golden sky's light on it: saturation ${sat(gold).toFixed(2)}`);
+  assert.ok(sat(gold) <= 0.02, `a golden sky's light on it: saturation ${sat(gold).toFixed(2)}`);
 });
 
 // a device that keeps every write: [buffer label, byte offset, the floats written]

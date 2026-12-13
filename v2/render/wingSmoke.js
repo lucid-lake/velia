@@ -1,26 +1,29 @@
 // The wingtip smoke (G while you fly, or the craft menu's Wingtip smoke row; on by itself during a course): from each wingtip of the
 // flown craft (the paraglider's two canopy tips) a thin, soft, dark grey thread, as an air show's smoke cartridges lay it. The trail lies
 // in the air the wing flew through: each point drifts with the wind it was laid in (the air's mean wind and a share of its gust), sinks a
-// little with the tip vortex, curls as it ages (layered smooth noise along the trail and the vortex's coil: rounded hooks and S-curls of
-// mixed sizes, the fine ones first; the long meanders shared by both tips, so the two threads stay a wingspan apart), puffs and thins
-// along its length, widens a little and fades out 22 to 38 s after it was laid; near the ring's capacity its oldest points fade so a
+// little with the tip vortex, wobbles as it ages (layered smooth noise along the trail: a nearly straight line with fine, dense, uneven
+// little wobbles, cells 0.3 to 3.5 m and a reach of 5 to 12 cm each, the fine ones first, no large meander; the longest cells shared by both
+// tips), puffs and breaks up along its length (its density and width in cells down to 0.35 m), widens a little and fades out 22 to
+// 38 s after it was laid; near the ring's capacity its oldest points fade so a
 // fast craft's trail never ends in a hard cut. Lit by the sky and a dimmed sun whose forward scattering is capped, its light and the
-// haze in front of it both greyed (a little warmth kept), so a backlit or golden trail stays dark grey, never orange or tan; the land's
+// haze in front of it both greyed to a neutral, so a backlit or golden trail stays dark grey, never orange or tan; the land's
 // share of the aerial perspective (as the ground behind it). Drawn as a soft line: a translucent core of at most maxPx a side at any
-// depth and a feathered edge; far off, thinner than its floor, it fades by a low power of the share it covers, so a distant thread
-// stays a faint dark line.
+// depth and a feathered edge; the stretch nearest the eye fades out (smokeNear), so a chase camera never sees a band; far off, thinner
+// than its floor, it fades by a low power of the share it covers, so a distant thread stays a faint dark line.
 // ONE pipeline ('glider-smoke', in the glider's group) and one instanced draw of every segment of both tips' ribbons, each segment
 // drawn as SMOKE.sub pieces so the curls are round; the points live in a GPU ring (SMOKE.slots a tip), each written once as it is laid
 // (one small writeBuffer), and every motion above is computed in the vertex shader from the point's age, so the CPU steps no particle.
 // Nothing is recorded once the last trail has faded.
 //   wingTips(pose, out) → out   pure: the two tips' world points [lx, ly, lz, rx, ry, rz] for a drawn pose (render/glider.js update's)
 //   smokeWidth(age) → m, smokePuff(s, k) → { w, a }, smokeLit(sky, sun, mu) → [r, g, b], smokeKink(s, age, k) → [across, up] m,
-//   smokeInk(s0, s1, age, k) → 0..1, smokePx(w, depth, fy, resY) → { half, alpha }, smokeSeen(lit, T, inS) → [r, g, b]
+//   smokeInk(s0, s1, age, k) → 0..1, smokePx(w, depth, fy, resY) → { half, wide, alpha }, smokeNear(dist) → 0..1,
+//   smokeSeen(lit, T, inS) → [r, g, b]
 //                        the shader's twins (the tests hold them): the trail's width at an age (s); the width and alpha factors of its
 //                        puffs at s m along tip k's trail; its lit colour before the air (sky: LIGHT.sky.rgb, sun: the sun's light
-//                        there, mu: the cosine between the view and the sun); the curls' offset at s m along tip k's trail; the alpha
-//                        a piece of it keeps as the curls stretch it; its drawn core half width in pixels at a view depth (fy: the
-//                        projection's y scale) and the alpha its floor leaves; its colour through the air
+//                        there, mu: the cosine between the view and the sun); the wobble's offset at s m along tip k's trail; the alpha
+//                        a piece of it keeps as the wobble stretches it; its drawn core half width and its whole half width (the
+//                        feather too) in pixels at a view depth (fy: the projection's y scale) and the alpha its floor leaves; the
+//                        share of its alpha kept at dist m from the eye; its colour through the air
 //   const S = createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat })
 //   S.update(now, lay)   each frame: now the flight's clock (s); lay { tips, s, dir, drift } while it smokes, else null: tips the
 //                        wingTips points, s the distance flown through the air (m), dir the trail's axis [x, z] (unit, the way the
@@ -38,28 +41,24 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // slots: points a tip in the ring; spacingM: a point each spacingM flown through the air, perFrame at most in one frame; sub: the pieces
 // each segment is drawn in (the curls evaluated along it); breakM: a jump this far (a relaunch, a retry) starts a new trail; lifeS: its
 // fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS; alpha: the core's opacity
-// (translucent); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail curls into (each layer's
+// (translucent); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
 // cells lambda m apart along the trail, its reach m, grown over s seconds; the layers from sharedM up are the same for both tips, the
-// finer ones each tip's own, their strength varying along the trail over patchM; roll: the tip vortex rolling the smoke about it, a
-// coil of radius up to r m (coming and going over rM m, grown over s seconds) one turn each pitchM m, its turning running ahead and
-// behind by up to `turns` turns over turnsM m, so it coils in bursts of hooks and S-curls, each tip the other way); puff: the density
+// finer ones each tip's own, their strength varying along the trail over patchM); puff: the density
 // along the trail (two layers lambda m apart, weights k), the width from w[0] to w[1] times and the alpha from a[0] to a[1] times as it
 // thins and puffs; sink: the vortex's
 // descent (m/s, decaying over tauS); gust: the share of the air's gust a point keeps; albedo (linear): the smoke's dark neutral grey; g:
-// its forward scattering, the phase capped at hgMax; sun0 + sunK × phase: the sun's share; warm: how much of the light's and the haze's
-// colour it keeps (the rest their grey); nearM: the trail fades in from the eye; minPx, maxPx: its core's half width floor (its alpha
+// its forward scattering, the phase capped at hgMax; sun0 + sunK × phase: the sun's share; nearM: the trail fades in between these two distances from the eye; minPx, maxPx: its core's half width floor (its alpha
 // falls under it, as the share it covers to the power thinPow) and ceiling in pixels at 720 lines, so the near end by a chase camera
 // stays a line, never a band, and a far thread a faint dark line; featherPx: the soft edge beyond the core; inkMin: the least share of
 // its alpha a piece keeps as its curls stretch it (smokeInk); air: the share of the aerial perspective it takes (the land's)
 export const SMOKE = Object.freeze({ slots: 3072, spacingM: 0.5, perFrame: 64, sub: 4, breakM: 30, lifeS: Object.freeze([22, 38]), lifeM: 70,
   w: Object.freeze([0.1, 0.3]), wS: 20, alpha: 0.8, tail: 0.2,
-  curl: Object.freeze({ lambda: Object.freeze([0.7, 1.6, 3.4, 9, 27]), m: Object.freeze([0.08, 0.18, 0.35, 0.5, 0.7]),
-    s: Object.freeze([0.4, 0.9, 2, 5, 10]), sharedM: 9, patchM: 23,
-    roll: Object.freeze({ pitchM: 3.2, turns: 1.7, turnsM: 5.3, r: 0.45, rM: 3.3, s: 1.5 }) }),
-  puff: Object.freeze({ lambda: Object.freeze([1.1, 3.7]), k: Object.freeze([0.6, 0.4]), w: Object.freeze([0.75, 1.3]), a: Object.freeze([0.68, 1]) }),
+  curl: Object.freeze({ lambda: Object.freeze([0.3, 0.5, 0.8, 1.5, 3.5]), m: Object.freeze([0.07, 0.1, 0.12, 0.09, 0.05]),
+    s: Object.freeze([0.3, 0.5, 0.8, 1.5, 3]), sharedM: 3, patchM: 23 }),
+  puff: Object.freeze({ lambda: Object.freeze([0.35, 1.1, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.75, 1.3]), a: Object.freeze([0.68, 1]) }),
   sink: Object.freeze({ ms: 0.45, tauS: 9 }), gust: 0.3,
-  albedo: Object.freeze([0.045, 0.045, 0.047]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, warm: 0.08, nearM: Object.freeze([3, 12]),
-  minPx: 1, maxPx: 1.3, thinPow: 0.25, inkMin: 0.3, featherPx: 1.1, air: LAND_LOOK.hazeK });
+  albedo: Object.freeze([0.045, 0.045, 0.045]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, nearM: Object.freeze([5, 18]),
+  minPx: 0.9, maxPx: 1.2, thinPow: 0.25, inkMin: 0.3, featherPx: 0.7, air: LAND_LOOK.hazeK });
 const REC = 4;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -88,12 +87,12 @@ export function wingTips(pose, out = new Float64Array(6)) {
 // the trail's width (m) at an age (s): the shader's o.w
 export const smokeWidth = (age, S = SMOKE) => S.w[0] + (S.w[1] - S.w[0]) * (1 - Math.exp(-age / S.wS));
 const lumOf = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-// a colour greyed to its luminance but for the share `warm` of its own colour
-const greyed = (c, S) => { const l = lumOf(c); return c.map((v) => l + (v - l) * S.warm); };
+// a colour greyed to its luminance
+const greyed = (c) => { const l = lumOf(c); return [l, l, l]; };
 // its lit colour before the aerial perspective: the shader's lit
 export function smokeLit(sky, sun, mu, S = SMOKE) {
   const hg = Math.min((1 - S.g * S.g) / Math.pow(1 + S.g * S.g - 2 * S.g * mu, 1.5) / (4 * Math.PI), S.hgMax), k = S.sun0 + S.sunK * hg;
-  return greyed([0, 1, 2].map((c) => sky[c] / Math.PI + sun[c] * k), S).map((v, c) => S.albedo[c] * v);
+  return greyed([0, 1, 2].map((c) => sky[c] / Math.PI + sun[c] * k)).map((v, c) => S.albedo[c] * v);
 }
 
 // value noise (about −1 … 1) on hashed integer cells, a Catmull-Rom curve through them (its slope continuous, so it curls without a
@@ -107,16 +106,13 @@ function curl1(x) {
   const i = Math.floor(x), t = x - i, p0 = hash1(i - 1), p1 = hash1(i), p2 = hash1(i + 1), p3 = hash1(i + 2);
   return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 }
-// the curls' offset (across, up; m) at s m along tip k's trail at an age (s): the shader's kink
+// the wobble's offset (across, up; m) at s m along tip k's trail at an age (s): the shader's kink
 export function smokeKink(s, age, k, S = SMOKE) {
   const C = S.curl, tip = 131 * k, patchy = 0.65 + 0.35 * curl1(s / C.patchM + tip + 5), o = [0, 0];
   C.lambda.forEach((l, i) => {
     const own = l < C.sharedM, seed = (own ? tip : 0) + 17 * i, g = C.m[i] * (1 - Math.exp(-age / C.s[i])) * (own ? patchy : 1);
     o[0] += curl1(s / l + seed) * g; o[1] += curl1(s / l + seed + 61) * g;
   });
-  const R = C.roll, ph = 2 * Math.PI * (s / R.pitchM + R.turns * curl1(s / R.turnsM + tip + 91)) * (k ? 1 : -1);
-  const e = Math.min(Math.max(0.4 + 0.8 * curl1(s / R.rM + tip + 97), 0), 1), r = R.r * e * e * (3 - 2 * e) * (1 - Math.exp(-age / R.s));
-  o[0] += r * Math.cos(ph); o[1] += r * Math.sin(ph);
   return o;
 }
 // the puffs at s m along tip k's trail: the factors on its width and its alpha (denser where wider): the shader's puff
@@ -125,20 +121,23 @@ export function smokePuff(s, k, S = SMOKE) {
   const d = Math.min(Math.max(0.5 + 0.5 * n, 0), 1);
   return { w: P.w[0] + (P.w[1] - P.w[0]) * d, a: P.a[0] + (P.a[1] - P.a[0]) * d };
 }
-// the share of its alpha a piece of the trail from s0 to s1 m keeps at an age: the smoke laid along it spread over its curled length
-// (the shader's ink), so a tight coil thins instead of stacking into a dark bead
+// the share of its alpha a piece of the trail from s0 to s1 m keeps at an age: the smoke laid along it spread over its wobbled length
+// (the shader's ink), so a tight wobble thins instead of stacking into a dark bead
 export function smokeInk(s0, s1, age, k, S = SMOKE) {
   const a = smokeKink(s0, age, k, S), b = smokeKink(s1, age, k, S), d = Math.abs(s1 - s0);
   return Math.min(Math.max(d / Math.max(Math.hypot(d, b[0] - a[0], b[1] - a[1]), 1e-4), S.inkMin), 1);
 }
-// the drawn core half width (px) of a trail w m wide at a view depth, and the alpha its floor leaves: the shader's core and its alpha
+// the drawn core half width (px) of a trail w m wide at a view depth, its whole half width with the feather, and the alpha its floor
+// leaves: the shader's core, wide and alpha
 export function smokePx(w, depth, fy, resY, S = SMOKE) {
-  const px = (0.5 * w * (resY / 2) * fy) / Math.max(depth, 1e-3), k = Math.max(1, resY / 720);
-  return { half: Math.min(Math.max(px, S.minPx * k), S.maxPx * k), alpha: Math.min(px / (S.minPx * k), 1) ** S.thinPow };
+  const px = (0.5 * w * (resY / 2) * fy) / Math.max(depth, 1e-3), k = Math.max(1, resY / 720), half = Math.min(Math.max(px, S.minPx * k), S.maxPx * k);
+  return { half, wide: half + S.featherPx * k, alpha: Math.min(px / (S.minPx * k), 1) ** S.thinPow };
 }
-// its colour through the air (T: the air's transmittance to it, inS: the air's in-scatter there, greyed as its own light): the
+// the share of its alpha the trail keeps dist m from the eye: the shader's near
+export const smokeNear = (dist, S = SMOKE) => { const t = Math.min(Math.max((dist - S.nearM[0]) / (S.nearM[1] - S.nearM[0]), 0), 1); return t * t * (3 - 2 * t); };
+// its colour through the air (T: the air's transmittance to it, inS: the air's in-scatter there, both greyed as its own light): the
 // shader's last line
-export const smokeSeen = (lit, T, inS, S = SMOKE) => { const g = greyed(inS, S); return [0, 1, 2].map((c) => lit[c] * (1 + (T[c] - 1) * S.air) + g[c] * S.air); };
+export const smokeSeen = (lit, T, inS, S = SMOKE) => { const t = lumOf(T), g = lumOf(inS); return lit.map((v) => v * (1 + (t - 1) * S.air) + g * S.air); };
 
 const CURL = SMOKE.curl, PUFF = SMOKE.puff;
 export const SMOKE_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
@@ -168,8 +167,8 @@ fn curl1(x: f32) -> f32 {
   let p0 = hash1(i - 1.0); let p1 = hash1(i); let p2 = hash1(i + 1.0); let p3 = hash1(i + 2.0);
   return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
 }
-// the curls (across, up; m) at s m along tip k's trail at an age: layers of noise, the fine ones grown first and coming and going in
-// patches, each tip's own; the long meanders the same for both tips, so the two threads keep their span
+// the wobble (across, up; m) at s m along tip k's trail at an age: layers of noise, the fine ones grown first and coming and going in
+// patches, each tip's own; the longest cells the same for both tips
 fn kinkAt(s: f32, age: f32, k: u32) -> vec2f {
   let tip = 131.0 * f32(k);
   let patchy = 0.65 + 0.35 * curl1(s / ${f(CURL.patchM)} + tip + 5.0);
@@ -179,9 +178,7 @@ ${CURL.lambda.map((l, i) => {
     return `  o += vec2f(curl1(s / ${f(l)} + ${seed}), curl1(s / ${f(l)} + ${seed} + 61.0)) * ${f(CURL.m[i])}`
       + ` * (1.0 - exp(-age / ${f(CURL.s[i])}))${own ? ' * patchy' : ''};`;
   }).join('\n')}
-  let ph = ${f(2 * Math.PI)} * (s / ${f(CURL.roll.pitchM)} + ${f(CURL.roll.turns)} * curl1(s / ${f(CURL.roll.turnsM)} + tip + 91.0)) * select(-1.0, 1.0, k == 1u);
-  let r = ${f(CURL.roll.r)} * smoothstep(0.0, 1.0, 0.4 + 0.8 * curl1(s / ${f(CURL.roll.rM)} + tip + 97.0)) * (1.0 - exp(-age / ${f(CURL.roll.s)}));
-  return o + r * vec2f(cos(ph), sin(ph));
+  return o;
 }
 // the puffs at s m along tip k's trail: (width, alpha) factors, denser where wider
 fn puff(s: f32, k: u32) -> vec2f {
@@ -208,7 +205,7 @@ fn pointAt(k: u32, j: u32) -> Pt {
   o.a = ${f(SMOKE.alpha)} * sqrt(${f(SMOKE.w[0])} / o.w) * (1.0 - smoothstep(0.55 * life, life, o.age)) * (1.0 - smoothstep(${f(1 - SMOKE.tail)}, 1.0, back)) * step(1e-3, A.w);
   return o;
 }
-// the trail's place a share f of the way from point a to point b, curled
+// the trail's place a share f of the way from point a to point b, wobbled
 fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   let ax = vec3f(cos(a.ang), 0.0, sin(a.ang)); let e1 = vec3f(-ax.z, 0.0, ax.x);
   let c = kinkAt(mix(a.s, b.s, f), mix(a.age, b.age, f), k);
@@ -227,7 +224,7 @@ fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   // this vertex's piece of the segment: from f0 to f1 of the way from a to b
   let q = vi / 6u; let f0 = f32(q) / ${f(SMOKE.sub)}; let f1 = f32(q + 1u) / ${f(SMOKE.sub)};
   let p0 = placed(a, b, f0, k); let p1 = placed(a, b, f1, k);
-  // the smoke laid along this piece spread over its curled length: a tight coil thins rather than stacks into a dark bead
+  // the smoke laid along this piece spread over its wobbled length
   let ink = clamp(distance(a.p, b.p) / ${f(SMOKE.sub)} / max(distance(p0, p1), 1e-4), ${f(SMOKE.inkMin)}, 1.0);
   var A = F.viewProj * vec4f(p0, 1.0); var B = F.viewProj * vec4f(p1, 1.0);
   let eps = 0.05;   // the near clip in w (reversed z: w is the view depth)
@@ -263,15 +260,14 @@ fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   let a = v.alpha * (1.0 - smoothstep(v.core, v.core + ${f(SMOKE.featherPx)} * k720, abs(v.across)));
   if (a <= 1e-4) { discard; }
   let V = normalize(v.world - F.cam.xyz); let mu = dot(V, normalize(F.sun.xyz));
-  // the forward scattering capped; the light and the haze in front greyed but for a share warm: a backlit or golden trail stays dark
-  // grey, never orange or tan
+  // the forward scattering capped; the light and the haze in front greyed: a backlit or golden trail stays dark grey, never orange or tan
   let g = ${f(SMOKE.g)}; let hg = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / ${f(4 * Math.PI)}, ${f(SMOKE.hgMax)});
   let L = LIGHT.sky.rgb / PI + sunPerp() * (${f(SMOKE.sun0)} + ${f(SMOKE.sunK)} * hg);
   let lum = vec3f(0.2126, 0.7152, 0.0722);
-  let lit = vec3f(${SMOKE.albedo.map(f).join(', ')}) * mix(vec3f(dot(L, lum)), L, ${f(SMOKE.warm)});
+  let lit = vec3f(${SMOKE.albedo.map(f).join(', ')}) * dot(L, lum);
   var T = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &T);
-  // the land's share of the air, as the ground behind the trail takes it (sky.js aerialLand)
-  return vec4f((lit * mix(vec3f(1.0), T, ${f(SMOKE.air)}) + mix(vec3f(dot(inS, lum)), inS, ${f(SMOKE.warm)}) * ${f(SMOKE.air)}) * a, a);
+  // the land's share of the air, as the ground behind the trail takes it (sky.js aerialLand), its colour grey
+  return vec4f((lit * mix(1.0, dot(T, lum), ${f(SMOKE.air)}) + dot(inS, lum) * ${f(SMOKE.air)}) * a, a);
 }`;
 
 export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', slots = SMOKE.slots }) {
