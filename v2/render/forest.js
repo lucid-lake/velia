@@ -772,7 +772,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let d = normalize(ql - vec3f(0.0, 0.5, 0.0));
   // in the air (ABOVE) the card turns from facing the view to lying flat on the crown, and its elevation e picks the frames
   let e0 = asin(clamp(d.y, -1.0, 1.0));
-  let fl = U.air.x * max(smoothstep(${f(ABOVE.flat[0] * Math.PI / 180)}, ${f(ABOVE.flat[1] * Math.PI / 180)}, e0), U.air.z * smoothstep(${f(ABOVE.down[0] * Math.PI / 180)}, ${f(ABOVE.down[1] * Math.PI / 180)}, e0));
+  let flUp = smoothstep(${f(ABOVE.flat[0] * Math.PI / 180)}, ${f(ABOVE.flat[1] * Math.PI / 180)}, e0);
+  let fl = U.air.x * max(flUp, U.air.z * smoothstep(${f(ABOVE.down[0] * Math.PI / 180)}, ${f(ABOVE.down[1] * Math.PI / 180)}, e0));
   let e = mix(e0, ETOP, fl);
   let hx = max(length(d.xz), 1e-6);
   let nd = select(d, vec3f(d.x / hx * cos(e), sin(e), d.z / hx * cos(e)), fl > 0.0);
@@ -808,7 +809,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
   let topW = U.air.x * select(0.0, we, fe0 + 1u >= NE);
-  let topK = ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0)) * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
+  let topK = ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0))
+    * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
@@ -1138,6 +1140,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const fuData = new Float32Array(48);
   let hit = null;   // the struck crown: { x, z, age }
   let airK = 0;     // air mode (update's air): the view from above
+  const sunA = [0, 1, 0];   // update's sun as the canopy map reads it
   fuData[32] = 1;   // the sway's gain (setSway)
   if (near) { fuData[33] = near.px0; fuData[34] = near.px1; }   // the near trees' band (on: fuData[35], each update)
   const fu = device.createBuffer({ label: 'forest-uniform', size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -1577,7 +1580,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     },
     // per frame, before the graph runs: the swaps since the last frame, the tiles in range and view, the uniform; dt the
     // frame's (s), snap: the near trees take their side at once (a capture: each still the same however it was reached)
-    // air: air mode (the glider flying: the top view and the flat card, ABOVE); sun (toward the sun) and fwd (the view's direction)
+    // air: air mode (the glider flying: the top view and the flat card, ABOVE); sun ({ x, y, z } toward the sun) and fwd (the view's direction)
     // steer its canopy map
     update(eye, viewProj, focalPx, { dt = 0, snap = false, sun = null, fwd = null, air = false } = {}) {
       airK = air ? 1 : 0;
@@ -1599,7 +1602,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[46] = fwd ? lookDown(-fwd[1] / Math.hypot(fwd[0], fwd[1], fwd[2])) : 0;   // how steeply the view looks down (ABOVE.look)
       if (canopyMap) {
         const on = airK > 0 && parts.map;
-        const changed = on && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, agl: eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0), ranges: rangesIn, version: treesVersion, all: snap }) : on ? false : canopyMap.off();
+        if (sun) { sunA[0] = sun.x; sunA[1] = sun.y; sunA[2] = sun.z; }
+        const agl = eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0);
+        const changed = on && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun: sunA, agl, ranges: rangesIn, version: treesVersion, all: snap })
+          : on ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);
       }
       if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;

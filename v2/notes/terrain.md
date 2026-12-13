@@ -359,8 +359,10 @@ what it drew before, byte for byte.
 - **The top view.** Each tree's mesh is photographed once more, straight down, into a tile of its own (the top texture: a tile a
   tree, 3 MB, not a 90° row of 12 identical frames). From 65° to 75° of view elevation the card turns from facing the eye to lying
   flat on the crown, and the frames are picked by the card's own elevation, blending the 60° row into the top: a tree seen from
-  above shows its round crown. The top tile is read a mip coarser (`ABOVE.bias`: the whorls' points round off, the edge's normals
-  soften) and each crown from above takes its own value (± 18 %) and, for some, an olive cast. `v2/tests/forest-above.test.mjs`:
+  above shows its round crown. Looking steeply down (the view's pitch past 60° to 80°), the cards seen from 30° to 50° lie flat too,
+  so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read two mips coarser (`ABOVE.bias`:
+  the whorls' points round off, the edge's normals soften) and each crown from above is darker (× 0.8, ± 15 %) and olive (the sky's
+  blue on the needles' tops read teal). `v2/tests/forest-above.test.mjs`:
   straight down at 100 and 300 m over the bay's densest lidar stand, every tree's drawn axis within 0.13° of the view (it leaned up
   to 30°), and the flat turn never steps (under 0.01 a 0.05° step).
 - **The canopy map** (render/canopyMap.js): round the eye, 1,024² texels (512² at L2-L3: features.js `canopyMap`), 1 m a texel up to
@@ -370,7 +372,11 @@ what it drew before, byte for byte.
   target saturates: overlapping shadows build up into solid shade, never a comb of parallel streaks at a low sun), then packed into a
   buffer the terrain reads (its fragment's 16 sampled textures are taken). A shadow reaches at most 3.5 × its tree's height (a sun 16°
   up); a lower sun's shadows stop growing. Past a texel of footprint the terrain reads it across the pixel, twice as wide along the
-  sun. Re-made when the eye moves an eighth of its extent, the sun moves 0.012 m a metre of height or the trees do: the draws over 12
+  sun. Under a sun below about 20°, or once a pixel spans two map texels, the terrain takes the stand's mean shadow instead
+  (`cmapShadow`: the canopy grid's cover read along the sun, its lit share (1 − cover)^(1 + 0.153 · cot(sun) · top)) inside a stand,
+  and on open ground only where it is darker: every shadow is as long under a low sun, and the lit gaps between their rows ran
+  hundreds of metres along it, a comb. `v2/tests/pages/forestComb.page.mjs` reads the floor's light across and along the sun at 300 and
+  800 m, 19:00 (2.26 and 1.90 without it, 1.10 and 0.98 with it; under 1.3). Re-made when the eye moves an eighth of its extent, the sun moves 0.012 m a metre of height or the trees do: the draws over 12
   frames (the graph pass `canopy-map`), the pack into the buffer's other half, then the terrain fades from the old map to the new over
   16 frames (each read in its own window), so a new window, texel or sun never steps the floor's shade. The terrain lights the floor by
   it and dims the sky under a crown. `v2/tests/pages/canopyMap.page.mjs`: a lone pine's shadow tip within 1 m of the sun's point at
@@ -380,13 +386,16 @@ what it drew before, byte for byte.
   shown within 320 m of the eye (each axis, thinned by their hash over its outer 40 %: a square that stays inside the window, moved
   64 m at a time, so a move adds or drops no tree). The card cap was never reached (18,211 cards at 800 m oblique).
 - **The floor** (render/airFloor.js), inside the map's window: duff, manzanita, boulders and fallen logs under the stand (where the
-  canopy grid's cover says the drawn trees stand; the boulders and the logs lit on the sun's side, each with its shadow); dry meadow, bare patches and a path in the clearings; small pines with their
+  canopy grid's cover says the drawn trees stand or the cover calls the ground forest; once a pixel spans several crowns the photo's
+  closed stand returns, as off the map; the boulders and the logs lit on the sun's side, each with its shadow); dry meadow, bare patches and a path in the clearings; small pines with their
   shadows along the joints of the sloping granite. Each fades to its mean as a pixel grows past it.
 - **The far forest**: past the cards the canopy blanket draws 8 m crowns as sunlit domes with dark gaps and 30 m clumps, faded to the
   blanket's own mean by a 10 m footprint. The finer 8 m ground photo round the starts (LLD-4 § 5) is not built: it needs new data.
 - **No pop**: `v2/tests/pages/forestDescent.page.mjs`, a live descent from 800 m to 20 m over the crowns, at 1,280 × 720 on 2 × 2 px
   blocks (at most 0.3 % of the frame at once).
 - **The ladder's air steps** (engine/quality.js): `canopyMap` (its texel doubled) and `treeDensity` (the fill and the footprint off).
+- **Measuring the parts**: `?layers=` (and `tools/air-budget.mjs --off`) names `canopymap` (the map's rebuilds and the terrain's read),
+  `airfloor` (the floor's terms) and `airdensity` (the fill and the footprint's thinning) apart from `forest` (the cards).
 
  render/bed.js, ground.js, shadow.js, rocks.js; terrain/photo.js, rocks-rules.js)
 

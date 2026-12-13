@@ -508,7 +508,7 @@ async function boot() {
     canopyMapTier: feature('canopyMap').tier,
     reach: forestAt(pickVariant(flags) === 'phone' ? FOREST.phone : FOREST.desktop, Q.level) }));   // the phone pass: the level's reach
   terrain.setForest(forest?.L ?? { thin: 0, fade: 0, far: 0 }, !!forest);
-  if (forest) terrain.attach({ canopy: forest.canopy, canopyMap: forest.canopyMap });   // the far canopy, the air's shade
+  if (forest) terrain.attach({ canopy: forest.canopy, canopyMap: forest.canopyMap });
   let forestLoad = null, groundLoad = null, nightLoad = null, forestDone = !forest;   // forestDone: its data in (the phone's build gate)
   // --- towns plug-in: the piers and breakwaters round the lake (one pipeline, instanced), and the ground's marks (the ski
   // runs, Hwy 89's asphalt and cut: the terrain's paint, the forest's keep-out); streamed after the first frame (a capture:
@@ -1619,7 +1619,7 @@ async function boot() {
     if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
-    forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: [sunNow.x, sunNow.y, sunNow.z], fwd, air: player.as === 'glider' });   // M5b: the tiles in view, the cull's uniform
+    forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: sunNow, fwd, air: player.as === 'glider' });
     // M5c: the light box and its patches (empty with the sun down or ?tshadow=0), the boulders' cull uniform
     tshadow.update(eye, fwd, shadowOn ? [sunNow.x, sunNow.y, sunNow.z] : [0, -1, 0]);
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones

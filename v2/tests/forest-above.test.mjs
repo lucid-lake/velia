@@ -22,7 +22,7 @@ const DEG = Math.PI / 180, ELS = ATLAS.el[1] * DEG;
 function pick(e0, air, down = 0) {
   const W = wgslScope(SRC, '@vertex fn vs(');
   const env = { e0, U: { air: { x: air, z: down } }, NE: ATLAS.el.length, u32: Math.trunc };
-  const { fl, e } = W.lets(['fl', 'e'], env);
+  const { fl, e } = W.lets(['flUp', 'fl', 'e'], env);
   const { fe0, we } = W.lets(['emax', 'ef', 'fe0', 'we'], env);
   return { fl, e, fe0, we };
 }

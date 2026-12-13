@@ -30,12 +30,21 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 // fp: the pixel's footprint (m); a feature of size s keeps its edge while fp is under s and fades to its area's mean past it
 export const AIR_FLOOR_WGSL = `
 fn afEdge(x: f32, a: f32, b: f32, fp: f32, s: f32) -> f32 { let w = 0.5 * fp / s; return smoothstep(a - w, b + w, x); }
+// a value noise (render/terrain.js vnoise) and its gradient: (value, d/dx, d/dy), from the same four hashes
+fn afNoiseG(p: vec2f) -> vec3f {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let du = 6.0 * f * (1.0 - f);
+  let a = hash(i); let b = hash(i + vec2f(1.0, 0.0)); let c = hash(i + vec2f(0.0, 1.0)); let d = hash(i + vec2f(1.0, 1.0));
+  let k = a - b - c + d;
+  return vec3f(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * vec2f(b - a + k * u.y, c - a + k * u.x));
+}
 fn afSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let ba = b - a; let t = clamp(dot(p - a, ba) / dot(ba, ba), 0.0, 1.0); return length(p - a - ba * t); }
 // the floor under the stand at xz: its albedo; shade: the crowns' shade over it (the canopy map's r); sd: the sun's level direction
 // (toward it, its length the sun's level share: a high sun lights the boulders' and logs' tops, a low one their sides)
 fn airDuff(xz: vec2f, fp: f32, shade: f32, sd: vec2f) -> vec3f {
   let sl = length(sd); let su = select(vec2f(1.0, 0.0), sd / max(sl, 1e-4), sl > 1e-4);
-  let n1 = vnoise(xz / 3.1 + vec2f(5.3, 1.9)); let n2 = vnoise(xz / 13.0 + vec2f(2.1, 7.7));
+  // the boulders' field (below) and, turned over, the duff's 3 m mottle: a boulder sits in its darkest patch (one noise for both)
+  let bg = afNoiseG(xz / 3.7 + vec2f(1.7, 6.1));
+  let n1 = 1.0 - bg.x; let n2 = vnoise(xz / 13.0 + vec2f(2.1, 7.7));
   var n3 = 0.5; if (fp < 1.0) { n3 = mix(vnoise(xz / 0.9), 0.5, fp); }   // (the finest grain only while a pixel is under a metre)
   var c = mix(${v3(AIR_FLOOR.duff[0])}, ${v3(AIR_FLOOR.duff[1])}, n2) * (0.84 + 0.3 * mix(n1, 0.5, saturate(fp / 3.0)) + 0.1 * n3);
   c *= 1.0 - 0.25 * shade;   // under a crown: needles thicker and damp
@@ -43,15 +52,15 @@ fn airDuff(xz: vec2f, fp: f32, shade: f32, sd: vec2f) -> vec3f {
   c = mix(c, ${v3(AIR_FLOOR.manzanita)} * (0.8 + 0.4 * n3), mz * (1.0 - 0.6 * shade));
   // boulders: few, broken outlines (the grain cuts their edge), each its own tone; a dome on the boulder's field: lit where the
   // field falls toward the sun, shaded where it falls away (read only on a boulder's own field), and its shadow on the duff away from
-  // the sun (gone past a 3 m pixel)
-  let bf = vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25;
+  // the sun (gone past a 3 m pixel); both from the field's gradient toward the sun (its value that far along the sun, to first order)
+  let bf = bg.x * 0.75 + n3 * 0.25; let bSun = dot(bg.yz, su) * (0.75 / 3.7);
   let bd = afEdge(bf, 0.74, 0.78, fp, 3.0);
   var bl = 1.0;
   if (fp < 3.0) {
     let fade = 1.0 - smoothstep(1.0, 3.0, fp);
-    let bsh = afEdge(vnoise((xz + su * (0.6 + 1.6 * sl)) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0) * (1.0 - bd);
+    let bsh = afEdge(bf + bSun * (0.6 + 1.6 * sl), 0.74, 0.78, fp, 3.0) * (1.0 - bd);
     c *= 1.0 - 0.45 * bsh * sl * fade;
-    if (bd > 0.0) { let bfS = vnoise((xz + su * 0.6) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25; bl = 1.0 + clamp((bf - bfS) * 6.0, -0.45, 0.3) * sl * fade; }
+    bl = 1.0 + clamp(-bSun * 3.6, -0.45, 0.3) * sl * fade;
   }
   c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * n2) * bl, bd);
   // the fallen logs: a cell's log by its hash (its centre, its angle, its length), the log's width 0.6 m; gone past a 1.2 m pixel
