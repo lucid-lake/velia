@@ -75,13 +75,16 @@ While the glider flies, the key is the glider's sky:
   clouds stand, past it the weather map's deck fills the far sky. The shape and detail noise erode both, so no two look stamped.
   The slab sits on the ceiling, 900 m thick. Their weight follows the deck's coverage: none under Clear, full from Fair.
 - **The full sphere.** In air mode the key's rows run from the nadir to the zenith (`cloudV`: v = 0.5 ± 0.5 √(|e| / 90°)) and the march
-  takes rays under the horizon, so a glider sees clouds level with it and below it (the land composites them by `cloudDistKm` as above).
+  takes rays under the horizon, so a glider sees clouds level with it and below it. Every surface composites them by `cloudDistKm` as
+  above, the water too (`cloudOver` in render/water.js: over its premultiplied colour, the cloud's light by the surface's alpha, the bed
+  under it carrying the rest), so a cloud over the lake is whole from above.
   The readers' guard `d.y <= -2 CL.i.x` keeps Sail's "nothing under the horizon" in one compare: a second condition there made the
   Metal compiler drop the glider's big shader. Sail's key, its readers and its frames are as before (`CL.i` is 0 there).
 - **No re-bake hitch.** The eye's 100 m re-bake is off in air mode (a wing covers it in 3 s, the whole key costing about 5 ms each
   time); the key keeps its rows a frame. A jump past 1 km in one frame (a launch, a retry) and the switch in or out of air mode re-bake it.
 - **The glider sky.** `createGliderSky` wraps the Weather menu: a flight under the page's opening Clear picks Fair and gives Clear
-  back on the boat; a weather the player chose (the URL, the card's Fair, Storm or Wave, any pick) is kept.
+  back on the boat; a weather the player chose (the URL, the card's Fair, Storm or Wave, any pick) is kept. A reload under the
+  glider's own Fair carries Clear to the next card (`saved()`), so it never turns into a chosen weather.
 
 ### The clouds' colour (fix(v2), 2026-11-14: sim/clouds.js cloudLightMatch, render/clouds.js, tools/v2-cloud-colour.mjs)
 
