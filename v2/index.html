@@ -1081,7 +1081,8 @@ html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:n
 /* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
    (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
-   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked */
+   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
+   glider picked adds only its flights' line */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-plan{--lk-strip0:36px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-plan{--lk-strip0:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:2}
