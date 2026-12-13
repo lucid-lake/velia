@@ -1,0 +1,55 @@
+// The glider's courses (the game in air mode, sim/glider/game.js): data only. Every course is open from the start; the menu card's
+// Glider plate lists them with their medals (ui/chart/panelPlates.js), and the scripted pilot (sim/glider/coursePilot.js) must finish
+// each one with every craft it allows (v2/tests/glider-courses.test.mjs), so no course ships that cannot be flown.
+// World metres (x east, y up over the lake, z south; Fannette's summit at 0, 0); headings in compass degrees (0 north, clockwise).
+//   id, name, type   'ring' (fly the gates in order, timed), 'prox' (a stretch flown low and close, scored), 'spot' (a landing on a
+//                    target, scored by the distance from its centre and how soft)
+//   line             the plate's and the end card's one line
+//   crafts           the crafts it allows (ui/crafts.js ids), in the menu's order
+//   start            { p: [x, y, z], heading }: the craft placed aloft at its cruise for the countdown (a retry starts here too)
+//   gates            ring: [{ at: [x, y, z], r, heading }] in order (r: the ring's radius; heading: the way through it)
+//   banners          prox: [{ at: [x, z], halfM, heading }] × 2, the stretch's start and end (each a curtain of light halfM to each
+//                    side, from the ground to GAME.bannerTopM over it)
+//   target           spot: { at: [x, z], rings: [m, m, m], approach }: the three painted rings' radii (the score's reach is the outer one)
+//                    and the way the pilot comes in (deg: up the slope, so the rising ground ends the float)
+//   pars             tools/glider-course-pars.mjs → sim/glider/coursePars.json: the pilot's result per craft (s, or points)
+import PARS from './coursePars.json' with { type: 'json' };
+
+const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v); } return o; };
+
+export const COURSES = freeze([
+  {
+    id: 'narrows', name: 'The Narrows', type: 'ring', line: 'Down the bay, round the tea house, out through the Narrows.',
+    crafts: ['hang', 'para'],
+    start: { p: [-640, 330, -610], heading: 140 },
+    gates: [
+      { at: [-430, 215, -420], r: 15, heading: 150 },
+      { at: [-330, 70, -170], r: 15, heading: 165 },
+      { at: [-220, 16, 110], r: 15, heading: 135 },
+      { at: [10, 16, 200], r: 15, heading: 85 },
+      { at: [200, 16, 40], r: 15, heading: 10 },
+      { at: [60, 16, -190], r: 15, heading: 320 },
+      { at: [420, 16, -520], r: 15, heading: 45 },
+      { at: [790, 12, -890], r: 10, heading: 45 },
+    ],
+  },
+  {
+    id: 'pine-skim', name: 'Pine skim', type: 'prox', line: 'The west wall\'s pines, low, down to Vikingsholm\'s beach.',
+    crafts: ['hang', 'para', 'sailplane'],
+    start: { p: [-1650, 470, 70], heading: 95 },
+    banners: [
+      { at: [-1400, 100], halfM: 70, heading: 95 },
+      { at: [-620, 200], halfM: 90, heading: 95 },
+    ],
+  },
+  {
+    id: 'tea-time', name: 'Tea time', type: 'spot', line: 'From 400 m up, land on Fannette\'s flat rock.',
+    crafts: ['hang', 'para'],
+    start: { p: [-200, 420, -620], heading: 160 },
+    target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
+  },
+].map((c) => ({ ...c, pars: PARS[c.id] ?? {} })));
+
+export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;
+// the course after this one in the list (the end card's Next), the first after the last
+export const nextCourse = (id) => { const i = COURSES.findIndex((c) => c.id === id); return COURSES[(i + 1) % COURSES.length]; };
