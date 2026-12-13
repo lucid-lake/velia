@@ -42,11 +42,12 @@ export function spreadMarks(cs, ws, lo, hi, gap = 8) {
   for (let i = n - 1; i >= 0; i--) out[i] = Math.min(out[i], i < n - 1 ? out[i + 1] - need(i) : hi - ws[i] / 2);
   return out;
 }
-// a drag of the sun let go at x (of a horizon w px wide): the mark nearest that hour
-export function pickNear(x, w, ids, S = SKY) {
+// a drag of the sun let go at x (of a horizon w px wide): the mark nearest that hour; hours: each id's hour (the four marks, plus the
+// fireworks' burst at the show's hour where the strip draws it)
+export function pickNear(x, w, ids, S = SKY, hours = MARK_HOURS) {
   const h = Math.max(0, Math.min(24, 24 * (x - S.pad) / (w - 2 * S.pad)));
   let best = null, bd = Infinity;
-  for (const id of ids) { const d = Math.abs((MARK_HOURS[id] ?? NaN) - h); if (d < bd) { bd = d; best = id; } }
+  for (const id of ids) { const d = Math.abs((hours[id] ?? NaN) - h); if (d < bd) { bd = d; best = id; } }
   return best;
 }
 
@@ -237,17 +238,23 @@ ${S} .lv[aria-checked=true] .fb{background:rgb(var(--amb));color:rgb(var(--on-am
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) ${S} .rb{width:44px;height:44px}
 :where(html[data-hand=touch],:root[data-f-finger-targets=on]) ${S} .moon .rb{width:36px;height:36px}
 @media (prefers-reduced-motion:reduce){${S} .rb{transition:none}}`;
-// drag the sun along its arc: it follows the pointer and lands on the nearest of the four marks when let go (the same pick as a press on
-// that mark). ids(): the marks' ids; pick(id): the surface's own pick; state(): drawSky's options now (to draw the sun back on a cancel)
+// drag the sun along its arc, or press the arc: it follows the pointer and lands on the nearest mark when let go (the same pick as a
+// press on that mark). The fireworks' burst is a mark too where the strip draws it (state().fw, the show's hour): a press on the burst
+// picks 'fireworks', never the Night mark beyond it. ids(): the marks' ids; pick(id): the surface's own pick; state(): drawSky's options
+// now (to draw the sun back on a cancel)
 export function sunDrag(el, { ids, pick, state = () => ({}) }) {
   const svg = el.querySelector('.arc');
   let on = false;
   const w = () => el.clientWidth || 288, x = (e) => e.clientX - svg.getBoundingClientRect().left;
   const hr = (e) => Math.max(0, Math.min(23.99, 24 * (x(e) - SKY.pad) / (w() - 2 * SKY.pad)));
-  const show = (e) => drawSky(el, { ...state(), hour: hr(e), chosen: pickNear(x(e), w(), ids()), show: false });
+  const near = (e) => {
+    const fw = state().fw;
+    return Number.isFinite(fw) ? pickNear(x(e), w(), [...ids(), 'fireworks'], SKY, { ...MARK_HOURS, fireworks: fw }) : pickNear(x(e), w(), ids());
+  };
+  const show = (e) => { const id = near(e); drawSky(el, { ...state(), hour: hr(e), chosen: id === 'fireworks' ? null : id, show: id === 'fireworks' }); };
   const down = (e) => { e.stopPropagation(); on = true; svg.setPointerCapture?.(e.pointerId); show(e); };
   const move = (e) => { if (on) show(e); };
-  const up = (e) => { if (!on) return; on = false; const id = pickNear(x(e), w(), ids()); if (id) pick(id); else drawSky(el, state()); };
+  const up = (e) => { if (!on) return; on = false; const id = near(e); if (id) pick(id); else drawSky(el, state()); };
   const cancel = () => { if (!on) return; on = false; drawSky(el, state()); };
   svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move);
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', cancel);

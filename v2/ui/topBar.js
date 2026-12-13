@@ -279,10 +279,11 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   $('.vhf')?.addEventListener('click', (e) => { e.stopPropagation(); radio?.toggle?.(); paint(true); });
   $('.mt')?.addEventListener('click', (e) => { e.stopPropagation(); sound?.toggle?.(); paint(true); });
 
-  // the sky: drawn when the sheet opens or the time moves (condChart.js drawSky); the sun drags to the nearest mark
+  // the sky: drawn when the sheet opens or the time moves (condChart.js drawSky); the sun drags to the nearest mark, the fireworks' burst
+  // among them (a press on the burst is the show's pick, as its label is: the sheet closes on it)
   const markIds = () => hourRows.map((r) => r.id);
   const skyState = () => ({ hour: hour?.(), chosen: clockMenu?.current?.() ?? null, show: clockMenu?.current?.() === 'fireworks', fw: fw?.hour ?? null });
-  const offDrag = sunDrag(skyEl, { ids: markIds, state: skyState, pick: (id) => { clockMenu?.pick?.(id); paint(true); } });
+  const offDrag = sunDrag(skyEl, { ids: markIds, state: skyState, pick: (id) => { clockMenu?.pick?.(id); if (id === 'fireworks') close(); else paint(true); } });
   const rose = $('.rose');
 
   // ---- painting: the pill each frame (text only on a change), the sheet while open ----
