@@ -122,13 +122,14 @@ test('the hands: Space, the pad\'s left trigger and a second finger brake; the s
   mergeHands(out, k, pad, { roll: 0, pitch: 0, brake: 0 }); assert.equal(out.brake, 0.6);
 });
 
-test('the chase\'s lens widens with the arcade\'s speed: 60° at cruise to 75° at the top; PRO\'s lens is its own; Reduce Motion holds it', () => {
+test('the chase\'s lens widens with the arcade\'s speed: its own at cruise (PRO\'s frame), 15° wider at the top; Reduce Motion holds it', () => {
   const pose = (airspeed, vTop) => ({ x: 0, y: 500, z: 0, vx: 0, vy: 0, vz: -airspeed, heading: 0, turn: 0, bank: 0, gamma: 0, airspeed, vTrim: 16, vTop });
   const env = (reduced = false) => ({ groundAt: () => 0, aspect: 16 / 9, reduced });
   const lens = (p, e = env()) => { const cam = createGliderCam(); let o; for (let i = 0; i < 300; i++) o = cam.step(DT, p, null, e); return o.fov; };
-  assert.ok(Math.abs(lens(pose(16, 40)) - 60) < 0.01 && Math.abs(lens(pose(40, 40)) - 75) < 0.01 && Math.abs(lens(pose(28, 40)) - 67.5) < 0.01);
-  assert.equal(lens(pose(40, 0)), GCAM.chase.fov, 'PRO: no speed lens high over the ground');
-  assert.ok(Math.abs(lens(pose(40, 40), env(true)) - 60) < 0.01, 'Reduce Motion: the cruise\'s lens');
+  const F = GCAM.chase.fov;
+  assert.ok(Math.abs(lens(pose(16, 40)) - F) < 0.01 && Math.abs(lens(pose(40, 40)) - F - 15) < 0.01 && Math.abs(lens(pose(28, 40)) - F - 7.5) < 0.01);
+  assert.equal(lens(pose(40, 0)), F, 'PRO: no speed lens high over the ground');
+  assert.ok(Math.abs(lens(pose(40, 40), env(true)) - F) < 0.01, 'Reduce Motion: the cruise\'s lens');
 });
 
 test('the wind\'s rush rises with the arcade\'s speed past the gain\'s cap, and the flow adds its own', () => {

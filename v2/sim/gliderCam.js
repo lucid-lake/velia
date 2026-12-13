@@ -28,7 +28,8 @@
 // line of sight to the wing and its own clearance read the crowns too. The low pass's lens: under 60 m over the surface (full under
 // 30 m) the chase's lens widens by lowFov (50° to 56°) as the airspeed runs from 1.25 to 1.75 of the craft's trim speed (the hang
 // glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own. The arcade's speed lens (pose.vTop: its top
-// speed, over vTrim its cruise): speedFov from cruise to top, at any height, eased the same; under Reduce Motion it holds speedFov[0].
+// speed, over vTrim its cruise): the rig's own lens at cruise, widened by speedFov at the top, at any height, eased the same (the
+// cruise's frame and its cost are PRO's); under Reduce Motion it holds the rig's own.
 // placeCamera runs before the player's step, so the pose is last frame's: it is carried forward by this frame's dt (v · dt and the
 // turn's rate), which keeps a 30 fps screen free of judder and every frame rate on one path.
 import { createLowPass } from './ease.js';
@@ -43,7 +44,7 @@ export const GCAM = Object.freeze({
     roll: 0.15, rollMaxDeg: 5, pitch: 0.2, pitchReduced: 0.08, pitchMaxDeg: 4, tau: 2.5,
     heaveTau: 1.2, heaveKeep: 0.3, heaveCapM: 1.5, lagCapM: 3,
     lookUp: 20, lookDown: 14, waitS: 1.5, waitReducedS: 3,
-    lowFov: 6, lowFovM: Object.freeze([60, 30]), lowFovV: Object.freeze([1.25, 1.75]), lowFovTau: 0.8, speedFov: Object.freeze([60, 75]),
+    lowFov: 6, lowFovM: Object.freeze([60, 30]), lowFovV: Object.freeze([1.25, 1.75]), lowFovTau: 0.8, speedFov: 15,
   }),
   eye: Object.freeze({ at: Object.freeze([0, 0.12, -0.75]), pitchDeg: -12, fov: 60, near: 0.1, look: 60 }),
   ground: Object.freeze({ clearM: 3, waterM: 1.5, riseMs: 4, minBack: 8, los: 3 }),
@@ -161,7 +162,7 @@ export function createGliderCam(K = GCAM) {
   const lerp = (a, b, k) => a + (b - a) * k;
   // the low pass's lens: C.fov, widened by lowFov low over the surface and fast for the craft (none under Reduce Motion)
   const lensOf = (q, env) => {
-    if (q.vTop > q.vTrim && C.speedFov) return env?.reduced ? C.speedFov[0] : C.speedFov[0] + (C.speedFov[1] - C.speedFov[0]) * clamp((q.airspeed - q.vTrim) / (q.vTop - q.vTrim), 0, 1);
+    if (q.vTop > q.vTrim && C.speedFov) return env?.reduced ? C.fov : C.fov + C.speedFov * clamp((q.airspeed - q.vTrim) / (q.vTop - q.vTrim), 0, 1);
     if (!env?.groundAt || env.reduced || !(q.airspeed > 0) || !(q.vTrim > 0)) return C.fov;
     const h = q.y - Math.max(0, surfaceAt(env, q.x, q.z)), lo = clamp((C.lowFovM[0] - h) / (C.lowFovM[0] - C.lowFovM[1]), 0, 1);
     return C.fov + C.lowFov * lo * clamp((q.airspeed / q.vTrim - C.lowFovV[0]) / (C.lowFovV[1] - C.lowFovV[0]), 0, 1);
