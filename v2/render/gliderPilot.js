@@ -350,5 +350,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     pass.drawIndexed(n, 1, p.firstIndex, p.firstVertex, 0);
     stats.calls = 1; stats.triangles = n / 3; c.calls++; c.triangles += n / 3;
   }
-  return { update, draw, stats, look };
+  // its buffers given back (render/glider.js free); the next drawn frame makes them again
+  function free() { palBuf?.destroy(); insBuf?.destroy(); palBuf = null; insBuf = null; bg = null; rig = null; drawn = false; stats.drawn = false; }
+  return { update, draw, free, stats, look };
 }

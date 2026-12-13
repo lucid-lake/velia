@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-forest",
+  "url": "http://127.0.0.1:5174/?airscene=forest&birth=ski-run&hour=19&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "air mode's before: the forest from 100 m, oblique, at golden hour, on the slope above South Lake Tahoe (v2/living/airScene.js forest), the hang glider on its path"
+}

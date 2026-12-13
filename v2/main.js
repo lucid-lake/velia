@@ -12,7 +12,7 @@ import { fail, startStage, saveResume as saveResumeKeys } from './engine/bootFai
 import { fetchManifests } from './engine/bootFetch.js';   // retried on a network drop
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
-import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf } from './engine/quality.js';   // the phone pass: the quality ladder
+import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf, AIR_STEPS } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
@@ -79,6 +79,7 @@ import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
 import { keysToAxes, keysToTrim, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
 import { createModeSwitch } from './ui/modeSwitch.js';
+import { cardUp } from './ui/cardUp.js';
 import { bootMode, modeRow, modePipes, isRace, knockOf, homeId } from './engine/modes.js';
 const PICK_KEY = 'velia.pickOnLoad';   // sessionStorage: { pick, go, hour, weather, wind } of a first card's start on another level's pin (the reload sails from there)
 const DEST_KEY = 'velia.destOnLoad';   // sessionStorage: { x, z, name } the map's pending destination across a start's reload (ui/chart/mapScreen.js DEST_KEY)
@@ -579,12 +580,11 @@ async function boot() {
   // the activity switch (engine/activitySwitch.js, engine/activities.js): T; a chunk fetched on its first pick, a veiled row
   // entered under sea.hooks' veil. The card up, a race, typing: T does nothing
   let carriedAs = pendingPick?.go && pendingPick.as !== 'halcyon' ? pendingPick.as ?? null : null;   // a go word on a far pin: the reload enters that activity there
-  const cardUpNow = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const st = el.dataset.state; return ((st === 'home' || st === 'menu' || st === 'attract' || st === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
   let actButton = null;   // the top bar's activity button (made with the hooks below)
   const activityWheel = P.headless ? null : createActivityWheel({ onPick: (i) => activities.pickSlot(i), onCancel: () => activities.cancelWheel() });   // held T: the wheel at the screen's centre
   const activities = createActivitySwitch({ player, feature, win: P.headless ? null : globalThis.window ?? null, focus: P.headless ? null : focus,
     race: () => { try { return !!regatta?.on || isRace(modeNow()); } catch { return true; } },   // (before boot reaches the mode: refused)
-    card: cardUpNow, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
+    card: cardUp, typing: () => /^(INPUT|SELECT|TEXTAREA)$/.test(globalThis.document?.activeElement?.tagName ?? ''),
     pick: () => { if (carriedAs && (activities.current === carriedAs || activities.stats().last === carriedAs)) carriedAs = null; if (carriedAs) return carriedAs; const v = m4?.ui?.services?.get?.('vesselPick')?.get?.(); return v == null ? null : v === 'halcyon' ? homeActivity().id : v; },   // the menu's pick (its old word for Sail); carriedAs: a far pin's reload's activity
     picked: (id, res) => { if (id === carriedAs && res?.why !== 'unloaded') carriedAs = null; },   // kept while her chunk could not be made (the next close tries again)
     due: () => !!carriedAs, veil: () => sea?.hooks,
@@ -1417,7 +1417,7 @@ async function boot() {
   // cost and steps it when the governor is at its floor; off when pinned (?quality=), under ?gov=0 and in captures
   // #32: without a GPU timer the cost is the rAF interval (the vsync's floor on a 60 Hz phone): the work-done probe's busy span
   // tells the ladder about headroom, each decision is stored as a no-timer one (vsync), and a retry visit's time rides along
-  const ladder = createLadder({ level: Q.level, floor: ceilOf(qSetup) ? qSetup : 0, enabled: P.gov && Q.source !== 'pinned', vsync: !gpu.hasTimestamps, retryAt: qStart0.retryAt ?? null, pxAt: (k) => { const [cw, ch] = sizer.css; const c = levelCaps(k, capsOpts); return Math.min(cw * ch * Math.min(devicePixelRatio || 1, c.dprCap) ** 2, c.maxPx); } });
+  const ladder = createLadder({ level: Q.level, floor: ceilOf(qSetup) ? qSetup : 0, enabled: P.gov && Q.source !== 'pinned', vsync: !gpu.hasTimestamps, air: AIR_STEPS, retryAt: qStart0.retryAt ?? null, pxAt: (k) => { const [cw, ch] = sizer.css; const c = levelCaps(k, capsOpts); return Math.min(cw * ch * Math.min(devicePixelRatio || 1, c.dprCap) ** 2, c.maxPx); } });
   const busyProbe = gpu.hasTimestamps ? null : createBusyProbe({ done: () => device.queue.onSubmittedWorkDone() });
   // step D2: the race's ladder, step-down only, on the p90 of the frames' intervals; while a race runs the
   // page's ladder is held (nothing steps up mid-race) and a step lands only in the race's quiet moments (regatta/index.js quiet)
@@ -2095,6 +2095,7 @@ async function boot() {
       await plugins.prime('boat', 'capture');   // kayaks: the shore grids and the asset in, the fleet made, the first pair laid in view (v1's capture start)
       feelFrame();   // the speed feel's lee foam for the first frame (the settled pose)
       await plugins.prime('tessie', 'capture');   // Tessie (a capture only with ?tessie=): the model in; ?tessie=now places a sighting now
+      await plugins.prime('glider', 'capture');   // ?airscene=: the glider on its path
       water.resetFoam(); hook.frames = 0; hook.resetCounters();   // the ring's frames leave no trace: the first counted frame is M2's first frame
     }
     drawFrame(); await graph.settle();
