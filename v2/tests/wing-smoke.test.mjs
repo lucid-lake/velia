@@ -1,10 +1,13 @@
 // The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
 // through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
-// ring wrapping in two writes, nothing drawn once the last trail has faded; and the glider laying it (living/gliderPlayer.js): only as
-// G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
+// ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a thin soft line at birth, widening only a little,
+// curling round (no corners) in mixed sizes, its two threads a span apart, puffing and thinning, and dark grey whatever the sun and the
+// haze, a backlit trail at golden hour never orange or bright (the shader's twins); and the glider laying it
+// (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeInk, smokePx, smokeSeen } from '../render/wingSmoke.js';
+import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { HANG } from '../render/gliderMesh.js';
@@ -26,6 +29,140 @@ test('the tips: each craft\'s two wingtips, mirrored across its keel, turned wit
   }
   const swung = wingTips(level('para', { swing: { roll: 0.2, pitch: 0 } })), still = wingTips(level('para'));
   assert.ok(Math.abs(swung[0] - still[0]) > 0.5, 'the paraglider\'s canopy tips swing with it');
+});
+
+// the puffs' widest and thinnest along a long trail
+function puffRange(k) {
+  const r = { w: [Infinity, 0], a: [Infinity, 0] };
+  for (let s = 0; s < 3000; s += 0.05) { const p = smokePuff(s, k); r.w = [Math.min(r.w[0], p.w), Math.max(r.w[1], p.w)]; r.a = [Math.min(r.a[0], p.a), Math.max(r.a[1], p.a)]; }
+  return r;
+}
+test('thin at birth (under 0.15 m at its widest puff, as an air show\'s trail at the same distance), widening only a little as it ages', () => {
+  const widest = Math.max(puffRange(0).w[1], puffRange(1).w[1]);
+  assert.ok(smokeWidth(0) * widest <= 0.15, `${(smokeWidth(0) * widest).toFixed(3)} m wide at birth, its widest puff`);
+  for (const age of [5, 20, SMOKE.lifeS[1]]) assert.ok(smokeWidth(age) > smokeWidth(0) && smokeWidth(age) <= 3 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`);
+});
+
+test('a soft line at any depth: by a chase camera its core at most 1.3 px a side, never a band; far off a faint line, not gone', () => {
+  const fy = 1 / Math.tan((55 * Math.PI) / 360);   // a 55° view
+  for (const resY of [720, 1440]) {
+    const k = resY / 720;
+    for (const depth of [3, 5, 10]) {
+      const d = smokePx(smokeWidth(0), depth, fy, resY);
+      assert.ok(d.half <= 1.3 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side`);
+    }
+    // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
+    const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
+    assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.33, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
+    assert.ok(far.half >= SMOKE.minPx * k && far.alpha < 0.5, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
+  }
+});
+
+test('it puffs and thins along the trail: wider where denser, its alpha translucent at the thin stretches, each tip its own', () => {
+  for (const k of [0, 1]) {
+    const r = puffRange(k);
+    assert.ok(r.w[0] <= 0.8 && r.w[1] >= 1.25 && r.a[0] <= 0.7 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
+  }
+  const p = smokePuff(50, 0), q = smokePuff(50, 1);
+  assert.ok(p.w !== q.w);
+  assert.ok(SMOKE.alpha <= 0.8, `the core ${SMOKE.alpha}: translucent, not solid`);
+});
+
+// the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
+const line = (k, age, fromM, lenM, axis, h) => Array.from({ length: Math.round(lenM / h) + 1 }, (_, i) => smokeKink(fromM + i * h, age, k)[axis]);
+// the largest turn (deg) between neighbouring steps h m long
+function maxTurn(Y, h) {
+  let m = 0;
+  for (let i = 2; i < Y.length; i++) m = Math.max(m, Math.abs(Math.atan((Y[i] - Y[i - 1]) / h) - Math.atan((Y[i - 1] - Y[i - 2]) / h)));
+  return (m * 180) / Math.PI;
+}
+test('curled round, not kinked: no corner anywhere, hooks and S-curls of mixed sizes, irregular, the trail keeping its direction', () => {
+  for (const k of [0, 1]) for (const axis of [0, 1]) {
+    // round: the turn between neighbouring steps falls with the step (a corner keeps its whole turn however fine the step)
+    const coarse = maxTurn(line(k, 15, 40, 400, axis, 0.02), 0.02), fine = maxTurn(line(k, 15, 40, 400, axis, 0.004), 0.004);
+    assert.ok(fine <= 0.35 * coarse, `tip ${k}, axis ${axis}: the sharpest turn ${coarse.toFixed(1)}° a 2 cm step, ${fine.toFixed(1)}° a 4 mm step`);
+    // the hooks: where the curvature peaks over 0.5 /m (a bend of radius under 2 m)
+    const h = 0.02, Y = line(k, 15, 40, 400, axis, h), kap = [];
+    for (let i = 1; i < Y.length - 1; i++) { const d1 = (Y[i + 1] - Y[i - 1]) / (2 * h), d2 = (Y[i + 1] - 2 * Y[i] + Y[i - 1]) / (h * h); kap.push(Math.abs(d2) / (1 + d1 * d1) ** 1.5); }
+    const hooks = [];
+    for (let i = 1; i < kap.length - 1; i++) if (kap[i] > 0.5 && kap[i] > kap[i - 1] && kap[i] >= kap[i + 1]) hooks.push([i * h, 1 / kap[i]]);
+    const radii = hooks.map((x) => x[1]).sort((a, b) => a - b), gaps = hooks.slice(1).map((x, i) => x[0] - hooks[i][0]);
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length, cv = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length) / mean;
+    assert.ok(hooks.length >= 120, `tip ${k}, axis ${axis}: ${hooks.length} hooks in 400 m`);
+    const mid = radii[radii.length >> 1];
+    assert.ok(radii.at(-1) >= 4 * radii[0] && mid < 1.2, `mixed sizes: radii ${radii[0].toFixed(2)} to ${radii.at(-1).toFixed(2)} m, the middle ${mid.toFixed(2)} m`);
+    assert.ok(cv >= 0.5, `irregular, not a sine: the gaps between hooks vary by ${cv.toFixed(2)} of their mean`);
+    // its direction kept: the line's slope off its axis small on the whole
+    const slope = Math.sqrt(Y.slice(1).reduce((a, y, i) => a + ((y - Y[i]) / h) ** 2, 0) / (Y.length - 1));
+    assert.ok(slope <= 0.6, `the trail runs along its way: rms slope ${slope.toFixed(2)}`);
+  }
+  // fresh from the nozzle the trail is still nearly straight
+  assert.ok(Math.max(...line(0, 0.05, 40, 40, 0, 0.02).map(Math.abs)) < 0.05, 'fresh: straight');
+});
+
+test('the ink kept: a piece\'s alpha falls as its curls stretch it, so a tight coil seen from afar never stacks into a dark bead', () => {
+  const ds = SMOKE.spacingM / SMOKE.sub;
+  for (const k of [0, 1]) {
+    let worst = 0, least = 1;
+    for (let s = 40; s < 440; s += ds) {
+      const a = smokeKink(s, 15, k), b = smokeKink(s + ds, 15, k), len = Math.hypot(ds, b[0] - a[0], b[1] - a[1]), ink = smokeInk(s, s + ds, 15, k);
+      // the ink a piece lays (its alpha × its curled length) never more than its share of the trail's run, but at the floor inkMin
+      if (ink > SMOKE.inkMin) worst = Math.max(worst, (ink * len) / ds);
+      least = Math.min(least, ink);
+    }
+    assert.ok(worst <= 1 + 1e-9 && least < 0.9 && least >= SMOKE.inkMin, `tip ${k}: at most ${worst.toFixed(3)} of the run's ink; the least kept ${least.toFixed(2)}`);
+  }
+  assert.equal(smokeInk(50, 50 + ds, 0, 0), 1, 'fresh and straight: all of it');
+});
+
+test('two threads a span apart: the long meanders shared, the tips\' own curls never closing the gap by more than a fifth of the smallest span', () => {
+  const span = Math.min(dist(wingTips(level('para'))), HANG.spanM, SAIL_WING.spanM);
+  let worst = 0;
+  for (const age of [5, 15, 30]) for (let s = 0; s < 2000; s += 0.25) {
+    const a = smokeKink(s, age, 0), b = smokeKink(s, age, 1);
+    worst = Math.max(worst, Math.hypot(a[0] - b[0], a[1] - b[1]));
+  }
+  assert.ok(worst <= 0.2 * span, `the threads' offsets differ by at most ${worst.toFixed(2)} m (the span ${span.toFixed(1)} m)`);
+  assert.notDeepEqual(smokeKink(100, 15, 0), smokeKink(100, 15, 1), 'each its own curls');
+});
+
+// the sun's light at the lake (render/sky.js's atmosphere: Rayleigh, Mie and ozone along the ray to the top) at an elevation (deg)
+function sunAt(elevDeg) {
+  const r0 = ATMO.Rg + SUN.lakeAltKm, mu = Math.sin((elevDeg * Math.PI) / 180), b = r0 * mu, d = -b + Math.sqrt(b * b - r0 * r0 + ATMO.Rt ** 2), n = 400, od = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const t = ((i + 0.5) / n) * d, h = Math.sqrt(r0 * r0 + t * t + 2 * r0 * t * mu) - ATMO.Rg;
+    const ray = Math.exp(-h / ATMO.rayleighH), mie = Math.exp(-h / ATMO.mieH), oz = Math.max(0, 1 - Math.abs(h - ATMO.ozoneCentre) / ATMO.ozoneWidth);
+    for (let c = 0; c < 3; c++) od[c] += (ATMO.rayleigh[c] * ray + (ATMO.mie + ATMO.mieAbs) * mie + ATMO.ozone[c] * oz) * (d / n);
+  }
+  return od.map((o) => SUN.illuminance * Math.exp(-o));
+}
+const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+
+test('dark neutral grey in any sun: backlit at golden hour it may warm a little, never orange, never bright', () => {
+  for (const elev of [2, 4, 8, 15, 30, 60]) {
+    const sun = sunAt(elev);
+    // the sun alone (no sky light to grey it): the colour's saturation and its share of the sun's light
+    const back = smokeLit([0, 0, 0], sun, 1), side = smokeLit([0, 0, 0], sun, 0);
+    assert.ok(sat(back) <= 0.35, `sun ${elev}°: backlit saturation ${sat(back).toFixed(2)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
+    assert.ok(lum(back) <= 1.5 * lum(side), `sun ${elev}°: backlit ${(lum(back) / lum(side)).toFixed(2)} × the side-lit trail`);
+    assert.ok(lum(back) <= 0.012 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light: dark`);
+  }
+});
+
+test('the air: the trail takes the land\'s share of the aerial perspective, greyed, so the haze never paints it paler or tan', () => {
+  const lit = [0.002, 0.002, 0.002], T = [0.7, 0.75, 0.8];
+  for (const inS of [[0.5, 0.45, 0.4], [0.6, 0.38, 0.18]]) {   // a warm haze, a golden one
+    const seen = smokeSeen(lit, T, inS);
+    // the ground's air (sky.js aerialLand: mix(col, col × T + inS, hazeK)) for a shadowed forest as dark as the trail
+    const land = lit.map((c, i) => c + (c * T[i] + inS[i] - c) * LAND_LOOK.hazeK);
+    assert.ok(lum(seen) <= lum(land) + 1e-9, `the trail ${lum(seen).toFixed(4)}, the land ${lum(land).toFixed(4)}`);
+    assert.ok(lum(seen) < 0.2 * lum(inS), `the air on it ${(lum(seen) / lum(inS)).toFixed(2)} of the full in-scatter`);
+    assert.ok(sat(seen) <= 0.15, `through the haze (its own saturation ${sat(inS).toFixed(2)}): ${sat(seen).toFixed(2)}, grey`);
+  }
+  // lit by a golden sky and a low sun, backlit: the light greyed too
+  const gold = smokeLit([0.9, 0.55, 0.3], sunAt(3), 1);
+  assert.ok(sat(gold) <= 0.2, `a golden sky's light on it: saturation ${sat(gold).toFixed(2)}`);
 });
 
 // a device that keeps every write: [buffer label, byte offset, the floats written]
@@ -63,7 +200,7 @@ test('a point each spacingM flown through the air, placed and timed between the 
   S.update(1.1, null); S.update(1.2, null);
   assert.equal(points(g.writes).length, n, 'off: nothing more laid'); assert.equal(S.stats.alive, true, 'the trail still hangs');
   S.draw({ setPipeline() {}, setBindGroup() {}, draw: (v, k) => { c.v = v; c.k = k; } }, c);
-  assert.deepEqual([c.v, c.k, c.calls], [6, 2 * SMOKE.slots, 1], 'both tips\' ribbons in one instanced draw');
+  assert.deepEqual([c.v, c.k, c.calls], [6 * SMOKE.sub, 2 * SMOKE.slots, 1], 'both tips\' ribbons in one instanced draw, each segment in SMOKE.sub pieces');
   S.update(1 + SMOKE.lifeS[1], null);
   assert.equal(S.stats.alive, false, 'gone once the last point has lived its longest');
   S.draw({ setPipeline() { throw new Error('recorded'); } }, c);

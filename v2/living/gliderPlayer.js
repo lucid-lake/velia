@@ -210,6 +210,7 @@ export function createGliderPlayer(ctx) {
   const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
   // the wingtip smoke: on as G left it, else during a course; the tips, the distance flown through the air, the wind's slow mean
   const smokeOn = () => ctx.smokePick?.() ?? !!S.game;
+  const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
   let moteN = 0, endCard = null, dials = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
@@ -229,7 +230,7 @@ export function createGliderPlayer(ctx) {
     // on a hill launch's ramp, from the first run on: R or Space starts already flying
     if (S.run && (e.code === 'KeyR' || e.code === 'Space') && ctx.ranOnce?.()) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) release(); return true; }
     if (e.code === 'KeyR' && S.game) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) self.retry(); return true; }   // a course: Retry at any time
-    if (e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) ctx.setSmoke?.(!smokeOn()); return true; }   // the wingtip smoke on or off, kept
+    if (e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) toggleSmoke(); return true; }   // the wingtip smoke on or off, kept
     if (GLIDER_KEYS.has(e.code)) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) { held.add(e.code); if (e.code === 'KeyC') S.viewEdge = true; }
@@ -828,6 +829,9 @@ export function createGliderPlayer(ctx) {
     get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
     get craftId() { return S.active ? polar.id : null; },
     get flight() { return S.active && S.craft ? flightOf(S.pro) : null; },
+    // the craft menu's Wingtip smoke row while you fly: lit while it smokes (null on the boat), a press turns it the other way (as G)
+    get smoking() { return S.active ? smokeOn() : null; },
+    toggleSmoke() { if (S.active) toggleSmoke(); },
     // the craft id, saved as the card's pick: aloft, it is flown on from here (inPlace); on the ground or in the water, a fresh Launch
     switchCraft(id) {
       if (!S.active || !S.craft || S.veilT || id === polar.id || !POLARS[id]) return false;
