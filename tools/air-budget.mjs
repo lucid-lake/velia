@@ -76,7 +76,12 @@ async function safariSession() {
   const dport = +(process.env.LAKESHORE_DRIVER_PORT ?? 5962), D = `http://127.0.0.1:${dport}`;
   const drv = spawn('safaridriver', ['-p', String(dport)], { stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 1500));
-  const call = async (method, path, body) => { const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json(); if (j.value?.error) throw new Error(`${path}: ${j.value.error} ${j.value.message}`); return j.value; };
+  const call = async (method, path, body) => {
+    const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json();
+    if (j.value?.error) throw new Error(`${path}: ${j.value.error} ${j.value.message}`);
+    return j.value;
+  };
   let sid = null;
   const close = async () => { try { if (sid) await call('DELETE', `/session/${sid}`); } catch { /* gone */ } drv.kill('SIGTERM'); };
   try {
@@ -87,7 +92,8 @@ async function safariSession() {
   return {
     open: (u) => call('POST', `/session/${sid}/url`, { url: u }),
     run: async (fn, arg) => {
-      const script = `const done = arguments[arguments.length - 1]; (${fn})(${JSON.stringify(arg ?? null)}).then((v) => done(JSON.stringify(v ?? null)), (e) => done(JSON.stringify({ __err: String(e && e.stack || e) })));`;
+      const script = `const done = arguments[arguments.length - 1]; (${fn})(${JSON.stringify(arg ?? null)})`
+        + '.then((v) => done(JSON.stringify(v ?? null)), (e) => done(JSON.stringify({ __err: String(e && e.stack || e) })));';
       const o = JSON.parse(await call('POST', `/session/${sid}/execute/async`, { script, args: [] })); if (o?.__err) throw new Error(o.__err); return o;
     },
     close,
@@ -106,7 +112,8 @@ async function fly({ seconds, keep, tag }) {
   const air = V().air(); air.t = 0;   // the path from its start
   R.mark(`${tag}:s`); await R.sleep(seconds * 1000); R.mark(`${tag}:e`);
   const q = V().quality?.state;
-  return { frames: R.between(`${tag}:s`, `${tag}:e`), held: R.beats.filter(([t]) => t > performance.now() - seconds * 1000).length, level: q?.level ?? null, scale: V().stats?.().scale ?? null, errors: R.errors.slice(0, 5) };
+  const held = R.beats.filter(([t]) => t > performance.now() - seconds * 1000).length;
+  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, errors: R.errors.slice(0, 5) };
 }
 
 const load = () => loadavg()[0];
@@ -122,7 +129,8 @@ try {
       if (r.failed) { results.push({ scene: id, browser: BROWSER, layers, failed: r.failed }); console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} FAILED: ${r.failed}`); break; }
       const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), errors: r.errors };
       results.push(row);
-      console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`);
+      console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, `
+        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`);
     }
   }
 } finally { await S.close(); server.close(); }

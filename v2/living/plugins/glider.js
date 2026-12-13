@@ -70,7 +70,10 @@ export const GLIDER = {
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });
-        if (g.air) g.play = g.air.flyScene(g.play, g.air.scene, { id: c.flags.airscene, groundAt: (x, z) => c.terrain.field.height(x, z), enter: () => c.activities.enter('glider', { entry: 'swap' }), card: c.P.headless ? () => false : cardUp });
+        if (g.air) {   // ?airscene=: the scene's path on the player
+          g.play = g.air.flyScene(g.play, g.air.scene, { id: c.flags.airscene, groundAt: (x, z) => c.terrain.field.height(x, z),
+            enter: () => c.activities.enter('glider', { entry: 'swap' }), card: c.P.headless ? () => false : cardUp });
+        }
         return g.play;
       });
       // ?airscene=<id> on a live page: the pack fetched at once, and the glider entered as the card goes (the scene's step asks)

@@ -27,7 +27,8 @@ export function createAirLoading({ host, phase, doc = globalThis.document, now =
   function mount(h) {
     if (!doc.getElementById('lk-air-css')) { const st = doc.createElement('style'); st.id = 'lk-air-css'; st.textContent = CSS; doc.head.appendChild(st); }
     el = doc.createElement('div'); el.className = 'lk-air';
-    el.innerHTML = `<div class="lk-air-line" role="progressbar" aria-label="Loading the glider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">${voyageBarHtml()}<p class="lk-air-say" aria-live="polite"></p></div>`;
+    el.innerHTML = '<div class="lk-air-line" role="progressbar" aria-label="Loading the glider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">'
+      + `${voyageBarHtml()}<p class="lk-air-say" aria-live="polite"></p></div>`;
     say = el.querySelector('.lk-air-say');
     h.appendChild(el);
   }
@@ -39,7 +40,10 @@ export function createAirLoading({ host, phase, doc = globalThis.document, now =
   function paint(s) {
     const a = airStage(s);
     if (a.line !== line) { line = a.line; say.textContent = line; }
-    if (a.f !== f) { f = a.f; bar.view(f, Math.max(AIR_LOADING.leftMinMs, AIR_PACK.firstS * 1000 - (now() - run.t0)), a.next); el.firstChild.setAttribute('aria-valuenow', String(Math.round(f * 100))); }
+    if (a.f === f) return;
+    f = a.f;
+    bar.view(f, Math.max(AIR_LOADING.leftMinMs, AIR_PACK.firstS * 1000 - (now() - run.t0)), a.next);   // the glide aims at the first load's target
+    el.firstChild.setAttribute('aria-valuenow', String(Math.round(f * 100)));
   }
   function end() { bar?.stop(); bar = null; el?.classList.remove('on'); shown = false; run = null; }
   function tick() {

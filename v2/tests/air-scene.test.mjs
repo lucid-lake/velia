@@ -41,7 +41,8 @@ test('the played glider: asked in once the card is down, then placed on the path
   const placed = [], card = { up: true };
   const wing = { active: false, entering: false, craft: null, step() {}, camera: (dt, c) => c, place: (p) => placed.push(p) };
   let asks = 0;
-  const T = flyScene(wing, AIR_SCENES.emerald, { id: 'emerald', groundAt: ground, card: () => card.up, enter: async () => { asks++; await null; wing.active = true; wing.craft = {}; return { ok: true }; } });
+  const enter = async () => { asks++; await null; wing.active = true; wing.craft = {}; return { ok: true }; };
+  const T = flyScene(wing, AIR_SCENES.emerald, { id: 'emerald', groundAt: ground, card: () => card.up, enter });
   T.step(1 / 60); assert.equal(asks, 0, 'not under the card');
   card.up = false; T.step(1 / 60); assert.equal(T.air.flying, false, 'asked: not in yet'); await new Promise((r) => setTimeout(r, 0));
   assert.equal(asks, 1);

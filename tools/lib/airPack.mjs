@@ -9,7 +9,12 @@ const dynamics = (src) => [...src.matchAll(/import\(\s*["'`]\.\/([\w.-]+\.js)["'
 export function airPackFiles({ code, entries, mark }) {
   const glider = [...code.keys()].find((f) => code.get(f).includes(mark));
   if (!glider) throw new Error(`air pack: no chunk names ${JSON.stringify(mark)}`);
-  const closeOver = (starts) => { const set = new Set(); const walk = (f) => { if (set.has(f) || !code.has(f)) return; set.add(f); for (const g of statics(code.get(f))) walk(g); }; for (const s of starts) walk(s); return set; };
+  const closeOver = (starts) => {
+    const set = new Set();
+    const walk = (f) => { if (set.has(f) || !code.has(f)) return; set.add(f); for (const g of statics(code.get(f))) walk(g); };
+    for (const s of starts) walk(s);
+    return set;
+  };
   const b0 = closeOver(entries);
   const boot = closeOver([...b0, ...[...b0].flatMap((f) => dynamics(code.get(f))).filter((f) => f !== glider)]);
   return [...closeOver([glider])].filter((f) => !boot.has(f));

@@ -22,9 +22,15 @@ const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=of
 const MB = 1e6;
 
 // a module's imports (relative paths: static, and with dyn its dynamic ones too), resolved to absolute files
-const importsOf = (file, dyn) => [...readFileSync(file, 'utf8').matchAll(/^\s*(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|^\s*import\s*['"](\.[^'"]+)['"]|\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/gm)]
+const IMPORT = /^\s*(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|^\s*import\s*['"](\.[^'"]+)['"]|\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/gm;
+const importsOf = (file, dyn) => [...readFileSync(file, 'utf8').matchAll(IMPORT)]
   .filter((m) => dyn || !m[3]).map((m) => resolve(dirname(file), m[1] ?? m[2] ?? m[3])).filter((f) => existsSync(f) && /\.(m?js|json)$/.test(f));
-const closure = (starts, { dyn = false, stop = null } = {}) => { const set = new Set(); const walk = (f) => { if (set.has(f) || f === stop) return; set.add(f); if (/\.m?js$/.test(f)) for (const g of importsOf(f, dyn)) walk(g); }; for (const s of starts) walk(s); return set; };
+const closure = (starts, { dyn = false, stop = null } = {}) => {
+  const set = new Set();
+  const walk = (f) => { if (set.has(f) || f === stop) return; set.add(f); if (/\.m?js$/.test(f)) for (const g of importsOf(f, dyn)) walk(g); };
+  for (const s of starts) walk(s);
+  return set;
+};
 // the pack: what only the glider's chunk brings (its static graph less everything the page reaches without it, lazy chunks too)
 const CHUNK = resolve(V2, 'living/gliderPlay.js');
 const rest = closure([resolve(V2, 'start.js'), resolve(V2, 'ui/loading.js')], { dyn: true, stop: CHUNK });
@@ -37,7 +43,10 @@ const inPack = (urls) => { const P = new Set(PACK); return [...new Set(urls.map(
 const GPU_BYTES = () => {
   const live = new Map(), D = globalThis.GPUDevice?.prototype, B = globalThis.GPUBuffer?.prototype, T = globalThis.GPUTexture?.prototype;
   if (!D) return;
-  const texBytes = (d) => { const s = d.size, w = s.width ?? s[0], hh = s.height ?? s[1] ?? 1, l = s.depthOrArrayLayers ?? s[2] ?? 1; return w * hh * l * 4 * (d.sampleCount ?? 1) * (d.mipLevelCount > 1 ? 1.34 : 1); };
+  const texBytes = (d) => {
+    const s = d.size, w = s.width ?? s[0], hh = s.height ?? s[1] ?? 1, l = s.depthOrArrayLayers ?? s[2] ?? 1;
+    return w * hh * l * 4 * (d.sampleCount ?? 1) * (d.mipLevelCount > 1 ? 1.34 : 1);
+  };
   const wrap = (name, bytes) => { const f = D[name]; D[name] = function (d) { const o = f.call(this, d); live.set(o, [d.label ?? '', bytes(d)]); return o; }; };
   wrap('createBuffer', (d) => d.size); wrap('createTexture', texBytes);
   for (const P of [B, T]) { const f = P.destroy; P.destroy = function () { live.delete(this); return f.call(this); }; }
@@ -51,7 +60,8 @@ const bootDesk = (extra = {}) => h.boot({ viewport: [1280, 720], query: Q, perso
 const pickOnCard = async (t) => { await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.page.click('#lk-load .lk-links .lk-go'); };
 
 try {
-  check(PACK.length > 20 && PACK.some((f) => f.endsWith('living/gliderPlayer.js')) && PACK.some((f) => f.endsWith('render/glider.js')), `the pack in source: ${PACK.length} files, the player and the wing among them`);
+  const has = (end) => PACK.some((f) => f.endsWith(end));
+  check(PACK.length > 20 && has('living/gliderPlayer.js') && has('render/glider.js'), `the pack in source: ${PACK.length} files, the player and the wing among them`);
   {
     const fetched = [];
     const t = await bootDesk();
@@ -67,7 +77,10 @@ try {
     const seen = { shown: false, retry: false, line: null, moved: null };
     for (let i = 0; i < 400; i++) {
       await t.pause(50);
-      const s = await t.eval(() => ({ L: window.__velia.airLoading(), fly: (() => { const V = window.__velia; return V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft'; })() }), null, `loading ${i}`);
+      const s = await t.eval(() => {
+        const V = window.__velia;
+        return { L: V.airLoading(), fly: V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft' };
+      }, null, `loading ${i}`);
       if (s.L?.shown) { seen.shown = true; seen.line ??= s.L.line; if (/Trying again/.test(s.L.line)) seen.retry = true; }
       if (s.L?.shown && seen.moved == null) {
         const at = () => t.eval(() => { const m = getComputedStyle(document.querySelector('.lk-air .lk-sailed')).transform; return m === 'none' ? 0 : +m.slice(7).split(',')[0]; }, null, 'the bar');
@@ -76,7 +89,10 @@ try {
       }
       if (s.fly) break;
     }
-    const shot = await t.eval(() => { const el = document.querySelector('.lk-air'); return el ? { line: !!el.querySelector('.lk-line .lk-psloop svg'), say: el.querySelector('.lk-air-say')?.textContent ?? '' } : null; }, null, 'the screen');
+    const shot = await t.eval(() => {
+      const el = document.querySelector('.lk-air');
+      return el ? { line: !!el.querySelector('.lk-line .lk-psloop svg'), say: el.querySelector('.lk-air-say')?.textContent ?? '' } : null;
+    }, null, 'the screen');
     check(seen.shown && shot?.line, `the loading screen showed the voyage line in the veil (first line "${seen.line}")`);
     check(seen.retry && tries >= 2, `the dropped line: the caption said so and the chunk was asked for again (${tries} requests)`);
     check(seen.moved && seen.moved[1] > seen.moved[0], `the bar moved on by itself (${seen.moved?.map((v) => v.toFixed(3)).join(' to ')})`);
@@ -94,18 +110,22 @@ try {
     await t.sailFor(1);
     const back = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() }), null, 'the GPU bytes back on the boat');
     check(air.glider > 0 && back.glider === 0, `the wing's GPU buffers given back: ${(air.glider / MB).toFixed(2)} MB in flight, ${(back.glider / MB).toFixed(2)} MB back on the boat`);
-    check(Math.abs(back.all - sail0) <= 10 * MB, `the page's live GPU bytes within 10 MB of the boat's before the pick (${(sail0 / MB).toFixed(1)} MB, ${(air.all / MB).toFixed(1)} MB flying, ${(back.all / MB).toFixed(1)} MB back)`);
+    const mb = (n) => `${(n / MB).toFixed(1)} MB`;
+    check(Math.abs(back.all - sail0) <= 10 * MB, `the page's live GPU bytes within 10 MB of the boat's before the pick (${mb(sail0)}, ${mb(air.all)} flying, ${mb(back.all)} back)`);
     check(t.errors.length === 0, `no page errors (${t.errors[0] ?? 'none'})`);
     await t.close();
   }
   {
     // a 50 Mbit/s line, no cache: the first pick; then a reload with the cache and a pick again
-    const line = async (s) => { await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: (AIR_PACK.lineMbps * 1e6) / 8, uploadThroughput: (10 * 1e6) / 8 }); };
+    const line = (s) => s.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: (AIR_PACK.lineMbps * 1e6) / 8, uploadThroughput: 10e6 / 8 });
     const t = await bootDesk({ cdp: async (s) => { await s.send('Network.enable'); } });
     const time = async (what) => {
       const t0 = Date.now();
       await pickOnCard(t);
-      await t.until(() => { const V = window.__velia, v = document.querySelector('body > div[data-veil="page"]'); return V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft' && (!v || +getComputedStyle(v).opacity < 0.05); }, null, { what, within: 60, timeout: 120000, step: 1 / 30, alsoWall: true });
+      await t.until(() => {
+        const V = window.__velia, v = document.querySelector('body > div[data-veil="page"]');
+        return V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft' && (!v || +getComputedStyle(v).opacity < 0.05);
+      }, null, { what, within: 60, timeout: 120000, step: 1 / 30, alsoWall: true });
       return Date.now() - t0;
     };
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await line(t.cdp);
@@ -113,7 +133,6 @@ try {
     h.budget(first, AIR_PACK.firstS * 1000, `the air pack's first load on a ${AIR_PACK.lineMbps} Mbit/s line, the pick to the glider flying`);
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
     await t.reload();
-    await t.until(() => document.getElementById('lk-load')?.dataset.state === 'home' && !!document.querySelector('#lk-load .lk-ledger [data-vb=glider]'), null, { what: 'the card again', timeout: 120000, step: 1 / 30 });
     const cached = await time('a pick again from the cache');
     h.budget(cached, AIR_PACK.cachedS * 1000, 'the air pack from the browser\'s cache, the pick to the glider flying');
     check(t.errors.length === 0, `no page errors on the slow line (${t.errors[0] ?? 'none'})`);

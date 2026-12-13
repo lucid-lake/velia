@@ -14,7 +14,11 @@ const FRAMES = 90, LIMIT_MS = 100;
 try {
   for (const id of Object.keys(AIR_SCENES)) {
     const t = await h.boot({ viewport: [1280, 720], query: `${airQuery(id)}&attract=0&mute=1`,
-      ready: () => { const L = document.getElementById('lk-load'); if (L?.dataset.state === 'home') L.querySelector('.lk-links .lk-go')?.click(); return !!window.__velia.air?.()?.flying; } });   // the first card's go
+      ready: () => {   // the first card's go, then the scene flying
+        const L = document.getElementById('lk-load');
+        if (L?.dataset.state === 'home') L.querySelector('.lk-links .lk-go')?.click();
+        return !!window.__velia.air?.()?.flying;
+      } });
     await t.sailFor(3);   // the veil up, the start's streams in
     const ms = await t.eval(async (n) => {
       const out = [];
