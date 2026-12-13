@@ -32,11 +32,13 @@ export const CANOPY_MAP = Object.freeze({
   tipTexels: 0.6,      // the shadow's tip ends round, this many texels across its radius (a sharper one thins away between texels)
   edgeM: 60,           // the terrain's blend into the far rule over the map's edge
 });
-// the terrain's read: under a crown the sky's light falls by skyUnder (the crown hides most of the sky above it)
-export const CANOPY_MAP_LOOK = Object.freeze({ skyUnder: 0.6 });
+// the terrain's read: under a crown the sky's light falls by skyUnder (the crown hides part of the sky above it)
+export const CANOPY_MAP_LOOK = Object.freeze({ skyUnder: 0.35 });
 // the crowns' shape and opacity by the record's data layer (forest/format.js LAYERS, then the extra data layers): the crown base
-// over the height (render/forest.js SHAPES cb) and how much sun a crown stops (an open pine less than a dense fir; a snag little)
-const KIND = { pine: [0.4, 0.72], lodgepole: [0.45, 0.7], whitefir: [0.06, 0.88], redfir: [0.07, 0.9], cedar: [0.05, 0.86], snag: [0.55, 0.25], shrub: [0.0, 0.8], aspen: [0.36, 0.7], jeffrey: [0.39, 0.72] };
+// over the height (render/forest.js SHAPES cb), how much sun a crown stops (an open pine less than a dense fir; a snag little), and
+// the widest the card draws its crown over the tree's height (render/forest.js: SXZ_MAX × rho; the snag and the shrub 1.6 × rho)
+const KIND = { pine: [0.4, 0.72, 0.42], lodgepole: [0.45, 0.7, 0.24], whitefir: [0.06, 0.88, 0.47], redfir: [0.07, 0.9, 0.43], cedar: [0.05, 0.86, 0.47],
+  snag: [0.55, 0.25, 0.14], shrub: [0.0, 0.6, 1.6], aspen: [0.36, 0.7, 0.46], jeffrey: [0.39, 0.72, 0.48] };
 const kindOf = (id) => KIND[Object.keys(KIND).find((k) => id.startsWith(k))] ?? KIND.pine;
 export const CROWN_OF = Object.freeze(Array.from({ length: 16 }, (_, dl) => {
   const s = dl < N_LAYERS ? SPECIES[dl] : SPECIES.find((x) => x.data === dl);
@@ -51,7 +53,7 @@ struct MU { x0: f32, z0: f32, texel: f32, n: f32, k: vec4f }
 
 export const CANOPY_MAP_WGSL = `${COMMON}
 @group(0) @binding(1) var<storage, read> inst: array<vec4f>;
-var<private> CROWN: array<vec2f, 16> = array<vec2f, 16>(${CROWN_OF.map(([cb, a]) => `vec2f(${f(cb)}, ${f(a)})`).join(', ')});
+var<private> CROWN: array<vec3f, 16> = array<vec3f, 16>(${CROWN_OF.map(([cb, a, w]) => `vec3f(${f(cb)}, ${f(a)}, ${f(w)})`).join(', ')});
 struct MV { @builtin(position) pos: vec4f, @location(0) w: vec2f, @location(1) @interpolate(flat) a: vec4f, @location(2) @interpolate(flat) b: vec4f, @location(3) @interpolate(flat) kind: vec2f }
 // a tree's two quads (6 vertices each): 0-5 its crown's disc (shade), 6-11 its shadow's capsule round the line from its foot to its
 // top's shadow; a record not valid, or out of the window, is put off the target
@@ -60,7 +62,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) w: vec2f, @location(1) @
   var o: MV; o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
   if (((p >> 23u) & 1u) == 0u) { return o; }
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let c = CROWN[(p >> 18u) & 15u];
-  let R = clamp(${f(CANOPY.crownK)} * r, 0.5, ${f(CANOPY.rMax)});
+  let R = clamp(${f(CANOPY.crownK)} * r, 0.5, min(${f(CANOPY.rMax)}, c.z * h));   // (no wider than its card draws it)
   let foot = rec.xy; let tip = foot + M.k.xy * h;
   let shadow = vi >= 6u; let q = vi % 6u;
   let corner = vec2f(select(-1.0, 1.0, q == 1u || q == 2u || q == 4u), select(-1.0, 1.0, q == 2u || q == 4u || q == 5u));
@@ -95,7 +97,7 @@ fn segDist(p: vec2f, a: vec2f, b: vec2f) -> f32 { let ba = b - a; let t = clamp(
 @fragment fn fs(v: MV) -> @location(0) vec4f {
   let foot = v.a.xy; let base = v.a.zw; let tip = v.b.xy; let R = v.b.z;
   var d: f32;
-  if (v.kind.x < 0.5) { d = length(v.w - foot) - 0.9 * R; }
+  if (v.kind.x < 0.5) { d = length(v.w - foot) - 0.9 * R; d = d * M.texel / max(0.5 * R, M.texel); }   // (the shade's edge soft over half the crown)
   else { d = min(coneShadow(v.w, base, tip, R, min(${f(CANOPY_MAP.tipTexels)} * M.texel, 0.5 * R)), segDist(v.w, foot, base) - ${f(CANOPY_MAP.stem)}); }
   let cov = clamp(0.5 - d / M.texel, 0.0, 1.0) * v.kind.y;
   if (cov <= 0.0) { discard; }

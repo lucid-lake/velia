@@ -42,7 +42,8 @@ import { TOWNS_BIND, TOWNS_READ, TOWNS_PAINT_WGSL, startStandWgsl } from '../tow
 import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
-import { CANOPY_MAP_READ, CANOPY_MAP_LOOK } from './canopyMap.js';   // air mode: the trees' shade and shadows round the eye
+import { CANOPY_MAP_READ, CANOPY_MAP_LOOK } from './canopyMap.js';
+import { AIR_FLOOR_WGSL, AIR_FLOOR_PINE } from './airFloor.js';   // air mode's forest floor   // air mode: the trees' shade and shadows round the eye
 import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
@@ -575,6 +576,7 @@ ${PHOTO_READ}
 ${DETAIL_READ}
 ${CANOPY_READ}
 ${CANOPY_MAP_READ}
+${AIR_FLOOR_WGSL}
 ${STAND_TONE_WGSL}
 ${startGroundWgsl(ground)}const ROOT = ${TREE.origin.toFixed(1)}; const M1 = ${PATCH + 1}u; const RANGE0 = ${TREE.range0.toFixed(1)}; const MORPH = ${TREE.morph};
 ${WATER_WGSL}
@@ -760,6 +762,18 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       openW = (1.0 - fshare) * ${FLOOR_OPEN.toFixed(2)} * smoothstep(0.2, 0.5, m.a.a) * (1.0 - smoothstep(0.45, 0.8, steep)) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       A = mix(A, fl * mix(vec3f(1.0), clamp(A / max(fl, vec3f(1e-4)), vec3f(0.7), vec3f(1.6)), 0.35), openW);
     }
+    // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
+    // the fallen logs; in the clearings the dry meadow with its bare patches and a path
+    if (TU.cmap2.x > 0.5) {
+      let aw = cmapIn(p.xz) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      if (aw > 0.0) {
+        // under the stand where the trees really stand (the canopy grid's cover of the drawn trees), a meadow in its gaps where the
+        // ground is open (the open ground's understory weight)
+        let under = smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz);
+        A = mix(A, airDuff(p.xz, fp, cmapAt(p.xz).x), under * aw);
+        A = mix(A, airMeadow(p.xz, fp), saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw);
+      }
+    }
     // the detail layers' weights (v1's rules, from what the pixel knows): cliffs and the photo's bare rock → granite;
     // gentle bare ground → decomposed granite; the forest's floor → duff; low gentle ground at the water → sand; brush
     // on gentle ground → grass; the season's snow
@@ -793,6 +807,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
     // stone, not a smooth skin (the 1 m lidar holds the shape, not the ledges); a branch: forest and far ground skip it
     let rockW = max(cliffS, bare * (1.0 - lowFlat));
+    // air mode: small pines rooted in the granite's cracks (render/airFloor.js), on the sloping slabs (the photo's or the cover's bare
+    // rock on a slope; flat bare ground is decomposed granite), not the walls; each with its shadow on the rock
+    if (TU.cmap2.x > 0.5) {
+      let slab = max(cliffS, bare * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmapIn(p.xz) * (1.0 - snow);
+      if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
+    }
     // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
     // sand (tan to beige), richer lawn green, the same on every shore of the lake (checked against the bay's NAIP: beach 178,167,141)
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));
