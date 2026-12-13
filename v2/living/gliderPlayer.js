@@ -473,7 +473,7 @@ export function createGliderPlayer(ctx) {
     if (S.endAt != null && tReal >= S.endAt && !S.endShown) courseCard();
     const v = G.view, best = (ctx.bests?.() ?? {})[bestKey(S.course.id, G.craft, S.pro ? 'pro' : 'arcade')];
     hud?.paint(v, goalOf(S.course, G.craft, best ?? null));
-    ctx.gates?.()?.setNext(v.state === 'end' ? -1 : v.next);
+    ctx.gates?.()?.setNext(v.state === 'end' ? -1 : v.next, dt);   // the next gate; a passed one fades on the step
   }
   // down in a course (a crash, or any landing where a landing is not the course): a ring run holds on the hit, then flies on from the
   // last gate; the others end there (the proximity run banks its score)
