@@ -20,7 +20,8 @@ try {
   await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   await t.page.click('#lk-load .lk-links .lk-go');
-  await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
+  await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null,
+    { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
   const smoke = () => t.eval(() => window.__velia.played.get('glider').stats().smoke, null, 'the smoke');
   await t.sailFor(6);
@@ -41,7 +42,8 @@ try {
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const off = await smoke(); await t.sailFor(1); const off2 = await smoke();
   const kept = await t.eval(() => import('/ui/settingsStore.js').then((m) => [m.pageSettings().chosen('gliderSmoke'), m.pageSettings().get('gliderSmoke')]), null, 'the kept choice');
-  check(!off.on && off2.points === off.points && off2.alive && kept[0] && kept[1] === false, `G: off (${off.points} points, then ${off2.points}; the trail still hangs: ${off2.alive}), kept ${JSON.stringify(kept)}`);
+  check(!off.on && off2.points === off.points && off2.alive && kept[0] && kept[1] === false,
+    `G: off (${off.points} points, then ${off2.points}; the trail still hangs: ${off2.alive}), kept ${JSON.stringify(kept)}`);
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const on = await smoke();
   check(on.on && on.points > off2.points, `G again: on (${on.points} points)`);

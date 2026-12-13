@@ -150,12 +150,18 @@ try {
     const without = LAYERS.filter((l) => !OFF.includes(l)).join(',');
     const runs = [['all', null], ...(OFF.length ? [[`-${OFF.join('-')}`, without], ['all again', null]] : []), ...(OFF.length && GPU ? [['all|-off', null, without]] : [])];
     for (const [layers, keep, alt] of runs) {
-      const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, alt: alt ?? null, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
+      const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, alt: alt ?? null, tag: `${id}-${results.length}` })
+        .catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
       if (r.failed) { results.push({ scene: id, browser: BROWSER, layers, failed: r.failed }); console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} FAILED: ${r.failed}`); break; }
-      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, gpuWork: r.gpuWork, gpuWorkP25: r.gpuWorkP25, gpuMean: r.gpuMean, gpuAltMean: r.gpuAltMean, gpuAltP25: r.gpuAltP25, samples: r.samples, smoke: r.smoke, ...frameReport(r.frames), errors: r.errors };
+      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held,
+        gpuWork: r.gpuWork, gpuWorkP25: r.gpuWorkP25, gpuMean: r.gpuMean, gpuAltMean: r.gpuAltMean, gpuAltP25: r.gpuAltP25, samples: r.samples, smoke: r.smoke,
+        ...frameReport(r.frames), errors: r.errors };
       results.push(row);
       console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, `
-        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms, GPU work ${row.gpuWork ?? '-'} ms (p25 ${row.gpuWorkP25 ?? '-'}, mean ${row.gpuMean ?? '-'})${row.gpuAltMean != null ? `; interleaved without: mean ${row.gpuAltMean} ms, p25 ${row.gpuAltP25}, so the layers off save ${(row.gpuMean - row.gpuAltMean).toFixed(3)} ms (mean), ${(row.gpuWorkP25 - row.gpuAltP25).toFixed(3)} ms (p25)` : ''}${row.smoke != null ? `, smoke ${row.smoke} points` : ''} (L${row.level}, load ${row.load})`);
+        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms, GPU work ${row.gpuWork ?? '-'} ms (p25 ${row.gpuWorkP25 ?? '-'}, mean ${row.gpuMean ?? '-'})`
+        + (row.gpuAltMean != null ? `; interleaved without: mean ${row.gpuAltMean} ms, p25 ${row.gpuAltP25}, so the layers off save `
+          + `${(row.gpuMean - row.gpuAltMean).toFixed(3)} ms (mean), ${(row.gpuWorkP25 - row.gpuAltP25).toFixed(3)} ms (p25)` : '')
+        + `${row.smoke != null ? `, smoke ${row.smoke} points` : ''} (L${row.level}, load ${row.load})`);
     }
   }
 } finally { await S.close(); server.close(); }

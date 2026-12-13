@@ -36,10 +36,14 @@ function fakeGpu() {
   const reg = { shader: (n, code) => ({ n, code }), add() {}, get: () => 'smoke-pipe' };
   return { device, reg, writes, destroyed };
 }
-const make = (g, slots) => createWingSmoke({ device: g.device, reg: g.reg, frameBGL: {}, frameStruct: 'struct Frame { cam: vec4f }', sky: { skyBGL: {}, skyBG: 'sky' }, hdrTarget: { format: 'rgba16float' }, slots });
+const make = (g, slots) => createWingSmoke({ device: g.device, reg: g.reg, frameBGL: {}, frameStruct: 'struct Frame { cam: vec4f }',
+  sky: { skyBGL: {}, skyBG: 'sky' }, hdrTarget: { format: 'rgba16float' }, slots });
 const lay = (x, s) => ({ tips: [x - 5, 100, 0, x + 5, 100, 0], s, dir: [1, 0], drift: [2, -1] });
 // the points the ring holds, in the order written: for the left tip { x, t0, s, cut }
-const points = (writes) => writes.filter(([l]) => l === 'glider-smoke').flatMap(([, , f]) => Array.from({ length: f.length / 16 }, (_, i) => ({ x: f[i * 16], t0: f[i * 16 + 3], drift: [f[i * 16 + 4], f[i * 16 + 5]], s: f[i * 16 + 6], cut: f[i * 16 + 7] > 5 })));
+const points = (writes) => writes.filter(([l]) => l === 'glider-smoke').flatMap(([, , f]) => Array.from({ length: f.length / 16 }, (_, i) => {
+  const o = i * 16;
+  return { x: f[o], t0: f[o + 3], drift: [f[o + 4], f[o + 5]], s: f[o + 6], cut: f[o + 7] > 5 };
+}));
 
 test('a point each spacingM flown through the air, placed and timed between the frames, in one write a frame; nothing laid while off', () => {
   const g = fakeGpu(), S = make(g);
@@ -89,7 +93,8 @@ function flyer(pick) {
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => false, height: () => 50, windField: { sample: () => ({ vx: 3, vz: 0, speed: 3 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false, veil: null, headless: true,
-    aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'hang', birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass: () => null, glider() {} }),
+    aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'hang',
+    birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass: () => null, glider() {} }),
     smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), smokePick: () => pick });
   G.swap();
   for (let i = 0; i < 120; i++) { G.camera(1 / 60, {}, null); G.step(1 / 60); }
