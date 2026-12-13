@@ -177,6 +177,8 @@ ${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4
 ${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;
   min-height:var(--lk-strip);width:100%}
 ${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
+/* the glider's course row (shown with the glider picked) under its strip, above the start; without an order it led the card, over the title */
+${P} .lk-ledger .lr[data-lr=course],
 ${P} .lk-ledger .lr[data-lr=place]{order:6}
 ${P} .lk-ledger .lr[data-lr=cond]{order:7}
 ${P} .lk-ledger .lr.vs{display:flex;flex-direction:column;align-items:stretch;gap:0;margin-top:6px;padding:0 0 4px;min-height:0;border-top:0;cursor:default}
