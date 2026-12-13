@@ -42,16 +42,16 @@ fn airDuff(xz: vec2f, fp: f32, shade: f32, sd: vec2f) -> vec3f {
   let mz = afEdge(vnoise(xz / 6.5 + vec2f(9.1, 3.3)) * 0.75 + n1 * 0.25, 0.6, 0.68, fp, 5.0);
   c = mix(c, ${v3(AIR_FLOOR.manzanita)} * (0.8 + 0.4 * n3), mz * (1.0 - 0.6 * shade));
   // boulders: few, broken outlines (the grain cuts their edge), each its own tone; a dome on the boulder's field: lit where the
-  // field falls toward the sun, shaded where it falls away, and its shadow on the duff away from the sun (gone past a 3 m pixel)
+  // field falls toward the sun, shaded where it falls away (read only on a boulder's own field), and its shadow on the duff away from
+  // the sun (gone past a 3 m pixel)
   let bf = vnoise(xz / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25;
   let bd = afEdge(bf, 0.74, 0.78, fp, 3.0);
   var bl = 1.0;
   if (fp < 3.0) {
-    let bfS = vnoise((xz + su * 0.6) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25;
-    let bsh = afEdge(vnoise((xz + su * (0.6 + 1.6 * sl)) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0) * (1.0 - bd);
     let fade = 1.0 - smoothstep(1.0, 3.0, fp);
+    let bsh = afEdge(vnoise((xz + su * (0.6 + 1.6 * sl)) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25, 0.74, 0.78, fp, 3.0) * (1.0 - bd);
     c *= 1.0 - 0.45 * bsh * sl * fade;
-    bl = 1.0 + clamp((bf - bfS) * 6.0, -0.45, 0.3) * sl * fade;
+    if (bd > 0.0) { let bfS = vnoise((xz + su * 0.6) / 3.7 + vec2f(1.7, 6.1)) * 0.75 + n3 * 0.25; bl = 1.0 + clamp((bf - bfS) * 6.0, -0.45, 0.3) * sl * fade; }
   }
   c = mix(c, ${v3(AIR_FLOOR.boulder)} * (0.7 + 0.5 * n2) * bl, bd);
   // the fallen logs: a cell's log by its hash (its centre, its angle, its length), the log's width 0.6 m; gone past a 1.2 m pixel
@@ -70,7 +70,9 @@ fn airDuff(xz: vec2f, fp: f32, shade: f32, sd: vec2f) -> vec3f {
       // sun lit, the far side shaded; beside it on the far side its shadow
       let rel = xz - c0; let al = clamp(dot(rel, au) / half, -1.0, 1.0); let w = 0.3 * (1.0 - 0.45 * al * al);
       let side = dot(rel, vec2f(-au.y, au.x)) / w;
-      let cov = saturate(0.5 - (afSeg(xz, c0 - ax, c0 + ax) - w) / max(fp, 0.05));
+      let d0 = afSeg(xz, c0 - ax, c0 + ax);
+      if (d0 > w + 1.0 + fp) { continue; }   // (its shadow reaches 0.75 m past it)
+      let cov = saturate(0.5 - (d0 - w) / max(fp, 0.05));
       if (cov > lg) { lg = cov; lgLit = 1.0 + 0.45 * clamp(side * dot(vec2f(-au.y, au.x), su), -1.0, 1.0) * sl; }
       lgSh = max(lgSh, saturate(0.5 - (afSeg(xz + su * (0.25 + 0.5 * sl), c0 - ax, c0 + ax) - w) / max(fp, 0.05)));
     }
