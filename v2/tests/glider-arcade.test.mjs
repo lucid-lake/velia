@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import * as ARCADE from '../sim/glider/arcade.js';
 import { ARC, arcadeSpeeds, createCraft, stepFrame, airspeed } from '../sim/glider/arcade.js';
 import { POLARS } from '../sim/glider/polars.js';
-import { slopeHit } from '../sim/glider/landing.js';
 import { createAir, LIFT, ARCADE_LIFT } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { createSun } from '../sim/sun.js';
@@ -146,20 +145,37 @@ test('never stuck: hands off for 3 minutes from every start\'s launch and from 2
   }
 });
 
-test('the landing: the brake low arms it and rising past 60 m stands it down; armed and let go, the guard still lifts the craft over ground rising ahead', () => {
+test('the landing: only the brake held near the surface arms it; let go above 3 m it stands down, let go under it the craft glides in unless fast', () => {
+  const Z = ARC.settle;
   for (const id of CRAFTS) {
-    const c = craftAt(id, { y: 40 });
+    const S = arcadeSpeeds(id), foot = POLARS[id].footM, at = (h, o) => craftAt(id, { y: h + foot, ...o });
+    const c = at(40);
     for (let i = 0; i < 30; i++) stepFrame(c, { pitch: 0, roll: 0, brake: 1 }, STILL, () => 0, DT);
-    assert.equal(c.settle, true, `${id}: armed by the brake at 40 m`);
-    c.p.y = ARC.settle.armM + 20; for (let i = 0; i < 30; i++) stepFrame(c, { pitch: 0, roll: 0 }, STILL, () => 0, DT);
-    assert.equal(c.settle, false, `${id}: stood down over ${ARC.settle.armM} m`);
-    // a 45° slope from 40 m ahead (heading north, −z), the craft armed 6 m over the flat
-    const hill = (x, z) => (z < -40 ? -40 - z : 0), h = craftAt(id, { y: 6 + POLARS[id].footM });
-    for (let i = 0; i < 10; i++) stepFrame(h, { pitch: 0, roll: 0, brake: 1 }, STILL, hill, DT);
-    for (let t = 0; t < 20 && !h.contact.touched; t += DT) stepFrame(h, { pitch: 0, roll: 0 }, STILL, hill, DT);
-    // down on it, if at all, under its crash lines (sim/glider/landing.js): not into the slope, nor too fast down
-    const X = POLARS[id].crash, vDown = h.contact.vDown, sl = slopeHit(hill, h.p.x, h.p.z, h.v.x, h.v.z, vDown);
-    assert.ok(!h.contact.touched || (vDown <= X.downMs && !(sl.vInto > 0.5 && sl.vNormal > X.slopeMs)), `${id}: into the slope at ${sl.vNormal.toFixed(2)} m/s (z ${h.p.z.toFixed(0)})`);
+    assert.equal(c.settle, false, `${id}: the brake at 40 m does not arm it`);
+    const lo = at(Z.topM - 2);
+    for (let i = 0; i < 10; i++) stepFrame(lo, { pitch: 0, roll: 0, brake: 1 }, STILL, () => 0, DT);
+    assert.equal(lo.settle, true, `${id}: armed by the brake under ${Z.topM} m`);
+    for (let i = 0; i < 30; i++) stepFrame(lo, { pitch: 0, roll: 0 }, STILL, () => 0, DT);
+    assert.equal(lo.settle, false, `${id}: let go over ${Z.fullM} m, stood down`);
+    const slow = at(Z.fullM - 1, { speedMs: S.cruiseMs }), fast = at(Z.fullM - 1, { speedMs: S.topMs });
+    for (const k of [slow, fast]) for (let i = 0; i < 15; i++) stepFrame(k, { pitch: 0, roll: 0, brake: i < 10 ? 1 : 0 }, STILL, () => 0, DT);
+    assert.ok(slow.settle && !fast.settle, `${id}: let go under ${Z.fullM} m: at cruise armed ${slow.settle}, at the top ${fast.settle}`);
+  }
+});
+
+test('drop, then run: the brake held from 300 m down to 25 or 15 m over the lake, then let go (hands off or weaving), flies on low and flow takes it well past cruise', () => {
+  for (const id of CRAFTS) for (const rel of [25, 15]) for (const weave of [false, true]) {
+    const S = arcadeSpeeds(id), c = craftAt(id, { y: 300 + POLARS[id].footM }), hOf = () => c.p.y - POLARS[id].footM;
+    const air = () => ({ ...STILL, near: hOf() < ARC.flowM ? Math.max(0, hOf()) : Infinity });
+    while (hOf() > rel) stepFrame(c, { pitch: 0, roll: 0, brake: 1 }, air(), () => 0, DT);
+    let top = 0;
+    for (let i = 0; i < 60 * 30 && !c.contact.touched; i++) {
+      stepFrame(c, { pitch: 0, roll: weave ? (i % 360 < 180 ? 0.5 : -0.5) : 0 }, air(), () => 0, DT);
+      top = Math.max(top, airspeed(c));
+    }
+    const what = `${id}, let go at ${rel} m${weave ? ', weaving' : ''}`;
+    assert.ok(!c.contact.touched && hOf() > 5, `${what}: still flying, ${hOf().toFixed(1)} m up`);
+    assert.ok(top > 1.4 * S.cruiseMs && c.flow > 0.8, `${what}: ${(top * 3.6).toFixed(0)} km/h at best (cruise ${(S.cruiseMs * 3.6).toFixed(0)}), flow ${c.flow.toFixed(2)}`);
   }
 });
 

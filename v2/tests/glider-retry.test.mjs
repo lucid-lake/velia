@@ -105,7 +105,8 @@ test('the cut: a retried line keeps its own snapshots from its point on, none of
 test('the arcade\'s craft: a retry from a braked drop lets the brake, the flow and the landing go and keeps the path\'s own velocity', () => {
   const S = A.arcadeSpeeds('hang'), c = A.createCraft('hang', { p: { x: 0, y: 400, z: 0 }, heading: 0, speedMs: S.cruiseMs, w: { x: 0, y: 0, z: 0 } });
   const ring = createRetryRing();
-  for (let i = 0; i < 600; i++) { A.stepFrame(c, { pitch: 0, roll: 0, brake: 1 }, { ...STILL, near: 5 }, () => 0, DT); ring.push(c, i * DT); }
+  const under = () => c.p.y - c.polar.footM - 7;   // ground kept 7 m under the craft: the brake held there arms the landing
+  for (let i = 0; i < 600; i++) { A.stepFrame(c, { pitch: 0, roll: 0, brake: 1 }, { ...STILL, near: 5 }, under, DT); ring.push(c, i * DT); }
   assert.ok(c.drop < -5 && c.brake > 0.9 && c.flow > 0.1 && c.settle, `braked low: drop ${c.drop}, brake ${c.brake}, flow ${c.flow}, landing ${c.settle}`);
   const snap = ring.pick(10), path = Math.hypot(snap.v.x, snap.v.y - snap.drop, snap.v.z);
   restore(c, snap, () => 0);

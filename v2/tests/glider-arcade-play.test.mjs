@@ -70,25 +70,25 @@ test('flow: low over the lake it fills, high over it it stays empty', () => {
   assert.ok(G.stats().arcade.flow > 0.95, `flow ${G.stats().arcade.flow}`);
 });
 
-// from upM over the surface heading north (in wind { vx, vz } m/s), fly plan(hFeet, t) → keys until the flight ends (or s seconds);
-// → { state, end, t }
-function approach(craft, ground, plan, { s = 30, upM = 40, wind } = {}) {
+// from upM over the surface at x heading north (in wind { vx, vz } m/s), fly plan(hFeet, t) → keys until the flight ends (or s
+// seconds), each step to each(G); → { state, end, t }
+function approach(craft, ground, plan, { s = 30, upM = 40, wind, x = 0, each = () => {} } = {}) {
   const { G } = make({ craft, height: () => ground, wind });
   G.swap(); run(G, 30);
-  G.place({ x: 0, y: Math.max(0, ground) + G.craft.polar.footM + upM, z: 0, heading: 0 });
+  G.place({ x, y: Math.max(0, ground) + G.craft.polar.footM + upM, z: 0, heading: 0 });
   Object.assign(G.craft.w, { x: 0, y: 0, z: 0 });   // the launch's air left behind (place keeps it)
   for (let i = 0; i < s / DT; i++) {
-    G.hold(plan(G.craft.contact.hFeet, i * DT)); G.camera(DT, {}, null); G.step(DT);
+    G.hold(plan(G.craft.contact.hFeet, i * DT)); G.camera(DT, {}, null); G.step(DT); each(G);
     const st = G.stats();
     if (st.state !== 'aloft' && st.state !== 'flare') return { state: st.state, end: st.end, t: i * DT };
   }
   return { state: G.stats().state, end: null, t: s };
 }
 
-// from 40 m over a meadow and over the lake: the brake then S (calm, or with 10 m/s behind), the brake held, the brake let go at 10 m
+// from 40 m over a meadow and over the lake: the brake then S (calm, or with 10 m/s behind), the brake held, the brake let go at 2 m
 test('a landing is forgiving: every craft is down calmly inside 15 s, whichever natural way it comes in', () => {
   const S = (h) => (h > 3 ? ['Space'] : ['KeyS']), calm = { vx: 0, vz: 0 }, behind = { vx: 0, vz: -10 };
-  const plans = [['brake then S', S, calm], ['brake then S', S, behind], ['brake held', () => ['Space'], calm], ['brake let go', (h) => (h > 10 ? ['Space'] : []), calm]];
+  const plans = [['brake then S', S, calm], ['brake then S', S, behind], ['brake held', () => ['Space'], calm], ['brake let go', (h) => (h > 2 ? ['Space'] : []), calm]];
   for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) for (const [what, plan, wind] of plans) {
     const r = approach(craft, ground, plan, { wind });
     const how = wind === behind ? 'a 10 m/s tailwind' : 'calm';
@@ -105,13 +105,12 @@ test('S held near the ground lands from an unbraked pass too (the nose down onto
   }
 });
 
-test('the landing stands down: after the brake low, a pull (S) or a dive flies on hands off', () => {
-  // 0.5 s of the brake, then S for a second (from 30 m) or W down to 15 m (from 55 m); then hands off for the rest of 40 s
-  const pull = () => (h, t) => (t < 0.5 ? ['Space'] : t < 1.5 ? ['KeyS'] : []);
-  const dive = () => { let out = false; return (h, t) => (t < 0.5 ? ['Space'] : (out ||= h < 15) ? [] : ['KeyW']); };
-  for (const craft of ['para', 'hang', 'sailplane']) for (const [what, plan, upM] of [['a pull', pull, 30], ['a dive', dive, 55]]) {
-    const r = approach(craft, -50, plan(), { upM, s: 40 });
-    assert.equal(r.state, 'aloft', `${craft}: ${what} after the brake, then hands off: ${r.state}`);
+test('drop, then run: Space from 300 m down to 25 or 15 m over the lake, then hands off, flies on low and the flow fills past half', () => {
+  // 1.5 km east of the launch's thermal, so the run is the lake's and not the column's
+  for (const craft of ['para', 'hang', 'sailplane']) for (const rel of [25, 15]) {
+    let out = false, flow = 0;
+    const r = approach(craft, -50, (h) => ((out ||= h < rel) ? [] : ['Space']), { upM: 300, s: 50, x: 1500, each: (G) => { if (out) flow = Math.max(flow, G.stats().arcade.flow); } });
+    assert.ok(r.state === 'aloft' && flow > 0.5, `${craft}, let go at ${rel} m: ${r.state} at ${r.t.toFixed(1)} s, flow at most ${flow.toFixed(2)}`);
   }
 });
 

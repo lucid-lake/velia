@@ -33,13 +33,14 @@
 // clear the ground ahead (guard.landM over land: the crowns' height and more; guard.waterM over the lake) and, where even a full climb
 // will not clear it, banks away toward the lower side until the way ahead is clear, so a craft left alone skims the lake and climbs
 // the slopes instead of flying into them.
-// The landing (settle): the brake arms it, and the craft is coming in until a pull (S), a dive past fastK of cruise or being over
-// settle.armM above the ground stands it down. Armed, the floor of lift, flow's push and the guard stand down (the guard still
-// lifts it over ground ahead rising steeper than riseK), so let go and it glides in. From topM down to fullM over the ground, armed
-// or flaring, the brake's drop fades out, the path eases to a gentle sink of sinkMs and the speed bleeds toward the craft's
-// touchdown speed over tauS (no stall: the floor's nose-down and its floor of lift stand down too), and the wind's drift fades: a
-// held flare touches down gently instead of floating, a brake held to the ground lands, and a downwind landing is no faster over
-// the ground than a calm one.
+// The landing (settle): the brake held within settle.topM of the surface arms it. Let go above fullM, it stands down, so a brake
+// dropped to skimming height and let go flies on low with flow and the floor of lift; under fullM it stays armed, so let go there and
+// the craft glides in, unless it is still faster than fastK of cruise (a tap of the brake on a fast skim flies on). Armed, the floor
+// of lift, flow's push and the guard stand down (the guard still lifts it over ground ahead rising steeper than riseK). From topM
+// down to fullM over the ground, armed or flaring, the brake's drop fades out, the path eases to a gentle sink of sinkMs and the
+// speed bleeds toward the craft's touchdown speed over tauS (no stall: the floor's nose-down and its floor of lift stand down too),
+// and the wind's drift fades: a held flare touches down gently instead of floating, a brake held to the ground lands, and a
+// downwind landing is no faster over the ground than a calm one.
 import { G, POLARS } from './polars.js';
 import { contactStep, lerpPose as lerpFlight, rho } from './flight.js';
 import { clamp, clamp01, smooth, wrap } from '../../../src/sim/core/math.js';
@@ -52,7 +53,7 @@ export const ARC = Object.freeze({
   brakeMs: 10, dropMs: 28, brakeS: 3, brakeTau: 0.2,
   flowM: 15, flowInS: 1.2, flowOutS: 3, flowTopS: 4,
   floorM: 60, floorSinkMs: 0.3,
-  settle: Object.freeze({ armM: 60, fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
+  settle: Object.freeze({ fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
   guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
 });
@@ -120,10 +121,11 @@ function tick(c, ctl, air, groundY, dt) {
   if (V > 1e-6) { c.gamma = Math.asin(clamp(vy0 / V, -1, 1)); if (hV > 1e-6) c.heading = Math.atan2(c.v.x, -c.v.z); }
   if (!(V > 0.1)) V = S.floorMs;
   const gY = groundY(c.p.x, c.p.z), hAgl = c.p.y - A_FOOT(c) - (Number.isFinite(gY) ? gY : -Infinity);
-  // the landing: armed by the brake low, stood down by a pull, a dive's speed or height; its strength k low over the ground
+  // the landing: armed by the brake held near the surface; let go above fullM or fast, it stands down; its strength k low over
+  // the ground
   const Z = ARC.settle;
-  if (c.brake > 0.5) c.settle = true;
-  else if (pitch < -0.2 || hAgl > Z.armM || V > S.cruiseMs * Z.fastK) c.settle = false;
+  if (c.brake > 0.5) c.settle ||= hAgl < Z.topM;
+  else if (hAgl > Z.fullM || V > S.cruiseMs * Z.fastK) c.settle = false;
   const land = c.settle ? 1 : 0, coming = land || c.flare > 0.01;
   // hands off, the guard: the path that clears the ground ahead, and a turn away from ground it cannot climb over (landing or
   // flaring: only ground rising ahead)
