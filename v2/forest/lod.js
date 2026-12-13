@@ -94,11 +94,16 @@ export const forestRegion = (levelKey, variant = 'full') => {
 export const regionSlots = (R = REGION) => R.tw * R.th * R.n * R.n;
 export const TREE_TOP = 60;    // m: the tallest crown a tile's box allows above its ground (lidar max 59 m)
 
-// the cull's per-tree rule at distance d (m) from the eye; u: the tree's hash in [0, 1). → widen (> 0: drawn), or 0
-export function keepAt(d, u, L, shrub = false) {
+// Air mode thins by the footprint too: seen from above, a widened card does not close the gap a thinned tree leaves (from the side the
+// cards overlap in depth), so a crown px across or more on the screen is never thinned; under it the share falls as its footprint²
+export const AIR_THIN = Object.freeze({ px: 6 });
+// the cull's per-tree rule at distance d (m) from the eye; u: the tree's hash in [0, 1). → widen (> 0: drawn), or 0. air: air mode's
+// footprint, { crownPx } (the crown's width on the screen, px), else null
+export function keepAt(d, u, L, shrub = false, air = null) {
   if (shrub) { if (d >= L.shrubFar) return 0; const f = (L.shrubFar - d) / (0.3 * L.shrubFar); return u < f ? 1 : 0; }
   if (d >= L.far) return 0;
   let keep = d > L.thin ? (L.thin / d) ** 2 : 1;
+  if (air) keep = Math.max(keep, Math.min(1, (air.crownPx / AIR_THIN.px) ** 2));
   const widen = Math.min(L.wmax, 1 / Math.sqrt(keep));
   if (d > L.fade) keep *= 1 - (d - L.fade) / (L.far - L.fade);
   return u < keep ? widen : 0;
@@ -118,7 +123,7 @@ export function coverNear(d, L) {
 // box (REGION, or the start level's: forestRegion)
 export function createTilePicker({ L, ground, boxInFrustum, offsets = { shrubs: 0, region: 0 }, region = REGION }) {
   const out = new Uint32Array(MAX_TILES * 4), gb = new Float64Array(2);
-  const src = { trees: null, shrubs: null, region: false, yard: null };
+  const src = { trees: null, shrubs: null, region: false, yard: null, fill: null };
   let count = 0, tested = 0, overflow = 0;
   let far2 = 0, shrub2 = 0;   // read from L at each pick (a quality level may change the reach live)
   function push(first, n, s) { if (count >= MAX_TILES) { overflow++; return; } const o = count * 4; out[o] = first; out[o + 1] = n; out[o + 2] = s; out[o + 3] = 0; count++; }
@@ -149,8 +154,9 @@ export function createTilePicker({ L, ground, boxInFrustum, offsets = { shrubs: 
           if (ns && d2 < shrub2) push(S.start[k] + offsets.shrubs, ns, SOURCE.shrubs);
         }
       }
-      // the yard trees beside the buildings (render/forest.js setYard): their cells in range and view, as the region's tiles
-      if (src.yard) for (const c of src.yard) {
+      // the yard trees beside the buildings (render/forest.js setYard) and air mode's fill (scatter.js AIR_FILL): their cells in range
+      // and view, as the region's tiles
+      for (const c of [...(src.yard ?? []), ...(src.fill ?? [])]) {
         if (d2box(ex, ez, c.x0, c.z0, c.x1, c.z1) > far2) continue;
         ground(c.x0, c.z0, c.x1, c.z1, gb);
         if (!(gb[0] <= gb[1])) continue;

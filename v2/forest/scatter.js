@@ -16,6 +16,18 @@ export const RULES = Object.freeze({
   h: [3.5, 34, 1.8],  // height = a + b · u^c (m): the lidar's own spread (median ≈ 13 m, few past 40 m)
 });
 
+// Air mode's fill: seen from above, the rules' one tree a cell leaves gaps a lidar stand does not have. In air mode a window of
+// tiles × tiles of the region's tiles round the eye scatters again on a grid split × finer (its own cells, its own hashes), the same
+// rules with young heights and keep × keep: more, smaller trees and the understory's shrubs between the stand's. A region whose cells
+// are already fine (split under 2: Sand Harbor's 6.4 m) has none. The window moves when the eye leaves its middle tile by `move` m.
+export const AIR_FILL = Object.freeze({ tiles: 4, slots: 3136, keep: 0.45, h: Object.freeze([2.5, 9, 1.6]), move: 128 });
+export const airFillSplit = (R) => Math.floor(Math.sqrt(AIR_FILL.slots) / R.n);
+// the fill's region: R's tiles on the finer grid (null when the region has no fill)
+export function airFillRegion(R) {
+  const k = airFillSplit(R);
+  return k < 2 ? null : Object.freeze({ ...R, n: R.n * k, cell: R.cell / k, h: AIR_FILL.h, keepK: (R.keepK ?? 1) * AIR_FILL.keep });
+}
+
 // a region's own stand (lod.js REGIONS[key].rules): keep, h, stand and dev (the urban and open-developed cover's forest weights,
 // for a town under tall pines) over RULES; a region without rules is the bay's to the character (its WGSL unchanged)
 // a region's open ground (rules.open: [[ax, az, bx, bz, halfW, keep]]: a band along a line, where the stand keeps only `keep`): a town's

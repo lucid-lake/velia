@@ -23,8 +23,8 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
-import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker } from '../forest/lod.js';
-import { scatterWgsl } from '../forest/scatter.js';
+import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN } from '../forest/lod.js';
+import { scatterWgsl, AIR_FILL, airFillRegion } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
 import { ASPEN_DATA } from '../forest/variety.js';
@@ -35,6 +35,7 @@ import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTe
 import { WIND_TEX } from '../sim/windTex.js';
 import { createCanopy } from './canopy.js';
 import { createCanopyMap } from './canopyMap.js';   // air mode: the trees' shade and shadows on the ground round the eye
+import { AIR_STEPS } from '../engine/quality.js';   // air mode's steps the ladder may give up: the canopy map's texel, the density
 // the near trees (LOD0): the real meshes for the trees big on the screen
 import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
@@ -401,8 +402,9 @@ ${TOWNS_READ}
   inst[PL.first + i] = vec4f(r.x, r.y, y, bitcast<f32>(p));
 }`;
 
-// the rules' scatter: one thread a slot of the region (v2/forest/scatter.js), a fixed slot a cell
-export const scatterPassWgsl = (R = REGION) => `${TERRAIN_BIND(0)}
+// the rules' scatter: one thread a slot of the region (v2/forest/scatter.js), a fixed slot a cell. fill (air mode's fill, AIR_FILL):
+// a window of fill × fill of the region's tiles from tile (SC.p1, SC.p2), R its finer grid (airFillRegion)
+export const scatterPassWgsl = (R = REGION, fill = 0) => `${TERRAIN_BIND(0)}
 ${TERRAIN_HEIGHT}
 ${COVER_BIND(1)}
 ${GROUND_WGSL}
@@ -415,9 +417,10 @@ ${TOWNS_READ}
 const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
 @compute @workgroup_size(64) fn scatterMain(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
-  if (i >= ${regionSlots(R)}u) { return; }
+  if (i >= ${fill ? fill * fill * R.n * R.n : regionSlots(R)}u) { return; }
   let t = i / PER; let c = i % PER;
-  let ci = i32((t % TWR) * NR + c % NR); let cj = i32((t / TWR) * NR + c / NR);
+  ${fill ? `let ti = SC.p1 + t % ${fill}u; let tj = SC.p2 + t / ${fill}u;` : 'let ti = t % TWR; let tj = t / TWR;'}
+  let ci = i32(ti * NR + c % NR); let cj = i32(tj * NR + c / NR);
   var rec = scatter(ci, cj);
   // 10a: v1's keepOut and the runs' thinning (scatterTrees: towns.keepOut, towns.treeDensity)
   if (rec.w != 0.0 && (twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
@@ -445,7 +448,7 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // sway: the trees' sway gain (0: still; the level's knob), the near band, near on; fade: the hand-over's step this frame (the
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
 // hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
-// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE)
+// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px
 const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f }`;
 // the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
 // (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
@@ -530,6 +533,9 @@ fn decide(rec0: vec4f, guard: bool, out: ptr<function, vec4f>) -> bool {
     keep = d < U.lod2.x && u < (U.lod2.x - d) / (0.3 * U.lod2.x);
   } else if (d < far) {
     var k = select(1.0, (thin / d) * (thin / d), d > thin);
+    // air mode: by the crown's footprint on the screen too (forest/lod.js AIR_THIN): a crown U.air.y px across or more is never thinned
+    let kAir = min(1.0, (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y) * (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y));
+    k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
     keep = u < k;
@@ -1088,7 +1094,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const C = GPUShaderStage.COMPUTE, VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const shrubCap = L.shrubs ? CAP.shrubs : 0;
   const OFF = { trees: 0, shrubs: CAP.trees, region: CAP.trees + shrubCap, yard: CAP.trees + shrubCap + REGION_SLOTS };
-  const nInst = OFF.yard + CAP.yard;
+  // air mode's fill (forest/scatter.js AIR_FILL): its window's slots after the yard's, only where air mode can run
+  const fillR = canopyMapTier === 'off' ? null : airFillRegion(region), FILL_SLOTS = fillR ? AIR_FILL.tiles * AIR_FILL.tiles * fillR.n * fillR.n : 0;
+  OFF.fill = OFF.yard + CAP.yard;
+  const nInst = OFF.fill + FILL_SLOTS;
 
   // --- buffers and textures (all made now) ---
   const inst = device.createBuffer({ label: 'forest-instances', size: nInst * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });   // COPY_SRC: readInst (10a's page test)
@@ -1099,6 +1108,12 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // air mode: the canopy map round the eye (render/canopyMap.js; features.js canopyMap: none on a phone)
   const canopyMap = canopyMapTier === 'off' ? null : createCanopyMap({ device, reg, inst, tier: canopyMapTier });
   let treesVersion = 0;   // counts every place and scatter (the trees moved: the canopy map is re-made)
+  // the ladder's air steps (engine/quality.js): the canopy map's coarse texels; the density under the eye (the fill, the footprint)
+  let densityOff = false;
+  if (canopyMap) {
+    AIR_STEPS.register({ id: 'canopyMap', on: () => airK > 0, give: () => canopyMap.coarse(true), take: () => canopyMap.coarse(false) });
+    AIR_STEPS.register({ id: 'treeDensity', on: () => airK > 0, give: () => { densityOff = true; }, take: () => { densityOff = false; } });
+  }
   const tilesBuf = device.createBuffer({ label: 'forest-tiles', size: MAX_TILES * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const fuData = new Float32Array(48);
   let hit = null;   // the struck crown: { x, z, age }
@@ -1214,6 +1229,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   reg.add('forest-place', { layout: pl(terrain.hbgl, placeBGL), compute: { module: mPlace, entryPoint: 'place' } });
   const mScatter = reg.shader('forest-scatter', scatterPassWgsl(region));
   reg.add('forest-scatter', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: mScatter, entryPoint: 'scatterMain' } });
+  const fillParams = fillR && device.createBuffer({ label: 'forest-fill-params', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const fillBGOf = () => fillR && device.createBindGroup({ layout: scatterBGL, entries: [{ binding: 0, resource: { buffer: fillParams } }, { binding: 1, resource: { buffer: inst } }, { binding: 2, resource: { buffer: townsBuf } }] });
+  let fillBG = fillBGOf();
+  if (fillR) reg.add('forest-fill', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: reg.shader('forest-fill', scatterPassWgsl(fillR, AIR_FILL.tiles)), entryPoint: 'scatterMain' } });
   const mCull = reg.shader('forest-cull', CULL_WGSL);
   for (const e of ['reset', 'countTiles', 'scanTiles', 'writeTiles']) reg.add(`forest-${e}`, { layout: pl(cullBGL), compute: { module: mCull, entryPoint: e } });
   // #31 (MSAA live): the cut changes with the sample count (alpha to coverage under MSAA, a plain cut without), so the draw is
@@ -1283,7 +1302,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const planes = new Float64Array(20);
 
   // --- the data stream: a worker decodes; the frame uploads ≤ 1 MB slices ---
-  const stats = { region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile], bytes: 0, files: 0, decodeMs: 0, trees: 0, shrubs: 0, regionRuns: 0, places: 0, baked: 0, mipsDone: false, ready: false, uploads: 0, tiles: 0, tested: 0, visible: 0, total: 0, guard: 0, overflow: 0, log: [] };
+  const stats = { region: [region.x0, region.z0, region.tw * region.tile, region.th * region.tile], bytes: 0, files: 0, decodeMs: 0, trees: 0, shrubs: 0, regionRuns: 0, fills: 0, places: 0, baked: 0, mipsDone: false, ready: false, uploads: 0, tiles: 0, tested: 0, visible: 0, total: 0, guard: 0, overflow: 0, log: [] };
   const queue = [];   // { data: Uint32Array, dst (byte offset), off (bytes done) }
   let worker = null, nextId = 1;
   const pending = new Map();
@@ -1378,6 +1397,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       for (let j = j0; j <= j1 && i0 <= i1; j++) out.push([OFF.region + (j * region.tw + i0) * per, (i1 - i0 + 1) * per]);
     }
     if (yardN) out.push([OFF.yard, yardN]);
+    if (picker.src.fill) out.push([OFF.fill, FILL_SLOTS]);
     return out;
   }
   if (canopyMap) graph.onBeforeSubmit((enc) => { if (airK > 0) canopyMap.encode(enc); });
@@ -1391,6 +1411,19 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   for (let k = 0; k < 2; k++) device.queue.writeBuffer(placeParams, 256 * k, new Uint32Array([k ? OFF.shrubs : OFF.trees, 0, 0, 0]));
   device.queue.writeBuffer(placeParams, 512, new Uint32Array([OFF.yard, 0, 0, 0]));
   let yardN = 0, yardDirty = false;   // the yard trees (setYard): their count; a place due on them
+  // air mode's fill: its window's origin tile (null: none scattered), the window the eye wants
+  let fillAt = null, fillWant = null;
+  function dispatchFill(pass) {
+    const [ti, tj] = fillWant, T = AIR_FILL.tiles, per = fillR.n * fillR.n;
+    device.queue.writeBuffer(fillParams, 0, new Uint32Array([OFF.fill, ti, tj, 0]));
+    pass.setPipeline(reg.get('forest-fill')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, terrain.coverBindGroup); pass.setBindGroup(2, fillBG);
+    pass.dispatchWorkgroups(Math.ceil(FILL_SLOTS / 64));
+    picker.src.fill = Array.from({ length: T * T }, (_, t) => {
+      const x0 = region.x0 + (ti + t % T) * region.tile, z0 = region.z0 + (tj + Math.floor(t / T)) * region.tile;
+      return { x0, z0, x1: x0 + region.tile, z1: z0 + region.tile, first: OFF.fill + t * per, count: per };
+    });
+    fillAt = fillWant; stats.fills++;
+  }
   function dispatchScatter(pass) {
     pass.setPipeline(reg.get('forest-scatter')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, terrain.coverBindGroup); pass.setBindGroup(2, scatterBG);
     pass.dispatchWorkgroups(Math.ceil(REGION_SLOTS / 64)); stats.regionRuns++; picker.src.region = true;
@@ -1405,7 +1438,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       device.queue.writeBuffer(placeParams, 512 + 4, new Uint32Array([yardN]));
       dispatchPlace(pass); placeDirty = false; yardDirty = false; moved = true;
     }
-    if (scatterDirty) { dispatchScatter(pass); scatterDirty = false; moved = true; }
+    if (scatterDirty) { dispatchScatter(pass); scatterDirty = false; moved = true; fillAt = null; }
+    if (fillR && airK > 0 && picker.src.region && fillWant && (!fillAt || fillAt[0] !== fillWant[0] || fillAt[1] !== fillWant[1])) { dispatchFill(pass); treesVersion++; }   // (the far canopy grid never holds the fill)
     if (moved) { canopy.setCount(0, picker.src.trees?.n ?? 0); canopy.run(pass); treesVersion++; }   // T3: the canopy follows the trees
     stats.ready = stats.mipsDone && !!picker.src.trees && picker.src.region && !queue.length;
   }
@@ -1471,7 +1505,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       await buf.mapAsync(GPUMapMode.READ); const out = Array.from(new Float32Array(buf.getMappedRange().slice(0))); buf.unmap(); buf.destroy(); return out;
     },
     // 10a: the towns' mask (render/towns.js): the place and the scatter re-run with v1's keep-out
-    setTowns(buf) { townsBuf = buf; placeBGs = placeBGOf(); scatterBG = scatterBGOf(); placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; },
+    setTowns(buf) { townsBuf = buf; placeBGs = placeBGOf(); scatterBG = scatterBGOf(); fillBG = fillBGOf(); fillAt = null; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; },
     // the yard trees (render/buildings.js yardTrees): records { x, z, h, r, layer } in cells ([{ x0, z0, x1, z1, recs }]), drawn as the
     // forest's own trees (the same cards, species, cull, thinning, cap and tier); the place pass grounds them (none in the lake)
     setYard(cells) {
@@ -1523,6 +1557,12 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // steer its canopy map
     update(eye, viewProj, focalPx, { dt = 0, snap = false, sun = null, fwd = null, air = false } = {}) {
       airK = air ? 1 : 0;
+      // air mode's fill: the window of tiles centred on the eye's, moved once the eye is AIR_FILL.move m past its middle
+      if (fillR && airK > 0 && !densityOff) {
+        const T = AIR_FILL.tiles, fx = (eye[0] - region.x0) / region.tile - T / 2, fz = (eye[2] - region.z0) / region.tile - T / 2;
+        const near = (a, f) => Math.abs(f - a) <= AIR_FILL.move / region.tile + 0.5;
+        if (!fillWant || !near(fillWant[0], fx) || !near(fillWant[1], fz)) fillWant = [Math.min(region.tw - T, Math.max(0, Math.round(fx))), Math.min(region.th - T, Math.max(0, Math.round(fz)))];
+      } else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
@@ -1534,7 +1574,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
-      fuData[44] = airK;   // air mode (ABOVE)
+      fuData[44] = airK; fuData[45] = densityOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
       if (canopyMap) {
         const changed = airK > 0 && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, ranges: rangesIn, version: treesVersion, all: snap }) : airK > 0 ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);

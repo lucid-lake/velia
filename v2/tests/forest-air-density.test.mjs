@@ -1,0 +1,55 @@
+// Air mode's density under the eye: the cull thins by the crown's footprint on the screen as well as by the distance (forest/lod.js
+// AIR_THIN, render/forest.js CULL_WGSL's kAir: the same rule, evaluated), so from above no tree a few pixels wide is thinned; on
+// the boat the rule is the distance's alone. And the fill (forest/scatter.js AIR_FILL): the rules scatter again on a finer grid
+// round the eye, young trees and shrubs, the same rules (never in the lake, the box or on snow), none where the cells are fine.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FOREST, REGIONS, keepAt, AIR_THIN, inBox } from '../forest/lod.js';
+import { AIR_FILL, airFillRegion, scatterSlot, RULES } from '../forest/scatter.js';
+import { CULL_WGSL, CROWN_K } from '../render/forest.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
+import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';
+import { ground, TAHOE } from './helpers/ground.mjs';
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
+import { pickDay } from '../../src/sim/day.js';
+
+const L = FOREST.desktop, FOCAL = 1382;   // 1,440 px tall at 55 deg (a laptop's canvas)
+const crownPx = (r, d) => 2 * CROWN_K * r * FOCAL / d;
+test('air mode: the cull keeps by the footprint (the WGSL\'s rule is the twin\'s); a crown AIR_THIN.px wide is never thinned', () => {
+  for (const d of [2500, 3500, 4500]) for (const r of [1.5, 3, 5]) {
+    const kAir = wgslScope(CULL_WGSL, 'fn decide(').lets(['kAir'], { r, d, U: { lod2: { y: FOCAL }, air: { y: AIR_THIN.px } } }).kAir;
+    assert.ok(Math.abs(kAir - Math.min(1, (crownPx(r, d) / AIR_THIN.px) ** 2)) < 1e-9, `d ${d} r ${r}: ${kAir}`);
+    const kDist = (L.thin / d) ** 2 * (d > L.fade ? 1 - (d - L.fade) / (L.far - L.fade) : 1), u = Math.min(0.999, Math.max(kAir, kDist) - 1e-3);
+    if (d < L.fade) assert.ok(keepAt(d, u, L, false, { crownPx: crownPx(r, d) }) > 0, `d ${d} r ${r}: kept in the air`);
+  }
+  // a 5 m crown at 2.5 km: 7.5 px wide, thinned to (2000 / 2500)² = 64 % from the boat, every one kept from the air
+  const n = 2000; let boat = 0, air = 0;
+  for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; if (keepAt(2500, u, L)) boat++; if (keepAt(2500, u, L, false, { crownPx: crownPx(5, 2500) })) air++; }
+  assert.ok(boat / n < 0.65 && air === n, `boat ${boat / n}, air ${air / n}`);
+});
+
+test('the fill\'s grid: twice the region\'s cells where they are coarse, young heights, none at Sand Harbor\'s fine cells', () => {
+  const south = airFillRegion(REGIONS['south-lake']), bay = airFillRegion(REGIONS.bay);
+  assert.ok(south.cell < REGIONS['south-lake'].cell / 1.9 && bay.cell < REGIONS.bay.cell / 1.9);
+  for (const R of [south, bay]) assert.ok(R.n * R.n <= AIR_FILL.slots && R.h[0] + R.h[1] <= 12, `${R.n} cells a side, heights ${R.h}`);
+  assert.equal(airFillRegion(REGIONS['sand-harbor']), null);
+});
+
+test('the fill\'s trees: the rules\' own guards (no lake, no box, no snow), smaller than the stand, a stand round the forest scene', async () => {
+  const [D, G] = await Promise.all([loadTerrain('full'), ground('full')]);
+  const Sm = makeSampler(D), tmp = new Float32Array(11);
+  const ctx = { field: { height: (x, z) => G.height(x, z) }, cover: (x, z) => Array.from(Sm.cover(x, z, tmp)), S: pickDay(CURRENT_WATERS, 'highlight').season, treeline: CURRENT_WATERS.treeline, y0: TAHOE.y0 ?? 1897.89 };
+  const R = airFillRegion(REGIONS['south-lake']);
+  // the 256 m tile under the forest scene (living/airScene.js forest: 14826, 1707)
+  const ti = Math.floor((14826 - R.x0) / R.tile), tj = Math.floor((1707 - R.z0) / R.tile);
+  let valid = 0, tall = 0;
+  for (let c = 0; c < R.n * R.n; c++) {
+    const s = scatterSlot(ti * R.n + (c % R.n), tj * R.n + Math.floor(c / R.n), ctx, R);
+    if (!s.valid) continue;
+    valid++;
+    assert.ok(ctx.field.height(s.x, s.z) >= RULES.minH && !inBox(s.x, s.z));
+    if (!s.shrub && s.h > R.h[0] + R.h[1] + 0.5) tall++;
+  }
+  assert.ok(valid > 200, `the fill's trees in the scene's tile: ${valid}`);
+  assert.equal(tall, 0, 'no fill tree taller than its young heights');
+});
