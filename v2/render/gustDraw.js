@@ -13,7 +13,7 @@
 // away from the eye. The cat's paws on the water are ours: where the field's along-wind gust is over about its RMS, through the
 // water's own gust look (render/water.js gustW, as the wind texture's patches are drawn): a gust a pilot can read from the air, its
 // motion the field's own.
-import { VIS_ROWS, VIS_WAVES, VIS_SHELLS, PER } from '../sim/glider/gustField.js';
+import { VIS_ROWS, VIS_WAVES, VIS_SHELLS, PER } from '../sim/gustRows.js';   // the band's layout, not the glider's field: the glider stays a lazy chunk
 
 export const GUST_ROWS = 2 + VIS_ROWS, GUST_BYTES = GUST_ROWS * 16;
 // the drawn band: nothing past farM (m), faded from fadeM; on the water the patch's contour (the along-wind gust in its RMS), the
