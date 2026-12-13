@@ -78,3 +78,15 @@ test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen 
   const g = activityRow('glider'), para = vignette({ ...g, art: craftArt('para') });
   assert.ok(para.includes(CRAFT_ART.para.bold) && para.includes(CRAFT_ART.para.fine) && !para.includes(ART.glider.bold), 'both cuts of the canopy, not the delta');
 });
+
+test('the glider\'s strip: the crafts\' radio group, then the flights\' (Arcade · Sim, Sim the real polar), each with its chosen one lit and the tab stop', async () => {
+  const { gliderStripHtml } = await import('../ui/chart/panelPlan.js');
+  const { FLIGHT_MODES, flightOf } = await import('../ui/crafts.js');
+  const h = gliderStripHtml('para', 'pro');
+  assert.match(h, /^<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">.*<\/div><div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">/);
+  const fs = [...h.matchAll(/data-fm="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">([^<]+)</g)].map((m) => [m[1], m[2], m[3], m[4]]);
+  assert.deepEqual(fs, [['arcade', 'false', '-1', 'Arcade'], ['pro', 'true', '0', 'Sim']], 'shown as Sim, not PRO');
+  assert.deepEqual(FLIGHT_MODES.map((r) => r[0]), ['arcade', 'pro']);
+  assert.equal(flightOf(true), 'pro'); assert.equal(flightOf(false), 'arcade');
+  assert.match(h, /data-craft="para" aria-checked="true"/);
+});

@@ -4,8 +4,9 @@
 //   start    Start: an engraved list, one row per start: its pin as the chart draws it (the harbour's cleat at a berth start; the chosen
 //            pin's head amber), its name as on the map, its shore in italic; a pick selects its pin, it never starts the sail
 //   cond     Time of day · Weather · Wind: the in-game Conditions sheet's three strips (condChart.js), the same drawing
-//   course   the glider's courses (sim/flightCourses.js): Free flight, then each course, its medal (the best won with the craft picked:
-//            a filled disc in its metal, else an empty ring), its name, its kind in italic; a pick is flown when the card closes
+//   course   the glider's courses (sim/flightCourses.js): Free flight, then each course: a ring (amber round it when chosen), its name,
+//            its kind in italic, and its medal in each flight under the plate's Arcade and Sim heads (the best won with the craft
+//            picked in that flight: a filled disc in its metal, else an empty ring); a pick is flown when the card closes
 export const KIND_OF = Object.freeze({ place: 'start', cond: 'cond', course: 'course' });   // cond: the one conditions row; the activity row has no plate
 export const CAPTIONS = Object.freeze({ start: 'Start', time: 'Time of day', weather: 'Weather', wind: 'Wind', course: 'Course' });
 // a course row's italic: its kind, or the crafts it allows when the craft picked is not one of them
@@ -13,6 +14,7 @@ export const COURSE_KINDS = Object.freeze({ free: 'Fly anywhere', ring: 'Ring ru
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 import { tessieGlyphSvg } from './tessieGlyph.js';
+import { FLIGHT_MODES } from '../crafts.js';
 import { startPinSvg } from './startPin.js';
 import { skyHtml, weatherHtml, windHtml, COND_CSS } from './condChart.js';
 // each region's shore, the start list's second line (the region table's ids, v2/sim/regions.js)
@@ -26,11 +28,20 @@ const startRow = (r) => `<button type="button" role="radio" class="st" ${attr('s
   + `${r.disabled ? ' disabled aria-disabled="true"' : ''}>${pin(r)}<span class="nm">${esc(r.name)}${r.mark ? ` ${tessieGlyphSvg('tg')}` : ''}</span>`
   + `${SHORES[r.region] ? `<i class="rg">${SHORES[r.region]}</i>` : ''}</button>`;
 
-// a course's row: its medal's mark, its name, its kind (or the crafts it flies); { id ('' free flight), name, kind, medal }
+// a course's row: its ring, its name, its kind (or the crafts it flies), its medal in each flight (FLIGHT_MODES' order; none for free
+// flight); { id ('' free flight), name, kind, medals: [medal | null] | null }
+// one flight's medal column: medal a metal, '' none yet (an empty ring), null no medals at all (free flight: the cell kept, unseen)
+const medalCell = (m, medal) => `<i class="mw" data-fm="${m}"${medal ? ` data-medal="${esc(medal)}"` : ''}`
+  + `${medal == null ? ' data-none' : ''} aria-hidden="true"></i>`;
+const medalWords = (ms) => FLIGHT_MODES.map(([, w], i) => `${w}: ${ms[i] ? `${ms[i]} medal` : 'no medal'}`).join(', ');
 const courseRow = (r) => `<button type="button" role="radio" class="st cs" ${attr('course', r.id)} aria-checked="false"`
-  + `${r.medal ? ` aria-description="${esc(r.medal)} medal"` : ''}>`
-  + `<i class="md"${r.medal ? ` data-medal="${esc(r.medal)}"` : r.id ? '' : ' data-free'} aria-hidden="true"></i>`
-  + `<span class="nm">${esc(r.name)}</span><i class="rg">${esc(r.kind)}</i></button>`;
+  + `${r.medals ? ` aria-description="${esc(medalWords(r.medals))}"` : ''}>`
+  + `<i class="md"${r.id ? '' : ' data-free'} aria-hidden="true"></i>`
+  + `<span class="nm">${esc(r.name)}</span><i class="rg">${esc(r.kind)}</i>`
+  + FLIGHT_MODES.map(([m], i) => medalCell(m, r.medals ? r.medals[i] ?? '' : null)).join('') + '</button>';
+// the course plate's head: Course, then the flights' words over their medal columns
+const courseHead = () => `<h3 class="ch"><span>${esc(CAPTIONS.course)}</span>`
+  + `${FLIGHT_MODES.map(([m, w]) => `<span class="fh" data-fm="${m}">${esc(w)}</span>`).join('')}</h3>`;
 
 // kind: 'start' | 'cond' | 'course'; d: { births: [{ id, name, region, harbour, mark, disabled }], times, weather, levels } (the
 // conditions rows as the plan reads them: levels [{ name, range }]), courses: [{ id, name, kind, medal }] (the course plate's)
@@ -40,7 +51,7 @@ export function plateHtml(kind, d = {}) {
       + `${(d.births ?? []).map(startRow).join('')}</div></div>`;
   }
   if (kind === 'course') {
-    return `<div class="grp">${head('course', CAPTIONS.course)}<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Course">`
+    return `<div class="grp">${courseHead()}<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Course">`
       + `${(d.courses ?? []).map(courseRow).join('')}</div></div>`;
   }
   if (kind === 'cond') {
@@ -67,13 +78,18 @@ ${L} .st:hover{color:rgb(28 35 64)}
 ${L} .st[aria-checked=true]{color:rgb(28 35 64)}
 ${L} .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 ${L} .st[disabled]{cursor:not-allowed;opacity:.45}
-${L}[data-kind=course]{width:320px}
-${L} .st .md{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
+${L}[data-kind=course]{width:400px}
+/* the course rows: the ring, the name, the kind, then one medal column per flight under its word in the head */
+${L} .st.cs{grid-template-columns:22px minmax(0,1fr) auto 52px 52px}
+${L} .ch{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;align-items:end}
+${L} .ch .fh{justify-self:center}
+${L} .st .md,${L} .st .mw{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
 ${L} .st .md[data-free]{border-style:dashed}
-${L} .st .md[data-medal]{border-color:rgb(28 35 64 / .7)}
-${L} .st .md[data-medal=gold]{background:#E2B24A}
-${L} .st .md[data-medal=silver]{background:#C3C7CC}
-${L} .st .md[data-medal=bronze]{background:#B87A4B}
+${L} .st .mw[data-none]{visibility:hidden}
+${L} .st .mw[data-medal]{border-color:rgb(28 35 64 / .7)}
+${L} .st .mw[data-medal=gold]{background:#E2B24A}
+${L} .st .mw[data-medal=silver]{background:#C3C7CC}
+${L} .st .mw[data-medal=bronze]{background:#B87A4B}
 ${L} .st[aria-checked=true] .md{box-shadow:0 0 0 3px #F7C060}
 html[data-hand=touch] ${L} .st{height:44px}
 ${COND_CSS}`;

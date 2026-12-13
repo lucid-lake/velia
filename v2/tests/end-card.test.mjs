@@ -74,3 +74,13 @@ test('the glider\'s crash card: its word by the cause (never a game-over word), 
   assert.equal(crashEndModel({ cause: 'water' }).title, 'Splashdown');
   assert.equal(m({ grade: 'clean', kind: 'sand' }).title, 'Landed', 'a calm end keeps its card');
 });
+
+test('a course\'s card names the flight its medal was won in (bests are kept per flight: bestKey)', async () => {
+  const { courseEndModel, bestKey } = await import('../ui/gliderGame.js');
+  const course = { id: 'narrows', name: 'The Narrows', type: 'ring' };
+  const won = courseEndModel({ course, view: { ended: 'finish', medal: 'gold', result: 70 }, best: 70, fresh: true, mode: 'pro' });
+  assert.equal(won.line, 'Gold medal, Sim. New best.');
+  const none = courseEndModel({ course, view: { ended: 'finish', medal: null, result: 99 }, best: 95, mode: 'arcade' });
+  assert.equal(none.line, 'No Arcade medal yet. Best 1:35.0.');
+  assert.notEqual(bestKey('narrows', 'hang', 'pro'), bestKey('narrows', 'hang', 'arcade'));
+});

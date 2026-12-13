@@ -1134,14 +1134,17 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
 /* one column: the three crafts need the card's whole width for one line, so their strip reaches back over the term column's indent */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;width:100%}
+/* the flights (Arcade · Sim) on their own line under the crafts, from the left edge, as far apart as a craft's words */
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > .fms{justify-content:flex-start;column-gap:28px}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm){all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
   cursor:pointer;white-space:nowrap;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm):hover,
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm)[aria-checked=true]{color:rgb(28 35 64)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm)[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
   background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm):focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
    the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
@@ -1173,13 +1176,18 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 #lk-load .lk-cond.cc .st[aria-checked=true]{color:rgb(28 35 64)}
 #lk-load .lk-cond.cc .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 #lk-load .lk-cond.cc .st[disabled]{cursor:not-allowed;opacity:.45}
-#lk-load .lk-cond.cc[data-kind=course]{width:320px}
-#lk-load .lk-cond.cc .st .md{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
+#lk-load .lk-cond.cc[data-kind=course]{width:400px}
+/* the course rows: the ring, the name, the kind, then one medal column per flight under its word in the head */
+#lk-load .lk-cond.cc .st.cs{grid-template-columns:22px minmax(0,1fr) auto 52px 52px}
+#lk-load .lk-cond.cc .ch{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;align-items:end}
+#lk-load .lk-cond.cc .ch .fh{justify-self:center}
+#lk-load .lk-cond.cc .st .md,#lk-load .lk-cond.cc .st .mw{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
 #lk-load .lk-cond.cc .st .md[data-free]{border-style:dashed}
-#lk-load .lk-cond.cc .st .md[data-medal]{border-color:rgb(28 35 64 / .7)}
-#lk-load .lk-cond.cc .st .md[data-medal=gold]{background:#E2B24A}
-#lk-load .lk-cond.cc .st .md[data-medal=silver]{background:#C3C7CC}
-#lk-load .lk-cond.cc .st .md[data-medal=bronze]{background:#B87A4B}
+#lk-load .lk-cond.cc .st .mw[data-none]{visibility:hidden}
+#lk-load .lk-cond.cc .st .mw[data-medal]{border-color:rgb(28 35 64 / .7)}
+#lk-load .lk-cond.cc .st .mw[data-medal=gold]{background:#E2B24A}
+#lk-load .lk-cond.cc .st .mw[data-medal=silver]{background:#C3C7CC}
+#lk-load .lk-cond.cc .st .mw[data-medal=bronze]{background:#B87A4B}
 #lk-load .lk-cond.cc .st[aria-checked=true] .md{box-shadow:0 0 0 3px #F7C060}
 html[data-hand=touch] #lk-load .lk-cond.cc .st{height:44px}
 :is(#lk-load,.lk-view) .cc{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);
