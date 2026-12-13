@@ -101,7 +101,7 @@ export const LEAN_CLASS = Object.freeze({
   'sea.letFlyJib': TIP, 'sea.letFlyJibPlain': TIP, 'sea.letFlyBoth': TIP,
   'tip.first.nav': TIP, 'tip.first.irons': TIP,                      // the first sail's new lines (v2/ui/firstHints.js): NAV after 90 s of steering, the way out of irons
   'tip.tessie.story': TIP,                                           // her first entry ever: the legend in one line (v2/living/tessiePlayer.js)
-  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees (v2/living/gliderPlayer.js TIPS)
+  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP, 'tip.glider.brake': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees, the arcade's brake (v2/living/gliderPlayer.js TIPS)
   'tip.plan': TIP,                                                   // the chart's first open: how to add a waypoint
   'tip.helm': TIP,                                                   // the bar's helm-view nudge
   'tip.logbook': TIP,                                                // the first find: "… added to your logbook" (no L cap on v2)

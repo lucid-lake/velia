@@ -13,6 +13,7 @@ import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { pageSettings } from '../../ui/settingsStore.js';
+import { proWanted } from '../../ui/modeSwitch.js';
 
 const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const s = el.dataset.state; return ((s === 'home' || s === 'menu' || s === 'attract' || s === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
@@ -44,6 +45,7 @@ export const GLIDER = {
           headless: !!c.P.headless, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
           touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id),
+          pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });
         return g.play;

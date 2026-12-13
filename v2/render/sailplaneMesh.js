@@ -24,6 +24,10 @@ import { meshBuilder, SLOT, VF } from './gliderMesh.js';
 import { buildPilotHead } from './pilotHead.js';
 
 const DEG = Math.PI / 180;
+// the airbrakes: a plate on each wing's top skin under the airbrake's cover (render/glider.js AIRBRAKE: 30 to 42 % of the half span, at
+// half the chord), h m tall when out, t m thick; built standing, its height share in c past SPOILER.code (the shader folds it into the
+// skin by the pose's spoiler: 0 in, 1 out)
+export const SPOILER = Object.freeze({ s: Object.freeze([0.31, 0.41]), c: 0.5, h: 0.14, t: 0.008, code: 10 });
 export const WING = Object.freeze({ spanM: 15, root: 1.12, brk: 0.90, tip: 0.48, brkAt: 0.55, quarterZ: -0.02, y: 0.05, dihedralDeg: 3, washoutDeg: 2,
   thick: Object.freeze([0.145, 0.13]), camber: 0.035, camberAt: 0.4, tipFrom: 0.955 });
 // the fuselage's sections along z: (z, centre y, half width, half height over the centre, half height under it); the nose rounds off
@@ -346,9 +350,15 @@ export function buildSailMesh() {
   // the wing's root fairing: a fillet top and bottom from the wing's skin round into the fuselage's side (ROOT_FILLET), so the wing
   // grows out of the body as a moulded glass-fibre airframe does, never a slab pushed into it
   const fillet = (nu, nv) => { for (const up of [true, false]) grid((i, j) => filletAt(i, j, up), nu, nv, () => SLOT.sailBody, { flip: !up }); };
+  // the airbrake plates (SPOILER, the near level only: at the mid level's distance a 14 cm plate is under a pixel): round the plate's
+  // thin section (j: up its front face, over the top, down its back) along the span (i), based 4 mm into the skin; c carries code + the height over the base (the shader's fold)
+  const SP = SPOILER, spoilers = (nu) => grid((i, j) => {
+    const sh = lerp(SP.s[0], SP.s[1], i), b = wingAt(sh, SP.c, true), y0 = b[1] - 0.004, k = j < 1 / 3 ? 3 * j : j < 2 / 3 ? 1 : 3 * (1 - j);
+    return [b[0], y0 + k * SP.h, b[2] + (j < 0.5 ? -SP.t / 2 : SP.t / 2)];
+  }, nu, 3, () => SLOT.sailWing, { uv: (i, j) => [lerp(SP.s[0], SP.s[1], i), SP.code + (j < 1 / 3 ? 3 * j : j < 2 / 3 ? 1 : 3 * (1 - j)) * SP.h] });
 
   // ── near ──
-  wing(38, 22); fillet(16, 6);
+  wing(38, 22); fillet(16, 6); spoilers(4);
   lower(14, 40); upper(Z0, CANOPY.z0, 14, 10); upper(CANOPY.z1, Z1, 14, 28);
   fin(10, 16); stab(10, 14); bullet(12);
   wheel(WHEELS.main, 16); wheel(WHEELS.nose, 10);

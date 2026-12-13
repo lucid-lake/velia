@@ -1,12 +1,14 @@
 // The fast retry (v2/sim/glider/retry.js) on the real flight model: the point 5 s back on five scripted crashes (a long low pass
 // retries the pass, not the launch; a young flight 4 s back or its launch; a second crash within 10 s goes 10 s back at 50 m), the
 // restore exact where it can be (position, velocity, heading, bank), lifted to 30 m over the crowns or the lake, the controls neutral,
-// no stall, never under trim; the ring keeps 20 s at 4 Hz and a retried line goes on from its point.
+// no stall, never under trim (the arcade's craft: its brake, flow and landing let go, never under its cruise); the ring keeps 20 s at
+// 4 Hz and a retried line goes on from its point.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRetryRing, restore, RETRY } from '../sim/glider/retry.js';
 import { createCraft, stepFrame, rho, airspeed } from '../sim/glider/flight.js';
 import { POLARS, steadyGlide } from '../sim/glider/polars.js';
+import * as A from '../sim/glider/arcade.js';
 
 const P = POLARS.hang, DT = 1 / 60, STILL = { wx: 0, wy: 0, wz: 0, dw: 0 };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
@@ -98,4 +100,17 @@ test('the cut: a retried line keeps its own snapshots from its point on, none of
   const next = ring.pick(tr), want = seen.get(Math.round(next.tFlight * 60));
   near(next.tFlight, tr - RETRY.backS, 1 / RETRY.hz + 1e-9, 'the point on the retried line');
   assert.ok(want && Math.hypot(next.p.x - want.x, next.p.y - want.y, next.p.z - want.z) < 1e-6, `the retried line's own position (${JSON.stringify(next.p)} vs ${JSON.stringify(want)})`);
+});
+
+test('the arcade\'s craft: a retry from a braked drop lets the brake, the flow and the landing go and keeps the path\'s own velocity', () => {
+  const S = A.arcadeSpeeds('hang'), c = A.createCraft('hang', { p: { x: 0, y: 400, z: 0 }, heading: 0, speedMs: S.cruiseMs, w: { x: 0, y: 0, z: 0 } });
+  const ring = createRetryRing();
+  const under = () => c.p.y - c.polar.footM - 7;   // ground kept 7 m under the craft: the brake held there arms the landing
+  for (let i = 0; i < 600; i++) { A.stepFrame(c, { pitch: 0, roll: 0, brake: 1 }, { ...STILL, near: 5 }, under, DT); ring.push(c, i * DT); }
+  assert.ok(c.drop < -5 && c.brake > 0.9 && c.flow > 0.1 && c.settle, `braked low: drop ${c.drop}, brake ${c.brake}, flow ${c.flow}, landing ${c.settle}`);
+  const snap = ring.pick(10), path = Math.hypot(snap.v.x, snap.v.y - snap.drop, snap.v.z);
+  restore(c, snap, () => 0);
+  assert.equal(c.drop, 0); assert.equal(c.brake, 0); assert.equal(c.flow, 0); assert.equal(c.settle, false);
+  assert.ok(path < S.cruiseMs, `braked to ${path} m/s`);
+  near(A.airspeed(c), S.cruiseMs, 1e-9, 'the path\'s speed, never under cruise');
 });

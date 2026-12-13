@@ -12,7 +12,7 @@
 //   const cam = createGliderCam(K = GCAM);   cam.view(id) (one of cam.views)   cam.views   cam.reset()   (the next step starts settled: no spring motion)
 //   cam.step(dt, pose, look, env) → { pos, target, up, fov, near }   the camera record placeCamera reads (the same object each frame)
 //   wingClear(K, pos, pose) → m from the wing's skin to pos (negative inside), in the row's simple wing (a slab, or the canopy's arc)
-// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma, pitch?, airspeed?, vTrim? } (world metres, the ground velocity m/s; heading rad
+// pose: { x, y, z, vx, vy, vz, heading, turn, bank, gamma, pitch?, airspeed?, vTrim?, vTop? } (world metres, the ground velocity m/s; heading rad
 // clockwise from north, turn its rate rad/s, bank rad + right wing down, gamma the climb angle rad, pitch the airframe's drawn attitude
 // rad nose up (a seat's eye rides it; gamma without it); the airspeed and the craft's trim
 // speed, m/s, for the low pass's lens); look: [dx, dy] rad this frame (the page's drag) or null; env: { groundAt(x, z) → m above the
@@ -27,7 +27,9 @@
 // with the ground's far view behind, not on the ground, and a pass low over the pines or the water rides close behind the wing; its
 // line of sight to the wing and its own clearance read the crowns too. The low pass's lens: under 60 m over the surface (full under
 // 30 m) the chase's lens widens by lowFov (50° to 56°) as the airspeed runs from 1.25 to 1.75 of the craft's trim speed (the hang
-// glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own.
+// glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own. The arcade's speed lens (pose.vTop: its top
+// speed, over vTrim its cruise): the rig's own lens at cruise, widened by speedFov at the top, at any height, eased the same (the
+// cruise's frame and its cost are PRO's); under Reduce Motion it holds the rig's own.
 // placeCamera runs before the player's step, so the pose is last frame's: it is carried forward by this frame's dt (v · dt and the
 // turn's rate), which keeps a 30 fps screen free of judder and every frame rate on one path.
 import { createLowPass } from './ease.js';
@@ -42,7 +44,7 @@ export const GCAM = Object.freeze({
     roll: 0.15, rollMaxDeg: 5, pitch: 0.2, pitchReduced: 0.08, pitchMaxDeg: 4, tau: 2.5,
     heaveTau: 1.2, heaveKeep: 0.3, heaveCapM: 1.5, lagCapM: 3,
     lookUp: 20, lookDown: 14, waitS: 1.5, waitReducedS: 3,
-    lowFov: 6, lowFovM: Object.freeze([60, 30]), lowFovV: Object.freeze([1.25, 1.75]), lowFovTau: 0.8,
+    lowFov: 6, lowFovM: Object.freeze([60, 30]), lowFovV: Object.freeze([1.25, 1.75]), lowFovTau: 0.8, speedFov: 15,
   }),
   eye: Object.freeze({ at: Object.freeze([0, 0.12, -0.75]), pitchDeg: -12, fov: 60, near: 0.1, look: 60 }),
   ground: Object.freeze({ clearM: 3, waterM: 1.5, riseMs: 4, minBack: 8, los: 3 }),
@@ -131,7 +133,7 @@ export function createGliderCam(K = GCAM) {
   const tgt = [0, 0, 0];
   const S = { view: 'chase', fresh: true, env: null, t: 0, yaw: 0, goal: 0, yawV: 0, lookYaw: 0, lookPitch: 0, lookAge: 99, lift: 0, reach: 1, eyeRoll: createLowPass({ tau: HORIZON.tau }), eyePitch: createLowPass({ tau: HORIZON.tau }), eyeHeave: createLowPass({ tau: HORIZON.heaveTau }) };
   const out = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: C.fov, near: 0.5 };
-  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 0 };   // the pose carried forward by this frame's dt
+  const p = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 0, vTop: 0 };   // the pose carried forward by this frame's dt
   const seat = { x: 0, y: 0, z: 0, heading: 0, bank: 0, gamma: 0 };   // the airframe as drawn: a seat's eye rides it (its attitude as gamma)
   const attOf = (q) => (Number.isFinite(q.pitch) ? q.pitch : q.gamma);
 
@@ -160,6 +162,7 @@ export function createGliderCam(K = GCAM) {
   const lerp = (a, b, k) => a + (b - a) * k;
   // the low pass's lens: C.fov, widened by lowFov low over the surface and fast for the craft (none under Reduce Motion)
   const lensOf = (q, env) => {
+    if (q.vTop > q.vTrim && C.speedFov) return env?.reduced ? C.fov : C.fov + C.speedFov * clamp((q.airspeed - q.vTrim) / (q.vTop - q.vTrim), 0, 1);
     if (!env?.groundAt || env.reduced || !(q.airspeed > 0) || !(q.vTrim > 0)) return C.fov;
     const h = q.y - Math.max(0, surfaceAt(env, q.x, q.z)), lo = clamp((C.lowFovM[0] - h) / (C.lowFovM[0] - C.lowFovM[1]), 0, 1);
     return C.fov + C.lowFov * lo * clamp((q.airspeed / q.vTrim - C.lowFovV[0]) / (C.lowFovV[1] - C.lowFovV[0]), 0, 1);
@@ -287,7 +290,7 @@ export function createGliderCam(K = GCAM) {
       S.env = env;
       if (S.fresh) settle(pose);
       p.x = pose.x + (pose.vx ?? 0) * d; p.y = pose.y + (pose.vy ?? 0) * d; p.z = pose.z + (pose.vz ?? 0) * d;
-      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.pitch = pose.pitch; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim;
+      p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.pitch = pose.pitch; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim; p.vTop = pose.vTop ?? 0;
       if (look && (look[0] || look[1])) {
         const lim = S.view === 'eye' ? [-E.look * DEG, E.look * DEG] : [-C.lookDown * DEG, C.lookUp * DEG];
         S.lookYaw = wrap(S.lookYaw - look[0]); S.lookPitch = clamp(S.lookPitch - look[1], lim[0], lim[1]); S.lookAge = 0;

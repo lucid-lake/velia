@@ -7,7 +7,7 @@
 // or move it. Where a keyboard is the hand only (src/core/features.js keyHelp: never finger-only). The keys panel is open on the first
 // visit, then the area is as the player left it (per browser: keys, stats or neither).
 //   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse, tip }] }; the
-//                             PRO rows only while facts.pro (the keys work either way); a tip row (tip: its line) has no caps; more than HELP.maxRows throws.
+//                             PRO rows (pro: true) only while facts.pro, pro: false rows only while it is off (the keys work either way); a tip row (tip: its line) has no caps; more than HELP.maxRows throws.
 //                             A context with no rows (a card: Esc closes every card) hides the plate and its button
 //                             facts: { played (the played thing's id, 'tessie' or 'glider'; else none: the boat), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
@@ -60,7 +60,7 @@ export function contextOf(stack = [], facts = {}) {
 }
 export function helpModel(stack = [], facts = {}, panel = KEY_PANEL) {   // panel: the rows by context (a test's own)
   const ctx = contextOf(stack, facts), on = facts.on ?? {}, has = facts.feature ?? (() => true);
-  const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (!p.pro || !!facts.pro));
+  const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (p.pro == null || p.pro === !!facts.pro));
   if (shown.length > HELP.maxRows) throw new Error(`keyHelp: ${shown.length} rows for '${ctx}', over HELP.maxRows (${HELP.maxRows})`);
   const rows = shown.map((p, i) => {
     if (p.tip) return { id: `tip${i}`, word: p.tip, caps: [], codes: [], lit: false, gap: !!p.gap, mouse: false, tip: true };

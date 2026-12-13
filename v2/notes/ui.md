@@ -294,7 +294,7 @@ rate in figures just under the hub, where the speed needle never passes in fligh
 window at the foot (height above the lake; height over the ground under it). Amber lights only a range the needle is in that needs care
 (the caution band, the margin over the stall) and lift, so the tip reads "Keep the speed needle on the solid arc". A craft is a row of
 `AIRCRAFT` (its face: scales per unit, the vario's end, the map's rim) plus its indicated speeds from its own flight model
-(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. A tablet stacks the instrument under the map; Calm never dims
+(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. The arcade flight (PRO off: `sim/glider/arcade.js`) gives the face its own scale and speeds (the floor to the top a solid arc, no caution band: the top is a cap, not a danger) and a thin amber flow arc just inside the speed arcs, from the scale's zero as far as the flow is full (`living/gliderPlayer.js` `arcadeDial`). A tablet stacks the instrument under the map; Calm never dims
 them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 

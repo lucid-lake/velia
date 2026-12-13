@@ -5,7 +5,8 @@
 //   ring.pick(tFlight, { sinceRetryS }) → a snapshot { tFlight, lift, p, v, … } or null (none kept)
 //   ring.cut(snap)                    drops every snapshot after snap (a retried line goes on from there, with no loop of the failure)
 //   restore(craft, snap, surfaceAt, liftM) → craft   the craft where snap had it: position, velocity, heading and bank exact; the
-//     controls neutral (a bank past 10° held, as a let-go bar holds it), no stall, never under the craft's trim speed; its feet lifted
+//     controls neutral (a bank past 10° held, as a let-go bar holds it; the arcade's brake, flow and landing off), no stall, never
+//     under the craft's trim speed (the arcade's: its cruise); its feet lifted
 //     to liftM over surfaceAt(x, z) (the crowns, the ground or the lake) when lower, the same velocity
 // The point: RETRY.backS before the crash (earlyBackS for a crash under earlyS into the flight; the oldest kept when the ring is
 // shorter); within againS of a retry the next goes againBackS back and lifts to againLiftM, so a doomed line cannot loop.
@@ -13,8 +14,8 @@ import { steadyGlide } from './polars.js';
 import { rho } from './flight.js';
 
 export const RETRY = Object.freeze({ hz: 4, keepS: 20, backS: 5, earlyBackS: 4, earlyS: 6, liftM: 30, againS: 10, againBackS: 10, againLiftM: 50 });
-const SCALARS = ['heading', 'bank', 'rollRate', 'cl', 'clEff', 'vPrev'];
-const blank = () => ({ tFlight: -Infinity, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: 0, bank: 0, rollRate: 0, cl: 0, clEff: 0, vPrev: 0, lift: RETRY.liftM });
+const SCALARS = ['heading', 'bank', 'rollRate', 'cl', 'clEff', 'vPrev', 'drop'];   // drop: the arcade's brake and floor share of v.y (sim/glider/arcade.js)
+const blank = () => ({ tFlight: -Infinity, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: 0, bank: 0, rollRate: 0, cl: 0, clEff: 0, vPrev: 0, drop: 0, lift: RETRY.liftM });
 const copy3 = (a, b) => { a.x = b.x; a.y = b.y; a.z = b.z; };
 
 export function createRetryRing(R = RETRY) {
@@ -52,7 +53,10 @@ export function restore(c, s, surfaceAt, liftM = s.lift) {
   for (const key of SCALARS) c[key] = s[key];
   const floor = surfaceAt(c.p.x, c.p.z) + liftM + c.polar.footM;
   if (c.p.y < floor) c.p.y = floor;
-  const V = Math.hypot(c.v.x, c.v.y, c.v.z), vt = steadyGlide(c.polar, c.polar.clTrim, rho(c.p.y)).speedMs;
+  // the arcade's craft (sim/glider/arcade.js): its brake, flow and landing let go, and the brake's share of v.y with them, so only the
+  // path's own velocity is kept (and never under its cruise)
+  if (c.arcade) { c.v.y -= c.drop; c.drop = 0; c.brake = 0; c.flow = 0; c.settle = false; }
+  const V = Math.hypot(c.v.x, c.v.y, c.v.z), vt = c.arcade ? c.speeds.cruiseMs : steadyGlide(c.polar, c.polar.clTrim, rho(c.p.y)).speedMs;
   if (V < vt) { const k = vt / Math.max(V, 1e-6); c.v.x *= k; c.v.y *= k; c.v.z *= k; c.vPrev = vt; }
   c.held = Math.abs(c.bank) > (10 * Math.PI) / 180 ? c.bank : null;
   c.rollRate = 0; c.flare = 0; c.stall = 0; c.latched = false; c.broke = false; c.brkT = Infinity; c.ground = false;

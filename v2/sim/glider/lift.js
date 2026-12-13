@@ -3,7 +3,8 @@
 // field drifting with the air (sim/glider/gustField.js) that the craft samples at its centre of gravity, tips, nose and tail, and on a
 // wave day the lee waves and their rotor (sim/glider/wave.js).
 // Pure: every input arrives as an argument or a getter, nothing reads the page.
-//   const air = createAir({ windField, windT, aloft, height, thermals, sun, hour, tReal, storm, seed, wave, gusts? });
+//   const air = createAir({ windField, windT, aloft, height, thermals, sun, hour, tReal, storm, seed, wave, gusts?, L? });   L: LIFT, or
+//                                      ARCADE_LIFT (the arcade's profile: lift columns, a stronger ridge, a third of the gusts)
 //   air.frame(p, craft?)               once a frame before the ticks: the nearby thermals, one wind sample, the sun, the hour, the
 //                                      gusts' strength and scale here (craft: { spanM, lengthM, areaM2 }: its chord tapers them)
 //   air.at(p, out) → out { wx, wy, wz } per tick, from the frame's cache; no allocation (the gust at the point included)
@@ -53,7 +54,7 @@ import { createWave } from './wave.js';
 export const LIFT = Object.freeze({
   nearM: 1000, maxLive: 8,
   blend: [300, 600],
-  ridge: { probes: [250, 750], wts: [0.6, 0.4], shift: 0.4, lr: 300, rampM: 40, lee: 0.6, min: -2.5, max: 3.0 },
+  ridge: { probes: [250, 750], wts: [0.6, 0.4], shift: 0.4, lr: 300, rampM: 40, lee: 0.6, min: -2.5, max: 3.0, gain: 1 },
   lake: { base: 0.10, day: 0.20, depth: [-5, -60] },
   storm: { core: -2.0, front: 1.0 },
   // the gusts (gustSigma): σw per m/s of surface wind (MIL-F-8785C's 0.1, calmed); × (1 + lee) in a ridge's lee over leeWindMs, where the
@@ -72,6 +73,19 @@ export const LIFT = Object.freeze({
   cues: { nearM: 600, minStrength: 0.25 },
   smoothS: 5, leanS: 30, wyMin: -4, wyMax: 5,
   pinDrift: { awayM: 1000, awayS: 30, capM: 2000 },
+  column: null,
+});
+// the arcade's air (sim/glider/arcade.js): the thermals as lift columns (inside a column, where its updraft w is past edgeMs, the lift
+// runs from minMs to maxMs as w grows to fullMs, faded in over its edge, so any working thermal climbs at 8 to 12 m/s; the ring's
+// sink at sink of its own), the ridge 2.5 times as strong up to 8 m/s, the lake's sink halved, the gusts at a third of their strength
+const third = (T) => Object.freeze({ ...T, mech: T.mech / 3, conv: T.conv / 3, maxW: T.maxW / 3 });
+export const ARCADE_LIFT = Object.freeze({
+  ...LIFT,
+  ridge: { ...LIFT.ridge, gain: 2.5, max: 8.0 },
+  lake: { ...LIFT.lake, base: LIFT.lake.base / 2, day: LIFT.lake.day / 2 },
+  turb: third(LIFT.turb),
+  wyMax: 12,
+  column: Object.freeze({ minMs: 8, maxMs: 12, fullMs: 3, edgeMs: 0.4, sink: 0.3 }),
 });
 
 const hash3 = (i, j, k, seed) => {
@@ -208,7 +222,7 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     const w0 = F.U * (R.wts[0] * (h0 - h1) / d1 + R.wts[1] * (h1 - h2) / (d2 - d1));
     const ramp = R.rampM > 0 ? 0.5 + 0.5 * Math.min(1, zg / R.rampM) : 1;
     const f = (1 / (1 + (zg / R.lr) ** 2)) * ramp;
-    return { w: clamp((w0 >= 0 ? 1 : R.lee) * w0 * f, R.min, R.max), w0 };
+    return { w: clamp((w0 >= 0 ? R.gain : R.lee) * w0 * f, R.min, R.max), w0 };
   }
 
   function thermalSum(x, y, z) {
@@ -224,7 +238,8 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     const h = height(x, z), zg = y - Math.max(0, h);
     const b = smooth(L.blend[0], L.blend[1], zg);
     out.wx = F.sx * (1 - b) + F.ax * b; out.wz = F.sz * (1 - b) + F.az * b;
-    terms.thermal = thermalSum(x, y, z);
+    const th = thermalSum(x, y, z), C = L.column;
+    terms.thermal = C ? (th > 0 ? (C.minMs + (C.maxMs - C.minMs) * Math.min(1, th / C.fullMs)) * smooth(0, C.edgeMs, th) : th * C.sink) : th;
     const r = ridge(x, z, Math.max(0, zg));
     terms.ridge = r ? r.w : 0;
     terms.lake = h < 0 ? -(L.lake.base + L.lake.day * F.D) * smooth(L.lake.depth[0], L.lake.depth[1], h) : 0;

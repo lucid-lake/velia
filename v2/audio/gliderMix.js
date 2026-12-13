@@ -1,6 +1,6 @@
 // The glider's sound, pure: the coded wind bed (audio/bedsMix.js stepWind) fed the pilot's airspeed as the wind at the ear, then
 // adjusted the way a flying ear hears it. No Web Audio here; the page's beds apply the result (main.js bedsInput's windAdjust).
-//   gliderWind(o, s) → o   o: stepWind's output (gains, hz, rate, pan, shots); s: { airspeed, vTrim, vs, edge, core, hAgl, overWater, craft,
+//   gliderWind(o, s) → o   o: stepWind's output (gains, hz, rate, pan, shots); s: { airspeed, vTrim, vTop?, flow?, vs, edge, core, hAgl, overWater, craft,
 //     brake, hOver, shots, hiss, cut }   craft: a VOICES row's id (the hang glider when absent); brake: 0..1, the brakes pulled (the paraglider's);
 //     hOver: the feet over the surface (the crowns, the ground, the lake); shots: this frame's crown swishes (createCrownSwish), passed on;
 //     hiss: 0..1 the feet's spray on a skim (sim/glider/skim.js), its hiss at GLIDER_WIND.hiss; cut: 0..1, the crash's silence (1: the rush
@@ -18,6 +18,9 @@
 // hang glider's 43: rush × 0.85 of its cutoff) and its canopy flutters on the brakes (the buffet deepens with them, up to flutter). The
 // sailplane's pilot sits behind glass in a smooth airframe: the air is a hiss over the canopy, brighter (rush × 1.5 of the cutoff),
 // quieter (gain × 0.7), with a third of the buffet; it still rises with the speed, so a 150 km/h run sounds faster than trim.
+// The arcade (s.vTop: its top speed, vTrim its cruise): from cruise to top the rush brightens (its cutoff up to topHz × its own) and
+// gains up to topGain more, past the gain's cap, so a dive's speed is heard; its flow (s.flow 0..1, flying low over trees, rock or water)
+// adds a soft rush (flowGain × the flow).
 // Low over the surface the rush gains (the ground's own: + rushNear × smooth(30 m, 5 m, hOver)), and each crown top that passes close
 // gives one short swish of band-passed noise (1.2–3 kHz, 80 ms: audio/beds.js plays the shots), panned to its side.
 import { smooth } from '../../src/sim/core/math.js';
@@ -26,7 +29,8 @@ export const VOICES = Object.freeze({ hang: Object.freeze({ rush: 1, flutter: 0,
   sailplane: Object.freeze({ rush: 1.5, flutter: 0, gain: 0.7, buffet: 0.35 }) });
 
 export const GLIDER_WIND = Object.freeze({ gainExp: 1.2, gain: Object.freeze([0.6, 1.8]), stall: Object.freeze([1.0, 1.15]), stallGain: 0.7, stallHz: 0.8,
-  edgeBuffet: 0.20, coreSmooth: 0.4, lap: Object.freeze([3, 30]), birds: Object.freeze([30, 150]), rushNear: 0.25, rushM: Object.freeze([30, 5]), hiss: 0.08 });
+  edgeBuffet: 0.20, coreSmooth: 0.4, lap: Object.freeze([3, 30]), birds: Object.freeze([30, 150]), rushNear: 0.25, rushM: Object.freeze([30, 5]), hiss: 0.08,
+  topHz: 0.5, topGain: 0.4, flowGain: 0.3 });
 export const SWISH = Object.freeze({ nearM: 8, gain: 0.05, perS: 6, cellM: 7, jitterM: 2.5, panM: 6 });
 
 export function gliderWind(o, s, K = GLIDER_WIND) {
@@ -36,6 +40,10 @@ export function gliderWind(o, s, K = GLIDER_WIND) {
   const voice = VOICES[s.craft] ?? VOICES.hang;
   o.gains.wind *= gainK * voice.gain * (1 + K.rushNear * smooth(K.rushM[0], K.rushM[1], s.hOver ?? Infinity));
   o.hz.wind *= (K.stallHz + (1 - K.stallHz) * st) * voice.rush;
+  if (s.vTop > vt) {
+    const fast = Math.max(0, Math.min(1, (V - vt) / (s.vTop - vt))), flow = Math.max(0, Math.min(1, s.flow ?? 0));
+    o.gains.wind *= (1 + K.topGain * fast) * (1 + K.flowGain * flow); o.hz.wind *= 1 + K.topHz * fast;
+  }
   o.rate.buffetDepth = (o.rate.buffetDepth + K.edgeBuffet * (s.edge ?? 0) + voice.flutter * Math.max(0, Math.min(1, s.brake ?? 0))) * (1 - K.coreSmooth * (s.core ?? 0)) * voice.buffet;
   const h = Math.max(0, s.hAgl ?? 0);
   o.gains.lap *= s.overWater ? 1 - smooth(K.lap[0], K.lap[1], h) : 0;

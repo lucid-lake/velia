@@ -15,7 +15,7 @@ const DT = 1 / 60, GROUND = 50, sun = createSun();
 function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, render = () => ({ update() {} }) } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
@@ -140,7 +140,7 @@ test('the craft picked flies: the paraglider\'s polar, its camera rig farther ba
   let craft = 'para';
   const poses = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => craft });
   assert.ok(G.swap().ok);
@@ -162,7 +162,7 @@ test('the craft picked flies: the paraglider\'s polar, its camera rig farther ba
 test('the paraglider down: the brakes on and its canopy surges over the standing pilot to the ground ahead within 2 s', () => {
   const poses = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'para' });
   G.swap(); frame(G, {});
@@ -178,7 +178,7 @@ test('the paraglider down: the brakes on and its canopy surges over the standing
 test('the sailplane: its fuselage drawn along the path at trim, nose down on a fast run; it comes to rest on a wingtip after its landing', () => {
   const poses = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'sailplane' });
   assert.ok(G.swap().ok); assert.equal(G.craft.polar, POLARS.sailplane);
@@ -367,7 +367,7 @@ test('the sailplane\'s wheels: up in flight over 30 m (in 1.5 s), down for the l
   const poses = [];
   const ctx = (h) => {
     const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-    return createGliderPlayer({ B, height: h, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    return createGliderPlayer({ B, pro: () => true, height: h, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
       hour: () => 15, glideHour() {}, sunAt: (t) => sun.sunAt(t), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push(p); } }), services: () => null, reduced: () => false,
       veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', birds: () => null, heli: () => null, craft: () => 'sailplane' });
   };
