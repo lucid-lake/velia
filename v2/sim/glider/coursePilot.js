@@ -16,7 +16,8 @@
 // an approach point PILOT.spot.outM before the target on its line (PILOT.spot.overM over the target), then down the line, the brake
 // held once the float of the arcade's landing (sim/glider/arcade.js settle: its sink at the craft's touchdown speed) reaches the
 // target. Every path is raised to keep PILOT.clearM over the ground or the crowns (PILOT.waterM over the lake), read every PILOT.stepM
-// out to PILOT.aheadS s of flight; a path steeper than the dive holds the brake.
+// out to PILOT.aheadS s of flight; a path steeper than the dive holds the brake, if PILOT.brakeOverM or more over the surface;
+// the bank never brings the low tip within PILOT.tipM of it.
 import * as ARCADE from './arcade.js';
 import { ARC, arcadeSpeeds } from './arcade.js';
 import { createGame } from './game.js';
@@ -26,7 +27,7 @@ import { createLanding } from './landing.js';
 import { wrap } from '../../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
-export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, lowK: 0.45, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
+export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, tipM: 4, brakeOverM: 40, lowK: 0.45, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
   spot: Object.freeze({ outM: 250, overM: 4, armM: 4, slackM: 25, steepDeg: 15 }) });
 const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: Infinity });
 
@@ -43,12 +44,17 @@ export function createCoursePilot(course, { surfaceAt }) {
     }
     return g;
   };
-  const steer = (c, x, z, out) => { out.roll = Math.max(-1, Math.min(1, wrap(Math.atan2(x - c.p.x, -(z - c.p.z)) - c.heading) * PILOT.rollK)); };
+  // the bank toward (x, z), never so steep that the low tip comes within PILOT.tipM of the crowns or the ground under the craft
+  const steer = (c, x, z, out) => {
+    const over = c.p.y - c.polar.footM + c.polar.wingUpM - surfaceAt(c.p.x, c.p.z) - PILOT.tipM;
+    const max = Math.asin(Math.max(0.05, Math.min(1, over / (c.polar.spanM / 2)))) / (ARC.bankDeg * DEG);
+    out.roll = Math.max(-Math.min(1, max), Math.min(Math.min(1, max), wrap(Math.atan2(x - c.p.x, -(z - c.p.z)) - c.heading) * PILOT.rollK));
+  };
   // the stick for path g: the hands-off glide at 0, the full dive and the full pull at ±1; the brake where g is steeper than the dive
   const pitchFor = (c, g, out) => {
     const gl = -c.speeds.glideRad;
     out.pitch = g <= gl ? Math.min(1, (g - gl) / (-ARC.downDeg * DEG - gl)) : -Math.min(1, (g - gl) / (ARC.upDeg * DEG - gl));
-    out.brake = g < -ARC.downDeg * DEG + 2 * DEG ? 1 : 0;
+    out.brake = g < -ARC.downDeg * DEG + 2 * DEG && c.p.y - c.polar.footM - surfaceAt(c.p.x, c.p.z) > PILOT.brakeOverM ? 1 : 0;   // never the deep drop near the crowns
   };
   return {
     control(c, view, out) {
