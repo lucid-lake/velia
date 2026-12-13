@@ -21,7 +21,7 @@ export const FOREST = Object.freeze({
   desktop: Object.freeze({ thin: 2000, fade: 3500, far: 5000, wmax: 1.5, shrubFar: 450, cap: 262144, frame: [128, 256], shrubs: true }),
   phone: Object.freeze({ thin: 1000, fade: 2000, far: 2800, wmax: 1.5, shrubFar: 0, cap: 65536, frame: [64, 128], shrubs: false }),
 });
-export const SOURCE = Object.freeze({ trees: 0, shrubs: 1, region: 2 });
+export const SOURCE = Object.freeze({ trees: 0, shrubs: 1, region: 2, fill: 3 });
 export const MAX_TILES = 8192;
 // the rules' region: v1's TREE_RULES.region (−4500..5900, −6000..5700) on a 256 m grid that the bay box's edges fall on
 export const REGION = Object.freeze({ x0: -4608, z0: -6144, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 });
@@ -162,7 +162,7 @@ export function createTilePicker({ L, ground, boxInFrustum, offsets = { shrubs: 
         if (!(gb[0] <= gb[1])) continue;
         tested++;
         if (!boxInFrustum(planes, c.x0, gb[0] - 1, c.z0, c.x1, gb[1] + TREE_TOP, c.z1)) continue;
-        push(c.first, c.count, SOURCE.region);
+        push(c.first, c.count, c.fill ? SOURCE.fill : SOURCE.region);
       }
       if (src.region) {
         const R = region, per = R.n * R.n, base = offsets.region;
