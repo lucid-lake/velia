@@ -14,9 +14,10 @@ import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the clouds' share of the airglow
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { KEY, DECK, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch } from '../sim/clouds.js';
+import { THERMAL_CLOUDS, rasterClouds, mapCentre, skyWeight } from '../sim/thermalClouds.js';
 
 // WebGPU's constants, with their spec values where there is no GPU (the node tests run createClouds on a fake device)
-const TEX = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
+const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 
@@ -115,6 +116,7 @@ struct Light { sky: vec4f, sun: vec4f }
 @group(1) @binding(8) var<storage, read> LIGHT: Light;
 @group(1) @binding(9) var outKey: texture_storage_2d_array<rgba16float, write>;
 @group(1) @binding(10) var outDist: texture_storage_2d_array<r32float, write>;
+@group(1) @binding(11) var tTherm: texture_2d<f32>;   // air mode: the thermals' clouds round CL.i.yz (sim/thermalClouds.js rasterClouds)
 ${TRANS_READ}
 ${NIGHT_SKY_WGSL}
 // the air between the eye and the deck: the day sky, and by night the airglow at the drawn sky's share (NIGHT.cloudHaze: the whole
@@ -127,6 +129,7 @@ fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSam
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
 const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const NL = ${KEY.lightSteps};
 const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0; const MAXD = ${KEY.maxDistance}.0;
+const THERM_M = ${THERMAL_CLOUDS.map.spanM}.0; const THERM_FADE = vec2f(${THERMAL_CLOUDS.fadeM[0]}.0, ${THERMAL_CLOUDS.fadeM[1]}.0); const THERM_RAMP = ${(30 / THERMAL_CLOUDS.thickM).toFixed(4)};
 fn hashT(x: u32, y: u32) -> f32 { var h = x * 374761393u + y * 668265263u + 7u * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967296.0; }
 // the storm cell's weight at p (0 fair; 1 inside the cell's core): the shared weather state's cell
 // #18: v1's cellMask (src/weather/uniforms.js), without its cover (the callers weight by CL.d.w): the trailing side (upwind,
@@ -152,9 +155,22 @@ fn baseDensity(p: vec3f) -> Base {
   // thunderhead base (a 1.5 % fade), the coverage held under 1 so the shape keeps hard sunlit edges
   let mc = m * step(0.001, CL.d.w) * clamp(CL.d.w, 0.0, 1.0);
   let t = mix(clamp(CL.b.y + (wthr.y - 0.5) * 0.5, 0.0, 1.0), 0.97, mc);
-  let hTop = mix(0.3, 1.0, t);
-  let grad = smoothstep(0.0, mix(mix(0.35, 0.1, t), 0.015, mc), h) * (1.0 - smoothstep(hTop * 0.55, hTop, h));
-  let cov = max(clamp(CL.b.x + (wthr.x - 0.5) * 0.7 + m * CL.d.w, 0.0, 1.0), mc * 0.82);
+  var hTop = mix(0.3, 1.0, t);
+  var ramp = mix(mix(0.35, 0.1, t), 0.015, mc);
+  var covDeck = CL.b.x + (wthr.x - 0.5) * 0.7;
+  var therm = 0.0;
+  if (CL.i.x > 0.5) {
+    // air mode: a cumulus over each strong thermal (the map's coverage and crown), its base flat on the slab's (the ceiling: a 30 m
+    // ramp, not the deck's soft one); round the eye only these, the weather map's own clouds fading in toward the far sky
+    let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).rg;
+    therm = tc.r * CL.i.w;
+    let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
+    let k = max(clamp(therm * 4.0, 0.0, 1.0), 1.0 - far);   // the thermal cloud's dome and flat base wherever the deck's own are faded out
+    hTop = mix(hTop, tc.g, k); ramp = mix(ramp, THERM_RAMP, k);
+    covDeck *= far;
+  }
+  let grad = smoothstep(0.0, ramp, h) * (1.0 - smoothstep(hTop * 0.55, hTop, h));
+  let cov = max(max(clamp(covDeck + m * CL.d.w, 0.0, 1.0), mc * 0.82), therm);
   let shape = textureSampleLevel(tNoise, sRep, q / SHAPE_M, 0.0).r;
   var d = clamp((shape * grad - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0) * clamp(cov * 1.5, 0.0, 1.0);
   let inside = step(CL.b.z, p.y) * step(p.y, CL.b.z + th);
@@ -212,17 +228,19 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
   if (g.x >= u32(W) || g.y >= u32(CL.f.z) || y >= u32(H)) { return; }
   let layer = i32(CL.e.w);
   let u = (f32(g.x) + 0.5) / W; let v = (f32(y) + 0.5) / H;
-  let az = (u - 0.5) * 2.0 * PI; let e = v * v * PI * 0.5;
+  let az = (u - 0.5) * 2.0 * PI; var e = v * v * PI * 0.5;
+  if (CL.i.x > 0.5) { let sv = 2.0 * v - 1.0; e = sign(sv) * sv * sv * PI * 0.5; }   // air mode: the full sphere (cloud-read.js cloudV)
   let dir = vec3f(cos(e) * cos(az), sin(e), cos(e) * sin(az));
   let ro = F.cam.xyz;
   var acc: Acc; acc.L = vec3f(0.0); acc.T = 1.0; acc.tSum = 0.0; var L = vec3f(0.0); var T = 1.0;
   let th0 = CL.b.w; let base = CL.b.z; let top = base + th0 + CL.e.x;
-  let dy = max(dir.y, 1e-5);
+  // the slab along the ray, up or (air mode) down: a ray under the horizon from above the base meets its top, then its base
+  let dy = select(max(dir.y, 1e-5), dir.y, dir.y < -1e-5);
   let tBase = (base - ro.y) / dy; let tTop = (top - ro.y) / dy;
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
   if (ro.y > base && ro.y < top) { tNear = 0.0; }
   tFar = min(tFar, MAXD);
-  if (tFar > tNear && dir.y > 1e-5) {
+  if (tFar > tNear && (dir.y > 1e-5 || CL.i.x > 0.5)) {
     // the light: the sun's irradiance at the deck's height through the air above it (E / π: the one-octave Beer term
     // loses what multiple scattering carries, v1's sweep), the sky's mean radiance (the frame's record / π) at the top,
     // a third of it below (the ground's bounce), plus the night's floor
@@ -303,6 +321,9 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   const dist = device.createTexture({ label: 'cloud-key-dist', size: off ? [1, 1, KEY.layers] : [W, H, KEY.layers], format: 'r32float', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
   const noise = device.createTexture({ label: 'cloud-noise', size: off ? [1, 1, 1] : [SIDE, SIDE, SIDE], dimension: '3d', format: 'rgba8unorm', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
   const weather = device.createTexture({ label: 'cloud-weather', size: off ? [1, 1] : [WSIDE, WSIDE], format: 'rgba8unorm', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
+  // air mode's thermal clouds (sim/thermalClouds.js rasterClouds: coverage and crown), written from the CPU when the glider's sky changes
+  const TS = off ? 1 : THERMAL_CLOUDS.map.side, therm = device.createTexture({ label: 'cloud-thermals', size: [TS, TS], format: 'rg8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST });
+  const thermData = new Uint8Array(TS * TS * 2);
   const keyView = key.createView({ dimension: '2d-array' }), distView = dist.createView({ dimension: '2d-array' });
   const keyStore = key.createView({ dimension: '2d-array', baseMipLevel: 0, mipLevelCount: 1 });   // the march writes level 0
   const sRep = device.createSampler({ label: 'cloud-repeat', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear' });
@@ -316,7 +337,8 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   };
   const sched = createKeySchedule({ rows: H });
   const deckNow = { ...DECK, ...deck };
-  const state = { on: off ? false : !!on, drift: [0, 0], t: 0, cur: 0, prev: 0, fade: 1, row0: 0, rows: 0, layer: 0, seed, night: 0, weather: null, eyeAt: null, full: 0, bakes: 0 };
+  const state = { on: off ? false : !!on, drift: [0, 0], t: 0, cur: 0, prev: 0, fade: 1, row0: 0, rows: 0, layer: 0, seed, night: 0, weather: null, eyeAt: null, full: 0, bakes: 0,
+    air: null, airSky: null, eyeWas: null };
   fillParams(params, state);
   device.queue.writeBuffer(paramsBuf, 0, params);
 
@@ -337,10 +359,24 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   const bgM = Array.from({ length: mips - 1 }, (_, l) => device.createBindGroup({ layout: bglM, entries: [{ binding: 0, resource: lv(l) }, { binding: 1, resource: lv(l + 1) }] }));
   if (!off) reg.add('cloud-key-mip', { layout: device.createPipelineLayout({ bindGroupLayouts: [bglM] }), compute: { module: reg.shader('cloud-key-mip', KEY_MIP_WGSL), entryPoint: 'main' } });
   let bgK = null, baked = false, pending = 0;
+  // air mode's params and the thermal map: re-drawn and written when the glider's sky has a new version
+  function airSky(sky) {
+    if (!sky) { state.air = null; state.airSky = null; stats.air = null; return; }
+    if (sky !== state.airSky || sky.version !== state.airVersion) {
+      const [cx, cz] = mapCentre(sky.x, sky.z);
+      rasterClouds(sky.clouds, sky.n, cx, cz, thermData);
+      device.queue.writeTexture({ texture: therm }, thermData, { bytesPerRow: TS * 2 }, [TS, TS]);
+      state.airSky = sky; state.airVersion = sky.version;
+      state.air = { cx, cz, weight: 0, baseM: sky.ceilM, thickM: THERMAL_CLOUDS.thickM };
+      stats.writes++;
+    }
+    state.air.weight = skyWeight(deckNow.coverage);
+    stats.air = { clouds: sky.n, version: sky.version, weight: +state.air.weight.toFixed(3), base: sky.ceilM };
+  }
   // perf(v2) phone: the key's step every `every`th frame (L2, L3: 2): the march, the blend and the mip chain skip the
   // frames between (the key's cycle takes twice the frames; its cross-fade is linear, so the clouds move as smoothly)
   let every = 1, frameN = 0, idle = false, when = null;
-  const stats = { key: size, rows: sched.state.perFrame, cycles: 0, full: 0, bakes: 0, on: state.on, mode,
+  const stats = { key: size, rows: sched.state.perFrame, cycles: 0, full: 0, bakes: 0, on: state.on, mode, air: null, writes: 0,
     // the cloud textures' bytes (key with its mips and layers, distances, the noise, the weather map), for the phone A/B
     texBytes: [key, dist, noise, weather].reduce((a, t) => a + (t.width || 0) * (t.height || 0) * (t.depthOrArrayLayers || 0) * (t === key ? 8 * (4 / 3) : 4), 0) };
   return {
@@ -354,11 +390,11 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
         { binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, texture: { viewDimension: '3d' } }, { binding: 2, visibility: C, texture: {} }, { binding: 3, visibility: C, sampler: {} },
         { binding: 4, visibility: C, texture: {} }, { binding: 5, visibility: C, texture: {} }, { binding: 6, visibility: C, sampler: {} }, { binding: 7, visibility: C, sampler: {} },
         { binding: 8, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 9, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '2d-array' } },
-        { binding: 10, visibility: C, storageTexture: { access: 'write-only', format: 'r32float', viewDimension: '2d-array' } }] });
+        { binding: 10, visibility: C, storageTexture: { access: 'write-only', format: 'r32float', viewDimension: '2d-array' } }, { binding: 11, visibility: C, texture: {} }] });
       bgK = device.createBindGroup({ layout: bglK, entries: [
         { binding: 0, resource: { buffer: paramsBuf } }, { binding: 1, resource: noise.createView({ dimension: '3d' }) }, { binding: 2, resource: weather.createView() }, { binding: 3, resource: sRep },
         { binding: 4, resource: sky.textures.tT.createView() }, { binding: 5, resource: sky.textures.tV.createView() }, { binding: 6, resource: sky.samplers.sLin }, { binding: 7, resource: sky.samplers.sView },
-        { binding: 8, resource: { buffer: sky.lightBuf } }, { binding: 9, resource: keyStore }, { binding: 10, resource: distView }] });
+        { binding: 8, resource: { buffer: sky.lightBuf } }, { binding: 9, resource: keyStore }, { binding: 10, resource: distView }, { binding: 11, resource: therm.createView() }] });
       const mK = reg.shader('cloud-key', KEY_WGSL(frameStruct, size, steps));
       reg.add('cloud-key', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bglK] }), compute: { module: mK, entryPoint: 'main' } });
     },
@@ -379,14 +415,22 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
     // pick out of the night (the fireworks' show to Golden hour) never shows the night's black clouds for the key's slow cycle
     // (fix 2026-11-18)
     // drift: the deck's drift (m) from the one wind (v2/sim/weatherWind.js: integrated on the scene clock); without it, the wind's speed × t
-    update({ wind, t = 0, eye, night = 0, weather = null, deck: deckIn = null, drift = null, sunElevDeg = 90, cut = 0 }) {
+    // air: the glider's sky while it flies (living/gliderPlayer.js sky: { clouds, n, version, x, z, ceilM }), else null. In air mode the key
+    // holds the full sphere and the slab sits on the ceiling, so a switch re-bakes the whole key; the eye's 100 m re-bake is off (a wing
+    // moves that in 3 s: the whole key's 5 ms each time), the key keeps its band a frame, and only a jump of KEY.jumpM in one frame (a
+    // launch, a retry) re-bakes it
+    update({ wind, t = 0, eye, night = 0, weather = null, deck: deckIn = null, drift = null, sunElevDeg = 90, cut = 0, air = null }) {
       if (deckIn) Object.assign(deckNow, deckIn);
       if (off) { state.t = t; state.rows = 0; return null; }   // the params stay as made at load: on = 0, the readers see T = 1
       state.weather = weather; state.night = night; state.t = t;
       const d = drift ?? cloudDrift(wind?.speedMs ?? 0, wind?.dirDeg ?? 0, t);
       state.drift[0] = d[0]; state.drift[1] = d[1];
       let all = !state.eyeAt;
-      if (eye && state.eyeAt && Math.hypot(eye[0] - state.eyeAt[0], eye[1] - state.eyeAt[1], eye[2] - state.eyeAt[2]) > KEY.cutM) all = true;
+      const moved = (a, m) => !!(eye && a && Math.hypot(eye[0] - a[0], eye[1] - a[1], eye[2] - a[2]) > m);
+      if (air ? moved(state.eyeWas, KEY.jumpM) : moved(state.eyeAt, KEY.cutM)) all = true;
+      if (!!air !== !!state.air) all = true;
+      state.eyeWas = eye ? [eye[0], eye[1], eye[2]] : null;
+      airSky(air);
       if (state.cut != null && cut !== state.cut) all = true;
       state.cut = cut;
       frameN++;
@@ -397,7 +441,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       if (st) { state.cur = st.cur; state.prev = st.prev; state.fade = st.fade; state.row0 = st.row0; state.rows = st.rows; state.layer = st.layer; if (all) stats.full++; }
       else { state.rows = 0; }
       pending = state.rows;
-      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather) });
+      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air });
       params[22] = state.rows;
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;

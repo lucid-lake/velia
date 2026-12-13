@@ -43,6 +43,7 @@ export const KEY = Object.freeze({
   shapeM: 5000, detailM: 700, weatherM: 24000,   // the noise tiles (v1's)
   noise: 64, weather: 256, driftMul: 1.5,        // the 3D noise's side, the weather map's side, the drift's share of the wind (v1's 1.5)
   cutM: 100,                                     // an eye jump past this re-bakes the whole key at once (a camera cut)
+  jumpM: 1000,                                   // air mode: only a jump past this in one frame does (a launch, a retry)
 });
 
 export const keySizeFor = (pixels) => (pixels < KEY.phonePx ? KEY.phone : KEY.desktop);
@@ -124,12 +125,14 @@ export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH) {
   return [1 + w * (M.sun * r - 1), Math.max(1 + w * (M.sky * r - 1), 1 + tw * (TWILIGHT.cloudSky - 1)), 1 + w * (M.chroma - 1)];
 }
 
-// --- the params record (8 × vec4, 128 B), the uniform every reader and the bake share ---
-export const PARAM_FLOATS = 32;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1] }) {
+// --- the params record (9 × vec4, 144 B), the uniform every reader and the bake share ---
+// air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
+// ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
+export const PARAM_FLOATS = 36;
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1], air = null }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
-  out[4] = deck.coverage; out[5] = deck.type; out[6] = deck.base; out[7] = deck.thickness;
+  out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
   out[8] = drift[0]; out[9] = drift[1]; out[10] = t; out[11] = row0;
   out[12] = w.cell[0]; out[13] = w.cell[1]; out[14] = Math.max(w.cell[2], 1); out[15] = w.on ? w.cover : 0;
   out[16] = w.on ? w.slab : 0; out[17] = w.on ? w.shade : 0; out[18] = deck.density; out[19] = layer;
@@ -138,6 +141,7 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   // #18: the towers' growth (v1's cellMask spreads the anvil with it); storm round 2: the cell's drift (unit x, z: the one wind's
   // steering flow, v2/sim/storm.js); 30 spare
   out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = 0; out[31] = w.on ? w.tall : 0;
+  out[32] = air ? 1 : 0; out[33] = air ? air.cx : 0; out[34] = air ? air.cz : 0; out[35] = air ? air.weight : 0;
   return out;
 }
 const NO_WEATHER = createWeatherState();

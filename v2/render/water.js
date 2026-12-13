@@ -513,6 +513,15 @@ fn stormGlint(s: vec3f) -> f32 {
 ${mistWgsl(lite)}
 // the mist over the water's premultiplied colour: it covers m of the pixel with its own light (rgb, premultiplied by m)
 fn mistOver(c: vec4f, m: f32, rgb: vec3f) -> vec4f { return vec4f(c.rgb * (1.0 - m) + rgb, c.a * (1.0 - m) + m); }
+// a cloud nearer than the surface along the view ray lies over it, as over the land (terrain.js: the key's mean distance, one
+// fetch): over the premultiplied colour the cloud's light counts c.a of the pixel, the bed under it (drawn first) carries the rest.
+// Only a glider over the base sees one there (air mode's full-sphere key); Sail's key holds nothing under the horizon
+fn cloudOver(c: vec4f, p: vec3f) -> vec4f {
+  let toP = p - F.cam.xyz; let dist = length(toP); let d = toP / max(dist, 1e-3);
+  if (dist * 0.001 <= cloudDistKm(d)) { return c; }
+  let k = stormKeyOver(cloudAt(d), d);
+  return vec4f(c.rgb * k.a + k.rgb * c.a, c.a);
+}
 const SHORE = ${SHORE_SOFT_M};   // m of water over the bed in which the surface fades in (the soft shore)
 const DEEP0 = ${DEEP_M[0].toFixed(1)}; const DEEP1 = ${DEEP_M[1].toFixed(1)};   // the water's own body takes over from the bed between these depths
 ${WATER_WGSL}
@@ -1083,17 +1092,17 @@ ${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky o
       let aB = 1.0 - (1.0 - fF) * (1.0 - wetA) * (1.0 - foam);
       let sheen = 0.35 * fres * smoothstep(0.55, 1.0, shS.z) * (1.0 - filmK);
       let colB = Tair * ((fF + sheen) * skyR + glint * filmK) * (1.0 - foam) + inS * aB;
-      return mistOver(vec4f(colB * keep + Tair * capCol * foam, aB), mistA, mistRGB) * hullK;
+      return cloudOver(mistOver(vec4f(colB * keep + Tair * capCol * foam, aB), mistA, mistRGB) * hullK, v.world);
     }
     // over the bed: the foam reaches the waterline (the surface's soft fade is the calm water's edge)
     let sfo = max(soft, smoothstep(0.0, 0.03, depth));
     let aS = a0 * (1.0 - foam) * soft + foam * sfo;
     let colS = Tair * (r0 + glint) * (1.0 - foam) * soft + Tair * foamCol * foam * sfo + inS * aS;
     let capS = select(vec3f(0.0), Tair * ownCol * (foam - min(wakeF, foam)) * sfo, suOn(${SURF_BITS.foam}u));
-    return mistOver(vec4f(colS * keep + capS * (1.0 - keep), aS), mistA, mistRGB) * hullK;
+    return cloudOver(mistOver(vec4f(colS * keep + capS * (1.0 - keep), aS), mistA, mistRGB) * hullK, v.world);
   }
   // M3: Tessie's night wake glow (wake.js: 0 by day, on a phone and with no creature map; an emission over the water)
-  return mistOver(vec4f(col * keep + capPart * (1.0 - keep) + WAKE_GLOW * wk.glow * Tair, a), mistA, mistRGB) * hullK;
+  return cloudOver(mistOver(vec4f(col * keep + capPart * (1.0 - keep) + WAKE_GLOW * wk.glow * Tair, a), mistA, mistRGB) * hullK, v.world);
 }`;
 
 // Play as Tessie, phase 2a: the surface from below (fsUnder), the same mesh and its slopes, a second fragment entry,

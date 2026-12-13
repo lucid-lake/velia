@@ -17,6 +17,8 @@
 //   air.cues(eye, out, max, nearM?) → n   working thermal bases within nearM of the eye (LIFT.cues.nearM; the chart asks for every
 //                                      live one), launch pins first (the motes', the eagle's and the chart's data): { id, launch, x, z,
 //                                      y0, strength, phase, leanX, leanZ }
+//   air.lives(eye, r, out, keepS) → n  the thermals within r of the eye alive now or ended under keepS ago, at their working strength
+//                                      (thermals.js lives, in this air's wind and its pins' drift: the clouds over them, sim/thermalClouds.js)
 //   air.drawn(eye, out, o) → out | null   the gusts drawn on the lake and the meadows (render/gustDraw.js rows from o); null while calm
 //   air.ridge                          the last at()'s ridge term (negative in a ridge's lee)
 //   air.cut()                          a clock cut: at() reads zeros until the next frame()
@@ -313,8 +315,10 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     return m;
   }
 
+  const lives = (eye, r, out, keepS) => thermals.lives(eye.x, eye.z, r, tReal(), hour(), sun(), env, out, keepS);
+
   return {
-    frame, at, feel, spanDiff, cues, drawn,
+    frame, at, feel, spanDiff, cues, drawn, lives,
     get ridge() { return terms.ridge; },   // the last at()'s ridge term (m/s; negative in a ridge's lee: the crash's lee cause)
     cut() { F.ok = false; },
     fresh() { if (field) field.reset(); gs.t = 0; gs.slipX = 0; gs.slipZ = 0; gs.fresh = true; },
