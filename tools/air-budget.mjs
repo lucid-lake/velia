@@ -3,9 +3,10 @@
 // the production build, each frame's interval recorded, reported as the median, the 95th percentile and the counts over 33 ms and
 // 100 ms. The air layers' frame contract (each from-above layer measured alone, A against B on the same path) reads it.
 //   node tools/air-budget.mjs [--browser chrome|safari] [--scenes forest,lake,emerald,town] [--seconds 30] [--off forest]
-//                             [--dist dist-v2] [--headless] [--out renders/air-budget/<name>.json]
+//                             [--dist dist-v2] [--headless] [--query clouds=0] [--out renders/air-budget/<name>.json]
 //   --off <layer,...>   measurement only: the same path flown twice in the same page, all layers, then those scene draws dropped
 //                       (__velia.setLayers, main.js ?layers=), so a layer's cost is the difference; never a player's setting
+//   --query <a=b&c=d>   measurement only: rows added to every scene's URL (an A/B of a page flag, ?clouds=0: the clouds' cost)
 //   --browser safari    real Safari through safaridriver (`safaridriver --enable` once); one session at a time, on a quiet machine
 // The recorder (the frame recorder of the Safari profile, trimmed): rAF intervals and a 20 ms heartbeat (a late beat: the main
 // thread was held), injected as the page's first script by the harness's own static server (no Vite: the build, as players get it).
@@ -24,7 +25,7 @@ const argv = process.argv.slice(2);
 const opt = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
 const BROWSER = opt('browser', 'chrome'), SECONDS = +opt('seconds', 30), DIST = resolve(ROOT, opt('dist', 'dist-v2'));
 const SCENES = (opt('scenes') ?? Object.keys(AIR_SCENES).join(',')).split(',').filter((s) => AIR_SCENES[s]);
-const OFF = (opt('off') ?? '').split(',').filter(Boolean);
+const OFF = (opt('off') ?? '').split(',').filter(Boolean), QUERY = opt('query');
 for (const l of OFF) if (!LAYERS.includes(l)) { console.error(`air-budget: no layer ${l} (${LAYERS.join(', ')})`); process.exit(2); }
 if (!existsSync(resolve(DIST, 'index.html'))) { console.error(`air-budget: no build in ${DIST} (npm run build:v2 first)`); process.exit(2); }
 if (BROWSER === 'chrome') needChrome('air-budget');
@@ -122,7 +123,7 @@ const results = [];
 const S = BROWSER === 'safari' ? await safariSession() : await chromeSession();
 try {
   for (const id of SCENES) {
-    await S.open(`${BASE}/?${airQuery(id)}&attract=0`);
+    await S.open(`${BASE}/?${airQuery(id)}&attract=0${QUERY ? `&${QUERY}` : ''}`);
     const runs = [['all', null], ...(OFF.length ? [[`-${OFF.join('-')}`, LAYERS.filter((l) => !OFF.includes(l)).join(',')], ['all again', null]] : [])];
     for (const [layers, keep] of runs) {
       const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
@@ -136,5 +137,5 @@ try {
 } finally { await S.close(); server.close(); }
 const out = resolve(ROOT, opt('out', `renders/air-budget/${BROWSER}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.json`));
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), browser: BROWSER, seconds: SECONDS, off: OFF, results }, null, 2));
+writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), browser: BROWSER, seconds: SECONDS, off: OFF, query: QUERY, results }, null, 2));
 console.log(`air-budget: ${out}`);
