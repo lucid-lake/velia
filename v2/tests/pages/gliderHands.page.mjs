@@ -36,7 +36,7 @@ async function handsOff(page, craft, first) {
     const g = V.played.get('glider');
     if (!first) g.again(craft);
     const t0 = performance.now();
-    for (;;) { await frame(); const s = g.stats(); if (V.played.as === 'glider' && s.active && s.state === 'aloft' && s.craftId === craft && performance.now() - t0 > 1500) break; if (performance.now() - t0 > 45000) return { err: `not aloft: ${JSON.stringify(g.stats().state)}` }; }
+    for (;;) { await frame(); const s = g.stats(); if (s.state === 'stand') g.runNow(); if (V.played.as === 'glider' && s.active && s.state === 'aloft' && s.craftId === craft && performance.now() - t0 > 1500) break; if (performance.now() - t0 > 45000) return { err: `not aloft: ${JSON.stringify(g.stats().state)}` }; }
     const s0 = g.stats(), c = g.craft, foot = c.polar.footM;
     let min = Infinity, worst = null, crash = false;
     for (let i = 0; i < 120 * 60; i++) {

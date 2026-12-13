@@ -52,6 +52,7 @@ export const GLIDER = {
           course: () => pageSettings().get('gliderCourse'), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
+          ranOnce: () => pageSettings().get('launchRun'), setRan: (v) => pageSettings().set('launchRun', !!v),   // the hill launch's run seen once
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });

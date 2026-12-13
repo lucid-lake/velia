@@ -37,7 +37,7 @@ try {
   check(picked.now === 'wave' && picked.lit === 'true', `Wave picked and lit (${JSON.stringify(picked)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   await page.click('#lk-load .lk-links .lk-go');
-  await page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 60000, polling: 16 });
+  await page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); if (g?.state === 'stand') window.__velia.played.get('glider').runNow(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 60000, polling: 16 });
   // the wave eases into the air over 20 s of the scene clock
   await page.waitForFunction(() => window.__velia.weatherWind.wave >= 1, null, { timeout: 60000, polling: 100 });
   const s = await page.evaluate(() => { const V = window.__velia, g = V.stats().glider; return { craft: g.craftId, y: g.launch?.at?.y, ridge: g.launch?.ridge, aloft: { ...V.weatherWind.aloft }, cover: V.weatherMenu.current() }; });
