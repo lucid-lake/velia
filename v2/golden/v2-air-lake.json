@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-lake",
+  "url": "http://127.0.0.1:5174/?airscene=lake&birth=fannette&hour=12.5&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "air mode's before: the lake from 800 m at noon, looking north down the west shelf (airScene.js lake)"
+}

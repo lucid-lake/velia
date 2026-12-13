@@ -258,11 +258,15 @@ export function levelPixels(level, cssW, cssH, dpr, opts = {}) {
 //   decision (metric 'vsync'), so the next visit may retry one level up (startLevel); `retryAt` rides along.
 //   const lad = createLadder({ level, pxAt: (k) => px });  lad.feed(ms, now, px, govAtFloor, { dt, pixMs, busyMs }) → null | { level, why }
 //   (a number in place of the object is busyMs: #32's form)
+//   air: the air layers' steps (createAirSteps) or null: two slow windows give up the next air step before a level (the same cooldown);
+//   back at the top level the calm takes the last one given back (its projection: the work as it is), so they come back in the
+//   reverse order. Such a step answers { level (unchanged), why, changed: false, store: false, air: { gave | took: id } } (main.js
+//   logs it as a step at the same level)
 export const FIXED = 0.25;
 export const SCALE_OK = 0.85;
 //   floor: the lowest level number the ladder may reach (a ceiling on the quality: a phone's Battery is L2, so the ladder steps L2 to L3
 //   and never above L2; src/core/features.js batteryLadder); setFloor(k) moves it (Setup's row)
-export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2000, settleMs = 4000, windowMs = 1000, cooldownMs = 10000, calmWindows = 60, failMs = 60000, paceK = 1.1, enabled = true, vsync = false, retryAt = null, held = false, aimK = 1, floor = 0 } = {}) {
+export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2000, settleMs = 4000, windowMs = 1000, cooldownMs = 10000, calmWindows = 60, failMs = 60000, paceK = 1.1, enabled = true, vsync = false, retryAt = null, held = false, aimK = 1, floor = 0, air = null } = {}) {
   let cur = clampLevel(level), phase = enabled ? 'warm' : 'off', t0 = null, samples = [], pixes = [], pxSum = 0, busySamples = [];
   let winStart = null, wSum = 0, wPx = 0, wN = 0, wPix = 0, wPixN = 0, wDt = 0, wDtN = 0, wBusy = 0, wBusyN = 0, slow = 0, calm = 0, lastStep = -Infinity, lastUp = -Infinity, lastMean = null, lastBusy = null, steps = 0, why = '', measured = null;
   let hold = false;   // step D2: held while a race runs (the race ladder steps down; nothing steps up mid-race)
@@ -338,7 +342,13 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
       const paced = fdt != null && fdt <= Math.max(budgetMs, 1000 / 60) * paceK;
       if (hold) { slow = 0; calm = 0; return null; }   // step D2: a race runs
       if (mean > B * 1.3 && govAtFloor && !paced) slow++; else slow = 0;
-      if (cur > floor && project(busy ?? mean, wpx, cur - 1, pix) <= B * 0.8) calm++; else calm = 0;
+      const airBack = cur <= floor && !!air?.given;   // at the top level, an air step given up: the calm takes it back (judged on the work as it is)
+      if ((airBack || cur > floor) && project(busy ?? mean, wpx, airBack ? cur : cur - 1, pix) <= B * 0.8) calm++; else calm = 0;
+      if (slow >= 2 && now - lastStep >= cooldownMs && air?.canGive) {
+        const id = air.give(); slow = 0; calm = 0; lastStep = now; steps++;
+        why = `governor: ${mean.toFixed(1)} ${word()} at the scale floor (budget ${B.toFixed(1)}), air step given up: ${id}`;
+        return { level: cur, why, changed: false, store: false, air: { gave: id } };
+      }
       if (slow >= 2 && cur < LEVELS.length - 1 && now - lastStep >= cooldownMs) {
         const from = cur; cur++; slow = 0; calm = 0; steps++;
         if (now - lastUp <= failMs) failedUp.add(from);   // the step up to `from` did not hold: twice the calm next time
@@ -348,6 +358,11 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
         return { level: cur, why, changed: true, store: true, measured };
       }
       const need = failedUp.has(cur - 1) ? calmWindows * 2 : calmWindows;
+      if (airBack && calm >= calmWindows && now - lastStep >= cooldownMs) {
+        const id = air.take(); calm = 0; slow = 0; lastStep = now; steps++;
+        why = `governor: ${calmWindows} s calm, air step taken back: ${id}`;
+        return { level: cur, why, changed: false, store: false, air: { took: id } };
+      }
       if (calm >= need && now - lastStep >= cooldownMs) {
         const from = cur; cur--; calm = 0; slow = 0; lastStep = now; lastUp = now; steps++;
         const k = busy ?? mean;
@@ -360,6 +375,35 @@ export function createLadder({ level = 0, pxAt, budgetMs = 1000 / 60, warmMs = 2
     state: () => ({ level: cur, booted, floor, phase, hold, steps, lastMean: lastMean == null ? null : +lastMean.toFixed(2), lastBusy: lastBusy == null ? null : +lastBusy.toFixed(2), budgetMs: +budget().toFixed(2), why, measured, calm, failedUp: [...failedUp] }),
   };
 }
+
+// The air layers' steps: each from-above layer registers the one thing it can give up, and the ladder gives them up in AIR_STEP_ORDER
+// (the cars, the far forest's texture, the canopy map's size, the buildings' range, the tree density) before it drops a level, so a
+// weak machine loses air detail before it loses frame rate; it takes them back, last given first, before a level up.
+//   const A = createAirSteps();   A.register({ id, on: () => live now, give(), take() }) → unregister()   (id: a row of AIR_STEP_ORDER)
+//   A.canGive (a live step not given), A.give() → id, A.given (a step to take back), A.take() → id, A.state() → { [id]: given }
+// A step that is not live (its layer off, the boat below the air) is never given; one given stays given until taken back.
+export const AIR_STEP_ORDER = Object.freeze(['cars', 'farForest', 'canopyMap', 'buildingRange', 'treeDensity']);
+export function createAirSteps() {
+  const rows = new Map();
+  const next = () => AIR_STEP_ORDER.map((id) => rows.get(id)).find((r) => r && !r.given && r.on());
+  const last = () => AIR_STEP_ORDER.map((id) => rows.get(id)).reverse().find((r) => r?.given);
+  return {
+    register({ id, on = () => true, give, take }) {
+      if (!AIR_STEP_ORDER.includes(id)) throw new Error(`air step ${JSON.stringify(id)}: not one of ${AIR_STEP_ORDER.join(', ')}`);
+      if (rows.has(id)) throw new Error(`air step ${id}: registered twice`);
+      const r = { id, on, give, take, given: false };
+      rows.set(id, r);
+      return () => { if (rows.get(id) === r) rows.delete(id); };
+    },
+    get canGive() { return !!next(); },
+    give() { const r = next(); if (!r) return null; r.give(); r.given = true; return r.id; },
+    get given() { return !!last(); },
+    take() { const r = last(); if (!r) return null; r.take(); r.given = false; return r.id; },
+    state: () => Object.fromEntries([...rows.values()].map((r) => [r.id, r.given])),
+  };
+}
+// the page's own: its ladder gives them up (main.js), its air layers register on it
+export const AIR_STEPS = createAirSteps();
 
 // BACKLOG-v2 #32: the GPU's busy span without timestamp-query. After a frame's submit, the time until the queue says its work
 // is done (GPUQueue.onSubmittedWorkDone, in WebGPU since its first release, Safari's too): one probe in flight at a time,

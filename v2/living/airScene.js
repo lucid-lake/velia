@@ -1,0 +1,55 @@
+// The air scenes: four fixed views from the air, each a start, an hour and a scripted flight path, opened by ?airscene=<id>. They are the
+// air golden frames (v2/golden/frames.json v2-air-*) and the budget harness's paths (tools/air-budget.mjs): one URL, the same frames,
+// so a from-above layer's look and its frame cost are judged on the same scene. Loaded only on a page with ?airscene= (living/plugins/glider.js).
+//   AIR_SCENES[id]   { birth, hour, at: [x, z] (the ground the view starts on), headingDeg, aglM (the eye over that ground), pitchDeg
+//                    (the view down from level), speedMs (the path's ground speed), fovDeg, why }
+//   airQuery(id)     the scene's URL query (the start, the hour, the weather and the wind pinned, ?airscene=id)
+//   airPose(scene, t, groundAt) → { eye, target, craft: { x, y, z, heading } }   the path at t s: a level line along the heading at
+//                    the eye's height over the view's ground; the craft ahead of the eye and a little under the view's axis (a chase
+//                    view's framing), flying the same line
+//   flyScene(thing, scene, { groundAt, enter, card }) → the played thing with the path on it: its step places the craft on the path
+//                    and its camera is the path's eye, once it flies; until then it asks enter() each step the card is down. .air: { id, t, flying }
+export const AIR_SCENES = Object.freeze({
+  forest: Object.freeze({ birth: 'ski-run', hour: 19, at: Object.freeze([14826, 1707]), headingDeg: 120, aglM: 100, pitchDeg: 32, speedMs: 14, fovDeg: 55,
+    why: 'the forest from 100 m, oblique, at golden hour: the dense pines on the slope above South Lake Tahoe' }),
+  lake: Object.freeze({ birth: 'fannette', hour: 12.5, at: Object.freeze([-1350, -9050]), headingDeg: 0, aglM: 800, pitchDeg: 40, speedMs: 20, fovDeg: 55,
+    why: 'the lake from 800 m at noon, looking north down the west shelf' }),
+  emerald: Object.freeze({ birth: 'fannette', hour: 18.75, at: Object.freeze([700, -500]), headingDeg: 235, aglM: 300, pitchDeg: 30, speedMs: 16, fovDeg: 55,
+    why: 'Emerald Bay from 300 m at golden hour, toward Fannette Island and the bay\'s mouth' }),
+  town: Object.freeze({ birth: 'ski-run', hour: 15, at: Object.freeze([13300, -700]), headingDeg: 135, aglM: 600, pitchDeg: 28, speedMs: 20, fovDeg: 55,
+    why: 'South Lake Tahoe and Stateline from 600 m in the afternoon, toward the casinos and Heavenly' }),
+});
+export const AIR_CRAFT = Object.freeze({ aheadM: 30, underDeg: 8 });   // the craft in the view: 30 m ahead, 8° under the view's axis
+
+export const airQuery = (id) => { const s = AIR_SCENES[id]; return s ? `airscene=${id}&birth=${s.birth}&hour=${s.hour}&weather=fair&wind=2&wlook=clear&seed=1` : null; };
+
+const DEG = Math.PI / 180;
+export function airPose(s, t, groundAt) {
+  const h = s.headingDeg * DEG, fx = Math.sin(h), fz = -Math.cos(h), p = s.pitchDeg * DEG;
+  const g = Math.max(0, groundAt(s.at[0], s.at[1])), y = g + s.aglM, back = s.aglM / Math.tan(p) - s.speedMs * t;
+  const eye = [s.at[0] - fx * back, y, s.at[1] - fz * back];
+  const target = [eye[0] + fx * Math.cos(p) * 100, y - Math.sin(p) * 100, eye[2] + fz * Math.cos(p) * 100];
+  const d = (s.pitchDeg + AIR_CRAFT.underDeg) * DEG, run = AIR_CRAFT.aheadM;
+  return { eye, target, craft: { x: eye[0] + fx * run, y: y - run * Math.tan(d), z: eye[2] + fz * run, heading: h } };
+}
+
+export function flyScene(thing, scene, { id, groundAt, enter, card = () => false }) {
+  const air = { id, t: 0, flying: false };
+  let asked = false;
+  const step = (dt) => {
+    if (!thing.active && !thing.entering && !asked && !card()) { asked = true; Promise.resolve(enter()).then((r) => { if (!r?.ok) asked = false; }, () => { asked = false; }); }
+    if (thing.active && thing.craft) {
+      if (air.flying) air.t += dt;
+      air.flying = true;
+      thing.place(airPose(scene, air.t, groundAt).craft);
+    }
+    thing.step(dt);
+  };
+  const camera = (dt, c, orbit) => {
+    const out = thing.camera(dt, c, orbit);
+    if (!air.flying || !thing.active) return out;
+    const P = airPose(scene, air.t, groundAt);
+    return { ...out, pos: P.eye, target: P.target, up: [0, 1, 0], fov: scene.fovDeg, near: 0.5 };
+  };
+  return new Proxy(thing, { get: (o, k) => (k === 'step' ? step : k === 'camera' ? camera : k === 'air' ? air : Reflect.get(o, k)) });
+}

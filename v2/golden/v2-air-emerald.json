@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-emerald",
+  "url": "http://127.0.0.1:5174/?airscene=emerald&birth=fannette&hour=18.75&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "air mode's before: Emerald Bay from 300 m at golden hour, toward Fannette Island (airScene.js emerald)"
+}

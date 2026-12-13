@@ -1600,8 +1600,14 @@ export function horizonRing(height, x, y, z, out, at = 0) {
 export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const inst = new Float32Array(REC * 4);
-  const ibuf = device.createBuffer({ label: 'glider-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const mbuf = device.createBuffer({ label: 'glider-motes', size: MOTES_MAX * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  // the instance's and the motes' buffers, made with the first craft's mesh and dropped by free() (air mode left)
+  let ibuf = null, mbuf = null;
+  const bufs = () => {
+    if (ibuf) return;
+    ibuf = device.createBuffer({ label: 'glider-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    mbuf = device.createBuffer({ label: 'glider-motes', size: MOTES_MAX * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    stats.bytes += inst.byteLength + MOTES_MAX * 16;
+  };
   const bgl = device.createBindGroupLayout({ label: 'glider', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: VX, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } },
     { binding: 5, visibility: VX, buffer: { type: 'read-only-storage' } }] });
@@ -1612,10 +1618,11 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     // the sailplane: no wires (one empty record keeps its buffer bindable); its pilot in a cap under the glass
     sailplane: () => { const m = buildSailMesh(); return { mesh: m, lines: new Float32Array(WIRE), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
   };
-  const kinds = {};
+  let kinds = {};
   function kindOf(craft) {
     const id = KINDS[craft] ? craft : 'hang';
     if (kinds[id]) return kinds[id];
+    bufs();
     const k = KINDS[id](); k.id = id;
     k.vb = device.createBuffer({ label: `glider-mesh-${id}`, size: k.mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(k.vb, 0, k.mesh.data);
@@ -1720,5 +1727,13 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     const G = K.mesh.runs.glass ? (lodDraws(LV, 'near') ? [K.mesh.runs.glass, 0] : lodDraws(LV, 'mid') ? [K.mesh.runs.glassMid, 1] : null) : null;
     if (G) { pass.setPipeline(reg.get('glider-glass')); pass.setVertexBuffer(0, K.vb); pass.draw(G[0].count, 1, G[0].first, G[1]); c.calls++; c.triangles += G[0].count / 3; stats.calls++; }
   }
-  return { update, drawSolid, drawClear, stats, get mesh() { return K.mesh; } };
+  // air mode left: every GPU buffer the wing holds is given back (the meshes, the wires, the instance, the motes, the pilot's); the
+  // pipelines stay built. The next frame drawn makes the flown craft's again
+  function free() {
+    for (const k of Object.values(kinds)) { k.vb.destroy(); k.wbuf.destroy(); }
+    ibuf?.destroy(); mbuf?.destroy();
+    kinds = {}; ibuf = null; mbuf = null; shown = false; motes = 0; stats.bytes = 0;
+    pilot.free();
+  }
+  return { update, drawSolid, drawClear, free, stats, get live() { return !!ibuf; }, get mesh() { return K.mesh; } };
 }

@@ -132,6 +132,10 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   render/exhaust.js    #14: the wet exhaust's soft discs, blended after the spray
   audio/engine.js      #14, #8: v1's engineAudio (the engine and the chain) on the music core's effects bus (v1's); renderEngine for the film's sound
   living/kayaks.js     the living lake's kayaks: the plug-in (the shore grids and the asset streamed, the fleet made, the pair laid)
+  living/airPack.js    the air pack: the glider's chunk loaded on its first pick (retried on a dropped line), its size and load contract
+  living/airScene.js   the four air scenes (?airscene=): a start, an hour and a scripted path each; the air goldens and the budget's paths
+  ui/airLoading.js     the air pack's loading screen in the veil: the voyage line, its caption, the bar of the boot (ui/loadBar.js)
+  ui/cardUp.js         the menu card is up (the activity switch and the glider read it)
   sim/kayaks.js        v1's fleet (src/kayaks/fleet.js) without three: plan, routes, minds, contact, tiers, the first pair (pure)
   sim/lake.js          v1's lake terrain object (src/sim/lake.js buildLakeOn) on v2's heights + v1's shore grids (island, bay, basin, lake)
   render/kayaks.js     the kayaks' GPU side: 'kayak-skin' (full + mid, palettes of rigid slots), 'kayak-far' (v1's impostor)

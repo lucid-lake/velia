@@ -24,13 +24,15 @@
 //   home      true: the activity a page starts in and a race returns to
 //   veiled    true: its entry is a cut under the veil, lowered over the scene and the HUD at the pick, before its chunk loads, and lifted
 //             by its played thing on its first frame (engine/activitySwitch.js), so nothing of the boat shows while it loads
+import { loadAirPack } from '../living/airPack.js';   // the glider's chunk: the air pack, its import retried on a dropped line
+
 const ROWS = [
   { id: 'sail', label: 'Sail', sub: 'a 28 ft sloop', glyph: 'vessel', go: 'Set sail', feature: null, chunk: null, played: 'boat',
     dials: { left: 'chart', right: 'coach' }, chart: 'sail', modes: ['sail', 'cruise', 'regatta'], pipes: [], home: true },
   { id: 'tessie', label: 'Tessie', sub: 'the lake monster', caption: 'Swims in water 10\u00a0m deep or more.', glyph: 'tessie', go: 'Dive in', feature: 'playTessie', chunk: () => import('../living/tessiePlay.js'), played: 'tessie',
     keys: { Digit1: 'dash', Digit2: 'sonar', Digit3: 'lure', Digit4: 'nimble', Digit5: 'pounce' },   // her skills' slots (sim/tessieSkills.js)
     dials: { left: 'sonar', right: 'depth' }, chart: 'tessie', modes: [], under: 'sail', pipes: [] },
-  { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', caption: 'Launches over the hills near your start.', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => import('../living/gliderPlay.js'), played: 'glider',
+  { id: 'glider', label: 'Glider', sub: 'silent flight over the lake', caption: 'Launches over the hills near your start.', glyph: 'glider', go: 'Launch', feature: 'playGlider', chunk: () => loadAirPack(), played: 'glider',
     dials: { left: 'chart', right: null }, chart: 'glider', modes: [], under: 'sail', pipes: ['glider'], veiled: true },
 ];
 const KEYS = new Set(['id', 'label', 'sub', 'caption', 'art', 'glyph', 'go', 'feature', 'chunk', 'played', 'keys', 'dials', 'chart', 'modes', 'under', 'pipes', 'home', 'veiled']);

@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-town",
+  "url": "http://127.0.0.1:5174/?airscene=town&birth=ski-run&hour=15&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "air mode's before: South Lake Tahoe and Stateline from 600 m over the lake, the casinos and Heavenly behind (airScene.js town)"
+}
