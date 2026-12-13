@@ -59,9 +59,10 @@ try {
     check(!!L.picks && near(L.strip.y, sail.b) && near(L.strip.x, sail.text.x) && L.go.word === 'Set sail',
       `Sail chosen: its sub-modes right under its row, on the term column (strip ${JSON.stringify(L.strip)}, Sail ${JSON.stringify(sail)}), Set sail`);
     const go0 = L.go.y;
-    // the glider's strip holds its three crafts (controls, full ink like Sail's sub-modes) across the card's whole width; Tessie's her
+    // the glider's strip holds its three crafts and under them its flights, Arcade · Sim (controls, full ink like Sail's sub-modes)
+    // across the card's whole width; Tessie's her
     // caption on the term column
-    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider\s*Sailplane$/, null, false]]) {
+    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider\s*Sailplane\s*Arcade\s*Sim$/, null, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);

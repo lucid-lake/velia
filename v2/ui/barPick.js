@@ -4,7 +4,9 @@
 // Used by the activity (ui/activityWheel.js mountActivityButton), the sub-mode and the craft (ui/topBar.js).
 //   grpHtml({ x, icon, word, label }) → the button's markup
 //   paintGrp(btn, { icon, word, label })   the button repainted (only what changed)
-//   const m = pickMenu({ button, host, name, rows: () => [[id, word, icon paths]], current: () => id, pick(id), can: () => bool, eaten(button) })
+//   const m = pickMenu({ button, host, name, rows: () => [[id, word, icon paths] | null], current: () => id | [id], pick(id), can: () => bool, eaten(button) })
+//   (a null row: the clock menu's hairline before a second group, the craft menu's Arcade · Sim under its crafts; current: one lit row a
+//   group, so an array where there are two)
 //   (eaten: a long press that showed the button's name, not a press: src/ui/tips.js consumed)
 //   m.open({ focus }) / m.close({ refocus }) / m.toggle({ focus }) / m.isOpen / m.el / m.dispose()
 //   barCloser(fn) → remove: another bar popup (the camera menu, the Conditions sheet) closed as a pick menu opens; one popup at a time
@@ -32,10 +34,12 @@ export function pickMenu({ button, host, name, rows, current = () => null, pick,
   host.appendChild(m);
   let built = '';
   const build = () => {
-    const html = rows().map(([id, word, icon]) => `<button type="button" role="menuitemradio" aria-checked="false" data-id="${esc(id)}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon ?? ''}</svg>${esc(word)}</button>`).join('');
+    const row = ([id, word, icon], sep) => `<button type="button"${sep ? ' class="sep"' : ''} role="menuitemradio" aria-checked="false" data-id="${esc(id)}">`
+      + `<svg viewBox="0 0 24 24" aria-hidden="true">${icon ?? ''}</svg>${esc(word)}</button>`;
+    const html = rows().map((r, i, all) => (r ? row(r, i > 0 && !all[i - 1]) : '')).join('');
     if (html !== built) { built = html; m.innerHTML = html; }
-    const now = current();
-    for (const b of m.querySelectorAll('button')) { const on = b.dataset.id === now; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+    const now = [current()].flat();
+    for (const b of m.querySelectorAll('button')) { const on = now.includes(b.dataset.id); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
   };
   const place = () => {
     const br = button.getBoundingClientRect(), vw = doc.documentElement.clientWidth, w = m.offsetWidth;
@@ -65,7 +69,7 @@ export function pickMenu({ button, host, name, rows, current = () => null, pick,
   m.addEventListener('pointerdown', (e) => e.stopPropagation());
   m.addEventListener('click', (e) => {
     const b = e.target.closest?.('button'); if (!b || !m.contains(b)) return;
-    e.stopPropagation(); self.close(); if (b.dataset.id !== current()) pick(b.dataset.id);
+    e.stopPropagation(); self.close(); if (![current()].flat().includes(b.dataset.id)) pick(b.dataset.id);
     b.blur(); button.blur();   // a pick hands the keys back to the boat (Space tacks again), as the camera menu's
   });
   m.addEventListener('keydown', (e) => {

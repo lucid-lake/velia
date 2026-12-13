@@ -37,15 +37,16 @@ test('conditions: a caption over each strip, each strip one radio group under th
   assert.deepEqual(keys(h), ['time:dawn', 'weather:fair', 'wind:1']);
 });
 
-test('the glider\'s courses: Free flight, then each course, its medal\'s disc (or an empty ring), its name and its kind; one radio group', () => {
-  const h = plateHtml('course', { courses: [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medal: null },
-    { id: 'narrows', name: 'The Narrows', kind: COURSE_KINDS.ring, medal: 'gold' }, { id: 'tea-time', name: 'Tea time', kind: 'Hang glider, Paraglider', medal: null }] });
+test('the glider\'s courses: Free flight, then each course, its ring, its name, its kind and its medal in each flight (Arcade, Sim); one radio group', () => {
+  const h = plateHtml('course', { courses: [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medals: null },
+    { id: 'narrows', name: 'The Narrows', kind: COURSE_KINDS.ring, medals: ['gold', null] }, { id: 'tea-time', name: 'Tea time', kind: 'Hang glider, Paraglider', medals: [null, 'bronze'] }] });
   assert.deepEqual(keys(h), ['course:', 'course:narrows', 'course:tea-time']);
-  assert.match(h, new RegExp(`<h3><span>${CAPTIONS.course}</span></h3>`));
+  assert.match(h, new RegExp(`<h3 class="ch"><span>${CAPTIONS.course}</span><span class="fh" data-fm="arcade">Arcade</span><span class="fh" data-fm="pro">Sim</span></h3>`), 'the flights\' words head their columns');
   assert.match(h, /role="radiogroup" data-own-keys="arrows" aria-label="Course"/);
-  assert.match(h, /data-pc="course:narrows"[^>]*aria-description="gold medal"><i class="md" data-medal="gold"/);
-  assert.match(h, /data-pc="course:"[^>]*><i class="md" data-free/, 'free flight: a dashed ring');
-  assert.match(h, /data-pc="course:tea-time"[^>]*><i class="md" aria-hidden/, 'no medal yet: an empty ring');
+  assert.match(h, /data-pc="course:narrows"[^>]*aria-description="Arcade: gold medal, Sim: no medal"><i class="md" aria-hidden/);
+  assert.match(h, /data-pc="course:narrows".*?<i class="mw" data-fm="arcade" data-medal="gold" aria-hidden="true"><\/i><i class="mw" data-fm="pro" aria-hidden="true"><\/i><\/button>/, 'gold won in Arcade, none yet in Sim');
+  assert.match(h, /data-pc="course:tea-time".*?<i class="mw" data-fm="arcade" aria-hidden="true"><\/i><i class="mw" data-fm="pro" data-medal="bronze" aria-hidden="true"><\/i>/, 'bronze won in Sim');
+  assert.match(h, /data-pc="course:"[^>]*><i class="md" data-free.*?<i class="mw" data-fm="arcade" data-none/, 'free flight: a dashed ring, no medals');
   assert.match(h, /<i class="rg">Ring run<\/i>/);
   assert.match(h, /<i class="rg">Hang glider, Paraglider<\/i>/);
 });

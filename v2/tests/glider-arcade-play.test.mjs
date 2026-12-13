@@ -1,5 +1,5 @@
-// The arcade flight as played (v2/living/gliderPlayer.js with sim/glider/arcade.js): PRO off flies the arcade, PRO on the real polar, and
-// a switch mid-flight flies on in place in the other; Space is the brake (the sailplane's airbrakes out, the hang glider's pilot sat up,
+// The arcade flight as played (v2/living/gliderPlayer.js with sim/glider/arcade.js): Arcade picked flies the arcade, Sim the real polar,
+// and a pick mid-flight is said once and flown from the next launch or retry; Space is the brake (the sailplane's airbrakes out, the hang glider's pilot sat up,
 // the paraglider's brakes deep); flow fills low over the lake. Its hands (sim/gliderInput.js): Space, the pad's left trigger and a second
 // finger brake. Its feel: the chase's lens widens with speed (sim/gliderCam.js), the wind rises with speed and flow (audio/gliderMix.js),
 // the speed lines (sim/glider/speedLines.js), the dial's flow arc (ui/aircraftDial.js); the airbrake plates (render/sailplaneMesh.js).
@@ -15,30 +15,45 @@ import { airReading, craftRow, DIAL } from '../ui/aircraftDial.js';
 import { buildSailMesh, SPOILER } from '../render/sailplaneMesh.js';
 import { VF, SLOT } from '../render/gliderMesh.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
+import { modeLine } from '../living/gliderPlayer.js';
 
 const DT = 1 / 60, sun = createSun();
-// open water 50 m deep under a calm sky; pro() the switch; the drawn poses kept
+// open water 50 m deep under a calm sky; pro() the pick (Sim); the drawn poses and the skipper's lines kept
 function make({ craft = 'hang', pro = false, height = () => -50, wind = { vx: 0, vz: 0 } } = {}) {
-  const sw = { pro }, poses = [];
+  const sw = { pro }, poses = [], lines = [], hint = { note: (text, key, speak, o) => lines.push([text, o?.kind]) };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height, windField: { sample: () => ({ ...wind, speed: Math.hypot(wind.vx, wind.vz) }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push({ ...p }); } }), services: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push({ ...p }); } }), services: () => ({ get: (k) => (k === 'hint' ? hint : null) }),
     reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => craft, pro: () => sw.pro,
     birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
-  return { G, sw, poses };
+  return { G, sw, poses, lines };
 }
 const run = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
 
-test('PRO off flies the arcade, PRO on the real polar; switched aloft, the craft flies on where it is in the other', () => {
-  const { G, sw } = make();
+test('Arcade flies the arcade, Sim the real polar; a pick aloft is said once and flown from the next retry or launch', () => {
+  const { G, sw, lines } = make();
   assert.ok(G.swap().ok); run(G, 30);
-  assert.equal(G.stats().mode, 'arcade');
+  assert.equal(G.stats().mode, 'arcade'); assert.equal(G.flight, 'arcade');
   assert.equal(G.craft.arcade?.id, 'hang', 'an arcade craft');
-  G.place({ x: 100, y: 400, z: 0, heading: 0 }); run(G, 10);
-  sw.pro = true; run(G, 10);
+  G.place({ x: 100, y: 400, z: 0, heading: 0 }); run(G, 120);
+  const mine = () => lines.filter(([, k]) => k === 'glider.flight');
+  sw.pro = true; run(G, 60);
+  assert.equal(G.stats().mode, 'arcade', 'flown on in the arcade: the pick waits for the next launch or retry');
+  assert.ok(G.craft.arcade, 'still the arcade\'s craft');
+  assert.deepEqual(mine(), [[modeLine('pro'), 'glider.flight']], 'said once on the skipper\'s line');
+  assert.equal(modeLine('pro'), 'Sim from the next launch or retry.');
+  run(G, 60); assert.equal(mine().length, 1, 'once a pick, not every frame');
+  const at = G.stats().craft;
+  assert.ok(G.retry()); run(G, 2);
   const s = G.stats();
-  assert.equal(s.mode, 'pro'); assert.equal(G.craft.arcade, undefined, 'the real polar\'s craft');
-  assert.ok(Math.abs(s.craft.x - 100) < 30 && Math.abs(s.craft.y - 400) < 10, `flown on in place: ${JSON.stringify(s.craft)}`);
+  assert.equal(s.mode, 'pro'); assert.equal(G.flight, 'pro'); assert.equal(G.craft.arcade, undefined, 'the retry flies the real polar\'s craft');
+  assert.ok(Math.hypot(s.craft.x - at.x, s.craft.z - at.z) < 60 && Math.abs(s.craft.y - 400) < 40, `from the retry's point on the line: ${JSON.stringify(s.craft)} after ${JSON.stringify(at)}`);
+  sw.pro = false; run(G, 10);
+  assert.equal(mine().at(-1)[0], 'Arcade from the next launch or retry.');
+  assert.ok(G.again()); run(G, 30);
+  assert.equal(G.stats().mode, 'arcade', 'a fresh launch flies the pick');
+  sw.pro = true; sw.pro = false; run(G, 10);
+  assert.equal(mine().length, 2, 'a pick back to the flight flown says nothing');
   const pro = make({ pro: true });
   pro.G.swap(); run(pro.G, 30); assert.equal(pro.G.stats().mode, 'pro');
 });

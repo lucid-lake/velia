@@ -5,7 +5,7 @@
 //              (render/gates.js: one draw, the next ring and the one after); every gate in order, the finish
 //   the plate  the menu card's Course row with the Glider picked: Free flight and the three courses with their medals; a pick, then Launch
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
-//              medal on the plate
+//              medal on the plate, in the Arcade column (the flight it was won in)
 //   R          the course again from its start within 1 s of test time: the countdown, the clock at 0, the first gate next
 //   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s; into the
 //              crowns at over 80 km/h: the wing drawn at its stop and on screen for the whole beat; low over them no flight tip shows
@@ -27,7 +27,7 @@ try {
   check(await row() === 'Free flight', `the Glider picked: the course row reads ${await row()}`);
   // the plate: Free flight and the three courses, no medal yet; a pick is the row's word
   await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
-  const plate = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc^="course:"]')].map((b) => [b.dataset.pc, b.querySelector('.nm').textContent, b.querySelector('.md').dataset.medal ?? '']), null, 'the course plate');
+  const plate = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc^="course:"]')].map((b) => [b.dataset.pc, b.querySelector('.nm').textContent, [...b.querySelectorAll('.mw')].map((w) => w.dataset.medal ?? '').join('')]), null, 'the course plate');
   check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
@@ -74,8 +74,8 @@ try {
   // the menu card: the course row, its plate's gold
   await t.page.keyboard.press('Escape'); await t.pause(800);
   await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
-  const medal = await t.eval(() => document.querySelector('#lk-cond [data-pc="course:narrows"] .md')?.dataset.medal ?? '', null, 'The Narrows\' medal on the plate');
-  check(medal === end.medal, `the plate shows The Narrows' ${medal} medal`);
+  const medal = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc="course:narrows"] .mw')].map((w) => `${w.dataset.fm}:${w.dataset.medal ?? ''}`).join(), null, 'The Narrows\' medals on the plate');
+  check(medal === `arcade:${end.medal},pro:`, `the plate shows The Narrows' medal in the flight it was won in, Arcade (${medal})`);
   await t.page.keyboard.press('Escape'); await t.pause(200); await t.page.keyboard.press('Escape'); await t.pause(800);
   // R: the course again within 1 s
   await t.page.keyboard.press('r');
