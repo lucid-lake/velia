@@ -37,7 +37,10 @@ test('held (the anchor\'s bow look): a trim starts no nudge; one under way coast
   assert.equal(run(createTrimNudge(), 2, { trimming: true, boom: 0.3, held: true }), 0, 'no nudge from a trim while held');
   const n = createTrimNudge(); const x0 = run(n, 0.3, { trimming: true, boom: 0.3 });
   let prev = x0, lastStep = Infinity;
-  for (let i = 0; i < 180; i++) { const x = n.update(DT, { trimming: true, boom: 0.3, held: true }); const st = Math.abs(x - prev); assert.ok(st <= lastStep + 1e-12, 'it only slows'); lastStep = st; prev = x; }
+  for (let i = 0; i < 180; i++) {
+    const x = n.update(DT, { trimming: true, boom: 0.3, held: true }), st = Math.abs(x - prev);
+    assert.ok(st <= lastStep + 1e-12, 'it only slows'); lastStep = st; prev = x;
+  }
   assert.ok(prev > x0 && prev < 1 && lastStep < 1e-4, `stopped where it was: ${x0.toFixed(3)} → ${prev.toFixed(3)}`);
   assert.equal(run(n, 6, { trimming: false, boom: 0.3 }), 0, 'after it: back to none (the trims while held never counted)');
 });
