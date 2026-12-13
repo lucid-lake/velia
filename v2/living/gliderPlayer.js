@@ -462,10 +462,12 @@ export function createGliderPlayer(ctx) {
       Object.assign(prev, cur);
       air.feel(c.p, c.heading, c.bank, polar, airRec);
       airRec.near = S.pro ? Infinity : near;
-      // near the ground a held S is the flare, not pitch (the assist ramps in from 1.5 m to full at 0.3 m)
+      // near the ground a held S is the flare, not pitch (PRO: the assist ramps in from 1.5 m to full at 0.3 m; the arcade: full
+      // under flareBelowM from the first touch of S, and its landing settles the craft)
       const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
-      const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0), dragCd: skim.drag, brake: ctl.brake };
+      const flare = S.pro ? flareStrength(hFeet, sHeld ? -1 : 0) : low && ctl.pitch < 0 ? 1 : 0;
+      const tick = { pitch, roll: ctl.roll, flare, dragCd: skim.drag, brake: ctl.brake };
       if (land.state === 'crash') break;   // the crash show has the wing now
       let te = 0;   // nothing climbs on the ground or in the water
       if (land.state === 'ground' || land.state === 'stand') runOut(c);

@@ -70,6 +70,47 @@ test('flow: low over the lake it fills, high over it it stays empty', () => {
   assert.ok(G.stats().arcade.flow > 0.95, `flow ${G.stats().arcade.flow}`);
 });
 
+// from upM over the surface, fly plan(hFeet, t) → keys until the flight ends (or s seconds); → { state, end, t }
+function approach(craft, ground, plan, { s = 30, upM = 40 } = {}) {
+  const { G } = make({ craft, height: () => ground });
+  G.swap(); run(G, 30);
+  G.place({ x: 0, y: Math.max(0, ground) + G.craft.polar.footM + upM, z: 0, heading: 0 });
+  Object.assign(G.craft.w, { x: 0, y: 0, z: 0 });   // the launch's air left behind (place keeps it)
+  for (let i = 0; i < s / DT; i++) {
+    G.hold(plan(G.craft.contact.hFeet, i * DT)); G.camera(DT, {}, null); G.step(DT);
+    const st = G.stats();
+    if (st.state !== 'aloft' && st.state !== 'flare') return { state: st.state, end: st.end, t: i * DT };
+  }
+  return { state: G.stats().state, end: null, t: s };
+}
+
+test('a landing is forgiving: from 40 m over a meadow and over the lake, the brake then S, the brake held, or the brake let go at 10 m, every craft is down calmly inside 15 s', () => {
+  const plans = { 'brake then S': (h) => (h > 3 ? ['Space'] : ['KeyS']), 'brake held': () => ['Space'], 'brake let go': (h) => (h > 10 ? ['Space'] : []) };
+  for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) for (const [what, plan] of Object.entries(plans)) {
+    const r = approach(craft, ground, plan);
+    const calm = ground > 0 ? r.state === 'ground' && ['clean', 'runout'].includes(r.end?.grade) : r.state === 'water' && r.end?.grade === 'water';
+    assert.ok(calm && r.t < 15, `${craft} on the ${where}, ${what}: ${r.state} ${JSON.stringify(r.end && { grade: r.end.grade, cause: r.end.cause })} at ${r.t.toFixed(1)} s`);
+  }
+});
+
+test('S held near the ground lands from an unbraked pass too (the nose down onto it, then S): no float, no climb away', () => {
+  for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) {
+    const r = approach(craft, ground, (h, t) => (t < 0.25 ? ['KeyW'] : ['KeyS']), { upM: 3.5, s: 8 });
+    const calm = ground > 0 ? r.state === 'ground' && ['clean', 'runout'].includes(r.end?.grade) : r.state === 'water';
+    assert.ok(calm, `${craft} on the ${where}: ${r.state} ${JSON.stringify(r.end && { grade: r.end.grade, cause: r.end.cause })} at ${r.t.toFixed(1)} s`);
+  }
+});
+
+test('the landing stands down: after the brake low, a pull (S) or a dive flies on hands off', () => {
+  // 0.5 s of the brake, then S for a second (from 30 m) or W down to 15 m (from 55 m); then hands off for the rest of 40 s
+  const pull = () => (h, t) => (t < 0.5 ? ['Space'] : t < 1.5 ? ['KeyS'] : []);
+  const dive = () => { let out = false; return (h, t) => (t < 0.5 ? ['Space'] : (out ||= h < 15) ? [] : ['KeyW']); };
+  for (const craft of ['para', 'hang', 'sailplane']) for (const [what, plan, upM] of [['a pull', pull, 30], ['a dive', dive, 55]]) {
+    const r = approach(craft, -50, plan(), { upM, s: 40 });
+    assert.equal(r.state, 'aloft', `${craft}: ${what} after the brake, then hands off: ${r.state}`);
+  }
+});
+
 test('the hands: Space, the pad\'s left trigger and a second finger brake; the strongest hand wins', () => {
   const ramp = createKeyRamp(), k = {}, pad = {}, f = {}, out = {};
   ramp.step(DT, new Set(['Space']), k); assert.equal(k.brake, 1);

@@ -9,8 +9,9 @@
 //                                               stall 0, flare, ground), plus brake and flow (0..1)
 //   airspeed(c), indicated(c), energy(c), teVario(prevE, c, dt)   the path's speed (m/s; no density correction: the table's km/h),
 //                                               its energy ½V² + g·y and the total-energy vario
-//   ARCADE[id]                                the craft's row: floor, cruise and top speeds (km/h), its 180° turn (s), its roll rate (°/s)
-//   arcadeSpeeds(id) → { floorMs, cruiseMs, topMs, glideRad }
+//   ARCADE[id]                                the craft's row: floor, cruise, top and touchdown speeds (km/h), its 180° turn (s), its roll
+//                                               rate (°/s)
+//   arcadeSpeeds(id) → { floorMs, cruiseMs, topMs, touchMs, glideRad }
 // ctl: { pitch −1..1 (+1 nose down to ARC.downDeg, −1 nose up to ARC.upDeg, 0 the hands-off glide), roll −1..1 (the bank, up to
 // ARC.bankDeg; let go and the wing levels), brake 0..1, flare 0..1 or a boolean, dragCd 0..1 (the skim's spray: speed lost) }; non-finite
 // reads as 0, outside is clamped.
@@ -32,6 +33,12 @@
 // clear the ground ahead (guard.landM over land: the crowns' height and more; guard.waterM over the lake) and, where even a full climb
 // will not clear it, banks away toward the lower side until the way ahead is clear, so a craft left alone skims the lake and climbs
 // the slopes instead of flying into them.
+// The landing (settle): the brake arms it, and the craft is coming in until a pull (S), a dive past fastK of cruise or being over
+// settle.armM above the ground stands it down. Armed, the floor of lift, flow's push and the guard stand down (the guard still
+// lifts it over ground ahead rising steeper than riseK), so let go and it glides in. From topM down to fullM over the ground, armed
+// or flaring, the brake's drop fades out, the path eases to a gentle sink of sinkMs and the speed bleeds toward the craft's
+// touchdown speed over tauS (no stall: the floor's nose-down and its floor of lift stand down too): a held flare touches down
+// gently instead of floating, and a brake held to the ground lands.
 import { G, POLARS } from './polars.js';
 import { contactStep, lerpPose as lerpFlight, rho } from './flight.js';
 import { clamp, clamp01, smooth, wrap } from '../../../src/sim/core/math.js';
@@ -44,6 +51,7 @@ export const ARC = Object.freeze({
   brakeMs: 10, dropMs: 28, brakeS: 3, brakeTau: 0.2,
   flowM: 15, flowInS: 1.2, flowOutS: 3, flowTopS: 4,
   floorM: 60, floorSinkMs: 0.3,
+  settle: Object.freeze({ armM: 60, fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
   guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
 });
@@ -52,11 +60,11 @@ export const ARC = Object.freeze({
 // tops are what a low run needs to reach a mark 2 km off and 300 m down inside a minute (the paraglider's and the hang glider's
 // cruise and floor keep them slow and forgiving hands off)
 export const ARCADE = Object.freeze({
-  para: Object.freeze({ id: 'para', floor: 25, cruise: 40, top: 135, glideDeg: 6, turnS: 2.5, rollDegS: 150 }),
-  hang: Object.freeze({ id: 'hang', floor: 35, cruise: 60, top: 140, glideDeg: 4.5, turnS: 3.5, rollDegS: 120 }),
-  sailplane: Object.freeze({ id: 'sailplane', floor: 70, cruise: 110, top: 220, glideDeg: 2, turnS: 6, rollDegS: 90 }),
+  para: Object.freeze({ id: 'para', floor: 25, cruise: 40, top: 135, touch: 20, glideDeg: 6, turnS: 2.5, rollDegS: 150 }),
+  hang: Object.freeze({ id: 'hang', floor: 35, cruise: 60, top: 140, touch: 25, glideDeg: 4.5, turnS: 3.5, rollDegS: 120 }),
+  sailplane: Object.freeze({ id: 'sailplane', floor: 70, cruise: 110, top: 220, touch: 30, glideDeg: 2, turnS: 6, rollDegS: 90 }),
 });
-export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH, glideRad: A.glideDeg * DEG }; };
+export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH, touchMs: A.touch * KMH, glideRad: A.glideDeg * DEG }; };
 
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 // the drag's deceleration at V (m/s²): the glide's share at cruise and the pull toward cruise either side of it (never under dragMin of
@@ -82,7 +90,7 @@ export function createCraft(id, at) {
     p: { x: at.p.x, y: at.p.y, z: at.p.z },
     v: { x: V * Math.cos(gam) * Math.sin(h), y: V * Math.sin(gam), z: -V * Math.cos(gam) * Math.cos(h) },
     w: { x: fin(at.w?.x), y: fin(at.w?.y), z: fin(at.w?.z) }, gw: fin(at.gw),
-    heading: h, bank: 0, rollRate: 0, guardTurn: 0, gamma: gam, drop: 0, brake: 0, flow: 0, flare: 0, rock: 0, load: 1, clEff: 0, cl: 0,
+    heading: h, bank: 0, rollRate: 0, guardTurn: 0, gamma: gam, drop: 0, brake: 0, flow: 0, flare: 0, settle: false, rock: 0, load: 1, clEff: 0, cl: 0,
     stall: 0, brkT: Infinity, held: null, latched: false, broke: false, vPrev: V, ground: false, t: 0,
     contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false, hit: 0, touched: false },
     guards: { nan: 0, floor: 0 },
@@ -114,8 +122,15 @@ function tick(c, ctl, air, groundY, dt) {
   c.w.z += clamp(fin(air?.wz) - fin(air?.gz) - c.w.z, -cap, cap);
   c.gw = fin(air?.gw);
   const gY = groundY(c.p.x, c.p.z), hAgl = c.p.y - A_FOOT(c) - (Number.isFinite(gY) ? gY : -Infinity);
-  // hands off, the guard: the path that clears the ground ahead, and a turn away from ground it cannot climb over
-  const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, V) : -Infinity;
+  // the landing: armed by the brake low, stood down by a pull, a dive's speed or height; its strength k low over the ground
+  const Z = ARC.settle;
+  if (c.brake > 0.5) c.settle = true;
+  else if (pitch < -0.2 || hAgl > Z.armM || V > S.cruiseMs * Z.fastK) c.settle = false;
+  const land = c.settle ? 1 : 0, coming = land || c.flare > 0.01;
+  // hands off, the guard: the path that clears the ground ahead, and a turn away from ground it cannot climb over (landing or
+  // flaring: only ground rising ahead)
+  const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, V, coming ? gY : NaN) : -Infinity;
+  const k = coming ? smooth(Z.topM, Z.fullM, hAgl) * Math.max(land, c.flare) : 0;
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
   else if (need > ARC.upDeg * DEG * ARC.guard.turnK && c.guardTurn === 0) c.guardTurn = lowerSide(c, groundY, V);
   // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard)
@@ -124,12 +139,13 @@ function tick(c, ctl, air, groundY, dt) {
   c.rollRate = (nb - c.bank) / dt; c.bank = nb;
   // the gusts rock the drawn wing (a third of PRO's air, never the line)
   c.rock += (clamp(ARC.rockK * fin(air?.dg), -ARC.rockMaxDeg * DEG, ARC.rockMaxDeg * DEG) - c.rock) * easeK(1 / ARC.rockTau, dt);
-  // the path: the stick's angle, the hands-off glide at 0 (raised to clear the ground ahead); nose down under the floor; a flare levels it
+  // the path: the stick's angle, the hands-off glide at 0 (raised to clear the ground ahead); nose down under the floor; landing, a
+  // gentle sink
   const gl = -S.glideRad;
   let gCmd = pitch >= 0 ? gl + pitch * (-ARC.downDeg * DEG - gl) : gl - pitch * (ARC.upDeg * DEG - gl);
+  gCmd += (-Math.asin(Math.min(1, Z.sinkMs / V)) - gCmd) * k;
   gCmd = Math.max(gCmd, Math.min(need, ARC.upDeg * DEG));
-  if (V < S.floorMs * 1.1) gCmd = Math.min(gCmd, -ARC.downDeg * DEG * smooth(S.floorMs * 1.1, S.floorMs * 0.8, V));
-  gCmd += (Math.max(gCmd, 0) - gCmd) * c.flare;
+  if (V < S.floorMs * 1.1) gCmd += (Math.min(gCmd, -ARC.downDeg * DEG * smooth(S.floorMs * 1.1, S.floorMs * 0.8, V)) - gCmd) * (1 - k);
   const dg = clamp((gCmd - c.gamma) * easeK(1 / ARC.pathTau, dt), -ARC.pathDegS * DEG * dt, ARC.pathDegS * DEG * dt);
   const gPrev = c.gamma;
   c.gamma = clamp(c.gamma + dg, -ARC.downDeg * DEG, ARC.upDeg * DEG);
@@ -141,16 +157,20 @@ function tick(c, ctl, air, groundY, dt) {
   // the speed: gravity along the path (a climb pays 1/eta), the drag, flow's push; the brake never lets it grow
   const sg = Math.sin(c.gamma);
   const swoop = smooth(ARC.swoopDeg[0] * DEG, ARC.swoopDeg[1] * DEG, Math.abs(c.gamma));
-  let dV = -G * sg * (sg > 0 ? 1 / ARC.eta : 1) - dragOf(S, V, swoop) + c.flow * (dragOf(S, S.topMs) + Math.max(0, S.topMs - V) / ARC.flowTopS) - fin(ctl?.dragCd) * 4 * V;
+  const push = c.flow * (dragOf(S, S.topMs) + Math.max(0, S.topMs - V) / ARC.flowTopS) * (1 - Math.max(land, k));
+  let dV = -G * sg * (sg > 0 ? 1 / ARC.eta : 1) - dragOf(S, V, swoop) + push - fin(ctl?.dragCd) * 4 * V;
   if (brk > 0) dV = Math.min(dV, 0);   // held, the brake never lets the speed grow; eased in, it bleeds the speed toward the floor
   if (c.brake > 0 && pitch <= 0) dV -= c.brake * Math.max(0, V - S.floorMs) / ARC.brakeS;
-  if (c.flare > 0) dV -= c.flare * Math.max(0, V - S.floorMs) / ARC.flareTau;
-  V = Math.max(S.floorMs * 0.7, V + dV * dt);
+  // the flare and the settle bleed the speed toward the touchdown speed (under the floor: the craft is landing)
+  dV -= (c.flare / ARC.flareTau + k / Z.tauS) * Math.max(0, V - S.touchMs);
+  const vMin = S.floorMs * 0.7;
+  V = Math.max(vMin + (Math.min(vMin, S.touchMs) - vMin) * k, V + dV * dt);
   // the drop: the brake's, deepened with the nose down; the floor of lift low, slow and with no flow
   const pathSink = Math.max(0, -V * Math.sin(c.gamma));
-  let drop = -c.brake * Math.max(ARC.brakeMs, ARC.dropMs * Math.max(0, pitch) - pathSink) * (1 - c.flare);
+  let drop = -c.brake * Math.max(ARC.brakeMs, ARC.dropMs * Math.max(0, pitch) - pathSink) * (1 - k);
   const sinkNow = -(V * Math.sin(c.gamma) + c.w.y + drop);
-  const lowK = smooth(ARC.floorM, ARC.floorM * 0.5, hAgl) * (1 - c.flow) * smooth(S.cruiseMs, S.floorMs * 1.2, V) * (pitch > 0.2 || c.brake > 0.05 ? 0 : 1);
+  const lowK = smooth(ARC.floorM, ARC.floorM * 0.5, hAgl) * (1 - c.flow) * smooth(S.cruiseMs, S.floorMs * 1.2, V)
+    * (pitch > 0.2 || c.brake > 0.05 ? 0 : 1) * (1 - Math.max(land, k));
   if (lowK > 0 && sinkNow > ARC.floorSinkMs) drop += lowK * (sinkNow - ARC.floorSinkMs);
   c.drop = drop;
   // the turn: coordinated (the heading turns at g·tan φ / V, the craft's gain), the load drawn from it and the pull
@@ -174,12 +194,13 @@ function tick(c, ctl, air, groundY, dt) {
 }
 const A_FOOT = (c) => c.polar.footM;
 // the guard's path: the steepest climb that keeps guard.landM over the ground (guard.waterM over the lake) at each of guard.aheadS
-// seconds of flight ahead
-function clearPath(c, groundY, V) {
+// seconds of flight ahead; landing (gHere: the ground under the craft), only where the ground there rises steeper than settle.riseK
+function clearPath(c, groundY, V, gHere) {
   const ux = Math.sin(c.heading), uz = -Math.cos(c.heading), Gd = ARC.guard;
   let need = -Infinity;
   for (const k of Gd.aheadS) {
     const d = Math.max(Gd.minM, V * k), g = groundY(c.p.x + ux * d, c.p.z + uz * d);
+    if (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d)) continue;
     if (Number.isFinite(g)) need = Math.max(need, Math.atan2(g + (g > 0 ? Gd.landM : Gd.waterM) - c.p.y, d));
   }
   return need;
