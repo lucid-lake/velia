@@ -48,14 +48,18 @@ async function lookDown(page, behind) {
     const q = [c.x - e[0], 1100 + 0.3 * c.topM - e[1], c.z - e[2]], zc = q[0] * f[0] + q[1] * f[1] + q[2] * f[2];
     const t = Math.tan((s.fovDeg * Math.PI) / 360), asp = cv.width / cv.height;
     const sx = (q[0] * r[0] + q[1] * r[1] + q[2] * r[2]) / (zc * t * asp), sy = (q[0] * u[0] + q[1] * u[1] + q[2] * u[2]) / (zc * t);
-    return { x: (sx * 0.5 + 0.5) * cv.width, y: (0.5 - sy * 0.5) * cv.height, w: cv.width, h: cv.height, below: q[1] < 0, elevDeg: +(Math.atan2(q[1], Math.hypot(q[0], q[2])) * 180 / Math.PI).toFixed(1) };
+    return { x: (sx * 0.5 + 0.5) * cv.width, y: (0.5 - sy * 0.5) * cv.height, w: cv.width, h: cv.height, below: q[1] < 0,
+      elevDeg: +(Math.atan2(q[1], Math.hypot(q[0], q[2])) * 180 / Math.PI).toFixed(1) };
   }, aim);
   const shot = await page.screenshot({ type: 'png', clip: { x: Math.round(px.x * 1280 / px.w) - 15, y: Math.round(px.y * 720 / px.h) - 15, width: 31, height: 31 } });
   const lum = await page.evaluate(async (b64) => {
     const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
     const d = x.getImageData(0, 0, c.width, c.height).data; let w = 0;
-    for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255 > 0.6 && (mx ? (mx - mn) / mx : 0) < 0.25) w++; }
+    for (let i = 0; i < d.length; i += 4) {
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      if ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255 > 0.6 && (mx ? (mx - mn) / mx : 0) < 0.25) w++;
+    }
     return { white: +(w / (d.length / 4)).toFixed(3) };
   }, shot.toString('base64'));
   check(px.below && px.x > 0 && px.x < px.w && px.y > 0 && px.y < px.h, `${behind} behind: the cloud's body sits under the horizon, in the frame (${JSON.stringify(px)})`);

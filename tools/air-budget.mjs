@@ -131,7 +131,10 @@ async function fly({ seconds, keep, alt, tag, passes }) {
     if (want !== side) { side = want; V().setLayers(side ? alt : keep); }
     const w = V().stats?.().gpuWorkMs;
     if (Number.isFinite(w) && (alt == null || (now - t0) % 400 >= 100)) (side ? other : work).push(w);
-    if (passes.length && !side) { const s = V()._stats(); passes.forEach((n, k) => { const i = s.gpuPassNames.indexOf(n), ms = s.gpuPassMs?.[i]; if (i >= 0 && Number.isFinite(ms)) per[k].push(ms); }); }
+    if (passes.length && !side) {
+      const s = V()._stats();
+      passes.forEach((n, k) => { const i = s.gpuPassNames.indexOf(n), ms = s.gpuPassMs?.[i]; if (i >= 0 && Number.isFinite(ms)) per[k].push(ms); });
+    }
     await R.sleep(50);
   }
   V().setLayers(keep);
@@ -141,7 +144,8 @@ async function fly({ seconds, keep, alt, tag, passes }) {
   const st = V().stats?.() ?? {}, at = (a, p) => { const w = a.slice().sort((x, y) => x - y); return w.length ? +w[Math.floor(p * (w.length - 1))].toFixed(3) : null; };
   const mean = (a) => (a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null);
   return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: st.scale ?? null, gpuWork: at(work, 0.5), gpuWorkP25: at(work, 0.25), gpuMean: mean(work),
-    passMs: Object.fromEntries(passes.map((n, k) => [n, at(per[k], 0.5)])), gpuAltMean: alt != null ? mean(other) : null, gpuAltP25: alt != null ? at(other, 0.25) : null, samples: [work.length, other.length],
+    passMs: Object.fromEntries(passes.map((n, k) => [n, at(per[k], 0.5)])),
+    gpuAltMean: alt != null ? mean(other) : null, gpuAltP25: alt != null ? at(other, 0.25) : null, samples: [work.length, other.length],
     smoke: V().played?.get?.('glider')?.stats?.().smoke?.points ?? null, errors: R.errors.slice(0, 5) };
 }
 
