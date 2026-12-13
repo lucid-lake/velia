@@ -98,3 +98,12 @@ test('each ramp in the landmarks (tools/launchSite.mjs): its deck, posts, car pa
     }
   }
 });
+
+test('the pilot strides down the ramp: the feet fore and aft in turn, the swinging one lifted; none at a stand', async () => {
+  const { runTargets, pilotTargets, RUN_STRIDE } = await import('../render/gliderPilot.js');
+  const stand = pilotTargets(1), still = runTargets(pilotTargets(1), 0, 1.3);
+  assert.deepEqual(still.feet, stand.feet);
+  const a = runTargets(pilotTargets(1), 1, Math.PI / 2).feet, b = runTargets(pilotTargets(1), 1, 0).feet;
+  assert.ok(Math.abs(a[0][2] - (stand.feet[0][2] - RUN_STRIDE.reach)) < 1e-9 && Math.abs(a[1][2] - (stand.feet[1][2] + RUN_STRIDE.reach)) < 1e-9, 'one foot ahead, the other behind');
+  assert.ok(Math.abs(b[0][1] - (stand.feet[0][1] + RUN_STRIDE.lift)) < 1e-9 && Math.abs(b[1][1] - stand.feet[1][1]) < 1e-9, 'the swinging foot lifted');
+});
