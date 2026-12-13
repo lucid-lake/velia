@@ -102,7 +102,8 @@ test('a nearly straight line with fine, dense, round wobbles of mixed small size
     const radii = hooks.map((x) => x[1]).sort((a, b) => a - b), gaps = hooks.slice(1).map((x, i) => x[0] - hooks[i][0]);
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length, cv = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length) / mean;
     assert.ok(hooks.length >= 600, `tip ${k}, axis ${axis}: ${hooks.length} wobbles in 400 m (dense: 600 or more; a meander has 300)`);
-    assert.ok(radii.at(-1) >= 4 * radii[0] && radii[radii.length >> 1] < 2, `mixed small sizes: radii ${radii[0].toFixed(2)} to ${radii.at(-1).toFixed(2)} m, the middle ${radii[radii.length >> 1].toFixed(2)} m`);
+    const mid = radii[radii.length >> 1];
+    assert.ok(radii.at(-1) >= 4 * radii[0] && mid < 2, `mixed small sizes: radii ${radii[0].toFixed(2)} to ${radii.at(-1).toFixed(2)} m, the middle ${mid.toFixed(2)} m`);
     assert.ok(cv >= 0.4, `irregular, not a sine: the gaps between wobbles vary by ${cv.toFixed(2)} of their mean`);
     // nearly straight: a small rms slope, and no large meander (the line's range over any 20 m under 0.7 m, the reach at most 0.4 m)
     const slope = Math.sqrt(Y.slice(1).reduce((a, y, i) => a + ((y - Y[i]) / h) ** 2, 0) / (Y.length - 1));
