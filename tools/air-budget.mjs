@@ -3,9 +3,14 @@
 // the production build, each frame's interval recorded, reported as the median, the 95th percentile and the counts over 33 ms and
 // 100 ms. The air layers' frame contract (each from-above layer measured alone, A against B on the same path) reads it.
 //   node tools/air-budget.mjs [--browser chrome|safari] [--scenes forest,lake,emerald,town] [--seconds 30] [--off forest]
-//                             [--dist dist-v2] [--headless] [--out renders/air-budget/<name>.json]
+//                             [--dist dist-v2] [--headless] [--quality <level>] [--smoke] [--gpu] [--out renders/air-budget/<name>.json]
 //   --off <layer,...>   measurement only: the same path flown twice in the same page, all layers, then those scene draws dropped
 //                       (__velia.setLayers, main.js ?layers=), so a layer's cost is the difference; never a player's setting
+//   --quality <level>   the ladder pinned at a level (?quality=; 2 is a tablet's Battery, the iPad tier)
+//   --smoke             the glider's wingtip smoke on (the player's G choice saved), so --off smoke measures its draw
+//   --gpu               the GPU timer on (?gputime=1): each run also reports the GPU's work a frame, sampled every 50 ms (median, p25,
+//                       mean); with --off, a last run flips the layers every 400 ms and books the work to each side (the A/B
+//                       under the same GPU clocks: the timer's frames swing by milliseconds with the clock, a layer's cost does not)
 //   --browser safari    real Safari through safaridriver (`safaridriver --enable` once); one session at a time, on a quiet machine
 // The recorder (the frame recorder of the Safari profile, trimmed): rAF intervals and a 20 ms heartbeat (a late beat: the main
 // thread was held), injected as the page's first script by the harness's own static server (no Vite: the build, as players get it).
@@ -24,15 +29,17 @@ const argv = process.argv.slice(2);
 const opt = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
 const BROWSER = opt('browser', 'chrome'), SECONDS = +opt('seconds', 30), DIST = resolve(ROOT, opt('dist', 'dist-v2'));
 const SCENES = (opt('scenes') ?? Object.keys(AIR_SCENES).join(',')).split(',').filter((s) => AIR_SCENES[s]);
-const OFF = (opt('off') ?? '').split(',').filter(Boolean);
+const OFF = (opt('off') ?? '').split(',').filter(Boolean), QUALITY = opt('quality'), SMOKE = argv.includes('--smoke'), GPU = argv.includes('--gpu');
 for (const l of OFF) if (!LAYERS.includes(l)) { console.error(`air-budget: no layer ${l} (${LAYERS.join(', ')})`); process.exit(2); }
 if (!existsSync(resolve(DIST, 'index.html'))) { console.error(`air-budget: no build in ${DIST} (npm run build:v2 first)`); process.exit(2); }
 if (BROWSER === 'chrome') needChrome('air-budget');
 
 // the recorder, as the page's first script
-function recorder() {
+function recorder(o) {
   try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); } catch { /* kept */ }
-  try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch { /* blocked */ }
+  // the settings under both spellings of their key (the build stores them under its public one)
+  const seen = JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, ...(o.smoke ? { gliderSmoke: true } : {}) });
+  try { for (const k of ['lakeshore.settings.v1', 'velia.settings.v1']) localStorage.setItem(k, seen); } catch { /* blocked */ }
   const N = 1 << 17, T = new Float64Array(N); let n = 0;
   const R = window.__rec = { marks: {}, beats: [], errors: [] };
   addEventListener('error', (e) => R.errors.push(String(e.message).slice(0, 200)));
@@ -52,7 +59,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let path;
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
-  if (path === '/__rec.js') { res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }); res.end(`(${recorder})();`); return; }
+  if (path === '/__rec.js') { res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }); res.end(`(${recorder})(${JSON.stringify({ smoke: SMOKE })});`); return; }
   if (path.endsWith('/')) path += 'index.html';
   const file = resolve(DIST, '.' + path);
   if (!(file.startsWith(DIST + sep)) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
@@ -101,7 +108,7 @@ async function safariSession() {
 }
 
 // in the page: the scene flying (the card closed), settled, then `seconds` of its path recorded with the layers kept (null: all)
-async function fly({ seconds, keep, tag }) {
+async function fly({ seconds, keep, alt, tag }) {
   const R = window.__rec, V = () => window.__velia;
   if (!await R.waitFor(() => V()?.ready, 240000)) throw new Error('no first frame');
   // the first card's go as it comes up (a player's click); the scene then enters the glider itself
@@ -110,10 +117,27 @@ async function fly({ seconds, keep, tag }) {
   V().setLayers(keep);
   await R.sleep(4000);   // the veil up, the streams near the path in
   const air = V().air(); air.t = 0;   // the path from its start
-  R.mark(`${tag}:s`); await R.sleep(seconds * 1000); R.mark(`${tag}:e`);
+  R.mark(`${tag}:s`);
+  // the GPU's work a frame, sampled every 50 ms through the run (the timer's frames; none without it); alt: the layers kept flip
+  // between keep and alt every 400 ms, each sample booked to its side from 100 ms after a flip, so both sides meet the same clocks
+  const work = [], other = [], t0 = performance.now(), until = t0 + seconds * 1000;
+  let side = 0;
+  while (performance.now() < until) {
+    const now = performance.now(), want = alt != null ? Math.floor((now - t0) / 400) % 2 : 0;
+    if (want !== side) { side = want; V().setLayers(side ? alt : keep); }
+    const w = V().stats?.().gpuWorkMs;
+    if (Number.isFinite(w) && (alt == null || (now - t0) % 400 >= 100)) (side ? other : work).push(w);
+    await R.sleep(50);
+  }
+  V().setLayers(keep);
+  R.mark(`${tag}:e`);
   const q = V().quality?.state;
   const held = R.beats.filter(([t]) => t > performance.now() - seconds * 1000).length;
-  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, errors: R.errors.slice(0, 5) };
+  const st = V().stats?.() ?? {}, at = (a, p) => { const w = a.slice().sort((x, y) => x - y); return w.length ? +w[Math.floor(p * (w.length - 1))].toFixed(3) : null; };
+  const mean = (a) => (a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null);
+  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: st.scale ?? null, gpuWork: at(work, 0.5), gpuWorkP25: at(work, 0.25), gpuMean: mean(work),
+    gpuAltMean: alt != null ? mean(other) : null, gpuAltP25: alt != null ? at(other, 0.25) : null, samples: [work.length, other.length],
+    smoke: V().played?.get?.('glider')?.stats?.().smoke?.points ?? null, errors: R.errors.slice(0, 5) };
 }
 
 const load = () => loadavg()[0];
@@ -122,15 +146,16 @@ const results = [];
 const S = BROWSER === 'safari' ? await safariSession() : await chromeSession();
 try {
   for (const id of SCENES) {
-    await S.open(`${BASE}/?${airQuery(id)}&attract=0`);
-    const runs = [['all', null], ...(OFF.length ? [[`-${OFF.join('-')}`, LAYERS.filter((l) => !OFF.includes(l)).join(',')], ['all again', null]] : [])];
-    for (const [layers, keep] of runs) {
-      const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
+    await S.open(`${BASE}/?${airQuery(id)}&attract=0${QUALITY != null ? `&quality=${QUALITY}` : ''}${GPU ? '&gputime=1' : ''}`);
+    const without = LAYERS.filter((l) => !OFF.includes(l)).join(',');
+    const runs = [['all', null], ...(OFF.length ? [[`-${OFF.join('-')}`, without], ['all again', null]] : []), ...(OFF.length && GPU ? [['all|-off', null, without]] : [])];
+    for (const [layers, keep, alt] of runs) {
+      const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, alt: alt ?? null, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
       if (r.failed) { results.push({ scene: id, browser: BROWSER, layers, failed: r.failed }); console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} FAILED: ${r.failed}`); break; }
-      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), errors: r.errors };
+      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, gpuWork: r.gpuWork, gpuWorkP25: r.gpuWorkP25, gpuMean: r.gpuMean, gpuAltMean: r.gpuAltMean, gpuAltP25: r.gpuAltP25, samples: r.samples, smoke: r.smoke, ...frameReport(r.frames), errors: r.errors };
       results.push(row);
       console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, `
-        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`);
+        + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms, GPU work ${row.gpuWork ?? '-'} ms (p25 ${row.gpuWorkP25 ?? '-'}, mean ${row.gpuMean ?? '-'})${row.gpuAltMean != null ? `; interleaved without: mean ${row.gpuAltMean} ms, p25 ${row.gpuAltP25}, so the layers off save ${(row.gpuMean - row.gpuAltMean).toFixed(3)} ms (mean), ${(row.gpuWorkP25 - row.gpuAltP25).toFixed(3)} ms (p25)` : ''}${row.smoke != null ? `, smoke ${row.smoke} points` : ''} (L${row.level}, load ${row.load})`);
     }
   }
 } finally { await S.close(); server.close(); }

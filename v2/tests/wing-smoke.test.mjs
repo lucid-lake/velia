@@ -1,0 +1,111 @@
+// The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
+// through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
+// ring wrapping in two writes, nothing drawn once the last trail has faded; and the glider laying it (living/gliderPlayer.js): only as
+// G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { wingTips, createWingSmoke, SMOKE } from '../render/wingSmoke.js';
+import { createGliderPlayer } from '../living/gliderPlayer.js';
+import { createSun } from '../sim/sun.js';
+import { HANG } from '../render/gliderMesh.js';
+import { WING as SAIL_WING } from '../render/sailplaneMesh.js';
+
+const level = (craft, extra = {}) => ({ craft, x: 100, y: 500, z: -40, heading: 0, pitch: 0, bank: 0, n: 1, swing: { roll: 0, pitch: 0 }, ...extra });
+const dist = (t) => Math.hypot(t[0] - t[3], t[1] - t[4], t[2] - t[5]);
+
+test('the tips: each craft\'s two wingtips, mirrored across its keel, turned with its heading and raised and lowered by its bank', () => {
+  for (const [craft, span] of [['hang', HANG.spanM], ['sailplane', SAIL_WING.spanM], ['para', null]]) {
+    const t = wingTips(level(craft));
+    assert.ok(Math.abs((t[0] + t[3]) / 2 - 100) < 1e-6 && Math.abs(t[1] - t[4]) < 1e-6 && Math.abs(t[2] - t[5]) < 1e-6, `${craft}: mirrored (${[...t].map((v) => v.toFixed(2))})`);
+    if (span) assert.ok(Math.abs(dist(t) - span) < 0.03 * span, `${craft}: ${dist(t).toFixed(2)} m apart, the span ${span} m`);
+    else assert.ok(dist(t) > 6 && dist(t) < 11 && t[1] > 505, `the paraglider's canopy tips: ${dist(t).toFixed(2)} m apart, ${(t[1] - 500).toFixed(1)} m over the pilot`);
+    const turned = wingTips(level(craft, { heading: Math.PI / 2 }));
+    assert.ok(Math.abs(dist(turned) - dist(t)) < 1e-6 && Math.abs(turned[0] - turned[3]) < 0.1 * dist(t), `${craft}: turned 90°, the span lies along z`);
+    const banked = wingTips(level(craft, { bank: 0.4 }));
+    assert.ok(Math.abs(banked[1] - banked[4]) > 0.3 * dist(t), `${craft}: banked, one tip well under the other`);
+  }
+  const swung = wingTips(level('para', { swing: { roll: 0.2, pitch: 0 } })), still = wingTips(level('para'));
+  assert.ok(Math.abs(swung[0] - still[0]) > 0.5, 'the paraglider\'s canopy tips swing with it');
+});
+
+// a device that keeps every write: [buffer label, byte offset, the floats written]
+function fakeGpu() {
+  const writes = [], destroyed = [];
+  const device = { createBuffer: (d) => ({ ...d, destroy() { destroyed.push(d.label); } }), createBindGroupLayout: (d) => d, createBindGroup: (d) => d, createPipelineLayout: (d) => d,
+    queue: { writeBuffer: (b, o, data, off = 0, n) => writes.push([b.label, o, Float32Array.from(n == null ? data : data.subarray(off, off + n))]) } };
+  const reg = { shader: (n, code) => ({ n, code }), add() {}, get: () => 'smoke-pipe' };
+  return { device, reg, writes, destroyed };
+}
+const make = (g, slots) => createWingSmoke({ device: g.device, reg: g.reg, frameBGL: {}, frameStruct: 'struct Frame { cam: vec4f }', sky: { skyBGL: {}, skyBG: 'sky' }, hdrTarget: { format: 'rgba16float' }, slots });
+const lay = (x, s) => ({ tips: [x - 5, 100, 0, x + 5, 100, 0], s, dir: [1, 0], drift: [2, -1] });
+// the points the ring holds, in the order written: for the left tip { x, t0, s, cut }
+const points = (writes) => writes.filter(([l]) => l === 'glider-smoke').flatMap(([, , f]) => Array.from({ length: f.length / 16 }, (_, i) => ({ x: f[i * 16], t0: f[i * 16 + 3], drift: [f[i * 16 + 4], f[i * 16 + 5]], s: f[i * 16 + 6], cut: f[i * 16 + 7] > 5 })));
+
+test('a point each spacingM flown through the air, placed and timed between the frames, in one write a frame; nothing laid while off', () => {
+  const g = fakeGpu(), S = make(g);
+  S.update(0, null);
+  assert.equal(g.writes.length, 0, 'never smoked: nothing written'); assert.equal(S.stats.alive, false);
+  const c = { calls: 0, triangles: 0 }; S.draw({ setPipeline() { throw new Error('recorded'); } }, c);
+  // 20 m/s through the air (2 m of ground a frame at 10 fps): the first point at the tips, then one each 0.5 m
+  for (let i = 0; i <= 10; i++) S.update(i * 0.1, lay(i * 2, i * 2));
+  const P = points(g.writes);
+  assert.equal(P.length, 1 + 20 / SMOKE.spacingM, `${P.length} points over 20 m`);
+  assert.ok(P[0].cut && P.slice(1).every((p) => !p.cut), 'the first starts the trail');
+  assert.ok(P.every((p, i) => Math.abs(p.s - i * SMOKE.spacingM) < 1e-4 && Math.abs(p.x - (i * SMOKE.spacingM - 5)) < 1e-4), 'evenly along the air, each between its frames');
+  assert.ok(P.every((p, i) => i === 0 || p.t0 > P[i - 1].t0), 'each later than the one before');
+  assert.deepEqual(P[3].drift, [2, -1], 'drifting with the wind it was laid in');
+  assert.equal(g.writes.filter(([l]) => l === 'glider-smoke').length, 11, 'one write a frame');
+  const n = P.length;
+  S.update(1.1, null); S.update(1.2, null);
+  assert.equal(points(g.writes).length, n, 'off: nothing more laid'); assert.equal(S.stats.alive, true, 'the trail still hangs');
+  S.draw({ setPipeline() {}, setBindGroup() {}, draw: (v, k) => { c.v = v; c.k = k; } }, c);
+  assert.deepEqual([c.v, c.k, c.calls], [6, 2 * SMOKE.slots, 1], 'both tips\' ribbons in one instanced draw');
+  S.update(1 + SMOKE.lifeS[1], null);
+  assert.equal(S.stats.alive, false, 'gone once the last point has lived its longest');
+  S.draw({ setPipeline() { throw new Error('recorded'); } }, c);
+});
+
+test('a jump starts a new trail; a fast frame lays its points in one write, two where the ring wraps; free gives the buffers back', () => {
+  const g = fakeGpu(), S = make(g, 8);
+  S.update(0, lay(0, 0)); S.update(0.1, lay(1, 1));
+  S.update(0.2, lay(500, 1.5));   // a retry: far from the last tips
+  let P = points(g.writes);
+  assert.ok(P.at(-1).cut && Math.abs(P.at(-1).x - 495) < 1e-4, 'the jump: a new trail at the tips');
+  const before = g.writes.length;
+  S.update(0.3, lay(503, 4.5));   // 3 m in a frame: 6 points, over the ring's end
+  const ring = g.writes.slice(before).filter(([l]) => l === 'glider-smoke');
+  assert.equal(ring.length, 2, 'wrapped: two writes');
+  assert.ok(ring[0][1] > 0 && ring[1][1] === 0, `the second at the ring's start (${ring.map((w) => w[1])})`);
+  P = points(g.writes);
+  assert.equal(P.slice(-6).length, 6); assert.ok(P.slice(-6).every((p) => !p.cut));
+  assert.equal(S.stats.points, 8, 'the ring full');
+  S.free();
+  assert.deepEqual(g.destroyed.sort(), ['glider-smoke', 'glider-smoke-u']); assert.equal(S.stats.alive, false);
+});
+
+// the glider headless on flat ground, its smoke a spy; pick: G's kept choice (null: none)
+function flyer(pick) {
+  const sun = createSun(), fed = [];
+  const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, pro: () => false, height: () => 50, windField: { sample: () => ({ vx: 3, vz: 0, speed: 3 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false, veil: null, headless: true,
+    aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'hang', birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass: () => null, glider() {} }),
+    smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), smokePick: () => pick });
+  G.swap();
+  for (let i = 0; i < 120; i++) { G.camera(1 / 60, {}, null); G.step(1 / 60); }
+  return { G, fed };
+}
+
+test('the glider lays its smoke only when G\'s choice or a course has it on, from its drawn tips, drifting downwind', () => {
+  const off = flyer(null), offPick = flyer(false);
+  assert.ok(off.fed.length > 0 && off.fed.every((L) => L === null), 'free flight, no choice made: no smoke');
+  assert.equal(off.G.stats().smoke.on, false);
+  assert.ok(offPick.fed.every((L) => L === null), 'G\'s choice off: no smoke');
+  const on = flyer(true), L = on.fed.at(-1), c = on.G.stats().craft;
+  assert.equal(on.G.stats().smoke.on, true);
+  assert.ok(L && L.s > 0 && on.fed.filter(Boolean).every((x, i, a) => i === 0 || x.s > a[i - 1].s), 'the air flown grows each frame');
+  const mid = [(L.tips[0] + L.tips[3]) / 2, (L.tips[2] + L.tips[5]) / 2];
+  assert.ok(Math.hypot(mid[0] - c.x, mid[1] - c.z) < 3 && Math.abs(dist(L.tips) - HANG.spanM) < 0.5, `the tips about the craft (${mid.map((v) => v.toFixed(1))} by ${c.x}, ${c.z})`);
+  assert.ok(Math.abs(L.drift[0] - 3) < 0.5 && Math.abs(L.drift[1]) < 0.5, `drifting with the wind (${L.drift})`);
+  assert.ok(Math.abs(Math.hypot(...L.dir) - 1) < 1e-9, 'the trail\'s axis a unit vector');
+});

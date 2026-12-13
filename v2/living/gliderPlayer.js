@@ -12,7 +12,7 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried() }   pro: the Sim flight is picked (the real polar,
+//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on) }   pro: the Sim flight is picked (the real polar,
 //     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
 //     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
@@ -21,7 +21,8 @@
 //     saves a craft picked on the end card (the settings' glider) for the Launch it starts; forest: render/forest.js (its trees read back for the
 //     crowns a wing meets: sim/glider/canopyTop.js) or null; roofAt: the roofs' top there (render/buildings.js; the replay's tripod stays
 //     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null; startCarried: the start a reload carried the glider
-//     to (main.js reloadForPick), or null
+//     to (main.js reloadForPick), or null; smoke: the wingtip smoke's drawing (render/wingSmoke.js) or null; smokePick: G's choice kept
+//     on this device (true, false, or null: none made, and the wing smokes during a course alone); setSmoke saves G's choice
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds(); entering: an entry waits
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
@@ -42,7 +43,7 @@
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
 // of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark, and the veil lifts
 // on the step after the cut, so the first frame it shows is the new view's (an entry the switch has already veiled cuts at once). Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
-// and the turn holds), W/S or ↑/↓ faster and slower, C the next view; near the ground a held S flares. A gamepad: the left stick flies,
+// and the turn holds), W/S or ↑/↓ faster and slower, C the next view, G the wingtip smoke on or off; near the ground a held S flares. A gamepad: the left stick flies,
 // the right stick looks, Y the next view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
 // right half flies the bar (sideways banks, up is faster, down near the ground flares), a ring under it while it is down; the left half
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
@@ -76,6 +77,7 @@ import { createGliderChainSound } from '../audio/gliderChainSound.js';
 import { createCover, createKindAt, fieldAt, beachAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam, RIGS } from '../sim/gliderCam.js';
+import { wingTips, SMOKE } from '../render/wingSmoke.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
 import { bayPlaces } from '../sim/birds.js';
 import { gliderWind, createCrownSwish } from '../audio/gliderMix.js';
@@ -92,8 +94,8 @@ import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
 
-const DT = 1 / 60, DEG = Math.PI / 180;
-export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyR', 'Space']);   // R: try again (crashKey); Space: the arcade's brake
+const DT = 1 / 60, DEG = Math.PI / 180, SMOKE_WIND_S = 8;   // the wind's mean the smoke drifts with: low-passed over 8 s
+export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyR', 'KeyG', 'Space']);   // R: try again (crashKey); G: the wingtip smoke; Space: the arcade's brake
 // every other key Sail binds: taken and dropped while you fly (the boat never hears them); T, Esc and H pass to their owners
 export const GLIDER_INERT = new Set(['KeyN', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
@@ -203,6 +205,9 @@ export function createGliderPlayer(ctx) {
   const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
   let sprayN = 0;
   const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
+  // the wingtip smoke: on as G left it, else during a course; the tips, the distance flown through the air, the wind's slow mean
+  const smokeOn = () => ctx.smokePick?.() ?? !!S.game;
+  const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
   let moteN = 0, endCard = null, dials = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
@@ -221,6 +226,7 @@ export function createGliderPlayer(ctx) {
     // on a hill launch's ramp, from the first run on: R or Space starts already flying
     if (S.run && (e.code === 'KeyR' || e.code === 'Space') && ctx.ranOnce?.()) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) release(); return true; }
     if (e.code === 'KeyR' && S.game) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) self.retry(); return true; }   // a course: Retry at any time
+    if (e.code === 'KeyG') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) ctx.setSmoke?.(!smokeOn()); return true; }   // the wingtip smoke on or off, kept
     if (GLIDER_KEYS.has(e.code)) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) { held.add(e.code); if (e.code === 'KeyC') S.viewEdge = true; }
@@ -742,6 +748,19 @@ export function createGliderPlayer(ctx) {
       spoiler: polar.id === 'sailplane' && !S.pro ? drawn.brake : 0,   // the sailplane's airbrakes out on the arcade's brake
       run: S.run?.going ? 1 : 0, runPhase: S.run?.phase ?? 0 });   // the pilot's stride down a launch ramp (render/gliderPilot.js runTargets)
   }
+  // the wingtip smoke laid while she flies (not on a launch's ramp, a crash or the ground): each point drifts with the wind's slow mean
+  // where it is laid and SMOKE.gust of the gust over it (render/wingSmoke.js)
+  function stepSmoke(dt, c) {
+    const sm = ctx.smoke?.();
+    if (!sm) return;
+    const k = 1 - Math.exp(-dt / SMOKE_WIND_S);
+    if (smokeAir.wx == null) { smokeAir.wx = airRec.wx; smokeAir.wz = airRec.wz; } else { smokeAir.wx += (airRec.wx - smokeAir.wx) * k; smokeAir.wz += (airRec.wz - smokeAir.wz) * k; }
+    if (!smokeOn() || S.run || (land.state !== 'aloft' && land.state !== 'flare')) { sm.update(tReal, null); return; }
+    const vh = Math.hypot(c.v.x, c.v.z) || 1;
+    smokeAir.s += FM.airspeed(c) * dt;
+    sm.update(tReal, { tips: wingTips(drawPose, smokeTips), s: smokeAir.s, dir: [c.v.x / vh, c.v.z / vh],
+      drift: [smokeAir.wx + SMOKE.gust * (airRec.wx - smokeAir.wx), smokeAir.wz + SMOKE.gust * (airRec.wz - smokeAir.wz)] });
+  }
   // the crash: the wind cuts, the show takes the wing and the camera (living/gliderCrash.js)
   function beginCrash() {
     const c = S.craft;
@@ -942,6 +961,7 @@ export function createGliderPlayer(ctx) {
       else if (land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water')) pose = null;
       S.shown = pose;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
+      stepSmoke(dt, c);
       // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)
       const gd = ctx.gusts?.();
       if (gd) {
@@ -1031,7 +1051,8 @@ export function createGliderPlayer(ctx) {
         crash: show.stats(), tFlight: +S.tFlight.toFixed(2), retries: S.retries, kept: retries.count, trees: canopy.trees,
         shown: S.shown ? { x: +S.shown.x.toFixed(1), y: +S.shown.y.toFixed(1), z: +S.shown.z.toFixed(1) } : null,
         eye: lastCam.pos ? { pos: [...lastCam.pos], target: [...lastCam.target], up: [...lastCam.up], fov: lastCam.fov } : null,
-        course: S.game ? { id: S.course.id, craft: S.game.craft, beat: !!S.beat, tones: [...S.tones], ...S.game.view } : null, gates: ctx.gates?.()?.stats ?? null };
+        course: S.game ? { id: S.course.id, craft: S.game.craft, beat: !!S.beat, tones: [...S.tones], ...S.game.view } : null, gates: ctx.gates?.()?.stats ?? null,
+        smoke: { on: smokeOn(), ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };
   return self;

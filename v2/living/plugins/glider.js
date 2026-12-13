@@ -7,7 +7,8 @@
 //   pipes.held      a load whose compiles hold the page's thread: the chunk and the group built under the home card
 //   audio           the page's sound door, kept for the crash's voices
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
-//   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates
+//   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
+//                   the wingtip smoke's trails
 //   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
 // The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
 // in the veil (ui/airLoading.js) until the glider flies, and air mode left gives the wing's GPU buffers back (render/glider.js free).
@@ -31,6 +32,9 @@ function makeRender(c, side) {
   // the course's world cues (render/gates.js), in the same group: drawn only during a course
   side.gates = c.inGroup('glider', () => side.mod.createGates({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, hdrTarget: c.hdrTarget, msaa: c.P.msaa,
     depthFormat: c.depthFormat, height: (x, z) => c.terrain.field.height(x, z) }));
+  // the wingtip smoke (render/wingSmoke.js), in the same group: drawn while a trail hangs in the air
+  side.smoke = c.inGroup('glider', () => side.mod.createWingSmoke({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, hdrTarget: c.hdrTarget,
+    msaa: c.P.msaa, depthFormat: c.depthFormat }));
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
@@ -48,7 +52,7 @@ export const GLIDER = {
   id: 'glider', group: 'glider', createAt: 'glider', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('playGlider').on,
   load: (c) => (c.pipesDefer ? null : loadAirPack()),
-  create: (c, mod) => { const side = { mod: mod ?? null, render: null, gates: null, ready: false, play: null, audio: null, screen: null, scene: sceneOf(c) }; if (mod) makeRender(c, side); return side; },
+  create: (c, mod) => { const side = { mod: mod ?? null, render: null, gates: null, smoke: null, ready: false, play: null, audio: null, screen: null, scene: sceneOf(c) }; if (mod) makeRender(c, side); return side; },
   prime: { stage: 'glider', paths: ['capture'], run: async (g, c) => {
     const S = await g.scene;
     if (!S || !c.activities) return;
@@ -74,6 +78,8 @@ export const GLIDER = {
           course: () => pageSettings().get('gliderCourse'), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
+          // the wingtip smoke's drawing and the G key's choice (null: none made, so it smokes during a course alone), kept on this device
+          smoke: () => (g.ready ? g.smoke : null), smokePick: () => (pageSettings().chosen('gliderSmoke') ? pageSettings().get('gliderSmoke') : null), setSmoke: (v) => pageSettings().set('gliderSmoke', !!v),
           ranOnce: () => pageSettings().get('launchRun'), setRan: (v) => pageSettings().set('launchRun', !!v),   // the hill launch's run seen once
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
@@ -92,9 +98,9 @@ export const GLIDER = {
     'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : loadAirPack()).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
     'scene.solid2': (g, c, pass, cc, s) => {
       if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
-      else if (g.render?.live && !g.play?.active && !g.play?.entering) g.render.free();   // air mode left: the wing's buffers given back
+      else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); }   // air mode left: the wing's and the smoke's buffers given back
     },
-    'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) { g.render.drawClear(pass, cc); g.gates?.draw(pass, cc); } },
+    'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) { g.render.drawClear(pass, cc); g.gates?.draw(pass, cc); if (c.L.smoke) g.smoke?.draw(pass, cc); } },
   },
   stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)

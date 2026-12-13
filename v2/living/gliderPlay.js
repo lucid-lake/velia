@@ -5,3 +5,4 @@
 export { createGliderPlayer } from './gliderPlayer.js';
 export { createGliderRender } from '../render/glider.js';
 export { createGates } from '../render/gates.js';
+export { createWingSmoke } from '../render/wingSmoke.js';
