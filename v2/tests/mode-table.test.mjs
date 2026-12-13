@@ -6,10 +6,11 @@
 //      real behaviour of that one mode, raise its file's count here and say why in the commit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addMode, modeRows, bootMode, knockOf } from '../engine/modes.js';
+import { repoFiles } from '../../tests/helpers/repoFiles.mjs';
 
 const V2 = fileURLToPath(new URL('..', import.meta.url));
 
@@ -52,7 +53,7 @@ const ALLOW = {
   'ui/front.js': 2, 'ui/install.js': 2, 'ui/keyMap.js': 9, 'ui/metrics.js': 1, 'ui/plan.js': 9,
   'ui/sail.js': 15, 'ui/tessieMark.js': 1, 'ui/topBar.js': 1,
 };
-const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'node_modules' ? [] : files(p)) : p.endsWith('.js') ? [p] : []; });
+const files = (d) => repoFiles([d], { match: /\.js$/ });
 export function modeLiterals(src) {
   let n = 0;
   for (const line of src.split('\n')) n += (line.replace(/(^|\s)\/\/.*$/, '').match(NAMES) ?? []).length;

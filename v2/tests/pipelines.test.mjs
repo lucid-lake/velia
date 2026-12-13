@@ -358,11 +358,12 @@ test('item 5: a failed build reaches n/N and rejects within the budget (the card
 });
 
 test('item 5: no v2 source builds a pipeline with the blocking call', async () => {
-  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { readFileSync } = await import('node:fs');
   const { join, dirname } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..'), hits = [];
-  const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (f === 'tests' || f === 'node_modules') continue; if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.js') && /\.create(Render|Compute)Pipeline\(/.test(readFileSync(p, 'utf8'))) hits.push(p.slice(root.length + 1)); } };
-  walk(root);
+  const { repoFiles } = await import('../../tests/helpers/repoFiles.mjs');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const hits = repoFiles([root], { skip: ['tests'], match: /\.js$/ })
+    .filter((p) => /\.create(Render|Compute)Pipeline\(/.test(readFileSync(p, 'utf8'))).map((p) => p.slice(root.length + 1));
   assert.deepEqual(hits, []);
 });

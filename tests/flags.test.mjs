@@ -3,16 +3,16 @@
 // table, like a lint), not behaviour. The rest drive the module.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FLAG_TABLE, FLAGS, parseFlags, withFlags, toFlags, isFlags } from '../src/sim/core/flags.js';
 import { FLAG_DOCS } from '../src/core/flags-docs.js';
+import { repoFiles } from './helpers/repoFiles.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NAMES = new Set(FLAG_TABLE.map((r) => r.name));
-const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const SRC = [...walk(join(ROOT, 'src')), ...walk(join(ROOT, 'classic', 'src'))]   // C7b: v1's private files in classic/src/
+const SRC = repoFiles(['src', 'classic/src'], { root: ROOT })   // v1's private files are in classic/src/
   .filter((p) => p.endsWith('.js') && !p.endsWith(join('core', 'flags.js')));
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
 

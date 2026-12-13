@@ -4,14 +4,15 @@
 // bare specifier is listed too (v2 has no runtime dependencies at all in M0).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoFiles } from '../../tests/helpers/repoFiles.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const V2 = join(ROOT, 'v2');
 const BANNED = /^(three(\/|$)|@takram\/)/;
-const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'golden' || f === 'node_modules' ? [] : walk(p)) : [p]; });
+const walk = (d) => repoFiles([d], { root: ROOT, skip: ['golden'] });
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
 const IMPORT = /(?:^|[^\w$.])(?:import|export)\s*(?:[\w*\s{},$]*?\s*from\s*)?['"]([^'"]+)['"]|(?:^|[^\w$.])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 

@@ -14,9 +14,10 @@
 // ALLOWED names the few edges the rules would flag that are deliberate, each with its reason. A new entry needs one too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoFiles } from '../../tests/helpers/repoFiles.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const V2 = join(ROOT, 'v2');
@@ -40,7 +41,7 @@ export const ALLOWED = Object.freeze({
   'ui/planChart.js -> cruise/chartWorld.json': 'the same rows\' data file',
 });
 
-const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['golden', 'node_modules', 'tests'].includes(f) ? [] : walk(p)) : [p]; });
+const walk = (d) => repoFiles([d], { root: ROOT, skip: ['golden', 'tests'] });
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
 const IMPORT = /(?:^|[^\w$.])(?:import|export)\s*(?:[\w*\s{},$]*?\s*from\s*)?['"]([^'"]+)['"]|(?:^|[^\w$.])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 const layer = (f) => { const r = relative(ROOT, f).split('/'); return r[0] !== 'v2' ? r[0] : r.length > 2 ? r[1] : '(root)'; };
@@ -120,7 +121,7 @@ export const CLASSIC_PARITY = Object.freeze([
   'v2/tests/shuffle.test.mjs', 'v2/tests/storm.test.mjs', 'v2/tests/terrain-shadow.test.mjs', 'v2/tests/vhf-set.test.mjs',
   'v2/tests/world-audit.test.mjs',
 ]);
-const walkAll = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['node_modules', 'golden'].includes(f) ? [] : walkAll(p)) : [p]; });
+const walkAll = (d) => repoFiles([d], { root: ROOT, skip: ['golden'] });
 const URL_RE = /new URL\(\s*['"`]([^'"`$]+)['"`]\s*,\s*import\.meta\.url/g;
 // the classic/ targets of one file's imports: ['<file> -> classic/…']
 export function classicEdges(file, text = readFileSync(file, 'utf8')) {

@@ -4,11 +4,12 @@
 import { mountSail } from './helpers/sail-controls.mjs';   // first: it primes the small test lake before src/terrain.js loads
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServices } from '../src/sim/core/services.js';
 import { mirrorOf, installMirror } from '../classic/src/core/mirror.js';
+import { repoFiles } from './helpers/repoFiles.mjs';
 
 test('provide, get, has, remove: one object per name, the newest wins', () => {
   const S = createServices(), boat = { phys: {} }, other = { phys: {} };
@@ -78,13 +79,12 @@ test('Sail\'s controls provide through the mode\'s scope; dispose and the scope 
 
 // ---- the contract: game code never reads window.__lakeshore (the mirror is for the tools) ----
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
 
 test('no window.__lakeshore in src/ outside the mirror module', () => {
   const MIRROR = join('classic', 'src', 'core', 'mirror.js');
   const hits = [];
-  for (const p of [...walk(join(ROOT, 'src')), ...walk(join(ROOT, 'classic', 'src'))].filter((f) => /\.(m?js|html)$/.test(f))) {
+  for (const p of repoFiles(['src', 'classic/src'], { root: ROOT }).filter((f) => /\.(m?js|html)$/.test(f))) {
     const rel = p.slice(ROOT.length + 1);
     if (rel === MIRROR) continue;
     strip(readFileSync(p, 'utf8')).split('\n').forEach((l, i) => { if (/\b__lakeshore\b/.test(l)) hits.push(`${rel}:${i + 1}: ${l.trim().slice(0, 120)}`); });

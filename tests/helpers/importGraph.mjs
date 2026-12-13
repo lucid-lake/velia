@@ -1,9 +1,10 @@
 // The import graph of src/ (static imports, re-exports and literal dynamic imports), parsed with Vite's own parser.
 // Used by tests/simPure.test.mjs: nothing under src/sim/ may reach three or the sky library.
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAst } from 'vite';
+import { repoFiles } from './repoFiles.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -60,13 +61,7 @@ export function reach(entries) {
   return { forbidden, missing, files: [...seen.keys()] };
 }
 
+// the repo's .js and .mjs files under dir (absolute paths, sorted; nested checkouts and ignored folders left out)
 export function listJs(dir) {
-  const out = [];
-  if (!existsSync(dir)) return out;
-  for (const n of readdirSync(dir)) {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) out.push(...listJs(p));
-    else if (/\.m?js$/.test(n)) out.push(p);
-  }
-  return out.sort();
+  return repoFiles([dir], { root: ROOT, match: /\.m?js$/ });
 }

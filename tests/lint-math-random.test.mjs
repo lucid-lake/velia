@@ -3,17 +3,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoFiles } from './helpers/repoFiles.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = ['src/sim/air.js', 'src/boatAudio.js', 'src/sfx.js', 'src/audio.js', 'src/sim/race/rules.js',
   ...readdirSync(join(ROOT, 'src/birds')).filter((f) => f.endsWith('.js')).map((f) => `src/birds/${f}`)];
 // v2's scene folders, every .js and .mjs file in them (sub-folders too)
 const V2_DIRS = ['sim', 'living', 'stage', 'regatta', 'cruise', 'render', 'audio'];
-const walk = (d) => readdirSync(join(ROOT, d), { withFileTypes: true }).flatMap((e) =>
-  e.isDirectory() ? walk(`${d}/${e.name}`) : /\.m?js$/.test(e.name) ? [`${d}/${e.name}`] : []);
-const V2_FILES = V2_DIRS.flatMap((d) => walk(`v2/${d}`));
+const V2_FILES = repoFiles(V2_DIRS.map((d) => `v2/${d}`), { root: ROOT, match: /\.m?js$/ }).map((p) => relative(ROOT, p).split('\\').join('/'));
 // files allowed to call Math.random, each with its reason: only randomness that never reaches the scene, the sim or a test's
 // result (a draw the URL's seed must repeat never belongs here; pass a seeded stream instead). Empty: every file above is seeded.
 const ALLOW = new Map([]);
