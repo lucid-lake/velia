@@ -29,9 +29,9 @@ async function atlas(hour) {
     const d = await page.evaluate(async (k) => {
       const r = await window.__velia.forest.readLayer(k);
       const s = (v) => { const u = Uint8Array.from(v); let o = ''; for (let i = 0; i < u.length; i += 8192) o += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return o; };
-      return { ...r, a: s(r.a), b: s(r.b) };
+      return { ...r, a: s(r.a), b: s(r.b), ta: s(r.ta), tb: s(r.tb) };
     }, l);
-    out.push({ ...d, a: Buffer.from(d.a, 'latin1'), b: Buffer.from(d.b, 'latin1') });
+    out.push({ ...d, a: Buffer.from(d.a, 'latin1'), b: Buffer.from(d.b, 'latin1'), ta: Buffer.from(d.ta, 'latin1'), tb: Buffer.from(d.tb, 'latin1') });
   }
   await page.close();
   return { layers: out, errors };
@@ -67,6 +67,20 @@ try {
     let edge = 0;
     for (let y = 0; y < fh * d.el.length; y++) for (let fa = 0; fa < d.az; fa++) for (const x of [fa * fw, fa * fw + fw - 1]) if (d.a[(y * W + x) * 4 + 3] >= 128) edge++;
     check(edge === 0 || LAYERS[l] === 'shrub', `${LAYERS[l]}: no crown at the frame's side edges (${edge} texels inside the outline there)`);
+    // the top view (ABOVE): the crown seen straight down sits on the frame's centre (the stem's foot and top both there: no lean)
+    // and is round (as wide across as along); the snag has no crown to judge. A pine's clumps are uneven, so its centre is within 0.15
+    // of the frame's half-width; the 60° picture laid flat (the lean) sits more than one half-width off
+    if (LAYERS[l] !== 'snag') {
+      let tn = 0, su = 0, sv = 0, uu = 0, vv = 0;
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+        if (d.ta[(y * fw + x) * 4 + 3] < 128) continue;
+        const u = ((x + 0.5) / fw * 2 - 1) * d.R, v = d.R - (y + 0.5) / fh * 2 * d.R;
+        tn++; su += u; sv += v; uu += u * u; vv += v * v;
+      }
+      const mu = su / Math.max(tn, 1), mv = sv / Math.max(tn, 1), wu = Math.sqrt(Math.max(0, uu / tn - mu * mu)), wv = Math.sqrt(Math.max(0, vv / tn - mv * mv));
+      check(tn > 0.05 * fw * fh && Math.hypot(mu, mv) < 0.15 * d.R, `${LAYERS[l]}: the top view's crown on the frame's centre (off by ${(Math.hypot(mu, mv) / d.R).toFixed(3)} of the frame, ${tn} texels)`);
+      check(wu / wv > 0.75 && wu / wv < 1.33, `${LAYERS[l]}: the top view's crown is round (across over along ${(wu / wv).toFixed(2)})`);
+    }
     if (/fir/.test(LAYERS[l])) {
       check(corr < 0.6, `${LAYERS[l]}: not a ball: sideways normal vs place across the crown, r = ${corr.toFixed(2)} (< 0.6; a ball's normals give r ≈ 1)`);
       check(up / n > 0.35, `${LAYERS[l]}: the sprays face up: ${(100 * up / n).toFixed(0)} % of texels' normals over 20° up`);
