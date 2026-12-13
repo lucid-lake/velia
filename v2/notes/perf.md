@@ -3,6 +3,33 @@
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
 
+## The air pack and the air budget (2026-12-13: living/airPack.js, airScene.js, plugins/glider.js; ui/airLoading.js; engine/quality.js; tools/air-pack.mjs, air-budget.mjs)
+
+Air mode (the glider) is allowed its own load, behind a loading screen, in exchange for frame targets.
+
+- **The air pack** is the glider's chunk and the files only it imports. Sail and a phone never fetch it. `loadAirPack` imports it and
+  tries again after 0.5, 1.5 and 4 s when the line drops (a chunk error); any other error is final. `tools/air-pack.mjs` reads a build's
+  chunk graph and sums the pack's files: the target 12 MB, the ceiling 25 MB (the gate's `air-pack` lane fails over it). On the first
+  build: 5 files, 0.40 MB raw, 0.12 MB brotli.
+- **The loading screen** sits inside the page's veil, which a glider pick lowers over the boat (engine/activitySwitch.js `covered`): the
+  voyage line of the boot on the menu's navy, its caption (the chunk, the wing's compiles counted, the treetops, the launch; "The line
+  dropped" while it retries), the bar of the boot (ui/loadBar.js, compositor-driven, never still). A pick whose pack is already in is
+  over before 250 ms and shows only the veil. The compiles run there, paced, before the first frame of the glider (on a held-compiler
+  page they ran under the home card already: `pipes.held`).
+- **Leaving air mode** gives the wing's GPU buffers back (render/glider.js `free`: the meshes, the wires, the instance, the motes, the
+  pilot's); its pipelines stay. The next pick makes them again on its first frame.
+- **The air scenes** (`?airscene=forest|lake|emerald|town`, with the scene's own start and hour: `airQuery`): the forest at 100 m
+  oblique at golden hour, the lake from 800 m on the west shelf at noon, Emerald Bay from 300 m at golden hour, South Lake Tahoe and
+  Stateline from 600 m. Each is a level path at the scene's speed; the craft flies it and the camera is the path's eye. They are the
+  golden frames `v2-air-*` and the budget's paths.
+- **The budget harness** (`node tools/air-budget.mjs [--browser safari] [--off forest]`) serves the build with the frame recorder of the
+  Safari profile as the first script, flies each scene 30 s and reports the median, the 95th percentile and the frames over 33 and
+  100 ms. `--off` flies the same path again with those scene draws dropped (`__velia.setLayers`), then all again: a layer's cost is the
+  difference. `v2/tests/pages/airFrames.page.mjs` fails a scene with a frame over 100 ms once it has loaded.
+- **The quality ladder's air steps** (`createAirSteps`, the page's `AIR_STEPS`): a from-above layer registers the one thing it can give
+  up (in order: the cars, the far forest's texture, the canopy map's size, the buildings' range, the tree density). Two slow windows
+  give up the next live one before a level; back at the top level the calm takes them back in the reverse order.
+
 ## Safari: MSAA, compiles and the measured quirks (2026-12-12: engine/msaaProbe.js, engine/loadQuirks.js; main.js, src/core/features.js)
 
 Measured on an M5 Pro, Safari 27.2 against Chrome 158, one production build, 1440 × 928 at DPR 2.

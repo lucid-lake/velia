@@ -8,14 +8,19 @@
 //   audio           the page's sound door, kept for the crash's voices
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky)
+//   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
+// The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
+// in the veil (ui/airLoading.js) until the glider flies, and air mode left gives the wing's GPU buffers back (render/glider.js free).
 import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { pageSettings } from '../../ui/settingsStore.js';
 import { proWanted } from '../../ui/modeSwitch.js';
+import { cardUp } from '../../ui/cardUp.js';
+import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
+import { createAirLoading } from '../../ui/airLoading.js';
 
-const cardUp = () => { const el = globalThis.document?.getElementById?.('lk-load'); if (!el) return false; const s = el.dataset.state; return ((s === 'home' || s === 'menu' || s === 'attract' || s === 'company') && !el.hasAttribute('data-off')) || !!el.dataset.pg; };
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
 const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
 // the wing's drawing in its group; on a live page the group is released (built paced) and `ready` set when it is whole
@@ -26,16 +31,33 @@ function makeRender(c, side) {
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
+// where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
+function airPhase(g, c) {
+  if (!g.mod) return { stage: 'fetch', retry: PACK.retrying };
+  if (!g.ready || !g.play) return { stage: 'build', ...groupBuilt(c.reg, 'glider') };
+  if (g.play.entering) return { stage: 'trees' };
+  return g.play.active && g.play.craft ? null : { stage: 'launch' };
+}
+// ?airscene=<id>: the scene's module, once (null on every other page)
+const sceneOf = (c) => (c.flags.airscene ? import('../airScene.js').then((m) => (m.AIR_SCENES[c.flags.airscene] ? m : null)) : null);
 
 export const GLIDER = {
   id: 'glider', group: 'glider', createAt: 'glider', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('playGlider').on,
-  load: (c) => (c.pipesDefer ? null : import('../gliderPlay.js')),
-  create: (c, mod) => { const side = { mod: mod ?? null, render: null, ready: false, play: null, audio: null }; if (mod) makeRender(c, side); return side; },
+  load: (c) => (c.pipesDefer ? null : loadAirPack()),
+  create: (c, mod) => { const side = { mod: mod ?? null, render: null, ready: false, play: null, audio: null, screen: null, scene: sceneOf(c) }; if (mod) makeRender(c, side); return side; },
+  prime: { stage: 'glider', paths: ['capture'], run: async (g, c) => {
+    const S = await g.scene;
+    if (!S || !c.activities) return;
+    await c.activities.load('glider');
+    // the scene's step asks for the entry; the trees read back, then the launch's cut: stepped here until the path flies
+    for (let i = 0; i < 600 && !g.play?.air?.flying; i++) { g.play.step(1 / 60); await new Promise((ok) => setTimeout(ok, 16)); }
+  } },
   at: {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c) }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         if (!g.render) makeRender(c, g);
@@ -48,16 +70,24 @@ export const GLIDER = {
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });
+        if (g.air) g.play = g.air.flyScene(g.play, g.air.scene, { id: c.flags.airscene, groundAt: (x, z) => c.terrain.field.height(x, z), enter: () => c.activities.enter('glider', { entry: 'swap' }), card: c.P.headless ? () => false : cardUp });
         return g.play;
       });
+      // ?airscene=<id> on a live page: the pack fetched at once, and the glider entered as the card goes (the scene's step asks)
+      g.scene?.then((m) => { if (!m) return; g.air = { flyScene: m.flyScene, scene: m.AIR_SCENES[c.flags.airscene] }; if (!c.P.headless) c.activities.load('glider'); });
     },
     audio: (g, c, audio) => { g.audio = audio; },   // the page's sound door: the crash's voices (audio/gliderCrashSound.js)
     // a held-compiler load (main.js): the wing's chunk and pipelines now, under the home card, so the first pick compiles nothing
-    'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : import('../gliderPlay.js')).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
-    'scene.solid2': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc); },
+    'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : loadAirPack()).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
+    'scene.solid2': (g, c, pass, cc, s) => {
+      if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
+      else if (g.render?.live && !g.play?.active && !g.play?.entering) g.render.free();   // air mode left: the wing's buffers given back
+    },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawClear(pass, cc); },
   },
   stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)
-  hook: (g, c) => ({ glider: g?.play ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; } }),
+  // airLoading: the pack's loading screen (shown, its line, the bar's share); air: the ?airscene= scene's path ({ id, t, flying }) or null
+  hook: (g, c) => ({ glider: g?.play ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; },
+    airLoading: () => g?.screen?.stats() ?? null, air: () => g?.play?.air ?? null }),
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The merge gate, in one command: test:v2 (with the duration lint), build:v2 + scrub + a boot of the built bundle (dist-smoke), and the
-# page tests named for the change. No golden frames, no v1 tests, no classic tests, whatever changed: those are the release check.
+# The merge gate, in one command: test:v2 (with the duration lint), build:v2 + scrub + the air pack's size (tools/air-pack.mjs) + a boot
+# of the built bundle (dist-smoke), and the page tests named for the change. No golden frames, no v1 tests, no classic tests, whatever changed: those are the release check.
 #   bash tools/gate.sh [--base <rev>] [--pages "name1 name2"]       the merge gate (a typical run: 2 to 3 minutes plus the pages)
 #   bash tools/gate.sh --release [--twice]                          the release check, before an upload: the merge gate's lanes, then
 #                                                                   goldens:v2, v1 (npm test), classic, goldens:v1 and every v2 page file
@@ -9,7 +9,7 @@
 # green --release run writes HEAD to renders/last-gate-sha. Page tests run with --rerun-failed: a FLAKY file shows in the summary and
 # renders/flaky.log but does not fail the gate.
 # Lanes run side by side where they share no GPU: the node tests (test:v2; with --release also v1 and classic) and the build chain
-# (build:v2, scrub) run in the background while the GPU lanes (dist-smoke after the build; with --release goldens:v2, goldens:v1;
+# (build:v2, scrub, air-pack) run in the background while the GPU lanes (dist-smoke after the build; with --release goldens:v2, goldens:v1;
 # pages) run one at a time. Each lane has a hard wall budget (LANE_S below; PAGE_S per page file); past it the lane is stopped and reads
 # TIMEOUT. A golden frame gets FRAME_S. The gate holds the Mac awake (caffeinate): a sleeping Mac froze lanes for many minutes.
 # When the load is low at the start the fast lanes' duration lint gates (tools/test-lane.mjs: 15 s alone, 30 s here beside the other lanes).
@@ -88,7 +88,8 @@ skip() { echo "$1 SKIP" > "$LANES/${1//:/_}.res"; }
 NODE_PID=$!
 # the build chain (CPU, disk)
 ( run build:v2 $LANE_S npm run -s build:v2
-  if grep -q PASS "$LANES/build_v2.res"; then run scrub 120 bash tools/scrub_dist.sh dist-v2; else skip scrub; fi ) &
+  if grep -q PASS "$LANES/build_v2.res"; then run scrub 120 bash tools/scrub_dist.sh dist-v2; else skip scrub; fi
+  if grep -q PASS "$LANES/build_v2.res"; then run air-pack 120 node tools/air-pack.mjs --dist dist-v2; else skip air-pack; fi ) &
 BUILD_PID=$!
 # the GPU lanes, one at a time
 [ -n "$REL" ] && run goldens:v2 600 node tools/goldens.mjs --app v2 $TWICE
@@ -105,7 +106,7 @@ fi
 wait $NODE_PID
 
 SUMMARY= FAILED=0
-for lane in test:v2 goldens:v2 build:v2 scrub dist-smoke v1 classic goldens:v1 pages; do
+for lane in test:v2 goldens:v2 build:v2 scrub air-pack dist-smoke v1 classic goldens:v1 pages; do
   f="$LANES/${lane//:/_}"
   [ -f "$f.log" ] && cat "$f.log" >> "$LOG"
   [ -f "$f.res" ] || continue

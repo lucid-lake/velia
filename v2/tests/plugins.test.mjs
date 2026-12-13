@@ -53,6 +53,7 @@ const RECORDED = {
   'prime.terrain': ['birds'],
   'prime.boat': ['kayaks', 'tour', 'crew'],
   'prime.tessie': ['tessie'],
+  'prime.glider': ['glider'],
   'prime.show': ['fireworks'],
   'stats.living': ['kayaks', 'crew'],
   'stats.tessie': ['tessie'],

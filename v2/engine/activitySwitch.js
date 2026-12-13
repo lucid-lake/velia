@@ -11,6 +11,7 @@
 //   S.maker(id, (mod) => thing)   how a row's played thing is made from its chunk (its plug-in registers it once it can)
 //   await S.load(id) → the thing (fetched and made once; null where it cannot be)
 //   await S.enter(id, { entry, at }) → { ok, why? }   S.leave()   S.quick()   S.pickSlot(i) (a click on the wheel)   S.current   S.loaded(id)   S.stats()
+//   S.covered(id, fn)   fn() each time a veiled entry of id lowers the veil (its loading screen: ui/airLoading.js, from its plug-in)
 //   S.entering     an activity is on its way in: due() (the page's: a reload carried it, entered as the card closes), a pick's chunk
 //                  still loading, or its thing's entry waiting (thing.entering: the glider's pipelines and trees); the boat's cockpit
 //                  is not up for it meanwhile (ui/cockpitUp.js: no first-sail line to a flyer)
@@ -35,7 +36,7 @@ const ARROWS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
 export function createActivitySwitch({ player, feature = null, race = () => false, card = () => false, typing = () => false, wheel = null, pick = () => null, picked = () => {},
   due = () => false, errors = null, veil = null, win = globalThis.window ?? null, focus = null, now = () => (globalThis.performance?.now?.() ?? 0) / 1000, K = SWITCH } = {}) {
-  const makers = new Map(), made = new Map(), loading = new Map();
+  const makers = new Map(), made = new Map(), loading = new Map(), covers = new Map();
   let last = null, held = null, cardWasUp = false, gen = 0;   // last: the other activity last played (tap T's way back to it); held: T's press
   let into = null;   // the pick (its generation) still fetching its chunk
   let cover = null, inFlight = 0;   // cover: the veiled activity whose entry the veil covers; inFlight: enters still running
@@ -61,6 +62,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
     get entering() { if (into != null || due()) return true; for (const t of made.values()) if (!t.active && t.entering) return true; return false; },
     list,
     maker(id, fn) { makers.set(id, fn); },
+    covered(id, fn) { covers.set(id, fn); },
     loaded: (id) => made.get(id) ?? null,
     async load(id) {
       const r = activityRow(id);
@@ -86,7 +88,7 @@ export function createActivitySwitch({ player, feature = null, race = () => fals
       if (race()) return refuse(id, 'race');
       if (r === home) { self.leave(); return { ok: true }; }
       drop(id);
-      if (r.veiled && veil?.()?.veil) { cover = id; lower(1, K.coverS, true); } else uncover();
+      if (r.veiled && veil?.()?.veil) { cover = id; lower(1, K.coverS, true); covers.get(id)?.(); } else uncover();
       inFlight++;
       into = my;
       try {

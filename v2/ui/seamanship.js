@@ -174,7 +174,7 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
   // (#lk-load 'out') is gone once it is dark, so it never shows again as the veil lifts. dark(): it is down (opacity 1 reached; no veil: true)
   const veilTo = { op: 0, at: 0 }, nowMs = () => globalThis.performance?.now?.() ?? 0;
   let veilZT = 0, cardT = 0;
-  Object.assign(sea.hooks, { say,
+  Object.assign(sea.hooks, { say, layer: veilEl ?? null,   // layer: the veil's element (a veiled entry's loading screen sits in it: ui/airLoading.js)
     veil: (op, s, over = false) => {
       if (!veilEl) return;
       clearTimeout(veilZT);
