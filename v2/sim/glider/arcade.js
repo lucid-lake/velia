@@ -11,7 +11,7 @@
 //   airspeed(c), indicated(c), energy(c), teVario(prevE, c, dt)   the path's speed (m/s; no density correction: the table's km/h),
 //                                               its energy ½V² + g·y and the total-energy vario
 //   ARCADE[id]                                the craft's row: floor, cruise and top speeds (km/h), its 180° turn (s), its roll rate (°/s)
-//   arcadeSpeeds(id) → { floorMs, cruiseMs, topMs }
+//   arcadeSpeeds(id) → { floorMs, cruiseMs, topMs, glideRad }
 // ctl: { pitch −1..1 (+1 nose down to ARC.downDeg, −1 nose up to ARC.upDeg, 0 the hands-off glide), roll −1..1 (the bank, up to
 // ARC.bankDeg; let go and the wing levels), brake 0..1, flare 0..1 or a boolean, dragCd 0..1 (the skim's spray: speed lost) }; non-finite
 // reads as 0, outside is clamped.
@@ -40,7 +40,7 @@ import { easeK } from '../ease.js';
 
 const DEG = Math.PI / 180, KMH = 1 / 3.6;
 export const ARC = Object.freeze({
-  downDeg: 35, upDeg: 25, glideDeg: 4, bankDeg: 60, pathDegS: 120, pathTau: 0.15,
+  downDeg: 35, upDeg: 25, bankDeg: 60, pathDegS: 120, pathTau: 0.15,
   eta: 0.9, tauS: 9, capK: 0.5, dragMin: 0.3, swoopDeg: Object.freeze([8, 20]),
   brakeMs: 10, dropMs: 28, brakeS: 3, brakeTau: 0.2,
   flowM: 15, flowInS: 1.2, flowOutS: 3, flowTopS: 4,
@@ -48,21 +48,21 @@ export const ARC = Object.freeze({
   guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
 });
-// floor, cruise and top (km/h); turnS: a full-input 180° at cruise (the turn's gain is set from it); rollDegS: the bank's rate. The
+// floor, cruise and top (km/h); glideDeg: the hands-off glide's path at cruise (the paraglider about 1 in 9.5, the hang glider 1 in 13,
+// the sailplane 1 in 29, as the real wings rank); turnS: a full-input 180° at cruise (the turn's gain is set from it); rollDegS: the bank's rate. The
 // tops are what a low run needs to reach a mark 2 km off and 300 m down inside a minute (the paraglider's and the hang glider's
 // cruise and floor keep them slow and forgiving hands off)
 export const ARCADE = Object.freeze({
-  para: Object.freeze({ id: 'para', floor: 25, cruise: 40, top: 135, turnS: 2.5, rollDegS: 150 }),
-  hang: Object.freeze({ id: 'hang', floor: 35, cruise: 60, top: 140, turnS: 3.5, rollDegS: 120 }),
-  sailplane: Object.freeze({ id: 'sailplane', floor: 70, cruise: 110, top: 220, turnS: 6, rollDegS: 90 }),
+  para: Object.freeze({ id: 'para', floor: 25, cruise: 40, top: 135, glideDeg: 6, turnS: 2.5, rollDegS: 150 }),
+  hang: Object.freeze({ id: 'hang', floor: 35, cruise: 60, top: 140, glideDeg: 4.5, turnS: 3.5, rollDegS: 120 }),
+  sailplane: Object.freeze({ id: 'sailplane', floor: 70, cruise: 110, top: 220, glideDeg: 2, turnS: 6, rollDegS: 90 }),
 });
-export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH }; };
+export const arcadeSpeeds = (id) => { const A = ARCADE[id] ?? ARCADE.hang; return { floorMs: A.floor * KMH, cruiseMs: A.cruise * KMH, topMs: A.top * KMH, glideRad: A.glideDeg * DEG }; };
 
 const fin = (v) => (Number.isFinite(v) ? v : 0);
-const SIN_GLIDE = Math.sin(ARC.glideDeg * DEG);
 // the drag's deceleration at V (m/s²): the glide's share at cruise and the pull toward cruise either side of it (never under dragMin of
 // the glide's share, so level flight never gains), both faded out in a swoop (swoop 0..1); the cap past the top
-const dragOf = (S, V, swoop = 0) => Math.max(ARC.dragMin * G * SIN_GLIDE, G * SIN_GLIDE + (V - S.cruiseMs) / ARC.tauS) * (1 - swoop) + (V > S.topMs ? ARC.capK * (V - S.topMs) ** 2 : 0);
+const dragOf = (S, V, swoop = 0) => { const g0 = G * Math.sin(S.glideRad); return Math.max(ARC.dragMin * g0, g0 + (V - S.cruiseMs) / ARC.tauS) * (1 - swoop) + (V > S.topMs ? ARC.capK * (V - S.topMs) ** 2 : 0); };
 // the turn's gain: a full bank flown at cruise turns 180° in turnS, the roll-in counted (the bank reaches ARC.bankDeg at rollDegS)
 function turnGain(A, S) {
   const rollS = ARC.bankDeg / A.rollDegS, w = Math.PI / (A.turnS - rollS);
@@ -73,7 +73,7 @@ export function createCraft(id, at) {
   const A = ARCADE[typeof id === 'string' ? id : id?.id];
   if (!A) throw new Error(`no arcade craft ${id?.id ?? id}`);
   if (!at || !Number.isFinite(at.p?.x) || !Number.isFinite(at.p?.y) || !Number.isFinite(at.p?.z) || !Number.isFinite(at.heading) || !(at.speedMs > 0)) throw new Error('createCraft needs a finite p, heading and speedMs');
-  const S = arcadeSpeeds(A.id), V = Math.max(at.speedMs, S.floorMs), h = at.heading, gam = -ARC.glideDeg * DEG;
+  const S = arcadeSpeeds(A.id), V = Math.max(at.speedMs, S.floorMs), h = at.heading, gam = -S.glideRad;
   const c = {
     polar: POLARS[A.id], arcade: A, speeds: S, kTurn: turnGain(A, S),
     p: { x: at.p.x, y: at.p.y, z: at.p.z },
@@ -122,7 +122,7 @@ export function tick(c, ctl, air, groundY, dt) {
   // the gusts rock the drawn wing (a third of PRO's air, never the line)
   c.rock += (clamp(ARC.rockK * fin(air?.dg), -ARC.rockMaxDeg * DEG, ARC.rockMaxDeg * DEG) - c.rock) * easeK(1 / ARC.rockTau, dt);
   // the path: the stick's angle, the hands-off glide at 0 (raised to clear the ground ahead); nose down under the floor; a flare levels it
-  const gl = -ARC.glideDeg * DEG;
+  const gl = -S.glideRad;
   let gCmd = pitch >= 0 ? gl + pitch * (-ARC.downDeg * DEG - gl) : gl - pitch * (ARC.upDeg * DEG - gl);
   gCmd = Math.max(gCmd, Math.min(need, ARC.upDeg * DEG));
   if (V < S.floorMs * 1.1) gCmd = Math.min(gCmd, -ARC.downDeg * DEG * smooth(S.floorMs * 1.1, S.floorMs * 0.8, V));

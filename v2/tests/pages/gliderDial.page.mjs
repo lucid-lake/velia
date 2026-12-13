@@ -1,6 +1,6 @@
 // The glider's flight dials on the real page (live, not a capture), v2/ui/aircraftDial.js:
 //   desktop   Launch: the moving map in the top-left spot and the flight instrument in the top-right (ui/activityDials.js); the
-//             instrument reads the flight: the indicated airspeed in knots, the height above the lake and over the ground, the climb
+//             instrument reads the flight: the airspeed in knots (the arcade's path speed), the height above the lake and over the ground, the climb
 //             (amber in the launch thermal's lift) in figures under the hub, clear of the speed needle; the H panel shows the
 //             glider's keys and its dial's tips, no Esc row; T back to the boat hides both dials; full ink all flight (Calm's idle
 //             never dims them)
@@ -49,8 +49,9 @@ try {
     check(air && Math.abs(air.x - S.right.x) <= 2 && Math.abs(air.y - map.y) <= 1 && Math.abs(air.w - S.size) <= 2, `the flight instrument in the right spot (${JSON.stringify(air)} vs ${JSON.stringify(S.right)})`);
     const place = await page.evaluate(() => document.querySelector('#lk-fly .fd-map').dataset.place);
     check(/Zephyr/.test(place ?? ''), `the map names the place under the wing (${place})`);
-    const r = await read(page), ias = r.g.airspeed * Math.sqrt(rho(r.g.y) / RHO0) / KN, h = r.g.y - POLARS.hang.footM;
-    check(Math.abs(r.speed - ias) <= 1.5, `airspeed: the dial ${r.speed} kn, the flight's indicated ${ias.toFixed(1)} kn`);
+    const r = await read(page), mode = await page.evaluate(() => window.__velia.played.get('glider').stats().mode), h = r.g.y - POLARS.hang.footM;
+    const ias = (mode === 'arcade' ? r.g.airspeed : r.g.airspeed * Math.sqrt(rho(r.g.y) / RHO0)) / KN;   // the arcade's dial reads its path speed (the table's km/h), PRO's the pitot's
+    check(mode === 'arcade' && Math.abs(r.speed - ias) <= 1.5, `airspeed (${mode}): the dial ${r.speed} kn, the flight's ${ias.toFixed(1)} kn`);
     check(Math.abs(r.height - h) <= 3 && r.agl != null && r.agl < r.height, `height: ${r.height} m above the lake (the flight ${h.toFixed(0)} m), ${r.agl} m over the ground`);
     // circling in the launch thermal: the climb reads up and lights amber
     await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyD'])); await page.waitForTimeout(700);
@@ -66,7 +67,7 @@ try {
     // H: the glider's keys and the dial's tips, no Esc row
     if (!(await page.evaluate(() => window.__velia.m4.ui.keyHelp.isOpen))) { await page.keyboard.press('KeyH'); await page.waitForTimeout(300); }
     const help = await page.evaluate(() => ({ keys: [...document.querySelectorAll('#lk-help dt:not(.tip)')].map((d) => d.dataset.row), tips: [...document.querySelectorAll('#lk-help dt.tip')].map((d) => d.textContent), text: document.getElementById('lk-help').textContent }));
-    check(help.keys.join() === 'g-bank,g-speed,g-view,g-again,switch' && help.tips.length === 3 && !/esc/i.test(help.text), `the H panel: the flight keys and three tips, no Esc (${help.keys.join(', ')} | ${help.tips.join(' | ')})`);
+    check(help.keys.join() === 'g-bank,g-pitch,g-brake,g-view,g-again,switch' && help.tips.length === 3 && help.tips.some((t) => /flow/.test(t)) && !/esc/i.test(help.text), `the H panel: the arcade's flight keys (the drop too) and three tips, no Esc (${help.keys.join(', ')} | ${help.tips.join(' | ')})`);
     await page.keyboard.press('KeyT');
     await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 5000 });
     await page.waitForTimeout(300);

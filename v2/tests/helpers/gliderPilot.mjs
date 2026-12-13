@@ -64,7 +64,7 @@ export function reach(model, craft, { start, heading = null, target, groundY, ne
       const steep = e > 0.6 * d, run = d > 300 && !steep;   // steep: the target under a 31° line, straight at it with the brake
       const aimY = run ? lowY : target.y, look = Math.max(V * 2.5, 60, (c.p.y - aimY) * 2.2);
       const gWant = run ? Math.atan2(aimY - c.p.y, look) : Math.atan2(aimY - c.p.y, Math.max(d, 1));
-      const gl = -ARC.glideDeg * DEG;
+      const gl = -S.glideRad;
       ctl.pitch = gWant <= gl ? Math.min(1, (gWant - gl) / (-ARC.downDeg * DEG - gl)) : -Math.min(1, (gWant - gl) / (ARC.upDeg * DEG - gl));
       ctl.brake = !run && (gWant < -ARC.downDeg * DEG + 2 * DEG || (V > S.cruiseMs * 1.6 && e > 0)) ? 1 : 0;
       ctl.roll = Math.max(-1, Math.min(1, err * 2.5));

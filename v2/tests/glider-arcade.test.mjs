@@ -76,12 +76,12 @@ test('flow: low over the water it fills and holds the top speed level; away from
   }
 });
 
-test('no stall: a full pull held for a minute never takes the speed under 0.7 of the floor; the nose eases down by itself', () => {
+test('no stall: a full pull held for a minute climbs, then never takes the speed under 0.7 of the floor: the nose eases down by itself to a glide', () => {
   for (const id of CRAFTS) {
     const S = arcadeSpeeds(id), c = craftAt(id);
-    let low = Infinity, down = false;
-    for (let i = 0; i < 3600; i++) { stepFrame(c, { pitch: -1, roll: 0 }, STILL, SKY, DT); low = Math.min(low, airspeed(c)); down ||= c.gamma < -2 * DEG; }
-    assert.ok(low >= 0.7 * S.floorMs - 1e-9 && down && c.stall === 0, `${id}: lowest ${(low * 3.6).toFixed(1)} km/h, nose down ${down}`);
+    let low = Infinity, up = false;
+    for (let i = 0; i < 3600; i++) { stepFrame(c, { pitch: -1, roll: 0 }, STILL, SKY, DT); low = Math.min(low, airspeed(c)); up ||= c.gamma > 15 * DEG; }
+    assert.ok(low >= 0.7 * S.floorMs - 1e-9 && up && c.gamma < 0 && c.stall === 0, `${id}: lowest ${(low * 3.6).toFixed(1)} km/h, climbed ${up}, the path at the end ${(c.gamma / DEG).toFixed(2)}°`);
   }
 });
 
