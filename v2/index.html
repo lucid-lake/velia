@@ -1034,6 +1034,8 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;
   min-height:var(--lk-strip);width:100%}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .k,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .ch{display:none!important}
+/* the glider's course row (shown with the glider picked) under its strip, above the start; without an order it led the card, over the title */
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=course],
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=place]{order:6}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=cond]{order:7}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{display:flex;flex-direction:column;align-items:stretch;gap:0;margin-top:6px;padding:0 0 4px;min-height:0;border-top:0;cursor:default}
@@ -1079,7 +1081,8 @@ html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:n
 /* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
    (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
-   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked */
+   by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
+   glider picked adds only its flights' line */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-plan{--lk-strip0:36px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-plan{--lk-strip0:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:2}
