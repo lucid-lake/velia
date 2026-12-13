@@ -135,7 +135,7 @@ test('v2 no longer reads v1\'s keys sheet', () => {
 test('the glider\'s tab: its keys (bank, dive and climb, the brake, view, try again) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
   for (const r of KEY_GLIDER.rows) for (const c of r.codes) assert.ok(GLIDER_KEYS.has(c), `${r.id} ${c}: a key the glider takes`);
   assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S dive, climb', 'Space brake: drop', 'C next camera', 'R try again']);
-  assert.match(rowById('g-pitch').g, /PRO: faster, slower.*S flares/);
+  assert.match(rowById('g-pitch').g, /Sim: faster, slower.*S flares/);
   const off = keysPageHtml({ tessie: true });
   assert.ok(!/tab-keys-glider/.test(off) && !/data-row="g-/.test(off), 'no tab where it is not playable');
   assert.deepEqual(keyTable({ glider: true }).foot.map((r) => r.id), ['menu', 'help', 'switch'], 'T in the foot where only the glider is playable');

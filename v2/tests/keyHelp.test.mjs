@@ -63,14 +63,14 @@ test('a card with no keys of its own, a book or the menu card: no rows (Esc clos
   for (const [ctx, list] of Object.entries(KEY_PANEL)) assert.ok(!list.some((p) => p.ref === 'menu' && p.word === 'close'), `${ctx}: no "close Esc" row`);
 });
 
-test('the glider\'s panel: its flight keys (bank, dive and climb, the drop, view, try again, back to the boat; PRO: speed and flare, no drop), then how to read its flight dial', () => {
+test('the glider\'s panel: its flight keys (bank, dive and climb, Arcade\'s drop, view, try again, back to the boat; Sim: speed and flare, no drop), then how to read its flight dial', () => {
   const pro = helpModel(['base', 'glider'], { played: 'glider', pro: true });
-  assert.deepEqual(pro.rows.filter((r) => !r.tip).map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'speed, flare WS', 'view C', 'try again R', 'back to the boat T']);
+  assert.deepEqual(pro.rows.filter((r) => !r.tip).map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'Sim: speed, flare WS', 'view C', 'try again R', 'back to the boat T']);
   assert.ok(pro.rows.some((r) => r.tip && /speed needle/.test(r.word)) && !pro.rows.some((r) => r.tip && /flow/.test(r.word)), 'PRO: the needle\'s tip, not the flow\'s');
   const m = helpModel(['base', 'glider'], { played: 'glider' });
   assert.equal(m.ctx, 'glider');
   const keys = m.rows.filter((r) => !r.tip), tips = m.rows.filter((r) => r.tip);
-  assert.deepEqual(keys.map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'dive, climb WS', 'drop SPC', 'view C', 'try again R', 'back to the boat T']);
+  assert.deepEqual(keys.map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'dive, climb WS', 'Arcade: drop SPC', 'view C', 'try again R', 'back to the boat T']);
   assert.ok(tips.length >= 3 && tips.every((r) => r.caps.length === 0 && r.codes.length === 0), 'tips carry no key');
   assert.ok(tips.some((r) => /lift/i.test(r.word)) && tips.some((r) => /speed/i.test(r.word)) && tips.some((r) => /into the wind/i.test(r.word)), tips.map((r) => r.word).join(' | '));
   assert.ok(m.rows.indexOf(tips[0]) > m.rows.indexOf(keys.at(-1)) && tips[0].gap, 'the tips after the keys, a group gap between');
