@@ -3,14 +3,15 @@
 // the production build, each frame's interval recorded, reported as the median, the 95th percentile and the counts over 33 ms and
 // 100 ms. The air layers' frame contract (each from-above layer measured alone, A against B on the same path) reads it.
 //   node tools/air-budget.mjs [--browser chrome|safari] [--scenes forest,lake,emerald,town] [--seconds 30] [--off forest]
-//                             [--dist dist-v2] [--headless] [--out renders/air-budget/<name>.json]
+//                             [--dist dist-v2] [--headless] [--gpu] [--out renders/air-budget/<name>.json]
 //   --off <layer,...>   measurement only: the same path flown twice in the same page, all layers, then those scene draws dropped
 //                       (__velia.setLayers, main.js ?layers=), so a layer's cost is the difference; never a player's setting
 //   --browser safari    real Safari through safaridriver (`safaridriver --enable` once); one session at a time, on a quiet machine
 // The recorder (the frame recorder of the Safari profile, trimmed): rAF intervals and a 20 ms heartbeat (a late beat: the main
 // thread was held), injected as the page's first script by the harness's own static server (no Vite: the build, as players get it).
-// Where the browser has GPU timestamps (Chrome), each run also reports the GPU's median frame and each pass's own median (the JSON's
-// passMs): a layer's cost under the display's cap, which the frame intervals cannot show.
+// --gpu asks the page for its GPU timer (?gputime=1: timestamp queries, where the browser has them) and each run also reports the
+// GPU's median frame and each pass's own median (the JSON's passMs): a layer's cost under the display's 60 Hz cap, which the frame
+// intervals cannot show.
 // The page is a returning player's (?attract=0, no welcome), as a person (navigator.webdriver hidden). Ports: LAKESHORE_PORT (the
 // server), LAKESHORE_DRIVER_PORT (safaridriver; it is started and stopped here).
 import { createServer } from 'node:http';
@@ -117,10 +118,12 @@ async function fly({ seconds, keep, tag }) {
   const sample = () => { const s = V().stats?.(); if (!s || s.gpuMs == null) return; gpu.total.push(s.gpuMs); (s.gpuPassNames ?? []).forEach((n, i) => { const v = s.gpuPassOwnMs?.[i]; if (v != null) (gpu.pass[n] ??= []).push(v); }); };
   R.mark(`${tag}:s`); const tick = setInterval(sample, 250); await R.sleep(seconds * 1000); clearInterval(tick); R.mark(`${tag}:e`);
   const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? +b[b.length >> 1].toFixed(3) : null; };
+  const mean = (a) => (a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : null);
   const gpuMs = med(gpu.total), passMs = Object.fromEntries(Object.entries(gpu.pass).map(([n, a]) => [n, med(a)]));
+  const passMeanMs = Object.fromEntries(Object.entries(gpu.pass).map(([n, a]) => [n, mean(a)]));   // (a pass that works on some frames only: its mean)
   const q = V().quality?.state;
   const held = R.beats.filter(([t]) => t > performance.now() - seconds * 1000).length;
-  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, gpuMs, passMs, errors: R.errors.slice(0, 5) };
+  return { frames: R.between(`${tag}:s`, `${tag}:e`), held, level: q?.level ?? null, scale: V().stats?.().scale ?? null, gpuMs, passMs, passMeanMs, errors: R.errors.slice(0, 5) };
 }
 
 const load = () => loadavg()[0];
@@ -129,12 +132,12 @@ const results = [];
 const S = BROWSER === 'safari' ? await safariSession() : await chromeSession();
 try {
   for (const id of SCENES) {
-    await S.open(`${BASE}/?${airQuery(id)}&attract=0`);
+    await S.open(`${BASE}/?${airQuery(id)}&attract=0${argv.includes('--gpu') ? '&gputime=1' : ''}`);
     const runs = [['all', null], ...(OFF.length ? [[`-${OFF.join('-')}`, LAYERS.filter((l) => !OFF.includes(l)).join(',')], ['all again', null]] : [])];
     for (const [layers, keep] of runs) {
       const l0 = load(), r = await S.run(fly, { seconds: SECONDS, keep, tag: `${id}-${results.length}` }).catch((e) => ({ frames: [], failed: String(e?.message ?? e).split('\n')[0] }));
       if (r.failed) { results.push({ scene: id, browser: BROWSER, layers, failed: r.failed }); console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} FAILED: ${r.failed}`); break; }
-      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), gpuMs: r.gpuMs, passMs: r.passMs, errors: r.errors };
+      const row = { scene: id, browser: BROWSER, layers, load: +l0.toFixed(1), level: r.level, scale: r.scale, held: r.held, ...frameReport(r.frames), gpuMs: r.gpuMs, passMs: r.passMs, passMeanMs: r.passMeanMs, errors: r.errors };
       results.push(row);
       console.log(`${id.padEnd(8)} ${BROWSER.padEnd(7)} ${layers.padEnd(12)} ${row.n} frames, median ${row.median} ms, p95 ${row.p95} ms, `
         + `over 33 ms ${row.over33}, over 100 ms ${row.over100}, max ${row.max} ms (L${row.level}, load ${row.load})`
