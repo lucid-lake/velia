@@ -58,6 +58,34 @@ azimuth (4.5 px at 720p, 9 px at 2560 wide), so edges are a little softer than v
 The clouds cost ≈ 0.15–0.25 ms at 2560 × 1600 (the march 0.07 ms + the scene's extra fetches); the first frame's full
 key costs about 5 ms once, behind the veil. Run-to-run noise on this GPU is ≈ ±0.5 ms on the totals (M3's note).
 
+### The glider's clouds mark its thermals (air mode: sim/thermalClouds.js, sim/gliderSky.js, render/clouds.js, cloud-read.js)
+While the glider flies, the key is the glider's sky:
+- **One cumulus over each strong live thermal.** `thermals.js lives` reads every thermal within 10 km of the craft, alive or ended
+  under 5 min ago, at its working strength; `pickClouds` keeps a cloud where the column reaches the ceiling (`ceilM`, 1,100 m over the
+  lake: the base, flat, for every cloud) and its w* is past 0.40 of `wPeak` (full from 0.58); its radius 280–600 m and its top
+  300–900 m over the base go with the strength. A weaker or shallower column is a blue thermal: lift, no cloud. At most one cloud
+  stands in 1.5 km (sources are 250 m apart): the stronger source (its noon heating; the launch's pin first) holds the place, and a
+  held-out cloud shows only the share its neighbour leaves, so nothing pops. A cloud grows over 3 min from its thermal's birth and
+  thins over 5 min after it ends. The lift already ends at the base (`ceilFadeM`: none at or above the ceiling, Sim and arcade alike).
+- **Counts** (seeds 1–3, 10 km round Emerald Bay): at 11:00 15–22 full clouds and ~70 small ones; at 14:00 41–46 full; at 17:00 0–2
+  (the low sun heats less); at golden hour none: a blue evening, the far sky's deck clouds only.
+- **In the march.** `rasterClouds` draws them into a 256² rg8 map over 20 km round the craft (coverage; a paraboloid dome for the top),
+  written when the list changes (once a real second, at once after a clock cut). `baseDensity` takes the map's coverage and dome
+  (a 30 m base ramp: flat, dark bases) where the deck's own clouds are faded out: within 6.5–9 km of the craft only thermal
+  clouds stand, past it the weather map's deck fills the far sky. The shape and detail noise erode both, so no two look stamped.
+  The slab sits on the ceiling, 900 m thick. Their weight follows the deck's coverage: none under Clear, full from Fair.
+- **The full sphere.** In air mode the key's rows run from the nadir to the zenith (`cloudV`: v = 0.5 ± 0.5 √(|e| / 90°)) and the march
+  takes rays under the horizon, so a glider sees clouds level with it and below it. Every surface composites them by `cloudDistKm` as
+  above, the water too (`cloudOver` in render/water.js: over its premultiplied colour, the cloud's light by the surface's alpha, the bed
+  under it carrying the rest), so a cloud over the lake is whole from above.
+  The readers' guard `d.y <= -2 CL.i.x` keeps Sail's "nothing under the horizon" in one compare: a second condition there made the
+  Metal compiler drop the glider's big shader. Sail's key, its readers and its frames are as before (`CL.i` is 0 there).
+- **No re-bake hitch.** The eye's 100 m re-bake is off in air mode (a wing covers it in 3 s, the whole key costing about 5 ms each
+  time); the key keeps its rows a frame. A jump past 1 km in one frame (a launch, a retry) and the switch in or out of air mode re-bake it.
+- **The glider sky.** `createGliderSky` wraps the Weather menu: a flight under the page's opening Clear picks Fair and gives Clear
+  back on the boat; a weather the player chose (the URL, the card's Fair, Storm or Wave, any pick) is kept. A reload under the
+  glider's own Fair carries Clear to the next card (`saved()`), so it never turns into a chosen weather.
+
 ### The clouds' colour (fix(v2), 2026-11-14: sim/clouds.js cloudLightMatch, render/clouds.js, tools/v2-cloud-colour.mjs)
 
 The owner (2026-11-14), v1 | v2 at noon: "Our cloud color … do not match V1": v2's clouds read grey with dark undersides
