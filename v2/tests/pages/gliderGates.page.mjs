@@ -1,0 +1,87 @@
+// The glider course's gates on the real page (render/gates.js), The Narrows in the hang glider, read off the screen: the next gate is
+// one thin steady ring whose drawn width follows its width in metres, and it never moves on the clock.
+//   width      the craft placed level 30 m and 70 m short of gate 4 (index 3), heading through it: the ring's two sides, on the row
+//              of its centre, are as wide as GATES.w.ring at their distance through the lens (within 1.5 px), never wider, and the
+//              nearer ring is the wider
+//   steady     the same pose 0.5 s of test time later: the same width and the same brightness (no pulse, no breath, no flash)
+//   far        800 m short: the ring still drawn, a thin ring of light where its centre falls
+// Run by `npm run test:pages:v2 -- gliderGates` (LAKESHORE_BASE set), or node v2/tests/pages/gliderGates.page.mjs --base http://127.0.0.1:<port>
+import { PNG } from 'pngjs';
+import { harness } from './lib/harness.mjs';
+
+const h = await harness();
+const { check } = h;
+const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette';
+const K = 3;   // the gate: low over the lake, the bay behind it
+
+try {
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  await t.pause(1200);
+  await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
+  await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
+  await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
+  await t.page.click('#lk-load .lk-links .lk-go');
+  await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
+  await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
+  await t.until((k) => window.__velia.played.get('glider').stats().course?.next >= k, K, { what: `gate ${K + 1} next`, within: 120, step: 0.25 });
+  const { gate, ringM } = await t.eval((k) => Promise.all([import('/sim/flightCourses.js'), import('/render/gates.js')])
+    .then(([c, g]) => ({ gate: c.courseOf('narrows').gates[k], ringM: g.GATES.w.ring })), K, 'the gate and the ring\'s width');
+  // the craft d m short of the gate, level (40 m over the ground where it rises), heading through it; the eye settled 0.4 s
+  const place = (d) => t.eval(([g, d]) => {
+    const P = window.__velia.played.get('glider'), hd = (g.heading * Math.PI) / 180;
+    P.autopilot(false); P.hold([]);
+    const x = g.at[0] - Math.sin(hd) * d, z = g.at[2] + Math.cos(hd) * d;
+    P.place({ x, y: Math.max(g.at[1] + 2, window.__velia.terrain.field.height(x, z) + 40), z, heading: hd, climb: 0 });
+  }, [gate, d], `placed ${d} m short`).then(() => t.sailFor(0.4));
+  // a world point through the last view's lens (1280 x 720): screen x, y, its view depth and the lens's focal length (px)
+  const project = (e, q) => {
+    const f = e.target.map((v, i) => v - e.pos[i]), fl = Math.hypot(...f), F = f.map((v) => v / fl);
+    const R = [F[1] * e.up[2] - F[2] * e.up[1], F[2] * e.up[0] - F[0] * e.up[2], F[0] * e.up[1] - F[1] * e.up[0]], rl = Math.hypot(...R), Rn = R.map((v) => v / rl);
+    const U = [Rn[1] * F[2] - Rn[2] * F[1], Rn[2] * F[0] - Rn[0] * F[2], Rn[0] * F[1] - Rn[1] * F[0]], w = q.map((v, i) => v - e.pos[i]);
+    const zf = w[0] * F[0] + w[1] * F[1] + w[2] * F[2], fy = 360 / Math.tan((e.fov * Math.PI) / 360);
+    return { x: 640 + ((w[0] * Rn[0] + w[1] * Rn[1] + w[2] * Rn[2]) / zf) * fy, y: 360 - ((w[0] * U[0] + w[1] * U[1] + w[2] * U[2]) / zf) * fy, zf, fy };
+  };
+  const hd = (gate.heading * Math.PI) / 180, across = [Math.cos(hd), 0, Math.sin(hd)];
+  const sides = [-1, 1].map((s) => gate.at.map((v, i) => v + across[i] * gate.r * s));
+  // the frame: each side's run of ring pixels on the centre's row (red over 150: the lake and the sky behind stay under 110), its width
+  // and the ring's light (the summed red over the run)
+  const read = async () => {
+    const e = (await t.eval(() => window.__velia.played.get('glider').stats().eye, null, 'the eye'));
+    const png = PNG.sync.read(await t.page.screenshot({ type: 'png' })), W = png.width;
+    const red = (x, y) => png.data[(y * W + x) * 4];
+    const c = project(e, gate.at), y = Math.round(c.y);
+    return sides.map((q) => {
+      const p = project(e, q), x0 = Math.round(p.x);
+      let a = -1, b = -1, light = 0;
+      for (let x = x0 - 12; x <= x0 + 12; x++) if (red(x, y) > 150) { if (a < 0) a = x; b = x; }
+      if (a >= 0) for (let x = a; x <= b; x++) light += red(x, y);
+      return { px: a < 0 ? 0 : b - a + 1, want: (ringM * p.fy) / p.zf, light, at: [x0, y] };
+    });
+  };
+  const near = (await place(30), await read());
+  const nearLater = (await t.sailFor(0.1), await place(30), await read());
+  const mid = (await place(70), await read());
+  for (const [s, r] of [['30 m', near], ['70 m', mid]]) {
+    check(r.every((q) => q.px > 0 && Math.abs(q.px - q.want) <= 1.5 && q.px <= q.want + 1.5),
+      `${s} short: the ring's sides ${r.map((q) => q.px).join(' and ')} px wide, its ${ringM} m through the lens ${r.map((q) => q.want.toFixed(1)).join(' and ')} px (${JSON.stringify(r.map((q) => q.at))})`);
+  }
+  check(near[0].px + near[1].px > mid[0].px + mid[1].px, `nearer, wider: ${near[0].px + near[1].px} px at 30 m against ${mid[0].px + mid[1].px} px at 70 m`);
+  const lightOf = (r) => r[0].light + r[1].light;
+  check(near.every((q, i) => q.px === nearLater[i].px) && Math.abs(lightOf(near) - lightOf(nearLater)) <= 0.03 * lightOf(near),
+    `steady: the same pose 0.5 s later draws the same ring (${near.map((q) => q.px).join('/')} px, light ${lightOf(near)} then ${nearLater.map((q) => q.px).join('/')} px, light ${lightOf(nearLater)})`);
+  // 800 m short: a ring of light where the centre falls (red over the window's median by 40)
+  await place(800);
+  const e = await t.eval(() => window.__velia.played.get('glider').stats().eye, null, 'the eye');
+  const png = PNG.sync.read(await t.page.screenshot({ type: 'png' })), c = project(e, gate.at), cx = Math.round(c.x), cy = Math.round(c.y), rpx = (gate.r * c.fy) / c.zf;
+  const reds = [];
+  for (let y = cy - 20; y <= cy + 20; y++) for (let x = cx - 20; x <= cx + 20; x++) reds.push(png.data[(y * png.width + x) * 4]);
+  const med = [...reds].sort((a, b) => a - b)[reds.length >> 1], lit = reds.filter((r) => r > med + 40).length;
+  check(lit >= 2 * rpx, `800 m short: the ring drawn, ${lit} lit pixels round (${cx}, ${cy}) for a ring ${(2 * rpx).toFixed(1)} px across`);
+  const gs = await t.eval(() => window.__velia.played.get('glider').stats().gates, null, 'the gates\' stats');
+  check(gs.course === 'narrows' && gs.next === K && gs.draws > 0, `the gates drawn: ${JSON.stringify(gs)}`);
+  check(t.errors.length === 0, `no page errors (${t.errors.join(' | ')})`);
+  await t.close();
+} catch (e) {
+  h.check(false, `the gates' page: ${e.stack ?? e}`);
+}
+await h.done();
