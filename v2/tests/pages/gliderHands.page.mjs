@@ -3,9 +3,14 @@
 //   yards'), so the ridge line's look-ahead reads the crowns a wing meets; then the flight is stepped 2 min hands off (the player's own
 //   fixed ticks, run ahead of the frames) and its feet's least height over that surface is 15 m or more, with no crash.
 //   Fannette Island at 15:00: the hang glider and the paraglider on the ridge line low along the bay's wall, the sailplane as it
-//   launches; Sand Harbor at 15:00: the sailplane's ridge-line start (the node runs' one sailplane ridge line, tools/glider/flightlog.mjs).
+//   launches; Sand Harbor at 15:00: the sailplane where the node runs' sailplane can take a ridge line (tools/glider/flightlog.mjs). Its
+//   launch takes the ridge line only where the circling pilot climbs RIDGE.climbM from it in 2 min; there its 90 m circle in the young
+//   column climbs about 50 to 65 m, so which start it takes turns on the wind's clock at the press (the page's load time): either the
+//   ridge line, or the tow's release (LAUNCH.tow.upM over the lake), each flown 2 min hands off above the 15 m line.
 // Run by `npm run test:pages:v2 -- gliderHands` (LAKESHORE_BASE set), or node v2/tests/pages/gliderHands.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { LAUNCH } from '../../sim/glider/launch.js';
+import { RIDGE } from '../../sim/glider/ridgeLine.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -15,7 +20,7 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); sessionStorage.setItem('seeded', '1'); } } catch {} };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
-const CLEAR_M = 15;   // sim/glider/ridgeLine.js RIDGE.clearM
+const CLEAR_M = RIDGE.clearM;
 
 // the craft aloft (the first from the menu card's Launch, the next by the end card's Launch in another craft), then 2 min hands off in
 // the player's fixed ticks: the feet's least height over the surface
@@ -42,7 +47,7 @@ async function handsOff(page, craft, first) {
       if (over < min) { min = over; worst = { t: +(i / 60).toFixed(2), x: +c.p.x.toFixed(1), z: +c.p.z.toFixed(1), y: +c.p.y.toFixed(1) }; }
       if (i % 600 === 599) await frame();
     }
-    return { ridge: s0.launch.ridge, at: s0.launch.at, trees: s0.trees, min: +min.toFixed(1), worst, crash };
+    return { ridge: s0.launch.ridge, at: s0.launch.at, atOver: g.surface(s0.launch.at.x, s0.launch.at.z), trees: s0.trees, min: +min.toFixed(1), worst, crash };
   }, [craft, first]);
 }
 
@@ -59,13 +64,18 @@ async function start(birth) {
 }
 
 try {
-  for (const [birth, crafts, ridged] of [['fannette', ['hang', 'para', 'sailplane'], ['hang', 'para']], ['sand-harbor', ['sailplane'], ['sailplane']]]) {
+  // ridged: the crafts that must start on the ridge line; the sailplane's start is the ridge line or the tow's release
+  for (const [birth, crafts, ridged] of [['fannette', ['hang', 'para', 'sailplane'], ['hang', 'para']], ['sand-harbor', ['sailplane'], []]]) {
     const { ctx, page, errors } = await start(birth);
     for (const [k, craft] of crafts.entries()) {
       const r = await handsOff(page, craft, k === 0);
       if (r.err) { check(false, `${birth} ${craft}: ${r.err}`); continue; }
       check(r.trees > 1000, `${birth} ${craft}: the launch read the drawn trees (${r.trees} crowns)`);
       if (ridged.includes(craft)) check(r.ridge, `${birth} ${craft}: on the ridge line (${JSON.stringify(r.at)})`);
+      else if (craft === 'sailplane') {
+        const towed = r.at.y === LAUNCH.tow.upM && r.atOver === 0, where = r.ridge ? 'on the ridge line' : `the tow's release, ${LAUNCH.tow.upM} m over the lake`;
+        check(r.ridge || towed, `${birth} sailplane: ${where} (${JSON.stringify(r.at)}, the surface ${r.atOver.toFixed(1)} m)`);
+      }
       check(!r.crash && r.min >= CLEAR_M, `${birth} ${craft}${r.ridge ? ' (ridge line)' : ''}: 2 min hands off, ${r.min} m at the least over the crowns, the ground or the lake (${JSON.stringify(r.worst)}${r.crash ? `, ended ${r.crash}` : ''})`);
     }
     check(errors.length === 0, `${birth}: no page errors (${errors[0] ?? 'none'})`);
