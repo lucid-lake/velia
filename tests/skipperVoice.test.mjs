@@ -93,8 +93,9 @@ async function saidNotes() {
   for (const t of Object.values(REVENGE.lines)) said.add(Object.keys(NOTES).find((id) => NOTES[id].text === t));
   // kept: a reference lint for the two owners too heavy for a node test (they need the live world): the anchor and engine
   // notes (seamanship.js) and Cruise's hand-over (chill/index.js). Path-free: any module under src/ that names the id.
-  const { readdirSync, readFileSync: rf } = await import('node:fs');
-  const files = ['../src/', '../classic/src/'].flatMap((d) => readdirSync(new URL(d, import.meta.url), { recursive: true }).filter((f) => /\.m?js$/.test(f)).map((f) => rf(new URL(`${d}${f}`, import.meta.url), 'utf8')));   // C7b: both trees
+  const { readFileSync: rf } = await import('node:fs');
+  const { repoFiles } = await import('./helpers/repoFiles.mjs');
+  const files = repoFiles(['src', 'classic/src'], { match: /\.m?js$/ }).map((f) => rf(f, 'utf8'));   // both trees
   const named = (id) => files.some((src) => !/export const NOTES\s*=/.test(src) && (src.includes(`say('${id}'`) || src.includes(`NOTES.${id}`) || src.includes(`'${id}'`)));
   for (const id of ['fast', 'deep', 'shallow', 'tied', 'ballFast', 'ball', 'pierFast', 'pier', 'dawn', 'engine', 'engineOffSails', 'engineOffAnchor', 'engineOffFast', 'motorKeys', 'sailsDown', 'ballNear', 'helm']) if (named(id)) said.add(id);
   return said;

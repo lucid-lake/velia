@@ -2,8 +2,9 @@
 // the server whitelist, and a guard that only the metrics module imports the helper (no game code may branch on it).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
+import { repoFiles, ROOT } from './helpers/repoFiles.mjs';
 import { browserFamily, pageOf, BROWSERS } from '../src/browserFamily.js';
 import { createMetrics } from '../src/metrics.js';
 import { pointOf, browserLabel, pageLabel, handle } from '../functions/api/e.js';
@@ -68,11 +69,8 @@ test('the server whitelists: anything else is other; absent stays empty; written
   assert.equal(pts[0].blobs[16], 'edge'); assert.equal(pts[0].blobs[17], 'v2');
 });
 test('only the metrics module imports the helper (reporting, never behaviour)', () => {
-  const hits = [];
-  const walk = (d) => { for (const f of readdirSync(d)) {
-    if (['node_modules', 'dist', '.git', '.claude', 'tests', 'docs'].includes(f)) continue;
-    const p = join(d, f), s = statSync(p);
-    if (s.isDirectory()) walk(p); else if (/\.(m?js|html)$/.test(f) && /browserFamily/.test(readFileSync(p, 'utf8')) && !/browserFamily\.js$/.test(p)) hits.push(p.replace(/^\.\//, '')); } };
-  walk('.');
+  const hits = repoFiles(['.'], { skip: ['dist', 'tests', 'docs'], match: /\.(m?js|html)$/ })
+    .filter((p) => !/browserFamily\.js$/.test(p) && /browserFamily/.test(readFileSync(p, 'utf8')))
+    .map((p) => relative(ROOT, p).split('\\').join('/'));
   assert.deepEqual(hits, ['src/metrics.js']);
 });

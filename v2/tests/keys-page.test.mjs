@@ -4,7 +4,7 @@
 // v2/tests/pages/keysHelp.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ import { FLAT_TARGETS } from '../ui/flat.js';
 import { createWords } from '../../src/ui/words.js';
 import { tessiePage, createTessieBounty } from '../ui/tessieLog.js';
 import { CRAFT } from './helpers/craftFacts.mjs';
+import { repoFiles } from '../../tests/helpers/repoFiles.mjs';
 import { SETS } from '../sim/tessieBounty.js';
 
 const V2 = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -127,8 +128,7 @@ test('Tessie\'s Book line names her Book\'s tabs', () => {
 });
 
 test('v2 no longer reads v1\'s keys sheet', () => {
-  const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === 'node_modules' ? [] : files(p)) : /\.m?js$/.test(p) ? [p] : []; });
-  const hits = files(V2).filter((f) => /from ['"][^'"]*src\/ui\/keysContent\.js['"]|import\(['"][^'"]*keysContent/.test(readFileSync(f, 'utf8')));
+  const hits = repoFiles([V2], { match: /\.m?js$/ }).filter((f) => /from ['"][^'"]*src\/ui\/keysContent\.js['"]|import\(['"][^'"]*keysContent/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(hits.map((f) => f.slice(V2.length + 1)), []);
 });
 
