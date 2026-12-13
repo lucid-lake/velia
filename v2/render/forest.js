@@ -24,7 +24,7 @@ import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
 import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE } from '../forest/lod.js';
-import { scatterWgsl, AIR_FILL, airFillRegion } from '../forest/scatter.js';
+import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
 import { ASPEN_DATA } from '../forest/variety.js';
@@ -45,8 +45,11 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // the view from above (air mode only: U.air.x): each tree's crown photographed straight down into a tile of its own (the top
 // texture: one frame a tree, as every azimuth sees the same crown from above), past the 60° row; the card lies flat on the crown
 // from flat[0]° to flat[1]° of the view's elevation, and the frames are picked by the card's own elevation (60° to 90° blends the
-// 60° row into the top), so a tree seen from above shows its round crown, never its 60° picture laid on the ground as a lean
-export const ABOVE = Object.freeze({ flat: [65, 75] });
+// 60° row into the top), so a tree seen from above shows its round crown, never its 60° picture laid on the ground as a lean.
+// The top tile is read bias mips coarser (its whorls' points round off and its edge's normals soften: a crown from above is an
+// uneven disc, not a star with a dark rim), and each tree's crown from above takes its own value (± tone) and, for some, an olive
+// cast (a pine's sunlit yellow-green and a fir's blue-green side by side, as an aerial photo shows a stand)
+export const ABOVE = Object.freeze({ flat: [65, 75], bias: 1.0, tone: 0.18, olive: Object.freeze([1.08, 1.03, 0.8]) });
 // the trees' shapes in their unit frame (height 1): crown base cb, the crown's widest radius rho, the frame's half
 // width R (≥ rho), the kind (0 pine clumps, 1 fir whorls, 2 cedar, 3 snag, 4 shrub dome), tiers, droop, trunk radius;
 // the needle and bark albedos (linear: v1's species colours, src/forest/species.js). (the near cards
@@ -448,7 +451,7 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // sway: the trees' sway gain (0: still; the level's knob), the near band, near on; fade: the hand-over's step this frame (the
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
 // hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
-// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, zw: the fill window's middle (x, z)
+// air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, zw: unused
 const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f }`;
 // the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
 // (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
@@ -519,8 +522,8 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   return vec4f(rec.xyz, bitcast<f32>((p & 0x007fffffu) | (u32(round(w * 255.0)) << 24u)));
 }
 // the rule for one instance: keep or not, and its record for the draw (the widening in bits 24–31)
-// fill: a record of air mode's fill (forest/scatter.js AIR_FILL): thinned by its own hash over the window's outer quarter (U.air.zw its
-// middle), so the window moves with no edge of trees appearing at once
+// fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
+// reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
 fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
@@ -543,7 +546,8 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
     keep = u < k;
   }
   keep = keep && h * U.lod2.y > 0.8 * d;   // a card under 0.8 px tall is dropped
-  if (fill) { let e = max(abs(rec.x - U.air.z), abs(rec.y - U.air.w)) / ${(AIR_FILL.tiles * 0.5 * REGION.tile).toFixed(1)}; keep = keep && hash01(treeSeed(rec.x, rec.y) ^ 0x2c1b3c6du) < 1.0 - smoothstep(0.75, 1.0, e); }
+  let fillE = max(abs(rec.x - U.eye.x), abs(rec.y - U.eye.z)) / ${f(airFillReach(REGION))};
+  if (fill) { keep = keep && hash01(treeSeed(rec.x, rec.y) ^ 0x2c1b3c6du) < 1.0 - smoothstep(${f(1 - AIR_FILL.fade)}, 1.0, fillE); }
   let rad = max(0.6 * h, 1.7 * r * widen);   // the frustum: a sphere round the crown
   for (var q = 0u; q < 5u; q++) { keep = keep && dot(U.planes[q].xyz, c) + U.planes[q].w > -rad; }
   // the guard: never a tree in the lake (the place pass drops those; this counts any that slipped through)
@@ -794,7 +798,10 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.dW = vec4f(rotY(vec3f(nd.x * sxz, nd.y * h, nd.z * sxz), cy, sy), S.rho * sxz);
   // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
+  let topW = U.air.x * select(0.0, we, fe0 + 1u >= NE);
+  let topK = (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0)) * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), hash01(seed ^ 0xa54ff53au));
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
   o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
@@ -822,7 +829,7 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let a0 = textureSample(tA, sA, u0, L); let a1 = textureSample(tA, sA, u1, L);
   var a2 = vec4f(0.0); var a3 = vec4f(0.0);
   if (raised) {
-    if (top) { a2 = textureSample(tTA, sA, ut, L); a3 = a2; }
+    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a3 = a2; }
     else { a2 = textureSample(tA, sA, u2, L); a3 = textureSample(tA, sA, u3, L); }
   }
   // the outline: the frames' falling alphas mixed, then cut (a frame's edge moves toward the next, never doubles)
@@ -832,7 +839,7 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let b0 = textureSample(tN, sA, u0, L); let b1 = textureSample(tN, sA, u1, L);
   var b2 = vec4f(0.0); var b3 = vec4f(0.0);
   if (raised) {
-    if (top) { b2 = textureSample(tTN, sA, ut, L); b3 = b2; }
+    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b3 = b2; }
     else { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
   }
   // the channels: each frame by its weight and its own alpha (a frame whose texel lies outside its outline says little)
@@ -1416,7 +1423,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   device.queue.writeBuffer(placeParams, 512, new Uint32Array([OFF.yard, 0, 0, 0]));
   let yardN = 0, yardDirty = false;   // the yard trees (setYard): their count; a place due on them
   // air mode's fill: its window's origin tile (null: none scattered), the window the eye wants
-  let fillAt = null, fillWant = null, fillMid = [0, 0];
+  let fillAt = null, fillWant = null;
   function dispatchFill(pass) {
     const [ti, tj] = fillWant, T = AIR_FILL.tiles, per = fillR.n * fillR.n;
     device.queue.writeBuffer(fillParams, 0, new Uint32Array([OFF.fill, ti, tj, 0]));
@@ -1427,8 +1434,6 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       return { x0, z0, x1: x0 + region.tile, z1: z0 + region.tile, first: OFF.fill + t * per, count: per, fill: true };
     });
     fillAt = fillWant; stats.fills++;
-    // the window's middle, for the cull's fade at its edge (FU.air.zw)
-    fillMid = [region.x0 + (ti + T / 2) * region.tile, region.z0 + (tj + T / 2) * region.tile];
   }
   function dispatchScatter(pass) {
     pass.setPipeline(reg.get('forest-scatter')); pass.setBindGroup(0, terrain.heightsBindGroup); pass.setBindGroup(1, terrain.coverBindGroup); pass.setBindGroup(2, scatterBG);
@@ -1564,11 +1569,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     update(eye, viewProj, focalPx, { dt = 0, snap = false, sun = null, fwd = null, air = false } = {}) {
       airK = air ? 1 : 0;
       // air mode's fill: the window of tiles centred on the eye's, moved once the eye is AIR_FILL.move m past its middle
-      if (fillR && airK > 0 && !densityOff) {
-        const T = AIR_FILL.tiles, fx = (eye[0] - region.x0) / region.tile - T / 2, fz = (eye[2] - region.z0) / region.tile - T / 2;
-        const near = (a, f) => Math.abs(f - a) <= AIR_FILL.move / region.tile + 0.5;
-        if (!fillWant || !near(fillWant[0], fx) || !near(fillWant[1], fz)) fillWant = [Math.min(region.tw - T, Math.max(0, Math.round(fx))), Math.min(region.th - T, Math.max(0, Math.round(fz)))];
-      } else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
+      if (fillR && airK > 0 && !densityOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
@@ -1580,7 +1581,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
-      fuData[44] = airK; fuData[45] = densityOff ? 1e6 : AIR_THIN.px; fuData[46] = fillMid[0]; fuData[47] = fillMid[1];   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
+      fuData[44] = airK; fuData[45] = densityOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
       if (canopyMap) {
         const changed = airK > 0 && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, agl: eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0), ranges: rangesIn, version: treesVersion, all: snap }) : airK > 0 ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);

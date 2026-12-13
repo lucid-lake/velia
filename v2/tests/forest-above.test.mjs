@@ -72,3 +72,15 @@ test('on the boat (air off) the card is the boat\'s: it faces the view and never
     assert.ok(p.fe0 <= ATLAS.el.length - 2 && p.fe0 + p.we <= ATLAS.el.length - 1 + 1e-9, `${d} deg: rows ${p.fe0} + ${p.we}`);
   }
 });
+
+test('air mode: the card turns flat over ABOVE.flat a little a degree, never in one step (a slow descent sees no tree flip)', () => {
+  let worstFl = 0, worstE = 0, prev = pick(55 * DEG, 1);
+  for (let d = 55.05; d <= 89.95; d += 0.05) {
+    const p = pick(d * DEG, 1);
+    worstFl = Math.max(worstFl, Math.abs(p.fl - prev.fl)); worstE = Math.max(worstE, Math.abs(p.e - prev.e) / DEG);
+    prev = p;
+  }
+  // a smoothstep over 10 deg moves at most 1.5 × 0.05 / 10 a step; the card's own elevation at most a few times the step's
+  assert.ok(worstFl < 0.01, `the flat turn stepped by ${worstFl.toFixed(3)} in 0.05 deg`);
+  assert.ok(worstE < 0.5, `the card's elevation stepped by ${worstE.toFixed(2)} deg in 0.05 deg`);
+});

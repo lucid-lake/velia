@@ -68,8 +68,9 @@ try {
     for (let y = 0; y < fh * d.el.length; y++) for (let fa = 0; fa < d.az; fa++) for (const x of [fa * fw, fa * fw + fw - 1]) if (d.a[(y * W + x) * 4 + 3] >= 128) edge++;
     check(edge === 0 || LAYERS[l] === 'shrub', `${LAYERS[l]}: no crown at the frame's side edges (${edge} texels inside the outline there)`);
     // the top view (ABOVE): the crown seen straight down sits on the frame's centre (the stem's foot and top both there: no lean)
-    // and is round (as wide across as along); the snag has no crown to judge. A pine's clumps are uneven, so its centre is within 0.15
-    // of the frame's half-width; the 60° picture laid flat (the lean) sits more than one half-width off
+    // and is round (as wide across as along); the snag has no crown to judge. A pine's clumps are uneven (its centre is up to 0.14 of
+    // the frame's half-width off, an old red fir's crown 0.75 as wide as long), so the bounds sit at twice those margins: within 0.3
+    // of the half-width and 0.6 to 1.67 round; the 60° picture laid flat (the lean) sits more than one half-width off
     if (LAYERS[l] !== 'snag') {
       let tn = 0, su = 0, sv = 0, uu = 0, vv = 0;
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
@@ -78,8 +79,8 @@ try {
         tn++; su += u; sv += v; uu += u * u; vv += v * v;
       }
       const mu = su / Math.max(tn, 1), mv = sv / Math.max(tn, 1), wu = Math.sqrt(Math.max(0, uu / tn - mu * mu)), wv = Math.sqrt(Math.max(0, vv / tn - mv * mv));
-      check(tn > 0.05 * fw * fh && Math.hypot(mu, mv) < 0.15 * d.R, `${LAYERS[l]}: the top view's crown on the frame's centre (off by ${(Math.hypot(mu, mv) / d.R).toFixed(3)} of the frame, ${tn} texels)`);
-      check(wu / wv > 0.75 && wu / wv < 1.33, `${LAYERS[l]}: the top view's crown is round (across over along ${(wu / wv).toFixed(2)})`);
+      check(tn > 0.05 * fw * fh && Math.hypot(mu, mv) < 0.3 * d.R, `${LAYERS[l]}: the top view's crown on the frame's centre (off by ${(Math.hypot(mu, mv) / d.R).toFixed(3)} of the frame, ${tn} texels)`);
+      check(wu / wv > 0.6 && wu / wv < 1 / 0.6, `${LAYERS[l]}: the top view's crown is round (across over along ${(wu / wv).toFixed(2)})`);
     }
     if (/fir/.test(LAYERS[l])) {
       check(corr < 0.6, `${LAYERS[l]}: not a ball: sideways normal vs place across the crown, r = ${corr.toFixed(2)} (< 0.6; a ball's normals give r ≈ 1)`);

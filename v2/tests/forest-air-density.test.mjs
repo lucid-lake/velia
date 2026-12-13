@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOREST, REGIONS, keepAt, AIR_THIN, inBox } from '../forest/lod.js';
-import { AIR_FILL, airFillRegion, scatterSlot, RULES } from '../forest/scatter.js';
+import { AIR_FILL, airFillRegion, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
 import { CULL_WGSL, CROWN_K } from '../render/forest.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';
@@ -26,6 +26,33 @@ test('air mode: the cull keeps by the footprint (the WGSL\'s rule is the twin\'s
   const n = 2000; let boat = 0, air = 0;
   for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; if (keepAt(2500, u, L)) boat++; if (keepAt(2500, u, L, false, { crownPx: crownPx(5, 2500) })) air++; }
   assert.ok(boat / n < 0.65 && air === n, `boat ${boat / n}, air ${air / n}`);
+});
+
+test('the fill shows round the eye, inside its window: a window move adds or drops no tree (the cull\'s fillE, evaluated)', () => {
+  const R = REGIONS['south-lake'], scope = () => wgslScope(CULL_WGSL, 'fn decide(');
+  // the cull's share of the fill kept for a tree at (x, z), the eye at e and the window at w (its first tile), as the WGSL has it
+  const share = (x, z, e, w) => {
+    const mid = [R.x0 + (w[0] + AIR_FILL.tiles / 2) * R.tile, R.z0 + (w[1] + AIR_FILL.tiles / 2) * R.tile];
+    const { fillE } = scope().lets(['fillE'], { rec: { x, y: z }, U: { eye: { x: e[0], y: e[1], z: e[2] }, air: { z: mid[0], w: mid[1] } } });
+    const k = 1 - Math.min(1, Math.max(0, (fillE - (1 - AIR_FILL.fade)) / AIR_FILL.fade));
+    return k * k * (3 - 2 * k);
+  };
+  // the eye flies 3 km east in 3 m steps over the forest scene; trees on a 16 m grid round it
+  let w = null, moves = 0, worst = 0, outside = 0;
+  for (let dx = 0; dx <= 3000; dx += 3) {
+    const e = [13300 + dx, 900, 1707], was = w; w = airFillWindow(e, R, w);
+    const moved = was && w !== was; if (moved) moves++;
+    if (!moved && dx % 30) continue;   // (every tree at each move; the window's bound every 30 m)
+    const x0 = R.x0 + w[0] * R.tile, z0 = R.z0 + w[1] * R.tile, ext = AIR_FILL.tiles * R.tile;
+    for (let x = e[0] - 600; x <= e[0] + 600; x += 16) for (let z = e[2] - 600; z <= e[2] + 600; z += 64) {
+      const k = share(x, z, e, w), inWin = x >= x0 && x < x0 + ext && z >= z0 && z < z0 + ext;
+      if (k > 0 && !inWin) outside++;
+      if (moved && inWin && x >= R.x0 + was[0] * R.tile && x < R.x0 + was[0] * R.tile + ext) worst = Math.max(worst, Math.abs(k - share(x, z, e, was)));
+    }
+  }
+  assert.ok(moves >= 10, `the window moved ${moves} times`);
+  assert.equal(outside, 0, 'a fill tree shown outside the window');
+  assert.ok(worst < 1e-9, `a window move changed a tree's share by ${worst}`);
 });
 
 test('the fill\'s grid: twice the region\'s cells where they are coarse, young heights, none at Sand Harbor\'s fine cells', () => {
