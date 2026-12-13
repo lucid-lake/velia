@@ -1576,7 +1576,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
       fuData[44] = airK; fuData[45] = densityOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
       if (canopyMap) {
-        const changed = airK > 0 && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, ranges: rangesIn, version: treesVersion, all: snap }) : airK > 0 ? false : canopyMap.off();
+        const changed = airK > 0 && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun, agl: eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0), ranges: rangesIn, version: treesVersion, all: snap }) : airK > 0 ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);
       }
       if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;

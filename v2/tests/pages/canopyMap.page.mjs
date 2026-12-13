@@ -1,7 +1,7 @@
 // Air mode's canopy map (render/canopyMap.js): the shadow falls where the sun says. A lone pine (30 m, crown radius 4 m) is drawn
-// alone by the map's own pipeline (__velia.forest.canopyMap.probe) at three sun heights; the tip of its shadow (where the shadow's
-// cover along the sun's line through the stem falls through half) lands within 1 m of the point the sun gives (the foot plus the
-// height over the sun's tangent, away from the sun), and the crown's shade sits round the foot.
+// alone by the map's own pipeline (__velia.forest.canopyMap.probe) at three sun heights; the tip of its shadow (where the cover
+// along the sun's line through the stem falls through half of its own darkness short of it) lands within 1 m of the point the sun
+// gives (the foot plus the height over the sun's tangent, away from the sun), and the crown's shade sits round the foot.
 // Run by `npm run test:pages:v2 -- canopyMap` (LAKESHORE_BASE set), or node v2/tests/pages/canopyMap.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -33,7 +33,9 @@ try {
     };
     const dir = [want[0] - TREE.x, want[1] - TREE.z], L = Math.hypot(...dir), ux = dir[0] / L, uz = dir[1] / L;
     let peak = 0; for (let d = 0; d < L; d += 0.5) peak = Math.max(peak, at(TREE.x + ux * d, TREE.z + uz * d));
-    let tip = 0; for (let d = 0; d < L + 20; d += 0.1) if (at(TREE.x + ux * d, TREE.z + uz * d) >= 0.5 * peak) tip = d;
+    // the tip against the shadow's own darkness near it (the far shadow is softer and thinner: the sun's disc, the needles' light)
+    let near = 0; for (let d = 0.6 * L; d < 0.85 * L; d += 0.25) near = Math.max(near, at(TREE.x + ux * d, TREE.z + uz * d));
+    let tip = 0; for (let d = 0; d < L + 20; d += 0.1) if (at(TREE.x + ux * d, TREE.z + uz * d) >= 0.5 * near) tip = d;
     const got = [TREE.x + ux * tip, TREE.z + uz * tip], off = Math.hypot(got[0] - want[0], got[1] - want[1]);
     check(peak > 0.3 && off <= 1, `sun ${el} deg up: the shadow's tip ${off.toFixed(2)} m from the sun's point (${L.toFixed(1)} m from the foot; cover ${peak.toFixed(2)})`);
     const fi = Math.floor((TREE.x - m.x0) / m.texel), fj = Math.floor((TREE.z - m.z0) / m.texel);

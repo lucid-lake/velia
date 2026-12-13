@@ -11,7 +11,9 @@
 // update (so no frame reads the new window over the old map). Never in Sail:
 // the forest calls it only in air mode, and the terrain's read is off until the first map is in.
 //   const M = createCanopyMap({ device, reg, inst, tier })   tier: 'full' (1 m texels, 1,024²) | 'half' (2 m, 512²)
-//   M.update({ eye, fwd, sun, ranges, version, all }) → true when the terrain's record changed (a map packed last frame swapped in)
+//   M.update({ eye, fwd, sun, agl, ranges, version, all }) → true when the terrain's record changed (a map packed last frame swapped in);
+//                       agl: the eye over the ground (m): the texel grows with it (aglTexel), so a high eye sees a wider map, never one
+//                       finer than its pixels
 //   M.encode(enc)       the frame's slice (a render pass) or the pack (a compute pass), on the frame's encoder after its passes
 //   M.U                 the terrain's record: [x0, z0, texel, n, on, 0, 0, 0]       M.buffer: the packed map (u32 a texel: shade | shadow << 8)
 //   M.coarse(on)        the air step: 2 × the texel, the same texels (twice the reach, a quarter of the work)
@@ -29,9 +31,18 @@ export const CANOPY_MAP = Object.freeze({
   ahead: 0.3,          // the centre ahead of the eye along the view's level direction (× the extent × its level share)
   kMax: 8,             // the shadow's reach over the tree's height at most (a sun about 7° up)
   stem: 0.35,          // m: the stem's half-width in its shadow
+  penumbra: 0.0093,    // the shadow's edge widens by this per metre from the crown (the sun's 0.53 deg)
+  tailThin: 0.35,      // and its far end keeps 1 - this of its darkness
   tipTexels: 0.6,      // the shadow's tip ends round, this many texels across its radius (a sharper one thins away between texels)
-  edgeM: 60,           // the terrain's blend into the far rule over the map's edge
+  edge: 0.15,          // the terrain's blend into the far rule over the map's edge, a share of its extent
+  aglTexel: 250,       // m of the eye over the ground a texel's size doubles for (1, 2 or 4 × the tier's), with a margin each way
 });
+// the texel's scale for an eye agl m over the ground, kept at `was` while the eye stays within a margin of its band
+export function aglScale(agl, was = 1) {
+  const r = Math.max(0, agl) / CANOPY_MAP.aglTexel;
+  if (r >= was * 0.8 && r < was * 2.2) return was;
+  return Math.min(4, Math.max(1, 2 ** Math.floor(Math.log2(Math.max(r, 1)))));
+}
 // the terrain's read: under a crown the sky's light falls by skyUnder (the crown hides part of the sky above it)
 export const CANOPY_MAP_LOOK = Object.freeze({ skyUnder: 0.35 });
 // the crowns' shape and opacity by the record's data layer (forest/format.js LAYERS, then the extra data layers): the crown base
@@ -96,10 +107,18 @@ fn coneShadow(p: vec2f, a: vec2f, b: vec2f, r1: f32, r2: f32) -> f32 {
 fn segDist(p: vec2f, a: vec2f, b: vec2f) -> f32 { let ba = b - a; let t = clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(p - a - ba * t); }
 @fragment fn fs(v: MV) -> @location(0) vec4f {
   let foot = v.a.xy; let base = v.a.zw; let tip = v.b.xy; let R = v.b.z;
-  var d: f32;
-  if (v.kind.x < 0.5) { d = length(v.w - foot) - 0.9 * R; d = d * M.texel / max(0.5 * R, M.texel); }   // (the shade's edge soft over half the crown)
-  else { d = min(coneShadow(v.w, base, tip, R, min(${f(CANOPY_MAP.tipTexels)} * M.texel, 0.5 * R)), segDist(v.w, foot, base) - ${f(CANOPY_MAP.stem)}); }
-  let cov = clamp(0.5 - d / M.texel, 0.0, 1.0) * v.kind.y;
+  var d: f32; var soft = M.texel; var k = v.kind.y;
+  if (v.kind.x < 0.5) { d = length(v.w - foot) - 0.9 * R; soft = max(0.5 * R, M.texel); }   // (the shade's edge soft over half the crown)
+  else {
+    // away from the crown the shadow softens (the sun's disc: a penumbra of its angular width times the distance) and thins (the
+    // light through the needles along a grazing ray); its tip ends round, as wide as its penumbra there, so it still ends at the
+    // treetop's own shadow
+    let L = max(length(tip - base), 1e-3); let along = clamp(dot(v.w - base, tip - base) / (L * L), 0.0, 1.0);
+    let r2 = min(max(${f(CANOPY_MAP.tipTexels)} * M.texel, 0.5 * (M.texel + ${f(CANOPY_MAP.penumbra)} * L)), 0.5 * R);
+    d = min(coneShadow(v.w, base, tip, R, r2), segDist(v.w, foot, base) - ${f(CANOPY_MAP.stem)});
+    soft = M.texel + ${f(CANOPY_MAP.penumbra)} * along * L; k *= 1.0 - ${f(CANOPY_MAP.tailThin)} * along;
+  }
+  let cov = clamp(0.5 - d / soft, 0.0, 1.0) * k;
   if (cov <= 0.0) { discard; }
   return select(vec4f(cov, 0.0, 0.0, 0.0), vec4f(0.0, cov, 0.0, 0.0), v.kind.x > 0.5);
 }`;
@@ -122,13 +141,19 @@ fn cmapTexel(i: i32, j: i32) -> vec2f {
   let w = cmapB[q.y * n + q.x];
   return vec2f(f32(w & 255u), f32((w >> 8u) & 255u)) / 255.0;
 }
-fn cmapAt(xz: vec2f) -> vec2f {
+fn cmapBil(xz: vec2f) -> vec2f {
   let fc = (xz - TU.cmap.xy) / TU.cmap.z - 0.5; let i = floor(fc); let u = fc - i; let ii = vec2i(i);
   return mix(mix(cmapTexel(ii.x, ii.y), cmapTexel(ii.x + 1, ii.y), u.x), mix(cmapTexel(ii.x, ii.y + 1), cmapTexel(ii.x + 1, ii.y + 1), u.x), u.y);
 }
+// fp: the pixel's footprint (m); once it is over a texel, four reads across it (the map has no mips: a thin shadow would alias)
+fn cmapAt(xz: vec2f, fp: f32) -> vec2f {
+  if (fp <= TU.cmap.z) { return cmapBil(xz); }
+  let o = 0.35 * min(fp, 8.0 * TU.cmap.z);
+  return 0.25 * (cmapBil(xz + vec2f(o, 0.4 * o)) + cmapBil(xz - vec2f(o, 0.4 * o)) + cmapBil(xz + vec2f(-0.4 * o, o)) + cmapBil(xz - vec2f(-0.4 * o, o)));
+}
 fn cmapIn(xz: vec2f) -> f32 {
   let lo = xz - TU.cmap.xy; let hi = vec2f(TU.cmap.z * TU.cmap.w) - lo;
-  return smoothstep(0.0, ${f(CANOPY_MAP.edgeM)}, min(min(lo.x, lo.y), min(hi.x, hi.y))) * TU.cmap2.x;
+  return smoothstep(0.0, ${f(CANOPY_MAP.edge)} * TU.cmap.z * TU.cmap.w, min(min(lo.x, lo.y), min(hi.x, hi.y))) * TU.cmap2.x;
 }`;
 
 // the shadow's reach per metre of height on level ground, along x and z, for the sun direction s (toward the sun), capped at kMax
@@ -139,7 +164,7 @@ export function shadowReach(s) {
 
 export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
   const T = CANOPY_MAP[tier] ?? CANOPY_MAP.full, n = T.n;
-  let texel = T.texel;
+  let coarseK = 1, aglK = 1;   // the air step's factor, the eye's height's (aglScale)
   const target = device.createTexture({ label: 'canopy-map-draw', size: [n, n], format: 'rg8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const buffer = device.createBuffer({ label: 'canopy-map', size: n * n * 4, usage: GPUBufferUsage.STORAGE });
   const ubuf = device.createBuffer({ label: 'canopy-map-u', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -154,12 +179,12 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
     fragment: { module: mD, entryPoint: 'fs', targets: [{ format: 'rg8unorm', blend }] }, primitive: { topology: 'triangle-list', cullMode: 'none' } });
   reg.add('canopy-map-pack', { layout: device.createPipelineLayout({ bindGroupLayouts: [pbgl] }), compute: { module: mP, entryPoint: 'pack' } });
 
-  const U = [0, 0, texel, n, 0, 0, 0, 0];   // the terrain's record (the map shown): x0, z0, texel, n, on
+  const U = [0, 0, T.texel, n, 0, 0, 0, 0];   // the terrain's record (the map shown): x0, z0, texel, n, on
   const uData = new Float32Array(8);
   let job = null;   // the rebuild under way: { x0, z0, k, draws: [[first, count]], at, perSlice, packed }
   let shown = null; // the map shown: { cx, cz, k, version, texel }
   const stats = { builds: 0, draws: 0, trees: 0 };
-  const writeU = (x0, z0, k) => { uData.set([x0, z0, texel, n, k[0], k[1], 0, 0]); device.queue.writeBuffer(ubuf, 0, uData); };
+  const writeU = (x0, z0, texel, k) => { uData.set([x0, z0, texel, n, k[0], k[1], 0, 0]); device.queue.writeBuffer(ubuf, 0, uData); };
   function drawSlice(enc, draws, first) {
     const rp = enc.beginRenderPass({ label: 'canopy-map', colorAttachments: [{ view: target.createView(), loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
     rp.setPipeline(reg.get('canopy-map')); rp.setBindGroup(0, dbg);
@@ -173,20 +198,21 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
   }
   return {
     U, buffer, stats,
-    get extent() { return texel * n; },
+    get extent() { return U[2] * n; },
     get busy() { return !!job; },
     // the frame's ask: eye and fwd (the view's direction), sun (toward the sun), ranges(x0, z0, x1, z1) → [[first, count]] of the
     // records whose tiles touch the window, version (changes when the trees moved). A rebuild starts when the map is off from
     // what the eye wants
-    update({ eye, fwd, sun, ranges, version, all = false }) {
+    update({ eye, fwd, sun, agl = 0, ranges, version, all = false }) {
       if (job?.packed) {
-        U[0] = job.x0; U[1] = job.z0; U[2] = texel; U[3] = n; U[4] = 1;
-        shown = { cx: job.cx, cz: job.cz, k: job.k, version: job.version, texel };
+        U[0] = job.x0; U[1] = job.z0; U[2] = job.texel; U[3] = n; U[4] = 1;
+        shown = { cx: job.cx, cz: job.cz, k: job.k, version: job.version, texel: job.texel };
         job = null; stats.builds++;
         return true;
       }
       if (job) return false;
-      const ext = texel * n, lv = Math.hypot(fwd[0], fwd[2]), a = CANOPY_MAP.ahead * ext * lv;
+      aglK = aglScale(agl, aglK);
+      const texel = T.texel * coarseK * aglK, ext = texel * n, lv = Math.hypot(fwd[0], fwd[2]), a = CANOPY_MAP.ahead * ext * lv;
       const cx = eye[0] + (lv > 1e-6 ? fwd[0] / lv : 0) * a, cz = eye[2] + (lv > 1e-6 ? fwd[2] / lv : 0) * a;
       const k = shadowReach(sun);
       const due = !shown || shown.version !== version || shown.texel !== texel || Math.hypot(cx - shown.cx, cz - shown.cz) > CANOPY_MAP.move * ext
@@ -195,14 +221,14 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
       const snap = texel * 8, x0 = Math.round((cx - ext / 2) / snap) * snap, z0 = Math.round((cz - ext / 2) / snap) * snap;
       const reach = Math.hypot(k[0], k[1]) * 64;   // a tall tree's shadow (64 m: the lidar's tallest) reaches in from past the edge
       const draws = ranges(x0 - reach, z0 - reach, x0 + ext + reach, z0 + ext + reach);
-      job = { x0, z0, k, version, cx, cz, draws, at: 0, perSlice: Math.max(1, all ? draws.length : Math.ceil(draws.length / CANOPY_MAP.slices)), drawn: false, packed: false };
+      job = { x0, z0, k, version, cx, cz, texel, draws, at: 0, perSlice: Math.max(1, all ? draws.length : Math.ceil(draws.length / CANOPY_MAP.slices)), drawn: false, packed: false };
       return false;
     },
     // on the frame's encoder: the next slice of the rebuild's draws, then the pack (the next update swaps the terrain's record)
     encode(enc) {
       if (!job || job.packed) return;
       if (!job.drawn) {
-        writeU(job.x0, job.z0, job.k);
+        writeU(job.x0, job.z0, job.texel, job.k);
         drawSlice(enc, job.draws.slice(job.at, job.at + job.perSlice), job.at === 0);
         job.at += job.perSlice;
         if (job.at >= job.draws.length) job.drawn = true;
@@ -212,7 +238,7 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
       job.packed = true;
     },
     // the air step (engine/quality.js 'canopyMap'): coarse texels, the same count; the next update re-makes the map
-    coarse(on) { texel = T.texel * (on ? 2 : 1); job = null; },
+    coarse(on) { coarseK = on ? 2 : 1; job = null; },
     off() { const was = U[4]; U[4] = 0; shown = null; job = null; return was !== 0; },
     // test only (tests/pages/canopyMap.page.mjs): one tree { x, z, y, h, r, layer } drawn alone, sun toward the sun; → { x0, z0,
     // texel, n, shade, shadow } (Float32Array each, row-major from x0, z0)

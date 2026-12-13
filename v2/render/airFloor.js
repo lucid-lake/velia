@@ -20,6 +20,9 @@ export const AIR_FLOOR = Object.freeze({
   pathW: 0.8,           // m: the footpath's width
   crackPine: Object.freeze([0.028, 0.042, 0.030]),
   pineCell: 7,          // m: one small pine a cell at most, on rock
+  crownM: 8,            // m: the far canopy's crown spacing from the air
+  farFade: Object.freeze([4, 10]),   // m of a pixel's footprint over which the far crowns fade to their mean
+  farMean: 0.75,        // the crowns' and gaps' mean tone (divided out, so the blanket's mean holds as they fade)
 });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 // fp: the pixel's footprint (m); a feature of size s keeps its edge while fp is under s and fades to its area's mean past it
@@ -75,5 +78,23 @@ fn airCrackPine(xz: vec2f, fp: f32, k: vec2f) -> vec2f {
   let crown = saturate(0.5 - (length(xz - c0) - rr) / max(fp, 0.05));
   let sh = saturate(0.5 - (afSeg(xz, c0, c0 + k * ht) - 0.7 * r) / max(fp, 0.05)) * (1.0 - crown);
   return vec2f(crown, sh) * (1.0 - smoothstep(2.0, 6.0, fp));
+}
+// the far forest from the air (past the cards: the canopy blanket, render/terrain.js): round crowns at about crownM m (a jittered
+// grid's nearest centre, each its own size), the crown a dome whose normal the sun lights (its far side in its own shade), the gaps
+// between them dark; the clumps at about 30 m in the cover. xz, the blanket's cover there; → (the dome's tilt x, z, its share of the
+// pixel 0..1 (1: a crown, 0: a gap), the clump's cover factor)
+fn airCrowns(xz: vec2f, cover: f32) -> vec4f {
+  let q = xz / ${AIR_FLOOR.crownM.toFixed(1)}; let cell = floor(q);
+  var best = 9.0; var off = vec2f(0.0); var rad = 0.5;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let c = cell + vec2f(f32(i), f32(j));
+    let ctr = c + 0.15 + 0.7 * vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4)));
+    let r = 0.42 + 0.22 * hash(c + vec2f(3.7, 3.7));
+    let d = length(q - ctr) / r;
+    if (d < best) { best = d; off = (q - ctr) / r; rad = r; }
+  } }
+  let clump = smoothstep(0.25, 0.75, vnoise(xz / 30.0 + vec2f(4.1, 8.3)));
+  let inside = (1.0 - smoothstep(0.75, 1.0, best)) * step(hash(cell * 0.37 + vec2f(2.2, 9.1)), mix(0.55, 1.0, cover));
+  return vec4f(off * 0.9, inside, mix(0.75, 1.1, clump));
 }`;
 export const AIR_FLOOR_PINE = v3(AIR_FLOOR.crackPine);

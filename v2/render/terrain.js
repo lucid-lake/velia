@@ -43,7 +43,7 @@ import { SKI_FOREST } from '../towns/format.js';
 import { lmPoint } from '../engine/loadMarks.js';   // the load report: the terrain worker made, its first reply   // 10a: the ski runs and the Hwy 89 cut (render/towns.js)
 import { CANOPY_READ } from './canopy.js';   // T3: the far forest's canopy grid (render/canopy.js, forest/canopy.js)
 import { CANOPY_MAP_READ, CANOPY_MAP_LOOK } from './canopyMap.js';
-import { AIR_FLOOR_WGSL, AIR_FLOOR_PINE } from './airFloor.js';   // air mode's forest floor   // air mode: the trees' shade and shadows round the eye
+import { AIR_FLOOR_WGSL, AIR_FLOOR_PINE, AIR_FLOOR } from './airFloor.js';   // air mode's forest floor   // air mode: the trees' shade and shadows round the eye
 import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
@@ -770,7 +770,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees), a meadow in its gaps where the
         // ground is open (the open ground's understory weight)
         let under = smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz);
-        A = mix(A, airDuff(p.xz, fp, cmapAt(p.xz).x), under * aw);
+        A = mix(A, airDuff(p.xz, fp, cmapAt(p.xz, fp).x), under * aw);
         A = mix(A, airMeadow(p.xz, fp), saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw);
       }
     }
@@ -962,7 +962,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the ground by its shadow
     if (TU.cmap2.x > 0.5) {
       let cw = cmapIn(p.xz);
-      if (cw > 0.0) { let cm = cmapAt(p.xz); floorSh = mix(floorSh, 1.0 - cm.y, cw); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cw); }
+      if (cw > 0.0) { let cm = cmapAt(p.xz, fp); floorSh = mix(floorSh, 1.0 - cm.y, cw); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cw); }
     }
     let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
@@ -1035,7 +1035,17 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches${ground?.crownVar > 0 ? '\n          Ac *= crownPatch(p.xz);   // a start\'s own stands of light and dark, of fir and pine (the cards\' crownK)' : ''}
           // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
-          let sC = sunAt(h, s) * saturate((dot(nc, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
+          // air mode (render/airFloor.js airCrowns): the blanket as round crowns lit by the sun, dark gaps between them, clumps
+          var ncL = nc;
+          if (TU.cmap2.x > 0.5) {
+            let cwF = 1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fp);
+            if (cwF > 0.0) {
+              let cr = airCrowns(p.xz, cov);
+              ncL = normalize(mix(nc, normalize(nc + vec3f(cr.x, 0.0, cr.y)), cr.z * cwF));
+              Ac *= mix(1.0, mix(0.45, 1.0, cr.z) * cr.w / ${AIR_FLOOR.farMean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
+            }
+          }
+          let sC = sunAt(h, s) * saturate((dot(ncL, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
           // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
           // surface lit as one; the cards' trees are dark against a low sun), so the sun's share falls as the view turns to it
           let sC2 = sC * (1.0 - 0.7 * smoothstep(-0.1, 0.8, dot(normalize(p - F.cam.xyz), s)));` : ''}   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
