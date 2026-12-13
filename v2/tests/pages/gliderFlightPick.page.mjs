@@ -81,7 +81,9 @@ try {
     await tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
     s = await state(page);
     check(s.card === 'arcade:Arcade:false,pro:Sim:true' && s.saved === true && s.boatPro, `after a reload: Sim still lit, the boat's PRO on (${JSON.stringify(s)})`);
-    await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro')); await page.waitForTimeout(600);
+    // the card's strip follows on its paint tick (1 s): wait for its Arcade to light, not a fixed time
+    await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
+    await page.waitForFunction(() => document.querySelector('#lk-load .lk-fm[data-fm=arcade]')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
     s = await state(page);
     check(s.saved === false && !s.boatPro && s.card === 'arcade:Arcade:true,pro:Sim:false', `the boat's PRO off: saved, Arcade lit on the card (${JSON.stringify(s)})`);
     await tap('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(800);
