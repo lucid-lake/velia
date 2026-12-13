@@ -5,8 +5,8 @@
 // (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokeLit } from '../render/wingSmoke.js';
-import { ATMO, SUN } from '../render/sky.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokeLit, smokeKink, smokePx, smokeSeen } from '../render/wingSmoke.js';
+import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { HANG } from '../render/gliderMesh.js';
@@ -35,6 +35,45 @@ test('a hairline at birth (at most 0.15 m, as thin as an air show\'s trail at th
   for (const age of [5, 20, SMOKE.lifeS[1]]) assert.ok(smokeWidth(age) > smokeWidth(0) && smokeWidth(age) <= 3 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`);
 });
 
+test('a line at any depth: by a chase camera its near end at most maxPx a side, never a band; far off at least minPx, fainter instead', () => {
+  const fy = 1 / Math.tan((55 * Math.PI) / 360);   // a 55° view
+  for (const resY of [720, 1440]) {
+    const k = resY / 720;
+    for (const depth of [3, 5, 10]) {
+      const d = smokePx(smokeWidth(0), depth, fy, resY);
+      assert.ok(d.half <= 1.6 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side`);
+    }
+    const far = smokePx(smokeWidth(0), 800, fy, resY);
+    assert.ok(far.half >= SMOKE.minPx * k && far.alpha < 0.5, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
+  }
+});
+
+// the turn (deg) at each point of the trail's line seen side on (along it, across it), every 0.5 m, at an age
+function turns(k, age, fromM, lenM, axis = 0) {
+  const P = [];
+  for (let s = fromM; s <= fromM + lenM; s += SMOKE.spacingM) P.push([s, smokeKink(s, age, k)[axis]]);
+  return P.slice(1, -1).map((p, i) => {
+    const a = Math.atan2(p[1] - P[i][1], p[0] - P[i][0]), b = Math.atan2(P[i + 2][1] - p[1], P[i + 2][0] - p[0]);
+    return Math.abs(((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * (180 / Math.PI);
+  });
+}
+test('kinked, not a sine: sharp bends every few metres along the whole trail, of mixed sizes, both tips their own', () => {
+  for (const k of [0, 1]) for (const axis of [0, 1]) {
+    const t = turns(k, 15, 40, 400, axis);
+    // in each 4 m of trail at least one bend of 20° or more, and the bends' sizes spread (not one size repeating)
+    const per = 4 / SMOKE.spacingM, windows = Math.floor(t.length / per);
+    let kinked = 0;
+    for (let w = 0; w < windows; w++) if (Math.max(...t.slice(w * per, (w + 1) * per)) >= 20) kinked++;
+    assert.ok(kinked >= 0.75 * windows, `tip ${k}, axis ${axis}: ${kinked} of ${windows} stretches of 4 m kink`);
+    const big = t.filter((x) => x >= 20).sort((a, b) => a - b);
+    assert.ok(big.at(-1) >= 2 * big[0] && big.length > 40, `tip ${k}: bends from ${big[0]?.toFixed(0)}° to ${big.at(-1)?.toFixed(0)}° (${big.length})`);
+  }
+  // fresh from the nozzle the trail is still nearly straight
+  assert.ok(Math.max(...turns(0, 0.05, 40, 40)) < 10, 'fresh: straight');
+  // the two tips' trails differ
+  assert.notDeepEqual(smokeKink(100, 15, 0), smokeKink(100, 15, 1));
+});
+
 // the sun's light at the lake (render/sky.js's atmosphere: Rayleigh, Mie and ozone along the ray to the top) at an elevation (deg)
 function sunAt(elevDeg) {
   const r0 = ATMO.Rg + SUN.lakeAltKm, mu = Math.sin((elevDeg * Math.PI) / 180), b = r0 * mu, d = -b + Math.sqrt(b * b - r0 * r0 + ATMO.Rt ** 2), n = 400, od = [0, 0, 0];
@@ -57,6 +96,15 @@ test('dark neutral grey in any sun: backlit at golden hour it may warm a little,
     assert.ok(lum(back) <= 1.5 * lum(side), `sun ${elev}°: backlit ${(lum(back) / lum(side)).toFixed(2)} × the side-lit trail`);
     assert.ok(lum(back) <= 0.012 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light: dark`);
   }
+});
+
+test('the air: the trail takes the land\'s share of the aerial perspective, so the haze never paints it paler than the ground behind it', () => {
+  const lit = [0.002, 0.002, 0.002], T = [0.7, 0.75, 0.8], inS = [0.5, 0.45, 0.4];
+  const seen = smokeSeen(lit, T, inS);
+  // the ground's air (sky.js aerialLand: mix(col, col × T + inS, hazeK)) for a shadowed forest as dark as the trail
+  const land = lit.map((c, i) => c + (c * T[i] + inS[i] - c) * LAND_LOOK.hazeK);
+  seen.forEach((c, i) => assert.ok(c <= land[i] + 1e-9, `channel ${i}: the trail ${c.toFixed(4)}, the land ${land[i].toFixed(4)}`));
+  assert.ok(lum(seen) < 0.2 * lum(inS), `the air on it ${(lum(seen) / lum(inS)).toFixed(2)} of the full in-scatter`);
 });
 
 // a device that keeps every write: [buffer label, byte offset, the floats written]
