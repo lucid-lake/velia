@@ -92,7 +92,7 @@ try {
   const seam = meanDiff(A, C), far = meanDiff(A, B), floor = meanDiff(A, A2);
   check(seam < floor + 1.5, `the seam: a cloud at the hand-over reads the same at 4,000 m and 2,200 m (mean grey difference ${seam.toFixed(2)} of 255; the page against itself ${floor.toFixed(2)})`);
   check(Math.abs(bright(A) - bright(C)) < 0.02, `and holds as much cloud (${(bright(A) * 100).toFixed(1)} % against ${(bright(C) * 100).toFixed(1)} %)`);
-  check(far > floor + 0.5, `the march draws: the frame differs from the same pose with it off (${far.toFixed(2)} against the page's own ${floor.toFixed(2)})`);
+  check(far > 1, `the march draws: the same page's frame differs from the same pose with it off (mean grey difference ${far.toFixed(2)})`);
   await page.close();
   await ctx.close();
 } catch (e) { console.log(`FAIL  ${e?.stack ?? e}`); fails++; }
