@@ -10,7 +10,7 @@ struct CloudU { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f, g: v
 // a: cur layer, prev layer, fade prev→cur, on   b: coverage, type, base (m), thickness (m)   c: drift x, z (m), time, row0
 // d: the storm cell x, z, radius (m), its cover   e: the cell's slab (m), its shade, density (/m), the layer being baked
 // f: seed, the night floor, rows this dispatch, 0   g: the light as v1's camera shows it: sun gain, sky gain, sky chroma, 0
-// (sim/clouds.js cloudLightMatch)   h: 0, 0, 0, #18 the towers' growth (0–1)`;
+// (sim/clouds.js cloudLightMatch)   h: the storm cell's drift x, z, the near march's hand-over (m; air mode, 0 off), #18 the towers' growth (0–1)`;
 
 // the readers, appended to the sky-read group (render/sky.js SKY_READ binds 7, 8, 9 after the LUTs and the light record)
 export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}

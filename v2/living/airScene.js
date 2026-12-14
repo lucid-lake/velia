@@ -16,6 +16,10 @@ export const AIR_SCENES = Object.freeze({
     why: 'the lake from 800 m at noon, looking north down the west shelf' }),
   emerald: Object.freeze({ birth: 'fannette', hour: 18.75, at: Object.freeze([700, -500]), headingDeg: 235, aglM: 300, pitchDeg: 30, speedMs: 16, fovDeg: 55,
     why: 'Emerald Bay from 300 m at golden hour, toward Fannette Island and the bay\'s mouth' }),
+  // a path through a thermal cumulus (the near cloud march's scene): from 350 m under the base, 1.15 km short of the strongest cloud of the
+  // 13:00 sky, climbing 14 m/s at 25 m/s along it: under the base, into the edge, through the middle (45 s), the level view ahead
+  cumulus: Object.freeze({ birth: 'fannette', hour: 13, from: Object.freeze([-434, 800, 214]), climbMs: 14, headingDeg: 0, pitchDeg: 0, speedMs: 25, fovDeg: 55,
+    why: 'a thermal cumulus over the lake at noon, flown under, into and through' }),
   town: Object.freeze({ birth: 'ski-run', hour: 15, at: Object.freeze([13300, -700]), headingDeg: 135, aglM: 600, pitchDeg: 28, speedMs: 20, fovDeg: 55,
     why: 'South Lake Tahoe and Stateline from 600 m in the afternoon, toward the casinos and Heavenly' }),
 });
@@ -26,8 +30,9 @@ export const airQuery = (id) => { const s = AIR_SCENES[id]; return s ? `airscene
 const DEG = Math.PI / 180;
 export function airPose(s, t, groundAt) {
   const h = s.headingDeg * DEG, fx = Math.sin(h), fz = -Math.cos(h), p = s.pitchDeg * DEG;
-  const g = Math.max(0, groundAt(s.at[0], s.at[1])), y = g + s.aglM, back = s.aglM / Math.tan(p) - s.speedMs * t;
-  const eye = [s.at[0] - fx * back, y, s.at[1] - fz * back];
+  let eye, y;
+  if (s.from) { y = s.from[1] + (s.climbMs ?? 0) * t; eye = [s.from[0] + fx * s.speedMs * t, y, s.from[2] + fz * s.speedMs * t]; }   // a path from a start (climbing)
+  else { const g = Math.max(0, groundAt(s.at[0], s.at[1])), back = s.aglM / Math.tan(p) - s.speedMs * t; y = g + s.aglM; eye = [s.at[0] - fx * back, y, s.at[1] - fz * back]; }
   const target = [eye[0] + fx * Math.cos(p) * 100, y - Math.sin(p) * 100, eye[2] + fz * Math.cos(p) * 100];
   const d = (s.pitchDeg + AIR_CRAFT.underDeg) * DEG, run = AIR_CRAFT.aheadM;
   return { eye, target, craft: { x: eye[0] + fx * run, y: y - run * Math.tan(d), z: eye[2] + fz * run, heading: h } };

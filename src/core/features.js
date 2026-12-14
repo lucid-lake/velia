@@ -426,6 +426,10 @@ export const POLICIES = Object.freeze({
   phoneClouds: { fixed: true, axes: 'form', aliases: '?phoneclouds=full|off, ?profile=form:phone',
     why: 'the clouds (the live march into the sky key: 5 compute pipelines, about 15 MB of textures) on a tablet or a desktop; a phone\'s sky stays clear',
     tier: (p, c) => (c.flags.phoneclouds === 'full' ? 'full' : c.flags.phoneclouds === 'off' ? 'off' : phoneOnly(p, c) ? 'off' : 'full') },
+  // --- the near clouds (v2/render/cloudsNear.js): air mode's per-pixel march of the clouds within 4 km, over the thermals ---
+  nearClouds: { fixed: true, axes: 'form, gpu', aliases: '?nearclouds=0|1',
+    why: 'air mode\'s near cloud march (a quarter-resolution march with reprojection, about 40 MB of textures) on a desktop or a tablet at L0-L1, where the ladder has measured the room; at L2-L3 and on a phone the far key alone draws the clouds',
+    tier: (p, c) => (c.flags.nearclouds === '0' ? 'off' : c.flags.nearclouds === '1' ? 'on' : !desktopLike(p) || lite(p) ? 'off' : 'on') },
   // v2's keys panel and its H tab (v2/ui/keyHelp.js): the desktop's help wherever the cockpit is (a desktop, a tablet; its H tab is a
   // tap target); a phone's flat controls keep their own. Live: a keyboard that joins brings the tab
   keyHelp: { fixed: false, axes: 'input, form', aliases: '?keyhelp=0|1',

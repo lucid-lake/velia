@@ -308,6 +308,20 @@ Sail's start, cam E, 09:00, 15:56) against v1, and v1's recipe ported at the sou
   granite within 16 and the snow cap within 30 of v1's, the night within 3 of before), `v2/tests/terrain-shadow.test.mjs`
   (the projection's behaviour; LAND_LOOK is v1's FAR_LOOK).
 
+## The near clouds (air mode: render/cloudsNear.js, sim/cloudsNear.js)
+
+In air mode on a desktop or a tablet at L0-L1 (`nearClouds` policy, `?nearclouds=0|1`), the clouds within 4 km are marched per pixel and
+composited onto the resolved frame before the bloom and the tone map; the key keeps the rest. Sail never loads it.
+- **One density.** The march and the key both include `CLOUD_SHARED_WGSL` (baseDensity, erode, the light). The near march takes the share
+  `1 - handW(t)` of the density, the key `handW(t)`, a smoothstep over `NEAR.blendM` either side of `NEAR.handM` (4 km, `?nearhand=`): the two
+  sum to the one function at every distance. The finer shape tile (96³ over 1 km, four Worley octaves) fades out by 600 m, before the blend.
+- **Per frame.** depth (the farthest of each block's samples, MSAA read by `textureLoad`: WebGPU has no depth resolve) → march (one texel in four,
+  2 × 2 pattern; 48 m steps in empty air on the thermal map's coverage, 30 m in a cloud; a 3-sample sun-ward light march; three scattering
+  octaves) → resolve (reproject by the cloud's distance, clamp to the fresh range) → composite (depth-guided bilinear). The grid is at most 1 Mpx.
+- **Cost** (Chrome, 2880 × 1800 backing, the cumulus scene flown under, into and through a cloud, quiet Mac, `tools/air-budget.mjs --gpu --off nearclouds`):
+  1.24 ms for the layer (mean and p25), the pass's own timer 1.17 to 1.35 ms; 0 frames over 33 ms. +26.6 MB at that size (12.8 MB at 1280 × 720).
+  L2-L3 and phones: no pipelines, no textures, 0 ms. Safari: not measured.
+
 ## The birds (render/birds.js, sim/birds.js, engine/birdAudio.js)
 
 v1's birds (`src/birds/`) on v2: the osprey pair (one hunts round the boat: patrol, hover, plunge,

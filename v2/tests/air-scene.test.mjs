@@ -8,20 +8,20 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 const ground = () => 120;
 
-test('the four scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
-  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'town']);
+test('the five scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
+  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'cumulus', 'town']);
   const births = new Set(CURRENT_WATERS.regions.flatMap((r) => (r.birthplaces ?? []).map((b) => b.id)));
   for (const [id, s] of Object.entries(AIR_SCENES)) {
     assert.ok(births.has(s.birth), `${id}: ${s.birth} is a start (its region's detail loads)`);
     const f = parseV2Flags(`?${airQuery(id)}`);
     assert.equal(f.airscene, id); assert.equal(f.birth, s.birth); assert.equal(+f.hour, s.hour);
   }
-  assert.deepEqual([100, 800, 300, 600], Object.values(AIR_SCENES).map((s) => s.aglM), 'the heights the design names');
+  assert.deepEqual([100, 800, 300, 600], Object.values(AIR_SCENES).filter((s) => s.at).map((s) => s.aglM), 'the heights the design names');
   assert.equal(airQuery('nope'), null);
 });
 
 test('the path: the eye at its height over the view\'s ground, looking down at its pitch onto that ground, flying level along the heading', () => {
-  for (const s of Object.values(AIR_SCENES)) {
+  for (const s of Object.values(AIR_SCENES).filter((x) => x.at)) {
     const P0 = airPose(s, 0, ground), P1 = airPose(s, 10, ground);
     assert.equal(P0.eye[1], 120 + s.aglM);
     const d = [P0.target[0] - P0.eye[0], P0.target[1] - P0.eye[1], P0.target[2] - P0.eye[2]], L = Math.hypot(...d);
@@ -35,6 +35,16 @@ test('the path: the eye at its height over the view\'s ground, looking down at i
     const c = P0.craft, under = Math.atan2(P0.eye[1] - c.y, Math.hypot(c.x - P0.eye[0], c.z - P0.eye[2])) * 180 / Math.PI;
     assert.ok(Math.abs(under - (s.pitchDeg + AIR_CRAFT.underDeg)) < 1e-6, 'the craft just under the view\'s axis'); assert.equal(c.heading, h);
   }
+});
+
+test('a path from a start (the cumulus): the eye climbs and flies along the heading from its start, the view level, the craft just under the axis', () => {
+  const s = AIR_SCENES.cumulus, P0 = airPose(s, 0, ground), P1 = airPose(s, 20, ground);
+  assert.deepEqual(P0.eye, s.from);
+  assert.ok(Math.abs(P1.eye[1] - (s.from[1] + 20 * s.climbMs)) < 1e-9, 'climbing');
+  assert.ok(Math.abs(Math.hypot(P1.eye[0] - P0.eye[0], P1.eye[2] - P0.eye[2]) - 20 * s.speedMs) < 1e-9, 'at its speed');
+  assert.ok(P1.eye[2] < P0.eye[2], 'north (−z) at heading 0');
+  assert.equal(P0.target[1], P0.eye[1], 'a level view');
+  assert.ok(P0.craft.y < P0.eye[1], 'the craft under the axis');
 });
 
 test('the played glider: asked in once the card is down, then placed on the path each step with the path\'s eye as its camera', async () => {

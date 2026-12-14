@@ -15,6 +15,7 @@ import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the clouds' sh
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { KEY, DECK, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch } from '../sim/clouds.js';
 import { THERMAL_CLOUDS, rasterClouds, mapCentre, skyWeight } from '../sim/thermalClouds.js';
+import { NEAR } from '../sim/cloudsNear.js';
 
 // WebGPU's constants, with their spec values where there is no GPU (the node tests run createClouds on a fake device)
 const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8 };
@@ -22,7 +23,7 @@ const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 
 // --- the noise (the JS twins: sim/clouds.js hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw) ---
-const NOISE_WGSL = `
+export const NOISE_WGSL = `
 fn hash3(x: u32, y: u32, z: u32, seed: u32) -> f32 {
   var h = x * 374761393u + y * 668265263u + z * 2147483647u + seed * 1442695041u;
   h = (h ^ (h >> 13u)) * 1274126177u;
@@ -99,26 +100,9 @@ ${NOISE_WGSL}
   textureStore(outW, vec2i(g.xy), vec4f(stretchF(w.x, ${STRETCH.weather[0]}, ${STRETCH.weather[1]}), stretchF(w.y, ${STRETCH.weather[0]}, ${STRETCH.weather[1]}), 0.0, 1.0));
 }`;
 
-// --- the key march: one thread a key texel in this frame's row band ---
-export const KEY_WGSL = (frameStruct, [W, H], steps = KEY.steps) => `${frameStruct}
-@group(0) @binding(0) var<uniform> F: Frame;
-${ATMO_WGSL}
-${CLOUD_STRUCT}
-@group(1) @binding(0) var<uniform> CL: CloudU;
-@group(1) @binding(1) var tNoise: texture_3d<f32>;
-@group(1) @binding(2) var tWeather: texture_2d<f32>;
-@group(1) @binding(3) var sRep: sampler;
-@group(1) @binding(4) var tT: texture_2d<f32>;
-@group(1) @binding(5) var tV: texture_2d<f32>;
-@group(1) @binding(6) var sLin: sampler;
-@group(1) @binding(7) var sView: sampler;
-struct Light { sky: vec4f, sun: vec4f }
-@group(1) @binding(8) var<storage, read> LIGHT: Light;
-@group(1) @binding(9) var outKey: texture_storage_2d_array<rgba16float, write>;
-@group(1) @binding(10) var outDist: texture_storage_2d_array<r32float, write>;
-@group(1) @binding(11) var tTherm: texture_2d<f32>;   // air mode: the thermals' clouds round CL.i.yz (sim/thermalClouds.js rasterClouds)
-${TRANS_READ}
-${NIGHT_SKY_WGSL}
+// --- the shared density and light (the key's march and the near march read one function: render/cloudsNear.js) ---
+// the bindings both shaders declare under these names: F (the frame), CL (the params), tNoise, tWeather, sRep, tTherm, sLin, tT, tV, sView, LIGHT
+export const CLOUD_SHARED_WGSL = `
 // the air between the eye and the deck: the day sky, and by night the airglow at the drawn sky's share (NIGHT.cloudHaze: the whole
 // glow made the far deck glow blue over the clear sky) and the moon's glow whole, both along d (the horizon's azimuth, feat/v2-night-clouds).
 // The town domes at the cloud's own height dT (fix/v2-fireworks-view-clouds: taken at the horizon's 1°, every far cloud of the
@@ -127,10 +111,12 @@ ${NIGHT_SKY_WGSL}
 fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, horizonElev(Rg + F.sky.z)), 0.0).rgb * F.sky.x) + nightSkyKD(d, ${NIGHT.cloudHaze.toFixed(3)}, 0.0) + nightDomes(dT) * ${NIGHT.cloudDomes.toFixed(3)}; }
 // the moon's light on the deck (feat/v2-night-clouds): its share of the night land light (sky.js moonShare: the phase and the height)
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
-const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const NL = ${KEY.lightSteps};
-const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0; const MAXD = ${KEY.maxDistance}.0;
+const NL = ${KEY.lightSteps};
+const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0;
 const THERM_M = ${THERMAL_CLOUDS.map.spanM}.0; const THERM_FADE = vec2f(${THERMAL_CLOUDS.fadeM[0]}.0, ${THERMAL_CLOUDS.fadeM[1]}.0); const THERM_RAMP = ${(30 / THERMAL_CLOUDS.thickM).toFixed(4)};
-fn hashT(x: u32, y: u32) -> f32 { var h = x * 374761393u + y * 668265263u + 7u * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967296.0; }
+// air mode with the near march on (CL.h.z the hand-over distance, 0 off): the one density is shared by two marches over the ray, the near one's
+// share 1 - handW(t) and the key's handW(t); the two sum to 1 at every distance, so the optical depth of the whole ray is the one function's
+fn handW(t: f32) -> f32 { return select(1.0, smoothstep(CL.h.z - ${NEAR.blendM}.0, CL.h.z + ${NEAR.blendM}.0, t), CL.h.z > 0.0); }
 // the storm cell's weight at p (0 fair; 1 inside the cell's core): the shared weather state's cell
 // #18: v1's cellMask (src/weather/uniforms.js), without its cover (the callers weight by CL.d.w): the trailing side (upwind,
 // behind the core) stretched, the rain's grey stratiform tail following the towers, and the anvil spreading aloft once the
@@ -185,9 +171,68 @@ fn erode(b: Base) -> f32 {
   return clamp((b.d - dm * 0.3) / 0.7, 0.0, 1.0);
 }
 fn hg(c: f32, g: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) / (4.0 * PI); }
+const OCT_A = vec3f(${NEAR.octaves.a.join(', ')}); const OCT_B = vec3f(${NEAR.octaves.b.join(', ')}); const OCT_C = vec3f(${NEAR.octaves.c.join(', ')});
+// the three-lobe phase with the lobes' eccentricity scaled by e (an octave's), × 4π (1 for an isotropic cloud): Henyey and Greenstein 1941
+fn phaseN(c: f32, e: f32) -> f32 {
+  return (hg(c, ${NEAR.phase.fwd} * e) * ${NEAR.phase.wFwd} + hg(c, ${NEAR.phase.silver} * e) * ${NEAR.phase.wSilver} + hg(c, ${NEAR.phase.back} * e) * ${NEAR.phase.wBack}) * 4.0 * PI;
+}
+// the sun's light at a sample whose optical depth toward the sun is od, cosine c to the view: the multiple-scattering octaves of reduced extinction,
+// contribution and eccentricity (Wrenninge 2015; Bouthors et al. 2008). The key and the near march both read it in air mode with the near march
+// on, so a cloud is lit the same either side of the hand-over
+fn sunScatter(od: f32, dens: f32, c: f32) -> f32 {
+  var ms = 0.0;
+  for (var n = 0; n < 3; n++) { ms += OCT_B[n] * exp(-od * dens * OCT_A[n]) * (phaseN(c, OCT_C[n]) + select(0.0, 0.1, n == 0)); }
+  return max(ms, CL.d.w * 0.06 * phaseN(c, 1.0));
+}
+struct Lit { sun: vec3f, top: vec3f, bot: vec3f, ph: f32, step: f32, s: vec3f }
+// the light of the deck along a ray from ro, whose first cloud sits where the storm cell weighs cn: the sun's (or by night the moon's)
+// irradiance at the deck's height through the air above it, the sky's mean radiance above and a third of it below, and the sun's direction
+fn litBase(ro: vec3f, cn: f32) -> Lit {
+  let th0 = CL.b.w; let base = CL.b.z;
+  let sunS = normalize(F.sun.xyz);
+  let moonLit = sunS.y < -0.07;
+  let s = select(sunS, normalize(F.moon.xyz), moonLit);
+  let rC = Rg + F.sky.z - F.cam.y * 0.001 + (base + 0.5 * th0) * 0.001;
+  var li: Lit;
+  // fix(v2) cloud colour: × CL.g, v1's sky light (E, not E / π) and v1's camera (sim/clouds.js cloudLightMatch); 1 at night
+  li.sun = F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) / PI * CL.g.x;
+  if (moonLit) { li.sun = MOON_DECK * moonShare() * transAt(rC, max(s.y, 0.0)) * (1.0 - smoothstep(-0.14, -0.07, sunS.y)) * F.storm.y; }
+  let skyL = LIGHT.sky.rgb / PI * CL.g.y;
+  let skyC = mix(vec3f(dot(skyL, vec3f(0.2126, 0.7152, 0.0722))), skyL, CL.g.z);
+  li.top = (skyC + nightSkyK(vec3f(0.0, 1.0, 0.0), ${NIGHT.cloudAir.toFixed(3)})) * (1.0 - 0.15 * CL.e.y * cn) * mix(1.0, ${NIGHT.cloudNight.toFixed(3)}, min(F.night.x, 1.0));   // look/v2-night-look: by night the deck takes NIGHT.cloudNight of the sky's light (the night's exposure doubled; grey-blue, not lit white)   // M5e: the cell takes less of the sky's light (v1's deck kept lit edges: 2026-11-13, brighter)
+  li.bot = li.top * (0.33 + 0.6 * F.storm.x * F.rain.x);   // M5e: in the rain the deck's undersides take more of the sky's light (v1's storm deck reads lit grey, 2026-11-13: brighter)
+  li.ph = 1.0;
+  li.step = (th0 + CL.e.x * 0.35) * 0.5 / f32(NL);   // #18: v1's lightThickness: in a thunderhead the sun's ray reaches further (0 slab: the old step)
+  li.s = s;
+  return li;
+}
+`;
+
+// --- the key march: one thread a key texel in this frame's row band ---
+export const KEY_WGSL = (frameStruct, [W, H], steps = KEY.steps) => `${frameStruct}
+@group(0) @binding(0) var<uniform> F: Frame;
+${ATMO_WGSL}
+${CLOUD_STRUCT}
+@group(1) @binding(0) var<uniform> CL: CloudU;
+@group(1) @binding(1) var tNoise: texture_3d<f32>;
+@group(1) @binding(2) var tWeather: texture_2d<f32>;
+@group(1) @binding(3) var sRep: sampler;
+@group(1) @binding(4) var tT: texture_2d<f32>;
+@group(1) @binding(5) var tV: texture_2d<f32>;
+@group(1) @binding(6) var sLin: sampler;
+@group(1) @binding(7) var sView: sampler;
+struct Light { sky: vec4f, sun: vec4f }
+@group(1) @binding(8) var<storage, read> LIGHT: Light;
+@group(1) @binding(9) var outKey: texture_storage_2d_array<rgba16float, write>;
+@group(1) @binding(10) var outDist: texture_storage_2d_array<r32float, write>;
+@group(1) @binding(11) var tTherm: texture_2d<f32>;   // air mode: the thermals' clouds round CL.i.yz (sim/thermalClouds.js rasterClouds)
+${TRANS_READ}
+${NIGHT_SKY_WGSL}
+${CLOUD_SHARED_WGSL}
+const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const MAXD = ${KEY.maxDistance}.0;
+fn hashT(x: u32, y: u32) -> f32 { var h = x * 374761393u + y * 668265263u + 7u * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967296.0; }
 // one segment of the march: n samples, quadratically spaced from t0 to t1, into the running light, transmittance and
 // distance sum
-struct Lit { sun: vec3f, top: vec3f, bot: vec3f, ph: f32, step: f32 }
 struct Acc { L: vec3f, T: f32, tSum: f32 }
 fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32, li: Lit, acc: ptr<function, Acc>) {
   let dens = CL.e.z; let th0 = CL.b.w; let seg = t1 - t0;
@@ -199,7 +244,7 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
     let b = baseDensity(p);
     if (b.d > 0.0) {
       let m = cellAt(p);   // M5e: v1's storm hooks: dense towers (hard cauliflower edges, dark bases), the sky's light scattered in sideways
-      let d = erode(b) * smoothstep(0.0, 20.0, t) * (1.0 + 1.6 * m * CL.d.w);
+      let d = erode(b) * smoothstep(0.0, 20.0, t) * handW(t) * (1.0 + 1.6 * m * CL.d.w);
       if (d > 0.002) {
         var od = 0.0;
         for (var k = 0; k < NL; k++) {
@@ -210,7 +255,7 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
         let beer = exp(-od * dens); let beerSoft = exp(-od * dens * 0.12) * 0.25;
         let powder = 1.0 - exp(-sigma * 120.0);
         // #18: v1's sunFloor: inside a thunderhead the light scatters on (0 with no storm: the old value)
-        let sunL = li.sun * max(max(beer, beerSoft), CL.d.w * 0.06) * li.ph * mix(0.5, 1.0, powder);
+        let sunL = li.sun * select(max(max(beer, beerSoft), CL.d.w * 0.06) * li.ph, sunScatter(od, dens, dot(dir, s)), CL.h.z > 0.0) * mix(0.5, 1.0, powder);
         let odUp = (baseDensity(p + vec3f(0.0, th0 * 0.06, 0.0)).d + baseDensity(p + vec3f(0.0, th0 * 0.18, 0.0)).d) * th0 * 0.125;
         let skyVis = max(exp(-odUp * dens), CL.d.w * 0.3);   // #18: v1's skyFloor (no black voids in a dense cell)
         let amb = max(mix(li.bot, li.top * skyVis, b.h), li.top * 0.8 * m * CL.d.w * F.rain.x);   // #18: M5e's floor in the cell only in the rain (outside it lit the anvil's base near white)
@@ -240,27 +285,13 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
   if (ro.y > base && ro.y < top) { tNear = 0.0; }
   tFar = min(tFar, MAXD);
+  if (CL.h.z > 0.0) { tNear = max(tNear, CL.h.z - ${NEAR.blendM}.0); }   // the near march holds the ray up to the hand-over
   if (tFar > tNear && (dir.y > 1e-5 || CL.i.x > 0.5)) {
-    // the light: the sun's irradiance at the deck's height through the air above it (E / π: the one-octave Beer term
-    // loses what multiple scattering carries, v1's sweep), the sky's mean radiance (the frame's record / π) at the top,
-    // a third of it below (the ground's bounce), plus the night's floor
-    // feat/v2-night-clouds: once the sun is well under the deck's horizon (sine −0.07, about −4°, where its light there is
-    // already 0) the deck's light is the moon's, faded in from that switch so nothing steps
-    let sunS = normalize(F.sun.xyz);
-    let moonLit = sunS.y < -0.07;
-    let s = select(sunS, normalize(F.moon.xyz), moonLit);
-    let rC = Rg + F.sky.z - F.cam.y * 0.001 + (base + 0.5 * th0) * 0.001;
-    var li: Lit;
-    // fix(v2) cloud colour: × CL.g, v1's sky light (E, not E / π) and v1's camera (sim/clouds.js cloudLightMatch); 1 at night
-    li.sun = F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) / PI * CL.g.x;
-    if (moonLit) { li.sun = MOON_DECK * moonShare() * transAt(rC, max(s.y, 0.0)) * (1.0 - smoothstep(-0.14, -0.07, sunS.y)) * F.storm.y; }
-    let skyL = LIGHT.sky.rgb / PI * CL.g.y;
-    let skyC = mix(vec3f(dot(skyL, vec3f(0.2126, 0.7152, 0.0722))), skyL, CL.g.z);
-    li.top = (skyC + nightSkyK(vec3f(0.0, 1.0, 0.0), ${NIGHT.cloudAir.toFixed(3)})) * (1.0 - 0.15 * CL.e.y * cellAt(ro + dir * tNear)) * mix(1.0, ${NIGHT.cloudNight.toFixed(3)}, min(F.night.x, 1.0));   // look/v2-night-look: by night the deck takes NIGHT.cloudNight of the sky's light (the night's exposure doubled; grey-blue, not lit white)   // M5e: the cell takes less of the sky's light (v1's deck kept lit edges: 2026-11-13, brighter)
-    li.bot = li.top * (0.33 + 0.6 * F.storm.x * F.rain.x);   // M5e: in the rain the deck's undersides take more of the sky's light (v1's storm deck reads lit grey, 2026-11-13: brighter)
+    // the light (litBase: shared with the near march), the sun's irradiance through the air above the deck, the sky's mean radiance, the moon's by night
+    var li = litBase(ro, cellAt(ro + dir * tNear));
+    let s = li.s;
     let c = dot(dir, s);
     li.ph = (hg(c, 0.6) * 0.7 + hg(c, -0.25) * 0.3) * 4.0 * PI + 0.1;
-    li.step = (th0 + CL.e.x * 0.35) * 0.5 / f32(NL);   // #18: v1's lightThickness: in a thunderhead the sun's ray reaches further (0 slab: the old step)
     let jit = hashT(g.x, y);
     marchSeg(ro, dir, s, tNear, tFar, N, jit, li, &acc);
     L = acc.L; T = acc.T; let tSum = acc.tSum;
@@ -338,7 +369,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   const sched = createKeySchedule({ rows: H });
   const deckNow = { ...DECK, ...deck };
   const state = { on: off ? false : !!on, drift: [0, 0], t: 0, cur: 0, prev: 0, fade: 1, row0: 0, rows: 0, layer: 0, seed, night: 0, weather: null, eyeAt: null, full: 0, bakes: 0,
-    air: null, airSky: null, eyeWas: null };
+    air: null, airSky: null, eyeWas: null, near: 0 };
   fillParams(params, state);
   device.queue.writeBuffer(paramsBuf, 0, params);
 
@@ -380,7 +411,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
     // the cloud textures' bytes (key with its mips and layers, distances, the noise, the weather map), for the phone A/B
     texBytes: [key, dist, noise, weather].reduce((a, t) => a + (t.width || 0) * (t.height || 0) * (t.depthOrArrayLayers || 0) * (t === key ? 8 * (4 / 3) : 4), 0) };
   return {
-    bind, size, params, paramsBuf, textures: { key, dist, noise, weather }, stats, schedule: sched,
+    bind, size, params, paramsBuf, textures: { key, dist, noise, weather }, therm, sRep, stats, schedule: sched,
     get on() { return state.on; },
     get deck() { return deckNow; },   // M5e: the deck's numbers now (the weather menu eases its coverage; the storm reads its base and thickness)
     // the key march on the registry (at load): the sky's LUTs, samplers and light record
@@ -419,7 +450,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
     // holds the full sphere and the slab sits on the ceiling, so a switch re-bakes the whole key; the eye's 100 m re-bake is off (a wing
     // moves that in 3 s: the whole key's 5 ms each time), the key keeps its band a frame, and only a jump of KEY.jumpM in one frame (a
     // launch, a retry) re-bakes it
-    update({ wind, t = 0, eye, night = 0, weather = null, deck: deckIn = null, drift = null, sunElevDeg = 90, cut = 0, air = null }) {
+    update({ wind, t = 0, eye, night = 0, weather = null, deck: deckIn = null, drift = null, sunElevDeg = 90, cut = 0, air = null, near = 0 }) {
       if (deckIn) Object.assign(deckNow, deckIn);
       if (off) { state.t = t; state.rows = 0; return null; }   // the params stay as made at load: on = 0, the readers see T = 1
       state.weather = weather; state.night = night; state.t = t;
@@ -429,6 +460,8 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       const moved = (a, m) => !!(eye && a && Math.hypot(eye[0] - a[0], eye[1] - a[1], eye[2] - a[2]) > m);
       if (air ? moved(state.eyeWas, KEY.jumpM) : moved(state.eyeAt, KEY.cutM)) all = true;
       if (!!air !== !!state.air) all = true;
+      if (!!near !== !!state.near) all = true;   // the near march takes the ray up to its hand-over: the key's rays change at once
+      state.near = near;
       state.eyeWas = eye ? [eye[0], eye[1], eye[2]] : null;
       airSky(air);
       if (state.cut != null && cut !== state.cut) all = true;
@@ -441,7 +474,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       if (st) { state.cur = st.cur; state.prev = st.prev; state.fade = st.fade; state.row0 = st.row0; state.rows = st.rows; state.layer = st.layer; if (all) stats.full++; }
       else { state.rows = 0; }
       pending = state.rows;
-      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air });
+      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air, near: state.near });
       params[22] = state.rows;
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;

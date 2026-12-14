@@ -1,0 +1,129 @@
+// The near cloud march's rules (v2/sim/cloudsNear.js): the hand-over that splits the density between the near march and the far key,
+// the grid's pixel cap and the march's cost cap, the 2 × 2 pattern and its jitter, and the scattering sum the key and the march share.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves } from '../sim/cloudsNear.js';
+import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
+import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
+import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
+import { createPipelineRegistry } from '../engine/pipelines.js';
+
+test('the seam: the near march keeps 1 − w and the key w of one density, so the two marches carry the whole ray\'s optical depth at every distance', () => {
+  // the density at a point is one function D(p); the near march samples D · (1 − w(t)), the key D · w(t): the sum is D, and a ray's
+  // transmittance through both is the transmittance through D alone, at 4 km and a kilometre either side
+  const D = (t) => 0.02 * (1 + Math.sin(t * 0.013));   // any density along the ray
+  let whole = 0, near = 0, far = 0;
+  for (let t = 0; t < 8000; t += 10) { whole += D(t) * 10; near += D(t) * (1 - handWeight(t)) * 10; far += D(t) * handWeight(t) * 10; }
+  assert.ok(Math.abs(near + far - whole) < 1e-9, `${near + far} vs ${whole}`);
+  assert.ok(Math.abs(Math.exp(-near) * Math.exp(-far) - Math.exp(-whole)) < 1e-12);
+  for (const t of [0, 1000, 3000, NEAR.handM - NEAR.blendM]) assert.equal(handWeight(t), 0, `the near march alone at ${t} m`);
+  for (const t of [NEAR.handM + NEAR.blendM, 6000, 30000]) assert.equal(handWeight(t), 1, `the key alone at ${t} m`);
+  assert.ok(Math.abs(handWeight(NEAR.handM) - 0.5) < 1e-12, 'half each at the hand-over');
+  let last = 0; for (let t = 3000; t <= 5000; t += 25) { const w = handWeight(t); assert.ok(w >= last, 'rises with distance'); last = w; }
+});
+
+test('the seam, in the shaders: the march and the key read the one density source, and the finer octaves are gone before the blend begins', () => {
+  const F = 'struct Frame { x: vec4f }';
+  assert.ok(MARCH_WGSL(F).includes(CLOUD_SHARED_WGSL) && KEY_WGSL(F, KEY.desktop).includes(CLOUD_SHARED_WGSL), 'baseDensity, erode, the light: one text in both');
+  assert.ok(NEAR.fine.fadeM[1] <= NEAR.handM - NEAR.blendM, `the fine tile fades out by ${NEAR.fine.fadeM[1]} m, the blend starts at ${NEAR.handM - NEAR.blendM} m`);
+});
+
+test('the hand-over distance reaches the shaders through the params record, air mode only', () => {
+  const p = new Float32Array(PARAM_FLOATS);
+  fillParams(p, { deck: DECK, air: { baseM: 1100, thickM: 900, cx: 0, cz: 0, weight: 1 }, near: NEAR.handM });
+  assert.equal(p[30], NEAR.handM, 'air mode with the march on');
+  fillParams(p, { deck: DECK, air: { baseM: 1100, thickM: 900, cx: 0, cz: 0, weight: 1 }, near: 0 });
+  assert.equal(p[30], 0, 'the march off: the key holds the whole ray');
+  fillParams(p, { deck: DECK, near: NEAR.handM });
+  assert.equal(p[30], 0, 'Sail: never a hand-over, whatever is asked');
+});
+
+test('the grid: a texel covers at least 2 × 2 pixels and the grid never passes the pixel cap, from a phone to 8K', () => {
+  for (const [w, h] of [[390, 844], [1280, 720], [1920, 1080], [2560, 1600], [3840, 2160], [5120, 2880], [7680, 4320]]) {
+    const [qw, qh, s] = nearSize(w, h);
+    assert.ok(s >= NEAR.scaleMin, `${w} × ${h}: s ${s}`);
+    assert.ok(qw * qh <= NEAR.pxCap, `${w} × ${h}: ${qw * qh} texels`);
+    assert.ok(qw * s >= w && qh * s >= h, 'the grid covers the frame');
+    assert.ok(s === NEAR.scaleMin || (qw - 1) * (qh - 1) * (s - 1) ** 2 <= w * h || (Math.ceil(w / (s - 1)) * Math.ceil(h / (s - 1))) > NEAR.pxCap, 'the finest grid under the cap');
+  }
+  assert.deepEqual(nearSize(1280, 720), [640, 360, 2], 'a quarter of the pixels where the cap allows');
+});
+
+test('the march\'s cost cap: at most a quarter of the capped grid\'s rays a frame, each with a bounded number of density samples', () => {
+  const [qw, qh] = nearSize(7680, 4320), b = rayBudget(qw, qh);
+  assert.ok(b.rays <= NEAR.pxCap / 4 + qw + qh, `${b.rays} rays`);
+  const per = b.steps / b.rays;
+  assert.ok(per <= NEAR.maxIter + NEAR.maxCloudSteps * 5, `${per} samples a ray`);
+  assert.ok(NEAR.maxCloudSteps < NEAR.maxIter, 'the in-coverage steps are capped below the loop');
+  assert.ok(b.steps <= (NEAR.pxCap / 4 + qw + qh) * per, `${b.steps} density samples a frame at the worst: the cap's, whatever the frame`);
+  const small = rayBudget(...nearSize(1280, 720));
+  assert.ok(b.steps > small.steps, 'a bigger frame draws more rays, up to the cap');
+});
+
+test('the pattern draws all four texels of a 2 × 2 block in four frames, and the jitter never repeats in a block', () => {
+  const seen = new Set(); for (let n = 0; n < 4; n++) seen.add(phaseTexel(n).join(','));
+  assert.equal(seen.size, 4);
+  assert.deepEqual(phaseTexel(5), phaseTexel(1), 'a cycle of four');
+  const js = Array.from({ length: 64 }, (_, n) => jitter(n));
+  assert.ok(js.every((j) => j >= 0 && j < 1));
+  assert.equal(new Set(js.map((j) => j.toFixed(6))).size, 64, 'no frame repeats an offset');
+  // a low-discrepancy sequence: every tenth of the ray is visited within 12 frames
+  assert.equal(new Set(js.slice(0, 12).map((j) => Math.floor(j * 10))).size, 10);
+  assert.equal(jitter(7), jitter(7), 'determined by the frame number alone');
+});
+
+test('the scattering sum the key and the march share: forward-lobed, dimmer with depth but never black, and the key\'s old brightness on average', () => {
+  assert.ok(phaseFn(0.95) > 3 * phaseFn(0), 'a silver lining: forward light is the brightest');
+  assert.ok(phaseFn(-0.7) > phaseFn(0) * 0.5, 'a back lobe');
+  for (const c of [-0.5, 0, 0.8]) {
+    let last = Infinity;
+    for (const od of [0, 0.5, 1, 2, 4, 8]) { const v = octaves(od, c); assert.ok(v < last, `darker with depth at c ${c}`); last = v; }
+    assert.ok(octaves(8, c) > 0.02 * octaves(0, c), 'the reduced-extinction octaves keep the depths lit: a single Beer term would be 0.0003 of the surface');
+  }
+  // the key's own sun term (sim/clouds.js phase, Beer with its soft floor): the ratio's geometric mean over the grid of depths and angles is 1
+  let s = 0, n = 0;
+  for (const c of [-0.9, -0.5, 0, 0.5, 0.8, 0.95]) for (const od of [0, 0.25, 0.5, 1, 2, 4, 8]) {
+    s += Math.log(octaves(od, c) / (Math.max(Math.exp(-od), Math.exp(-od * 0.12) * 0.25) * keyPhase(c))); n++;
+  }
+  assert.ok(Math.abs(Math.exp(s / n) - 1) < 0.1, `the mean ratio ${Math.exp(s / n).toFixed(2)}`);
+});
+
+// a fake device: enough of WebGPU for createCloudsNear to declare its resources and pipelines without a GPU
+function nearOn(msaa = [1, 4]) {
+  const view = () => ({}), dev = {
+    createTexture: (d) => ({ ...d, createView: view, destroy() {} }), createSampler: () => ({}), createBuffer: (d) => ({ size: d.size }),
+    createBindGroupLayout: (d) => ({ entries: d.entries }), createBindGroup: (d) => ({ entries: d.entries }), createPipelineLayout: (d) => d,
+    createShaderModule: ({ label, code }) => ({ label, code, getCompilationInfo: async () => ({ messages: [] }) }),
+    createComputePipelineAsync: async (d) => ({ label: d.label }), createRenderPipelineAsync: async (d) => ({ label: d.label }),
+    queue: { writeBuffer() {}, writeTexture() {}, submit() {} }, pushErrorScope() {}, popErrorScope: async () => null,
+  };
+  const reg = createPipelineRegistry(dev, { errors: [] }), passes = [];
+  const graph = { hdrFormat: 'rgba16float', msaa: 1, targets: {}, onResize() {}, addPass: (p) => passes.push(p) };
+  const clouds = { paramsBuf: {}, textures: { noise: { createView: view }, weather: { createView: view } }, sRep: {}, therm: { createView: view }, on: true, stats: { air: { weight: 1 } } };
+  const sky = { textures: { tT: { createView: view }, tV: { createView: view } }, samplers: { sLin: {}, sView: {} }, lightBuf: {} };
+  const near = createCloudsNear({ device: dev, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', sky, clouds, graph, counts: msaa });
+  return { near, reg, passes, clouds };
+}
+
+test('the near march declares seven pipelines in its own group and one graph pass after the scene, and builds nothing after seal', async () => {
+  const { near, reg, passes } = nearOn();
+  assert.deepEqual(passes.map((p) => p.name), ['cloud-near'], 'one pass of its own');
+  assert.equal(await reg.buildAll(), 7);
+  assert.deepEqual(reg.names().filter((n) => n.startsWith('cloud-')).sort(), ['cloud-fine', 'cloud-near-comp@1x', 'cloud-near-comp@4x', 'cloud-near-depth@1x', 'cloud-near-depth@4x', 'cloud-near-march', 'cloud-near-resolve']);
+  reg.seal();
+  assert.equal(reg.late, 0);
+  assert.equal(near.active, false, 'nothing runs before a frame asks');
+});
+
+test('frame: the hand-over distance in air mode with a cloud to draw; 0 in Sail, with the layer off, or with no cloud', () => {
+  const { near, clouds } = nearOn();
+  const a = { layer: true, air: { n: 4 }, clouds, storm: { on: 0 }, hand: 0, eye: [0, 1300, 0], viewProj: new Float32Array(16) };
+  assert.equal(near.frame(a), NEAR.handM, 'air mode: the hand-over');
+  assert.equal(near.frame({ ...a, hand: 2200 }), 2200, '?nearhand= moves it');
+  assert.equal(near.frame({ ...a, air: null }), 0, 'Sail: never');
+  assert.equal(near.frame({ ...a, layer: false }), 0, 'the layer switch');
+  assert.equal(near.frame({ ...a, air: { n: 0 } }), 0, 'an air sky with no cloud');
+  assert.equal(near.frame({ ...a, air: { n: 0 }, storm: { on: 1 } }), NEAR.handM, 'a storm cell counts as a cloud');
+  assert.equal(near.frame({ ...a, clouds: { on: false, stats: clouds.stats } }), 0, 'the key off: no march');
+  assert.equal(near.frame({ ...a, clouds: { on: true, stats: { air: { weight: 0 } } } }), 0, 'the thermal clouds weighted out');
+});
