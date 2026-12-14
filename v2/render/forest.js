@@ -52,9 +52,13 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
 // oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree; boughs
-// (gap, arch, flank): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; grow: the far crowns' extra width
-// over growAt m, which closes a stand
-export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]), grow: 0.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.65, arch: 0.5, flank: 0.4, lop: 0.3, clump: 0.7, tone: 0.15, value: 1.1, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]) });
+// (gap, arch, flank, lop, clump): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; the crown's lopsidedness and its clumps;
+// grow: the far crowns' extra width over growAt m, which closes a stand
+export const ABOVE = Object.freeze({
+  flat: [65, 75], down: [30, 50], look: [60, 80], side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
+  grow: 0.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.65, arch: 0.5, flank: 0.4, lop: 0.3, clump: 0.7,
+  tone: 0.15, value: 1.1, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]),
+});
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
   const a = Math.sin(ABOVE.look[0] * Math.PI / 180), b = Math.sin(ABOVE.look[1] * Math.PI / 180), t = Math.min(1, Math.max(0, (sinDown - a) / (b - a)));
