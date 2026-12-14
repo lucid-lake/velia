@@ -805,7 +805,8 @@ async function boot() {
   if (flags.weather === 'storm' && stormOn) reg.release('storm');
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
-  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPE_ORDER, { lanes: pipeLanes });   // four groups released at once where four compile at once
+  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear');   // the near march's group exists only where it is on (a phone builds none)
+  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // four groups released at once where four compile at once
   // ?compileOnly=1 (tools/ci/compile-wgsl.mjs): the build's result and every module's text on the hook
   const compiled = (ok) => {
     hook.compile = { ok, failure: reg.failure, late: reg.late, built: reg.built, declared: reg.names().length, errors: errors.slice() };
@@ -1757,10 +1758,10 @@ async function boot() {
   const coverTier = () => (buildFirst ? 'view' : feature('compileCover').tier);
   const viewInfo = () => ({ landed: firstView.landed, total: firstView.total, names: firstView.names(), items: firstView.items(), cover: coverTier() });   // the caption's line, the bar's share (ui/loading.js L.view)
   // the groups the card waits for (the race kit's: raceKitG) and their shaders: one list
-  const cardGroups = () => coverGroups(coverTier(), { order: PIPE_ORDER, view: viewGroups(), extra: [plugins.has('glider') && 'glider', raceKitG].filter(Boolean) });
+  const cardGroups = () => coverGroups(coverTier(), { order: PIPES, view: viewGroups(), extra: [plugins.has('glider') && 'glider', raceKitG].filter(Boolean) });
   const viewPipes = () => coverCount(reg, cardGroups(), (g) => pipeQ.has(g));
   function firstViewOpen() { viewOpened = true; const fv = firstView.state(); lmFact('firstView', { why: fv.why, ms: fv.ms, late: fv.late, at: fv.at }); window.__veliaLoading?.ready?.(); }
-  const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPE_ORDER, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
+  const viewGroups = () => firstViewGroups(buildFirst ? PHONE_ORDER : PIPES, { modeGroups: modePipes(), now: { night: nightOn && sunNow.elevDeg < 2, storm: storm.weather.on > 0.01, [RACE_PIPE]: !!regatta?.on || !!raceProps?.active, fireworks: plugins.has('fireworks') && eveningBoot } });
   firstView
     // a phone (buildFirst): its modes stay dimmed until every pipeline is built and the lake's whole grids, her models, the forest and the
     // towns are in (engine/buildGate.js, the build card says so), and the kayak fleet is made with its group: its card waits only for the rest
@@ -1872,7 +1873,7 @@ async function boot() {
   // or the practice marks on) jumps the queue. The span 'pipes.late' times the whole background build (the load report)
   let pipesLateMarked = false;
   // held-compiler: the compiles hold the page's thread (src/core/features.js compileCover)
-  const held = createHeldWatch({ building: () => pipeQ.started && !PIPE_ORDER.every((g) => pipeQ.has(g)), onHeld: (ms) => { profile.setQuirk('held-compiler', true); lmFact('compileHeld', { ms: Math.round(ms), card: !firstView.open }); } });
+  const held = createHeldWatch({ building: () => pipeQ.started && !PIPES.every((g) => pipeQ.has(g)), onHeld: (ms) => { profile.setQuirk('held-compiler', true); lmFact('compileHeld', { ms: Math.round(ms), card: !firstView.open }); } });
   // a 'card' cover however set (the frames, ?profile=): the glider's chunk, a long ceiling
   let coverCard = false;
   function pipesTick() {
@@ -1888,7 +1889,7 @@ async function boot() {
     if (!PG.night && nightOn && sunNow.elevDeg < 2) pipeQ.now('night');
     if (!PG.storm && storm.weather.on > 0.01) pipeQ.now('storm');
     if (!PG.regatta && (regatta?.on || raceProps?.active || raceProps?.stats.lake)) pipeQ.now(RACE_PIPE);
-    if (pipesLateMarked && !pipeQ.pending.length && PIPE_ORDER.every((g) => pipeQ.has(g))) { lmEnd('pipes.late'); pipesLateMarked = false; lmFact('pipesLate', reg.groups()); }
+    if (pipesLateMarked && !pipeQ.pending.length && PIPES.every((g) => pipeQ.has(g))) { lmEnd('pipes.late'); pipesLateMarked = false; lmFact('pipesLate', reg.groups()); }
   }
   // the phone's build gate (engine/buildGate.js): every pipeline at the active count, the group building now, the first view's
   // assets (the lake's grids and the boat's models: the stream's end; the forest's and the towns' data); the span 'modes' (the
@@ -2210,7 +2211,7 @@ async function boot() {
     const racing = !!regatta?.racing?.();
     if (racing && (!raceQ.active || regatta.raceN !== raceSeen)) { raceSeen = regatta.raceN; raceQ.start(now, Q.level); }
     else if (!racing && raceQ.active) raceQ.stop(now);
-    ladder.hold(racing || (coverCard && !PIPE_ORDER.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
+    ladder.hold(racing || (coverCard && !PIPES.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
     const rq = racing && qHold == null && P.gov && Q.source !== 'pinned' ? raceQ.feed(dtMs, now, regatta.quiet()) : null;
     if (rq) {
       if (rq.rung === 'level') { applyLevel(rq.level, `${Q.startWhy} · ${rq.why}`, false, now); ladder.force(rq.level, now); }
