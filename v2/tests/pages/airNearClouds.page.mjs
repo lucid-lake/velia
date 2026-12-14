@@ -69,7 +69,7 @@ try {
   await frames(page, 120);
   const air = await near(page);
   check(air.on === true && air.frames > 60, `aloft: the near march runs (${JSON.stringify(air)})`);
-  check(air.grid[0] * air.grid[1] <= 1e6 && air.scale >= 2, `its grid ${air.grid} stays under 1 Mpx`);
+  check(air.grid[0] * air.grid[1] <= 5e5 && air.scale >= 2, `its grid ${air.grid} stays under 0.5 Mpx`);
   check(air.rays === Math.ceil(air.grid[0] / 2) * Math.ceil(air.grid[1] / 2) && air.rays <= 0.26e6, `one texel in four a frame: ${air.rays} rays`);
   const A = await shot(page);
   check(bright(A) > 0.01, `a cloud stands in the sky at ${held.cloud} (${(bright(A) * 100).toFixed(1)} % bright pixels)`);

@@ -49,6 +49,23 @@ test('the grid: a texel covers at least 2 × 2 pixels and the grid never passes 
   assert.deepEqual(nearSize(1280, 720), [640, 360, 2], 'a quarter of the pixels where the cap allows');
 });
 
+test('the laptop margin: a 2x laptop window (the 3.4 Mpx backing store) draws 3 x 3 blocks under 0.4 Mpx, a 1x one 2 x 2; the budget the go bar was measured on', () => {
+  const [qw, qh, s] = nearSize(2332, 1458);
+  assert.equal(s, 3, '2332 x 1458: 3 x 3 pixels a texel');
+  assert.ok(qw * qh < 4e5, `${qw * qh} texels`);
+  assert.deepEqual(nearSize(1440, 900), [720, 450, 2], 'a 1x laptop keeps the quarter of the pixels');
+  assert.equal(NEAR.pxCap, 5e5, 'half a megapixel: the lever the 2026-12-13 review asked for');
+});
+
+test('the modelling reaches a kilometre: the fine octaves are whole at 1 km (the old fade left a smooth cloud there) and gone by the blend', () => {
+  const [a, b] = NEAR.fine.fadeM;
+  assert.ok(a >= 1000, `the fade starts at ${a} m: full detail at 1 km`);
+  assert.ok(b <= NEAR.handM - NEAR.blendM, 'gone before the blend');
+  assert.ok(NEAR.fine.edge > 0 && NEAR.fine.edge < 1 && NEAR.fine.amp > 0.3, 'the edge remap and the stronger erosion are set');
+  const wgsl = MARCH_WGSL('struct Frame { x: vec4f }');
+  assert.ok(wgsl.includes(`, ${NEAR.fine.edge} * k)`) && wgsl.includes(`* ${NEAR.fine.amp} * k`), 'the shader reads them');
+});
+
 test('the march\'s cost cap: at most a quarter of the capped grid\'s rays a frame, each with a bounded number of density samples', () => {
   const [qw, qh] = nearSize(7680, 4320), b = rayBudget(qw, qh);
   assert.ok(b.rays <= NEAR.pxCap / 4 + qw + qh, `${b.rays} rays`);

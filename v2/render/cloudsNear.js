@@ -120,7 +120,8 @@ fn erodeNear(b: Base, t: f32) -> f32 {
   let f = textureSampleLevel(tFine, sRep, (b.q + vec3f(0.0, CL.c.z * 2.0, 0.0)) / FINE_M, 0.0);
   let fd = f.r * 0.4 + f.g * 0.3 + f.b * 0.2 + f.a * 0.1;
   let fm = mix(fd, 1.0 - fd, clamp(b.he * 4.0, 0.0, 1.0));
-  return clamp(e - (fm - 0.4) * 0.3 * k, 0.0, 1.0);
+  let r = clamp(e - (fm - 0.4) * ${NEAR.fine.amp} * k, 0.0, 1.0);
+  return mix(r, clamp((r - 0.14) / 0.5, 0.0, 1.0), ${NEAR.fine.edge} * k);
 }
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {

@@ -15,12 +15,12 @@
 
 export const NEAR = Object.freeze({
   handM: 4000, blendM: 250,        // the key keeps a ray from handM − blendM; the near march ends at handM + blendM; between, the two split the density
-  pxCap: 1e6,                      // the march's grid at most this many texels (a 4K backing store draws a coarser grid)
+  pxCap: 5e5,                      // the march's grid at most this many texels (0.5 Mpx: a 2x laptop backing store draws 4 x 4 blocks, 0.32 Mpx; a 1x one, 2 x 2)
   scaleMin: 2,                     // a texel covers at least 2 × 2 frame pixels: a quarter of the pixels
   emptyStepM: 48,                  // a step through air with no coverage under it (a coverage texel is 78 m)
   cloudStepM: 30, cloudStepGrow: 0.01,   // a step in a cloud: 30 m at the eye, +1 % of the distance
   maxIter: 160, maxCloudSteps: 64, // the loop's cap, and the most steps in coverage
-  fine: Object.freeze({ side: 96, spanM: 1000, fadeM: Object.freeze([300, 600]), periods: Object.freeze([6, 12, 24, 48]) }),   // the finer tile, and where it fades out
+  fine: Object.freeze({ amp: 0.5, edge: 0.7, side: 96, spanM: 1000, fadeM: Object.freeze([1200, 2800]), periods: Object.freeze([6, 12, 24, 48]) }),   // the finer tile, and where it fades out
   octaves: Object.freeze({ a: Object.freeze([1, 0.2, 0.12]), b: Object.freeze([0.62, 0.23, 0.08]), c: Object.freeze([1, 0.5, 0.25]) }),   // extinction, contribution, eccentricity per octave: fitted to the key's old sun term (Sail's) over od 0 to 8, cos −0.9 to 0.95, so the air sky keeps its brightness
   phase: Object.freeze({ fwd: 0.6, silver: 0.9, back: -0.25, wFwd: 0.62, wSilver: 0.1, wBack: 0.28 }),   // the three lobes' g and weights
   history: 0.4,                    // the share of a new sample taken into a reprojected texel
