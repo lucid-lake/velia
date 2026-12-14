@@ -26,7 +26,8 @@ export const AIR_FLOOR = Object.freeze({
   pool: 0.5,            // a lone crown's own shade pool: its weight over the stand's (duff and the dark, at most this share)
   poolAt: Object.freeze([0.3, 0.9]),   // the map's shade at the pixel over which the pool grows
   standDark: 0.55,      // the floor's value in a closed stand (its albedo × this)
-  open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),   // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
+  // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
+  open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),
   crownM: 8,            // m: the far canopy's crown spacing from the air
   farFade: Object.freeze([4, 10]),   // m of a pixel's footprint over which the far crowns fade to their mean
   farMean: 0.75,        // the crowns' and gaps' mean tone (divided out, so the blanket's mean holds as they fade)

@@ -932,7 +932,8 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   var col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
   col *= airLift(U.air.x, s.y);
   // from above a bough is lit on the sun's side of its ridge and shaded on the far side, a hard split (ABOVE.lit): the cone's own light
-  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.15, 0.3, dot(normalize(n0.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))))), tpk * spk.x * smoothstep(0.1, 0.35, spk.w));
+  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.15, 0.3, dot(normalize(n0.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))))),
+    tpk * spk.x * smoothstep(0.1, 0.35, spk.w));
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
