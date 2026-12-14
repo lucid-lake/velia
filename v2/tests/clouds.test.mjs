@@ -188,8 +188,9 @@ test('the guard: five pipelines at load (the speed pass: + the blend; the far wa
 
 test('the WGSL carries the key\'s size and the march\'s constants; the readers bind 7, 8, 9 of the sky-read group', () => {
   const k = KEY_WGSL('struct Frame { x: vec4f }', KEY.desktop);
-  assert.ok(k.includes(`const W = ${KEY.desktop[0]}.0; const H = ${KEY.desktop[1]}.0; const N = ${KEY.steps}; const NL = ${KEY.lightSteps};`));
-  assert.ok(k.includes(`const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0; const MAXD = ${KEY.maxDistance}.0;`));
+  assert.ok(k.includes(`const W = ${KEY.desktop[0]}.0; const H = ${KEY.desktop[1]}.0; const N = ${KEY.steps}; const MAXD = ${KEY.maxDistance}.0;`));
+  assert.ok(k.includes(`const NL = ${KEY.lightSteps};`));
+  assert.ok(k.includes(`const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0;`));
   for (const [lo, hi] of [STRETCH.shape, STRETCH.detail]) assert.ok(NOISE_BAKE_WGSL.includes(`${lo}, ${hi}`), 'the bake uses the tested stretch bounds');
   assert.ok(WEATHER_BAKE_WGSL.includes(`${STRETCH.weather[0]}, ${STRETCH.weather[1]}`));
   const r = CLOUD_READ(1);

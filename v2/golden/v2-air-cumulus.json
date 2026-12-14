@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-cumulus",
+  "url": "http://127.0.0.1:5174/?airscene=cumulus&birth=fannette&hour=13&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "air mode: under a thermal cumulus over the lake at noon, climbing into its edge (airScene.js cumulus)"
+}

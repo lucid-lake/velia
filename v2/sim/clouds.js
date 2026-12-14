@@ -129,7 +129,7 @@ export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH) {
 // air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
 // ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
 export const PARAM_FLOATS = 36;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1], air = null }) {
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1], air = null, near = 0 }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
   out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
@@ -139,8 +139,8 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   out[20] = seed; out[21] = night; out[22] = 0; out[23] = 0;
   out[24] = match[0]; out[25] = match[1]; out[26] = match[2]; out[27] = 0;
   // #18: the towers' growth (v1's cellMask spreads the anvil with it); storm round 2: the cell's drift (unit x, z: the one wind's
-  // steering flow, v2/sim/storm.js); 30 spare
-  out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = 0; out[31] = w.on ? w.tall : 0;
+  // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)
+  out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = air ? near : 0; out[31] = w.on ? w.tall : 0;
   out[32] = air ? 1 : 0; out[33] = air ? air.cx : 0; out[34] = air ? air.cz : 0; out[35] = air ? air.weight : 0;
   return out;
 }

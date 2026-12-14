@@ -49,7 +49,8 @@ import { createCaustics } from './render/caustics.js';
 import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
-import { skyMenu } from './sim/gliderSky.js';   // the Weather menu (v2's numbers: Clear has no cloud; the sky a page opens on) and the glider sky
+import { createCloudsNear } from './render/cloudsNear.js';
+import { skyMenu } from './sim/gliderSky.js';   // the Weather menu and the glider sky
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
@@ -182,10 +183,8 @@ let viewOpened = false;   // the first view open (firstViewOpen: the loading car
 window.__velia = hook; hook.focus = focus;   // hook.focus: the page tests read the stack (top(), stack(), holder(code), who(code))
 let navTgNow = null;   // the frame's beacon target (sim/waymark.js targetOf: a pin, the race's next mark, Cruise's, Sail's mark): the Chart's nearest place reads it
 const t0 = performance.now();
-// perf(v2) iOS pipelines: the deferred groups in the order they are built after the first frame (the boat's models first:
-// the hero; then what the opening view shows; then what waits for a time, a weather or a mode); PIPE_SLOW_MS, the first
-// frame's set slower than this marks a slow compiler (engine/pipelines.js)
-const PIPE_ORDER = ['boatModels', 'ground', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'shore', 'rocks', 'water-alt', 'tessie', 'probes', 'birds', 'under', 'night', 'storm', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js). The crew's figures (kayaks: their skin) right after her models, then the towns (the marina's docks and buildings) and the craft (boatfx): the people and the marina early in the load, not last; the ground's one small mip pipeline second (the photo tiles, fetched from the first frame, upload once it is built) and the shore's spray before the rocks
+// the deferred pipeline groups, in the order built after the first frame; PIPE_SLOW_MS: a first set slower than this marks a slow compiler
+const PIPE_ORDER = ['boatModels', 'ground', 'boatDetail', 'kayaks', 'towns', 'boatfx', 'post', 'forest', 'shore', 'rocks', 'water-alt', 'tessie', 'probes', 'birds', 'under', 'night', 'storm', 'cloudsnear', ...modePipes(), 'fireworks', 'sweep'];   // modePipes(): each mode's own groups (engine/modes.js); the people and the marina early, the ground's mip pipeline second, the shore's spray before the rocks
 const CRUISE = modeRow('cruise'), REGATTA = modeRow('regatta');   // the two chunk modes this page loads (cruiseLoad, regattaLoad)
 const RACE_PIPE = REGATTA.pipes[0];   // the race's pipeline group (the props, lines and fleet: built behind the card)
 const PIPE_SLOW_MS = 1500;
@@ -706,7 +705,7 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => { forest?.setAirParts(layer); Object.assign(L, { terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
+  const setLayers = () => { forest?.setAirParts(layer); Object.assign(L, { nearclouds: layer('nearclouds'), terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
@@ -715,7 +714,8 @@ async function boot() {
   let pgAll = !pipesDefer;
   const readPG = () => { if (pgAll) return; let all = true; for (const g of Object.keys(PG)) { PG[g] = PG[g] || reg.ready(g); all &&= PG[g]; } pgAll = all; };
   graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && !regatta?.on) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
-  graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
+  graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
+  const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march (its pass: onto the resolved frame)
   if (cockpit?.peek) { graph.addPass({ name: 'ck-peek', kind: 'custom', encode(enc, ctx, c, ts) { const r = cockpit.peek.encode(enc, ts); if (r) c.calls += 1; return r; } }); graph.onResize((t) => cockpit.peek.source(t.resolveView, t.w, t.h)); if (graph.targets.resolveView) cockpit.peek.source(graph.targets.resolveView, graph.targets.w, graph.targets.h); }   // the binoculars' eyepieces: the frame's centre for the next frame's cockpit (render/cockpit.js PEEK)
   const S = { race: false, uw: false };   // the plug-ins' draw slots: this pass's race and eye-under (living/lakePlugins.js)
   function sceneDraw(pass, ctx, c) {
@@ -1602,7 +1602,8 @@ async function boot() {
     const lookNow = wlook.update({ cover: deckCover.value, on: storm.weather.on, dark: storm.weather.dark, rain: storm.weather.rain, gold: storm.weather.gold, t: clock.t, cut: clock.cuts });   // the weather's look, eased
     water.setWind(seaNow(windStorm));   // v1's sea at the boat (spectrum.js): the tables rebuilt only when the wind moves, re-weighted by the fetch
     coverNow = coverAt();
-    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky });   // a time cut re-bakes the key at once; M5a: the drift, the key schedule's step, its params (one writeBuffer); M5e: the storm cell, the menu's coverage
+    const nearM = cloudsNear?.frame({ layer: L.nearclouds, air: airSky, clouds, storm: storm.weather, hand: flags.nearhand, eye, viewProj }) ?? 0;
+    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky, near: nearM });   // a time cut re-bakes the key at once
     // the readback window sits on the boat (its float reads it); without one, on the eye as M2
     const g = B ? water.centreFor(B.state.x, B.state.z, clock.t) : water.centreFor(eye[0], eye[2], clock.t);
     underFill();   // phase 2a: the eye's depth under the drawn surface at the lens (play as Tessie only; 0 otherwise)
@@ -1930,7 +1931,7 @@ async function boot() {
         grids: terrain.grids, instances: terrain.selector.count, perLevel: Array.from(terrain.selector.perLevel), overflow: terrain.selector.overflow, triangles: terrain.triangles, probe: probeResult, heightAt0: +terrain.field.height(eye[0], eye[2]).toFixed(3), log: ts.log },
       stream: { ...stream, worstFrameMs: +stream.worstFrameMs.toFixed(2), worstCpuMs: +stream.worstCpuMs.toFixed(2), uploadMsMax: +stream.uploadMsMax.toFixed(2) },
       forest: forest ? { ...forest.stats, log: undefined, variant: pickVariant(flags), atlas: forest.atlas } : null,
-      clouds: clouds.stats,
+      clouds: clouds.stats, cloudsNear: cloudsNear?.stats ?? null,
       ground: ground.stats, rocks: rocks?.stats ?? null, tshadow: tshadow.stats,   // M5c
       mirrors: feature('boatMirrors').tier === 'all' ? { boats: boatR?.mirrorStats ?? null, kayaks: plug('kayaks')?.stats()?.render ? { calls: plug('kayaks').stats().render.mirrorCalls ?? 0, triangles: plug('kayaks').stats().render.mirrorTris ?? 0 } : null } : null,   // the boats' mirrors in the water
       ...plugins.stats('living'),   // kayaks (living/lakePlugins.js)
