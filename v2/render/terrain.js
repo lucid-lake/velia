@@ -773,10 +773,16 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
         // photo's crown colour left on the floor between the cards), a meadow in its gaps where the ground is open (the open ground's
         // understory weight); once a pixel spans several crowns (FLOOR_PHOTO), the photo's closed stand again, as off the map
-        let under = max(smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz), smoothstep(0.3, 0.8, fshare));
+        // the crowns' share of the ground round here (the map's shade over a few texels: the stand's own, the fill's trees too): the
+        // ground between them lies in the stand's shade, needle duff, never a pale tan floor
+        let scStand = smoothstep(${AIR_FLOOR.stand[0].toFixed(2)}, ${AIR_FLOOR.stand[1].toFixed(2)}, cmapOne(p.xz, 100.0, vec2f(1.0, 0.0), TU.cmap.xyz, cmapHalf(false)).x);
+        // and the pool under a single tree in the open: the map's own shade at the pixel, so a lone crown's ground is duff too
+        let sc = max(scStand, ${AIR_FLOOR.pool.toFixed(2)} * smoothstep(${AIR_FLOOR.poolAt[0].toFixed(2)}, ${AIR_FLOOR.poolAt[1].toFixed(2)}, cm.x));
+        let under = max(max(smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz), smoothstep(0.3, 0.8, fshare)), sc);
         let wD = under * aw * (1.0 - top * smoothstep(${FLOOR_PHOTO.a.toFixed(1)}, ${FLOOR_PHOTO.b.toFixed(1)}, fp));
         let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;
         if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x, s.xz), wD); }
+        A *= 1.0 - ${(1 - AIR_FLOOR.standDark).toFixed(2)} * sc * aw;
         if (wM > 0.01) { A = mix(A, airMeadow(p.xz, fp), wM); }
       }
     }
@@ -818,6 +824,16 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     if (cmW > 0.0 && TU.cmap3.w > 0.5) {
       let slab = max(cliffS, ph.bare * top * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmW * (1.0 - snow);
       if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
+    }
+    // air mode: the open ground between the stands is a forest floor, never a pale even tan: duff darker than the photo's sand, in patches
+    // of 3 to 12 m (dark duff and manzanita against paler gravel), their grain at 1 m; the mean holds as a pixel spans them
+    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+      let og = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h) * (1.0 - smoothstep(0.6, 1.0, steep)) * (1.0 - beach) * (1.0 - lowFlat) * ${AIR_FLOOR.open.dark.toFixed(2)};
+      if (og > 0.0) {
+        let mot = vnoise(p.xz / 11.0 + vec2f(3.3, 8.1)) * 0.5 + vnoise(p.xz / 3.4 + vec2f(5.7, 1.9)) * 0.35 + vnoise(p.xz / 1.1 + vec2f(2.2, 6.4)) * 0.15;
+        let pt = mix(smoothstep(${AIR_FLOOR.open.patch[0].toFixed(2)}, ${AIR_FLOOR.open.patch[1].toFixed(2)}, mot), 0.5, smoothstep(6.0, 16.0, fp));
+        A = mix(A, A * ${v3(AIR_FLOOR.open.tint)} * mix(${AIR_FLOOR.open.low.toFixed(2)}, ${AIR_FLOOR.open.high.toFixed(2)}, pt), og);
+      }
     }
     // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
     // sand (tan to beige), richer lawn green, the same on every shore of the lake (checked against the bay's NAIP: beach 178,167,141)
@@ -1034,7 +1050,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           let gw = 1.0 - smoothstep(6.0, 20.0, fp);
           var grain = 0.0; if (gw > 0.0) { grain = (vnoise(p.xz / 14.0) - 0.5) * 0.5 + (vnoise(p.xz / 45.0 + vec2f(7.1, 3.3)) - 0.5) * 0.4; }
           var Ac = ${v3(CANOPY.look.albedo)} * (0.82 + 0.36 * vnoise(p.xz / 230.0)) * (1.0 + grain * gw) * mix(0.7, 1.0, sqrt(saturate(cg.x * 3.0)));
-          Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top));   // tall stands (the firs) a bluer green
+          Ac = mix(Ac, Ac * vec3f(0.86, 0.96, 1.12), smoothstep(14.0, 32.0, top) * (1.0 - step(0.5, TU.cmap2.x)));   // tall stands (the firs) a bluer green (never from the air: the crowns there are olive, as the cards')
           Ac *= standTone(p.xz);   // the stand's own tone, the cards' (forest/variety.js): mixed stands read as patches${ground?.crownVar > 0 ? '\n          Ac *= crownPatch(p.xz);   // a start\'s own stands of light and dark, of fir and pine (the cards\' crownK)' : ''}
           // the ski areas' stand: a closed canopy, darker than the open blanket, in its crowns' and gullies' shade (above)
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }

@@ -51,8 +51,15 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // Looking steeply down (the camera's pitch past look[0]° to look[1]°: U.air.z), the cards lie flat from down[0]° to down[1]° already,
 // so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
-// oliveMin of the way to olive
-export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], bias: 2.0, tone: 0.15, value: 0.8, oliveMin: 0.55, olive: Object.freeze([1.12, 1.0, 0.62]) });
+// oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree; boughs
+// (gap, arch, flank, lop, clump): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; the crown's lopsidedness and its clumps;
+// lit: a bough's value on the sun's far side and on its sun side (one hard split on the cone);
+// grow: the far crowns' extra width over growAt m, which closes a stand
+export const ABOVE = Object.freeze({
+  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.55, 1.6]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
+  grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.4, arch: 1.3, flank: 0.7, lop: 0.3, clump: 0.7,
+  tone: 0.15, value: 2.0, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]),
+});
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
   const a = Math.sin(ABOVE.look[0] * Math.PI / 180), b = Math.sin(ABOVE.look[1] * Math.PI / 180), t = Math.min(1, Math.max(0, (sinDown - a) / (b - a)));
@@ -550,6 +557,9 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
     let kAir = min(1.0, (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y) * (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y));
     k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
+    // air mode: the far crowns are drawn wider (ABOVE.grow, the card's vertex), so fewer cover the ground: the count falls with the width (half of what holds the cover; the closed carpet stays)
+    let kGrow = 1.0 / pow(1.0 + U.air.x * ${f(ABOVE.grow)} * smoothstep(${f(ABOVE.growAt[0])}, ${f(ABOVE.growAt[1])}, d), 1.0);
+    k *= kGrow;
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
     keep = u < k;
   }
@@ -643,6 +653,14 @@ fn barkK(layer: u32) -> vec3f {
   if (${SHAPES.map((s, l) => (s.id.startsWith('jeffrey') || s.id.startsWith('aspen') ? `layer == ${l}u` : null)).filter(Boolean).join(' || ')}) { return vec3f(1.0); }
   return vec3f(${V.bark.map((x) => x.toFixed(3)).join(', ')});
 }` : ''}
+// a crown seen from above: its own value (± tone) and its cast toward olive (the one grade of the cards' top view and the near trees)
+fn topTone(seed: u32) -> vec3f {
+  return ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0))
+    * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
+}
+// air mode's exposure under a low sun: the stand's own shading takes most of a grazing sun from the crowns, so seen from above at golden
+// hour the forest would sit near black; its light is lifted by ABOVE.lift as the sun falls (the sine of its elevation, ABOVE.liftSun)
+fn airLift(air: f32, sunY: f32) -> f32 { return 1.0 + air * ${f(ABOVE.lift)} * (1.0 - smoothstep(${f(ABOVE.liftSun[0])}, ${f(ABOVE.liftSun[1])}, sunY)); }
 fn rotY(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 fn sunAt(h: f32, s: vec3f) -> vec3f {
   let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
@@ -762,7 +780,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let yaw = hash01(seed) * 6.2831853; let cy = cos(yaw); let sy = sin(yaw);
   // the lidar crown's radius (a shrub: as wide as tall). T1: up to 2.2 × the height (was 1.6: the clamp held most crowns,
   // so every tree of a species had one width); the snag and the shrub keep 1.6 (a stem is not widened)
-  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed);   // (a crown ± its own width: forest/variety.js)
+  let dEye = length(F.cam.xyz - vec3f(rec.x, rec.z, rec.y));   // (air mode: the far crowns widen with it, to close a stand)
+  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed) * (1.0 + U.air.x * ${f(ABOVE.grow)} * smoothstep(${f(ABOVE.growAt[0])}, ${f(ABOVE.growAt[1])}, dEye));   // (a crown ± its own width: forest/variety.js)
   // sunk 0.25 m + 1.5 % so a trunk's foot never floats on a slope; a shrub (layer 6) only 0.08 m: its skirt lies on the ground
   let sink = select(0.25 + 0.015 * h, 0.08, layer == 6u);
   let base = vec3f(rec.x, rec.z - sink, rec.y);
@@ -808,9 +827,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // T1: a hue per tree, ± 4 % toward olive or blue-green (a red fir leans blue; 2026-12-02: never toward a yellow-green), its value ± 12 %
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
-  let topW = U.air.x * select(0.0, we, fe0 + 1u >= NE);
-  let topK = ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0))
-    * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
+  let topW = U.air.x * max(select(0.0, we, fe0 + 1u >= NE), ${f(ABOVE.side)});
+  let topK = topTone(seed);
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
@@ -821,6 +839,41 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
 fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
   let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)});   // half a texel: never the next frame's
   return vec2f((f32(fa) + clamp(uv.x, m.x, 1.0 - m.x)) / f32(NA), (f32(fe) + clamp(uv.y, m.y, 1.0 - m.y)) / f32(NE));
+}
+// the crown from straight above: the boughs radiating from the leader in two whorls (a tier's boughs, each its own reach, their
+// order turning a little with the radius), a bough a ridge with a lit and a shaded flank, the gaps between them dark; q: the tile's
+// point over the crown's radius, fq: a pixel's width on it. -> (the boughs' share 0..1, the outer gaps' cut 0..1, across the bough
+// -1..1, how far out 0..1); once a pixel spans several boughs (fq past 0.08) it fades to its mean, so no shimmer from far
+fn topSpokes(q: vec2f, sd: u32, fq: f32) -> vec4f {
+  let r = length(q); let th = atan2(q.y, q.x) * 0.15915494;
+  // a crown is lopsided: its reach swells and shrinks round the leader (two slow waves, each tree its own phases) and its leader sits off-centre
+  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
+  let ang = th * 6.2831853;
+  let lop = 1.0 + ${f(ABOVE.lop)} * (0.6 * sin(ang + ph.x) + 0.4 * sin(2.0 * ang + ph.y));
+  var m = 0.0; var ac = 0.0;
+  for (var s = 0u; s < 2u; s++) {
+    let n = select(10.0 + floor(4.0 * hash01(sd ^ 0x11u)), 15.0 + floor(5.0 * hash01(sd ^ 0x23u)), s == 1u);
+    let a = th * n + 8.0 * hash01(sd ^ (0x31u + s)) + r * select(0.8, -0.6, s == 1u);
+    let k = floor(a); let kk = k - n * floor(k / n);
+    let hb = hash01((sd * 31u) ^ (u32(kk) * 2654435761u) ^ (s * 977u));
+    let hj = hash01((sd * 17u) ^ (u32(kk) * 40503u) ^ (s * 613u));   // (this bough's own sideways drift and width)
+    let reach = (0.55 + 0.8 * hb) * select(1.0, 0.72, s == 1u) * lop;
+    let across = (fract(a) - 0.5 + 0.5 * (hj - 0.5)) * 2.0;
+    let dm = abs(across) * 3.1415927 * max(r, 0.02) / n;
+    // a bough tapers to a point and carries its side twigs (a sawtooth along it, fading to its mean once a pixel spans one); the reach's fringe: needles' tips
+    let tw = mix(0.7 + 0.6 * abs(fract(r * (11.0 + 6.0 * hj) + hb * 5.0) - 0.5) * 2.0, 1.0, smoothstep(0.05, 0.16, fq));
+    let wid = (0.12 + 0.13 * hj) * tw * (1.0 - 0.9 * saturate(r / reach));
+    let fr = reach * (1.0 + 0.16 * (hash01(sd ^ (u32(floor((th + 0.5) * 64.0)) * 2246822519u)) - 0.5) * (1.0 - smoothstep(0.05, 0.14, fq)));
+    let c = saturate((wid - dm) / max(fq, 1e-3) + 0.5) * saturate((fr - r) / max(fq, 1e-3) + 0.5);
+    if (c > m) { m = c; ac = across; }
+  }
+  // boughs clump: a slow cut across the crown merges neighbours into masses and leaves its own gaps
+  let cl = 0.5 + 0.5 * sin(q.x * 5.3 + ph.y) * sin(q.y * 4.7 + ph.z);
+  m = max(m, ${f(ABOVE.clump)} * smoothstep(0.35, 0.8, cl) * (1.0 - smoothstep(0.4, 0.95, r)));
+  m = max(m, 1.0 - smoothstep(0.16, 0.3, r));   // (the leader's core: the boughs meet there)
+  let far = smoothstep(0.08, 0.3, fq);
+  m = mix(m, 0.6, far);
+  return vec4f(m, (1.0 - m) * smoothstep(0.3, 0.55, r) * (1.0 - far), ac, saturate(r));
 }
 fn topUV(uv: vec2f) -> vec2f { let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)}); return clamp(uv, m, 1.0 - m); }
 struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
@@ -838,8 +891,13 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let ut = topUV(v.uv23.xy);
   let a0 = textureSample(tA, sA, u0, L); let a1 = textureSample(tA, sA, u1, L);
   var a2 = vec4f(0.0); var a3 = vec4f(0.0);
+  // the boughs of a conifer's top view (topSpokes), read for every card (a derivative), used where the top tile is
+  let Sh = SH[layer];
+  let qt = (ut - 0.5) * 2.0 * Sh.R / Sh.rho;
+  let spk = topSpokes(qt, u32(v.rot.w * 40000.0), length(fwidth(qt)));
+  let tpk = select(0.0, 1.0, top && Sh.kind < 2.5);
   if (raised) {
-    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a3 = a2; }
+    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a2.a *= 1.0 - tpk * spk.y; a3 = a2; }
     else { a2 = textureSample(tA, sA, u2, L); a3 = textureSample(tA, sA, u3, L); }
   }
   // the outline: the frames' falling alphas mixed, then cut (a frame's edge moves toward the next, never doubles)
@@ -849,12 +907,18 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let b0 = textureSample(tN, sA, u0, L); let b1 = textureSample(tN, sA, u1, L);
   var b2 = vec4f(0.0); var b3 = vec4f(0.0);
   if (raised) {
-    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b3 = b2; }
+    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b2.y *= mix(1.0, mix(${f(ABOVE.gap)}, 1.0, spk.x), tpk * smoothstep(0.1, 0.35, spk.w)); b3 = b2; }
     else { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
   }
   // the channels: each frame by its weight and its own alpha (a frame whose texel lies outside its outline says little)
   let wc = v.w * vec4f(a0.a, a1.a, a2.a, a3.a); let ws = max(wc.x + wc.y + wc.z + wc.w, 1e-4);
-  let nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
+  var nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
+  {
+    // a bough from above arches: its top slopes away from the leader and to its two flanks, the sun's side lit, the far side shaded
+    let rd = normalize(vec2f(qt.x, -qt.y) + vec2f(1e-5, 0.0)); let tg = vec2f(-rd.y, rd.x);
+    let tilt = (rd * (${f(ABOVE.arch)} * spk.w) + tg * (${f(ABOVE.flank)} * spk.z)) * spk.x * tpk * (v.w.z + v.w.w);
+    nl0 = normalize(nl0 + vec3f(tilt.x, 0.0, tilt.y));
+  }
   let B = (wc.x * b0 + wc.y * b1 + wc.z * b2 + wc.w * b3) / ws;
   // the unit frame's normal into the world (its x and z scaled by the crown, y by the height), turned with the tree
   let n0 = normalize(rotY(vec3f(nl0.x * v.rot.z, nl0.y, nl0.z * v.rot.z), v.rot.x, v.rot.y));
@@ -865,7 +929,11 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let dz = (B.x - 0.5) * 2.0 * (S.R + 0.5);   // (the bake's range: the frame's half-width + half the height, for the raised rows)
   let rel = v.ofs.xyz + v.dW.xyz * dz;   // from the stem's foot (world m)
   let wt = v.world + v.dW.xyz * dz;
-  let col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
+  var col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
+  col *= airLift(U.air.x, s.y);
+  // from above a bough is lit on the sun's side of its ridge and shaded on the far side, a hard split (ABOVE.lit): the cone's own light
+  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.15, 0.3, dot(normalize(n0.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))))),
+    tpk * spk.x * smoothstep(0.1, 0.35, spk.w));
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
@@ -1010,7 +1078,8 @@ struct NV {
   o.bp = a.pos; o.n = a.nrm; o.mat = a.mat; o.tx = a.tx; o.rel = ofs;
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
@@ -1096,7 +1165,8 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let B = vec4f(0.5, ao, tone, select(0.0, 1.0, bark));
   let selfS = v.sunK * mix(1.0, smoothstep(0.12, 0.55, B.y), ${f(NEAR_LIGHT.aoMix)});
   let V = normalize(F.cam.xyz - v.world);
-  let col = treeColor(n0, B, v.rel, v.world, v.world, V, h, v.misc.z, v.hue.w, v.hue.xyz, v.misc.x, layer, selfS, select(select(vec3f(1.0), vec3f(${NEAR_LIGHT.dead.join(', ')}), sd < -1.5), vec3f(${NEAR_LIGHT.bough.join(', ')}), sd >= 0.0)${V.bark ? ' * barkK(layer)' : ''});
+  var col = treeColor(n0, B, v.rel, v.world, v.world, V, h, v.misc.z, v.hue.w, v.hue.xyz, v.misc.x, layer, selfS, select(select(vec3f(1.0), vec3f(${NEAR_LIGHT.dead.join(', ')}), sd < -1.5), vec3f(${NEAR_LIGHT.bough.join(', ')}), sd >= 0.0)${V.bark ? ' * barkK(layer)' : ''});
+  col *= airLift(U.air.x, normalize(F.sun.xyz).y);
   var out = aerialLand(col, v.pos.xy, v.world);
   let toP = v.world - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let kc = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * kc.a + kc.rgb; }
