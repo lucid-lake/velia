@@ -825,6 +825,16 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       let slab = max(cliffS, ph.bare * top * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmW * (1.0 - snow);
       if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
     }
+    // air mode: the open ground between the stands is a forest floor, never a pale even tan: duff darker than the photo's sand, in patches
+    // of 3 to 12 m (dark duff and manzanita against paler gravel), their grain at 1 m; the mean holds as a pixel spans them
+    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+      let og = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h) * (1.0 - smoothstep(0.6, 1.0, steep)) * (1.0 - beach) * (1.0 - lowFlat) * ${AIR_FLOOR.open.dark.toFixed(2)};
+      if (og > 0.0) {
+        let mot = vnoise(p.xz / 11.0 + vec2f(3.3, 8.1)) * 0.5 + vnoise(p.xz / 3.4 + vec2f(5.7, 1.9)) * 0.35 + vnoise(p.xz / 1.1 + vec2f(2.2, 6.4)) * 0.15;
+        let pt = mix(smoothstep(${AIR_FLOOR.open.patch[0].toFixed(2)}, ${AIR_FLOOR.open.patch[1].toFixed(2)}, mot), 0.5, smoothstep(6.0, 16.0, fp));
+        A = mix(A, A * ${v3(AIR_FLOOR.open.tint)} * mix(${AIR_FLOOR.open.low.toFixed(2)}, ${AIR_FLOOR.open.high.toFixed(2)}, pt), og);
+      }
+    }
     // the low flat shore's grade (the photo is shot from above at noon, its sand and lawns pale): warm, darker decomposed-granite
     // sand (tan to beige), richer lawn green, the same on every shore of the lake (checked against the bay's NAIP: beach 178,167,141)
     let lum = dot(A, vec3f(0.2126, 0.7152, 0.0722));

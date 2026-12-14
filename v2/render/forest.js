@@ -53,11 +53,12 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
 // oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree; boughs
 // (gap, arch, flank, lop, clump): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; the crown's lopsidedness and its clumps;
+// lit: a bough's value on the sun's far side and on its sun side (one hard split on the cone);
 // grow: the far crowns' extra width over growAt m, which closes a stand
 export const ABOVE = Object.freeze({
-  flat: [65, 75], down: [30, 50], look: [60, 80], side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
-  grow: 0.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.65, arch: 0.5, flank: 0.4, lop: 0.3, clump: 0.7,
-  tone: 0.15, value: 1.1, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]),
+  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.55, 1.6]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
+  grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.4, arch: 1.3, flank: 0.7, lop: 0.3, clump: 0.7,
+  tone: 0.15, value: 2.0, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -859,16 +860,20 @@ fn topSpokes(q: vec2f, sd: u32, fq: f32) -> vec4f {
     let reach = (0.55 + 0.8 * hb) * select(1.0, 0.72, s == 1u) * lop;
     let across = (fract(a) - 0.5 + 0.5 * (hj - 0.5)) * 2.0;
     let dm = abs(across) * 3.1415927 * max(r, 0.02) / n;
-    let wid = (0.07 + 0.1 * hj) * (1.0 - 0.55 * saturate(r / reach));
-    let c = saturate((wid - dm) / max(fq, 1e-3) + 0.5) * saturate((reach - r) / max(fq, 1e-3) + 0.5);
+    // a bough tapers to a point and carries its side twigs (a sawtooth along it, fading to its mean once a pixel spans one); the reach's fringe: needles' tips
+    let tw = mix(0.7 + 0.6 * abs(fract(r * (11.0 + 6.0 * hj) + hb * 5.0) - 0.5) * 2.0, 1.0, smoothstep(0.05, 0.16, fq));
+    let wid = (0.12 + 0.13 * hj) * tw * (1.0 - 0.9 * saturate(r / reach));
+    let fr = reach * (1.0 + 0.16 * (hash01(sd ^ (u32(floor((th + 0.5) * 64.0)) * 2246822519u)) - 0.5) * (1.0 - smoothstep(0.05, 0.14, fq)));
+    let c = saturate((wid - dm) / max(fq, 1e-3) + 0.5) * saturate((fr - r) / max(fq, 1e-3) + 0.5);
     if (c > m) { m = c; ac = across; }
   }
   // boughs clump: a slow cut across the crown merges neighbours into masses and leaves its own gaps
   let cl = 0.5 + 0.5 * sin(q.x * 5.3 + ph.y) * sin(q.y * 4.7 + ph.z);
   m = max(m, ${f(ABOVE.clump)} * smoothstep(0.35, 0.8, cl) * (1.0 - smoothstep(0.4, 0.95, r)));
+  m = max(m, 1.0 - smoothstep(0.16, 0.3, r));   // (the leader's core: the boughs meet there)
   let far = smoothstep(0.08, 0.3, fq);
   m = mix(m, 0.6, far);
-  return vec4f(m, (1.0 - m) * smoothstep(0.45, 0.8, r) * (1.0 - far), ac, saturate(r));
+  return vec4f(m, (1.0 - m) * smoothstep(0.3, 0.55, r) * (1.0 - far), ac, saturate(r));
 }
 fn topUV(uv: vec2f) -> vec2f { let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)}); return clamp(uv, m, 1.0 - m); }
 struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
@@ -926,6 +931,8 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let wt = v.world + v.dW.xyz * dz;
   var col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
   col *= airLift(U.air.x, s.y);
+  // from above a bough is lit on the sun's side of its ridge and shaded on the far side, a hard split (ABOVE.lit): the cone's own light
+  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.15, 0.3, dot(normalize(n0.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))))), tpk * spk.x * smoothstep(0.1, 0.35, spk.w));
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);

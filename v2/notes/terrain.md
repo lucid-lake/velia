@@ -364,11 +364,13 @@ what it drew before, byte for byte.
   rounded the points off into soft stars), and a conifer's crown from above takes its boughs per pixel (`topSpokes` in the card's
   fragment: two whorls of radial boughs, each its own reach, drift and width, the crown lopsided (`ABOVE.lop`: its reach swells and shrinks round
   the leader) and its boughs clumped (`ABOVE.clump`), their gaps dark (`ABOVE.gap`), the edge carved between them, each bough
-  arched outward and to its flanks so the sun lights one side; seeded by the tree, fading to its mean once a pixel spans several).
-  Each crown from above has its own value (× 1.1, ± 15 %) and olive cast (the sky's blue on the needles' tops read teal); the near
+  arched outward and to its flanks so the sun lights one side; each bough tapers to a point with side twigs along it and a fringe of needle
+  tips at its reach, the core solid where the boughs meet; seeded by the tree, fading to its mean once a pixel spans several). The cone's
+  own light is one hard split (`ABOVE.lit`: a bough's value 0.55 on the sun's far side, 1.6 on its sun side, by its normal's turn from the sun).
+  Each crown from above has its own value (× 2.0, ± 15 %: a real orthomosaic's crowns are twice as bright as the old dark ones) and olive cast (the sky's blue on the needles' tops read teal); the near
   meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Past 150 m the cards widen up to
-  1.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m
-  view draws about 16,000 cards, not 28,000, and still reads closed). Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's
+  2.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m
+  view draws far fewer cards and reads closed). Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's
   sine 0.1 to 0.35): its own shade took most of a grazing sun. `v2/tests/forest-above.test.mjs`:
   straight down at 100 and 300 m over the bay's densest lidar stand, every tree's drawn axis within 0.13° of the view (it leaned up
   to 30°), and the flat turn never steps (under 0.01 a 0.05° step).
@@ -392,6 +394,9 @@ what it drew before, byte for byte.
   scatters the rules again on a grid twice as fine in 8 × 8 region tiles round the eye (young trees, shrubs; none at Sand Harbor),
   shown within 832 m of the eye (each axis, thinned by their hash over its outer 40 %: a square that stays inside the window, moved
   64 m at a time, so a move adds or drops no tree). The card cap was never reached.
+- **The open ground** (render/terrain.js, `AIR_FLOOR.open`): inside the map's window the photo's pale sand and granite between the stands is
+  graded to a forest floor: warm duff × 0.5 in patches of 3 to 12 m (noise at 11, 3.4 and 1.1 m; its mean once a pixel spans 6 to 16 m), not
+  on cliffs steeper than 0.6 to 1.0, beaches or snow. The pale share of the 100 m frame fell from 12.5 % to 6.7 %.
 - **The floor** (render/airFloor.js), inside the map's window: duff, manzanita, boulders and fallen logs under the stand (where the
   canopy grid's cover says the drawn trees stand or the cover calls the ground forest; once a pixel spans several crowns the photo's
   closed stand returns, as off the map; the boulders and the logs lit on the sun's side, each with its shadow); dry meadow, bare patches and a path in the clearings; small pines with their

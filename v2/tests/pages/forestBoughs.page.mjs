@@ -2,6 +2,8 @@
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
 //   100 m straight down at noon: a crown is its boughs, sharp and dark against their gaps, not a smooth blurred star: the mean step of the
 //     brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
+//     and each bough has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
+//     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
 //     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %);
@@ -17,7 +19,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 29, LIME_MAX = 0.02;
+const W = 1280, H = 720, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.02, SPREAD_MIN = 24, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -41,6 +43,12 @@ function lime(p) {
   let n = 0;
   for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (g > r && r > 0.8 * g && g > 70 && b < 0.6 * g) n++; }
   return n / (H * W);
+}
+// the crowns' (dark green pixels') spread: the standard deviation of their brightness (a lit side and a shaded one)
+function spread(p) {
+  let n = 0, s = 0, s2 = 0;
+  for (let i = 0; i < p.data.length; i += 4) { const L = luma(p.data, i); if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= 0.9 * p.data[i + 2] && L < 110) { n++; s += L; s2 += L * L; } }
+  return Math.sqrt(s2 / n - (s / n) ** 2);
 }
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -88,6 +96,9 @@ try {
   const b = boughs(d100), pl = pale(d800);
   check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
+  const sp = spread(d100), pn = pale(d100);
+  check(sp > SPREAD_MIN, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels (over ${SPREAD_MIN}): a sun side and a shade side`);
+  check(pn < PALE_NEAR, `100 m straight down: the pale floor is ${(100 * pn).toFixed(1)} % of the frame (under ${100 * PALE_NEAR} %)`);
   const li = lime(d800);
   check(li < LIME_MAX, `800 m straight down: lime and yellow patches are ${(100 * li).toFixed(1)} % of the frame (under ${100 * LIME_MAX} %)`);
   const [g100] = await views(19, [[100, 32, 'g100']]);
