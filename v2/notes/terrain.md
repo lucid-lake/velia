@@ -362,11 +362,13 @@ what it drew before, byte for byte.
   above shows its round crown. Looking steeply down (the view's pitch past 60° to 80°), the cards seen from 30° to 50° lie flat too,
   so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read at its own size (`ABOVE.bias` 0; two mips coarser
   rounded the points off into soft stars), and a conifer's crown from above takes its boughs per pixel (`topSpokes` in the card's
-  fragment: two whorls of radial boughs, each its own reach, their gaps dark (`ABOVE.gap`), the edge carved between them, each bough
+  fragment: two whorls of radial boughs, each its own reach, drift and width, the crown lopsided (`ABOVE.lop`: its reach swells and shrinks round
+  the leader) and its boughs clumped (`ABOVE.clump`), their gaps dark (`ABOVE.gap`), the edge carved between them, each bough
   arched outward and to its flanks so the sun lights one side; seeded by the tree, fading to its mean once a pixel spans several).
   Each crown from above has its own value (× 1.1, ± 15 %) and olive cast (the sky's blue on the needles' tops read teal); the near
   meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Past 150 m the cards widen up to
-  1.8 × at 600 m (`ABOVE.grow`), so a stand closes. Under a low sun the air forest's light is lifted up to 6 × (`ABOVE.lift`, the sun's
+  1.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m
+  view draws about 16,000 cards, not 28,000, and still reads closed). Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's
   sine 0.1 to 0.35): its own shade took most of a grazing sun. `v2/tests/forest-above.test.mjs`:
   straight down at 100 and 300 m over the bay's densest lidar stand, every tree's drawn axis within 0.13° of the view (it leaned up
   to 30°), and the flat turn never steps (under 0.01 a 0.05° step).

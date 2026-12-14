@@ -134,3 +134,13 @@ test('air mode: the exposure lift under a low sun, none on the boat or under a h
   assert.ok(Math.abs(lift(1, ABOVE.liftSun[0]) - (1 + ABOVE.lift)) < 1e-9);
   assert.ok(lift(1, 0.2) > 1 && lift(1, 0.2) < lift(1, 0.1));
 });
+
+test('air mode: the cull thins the far crowns by their widening, so the count falls as they grow wider', () => {
+  const kGrow = (air, d) => wgslScope(CULL_WGSL, 'fn decide(').lets(['kGrow'], { U: { air: { x: air } }, d }).kGrow;
+  assert.equal(kGrow(1, ABOVE.growAt[0]), 1, 'nearer than the first distance: none thinned');
+  assert.equal(kGrow(0, 700), 1, 'on the boat: none thinned');
+  assert.ok(Math.abs(kGrow(1, ABOVE.growAt[1]) * (1 + ABOVE.grow) - 1) < 1e-9, 'at the far distance: the keep share is the widening\'s inverse');
+  const k = wgslScope(CULL_WGSL, 'fn decide(');
+  k.lets(['kGrow'], { U: { air: { x: 1 } }, d: 500 });
+  assert.equal(k.expr('k *= ', { kGrow: 0.4 }), 0.4, 'the cull multiplies its keep share by it');
+});

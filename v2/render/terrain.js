@@ -775,7 +775,9 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         // understory weight); once a pixel spans several crowns (FLOOR_PHOTO), the photo's closed stand again, as off the map
         // the crowns' share of the ground round here (the map's shade over a few texels: the stand's own, the fill's trees too): the
         // ground between them lies in the stand's shade, needle duff, never a pale tan floor
-        let sc = smoothstep(${AIR_FLOOR.stand[0].toFixed(2)}, ${AIR_FLOOR.stand[1].toFixed(2)}, cmapOne(p.xz, 100.0, vec2f(1.0, 0.0), TU.cmap.xyz, cmapHalf(false)).x);
+        let scStand = smoothstep(${AIR_FLOOR.stand[0].toFixed(2)}, ${AIR_FLOOR.stand[1].toFixed(2)}, cmapOne(p.xz, 100.0, vec2f(1.0, 0.0), TU.cmap.xyz, cmapHalf(false)).x);
+        // and the pool under a single tree in the open: the map's own shade at the pixel, so a lone crown's ground is duff too
+        let sc = max(scStand, ${AIR_FLOOR.pool.toFixed(2)} * smoothstep(${AIR_FLOOR.poolAt[0].toFixed(2)}, ${AIR_FLOOR.poolAt[1].toFixed(2)}, cm.x));
         let under = max(max(smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz), smoothstep(0.3, 0.8, fshare)), sc);
         let wD = under * aw * (1.0 - top * smoothstep(${FLOOR_PHOTO.a.toFixed(1)}, ${FLOOR_PHOTO.b.toFixed(1)}, fp));
         let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;

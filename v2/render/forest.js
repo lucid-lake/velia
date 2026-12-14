@@ -54,7 +54,7 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree; boughs
 // (gap, arch, flank): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; grow: the far crowns' extra width
 // over growAt m, which closes a stand
-export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], side: 0.65, lift: 5.0, liftSun: Object.freeze([0.1, 0.35]), grow: 0.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.5, arch: 0.7, flank: 0.6, tone: 0.15, value: 1.1, oliveMin: 0.55, olive: Object.freeze([1.12, 1.0, 0.62]) });
+export const ABOVE = Object.freeze({ flat: [65, 75], down: [30, 50], look: [60, 80], side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]), grow: 0.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.65, arch: 0.5, flank: 0.4, lop: 0.3, clump: 0.7, tone: 0.15, value: 1.1, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]) });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
   const a = Math.sin(ABOVE.look[0] * Math.PI / 180), b = Math.sin(ABOVE.look[1] * Math.PI / 180), t = Math.min(1, Math.max(0, (sinDown - a) / (b - a)));
@@ -552,6 +552,9 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
     let kAir = min(1.0, (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y) * (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y));
     k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
+    // air mode: the far crowns are drawn wider (ABOVE.grow, the card's vertex), so fewer cover the ground: the count falls with the width (half of what holds the cover; the closed carpet stays)
+    let kGrow = 1.0 / pow(1.0 + U.air.x * ${f(ABOVE.grow)} * smoothstep(${f(ABOVE.growAt[0])}, ${f(ABOVE.growAt[1])}, d), 1.0);
+    k *= kGrow;
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
     keep = u < k;
   }
@@ -838,19 +841,27 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
 // -1..1, how far out 0..1); once a pixel spans several boughs (fq past 0.08) it fades to its mean, so no shimmer from far
 fn topSpokes(q: vec2f, sd: u32, fq: f32) -> vec4f {
   let r = length(q); let th = atan2(q.y, q.x) * 0.15915494;
+  // a crown is lopsided: its reach swells and shrinks round the leader (two slow waves, each tree its own phases) and its leader sits off-centre
+  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
+  let ang = th * 6.2831853;
+  let lop = 1.0 + ${f(ABOVE.lop)} * (0.6 * sin(ang + ph.x) + 0.4 * sin(2.0 * ang + ph.y));
   var m = 0.0; var ac = 0.0;
   for (var s = 0u; s < 2u; s++) {
     let n = select(10.0 + floor(4.0 * hash01(sd ^ 0x11u)), 15.0 + floor(5.0 * hash01(sd ^ 0x23u)), s == 1u);
     let a = th * n + 8.0 * hash01(sd ^ (0x31u + s)) + r * select(0.8, -0.6, s == 1u);
     let k = floor(a); let kk = k - n * floor(k / n);
     let hb = hash01((sd * 31u) ^ (u32(kk) * 2654435761u) ^ (s * 977u));
-    let reach = (0.75 + 0.55 * hb) * select(1.0, 0.72, s == 1u);
-    let across = (fract(a) - 0.5) * 2.0;
+    let hj = hash01((sd * 17u) ^ (u32(kk) * 40503u) ^ (s * 613u));   // (this bough's own sideways drift and width)
+    let reach = (0.55 + 0.8 * hb) * select(1.0, 0.72, s == 1u) * lop;
+    let across = (fract(a) - 0.5 + 0.5 * (hj - 0.5)) * 2.0;
     let dm = abs(across) * 3.1415927 * max(r, 0.02) / n;
-    let wid = 0.11 * (1.0 - 0.55 * saturate(r / reach));
+    let wid = (0.07 + 0.1 * hj) * (1.0 - 0.55 * saturate(r / reach));
     let c = saturate((wid - dm) / max(fq, 1e-3) + 0.5) * saturate((reach - r) / max(fq, 1e-3) + 0.5);
     if (c > m) { m = c; ac = across; }
   }
+  // boughs clump: a slow cut across the crown merges neighbours into masses and leaves its own gaps
+  let cl = 0.5 + 0.5 * sin(q.x * 5.3 + ph.y) * sin(q.y * 4.7 + ph.z);
+  m = max(m, ${f(ABOVE.clump)} * smoothstep(0.35, 0.8, cl) * (1.0 - smoothstep(0.4, 0.95, r)));
   let far = smoothstep(0.08, 0.3, fq);
   m = mix(m, 0.6, far);
   return vec4f(m, (1.0 - m) * smoothstep(0.45, 0.8, r) * (1.0 - far), ac, saturate(r));

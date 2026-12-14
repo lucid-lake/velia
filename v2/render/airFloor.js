@@ -23,6 +23,8 @@ export const AIR_FLOOR = Object.freeze({
   crackPine: Object.freeze([0.028, 0.042, 0.030]),
   pineCell: 7,          // m: one small pine a cell at most, on rock
   stand: Object.freeze([0.08, 0.4]),   // the crowns' share over which the floor is a stand's: duff, in shade
+  pool: 0.5,            // a lone crown's own shade pool: its weight over the stand's (duff and the dark, at most this share)
+  poolAt: Object.freeze([0.3, 0.9]),   // the map's shade at the pixel over which the pool grows
   standDark: 0.55,      // the floor's value in a closed stand (its albedo × this)
   crownM: 8,            // m: the far canopy's crown spacing from the air
   farFade: Object.freeze([4, 10]),   // m of a pixel's footprint over which the far crowns fade to their mean
