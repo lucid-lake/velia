@@ -159,12 +159,19 @@ export function writeStored(storage, key, level, why = '', nowMs = Date.now(), m
   try { storage.setItem(STORE_KEY, JSON.stringify({ v: 1, gpu: key, level: clampLevel(level), at: nowMs, why: String(why).slice(0, 160), ...(measured ? { measured: { ...measured, metric: measured.metric ?? METRIC, rule: QUALITY_RULE } } : {}) })); return true; } catch { return false; }
 }
 
-// the level the page boots at → { level, why, source: 'pinned' | 'headless' | 'stored' | 'retry' | 'guess' }
+// the level the page boots at → { level, why, source: 'pinned' | 'headless' | 'stored' | 'retry' | 'guess' | 'lost' }
 // BACKLOG-v2 #32: a level stored from the frame interval alone (no GPU timer: measured.vsync) may be the vsync's floor, not the
 // GPU's: a 60 Hz phone reads 16.7 ms at any level that fits, so it never learns it had room. Such a level is retried one up
 // at the next visit, at most once every RETRY_DAYS (measured.retryAt): the settle then judges the higher level on its own
 // frames (a level that does not fit misses vsyncs and steps back down within the 6 s settle)
 // fix(v2) governor: a record without a known metric (written before 2026-11-14's fix, on the busy span) is stale: the guess
+// atFloor(start, floor): the start (startLevel's, or Setup's row) no higher than floor (engine/deviceLoss.js lostFloor: this tab
+// lost its GPU device one level above it); a pinned level and a capture keep theirs
+export function atFloor(r, floor) {
+  if (floor == null || r.source === 'pinned' || r.source === 'headless' || r.level >= clampLevel(floor)) return r;
+  const level = clampLevel(floor);
+  return { ...r, level, why: `${r.why}; the GPU was lost at L${floor - 1} in this tab: L${level}`, source: 'lost' };
+}
 export const RETRY_DAYS = 3;
 // perf(v2) iOS pipelines: a retry boots one level up, and a level step back down then builds the other MSAA count's whole
 // set; a device whose last load took over RETRY_SLOW_MS to build its first frame's pipelines (iPhone WebKit compiles one at

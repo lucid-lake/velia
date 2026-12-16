@@ -14,9 +14,11 @@ const dropped = () => new TypeError('Failed to fetch dynamically imported module
 test('the pack\'s import is tried again after each wait when the line drops, and its state says so while it waits', async () => {
   let n = 0;
   const waits = [], state = { retrying: false, retries: 0 }, seen = [];
-  const importer = async () => { n++; seen.push(state.retrying); if (n < 3) throw dropped(); return { ok: 1 }; };
+  let crafts = 0;
+  const pack = { ok: 1, loadCrafts: async () => { crafts++; } };
+  const importer = async () => { n++; seen.push(state.retrying); if (n < 3) throw dropped(); return pack; };
   const mod = await loadAirPack({ importer, delays: [5, 6, 7], wait: async (ms) => { waits.push(ms); }, state });
-  assert.deepEqual(mod, { ok: 1 });
+  assert.equal(mod, pack); assert.equal(crafts, 1, 'the models loaded once the chunk was in');
   assert.equal(n, 3); assert.deepEqual(waits, [5, 6]);
   assert.deepEqual(seen, [false, true, true], 'retrying from the first drop');
   assert.equal(state.retries, 2); assert.equal(state.retrying, false, 'done: no longer retrying');

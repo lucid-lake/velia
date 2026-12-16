@@ -16,6 +16,7 @@ import { parseV2Flags } from '../engine/flags.js';
 import { feature } from '../../src/core/features.js';   // the Tessie RPG's page: only where she is playable
 import { exposureFactor } from '../sim/exposure.js';
 import { fail as bootFail } from '../engine/bootFail.js';   // a UI chunk that failed: one reload, else the card's Reload line, counted
+import { importRetry } from '../engine/chunkRecover.js';   // the card's UI chunks: a dropped request tried again in place first
 
 
 // ?bino=1: the binoculars raised from the start; ?bino=228.4,1: raised and aimed at that bearing and pitch (degrees); ?bino=0: down
@@ -45,15 +46,15 @@ export function createM4({ flags, P, errors = [], cockpit = null }) {
       if (!live) return m4;
       // the settings store and the front door (the home card and its welcome): their own chunk, fetched beside Sail's UI
       // so the card never waits for it; a page with no loading card (?noload) still gets the card as the in-play menu, as v1's
-      const settingsP = import('./settingsStore.js').then((m) => m.pageSettings());
+      const base = import.meta.url, settingsP = importRetry(() => import('./settingsStore.js'), { base, then: (m) => m.pageSettings() });
       const frontOn = typeof document !== 'undefined' && !!document.getElementById('lk-load') && parseV2Flags(location.search).menu !== false;   // ?menu=0: no shell (v1's row)
-      if (frontOn) frontReady = Promise.all([import('./front.js'), settingsP]).then(([{ installFront }, settings]) => {
+      if (frontOn) frontReady = Promise.all([importRetry(() => import('./front.js'), { base }), settingsP]).then(([{ installFront }, settings]) => {
         front = installFront({ settings, B, windField, clock, views, weather, music, quality, modes });   // M5e: the Weather menu; Setup's rows (v2/ui/setup.js); Cruise: the card's modes
         if (ui) front?.wire(ui);
         return front;
       }).catch((e) => { errors.push(`front door: ${e?.stack ?? e}`); console.error(e); bootFail({ stage: 'ui:front', kind: 'chunk', err: e }); return null; });   // one reload, else the Reload line
       // the UI is its own chunk (v1's DOM modules, ≈ 118 kB gzip): loaded beside the first frame, never in its way
-      uiReady = Promise.all([import('./sail.js'), settingsP]).then(([{ createSailUi }, settings]) => {
+      uiReady = Promise.all([importRetry(() => import('./sail.js'), { base }), settingsP]).then(([{ createSailUi }, settings]) => {
         ui = createSailUi({ B, windField, clock, cockpit, terrain, canvas, views, exposure, settings, sun, weather, day, music, world, afterFrame: (fn) => m4.onAfterFrame(fn) });   // world: the chart's kayakers, the practice marks' props (main.js)
         document.body.classList.add('m4ui');   // Sail's UI is up: no dev label (index.html #label; a comment had swallowed this call since b3b3415d, so the label sat behind the top bar on a noload page)
         if (chartWanted) ui.mountChart();

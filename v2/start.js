@@ -9,7 +9,7 @@ import { fail } from './engine/bootFail.js';
 import { startPageMetrics, adapterGpu } from './ui/metrics.js';
 import { profile } from '../src/core/profile.js';
 import { feature } from '../src/core/features.js';
-import { chunkRecoverOk, watchPreloadErrors } from './engine/chunkRecover.js';
+import { chunkRecoverOk } from './engine/chunkRecover.js';
 import { openAudioDoor } from './engine/audioDoor.js';
 import { lmStart, lmEnd, lmFact } from './engine/loadMarks.js';   // the load report's marks (ui/loadReportDoor.js)   // v1's play counts (src/metrics.js), the same events
 
@@ -29,7 +29,6 @@ if (r.ok) {
   globalThis.__veliaGate = { adapter: r.adapter, kind: r.kind, gpu: probe.gpu };
   window.__veliaLoading?.bar?.mark('gate');   // the voyage bar's milestone (ui/loadBar.js): the engine's chunk is on its way
   lmStart('main');   // the engine's chunk fetched and run (main.js ends it at its first line)
-  watchPreloadErrors();
   try { await import('./main.js'); chunkRecoverOk(); }
   catch (e) {   // a chunk that failed to load: one reload with a cache-busting query; past that try (or a broken module), the card with its Reload line (engine/bootFail.js)
     if (!fail({ stage: 'main', kind: 'chunk', err: e }).reload) throw e;
