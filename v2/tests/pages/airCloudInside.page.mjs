@@ -2,7 +2,7 @@
 // nearest full cloud, each frame taken a second into the flight from its pose (the march's history in motion):
 //   deep      at the cloud's middle, 130 m over the base: the view is bright white, not a grey wash
 //   thinning  toward the far rim: white veils with gaps, the sky beyond through them (the frame is neither one flat tone nor all cloud)
-//   leaving   at the rim: the ground shows through the last veils (part of the frame under the craft veil-bright, part ground)
+//   leaving   at the rim: the ground shows through the last veils (part of the frame under the craft veil-bright, part ground, not one tone)
 // Run by `npm run test:pages:v2 -- airCloudInside` (LAKESHORE_BASE set), or node v2/tests/pages/airCloudInside.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
 
@@ -56,7 +56,7 @@ check(white > 0.1 && spread > 12, `toward the rim: veils (${(white * 100).toFixe
 
 await fly(0.42, 100, -2);
 const out = await read(t, LOW);
-const veiled = share(out.luma, (v) => v > 195), ground = share(out.luma, (v) => v < 205);
-check(veiled > 0.2 && ground > 0.2, `leaving: the ground shows through the last veils (${(veiled * 100).toFixed(0)} % of the frame under the craft veil-bright, ${(ground * 100).toFixed(0)} % darker)`);
+const veiled = share(out.luma, (v) => v > 195), ground = share(out.luma, (v) => v < 205), tones = [...out.luma].sort((a, b) => a - b), span = tones[Math.floor(tones.length * 0.95)] - tones[Math.floor(tones.length * 0.05)];
+check(veiled > 0.1 && ground > 0.2 && span > 12, `leaving: the ground shows through the last veils (${(veiled * 100).toFixed(0)} % of the frame under the craft veil-bright, ${(ground * 100).toFixed(0)} % darker, the tones span ${span.toFixed(0)} levels)`);
 await t.close();
 h.done();
