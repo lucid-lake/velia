@@ -720,7 +720,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     s4 = vec4f(s4.xy * vg[c], s4.zw * vg2[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg2[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
     let m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));    // the moments over the footprint`}
     // wake: 1 outside the slick; #21, #25: the cascade's gain here; #56 M1: v1's slope gain on the 85 and 12 m tiles, its MTF on the 12 and 2.1 m
-    let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]) * mix(1.0, sqrt(awM), min(f32(c), 1.0));   // W1, W3: the local wind and the lanes; the lanes from above on the short tiles
+    // W1, W3: the local wind and the lanes; the lanes from above on all but the 600 m tile
+    let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]) * mix(1.0, sqrt(awM), min(f32(c), 1.0));
     let gk = g0 * select(select(1.0, bst.y, c == 2u), bst.x, c == 1u);
     let gm = select(g0, gk, suOn(${SURF_BITS.boostMirror}u));   // the mirror's mean ray: the gain too only with its own bit
     sl += s4.xy * gk; slC += m4.xy * gm; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * gk * gk;
@@ -800,7 +801,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
   if (suOn(${SURF_BITS.glint}u)) {
-    let ga2 = glintSigma2(sigma2, F.wind.x) * min(awM, 1.0); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
+    let ga2 = glintSigma2(sigma2, F.wind.x) * clamp(awM, 0.5, 2.0); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
     // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
     // roll-off below acts on a facet (a near path a scatter of sparks on dark water, a far one a band); the phone's too. The
     // sparks follow the waves (sparkWave: a sharper lobe over the pixel's normal, its mean the broad one's), drawn out along the
@@ -1384,7 +1385,10 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
     get m1bits() { return surfU[3]; },
     set m1bits(b) { surfU[3] = b & SURF_ALL; device.queue.writeBuffer(surfBuf, 0, surfU); },
     // the air budget's switch (main.js ?layers=, __velia.setLayers): the lake from above ('airwater') on or off, the rest kept
-    setAirParts(has) { const b = surfU[3] > 0 ? (surfU[3] & ~SURF_BITS.air) | (has('airwater') ? SURF_BITS.air : 0) : 0; if (b !== surfU[3]) { surfU[3] = b; device.queue.writeBuffer(surfBuf, 0, surfU); } },
+    setAirParts(has) {
+      const b = surfU[3] > 0 ? (surfU[3] & ~SURF_BITS.air) | (has('airwater') ? SURF_BITS.air : 0) : 0;
+      if (b !== surfU[3]) { surfU[3] = b; device.queue.writeBuffer(surfBuf, 0, surfU); }
+    },
     // the slope gain's reach (m of footprint) on the 85 and 12 m tiles (SURF.boostReach; the tuning harness)
     get m1reach() { return [surfU[8], surfU[9], Math.sqrt(surfU[10] + 1), Math.sqrt(surfU[11] + 1)]; },
     set m1reach([a, b, k1 = Math.sqrt(surfU[10] + 1), k2 = Math.sqrt(surfU[11] + 1)]) { surfU[8] = a; surfU[9] = b; surfU[10] = k1 * k1 - 1; surfU[11] = k2 * k2 - 1; device.queue.writeBuffer(surfBuf, 0, surfU); },

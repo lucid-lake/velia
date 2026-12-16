@@ -9,6 +9,7 @@ Every `##` section of the old `v2/README.md` and the note file that holds it (re
 | The forest (M5b: render/forest.js, forest/*) | `terrain.md` |
 | The clear shallows and the island ground (M5c: render/bed.js, ground.js, shadow.js, rocks.js; terrain/photo.js, rocks-rules.js) | `terrain.md` |
 | The lake bed's straight edges (fix(terrain) + fix(v2), 2026-11-13: tools/terrain/build_tahoe.py, render/bed.js, terrain.js) | `terrain.md` |
+| The lake from above (2026-12-16: render/waterAir.js, farWake.js, water.js; living/farWakes.js, plugins/glider.js) | `water.md` |
 | The caustics on the bed (ultra M2, BACKLOG-v2 #56, 2026-11-14: render/caustics.js, bed.js, terrain.js; tools/v2-caustics.mjs) | `water.md` |
 | The water's colour and the shore (render/water.js) | `water.md` |
 | The island and the shore, round 5 (M5d, 2026-11-13: render/water.js, terrain.js, forest.js, bed.js) | `terrain.md` |

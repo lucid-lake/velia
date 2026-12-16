@@ -26,7 +26,7 @@ export const FAR_WAKE = Object.freeze({
   pale: 0.14, paleLife: 100, paleV: Object.freeze([0.5, 6]), // the pale line: its share at full speed, life (s), the speeds it grows over (m/s)
 });
 const FW = FAR_WAKE;
-export const FAR_WAKE_ROWS = 1 + FW.boats + FW.boats * FW.points, FAR_WAKE_BYTES = FAR_WAKE_ROWS * 16;
+const FAR_WAKE_ROWS = 1 + FW.boats + FW.boats * FW.points, FAR_WAKE_BYTES = FAR_WAKE_ROWS * 16;
 
 // the box a track's wake can reach: its points ± the widest slick or arm it carries
 const reach = (age, v) => Math.max(FW.slickW + FW.slickGrow * Math.min(age, 3 * FW.slickLife), age < 3 * FW.armLife ? FW.armK * v * age + FW.armW + FW.armGrow * age : 0);

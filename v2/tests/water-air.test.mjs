@@ -61,11 +61,11 @@ test('past the footprint the lanes resolve, the field is their mean: a far pixel
   assert.ok(sFar === 0 && sNear > 0, `${sNear.toFixed(2)} near, ${sFar} far`);
 });
 
-test('the depth past the shelf: the bed\'s colour to 15 m, cobalt by 45 m, ink over the deep basin', () => {
+test('the depth past the shelf: the bed\'s colour to 15 m, cobalt by 45 m, darker over the deep basin (its blue and green under the cobalt\'s and the body\'s own)', () => {
   assert.deepEqual(airTint(10), [1, 1, 1]);
   const cob = airTint(60), ink = airTint(480);
   assert.ok(cob[1] > 1.2 && cob[2] > 1.2 && cob[0] < 0.7, `cobalt ${cob.map((v) => v.toFixed(2))}`);
-  assert.ok(ink.every((v, i) => v < cob[i]) && ink[2] < 0.8, `ink ${ink.map((v) => v.toFixed(2))}`);
+  assert.ok(ink[1] < cob[1] && ink[2] < cob[2] && ink.every((v) => v < 1), `ink ${ink.map((v) => v.toFixed(2))}`);
   assert.ok(AIR_WATER.cobalt[1] < AIR_WATER.ink[0], 'cobalt before ink');
 });
 

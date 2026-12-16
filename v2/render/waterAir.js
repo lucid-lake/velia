@@ -33,7 +33,7 @@ export const AIR_WATER = Object.freeze({
   fpLane: Object.freeze([35, 90]),                // m of footprint: the lanes fade to their mean (the patches at 4 ×)
   cobalt: Object.freeze([15, 45]), cover: 0.55,   // m of water: the cobalt body laid over the bed's column, and its share
   cobaltTint: Object.freeze([0.55, 1.3, 1.35]),   // the body's tint over the drop-off (from v2's navy toward cobalt)
-  ink: Object.freeze([90, 450]), inkTint: Object.freeze([0.5, 0.62, 0.72]),   // the deep basin's tint
+  ink: Object.freeze([90, 450]), inkTint: Object.freeze([0.72, 0.8, 0.86]),   // the deep basin's tint
   toneM: 2300, tone: 0.06,                        // the slow tone: its scale (m) and its swing (±)
   sheen: 0.7,                                     // a lane's mirror toward the sky's mean, a slick's away from it (its share at full swing)
 });
@@ -41,7 +41,11 @@ const A = AIR_WATER, BIN = SPUME.binDeg * Math.PI / 180;
 // the field's noise: value noise on a short integer hash (cheaper a tap than the near lanes' Perlin: its taps run on every pixel of
 // the water from above), scaled to a spread like the Perlin's
 const NOISE_K = 0.85;   // the value noise's spread (0.38: the field's lanes and slicks as wide as with the near lanes' Perlin)
-const hash = (x, y) => { let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841)) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = (h ^ (h >>> 12)) >>> 0; return (h >>> 8) * (2 / 16777215) - 1; };
+const hash = (x, y) => {
+  let h = (Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = (h ^ (h >>> 12)) >>> 0;
+  return (h >>> 8) * (2 / 16777215) - 1;
+};
 const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 function airNoise(px, py) {
   const X = Math.floor(px), Y = Math.floor(py), u = fade(px - X), v = fade(py - Y);
