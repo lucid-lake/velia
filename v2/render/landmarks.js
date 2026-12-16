@@ -18,7 +18,8 @@
 //   landmarkParts(J, { lite }) → the file's parts a device draws (pure)
 //   LM.load() after the first frame; await LM.prime() in a capture; LM.update({ wind, windT, waveT }) in fill();
 //   LM.addParts(parts, { hide, key, live, cast }) a set drawn with the landmarks (the tea house, v1's ruin hidden; the hill launches;
-//     the airfield's gliding club, render/airfieldParts.js, which casts); a key's set again replaces it;
+//     the airfield's gliding club, render/airfieldParts.js, which casts); a key's set again replaces it; its CONTACT parts are drawn
+//     blended after the sky (a soft shadow on the ground under a prop);
 //   LM.draw(pass, c, { flags }) after the towns; LM.drawBlend(pass, c) after the sky
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
@@ -61,6 +62,9 @@ export const landmarkParts = (J, { lite = false } = {}) => (lite ? J.parts.filte
 const MORTAR = lin(0x8a867d);
 export const WEATHER_FAR = 0.38;   // Vikingsholm's granite and shakes far off: their mean share of the albedo (weathered, below)
 export const TEA_NIGHT = 0.15;   // the tea house's night trim (the fragment's tea kinds, below)
+// an added set's contact shadow (kind CONTACT, blended): a dark patch laid on the ground, its uv −1..1 across its ellipse, its
+// alpha the part's darkness (its rough slot) at the middle, fading from fall[0] to nothing at fall[1] of the radius
+export const CONTACT = Object.freeze({ kind: 12, fall: Object.freeze([0.25, 1]) });
 export const TEA_SKY = Object.freeze({ neutral: 0.85, tint: [1.0, 1.0, 0.98] });   // the tea house's sky light toward neutral (litTea, below)
 export const LANDMARKS_WGSL = (fs, blend) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -197,8 +201,11 @@ fn weathered(p: vec3f, along: f32, sharp: f32) -> f32 {
     alpha = edge * (0.55 + 0.35 * streak);
   } else if (kind == 4u) {   // the plunge foam
     alpha = 0.6;
+  } else if (kind == ${CONTACT.kind}u) {   // a prop's contact shadow (CONTACT): dark, soft to its rim
+    alpha = v.b.w * (1.0 - smoothstep(${CONTACT.fall[0].toFixed(2)}, ${CONTACT.fall[1].toFixed(2)}, length(v.uv)));
   }
   var col: vec3f; if (tea) { col = litTea(p, n, A, v.b.w, v.pos.xy); } else { col = lit(p, n, A, v.b.w, v.pos.xy); }
+  if (kind == ${CONTACT.kind}u) { col = vec3f(0.0); }   // a shadow only takes light away (the ground behind it keeps its own haze)
   // the tea house by night: this shore light lifts a pale wall about ten times the terrain's own night (its sky term and the land
   // lift), so the pale granite glowed over the dark island; trimmed back to the day's ratio to the rock round it, under a sun
   // −7° to +1° (an ascending smoothstep: Safari)
@@ -295,11 +302,11 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   const extras = new Map();
   let ruinHidden = false;
   function addParts(parts, { hide = null, key = 'tea', live = false, cast = false } = {}) {
-    const { V, I, nv, ni, ranges } = pack({ extra: parts }, Uint32Array);
+    const { V, I, nv, ni, ranges } = pack({ extra: parts.filter((p) => p.kind !== CONTACT.kind), blend: parts.filter((p) => p.kind === CONTACT.kind) }, Uint32Array);
     const v = device.createBuffer({ label: `landmarks-${key}-verts`, size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
     const ib = device.createBuffer({ label: `landmarks-${key}-index`, size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
     const old = extras.get(key); old?.vbuf.destroy(); old?.ibuf.destroy();
-    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count, cast: cast && !!castBGL });
+    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count, blend: ranges.blend, cast: cast && !!castBGL });
     if (cast && castBGL && !castBG) {
       castBG = device.createBindGroup({ label: 'landmarks-cast', layout: castBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }] });
       shadow.addCaster({ draw(pass, c) {
@@ -349,12 +356,17 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
         pass.drawIndexed(e.count); c.calls++; c.triangles += e.count / 3;
       }
     },
-    // after the sky (blended, no depth written): the waterfall's ribbon and its foam
+    // after the sky (blended, no depth written): the waterfall's ribbon and its foam, then the added sets' contact shadows
     drawBlend(pass, c) {
-      if (!R || !shown || !R.blend.count) return;
+      if (!R || !shown) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-      pass.setPipeline(reg.get('landmarks-blend')); pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16');
-      pass.drawIndexed(R.blend.count, 1, R.blend.first); c.calls++; c.triangles += R.blend.count / 3;
+      pass.setPipeline(reg.get('landmarks-blend'));
+      if (R.blend.count) { pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(R.blend.count, 1, R.blend.first); c.calls++; c.triangles += R.blend.count / 3; }
+      for (const e of extras.values()) {
+        if (!e.blend.count) continue;
+        pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32');
+        pass.drawIndexed(e.blend.count, 1, e.blend.first); c.calls++; c.triangles += e.blend.count / 3;
+      }
     },
   };
 }
