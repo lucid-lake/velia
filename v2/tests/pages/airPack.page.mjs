@@ -10,8 +10,10 @@
 //            within 10 MB of the boat's before the pick (createBuffer, createTexture and destroy counted from the page's first script),
 //            less the towns' mask: the first glider loads the land-use map once and it stays bound (render/towns.js loadLand), one
 //            mask buffer live before and after
+//   the air drape (render/ground.js loadDrape): bound in flight; back on the boat its records off and its array freed
 //   a 50 Mbit/s line (20 ms latency, no cache): the first pick to the glider ready under a lifted veil within AIR_PACK.firstS
-//            (a budget: strict only); a reload (the browser's cache) and a pick again within AIR_PACK.cachedS (a budget)
+//            (a budget: strict only), then the air drape whole on the same line (its time logged); a reload (the browser's cache) and a
+//            pick again within AIR_PACK.cachedS (a budget)
 // Run by `npm run test:pages:v2 -- airPack` (LAKESHORE_BASE set), or node v2/tests/pages/airPack.page.mjs --base http://127.0.0.1:<port>
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -117,12 +119,14 @@ try {
     check(after && !after.shown, `the screen gone with the veil (${JSON.stringify(after)})`);
     check(inPack(fetched).length > 0, `the pick fetched the pack (${inPack(fetched).length} of its ${PACK.length} files)`);
     await t.sailFor(3);
-    const air = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask') }), null, 'the GPU bytes in the glider');
+    const air = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), drape: window.__gpuBytes('ground-photo-drape'), dstats: window.__velia.ground.stats.drape }), null, 'the GPU bytes in the glider');
+    check(air.dstats?.on && air.dstats.levels >= 1 && air.drape > 0, `the air drape bound in flight: ${air.dstats?.levels} levels, ${air.dstats?.tiles}/${air.dstats?.tilesTotal} tiles so far, ${(air.drape / MB).toFixed(1)} MB on the GPU`);
     await t.page.keyboard.press('KeyT');
     await t.until(() => window.__velia.played.as === 'boat', null, { what: 'back on the boat', within: 5, alsoWall: true });
     await t.until(veilUp, null, { what: 'the veil up again', within: 5, alsoWall: true });
-    await t.sailFor(1);
-    const back = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), masks: window.__gpuCount('towns-mask') }), null, 'the GPU bytes back on the boat');
+    await t.sailFor(1); await t.pause(1200);
+    const back = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), masks: window.__gpuCount('towns-mask'), drape: window.__gpuBytes('ground-photo-drape'), dstats: window.__velia.ground.stats.drape }), null, 'the GPU bytes back on the boat');
+    check(back.dstats && !back.dstats.on && back.drape === 0, `the air drape dropped on the boat: its records off, its array freed (${(back.drape / MB).toFixed(1)} MB)`);
     check(air.glider > 0 && back.glider === 0, `the wing's GPU buffers given back: ${(air.glider / MB).toFixed(2)} MB in flight, ${(back.glider / MB).toFixed(2)} MB back on the boat`);
     const mb = (n) => `${(n / MB).toFixed(1)} MB`;
     check(Math.abs(back.all - sail0) <= 10 * MB, `the page's live GPU bytes within 10 MB of the boat's before the pick, less the towns' mask (${mb(sail0)}, ${mb(air.all)} in the glider, ${mb(back.all)} back)`);
@@ -146,6 +150,10 @@ try {
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await line(t.cdp);
     const first = await time('the first pick on a 50 Mbit/s line');
     h.budget(first, AIR_PACK.firstS * 1000, `the air pack's first load on a ${AIR_PACK.lineMbps} Mbit/s line, the pick to the glider ready`);
+    // the air drape streams in after the glider is ready (the base ground shows until a tile lands): its whole set on the same line
+    await t.until(() => window.__velia.ground.stats.drape?.loadMs != null && !window.__velia.ground.queued, null, { what: 'the air drape landed', within: 120, timeout: 180000, step: 1 / 30, alsoWall: true });
+    const dl = await t.eval(() => window.__velia.ground.stats.drape, null, 'the drape on the slow line');
+    check(dl.tiles === dl.tilesTotal, `the air drape whole on a ${AIR_PACK.lineMbps} Mbit/s line: ${dl.tiles} tiles, ${(dl.bytes / MB).toFixed(2)} MB in ${(dl.loadMs / 1000).toFixed(1)} s from the entry`);
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
     await t.reload();
     const cached = await time('a pick again from the cache');
