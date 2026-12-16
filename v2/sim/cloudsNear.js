@@ -9,13 +9,20 @@
 //   octaves / phaseFn          the multiple-scattering sum's JS twin: Σ b^n · exp(−od a^n) · phase(cos, e^n)
 //   lightTaps(L)               the sun-ward light march's taps: [{ at, len, fine }], each longer than the last; the first ones read the
 //                              eroded density (the lobes' own shade), the rest the coarse one (the dome's)
+//   insideTaps(L)              the same for a sample in the veils round an eye inside a cloud: { own, taps } (two coarse taps)
 //   sunOd(dens, taps)          the optical depth toward the sun those taps gather from a density along the sun's ray (the WGSL's twin)
 //   wispEdge(r, he, k)         the fine erosion's edge rule: soft, frayed wisps low in the cloud and at its rim, firm lobes on the crown
+//   immersion(d)               how far the eye is inside a cloud (0 clear air .. 1 in it), from the coarse density at the eye
+//   nearStep(t) / airStep(t)   the march's step at distance t, in a cloud and in the air before one: short within the inside range of the eye
+//   veilCut(n, inK)            the share of its density a sample keeps round an eye inside the cloud: lanes of clear air and thin veils
+//   insideGlow(tau, c, eyeIn, t)  the many-times-scattered light at a sample: { sun, sky } × the sun's and the sky's light
+//   scudLift(v, k)             the ragged base: how far (m) over itself a sample low in the cloud reads its density (hanging scud: up)
 // Method sources, cited where the code uses them: Schneider and Vos 2015 (Horizon Zero Dawn: the shape and detail tiles, the
 // weather map's coverage and height gradient, the sun-ward light march); Henyey and Greenstein 1941 (the phase lobes); Wrenninge
 // 2015 and Bouthors et al. 2008 (multiple scattering as octaves with a reduced extinction, contribution and eccentricity);
 // Hillaire 2016 (the in-scattered sky for the aerial haze); Gardner 1985 (a cumulus as an ellipsoid dome with a soft edge: the
-// thermal clouds' crown in sim/thermalClouds.js); Max 1995 (the front-to-back compositing and its depth-limited ray).
+// thermal clouds' crown in sim/thermalClouds.js); Max 1995 (the front-to-back compositing and its depth-limited ray); Bouthors et al.
+// 2008 again (inside a thick cloud the light is diffuse and falls off slowly with depth: the glow seen from inside).
 
 export const NEAR = Object.freeze({
   handM: 4000, blendM: 250,        // the key keeps a ray from handM − blendM; the near march ends at handM + blendM; between, the two split the density
@@ -30,8 +37,22 @@ export const NEAR = Object.freeze({
   history: Object.freeze([0.1, 0.3]),   // the share of a new sample taken into a reprojected texel: a still view, a moving one
   still: Object.freeze([0.25, 1]), // a texel's history moved under the first (in texels) is still (unclamped, the slow share); over the second it moves
   light: Object.freeze({ taps: 6, fineTaps: 2, firstM: 16, grow: 1.9 }),   // the sun-ward march: 6 taps from 16 m out, each 1.9 times the last (about 0.9 km in all)
-  ambient: Object.freeze({ base: 0.22, crown: 1.0, curve: 0.6 }),   // the sky's light by height in the cloud: a dark, flat base to a lit crown
+  ambient: Object.freeze({ base: 0.22, crown: 1.0, curve: 0.6, under: 0.8, underH: 0.25 }),   // the sky's light by height in the cloud: a dark, flat base to a lit crown; under: the ground's light on the lowest underH of it (the key's own share there), so a base is grey and modelled, not a black slab
   wisp: Object.freeze({ warpM: 60, crownFrom: 0.35, crownTo: 0.75 }),   // the fine tile's own swirl (m) and the heights where frayed edges turn to firm lobes
+  // an eye inside a cloud. eyeD: the coarse density at the eye over which its immersion goes 0 → 1. rangeM: within the first of the eye
+  // the cloud is cut by the fine noise (veil: under the band a lane of clear air, over it a veil) and keeps the share thin of its
+  // extinction (a veil's mean free path 80 m, not 25 m), so wisps pass the wing and the sky and the lake show through the gaps; past
+  // the second the cloud is whole. clearM: the density fades in over this from the eye. stepM: the march's step at the eye (rangeM
+  // out: the cloud step), whether the eye is inside or not.
+  // glow: the many-times-scattered light, × the sun's light (sun, + toSun in a lobe cos^lobe toward the sun) falling off as
+  // 1 / (1 + depth · the optical depth toward the sun), and the sky's (sky); whole round an eye inside, the share far past twice the
+  // range; a cloud seen from outside takes the share out of it within the fine tile's fade (its shaded side grey-white, not dark)
+  inside: Object.freeze({ eyeD: Object.freeze([0, 0.04]), rangeM: Object.freeze([150, 450]), veil: Object.freeze([0.47, 0.63]), thin: 0.3, clearM: Object.freeze([3, 14]), stepM: 20,
+    glow: Object.freeze({ sun: 0.3, toSun: 0.8, lobe: 3, depth: 0.06, sky: 0.3, far: 0.5, out: 0.5 }) }),
+  // the ragged base, within the fine tile's fade: a sample within bandM over the base reads its density up to dropM above itself (scud
+  // hanging under the base) or up × dropM below (a bay cut into it), by a noise in cells cellM wide about bias; the band's fine erosion
+  // × (1 + fray), and its thin rim cut to firm shreds (firm, at the share firmK)
+  scud: Object.freeze({ dropM: 60, bandM: 160, cellM: 110, bias: 0.5, up: 0.6, fray: 1.5, firm: Object.freeze([0.1, 0.4]), firmK: 0.8 }),
   upsampleR: 1.15,                 // the composite's tent radius, in grid texels: wider than bilinear, so a block's edge never reads as a stair
 });
 
@@ -60,6 +81,13 @@ export function lightTaps(L = NEAR.light) {
   for (let k = 0; k < L.taps; k++) { const len = L.firstM * L.grow ** k; out.push({ at: at + len / 2, len, fine: k < L.fineTaps }); at += len; }
   return out;
 }
+// the same for a sample in the veils round an eye inside a cloud (lit by the glow; a ray crosses many of them, so each is cheap):
+// { own, taps }: the eroded taps' span (m) read at the sample's own coarse density, then the coarse span as two taps
+export function insideTaps(L = NEAR.light) {
+  const all = lightTaps(L), own = all.filter((t) => t.fine).reduce((a, t) => a + t.len, 0), coarse = all.filter((t) => !t.fine), half = Math.ceil(coarse.length / 2);
+  const join = (ts) => { const len = ts.reduce((a, t) => a + t.len, 0), from = ts[0].at - ts[0].len / 2; return { at: from + len / 2, len }; };
+  return { own, taps: [join(coarse.slice(0, half)), join(coarse.slice(half))] };
+}
 // dens(x, fine): the density x m toward the sun (fine: the eroded one)
 export const sunOd = (dens, taps = lightTaps()) => taps.reduce((od, t) => od + dens(t.at, t.fine) * t.len, 0);
 
@@ -70,6 +98,27 @@ export function wispEdge(r, he, k = 1) {
   const W = NEAR.wisp, crown = sstep(W.crownFrom, W.crownTo, he);
   const firm = Math.min(1, Math.max(0, (r - 0.14) / 0.5));
   return r + (firm - r) * crown * NEAR.fine.edge * k;
+}
+
+export const immersion = (d) => sstep(NEAR.inside.eyeD[0], NEAR.inside.eyeD[1], d);
+const farOf = (t) => sstep(NEAR.inside.rangeM[0], NEAR.inside.rangeM[1], t);
+export const nearStep = (t) => NEAR.inside.stepM + (NEAR.cloudStepM - NEAR.inside.stepM) * farOf(t) + t * NEAR.cloudStepGrow;
+export const airStep = (t) => 2 * NEAR.inside.stepM + (NEAR.emptyStepM - 2 * NEAR.inside.stepM) * farOf(t);
+// n: the veil noise 0..1 at the sample, inK: the eye's immersion × (1 − the sample's distance over the range)
+export function veilCut(n, inK) {
+  const I = NEAR.inside;
+  return 1 + (sstep(I.veil[0], I.veil[1], n) * I.thin - 1) * inK;
+}
+// tau: the optical depth toward the sun, c: the cosine of the view to the sun, eyeIn: the eye's immersion, t: the sample's distance (m)
+export function insideGlow(tau, c, eyeIn, t) {
+  const I = NEAR.inside, G = I.glow;
+  const w = Math.max(eyeIn * (G.far + (1 - G.far) * (1 - sstep(I.rangeM[0], I.rangeM[1] * 2, t))), G.out * (1 - sstep(NEAR.fine.fadeM[0], NEAR.fine.fadeM[1], t)));
+  return { sun: (G.sun + G.toSun * Math.max(c, 0) ** G.lobe) / (1 + G.depth * tau) * w, sky: G.sky * w };
+}
+// v: the base's noise 0..1 at the sample's place, k: the fine tile's weight × the sample's place in the base's band (1 at the base)
+export function scudLift(v, k = 1) {
+  const S = NEAR.scud;
+  return (sstep(S.bias, S.bias + 0.3, v) - S.up * sstep(S.bias, S.bias - 0.3, v)) * S.dropM * k;
 }
 
 const ORDER = [[0, 0], [1, 1], [1, 0], [0, 1]];

@@ -321,6 +321,21 @@ composited onto the resolved frame before the bloom and the tone map; the key ke
 - **Cost** (Chrome, 2880 × 1800 backing, the cumulus scene flown under, into and through a cloud, quiet Mac, `tools/air-budget.mjs --gpu --off nearclouds`):
   1.24 ms for the layer (mean and p25), the pass's own timer 1.17 to 1.35 ms; 0 frames over 33 ms. +26.6 MB at that size (12.8 MB at 1280 × 720).
   L2-L3 and phones: no pipelines, no textures, 0 ms. Safari: not measured.
+- **Flying through one** (`NEAR.inside`, `NEAR.scud`; `airCloudInside.page.mjs`). The eye's immersion is the coarse density at the eye
+  (one sample a ray). Round an eye inside, within 150 to 450 m, the cloud is cut by the fine tile's two coarsest octaves into veils with
+  lanes of clear air and keeps 0.3 of its extinction, so wisps pass the wing and the sky and the lake show through the gaps; past that
+  the cloud is whole. The light there is a glow, the many-times-scattered light (Bouthors et al. 2008): the sun's × 0.3, more in a lobe
+  toward the sun, falling off as 1 / (1 + 0.06 τ) with the optical depth toward the sun, plus the sky's × 0.3; bright white, not the
+  octaves' dark grey. A cloud seen from outside takes half of it within the fine tile's fade (a shaded side reads grey-white, not a
+  dark slab) and the ground's light on its lowest quarter, as the key's base has. The base is ragged within the same fade: a sample
+  within 160 m over it reads its density up to 60 m above itself (scud hanging) or 36 m below (a bay), the band's erosion × 2.5.
+  Within 450 m of the eye the steps are 20 m (in a cloud) and 40 m (in air), so a ray through a veil a few tens of metres deep takes
+  several samples; the veils' samples take two coarse sun-ward taps and none upward. The caps (`maxIter`, `maxCloudSteps`) are unchanged.
+  The resolve never stores "no cloud" as the distance of a texel that holds cloud (the composite cut such texels out of a veil: a
+  stipple in the 2 × 2 pattern), and in a moving view an undrawn texel takes the fresh samples' mean round it at half a drawn one's share.
+  Cost inside a cloud (headless Chrome, 1280 × 720, a busy Mac, load 12 to 20, the pass's own timer, median over 6 s of flight): 1.2 to
+  1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A faint weave remains at a veil's edge
+  over dark ground at 2x in a moving view.
 
 ## The birds (render/birds.js, sim/birds.js, engine/birdAudio.js)
 
