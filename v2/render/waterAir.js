@@ -51,8 +51,8 @@ export const AIR_WATER = Object.freeze({
   tone: 0.2,                                      // the water's brightness from above at full roughness swing (±; rough water darker)
   sheen: 0.3,                                     // rough water's mirror toward the sky's mean, glassy water's away from it (at full swing)
   gustEdgeM: 60,                                  // m: a gust patch's edge from above eases over this (a pixel's contour at a boat's eye)
-  // the glitter: its cell (× the footprint, at least m), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
-  glitCell: Object.freeze([1.0, 0.3]), glitK: 3, glitFloor: 0.5, glitRate: 2.5,
+  // the glitter: its cell (× the footprint, at least m), its rows' turn off the world's axes (rad), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
+  glitCell: Object.freeze([1.0, 0.3]), glitTurn: 0.47, glitK: 3, glitFloor: 0.5, glitRate: 2.5,
   glitLift: 1.2,                                  // the sparks' mean over the lobe's: the frame's tone curve clips the brightest, so the path's mean on screen holds
 });
 const A = AIR_WATER, BIN = SPUME.binDeg * Math.PI / 180;
@@ -96,9 +96,12 @@ export const airTint = (d) => mix3(A.dropTint, A.deepTint, smooth(A.deep[0], A.d
 // the gust contour's widening from above (× the pixel's) at a footprint fp m (the WGSL's awGustSoft)
 export const airGustSoft = (fp) => Math.max(A.gustEdgeM / Math.max(fp, 0.05), 1);
 // the glint's gain from above at a rest point for a footprint fp m at time t s: a cell's hash u, f + (1 − f)(k + 1) u^k (mean 1) × glitLift, redrawn at
-// glitRate a second at each cell's own phase
+// glitRate a second at each cell's own phase; the cells laid in rows turned glitTurn rad off the world's axes, each row slid along by
+// its own hash, so no square grid lines up across the sparks at 2x
+const GL_C = Math.cos(A.glitTurn), GL_S = Math.sin(A.glitTurn);
 export function airGlitter(x, z, fp, t) {
-  const c = Math.max(A.glitCell[0] * fp, A.glitCell[1]), X = Math.floor(x / c), Y = Math.floor(z / c);
+  const c = Math.max(A.glitCell[0] * fp, A.glitCell[1]), Y = Math.floor((-x * GL_S + z * GL_C) / c);
+  const X = Math.floor((x * GL_C + z * GL_S) / c + 0.5 * (hash(Y, 7919) + 1));
   const it = Math.floor(t * A.glitRate + 32 * (hash(X, Y) + 1));
   const u = 0.5 + 0.5 * hash(X ^ Math.imul(it, 0x3c6ef372), Y + it);
   return A.glitLift * (A.glitFloor + (1 - A.glitFloor) * (A.glitK + 1) * u ** A.glitK);
@@ -159,7 +162,8 @@ fn awSheen(sky: vec3f, eSky: vec3f, m: f32, k: f32) -> vec3f { let f = (m - 1.0)
 fn awGustSoft(fp: f32) -> f32 { return max(${f(A.gustEdgeM)} / max(fp, 0.05), 1.0); }
 // the glint's gain from above (airGlitter): a cell's spark, mean glitLift
 fn awGlitter(xz: vec2f, fp: f32, t: f32) -> f32 {
-  let c = max(${f(A.glitCell[0])} * fp, ${f(A.glitCell[1])}); let cl = floor(xz / c); let X = i32(cl.x); let Y = i32(cl.y);
+  let c = max(${f(A.glitCell[0])} * fp, ${f(A.glitCell[1])}); let Y = i32(floor(dot(xz, vec2f(${f(-+Math.sin(A.glitTurn).toFixed(6))}, ${f(+Math.cos(A.glitTurn).toFixed(6))})) / c));
+  let X = i32(floor(dot(xz, vec2f(${f(+Math.cos(A.glitTurn).toFixed(6))}, ${f(+Math.sin(A.glitTurn).toFixed(6))})) / c + 0.5 * (awHash(Y, 7919) + 1.0)));
   let it = i32(floor(t * ${f(A.glitRate)} + 32.0 * (awHash(X, Y) + 1.0)));
   let u = 0.5 + 0.5 * awHash(X ^ (it * 0x3c6ef372), Y + it);
   return ${f(A.glitLift * A.glitFloor)} + ${f(+(A.glitLift * (1 - A.glitFloor) * (A.glitK + 1)).toFixed(6))} * pow(u, ${f(A.glitK)});

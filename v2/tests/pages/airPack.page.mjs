@@ -8,8 +8,8 @@
 //            launch, sim/hillLaunch.js) or flying, the screen is gone once the veil is up
 //   then T back to the boat: the wing's GPU buffers are given back (none labelled glider live) and the page's live GPU bytes are
 //            within 10 MB of the boat's before the pick (createBuffer, createTexture and destroy counted from the page's first script),
-//            less the towns' mask: the first glider loads the land-use map once and it stays bound (render/towns.js loadLand), one
-//            mask buffer live before and after
+//            less the towns' mask; air mode left drops the land-use map (render/towns.js dropLand): the base mask streams back, is
+//            bound, and the joined buffer goes a second later, so one mask buffer is live again within a few seconds
 //   a 50 Mbit/s line (20 ms latency, no cache): the first pick to the glider ready under a lifted veil within AIR_PACK.firstS
 //            (a budget: strict only); a reload (the browser's cache) and a pick again within AIR_PACK.cachedS (a budget)
 // Run by `npm run test:pages:v2 -- airPack` (LAKESHORE_BASE set), or node v2/tests/pages/airPack.page.mjs --base http://127.0.0.1:<port>
@@ -122,11 +122,12 @@ try {
     await t.until(() => window.__velia.played.as === 'boat', null, { what: 'back on the boat', within: 5, alsoWall: true });
     await t.until(veilUp, null, { what: 'the veil up again', within: 5, alsoWall: true });
     await t.sailFor(1);
+    await t.until(() => window.__gpuCount('towns-mask') === 1, null, { what: "the land-use map dropped, the base mask's one buffer left", within: 10, alsoWall: true });
     const back = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), masks: window.__gpuCount('towns-mask') }), null, 'the GPU bytes back on the boat');
     check(air.glider > 0 && back.glider === 0, `the wing's GPU buffers given back: ${(air.glider / MB).toFixed(2)} MB in flight, ${(back.glider / MB).toFixed(2)} MB back on the boat`);
     const mb = (n) => `${(n / MB).toFixed(1)} MB`;
     check(Math.abs(back.all - sail0) <= 10 * MB, `the page's live GPU bytes within 10 MB of the boat's before the pick, less the towns' mask (${mb(sail0)}, ${mb(air.all)} in the glider, ${mb(back.all)} back)`);
-    check(back.masks === 1, `one towns' mask buffer live back on the boat, the land-use map's (${back.masks})`);
+    check(back.masks === 1, `one towns' mask buffer live back on the boat, the base mask's (${back.masks})`);
     check(t.errors.length === 0, `no page errors (${t.errors[0] ?? 'none'})`);
     await t.close();
   }

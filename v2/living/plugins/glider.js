@@ -6,7 +6,7 @@
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
 //   pipes.held      a load whose compiles hold the page's thread: the chunk and the group built under the home card
 //   audio           the page's sound door, kept for the crash's voices
-//   fill.boats      the hill launches' windsocks flown (their props added to the landmarks with the first glider made); the lake's wakes from above
+//   fill.boats      the hill launches' and the airfield's windsocks flown (their props added to the landmarks with the first glider made); the lake's wakes from above
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
 //                   the wingtip smoke's trails
@@ -93,7 +93,7 @@ export const GLIDER = {
   at: {
     // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
     'fill.boats': (g, c, f) => {
-      g.launch?.update(c.B?.t ?? c.clock.t);   // the hill launches' windsocks flown from the wind's clock
+      g.launch?.update(c.B?.t ?? c.clock.t);   // the hill launches' and the airfield's windsocks flown from the wind's clock
       if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
       g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
       g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);
