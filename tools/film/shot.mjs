@@ -115,4 +115,4 @@ export class ShotCamera {
 
 // the film's frame times: n = duration × fps frames, frame i at i / fps
 export const frameCount = (shot) => Math.round(shot.duration * (shot.fps ?? 60));
-export { lerp };
+export { lerp, damp };
