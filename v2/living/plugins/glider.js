@@ -98,7 +98,7 @@ export const GLIDER = {
     'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : loadAirPack()).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
     'scene.solid2': (g, c, pass, cc, s) => {
       if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
-      else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); }   // air mode left: the wing's and the smoke's buffers given back
+      else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); g.gates?.free(); }   // air mode left: the wing's, smoke's, gates' buffers back
     },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) { g.render.drawClear(pass, cc); g.gates?.draw(pass, cc); if (c.L.smoke) g.smoke?.draw(pass, cc); } },
   },
