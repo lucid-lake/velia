@@ -18,7 +18,7 @@ import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
 import { KEY } from '../sim/clouds.js';
-import { NEAR, nearSize, phaseTexel, jitter, lightTaps, insideTaps } from '../sim/cloudsNear.js';
+import { NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
 
 const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64 };
@@ -26,7 +26,7 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 const FINE = NEAR.fine, IN = NEAR.inside;
 
 // the grid's uniform: last frame's view-projection, a: the grid (qw, qh) and the frame (fw, fh), b: the texel drawn this frame (x, y),
-// the ray's offset, the texel's size in pixels s, c: 1 once a history exists
+// the ray's offset, the texel's size in pixels s, c: 1 once a history exists, the frame's shift of the offsets' noise pattern (texels)
 const NEAR_STRUCT = `struct NearU { prevVP: mat4x4f, a: vec4f, b: vec4f, c: vec4f }`;
 const NEAR_FLOATS = 28;
 
@@ -112,7 +112,7 @@ const FINE_FADE = vec2f(${FINE.fadeM[0]}.0, ${FINE.fadeM[1]}.0);
 const WARP_M = ${NEAR.wisp.warpM}.0; const CROWN = vec2f(${NEAR.wisp.crownFrom}, ${NEAR.wisp.crownTo});
 const AMB = vec3f(${NEAR.ambient.base}, ${NEAR.ambient.crown}, ${NEAR.ambient.curve});
 const IN_EYE = vec2f(${IN.eyeD[0]}, ${IN.eyeD[1]}); const IN_R = vec2f(${IN.rangeM[0]}.0, ${IN.rangeM[1]}.0); const IN_VEIL = vec2f(${IN.veil[0]}, ${IN.veil[1]});
-const IN_THIN = ${IN.thin}; const IN_CLEAR = vec2f(${IN.clearM[0]}.0, ${IN.clearM[1]}.0); const IN_STEP = ${IN.stepM}.0;
+const IN_THIN = ${IN.thin}; const IN_CLEAR = vec2f(${IN.clearM[0]}.0, ${IN.clearM[1]}.0); const IN_STEP = ${IN.stepM}.0; const IN_FIRST = vec2f(${IN.firstM}.0, ${IN.stepGrow});
 const GLOW = vec4f(${IN.glow.sun}, ${IN.glow.toSun}, ${IN.glow.depth}, ${IN.glow.sky}); const GLOW_POW = ${IN.glow.lobe}.0; const GLOW_W = vec2f(${IN.glow.far}, ${IN.glow.out});
 const SCUD = vec3f(${NEAR.scud.dropM}.0, ${NEAR.scud.bandM}.0, ${NEAR.scud.cellM}.0);
 // the veil noise of the last erodeNear call (0 a lane of clear air .. 1 a veil): the march cuts the cloud round an eye inside it by this
@@ -194,18 +194,20 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
     let dens = CL.e.z;
     // within the inside range of the eye the steps are short, in a cloud and in the air before it: a ray that crosses a few tens of
     // metres of a veil takes several samples of it, not one or none by its start's luck (a weave at the veil's edge in a moving view)
-    var t = tNear + fract(ign(vec2f(q)) + NU.b.z) * mix(IN_STEP, EMPTY_STEP, smoothstep(IN_R.x, IN_R.y, tNear));
+    // (the noise's own pattern moves each frame, NU.c.y: one fixed pattern, only shifted in value, showed through a thin veil as a weave)
+    var t = tNear + fract(ign(vec2f(q) + NU.c.y) + NU.b.z) * mix(max(IN_FIRST.x, min(tNear * IN_FIRST.y, IN_STEP)), EMPTY_STEP, smoothstep(IN_R.x, IN_R.y, tNear));
     let clear = mix(vec2f(0.0, 20.0), IN_CLEAR, eyeIn);
     var nC = 0;
     for (var it = 0; it < MAX_IT; it++) {
       if (t >= tEnd || T < 0.01 || nC >= MAX_CLOUD) { break; }
       let p = ro + dir * t;
       let far = smoothstep(IN_R.x, IN_R.y, t);
-      if (!occupied(p)) { t += mix(2.0 * IN_STEP, EMPTY_STEP, far); continue; }
+      let inStep = max(IN_FIRST.x, min(t * IN_FIRST.y, IN_STEP));   // from the eye the steps grow with the distance: the first veils weigh most
+      if (!occupied(p)) { t += mix(2.0 * inStep, EMPTY_STEP, far); continue; }
       nC++;
       // round an eye inside the cloud it is cut to veils with lanes of clearer air between (sim veilCut)
       let inK = eyeIn * (1.0 - far);
-      let dt = mix(IN_STEP, STEP0, far) + t * STEPK;
+      let dt = mix(inStep, STEP0, far) + t * STEPK;
       let b = baseDensity(p + vec3f(0.0, scudLift(p, t), 0.0));
       var d = 0.0;
       if (b.d > 0.0) {
@@ -464,7 +466,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
       nu.set(prevVP, 0);
       nu[16] = size.qw; nu[17] = size.qh; nu[18] = size.w; nu[19] = size.h;
       nu[20] = px; nu[21] = py; nu[22] = jitter(state.frame); nu[23] = size.s;
-      nu[24] = state.haveHist ? 1 : 0;
+      nu[24] = state.haveHist ? 1 : 0; nu[25] = noiseShift(state.frame);
       device.queue.writeBuffer(nbuf, 0, nu);
       prevVP.set(viewProj);
       stats.rays = Math.ceil(size.qw / 2) * Math.ceil(size.qh / 2);

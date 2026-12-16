@@ -6,6 +6,7 @@
 //   rayBudget(qw, qh)          { rays, steps }: the march's rays a frame (one texel in four) and the most density samples they can take
 //   phaseTexel(n)              the 2 × 2 pattern's texel [x, y] drawn on frame n (all four in four frames)
 //   jitter(n)                  the frame's offset along the ray, in [0, 1): the R1 quasirandom sequence (Roberts 2018)
+//   noiseShift(n)              the frame's shift of the per-texel noise pattern that spreads those offsets over the texels
 //   octaves / phaseFn          the multiple-scattering sum's JS twin: Σ b^n · exp(−od a^n) · phase(cos, e^n)
 //   lightTaps(L)               the sun-ward light march's taps: [{ at, len, fine }], each longer than the last; the first ones read the
 //                              eroded density (the lobes' own shade), the rest the coarse one (the dome's)
@@ -42,12 +43,13 @@ export const NEAR = Object.freeze({
   // an eye inside a cloud. eyeD: the coarse density at the eye over which its immersion goes 0 → 1. rangeM: within the first of the eye
   // the cloud is cut by the fine noise (veil: under the band a lane of clear air, over it a veil) and keeps the share thin of its
   // extinction (a veil's mean free path 80 m, not 25 m), so wisps pass the wing and the sky and the lake show through the gaps; past
-  // the second the cloud is whole. clearM: the density fades in over this from the eye. stepM: the march's step at the eye (rangeM
-  // out: the cloud step), whether the eye is inside or not.
+  // the second the cloud is whole. clearM: the density fades in over this from the eye. The march's step near the eye, whether it
+  // is inside or not: firstM at the eye, stepGrow of the distance, at most stepM (rangeM out: the cloud step); the nearest veils
+  // weigh most in the view, and a ray that sampled them by its start's luck drew a weave over a thin veil.
   // glow: the many-times-scattered light, × the sun's light (sun, + toSun in a lobe cos^lobe toward the sun) falling off as
   // 1 / (1 + depth · the optical depth toward the sun), and the sky's (sky); whole round an eye inside, the share far past twice the
   // range; a cloud seen from outside takes the share out of it within the fine tile's fade (its shaded side grey-white, not dark)
-  inside: Object.freeze({ eyeD: Object.freeze([0, 0.04]), rangeM: Object.freeze([150, 450]), veil: Object.freeze([0.47, 0.63]), thin: 0.3, clearM: Object.freeze([3, 14]), stepM: 20,
+  inside: Object.freeze({ eyeD: Object.freeze([0, 0.04]), rangeM: Object.freeze([150, 450]), veil: Object.freeze([0.47, 0.63]), thin: 0.3, clearM: Object.freeze([3, 14]), stepM: 20, firstM: 4, stepGrow: 0.35,
     glow: Object.freeze({ sun: 0.3, toSun: 0.8, lobe: 3, depth: 0.06, sky: 0.3, far: 0.5, out: 0.5 }) }),
   // the ragged base, within the fine tile's fade: a sample within bandM over the base reads its density up to dropM above itself (scud
   // hanging under the base) or up × dropM below (a bay cut into it), by a noise in cells cellM wide about bias; the band's fine erosion
@@ -102,8 +104,9 @@ export function wispEdge(r, he, k = 1) {
 
 export const immersion = (d) => sstep(NEAR.inside.eyeD[0], NEAR.inside.eyeD[1], d);
 const farOf = (t) => sstep(NEAR.inside.rangeM[0], NEAR.inside.rangeM[1], t);
-export const nearStep = (t) => NEAR.inside.stepM + (NEAR.cloudStepM - NEAR.inside.stepM) * farOf(t) + t * NEAR.cloudStepGrow;
-export const airStep = (t) => 2 * NEAR.inside.stepM + (NEAR.emptyStepM - 2 * NEAR.inside.stepM) * farOf(t);
+const eyeStep = (t) => Math.max(NEAR.inside.firstM, Math.min(t * NEAR.inside.stepGrow, NEAR.inside.stepM));
+export const nearStep = (t) => eyeStep(t) + (NEAR.cloudStepM - eyeStep(t)) * farOf(t) + t * NEAR.cloudStepGrow;
+export const airStep = (t) => 2 * eyeStep(t) + (NEAR.emptyStepM - 2 * eyeStep(t)) * farOf(t);
 // n: the veil noise 0..1 at the sample, inK: the eye's immersion × (1 − the sample's distance over the range)
 export function veilCut(n, inK) {
   const I = NEAR.inside;
@@ -124,6 +127,9 @@ export function scudLift(v, k = 1) {
 const ORDER = [[0, 0], [1, 1], [1, 0], [0, 1]];
 export const phaseTexel = (n) => ORDER[((n % 4) + 4) % 4];
 export const jitter = (n) => (0.5 + n * 0.6180339887498949) % 1;
+// the shift (texels, both axes) of the per-texel noise that spreads the rays' offsets, on frame n: a new pattern each time a texel is
+// drawn (every fourth frame), repeating after 64 draws, so the history averages patterns, not one pattern's phases
+export const noiseShift = (n) => 5.588238 * (Math.floor(n / 4) % 64);
 
 const hg = (c, g) => (1 - g * g) / Math.pow(1 + g * g - 2 * g * c, 1.5) / (4 * Math.PI);
 // the three-lobe phase at cosine c, its eccentricity scaled by e (an octave's), × 4π: 1 for an isotropic cloud

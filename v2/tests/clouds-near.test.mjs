@@ -2,7 +2,7 @@
 // the grid's pixel cap and the march's cost cap, the 2 × 2 pattern and its jitter, and the scattering sum the key and the march share.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps } from '../sim/cloudsNear.js';
+import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps, noiseShift } from '../sim/cloudsNear.js';
 import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
 import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
@@ -87,6 +87,10 @@ test('the pattern draws all four texels of a 2 × 2 block in four frames, and th
   // a low-discrepancy sequence: every tenth of the ray is visited within 12 frames
   assert.equal(new Set(js.slice(0, 12).map((j) => Math.floor(j * 10))).size, 10);
   assert.equal(jitter(7), jitter(7), 'determined by the frame number alone');
+  // the per-texel noise's pattern: the same for the four frames that draw a block's four texels, a new one for the next four
+  assert.equal(new Set([0, 1, 2, 3].map(noiseShift)).size, 1, 'one pattern a pass over the block');
+  assert.equal(new Set(Array.from({ length: 64 }, (_, k) => noiseShift(4 * k))).size, 64, '64 patterns before one repeats');
+  assert.equal(noiseShift(4 * 64), noiseShift(0));
 });
 
 test('the scattering sum the key and the march share: forward-lobed, dimmer with depth but never black, and the key\'s old brightness on average', () => {
@@ -202,12 +206,13 @@ test('the light inside: bright deep in the cloud where the octaves alone leave i
 
 test('the steps near the eye: short in a cloud and in the air before one, the usual ones past the range, inside the march\'s caps', () => {
   const I = NEAR.inside;
-  assert.equal(nearStep(0), I.stepM);
+  assert.equal(nearStep(0), I.firstM, 'a few metres at the eye');
+  assert.ok(Math.abs(nearStep(100) - (I.stepM + 100 * NEAR.cloudStepGrow)) < 1e-9, 'the inside step by 100 m');
   assert.ok(Math.abs(nearStep(I.rangeM[1]) - (NEAR.cloudStepM + I.rangeM[1] * NEAR.cloudStepGrow)) < 1e-9, 'the cloud step past the range');
-  assert.ok(airStep(0) <= 2 * I.stepM && airStep(I.rangeM[1]) === NEAR.emptyStepM, 'the air step too');
+  assert.ok(airStep(0) === 2 * I.firstM && airStep(I.rangeM[1]) === NEAR.emptyStepM, 'the air step too');
   // the steps a ray from the eye takes through the range, all in cloud: they leave most of the cap for the cloud beyond
   let t = 0, n = 0; while (t < I.rangeM[1]) { t += nearStep(t); n++; }
-  assert.ok(n <= NEAR.maxCloudSteps / 3, `${n} of ${NEAR.maxCloudSteps} steps to ${I.rangeM[1]} m`);
+  assert.ok(n <= NEAR.maxCloudSteps / 2, `${n} of ${NEAR.maxCloudSteps} steps to ${I.rangeM[1]} m`);
   // and each of those samples is cheap: its sun-ward ray is two coarse taps over the whole of the usual ray's length
   const full = lightTaps(), cheap = insideTaps();
   assert.equal(cheap.taps.length, 2);

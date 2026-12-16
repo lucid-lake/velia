@@ -329,13 +329,15 @@ composited onto the resolved frame before the bloom and the tone map; the key ke
   octaves' dark grey. A cloud seen from outside takes half of it within the fine tile's fade (a shaded side reads grey-white, not a
   dark slab) and the ground's light on its lowest quarter, as the key's base has. The base is ragged within the same fade: a sample
   within 160 m over it reads its density up to 60 m above itself (scud hanging) or 36 m below (a bay), the band's erosion × 2.5.
-  Within 450 m of the eye the steps are 20 m (in a cloud) and 40 m (in air), so a ray through a veil a few tens of metres deep takes
-  several samples; the veils' samples take two coarse sun-ward taps and none upward. The caps (`maxIter`, `maxCloudSteps`) are unchanged.
+  Within 450 m of the eye the steps are short: 4 m at the eye, 0.35 of the distance, at most 20 m (twice that in air), so the nearest
+  veils, which weigh most, take several samples; the veils' samples take two coarse sun-ward taps and none upward. The per-texel noise
+  that spreads the rays' offsets moves its pattern each pass over the 2 × 2 block (`noiseShift`): one fixed pattern showed through a
+  thin veil as a weave. The caps (`maxIter`, `maxCloudSteps`) are unchanged.
   The resolve never stores "no cloud" as the distance of a texel that holds cloud (the composite cut such texels out of a veil: a
   stipple in the 2 × 2 pattern), and in a moving view an undrawn texel takes the fresh samples' mean round it at half a drawn one's share.
   Cost inside a cloud (headless Chrome, 1280 × 720, a busy Mac, load 12 to 20, the pass's own timer, median over 6 s of flight): 1.2 to
-  1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A faint weave remains at a veil's edge
-  over dark ground at 2x in a moving view.
+  1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A veil's edge over dark ground is
+  still a little jagged at 2x in a moving view.
 
 ## The birds (render/birds.js, sim/birds.js, engine/birdAudio.js)
 
