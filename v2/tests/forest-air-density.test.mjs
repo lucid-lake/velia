@@ -4,7 +4,7 @@
 // round the eye, young trees and shrubs, the same rules (never in the lake, the box or on snow), none where the cells are fine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOREST, REGIONS, keepAt, coverNear, AIR_THIN, AIR_CARDS, airCardsK, airReach, inBox } from '../forest/lod.js';
+import { FOREST, REGIONS, keepAt, coverNear, AIR_THIN, AIR_CARDS, airCardsK, airReach, inBox, createTilePicker, SOURCE } from '../forest/lod.js';
 import { AIR_FILL, airFillRegion, airFillReach, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
 import { CULL_WGSL, CROWN_K, ABOVE, CARD_DRAW_WGSL, NEAR_DRAW_WGSL, ATLAS, SHAPES } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
@@ -126,6 +126,20 @@ test('from the air the cards end near the eye and the canopy surface takes the r
   const a = airReach(L, 1);
   assert.equal(keepAt(AIR_CARDS.far + 1, 0, a), 0); assert.ok(keepAt(AIR_CARDS.fade - 1, 0.5, a) > 0);
   assert.equal(coverNear(AIR_CARDS.far, a), 0); assert.equal(coverNear(AIR_CARDS.fade * 0.5, a), 1);
+});
+
+test('from the air a cabin keeps its yard trees past the cards: the picker takes its cell to the ground\'s reach, the cull fades it there', () => {
+  // an eye 400 m up; a yard cell and a fill cell 1 km off (past the air reach, inside the ground's)
+  const air = airReach(L, 1), yard = { x0: 1000, z0: -10, x1: 1020, z1: 10, first: 7, count: 3 }, fill = { ...yard, first: 70, fill: true };
+  const P = createTilePicker({ L: air, yardL: L, ground: (x0, z0, x1, z1, out) => { out[0] = 0; out[1] = 30; }, boxInFrustum: () => true });
+  P.src.yard = [yard]; P.src.fill = [fill];
+  const n = P.pick([0, 400, 0], new Float64Array(20));
+  const srcs = Array.from({ length: n }, (_, i) => [P.out[4 * i], P.out[4 * i + 2]]);
+  assert.deepEqual(srcs, [[7, SOURCE.yard]], 'the yard cell alone, as a yard\'s');
+  // the cull: a yard tree's fade and far are the ground's (U.fade.w, U.air.w), every other tree's the air reach's (U.lod)
+  const reach = (yard) => wgslScope(CULL_WGSL, 'fn decide(').lets(['thin', 'fade', 'far'], { yard, U: { lod: { x: air.thin, y: air.fade, z: air.far, w: 1.5 }, fade: { w: L.fade }, air: { w: L.far } } });
+  assert.deepEqual([reach(true).fade, reach(true).far], [L.fade, L.far]);
+  assert.deepEqual([reach(false).fade, reach(false).far], [air.fade, air.far]);
 });
 
 test('air mode: the near meshes and the cards take one olive grade from above, the same share from the side', () => {

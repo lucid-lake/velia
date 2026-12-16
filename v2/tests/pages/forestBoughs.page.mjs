@@ -11,6 +11,10 @@
 //   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
 //     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
 //     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
+//     and the crowns stand as a forest's do, never in a lattice of dots: the brightness's radial power spectrum has no ring at one
+//     spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at 1.6 × below and above it, the
+//     mean of four 256-pixel patches) under LATTICE_MAX (round 1's jittered 5 m grid read 3.5; the orthomosaic of Emerald Point at
+//     the same 0.3 m a pixel 1.9);
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
 //     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
@@ -26,7 +30,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -62,6 +66,42 @@ function canopy(p) {
   let n = 0, s = 0;
   for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] >= p.data[i]) { n++; s += luma(p.data, i); }
   return { share: n / (W * H), mean: s / Math.max(n, 1) };
+}
+// the lattice's bump (above): a radix-2 FFT of each Hann-windowed patch's brightness, its radial power, the largest bump over the
+// crowns' frequencies (spacings of 3 to 40 pixels), averaged over four patches of the frame
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) {
+      const u = i + k, v = u + len / 2, tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
+      re[v] = re[u] - tr; im[v] = im[u] - ti; re[u] += tr; im[u] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+  }
+}
+function lattice(p) {
+  const N = 256, hann = Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+  let sum = 0;
+  for (const [x0, y0] of [[160, 80], [864, 80], [160, 384], [864, 384]]) {
+    const re = Array.from({ length: N }, () => new Float64Array(N)), im = Array.from({ length: N }, () => new Float64Array(N));
+    let mean = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = luma(p.data, ((y0 + y) * W + x0 + x) * 4); re[y][x] = v; mean += v; }
+    mean /= N * N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) re[y][x] = (re[y][x] - mean) * hann[x] * hann[y];
+    for (let y = 0; y < N; y++) fft(re[y], im[y]);
+    const cr = new Float64Array(N), ci = new Float64Array(N);
+    for (let x = 0; x < N; x++) { for (let y = 0; y < N; y++) { cr[y] = re[y][x]; ci[y] = im[y][x]; } fft(cr, ci); for (let y = 0; y < N; y++) { re[y][x] = cr[y]; im[y][x] = ci[y]; } }
+    const pw = new Float64Array(N), cnt = new Float64Array(N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fy = y < N / 2 ? y : y - N, fx = x < N / 2 ? x : x - N, r = Math.round(Math.hypot(fx, fy));
+      if (r < N / 2) { pw[r] += re[y][x] ** 2 + im[y][x] ** 2; cnt[r]++; }
+    }
+    for (let r = 0; r < N / 2; r++) pw[r] /= Math.max(cnt[r], 1);
+    let best = 0;
+    for (let k = Math.ceil(N / 40); k <= Math.floor(N / 3 / 1.6); k++) best = Math.max(best, pw[k] / Math.sqrt(pw[Math.floor(k / 1.6)] * pw[Math.floor(k * 1.6)]));
+    sum += best;
+  }
+  return sum / 4;
 }
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -114,6 +154,8 @@ try {
   check(cards.d100 > CARDS_100, `100 m straight down: the cards stand round the eye, ${cards.d100} drawn (over ${CARDS_100})`);
   const c3 = canopy(d300);
   check(c3.share > CLOSED_MIN, `300 m straight down: the canopy is ${(100 * c3.share).toFixed(1)} % of the frame (over ${100 * CLOSED_MIN} %)`);
+  const lat = lattice(d300);
+  check(lat < LATTICE_MAX, `300 m straight down: no lattice of crowns, the spectrum's bump ${lat.toFixed(2)} (under ${LATTICE_MAX})`);
   check(c3.mean > LIT_RANGE[0] && c3.mean < LIT_RANGE[1], `300 m straight down: the canopy's mean brightness ${c3.mean.toFixed(1)} (${LIT_RANGE[0]} to ${LIT_RANGE[1]})`);
   const b = boughs(d100), pl = pale(d800);
   check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);

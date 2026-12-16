@@ -363,14 +363,23 @@ what it drew before, byte for byte.
   their reach falls by the same share a metre from the ground's (thin 2,000, fade 3,500, far 5,000 m) to fade 140 and far 240 m. The
   picker, the cull and the terrain's floor ↔ canopy blend read that reach (`airReach`: the terrain's `TU.forest.w` is 1 + the
   weight); in a low glide along a shore, and on the boat, the reach is the ground's, so a shore seen from the water is unchanged.
-  The surface (`airCrowns`): crowns on a jittered 5 m grid, each 3 to 6.2 m across, the highest dome of the cell and its 3 nearest neighbours
-  wins (two crowns meet in a crease, never a straight cell edge), a ragged outline, each its own value (± 28 %), its rim and the gaps
-  between in shade (0.22), needle tufts on its face under a 0.6 m pixel, held by the cover and by 15 m groups (lanes between groups);
-  lit by the ground's slope and the dome's normal. It fades to its mean over 3 to 9 m of a pixel's footprint across the face (the
-  footprint over the sine of the view's slant on it: a face seen at a slant never stretches its crowns). Near the eye its value is
-  the canopy's own from above (× 3.0, up to 1.8 × more under a low sun), none of that past 300 to 1,200 m, where the air's haze
-  lifts a far slope (the far hills keep their look). Under the cards it is their bed (× 0.75: the lower crowns in their shade), so a
-  card from above is a crown in a closed stand; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2.
+  The surface (`airCrowns`, round 2: round 1's even 5 m grid of pale domes read as a polka-dot carpet, `forestBoughs` measures it):
+  two layers of conifer crowns, big ones 4.6 to 7 m across on 5.5 m cells and small ones 1.9 to 3.8 m on 3.2 m cells, the grids
+  warped 9 m by the clumps' own noise (11 and 23 m: groups of 15 to 40 m and openings between), so no row runs straight. A cell holds
+  its crown by the stand's cover straight down and the clumps (`AIR_FLOOR.hold`). Each crown a cone, the widest the tallest (the
+  highest wins: crowns meet in a crease); its outline in lobes and bitten by its boughs (a star of 7 to 11 near the eye), the boughs'
+  clumps (1.1 m) and needles on its face; the lit part of its top leans toward the sun, its far side and skirt × 0.5 (no lit disc at
+  its middle), its tone its own (± 30 %), and it casts a shadow on the floor away from the sun. A gap is the floor where the stand is
+  open (the cover straight down under 0.27 to 0.52, and the clumps' openings: duff and rock between the crowns), half the lower
+  crowns in shade (0.35, uneven at 1.6 m) where it is closed. Lit by the ground's slope and the cone's normal; it fades to its mean
+  over 3 to 9 m of a pixel's footprint across the face (the footprint over the sine of the view's slant on it). Near the eye its
+  value is the canopy's own from above (× 3.0, up to 1.8 × more under a low sun), none of that past 350 to 900 m, and an olive cast
+  (red and blue over green, the orthomosaic's, none past 1.5 to 4 km: the far hills keep their look). Past the cards the floor between
+  the crowns is the cards' (duff and understory, not the photo's green), and the canopy map's shadows of trees not drawn there are
+  off (the painted crowns cast their own). Under the cards it is a dark bed (× 0.55, no crowns painted: they read as blurred ghosts),
+  the floor where the stand is open; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2. The
+  yard trees round the houses keep the ground's reach from the air (`SOURCE.yard`, `yardL`): a cabin stands in its pines, never a
+  dark box on the canopy.
   The far ground does not rise by the canopy's height from the air (`CANOPY.lift`: seen from above its 8 m grid made bumps and walls
   that stretched the crowns). At 300 m straight down the frame draws no card (main: about 3,500); at the Emerald Bay chase none.
 

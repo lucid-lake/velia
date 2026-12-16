@@ -31,23 +31,44 @@ export const AIR_FLOOR = Object.freeze({
   under: Object.freeze({ c: Object.freeze([0.014, 0.022, 0.011]), w: Object.freeze([0.6, 1.0]), fp: Object.freeze([0.1, 0.6]) }),
   // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
   open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),
-  // the canopy surface from the air (render/terrain.js, the canopy blanket: past the cards, and under them from high up): crowns on a
-  // jittered grid of crownM m, each 0.6 to 1.24 of a cell across (3 to 6.2 m), its outline ragged, its tone its own (± tone), its top
-  // lit and its rim and the gaps between in shade (gap: the gap's value), needle tufts on its face while a pixel is under tuftFp m;
-  // fading to the mean (mean: the crowns' and gaps' mean value, divided out) over farFade m of a pixel's footprint; gain: the
-  // canopy's value from the air (the blanket's albedo is a far slope's, under the air's haze)
-  crownM: 5,
-  tone: 0.28,
-  gap: 0.22,
-  tuftFp: Object.freeze([0.15, 0.6]),
+  // the canopy surface from the air (render/terrain.js, the canopy blanket: past the cards, and under them from high up): two layers of
+  // conifer crowns, each a jittered grid (big: cells of crownM[0] m, radii rBig of a cell, 4.6 to 7 m across; small: crownM[1] m,
+  // rSmall, 1.9 to 3.8 m across), warped by the clumps' own noise (warp m) so no row runs straight; a cell holds its crown by the
+  // cover and the clumps (15 to 40 m: groups, and openings between them; hold: the cover each layer's crowns start at, the share a unit
+  // of cover and of the clumps' noise adds). Each crown a cone, the tallest the widest: the highest wins, so crowns
+  // meet in a crease. Its side away from the sun and its skirt in shade, the lit part of its top toward the sun (no lit disc at its
+  // middle), its tone its own (± tone), needle tufts on its face while a pixel is under tuftFp m; the gaps between crowns dark in a
+  // closed stand (gap), the floor in an open one (cover under sparse[0] to sparse[1]: duff and rock between the crowns); all fading to
+  // the mean (mean: the crowns' and gaps' mean value, divided out) over farFade m of a pixel's footprint. gain: the canopy's value
+  // from the air (the blanket's albedo is a far slope's, under the air's haze), olive its tint there (the orthomosaic's red over blue)
+  crownM: Object.freeze([5.5, 3.2]),
+  rBig: Object.freeze([0.42, 0.64]),
+  rSmall: Object.freeze([0.3, 0.6]),
+  warp: 9.0,
+  lobe: 0.5,            // the outline's lobes (± of the radius)
+  boughFp: Object.freeze([0.25, 0.9]),   // m of a pixel's footprint over which the boughs' star fades
+  hold: Object.freeze({ big: 0.26, small: 0.45, cover: 3.5, clump: 1.6 }),
+  slope: 0.6,           // the cone's slope (its tilt)
+  skirt: 0.5,           // the crown's value on its skirt and its side away from the sun
+  shadowH: 1.2,         // a crown's height over its radius, for its shadow
+  shadowK: 0.55,        // the shadow's darkness on the floor
+  tone: 0.3,
+  gap: 0.35,
+  gapCover: 0.5,        // the gaps' cover in a closed stand (the lower crowns; the rest the floor in their shade)
+  sparse: Object.freeze([0.27, 0.52]),
+  tuft: 1.1,            // m: the boughs' clumps on a crown's face
+  tuftFp: Object.freeze([0.6, 2.0]),
   farFade: Object.freeze([3, 9]),
   mean: 0.55,
   gain: 3.0,
-  gainAt: Object.freeze([300, 1200]),   // m from the eye over which the gain falls to none (the far hills keep their look)
+  olive: Object.freeze([1.0, 0.9, 0.92]),
+  oliveAt: Object.freeze([1500, 4000]),   // m from the eye over which the olive falls to none
+  gainAt: Object.freeze([350, 900]),   // m from the eye over which the gain falls to none (the far hills keep their look)
   lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/forest.js airLift)
-  bed: 0.75,           // under the cards: the surface's value (the stand's lower crowns, in their shade)
+  bed: 0.55,           // under the cards: the surface's value (the stand's lower crowns, in their shade: a dark bed, no crowns painted)
 });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
+const v2 = (a) => `vec2f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 // fp: the pixel's footprint (m); a feature of size s keeps its edge while fp is under s and fades to its area's mean past it
 export const AIR_FLOOR_WGSL = `
 fn afEdge(x: f32, a: f32, b: f32, fp: f32, s: f32) -> f32 { let w = 0.5 * fp / s; return smoothstep(a - w, b + w, x); }
@@ -141,37 +162,62 @@ fn airCrackPine(xz: vec2f, fp: f32, k: vec2f) -> vec2f {
   // (from a low eye a painted crown reads flat: they show from about 100 m up, where a real one is a few pixels)
   return vec2f(crown, sh) * smoothstep(0.08, 0.2, fp) * (1.0 - smoothstep(2.0, 6.0, fp));
 }
-// the canopy surface from the air (render/terrain.js: the canopy blanket): round crowns about crownM m apart (a jittered grid's highest
-// dome, each its own size and tone), the crown a dome whose normal the sun lights (its far side in its own
-// shade), its rim and the gaps between crowns dark, needle tufts on its face; the clumps at about 30 m in the cover. xz, the blanket's
-// cover there, fp the pixel's footprint (m); → (the dome's tilt x, z, its share of the pixel 0..1 (1: a crown, 0: a gap), its value)
-fn airCrowns(xz: vec2f, cover: f32, fp: f32) -> vec4f {
-  let q = xz / ${AIR_FLOOR.crownM.toFixed(1)}; let cell = floor(q);
-  // the outline's raggedness (a crown is clumps of boughs, not a disc), gone once a pixel spans it
-  let rag = (vnoise(xz / 1.1 + vec2f(3.7, 1.3)) - 0.5) * 0.45 * (1.0 - smoothstep(0.3, 1.2, fp));
-  // each held crown a dome (1 - d², d its distance over its radius); the highest wins, so two crowns meet in a crease (a dark seam
-  // between round outlines), never a straight cell edge. The cell and its three neighbours toward the point's own quarter hold every
-  // crown that reaches it (a centre within 0.3 of its cell's middle, a radius at most 0.62 of a cell)
-  let grp = vnoise(xz / 15.0 + vec2f(7.3, 2.9));
-  let share = mix(0.45, 1.1, cover) * mix(0.6, 1.2, grp);   // a cell holds a crown by the cover and the crowns' groups (about 15 m)
-  var top = -1.0; var off = vec2f(2.0); var id = cell;   // (no crown held round here: a gap)
+// one layer of the canopy surface's crowns (AIR_FLOOR: the cells' grid in q, a cell's crown held under hold, its radius rr of a cell,
+// m the cell's metres, which salt the layer's hashes too): the cell and its three neighbours toward the point's quarter hold every crown
+// that reaches it (a centre within 0.35 of its cell's middle, a radius under 0.65 of a cell); the highest cone wins → best: (the offset
+// over the radius x, z, the height, the radius in m: its id too)
+fn acLayer(q: vec2f, hold: f32, rr: vec2f, m: f32, best: ptr<function, vec4f>) {
+  let cell = floor(q);
   let nb = select(vec2f(-1.0), vec2f(1.0), fract(q) > vec2f(0.5));
   for (var k = 0; k < 4; k++) { {
-    let c = cell + vec2f(select(0.0, nb.x, (k & 1) == 1), select(0.0, nb.y, (k & 2) == 2));
-    if (hash(c * 0.37 + vec2f(2.2, 9.1)) > share) { continue; }
-    let ctr = c + 0.5 + 0.6 * (vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4))) - 0.5);
-    let r = 0.3 + 0.32 * hash(c + vec2f(3.7, 3.7));
-    let o = (q - ctr) / r; let hgt = (1.0 - dot(o, o)) * r;
-    if (hgt > top) { top = hgt; off = o; id = c; }
+    let c = cell + vec2f(select(0.0, nb.x, (k & 1) == 1), select(0.0, nb.y, (k & 2) == 2)); let hc = c + m;
+    if (hash(hc * 0.37 + vec2f(2.2, 9.1)) > hold) { continue; }
+    let ctr = c + 0.5 + 0.7 * (vec2f(hash(hc + vec2f(1.3, 7.1)), hash(hc + vec2f(5.9, 2.4))) - 0.5);
+    let r = mix(rr.x, rr.y, hash(hc + vec2f(3.7, 3.7)));
+    let o = (q - ctr) / r; let hgt = (1.0 - length(o)) * r * m;   // a cone (a fir's or a pine's spire); the wider, the taller
+    if (hgt > (*best).z) { *best = vec4f(o, hgt, r * m); }
   } }
-  let best = sqrt(min(dot(off, off), 4.0)) + rag;
-  let clump = smoothstep(0.25, 0.75, vnoise(xz / 30.0 + vec2f(4.1, 8.3)));
-  let inside = 1.0 - smoothstep(0.8, 1.0, best);
-  // the crown's own value, its rim in shade (the boughs' edge drops away from the sun's top light), the tufts' bumps on its face
-  var val = (1.0 + ${AIR_FLOOR.tone.toFixed(2)} * (2.0 * hash(id + vec2f(8.1, 0.6)) - 1.0)) * mix(1.0, 0.6, smoothstep(0.45, 0.95, best)) * mix(0.8, 1.1, clump);
-  var tilt = off * 0.6;
+}
+// the canopy surface from the air (render/terrain.js: the canopy blanket; AIR_FLOOR above): xz, the stand's cover from above there, fp
+// the pixel's footprint (m), s the sun's direction → the crown's tilt (x, z), its share of the pixel (1: a crown, 0: a gap), its
+// value (a gap's own where it is one), in a gap the shadow of the crown beside it (0..1), and how open the stand is there (its gaps
+// the floor: the cover under sparse[0] to sparse[1], and the clumps' openings)
+struct AirCrown { tilt: vec2f, inside: f32, val: f32, shadow: f32, open: f32 }
+fn airCrowns(xz: vec2f, cover: f32, fp: f32, s: vec3f) -> AirCrown {
+  let sd = s.xz;
+  // the clumps (two octaves, 11 and 23 m: groups of 15 to 40 m and the openings between) warp the grids too
+  let g1 = vnoise(xz / 23.0 + vec2f(4.1, 8.3)); let g2 = vnoise(xz / 11.0 + vec2f(7.3, 2.9));
+  let clump = 0.6 * g1 + 0.4 * g2;
+  let w = xz + (vec2f(g1, g2) - 0.5) * ${AIR_FLOOR.warp.toFixed(1)};
+  var best = vec4f(2.0, 2.0, 0.0, 1.0);   // (no crown held round here: a gap)
+  let hc = (clump - 0.5) * ${AIR_FLOOR.hold.clump.toFixed(2)};
+  acLayer(w / ${AIR_FLOOR.crownM[0].toFixed(1)}, saturate((cover - ${AIR_FLOOR.hold.big.toFixed(2)}) * ${AIR_FLOOR.hold.cover.toFixed(2)} + hc), ${v2(AIR_FLOOR.rBig)}, ${AIR_FLOOR.crownM[0].toFixed(1)}, &best);
+  acLayer(w / ${AIR_FLOOR.crownM[1].toFixed(1)}, saturate((cover - ${AIR_FLOOR.hold.small.toFixed(2)}) * ${AIR_FLOOR.hold.cover.toFixed(2)} + hc), ${v2(AIR_FLOOR.rSmall)}, ${AIR_FLOOR.crownM[1].toFixed(1)}, &best);
+  let o = best.xy; let id = vec2f(best.w, best.w * 7.13); let w0 = fract(best.w * 3.71);
+  // a conifer from above: its boughs a star round the tip (7 to 11, twisting a little outward), lit along their tops and dark between,
+  // biting into the outline; the outline in lobes too (a noise on the crown's own frame): never a disc. The boughs fade once a pixel
+  // spans one (about boughFp m)
+  let r0 = length(o);
+  let sp = 0.5 + 0.5 * cos((7.0 + floor(5.0 * fract(w0 * 17.3))) * atan2(o.y, o.x) + w0 * 40.0 + 2.5 * r0);
+  let bw = smoothstep(0.2, 0.65, r0) * (1.0 - smoothstep(${AIR_FLOOR.boughFp[0].toFixed(2)}, ${AIR_FLOOR.boughFp[1].toFixed(2)}, fp));
+  var d = r0 * (1.0 + ${AIR_FLOOR.lobe.toFixed(2)} * (vnoise(o * 1.8 + id * 13.0) - 0.5)) * (1.0 + 0.15 * (1.0 - sp) * bw);
+  var tilt = o * ${AIR_FLOOR.slope.toFixed(2)} / max(r0, 0.35);   // the cone's slope (rounded at its tip)
+  var val = (1.0 + ${AIR_FLOOR.tone.toFixed(2)} * (2.0 * hash(id + vec2f(8.1, 0.6)) - 1.0)) * mix(1.0, 0.7 + 0.3 * sp, bw);
+  // the boughs' clumps (about tuft m): lit and dark patches on its face and a ragged edge, while a pixel is under tuftFp m
   let tw = 1.0 - smoothstep(${AIR_FLOOR.tuftFp[0].toFixed(2)}, ${AIR_FLOOR.tuftFp[1].toFixed(2)}, fp);
-  if (tw > 0.0) { let t = afNoiseG(xz / 0.7 + id * 3.1); tilt += t.yz * 0.35 * tw; val *= 1.0 + (t.x - 0.5) * 0.5 * tw; }
-  return vec4f(tilt, inside, val);
+  if (tw > 0.0) { let t = afNoiseG(xz / ${AIR_FLOOR.tuft.toFixed(2)} + id * 3.1); tilt += t.yz * 0.3 * tw; val *= 1.0 + (t.x - 0.5) * 0.8 * tw; d += (t.x - 0.5) * 0.35 * tw; }
+  // and the needles' tufts on them (a third of that), while a pixel is under one
+  let nw = 1.0 - smoothstep(0.15, 0.5, fp);
+  if (nw > 0.0) { val *= 1.0 + (vnoise(xz / ${(AIR_FLOOR.tuft / 3).toFixed(2)} + id * 5.7) - 0.5) * 0.8 * nw; }
+  // the lit part of the top leans toward the sun; the far side and the skirt in shade
+  val *= mix(1.0, ${AIR_FLOOR.skirt.toFixed(2)}, smoothstep(0.2, 1.0, length(o - sd * 0.5)));
+  let e = 0.5 * fp / best.w;   // (the edge a pixel wide)
+  // its shadow on the ground away from the sun (the crown about shadowH of its radius tall; at most 1.5 radii off, inside the cells read)
+  let sh = 1.0 - smoothstep(0.75, 1.1, length(o + sd / max(s.y, 0.2) * min(${AIR_FLOOR.shadowH.toFixed(2)}, 1.5 * s.y / max(length(sd), 1e-3))));
+  let inside = 1.0 - smoothstep(1.0 - e, 1.05 + e, d);
+  // a gap's own value: the lower boughs and the understory in the crowns' shade, uneven (about 1.6 m), darker in a crown's shadow
+  let gv = ${AIR_FLOOR.gap.toFixed(2)} * (0.55 + 0.9 * vnoise(xz / 1.6 + vec2f(3.3, 5.1))) * (1.0 - 0.4 * sh);
+  let open = 1.0 - smoothstep(${AIR_FLOOR.sparse[0].toFixed(2)}, ${AIR_FLOOR.sparse[1].toFixed(2)}, cover + (clump - 0.5) * 0.6);
+  return AirCrown(tilt, inside, mix(gv, val, inside), sh, open);
 }`;
 export const AIR_FLOOR_PINE = v3(AIR_FLOOR.crackPine);

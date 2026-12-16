@@ -632,11 +632,12 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // the rule for one instance: keep or not, and its record for the draw (the widening in bits 24–31)
 // fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
 // reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
-fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bool {
+// yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
+fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
   if (((p >> 23u) & 1u) == 0u) { return false; }
-  let thin = U.lod.x; let fade = U.lod.y; let far = U.lod.z; let wmax = U.lod.w;
+  let thin = U.lod.x; let fade = select(U.lod.y, U.fade.w, yard); let far = select(U.lod.z, U.air.w, yard); let wmax = U.lod.w;
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let shrub = ((p >> 22u) & 1u) == 1u;
   let c = vec3f(rec.x, rec.z + 0.5 * h, rec.y);
   let d = distance(U.eye.xyz, c);
@@ -668,7 +669,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
   let cnt = workgroupUniformLoad(&wn);
   let T = tiles[wg.x];
   var mine = 0u; var rec: vec4f;
-  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, &rec)) { mine++; } }
+  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec)) { mine++; } }
   part[li] = mine;
   workgroupBarrier();
   if (li == 0u) { var t = 0u; for (var k = 0u; k < 64u; k++) { t += part[k]; } tcount[wg.x] = t; }
@@ -692,7 +693,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
   for (var b = 0u; b < cnt; b += 64u) {
     let i = b + li;
     var rec: vec4f; var keep = false;
-    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, &rec); }
+    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec); }
     flags[li] = select(0u, 1u, keep);
     workgroupBarrier();
     var rank = 0u; for (var k = 0u; k < li; k++) { rank += flags[k]; }
@@ -1445,7 +1446,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // cards end near the eye and the terrain's canopy surface is the forest past them. The picker, the cull and the terrain read it
   const Lv = airReach(L, 0);
   let airCards = 0;   // its weight (forest/lod.js airCardsK: the eye's height over the ground)
-  const picker = createTilePicker({ L: Lv, ground, boxInFrustum, offsets: OFF, region });
+  const picker = createTilePicker({ L: Lv, yardL: L, ground, boxInFrustum, offsets: OFF, region });
   const planes = new Float64Array(20);
 
   // --- the data stream: a worker decodes; the frame uploads ≤ 1 MB slices ---
@@ -1725,6 +1726,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       for (let i = 0; i < 20; i++) fuData[i] = planes[i];
       fuData[20] = Lv.thin; fuData[21] = Lv.fade; fuData[22] = Lv.far; fuData[23] = Lv.wmax;
       fuData[24] = Lv.shrubFar; fuData[25] = focalPx; fuData[26] = L.cap; fuData[27] = stats.mipsDone ? 1 : 0;
+      fuData[39] = L.fade; fuData[47] = L.far;   // the yard trees' reach: the ground's (decide's yard)
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
