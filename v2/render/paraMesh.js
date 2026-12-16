@@ -20,6 +20,7 @@
 //   seatedHead(k, out) → the helmet's frame without the figure (its asset still streaming)
 //   paraPilotPoints(k) → [head, chest, hips, feet]: the shade and the shadow's capsule (render/glider.js)
 import { meshBuilder, helmetAt, visorAt, SLOT, VF } from './gliderMesh.js';
+import { DYE } from './gliderLook.js';
 
 const DEG = Math.PI / 180;
 export const PARA = Object.freeze({
@@ -30,6 +31,9 @@ export const PARA = Object.freeze({
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
   defl: Object.freeze({ m: 0.45, from: 0.5, s0: 0.05, s1: 0.6 }),   // the brake's pull (m at the trailing edge), from 50 % of the chord, more outboard
 });
+// the canopy's colours by span (gliderLook.js DYE): the main cloth cream, a chart-blue centre panel over the middle five cells (inside
+// centreS of the half span) and navy tips past tipS (render/glider.js shades them; render/pilotLight.js glows them down on the pilot)
+export const PARA_DYE = Object.freeze({ main: DYE.cream, centre: DYE.chart, tip: DYE.navy, centreS: 5 / PARA.cells, tipS: 0.70 });
 // a riser's vertex u marking its maillon (steel, not webbing: render/glider.js)
 export const RISER_MAILLON = 2;
 export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (its row: LINE_ROW, its level up the cascade: 0 a main, 1, 2 the
