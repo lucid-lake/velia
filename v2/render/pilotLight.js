@@ -16,6 +16,8 @@
 //   PILOT_LIGHT_WGSL                 fn pilotLight(p, nw, s, k, para): sets sunVis (× it), sunTint, skyMul, skyAdd and skyDesat for the shading that follows;
 //                                    fn groundBounce(ny): the ground's light on a face (the wing's own faces turned down take it too)
 import { HANG, PILOT, GRIP, PANELS, chordAt, leZ } from './gliderMesh.js';
+import { PARA_DYE } from './paraMesh.js';
+import { throughTint } from './gliderLook.js';
 
 const DEG = Math.PI / 180;
 // the ground's albedo under a pilot (the forest and the lake seen from a few hundred metres) and the wing's cover of the sky above a
@@ -32,12 +34,17 @@ export function pilotKey(s) {
   const h = Math.hypot(s[0], s[2]) || 1, c = Math.cos(KEY.elevDeg * DEG);
   return [s[0] / h * c, e, s[2] / h * c];
 }
-// the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), warm
-// with the orange and cream cloth it comes through (gliderMesh.js PANELS.dye)
-const GLOW = Object.freeze([0.17, 0.12, 0.08]);
-// the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit) in the
-// orange dye's colour, over the share of the pilot's sky the canopy fills (about a third)
-export const PARA_GLOW = Object.freeze([0.082, 0.038, 0.010]);
+// a cloth's light through it averaged over its panels ([share, tint] pairs), times k
+const meanTint = (parts, k) => Object.freeze([0, 1, 2].map((c) => k * parts.reduce((a, [w, t]) => a + w * t[c], 0)));
+// the sail's mean glow seen from under it: the sun's share through it over the planform (the double surface's and the film's), in
+// the colours of the top's panels by their mean chord shares (gliderMesh.js PANELS: the leading edge's, the trailing edge's, the film's
+// between) and the tip panel's span share
+const LE_C = PANELS.le0 - PANELS.leTip / 2, TE_C = 1 - PANELS.te, IN = PANELS.tipS;
+export const GLOW = meanTint([[IN * LE_C, PANELS.tint.le], [IN * TE_C, PANELS.tint.te], [IN * (1 - LE_C - TE_C), PANELS.tint.film], [1 - IN, PANELS.tint.tip]], 0.16);
+// the paraglider's canopy glowing down on its pilot: the sun's share through its cloth (render/glider.js CANOPY.transmit) in its dyes'
+// colours by their span shares (paraMesh.js PARA_DYE), over the share of the pilot's sky the canopy fills (about a third)
+export const PARA_GLOW = meanTint([[PARA_DYE.centreS, throughTint(PARA_DYE.centre)], [PARA_DYE.tipS - PARA_DYE.centreS, throughTint(PARA_DYE.main)],
+  [1 - PARA_DYE.tipS, throughTint(PARA_DYE.tip)]], 0.06);
 // the body's capsules (wing frame, prone): [a, b, r]; a sphere where a = b
 // (the elbow where the figure's IK puts it: render/gliderPilot.js pilotTargets, v2/tests/glider-pilot.test.mjs)
 const sh = PILOT.shoulder, el = [0.436, -0.026, -0.209];
@@ -124,8 +131,8 @@ fn plOcc(p: vec3f, n: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
 // share through its canopy (render/glider.js pilotSunShare: the seated pilot has neither the sail's plane nor the prone body), else < 0
 fn pilotLight(p: vec3f, nw: vec3f, s: vec3f, k: f32, para: f32) {
   skyDesat = ${f(KEY.desat)};
-  // the paraglider's seated pilot: the canopy's shade (para), and its sunlit cloth glowing down from 7 m over the pilot in the dye's
-  // warm colour (PARA_GLOW, by the sun's height and how far the face turns up); the ground below
+  // the paraglider's seated pilot: the canopy's shade (para), and its sunlit cloth glowing down from 7 m over the pilot in the dyes'
+  // colour (PARA_GLOW, by the sun's height and how far the face turns up); the ground below
   if (para >= 0.0) {
     sunVis *= para; skyMul = plBelow(nw.y);
     skyAdd = groundBounce(nw.y) + sunPerp() * max(s.y, 0.0) * ${v3(PARA_GLOW)} * smoothstep(-0.5, 1.0, nw.y);
