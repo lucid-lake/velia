@@ -174,7 +174,7 @@ test('the pilot sits in the harness, not on a chair: side panels wrap each hip f
   const st = seatedTargets(0); assert.ok(HARNESS_SIDE.loop.c[0] - Math.abs(st.feet[0][0]) < 0.05, 'each loop on its own leg');
 });
 
-test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the cream centre panel whole cells, the orange, the charcoal tips', () => {
+test('each cell its own: the mouths sized and placed apart cell by cell, the top skin\'s bulge apart, the dye lots apart; the centre panel whole cells, the main cloth, the tips', () => {
   const mk = (cell) => wgslScope(GLIDER_WGSL(''), 'let mk = ').lets(['mk'], { ch2: ((Math.sin(cell * 7.3) * 43758.5) % 1 + 1) % 1 }).mk;
   const ks = [0, 1, 2, 3, 4, 5].map(mk);
   assert.ok(Math.max(...ks) - Math.min(...ks) > 0.1 && Math.max(...ks) <= 1 + CANOPY.mouth.vary + 1e-9 && Math.min(...ks) >= 1 - CANOPY.mouth.vary - 1e-9, `mouth sizes ${ks.map((k) => k.toFixed(2))}`);
@@ -182,7 +182,7 @@ test('each cell its own: the mouths sized and placed apart cell by cell, the top
   assert.ok(Math.max(...b) - Math.min(...b) > 0.3 && Math.max(...b) <= 1 + PARA.bulgeVary && Math.min(...b) >= 1 - PARA.bulgeVary, `bulges ${Math.min(...b).toFixed(2)} … ${Math.max(...b).toFixed(2)}`);
   const w = 2 / PARA.cells; assert.equal(cellBulge(-1 + w * 3.1), cellBulge(-1 + w * 3.9), 'one bulge across a cell');
   assert.ok(CANOPY.lot > 0.02 && CANOPY.lot < 0.12, 'dye lots a few per cent apart');
-  // the cloth's colour by span, as the shader picks it: cream over the middle cells, orange, charcoal past the tips' seam
+  // the cloth's colour by span, as the shader picks it: the centre panel over the middle cells, the main cloth, the tips past their seam
   const dye = (au) => wgslScope(GLIDER_WGSL(''), 'case ' + SLOT.cell + 'u').expr('var alb = ', { au });
   const close = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 1e-4);
   assert.ok(close(dye(0), CANOPY.centre) && close(dye(0.4), CANOPY.main) && close(dye(0.85), CANOPY.tip), `${dye(0)} | ${dye(0.4)} | ${dye(0.85)}`);
@@ -200,8 +200,7 @@ test('the lines read at a clip\'s range: each level keeps a share of its pixel h
   assert.equal(weight(2, 1, 1), 1, 'a near line whole');
 });
 
-test('the seated pilot under the canopy: lit by its cloth glowing down, warm as the dye, a share of the sun', () => {
-  assert.ok(PARA_GLOW[0] > PARA_GLOW[1] && PARA_GLOW[1] > PARA_GLOW[2], 'warm, as the orange cloth');
+test('the seated pilot under the canopy: lit by its cloth glowing down, a share of the sun', () => {
   const lum = 0.2126 * PARA_GLOW[0] + 0.7152 * PARA_GLOW[1] + 0.0722 * PARA_GLOW[2];
   assert.ok(lum > 0.02 && lum < CANOPY.transmit, `a fill, never a second sun: ${lum.toFixed(3)}`);
 });

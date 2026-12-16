@@ -89,7 +89,7 @@ test('the shadow falls on the first ground along the sun: a ridge between the wi
 test('the sun through the sail at the pilot: the double surface\'s share of the panel over the body, the batten pockets darker, the open sky past the planform or under its plane', () => {
   const chest = [0.12, 0.0, -0.6], T = PANELS.transmit;
   const over = sailTransmit(chest, [0, 1, 0]);   // overhead: the leading-edge Dacron over the shoulder, under the double surface
-  assert.ok(Math.abs(over[0] - T.le * PANELS.ds * PANELS.tint.le[0]) < 1e-9 && over[0] > over[1] && over[1] > over[2], `overhead ${over.map((v) => v.toFixed(3))}: orange, ${T.le} × ${PANELS.ds}`);
+  assert.ok([0, 1, 2].every((k) => Math.abs(over[k] - T.le * PANELS.ds * PANELS.tint.le[k]) < 1e-9), `overhead ${over.map((v) => v.toFixed(3))}: the leading edge's dye, ${T.le} × ${PANELS.ds}`);
   const aft = sailTransmit([0.12, -0.13, 0.12], [0, 1, 0]);   // the hips under the film aft of the lower surface: the film alone, in its dye
   assert.ok(Math.abs(aft[0] - T.film * PANELS.tint.film[0]) < 1e-9 && aft[0] > aft[2], `aft ${aft.map((v) => v.toFixed(3))}`);
   assert.deepEqual(sailTransmit(chest, [0, -0.1, -1]), [1, 1, 1], 'the sun under the wing\'s plane');
