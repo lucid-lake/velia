@@ -87,7 +87,7 @@ const BASE_SHAPES = [
   { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.019, 0.034, 0.031], bark: [0.19, 0.12, 0.09] },
   { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
   { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
-  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.046, 0.064, 0.028], bark: [0.17, 0.12, 0.09] },   // M5d: v1's manzanita (species.js 0.105, 0.138, 0.066) at the level v1's shaded leaf cards read on screen (cam I: v1 46,56,34; v1's full value read 96,113,85 under v2's light)
+  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.027, 0.036, 0.017], bark: [0.17, 0.12, 0.09] },   // manzanita and huckleberry oak in the stand's half-light: v1's leaf hue (species.js 0.105, 0.138, 0.066), darker than the pines' lit needles so the brush never reads lime on bare ground
 ];
 const variant = (id, of, o) => ({ ...BASE_SHAPES.find((s) => s.id === of), id, ...o });
 export const SHAPES = Object.freeze([...BASE_SHAPES,

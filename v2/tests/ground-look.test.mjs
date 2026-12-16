@@ -1,5 +1,5 @@
 // M5d: the island ground's look (v2/render/terrain.js): v1's granite relief constants and the rock's local look match,
-// and the forest's shrub shape (v2/render/forest.js): v1's manzanita colour family, a mound as wide as the frame.
+// and the forest's shrub shape (v2/render/forest.js): v1's manzanita colour family, brush as wide as the frame.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RELIEF, ROCK_LOOK, NOISE_WGSL } from '../render/terrain.js';
@@ -22,11 +22,11 @@ test('the rock look: a lift toward v1\'s cool lichen grey on the photo\'s bare r
   for (let c = 0; c < 3; c++) assert.ok(Math.abs(ROCK_LOOK[c] / target[c] - 1) < 0.1, `channel ${c}: ${ROCK_LOOK[c]} against the measured ${target[c].toFixed(3)}`);
 });
 
-test('the shrub shape: v1\'s manzanita colour family (grey-olive, green over red over blue), the mound fills its frame, as wide as tall', () => {
+test('the shrub shape: v1\'s manzanita colour family (grey-olive, green over red over blue), the frame holds the brush', () => {
   const s = SHAPES.find((x) => x.id === 'shrub');
   assert.equal(s.kind, 4);
   assert.ok(s.needle[1] > s.needle[0] && s.needle[0] > s.needle[2], 'olive: G > R > B');
   // v1's leaf colour (src/forest/species.js manzanita 0.105, 0.138, 0.066) in hue: the ratios within 10 %
   assert.ok(Math.abs(s.needle[0] / s.needle[1] - 0.105 / 0.138) < 0.1 * 0.76 && Math.abs(s.needle[2] / s.needle[1] - 0.066 / 0.138) < 0.1 * 0.48, 'v1\'s hue');
-  assert.ok(s.rho === 1.0 && s.R >= s.rho, 'the frame holds the mound');
+  assert.ok(s.rho === 1.0 && s.R >= s.rho, 'the frame holds the brush');
 });
