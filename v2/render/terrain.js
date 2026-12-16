@@ -70,7 +70,7 @@ const ROCK_LIFT_HIGH = Object.freeze({ slope: Object.freeze([0.25, 0.5]), h: Obj
 // cover and the photo would give it, and its banks up to the stand too (the open embankment past the taxiway read as a grey strip of
 // floor); edge: the grass fades into the ground beyond from edge[0] m inside the clearing's edge to edge[1] m past it, under the
 // first trees
-export const AIRFIELD_GRASS = Object.freeze({ edge: Object.freeze([2, 40]) });
+const AIRFIELD_GRASS = Object.freeze({ edge: Object.freeze([2, 40]) });
 const AIRFIELD_GRASS_WGSL = `
 fn agSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; let q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
 fn airfieldGrass(p: vec2f) -> f32 {
