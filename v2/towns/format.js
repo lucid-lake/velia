@@ -187,7 +187,10 @@ export function maskAt(M, x, z) {
   M.rasters.forEach((R, k) => {
     if (R.kind === RASTER.FINE) { o.road = Math.max(o.road, sampleRaster(M, k, x, z, 0)); o.cut = Math.max(o.cut, sampleRaster(M, k, x, z, 1)); }
     else if (R.kind === RASTER.SKI) o.ski = Math.max(o.ski, sampleRaster(M, k, x, z, 0));
-    else if (R.kind === RASTER.TOWN) { o.road = Math.max(o.road, townEdge(sampleRaster(M, k, x, z, 0))); const p = sampleRaster(M, k, x, z, 1); o.pave = Math.max(o.pave, townEdge(p)); o.foot = Math.max(o.foot, p); }
+    else if (R.kind === RASTER.TOWN) {
+      const p = sampleRaster(M, k, x, z, 1);
+      o.road = Math.max(o.road, townEdge(sampleRaster(M, k, x, z, 0))); o.pave = Math.max(o.pave, townEdge(p)); o.foot = Math.max(o.foot, p);
+    }
   });
   return o;
 }

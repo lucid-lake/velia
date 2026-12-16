@@ -1,6 +1,7 @@
 // South Lake Tahoe's and Stateline's land-use map (v2/assets/towns/town-south.vtm.gz, tools/v2-town-bake.mjs; v2/towns/format.js
 // RASTER.TOWN, joinMasks): the shipped file is the data's bake; Highway 50 runs unbroken from the "Y" to Stateline; the forest keeps
-// off the streets, the car parks and the roofs; a house stands on its own ground (no paving painted under it), a commercial block on its lot; the runway's paint sits on the runway; joined after the towns' mask, each raster
+// off the streets, the car parks and the roofs; a house stands on its own ground (no paving painted under it), a commercial block
+// on its lot; a street's kerb runs straight near the eye; the runway's paint sits on the runway; joined after the towns' mask, each raster
 // reads as it did alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -99,7 +100,9 @@ test('a house stands on its own ground: no paving painted at its footprint off a
     const [x, z] = toW(T.buildings[b], T.buildings[b + 1]);
     if (x < GRID.box[0] || z < GRID.box[1] || x > GRID.box[2] || z > GRID.box[3] || Math.min(T.buildings[b + 2], T.buildings[b + 3]) < 20) continue;
     const m = maskAt(M, x, z), k = house.has(T.buildings[b + 7]) ? 'house' : 'block';
-    if (k === 'house' && m.road < 0.01 && m.foot <= TOWN_FOOT + 0.01) { assert.ok(m.pave === 0 && m.foot > KEEP.foot, `a house at (${x.toFixed(0)}, ${z.toFixed(0)}): paint ${m.pave.toFixed(2)}, raw ${m.foot.toFixed(2)}`); hits.house++; }
+    if (k === 'house' && m.road < 0.01 && m.foot <= TOWN_FOOT + 0.01) {
+      assert.ok(m.pave === 0 && m.foot > KEEP.foot, `a house at (${x.toFixed(0)}, ${z.toFixed(0)}): paint ${m.pave.toFixed(2)}, raw ${m.foot.toFixed(2)}`); hits.house++;
+    }
     if (k === 'block') { assert.ok(m.pave === 1, `a block at (${x.toFixed(0)}, ${z.toFixed(0)}): paint ${m.pave.toFixed(2)}`); hits.block++; }
   }
   assert.ok(hits.house > 500 && hits.block > 100, JSON.stringify(hits));

@@ -50,7 +50,8 @@ try {
 
   // the settings seeded once only: the reload keeps the course and the craft the card picked
   const once = (v) => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } };
-  const far = await h.boot({ viewport: [1280, 720], query: 'seed=1&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette', person: true, settings: null, init: [[once, SEEN]],
+  const farQ = 'seed=1&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette';
+  const far = await h.boot({ viewport: [1280, 720], query: farQ, person: true, settings: null, init: [[once, SEEN]],
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await far.pause(1200);
   await far.page.click('#lk-load .lk-ledger [data-vb=glider]'); await far.pause(400);
@@ -62,12 +63,17 @@ try {
     try { if (await far.page.evaluate(() => window.__velia?.terrainLevel?.key === 'south-lake')) break; await far.pause(250); } catch { await far.page.waitForTimeout(250); }
   }
   await far.booted('the reload into South Lake', null);
-  await far.until(() => { const s = window.__velia.played?.get?.('glider')?.stats?.(); return s?.active && s.course?.id === 'runway-18' && window.__velia.stats().towns.land && window.__velia.stats().towns.maskReady; }, null,
+  await far.until(() => {
+    const s = window.__velia.played?.get?.('glider')?.stats?.(), tw = window.__velia.stats().towns;
+    return s?.active && s.course?.id === 'runway-18' && tw.land && tw.maskReady;
+  }, null,
     { what: 'Runway 18 flown at South Lake with the map in', within: 120, timeout: 300000, step: 0.25, alsoWall: true });
   const fl = await far.eval(() => ({ level: window.__velia.terrainLevel.key, birth: window.__velia.birthplaces?.current, towns: window.__velia.stats().towns }), null, 'the far start');
-  check(fl.level === 'south-lake' && fl.birth === 'ski-run' && fl.towns.maskGpuBytes >= J.bytes.length, `far: Runway 18 from Emerald Bay flown on South Lake's level (${fl.level}, ${fl.birth}, the mask ${fl.towns.maskGpuBytes} B)`);
+  check(fl.level === 'south-lake' && fl.birth === 'ski-run' && fl.towns.maskGpuBytes >= J.bytes.length,
+    `far: Runway 18 from Emerald Bay flown on South Lake's level (${fl.level}, ${fl.birth}, the mask ${fl.towns.maskGpuBytes} B)`);
   await far.page.keyboard.press('t');
-  await far.until(() => !window.__velia.played.get('glider').stats().active && !window.__velia.stats().towns.land && !window.__velia.towns.queued, null, { what: 'back to the boat, the map dropped', within: 10, step: 0.1, alsoWall: true });
+  await far.until(() => !window.__velia.played.get('glider').stats().active && !window.__velia.stats().towns.land && !window.__velia.towns.queued, null,
+    { what: 'back to the boat, the map dropped', within: 10, step: 0.1, alsoWall: true });
   const left = await far.eval(() => window.__velia.stats().towns, null, 'the towns after air mode');
   check(!left.land && left.maskReady && left.maskGpuBytes < BASE.length + 4, `left: the map dropped, the mask on the GPU the towns' alone (${left.maskGpuBytes} B, the towns' file ${BASE.length} B)`);
   check(far.errors.length === 0, `far: no page errors (${far.errors[0] ?? 'none'})`);
