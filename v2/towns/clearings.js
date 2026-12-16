@@ -1,13 +1,15 @@
 // The forest's clearings: ground the towns' keep-out (towns/wgsl.js twKeepOut, format.js keepOut) holds free of trees though no road
 // or run marks it: the glider's hill launches (the region rows' hills), each ramp's slot from the car park on the road, down the deck
 // and on past its lip (sim/hillLaunch.js clearingOf), so the run and the first seconds of flight pass no tree; and each landing course's
-// target with its way in (sim/flightCourses.js: the rings and LANE.inM up its approach), so the rings lie in the open.
+// target with its way in (sim/flightCourses.js: the rings and LANE.inM up its approach), so the rings lie in the open; and Lake Tahoe
+// Airport's field and its gliding club's yard (sim/glider/airfield.js fieldClearings).
 //   CLEARINGS   [{ a: [x, z], b: [x, z], r }]: capsules (world m)
 //   inClearing(x, z) → true inside one        CLEARINGS_WGSL: the same, fn twClearing(x, z) -> bool
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { gliderSitesOf } from '../sim/regions.js';
 import { clearingOf } from '../sim/hillLaunch.js';
 import { COURSES } from '../sim/flightCourses.js';
+import { fieldClearings } from '../sim/glider/airfield.js';
 
 export const LANE = Object.freeze({ inM: 70, padM: 3 });
 const laneOf = (t) => {
@@ -15,7 +17,7 @@ const laneOf = (t) => {
   return { a: [t.at[0] - ux * LANE.inM, t.at[1] - uz * LANE.inM], b: [t.at[0] + ux * R, t.at[1] + uz * R], r: R + LANE.padM };
 };
 export const CLEARINGS = Object.freeze([...gliderSitesOf(CURRENT_WATERS).hills.flatMap((h) => h.ramps.map((r) => Object.freeze(clearingOf(r)))),
-  ...COURSES.filter((c) => c.type === 'spot').map((c) => Object.freeze(laneOf(c.target)))]);
+  ...COURSES.filter((c) => c.type === 'spot').map((c) => Object.freeze(laneOf(c.target))), ...fieldClearings().map(Object.freeze)]);
 const segDist = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u);

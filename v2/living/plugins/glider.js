@@ -14,6 +14,7 @@
 //                   towns.dropLand as air mode is left (its GPU buffer back)
 //   farMove         a course over another start's detail level (its row's birth: Runway 18 over South Lake from Emerald Bay) reloads
 //                   the page into that start, the glider carried and the course flown there (main.js farMove)
+//   landmarks       the airfield's gliding club (render/airfieldParts.js), added to the landmarks' parts at a launch (hook.airfield: its stats)
 //   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
 // The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
 // in the veil (ui/airLoading.js) until the glider flies, and air mode left gives the wing's GPU buffers back (render/glider.js free).
@@ -64,6 +65,14 @@ function airPhase(g, c) {
   if (g.play.entering) return { stage: 'trees' };
   return g.play.active && g.play.craft ? null : { stage: 'launch' };
 }
+// the airfield's gliding club for a launch's runway: made once a runway (the truck at its far end), into the landmarks' own pipeline
+function airfieldOn(g, c, line) {
+  const lm = c.hook.landmarks;
+  if (!lm || !g.mod || g.fieldFor === line.id) return;
+  g.fieldFor = line.id;
+  try { c.hook.airfield = lm.addParts(g.mod.airfieldParts({ line, height: (x, z) => c.terrain.field.height(x, z), glb: g.mod.craftBytes('sailplane') }).parts, { key: 'airfield', cast: true }); }
+  catch (e) { c.errors.push(`airfield: ${e?.message ?? e}`); }
+}
 // ?airscene=<id>: the scene's module, once (null on every other page)
 const sceneOf = (c) => (c.flags.airscene ? import('../airScene.js').then((m) => (m.AIR_SCENES[c.flags.airscene] ? m : null)) : null);
 
@@ -112,6 +121,9 @@ export const GLIDER = {
           // the wingtip smoke's drawing and the G key's choice (off until a player turns it on, in a course too), kept on this device
           smoke: () => (g.ready ? g.smoke : null), smokePick: () => pageSettings().get('gliderSmoke'), setSmoke: (v) => pageSettings().set('gliderSmoke', !!v),
           ranOnce: () => pageSettings().get('launchRun'), setRan: (v) => pageSettings().set('launchRun', !!v),   // the hill launch's run seen once
+          winchedOnce: () => pageSettings().get('launchWinch'), setWinched: (v) => pageSettings().set('launchWinch', !!v),   // the winch launch seen once
+          // the airfield's gliding club, its winch truck at the runway's far end (render/airfieldParts.js), drawn with the landmarks
+          airfield: (line) => airfieldOn(g, c, line),
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           farCourse: (k) => !!c.farMove?.(k.birth),
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,

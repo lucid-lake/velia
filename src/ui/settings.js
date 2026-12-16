@@ -39,6 +39,7 @@ export const SETTINGS = {
   gliderBests: {},           // the glider courses' bests on this device, { 'course:craft:mode': s or points } (v2/ui/gliderGame.js bestKey)
   gliderSmoke: false,        // the glider's wingtip smoke, G in flight (v2/render/wingSmoke.js): off until the player turns it on
   launchRun: false,          // the glider's foot launch was run once (v2/sim/glider/launch.js): from then on R or Space starts already flying
+  launchWinch: false,        // the sailplane's winch launch was seen once (v2/sim/glider/airfield.js): from then on R or Space starts already flying
   birthplace: '',            // where a sail starts (v2/sim/birthplace.js): '' none picked yet (the first visit's row, Off Fannette; an old 'tessie' reads as it), or a row id of the waters' birthplaces (an old 'random' reads as the first); ?birth= wins for one load
 };
 const PROFILE_IDS = ['new', 'sail', 'race'];
