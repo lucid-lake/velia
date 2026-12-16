@@ -265,20 +265,25 @@ ${NEAR_STRUCT}
 @group(1) @binding(7) var outHD: texture_storage_2d<r32float, write>;
 ${RAY_WGSL}
 const NEW = vec2f(${NEAR.history[0]}, ${NEAR.history[1]});
-const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]});
+const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]}); const FAST = vec3f(${NEAR.fast[0]}.0, ${NEAR.fast[1]}.0, ${NEAR.fast[2]});
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let q = vec2i(g.xy);
   let qd = vec2i(NU.a.xy);
   if (q.x >= qd.x || q.y >= qd.y) { return; }
   let ph = vec2i(i32(NU.b.x), i32(NU.b.y));
   let drawn = (q.x & 1) == ph.x && (q.y & 1) == ph.y;
-  // the fresh samples in the 3 × 3 round the texel (at least one: the pattern has one in every 2 × 2): their range, mean and nearest cloud
-  var lo = vec4f(1e9); var hi = vec4f(-1e9); var sum = vec4f(0.0); var n = 0.0; var dMin = ${FAR_M}.0;
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+  // the fresh samples in the 3 × 3 round the texel (at least one: the pattern has one in every 2 × 2): their mean and nearest cloud;
+  // their range over the 5 × 5 (four to nine samples, whichever texel of the pattern this is: over the 3 × 3 a drawn texel's range was
+  // its own sample alone and its diagonal's four samples wide, and a fast-moving veil showed that as a weave in the pattern)
+  var lo = vec4f(1e9); var hi = vec4f(-1e9); var sum = vec4f(0.0); var n = 0.0; var dMin = ${FAR_M}.0; var wide = vec4f(0.0); var wn = 0.0;
+  for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
     let p = clamp(q + vec2i(i, j), vec2i(0), qd - vec2i(1));
     if ((p.x & 1) != ph.x || (p.y & 1) != ph.y) { continue; }
     let f = textureLoad(tFresh, p, 0);
-    lo = min(lo, f); hi = max(hi, f); sum += f; n += 1.0;
+    let w = (1.0 - abs(f32(i)) / 3.0) * (1.0 - abs(f32(j)) / 3.0);
+    lo = min(lo, f); hi = max(hi, f); wide += f * w; wn += w;
+    if (abs(i) > 1 || abs(j) > 1) { continue; }
+    sum += f; n += 1.0;
     dMin = min(dMin, textureLoad(tFreshD, p, 0).r);
   } }
   let mean = sum / n;
@@ -305,6 +310,9 @@ const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]});
         // a drawn texel takes its new sample's share; in a moving view the others take the fresh samples' mean round them at half
         // that, so a veil's edge crossing the grid shows no row of the pattern ahead of the rest
         col = mix(h, col, select(NEW.y * 0.5 * mv, mix(NEW.x, NEW.y, mv), drawn));
+        // a veil streaming past the eye crosses many texels a frame, and each texel of the 2 × 2 pattern would show it as it stood
+        // at its own draw, up to three frames apart (a weave): there every texel takes this frame's samples round it, by a tent
+        col = mix(col, wide / wn, FAST.z * smoothstep(FAST.x, FAST.y, moved));
         hd = textureLoad(tHistD, vec2i(uv * vec2f(qd)), 0).r;
         dist = select(hd, dist, drawn);
       }

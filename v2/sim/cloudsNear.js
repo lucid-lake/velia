@@ -36,6 +36,7 @@ export const NEAR = Object.freeze({
   octaves: Object.freeze({ a: Object.freeze([1, 0.2, 0.12]), b: Object.freeze([0.62, 0.23, 0.08]), c: Object.freeze([1, 0.5, 0.25]) }),   // extinction, contribution, eccentricity per octave: fitted to the key's old sun term (Sail's) over od 0 to 8, cos −0.9 to 0.95, so the air sky keeps its brightness
   phase: Object.freeze({ fwd: 0.6, silver: 0.9, back: -0.25, wFwd: 0.62, wSilver: 0.1, wBack: 0.28 }),   // the three lobes' g and weights
   history: Object.freeze([0.1, 0.3]),   // the share of a new sample taken into a reprojected texel: a still view, a moving one
+  fast: Object.freeze([2, 8, 0.85]),   // a texel's history moved over the first (texels a frame) begins to give way to this frame's samples round it; over the second, by the third's share
   still: Object.freeze([0.25, 1]), // a texel's history moved under the first (in texels) is still (unclamped, the slow share); over the second it moves
   light: Object.freeze({ taps: 6, fineTaps: 2, firstM: 16, grow: 1.9 }),   // the sun-ward march: 6 taps from 16 m out, each 1.9 times the last (about 0.9 km in all)
   ambient: Object.freeze({ base: 0.22, crown: 1.0, curve: 0.6, under: 0.8, underH: 0.25 }),   // the sky's light by height in the cloud: a dark, flat base to a lit crown; under: the ground's light on the lowest underH of it (the key's own share there), so a base is grey and modelled, not a black slab

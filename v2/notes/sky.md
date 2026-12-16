@@ -335,6 +335,10 @@ composited onto the resolved frame before the bloom and the tone map; the key ke
   thin veil as a weave. The caps (`maxIter`, `maxCloudSteps`) are unchanged.
   The resolve never stores "no cloud" as the distance of a texel that holds cloud (the composite cut such texels out of a veil: a
   stipple in the 2 × 2 pattern), and in a moving view an undrawn texel takes the fresh samples' mean round it at half a drawn one's share.
+  The clamp's range is the fresh samples' over the 5 × 5 (four to nine for every texel of the pattern; over the 3 × 3 a drawn texel had
+  one). Where the history moved over 2 to 8 texels in a frame (a veil streaming past the eye), every texel takes 0.85 of this frame's
+  samples round it by a tent (`NEAR.fast`): the pattern's texels are drawn up to three frames apart, which showed there as a weave.
+  A cloud further off moves under a texel a frame and keeps its history.
   Cost inside a cloud (headless Chrome, 1280 × 720, a busy Mac, load 12 to 20, the pass's own timer, median over 6 s of flight): 1.2 to
   1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A veil's edge over dark ground is
   still a little jagged at 2x in a moving view.
