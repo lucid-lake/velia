@@ -2,8 +2,11 @@
 // loads and hands it over here (globalThis.__veliaGate), so the page asks once. Features asked for only when present:
 // timestamp-query (the GPU timer, when the page wants timing). The device's loss is reported, never hidden. It draws no UI: a
 // failure comes back as its reason, and the caller sends it down the one failure path (engine/bootFail.js fail).
+// A createCommandEncoder that throws (any caller) throws the device's loss (engine/deviceLoss.js gone): the frame loop then ends at once.
 //   const r = await createDevice({ canvas, timing, errors });   { ok: false, why } when the browser cannot draw
 //   r.gpu.device, r.gpu.adapter, r.gpu.format, r.gpu.context, r.gpu.hasTimestamps, r.gpu.info
+import { gone } from './deviceLoss.js';
+
 export async function createDevice({ canvas, timing = false, errors = [], onLost = null } = {}) {
   const fail = (why) => { errors.push(`webgpu: ${why}`); return { ok: false, why }; };
   if (!('gpu' in navigator)) return fail('navigator.gpu is missing (no WebGPU in this browser)');
@@ -16,6 +19,8 @@ export async function createDevice({ canvas, timing = false, errors = [], onLost
   let device;
   try { device = await adapter.requestDevice({ requiredFeatures, label: 'velia-v2' }); } catch (e) { return fail(`requestDevice threw: ${e?.message ?? e}`); }
   const mem = tallyMemory(device);   // the phone pass: the bytes v2 asked the GPU for (iOS kills a tab under memory pressure)
+  const ce = device.createCommandEncoder.bind(device);
+  device.createCommandEncoder = (d) => { try { return ce(d); } catch (e) { throw gone(e); } };
   device.lost.then((info) => { errors.push(`device lost: ${info.reason}: ${info.message}`); onLost?.(info); });
   device.onuncapturederror = (e) => { errors.push(`gpu error: ${e.error?.message ?? e.error}`); };
   const context = canvas.getContext('webgpu');

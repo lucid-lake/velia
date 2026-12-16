@@ -9,10 +9,11 @@
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
 import { createDevice } from './engine/device.js';
 import { fail, startStage, saveResume as saveResumeKeys } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
+import { lostFloor } from './engine/deviceLoss.js';
 import { fetchManifests } from './engine/bootFetch.js';   // retried on a network drop
 import { track, sessionProps, displayOf } from './ui/metrics.js';
 import { createSailClock } from './ui/engagement.js';   // v1's play counts (started in start.js): session_start, mode_change, gpu_lost, load_fail
-import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf, AIR_STEPS } from './engine/quality.js';   // the phone pass: the quality ladder
+import { LEVELS, LEVER_ROWS, LEVER_OFF, leverRows, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, atFloor, levelParams, levelCaps, cloudPixels, forestAt, pendingRows, createLadder, createRaceLadder, createBusyProbe, createMsaaSwitch, msaaOf, AIR_STEPS } from './engine/quality.js';   // the phone pass: the quality ladder
 import { createDiag, createCrashLog } from './engine/diag.js';
 import { createSweep } from './engine/sweep.js';   // perf(v2) phone: ?diag=2, the sweep on the phone itself   // the phone pass: ?diag=1, the panel for phone screenshots
 import { FOREST, forestRegion } from './forest/lod.js';
@@ -227,11 +228,10 @@ async function boot() {
   hook.diag = diag; hook.mem = memNow;   // the GPU bytes asked for and the JS heap (the long-sail memory check)
   lmStart('device');
   let frames = null;   // the frame loop's guard (set at the end of start); the device's onLost stops it, so it is declared before the device
-  // a device lost before the first frame fails the start; after it, gpu_lost is counted and the loop stops on the failed card
-  // (frames below); 'destroyed' is the page's own destroy and stops nothing
+  // a device lost before the first frame fails the start; after it the loop stops (frames below: gpu_lost, then one reload a
+  // level lower or the failed card); 'destroyed' is the page's own destroy and stops nothing
   const onLost = (info) => {
     if (!hook.ready) { fail({ stage: startStage(), kind: 'error', err: `device lost at load: ${info?.message ?? info?.reason ?? ''}` }); return; }
-    track('gpu_lost', { reason: info?.reason ?? info?.message ?? 'lost', backend: 'webgpu' });
     if (info?.reason !== 'destroyed') frames?.stop(`device lost: ${info?.message || info?.reason || ''}`);
   };
   const dev = await createDevice({ canvas, timing: P.timing, errors, onLost });
@@ -254,7 +254,7 @@ async function boot() {
   const { lastBuildMs, msaa: msaaProbe, fresh: msaaFresh } = await loadQuirks({ profile, storage, key: qKey, device: gpu.device, ask: !P.headless && !new URLSearchParams(location.search).has('msaa') && !signals.phone });
   const msaaOne = feature('sceneMsaa').tier === 'one';   // every level at 1x
   const qStart0 = startLevel({ pinned: pinnedLevel(flags.quality ?? profile.forced().gpu), headless: P.headless, stored: P.headless || (msaaFresh && msaaOne) ? null : readStored(storage, qKey), guess: guessLevel(signals), lastBuildMs, slowCompiler: !feature('levelRetry').on });
-  const qStart = qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality ${ceilOf(qSetup) ? 'at most' : 'held at'} L${qSetup}` } : qStart0;
+  const qStart = atFloor(qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality ${ceilOf(qSetup) ? 'at most' : 'held at'} L${qSetup}` } : qStart0, lostFloor());
   const qExplicit = new Set(new URLSearchParams(location.search).keys());
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
   if (msaaOne && !qExplicit.has('msaa')) P = Object.freeze({ ...P, msaa: 1 });   // src/core/features.js sceneMsaa
@@ -2230,7 +2230,7 @@ async function boot() {
 
   frames = guardFrames({ frame, schedule: driver.schedule, errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements
-    fail({ stage: 'frame', kind, err: why, save: saveResume });   // 'frame' (throwing frames) or 'lost': the failed card, the voyage saved
+    fail({ stage: 'frame', kind, err: why, save: saveResume, level: Q.level });   // the voyage saved; 'lost': a reload, else the card
   } });
   driver.schedule(frames.tick);
 }
