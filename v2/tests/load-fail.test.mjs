@@ -101,7 +101,8 @@ test('the frame loop: FRAME_FAIL_LIMIT throws end on the failed card, one load_f
     `after ${FRAME_FAIL_LIMIT} throwing frames`);
   assert.deepEqual([t.gate[0][0], t.saved], ['failed', 1]);
   const l = run('device lost: GPU process crashed');
-  assert.deepEqual([l.sent.length, l.gate[0][0], l.saved], [0, 'failed', 1], 'gpu_lost is main.js\'s count; the card and the resume are here');
+  assert.deepEqual(l.sent, [['gpu_lost', { reason: 'device lost: GPU process crashed', backend: 'webgpu' }]], 'a loss is gpu_lost, never load_fail');
+  assert.deepEqual([l.gate[0][0], l.saved], ['failed', 1], 'no reload left: the failed card, the voyage saved');
 });
 
 test('the server keeps every field load_fail sends (functions/api/e.js pointOf)', () => {

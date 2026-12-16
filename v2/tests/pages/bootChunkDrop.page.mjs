@@ -40,7 +40,8 @@ try {
   check(s.errors.length === 0, `no UI chunk error kept (${s.errors[0] ?? 'none'})`);
   for (const c of CHUNKS) {
     const again = asked[c].slice(1);
-    check(asked[c].length >= 2 && again.every((u) => new URL(u).searchParams.has('retry')), `${c}.js: dropped once, asked for again at its own address with ?retry= (${asked[c].map((u) => new URL(u).search || '(plain)').join(', ')})`);
+    const seen = asked[c].map((u) => new URL(u).search || '(plain)').join(', ');
+    check(asked[c].length >= 2 && again.every((u) => new URL(u).searchParams.has('retry')), `${c}.js: dropped once, asked for again at its own address with ?retry= (${seen})`);
   }
   check(t.errors.length === 0, `no page errors (${t.errors[0] ?? 'none'})`);
   await t.close();

@@ -3,17 +3,20 @@
 // kind of failure, which card the visitor gets, what load_fail counts (v1's event: src/metrics.js EVENTS, functions/api/e.js,
 // tools/velia_report.py) and whether the voyage is saved for the reload. A slow driver is not a failure: the gate keeps waiting
 // (engine/gpuCheck.js GATE_SLOW_MS shows the "starting graphics" line) and only its give-up comes here, as 'timeout'.
-//   fail({ stage, kind, err, line, save })   → { card, why, reload }
+//   fail({ stage, kind, err, line, save, level })   → { card, why, reload }
 //     stage: load_fail's stage ('gpu:no-api', 'main', 'ui:front', 'start:device', 'frame'; startStage() for the boot's open span)
 //     kind:  a FAIL_KINDS row; err: the error (load_fail's err, scrubbed); line: the card's small print (default: err's message)
 //     save:  the voyage's resume (main.js saveResume: the pick, mode and hour through the start's reload keys), run when the row says
+//     level: the quality level the page ran at (a lost device's reload comes back one lower: engine/deviceLoss.js)
 import { recoverFromChunkError, KEY } from './chunkRecover.js';
+import { relaunchLower } from './deviceLoss.js';
 import { track, errText } from '../../src/metrics.js';   // v1's events and its error scrub
 import { lmOpen, lmFacts, lmPoint } from './loadMarks.js';
 
 // card: 'nogpu' (this browser or device has no WebGPU: the browsers that work, the classic link), 'failed' (it has, but v2 could
 // not start: Reload and the classic link), 'load' (the menu card stands with its Couldn't-load line and Reload), null (no card).
 // why: load_fail's why (src/metrics.js LOAD_WHY); null sends no load_fail. resume: the voyage is saved for the reload.
+// count: an event sent in load_fail's place (gpu_lost: reason, backend). relaunch: one reload with a new device, a level lower.
 // Only no API and a null adapter are 'nogpu': a driver that threw, or never answered by the give-up, has WebGPU.
 export const FAIL_KINDS = Object.freeze({
   'no-api':     Object.freeze({ card: 'nogpu', why: 'unsupported', resume: false }),
@@ -22,7 +25,7 @@ export const FAIL_KINDS = Object.freeze({
   error:        Object.freeze({ card: 'failed', why: 'error', resume: false }),     // requestAdapter threw; the device, a pipeline or the boot failed
   chunk:        Object.freeze({ card: 'load', why: 'error', resume: false, reload: true }),   // a code chunk: one cache-busting reload first (why 'reload')
   frame:        Object.freeze({ card: 'failed', why: 'error', resume: true }),      // FRAME_FAIL_LIMIT throwing frames in a row
-  lost:         Object.freeze({ card: 'failed', why: null, resume: true }),         // the device lost after the first frame (main.js counts gpu_lost)
+  lost:         Object.freeze({ card: 'failed', why: null, resume: true, count: 'gpu_lost', relaunch: true }),   // the device lost after the first frame
 });
 
 // the boot's stage for load_fail: the load-mark span open when it failed (engine/loadMarks.js)
@@ -40,18 +43,19 @@ export function failProps({ stage = 'start', why = 'error', err = null, probe = 
 }
 
 const now = () => globalThis.performance?.now?.() ?? 0;
-const defaultIo = () => ({ send: track, recover: recoverFromChunkError, gate: showGate, load: showLoadFailed, probe: lmFacts().probe ?? null, ms: now(),
+const defaultIo = () => ({ send: track, recover: recoverFromChunkError, relaunch: relaunchLower, gate: showGate, load: showLoadFailed, probe: lmFacts().probe ?? null, ms: now(),
   mark: () => lmPoint('fail'), loading: globalThis.window?.__veliaLoading ?? null });
 
-// io (tests): { send, recover, gate, load, probe, ms, mark, loading }; the page's own by default. Never throws.
-export function fail({ stage = 'start', kind = 'error', err = null, line = null, save = null } = {}, io = defaultIo()) {
+// io (tests): { send, recover, relaunch, gate, load, probe, ms, mark, loading }; the page's own by default. Never throws.
+export function fail({ stage = 'start', kind = 'error', err = null, line = null, save = null, level = null } = {}, io = defaultIo()) {
   const k = FAIL_KINDS[kind] ?? FAIL_KINDS.error;
   const reload = !!k.reload && !!io.recover?.(err);
   const why = reload ? 'reload' : k.why;
-  try { if (why) io.send?.('load_fail', failProps({ stage, why, err, probe: io.probe, ms: io.ms })); } catch { /* the counts never break the card */ }
+  try { if (why) io.send?.('load_fail', failProps({ stage, why, err, probe: io.probe, ms: io.ms })); else if (k.count) io.send?.(k.count, { reason: errText(err), backend: 'webgpu' }); } catch { /* the counts never break the card */ }
   if (reload) return { card: null, why, reload };   // the page is reloading
   try { io.mark?.(); } catch { /* no marks */ }
   if (k.resume) { try { save?.(); } catch { /* no session storage: the reload starts fresh */ } }
+  if (k.relaunch && io.relaunch?.(level)) return { card: null, why, reload: true };   // a new device, back at the same pick
   if (k.card === 'load') io.load?.();
   else { io.gate?.(k.card, line ?? String(err?.message ?? err ?? '')); try { io.loading?.dispose?.(); } catch { /* no card */ } }   // the loading card steps aside for the gate page
   return { card: k.card, why, reload };
