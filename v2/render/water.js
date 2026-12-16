@@ -36,6 +36,8 @@ import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C, DAMP } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES, SWELL_FEEL, SWELL_TAPS } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
+import { AIR_WATER_WGSL } from './waterAir.js';   // the lake from above: the wind's slicks and lanes, the body and the glint seen from above (eye height only)
+import { createFarWake, FAR_WAKE_WGSL } from './farWake.js';   // the boats' long wakes from above
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
 import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX, GUST_BOX } from './windWater.js';
 import { WIND_TEX } from '../sim/windTex.js';   // audit W1–W3: the gusts, v1's whitecaps, the lanes
@@ -87,6 +89,7 @@ export const WARP_WGSL = `fn warpOf(x: f32, z: f32) -> vec2f {
 }`;
 export const FOAM_MAP_BINDING = 16;   // waterDetail: the persistent foam's buffer and uniform (16, 17), after the shore's 15
 export const GUST_BINDING = 18;   // the glider's drawn gusts (render/gustDraw.js), after the foam map's 16, 17
+export const FAR_WAKE_BINDING = 19;   // the boats' long wakes from above (render/farWake.js; the full water only)
 const HEAD = (frameStruct) => `${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
 const C = ${C}u; const CPU_C = ${CPU_CASCADES}u;`;
@@ -399,6 +402,7 @@ ${SURF_WGSL}${SURF_FNS_WGSL}${FOAM_PROC_WGSL}
 @group(2) @binding(${SURF_BINDING}) var<uniform> SU: Surf;
 const FOAM_LAYER = ${FOAM_LAYER};
 ${SPUME_WGSL}
+${lite ? '' : AIR_WATER_WGSL(SURF_BITS.air) + FAR_WAKE_WGSL(2, FAR_WAKE_BINDING)}
 ${WIND_WATER_WGSL(WIND_BINDING)}
 ${GUST_DRAW_WGSL(2, GUST_BINDING)}
 ${detail && !lite ? FOAM_MAP_READ_WGSL(FOAM_MAP_BINDING) : ''}
@@ -650,6 +654,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // --- the wind on the water (render/windWater.js, audit W1–W3): the local wind, the lanes, the gust patch ---
   let wl = windLocal(v.world.xz); let wv = wl.xy; let localU = length(wv); let aroundU = wl.z;
   let fpV = v1Footprint(toEye);
+  // the lake from above (render/waterAir.js): at an eye over AIR_WATER.eye[0] m the wind's slicks and lanes scale the short waves'
+  // roughness (awM: the slope variance's multiplier; awTn its tone: rough water darker, a slick or a wake's slick silvery); 1 at a boat's eye, where none of it
+  // is evaluated; and the boats' wakes from above (render/farWake.js): their slicks calm it, their V roughens it, their foam (fwFoam)
+  let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0; var awTn = 1.0;
+  ${lite ? '' : `if (awK > 0.0) {
+    let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y);
+    let m = awRough(af) * fwRough(fw); awTn = awToneOf(m); awM = mix(1.0, m, awK); fwFoam = fw.z * awK;
+  }`}
   // off by default, 2026-11-26 (hook.setWindFx restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
   var lane = 0.0;   // W3: v1's wind lanes as drawn (signed: rough lanes, smooth slicks), along the local wind
   var lanePos = 0.0;   // its positive part (the lanes' darkening, the roughening and the spume read it)
@@ -661,12 +673,17 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   }
   var gustW = 0.0;   // W1: the gust look's weight
-  // filtered by the pixel (render/windWater.js): the contour as soft as the pixel; past GUST_BOX m of footprint, the mean over it
+  // filtered by the pixel (render/windWater.js): the contour as soft as the pixel; past GUST_BOX m of footprint, the mean over it.
+  // From above (render/waterAir.js gustEdgeM) the contour eases over the metres a gust's edge really spans, not one pixel (a pixel
+  // there is a fraction of a metre: a pixel-sharp contour read as a cut-out shape in the glitter), one read of the ratio (gustAir)
   let gAa = fwidth(localU / aroundU); let gdx = dpdx(v.world.xz); let gdy = dpdy(v.world.xz);
   if (wfxOn(${BITS.gust}u)) {
-    gustW = gustWeight(v.world.xz, wv, localU, aroundU, fp, gAa);
-    let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
-    if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
+    if (awK < 1.0) {
+      gustW = gustWeight(v.world.xz, wv, localU, aroundU, fp, gAa);
+      let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
+      if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
+    }
+    ${lite ? '' : 'if (awK > 0.0) { gustW = mix(gustW, gustAir(localU, aroundU, gAa * awGustSoft(fp)), awK); }'}
   }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
   // the glider's gusts (render/gustDraw.js): the field the wing feels, as cat's paws; the wind texture's broad patches kept faint under
@@ -710,14 +727,17 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     s4 = vec4f(s4.xy * vg[c], s4.zw * vg2[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg2[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
     let m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));    // the moments over the footprint`}
     // wake: 1 outside the slick; #21, #25: the cascade's gain here; #56 M1: v1's slope gain on the 85 and 12 m tiles, its MTF on the 12 and 2.1 m
-    let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]);   // W1, W3: the local wind and the lanes
+    // W1, W3: the local wind and the lanes; the lanes from above on all but the 600 m tile
+    let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]) * mix(1.0, sqrt(awM), min(f32(c), 1.0));
     let gk = g0 * select(select(1.0, bst.y, c == 2u), bst.x, c == 1u);
     let gm = select(g0, gk, suOn(${SURF_BITS.boostMirror}u));   // the mirror's mean ray: the gain too only with its own bit
     sl += s4.xy * gk; slC += m4.xy * gm; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * gk * gk;
   }
   let st = stormSlope(v.uv0, fp);   // M5e: the rain's rings (near), its hiss and the outflow's band (roughness)
   sl += st.xy;
-  sl += wk.slope; slC += wk.slope;   // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's)
+  // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's); from above the far wakes (render/farWake.js) draw the V
+  // instead (the map's crests read as ruled dark lines there)
+  let wkK = 1.0 - awK; sl += wk.slope * wkK; slC += wk.slope * wkK;
   // the player's hull (render/boat/hullRim.js): her plan's distance and gradient, read only near her (else far: no rim, band or lace)
   var hG = vec3f(9.0, 0.0, 0.0); if (heroNear(v.world.xz)) { hG = heroPlanG(v.world.xz); }
   let hRS = heroRimSlope(hG); sl += hRS; slC += hRS;   // the rim and the narrow lip bend the normal and the mirror's ray
@@ -736,7 +756,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let n = normalize(vec3f(-sl.x, 1.0, -sl.y));
   // the unresolved slope variance: the footprint's (the mips) + the screen-space spread + a floor under the finest ripple
   // W3: the lanes roughen
-  let sigma2 = 0.5 * (vr.x + vr.y) + screenVariance(dpdx(sl), dpdy(sl)) + AA_FLOOR + st.z + lanePos * ${LANE.slope2} + shV;
+  let sigma2 = 0.5 * (vr.x + vr.y) + screenVariance(dpdx(sl), dpdy(sl)) + AA_FLOOR * awM + st.z + lanePos * ${LANE.slope2} + shV;
   let nv = max(dot(n, V), 1e-3);
   // Schlick, averaged over the facets the pixel cannot resolve (v1's rough Fresnel); #56 M1: × v1's Smith masking (the steeper
   // slopes' facets hide each other at grazing: the light goes to the next wave and the body, so troughs read dark)
@@ -777,6 +797,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
+  // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery
+  ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }'}
   // the light on the surface (the foam's): the sky's irradiance (four 45° samples × π) and the sun's
   let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
   let s = normalize(F.sun.xyz);
@@ -788,8 +810,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance (render/water-surface.js); m1 off: v1's Beckmann lobe
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
+  ${lite ? '' : 'var glG = 1.0;   // the sparks from above (render/waterAir.js awGlitter)'}
   if (suOn(${SURF_BITS.glint}u)) {
-    let ga2 = glintSigma2(sigma2, F.wind.x); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
+    let ga2 = glintSigma2(sigma2, F.wind.x) * clamp(awM, 0.5, 2.0); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
     // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
     // roll-off below acts on a facet (a near path a scatter of sparks on dark water, a far one a band); the phone's too. The
     // sparks follow the waves (sparkWave: a sharper lobe over the pixel's normal, its mean the broad one's), drawn out along the
@@ -797,10 +820,16 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
       let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
       let vh2 = V.xz / max(length(V.xz), 1e-4);
-      glintL *= wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y));
+      // from above (render/waterAir.js) the facets are far under a pixel: the sparks of the wave faces a cell holds (glG, laid on after
+      // the roll-off so the path's mean light holds) over the sun's footprint (the lobe's core: its D over its peak), all of them once
+      // the eye is high (awK 1: a uniform branch, no facets gathered)
+      var gk = 1.0;
+      if (awK < 1.0) { gk = wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y)); }
+      ${lite ? 'glintL *= gk;' : 'glintL *= mix(gk, 1.0, awK); glG = mix(1.0, wv * awGlitter(v.uv0, fp, F.cam.w), awK * smoothstep(0.02, 0.15, gg.y * PI * max(ga2, SU_GFLOOR * SU_GFLOOR)));'}
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
-  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
+  // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
+  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA))${lite ? '' : ' * glG'} * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
   // glitter, weighted MOON_GLINT.glitter: a broken path of sparkles, not a stripe); only with the moon up at night (a uniform
   // branch: no cost by day); its light the moon's share × MOON_GLINT.k, sealed by the deck and the storm as the sun's
@@ -815,7 +844,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // passes 1 − F of what is below; foam covers both; the air's transmittance and in-scatter (the aerial perspective)
   // apply to what the surface adds and, through the alpha, to the bed's share it lets through
   // wake: the strip as the eye sees it and the bow wave's roll (v1's: at most 0.95 and 0.85), over the whitecaps' foam
-  let wakeF = max(min(wakeFoamVisible(v.uv0, wk.foam, F.cam.w, smoothstep(0.01, 0.12, length(sl)), fp), 0.95), min(wk.roll, 0.85));
+  let wakeF = max(min(wakeFoamVisible(v.uv0, wk.foam, F.cam.w, smoothstep(0.01, 0.12, length(sl)), fp), 0.95), min(wk.roll, 0.85)) * wkK;   // from above: the far wakes' white
   var capF = (1.0 - smoothstep(${FOAM.full}, ${FOAM.onset}, jac)) *   /* Safari: edges ordered (low < high), the phone pass */ smoothstep(${FOAM.windLo}.0, ${FOAM.windHi}.0, F.wind.x) * ${FOAM.cover};
   var capCol = vec3f(0.55) * (eSky + eSun) / PI;
   // #56 M1: Ultra's whitecap foam (render/water-surface.js capCover) on v1's coverage: the fold's depth under J0 (the turbulence's
@@ -997,15 +1026,24 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // as the whitecaps keep theirs (under the keep it read as tan flecks darker than the sky in the water beside it)
   let hD = hG.x;
   let hLace = ${lace ? 'heroLace(v.world.xz, hD, F.cam.w, heroLaceGate(F.wind.x), fp)' : '0.0'};
-  let foam = max(max(capF, wakeF), hLace);
+  let foam = max(max(max(capF, wakeF), hLace), fwFoam);
   let laceCol = vec3f(${HULL_BAND.albedo.toFixed(2)}) * (eSky + eSun) / PI; let laceTop = step(max(capF, wakeF), hLace) * step(1e-4, hLace);
   let foamCol = mix(mix(capCol, wakeFoamColour(n, s, eSky, eSun), wakeF / max(foam, 1e-4)), laceCol, laceTop);
   // past DEEP0 the bed fades out (the terrain stops drawing it below 60 m) and the water's own body, the bed's limit at
   // depth (the backscatter R∞ under the same light, terrain.js), takes its place
-  let deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
+  var deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
   // the body is v2's own navy at every depth past the shelf (2026-11-13: round 4's mid-water tint removed)
+  var colLift = vec3f(0.0);   // the lake from above: the bed's own column lit as the body (render/waterAir.js)
   var body = stormSlate(WUP * 0.98 * (eSun + eSkyB * mix(1.0, ${NIGHT_WATER.sky.toFixed(2)}, nk * nk * (3.0 - 2.0 * nk)) + nightLand() * ${NIGHT_WATER.body.toFixed(2)}) / PI * RINF);   // stormSlate: the storm overcast's grey (v1's approach); M5e: v1's night light on the lake's body (its hemisphere light lit the water by night)
-${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
+${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobalt, its tone moved by the roughness (awTn); the bed's share keeps its
+  // column's light (render/bed.js: R∞ over 1 − e^(−K path), × the shelf's tint), lifted to the cobalt where it is darker (colLift), so the
+  // shelf turns into the cobalt with no dark band at the drop-off
+  if (awK > 0.0) {
+    let tA = awTint(depth) * awTn; let tn = mix(vec3f(1.0), tA, awK);
+    let tB = awBedTint(depth, select(1.0, F.look.x, F.look.x > 0.0));
+    colLift = body * awK * max(tA - tB, vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
+  }
+  // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
   let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x);
   if (farSky > 0.0) {
     let hzD = normalize(vec3f(-V.x, ${WATER_FAR.up.toFixed(3)}, -V.z)); let hz = duskGlow(hzD, skyRadiance(hzD));   // the low sun's band in it (render/sky.js DUSK)
@@ -1055,7 +1093,7 @@ ${lite ? '' : `  // feat/v2-look-ponlai: the far body takes the hue of the sky o
   if (shAct && shW.lip > 0.0) { sss += shW.lip * sunPerp * vec3f(0.012, 0.055, 0.065) * (0.3 + 2.5 * pow(clamp(dot(s, -V), 0.0, 1.0), 3.0)) / PI; }
   // the crest blend (SURF.jelly) makes that share of the surface the crest's colour, opaque: over the bed as over the mirror
   let a0 = mix(fres + (1.0 - fres) * deep, 1.0, crestB);
-  let r0 = mix(fres * skyR + (1.0 - fres) * (deep * body + sss), crestC, crestB) * (1.0 - heroBand(hD));   // her contact band: darker against her side
+  let r0 = mix(fres * skyR + (1.0 - fres) * (deep * body + (1.0 - deep) * colLift + sss), crestC, crestB) * (1.0 - heroBand(hD));   // her contact band: darker against her side
   let a = (a0 * (1.0 - foam) + foam) * soft;
   var Tair = vec3f(1.0);
   let inS = aerialParts(v.pos.xy, v.world, &Tair);
@@ -1239,10 +1277,11 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   device.queue.writeBuffer(surfBuf, 0, surfU);
   const surfLayout = [{ binding: SURF_BINDING, visibility: VF, buffer: { type: 'uniform' } }];
   const surfEntries = [{ binding: SURF_BINDING, resource: { buffer: surfBuf } }];
-  const bglDraw = device.createBindGroupLayout({ label: 'water-draw', entries: [{ binding: 0, visibility: VF, ...texArr }, { binding: 1, visibility: VF, ...texArr }, { binding: 2, visibility: VF, sampler: {} }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} }, ...nb.layout, ...(wake ? wake.layoutEntries(WAKE_BINDING) : []), ...seaLayout, { binding: SHORE_MIRROR_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, ...surfLayout, { binding: WIND_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: GUST_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }, ...(shore ? [shore.layoutEntry(SHORE_BINDING)] : []), ...(detail ? [{ binding: FOAM_MAP_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: FOAM_MAP_BINDING + 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] : [])] });   // waterDetail: the foam map; wake: its maps and uniform; #21, #25: the sea field; #41c: the shore's mirror; #56 M1; #56 M3: the shore field
+  const bglDraw = device.createBindGroupLayout({ label: 'water-draw', entries: [{ binding: 0, visibility: VF, ...texArr }, { binding: 1, visibility: VF, ...texArr }, { binding: 2, visibility: VF, sampler: {} }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} }, ...nb.layout, ...(wake ? wake.layoutEntries(WAKE_BINDING) : []), ...seaLayout, { binding: SHORE_MIRROR_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, ...surfLayout, { binding: WIND_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: GUST_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }, { binding: FAR_WAKE_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }, ...(shore ? [shore.layoutEntry(SHORE_BINDING)] : []), ...(detail ? [{ binding: FOAM_MAP_BINDING, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }, { binding: FOAM_MAP_BINDING + 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] : [])] });   // waterDetail: the foam map; wake: its maps and uniform; #21, #25: the sea field; #41c: the shore's mirror; #56 M1; #56 M3: the shore field
   // audit W1–W3: the wind texture (sim/windTex.js: wind x, z, the mean speed as half floats, 256² texels of 16 m) in a storage
   // buffer (the fragment stage is at the 16 sampled textures' limit), written when a fill lands
   const windTexture = device.createBuffer({ label: 'water-wind', size: WIND_TEX * WIND_TEX * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const farWake = createFarWake(device);   // the boats' long wakes from above (the full water reads it; the lite water never)
   const gustBuf = gust?.buffer ?? device.createBuffer({ label: 'water-gust-none', size: GUST_BYTES, usage: GPUBufferUsage.UNIFORM });   // zero: no glider's gusts
   const shoreMirrorBuf = shoreMirror?.buffer ?? device.createBuffer({ label: 'water-shore-mirror-none', size: 16, usage: GPUBufferUsage.STORAGE });   // #41c: its count word 0: no shore
 
@@ -1259,7 +1298,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   const bglBake = device.createBindGroupLayout({ label: 'water-foam-bake', entries: [{ binding: 0, visibility: CP, ...storArr }] });
   const bgBake = bg(bglBake, [level(slope, 0)]);
   let foamBaked = false;
-  const drawGroup = (sampler, fp = 0) => device.createBindGroup({ layout: bglDraw, entries: [...(foamMap ? foamMap.entries(FOAM_MAP_BINDING, fp) : []), { binding: 0, resource: disp.createView({ dimension: '2d-array' }) }, { binding: 1, resource: slope.createView({ dimension: '2d-array' }) }, { binding: 2, resource: sampler }, { binding: 3, resource: reflectView }, ...nb.entries, ...(wake ? wake.entries(WAKE_BINDING) : []), ...seaEntries, { binding: SHORE_MIRROR_BINDING, resource: { buffer: shoreMirrorBuf } }, ...surfEntries, { binding: WIND_BINDING, resource: { buffer: windTexture } }, { binding: GUST_BINDING, resource: { buffer: gustBuf } }, ...(shore ? [shore.entry(SHORE_BINDING)] : [])] });   // wake: its maps and uniform; #21, #25: the sea field; #41c; #56 M1; #56 M3
+  const drawGroup = (sampler, fp = 0) => device.createBindGroup({ layout: bglDraw, entries: [...(foamMap ? foamMap.entries(FOAM_MAP_BINDING, fp) : []), { binding: 0, resource: disp.createView({ dimension: '2d-array' }) }, { binding: 1, resource: slope.createView({ dimension: '2d-array' }) }, { binding: 2, resource: sampler }, { binding: 3, resource: reflectView }, ...nb.entries, ...(wake ? wake.entries(WAKE_BINDING) : []), ...seaEntries, { binding: SHORE_MIRROR_BINDING, resource: { buffer: shoreMirrorBuf } }, ...surfEntries, { binding: WIND_BINDING, resource: { buffer: windTexture } }, { binding: GUST_BINDING, resource: { buffer: gustBuf } }, { binding: FAR_WAKE_BINDING, resource: { buffer: farWake.buffer } }, ...(shore ? [shore.entry(SHORE_BINDING)] : [])] });   // wake: its maps and uniform; #21, #25: the sea field; #41c; #56 M1; #56 M3
   // waterDetail, fix 2: the persistent foam (the draw reads the buffer its last run wrote: one draw group per parity)
   const foamMap = detail ? createFoamMap({ device, reg, frameBGL, dispView: disp.createView({ dimension: '2d-array' }), sampler: sRep, surfBuf,
     headWgsl: `${HEAD(frameStruct)}\nconst PI = 3.14159265359;\n${SURF_WGSL}${SURF_FNS_WGSL}\n${WARP_WGSL}` }) : null;
@@ -1360,6 +1399,7 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
       if (o.cascades) { const k = o.cascades <= CPU_CASCADES ? CPU_CASCADES : C; if (k !== look.cascades) { look.cascades = k; steps = 0; } }   // perf(v2) phone round 2: the next step is a full one (it measures the 2.1 m layer's roughness)
     },
     get significantHeight() { return hs; },
+    farWake,   // the boats' long wakes from above (living/plugins/glider.js fills it while an eye is high)
     windTexture,   // audit W1–W3: main.js uploads sim/windTex.js's fills into it
     // #56 M1's shading on (true) or the water before (false), live: the in-page A/B (tools/v2-ab-m1.mjs). The fades are the h0
     // table's (fixed at load: m1 false builds M5c's); this switch is the shading's (the slope gain, MTF, mirror ray, foam, crest, glint)
@@ -1368,6 +1408,11 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
     // the parts one by one (render/water-surface.js SURF_BITS: the ablations, the per-part A/B)
     get m1bits() { return surfU[3]; },
     set m1bits(b) { surfU[3] = b & SURF_ALL; device.queue.writeBuffer(surfBuf, 0, surfU); },
+    // the air budget's switch (main.js ?layers=, __velia.setLayers): the lake from above ('airwater') on or off, the rest kept
+    setAirParts(has) {
+      const b = surfU[3] > 0 ? (surfU[3] & ~SURF_BITS.air) | (has('airwater') ? SURF_BITS.air : 0) : 0;
+      if (b !== surfU[3]) { surfU[3] = b; device.queue.writeBuffer(surfBuf, 0, surfU); }
+    },
     // the slope gain's reach (m of footprint) on the 85 and 12 m tiles (SURF.boostReach; the tuning harness)
     get m1reach() { return [surfU[8], surfU[9], Math.sqrt(surfU[10] + 1), Math.sqrt(surfU[11] + 1)]; },
     set m1reach([a, b, k1 = Math.sqrt(surfU[10] + 1), k2 = Math.sqrt(surfU[11] + 1)]) { surfU[8] = a; surfU[9] = b; surfU[10] = k1 * k1 - 1; surfU[11] = k2 * k2 - 1; device.queue.writeBuffer(surfBuf, 0, surfU); },

@@ -2,6 +2,77 @@
 
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
+## The lake from above (2026-12-16: render/waterAir.js, farWake.js, water.js; living/farWakes.js, plugins/glider.js)
+
+The water was built for an eye 2 m over it. From a glider at 300 to 1500 m the lake read as one dark navy, the sun's path a speckle of
+coarse facets, nothing varying at the 100 m to 2 km scale, and no wake beyond the boat-centred maps. Each layer here fades in with the
+eye's height over the lake (`AIR_WATER.eye`: nothing under 40 m, all of it from 160 m; the eye's y, the lake at y = 0), so a boat's eye
+evaluates none of it (one uniform branch) and Sail's frames hold (`v2/tests/pages/waterAir.page.mjs`: 0 pixels at the Sail golden's
+pose; the goldens sail-13, night, storm and Sand Harbor against main: pixelmatch 0, at most 5 pixels one level apart, the shader's
+rounding). The phone's lite water has none of it.
+
+- **The body from above** (`airTint`, `airColumn`, `awCover`, water.js `colLift`): from above most of what the eye sees is the
+  column's light, not the mirror, and v2's R∞ (0.0009, 0.0084, 0.0625) reads a purple navy there (2, 18, 78 in sRGB at 300 m, where the
+  real aerials read 3, 85, 139). The column takes a tint at every depth, green lifted most, a deeper cobalt over the basin (60 to 300
+  m). The bed's own column (render/bed.js: R∞ over 1 − e^(−K path) down the refracted sun and up the refracted view, × the shelf's teal
+  tint, which turns to v2's navy between 11 and 19 m) is lifted to the cobalt wherever it is darker (`colLift`, the same path), so the
+  shelf turns into the cobalt with no dark band. The first cut lifted the bed's column only from 8 m and never past the shelf tint: the
+  bed at 11 to 25 m (its tint already navy, the lift not yet in) read as a dark navy outline round every shelf from 800 and 1500 m.
+  The body is laid over the bed past the shelf tint's band (`awCover`, 60 % by 19 m).
+- **The tone from above** (`airToneOf`): a sailor reads gusts on the water as darker patches and slicks as silvery. The roughness
+  multiplier (the field's and the wakes') sets the water's brightness from above, ±20 % at full swing (rough darker), on the body and
+  the mirror both: at a noon view down from 800 m the Fresnel is a few per cent and the mirror's blur alone left the open water one
+  flat blue (its 16 px blocks swing 1.5 levels; 2.3 now, `waterAir.page.mjs`).
+- **The gust patches from above** (render/windWater.js `gustAir`): the gust look's crisp contour was filtered by the pixel, a fraction of
+  a metre from 300 m, so the patches' edges in the sun's glitter read as hard cut-out shapes. From above the contour eases over 60 m
+  (`AIR_WATER.gustEdgeM`) and the weight is one read of the ratio (no downwind read for the fresh front, no 9 m rag: near-eye details),
+  which costs less than the near one it replaces.
+- **The sun's glitter from above** (water.js, the glint; `airGlitter`): the facet gathering (render/water-surface.js `sunSpark`) is for
+  an eye near the water; from 300 m a pixel is 0.4 m and the facets millimetres, so it reads the lobe's mean: main's coarse speckle,
+  and the first cut's smooth lobe a grey-white disc that read as plastic sheen. Real noon water from above is a field of small sparks
+  over the blue the size of the sun's footprint. From above the glint keeps the wave faces' sharpening (`sparkWave`) and lays a cell
+  hash on it (a cell the pixel's footprint, at least 0.3 m; gain 0.5 + 0.5 × 4 u³, so a few cells in ten bright and none black;
+  redrawn 2.5 times a second at each cell's own phase) after the roll-off, so the bright sparks are not flattened; only over the
+  lobe's core (its D over its peak, 0.02 to 0.15), so the open water away from the sun keeps no speckle. The tone curve clips the
+  brightest sparks, so the gain's mean is 1.2 (`glitLift`): 300 m straight down at noon the path's linear mean reads 0.268 → 0.28
+  against the smooth lobe's 0.28.
+- **Slicks and lanes** (`airField`, `airRough`, `airSheen`): low in contrast so the lake stays calm. Irregular slicks and cat's paws (a
+  1.1 km noise warped ± 600 m by a 2.6 km one) carry 70 % of the field; faint lanes along the local wind (one octave, 170 m across, 650
+  m along, cross-faded between fixed directions 10° apart as `render/spume.js` does) the rest, faded toward a grazing view (where
+  foreshortening packs them into stripes: the 1500 m horizon); the patches fade there too, a little higher (view height 0.15 to 0.5):
+  packed toward the 1500 m horizon they read as soft dark blobs. The field scales the short tiles' slope variance (0.25 × in a glassy
+  slick to 2 × in a lane), so the Fresnel, the mirror's blur and the glint follow it; it drifts with the near lanes' drift
+  (`F.spume.zw`). Every noise is on the pixel: the vertex stage's far cells are hundreds of metres, and a kilometre noise interpolated
+  over them drew hard-edged pale patches in Emerald Bay.
+- **The boats' wakes from above** (`farWake.js`, `living/farWakes.js`): each boat under way (the busy lake, the glass boat, the
+  paddle-wheeler, the power traffic, the player's own) recorded from its bow every 25 m or 20 s, 16 points, the nearest 8 drawn,
+  only while an eye is high (dropped as it comes down; a boat first seen under way laid back 3 steps; a boat that jumps more than 50 m
+  starts a new track, else one long ageless segment drew a bar). Each draws a Kelvin V on the 19.5° cusp lines for any speed over
+  0.8 m/s, widening and fading over 35 s, broken into short crests; a slick as strong as the boat is fast; a powered boat's wash from
+  its stern, its beam wide and spreading 0.3 m a second. The white (the bow's on the arms, 6 s, and the wash, 6 s) is foam, not a
+  tint: a crest noise of two octaves (6 and 1.8 m) fixed to the water sets where it holds, and as the white's strength fades it shrinks
+  to the crests and goes (a threshold), so the arms and the wash break into patches along their length and fade with age. The first
+  cut drew the white as a tint (airbrushed stripes) with a pale line down the slick for 90 s, and the boat-centred wake maps' Kelvin
+  crests and foam drew on top: from above their crests read as dark ruled lines inside the V and their foam as a hard pale strip down
+  the middle. From above (the eye's share) the maps' crests and foam now give way to these. A 40 m noise fixed to the water breaks the
+  slick and the arms as they age (whole at the hull, broken from a minute). One 2.2 KB uniform (binding 19), zero while no eye is
+  high; the recorder allocates nothing once a boat's track exists.
+
+**The tiling check:** 300 m straight down over the west shelf (0.43 m a pixel), the high-passed luminance's autocorrelation at the
+tiles' periods: 12 m 0.038, 24 m 0.024, 85 m 0.021 (main 0.022, 0.014, 0.010; a repeat would read 0.3 and up).
+
+**The cost:** `node tools/air-budget.mjs --scenes emerald,lake --off airwater --gpu --headless --seconds 15` (1440 × 900 at DPR 2, the
+M5 Pro, headless Chrome; the layer flipped every 400 ms in one page, its GPU work booked to each side), mean / p25. The tablet tier
+(`--quality 2`, load 4–6, two runs): Emerald Bay −0.27 / 0.00 and 0.02 / −0.03 ms, the lake 0.03 / −0.01 and 0.10 / 0.02 ms. L0 (load
+4–7 with one spike to 24, three runs): the lake 0.32 / 0.31, 0.29 / 0.30, 0.34 / 0.32 ms; Emerald Bay 0.87 / 0.59, 0.40 / 0.51, 0.37 /
+0.46 ms, and the build before this round's fixes, run the same way beside it, −0.11 / −0.13 and 0.42 / 0.51 ms: the GPU's clock swings the
+frame from 13 to 28 ms between runs, so Emerald Bay's 0.4 ms row is not resolved at this load. From above the glint skips the facet
+gathering, which pays for most of the slicks' noise on the pixel. A boat's eye (the Sail start at 13:00, L0, three A B B A cycles at
+load 4–6, main against this build): −0.24 ms median, −0.18 ms p25. After the glitter and the foam (the same command on Emerald Bay,
+runs L0, L2, L0, L2, L2, L0 at load 42–86, the lowest this Mac gave that hour), mean / p25: L0 0.00 / 0.05, 0.55 / 0.50, 0.15 / 0.54
+ms; L2 −0.32 / −0.08, −0.19 / 0.01, 0.23 / 0.01 ms. L2 sits in the noise under the 0.4 ms row; L0 straddles it (the means under, two
+p25s over), not clearly over, so the layer is not trimmed; a quiet run decides.
+
 ## The clear-water round (2026-12-02: render/bed.js, rocks.js, water.js, water-surface.js, wake.js, web-ocean/foamMap.js, sky.js, terrain.js)
 
 Six shared looks, each changed in place (the FFT water, the column optics, the mirror and the foam stay; the deep water past 19 m is

@@ -705,9 +705,9 @@ async function boot() {
   let layerList = flags.layers ? flags.layers.split(',') : null;
   const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
   const L = {};
-  const setLayers = () => { forest?.setAirParts(layer); Object.assign(L, { nearclouds: layer('nearclouds'), terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
+  const setLayers = () => { forest?.setAirParts(layer); water.setAirParts(layer); Object.assign(L, { nearclouds: layer('nearclouds'), terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
   setLayers();
-  // the in-page profile (tools/v2-perf.mjs): drop scene draws without a reload; null keeps them all
+  // the in-page profile (tools/v2-perf.mjs): drop scene draws, no reload; null keeps all
   hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
   // perf(v2) iOS pipelines: a deferred group runs and draws only once built (PG: the groups' state, read once a frame in fill)
   const PG = { post: !pipesDefer, rocks: !pipesDefer, forest: !pipesDefer, fireworks: !pipesDefer, night: !pipesDefer, storm: !pipesDefer, regatta: !pipesDefer, boatfx: !pipesDefer, kayaks: !pipesDefer, tessie: !pipesDefer, sweep: !pipesDefer };

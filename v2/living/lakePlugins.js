@@ -57,7 +57,7 @@ export const ORDER = {
   'audio.prepare': ['birds'],
   music: ['birds'],
   'compute.water': ['tessie', 'tour', 'paddle', 'power', 'birds', 'crestSpray'],
-  'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli'],
+  'fill.boats': ['anchored', 'busy', 'tour', 'paddle', 'power', 'heli', 'glider'],
   'fill.living': ['kayaks', 'crew', 'tessie', 'contact', 'rivals', 'sunRays', 'crestSpray'],
   'fill.birds': ['birds'],
   'night.lights': ['anchored', 'power', 'tour', 'paddle', 'heli'],
