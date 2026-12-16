@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AIRFIELD, lineup, createWinch, winchFlight, onRunway, airfieldNear } from '../sim/glider/airfield.js';
-import { airfieldParts } from '../render/airfieldParts.js';
+import { airfieldParts, AIRFIELD_LOOK } from '../render/airfieldParts.js';
+import { CONTACT } from '../render/landmarks.js';
 import { createShoreFlagsSim } from '../sim/shoreFlags.js';
 import { inClearing } from '../towns/clearings.js';
 import { RUNWAY } from '../sim/runway.js';
@@ -67,17 +68,22 @@ test('the windsocks stand by each threshold on the open side and fly downwind (t
   }
 });
 
-test('the club: its sailplanes rest on the ground; the truck at the winch end; the forest keeps off', () => {
+test('the club: its sailplanes rest on the ground, each on its soft contact shadow; the truck at the winch end; the forest keeps off', () => {
   const L = lineup(wind(200)), { parts, stats } = airfieldParts({ line: L, height: ground, glb: craftFile('sailplane') });
   assert.ok(stats.triangles > 40000 && stats.verts < 60000, JSON.stringify(stats));
   for (const p of parts) assert.ok(p.idx.length % 3 === 0 && p.idx.every((i) => i < p.pos.length / 3) && p.pos.every(Number.isFinite), `${p.a.toString(16)}: whole triangles`);
-  const gel = parts.find((p) => p.a === 0xc9c7c0);
+  const gel = parts.find((p) => p.a === AIRFIELD_LOOK.gelcoat.a), contact = parts.filter((p) => p.kind === CONTACT.kind);
   for (const [along, across] of AIRFIELD.tied) {
     const [x, z] = onRunway(along, across), g = ground(x, z);
     let low = Infinity, n = 0;
     for (let i = 0; i < gel.pos.length; i += 3) if (Math.hypot(gel.pos[i] - x, gel.pos[i + 2] - z) < 8) { low = Math.min(low, gel.pos[i + 1] - ground(gel.pos[i], gel.pos[i + 2])); n++; }
     assert.ok(n > 1000 && Math.abs(low) < 0.08, `the sailplane at ${along} m rests on the ground (lowest ${low.toFixed(3)} m)`);
     assert.ok(inClearing(x, z), 'no tree on the tied-down sailplanes');
+    // its contact shadow: patches laid on the grass under it, darkest at their middle (uv 0), gone at their rim
+    const under = contact.flatMap((p) => p.uv.flatMap((_, k) => (k % 2 ? [] : [[p.pos[3 * (k / 2)], p.pos[3 * (k / 2) + 1], p.pos[3 * (k / 2) + 2], Math.hypot(p.uv[k], p.uv[k + 1]), p.rough]])))
+      .filter(([px, , pz]) => Math.hypot(px - x, pz - z) < 9);
+    assert.ok(under.length > 50 && under.every(([px, py, pz]) => Math.abs(py - ground(px, pz) - 0.05) < 1e-6) && under.some(([, , , r]) => r < 0.2) && under.some(([, , , r]) => r >= 1),
+      `the sailplane at ${along} m on its contact shadow (${under.length} points)`);
   }
   const cab = parts.find((p) => p.a === 0x5d6048), cx = cab.pos.filter((_, i) => i % 3 === 0), cz = cab.pos.filter((_, i) => i % 3 === 2);
   assert.ok(Math.hypot(cx.reduce((a, b) => a + b) / cx.length - L.winch[0], cz.reduce((a, b) => a + b) / cz.length - L.winch[1]) < 8, 'the winch truck at the runway\'s far end');
