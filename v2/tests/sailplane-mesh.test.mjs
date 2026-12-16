@@ -165,7 +165,7 @@ function onEye(p) {
 const inView = (p) => { const q = onEye(p); return !!q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1; };
 
 test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, both sills running forward, the handles, the compass on the pod and its three instruments; '
-  + 'the frame\'s arch round the pod, the compass over it, the yaw string\'s tape just over the compass', () => {
+  + 'the frame\'s arch round the pod, the compass over it, the yaw string\'s taped end hidden behind the compass\'s hood', () => {
   assert.ok(inView(SEAT.stick), 'the stick\'s grip');
   for (const z of [-1.3, -1.6]) for (const sx of [-1, 1]) { const b = bodyAt(z); assert.ok(inView([sx * (b.a - 0.03), b.yc, z]), `the ${sx > 0 ? 'right' : 'left'} sill at z ${z}`); }
   // the arch: the frame's lip over the middle at the canopy's front edge, seen over the pod's top and under the compass's middle
@@ -173,12 +173,16 @@ test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, bot
   const archTop = Math.max(...arch.map((v) => onEye(v.p)[1])), podTop = onEye([0, PANEL_POD.top, CANOPY.panelZ])[1];
   const compass = onEye([0, PANEL_POD.top + COMPASS.lift, CANOPY.panelZ + PANEL_POD.visorM + COMPASS.depth])[1];
   assert.ok(arch.length > 0 && archTop > podTop && archTop < compass, `the arch ${archTop.toFixed(3)} over the pod ${podTop.toFixed(3)}, under the compass ${compass.toFixed(3)}`);
-  // the yaw string's tape just over the compass's housing (its front edge behind the housing's top, the rest seen over it), so the
-  // wool runs up the windscreen from the compass as in the photo, never a strand hanging clear in the sky
-  const ck = verts(sailCockpit(), 'cockpit'), up = (vs) => vs.map((v) => onEye(v.p)[1]);
-  const housing = Math.max(...up(ck.filter((v) => v.slot === SLOT.compass))), tape = up(ck.filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.tape));
-  assert.ok(Math.max(...tape) > housing + 0.02 && Math.min(...tape) < housing && Math.max(...tape) < 1,
-    `the tape from ${Math.min(...tape).toFixed(3)} to ${Math.max(...tape).toFixed(3)} over the housing's top ${housing.toFixed(3)}`);
+  // on the view from the seat, the yaw string's tape and the wool's taped end lie behind the compass's hood (under its top, within
+  // its width), so no tab or root shows against the sky; the wool runs out from behind the hood up the windscreen as in the photo
+  const ck = verts(sailCockpit(), 'cockpit'), C = ck.filter((v) => v.slot === SLOT.compass).map((v) => onEye(v.p));
+  const hoodTop = Math.max(...C.map((q) => q[1])), brow = C.filter((q) => q[1] > hoodTop - 0.01).map((q) => q[0]);
+  const behind = (p) => { const q = onEye(p); return q[1] < hoodTop - 0.005 && q[0] > Math.min(...brow) && q[0] < Math.max(...brow); };
+  const tape = ck.filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.tape), wool = ck.filter((v) => v.slot === SLOT.wool);
+  assert.ok(tape.length > 0 && tape.every((v) => behind(v.p)), `the tape behind the hood (its top ${hoodTop.toFixed(3)}): ${tape.filter((v) => !behind(v.p)).length} of ${tape.length} points show`);
+  assert.ok(wool.filter((v) => v.u === 0).every((v) => behind(v.p)), 'the wool\'s taped end behind the hood');
+  const tip = Math.max(...wool.map((v) => onEye(v.p)[1]));
+  assert.ok(tip > hoodTop + 0.15 && tip < 1, `the wool up the windscreen over the hood to ${tip.toFixed(3)}`);
   for (const k of KNOBS.filter((k) => k.code === 'airbrake' || k.code === 'release')) assert.ok(inView(k.to), `the ${k.code} handle`);
   assert.ok(inView([0, PANEL_POD.top + COMPASS.lift, CANOPY.panelZ + PANEL_POD.visorM + COMPASS.depth]), 'the compass');
   for (const [x, y, r] of PANEL_POD.gauges) assert.ok(inView([x - r, y - r, CANOPY.panelZ]) && inView([x + r, y + r, CANOPY.panelZ]), `the instrument at x ${x}`);
@@ -196,6 +200,11 @@ test('the compass sits on its post on the pod\'s top, inside the canopy, its fac
   }
   // the housing over the pod's top, on its post (the post's foot on the top, its bowl up off it)
   assert.ok(Math.min(...C.filter((v) => v.u > 1.5).map((v) => v.p[1])) < PANEL_POD.top && Math.max(...C.map((v) => v.p[1])) > PANEL_POD.top + COMPASS.lift, 'on its post over the pod');
+  // its hood: a brow over the housing's top, wider than the housing and standing over it
+  const hw = COMPASS.r * COMPASS.box, housingTop = PANEL_POD.top + COMPASS.lift + COMPASS.r * COMPASS.boxH;
+  const brow = C.filter((v) => v.u > 1.5 && v.p[1] > housingTop - 0.2 * COMPASS.r * COMPASS.boxH);
+  assert.ok(Math.max(...brow.map((v) => Math.abs(v.p[0]))) > 1.05 * hw && Math.max(...brow.map((v) => v.p[1])) > housingTop + 0.5 * COMPASS.hood.rise,
+    `the hood ${Math.max(...brow.map((v) => Math.abs(v.p[0]))).toFixed(3)} wide over the housing's ${hw.toFixed(3)}, its top ${Math.max(...brow.map((v) => v.p[1])).toFixed(3)}`);
   for (const { p } of C) { const g = glassY(p[0], p[2]); assert.ok(g == null || p[1] < g - 0.005, `under the modelled windscreen at ${p.map((v) => v.toFixed(3))}`); }
   assert.ok(bowl > 0 && face > 0 && toEye >= face / 3, `its bowl, its face toward the eye: ${toEye} of ${face}`);
   // the glass domed: the rim's normals lean out from the centre's (a flat disc glints whole in the sun)
@@ -243,6 +252,7 @@ test('the canopy\'s rubber seal runs round the whole opening\'s edge where the g
 test('the cockpit\'s tub as the shader shades it: a light gelcoat, dark down in the footwell and under the legs, a pocket on each wall; the airbrake\'s cover a hairline seam', () => {
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   assert.ok(lum(TUB.gelcoat) > 0.45 && lum(TUB.gelcoat) < 0.6 && TUB.deep < 0.2 && TUB.legs < 0.6, 'a light grey tub (the photo\'s walls), never black, never toy white');
+  assert.ok(TUB.open > 0.4 && TUB.open < 0.7, `the whole tub down in the cockpit's shade (${TUB.open} of the light), a mid grey under the dark rim, never a lit white bowl`);
   const pocket = (ac, z) => wgslScope(GLIDER_WGSL(''), 'let ac = ').lets(['ac', 'well', 'up', 'pk', 'pocket'], { v: { uc: { x: 0.5 + ac / 2 }, lp: { z } }, aa: 1e-4, vec2f: (x, y) => Object.assign([x, y], { x, y }),
     rbox: (q, b, r) => { const dx = Math.abs(q[0]) - b[0] + r, dy = Math.abs(q[1]) - b[1] + r; return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r; } }).pocket;
   assert.ok(pocket(TUB.pocket.c[0], TUB.pocket.c[1]) === 1 && pocket(0.1, TUB.pocket.c[1]) === 0 && pocket(TUB.pocket.c[0], -1.9) === 0, 'a pocket on the wall by the hips, none on the floor or the footwell');

@@ -233,6 +233,7 @@ export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, 
 // black frit printed on the acrylic's inner face, its dots shrinking over frit (share of the width) on a pitch of fritM (m, across
 // the canopy's girth girthM and along its length lenM; drawn as dots only where a cell spans over 1 / fritFade[0] pixels, its share
 // alone (a smooth grey ramp, as the eye sees a printed frit) by 1 / fritFade[1]: dots of a few pixels read as a screen door), the outer face's mirror over both; the rubber seal at the sill (sealW, share);
+// wipe: the haze of the cloth's wipe marks over the pane, seen from the seat (their most);
 // blue: the share of the mirrored sky's colour kept over its brightness; mirror: the least the outer face mirrors (over the two faces'
 // own 8 % head on, so the world's horizon reads along the bubble's flank from the wingtip, never a flat black blob)
 // the sailplane's wheels retracted: how far each rises into the fuselage (m: its foot to inside the belly's skin over it,
@@ -240,7 +241,7 @@ export const SAIL_DAYGLO = Object.freeze({ noseZ: -2.36, lean: 0.10, tipM: 6.8, 
 export const SAIL_GEAR = Object.freeze({ mainUp: 0.22, noseUp: 0.14, door: Object.freeze({ main: Object.freeze([0.07, 0.24]), nose: Object.freeze([0.045, 0.14]) }), seamM: 0.0025 });
 export const SAIL_GLASS = Object.freeze({ smoke: 0.55, tint: Object.freeze([0.030, 0.040, 0.034]), dust: 0.004, tubRefl: 0.6, frameW: 0.03,
   frit: 0.025, fritM: 0.004, fritFade: Object.freeze([0.1, 0.2]), girthM: 1.15, lenM: 1.35, sealW: 0.007, blue: 0.2, mirror: 0.2,
-  streak: Object.freeze([0.2, 0.45]) });
+  streak: Object.freeze([0.2, 0.45]), wipe: 0.09 });
 // the compass's domed glass over its card: its share of a clear coat's mirror and glint, the most its mirrored sky may give against a
 // white card's light (a bright sky near the sun in the whole dome read as a white ball), its glint's roughness (one tight spot)
 export const COMPASS_GLASS = Object.freeze({ share: 0.3, envMax: 0.35, rough: 0.03 });
@@ -251,8 +252,10 @@ export const COMPASS_CARD = Object.freeze({ bandY: 0.05, bandH: 0.17, crossY: 0.
 // the footwell, and on the floor's middle under the legs; the side pocket on each wall (its centre: the share across and z, half sizes: across and along, m)
 // the moulding's occlusion: the crease where the walls meet the floor (its darkness, its half width in the walls' share) and the shade
 // under the sills' overhang (its darkness, from the share up the wall where it starts); the bond line where the tub meets the fuselage's
-// shell (its share up the wall, its width, m); the painted speckle (its share of the flecks, how far they part from the grey)
-export const TUB = Object.freeze({ gelcoat: Object.freeze([0.52, 0.52, 0.50]), floor: 0.25, deep: 0.16, legs: 0.45,
+// shell (its share up the wall, its width, m); the painted speckle (its share of the flecks, how far they part from the grey); the
+// share of the light the whole tub gets down in the cockpit's shade (open: the sky it sees through the opening, the walls and the
+// pilot hiding the rest), so it reads a mid grey under the dark rim as in the photo, never a lit white bowl
+export const TUB = Object.freeze({ gelcoat: Object.freeze([0.52, 0.52, 0.50]), floor: 0.25, deep: 0.16, legs: 0.45, open: 0.55,
   pocket: Object.freeze({ c: Object.freeze([0.72, -1.25]), half: Object.freeze([0.13, 0.17]) }),
   crease: Object.freeze([0.45, 0.07]), sill: Object.freeze([0.5, 0.8]), bond: Object.freeze([0.9, 0.004]), speckle: Object.freeze([0.12, 0.35]) });
 // the parachute pack on the sailplane pilot's back (linear): its grey Cordura, its harness's black webs
@@ -265,33 +268,37 @@ export const SEAT_CHUTE = Object.freeze({ cloth: Object.freeze([0.13, 0.125, 0.1
 export const KNOB_COLOUR = Object.freeze([Object.freeze([0.045, 0.06, 0.2]), Object.freeze([0.75, 0.47, 0.01]), Object.freeze([0.2, 0.05, 0.042]), Object.freeze([0.04, 0.13, 0.035])]);
 export const KNOB_GRIP = Object.freeze({ pitch: 0.01, m: 0.00025, grime: 0.2, rub: 0.25 });
 // the sailplane's frame parts (linear, render/sailplaneMesh.js FRAME_CODE): the shell's gelcoat round the opening as the pilot sees it
-// in the reference photo (an aged white, greyed and a little yellowed, never a clean paper white), its clear coat's share on the lip,
-// the walls' light at depth deep (by the depth from the opening's edge: full over lipM, the walls' from wallM, m), the grime's share,
-// the chips' share of the lip and their colour; the rubber seal; the yaw string's tape and the sky's light through it; the cross tube's
-// grey paint
-export const FRAME_LOOK = Object.freeze({ gelcoat: Object.freeze([0.46, 0.45, 0.42]), coat: 0.5, deep: 0.42, lipM: 0.004, wallM: 0.1, grime: 0.35,
-  chips: 0.04, chip: Object.freeze([0.30, 0.28, 0.25]), seal: Object.freeze([0.016, 0.015, 0.014]), tape: Object.freeze([0.30, 0.31, 0.30]), tapeThrough: 0.5,
-  tube: Object.freeze([0.10, 0.10, 0.10]) });
+// in the reference photo, a grey, dirty gelcoat (never a clean white band): its colour; its rounded lip (c, the depth from the
+// opening's edge, m: the grime line by the seal fading out over edgeM, the lip's bevel to lipM) whose clear coat alone catches the sky (coat,
+// its share there, falling to wallCoat on the face under it); the face under the lip darker the deeper it runs into the cockpit's
+// shade (occ: lip at lipM … face at faceM … deep at wallM); the grime: dark streaks along the edge (their colour, their share on the
+// lip and on the face below it, streakM: their length along the edge and their width across it, m); the rubber seal; the yaw
+// string's clear tape (the sky seen through it, through: its share; its cut edges a darker line); the cross tube's grey paint
+export const FRAME_LOOK = Object.freeze({ gelcoat: Object.freeze([0.30, 0.295, 0.275]), edgeM: Object.freeze([0.0045, 0.0075]), lipM: 0.012, faceM: 0.03, wallM: 0.1,
+  coat: 0.25, wallCoat: 0.06, occ: Object.freeze([1.0, 0.4, 0.2]), grime: Object.freeze([0.07, 0.056, 0.04]), streak: Object.freeze([0.75, 0.8]),
+  streakM: Object.freeze([0.06, 0.005]), seal: Object.freeze([0.016, 0.015, 0.014]), through: 0.85, tube: Object.freeze([0.10, 0.10, 0.10]) });
 // the yaw string's wool (linear): its red, the share of the sky's light through its fibres
 export const WOOL = Object.freeze({ dye: Object.freeze([0.26, 0.005, 0.008]), through: 0.15 });
 // the power of the canopy's section where the yaw string lies (render/sailplaneMesh.js BODY's rows there), for its swing along the pane
 const YAW_PANE_E = 2.45;
-// the pod's face (m, the airframe's x across and y up in the panel's plane): the radio's LCD (centre, half sizes; lit: its light against
-// the sky's on a white card); the placards ([x, y] centre, half sizes, its kind: PLACARD) and their print: its rows' pitch, a word's
-// cell (wordM: each cell inked or a space, each row its own length, so the print reads as lines of text, never a dot grid); each round
-// instrument's four mounting screws (at screw × its radius out on the diagonals, their head's radius), the face's wrinkle paint (its share);
-// each instrument's numerals (at numeral[0] of its radius, their half height in it) and its fine graduations (minor a turn); the radio's
-// faceplate's half sizes round its display;
-// the paint's pale chips (their cell, m, and the share of the cells chipped: one fleck of its own size in each, in worn patches,
-// more toward the face's foot where knees and hands rub it)
+// the pod's face (m, the airframe's x across and y up in the panel's plane): the radio's LCD (centre, half sizes); the placards ([x, y]
+// centre, half sizes, its kind: PLACARD) and their print: its rows' pitch, a word's cell (wordM: each cell inked or a space, each row
+// its own length, so the print reads as lines of text, never a dot grid); each round instrument's four mounting screws (at screw × its
+// radius out on the diagonals, their head's radius), the face's wrinkle paint (its share); each instrument's numerals (at every other
+// tall tick, numeral[0] of its radius out, their half height in it: one fine stroke each, too small to read) and its fine
+// graduations (minor a turn); the radio's faceplate's half sizes round its display, its display's figures (their cell across, their
+// half sizes, m: a grey LCD in daylight, never lit);
+// the paint's wear (wear: the worn patches where hands and the checklist rub the face, each [x, y, half across, half up]; the scuffs'
+// noise cell, m, and the noise's threshold at a patch's middle: ragged pale flecks worn to the primer and a few scratches)
 // PLACARD: the kinds of card: a white label with dark print, the limits card (black, a white heading, a red band under it, white
 // print), a pale red warning card with red print
 export const PLACARD = Object.freeze({ label: 0, limits: 1, warning: 2 });
-export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0.04, -0.085]), half: Object.freeze([0.03, 0.012]) }), lit: 6.5,
+export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0.04, -0.085]), half: Object.freeze([0.03, 0.012]) }),
   placards: Object.freeze([[-0.045, 0.06, 0.04, 0.03, PLACARD.limits], [-0.17, -0.09, 0.022, 0.008, PLACARD.label], [0.16, -0.093, 0.022, 0.008, PLACARD.label],
     [0.065, -0.012, 0.02, 0.007, PLACARD.label], [0.165, 0.045, 0.026, 0.011, PLACARD.warning]].map(Object.freeze)),
   printM: 0.0042, wordM: 0.006, screw: 1.3, screwR: 0.0024, crinkle: 0.3,
-  numeral: Object.freeze([0.6, 0.05]), plate: Object.freeze([0.058, 0.021]), chips: Object.freeze([0.011, 0.1]), minor: 60 });
+  numeral: Object.freeze([0.6, 0.06]), plate: Object.freeze([0.058, 0.021]), figure: Object.freeze([0.0072, 0.0022, 0.0042]), minor: 60,
+  wear: Object.freeze({ at: Object.freeze([[-0.03, -0.02, 0.065, 0.04], [0.105, -0.08, 0.03, 0.022]].map(Object.freeze)), cellM: 0.0045, cut: 0.8 }) });
 // the paraglider's harness (linear): the seat's and the back's Cordura, the airbag's nylon, the piping (its distance out along the
 // seat's sides, m), the airbag's sewn panels' length (m), the reserve's handle (its centre along and up, m; its colour)
 export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.07, 0.072, 0.078]), airbag: Object.freeze([0.03, 0.055, 0.11]), pipe: Object.freeze([0.2, 0.2, 0.21]),
@@ -1017,7 +1024,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, vec3f(0.022, 0.023, 0.026) * (0.85 + 0.3 * gn(vec2f(v.lp.y * 60.0, v.lp.z * 40.0))), pocket);
       alb = mix(alb, vec3f(0.08, 0.08, 0.085), max(hem, 0.6 * bond * (1.0 - pocket)));
       col = shadeM(v.world, n, alb, mix(0.7, 0.9, pocket), 0.0, 0.3, mix(0.15, 0.8, pocket), 0.0) * mix(${f(TUB.deep)}, 1.0, well * mix(0.35, 1.0, up))
-        * mix(${f(TUB.legs)}, 1.0, smoothstep(0.05, 0.4, ac)) * occ;   // the floor's middle in the legs' shade
+        * mix(${f(TUB.legs)}, 1.0, smoothstep(0.05, 0.4, ac)) * occ * ${f(TUB.open)};   // the floor's middle in the legs' shade
     }
     case ${SLOT.panel}u: {
       // the pod's face in its visor's shade (the more the higher under it): matte black wrinkle paint, a club sailplane's few
@@ -1025,7 +1032,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       // the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine o'clock, on the climb)
       // and the altimeter (a turn a 1000 ft, on the height over the lake), each instrument's four screws; the placards (PANEL.placards:
       // the black limits card with its red band, a label under each instrument, a warning card; their lines of print too small to read); the
-      // radio's amber LCD with its frequency
+      // radio's grey LCD with its frequency
       let q = v.lp.xy; var face = 0.0; var ink = 0.0;
       let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
       let ang = array<f32, 3>(radians(-90.0 + 27.0 * climb), radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), 6.28318 * fract(ft / 1000.0));
@@ -1038,13 +1045,11 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         // the fine graduations between them (PANEL.minor a turn), short, at the dial's rim
         let tm = abs(fract(a / 6.28318 * ${PANEL.minor}.0 + 0.5) - 0.5) * 6.28318 * l / ${PANEL.minor / 12}.0;
         ink = max(ink, gline(tm, 0.0005, aa) * step(0.84 * r, l) * step(l, 0.92 * r));
-        // the numerals: a small figure inside each tall tick (PANEL.numeral: its place in the radius, its half size), a ring of
-        // strokes too small to read
-        // (each figure by its hash: a stroke, a ring, or two of them side by side)
-        let ta = round(a / 0.5236) * 0.5236; let nq = d - vec2f(sin(ta), cos(ta)) * ${f(PANEL.numeral[0])} * r;
-        let fh = gh(vec2f(ta * 7.0, f32(k) * 3.0)); let nh = ${f(PANEL.numeral[1])} * r;
-        let pair = select(nq, vec2f(abs(nq.x) - 0.7 * nh, nq.y), fh > 0.6);
-        let fig = select(gline(rbox(pair, vec2f(0.55, 1.0) * nh, 0.3 * nh), 0.00035, aa), gline(pair.x, 0.00035, aa) * step(abs(pair.y), nh), fh < 0.3);
+        // the numerals: at every other tall tick a small figure inside it (PANEL.numeral: its place in the radius, its half size),
+        // one fine stroke at its own slant, too small to read
+        let ti = round(a / 0.5236); let ta = ti * 0.5236; let nq = d - vec2f(sin(ta), cos(ta)) * ${f(PANEL.numeral[0])} * r;
+        let fs = 0.5 * (gh(vec2f(ti * 7.0, f32(k) * 3.0)) - 0.5); let nd = vec2f(sin(fs), cos(fs)); let nh = ${f(PANEL.numeral[1])} * r;
+        let fig = gline(length(nq - nd * clamp(dot(nq, nd), -nh, nh)), 0.0003, aa) * (1.0 - abs(ti % 2.0));
         ink = max(ink, fig * step(l, 0.74 * r));
         let dir = vec2f(sin(ang[k]), cos(ang[k])); let t = clamp(dot(d, dir), -0.15 * r, 0.82 * r);
         ink = max(ink, gline(length(d - dir * t), 0.0013, aa)); ink = max(ink, 1.0 - smoothstep(0.004, 0.0055, l));
@@ -1087,24 +1092,38 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
       alb = mix(alb, cardAlb, card);
       // the radio's faceplate round its display (PANEL.plate: a shade off the face's black, its edge a lit line, a screw in each
-      // corner) and the paint's wear: pale chips where hands and the checklist rub the face, in patches (PANEL.chips)
+      // corner)
       let pd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.plate)}; let plate = 1.0 - smoothstep(-0.0004, 0.0004, max(pd.x, pd.y));
       alb = mix(alb, vec3f(0.024, 0.024, 0.026), plate);
       alb += vec3f(0.05) * gline(max(pd.x, pd.y), 0.0005, aa);
       let pc = abs(q - ${v2(PANEL.radio.c)}) - (${v2(PANEL.plate)} - vec2f(0.004)); let pscrew = 1.0 - smoothstep(0.0018 - aa, 0.0018 + aa, length(pc));
-      let cc = q * ${f(1 / PANEL.chips[0])}; let ch = gh(floor(cc));
-      let worn = smoothstep(0.68, 0.78, gn(q * 9.0 + vec2f(3.1, 7.7)) + 0.12 * (1.0 - smoothstep(${f(PANEL_POD.y0)}, 0.0, q.y)));
-      let cr = 0.12 + 0.25 * fract(ch * 31.0); let cd = length(fract(cc) - 0.5 + 0.2 * (vec2f(fract(ch * 7.0), fract(ch * 13.0)) - 0.5)) + 0.12 * (gn(q * 900.0) - 0.5);
-      let chip = step(${f(1 - PANEL.chips[1])}, ch) * worn * (1.0 - smoothstep(cr - 0.05, cr, cd)) * (1.0 - face) * (1.0 - smoothstep(0.0008, 0.002, aa));
-      alb = mix(alb, vec3f(0.30, 0.295, 0.28), chip * (1.0 - plate) * (1.0 - card));
+      // the paint's wear (PANEL.wear): in each worn patch, ragged pale flecks where the black is rubbed through to the primer (a
+      // noise's peaks, more of them toward the patch's middle) and a few short scratches across it; none elsewhere
+      var zone = 0.0;
+      for (var k = 0; k < ${PANEL.wear.at.length}; k++) {
+        let Z = array<vec4f, ${PANEL.wear.at.length}>(${PANEL.wear.at.map((z) => `vec4f(${z.map(f).join(', ')})`).join(', ')})[k];
+        zone = max(zone, 1.0 - smoothstep(0.35, 1.0, length((q - Z.xy) / Z.zw)));
+      }
+      let wq = q / ${f(PANEL.wear.cellM)};
+      let fl = gn(wq) + 0.4 * (gn(wq * 2.7 + vec2f(5.2, 1.3)) - 0.5) + 0.2 * (gn(wq * 7.0) - 0.5);
+      let cut = mix(1.6, ${f(PANEL.wear.cut)}, zone);
+      let sd = dot(q, vec2f(0.86, 0.5)) / 0.0035;
+      let scratch = gline(fract(sd) - 0.5, 0.05, aa / 0.0035) * step(0.88, gn(vec2f(floor(sd) * 3.1, dot(q, vec2f(-0.5, 0.86)) * 90.0))) * zone * (1.0 - smoothstep(0.0008, 0.002, aa));
+      let worn = max(smoothstep(cut, cut + 0.04, fl), 0.7 * scratch) * (1.0 - face);
+      alb = mix(alb, vec3f(0.30, 0.295, 0.28), worn * (1.0 - plate) * (1.0 - card) * (1.0 - screw));
       alb = mix(alb, vec3f(0.28, 0.28, 0.29), pscrew);
-      let lit = dot(ambientAt(vec3f(0.0, 1.0, 0.0)), vec3f(0.2126, 0.7152, 0.0722)) / PI * ${f(PANEL.lit)};
+      // the radio's display: a grey reflective LCD in daylight, its frequency in dark segment figures (PANEL.figure: six cells; each
+      // a 1, a 0 or an 8 by its hash, a point after the third)
       let rd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.radio.half)}; let lcd = 1.0 - smoothstep(-0.0008, 0.0, max(rd.x, rd.y));
-      let rq = q - ${v2(PANEL.radio.c)};
-      let digits = step(abs(rq.y), 0.0045) * step(0.35, fract(rq.x * 160.0)) * step(abs(rq.x), 0.022);
-      alb = mix(alb, vec3f(0.006), lcd);
-      col = paint(v.world, n, alb, mix(mix(mix(mix(0.8, 0.15, face), 0.08, lcd), 0.35, screw), 0.7, card), max(0.6 * face, 0.9 * lcd), shade, shade);
-      col += lit * mix(vec3f(0.05, 0.035, 0.012), vec3f(0.9, 0.55, 0.12), digits) * lcd;
+      let rq = q - ${v2(PANEL.radio.c)}; let fc = clamp(floor(rq.x / ${f(PANEL.figure[0])} + 3.0), 0.0, 5.0);
+      let gq = rq - vec2f((fc - 2.5) * ${f(PANEL.figure[0])}, 0.0); let gb = vec2f(${f(PANEL.figure[1])}, ${f(PANEL.figure[2])});
+      let fhash = gh(vec2f(fc * 17.3 + 1.1, 9.7));
+      let ring = gline(rbox(gq, gb, 0.0004), 0.00045, aa); let mid = gline(gq.y, 0.00045, aa) * step(abs(gq.x), gb.x);
+      let one = gline(gq.x - gb.x, 0.00045, aa) * step(abs(gq.y), gb.y);
+      let seg = select(select(max(ring, mid), ring, fhash < 0.55), one, fhash < 0.25) * step(abs(rq.x), 3.0 * ${f(PANEL.figure[0])});
+      let pt = 1.0 - smoothstep(0.0005, 0.0008, length(rq - vec2f(0.5 * ${f(PANEL.figure[0])}, -gb.y)));
+      alb = mix(alb, mix(vec3f(0.09, 0.10, 0.085), vec3f(0.012), max(seg, pt)), lcd);
+      col = paint(v.world, n, alb, mix(mix(mix(mix(0.8, 0.15, face), 0.1, lcd), 0.35, screw), 0.7, card), max(0.6 * face, 0.8 * lcd), shade, shade);
     }
     case ${SLOT.hood}u: {
       // the pod's shroud: black flock (it kills the panel's reflection in the glass: no gloss) laid in sheets, its nap catching the
@@ -1120,7 +1139,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
     case ${SLOT.compass}u: {
       // the compass (render/sailplaneMesh.js COMPASS): a dark sphere in its liquid behind a domed glass; round its middle the card's
       // band, its ticks every 5° (longer every 10°, tall every 30°) scrolling past the lubber's cross with the heading
-      if (v.uc.x > 1.5) { col = paint(v.world, n, vec3f(0.012, 0.012, 0.013), 0.85, 0.0, 0.6, 1.0); }   // its housing and post: black moulding, matte
+      if (v.uc.x > 1.5) { col = paint(v.world, n, vec3f(0.03, 0.03, 0.032), 0.7, 0.0, 0.6, 1.0); }   // its housing, hood and post: a black moulding gone grey, matte
       else {
         let fw = -normalize(vec2f(GI[0].z, GI[2].z)); let hd = degrees(atan2(fw.x, -fw.y));
         let q = v.uc; let r = length(q); let px = max(fwidth(q.x), 1e-3);
@@ -1166,23 +1185,27 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let fk = u32(round(v.uc.x));
       if (fk == ${FRAME_CODE.gelcoat}u) {
         // the shell's moulded edge round the opening, under the canopy's smoked acrylic (FRAME_LOOK; c its depth from the opening's
-        // edge): an aged gelcoat, its rounded lip's clear coat catching the sky, the walls under it darker the deeper they run (the
-        // opening's own shade) and grimed there
-        // in soft patches, a few pale chips along the lip where the canopy is lifted
+        // edge): a grey, aged gelcoat; a dark grime line along the seal; the rounded lip's clear coat catching the sky in a thin line;
+        // the face under it darker the deeper it runs into the cockpit's shade, matte, streaked with grime along the edge
         let dep = v.uc.y;
-        let occ = mix(1.0, ${f(FRAME_LOOK.deep)}, smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.wallM)}, dep));
-        let grime = smoothstep(0.4, 0.85, gn(vec2f(v.lp.z * 14.0, (v.lp.x + v.lp.y) * 9.0))) * smoothstep(0.005, 0.04, dep);
-        let chip = step(${f(1 - FRAME_LOOK.chips)}, gh(floor(vec2f(v.lp.z * 400.0, (v.lp.x + v.lp.y) * 400.0)))) * (1.0 - smoothstep(0.0006, 0.002, aa)) * (1.0 - smoothstep(0.015, 0.035, dep));
-        var alb = ${v3(FRAME_LOOK.gelcoat)} * (0.95 + 0.08 * gn(vec2f(v.lp.z * 40.0, v.lp.x * 40.0))) * (1.0 - ${f(FRAME_LOOK.grime)} * grime);
-        alb = mix(alb, ${v3(FRAME_LOOK.chip)}, chip);
+        let occ = mix(mix(${f(FRAME_LOOK.occ[0])}, ${f(FRAME_LOOK.occ[1])}, smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.faceM)}, dep)), ${f(FRAME_LOOK.occ[2])},
+          smoothstep(${f(FRAME_LOOK.faceM)}, ${f(FRAME_LOOK.wallM)}, dep));
+        let along = v.lp.z + abs(v.lp.x) + v.lp.y;
+        let streak = smoothstep(0.4, 0.75, gn(vec2f(along / ${f(FRAME_LOOK.streakM[0])}, dep / ${f(FRAME_LOOK.streakM[1])} + 7.0 * gn(vec2f(along * 3.0, 1.7)))))
+          * smoothstep(0.15, 0.45, gn(vec2f(along * 2.5, 4.1)));
+        let grime = max(0.85 * (1.0 - smoothstep(${f(FRAME_LOOK.edgeM[0])}, ${f(FRAME_LOOK.edgeM[1])}, dep)), streak * mix(${f(FRAME_LOOK.streak[0])}, ${f(FRAME_LOOK.streak[1])}, smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.faceM)}, dep)));
+        var alb = ${v3(FRAME_LOOK.gelcoat)} * (0.92 + 0.1 * gn(vec2f(along * 30.0, dep * 200.0)));
+        alb = mix(alb, ${v3(FRAME_LOOK.grime)}, grime);
         let lit = occ * ${f(COCKPIT_SUN.glass)};
-        col = paint(v.world, n, alb, 0.4, ${f(FRAME_LOOK.coat)} * (1.0 - 0.6 * smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.wallM)}, dep)), lit, lit);
+        let cc = mix(${f(FRAME_LOOK.coat)}, ${f(FRAME_LOOK.wallCoat)}, smoothstep(${f(FRAME_LOOK.edgeM[1])}, ${f(FRAME_LOOK.lipM)}, dep)) * (1.0 - grime);
+        col = paint(v.world, n, alb, 0.45, cc, lit, lit);
       } else if (fk == ${FRAME_CODE.seal}u) { col = paint(v.world, n, ${v3(FRAME_LOOK.seal)}, 0.8, 0.05, 1.0, 1.0); }   // the canopy's rubber seal
       else if (fk == ${FRAME_CODE.tape}u) {
-        // the yaw string's clear tape on the pane: dust-pale, its cut edges a darker line, the sky's light through it from outside
+        // the yaw string's clear tape on the pane, seen from the seat against the sky: the sky through it (FRAME_LOOK.through), a
+        // faint milky gloss, its cut edges a darker line
         let edge = gline(min(v.uc.y, 1.0 - v.uc.y), 0.06, max(fwidth(v.uc.y), 1e-4));
-        let alb = ${v3(FRAME_LOOK.tape)} * (1.0 - 0.45 * edge);
-        col = paint(v.world, n, alb, 0.35, 0.3, 1.0, 1.0) + alb * ${f(FRAME_LOOK.tapeThrough)} * (ambientAt(-n) + sunPerp() * max(-dot(n, normalize(F.sun.xyz)), 0.0)) / PI * skyMul;
+        let V = normalize(F.cam.xyz - v.world);
+        col = skyMirror(normalize(vec3f(-V.x, max(-V.y, 0.02), -V.z))) * ${f(FRAME_LOOK.through)} * (1.0 - 0.4 * edge) + ggxSpec(n, V, normalize(F.sun.xyz), 0.1, vec3f(0.04)) * sunPerp();
       } else if (fk == ${FRAME_CODE.tube}u) {
         // the cross tube: grey painted steel, worn to a lighter grey where hands and boots rub it
         let rub = smoothstep(0.55, 0.9, gn(vec2f(v.lp.x * 30.0, v.lp.y * 200.0)));
@@ -1438,9 +1461,13 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
     // the day's dust and fine scratches on the acrylic: specks that light up only toward the sun (forward scatter), gone where a pixel
     // covers several (fine)
     let dust = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * fine * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
-    a = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust, 0.0, 1.0);
+    // the cloth's wipe marks: long faint smears across the pane (a noise stretched round the girth, in soft patches: SAIL_GLASS.wipe
+    // their haze), lit by the sky's light, so the windscreen reads as a pane between the eye and the view, over the yaw string too
+    let wipe = smoothstep(0.5, 0.9, gn(vec2f(v.uc.x * 6.0 + 2.0 * v.uc.y, v.uc.y * 90.0))) * smoothstep(0.25, 0.6, gn(vec2f(v.uc.x * 3.0, v.uc.y * 5.0) + vec2f(11.0)))
+      * ${f(SAIL_GLASS.wipe)};
+    a = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust + wipe, 0.0, 1.0);
     refl = cockpitRefl * fi + env * sheen + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
-    rgb = refl + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08);
+    rgb = refl + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + vec3f(dot(ambientAt(n) + sunPerp() * glare, vec3f(0.2126, 0.7152, 0.0722))) * wipe / PI;
   } else {
     // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the shore's
     // skyline, the shore and the lake or the land under it (envSkyline), so the bubble reads as glass and the pilot sits behind it

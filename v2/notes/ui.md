@@ -378,18 +378,21 @@ lens: since 2026-12-15, was 13° and 70°) the cockpit model (`sailplane-cockpit
 cockpit and drawn in the inside's place) shows the cockpit of the reference photo: the canopy frame's arch round a club sailplane's
 narrow instrument pod sitting low ahead of the knees (`PANEL_POD`, `podAt`: its black face with three round instruments in bezels, the
 airspeed on the flight's airspeed, the vario on the total-energy climb, the altimeter on the height; the small black limits card with
-its red band and white keyline, the labels and a warning card, their print in lines of words; numerals on the instruments; the radio's
-LCD in its faceplate; a few pale chips in the matte black paint; a flocked shroud forward to the bulkhead under the frame), the
-compass's dark sphere in its square black housing (a screw in each corner) on the visor's lip, its lower part over the panel's top and the
-arch running behind its middle, the grey painted cross tube under the pod and the saturated yellow T of the tow release, the stick, the
-airbrake's blue and the trim's green levers, the pedals, the light grey tub dark in the footwell; the frame round the opening the
-fuselage's own moulded lip (`FRAME_CODE`: an aged gelcoat under the acrylic, rounded over its thickness by Blender's bevel so it carries a
-soft highlight, its walls darker and grimed the deeper they run, a dark rubber seal where the glass sits on it); the red yaw string taped
-on the outside of the windscreen on its centre line, its clear tape tab just over the compass's housing (Blender lays both on the modelled
-glass; `render/yawString.js`: it streams aft in the airflow and its free end swings with the slip along the pane's curve; at rest with no
+its red band and white keyline, the labels and a warning card, their print in lines of words; a fine stroke for each numeral on the
+instruments; the radio's grey daylight LCD in its faceplate; the matte black paint worn through in one or two patches (`PANEL.wear`:
+ragged pale flecks and a few scratches); a flocked shroud forward to the bulkhead under the frame), the compass's dark sphere in its
+square black housing (a screw in each corner, a hood across its top: `COMPASS.hood`) on the visor's lip, its lower part over the
+panel's top and the arch running behind its middle, the grey painted cross tube under the pod and the saturated yellow T of the tow
+release, the stick, the airbrake's blue and the trim's green levers, the pedals, the grey tub in the cockpit's shade (`TUB.open`), dark
+in the footwell; the frame round the opening the fuselage's own moulded lip (`FRAME_CODE`, `FRAME_LOOK`: a grey, dirty gelcoat under the
+acrylic, rounded over its thickness by Blender's bevel, a grime line by the seal, the clear coat's sheen on the bevel only, the face
+under it matte, darker the deeper it runs and streaked with grime along the edge; a dark rubber seal where the glass sits on it); the
+red yaw string taped on the outside of the windscreen on its centre line, a thin strand thinning to its free end and bowed as wool lies,
+its clear tape tab (the sky through it) hidden behind the compass's hood from the seat, so the wool runs out from behind the hood up
+the windscreen as in the photo (Blender lays both on the modelled glass; `render/yawString.js`: it streams aft in the airflow and its free end swings with the slip along the pane's curve; at rest with no
 air, after a jump in the attitude and once another craft is flown), and the glass seen from inside (whichever way the eye looks from
 the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's soft sheen where the bubble turns
-away). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance
+away, the cloth's faint wipe marks across it: `SAIL_GLASS.wipe`). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance
 round shows the wing, never the face or the cap. The nose falls away under the canopy's front frame (its deck drops 0.09 m in the 0.45 m
 ahead of the frame, hidden from the eye by the frame's arch) and the wing roots sit 0.6 m behind the pilot's eyes, so a forward look shows
 neither (as in the glider itself); a drag to the side shows the wing; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to

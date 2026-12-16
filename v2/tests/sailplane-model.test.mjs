@@ -54,6 +54,11 @@ test('the yaw string: red wool on the glass ahead of the pilot, taped at its fro
   }
   const zAt = (u) => wool.filter((v) => Math.abs(v.u - u) < 1e-6).map((v) => v.p[2]);
   assert.ok(Math.abs(Math.min(...zAt(0)) - (CANOPY.z0 + YAW_STRING.at)) < 0.002 && Math.max(...zAt(1)) > Math.max(...zAt(0)) + 0.9 * YAW_STRING.len, 'taped at its front, trailing aft');
+  // a strand thinning to its frayed end and bowed across as wool lies, never an even straight rod
+  const xs = (u) => wool.filter((v) => Math.abs(v.u - u) < 1e-6).map((v) => v.p[0]), width = (u) => Math.max(...xs(u)) - Math.min(...xs(u)), mid = (u) => (Math.max(...xs(u)) + Math.min(...xs(u))) / 2;
+  assert.ok(Math.abs(width(0) - YAW_STRING.w) < 2e-4 && Math.abs(width(1) - YAW_STRING.w * YAW_STRING.tipW) < 2e-4 && YAW_STRING.tipW < 0.6,
+    `${(width(0) * 1000).toFixed(1)} mm wide at the tape, ${(width(1) * 1000).toFixed(1)} mm at its free end`);
+  assert.ok(Math.abs(mid(1) - mid(0) - YAW_STRING.curlM) < 5e-4 && YAW_STRING.curlM > 0.003, `bowed ${((mid(1) - mid(0)) * 1000).toFixed(1)} mm across`);
   // the vertex shader's whole line: the free end swung across by tan(swing) of its length (the swing from its own channel of the record,
   // GI[GR].z, the others apart), the taped end held; its flutter by the airspeed
   const x = (z, u, swing, V = 0) => {

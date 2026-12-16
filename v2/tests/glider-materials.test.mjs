@@ -118,6 +118,18 @@ test('the pod\'s face: each instrument\'s screws outside its bezel, the placards
     `black ${card(0.6, 0.01)[0]}, the red band ${card(0.25, 0.01)[0]}, the keyline ${card(0.6, 0.0012)[0]}, the print ${card(0.6, 0.01)[1]}`);
 });
 
+test('the pod\'s paint worn through only in its worn patches, as ragged flecks at the noise\'s peaks, never an even spread of dots; the patches '
+  + 'on the bare face, clear of the instruments, the placards and the radio', () => {
+  const worn = (zone, g) => wgslScope(W, 'let wq = q / ').lets(['wq', 'fl', 'cut', 'sd', 'scratch', 'worn'],
+    { q: 0.01, zone, gn: () => g, gline: () => 0, dot: () => 0, vec2f: () => 0, face: 0, aa: 1 }).worn;
+  assert.equal(worn(0, 1), 0, 'none outside a patch, even at the noise\'s peak');
+  assert.ok(worn(1, 1) === 1 && worn(1, 0.5) === 0, 'in a patch only at the noise\'s peaks');
+  for (const [x, y] of PANEL.wear.at) {
+    for (const [gx, gy, r] of PANEL_POD.gauges) assert.ok(Math.hypot(x - gx, y - gy) > r + 0.01, `the patch at ${x}, ${y} off the instrument at ${gx}`);
+    for (const [cx, cy, hx, hy] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate]]) assert.ok(Math.abs(x - cx) > hx || Math.abs(y - cy) > hy, `the patch at ${x}, ${y} off the card at ${cx}, ${cy}`);
+  }
+});
+
 test('the compass\'s domed glass mirrors the sky under a white card\'s light: a bright sky near the sun never fills the dome', () => {
   const envL = (bright) => wgslScope(W, 'let cardLit = ').lets(['envL'], { env: 0, envAt: () => 0, R: 0, dot: () => bright, cardLit: 1 }).envL;
   assert.equal(envL(5), COMPASS_GLASS.envMax); assert.equal(envL(0.1), 0.1);

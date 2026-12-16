@@ -64,15 +64,21 @@ export const CANOPY = Object.freeze({ z0: -1.86, z1: -0.50, sweepF: 0.24, sweepB
 // radius and the housing's depth (box: its half width in the sphere's radius, boxH its half height), its lip standing proud of the
 // window as a shade, a screw in each corner of the window's bezel (screw: its place on the diagonal as a share of the half sizes,
 // its head's radius); its face turned down toward the pilot's eye by tiltDeg past upright (90); the sphere's face (u, c: −1 … 1
-// across it) drawn by the shader: the card's band turning to the heading behind the lubber's cross
+// across it) drawn by the shader: the card's band turning to the heading behind the lubber's cross; its hood, the photo's: a brow
+// across the housing's top, wider than it (half width kx of the housing's), from y0 of its half height (over the window's top screws)
+// up to rise m over its top, standing reach m proud of the shade's lip toward the pilot and back to the window's plane, the lamp's
+// black slot across its face (slot: its half sizes as shares of the hood's); from the seat its top hides the yaw string's taped end,
+// which runs out from behind it up the windscreen
 export const COMPASS = Object.freeze({ back: -0.03, lift: 0.05, r: 0.04, depth: 0.03, tiltDeg: 92, postR: 0.009, box: 1.5, boxH: 1.6, dome: 0.75,
-  screw: Object.freeze([0.74, 0.0028]) });
-// the yaw string: red wool taped on the outside of the windscreen on its centre line (from z0 + at, len long, w wide, in n pieces),
-// its tape just over the compass's housing as the pilot sees it; Blender lays both on the modelled glass (liftM: the wool off the
-// pane; tape: the clear tape's half sizes across and along, tapeLiftM its lift, over the wool's end); its free end trailing aft, it
-// streams in the airflow (flutterM: its free end's flutter at 30 m/s) and swings with the slip along the pane's curve (render/yawString.js;
-// the vertex shader, render/glider.js)
-export const YAW_STRING = Object.freeze({ at: 0.105, len: 0.22, w: 0.005, n: 8, liftM: 0.0015, tape: Object.freeze([0.012, 0.011]), tapeLiftM: 0.0025, flutterM: 0.003 });
+  screw: Object.freeze([0.74, 0.0028]), hood: Object.freeze({ kx: 1.1, y0: 0.8, rise: 0.013, reach: 0.01, slot: Object.freeze([0.8, 0.3]) }) });
+// the yaw string: red wool taped on the outside of the windscreen on its centre line (from z0 + at, len long, in n pieces; w wide at
+// its taped end, thinning to tipW of that at its frayed free end, its lie on the pane bowed curlM across at the free end as wool
+// lies), its tape behind the compass's hood as the pilot sees it, the wool running out from behind the hood up the windscreen as in
+// the photo; Blender lays both on the modelled glass (liftM: the wool off the pane; tape: the clear tape's half sizes across and
+// along, tapeLiftM its lift, over the wool's end); its free end trailing aft, it streams in the airflow (flutterM: its free end's
+// flutter at 30 m/s) and swings with the slip along the pane's curve (render/yawString.js; the vertex shader, render/glider.js)
+export const YAW_STRING = Object.freeze({ at: 0.1, len: 0.24, w: 0.003, tipW: 0.45, curlM: 0.006, n: 12, liftM: 0.0015, tape: Object.freeze([0.009, 0.008]), tapeLiftM: 0.0025,
+  flutterM: 0.003 });
 // the parts of the slot frame by their code (u): black satin (the stick, the levers, the bezels), the shell's gelcoat round the
 // opening (c: its depth from the opening's edge, m), the canopy's rubber seal, the yaw string's clear tape (c: its share across), the
 // cockpit's painted steel cross tube, a steel screw head

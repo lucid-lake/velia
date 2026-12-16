@@ -495,6 +495,13 @@ def compass(P, seg):
     win = [add(o, add(mul(e1, 1.04 * r * math.cos(2 * math.pi * i / seg)), mul(e2, 1.04 * r * math.sin(2 * math.pi * i / seg)))) for i in range(seg)]
     P.ring_loft([square(0.0, 0.88, 0.9), square(lip, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
     P.ring_loft([win, square(0.0, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
+    # the hood: a brow across the housing's top (COMPASS.hood), wider than it, from the window's plane out past the shade's lip
+    Hd = K['hood']; hy0, hy1 = Hd['y0'] * hh, hh + Hd['rise']
+    def brow(d):
+        return [add(add(o, mul(ax, -d)), add(mul(e1, Hd['kx'] * hw * sp(math.cos(2 * math.pi * i / seg), 24)), mul(e2, (hy0 + hy1) / 2 + (hy1 - hy0) / 2 * sp(math.sin(2 * math.pi * i / seg), 24)))) for i in range(seg)]
+    P.ring_loft([brow(lip - Hd['reach']), brow(0.0)], 'compass', lambda k, i: (2.0, 0), True, True)
+    # the lamp's slot across the hood's face: a black satin recess (slot frame, satin)
+    disc(P, add(o, add(mul(ax, Hd['reach'] - lip + 0.0006), mul(e2, (hy0 + hy1) / 2))), e1, e2, Hd['slot'][0] * Hd['kx'] * hw, Hd['slot'][1] * (hy1 - hy0) / 2, 16, 'frame', lambda x, y: (FRAME['satin'], 0), ex=8)
     for sx in (-1, 1):
         for sy in (-1, 1):
             at = add(o, add(mul(ax, 0.0006), add(mul(e1, sx * K['screw'][0] * hw), mul(e2, sy * K['screw'][0] * hh))))
@@ -539,7 +546,10 @@ def on_glass(glass):
         n = [n.x, n.z, -n.y]; n = mul(n, 1 if n[1] > 0 else -1)
         return add([loc.x, loc.z, -loc.y], mul(n, lift))
     z0 = C['CANOPY']['z0'] + Y['at']; tw, tl = Y['tape']
-    GLASS_AT['wool'] = [[drop(x, z0 + Y['len'] * k / Y['n'], Y['liftM']) for x in (-Y['w'] / 2, Y['w'] / 2)] for k in range(Y['n'] + 1)]
+    # the wool: thinning toward its free end and bowed across as it lies (YAW_STRING.tipW, curlM)
+    def wool(k, side):
+        t = k / Y['n']; return drop(Y['curlM'] * t * t + side * Y['w'] / 2 * lerp(1.0, Y['tipW'], t), z0 + Y['len'] * t, Y['liftM'])
+    GLASS_AT['wool'] = [[wool(k, side) for side in (-1, 1)] for k in range(Y['n'] + 1)]
     # the tape across the wool's end: from just ahead of it back over its first centimetres
     GLASS_AT['tape'] = [[drop((i / 3 - 0.5) * 2 * tw, z0 + (j / 2 - 0.2) * 2 * tl, Y['tapeLiftM']) for i in range(4)] for j in range(3)]
 

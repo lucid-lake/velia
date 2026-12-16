@@ -43,16 +43,34 @@ test('the panel\'s instrument screws are painted: dull steel heads, their slot d
   assert.ok(Math.abs(alb(0) - 0.3) < 1e-9, 'the head'); assert.ok(Math.abs(alb(1) - 0.02) < 1e-9, 'the slot');
 });
 
-test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged gelcoat under the acrylic, never a clean '
-  + 'paper white; its walls darker the deeper they run', () => {
-  const at = (dep) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));');
-    const env = { v: { uc: { y: dep }, lp: { x: 0, y: 0, z: 0 } }, aa: 1, gn: () => 0.5, gh: () => 0, vec2f: () => 0, vec3f: first };
-    const L = S.lets(['dep', 'occ', 'grime', 'chip'], env), alb = S.expr('var alb = ', { ...env, ...L }), { lit } = S.lets(['lit'], { ...env, ...L });
-    return { ...L, alb, args: S.args('paint(', { ...env, ...L, alb, lit, n: 0 }, [2, 5, 6]) }; };
-  const lip = at(0), wall = at(FRAME_LOOK.wallM * 1.5);
-  assert.ok(lip.alb < LOOK.gelcoat[0] * 0.8 && lip.alb > 0.3, `the lip's aged gelcoat ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
-  assert.ok(Math.abs(lip.args[5] - COCKPIT_SUN.glass) < 1e-9 && Math.abs(lip.args[6] - COCKPIT_SUN.glass) < 1e-9, 'lit through the smoked acrylic');
-  assert.ok(Math.abs(wall.occ - FRAME_LOOK.deep) < 1e-9 && wall.args[5] < 0.5 * lip.args[5] + 1e-9, `the walls down in the cockpit darker: ${wall.args[5].toFixed(3)}`);
+// the shaders' value noise (render/gliderLook.js gh, gn) in JS, scalar
+const fr = (x) => x - Math.floor(x);
+const gh = ([x, y]) => { let q = [fr(x * 0.1031), fr(y * 0.1031), fr(x * 0.1031)]; const d = q[0] * (q[1] + 33.33) + q[1] * (q[2] + 33.33) + q[2] * (q[0] + 33.33);
+  q = q.map((c) => c + d); return fr((q[0] + q[1]) * q[2]); };
+const gn = ([x, y]) => { const i = [Math.floor(x), Math.floor(y)], f = [fr(x), fr(y)], u = f.map((c) => c * c * (3 - 2 * c)), m = (a, b, t) => a + (b - a) * t;
+  return m(m(gh(i), gh([i[0] + 1, i[1]]), u[0]), m(gh([i[0], i[1] + 1]), gh([i[0] + 1, i[1] + 1]), u[0]), u[1]); };
+
+test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): a grey, dirty gelcoat under the acrylic, never a '
+  + 'clean white band; a grime line by the seal, the sheen on the lip\'s bevel only, the face under it matte and darker the deeper it runs', () => {
+  const at = (dep, noise = () => 0, z = 0) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));');
+    const env = { v: { uc: { y: dep }, lp: { x: 0.3, y: -0.08, z } }, aa: 1, gn: noise, vec2f: (...a) => a, vec3f: first };
+    const L = S.lets(['dep', 'occ', 'along', 'streak', 'grime'], env), alb0 = S.expr('var alb = ', { ...env, ...L }), alb = S.expr('alb = ', { ...env, ...L, alb: alb0 });
+    const { lit, cc } = S.lets(['lit', 'cc'], { ...env, ...L, alb });
+    return { ...L, alb, lit, cc }; };
+  const seal = at(FRAME_LOOK.edgeM[0]), lip = at(FRAME_LOOK.edgeM[1] + 0.001), face = at(FRAME_LOOK.faceM), wall = at(FRAME_LOOK.wallM * 1.5);
+  assert.ok(lip.alb < LOOK.gelcoat[0] * 0.6 && lip.alb > 0.2, `the lip's grey gelcoat ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
+  assert.ok(seal.grime > 0.8 && seal.alb < 0.4 * lip.alb, `the grime line by the seal: ${seal.alb.toFixed(3)}`);
+  assert.ok(Math.abs(lip.lit - COCKPIT_SUN.glass) < 1e-9, 'the lip lit through the smoked acrylic');
+  assert.ok(lip.cc > 3 * face.cc && face.cc <= FRAME_LOOK.wallCoat + 1e-9, `the sheen on the bevel ${lip.cc.toFixed(3)}, the face matte ${face.cc.toFixed(3)}`);
+  assert.ok(face.lit < 0.5 * lip.lit && Math.abs(wall.occ - FRAME_LOOK.occ[2]) < 1e-9 && wall.lit < face.lit, `darker down the face ${face.lit.toFixed(3)} and the walls ${wall.lit.toFixed(3)}`);
+  // the grime in streaks along the edge, never dots: with the shaders' noise its patches run far longer along the edge than across it
+  const runs = (vals, step) => { let n = 0; for (let i = 1; i < vals.length; i++) if ((vals[i] > 0.3) !== (vals[i - 1] > 0.3)) n++; return vals.length * step / Math.max(n, 1); };
+  let along = 0, across = 0;
+  for (let k = 0; k < 8; k++) {
+    along += runs(Array.from({ length: 1500 }, (_, i) => at(0.016 + 0.001 * k, gn, i * 0.001).streak), 0.001);
+    across += runs(Array.from({ length: 1500 }, (_, i) => at(0.012 + i * 0.00006, gn, 0.37 * k).streak), 0.00006);
+  }
+  assert.ok(along > 4 * across, `the streaks ${(along / 8 * 1000).toFixed(1)} mm long along the edge, ${(across / 8 * 1000).toFixed(1)} mm across`);
 });
 
 test('the compass glass carries the sun\'s tight glint over its card', () => {
