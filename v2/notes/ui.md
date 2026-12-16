@@ -414,18 +414,26 @@ from the side, the cover's forest standing 16 m where no record is indexed). The
 ground over 5 m/s down or into a slope over 4 m/s; rock over 2.5 m/s; the water over 3 m/s down or 10 m/s over it, never within 30 m of
 a boat) is a crash, its cause the low stall (a break in the last 4 s: the break drops the nose about 20° and the low wing 15°, 10–14 m
 lost, `flight.js`), the lee (the row's `lee.s`, 5 s, of the ridge's sink) or its surface (`sim/glider/landing.js`). The show (`living/gliderCrash.js`): the
-wing stops in 0.25–0.35 s (in a crown, never deeper than its face) with the wind cut to silence (`audio/gliderMix.js` `cut`), branch cracks, a thud or the splash
-(`audio/gliderCrashSound.js`) and needles, dust or spray (`sim/glider/crashFx.js`, the motes' pipeline); at 0.6 s the last 2 s and the
-stop again at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
+hit moves as a small jointed simulation from the contact's speed and attitude (`sim/glider/tumble.js`: the wing's halves and tips, the
+frame, the lines, a pilot of about ten parts with joint limits; gravity, drag, the branches' drag and catch, the lake's buoyancy, the
+ground's friction; 120 Hz, seeded by the contact's place). In a crown the part that met it is caught and a tip yaws the wing round it, a
+hard-struck leading edge folds up and stays bent (`render/glider.js` `HANG_FOLD`), the pilot ends hanging; the paraglider's canopy
+deflates and lies over the crown, the lake or the ground (`PARA_COLLAPSE`); a shallow fast arrival skips once on the lake; the ground
+takes the first blow and the craft slides and tumbles a few metres. Every part is at rest within about 2.5 s and 5 m (of a caught tip);
+the pilot then sits up or hangs upright. The wind cuts to silence (`audio/gliderMix.js` `cut`), branch cracks, a thud or the splash
+(`audio/gliderCrashSound.js`) and needles, dust or spray (`sim/glider/crashFx.js`, the motes' pipeline: the splash's foam soft patches
+flat on the lake, `FOAM_MOTE`), with dust or spray again where each part strikes along the slide; at 0.6 s the last 1 s and 1.4 s of the
+hit at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
 crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
 (`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
 from the contact until the card goes (`data-glider-show`; a calm end's card too); any key or the pad's B skips it; Reduce Motion cuts
-plainly to the still tripod. Then the wing at rest, the pilot waving at 1.2 s (`render/gliderPilot.js` `waveTargets`), the card at 1.8 s: the word,
+plainly to the still tripod. Then the craft settling, the pilot waving at 2 s (`render/gliderPilot.js` `waveTargets`), the card at 2.6 s: the word,
 one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). The sailplane, and any
 craft into the crowns over 80 km/h, shows no rest: the replay ends before the contact and the card comes over the place. R (from 0.4 s),
 Space or Enter, or the pad's A (from 0.4 s too): aloft in 0.25 s, 5 s back on the same line, lifted to 30 m over the crowns or the lake,
 the controls neutral; a second crash within 10 s of the last retry (counted to the crash, not to the press) goes 10 s back at 50 m (`sim/glider/retry.js`). Tests: `glider-landing`, `glider-canopy`,
-`glider-retry`, `glider-crash` (a fuzz of 200 crashes: the camera never under the crowns or the ground), `glider-player.test.mjs`,
+`glider-retry`, `glider-crash` (a fuzz of 200 crashes: the camera never under the crowns or the ground, each hit at rest within 5 m),
+`glider-tumble` (each craft into a crown, the lake and the ground at its cruise and top speed; seeded; the beats), `glider-player.test.mjs`,
 `v2/tests/pages/gliderCrash.page.mjs`.
 
 **The system stats** (`ui/perfHud.js`, its button and plate in `ui/keyHelp.js`, the numbers from `main.js`): a second glass button

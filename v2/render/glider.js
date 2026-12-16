@@ -52,7 +52,9 @@
 //     height(x, z): the ground in m above the lake (negative: the lake bed); sun(): the unit vector to the sun { x, y, z }
 //   R.update(pose, motes, count, eye, focal)   once a frame: pose { craft ('hang' | 'para' | 'sailplane'), x, y, z, heading, pitch, bank, n, shift, V,
 //                           t, flutter, upright, swing { roll, pitch }, brake [left, right] (the paraglider's), wave (0..1: the pilot's
-//                           right hand up and waving after a crash) and wash { x, z, ux, uz, k } (the downwash under it on the lake:
+//                           right hand up and waving after a crash), fold (the hang glider's broken side, the paraglider's collapse),
+//                           limbs (a crash's: { hands, feet } in the craft's frame, over the pilot's own targets: sim/glider/tumble.js)
+//                           and wash { x, z, ux, uz, k } (the downwash under it on the lake:
 //                           its place, the track's unit vector, its strength; or null) }
 //                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
 //                           (x, y, z, alpha) × count; eye and focal (px) for the level and the figure's detail
@@ -100,6 +102,8 @@ export function solidRuns(R, draws, figure, eyeInHead, cockpit = false) {
   return out;
 }
 export const MOTES_MAX = 320;
+// the splash's foam on the lake (crashFx's flecks lying under y m): a soft patch flat on the water, m in radius, at alpha of the fleck's own
+export const FOAM_MOTE = Object.freeze({ y: 0.1, m: 1.0, alpha: 0.2 });
 // a speed line's width on the screen (px)
 export const SPEED_LINE_PX = 1.2;
 // the motes' colours (linear, by kind): a thermal's pollen, a crown's needles and bits of leaf (dark: they fall in the crown's shade and
@@ -183,6 +187,11 @@ const FILM_CAMBER = 1.0;
 // edge snapped at the crossbar's end); the broken side's sail slack: rippled down by slackM toward the trailing edge, slackK rad per
 // unit of span
 export const HANG_FOLD = Object.freeze({ hingeU: 0.42, bendU: 0.22, deg: 65, sweep: 0.35, slackM: 0.12, slackK: 38 });
+// the paraglider's canopy deflating after a crash (the pose's fold for the paraglider: 0 flying … 1 collapsed, sim/glider/tumble.js):
+// its span drawn in by span and its chord by chord, the cloth slumped sagM down over the lines' ends, then laid flat (lay) and
+// crumpled crumpleM up and down in soft folds (waveK rad per m); the line ends on the cloth move with it
+export const COLLAPSED_NO_SHADOW = 0.3;
+export const PARA_COLLAPSE = Object.freeze({ span: 0.45, chord: 0.35, sagM: 0.8, crumpleM: 0.35, lay: 0.85, waveK: Object.freeze([2.1, 3.3, 1.7, 1.3]) });
 export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
 // hysteresis about the last level); and the 6 km draw limit
@@ -401,6 +410,19 @@ fn paraDefl(s: f32, c: f32) -> vec2f {
   let d = b * ${f(PARA.defl.m)} * fc * sqrt(fc) * (0.4 + 0.6 * smoothstep(${f(PARA.defl.s0)}, ${f(PARA.defl.s1)}, abs(s)));
   return vec2f(-sign(s) * sin(th) * d, -cos(th) * d);
 }
+fn paraCollapse(q: vec3f) -> vec3f {
+  let k = clamp(GI[${WR + 1}].w, 0.0, 1.0); if (k <= 0.0) { return q; }
+  return vec3f(q.x * (1.0 - ${f(PARA_COLLAPSE.span)} * k), q.y - k * ${f(PARA_COLLAPSE.sagM)}, q.z * (1.0 - ${f(PARA_COLLAPSE.chord)} * k));
+}
+// the collapsed cloth laid down (in the craft's frame, after the swing): drawn toward its middle's height by lay of the collapse, so a
+// canopy down on the lake, the ground or a crown lies flat on it whichever way its lines run, in soft crumpled folds
+fn paraLay(p: vec3f, q: vec3f) -> vec3f {
+  let k = clamp(GI[${WR + 1}].w, 0.0, 1.0); if (k <= 0.0) { return p; }
+  let c = canopyAt(vec3f(0.0, ${f(PARA.wingY - PARA_COLLAPSE.sagM)}, 0.0));
+  let w = ${v2(PARA_COLLAPSE.waveK.slice(0, 2))}; let w2 = ${v2(PARA_COLLAPSE.waveK.slice(2))};
+  let fold = sin(q.x * w.x + q.z * w.y) * sin(q.z * w2.x - q.x * w2.y);
+  return vec3f(p.x, mix(p.y, c.y, k * ${f(PARA_COLLAPSE.lay)}) + k * ${f(PARA_COLLAPSE.crumpleM)} * fold, p.z);
+}
 fn canopyAt(q: vec3f) -> vec3f { let q4 = vec4f(q, 1.0); return vec3f(dot(GI[${CR}], q4), dot(GI[${CR + 1}], q4), dot(GI[${CR + 2}], q4)); }
 fn canopyDir(q: vec3f) -> vec3f { let q4 = vec4f(q, 0.0); return vec3f(dot(GI[${CR}], q4), dot(GI[${CR + 1}], q4), dot(GI[${CR + 2}], q4)); }
 fn pilotRot(q: vec3f, a: f32) -> vec3f {   // nose-up by a about the hips (x axis)
@@ -461,8 +483,9 @@ fn podSlope(p: vec3f) -> vec2f {
     p = pilotAt(p, sl); n = pilotN(nIn, pIn, sl);
   }
   else if (sl >= ${SLOT.cell}u && sl <= ${SLOT.riser}u) {   // the paraglider's canopy and risers: the brake's pull, then the swing about the carabiners
-    if (sl != ${SLOT.riser}u) { let d = paraDefl(uc.x, uc.y); p += vec3f(d.x, d.y, 0.0); }
-    p = canopyAt(p); n = canopyDir(n);
+    if (sl != ${SLOT.riser}u) { let d = paraDefl(uc.x, uc.y); let q = paraCollapse(p + vec3f(d.x, d.y, 0.0)); p = paraLay(canopyAt(q), q); }
+    else { p = canopyAt(p); }
+    n = canopyDir(n);
   }
   if (sl == ${SLOT.sailWing}u) {
     // the airbrake plates (SPOILER: c past its code) fold down into the skin as the pose's spoiler goes from 1 (out) to 0
@@ -1395,11 +1418,14 @@ fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
   if (k6 >= 5u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(k6), vi, k6 == 6u); }
   let kind = min(k6, 4u); let alpha = m.w - 2.0 * f32(kind);
   var cp = F.viewProj * vec4f(m.xyz, 1.0);
-  let sizeM = array<f32, 5>(0.006, 0.03, 0.08, 0.06, 0.022)[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  // the splash's foam (spray lying on the lake: crashFx's flecks under FOAM_MOTE.y) a soft patch FOAM_MOTE.m across, flat on the water
+  let foam = kind == 3u && m.y < ${f(FOAM_MOTE.y)};
+  let sizeM = select(array<f32, 5>(0.006, 0.03, 0.08, 0.06, 0.022)[kind], ${f(FOAM_MOTE.m)}, foam); let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
-  cp = vec4f(cp.xy + corner * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw);
+  // the foam lies flat on the lake (a quad in its plane); the rest face the eye
+  cp = select(vec4f(cp.xy + corner * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw), F.viewProj * vec4f(m.xyz + vec3f(corner.x, 0.0, corner.y) * sizeM, 1.0), foam);
   let gain = select(1.0, 40.0, kind == 0u);   // a thermal's mote carries a faint alpha; the crash's carry their own
-  var o: MV; o.pos = cp; o.q = corner; o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain; o.world = m.xyz; o.kind = kind; return o;
+  var o: MV; o.pos = cp; o.q = corner; o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain * select(1.0, ${f(FOAM_MOTE.alpha)}, foam); o.world = m.xyz; o.kind = kind; return o;
 }
 @fragment fn fsMote(v: MV) -> @location(0) vec4f {
   let r2 = dot(v.q, v.q); if (r2 > 1.0) { discard; }
@@ -1425,8 +1451,9 @@ fn wireEnd(e: vec4f) -> vec3f {
 // a paraglider's line end: on the canopy (w 1) pulled by the brake at its (s, c); every end swings with the canopy
 fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var p = e.xyz;
-  if (e.w > 0.5) { let d = paraDefl(sc.x, sc.y); p += vec3f(d.x, d.y, 0.0); }
-  let p4 = vec4f(canopyAt(p), 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
+  var w = canopyAt(p);
+  if (e.w > 0.5) { let d = paraDefl(sc.x, sc.y); let q = paraCollapse(p + vec3f(d.x, d.y, 0.0)); w = paraLay(canopyAt(q), q); }
+  let p4 = vec4f(w, 1.0); return vec3f(dot(GI[0], p4), dot(GI[1], p4), dot(GI[2], p4));
 }
 @vertex fn vsWire(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> WV {
   var o: WV;
@@ -1876,12 +1903,13 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[16] = pose.flutter ?? 0; inst[17] = K.id === 'hang' ? up : 0; inst[18] = share; inst[19] = pose.vario ?? 0;
       const brake = pose.brake ?? [0, 0];
       // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
-      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: runTargets(waveTargets(pilotLook(K.targets(up, brake), rows, pose.t ?? 0), pose.wave ?? 0, pose.t ?? 0), pose.run ?? 0, pose.runPhase ?? 0), cap: !!K.cap }) : pilot.update(null);
+      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: runTargets(waveTargets(pilotLook(Object.assign(K.targets(up, brake), pose.limbs), rows, pose.t ?? 0), pose.wave ?? 0, pose.t ?? 0), pose.run ?? 0, pose.runPhase ?? 0), cap: !!K.cap }) : pilot.update(null);
       figure = !!head;
       inst.set(head ?? K.head(up, helmet), 20);
       for (let i = 0; i < 3; i++) inst[32 + i] = lodDraws(LV, LEVELS[i]) ? lodDither(LV, LEVELS[i]) : -1;
       canopyRows(para ? pose.swing : null, canopy);
-      shadowOn = !!(height && gliderShadow(rows, s, height, eye, up, shade, K.shape, para ? canopy : null));
+      // (a paraglider's canopy collapsed on the lake, the ground or a crown casts no wing's shadow: its outline is gone)
+      shadowOn = !!(height && !(para && (pose.fold ?? 0) > COLLAPSED_NO_SHADOW) && gliderShadow(rows, s, height, eye, up, shade, K.shape, para ? canopy : null));
       if (shadowOn) inst.set(shade, 36);
       inst.set(canopy, CR * 4);
       inst[PR * 4] = brake[0]; inst[PR * 4 + 1] = brake[1]; inst[PR * 4 + 2] = K.flag; inst[PR * 4 + 3] = height ? landShare(height, pose.x, pose.z) : 0;
@@ -1896,7 +1924,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
       inst[WR * 4 + 6] = pose.gear ?? 1; stats.gear = inst[WR * 4 + 6];   // the sailplane's wheels as drawn: 1 down, 0 retracted
-      inst[WR * 4 + 7] = pose.fold ?? 0; stats.fold = inst[WR * 4 + 7];   // the hang glider's broken wing (HANG_FOLD)
+      inst[WR * 4 + 7] = pose.fold ?? 0; stats.fold = inst[WR * 4 + 7];   // the hang glider's broken wing (HANG_FOLD), the paraglider's collapse (PARA_COLLAPSE)
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
       device.queue.writeBuffer(ibuf, 0, inst);
       stats.sunShare = +share.toFixed(2);
