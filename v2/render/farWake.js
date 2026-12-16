@@ -11,8 +11,8 @@
 //   the wash    a powered boat's white water from its stern, about its beam wide and spreading, fading in seconds.
 // All of it breaks up on the water as it ages (a 40 m noise fixed to the lake: the wake's water stays where the boat laid it; whole at the
 // hull, broken from a minute or so), so no part reads as a ruled line. The white is foam, not a tint: a crest noise of two octaves
-// (6 and 1.8 m) sets where it holds, and as the white's strength fades the foam shrinks to the crests and is gone (a threshold), so the
-// arms and the wash break into patches along their length.
+// (6 and 1.8 m) sets where it holds, and as the white's strength fades the foam shrinks to the crests and is gone (a threshold through a
+// soft band, so each patch thins to a ragged edge), so the arms and the wash break into patches along their length.
 // One small uniform (FAR_WAKE_ROWS × 4 floats) the water reads; while no eye is high it is zero (n = 0: nothing evaluated).
 //   const fw = createFarWake(device)   fw.buffer (FAR_WAKE_BYTES)   fw.put(tracks, t) packs and uploads; fw.off()
 //   packFarWake(tracks, t, rows) → rows   tracks: living/farWakes.js's ({ pts: Float32Array of (x, z, t0 s, speed m/s), newest first; n });
@@ -30,15 +30,16 @@ export const FAR_WAKE = Object.freeze({
   slickW: 3, slickGrow: 0.06,    // the slick's half width at the hull (m) and its widening (m a second)
   slickLife: 200, slickM: 0.45, slickV: Object.freeze([0.4, 4]),   // its e-folding time (s), its roughness at full share, the speeds it grows over (m/s)
   armK: 0.354, armW: 2.5, armGrow: 0.12, armLife: 35, armV: Object.freeze([0.8, 4]), armM: 1.7,   // the V: tan 19.47°, its band (m, m/s), life (s), the speeds it grows over (m/s), its roughness
-  bowLife: 6, bowV: Object.freeze([2, 8]), bow: 0.55,            // the V's white while young: life (s), the speeds it grows over (m/s), its share
+  bowLife: 6, bowV: Object.freeze([2, 8]), bow: 0.75,            // the V's white while young: life (s), the speeds it grows over (m/s), its share
   // the white wash astern: its half width (m) and widening (m a second), life (s), the speeds it shows over (m/s), its share, and its
   // start (s behind the bow: the stern)
-  washW: 1.4, washGrow: 0.3, washLife: 6, washV: Object.freeze([3, 8]), wash: 0.6, washAft: Object.freeze([0.3, 1]),
+  washW: 1.4, washGrow: 0.3, washLife: 6, washV: Object.freeze([3, 8]), wash: 0.85, washAft: Object.freeze([0.3, 1]),
   bowOut: Object.freeze([1, 3]),                                  // m off the track: the bow's white shows outside the hull
   breakM: 40, breakK: Object.freeze([0.6, 0.5]),                  // the breakup: its noise (m) and how much of each share (slick, arms) it can take
   // the crests: a noise of two octaves (m, amplitude) that takes up to this share of the arms and sets where the white holds
   crestM: Object.freeze([6, 1.8]), crestA: Object.freeze([0.5, 0.75]), crest: 0.65,
-  foamEdge: 0.07, foamTop: 0.8,                                   // the white's threshold: its softness, and the strength it reads at its freshest (so the troughs stay clear from the start)
+  foamEdge: 0.22, foamTop: 0.9,                                   // the white's threshold: its soft band (a ragged edge, never a cut-out patch), and the strength it reads at its freshest (so the troughs stay clear from the start)
+  laceM: 0.8, lace: 0.3,                                          // the white's lace: a fine noise (m) and its share of the crests the white reads, so its edge frays
   breakAge: Object.freeze([10, 90]),                              // the age over which it grows on the slick and the arms (s)
 });
 const FW = FAR_WAKE;
@@ -67,7 +68,7 @@ export function packFarWake(tracks, t, rows = new Float32Array(FAR_WAKE_ROWS * 4
 }
 
 // one track's wake at a point: the nearest segment's distance, the age and the speed there
-function shares(d, t, v, broken, crestN) {
+function shares(d, t, v, broken, crestN, laceN) {
   const crest = 1 - FW.crest * (1 - crestN);
   const w = FW.slickW + FW.slickGrow * t;
   const slick = smooth(FW.slickV[0], FW.slickV[1], v) * Math.exp(-t / FW.slickLife) * (1 - smooth(0.4 * w, w, d));
@@ -76,7 +77,7 @@ function shares(d, t, v, broken, crestN) {
   const bow = smooth(FW.bowV[0], FW.bowV[1], v) * Math.exp(-t / FW.bowLife) * band ** 4 * smooth(FW.bowOut[0], FW.bowOut[1], off);
   const wash = Math.exp(-t / FW.washLife) * smooth(FW.washV[0], FW.washV[1], v) * smooth(FW.washAft[0], FW.washAft[1], t) * (1 - smooth(0.4, 1, d / (FW.washW + FW.washGrow * t)));
   const b = broken * smooth(FW.breakAge[0], FW.breakAge[1], t);
-  return [slick * (1 - FW.breakK[0] * b), arms * (1 - FW.breakK[1] * b), Math.max(foamOf(bow, crestN) * FW.bow, foamOf(wash, crestN) * FW.wash)];
+  return [slick * (1 - FW.breakK[0] * b), arms * (1 - FW.breakK[1] * b), Math.max(foamOf(bow, laceN) * FW.bow, foamOf(wash, laceN) * FW.wash)];
 }
 // the white at a strength c (0..1) where the crest noise is n: foam only where the crests hold it (c over 1 − n), so it breaks up as it fades
 const foamOf = (c, n) => c * smooth(1 - n - FW.foamEdge, 1 - n + FW.foamEdge, FW.foamTop * c);
@@ -85,9 +86,11 @@ const brokenAt = (x, z) => Math.min(1, Math.max(0, 0.5 - airNoise(x / FW.breakM,
 // the crests at a point (0..1): the arms keep 1 − FAR_WAKE.crest × (1 − n) of their share; the white holds where n is high
 const crestAt = (x, z) => Math.min(1, Math.max(0, 0.5 + airNoise(x / FW.crestM[0] + 5.1, z / FW.crestM[0] + 2.3) * FW.crestA[0]
   + airNoise(x / FW.crestM[1] + 1.7, z / FW.crestM[1] + 8.2) * FW.crestA[1]));
+// the crests the white reads: the crests frayed by the lace's fine noise
+const laceAt = (x, z, cn) => Math.min(1, Math.max(0, cn + FW.lace * airNoise(x / FW.laceM + 3.3, z / FW.laceM + 6.1)));
 export function farWakeAt(rows, x, z) {
   const out = [0, 0, 0], n = rows[0];
-  let broken = -1, cn = 1;
+  let broken = -1, cn = 1, ln = 1;
   for (let i = 0; i < n; i++) {
     const b = (1 + i) * 4;
     if (x < rows[b] || z < rows[b + 1] || x > rows[b + 2] || z > rows[b + 3]) continue;
@@ -101,8 +104,8 @@ export function farWakeAt(rows, x, z) {
       if (d < best) { best = d; bt = rows[a + 2] + (rows[c + 2] - rows[a + 2]) * h; bv = rows[a + 3] + (rows[c + 3] - rows[a + 3]) * h; }
     }
     if (best === Infinity) continue;
-    if (broken < 0) { broken = brokenAt(x, z); cn = crestAt(x, z); }
-    const s = shares(best, bt, bv, broken, cn);
+    if (broken < 0) { broken = brokenAt(x, z); cn = crestAt(x, z); ln = laceAt(x, z, cn); }
+    const s = shares(best, bt, bv, broken, cn, ln);
     for (let j = 0; j < 3; j++) out[j] = Math.max(out[j], s[j]);
   }
   return out;
@@ -127,7 +130,7 @@ struct FarWake { r: array<vec4f, ${FAR_WAKE_ROWS}> }
 fn fwFoamOf(c: f32, n: f32) -> f32 { return c * smoothstep(1.0 - n - ${f(FW.foamEdge)}, 1.0 - n + ${f(FW.foamEdge)}, ${f(FW.foamTop)} * c); }
 // the boats' wakes at a rest point (render/farWake.js): the slick, the V's arms and the white water (0..1 each)
 fn fwAt(xz: vec2f) -> vec3f {
-  var o = vec3f(0.0); var broken = -1.0; var crest = 1.0; var cn = 1.0;
+  var o = vec3f(0.0); var broken = -1.0; var crest = 1.0; var cn = 1.0; var ln = 1.0;
   let n = i32(FWK.r[0].x);
   for (var i = 0; i < n; i++) {
     let bb = FWK.r[1 + i];
@@ -136,6 +139,7 @@ fn fwAt(xz: vec2f) -> vec3f {
       broken = clamp(0.5 - awNoise(xz / ${f(FW.breakM)}) * 1.1, 0.0, 1.0);
       cn = clamp(0.5 + awNoise(xz / ${f(FW.crestM[0])} + vec2f(5.1, 2.3)) * ${f(FW.crestA[0])} + awNoise(xz / ${f(FW.crestM[1])} + vec2f(1.7, 8.2)) * ${f(FW.crestA[1])}, 0.0, 1.0);
       crest = 1.0 - ${f(FW.crest)} * (1.0 - cn);
+      ln = clamp(cn + ${f(FW.lace)} * awNoise(xz / ${f(FW.laceM)} + vec2f(3.3, 6.1)), 0.0, 1.0);
     }
     var best = 1e9; var bt = 0.0; var bv = 0.0;
     let base = ${1 + FW.boats} + i * ${FW.points};
@@ -155,7 +159,7 @@ fn fwAt(xz: vec2f) -> vec3f {
     let wash = exp(-bt / ${f(FW.washLife)}) * smoothstep(${f(FW.washV[0])}, ${f(FW.washV[1])}, bv) * smoothstep(${f(FW.washAft[0])}, ${f(FW.washAft[1])}, bt)
       * (1.0 - smoothstep(0.4, 1.0, best / (${f(FW.washW)} + ${f(FW.washGrow)} * bt)));
     let br = broken * smoothstep(${f(FW.breakAge[0])}, ${f(FW.breakAge[1])}, bt);
-    let wh = max(fwFoamOf(bow, cn) * ${f(FW.bow)}, fwFoamOf(wash, cn) * ${f(FW.wash)});
+    let wh = max(fwFoamOf(bow, ln) * ${f(FW.bow)}, fwFoamOf(wash, ln) * ${f(FW.wash)});
     o = max(o, vec3f(slick * (1.0 - ${f(FW.breakK[0])} * br), arms * (1.0 - ${f(FW.breakK[1])} * br), wh));
   }
   return o;
