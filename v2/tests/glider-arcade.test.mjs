@@ -1,23 +1,20 @@
 // The glider's arcade flight (v2/sim/glider/arcade.js) against the fun bars, by a scripted pilot (tests/helpers/gliderPilot.mjs) per
 // craft: 300 m lost in 12 s with the brake, a mark 2 km off and 300 m lower reached inside a minute without flying past it, the 180°
 // turn inside the craft's time; a dive and its pull-up giving back 80 to 90 % of the height; the brake that never speeds the craft up;
-// flow from flying low; no stall; never stuck hands off for 3 minutes from any start; the arcade's air (lift columns, the stronger
-// ridge); the same inputs giving the same flight. PRO's flight (flight.js) keeps its own tests (glider-flight, para-flight,
-// sailplane-flight).
+// flow from flying low; no stall; never stuck hands off for 3 minutes (the runs nearest the guard's edges; the whole sweep in
+// v2/tests/slow/glider-arcade-stuck.slow.mjs); the arcade's air (lift columns, the stronger ridge); the same inputs giving the same
+// flight. PRO's flight (flight.js) keeps its own tests (glider-flight, para-flight, sailplane-flight).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as ARCADE from '../sim/glider/arcade.js';
 import { ARC, arcadeSpeeds, createCraft, stepFrame, airspeed } from '../sim/glider/arcade.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { createAir, LIFT, ARCADE_LIFT } from '../sim/glider/lift.js';
 import { createThermals } from '../sim/thermals.js';
 import { createSun } from '../sim/sun.js';
-import { findLaunch } from '../sim/glider/launch.js';
-import { createCover } from '../sim/glider/cover.js';
-import { gliderSitesOf } from '../sim/regions.js';
 import { heightAt } from '../../src/sim/terrain.js';
 import { drop, turn180, reach, dipReturn } from './helpers/gliderPilot.mjs';
+import { SAMPLE, touched } from './helpers/arcadeStarts.mjs';
 
 const M = { kind: 'arcade', ...ARCADE }, CRAFTS = ['para', 'hang', 'sailplane'], DT = 1 / 60, DEG = Math.PI / 180;
 const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0 });
@@ -122,27 +119,8 @@ test('the arcade\'s air: a working thermal is a lift column of 8 to 12 m/s where
   assert.ok(ridP > 0.3 && Math.abs(ridA - Math.min(ARCADE_LIFT.ridge.max, 2.5 * ridP)) < 1e-6, `ridge: arcade ${ridA.toFixed(2)}, PRO ${ridP.toFixed(2)} m/s`);
 });
 
-test('never stuck: hands off for 3 minutes from every start\'s launch and from 25 m over the water there on four headings at the floor speed, the craft is still flying', () => {
-  const waters = JSON.parse(readFileSync(new URL('../../src/waters/tahoe-emerald.json', import.meta.url), 'utf8'));
-  const cover = createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8')));
-  const towns = waters.regions.flatMap((r) => r.names ?? []), sites = gliderSitesOf(waters), sun = createSun();
-  const births = waters.regions.flatMap((r) => r.birthplaces ?? []), g = (x, z) => Math.max(0, heightAt(x, z));
-  const calm = { sample: () => ({ vx: 0, vz: 0, speed: 0 }) };
-  for (const id of CRAFTS) for (const b of births) for (const start of ['launch', 0, 1, 2, 3]) {
-    const thermals = createThermals({ seed: 1, height: heightAt });
-    let tR = 0;
-    const air = createAir({ windField: calm, height: heightAt, thermals, sun: () => sun.sunAt(12), hour: () => 12, tReal: () => tR, seed: 1, L: ARCADE_LIFT });
-    const L = start === 'launch' ? findLaunch({ from: b, hour: 12, height: heightAt, sunAt: (h) => ({ ...sun.sunAt(h) }), cover, towns, sites, thermals, polar: POLARS[id] }) : null;
-    const at = L ? L.at : { p: { x: b.x, y: g(b.x, b.z) + 25, z: b.z }, heading: (start * Math.PI) / 2, speedMs: arcadeSpeeds(id).floorMs };
-    const c = createCraft(id, { p: at.p, heading: at.heading, speedMs: at.speedMs, w: { x: 0, y: 0, z: 0 } }), rec = {}, hands = { pitch: 0, roll: 0 };
-    for (let t = 0; t < 180; t += DT) {
-      air.frame(c.p, POLARS[id]); air.feel(c.p, c.heading, c.bank, POLARS[id], rec);
-      const over = c.p.y - c.polar.footM - g(c.p.x, c.p.z);
-      rec.near = over < ARC.flowM ? over : Infinity;
-      stepFrame(c, hands, rec, g, DT); tR += DT;
-      assert.ok(!c.contact.touched && !c.ground, `${id} from ${b.id} ${start}: touched the ground at ${t.toFixed(1)} s`);
-    }
-  }
+test('never stuck: hands off for 3 minutes, the runs of the sweep nearest the guard\'s edges are still flying (the whole sweep: v2/tests/slow/glider-arcade-stuck.slow.mjs)', () => {
+  assert.deepEqual(touched(SAMPLE), []);
 });
 
 test('the landing: only the brake held near the surface arms it; let go above 3 m it stands down, let go under it the craft glides in unless fast', () => {
