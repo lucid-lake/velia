@@ -1,16 +1,16 @@
 // The wingtip smoke (G while you fly, or the craft menu's Wingtip smoke row; on by itself during a course): from each wingtip of the
-// flown craft (the paraglider's two canopy tips) a thin, soft, dark grey thread, as an air show's smoke cartridges lay it. The trail lies
+// flown craft (the paraglider's two canopy tips) a thin, near-black thread, as an air show's smoke cartridges lay it. The trail lies
 // in the air the wing flew through: each point drifts with the wind it was laid in (the air's mean wind and a share of its gust), sinks a
-// little with the tip vortex, wobbles as it ages (layered smooth noise along the trail: a nearly straight line with fine, dense, uneven
-// little wobbles, cells 0.3 to 3.5 m and a reach of 4 to 10 cm each, plus a jagged wobble sized in screen pixels (smokeScreen) and a ragged edge (smokeRag) so the
+// little with the tip vortex, curls as it ages (layered smooth noise along the trail: straight from the tip, then fine, dense, uneven
+// crinkles that grow over 1 to 12 s, cells 0.3 to 3.5 m and a reach of 5 to 13 cm each, plus a jagged wobble sized in screen pixels (smokeScreen) and a ragged edge (smokeRag) so the
 // character survives chase and far range, the two finest with straight sides and corners, the fine ones first, no
 // large meander; the longest cells shared by both tips), puffs and breaks up along its length (its width in cells down to 0.35 m, its
-// density and its edge's ragged width in cells of 0.13 and 1.1 m, the finest dropped where they fall under a pixel), widens a little and fades out 22 to
-// 38 s after it was laid; near the ring's capacity its oldest points fade so a
+// density and its edge's ragged width in cells of 0.13 and 1.1 m, the finest dropped where they fall under a pixel), thickens to about
+// four times its birth width and fades out 22 to 38 s after it was laid; near the ring's capacity its oldest points fade so a
 // fast craft's trail never ends in a hard cut. Lit by the sky and a dimmed sun whose forward scattering is capped, its light and the
 // haze in front of it both greyed to a neutral, so a backlit or golden trail stays dark grey, never orange or tan; the land's
 // share of the aerial perspective (as the ground behind it). Drawn as a soft line: an opaque, near-black core of at most maxPx a side at
-// any depth and a wide feathered edge, so it reads dark over the forest too; the stretch nearest the eye keeps most of its alpha (smokeNear)
+// any depth and a feathered edge that alone the grain and the rag thin, so it reads dark over the forest and against a bright sky; the stretch nearest the eye keeps most of its alpha (smokeNear)
 // and its width capped, so a chase camera sees a dark thread, never a band; far off, thinner than its floor, it fades by a low power of the share it covers, so a distant thread
 // stays a faint dark line. Its blend leaves the share of the frame it does not cover in the frame's alpha, and the sun's rays (render/sunRays.js)
 // add their light scaled by that alpha: the rays are drawn after the scene from its depth, which the smoke does not write, so
@@ -46,8 +46,9 @@ const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 12
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 // slots: points a tip in the ring; spacingM: a point each spacingM flown through the air, perFrame at most in one frame; sub: the pieces
 // each segment is drawn in (the curls evaluated along it); breakM: a jump this far (a relaunch, a retry) starts a new trail; lifeS: its
-// fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS; alpha: the core's opacity
-// (opaque: the puffs, the grain and the rag thin it); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
+// fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS, its alpha falling as (w[0] / w)
+// to the power spread as it widens; alpha: the core's opacity (opaque: the puffs thin it, the grain and the rag its feather);
+// tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
 // cells lambda m apart along the trail, its reach m, grown over s seconds; the layers from sharedM up are the same for both tips, the
 // finer ones each tip's own, their strength varying along the trail over patchM); screen: a jagged wobble sized on the screen, so it survives
 // distance: cells lambda m long (straight sides and corners), each at most px pixels (at 720 lines) of reach and at most slope of its cell's length, kept only while its cell is between showPx[0] and
@@ -65,16 +66,16 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // layers with straight sides; inkMin: the least share of
 // its alpha a piece keeps as its curls stretch it (smokeInk); air: the share of the aerial perspective it takes (the land's)
 export const SMOKE = Object.freeze({ slots: 3072, spacingM: 0.5, perFrame: 64, sub: 4, breakM: 30, lifeS: Object.freeze([22, 38]), lifeM: 70,
-  w: Object.freeze([0.1, 0.3]), wS: 20, alpha: 1, tail: 0.2,
-  curl: Object.freeze({ lambda: Object.freeze([0.3, 0.5, 0.8, 1.5, 3.5]), m: Object.freeze([0.05, 0.07, 0.1, 0.08, 0.04]),
-    s: Object.freeze([0.3, 0.5, 0.8, 1.5, 3]), sharedM: 3, patchM: 23, jagged: 2 }),
+  w: Object.freeze([0.08, 0.3]), wS: 10, spread: 0.2, alpha: 1, tail: 0.2,
+  curl: Object.freeze({ lambda: Object.freeze([0.3, 0.5, 0.8, 1.5, 3.5]), m: Object.freeze([0.05, 0.08, 0.12, 0.13, 0.08]),
+    s: Object.freeze([1, 2, 4, 7, 12]), sharedM: 3, patchM: 23, jagged: 2 }),
   screen: Object.freeze({ lambda: Object.freeze([0.3, 0.6, 1.2, 2.4, 4.8, 9.6]), px: 5, slope: 0.7, showPx: Object.freeze([1.5, 3]), hidePx: Object.freeze([24, 48]), s: 0.25 }),
-  rag: Object.freeze({ px: 3, edge: 0.45, a: 0.15 }),
-  grain: Object.freeze({ lambda: Object.freeze([0.13, 1.1]), k: Object.freeze([0.6, 0.4]), a: Object.freeze([0.8, 1]), edge: Object.freeze([0.5, 1]) }),
-  puff: Object.freeze({ lambda: Object.freeze([0.35, 1.1, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.75, 1.3]), a: Object.freeze([0.78, 1]) }),
+  rag: Object.freeze({ px: 3, edge: 0.3, a: 0.15 }),
+  grain: Object.freeze({ lambda: Object.freeze([0.13, 1.1]), k: Object.freeze([0.6, 0.4]), a: Object.freeze([0.8, 1]), edge: Object.freeze([0.75, 1]) }),
+  puff: Object.freeze({ lambda: Object.freeze([0.35, 1.1, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.8, 1.25]), a: Object.freeze([0.92, 1]) }),
   sink: Object.freeze({ ms: 0.45, tauS: 9 }), gust: 0.3,
   albedo: Object.freeze([0.008, 0.008, 0.008]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, nearM: Object.freeze([3, 10]), nearMin: 0.85,
-  minPx: 1.3, maxPx: 1.5, thinPow: 0.12, inkMin: 0.3, featherPx: 1.4, flat: 0.8, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
+  minPx: 1.6, maxPx: 2.5, thinPow: 0.12, inkMin: 0.6, featherPx: 1.4, flat: 0.8, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
 const REC = 4;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -272,7 +273,7 @@ fn pointAt(k: u32, j: u32) -> Pt {
   let life = ${f(SMOKE.lifeS[0])} + ${f(SMOKE.lifeS[1] - SMOKE.lifeS[0])} * (0.5 + 0.5 * curl1(o.s / ${f(SMOKE.lifeM)} + tip));
   let n = u32(U.now.z);
   let back = f32((u32(U.now.y) + n - j) % n) / f32(n);
-  o.a = ${f(SMOKE.alpha)} * sqrt(${f(SMOKE.w[0])} / o.w) * (1.0 - smoothstep(0.55 * life, life, o.age)) * (1.0 - smoothstep(${f(1 - SMOKE.tail)}, 1.0, back)) * step(1e-3, A.w);
+  o.a = ${f(SMOKE.alpha)} * pow(${f(SMOKE.w[0])} / o.w, ${f(SMOKE.spread)}) * (1.0 - smoothstep(0.55 * life, life, o.age)) * (1.0 - smoothstep(${f(1 - SMOKE.tail)}, 1.0, back)) * step(1e-3, A.w);
   return o;
 }
 fn lensY() -> f32 { return length(vec3f(F.viewProj[0][1], F.viewProj[1][1], F.viewProj[2][1])); }
@@ -334,7 +335,8 @@ fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   return o;
 }
 @fragment fn fs(v: SV) -> @location(0) vec4f {
-  // an opaque core, even across, feathered out over featherPx beyond it (across: pixels from the line's middle)
+  // an opaque core, even across, feathered out over featherPx beyond it (across: pixels from the line's middle); the grain and the rag
+  // thin the feather only, so the core stays near-black against a bright sky and the edge stays fuzzy
   let k720 = max(1.0, F.res.y / 720.0);
   let fy = lensY();
   let cellPx = ${f(GRAIN.lambda[0])} * 0.5 * F.res.y * fy / max(distance(v.world, F.cam.xyz), 1e-3);
@@ -342,7 +344,8 @@ fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   let gr = grain(v.sk.x, v.sk.y, fine);
   let rg = rag(v.sk.x, v.sk.y, distance(v.world, F.cam.xyz) / (0.5 * F.res.y * fy), k720);
   let ew = v.core * gr.y * rg.y;
-  let a = v.alpha * gr.x * rg.x * (1.0 - smoothstep(${f(SMOKE.flat)} * ew, ew + ${f(SMOKE.featherPx)} * k720, abs(v.across)));
+  let fall = smoothstep(${f(SMOKE.flat)} * ew, ew + ${f(SMOKE.featherPx)} * k720, abs(v.across));
+  let a = v.alpha * (1.0 - fall) * mix(1.0, gr.x * rg.x, min(3.0 * fall, 1.0));
   if (a <= 1e-4) { discard; }
   let V = normalize(v.world - F.cam.xyz); let mu = dot(V, normalize(F.sun.xyz));
   // the forward scattering capped; the light and the haze in front greyed: a backlit or golden trail stays dark grey, never orange or tan
