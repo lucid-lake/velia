@@ -1023,10 +1023,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       // under the crowns takes the canopy too, at the crowns' own cover from above (no slant), so a stand seen from a wing is its
       // crowns, not a floor between dots. It fades in as the grid's 8 m texel shrinks under a few pixels (nearer, its soft squares
       // read as a camouflage); from a boat the eye is level with or under the ground it sees and nothing changes
-      // From high in the air (forest/lod.js airReach: aC, by the eye's height) the canopy surface is the forest under the cards too:
+      // From high in the air (forest/lod.js airReach: airW, by the eye's height) the canopy surface is the forest under the cards too:
       // they sit in it, and past them it is the forest alone
-      let aC = max(TU.forest.w - 1.0, 0.0);
-      let above = max(smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp), aC) * fN;
+      let airW = max(TU.forest.w - 1.0, 0.0);
+      let above = max(smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp), airW) * fN;
       if (fN < 0.999 || above > 0.001) {
         let cg = canopyAt(p.xz); let inG = canopyIn(p.xz);
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
@@ -1086,20 +1086,20 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
           // air mode (render/airFloor.js airCrowns): the blanket as round crowns lit by the sun, dark gaps between them, clumps
           var ncL = nc;
-          if ((TU.cmap2.x > 0.5 || aC > 0.0) && TU.cmap3.w > 0.5) {
+          if ((TU.cmap2.x > 0.5 || airW > 0.0) && TU.cmap3.w > 0.5) {
             // under the cards (from high up) the surface is the stand's lower crowns in their shade, the bed the cards' crowns sit in
             // (the crowns lie on the level, as real ones seen from above: a face seen at a slant spreads a pixel over more of them, so
             // they fade to their mean there, never stretched down the slope)
             let fpA = fp / max(sinA, 0.3);
             let cwF = 1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fpA);
-            Ac *= mix(1.0, ${AIR_FLOOR.bed.toFixed(2)}, fN * aC);
+            Ac *= mix(1.0, ${AIR_FLOOR.bed.toFixed(2)}, fN * airW);
             if (cwF > 0.0) {
               let cr = airCrowns(p.xz, cov, fpA);
               ncL = normalize(mix(nc, normalize(nc + vec3f(cr.x, 0.0, cr.y)), cr.z * cwF));
               Ac *= mix(1.0, mix(${AIR_FLOOR.gap.toFixed(2)}, cr.w, cr.z) / ${AIR_FLOOR.mean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
             }
             // from high up the canopy's own value near the eye, not a far slope's (the air's haze lifts that one: none of it past gainAt m)
-            let gainK = aC * (1.0 - smoothstep(${AIR_FLOOR.gainAt[0].toFixed(1)}, ${AIR_FLOOR.gainAt[1].toFixed(1)}, dist));
+            let gainK = airW * (1.0 - smoothstep(${AIR_FLOOR.gainAt[0].toFixed(1)}, ${AIR_FLOOR.gainAt[1].toFixed(1)}, dist));
             Ac *= mix(1.0, ${AIR_FLOOR.gain.toFixed(2)} * (1.0 + ${AIR_FLOOR.lowSun.toFixed(2)} * (1.0 - smoothstep(0.1, 0.35, s.y))), gainK);
           }
           let sC = sunAt(h, s) * saturate((dot(ncL, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
