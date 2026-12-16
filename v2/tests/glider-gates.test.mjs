@@ -1,6 +1,7 @@
 // The glider course's gates (render/gates.js), calm: every line a metric ribbon (its width in metres, no glow, no pulse); the ring run
 // draws the next gate and the one after as the same thin ring, the one after fainter; a passed gate fades out in GATES.fadeS on the
-// course's steps, while a retry or a respawn cuts at once; the proximity banners and the landing's rings in the same calm ink.
+// course's steps, while a retry or a respawn cuts at once; the proximity banners and the landing's rings in the same calm ink; the
+// segments' buffer held only during a course.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gateSegments, createGates, GATES, MAX_GATE_SEGMENTS } from '../render/gates.js';
@@ -54,6 +55,24 @@ test('a passed gate fades out over GATES.fadeS on the course steps; a retry cuts
   assert.deepEqual(G.stats.passed, { i: C.gates.length - 1, k: 1 }); assert.equal(rings(), GATES.ringSegs, 'the run over: the last gate fading, nothing else');
   for (let i = 0; i < 30; i++) G.setNext(-1, dt);
   assert.equal(rings(), 0, 'then nothing');
+});
+
+test('the segments\' buffer lives only during a course: none made outside one, given back when the course ends (air mode left)', () => {
+  const live = new Set(), made = [];
+  const device = { createBuffer: (d) => { const b = { ...d, destroy: () => live.delete(b) }; live.add(b); made.push(b); return b; }, createBindGroupLayout: (d) => d,
+    createBindGroup: (d) => d, createPipelineLayout: (d) => d, queue: { writeBuffer() {} } };
+  const reg = { shader: (n, code) => ({ n, code }), add() {}, get() {} };
+  const G = createGates({ device, reg, frameBGL: {}, frameStruct: 'struct Frame { cam: vec4f }', hdrTarget: { format: 'rgba16float' }, height: ground });
+  assert.equal(live.size, 0, 'free flight: no buffer held');
+  G.setCourse(courseOf('narrows')); G.setCourse(courseOf('pine-skim'));
+  assert.equal(made.length, 1, 'one buffer for a course, kept across a course change'); assert.equal(live.size, 1);
+  G.setCourse(null);
+  assert.equal(live.size, 0, 'the course dropped: the buffer given back');
+  G.setCourse(courseOf('narrows'));
+  const bound = [];
+  G.draw({ setPipeline() {}, setBindGroup: (i, b) => bound.push(b), draw() {} }, { calls: 0, triangles: 0 });
+  assert.equal(bound[0].entries[0].resource.buffer, made.at(-1), 'a course again: a fresh buffer, bound in its draw');
+  assert.equal(live.size, 1);
 });
 
 test('the proximity banners and the landing\'s rings: the same calm metric lines', () => {

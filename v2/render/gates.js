@@ -5,7 +5,8 @@
 // out in GATES.fadeS. The proximity run's start and end banners (two posts and two bars, the next one bright); the landing's three
 // rings painted on the ground. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' ribbons
 // (RACE_LINES_WGSL: depth-tested, no depth written, premultiplied); the segments are rewritten only when the next gate changes and
-// while a passed gate fades. Outside a course nothing is recorded.
+// while a passed gate fades. Outside a course nothing is recorded and no buffer is held: the course's set makes its segments' buffer, and
+// its end (setCourse(null): the course dropped, air mode left) gives it back.
 //   gateSegments(course, next, groundAt, out, passed) → n   pure: the segments (render/raceLines.js SEG_FLOATS each) into out
 //     (Float32Array); next: the game's next gate or banner (−1: the run over, nothing but the landing's rings); groundAt(x, z): the
 //     ground (m); passed: { i, k } the gate just passed and its alpha share (1 … 0), or null
@@ -86,15 +87,13 @@ export function gateSegments(course, next, groundAt, out, passed = null) {
 
 export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', height }) {
   const f32 = new Float32Array(MAX_GATE_SEGMENTS * SEG_FLOATS), bytes = f32.byteLength;
-  const sbuf = device.createBuffer({ label: 'glider-gates', size: bytes, usage: BUF.STORAGE | BUF.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'glider-gates', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } }] });
-  const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: sbuf } }] });
   const m = reg.shader('glider-gates', RACE_LINES_WGSL(frameStruct));
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   reg.add('glider-gates', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bgl] }), vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const stats = { course: null, next: null, count: 0, uploads: 0, draws: 0, passed: null };
-  let course = null;
+  let course = null, sbuf = null, bg = null;
   const write = (next) => {
     stats.next = next;
     stats.count = gateSegments(course, next, height, f32, stats.passed);
@@ -103,7 +102,13 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
   };
   return {
     stats,
-    setCourse(c) { course = c ?? null; stats.course = course?.id ?? null; stats.count = 0; stats.next = null; stats.passed = null; if (course) write(0); },
+    setCourse(c) {
+      course = c ?? null; stats.course = course?.id ?? null; stats.count = 0; stats.next = null; stats.passed = null;
+      if (!course) { sbuf?.destroy(); sbuf = null; bg = null; return; }
+      sbuf ??= device.createBuffer({ label: 'glider-gates', size: bytes, usage: BUF.STORAGE | BUF.COPY_DST });
+      bg ??= device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: sbuf } }] });
+      write(0);
+    },
     setNext(i, dt = 0) {
       if (!course) return;
       if (i === stats.next && !stats.passed) return;
