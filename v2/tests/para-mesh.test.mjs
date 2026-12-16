@@ -12,6 +12,7 @@ import { PARA_GLOW } from '../render/pilotLight.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { POLARS } from '../sim/glider/polars.js';
 import { paraMesh } from './helpers/crafts.mjs';
+import { seatedFigure } from '../../tools/gliders/seated_figure.mjs';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const M = paraMesh();
@@ -202,6 +203,57 @@ test('the harness\'s shape: the airbag one rounded cushion under the seat and be
   assert.ok(Math.max(...fy) - Math.min(...fy) > 0.04, `the front edge rolled over ${((Math.max(...fy) - Math.min(...fy)) * 1000).toFixed(0)} mm`);
   const cornerZ = Math.min(...shell.filter((p) => Math.abs(Math.abs(p[0]) - 0.15) < 0.01 && p[1] < -0.1).map((p) => p[2]));
   assert.ok(cornerZ - fz > 0.02, `the front's middle ${((cornerZ - fz) * 1000).toFixed(0)} mm ahead of its corners: rounded in plan`);
+});
+
+test('the harness\'s webbing (the leg loops, the back\'s and shoulder straps) is dark nylon a shade off its navy Cordura, matte, its edges rolled darker: never a pale band on the pilot', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const W = (c) => wgslScope(GLIDER_WGSL(''), `case ${SLOT.strap}u: {`).lets(['webC', 'webShade'], { v: { uc: { y: c } } });
+  const mid = W(0), edge = W(1);
+  assert.ok(lum(mid.webC) < lum(PARA_HARNESS.seat) && lum(mid.webC) > 0.4 * lum(PARA_HARNESS.seat), `the webbing lum ${lum(mid.webC).toFixed(3)} against the Cordura's ${lum(PARA_HARNESS.seat).toFixed(3)}`);
+  assert.ok(mid.webC[2] > 1.4 * mid.webC[0], 'a navy cast, as the harness');
+  assert.ok(mid.webShade === 1 && edge.webShade < 0.7 && W(0.75).webShade > edge.webShade, `its middle full, its edges rolled to ${edge.webShade.toFixed(2)}`);
+  const sh = wgslScope(GLIDER_WGSL(''), `case ${SLOT.strap}u: {`).args('shadeM(', {}, [3, 5, 6]);
+  assert.ok(sh[3] >= 0.85 && sh[5] <= 0.2 && sh[6] === 1, `matte cloth: rough ${sh[3]}, sheen ${sh[5]}, fabric ${sh[6]}`);
+});
+
+test('the harness fits the seated pilot (tools/gliders/seated_figure.mjs): no shell, airbag or webbing sunk in the figure; the seat\'s rolled front clears the calves; each leg loop flush round its thigh', async () => {
+  const F = await seatedFigure(), N = M.runs.near;
+  // the figure cut by the plane through the point across axis a (2: z, its sections; 1: y, its plan), as 2-D segments in the other two
+  const cuts = new Map(), cut = (a, v) => {
+    const key = `${a}:${Math.round(v * 2000)}`; if (cuts.has(key)) return cuts.get(key);
+    const [i, j] = a === 2 ? [0, 1] : [0, 2], out = [];
+    for (const t of F.tris) {
+      const s = [];
+      for (let e = 0; e < 3; e++) { const A = t[e], B = t[(e + 1) % 3]; if ((A[a] - v) * (B[a] - v) < 0) { const f = (v - A[a]) / (B[a] - A[a]); s.push([A[i] + f * (B[i] - A[i]), A[j] + f * (B[j] - A[j])]); } }
+      if (s.length === 2) out.push(s);
+    }
+    cuts.set(key, out); return out;
+  };
+  // inside: an odd count of the outline's edges across the ray toward +x and across the one toward −x (both: the bridged cloth in the
+  // crotch leaves a seam in the outline that one ray alone miscounts); off: the distance to the outline
+  const at = (p, a) => {
+    const v = Math.round(p[a] * 2000) / 2000 + 1e-6, q = a === 2 ? [p[0], p[1]] : [p[0], p[2]]; let n = 0, m = 0, d = Infinity;
+    for (const [A, B] of cut(a, v)) {
+      if ((A[1] > q[1]) !== (B[1] > q[1])) { if (q[0] < A[0] + (q[1] - A[1]) * (B[0] - A[0]) / (B[1] - A[1])) n++; else m++; }
+      const e = [B[0] - A[0], B[1] - A[1]], t = Math.max(0, Math.min(1, ((q[0] - A[0]) * e[0] + (q[1] - A[1]) * e[1]) / (e[0] * e[0] + e[1] * e[1] || 1)));
+      d = Math.min(d, Math.hypot(q[0] - A[0] - t * e[0], q[1] - A[1] - t * e[1]));
+    }
+    return { inside: n % 2 === 1 && m % 2 === 1, off: d };
+  };
+  const pts = (slot) => { const out = []; for (let i = N.first; i < N.first + N.count; i++) { const o = i * VF; if (M.data[o + 6] === slot) out.push([M.data[o], M.data[o + 1], M.data[o + 2]]); } return out; };
+  // (a few millimetres the cloth gives: where a leg loop's inner edge meets the crotch's bridged cloth, render/kayaks.js kitBridgeM)
+  for (const s of ['pod', 'chute', 'strap']) {
+    const sunk = pts(SLOT[s]).filter((p) => { const q = at(p, 2); return q.inside && q.off > 0.003; });
+    assert.equal(sunk.length, 0, `${s}: ${sunk.length} points sunk in the pilot, e.g. ${JSON.stringify(sunk.slice(0, 3).map((p) => p.map((x) => +x.toFixed(3))))}`);
+  }
+  // the seat's front under the knees: a centimetre or more clear of the legs hanging past it, seen in plan
+  const front = pts(SLOT.pod).filter((p) => p[2] < -0.25 && p[1] < -0.12), gap = Math.min(...front.map((p) => (at(p, 1).inside ? -1 : at(p, 1).off)));
+  assert.ok(front.length > 20 && gap >= 0.01, `the seat's front ${(gap * 1000).toFixed(0)} mm from the calves`);
+  // the leg loops: every point of the webbing near the thigh's outline (its inner face on the trousers, its outer face and edges a few
+  // millimetres out), none sunk in it (above), round the whole thigh
+  const { c } = HARNESS_SIDE.loop, loop = pts(SLOT.strap).filter((p) => Math.abs(p[2] - c[2]) < 0.02 && Math.hypot(Math.abs(p[0]) - c[0], p[1] - c[1]) < 0.14);
+  const offs = loop.map((p) => at(p, 2).off), round = new Set(loop.map((p) => Math.round(4 * Math.atan2(p[1] - c[1], Math.abs(p[0]) - c[0]) / Math.PI)));
+  assert.ok(loop.length > 100 && round.size >= 8 && Math.max(...offs) < 0.016, `${loop.length} loop points round ${round.size} eighths, at most ${(Math.max(...offs) * 1000).toFixed(1)} mm off the thigh`);
 });
 
 test('the pilot sits in the harness, not on a chair: side panels wrap each hip from the back protector to the seat\'s front and up to the carabiner; leg loops round the thighs', () => {

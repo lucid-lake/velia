@@ -319,9 +319,12 @@ export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0
 // airbag's matte nylon a navy-charcoal a shade apart from it (never a glossy saturated blue: an inflatable's), the seat's piping a welt
 // a shade under the Cordura (a pale piping read as a hard plastic lip) and its distance out along the seat's sides (m), the airbag's
 // sewn panels' length (m), the seams' shade (the share of the cloth's colour in a seam's groove) and their groove's depth (m), the
-// reserve's handle (its centre along and up, m; its colour: a worn sand webbing loop, never a pale plastic tag)
+// reserve's handle (its centre along and up, m; its colour: a worn sand webbing loop, never a pale plastic tag); the webbing (the leg
+// loops, the back's straps on into the shoulder straps, the chest and side straps: linear) a shade darker and greyer than the Cordura,
+// and its edges' shade (the share of its colour lost where it rolls over at each side)
 export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.020, 0.024, 0.044]), airbag: Object.freeze([0.029, 0.032, 0.042]), pipe: Object.freeze([0.012, 0.014, 0.024]),
-  pipeX: 0.19, panelM: 0.12, seam: 0.6, seamM: 0.004, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.12, 0.105, 0.075]) });
+  pipeX: 0.19, panelM: 0.12, seam: 0.6, seamM: 0.004, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.12, 0.105, 0.075]),
+  web: Object.freeze([0.013, 0.015, 0.024]), webEdge: 0.45 });
 // the paraglider's risers (linear): the webbing, its bar-tacks' thread and their spacing (m), the front riser's coloured tab's length
 export const RISER_LOOK = Object.freeze({ web: Object.freeze([0.035, 0.04, 0.065]), tack: Object.freeze([0.30, 0.30, 0.28]), tackM: 0.07, tabM: 0.06 });
 // the paraglider's canopy: its colours by span (paraMesh.js PARA_DYE); the lower skin's share of them; the cloth's finish (top, lower)
@@ -1342,7 +1345,15 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
     // colours; the sailplane's head in its skin and its cap (u 1)
     case ${SLOT.sleeve}u: { col = shadeM(v.world, n, ${v3(STAND_IN.top)}, 0.8, 0.0, 0.6, 0.9, 0.0); }
     case ${SLOT.glove}u: { col = shadeM(v.world, n, select(${v3(STAND_IN.glove)}, ${v3(STAND_IN.skin)}, v.uc.x > 0.5), 0.65, 0.0, 0.5, select(0.6, 0.0, v.uc.x > 0.5), select(0.0, 1.0, v.uc.x > 0.5)); }
-    case ${SLOT.strap}u: { col = shadeM(v.world, n, vec3f(0.12, 0.12, 0.125), 0.75, 0.0, 0.4, 0.9, 0.0); }
+    // the webbing: the paraglider's harness's (PARA_HARNESS.web) dark nylon a shade off its navy Cordura, matte, each edge rolled darker
+    // across it (the strap's c: its side, −1 … 1), never a pale band on the pilot; the hang glider's hang and suspension straps grey
+    case ${SLOT.strap}u: {
+      if (GI[${PR}].z > 0.5) {
+        let webC = ${v3(PARA_HARNESS.web)}; let webShade = 1.0 - ${f(PARA_HARNESS.webEdge)} * smoothstep(0.5, 1.0, abs(v.uc.y));
+        col = shadeM(v.world, n, webC * webShade, 0.9, 0.0, 0.15, 1.0, 0.0);
+      }
+      else { col = shadeM(v.world, n, vec3f(0.12, 0.12, 0.125), 0.75, 0.0, 0.4, 0.9, 0.0); }
+    }
     case ${SLOT.trouser}u: { col = shadeM(v.world, n, select(${v3(STAND_IN.trouser)}, ${v3(STAND_IN.cap)}, v.uc.x > 0.5), 0.8, 0.0, 0.6, 0.9, 0.0); }
     case ${SLOT.shoe}u: { col = shadeM(v.world, n, ${v3(STAND_IN.shoe)}, 0.6, 0.0, 0.4, 0.5, 0.0); }
     default: {}

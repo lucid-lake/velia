@@ -3,10 +3,11 @@
 // detail, and the figures of the parts Blender models itself (the control frame and its fittings, the harness pod, its zip and
 // webbing, the risers and their toggles, the seated harness, the pilot's stand-in limbs). The figures the shaders, the camera and the
 // tests read and the drawn skin are one shape.
-//   hangSpec() / paraSpec() → { consts, patches: [{ name, lod, slot, nu, nv, pts, uc, mirror, flip, weld }] } (tools/gliders/sailplane_spec.mjs's form)
+//   hangSpec() / await paraSpec() → { consts, patches: [{ name, lod, slot, nu, nv, pts, uc, mirror, flip, weld }] } (tools/gliders/sailplane_spec.mjs's form)
 import { HANG, PILOT, POD, POD_SUB, POD_ROUND, HANG_PT, GRIP, NOSE, KEEL_POCKET, SLOT, sailTop, sailLower, helmetAt, visorAt, curtainAt } from '../../v2/render/gliderMesh.js';
 import { PARA, HARNESS_SIDE, SEAT_LEAN_DEG, canopyTop, canopyUnder } from '../../v2/render/paraMesh.js';
 import { grid, r5 } from './sailplane_spec.mjs';
+import { seatedFigure } from './seated_figure.mjs';
 
 const pt = (p) => p.map(r5);
 const BAY = HANG.battens;
@@ -91,7 +92,20 @@ function paraCanopy(lod, n) {
   }, 2, 12, { uv: (i, j) => [sg, C_(j)] }));
   return out;
 }
-export function paraSpec() {
+// the right leg loop's line round the seated pilot's thigh (tools/gliders/seated_figure.mjs): at HARNESS_SIDE.loop's z, LOOP_N rays from
+// its centre, each out to the thigh's own outline across the webbing's width (the widest of its middle and its two edges; a three-ray
+// mean, never inside it) plus half the webbing's thickness, so the loop lies flush on the trousers all the way round (the left its mirror)
+const LOOP_N = 16, LOOP_OFF = 0.0025, LOOP_W = 0.024;
+async function loopLine() {
+  const { c, r } = HARNESS_SIDE.loop, F = await seatedFigure();
+  const at = [-0.5, 0, 0.5].map((e) => F.ring([c[0], c[1]], c[2] + e * LOOP_W, LOOP_N));
+  const R = at[0].map((_, i) => Math.max(...at.map((q) => q[i]).filter(Number.isFinite), 0) || r);
+  return R.map((q, i) => {
+    const m = Math.max(q, (R[(i + LOOP_N - 1) % LOOP_N] + q + R[(i + 1) % LOOP_N]) / 3) + LOOP_OFF, th = 2 * Math.PI * i / LOOP_N;
+    return pt([c[0] + m * Math.cos(th), c[1] + m * Math.sin(th), c[2]]);
+  });
+}
+export async function paraSpec() {
   const N = PARA.cells, patches = [
     ...paraCanopy('near', [N * 4, 15, N * 2, 10]),
     grid('helmet', 'near', SLOT.helmet, helmetAt, 28, 12, { flip: true }), grid('helmet', 'near', SLOT.visor, visorAt, 28, 3),
@@ -99,5 +113,5 @@ export function paraSpec() {
     grid('helmet', 'mid', SLOT.helmet, helmetAt, 8, 5, { flip: true }), grid('helmet', 'mid', SLOT.visor, visorAt, 8, 1),
     ...paraCanopy('far', [8, 2, 8, 1]),
   ];
-  return { consts: { PARA: { pivot: PARA.pivot, riserTop: PARA.riserTop }, HARNESS_SIDE, leanDeg: SEAT_LEAN_DEG }, patches };
+  return { consts: { PARA: { pivot: PARA.pivot, riserTop: PARA.riserTop }, HARNESS_SIDE, LOOP: { line: await loopLine(), w: LOOP_W }, leanDeg: SEAT_LEAN_DEG }, patches };
 }
