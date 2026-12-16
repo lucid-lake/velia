@@ -12,13 +12,13 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, render = () => ({ update() {} }) } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, render = () => ({ update() {} }) } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
-    craft: () => craft, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
+    craft: () => craft, film, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
 // one page frame: the camera (placeCamera runs before the step), then the step
@@ -408,4 +408,21 @@ test('the crash shows its own particles only: the thermals\' pollen, drawn aloft
   assert.ok(seen.aloft.has(0), 'the pollen drawn aloft');
   assert.ok(![...seen.crash].includes(0), `kinds drawn in the crash: ${[...seen.crash]}`);
   assert.ok(seen.crash.size > 0, 'the crash\'s own dust');
+});
+
+test('a film take\'s camera (?filmcam=1): the pose given is the frame\'s eye until null hands the view back; a page without the flag keeps its view', () => {
+  const pose = { pos: [40, GROUND + 2, -30], target: [0, GROUND + 5, 0], fov: 18 };
+  const fly = (film) => { const { G } = make({ film }); G.swap(); for (let i = 0; i < 90; i++) frame(G, {}); return G; };
+  const G = fly(true), view = frame(G, {});
+  assert.notDeepEqual(view.pos, pose.pos);
+  const at = G.film(pose), c = G.craft;
+  assert.ok(Math.hypot(at.x - c.p.x, at.y - c.p.y, at.z - c.p.z) < 1 && Math.hypot(at.vx, at.vy, at.vz) > 5, `where the wing is drawn and how it moves (${JSON.stringify(at)})`);
+  const out = frame(G, {});
+  assert.deepEqual([out.pos, out.target, out.fov, out.up], [pose.pos, pose.target, 18, [0, 1, 0]]);
+  assert.deepEqual(G.stats().eye.pos, pose.pos, 'the frame\'s eye (the motes, the wing\'s detail) is the film\'s');
+  G.film(null);
+  assert.notDeepEqual(frame(G, {}).pos, pose.pos, 'the view back');
+  const P = fly(false);
+  P.film(pose);
+  assert.notDeepEqual(frame(P, {}).pos, pose.pos, 'no flag: the view stays');
 });

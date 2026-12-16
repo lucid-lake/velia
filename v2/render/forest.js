@@ -87,7 +87,7 @@ const BASE_SHAPES = [
   { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.019, 0.034, 0.031], bark: [0.19, 0.12, 0.09] },
   { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
   { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
-  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.046, 0.064, 0.028], bark: [0.17, 0.12, 0.09] },   // M5d: v1's manzanita (species.js 0.105, 0.138, 0.066) at the level v1's shaded leaf cards read on screen (cam I: v1 46,56,34; v1's full value read 96,113,85 under v2's light)
+  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.027, 0.036, 0.017], bark: [0.17, 0.12, 0.09] },   // manzanita and huckleberry oak in the stand's half-light: v1's leaf hue (species.js 0.105, 0.138, 0.066), darker than the pines' lit needles so the brush never reads lime on bare ground
 ];
 const variant = (id, of, o) => ({ ...BASE_SHAPES.find((s) => s.id === of), id, ...o });
 export const SHAPES = Object.freeze([...BASE_SHAPES,
@@ -632,11 +632,12 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // the rule for one instance: keep or not, and its record for the draw (the widening in bits 24–31)
 // fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
 // reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
-fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bool {
+// yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
+fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
   if (((p >> 23u) & 1u) == 0u) { return false; }
-  let thin = U.lod.x; let fade = U.lod.y; let far = U.lod.z; let wmax = U.lod.w;
+  let thin = U.lod.x; let fade = select(U.lod.y, U.fade.w, yard); let far = select(U.lod.z, U.air.w, yard); let wmax = U.lod.w;
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let shrub = ((p >> 22u) & 1u) == 1u;
   let c = vec3f(rec.x, rec.z + 0.5 * h, rec.y);
   let d = distance(U.eye.xyz, c);
@@ -668,7 +669,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
   let cnt = workgroupUniformLoad(&wn);
   let T = tiles[wg.x];
   var mine = 0u; var rec: vec4f;
-  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, &rec)) { mine++; } }
+  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec)) { mine++; } }
   part[li] = mine;
   workgroupBarrier();
   if (li == 0u) { var t = 0u; for (var k = 0u; k < 64u; k++) { t += part[k]; } tcount[wg.x] = t; }
@@ -692,7 +693,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
   for (var b = 0u; b < cnt; b += 64u) {
     let i = b + li;
     var rec: vec4f; var keep = false;
-    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, &rec); }
+    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec); }
     flags[li] = select(0u, 1u, keep);
     workgroupBarrier();
     var rank = 0u; for (var k = 0u; k < li; k++) { rank += flags[k]; }
@@ -919,7 +920,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
   let topW = U.air.x * max(select(0.0, we, fe0 + 1u >= NE), ${f(ABOVE.side)});
   let topK = topTone(seed);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
   o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
@@ -1125,7 +1126,7 @@ struct NV {
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
@@ -1445,7 +1446,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // cards end near the eye and the terrain's canopy surface is the forest past them. The picker, the cull and the terrain read it
   const Lv = airReach(L, 0);
   let airCards = 0;   // its weight (forest/lod.js airCardsK: the eye's height over the ground)
-  const picker = createTilePicker({ L: Lv, ground, boxInFrustum, offsets: OFF, region });
+  const picker = createTilePicker({ L: Lv, yardL: L, ground, boxInFrustum, offsets: OFF, region });
   const planes = new Float64Array(20);
 
   // --- the data stream: a worker decodes; the frame uploads ≤ 1 MB slices ---
@@ -1725,6 +1726,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       for (let i = 0; i < 20; i++) fuData[i] = planes[i];
       fuData[20] = Lv.thin; fuData[21] = Lv.fade; fuData[22] = Lv.far; fuData[23] = Lv.wmax;
       fuData[24] = Lv.shrubFar; fuData[25] = focalPx; fuData[26] = L.cap; fuData[27] = stats.mipsDone ? 1 : 0;
+      fuData[39] = L.fade; fuData[47] = L.far;   // the yard trees' reach: the ground's (decide's yard)
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);

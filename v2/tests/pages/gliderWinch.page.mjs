@@ -52,6 +52,16 @@ try {
     return { k, along: (f.fx * w.vx + f.fz * w.vz) / Math.hypot(w.vx, w.vz), fill: f.fill };
   }, onRunway(...AIRFIELD.socks[1]), 'the windsock');
   check(sock.k >= 0 && sock.along > 0.8, `the windsock flies downwind (${JSON.stringify(sock)})`);
+  // the moving map over the airfield: the chart's land under the craft and to every side (its base reaches past the airport), never
+  // the chart's dark ground
+  const mapPx = () => t.eval(() => {
+    const cv = document.querySelector('#lk-fly .fd-map canvas'), g = cv.getContext('2d'), n = cv.width;
+    return [[0.5, 0.5], [0.5, 0.2], [0.2, 0.45], [0.8, 0.45], [0.35, 0.3], [0.65, 0.3]].map(([x, y]) => [...g.getImageData(Math.round(x * n), Math.round(y * n), 1, 1).data].slice(0, 3));
+  }, null, 'the map dial\'s pixels');
+  const land = (c) => c[0] > 40 && c[0] > c[2] + 8;   // the chart's warm land (day 64, 58, 44 and its hillshade), against its navy ground
+  await h.maybe(t.until(() => { const cv = document.querySelector('#lk-fly .fd-map canvas'), n = cv?.width, c = n ? cv.getContext('2d').getImageData(n >> 1, n >> 1, 1, 1).data : null; return !!c && c[0] > 40; }, null, { what: 'the map dial\'s ground drawn', within: 20, timeout: 60000, step: 0.25, alsoWall: true }), 'the map\'s ground');
+  const px = await mapPx();
+  check(px.every(land), `the moving map over the airfield shows the chart's land all round the craft (${JSON.stringify(px)})`);
   await t.sailFor(0.3);
   const gy = s0.craft.y - 0.58;
   await shot('1-ground', { pos: P(2505, 28, gy + 2), target: P(2380, -150, gy + 1), fov: 40 });

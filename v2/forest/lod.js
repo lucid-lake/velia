@@ -21,7 +21,9 @@ export const FOREST = Object.freeze({
   desktop: Object.freeze({ thin: 2000, fade: 3500, far: 5000, wmax: 1.5, shrubFar: 450, cap: 262144, frame: [128, 256], shrubs: true }),
   phone: Object.freeze({ thin: 1000, fade: 2000, far: 2800, wmax: 1.5, shrubFar: 0, cap: 65536, frame: [64, 128], shrubs: false }),
 });
-export const SOURCE = Object.freeze({ trees: 0, shrubs: 1, region: 2, fill: 3 });
+// yard: the trees beside the buildings (render/forest.js setYard), drawn to the ground's reach (yardL) from the air too: a cabin's own
+// pines, never a dark box on the canopy surface past the cards
+export const SOURCE = Object.freeze({ trees: 0, shrubs: 1, region: 2, fill: 3, yard: 4 });
 export const MAX_TILES = 8192;
 // the rules' region: v1's TREE_RULES.region (−4500..5900, −6000..5700) on a 256 m grid that the bay box's edges fall on
 export const REGION = Object.freeze({ x0: -4608, z0: -6144, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 });
@@ -137,8 +139,8 @@ export function coverNear(d, L) {
 // the GPU scatter has run). ground(x0, z0, x1, z1, out) → out = [lo, hi] (m) of the terrain over a box, or lo > hi
 // when no grid holds it. Returns { out (Uint32Array MAX_TILES × 4), count, pick(eye, planes) → count, tested }
 // offsets: where the shrubs and the region's slots start in the one instance buffer (render/forest.js CAP); region: the rules'
-// box (REGION, or the start level's: forestRegion)
-export function createTilePicker({ L, ground, boxInFrustum, offsets = { shrubs: 0, region: 0 }, region = REGION }) {
+// box (REGION, or the start level's: forestRegion); yardL: the yard trees' reach (the ground's, where L is air mode's: airReach)
+export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets = { shrubs: 0, region: 0 }, region = REGION }) {
   const out = new Uint32Array(MAX_TILES * 4), gb = new Float64Array(2);
   const src = { trees: null, shrubs: null, region: false, yard: null, fill: null };
   let count = 0, tested = 0, overflow = 0;
@@ -174,12 +176,12 @@ export function createTilePicker({ L, ground, boxInFrustum, offsets = { shrubs: 
       // the yard trees beside the buildings (render/forest.js setYard) and air mode's fill (scatter.js AIR_FILL): their cells in range
       // and view, as the region's tiles
       for (const c of [...(src.yard ?? []), ...(src.fill ?? [])]) {
-        if (d2box(ex, ez, c.x0, c.z0, c.x1, c.z1) > far2) continue;
+        if (d2box(ex, ez, c.x0, c.z0, c.x1, c.z1) > (c.fill ? far2 : yardL.far * yardL.far)) continue;
         ground(c.x0, c.z0, c.x1, c.z1, gb);
         if (!(gb[0] <= gb[1])) continue;
         tested++;
         if (!boxInFrustum(planes, c.x0, gb[0] - 1, c.z0, c.x1, gb[1] + TREE_TOP, c.z1)) continue;
-        push(c.first, c.count, c.fill ? SOURCE.fill : SOURCE.region);
+        push(c.first, c.count, c.fill ? SOURCE.fill : SOURCE.yard);
       }
       if (src.region) {
         const R = region, per = R.n * R.n, base = offsets.region;

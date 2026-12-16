@@ -1,0 +1,13 @@
+{
+  "size": [1920, 1080], "fps": 60,
+  "captions": [
+    { "name": "caption-1-pick-your-wing", "text": "Pick your wing" },
+    { "name": "caption-2-run-the-ramp", "text": "Run the ramp" },
+    { "name": "caption-3-land-on-the-rock", "text": "Land on the rock" },
+    { "name": "caption-4-land-on-the-numbers", "text": "Land on the numbers" },
+    { "name": "caption-5-skim-the-pines", "text": "Skim the pines" },
+    { "name": "caption-6-chase-the-rings", "text": "Chase the rings" },
+    { "name": "caption-7-find-the-lift", "text": "Find the lift" }
+  ],
+  "title": { "name": "title", "word": "Velia", "sub": "Lake Tahoe Sim", "line": "Fly it free in your browser", "url": "velia.lucidlakelabs.com" }
+}

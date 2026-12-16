@@ -343,35 +343,39 @@ export function buildTree(layer, shape, lod0 = false) {
   return out.finish({ layer, id: S.id, boughs: B.length, clipped });
 }
 
-// The manzanita: a mound of leaf sheets on red stems arching out from the middle, the low ones long and flat (a skirt on
-// the ground), the high ones short (v1's tree-gen 'shrub' in sheets). Unit frame: height 1, radius 1 (SHAPES rho 1).
+// The manzanita: a low, ragged thicket of leaf sheets on red stems arching out from the middle: three clumps of unequal size
+// off the middle, two thirds of the frame's height at most, with ground showing between them, so from a wing or the boat it reads as
+// brush hugging the slope, never as one round dome. Unit frame: height 1, radius 1 (SHAPES rho 1).
 function buildShrub(S, shape) {
   const H = S.H, rnd = RNG(S.seed), out = new Mesh(), R = (shape.R - 0.08);
   const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   const NS = 15, NL = 110;
   // the stems: bark tubes from near the foot, out and up along the mound
   for (let s = 0; s < NS; s++) {
-    const a = s * 2.39996 + rnd() * 0.5, reachS = (0.45 + 0.4 * rnd()) * R, rise = 0.25 + 0.5 * rnd(), l0 = out.nv, n = 4, sides = 4, rad = (0.010 + 0.006 * rnd()) / H;
+    const a = s * 2.39996 + rnd() * 0.5, reachS = (0.45 + 0.4 * rnd()) * R, rise = 0.12 + 0.25 * rnd(), l0 = out.nv, n = 4, sides = 4, rad = (0.010 + 0.006 * rnd()) / H;
     for (let i = 0; i <= n; i++) {
       const t = i / n, x = Math.cos(a) * reachS * t, z = Math.sin(a) * reachS * t, y = rise * Math.sin(t * PI * 0.6) * (1 - 0.3 * t) + 0.02;
       for (let k = 0; k <= sides; k++) { const an = k * TAU / sides, c = Math.cos(an), sn = Math.sin(an); out.put(x - Math.sin(a) * c * rad, y + sn * rad, z + Math.cos(a) * c * rad, -Math.sin(a) * c, sn, Math.cos(a) * c, KIND.bark, 0.35, 0.2, s, an * rad * H, t * reachS * H, 0, 1); }
     }
     for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) { const q = l0 + i * (sides + 1) + k, c = q + sides + 1; out.tri(q, c, q + 1); out.tri(q + 1, c, c + 1); }
   }
-  // the leaf sheets on the mound: an ellipsoid round (0, 0.3, 0), radii (0.92, 0.70, 0.92) of the frame, flattened at
-  // the ground; sheets point out and up, the outer ones lit, the inner ones in the mound's shade
+  // the clumps: [x, z, radius across, height] in the frame; each leaf sheet stands on one (the big one takes the most), pointing
+  // out and up, the outer ones lit, the inner ones in the clump's shade
+  const LOBES = [[0.30, 0.14, 0.56, 0.34], [-0.40, -0.20, 0.46, 0.24], [0.05, -0.45, 0.27, 0.18], [-0.10, 0.40, 0.25, 0.14]];
   for (let i = 0; i < NL; i++) {
-    const a = i * 2.39996 + rnd() * 0.4, ph = Math.acos(1 - 1.05 * (i + 0.5) / NL) * (0.85 + 0.25 * rnd()), deep = 0.66 + 0.46 * rnd() * rnd();   // (a few sheets stand out of the mound: a ragged outline)
+    const lobe = LOBES[i % 7 < 3 ? 0 : i % 7 < 5 ? 1 : i % 7 - 3], lr = lobe[2] * R / 1.04, lh = lobe[3];
+    const a = i * 2.39996 + rnd() * 0.4, ph = Math.acos(1 - 1.05 * (i + 0.5) / NL) * (0.85 + 0.25 * rnd()), deep = 0.55 + 0.6 * rnd() * rnd();   // (some sheets stand out of the clump: a ragged outline)
     const dir = [Math.cos(a) * Math.sin(ph), Math.cos(ph), Math.sin(a) * Math.sin(ph)];
-    const c = [dir[0] * 0.82 * R * deep, Math.max(0.04, 0.26 + dir[1] * 0.60 * deep - 0.04), dir[2] * 0.82 * R * deep];
-    const size = (0.17 + 0.10 * rnd()) * (1.2 - 0.5 * dir[1]);
+    const c = [lobe[0] + dir[0] * lr * deep, Math.max(0.03, 0.05 + dir[1] * lh * deep), lobe[1] + dir[2] * lr * deep];
+    const size = (0.11 + 0.09 * rnd()) * (1.2 - 0.5 * dir[1]);
     const n = norm([dir[0] * 0.8, dir[1] + 0.35, dir[2] * 0.8]);
     // two axes in the sheet's plane
     let u = norm([n[2], 0, -n[0]]); if (!isFinite(u[0]) || Math.hypot(u[0], u[2]) < 1e-3) u = [1, 0, 0];
     const w = norm([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);
     const tw = (rnd() - 0.5) * 1.2, cu = Math.cos(tw), su = Math.sin(tw);
     const U = [u[0] * cu + w[0] * su, u[1] * cu + w[1] * su, u[2] * cu + w[2] * su], Wv = [w[0] * cu - u[0] * su, w[1] * cu - u[1] * su, w[2] * cu - u[2] * su];
-    const ao = 0.35 + 0.6 * smooth(0.55, 1.0, deep) * (0.55 + 0.45 * smooth(0.0, 0.5, c[1])), open = 0.25 + 0.75 * smooth(0.3, 1.0, dir[1] * deep);
+    c[1] = Math.max(c[1], 0.01 + size * (Math.abs(U[1]) + Math.abs(Wv[1])));   // the whole sheet over the ground (no corner pressed flat: its normals stay its own)
+    const ao = 0.3 + 0.65 * smooth(0.55, 1.0, deep) * (0.5 + 0.5 * smooth(0.0, 0.3, c[1])), open = 0.25 + 0.75 * smooth(0.3, 1.0, dir[1] * deep);
     const v0 = out.nv;
     // a 3 × 3 grid, bowed: the middle a little proud, so the sheet is a cupped cluster, not a plate
     for (let j = 0; j <= 2; j++) for (let k = 0; k <= 2; k++) {

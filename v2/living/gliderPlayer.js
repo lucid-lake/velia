@@ -14,7 +14,8 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on) }   pro: the Sim flight is picked (the real polar,
+//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }
+//     film: a film take's page (?filmcam=1): G.film(pose) is honoured.   pro: the Sim flight is picked (the real polar,
 //     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
 //     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
@@ -25,7 +26,7 @@
 //     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null; startCarried: the start a reload carried the glider
 //     to (main.js reloadForPick), or null; smoke: the wingtip smoke's drawing (render/wingSmoke.js) or null; smokePick: G's choice kept
 //     on this device (true, or false: off until a player turns it on, in a course too); setSmoke saves G's choice; winchedOnce,
-//     setWinched: the winch launch seen once (kept); airfield(line): the airfield's props for the runway in use (render/airfieldParts.js)
+//     setWinched: the winch launch seen once (kept); airfield(line, winch): the airfield's props for the runway in use, winch: a winch launch (render/airfieldParts.js)
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds(); entering: an entry waits
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
@@ -69,7 +70,6 @@ import { hillNear, rampFor, runAt, releaseOf, HILL } from '../sim/hillLaunch.js'
 import { airfieldNear, lineup, createWinch, winchFlight, AIRFIELD } from '../sim/glider/airfield.js';
 import { createHandsOff, RIDGE } from '../sim/glider/ridgeLine.js';
 import { createSkim } from '../sim/glider/skim.js';
-import { createSpeedLines } from '../sim/glider/speedLines.js';
 import { createGoals } from '../sim/glider/goals.js';
 import { BAY_PLACES } from '../sim/anchorages.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
@@ -117,8 +117,10 @@ export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglide
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, treesWaitS: 1.5, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
   motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9, rM: Object.freeze([8, 30]) }),
-  // the arcade's lift columns drawn: the motes through 240 m of the column round the eye, out to 60 m from its core, rising at its lift
-  columns: Object.freeze({ perThermal: 40, nearM: 600, upM: 240, rise: 4, rM: Object.freeze([6, 60]) }) });
+  // the arcade's lift columns drawn: the motes through 240 m of the column round the eye, out to 60 m from its core, rising at its lift,
+  // seen only from in or beside the column: a mote k of its strength within fadeM[0] m of the eye, fading to none at fadeM[1] (a far
+  // column's motes would be pale specks on the open sky)
+  columns: Object.freeze({ perThermal: 40, upM: 240, rise: 4, rM: Object.freeze([6, 60]), fadeM: Object.freeze([50, 150]), k: 0.6 }) });
 // the first flight's lines on the skipper's line (once ever each, ui/leanSkipper.js): how to bank 0.8 s after the launch, how to flare the
 // first time below 40 m over land; a finger's words where the flying finger is on
 export const TIPS = Object.freeze({
@@ -210,7 +212,7 @@ export function createGliderPlayer(ctx) {
   const goals = createGoals({ island: { x: isle.at[0], z: isle.at[1], topM: Math.max(0, height(isle.at[0], isle.at[1])), name: 'Fannette Island' }, ridges: sites?.ridges ?? [] });
   // a low pass flushes the jays: under FLUSH_M over the crowns, once a FLUSH_CELL m cell a minute, from the crowns ahead of the wing
   const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
-  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim(), lines = createSpeedLines(), groundV = { x: 0, y: 0, z: 0 };   // the thermals' motes (160 at most), then the feet's spray and the arcade's speed lines, or the crash's particles
+  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray, or the crash's particles
   const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
   const skyLives = [], skyRec = { clouds: [], n: 0, version: 0, x: 0, z: 0, ceilM: thermals.T.ceilM, t: -Infinity, hour: NaN, air: null };   // self.sky
   let sprayN = 0;
@@ -219,7 +221,7 @@ export function createGliderPlayer(ctx) {
   const smokeOn = () => !!ctx.smokePick?.();
   const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
-  let moteN = 0, endCard = null, dials = null;
+  let moteN = 0, endCard = null, dials = null, filmCam = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
   const VARIO_S = 1, VARIO_K = 1 - Math.exp(-DT / VARIO_S);
@@ -366,14 +368,14 @@ export function createGliderPlayer(ctx) {
     S.run = L.ramp ? { ramp: L.ramp, t: 0, going: false, pose: {}, tipIn: TIPS.run.afterS } : null;
     // a winch launch: lined up on the runway until the cable is taken up; the craft waits at the release (sim/glider/airfield.js)
     S.winch = L.winch ? { W: createWinch(L.winch, height), cable: [], tipIn: TIPS.winch.afterS } : null;
-    ctx.airfield?.(L.winch ?? fieldLine());   // the club's props, the truck at the far end of the runway in use (render/airfieldParts.js)
+    ctx.airfield?.(L.winch ?? fieldLine(), !!L.winch);   // the club's props; the truck at the far end of the runway for a winch launch, else parked (render/airfieldParts.js)
     S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = S.pro ? -1 : TIPS.brake.afterS;
     S.flareTip = false; S.diveTip = !L.ridge && !L.ramp && !L.winch; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
     if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
     S.holdUntil = -1;   // the next frame is the flight's own view
-    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); lines.reset(); sprayN = 0; goals.begin();
+    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
     // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
     const wall = sites?.ridges?.[0];
     if (wall) ctx.birds?.()?.ridgeBeat?.({ path: wall.path, side: wall.side, wing: hawkWing });
@@ -875,19 +877,22 @@ export function createGliderPlayer(ctx) {
   }
   // the motes: pollen and dust lifting in a slow spiral at the working thermals' bases within 450 m of the eye; in the arcade the
   // lift columns: the same motes spread through the column round the eye's height (PLAY.columns), rising fast, so the column shows
+  // round a craft that is in it or beside it
   function stepMotes(eye) {
     moteN = 0;
     if (!S.craft || !eye) return;
     const M = S.pro ? PLAY.motes : PLAY.columns, n = air.cues({ x: eye[0], z: eye[2] }, cues, 4);
     for (let i = 0; i < n && moteN < 160; i++) {
       const q = cues[i], y0 = S.pro ? q.y0 : Math.max(q.y0, eye[1] - M.upM / 2);
-      if (Math.hypot(q.x - eye[0], S.pro ? q.y0 - eye[1] : 0, q.z - eye[2]) > M.nearM + M.upM) continue;
+      if (S.pro ? Math.hypot(q.x - eye[0], q.y0 - eye[1], q.z - eye[2]) > M.nearM + M.upM : Math.hypot(q.x + q.leanX * (eye[1] - q.y0) - eye[0], q.z + q.leanZ * (eye[1] - q.y0) - eye[2]) > M.fadeM[1] + M.rM[1]) continue;
       const rise = M.rise * 0.6 * q.strength * 3.0;
       for (let k = 0; k < M.perThermal && moteN < 160; k++) {
         const h = ((tReal * rise + k * 13.7 + q.phase * 40) % M.upM + M.upM) % M.upM, ang = k * 2.39996 + tReal * 0.25 * (1 + (k % 3) * 0.2), rr = M.rM[0] + (M.rM[1] - M.rM[0]) * ((k * 0.618034) % 1);
-        const o = moteN * 4, lean = y0 - q.y0 + h;
-        motes[o] = q.x + Math.cos(ang) * rr + q.leanX * lean; motes[o + 1] = y0 + 1 + h; motes[o + 2] = q.z + Math.sin(ang) * rr + q.leanZ * lean;
-        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength);
+        const o = moteN * 4, lean = y0 - q.y0 + h, x = q.x + Math.cos(ang) * rr + q.leanX * lean, y = y0 + 1 + h, z = q.z + Math.sin(ang) * rr + q.leanZ * lean;
+        const near = S.pro ? 1 : M.k * smooth(M.fadeM[1], M.fadeM[0], Math.hypot(x - eye[0], y - eye[1], z - eye[2]));
+        if (near <= 0) continue;
+        motes[o] = x; motes[o + 1] = y; motes[o + 2] = z;
+        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength) * near;
         moteN++;
       }
     }
@@ -1031,11 +1036,7 @@ export function createGliderPlayer(ctx) {
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: (c.kTurn ?? 1) * Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       fillDrawPose();
-      // the arcade's speed lines past the eye: none at cruise, full at the top speed, the flow's share beside it; none under Reduce Motion
-      groundV.x = c.v.x + c.w.x; groundV.y = c.v.y + c.w.y; groundV.z = c.v.z + c.w.z;
-      const up = land.state === 'aloft' && !S.pro && !ctx.reduced?.(), fast = up ? Math.max(smooth(c.speeds.cruiseMs, c.speeds.topMs, V), 0.6 * c.flow) : 0;
-      const lineN = lines.step(lastCam.pos, groundV, fast, motes, moteN + sprayN, MOTES_MAX);
-      let pose = drawPose, nFx = moteN + sprayN + lineN;
+      let pose = drawPose, nFx = moteN + sprayN;
       if (land.state === 'aloft' || land.state === 'flare') poses.push(tReal, drawPose);
       // the crash's particles alone: the thermals' pollen, held still while the replay runs back, hung over it as pale dots
       else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = show.fx(motes, 0, MOTES_MAX); }
@@ -1131,6 +1132,17 @@ export function createGliderPlayer(ctx) {
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);
       return true;
     },
+    // a film take's camera (?filmcam=1; tools/film/glider.mjs): the pose { pos, target, fov } is drawn in the view's place until a null
+    // hands the view back; answers where the wing is drawn and its velocity over the ground, for the take's next pose
+    film(pose) {
+      if (ctx.film && pose !== undefined) filmCam = pose && { pos: [...pose.pos], target: [...pose.target], up: [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 };
+      const k = S.craft;
+      if (!k) return null;
+      // on the ramp the pilot's own pace down the deck; on the cable the launch's velocity; else the flight's over the ground
+      const run = S.run ? (S.run.going ? drawn.airspeed : 0) : -1, wn = S.winch ? 0 : 1;
+      const v = run >= 0 ? [Math.sin(drawn.heading) * run, 0, -Math.cos(drawn.heading) * run] : [k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn];
+      return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, vx: v[0], vy: v[1], vz: v[2] };
+    },
     hold(keys) { const c = held.has('KeyC'); held.clear(); for (const k of keys ?? []) held.add(k); if (!c && held.has('KeyC')) S.viewEdge = true; },   // the page tests' and captures' hands (C pressed: the next view)
     get hands() { return { roll: +ctl.roll.toFixed(3), pitch: +ctl.pitch.toFixed(3), finger: !!finger, pad: { roll: padIn.roll, pitch: padIn.pitch } }; },   // the merged command and its sources (the page tests)
     column: (y) => columnAt(y),   // the launch column's centre at height y (where the eagle circles), or null
@@ -1150,5 +1162,14 @@ export function createGliderPlayer(ctx) {
         smoke: { on: smokeOn(), ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };
+  if (ctx.film) {   // the film camera over the view: the view steps on under it, the frame's eye (the motes, the gusts, the wing's detail) is the film's
+    const view = self.camera;
+    self.camera = (dt, c, orbit) => {
+      const out = view(dt, c, orbit);
+      if (!filmCam || !S.active || !S.craft) return out;
+      Object.assign(lastCam, filmCam, { pos: [...filmCam.pos], target: [...filmCam.target], up: [...filmCam.up] });
+      return filmCam;
+    };
+  }
   return self;
 }

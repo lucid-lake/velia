@@ -576,9 +576,20 @@ export function createChartplotter({ root = document.body, terrain, shoreline = 
   const stats = { redraws: 0, drawMs: [], updateMs: [], maxDrawMs: 0 };
   const P = [0, 0], Q = [0, 0];
   function drawBase(g, view, rWorld, wc, night, coarse = false) {
-    if (far) drawLayer(g, view, rWorld, wc, night, far);
+    if (far) { drawBeyond(g, view, rWorld, wc, night); drawLayer(g, view, rWorld, wc, night, far); }
     if (coarse && far?.bases.day && (night < 0.02 || far.bases.night)) return;   // the glance's wide scales: the lake's base alone (the bay's, still building in slices, showed as a box)
     drawLayer(g, view, rWorld, wc, night, fine);
+  }
+  // past the lake's base all is land (the lake lies well inside it): the land's flat tone there, never the chart's dark ground, so
+  // another dial's map carried past the base (a glider far up a valley) still reads as ground
+  function drawBeyond(g, view, rWorld, wc, night) {
+    const r = rWorld * 1.45, LB = far.B;
+    if (wc[0] - r >= LB.x0 && wc[0] + r <= LB.x1 && wc[1] - r >= LB.z0 && wc[1] + r <= LB.z1) return;
+    g.save();
+    g.translate(view.ox, view.oy); g.rotate(-view.rot); g.scale(1 / view.mPerPx, 1 / view.mPerPx); g.translate(-view.cx, -view.cz);
+    g.beginPath(); g.rect(wc[0] - r, wc[1] - r, 2 * r, 2 * r); g.rect(LB.x0, LB.z0, LB.x1 - LB.x0, LB.z1 - LB.z0);
+    g.fillStyle = rgba(lerp3(PALETTES.day.land, PALETTES.night.land, night), 1); g.fill('evenodd');
+    g.restore();
   }
   function drawLayer(g, view, rWorld, wc, night, { B, BW, BH, mpp: baseM, bases }) {
     const PLOT = { baseM };

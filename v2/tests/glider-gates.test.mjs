@@ -81,3 +81,23 @@ test('the proximity banners and the landing\'s rings: the same calm metric lines
     assert.ok(segs.length > 0 && segs.every((s) => s.flags === LINE_METRIC && s.glow === 0 && s.w > 0 && s.w <= 0.5), `${id}: ${segs.length} metric lines, none over 0.5 m`);
   }
 });
+
+test('the landing\'s rings: slim (a third of a gate\'s ring or less), calm, and laid over the ground they cross in a smooth line, never one flat disc over a slope', () => {
+  const C = courseOf('tea-time'), out = new Float32Array(MAX_GATE_SEGMENTS * SEG_FLOATS), [cx, cz] = C.target.at;
+  // a slope of 0.3 with a 1 m boulder on the outer ring's east side
+  const slope = (x, z) => 20 + 0.3 * (z - cz) + (Math.hypot(x - cx - 12, z - cz) < 1 ? 1 : 0);
+  const n = gateSegments(C, 0, slope, out), segs = read(out, n);
+  assert.equal(n, 3 * GATES.targetSegs);
+  assert.ok(segs.every((s) => s.w <= GATES.w.ring / 3 + 1e-6), `each ${GATES.w.paint} m wide against a gate's ${GATES.w.ring} m`);
+  assert.ok(segs.every((s) => s.alpha <= 0.6 * 255 + 1), 'no ring over 0.6 of the ink');
+  let under = Infinity, over = 0, lo = Infinity, hi = -Infinity, step = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * SEG_FLOATS;
+    for (const q of [o, o + 4]) { const d = out[q + 1] - slope(out[q], out[q + 2]); under = Math.min(under, d); over = Math.max(over, d); lo = Math.min(lo, out[q + 1]); hi = Math.max(hi, out[q + 1]); }
+    step = Math.max(step, Math.abs(out[o + 5] - out[o + 1]) / Math.hypot(out[o + 4] - out[o], out[o + 6] - out[o + 2]));
+  }
+  assert.ok(under >= GATES.layM - 1e-3, `no point under its ground (${under.toFixed(3)} m over it at the least)`);
+  assert.ok(over < 2.5, `none far over it (${over.toFixed(2)} m at the most, on a 0.3 slope with a boulder)`);
+  assert.ok(hi - lo > 5, `the outer ring follows the slope (${(hi - lo).toFixed(1)} m from its low side to its high side)`);
+  assert.ok(step < 0.5, `a smooth line: no span steeper than 0.5 (${step.toFixed(2)}), the boulder's 1 m step spread out`);
+});

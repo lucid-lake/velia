@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WING, WINGLET, WHEELS, DOOR, CANOPY, YAW_STRING, TAIL, FRAME_CODE, bodyAt, bulgeAt, wingAt, BODY } from '../render/sailplaneMesh.js';
-import { GLIDER_WGSL, SAIL_GEAR, createGliderRender } from '../render/glider.js';
+import { GLIDER_WGSL, SAIL_GEAR, WOOL, createGliderRender } from '../render/glider.js';
 import { yawSwing, yawRest, YAW } from '../render/yawString.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { POLARS } from '../sim/glider/polars.js';
@@ -76,6 +76,23 @@ test('the yaw string: red wool on the glass ahead of the pilot, taped at its fro
     return S.expr('p.x += ', { along, uc: { x: 1 }, GI: new Proxy([], { get: (t, k) => (k === '3' ? r3 : r) }), tan: Math.tan }); };
   assert.ok(flutter(0) === 0 && Math.abs(flutter(30)) > 0.3 * YAW_STRING.flutterM && Math.abs(flutter(60) - 1.5 * flutter(30)) < 1e-9, `its flutter in the air: ${flutter(30)}`);
   assert.ok(BODY.noseZ < CANOPY.z0, 'ahead of the pilot under the glass');
+});
+
+test('the yaw string is drawn as wool yarn: wide enough to read from the seat, lying in a double bend, a frayed tuft at its end, fluttering in two beats; a matte red-orange, never a ruled pure-red line', () => {
+  const at = (u, x = 1) => { const S = wgslScope(W, 'let mid = '); return S.lets(['mid', 'side', 'half', 'lie'], { uc: { x: u }, p: { x } }); };
+  assert.ok(2 * at(0).half >= 0.006 && 2 * at(0.8).half >= 0.004, `the yarn ${(2000 * at(0).half).toFixed(1)} mm wide at the tape, ${(2000 * at(0.8).half).toFixed(1)} mm near its end (a hairline read as a laser)`);
+  assert.ok(at(1).half > at(0.85).half + 0.001, 'a frayed tuft at the free end');
+  assert.equal(at(0.5, -1).side, -1); assert.equal(at(0.5, 1).side, 1);
+  // the centre line against the straight chord from the tape to the free end: off it to both sides (a double bend), by 2 mm or more
+  const us = Array.from({ length: 21 }, (_, i) => i / 20), off = us.map((u) => at(u).lie - at(1).lie * u);
+  assert.ok(Math.max(...off) > 0.002 && Math.min(...off) < -0.002, `the lie's offsets from a ruled line: ${(1000 * Math.min(...off)).toFixed(1)} to ${(1000 * Math.max(...off)).toFixed(1)} mm`);
+  // its flutter at 30 m/s: the free end's swing over a second, 5 mm or more peak to peak, and not one pure beat (its peaks differ)
+  const fl = (t) => { const S = wgslScope(W, 'let along = max(p.z'), { along } = S.lets(['along'], { p: { z: CANOPY.z0 } }), r = { x: 0, y: 0, z: 0, w: t }, r3 = { x: 1, y: 0, z: 30, w: t };
+    return S.expr('p.x += ', { along, uc: { x: 1 }, GI: new Proxy([], { get: (o, k) => (k === '3' ? r3 : r) }), tan: Math.tan }); };
+  const ys = Array.from({ length: 600 }, (_, i) => fl(i / 600)), peaks = ys.filter((y, i) => i > 0 && i < 599 && y > ys[i - 1] && y >= ys[i + 1]);
+  assert.ok(Math.max(...ys) - Math.min(...ys) >= 0.005, `the free end flutters ${(1000 * (Math.max(...ys) - Math.min(...ys))).toFixed(1)} mm`);
+  assert.ok(Math.max(...peaks) - Math.min(...peaks) > 0.001, 'an uneven flutter, never one metronome beat');
+  assert.ok(WOOL.dye[1] / WOOL.dye[0] > 0.06 && WOOL.dye[0] > 5 * WOOL.dye[1] && WOOL.ply.dark > 0.2 && WOOL.round > 0.3, `matte red-orange yarn with plies and round flanks (${WOOL.dye})`);
 });
 
 test('the yaw string\'s taped end on the canopy\'s outer face (within 1 cm of the modelled glass) under a clear tape tab; swung by a slip, its free end lies on the pane, never in the air', () => {
