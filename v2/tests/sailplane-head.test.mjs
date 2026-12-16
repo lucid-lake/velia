@@ -150,12 +150,14 @@ test('the whole trailing edge is hinged: the flaps inboard of the ailerons carry
   assert.ok(SAIL_FLAP.span[1] === SAIL_AIL.span[0] && SAIL_FLAP.gapM > 0.002, 'the flap runs to the aileron, a gap between');
 });
 
-test('every pilot keeps their colours (a blue jacket over khaki trousers, never one grey); a crash\'s needles fall as dark debris, never pale dots', async () => {
+test('every pilot keeps their colours (a blue jacket over khaki trousers, never one grey); a crash\'s needles fall brown-green, never black specks nor pale dots; its spray grey-blue, never snow-white', async () => {
   const { STAND_IN, MOTE_ALB } = await import('../render/glider.js');
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
   assert.ok(chroma(STAND_IN.top) > 0.6 && STAND_IN.top[2] > STAND_IN.top[0], `a blue jacket (${STAND_IN.top.map((x) => x.toFixed(3))})`);
   assert.ok(chroma(STAND_IN.trouser) > 0.25 && STAND_IN.trouser[0] > STAND_IN.trouser[2] && lum(STAND_IN.trouser) > 1.3 * lum(STAND_IN.top), 'khaki trousers, lighter than the jacket');
-  assert.ok(lum(MOTE_ALB[1]) < 0.06, 'the needles dark');
+  const [r, g, b] = MOTE_ALB[1];
+  assert.ok(lum(MOTE_ALB[1]) > 0.08 && lum(MOTE_ALB[1]) < 0.2 && g >= r && r > 1.5 * b, `the needles brown-green (${MOTE_ALB[1]})`);
+  assert.ok(lum(MOTE_ALB[3]) < 0.7 && MOTE_ALB[3][2] > MOTE_ALB[3][0], `the spray grey-blue (${MOTE_ALB[3]})`);
 });
 
 test('the hang glider\'s leg bag carries its compression straps in the webbing\'s grey, a ladder lock on each side; none between them nor under the belly', async () => {

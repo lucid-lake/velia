@@ -129,17 +129,23 @@ const refl = (d, n) => { const k = 2 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2])
 const levelView = (V, n = [1, 0, 0]) => { const S = wgslScope(GLIDER_LOOK_WGSL, 'fn levelView('), env = { V: { x: V[0], y: V[1], z: V[2] }, n: { x: n[0], y: n[1], z: n[2] }, vec3f: (...a) => a, normalize: norm };
   return S.expr('return ', { ...env, ...S.lets(['k'], env) }); };
 
-test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', async () => {
+test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror), and a crash\'s shed panel', async () => {
   await loadCraftsFromDisk();
   const obj = (label) => ({ label, createView: () => ({}) }), writes = new Map();
   const device = new Proxy({ createBuffer: (d) => obj(d?.label), queue: { writeBuffer: (b, off, data) => { if (b?.label) writes.set(b.label, Float32Array.from(data)); } } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
   const reg = { shader: () => ({}), add() {}, get: () => ({}), group: () => null };
   const ground = (x, z) => 1900 + 0.01 * x - 0.02 * z;
   const R = createGliderRender({ device, reg, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, shadow: { view: {}, sampler: {}, buffer: {} }, height: ground });
-  // the height row is the record's last (render/glider.js REC = GR + 1)
-  const at = (x, y, z) => { R.update({ craft: 'sailplane', x, y, z, heading: 0, pitch: 0, bank: 0, t: 0 }, null, 0, [x, y + 1, z + 20], 1000); const I = writes.get('glider-instance'); return I[I.length - 4]; };
+  // the height row is the record's third last, before the shed panel's two (render/glider.js GR, SR = GR + 1, REC = SR + 2)
+  const at = (x, y, z) => { R.update({ craft: 'sailplane', x, y, z, heading: 0, pitch: 0, bank: 0, t: 0 }, null, 0, [x, y + 1, z + 20], 1000); const I = writes.get('glider-instance'); return I[I.length - 12]; };
   assert.ok(Math.abs(at(100, 2200, 0) - (2200 - ground(100, 0))) < 1e-3, 'over the ground under it');
   assert.ok(Math.abs(at(-300, 2050, 500) - (2050 - ground(-300, 500))) < 1e-3, 'another place, another height');
+  // a crash's shed panel rides in the record's last two rows: its side, its joint and its tip in the airframe's frame; none when whole
+  const shed = (sh) => { R.update({ craft: 'sailplane', x: 0, y: 2100, z: 0, heading: 0, pitch: 0, bank: 0, t: 0, shed: sh }, null, 0, [0, 2101, 20], 1000); return [...writes.get('glider-instance').slice(-8)]; };
+  const rows = shed({ side: -1, joint: [-5.1, 3.2, 0.4], tip: [-7.3, 4.9, 1.1] });
+  assert.deepEqual(rows.map((v) => +v.toFixed(3)), [-1, -5.1, 3.2, 0.4, -7.3, 4.9, 1.1, 0], 'the panel where the tumble left it');
+  assert.equal(shed(null)[0], 0, 'a whole wing: no panel shed');
+  assert.equal(R.stats.shed, 0);
 });
 
 test('the ground\'s mirror: the land\'s stands near, hazed to the sky far off, its patches faded to their mean once a pixel spans them', () => {

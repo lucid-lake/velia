@@ -110,10 +110,11 @@ test('Reduce Motion: no replay, a plain cut to the still tripod with the word un
   const r = run(top, k, { reduced: true });
   assert.deepEqual([...new Set(r.frames.map((f) => f.phase))], ['live', 'still', 'rest']);
   assert.ok(r.frames.filter((f) => f.phase === 'still').every((f) => f.word), 'the word over the still');
-  // the sailplane cuts: the replay at once, ending before the contact, then nothing drawn
+  // a cut crash (an open pilot into a crown over 80 km/h): the replay at once, ending before the contact, then nothing drawn
   let s = null;
   for (let x = -600; x < 600 && !s; x += 37) s = crashOf(top, POLARS.sailplane, { x, z: 100, up: 8, heading: Math.PI / 2, ctl: () => ({ pitch: 1, roll: 0 }) });
-  assert.ok(s?.end.cut, 'the sailplane cuts');
+  assert.equal(s?.end.cut, false, 'the sailplane\'s crash is shown (its pilot in a closed cockpit)');
+  s = { ...s, end: { ...s.end, cut: true } };
   const c = run(top, s);
   assert.equal(c.frames[0].phase, 'replay', 'the replay at once');
   assert.ok(c.frames.filter((f) => f.phase === 'replay').every((f) => f.pose && Math.hypot(f.pose.x - s.pose.x, f.pose.z - s.pose.z) > 0.5), 'never the contact');
@@ -133,9 +134,10 @@ test('a fuzz of 200 crashes, every craft: the camera never under the crowns or t
     if (!k) continue;
     n++; kinds[k.end.cause] = (kinds[k.end.cause] ?? 0) + 1;
     const { frames: F, show } = run(top, k);
-    // the hit ends within 5 m of the contact (of the wingtip a branch caught: the wing yaws round it), never under the ground
+    // the hit ends within 5 m of the contact (of the wingtip or the wing panel a branch caught: the wing yaws round it; of the
+    // sailplane's half span: its 15 m wing yaws round and its fuselage slides on), never under the ground
     if (!k.end.cut) {
-      const r = show.stopPose(4, {}), d = Math.hypot(r.x - k.pose.x, r.z - k.pose.z), tip = /^tip/.test(show.stats().tumble.caught ?? '');
+      const r = show.stopPose(4, {}), d = Math.hypot(r.x - k.pose.x, r.z - k.pose.z), tip = /^(tip|joint)/.test(show.stats().tumble.caught ?? '') || polar.id === 'sailplane';
       if (!(d <= 5 + (tip ? polar.spanM / 2 : 0) && r.y >= Math.max(0, height(r.x, r.z)) - 1.5)) far.push(`${n} ${polar.id} ${k.end.cause}: ${d.toFixed(1)} m off, ${(r.y - height(r.x, r.z)).toFixed(1)} m up`);
     }
     for (const f of F) {
@@ -143,10 +145,12 @@ test('a fuzz of 200 crashes, every craft: the camera never under the crowns or t
       const gap = f.pos[1] - top.at(f.pos[0], f.pos[2]);
       worst = Math.min(worst, gap);
       assert.ok(gap >= 1, `crash ${n} (${polar.id}, ${k.end.cause}) ${f.phase}: the camera ${gap.toFixed(2)} m over the surface`);
-      // the craft's middle, wherever it is not buried in a crown deeper than a line of sight reaches (a pilot hanging inside one)
+      // the craft's middle, wherever it is not buried in a crown deeper than a line of sight reaches (a pilot hanging inside one, the
+      // sailplane slid down under its neighbours' crowns: the highest crown within 2 m round it)
       const mid = f.pose && [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z];
       if (f.phase === 'replay') replays++;
-      if (f.phase === 'replay' && mid && mid[1] >= top.at(mid[0], mid[2]) - REPLAY.losEndM / 2 && !sees(f.pos, mid, (x, z) => top.at(x, z))) hidden++;
+      const cover = mid && Math.max(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => top.at(mid[0] + (k < 8 ? 2 * Math.cos(k * Math.PI / 4) : 0), mid[2] + (k < 8 ? 2 * Math.sin(k * Math.PI / 4) : 0))));
+      if (f.phase === 'replay' && mid && mid[1] >= cover - REPLAY.losEndM / 2 && !sees(f.pos, mid, (x, z) => top.at(x, z))) hidden++;
     }
   }
   assert.equal(n, 200, `${n} crashes in ${tries} tries`);
@@ -173,25 +177,39 @@ test('the tripod: beside the line, clear of the surface by 3 m, every point of t
   assert.ok(path.every((q) => sees(up.pos, q, deep)) || up.pos[1] >= 200, `rises: ${up.pos}`);
 });
 
-test('the particles: needles fall from a crown over 1.5 s, a dust puff for 1.2 s, the splash (a ring, a column, the foam) never under the lake; deterministic', () => {
-  const out = new Float32Array(256 * 4), at = { x: 0, y: 20, z: 0 };
+test('the particles: a burst of needles and twigs from a crown, a dust puff for 1.2 s, the splash (a few soft drops, one foam sheet) never under the lake; deterministic', () => {
+  const out = new Float32Array(256 * 4), at = { x: 0, y: 20, z: 0 }, kindOf = (i) => Math.floor(out[4 * i + 3] / 2);
   for (const [kind, F] of Object.entries(FX)) {
-    const n = crashFx(kind, 0.5, at, out, 0, 256), again = new Float32Array(256 * 4), all = F.n + (F.column?.n ?? 0) + (F.foam?.n ?? 0);
+    const n = crashFx(kind, 0.5, at, out, 0, 256), again = new Float32Array(256 * 4), all = F.n + (F.column?.n ?? 0) + (F.foam ? 1 : 0);
     crashFx(kind, 0.5, at, again, 0, 256);
     assert.ok(n > 0.6 * F.n && n <= all, `${kind}: ${n}`); assert.deepEqual([...out.slice(0, 4 * n)], [...again.slice(0, 4 * n)], `${kind}: the same each time`);
-    for (let i = 0; i < n; i++) assert.equal(Math.floor(out[4 * i + 3] / 2), F.kind, `${kind}: its shader kind`);
-    const life = Math.max(F.s, F.column?.s ?? 0, F.foam ? F.foam.from + 0.3 + F.foam.s : 0);
+    for (let i = 0; i < n; i++) assert.ok([F.kind, F.twigKind, F.foam?.kind].includes(kindOf(i)), `${kind}: its shader kind (${kindOf(i)})`);
+    const life = Math.max(F.s, F.column?.s ?? 0, F.foam ? F.foam.from + F.foam.s : 0);
     assert.equal(crashFx(kind, life + 0.5, at, out, 0, 256), 0, `${kind}: gone after its life`);
   }
-  // the splash: its column up over 2 m at 0.5 s; its foam still on the water at 3 s, spread past 3 m
-  const sp = new Float32Array(256 * 4), on = (t) => { const n = crashFx('water', t, { x: 0, y: 0, z: 0 }, sp, 0, 256); return Array.from({ length: n }, (_, i) => [sp[4 * i], sp[4 * i + 1], sp[4 * i + 2]]); };
-  assert.ok(Math.max(...on(0.5).map((q) => q[1])) > 2, 'the column thrown up');
-  const foam = on(3);
-  assert.ok(foam.length >= 20 && foam.every((q) => q[1] < 0.1) && Math.max(...foam.map((q) => Math.hypot(q[0], q[2]))) > 3, `the foam at 3 s: ${foam.length} flecks`);
+  // the splash: a few drops (never a snowfall of them) and a short column thrown up over 2 m at 0.5 s; then one foam sheet on the
+  // water, its edge spreading past 5 m by 3 s, fading
+  const sp = new Float32Array(256 * 4), on = (t) => { const n = crashFx('water', t, { x: 0, y: 0, z: 0 }, sp, 0, 256); return Array.from({ length: n }, (_, i) => ({ y: sp[4 * i + 1], kind: Math.floor(sp[4 * i + 3] / 2), a: sp[4 * i + 3] % 2 })); };
+  const drops = (t) => on(t).filter((q) => q.kind === FX.water.kind);
+  assert.ok(Math.max(...drops(0.5).map((q) => q.y)) > 2, 'the column thrown up');
+  assert.ok(Math.max(...[0.1, 0.3, 0.5, 0.8].map((t) => drops(t).length)) <= 24 && drops(0.3).every((q) => q.a <= 0.6), 'a few soft drops');
+  const sheet = (t) => on(t).filter((q) => q.kind === FX.water.foam.kind);
+  assert.equal(sheet(0.1).length, 0, 'no foam before it lands'); assert.equal(sheet(3).length, 1, 'one foam sheet');
+  assert.ok(sheet(3)[0].y > 5 && sheet(3)[0].y > sheet(1)[0].y && sheet(1)[0].y > sheet(0.4)[0].y, `its edge spreads: ${[0.4, 1, 3].map((t) => sheet(t)[0].y.toFixed(1))} m`);
+  assert.ok(sheet(4)[0].a < sheet(1)[0].a, 'and fades');
   assert.ok(FX.trees.n >= 40 && FX.trees.n <= 80 && FX.ground.n === 30);
-  const a = new Float32Array(256 * 4), b = new Float32Array(256 * 4);
-  crashFx('trees', 0.3, at, a, 0, 256); crashFx('trees', 1.2, at, b, 0, 256);
+  const dust = new Float32Array(256 * 4), nd = crashFx('ground', 0.6, at, dust, 0, 256);
+  assert.ok(Array.from({ length: nd }, (_, i) => dust[4 * i + 3] % 2).every((a) => a <= FX.ground.alpha), 'the dust a thin puff, never pale balls');
+  // the crown's burst: thrown out from the wing, then falling; the twigs fall faster than the needles
+  const a = new Float32Array(256 * 4), b = new Float32Array(256 * 4), c = new Float32Array(256 * 4);
+  crashFx('trees', 0.3, at, a, 0, 256); crashFx('trees', 1.2, at, b, 0, 256); crashFx('trees', 0.02, at, c, 0, 256);
   assert.ok(b[1] < a[1], 'a needle falls');
+  const reach = (o, i) => Math.hypot(o[4 * i] - at.x, o[4 * i + 2] - at.z);
+  assert.ok(reach(a, 1) > reach(c, 1) + 0.5, `thrown out: ${reach(c, 1).toFixed(2)} → ${reach(a, 1).toFixed(2)} m`);
+  const kinds = (o, n) => Array.from({ length: n }, (_, i) => Math.floor(o[4 * i + 3] / 2));
+  const nb = crashFx('trees', 1.2, at, b, 0, 256), kb = kinds(b, nb), drop = (k) => { const ys = kb.map((x, i) => [x, b[4 * i + 1]]).filter(([x]) => x === k).map(([, y]) => y); return at.y - ys.reduce((s, y) => s + y, 0) / ys.length; };
+  assert.ok(kb.filter((k) => k === FX.trees.twigKind).length >= 10, 'small twigs among the needles');
+  assert.ok(drop(FX.trees.twigKind) > drop(FX.trees.kind) + 0.5, `twigs fall faster: ${drop(FX.trees.twigKind).toFixed(1)} vs ${drop(FX.trees.kind).toFixed(1)} m`);
   const w = new Float32Array(256 * 4), nw = crashFx('water', 0.9, { x: 0, y: 0, z: 0 }, w, 0, 256);
   for (let i = 0; i < nw; i++) assert.ok(w[4 * i + 1] >= 0, 'spray over the lake');
   assert.equal(crashFx('trees', 0.5, at, out, 250, 3), 3, 'the room left in the buffer');
@@ -309,4 +327,23 @@ test('the struck crown shakes: its shake starts at full amplitude and dies away 
   assert.equal(hitAmp(0), CROWN_HIT.amp);
   assert.ok(hitAmp(0.5) < hitAmp(0.2) && hitAmp(0.5) > 0.3, `half a second: ${hitAmp(0.5).toFixed(2)} m`);
   assert.equal(hitAmp(4), 0, 'still again by 4 s');
+});
+
+test('the struck crown keeps two or three boughs bent: near the hit\'s height on the trees round it, bent down from the stem and staying so (render/forest.js BOUGH_BENT)', async () => {
+  const { BOUGH_BENT, bentAmt, NEAR_DRAW_WGSL } = await import('../render/forest.js');
+  const { wgslScope } = await import('./helpers/wgslEval.mjs');
+  const src = NEAR_DRAW_WGSL('struct Frame { cam: vec4f }', 1, [{ ni: 3 }]);
+  // droop (m) of a bough rr m long, its tree d m from the hit, dy m off its height, bent by amt
+  const droop = (bough, { d = 1, dy = 0, rr = 2, amt = 1, seed = 77 } = {}) => {
+    const W = wgslScope(src, 'fn boughBent('), env = { bough, wy: 30 + dy, rr, seed, U: { bent: { y: 30, w: amt } }, xz: 0, length: () => d };
+    W.lets(['struck', 'picked'], env); return W.expr('return ', env);
+  };
+  const bent = Array.from({ length: 30 }, (_, k) => droop(k)).filter((v) => v > 0);
+  assert.ok(bent.length >= 4 && bent.length <= 14, `about a third of a crown's boughs in the band: ${bent.length} of 30`);
+  near(bent[0], 2 * Math.tan(BOUGH_BENT.deg * Math.PI / 180), 1e-4, 'its tip bent down by deg');
+  const k = Array.from({ length: 30 }, (_, i) => i).find((i) => droop(i) > 0);
+  assert.equal(droop(k, { d: BOUGH_BENT.treeR + 0.5 }), 0, 'a tree further off untouched');
+  assert.equal(droop(k, { dy: BOUGH_BENT.band + 0.5 }), 0, 'a bough far under the hit untouched');
+  assert.equal(droop(-1), 0, 'the stem and the cards never bent');
+  assert.equal(bentAmt(0), 0); assert.equal(bentAmt(BOUGH_BENT.inS), 1); assert.equal(bentAmt(60), 1, 'still bent a minute on');
 });
