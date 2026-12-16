@@ -17,11 +17,12 @@
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.64, 0.64, 0.62]), waveM: 0.0018, peelM: 0.0003,
   anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
-// the crafts' dyes and paints (linear): a warm subject against the cool lake and forest, each a real pigment held deep and clean,
-// never a toy's bright: dayglo the sailplane's fluorescent red-orange anti-collision paint (its nose, wingtips and fin tip); orange a
-// deep, rich orange cloth (the hang glider's top, the paraglider's canopy); cream an undyed sailcloth; charcoal a dark grey cloth
-export const DYE = Object.freeze({ dayglo: Object.freeze([0.62, 0.09, 0.006]), orange: Object.freeze([0.30, 0.052, 0.002]),
-  cream: Object.freeze([0.46, 0.40, 0.29]), charcoal: Object.freeze([0.030, 0.031, 0.034]) });
+// the crafts' dyes and paints (linear), the game's own palette held as real cloth and paint (muted, never a toy's bright): navy the
+// brand's navy (#1C2340); cream an undyed sailcloth in the brand's cream (#EFE6D2); chart the chart's water blue (#2E6CB2, its 14 m
+// depth tone). The navy is the lake's own: a craft reads against the lake and the forest by its cream or white, the navy and the blue
+// its trim
+export const DYE = Object.freeze({ navy: Object.freeze([0.0116, 0.0168, 0.0513]), cream: Object.freeze([0.50, 0.46, 0.37]),
+  chart: Object.freeze([0.022, 0.120, 0.356]) });
 // the sun through a dyed cloth: the dye's own colour, its brightest channel at 0.9 (a dark cloth passes a dim grey)
 export const throughTint = (c) => { const m = Math.max(...c); return Object.freeze(m < 0.1 ? [0.2, 0.2, 0.21] : c.map((x) => 0.9 * x / m)); };
 // the shore a gloss surface mirrors (linear albedos under the day's light): the conifer forest's dark green (LOOK.land), the granite

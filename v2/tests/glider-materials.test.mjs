@@ -17,9 +17,9 @@ const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const ch = (c) => (...a) => (a.length === 1 ? a[0] : a[c]);   // a vecNf constructor read as its channel c
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
-test('the paraglider\'s canopy glows down on its seated pilot in the dye\'s warm colour by the sun\'s height, none from a sun under the horizon', () => {
+test('the paraglider\'s canopy glows down on its seated pilot in its dyes\' colour by the sun\'s height, none from a sun under the horizon', () => {
   const glow = (sy, ny, c = 0) => wgslScope(PILOT_LIGHT_WGSL, 'if (para >= 0.0)').expr('skyAdd = ', { groundBounce: () => 0, sunPerp: () => 1, s: { y: sy }, nw: { y: ny }, vec3f: ch(c) });
-  assert.ok(Math.abs(glow(1, 1) - PARA_GLOW[0]) < 1e-9 && glow(1, 1, 2) < glow(1, 1, 0), `warm on a face turned up: ${glow(1, 1).toFixed(3)}`);
+  assert.ok([0, 1, 2].every((c) => Math.abs(glow(1, 1, c) - PARA_GLOW[c]) < 1e-4), `the canopy's colour on a face turned up: ${glow(1, 1).toFixed(3)}`);
   assert.equal(glow(-0.2, 1), 0, 'no sun, no glow');
   assert.ok(glow(1, -0.5) < 1e-9, 'none on the faces turned to the ground');
   assert.ok(CANOPY.transmit >= 0.25 && PANELS.transmit.film >= 0.35 && PANELS.transmit.te >= 0.25, 'the sun through the cloth the hero of a backlit shot');
@@ -87,8 +87,8 @@ test('the ailerons turn on their hinge with the roll: the rising wing\'s trailin
 });
 
 test('the hinge\'s sealing tape a cooler, greyer white than the gelcoat (a band a chase camera still sees)', () => {
-  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, sailDayglo: () => 0, v: {}, wing: false, tail: false, au: 0, aa: 0 };
-  const alb = (tape, c) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['glo', 'paint', 'alb'], { ...env, tape, vec3f: ch(c) }).alb;
+  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, sailMarks: () => 0, v: {}, wing: false, tail: false, au: 0, aa: 0 };
+  const alb = (tape, c) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint', 'alb'], { ...env, tape, vec3f: ch(c) }).alb;
   assert.ok(alb(1, 2) / alb(1, 0) > alb(0, 2) / alb(0, 0) + 0.02 && alb(1, 1) < 0.95 * alb(0, 1), `the tape ${[0, 1, 2].map((c) => alb(1, c).toFixed(3))}`);
   assert.ok(SAIL_TAPE[2] > SAIL_TAPE[0], 'cool');
 });
