@@ -32,18 +32,44 @@ fn twSample(r: u32, l: u32, x: f32, z: f32) -> vec2f {
   }
   return (mix(t[0], t[1], u) * (1.0 - v) + mix(t[2], t[3], u) * v) / 255.0;
 }
+// a town raster's two bytes at texel (a, q) of level 0 (0 outside): one word read unless the pair straddles two
+fn twPair(o: u32, a: i32, q: i32) -> vec2f {
+  let w = i32(TWN[o + 3u]);
+  if (a < 0 || q < 0 || a >= w || q >= i32(TWN[o + 4u])) { return vec2f(0.0); }
+  let b = TWN[o + 8u] + u32(q * w + a) * 2u; let sh = (b & 3u) * 8u; let w0 = TWN[b >> 2u];
+  return vec2f(f32((w0 >> sh) & 255u), f32(select((w0 >> (sh + 8u)) & 255u, TWN[(b >> 2u) + 1u] & 255u, sh == 24u)));
+}
+// a town raster's two channels at level 0 by the cubic B-spline over 4 × 4 texels: near the eye a kerb or a lot's edge runs smooth
+// (bilinear's bends at every texel line wobbled a street's 0.5 line about 0.15 m round its true edge, Catmull-Rom's more; this
+// about 0.05 m)
+fn twBspline(t: f32) -> vec4f { let s = 1.0 - t; return vec4f(s * s * s, (3.0 * t - 6.0) * t * t + 4.0, ((-3.0 * t + 3.0) * t + 3.0) * t + 1.0, t * t * t) / 6.0; }
+fn twCubic(r: u32, x: f32, z: f32) -> vec2f {
+  let o = 4u + 16u * r; let cell = twF(o + 2u);
+  let fx = (x - twF(o)) / cell - 0.5; let fz = (z - twF(o + 1u)) / cell - 0.5;
+  let i = i32(floor(fx)) - 1; let j = i32(floor(fz)) - 1;
+  let wu = twBspline(fract(fx)); let wv = twBspline(fract(fz));
+  var t = vec2f(0.0);
+  for (var b = 0; b < 4; b++) {
+    var row = vec2f(0.0);
+    for (var a = 0; a < 4; a++) { row += twPair(o, i + a, j + b) * wu[a]; }
+    t += row * wv[b];
+  }
+  return t / 255.0;
+}
 fn twInside(r: u32, x: f32, z: f32) -> bool {
   let o = 4u + 16u * r; let c = twF(o + 2u);
   let x0 = twF(o); let z0 = twF(o + 1u);
   return x >= x0 - c && z >= z0 - c && x <= x0 + f32(TWN[o + 3u] + 1u) * c && z <= z0 + f32(TWN[o + 4u] + 1u) * c;
 }
-// the ground's marks at (x, z): x road (asphalt), y cut, z ski, w paving (a town's car parks, apron and footprints); fp the pixel's
-// footprint (m): the level's mean by it, two levels blended (0: the finest level). A town raster reads by fpT, the pixel's short
-// footprint (a street seen along its length from a wing keeps its width, not the long axis's blur), and its coverage (4 m texels) is
-// sharpened near the eye (its edge where half the texel is road: a street keeps its kerb line), the plain mean once a texel is under a pixel
+// the ground's marks at (x, z): x road (asphalt), y cut, z ski, w paving (a town's car parks, apron and commercial footprints); fp
+// the pixel's footprint (m): the level's mean by it, two levels blended (0: the finest level; the keep-out's reads). A town raster
+// reads by fpT, the pixel's short footprint (a street seen along its length from a wing keeps its width, not the long axis's blur):
+// near the eye (a texel over a pixel) its level 0 by the cubic B-spline, and its coverage (4 m texels) a ramp round TOWN_EDGE.at a pixel
+// wide (a street keeps its kerb line), the plain mean once a texel is under a pixel
 var<private> twAged: f32 = 0.0;   // the last twMarks' town road share (its asphalt is the towns' aged grey, not Hwy 89's)
+var<private> twFoot: f32 = 0.0;   // the last twMarks' raw paving share (a car park or a footprint, a house's at TOWN_FOOT): the keep-out's
 fn twMarks(x: f32, z: f32, fp: f32, fpT: f32) -> vec4f {
-  var m = vec4f(0.0); twAged = 0.0;
+  var m = vec4f(0.0); twAged = 0.0; twFoot = 0.0;
   let n = min(TWN[1], 4u);
   for (var r = 0u; r < n; r++) {
     if (!twInside(r, x, z)) { continue; }
@@ -55,20 +81,21 @@ fn twMarks(x: f32, z: f32, fp: f32, fpT: f32) -> vec4f {
     if (l1 != l0 && lf > f32(l0)) { s = mix(s, twSample(r, l1, x, z), lf - f32(l0)); }
     if (kind == ${RASTER.FINE}u) { m.x = max(m.x, s.x); m.y = max(m.y, s.y); }
     else if (kind == ${RASTER.TOWN}u) {
-      let sharp = smoothstep(vec2f(${TOWN_EDGE[0]}), vec2f(${TOWN_EDGE[1]}), s);
-      let t = mix(sharp, s, clamp(f / twF(o + 2u), 0.0, 1.0));
-      m.x = max(m.x, t.x); m.w = max(m.w, t.y); twAged = max(twAged, t.x);
+      let k = f / twF(o + 2u);
+      if (k > 0.0 && k < 1.0) { s = mix(twCubic(r, x, z), s, smoothstep(0.5, 1.0, k)); }
+      let t = clamp((s - ${TOWN_EDGE.at}) / clamp(k, ${TOWN_EDGE.ramp}, 1.0) + 0.5, vec2f(0.0), vec2f(1.0));
+      m.x = max(m.x, t.x); m.w = max(m.w, t.y); twAged = max(twAged, t.x); twFoot = max(twFoot, s.y);
     } else { m.z = max(m.z, s.x); }
   }
   return m;
 }
 ${CLEARINGS_WGSL}
-// v1's keep-out (src/towns-layout.js makeQueries keepOut; the footprints wait for the buildings) and the runs' thinning; the clearings
+// v1's keep-out (src/towns-layout.js makeQueries keepOut; a town's car parks and footprints by their raw share) and the runs' thinning; the clearings
 // (towns/clearings.js: the glider's launch slots)
 fn twKeepOut(x: f32, z: f32) -> bool {
   if (twClearing(x, z)) { return true; }
   let m = twMarks(x, z, 0.0, 0.0);
-  return m.z > ${KEEP.ski} || m.x > ${KEEP.road} || m.y > ${KEEP.cut} || m.w > ${KEEP.pave};
+  return m.z > ${KEEP.ski} || m.x > ${KEEP.road} || m.y > ${KEEP.cut} || twFoot > ${KEEP.foot};
 }
 // v2's cards draw a crown 1.35 × the lidar's radius (render/forest.js): a crown whose edge reaches the road or the cut
 // would close the corridor v1 clears, so the road and the cut are also tested at four points KEEP.reach × r out (format.js)

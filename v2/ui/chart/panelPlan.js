@@ -284,6 +284,9 @@ ${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > 
 ${P} .lk-sheet .lk-row.plan > .tcap.craft > div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;width:100%}
 /* the flights (Arcade · Sim) on their own line under the crafts, from the left edge, as far apart as a craft's words */
 ${P} .lk-sheet .lk-row.plan > .tcap.craft > .fms{justify-content:flex-start;column-gap:28px}
+/* on a finger the flights' 44 px line drawn up over the crafts' own slack, so the two lines sit a desktop's pitch apart (each word
+   still on a 44 px target: the crafts' lose only their bottom ${44 - STRIP_H} px, under the flights' words) */
+${T} .lk-sheet .lk-row.plan > .tcap.craft > .fms{margin-top:${STRIP_H - 44}px}
 ${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm){all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
   cursor:pointer;white-space:nowrap;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}

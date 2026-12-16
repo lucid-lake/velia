@@ -547,12 +547,15 @@ fn treeOf(l: u32, q: f32, u: f32, x: f32, z: f32) -> u32 {
 // frame's dt over NEAR_FADE_S), 1 to snap (a capture, or no time passed), the frame's number (mod 2^24: exact in an f32)
 // hit: a crown struck (the glider's crash in the trees: strike): its place x, z, its reach (m) and the shake's amplitude now (m, 0: none)
 // air: air mode (x: 1 flying, 0 on the boat; the view from above, ABOVE), y: AIR_THIN's px, z: the view looking down (ABOVE.look), w: unused
-const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f }`;
+// bent: the struck crown's bent boughs (BOUGH_BENT): the hit's x, y, z and how far they are bent now (0 none … 1)
+const FU_STRUCT = `struct FU { planes: array<vec4f, 5>, lod: vec4f, lod2: vec4f, eye: vec4f, sway: vec4f, fade: vec4f, hit: vec4f, air: vec4f, bent: vec4f }`;
 // the struck crown's shake: the trees within r m of the hit sway away from it and back at hz, bent from the foot as the wind's sway
 // (the most at the top, scaled by the tree's height to 30 m), the amplitude amp m at the hit falling off with the distance and dying
 // away over tau s (hitAmp)
 export const CROWN_HIT = Object.freeze({ r: 9, amp: 1.4, tau: 0.7, hz: 2.2, offAt: 0.01 });
 export const hitAmp = (age) => { const a = CROWN_HIT.amp * Math.exp(-age / CROWN_HIT.tau); return a < CROWN_HIT.offAt ? 0 : a; };
+export const BOUGH_BENT = Object.freeze({ treeR: 4, band: 3, share: 0.3, deg: 28, inS: 0.4 });
+export const bentAmt = (age) => { const u = Math.min(1, Math.max(0, age / BOUGH_BENT.inS)); return u * u * (3 - 2 * u); };
 const CROWN_HIT_WGSL = `
 fn crownHit(xz: vec2f, h01: f32, height: f32) -> vec2f {
   if (U.hit.w <= 0.0) { return vec2f(0.0); }
@@ -561,6 +564,14 @@ fn crownHit(xz: vec2f, h01: f32, height: f32) -> vec2f {
   let dir = select(vec2f(1.0, 0.0), d / max(r, 1e-3), r > 1e-3);
   let k = U.hit.w * (1.0 - r / U.hit.z) * h01 * h01 * min(height, 30.0) / 30.0;
   return dir * k * sin(F.cam.w * ${(2 * Math.PI * CROWN_HIT.hz).toFixed(5)});
+}
+// the struck crown's bent boughs: on the near trees whose stems stand within treeR m of the hit, the boughs within band m of its height
+// that the tree's own hash picks (share of them: two or three on a crown) are bent down from the stem, deg at their tips, and stay so
+// (forest.strike: they come down over inS s with the hit and stay until the next strike)
+fn boughBent(xz: vec2f, wy: f32, bough: f32, rr: f32, seed: u32) -> f32 {
+  let struck = select(0.0, 1.0, bough >= 0.0 && length(xz - U.bent.xz) < ${f(BOUGH_BENT.treeR)} && abs(wy - U.bent.y) < ${f(BOUGH_BENT.band)});
+  let picked = select(0.0, 1.0, fract(sin(bough * 78.233 + f32(seed & 4095u) * 12.9898) * 43758.5453) < ${f(BOUGH_BENT.share)});
+  return struck * picked * U.bent.w * rr * ${f(Math.tan(BOUGH_BENT.deg * Math.PI / 180))};
 }`;
 // the card: a strip of SWAY.rows rows (2: the quad; the sway moves its top, the foot stays: forest/sway.js)
 export const CARD_VERTS = 2 * SWAY.rows;
@@ -1105,7 +1116,8 @@ struct NV {
   }
   let ln = treeLean(seed) * a.pos.y * h;   // the card's lean (forest/variety.js)
   let shake = crownHit(rec.xy, a.pos.y, h);   // a struck crown's shake
-  let world = base + ofs + sw + vec3f(ln.x + shake.x, 0.0, ln.y + shake.y);
+  var world = base + ofs + sw + vec3f(ln.x + shake.x, 0.0, ln.y + shake.y);
+  world.y -= boughBent(rec.xy, world.y, a.mat.w, length(a.pos.xz) * sxz, seed);   // its bent boughs
   let cw = rotY(F.cam.xyz - base, cy, -sy);
   var o: NV;
   o.pos = F.viewProj * vec4f(world, 1.0); o.world = world;
@@ -1241,13 +1253,13 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     AIR_STEPS.register({ id: 'treeDensity', on: () => airK > 0, give: () => { densityOff = true; }, take: () => { densityOff = false; } });
   }
   const tilesBuf = device.createBuffer({ label: 'forest-tiles', size: MAX_TILES * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const fuData = new Float32Array(48);
-  let hit = null;   // the struck crown: { x, z, age }
+  const fuData = new Float32Array(52);
+  let hit = null, bent = null;   // the struck crown: { x, z, age }; its bent boughs: { x, y, z, age }
   let airK = 0;     // air mode (update's air): the view from above
   const sunA = [0, 1, 0];   // update's sun as the canopy map reads it
   fuData[32] = 1;   // the sway's gain (setSway)
   if (near) { fuData[33] = near.px0; fuData[34] = near.px1; }   // the near trees' band (on: fuData[35], each update)
-  const fu = device.createBuffer({ label: 'forest-uniform', size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const fu = device.createBuffer({ label: 'forest-uniform', size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   // T5: atlas A the true normal + the alpha, atlas B (tN) the depth, ao, tone and bark (no colour: the draw lights it)
   const atlas = (what) => device.createTexture({ label: `forest-atlas-${what}`, size: [AW, AH, ATLAS_LAYERS], format: 'rgba8unorm', mipLevelCount: mips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
   const tA = atlas('normal'), tN = atlas('depth-ao-tone');
@@ -1603,7 +1615,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     base: variant === 'phone' ? FOREST.phone : FOREST.desktop,
     // the sway's gain (1: v1's; 0: the trees stand still), the level's knob; read by the next update
     setSway(g = 1) { fuData[32] = Math.max(0, +g || 0); },
-    strike(x, z) { hit = { x, z, age: 0 }; },   // a crown struck there: it shakes (CROWN_HIT), from the next update
+    strike(x, y, z) { hit = { x, z, age: 0 }; bent = { x, y, z, age: 0 }; },   // a crown struck there at y: it shakes (CROWN_HIT) and its boughs bend (BOUGH_BENT), from the next update
     // the near trees (LOD0) on or off in place (the A/B; off: every tree a card, as before); read by the next update
     setNear(on = true) { nearOn = !!on && !!merged; },
     // the quality level's band (forest/near.js nearAt): null turns the meshes off until a level brings them back
@@ -1726,6 +1738,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);
       }
       if (hit) { hit.age += dt; const a = hitAmp(hit.age); fuData[40] = hit.x; fuData[41] = hit.z; fuData[42] = CROWN_HIT.r; fuData[43] = a; if (!a) hit = null; } else fuData[43] = 0;
+      if (bent) { bent.age += dt; fuData[48] = bent.x; fuData[49] = bent.y; fuData[50] = bent.z; fuData[51] = bentAmt(bent.age); }
       device.queue.writeBuffer(fu, 0, fuData);
       active = stats.mipsDone && tileCount > 0;
     },

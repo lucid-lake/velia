@@ -28,7 +28,8 @@
 //                   against the sun; the lower skin a shade deeper with the cells' rounded mouths behind the nose; the risers' webbing;
 //                   its seated pilot in the canopy's shade (pilotSunShare)
 //   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines, colour-coded by
-//                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level) as ribbons facing the eye, at least a pixel
+//                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level; the sailplane's winch
+//                   cable while it is on, pale rope: CABLE) as ribbons facing the eye, at least a pixel
 //                   wide with their coverage scaled by their true width, so a far wire thins out instead of crawling
 //   'glider-shadow' premultiplied black, no depth written: the wing's and the pilot's soft shadow on the ground or the lake under the
 //                   sun (gliderShadow: the planform and the pilot projected along the sun onto the first ground they meet, blurred
@@ -54,6 +55,7 @@
 //                           t, flutter, upright, swing { roll, pitch }, brake [left, right] (the paraglider's), wave (0..1: the pilot's
 //                           right hand up and waving after a crash), fold (the hang glider's broken side, the paraglider's collapse),
 //                           limbs (a crash's: { hands, feet } in the craft's frame, over the pilot's own targets: sim/glider/tumble.js)
+//                           cable (the sailplane's winch cable: world points from its hook to the drum, 3 floats each, or null)
 //                           and wash { x, z, ux, uz, k } (the downwash under it on the lake:
 //                           its place, the track's unit vector, its strength; or null) }
 //                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
@@ -71,6 +73,7 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
+import { SAIL_SHED } from '../sim/glider/tumble.js';   // the sailplane's shed panel's joint and tip as built
 import { buildSailMesh, buildSailCockpit, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, runTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE, COCKPIT_BOUNCE } from './gliderPilot.js';
 import { CAP_FORM, HEAD_LOOK, BRIM_SHADE, FACE_AO } from './pilotHead.js';
@@ -102,13 +105,24 @@ export function solidRuns(R, draws, figure, eyeInHead, cockpit = false) {
   return out;
 }
 export const MOTES_MAX = 320;
-// the splash's foam on the lake (crashFx's flecks lying under y m): a soft patch flat on the water, m in radius, at alpha of the fleck's own
-export const FOAM_MOTE = Object.freeze({ y: 0.1, m: 1.0, alpha: 0.2 });
+const CABLE_MAX = 32;   // the winch cable's spans at most (living/gliderPlayer.js draws it in 24)
+// the winch's cable: 5 mm synthetic rope, its sheath a pale weathered grey (the albedo, linear); a far span keeps minCover of its pixel,
+// so the line from the hook to the drum still reads as a line
+const CABLE = Object.freeze({ r: 0.0025, alb: Object.freeze([0.42, 0.41, 0.37]), minCover: 0.6 });
+// the splash's foam on the lake (crashFx's sheet, kind 8: its radius in the record's y): one thin sheet flat on the water at y m, its
+// spreading edge a ring ring wide (a share of the radius) at edge of the alpha, wandering wob of the radius round the sheet and broken
+// along its length, a little whiter than the film inside it (fill); its alpha varied by a soft noise lace m across down to grain of it
+// (never holes: one sheet, not blotches); at most max (the water shows through it everywhere); its colour a thin film's (albedo alb:
+// wet foam over dark water, never cotton-white)
+export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.6, wob: 0.18, fill: 0.25, lace: 0.7, grain: 0.55, max: 0.3, alb: 0.55 });
+// a falling twig from a struck crown (crashFx kind 7): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
+// a clump of needles (kind 1) a sliver needleAspect as wide as long, never a round dot
+export const TWIG = Object.freeze({ len: 0.18, aspect: 0.22, needleAspect: 0.4, spin: 7, alb: Object.freeze([0.16, 0.1, 0.05]) });
 // a speed line's width on the screen (px)
 export const SPEED_LINE_PX = 1.2;
-// the motes' colours (linear, by kind): a thermal's pollen, a crown's needles and bits of leaf (dark: they fall in the crown's shade and
-// read as debris, never as pale dots hung round the trees), the ground's dust, the crash's spray, the feet's spray
-export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.05, 0.055, 0.03], [0.55, 0.46, 0.34], [0.85, 0.9, 0.95], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
+// the motes' colours (linear, by kind): a thermal's pollen, a crown's needles (a brown-green: dead and live needles mixed, lit as
+// leaves, never black specks nor pale dots), the ground's dust (the dry soil's brown, a haze, never a white cloud), the crash's spray (a grey-blue: water, never snow-white), the feet's spray
+export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.14, 0.15, 0.06], [0.34, 0.27, 0.19], [0.55, 0.62, 0.66], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
 // the sailplane's wing bends up with the load: its tip SAIL_FLEX m per g over the 1 g shape
 export const SAIL_FLEX = 0.30;
 // the harness's armholes: the pod is open within this of each upper arm's bone (m)
@@ -209,8 +223,9 @@ const norm3 = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); }
 // frame; the levels' screen-door codes (near, mid, far: render/lodCut.js lodDither); the shadow (SHADE.rec floats: gliderShadow); the
 // canopy's three rows in the wing frame (its swing about the carabiners; the hang glider: none); (brake left, brake right, craft: 0 the
 // hang glider, 1 the paraglider, the land's share under it: landShare); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, the wheels, the broken wing); the skyline's ring
-// and its waterline's (horizonRing); (the craft's height over the ground under it, the sailplane's airbrakes 0..1, 0, 0)
-const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, GR = HR + HZ_N / 2, REC = GR + 1;
+// and its waterline's (horizonRing); (the craft's height over the ground under it, the sailplane's airbrakes 0..1, 0, 0); the sailplane's
+// shed panel (its side −1 port, 1 starboard, 0 none; its joint's x, y, z), (its tip's x, y, z, 0) in the airframe's frame
+const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, GR = HR + HZ_N / 2, SR = GR + 1, REC = SR + 2;
 // the downwash: a skim under 5 m over the water ruffles a patch under the wing (its gusts roughen the water as a cat's paw does), the
 // ripples' faces catching the bright sky over the deep blue lake (a dark patch is lost on it), WASH.widthM wide, trailing WASH.lenM
 // behind, drifting back along the track; glint: the ripples' sky share at full strength, cover: how much of the lake under them they hide
@@ -497,6 +512,17 @@ fn podSlope(p: vec3f) -> vec2f {
     let dA = ${f(SAIL_AIL.maxDeg * DEG)} * clamp(GI[3].y, -1.0, 1.0) * sign(uc.x) * ail;
     p.y += (ca - ${f(SAIL_AIL.hinge)}) * ${f(SAIL_WING.root)} * (1.0 - 0.5 * ua) * tan(dA);
     n = vec3f(n.x, n.y * cos(dA) + n.z * sin(dA), -n.y * sin(dA) + n.z * cos(dA));
+    // a crash's shed outer panel (sim/glider/tumble.js SAIL_SHED): outboard of its joint the wing goes where the panel lies, turned
+    // from its span as built to the joint-to-tip line now (the turn about their cross)
+    let side = GI[${SR}].x;
+    if (side != 0.0 && pIn.x * side > ${f(SAIL_SHED.joint[0])}) {
+      let j0 = vec3f(side * ${f(SAIL_SHED.joint[0])}, ${f(SAIL_SHED.joint[1])}, ${f(SAIL_SHED.joint[2])}); let j1 = GI[${SR}].yzw;
+      let a0 = normalize(vec3f(side * ${f(SAIL_SHED.tip[0] - SAIL_SHED.joint[0])}, ${f(SAIL_SHED.tip[1] - SAIL_SHED.joint[1])}, ${f(SAIL_SHED.tip[2] - SAIL_SHED.joint[2])})); let a1 = normalize(GI[${SR + 1}].xyz - j1);
+      let ax = cross(a0, a1); let sn = length(ax); let cs = dot(a0, a1); let k = select(vec3f(0.0, 0.0, 1.0), ax / max(sn, 1e-6), sn > 1e-6);
+      let d = p - j0;
+      p = j1 + d * cs + cross(k, d) * sn + k * dot(k, d) * (1.0 - cs);
+      n = n * cs + cross(k, n) * sn + k * dot(k, n) * (1.0 - cs);
+    }
   }
   // the sailplane's wheels retract up into the fuselage (the record's gear: 1 down, 0 up), each by its own rise (SAIL_GEAR)
   if (sl == ${SLOT.tyre}u) {
@@ -1396,9 +1422,10 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
 }
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
-// a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray: sim/glider/crashFx.js;
-// 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye; 5 a speed line's head and 6 its tail, the
-// next record: sim/glider/speedLines.js, a thin ribbon from the head, bright, to the tail, clear, lit as the skim's drops)
+// a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray, 7 a twig, 8 the
+// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye; 5 a speed
+// line's head and 6 its tail, the next record: sim/glider/speedLines.js, a thin ribbon from the head, bright, to the tail, clear, lit as
+// the skim's drops)
 struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
 // a speed line: its head's record h and its tail's t, a ribbon SPEED_LINE_PX wide on the screen; a tail's own instance draws nothing
 fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
@@ -1414,30 +1441,52 @@ fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
 }
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
-  let k6 = u32(clamp(floor(m.w * 0.5), 0.0, 6.0));
-  if (k6 >= 5u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(k6), vi, k6 == 6u); }
-  let kind = min(k6, 4u); let alpha = m.w - 2.0 * f32(kind);
-  var cp = F.viewProj * vec4f(m.xyz, 1.0);
-  // the splash's foam (spray lying on the lake: crashFx's flecks under FOAM_MOTE.y) a soft patch FOAM_MOTE.m across, flat on the water
-  let foam = kind == 3u && m.y < ${f(FOAM_MOTE.y)};
-  let sizeM = select(array<f32, 5>(0.006, 0.03, 0.08, 0.06, 0.022)[kind], ${f(FOAM_MOTE.m)}, foam); let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  let kind = u32(clamp(floor(m.w * 0.5), 0.0, 8.0));
+  if (kind == 5u || kind == 6u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(kind), vi, kind == 6u); }
+  let alpha = m.w - 2.0 * f32(kind);
+  var o: MV; o.q = corner; o.kind = kind;
+  // the foam sheet (FOAM_SHEET): a quad flat on the lake, its radius the record's y
+  if (kind == 8u) {
+    let w = vec3f(m.x, ${f(FOAM_SHEET.y)}, m.z) + vec3f(corner.x, 0.0, corner.y) * m.y;
+    o.pos = F.viewProj * vec4f(w, 1.0); o.a = alpha; o.world = w; return o;
+  }
+  let cp = F.viewProj * vec4f(m.xyz, 1.0);
+  let sizeM = array<f32, 8>(0.006, 0.05, 0.4, 0.04, 0.022, 0.0, 0.0, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
-  // the foam lies flat on the lake (a quad in its plane); the rest face the eye
-  cp = select(vec4f(cp.xy + corner * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw), F.viewProj * vec4f(m.xyz + vec3f(corner.x, 0.0, corner.y) * sizeM, 1.0), foam);
+  // a twig or a clump of needles: a thin stick (TWIG; the needles' a stubbier sliver) turning in the screen's plane at its own rate
+  var c = corner;
+  if (kind == 7u || kind == 1u) { let h = fract(sin(f32(ii) * 12.9898) * 43758.5453); let an = h * 6.2831853 + F.cam.w * ${f(TWIG.spin)} * (h - 0.5);
+    let sc = vec2f(corner.x, corner.y * select(${f(TWIG.needleAspect)}, ${f(TWIG.aspect)}, kind == 7u)); c = vec2f(sc.x * cos(an) - sc.y * sin(an), sc.x * sin(an) + sc.y * cos(an)); }
   let gain = select(1.0, 40.0, kind == 0u);   // a thermal's mote carries a faint alpha; the crash's carry their own
-  var o: MV; o.pos = cp; o.q = corner; o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain * select(1.0, ${f(FOAM_MOTE.alpha)}, foam); o.world = m.xyz; o.kind = kind; return o;
+  o.pos = vec4f(cp.xy + c * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw);
+  o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain; o.world = m.xyz; return o;
 }
 @fragment fn fsMote(v: MV) -> @location(0) vec4f {
   let r2 = dot(v.q, v.q); if (r2 > 1.0) { discard; }
   let s = normalize(F.sun.xyz); let V = normalize(v.world - F.cam.xyz);
-  let wet = v.kind >= 3u; let g = select(0.3, 0.6, v.kind == 0u || wet); let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
-  let a = clamp(v.a * (1.0 - r2), 0.0, select(0.9, 0.6, v.kind == 0u));
-  let alb = array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[v.kind];
   let sky = ambientAt(vec3f(0.0, 1.0, 0.0));
-  // needles and dust: lit like leaves and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
+  var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
+  // the foam sheet: a thin film of white water with its spreading edge a little whiter, broken into lace, the lake through it all
+  if (v.kind == 8u) {
+    let rr = sqrt(r2);
+    let dir = v.q / max(rr, 1e-4);
+    let wob = (gn(dir * 1.7 + vec2f(4.0, 9.0)) - 0.5) * ${f(FOAM_SHEET.wob)};   // the edge's own wander round the sheet (still, never crawling)
+    let lp = v.world.xz / ${f(FOAM_SHEET.lace)};
+    let ring = exp(-pow((rr + wob - (1.0 - ${f(FOAM_SHEET.ring)})) / ${f(FOAM_SHEET.ring / 2)}, 2.0)) * smoothstep(0.2, 0.65, gn(lp * 0.8 + vec2f(3.1, 7.4)));   // broken along its length
+    let film = ${f(FOAM_SHEET.fill)} * (1.0 - smoothstep(0.5, 1.0, rr + wob));
+    let lace = ${f(FOAM_SHEET.grain)} + ${f(1 - FOAM_SHEET.grain)} * smoothstep(0.2, 0.8, gn(lp) * 0.65 + gn(lp * 2.7 + vec2f(5.2, 1.3)) * 0.35);
+    let a = clamp(v.a * (${f(FOAM_SHEET.edge)} * ring + film) * lace, 0.0, ${f(FOAM_SHEET.max)});
+    let rgb = vec3f(${f(FOAM_SHEET.alb)}) * vec3f(0.95, 0.99, 1.0) * (sunPerp() * 0.35 + sky * 0.6);
+    return vec4f(rgb * a * Tair + inS * a * 0.2, a);
+  }
+  let wet = v.kind == 3u || v.kind == 4u; let g = select(0.3, 0.6, v.kind == 0u || wet); let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
+  // the crash's spray and dust soft to their edge (a drop seen through its own blur, a puff of dust; never a hard pale dot)
+  let edge = select(1.0 - r2, (1.0 - r2) * (1.0 - r2), v.kind == 3u || v.kind == 2u);
+  let a = clamp(v.a * edge, 0.0, select(0.9, 0.6, v.kind == 0u));
+  let alb = select(array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[min(v.kind, 4u)], ${v3(TWIG.alb)}, v.kind == 7u);
+  // needles, twigs and dust: lit like leaves, bark and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
   let lit = select(alb * (sunPerp() * 0.3 + sky * 0.5), alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), wet);
   let rgb = select(lit, alb * sunPerp() * hg * 0.8 + sky * 0.05, v.kind == 0u);
-  var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f(rgb * a * Tair + inS * a * 0.2, a);
 }
 // the wires: a ribbon facing the eye along each wire, its two ends in the wing frame (the leading-edge end rising with the sail's
@@ -1461,6 +1510,8 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var a: vec3f; var b: vec3f; var r = ${f(HANG.wireR)}; o.row = -1.0; o.lvl = 0.0;
   if (para) { let x = WI[3u * ii + 2u]; a = lineEnd(WI[3u * ii], vec2f(0.0)); b = lineEnd(WI[3u * ii + 1u], x.zw); o.row = x.x;
     r = array<f32, 3>(${LINE_LOOK.r.map(f).join(', ')})[u32(clamp(x.y, 0.0, 2.0))]; o.lvl = x.y; }
+  else if (WI[2u * ii].w < -1.5) {   // the winch's cable (its ends' w −2: no flex), its own width and colour (row −2)
+    a = wireEnd(vec4f(WI[2u * ii].xyz, 0.0)); b = wireEnd(vec4f(WI[2u * ii + 1u].xyz, 0.0)); r = ${f(CABLE.r)}; o.row = -2.0; }
   else { a = wireEnd(WI[2u * ii]); b = wireEnd(WI[2u * ii + 1u]); }
   var A = F.viewProj * vec4f(a, 1.0); var B = F.viewProj * vec4f(b, 1.0);
   let eps = 0.05;
@@ -1485,13 +1536,14 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
 @fragment fn fsWire(v: WV) -> @location(0) vec4f {
   // a paraglider's line keeps at least its level's weight (LINE_LOOK.minCover): its sheath's sheen in the sun reads wider than its core
   let least = select(select(${f(LINE_LOOK.minCover[2])}, ${f(LINE_LOOK.minCover[1])}, v.lvl < 1.5), ${f(LINE_LOOK.minCover[0])}, v.lvl < 0.5);
-  let weight = select(min(1.0, v.w), max(min(1.0, v.w), least), v.row >= 0.0);
+  let weight = select(select(min(1.0, v.w), max(min(1.0, v.w), least), v.row >= 0.0), max(min(1.0, v.w), ${f(CABLE.minCover)}), v.row < -1.5);
   let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * weight;
   // the hang glider's black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it; the paraglider's
   // lines in their row's colour (LINE_LOOK), matte sheathed Dyneema
   sunVis = shadowAt(v.world, 0.5);
   var alb = vec3f(0.018); var glint = 0.004;
   if (v.row >= 0.0) { alb = array<vec3f, 4>(${LINE_LOOK.colour.map(v3).join(', ')})[u32(clamp(v.row, 0.0, 3.0))]; glint = 0.0015; }
+  if (v.row < -1.5) { alb = ${v3(CABLE.alb)}; glint = 0.002; }
   let rgb = alb / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * glint;
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f((rgb * Tair + inS) * cover, cover);
@@ -1829,8 +1881,8 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   const KINDS = {
     hang: () => { const m = buildHangMesh(craftBytes('hang')); return { mesh: m, lines: m.wires, nWires: m.wires.length / WIRE, mains: m.wires.length / WIRE, spanM: HANG.spanM, shape: SHAPES.hang, targets: (k) => pilotTargets(k), head: proneHead, flag: 0 }; },
     para: () => { const m = buildParaMesh(craftBytes('para')); return { mesh: m, lines: m.lines, nWires: m.lines.length / LINE, mains: m.mains, spanM: 2 * PARA_PLANFORM[1][0], shape: SHAPES.para, targets: seatedTargets, head: seatedHead, flag: 1 }; },
-    // the sailplane: no wires (one empty record keeps its buffer bindable); its pilot in a cap under the glass
-    sailplane: () => { const m = buildSailMesh(craftBytes('sailplane')); return { mesh: m, lines: new Float32Array(WIRE), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
+    // the sailplane: its wires are the winch's cable while it is on (pose.cable, written each frame; none in flight); its pilot in a cap under the glass
+    sailplane: () => { const m = buildSailMesh(craftBytes('sailplane')); return { mesh: m, lines: new Float32Array(WIRE * CABLE_MAX), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
   };
   let kinds = {};
   function kindOf(craft) {
@@ -1917,12 +1969,16 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[GR * 4] = height ? pose.y - height(pose.x, pose.z) : pose.y;   // the craft's height over the ground under it (the gloss's mirror: render/gliderLook.js groundMirror)
       inst[GR * 4 + 1] = pose.spoiler ?? 0; stats.spoiler = inst[GR * 4 + 1];   // the sailplane's airbrakes as drawn: 0 in, 1 out
       inst[GR * 4 + 2] = K.id === 'sailplane' ? yawSwing(yaw, pose, dt) : yawRest(yaw); stats.yaw = inst[GR * 4 + 2];   // the yaw string's swing across the glass (rad)
+      const sh = pose.shed;   // a crash's shed panel (sim/glider/tumble.js), or none
+      inst[SR * 4] = sh ? sh.side : 0; stats.shed = inst[SR * 4];
+      if (sh) { inst[SR * 4 + 1] = sh.joint[0]; inst[SR * 4 + 2] = sh.joint[1]; inst[SR * 4 + 3] = sh.joint[2]; inst[SR * 4 + 4] = sh.tip[0]; inst[SR * 4 + 5] = sh.tip[1]; inst[SR * 4 + 6] = sh.tip[2]; }
       if (!height) inst.fill(HORIZON.floor, HR * 4, GR * 4);   // no terrain: a flat skyline and waterline under the level
       else if (!hz.at || Math.hypot(pose.x - hz.at[0], pose.y - hz.at[1], pose.z - hz.at[2]) > HORIZON.againM) {
         horizonRing(height, pose.x, pose.y, pose.z, inst, HR * 4); hz.at = [pose.x, pose.y, pose.z];
       }
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
+      if (K.id === 'sailplane') cableWires(pose.cable ?? null);
       inst[WR * 4 + 6] = pose.gear ?? 1; stats.gear = inst[WR * 4 + 6];   // the sailplane's wheels as drawn: 1 down, 0 retracted
       inst[WR * 4 + 7] = pose.fold ?? 0; stats.fold = inst[WR * 4 + 7];   // the hang glider's broken wing (HANG_FOLD), the paraglider's collapse (PARA_COLLAPSE)
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
@@ -1933,6 +1989,20 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     motes = shown && moteData ? Math.min(MOTES_MAX, moteCount) : 0;
     stats.motes = motes;
     if (motes) device.queue.writeBuffer(mbuf, 0, moteData, 0, motes * 4);
+  }
+  // the winch's cable (world points from the hook to the drum) as the sailplane's wires: each span's ends carried into the wing's frame
+  // (the rows' inverse), so the wire pipeline draws it as it draws the hang glider's; none: no wires
+  function cableWires(pts) {
+    const n = pts ? Math.min(CABLE_MAX, pts.length / 3 - 1) : 0;
+    K.nWires = n; K.mains = n; stats.cable = n;
+    if (!n) return;
+    const L = K.lines, R = rows;
+    for (let i = 0; i < n; i++) for (let e = 0; e < 2; e++) {
+      const o = (i + e) * 3, w = [pts[o] - R[3], pts[o + 1] - R[7], pts[o + 2] - R[11]], q = (i * 2 + e) * 4;
+      for (let j = 0; j < 3; j++) L[q + j] = R[j] * w[0] + R[4 + j] * w[1] + R[8 + j] * w[2];
+      L[q + 3] = -2;   // the cable's mark (vsWire)
+    }
+    device.queue.writeBuffer(K.wbuf, 0, L, 0, n * WIRE);
   }
   function drawSolid(pass, c) {
     stats.calls = 0; stats.triangles = 0;

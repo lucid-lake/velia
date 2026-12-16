@@ -1,8 +1,8 @@
 // The glider's hill launch: the marina of the hang glider and the paraglider (the region rows' hills, regions.js gliderSitesOf). A hill
 // has a ramp for each of its winds (Emerald Bay's: the north wall's for the afternoon's up-bay breeze from the south-south-west, the
-// south wall's for the morning's down-bay drift from the north-north-east), each a timber deck down its slope with a windsock beside it (a
-// shore flag's cloth, flown from the local wind: render/landmarks.js) and a small car park on the road above (tools/launchSite.mjs
-// bakes them into the landmarks; the forest keeps the ramp's slot clear: towns/clearings.js). You arrive standing at the top of the ramp the wind blows up, the wing ready; you run its deck (held W, or
+// south wall's for the morning's down-bay drift from the north-north-east), each a timber deck down its slope with a windsock beside it and a
+// small car park on the road above (render/launchSite.js: the air pack's props, drawn with the landmarks;
+// the forest keeps the ramp's slot clear: towns/clearings.js). You arrive standing at the top of the ramp the wind blows up, the wing ready; you run its deck (held W, or
 // a finger's or a stick's push), about three seconds, and the ground falls away under you at its lip. Pure: no DOM, no clock.
 //   hillNear(hills, x, z, maxM) → the nearest hill with a ramp within maxM of (x, z), or null
 //   rampFor(hill, wind) → the ramp the wind blows up (its facing nearest the wind's own direction: you run into it); wind { vx, vz } the

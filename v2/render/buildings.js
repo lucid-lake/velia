@@ -43,7 +43,7 @@ export const HOUSE = Object.freeze({
   boardM: 0.21, bayM: 3.0, storeyM: 2.9, footM: 0.55, cornerM: 0.14,          // siding, window bays, storeys, foundation, corner boards (m)
   litShare: [0.3, 0.65], houseGain: 4.0,                                      // a lit window's share at night, its radiance × LOOK.winRad
   skyNeutral: 0.6,                                                           // the sky's light toward neutral (the tea house's rule: no blue cast)
-  yardM: [3.5, 6.0], lotM: 5.0, treeN: [3, 6], lotTreeShare: 0.5, treeM: [20.0, 35.0], treeOffM: [1.5, 6.0],   // the yard; its trees (the forest's: yardTrees)
+  lotM: 5.0, treeN: [3, 6], lotTreeShare: 0.5, treeM: [20.0, 35.0], treeOffM: [1.5, 6.0],   // the yard; its trees (the forest's: yardTrees)
   lakeM: 150, lakeOhM: 0.95, lakeRakeM: 0.6, lakeMetalShare: 0.65, deckM: 2.4,   // a lakeside house (within lakeM of the water): eaves, rakes, metal roofs, its deck
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
@@ -221,8 +221,9 @@ export function yardTrees(D, first = 0) {
 const HASH_WGSL = `fn pcg(v: u32) -> u32 { let s = v * 747796405u + 2891336453u; let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
 fn hr(i: u32, k: u32) -> f32 { return f32(pcg(i * 16u + k) >> 8u) / 16777216.0; }
 fn isHouse(kind: u32) -> bool { return kind == ${KIND.house}u || kind == ${KIND.lodge}u || kind == ${KIND.boathouse}u; }
-// the yard's reach past the footprint (m): a house's 2.5–4.5, a big block's lot 5; none for a hull or a part
-fn yardM(rid: u32, kind: u32) -> f32 { return select(select(0.0, ${HOUSE.lotM.toFixed(2)}, kind < ${KIND.hull}u), mix(${HOUSE.yardM[0].toFixed(2)}, ${HOUSE.yardM[1].toFixed(2)}, hr(rid, 15u)), isHouse(kind)); }`;
+// the yard's reach past the footprint (m): a big block's lot 5; none for a house (it stands on the ground round it: a yard drawn
+// over the terrain read as a model's plinth from the air), a hull or a part
+fn yardM(kind: u32) -> f32 { return select(0.0, ${HOUSE.lotM.toFixed(2)}, kind < ${KIND.hull}u && !isHouse(kind)); }`;
 
 // the terrain's horizon toward the sun (a building past the shadow map's box read no shadow and stood lit on a slope already in
 // the evening shade): a march from the point toward the sun over the terrain's heights, its steps growing 13 % (12 m to about
@@ -285,7 +286,7 @@ ${SUN_HORIZON_WGSL}
   }
   let base = max(y0, ym - ${GROUND.sinkMax.toFixed(2)}) - ${GROUND.under.toFixed(2)};
   // the yard's 12 heights: a ring of 8 past the footprint (corners and mids), then the footprint's 4 corners
-  let e = yardM(rid, u32(q.c.y) & 15u);
+  let e = yardM(u32(q.c.y) & 15u);
   var hs: array<f32, 12>;
   for (var i = 0; i < 12; i++) {
     var u = 0.0; var v = 0.0; var r = 1.0;
@@ -371,7 +372,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   // a Stateline tower's look (TOWER_LOOK) and its part's role (TOWER_ROLE)
   let sig = select(0u, (flags >> ${8 + 4}u) & 15u, kind == ${KIND.high}u || kind == ${KIND.mid}u);
   let role = select(0u, (flags >> 8u) & 15u, kind == ${KIND.mid}u && sig > 0u);   // TOWER_ROLE (the tower's own box: windows)
-  let e = select(yardM(rid, kind), 0.0, sig > 0u);   // (a tower's boxes stand on its podium: no yard)
+  let e = select(yardM(kind), 0.0, sig > 0u);   // (a tower's boxes stand on its podium: no yard)
   var BL = len; var BW = mW; var BR = mRoof; var en = 1.0;
   if (blk == 1u) { BL = wL; BW = wW; BR = pitch * wW * 0.5; en = select(0.0, 1.0, hasL); }
   if (blk == 2u) {
@@ -462,9 +463,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   }
   if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
   if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
-  if (part == ${PART.apron}u) { mat = 10u; alb = select(${v3(hexLin(0x3a3b3b))}, ${v3(hexLin(0x3a3529))}, house) * (0.8 + 0.25 * hr(rid, 27u)); }
+  if (part == ${PART.apron}u) { mat = 10u; alb = ${v3(hexLin(0x3a3b3b))} * (0.8 + 0.25 * hr(rid, 27u)); }
   o.alb = alb;
-  o.wl = vec4f(select(along, fx, part == ${PART.apron}u), select(ly - base, fz, part == ${PART.apron}u), halfX, top - ly);
+  o.wl = vec4f(along, ly - base, halfX, top - ly);
   if (blk == ${BLOCK.deck}u) { o.wl = vec4f(select(fz, fx, abs(nf.x) < 0.5), ly - deckY, select(fz, fx, lakeEnd), 0.0); }
   let ground = top - q.b.z - base;
   let lit = select(q.c.z, mix(${HOUSE.litShare[0].toFixed(2)}, ${HOUSE.litShare[1].toFixed(2)}, hr(rid, 11u)), house);
@@ -475,12 +476,12 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let faceBits = select(0u, 256u, blk == 0u && wallPart && v.n.z > 0.5) + select(0u, 512u, lakeWall) + select(0u, 1024u, lakeH) + select(0u, 2048u, inForest);
   // a Stateline tower's look in the style's place (a big block has no style)
   o.info = vec4f(f32(mat), f32(kind + 16u * (style + sig) + faceBits), lit, hb);
-  // the door: the main block's front (+z) wall, in the free part of it beside the wing (the yard: the door's x in the footprint)
+  // the door: the main block's front (+z) wall, in the free part of it beside the wing
   let doorX = -sgn * len * mix(0.05, 0.25, hr(rid, 12u));
-  let frontOrYard = (blk == 0u && wallPart && v.n.z > 0.5) || part == ${PART.apron}u;
-  var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && frontOrYard);
+  let front = blk == 0u && wallPart && v.n.z > 0.5;
+  var door = select(select(f32((flags >> 8u) & 15u), 1e9, house), doorX, house && front);
   if (house && roofPart) { door = 0.5 * BW * sqrt(1.0 + pitch * pitch); }   // a roof: its slope's length from the ridge to the walls' line
-  o.ex = vec4f(select(ground, wid * 0.5, part == ${PART.apron}u), door, q.b.z, select(select(0.0, oh, pitched), -1.0 - f32(role), sig > 0u));   // (ex.w −1 − role: a tower's box)
+  o.ex = vec4f(ground, door, q.b.z, select(select(0.0, oh, pitched), -1.0 - f32(role), sig > 0u));   // (ex.w −1 − role: a tower's box)
   o.sv = vec4f(SV[k], g.x, g.y);
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
@@ -806,14 +807,12 @@ ${SHORE_LIGHT_WGSL}
     rough = 0.95; ao *= 0.85;
   }
   if (mat == 10u) {
-    // the yard: worn earth and needles (a big block's lot: asphalt), a gravel drive from the door, a ragged edge into the ground
+    // the yard: a big block's lot asphalt, sand and needles toward its ragged edge into the ground
     let t = v.rf.x;
     let nz = vnoise(p.xz * 0.45 + id) * 0.5 + vnoise(p.xz * 1.9) * 0.3 + vnoise(p.xz * 6.0) * 0.2;
     if (t > 0.25 + 0.7 * nz) { discard; }
     A *= 0.75 + 0.4 * vnoise(p.xz * 2.3 + id) * (0.6 + 0.4 * vnoise(p.xz * 9.0));
     A = mix(A, A * vec3f(1.05, 0.95, 0.85), smoothstep(0.3, 0.9, t));   // needles and sand toward the edge, never lawn (the lots stand under pines)
-    let drive = band(v.wl.x - v.ex.y, -1.4, 1.4, max(fwidth(v.wl.x), 1e-3)) * step(v.ex.x * 0.6, v.wl.y) * select(0.0, 1.0, v.ex.y < 1e8);
-    A = mix(A, ${v3(hexLin(0x6a655c))} * (0.85 + 0.3 * vnoise(p.xz * 3.0)), drive);
     rough = 0.97; specK = 0.3; ao *= mix(0.7, 1.0, t);
   }
   if (mat == 13u) { A *= 0.9 + 0.2 * vnoise(p.xz * 2.0); rough = 0.6; }
@@ -842,9 +841,15 @@ ${SHORE_LIGHT_WGSL}
   // under the canopy (a house in the forest): the stand hides most of the sky, and what light gets through is the needles' shade
   let canopy = (u32(v.info.y + 0.5) & 2048u) != 0u && mat != 0u;
   let skyC = select(vec3f(1.0), ${v3(CANOPY_SKY)}, canopy);
-  let E = eSun + mix(skyLand, skyShore, gl) * skyC * ao * trimN;
+  // the roofs and a lot face the sky as the ground round them does: the terrain's own sky light, so from the air a roof or a lot is lit
+  // as the yards and the streets beside it (the shore's sky, brighter and bluer, read them blue-grey over the ground)
+  let up = mat == 3u || mat == 4u || mat == 5u || mat == 10u;
+  let E = eSun + select(mix(skyLand, skyShore, gl), skyLand, up) * skyC * ao * trimN;
   let V = normalize(F.cam.xyz - p);
-  let col = A * E / PI + shoreSpec(n, V, s, A, rough, metal, eSun) * specK * select(1.0, ${HOUSE.forest.specK.toFixed(2)}, canopy) * mix(1.0, ao, 0.7) * trimN + emit;
+  // (the roofs and a lot take the ground's sheen too: the shore's sky lobe glazed a roof seen from above in the sky's blue, a metal one
+  // most, as a mirror; a standing-seam roof is painted steel, its sheen a paint's)
+  let sheen = select(shoreSpec(n, V, s, A, rough, metal, eSun), landSpec(n, V, s, eSun, rough), up);
+  let col = A * E / PI + sheen * specK * select(1.0, ${HOUSE.forest.specK.toFixed(2)}, canopy) * mix(1.0, ao, 0.7) * trimN + emit;
   var out = aerial(col, v.pos.xy, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }

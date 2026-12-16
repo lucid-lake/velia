@@ -77,7 +77,7 @@ test('G1: v1\'s ruin and waterfall baked from src/landmarks.js on v1\'s terrain,
 
 test('G2: the lawn\'s flag at v1\'s site with v1\'s pole; no burgee on a pier (no photo shows one) and none at v1\'s invented harbour', () => {
   const S = J.flags.sites;
-  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'windsock-emerald-launch-north', 'windsock-emerald-launch-south']);   // and the glider launch's windsocks (tools/launchSite.mjs)
+  assert.deepEqual(S.map((s) => s.name), ['stone-house-lawn', 'windsock-airfield-south', 'windsock-airfield-north']);   // and the airfield's windsocks (tools/airfieldSocks.mjs)
   // the audit's v1 probe: the lawn's pole at (−534, 186)
   const probe = [[-534, 186]];
   S.slice(0, probe.length).forEach((s, i) => assert.ok(Math.hypot(s.x - probe[i][0], s.z - probe[i][1]) < 1.5, `${s.name} at (${s.x}, ${s.z})`));
