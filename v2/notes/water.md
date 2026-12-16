@@ -11,11 +11,22 @@ evaluates none of it (one uniform branch) and Sail's frames hold (`v2/tests/page
 pose; the goldens sail-13, night, storm and Sand Harbor against main: pixelmatch 0, at most 5 pixels one level apart, the shader's
 rounding). The phone's lite water has none of it.
 
-- **The body from above** (`airTint`, `awCover`, water.js `colLift`): from above most of what the eye sees is the column's light, not
-  the mirror, and v2's R∞ (0.0009, 0.0084, 0.0625) reads a purple navy there (2, 18, 78 in sRGB at 300 m, where the real aerials read
-  3, 85, 139). The body takes a tint, green lifted most: the drop-off's (8 to 30 m of water) the lightest, the basin's (60 to 300 m) a
-  deeper cobalt. The bed's own column (render/bed.js: the same R∞ over 1 − e^(−2Kd)) takes the same tint through the water's alpha
-  (`colLift`), else the drop-off read as a dark navy ribbon between the shelf and the cobalt. The slicks' noise moves its tone ±5 %.
+- **The body from above** (`airTint`, `airColumn`, `awCover`, water.js `colLift`): from above most of what the eye sees is the
+  column's light, not the mirror, and v2's R∞ (0.0009, 0.0084, 0.0625) reads a purple navy there (2, 18, 78 in sRGB at 300 m, where the
+  real aerials read 3, 85, 139). The column takes a tint at every depth, green lifted most, a deeper cobalt over the basin (60 to 300
+  m). The bed's own column (render/bed.js: R∞ over 1 − e^(−K path) down the refracted sun and up the refracted view, × the shelf's teal
+  tint, which turns to v2's navy between 11 and 19 m) is lifted to the cobalt wherever it is darker (`colLift`, the same path), so the
+  shelf turns into the cobalt with no dark band. The first cut lifted the bed's column only from 8 m and never past the shelf tint: the
+  bed at 11 to 25 m (its tint already navy, the lift not yet in) read as a dark navy outline round every shelf from 800 and 1500 m.
+  The body is laid over the bed past the shelf tint's band (`awCover`, 60 % by 19 m).
+- **The tone from above** (`airToneOf`): a sailor reads gusts on the water as darker patches and slicks as silvery. The roughness
+  multiplier (the field's and the wakes') sets the water's brightness from above, ±20 % at full swing (rough darker), on the body and
+  the mirror both: at a noon view down from 800 m the Fresnel is a few per cent and the mirror's blur alone left the open water one
+  flat blue (its 16 px blocks swing 1.5 levels; 2.3 now, `waterAir.page.mjs`).
+- **The gust patches from above** (render/windWater.js `gustAir`): the gust look's crisp contour was filtered by the pixel, a fraction of
+  a metre from 300 m, so the patches' edges in the sun's glitter read as hard cut-out shapes. From above the contour eases over 60 m
+  (`AIR_WATER.gustEdgeM`) and the weight is one read of the ratio (no downwind read for the fresh front, no 9 m rag: near-eye details),
+  which costs less than the near one it replaces.
 - **The sun's glitter from above** (water.js, the glint): the facet gathering (render/water-surface.js `sunSpark`) is for an eye near
   the water; from 300 m a pixel is 0.4 m and the facets millimetres, so the glint fades to the lobe's own light with the eye's share
   and skips the gathering once the eye is high (a uniform branch): a smooth path, not the grey-white blotches that read as a plastic
@@ -32,19 +43,22 @@ rounding). The phone's lite water has none of it.
   only while an eye is high (dropped as it comes down; a boat first seen under way laid back 3 steps; a boat that jumps more than 50 m
   starts a new track, else one long ageless segment drew a bar). Each draws a Kelvin V on the 19.5° cusp lines for any speed over
   0.8 m/s, widening and fading over 35 s, broken into short crests by a 7 m noise, white at the bow for 3 s outside the hull; a
-  powered boat's wash from its stern, its beam wide and spreading; a slick as strong as the boat is fast; a faint pale line. A 40 m
+  powered boat's wash from its stern, its beam wide and spreading (the arms 2.5 m wide at the hull, widening 0.12 m a second: the
+  first cut's 1 m arms read as two ruled lines); a slick as strong as the boat is fast; a faint pale line. A 40 m
   noise fixed to the water breaks the slick and the arms as they age (whole at the hull, broken from a minute) and the white from the
   start. One 2.2 KB uniform (binding 19), zero while no eye is high; the recorder allocates nothing once a boat's track exists.
 
 **The tiling check:** 300 m straight down over the west shelf (0.43 m a pixel), the high-passed luminance's autocorrelation at the
 tiles' periods: 12 m 0.038, 24 m 0.024, 85 m 0.021 (main 0.022, 0.014, 0.010; a repeat would read 0.3 and up).
 
-**The cost:** `node tools/air-budget.mjs --scenes emerald,lake --off airwater --gpu --headless` (1440 × 900 at DPR 2, the M5 Pro,
-headless Chrome; the layer flipped every 400 ms in one page, its GPU work booked to each side). The tablet tier (`--quality 2`, load
-8–10): Emerald Bay 0.08 / 0.01 ms (mean / p25), the lake −0.54 / −0.15 ms: inside the 0.4 ms row. L0 at load 5–8, two runs: Emerald Bay
-0.50 / 0.63 and 0.68 / 0.03 ms, the lake 0.40 / 1.28 and 0.02 / 0.62 ms: the mean and the p25 disagree by more than the row, so L0 is
-not resolved under that load; a run at a load under 4 decides it. From above the glint skips the facet gathering, which pays for most of
-the slicks' noise on the pixel. No air scene frame over 100 ms with the layer on.
+**The cost:** `node tools/air-budget.mjs --scenes emerald,lake --off airwater --gpu --headless --seconds 15` (1440 × 900 at DPR 2, the
+M5 Pro, headless Chrome; the layer flipped every 400 ms in one page, its GPU work booked to each side), mean / p25. The tablet tier
+(`--quality 2`, load 4–6, two runs): Emerald Bay −0.27 / 0.00 and 0.02 / −0.03 ms, the lake 0.03 / −0.01 and 0.10 / 0.02 ms. L0 (load
+4–7 with one spike to 24, three runs): the lake 0.32 / 0.31, 0.29 / 0.30, 0.34 / 0.32 ms; Emerald Bay 0.87 / 0.59, 0.40 / 0.51, 0.37 /
+0.46 ms, and the build before this round's fixes, run the same way beside it, −0.11 / −0.13 and 0.42 / 0.51 ms: the GPU's clock swings the
+frame from 13 to 28 ms between runs, so Emerald Bay's 0.4 ms row is not resolved at this load. From above the glint skips the facet
+gathering, which pays for most of the slicks' noise on the pixel. A boat's eye (the Sail start at 13:00, L0, three A B B A cycles at
+load 4–6, main against this build): −0.24 ms median, −0.18 ms p25.
 
 ## The clear-water round (2026-12-02: render/bed.js, rocks.js, water.js, water-surface.js, wake.js, web-ocean/foamMap.js, sky.js, terrain.js)
 

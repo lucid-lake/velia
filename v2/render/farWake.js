@@ -27,7 +27,7 @@ export const FAR_WAKE = Object.freeze({
   layBack: 3,                    // a boat first seen under way: its track laid back this many steps along its heading
   slickW: 3, slickGrow: 0.06,    // the slick's half width at the hull (m) and its widening (m a second)
   slickLife: 200, slickM: 0.45, slickV: Object.freeze([0.4, 4]),   // its e-folding time (s), its roughness at full share, the speeds it grows over (m/s)
-  armK: 0.354, armW: 1.0, armGrow: 0.05, armLife: 35, armV: Object.freeze([0.8, 4]), armM: 1.7,   // the V: tan 19.47°, its band (m, m/s), life (s), the speeds it grows over (m/s), its roughness
+  armK: 0.354, armW: 2.5, armGrow: 0.12, armLife: 35, armV: Object.freeze([0.8, 4]), armM: 1.7,   // the V: tan 19.47°, its band (m, m/s), life (s), the speeds it grows over (m/s), its roughness
   bowLife: 3, bowV: Object.freeze([1, 7]), bow: 0.7,              // the V's white while young: life (s), the speeds it grows over (m/s), its share
   washW: 1.4, washGrow: 0.12, washLife: 7, washV: Object.freeze([3, 8]), wash: 0.7, washAft: Object.freeze([0.3, 1]),   // the white wash astern: its half width (m) and widening (m a second), life (s), the speeds it shows over (m/s), its share, and its start (s behind the bow: the stern)
   bowOut: Object.freeze([1, 3]),                                  // m off the track: the bow's white shows outside the hull

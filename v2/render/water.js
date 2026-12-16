@@ -655,10 +655,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let wl = windLocal(v.world.xz); let wv = wl.xy; let localU = length(wv); let aroundU = wl.z;
   let fpV = v1Footprint(toEye);
   // the lake from above (render/waterAir.js): at an eye over AIR_WATER.eye[0] m the wind's slicks and lanes scale the short waves'
-  // roughness (awM: the slope variance's multiplier; awPatch the slicks' noise, the body's tone); 1 at a boat's eye, where none of it
+  // roughness (awM: the slope variance's multiplier; awTn its tone: rough water darker, a slick or a wake's slick silvery); 1 at a boat's eye, where none of it
   // is evaluated; and the boats' wakes from above (render/farWake.js): their slicks calm it, their V roughens it, their foam (fwFoam)
-  let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0; var awPatch = 0.0;
-  ${lite ? '' : 'if (awK > 0.0) { let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y); awPatch = af.y; awM = mix(1.0, awRough(af.x) * fwRough(fw), awK); fwFoam = fw.z * awK; }'}
+  let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0; var awTn = 1.0;
+  ${lite ? '' : 'if (awK > 0.0) { let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y); let m = awRough(af) * fwRough(fw); awTn = awToneOf(m); awM = mix(1.0, m, awK); fwFoam = fw.z * awK; }'}
   // off by default, 2026-11-26 (hook.setWindFx restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
   var lane = 0.0;   // W3: v1's wind lanes as drawn (signed: rough lanes, smooth slicks), along the local wind
   var lanePos = 0.0;   // its positive part (the lanes' darkening, the roughening and the spume read it)
@@ -670,12 +670,17 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   }
   var gustW = 0.0;   // W1: the gust look's weight
-  // filtered by the pixel (render/windWater.js): the contour as soft as the pixel; past GUST_BOX m of footprint, the mean over it
+  // filtered by the pixel (render/windWater.js): the contour as soft as the pixel; past GUST_BOX m of footprint, the mean over it.
+  // From above (render/waterAir.js gustEdgeM) the contour eases over the metres a gust's edge really spans, not one pixel (a pixel
+  // there is a fraction of a metre: a pixel-sharp contour read as a cut-out shape in the glitter), one read of the ratio (gustAir)
   let gAa = fwidth(localU / aroundU); let gdx = dpdx(v.world.xz); let gdy = dpdy(v.world.xz);
   if (wfxOn(${BITS.gust}u)) {
-    gustW = gustWeight(v.world.xz, wv, localU, aroundU, fp, gAa);
-    let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
-    if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
+    if (awK < 1.0) {
+      gustW = gustWeight(v.world.xz, wv, localU, aroundU, fp, gAa);
+      let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
+      if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
+    }
+    ${lite ? '' : 'if (awK > 0.0) { gustW = mix(gustW, gustAir(localU, aroundU, gAa * awGustSoft(fp)), awK); }'}
   }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
   // the glider's gusts (render/gustDraw.js): the field the wing feels, as cat's paws; the wind texture's broad patches kept faint under
@@ -787,7 +792,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
-  ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK); }   // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray'}
+  ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }   // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery'}
   // the light on the surface (the foam's): the sky's irradiance (four 45° samples × π) and the sun's
   let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
   let s = normalize(F.sun.xyz);
@@ -1019,11 +1024,12 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // the body is v2's own navy at every depth past the shelf (2026-11-13: round 4's mid-water tint removed)
   var colLift = vec3f(0.0);   // the lake from above: the bed's own column lit as the body (render/waterAir.js)
   var body = stormSlate(WUP * 0.98 * (eSun + eSkyB * mix(1.0, ${NIGHT_WATER.sky.toFixed(2)}, nk * nk * (3.0 - 2.0 * nk)) + nightLand() * ${NIGHT_WATER.body.toFixed(2)}) / PI * RINF);   // stormSlate: the storm overcast's grey (v1's approach); M5e: v1's night light on the lake's body (its hemisphere light lit the water by night)
-${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobalt, lighter over the drop-off, its tone moved by the slicks' noise; the
-  // bed's share keeps its column's light (render/bed.js: the same R∞ over 1 − e^(−2Kd)), so that column takes the same tint (colLift)
+${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobalt, its tone moved by the roughness (awTn); the bed's share keeps its
+  // column's light (render/bed.js: R∞ over 1 − e^(−K path), × the shelf's tint), lifted to the cobalt where it is darker (colLift), so the
+  // shelf turns into the cobalt with no dark band at the drop-off
   if (awK > 0.0) {
-    let tn = mix(vec3f(1.0), awTint(depth) * awTone(awPatch), awK);
-    colLift = body * (tn - 1.0) * (1.0 - exp(-2.0 * WK * depth)); body *= tn; deep = max(deep, awK * awCover(depth));
+    let tA = awTint(depth) * awTn; let tn = mix(vec3f(1.0), tA, awK);
+    colLift = body * awK * max(tA - awBedTint(depth, select(1.0, F.look.x, F.look.x > 0.0)), vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
   }
   // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
   let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x);

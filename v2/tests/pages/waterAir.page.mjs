@@ -1,6 +1,8 @@
 // The lake from above (v2/render/waterAir.js, farWake.js) on the GPU, each check the layer on against the same frame with it off: at a
 // boat's eye it changes no pixel (Sail's water is the same); 300 m straight down over the west shelf at noon the deep water is Tahoe's
-// cobalt (as the real aerials read it, not v2's navy) and the sun's glitter is a smooth path, not a speckle of facets; 1500 m up looking
+// cobalt (as the real aerials read it, not v2's navy) and the sun's glitter is a smooth path, not a speckle of facets; 800 m down the
+// west shelf at noon the shelf turns into the cobalt with no dark band at the drop-off and the open water carries the wind's slicks and
+// lanes (it is not one flat blue); 1500 m up looking
 // to the far shore the lake stays calm (no stripes across it); 300 m over a runabout its wake reads as a V with a white wash. No page
 // errors. The switch is the air budget's (?layers=, water.setAirParts).
 // Run by `npm run test:pages:v2 -- waterAir` (LAKESHORE_BASE set), or node v2/tests/pages/waterAir.page.mjs --base http://127.0.0.1:<port>
@@ -55,6 +57,19 @@ function stripes(p, [x0, y0, x1, y1]) {
   for (let k = 7; k < row.length - 7; k++) { let m = 0; for (let j = -7; j <= 7; j++) m += row[k + j]; s += (row[k] - m / 15) ** 2; n++; }
   return Math.sqrt(s / n);
 }
+// the open water's swing at the 30 to 500 m scale: the means of b × b blocks over a box, less the plane through them (the view's own
+// gradient), their spread (levels)
+function blockSpread(p, [x0, y0, x1, y1], b) {
+  const pts = [];
+  for (let y = y0; y + b <= y1; y += b) for (let x = x0; x + b <= x1; x += b) { let s = 0; for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += lum(p, x + i, y + j); pts.push([x, y, s / (b * b)]); }
+  const n = pts.length, m = (f) => pts.reduce((s, q) => s + f(q), 0) / n;
+  const mx = m((q) => q[0]), my = m((q) => q[1]), mz = m((q) => q[2]);
+  const cxx = m((q) => (q[0] - mx) ** 2), cyy = m((q) => (q[1] - my) ** 2), cxy = m((q) => (q[0] - mx) * (q[1] - my)), cxz = m((q) => (q[0] - mx) * (q[2] - mz)), cyz = m((q) => (q[1] - my) * (q[2] - mz));
+  const det = cxx * cyy - cxy * cxy, a = (cxz * cyy - cyz * cxy) / det, c = (cyz * cxx - cxz * cxy) / det;
+  return Math.sqrt(m((q) => (q[2] - mz - a * (q[0] - mx) - c * (q[1] - my)) ** 2));
+}
+// a row's luminance from x0 to x1 at y, each the mean of a 5-row by 7-column window (the waves' own texture averaged out)
+const rowLum = (p, y, x0, x1) => { const r = []; for (let x = x0 + 3; x <= x1 - 3; x++) { let s = 0; for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) s += lum(p, x + i, y + j); r.push(s / 35); } return r; };
 // the pixels over a box lighter than its median by more than d levels (a wake's white and its V on the water)
 function lighter(p, [x0, y0, x1, y1], d) {
   const l = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) l.push(lum(p, x, y));
@@ -77,6 +92,14 @@ try {
   const spOn = speckle(down.on, [220, 20, 640, 300]), spOff = speckle(down.off, [220, 20, 640, 300]);
   check(spOn < 0.6 * spOff, `the sun's glitter from 300 m is a smooth path (its speckle ${spOn.toFixed(1)} levels, off ${spOff.toFixed(1)})`);
   check(down.errors.length === 0, `300 m: no page errors (${down.errors[0] ?? 'none'})`);
+
+  // 800 m down the west shelf at noon (the air scene 'lake'): a row from the shelf across the drop-off to the open water, and the open water
+  const lake = await pair('airscene=lake&birth=fannette&hour=12.5');
+  const row = rowLum(lake.on, 550, 700, 860), shelf = row[0], deep = Math.min(...row.slice(-30)), low = Math.min(...row);
+  check(low >= Math.min(shelf, deep) - 2, `from 800 m no dark band at the drop-off (the row's lowest ${low.toFixed(1)} levels; the shelf ${shelf.toFixed(1)}, the open water ${deep.toFixed(1)})`);
+  const bs = blockSpread(lake.on, [850, 230, 1270, 560], 16);
+  check(bs > 1.8, `from 800 m the open water carries the wind's slicks and lanes (its 16 px blocks swing ${bs.toFixed(2)} levels; one flat blue under 1.5)`);
+  check(lake.errors.length === 0, `800 m: no page errors (${lake.errors[0] ?? 'none'})`);
 
   // 1500 m up at golden hour looking to the far shore: the open water between the near shelf and the far shore stays calm
   const hor = await pair('birth=fannette&hour=18.75&campos=-2600,1500,-9000&camlook=-1800,1310,-8400&camfov=55');
