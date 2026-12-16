@@ -51,14 +51,20 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // Looking steeply down (the camera's pitch past look[0]° to look[1]°: U.air.z), the cards lie flat from down[0]° to down[1]° already,
 // so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
-// oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree; boughs
-// (gap, arch, flank, lop, clump): the top view's boughs (topSpokes) leave their gaps this dark, arch outward and to their flanks; the crown's lopsidedness and its clumps;
-// lit: a bough's value on the sun's far side and on its sun side (one hard split on the cone);
-// grow: the far crowns' extra width over growAt m, which closes a stand
+// oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree;
+// a conifer's crown from above (TOP_CROWN_WGSL, baked into the top tile) is rounded and clumped, as a real stand's from a drone: a core
+// and a ring of clumps (clumps: how many, clumpR: their radius over the crown's, each its own size, reach and tone ± clumpTone), the
+// outline lopsided (lop) and soft with needles (fringe: the needles' reach over the crown's radius), each clump a dome (dome: its
+// slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
+// bump: needle its slope, tuftDark the light left between them);
+// lit: the crown's value on the sun's far side and on its sun side (a gradient across the domes);
+// spread: a crown's extra width once its card lies flat; nearUp: the near meshes' band's growth on the screen looking straight
+// down; grow: the far crowns' extra width over growAt m, which closes a stand
 export const ABOVE = Object.freeze({
-  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.55, 1.6]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
-  grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0, gap: 0.4, arch: 1.3, flank: 0.7, lop: 0.3, clump: 0.7,
-  tone: 0.15, value: 2.0, oliveMin: 0.55, olive: Object.freeze([1.0, 1.0, 0.72]),
+  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
+  spread: 0.15, nearUp: 6, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
+  clumps: Object.freeze([7, 11]), clumpR: Object.freeze([0.26, 0.42]), clumpTone: 0.18, lop: 0.25, fringe: 0.2, dome: 0.55, seam: 0.5, needle: 1.6, tuft: 15, tuftDark: 0.4,
+  tone: 0.15, value: 3.4, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -381,6 +387,80 @@ struct LP { layer: u32, p1: u32, p2: u32, p3: u32 }
   textureStore(dA, o, i32(D.layer), A); textureStore(dB, o, i32(D.layer), B);
 }`;
 
+// a conifer's crown from straight above (ABOVE), written over its top tile once the bake is in (the mesh's own top view read as a
+// star of boughs; a real stand from a drone is round, soft, clumped crowns): a core off the leader and a ring of clumps, each its own
+// size, reach and tone, the union's outline ragged with needles; each clump a dome on the crown's cone, the seams between clumps in
+// shade, the needles' grain on its face. Texel (x, y) is the unit frame's (x, z) = q × rho (the top view's right is +x, its rows run
+// to +z). The alpha keeps the bake's outline: CARD_CUT on the edge, rising inside and falling outside 0.25 a texel, so the mips hold
+// it. Snags, shrubs and broadleaves keep the mesh's (kind past 2.5)
+export const TOP_CROWN_WGSL = (fw, fh) => `${HASH_WGSL}
+${SHAPES_WGSL}
+const FW = ${fw}u; const FH = ${fh}u;
+@group(0) @binding(0) var dA: texture_storage_2d_array<rgba8unorm, write>;
+@group(0) @binding(1) var dB: texture_storage_2d_array<rgba8unorm, write>;
+fn tcHash(i: vec2i, sd: u32) -> f32 { return hash01(sd ^ hashU((bitcast<u32>(i.x) * 73856093u) ^ (bitcast<u32>(i.y) * 19349663u))); }
+fn tcCell(p: vec2f, sd: u32) -> f32 {
+  let i = vec2i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tcHash(i, sd), tcHash(i + vec2i(1, 0), sd), u.x), mix(tcHash(i + vec2i(0, 1), sd), tcHash(i + vec2i(1, 1), sd), u.x), u.y);
+}
+// a value noise read on two lattices turned 37° apart (one lattice's square cells read as blocks on a magnified crown)
+fn tcNoise(p: vec2f, sd: u32) -> f32 {
+  let r = mat2x2f(0.7986, 0.6018, -0.6018, 0.7986);
+  return 0.5 * (tcCell(p, sd) + tcCell(r * p * 1.13 + 17.3, sd ^ 0x2du));
+}
+// the crown at q (over its radius): (the signed depth inside its outline, the clump's own point over its radius x, y, the seam's
+// depth: how far inside the nearest clump past the next), and the clump's tone in tn
+fn crownAt(q: vec2f, sd: u32, tn: ptr<function, f32>) -> vec4f {
+  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
+  let nC = ${ABOVE.clumps[0]}u + min(u32(${f(ABOVE.clumps[1] - ABOVE.clumps[0] + 1)} * hash01(sd ^ 0x11u)), ${ABOVE.clumps[1] - ABOVE.clumps[0]}u);
+  let c0 = 0.1 * vec2f(cos(ph.x), sin(ph.x)); let r0 = ${f(ABOVE.clumpR[1])};
+  var din = r0 - length(q - c0); var din2 = -9.0; var tc = (q - c0) / r0; *tn = 0.5;
+  for (var k = 0u; k < nC; k++) {
+    let hk = hash01((sd * 31u) ^ (k * 2654435761u)); let hr = hash01((sd * 17u) ^ (k * 40503u));
+    let a = (f32(k) + 0.6 * (hk - 0.5)) / f32(nC) * 6.2831853 + ph.y;
+    let c = vec2f(cos(a), sin(a)) * (0.4 + 0.22 * hr) * (1.0 + ${f(ABOVE.lop)} * sin(a + ph.z));
+    let rk = mix(${f(ABOVE.clumpR[0])}, ${f(ABOVE.clumpR[1])}, fract(hk * 7.13));
+    let d = rk - length(q - c);
+    if (d > din) { din2 = din; din = d; tc = (q - c) / rk; *tn = hr; } else { din2 = max(din2, d); }
+  }
+  // the needles' tufts (ABOVE.tuft: how many across the crown's radius) rag the outline, their sprays finer
+  let fr = ((tcNoise(q * ${f(ABOVE.tuft)} + ph.xy, sd) - 0.5) + 0.5 * (tcNoise(q * ${f(ABOVE.tuft * 2.7)} + ph.yz, sd ^ 0x5u) - 0.5)) * ${f(ABOVE.fringe)};
+  return vec4f(din + fr, tc, din - din2 + 0.5 * fr);
+}
+@compute @workgroup_size(8, 8) fn topCrown(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= FW || g.y >= FH) { return; }
+  let S = SH[g.z];
+  if (S.kind > 2.5) { return; }
+  let k = 2.0 * S.R / S.rho;   // the tile's width over the crown's radius
+  // (the clumps reach about 1.2 of the radius: a tile narrower than that holds a crown drawn smaller, never one cut straight at its side)
+  let kq = k / min(1.0, 0.95 * 0.5 * k / 1.2);
+  let q = ((vec2f(g.xy) + 0.5) / vec2f(f32(FW), f32(FH)) - 0.5) * kq; let tx = kq / f32(FW);
+  let sd = hashU(g.z * 0x9e3779b9u + 0x51u);
+  var tn = 0.5;
+  let c = crownAt(q, sd, &tn);
+  let al = clamp(${f(CARD_CUT)} + 0.25 * c.x / tx, 0.0, 1.0);
+  // the dome: the clump's own slope on the crown's cone (out from the leader), the needles' grain over it (a texel's noise, its gradient)
+  let r = min(length(q), 1.0);
+  let dome = sqrt(max(1.0 - dot(c.yz, c.yz), 0.0));
+  // the tufts: each a small dome of needles (the noise's bumps: their slope tilts the normal), lit on its top, dark between
+  let tq = q * ${f(ABOVE.tuft)} + vec2f(3.1, 7.7); let te = 0.25;
+  let tu = tcNoise(tq, sd ^ 0x9u);
+  let gx = tcNoise(tq + vec2f(te, 0.0), sd ^ 0x9u) - tcNoise(tq - vec2f(te, 0.0), sd ^ 0x9u);
+  let gy = tcNoise(tq + vec2f(0.0, te), sd ^ 0x9u) - tcNoise(tq - vec2f(0.0, te), sd ^ 0x9u);
+  let gq = q / tx * 0.5;
+  let sl = c.yz * ${f(ABOVE.dome)} + 0.3 * q + vec2f(gx, gy) * ${f(ABOVE.needle)} + (vec2f(tcNoise(gq, sd ^ 0x13u), tcNoise(gq + 5.0, sd ^ 0x13u)) - 0.5) * 0.4;
+  let tuft = mix(${f(ABOVE.tuftDark)}, 1.15, smoothstep(0.25, 0.75, tu));
+  let N = normalize(vec3f(sl.x, 1.0, sl.y));
+  // the depth toward the eye (the leader at the unit frame's top, the crown's widest at cb), the sky the needles keep (open on a
+  // clump's top, less at the crown's rim and in the seams), the clump's tone, no bark
+  let depth = 0.5 - (1.0 - S.cb) * r + 0.08 * dome;
+  let seam = mix(${f(ABOVE.seam)}, 1.0, smoothstep(0.0, 0.12, c.w));
+  let sky = (0.55 + 0.35 * dome) * mix(1.0, 0.8, r) * seam * tuft;
+  let tone = 0.5 + ${f(ABOVE.clumpTone)} * (2.0 * tn - 1.0);
+  textureStore(dA, vec2i(g.xy), i32(g.z), vec4f(N * 0.5 + 0.5, al));
+  textureStore(dB, vec2i(g.xy), i32(g.z), vec4f(saturate(0.5 + depth / (2.0 * (S.R + 0.5))), saturate(sky), tone, 0.0));
+}`;
+
 // the atlas's mips: the alpha a plain mean; the channels weighted by it (a texel far outside the outline adds nothing)
 export const CARD_MIP_WGSL = `
 @group(0) @binding(0) var sA: texture_2d_array<f32>;
@@ -519,7 +599,9 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   let p = bitcast<u32>(rec.w);
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1;
   let d = distance(U.eye.xyz, vec3f(rec.x, rec.z + 0.5 * h, rec.y));
-  let px = h * U.lod2.y / max(d, 1e-3);
+  // looking steeply down in the air the band is ABOVE.nearUp × bigger on the screen: a mesh's crown from above is its boughs' star,
+  // the card's the rounded crown (TOP_CROWN_WGSL), so the cards hold the view down to a few tens of metres
+  let px = h * U.lod2.y / max(d, 1e-3) / (1.0 + ${f(ABOVE.nearUp)} * U.air.x * U.air.z);
   if (px <= U.sway.y) { return rec; }
   let seed = treeSeed(rec.x, rec.y); let frame = u32(U.fade.z); let was = hand[idx];
   let mid = 0.5 * (U.sway.y + U.sway.z);
@@ -801,7 +883,9 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // the strip's rows, foot to top (the uvs stay affine in q: the rows change no pixel of a still card)
   let cu = select(-S.R, S.R, (vi & 1u) == 1u); let cv = mix(win.x, win.y, f32(vi >> 1u) / ${f(SWAY.rows - 1)});
   let q = vec3f(0.0, 0.5, 0.0) + right * cu + up * (cv - 0.5 * cos(e));
-  let ofs = rotY(vec3f(q.x * sxz, q.y * h, q.z * sxz), cy, sy);
+  // from above a stand's crowns reach their neighbours (ABOVE.spread: the lidar's segmentation draws them apart)
+  let spr = sxz * (1.0 + ${f(ABOVE.spread)} * fl);
+  let ofs = rotY(vec3f(q.x * spr, q.y * h, q.z * spr), cy, sy);
   // the sway (forest/sway.js): the local wind at the root, the tree's own phase, bent from the foot (q.y: the height's share)
   var sw = vec2f(0.0);
   if (U.sway.x > 0.0) { sw = treeSway(windLocal(rec.xy).xy, F.cam.w, hash01(seed ^ SWAY_SALT) * 6.2831853, q.y, h, U.sway.x); }
@@ -840,41 +924,6 @@ fn atlasUV(uv: vec2f, fa: u32, fe: u32) -> vec2f {
   let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)});   // half a texel: never the next frame's
   return vec2f((f32(fa) + clamp(uv.x, m.x, 1.0 - m.x)) / f32(NA), (f32(fe) + clamp(uv.y, m.y, 1.0 - m.y)) / f32(NE));
 }
-// the crown from straight above: the boughs radiating from the leader in two whorls (a tier's boughs, each its own reach, their
-// order turning a little with the radius), a bough a ridge with a lit and a shaded flank, the gaps between them dark; q: the tile's
-// point over the crown's radius, fq: a pixel's width on it. -> (the boughs' share 0..1, the outer gaps' cut 0..1, across the bough
-// -1..1, how far out 0..1); once a pixel spans several boughs (fq past 0.08) it fades to its mean, so no shimmer from far
-fn topSpokes(q: vec2f, sd: u32, fq: f32) -> vec4f {
-  let r = length(q); let th = atan2(q.y, q.x) * 0.15915494;
-  // a crown is lopsided: its reach swells and shrinks round the leader (two slow waves, each tree its own phases) and its leader sits off-centre
-  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
-  let ang = th * 6.2831853;
-  let lop = 1.0 + ${f(ABOVE.lop)} * (0.6 * sin(ang + ph.x) + 0.4 * sin(2.0 * ang + ph.y));
-  var m = 0.0; var ac = 0.0;
-  for (var s = 0u; s < 2u; s++) {
-    let n = select(10.0 + floor(4.0 * hash01(sd ^ 0x11u)), 15.0 + floor(5.0 * hash01(sd ^ 0x23u)), s == 1u);
-    let a = th * n + 8.0 * hash01(sd ^ (0x31u + s)) + r * select(0.8, -0.6, s == 1u);
-    let k = floor(a); let kk = k - n * floor(k / n);
-    let hb = hash01((sd * 31u) ^ (u32(kk) * 2654435761u) ^ (s * 977u));
-    let hj = hash01((sd * 17u) ^ (u32(kk) * 40503u) ^ (s * 613u));   // (this bough's own sideways drift and width)
-    let reach = (0.55 + 0.8 * hb) * select(1.0, 0.72, s == 1u) * lop;
-    let across = (fract(a) - 0.5 + 0.5 * (hj - 0.5)) * 2.0;
-    let dm = abs(across) * 3.1415927 * max(r, 0.02) / n;
-    // a bough tapers to a point and carries its side twigs (a sawtooth along it, fading to its mean once a pixel spans one); the reach's fringe: needles' tips
-    let tw = mix(0.7 + 0.6 * abs(fract(r * (11.0 + 6.0 * hj) + hb * 5.0) - 0.5) * 2.0, 1.0, smoothstep(0.05, 0.16, fq));
-    let wid = (0.12 + 0.13 * hj) * tw * (1.0 - 0.9 * saturate(r / reach));
-    let fr = reach * (1.0 + 0.16 * (hash01(sd ^ (u32(floor((th + 0.5) * 64.0)) * 2246822519u)) - 0.5) * (1.0 - smoothstep(0.05, 0.14, fq)));
-    let c = saturate((wid - dm) / max(fq, 1e-3) + 0.5) * saturate((fr - r) / max(fq, 1e-3) + 0.5);
-    if (c > m) { m = c; ac = across; }
-  }
-  // boughs clump: a slow cut across the crown merges neighbours into masses and leaves its own gaps
-  let cl = 0.5 + 0.5 * sin(q.x * 5.3 + ph.y) * sin(q.y * 4.7 + ph.z);
-  m = max(m, ${f(ABOVE.clump)} * smoothstep(0.35, 0.8, cl) * (1.0 - smoothstep(0.4, 0.95, r)));
-  m = max(m, 1.0 - smoothstep(0.16, 0.3, r));   // (the leader's core: the boughs meet there)
-  let far = smoothstep(0.08, 0.3, fq);
-  m = mix(m, 0.6, far);
-  return vec4f(m, (1.0 - m) * smoothstep(0.3, 0.55, r) * (1.0 - far), ac, saturate(r));
-}
 fn topUV(uv: vec2f) -> vec2f { let m = vec2f(${(0.5 / fw).toFixed(6)}, ${(0.5 / fh).toFixed(6)}); return clamp(uv, m, 1.0 - m); }
 struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' : ''} }
 @fragment fn fs(v: CV) -> CO {
@@ -891,13 +940,10 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let ut = topUV(v.uv23.xy);
   let a0 = textureSample(tA, sA, u0, L); let a1 = textureSample(tA, sA, u1, L);
   var a2 = vec4f(0.0); var a3 = vec4f(0.0);
-  // the boughs of a conifer's top view (topSpokes), read for every card (a derivative), used where the top tile is
-  let Sh = SH[layer];
-  let qt = (ut - 0.5) * 2.0 * Sh.R / Sh.rho;
-  let spk = topSpokes(qt, u32(v.rot.w * 40000.0), length(fwidth(qt)));
-  let tpk = select(0.0, 1.0, top && Sh.kind < 2.5);
+  // a conifer's top tile is its crown from above (TOP_CROWN_WGSL)
+  let tpk = select(0.0, 1.0, top && SH[layer].kind < 2.5);
   if (raised) {
-    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a2.a *= 1.0 - tpk * spk.y; a3 = a2; }
+    if (top) { a2 = textureSampleBias(tTA, sA, ut, L, ${f(ABOVE.bias)}); a3 = a2; }
     else { a2 = textureSample(tA, sA, u2, L); a3 = textureSample(tA, sA, u3, L); }
   }
   // the outline: the frames' falling alphas mixed, then cut (a frame's edge moves toward the next, never doubles)
@@ -907,18 +953,12 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let b0 = textureSample(tN, sA, u0, L); let b1 = textureSample(tN, sA, u1, L);
   var b2 = vec4f(0.0); var b3 = vec4f(0.0);
   if (raised) {
-    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b2.y *= mix(1.0, mix(${f(ABOVE.gap)}, 1.0, spk.x), tpk * smoothstep(0.1, 0.35, spk.w)); b3 = b2; }
+    if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b3 = b2; }
     else { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
   }
   // the channels: each frame by its weight and its own alpha (a frame whose texel lies outside its outline says little)
   let wc = v.w * vec4f(a0.a, a1.a, a2.a, a3.a); let ws = max(wc.x + wc.y + wc.z + wc.w, 1e-4);
-  var nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
-  {
-    // a bough from above arches: its top slopes away from the leader and to its two flanks, the sun's side lit, the far side shaded
-    let rd = normalize(vec2f(qt.x, -qt.y) + vec2f(1e-5, 0.0)); let tg = vec2f(-rd.y, rd.x);
-    let tilt = (rd * (${f(ABOVE.arch)} * spk.w) + tg * (${f(ABOVE.flank)} * spk.z)) * spk.x * tpk * (v.w.z + v.w.w);
-    nl0 = normalize(nl0 + vec3f(tilt.x, 0.0, tilt.y));
-  }
+  let nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
   let B = (wc.x * b0 + wc.y * b1 + wc.z * b2 + wc.w * b3) / ws;
   // the unit frame's normal into the world (its x and z scaled by the crown, y by the height), turned with the tree
   let n0 = normalize(rotY(vec3f(nl0.x * v.rot.z, nl0.y, nl0.z * v.rot.z), v.rot.x, v.rot.y));
@@ -931,9 +971,8 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let wt = v.world + v.dW.xyz * dz;
   var col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
   col *= airLift(U.air.x, s.y);
-  // from above a bough is lit on the sun's side of its ridge and shaded on the far side, a hard split (ABOVE.lit): the cone's own light
-  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.15, 0.3, dot(normalize(n0.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))))),
-    tpk * spk.x * smoothstep(0.1, 0.35, spk.w));
+  // from above the crown's domes are lit on the sun's side and shaded on the far side (ABOVE.lit): a gradient with their slope
+  col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.5, 0.5, dot(n0.xz, normalize(s.xz + vec2f(1e-5, 0.0))))), tpk * (v.w.z + v.w.w));
   var out = aerialLand(col, v.pos.xy, v.world);
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
@@ -1277,6 +1316,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // --- layouts, bind groups, pipelines ---
   const mipBGL = device.createBindGroupLayout({ label: 'forest-mip', entries: [{ binding: 0, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }, { binding: 1, visibility: C, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }, st(2, 'rgba8unorm'), st(3, 'rgba8unorm')] });
   const mipBGs = Array.from({ length: mips - 1 }, (_, k) => device.createBindGroup({ layout: mipBGL, entries: [{ binding: 0, resource: view(tA, k) }, { binding: 1, resource: view(tN, k) }, { binding: 2, resource: view(tA, k + 1) }, { binding: 3, resource: view(tN, k + 1) }] }));
+  const topBGL = device.createBindGroupLayout({ label: 'forest-topCrown', entries: [st(0, 'rgba8unorm'), st(1, 'rgba8unorm')] });
+  const topBG = device.createBindGroup({ layout: topBGL, entries: [{ binding: 0, resource: view(tTA, 0) }, { binding: 1, resource: view(tTN, 0) }] });
   const mipTopBGs = Array.from({ length: mips - 1 }, (_, k) => device.createBindGroup({ layout: mipBGL, entries: [{ binding: 0, resource: view(tTA, k) }, { binding: 1, resource: view(tTN, k) }, { binding: 2, resource: view(tTA, k + 1) }, { binding: 3, resource: view(tTN, k + 1) }] }));
   const ub = (b, vis_ = C) => ({ binding: b, visibility: vis_, buffer: { type: 'uniform' } });
   const sb = (b, type, vis_ = C) => ({ binding: b, visibility: vis_, buffer: { type } });
@@ -1316,6 +1357,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   reg.add('forest-down', { layout: pl(downBGL), compute: { module: mDown, entryPoint: 'down' } });
   const mDil = reg.shader('forest-dilate', CARD_DILATE_WGSL(fw, fh));
   reg.add('forest-dilate', { layout: pl(dilBGL), compute: { module: mDil, entryPoint: 'dilate' } });
+  const mTop = reg.shader('forest-topCrown', TOP_CROWN_WGSL(fw, fh));
+  reg.add('forest-topCrown', { layout: pl(topBGL), compute: { module: mTop, entryPoint: 'topCrown' } });
   const mMip = reg.shader('forest-mip', CARD_MIP_WGSL);
   reg.add('forest-mip', { layout: pl(mipBGL), compute: { module: mMip, entryPoint: 'mip' } });
   const mPlace = reg.shader('forest-place', PLACE_WGSL);
@@ -1456,6 +1499,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   }
   function encodeMips(enc) {
     const pass = enc.beginComputePass({ label: 'forest-mips' });
+    // the conifers' crowns from above over their top tiles, then the mips
+    pass.setPipeline(reg.get('forest-topCrown')); pass.setBindGroup(0, topBG); pass.dispatchWorkgroups(Math.ceil(fw / 8), Math.ceil(fh / 8), ATLAS_LAYERS);
     pass.setPipeline(reg.get('forest-mip'));
     for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipBGs[k]); pass.dispatchWorkgroups(Math.ceil((AW >> (k + 1)) / 8), Math.ceil((AH >> (k + 1)) / 8), ATLAS_LAYERS); }
     for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipTopBGs[k]); pass.dispatchWorkgroups(Math.ceil((fw >> (k + 1)) / 8), Math.ceil((fh >> (k + 1)) / 8), ATLAS_LAYERS); }

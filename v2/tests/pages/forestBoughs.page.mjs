@@ -1,12 +1,16 @@
-// The forest from above reads as a forest (render/forest.js ABOVE, topSpokes; scatter.js AIR_FILL; render/terrain.js the stand's floor):
+// The forest from above reads as a forest (render/forest.js ABOVE, TOP_CROWN_WGSL; scatter.js AIR_FILL; render/terrain.js the stand's floor):
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
-//   100 m straight down at noon: a crown is its boughs, sharp and dark against their gaps, not a smooth blurred star: the mean step of the
-//     brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
-//     and each bough has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
+//   100 m straight down at noon: a crown carries its needle tufts, lit on their tops and dark between, not a smooth blur: the mean step
+//     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
+//     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
+//   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
+//   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
+//     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
+//     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
-//     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %);
+//     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
 //   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over GOLD_MIN.
 // Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -19,7 +23,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.02, SPREAD_MIN = 24, PALE_NEAR = 0.06;
+const W = 1280, H = 720, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -50,8 +54,15 @@ function spread(p) {
   for (let i = 0; i < p.data.length; i += 4) { const L = luma(p.data, i); if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= 0.9 * p.data[i + 2] && L < 110) { n++; s += L; s2 += L * L; } }
   return Math.sqrt(s2 / n - (s / n) ** 2);
 }
+// the canopy (a pixel green over red) as a share of the frame, and its mean brightness
+function canopy(p) {
+  let n = 0, s = 0;
+  for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] >= p.data[i]) { n++; s += luma(p.data, i); }
+  return { share: n / (W * H), mean: s / Math.max(n, 1) };
+}
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+const meshes = {};   // the near meshes drawn in each view, by its name
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
 async function views(hour, list) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -83,6 +94,7 @@ async function views(hour, list) {
       await new Promise((r) => setTimeout(r, 800));
       for (let i = 0; i < 30; i++) await V.renderOnce();
     }, [agl, pitch]);
+    meshes[name] = await page.evaluate(() => window.__velia.stats?.()?.forest?.near?.trees ?? -1);
     const shot = await page.screenshot({ type: 'png' });
     if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
     out.push(PNG.sync.read(shot));
@@ -92,7 +104,11 @@ async function views(hour, list) {
   return out;
 }
 try {
-  const [d100, d800] = await views(12, [[100, 90, 'd100'], [800, 90, 'd800']]);
+  const [d100, d300, d800] = await views(12, [[30, 90, 'd30'], [100, 90, 'd100'], [300, 90, 'd300'], [800, 90, 'd800']]).then((v) => v.slice(1));
+  check(meshes.d30 === 0, `30 m straight down: the crowns are the rounded cards, no near mesh's star of boughs (${meshes.d30} near meshes)`);
+  const c3 = canopy(d300);
+  check(c3.share > CLOSED_MIN, `300 m straight down: the canopy is ${(100 * c3.share).toFixed(1)} % of the frame (over ${100 * CLOSED_MIN} %)`);
+  check(c3.mean > LIT_RANGE[0] && c3.mean < LIT_RANGE[1], `300 m straight down: the canopy's mean brightness ${c3.mean.toFixed(1)} (${LIT_RANGE[0]} to ${LIT_RANGE[1]})`);
   const b = boughs(d100), pl = pale(d800);
   check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);

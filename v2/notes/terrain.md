@@ -360,14 +360,20 @@ what it drew before, byte for byte.
   tree, 3 MB, not a 90° row of 12 identical frames). From 65° to 75° of view elevation the card turns from facing the eye to lying
   flat on the crown, and the frames are picked by the card's own elevation, blending the 60° row into the top: a tree seen from
   above shows its round crown. Looking steeply down (the view's pitch past 60° to 80°), the cards seen from 30° to 50° lie flat too,
-  so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read at its own size (`ABOVE.bias` 0; two mips coarser
-  rounded the points off into soft stars), and a conifer's crown from above takes its boughs per pixel (`topSpokes` in the card's
-  fragment: two whorls of radial boughs, each its own reach, drift and width, the crown lopsided (`ABOVE.lop`: its reach swells and shrinks round
-  the leader) and its boughs clumped (`ABOVE.clump`), their gaps dark (`ABOVE.gap`), the edge carved between them, each bough
-  arched outward and to its flanks so the sun lights one side; each bough tapers to a point with side twigs along it and a fringe of needle
-  tips at its reach, the core solid where the boughs meet; seeded by the tree, fading to its mean once a pixel spans several). The cone's
-  own light is one hard split (`ABOVE.lit`: a bough's value 0.55 on the sun's far side, 1.6 on its sun side, by its normal's turn from the sun).
-  Each crown from above has its own value (× 2.0, ± 15 %: a real orthomosaic's crowns are twice as bright as the old dark ones) and olive cast (the sky's blue on the needles' tops read teal); the near
+  so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read at its own size (`ABOVE.bias` 0).
+  A conifer's top tile is not the mesh's photograph (seen straight down, its boughs read as a spiky star with a saw-tooth fringe): once
+  the bake is in, `TOP_CROWN_WGSL` writes a rounded, clumped crown over it, as a real stand's from a drone (the Emerald Point
+  orthomosaic): a core off the leader and a ring of 7 to 11 clumps (`ABOVE.clumps`, `clumpR`), each its own size, reach and tone
+  (`clumpTone`), the outline lopsided (`lop`) and ragged with needle tufts (`fringe`, `tuft`); each clump a dome on the crown's cone
+  (`dome`), the seams between clumps in shade (`seam`), the tufts bumps lit on their tops and dark between (`needle`, `tuftDark`). The
+  mips carry it, so a far crown is its mean, never a shimmer, and the draw reads one texture (no per-pixel crown in the fragment). Snags,
+  shrubs and broadleaves keep the mesh's view. The domes are lit across by the sun (`ABOVE.lit`: 0.7 on the far side to 1.3 on the sun's,
+  a gradient with their slope). A card lying flat is drawn 1.15 × wider (`ABOVE.spread`: the lidar's segmentation draws crowns apart; a
+  real stand's touch; 1.3 × made the descent's 130 m step pop). A tile narrower than the clumps' reach holds a smaller crown, never one
+  cut straight at its side; the tufts' noise reads two lattices turned 37° apart (one read as square blocks on a crown 30 m below).
+  Looking straight down, the near meshes' band is 7 × bigger on the screen (`ABOVE.nearUp`): a mesh's crown from above is its boughs'
+  star, so the rounded cards hold the view down to a few tens of metres.
+  Each crown from above has its own value (× 3.4, ± 15 %: the orthomosaic's crowns average about 82 of 255 in luma) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
   meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Past 150 m the cards widen up to
   2.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m
   view draws far fewer cards and reads closed). Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's
@@ -400,7 +406,10 @@ what it drew before, byte for byte.
 - **The floor** (render/airFloor.js), inside the map's window: duff, manzanita, boulders and fallen logs under the stand (where the
   canopy grid's cover says the drawn trees stand or the cover calls the ground forest; once a pixel spans several crowns the photo's
   closed stand returns, as off the map; the boulders and the logs lit on the sun's side, each with its shadow); dry meadow, bare patches and a path in the clearings; small pines with their
-  shadows along the joints of the sloping granite. Each fades to its mean as a pixel grows past it.
+  shadows along the joints of the sloping granite. Each fades to its mean as a pixel grows past it. In the stand the gaps between the
+  crowns hold the understory and the lower crowns (`AIR_FLOOR.under`: a dark conifer green over 0.6 of the floor while a pixel is under
+  0.1 m, all of it past 0.6 m), so from 300 m up the stand reads closed, not as crowns on a speckled floor; the duff is not worked out
+  where the understory covers it.
 - **The far forest**: past the cards the canopy blanket draws 8 m crowns as sunlit domes with dark gaps and 30 m clumps, faded to the
   blanket's own mean by a 10 m footprint. The finer 8 m ground photo round the starts (LLD-4 § 5) is not built: it needs new data.
 - **No pop**: `v2/tests/pages/forestDescent.page.mjs`, a live descent from 800 m to 20 m over the crowns, at 1,280 × 720 on 2 × 2 px
