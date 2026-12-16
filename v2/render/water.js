@@ -36,7 +36,7 @@ import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C, DAMP } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES, SWELL_FEEL, SWELL_TAPS } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
-import { AIR_WATER_WGSL } from './waterAir.js';   // the lake from above: the wind's lanes and slicks, the depth past the shelf (eye height only)
+import { AIR_WATER_WGSL } from './waterAir.js';   // the lake from above: the wind's slicks and lanes, the body and the glint seen from above (eye height only)
 import { createFarWake, FAR_WAKE_WGSL } from './farWake.js';   // the boats' long wakes from above
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
 import { WIND_WATER_WGSL, WIND_BINDING, BITS, LANE, GUST_FX, GUST_BOX } from './windWater.js';
@@ -531,7 +531,7 @@ const DEEP0 = ${DEEP_M[0].toFixed(1)}; const DEEP1 = ${DEEP_M[1].toFixed(1)};   
 ${WATER_WGSL}
 ${HULL_RIM_WGSL()}
 ${HULL_BAND_WGSL()}
-struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) uv0: vec2f${lite ? ', @location(2) ground: f32' : ''}, @location(3) gain: vec4f, @location(4) damp: vec2f, @location(5) hole: f32, @location(6) boost: vec2f, @location(7) shv: vec4f${detail && !lite ? ', @location(8) vg: vec4f' : ''}${lite ? '' : ', @location(9) aw: vec3f'} }   // #56 M3: shv.x the sea's Hs before the depth's calm where the shore field is (0 elsewhere)   // perf(v2) phone: the lite water's ground height per vertex; #56 M1: the 85 and 12 m tiles' slope gains (v1's BAY_SLOPE)
+struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) uv0: vec2f${lite ? ', @location(2) ground: f32' : ''}, @location(3) gain: vec4f, @location(4) damp: vec2f, @location(5) hole: f32, @location(6) boost: vec2f, @location(7) shv: vec4f${detail && !lite ? ', @location(8) vg: vec4f' : ''} }   // #56 M3: shv.x the sea's Hs before the depth's calm where the shore field is (0 elsewhere)   // perf(v2) phone: the lite water's ground height per vertex; #56 M1: the 85 and 12 m tiles' slope gains (v1's BAY_SLOPE)
 fn offsetOf(i: i32) -> f32 { return sign(f32(i)) * F.grid.z * (exp(F.grid.w * abs(f32(i))) - 1.0); }
 fn cellOf(i: i32) -> f32 { return F.grid.z * F.grid.w * exp(F.grid.w * abs(f32(i))); }
 ${WARP_WGSL}
@@ -595,7 +595,6 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   // past the coarsest held grid the ground ends (the quadtree draws no node there) and no lake lies: the grid's vertex goes
   // behind the far plane, so the water neither draws nor writes depth there and the sky shows where the land ends
   if (terrainHeld(x0, z0) < 0.5) { o.pos.z = -o.pos.w; }
-  ${lite ? '' : 'o.aw = vec3f(0.0); if (awEye() > 0.0) { o.aw = awVertex(vec2f(x0, z0), F.spume.zw); }   // the lake from above: its slow noises per vertex (render/waterAir.js)'}
   ${detail && !lite ? 'o.vg = w2Gain(vec2f(x0, z0));   // waterDetail: the variation layer per vertex (its noise is 123 m and longer: interpolated, it is the same)' : ''}
   o.gain = gn; o.damp = dmp;
   o.boost = select(vec2f(1.0), vec2f(slopeBoost(shr.y, SU.reach.z), slopeBoost(shr.z, SU.reach.w)), suOn(${SURF_BITS.boost}u));   // #56 M1: v1 draws the bay's slopes × 2
@@ -655,11 +654,11 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // --- the wind on the water (render/windWater.js, audit W1–W3): the local wind, the lanes, the gust patch ---
   let wl = windLocal(v.world.xz); let wv = wl.xy; let localU = length(wv); let aroundU = wl.z;
   let fpV = v1Footprint(toEye);
-  // the lake from above (render/waterAir.js): at an eye over AIR_WATER.eye[0] m the wind's lanes and slicks scale the short waves'
-  // roughness (awM: the slope variance's multiplier); 1 at a boat's eye, where none of it is evaluated
-  // and the boats' long wakes (render/farWake.js): their slicks calm it, their arms roughen it, a powered boat's wash is white (fwFoam)
-  let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0;
-  ${lite ? '' : 'if (awK > 0.0) { let fw = fwAt(v.uv0); awM = mix(1.0, awRough(awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, v.aw)) * fwRough(fw), awK); fwFoam = fw.z * awK; }'}
+  // the lake from above (render/waterAir.js): at an eye over AIR_WATER.eye[0] m the wind's slicks and lanes scale the short waves'
+  // roughness (awM: the slope variance's multiplier; awPatch the slicks' noise, the body's tone); 1 at a boat's eye, where none of it
+  // is evaluated; and the boats' wakes from above (render/farWake.js): their slicks calm it, their V roughens it, their foam (fwFoam)
+  let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0; var awPatch = 0.0;
+  ${lite ? '' : 'if (awK > 0.0) { let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y); awPatch = af.y; awM = mix(1.0, awRough(af.x) * fwRough(fw), awK); fwFoam = fw.z * awK; }'}
   // off by default, 2026-11-26 (hook.setWindFx restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
   var lane = 0.0;   // W3: v1's wind lanes as drawn (signed: rough lanes, smooth slicks), along the local wind
   var lanePos = 0.0;   // its positive part (the lanes' darkening, the roughening and the spume read it)
@@ -809,7 +808,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
       let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
       let vh2 = V.xz / max(length(V.xz), 1e-4);
-      glintL *= wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y));
+      // from above (render/waterAir.js) the facets are far under a pixel: the lobe's own light, all of it once the eye is high
+      // (awK 1: a uniform branch, the facets not gathered at all)
+      if (awK < 1.0) { glintL *= mix(wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y)), 1.0, awK); }
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
@@ -1016,9 +1017,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // depth (the backscatter R∞ under the same light, terrain.js), takes its place
   var deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
   // the body is v2's own navy at every depth past the shelf (2026-11-13: round 4's mid-water tint removed)
+  var colLift = vec3f(0.0);   // the lake from above: the bed's own column lit as the body (render/waterAir.js)
   var body = stormSlate(WUP * 0.98 * (eSun + eSkyB * mix(1.0, ${NIGHT_WATER.sky.toFixed(2)}, nk * nk * (3.0 - 2.0 * nk)) + nightLand() * ${NIGHT_WATER.body.toFixed(2)}) / PI * RINF);   // stormSlate: the storm overcast's grey (v1's approach); M5e: v1's night light on the lake's body (its hemisphere light lit the water by night)
-${lite ? '' : `  // the lake from above: cobalt over the drop-off, ink over the deep basin, a slow tone across the lake (render/waterAir.js)
-  if (awK > 0.0) { body *= mix(vec3f(1.0), awTint(depth) * awTone(v.aw), awK); deep = max(deep, awK * awCover(depth)); }
+${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobalt, lighter over the drop-off, its tone moved by the slicks' noise; the
+  // bed's share keeps its column's light (render/bed.js: the same R∞ over 1 − e^(−2Kd)), so that column takes the same tint (colLift)
+  if (awK > 0.0) {
+    let tn = mix(vec3f(1.0), awTint(depth) * awTone(awPatch), awK);
+    colLift = body * (tn - 1.0) * (1.0 - exp(-2.0 * WK * depth)); body *= tn; deep = max(deep, awK * awCover(depth));
+  }
   // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
   let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x);
   if (farSky > 0.0) {
@@ -1069,7 +1075,7 @@ ${lite ? '' : `  // the lake from above: cobalt over the drop-off, ink over the 
   if (shAct && shW.lip > 0.0) { sss += shW.lip * sunPerp * vec3f(0.012, 0.055, 0.065) * (0.3 + 2.5 * pow(clamp(dot(s, -V), 0.0, 1.0), 3.0)) / PI; }
   // the crest blend (SURF.jelly) makes that share of the surface the crest's colour, opaque: over the bed as over the mirror
   let a0 = mix(fres + (1.0 - fres) * deep, 1.0, crestB);
-  let r0 = mix(fres * skyR + (1.0 - fres) * (deep * body + sss), crestC, crestB) * (1.0 - heroBand(hD));   // her contact band: darker against her side
+  let r0 = mix(fres * skyR + (1.0 - fres) * (deep * body + (1.0 - deep) * colLift + sss), crestC, crestB) * (1.0 - heroBand(hD));   // her contact band: darker against her side
   let a = (a0 * (1.0 - foam) + foam) * soft;
   var Tair = vec3f(1.0);
   let inS = aerialParts(v.pos.xy, v.world, &Tair);

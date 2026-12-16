@@ -109,7 +109,7 @@ test('the water\'s fragment bends its normal by the rim and the lip, darkens its
   near(r.hLace, laceAt(0.05, 0.5, 0.9, laceGate(3), 0.004), 1e-9, 'the lace at 5 cm, at the pixel\'s footprint');
   near(W.expr('let foam = ', { capF: 0.05, wakeF: 0.1, hLace: 0.4, fwFoam: 0 }), 0.4, 1e-12, 'the lace joins the water\'s foam');
   assert.ok(r.hLace > 0, 'a breeze: drawn');
-  const r0 = W.expr('let r0 = ', { mix: (a, b, t) => a + (b - a) * t, fres: 0.5, skyR: 1, deep: 1, body: 1, sss: 0, crestC: 0, crestB: 0, heroBand: bandAt, hD: 0 });
+  const r0 = W.expr('let r0 = ', { mix: (a, b, t) => a + (b - a) * t, fres: 0.5, skyR: 1, deep: 1, body: 1, colLift: 0, sss: 0, crestC: 0, crestB: 0, heroBand: bandAt, hD: 0 });
   near(r0, 1 - HULL_BAND.dark, 1e-9, 'darker against her side');
   // the slope: the plan's gradient × (the rim's slope + the lip's), each against its twin
   for (const d of [-0.8, -0.3, 0.05, 0.4, 1.0]) {

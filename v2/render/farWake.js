@@ -1,66 +1,85 @@
-// The boats' wakes as an eye at height reads them: the long trail behind every moving boat on the lake, 300 to 800 m of it, which the
-// boat-centred wake maps (render/wake.js, vesselWake.js: 128 to 256 m round one boat, made to be seen from the deck) do not hold. Each
-// boat's recorded track (living/farWakes.js: a point every 25 m or 20 s, 16 points) is drawn analytically by the water (render/water.js,
-// with the lake from above: render/waterAir.js, so never at a boat's eye):
-//   the slick   the water the hull and its wash stirred: short waves damped (the roughness × FAR_WAKE.slickM), a band from the beam
-//               widening with age, fading over minutes: a pale or dark line (the sky it mirrors) hundreds of metres long;
-//   the arms    a fast boat's Kelvin V: its divergent crests along the 19.5° cusp lines (each at 0.354 × the run since the boat passed),
-//               roughened, fading in about a minute; none under a sailboat's speed;
-//   the wash    a powered boat's white water close behind it, fading in seconds, and every boat's pale line down the slick's middle
-//               (the bubbles its hull and wash left in the water), fading over a minute or two.
+// The boats' wakes as an eye at height reads them: the V and the trail behind every moving boat on the lake, which the boat-centred wake
+// maps (render/wake.js, vesselWake.js: 128 to 256 m round one boat, made to be seen from the deck) do not carry. Each boat's recorded
+// track (living/farWakes.js: a point every 25 m or 20 s) is drawn analytically by the water (render/water.js, with the lake from above:
+// render/waterAir.js, so never at a boat's eye):
+//   the V       the Kelvin arms of every boat under way: its divergent crests along the 19.5° cusp lines (each at 0.354 × the run since
+//               the boat passed), roughened, widening and fading in about a minute, so the V tapers, and broken into short crests (a
+//               fine noise); white while young (the bow's wash, a few seconds) outside the hull, more for a faster boat;
+//   the slick   the water the hull and its wash stirred: short waves damped, a band widening with age and fading over minutes, as
+//               strong as the boat is fast (a drifting boat leaves none);
+//   the wash    a powered boat's white water from its stern, about its beam wide and spreading, fading in seconds, and a faint pale
+//               line down the slick (the bubbles).
+// All of it breaks up on the water as it ages (a 40 m noise fixed to the lake: the wake's water stays where the boat laid it; whole at the
+// hull, broken from a minute or so), so no part reads as a ruled line.
 // One small uniform (FAR_WAKE_ROWS × 4 floats) the water reads; while no eye is high it is zero (n = 0: nothing evaluated).
-//   const fw = createFarWake(device)   fw.buffer (FAR_WAKE_BYTES)   fw.put(trails) packs and uploads (living/farWakes.js trails); fw.off()
-//   packFarWake(trails, rows) → rows   (the layout: row 0 (n), rows 1.. n's boxes, then 16 points a boat (x, z, age s, speed m/s); a free
-//   point's age is −1)
-//   farWakeAt(rows, x, z) → [slick, arms, wash] (0..1)   the WGSL's twin (the tests)
-//   FAR_WAKE_WGSL(group, binding)   the uniform and fwAt(xz) → vec3f (slick, arms, wash)
+//   const fw = createFarWake(device)   fw.buffer (FAR_WAKE_BYTES)   fw.put(tracks, t) packs and uploads; fw.off()
+//   packFarWake(tracks, t, rows) → rows   tracks: living/farWakes.js's ({ pts: Float32Array of (x, z, t0 s, speed m/s), newest first; n });
+//                      the layout: row 0 (n), rows 1.. the boxes, then FAR_WAKE.points points a boat (x, z, age s, speed); a free
+//                      point's age −1
+//   farWakeAt(rows, x, z) → [slick, arms, foam] (0..1)   the WGSL's twin (the tests)
+//   FAR_WAKE_WGSL(group, binding)   the uniform and fwAt(xz) → vec3f (slick, arms, foam) (needs render/waterAir.js's awNoise)
 import { smooth } from '../../src/sim/core/math.js';
+import { airNoise } from './waterAir.js';
 
 export const FAR_WAKE = Object.freeze({
   boats: 8, points: 16,          // the boats drawn (the nearest moving ones) and the points of each track
   stepM: 25, stepS: 20,          // a new point once the boat has run this far, or this long
-  slickW: 3, slickGrow: 0.08,    // the slick's half width at the hull (m) and its widening (m a second)
-  slickLife: 240, slickM: 0.2,   // its e-folding time (s) and its roughness at full share
-  armK: 0.354, armW: 2.5, armGrow: 0.04, armLife: 60, armV: Object.freeze([2.5, 7]), armM: 2.5,   // the V: tan 19.47°, its band (m, m/s), life (s), the speeds it shows over (m/s), its roughness
-  washW: 2.5, washLife: 12, washV: Object.freeze([3, 8]),   // the white wash: its half width (m), life (s), the speeds it shows over (m/s)
-  pale: 0.14, paleLife: 100, paleV: Object.freeze([0.5, 6]), // the pale line: its share at full speed, life (s), the speeds it grows over (m/s)
+  layBack: 3,                    // a boat first seen under way: its track laid back this many steps along its heading
+  slickW: 3, slickGrow: 0.06,    // the slick's half width at the hull (m) and its widening (m a second)
+  slickLife: 200, slickM: 0.45, slickV: Object.freeze([0.4, 4]),   // its e-folding time (s), its roughness at full share, the speeds it grows over (m/s)
+  armK: 0.354, armW: 1.0, armGrow: 0.05, armLife: 35, armV: Object.freeze([0.8, 4]), armM: 1.7,   // the V: tan 19.47°, its band (m, m/s), life (s), the speeds it grows over (m/s), its roughness
+  bowLife: 3, bowV: Object.freeze([1, 7]), bow: 0.7,              // the V's white while young: life (s), the speeds it grows over (m/s), its share
+  washW: 1.4, washGrow: 0.12, washLife: 7, washV: Object.freeze([3, 8]), wash: 0.7, washAft: Object.freeze([0.3, 1]),   // the white wash astern: its half width (m) and widening (m a second), life (s), the speeds it shows over (m/s), its share, and its start (s behind the bow: the stern)
+  bowOut: Object.freeze([1, 3]),                                  // m off the track: the bow's white shows outside the hull
+  pale: 0.06, paleLife: 90, paleV: Object.freeze([0.5, 6]),        // the pale line: its share at full speed, life (s), the speeds it grows over (m/s)
+  breakM: 40, breakK: Object.freeze([0.6, 0.5, 0.55]),             // the breakup: its noise (m) and how much of each share (slick, arms, foam) it can take
+  crestM: 7, crest: 0.65,                                         // the V's crests and the wash's churn: a fine noise (m) that takes up to this share of the arms, their white and the wash
+  breakAge: Object.freeze([10, 90]),                              // the age over which it grows on the slick and the arms (s); the white is broken from the start
 });
 const FW = FAR_WAKE;
 const FAR_WAKE_ROWS = 1 + FW.boats + FW.boats * FW.points, FAR_WAKE_BYTES = FAR_WAKE_ROWS * 16;
 
 // the box a track's wake can reach: its points ± the widest slick or arm it carries
 const reach = (age, v) => Math.max(FW.slickW + FW.slickGrow * Math.min(age, 3 * FW.slickLife), age < 3 * FW.armLife ? FW.armK * v * age + FW.armW + FW.armGrow * age : 0);
-export function packFarWake(trails, rows = new Float32Array(FAR_WAKE_ROWS * 4)) {
+export function packFarWake(tracks, t, rows = new Float32Array(FAR_WAKE_ROWS * 4)) {
   rows.fill(0);
-  const n = Math.min(trails.length, FW.boats);
+  const n = Math.min(tracks.length, FW.boats);
   rows[0] = n;
   for (let i = 0; i < n; i++) {
-    const pts = trails[i];
+    const { pts, n: np } = tracks[i];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < FW.points; k++) {
       const o = (1 + FW.boats + i * FW.points + k) * 4;
-      if (k >= pts.length) { rows[o + 2] = -1; continue; }
-      const [x, z, age, v] = pts[k], r = reach(age, v);
+      if (k >= np) { rows[o + 2] = -1; continue; }
+      const x = pts[4 * k], z = pts[4 * k + 1], age = Math.max(0, t - pts[4 * k + 2]), v = pts[4 * k + 3], r = reach(age, v);
       rows[o] = x; rows[o + 1] = z; rows[o + 2] = age; rows[o + 3] = v;
       x0 = Math.min(x0, x - r); z0 = Math.min(z0, z - r); x1 = Math.max(x1, x + r); z1 = Math.max(z1, z + r);
     }
-    rows.set([x0, z0, x1, z1], (1 + i) * 4);
+    const b = (1 + i) * 4;
+    rows[b] = x0; rows[b + 1] = z0; rows[b + 2] = x1; rows[b + 3] = z1;
   }
   return rows;
 }
 
 // one track's wake at a point: the nearest segment's distance, the age and the speed there
-function shares(d, t, v) {
+function shares(d, t, v, broken, crest) {
   const w = FW.slickW + FW.slickGrow * t;
-  const slick = Math.exp(-t / FW.slickLife) * (1 - smooth(0.5 * w, w, d));
-  const off = FW.armK * v * t, aw = FW.armW + FW.armGrow * t;
-  const arms = Math.exp(-t / FW.armLife) * smooth(FW.armV[0], FW.armV[1], v) * (1 - smooth(0, aw, Math.abs(d - off)));
-  const wash = Math.max(Math.exp(-t / FW.washLife) * smooth(FW.washV[0], FW.washV[1], v) * (1 - smooth(0.4 * FW.washW, FW.washW, d)),
-    FW.pale * Math.exp(-t / FW.paleLife) * smooth(FW.paleV[0], FW.paleV[1], v) * (1 - smooth(0.15 * w, 0.5 * w, d)));
-  return [slick, arms, wash];
+  const slick = smooth(FW.slickV[0], FW.slickV[1], v) * Math.exp(-t / FW.slickLife) * (1 - smooth(0.4 * w, w, d));
+  const off = FW.armK * v * t, band = 1 - smooth(0, FW.armW + FW.armGrow * t, Math.abs(d - off));
+  const arms = smooth(FW.armV[0], FW.armV[1], v) * Math.exp(-t / FW.armLife) * band * crest;
+  const bow = FW.bow * smooth(FW.bowV[0], FW.bowV[1], v) * Math.exp(-t / FW.bowLife) * band * crest * smooth(FW.bowOut[0], FW.bowOut[1], off);
+  const wash = FW.wash * crest * Math.exp(-t / FW.washLife) * smooth(FW.washV[0], FW.washV[1], v) * smooth(FW.washAft[0], FW.washAft[1], t) * (1 - smooth(0.4, 1, d / (FW.washW + FW.washGrow * t)));
+  const pale = FW.pale * Math.exp(-t / FW.paleLife) * smooth(FW.paleV[0], FW.paleV[1], v) * (1 - smooth(0.15 * w, 0.5 * w, d));
+  const b = broken * smooth(FW.breakAge[0], FW.breakAge[1], t);
+  return [slick * (1 - FW.breakK[0] * b), arms * (1 - FW.breakK[1] * b), Math.max(bow, wash, pale) * (1 - FW.breakK[2] * broken)];
 }
+// how broken the wake's water is at a point (0..1), before its age
+const brokenAt = (x, z) => Math.min(1, Math.max(0, 0.5 - airNoise(x / FW.breakM, z / FW.breakM) * 1.1));
+// the V's crests at a point: the share of the arms kept (1 − FAR_WAKE.crest .. 1)
+const crestAt = (x, z) => 1 - FW.crest * Math.min(1, Math.max(0, 0.5 - airNoise(x / FW.crestM + 5.1, z / FW.crestM + 2.3) * 1.2));
 export function farWakeAt(rows, x, z) {
   const out = [0, 0, 0], n = rows[0];
+  let broken = -1, crest = 1;
   for (let i = 0; i < n; i++) {
     const b = (1 + i) * 4;
     if (x < rows[b] || z < rows[b + 1] || x > rows[b + 2] || z > rows[b + 3]) continue;
@@ -74,7 +93,8 @@ export function farWakeAt(rows, x, z) {
       if (d < best) { best = d; bt = rows[a + 2] + (rows[c + 2] - rows[a + 2]) * h; bv = rows[a + 3] + (rows[c + 3] - rows[a + 3]) * h; }
     }
     if (best === Infinity) continue;
-    const s = shares(best, bt, bv);
+    if (broken < 0) { broken = brokenAt(x, z); crest = crestAt(x, z); }
+    const s = shares(best, bt, bv, broken, crest);
     for (let j = 0; j < 3; j++) out[j] = Math.max(out[j], s[j]);
   }
   return out;
@@ -86,7 +106,7 @@ export function createFarWake(device) {
   let live = false;
   return {
     buffer,
-    put(trails) { packFarWake(trails, rows); device.queue.writeBuffer(buffer, 0, rows); live = true; },
+    put(tracks, t) { packFarWake(tracks, t, rows); device.queue.writeBuffer(buffer, 0, rows); live = true; },
     off() { if (!live) return; rows.fill(0); device.queue.writeBuffer(buffer, 0, rows, 0, 4); live = false; },
   };
 }
@@ -95,13 +115,17 @@ const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
 export const FAR_WAKE_WGSL = (group, binding) => `
 struct FarWake { r: array<vec4f, ${FAR_WAKE_ROWS}> }
 @group(${group}) @binding(${binding}) var<uniform> FWK: FarWake;
-// the boats' long wakes at a rest point (render/farWake.js): the slick, the V's arms and the white wash (0..1 each)
+// the boats' wakes at a rest point (render/farWake.js): the slick, the V's arms and the white water (0..1 each)
 fn fwAt(xz: vec2f) -> vec3f {
-  var o = vec3f(0.0);
+  var o = vec3f(0.0); var broken = -1.0; var crest = 1.0;
   let n = i32(FWK.r[0].x);
   for (var i = 0; i < n; i++) {
     let bb = FWK.r[1 + i];
     if (xz.x < bb.x || xz.y < bb.y || xz.x > bb.z || xz.y > bb.w) { continue; }
+    if (broken < 0.0) {
+      broken = clamp(0.5 - awNoise(xz / ${f(FW.breakM)}) * 1.1, 0.0, 1.0);
+      crest = 1.0 - ${f(FW.crest)} * clamp(0.5 - awNoise(xz / ${f(FW.crestM)} + vec2f(5.1, 2.3)) * 1.2, 0.0, 1.0);
+    }
     var best = 1e9; var bt = 0.0; var bv = 0.0;
     let base = ${1 + FW.boats} + i * ${FW.points};
     for (var k = 0; k < ${FW.points - 1}; k++) {
@@ -113,12 +137,14 @@ fn fwAt(xz: vec2f) -> vec3f {
       if (d < best) { best = d; bt = mix(a.z, c.z, h); bv = mix(a.w, c.w, h); }
     }
     let w = ${f(FW.slickW)} + ${f(FW.slickGrow)} * bt;
-    let slick = exp(-bt / ${f(FW.slickLife)}) * (1.0 - smoothstep(0.5 * w, w, best));
-    let off = ${f(FW.armK)} * bv * bt; let aw = ${f(FW.armW)} + ${f(FW.armGrow)} * bt;
-    let arms = exp(-bt / ${f(FW.armLife)}) * smoothstep(${f(FW.armV[0])}, ${f(FW.armV[1])}, bv) * (1.0 - smoothstep(0.0, aw, abs(best - off)));
-    let wash = max(exp(-bt / ${f(FW.washLife)}) * smoothstep(${f(FW.washV[0])}, ${f(FW.washV[1])}, bv) * (1.0 - smoothstep(${f(0.4 * FW.washW)}, ${f(FW.washW)}, best)),
-      ${f(FW.pale)} * exp(-bt / ${f(FW.paleLife)}) * smoothstep(${f(FW.paleV[0])}, ${f(FW.paleV[1])}, bv) * (1.0 - smoothstep(0.15 * w, 0.5 * w, best)));
-    o = max(o, vec3f(slick, arms, wash));
+    let slick = smoothstep(${f(FW.slickV[0])}, ${f(FW.slickV[1])}, bv) * exp(-bt / ${f(FW.slickLife)}) * (1.0 - smoothstep(0.4 * w, w, best));
+    let off = ${f(FW.armK)} * bv * bt; let band = 1.0 - smoothstep(0.0, ${f(FW.armW)} + ${f(FW.armGrow)} * bt, abs(best - off));
+    let arms = smoothstep(${f(FW.armV[0])}, ${f(FW.armV[1])}, bv) * exp(-bt / ${f(FW.armLife)}) * band * crest;
+    let bow = ${f(FW.bow)} * smoothstep(${f(FW.bowV[0])}, ${f(FW.bowV[1])}, bv) * exp(-bt / ${f(FW.bowLife)}) * band * crest * smoothstep(${f(FW.bowOut[0])}, ${f(FW.bowOut[1])}, off);
+    let wash = ${f(FW.wash)} * crest * exp(-bt / ${f(FW.washLife)}) * smoothstep(${f(FW.washV[0])}, ${f(FW.washV[1])}, bv) * smoothstep(${f(FW.washAft[0])}, ${f(FW.washAft[1])}, bt) * (1.0 - smoothstep(0.4, 1.0, best / (${f(FW.washW)} + ${f(FW.washGrow)} * bt)));
+    let pale = ${f(FW.pale)} * exp(-bt / ${f(FW.paleLife)}) * smoothstep(${f(FW.paleV[0])}, ${f(FW.paleV[1])}, bv) * (1.0 - smoothstep(0.15 * w, 0.5 * w, best));
+    let br = broken * vec3f(vec2f(smoothstep(${f(FW.breakAge[0])}, ${f(FW.breakAge[1])}, bt)), 1.0);
+    o = max(o, vec3f(slick, arms, max(bow, max(wash, pale))) * (vec3f(1.0) - vec3f(${FW.breakK.map(f).join(', ')}) * br));
   }
   return o;
 }

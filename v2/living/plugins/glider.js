@@ -63,11 +63,12 @@ export const GLIDER = {
     for (let i = 0; i < 600 && !g.play?.air?.flying; i++) { g.play.step(1 / 60); await new Promise((ok) => setTimeout(ok, 16)); }
   } },
   at: {
-    // the lake's boats' long wakes from above (render/farWake.js): their tracks recorded every frame, drawn while the eye is high
+    // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
     'fill.boats': (g, c, f) => {
+      if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
       g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
       g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);
-      if (f.eye[1] > AIR_WATER.eye[0]) c.water.farWake.put(g.wakes.nearest(f.eye[0], f.eye[2], c.clock.t)); else c.water.farWake.off();
+      c.water.farWake.put(g.wakes.nearest(f.eye[0], f.eye[2]), c.clock.t);
     },
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;

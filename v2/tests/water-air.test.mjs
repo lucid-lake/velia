@@ -1,7 +1,7 @@
 // The lake from above (v2/render/waterAir.js): nothing at a boat's eye, all of it from 160 m; the wind's lanes lie along the local
-// wind at any heading and turn with it; they ride the lanes' drift; the roughness swings several times over between slicks and lanes
-// while its mean holds; the body brightens to cobalt over the drop-off and darkens to ink over the deep basin. The look on the GPU:
-// v2/tests/pages/waterAir.page.mjs.
+// wind at any heading and turn with it; the field rides the lanes' drift; the roughness swings between glassy slicks and rough water
+// but stays calm (no more than about 4 times over) while its mean holds; the lanes fade toward a grazing view; the body is Tahoe's
+// cobalt from above, lightest over the drop-off. The look on the GPU: v2/tests/pages/waterAir.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AIR_WATER, AIR_WATER_WGSL, airEyeK, airField, airRough, airSheen, airTint } from '../render/waterAir.js';
@@ -15,13 +15,13 @@ test('the eye gate: nothing at a boat\'s or a chase camera\'s eye (under 40 m), 
   for (const h of [160, 300, 800, 1500]) assert.equal(airEyeK(h), 1, `${h} m`);
 });
 
-// the field's long axis over a 2 km square: the structure tensor of its gradient (central differences at 10 m, a tenth of a lane's
-// width); the weak direction of the gradient is the lanes' direction
+// the field's long axis over a 6 km square: the structure tensor of its gradient (central differences at 10 m, a seventeenth of a lane's
+// width); the weak direction of the gradient is the lanes' direction (the patches, round, add no direction)
 function axisDeg(travelRad) {
   let xx = 0, zz = 0, xz = 0;
-  const e = 10, f = (x, z) => airField(x, z, travelRad);
-  for (let i = 0; i < 60; i++) for (let j = 0; j < 60; j++) {
-    const x = -3000 + i * 33.3, z = -6000 + j * 33.3;
+  const e = 10, f = (x, z) => airField(x, z, travelRad)[0];
+  for (let i = 0; i < 120; i++) for (let j = 0; j < 120; j++) {
+    const x = -5000 + i * 50, z = -9000 + j * 50;
     const gx = (f(x + e, z) - f(x - e, z)) / (2 * e), gz = (f(x, z + e) - f(x, z - e)) / (2 * e);
     xx += gx * gx; zz += gz * gz; xz += gx * gz;
   }
@@ -41,32 +41,42 @@ test('the lanes lie along the local wind at any heading, and turn with it', () =
 
 test('the field rides the lanes\' drift (the frame\'s integral of 3 % of the wind): a drifted point carries its value', () => {
   for (const [x, z, d] of [[100, -2000, [40, 0]], [-2500, -9000, [12.5, -30]], [3000, -4000, [-250, 90]]]) {
-    assert.ok(Math.abs(airField(x + d[0], z + d[1], 0.4, d) - airField(x, z, 0.4, [0, 0])) < 1e-9);
+    assert.ok(Math.abs(airField(x + d[0], z + d[1], 0.4, d)[0] - airField(x, z, 0.4, [0, 0])[0]) < 1e-9);
   }
 });
 
-test('the roughness swings between glassy slicks and rough lanes (the 10th to the 90th percentile over 4 times) and its mean holds', () => {
+test('the roughness swings between glassy slicks and rough water, calmly (the 10th to the 90th percentile 1.6 to 4 times over), and its mean holds', () => {
   const r = [], lg = [];
-  for (let i = 0; i < 80; i++) for (let j = 0; j < 80; j++) { const m = airRough(airField(-4000 + i * 50, -9000 + j * 50, 1.1)); r.push(m); lg.push(Math.log2(m)); }
+  for (let i = 0; i < 80; i++) for (let j = 0; j < 80; j++) { const m = airRough(airField(-4000 + i * 50, -9000 + j * 50, 1.1)[0]); r.push(m); lg.push(Math.log2(m)); }
   r.sort((a, b) => a - b);
   const p10 = r[Math.floor(0.1 * r.length)], p90 = r[Math.floor(0.9 * r.length)], mean = lg.reduce((a, b) => a + b, 0) / lg.length;
-  assert.ok(p90 / p10 > 4, `p90 / p10 ${(p90 / p10).toFixed(2)}`);
+  assert.ok(p90 / p10 > 1.6 && p90 / p10 < 4, `p90 / p10 ${(p90 / p10).toFixed(2)}`);
   assert.ok(Math.abs(mean) < 0.35, `the mean of log2 (roughness) ${mean.toFixed(3)}`);
-  assert.ok(airRough(-1) < 0.15 && airRough(1) > 2.5, 'a slick is glassy, a lane rough');
+  assert.ok(airRough(-1) < 0.3 && airRough(1) > 1.8, 'a slick is glassy, a lane rough');
+});
+
+test('toward a grazing view the lanes fade and the patches keep half their swing (no stripes packed at the horizon)', () => {
+  let steep = 0, graze = 0, lanesG = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = -3000 + i * 13.7, z = -7000 + i * 7.1, [fS, p] = airField(x, z, 0.3, [0, 0], 5, 1), [fG] = airField(x, z, 0.3, [0, 0], 5, 0.03);
+    steep += fS ** 2; graze += fG ** 2; lanesG += (fG - 0.5 * AIR_WATER.patch * p) ** 2;
+  }
+  assert.ok(graze < 0.5 * steep, `the field's power ${graze.toFixed(1)} grazing, ${steep.toFixed(1)} steep`);
+  assert.ok(lanesG < 1e-9, 'grazing: only the patches, at half');
 });
 
 test('past the footprint the lanes resolve, the field is their mean: a far pixel sees no lane', () => {
   let sNear = 0, sFar = 0;
-  for (let i = 0; i < 400; i++) { const x = -3000 + i * 13.7, z = -7000 + i * 7.1; sNear += airField(x, z, 0.3, [0, 0], 5) ** 2; sFar += airField(x, z, 0.3, [0, 0], 400) ** 2; }
+  for (let i = 0; i < 400; i++) { const x = -3000 + i * 13.7, z = -7000 + i * 7.1; sNear += airField(x, z, 0.3, [0, 0], 5)[0] ** 2; sFar += airField(x, z, 0.3, [0, 0], 400)[0] ** 2; }
   assert.ok(sFar === 0 && sNear > 0, `${sNear.toFixed(2)} near, ${sFar} far`);
 });
 
-test('the depth past the shelf: the bed\'s colour to 15 m, cobalt by 45 m, darker over the deep basin (its blue and green under the cobalt\'s and the body\'s own)', () => {
-  assert.deepEqual(airTint(10), [1, 1, 1]);
-  const cob = airTint(60), ink = airTint(480);
-  assert.ok(cob[1] > 1.2 && cob[2] > 1.2 && cob[0] < 0.7, `cobalt ${cob.map((v) => v.toFixed(2))}`);
-  assert.ok(ink[1] < cob[1] && ink[2] < cob[2] && ink.every((v) => v < 1), `ink ${ink.map((v) => v.toFixed(2))}`);
-  assert.ok(AIR_WATER.cobalt[1] < AIR_WATER.ink[0], 'cobalt before ink');
+test('the body from above: the bed\'s colour on the shelf, Tahoe\'s cobalt (green lifted most: v2\'s navy is purple-blue) lightest over the drop-off, a deeper cobalt over the basin', () => {
+  assert.deepEqual(airTint(6), [1, 1, 1]);
+  const drop = airTint(55), deep = airTint(400);
+  assert.ok(drop[1] > drop[2] && drop[2] > 1 && drop[1] > 3, `the drop-off ${drop.map((v) => v.toFixed(2))}`);
+  assert.ok(deep.every((v, i) => v > 1 && v < drop[i]), `the basin ${deep.map((v) => v.toFixed(2))}`);
+  assert.ok(AIR_WATER.drop[1] < AIR_WATER.deep[1], 'the drop-off before the basin');
 });
 
 test('the mirror over a lane leans to the sky\'s mean, over a slick away from it; none at a boat\'s eye', () => {

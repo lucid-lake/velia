@@ -4,42 +4,47 @@ Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map 
 
 ## The lake from above (2026-12-16: render/waterAir.js, farWake.js, water.js; living/farWakes.js, plugins/glider.js)
 
-The water was built for an eye 2 m over it. From a glider at 300 to 1500 m the lake read as one navy with an even speckle: nothing
-varied at the 50 m to 2 km scale an eye at height reads. Three layers now fill that scale. Each fades in with the eye's height over
-the lake (`AIR_WATER.eye`: nothing under 40 m, all of it from 160 m), so a boat's eye evaluates none of it (one uniform branch) and
-Sail's frames do not move (`v2/tests/pages/waterAir.page.mjs`: 0 pixels at the Sail golden's pose; the goldens sail-13, night,
-storm and Sand Harbor: pixelmatch 0).
+The water was built for an eye 2 m over it. From a glider at 300 to 1500 m the lake read as one dark navy, the sun's path a speckle of
+coarse facets, nothing varying at the 100 m to 2 km scale, and no wake beyond the boat-centred maps. Each layer here fades in with the
+eye's height over the lake (`AIR_WATER.eye`: nothing under 40 m, all of it from 160 m; the eye's y, the lake at y = 0), so a boat's eye
+evaluates none of it (one uniform branch) and Sail's frames hold (`v2/tests/pages/waterAir.page.mjs`: 0 pixels at the Sail golden's
+pose; the goldens sail-13, night, storm and Sand Harbor against main: pixelmatch 0, at most 5 pixels one level apart, the shader's
+rounding). The phone's lite water has none of it.
 
-- **Wind lanes, slicks and cat's paws** (`airField`, `airRough`, `airSheen`): a signed field along the local wind (lanes 110 m
-  across and 700 m along, meandering ±140 m over 900 m; patches of 1.7 km) multiplies the short tiles' slope variance (0.065× in a
-  glassy slick to 4.6× in a lane; its log mean stays 0, so the lake's mean roughness holds). The roughness does the drawing: the Fresnel,
-  the mirror's blur and the glint lobe (clamped to 0.5–2×) follow it, and the mirror leans toward the sky's mean over a lane (away
-  over a slick), so lanes read lighter than a slick from a steep eye and darker toward the horizon, and the glitter path breaks up
-  across them. Lane sets lie on fixed directions 10° apart cross-faded by the local wind (as the near lanes, `render/spume.js`), the
-  field drifts with the lanes' drift (`F.spume.zw`), and the lanes fade to their mean past 35–90 m of footprint. The slow noises
-  (meander, patches, tone) run in the vertex stage (`awVertex`, `WV.aw`); the pixel pays one value-noise lane set (two across a
-  bin's fade). The near lanes stay off at a boat's eye (the 2026-11-26 ruling); these never reach it.
-- **Depth past the shelf** (`airTint`, `awCover`): cobalt laid over the bed's column from 15 to 45 m (a 0.55 share), a milder,
-  darker blue over the deep basin from 90 to 450 m, a tone of a few per cent at 2.3 km.
-- **The boats' long wakes** (`farWake.js`, `living/farWakes.js`): each moving boat (the busy lake, the glass boat, the
-  paddle-wheeler, the power traffic, the player's own) recorded every 25 m or 20 s, 16 points, the nearest 8 drawn: a slick
-  widening from 3 m at 0.08 m/s (e-folding 240 s) with a pale centre line, a fast boat's Kelvin arms at 0.354 × the run since it
-  passed (none under 2.5 m/s), its white wash for seconds. A boat first seen under way has its track laid back along its heading
-  (never across the shore). One 2.2 KB uniform (binding 19), zero while no eye is high.
+- **The body from above** (`airTint`, `awCover`, water.js `colLift`): from above most of what the eye sees is the column's light, not
+  the mirror, and v2's R∞ (0.0009, 0.0084, 0.0625) reads a purple navy there (2, 18, 78 in sRGB at 300 m, where the real aerials read
+  3, 85, 139). The body takes a tint, green lifted most: the drop-off's (8 to 30 m of water) the lightest, the basin's (60 to 300 m) a
+  deeper cobalt. The bed's own column (render/bed.js: the same R∞ over 1 − e^(−2Kd)) takes the same tint through the water's alpha
+  (`colLift`), else the drop-off read as a dark navy ribbon between the shelf and the cobalt. The slicks' noise moves its tone ±5 %.
+- **The sun's glitter from above** (water.js, the glint): the facet gathering (render/water-surface.js `sunSpark`) is for an eye near
+  the water; from 300 m a pixel is 0.4 m and the facets millimetres, so the glint fades to the lobe's own light with the eye's share
+  and skips the gathering once the eye is high (a uniform branch): a smooth path, not the grey-white blotches that read as a plastic
+  speckle.
+- **Slicks and lanes** (`airField`, `airRough`, `airSheen`): low in contrast so the lake stays calm. Irregular slicks and cat's paws (a
+  1.1 km noise warped ± 600 m by a 2.6 km one) carry 70 % of the field; faint lanes along the local wind (one octave, 170 m across, 650
+  m along, cross-faded between fixed directions 10° apart as `render/spume.js` does) the rest, faded toward a grazing view (where
+  foreshortening packs them into stripes: the 1500 m horizon). The field scales the short tiles' slope variance (0.25 × in a glassy
+  slick to 2 × in a lane), so the Fresnel, the mirror's blur and the glint follow it; it drifts with the near lanes' drift
+  (`F.spume.zw`). Every noise is on the pixel: the vertex stage's far cells are hundreds of metres, and a kilometre noise interpolated
+  over them drew hard-edged pale patches in Emerald Bay.
+- **The boats' wakes from above** (`farWake.js`, `living/farWakes.js`): each boat under way (the busy lake, the glass boat, the
+  paddle-wheeler, the power traffic, the player's own) recorded from its bow every 25 m or 20 s, 16 points, the nearest 8 drawn,
+  only while an eye is high (dropped as it comes down; a boat first seen under way laid back 3 steps; a boat that jumps more than 50 m
+  starts a new track, else one long ageless segment drew a bar). Each draws a Kelvin V on the 19.5° cusp lines for any speed over
+  0.8 m/s, widening and fading over 35 s, broken into short crests by a 7 m noise, white at the bow for 3 s outside the hull; a
+  powered boat's wash from its stern, its beam wide and spreading; a slick as strong as the boat is fast; a faint pale line. A 40 m
+  noise fixed to the water breaks the slick and the arms as they age (whole at the hull, broken from a minute) and the white from the
+  start. One 2.2 KB uniform (binding 19), zero while no eye is high; the recorder allocates nothing once a boat's track exists.
 
 **The tiling check:** 300 m straight down over the west shelf (0.43 m a pixel), the high-passed luminance's autocorrelation at the
-tiles' periods: 12 m 0.018 → 0.021, 24 m 0.017 → 0.014, 85 m 0.011 → 0.008 (main → now; a repeat would read 0.3 and up). The
-tiles never repeated literally (their warp); what read as one speckle was the even roughness, which the lanes now break.
+tiles' periods: 12 m 0.038, 24 m 0.024, 85 m 0.021 (main 0.022, 0.014, 0.010; a repeat would read 0.3 and up).
 
-**The cost:** `node tools/air-budget.mjs --scenes lake,emerald --off airwater --gpu` (1440 × 900 at DPR 2, the M5 Pro,
-headless Chrome, the GPU shared with other work: the frames' GPU work read 17–27 ms where a quiet run reads 14), the interleaved
-A/B: the tablet tier (`--quality 2`) −0.20 / 0.10 ms (lake, mean / p25) and −0.05 / −0.23 ms (Emerald Bay): under the 0.4 ms row,
-inside the noise. L0: −0.03 / 0.37 ms (lake) and 0.74 / 0.88 ms (Emerald Bay), load 7–10: not resolved under the contention; a
-quiet re-run decides L0 against the 0.4 ms row. The first build (per-pixel Perlin for every noise, the glint lobe ×4.6 in a lane)
-read 0.74–1.05 ms at load 3.5–9; since then the slow noises moved to the vertex stage, the lanes' noise to a value noise on a
-short hash, and the glint lobe is clamped to 0.5–2×. Sail: a boat's eye skips the branch (`awEye()` is 0): its goldens hold
-(pixelmatch 0) and the follow camera's GPU work ABBA read −0.66 ms new against main (noise; load 9–32). No air scene frame over
-100 ms (`airFrames.page.mjs`).
+**The cost:** `node tools/air-budget.mjs --scenes emerald,lake --off airwater --gpu --headless` (1440 × 900 at DPR 2, the M5 Pro,
+headless Chrome; the layer flipped every 400 ms in one page, its GPU work booked to each side). The tablet tier (`--quality 2`, load
+8–10): Emerald Bay 0.08 / 0.01 ms (mean / p25), the lake −0.54 / −0.15 ms: inside the 0.4 ms row. L0 at load 5–8, two runs: Emerald Bay
+0.50 / 0.63 and 0.68 / 0.03 ms, the lake 0.40 / 1.28 and 0.02 / 0.62 ms: the mean and the p25 disagree by more than the row, so L0 is
+not resolved under that load; a run at a load under 4 decides it. From above the glint skips the facet gathering, which pays for most of
+the slicks' noise on the pixel. No air scene frame over 100 ms with the layer on.
 
 ## The clear-water round (2026-12-02: render/bed.js, rocks.js, water.js, water-surface.js, wake.js, web-ocean/foamMap.js, sky.js, terrain.js)
 
