@@ -832,6 +832,8 @@ export function createGliderPlayer(ctx) {
     // the craft menu's Wingtip smoke row while you fly: lit while it smokes (null on the boat), a press turns it the other way (as G)
     get smoking() { return S.active ? smokeOn() : null; },
     toggleSmoke() { if (S.active) toggleSmoke(); },
+    // the top bar's Conditions while a course is flown: its own steady wind { kn, fromDeg } (the air the craft flies in), else null
+    get courseWind() { return S.active && S.course ? { kn: S.course.air.ms / 0.514444, fromDeg: S.course.air.fromDeg } : null; },
     // the craft id, saved as the card's pick: aloft, it is flown on from here (inPlace); on the ground or in the water, a fresh Launch
     switchCraft(id) {
       if (!S.active || !S.craft || S.veilT || id === polar.id || !POLARS[id]) return false;
