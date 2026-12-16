@@ -46,7 +46,8 @@ const standsOff = (parts, what) => {
 test('the dyes: each in its source\'s family in the game\'s palette, the navy the brand\'s own', () => {
   for (const [k, hex] of Object.entries(SOURCE)) {
     const src = hsv(hexLinear(hex)), d = hsv(DYE[k]);
-    assert.ok(Math.abs(d.h - src.h) <= FAMILY && Math.abs(d.s - src.s) <= 0.1, `${k}: hue ${d.h.toFixed(1)}° and saturation ${d.s.toFixed(2)} against ${hex}'s ${src.h.toFixed(1)}° and ${src.s.toFixed(2)}`);
+    assert.ok(Math.abs(d.h - src.h) <= FAMILY && Math.abs(d.s - src.s) <= 0.1,
+      `${k}: hue ${d.h.toFixed(1)}° and saturation ${d.s.toFixed(2)} against ${hex}'s ${src.h.toFixed(1)}° and ${src.s.toFixed(2)}`);
     inPalette(DYE[k], k);
   }
   assert.deepEqual(DYE.navy.map((x) => +x.toFixed(3)), hexLinear(SOURCE.navy).map((x) => +x.toFixed(3)), 'the brand navy');
