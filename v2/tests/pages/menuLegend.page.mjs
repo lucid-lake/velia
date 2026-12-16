@@ -7,7 +7,7 @@
 //             nothing on the card sits above its title with any row picked
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
 //             columns, the chosen one's line in the caption under it, a new row's go word, and the go button stays high on a 1280 x 720 card
-//   iPad      (its UA, a finger) rows of 44 px or more; Sail's strip as tight as on a desktop; the Glider's flights' line on the course row's rule; the four page links keep 12 px between words (the divider 6 px from each) in the column
+//   iPad      (its UA, a finger) rows of 44 px or more; Sail's strip as tight as on a desktop; the Glider's flights' line on the course row's rule, a desktop's pitch under its crafts; the four page links keep 12 px between words (the divider 6 px from each) in the column
 // Run by `npm run test:pages:v2 -- menuLegend` (LAKESHORE_BASE set), or node v2/tests/pages/menuLegend.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -137,6 +137,10 @@ try {
     await page.tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
     const G = await read(page), fms = await page.evaluate(() => Math.round(document.querySelector('#lk-load .lk-row.plan > .tcap.craft > .fms').getBoundingClientRect().bottom));
     check(G.course && G.course.y - fms >= 0 && G.course.y - fms <= 4, `iPad: the Glider's Arcade/Sim line ends on the course row (${G.course?.y - fms} px between)`);
+    // its crafts' words and its flights' a desktop's line apart (36 px), not two 44 px lines
+    const pitch = await page.evaluate(() => { const mid = (e) => { const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
+      return Math.round(mid(document.querySelector('#lk-load .lk-row.plan > .tcap.craft .lk-fm')) - mid(document.querySelector('#lk-load .lk-row.plan > .tcap.craft .lk-craft'))); });
+    check(pitch >= 34 && pitch <= 38, `iPad: the Glider's crafts to Arcade ${pitch} px, a desktop's pitch`);
     check(links.length === 4 && gaps.every((g) => g >= 12) && links.at(-1)[2] <= L.place.x + L.place.w + 1, `iPad: the page links keep 12 px or more between words, inside the card's column (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
