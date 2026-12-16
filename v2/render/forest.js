@@ -87,7 +87,7 @@ const BASE_SHAPES = [
   { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.019, 0.034, 0.031], bark: [0.19, 0.12, 0.09] },
   { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
   { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
-  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.046, 0.064, 0.028], bark: [0.17, 0.12, 0.09] },   // M5d: v1's manzanita (species.js 0.105, 0.138, 0.066) at the level v1's shaded leaf cards read on screen (cam I: v1 46,56,34; v1's full value read 96,113,85 under v2's light)
+  { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.027, 0.036, 0.017], bark: [0.17, 0.12, 0.09] },   // manzanita and huckleberry oak in the stand's half-light: v1's leaf hue (species.js 0.105, 0.138, 0.066), darker than the pines' lit needles so the brush never reads lime on bare ground
 ];
 const variant = (id, of, o) => ({ ...BASE_SHAPES.find((s) => s.id === of), id, ...o });
 export const SHAPES = Object.freeze([...BASE_SHAPES,
@@ -919,7 +919,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
   let topW = U.air.x * max(select(0.0, we, fe0 + 1u >= NE), ${f(ABOVE.side)});
   let topK = topTone(seed);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
   o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
@@ -1125,7 +1125,7 @@ struct NV {
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun

@@ -73,6 +73,9 @@ try {
   const clock = `${Math.floor(end.result / 60)}:${(end.result % 60).toFixed(1).padStart(4, '0')}`;
   check(card.k === 'The Narrows' && card.t === clock && /medal/.test(card.ln) && /New best/.test(card.ln), `the card: ${JSON.stringify(card)}`);
   check(card.b[0] === 'Retry (R)' && card.b.includes('Next') && card.b.includes('Menu'), `its buttons: ${card.b.join(' · ')}`);
+  // the card sits in the lower right corner, clear of the frame's middle where the craft is drawn (the chase view: 25 to 75 % across, 30 to 62 % down)
+  const box = await t.eval(() => { const r = document.getElementById('lk-end').getBoundingClientRect(); return { l: r.left / innerWidth, t: r.top / innerHeight, r: r.right / innerWidth, b: r.bottom / innerHeight }; }, null, 'the end card\'s box');
+  check((box.l >= 0.75 || box.t >= 0.62) && box.r <= 1 && box.b <= 1, `the end card does not cover the craft (${JSON.stringify(box)})`);
   const saved = await t.eval(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').gliderBests ?? {}, null, 'the saved bests');
   check(saved['narrows:hang:arcade'] === end.result, `the best saved: ${JSON.stringify(saved)}`);
   // the menu card: the course row, its plate's gold

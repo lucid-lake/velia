@@ -33,6 +33,9 @@ export const AIRFIELD = Object.freeze({
   hangar: Object.freeze({ along: 2380, across: -240, len: 32, depth: 18, eaveM: 7.2, ridgeM: 8.6 }),
   // the closed trailers each sailplane travels in, parked side by side south of the hangar, nose to the east
   trailers: Object.freeze([Object.freeze([2344, -236]), Object.freeze([2347.4, -236]), Object.freeze([2350.8, -236])]),
+  // the winch truck's place while no winch launch uses the runway (a hang glider's landing course, a tow's release): in the club's yard,
+  // south of the trailers, nose to the east, never on the runway or the taxiway
+  truckPark: Object.freeze([2326, -236]),
   // the sailplanes tied down on the grass, nose into the prevailing wind (runway 18's way), one behind another
   tied: Object.freeze([Object.freeze([2400, -56]), Object.freeze([2385, -58]), Object.freeze([2370, -55])]),
   // the forest's clearing over the field (towns/clearings.js): the runway, the taxiway and the grass between, threshold to threshold;

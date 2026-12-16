@@ -1,22 +1,22 @@
-// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, tools/airfieldSocks.mjs's windsocks):
+// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, render/launchSite.js's windsocks):
 // a launch always runs into the wind; the winch takes the sailplane to 400 m over the ground within 25 s of the cable going tight and
 // releases it flying; its windsocks stand by the thresholds and fly downwind; the club's sailplanes rest on the ground; the forest keeps
 // off the field; and in the arcade, from the south shore's start, the player lines up on the runway, launches and flies on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { AIRFIELD, lineup, createWinch, winchFlight, onRunway, airfieldNear } from '../sim/glider/airfield.js';
-import { airfieldParts } from '../render/airfieldParts.js';
-import { createShoreFlagsSim } from '../sim/shoreFlags.js';
+import { airfieldParts, AIRFIELD_LOOK } from '../render/airfieldParts.js';
+import { CONTACT } from '../render/landmarks.js';
+import { SOCK, fieldSocks, launchModels, launchParts, createLaunchProps } from '../render/launchSite.js';
 import { inClearing } from '../towns/clearings.js';
 import { RUNWAY } from '../sim/runway.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
-import { craftFile } from './helpers/crafts.mjs';
+import { craftFile, loadCraftsFromDisk } from './helpers/crafts.mjs';
 import { heightAt } from './helpers/ground.mjs';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
-const LM = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
+await loadCraftsFromDisk();   // the air pack's own load: the windsock's model among the crafts'
 const wind = (fromDeg, ms = 5) => ({ vx: -Math.sin(fromDeg * DEG) * ms, vz: Math.cos(fromDeg * DEG) * ms });   // the air's travel, from a compass bearing
 const ground = (x, z) => Math.max(0, heightAt(x, z));
 
@@ -49,38 +49,47 @@ test('the winch: the cable goes tight, the ground run, the nose up into a steep 
   }
 });
 
-test('the windsocks stand by each threshold on the open side and fly downwind (the landmarks\' flags, from the local wind)', () => {
-  const socks = LM.flags.sites.filter((s) => s.name.startsWith('windsock-airfield'));
+test('the windsocks: the hill launch\'s sock on its mast by each threshold on the open side, flown downwind with the launches\' (render/launchSite.js)', () => {
+  const sites = fieldSocks(), { socks } = launchParts(launchModels(), heightAt, [], sites);
   assert.equal(socks.length, 2);
-  for (const [k, s] of socks.entries()) {
+  socks.forEach((s, k) => {
     const [x, z] = onRunway(...AIRFIELD.socks[k]);
-    assert.ok(Math.hypot(s.x - x, s.z - z) < 0.01 && Math.abs(s.y + 0.4 - ground(s.x, s.z)) < 1.5, `${s.name} on its spot, its foot at the ground (${s.y})`);
-  }
+    assert.ok(Math.hypot(s.x - x, s.z - z) < 0.01 && Math.abs(s.y - SOCK.poleH - ground(x, z)) < 1e-6, `the sock ${k} on its spot, its mast on the ground`);
+  });
+  const sets = {}, landmarks = { addParts: (p, o) => { sets[o.key] = p; return o.live ? { write: (fn) => fn(new Float32Array(p.reduce((n, q) => n + q.pos.length / 3, 0) * 16), 16) } : {}; } };
   for (const from of [200, 290, 20]) {
-    const w = wind(from), F = createShoreFlagsSim({ sites: socks, wind: { sample: () => ({ ...w, speed: 5 }) }, seed: 1 });
-    for (let t = 0; t < 3; t += 0.05) F.update(t, t);
-    const per = F.positions.length / 3 / socks.length;
-    socks.forEach((s, k) => {
-      const o = (k * per + 8) * 3, dx = F.positions[o] - s.x, dz = F.positions[o + 2] - s.z;
-      assert.ok((dx * w.vx + dz * w.vz) / (Math.hypot(dx, dz) * 5) > 0.9, `${s.name}: flies downwind of its pole in a wind from ${from}°`);
-    });
+    const w = wind(from), L = createLaunchProps({ landmarks, height: heightAt, ramps: [], wind: { sample: () => w } });
+    for (let t = 0; t < 3; t += 0.05) L.update(t);
+    for (let k = 0; k < 2; k++) { const f = L.flight(k); assert.ok((f.fx * w.vx + f.fz * w.vz) / 5 > 0.99, `the sock ${k} flies downwind in a wind from ${from}°`); }
   }
 });
 
-test('the club: its sailplanes rest on the ground; the truck at the winch end; the forest keeps off', () => {
+test('the club: its sailplanes rest on the ground, each on its soft contact shadow; the truck at the winch end; the forest keeps off', () => {
   const L = lineup(wind(200)), { parts, stats } = airfieldParts({ line: L, height: ground, glb: craftFile('sailplane') });
   assert.ok(stats.triangles > 40000 && stats.verts < 60000, JSON.stringify(stats));
   for (const p of parts) assert.ok(p.idx.length % 3 === 0 && p.idx.every((i) => i < p.pos.length / 3) && p.pos.every(Number.isFinite), `${p.a.toString(16)}: whole triangles`);
-  const gel = parts.find((p) => p.a === 0xc9c7c0);
+  const gel = parts.find((p) => p.a === AIRFIELD_LOOK.gelcoat.a), contact = parts.filter((p) => p.kind === CONTACT.kind);
   for (const [along, across] of AIRFIELD.tied) {
     const [x, z] = onRunway(along, across), g = ground(x, z);
     let low = Infinity, n = 0;
     for (let i = 0; i < gel.pos.length; i += 3) if (Math.hypot(gel.pos[i] - x, gel.pos[i + 2] - z) < 8) { low = Math.min(low, gel.pos[i + 1] - ground(gel.pos[i], gel.pos[i + 2])); n++; }
     assert.ok(n > 1000 && Math.abs(low) < 0.08, `the sailplane at ${along} m rests on the ground (lowest ${low.toFixed(3)} m)`);
     assert.ok(inClearing(x, z), 'no tree on the tied-down sailplanes');
+    // its contact shadow: patches laid on the grass under it, darkest at their middle (uv 0), gone at their rim
+    const under = contact.flatMap((p) => p.uv.flatMap((_, k) => (k % 2 ? [] : [[p.pos[3 * (k / 2)], p.pos[3 * (k / 2) + 1], p.pos[3 * (k / 2) + 2], Math.hypot(p.uv[k], p.uv[k + 1]), p.rough]])))
+      .filter(([px, , pz]) => Math.hypot(px - x, pz - z) < 9);
+    assert.ok(under.length > 50 && under.every(([px, py, pz]) => Math.abs(py - ground(px, pz) - 0.05) < 1e-6) && under.some(([, , , r]) => r < 0.2) && under.some(([, , , r]) => r >= 1),
+      `the sailplane at ${along} m on its contact shadow (${under.length} points)`);
   }
   const cab = parts.find((p) => p.a === 0x5d6048), cx = cab.pos.filter((_, i) => i % 3 === 0), cz = cab.pos.filter((_, i) => i % 3 === 2);
   assert.ok(Math.hypot(cx.reduce((a, b) => a + b) / cx.length - L.winch[0], cz.reduce((a, b) => a + b) / cz.length - L.winch[1]) < 8, 'the winch truck at the runway\'s far end');
+  // with no winch launch (a landing course, a hang glider's flight) the truck is parked in the club's yard: nothing of it within 60 m
+  // of the runway's centre line or on the taxiway's
+  const parked = airfieldParts({ line: L, winch: false, height: ground, glb: craftFile('sailplane') }).parts.find((p) => p.a === 0x5d6048);
+  const a0 = onRunway(0), a1 = onRunway(AIRFIELD.lengthM), ux = (a1[0] - a0[0]) / AIRFIELD.lengthM, uz = (a1[1] - a0[1]) / AIRFIELD.lengthM;
+  let near = Infinity;
+  for (let i = 0; i < parked.pos.length; i += 3) { const across = (parked.pos[i] - a0[0]) * -uz + (parked.pos[i + 2] - a0[1]) * ux; near = Math.min(near, Math.abs(across), Math.abs(across + 95)); assert.ok(inClearing(parked.pos[i], parked.pos[i + 2]), 'the parked truck stands in the yard\'s clearing'); }
+  assert.ok(near > 60, `the parked truck keeps off the runway and the taxiway (${near.toFixed(0)} m from the nearer line)`);
   for (const k of [0, 0.5, 1]) assert.ok(inClearing(...onRunway(k * AIRFIELD.lengthM, 0)) && inClearing(...onRunway(k * AIRFIELD.lengthM, -95)), 'the runway and the taxiway clear');
   assert.ok(inClearing(...onRunway(AIRFIELD.hangar.along, AIRFIELD.hangar.across)) && !inClearing(...onRunway(1300, 400)), 'the club\'s yard clear; the woods 400 m off stand');
 });
@@ -93,7 +102,7 @@ test('the arcade\'s sailplane from the south shore lines up on the runway, launc
   const G = createGliderPlayer({ B, pro: () => false, height: heightAt, windField: { sample: () => ({ ...w, speed: 5 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'sailplane',
-    winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l) => fields.push(l.id), birds: () => null, heli: () => null });
+    winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l, winch) => fields.push(winch ? l.id : 'parked'), birds: () => null, heli: () => null });
   assert.ok(G.swap().ok);
   const step = () => { G.camera(DT, {}, null); G.step(DT); };
   step();

@@ -2,7 +2,7 @@
 // course's end card (ui/endCard.js, the glider's own card: its title the result, its line the medal and the best, Retry (R) and Next).
 //   const hud = createCourseHud({ doc });   hud.show(course); hud.paint(view, goal); hud.hide(); hud.el
 //   courseEndModel({ course, view, best, fresh, mode }) → the end card's model (endCard.js createEndCard show): course, its result, the
-//     medal with the flight it was flown in (mode: 'arcade' or 'pro', said Arcade or Sim; bests are kept per flight) and the best (fresh:
+//     own tip (sim/flightCourses.js tip), the medal with the flight it was flown in (mode: 'arcade' or 'pro', said Arcade or Sim; bests are kept per flight) and the best (fresh:
 //     this run set it), Retry (R), Next
 //   hudWords(course, view, goal) → { big, small, note }   pure: the HUD's three lines
 //   clockWords(s) → '1:12.4' (under a minute: '48.2')      bestKey(course, craft, mode) → the settings' gliderBests key
@@ -58,7 +58,5 @@ export function courseEndModel({ course, view, best = null, fresh = false, mode 
   const title = course.type === 'ring' ? (done ? clockWords(view.result) : 'Down') : course.type === 'prox' ? `${scoreWords(view.result)} points` : view.result ? `${scoreWords(view.result)} points` : 'Missed the rings';
   const bestLine = best == null ? '' : fresh ? ' New best.' : ` Best ${valueWords(course, best)}.`;
   const fw = flightWord(mode), line = `${medal ? `${MEDAL_WORDS[medal]} medal, ${fw}.` : `No ${fw} medal yet.`}${bestLine}`;
-  const tip = course.type === 'ring' ? 'Cut the corners low: the flow keeps your speed.' : course.type === 'prox' ? 'Stay within 15 m of the pines; a climb breaks the chain.'
-    : 'Come in up the slope, then hold Space to the ground.';
-  return { cause: 'glider', course: course.id, kicker: course.name, title, line, tip, log: null, again: 'Retry (R)', others: [{ id: 'next', word: 'Next', label: 'Next course' }] };
+  return { cause: 'glider', course: course.id, kicker: course.name, title, line, tip: course.tip, log: null, again: 'Retry (R)', others: [{ id: 'next', word: 'Next', label: 'Next course' }] };
 }

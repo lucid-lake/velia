@@ -1,7 +1,8 @@
 // K3, the game end (owner 2026-11-17: "when it happens, just like any RPG game, game end shows, the user sees the
 // menu card and can start again"). A calm logbook page, not a red GAME OVER: a navy card, cream ink, the
 // title, one line of what happened (from the sim), one tip, the session's line in the log (time, distance, top speed), and
-// Start again (the same mode, the same weather) beside Menu. One card for every way a sail can end: `cause` picks the words
+// Start again (the same mode, the same weather) beside Menu. Sail's card sits at the right, mid-height; the glider's (data-cause=glider)
+// in the lower right corner, a little narrower: its craft flies in the frame's middle and the card never covers it. One card for every way a sail can end: `cause` picks the words
 // ('knockdown' today; Tessie's revenge reuses it with 'tessie': "Tessie said no."; the glider's landings with 'glider': no log, Launch).
 //   endCardModel({ cause, event, log, hour })   pure: { cause, title, kicker, line, tip, log } (a glider's crash: crashEndModel, its word too)
 //   crashLine(e), crashTip(e), CRASH_WORDS   pure: the glider crash's words
@@ -113,10 +114,14 @@ const CSS = `
 #lk-end .bt button{font:inherit;font-size:var(--lk-fs-caption);min-height:44px;padding:0 12px;flex:1 1 auto;white-space:nowrap;border-radius:var(--lk-radius);cursor:pointer;text-shadow:none;color:rgb(var(--lk-cream));background:transparent;border:1px solid rgb(var(--lk-cream) / .5)}
 #lk-end .bt .again{border-color:rgb(var(--lk-cream) / .9);background:rgb(var(--lk-cream) / .1);font-weight:600}
 #lk-end .bt button:hover,#lk-end .bt button:focus-visible{background:rgb(var(--lk-cream) / .18);outline:none}
+#lk-end[data-cause=glider]{top:auto;bottom:max(4vh,calc(env(safe-area-inset-bottom,0px) + 16px));width:min(360px,42vw);padding:14px 16px 14px;transform:translateY(var(--lk-rise,6px))}
+#lk-end[data-cause=glider][data-on]{transform:none}
+#lk-end[data-cause=glider] .bt{flex-wrap:wrap;margin-top:10px}
 :root[data-screen~=tight] #lk-end{width:min(340px,40vw);right:max(2vw,calc(env(safe-area-inset-right,0px) + 12px));padding:12px 14px 12px;top:calc(50% + 18px)}
 :root[data-screen~=tight] #lk-end h2{margin-bottom:4px}
 :root[data-screen~=tight] #lk-end .bt{margin-top:10px}
-@media (prefers-reduced-motion: reduce){#lk-end{transition:opacity .3s linear;transform:translateY(-50%)}}
+:root[data-screen~=tight] #lk-end[data-cause=glider]{top:auto}
+@media (prefers-reduced-motion: reduce){#lk-end{transition:opacity .3s linear;transform:translateY(-50%)}#lk-end[data-cause=glider]{transform:none}}
 `;
 
 export function createEndCard({ onAgain = () => {}, onMenu = () => {}, doc = globalThis.document } = {}) {

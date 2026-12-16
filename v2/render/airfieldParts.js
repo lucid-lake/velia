@@ -2,33 +2,39 @@
 // ribbed sheet, a low gable roof, two of its four sliding doors run back to show the dark inside, a concrete apron), three closed glider
 // trailers (rounded fibreglass and aluminium bodies on one axle, a drawbar on a jockey wheel), three sailplanes tied down on the grass
 // (the game's own Blender airframe, render/craftModels.js: resting on the main wheel and the tail with one wingtip down, the canopy
-// under a silver cover, a rope from each wing and the tail to its stake) and the winch truck at the far end of the runway the wind
-// picks (its cab away from the field, the drum in its cage facing the gliders). Lit by the landmarks' neutral plain (kind 6), in their
-// pipeline (render/landmarks.js addParts); built in the air pack when a launch lines up on the runway, again only when the runway flips.
-//   airfieldParts({ line, height, glb }) → { parts, stats: { verts, triangles } }   line: sim/glider/airfield.js lineup's; height(x, z):
-//     the ground (m over the lake); glb: the sailplane's model (an ArrayBuffer)
+// under a silver cover, a rope from each wing and the tail to its stake, a soft contact shadow on the grass under each) and the winch
+// truck: for a winch launch at the far end of the runway the wind picks (its cab away from the field, the drum in its cage facing the
+// gliders), else parked in the club's yard (AIRFIELD.truckPark: the runway and the taxiway stay clear for a landing). Lit by the
+// landmarks' neutral plain (kind 6), in their pipeline (render/landmarks.js addParts); built in the air pack when a launch lines up on
+// the runway, again only when the runway flips.
+//   AIRFIELD_LOOK   each part's colour (sRGB), roughness and kind
+//   airfieldParts({ line, height, glb, winch }) → { parts, stats: { verts, triangles } }   line: sim/glider/airfield.js lineup's;
+//     height(x, z): the ground (m over the lake); glb: the sailplane's model (an ArrayBuffer); winch: a winch launch uses the runway
+//     (the truck at line.winch), false: the truck parked in the yard
 import { AIRFIELD, onRunway } from '../sim/glider/airfield.js';
 import { readModel } from './craftModels.js';
 import { SLOT, VF } from './gliderMesh.js';
+import { CONTACT } from './landmarks.js';
 
 const DEG = Math.PI / 180;
 const KIND = 6;   // the landmarks' neutral plain (render/landmarks.js litTea): a shaded wall in the sky's light reads grey, not blue
 // the palette (sRGB): the hangar's weathered tan cladding, its galvanised roof and doors, the dark inside, the apron's concrete; the
 // trailers' gelcoat and bare aluminium; the sailplanes' gelcoat, tyres and canopy covers; the winch truck's faded olive cab, its steel
-// drum and cage; the ropes
-const LOOK = Object.freeze({
+// drum and cage; the ropes; the sailplanes' contact shadow (render/landmarks.js CONTACT: its darkness in rough)
+export const AIRFIELD_LOOK = Object.freeze({
   clad: { a: 0x6f695e, rough: 0.75 }, rib: { a: 0x625d53, rough: 0.75 }, roof: { a: 0x434547, rough: 0.8 }, door: { a: 0x66655f, rough: 0.65 },
   inside: { a: 0x18191a, rough: 1 }, apron: { a: 0x6e6b65, rough: 0.95 }, plinth: { a: 0x5a5852, rough: 0.95 },
   trailerA: { a: 0xa9a59b, rough: 0.5 }, trailerB: { a: 0x8d908e, rough: 0.4 }, trailerC: { a: 0x9f9a8e, rough: 0.55 }, seam: { a: 0x45433e, rough: 0.6 },
   tyre: { a: 0x161617, rough: 0.85 }, steel: { a: 0x55585a, rough: 0.45 },
-  gelcoat: { a: 0xc9c7c0, rough: 0.3 }, cover: { a: 0x8f9393, rough: 0.75 }, frame: { a: 0x2a2b2d, rough: 0.6 }, rope: { a: 0x7a6a4e, rough: 0.9 },
-  cab: { a: 0x5d6048, rough: 0.6 }, glass: { a: 0x1b2026, rough: 0.15 }, drum: { a: 0x6e7072, rough: 0.4 }, cage: { a: 0x3a3c3e, rough: 0.6 },
+  gelcoat: { a: 0x8c8b87, rough: 0.5 }, cover: { a: 0x8f9393, rough: 0.75 }, frame: { a: 0x2a2b2d, rough: 0.6 }, rope: { a: 0x7a6a4e, rough: 0.9 },
+  cab: { a: 0x5d6048, rough: 0.6 }, contact: { a: 0x000000, rough: 0.7, kind: CONTACT.kind },
+  contactWing: { a: 0x000000, rough: 0.4, kind: CONTACT.kind }, glass: { a: 0x1b2026, rough: 0.15 }, drum: { a: 0x6e7072, rough: 0.4 }, cage: { a: 0x3a3c3e, rough: 0.6 },
 });
 const SAIL = Object.freeze({ [SLOT.sailWing]: 'gelcoat', [SLOT.sailBody]: 'gelcoat', [SLOT.sailTail]: 'gelcoat', [SLOT.tyre]: 'tyre', [SLOT.glass]: 'cover' });
 
-export function airfieldParts({ line, height, glb }) {
+export function airfieldParts({ line, height, glb, winch = true }) {
   const parts = new Map(), ground = (x, z) => Math.max(0, height(x, z));
-  const part = (name) => { if (!parts.has(name)) parts.set(name, { who: 'airfield', kind: KIND, double: false, ...LOOK[name], b: LOOK[name].a, pos: [], nrm: [], idx: [] }); return parts.get(name); };
+  const part = (name) => { if (!parts.has(name)) parts.set(name, { who: 'airfield', kind: KIND, double: false, ...AIRFIELD_LOOK[name], b: AIRFIELD_LOOK[name].a, pos: [], nrm: [], idx: [], ...(AIRFIELD_LOOK[name].kind === CONTACT.kind ? { uv: [] } : {}) }); return parts.get(name); };
   const push = (p, v, n) => { p.pos.push(v[0], v[1], v[2]); p.nrm.push(n[0], n[1], n[2]); };
   const quad = (name, q, n) => { const p = part(name), b = p.pos.length / 3; for (const v of q) push(p, v, n); p.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -66,7 +72,7 @@ export function airfieldParts({ line, height, glb }) {
     const p = part(name), f = [Math.sin(yaw), -Math.cos(yaw)], sd = [Math.cos(yaw), Math.sin(yaw)], base = p.pos.length / 3, m = Math.max(2, Math.round((n * hw) / hl));
     for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
       const a = (2 * i / n - 1) * hl, b = (2 * j / m - 1) * hw, x = cx + f[0] * a + sd[0] * b, z = cz + f[1] * a + sd[1] * b;
-      push(p, [x, ground(x, z) + lift, z], [0, 1, 0]);
+      push(p, [x, ground(x, z) + lift, z], [0, 1, 0]); p.uv?.push(2 * i / n - 1, 2 * j / m - 1);
     }
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = base + j * (n + 1) + i; p.idx.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); }
   };
@@ -160,6 +166,14 @@ export function airfieldParts({ line, height, glb }) {
   const low = (pick, th, ph) => { let m = Infinity; for (let i = 0; i < air.length; i += VF) if (pick(air[i], air[i + 2])) m = Math.min(m, rot([air[i], air[i + 1], air[i + 2]], th, ph)[1]); return m; };
   const solve = (f) => { let a = 0, b = 20 * DEG; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (f(m) > 0) a = m; else b = m; } return (a + b) / 2; };
   const th = solve((t) => low((x, z) => z > 2.5, t, 0)), ph = solve((p) => low((x) => x > 5, th, p));
+  // the airframe's plan for its contact shadow (the craft frame, m): the fuselage's ends, the wing's half span and its chord's middle
+  const plan = { z0: Infinity, z1: -Infinity, span: 0, wz: 0, wn: 0 };
+  for (let i = 0; i < air.length; i += VF) {
+    const x = Math.abs(air[i]), z = air[i + 2];
+    if (x < 0.4) { plan.z0 = Math.min(plan.z0, z); plan.z1 = Math.max(plan.z1, z); }
+    if (x > 1.5 && air[i + 6] === SLOT.sailWing) { plan.span = Math.max(plan.span, x); plan.wz += z; plan.wn++; }
+  }
+  plan.wz /= Math.max(1, plan.wn);
   AIRFIELD.tied.forEach(([along, across], k) => {
     const [x, z] = onRunway(along, across), h = north + Math.PI + (k - 1) * 4 * DEG, c = Math.cos(h), sn = Math.sin(h), side = k % 2 ? -1 : 1, roll = side * ph;
     // the craft frame (x right, y up, z aft) to the world at heading h, its lowest point on the uneven ground (every other one rests on
@@ -169,6 +183,10 @@ export function airfieldParts({ line, height, glb }) {
     let gap = Infinity;
     for (let j = 0; j < air.length; j += VF) { const q = W(rot([air[j], air[j + 1], air[j + 2]], th, roll)); gap = Math.min(gap, q[1] - ground(q[0], q[2])); }
     y = -gap;
+    // the contact shadow on the grass: a soft patch under the fuselage, a fainter strip under the wing
+    const on = (vz) => { const q = W([0, 0, vz]); return [q[0], q[2]]; };
+    drape('contact', ...on((plan.z0 + plan.z1) / 2), h, (plan.z1 - plan.z0) / 2, 0.8, 0.05);
+    drape('contactWing', ...on(plan.wz), h + Math.PI / 2, plan.span, 0.75, 0.05, 16);
     // the model's triangles share their corners (the GLB's are unindexed): one vertex a corner, kept per part
     const seen = new Map();
     for (let j = 0; j < air.length; j += VF) {
@@ -187,9 +205,10 @@ export function airfieldParts({ line, height, glb }) {
     }
   });
 
-  // ---- the winch truck: at the runway's far end, its cab away from the field, the drum at the back facing the gliders ----
+  // ---- the winch truck: at the runway's far end, its cab away from the field, the drum at the back facing the gliders; with no winch
+  // launch, in the club's yard ----
   {
-    const [x, z] = line.winch, y = ground(x, z), yaw = line.heading, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)];
+    const [x, z] = winch ? line.winch : onRunway(...AIRFIELD.truckPark), y = ground(x, z), yaw = winch ? line.heading : Math.PI / 2, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)];
     const at = (a, b) => [x + f[0] * a + s[0] * b, z + f[1] * a + s[1] * b];
     // the chassis, the cab and its glass, the drum's cage over the back axles, the drum and the fairlead's rollers
     const ch = at(1.6, 0); box('steel', ch[0], y + 0.75, ch[1], yaw, 3.6, 1.1, 0.35);

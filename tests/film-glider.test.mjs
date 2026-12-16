@@ -1,0 +1,115 @@
+// The glider take's cameras and shot files (tools/film/gliderCam.mjs, tools/film/glider-shot.mjs): each rig's geometry on a
+// scripted flight, smooth and repeatable; every shot file's page pinned.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { GliderRig, fixedEye, ahead } from '../tools/film/gliderCam.mjs';
+import { takeQuery, takeFrames, cleanCss, KEEP } from '../tools/film/glider-shot.mjs';
+
+const DT = 1 / 60, DEG = Math.PI / 180;
+// a wing flying north-east at 14 m/s, sinking 1 m/s, in a slow right turn
+const H0 = 45 * DEG, TURN = 0.08, V = 14;
+const craftAt = (t) => { const h = H0 + TURN * t; return { x: 100 - V / TURN * (Math.cos(h) - Math.cos(H0)), y: 300 - t, z: 50 - V / TURN * (Math.sin(h) - Math.sin(H0)), heading: h, vx: V * Math.sin(h), vy: -1, vz: -V * Math.cos(h) }; };
+const fly = (cam, s = 4, standY = null) => { const r = new GliderRig(cam); if (standY != null) r.stand(standY); const out = []; for (let i = 0; i <= s * 60; i++) out.push(r.pose(craftAt(i * DT), i ? DT : 0)); return out; };
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const P = (t) => { const c = craftAt(t); return [c.x, c.y, c.z]; };
+
+test('a tripod: a fixed eye where its offset puts it at the first frame, the aim after the craft on a spring, one lens', () => {
+  const cam = { kind: 'tripod', off: [6, -1, 30], fov: 18, tau: 0.5 }, a = fly(cam);
+  // 30 m ahead on heading 045 and 6 m to the right of it
+  const s = Math.SQRT1_2, want = [100 + 30 * s + 6 * s, 299, 50 - 30 * s + 6 * s];
+  assert.ok(dist(a[0].pos, want) < 1e-9, `the eye ${a[0].pos}`);
+  assert.ok(a.every((p) => dist(p.pos, a[0].pos) === 0 && p.fov === 18), 'fixed, one lens');
+  assert.deepEqual(a[0].target, P(0));
+  let off = 0;
+  for (let i = 0; i < a.length; i++) off = Math.max(off, dist(a[i].target, P(i * DT)));
+  assert.ok(off > 0.01 && off < 0.6, `the aim stays on a turning craft, led by its velocity: never the spring's 7 m lag (${off.toFixed(2)} m at most)`);
+  assert.deepEqual(fly({ ...cam, at: [1, 2, 3] })[100].pos, [1, 2, 3], 'a world eye');
+  assert.equal(fly({ ...cam, agl: 1.6 }, 4, 77)[0].pos[1], 77, 'stood on the surface the runner read');
+  assert.equal(fixedEye({ ...cam, agl: 1.6 }, craftAt(0)).agl, 1.6);
+});
+
+test('a fly-by: the eye on the craft\'s own path, the craft passes within its side offset', () => {
+  const a = fly({ kind: 'flyby', ahead: 28, side: 5, up: -2 }, 4);
+  let near = Infinity;
+  for (let i = 0; i < a.length; i++) near = Math.min(near, dist(a[i].pos, P(i * DT)));
+  assert.ok(dist(a[0].pos, P(0)) > 27 && near < 9 && near > 3, `28 m off at the start, ${near.toFixed(1)} m at the pass`);
+  assert.ok(a.every((p) => dist(p.pos, a[0].pos) === 0));
+});
+
+test('a side track: the eye rides at its offset in the eased heading and looks at the craft', () => {
+  const a = fly({ kind: 'track', off: [18, -1.5, 4], aim: [0, -1, 0] }, 6);
+  for (const i of [0, 120, 360]) {
+    assert.ok(Math.abs(dist(a[i].pos, P(i * DT)) - Math.hypot(18, 1.5, 4)) < 1e-6, `frame ${i}: at the offset`);
+    assert.ok(Math.abs(dist(a[i].target, P(i * DT)) - 1) < 1e-9, 'the aim on the pilot');
+  }
+  // the heading eases: the eye's bearing from the craft trails the craft's turn
+  const c = craftAt(6), b = Math.atan2(a[360].pos[0] - c.x, -(a[360].pos[2] - c.z)) - Math.atan2(18, 4);
+  assert.ok(b < c.heading && b > 45 * DEG, `bearing ${(b / DEG).toFixed(1)}° behind the heading ${(c.heading / DEG).toFixed(1)}°`);
+});
+
+test('an orbit: a circle round the craft at its radius and height, turning at its rate from its first bearing', () => {
+  const a = fly({ kind: 'orbit', radius: 30, up: 6, fromDeg: 90, rateDeg: 12 }, 5);
+  const bearing = (i) => { const c = craftAt(i * DT); return Math.atan2(a[i].pos[0] - c.x, -(a[i].pos[2] - c.z)); };
+  for (const i of [0, 150, 300]) { const c = craftAt(i * DT); assert.ok(Math.abs(Math.hypot(a[i].pos[0] - c.x, a[i].pos[2] - c.z) - 30) < 1e-6 && Math.abs(a[i].pos[1] - c.y - 6) < 1e-9, `frame ${i}`); }
+  assert.ok(Math.abs(bearing(0) - 135 * DEG) < 1e-9 && Math.abs(bearing(300) - (195 - 360) * DEG) < 1e-6, 'from the right wing, 60° on in 5 s');
+});
+
+test('every rig is repeatable and smooth: the same flight gives the same poses, no jump in the eye or the aim', () => {
+  for (const cam of [{ kind: 'tripod', off: [6, -1, 30] }, { kind: 'flyby', ahead: 40, side: 6 }, { kind: 'track', off: [18, -1.5, 4] }, { kind: 'orbit', radius: 30, up: 6 }]) {
+    const a = fly(cam), b = fly(cam);
+    assert.deepEqual(a, b, cam.kind);
+    let acc = 0;
+    for (let i = 2; i < a.length; i++) for (const k of ['pos', 'target']) for (let j = 0; j < 3; j++) acc = Math.max(acc, Math.abs(a[i][k][j] - 2 * a[i - 1][k][j] + a[i - 2][k][j]));
+    assert.ok(acc < 0.01, `${cam.kind}: ${acc.toFixed(4)} m per frame²`);
+  }
+  assert.throws(() => new GliderRig({ kind: 'crane' }), /unknown kind/);
+});
+
+test('the pose asked a frame early: the craft one frame on at its velocity', () => {
+  const c = craftAt(1), n = ahead(c, DT), real = craftAt(1 + DT);
+  assert.ok(dist([n.x, n.y, n.z], [real.x, real.y, real.z]) < 0.002);
+});
+
+const SHOTS = new URL('../tools/film/glider-shots/', import.meta.url);
+const shots = readdirSync(SHOTS).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, SHOTS), 'utf8')));
+
+test('every glider shot file pins its page: a birth, the hour, the seed, the test clock, the film camera, no attract; 1080p60', () => {
+  assert.ok(shots.length >= 1);
+  for (const s of shots) {
+    const q = new URLSearchParams(takeQuery(s));
+    for (const k of ['birth', 'hour', 'seed']) assert.ok(q.has(k), `${s.name}: ${k}`);
+    assert.ok(!q.has('start'), `${s.name}: a start by its birth`);
+    assert.deepEqual([q.get('testclock'), q.get('filmcam'), q.get('attract'), q.get('mute')], ['1', '1', '0', '1'], s.name);
+    assert.deepEqual([s.size, s.fps ?? 60], [[1920, 1080], 60], s.name);
+    assert.equal(takeFrames(s), Math.round(s.duration * 60));
+    if (s.camera) new GliderRig(s.camera);
+  }
+});
+
+test('the clean frame: everything over the picture hidden but what the take keeps', () => {
+  const all = cleanCss([]);
+  assert.match(all, /body > \*:not\(canvas#c\)[^{]*\{visibility:hidden !important\}/);
+  for (const k of Object.keys(KEEP)) assert.ok(!all.includes(KEEP[k]), `${k} hidden by default`);
+  const hud = cleanCss(['hud', 'card']);
+  assert.ok(hud.includes(`:not(${KEEP.hud})`) && hud.includes(`:not(${KEEP.card})`) && !hud.includes(KEEP.word));
+  assert.throws(() => cleanCss(['dials']), /keep/);
+});
+
+test('the overlays: a caption is spaced caps, cream on a navy plate; the title carries the lockup, the call and the address; the fades', async () => {
+  const { overlayHtml, fadeFilter, TIMING, CREAM, NAVY } = await import('../tools/film/overlays.mjs');
+  const list = JSON.parse(readFileSync(new URL('../tools/film/overlays/glider-film.json', import.meta.url), 'utf8'));
+  assert.deepEqual(list.size, [1920, 1080]);
+  for (const c of list.captions) {
+    const html = overlayHtml('caption', c, list.size);
+    assert.ok(html.includes(`>${c.text}<`) && html.includes('text-transform:uppercase') && html.includes(`color:rgb(${CREAM})`) && html.includes(`background:rgba(${NAVY},.9)`), c.name);
+    assert.ok(c.text.split(' ').length <= 4, `${c.name}: a verb line, four words at most`);
+  }
+  const title = overlayHtml('title', list.title, list.size);
+  for (const w of ['Velia', 'Lake Tahoe Sim', 'Fly it free in your browser', 'velia.lucidlakelabs.com']) assert.ok(title.includes(`>${w}<`), w);
+  assert.ok(!title.includes('background:rgba'), 'the title has no plate');
+  assert.ok(overlayHtml('caption', { text: 'a' }, [960, 540]).includes('font:500 17px/1 Atk'), 'sized by the frame\'s height');
+  assert.equal(fadeFilter(TIMING.caption), 'format=rgba,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st=1.84:d=0.16:alpha=1');
+  assert.equal(fadeFilter(TIMING.title), 'format=rgba,fade=t=in:st=0:d=0.4:alpha=1');
+  assert.throws(() => overlayHtml('card', {}, [1, 1]), /unknown kind/);
+});

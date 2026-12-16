@@ -8,18 +8,22 @@
 // paraglider's rucksack by its tailgate, a hatchback), each on its four wheels with the gravel darkened under it. The pull-out keeps off
 // the ground behind the ramp's top (HILL.backM, SITE.backHalfM either side of its line), where the run's camera stands. Drawn by the
 // landmarks' own pipeline (render/landmarks.js addParts: plain kind 0, each vertex's colour by the Blender-baked ambient occlusion); the sock's cloth is its own live set, written on the CPU a frame (a few hundred
-// vertices a launch). Only the air pack loads it: a phone, which flies no glider, never does.
+// vertices a launch). The same windsock on its mast stands by each threshold of Lake Tahoe Airport's runway (sim/glider/airfield.js
+// AIRFIELD.socks: fieldSocks). Only the air pack loads it: a phone, which flies no glider, never does.
 //   carParkOf(ramp, height) → { x, z, yaw }   the gravel pull-out's centre (on the road's bench, clear of the run's line) and its yaw (along the road)
 //   launchPlan(ramps, height) → [{ ramp, deck, posts, braces, sock, wing, park, cars }]   where each piece stands (pure)
-//   launchParts(models, height, ramps) → { parts, socks }   models: { launch, hang } (readModel's groups); parts: the landmarks' parts;
-//                                    socks: each windsock's rest (its cloth and hoop in the sock's frame) and its mast's top
+//   fieldSocks() → [[x, z]]   the airfield's windsocks' masts (world m)
+//   launchParts(models, height, ramps, masts) → { parts, socks }   models: { launch, hang } (readModel's groups); masts: windsocks
+//                                    standing alone ([x, z], after the ramps'); parts: the landmarks' parts; socks: each windsock's
+//                                    mast's top, the ramps' first
 //   sockFlight(w, out) → { fx, fz, fill }   a sock in a wind sample (w: { vx, vz } m/s, the air's travel): downwind and how full (0..1)
 //   sockPose(rest, top, fl, t, out)       the sock's vertices (positions then normals, 3 floats each) flown at fl, t s on its flutter
 //   launchModels() → { launch, hang }   the props' pieces and the flown hang glider's levels (readModel's groups; loadCrafts first)
-//   createLaunchProps({ landmarks, height, ramps, wind, models }) → { stats, update(t), flight(k) }   the parts added to the landmarks,
-//                                    the socks flown each frame from the wind's clock t
+//   createLaunchProps({ landmarks, height, ramps, wind, models, masts }) → { stats, update(t), flight(k) }   the parts added to the
+//                                    landmarks (masts: fieldSocks()'s unless given), the socks flown each frame from the wind's clock t
 import { HILL } from '../sim/hillLaunch.js';
 import { POLARS } from '../sim/glider/polars.js';
+import { AIRFIELD, onRunway } from '../sim/glider/airfield.js';
 import { SLOT, PANELS } from './gliderMesh.js';
 import { readModel, craftBytes } from './craftModels.js';
 
@@ -200,7 +204,9 @@ const wingSlot = (k, v, i) => {
   return k === SLOT.tube ? 'tube' : k === SLOT.carbon ? 'carbon' : 'fitting';
 };
 
-export function launchParts(models, height, ramps) {
+export const fieldSocks = () => AIRFIELD.socks.map(([along, across]) => onRunway(along, across));
+
+export function launchParts(models, height, ramps, masts = []) {
   const ground = (x, z) => Math.max(0, height(x, z)), L = models.launch, set = partsSet(), socks = [];
   const wing = wingTris(models.hang.near);
   for (const P of launchPlan(ramps, height)) {
@@ -221,6 +227,7 @@ export function launchParts(models, height, ramps) {
     for (const c of P.cars) set.put(L[c.id], place(c.x, c.y, c.z, c.yaw, { pitch: c.pitch }));
     parkGravel(set, P, ground);
   }
+  for (const [x, z] of masts) { const y = ground(x, z); set.put(L.pole, place(x, y, z, 0)); socks.push({ x, y: y + SOCK.poleH, z }); }
   return { parts: set.list(), socks };
 }
 
@@ -301,8 +308,8 @@ export function sockPose(rest, top, fl, t, out) {
 // the props added to the landmarks (static: the ramps, posts, masts, wings, cars, gravel) and the socks' cloth as a live set, flown
 // each frame from the wind at the swivel (eased over SOCK.tauS); a sock's set: a part a material, its vertices the rest's in order
 export const launchModels = () => ({ launch: readModel(craftBytes('launch'), 'launch', LAUNCH_SLOTS).groups, hang: readModel(craftBytes('hang'), 'hang', SLOT).groups });
-export function createLaunchProps({ landmarks, height, ramps, wind, models = launchModels() }) {
-  const { parts, socks } = launchParts(models, height, ramps);
+export function createLaunchProps({ landmarks, height, ramps, wind, models = launchModels(), masts = fieldSocks() }) {
+  const { parts, socks } = launchParts(models, height, ramps, masts);
   const stats = { props: landmarks.addParts(parts, { key: 'launch' }), socks: socks.length, samples: 0 };
   const src = models.launch.sock, nv = src.length / VF, rest = { pos: new Float32Array(nv * 3), nrm: new Float32Array(nv * 3), cloth: new Uint8Array(nv) };
   for (let i = 0; i < nv; i++) {

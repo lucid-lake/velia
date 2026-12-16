@@ -62,8 +62,12 @@ export const VARIETY = Object.freeze({
 export const TONE = Object.freeze({ value: 0.12, hue: 0.07, scale: 380 });
 // a stand's own sunlit colour inside a box (world m, a soft edge of edge m): × k on the needles, exactly 1 outside it, in the
 // same rule the cards, the near trees and the far canopy read. Zephyr Cove's open Jeffrey pine stand on pale decomposed granite
-// reads a warm yellow-green in the public photos from its pier, against the west shore's dark blue-green firs.
-export const WARM = Object.freeze({ x0: 12500, x1: 15400, z0: -7600, z1: -4500, edge: 500, k: Object.freeze([1.5, 1.36, 0.82]) });
+// reads a warm yellow-green in the public photos from its pier, against the west shore's dark blue-green firs. That is the stand's
+// look from the water (0.5 km and more): a crown near the eye keeps the pine's own dark green (near: the warm tone none within
+// near[0] m of the eye, whole past near[1]), or the trees a wing skims read lime.
+export const WARM = Object.freeze({ x0: 12500, x1: 15400, z0: -7600, z1: -4500, edge: 500, k: Object.freeze([1.5, 1.36, 0.82]), near: Object.freeze([120, 500]) });
+// the warm tone's share for a tree d m from the eye (0 near, 1 far)
+export const warmNear = (d) => sstep(WARM.near[0], WARM.near[1], d);
 export const warmAt = (x, z) => sstep(WARM.x0 - WARM.edge, WARM.x0, x) * (1 - sstep(WARM.x1, WARM.x1 + WARM.edge, x)) * sstep(WARM.z0 - WARM.edge, WARM.z0, z) * (1 - sstep(WARM.z1, WARM.z1 + WARM.edge, z));
 // the aspen's data layer (forest/format.js keeps 0–6 for v1's species) and its atlas layer (render/forest.js SHAPES' last)
 export const ASPEN_DATA = 7;
@@ -231,15 +235,16 @@ fn crownK(seed: u32, dl: u32, xz: vec2f) -> vec3f {
   return k * crownPatch(xz);
 }
 ${crownPatchWgsl(V)}` : ''}
-fn standK(xz: vec2f) -> vec3f { return ${V.tone === false ? 'vec3f(1.0)' : 'standTone(xz)'}; }   // (the A/B's flat stand: tone false)`;
+fn standK(xz: vec2f, d: f32) -> vec3f { return ${V.tone === false ? 'vec3f(1.0)' : 'standToneAt(xz, d)'}; }   // (the A/B's flat stand: tone false)`;
 
-// the stand's tone at (x, z) (world m): × the needles' albedo (the cards', the near trees' and the far canopy's: one rule).
+// the stand's tone at (x, z) (world m): × the needles' albedo (the cards', the near trees' and the far canopy's: one rule); d: the
+// tree's distance from the eye (m; the warm box's tone by it, warmNear), Infinity (the default) the far stand's.
 // JS twin for the tests.
-export function standTone(x, z) {
+export function standTone(x, z, d = Infinity) {
   const s = TONE.scale, a = 0.65 * vnoise(x / s, z / s, 31) + 0.35 * vnoise(x / (s / 4), z / (s / 4), 32), b = vnoise(x / (s * 0.7), z / (s * 0.7), 33);
   const hk = 2 * a - 1, vk = 2 * b - 1;
   const v = 1 + TONE.value * vk;
-  const m = warmAt(x, z), w = (i) => 1 + (WARM.k[i] - 1) * m;
+  const m = warmAt(x, z) * warmNear(d), w = (i) => 1 + (WARM.k[i] - 1) * m;
   return [(1 + TONE.hue * hk * 0.6) * v * w(0), (1 + TONE.hue * hk * 0.15) * v * w(1), (1 - TONE.hue * hk) * v * w(2)];
 }
 // the WGSL (self-contained: its own hash, so the terrain can take it too)
@@ -260,12 +265,15 @@ fn standWarm(xz: vec2f) -> vec3f {
     * smoothstep(${(WARM.z0 - WARM.edge).toFixed(1)}, ${WARM.z0.toFixed(1)}, xz.y) * (1.0 - smoothstep(${WARM.z1.toFixed(1)}, ${(WARM.z1 + WARM.edge).toFixed(1)}, xz.y));
   return vec3f(1.0) + (vec3f(${WARM.k.map((q) => q.toFixed(3)).join(', ')}) - vec3f(1.0)) * m;
 }
-fn standTone(xz: vec2f) -> vec3f {
+fn standBase(xz: vec2f) -> vec3f {
   let s = ${TONE.scale.toFixed(1)};
   let a = 0.65 * stNoise(xz.x / s, xz.y / s, 31) + 0.35 * stNoise(xz.x / (s * 0.25), xz.y / (s * 0.25), 32);
   let b = stNoise(xz.x / (s * 0.7), xz.y / (s * 0.7), 33);
   let hk = 2.0 * a - 1.0; let v = 1.0 + ${TONE.value.toFixed(4)} * (2.0 * b - 1.0);
-  return vec3f(1.0 + ${TONE.hue.toFixed(4)} * hk * 0.6, 1.0 + ${TONE.hue.toFixed(4)} * hk * 0.15, 1.0 - ${TONE.hue.toFixed(4)} * hk) * v * standWarm(xz);
+  return vec3f(1.0 + ${TONE.hue.toFixed(4)} * hk * 0.6, 1.0 + ${TONE.hue.toFixed(4)} * hk * 0.15, 1.0 - ${TONE.hue.toFixed(4)} * hk) * v;
 }
+fn standTone(xz: vec2f) -> vec3f { return standBase(xz) * standWarm(xz); }
+// a tree's, d m from the eye: the warm box's tone grows in with the distance (WARM.near)
+fn standToneAt(xz: vec2f, d: f32) -> vec3f { return standBase(xz) * mix(vec3f(1.0), standWarm(xz), smoothstep(${WARM.near[0].toFixed(1)}, ${WARM.near[1].toFixed(1)}, d)); }
 // the far canopy past the grid: granite breaking it on the steeper faces (the scatter's rock rule, its default knobs)
 fn canopyRock(xz: vec2f, steep: f32) -> f32 { return ${VARIETY.rock.toFixed(4)} * smoothstep(${VARIETY.rockSlope[0].toFixed(4)}, ${VARIETY.rockSlope[1].toFixed(4)}, steep) * smoothstep(0.38, 0.62, stNoise(xz.x / 90.0, xz.y / 90.0, 23)); }`;
