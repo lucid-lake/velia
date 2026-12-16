@@ -47,7 +47,8 @@ import { AIR_FLOOR_WGSL, AIR_FLOOR_PINE, AIR_FLOOR } from './airFloor.js';   // 
 import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
-import { ROCK_DETAIL_WGSL } from './rockDetail.js';   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
+import { ROCK_DETAIL_WGSL } from './rockDetail.js';
+import { MEADOW_WGSL } from './meadow.js';   // the meadows' ground layer (kinds, gaps, sheen, the gusts' waves)   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';   // the glider's gusts on the meadows (zero while nothing flies)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
@@ -74,7 +75,8 @@ export const ALBEDO = Object.freeze({
   floor: [0.10, 0.08, 0.052],   // M5b: the forest floor between the drawn trees (needle duff on decomposed-granite sand, sunlit)
   understory: [0.060, 0.066, 0.034],   // and the shrubs on it (greenleaf manzanita, huckleberry oak: the open stands' ground cover)
 });
-const FLOOR_OPEN = 0.85;   // the share of the understory on the open ground between the stands
+const FLOOR_OPEN = 0.85;
+const MEADOW_RUN = 0.8;   // the meadow layer's weight on a ski run (render/meadow.js)   // the share of the understory on the open ground between the stands
 // the far canopy's share kept over a start's outcrops: near, then far past the eye's distance (m) from a to b (a hill 1 to 4 km off
 // sees an outcrop's scattered trees and brush as a thinner stand, not a pale hole)
 const OUTCROP_FAR_KEEP = Object.freeze({ near: 0.55, far: 0.88, a: 1200, b: 4000 });
@@ -218,20 +220,22 @@ fn reliefF(q: vec3f) -> f32 { return vnoise3(q) + 0.4 * vnoise3(q * 3.3); }`;
 // minStep skips levels finer than a third of the pixel's footprint (the five levels are the maps' mip chain: far ground
 // lights its mean slope and colour and never sparkles)
 const MATERIAL_READ = `
-struct Mat { n: vec4f, a: vec4f }
-// M5c: one map a slot, the normal + cavity (as 0..1) in its left half, the albedo + forest share in its right; the
-// bilinear never crosses the middle (a sample sits between the first and the last texel centre of its half)
+struct Mat { n: vec4f, a: vec4f, g: f32 }
+// M5c: one map a slot, the normal's x and z, the meadow's share (in the normal's y: a ground normal points up, so y is sqrt(1 − x² − z²))
+// and the cavity (as 0..1) in its left half, the albedo + forest share in its right; the bilinear never crosses the middle (a sample
+// sits between the first and the last texel centre of its half)
 fn mSample(k: u32, uv: vec2f) -> Mat {
   var m: Mat;
   let uL = vec2f(uv.x * 0.5, uv.y); let uR = vec2f(uv.x * 0.5 + 0.5, uv.y);
   switch k {
 ${SLOTS.map((s, k) => `    case ${k}u: { m.n = textureSampleLevel(tM${k}, sN, uL, 0.0) * 2.0 - 1.0; m.a = textureSampleLevel(tM${k}, sN, uR, 0.0); }`).join('\n')}
-    default: { m.n = vec4f(0.0, 1.0, 0.0, 0.0); m.a = vec4f(0.4, 0.4, 0.4, 0.5); }
+    default: { m.n = vec4f(0.0, -1.0, 0.0, 0.0); m.a = vec4f(0.4, 0.4, 0.4, 0.5); }
   }
+  m.g = m.n.y * 0.5 + 0.5; m.n.y = sqrt(max(1.0 - m.n.x * m.n.x - m.n.z * m.n.z, 0.0));
   return m;
 }
 fn terrainMaterial(x: f32, z: f32, minStep: f32) -> Mat {
-  var acc: Mat; acc.n = vec4f(0.0); acc.a = vec4f(0.0); var left = 1.0; let last = u32(TU.hs.z);
+  var acc: Mat; acc.n = vec4f(0.0); acc.a = vec4f(0.0); acc.g = 0.0; var left = 1.0; let last = u32(TU.hs.z);
   for (var k = 0u; k <= last; k++) {
     let L = TU.lv[k];
     if (L.a.w < 0.5 || (L.b.z < minStep && k < last)) { continue; }
@@ -239,9 +243,9 @@ fn terrainMaterial(x: f32, z: f32, minStep: f32) -> Mat {
     let m = min(min(fx, fz), min(w - 1.0 - fx, h - 1.0 - fz));
     if (m <= 0.0 && k < last) { continue; }
     let v = mSample(k, (vec2f(fx, fz) + 0.5) / vec2f(w, h));
-    if (m >= BLEND || k == last) { acc.n += left * v.n; acc.a += left * v.a; return acc; }
+    if (m >= BLEND || k == last) { acc.n += left * v.n; acc.a += left * v.a; acc.g += left * v.g; return acc; }
     let t = m / BLEND; let s = t * t * (3.0 - 2.0 * t);
-    acc.n += left * s * v.n; acc.a += left * s * v.a; left *= 1.0 - s;
+    acc.n += left * s * v.n; acc.a += left * s * v.a; acc.g += left * s * v.g; left *= 1.0 - s;
   }
   return acc;
 }`;
@@ -284,7 +288,10 @@ fn coverAt(x: f32, z: f32) -> array<f32, 11> {
   }
   return out;
 }
+// the meadow's share of the last groundAlbedo's ground (NLCD's grass and herbaceous wetland, off the cliffs, the snow and the beach)
+var<private> gMeadow: f32;
 fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
+  gMeadow = 0.0;
   if (h < 0.0) {   // the lake bed: decomposed-granite sand, silt below 25 m
     return vec4f(mix(${v3(ALBEDO.bed)}, ${v3(ALBEDO.silt)}, smoothstep(4.0, 25.0, -h)) * (0.85 + 0.3 * vnoise(p * 0.15)), 0.0);
   }
@@ -324,6 +331,7 @@ fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
   // the forest's share of this albedo (M5b, the alpha of the albedo map): where the trees are drawn as cards the
   // terrain shows the forest floor under them instead of the canopy's far colour (forestNear in the draw)
   let fshare = select(forest / max(wsum, 1e-3), 0.0, wsum < 1e-3) * keep;
+  gMeadow = select((c[7] + c[8]) * (1.0 - cliff) / max(wsum, 1e-3), 0.0, wsum < 1e-3 || known < 0.5) * keep;
   return vec4f(base * keep + ${v3(ALBEDO.snow)} * snow + sandC * beach * (1.0 - snow), fshare);
 }`;
 
@@ -555,7 +563,7 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   *n = normalize(*n + vec3f(tilt.x + facet.x, 0.0, tilt.y + facet.y));
 }`;
 };
-export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off', stand = [], ground = null } = {}) => `diagnostic(off, derivative_uniformity);
+export const TERRAIN_DRAW_WGSL = (fs, { granite = 'full', bedBoulders = 'full', rock = 'off', meadow = 'off', stand = [], ground = null } = {}) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -585,6 +593,7 @@ ${bedWgsl({ big: bedBoulders === 'full' })}
 ${SHADOW_READ('tTShadow', 'sTShadow')}
 ${ISLE_GRANITE_WGSL(granite)}
 ${ROCK_DETAIL_WGSL(rock)}
+${MEADOW_WGSL(meadow)}
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) gu: f32 }   // gu: the glider's drawn gust there (render/gustDraw.js gdVertex)
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TV {
   let I = inst[ii];
@@ -696,7 +705,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let cardsHere = (1.0 - skiF.x * (1.0 - cIn)) * mix(1.0, cIn, TU.canopy2.y);
     A = mix(A, ph.rgb, top);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
-    townsPaint(p, n, fp, skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
+    townsPaint(p, n, fp, min(length(px), length(py)), skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
     // the stand's granite: outcrops on the ridges (the bake's cavity toward +1), in patches, off the runs; the canopy below
     // leaves them open
     var skiRock = 0.0;
@@ -713,7 +722,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     var gCut = 1.0;
     var fPreG = fshare;   // the share before the outcrops' cut (the far canopy keeps some of it over them)
     {
-      let gOff = (1.0 - twRun) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      let gOff = (1.0 - twRun) * (1.0 - twPaved) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       if (gOff > 0.0) {
         // the forest's share from the cover, as the scatter places its trees (the photo reads these slopes' canopy as pale open
         // ground, so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
@@ -768,7 +777,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
     // the fallen logs; in the clearings the dry meadow with its bare patches and a path
     if (cmW > 0.0 && TU.cmap3.w > 0.5) {
-      let aw = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      let aw = cmW * (1.0 - snow) * (1.0 - twPaved) * smoothstep(12.0, 30.0, h);
       if (aw > 0.0) {
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
         // photo's crown colour left on the floor between the cards), a meadow in its gaps where the ground is open (the open ground's
@@ -818,7 +827,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
     var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
-    A *= pow(det.grain, vec3f(det.w));
+    A *= pow(det.grain, vec3f(det.w * (1.0 - 0.7 * twPaved)));   // (the ground's grain faint on paving)
     n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
     // M5d: v1's granite relief (terrain-mesh.js normalNode): within 500 m a 3-D noise's gradient bends the normal on
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
@@ -876,8 +885,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       shoreA = mix(shoreA, lc, lawnW);
     }
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
-    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow));
-    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW));   // the sand at the water's edge: the photo's palest band, warmed and darkened
+    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow) * (1.0 - twPaved));   // (a town's paving keeps its own paint)
+    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW) * (1.0 - twPaved));   // the sand at the water's edge: the photo's palest band, warmed and darkened
     // the beach up close (within 250 m): wind ripples in the sand (a warped field, filtered to nothing as they shrink), trampled and
     // damp patches, pebbles; at every distance the band the lake's lap keeps wet (to about 0.3 m over the water, its top ragged)
     // darker and glossy (to about 0.4 to 0.6 m: the swash), a thin line of drift along its top
@@ -944,6 +953,17 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       let lumS = mix(lumZ, clamp(lumZ, 0.2, 0.29), face);
       let sandW = max(smoothstep(0.06, 0.14, lumZ), face) * (1.0 - smoothstep(5.5, 7.5, h)) * (1.0 - smoothstep(mix(0.12, 0.3, face), mix(0.25, 0.5, face), steep)) * (1.0 - snow) * top;
       A = mix(A, vec3f(lumS) * vec3f(1.28, 1.06, 0.72) * 1.12, sandW * 0.9);
+    }
+    // the meadows (render/meadow.js): the cover's grass and herbaceous wetland (the bake's share) and the ski runs (a summer meadow);
+    // never the forest's floor, the cliffs, the snow, the sand, a lawn the cover does not call grass or a grey ground (rock, a road: the colour's warmth against its
+    // blue gates it). (The photo's open ground between the pines is duff and sand, not grass: it stays out)
+    {
+      let lumM = dot(A, vec3f(0.2126, 0.7152, 0.0722));
+      let warm = smoothstep(0.2, 0.32, (0.5 * (A.r + A.g) - A.b) / max(lumM, 1e-4));
+      let mdw = max(m.g, twRun * ${MEADOW_RUN.toFixed(2)}) * warm * saturate(1.0 - 1.5 * fshare) * (1.0 - cliff) * (1.0 - snow)
+        * (1.0 - max(beach, bank)) * (1.0 - lawnW * (1.0 - m.g)) * smoothstep(0.3, 1.0, h);   // (a marsh a metre over the lake is the
+      // cover's meadow, not a lawn: the low shore's lawn rule took its green)
+      meadowGround(p, Vf, fp, dist, mdw, m.n.w, TU.season2.x, s, &A);
     }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
     isleGranite(p, steep, dist, fp, snow, &A, &n);
@@ -1044,7 +1064,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
         let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
-        let wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow);   // (gCut, the same share kept far)
+        let wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow) * (1.0 - twPaved);   // (gCut, the same share kept far; none on a town's streets, lots and roofs: the crowns stand off them)
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)
@@ -1248,8 +1268,8 @@ fn at(i: i32, j: i32) -> f32 { return f32(textureLoad(src, vec2i(clamp(i, 0, i32
   let l = at(i - 1, j); let r = at(i + 1, j); let u = at(i, j - 1); let d = at(i, j + 1); let c = at(i, j);
   let n = normalize(vec3f(-(r - l) / (2.0 * P.step), 1.0, -(d - u) / (2.0 * P.step)));
   let cav = clamp(((l + r + u + d) * 0.25 - c) / max(P.step, 1.0) * 1.5, -1.0, 1.0);
-  textureStore(dstM, vec2i(i, j), vec4f(n, -cav) * 0.5 + 0.5);
   let A = groundAlbedo(vec2f(P.x0 + f32(i) * P.step, P.z0 + f32(j) * P.step), c + P.hoff, n);
+  textureStore(dstM, vec2i(i, j), vec4f(n.x * 0.5 + 0.5, clamp(gMeadow, 0.0, 1.0), n.z * 0.5 + 0.5, -cav * 0.5 + 0.5));   // (the normal's y: the meadow's share)
   textureStore(dstM, vec2i(i + i32(P.w), j), vec4f(sqrt(clamp(A.rgb, vec3f(0.0), vec3f(1.0))), clamp(A.a, 0.0, 1.0)));
 }`;
 
@@ -1373,7 +1393,7 @@ export function probePoints(n = 256) {
 }
 
 // --- the GPU side ---
-export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', under = false, stand = [], ground = null }) {   // stand: the start's own far stand (towns/format.js startStandOf)
+export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct = wgslStruct(), sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', H, season, treeline, surfaceY0, errors = [], granite = 'full', bedBoulders = 'full', rock = 'off', meadow = 'off', under = false, stand = [], ground = null }) {   // stand: the start's own far stand (towns/format.js startStandOf)
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, ALL = VF | GPUShaderStage.COMPUTE;
   const nS = SLOTS.length, nC = COVER_SLOTS.length;
   const FR = GPUShaderStage.FRAGMENT, VX = GPUShaderStage.VERTEX;
@@ -1531,12 +1551,12 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   function bakeInto(k) { const tm = bake(k, grids[k], tex[k]); mtex[k]?.destroy(); mtex[k] = tm; }
 
   // pipelines (built with every other at load)
-  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand, ground }));
+  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }));
   reg.add('terrain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   if (under) {   // phase 2a: the bed from under the water (a module of its own; the deferred 'under' group)
     const prevU = reg.group?.('under');
-    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, stand, ground }) + TERRAIN_UNDER_WGSL());
+    const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }) + TERRAIN_UNDER_WGSL());
     reg.add('terrain-under', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mU, entryPoint: 'vs' }, fragment: { module: mU, entryPoint: 'fsUnder', targets: [hdrTarget] },
       primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
     if (prevU != null) reg.group(prevU);

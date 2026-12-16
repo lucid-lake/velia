@@ -2,7 +2,8 @@
 // pick, behind the loading screen in the veil, and air mode left gives its GPU memory back.
 //   desktop, Off Fannette, the first card: no file of the pack (gliderPlay.js's import graph less the boot's, read from the source) is
 //            fetched before the pick; Glider and Launch with the line dropping once (the chunk's first request fails) and the next
-//            held 1.5 s: the loading screen shows the voyage line and its caption, the caption says it tries again, the bar moves on
+//            held 1.5 s: the loading screen shows the voyage line and its caption and lists the courses with their medals (a gold
+//            set on The Narrows), the caption says it tries again, the bar moves on
 //            between two looks 0.4 s apart, the glider is ready (its import tried again): standing on the hill's ramp (the hang glider's
 //            launch, sim/hillLaunch.js) or flying, the screen is gone once the veil is up
 //   then T back to the boat: the wing's GPU buffers are given back (none labelled glider live) and the page's live GPU bytes are
@@ -13,7 +14,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 import { AIR_PACK } from '../../living/airPack.js';
 
 const h = await harness();
@@ -72,7 +73,7 @@ try {
   check(PACK.length > 20 && has('living/gliderPlayer.js') && has('render/glider.js'), `the pack in source: ${PACK.length} files, the player and the wing among them`);
   {
     const fetched = [];
-    const t = await bootDesk();
+    const t = await bootDesk({ settings: { ...SEEN, gliderBests: { 'narrows:hang:arcade': 72.1 } } });   // a gold won on The Narrows
     t.page.on('request', (r) => fetched.push(r.url()));
     const early = inPack(await t.eval(() => performance.getEntriesByType('resource').map((e) => e.name), null, 'the boot\'s requests'));
     check(early.length === 0, `no file of the pack fetched before the first pick (${early.slice(0, 3).join(', ') || 'none'})`);
@@ -89,7 +90,7 @@ try {
         const V = window.__velia;
         return { L: V.airLoading(), ready: V.played.as === 'glider' && ['stand', 'aloft'].includes(V.played.get('glider')?.stats?.().state) };
       }, null, `loading ${i}`);
-      if (s.L?.shown) { seen.shown = true; seen.line ??= s.L.line; if (/Trying again/.test(s.L.line)) seen.retry = true; }
+      if (s.L?.shown) { seen.shown = true; seen.line ??= s.L.line; seen.courses ??= s.L.courses; if (/Trying again/.test(s.L.line)) seen.retry = true; }
       if (s.L?.shown && seen.moved == null) {
         const at = () => t.eval(() => { const m = getComputedStyle(document.querySelector('.lk-air .lk-sailed')).transform; return m === 'none' ? 0 : +m.slice(7).split(',')[0]; }, null, 'the bar');
         const a = await at(); await new Promise((ok) => setTimeout(ok, 400)); const b = await at();
@@ -102,6 +103,7 @@ try {
       return el ? { line: !!el.querySelector('.lk-line .lk-psloop svg'), say: el.querySelector('.lk-air-say')?.textContent ?? '' } : null;
     }, null, 'the screen');
     check(seen.shown && shot?.line, `the loading screen showed the voyage line in the veil (first line "${seen.line}")`);
+    check(JSON.stringify(seen.courses) === '[["The Narrows","gold"],["Pine skim",null],["Tea time",null]]', `the screen lists the courses with their medals while it loads: ${JSON.stringify(seen.courses)}`);
     check(seen.retry && tries >= 2, `the dropped line: the caption said so and the chunk was asked for again (${tries} requests)`);
     check(seen.moved && seen.moved[1] > seen.moved[0], `the bar moved on by itself (${seen.moved?.map((v) => v.toFixed(3)).join(' to ')})`);
     await t.until(ready, null, { what: 'the glider ready', within: 30, timeout: 120000, alsoWall: true });

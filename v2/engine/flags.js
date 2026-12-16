@@ -86,6 +86,7 @@ export const V2_ROWS = Object.freeze([
   str('bino', '#5: the binoculars raised from the start on a live page (?bino=1; ?bino=228.4,1 aimed at that bearing and pitch, degrees)'),
   on('timer', '#32: the GPU timer where the page asks for one (?timer=0: none, as Safari or iOS without timestamp-query: the forced no-timer mode for the quality ladder\'s work-done probe; with ?diag the panel still shows)'),
   str('webgpu', 'the launch gate: ?webgpu=0 shows the WebGPU page as a browser without WebGPU would (the live check of the page; v2/start.js)'),
+  str('meadow', 'the meadows\' ground layer (src/core/features.js meadowGround): ?meadow=0 off (the ground before, the A/B), =1 on (a phone too)'),
   str('rockdetail', 'the close rock detail (src/core/features.js rockDetail): ?rockdetail=0 off (the ground before, the A/B), =1 on (a phone too)'),
   str('waterdetail', 'the water\'s detail (src/core/features.js waterDetail; waterDetail): ?waterdetail=0 off (the water before, the A/B), =1 on (a phone too)'),
   str('fit', 'a phone\'s safe areas (ui/screenFit.js): cover (never the fallback), bars (always the fallback: the insets an iPhone has, set by hand); unset: the fallback only on a notched iPhone whose insets read 0 while the page reaches the notch (the Safari 26 viewport-fit bug)'),

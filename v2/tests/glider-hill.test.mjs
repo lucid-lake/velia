@@ -104,10 +104,10 @@ test('each ramp in the landmarks (tools/launchSite.mjs): its planked deck, posts
   }
 });
 
-test('the ground behind each ramp\'s top stays clear: no gravel and no car within 6 m of the line 14 m back (the run\'s camera stands there)', async () => {
+test('the ground behind each ramp\'s top stays clear: no gravel, no car and no waiting wing within 6 m of the line 14 m back (the run\'s camera stands there)', async () => {
   const { readFileSync } = await import('node:fs');
   const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
-  const built = J.parts.filter((p) => p.who === 'launch' && [0x5a5244, 0xd9dad6, 0x2e3b4c, 0x1b2026, 0x2a2a2c, 0x18181a].includes(p.a));
+  const built = J.parts.filter((p) => p.who === 'launch' && [0x5a5244, 0xd9dad6, 0x2e3b4c, 0x8f8a80, 0x1b2026, 0x2a2a2c, 0x18181a, 0x141416, 0x1c2340, 0xbcb4a2, 0x6b6e72].includes(p.a));
   for (const r of hill.ramps) {
     const f = [Math.sin(r.facingDeg * DEG), -Math.cos(r.facingDeg * DEG)], back = [r.at[0] - f[0] * HILL.backM, r.at[1] - f[1] * HILL.backM];
     let least = Infinity;
@@ -123,4 +123,25 @@ test('the pilot strides down the ramp: the feet fore and aft in turn, the swingi
   const a = runTargets(pilotTargets(1), 1, Math.PI / 2).feet, b = runTargets(pilotTargets(1), 1, 0).feet;
   assert.ok(Math.abs(a[0][2] - (stand.feet[0][2] - RUN_STRIDE.reach)) < 1e-9 && Math.abs(a[1][2] - (stand.feet[1][2] + RUN_STRIDE.reach)) < 1e-9, 'one foot ahead, the other behind');
   assert.ok(Math.abs(b[0][1] - (stand.feet[0][1] + RUN_STRIDE.lift)) < 1e-9 && Math.abs(b[1][1] - stand.feet[1][1]) < 1e-9, 'the swinging foot lifted');
+});
+
+test('each launch has a hang glider set up and waiting beside the deck\'s top, away from the windsock and clear of the flown wing, and three cars on their wheels in the car park', async () => {
+  const { readFileSync } = await import('node:fs');
+  const J = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
+  const launch = J.parts.filter((p) => p.who === 'launch'), pts = (a) => launch.filter((p) => p.a === a).flatMap((p) => Array.from({ length: p.pos.length / 3 }, (_, i) => p.pos.slice(i * 3, i * 3 + 3)));
+  const sail = [...pts(0x1c2340), ...pts(0xbcb4a2)], tyres = pts(0x141416);
+  for (const r of hill.ramps) {
+    const s = [Math.cos(r.facingDeg * DEG), Math.sin(r.facingDeg * DEG)], sock = J.flags.sites.find((q) => q.name === `windsock-${hill.id}-${r.id}`);
+    const mine = sail.filter((p) => Math.hypot(p[0] - r.at[0], p[2] - r.at[1]) < 30);
+    assert.ok(mine.length > 100, `${r.id}: a waiting wing's sail (${mine.length} points)`);
+    const abeam = (p) => (p[0] - r.at[0]) * s[0] + (p[2] - r.at[1]) * s[1], sockSide = Math.sign(abeam([sock.x, 0, sock.z]));
+    const least = Math.min(...mine.map((p) => abeam(p) * -sockSide)), span = Math.max(...mine.map(abeam)) - Math.min(...mine.map(abeam));
+    assert.ok(least >= POLARS.hang.spanM / 2 + 1, `${r.id}: the waiting wing ${least.toFixed(1)} m abeam on the side away from the windsock, past the flown wing's tip`);
+    assert.ok(Math.abs(span - POLARS.hang.spanM) < 0.5, `${r.id}: a hang glider's span (${span.toFixed(1)} m)`);
+    for (const p of mine) assert.ok(p[1] > Math.max(0, heightAt(p[0], p[2])) - 0.05, `${r.id}: the sail over the ground`);
+    const wheels = tyres.filter((p) => Math.hypot(p[0] - r.road[0], p[2] - r.road[1]) < 30);
+    assert.equal(wheels.length, 3 * 4 * 20, `${r.id}: three cars on four wheels each`);
+    const low = Math.min(...wheels.map((p) => p[1] - Math.max(0, heightAt(p[0], p[2]))));
+    assert.ok(low < 0.05 && low > -0.6, `${r.id}: the wheels on the gravel, never floating (${low.toFixed(2)} m)`);
+  }
 });

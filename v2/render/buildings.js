@@ -48,6 +48,8 @@ export const HOUSE = Object.freeze({
   pitchK: [0.95, 1.05], nightAmb: 0.25, porchShare: 0.7,                     // the roofs' pitch spread; the night's ambient trim; porch lamps
   nearM: 800,                                                                 // a chunk this close draws the full mesh; past it, the far one
   wall: 0x5f5548, trim: [0x2f2b27, 0x3a2c22, 0x34402f],   // trim[0]: a weathered grey-brown, never white (2026-12-02: bright trim read as a toy's outline; then a step darker: beige casings in a low sun)
+  roofLum: [0.05, 2.2],   // a house roof's floor (linear value: weathered composition shingle and aged paint, as aerials show them) and its most lift
+  flatRoof: [0x8b8983, 0x6c6a65, 0x7a766d],   // a big block's flat roof: pale membrane, gravel ballast, a sun-worn cap sheet (sRGB)
   wallLum: [0.12, 0.035],   // the walls' top linear value: a house, a motel, hotel or condo (Munsell value about 4 and 2.3: dark stained timber)
   stone: 0x59544c, glass: 0x141a20, door: 0x3a281c,   // (stone a step darker, 2026-12-02: the foundations read as a pale band)
   // a house in the forest (the pack's IN_FOREST: the lidar's crowns round it; under open-sky light and a sky-bright metal roof
@@ -442,6 +444,7 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     wv *= min(1.0, select(${HOUSE.wallLum[0].toFixed(3)}, ${HOUSE.wallLum[1].toFixed(3)}, big) / max(wl0, 1e-4));   // the TRPA chart's chips kept in hue (a desaturated chip reads grey), stained and darker in the sun   // muted, darker natural stains (Munsell value about 3 to 4 lit by the sun) (the basin's rule: no bright walls)   // stained wood and paint, warmer and a touch darker than the palette
     let metal = hr(rid, 8u) < select(select(${HOUSE.metalShare.toFixed(2)}, 0.5, kind == ${KIND.lodge}u), ${HOUSE.lakeMetalShare.toFixed(2)}, lakeH) && !inForest;
     var rv = desat(roofC, 0.25) * (0.7 + 0.3 * hr(rid, 9u));
+    rv *= clamp(${HOUSE.roofLum[0].toFixed(3)} / max(dot(rv, vec3f(0.2126, 0.7152, 0.0722)), 1e-4), 1.0, ${HOUSE.roofLum[1].toFixed(2)});
     if (inForest) { rv = mix(rv, ${v3(hexLin(HOUSE.forest.roof))} * (0.85 + 0.3 * hr(rid, 9u)), ${HOUSE.forest.roofMix.toFixed(2)}); wv *= ${HOUSE.forest.wallK.toFixed(2)}; }
     if (wallPart) { mat = 1u; alb = wv; }
     if (part == ${PART.gable}u) { mat = 9u; alb = wv; }
@@ -451,7 +454,8 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     if (part == ${PART.chimney}u) { mat = 8u; alb = ${v3(hexLin(HOUSE.stone))} * (0.8 + 0.35 * hr(rid, 10u)); }
   } else if (isBld) {
     if (wallPart || part == ${PART.gable}u) { mat = 2u; }
-    if (roofPart) { mat = select(5u, 3u, pitched); alb = desat(roofC, 0.2); }
+    if (roofPart) { mat = select(5u, 3u, pitched); let fr = hr(rid, 23u);
+      alb = select(desat(roofC, 0.2), select(select(${v3(hexLin(HOUSE.flatRoof[2]))}, ${v3(hexLin(HOUSE.flatRoof[1]))}, fr < 0.7), ${v3(hexLin(HOUSE.flatRoof[0]))}, fr < 0.4), !pitched && sig == 0u); }
     if (part == ${PART.fascia}u) { mat = 6u; alb = ${v3(hexLin(0x37332e))}; }   // (the coping a weathered dark grey-brown: a pale one read as a white outline; a step darker, 2026-12-02: pale in a low sun)
     if (part == ${PART.soffit}u) { mat = 7u; alb = ${v3(hexLin(0x3e3a34))}; }
     if (part == ${PART.chimney}u) { mat = 13u; alb = ${v3(hexLin(0x3a3c3c))} * (0.85 + 0.25 * hr(rid, 10u)); }   // (the rooftop plant a weathered dark grey: a pale one read as a white box)

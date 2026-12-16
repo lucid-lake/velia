@@ -51,10 +51,10 @@ const gn = ([x, y]) => { const i = [Math.floor(x), Math.floor(y)], f = [fr(x), f
   return m(m(gh(i), gh([i[0] + 1, i[1]]), u[0]), m(gh([i[0], i[1] + 1]), gh([i[0] + 1, i[1] + 1]), u[0]), u[1]); };
 
 test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged off-white gelcoat under the acrylic, '
-  + 'matte (never a polished tube); a grime line by the seal, grime streaks and chips on the lip only; the wall under it the cockpit\'s grey, darker the deeper it runs', () => {
+  + 'matte (never a polished tube); a grime line by the seal, grime streaks and thin scuffs on the lip only; the wall under it the cockpit\'s grey, darker the deeper it runs', () => {
   const at = (dep, noise = () => 0, z = 0) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));');
     const env = { v: { uc: { y: dep }, lp: { x: 0.3, y: -0.08, z } }, aa: 1e-4, gn: noise, vec2f: (...a) => a, vec3f: first };
-    const L = S.lets(['dep', 'onLip', 'occ', 'along', 'streak', 'grime', 'chip'], env), alb0 = S.expr('var alb = ', { ...env, ...L }), alb = S.expr('alb = ', { ...env, ...L, alb: alb0 });
+    const L = S.lets(['dep', 'onLip', 'occ', 'along', 'streak', 'grime', 'sc', 'chip'], env), alb0 = S.expr('var alb = ', { ...env, ...L }), alb = S.expr('alb = ', { ...env, ...L, alb: alb0 });
     const { lit, cc } = S.lets(['lit', 'cc'], { ...env, ...L, alb });
     return { ...L, alb, lit, cc }; };
   const seal = at(FRAME_LOOK.edgeM[0]), lip = at(FRAME_LOOK.edgeM[1] + 0.001), face = at(FRAME_LOOK.faceM), wall = at(FRAME_LOOK.wallM * 1.5);
@@ -62,10 +62,10 @@ test('the canopy\'s frame round the opening (its gelcoat code, c its depth from 
   assert.ok(wall.alb < 0.6 * lip.alb && wall.alb > 0.1, `the wall the cockpit's grey ${wall.alb.toFixed(3)}`);
   assert.ok(seal.grime > 0.8 && seal.alb < 0.4 * lip.alb, `the grime line by the seal: ${seal.alb.toFixed(3)}`);
   assert.ok(Math.abs(lip.lit - COCKPIT_SUN.glass) < 1e-9, 'the lip lit through the smoked acrylic');
-  assert.ok(lip.cc <= 0.1 && lip.cc > 2 * face.cc && face.cc <= FRAME_LOOK.wallCoat + 1e-9 && FRAME_LOOK.rough >= 0.6,
+  assert.ok(lip.cc <= 0.12 && lip.cc >= 0.1 && lip.cc > 2 * face.cc && face.cc <= FRAME_LOOK.wallCoat + 1e-9 && FRAME_LOOK.rough >= 0.6,
     `a weak sheen on the lip ${lip.cc.toFixed(3)}, the face matte ${face.cc.toFixed(3)}, the gelcoat rough ${FRAME_LOOK.rough}`);
   assert.ok(Math.abs(wall.occ - FRAME_LOOK.occ[2]) < 1e-9 && wall.lit < face.lit && face.lit < lip.lit, `darker down the face ${face.lit.toFixed(3)} and the walls ${wall.lit.toFixed(3)}`);
-  // the streaks and chips on the lip only: at the noise's peak the lip chipped and streaked, the wall neither
+  // the streaks and scuffs on the lip only: at the noise's peak the lip chipped and streaked, the wall neither
   const peakLip = at(FRAME_LOOK.lipM * 0.6, () => 1), peakWall = at(FRAME_LOOK.wallM, () => 1);
   assert.ok(peakLip.chip === 1 && peakLip.grime > 0.5 && peakWall.chip === 0 && peakWall.grime === 0,
     `chipped ${peakLip.chip} and streaked ${peakLip.grime} on the lip; the wall ${peakWall.chip}, ${peakWall.grime}`);
@@ -78,6 +78,13 @@ test('the canopy\'s frame round the opening (its gelcoat code, c its depth from 
     across += runs(Array.from({ length: 1500 }, (_, i) => at(0.012 + i * 0.00006, gn, 0.37 * k).streak), 0.00006);
   }
   assert.ok(along > 4 * across, `the streaks ${(along / 8 * 1000).toFixed(1)} mm long along the edge, ${(across / 8 * 1000).toFixed(1)} mm across`);
+  // the scuffs thin streaks along the edge as on a rubbed canopy rim, never blotchy chips: each mark far longer than wide, hairline
+  // across (the mean length of the runs where a scuff shows, along the edge and across it)
+  const chipAt = (dep, z) => wgslScope(W, 'let fk = u32(round(v.uc.x));').lets(['dep', 'onLip', 'along', 'sc', 'chip'], { v: { uc: { y: dep }, lp: { x: 0.3, y: -0.08, z } }, aa: 1e-4, gn, vec2f: (...q) => q }).chip;
+  const onRun = (vals, step) => { let on = 0, n = 0; for (let i = 0; i < vals.length; i++) if (vals[i] > 0.3) { on++; if (i === 0 || vals[i - 1] <= 0.3) n++; } return n ? on * step / n : 0; };
+  const sAlong = onRun(Array.from({ length: 400 }, (_, i) => chipAt(0.012, i * 0.002)), 0.002);
+  const sAcross = onRun(Array.from({ length: 500 }, (_, i) => chipAt(0.004 + i * 0.00005, 0.137)), 0.00005);
+  assert.ok(sAlong > 0 && sAcross > 0 && sAlong > 10 * sAcross && sAcross < 0.0015, `the scuffs ${(sAlong * 1000).toFixed(1)} mm along the edge, ${(sAcross * 1000).toFixed(2)} mm across`);
 });
 
 test('the compass glass carries the sun\'s tight glint over its card', () => {
@@ -136,4 +143,11 @@ test('the paraglider\'s lower skin carries its line tabs: a doubled patch on eve
   assert.equal(at(0.0, CANOPY.tabC[1], ribS(3)).tab, 0, 'none on the next odd rib');
   assert.equal(at(0.0, CANOPY.tabC[1], ribS(2)).tab, 1, 'on the next even rib');
   const alb = wgslScope(W, 'let tx = select(').expr('alb *= ', { tab: 1 }); assert.ok(Math.abs(alb - (1 - CANOPY.tabDark)) < 1e-9, 'its doubled cloth darker');
+});
+
+test('the yaw string\'s tape is clear film: the blue sky reads through it with its own colour, never a grey tab', () => {
+  const sky = [0.2, 0.35, 0.7], lum = 0.2126 * sky[0] + 0.7152 * sky[1] + 0.0722 * sky[2];
+  const film = sky.map((c) => c * FRAME_LOOK.through * (1 - FRAME_LOOK.frost) + lum * FRAME_LOOK.through * FRAME_LOOK.frost);
+  const sat = (c) => c[2] / c[0];
+  assert.ok(sat(film) > 0.6 * sat(sky) && film[2] > 0.85 * sky[2], `the sky through the tape ${film.map((c) => c.toFixed(3))} (sky ${sky})`);
 });

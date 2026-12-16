@@ -422,7 +422,7 @@ async function boot() {
   const underBack = underOn ? createUnderBack({ device, reg, frameBGL, sky, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, hdrFormat: graph.hdrFormat }) : null;   // phase 2a: the background under the water, the waterline's lens
   clouds.attach(sky); inGroup('night', () => night.attach(sky));   // perf(v2) iOS pipelines: the night's two draws are a group
   const terrain = createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, H: fullM.height, season: day.season,
-    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, under: underOn, stand: startStandOf(startLvl?.id ?? 'bay'), ground: startGroundOf(forestRegion(startLvl?.id ?? 'bay', pickVariant(flags))) });   // the bed's big boulders; Fannette's granite: the detailed rock on a desktop, the colours on a phone (src/core/features.js)
+    treeline: CURRENT_WATERS.treeline, surfaceY0: fullM.y0, errors, granite: feature('islandGranite').tier, bedBoulders: feature('bedBoulders').tier, rock: feature('rockDetail').tier, meadow: feature('meadowGround').tier, under: underOn, stand: startStandOf(startLvl?.id ?? 'bay'), ground: startGroundOf(forestRegion(startLvl?.id ?? 'bay', pickVariant(flags))) });   // the ground's tiers by device (src/core/features.js)
   inGroup('night', () => night.attachTerrain(terrain.hbgl));   // the town lights' glitter streaks: their shore test reads the heights
   // perf/v2-phone-load: the terrain's first stage (1.36 MB on a phone) asked for now, and one yield so the requests and its
   // worker leave before the world build below holds the main thread (requests made inside it went out only at its end)
@@ -591,7 +591,7 @@ async function boot() {
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
   const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx, caustics,
-    forest, buildings, get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
+    forest, buildings, towns, get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
     get cockpitIn() { return cockpitIn; }, get pipeQ() { return pipeQ; }, calmStart: () => calmStart(), get regatta() { return regatta; }, get startPose() { return startPose; }, get sailBirth() { return sailBirth; },
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },

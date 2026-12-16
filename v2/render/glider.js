@@ -287,15 +287,16 @@ export const KNOB_GRIP = Object.freeze({ pitch: 0.01, m: 0.00025, grime: 0.2, ru
 // line by the seal fading out over edgeM, the lip's bevel to lipM) whose worn clear coat gives a weak sheen there (coat, falling to
 // wallCoat on the face under it; rough: the gelcoat's own roughness); the face under the lip in the cockpit's shade the deeper it runs
 // (occ: lip at lipM … face at faceM … deep at wallM); the grime: dark streaks along the lip (their colour, their share on the lip,
-// none on the wall; streakM: their length along the edge and their width across it, m); chips in the lip's gelcoat (chip: the noise's
-// cell along and across, m, its threshold; their darker fibre's share of the gelcoat); the rubber seal; the yaw string's frosted
-// tape (the sky seen through it, through: its share; frost: the share of that light the matte film scatters grey, so the tab reads as
-// a pale patch on the pane over the hood; its cut edges a darker line; the wool's red under it where the wool runs); the cross tube's
-// grey paint
+// none on the wall; streakM: their length along the edge and their width across it, m); thin scuffs in the lip's gelcoat (scuff: the
+// noise's cell along the edge and across it, m: long and hairline thin, as a canopy's edge is rubbed, never blotchy chips; its
+// threshold; their darker share of the gelcoat; the slant of each scuff off the edge, m across per m along); the rubber seal; the yaw
+// string's clear tape (the sky seen through it, through: its share; frost: the share of that light the thin film scatters grey, so the
+// tab reads as a translucent strip on the pane, the sky through it; its cut edges a faint line; gloss: the sky's sheen on its film; the
+// wool's red under it where the wool runs); the cross tube's grey paint
 export const FRAME_LOOK = Object.freeze({ gelcoat: Object.freeze([0.36, 0.355, 0.33]), wall: 0.55, edgeM: Object.freeze([0.0045, 0.0075]), lipM: 0.03, faceM: 0.045, wallM: 0.12,
-  coat: 0.06, wallCoat: 0.02, rough: 0.7, occ: Object.freeze([1.0, 0.8, 0.45]), grime: Object.freeze([0.07, 0.056, 0.04]), streak: 0.6,
-  streakM: Object.freeze([0.06, 0.005]), chip: Object.freeze({ cellM: Object.freeze([0.005, 0.003]), cut: 0.8, dark: 0.35 }),
-  seal: Object.freeze([0.016, 0.015, 0.014]), through: 0.9, frost: 0.85, tube: Object.freeze([0.10, 0.10, 0.10]) });
+  coat: 0.11, wallCoat: 0.02, rough: 0.7, occ: Object.freeze([1.0, 0.8, 0.45]), grime: Object.freeze([0.07, 0.056, 0.04]), streak: 0.6,
+  streakM: Object.freeze([0.06, 0.005]), scuff: Object.freeze({ cellM: Object.freeze([0.035, 0.0007]), cut: 0.74, dark: 0.4, slant: 0.04 }),
+  seal: Object.freeze([0.016, 0.015, 0.014]), through: 0.97, frost: 0.2, gloss: 0.06, tube: Object.freeze([0.10, 0.10, 0.10]) });
 // the yaw string's wool (linear): its red, the share of the sky's light through its fibres
 export const WOOL = Object.freeze({ dye: Object.freeze([0.26, 0.005, 0.008]), through: 0.15 });
 // the power of the canopy's section where the yaw string lies (render/sailplaneMesh.js BODY's rows there), for its swing along the pane
@@ -1248,7 +1249,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       if (fk == ${FRAME_CODE.gelcoat}u) {
         // the shell's moulded edge round the opening, under the canopy's smoked acrylic (FRAME_LOOK; c its depth from the opening's
         // edge): an aged off-white gelcoat on the rounded lip, matte with a weak sheen on its bevel; a dark grime line along the seal,
-        // grime streaks and chips along the lip; the wall under it the cockpit's grey, in its shade the deeper it runs
+        // grime streaks and thin scuffs along the lip; the wall under it the cockpit's grey, in its shade the deeper it runs
         let dep = v.uc.y;
         let onLip = 1.0 - smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.faceM)}, dep);
         let occ = mix(mix(${f(FRAME_LOOK.occ[0])}, ${f(FRAME_LOOK.occ[1])}, 1.0 - onLip), ${f(FRAME_LOOK.occ[2])},
@@ -1257,24 +1258,26 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let streak = smoothstep(0.4, 0.75, gn(vec2f(along / ${f(FRAME_LOOK.streakM[0])}, dep / ${f(FRAME_LOOK.streakM[1])} + 7.0 * gn(vec2f(along * 3.0, 1.7)))))
           * smoothstep(0.15, 0.45, gn(vec2f(along * 2.5, 4.1)));
         let grime = max(0.85 * (1.0 - smoothstep(${f(FRAME_LOOK.edgeM[0])}, ${f(FRAME_LOOK.edgeM[1])}, dep)), streak * ${f(FRAME_LOOK.streak)} * onLip);
-        let chip = step(${f(FRAME_LOOK.chip.cut)}, gn(vec2f(along / ${f(FRAME_LOOK.chip.cellM[0])} + 3.7, dep / ${f(FRAME_LOOK.chip.cellM[1])} + 3.7))) * onLip
-          * (1.0 - smoothstep(0.0008, 0.002, aa));
-        var alb = ${v3(FRAME_LOOK.gelcoat)} * mix(${f(FRAME_LOOK.wall)}, 1.0, onLip) * (0.94 + 0.08 * gn(vec2f(along * 30.0, dep * 200.0))) * (1.0 - ${f(FRAME_LOOK.chip.dark)} * chip);
+        let sc = smoothstep(${f(FRAME_LOOK.scuff.cut)}, ${f(FRAME_LOOK.scuff.cut + 0.08)},
+          gn(vec2f(along / ${f(FRAME_LOOK.scuff.cellM[0])} + 3.7, (dep + ${f(FRAME_LOOK.scuff.slant)} * along) / ${f(FRAME_LOOK.scuff.cellM[1])} + 3.7)));
+        let chip = sc * onLip * (1.0 - smoothstep(0.0005, 0.0015, aa));
+        var alb = ${v3(FRAME_LOOK.gelcoat)} * mix(${f(FRAME_LOOK.wall)}, 1.0, onLip) * (0.94 + 0.08 * gn(vec2f(along * 30.0, dep * 200.0))) * (1.0 - ${f(FRAME_LOOK.scuff.dark)} * chip);
         alb = mix(alb, ${v3(FRAME_LOOK.grime)}, grime);
         let lit = occ * ${f(COCKPIT_SUN.glass)};
         let cc = mix(${f(FRAME_LOOK.coat)}, ${f(FRAME_LOOK.wallCoat)}, smoothstep(${f(FRAME_LOOK.edgeM[1])}, ${f(FRAME_LOOK.lipM)}, dep)) * (1.0 - grime) * (1.0 - chip);
         col = paint(v.world, n, alb, ${f(FRAME_LOOK.rough)}, cc, lit, lit);
       } else if (fk == ${FRAME_CODE.seal}u) { col = paint(v.world, n, ${v3(FRAME_LOOK.seal)}, 0.8, 0.05, 1.0, 1.0); }   // the canopy's rubber seal
       else if (fk == ${FRAME_CODE.tape}u) {
-        // the yaw string's frosted tape on the pane, seen from the seat against the sky (c its share across, u past its code its share
-        // along: render/sailplaneMesh.js YAW_STRING): the sky through the matte film (FRAME_LOOK.through, frost), a pale tab; its cut
-        // edges a darker line; the wool's taped end under it, from the wool's start aft (its share of the tape's width)
+        // the yaw string's clear tape on the pane, seen from the seat against the sky (c its share across, u past its code its share
+        // along: render/sailplaneMesh.js YAW_STRING): the sky through the thin film (FRAME_LOOK.through, frost) with the sky's sheen on
+        // it (gloss), a translucent strip; its cut edges a faint line; the wool's taped end under it, from the wool's start aft (its share
+        // of the tape's width)
         let ta = (v.uc.x - ${f(FRAME_CODE.tape)}) / ${f(YAW_STRING.tapeU)}; let px = max(fwidth(v.uc.y), 1e-4);
         let edge = gline(min(min(v.uc.y, 1.0 - v.uc.y), min(ta, 1.0 - ta)), 0.06, px);
         let under = gband(v.uc.y - 0.5, ${f(YAW_STRING.w / (4 * YAW_STRING.tape[0]))}, px) * step(${f(YAW_STRING.ahead)}, ta);
         let V = normalize(F.cam.xyz - v.world); let sky = skyMirror(normalize(vec3f(-V.x, max(-V.y, 0.02), -V.z))) * ${f(FRAME_LOOK.through)};
         let film = mix(sky, vec3f(dot(sky, vec3f(0.2126, 0.7152, 0.0722))), ${f(FRAME_LOOK.frost)});
-        col = mix(film * (1.0 - 0.4 * edge), ${v3(WOOL.dye)} * dot(sky, vec3f(0.2126, 0.7152, 0.0722)) * 2.0, under * 0.8) + ggxSpec(n, V, normalize(F.sun.xyz), 0.1, vec3f(0.04)) * sunPerp();
+        col = mix(film * (1.0 - 0.15 * edge) + vec3f(${f(FRAME_LOOK.gloss)} * dot(sky, vec3f(0.2126, 0.7152, 0.0722))), ${v3(WOOL.dye)} * dot(sky, vec3f(0.2126, 0.7152, 0.0722)) * 2.0, under * 0.8) + ggxSpec(n, V, normalize(F.sun.xyz), 0.1, vec3f(0.04)) * sunPerp();
       } else if (fk == ${FRAME_CODE.tube}u) {
         // the cross tube: grey painted steel, worn to a lighter grey where hands and boots rub it
         let rub = smoothstep(0.55, 0.9, gn(vec2f(v.lp.x * 30.0, v.lp.y * 200.0)));
