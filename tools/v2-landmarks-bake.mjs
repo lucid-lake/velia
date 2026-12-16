@@ -8,6 +8,7 @@
 //                                      visitor-centre footprint, and the trees round it (the forest's yard: `trees`)
 //   src/shoreFlags.js flagSites        the flagpole on Vikingsholm's lawn (the one site it places off a shore layout on
 //                                      Lakeside Marina's plan) and v1's pole mesh; no burgee on a pier (no photo shows one)
+//   tools/airfieldSocks.mjs            Lake Tahoe Airport's windsocks, one by each threshold (a flag site and its pole)
 // Each part keeps v1's material as numbers v2's shader reads (render/landmarks.js): kind 0 plain (colour a), 1 v1's
 // stoneMaterial (dark b to base a by the stones' noise, the mortar's lines), 3 the
 // waterfall's streaming ribbon (uv), 4 the plunge foam; Vikingsholm's in the neutral light (as the tea house's: its sky turned toward
@@ -69,7 +70,9 @@ export async function bakeLandmarks() {
   ];
   // the flags: v1's sites without the shoreline's piers (flagSites places a pier's burgee only from a shore layout)
   const harbour = harbourPlan();
-  const sites = [...flagSites({ terrain, harbour }).map((s) => ({ name: s.name, x: r3(s.x), z: r3(s.z), y: r3(s.y), h: s.h, shape: s.shape, col: s.col, L: s.L, H: s.H }))];
+  const { airfieldSockFlags } = await import('./airfieldSocks.mjs');
+  const sites = [...flagSites({ terrain, harbour }).map((s) => ({ name: s.name, x: r3(s.x), z: r3(s.z), y: r3(s.y), h: s.h, shape: s.shape, col: s.col, L: s.L, H: s.H })),
+    ...airfieldSockFlags((x, z) => terrain.heightAt(x, z))];
   // v1's pole: CylinderGeometry(0.035, 0.06, 1, 8, 1) from its foot, scaled (h / 6, h, h / 6) a site
   const pole = new THREE.CylinderGeometry(0.035, 0.06, 1, 8, 1); pole.translate(0, 0.5, 0);
   const poles = sites.map((s) => { const m = new THREE.Mesh(pole); m.position.set(s.x, s.y, s.z); m.scale.set(s.h / 6, s.h, s.h / 6); return { who: s.name, ...flatten(THREE, m, POLE) }; });
