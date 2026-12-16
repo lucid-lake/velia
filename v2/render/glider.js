@@ -280,7 +280,8 @@ const YAW_PANE_E = 2.45;
 // the sky's on a white card); the placards ([x, y] centre, half sizes, its kind: PLACARD) and their print: its rows' pitch, a word's
 // cell (wordM: each cell inked or a space, each row its own length, so the print reads as lines of text, never a dot grid); each round
 // instrument's four mounting screws (at screw × its radius out on the diagonals, their head's radius), the face's wrinkle paint (its share);
-// each instrument's numerals (at numeral[0] of its radius, their half height in it); the radio's faceplate's half sizes round its display;
+// each instrument's numerals (at numeral[0] of its radius, their half height in it) and its fine graduations (minor a turn); the radio's
+// faceplate's half sizes round its display;
 // the paint's pale chips (their cell, m, and the share of the cells chipped: one fleck of its own size in each, in worn patches,
 // more toward the face's foot where knees and hands rub it)
 // PLACARD: the kinds of card: a white label with dark print, the limits card (black, a white heading, a red band under it, white
@@ -290,7 +291,7 @@ export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0
   placards: Object.freeze([[-0.045, 0.06, 0.04, 0.03, PLACARD.limits], [-0.17, -0.09, 0.022, 0.008, PLACARD.label], [0.16, -0.093, 0.022, 0.008, PLACARD.label],
     [0.065, -0.012, 0.02, 0.007, PLACARD.label], [0.165, 0.045, 0.026, 0.011, PLACARD.warning]].map(Object.freeze)),
   printM: 0.0042, wordM: 0.006, screw: 1.3, screwR: 0.0024, crinkle: 0.3,
-  numeral: Object.freeze([0.6, 0.05]), plate: Object.freeze([0.058, 0.021]), chips: Object.freeze([0.006, 0.06]) });
+  numeral: Object.freeze([0.6, 0.05]), plate: Object.freeze([0.058, 0.021]), chips: Object.freeze([0.011, 0.1]), minor: 60 });
 // the paraglider's harness (linear): the seat's and the back's Cordura, the airbag's nylon, the piping (its distance out along the
 // seat's sides, m), the airbag's sewn panels' length (m), the reserve's handle (its centre along and up, m; its colour)
 export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.07, 0.072, 0.078]), airbag: Object.freeze([0.03, 0.055, 0.11]), pipe: Object.freeze([0.2, 0.2, 0.21]),
@@ -1034,10 +1035,13 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         face = max(face, 1.0 - smoothstep(r - 0.002, r, l));
         let a = atan2(d.x, d.y); let tk = abs(fract(a / 6.28318 * 12.0 + 0.5) - 0.5) * 6.28318 * l;
         ink = max(ink, gline(tk, 0.0011, aa) * step(0.74 * r, l) * step(l, 0.92 * r));
-        // the numerals: a small figure inside every second tall tick (PANEL.numeral: its place in the radius, its half size), a ring of
+        // the fine graduations between them (PANEL.minor a turn), short, at the dial's rim
+        let tm = abs(fract(a / 6.28318 * ${PANEL.minor}.0 + 0.5) - 0.5) * 6.28318 * l / ${PANEL.minor / 12}.0;
+        ink = max(ink, gline(tm, 0.0005, aa) * step(0.84 * r, l) * step(l, 0.92 * r));
+        // the numerals: a small figure inside each tall tick (PANEL.numeral: its place in the radius, its half size), a ring of
         // strokes too small to read
         // (each figure by its hash: a stroke, a ring, or two of them side by side)
-        let ta = round(a / 1.0472) * 1.0472; let nq = d - vec2f(sin(ta), cos(ta)) * ${f(PANEL.numeral[0])} * r;
+        let ta = round(a / 0.5236) * 0.5236; let nq = d - vec2f(sin(ta), cos(ta)) * ${f(PANEL.numeral[0])} * r;
         let fh = gh(vec2f(ta * 7.0, f32(k) * 3.0)); let nh = ${f(PANEL.numeral[1])} * r;
         let pair = select(nq, vec2f(abs(nq.x) - 0.7 * nh, nq.y), fh > 0.6);
         let fig = select(gline(rbox(pair, vec2f(0.55, 1.0) * nh, 0.3 * nh), 0.00035, aa), gline(pair.x, 0.00035, aa) * step(abs(pair.y), nh), fh < 0.3);
@@ -1078,21 +1082,21 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         cardAlb = mix(cardAlb, mix(base, inkC, 0.85 * print), inC); card = max(card, inC);
       }
       let crinkle = (gn(q * 2200.0) - 0.5) * (1.0 - smoothstep(0.0002, 0.0006, aa));
-      var alb = mix(vec3f(0.022, 0.022, 0.024) * (1.0 + ${f(PANEL.crinkle)} * crinkle), vec3f(0.008), face);
+      var alb = mix(vec3f(0.014, 0.014, 0.015) * (1.0 + ${f(PANEL.crinkle)} * crinkle), vec3f(0.008), face);
       alb = mix(alb, mix(vec3f(0.30, 0.30, 0.31), vec3f(0.02), slot), screw);
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
       alb = mix(alb, cardAlb, card);
       // the radio's faceplate round its display (PANEL.plate: a shade off the face's black, its edge a lit line, a screw in each
       // corner) and the paint's wear: pale chips where hands and the checklist rub the face, in patches (PANEL.chips)
       let pd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.plate)}; let plate = 1.0 - smoothstep(-0.0004, 0.0004, max(pd.x, pd.y));
-      alb = mix(alb, vec3f(0.035, 0.035, 0.037), plate);
+      alb = mix(alb, vec3f(0.024, 0.024, 0.026), plate);
       alb += vec3f(0.05) * gline(max(pd.x, pd.y), 0.0005, aa);
       let pc = abs(q - ${v2(PANEL.radio.c)}) - (${v2(PANEL.plate)} - vec2f(0.004)); let pscrew = 1.0 - smoothstep(0.0018 - aa, 0.0018 + aa, length(pc));
       let cc = q * ${f(1 / PANEL.chips[0])}; let ch = gh(floor(cc));
       let worn = smoothstep(0.68, 0.78, gn(q * 9.0 + vec2f(3.1, 7.7)) + 0.12 * (1.0 - smoothstep(${f(PANEL_POD.y0)}, 0.0, q.y)));
-      let cr = 0.12 + 0.2 * fract(ch * 31.0); let cd = length(fract(cc) - 0.5 + 0.2 * (vec2f(fract(ch * 7.0), fract(ch * 13.0)) - 0.5));
+      let cr = 0.12 + 0.25 * fract(ch * 31.0); let cd = length(fract(cc) - 0.5 + 0.2 * (vec2f(fract(ch * 7.0), fract(ch * 13.0)) - 0.5)) + 0.12 * (gn(q * 900.0) - 0.5);
       let chip = step(${f(1 - PANEL.chips[1])}, ch) * worn * (1.0 - smoothstep(cr - 0.05, cr, cd)) * (1.0 - face) * (1.0 - smoothstep(0.0008, 0.002, aa));
-      alb = mix(alb, vec3f(0.24, 0.235, 0.22), chip * (1.0 - plate) * (1.0 - card));
+      alb = mix(alb, vec3f(0.30, 0.295, 0.28), chip * (1.0 - plate) * (1.0 - card));
       alb = mix(alb, vec3f(0.28, 0.28, 0.29), pscrew);
       let lit = dot(ambientAt(vec3f(0.0, 1.0, 0.0)), vec3f(0.2126, 0.7152, 0.0722)) / PI * ${f(PANEL.lit)};
       let rd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.radio.half)}; let lcd = 1.0 - smoothstep(-0.0008, 0.0, max(rd.x, rd.y));
