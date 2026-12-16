@@ -22,7 +22,7 @@
 //     crowns a wing meets: sim/glider/canopyTop.js) or null; roofAt: the roofs' top there (render/buildings.js; the replay's tripod stays
 //     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null; startCarried: the start a reload carried the glider
 //     to (main.js reloadForPick), or null; smoke: the wingtip smoke's drawing (render/wingSmoke.js) or null; smokePick: G's choice kept
-//     on this device (true, false, or null: none made, and the wing smokes during a course alone); setSmoke saves G's choice
+//     on this device (true, or false: off until a player turns it on, in a course too); setSmoke saves G's choice
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds(); entering: an entry waits
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
@@ -208,8 +208,8 @@ export function createGliderPlayer(ctx) {
   const skyLives = [], skyRec = { clouds: [], n: 0, version: 0, x: 0, z: 0, ceilM: thermals.T.ceilM, t: -Infinity, hour: NaN, air: null };   // self.sky
   let sprayN = 0;
   const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
-  // the wingtip smoke: on as G left it, else during a course; the tips, the distance flown through the air, the wind's slow mean
-  const smokeOn = () => ctx.smokePick?.() ?? !!S.game;
+  // the wingtip smoke: on as G left it (off until a player turns it on); the tips, the distance flown through the air, the wind's slow mean
+  const smokeOn = () => !!ctx.smokePick?.();
   const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
   let moteN = 0, endCard = null, dials = null;

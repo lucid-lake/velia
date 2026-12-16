@@ -72,6 +72,7 @@ test('no removed key on any tab, and no key twice on one tab', () => {
     assert.deepEqual(codes.filter((c, i) => codes.indexOf(c) !== i), [], `${name}: each key once`);
   }
   assert.ok(tabs.glider.some((r) => r.id === 'g-smoke' && r.codes.join() === 'KeyG'), 'G: the glider\'s wingtip smoke');
+  assert.match(tabs.glider.find((r) => r.id === 'g-smoke')?.g ?? '', /off until you turn it on/, 'G: the smoke off until the player turns it on, in a course too');
   assert.ok(tabs.sail.some((r) => r.codes.includes('KeyM')), 'M: the moor');
   assert.ok(tabs.sail.some((r) => r.id === 'nav' && r.codes.join() === 'KeyN'), 'N: NAV');
   assert.ok(!tabs.sail.some((r) => r.codes.includes('Digit1')), 'no 1 in Sail (1 is her dash)');

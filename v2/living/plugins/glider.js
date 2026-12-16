@@ -87,8 +87,8 @@ export const GLIDER = {
           course: () => pageSettings().get('gliderCourse'), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
-          // the wingtip smoke's drawing and the G key's choice (null: none made, so it smokes during a course alone), kept on this device
-          smoke: () => (g.ready ? g.smoke : null), smokePick: () => (pageSettings().chosen('gliderSmoke') ? pageSettings().get('gliderSmoke') : null), setSmoke: (v) => pageSettings().set('gliderSmoke', !!v),
+          // the wingtip smoke's drawing and the G key's choice (off until a player turns it on, in a course too), kept on this device
+          smoke: () => (g.ready ? g.smoke : null), smokePick: () => pageSettings().get('gliderSmoke'), setSmoke: (v) => pageSettings().set('gliderSmoke', !!v),
           ranOnce: () => pageSettings().get('launchRun'), setRan: (v) => pageSettings().set('launchRun', !!v),   // the hill launch's run seen once
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,

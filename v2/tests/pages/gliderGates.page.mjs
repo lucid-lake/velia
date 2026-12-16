@@ -26,9 +26,8 @@ try {
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
-  // no wingtip smoke (on by itself in a course): a trail laid at one placing would hang over the ring at the next
-  await t.page.keyboard.press('KeyG');
-  await t.until(() => window.__velia.played.get('glider').stats().smoke?.on === false, null, { what: 'the smoke off', within: 2, step: 0.1 });
+  // no wingtip smoke (off until a player turns it on): a trail laid at one placing would hang over the ring at the next
+  check((await t.eval(() => window.__velia.played.get('glider').stats().smoke?.on, null, 'the smoke')) === false, 'the wingtip smoke off in a course by default');
   await t.until((k) => window.__velia.played.get('glider').stats().course?.next >= k, K, { what: `gate ${K + 1} next`, within: 120, step: 0.25 });
   const { gate, ringM } = await t.eval((k) => Promise.all([import('/sim/flightCourses.js'), import('/render/gates.js')])
     .then(([c, g]) => ({ gate: c.courseOf('narrows').gates[k], ringM: g.GATES.w.ring })), K, 'the gate and the ring\'s width');
