@@ -60,6 +60,7 @@ export const ARC = Object.freeze({
   settle: Object.freeze({ fastK: 1.2, topM: 8, fullM: 3, sinkMs: 1, tauS: 1, riseK: 0.15 }),
   guard: Object.freeze({ aheadS: Object.freeze([1, 2.5, 4]), minM: 30, landM: 40, crownM: 25, crownStepM: 6, reachK: 0.5, waterM: 12, turnK: 0.8, offK: 0.4, bankK: 0.75, sideDeg: 45, tipM: 1 }),
   shear: 8, rockK: 0.08, rockMaxDeg: 4, rockTau: 0.4, flareInS: 0.15, flareTau: 0.6, aoaDeg: 4, subH: 2,
+  flareBelowM: 3,   // a held S under this over the surface is the flare, not pitch (the page's hands and the course pilot's)
 });
 // floor, cruise and top (km/h); glideDeg: the hands-off glide's path at cruise (the paraglider about 1 in 9.5, the hang glider 1 in 13,
 // the sailplane 1 in 29, as the real wings rank); turnS: a full-input 180° at cruise (the turn's gain is set from it); rollDegS: the bank's rate. The

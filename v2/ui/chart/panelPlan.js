@@ -59,6 +59,7 @@ export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's 
 export const FOLD_AT = 5;
 // the legend's row heights (px), one column and folded: the strip under the chosen row is placed by them
 const ROW_H = 48, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's last line and the next rule
+const STRIP_H = 36;   // a sub-mode's line (44 px on touch)
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
@@ -226,7 +227,7 @@ ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
    by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
    glider picked adds only its flights' line */
-${P} .lk-plan{--lk-strip0:36px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
+${P} .lk-plan{--lk-strip0:${STRIP_H}px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
 ${T} .lk-plan{--lk-strip0:44px}
 ${P} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:${Math.max(0, activityRows().length - 1)}}
 ${P} .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-ledger .lr.vs .vb[aria-checked=true]{margin-bottom:var(--lk-strip)}
@@ -577,10 +578,12 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       m.classList.remove('craft'); pill.appendChild(m);
       for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
       // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge);
-      // with the glider picked its flights' line under them too, and the captions' air, so that second line clears the next rule
+      // with the glider picked its flights' line under them too, and the captions' air, so that second line clears the next rule; a touch
+      // line's 8 px over a desktop's already leaves that much under its words, so it adds none (no 30 px hole above the next row)
       if (crafts) {
         m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = flights ? gliderStripHtml('', '') : craftsHtml('');
-        h = Math.max(h, m.getBoundingClientRect().height - (flights ? 0 : CAP_AIR));
+        const line = parseFloat(win.getComputedStyle(plan).getPropertyValue('--lk-strip0')) || STRIP_H;
+        h = Math.max(h, m.getBoundingClientRect().height - (flights ? Math.min(CAP_AIR, line - STRIP_H) : CAP_AIR));
       }
       m.remove();
     }
