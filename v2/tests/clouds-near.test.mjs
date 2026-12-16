@@ -148,7 +148,10 @@ test('frame: the hand-over distance in air mode with a cloud to draw; 0 in Sail,
 test('the light through the volume: a lobe a few metres toward the sun shades the sample, and the sun\'s ray reaches through the tallest cloud', () => {
   const taps = lightTaps();
   assert.ok(taps[0].at - taps[0].len / 2 === 0 && taps[0].at < 20, `the first tap starts at the sample and centres ${taps[0].at} m out`);
-  for (let k = 1; k < taps.length; k++) assert.ok(taps[k].len > taps[k - 1].len && Math.abs(taps[k].at - taps[k].len / 2 - (taps[k - 1].at + taps[k - 1].len / 2)) < 1e-9, 'each tap longer than the last, end to end');
+  for (let k = 1; k < taps.length; k++) {
+    const gap = taps[k].at - taps[k].len / 2 - (taps[k - 1].at + taps[k - 1].len / 2);
+    assert.ok(taps[k].len > taps[k - 1].len && Math.abs(gap) < 1e-9, 'each tap longer than the last, end to end');
+  }
   const reach = taps.at(-1).at + taps.at(-1).len / 2;
   assert.ok(reach >= 800, `the sun-ward ray covers ${reach.toFixed(0)} m: a 900 m cumulus\'s base is in its own shade at noon`);
   assert.ok(taps.slice(0, NEAR.light.fineTaps).every((t) => t.fine) && taps.slice(NEAR.light.fineTaps).every((t) => !t.fine), 'the near taps read the eroded density');
