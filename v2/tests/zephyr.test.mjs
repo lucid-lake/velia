@@ -138,6 +138,14 @@ test('the cove\'s look: a warm Jeffrey pine stand in its box only, a sand shelf 
   const t = standTone(13150, -5950), far = standTone(13150 - 40000, -5950);
   assert.ok(t[0] / t[2] > 1.4 && t[1] > t[0] * 0.8, `a yellow-green: ${t}`);
   assert.ok(far.every((v) => v > 0.8 && v < 1.2), `the shared tone elsewhere: ${far}`);
+  // a crown near the eye keeps the pine's own dark green: within WARM.near[0] m no warm tone at all (the tone the stand has outside
+  // the box's rule), whole again past near[1] (the stand seen from the water)
+  const { warmNear } = await import('../forest/variety.js');
+  const near = standTone(13150, -5950, 60), mid = standTone(13150, -5950, 300);
+  assert.ok(near.every((v) => v > 0.8 && v < 1.2) && near[0] / near[2] < 1.2, `near the eye no lime: ${near}`);
+  assert.deepEqual(standTone(13150, -5950, WARM.near[1] + 1), t, 'past the near band: the cove\'s warm stand');
+  assert.ok(mid[0] > near[0] && mid[0] < t[0], 'growing in between');
+  assert.equal(warmNear(WARM.near[0]), 0); assert.equal(warmNear(WARM.near[1]), 1); assert.ok(WARM.near[1] <= 500, 'the hero view from the water (0.6 km and more) keeps its tone');
   // four in five firs and cedars stand as pines there; none change by default
   const V = varietyOf(REGIONS['zephyr-cove']);
   assert.equal(VARIETY.pine, 0); assert.equal(V.pine, 0.8);

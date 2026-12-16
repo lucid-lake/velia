@@ -919,7 +919,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // from above (the top tile's weight): the crown's own value and cast (ABOVE.tone, olive)
   let topW = U.air.x * max(select(0.0, we, fe0 + 1u >= NE), ${f(ABOVE.side)});
   let topK = topTone(seed);
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
   o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
@@ -1125,7 +1125,7 @@ struct NV {
   o.tr = vec4f(cy, sy, sxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
-  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy)${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
+  o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
   o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
