@@ -1,23 +1,22 @@
-// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, tools/airfieldSocks.mjs's windsocks):
+// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, render/launchSite.js's windsocks):
 // a launch always runs into the wind; the winch takes the sailplane to 400 m over the ground within 25 s of the cable going tight and
 // releases it flying; its windsocks stand by the thresholds and fly downwind; the club's sailplanes rest on the ground; the forest keeps
 // off the field; and in the arcade, from the south shore's start, the player lines up on the runway, launches and flies on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { AIRFIELD, lineup, createWinch, winchFlight, onRunway, airfieldNear } from '../sim/glider/airfield.js';
 import { airfieldParts, AIRFIELD_LOOK } from '../render/airfieldParts.js';
 import { CONTACT } from '../render/landmarks.js';
-import { createShoreFlagsSim } from '../sim/shoreFlags.js';
+import { SOCK, fieldSocks, launchModels, launchParts, createLaunchProps } from '../render/launchSite.js';
 import { inClearing } from '../towns/clearings.js';
 import { RUNWAY } from '../sim/runway.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
-import { craftFile } from './helpers/crafts.mjs';
+import { craftFile, loadCraftsFromDisk } from './helpers/crafts.mjs';
 import { heightAt } from './helpers/ground.mjs';
 
 const DEG = Math.PI / 180, DT = 1 / 60;
-const LM = JSON.parse(readFileSync(new URL('../assets/towns/landmarks.json', import.meta.url), 'utf8'));
+await loadCraftsFromDisk();   // the air pack's own load: the windsock's model among the crafts'
 const wind = (fromDeg, ms = 5) => ({ vx: -Math.sin(fromDeg * DEG) * ms, vz: Math.cos(fromDeg * DEG) * ms });   // the air's travel, from a compass bearing
 const ground = (x, z) => Math.max(0, heightAt(x, z));
 
@@ -50,21 +49,18 @@ test('the winch: the cable goes tight, the ground run, the nose up into a steep 
   }
 });
 
-test('the windsocks stand by each threshold on the open side and fly downwind (the landmarks\' flags, from the local wind)', () => {
-  const socks = LM.flags.sites.filter((s) => s.name.startsWith('windsock-airfield'));
+test('the windsocks: the hill launch\'s sock on its mast by each threshold on the open side, flown downwind with the launches\' (render/launchSite.js)', () => {
+  const sites = fieldSocks(), { socks } = launchParts(launchModels(), heightAt, [], sites);
   assert.equal(socks.length, 2);
-  for (const [k, s] of socks.entries()) {
+  socks.forEach((s, k) => {
     const [x, z] = onRunway(...AIRFIELD.socks[k]);
-    assert.ok(Math.hypot(s.x - x, s.z - z) < 0.01 && Math.abs(s.y + 0.4 - ground(s.x, s.z)) < 1.5, `${s.name} on its spot, its foot at the ground (${s.y})`);
-  }
+    assert.ok(Math.hypot(s.x - x, s.z - z) < 0.01 && Math.abs(s.y - SOCK.poleH - ground(x, z)) < 1e-6, `the sock ${k} on its spot, its mast on the ground`);
+  });
+  const sets = {}, landmarks = { addParts: (p, o) => { sets[o.key] = p; return o.live ? { write: (fn) => fn(new Float32Array(p.reduce((n, q) => n + q.pos.length / 3, 0) * 16), 16) } : {}; } };
   for (const from of [200, 290, 20]) {
-    const w = wind(from), F = createShoreFlagsSim({ sites: socks, wind: { sample: () => ({ ...w, speed: 5 }) }, seed: 1 });
-    for (let t = 0; t < 3; t += 0.05) F.update(t, t);
-    const per = F.positions.length / 3 / socks.length;
-    socks.forEach((s, k) => {
-      const o = (k * per + 8) * 3, dx = F.positions[o] - s.x, dz = F.positions[o + 2] - s.z;
-      assert.ok((dx * w.vx + dz * w.vz) / (Math.hypot(dx, dz) * 5) > 0.9, `${s.name}: flies downwind of its pole in a wind from ${from}°`);
-    });
+    const w = wind(from), L = createLaunchProps({ landmarks, height: heightAt, ramps: [], wind: { sample: () => w } });
+    for (let t = 0; t < 3; t += 0.05) L.update(t);
+    for (let k = 0; k < 2; k++) { const f = L.flight(k); assert.ok((f.fx * w.vx + f.fz * w.vz) / 5 > 0.99, `the sock ${k} flies downwind in a wind from ${from}°`); }
   }
 });
 

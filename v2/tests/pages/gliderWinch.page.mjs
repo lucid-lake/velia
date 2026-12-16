@@ -2,7 +2,7 @@
 // south shore's start, the afternoon's south-south-westerly pinned, arcade:
 //   lined up  the Launch stands the sailplane on runway 18, the runway that runs into the wind, its wing on a tip; the club's hangar,
 //             trailers and tied-down sailplanes and the winch truck at the far end drawn with the landmarks; the windsock by the
-//             north threshold flies downwind
+//             north threshold (the hill launch's, render/launchSite.js) flies downwind
 //   launch    the cable is taken up, the ground run, the climb: released at 400 m over the ground within 25 s of the cable's going
 //             tight, then flying on its own; the launch saved as seen
 //   again     the next Launch lines up again, and R starts already flying at the release
@@ -10,7 +10,7 @@
 // the glider's camera (the player's own views stay as they are)
 // Run by `npm run test:pages:v2 -- gliderWinch` (LAKESHORE_BASE set), or node v2/tests/pages/gliderWinch.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
-import { onRunway } from '../../sim/glider/airfield.js';
+import { AIRFIELD, onRunway } from '../../sim/glider/airfield.js';
 
 const h = await harness();
 const { check } = h;
@@ -47,12 +47,10 @@ try {
   const field = await t.eval(() => window.__velia.airfield ?? null, null, 'the airfield\'s parts');
   check(field?.triangles > 10000, `the club's hangar, trailers, sailplanes and the winch truck drawn (${JSON.stringify(field)})`);
   // the north threshold's windsock: its cloth's free end downwind of its pole
-  const sock = await t.eval(() => {
-    const L = window.__velia.landmarks, k = L.sites.findIndex((s) => s.name === 'windsock-airfield-north'), F = L.flags, per = F.positions.length / 3 / L.sites.length, s = L.sites[k];
-    const o = (k * per + 8) * 3, w = window.__velia.windField.sample(s.x, s.z, window.__velia.B?.t ?? 0);
-    const dx = F.positions[o] - s.x, dz = F.positions[o + 2] - s.z, l = Math.hypot(dx, dz), sp = Math.hypot(w.vx, w.vz);
-    return { k, along: (dx * w.vx + dz * w.vz) / (l * sp), l };
-  }, null, 'the windsock');
+  const sock = await t.eval(([x, z]) => {
+    const L = window.__velia.launchProps(), k = L.stats.socks - 1, f = L.flight(k), w = window.__velia.windField.sample(x, z, window.__velia.B?.t ?? 0);
+    return { k, along: (f.fx * w.vx + f.fz * w.vz) / Math.hypot(w.vx, w.vz), fill: f.fill };
+  }, onRunway(...AIRFIELD.socks[1]), 'the windsock');
   check(sock.k >= 0 && sock.along > 0.8, `the windsock flies downwind (${JSON.stringify(sock)})`);
   await t.sailFor(0.3);
   const gy = s0.craft.y - 0.58;

@@ -27,7 +27,7 @@ try {
   const P = await t.eval(() => { const L = window.__velia.launchProps(), f = L.flight(0), w = window.__velia.windField?.sample?.(-528.6, -355.5, window.__velia.boat?.sim?.t ?? 0);
     return { st: L.stats, f, w: w ? { vx: w.vx, vz: w.vz } : null }; }, null, 'the launch\'s props');
   const down = P.w ? (P.f.fx * P.w.vx + P.f.fz * P.w.vz) / Math.hypot(P.w.vx, P.w.vz) : 1;
-  check(P.st.props.triangles > 20000 && P.st.socks === 2 && P.st.samples > 0 && down > 0.9, `the launch's props drawn (${P.st.props.triangles} triangles), the socks flown downwind (${down.toFixed(2)})`);
+  check(P.st.props.triangles > 20000 && P.st.socks === 4 && P.st.samples > 0 && down > 0.9, `the launch's props drawn (${P.st.props.triangles} triangles), the socks (the two ramps' and the airfield's two) flown downwind (${down.toFixed(2)})`);
   const line = await t.eval(() => [...(window.__said ?? [])].join(' | '), null, 'the skipper\'s rows');
   check(/Run: hold W/.test(line), `the run's line: ${line}`);
   // W held: the run, then flying off the lip within 3.5 s
