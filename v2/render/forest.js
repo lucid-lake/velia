@@ -63,7 +63,7 @@ export const ABOVE = Object.freeze({
   flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
   spread: 0.3, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
   clumps: Object.freeze([7, 11]), clumpR: Object.freeze([0.26, 0.42]), clumpTone: 0.18, lop: 0.25, fringe: 0.2, dome: 0.55, seam: 0.5, needle: 1.6, tuft: 15, tuftDark: 0.4,
-  tone: 0.15, value: 3.4, oliveMin: 0.75, olive: Object.freeze([1.0, 1.0, 0.72]),
+  tone: 0.15, value: 3.4, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -1489,7 +1489,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   }
   function encodeMips(enc) {
     const pass = enc.beginComputePass({ label: 'forest-mips' });
-    pass.setPipeline(reg.get('forest-topCrown')); pass.setBindGroup(0, topBG); pass.dispatchWorkgroups(Math.ceil(fw / 8), Math.ceil(fh / 8), ATLAS_LAYERS);   // (the conifers' crowns from above, then the mips)
+    // the conifers' crowns from above over their top tiles, then the mips
+    pass.setPipeline(reg.get('forest-topCrown')); pass.setBindGroup(0, topBG); pass.dispatchWorkgroups(Math.ceil(fw / 8), Math.ceil(fh / 8), ATLAS_LAYERS);
     pass.setPipeline(reg.get('forest-mip'));
     for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipBGs[k]); pass.dispatchWorkgroups(Math.ceil((AW >> (k + 1)) / 8), Math.ceil((AH >> (k + 1)) / 8), ATLAS_LAYERS); }
     for (let k = 0; k < mips - 1; k++) { pass.setBindGroup(0, mipTopBGs[k]); pass.dispatchWorkgroups(Math.ceil((fw >> (k + 1)) / 8), Math.ceil((fh >> (k + 1)) / 8), ATLAS_LAYERS); }

@@ -370,7 +370,7 @@ what it drew before, byte for byte.
   shrubs and broadleaves keep the mesh's view. The domes are lit across by the sun (`ABOVE.lit`: 0.7 on the far side to 1.3 on the sun's,
   a gradient with their slope). A card lying flat is drawn 1.3 × wider (`ABOVE.spread`: the lidar's segmentation draws crowns apart; a
   real stand's touch).
-  Each crown from above has its own value (× 3.4, ± 15 %: the orthomosaic's crowns average about 82 of 255 in luma) and olive cast (at least 0.75 of the way to olive: the sky's blue on the needles' tops read teal); the near
+  Each crown from above has its own value (× 3.4, ± 15 %: the orthomosaic's crowns average about 82 of 255 in luma) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
   meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Past 150 m the cards widen up to
   2.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m
   view draws far fewer cards and reads closed). Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's

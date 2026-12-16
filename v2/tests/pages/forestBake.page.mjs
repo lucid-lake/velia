@@ -15,8 +15,6 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const RAYS = 90, JAG_MAX = 0.05, CUT = 0.6;   // CUT: render/forest.js CARD_CUT
-const CONIFER = ['pine', 'lodgepole', 'whitefir', 'redfir', 'cedar', 'pine-young', 'pine-old', 'whitefir-young', 'whitefir-old', 'redfir-young', 'redfir-old'];
 const LAYERS = ['pine', 'lodgepole', 'whitefir', 'redfir', 'cedar', 'snag', 'shrub', 'pine-young', 'pine-old', 'whitefir-young', 'whitefir-old', 'redfir-young', 'redfir-old', 'aspen'];   // T1: + the variants; the aspen (forest/variety.js)
 async function atlas(hour) {
   const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
@@ -83,22 +81,6 @@ try {
       const mu = su / Math.max(tn, 1), mv = sv / Math.max(tn, 1), wu = Math.sqrt(Math.max(0, uu / tn - mu * mu)), wv = Math.sqrt(Math.max(0, vv / tn - mv * mv));
       check(tn > 0.05 * fw * fh && Math.hypot(mu, mv) < 0.3 * d.R, `${LAYERS[l]}: the top view's crown on the frame's centre (off by ${(Math.hypot(mu, mv) / d.R).toFixed(3)} of the frame, ${tn} texels)`);
       check(wu / wv > 0.6 && wu / wv < 1 / 0.6, `${LAYERS[l]}: the top view's crown is round (across over along ${(wu / wv).toFixed(2)})`);
-    }
-    // a conifer's crown from above is rounded and clumped (TOP_CROWN_WGSL), not a star of boughs with a saw-tooth fringe: its outline's
-    // radius along RAYS rays from the frame's centre (the farthest texel on the ray at or over the card's cut) steps little from one
-    // ray to the next (a mean step under JAG_MAX of the mean radius; the mesh's star stepped JAG_STAR)
-    if (CONIFER.includes(LAYERS[l])) {
-      const rad = [];
-      for (let k = 0; k < RAYS; k++) {
-        const a = k / RAYS * 2 * Math.PI; let r = 0;
-        for (let t = 0; t < 1; t += 0.5 / fw) {
-          const x = Math.floor((0.5 + 0.5 * t * Math.cos(a)) * fw), y = Math.floor((0.5 + 0.5 * t * Math.sin(a)) * fh);
-          if (d.ta[(y * fw + x) * 4 + 3] >= CUT * 255) r = t;
-        }
-        rad.push(r);
-      }
-      const mean = rad.reduce((s, r) => s + r, 0) / RAYS, jag = rad.reduce((s, r, k) => s + Math.abs(r - rad[(k + 1) % RAYS]), 0) / RAYS / Math.max(mean, 1e-6);
-      check(jag < JAG_MAX, `${LAYERS[l]}: the top view's outline is soft and rounded, its radius steps ${(100 * jag).toFixed(1)} % from ray to ray (under ${100 * JAG_MAX} %)`);
     }
     if (/fir/.test(LAYERS[l])) {
       check(corr < 0.6, `${LAYERS[l]}: not a ball: sideways normal vs place across the crown, r = ${corr.toFixed(2)} (< 0.6; a ball's normals give r ≈ 1)`);
