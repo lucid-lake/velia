@@ -32,7 +32,7 @@ export const AIR_FLOOR = Object.freeze({
   // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
   open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),
   // the canopy surface from the air (render/terrain.js, the canopy blanket: past the cards, and under them from high up): crowns on a
-  // jittered grid of crownM m, each 0.6 to 1.5 of a cell across (3 to 8 m), its outline ragged, its tone its own (± tone), its top
+  // jittered grid of crownM m, each 0.6 to 1.24 of a cell across (3 to 6.2 m), its outline ragged, its tone its own (± tone), its top
   // lit and its rim and the gaps between in shade (gap: the gap's value), needle tufts on its face while a pixel is under tuftFp m;
   // fading to the mean (mean: the crowns' and gaps' mean value, divided out) over farFade m of a pixel's footprint; gain: the
   // canopy's value from the air (the blanket's albedo is a far slope's, under the air's haze)
@@ -42,7 +42,7 @@ export const AIR_FLOOR = Object.freeze({
   tuftFp: Object.freeze([0.15, 0.6]),
   farFade: Object.freeze([3, 9]),
   mean: 0.55,
-  gain: 2.9,
+  gain: 3.0,
   gainAt: Object.freeze([300, 1200]),   // m from the eye over which the gain falls to none (the far hills keep their look)
   lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/forest.js airLift)
   bed: 0.75,           // under the cards: the surface's value (the stand's lower crowns, in their shade)
@@ -150,15 +150,17 @@ fn airCrowns(xz: vec2f, cover: f32, fp: f32) -> vec4f {
   // the outline's raggedness (a crown is clumps of boughs, not a disc), gone once a pixel spans it
   let rag = (vnoise(xz / 1.1 + vec2f(3.7, 1.3)) - 0.5) * 0.45 * (1.0 - smoothstep(0.3, 1.2, fp));
   // each held crown a dome (1 - d², d its distance over its radius); the highest wins, so two crowns meet in a crease (a dark seam
-  // between round outlines), never a straight cell edge
+  // between round outlines), never a straight cell edge. The cell and its three neighbours toward the point's own quarter hold every
+  // crown that reaches it (a centre within 0.3 of its cell's middle, a radius at most 0.62 of a cell)
   let grp = vnoise(xz / 15.0 + vec2f(7.3, 2.9));
-  let share = mix(0.35, 1.05, cover) * mix(0.55, 1.2, grp);   // a cell holds a crown by the cover and the crowns' groups (about 15 m)
+  let share = mix(0.45, 1.1, cover) * mix(0.6, 1.2, grp);   // a cell holds a crown by the cover and the crowns' groups (about 15 m)
   var top = -1.0; var off = vec2f(2.0); var id = cell;   // (no crown held round here: a gap)
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
-    let c = cell + vec2f(f32(i), f32(j));
+  let nb = select(vec2f(-1.0), vec2f(1.0), fract(q) > vec2f(0.5));
+  for (var k = 0; k < 4; k++) { {
+    let c = cell + vec2f(select(0.0, nb.x, (k & 1) == 1), select(0.0, nb.y, (k & 2) == 2));
     if (hash(c * 0.37 + vec2f(2.2, 9.1)) > share) { continue; }
-    let ctr = c + 0.5 + 0.7 * (vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4))) - 0.5);
-    let r = 0.3 + 0.45 * hash(c + vec2f(3.7, 3.7));
+    let ctr = c + 0.5 + 0.6 * (vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4))) - 0.5);
+    let r = 0.3 + 0.32 * hash(c + vec2f(3.7, 3.7));
     let o = (q - ctr) / r; let hgt = (1.0 - dot(o, o)) * r;
     if (hgt > top) { top = hgt; off = o; id = c; }
   } }

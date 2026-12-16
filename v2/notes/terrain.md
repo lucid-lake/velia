@@ -363,12 +363,12 @@ what it drew before, byte for byte.
   their reach falls by the same share a metre from the ground's (thin 2,000, fade 3,500, far 5,000 m) to fade 140 and far 240 m. The
   picker, the cull and the terrain's floor ↔ canopy blend read that reach (`airReach`: the terrain's `TU.forest.w` is 1 + the
   weight); in a low glide along a shore, and on the boat, the reach is the ground's, so a shore seen from the water is unchanged.
-  The surface (`airCrowns`): crowns on a jittered 5 m grid, each 3 to 8 m across, the highest dome of the cell and its 8 neighbours
+  The surface (`airCrowns`): crowns on a jittered 5 m grid, each 3 to 6.2 m across, the highest dome of the cell and its 3 nearest neighbours
   wins (two crowns meet in a crease, never a straight cell edge), a ragged outline, each its own value (± 28 %), its rim and the gaps
   between in shade (0.22), needle tufts on its face under a 0.6 m pixel, held by the cover and by 15 m groups (lanes between groups);
   lit by the ground's slope and the dome's normal. It fades to its mean over 3 to 9 m of a pixel's footprint across the face (the
   footprint over the sine of the view's slant on it: a face seen at a slant never stretches its crowns). Near the eye its value is
-  the canopy's own from above (× 2.9, up to 1.8 × more under a low sun), none of that past 300 to 1,200 m, where the air's haze
+  the canopy's own from above (× 3.0, up to 1.8 × more under a low sun), none of that past 300 to 1,200 m, where the air's haze
   lifts a far slope (the far hills keep their look). Under the cards it is their bed (× 0.75: the lower crowns in their shade), so a
   card from above is a crown in a closed stand; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2.
   The far ground does not rise by the canopy's height from the air (`CANOPY.lift`: seen from above its 8 m grid made bumps and walls
