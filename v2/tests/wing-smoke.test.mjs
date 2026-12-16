@@ -62,8 +62,8 @@ test('a soft line at any depth: its core at most 1.5 px a side at 1x and 3 px at
   }
 });
 
-test('the stretch nearest the eye fades but stays visible: half its alpha at the eye, rising evenly to all of it from 10 m; its width never grows there', () => {
-  assert.ok(smokeNear(0) === SMOKE.nearMin && smokeNear(2) === SMOKE.nearMin && SMOKE.nearMin >= 0.45 && SMOKE.nearMin <= 0.6, `at the eye ${smokeNear(0)}: faint, not gone`);
+test('the stretch nearest the eye stays dark: most of its alpha at the eye, rising evenly to all of it from 10 m; its width never grows there', () => {
+  assert.ok(smokeNear(0) === SMOKE.nearMin && smokeNear(2) === SMOKE.nearMin && SMOKE.nearMin >= 0.8 && SMOKE.nearMin < 1, `at the eye ${smokeNear(0)}: dark, a touch softer`);
   assert.ok(smokeNear(10) === 1 && smokeNear(400) === 1, 'from 10 m all of it');
   let last = 0;
   for (let d = 0; d <= 40; d += 0.5) { const v = smokeNear(d); assert.ok(v >= last, `rising at ${d} m`); last = v; }
@@ -79,7 +79,7 @@ test('it puffs and thins along the trail: wider where denser, its alpha transluc
   }
   const p = smokePuff(50, 0), q = smokePuff(50, 1);
   assert.ok(p.w !== q.w);
-  assert.ok(SMOKE.alpha <= 0.9, `the core ${SMOKE.alpha}: translucent, not solid`);
+  assert.ok(SMOKE.alpha === 1, `the core ${SMOKE.alpha}: opaque, so it reads dark over the forest (the puffs, grain and rag thin it)`);
 });
 
 // the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
