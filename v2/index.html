@@ -1140,6 +1140,9 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;width:100%}
 /* the flights (Arcade · Sim) on their own line under the crafts, from the left edge, as far apart as a craft's words */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > .fms{justify-content:flex-start;column-gap:28px}
+/* on a finger the flights' 44 px line drawn up over the crafts' own slack, so the two lines sit a desktop's pitch apart (each word
+   still on a 44 px target: the crafts' lose only their bottom 8 px, under the flights' words) */
+html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > .fms{margin-top:-8px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm){all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
   cursor:pointer;white-space:nowrap;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}

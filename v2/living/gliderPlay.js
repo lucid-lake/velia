@@ -9,3 +9,4 @@ export { createGates } from '../render/gates.js';
 export { createWingSmoke } from '../render/wingSmoke.js';
 export { airfieldParts } from '../render/airfieldParts.js';
 export { craftBytes } from '../render/craftModels.js';
+export { createLaunchProps } from '../render/launchSite.js';

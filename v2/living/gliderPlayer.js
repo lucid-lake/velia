@@ -844,7 +844,7 @@ export function createGliderPlayer(ctx) {
     skim.reset(); sprayN = 0;   // the feet's spray and the downwash end with the flight
     show.begin({ end: land.end, pose: drawPose, vel: [c.v.x + c.w.x, c.v.y + c.w.y, c.v.z + c.w.z], ring: poses, t: tReal, cam: lastCam.pos ? lastCam : null, view: cam.mode,
       reduced: !!ctx.reduced?.(), polar, quick: !!S.game });
-    if (land.end?.kind === 'trees') ctx.forest?.()?.strike?.(c.p.x, c.p.z);   // the struck crown shakes (render/forest.js)
+    if (land.end?.kind === 'trees') ctx.forest?.()?.strike?.(c.p.x, c.p.y, c.p.z);   // the struck crown shakes and its boughs bend (render/forest.js)
     // a view riding the wing holds until the dip is dark, then the hit from behind
     if ((cam.mode === 'eye' || cam.mode === 'tip') && ctx.veil && lastCam.pos) { const hold = { ...lastCam }; veiled(() => {}, PLAY.dipOut, PLAY.dipIn); holdCam(hold); }
   }

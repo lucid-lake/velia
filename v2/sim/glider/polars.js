@@ -24,8 +24,8 @@ const KMH = 1 / 3.6;
 // down, or into a slope (along its normal, the slope adding to it) over slopeMs; rock (past 31°) over rockMs; the water over
 // waterDownMs down or waterMs over it, never within boatM of a boat. The cause: a stall break within stallS before the contact, or
 // the lee: the last lee.s seconds held over lee.sinkMs of net sink in the ridge's sink (its term under lee.ridgeMs). A crash cuts to
-// the card at the contact (no rest shown) on a craft whose row says cut, or into a crown over cutMs (80 km/h): nothing honest to show
-const crash = (o) => Object.freeze({ crownMs: 6, downMs: 5.0, slopeMs: 4.0, rockMs: 2.5, waterDownMs: 3.0, waterMs: 10, boatM: 30, cutMs: 80 / 3.6, cut: false,
+// the card at the contact (no rest shown) into a crown over cutMs (80 km/h, an open pilot): nothing honest to show
+const crash = (o) => Object.freeze({ crownMs: 6, downMs: 5.0, slopeMs: 4.0, rockMs: 2.5, waterDownMs: 3.0, waterMs: 10, boatM: 30, cutMs: 80 / 3.6,
   stallS: 4, lee: Object.freeze({ s: 5, sinkMs: 1.5, ridgeMs: -0.3 }), ...o });
 const brk = (o) => Object.freeze({ s: 2.4, drop: 0.55, rollRad: 15 * Math.PI / 180, flyS: 3.0, ...o });
 
@@ -92,7 +92,7 @@ const SAIL = Object.freeze({
   stall: Object.freeze({ drop: 0.30, dCd: 0.06, tauIn: 0.40, tauOut: 0.80, latch: 0.95, ease: -0.3, brk: brk({ s: 1.6, drop: 0.8, flyS: 4.5 }) }),
   dCdFlare: 0, kEdge: 0.5, kGust: 1.0, edgeMaxRad: 0.1047,
   footM: 0.58, wingUpM: 0.25, groundMu: 0.25, landMs: 25,
-  crash: crash({ cut: true }),   // its pilot sits in a closed cockpit at 80 km/h and more: every crash cuts to the card at the contact
+  crash: crash({ cutMs: Infinity }),   // its pilot sits in a closed cockpit: every crash is shown (a panel shed, the fuselage sliding down the boughs)
 });
 
 export const POLARS = Object.freeze({ hang: HANG, para: PARA, sailplane: SAIL });

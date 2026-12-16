@@ -1,4 +1,4 @@
-// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, tools/launchSite.mjs's windsocks):
+// Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, tools/airfieldSocks.mjs's windsocks):
 // a launch always runs into the wind; the winch takes the sailplane to 400 m over the ground within 25 s of the cable going tight and
 // releases it flying; its windsocks stand by the thresholds and fly downwind; the club's sailplanes rest on the ground; the forest keeps
 // off the field; and in the arcade, from the south shore's start, the player lines up on the runway, launches and flies on its own.

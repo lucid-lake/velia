@@ -423,6 +423,17 @@ test('from the sailplane\'s seat the pilot\'s own body near the eye (within 0.35
   assert.ok(worst < 0.05, `the pilot's own body near the eye covers ${(worst * 100).toFixed(1)} % of the frame at ${at}`);
 });
 
+test('the jeans: the knees\' fronts faded, their backs and the thighs\' backs dark indigo; the seams on the leg\'s middle plane, their ridge rubbed paler, the gold topstitch beside it, gone once a pixel is wider than the thread', () => {
+  const ins = Array.from({ length: 13 }, (_, k) => ({ w: k === 6 ? PILOT_LOOK.cut.cuff : k === 8 ? PILOT_LOOK.cut.knee : 0 }));
+  const at = (x, y, dz, hw = 1e-4) => wgslScope(pilotSkinWgsl(''), 'let lz = ').lets(['lz', 'front', 'worn', 'sd', 'fine', 'ridge', 'stitch'],
+    { hw, INS: ins, I: 0, vnoise3: () => 0.5, v: { bp: { x, y, z: JEANS.seam.z0 + JEANS.seam.zk * y + dz } } });
+  const k = PILOT_LOOK.cut.knee, front = at(0.11, k, 0.06), back = at(0.11, k, -0.06), thigh = at(0.11, 0.85, -0.06);
+  assert.ok(front.worn > 0.9 && back.worn < 0.35 && thigh.worn < 0.05, `the wear: the knee's front ${front.worn.toFixed(2)}, its back ${back.worn.toFixed(2)}, the thigh's back ${thigh.worn.toFixed(2)}`);
+  const seam = at(0.19, 0.4, 0), off = at(0.19, 0.4, 0.03), st = at(0.19, 0.4, JEANS.seam.stitch), far = at(0.19, 0.4, JEANS.seam.stitch, 0.004);
+  assert.ok(seam.ridge > 0.95 && off.ridge === 0 && st.stitch > 0.95 && seam.stitch === 0 && far.stitch === 0, `the seam ${seam.ridge}, beside it ${off.ridge}; the stitch ${st.stitch}, far off ${far.stitch}`);
+  assert.ok(Math.max(...JEANS.dye) < 0.07 && JEANS.dye[2] > 2 * JEANS.dye[0] && JEANS.seam.thread[0] > JEANS.seam.thread[2] * 3, 'a dark indigo dye, a gold thread');
+});
+
 test('the sailplane pilot wears jeans under the shirt\'s hem: the thighs and the knees a faded indigo denim, never the shirt\'s colour', () => {
   let legs = 0, wrong = 0;
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {

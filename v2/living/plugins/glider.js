@@ -6,6 +6,7 @@
 //   attach          the recipe the switch makes the player by (activities.maker), added to the played seam as 'glider'
 //   pipes.held      a load whose compiles hold the page's thread: the chunk and the group built under the home card
 //   audio           the page's sound door, kept for the crash's voices
+//   fill.boats      the hill launches' windsocks flown (their props added to the landmarks with the first glider made); the lake's wakes from above
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
 //                   the wingtip smoke's trails
@@ -76,7 +77,7 @@ export const GLIDER = {
   id: 'glider', group: 'glider', createAt: 'glider', statsAt: 'lake',
   on: (c) => c.boatOn && c.feature('playGlider').on,
   load: (c) => (c.pipesDefer ? null : loadAirPack()),
-  create: (c, mod) => { const side = { mod: mod ?? null, render: null, gates: null, smoke: null, ready: false, play: null, audio: null, screen: null, scene: sceneOf(c) }; if (mod) makeRender(c, side); return side; },
+  create: (c, mod) => { const side = { mod: mod ?? null, launch: null, render: null, gates: null, smoke: null, ready: false, play: null, audio: null, screen: null, scene: sceneOf(c) }; if (mod) makeRender(c, side); return side; },
   prime: { stage: 'glider', paths: ['capture'], run: async (g, c) => {
     const S = await g.scene;
     if (!S || !c.activities) return;
@@ -88,6 +89,7 @@ export const GLIDER = {
   at: {
     // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
     'fill.boats': (g, c, f) => {
+      g.launch?.update(c.B?.t ?? c.clock.t);   // the hill launches' windsocks flown from the wind's clock
       if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
       g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
       g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);
@@ -101,6 +103,8 @@ export const GLIDER = {
         g.mod ??= mod;
         c.towns?.loadLand();   // the air pack's land-use map (the towns' streets, paving and roofs; render/towns.js)
         if (!g.render) makeRender(c, g);
+        // the hill launches' props (render/launchSite.js), added once to the landmarks' drawing; they stay for the page's life
+        g.launch ??= c.landmarks ? mod.createLaunchProps({ landmarks: c.landmarks, height: (x, z) => c.terrain.field.height(x, z), ramps: sites.hills.flatMap((h) => h.ramps), wind: c.windField }) : null;
         g.play = mod.createGliderPlayer({ B: c.B, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
           aloft: () => c.weatherWind?.aloft ?? null, wave: () => c.weatherWind?.wave ?? 0, waveDay: () => !!c.weatherWind?.waveDay, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), dark: () => !!c.sea?.hooks?.dark?.(), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
@@ -138,9 +142,9 @@ export const GLIDER = {
     },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) { g.render.drawClear(pass, cc); g.gates?.draw(pass, cc); if (c.L.smoke) g.smoke?.draw(pass, cc); } },
   },
-  stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
+  stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null, launch: g.launch?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)
   // airLoading: the pack's loading screen (shown, its line, the bar's share); air: the ?airscene= scene's path ({ id, t, flying }) or null
-  hook: (g, c) => ({ glider: g?.play ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; },
+  hook: (g, c) => ({ glider: g?.play ?? null, launchProps: () => g?.launch ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; },
     airLoading: () => g?.screen?.stats() ?? null, air: () => g?.play?.air ?? null }),
 };
