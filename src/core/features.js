@@ -175,6 +175,12 @@ export const POLICIES = Object.freeze({
   rockDetail: { fixed: true, axes: 'form, gpu', aliases: '?rockdetail=0 (off, the A/B), ?rockdetail=1 (on, a phone too)',
     why: 'the close rock detail (a hex-tiled CC0 rock face on steep and shore rock inside 40 m) on a desktop or a tablet at L0-L1; none on a phone or at L2-L3',
     tier: (p, c) => { const f = c.flags.rockdetail; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'on'; return (!c.headless || !!p.forced) && lite(p) ? 'off' : 'on'; } },   // a capture: on (the same frame on every machine)
+  // --- the meadows' ground layer (render/meadow.js): the grass's kinds, gaps, panicles, sheen and the gusts' waves on the cover's
+  // meadows, the photo's open grassy ground and the ski runs; a shader branch on those pixels only (no texture, no draw) on a desktop
+  // or a tablet; a phone keeps the ground as it was (no shader code) ---
+  meadowGround: { fixed: true, axes: 'form', aliases: '?meadow=0 (off, the A/B), ?meadow=1 (on, a phone too)',
+    why: 'the meadows\' ground layer (kinds, gaps, sheen, the gusts\' waves) on a desktop or a tablet; none on a phone',
+    tier: (p, c) => { const f = c.flags.meadow; if (f === '0' || f === 0 || f === false) return 'off'; if (f === '1' || f === 1 || f === true) return 'on'; return phoneOnly(p, c) ? 'off' : 'on'; } },
   // --- the ground tackle seen close (owner, 2026-11-18: "The anchor line is too thin to be noticed, and too simple, missing details
   // ... These details are desktop only"; v2/render/anchorGear.js): the real anchor, the chain's links on its catenary, the windlass, one
   // pipeline; a phone keeps hardware.glb's anchor and the one dark line (0 cost: no meshes, no pipeline) ---
