@@ -11,7 +11,7 @@
 
 ### The real Lake Tahoe, in your browser.
 
-Sail it now. Free, no sign-up.
+Sail it, fly over it, find its monster. A free, open-source game by Lucid Lake Labs, built on its own WebGPU engine. No sign-up.
 
 **[▶ Play now at velia.lucidlakelabs.com](https://velia.lucidlakelabs.com)**
 
