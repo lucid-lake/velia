@@ -108,7 +108,11 @@ export const SHIRT = Object.freeze({ y: 1.595, x0: 0.035, rise: 0.8, backM: 0.06
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]))
   - SHIRT.frontM * sm(SHIRT.front[0], SHIRT.front[1], bp[2]);
-export const inShirt = (bp) => bp[1] < shirtLine(bp);   // the shader's rule (on the capped pilot's bare skin)
+export const inShirt = (bp) => bp[1] < shirtLine(bp) && bp[1] >= PILOT_LOOK.cut.shirtHem && Math.abs(bp[0]) < PILOT_LOOK.cut.cuff;   // the shader's rule (on the capped pilot's bare skin)
+// the sailplane pilot's jeans under the shirt's hem down to the boots (linear): a faded indigo denim, paler where it wears (wear: its
+// share; the tops of the thighs in patches and the knees, knee: the band's half height, m of the bind frame), matte cotton
+export const JEANS = Object.freeze({ dye: Object.freeze([0.040, 0.070, 0.160]), fade: Object.freeze([0.100, 0.150, 0.270]), wear: 0.4, knee: 0.08 });
+export const inJeans = (bp) => bp[1] < PILOT_LOOK.cut.shirtHem && bp[1] >= BOOT.top;   // the shader's rule
 // the shader's rule for the seat's harness on the sailplane's pilot: { web, buckle } at a bind-frame point
 export function onSeatHarness(bp) {
   const H = SEAT_HARNESS, ax = Math.abs(bp[0]), half = H.webM / 2;
@@ -168,9 +172,15 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         // the shirt over the torso's skin to the neck's base (SHIRT), its collar a band over the line
         let line = ${SHIRT.y.toFixed(4)} + ${SHIRT.rise.toFixed(4)} * max(ax - ${SHIRT.x0.toFixed(4)}, 0.0) + ${SHIRT.backM.toFixed(4)} * (1.0 - smoothstep(${SHIRT.back[0].toFixed(4)}, ${SHIRT.back[1].toFixed(4)}, v.bp.z))
           - ${SHIRT.frontM.toFixed(4)} * smoothstep(${SHIRT.front[0].toFixed(4)}, ${SHIRT.front[1].toFixed(4)}, v.bp.z);
-        // its edge a pixel soft (a step stair-stepped across the shoulders); all of the cloth under it, the kit's own neckline too (its
-        // vertex colours blend skin into cloth across whole triangles, a stair of pink over the collar)
-        let shirt = 1.0 - smoothstep(-hw, hw, v.bp.y - line);
+        // its edge a pixel soft (a step stair-stepped across the shoulders); all of the cloth under it to its hem, the kit's own neckline
+        // too (its vertex colours blend skin into cloth across whole triangles, a stair of pink over the collar); jeans under the hem
+        let hemK = smoothstep(${PILOT_LOOK.cut.shirtHem.toFixed(4)} - hw, ${PILOT_LOOK.cut.shirtHem.toFixed(4)} + hw, v.bp.y);
+        let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * hemK * (1.0 - smoothstep(INS[I + 6u].w - hw, INS[I + 6u].w + hw, ax));   // to the sleeves' cuffs: bare hands
+        let jeans = (1.0 - hemK) * smoothstep(${BOOT.top.toFixed(4)} - hw, ${BOOT.top.toFixed(4)} + hw, v.bp.y);
+        let worn = smoothstep(0.35, 0.8, vnoise3(v.bp * vec3f(7.0, 2.5, 7.0) + 2.1)) * step(0.0, v.bp.z) * 0.6
+          + exp(-pow((v.bp.y - INS[I + 8u].w) / ${JEANS.knee.toFixed(4)}, 2.0));
+        alb = mix(alb, mix(${v3(JEANS.dye)}, ${v3(JEANS.fade)}, ${JEANS.wear.toFixed(3)} * min(worn, 1.0)), jeans);
+        rough = mix(rough, 0.92, jeans); fabric = mix(fabric, 1.0, jeans); sheen = mix(sheen, 0.35, jeans); skinK = skinK * (1.0 - jeans);
         let collar = (1.0 - smoothstep(${SHIRT.collarM.toFixed(4)} - hw, ${SHIRT.collarM.toFixed(4)} + hw, line - v.bp.y)) * shirt;
         alb = mix(alb, INS[I + 6u].rgb * (1.0 - 0.25 * collar), shirt);
         rough = mix(rough, 0.9, shirt); fabric = mix(fabric, 1.0, shirt); sheen = mix(sheen, 0.5, shirt); skinK = skinK * (1.0 - shirt);

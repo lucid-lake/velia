@@ -8,10 +8,11 @@ import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, COCKPIT_BOUNCE,
-  SHIRT, shirtLine, inShirt, LOOK, pilotLook, underBoot, BOOT } from '../render/gliderPilot.js';
+  SHIRT, shirtLine, inShirt, JEANS, inJeans, LOOK, pilotLook, underBoot, BOOT } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
 import { poseRows } from '../sim/kayak-clip.js';
+import { linear } from '../sim/kayaks.js';
 import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, curtainAt } from '../render/gliderMesh.js';
 import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
@@ -338,6 +339,8 @@ test('the boots\' midsole is a soft line a shade over the rubber, never a pale r
   assert.ok(mid(s + 0.0005) > 0.9 && m2 > 0.2 && m2 < 0.9 && mid(s + 0.008) < 0.02, `its line full at the sole, fading over it (${m2.toFixed(2)} at 2 mm), gone by 8 mm`);
 });
 
+// the instance's records as the shader reads them: the sleeves' cuff (INS[6].w)
+const SLEEVE_INS = Array.from({ length: 13 }, (_, k) => ({ w: k === 6 ? PILOT_LOOK.cut.cuff : 0 }));
 test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {
   const n = { torso: 0, bare: 0, head: 0 };
   for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
@@ -360,7 +363,7 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
   assert.ok(neck > 30 && bareNeck <= neck * 0.05, `${bareNeck} of ${neck} points of the neck's sides and nape bare`);
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
   // all of the cloth under the line, the kit's own blended neckline too (its skin share part way: a stair of pink over the collar)
-  const sh = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'shirt'], { ax: 0.05, hw: 1e-4, skinK: 0.4, v: { bp: { x: 0.05, y: 1.55, z: 0 } } });
+  const sh = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt'], { ax: 0.05, hw: 1e-4, INS: SLEEVE_INS, I: 0, skinK: 0.4, v: { bp: { x: 0.05, y: 1.55, z: 0 } } });
   assert.equal(sh.shirt, 1, `the shirt over a half-skin neckline: ${sh.shirt}`);
   // the shader's line is the same rule
   for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {
@@ -418,4 +421,24 @@ test('from the sailplane\'s seat the pilot\'s own body near the eye (within 0.35
     if (cover > worst) { worst = cover; at = `${vy} m/s, ${attDeg}° nose, ${bankDeg}° bank`; }
   }
   assert.ok(worst < 0.05, `the pilot's own body near the eye covers ${(worst * 100).toFixed(1)} % of the frame at ${at}`);
+});
+
+test('the sailplane pilot wears jeans under the shirt\'s hem: the thighs and the knees a faded indigo denim, never the shirt\'s colour', () => {
+  let legs = 0, wrong = 0;
+  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+    const v = asset.vertices.vertex(i); if (v.cls !== CLASSES.paddler_body) continue; let dom = 0;
+    for (let q = 0; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+    if (!/thigh|calf/.test(B[v.j[dom]]) || v.p[1] < BOOT.top) continue;
+    legs++; if (!inJeans(v.p) || inShirt(v.p)) wrong++;
+  }
+  assert.ok(legs > 200 && wrong === 0, `${wrong} of ${legs} thigh and calf points not in the jeans`);
+  // the shader at a knee: all jeans, no shirt; at the chest: the shirt, no jeans
+  const at = (y) => wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt', 'jeans'], { ax: 0.08, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: 0.08, y, z: 0.05 } } });
+  const knee = at(0.5), chest = at(1.3);
+  const hand = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt'], { ax: PILOT_LOOK.cut.cuff + 0.05, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: PILOT_LOOK.cut.cuff + 0.05, y: 1.45, z: 0 } } });
+  assert.ok(hand.shirt === 0 && !inShirt([PILOT_LOOK.cut.cuff + 0.05, 1.45, 0]), `bare hands past the sleeves' cuffs: ${hand.shirt}`);
+  assert.ok(knee.jeans === 1 && knee.shirt === 0 && chest.jeans === 0 && chest.shirt === 1, `knee ${JSON.stringify(knee)}, chest ${JSON.stringify(chest)}`);
+  // denim: a blue (more blue than red), darker than its worn fade, a colour apart from the shirt's
+  const top = linear(PILOT_LOOK.kit.top);
+  assert.ok(JEANS.dye[2] > 2 * JEANS.dye[0] && JEANS.fade[2] > JEANS.dye[2] && Math.hypot(...JEANS.dye.map((c, k) => c - top[k])) > 0.05, `the dye ${JEANS.dye}, the shirt ${top.map((c) => c.toFixed(3))}`);
 });
