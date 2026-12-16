@@ -156,14 +156,15 @@ export const BUCKLE = Object.freeze({ body: Object.freeze([0.03, 0.019]), corner
 // shell's vents (a plain ball from the chase camera without them); gloss: the clear coat polished by the wind and the hands over the
 // crown and dull low on the sides (its roughness and its share from low to crown, by the direction's height over gloss.y), so the shell's
 // sheen runs as a gradient, never one even satin; flash: the two-tone shell, a dark lower panel behind the visor under a line swept
-// from over the visor's top back and down toward the nape (the line's height lo + slant × d.z − taper × d.z², the gap to its silver
-// pin line over it, how far forward the panel runs in d.z, its colour); scratch: the coat's fine scuffs (lines per direction unit, the share of the shell they
+// from over the visor's top back and down toward the nape (the line's height lo + slant × d.z − taper × d.z², the gap to its pin line
+// over it, how far forward the panel runs in d.z, its colour); scratch: the coat's fine scuffs (lines per direction unit, the share of the shell they
 // cover, how much paler a scratch is), most on the sides and the back where a helmet is set down
 export const HELMET = Object.freeze({ shell: Object.freeze([0.17, 0.172, 0.176]), coat: 0.15, rough: 0.55, band: Object.freeze({ y: -0.34, rise: 0.30 }),
   pivot: Object.freeze([0.93, 0.18, 0.30, 0.10]), mirror: Object.freeze([0.05, 0.042, 0.03]),
   gloss: Object.freeze({ rough: Object.freeze([0.62, 0.30]), coat: Object.freeze([0.10, 0.40]), y: Object.freeze([-0.3, 0.8]) }),
   flash: Object.freeze({ lo: 0.32, pin: 0.035, slant: 0.42, taper: 0.1, x: 0.6, colour: Object.freeze([0.030, 0.031, 0.034]) }),
   scratch: Object.freeze({ k: 55, share: 0.45, lift: 0.9 }),
+  pin: Object.freeze([0.23, 0.232, 0.238]),   // the pin lines: a shade over the shell (silver ones read as a toy's white trim)
   // the vents, in the shell's direction from its centre: the crown's slots (across, their half length along, their middle along; a
   // second pair further out at crown2 across), the rear exhausts (across, up, their half height), the slots' half widths (crown, rear),
   // the moulded lip round each (its width in the direction's units, its height, m)
@@ -325,8 +326,12 @@ export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0
 export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.020, 0.024, 0.044]), airbag: Object.freeze([0.029, 0.032, 0.042]), pipe: Object.freeze([0.012, 0.014, 0.024]),
   pipeX: 0.19, panelM: 0.12, seam: 0.6, seamM: 0.004, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.12, 0.105, 0.075]),
   web: Object.freeze([0.013, 0.015, 0.024]), webEdge: 0.45 });
-// the paraglider's risers (linear): the webbing, its bar-tacks' thread and their spacing (m), the front riser's coloured tab's length
-export const RISER_LOOK = Object.freeze({ web: Object.freeze([0.035, 0.04, 0.065]), tack: Object.freeze([0.30, 0.30, 0.28]), tackM: 0.07, tabM: 0.06 });
+// the paraglider's risers (linear): the webbing; its bar-tacks only where its loops are sewn, as on a real riser: their thread a shade
+// over the webbing (a pale grey bar every 7 cm read as a toy's candy stripe), their places in from each end (m), each stitch's soft
+// width along it (m) and its share of the webbing's width (short of the edges); the webbing's foot over the carabiners (m, as
+// tools/gliders/build_free.py risers); the front riser's coloured tab's length
+export const RISER_LOOK = Object.freeze({ web: Object.freeze([0.035, 0.04, 0.065]), tack: Object.freeze([0.065, 0.068, 0.085]), tackIn: Object.freeze([0.03, 0.065]),
+  tackW: 0.0025, tackSpan: 0.7, foot: 0.04, tabM: 0.06 });
 // the paraglider's canopy: its colours by span (paraMesh.js PARA_DYE); the lower skin's share of them; the cloth's finish (top, lower)
 export const CANOPY = Object.freeze({ ...PARA_DYE, transmit: 0.30, under: 0.75,
   lot: 0.07,   // each cell's dye lot: its share of the colour apart
@@ -854,8 +859,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         return finish(col, v.pos.xy, v.world);
       }
       // a two-tone full-face shell (HELMET): satin anthracite over the crown and the upper sides, scuffed low; the chin bar and a
-      // band along the lower rim, rising toward the nape, in carbon look (a fine 2/2 twill, gone at a distance), a thin silver pin
-      // line between the two; the wide visor's port ringed by a black rubber seal; a black visor pivot at each temple with its screw;
+      // band along the lower rim, rising toward the nape, in carbon look (a fine 2/2 twill, gone at a distance), a thin pin line a
+      // shade over the shell between the two (HELMET.pin); the wide visor's port ringed by a black rubber seal; a black visor pivot at each temple with its screw;
       // a black rubber trim round the neck
       let d = helmetDir(lp);
       let port = helmetPort(d);
@@ -882,7 +887,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let lip = (1.0 - smoothstep(0.0, ${f(HELMET.vents.lip)}, vd)) * (1.0 - hole);
       n = bumpN(n, v.rp, ${f(HELMET.vents.lipM)} * lip * (1.0 - smoothstep(0.002, 0.008, aa)));
       // the two-tone shell (HELMET.flash): a dark lower panel behind the visor under a line swept from over the visor's top back and
-      // down toward the nape, a thin silver pin line along it
+      // down toward the nape, a thin pin line along it (HELMET.pin)
       let FL = d.y - ${f(HELMET.flash.slant)} * d.z;
       let behind = 1.0 - smoothstep(${f(HELMET.flash.x)}, ${f(HELMET.flash.x + 0.1)}, d.z);
       let flash = (1.0 - smoothstep(${f(HELMET.flash.lo)} - dw, ${f(HELMET.flash.lo)} + dw, FL + ${f(HELMET.flash.taper)} * d.z * d.z)) * behind;
@@ -895,11 +900,11 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let scratch = max(gline(sA - 0.5, 0.03, sw), gline(sB - 0.5, 0.03, sw)) * patchS * fine;
       var alb = ${v3(HELMET.shell)} * (1.0 - 0.15 * scuff) * (0.94 + 0.12 * gn(vec2f(lp.x * 9.0, lp.z * 9.0)));
       alb = mix(alb, ${v3(HELMET.flash.colour)}, flash * (1.0 - hole));
-      alb = mix(alb, vec3f(0.42, 0.43, 0.44), flashPin * 0.8);
+      alb = mix(alb, ${v3(HELMET.pin)}, flashPin * 0.8);
       alb *= 1.0 + ${f(HELMET.scratch.lift)} * scratch;
       alb = mix(alb, vec3f(0.006), hole);
       alb = mix(alb, vec3f(0.022, 0.023, 0.026) * (1.0 + 0.25 * (weave - 0.5) * fine), carbon);
-      alb = mix(alb, vec3f(0.55, 0.56, 0.58), pin * 0.9);
+      alb = mix(alb, ${v3(HELMET.pin)}, pin * 0.9);
       // the coat's sheen by height (HELMET.gloss): polished over the crown, dull and scuffed low on the sides
       let gy = smoothstep(${f(HELMET.gloss.y[0])}, ${f(HELMET.gloss.y[1])}, d.y);
       let gRough = mix(${f(HELMET.gloss.rough[0])}, ${f(HELMET.gloss.rough[1])}, gy) + 0.2 * scratch;
@@ -962,14 +967,17 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       col = mix(col, col * mix(${f(CANOPY.mouth.deep[0])}, ${f(CANOPY.mouth.deep[1])}, clamp(1.0 - md, 0.0, 1.0)), inMouth);
     }
     case ${SLOT.riser}u: {
-      // the risers' webbing: dark nylon with its weave along it, paler bar-tack stitching every few centimetres, the front (A) riser's
-      // red tab near its top (the line code's colour); the maillons at their tops steel
+      // the risers' webbing: dark nylon with its weave along it, a few narrow bar-tacks a shade over it where its loops are sewn
+      // (RISER_LOOK: in from each end, soft, short of its edges), the front (A) riser's red tab near its top (the line code's colour);
+      // the maillons at their tops steel
       if (v.uc.x > ${(RISER_MAILLON - 0.5).toFixed(1)}) { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.3, 1.0, 1.0); }
       else {
-        let tack = gline(fract(lp.y / ${f(RISER_LOOK.tackM)} + 0.5) - 0.5, 0.12, aa / ${f(RISER_LOOK.tackM)});
+        let inM = min(lp.y - ${f(PARA.pivot[1] + RISER_LOOK.foot)}, ${f(PARA.riserTop[1])} - lp.y);
+        let tack = max(gline(inM - ${f(RISER_LOOK.tackIn[0])}, ${f(RISER_LOOK.tackW)}, aa), gline(inM - ${f(RISER_LOOK.tackIn[1])}, ${f(RISER_LOOK.tackW)}, aa))
+          * (1.0 - smoothstep(${f(RISER_LOOK.tackSpan - 0.15)}, ${f(RISER_LOOK.tackSpan)}, abs(v.uc.y)));
         let tab = select(0.0, 1.0, lp.z < ${f(PARA.riserTop[2] - 0.01)} && lp.y > ${f(PARA.riserTop[1] - RISER_LOOK.tabM)});
         var alb = ${v3(RISER_LOOK.web)} * (0.9 + 0.2 * gn(vec2f(lp.y * 300.0, lp.x * 40.0)));
-        alb = mix(alb, ${v3(RISER_LOOK.tack)}, 0.8 * tack); alb = mix(alb, ${v3(LINE_LOOK.colour[LINE_ROW.a])}, tab);
+        alb = mix(alb, ${v3(RISER_LOOK.tack)}, tack); alb = mix(alb, ${v3(LINE_LOOK.colour[LINE_ROW.a])}, tab);
         col = shadeM(v.world, n, alb, 0.75, 0.0, 0.4, 0.9, 0.0);
       }
     }

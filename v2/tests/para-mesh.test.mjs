@@ -142,7 +142,7 @@ test('each cell\'s mouth is a rounded opening behind the nose, inside its ribs w
   assert.ok(m.deep[1] < m.deep[0] && m.deep[1] >= 0.2, `inside: ${m.deep}`);
 });
 
-test('each riser\'s top carries its steel maillon where the lines meet it (it swings with the riser); the webbing\'s bar-tacks a few centimetres apart', () => {
+test('each riser\'s top carries its steel maillon where the lines meet it (it swings with the riser); the webbing runs from over the carabiners', () => {
   const N = M.runs.near; let tops = 0;
   for (const sg of [1, -1]) for (const dz of [-0.025, 0.02]) {
     const t = [sg * PARA.riserTop[0], PARA.riserTop[1], PARA.riserTop[2] + dz]; let hit = 0;
@@ -160,7 +160,30 @@ test('each riser\'s top carries its steel maillon where the lines meet it (it sw
     if (M.data[o + 7] === RISER_MAILLON) { if (M.data[o + 1] < PARA.riserTop[1] - 0.08) low++; } else web++;
   }
   assert.ok(web > 0 && low === 0, `${web} webbing vertices; ${low} steel ones down the riser`);
-  assert.ok(RISER_LOOK.tackM >= 0.04 && RISER_LOOK.tackM <= 0.12, 'bar-tacks along the webbing');
+  // the webbing's foot where the shader's bar-tacks count from
+  let foot = Infinity; for (let i = N.first; i < N.first + N.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.riser && M.data[o + 7] !== RISER_MAILLON) foot = Math.min(foot, M.data[o + 1]); }
+  near(foot, PARA.pivot[1] + RISER_LOOK.foot, 0.005, 'the webbing\'s foot over the carabiners m');
+});
+
+test('the risers\' bar-tacks are a few narrow stitches a shade over the webbing where its loops are sewn, soft and short of its edges: never pale full-width bands up the riser', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const gline = (d, w, aa) => { const ww = Math.max(w, aa); const k = Math.min(1, Math.max(0, Math.abs(d) / ww)); return (1 - k * k * (3 - 2 * k)) * Math.min(1, w / Math.max(aa, 1e-5)); };
+  const tack = (y, c = 0, aa = 0.0005) => wgslScope(GLIDER_WGSL(''), `case ${SLOT.riser}u: {`).lets(['inM', 'tack'], { lp: { y }, v: { uc: { y: c } }, aa, gline }).tack;
+  const y0 = PARA.pivot[1] + RISER_LOOK.foot, y1 = PARA.riserTop[1];
+  // up the riser: count the stitches and measure each one's width along it where it shows (over half its strength)
+  const runs = []; let on = null;
+  for (let y = y0; y <= y1; y += 0.0002) { const t = tack(y); if (t > 0.5 && on === null) on = y; if (t <= 0.5 && on !== null) { runs.push(y - on); on = null; } }
+  if (on !== null) runs.push(y1 - on);
+  assert.ok(runs.length >= 2 && runs.length <= 4, `${runs.length} bar-tacks up the ${((y1 - y0) * 100).toFixed(0)} cm riser: a few at its sewn ends, never a stripe every few cm`);
+  assert.ok(Math.max(...runs) <= 0.004, `each stitch ${(Math.max(...runs) * 1000).toFixed(1)} mm along the webbing: a narrow line, never a band`);
+  // the stitch's own spot: short of the webbing's edges, its edge soft (a few mm from its middle it is fading, not full)
+  const at = y0 + RISER_LOOK.tackIn[0];
+  assert.ok(tack(at) > 0.9 && tack(at, 0.95) < 0.05, `the stitch across ${tack(at).toFixed(2)} in the middle, ${tack(at, 0.95).toFixed(2)} at the edge`);
+  const half = tack(at + RISER_LOOK.tackW / 2);
+  assert.ok(half > 0.2 && half < 0.8, `its edge soft: ${half.toFixed(2)} half its width out`);
+  // its thread a shade over the webbing, never a pale grey
+  const r = lum(RISER_LOOK.tack) / lum(RISER_LOOK.web);
+  assert.ok(r > 1.2 && r < 2.2 && lum(RISER_LOOK.tack) < 0.09, `the thread lum ${lum(RISER_LOOK.tack).toFixed(3)}, ${r.toFixed(2)}x the webbing's`);
 });
 
 test('the seated harness reads as cloth kit, never a toy\'s plastic: its Cordura a dark navy and the airbag a navy-charcoal a shade apart, both matte, the piping a welt, the reserve\'s handle on the seat\'s side', () => {
