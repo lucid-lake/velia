@@ -715,7 +715,7 @@ async function boot() {
   const readPG = () => { if (pgAll) return; let all = true; for (const g of Object.keys(PG)) { PG[g] = PG[g] || reg.ready(g); all &&= PG[g]; } pgAll = all; };
   graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && !regatta?.on) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
   graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
-  const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march (its pass: onto the resolved frame)
+  const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march
   if (cockpit?.peek) { graph.addPass({ name: 'ck-peek', kind: 'custom', encode(enc, ctx, c, ts) { const r = cockpit.peek.encode(enc, ts); if (r) c.calls += 1; return r; } }); graph.onResize((t) => cockpit.peek.source(t.resolveView, t.w, t.h)); if (graph.targets.resolveView) cockpit.peek.source(graph.targets.resolveView, graph.targets.w, graph.targets.h); }   // the binoculars' eyepieces: the frame's centre for the next frame's cockpit (render/cockpit.js PEEK)
   const S = { race: false, uw: false };   // the plug-ins' draw slots: this pass's race and eye-under (living/lakePlugins.js)
   function sceneDraw(pass, ctx, c) {
@@ -805,8 +805,8 @@ async function boot() {
   if (flags.weather === 'storm' && stormOn) reg.release('storm');
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
-  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear');   // the near march's group exists only where it is on (a phone builds none)
-  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // four groups released at once where four compile at once
+  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear');   // no near-march group where it is off
+  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // four at once where four compile
   // ?compileOnly=1 (tools/ci/compile-wgsl.mjs): the build's result and every module's text on the hook
   const compiled = (ok) => {
     hook.compile = { ok, failure: reg.failure, late: reg.late, built: reg.built, declared: reg.names().length, errors: errors.slice() };
@@ -2211,7 +2211,7 @@ async function boot() {
     const racing = !!regatta?.racing?.();
     if (racing && (!raceQ.active || regatta.raceN !== raceSeen)) { raceSeen = regatta.raceN; raceQ.start(now, Q.level); }
     else if (!racing && raceQ.active) raceQ.stop(now);
-    ladder.hold(racing || (coverCard && !PIPES.every((g) => pipeQ.has(g))));   // held-compiler: the frames under the build are the compiles'
+    ladder.hold(racing || (coverCard && !PIPES.every((g) => pipeQ.has(g))));   // held-compiler: these frames are the compiles'
     const rq = racing && qHold == null && P.gov && Q.source !== 'pinned' ? raceQ.feed(dtMs, now, regatta.quiet()) : null;
     if (rq) {
       if (rq.rung === 'level') { applyLevel(rq.level, `${Q.startWhy} · ${rq.why}`, false, now); ladder.force(rq.level, now); }
