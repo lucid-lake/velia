@@ -344,7 +344,7 @@ export function buildTree(layer, shape, lod0 = false) {
 }
 
 // The manzanita: a low, ragged thicket of leaf sheets on red stems arching out from the middle: three clumps of unequal size
-// off the middle, half the frame's height at most, with ground showing between them, so from a wing or the boat it reads as
+// off the middle, two thirds of the frame's height at most, with ground showing between them, so from a wing or the boat it reads as
 // brush hugging the slope, never as one round dome. Unit frame: height 1, radius 1 (SHAPES rho 1).
 function buildShrub(S, shape) {
   const H = S.H, rnd = RNG(S.seed), out = new Mesh(), R = (shape.R - 0.08);
@@ -361,7 +361,7 @@ function buildShrub(S, shape) {
   }
   // the clumps: [x, z, radius across, height] in the frame; each leaf sheet stands on one (the big one takes the most), pointing
   // out and up, the outer ones lit, the inner ones in the clump's shade
-  const LOBES = [[0.30, 0.14, 0.56, 0.40], [-0.40, -0.20, 0.46, 0.27], [0.02, -0.52, 0.36, 0.20], [-0.16, 0.50, 0.38, 0.16]];
+  const LOBES = [[0.30, 0.14, 0.56, 0.34], [-0.40, -0.20, 0.46, 0.24], [0.05, -0.45, 0.27, 0.18], [-0.10, 0.40, 0.25, 0.14]];
   for (let i = 0; i < NL; i++) {
     const lobe = LOBES[i % 7 < 3 ? 0 : i % 7 < 5 ? 1 : i % 7 - 3], lr = lobe[2] * R / 1.04, lh = lobe[3];
     const a = i * 2.39996 + rnd() * 0.4, ph = Math.acos(1 - 1.05 * (i + 0.5) / NL) * (0.85 + 0.25 * rnd()), deep = 0.55 + 0.6 * rnd() * rnd();   // (some sheets stand out of the clump: a ragged outline)
@@ -374,6 +374,7 @@ function buildShrub(S, shape) {
     const w = norm([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);
     const tw = (rnd() - 0.5) * 1.2, cu = Math.cos(tw), su = Math.sin(tw);
     const U = [u[0] * cu + w[0] * su, u[1] * cu + w[1] * su, u[2] * cu + w[2] * su], Wv = [w[0] * cu - u[0] * su, w[1] * cu - u[1] * su, w[2] * cu - u[2] * su];
+    c[1] = Math.max(c[1], 0.01 + size * (Math.abs(U[1]) + Math.abs(Wv[1])));   // the whole sheet over the ground (no corner pressed flat: its normals stay its own)
     const ao = 0.3 + 0.65 * smooth(0.55, 1.0, deep) * (0.5 + 0.5 * smooth(0.0, 0.3, c[1])), open = 0.25 + 0.75 * smooth(0.3, 1.0, dir[1] * deep);
     const v0 = out.nv;
     // a 3 × 3 grid, bowed: the middle a little proud, so the sheet is a cupped cluster, not a plate
