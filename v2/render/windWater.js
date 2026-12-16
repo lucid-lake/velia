@@ -40,14 +40,21 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 // grazing: unfiltered, the 0.025-wide crisp contour and the 9 m rag flipped whole rows in and out of the patch as a camera heaved
 // a few cm. Near the eye (aa ≈ 0, a footprint under 2.25 m) the weight is the point's, as before
 export const ragShare = (fpM) => 1 - sm(0.25 * GUST_FX.ragM, GUST_FX.ragM, fpM);
+// the soft patch and its crisp contour at the ratio r (the local wind over its mean), h the thresholds' half widening
+function gustBody(r, localU, h, rag) {
+  const soft = (0.7 * sm(GUST_EDGE[0] - h, GUST_EDGE[1] + h, r) + 0.3 * Math.min(1, Math.max(0, (r - GUST_EDGE[1]) / (GUST_FULL - GUST_EDGE[1])))) * sm(GUST_ONSET[0], GUST_ONSET[1], localU);
+  const crisp = sm(GUST_FX.crisp[0] - h, GUST_FX.crisp[1] + h, r + rag) * sm(1, 2, localU);
+  return Math.max(soft * GUST_FX.gain, crisp * GUST_FX.crispW);
+}
 export function gustWeight(localU, aroundU, downU, rag = 0, aa = 0) {
   const r = localU / Math.max(aroundU, 0.3), h = 0.5 * aa;
-  const soft = (0.7 * sm(GUST_EDGE[0] - h, GUST_EDGE[1] + h, r) + 0.3 * Math.min(1, Math.max(0, (r - GUST_EDGE[1]) / (GUST_FULL - GUST_EDGE[1])))) * sm(GUST_ONSET[0], GUST_ONSET[1], localU);
   const onset = sm(1, 2, localU), fresh = r - downU / Math.max(aroundU, 0.3);
   const front = sm(GUST_FX.edgeRatio[0] - h, GUST_FX.edgeRatio[1] + h, fresh) * sm(1.03 - h, 1.08 + h, r) * onset;
-  const crisp = sm(GUST_FX.crisp[0] - h, GUST_FX.crisp[1] + h, r + rag) * onset;
-  return Math.min(1, Math.max(0, Math.max(soft * GUST_FX.gain, crisp * GUST_FX.crispW) + front * GUST_FX.edge));
+  return Math.min(1, Math.max(0, gustBody(r, localU, h, rag) + front * GUST_FX.edge));
 }
+// the gust look's weight as an eye at height reads it (render/waterAir.js): the patch and its contour, eased over aa of the ratio (the
+// metres a gust's edge spans there, not one pixel); no fresh-front band and no rag, details a few metres across
+export const gustAirWeight = (localU, aroundU, aa) => Math.min(1, Math.max(0, gustBody(localU / Math.max(aroundU, 0.3), localU, 0.5 * aa, 0)));
 // the whitecaps' onset on the local wind (#56 M1's foamWind, v1's 4–8 m/s, read at the point's own wind: audit W2)
 export { foamWind as capGate } from './water-surface.js';
 
@@ -90,18 +97,29 @@ fn ripRel(localU: f32) -> f32 {
 }
 // W1: v1's gust weight at the displaced point xz (world), from the local wind wv (m/s), its speed and the mean round it
 // fp: the pixel's footprint (m), aa: the ratio's change across the pixel (fwidth; the JS twin's filtering)
+// the soft patch and its crisp contour (gustBody)
+fn gustBody(r: f32, localU: f32, h: f32, rag: f32) -> f32 {
+  let soft = (smoothstep(${GUST_EDGE[0]} - h, ${GUST_EDGE[1]} + h, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3)
+    * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
+  let crisp = smoothstep(${GUST_FX.crisp[0]} - h, ${GUST_FX.crisp[1]} + h, r + rag) * smoothstep(1.0, 2.0, localU);
+  return max(soft * ${GUST_FX.gain}, crisp * ${GUST_FX.crispW});
+}
+// from height (gustAirWeight): one read of the ratio, no downwind read
+fn gustAir(localU: f32, aroundU: f32, aa: f32) -> f32 {
+  let r = localU / aroundU; let h = 0.5 * aa;
+  if (r <= ${GUST_EDGE[0]} - h) { return 0.0; }
+  return clamp(gustBody(r, localU, h, 0.0), 0.0, 1.0);
+}
 fn gustWeight(xz: vec2f, wv: vec2f, localU: f32, aroundU: f32, fp: f32, aa: f32) -> f32 {
   let r = localU / aroundU; let h = 0.5 * aa;
   if (r <= ${GUST_EDGE[0]} - h) { return 0.0; }   // every term needs the local wind 3 % over the mean (rag: ± 1.2 %)
-  let soft = (smoothstep(${GUST_EDGE[0]} - h, ${GUST_EDGE[1]} + h, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3) * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
   let wd = wv / max(localU, 0.1);
   let downU = length(windLocal(xz + wd * ${f(GUST_FX.edgeM)}).xy);   // the wind just downwind: still the old air at a front
   let fresh = r - downU / aroundU;
   let onset = smoothstep(1.0, 2.0, localU);
   let front = smoothstep(${GUST_FX.edgeRatio[0]} - h, ${GUST_FX.edgeRatio[1]} + h, fresh) * smoothstep(1.03 - h, 1.08 + h, r) * onset;
   let rag = spNoise(xz / ${f(GUST_FX.ragM)}) * ${GUST_FX.rag} * (1.0 - smoothstep(${f(0.25 * GUST_FX.ragM)}, ${f(GUST_FX.ragM)}, fp));
-  let crisp = smoothstep(${GUST_FX.crisp[0]} - h, ${GUST_FX.crisp[1]} + h, r + rag) * onset;
-  return clamp(max(soft * ${GUST_FX.gain}, crisp * ${GUST_FX.crispW}) + front * ${GUST_FX.edge}, 0.0, 1.0);
+  return clamp(gustBody(r, localU, h, rag) + front * ${GUST_FX.edge}, 0.0, 1.0);
 }
 // the gust weight averaged over a far pixel's footprint (the far water's shimmer fix): ax the footprint's major axis on the water
 // (world m, the screen derivative of the point along the longer of the pixel's two sides), four taps over it (a box). A far row

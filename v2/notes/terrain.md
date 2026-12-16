@@ -1253,3 +1253,14 @@ from its brightness, lawns to a summer green, the blown-out edge capped, the she
 - The beach up close (2026-12-02): within 250 m wind ripples in patches (a warped field, filtered away as they shrink), trampled
   and damp patches, pebbles within 60 m; at every distance the swash band (to 0.4 to 0.6 m over the lake, its top ragged) darker
   and glossy with a thin drift line along its top. Every beach of the lake changes (goldens: v2-shallow 0.17 %).
+
+## The meadows' ground layer (render/meadow.js)
+
+- Where: NLCD's grass and herbaceous wetland (classes 7 and 8), baked into each level's map in the normal's y channel (a ground
+  normal points up, so the draw rebuilds y from x and z: terrain.js mSample, Mat.g), and the ski runs; gated in the draw off the
+  forest's share, the cliffs, the snow, the beach and its bank, the lawns and grey ground (rock, roads). Off on a phone
+  (src/core/features.js meadowGround; ?meadow=0 or 1).
+- What: three kinds by a wetness field (wet sod, moist bunchgrass, dry turf; cured to straw by the season), ez-tree's patch mask as
+  soil gaps, the tufts' and hummocks' mottle faded by the pixel's footprint, the panicles' tan from low, a sheen along the wind and
+  gust bands travelling downwind at 0.8 of the wind's speed (Frame.wind), a backlight against a low sun. No texture, no draw.
+- Judged on the air scene `meadow` (the Upper Truckee marsh from 150 m) and its golden v2-air-meadow.

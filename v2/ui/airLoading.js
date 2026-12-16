@@ -3,9 +3,12 @@
 // on the engraved rule) on the menu's navy, its caption under it, and the bar's motion of the boot (ui/loadBar.js: compositor-driven,
 // gliding between the real landings, never still). It sits inside the veil, so it fades out with it as the glider lifts it on its
 // first frame; a pick whose pack is in (a later pick, the browser's cache) is over before SHOW_AFTER_MS and shows only the veil.
-//   const A = createAirLoading({ host: () => veilElement, phase: () => ({ stage, done, total, retry }) | null })
+// Under the caption, the courses to fly while it loads: each one's name, its kind in italic and its medal (a disc in its metal, an
+// empty ring with none), the one picked marked amber; drawn once as the screen shows.
+//   const A = createAirLoading({ host: () => veilElement, phase: () => ({ stage, done, total, retry }) | null,
+//     courses: () => [{ name, kind, medal: 'gold' | 'silver' | 'bronze' | null, on }] })
 //   A.start()   at a veiled glider pick: the screen follows phase() each frame until the veil is up again
-//   A.on        shown now; A.stats() { shown, line, f, frames }
+//   A.on        shown now; A.stats() { shown, line, f, frames, courses: [[name, medal]] as shown }
 // phase(): the load's stage (living/airPack.js airStage: fetch, build with its compile count, trees, launch); null once the glider flies.
 import { voyageBarHtml } from '../../src/ui/voyageBar.js';
 import { installLoadBar } from './loadBar.js';
@@ -19,21 +22,41 @@ const CSS = `.lk-air{position:absolute;inset:0;background:rgb(var(--lk-brand-nav
   .lk-air .lk-psloop{--gw:clamp(28px,3.2vh,40px);left:calc(var(--gw) * 4.8);width:calc(100% - var(--gw) * 6.7);transform:translateX(0);will-change:transform}
   .lk-air .lk-psloop svg{display:block;width:var(--gw);height:auto;overflow:visible;margin:calc(var(--gw) * -0.7243) 0 0 calc(var(--gw) * -0.5);animation:lk-pbob 3.6s ease-in-out infinite}
   .lk-air .lk-air-say{margin:1.2vh 24px 0;text-align:center;font:var(--lk-regular) max(15px,1.7vh)/1.3 var(--lk-ui);letter-spacing:.04em;color:var(--lk-ink)}
+  .lk-air .lk-air-cs{list-style:none;margin:3.2vh auto 0;padding:0;width:min(340px,calc(100% - 48px));color:var(--lk-ink)}
+  .lk-air .lk-air-cs li{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:12px;padding:7px 0;border-top:1px solid rgb(239 230 210 / .22)}
+  .lk-air .lk-air-cs li:last-child{border-bottom:1px solid rgb(239 230 210 / .22)}
+  .lk-air .lk-air-cs .nm{font:500 15px/1.2 var(--lk-font);font-variant:small-caps;letter-spacing:.05em}
+  .lk-air .lk-air-cs .kd{font:italic 400 15px/1.2 var(--lk-font);opacity:.8}
+  .lk-air .lk-air-cs .mw{width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(239 230 210 / .6)}
+  .lk-air .lk-air-cs .mw[data-medal]{border-color:rgb(239 230 210 / .85)}
+  .lk-air .lk-air-cs .mw[data-medal=gold]{background:#E2B24A}
+  .lk-air .lk-air-cs .mw[data-medal=silver]{background:#C3C7CC}
+  .lk-air .lk-air-cs .mw[data-medal=bronze]{background:#B87A4B}
+  .lk-air .lk-air-cs li[data-on] .nm{box-shadow:inset 0 -2px 0 #F7C060}
   @media (prefers-reduced-motion:reduce){.lk-air .lk-psloop svg{animation:none}}`;
 
-export function createAirLoading({ host, phase, doc = globalThis.document, now = () => globalThis.performance?.now?.() ?? 0,
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const medalWord = (m) => (m ? `${m[0].toUpperCase()}${m.slice(1)} medal` : 'No medal yet');
+// the course list's markup: one row a course
+export const courseListHtml = (rows) => (rows.length ? `<ul class="lk-air-cs" aria-label="Courses">${rows.map((r) => `<li${r.on ? ' data-on' : ''}>`
+  + `<span class="nm">${esc(r.name)}</span><i class="kd">${esc(r.kind)}</i><i class="mw"${r.medal ? ` data-medal="${esc(r.medal)}"` : ''} role="img" aria-label="${medalWord(r.medal)}"></i></li>`).join('')}</ul>` : '');
+
+export function createAirLoading({ host, phase, courses = () => [], doc = globalThis.document, now = () => globalThis.performance?.now?.() ?? 0,
   raf = (fn) => globalThis.requestAnimationFrame?.(fn), win = globalThis.window } = {}) {
-  let el = null, say = null, bar = null, run = null, frames = 0, line = '', f = 0, shown = false;
+  let el = null, say = null, bar = null, run = null, frames = 0, line = '', f = 0, shown = false, listed = [];
   function mount(h) {
     if (!doc.getElementById('lk-air-css')) { const st = doc.createElement('style'); st.id = 'lk-air-css'; st.textContent = CSS; doc.head.appendChild(st); }
     el = doc.createElement('div'); el.className = 'lk-air';
     el.innerHTML = '<div class="lk-air-line" role="progressbar" aria-label="Loading the glider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">'
-      + `${voyageBarHtml()}<p class="lk-air-say" aria-live="polite"></p></div>`;
+      + `${voyageBarHtml()}<p class="lk-air-say" aria-live="polite"></p><div class="lk-air-list"></div></div>`;
     say = el.querySelector('.lk-air-say');
     h.appendChild(el);
   }
   function show(s) {
     shown = true; el.classList.add('on');
+    const rows = courses() ?? [];
+    listed = rows.map((r) => [r.name, r.medal ?? null]);
+    el.querySelector('.lk-air-list').innerHTML = courseListHtml(rows);
     bar = installLoadBar({ root: el, table: 'desk' });
     paint(s);
   }
@@ -66,6 +89,6 @@ export function createAirLoading({ host, phase, doc = globalThis.document, now =
       run = { t0: now(), ready: false }; frames = 0; line = ''; f = -1;
       raf(tick);
     },
-    stats: () => ({ shown, line, f: +Math.max(0, f).toFixed(3), frames }),
+    stats: () => ({ shown, line, f: +Math.max(0, f).toFixed(3), frames, courses: shown ? listed : [] }),
   };
 }

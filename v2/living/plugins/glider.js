@@ -9,6 +9,7 @@
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
 //                   the wingtip smoke's trails
+//   towns.loadLand  the towns' land-use map, fetched with the first glider made (the air pack's; a phone has none)
 //   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
 // The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
 // in the veil (ui/airLoading.js) until the glider flies, and air mode left gives the wing's GPU buffers back (render/glider.js free).
@@ -21,6 +22,12 @@ import { proWanted } from '../../ui/modeSwitch.js';
 import { cardUp } from '../../ui/cardUp.js';
 import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
+import { lakeVessels, createWakeTracks } from '../farWakes.js';
+import { AIR_WATER } from '../../render/waterAir.js';
+import { COURSES, medalOf } from '../../sim/flightCourses.js';
+import { COURSE_KINDS } from '../../ui/chart/panelPlates.js';
+import { bestKey } from '../../ui/gliderGame.js';
+import { flightOf } from '../../ui/crafts.js';
 
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
 const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
@@ -39,6 +46,14 @@ function makeRender(c, side) {
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
 // where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
+// the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first) and the flight picked
+function courseList(c) {
+  const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {}, flight = flightOf(c.feature('pro').on && proWanted(c.flags, st));
+  return COURSES.map((k) => {
+    const craft = k.crafts.includes(pick) ? pick : k.crafts[0];
+    return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft, flight)] ?? null), on: st.get('gliderCourse') === k.id };
+  });
+}
 function airPhase(g, c) {
   if (!g.mod) return { stage: 'fetch', retry: PACK.retrying };
   if (!g.ready || !g.play) return { stage: 'build', ...groupBuilt(c.reg, 'glider') };
@@ -57,16 +72,25 @@ export const GLIDER = {
     const S = await g.scene;
     if (!S || !c.activities) return;
     await c.activities.load('glider');
+    await c.towns?.loadLand(); while (c.towns?.queued) c.towns.pump(Infinity);   // the land-use map whole before the first frame
     // the scene's step asks for the entry; the trees read back, then the launch's cut: stepped here until the path flies
     for (let i = 0; i < 600 && !g.play?.air?.flying; i++) { g.play.step(1 / 60); await new Promise((ok) => setTimeout(ok, 16)); }
   } },
   at: {
+    // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
+    'fill.boats': (g, c, f) => {
+      if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
+      g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
+      g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);
+      c.water.farWake.put(g.wakes.nearest(f.eye[0], f.eye[2]), c.clock.t);
+    },
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
-      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c) }); c.activities.covered('glider', () => g.screen.start()); }
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: () => courseList(c) }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
+        c.towns?.loadLand();   // the air pack's land-use map (the towns' streets, paving and roofs; render/towns.js)
         if (!g.render) makeRender(c, g);
         g.play = mod.createGliderPlayer({ B: c.B, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
           aloft: () => c.weatherWind?.aloft ?? null, wave: () => c.weatherWind?.wave ?? 0, waveDay: () => !!c.weatherWind?.waveDay, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,

@@ -1,4 +1,4 @@
-// The air scenes: four fixed views from the air, each a start, an hour and a scripted flight path, opened by ?airscene=<id>. They are the
+// The air scenes: fixed views from the air, each a start, an hour and a scripted flight path, opened by ?airscene=<id>. They are the
 // air golden frames (v2/golden/frames.json v2-air-*) and the budget harness's paths (tools/air-budget.mjs): one URL, the same frames,
 // so a from-above layer's look and its frame cost are judged on the same scene. Loaded only on a page with ?airscene= (living/plugins/glider.js).
 //   AIR_SCENES[id]   { birth, hour, at: [x, z] (the ground the view starts on), headingDeg, aglM (the eye over that ground), pitchDeg
@@ -22,6 +22,8 @@ export const AIR_SCENES = Object.freeze({
     why: 'a thermal cumulus over the lake at noon, flown under, into and through' }),
   town: Object.freeze({ birth: 'ski-run', hour: 15, at: Object.freeze([13300, -700]), headingDeg: 135, aglM: 600, pitchDeg: 28, speedMs: 20, fovDeg: 55,
     why: 'South Lake Tahoe and Stateline from 600 m in the afternoon, toward the casinos and Heavenly' }),
+  meadow: Object.freeze({ birth: 'ski-run', hour: 15, at: Object.freeze([9300, 2300]), headingDeg: 0, aglM: 150, pitchDeg: 25, speedMs: 14, fovDeg: 55,
+    why: 'the Upper Truckee marsh from 150 m in the afternoon, north over the meadow to the lake: the meadows\' ground layer' }),
 });
 export const AIR_CRAFT = Object.freeze({ aheadM: 30, underDeg: 8 });   // the craft in the view: 30 m ahead, 8° under the view's axis
 

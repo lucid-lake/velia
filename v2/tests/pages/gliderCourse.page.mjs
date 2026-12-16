@@ -25,10 +25,10 @@ try {
   check(await row() === null, 'the course row hidden with Sail picked');
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
   check(await row() === 'Free flight', `the Glider picked: the course row reads ${await row()}`);
-  // the plate: Free flight and the three courses, no medal yet; a pick is the row's word
+  // the plate: Free flight and the four courses, no medal yet; a pick is the row's word
   await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
   const plate = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc^="course:"]')].map((b) => [b.dataset.pc, b.querySelector('.nm').textContent, [...b.querySelectorAll('.mw')].map((w) => w.dataset.medal ?? '').join('')]), null, 'the course plate');
-  check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
+  check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time|Runway 18' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
   // the skipper's lines from here on (the flight's tips go through it)
@@ -47,6 +47,10 @@ try {
   const to = (380 * Math.PI) / 180, aw = c0.wind;
   check(Math.hypot(aw[0] - Math.sin(to) * 2, aw[1] + Math.cos(to) * 2) < 0.05 && Math.abs(c0.hour - 12) < 0.1 && c0.air.live === 0,
     `The Narrows' own air: wind ${JSON.stringify(aw)} m/s at ${c0.hour} h, ${c0.air.live} thermals`);
+  // the top bar's Conditions read the course's wind (2 m/s from 200 deg: 4 kn S), not the lake's
+  const pill = () => t.eval(() => document.querySelector('.xt[data-x=cond] .w')?.textContent ?? '', null, 'the Conditions pill');
+  await t.pause(300);
+  check(await pill() === '· 4 kn S', `the Conditions pill reads the course's wind: ${JSON.stringify(await pill())}`);
   await t.until(() => window.__velia.played.get('glider').stats().course?.state === 'run', null, { what: 'the go', within: 4, step: 1 / 30 });
   const hud = await t.eval(() => { const el = document.getElementById('lk-ghud'); return { on: !!el?.checkVisibility() && el.dataset.on != null, text: el?.innerText ?? '', box: el?.getBoundingClientRect().toJSON() }; }, null, 'the HUD');
   check(hud.on && /1 \/ 8/.test(hud.text) && /Bronze|Silver|Gold/.test(hud.text), `the HUD shows the clock, 1 / 8 and the mark to beat: ${JSON.stringify(hud.text)}`);
@@ -145,6 +149,8 @@ try {
   await t.until(() => !window.__velia.played.get('glider').stats().active, null, { what: 'back to the boat', within: 3, step: 1 / 30 });
   const off = await t.eval(() => ({ hud: !!document.getElementById('lk-ghud')?.checkVisibility(), course: window.__velia.played.get('glider').stats().course }), null, 'after T');
   check(!off.hud && off.course === null, `off: no HUD, no course (${JSON.stringify(off)})`);
+  await t.pause(300);
+  check(await pill() !== '· 4 kn S', `off: the Conditions pill reads the lake's wind again: ${JSON.stringify(await pill())}`);
   check(t.errors.length === 0, `no page errors (${t.errors.join(' | ')})`);
   await t.close();
 } catch (e) {
