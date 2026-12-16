@@ -11,7 +11,7 @@
 //     ground (m); passed: { i, k } the gate just passed and its alpha share (1 … 0), or null
 //   const G = createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa, depthFormat, height });
 //   G.setCourse(course | null)   G.setNext(i, dt) (each course frame: the next gate, the frame's step for the passed gate's fade)
-//   G.draw(pass, c) (scene.clear, frame bind group 0 already set)   G.stats
+//   G.draw(pass, c) (scene.clear, frame bind group 0 already set)   G.free() (air mode left: the buffer given back)   G.stats
 import { RACE_LINES_WGSL, SEG_FLOATS, LINE_METRIC } from './raceLines.js';
 
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
@@ -86,9 +86,14 @@ export function gateSegments(course, next, groundAt, out, passed = null) {
 
 export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', height }) {
   const f32 = new Float32Array(MAX_GATE_SEGMENTS * SEG_FLOATS), bytes = f32.byteLength;
-  const sbuf = device.createBuffer({ label: 'glider-gates', size: bytes, usage: BUF.STORAGE | BUF.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'glider-gates', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } }] });
-  const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: sbuf } }] });
+  // the segments' buffer: made on the first course, given back by free() when air mode is left
+  let sbuf = null, bg = null;
+  const bufs = () => {
+    if (sbuf) return;
+    sbuf = device.createBuffer({ label: 'glider-gates', size: bytes, usage: BUF.STORAGE | BUF.COPY_DST });
+    bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: sbuf } }] });
+  };
   const m = reg.shader('glider-gates', RACE_LINES_WGSL(frameStruct));
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   reg.add('glider-gates', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bgl] }), vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
@@ -98,6 +103,7 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
   const write = (next) => {
     stats.next = next;
     stats.count = gateSegments(course, next, height, f32, stats.passed);
+    bufs();
     if (stats.count) device.queue.writeBuffer(sbuf, 0, f32.buffer, 0, stats.count * SEG_FLOATS * 4);
     stats.uploads++;
   };
@@ -116,6 +122,10 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
       if (!course || !stats.count) return;   // outside a course: nothing recorded
       pass.setPipeline(reg.get('glider-gates')); pass.setBindGroup(1, bg);
       pass.draw(6, stats.count); c.calls++; c.triangles += 2 * stats.count; stats.draws++;
+    },
+    free() {
+      sbuf?.destroy?.(); sbuf = null; bg = null; course = null;
+      Object.assign(stats, { course: null, next: null, count: 0, passed: null });
     },
   };
 }

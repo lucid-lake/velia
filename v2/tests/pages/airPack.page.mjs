@@ -53,7 +53,12 @@ const GPU_BYTES = () => {
   window.__gpuBytes = (prefix = '') => { let n = 0; for (const [label, b] of live.values()) if (label.startsWith(prefix)) n += b; return n; };
 };
 const veilUp = () => { const v = document.querySelector('body > div[data-veil="page"]'); return !v || +getComputedStyle(v).opacity < 0.05; };
-const flying = () => { const V = window.__velia; return V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft'; };
+// the first pick stands on a hill launch's ramp until the run: start it, as a held W does (gliderHands does the same)
+const flying = () => {
+  const V = window.__velia, g = V.played.as === 'glider' ? V.played.get('glider') : null, st = g?.stats?.().state;
+  if (st === 'stand') g.runNow();
+  return st === 'aloft';
+};
 const bootDesk = (extra = {}) => h.boot({ viewport: [1280, 720], query: Q, person: true, init: [[GPU_BYTES]], ...extra,
   ready: () => document.getElementById('lk-load')?.dataset.state === 'home' && !!document.querySelector('#lk-load .lk-ledger [data-vb=glider]') });
 // the first card's Glider, then Launch
@@ -124,7 +129,9 @@ try {
       await pickOnCard(t);
       await t.until(() => {
         const V = window.__velia, v = document.querySelector('body > div[data-veil="page"]');
-        return V.played.as === 'glider' && V.played.get('glider')?.stats?.().state === 'aloft' && (!v || +getComputedStyle(v).opacity < 0.05);
+        const g = V.played.as === 'glider' ? V.played.get('glider') : null, st = g?.stats?.().state;
+        if (st === 'stand') g.runNow();   // the ramp's run, as in flying
+        return st === 'aloft' && (!v || +getComputedStyle(v).opacity < 0.05);
       }, null, { what, within: 60, timeout: 120000, step: 1 / 30, alsoWall: true });
       return Date.now() - t0;
     };
