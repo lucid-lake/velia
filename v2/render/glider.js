@@ -315,13 +315,13 @@ export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0
   numeral: Object.freeze([0.58, 0.032, 0.058, 0.00035]), arcs: Object.freeze([Object.freeze([2, 4.7]), Object.freeze([4.7, 6.5])]),
   plate: Object.freeze([0.058, 0.021]), figure: Object.freeze([0.0072, 0.0022, 0.0042]),
   wear: Object.freeze({ at: Object.freeze([[-0.03, -0.02, 0.065, 0.04], [0.105, -0.08, 0.03, 0.022]].map(Object.freeze)), cellM: 0.006, cut: 0.82 }) });
-// the paraglider's harness (linear): the seat's and the back's Cordura, the airbag's matte nylon (a faded navy-charcoal cloth a shade
-// apart from the seat's, never a glossy saturated blue: an inflatable's), the seat's piping a welt a shade under the Cordura (a pale piping read as a hard plastic lip) and
-// its distance out along the seat's sides (m), the airbag's sewn panels' length (m), the seams' shade (the share of the cloth's colour
-// in a seam's groove) and their groove's depth (m), the reserve's handle (its centre along and
-// up, m; its colour)
-export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.07, 0.072, 0.078]), airbag: Object.freeze([0.042, 0.046, 0.06]), pipe: Object.freeze([0.045, 0.046, 0.05]),
-  pipeX: 0.19, panelM: 0.12, seam: 0.6, seamM: 0.004, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.42, 0.41, 0.38]) });
+// the paraglider's harness (linear): the seat's and the back's Cordura a dark navy (the harness's cloth, never a pale grey slab), the
+// airbag's matte nylon a navy-charcoal a shade apart from it (never a glossy saturated blue: an inflatable's), the seat's piping a welt
+// a shade under the Cordura (a pale piping read as a hard plastic lip) and its distance out along the seat's sides (m), the airbag's
+// sewn panels' length (m), the seams' shade (the share of the cloth's colour in a seam's groove) and their groove's depth (m), the
+// reserve's handle (its centre along and up, m; its colour: a worn sand webbing loop, never a pale plastic tag)
+export const PARA_HARNESS = Object.freeze({ seat: Object.freeze([0.020, 0.024, 0.044]), airbag: Object.freeze([0.029, 0.032, 0.042]), pipe: Object.freeze([0.012, 0.014, 0.024]),
+  pipeX: 0.19, panelM: 0.12, seam: 0.6, seamM: 0.004, handle: Object.freeze([-0.02, -0.15]), handleC: Object.freeze([0.12, 0.105, 0.075]) });
 // the paraglider's risers (linear): the webbing, its bar-tacks' thread and their spacing (m), the front riser's coloured tab's length
 export const RISER_LOOK = Object.freeze({ web: Object.freeze([0.035, 0.04, 0.065]), tack: Object.freeze([0.30, 0.30, 0.28]), tackM: 0.07, tabM: 0.06 });
 // the paraglider's canopy: its colours by span (paraMesh.js PARA_DYE); the lower skin's share of them; the cloth's finish (top, lower)
@@ -718,9 +718,9 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
     case ${SLOT.carabiner}u: { col = metalShade(v.world, n, ${v3(LOOK.steel)}, 0.35, 1.0, 1.0); }
     case ${SLOT.pod}u, ${SLOT.chute}u: {
       if (GI[${PR}].z > 0.5) {
-        // the paraglider's seated harness (PARA_HARNESS): the seat and the back in charcoal Cordura, a welt a shade darker along the
-        // seat's edges, the reserve's handle on the right of the seat; the airbag under the seat a faded navy matte nylon, its panels'
-        // seams soft grooves across it (seamM deep, darker in them), the cloth's creases along the body
+        // the paraglider's seated harness (PARA_HARNESS): the seat and the back in navy Cordura, a welt a shade darker along the
+        // seat's edges, the reserve's handle on the right of the seat; the airbag under the seat a navy-charcoal nylon, its panels'
+        // seams soft grooves across it (seamM deep, darker in them), the cloth's creases along the body; all of it matte cloth
         let crease = gn(vec2f(lp.z * 9.0, atan2(lp.y + 0.1, lp.x) * 3.0));
         let bag = v.slot == ${SLOT.chute}u;
         var alb = select(${v3(PARA_HARNESS.seat)}, ${v3(PARA_HARNESS.airbag)}, bag) * (0.9 + 0.2 * crease);
@@ -731,7 +731,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let hq = vec2f(lp.z - ${f(PARA_HARNESS.handle[0])}, lp.y - ${f(PARA_HARNESS.handle[1])});
         let handle = select(0.0, 1.0 - smoothstep(-0.002, 0.002, rbox(hq, vec2f(0.04, 0.015), 0.008)), !bag && lp.x > 0.15);
         alb = mix(alb, ${v3(PARA_HARNESS.handleC)}, handle);
-        col = shadeM(v.world, n, alb, select(0.85, 0.95, bag), 0.0, select(0.3, 0.12, bag), select(mix(0.9, 0.5, handle), 1.0, bag), 0.0);
+        col = shadeM(v.world, n, alb, 0.95, 0.0, 0.12, mix(1.0, 0.5, handle), 0.0);
         return finish(col, v.pos.xy, v.world);
       }
       // the hang glider's harness in Cordura (POD_SIDE): one bag of near-black sides over a charcoal belly with a piped seam between, a

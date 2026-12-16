@@ -357,7 +357,8 @@ lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), 
 chase 24 m back (`sim/gliderCam.js` `GCAM_PARA`), a lower rush and the brakes' flutter (`audio/gliderMix.js` `VOICES`), its dial face to
 40 kn with a canopy mark and Vne at the bar's end. The canopy (`render/paraMesh.js`'s figures, the Blender model `v2/assets/gliders/para.glb`
 (`tools/gliders/build_free.py`): 45 cells bulging between their ribs on an arc, thinning and pulled taut toward the tips, the risers, the
-seated harness as one padded shell with soft rolled ends and its matte airbag; 198 lines from the risers drawn by code; the kayakers' figure
+seated harness as one padded navy shell (a webbed back protector, the seat's front a rolled bolster) with its matte airbag a rounded
+cushion under the seat and behind the hips; 198 lines from the risers drawn by code; the kayakers' figure
 seated with its hands on the toggles, in the flying kit Blender builds over it, `tools/gliders/build_kit.py`: a jacket with its collar
 and cuffs, gloves with gauntlets) swings 7.5 m over the pilot
 (`sim/glider/swing.js`, drawn only), bends its trailing edge with each brake, and drops to the ground ahead of the standing pilot after

@@ -75,7 +75,7 @@ test('the free-flight pilot\'s jacket: a dull dark nylon, its folds creases with
   assert.equal(S.expr('rough = ', { rough: 0.55, cloth: 1 }), SUIT.finish[0], 'wired: the nylon\'s roughness');
   assert.equal(S.expr('sheen = ', { sheen: 0.55, cloth: 1 }), SUIT.finish[1], 'wired: its grazing sheen');
   assert.ok(SUIT.finish[0] >= 0.9 && SUIT.finish[1] <= 0.25, 'matte, never a satin\'s pale rim');
-  const shade = (ridge) => wgslScope(SKIN, 'let nearA = ').expr('        alb *= ', { alb: 1, cloth: 1, ridge, cutLine: 1 });
+  const shade = (ridge) => wgslScope(SKIN, 'let nearA = ').expr('        alb *= ', { alb: 1, cloth: 1, ridge, cutLine: 1, gy: 0, mix: (a, b, t) => a + (b - a) * t });
   assert.ok(Math.abs(shade(-1) - (1 - SUIT.shade)) < 1e-9 && Math.abs(shade(1) - (1 + SUIT.lift)) < 1e-9, `valley ${shade(-1)}, ridge ${shade(1)}`);
   assert.ok(SUIT.lift < SUIT.shade / 2, 'the ridges paled far less than the valleys darken');
   const crease = (g) => wgslScope(SKIN, 'let drapeA = ').expr('let drapeA = ', { vnoise3: () => g, v: { bp: 0 }, vec3f: () => 0 });

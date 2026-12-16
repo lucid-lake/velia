@@ -162,14 +162,46 @@ test('each riser\'s top carries its steel maillon where the lines meet it (it sw
   assert.ok(RISER_LOOK.tackM >= 0.04 && RISER_LOOK.tackM <= 0.12, 'bar-tacks along the webbing');
 });
 
-test('the seated harness reads as cloth kit, never a toy\'s plastic: its Cordura and airbag off black, the airbag a matte faded navy with soft seams, the piping a welt, the reserve\'s handle on the seat\'s side', () => {
+test('the seated harness reads as cloth kit, never a toy\'s plastic: its Cordura a dark navy and the airbag a navy-charcoal a shade apart, both matte, the piping a welt, the reserve\'s handle on the seat\'s side', () => {
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
-  assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.04 && PARA_HARNESS.airbag[2] > 1.3 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
+  assert.ok(lum(PARA_HARNESS.seat) >= 0.015 && lum(PARA_HARNESS.seat) < 0.04 && PARA_HARNESS.seat[2] > 1.8 * PARA_HARNESS.seat[0], `the Cordura a dark navy (lum ${lum(PARA_HARNESS.seat).toFixed(3)}), never a pale grey slab`);
+  assert.ok(lum(PARA_HARNESS.airbag) >= 0.02 && PARA_HARNESS.airbag[2] > 1.3 * PARA_HARNESS.airbag[0] && sat(PARA_HARNESS.airbag) < sat(PARA_HARNESS.seat), 'the airbag a greyer navy-charcoal');
   assert.ok(sat(PARA_HARNESS.airbag) < 0.4, `a faded dye, never a saturated blue: ${sat(PARA_HARNESS.airbag).toFixed(2)}`);
   assert.ok(lum(PARA_HARNESS.pipe) < lum(PARA_HARNESS.seat) && PARA_HARNESS.seam < 1 && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the seams darker welts, never pale; the handle reads');
-  const sh = wgslScope(GLIDER_WGSL(''), '// the paraglider\'s seated harness (PARA_HARNESS)').args('shadeM(', { bag: true, handle: 0, mix: (a, b, t) => a + (b - a) * t, select: (a, b, c) => (c ? b : a) }, [3, 5, 6]);
-  assert.ok(sh[3] >= 0.9 && sh[5] <= 0.15 && sh[6] === 1, `the airbag matte cloth: rough ${sh[3]}, sheen ${sh[5]}, fabric ${sh[6]}`);
+  assert.ok(lum(PARA_HARNESS.handleC) < 0.15, `the handle a worn webbing loop, never a pale plastic tag: lum ${lum(PARA_HARNESS.handleC).toFixed(3)}`);
+  for (const bag of [true, false]) {
+    const sh = wgslScope(GLIDER_WGSL(''), '// the paraglider\'s seated harness (PARA_HARNESS)').args('shadeM(', { bag, handle: 0, mix: (a, b, t) => a + (b - a) * t, select: (a, b, c) => (c ? b : a) }, [3, 5, 6]);
+    assert.ok(sh[3] >= 0.9 && sh[5] <= 0.15 && sh[6] === 1, `${bag ? 'the airbag' : 'the seat and the back'} matte cloth: rough ${sh[3]}, sheen ${sh[5]}, fabric ${sh[6]}`);
+  }
   const h = PARA_HARNESS.handle; assert.ok(h[0] > -0.36 && h[0] < 0.17 && Math.abs(h[1] + 0.15) < 0.05, 'the handle on the seat cushion\'s side');
+});
+
+test('the harness\'s shape: the airbag one rounded cushion under the seat and behind the hips (no horn up the back), the back protector padded and webbed, the seat\'s front a rounded bolster', () => {
+  const N = M.runs.near, pts = (slot) => { const out = []; for (let i = N.first; i < N.first + N.count; i++) { const o = i * VF; if (M.data[o + 6] === slot) out.push([M.data[o], M.data[o + 1], M.data[o + 2]]); } return out; };
+  const bag = pts(SLOT.chute), shell = pts(SLOT.pod), web = pts(SLOT.strap);
+  // the airbag: its top no higher than just over the hips (y 0 at the hips), its back end a hand's width or so behind the back
+  // protector, never a scoop sweeping up behind it; under the seat it grows out of the shell's floor (its top inside the cushion)
+  const top = Math.max(...bag.map((p) => p[1])), aft = Math.max(...bag.map((p) => p[2])), backZ = Math.max(...shell.filter((p) => Math.abs(p[1] - 0.1) < 0.03).map((p) => p[2]));
+  assert.ok(top < 0.06, `the airbag's top ${top.toFixed(3)} m over the hips`);
+  assert.ok(aft - backZ < 0.15 && aft < 0.33, `its back end ${aft.toFixed(3)} m aft, ${(aft - backZ).toFixed(3)} m behind the back protector`);
+  const under = bag.filter((p) => p[2] > -0.1 && p[2] < 0.0), floor = Math.min(...shell.filter((p) => p[2] > -0.1 && p[2] < 0.0 && Math.abs(p[0]) < 0.1).map((p) => p[1]));
+  assert.ok(Math.max(...under.map((p) => p[1])) > floor, 'the airbag\'s top tucked inside the seat\'s cushion');
+  // its back end blunt: 2 cm in from its end it is still a third of its full depth deep
+  const depthAt = (z) => { const s = bag.filter((p) => Math.abs(p[2] - z) < 0.006); return Math.max(...s.map((p) => p[1])) - Math.min(...s.map((p) => p[1])); };
+  const full = Math.max(...[-0.1, 0, 0.1].map(depthAt));
+  assert.ok(depthAt(aft - 0.02) > full / 3, `its end ${depthAt(aft - 0.02).toFixed(3)} m deep against ${full.toFixed(3)} m: a dome, never a tip`);
+  // the back protector: its pillow swells the middle of the back out past its edges; two straps run down it
+  const backAt = (x) => Math.max(...shell.filter((p) => Math.abs(p[1] - 0.2) < 0.03 && Math.abs(p[0] - x) < 0.02).map((p) => p[2]));
+  assert.ok(backAt(0) - backAt(0.16) > 0.02, `the pillow ${((backAt(0) - backAt(0.16)) * 1000).toFixed(0)} mm proud of the back's edges`);
+  for (const sg of [1, -1]) {
+    const run = web.filter((p) => Math.abs(p[0] - sg * 0.105) < 0.025 && p[2] > 0.15 && p[1] > -0.05 && p[1] < 0.35);
+    assert.ok(run.length > 20, `the back's webbing on side ${sg}: ${run.length} points`);
+  }
+  // the seat's front: a roll (its front a few cm deep, not a board's edge) whose middle runs ahead of its corners
+  const fz = Math.min(...shell.map((p) => p[2])), front = shell.filter((p) => p[2] < fz + 0.04 && Math.abs(p[0]) < 0.05), fy = front.map((p) => p[1]);
+  assert.ok(Math.max(...fy) - Math.min(...fy) > 0.04, `the front edge rolled over ${((Math.max(...fy) - Math.min(...fy)) * 1000).toFixed(0)} mm`);
+  const cornerZ = Math.min(...shell.filter((p) => Math.abs(Math.abs(p[0]) - 0.15) < 0.01 && p[1] < -0.1).map((p) => p[2]));
+  assert.ok(cornerZ - fz > 0.02, `the front's middle ${((cornerZ - fz) * 1000).toFixed(0)} mm ahead of its corners: rounded in plan`);
 });
 
 test('the pilot sits in the harness, not on a chair: side panels wrap each hip from the back protector to the seat\'s front and up to the carabiner; leg loops round the thighs', () => {

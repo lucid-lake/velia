@@ -121,11 +121,11 @@ export const COCKPIT_BOUNCE = Object.freeze({ k: 0.22, warm: Object.freeze([1.0,
 // the flight suit's finish (the free-flight pilots' jacket and trousers: the nylon's roughness and its grazing sheen) and its folds (m: the sleeves' drape, its rate along the arm and round it, drapeK, per m, and the footprint it fades over,
 // drapeFade, m of the bind frame per pixel; the elbow's creases, the wind's ripples along the arm; pull: the sailplane pilot's
 // shirt creased by the harness's shoulder straps, their depth, their rate across and their slant down the chest, rad/m; shade: the valleys' and the
-// ridges' share of the cloth's colour: shade the valleys' darkening, lift the ridges' paling), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
-// their rate along the leg, rad/m, the noise that bends them, rad, and how far each one's depth runs apart, 0 … 1: never a stack of
-// even rings); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
+// ridges' share of the cloth's colour: shade the valleys' darkening, lift the ridges' paling, legShade the trousers' share of shade), deeper than a paddler's shirt; the trousers' creases over a bent knee bunched unevenly (knee:
+// their rate along the leg, rad/m, the noise that bends them, rad, how far each one's depth runs apart, 0 … 1: never a stack of
+// even rings, and their depth's share of crease: shallow, broad folds, never deep swirls that shine like latex round a bent knee); the cloth's weave gone once a pixel covers weave[0] m (fully by weave[1]), before its mottle stipples a close thigh
 export const SUIT = Object.freeze({ finish: Object.freeze([0.95, 0.18]), drape: 0.018, drapeK: Object.freeze([4, 28]), drapeFade: Object.freeze([0.012, 0.03]), crease: 0.009, ripple: 0.009,
-  pull: Object.freeze([0.0035, 70, 40]), shade: 0.6, lift: 0.15, knee: Object.freeze([110, 16, 0.8]), weave: Object.freeze([0.0004, 0.0012]) });
+  pull: Object.freeze([0.0035, 70, 40]), shade: 0.6, lift: 0.15, legShade: 0.3, knee: Object.freeze([60, 6, 0.8, 0.12]), weave: Object.freeze([0.0004, 0.0012]) });
 export const PILOT_SKIN_SWAPS = Object.freeze([
   ['  sunVis = 1.0;   // every paddler sees the whole sun (the hang glider\'s pilot\'s twin swaps this line: render/gliderPilot.js)',
     `  if (INS[I + 3u].w > 0.5 && ${HEAD_CUT_WGSL}) { discard; }
@@ -205,7 +205,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   // the trousers' creases at the knee, bunched unevenly (SUIT.knee); the elbow's as the kayakers'
   ['        let crease = sin(y * 150.0 + wob * 7.0) * knee + sin(ax * 165.0 + wob * 7.0) * elb;',
     `        let kneeK = 1.0 + ${SUIT.knee[2].toFixed(3)} * (2.0 * vnoise3(v.bp * vec3f(9.0, 3.0, 9.0) + 5.3) - 1.0);
-        let crease = sin(y * ${SUIT.knee[0].toFixed(1)} + wob * ${SUIT.knee[1].toFixed(1)} + drape * 9.0) * kneeK * knee + sin(ax * 165.0 + wob * 7.0) * elb;`],
+        let crease = sin(y * ${SUIT.knee[0].toFixed(1)} + wob * ${SUIT.knee[1].toFixed(1)} + drape * 9.0) * kneeK * ${SUIT.knee[3].toFixed(3)} * knee + sin(ax * 165.0 + wob * 7.0) * elb;`],
   // the weave's mottle gone sooner (SUIT.weave): at a close thigh it stippled
   ['      let weave = (vnoise3(v.bp * 190.0) - 0.5) * (1.0 - smoothstep(0.0015, 0.005, fp));',
     `      let weave = (vnoise3(v.bp * 190.0) - 0.5) * (1.0 - smoothstep(${SUIT.weave[0]}, ${SUIT.weave[1]}, fp));`],
@@ -227,8 +227,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let h = (0.006 * drape * gy + ${SUIT.crease.toFixed(4)} * crease + 0.002 * gath + ${SUIT.pull[0].toFixed(4)} * pull) * near
           + (${SUIT.drape.toFixed(4)} * drapeA * gx + ${SUIT.ripple.toFixed(4)} * ripple) * nearA;`],
   // the folds' valleys in their own shade, the ridges only a little paler (SUIT.lift): a ridge as bright as a valley is dark read as a
-  // satin's gloss on the saturated blue
-  ['        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));', `        alb *= 1.0 + cloth * (${SUIT.shade.toFixed(3)} * min(ridge, 0.0) + ${SUIT.lift.toFixed(3)} * max(ridge, 0.0) + 0.1 * (1.0 - cutLine));`],
+  // satin's gloss on the saturated blue; the trousers' valleys a share of it (SUIT.legShade: deep dark folds round a knee read as latex)
+  ['        alb *= 1.0 + cloth * (0.07 * ridge + 0.1 * (1.0 - cutLine));', `        alb *= 1.0 + cloth * (${SUIT.shade.toFixed(3)} * mix(1.0, ${SUIT.legShade.toFixed(3)}, gy) * min(ridge, 0.0) + ${SUIT.lift.toFixed(3)} * max(ridge, 0.0) + 0.1 * (1.0 - cutLine));`],
 ]);
 // the twin's text (pure; v2/tests/glider-pilot.test.mjs checks every swap lands)
 export function pilotSkinWgsl(fs) {

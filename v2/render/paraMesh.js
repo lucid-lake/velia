@@ -95,7 +95,7 @@ export const PARA_PLANFORM = Object.freeze([[0, zLE(0)], [arcAt(1)[0], zLE(1)], 
 // middle (the hips' padding); the leg loops round each thigh (their centre on the right, their radius)
 export const HARNESS_SIDE = Object.freeze({ backLow: Object.freeze([0.20, -0.10, 0.12]), seatFront: Object.freeze([0.21, -0.14, -0.18]),
   backTop: Object.freeze([0.185, 0.31, 0.19]), cara: Object.freeze([0.195, 0.26, 0.0]), bulge: 0.025,
-  loop: Object.freeze({ c: Object.freeze([0.10, -0.01, -0.13]), r: 0.088 }) });
+  loop: Object.freeze({ c: Object.freeze([0.10, -0.01, -0.13]), r: 0.098 }) });
 // ── the pilot, seated: the torso leaning back 20°, the thighs on the seat, the shins hanging forward; for the landing (k → 1) standing
 // with the legs under the hips. Hands on the brake toggles at the risers; each brake brings its hand down toward the hip ──
 export const SEAT_LEAN_DEG = 20;
