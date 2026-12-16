@@ -5,7 +5,8 @@
 // the seated pilot's sill shade, the hang glider pod's centre seam, its weave and its sheen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GLIDER_WGSL, POD_FOLD, POD_CLOTH, COMPASS_GLASS } from '../render/glider.js';
+import { GLIDER_WGSL, POD_FOLD, POD_CLOTH, COMPASS_GLASS, FRAME_LOOK } from '../render/glider.js';
+import { COCKPIT_SUN } from '../render/sailplaneMesh.js';
 import { GLIDER_LOOK_WGSL, COAT, LOOK } from '../render/gliderLook.js';
 import { pilotSkinWgsl } from '../render/gliderPilot.js';
 import { SLOT } from '../render/gliderMesh.js';
@@ -42,9 +43,13 @@ test('the panel\'s instrument screws are painted: dull steel heads, their slot d
   assert.ok(Math.abs(alb(0) - 0.3) < 1e-9, 'the head'); assert.ok(Math.abs(alb(1) - 0.02) < 1e-9, 'the slot');
 });
 
-test('the canopy\'s frame (u 1: the shell\'s lip round the opening and the cross tube) in the white gelcoat, never the black seal it wore', () => {
-  const alb = wgslScope(W, 'let wear = gn(vec2f(v.lp.z * 25.0').args('paint(', { v: { world: 0, lp: { z: 0, x: 0 } }, n: 0, gn: () => 1, vec2f: () => 0, vec3f: first, wear: 1 }, [2])[2];
-  assert.ok(Math.abs(alb - LOOK.gelcoat[0]) < 1e-9, `the frame in the airframe's own gelcoat: ${alb}`);
+test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged gelcoat under the acrylic, never a clean paper white; its walls darker the deeper they run', () => {
+  const at = (dep) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));'), env = { v: { uc: { y: dep }, lp: { x: 0, y: 0, z: 0 } }, aa: 1, gn: () => 0.5, gh: () => 0, vec2f: () => 0, vec3f: first };
+    const L = S.lets(['dep', 'occ', 'grime', 'chip'], env), alb = S.expr('var alb = ', { ...env, ...L }); return { ...L, alb, args: S.args('paint(', { ...env, ...L, alb, n: 0 }, [2, 5, 6]) }; };
+  const lip = at(0), wall = at(FRAME_LOOK.wallM * 1.5);
+  assert.ok(lip.alb < LOOK.gelcoat[0] * 0.8 && lip.alb > 0.3, `the lip's aged gelcoat ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
+  assert.ok(Math.abs(lip.args[5] - COCKPIT_SUN.glass) < 1e-9 && Math.abs(lip.args[6] - COCKPIT_SUN.glass) < 1e-9, 'lit through the smoked acrylic');
+  assert.ok(Math.abs(wall.occ - FRAME_LOOK.deep) < 1e-9 && wall.args[5] < 0.5 * lip.args[5] + 1e-9, `the walls down in the cockpit darker: ${wall.args[5].toFixed(3)}`);
 });
 
 test('the compass glass carries the sun\'s tight glint over its card', () => {

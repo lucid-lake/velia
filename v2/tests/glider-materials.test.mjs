@@ -110,9 +110,11 @@ test('the pod\'s face: each instrument\'s screws outside its bezel, the placards
   }
   const lim = PANEL.placards.filter((c) => c[4] === PLACARD.limits);
   assert.ok(lim.length === 1 && lim[0][2] <= 0.045 && lim[0][3] <= 0.035 && PANEL.placards.some((c) => c[4] === PLACARD.warning), 'one limits card, a small one, and a warning card');
-  // the limits card black with a white heading and a red band over its white print (the photo's); the labels white with dark print
-  const base = (fromTop) => { const S = wgslScope(W, 'let head = step(fromTop'), L = S.lets(['head', 'band'], { fromTop }); return S.expr('base = ', { ...L, vec3f: (a) => a }); };
-  assert.ok(base(0.6) < 0.03 && base(0.25) > 0.3 && base(0.05) > 0.5, `black ${base(0.6)}, the red band ${base(0.25)}, the white heading ${base(0.05)}`);
+  // the limits card black with a red band under its heading, a white keyline round its edge and white print on both (the photo's)
+  const card = (fromTop, edge) => { const S = wgslScope(W, '// the limits card as the photo'), L = S.lets(['band', 'key'], { fromTop, d: { x: -edge, y: -edge }, aa: 1e-5, gline: (x, w) => Math.max(0, 1 - Math.abs(x) / w) });
+    return [S.expr('base = ', { ...L, vec3f: (a) => a }), S.expr('inkC = ', { vec3f: (a) => a })]; };
+  assert.ok(card(0.6, 0.01)[0] < 0.03 && card(0.25, 0.01)[0] > 0.3 && card(0.6, 0.0012)[0] > 0.5 && card(0.6, 0.01)[1] > 0.5,
+    `black ${card(0.6, 0.01)[0]}, the red band ${card(0.25, 0.01)[0]}, the keyline ${card(0.6, 0.0012)[0]}, the print ${card(0.6, 0.01)[1]}`);
 });
 
 test('the compass\'s domed glass mirrors the sky under a white card\'s light: a bright sky near the sun never fills the dome', () => {

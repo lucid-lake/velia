@@ -375,14 +375,18 @@ mirror take it). With them: the double-tapered 15 m wing with its winglets that 
 as their own nodes on their hinges, the T-tail and its bullet, the wheels and their doors, three levels and the inside seen through the
 glass; the kayakers' figure semi-reclined in a cap; white gelcoat. From the seat (the eye 0.28 m over the axis, pitched 6° down, a 60°
 lens: since 2026-12-15, was 13° and 70°) the cockpit model (`sailplane-cockpit.glb`, fetched only the first time the eye sits in the
-cockpit and drawn in the inside's place) shows the cockpit of the reference photo: the canopy frame's white arch round a club sailplane's
+cockpit and drawn in the inside's place) shows the cockpit of the reference photo: the canopy frame's arch round a club sailplane's
 narrow instrument pod sitting low ahead of the knees (`PANEL_POD`, `podAt`: its black face with three round instruments in bezels, the
 airspeed on the flight's airspeed, the vario on the total-energy climb, the altimeter on the height; the small black limits card with
-its white heading and red band, the labels and a warning card, their print in lines of words; the radio's LCD; a flocked shroud forward
-to the bulkhead under the frame), the compass's dark sphere in its square black housing on a post on the pod's top, over the arch, the
-white cross tube under the pod and the saturated yellow T of the tow release, the stick, the airbrake's blue and the trim's green
-levers, the pedals, the light grey tub dark in the footwell, the frame's white lip along the sills, the red yaw string taped on the
-windscreen over the compass (`render/yawString.js`: it streams aft in the airflow and its free end swings with the slip; at rest with no
+its red band and white keyline, the labels and a warning card, their print in lines of words; numerals on the instruments; the radio's
+LCD in its faceplate; a few pale chips in the matte black paint; a flocked shroud forward to the bulkhead under the frame), the
+compass's dark sphere in its square black housing (a screw in each corner) on the visor's lip, its lower part over the panel's top and the
+arch running behind its middle, the grey painted cross tube under the pod and the saturated yellow T of the tow release, the stick, the
+airbrake's blue and the trim's green levers, the pedals, the light grey tub dark in the footwell; the frame round the opening the
+fuselage's own moulded lip (`FRAME_CODE`: an aged gelcoat under the acrylic, rounded over its thickness by Blender's bevel so it carries a
+soft highlight, its walls darker and grimed the deeper they run, a dark rubber seal where the glass sits on it); the red yaw string taped
+on the outside of the windscreen on its centre line, its clear tape tab just over the compass's housing (Blender lays both on the modelled
+glass; `render/yawString.js`: it streams aft in the airflow and its free end swings with the slip along the pane's curve; at rest with no
 air, after a jump in the attitude and once another craft is flown), and the glass seen from inside (whichever way the eye looks from
 the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's soft sheen where the bubble turns
 away). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance

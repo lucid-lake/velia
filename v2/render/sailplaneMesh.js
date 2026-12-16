@@ -57,16 +57,26 @@ export const BODY = Object.freeze({ noseZ: -2.75, rows: Object.freeze([
 // fuselage's top at its peak (at peakAt along it), rising from the frame as a windscreen by pow (under 1: steep off the frame, so the
 // compass over the pod sits under the glass)
 export const CANOPY = Object.freeze({ z0: -1.86, z1: -0.50, sweepF: 0.24, sweepB: 0.10, bulgeM: 0.175, peakAt: 0.55, pow: 0.5, panelZ: -1.78 });
-// the compass on its post on the pod's top (m), sitting over the canopy's front frame as the pilot sees it, under the windscreen: the
-// post's foot ahead of the face by back (negative: behind it, on the visor), its height and radius; the black sphere's radius and its
-// square black housing's depth (box: the housing's half width in the sphere's radius, boxH its half height), its lip standing proud
-// of the window as a shade; tilted back toward the pilot by tiltDeg; the sphere's face (u, c: −1 … 1 across it) drawn by the shader:
-// the card's band turning to the heading behind the lubber's cross
-export const COMPASS = Object.freeze({ back: -0.03, r: 0.032, depth: 0.035, tiltDeg: 80, postM: 0.025, postR: 0.009, box: 1.3, boxH: 1.4, dome: 0.75 });
-// the yaw string: red wool taped on the glass's front ahead of the pilot (from z0 + at, len long, w wide, in n pieces; its tape's half
-// size), its free end trailing aft; it streams in the airflow (flutterM: its free end's flutter at 30 m/s) and swings with the slip
-// (render/yawString.js; the vertex shader, render/glider.js)
-export const YAW_STRING = Object.freeze({ at: 0.10, len: 0.22, w: 0.004, n: 8, tapeM: 0.009, flutterM: 0.003 });
+// the compass (m), as the photo's club sailplane carries it: a square black housing mounted on the visor's lip, its back against the
+// lip (the visor's plane), its middle lift over the pod's top, so its lower part hangs in front of the panel's top and the canopy's
+// front frame runs behind it under its middle, as the pilot sees it, well under the windscreen; on its post from the pod's top
+// (its foot ahead of the face by back, negative: behind it, on the visor; its radius) into the housing's back; the black sphere's
+// radius and the housing's depth (box: its half width in the sphere's radius, boxH its half height), its lip standing proud of the
+// window as a shade, a screw in each corner of the window's bezel (screw: its place on the diagonal as a share of the half sizes,
+// its head's radius); its face turned down toward the pilot's eye by tiltDeg past upright (90); the sphere's face (u, c: −1 … 1
+// across it) drawn by the shader: the card's band turning to the heading behind the lubber's cross
+export const COMPASS = Object.freeze({ back: -0.03, lift: 0.05, r: 0.04, depth: 0.03, tiltDeg: 92, postR: 0.009, box: 1.5, boxH: 1.6, dome: 0.75,
+  screw: Object.freeze([0.74, 0.0028]) });
+// the yaw string: red wool taped on the outside of the windscreen on its centre line (from z0 + at, len long, w wide, in n pieces),
+// its tape just over the compass's housing as the pilot sees it; Blender lays both on the modelled glass (liftM: the wool off the
+// pane; tape: the clear tape's half sizes across and along, tapeLiftM its lift, over the wool's end); its free end trailing aft, it
+// streams in the airflow (flutterM: its free end's flutter at 30 m/s) and swings with the slip along the pane's curve (render/yawString.js;
+// the vertex shader, render/glider.js)
+export const YAW_STRING = Object.freeze({ at: 0.105, len: 0.22, w: 0.005, n: 8, liftM: 0.0015, tape: Object.freeze([0.012, 0.011]), tapeLiftM: 0.0025, flutterM: 0.003 });
+// the parts of the slot frame by their code (u): black satin (the stick, the levers, the bezels), the shell's gelcoat round the
+// opening (c: its depth from the opening's edge, m), the canopy's rubber seal, the yaw string's clear tape (c: its share across), the
+// cockpit's painted steel cross tube, a steel screw head
+export const FRAME_CODE = Object.freeze({ satin: 0, gelcoat: 1, seal: 2, tape: 3, tube: 4, screw: 5 });
 // the winglets (m): each rises from the wing's section at `from` (its span share) on a bend of bendM to h over it, canted out cantDeg
 // from upright, its chord down to tipChord and its leading edge swept back sweepM at the top
 export const WINGLET = Object.freeze({ from: 0.973, h: 0.42, bendM: 0.14, cantDeg: 12, tipChord: 0.2, sweepM: 0.22 });
@@ -76,7 +86,7 @@ export const DOOR = Object.freeze({ code: 30, gapM: 0.002, seamM: 0.004, openDeg
 // the instrument pod: a narrow moulded box sitting low ahead of the pilot's knees, its black face at CANOPY.panelZ (PANEL_POD: half wide at its
 // foot y0, its top an arch up to top: a superellipse of power e), its flocked shroud running forward from a visor visorM proud of the
 // face to the bulkhead under the canopy's front frame, narrowing and dropping (to frontHalf wide, dropM lower) to stay under the
-// frame's arch; the bulkhead closes the nose's inside at the frame (CANOPY.z0), so round the pod the frame's white arch, the cockpit's
+// frame's arch; the bulkhead closes the nose's inside at the frame (CANOPY.z0), so round the pod the frame's gelcoat arch, the cockpit's
 // walls and the side glass show, as in the seat of a club sailplane
 // its round instruments (render/glider.js PANEL paints their faces): the vario low on the left, the airspeed high right of the middle,
 // the altimeter low on the right, each [x, y, radius] in the face's plane; each bezel a tube bezelR round standing bezelM proud

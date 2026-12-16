@@ -5,7 +5,7 @@
 // build's temporary folder kept inside renders/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WING, WINGLET, WHEELS, DOOR, CANOPY, YAW_STRING, TAIL, bodyAt, bulgeAt, wingAt, BODY } from '../render/sailplaneMesh.js';
+import { WING, WINGLET, WHEELS, DOOR, CANOPY, YAW_STRING, TAIL, FRAME_CODE, bodyAt, bulgeAt, wingAt, BODY } from '../render/sailplaneMesh.js';
 import { GLIDER_WGSL, SAIL_GEAR, createGliderRender } from '../render/glider.js';
 import { yawSwing, yawRest, YAW } from '../render/yawString.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
@@ -14,7 +14,7 @@ import { wgslScope } from './helpers/wgslEval.mjs';
 import { tmpDir } from '../../tools/gliders/build.mjs';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { sailMesh, sailCockpit, verts, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
+import { sailMesh, sailCockpit, verts, glassY, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL('');
 
@@ -49,11 +49,11 @@ test('the yaw string: red wool on the glass ahead of the pilot, taped at its fro
   const wool = verts(sailCockpit(), 'cockpit').filter((v) => v.slot === SLOT.wool);
   assert.ok(wool.length > 0 && !verts(sailMesh(), 'near', 'inside', 'mid', 'far').some((v) => v.slot === SLOT.wool), 'in the cockpit model only');
   for (const v of wool) {
-    const b = bodyAt(v.p[2]), glass = b.yc + b.top + bulgeAt(v.p[2]);
-    assert.ok(Math.abs(v.p[1] - glass) < 0.006 && Math.abs(v.p[0]) < 0.01, `on the glass at ${v.p.map((x) => x.toFixed(3))}`);
+    const gap = v.p[1] - glassY(v.p[0], v.p[2]);
+    assert.ok(gap > 0 && gap < 0.004 && Math.abs(v.p[0]) < 0.01, `lying on the outside of the modelled glass at ${v.p.map((x) => x.toFixed(3))}: ${(gap * 1000).toFixed(1)} mm`);
   }
   const zAt = (u) => wool.filter((v) => Math.abs(v.u - u) < 1e-6).map((v) => v.p[2]);
-  assert.ok(Math.min(...zAt(0)) >= CANOPY.z0 + YAW_STRING.at - 1e-4 && Math.max(...zAt(1)) > Math.max(...zAt(0)) + 0.9 * YAW_STRING.len, 'taped at its front, trailing aft');
+  assert.ok(Math.abs(Math.min(...zAt(0)) - (CANOPY.z0 + YAW_STRING.at)) < 0.002 && Math.max(...zAt(1)) > Math.max(...zAt(0)) + 0.9 * YAW_STRING.len, 'taped at its front, trailing aft');
   // the vertex shader's whole line: the free end swung across by tan(swing) of its length (the swing from its own channel of the record,
   // GI[GR].z, the others apart), the taped end held; its flutter by the airspeed
   const x = (z, u, swing, V = 0) => {
@@ -68,6 +68,33 @@ test('the yaw string: red wool on the glass ahead of the pilot, taped at its fro
     return S.expr('p.x += ', { along, uc: { x: 1 }, GI: new Proxy([], { get: (t, k) => (k === '3' ? r3 : r) }), tan: Math.tan }); };
   assert.ok(flutter(0) === 0 && Math.abs(flutter(30)) > 0.3 * YAW_STRING.flutterM && Math.abs(flutter(60) - 1.5 * flutter(30)) < 1e-9, `its flutter in the air: ${flutter(30)}`);
   assert.ok(BODY.noseZ < CANOPY.z0, 'ahead of the pilot under the glass');
+});
+
+test('the yaw string\'s taped end on the canopy\'s outer face (within 1 cm of the modelled glass) under a clear tape tab; swung by a slip, its free end lies on the pane, never in the air', () => {
+  const ck = verts(sailCockpit(), 'cockpit'), wool = ck.filter((v) => v.slot === SLOT.wool), root = wool.filter((v) => v.u === 0);
+  const gap = (p) => p[1] - glassY(p[0], p[2]);
+  assert.ok(root.length > 0, 'its taped end');
+  for (const { p } of root) assert.ok(gap(p) >= 0 && gap(p) < 0.01, `the taped end ${(gap(p) * 1000).toFixed(1)} mm off the glass at ${p.map((x) => x.toFixed(3))}`);
+  // the tape: a tab on the glass across the wool's end, over it
+  const tape = ck.filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.tape), r = root[0].p;
+  const xs = tape.map((v) => v.p[0]), zs = tape.map((v) => v.p[2]);
+  assert.ok(tape.length > 0 && tape.every((v) => gap(v.p) > 0 && gap(v.p) < 0.005), 'the tape on the glass');
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 0.015 && Math.min(...xs) < r[0] && Math.max(...xs) > r[0] && Math.min(...zs) < r[2] && Math.max(...zs) > r[2], 'a tab across the wool\'s end');
+  assert.ok(YAW_STRING.tapeLiftM > YAW_STRING.liftM, 'the tape over the wool');
+  // the vertex shader's whole move of the free end: across by the slip (p.x), down the pane's curve as it goes (p.y)
+  const R = BODY.rows, sailSec = (z) => { let s = [R[0][1], R[0][2], R[0][3]];
+    for (let i = 1; i < R.length; i++) { const t = Math.min(1, Math.max(0, (z - R[i - 1][0]) / (R[i][0] - R[i - 1][0]))); s = s.map((x, k) => x + (R[i][k + 1] - x) * t); }
+    return { x: s[0], y: s[1], z: s[2] + bulgeAt(z) }; };
+  const swung = (v, swing) => {
+    const S = wgslScope(W, 'let along = max(p.z'), { along } = S.lets(['along'], { p: { z: v.p[2] } }), row = { x: 0, y: 0, z: swing, w: 0 }, r3 = { x: 1, y: 0, z: 0, w: 0 };
+    const x = v.p[0] + S.expr('p.x += ', { along, uc: { x: v.u }, GI: new Proxy([], { get: (t, k) => (k === '3' ? r3 : row) }), tan: Math.tan });
+    const L = S.lets(['sec', 'q'], { p: { x, z: v.p[2] }, sailSec });
+    return [x, v.p[1] - S.expr('p.y -= ', L), v.p[2]];
+  };
+  for (const swing of [0.6, -0.6]) for (const v of wool.filter((w) => w.u === 1)) {
+    const p = swung(v, swing);
+    assert.ok(Math.abs(p[0]) > 0.1 && gap(p) > -0.002 && gap(p) < 0.01, `swung ${swing}: the free end at x ${p[0].toFixed(3)}, ${(gap(p) * 1000).toFixed(1)} mm off the pane`);
+  }
 });
 
 test('the slip the string shows: none in a coordinated turn, blown toward the high wing in a slip, the nose\'s adverse yaw on a roll; the same at any frame rate', () => {
