@@ -22,11 +22,13 @@ import { WATER_WGSL, TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';
 import { MIRROR_HAZE_M } from './water-aa.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { decodeShore, mergeShore, MESH, CHUNK, SHORE_SETS } from '../towns/format.js';
+import { decodeShore, mergeShore, joinMasks, MESH, CHUNK, SHORE_SETS } from '../towns/format.js';
 import { inflate } from '../terrain/decode.js';
 
 export const TOWN_FILES = Object.freeze({ shore: new URL('../assets/towns/shore.vsh.gz', import.meta.url), mask: new URL('../assets/towns/mask.vtm.gz', import.meta.url) });
 // the phone's set (far: false; the registry's farTowns row): the bay's instances, Hwy 89 without the ski runs
+// the air pack's land-use map of South Lake Tahoe and Stateline (towns/format.js RASTER.TOWN): joined to the mask when air mode asks
+const TOWN_LAND = new URL('../assets/towns/town-south.vtm.gz', import.meta.url);
 export const TOWN_FILES_BAY = Object.freeze({ shore: new URL('../assets/towns/shore-phone.vsh.gz', import.meta.url), mask: new URL('../assets/towns/mask-phone.vtm.gz', import.meta.url) });
 // the extra shore files (towns/format.js SHORE_SETS), each fetched only for a start or a move inside its box (T.loadSets)
 export const SHORE_FILES = Object.freeze({ south: new URL('../assets/towns/shore-south.vsh.gz', import.meta.url), zephyr: new URL('../assets/towns/shore-zephyr.vsh.gz', import.meta.url) });
@@ -565,8 +567,8 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
   let casting = true;   // the in-page A/B (main.js hook.setTownsShadow)
   const shRange = Object.fromEntries(SHADOW_MESHES.map((m) => [m, 1e9]));   // the light's box culls (render/shadow.js: ±2.5 km)
   const range = phone ? RANGE.phone : RANGE.desktop;
-  const stats = { shadowDraws: 0, bytes: 0, shoreBytes: 0, maskBytes: 0, maskGpuBytes: 0, instances: 0, verts: 0, draws: 0, drawn: 0, triangles: 0, ready: false, maskReady: false, loadMs: null, sets: [], log: [] };
-  let arr = null, vbuf = null, ibuf = null, instBuf = null, maskBuf = null, maskBytes = null, maskOff = 0;
+  const stats = { shadowDraws: 0, bytes: 0, shoreBytes: 0, maskBytes: 0, maskGpuBytes: 0, land: false, instances: 0, verts: 0, draws: 0, drawn: 0, triangles: 0, ready: false, maskReady: false, loadMs: null, sets: [], log: [] };
+  let arr = null, vbuf = null, ibuf = null, instBuf = null, maskBuf = null, maskBytes = null, maskOff = 0, baseMask = null, landP = null;
   const draws = [], planes = new Float64Array(20);
   let loadP = null;
   const t0 = performance.now();
@@ -591,14 +593,17 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
   }
   function landMask(raw) {
     maskBytes = raw; maskOff = 0;
+    if (bound !== maskBuf) maskBuf?.destroy();   // a buffer still filling, never bound (the bound one goes when its successor binds)
     maskBuf = device.createBuffer({ label: 'towns-mask', size: Math.ceil(raw.byteLength / 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     stats.maskGpuBytes = maskBuf.size;
   }
   const noMarks = device.createBuffer({ label: 'towns-mask-none', size: 16, usage: GPUBufferUsage.STORAGE });
   let marksOn = true;
-  function bindMask() { stats.maskReady = true; maskBytes = null; setMarks(marksOn); }
+  let bound = null;   // the mask buffer the terrain and the forest read
+  // bound when whole; the one it replaces goes a second later (the frame being encoded still reads it)
+  function bindMask() { stats.maskReady = true; maskBytes = null; const old = bound; bound = maskBuf; setMarks(marksOn); if (old && old !== bound) setTimeout(() => old.destroy(), 1000); }
   // the ground's marks on or off in place (the A/B): the terrain's paint and the forest's keep-out
-  function setMarks(on) { marksOn = on; if (!stats.maskReady) return; const b = on ? maskBuf : noMarks; terrain.attach({ towns: b }); forest?.setTowns(b); }
+  function setMarks(on) { marksOn = on; if (!bound) return; const b = on ? bound : noMarks; terrain.attach({ towns: b }); forest?.setTowns(b); }
   // ≤ budget bytes of the mask a call; bound when whole
   function pump(budget = UPLOAD_BYTES) {
     if (!maskBytes) return 0;
@@ -620,9 +625,21 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
       // a host (Vite's dev server among them) may send the .gz with Content-Encoding gzip: the browser inflated it already
       const gz = (b) => (b[0] === 0x1f && b[1] === 0x8b ? inflate(b) : b);
       const [sr, mr] = await Promise.all([gz(s), gz(m)]);
-      landShore(sr); landMask(mr);
+      landShore(sr); baseMask = mr; landMask(mr);
       stats.loadMs = +(performance.now() - t0).toFixed(1);
     })().catch((e) => { errors.push(`towns: ${e?.message ?? e}`); }));
+  }
+  // the land-use map (air mode, a desktop): fetched once, joined after the base mask's rasters and streamed in as the mask was; the
+  // terrain's paint and the forest's keep-out rebind to it when it is whole
+  function loadLand() {
+    if (!far) return Promise.resolve();
+    return (landP ??= (async () => {
+      const [raw] = await Promise.all([fetchBytes(TOWN_LAND.href), load()]);
+      if (!baseMask) return;
+      const b = raw[0] === 0x1f && raw[1] === 0x8b ? await inflate(raw) : raw;
+      stats.land = true;
+      landMask(joinMasks(baseMask, b));
+    })().catch((e) => { errors.push(`towns land: ${e?.message ?? e}`); }));
   }
   // the extra shore files for ids (SHORE_SETS): fetched once each, after the base shore is in, merged in place
   function loadSets(ids = []) {
@@ -639,7 +656,7 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
     }));
   }
   return {
-    stats, range, get arrays() { return arr; }, loadSets,
+    stats, range, get arrays() { return arr; }, loadSets, loadLand,
     get queued() { return !!maskBytes; },
     load, pump, setMarks, setShadow(on) { casting = !!on; },
     // #41c: the shore's mirror, in the aerial pass after the land's (main.js); off (the A/B, or nothing near) the map's

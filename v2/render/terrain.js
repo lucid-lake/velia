@@ -696,7 +696,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let cardsHere = (1.0 - skiF.x * (1.0 - cIn)) * mix(1.0, cIn, TU.canopy2.y);
     A = mix(A, ph.rgb, top);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
-    townsPaint(p, n, fp, skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
+    townsPaint(p, n, fp, min(length(px), length(py)), skiF.y, &A, &fshare);   // 10a: v1's ski runs and Hwy 89's asphalt and cut over the photo (render/towns.js)
     // the stand's granite: outcrops on the ridges (the bake's cavity toward +1), in patches, off the runs; the canopy below
     // leaves them open
     var skiRock = 0.0;
@@ -713,7 +713,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     var gCut = 1.0;
     var fPreG = fshare;   // the share before the outcrops' cut (the far canopy keeps some of it over them)
     {
-      let gOff = (1.0 - twRun) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      let gOff = (1.0 - twRun) * (1.0 - twPaved) * (1.0 - snow) * smoothstep(12.0, 30.0, h);
       if (gOff > 0.0) {
         // the forest's share from the cover, as the scatter places its trees (the photo reads these slopes' canopy as pale open
         // ground, so the hills showed cards on a pale floor): the floor between the crowns needle duff in their shade
@@ -768,7 +768,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
     // the fallen logs; in the clearings the dry meadow with its bare patches and a path
     if (cmW > 0.0 && TU.cmap3.w > 0.5) {
-      let aw = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h);
+      let aw = cmW * (1.0 - snow) * (1.0 - twPaved) * smoothstep(12.0, 30.0, h);
       if (aw > 0.0) {
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
         // photo's crown colour left on the floor between the cards), a meadow in its gaps where the ground is open (the open ground's
@@ -818,7 +818,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
     var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
-    A *= pow(det.grain, vec3f(det.w));
+    A *= pow(det.grain, vec3f(det.w * (1.0 - 0.7 * twPaved)));   // (the ground's grain faint on paving)
     n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
     // M5d: v1's granite relief (terrain-mesh.js normalNode): within 500 m a 3-D noise's gradient bends the normal on
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
@@ -876,8 +876,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       shoreA = mix(shoreA, lc, lawnW);
     }
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
-    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow));
-    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW));   // the sand at the water's edge: the photo's palest band, warmed and darkened
+    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow) * (1.0 - twPaved));   // (a town's paving keeps its own paint)
+    A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW) * (1.0 - twPaved));   // the sand at the water's edge: the photo's palest band, warmed and darkened
     // the beach up close (within 250 m): wind ripples in the sand (a warped field, filtered to nothing as they shrink), trampled and
     // damp patches, pebbles; at every distance the band the lake's lap keeps wet (to about 0.3 m over the water, its top ragged)
     // darker and glossy (to about 0.4 to 0.6 m: the swash), a thin line of drift along its top
@@ -1044,7 +1044,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
         let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
-        let wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow);   // (gCut, the same share kept far)
+        let wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow) * (1.0 - twPaved);   // (gCut, the same share kept far; none on a town's streets, lots and roofs: the crowns stand off them)
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)
