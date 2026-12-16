@@ -3,7 +3,7 @@
 //             Sailplane lights it and saves it; Launch flies the sailplane from the tow's release over the lake at 700 m (or along the ridge
 //             line low over the trees, where its circling pilot would still climb): drawn at the near
 //             level with its pilot under the glass, the dial's face to 140 kn with the sailplane's mark on the map; C puts the eye in the
-//             cockpit, where the cockpit model (fetched only then) is drawn in the inside's place; the end card's Launch re-flies it
+//             cockpit; the end card's Launch re-flies it
 //   iPad      the same row and the sailplane flies (a tablet stacks the dials)
 // Run by `npm run test:pages:v2 -- gliderSail` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSail.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -35,16 +35,15 @@ const fits = (page) => page.evaluate(() => {
 const flying = (page) => page.waitForFunction(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft'; }, null, { timeout: 45000, polling: 16 });
 async function open(ipad = false) {
   const ctx = await browser.newContext({ viewport: ipad ? { width: 1180, height: 820 } : { width: 1280, height: 720 }, ...(ipad ? { isMobile: true, hasTouch: true, userAgent: IPAD } : {}) });
-  const page = await ctx.newPage(), errors = [], cockpitAt = [];
-  page.on('request', (r) => { if (/sailplane-cockpit[^/]*\.glb/.test(r.url())) cockpitAt.push(Date.now()); });
+  const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e)); console.log(`pageerror ${e}`); });
   await page.addInitScript(PERSON); await page.addInitScript(SEEN);
   await home(page);
-  return { ctx, page, errors, cockpitAt };
+  return { ctx, page, errors };
 }
 try {
   {
-    const { ctx, page, errors, cockpitAt } = await open();
+    const { ctx, page, errors } = await open();
     const f = await fits(page);
     check(f.n === 3 && f.inside && f.oneRow && f.gaps.every((g) => g >= 6), `three words on one row, each inside its place, apart (${JSON.stringify(f)})`);
     await page.click('#lk-load .lk-craft[data-craft=sailplane]'); await page.waitForTimeout(300);
@@ -52,17 +51,15 @@ try {
     check((await row(page)) === 'hang:false,para:false,sailplane:true' && saved === 'sailplane', `Sailplane lit and saved (${await row(page)}, ${saved})`);
     await page.click('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(1500);
     const s = await page.evaluate(() => { const V = window.__velia, g = V.stats().glider ?? null, at = g?.launch?.at;
-      return { craft: g?.craftId, ridge: !!g?.launch?.ridge, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls, cockpit: g.render.cockpit } : null,
+      return { craft: g?.craftId, ridge: !!g?.launch?.ridge, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls } : null,
         face: [...document.querySelectorAll('#lk-fly .fd-air text.sl')].map((t) => +t.textContent), mark: document.querySelector('#lk-fly .fd-map .me path')?.getAttribute('d') ?? '' }; });
     check(s.craft === 'sailplane', `Launch flies the sailplane (${s.craft})`);
     // released by the tow over the lake at 700 m, or along the ridge line low over the trees (sim/glider/ridgeLine.js), 60 m or more over the ground
     check((s.at?.y === 700 && s.at.ground < 0) || (s.ridge && s.at.y - Math.max(0, s.at.ground) >= 60), `from the tow's release over the lake at 700 m, or on the ridge line (${JSON.stringify(s.at)}, ridge ${s.ridge})`);
     check(s.render?.craft === 'sailplane' && s.render.lod === 'near' && s.render.pilot, `drawn at the near level with its pilot (${JSON.stringify(s.render)})`);
-    check(s.render?.cockpit === false && cockpitAt.length === 0, `the chase view never fetches or draws the cockpit model (${cockpitAt.length} fetches)`);
     check(Math.max(...s.face) === 140 && /^M1.5 10.6/.test(s.mark), `the dial's face to 140 kn, the sailplane's mark on the map (${s.face.join(' ')})`);
-    const eye = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.setView('eye'); for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(r)); return { view: g.stats().view, near: window.__velia.stats().glider?.render?.lod, gear: window.__velia.stats().glider?.render?.gear, cockpit: window.__velia.stats().glider?.render?.cockpit }; });
+    const eye = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.setView('eye'); for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(r)); return { view: g.stats().view, near: window.__velia.stats().glider?.render?.lod, gear: window.__velia.stats().glider?.render?.gear }; });
     check(eye.view === 'eye' && eye.near === 'near', `the pilot's view: the eye in the cockpit (${JSON.stringify(eye)})`);
-    check(eye.cockpit === true && cockpitAt.length === 1, `in the cockpit the cockpit model is fetched once and drawn (${eye.cockpit}, ${cockpitAt.length} fetches)`);
     check(eye.gear === 0, `aloft over the lake its wheels drawn retracted (${eye.gear})`);
     const again = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.again(); for (let i = 0; i < 90; i++) await new Promise((r) => requestAnimationFrame(r)); return g.stats().craftId; });
     check(again === 'sailplane', `the end card's Launch re-flies the sailplane (${again})`);

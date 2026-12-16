@@ -7,8 +7,7 @@
 // inboard, 4 % at the tip, at 35 % chord), 11° of washout, 1.5° of anhedral, the control frame (1.70 m downtubes, a 1.40 m
 // basetube raked 12° forward), 13 top battens a side. Battens, seams and the scrim are the shader's, not geometry.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
-// edge … 1 the trailing edge; the flex reads both: the frame and the pilot have u = 0 and never move), ambient occlusion (1: open
-// sky; less where the craft hides it: the sailplane's baked by Blender, render/sailplaneMesh.js; 1 on the meshes built here).
+// edge … 1 the trailing edge; the flex reads both: the frame and the pilot have u = 0 and never move).
 // Three levels in one buffer, picked by the wing's span on the screen (render/glider.js LOD_PX): near (the whole wing, about 7,800
 // triangles), mid (the silhouette: a coarse sail, four-sided tubes, the pod, the helmet and the pilot's limbs, about 900) and far
 // (the planform, the frame and the pod, under 100). The wires are not triangles: render/glider.js draws them as ribbons facing the eye.
@@ -66,7 +65,7 @@ export const POD = Object.freeze([
 // its faces round the body there (POD_ROUND: under it a close camera saw the flank's outline as a polygon)
 export const POD_SUB = 3;
 export const POD_ROUND = 36;
-export const VF = 10;
+export const VF = 9;
 // the nose cone: rings (z from the nose, y from the keel's line, half width, half height; m) from its rounded tip over the nose plate
 // to where it meets the sail's leading edges; the keel pocket: rings (z, y from the keel's line, half width, half height) from the
 // root's trailing edge to the keel's end, closed round the tube
@@ -151,7 +150,7 @@ export function meshBuilder() {
     tri.push([p, n, s, u, c]);
     if (tri.length < 3) return;
     const [A, B, C] = tri, g = cross(sub(B[0], A[0]), sub(C[0], A[0])), m = [A[1][0] + B[1][0] + C[1][0], A[1][1] + B[1][1] + C[1][1], A[1][2] + B[1][2] + C[1][2]];
-    for (const [q, nq, sq, uq, cq] of g[0] * m[0] + g[1] * m[1] + g[2] * m[2] < 0 ? [A, C, B] : [A, B, C]) v.push(q[0], q[1], q[2], nq[0], nq[1], nq[2], sq, uq, cq, 1);
+    for (const [q, nq, sq, uq, cq] of g[0] * m[0] + g[1] * m[1] + g[2] * m[2] < 0 ? [A, C, B] : [A, B, C]) v.push(q[0], q[1], q[2], nq[0], nq[1], nq[2], sq, uq, cq);
     tri.length = 0;
   };
   const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

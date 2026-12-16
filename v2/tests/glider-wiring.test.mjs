@@ -1,12 +1,12 @@
 // The gliders' finishes are wired where they are drawn: each test runs the shader's own line where a feature is applied (its call site
 // in render/glider.js, render/gliderLook.js or render/gliderPilot.js, read by tests/helpers/wgslEval.mjs) and checks what it computes,
 // so a feature defined but not used, or used with the wrong input, fails here: the polished wing root's mirror of the fuselage, the
-// gelcoat's Fresnel curve and its occlusion, the ailerons' normals, the panel's screws, the canopy frame's gelcoat, the compass's glint, the cockpit's and
+// gelcoat's Fresnel curve, the ailerons' normals, the panel's screws, the canopy sill's seal, the compass's glint, the cockpit's and
 // the seated pilot's sill shade, the hang glider pod's centre seam, its weave and its sheen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, POD_FOLD, POD_CLOTH, COMPASS_GLASS } from '../render/glider.js';
-import { GLIDER_LOOK_WGSL, COAT, LOOK } from '../render/gliderLook.js';
+import { GLIDER_LOOK_WGSL, COAT } from '../render/gliderLook.js';
 import { pilotSkinWgsl } from '../render/gliderPilot.js';
 import { SLOT } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -14,16 +14,10 @@ import { wgslScope } from './helpers/wgslEval.mjs';
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];   // a vecNf read as one channel
 
-test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing root) over the world, by its share; less of it where the skin is occluded', () => {
-  const ret = (near, ao = 1) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, R: 0, dim: 0, vec3f: first, near, ao });
+test('the gelcoat mirrors what the airframe puts there (the fuselage in the wing root) over the world, by its share', () => {
+  const ret = (near) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('return ', { diff: 0, glint: 0, satin: 0, fc: 0.5, envSkyline: () => 0.2, R: 0, dim: 0, vec3f: first, near });
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 1 }) - 0.45) < 1e-9, 'all the fuselage where it fills the mirror');
   assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }) - 0.1) < 1e-9, 'the world where it does not');
-  assert.ok(Math.abs(ret({ rgb: 0.9, a: 0 }, 0) - 0.1 * COAT.aoMirror) < 1e-9 && COAT.aoMirror < 0.6, 'the mirror dims in a fully occluded corner');
-  // the sailplane's call passes the vertex's baked occlusion, and the solid pass takes the sky's light by it
-  assert.equal(wgslScope(W, 'col = gelcoat(v.world').args('gelcoat(', { v: { world: 0, ao: 'AO' } }, [7])[7], 'AO');
-  const S = wgslScope(W, '@fragment fn fsSolid('), sky = S.expr('skyAdd = ', { groundBounce: () => 0.5, n: { y: 0 }, v: { ao: 0.4 } });
-  assert.ok(Math.abs(sky - 0.2) < 1e-9, `the ground's bounce occluded: ${sky}`);
-  assert.equal(S.expr('skyMul *= ', { v: { ao: 0.4 } }), 0.4, 'and the sky\'s light');
 });
 
 test('the gelcoat\'s polish climbs toward grazing slower than a chrome\'s: under 0.3 at 45°, over 0.6 at 75°', () => {
@@ -42,9 +36,10 @@ test('the panel\'s instrument screws are painted: dull steel heads, their slot d
   assert.ok(Math.abs(alb(0) - 0.3) < 1e-9, 'the head'); assert.ok(Math.abs(alb(1) - 0.02) < 1e-9, 'the slot');
 });
 
-test('the canopy\'s frame (u 1: the shell\'s lip round the opening and the cross tube) in the white gelcoat, never the black seal it wore', () => {
-  const alb = wgslScope(W, 'let wear = gn(vec2f(v.lp.z * 25.0').args('paint(', { v: { world: 0, lp: { z: 0, x: 0 } }, n: 0, gn: () => 1, vec2f: () => 0, vec3f: first, wear: 1 }, [2])[2];
-  assert.ok(Math.abs(alb - LOOK.gelcoat[0]) < 1e-9, `the frame in the airframe's own gelcoat: ${alb}`);
+test('the canopy sill\'s rubber seal covers the rail\'s inner face too (the edge a pilot sees from the seat)', () => {
+  const seal = (inX) => wgslScope(W, 'let inward = ').lets(['inward', 'seal'], { v: { lp: { x: 0.3 } }, n: 0, GI: [{ x: 'X', y: 'Y' }, { x: 'X', y: 'Y' }, { x: 'X', y: 'Y' }],
+    vec3f: (...a) => a, normalize: (a) => a, sign: Math.sign, dot: (a, b) => (b[0] === 'X' ? inX : -0.5) }).seal;
+  assert.equal(seal(-1), 1, 'the face turned inboard'); assert.equal(seal(1), 0, 'the outboard face, turned down, not');
 });
 
 test('the compass glass carries the sun\'s tight glint over its card', () => {

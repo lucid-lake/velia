@@ -6,10 +6,10 @@
 // paraglider's cells and its glow on the pilot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GLIDER_WGSL, TUB, AIRBRAKE, CANOPY, SAIL_MIRROR, SAIL_AIL, SAIL_TAPE, PANEL, PLACARD, COMPASS_GLASS, SAIL_GLASS, POD_FOLD, POD_CLOTH } from '../render/glider.js';
+import { GLIDER_WGSL, TUB, AIRBRAKE, CANOPY, SAIL_MIRROR, SAIL_AIL, SAIL_TAPE, PANEL, COMPASS_GLASS, SAIL_GLASS, POD_FOLD, POD_CLOTH } from '../render/glider.js';
 import { PILOT_LIGHT_WGSL, PARA_GLOW } from '../render/pilotLight.js';
 import { pilotSkinWgsl, GLOVE, SUIT, SEAT_ENV, SEAT_HARNESS, PILOT_LOOK, underGlove } from '../render/gliderPilot.js';
-import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, PANEL_POD, bodyAt } from '../render/sailplaneMesh.js';
+import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, HOOD, bodyAt } from '../render/sailplaneMesh.js';
 import { PANELS } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 
@@ -93,26 +93,19 @@ test('the hinge\'s sealing tape a cooler, greyer white than the gelcoat (a band 
   assert.ok(SAIL_TAPE[2] > SAIL_TAPE[0], 'cool');
 });
 
-test('the cockpit in the sills\' shade: lit where the sun climbs in over the sills between the canopy\'s front and rear frames, through the acrylic', () => {
-  const lip = SAIL_CANOPY.z0, a = 0.3, mid = (lip + SAIL_CANOPY.z1) / 2;
+test('the cockpit in the sills\' shade: lit where the sun climbs in over the sills between the glare shield\'s lip and the canopy\'s rear frame, through the acrylic', () => {
+  const lip = SAIL_CANOPY.panelZ + HOOD.backM, a = 0.3, mid = (lip + SAIL_CANOPY.z1) / 2;
   const sun = (x, z) => { const r = wgslScope(COCKPIT_SUN_WGSL, 'fn cockpitSun(').lets(['w', 'side', 'fore', 'aft'], { t: 0.3, q: { x, z }, s1: { y: a } }); return r.side * r.fore * r.aft; };
   assert.ok(sun(0, mid) > 0.99 && sun(a + 0.03, mid) === 0 && sun(-a - 0.03, mid) === 0, 'in over the sills only');
-  assert.equal(sun(0, lip - 0.05), 0, 'never ahead of the canopy'); assert.equal(sun(0, SAIL_CANOPY.z1 + 0.05), 0, 'nor behind the canopy');
+  assert.equal(sun(0, lip - 0.05), 0, 'never under the glare shield'); assert.equal(sun(0, SAIL_CANOPY.z1 + 0.05), 0, 'nor behind the canopy');
   assert.ok(COCKPIT_SUN.glass > 0.7 && COCKPIT_SUN.glass < 1, 'through the acrylic');
 });
 
-test('the pod\'s face: each instrument\'s screws outside its bezel, the placards on the face clear of the instruments, a small black limits card with its red band', () => {
-  for (const [, , r] of PANEL_POD.gauges) assert.ok(PANEL.screw * r > r + PANEL_POD.bezelR * 2 + PANEL.screwR, `the screws outside the ${r * 2000} mm bezel`);
-  const H = PANEL_POD, onFace = (x, y) => y > H.y0 && (Math.abs(x) / H.half) ** H.e + ((y - H.y0) / (H.top - H.y0)) ** H.e < 1;
-  for (const [x, y, w, h] of PANEL.placards) {
-    for (const [cx, cy] of [[x - w, y - h], [x + w, y - h], [x - w, y + h], [x + w, y + h]]) assert.ok(onFace(cx, cy), `the placard at ${x}, ${y} on the face`);
-    for (const [gx, gy, r] of PANEL_POD.gauges) assert.ok(Math.hypot(Math.max(Math.abs(gx - x) - w, 0), Math.max(Math.abs(gy - y) - h, 0)) > r + PANEL_POD.bezelR, `the placard at ${x}, ${y} clear of the instrument at ${gx}`);
-  }
-  const lim = PANEL.placards.filter((c) => c[4] === PLACARD.limits);
-  assert.ok(lim.length === 1 && lim[0][2] <= 0.045 && lim[0][3] <= 0.035 && PANEL.placards.some((c) => c[4] === PLACARD.warning), 'one limits card, a small one, and a warning card');
-  // the limits card black with a white heading and a red band over its white print (the photo's); the labels white with dark print
-  const base = (fromTop) => { const S = wgslScope(W, 'let head = step(fromTop'), L = S.lets(['head', 'band'], { fromTop }); return S.expr('base = ', { ...L, vec3f: (a) => a }); };
-  assert.ok(base(0.6) < 0.03 && base(0.25) > 0.3 && base(0.05) > 0.5, `black ${base(0.6)}, the red band ${base(0.25)}, the white heading ${base(0.05)}`);
+test('the panel\'s screen lights the black panel round it, falling off within a few centimetres', () => {
+  const spill = (d) => { const S = wgslScope(W, 'let mapEdge'); S.lets(['mapEdge'], { md: [d, -0.01], max: (a, b) => a.map((x) => Math.max(x, Array.isArray(b) ? b[0] : b)), vec2f: (x) => [x, x], length: (v) => Math.hypot(...v) });
+    return S.expr('col += ', { lit: 1, vec3f: ch(2), mapIn: 0, face: 0 }); };
+  assert.ok(Math.abs(spill(0) - 0.3 * PANEL.glow) < 1e-9 && spill(0.05) < 0.03 * spill(0), `${spill(0).toFixed(3)} at its edge, ${spill(0.05).toFixed(5)} 5 cm off`);
+  for (const r of [0.038, 0.027]) assert.ok(PANEL.screw * r > r + 0.003 + 0.00175 + PANEL.screwR, `the screws outside the ${r * 2000} mm bezels`);
 });
 
 test('the compass\'s domed glass mirrors the sky under a white card\'s light: a bright sky near the sun never fills the dome', () => {
@@ -121,7 +114,7 @@ test('the compass\'s domed glass mirrors the sky under a white card\'s light: a 
   assert.ok(COMPASS_GLASS.rough <= 0.04 && COMPASS_GLASS.share <= 0.3, 'one tight glint, a faint gloss');
 });
 
-test('the canopy from the seat: the side panes mirror the lit tub, ahead the black pod; its frame a band along the sills', () => {
+test('the canopy from the seat: the side panes mirror the lit tub, ahead the black glare shield; its frame a band along the sills', () => {
   const low = (fwd) => wgslScope(W, 'let fwd = dot(R').lets(['fwd', 'tubLit', 'low'], { dot: () => fwd, R: 0, GI: [{ z: 0 }, { z: 0 }, { z: 0 }], normalize: () => 0, vec3f: ch(1), ambientAt: () => 1, sunPerp: () => 1, n: 0 }).low;
   assert.ok(low(0) > 0.05 && low(0) / low(1) > 8, `the tub's pale mirror at the sides ${low(0).toFixed(3)}, dark ahead ${low(1).toFixed(4)}`);
   const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;

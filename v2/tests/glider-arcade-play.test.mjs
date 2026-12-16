@@ -12,11 +12,10 @@ import { createGliderCam, GCAM } from '../sim/gliderCam.js';
 import { gliderWind } from '../audio/gliderMix.js';
 import { createSpeedLines, SPEED } from '../sim/glider/speedLines.js';
 import { airReading, craftRow, DIAL } from '../ui/aircraftDial.js';
-import { SPOILER } from '../render/sailplaneMesh.js';
+import { buildSailMesh, SPOILER } from '../render/sailplaneMesh.js';
 import { VF, SLOT } from '../render/gliderMesh.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
 import { modeLine } from '../living/gliderPlayer.js';
-import { sailMesh } from './helpers/sailplane.mjs';
 
 const DT = 1 / 60, sun = createSun();
 // open water 50 m deep under a calm sky; pro() the pick (Sim); the drawn poses and the skipper's lines kept
@@ -185,7 +184,7 @@ test('the dial\'s flow arc: the arcade\'s face shows it from the scale\'s zero a
 });
 
 test('the sailplane\'s airbrakes: a plate on each wing\'s top at the cover, built standing SPOILER.h tall (the shader folds it in)', () => {
-  const M = sailMesh(), R = M.runs.near, xs = [], top = [];
+  const M = buildSailMesh(), R = M.runs.near, xs = [], top = [];
   for (let i = R.first; i < R.first + R.count; i++) {
     const o = i * VF;
     if (M.data[o + 6] === SLOT.sailWing && M.data[o + 8] >= SPOILER.code - 0.5) { xs.push(M.data[o]); top.push(M.data[o + 8] - SPOILER.code); }
