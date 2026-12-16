@@ -56,6 +56,12 @@ const GPU_BYTES = () => {
 const veilUp = () => { const v = document.querySelector('body > div[data-veil="page"]'); return !v || +getComputedStyle(v).opacity < 0.05; };
 // ready: the pack loaded and the craft live, on the ramp (a hill launch) or flying (any other start)
 const ready = () => { const V = window.__velia; return V.played.as === 'glider' && ['stand', 'aloft'].includes(V.played.get('glider')?.stats?.().state); };
+// the first pick stands on a hill launch's ramp until the run: start it, as a held W does (gliderHands does the same)
+const flying = () => {
+  const V = window.__velia, g = V.played.as === 'glider' ? V.played.get('glider') : null, st = g?.stats?.().state;
+  if (st === 'stand') g.runNow();
+  return st === 'aloft';
+};
 const bootDesk = (extra = {}) => h.boot({ viewport: [1280, 720], query: Q, person: true, init: [[GPU_BYTES]], ...extra,
   ready: () => document.getElementById('lk-load')?.dataset.state === 'home' && !!document.querySelector('#lk-load .lk-ledger [data-vb=glider]') });
 // the first card's Glider, then Launch
@@ -99,6 +105,7 @@ try {
     check(seen.retry && tries >= 2, `the dropped line: the caption said so and the chunk was asked for again (${tries} requests)`);
     check(seen.moved && seen.moved[1] > seen.moved[0], `the bar moved on by itself (${seen.moved?.map((v) => v.toFixed(3)).join(' to ')})`);
     await t.until(ready, null, { what: 'the glider ready', within: 30, timeout: 120000, alsoWall: true });
+    await t.until(flying, null, { what: 'the glider flying', within: 30, timeout: 120000, alsoWall: true });
     await t.until(veilUp, null, { what: 'the veil up', within: 5, alsoWall: true });
     await t.pause(500);
     const after = await t.eval(() => window.__velia.airLoading(), null, 'the screen after');
