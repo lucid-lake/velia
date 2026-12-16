@@ -3,26 +3,20 @@
 // screen (ui/airLoading.js), and cached by the browser after; a phone never fetches it (src/core/features.js playGlider).
 //   AIR_PACK                    the contract: its size (the target and the ceiling, bytes) and its load time on a 50 Mbit/s line
 //   loadAirPack({ importer, delays, wait, state }) → the chunk's module, its models loaded: the import tried again after a short wait when the
-//                               network dropped it (the boot fetch's waits, engine/bootFetch.js BOOT_RETRY_MS); any other error is final.
+//                               network dropped it (engine/chunkRecover.js importRetry, the boot fetch's waits); any other error is final.
 //                               state (PACK by default): { retrying, retries } while it runs
 //   airStage(s) → { f, next, line }   the loading screen's share of the bar and its caption for a stage of the load
 //   groupBuilt(reg, group) → { done, total }   a pipeline group's compiles so far (the screen's count)
 import { BOOT_RETRY_MS } from '../engine/bootFetch.js';
-import { isChunkError } from '../engine/chunkRecover.js';
+import { importRetry } from '../engine/chunkRecover.js';
 
 export const AIR_PACK = Object.freeze({ targetBytes: 12e6, ceilingBytes: 25e6, lineMbps: 50, firstS: 6, cachedS: 2 });
 
 // the page's own pack load: retrying (a retry's wait is running) and retries (how many so far), read by the loading screen
 export const PACK = { retrying: false, retries: 0 };
-export async function loadAirPack({ importer = () => import('./gliderPlay.js').then((m) => m.loadCrafts().then(() => m)), delays = BOOT_RETRY_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)), state = PACK } = {}) {
+export async function loadAirPack({ importer = () => import('./gliderPlay.js'), delays = BOOT_RETRY_MS, wait, state = PACK } = {}) {
   try {
-    for (let n = 0; ; n++) {
-      try { return await importer(); } catch (e) {
-        if (!isChunkError(e) || n >= delays.length) throw e;
-        state.retrying = true; state.retries++;
-        await wait(delays[n]);
-      }
-    }
+    return await importRetry(importer, { base: import.meta.url, then: (m) => m.loadCrafts().then(() => m), delays, wait, onRetry: () => { state.retrying = true; state.retries++; } });
   } finally { state.retrying = false; }
 }
 

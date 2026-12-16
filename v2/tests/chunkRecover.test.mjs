@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recoverFromChunkError, chunkRecoverOk, isChunkError, KEY } from '../engine/chunkRecover.js';
+import { recoverFromChunkError, chunkRecoverOk, isChunkError, importRetry, chunkUrl, KEY } from '../engine/chunkRecover.js';
 import { showLoadFailed, FAILED_LINE } from '../engine/bootFail.js';
 
 const env = (href = 'https://x.test/?mode=sail') => {
@@ -67,4 +67,33 @@ test('a load that cannot go on shows the card with one line and a Reload button'
 test('no shell, no failure card', () => {
   assert.equal(showLoadFailed({ document: { getElementById: () => null } }), false);
   assert.equal(showLoadFailed({}), false);
+});
+
+// importRetry: the card's UI chunks (ui/m4.js) and the air pack (living/airPack.js) tried again in place before any reload
+const webkit = () => new TypeError('Importing a module script failed.');   // Safari's words: no address in them
+const BASE = 'https://x.test/assets/main-AB.js';
+test('a dropped chunk is asked for again at its own address with a fresh query (the build\'s and the dev server\'s import text)', async () => {
+  const asked = [], waits = [];
+  const viaFresh = (u) => { asked.push(u); if (asked.length < 3) throw webkit(); return { ok: u }; };
+  const built = () => preload(() => import(`./sail-Bb4w-tUv.js`), []);   // Vite's preload call around the hashed chunk
+  const preload = (f) => { asked.push('load'); throw webkit(); };
+  const mod = await importRetry(built, { base: BASE, fresh: viaFresh, delays: [5, 6, 7], wait: async (ms) => { waits.push(ms); } });
+  assert.deepEqual(asked, ['load', 'https://x.test/assets/sail-Bb4w-tUv.js?retry=1', 'https://x.test/assets/sail-Bb4w-tUv.js?retry=2']);
+  assert.deepEqual(waits, [5, 6]); assert.deepEqual(mod, { ok: asked[2] });
+  // the dev server's text: an absolute path, resolved against the page
+  assert.equal(chunkUrl(() => import('/ui/front.js'), 'http://127.0.0.1:5174/ui/m4.js')?.href, 'http://127.0.0.1:5174/ui/front.js');
+  assert.equal(chunkUrl(() => import('/ui/front.js'), null), null, 'no base: no address');
+});
+test('a module that came in is never fetched again: only then() runs again; any other error is final at once', async () => {
+  let loads = 0, thens = 0;
+  const mod = { m: 1 };
+  const out = await importRetry(async () => { loads++; return mod; }, { base: BASE, fresh: () => { throw new Error('no second copy'); }, wait: async () => {},
+    then: async (m) => { if (++thens < 2) throw new TypeError('Failed to fetch'); return m; } });
+  assert.equal(out, mod); assert.deepEqual([loads, thens], [1, 2]);
+  let n = 0;
+  await assert.rejects(importRetry(async () => { n++; throw new SyntaxError('Unexpected token'); }, { wait: async () => {} }), /Unexpected token/);
+  assert.equal(n, 1);
+  n = 0;
+  await assert.rejects(importRetry(async () => { n++; throw webkit(); }, { delays: [1, 1], wait: async () => {} }), /Importing a module script failed/);
+  assert.equal(n, 3, 'no address in the load: the same load again, and the last error once the waits are spent');
 });
