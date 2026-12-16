@@ -63,7 +63,9 @@ function ends(m, H) {
   const at = (k, f) => m.V[k * FL + f], rings = [];
   for (let k = 0; k < m.nv && at(k, 6) === KIND.bark;) {
     let n = 1; while (k + n < m.nv && at(k + n, 6) === KIND.bark && at(k + n, 11) === at(k, 11)) n++;
-    rings.push({ first: at(k, 11) === 0, c: [0, 1, 2].map((a) => { let s = 0; for (let j = 0; j < n - 1; j++) s += at(k + j, a); return s / (n - 1) * H; }) });   // (the last vertex repeats the first: the seam)
+    // (the ring's centre: the mean of its vertices but the last, which repeats the first at the seam)
+    const c = [0, 1, 2].map((a) => { let s = 0; for (let j = 0; j < n - 1; j++) s += at(k + j, a); return s / (n - 1) * H; });
+    rings.push({ first: at(k, 11) === 0, c });
     k += n;
   }
   return rings.filter((r, i) => r.first || i === rings.length - 1 || rings[i + 1].first).map((r) => r.c);
@@ -184,7 +186,10 @@ test('triangle caps: the cards\' tree and the near tree under theirs, and no mor
 });
 
 test('a deciduous tree: each branch goes on from its parent\'s tip, and a level\'s length is shared over the levels', () => {
-  const P = { ...JEFFREY, type: 'deciduous', levels: 3, taper: [0.7, 0.7, 0.7, 0.7], length: [8, 4, 2, 1], children: [3, 2, 2], shape: undefined, gnarliness: [0, 0, 0, 0], force: { direction: [0, 1, 0], strength: 0 } };
+  const P = {
+    ...JEFFREY, type: 'deciduous', levels: 3, taper: [0.7, 0.7, 0.7, 0.7], length: [8, 4, 2, 1], children: [3, 2, 2],
+    shape: undefined, gnarliness: [0, 0, 0, 0], force: { direction: [0, 1, 0], strength: 0 },
+  };
   const sk = growSkeleton(P);
   // the trunk: straight up, its length over (levels − 1) sections' worth: ez-tree's intent ('Deciduous' never matched)
   const t0 = sk.br[0], tn = sk.br[1];
