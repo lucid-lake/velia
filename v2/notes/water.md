@@ -68,7 +68,10 @@ M5 Pro, headless Chrome; the layer flipped every 400 ms in one page, its GPU wor
 0.46 ms, and the build before this round's fixes, run the same way beside it, −0.11 / −0.13 and 0.42 / 0.51 ms: the GPU's clock swings the
 frame from 13 to 28 ms between runs, so Emerald Bay's 0.4 ms row is not resolved at this load. From above the glint skips the facet
 gathering, which pays for most of the slicks' noise on the pixel. A boat's eye (the Sail start at 13:00, L0, three A B B A cycles at
-load 4–6, main against this build): −0.24 ms median, −0.18 ms p25.
+load 4–6, main against this build): −0.24 ms median, −0.18 ms p25. After the glitter and the foam (the same command on Emerald Bay,
+runs L0, L2, L0, L2, L2, L0 at load 42–86, the lowest this Mac gave that hour), mean / p25: L0 0.00 / 0.05, 0.55 / 0.50, 0.15 / 0.54
+ms; L2 −0.32 / −0.08, −0.19 / 0.01, 0.23 / 0.01 ms. L2 sits in the noise under the 0.4 ms row; L0 straddles it (the means under, two
+p25s over), not clearly over, so the layer is not trimmed; a quiet run decides.
 
 ## The clear-water round (2026-12-02: render/bed.js, rocks.js, water.js, water-surface.js, wake.js, web-ocean/foamMap.js, sky.js, terrain.js)
 

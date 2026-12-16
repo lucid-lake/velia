@@ -51,7 +51,8 @@ export const AIR_WATER = Object.freeze({
   tone: 0.2,                                      // the water's brightness from above at full roughness swing (±; rough water darker)
   sheen: 0.3,                                     // rough water's mirror toward the sky's mean, glassy water's away from it (at full swing)
   gustEdgeM: 60,                                  // m: a gust patch's edge from above eases over this (a pixel's contour at a boat's eye)
-  glitCell: Object.freeze([1.0, 0.3]), glitK: 3, glitFloor: 0.5, glitRate: 2.5,   // the glitter: its cell (× the footprint, at least m), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
+  // the glitter: its cell (× the footprint, at least m), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
+  glitCell: Object.freeze([1.0, 0.3]), glitK: 3, glitFloor: 0.5, glitRate: 2.5,
   glitLift: 1.2,                                  // the sparks' mean over the lobe's: the frame's tone curve clips the brightest, so the path's mean on screen holds
 });
 const A = AIR_WATER, BIN = SPUME.binDeg * Math.PI / 180;
@@ -133,7 +134,8 @@ fn awBin(q: vec2f, a: f32, mw: f32) -> f32 {
 fn awField(xz: vec2f, travel: f32, drift: vec2f, fp: f32, vy: f32) -> f32 {
   let q = xz - vec2f(${f(SPUME.anchor[0])}, ${f(SPUME.anchor[1])}) - drift;
   let g = smoothstep(${f(A.graze[0])}, ${f(A.graze[1])}, vy);
-  let lk = (1.0 - smoothstep(${f(A.fpLane[0])}, ${f(A.fpLane[1])}, fp)) * g; let pk = (1.0 - smoothstep(${f(4 * A.fpLane[0])}, ${f(4 * A.fpLane[1])}, fp)) * smoothstep(${f(A.pawGraze[0])}, ${f(A.pawGraze[1])}, vy);
+  let lk = (1.0 - smoothstep(${f(A.fpLane[0])}, ${f(A.fpLane[1])}, fp)) * g;
+  let pk = (1.0 - smoothstep(${f(4 * A.fpLane[0])}, ${f(4 * A.fpLane[1])}, fp)) * smoothstep(${f(A.pawGraze[0])}, ${f(A.pawGraze[1])}, vy);
   let mw = awNoise(q / ${f(A.warpM)} + vec2f(0.0, 4.1));
   let paws = awNoise((q + vec2f(mw, -mw) * ${f(A.warpAmp)}) / ${f(A.patchM)} + vec2f(11.3, 5.9)) * 1.5;
   var lanes = 0.0;
