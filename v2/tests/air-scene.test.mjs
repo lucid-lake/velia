@@ -8,15 +8,15 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 const ground = () => 120;
 
-test('the five scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
-  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'cumulus', 'town']);
+test('the six scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
+  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'cumulus', 'town', 'meadow']);
   const births = new Set(CURRENT_WATERS.regions.flatMap((r) => (r.birthplaces ?? []).map((b) => b.id)));
   for (const [id, s] of Object.entries(AIR_SCENES)) {
     assert.ok(births.has(s.birth), `${id}: ${s.birth} is a start (its region's detail loads)`);
     const f = parseV2Flags(`?${airQuery(id)}`);
     assert.equal(f.airscene, id); assert.equal(f.birth, s.birth); assert.equal(+f.hour, s.hour);
   }
-  assert.deepEqual([100, 800, 300, 600], Object.values(AIR_SCENES).filter((s) => s.at).map((s) => s.aglM), 'the heights the design names');
+  assert.deepEqual([100, 800, 300, 600, 150], Object.values(AIR_SCENES).filter((s) => s.at).map((s) => s.aglM), 'the heights the design names');
   assert.equal(airQuery('nope'), null);
 });
 

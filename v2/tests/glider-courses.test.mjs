@@ -36,6 +36,9 @@ test('three courses at Emerald Bay (a ring run, a proximity run and a spot landi
   // The Narrows takes a minute to a minute and a half
   for (const craft of courseOf('narrows').crafts) assert.ok(PARS.narrows[craft] >= 60 && PARS.narrows[craft] <= 90, `narrows ${craft}: ${PARS.narrows[craft]} s`);
   assert.equal(nextCourse('tea-time').id, 'runway-18'); assert.equal(nextCourse('runway-18').id, 'narrows');
+  // Tea time's par is a flared touchdown near the centre with every craft (the pilot holds S in the last metres, as a player does): a
+  // hard touchdown's par would hand out gold for a landing the page's flare makes easy
+  for (const craft of courseOf('tea-time').crafts) assert.ok(PARS['tea-time'][craft] >= 0.9 * GAME.spotPts, `tea-time ${craft}: par ${PARS['tea-time'][craft]}`);
 });
 
 test('every course is flown in its own air: a steady wind and an hour of its own, the same air the page flies it in; the landing course calm', () => {

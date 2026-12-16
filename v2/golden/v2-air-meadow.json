@@ -1,0 +1,10 @@
+{
+  "name": "v2-air-meadow",
+  "url": "http://127.0.0.1:5174/?airscene=meadow&birth=ski-run&hour=15&weather=fair&wind=2&wlook=clear&headless=1&seed=1",
+  "size": [
+    1280,
+    720
+  ],
+  "tolerance": 0.1,
+  "about": "the meadows' ground layer: the Upper Truckee marsh from 150 m in the afternoon, north over the meadow to the lake (airScene.js meadow; render/meadow.js)"
+}
