@@ -5,7 +5,8 @@
 // out in GATES.fadeS. The proximity run's start and end banners (two posts and two bars, the next one bright); the landing's three
 // rings painted on the ground. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' ribbons
 // (RACE_LINES_WGSL: depth-tested, no depth written, premultiplied); the segments are rewritten only when the next gate changes and
-// while a passed gate fades. Outside a course nothing is recorded.
+// while a passed gate fades. Outside a course nothing is recorded and no buffer is held: the course's set makes its segments' buffer, and
+// its end (setCourse(null): the course dropped, air mode left) gives it back.
 //   gateSegments(course, next, groundAt, out, passed) → n   pure: the segments (render/raceLines.js SEG_FLOATS each) into out
 //     (Float32Array); next: the game's next gate or banner (−1: the run over, nothing but the landing's rings); groundAt(x, z): the
 //     ground (m); passed: { i, k } the gate just passed and its alpha share (1 … 0), or null
@@ -87,7 +88,7 @@ export function gateSegments(course, next, groundAt, out, passed = null) {
 export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', height }) {
   const f32 = new Float32Array(MAX_GATE_SEGMENTS * SEG_FLOATS), bytes = f32.byteLength;
   const bgl = device.createBindGroupLayout({ label: 'glider-gates', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } }] });
-  // the segments' buffer: made on the first course, given back by free() when air mode is left
+  // the segments' buffer: made on a course's set, given back by setCourse(null) or free() (air mode left)
   let sbuf = null, bg = null;
   const bufs = () => {
     if (sbuf) return;
@@ -109,7 +110,11 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
   };
   return {
     stats,
-    setCourse(c) { course = c ?? null; stats.course = course?.id ?? null; stats.count = 0; stats.next = null; stats.passed = null; if (course) write(0); },
+    setCourse(c) {
+      course = c ?? null; stats.course = course?.id ?? null; stats.count = 0; stats.next = null; stats.passed = null;
+      if (!course) { sbuf?.destroy?.(); sbuf = null; bg = null; return; }
+      write(0);   // write() makes the buffer (bufs)
+    },
     setNext(i, dt = 0) {
       if (!course) return;
       if (i === stats.next && !stats.passed) return;
