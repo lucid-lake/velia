@@ -109,9 +109,14 @@ const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]))
   - SHIRT.frontM * sm(SHIRT.front[0], SHIRT.front[1], bp[2]);
 export const inShirt = (bp) => bp[1] < shirtLine(bp) && bp[1] >= PILOT_LOOK.cut.shirtHem && Math.abs(bp[0]) < PILOT_LOOK.cut.cuff;   // the shader's rule (on the capped pilot's bare skin)
-// the sailplane pilot's jeans under the shirt's hem down to the boots (linear): a faded indigo denim, paler where it wears (wear: its
-// share; the tops of the thighs in patches and the knees, knee: the band's half height, m of the bind frame), matte cotton
-export const JEANS = Object.freeze({ dye: Object.freeze([0.040, 0.070, 0.160]), fade: Object.freeze([0.100, 0.150, 0.270]), wear: 0.4, knee: 0.08 });
+// the sailplane pilot's jeans under the shirt's hem down to the boots (linear): a dark indigo denim, faded toward a grey-blue where it
+// wears (wear: its share; the fronts of the thighs in patches and the fronts of the knees most, knee: the band's half height, m of the
+// bind frame), matte cotton (rough, sheen) with its twill's fine diagonal (twill: its pitch, m, and its share of the colour); the legs'
+// seams (seam: the leg's middle in z, z0 + zk × y, the inseam and the outseam on that plane either side of it; w: the felled seam's
+// half width, its ridge rubbed paler; the topstitch's offset from it and its half width, in a gold thread)
+export const JEANS = Object.freeze({ dye: Object.freeze([0.018, 0.020, 0.040]), fade: Object.freeze([0.062, 0.066, 0.088]), wear: 0.85, knee: 0.075,
+  rough: 0.95, sheen: 0.12, twill: Object.freeze([0.0035, 0.1]),
+  seam: Object.freeze({ z0: -0.095, zk: 0.07, w: 0.005, stitch: 0.009, sw: 0.0009, thread: Object.freeze([0.36, 0.22, 0.06]) }) });
 export const inJeans = (bp) => bp[1] < PILOT_LOOK.cut.shirtHem && bp[1] >= BOOT.top;   // the shader's rule
 // the shader's rule for the seat's harness on the sailplane's pilot: { web, buckle } at a bind-frame point
 export function onSeatHarness(bp) {
@@ -177,10 +182,19 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         let hemK = smoothstep(${PILOT_LOOK.cut.shirtHem.toFixed(4)} - hw, ${PILOT_LOOK.cut.shirtHem.toFixed(4)} + hw, v.bp.y);
         let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * hemK * (1.0 - smoothstep(INS[I + 6u].w - hw, INS[I + 6u].w + hw, ax));   // to the sleeves' cuffs: bare hands
         let jeans = (1.0 - hemK) * smoothstep(${BOOT.top.toFixed(4)} - hw, ${BOOT.top.toFixed(4)} + hw, v.bp.y);
-        let worn = smoothstep(0.35, 0.8, vnoise3(v.bp * vec3f(7.0, 2.5, 7.0) + 2.1)) * step(0.0, v.bp.z) * 0.6
-          + exp(-pow((v.bp.y - INS[I + 8u].w) / ${JEANS.knee.toFixed(4)}, 2.0));
-        alb = mix(alb, mix(${v3(JEANS.dye)}, ${v3(JEANS.fade)}, ${JEANS.wear.toFixed(3)} * min(worn, 1.0)), jeans);
-        rough = mix(rough, 0.92, jeans); fabric = mix(fabric, 1.0, jeans); sheen = mix(sheen, 0.35, jeans); skinK = skinK * (1.0 - jeans);
+        // the leg's front (lz over its middle), the wear there: patches down the thighs and the knee's band, most at the knee's front
+        let lz = v.bp.z - (${JEANS.seam.z0.toFixed(4)} + ${JEANS.seam.zk.toFixed(4)} * v.bp.y);
+        let front = smoothstep(0.0, 0.045, lz);
+        let worn = smoothstep(0.35, 0.8, vnoise3(v.bp * vec3f(7.0, 2.5, 7.0) + 2.1)) * front * 0.5
+          + exp(-pow((v.bp.y - INS[I + 8u].w) / ${JEANS.knee.toFixed(4)}, 2.0)) * (0.25 + 0.75 * front) * (0.8 + 0.4 * vnoise3(v.bp * 40.0));
+        // the seams on the leg's middle plane (the inseam and the outseam), their felled ridge rubbed paler, the gold topstitch beside
+        let sd = abs(lz); let fine = 1.0 - smoothstep(0.0006, 0.002, hw);
+        let ridge = (1.0 - smoothstep(${JEANS.seam.w.toFixed(4)}, ${JEANS.seam.w.toFixed(4)} + hw, sd)) * (0.4 + 0.6 * fine);
+        let stitch = (1.0 - smoothstep(${JEANS.seam.sw.toFixed(4)}, ${JEANS.seam.sw.toFixed(4)} + hw, abs(sd - ${JEANS.seam.stitch.toFixed(4)}))) * fine;
+        let twill = sin((v.bp.y + v.bp.z + v.bp.x) * ${(2 * Math.PI / JEANS.twill[0]).toFixed(1)}) * fine;
+        let denim = mix(${v3(JEANS.dye)}, ${v3(JEANS.fade)}, ${JEANS.wear.toFixed(3)} * min(worn + 0.6 * ridge, 1.0)) * (1.0 + ${JEANS.twill[1].toFixed(3)} * twill);
+        alb = mix(alb, mix(denim, ${v3(JEANS.seam.thread)}, stitch), jeans);
+        rough = mix(rough, ${JEANS.rough.toFixed(3)}, jeans); fabric = mix(fabric, 1.0, jeans); sheen = mix(sheen, ${JEANS.sheen.toFixed(3)}, jeans); skinK = skinK * (1.0 - jeans);
         let collar = (1.0 - smoothstep(${SHIRT.collarM.toFixed(4)} - hw, ${SHIRT.collarM.toFixed(4)} + hw, line - v.bp.y)) * shirt;
         alb = mix(alb, INS[I + 6u].rgb * (1.0 - 0.25 * collar), shirt);
         rough = mix(rough, 0.9, shirt); fabric = mix(fabric, 1.0, shirt); sheen = mix(sheen, 0.5, shirt); skinK = skinK * (1.0 - shirt);

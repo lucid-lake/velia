@@ -1,6 +1,6 @@
 // The hill launch above Emerald Bay on the real page (v2/sim/hillLaunch.js; the hang glider, 15:00, the up-bay breeze from the
 // south-south-west): the Launch stands you at the top of the north ramp, the one the wind blows up, the wing ready, the run's line on
-// the skipper's row; a held W runs the deck and about three seconds later the craft flies off its lip, over the slot the forest keeps
+// the skipper's row, its props drawn (the ramp, the windsocks flown downwind, the waiting wings, the cars); a held W runs the deck and about three seconds later the craft flies off its lip, over the slot the forest keeps
 // clear; the run is saved as seen; the next Launch stands you there again, and R starts already flying.
 // Run by `npm run test:pages:v2 -- gliderLaunch` (LAKESHORE_BASE set), or node v2/tests/pages/gliderLaunch.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
@@ -22,6 +22,12 @@ try {
   await t.until(() => { for (const r of document.querySelectorAll('.lk-hint .row')) (window.__said ??= new Set()).add(r.textContent); return false; }, null, { what: 'standing 8 s', within: 8, step: 0.1 }).catch(() => {});
   const s0 = await G(t);
   check(s0.state === 'stand' && s0.launch.ramp === 'north' && Math.hypot(s0.launch.at.x + 536, s0.launch.at.z + 356) < 20, `standing: the north ramp (${JSON.stringify(s0.launch)}), still after 8 s`);
+  // the launch's props in the landmarks' drawing (render/launchSite.js): the ramps, the wings and the cars, and each windsock flown
+  // downwind in the wind at its mast
+  const P = await t.eval(() => { const L = window.__velia.launchProps(), f = L.flight(0), w = window.__velia.windField?.sample?.(-528.6, -355.5, window.__velia.boat?.sim?.t ?? 0);
+    return { st: L.stats, f, w: w ? { vx: w.vx, vz: w.vz } : null }; }, null, 'the launch\'s props');
+  const down = P.w ? (P.f.fx * P.w.vx + P.f.fz * P.w.vz) / Math.hypot(P.w.vx, P.w.vz) : 1;
+  check(P.st.props.triangles > 20000 && P.st.socks === 2 && P.st.samples > 0 && down > 0.9, `the launch's props drawn (${P.st.props.triangles} triangles), the socks flown downwind (${down.toFixed(2)})`);
   const line = await t.eval(() => [...(window.__said ?? [])].join(' | '), null, 'the skipper\'s rows');
   check(/Run: hold W/.test(line), `the run's line: ${line}`);
   // W held: the run, then flying off the lip within 3.5 s

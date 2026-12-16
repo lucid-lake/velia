@@ -591,7 +591,7 @@ async function boot() {
   const musicOn = !P.headless && flags.filmui !== true && flags.music !== '0' && flags.music !== false;   // music: live pages, not a ?filmui=1 film or ?music=0 (below)
   const musicDoor = createLateCore();   // music: the fireworks' pieces and the boat's radio on the page's music bus (bound below)
   const plugCtx = { levelKey, device, reg, frameBGL, frameStruct, sky, shadow: tshadow, hdrTarget, depthFormat, msaaCounts, chunks, musicDoor: musicOn ? musicDoor : null, errors, flags, P, feature, inGroup, terrain, water, tBase, manifest: shoreM, under: underOn, boatOn, wake: wakeFx, caustics,
-    forest, buildings, towns, get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
+    forest, buildings, towns, landmarks, get B() { return B; }, get boatR() { return boatR; }, get clock() { return clock; }, get windField() { return windField; }, get m4() { return m4; }, get storm() { return storm; }, get weatherWind() { return weatherWind; },
     get cockpitIn() { return cockpitIn; }, get pipeQ() { return pipeQ; }, calmStart: () => calmStart(), get regatta() { return regatta; }, farMove: (i) => farMove(i), get startPose() { return startPose; }, get sailBirth() { return sailBirth; },
     get birthRow() { return birthRow; }, get beds() { return beds; },
     birdsOn, birdsModP, ospreyDiveOn, pipesDefer, hook, simFrame, drawFrame, get graph() { return graph; }, get eye() { return eye; }, get fwd() { return fwd; }, get up() { return up; }, get sunNow() { return sunNow; },
@@ -1286,7 +1286,7 @@ async function boot() {
   function reloadForPick(pick, go) {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
-    let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie or the glider rides across the reload)
+    let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie or the glider rides the reload)
     try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky?.saved() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
