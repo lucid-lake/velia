@@ -1079,7 +1079,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
               Ac *= mix(1.0, mix(${AIR_FLOOR.gap.toFixed(2)}, cr.w, cr.z) / ${AIR_FLOOR.mean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
             }
             // from high up the canopy's own value near the eye, not a far slope's (the air's haze lifts that one: none of it past gainAt m)
-            Ac *= mix(1.0, ${AIR_FLOOR.gain.toFixed(2)} * (1.0 + ${AIR_FLOOR.lowSun.toFixed(2)} * (1.0 - smoothstep(0.1, 0.35, s.y))), aC * (1.0 - smoothstep(${AIR_FLOOR.gainAt[0].toFixed(1)}, ${AIR_FLOOR.gainAt[1].toFixed(1)}, dist)));
+            let gainK = aC * (1.0 - smoothstep(${AIR_FLOOR.gainAt[0].toFixed(1)}, ${AIR_FLOOR.gainAt[1].toFixed(1)}, dist));
+            Ac *= mix(1.0, ${AIR_FLOOR.gain.toFixed(2)} * (1.0 + ${AIR_FLOOR.lowSun.toFixed(2)} * (1.0 - smoothstep(0.1, 0.35, s.y))), gainK);
           }
           let sC = sunAt(h, s) * saturate((dot(ncL, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
           // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
@@ -1696,7 +1697,8 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     },
     setLook(o) { Object.assign(look, o); writeM5c(); },
     // M5b: the forest's card range (v2/forest/lod.js FOREST): the floor shows under the drawn trees, the canopy past them
-    setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 + (L.air ?? 0) : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },   // T3: the cards' wmax (the canopy takes what they leave)
+    // T3: the cards' wmax (the canopy takes what they leave)
+    setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 + (L.air ?? 0) : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },
     // air mode's canopy map's record (render/canopyMap.js U), when a new map is in, while it fades in, or when it goes off
     setCanopyMap(u) { for (let i = 0; i < 11; i++) cmapU[i] = u[i]; writeLevels(); },
     setAirFloor(on) { cmapU[11] = on ? 1 : 0; writeLevels(); },   // measurement only (forest.js setAirParts): the air floor's terms off
