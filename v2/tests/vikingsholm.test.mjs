@@ -278,9 +278,8 @@ test('the cost: under 6,000 triangles on a desktop, a phone leaves the fine deta
   assert.ok(full > 2500 && full < 6000, `${full} triangles on a desktop`);
   assert.ok(lite < 3000 && lite < full * 0.6, `${lite} triangles on a phone`);
   assert.ok(landmarkParts(J, { lite: true }).every((p) => !p.fine), 'no fine part on a phone');
-  const others = (p) => p.who !== 'house' && p.who !== 'grounds' && p.who !== 'launch';   // the glider's launch site: all fine (a phone flies no glider)
+  const others = (p) => p.who !== 'house' && p.who !== 'grounds';
   assert.deepEqual(landmarkParts(J, { lite: true }).filter(others), J.parts.filter(others), 'the ruin and the waterfall the same');
-  assert.ok(J.parts.some((p) => p.who === 'launch') && J.parts.filter((p) => p.who === 'launch').every((p) => p.fine), 'the launch site: fine, left out on a phone');
   assert.deepEqual(vikingsholmParts(T), P, 'built the same every time');
 });
 

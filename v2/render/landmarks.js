@@ -17,7 +17,7 @@
 //     forest the trees round Vikingsholm (render/forest.js setYard) once the file is in
 //   landmarkParts(J, { lite }) → the file's parts a device draws (pure)
 //   LM.load() after the first frame; await LM.prime() in a capture; LM.update({ wind, windT, waveT }) in fill();
-//   LM.addParts(parts, { hide: 'ruin' }) a desktop's tea house (render/teaHouse.js), drawn with the landmarks, v1's ruin hidden;
+//   LM.addParts(parts, { hide, key, live }) a set drawn with the landmarks (the tea house, v1's ruin hidden; the hill launches);
 //   LM.draw(pass, c, { flags }) after the towns; LM.drawBlend(pass, c) after the sky
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
@@ -236,11 +236,11 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
       for (const p of g) {
         const a = lin(p.a), b = lin(p.b ?? p.a), base = v;
         for (let k = 0; k < p.pos.length / 3; k++, v++) {
-          const o = v * FLOATS;
+          const o = v * FLOATS, ao = p.ao ? p.ao[k] : 1;   // a part's baked ambient occlusion darkens its colours a vertex
           V[o] = p.pos[3 * k]; V[o + 1] = p.pos[3 * k + 1]; V[o + 2] = p.pos[3 * k + 2];
           V[o + 3] = p.nrm[3 * k]; V[o + 4] = p.nrm[3 * k + 1]; V[o + 5] = p.nrm[3 * k + 2];
-          V[o + 6] = a[0]; V[o + 7] = a[1]; V[o + 8] = a[2]; V[o + 9] = p.kind;
-          V[o + 10] = b[0]; V[o + 11] = b[1]; V[o + 12] = b[2]; V[o + 13] = p.rough;
+          V[o + 6] = a[0] * ao; V[o + 7] = a[1] * ao; V[o + 8] = a[2] * ao; V[o + 9] = p.kind;
+          V[o + 10] = b[0] * ao; V[o + 11] = b[1] * ao; V[o + 12] = b[2] * ao; V[o + 13] = p.rough;
           V[o + 14] = p.uv ? p.uv[2 * k] : 0; V[o + 15] = p.uv ? p.uv[2 * k + 1] : 0;
         }
         for (const x of p.idx) I[i++] = base + x;
@@ -278,18 +278,22 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
       land(JSON.parse(text));
     })().catch((e) => { errors.push(`landmarks: ${e?.message ?? e}`); }));
   }
-  // a desktop's tea house (render/teaHouse.js, owner 2026-11-18): its parts into their own buffers, drawn by the same opaque
-  // pipeline after the landmarks (no new pipeline); hide names the baked group it replaces (v1's ruin on the same summit)
-  let extra = null, ruinHidden = false;
-  function addParts(parts, { hide = null } = {}) {
+  // parts drawn by the same opaque pipeline after the landmarks (no new pipeline), each set in its own buffers under its key (a
+  // desktop's tea house and the Rubicon light: render/places/placeParts.js; the glider's hill launches: render/launchSite.js); hide
+  // names the baked group a set replaces (v1's ruin on the tea house's summit); live keeps the vertices on the CPU, written again by
+  // write(fn): fn(V, FLOATS) edits them (FLOATS a vertex, the parts' vertices in order), then they are uploaded
+  const extras = new Map();
+  let ruinHidden = false;
+  function addParts(parts, { hide = null, key = 'tea', live = false } = {}) {
     const { V, I, nv, ni, ranges } = pack({ extra: parts }, Uint32Array);
-    const v = device.createBuffer({ label: 'landmarks-extra-verts', size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
-    const ib = device.createBuffer({ label: 'landmarks-extra-index', size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
-    extra?.vbuf.destroy(); extra?.ibuf.destroy();
-    extra = { vbuf: v, ibuf: ib, count: ranges.extra.count };
+    const v = device.createBuffer({ label: `landmarks-${key}-verts`, size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
+    const ib = device.createBuffer({ label: `landmarks-${key}-index`, size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
+    const old = extras.get(key); old?.vbuf.destroy(); old?.ibuf.destroy();
+    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count });
     if (hide === 'ruin') ruinHidden = true;
-    stats.extra = { verts: nv, triangles: ni / 3, bytes: V.byteLength + I.byteLength, hides: hide };
-    return stats.extra;
+    const st = { verts: nv, triangles: ni / 3, bytes: V.byteLength + I.byteLength, hides: hide };
+    (stats.extras ??= {})[key] = st;
+    return live ? { ...st, write: (fn) => { fn(V, FLOATS); device.queue.writeBuffer(v, 0, V); } } : st;
   }
   let flagsDue = false, shown = true;
   return {
@@ -323,9 +327,9 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
         pass.setVertexBuffer(0, clothV); pass.setIndexBuffer(R.cloth.ibuf, 'uint16');
         pass.drawIndexed(R.cloth.count); c.calls++; c.triangles += R.cloth.count / 3;
       }
-      if (extra) {   // the tea house (a desktop's): the same pipeline and bind groups, its own buffers
-        pass.setVertexBuffer(0, extra.vbuf); pass.setIndexBuffer(extra.ibuf, 'uint32');
-        pass.drawIndexed(extra.count); c.calls++; c.triangles += extra.count / 3;
+      for (const e of extras.values()) {   // the added sets: the same pipeline and bind groups, their own buffers
+        pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32');
+        pass.drawIndexed(e.count); c.calls++; c.triangles += e.count / 3;
       }
     },
     // after the sky (blended, no depth written): the waterfall's ribbon and its foam
