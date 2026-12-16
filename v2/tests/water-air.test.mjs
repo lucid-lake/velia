@@ -86,7 +86,8 @@ test('the column from above never dips through the drop-off: the shelf\'s teal t
       const deep = airColumn(120, keep)[c];
       for (let d = 0; d <= 120; d += 0.5) {
         const col = airColumn(d, keep)[c];
-        assert.ok(col >= Math.min(airBedTint(d, keep)[c], deep) - 1e-9, `${d} m, channel ${c}, keep ${keep}: ${col.toFixed(3)} under the shelf's ${airBedTint(d, keep)[c].toFixed(3)} and the basin's ${deep.toFixed(3)}`);
+        const bed = airBedTint(d, keep)[c];
+        assert.ok(col >= Math.min(bed, deep) - 1e-9, `${d} m, channel ${c}, keep ${keep}: ${col.toFixed(3)} under the shelf's ${bed.toFixed(3)} and the basin's ${deep.toFixed(3)}`);
         if (d >= AIR_WATER.drop[1]) assert.ok(col >= deep - 1e-9, `${d} m: past the drop-off the column is the cobalt's`);
       }
     }
@@ -101,7 +102,11 @@ test('the tone from above: rough water reads darker, a slick (the wind\'s or a w
 });
 
 // the metres over which a gust's weight rises from 10 % to 90 % across a front where the ratio (the local wind over its mean) climbs g a metre
-const gustRise = (weight, g) => { let a = null, b = null; for (let x = -200; x <= 300; x += 0.25) { const w = weight(6 * (1 + g * x)); if (a === null && w >= 0.1) a = x; if (b === null && w >= 0.9) b = x; } return b - a; };
+const gustRise = (weight, g) => {
+  let a = null, b = null;
+  for (let x = -200; x <= 300; x += 0.25) { const w = weight(6 * (1 + g * x)); if (a === null && w >= 0.1) a = x; if (b === null && w >= 0.9) b = x; }
+  return b - a;
+};
 test('from above a gust\'s edge eases over tens of metres (a pixel there is a fraction of one), where the pixel\'s contour is a few', () => {
   for (const [g, fp] of [[0.004, 0.4], [0.002, 0.8], [0.008, 0.3]]) {
     const air = gustRise((u) => gustAirWeight(u, 6, g * fp * airGustSoft(fp)), g), px = gustRise((u) => gustWeight(u, 6, u, 0, g * fp), g);

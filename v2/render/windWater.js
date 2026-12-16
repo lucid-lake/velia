@@ -99,7 +99,8 @@ fn ripRel(localU: f32) -> f32 {
 // fp: the pixel's footprint (m), aa: the ratio's change across the pixel (fwidth; the JS twin's filtering)
 // the soft patch and its crisp contour (gustBody)
 fn gustBody(r: f32, localU: f32, h: f32, rag: f32) -> f32 {
-  let soft = (smoothstep(${GUST_EDGE[0]} - h, ${GUST_EDGE[1]} + h, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3) * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
+  let soft = (smoothstep(${GUST_EDGE[0]} - h, ${GUST_EDGE[1]} + h, r) * 0.7 + clamp((r - ${GUST_EDGE[1]}) / ${(GUST_FULL - GUST_EDGE[1]).toFixed(4)}, 0.0, 1.0) * 0.3)
+    * smoothstep(${GUST_ONSET[0]}, ${GUST_ONSET[1]}, localU);
   let crisp = smoothstep(${GUST_FX.crisp[0]} - h, ${GUST_FX.crisp[1]} + h, r + rag) * smoothstep(1.0, 2.0, localU);
   return max(soft * ${GUST_FX.gain}, crisp * ${GUST_FX.crispW});
 }

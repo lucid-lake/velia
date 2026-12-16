@@ -658,7 +658,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // roughness (awM: the slope variance's multiplier; awTn its tone: rough water darker, a slick or a wake's slick silvery); 1 at a boat's eye, where none of it
   // is evaluated; and the boats' wakes from above (render/farWake.js): their slicks calm it, their V roughens it, their foam (fwFoam)
   let awK = ${lite ? '0.0' : 'awEye()'}; var awM = 1.0; var fwFoam = 0.0; var awTn = 1.0;
-  ${lite ? '' : 'if (awK > 0.0) { let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y); let m = awRough(af) * fwRough(fw); awTn = awToneOf(m); awM = mix(1.0, m, awK); fwFoam = fw.z * awK; }'}
+  ${lite ? '' : `if (awK > 0.0) {
+    let fw = fwAt(v.uv0); let af = awField(v.uv0, atan2(wv.y, wv.x), F.spume.zw, fp, V.y);
+    let m = awRough(af) * fwRough(fw); awTn = awToneOf(m); awM = mix(1.0, m, awK); fwFoam = fw.z * awK;
+  }`}
   // off by default, 2026-11-26 (hook.setWindFx restores): the lane stripes and the aged-foam streaks below stay in the code (render/windWater.js lanesMode)
   var lane = 0.0;   // W3: v1's wind lanes as drawn (signed: rough lanes, smooth slicks), along the local wind
   var lanePos = 0.0;   // its positive part (the lanes' darkening, the roughening and the spume read it)
@@ -792,7 +795,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
-  ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }   // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery'}
+  // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery
+  ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }'}
   // the light on the surface (the foam's): the sky's irradiance (four 45° samples × π) and the sun's
   let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb; let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
   let s = normalize(F.sun.xyz);
@@ -1029,7 +1033,8 @@ ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobal
   // shelf turns into the cobalt with no dark band at the drop-off
   if (awK > 0.0) {
     let tA = awTint(depth) * awTn; let tn = mix(vec3f(1.0), tA, awK);
-    colLift = body * awK * max(tA - awBedTint(depth, select(1.0, F.look.x, F.look.x > 0.0)), vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
+    let tB = awBedTint(depth, select(1.0, F.look.x, F.look.x > 0.0));
+    colLift = body * awK * max(tA - tB, vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
   }
   // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
   let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x);

@@ -61,15 +61,22 @@ function stripes(p, [x0, y0, x1, y1]) {
 // gradient), their spread (levels)
 function blockSpread(p, [x0, y0, x1, y1], b) {
   const pts = [];
-  for (let y = y0; y + b <= y1; y += b) for (let x = x0; x + b <= x1; x += b) { let s = 0; for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += lum(p, x + i, y + j); pts.push([x, y, s / (b * b)]); }
+  for (let y = y0; y + b <= y1; y += b) {
+    for (let x = x0; x + b <= x1; x += b) { let s = 0; for (let j = 0; j < b; j++) for (let i = 0; i < b; i++) s += lum(p, x + i, y + j); pts.push([x, y, s / (b * b)]); }
+  }
   const n = pts.length, m = (f) => pts.reduce((s, q) => s + f(q), 0) / n;
   const mx = m((q) => q[0]), my = m((q) => q[1]), mz = m((q) => q[2]);
-  const cxx = m((q) => (q[0] - mx) ** 2), cyy = m((q) => (q[1] - my) ** 2), cxy = m((q) => (q[0] - mx) * (q[1] - my)), cxz = m((q) => (q[0] - mx) * (q[2] - mz)), cyz = m((q) => (q[1] - my) * (q[2] - mz));
+  const cxx = m((q) => (q[0] - mx) ** 2), cyy = m((q) => (q[1] - my) ** 2), cxy = m((q) => (q[0] - mx) * (q[1] - my));
+  const cxz = m((q) => (q[0] - mx) * (q[2] - mz)), cyz = m((q) => (q[1] - my) * (q[2] - mz));
   const det = cxx * cyy - cxy * cxy, a = (cxz * cyy - cyz * cxy) / det, c = (cyz * cxx - cxz * cxy) / det;
   return Math.sqrt(m((q) => (q[2] - mz - a * (q[0] - mx) - c * (q[1] - my)) ** 2));
 }
 // a row's luminance from x0 to x1 at y, each the mean of a 5-row by 7-column window (the waves' own texture averaged out)
-const rowLum = (p, y, x0, x1) => { const r = []; for (let x = x0 + 3; x <= x1 - 3; x++) { let s = 0; for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) s += lum(p, x + i, y + j); r.push(s / 35); } return r; };
+const rowLum = (p, y, x0, x1) => {
+  const r = [];
+  for (let x = x0 + 3; x <= x1 - 3; x++) { let s = 0; for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) s += lum(p, x + i, y + j); r.push(s / 35); }
+  return r;
+};
 // the pixels over a box lighter than its median by more than d levels (a wake's white and its V on the water)
 function lighter(p, [x0, y0, x1, y1], d) {
   const l = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) l.push(lum(p, x, y));
