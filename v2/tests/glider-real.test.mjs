@@ -9,10 +9,11 @@ import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, POD_STRAP, POD_SIDE, HELMET, HANG_FOLD, solidRuns, SEAT_CHUTE, createGliderRender } from '../render/glider.js';
 import { GLIDER_LOOK_WGSL, LOOK, GROUND, COAT } from '../render/gliderLook.js';
 import { FACE_AO, FRONT, LIPS, EAR, HEAD_LOOK, CAP_FORM, spline, earAt, capAt } from '../render/pilotHead.js';
-import { buildSailMesh, filletAt, COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
+import { filletAt, COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT } from '../render/gliderPilot.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { sailMesh, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
@@ -58,13 +59,16 @@ test('the canopy\'s light on the pilot: the sun through the sills and the acryli
 });
 
 test('the sculpted head is drawn with the figure, after the levels (never round the eye in it), and carried by the head\'s rows', () => {
-  const M = buildSailMesh(), R = M.runs, all = () => true;
+  const M = sailMesh(), R = M.runs, all = () => true;
   const with_ = solidRuns(R, all, true, false), without = solidRuns(R, all, false, false), eye = solidRuns(R, all, true, true);
   const head = (L) => L.some(([c, f]) => c === R.head.count && f === R.head.first);
   assert.ok(head(with_) && !head(without) && !head(eye), 'the head with the figure only, never round the eye');
   assert.equal(with_.length, 4, 'three levels and the head');
-  assert.equal(with_[0][0], R.near.count, 'near without the stand-in while the figure is drawn');
-  assert.equal(without[0][0], R.near.count + R.proxy.count, 'the stand-in with the near level otherwise');
+  assert.equal(with_[0][0], R.near.count + R.inside.count, 'near and the inside seen through the glass, without the stand-in while the figure is drawn');
+  assert.equal(without[0][0], R.near.count + R.inside.count + R.proxy.count, 'the stand-in with the near level otherwise');
+  // the cockpit model drawn in the inside's place: near alone, then the stand-in in its own draw
+  const ck = solidRuns(R, all, false, true, true);
+  assert.deepEqual(ck.slice(0, 2).map(([c, f]) => [c, f]), [[R.near.count, R.near.first], [R.proxy.count, R.proxy.first]], 'no inside under the cockpit model');
   // the vertex shader: the head's slots read their paint in the head's own frame (lp: the point as built), the body's in the wing's
   const lp = (sl) => { const S = wgslScope(W, '@vertex fn vs('); const { inHead } = S.lets(['sl', 'inHead'], { slot: sl, u32: Math.floor });
     return S.expr('o.lp = ', { p: 'wing', pIn: 'head', inHead, sl }); };
@@ -85,7 +89,7 @@ test('the face\'s hollows in their own shade (the eye sockets, under the nose, t
 });
 
 test('the wing\'s root fairing is built into the near mesh, over and under the wing', () => {
-  const M = buildSailMesh(), R = M.runs.near;
+  const M = sailMesh(), R = M.runs.near;
   for (const up of [true, false]) {
     const t = filletAt(0.5, 0.5, up); let best = Infinity;
     for (let k = R.first; k < R.first + R.count; k++) {
@@ -136,7 +140,8 @@ const refl = (d, n) => { const k = 2 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2])
 const levelView = (V, n = [1, 0, 0]) => { const S = wgslScope(GLIDER_LOOK_WGSL, 'fn levelView('), env = { V: { x: V[0], y: V[1], z: V[2] }, n: { x: n[0], y: n[1], z: n[2] }, vec3f: (...a) => a, normalize: norm };
   return S.expr('return ', { ...env, ...S.lets(['k'], env) }); };
 
-test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', () => {
+test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', async () => {
+  await loadSailplaneFromDisk();
   const obj = (label) => ({ label, createView: () => ({}) }), writes = new Map();
   const device = new Proxy({ createBuffer: (d) => obj(d?.label), queue: { writeBuffer: (b, off, data) => { if (b?.label) writes.set(b.label, Float32Array.from(data)); } } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
   const reg = { shader: () => ({}), add() {}, get: () => ({}), group: () => null };

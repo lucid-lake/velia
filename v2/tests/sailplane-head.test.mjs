@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { headAt, capAt, brimAt, lensAt, earAt, aboveNeckCut, spline, FRONT, NOSE, CAP_FORM, SHADES, EAR, NECK_CUT, JOINT, SCALE, HEAD_LOOK, BRIM_SHADE } from '../render/pilotHead.js';
-import { buildSailMesh } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { GLIDER_WGSL, drawsHead } from '../render/glider.js';
 import { pilotSkinWgsl, PILOT_LOOK } from '../render/gliderPilot.js';
@@ -14,6 +13,7 @@ import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { sailMesh } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const grid = (f, n = 48) => { const out = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) out.push(f(i / n, j / n)); return out; };
@@ -80,7 +80,7 @@ test('the figure\'s own head is cut where the sculpted head takes its place: the
 });
 
 test('the head is the sailplane\'s own run, drawn with the figure only (never round the eye in it), carried by the head\'s rows', () => {
-  const M = buildSailMesh(), H = M.runs.head, slots = new Set();
+  const M = sailMesh(), H = M.runs.head, slots = new Set();
   for (let k = H.first; k < H.first + H.count; k++) slots.add(M.data[k * VF + 6]);
   assert.deepEqual([...slots].sort(), [SLOT.face, SLOT.capCloth, SLOT.shades].sort());
   for (const r of ['near', 'proxy', 'mid', 'far']) assert.ok(M.runs[r].first + M.runs[r].count <= H.first || M.runs[r].first >= H.first + H.count, `not in ${r}`);

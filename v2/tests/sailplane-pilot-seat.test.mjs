@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildSailMesh, bodyAt, bulgeAt, sailTargets, seatPt, SEAT, SEAT_BACK, SEAT_PART, CANOPY, WHEELS } from '../render/sailplaneMesh.js';
+import { bodyAt, bulgeAt, sailTargets, seatPt, SEAT, SEAT_BACK, SEAT_PART, CANOPY, WHEELS } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { GLIDER_WGSL, SAIL_GEAR, SAIL_GLASS } from '../render/glider.js';
 import { pilotSkinWgsl, PILOT_LOOK, SUIT, SEAT_HARNESS } from '../render/gliderPilot.js';
@@ -13,8 +13,9 @@ import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { sailMesh, verts } from './helpers/sailplane.mjs';
 
-const M = buildSailMesh(), W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
+const M = sailMesh(), W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
 const rig = createFigureRig(asset.json, createClips(asset)), B = asset.json.bones, sex = PILOT_LOOK.o.sex;
 const part = asset.json.parts.find((p) => p.name === sex);
@@ -56,9 +57,8 @@ test('the canopy close over the head (4 to 12 cm of air over the cap), the body 
   assert.ok(worst < 1, `nothing through the belly or the sides (${worst.toFixed(3)})`);
 });
 
-test('what the pilot lies against: the parachute pack between the back and the seat\'s shell, the headrest at the back of the head; all inside the fuselage, drawn near only', () => {
-  const seat = []; const R = M.runs;
-  for (let i = R.near.first; i < R.near.first + R.near.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.seat) seat.push({ p: [M.data[o], M.data[o + 1], M.data[o + 2]], u: M.data[o + 7] }); }
+test('what the pilot lies against: the parachute pack between the back and the seat\'s shell, the headrest at the back of the head; all inside the fuselage, drawn near only (the inside seen through the glass)', () => {
+  const seat = verts(M, 'near', 'inside').filter((v) => v.slot === SLOT.seat); const R = M.runs;
   for (const r of ['mid', 'far']) for (let i = R[r].first; i < R[r].first + R[r].count; i++) assert.notEqual(M.data[i * VF + 6], SLOT.seat, `not at the ${r} level`);
   for (const k of ['shell', 'chute', 'rest', 'post']) assert.ok(seat.some((s) => s.u === SEAT_PART[k]), `the ${k} drawn`);
   assert.ok(seat.every((s) => inSkin(s.p) < 1), 'inside the skin');

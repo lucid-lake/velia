@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, KNOB_GRIP, KNOB_COLOUR } from '../render/glider.js';
 import { GLIDER_LOOK_WGSL, WORLD_LIGHT } from '../render/gliderLook.js';
 import { pilotSkinWgsl, GLOVE } from '../render/gliderPilot.js';
-import { buildSailMesh, KNOBS, KNOB_SHAPE, KNOB_CODE } from '../render/sailplaneMesh.js';
+import { KNOBS, KNOB_SHAPE, KNOB_CODE } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { sailMesh, sailCockpit } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
@@ -83,21 +84,23 @@ test('the gloves\' build: the knuckles\' ridge, the creases over it and the gaun
   assert.ok(GLOVE.palm[0] > GLOVE.palm[2] * 1.5, 'brown leather');
 });
 
-test('the handles\' knobs are moulded: each swells and narrows along its length to a closed end (never a plain cylinder), its share of the length carried for the grip', () => {
-  const M = buildSailMesh(), R = M.runs.near;
+test('the handles\' knobs are moulded: each swells and narrows along its length to a closed end (never a plain cylinder), its share of the length carried for the grip; the release a T', () => {
+  const M = sailCockpit(), R = M.runs.cockpit;
   for (const k of KNOBS) {
-    const code = KNOB_CODE[k.code], d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), ax = d.map((x) => x / l), rad = new Map();
+    const code = KNOB_CODE[k.code], d = k.to.map((x, i) => x - k.from[i]), l = Math.hypot(...d), ax = d.map((x) => x / l), rad = new Map(); let tee = 0;
     for (let i = R.first; i < R.first + R.count; i++) {
       const o = i * VF; if (M.data[o + 6] !== SLOT.knob || M.data[o + 7] !== code) continue;
       const p = [0, 1, 2].map((r) => M.data[o + r] - k.to[r]), along = p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2];
       if (Math.hypot(...p) > 0.1) continue;   // the other side's canopy lock
       const r = Math.hypot(...p.map((x, j) => x - along * ax[j])); const c = M.data[o + 8];
+      if (k.tee && r > k.knob[0] + 1e-5) { tee = Math.max(tee, r); continue; }   // the release's T: a bar across its end
       assert.ok(Math.abs(along - c * k.knob[1]) < 1e-5, `${k.code}: c is the share of its length`);
       rad.set(c.toFixed(3), r);
     }
     const rs = [...rad.values()], mx = Math.max(...rs);
     assert.ok(Math.abs(mx - k.knob[0]) < 1e-5 && Math.min(...rs) < 1e-5, `${k.code}: its widest at its radius, closed at its end`);
     assert.ok(KNOB_SHAPE[k.code].length >= 4 && new Set(rs.map((r) => r.toFixed(4))).size >= 3, `${k.code}: shaped`);
+    if (k.tee) assert.ok(Math.abs(tee - Math.hypot(...k.tee)) < 1e-4, `the release's T ${(2 * k.tee[0] * 100).toFixed(1)} cm across`);
   }
 });
 
@@ -125,7 +128,7 @@ test('the pilot\'s stand-in (a replay\'s far tripod, the mid level) keeps the fi
   near(pick('trouser', 1), STAND_IN.cap[0], 'the cap'); near(pick('trouser', 0), STAND_IN.trouser[0], 'the trousers');
   near(pick('sleeve', 0), STAND_IN.top[0], 'the shirt');
   // the sailplane's stand-in head carries both (u 1)
-  const M = buildSailMesh(), R = M.runs.proxy, kinds = new Set();
+  const M = sailMesh(), R = M.runs.proxy, kinds = new Set();
   for (let i = R.first; i < R.first + R.count; i++) { const o = i * VF; if (M.data[o + 7] === 1 && (M.data[o + 6] === SLOT.glove || M.data[o + 6] === SLOT.trouser)) kinds.add(M.data[o + 6]); }
   assert.equal(kinds.size, 2, 'the face and the cap');
 });

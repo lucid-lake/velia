@@ -1,8 +1,8 @@
 // The air pack: everything air mode needs and Sail never fetches (the glider's chunk, living/gliderPlay.js, and the files it imports:
-// the flight, the camera, the wing's drawing, the launch sites' cover table). Fetched on the first glider pick, behind the loading
+// the flight, the camera, the wing's drawing, the launch sites' cover table; and the sailplane's model, render/sailplaneMesh.js). Fetched on the first glider pick, behind the loading
 // screen (ui/airLoading.js), and cached by the browser after; a phone never fetches it (src/core/features.js playGlider).
 //   AIR_PACK                    the contract: its size (the target and the ceiling, bytes) and its load time on a 50 Mbit/s line
-//   loadAirPack({ importer, delays, wait, state }) → the chunk's module: the import tried again after a short wait when the
+//   loadAirPack({ importer, delays, wait, state }) → the chunk's module, its models loaded: the import tried again after a short wait when the
 //                               network dropped it (the boot fetch's waits, engine/bootFetch.js BOOT_RETRY_MS); any other error is final.
 //                               state (PACK by default): { retrying, retries } while it runs
 //   airStage(s) → { f, next, line }   the loading screen's share of the bar and its caption for a stage of the load
@@ -14,7 +14,7 @@ export const AIR_PACK = Object.freeze({ targetBytes: 12e6, ceilingBytes: 25e6, l
 
 // the page's own pack load: retrying (a retry's wait is running) and retries (how many so far), read by the loading screen
 export const PACK = { retrying: false, retries: 0 };
-export async function loadAirPack({ importer = () => import('./gliderPlay.js'), delays = BOOT_RETRY_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)), state = PACK } = {}) {
+export async function loadAirPack({ importer = () => import('./gliderPlay.js').then((m) => m.loadSailplane().then(() => m)), delays = BOOT_RETRY_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)), state = PACK } = {}) {
   try {
     for (let n = 0; ; n++) {
       try { return await importer(); } catch (e) {
