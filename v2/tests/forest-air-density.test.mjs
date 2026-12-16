@@ -4,9 +4,9 @@
 // round the eye, young trees and shrubs, the same rules (never in the lake, the box or on snow), none where the cells are fine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOREST, REGIONS, keepAt, AIR_THIN, inBox } from '../forest/lod.js';
+import { FOREST, REGIONS, keepAt, coverNear, AIR_THIN, AIR_CARDS, airCardsK, airReach, inBox } from '../forest/lod.js';
 import { AIR_FILL, airFillRegion, airFillReach, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
-import { CULL_WGSL, CROWN_K, SXZ_MAX, ABOVE, CARD_DRAW_WGSL, NEAR_DRAW_WGSL, ATLAS, SHAPES } from '../render/forest.js';
+import { CULL_WGSL, CROWN_K, ABOVE, CARD_DRAW_WGSL, NEAR_DRAW_WGSL, ATLAS, SHAPES } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';
@@ -95,9 +95,9 @@ test('air mode: the cull lifts the keep share by the footprint only in the air, 
   assert.ok(on.widen < off.widen, `a lifted share widens less: ${on.widen} against ${off.widen}`);
 });
 
-test('the fill fades out over the outer share of its reach by its own hash (the cull\'s edge, evaluated), and its reach is wide enough to close a stand', () => {
+test('the fill fades out over the outer share of its reach by its own hash (the cull\'s edge, evaluated), and it reaches past the cards\' air reach', () => {
   const R = REGIONS['south-lake'];
-  assert.ok(airFillReach(R) >= 800, `the fill reaches ${airFillReach(R)} m from the eye`);
+  assert.ok(airFillReach(R) >= AIR_CARDS.far, `the fill reaches ${airFillReach(R)} m from the eye`);
   const shown = (hv, fillE) => wgslScope(CULL_WGSL, 'fn decide(').expr('if (fill) { keep = keep && ', { hash01: () => hv, treeSeed: () => 1, rec: { x: 0, y: 0 }, fillE });
   for (const fillE of [0, 0.3, 0.6, 0.7, 0.8, 0.9, 0.99, 1]) for (const hv of [0.05, 0.3, 0.5, 0.8, 0.95]) {
     const k = Math.min(1, Math.max(0, (fillE - (1 - AIR_FILL.fade)) / AIR_FILL.fade));
@@ -106,13 +106,26 @@ test('the fill fades out over the outer share of its reach by its own hash (the 
 });
 
 const CARD = () => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), '@vertex fn vs(');
-test('air mode: the far crowns widen with the distance from the eye (closing a stand), the near ones and the boat\'s do not', () => {
-  const sxz = (air, dEye) => CARD().lets(['sxz'], { CROWN: CROWN_K, r: 3, h: 14, S: { rho: 0.2 }, widen: 1, crownJit: () => 1, seed: 1, dl: 0, dEye, U: { air: { x: air } } }).sxz;
-  const base = sxz(0, 600);
-  assert.equal(sxz(1, ABOVE.growAt[0]), base, 'a crown nearer than the first distance keeps its width');
-  assert.ok(Math.abs(sxz(1, ABOVE.growAt[1]) / base - (1 + ABOVE.grow)) < 1e-9, 'a crown at the far distance is wider by ABOVE.grow');
-  assert.equal(sxz(0, 5000), base, 'on the boat no crown widens');
-  assert.ok(SXZ_MAX > 0 && sxz(1, 400) > sxz(1, 300), 'between the two distances it grows');
+test('from the air the cards end near the eye and the canopy surface takes the rest; on the boat and in a low glide the ground\'s reach', () => {
+  const [h0, h1] = AIR_CARDS.h;
+  assert.equal(airCardsK(0), 0); assert.equal(airCardsK(h0), 0, 'a low glide along a shore keeps the ground\'s reach');
+  assert.equal(airCardsK(h1), 1); assert.equal(airCardsK(800), 1);
+  for (let a = h0; a < h1; a += 5) assert.ok(airCardsK(a + 5) >= airCardsK(a), `the weight rises with the eye: ${a} m`);
+  for (const V of [FOREST.desktop, FOREST.phone]) {
+    const g = airReach(V, 0);
+    for (const k of ['thin', 'fade', 'far', 'shrubFar', 'wmax', 'cap']) assert.equal(g[k], V[k], `the boat's ${k}`);
+    assert.equal(g.air, 0, 'the terrain draws no air canopy at weight 0');
+    const a = airReach(V, 1);
+    assert.ok(Math.abs(a.far - AIR_CARDS.far) < 1e-9 && Math.abs(a.fade - AIR_CARDS.fade) < 1e-9, `from high up the cards end at ${a.far} m`);
+    assert.ok(a.thin <= a.fade && a.shrubFar <= a.far && a.air === 1);
+    // between, the reach falls smoothly (the same share a metre: no step as the eye climbs) and never past the ground's
+    let last = Infinity;
+    for (let k = 0; k <= 1.0001; k += 0.05) { const r = airReach(V, Math.min(k, 1)); assert.ok(r.far <= last && r.far <= V.far && r.thin <= r.fade && r.fade <= r.far); last = r.far; }
+  }
+  // the cull keeps no card past the air reach, and the terrain's cover share under the cards ends there too
+  const a = airReach(L, 1);
+  assert.equal(keepAt(AIR_CARDS.far + 1, 0, a), 0); assert.ok(keepAt(AIR_CARDS.fade - 1, 0.5, a) > 0);
+  assert.equal(coverNear(AIR_CARDS.far, a), 0); assert.equal(coverNear(AIR_CARDS.fade * 0.5, a), 1);
 });
 
 test('air mode: the near meshes and the cards take one olive grade from above, the same share from the side', () => {
@@ -133,14 +146,4 @@ test('air mode: the exposure lift under a low sun, none on the boat or under a h
   assert.equal(lift(1, 0.9), 1);
   assert.ok(Math.abs(lift(1, ABOVE.liftSun[0]) - (1 + ABOVE.lift)) < 1e-9);
   assert.ok(lift(1, 0.2) > 1 && lift(1, 0.2) < lift(1, 0.1));
-});
-
-test('air mode: the cull thins the far crowns by their widening, so the count falls as they grow wider', () => {
-  const kGrow = (air, d) => wgslScope(CULL_WGSL, 'fn decide(').lets(['kGrow'], { U: { air: { x: air } }, d }).kGrow;
-  assert.equal(kGrow(1, ABOVE.growAt[0]), 1, 'nearer than the first distance: none thinned');
-  assert.equal(kGrow(0, 700), 1, 'on the boat: none thinned');
-  assert.ok(Math.abs(kGrow(1, ABOVE.growAt[1]) * (1 + ABOVE.grow) - 1) < 1e-9, 'at the far distance: the keep share is the widening\'s inverse');
-  const k = wgslScope(CULL_WGSL, 'fn decide(');
-  k.lets(['kGrow'], { U: { air: { x: 1 } }, d: 500 });
-  assert.equal(k.expr('k *= ', { kGrow: 0.4 }), 0.4, 'the cull multiplies its keep share by it');
 });

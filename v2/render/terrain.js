@@ -615,7 +615,9 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     let dv = distance(F.cam.xyz, p);
     if (dv > TU.forest.x) {
       let c = canopyAt(p.xz);
-      p.y += c.y * (1.0 - pow(1.0 - c.x, 4.0)) * canopyIn(p.xz) * (1.0 - forestNear(dv)) * ${CANOPY.lift.toFixed(3)} * smoothstep(2.0, 30.0, p.y);
+      // (none from high in the air, the air canopy's weight: seen from above the rise is bumps and walls of the 8 m grid that stretch
+      // the crowns drawn on them, and no skyline needs it)
+      p.y += c.y * (1.0 - pow(1.0 - c.x, 4.0)) * canopyIn(p.xz) * (1.0 - forestNear(dv)) * ${CANOPY.lift.toFixed(3)} * smoothstep(2.0, 30.0, p.y) * (2.0 - max(TU.forest.w, 1.0));
     }
   }
   var o: TV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; o.gu = gdVertex(p); return o;
@@ -1021,7 +1023,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       // under the crowns takes the canopy too, at the crowns' own cover from above (no slant), so a stand seen from a wing is its
       // crowns, not a floor between dots. It fades in as the grid's 8 m texel shrinks under a few pixels (nearer, its soft squares
       // read as a camouflage); from a boat the eye is level with or under the ground it sees and nothing changes
-      let above = smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp) * fN;
+      // From high in the air (forest/lod.js airReach: airW, by the eye's height) the canopy surface is the forest under the cards too:
+      // they sit in it, and past them it is the forest alone
+      let airW = max(TU.forest.w - 1.0, 0.0);
+      let above = max(smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp), airW) * fN;
       if (fN < 0.999 || above > 0.001) {
         let cg = canopyAt(p.xz); let inG = canopyIn(p.xz);
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
@@ -1081,13 +1086,21 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           if (skiS > 0.0) { Ac *= mix(1.0, ${SKI_FOREST.tone.toFixed(2)} * skiTone, skiS); }
           // air mode (render/airFloor.js airCrowns): the blanket as round crowns lit by the sun, dark gaps between them, clumps
           var ncL = nc;
-          if (TU.cmap2.x > 0.5 && TU.cmap3.w > 0.5) {
-            let cwF = 1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fp);
+          if ((TU.cmap2.x > 0.5 || airW > 0.0) && TU.cmap3.w > 0.5) {
+            // under the cards (from high up) the surface is the stand's lower crowns in their shade, the bed the cards' crowns sit in
+            // (the crowns lie on the level, as real ones seen from above: a face seen at a slant spreads a pixel over more of them, so
+            // they fade to their mean there, never stretched down the slope)
+            let fpA = fp / max(sinA, 0.3);
+            let cwF = 1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fpA);
+            Ac *= mix(1.0, ${AIR_FLOOR.bed.toFixed(2)}, fN * airW);
             if (cwF > 0.0) {
-              let cr = airCrowns(p.xz, cov);
+              let cr = airCrowns(p.xz, cov, fpA);
               ncL = normalize(mix(nc, normalize(nc + vec3f(cr.x, 0.0, cr.y)), cr.z * cwF));
-              Ac *= mix(1.0, mix(0.45, 1.0, cr.z) * cr.w / ${AIR_FLOOR.farMean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
+              Ac *= mix(1.0, mix(${AIR_FLOOR.gap.toFixed(2)}, cr.w, cr.z) / ${AIR_FLOOR.mean.toFixed(2)}, cwF);   // (its mean the blanket's, no ring as it fades)
             }
+            // from high up the canopy's own value near the eye, not a far slope's (the air's haze lifts that one: none of it past gainAt m)
+            let gainK = airW * (1.0 - smoothstep(${AIR_FLOOR.gainAt[0].toFixed(1)}, ${AIR_FLOOR.gainAt[1].toFixed(1)}, dist));
+            Ac *= mix(1.0, ${AIR_FLOOR.gain.toFixed(2)} * (1.0 + ${AIR_FLOOR.lowSun.toFixed(2)} * (1.0 - smoothstep(0.1, 0.35, s.y))), gainK);
           }
           let sC = sunAt(h, s) * saturate((dot(ncL, s) + ${CANOPY.look.wrap.toFixed(3)}) / ${(1 + CANOPY.look.wrap).toFixed(2)}) * shadow * ${CANOPY.look.sunK.toFixed(3)};${ground ? `
           // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
@@ -1468,7 +1481,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   const kbgl1 = device.createBindGroupLayout({ label: 'terrain-bake-cover', entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, ...COVER_SLOTS.map((s, k) => ({ binding: 1 + k, visibility: C, texture: { sampleType: 'uint' } }))] });
 
   const UFLOATS = (nS + nC) * 8 + 36;
-  const forestU = [2500, 6000, 8000, 0];   // M5b: the cards' range (setForest): thin, fade, far, on
+  const forestU = [2500, 6000, 8000, 0];   // M5b: the cards' range (setForest): thin, fade, far, on (0 off, 1 + the air canopy's weight: forest/lod.js airReach)
   const canopyU = [0, 0, 1, 1, 1, 0, 2, 1];   // T3: the canopy grid (x0, z0, 1 / texel, nx | nz, on, the cards' wmax, texel)
   const cmapU = [0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1];   // air mode's canopy map (render/canopyMap.js U): off until its first map; [11] the air floor on
   const uData = new Float32Array(UFLOATS);
@@ -1704,7 +1717,8 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     },
     setLook(o) { Object.assign(look, o); writeM5c(); },
     // M5b: the forest's card range (v2/forest/lod.js FOREST): the floor shows under the drawn trees, the canopy past them
-    setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },   // T3: the cards' wmax (the canopy takes what they leave)
+    // T3: the cards' wmax (the canopy takes what they leave)
+    setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? 1 + (L.air ?? 0) : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },
     // air mode's canopy map's record (render/canopyMap.js U), when a new map is in, while it fades in, or when it goes off
     setCanopyMap(u) { for (let i = 0; i < 11; i++) cmapU[i] = u[i]; writeLevels(); },
     setAirFloor(on) { cmapU[11] = on ? 1 : 0; writeLevels(); },   // measurement only (forest.js setAirParts): the air floor's terms off
