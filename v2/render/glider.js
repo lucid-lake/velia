@@ -24,7 +24,7 @@
 //                   light (render/pilotLight.js: the sail's shade, the body's capsules, the wing's cover of the sky). Three levels by the
 //                   span's size on the screen (LOD_PX), handed over by a 0.5 s screen door (render/lodCut.js): near, mid (the
 //                   silhouette), far (the planform). The paraglider's canopy: ripstop nylon in three
-//                   colours (cream, a chart-blue centre panel, navy tips: paraMesh.js PARA_DYE), each cell's seams and its sheen on the bulge, glowing
+//                   colours (cream, a navy centre panel, navy tips: paraMesh.js PARA_DYE), each cell's seams and its sheen on the bulge, glowing
 //                   against the sun; the lower skin a shade deeper with the cells' rounded mouths behind the nose; the risers' webbing;
 //                   its seated pilot in the canopy's shade (pilotSunShare)
 //   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines, colour-coded by

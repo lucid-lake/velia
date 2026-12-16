@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DYE, LOOK } from '../render/gliderLook.js';
 import { PANELS, SLOT } from '../render/gliderMesh.js';
-import { PARA_DYE } from '../render/paraMesh.js';
+import { PARA_DYE, LINE_LOOK } from '../render/paraMesh.js';
 import { GLIDER_WGSL, CANOPY, SAIL_MARKS } from '../render/glider.js';
 import { WING, BODY } from '../render/sailplaneMesh.js';
 import { GLOW, PARA_GLOW } from '../render/pilotLight.js';
@@ -77,7 +77,10 @@ test('the hang glider\'s sail as the shader dyes it: cream with a navy leading e
   standsOff([[IN * leC, le], [IN * teC, te], [IN * (1 - leC - teC), film], [1 - IN, tip]], 'the hang glider\'s top');
 });
 
-test('the paraglider\'s canopy: cream with a chart-blue centre band and navy tips, nowhere orange, off the lake', () => {
+// the clear afternoon sky over a canopy seen from below, as the game draws it (sampled from the palette study's frame from under the
+// paraglider): a canopy band in the sky's own blue (within FAMILY of its hue, and not near-neutral) vanishes against it from below
+const SKY_BELOW = '#003C7C';
+test('the paraglider\'s canopy: cream with a navy centre band and navy tips, nowhere orange, off the lake, and whole against the sky from below', () => {
   const dye = (au) => rgb((v) => wgslScope(W, `case ${SLOT.cell}u`).expr('var alb = ', { au, vec3f: v }));
   const n = 100, parts = [];
   for (let i = 0; i < n; i++) { const au = (i + 0.5) / n, c = dye(au); inPalette(c, `the canopy at ${au.toFixed(2)}`); parts.push([1, c]); }
@@ -87,6 +90,15 @@ test('the paraglider\'s canopy: cream with a chart-blue centre band and navy tip
   assert.ok(hsv(PARA_DYE.main).s < SATURATED && lum(PARA_DYE.main) > 0.3, 'the main cloth cream');
   assert.ok(CANOPY.main === PARA_DYE.main, 'the shader reads PARA_DYE');
   standsOff(parts, 'the paraglider\'s canopy');
+  const sky = hsv(hexLinear(SKY_BELOW));
+  for (const k of ['main', 'centre', 'tip']) {
+    const d = hsv(PARA_DYE[k]);
+    assert.ok(d.s < SATURATED || Math.abs(d.h - sky.h) > FAMILY, `the ${k}: hue ${d.h.toFixed(1)}° against the sky's ${sky.h.toFixed(1)}°, gone from below`);
+  }
+});
+
+test('the paraglider\'s lines: each row in the game\'s palette, never an orange or a red', () => {
+  LINE_LOOK.colour.forEach((c, k) => inPalette(c, `line row ${k}`));
 });
 
 test('the sailplane\'s marks on the white gelcoat: the navy band round each wing and the navy cheat line along the fuselage, none on the tail', () => {

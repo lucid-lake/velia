@@ -31,19 +31,21 @@ export const PARA = Object.freeze({
   rows: Object.freeze([0.12, 0.35, 0.60]),       // the A, B and C lines' chord stations; the brakes at the trailing edge
   defl: Object.freeze({ m: 0.45, from: 0.5, s0: 0.05, s1: 0.6 }),   // the brake's pull (m at the trailing edge), from 50 % of the chord, more outboard
 });
-// the canopy's colours by span (gliderLook.js DYE): the main cloth cream, a chart-blue centre panel over the middle five cells (inside
-// centreS of the half span) and navy tips past tipS (render/glider.js shades them; render/pilotLight.js glows them down on the pilot)
-export const PARA_DYE = Object.freeze({ main: DYE.cream, centre: DYE.chart, tip: DYE.navy, centreS: 5 / PARA.cells, tipS: 0.70 });
+// the canopy's colours by span (gliderLook.js DYE): the main cloth cream, a navy centre panel over the middle five cells (inside
+// centreS of the half span) and navy tips past tipS (render/glider.js shades them; render/pilotLight.js glows them down on the pilot).
+// No chart blue on the canopy: from below, the light through a blue cloth is the sky's own blue, and the wing reads as two slabs
+export const PARA_DYE = Object.freeze({ main: DYE.cream, centre: DYE.navy, tip: DYE.navy, centreS: 5 / PARA.cells, tipS: 0.70 });
 // a riser's vertex u marking its maillon (steel, not webbing: render/glider.js)
 export const RISER_MAILLON = 2;
 export const LINE = 12;   // floats a line: (x, y, z, onCanopy) at each end, then (its row: LINE_ROW, its level up the cascade: 0 a main, 1, 2 the
                           // uppers to the canopy) and the canopy end's (s, c)
 // the lines' rows, as a maker colour-codes them (the A, B and C rows at PARA.rows, the brakes), and each row's colour (linear: sun-faded
-// sheathed Dyneema, matte): the A lines red, the B yellow, the C blue, the brakes orange; each level's radius up the cascade (m: the
-// mains thickest, the uppers to the canopy thinnest), and the least share of a pixel each level covers far off
+// sheathed Dyneema, matte, in the game's palette): the A lines navy, the B the chart's blue, the C sand, the brakes a faded grey; each
+// level's radius up the cascade (m: the mains thickest, the uppers to the canopy thinnest), and the least share of a pixel each level
+// covers far off
 export const LINE_ROW = Object.freeze({ a: 0, b: 1, c: 2, brake: 3 });
-export const LINE_LOOK = Object.freeze({ colour: Object.freeze([Object.freeze([0.30, 0.032, 0.022]), Object.freeze([0.42, 0.27, 0.025]),
-  Object.freeze([0.022, 0.05, 0.17]), Object.freeze([0.50, 0.14, 0.018])]), r: Object.freeze([0.0012, 0.0008, 0.0006]),
+export const LINE_LOOK = Object.freeze({ colour: Object.freeze([DYE.navy, DYE.chart, Object.freeze([0.30, 0.27, 0.20]),
+  Object.freeze([0.14, 0.14, 0.15])]), r: Object.freeze([0.0012, 0.0008, 0.0006]),
   minCover: Object.freeze([0.45, 0.3, 0.2]) });   // each level's least coverage of its pixel, however far (render/glider.js fsWire)
 const B = PARA.flatSpanM / 2, ARC = PARA.arcDeg * DEG;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
