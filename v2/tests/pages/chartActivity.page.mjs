@@ -2,7 +2,7 @@
 // v2 page at Emerald Bay, 1280 × 720, mouse:
 //   sail      a route to the narrows sailed: the menu's chart draws Sail's lens (the route's line, the wind's knots, the boat): the
 //             owner's screenshot's chart, kept as it was
-//   glider    the top bar's pick flies the glider; the menu's chart is its lens: no route, no route pin, no pilot line, no wind knots,
+//   glider    the top bar's pick stands the hang glider on the bay's launch ramp, its run flies it; the menu's chart is its lens: no route, no route pin, no pilot line, no wind knots,
 //             no map boat with her speed (its starts offer Launch here: gliderStarts.page.mjs); the craft's own mark, its heights in metres under it, its track, its air (the thermals the
 //             sim holds, the bay's north wall, its launch, the glide's reach); the boat a quiet second mark whose card reads "Back to
 //             the boat"; the water's card offers no Sail verb; the flight dials' map draws the air too
@@ -59,8 +59,10 @@ await closeMenu();
 
 // ---- the glider, from the top bar's pick ----
 await lc(() => window.__velia.activities.pick('glider'));
-const flying = !!await h.maybe(t.until(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && !!g?.active && g.state === 'aloft'; }, null, { what: 'glider: aloft', within: 60, timeout: 180000, step: 0.25 }), 'glider: aloft');
-check(flying, 'glider: the top bar\'s pick flies it');
+// the pick puts the hang glider live: on the bay's hill launch ramp ('stand', gliderLaunch.page.mjs) or flying; then the ramp's run, as a held W starts it
+const live = !!await h.maybe(t.until(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && !!g?.active && ['stand', 'aloft'].includes(g.state); }, null, { what: 'glider: live', within: 60, timeout: 180000, step: 0.25 }), 'glider: live');
+const flying = live && !!await h.maybe(t.until(() => { const G = window.__velia.played.get('glider'), g = G.stats(); if (g.state === 'stand') G.runNow(); return g.active && g.state === 'aloft'; }, null, { what: 'glider: aloft', within: 10, step: 0.25 }), 'glider: aloft');
+check(flying, `glider: the top bar's pick flies it (live ${live}: on the ramp or flying, then the run off its lip)`);
 if (flying) {
   await t.wait(6000);   // a track behind it
   const air = await lc(() => !!document.querySelector('#lk-fly .fd-map')?.hasAttribute('data-air'));
