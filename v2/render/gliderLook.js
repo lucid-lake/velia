@@ -42,9 +42,10 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // mirror the sky over them); blur: the coat's gloss lobe (rad), the half width of the land's falloff in the white and of the mirrored
 // shore's edges, so the band follows the skin's curve softly, never a crisp line along the chord; stands: the forest's stands in the
 // band (cycles per bearing step, per radian down from the skyline, how far a stand's dark parts from its mean); hue: how much more of
-// the red and the blue than of the green the band takes (the conifers' colour, never a grey stain)
+// the red and the blue than of the green the band takes (the conifers' colour, never a grey stain); aoMirror: the share of the mirror
+// left where the skin's occlusion is full (the wing's root, the canopy's lip: the craft hides the world there)
 export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.5]), level: 0.7, landDim: 0.45,
-  up: Object.freeze([0.94, 1.0]), blur: 0.08, stands: Object.freeze([4, 14, 0.55]), hue: 0.5 });
+  up: Object.freeze([0.94, 1.0]), blur: 0.08, stands: Object.freeze([4, 14, 0.55]), hue: 0.5, aoMirror: 0.4 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;
 // haze: the far ridges' share of the horizon's sky, none where the slope stands over nearY[1] from its waterline (a near slope); shore: the
@@ -176,7 +177,8 @@ fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f
 }
 // the sailplane's skin: white gelcoat under its polish (COAT, its share cc: 1 the polished skin, less on the tape and the vinyl); the
 // world mirrored by envSkyline takes the place of the white's diffuse as the skin turns away (energy kept: diffuse × (1 − the mirror's
-// share)); near: what the airframe itself puts in the mirror there (its colour, its share: the fuselage and the canopy in the wing's root)
+// share)); near: what the airframe itself puts in the mirror there (its colour, its share: the fuselage and the canopy in the wing's root);
+// ao: the occlusion baked on the skin (render/sailplaneMesh.js), its sky's light (skyMul, the caller's) and down to COAT.aoMirror of its mirror
 // how much of the sky light ambientAt gives a face of normal n its world really sends: the sky's generic side light assumes the open
 // horizon's glow, but under the shore's skyline (skylineAt, along the way the face looks) the face sees the forest and the lake. The
 // share of its hemisphere under that line, smooth with the face's tilt (an irradiance, never a mirror's crisp line), takes the
@@ -213,7 +215,7 @@ fn landStands(R: vec3f, below: f32) -> f32 {
   let k = 0.6 * gn(vec2f(r.t * ${f4(COAT.stands[0])}, below * ${f4(COAT.stands[1])})) + 0.4 * gn(vec2f(r.t * ${f4(COAT.stands[0] * 2.3)} + 5.1, below * ${f4(COAT.stands[1] * 2.3)} + 2.7));
   return 1.0 + ${f4(COAT.stands[2])} * (2.0 * k - 1.0);
 }
-fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, span: vec3f) -> vec3f {
+fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, span: vec3f, ao: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp(); let eSky0 = ambientAt(n) * worldShare(n); let eSky = (mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd);
   let fc = (${f4(COAT.f0)} + ${f4(1 - COAT.f0)} * pow(1.0 - max(dot(nm, V), 0.0), ${f4(COAT.pow)})) * cc;
@@ -228,7 +230,7 @@ fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, 
   let land = smoothstep(-${f4(COAT.blur)}, ${f4(COAT.blur)}, below) * cc * landStands(R, below);
   // the dark the forest's colour: red and blue taken more than green (COAT.hue), so the band reads as conifers mirrored, never grey paint
   let dim = ${f4(COAT.landDim)} * land * (vec3f(1.0) + ${f4(COAT.hue)} * (vec3f(1.0) - ${v3(LOOK.land.map((c) => c / Math.max(...LOOK.land)))}));
-  return diff * (vec3f(1.0) - dim) + mix(envSkyline(R, ${f4(COAT.blur)}), near.rgb, near.a) * fc + glint + satin;
+  return diff * (vec3f(1.0) - dim) + mix(envSkyline(R, ${f4(COAT.blur)}), near.rgb, near.a) * fc * mix(${f4(COAT.aoMirror)}, 1.0, ao) + glint + satin;
 }
 fn metalShade(world: vec3f, n: vec3f, alb: vec3f, rough: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
