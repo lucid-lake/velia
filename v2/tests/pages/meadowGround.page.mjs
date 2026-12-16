@@ -24,7 +24,11 @@ const shot = async (m) => {
   return png;
 };
 // over the boxes: the mean |difference| of the two shots, and the mean green-over-red of one
-const boxes = (png, B, f) => { let s = 0, n = 0; for (const [x0, y0, x1, y1] of B) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { s += f((y * png.width + x) * 4); n++; } return s / n; };
+const boxes = (png, B, f) => {
+  let s = 0, n = 0;
+  for (const [x0, y0, x1, y1] of B) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { s += f((y * png.width + x) * 4); n++; }
+  return s / n;
+};
 try {
   const on = await shot(1), off = await shot(0);
   const d = (B) => boxes(on, B, (i) => Math.abs(on.data[i] - off.data[i]) + Math.abs(on.data[i + 1] - off.data[i + 1]) + Math.abs(on.data[i + 2] - off.data[i + 2]));

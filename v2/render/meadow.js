@@ -121,7 +121,8 @@ fn meadowGround(p: vec3f, Vf: vec3f, fp: f32, dist: f32, w: f32, cav: f32, seaso
   // the lean: the wind's, and the gusts' bands travelling downwind; the sheen along the wind and from above
   let U = F.wind.x; let wd = vec2f(cos(F.wind.y), sin(F.wind.y));
   let al = dot(xz, wd) - ${f(MEADOW.band.speed)} * U * F.cam.w; let ac = dot(xz, vec2f(-wd.y, wd.x));
-  let band = vnoise(vec2f(al / ${f(MEADOW.band.along)}, ac / ${f(MEADOW.band.across)})) * 0.65 + vnoise(vec2f(al / ${f(MEADOW.band.along * 0.35)}, ac / ${f(MEADOW.band.across * 0.35)}) + vec2f(3.1, 6.7)) * 0.35;
+  let band = vnoise(vec2f(al / ${f(MEADOW.band.along)}, ac / ${f(MEADOW.band.across)})) * 0.65
+    + vnoise(vec2f(al / ${f(MEADOW.band.along * 0.35)}, ac / ${f(MEADOW.band.across * 0.35)}) + vec2f(3.1, 6.7)) * 0.35;
   let lean = smoothstep(${f(MEADOW.wind[0])}, ${f(MEADOW.wind[1])}, U) * saturate(0.55 + ${f(MEADOW.band.swing)} * (band - 0.5) * 2.0) * (1.0 - gap);
   let look = dot(normalize(xz - F.cam.xz + vec2f(1e-3, 0.0)), wd);
   c *= 1.0 + lean * (${f(MEADOW.sheen.along)} * look * (0.35 + 0.65 * graze) + ${f(MEADOW.sheen.above)} * (1.0 - graze));
