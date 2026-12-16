@@ -33,16 +33,21 @@ Air mode (the glider) is allowed its own load, behind a loading screen, in excha
   up (in order: the cars, the far forest's texture, the canopy map's size, the buildings' range, the tree density). Two slow windows
   give up the next live one before a level; back at the top level the calm takes them back in the reverse order.
 
-- **The towns' land-use map** (render/towns.js `loadLand`, towns/format.js `RASTER.TOWN` and `joinMasks`, towns/wgsl.js; the bake
-  tools/v2-town-bake.mjs from data/geo/south-town.json): South Lake Tahoe and Stateline at 4 m a texel (9.7 × 10.9 km), byte 0 the
-  streets', the runway's and the taxiways' share of the texel, byte 1 the paving's (car parks, the apron, every footprint, a commercial
-  block's 9 m round its walls). 0.87 MB gzip, 17.6 MB on the GPU joined after the towns' mask (27.1 MB in all in air mode, 9.5 MB in
-  Sail). Fetched with the first glider made (a phone never: no far towns), streamed in at 1 MB a frame and bound whole; a capture
-  primes it. Sail never fetches it (`townLand` page test). It stays bound after air mode is left.
+- **The towns' land-use map** (render/towns.js `loadLand`, `dropLand`, towns/format.js `RASTER.TOWN` and `joinMasks`, towns/wgsl.js;
+  the bake tools/v2-town-bake.mjs from data/geo/south-town.json): South Lake Tahoe and Stateline at 4 m a texel (9.7 × 10.9 km), byte 0
+  the streets', the runway's and the taxiways' share of the texel, byte 1 the paving's (car parks, the apron, a commercial block's
+  footprint and 9 m round its walls; a house's footprint at `TOWN_FOOT`, 0.3: kept out, never painted). Each texel is the mean of 4 × 4
+  samples whose own shares are exact (a road's by its distance to the line, a ring's by its area), so an edge's coverage runs smooth
+  along it. 1.27 MB gzip, 17.6 MB on the GPU joined after the towns' mask (27.1 MB in all in air mode, 9.5 MB in Sail). Fetched with
+  the first glider made (a phone never: no far towns) and at each entry to air mode, streamed in at 1 MB a frame and bound whole; a
+  capture primes it. Air mode left drops it: the base mask streams back in, is bound, and the joined buffer is destroyed 1 s later
+  (the file's bytes stay in memory for the next entry). Sail never fetches it (`townLand` page test).
 - **What it does**: the ground paints the streets in aged asphalt and the lots in grey paving (read by the pixel's short footprint,
-  so a street seen along its length from a wing keeps its width, and sharpened near the eye), the runway's markings in the shader
-  (towns/format.js `RUNWAY`); the terrain's later layers (the cover's forest floor, the air floor, the low shore's grade, the far
-  canopy) keep off paving (`twPaved`); the forest keeps off it (`twKeepOut`, the JS twin `keepOut` with the same sharpening).
+  so a street seen along its length from a wing keeps its width; near the eye, where a texel spans more than a pixel, level 0 read by
+  the cubic B-spline, 16 texels, its 0.5 line a pixel-wide ramp: a kerb wanders about 0.05 m round its true line, bilinear's 0.15 m;
+  the plain mean once a texel is under a pixel), the runway's markings in the shader (towns/format.js `RUNWAY`); the terrain's later
+  layers (the cover's forest floor, the air floor, the low shore's grade, the far canopy) keep off paving (`twPaved`); the forest keeps
+  off a car park and every footprint by the raw share (`twKeepOut`, the JS twin `keepOut`).
 
 ## Safari: MSAA, compiles and the measured quirks (2026-12-12: engine/msaaProbe.js, engine/loadQuirks.js; main.js, src/core/features.js)
 

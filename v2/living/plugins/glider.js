@@ -10,7 +10,10 @@
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
 //   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
 //                   the wingtip smoke's trails
-//   towns.loadLand  the towns' land-use map, fetched with the first glider made (the air pack's; a phone has none)
+//   towns.loadLand  the towns' land-use map, fetched with the first glider made and at each entry (the air pack's; a phone has none);
+//                   towns.dropLand as air mode is left (its GPU buffer back)
+//   farMove         a course over another start's detail level (its row's birth: Runway 18 over South Lake from Emerald Bay) reloads
+//                   the page into that start, the glider carried and the course flown there (main.js farMove)
 //   landmarks       the airfield's gliding club (render/airfieldParts.js), added to the landmarks' parts at a launch (hook.airfield: its stats)
 //   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
 // The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
@@ -122,6 +125,7 @@ export const GLIDER = {
           // the airfield's gliding club, its winch truck at the runway's far end (render/airfieldParts.js), drawn with the landmarks
           airfield: (line) => airfieldOn(g, c, line),
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
+          farCourse: (k) => !!c.farMove?.(k.birth),
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });
         if (g.air) {   // ?airscene=: the scene's path on the player
@@ -137,6 +141,8 @@ export const GLIDER = {
     // a held-compiler load (main.js): the wing's chunk and pipelines now, under the home card, so the first pick compiles nothing
     'pipes.held': (g, c) => { if (!g || g.render || !c.pipesDefer) return; (g.mod ? Promise.resolve(g.mod) : loadAirPack()).then((m) => { g.mod ??= m; if (!g.render) makeRender(c, g); }, (e) => c.errors.push(`glider chunk: ${e?.message ?? e}`)); },
     'scene.solid2': (g, c, pass, cc, s) => {
+      const air = !!(g.play?.active || g.play?.entering);
+      if (air !== !!g.inAir) { g.inAir = air; if (air) c.towns?.loadLand(); else c.towns?.dropLand(); }   // the land-use map while in air mode only
       if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
       else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); g.gates?.free(); }   // air mode left: the wing's, smoke's, gates' buffers back
     },

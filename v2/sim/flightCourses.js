@@ -6,6 +6,7 @@
 //                    target, scored by the distance from its centre and how soft)
 //   line             the plate's and the end card's one line
 //   crafts           the crafts it allows (ui/crafts.js ids), in the menu's order
+//   birth            the start whose detail level it flies over (src/waters regions: a page on another level reloads into it to fly it)
 //   start            { p: [x, y, z], heading }: the craft placed aloft at its cruise for the countdown (a retry starts here too)
 //   air              { hour, fromDeg, ms }: the course's own air, fixed like its start (sim/glider/courseAir.js): the hour of day the page
 //                    turns to and the steady wind it is flown in (from fromDeg, ms m/s), whatever the lake's wind is, so the pilot's
@@ -28,7 +29,7 @@ const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) {
 export const COURSES = freeze([
   {
     id: 'narrows', name: 'The Narrows', type: 'ring', line: 'Down the bay, round the tea house, out through the Narrows.',
-    crafts: ['hang', 'para'],
+    birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-640, 330, -610], heading: 140 },
     air: { hour: 12, fromDeg: 200, ms: 2 },
     gates: [
@@ -44,7 +45,7 @@ export const COURSES = freeze([
   },
   {
     id: 'pine-skim', name: 'Pine skim', type: 'prox', line: 'The west wall\'s pines, low, down to Vikingsholm\'s beach.',
-    crafts: ['hang', 'para', 'sailplane'],
+    birth: 'fannette', crafts: ['hang', 'para', 'sailplane'],
     start: { p: [-1650, 470, 70], heading: 95 },
     air: { hour: 10.5, fromDeg: 90, ms: 3 },
     banners: [
@@ -54,7 +55,7 @@ export const COURSES = freeze([
   },
   {
     id: 'tea-time', name: 'Tea time', type: 'spot', line: 'From 400 m up, land on Fannette\'s flat rock.',
-    crafts: ['hang', 'para'],
+    birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-200, 420, -620], heading: 160 },
     air: { hour: 9, fromDeg: 0, ms: 0 },
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
@@ -62,7 +63,7 @@ export const COURSES = freeze([
   {
     // Lake Tahoe Airport: runway 18's aiming point, 300 m in from its north threshold (towns/format.js RUNWAY), on a still morning
     id: 'runway-18', name: 'Runway 18', type: 'spot', line: 'Over South Lake Tahoe, land on the airport\'s aiming point.',
-    crafts: ['hang', 'para'],
+    birth: 'ski-run', crafts: ['hang', 'para'],
     start: { p: [9520, 420, 5020], heading: 195 },
     air: { hour: 10, fromDeg: 193, ms: 0 },
     target: { at: [9341, 5708], rings: [3, 7, 12], approach: 193 },

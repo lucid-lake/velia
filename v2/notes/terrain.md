@@ -952,8 +952,8 @@ same records. Desktop and tablet only: `src/core/features.js` `buildings` (off o
   cabin's walls come down to 2.6 m instead of a roof over 12/12. The draw's pitch spread is ±5 % (was −25 to +35 %).
 - **Under the pines (2026-12-02):** three to six trees round every house (`yardTrees`, HOUSE.treeN), one or two at a big lot's
   edge, 20–35 m (Jeffrey pine 24–43 m), 1.5–6 m out from the walls so the crowns reach over the eaves, none inside another
-  footprint; about 26,000 on the south shore (the forest's yard slots raised 16,384 → 32,768). The yard ring is needles and
-  sand to its edge (3.5–6 m), never lawn. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
+  footprint; about 26,000 on the south shore (the forest's yard slots raised 16,384 → 32,768). A house has no yard ring: it
+  stands on the terrain's own ground (a ring drawn over it read as a model's plinth from the air); a big block's lot ring stays. The terrain's low-shore grade reads a dark green in the photo as the pines' canopy
   (needle duff and grit under it), not a lawn: NAIP 2022 shows the lawns behind the marina only as bright, smooth patches
   (render/terrain.js `canopy`; inside the buildings' south box only, so the bay keeps its approved shore). The marina's own pines are 20–35 m too.
 - **The strip's other types (2026-12-02):** `data/geo/lakeside-types.json` (OSM's motels, hotels and apartments near the marina by
