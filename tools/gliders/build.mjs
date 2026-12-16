@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Build the gliders' Blender models: the spec (tools/gliders/sailplane_spec.mjs) written to a temporary folder, then headless Blender
-// runs tools/gliders/build_sailplane.py on it and writes v2/assets/gliders/sailplane.glb and sailplane-cockpit.glb.
+// Build the gliders' Blender models: each spec (tools/gliders/sailplane_spec.mjs, free_spec.mjs) written to a temporary folder, then
+// headless Blender runs its script on it (build_sailplane.py: v2/assets/gliders/sailplane.glb and sailplane-cockpit.glb; build_free.py:
+// hang.glb and para.glb).
 //   node tools/gliders/build.mjs [--check] [--tmp <dir>]
 //     --tmp    the temporary folder (default renders/gliders-build): it is emptied, so it must be a folder inside a renders/ folder
 //              (an empty or other path is refused: an empty one would be the current folder)
@@ -13,10 +14,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { sailplaneSpec } from './sailplane_spec.mjs';
+import { hangSpec, paraSpec } from './free_spec.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BLENDER = process.env.BLENDER || '/Applications/Blender.app/Contents/MacOS/Blender';
-const OUT = resolve(ROOT, 'v2/assets/gliders'), NAMES = ['sailplane.glb', 'sailplane-cockpit.glb'];
+const OUT = resolve(ROOT, 'v2/assets/gliders');
+// each run: its spec, its script, the script's leading arguments, the models it writes
+const RUNS = [
+  { spec: sailplaneSpec, script: 'build_sailplane.py', args: [], out: ['sailplane.glb', 'sailplane-cockpit.glb'] },
+  { spec: hangSpec, script: 'build_free.py', args: ['hang'], out: ['hang.glb'] },
+  { spec: paraSpec, script: 'build_free.py', args: ['para'], out: ['para.glb'] },
+];
+const NAMES = RUNS.flatMap((r) => r.out);
 // the temporary folder, refused unless it is a folder inside a renders/ folder (it is removed and made again on each build)
 export function tmpDir(arg) {
   if (typeof arg !== 'string' || !arg.trim()) throw new Error('--tmp: give a folder inside a renders/ folder');
@@ -28,10 +37,12 @@ const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').sl
 
 function build(dir) {
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-  const spec = resolve(dir, 'sailplane-spec.json');
-  writeFileSync(spec, JSON.stringify(sailplaneSpec()));
-  execFileSync(BLENDER, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', resolve(ROOT, 'tools/gliders/build_sailplane.py'), '--', spec, ...NAMES.map((n) => resolve(dir, n))],
-    { stdio: ['ignore', 'ignore', 'inherit'] });
+  for (const r of RUNS) {
+    const spec = resolve(dir, `${r.out[0]}.json`);
+    writeFileSync(spec, JSON.stringify(r.spec()));
+    execFileSync(BLENDER, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', resolve(ROOT, 'tools/gliders', r.script), '--', ...r.args, spec, ...r.out.map((n) => resolve(dir, n))],
+      { stdio: ['ignore', 'ignore', 'inherit'] });
+  }
   return NAMES.map((n) => resolve(dir, n));
 }
 

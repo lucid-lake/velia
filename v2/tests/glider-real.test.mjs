@@ -13,7 +13,8 @@ import { COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT } from '../render/gliderPilot.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
-import { sailMesh, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
+import { sailMesh } from './helpers/sailplane.mjs';
+import { loadCraftsFromDisk } from './helpers/crafts.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
@@ -129,7 +130,7 @@ const levelView = (V, n = [1, 0, 0]) => { const S = wgslScope(GLIDER_LOOK_WGSL, 
   return S.expr('return ', { ...env, ...S.lets(['k'], env) }); };
 
 test('the craft\'s record carries its height over the ground under it, from the terrain (the gloss\'s ground mirror)', async () => {
-  await loadSailplaneFromDisk();
+  await loadCraftsFromDisk();
   const obj = (label) => ({ label, createView: () => ({}) }), writes = new Map();
   const device = new Proxy({ createBuffer: (d) => obj(d?.label), queue: { writeBuffer: (b, off, data) => { if (b?.label) writes.set(b.label, Float32Array.from(data)); } } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
   const reg = { shader: () => ({}), add() {}, get: () => ({}), group: () => null };

@@ -16,7 +16,7 @@ import { SAIL_AIL, SAIL_GEAR } from '../../v2/render/glider.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const sp = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
-const r5 = (x) => Math.round(x * 1e5) / 1e5;
+export const r5 = (x) => Math.round(x * 1e5) / 1e5;
 // the root fairing's samples of the wing: span shares out to 0.6 m from the centreline, chord shares cosine-spaced
 const ROOT_S = Array.from({ length: 13 }, (_, k) => r5(k * 0.05 / WING.spanM * 2 * 0.98));
 const ROOT_C = Array.from({ length: 25 }, (_, k) => r5((1 - Math.cos(Math.PI * k / 24)) / 2));
@@ -25,7 +25,7 @@ const podJ = (z) => (z - CANOPY.panelZ - PANEL_POD.visorM) / (CANOPY.z0 + 0.005 
 // the fuselage's point at z round its section (phi: 0 starboard, π/2 the top), lifted over the top by lift (the canopy's bubble)
 const bodyPt = (z, phi, lift = 0) => { const b = bodyAt(z), sn = Math.sin(phi); return [b.a * sp(Math.cos(phi), b.e), b.yc + (sn > 0 ? b.top + lift : b.low) * sp(sn, b.e), z]; };
 
-function grid(name, lod, slot, f, nu, nv, o = {}) {
+export function grid(name, lod, slot, f, nu, nv, o = {}) {
   const pts = [], uc = [];
   for (let j = 0; j <= nv; j++) {
     const row = [], urow = [];

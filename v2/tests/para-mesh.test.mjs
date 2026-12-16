@@ -5,15 +5,16 @@
 // pilot's pose and hands on the brakes, the swing's rows about the carabiners, the canopy's shade on the pilot and its shadow.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildParaMesh, PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM, cellBulge, HARNESS_SIDE } from '../render/paraMesh.js';
+import { PARA, LINE, LINE_ROW, LINE_LOOK, RISER_MAILLON, ROOT_CHORD, chordAt, canopyTop, canopyUnder, paraDefl, seatedTargets, PARA_PLANFORM, cellBulge, HARNESS_SIDE } from '../render/paraMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { canopyRows, SHAPES, pilotSunShare, gliderShadow, CANOPY, RISER_LOOK, PARA_HARNESS, GLIDER_WGSL } from '../render/glider.js';
 import { PARA_GLOW } from '../render/pilotLight.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { POLARS } from '../sim/glider/polars.js';
+import { paraMesh } from './helpers/crafts.mjs';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
-const M = buildParaMesh();
+const M = paraMesh();
 
 test('the canopy: its flat area and span, the arc\'s tips 2.4 m under the centre, the projected span the flight\'s, finite, its slots', () => {
   let area = 0; for (let i = 0; i < 400; i++) { const s = -1 + (i + 0.5) / 200; area += chordAt(s) * PARA.flatSpanM / 400; }

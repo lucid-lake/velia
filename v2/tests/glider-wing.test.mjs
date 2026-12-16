@@ -3,13 +3,14 @@
 // sail's shade; the wing's construction (the nose cone, the keel pocket, the film's X-ply, its tension wrinkles) and the pod's folds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHangMesh, HANG, SLOT, VF, WIRE, PLANFORM, PANELS, POD, POD_SUB, chordAt, leZ } from '../render/gliderMesh.js';
+import { HANG, SLOT, VF, WIRE, PLANFORM, PANELS, POD, POD_SUB, chordAt, leZ } from '../render/gliderMesh.js';
 import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD, GLIDER_WGSL } from '../render/glider.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { sailTransmit, pilotKey, KEY, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
+import { hangMesh } from './helpers/crafts.mjs';
 
-const m = buildHangMesh();
+const m = hangMesh();
 const span = (r) => { let lo = Infinity, hi = -Infinity; for (let i = r.first; i < r.first + r.count; i++) if (m.data[i * VF + 6] <= SLOT.under) { lo = Math.min(lo, m.data[i * VF]); hi = Math.max(hi, m.data[i * VF]); } return hi - lo; };
 const slots = (r) => { const s = new Set(); for (let i = r.first; i < r.first + r.count; i++) s.add(m.data[i * VF + 6]); return s; };
 

@@ -12,11 +12,12 @@ import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclav
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
 import { poseRows } from '../sim/kayak-clip.js';
-import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, buildHangMesh, curtainAt } from '../render/gliderMesh.js';
+import { POD, PILOT, HANG, HANG_PT, SLOT, VF, CURTAIN, curtainAt } from '../render/gliderMesh.js';
 import { HARNESS, BUCKLE, ARMHOLE_M } from '../render/glider.js';
 import { BODY } from '../render/pilotLight.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { hangMesh } from './helpers/crafts.mjs';
 
 const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
 const rig = createFigureRig(asset.json, createClips(asset)), B = asset.json.bones, sex = PILOT_LOOK.o.sex;
@@ -124,7 +125,7 @@ test('the harness: a leg fairing tapering a quarter metre past the feet to a tai
   const tail = POD.at(-1);
   assert.ok(tail.z - feet > 0.25, `the tail ${(tail.z - feet).toFixed(2)} m past the toes`);
   assert.ok(tail.b > tail.a, 'its end flattened on edge (taller than wide)');
-  const m = buildHangMesh(), K = HANG_PT.carabiner, ring = [];
+  const m = hangMesh(), K = HANG_PT.carabiner, ring = [];
   for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.carabiner) ring.push([m.data[i * VF], m.data[i * VF + 1], m.data[i * VF + 2]]);
   assert.ok(ring.length > 50, `${ring.length} carabiner vertices`);
   const c = [0, 1, 2].map((r) => ring.reduce((s, p) => s + p[r], 0) / ring.length);
@@ -137,7 +138,7 @@ test('the harness: a leg fairing tapering a quarter metre past the feet to a tai
 // a full-face hang-gliding helmet's shape (the Charly Insider's, the Icaro Divo's): a close shell, a long chin bar tapering to a narrow
 // prow ahead of the visor, a wide visor over the face, no tail behind
 test('the full-face helmet is a hang-gliding one: 20 to 22 cm wide, 24 to 26.5 cm tall, 29 to 32 cm long; its chin bar tapers to a prow ahead of a wide visor', () => {
-  const m = buildHangMesh(), at = (slot) => {   // a slot's vertices of the near level, the chin curtain (c = 1) left out
+  const m = hangMesh(), at = (slot) => {   // a slot's vertices of the near level, the chin curtain (c = 1) left out
     const q = []; for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === slot && m.data[i * VF + 8] < 0.5) q.push([0, 1, 2].map((r) => m.data[i * VF + r]));
     return q;
   };

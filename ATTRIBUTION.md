@@ -383,7 +383,7 @@ Everything is made in code on the kayakers' figure: no texture, model or third-p
 
 ## The glider (feat/glider-phase1, 2026-12-10: `v2/sim/glider/`, `v2/sim/thermals.js`, `v2/render/gliderMesh.js`)
 
-The flight model, the air, the hang glider, the paraglider and the sailplane are our own code from published figures and maths: no third-party code, model or texture. All three pilots are the kayakers' figure (credited with the kayaks).
+The flight model, the air, the hang glider, the paraglider and the sailplane are our own code from published figures and maths, their models built by our own Blender scripts (`tools/gliders/`): no third-party code, model or texture. All three pilots are the kayakers' figure (credited with the kayaks).
 
 | Fact or method | Source | Licence | Fetched | Used for |
 |---|---|---|---|---|
@@ -395,7 +395,7 @@ The flight model, the air, the hang glider, the paraglider and the sailplane are
 | The sailplane's three polar points ("ASK-21", 468 kg on 17.95 m², flown at the single-seater's 26 kg/m²) | XCSoar's polar store, [github.com/XCSoar/XCSoar](https://raw.githubusercontent.com/XCSoar/XCSoar/master/src/Polar/PolarStore.cpp) | numbers only (facts); XCSoar's code is GPL and none of it is used | 2026-12-10 | `v2/sim/glider/polars.js` POLARS.sail |
 | The sailplane (facts): a single-seat glass club sailplane's span (15 m), wing area (12.9 m²), aspect ratio, length (7.1 m), height, weights, best glide and minimum sink, stall and never-exceed speeds, the T-tail and the wheels | Wikipedia, "Schleicher ASK 23", [en.wikipedia.org/wiki/Schleicher_ASK_23](https://en.wikipedia.org/wiki/Schleicher_ASK_23) | CC BY-SA 4.0 (figures used as facts; no text copied; no maker's shape traced, no mark or registration drawn) | 2026-12-10 | `v2/sim/glider/polars.js`, `v2/render/sailplaneMesh.js`, `v2/ui/aircraftDial.js` |
 | EN-B wings' published trim, top speed and minimum sink (a cross-check of the ranges only) | makers' EN-B data sheets (via search) | published figures (facts; nothing copied, no maker's shape traced or mark drawn) | 2026-12-10 | `v2/sim/glider/polars.js` |
-| The canopy's and the sailplane's wing and tail sections: the NACA four-digit thickness and camber formulas | NACA Report 460, Jacobs, Ward and Pinkerton (1933), via Wikipedia, "NACA airfoil", [en.wikipedia.org/wiki/NACA_airfoil](https://en.wikipedia.org/wiki/NACA_airfoil) | public domain (a US government report; the formulas implemented) | 2026-12-10 | `v2/render/paraMesh.js` profile, `v2/render/sailplaneMesh.js` section |
+| The canopy's and the sailplane's wing and tail sections: the NACA four-digit thickness and camber formulas | NACA Report 460, Jacobs, Ward and Pinkerton (1933), via Wikipedia, "NACA airfoil", [en.wikipedia.org/wiki/NACA_airfoil](https://en.wikipedia.org/wiki/NACA_airfoil) | public domain (a US government report; the formulas implemented) | 2026-12-10 | `v2/render/paraMesh.js` profile, `v2/render/sailplaneMesh.js` section, `tools/gliders/build_free.py` the hang glider's streamlined tubes |
 
 ## The glider's lee waves and gusts (feat/glider-wave, feat/glider-gust, 2026-12-11: `v2/sim/glider/wave.js`, `v2/sim/glider/gustField.js`, read by `v2/sim/glider/lift.js`; `v2/render/gustDraw.js`)
 

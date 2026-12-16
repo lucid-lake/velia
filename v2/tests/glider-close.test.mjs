@@ -6,10 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, POD_FOLD, HELMET } from '../render/glider.js';
-import { buildHangMesh, SLOT, VF, POD, POD_ROUND } from '../render/gliderMesh.js';
+import { SLOT, VF, POD, POD_ROUND } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT, PILOT_LOOK } from '../render/gliderPilot.js';
 import { hexLinear } from '../render/boat/colour.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { hangMesh } from './helpers/crafts.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
@@ -108,7 +109,7 @@ test('the pod\'s tail fairing is its Cordura stiffened, with seams converging af
   const sh = wgslScope(W, '// the sides\' matte Cordura against').args('shadeM(', { mix, backW: 0, tail: 1, web: 0, tongue: 0, bk: 0 }, [3, 6]);
   assert.ok(sh[3] >= 0.8 && sh[6] >= 0.85, `the fairing a matte cloth: rough ${sh[3]}, fabric ${sh[6]}`);
   // the near pod: POD_ROUND faces round each ring
-  const m = buildHangMesh(), R = m.runs.near, z0 = POD[6].z, pts = new Set();
+  const m = hangMesh(), R = m.runs.near, z0 = POD[6].z, pts = new Set();
   for (let i = R.first; i < R.first + R.count; i++) if (m.data[i * VF + 6] === SLOT.pod && Math.abs(m.data[i * VF + 2] - z0) < 1e-6) pts.add(`${m.data[i * VF].toFixed(5)},${m.data[i * VF + 1].toFixed(5)}`);
   assert.equal(pts.size, POD_ROUND, `${pts.size} points round the waist's ring`);
   assert.ok(POD_ROUND >= 32, 'a facet under 6 cm round the pod\'s flank');
