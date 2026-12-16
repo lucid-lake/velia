@@ -14,7 +14,7 @@
 //     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
 //     and the crowns stand as a forest's do, never in a lattice of dots: the brightness's radial power spectrum has no ring at one
 //     spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at 1.6 × below and above it, the
-//     mean of four 256-pixel patches) under LATTICE_MAX (round 1's jittered 5 m grid read 3.5; the orthomosaic of Emerald Point at
+//     mean of four 256-pixel patches) under LATTICE_MAX (round 1's jittered 5 m grid read 2.66, this round 2.05; the orthomosaic of Emerald Point at
 //     the same 0.3 m a pixel 1.9);
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
