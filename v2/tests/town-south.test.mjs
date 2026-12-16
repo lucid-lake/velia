@@ -1,6 +1,6 @@
 // South Lake Tahoe's and Stateline's land-use map (v2/assets/towns/town-south.vtm.gz, tools/v2-town-bake.mjs; v2/towns/format.js
 // RASTER.TOWN, joinMasks): the shipped file is the data's bake; Highway 50 runs unbroken from the "Y" to Stateline; the forest keeps
-// off the streets, the car parks and the roofs; the runway's paint sits on the runway; joined after the towns' mask, each raster
+// off the streets, the car parks and the roofs; a house stands on its own ground (no paving painted under it), a commercial block on its lot; the runway's paint sits on the runway; joined after the towns' mask, each raster
 // reads as it did alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { decodeMask, joinMasks, sampleRaster, maskAt, keepOut, RASTER, RUNWAY, KEEP } from '../towns/format.js';
+import { decodeMask, joinMasks, sampleRaster, maskAt, keepOut, RASTER, RUNWAY, KEEP, TOWN_FOOT } from '../towns/format.js';
+import { KIND } from '../towns/buildings.js';
 import { packTown, GRID } from '../../tools/v2-town-bake.mjs';
 import { fromUTM } from '../../src/sim/geo/utm.js';
 import { lonLatToWorld } from '../../src/sim/geo.js';
@@ -63,7 +64,7 @@ test('the forest keeps off the streets, the car parks and the roofs (the joined 
   for (let b = 0; b < T.buildings.length; b += F * 40) {
     const [x, z] = toW(T.buildings[b], T.buildings[b + 1]);
     if (x < GRID.box[0] || z < GRID.box[1] || x > GRID.box[2] || z > GRID.box[3] || Math.min(T.buildings[b + 2], T.buildings[b + 3]) < 12) continue;
-    assert.ok(maskAt(J, x, z).pave > KEEP.pave && keepOut(J, x, z), `a tree kept off the roof at (${x.toFixed(0)}, ${z.toFixed(0)})`); roofs++;
+    assert.ok(maskAt(J, x, z).foot > KEEP.foot && keepOut(J, x, z), `a tree kept off the roof at (${x.toFixed(0)}, ${z.toFixed(0)})`); roofs++;
   }
   assert.ok(streets > 100 && roofs > 50, `${streets} street points, ${roofs} roofs`);
   assert.ok(!keepOut(decodeMask(BASE), 11300, 1500), 'the towns\' mask alone keeps no street in the town');
@@ -89,4 +90,41 @@ test('joined after the towns\' mask, every raster reads as it did alone, at ever
   B.rasters.forEach((r, k) => { for (let l = 0; l < r.levels; l += 2) for (const [x, z] of pts) for (let c = 0; c < r.ch; c++) assert.equal(sampleRaster(J, k, x, z, c, l), sampleRaster(B, k, x, z, c, l)); });
   for (let l = 0; l < M.rasters[0].levels; l++) for (const [x, z] of pts) for (const c of [0, 1]) assert.equal(sampleRaster(J, B.rasters.length, x, z, c, l), sampleRaster(M, 0, x, z, c, l));
   assert.throws(() => joinMasks(joinMasks(BASE, TOWN), joinMasks(TOWN, TOWN)), /at most 4/);
+});
+
+test('a house stands on its own ground: no paving painted at its footprint off a lot (the forest still kept off it); a commercial block stands on its lot', () => {
+  const T = JSON.parse(readFileSync(resolve(ROOT, 'data/geo/tahoe-towns.json'), 'utf8')), F = T.buildingFields.length, house = new Set([KIND.house, KIND.lodge, KIND.boathouse]);
+  const hits = { house: 0, block: 0 };
+  for (let b = 0; b < T.buildings.length; b += F) {
+    const [x, z] = toW(T.buildings[b], T.buildings[b + 1]);
+    if (x < GRID.box[0] || z < GRID.box[1] || x > GRID.box[2] || z > GRID.box[3] || Math.min(T.buildings[b + 2], T.buildings[b + 3]) < 20) continue;
+    const m = maskAt(M, x, z), k = house.has(T.buildings[b + 7]) ? 'house' : 'block';
+    if (k === 'house' && m.road < 0.01 && m.foot <= TOWN_FOOT + 0.01) { assert.ok(m.pave === 0 && m.foot > KEEP.foot, `a house at (${x.toFixed(0)}, ${z.toFixed(0)}): paint ${m.pave.toFixed(2)}, raw ${m.foot.toFixed(2)}`); hits.house++; }
+    if (k === 'block') { assert.ok(m.pave === 1, `a block at (${x.toFixed(0)}, ${z.toFixed(0)}): paint ${m.pave.toFixed(2)}`); hits.block++; }
+  }
+  assert.ok(hits.house > 500 && hits.block > 100, JSON.stringify(hits));
+});
+
+test('a street\'s kerb runs straight near the eye: along long straight streets the reader\'s 0.5 line (its B-spline read, towns/wgsl.js twCubic) wanders under 0.08 m (median)', () => {
+  const R = M.rasters[0], tex = (a, q) => (a < 0 || q < 0 || a >= R.w || q >= R.h ? 0 : M.bytes[R.offs[0] + (q * R.w + a) * 2]);
+  const bs = (t) => [(1 - t) ** 3 / 6, ((3 * t - 6) * t * t + 4) / 6, (((-3 * t + 3) * t + 3) * t + 1) / 6, t ** 3 / 6];
+  const read = (x, z) => {
+    const fx = (x - R.x0) / R.cell - 0.5, fz = (z - R.z0) / R.cell - 0.5, i = Math.floor(fx) - 1, j = Math.floor(fz) - 1, wu = bs(fx - Math.floor(fx)), wv = bs(fz - Math.floor(fz));
+    let t = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) t += tex(i + a, j + b) * wu[a] * wv[b]; return t / 255;
+  };
+  const sds = [];
+  for (const r of DATA.roads) {
+    if (DATA.classes[r.c] !== 'residential' || sds.length >= 150) continue;
+    for (let k = 0; k + 3 < r.p.length && sds.length < 150; k += 2) {
+      const a = toW(r.p[k], r.p[k + 1]), b = toW(r.p[k + 2], r.p[k + 3]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 120) continue;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], v = [-u[1], u[0]], edge = [];
+      for (let t = 30; t < L - 30; t += 0.7) for (let d = 0; d < 10; d += 0.02) if (read(a[0] + u[0] * t + v[0] * d, a[1] + u[1] * t + v[1] * d) < 0.5) { edge.push(d); break; }
+      if (edge.length < 20) continue;
+      const m = edge.reduce((p, q) => p + q, 0) / edge.length;
+      sds.push(Math.sqrt(edge.reduce((p, q) => p + (q - m) ** 2, 0) / edge.length));
+    }
+  }
+  sds.sort((p, q) => p - q);
+  assert.ok(sds.length >= 100 && sds[sds.length >> 1] < 0.08, `${sds.length} streets, the kerb line's median wander ${sds[sds.length >> 1]?.toFixed(3)} m`);
 });

@@ -629,17 +629,27 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
       stats.loadMs = +(performance.now() - t0).toFixed(1);
     })().catch((e) => { errors.push(`towns: ${e?.message ?? e}`); }));
   }
-  // the land-use map (air mode, a desktop): fetched once, joined after the base mask's rasters and streamed in as the mask was; the
-  // terrain's paint and the forest's keep-out rebind to it when it is whole
+  // the land-use map (air mode, a desktop): fetched once (its file kept as it came), joined after the base mask's rasters and streamed
+  // in as the mask was; the terrain's paint and the forest's keep-out rebind to it when it is whole. dropLand (air mode left): the base
+  // mask streamed back in and bound, the joined one's 17.6 MB on the GPU freed a second after
+  let landRaw = null, landGen = 0;   // landGen: a drop's count (a join still on its way after a drop never lands)
   function loadLand() {
     if (!far) return Promise.resolve();
-    return (landP ??= (async () => {
-      const [raw] = await Promise.all([fetchBytes(TOWN_LAND.href), load()]);
-      if (!baseMask) return;
+    return (landP ??= (async (gen) => {
+      const [raw] = await Promise.all([landRaw ??= fetchBytes(TOWN_LAND.href), load()]);
+      if (!baseMask || gen !== landGen) return;
       const b = raw[0] === 0x1f && raw[1] === 0x8b ? await inflate(raw) : raw;
+      if (gen !== landGen) return;
       stats.land = true;
       landMask(joinMasks(baseMask, b));
-    })().catch((e) => { errors.push(`towns land: ${e?.message ?? e}`); }));
+    })(landGen).catch((e) => { landRaw = null; errors.push(`towns land: ${e?.message ?? e}`); }));
+  }
+  function dropLand() {
+    if (!landP) return;
+    landP = null; landGen++;
+    if (!stats.land) return;
+    stats.land = false;
+    landMask(baseMask);
   }
   // the extra shore files for ids (SHORE_SETS): fetched once each, after the base shore is in, merged in place
   function loadSets(ids = []) {
@@ -656,7 +666,7 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
     }));
   }
   return {
-    stats, range, get arrays() { return arr; }, loadSets, loadLand,
+    stats, range, get arrays() { return arr; }, loadSets, loadLand, dropLand,
     get queued() { return !!maskBytes; },
     load, pump, setMarks, setShadow(on) { casting = !!on; },
     // #41c: the shore's mirror, in the aerial pass after the land's (main.js); off (the A/B, or nothing near) the map's

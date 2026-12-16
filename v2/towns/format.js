@@ -12,7 +12,7 @@
 //   Raster kinds: FINE (v1's L.fine, 2.5 m over Emerald Bay's walls: byte 0 Hwy 89's asphalt, byte 1 the cut's scar) and
 //   SKI (v1's L.mask channel G, 25 m: the runs and the lift lines), each cropped to its marked cells; TOWN (the air pack's land-use
 //   map, 4 m over South Lake Tahoe and Stateline, town-south.vtm: byte 0 the road's share of the texel, byte 1 the paving's: car
-//   parks, the airfield's apron, the buildings' footprints; tools/v2-town-bake.mjs), joined to the mask when air mode loads it (joinMasks).
+//   parks, the airfield's apron, a commercial block's footprint, a house's at TOWN_FOOT; tools/v2-town-bake.mjs), joined to the mask when air mode loads it (joinMasks).
 //
 // shore.vsh (the piers' decks and pilings, the breakwaters):
 //   words 0–3   'VSH1', u32 meshes, u32 instances, 0
@@ -34,8 +34,13 @@ export const MESH = Object.freeze({ box: 0, pile: 1 });
 export const CHUNK = 1000;   // m: the loader's culling cells
 // v1's keep-out thresholds (src/towns-layout.js makeQueries keepOut) and the ski runs' thinning (treeDensity)
 // reach: v2's own (its cards draw a crown 1.35 × the lidar's radius): the road and the cut are tested out to 1.1 × r
-// a town raster's coverage → its sharp edge near the eye (towns/wgsl.js twMarks: smoothstep over this share)
-export const TOWN_EDGE = Object.freeze([0.35, 0.65]);
+// a town raster's coverage → its paint (towns/wgsl.js twMarks): a linear ramp centred on `at`, `ramp` of the coverage wide near the
+// eye (a street keeps its kerb line), widening with the pixel's footprint to the plain mean once a texel is under a pixel
+export const TOWN_EDGE = Object.freeze({ at: 0.5, ramp: 0.2 });
+// a house's footprint in the paving byte (tools/v2-town-bake.mjs): this share of a car park's, under the ramp's foot, so a house
+// stands on its own ground with no pad painted round its walls while the forest's keep-out (KEEP.foot, on the raw share) still
+// keeps the trees off its roof
+export const TOWN_FOOT = 0.3;
 // the town's ground (sRGB): its streets' sun-aged asphalt (light and darker patches), the car parks' and the paving's grey
 export const TOWN_LOOK = Object.freeze({ road: Object.freeze([0x505053, 0x434346]), lot: Object.freeze([0x6e6c67, 0x85827b]) });
 // Lake Tahoe Airport's runway 18/36 (world m: its two thresholds, OpenStreetMap's line; 8,541 ft × 150 ft, the FAA's airport data):
@@ -45,7 +50,7 @@ export const TOWN_LOOK = Object.freeze({ road: Object.freeze([0x505053, 0x434346
 export const RUNWAY = Object.freeze({ a: Object.freeze([8829, 7953]), b: Object.freeze([9408, 5416]), w: 45.7, paint: 0xcfcdc4,
   keys: Object.freeze({ n: 12, w: 1.75, len: 45.7, in: 6.1 }), aim: Object.freeze({ in: 310.9, len: 45.7, w: 9.1, off: 11 }),
   dash: Object.freeze({ len: 36.6, gap: 24.4, w: 0.9 }), side: 0.9 });
-export const KEEP = Object.freeze({ ski: 0.6, road: 0.3, cut: 0.3, pave: 0.3, thinA: 0.3, thinB: 0.6, thinShare: 0.55, reach: 1.1 });
+export const KEEP = Object.freeze({ ski: 0.6, road: 0.3, cut: 0.3, foot: 0.1, thinA: 0.3, thinB: 0.6, thinShare: 0.55, reach: 1.1 });
 // The ski areas the boat sees past the forest's card boxes (Homewood on the west shore, Diamond Peak over Incline Village):
 // world boxes round their runs, to the lake at Homewood. Inside, the terrain's far canopy takes a dense conifer stand (the land
 // cover's 30 m cells and the 32 m photo read the mixed fir and pine slopes as brush, so the blanket there was thin and the runs
@@ -173,20 +178,21 @@ export function sampleRaster(M, r, x, z, c, l = 0) {
   const at = (a, q) => (a < 0 || q < 0 || a >= w || q >= h) ? 0 : b[base + (q * w + a) * R.ch + c];
   return ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v) / 255;
 }
-// a town raster's coverage at level 0 sharpened as the reader does (towns/wgsl.js twMarks)
-const townEdge = (v) => { const t = Math.min(1, Math.max(0, (v - TOWN_EDGE[0]) / (TOWN_EDGE[1] - TOWN_EDGE[0]))); return t * t * (3 - 2 * t); };
-// the ground's marks at (x, z) at level 0: { road, cut, ski, pave } (a town raster's road is a road)
+// a town raster's coverage at level 0 as the reader's keep-out reads it (towns/wgsl.js twMarks with no footprint: the ramp at the eye)
+const townEdge = (v) => Math.min(1, Math.max(0, (v - TOWN_EDGE.at) / TOWN_EDGE.ramp + 0.5));
+// the ground's marks at (x, z) at level 0: { road, cut, ski, pave, foot } (a town raster's road is a road; pave its paint, foot the
+// paving byte's raw share: a car park's or a building's footprint)
 export function maskAt(M, x, z) {
-  const o = { road: 0, cut: 0, ski: 0, pave: 0 };
+  const o = { road: 0, cut: 0, ski: 0, pave: 0, foot: 0 };
   M.rasters.forEach((R, k) => {
     if (R.kind === RASTER.FINE) { o.road = Math.max(o.road, sampleRaster(M, k, x, z, 0)); o.cut = Math.max(o.cut, sampleRaster(M, k, x, z, 1)); }
     else if (R.kind === RASTER.SKI) o.ski = Math.max(o.ski, sampleRaster(M, k, x, z, 0));
-    else if (R.kind === RASTER.TOWN) { o.road = Math.max(o.road, townEdge(sampleRaster(M, k, x, z, 0))); o.pave = Math.max(o.pave, townEdge(sampleRaster(M, k, x, z, 1))); }
+    else if (R.kind === RASTER.TOWN) { o.road = Math.max(o.road, townEdge(sampleRaster(M, k, x, z, 0))); const p = sampleRaster(M, k, x, z, 1); o.pave = Math.max(o.pave, townEdge(p)); o.foot = Math.max(o.foot, p); }
   });
   return o;
 }
-// v1's keep-out (src/towns-layout.js makeQueries keepOut) with the town's paving and roofs, and the clearings (towns/clearings.js)
-export function keepOut(M, x, z) { if (inClearing(x, z)) return true; const m = maskAt(M, x, z); return m.ski > KEEP.ski || m.road > KEEP.road || m.cut > KEEP.cut || m.pave > KEEP.pave; }
+// v1's keep-out (src/towns-layout.js makeQueries keepOut) with the town's car parks and footprints, and the clearings (towns/clearings.js)
+export function keepOut(M, x, z) { if (inClearing(x, z)) return true; const m = maskAt(M, x, z); return m.ski > KEEP.ski || m.road > KEEP.road || m.cut > KEEP.cut || m.foot > KEEP.foot; }
 // v1's treeDensity on the runs (the towns' thinning of built ground waits for the buildings)
 export function keepOutR(M, x, z, r) {
   if (keepOut(M, x, z)) return true;

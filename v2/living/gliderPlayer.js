@@ -454,6 +454,7 @@ export function createGliderPlayer(ctx) {
     return courseAirs.get(course.id);
   };
   function beginCourse(course, base = S.launch ?? launch()) {
+    if (ctx.farCourse?.(course)) return;   // over another start's detail level: the page reloads into it and flies the course there
     const id = course.crafts.includes(pick()) ? pick() : course.crafts[0];
     if (id !== pick()) ctx.setCraft?.(id);
     const next = POLARS[id], [x, y, z] = course.start.p, pro = proOn();

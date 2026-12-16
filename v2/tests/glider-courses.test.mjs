@@ -1,7 +1,7 @@
 // The glider's game (v2/sim/glider/game.js) on its courses (courses.js): every course finished by the scripted pilot in each course's own air
 // (coursePilot.js) in arcade with every craft it allows, over the real ground; the medal lines are that pilot's results
 // (tools/v2-glider-course-pars.mjs); the state machine on recorded poses: the gates in order, a missed gate flagged and held, a retry
-// mid-run, a crash and the respawn at the last gate, the finish; a proximity run's score, its chain and its banked crash; a landing's
+// mid-run, a crash and the respawn at the last gate, the finish; each course flown on its own start's detail level; a proximity run's score, its chain and its banked crash; a landing's
 // score by the distance and the softness.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,9 @@ import { flyCourse, stillWorld } from '../sim/glider/coursePilot.js';
 import { createCourseAir } from '../sim/glider/courseAir.js';
 import { CRAFTS } from '../ui/crafts.js';
 import { chainTone } from '../audio/gliderChainSound.js';
+import { birthplaceRows } from '../sim/regions.js';
+import { levelKeyOfBirth } from '../terrain/region.js';
+import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 const W = stillWorld({ height: heightAt, cover: createCover(JSON.parse(readFileSync(new URL('../sim/glider/cover.json', import.meta.url), 'utf8'))) });
 const fly = (course, craft) => flyCourse(course, craft, { height: heightAt, surfaceAt: W.surfaceAt, nearAt: W.nearAt, landing: W.landing() });
@@ -201,4 +204,15 @@ test('the landing course\'s rings lie in the open: the forest keeps its target a
   for (const d of [0, 20, LANE.inM - 5]) assert.ok(inClearing(x - Math.sin(h) * d, z + Math.cos(h) * d), `${d} m up its way in`);
   assert.ok(inClearing(x + C.target.rings.at(-1), z), 'the outer ring');
   assert.ok(!inClearing(x + 60 * Math.cos(h), z + 60 * Math.sin(h)), '60 m abeam: the island\'s trees');
+});
+
+test('each course names the start whose detail level it flies over: the start nearest its start and its target is on that level', () => {
+  const births = birthplaceRows(CURRENT_WATERS), level = (id) => levelKeyOfBirth(CURRENT_WATERS, id);
+  const nearest = (x, z) => births.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
+  for (const c of COURSES) {
+    assert.ok(births.some((b) => b.id === c.birth), `${c.id}: a start ${c.birth}`);
+    const ends = [[c.start.p[0], c.start.p[2]], c.target?.at ?? [c.gates?.[0]?.at[0] ?? c.banners[0].at[0], c.gates?.[0]?.at[2] ?? c.banners[0].at[1]]];
+    for (const [x, z] of ends) assert.equal(level(nearest(x, z).id), level(c.birth), `${c.id} at (${x}, ${z}): its start ${c.birth}'s level`);
+  }
+  assert.equal(level(courseOf('runway-18').birth), 'south-lake');
 });
