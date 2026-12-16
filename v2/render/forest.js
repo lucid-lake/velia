@@ -58,7 +58,8 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
 // bump: needle its slope, tuftDark the light left between them);
 // lit: the crown's value on the sun's far side and on its sun side (a gradient across the domes);
-// spread: a crown's extra width once its card lies flat; nearUp: the near meshes' band's growth on the screen looking straight down; grow: the far crowns' extra width over growAt m, which closes a stand
+// spread: a crown's extra width once its card lies flat; nearUp: the near meshes' band's growth on the screen looking straight
+// down; grow: the far crowns' extra width over growAt m, which closes a stand
 export const ABOVE = Object.freeze({
   flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
   spread: 0.15, nearUp: 6, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
