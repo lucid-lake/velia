@@ -118,8 +118,6 @@ export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.6, wob: 0.
 // a falling twig from a struck crown (crashFx kind 7): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
 // a clump of needles (kind 1) a sliver needleAspect as wide as long, never a round dot
 export const TWIG = Object.freeze({ len: 0.18, aspect: 0.22, needleAspect: 0.4, spin: 7, alb: Object.freeze([0.16, 0.1, 0.05]) });
-// a speed line's width on the screen (px)
-export const SPEED_LINE_PX = 1.2;
 // the motes' colours (linear, by kind): a thermal's pollen, a crown's needles (a brown-green: dead and live needles mixed, lit as
 // leaves, never black specks nor pale dots), the ground's dust (the dry soil's brown, a haze, never a white cloud), the crash's spray (a grey-blue: water, never snow-white), the feet's spray
 export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.14, 0.15, 0.06], [0.34, 0.27, 0.19], [0.55, 0.62, 0.66], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
@@ -1423,26 +1421,11 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
 // a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray, 7 a twig, 8 the
-// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye; 5 a speed
-// line's head and 6 its tail, the next record: sim/glider/speedLines.js, a thin ribbon from the head, bright, to the tail, clear, lit as
-// the skim's drops)
+// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye)
 struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
-// a speed line: its head's record h and its tail's t, a ribbon SPEED_LINE_PX wide on the screen; a tail's own instance draws nothing
-fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
-  var o: MV; o.kind = 4u; o.world = h.xyz; o.q = vec2f(0.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0); o.a = 0.0; o.pos = vec4f(0.0, 0.0, 2.0, 1.0);
-  let a = F.viewProj * vec4f(h.xyz, 1.0); let b = F.viewProj * vec4f(t.xyz, 1.0);
-  if (isTail || a.w < 0.5 || b.w < 0.5) { return o; }
-  let aspect = F.res.x / F.res.y;
-  let dir = normalize((b.xy / b.w - a.xy / a.w) * vec2f(aspect, 1.0) + vec2f(1e-6, 0.0));
-  let nrm = vec2f(-dir.y, dir.x) / vec2f(aspect, 1.0);
-  let atTail = (vi & 1u) == 1u; let c = select(a, b, atTail);
-  o.pos = vec4f(c.xy + nrm * (${f(SPEED_LINE_PX)} / F.res.y) * o.q.y * c.w, c.zw); o.a = select(alpha, 0.0, atTail); o.world = select(h.xyz, t.xyz, atTail);
-  return o;
-}
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
   let kind = u32(clamp(floor(m.w * 0.5), 0.0, 8.0));
-  if (kind == 5u || kind == 6u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(kind), vi, kind == 6u); }
   let alpha = m.w - 2.0 * f32(kind);
   var o: MV; o.q = corner; o.kind = kind;
   // the foam sheet (FOAM_SHEET): a quad flat on the lake, its radius the record's y

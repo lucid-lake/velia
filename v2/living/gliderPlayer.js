@@ -69,7 +69,6 @@ import { hillNear, rampFor, runAt, releaseOf, HILL } from '../sim/hillLaunch.js'
 import { airfieldNear, lineup, createWinch, winchFlight, AIRFIELD } from '../sim/glider/airfield.js';
 import { createHandsOff, RIDGE } from '../sim/glider/ridgeLine.js';
 import { createSkim } from '../sim/glider/skim.js';
-import { createSpeedLines } from '../sim/glider/speedLines.js';
 import { createGoals } from '../sim/glider/goals.js';
 import { BAY_PLACES } from '../sim/anchorages.js';
 import { createLanding, flareStrength } from '../sim/glider/landing.js';
@@ -210,7 +209,7 @@ export function createGliderPlayer(ctx) {
   const goals = createGoals({ island: { x: isle.at[0], z: isle.at[1], topM: Math.max(0, height(isle.at[0], isle.at[1])), name: 'Fannette Island' }, ridges: sites?.ridges ?? [] });
   // a low pass flushes the jays: under FLUSH_M over the crowns, once a FLUSH_CELL m cell a minute, from the crowns ahead of the wing
   const FLUSH = Object.freeze({ overM: 15, cellM: 600, againS: 60, aheadM: 45 }), flushedAt = new Map();
-  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim(), lines = createSpeedLines(), groundV = { x: 0, y: 0, z: 0 };   // the thermals' motes (160 at most), then the feet's spray and the arcade's speed lines, or the crash's particles
+  const motes = new Float32Array(MOTES_MAX * 4), cues = [], skim = createSkim();   // the thermals' motes (160 at most), then the feet's spray, or the crash's particles
   const trail = createTrail(), chartCues = [], beaches = { key: null, cells: [] };   // the flight's track and the chart's air (self.chart)
   const skyLives = [], skyRec = { clouds: [], n: 0, version: 0, x: 0, z: 0, ceilM: thermals.T.ceilM, t: -Infinity, hour: NaN, air: null };   // self.sky
   let sprayN = 0;
@@ -373,7 +372,7 @@ export function createGliderPlayer(ctx) {
     if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
     lastCam.pos = null;   // the view this flight has drawn: none yet (an exit before its first frame has none to hold)
     S.holdUntil = -1;   // the next frame is the flight's own view
-    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); lines.reset(); sprayN = 0; goals.begin();
+    land.reset(); ramp.reset(); held.clear(); cam.reset(); swish.reset(); skim.reset(); sprayN = 0; goals.begin();
     // the hawks beating along the region rows' ridge wall (the birds fly one: the first) while you fly (sim/birds.js ridgeBeat)
     const wall = sites?.ridges?.[0];
     if (wall) ctx.birds?.()?.ridgeBeat?.({ path: wall.path, side: wall.side, wing: hawkWing });
@@ -1031,11 +1030,7 @@ export function createGliderPlayer(ctx) {
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
         headingDeg: c.heading / DEG, turnDegS: (c.kTurn ?? 1) * Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       fillDrawPose();
-      // the arcade's speed lines past the eye: none at cruise, full at the top speed, the flow's share beside it; none under Reduce Motion
-      groundV.x = c.v.x + c.w.x; groundV.y = c.v.y + c.w.y; groundV.z = c.v.z + c.w.z;
-      const up = land.state === 'aloft' && !S.pro && !ctx.reduced?.(), fast = up ? Math.max(smooth(c.speeds.cruiseMs, c.speeds.topMs, V), 0.6 * c.flow) : 0;
-      const lineN = lines.step(lastCam.pos, groundV, fast, motes, moteN + sprayN, MOTES_MAX);
-      let pose = drawPose, nFx = moteN + sprayN + lineN;
+      let pose = drawPose, nFx = moteN + sprayN;
       if (land.state === 'aloft' || land.state === 'flare') poses.push(tReal, drawPose);
       // the crash's particles alone: the thermals' pollen, held still while the replay runs back, hung over it as pale dots
       else if (land.state === 'crash') { pose = show.pose(showPose); if (pose) pose.t = tReal; nFx = show.fx(motes, 0, MOTES_MAX); }
