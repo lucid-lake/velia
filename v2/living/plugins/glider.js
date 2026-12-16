@@ -148,7 +148,8 @@ export const GLIDER = {
     },
     'scene.clear': (g, c, pass, cc, s) => { if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) { g.render.drawClear(pass, cc); g.gates?.draw(pass, cc); if (c.L.smoke) g.smoke?.draw(pass, cc); } },
   },
-  stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null, launch: g.launch?.stats ?? null } : null }),   // the flight's and the drawing's (its craft, level, lines)
+  // the flight's (its launch: where it started), the drawing's (its craft, level, lines) and the hill launches' props' (launchProps)
+  stats: (g) => ({ glider: g?.play ? { ...g.play.stats(), render: g.render?.stats ?? null, launchProps: g.launch?.stats ?? null } : null }),
   // glider: the player once made (null before the first pick); gliderLoad(): fetch and make it (the page tests, the captures)
   // airLoading: the pack's loading screen (shown, its line, the bar's share); air: the ?airscene= scene's path ({ id, t, flying }) or null
   hook: (g, c) => ({ glider: g?.play ?? null, launchProps: () => g?.launch ?? null, gliderLoad: async () => { if (!g) return null; if (!g.play) await c.activities?.load?.('glider'); return g.play ?? null; },
