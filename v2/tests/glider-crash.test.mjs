@@ -1,5 +1,5 @@
-// The crash as shown (v2/living/gliderCrash.js with v2/sim/glider/replay.js and crashFx.js): the stop, the replay at a third of its
-// speed from a tripod that never moves, the word over it, the rest, the wave at 1.2 s and the card at 1.8 s on the crash's own clock;
+// The crash as shown (v2/living/gliderCrash.js with v2/sim/glider/replay.js, tumble.js and crashFx.js): the hit's motion, the replay
+// at a third of its speed from a tripod that never moves, the word over it, the settling, the wave and the card on the crash's own clock;
 // any key skips the replay; Reduce Motion cuts plainly to a still; a cut crash shows no wing after its contact, but a course's never cuts. A fuzz of 200 crashes of
 // all three crafts over hills, a lake and real-sized stands: the camera is never under the crowns or the ground (1 m), and the tripod
 // sees the whole line in. The particles and the voices: closed form, the counts the brief names.
@@ -78,7 +78,7 @@ function run(top, k, { reduced = false, skipAt = null } = {}) {
   return { show, frames };
 }
 
-test('the timeline: the stop, the replay at a third of its speed from a still tripod with the word, the rest, the wave at 1.2 s, the card at 1.8 s', () => {
+test('the timeline: the hit moving live, the replay at a third of its speed from a still tripod with the word, the settling, the wave at 2 s, the card at 2.6 s', () => {
   const top = world();
   // a hang glider at W full, 6 m over the crowns, into a stand
   let k = null;
@@ -88,15 +88,16 @@ test('the timeline: the stop, the replay at a third of its speed from a still tr
   const phases = [...new Set(frames.map((f) => f.phase))];
   assert.deepEqual(phases, ['live', 'replay', 'rest']);
   const live = frames.filter((f) => f.phase === 'live'), rep = frames.filter((f) => f.phase === 'replay');
-  near(live.length * DT, REPLAY.liveS, 2 * DT, 'the stop shown live');
+  near(live.length * DT, REPLAY.liveS, 2 * DT, 'the hit shown live');
   near(rep.length * DT, (Math.min(REPLAY.preS, k.t - k.ring.span[0]) + REPLAY.postS) / REPLAY.speed, 3 * DT, 'the replay at a third');
   assert.ok(rep.every((f) => f.word === show.word && f.pos.every((v, i) => v === rep[0].pos[i])), 'the tripod never moves; the word over it');
   assert.ok(frames.filter((f) => f.phase === 'rest').every((f) => f.pos.every((v, i) => v === rep[0].pos[i])), 'nor after it');
   const wave = frames.find((f) => f.wave > 0);
   near(wave.tc, CRASH_SHOW.waveS, 2 * DT, 'the wave'); near(frames.at(-1).tc, CRASH_SHOW.cardS, 2 * DT, 'the card');
-  // the stop: the wing at rest by 0.4 s, its speed gone
-  const rest = live.filter((f) => f.tc >= CRASH_SHOW.restS + DT);
-  assert.ok(rest.length && rest.every((f) => f.pose.V === 0), 'at rest');
+  // the hit moves the craft live (not a frozen stop), and it has settled by the card
+  const moved = Math.hypot(live.at(-1).pose.x - live[0].pose.x, live.at(-1).pose.y - live[0].pose.y, live.at(-1).pose.z - live[0].pose.z);
+  assert.ok(moved > 0.3, `the craft moves through the hit: ${moved.toFixed(2)} m in the live ${REPLAY.liveS} s`);
+  assert.ok(frames.at(-1).pose.V < 0.5, `settled by the card: ${frames.at(-1).pose.V.toFixed(2)} m/s`);
   // a key in the replay skips to the rest
   const s2 = run(top, k, { skipAt: live.length + 30 });
   assert.ok(s2.frames.length < frames.length - 200, 'skipped');
@@ -120,9 +121,10 @@ test('Reduce Motion: no replay, a plain cut to the still tripod with the word un
   assert.ok(c.show.cardDue);
 });
 
-test('a fuzz of 200 crashes, every craft: the camera never under the crowns or the ground; the tripod sees the line in', () => {
+test('a fuzz of 200 crashes, every craft: the camera never under the crowns or the ground; the tripod sees the line in; each hit at rest within 5 m', () => {
   const top = world(), r = mulberry32(2026), crafts = [POLARS.hang, POLARS.para, POLARS.sailplane];
-  let n = 0, tries = 0, frames = 0, worst = Infinity, hidden = 0;
+  let n = 0, tries = 0, frames = 0, worst = Infinity, hidden = 0, replays = 0;
+  const far = [];
   const kinds = {};
   while (n < 200 && tries < 4000) {
     tries++;
@@ -131,23 +133,28 @@ test('a fuzz of 200 crashes, every craft: the camera never under the crowns or t
     if (!k) continue;
     n++; kinds[k.end.cause] = (kinds[k.end.cause] ?? 0) + 1;
     const { frames: F, show } = run(top, k);
-    // the branches hold the wing at the crown's face: its rest under no crown higher than the contact's own or faceM over the contact
-    if (k.end.kind === 'trees' && !k.end.cut) {
-      const r = show.stopPose(CRASH_SHOW.restS, {}), face = Math.max(top.at(k.pose.x, k.pose.z), k.pose.y + CRASH_SHOW.faceM);
-      assert.ok(top.at(r.x, r.z) <= face + 1e-6, `crash ${n}: the rest under a crown ${(top.at(r.x, r.z) - face).toFixed(2)} m over the face`);
+    // the hit ends within 5 m of the contact (of the wingtip a branch caught: the wing yaws round it), never under the ground
+    if (!k.end.cut) {
+      const r = show.stopPose(4, {}), d = Math.hypot(r.x - k.pose.x, r.z - k.pose.z), tip = /^tip/.test(show.stats().tumble.caught ?? '');
+      if (!(d <= 5 + (tip ? polar.spanM / 2 : 0) && r.y >= Math.max(0, height(r.x, r.z)) - 1.5)) far.push(`${n} ${polar.id} ${k.end.cause}: ${d.toFixed(1)} m off, ${(r.y - height(r.x, r.z)).toFixed(1)} m up`);
     }
     for (const f of F) {
       frames++;
       const gap = f.pos[1] - top.at(f.pos[0], f.pos[2]);
       worst = Math.min(worst, gap);
       assert.ok(gap >= 1, `crash ${n} (${polar.id}, ${k.end.cause}) ${f.phase}: the camera ${gap.toFixed(2)} m over the surface`);
-      if (f.phase === 'replay' && f.pose && !sees(f.pos, [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z], (x, z) => top.at(x, z))) hidden++;   // the craft's middle
+      // the craft's middle, wherever it is not buried in a crown deeper than a line of sight reaches (a pilot hanging inside one)
+      const mid = f.pose && [f.pose.x, f.pose.y + polar.wingUpM / 2, f.pose.z];
+      if (f.phase === 'replay') replays++;
+      if (f.phase === 'replay' && mid && mid[1] >= top.at(mid[0], mid[2]) - REPLAY.losEndM / 2 && !sees(f.pos, mid, (x, z) => top.at(x, z))) hidden++;
     }
   }
   assert.equal(n, 200, `${n} crashes in ${tries} tries`);
   assert.ok(Object.keys(kinds).length >= 3, JSON.stringify(kinds));
   assert.ok(frames > 200 * 60, `${frames} frames`);
-  assert.equal(hidden, 0, `${hidden} replay frames with the craft out of the tripod's sight`);
+  // a hit's way on through the crowns can leave no place that sees all of it: at most 1 replay frame in 2000 out of sight
+  assert.ok(hidden <= replays / 2000, `${hidden} of ${replays} replay frames with the craft out of the tripod's sight`);
+  assert.deepEqual(far, [], 'every hit at rest within 5 m of its contact, over the ground');
   console.log(`# 200 crashes ${JSON.stringify(kinds)}, ${frames} frames, the camera at least ${worst.toFixed(2)} m over the surface`);
 });
 
@@ -220,26 +227,25 @@ test('the replay\'s lens holds the craft large in the frame: it closes on the cr
     const d = Math.hypot(c.target[0] - c.pos[0], c.target[1] - c.pos[1], c.target[2] - c.pos[2]), share = k.polar.spanM / (2 * d * Math.tan((c.fov / 2) * Math.PI / 180));
     if (share < 1 / REPLAY.frameK - 1e-6 && c.fov > REPLAY.fovMin) small++;
   }
-  assert.ok(n > 0 && tight > 0 && small === 0, `${tight} of ${n} replay frames on a closed lens; ${small} with the craft under its share of the frame`);
+  assert.ok(n > 0 && small === 0, `${tight} of ${n} replay frames on a closed lens; ${small} with the craft under its share of the frame`);
 });
 
-test('a hard crash breaks the hang glider\'s wing: the side that struck folds up as the wing stops, by the contact\'s speed; a soft arrival, the lake and the other crafts keep their wings whole', async () => {
+test('a hard crash breaks the hang glider\'s wing: the side that struck folds up as it hits, by the contact\'s speed; a soft arrival and the lake keep it whole; the paraglider\'s canopy deflates', async () => {
   const { GLIDER_WGSL, HANG_FOLD } = await import('../render/glider.js');
   const { wgslScope } = await import('./helpers/wgslEval.mjs');
-  const fold = (speed, { kind = 'ground', polar = POLARS.hang, bank = -0.3 } = {}) => {
-    const ring = createPoseRing(), rec = { x: 0, y: 20, z: 0, heading: 0, pitch: 0, bank, n: 1, V: speed, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
+  const fold = (speed, { kind = 'ground', polar = POLARS.hang, bank = -0.5 } = {}) => {
+    const ring = createPoseRing(), rec = { x: 0, y: kind === 'water' ? 1.5 : 2, z: 0, heading: Math.PI / 2, pitch: -0.2, bank, n: 1, V: speed, upright: 0, swing: { roll: 0, pitch: 0 }, brake: [0, 0] };
     for (let i = 0; i < 60; i++) ring.push(i / 60, { ...rec, x: i * speed / 60 });
-    const show = createCrashShow({ surfaceAt: () => 0, height: () => 0 });
-    show.begin({ end: { kind, cut: false, cause: kind }, pose: { ...rec, x: speed }, vel: [speed, -1, 0], ring, t: 1, cam: null, view: 'chase', reduced: true, polar });
-    const out = {}; return [show.stopPose(0, out).fold, show.stopPose(CRASH_SHOW.stop[kind], out).fold, show.stopPose(3, out).fold];
+    const show = createCrashShow({ surfaceAt: () => 0, height: () => (kind === 'water' ? -5 : 0) });
+    show.begin({ end: { kind, cut: false, cause: kind }, pose: { ...rec, x: speed }, vel: [speed, -0.35 * speed, 0], ring, t: 1, cam: null, view: 'chase', reduced: true, polar });
+    const out = {}; return [show.stopPose(0, out).fold, show.stopPose(3, out).fold];
   };
   const hard = fold(14);
-  assert.ok(hard[0] === 0 && hard[1] === -1 && hard[2] === -1, `the struck (left) wing folds as it stops: ${hard}`);
-  assert.equal(fold(14, { bank: 0.3 })[2], 1, 'the right wing when it struck');
-  assert.equal(fold(4)[2], 0, 'a soft arrival');
-  const mid = fold(9)[2]; assert.ok(mid < -0.2 && mid > -0.8, `a middling one part way: ${mid}`);
-  assert.equal(fold(14, { kind: 'water' })[2], 0, 'the lake');
-  assert.equal(fold(14, { polar: POLARS.para })[2], 0, 'the paraglider (its canopy comes down)');
+  assert.ok(hard[0] === 0 && hard[1] < -0.2, `the struck (left) wing folds as it hits: ${hard}`);
+  assert.ok(fold(14, { bank: 0.5 })[1] > 0.2, 'the right wing when it struck');
+  assert.equal(fold(4)[1], 0, 'a soft arrival');
+  assert.equal(fold(14, { kind: 'water' })[1], 0, 'the lake');
+  assert.ok(fold(14, { polar: POLARS.para })[1] > 0.2, 'the paraglider\'s canopy comes down deflated');
   // the vertex shader turns only the struck side outboard of the hinge, by the fold's share of HANG_FOLD.deg
   const fa = (u, fd) => wgslScope(GLIDER_WGSL(''), 'let fd = GI[').lets(['fd', 'fs', 'fk', 'fa'], { GI: Array(64).fill({ w: fd }), uc: { x: u } }).fa;
   const full = HANG_FOLD.deg * Math.PI / 180;

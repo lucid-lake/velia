@@ -5,7 +5,7 @@
 // wingtip) through the air
 // (sim/glider/lift.js, sim/thermals.js); the camera is one of the craft's views, cycled by C (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); a crash (the crowns, the ground too fast, fast water, a low stall:
-// sim/glider/landing.js) shows its stop, a slow side replay with its word and the pilot's wave (living/gliderCrash.js), then the card
+// sim/glider/landing.js) shows its hit (the jointed craft and pilot moving: sim/glider/tumble.js), a slow side replay with its word and the pilot's wave (living/gliderCrash.js), then the card
 // with Try again; R (Space or Enter there, the pad's A) puts you back aloft 5 s before it on the same line (sim/glider/retry.js; any
 // other key or the pad's B skips the replay); the keys panel (ui/keyHelp.js) steps aside from the contact until the card goes (data-glider-show);
 // T takes you back to the boat at any time.
@@ -774,7 +774,7 @@ export function createGliderPlayer(ctx) {
     show.begin({ end: land.end, pose: drawPose, vel: [c.v.x + c.w.x, c.v.y + c.w.y, c.v.z + c.w.z], ring: poses, t: tReal, cam: lastCam.pos ? lastCam : null, view: cam.mode,
       reduced: !!ctx.reduced?.(), polar, quick: !!S.game });
     if (land.end?.kind === 'trees') ctx.forest?.()?.strike?.(c.p.x, c.p.z);   // the struck crown shakes (render/forest.js)
-    // a view riding the wing holds until the dip is dark, then the stop from behind
+    // a view riding the wing holds until the dip is dark, then the hit from behind
     if ((cam.mode === 'eye' || cam.mode === 'tip') && ctx.veil && lastCam.pos) { const hold = { ...lastCam }; veiled(() => {}, PLAY.dipOut, PLAY.dipIn); holdCam(hold); }
   }
   // the crowns: the forest's trees read back whenever a place or a scatter moved them (once for the first flight, rarely after);
