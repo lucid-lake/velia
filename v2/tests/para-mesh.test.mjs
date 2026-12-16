@@ -161,7 +161,8 @@ test('each riser\'s top carries its steel maillon where the lines meet it (it sw
   }
   assert.ok(web > 0 && low === 0, `${web} webbing vertices; ${low} steel ones down the riser`);
   // the webbing's foot where the shader's bar-tacks count from
-  let foot = Infinity; for (let i = N.first; i < N.first + N.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.riser && M.data[o + 7] !== RISER_MAILLON) foot = Math.min(foot, M.data[o + 1]); }
+  let foot = Infinity;
+  for (let i = N.first; i < N.first + N.count; i++) { const o = i * VF; if (M.data[o + 6] === SLOT.riser && M.data[o + 7] !== RISER_MAILLON) foot = Math.min(foot, M.data[o + 1]); }
   near(foot, PARA.pivot[1] + RISER_LOOK.foot, 0.005, 'the webbing\'s foot over the carabiners m');
 });
 

@@ -334,7 +334,8 @@ test('the boots\' midsole is a soft line a shade over the rubber, never a pale r
   const r = lum(BOOT.midsole) / Math.max(lum(BOOT.rubber), lum(BOOT.leather));
   assert.ok(r > 1.3 && r < 2.6, `the midsole lum ${lum(BOOT.midsole).toFixed(3)}, ${r.toFixed(2)}x the rubber's`);
   const s = BOOT.sole;
-  assert.ok(mid(s + 0.0005) > 0.9 && mid(s + 0.002) > 0.2 && mid(s + 0.002) < 0.9 && mid(s + 0.008) < 0.02, `its line full at the sole, fading over it (${mid(s + 0.002).toFixed(2)} at 2 mm), gone by 8 mm`);
+  const m2 = mid(s + 0.002);
+  assert.ok(mid(s + 0.0005) > 0.9 && m2 > 0.2 && m2 < 0.9 && mid(s + 0.008) < 0.02, `its line full at the sole, fading over it (${m2.toFixed(2)} at 2 mm), gone by 8 mm`);
 });
 
 test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {
