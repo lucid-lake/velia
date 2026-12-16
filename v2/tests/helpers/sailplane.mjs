@@ -1,16 +1,12 @@
-// The sailplane's Blender models read from disk (v2/assets/gliders: render/sailplaneMesh.js SAIL_GLB) for the node tests: the airframe's
-// mesh (built once), the cockpit's, a fetch over the files so the render's own loaders run, the vertices of a model's runs, and the
-// canopy's modelled glass's height over a point.
-import { readFileSync } from 'node:fs';
-import { buildSailMesh, buildSailCockpit, loadSailplane, SAIL_GLB } from '../../render/sailplaneMesh.js';
+// The sailplane's Blender models read from disk (helpers/crafts.mjs) for the node tests: the airframe's mesh (built once), the
+// cockpit's, the vertices of a model's runs, and the canopy's modelled glass's height over a point.
+import { buildSailMesh, buildSailCockpit } from '../../render/sailplaneMesh.js';
 import { VF } from '../../render/gliderMesh.js';
+import { craftFile } from './crafts.mjs';
 
-const bytes = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 let M = null, C = null;
-export const sailMesh = () => (M ??= buildSailMesh(bytes(SAIL_GLB.airframe)));
-export const sailCockpit = () => (C ??= buildSailCockpit(bytes(SAIL_GLB.cockpit)));
-export const fsFetch = async (u) => ({ ok: true, status: 200, arrayBuffer: async () => bytes(u) });
-export const loadSailplaneFromDisk = () => loadSailplane(fsFetch);
+export const sailMesh = () => (M ??= buildSailMesh(craftFile('sailplane')));
+export const sailCockpit = () => (C ??= buildSailCockpit(craftFile('cockpit')));
 // the canopy's outer face (the near glass run) over x, z: its highest point there (m), or null off the glass
 export function glassY(x, z) {
   const G = verts(sailMesh(), 'glass'); let best = null;

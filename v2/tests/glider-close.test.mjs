@@ -5,11 +5,12 @@
 // near skin is round enough that its outline shows no facets. Each test runs the shader's own line where the feature is applied.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GLIDER_WGSL, SAIL_GLASS, POD_FOLD, HELMET } from '../render/glider.js';
-import { buildHangMesh, SLOT, VF, POD, POD_ROUND } from '../render/gliderMesh.js';
+import { GLIDER_WGSL, SAIL_GLASS, POD_FOLD, POD_SIDE, HELMET } from '../render/glider.js';
+import { SLOT, VF, POD, POD_ROUND } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT, PILOT_LOOK } from '../render/gliderPilot.js';
 import { hexLinear } from '../render/boat/colour.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
+import { hangMesh } from './helpers/crafts.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const first = (...a) => a[0];
@@ -74,7 +75,7 @@ test('the free-flight pilot\'s jacket: a dull dark nylon, its folds creases with
   assert.equal(S.expr('rough = ', { rough: 0.55, cloth: 1 }), SUIT.finish[0], 'wired: the nylon\'s roughness');
   assert.equal(S.expr('sheen = ', { sheen: 0.55, cloth: 1 }), SUIT.finish[1], 'wired: its grazing sheen');
   assert.ok(SUIT.finish[0] >= 0.9 && SUIT.finish[1] <= 0.25, 'matte, never a satin\'s pale rim');
-  const shade = (ridge) => wgslScope(SKIN, 'let nearA = ').expr('        alb *= ', { alb: 1, cloth: 1, ridge, cutLine: 1 });
+  const shade = (ridge) => wgslScope(SKIN, 'let nearA = ').expr('        alb *= ', { alb: 1, cloth: 1, ridge, cutLine: 1, gy: 0, mix: (a, b, t) => a + (b - a) * t });
   assert.ok(Math.abs(shade(-1) - (1 - SUIT.shade)) < 1e-9 && Math.abs(shade(1) - (1 + SUIT.lift)) < 1e-9, `valley ${shade(-1)}, ridge ${shade(1)}`);
   assert.ok(SUIT.lift < SUIT.shade / 2, 'the ridges paled far less than the valleys darken');
   const crease = (g) => wgslScope(SKIN, 'let drapeA = ').expr('let drapeA = ', { vnoise3: () => g, v: { bp: 0 }, vec3f: () => 0 });
@@ -94,21 +95,34 @@ test('the pod\'s cloth: folds turning round the body, long creases down it, a li
   assert.ok(Math.abs(L(0.5).lc + 0.3) < 1e-9 && Math.abs(L(0).lc - 0.7) < 1e-9, 'a sharp valley between broad crowns');
   assert.equal(L(0.5).longK, 1, 'down the body'); assert.equal(L(0.5, -0.45).longK, 0, 'none on the chest\'s front');
   const ret = (soft) => wgslScope(W, 'fn podFold(').expr('  return ', { ring: 0, lump: 0, gather: 0, soft, lc: 1, longK: 1 });
-  assert.ok(Math.abs(ret(1) - POD_FOLD.long[0]) < 1e-9 && Math.abs(ret(0) - POD_FOLD.long[0] * POD_FOLD.long[3]) < 1e-9, 'wired: the creases, softer on the fairing');
+  assert.ok(Math.abs(ret(1) - POD_FOLD.long[0]) < 1e-9 && ret(0) === 0, 'wired: the creases, faded over the rounded end');
   const g = wgslScope(W, 'fn podFold(').every('gather += ', { dz: 0, ang: 0, k: 0, gn: () => 0.5, vec2f: () => 0, f32: Number })[0];
   assert.ok(g < 0 && g > -POD_FOLD.cinch - 0.05 && POD_FOLD.cinch <= 0.4, `under the strap: ${g.toFixed(3)} (a light cinch)`);
   assert.ok(POD_FOLD.gather[0] <= 0.01, 'the gathers beside each strap a few millimetres, never a segment\'s bulge');
 });
 
-test('the pod\'s tail fairing is its Cordura stiffened, with seams converging aft; its near skin round, no facets in its outline', () => {
-  const fs = (ang, tail) => wgslScope(W, 'let fr = max(length(').lets(['fr', 'fseam'], { lp: { x: 0, y: 0.08, z: 1.3 }, ang, tail, aa: 0.001, gline, length: (a) => Math.hypot(...a), vec2f: (...a) => a }).fseam;
-  assert.ok(fs(Math.PI / 2, 1) > 0.99, 'the top seam'); assert.ok(fs(POD_FOLD.fairSeam[1], 1) > 0.99, 'a side seam');
-  assert.equal(fs(1.2, 1), 0, 'the cloth between'); assert.equal(fs(Math.PI / 2, 0), 0, 'only on the fairing');
-  assert.equal(wgslScope(W, 'let fr = max(length(').expr('alb *= ', { alb: 1, rim: 0, fseam: 1 }), 0.5, 'wired: a sewn welt');
-  const sh = wgslScope(W, '// the sides\' matte Cordura against').args('shadeM(', { mix, backW: 0, tail: 1, web: 0, tongue: 0, bk: 0 }, [3, 6]);
-  assert.ok(sh[3] >= 0.8 && sh[6] >= 0.85, `the fairing a matte cloth: rough ${sh[3]}, fabric ${sh[6]}`);
-  // the near pod: POD_ROUND faces round each ring
-  const m = buildHangMesh(), R = m.runs.near, z0 = POD[6].z, pts = new Set();
+test('the pod\'s seams run along the bag by its UV map\'s place round the body (never by the normal: a fold made rings of them); its near skin round, no facets in its outline', () => {
+  const m = hangMesh(), R = m.runs.near, z0 = POD[6].z, pts = new Set();
+  // Blender's UV map: u the place round the body from the top's centre line (0) to the belly's (±1), signed by the side
+  const rings = new Map(), pod = [];
+  for (let i = R.first; i < R.first + R.count; i++) {
+    const o = i * VF; if (m.data[o + 6] !== SLOT.pod || m.data[o + 2] < -0.3 || m.data[o + 2] > 1.2) continue;
+    const k = m.data[o + 2].toFixed(4), r = rings.get(k) ?? { x: 0, y0: 9, y1: -9 }; rings.set(k, r);
+    r.x = Math.max(r.x, Math.abs(m.data[o])); r.y0 = Math.min(r.y0, m.data[o + 1]); r.y1 = Math.max(r.y1, m.data[o + 1]); pod.push(o);
+  }
+  let n = 0;
+  for (const o of pod) {
+    const g = rings.get(m.data[o + 2].toFixed(4)), r = { a: g.x, b: (g.y1 - g.y0) / 2, y: (g.y1 + g.y0) / 2 }, x = m.data[o], y = m.data[o + 1] - r.y, u = m.data[o + 7];
+    if (Math.abs(x) < 0.03 * r.a || Math.abs(x) > 0.97 * r.a) continue;
+    const want = Math.atan2(Math.abs(x) / r.a, y / r.b) / Math.PI;   // 0 over the top … 1 under the belly
+    const uu = Math.abs(u) > 1 ? 2 - Math.abs(u) : Math.abs(u);   // a face across the belly's centre line carries its u unwrapped past 1
+    assert.ok((uu > 0.9 || Math.sign(u) === Math.sign(x)) && Math.abs(uu - want) < 0.12, `a pod point at x ${x.toFixed(3)}: u ${u.toFixed(3)} against ${want.toFixed(3)}`); n++;
+  }
+  assert.ok(n > 1000, `${n} pod points checked`);
+  const L = (ru) => wgslScope(W, 'let ru = abs(v.uc.x)').lets(['ru', 'nu', 'along', 'backW', 'pipe', 'zipD', 'zip', 'tape', 'belly'], { v: { uc: { x: ru } }, fwidth: () => 0.004, lp: { z: 0.5 }, gline, max: Math.max, abs: Math.abs });
+  assert.ok(L(0).backW === 1 && L(POD_SIDE.back + 0.01).backW === 0 && L(POD_SIDE.back).pipe > 0.99, 'the back panel and its piping');
+  assert.ok(L(POD_SIDE.zip).zip > 0.99 && L(POD_SIDE.zip + POD_SIDE.tape).tape > 0.99 && L(0.4).zip === 0, 'the zip along the flank between its tapes');
+  assert.ok(L(1).belly === 1 && L(0.5).belly === 0, 'the belly panel');
   for (let i = R.first; i < R.first + R.count; i++) if (m.data[i * VF + 6] === SLOT.pod && Math.abs(m.data[i * VF + 2] - z0) < 1e-6) pts.add(`${m.data[i * VF].toFixed(5)},${m.data[i * VF + 1].toFixed(5)}`);
   assert.equal(pts.size, POD_ROUND, `${pts.size} points round the waist's ring`);
   assert.ok(POD_ROUND >= 32, 'a facet under 6 cm round the pod\'s flank');

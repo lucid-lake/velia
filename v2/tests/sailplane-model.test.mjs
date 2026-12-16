@@ -14,7 +14,8 @@ import { wgslScope } from './helpers/wgslEval.mjs';
 import { tmpDir } from '../../tools/gliders/build.mjs';
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { sailMesh, sailCockpit, verts, glassY, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
+import { sailMesh, sailCockpit, verts, glassY } from './helpers/sailplane.mjs';
+import { loadCraftsFromDisk } from './helpers/crafts.mjs';
 
 const W = GLIDER_WGSL('');
 
@@ -160,7 +161,7 @@ test('the string at rest when no air streams it (on the ground, banked on its wh
 });
 
 test('the render rests the string when the sailplane is not flown (another craft, nothing drawn), so its next flight starts it still', async () => {
-  await loadSailplaneFromDisk();
+  await loadCraftsFromDisk();
   globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
   const obj = () => ({ createView: () => ({}) });

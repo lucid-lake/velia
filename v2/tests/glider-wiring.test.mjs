@@ -116,7 +116,7 @@ test('the hang glider pod\'s back is pulled by the straps: creases near their an
   assert.equal(at(-0.25, false).pullK, 0, 'the belly');
   assert.ok(Math.abs(sh.h) > 0, 'the crease reaches the normal');
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(POD_SIDE.side) < 0.06 && lum(POD_SIDE.pipe) - lum(POD_SIDE.fairing) < 0.02, 'dark sides, the piping a shade over the fairing');
+  assert.ok(lum(POD_SIDE.side) < 0.06 && lum(POD_SIDE.pipe) > lum(POD_SIDE.side) && lum(POD_SIDE.tapeC) - lum(POD_SIDE.side) < 0.06, 'dark sides, the piping and the zip\'s tapes a shade over them, never pale');
 });
 
 test('the paraglider\'s lower skin carries its line tabs: a doubled patch on every second rib at each line row, the cloth gathered toward it; none on the top skin', async () => {

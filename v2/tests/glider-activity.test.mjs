@@ -13,7 +13,7 @@ import { createKeyRamp, KEY_RAMP, readGliderPad, touchFly, inFlyZone, mergeHands
 import { gliderWind } from '../audio/gliderMix.js';
 import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
-import { buildHangMesh, HANG, SLOT, VF } from '../render/gliderMesh.js';
+import { HANG, SLOT, VF } from '../render/gliderMesh.js';
 import { createPlayer } from '../engine/player.js';
 import { ledgerHtml } from '../ui/chart/panelPlan.js';
 import { CRAFTS } from '../ui/crafts.js';
@@ -21,6 +21,7 @@ import { vignette } from '../ui/activityArt.js';
 import { GLIDERS } from '../../src/ui/settings.js';
 import { LEAN_CLASS, TIP as TIP_CLASS } from '../ui/leanSkipper.js';
 import { TIPS, viewsOf } from '../living/gliderPlayer.js';
+import { hangMesh } from './helpers/crafts.mjs';
 
 const DEG = Math.PI / 180;
 const fakeProfile = (win, gpu) => ({ get: () => profileOf(readFacts(win), forcedOf(win.location?.search ?? ''), { gpu }), on: () => () => {} });
@@ -282,7 +283,7 @@ test('the boat\'s shuttle: a clear beam-reach leg, shorter where the shore is ne
 });
 
 test('the wing\'s mesh: the published span and area, the material slots it draws, finite, under 15,000 triangles (the trailing edge\'s eight columns a bay, the pod\'s rows for its folds and its faces round the body for a round outline up close; the 0.6 ms frame budget is the perf gate)', () => {
-  const m = buildHangMesh();
+  const m = hangMesh();
   assert.ok(m.tris < 15000, `${m.tris} triangles`);
   let minX = Infinity, maxX = -Infinity; const slots = new Set();
   for (let i = 0; i < m.runs.near.count + m.runs.proxy.count; i++) { const x = m.data[i * VF]; if (!Number.isFinite(x)) assert.fail('NaN'); const sl = m.data[i * VF + 6]; slots.add(sl); if (sl <= SLOT.under) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); } }
@@ -295,7 +296,7 @@ test('the wing\'s mesh: the published span and area, the material slots it draws
 });
 
 test('the wing\'s mesh is wound by its normals: each triangle faces the way its vertices\' normals point (the shader lights its front)', () => {
-  const m = buildHangMesh(), d = m.data, P = (k) => [d[k * VF], d[k * VF + 1], d[k * VF + 2]];
+  const m = hangMesh(), d = m.data, P = (k) => [d[k * VF], d[k * VF + 1], d[k * VF + 2]];
   let bad = 0, n = 0;
   for (let t = 0; t < m.count; t += 3) {
     const a = P(t), b = P(t + 1), c = P(t + 2), e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
