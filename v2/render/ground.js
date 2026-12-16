@@ -14,7 +14,11 @@
 //   Rock Face 03 (CC0, ATTRIBUTION.md) as two more layers of the same array (12 the albedo, 13 the normal xy + height), read
 //   hex-tiled by the terrain's draw inside 40 m (render/rockDetail.js); none fetched where it is off (the array keeps 12 layers).
 //   Stream events only: no frame waits on a decode; the uploads ride the frame's pump after the terrain's and the forest's.
-import { PHOTO_SETS, LAYER, TILE, textureSize, streamOrder, tileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
+//   The air drape (air mode, a desktop: loadDrape, dropDrape; terrain/photo.js DRAPE): the glider's ground as the real aerial photo. On
+//   entry a second photo array with the drape's levels as more layers (the two base layers copied in, every mip) is bound in the
+//   base's place and the drape's tiles stream into it nearest the eye first, a capture primes them all; the base's own tiles land in
+//   both while it lives. Air mode left binds the base again, turns the drape's records off and frees the array a second later.
+import { PHOTO_SETS, LAYER, TILE, DRAPE, textureSize, streamOrder, drapeOrder, tileUrl, drapeTileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
 
 export const DETAIL = Object.freeze({ size: 512, layers: 12, files: [{ url: '/terrain/ground/albedo.webp', layer0: 0, scale: 1, count: 6 }, { url: '/terrain/ground/pack.webp', layer0: 6, scale: 2, count: 6 }] });
 // the close rock's two layers (render/rockDetail.js ROCK_LAYER): the albedo at 512², the pack (normal x, y, height) at 512²
@@ -46,7 +50,8 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
   const [PW, PH] = textureSize(set);
   const pmips = Math.floor(Math.log2(Math.max(PW, PH))) + 1;
   const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.STORAGE_BINDING;
-  const photoTex = device.createTexture({ label: `ground-photo-${variant}`, size: [PW, PH, 2], format: 'rgba8unorm', mipLevelCount: pmips, usage });
+  const photoUsage = usage | GPUTextureUsage.COPY_SRC;   // (copied into the air drape's array)
+  const photoTex = device.createTexture({ label: `ground-photo-${variant}`, size: [PW, PH, 2], format: 'rgba8unorm', mipLevelCount: pmips, usage: photoUsage });
   const dmips = Math.log2(DETAIL.size) + 1;
   const detailTex = device.createTexture({ label: 'ground-detail', size: [DETAIL.size, DETAIL.size, LAYERS], format: 'rgba8unorm', mipLevelCount: dmips, usage });
   const view = (t, base, count) => t.createView({ dimension: '2d-array', baseMipLevel: base, mipLevelCount: count });
@@ -58,6 +63,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
   const pbuf = device.createBuffer({ label: 'ground-mip-params', size: 256 * SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const mipBG = (t, mips) => Array.from({ length: mips - 1 }, (_, k) => device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: pbuf, size: 32 } }, { binding: 1, resource: view(t, k, 1) }, { binding: 2, resource: view(t, k + 1, 1) }] }));
   const photoBG = mipBG(photoTex, pmips), detailBG = mipBG(detailTex, dmips);
+  let drape = null;   // the air drape while it lives: { tex, bgs, levels, gen }
   const mod = reg.shader('ground-mip', MIP_REGION_WGSL);
   reg.add('ground-mip', { layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }), compute: { module: mod, entryPoint: 'main' } });
   // the terrain's level records (the shader's extents) and the switches
@@ -65,7 +71,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
   terrain.setLook({ photo: photo ? 1 : 0, detail: 0 });
 
   // --- the worker and the queue ---
-  const stats = { variant, region: region?.name ?? null, rock: detail && rock, layers: LAYERS, bytes: 0, photoBytes: 0, detailBytes: 0, files: 0, tiles: 0, tilesTotal: 0, decodeMs: 0, uploads: 0, bakes: 0, detailReady: false, done: false, landMsMax: 0, log: [] };
+  const stats = { drape: null, variant, region: region?.name ?? null, rock: detail && rock, layers: LAYERS, bytes: 0, photoBytes: 0, detailBytes: 0, files: 0, tiles: 0, tilesTotal: 0, decodeMs: 0, uploads: 0, bakes: 0, detailReady: false, done: false, landMsMax: 0, log: [] };
   let worker = null, nextId = 1;
   const pending = new Map();
   const ensureWorker = () => {
@@ -83,6 +89,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     if (msg.w !== t.w || msg.h !== t.h) throw new Error(`photo tile ${t.level} ${t.tx}-${t.ty}: ${msg.w}×${msg.h}, expected ${t.w}×${t.h}`);
     stats.bytes += msg.bytes; stats.photoBytes += msg.bytes; stats.files++; stats.decodeMs += msg.ms;
     queue.push({ kind: 'tile', tex: photoTex, bgs: photoBG, mips: pmips, x: t.px, y: t.py, layer: t.layer, w: t.w, h: t.h, data: msg.data });
+    if (drape) queue.push({ kind: 'copy', drape: drape.gen, tex: drape.tex, bgs: drape.bgs, mips: drape.mips, x: t.px, y: t.py, layer: t.layer, w: t.w, h: t.h, data: msg.data });   // (the drape's copy of the base)
     stats.landMsMax = Math.max(stats.landMsMax, performance.now() - t0);
   }
   function landStrip(f, msg) {
@@ -115,10 +122,12 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     let done = 0;
     while (queue.length && done < budget) {
       const j = queue.shift();
+      if (j.drape != null && j.drape !== drape?.gen) continue;   // a drape tile after its array was dropped
       device.queue.writeTexture({ texture: j.tex, origin: [j.x, j.y, j.layer] }, j.data, { bytesPerRow: j.w * 4, rowsPerImage: j.h }, [j.w, j.h, 1]);
       done += j.w * j.h * 4; stats.uploads++;
       bakeMips(j);
-      if (j.kind === 'tile') stats.tiles++;
+      if (j.kind === 'drape') stats.drape.tiles++;
+      else if (j.kind === 'tile') stats.tiles++;
       else if (++detailLanded === LAYERS) { stats.detailReady = true; terrain.setLook({ detail: detail ? 1 : 0 }); }
     }
     return done;
@@ -136,8 +145,65 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     const lane = async () => { while (i < order.length) { const t = order[i++]; landTile(t, await fetchImage(new URL(tileUrl(variant, set[t.level], t), document.baseURI).href)); } };
     await Promise.all(Array.from({ length: lanes }, lane));
   }
+  // --- the air drape ---
+  let drapeAsk = 0, drapeMan = null, drapeP = null;
+  function drapeOn(levels, on) {
+    levels.forEach((L, i) => terrain.setPhotoLevel(DRAPE.layer0 + i, { x0: L.x0, z0: L.z0, texel: L.texel, w: L.w, h: L.h, tile: TILE, layer: DRAPE.layer0 + i, on: on ? 1 : 0 }));
+    terrain.setLook({ drape: on ? 1 : 0 });
+  }
+  // the array with the drape's layers, the base's two copied in (their top level, then every mip baked), bound in the base's place;
+  // as large as the larger of a drape level and the base (a region's level makes the base narrower); its records on (an unlanded tile
+  // reads 0: the base shows through until it lands)
+  function makeDrape(levels, ask) {
+    const W = Math.max(PW, ...levels.map((L) => L.w)), H = Math.max(PH, ...levels.map((L) => L.h)), mips = Math.floor(Math.log2(Math.max(W, H))) + 1;
+    const tex = device.createTexture({ label: 'ground-photo-drape', size: [W, H, DRAPE.layer0 + levels.length], format: 'rgba8unorm', mipLevelCount: mips, usage });
+    const enc = device.createCommandEncoder({ label: 'ground-drape-copy' });
+    enc.copyTextureToTexture({ texture: photoTex }, { texture: tex }, [PW, PH, DRAPE.layer0]);
+    device.queue.submit([enc.finish()]);
+    drape = { tex, bgs: mipBG(tex, mips), mips, levels, gen: ask };
+    for (let l = 0; l < DRAPE.layer0; l++) bakeMips({ x: 0, y: 0, w: PW, h: PH, layer: l, mips, bgs: drape.bgs });
+    terrain.attach({ photo: view(tex, 0, mips) });
+    drapeOn(levels, true);
+    return drape;
+  }
+  // air mode entered (a desktop's full set): the drape's array made and its tiles streamed, nearest the eye first, six in flight
+  function loadDrape(eye) {
+    if (variant !== 'full' || !photo) return Promise.resolve();
+    if (drapeP) return drapeP;
+    const ask = ++drapeAsk, t0 = performance.now();
+    return (drapeP = (async () => {
+      drapeMan ??= await fetch(new URL(DRAPE.manifest, document.baseURI).href).then((r) => { if (!r.ok) throw new Error(`${DRAPE.manifest}: ${r.status}`); return r.json(); });
+      if (ask !== drapeAsk) return;
+      const D = makeDrape(drapeMan.levels.slice(0, DRAPE.levels), ask), order = drapeOrder(D.levels, eye[0], eye[2]);
+      stats.drape = { on: true, levels: D.levels.length, tiles: 0, tilesTotal: order.length, bytes: 0, loadMs: null };
+      let i = 0;
+      const lane = async () => {
+        while (i < order.length && drape === D) {
+          const t = order[i++], L = D.levels[t.layer - DRAPE.layer0], msg = await fetchImage(new URL(drapeTileUrl(L, t), document.baseURI).href);
+          if (drape !== D) return;
+          if (msg.w !== t.w || msg.h !== t.h) throw new Error(`drape tile ${L.name} ${t.tx}-${t.ty}: ${msg.w}×${msg.h}, expected ${t.w}×${t.h}`);
+          stats.drape.bytes += msg.bytes;
+          queue.push({ kind: 'drape', drape: D.gen, tex: D.tex, bgs: D.bgs, mips: D.mips, x: t.px, y: t.py, layer: t.layer, w: t.w, h: t.h, data: msg.data });
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, lane));
+      if (drape === D) stats.drape.loadMs = +(performance.now() - t0).toFixed(1);
+    })().catch((e) => { if (ask === drapeAsk) drapeP = null; errors.push(`ground drape: ${e?.message ?? e}`); }));
+  }
+  // air mode left: the base bound again, the drape's records off, its array freed a second later (the frame being encoded still reads it)
+  function dropDrape() {
+    drapeAsk++; drapeP = null;
+    if (!drape) return;
+    const old = drape;
+    drape = null;
+    drapeOn(old.levels, false);
+    terrain.attach({ photo: view(photoTex, 0, pmips) });
+    stats.drape.on = false;
+    setTimeout(() => old.tex.destroy(), 1000);
+  }
   let loading = null;
   return {
+    loadDrape, dropDrape,
     stats, set, photoView: view(photoTex, 0, pmips), detailView: view(detailTex, 0, dmips), photoTex, detailTex,
     get queued() { return queue.length; },
     pump,

@@ -51,6 +51,7 @@ import { ROCK_DETAIL_WGSL } from './rockDetail.js';
 import { MEADOW_WGSL } from './meadow.js';   // the meadows' ground layer (kinds, gaps, sheen, the gusts' waves)   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';
 import { fieldClearings } from '../sim/glider/airfield.js';   // Lake Tahoe Airport's field and its club's yard: mown grass to the trees   // the glider's gusts on the meadows (zero while nothing flies)
+import { DRAPE } from '../terrain/photo.js';   // the air drape's level records (render/ground.js loadDrape)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
 // within 500 m, gain 0.32) and the rock's look under v2's light: a local material match, as the sail's CLOTH_AMB. v1's
@@ -102,6 +103,10 @@ const GROUND_FAR = Object.freeze({ a: 900, b: 3000, breakup: 0.55, rock: 0.6, br
 // aerial photo's own colour there (the stand's crowns, its shade and the ground between, as the camera saw them), not the sunlit duff
 // between the drawn trees, which read from a wing as a pale grey floor under a sparse stand
 const FLOOR_PHOTO = Object.freeze({ a: 1.5, b: 6 });
+// the air drape's light (render/ground.js loadDrape: the real aerial photo from the air): the photo holds its crowns' own shade, so the
+// stand's shade (the canopy grid's and the canopy map's) keeps shade[0] of its darkening under a high sun and shade[1] under a low one
+// (sun's sine 0.6 → 0.2: the noon photo's short shadows grow long), and the sky is not dimmed under the crowns
+export const DRAPE_LOOK = Object.freeze({ shade: Object.freeze([0.15, 0.8]) });
 // the water's optics: diffuse attenuation K and backscatter b per channel (1/m), so the deep colour is b / 2K; the
 // radiance crossing the surface up into the air keeps t / n² ≈ 0.54 of itself
 export const WATER = Object.freeze({ K: WATER_K, Rinf: WATER_K.map((k, c) => WATER_B[c] / (2 * k)), up: 0.54 });
@@ -140,8 +145,9 @@ B.gust = B.canopy + 1;   // the glider's drawn gusts (render/gustDraw.js: a unif
 B.cmap = B.gust + 1;   // air mode's canopy map (render/canopyMap.js: a storage buffer, the fragment's shade and shadows)
 export const M5C_STRUCT = `
 struct PhotoL { a: vec4f, b: vec4f }   // a: x0, z0, 1/texel, on;  b: w (px), h (px), tile (px), layer
-struct M5cU { photo: array<PhotoL, 2>, bed: vec4f, bed2: vec4f, detail: vec4f, grid: vec4f }`;
-// bed: big boulders on, 0, 0, bed detail on;  bed2: fine (the phone pass: 1 full, 0 v1's phone path), 0, 0, caustics on;  detail: detail on, photo on, time, tiles across (bay);  grid: tiles across (region), 0, 0, 0
+struct M5cU { photo: array<PhotoL, 2>, bed: vec4f, bed2: vec4f, detail: vec4f, grid: vec4f, drape: array<PhotoL, ${DRAPE.levels}> }`;
+// bed: big boulders on, 0, 0, bed detail on;  bed2: fine (the phone pass: 1 full, 0 v1's phone path), 0, 0, caustics on;  detail: detail on, photo on, time, tiles across (bay);  grid: tiles across (region), the air drape on, 0, 0
+// drape: the air drape's level records (air mode only: render/ground.js loadDrape), finest first
 const DRAW_BIND = (g) => `${M5C_STRUCT}
 ${SLOTS.map((s, k) => `@group(${g}) @binding(${B.maps + k}) var tM${k}: texture_2d<f32>;`).join('\n')}
 @group(${g}) @binding(${B.sampler}) var sN: sampler;
@@ -356,9 +362,8 @@ fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
 const PHOTO_READ = `
 fn srgbToLin(c: vec3f) -> vec3f { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }   // the cubic fit of the sRGB curve (≤ 0.3 % off; three pows a pixel were 0.1 ms at 2560 × 1600)
 struct Photo { rgb: vec3f, w: f32, forest: f32, bare: f32 }
-fn photoLevel(l: u32, xz: vec2f, fp: f32) -> Photo {
+fn photoLevel(L: PhotoL, xz: vec2f, fp: f32) -> Photo {
   var o: Photo; o.rgb = vec3f(0.0); o.w = 0.0; o.forest = 0.0; o.bare = 1.0;
-  let L = M.photo[l];
   if (L.a.w < 0.5) { return o; }
   let px = (xz - L.a.xy) * L.a.z;
   if (px.x < 0.0 || px.y < 0.0 || px.x > L.b.x || px.y > L.b.y) { return o; }
@@ -376,14 +381,24 @@ fn photoLevel(l: u32, xz: vec2f, fp: f32) -> Photo {
   return o;
 }
 fn photoAt(xz: vec2f, fp: f32) -> Photo {
-  let b = photoLevel(0u, xz, fp);
+  let b = photoLevel(M.photo[0], xz, fp);
   if (b.w >= 0.999) { return b; }   // the bay's level alone where it is whole (one sample a pixel over the bay)
-  let r = photoLevel(1u, xz, fp);
+  let r = photoLevel(M.photo[1], xz, fp);
   var o: Photo;
   o.w = max(b.w, r.w);
   let kb = select(0.0, b.w / max(o.w, 1e-4), o.w > 0.0);
   o.rgb = mix(r.rgb, b.rgb, kb); o.forest = mix(r.forest, b.forest, kb); o.bare = mix(r.bare, b.bare, kb);
   return o;
+}
+// the air drape (air mode: the real aerial photo, graded, its own crowns and shade): its levels finest first, each over the coarser
+// where it has landed (a level's 200 m soft edge); → rgb (linear), the weight
+fn drapeAt(xz: vec2f, fp: f32) -> vec4f {
+  var o = vec4f(0.0);
+  for (var l = 0u; l < ${DRAPE.levels}u; l++) {
+    let d = photoLevel(M.drape[l], xz, fp);
+    if (d.w > 0.0) { let k = d.w * (1.0 - o.w); o = vec4f(o.rgb + d.rgb * k, o.w + k); if (o.w > 0.999) { break; } }
+  }
+  return vec4f(o.rgb / max(o.w, 1e-4), o.w);
 }`;
 // M5c: v1's detail set close up (src/ground.js: six CC0 ambientCG layers, albedo 0–5 and the normal + height pack
 // 6–11 of one array texture; the layer rules of v1's terrain-mesh.js terrainMaterial, cut down to what the pixel knows
@@ -704,6 +719,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
     // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
     let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x);
+    // the air drape (air mode: render/ground.js loadDrape): where it has landed it carries the ground's colour, its crowns and their gaps
+    // as flown; the air floor and the canopy's crowns stay off it (below), the detail's grain rides on it near the eye
+    var dr = vec4f(0.0);
+    if (M.grid.y > 0.5) { dr = drapeAt(p.xz, fp); }
+    let dw = dr.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
     // the airfield's cleared ground: no forest share (its floor, its duff), the field's lawn below
@@ -798,7 +818,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     if (TU.cmap2.x > 0.5) { cmW = cmapIn(p.xz); if (cmW > 0.0) { cm = cmapAt(p.xz, fp, s.xz); } }
     // air mode's floor (render/airFloor.js), inside the canopy map's window: under the stand the duff, the manzanita, the boulders and
     // the fallen logs; in the clearings the dry meadow with its bare patches and a path
-    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+    if (cmW > 0.0 && TU.cmap3.w > 0.5 && dw < 0.999) {
       let aw = cmW * (1.0 - snow) * (1.0 - twPaved) * smoothstep(12.0, 30.0, h);
       if (aw > 0.0) {
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
@@ -849,7 +869,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
     var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
     let det = detailAt(p, n, fp, dist, wts);
-    A *= pow(det.grain, vec3f(det.w * (1.0 - 0.7 * twPaved)));   // (the ground's grain faint on paving)
+    let grainK = pow(det.grain, vec3f(det.w * (1.0 - 0.7 * twPaved)));
+    A *= grainK;   // (the ground's grain faint on paving)
     n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
     // M5d: v1's granite relief (terrain-mesh.js normalNode): within 500 m a 3-D noise's gradient bends the normal on
     // rock (flatter along y: the joints of sheeted granite), so the island's knob and the walls read as broken, jointed
@@ -857,13 +878,13 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let rockW = max(cliffS, bare * (1.0 - lowFlat));
     // air mode: small pines rooted in the granite's cracks (render/airFloor.js), on the sloping slabs (the photo's bare rock on a slope;
     // flat bare ground is decomposed granite), not the walls; each with its shadow on the rock
-    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+    if (cmW > 0.0 && TU.cmap3.w > 0.5 && dw < 0.999) {
       let slab = max(cliffS, ph.bare * top * smoothstep(0.3, 0.6, steep)) * (1.0 - smoothstep(0.9, 1.4, steep)) * cmW * (1.0 - snow);
       if (slab > 0.0) { let cp = airCrackPine(p.xz, fp, s.xz / max(s.y, 0.12) * -1.0) * slab; A = mix(A * (1.0 - 0.6 * cp.y), ${AIR_FLOOR_PINE}, cp.x); }
     }
     // air mode: the open ground between the stands is a forest floor, never a pale even tan: duff darker than the photo's sand, in patches
     // of 3 to 12 m (dark duff and manzanita against paler gravel), their grain at 1 m; the mean holds as a pixel spans them
-    if (cmW > 0.0 && TU.cmap3.w > 0.5) {
+    if (cmW > 0.0 && TU.cmap3.w > 0.5 && dw < 0.999) {
       let og = cmW * (1.0 - snow) * smoothstep(12.0, 30.0, h) * (1.0 - smoothstep(0.6, 1.0, steep)) * (1.0 - beach) * (1.0 - lowFlat) * ${AIR_FLOOR.open.dark.toFixed(2)};
       if (og > 0.0) {
         let mot = vnoise(p.xz / 11.0 + vec2f(3.3, 8.1)) * 0.5 + vnoise(p.xz / 3.4 + vec2f(5.7, 1.9)) * 0.35 + vnoise(p.xz / 1.1 + vec2f(2.2, 6.4)) * 0.15;
@@ -997,6 +1018,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       // FableFlight's farm rule reads its crops), off the forest, the cliffs and the snow
       let gsum = A.r + A.g + A.b + 0.02;
       A *= gdGround(p, v.gu, smoothstep(0.03, 0.1, (2.0 * A.g - A.r - A.b) / gsum) * (1.0 - fshare) * (1.0 - cliff) * (1.0 - snow)); }
+    // the air drape over all of the above: the photo's colour (its crowns, the gaps between, the roads and roofs as flown), the detail's grain near the eye
+    A = mix(A, dr.rgb * ${DRAPE.albedo.toFixed(3)} * grainK, dw);
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));
@@ -1032,6 +1055,11 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // (from high in the air, past the cards, the canopy surface's crowns cast their own: forest/lod.js airReach, the blanket below)
     let cmS = cmW * mix(1.0, forestNear(dist) * cardsHere, max(TU.forest.w - 1.0, 0.0));
     if (cmW > 0.0) { floorSh = mix(floorSh, 1.0 - cmapShadow(cm, p.xz, fp, s), cmS); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cmW); }
+    // under the air drape the photo's crowns hold their own shade (DRAPE_LOOK)
+    if (dw > 0.0) {
+      let keep = mix(${DRAPE_LOOK.shade[0].toFixed(2)}, ${DRAPE_LOOK.shade[1].toFixed(2)}, 1.0 - smoothstep(0.2, 0.6, s.y));
+      floorSh = mix(floorSh, 1.0 - keep * (1.0 - floorSh), dw); skyK = mix(skyK, skyAO, dw);
+    }
     let E = sunAt(h, s) * nl2 * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
@@ -1091,7 +1119,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           skiTone = (1.0 - 0.5 * nC - 0.3 * nM) * (1.0 + 0.2 * clamp(cav, -1.0, 1.0));
         }
         let covTop = mix(fshare * ${CANOPY.fallback} * rockG, cg.x, inG);
-        var wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow) * (1.0 - twPaved);   // (gCut, the same share kept far; none on a town's streets, lots and roofs: the crowns stand off them)
+        var wc = (cov * (1.0 - fN)${ground ? ' * mix(gCut, 1.0, gKeep)' : ''} + covTop * above${ground ? ' * gCut' : ''}) * skiCov * (1.0 - snow) * (1.0 - twPaved) * (1.0 - dw);   // (gCut, the same share kept far; none on a town's streets, lots and roofs: the crowns stand off them)
         if (wc > 0.002) {
           let n0 = normalize(m.n.xyz);
           let gG = -n0.xz / max(n0.y, 0.05);   // the ground's slope (east, south; m / m)
@@ -1498,13 +1526,13 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   const canopyNone = device.createBuffer({ label: 'terrain-canopy-none', size: 16, usage: GPUBufferUsage.STORAGE });   // T3: until the forest attaches its grid
   const ext = { canopy: null, photo: dummyArr('terrain-photo-none'), detail: dummyArr('terrain-detail-none'), slope: slopeNone, shadow: dummyDepth, sShadow: sShadowDflt, shadowU: null, towns: null, caustic: causticNone.createView({ dimension: '2d-array' }) };
   // the M5c record: the photo's two level records, the bed's look, the detail and photo switches (M5C_STRUCT)
-  const m5cData = new Float32Array(32);
-  const m5cBuf = device.createBuffer({ label: 'terrain-m5c', size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const m5cData = new Float32Array(32 + 8 * DRAPE.levels);   // (the air drape's records after the bed's look)
+  const m5cBuf = device.createBuffer({ label: 'terrain-m5c', size: m5cData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const shadowNone = device.createBuffer({ label: 'terrain-shadow-none-u', size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const look = { bed: 1, caustics: 1, detail: 0, photo: 0, fine: 1, big: 1 };   // big: the big-boulder bed where it is compiled in (0 the lite layer, the in-page A/B)   // the bed's tint is v1's WATER_LOOK, fixed in render/bed.js (no knob); fine: the phone pass's shallows detail (1 the cobbles and the second caustic net, 0 v1's phone path)
+  const look = { bed: 1, caustics: 1, detail: 0, photo: 0, fine: 1, big: 1, drape: 0 };   // big: the big-boulder bed where it is compiled in (0 the lite layer, the in-page A/B)   // the bed's tint is v1's WATER_LOOK, fixed in render/bed.js (no knob); fine: the phone pass's shallows detail (1 the cobbles and the second caustic net, 0 v1's phone path)
   function writeM5c() {
     m5cData[16] = look.big; m5cData[19] = look.bed; m5cData[23] = look.caustics; m5cData[20] = look.fine;
-    m5cData[24] = look.detail; m5cData[25] = look.photo;
+    m5cData[24] = look.detail; m5cData[25] = look.photo; m5cData[29] = look.drape;
     device.queue.writeBuffer(m5cBuf, 0, m5cData);
   }
   // the bake: group 0 the grid (its record, its codes, the map it writes), group 1 the level records + the covers
@@ -1743,9 +1771,9 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
       if (shadow) ext.shadow = shadow; if (sShadow) ext.sShadow = sShadow; if (shadowU) ext.shadowU = shadowU;
       rebind();
     },
-    // M5c: the photo's level records (render/ground.js): x0, z0, texel, on, w, h, tile, layer
+    // M5c: the photo's level records (render/ground.js): x0, z0, texel, on, w, h, tile, layer; l 2 on the air drape's (DRAPE.layer0 + its index)
     setPhotoLevel(l, { x0, z0, texel, w, h, tile, layer, on = 1 }) {
-      const o = l * 8; m5cData[o] = x0; m5cData[o + 1] = z0; m5cData[o + 2] = 1 / texel; m5cData[o + 3] = on; m5cData[o + 4] = w; m5cData[o + 5] = h; m5cData[o + 6] = tile; m5cData[o + 7] = layer;
+      const o = l < DRAPE.layer0 ? l * 8 : 32 + (l - DRAPE.layer0) * 8; m5cData[o] = x0; m5cData[o + 1] = z0; m5cData[o + 2] = 1 / texel; m5cData[o + 3] = on; m5cData[o + 4] = w; m5cData[o + 5] = h; m5cData[o + 6] = tile; m5cData[o + 7] = layer;
       writeM5c();
     },
     setLook(o) { Object.assign(look, o); writeM5c(); },
