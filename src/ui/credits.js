@@ -33,6 +33,8 @@ export const CREDITS = [
   { topic: 'code', what: 'Foam with holes and bubbles', who: 'Web Ocean 3D, by Pranshul Chandhok and contributors', note: 'The whitecaps\' foam drawn as a sheet torn by holes and bubbles. MIT License.', section: 'v2 water and sky' },
   { topic: 'code', what: 'Rain on the lens', who: 'Web Ocean 3D, by Pranshul Chandhok and contributors', note: 'The drops on the camera in a storm, the rain\'s streaks past the boat and the form of the weather\'s colour grade. MIT License.', section: 'v2 storm and weather look' },
   { topic: 'code', what: 'The trees', who: 'Cold Smoke, by huisky', note: 'The conifers and their needle light. MIT License.', section: 'v2 trees' },
+  { topic: 'code', what: 'Trees grown from a seed', who: 'ez-tree, by Daniel Greenheck',
+    note: 'The trees\' limbs, branches and twigs, each wandering and drooping as it grows. MIT License.', url: 'https://github.com/dgreenheck/ez-tree', section: 'v2 trees' },
   { topic: 'code', what: 'The sound of wind and water', who: 'Cold Smoke, by huisky', note: 'The noise the wind, the water and the sails are made from. MIT License.', section: 'v2 sound beds' },
   { topic: 'code', what: 'Landscape on a phone held upright', who: 'Abyssal Garden, by Maksymilian Dendura', note: 'The page turned on its side. MIT License.', section: 'Phones are landscape-only' },
   { topic: 'code', what: 'A loading line that keeps moving', who: 'Abyssal Garden, by Maksymilian Dendura', note: 'The technique: the bar moved on the compositor. MIT License.', section: 'The loading line glides on the compositor' },
