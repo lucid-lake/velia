@@ -14,7 +14,7 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on) }   pro: the Sim flight is picked (the real polar,
+//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }   film: a film take's page (?filmcam=1): G.film(pose) is honoured;   pro: the Sim flight is picked (the real polar,
 //     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
 //     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
@@ -219,7 +219,7 @@ export function createGliderPlayer(ctx) {
   const smokeOn = () => !!ctx.smokePick?.();
   const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
-  let moteN = 0, endCard = null, dials = null;
+  let moteN = 0, endCard = null, dials = null, filmCam = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
   const VARIO_S = 1, VARIO_K = 1 - Math.exp(-DT / VARIO_S);
@@ -1131,6 +1131,17 @@ export function createGliderPlayer(ctx) {
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);
       return true;
     },
+    // a film take's camera (?filmcam=1; tools/film/glider.mjs): the pose { pos, target, fov } is drawn in the view's place until a null
+    // hands the view back; answers where the wing is drawn and its velocity over the ground, for the take's next pose
+    film(pose) {
+      if (ctx.film && pose !== undefined) filmCam = pose && { pos: [...pose.pos], target: [...pose.target], up: [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 };
+      const k = S.craft;
+      if (!k) return null;
+      // on the ramp the pilot's own pace down the deck; on the cable the launch's velocity; else the flight's over the ground
+      const run = S.run ? (S.run.going ? drawn.airspeed : 0) : -1, wn = S.winch ? 0 : 1;
+      const v = run >= 0 ? [Math.sin(drawn.heading) * run, 0, -Math.cos(drawn.heading) * run] : [k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn];
+      return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, vx: v[0], vy: v[1], vz: v[2] };
+    },
     hold(keys) { const c = held.has('KeyC'); held.clear(); for (const k of keys ?? []) held.add(k); if (!c && held.has('KeyC')) S.viewEdge = true; },   // the page tests' and captures' hands (C pressed: the next view)
     get hands() { return { roll: +ctl.roll.toFixed(3), pitch: +ctl.pitch.toFixed(3), finger: !!finger, pad: { roll: padIn.roll, pitch: padIn.pitch } }; },   // the merged command and its sources (the page tests)
     column: (y) => columnAt(y),   // the launch column's centre at height y (where the eagle circles), or null
@@ -1150,5 +1161,14 @@ export function createGliderPlayer(ctx) {
         smoke: { on: smokeOn(), ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };
+  if (ctx.film) {   // the film camera over the view: the view steps on under it, the frame's eye (the motes, the gusts, the wing's detail) is the film's
+    const view = self.camera;
+    self.camera = (dt, c, orbit) => {
+      const out = view(dt, c, orbit);
+      if (!filmCam || !S.active || !S.craft) return out;
+      Object.assign(lastCam, filmCam, { pos: [...filmCam.pos], target: [...filmCam.target], up: [...filmCam.up] });
+      return filmCam;
+    };
+  }
   return self;
 }
