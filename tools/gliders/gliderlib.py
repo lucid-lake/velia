@@ -95,7 +95,7 @@ def mat(slot):
         MATS[slot] = m
     return MATS[slot]
 
-def build(name, P, parent, weld=True, pivot=None, axis=None):
+def build(name, P, parent, weld=True, pivot=None, axis=None, sharp=SHARP_DEG):
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     origin = pivot or [0, 0, 0]
@@ -114,7 +114,7 @@ def build(name, P, parent, weld=True, pivot=None, axis=None):
         bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-7)
     bm.to_mesh(me); bm.free()
     for s in slots: me.materials.append(mat(s))
-    me.set_sharp_from_angle(angle=math.radians(SHARP_DEG))
+    me.set_sharp_from_angle(angle=math.radians(sharp))
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     ob.location = g2b(origin)

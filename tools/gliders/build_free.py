@@ -1,15 +1,19 @@
-# Build the free-flight crafts in headless Blender, from the spec tools/gliders/free_spec.mjs writes (the sail's and the helmet's
-# surfaces sampled from the game's figures, and the figures of the parts modelled here), and export each as a GLB (y up, metres) with
-# the groups the game draws: near, proxy (the pilot's stand-in, drawn while the figure is not), mid and far.
+# Build the free-flight crafts in headless Blender, from the spec tools/gliders/free_spec.mjs writes (the sail's, the canopy's and the
+# helmet's surfaces sampled from the game's figures, and the figures of the parts modelled here), and export each as a GLB (y up,
+# metres) with the groups the game draws: near, proxy (the pilot's stand-in, drawn while the figure is not), mid and far.
 #   the hang glider: the sail (its batten pockets raised over the top surface), the nose cone and the keel pocket as smooth cloth
 #     bodies, the keel, the control frame's streamlined downtubes and basetube (aerofoil sections, end plugs, the moulded corner
 #     brackets and the apex bracket with their bolts), the hang strap, the carabiner and the suspension straps, the harness's pod as
 #     one cloth bag over the posed figure (spanning its hollows, its rings blended smooth along it; its folds, zips and webbing are the
 #     shader's, which moves its skin), the helmet
+#   the paraglider: the canopy, the risers as flat webbing with their steel maillons, the seated harness fitted round the seated
+#     figure (one padded shell from the back protector's rolled top, its pillow webbed, round under the seat to its rolled front, its
+#     walls wrapping the hips; the airbag a rounded cushion under the seat and behind the hips; the leg loops on each thigh's own
+#     outline, the back's straps on over the shoulders, the chest and side straps, the carabiners), the helmet
 # Each face carries its material (named for the game's slot, render/gliderMesh.js SLOT) and the UV map UC (the game's u and c); the
 # near level's ambient occlusion is baked (rays against the craft itself) into the second UV map's u.
 # The same spec gives the same bytes: no randomness, every list in a fixed order.
-#   Blender -b --factory-startup --python tools/gliders/build_free.py -- hang <spec.json> <out.glb>
+#   Blender -b --factory-startup --python tools/gliders/build_free.py -- <hang|para> <spec.json> <out.glb>
 import bpy, bmesh, json, sys, math, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gliderlib import *
@@ -75,12 +79,13 @@ def block(P, o, ex, ey, ez, half, slot, e=6.0, rows=4, n=16):
     P.ring_loft(rings, slot, close0=True, close1=True)
 
 def strap(P, pts, w, t, slot, up, u=0.0):
-    """Flat webbing along the points (w wide across, t thick along up: its face lies on a body whose outward normal is up)."""
+    """Flat webbing along the points (w wide across, t thick along up: its face lies on a body whose outward normal is up); each
+    corner's c its side across it (−1, 1), so the shader rolls the edges."""
     rings = []
     for i, p in enumerate(pts):
         d = norm(sub(pts[min(i + 1, len(pts) - 1)], pts[max(i - 1, 0)])); nrm = norm(sub(up(p, i), mul(d, dot(up(p, i), d)))); x = cross(d, nrm)
         rings.append([add(p, add(mul(x, sx * w / 2), mul(nrm, sy * t / 2))) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    P.ring_loft(rings, slot, lambda k, i: (u, 0), True, True)
+    P.ring_loft(rings, slot, lambda k, i: (u, (-1, 1, 1, -1)[i]), True, True)
 
 def catmull(rows, t):
     """The stations' values blended smooth at t (0 … len − 1) along them (a Catmull-Rom spline, the ends held)."""
@@ -217,6 +222,165 @@ def hang():
     for (lod, name), P in sorted(parts.items()): sharpen_folds(build(f'{lod}.{name}', P, groups[lod]))
     bake_near(groups)
 
+# ── the paraglider ──
+def para():
+    groups = {n: group(n) for n in ('near', 'proxy', 'mid', 'far')}
+    parts = patches(groups)
+    PA, HS = C['PARA'], C['HARNESS_SIDE']; lean = math.radians(C['leanDeg'])
+    up, back = [0, math.cos(lean), math.sin(lean)], [0, -math.sin(lean), math.cos(lean)]
+    spine = lambda t, off: [0, up[1] * t + back[1] * off, up[2] * t + back[2] * off]
+    cara = lambda sg: [sg * 0.19, PA['pivot'][1], PA['pivot'][2]]
+
+    # the harness's shell (render/paraMesh.js HARNESS_SIDE: its walls wrap each hip from the back to the seat's front and rise toward the
+    # carabiners): a U of padded cloth swept along the body's side line from the shoulder blades down the back, round under the seat
+    # and forward under the thighs, its floor what the pilot rests on, its walls standing up round the body, its rim rolled; each
+    # station: its point (y, z) on the line, the floor's half width, the walls' height in from it, the padding's thickness and the
+    # pillow its outside swells by across the middle (the back protector's foam over the spine, flat at the seat)
+    # (both ends rounded shut: the padding's two faces drawn together over a half round, never a cut edge or a flat cap; its front: the
+    # seat's cushion kept thick to behind the knees, rolled down and tucked back under the seat, so the thighs rest on a rounded
+    # bolster that clears them and the calves hanging past it)
+    SHELL = [((0.48, 0.35), 0.11, 0.0, 0.03, 0.01), ((0.34, 0.30), 0.13, 0.0, 0.05, 0.035), ((0.12, 0.16), 0.205, 0.17, 0.05, 0.045),
+             ((-0.04, 0.13), 0.20, 0.20, 0.045, 0.03), ((-0.13, 0.06), 0.205, 0.19, 0.04, 0.008), ((-0.15, -0.06), 0.205, 0.14, 0.035, 0.0),
+             ((-0.15, -0.17), 0.215, 0.05, 0.035, 0.0), ((-0.16, -0.235), 0.205, 0.02, 0.034, 0.0), ((-0.19, -0.256), 0.18, 0.0, 0.03, 0.0),
+             ((-0.225, -0.24), 0.14, 0.0, 0.012, 0.0)]
+    def shell_at(k):   # the stations blended smooth along the line (k: 0 … len − 1): y, z, half width, walls, padding, pillow
+        n = len(SHELL); i = min(n - 2, int(k)); f = k - i
+        def cr(get):
+            p0, p1, p2, p3 = (get(SHELL[max(0, min(n - 1, j))]) for j in (i - 1, i, i + 1, i + 2))
+            return 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f ** 3)
+        return cr(lambda q: q[0][0]), cr(lambda q: q[0][1]), cr(lambda q: q[1]), cr(lambda q: q[2]), cr(lambda q: q[3]), max(0.0, cr(lambda q: q[4]))
+    def shell_tan(k):   # the unit direction along the line (y, z) at k: down the back, forward under the seat, round its front
+        K = len(SHELL) - 1; y1, z1 = shell_at(min(K, k + 0.05))[:2]; y0, z0 = shell_at(max(0, k - 0.05))[:2]
+        l = math.hypot(y1 - y0, z1 - z0) or 1
+        return (y1 - y0) / l, (z1 - z0) / l
+    def shell_in(k):   # the unit direction in toward the body (y, z) at k
+        y, z = shell_at(k)[:2]; ty, tz = shell_tan(k); iy, iz = -tz, ty
+        return (iy, iz) if iy * (0.15 - y) + iz * (-0.05 - z) >= 0 else (-iy, -iz)
+    def shell_out(x, w, t, pad):   # the outside's depth under the line at x across it (the padding and its pillow, fullest mid-back)
+        return t + (0.008 + pad) * math.sin(math.pi * min(1.0, max(0.0, (x + w + t) / (2 * (w + t))))) ** 0.7
+    def shell_section(k, m):
+        """The U across the line at k (x across, d in toward the body), each point with the middle of the padding it lies on and half
+        that padding's thickness: the inner face (the right wall's top down, round its corner, across the floor, up the left wall), the
+        left rim's half round, the outer face back (the inner moved out by the padding: the walls t, the floor its pillow too), the right
+        rim's half round."""
+        y, z, w, h, t, pad = shell_at(k); rc = min(0.015, w / 4); H = max(h, rc)
+        inner = [(w, H + (rc - H) * j / (m - 1), -1.0, 0.0) for j in range(m - 1)]
+        for j in range(m + 1):
+            a = -math.pi / 2 * j / m; inner.append((w - rc + rc * math.cos(a), rc + rc * math.sin(a), -math.cos(a), -math.sin(a)))
+        for j in range(1, m):
+            x = (w - rc) * (1 - j / m); inner.append((x, -0.004 * math.sin(math.pi / 2 * j / m), 0.0, 1.0))
+        inner += [(0.0, -0.004, 0.0, 1.0)] + [(-x, d, -nx, nd) for x, d, nx, nd in reversed(inner)]
+        pairs = []
+        for x, d, nx, nd in inner:
+            th = t + (shell_out(x, w, t, pad) - t) * max(0.0, nd)
+            pairs.append(((x, d), (x - nx * th, d - nd * th), th / 2))
+        rim = lambda sg, a: ((sg * (w + t / 2) + t / 2 * math.cos(a), H + t / 2 * math.sin(a)), (sg * (w + t / 2), H), t / 2)
+        out = [(p, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), r) for p, q, r in pairs]
+        out += [rim(-1, math.pi * j / m) for j in range(1, m)]
+        out += [(q, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), r) for p, q, r in reversed(pairs)]
+        out += [rim(1, math.pi * j / m) for j in range(1, m)]
+        return out
+    def shell(P, seg, near):
+        per = 2 if near else 1; K = (len(SHELL) - 1) * per; m = 3 if near else 2; E = 2
+        def ring(k, a=0.0, sg=0):   # the section at k in the craft's frame; a: how far round its end's half round (0 … π/2), sg: the way out
+            y, z = shell_at(k)[:2]; iy, iz = shell_in(k); ty, tz = shell_tan(k); c, s = math.cos(a), math.sin(a)
+            pts = []
+            for (x, d), (mx, md), r in shell_section(k, m):
+                x, d = mx + (x - mx) * c, md + (d - md) * c
+                pts.append([x, y + iy * d + sg * ty * r * s, z + iz * d + sg * tz * r * s])
+            return pts
+        ends = lambda k, sg: [ring(k, math.pi / 2 * e / E, sg) for e in range(1, E + 1)]
+        P.ring_loft(ends(0, -1)[::-1] + [ring(q / per) for q in range(K + 1)] + ends(len(SHELL) - 1, 1), 'pod')
+
+    def risers(P, seg, maillons):
+        """Two flat webbings a side from the carabiner to the lines (the front A, the rear C with the brake's pulley), each with its
+        steel maillon at the top (u: the riser's maillon code, the shader's steel; they swing with the risers)."""
+        for sg in (1, -1):
+            for dz in (-0.025, 0.02):
+                t = [sg * PA['riserTop'][0], PA['riserTop'][1], PA['riserTop'][2] + dz]
+                a = [sg * 0.19, PA['pivot'][1] + 0.04, dz * 0.4]
+                pts = [[a[k] + (t[k] - a[k]) * q / 4 for k in range(3)] for q in range(5)]
+                if seg > 4: strap(P, pts, 0.025, 0.004, 'riser', lambda p, i: [0, 0, 1])
+                else: tube(P, a, t, 0.008, seg, 'riser')
+                if maillons:
+                    # an oval steel link, its long axis up the riser, the lines' loops over its top
+                    o = [t[0], t[1] + 0.009, t[2]]
+                    ring = [[o[0] + 0.009 * math.cos(2 * math.pi * i / 10), o[1] + 0.021 * math.sin(2 * math.pi * i / 10), o[2]] for i in range(11)]
+                    for i in range(10): tube(P, ring[i], ring[i + 1], 0.0028, 5, 'riser', u=2)
+            # the brake's pulley on the rear riser, under the lines' maillon
+            tp = [sg * PA['riserTop'][0], PA['riserTop'][1] - 0.06, PA['riserTop'][2] + 0.032]
+            if maillons: block(P, tp, [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.006, 0.014, 0.012], 'riser', rows=2, n=8)
+
+    # the airbag's outline from the side (z aft, m): its low and high edge (y) and its half width at each station; the high edge runs
+    # inside the shell's floor and back, the low edge bulges under the seat; both close round in its back end over the hips' height
+    AIRBAG = [(-0.25, -0.175, -0.165, 0.07), (-0.19, -0.235, -0.16, 0.14), (-0.09, -0.295, -0.155, 0.185), (0.03, -0.32, -0.13, 0.20),
+              (0.14, -0.305, -0.06, 0.205), (0.22, -0.255, 0.0, 0.195), (0.27, -0.185, 0.03, 0.175), (0.295, -0.11, 0.025, 0.14),
+              (0.305, -0.06, -0.005, 0.09), (0.307, -0.04, -0.025, 0.04)]
+    def airbag():
+        return [{'z': z, 'y': (lo + hi) / 2, 'a': a, 'b': (hi - lo) / 2, 'e': 2.6 if 0 < i < len(AIRBAG) - 2 else 2.2} for i, (z, lo, hi, a) in enumerate(AIRBAG)]
+
+    def harness(P, seg, near):
+        """The seated harness: one padded cloth shell the pilot sits in (shell()), the airbag under the seat (slot chute),
+        the back protector's webbing, the leg loops round the thighs, the shoulder straps over to the carabiners, the side straps up from the hips, the
+        chest strap and its buckle, the carabiners."""
+        shell(P, seg, near)
+        if near:
+            # the leg loops: webbing flush round each thigh (C['LOOP']: its line round the thigh's own outline, render/glider.js shades it as the harness's)
+            for sg in (1, -1):
+                c = [sg * HS['loop']['c'][0], HS['loop']['c'][1]]; ring = [[sg * p[0], p[1], p[2]] for p in C['LOOP']['line']]
+                strap(P, ring + ring[:1], C['LOOP']['w'], 0.004, 'strap', lambda p, i: [p[0] - c[0], p[1] - c[1], 0])
+        # the airbag: one rounded cushion of cloth under the seat and behind the hips (its upper face tucked into the shell's floor and
+        # back, so it grows out of the harness as one piece), fullest under the hips, its back end a dome that ends at the hips' height
+        # (AIRBAG: its outline seen from the side, each station's z, its low and high y and its half width; its panels' seams the
+        # shader's soft grooves: render/glider.js PARA_HARNESS; up close 14 sides round, smooth shaded)
+        smooth_loft(P, airbag(), seg - 2 if near else seg, 2 if near else 1, 'chute')
+        if near:
+            # the back protector's webbing: each a strap up the back over its pillow from the hips, over the rolled top and on over the
+            # shoulder to the carabiner as one piece (the shoulder strap); the side straps rise from the hips to the carabiners
+            for sg in (1, -1):
+                ks = [3.3 - 3.15 * q / 9 for q in range(10)]; pts, ups = [], []
+                for k in ks:
+                    y, z, w, h, t, pad = shell_at(k); iy, iz = shell_in(k); x = sg * 0.105
+                    d = -(shell_out(x, w, t, pad) + 0.005); pts.append([x, y + iy * d, z + iz * d]); ups.append([0, -iy, -iz])
+                y, z, w, h, t, pad = shell_at(0); iy, iz = shell_in(0); ty, tz = shell_tan(0); d = -shell_out(sg * 0.11, w, t, pad) / 2; r = shell_out(sg * 0.11, w, t, pad) / 2 + 0.003
+                pts.append([sg * 0.11, y + iy * d - ty * r, z + iz * d - tz * r]); ups.append([0, -ty, -tz])
+                pts += [[sg * 0.15, 0.52, 0.06], [sg * 0.17, 0.46, 0.0], [sg * 0.185, 0.38, 0.0], cara(sg)]; ups += [[0, 1, 0.2]] + [[0, 0.4, -1]] * 3
+                strap(P, pts, 0.042, 0.005, 'strap', lambda p, i: ups[i])
+        for sg in (1, -1):
+            if near:
+                strap(P, [[sg * 0.19, -0.10, 0.10], [sg * 0.2, 0.08, 0.06], cara(sg)], 0.04, 0.006, 'strap', lambda p, i: [sg, 0, 0])
+                o = cara(sg); ring = [[o[0], o[1] + 0.045 * math.sin(2 * math.pi * i / 10), o[2] + 0.025 * math.cos(2 * math.pi * i / 10)] for i in range(11)]
+                for i in range(10): tube(P, ring[i], ring[i + 1], 0.005, 6, 'fitting')
+            else:
+                tp = spine(0.47, 0.10); tp[0] = sg * 0.11; sh = [sg * 0.17, 0.46, 0.0]
+                tube(P, tp, sh, 0.014, 4, 'strap'); tube(P, sh, cara(sg), 0.014, 4, 'strap'); tube(P, [sg * 0.19, -0.10, 0.10], cara(sg), 0.013, 4, 'strap')
+                tube(P, [cara(sg)[0], cara(sg)[1] - 0.04, 0], [cara(sg)[0], cara(sg)[1] + 0.05, 0], 0.012, 4, 'fitting')
+        y = PA['pivot'][1] - 0.02
+        if near:
+            strap(P, [[-0.17, y, 0], [-0.1, y, -0.06], [0, y + 0.004, -0.085], [0.1, y, -0.06], [0.17, y, 0]], 0.03, 0.005, 'strap', lambda p, i: [p[0], 0, -0.1])
+            block(P, [0, y + 0.004, -0.091], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.024, 0.018, 0.006], 'fitting')
+        else: tube(P, [-0.17, y, 0], [0.17, y, 0], 0.012, 4, 'strap')
+
+    def body(P, seg):
+        """The stand-in pilot (the figure's asset still streaming, and the mid level): the torso, the arms to the toggles, the legs."""
+        tube(P, spine(0.02, 0.0), spine(0.44, 0.02), 0.13, seg, 'sleeve')
+        for sg in (1, -1):
+            sh = [sg * 0.19] + spine(0.44, 0)[1:]; hand = [sg * 0.25, 0.50, -0.10]; el = [sg * 0.32, 0.26, 0.04]
+            tube(P, sh, el, 0.047, seg, 'sleeve'); tube(P, el, hand, 0.04, seg, 'sleeve')
+            hip = [sg * 0.10, 0, -0.02]; knee = [sg * 0.11, -0.05, -0.44]; ankle = [sg * 0.12, -0.48, -0.48]
+            tube(P, hip, knee, 0.072, seg, 'trouser'); tube(P, knee, ankle, 0.052, seg, 'trouser')
+            tube(P, [ankle[0], ankle[1] - 0.03, ankle[2] + 0.04], [ankle[0], ankle[1] - 0.05, ankle[2] - 0.16], 0.045, seg, 'shoe')
+
+    Rn = Part(); risers(Rn, 6, True); parts[('near', 'risers')] = Rn
+    Hn = Part(); harness(Hn, 16, True); parts[('near', 'harness')] = Hn
+    Px = Part(); body(Px, 8); parts[('proxy', 'body')] = Px
+    Hm = Part(); harness(Hm, 6, False); body(Hm, 4); parts[('mid', 'harness')] = Hm
+    Ff = Part(); tube(Ff, [0, -0.2, 0], [0, 0.6, 0.1], 0.18, 4, 'pod'); parts[('far', 'pilot')] = Ff
+    # the harness is soft goods: its padding's rolled rims and its webbing's edges shade round (no edge split under 100°), never a hard
+    # plastic lip
+    for (lod, name), P in sorted(parts.items()): sharpen_folds(build(f'{lod}.{name}', P, groups[lod], sharp=100 if name == 'harness' else SHARP_DEG))
+    bake_near(groups, skip=('cell', 'cellUnder'))
+
 def sharpen_folds(ob):
     """Each triangle whose smooth normal turns against it (a sliver of a folded quad, a fold folded back) keeps its own normal: its edges
     marked sharp, so every triangle faces the way its vertices' normals point (the shader lights the front face)."""
@@ -233,11 +397,11 @@ def sharpen_folds(ob):
             if e.key in bad: sharp.data[e.index].value = True
         me.update()
 
-def bake_near(groups):
+def bake_near(groups, skip=()):
     """The near level's occlusion, the helmet left out (it is drawn in the head's own frame, not where it sits in the craft's)."""
-    bake_ao(sorted((o for o in bpy.data.objects if o.parent == groups['near'] and o.type == 'MESH' and o.name != 'near.helmet'), key=lambda o: o.name), AO)
+    bake_ao(sorted((o for o in bpy.data.objects if o.parent == groups['near'] and o.type == 'MESH' and o.name != 'near.helmet'), key=lambda o: o.name), AO, skip=skip)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-{'hang': hang}[KIND]()
+{'hang': hang, 'para': para}[KIND]()
 export(OUT)
 print('built', KIND, OUT)

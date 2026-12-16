@@ -141,10 +141,9 @@ export function visorAt(i, j) {
   return [q[0] + o[0] / l * 0.005, q[1] + o[1] / l * 0.005, q[2] + o[2] / l * 0.005];
 }
 
-// a mesh builder for the shapes still built by code (render/paraMesh.js: the paraglider; render/sailplaneMesh.js: the sailplane pilot's
-// stand-in; render/pilotHead.js: the sculpted head): plain vertex records of VF floats, each three pushes a triangle
-//   const M = meshBuilder();   M.push(p, n, slot, u, c), M.grid(f, nu, nv, slotOf, { flip, both, uv }), M.tube(a, b, ra, rb, seg, slot, long, uc),
-//   M.loft(stations, slot, n), M.run(from) → { first, count }, M.norm(v), M.v (the floats)
+// a mesh builder for the shapes still built here (render/sailplaneMesh.js: the sailplane pilot's stand-in; render/pilotHead.js: the
+// sculpted head): plain vertex records of VF floats, each three pushes a triangle
+//   const M = meshBuilder();   M.push(p, n, slot, u, c), M.tube(a, b, ra, rb, seg, slot, long, uc), M.v (the floats)
 export function meshBuilder() {
   const v = [], tri = [];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -159,23 +158,6 @@ export function meshBuilder() {
     tri.length = 0;
   };
   const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  const mir = (p) => [-p[0], p[1], p[2]];
-  // a smooth surface patch f(i/nu, j/nv) on a grid, its normal from the grid (flip: the other side's); mirrored for both wings
-  function grid(f, nu, nv, slotOf, { flip = false, both = true, uv = null } = {}) {
-    const P = [];
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(f(i / nu, j / nv));
-    const at = (i, j) => P[Math.max(0, Math.min(nv, j)) * (nu + 1) + Math.max(0, Math.min(nu, i))];
-    const nrm = (i, j) => { const du = sub(at(i + 1, j), at(i - 1, j)), dv = sub(at(i, j + 1), at(i, j - 1)); const n = norm(cross(dv, du)); return flip ? [-n[0], -n[1], -n[2]] : n; };
-    for (const side of both ? [1, -1] : [1]) {
-      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          const [a, b] = q[k], p = at(a, b), n = nrm(a, b), s = slotOf(a / nu, b / nv), w = uv ? uv(a / nu, b / nv) : [0, 0];
-          push(side > 0 ? p : mir(p), side > 0 ? n : [-n[0], n[1], n[2]], s, w[0] * side, w[1]);
-        }
-      }
-    }
-  }
   // a tube from a to b, radius r (an ellipse ra × rb, the long axis along `long` when given), seg sides; uc its vertices' u
   function tube(a, b, ra, rb, seg, s, long = null, uc = 0) {
     const ax = norm(sub(b, a));
@@ -189,24 +171,7 @@ export function meshBuilder() {
       push(p00, n0, s, uc); push(p10, n0, s, uc); push(p11, n1, s, uc); push(p00, n0, s, uc); push(p11, n1, s, uc); push(p01, n1, s, uc);
     }
   }
-  // a lofted body along z: rings of (centre y, half width, half height, superellipse e) at stations; closed at both ends
-  function loft(stations, s, n = 18) {
-    const ring = (st) => Array.from({ length: n }, (_, i) => { const t = (i / n) * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t), e = st.e ?? 2.5;
-      return [st.a * Math.sign(c) * Math.abs(c) ** (2 / e), st.y + st.b * Math.sign(sn) * Math.abs(sn) ** (2 / e), st.z]; });
-    const R = stations.map((st) => ring(st));
-    const nAt = (k, i) => { const a = R[k][(i + 1) % n], b = R[k][(i + n - 1) % n], f = R[Math.min(R.length - 1, k + 1)][i], g = R[Math.max(0, k - 1)][i]; return norm(cross(sub(a, b), sub(f, g))); };
-    for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      push(R[k][i], nAt(k, i), s); push(R[k + 1][i], nAt(k + 1, i), s); push(R[k + 1][j], nAt(k + 1, j), s);
-      push(R[k][i], nAt(k, i), s); push(R[k + 1][j], nAt(k + 1, j), s); push(R[k][j], nAt(k, j), s);
-    }
-    for (const [k, dir] of [[0, -1], [R.length - 1, 1]]) {
-      const c = R[k].reduce((m, p) => [m[0] + p[0] / n, m[1] + p[1] / n, m[2] + p[2] / n], [0, 0, 0]), nn = [0, 0, dir];
-      for (let i = 0; i < n; i++) { push(c, nn, s); push(R[k][i], nn, s); push(R[k][(i + 1) % n], nn, s); }
-    }
-  }
-  const run = (from) => ({ first: from, count: v.length / VF - from });
-  return { v, push, grid, tube, loft, run, norm };
+  return { v, push, tube };
 }
 
 // the hang glider from its Blender model (glb: v2/assets/gliders/hang.glb's bytes), and its wires

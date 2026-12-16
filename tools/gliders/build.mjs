@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build the gliders' Blender models: each spec (tools/gliders/sailplane_spec.mjs, free_spec.mjs, kit_spec.mjs) written to a temporary
 // folder, then headless Blender runs its script on it (build_sailplane.py: v2/assets/gliders/sailplane.glb and sailplane-cockpit.glb;
-// build_free.py: hang.glb; build_kit.py: the pilots' flying kit, which kit_spec.mjs packs into pilot-kit.bin).
+// build_free.py: hang.glb and para.glb; build_kit.py: the pilots' flying kit, which kit_spec.mjs packs into pilot-kit.bin).
 //   node tools/gliders/build.mjs [--check] [--tmp <dir>]
 //     --tmp    the temporary folder (default renders/gliders-build): it is emptied, so it must be a folder inside a renders/ folder
 //              (an empty or other path is refused: an empty one would be the current folder)
@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { sailplaneSpec } from './sailplane_spec.mjs';
-import { hangSpec } from './free_spec.mjs';
+import { hangSpec, paraSpec } from './free_spec.mjs';
 import { kitSpec, packKit } from './kit_spec.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -24,6 +24,7 @@ const OUT = resolve(ROOT, 'v2/assets/gliders');
 const RUNS = [
   { spec: sailplaneSpec, script: 'build_sailplane.py', args: [], out: ['sailplane.glb', 'sailplane-cockpit.glb'] },
   { spec: hangSpec, script: 'build_free.py', args: ['hang'], out: ['hang.glb'] },
+  { spec: paraSpec, script: 'build_free.py', args: ['para'], out: ['para.glb'] },
   { spec: kitSpec, script: 'build_kit.py', args: [], out: ['pilot-kit.bin'], pack: packKit },
 ];
 const NAMES = RUNS.flatMap((r) => r.out);
