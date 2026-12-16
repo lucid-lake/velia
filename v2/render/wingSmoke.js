@@ -1,4 +1,4 @@
-// The wingtip smoke (G while you fly, or the craft menu's Wingtip smoke row; on by itself during a course): from each wingtip of the
+// The wingtip smoke (G while you fly, or the craft menu's Wingtip smoke row; off until the player turns it on): from each wingtip of the
 // flown craft (the paraglider's two canopy tips) a thin, near-black thread, as an air show's smoke cartridges lay it. The trail lies
 // in the air the wing flew through: each point drifts with the wind it was laid in (the air's mean wind and a share of its gust), sinks a
 // little with the tip vortex, curls as it ages (layered smooth noise along the trail: straight from the tip, then fine, dense, uneven

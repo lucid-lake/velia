@@ -1,5 +1,6 @@
 // The glider's wingtip smoke on the real page (render/wingSmoke.js), The Narrows in the hang glider:
-//   course     no choice made: the smoke is on during a course, its points laid and its one draw recorded each frame
+//   course     no choice made: the smoke is off during a course (no point laid); G turns it on (kept on this device), its points laid
+//              and its one draw recorded each frame
 //   on screen  the side view, drawn again 0.01 ms later with the smoke's draw dropped (the ?layers measurement switch): at least 2000 more
 //              pixels change than between two draws 0.01 ms apart with it (the control: what still moves on its own). At 1 ms the
 //              camera's own move shimmered the forest's needles over about 23000 pixels, so the control swung by more than the smoke
@@ -69,11 +70,17 @@ try {
     { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');
   const smoke = () => t.eval(() => window.__velia.played.get('glider').stats().smoke, null, 'the smoke');
+  const keptPick = () => t.eval(() => import('/ui/settingsStore.js').then((m) => [m.pageSettings().chosen('gliderSmoke'), m.pageSettings().get('gliderSmoke')]), null, 'the kept choice');
+  await t.sailFor(2);
+  const d0 = await smoke(), k0 = await keptPick();
+  check(!d0.on && !d0.points && !k0[0], `course: off with no choice made (${d0.points ?? 0} points, kept ${JSON.stringify(k0)})`);
+  await t.page.keyboard.press('KeyG');
   await t.sailFor(6);
-  const a = await smoke();
+  const a = await smoke(), k1 = await keptPick();
   await t.sailFor(1);
   const b = await smoke();
-  check(a.on && a.points > 100 && b.points > a.points && b.draws > a.draws && b.alive, `course: on with no choice made, ${a.points} then ${b.points} points, ${b.draws - a.draws} draws in 1 s`);
+  check(a.on && a.points > 100 && b.points > a.points && b.draws > a.draws && b.alive && k1[0] && k1[1] === true,
+    `course: G turns it on, kept ${JSON.stringify(k1)}, ${a.points} then ${b.points} points, ${b.draws - a.draws} draws in 1 s`);
   // the side view: two frames 1 ms apart with the smoke (the control), then the next without its draw
   await t.eval(() => window.__velia.played.get('glider').setView('side'), null, 'the side view'); await t.sailFor(1.5);
   const shot = async () => PNG.sync.read(await t.page.screenshot({ type: 'png' }));
@@ -96,7 +103,7 @@ try {
   // G: off, kept; again: on
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const off = await smoke(); await t.sailFor(1); const off2 = await smoke();
-  const kept = await t.eval(() => import('/ui/settingsStore.js').then((m) => [m.pageSettings().chosen('gliderSmoke'), m.pageSettings().get('gliderSmoke')]), null, 'the kept choice');
+  const kept = await keptPick();
   check(!off.on && off2.points === off.points && off2.alive && kept[0] && kept[1] === false,
     `G: off (${off.points} points, then ${off2.points}; the trail still hangs: ${off2.alive}), kept ${JSON.stringify(kept)}`);
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);

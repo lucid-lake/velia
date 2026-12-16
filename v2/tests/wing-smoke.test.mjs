@@ -352,25 +352,32 @@ test('a jump starts a new trail; a fast frame lays its points in one write, two 
   assert.deepEqual(g.destroyed.sort(), ['glider-smoke', 'glider-smoke-u']); assert.equal(S.stats.alive, false);
 });
 
-// the glider headless on flat ground, its smoke a spy; pick: G's kept choice (null: none)
-function flyer(pick) {
+// the glider headless on flat ground, its smoke a spy; pick: G's kept choice (null: none made, off), set again by G (setSmoke);
+// course: a course's id to fly from its start, else a free flight
+function flyer(pick, course = '') {
   const sun = createSun(), fed = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => false, height: () => 50, windField: { sample: () => ({ vx: 3, vz: 0, speed: 3 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false, veil: null, headless: true,
     aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'hang',
     birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass: () => null, glider() {} }),
-    smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), smokePick: () => pick });
+    smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), smokePick: () => pick, setSmoke: (v) => { pick = v; }, course: () => course });
   G.swap();
   for (let i = 0; i < 120; i++) { G.camera(1 / 60, {}, null); G.step(1 / 60); }
   return { G, fed };
 }
 
-test('the glider lays its smoke only when G\'s choice or a course has it on, from its drawn tips, drifting downwind', () => {
-  const off = flyer(null), offPick = flyer(false);
+test('the glider lays its smoke only when G\'s choice has it on (off by default, in a course too), from its drawn tips, drifting downwind', () => {
+  const off = flyer(null), course = flyer(null, 'narrows'), offPick = flyer(false, 'narrows');
   assert.ok(off.fed.length > 0 && off.fed.every((L) => L === null), 'free flight, no choice made: no smoke');
   assert.equal(off.G.stats().smoke.on, false);
+  assert.ok(course.G.stats().course && course.fed.length > 0 && course.fed.every((L) => L === null), 'a course, no choice made: no smoke');
+  assert.equal(course.G.stats().smoke.on, false);
+  course.G.toggleSmoke();   // G (and the craft menu's row): on, kept
+  assert.equal(course.G.stats().smoke.on, true, 'a course, no choice made: G turns it on');
   assert.ok(offPick.fed.every((L) => L === null), 'G\'s choice off: no smoke');
+  const coursePick = flyer(true, 'narrows');
+  assert.equal(coursePick.G.stats().smoke.on, true, 'a course, G\'s choice on: smoke');
   const on = flyer(true), L = on.fed.at(-1), c = on.G.stats().craft;
   assert.equal(on.G.stats().smoke.on, true);
   assert.ok(L && L.s > 0 && on.fed.filter(Boolean).every((x, i, a) => i === 0 || x.s > a[i - 1].s), 'the air flown grows each frame');
