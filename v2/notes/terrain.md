@@ -368,8 +368,11 @@ what it drew before, byte for byte.
   (`dome`), the seams between clumps in shade (`seam`), the tufts bumps lit on their tops and dark between (`needle`, `tuftDark`). The
   mips carry it, so a far crown is its mean, never a shimmer, and the draw reads one texture (no per-pixel crown in the fragment). Snags,
   shrubs and broadleaves keep the mesh's view. The domes are lit across by the sun (`ABOVE.lit`: 0.7 on the far side to 1.3 on the sun's,
-  a gradient with their slope). A card lying flat is drawn 1.3 × wider (`ABOVE.spread`: the lidar's segmentation draws crowns apart; a
-  real stand's touch).
+  a gradient with their slope). A card lying flat is drawn 1.15 × wider (`ABOVE.spread`: the lidar's segmentation draws crowns apart; a
+  real stand's touch; 1.3 × made the descent's 130 m step pop). A tile narrower than the clumps' reach holds a smaller crown, never one
+  cut straight at its side; the tufts' noise reads two lattices turned 37° apart (one read as square blocks on a crown 30 m below).
+  Looking straight down, the near meshes' band is 7 × bigger on the screen (`ABOVE.nearUp`): a mesh's crown from above is its boughs'
+  star, so the rounded cards hold the view down to a few tens of metres.
   Each crown from above has its own value (× 3.4, ± 15 %: the orthomosaic's crowns average about 82 of 255 in luma) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
   meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Past 150 m the cards widen up to
   2.8 × at 600 m (`ABOVE.grow`), so a stand closes; as the crowns widen the cull keeps fewer of them (their keep share × 1 / the widening: the 800 m

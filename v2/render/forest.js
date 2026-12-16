@@ -58,10 +58,10 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
 // bump: needle its slope, tuftDark the light left between them);
 // lit: the crown's value on the sun's far side and on its sun side (a gradient across the domes);
-// spread: a crown's extra width once its card lies flat; grow: the far crowns' extra width over growAt m, which closes a stand
+// spread: a crown's extra width once its card lies flat; nearUp: the near meshes' band's growth on the screen looking straight down; grow: the far crowns' extra width over growAt m, which closes a stand
 export const ABOVE = Object.freeze({
   flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
-  spread: 0.3, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
+  spread: 0.15, nearUp: 6, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
   clumps: Object.freeze([7, 11]), clumpR: Object.freeze([0.26, 0.42]), clumpTone: 0.18, lop: 0.25, fringe: 0.2, dome: 0.55, seam: 0.5, needle: 1.6, tuft: 15, tuftDark: 0.4,
   tone: 0.15, value: 3.4, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
@@ -398,9 +398,14 @@ const FW = ${fw}u; const FH = ${fh}u;
 @group(0) @binding(0) var dA: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(1) var dB: texture_storage_2d_array<rgba8unorm, write>;
 fn tcHash(i: vec2i, sd: u32) -> f32 { return hash01(sd ^ hashU((bitcast<u32>(i.x) * 73856093u) ^ (bitcast<u32>(i.y) * 19349663u))); }
-fn tcNoise(p: vec2f, sd: u32) -> f32 {
+fn tcCell(p: vec2f, sd: u32) -> f32 {
   let i = vec2i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
   return mix(mix(tcHash(i, sd), tcHash(i + vec2i(1, 0), sd), u.x), mix(tcHash(i + vec2i(0, 1), sd), tcHash(i + vec2i(1, 1), sd), u.x), u.y);
+}
+// a value noise read on two lattices turned 37° apart (one lattice's square cells read as blocks on a magnified crown)
+fn tcNoise(p: vec2f, sd: u32) -> f32 {
+  let r = mat2x2f(0.7986, 0.6018, -0.6018, 0.7986);
+  return 0.5 * (tcCell(p, sd) + tcCell(r * p * 1.13 + 17.3, sd ^ 0x2du));
 }
 // the crown at q (over its radius): (the signed depth inside its outline, the clump's own point over its radius x, y, the seam's
 // depth: how far inside the nearest clump past the next), and the clump's tone in tn
@@ -426,7 +431,9 @@ fn crownAt(q: vec2f, sd: u32, tn: ptr<function, f32>) -> vec4f {
   let S = SH[g.z];
   if (S.kind > 2.5) { return; }
   let k = 2.0 * S.R / S.rho;   // the tile's width over the crown's radius
-  let q = ((vec2f(g.xy) + 0.5) / vec2f(f32(FW), f32(FH)) - 0.5) * k; let tx = k / f32(FW);
+  // (the clumps reach about 1.2 of the radius: a tile narrower than that holds a crown drawn smaller, never one cut straight at its side)
+  let kq = k / min(1.0, 0.95 * 0.5 * k / 1.2);
+  let q = ((vec2f(g.xy) + 0.5) / vec2f(f32(FW), f32(FH)) - 0.5) * kq; let tx = kq / f32(FW);
   let sd = hashU(g.z * 0x9e3779b9u + 0x51u);
   var tn = 0.5;
   let c = crownAt(q, sd, &tn);
@@ -591,7 +598,9 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   let p = bitcast<u32>(rec.w);
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1;
   let d = distance(U.eye.xyz, vec3f(rec.x, rec.z + 0.5 * h, rec.y));
-  let px = h * U.lod2.y / max(d, 1e-3);
+  // looking steeply down in the air the band is ABOVE.nearUp × bigger on the screen: a mesh's crown from above is its boughs' star,
+  // the card's the rounded crown (TOP_CROWN_WGSL), so the cards hold the view down to a few tens of metres
+  let px = h * U.lod2.y / max(d, 1e-3) / (1.0 + ${f(ABOVE.nearUp)} * U.air.x * U.air.z);
   if (px <= U.sway.y) { return rec; }
   let seed = treeSeed(rec.x, rec.y); let frame = u32(U.fade.z); let was = hand[idx];
   let mid = 0.5 * (U.sway.y + U.sway.z);

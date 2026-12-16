@@ -4,6 +4,7 @@
 //     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
 //     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
+//   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
 //   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
 //     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
 //     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
@@ -61,6 +62,7 @@ function canopy(p) {
 }
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+const meshes = {};   // the near meshes drawn in each view, by its name
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
 async function views(hour, list) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -92,6 +94,7 @@ async function views(hour, list) {
       await new Promise((r) => setTimeout(r, 800));
       for (let i = 0; i < 30; i++) await V.renderOnce();
     }, [agl, pitch]);
+    meshes[name] = await page.evaluate(() => window.__velia.stats?.()?.forest?.near?.trees ?? -1);
     const shot = await page.screenshot({ type: 'png' });
     if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
     out.push(PNG.sync.read(shot));
@@ -101,7 +104,8 @@ async function views(hour, list) {
   return out;
 }
 try {
-  const [d100, d300, d800] = await views(12, [[100, 90, 'd100'], [300, 90, 'd300'], [800, 90, 'd800']]);
+  const [d100, d300, d800] = await views(12, [[30, 90, 'd30'], [100, 90, 'd100'], [300, 90, 'd300'], [800, 90, 'd800']]).then((v) => v.slice(1));
+  check(meshes.d30 === 0, `30 m straight down: the crowns are the rounded cards, no near mesh's star of boughs (${meshes.d30} near meshes)`);
   const c3 = canopy(d300);
   check(c3.share > CLOSED_MIN, `300 m straight down: the canopy is ${(100 * c3.share).toFixed(1)} % of the frame (over ${100 * CLOSED_MIN} %)`);
   check(c3.mean > LIT_RANGE[0] && c3.mean < LIT_RANGE[1], `300 m straight down: the canopy's mean brightness ${c3.mean.toFixed(1)} (${LIT_RANGE[0]} to ${LIT_RANGE[1]})`);
