@@ -93,7 +93,8 @@ export function createCoursePilot(course, { surfaceAt }) {
         // the float from here once armed (arcade settle): its sink at the touchdown speed over the target's height, and the speed it
         // still has to bleed (over the settle's tau)
         const float = Math.max(0, c.p.y - foot - ty) / ARC.settle.sinkMs * c.speeds.touchMs + Math.max(0, V - c.speeds.touchMs) * ARC.settle.tauS;
-        if (float >= left && hOver < ARC.settle.topM) { out.pitch = 0; out.brake = 1; return out; }
+        // the float reaches the target: the brake, and S held in the last ARC.flareBelowM (the flare: a soft touchdown, as a player lands)
+        if (float >= left && hOver < ARC.settle.topM) { out.pitch = c.contact.hFeet < ARC.flareBelowM ? -1 : 0; out.brake = 1; return out; }
         const g = Math.atan2(ty + PILOT.spot.armM + foot - c.p.y, Math.max(left - float, 10));
         pitchFor(c, V > c.speeds.cruiseMs ? Math.max(g, 0) : g, out);
       }
@@ -110,15 +111,16 @@ export function flyCourse(course, craft, { height, surfaceAt, nearAt, landing, m
   const make = (p, h) => { air.frame(p); air.feel(p, h, 0, POLARS[craft], rec);
     return ARCADE.createCraft(craft, { p, heading: h, speedMs: arcadeSpeeds(craft).cruiseMs, w: { x: rec.wx, y: rec.wy, z: rec.wz } }); };
   let c = make({ x: sp[0], y: sp[1], z: sp[2] }, DEGH);
-  const game = createGame(course, { craft }).start(), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 };
+  const game = createGame(course, { craft }).start(), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 }, hands = { pitch: 0, roll: 0, brake: 0, flare: 0 };
   const s = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, track = [];
   landing.reset();
   while (t < maxS && game.view.state !== 'end') {
     pilot.control(c, game.view, ctl);
-    const foot = c.polar.footM;
+    const foot = c.polar.footM, low = c.contact.hFeet < ARC.flareBelowM && ctl.pitch < 0;   // the page's hands: S held low is the flare
+    hands.pitch = low ? 0 : ctl.pitch; hands.roll = ctl.roll; hands.brake = ctl.brake; hands.flare = low ? 1 : 0;
     air.frame(c.p, c.polar); air.feel(c.p, c.heading, c.bank, c.polar, rec);
     rec.near = nearAt(c.p.x, c.p.y - foot, c.p.z);
-    ARCADE.stepFrame(c, ctl, rec, groundY, DT, surfaceAt);
+    ARCADE.stepFrame(c, hands, rec, groundY, DT, surfaceAt);
     t += DT;
     const e = landing.step(c, DT, t);
     s.x = c.p.x; s.y = c.p.y; s.z = c.p.z; s.near = nearAt(c.p.x, c.p.y - foot, c.p.z); s.hOver = c.p.y - foot - surfaceAt(c.p.x, c.p.z);

@@ -104,7 +104,7 @@ export const GLIDER_INERT = new Set(['KeyN', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'Ke
 export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglider down: its canopy surges on and drops to the ground ahead of the standing pilot over 2 s
   restDeg: 8,   // the sailplane at rest: it leans over the same 2 s onto its right wingtip (the main wheel and a tip on the ground)
   gearBelowM: 15, gearAboveM: 30, gearS: 1.5,   // the sailplane's wheels: down on the ground and for a landing under 15 m over land, up again over 30 m and over water, in 1.5 s
-  veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, flareBelowM: 3, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5, brakeUprightS: 0.6,
+  veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5, brakeUprightS: 0.6,
   retryOut: 0.2, retryIn: 0.25, retryFromS: 0.4,   // Try again: dark in 0.2 s, aloft, the veil off in 0.25 s; R from 0.4 s after a crash
   // a course (sim/glider/game.js): a ring run's crash holds on the hit beatS, then the respawn at the last gate under the retry's quick
   // veil (about 1.5 s from the hit to flying); a proximity run's or a landing's end card endS after its crash
@@ -617,8 +617,8 @@ export function createGliderPlayer(ctx) {
       air.feel(c.p, c.heading, c.bank, polar, airRec);
       airRec.near = S.pro ? Infinity : near;
       // near the ground a held S is the flare, not pitch (PRO: the assist ramps in from 1.5 m to full at 0.3 m; the arcade: full
-      // under flareBelowM from the first touch of S, and its landing settles the craft)
-      const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
+      // under ARC.flareBelowM from the first touch of S, and its landing settles the craft)
+      const hFeet = c.contact.hFeet, low = hFeet < ARC.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
       const flare = S.pro ? flareStrength(hFeet, sHeld ? -1 : 0) : low && ctl.pitch < 0 ? 1 : 0;
       const tick = { pitch, roll: ctl.roll, flare, dragCd: skim.drag, brake: ctl.brake };
