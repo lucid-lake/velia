@@ -59,6 +59,14 @@ export const COURSES = freeze([
     air: { hour: 9, fromDeg: 0, ms: 0 },
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
   },
+  {
+    // Lake Tahoe Airport: runway 18's aiming point, 300 m in from its north threshold (towns/format.js RUNWAY), on a still morning
+    id: 'runway-18', name: 'Runway 18', type: 'spot', line: 'Over South Lake Tahoe, land on the airport\'s aiming point.',
+    crafts: ['hang', 'para'],
+    start: { p: [9520, 420, 5020], heading: 195 },
+    air: { hour: 10, fromDeg: 193, ms: 0 },
+    target: { at: [9341, 5708], rings: [3, 7, 12], approach: 193 },
+  },
 ].map((c) => ({ ...c, pars: PARS[c.id] ?? {} })));
 
 export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;

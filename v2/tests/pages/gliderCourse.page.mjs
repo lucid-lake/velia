@@ -25,10 +25,10 @@ try {
   check(await row() === null, 'the course row hidden with Sail picked');
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
   check(await row() === 'Free flight', `the Glider picked: the course row reads ${await row()}`);
-  // the plate: Free flight and the three courses, no medal yet; a pick is the row's word
+  // the plate: Free flight and the four courses, no medal yet; a pick is the row's word
   await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
   const plate = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc^="course:"]')].map((b) => [b.dataset.pc, b.querySelector('.nm').textContent, [...b.querySelectorAll('.mw')].map((w) => w.dataset.medal ?? '').join('')]), null, 'the course plate');
-  check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
+  check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time|Runway 18' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
   await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
   check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
   // the skipper's lines from here on (the flight's tips go through it)
