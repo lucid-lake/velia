@@ -2,7 +2,7 @@
 // and a pick mid-flight is said once and flown from the next launch or retry; Space is the brake (the sailplane's airbrakes out, the hang glider's pilot sat up,
 // the paraglider's brakes deep); flow fills low over the lake. Its hands (sim/gliderInput.js): Space, the pad's left trigger and a second
 // finger brake. Its feel: the chase's lens widens with speed (sim/gliderCam.js), the wind rises with speed and flow (audio/gliderMix.js),
-// the speed lines (sim/glider/speedLines.js), the dial's flow arc (ui/aircraftDial.js); the airbrake plates (render/sailplaneMesh.js).
+// no streaks in the air at any speed, the dial's flow arc (ui/aircraftDial.js); the airbrake plates (render/sailplaneMesh.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
@@ -10,24 +10,23 @@ import { createSun } from '../sim/sun.js';
 import { createKeyRamp, readGliderPad, touchFly, mergeHands, GPAD } from '../sim/gliderInput.js';
 import { createGliderCam, GCAM } from '../sim/gliderCam.js';
 import { gliderWind } from '../audio/gliderMix.js';
-import { createSpeedLines, SPEED } from '../sim/glider/speedLines.js';
 import { airReading, craftRow, DIAL } from '../ui/aircraftDial.js';
 import { SPOILER } from '../render/sailplaneMesh.js';
 import { VF, SLOT } from '../render/gliderMesh.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
-import { modeLine } from '../living/gliderPlayer.js';
+import { modeLine, PLAY } from '../living/gliderPlayer.js';
 import { sailMesh } from './helpers/sailplane.mjs';
 
 const DT = 1 / 60, sun = createSun();
-// open water 50 m deep under a calm sky; pro() the pick (Sim); the drawn poses and the skipper's lines kept
+// open water 50 m deep under a calm sky; pro() the pick (Sim); the drawn poses, the particles' records and the skipper's lines kept
 function make({ craft = 'hang', pro = false, height = () => -50, wind = { vx: 0, vz: 0 } } = {}) {
-  const sw = { pro }, poses = [], lines = [], hint = { note: (text, key, speak, o) => lines.push([text, o?.kind]) };
+  const sw = { pro }, poses = [], lines = [], fx = { motes: null, n: 0 }, hint = { note: (text, key, speak, o) => lines.push([text, o?.kind]) };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height, windField: { sample: () => ({ ...wind, speed: Math.hypot(wind.vx, wind.vz) }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { if (p) poses.push({ ...p }); } }), services: () => ({ get: (k) => (k === 'hint' ? hint : null) }),
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p, motes, n) { if (p) poses.push({ ...p }); fx.motes = motes; fx.n = n; } }), services: () => ({ get: (k) => (k === 'hint' ? hint : null) }),
     reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => craft, pro: () => sw.pro,
     birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
-  return { G, sw, poses, lines };
+  return { G, sw, poses, lines, fx };
 }
 const run = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
 
@@ -160,20 +159,14 @@ test('the wind\'s rush rises with the arcade\'s speed past the gain\'s cap, and 
   assert.ok(Math.abs(cruise.gains.wind - at(16, 0, 0).gains.wind) < 1e-9, 'at cruise the same as PRO\'s');
 });
 
-test('the speed lines: none at cruise; at speed a fixed set of streaks ahead in a ring round the track, each from its point along the track, set again once passed', () => {
-  const L = createSpeedLines(), out = new Float32Array(320 * 4), eye = [0, 100, 0], v = { x: 0, y: 0, z: -40 };
-  assert.equal(L.step(eye, v, 0, out, 0, 320), 0, 'no share: none');
-  const n = L.step(eye, v, 1, out, 10, 320);
-  assert.equal(n, 2 * SPEED.n);
-  for (let i = 0; i < n; i += 2) {
-    const o = (10 + i) * 4, ahead = -(out[o + 2] - eye[2]), off = Math.hypot(out[o] - eye[0], out[o + 1] - eye[1]);
-    assert.ok(Math.floor(out[o + 3] / 2) === 5 && Math.floor(out[o + 7] / 2) === 6, 'a head and its tail');
-    assert.ok(ahead >= SPEED.aheadM[0] - 1e-6 && ahead <= SPEED.aheadM[1] + 1e-6 && off >= SPEED.innerM - 1e-6 && off <= SPEED.outerM + 1e-6, `placed ${ahead}, ${off}`);
-    assert.ok(Math.abs(out[o + 6] - out[o + 2] - v.z * SPEED.lenS) < 1e-4, 'the tail along the track');
-  }
-  const first = out[10 * 4 + 2];
-  L.step([0, 100, -200], v, 1, out, 10, 320);
-  assert.ok(out[10 * 4 + 2] < -200 && out[10 * 4 + 2] !== first, 'a passed line set again ahead');
+test('no speed streaks: at the arcade\'s top speed the air holds only the thermals\' motes and the feet\'s spray, never a line past the eye', () => {
+  const { G, fx } = make();
+  assert.ok(G.swap().ok); run(G, 30);
+  G.place({ x: 0, y: 400, z: 0, heading: 0 }); G.hold(['KeyW']); run(G, 600);
+  const S = arcadeSpeeds('hang'), v = G.stats().craft.airspeed;
+  assert.ok(v > 0.9 * S.topMs, `at the top speed (${v} of ${S.topMs} m/s)`);
+  const kinds = new Set(); for (let i = 0; i < fx.n; i++) kinds.add(Math.floor(fx.motes[i * 4 + 3] / 2));
+  for (const k of kinds) assert.ok(k === 0 || k === 4, `a record of kind ${k} in the air at speed`);
 });
 
 test('the dial\'s flow arc: the arcade\'s face shows it from the scale\'s zero as far as the flow is full; PRO\'s has none', () => {
@@ -215,4 +208,29 @@ test('the comfort rules hold in the arcade\'s tightest turn: the chase\'s yaw wi
     assert.ok(maxYaw <= GCAM.chase.yawMax * Math.PI / 180 + 1e-6, `${craft}: the chase's yaw ${(maxYaw * 57.3).toFixed(1)}°/s, the cap ${GCAM.chase.yawMax}°/s`);
     assert.ok(maxRoll <= GCAM.chase.rollMaxDeg * Math.PI / 180 + 1e-3, `${craft}: its roll ${(maxRoll * 57.3).toFixed(2)}°`);
   }
+});
+
+test('the lift column\'s motes: drawn round a craft in the column, faint, and none past 150 m of the eye (no pale specks on the far sky)', () => {
+  const far = { n: 0, lit: 0, max: 0, eye: null };
+  const sw = { pro: false }, B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => 300, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, services: () => null, reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9,
+    card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'para', pro: () => sw.pro, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }),
+    render: () => ({ update(p, motes, n, eye) {
+      if (!eye || G.stats().state !== 'aloft') return;
+      for (let i = 0; i < n; i++) { const o = i * 4, a = motes[o + 3]; if (a >= 2) continue;   // (kind 0: a thermal's mote)
+        const d = Math.hypot(motes[o] - eye[0], motes[o + 1] - eye[1], motes[o + 2] - eye[2]); far.lit++; far.max = Math.max(far.max, a); if (d > PLAY.columns.fadeM[1] + 1e-6) far.n++; }
+    } }) });
+  assert.ok(G.swap().ok); run(G, 30);
+  // in the launch's own column, then 400 m off it
+  const col = G.column(G.stats().craft.y);
+  assert.ok(col, 'the launch\'s lift column');
+  G.place({ x: col.x + 20, y: 300 + 250, z: col.z, heading: 0 }); G.hold(['KeyA']); run(G, 240);
+  assert.ok(far.lit > 0, 'in the column its motes are drawn');
+  assert.equal(far.n, 0, 'no mote past the fade');
+  assert.ok(far.max <= PLAY.columns.k + 1e-6 && PLAY.columns.k <= 0.6, `a mote at most ${PLAY.columns.k} of a Sim mote's strength (${far.max})`);
+  const lit = far.lit; G.hold([]);
+  G.place({ x: col.x + 400, y: 300 + 250, z: col.z, heading: Math.PI / 2 }); run(G, 20);
+  assert.equal(far.n, 0, '400 m off the column: none on the far sky');
+  assert.ok(far.lit - lit < lit, 'and few or none at all');
 });

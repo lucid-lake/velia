@@ -83,6 +83,13 @@ test('the club: its sailplanes rest on the ground, each on its soft contact shad
   }
   const cab = parts.find((p) => p.a === 0x5d6048), cx = cab.pos.filter((_, i) => i % 3 === 0), cz = cab.pos.filter((_, i) => i % 3 === 2);
   assert.ok(Math.hypot(cx.reduce((a, b) => a + b) / cx.length - L.winch[0], cz.reduce((a, b) => a + b) / cz.length - L.winch[1]) < 8, 'the winch truck at the runway\'s far end');
+  // with no winch launch (a landing course, a hang glider's flight) the truck is parked in the club's yard: nothing of it within 60 m
+  // of the runway's centre line or on the taxiway's
+  const parked = airfieldParts({ line: L, winch: false, height: ground, glb: craftFile('sailplane') }).parts.find((p) => p.a === 0x5d6048);
+  const a0 = onRunway(0), a1 = onRunway(AIRFIELD.lengthM), ux = (a1[0] - a0[0]) / AIRFIELD.lengthM, uz = (a1[1] - a0[1]) / AIRFIELD.lengthM;
+  let near = Infinity;
+  for (let i = 0; i < parked.pos.length; i += 3) { const across = (parked.pos[i] - a0[0]) * -uz + (parked.pos[i + 2] - a0[1]) * ux; near = Math.min(near, Math.abs(across), Math.abs(across + 95)); assert.ok(inClearing(parked.pos[i], parked.pos[i + 2]), 'the parked truck stands in the yard\'s clearing'); }
+  assert.ok(near > 60, `the parked truck keeps off the runway and the taxiway (${near.toFixed(0)} m from the nearer line)`);
   for (const k of [0, 0.5, 1]) assert.ok(inClearing(...onRunway(k * AIRFIELD.lengthM, 0)) && inClearing(...onRunway(k * AIRFIELD.lengthM, -95)), 'the runway and the taxiway clear');
   assert.ok(inClearing(...onRunway(AIRFIELD.hangar.along, AIRFIELD.hangar.across)) && !inClearing(...onRunway(1300, 400)), 'the club\'s yard clear; the woods 400 m off stand');
 });
@@ -95,7 +102,7 @@ test('the arcade\'s sailplane from the south shore lines up on the runway, launc
   const G = createGliderPlayer({ B, pro: () => false, height: heightAt, windField: { sample: () => ({ ...w, speed: 5 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'sailplane',
-    winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l) => fields.push(l.id), birds: () => null, heli: () => null });
+    winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l, winch) => fields.push(winch ? l.id : 'parked'), birds: () => null, heli: () => null });
   assert.ok(G.swap().ok);
   const step = () => { G.camera(DT, {}, null); G.step(DT); };
   step();

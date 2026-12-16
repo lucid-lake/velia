@@ -118,8 +118,6 @@ export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.42, wob: 0
 // a falling twig from a struck crown (crashFx kind 7): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
 // a clump of needles (kind 1) a sliver needleAspect as wide as long, never a round dot
 export const TWIG = Object.freeze({ len: 0.18, aspect: 0.22, needleAspect: 0.4, spin: 7, alb: Object.freeze([0.16, 0.1, 0.05]) });
-// a speed line's width on the screen (px)
-export const SPEED_LINE_PX = 1.2;
 // the motes' colours (linear, by kind): a thermal's pollen, a crown's needles (a brown-green: dead and live needles mixed, lit as
 // leaves, never black specks nor pale dots), the ground's dust (the dry soil's brown, a haze, never a white cloud), the crash's spray (a grey-blue: water, never snow-white), the feet's spray
 export const MOTE_ALB = Object.freeze([[0.9, 0.82, 0.62], [0.14, 0.15, 0.06], [0.34, 0.27, 0.19], [0.55, 0.62, 0.66], [0.85, 0.9, 0.95]].map(Object.freeze));   // the thermals' 160, then the feet's spray (sim/glider/skim.js) or the crash's particles (sim/glider/crashFx.js)
@@ -312,8 +310,13 @@ export const FRAME_LOOK = Object.freeze({ gelcoat: Object.freeze([0.36, 0.355, 0
   coat: 0.11, wallCoat: 0.02, rough: 0.7, occ: Object.freeze([1.0, 0.8, 0.45]), grime: Object.freeze([0.07, 0.056, 0.04]), streak: 0.6,
   streakM: Object.freeze([0.06, 0.005]), scuff: Object.freeze({ cellM: Object.freeze([0.035, 0.0007]), cut: 0.74, dark: 0.4, slant: 0.04 }),
   seal: Object.freeze([0.016, 0.015, 0.014]), through: 0.97, frost: 0.2, gloss: 0.06, tube: Object.freeze([0.10, 0.10, 0.10]) });
-// the yaw string's wool (linear): its red, the share of the sky's light through its fibres
-export const WOOL = Object.freeze({ dye: Object.freeze([0.26, 0.005, 0.008]), through: 0.15 });
+// the yaw string's wool (linear): its matte red-orange dye, the share of the sky's light through its fibres; the yarn as drawn (the
+// model's strip is its centre line: render/sailplaneMesh.js YAW_STRING): w its width (m) at the tape and at the free end, tuftM the
+// frayed end's spread, bendM its lazy double bend across the pane (wool never lies ruled straight), flutter: the free end's flutter
+// over YAW_STRING.flutterM, in two beats; ply: the two plies' twist (its pitch, m, and how much darker a valley reads), round: how
+// much darker the yarn's flanks turn from the light, fibre: its fibres' mottle
+export const WOOL = Object.freeze({ dye: Object.freeze([0.23, 0.024, 0.012]), through: 0.15, w: Object.freeze([0.0065, 0.0045]), tuftM: 0.004, bendM: 0.009, flutter: 2.2,
+  ply: Object.freeze({ pitchM: 0.009, dark: 0.35 }), round: 0.55, fibre: 0.3 });
 // the power of the canopy's section where the yaw string lies (render/sailplaneMesh.js BODY's rows there), for its swing along the pane
 const YAW_PANE_E = 2.45;
 // the reach along z (m) over which the canopy's smooth normal takes its slope (render/glider.js glassN)
@@ -540,9 +543,17 @@ fn podSlope(p: vec3f) -> vec2f {
   // the yaw string streams aft from its tape: its free end (u 1) swung across the glass by the slip (render/yawString.js) and
   // fluttering with the airspeed, lying on the pane as it goes: down the section's curve away from the centre line (the canopy's
   // top over the section, sailSec; its power the cockpit's sections' YAW_PANE_E)
+  // The yarn itself (WOOL): the model's thin strip is its centre line (mid: as built, render/sailplaneMesh.js YAW_STRING's curl), drawn
+  // as wide as wool with a frayed tuft at the free end, lying in a lazy double bend; side: the strip's edge (the fragment's share across)
+  var woolSide = 0.0;
   if (sl == ${SLOT.wool}u) {
+    let mid = ${f(YAW_STRING.curlM)} * pow(uc.x, 1.3);
+    let side = sign(p.x - mid);
+    let half = 0.5 * mix(${f(WOOL.w[0])}, ${f(WOOL.w[1])}, uc.x) + ${f(WOOL.tuftM / 2)} * smoothstep(0.86, 1.0, uc.x);
+    let lie = mid + ${f(WOOL.bendM)} * uc.x * sin(uc.x * 5.4);
+    p.x = lie + side * half; woolSide = side;
     let along = max(p.z - ${f(SAIL_CANOPY.z0 + YAW_STRING.at)}, 0.0);
-    p.x += along * tan(GI[${GR}].z) + ${f(YAW_STRING.flutterM)} * uc.x * sin(GI[3].w * 31.0 - uc.x * 4.0) * clamp(GI[3].z / 30.0, 0.0, 1.5);
+    p.x += along * tan(GI[${GR}].z) + ${f(YAW_STRING.flutterM * WOOL.flutter)} * uc.x * (sin(GI[3].w * 31.0 - uc.x * 4.0) + 0.5 * sin(GI[3].w * 53.0 - uc.x * 9.0 + 2.6)) * clamp(GI[3].z / 30.0, 0.0, 1.5);
     let sec = sailSec(p.z); let q = clamp(abs(p.x) / sec.y, 1e-6, 1.0);
     p.y -= sec.z * (1.0 - pow(max(1.0 - pow(q, ${f(YAW_PANE_E)}), 1e-6), ${f(1 / YAW_PANE_E)}));
   }
@@ -566,7 +577,7 @@ fn podSlope(p: vec3f) -> vec2f {
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   // lp: the wing frame's point, the head's own frame for the helmet, the visor and the sailplane pilot's head (where their paint is drawn), the
   // canopy's unswung; wf, wn: the wing frame's point and normal (the pilot's light: render/pilotLight.js)
-  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, inHead || sl >= ${SLOT.cell}u); o.slot = sl; o.uc = uc; o.ao = ao; o.cut = GI[8][min(lvl, 2u)];
+  var o: GV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = select(p, pIn, inHead || sl >= ${SLOT.cell}u); o.slot = sl; o.uc = select(uc, vec2f(uc.x, woolSide), sl == ${SLOT.wool}u); o.ao = ao; o.cut = GI[8][min(lvl, 2u)];
   // rp: the point from the eye, the turn and the offset summed apart (small numbers for the harness's bump: render/kayaks.js bumpN)
   o.wf = p; o.wn = n; o.rp = vec3f(dot(r0.xyz, p), dot(r1.xyz, p), dot(r2.xyz, p)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz); return o;
 }
@@ -1264,9 +1275,15 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
     }
     case ${SLOT.wool}u: {
       // the yaw string: a strand of red wool on the pane, lit from the sky over it whichever face the eye sees (a round strand, never
-      // its shaded underside), the light through its fibres from behind
+      // its shaded underside), the light through its fibres from behind. Its yarn (WOOL): two plies twisted (a valley between them
+      // every pitch, gone once a pixel spans it), its fibres' mottle, its round flanks darker than its crown (wc: its share across)
       let up = select(n, -n, dot(n, normalize(F.cam.xyz - v.world)) > 0.0);
-      col = shadeM(v.world, up, ${v3(WOOL.dye)}, 0.9, 0.0, 0.8, 1.0, 0.0) + ${v3(WOOL.dye)} * ${f(WOOL.through)} * (ambientAt(up) + sunPerp() * max(dot(up, normalize(F.sun.xyz)), 0.0)) / PI * skyMul;
+      let wc = v.uc.y; let wu = v.uc.x * ${f(YAW_STRING.len / WOOL.ply.pitchM)};
+      let plyOn = 1.0 - smoothstep(0.25, 0.6, fwidth(wu));
+      let ply = 0.5 + 0.5 * sin(6.2831853 * (wu + 0.35 * wc));
+      let fibre = gn(vec2f(v.uc.x * 150.0, wc * 2.0 + 7.0));
+      let dye = ${v3(WOOL.dye)} * (1.0 - ${f(WOOL.ply.dark)} * (1.0 - ply) * plyOn) * (${f(1 - WOOL.fibre / 2)} + ${f(WOOL.fibre)} * fibre) * (${f(1 - WOOL.round)} + ${f(WOOL.round)} * sqrt(max(1.0 - wc * wc, 0.0)));
+      col = shadeM(v.world, up, dye, 0.9, 0.0, 0.8, 1.0, 0.0) + dye * ${f(WOOL.through)} * (ambientAt(up) + sunPerp() * max(dot(up, normalize(F.sun.xyz)), 0.0)) / PI * skyMul;
     }
     case ${SLOT.tyre}u: { col = shadeM(v.world, n, vec3f(0.018, 0.018, 0.019), 0.85, 0.0, 0.3, 0.6, 0.0); }
     case ${SLOT.frame}u: {
@@ -1423,26 +1440,11 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
 // a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray, 7 a twig, 8 the
-// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye; 5 a speed
-// line's head and 6 its tail, the next record: sim/glider/speedLines.js, a thin ribbon from the head, bright, to the tail, clear, lit as
-// the skim's drops)
+// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye)
 struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
-// a speed line: its head's record h and its tail's t, a ribbon SPEED_LINE_PX wide on the screen; a tail's own instance draws nothing
-fn speedLine(h: vec4f, t: vec4f, alpha: f32, vi: u32, isTail: bool) -> MV {
-  var o: MV; o.kind = 4u; o.world = h.xyz; o.q = vec2f(0.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0); o.a = 0.0; o.pos = vec4f(0.0, 0.0, 2.0, 1.0);
-  let a = F.viewProj * vec4f(h.xyz, 1.0); let b = F.viewProj * vec4f(t.xyz, 1.0);
-  if (isTail || a.w < 0.5 || b.w < 0.5) { return o; }
-  let aspect = F.res.x / F.res.y;
-  let dir = normalize((b.xy / b.w - a.xy / a.w) * vec2f(aspect, 1.0) + vec2f(1e-6, 0.0));
-  let nrm = vec2f(-dir.y, dir.x) / vec2f(aspect, 1.0);
-  let atTail = (vi & 1u) == 1u; let c = select(a, b, atTail);
-  o.pos = vec4f(c.xy + nrm * (${f(SPEED_LINE_PX)} / F.res.y) * o.q.y * c.w, c.zw); o.a = select(alpha, 0.0, atTail); o.world = select(h.xyz, t.xyz, atTail);
-  return o;
-}
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
   let kind = u32(clamp(floor(m.w * 0.5), 0.0, 8.0));
-  if (kind == 5u || kind == 6u) { return speedLine(m, MO[min(ii + 1u, ${MOTES_MAX - 1}u)], m.w - 2.0 * f32(kind), vi, kind == 6u); }
   let alpha = m.w - 2.0 * f32(kind);
   var o: MV; o.q = corner; o.kind = kind;
   // the foam sheet (FOAM_SHEET): a quad flat on the lake, its radius the record's y

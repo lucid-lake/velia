@@ -3,7 +3,8 @@
 // wider up close; far off a thin floor, fainter with distance), no glow, no pulse, no flash. The ring run's next gate is one thin ring,
 // the one after the same ring fainter, no other, and a few quiet chevrons in the air along the line between them; a passed gate fades
 // out in GATES.fadeS. The proximity run's start and end banners (two posts and two bars, the next one bright); the landing's three
-// rings painted on the ground. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' ribbons
+// rings laid on the ground they cross (a smooth line just over it, so on a sloping rock no ring hangs in the air or cuts the frame), as
+// slim and as calm as a gate's ring. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' ribbons
 // (RACE_LINES_WGSL: depth-tested, no depth written, premultiplied); the segments are rewritten only when the next gate changes and
 // while a passed gate fades. Outside a course nothing is recorded and no buffer is held: the course's set makes its segments' buffer, and
 // its end (setCourse(null): the course dropped, air mode left) gives it back.
@@ -20,12 +21,14 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 const DEG = Math.PI / 180;
 export const MAX_GATE_SEGMENTS = 256;
 // linear RGB and alpha: the game's warm accent (the brand's amber) against the cool lake; the painted rings amber round a cream centre;
-// w: the lines' widths in metres (the one after the next: the same width, only fainter); fadeS: a passed gate's fade
+// w: the lines' widths in metres (the one after the next: the same width, only fainter; paint: the landing's rings, seen from a few
+// metres at the touchdown, so a third of a gate's ring); layM: the painted rings' lift off the ground, layRun: the points each way their
+// height is smoothed over; fadeS: a passed gate's fade
 export const GATES = Object.freeze({
-  ringSegs: 64, chevrons: 3, chevronM: 6, targetSegs: 48, postM: 40, barsM: Object.freeze([18, 36]), fadeS: 0.35,
+  ringSegs: 64, chevrons: 3, chevronM: 6, targetSegs: 48, layM: 0.05, layRun: 4, postM: 40, barsM: Object.freeze([18, 36]), fadeS: 0.35,
   ink: Object.freeze({ next: Object.freeze([1.0, 0.36, 0.02, 0.95]), after: Object.freeze([1.0, 0.36, 0.02, 0.4]), chevron: Object.freeze([1.0, 0.36, 0.02, 0.3]),
-    paint: Object.freeze([1.0, 0.36, 0.02, 0.9]), centre: Object.freeze([0.95, 0.90, 0.76, 0.9]) }),
-  w: Object.freeze({ ring: 0.3, chevron: 0.2, banner: 0.3, paint: 0.4 }),
+    paint: Object.freeze([1.0, 0.36, 0.02, 0.6]), centre: Object.freeze([0.95, 0.90, 0.76, 0.6]) }),
+  w: Object.freeze({ ring: 0.3, chevron: 0.2, banner: 0.3, paint: 0.09 }),
 });
 const pack = (c) => ((Math.round(c[0] * 255) & 255) | ((Math.round(c[1] * 255) & 255) << 8) | ((Math.round(c[2] * 255) & 255) << 16) | ((Math.round(c[3] * 255) & 255) << 24)) >>> 0;
 
@@ -79,8 +82,22 @@ export function gateSegments(course, next, groundAt, out, passed = null) {
     });
   }
   if (course.type === 'spot') {
-    const [x, z] = course.target.at, y = Math.max(0, groundAt(x, z));
-    course.target.rings.forEach((r, i) => circle([x, y, z], [1, 0, 0], [0, 0, 1], r, GATES.targetSegs, W.paint, i === 0 ? I.centre : I.paint));
+    // each ring a true circle in plan, its height a smooth line just over the ground it crosses: the ground's height round the ring,
+    // its highest within layRun points each way, then the mean of those over the same run (so it is never under the ground, and a
+    // boulder lifts it in one calm arc)
+    const [x, z] = course.target.at, k = GATES.targetSegs, m = GATES.layRun, g = new Float32Array(k), top = new Float32Array(k);
+    course.target.rings.forEach((r, i) => {
+      const at = (j) => { const a = (2 * Math.PI * j) / k; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; };
+      for (let j = 0; j < k; j++) { const q = at(j); g[j] = Math.max(0, groundAt(q[0], q[1])); }
+      for (let j = 0; j < k; j++) { let t = -Infinity; for (let d = -m; d <= m; d++) t = Math.max(t, g[(j + d + k) % k]); top[j] = t; }
+      let p = null;
+      for (let j = 0; j <= k; j++) {
+        let y = 0; for (let d = -m; d <= m; d++) y += top[(j + d + 2 * k) % k];
+        const q = at(j), v = [q[0], y / (2 * m + 1) + GATES.layM, q[1]];
+        if (p) seg(p, v, W.paint, i === 0 ? I.centre : I.paint);
+        p = v;
+      }
+    });
   }
   return n;
 }

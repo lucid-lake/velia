@@ -22,6 +22,19 @@ test('a tree a layer, in the same order as the cards\' shapes; deterministic (a 
   assert.deepEqual(Buffer.from(again.I.buffer), Buffer.from(M[3].I.buffer));
 });
 
+test('the shrub is low, uneven brush: its leaves under two thirds of the frame\'s height, its outline far from a disc, darker than a pine\'s needles', () => {
+  const m = M.find((x) => x.id === 'shrub'), bins = new Array(12).fill(0);
+  let top = 0;
+  for (let i = 0; i < m.nv; i++) {
+    const v = vtx(m, i); if (v.kind !== KIND.leaf) continue;
+    top = Math.max(top, v.p[1]);
+    const b = Math.floor((Math.atan2(v.p[2], v.p[0]) + Math.PI) / (2 * Math.PI) * 12) % 12; bins[b] = Math.max(bins[b], Math.hypot(v.p[0], v.p[2]));
+  }
+  assert.ok(top <= 0.66, `the brush stands ${top.toFixed(2)} of its frame (a dome stood 0.9)`);
+  assert.ok(Math.min(...bins) / Math.max(...bins) < 0.7, `the outline's reach by direction ${bins.map((x) => x.toFixed(2))}: a round mound's is even`);
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], needle = (id) => SHAPES.find((x) => x.id === id).needle;
+  assert.ok(lum(needle('shrub')) < lum(needle('pine')), 'the brush under the stand is darker than the pines\' needles: never lime on bare ground');
+});
 test('Cold Smoke\'s build: about ninety boughs on a fir, tiers with sky between, a visible trunk; no snow kind; a snag has no needles', () => {
   const by = Object.fromEntries(M.map((m) => [m.id, m]));
   assert.ok(by.redfir.boughs >= 90 && by.redfir.boughs <= 140, `red fir ${by.redfir.boughs} boughs`);
