@@ -2,7 +2,7 @@
 // the grid's pixel cap and the march's cost cap, the 2 × 2 pattern and its jitter, and the scattering sum the key and the march share.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves } from '../sim/cloudsNear.js';
+import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge } from '../sim/cloudsNear.js';
 import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
 import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
@@ -63,7 +63,7 @@ test('the modelling reaches a kilometre: the fine octaves are whole at 1 km (the
   assert.ok(b <= NEAR.handM - NEAR.blendM, 'gone before the blend');
   assert.ok(NEAR.fine.edge > 0 && NEAR.fine.edge < 1 && NEAR.fine.amp > 0.3, 'the edge remap and the stronger erosion are set');
   const wgsl = MARCH_WGSL('struct Frame { x: vec4f }');
-  assert.ok(wgsl.includes(`, ${NEAR.fine.edge} * k)`) && wgsl.includes(`* ${NEAR.fine.amp} * k`), 'the shader reads them');
+  assert.ok(wgsl.includes(`${NEAR.fine.edge} * k)`) && wgsl.includes(`* ${NEAR.fine.amp} * k`), 'the shader reads them');
 });
 
 test('the march\'s cost cap: at most a quarter of the capped grid\'s rays a frame, each with a bounded number of density samples', () => {
@@ -143,4 +143,33 @@ test('frame: the hand-over distance in air mode with a cloud to draw; 0 in Sail,
   assert.equal(near.frame({ ...a, air: { n: 0 }, storm: { on: 1 } }), NEAR.handM, 'a storm cell counts as a cloud');
   assert.equal(near.frame({ ...a, clouds: { on: false, stats: clouds.stats } }), 0, 'the key off: no march');
   assert.equal(near.frame({ ...a, clouds: { on: true, stats: { air: { weight: 0 } } } }), 0, 'the thermal clouds weighted out');
+});
+
+test('the light through the volume: a lobe a few metres toward the sun shades the sample, and the sun\'s ray reaches through the tallest cloud', () => {
+  const taps = lightTaps();
+  assert.ok(taps[0].at - taps[0].len / 2 === 0 && taps[0].at < 20, `the first tap starts at the sample and centres ${taps[0].at} m out`);
+  for (let k = 1; k < taps.length; k++) {
+    const gap = taps[k].at - taps[k].len / 2 - (taps[k - 1].at + taps[k - 1].len / 2);
+    assert.ok(taps[k].len > taps[k - 1].len && Math.abs(gap) < 1e-9, 'each tap longer than the last, end to end');
+  }
+  const reach = taps.at(-1).at + taps.at(-1).len / 2;
+  assert.ok(reach >= 800, `the sun-ward ray covers ${reach.toFixed(0)} m: a 900 m cumulus\'s base is in its own shade at noon`);
+  assert.ok(taps.slice(0, NEAR.light.fineTaps).every((t) => t.fine) && taps.slice(NEAR.light.fineTaps).every((t) => !t.fine), 'the near taps read the eroded density');
+  // a 25 m lobe 10 to 35 m toward the sun, in the eroded density only (the coarse density is the same smooth dome either side): the
+  // lobe darkens the sample behind it, so the cloud's sunlit side shows its lobes, not a flat wash
+  const lobe = (x, fine) => (fine && x > 10 && x < 35 ? 0.8 : 0) + 0.05;
+  const open = (x) => 0.05;
+  const shade = sunOd(lobe, taps) * DECK.density - sunOd(open, taps) * DECK.density;
+  assert.ok(shade > 0.3, `the lobe adds ${shade.toFixed(2)} of optical depth toward the sun (e^-od: ${(1 - Math.exp(-shade)).toFixed(2)} darker)`);
+});
+
+test('the rim: soft frayed wisps low in the cloud, firm lobes on the crown, and the detail gone where the fine tile is', () => {
+  // a thin rim (r 0.05 .. 0.25): the base keeps it as a wisp, the crown cuts it toward a firm edge; a thick part the crown fills
+  for (const r of [0.05, 0.1, 0.2, 0.25]) assert.ok(wispEdge(r, 0.05) > wispEdge(r, 0.9), `r ${r}: ${wispEdge(r, 0.05).toFixed(3)} low vs ${wispEdge(r, 0.9).toFixed(3)} on the crown`);
+  assert.equal(wispEdge(0.1, 0), 0.1, 'a wisp at the base keeps its own density');
+  assert.ok(wispEdge(0.6, 0.9) > 0.6, 'a thick lobe on the crown reads solid');
+  assert.equal(wispEdge(0.1, 0.9), 0.1 + (0 - 0.1) * NEAR.fine.edge, 'the crown cuts a thin rim away (the firm remap)');
+  // no step: the rule is continuous in the density and the height
+  for (let r = 0; r <= 1; r += 0.01) for (let h = 0; h <= 1; h += 0.05) assert.ok(Math.abs(wispEdge(r + 0.01, h) - wispEdge(r, h)) < 0.04, `no step at r ${r.toFixed(2)}, h ${h.toFixed(2)}`);
+  for (const [r, h] of [[0.2, 0.1], [0.5, 0.9]]) assert.equal(wispEdge(r, h, 0), r, 'past the fine tile the key\'s own erosion stands');
 });

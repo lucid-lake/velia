@@ -724,6 +724,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const markPaths = (id) => (ACT_MARKS[id] ?? '').replace(/^<svg[^>]*>|<\/svg>$/g, '');   // an activity's mark (ui/activityMarks.js) as the bar's icon paths
   const ownViews = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.views ? t : null; };
   const ownFlight = () => { const t = ownCrafts()?.flight; return t ? t === 'pro' : null; };   // the glider's flight flown: Sim (true), Arcade (false); null on the boat
+  const bayWind = () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; };
   const ownCrafts = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.crafts ? t : null; };   // a played thing with crafts of its own (the glider)
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
   const viewSwitch = createViewSwitch({
@@ -756,12 +757,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       flights: () => (proOk ? FLIGHT_MODES : []), flight: () => flightOf(!!settings?.get?.('proMode')), fly: (id) => settings?.set?.('proMode', id === 'pro'),
       smoke: () => ownCrafts()?.smoking ?? null, toggleSmoke: () => ownCrafts()?.toggleSmoke() },   // the wingtip smoke's row, lit while it smokes (G)
     swap: feature('extraModes').on && { home: true, to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
-    wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });   // the bay's wind, the levels' own reference (the debug line's)
+    wind: () => ownCrafts()?.courseWind ?? bayWind() });   // the bay's wind (the levels' own reference, the debug line's); a glider course's own while one is flown
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the
   // top bar's own quick picks (the time menu's cut under its fade, the Weather menu, the wind's level)
   services.provide('conditions', { hour: () => clock.hour, date: () => PLACE.date, time: dayClock.menu, weather, levels: WIND_LEVELS,
     level: () => windPick.level(), setLevel: (n) => windPick.set(n),
-    wind: () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; } });
+    wind: bayWind });
   views.onChange(() => viewSwitch.used?.());
   // the keys panel: H or its tab, where a keyboard is the hand; the keys for what is on top of the focus stack. The stats button above
   // it opens the system stats in its place (main.js provides 'perfStats', ui/perfHud.js). Out of the way while the page loads, on the
