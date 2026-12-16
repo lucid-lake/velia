@@ -25,7 +25,7 @@
 //     over them) or −Infinity; audio: the page's sound door (the crash's voices) or null; startCarried: the start a reload carried the glider
 //     to (main.js reloadForPick), or null; smoke: the wingtip smoke's drawing (render/wingSmoke.js) or null; smokePick: G's choice kept
 //     on this device (true, or false: off until a player turns it on, in a course too); setSmoke saves G's choice; winchedOnce,
-//     setWinched: the winch launch seen once (kept); airfield(line): the airfield's props for the runway in use (render/airfieldParts.js)
+//     setWinched: the winch launch seen once (kept); airfield(line, winch): the airfield's props for the runway in use, winch: a winch launch (render/airfieldParts.js)
 //   the seam's members: active, swap(entry), back({ cut }), camera(dt, c, orbit), step(dt), pose(), view(), beds(); entering: an entry waits
 //   G.views, G.setView(id)   the top bar's camera ▾ while you fly: [[id, word, icon]] (the flown craft's views) and a pick, under the dip as C
 //   G.again(other)   the end card's Launch: a fresh Launch under the veil, in the craft other (an id, saved by setCraft) when given
@@ -367,7 +367,7 @@ export function createGliderPlayer(ctx) {
     S.run = L.ramp ? { ramp: L.ramp, t: 0, going: false, pose: {}, tipIn: TIPS.run.afterS } : null;
     // a winch launch: lined up on the runway until the cable is taken up; the craft waits at the release (sim/glider/airfield.js)
     S.winch = L.winch ? { W: createWinch(L.winch, height), cable: [], tipIn: TIPS.winch.afterS } : null;
-    ctx.airfield?.(L.winch ?? fieldLine());   // the club's props, the truck at the far end of the runway in use (render/airfieldParts.js)
+    ctx.airfield?.(L.winch ?? fieldLine(), !!L.winch);   // the club's props; the truck at the far end of the runway for a winch launch, else parked (render/airfieldParts.js)
     S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = S.pro ? -1 : TIPS.brake.afterS;
     S.flareTip = false; S.diveTip = !L.ridge && !L.ramp && !L.winch; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);

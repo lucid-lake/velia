@@ -2,11 +2,13 @@
 // ribbed sheet, a low gable roof, two of its four sliding doors run back to show the dark inside, a concrete apron), three closed glider
 // trailers (rounded fibreglass and aluminium bodies on one axle, a drawbar on a jockey wheel), three sailplanes tied down on the grass
 // (the game's own Blender airframe, render/craftModels.js: resting on the main wheel and the tail with one wingtip down, the canopy
-// under a silver cover, a rope from each wing and the tail to its stake) and the winch truck at the far end of the runway the wind
-// picks (its cab away from the field, the drum in its cage facing the gliders). Lit by the landmarks' neutral plain (kind 6), in their
+// under a silver cover, a rope from each wing and the tail to its stake) and the winch truck: for a winch launch at the far end of the
+// runway the wind picks (its cab away from the field, the drum in its cage facing the gliders), else parked in the club's yard
+// (AIRFIELD.truckPark: the runway and the taxiway stay clear for a landing). Lit by the landmarks' neutral plain (kind 6), in their
 // pipeline (render/landmarks.js addParts); built in the air pack when a launch lines up on the runway, again only when the runway flips.
-//   airfieldParts({ line, height, glb }) → { parts, stats: { verts, triangles } }   line: sim/glider/airfield.js lineup's; height(x, z):
-//     the ground (m over the lake); glb: the sailplane's model (an ArrayBuffer)
+//   airfieldParts({ line, height, glb, winch }) → { parts, stats: { verts, triangles } }   line: sim/glider/airfield.js lineup's;
+//     height(x, z): the ground (m over the lake); glb: the sailplane's model (an ArrayBuffer); winch: a winch launch uses the runway
+//     (the truck at line.winch), false: the truck parked in the yard
 import { AIRFIELD, onRunway } from '../sim/glider/airfield.js';
 import { readModel } from './craftModels.js';
 import { SLOT, VF } from './gliderMesh.js';
@@ -26,7 +28,7 @@ const LOOK = Object.freeze({
 });
 const SAIL = Object.freeze({ [SLOT.sailWing]: 'gelcoat', [SLOT.sailBody]: 'gelcoat', [SLOT.sailTail]: 'gelcoat', [SLOT.tyre]: 'tyre', [SLOT.glass]: 'cover' });
 
-export function airfieldParts({ line, height, glb }) {
+export function airfieldParts({ line, height, glb, winch = true }) {
   const parts = new Map(), ground = (x, z) => Math.max(0, height(x, z));
   const part = (name) => { if (!parts.has(name)) parts.set(name, { who: 'airfield', kind: KIND, double: false, ...LOOK[name], b: LOOK[name].a, pos: [], nrm: [], idx: [] }); return parts.get(name); };
   const push = (p, v, n) => { p.pos.push(v[0], v[1], v[2]); p.nrm.push(n[0], n[1], n[2]); };
@@ -187,9 +189,10 @@ export function airfieldParts({ line, height, glb }) {
     }
   });
 
-  // ---- the winch truck: at the runway's far end, its cab away from the field, the drum at the back facing the gliders ----
+  // ---- the winch truck: at the runway's far end, its cab away from the field, the drum at the back facing the gliders; with no winch
+  // launch, in the club's yard ----
   {
-    const [x, z] = line.winch, y = ground(x, z), yaw = line.heading, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)];
+    const [x, z] = winch ? line.winch : onRunway(...AIRFIELD.truckPark), y = ground(x, z), yaw = winch ? line.heading : Math.PI / 2, f = [Math.sin(yaw), -Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)];
     const at = (a, b) => [x + f[0] * a + s[0] * b, z + f[1] * a + s[1] * b];
     // the chassis, the cab and its glass, the drum's cage over the back axles, the drum and the fairlead's rollers
     const ch = at(1.6, 0); box('steel', ch[0], y + 0.75, ch[1], yaw, 3.6, 1.1, 0.35);
