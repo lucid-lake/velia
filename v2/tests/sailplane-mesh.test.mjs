@@ -165,7 +165,7 @@ function onEye(p) {
 const inView = (p) => { const q = onEye(p); return !!q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1; };
 
 test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, both sills running forward, the handles, the compass on the pod and its three instruments; '
-  + 'the frame\'s arch round the pod, the compass over it, the yaw string\'s taped end hidden behind the compass\'s hood', () => {
+  + 'the frame\'s arch round the pod, the compass over it, the yaw string\'s tape tab showing just over the compass\'s hood', () => {
   assert.ok(inView(SEAT.stick), 'the stick\'s grip');
   for (const z of [-1.3, -1.6]) for (const sx of [-1, 1]) { const b = bodyAt(z); assert.ok(inView([sx * (b.a - 0.03), b.yc, z]), `the ${sx > 0 ? 'right' : 'left'} sill at z ${z}`); }
   // the arch: the frame's lip over the middle at the canopy's front edge, seen over the pod's top and under the compass's middle
@@ -173,14 +173,15 @@ test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, bot
   const archTop = Math.max(...arch.map((v) => onEye(v.p)[1])), podTop = onEye([0, PANEL_POD.top, CANOPY.panelZ])[1];
   const compass = onEye([0, PANEL_POD.top + COMPASS.lift, CANOPY.panelZ + PANEL_POD.visorM + COMPASS.depth])[1];
   assert.ok(arch.length > 0 && archTop > podTop && archTop < compass, `the arch ${archTop.toFixed(3)} over the pod ${podTop.toFixed(3)}, under the compass ${compass.toFixed(3)}`);
-  // on the view from the seat, the yaw string's tape and the wool's taped end lie behind the compass's hood (under its top, within
-  // its width), so no tab or root shows against the sky; the wool runs out from behind the hood up the windscreen as in the photo
+  // on the view from the seat the yaw string's tape tab shows over the compass's hood, its lower edge tucked at the hood's top (within
+  // its width), and the wool runs from it up the windscreen as in the photo: it starts on the glass by the hood, never in the sky
   const ck = verts(sailCockpit(), 'cockpit'), C = ck.filter((v) => v.slot === SLOT.compass).map((v) => onEye(v.p));
   const hoodTop = Math.max(...C.map((q) => q[1])), brow = C.filter((q) => q[1] > hoodTop - 0.01).map((q) => q[0]);
-  const behind = (p) => { const q = onEye(p); return q[1] < hoodTop - 0.005 && q[0] > Math.min(...brow) && q[0] < Math.max(...brow); };
-  const tape = ck.filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.tape), wool = ck.filter((v) => v.slot === SLOT.wool);
-  assert.ok(tape.length > 0 && tape.every((v) => behind(v.p)), `the tape behind the hood (its top ${hoodTop.toFixed(3)}): ${tape.filter((v) => !behind(v.p)).length} of ${tape.length} points show`);
-  assert.ok(wool.filter((v) => v.u === 0).every((v) => behind(v.p)), 'the wool\'s taped end behind the hood');
+  const tape = ck.filter((v) => v.slot === SLOT.frame && Math.round(v.u) === FRAME_CODE.tape).map((v) => onEye(v.p)), wool = ck.filter((v) => v.slot === SLOT.wool);
+  const tq = tape.map((q) => q[1]), tTop = Math.max(...tq), tLow = Math.min(...tq);
+  assert.ok(tape.length > 0 && tTop > hoodTop + 0.01 && tLow < hoodTop + 0.01 && tape.every((q) => q[0] > Math.min(...brow) && q[0] < Math.max(...brow)),
+    `the tape from ${tLow.toFixed(3)} to ${tTop.toFixed(3)} over the hood's top ${hoodTop.toFixed(3)}`);
+  assert.ok(wool.filter((v) => v.u === 0).every((v) => { const q = onEye(v.p)[1]; return q > tLow && q < tTop; }), 'the wool\'s taped end under the tape');
   const tip = Math.max(...wool.map((v) => onEye(v.p)[1]));
   assert.ok(tip > hoodTop + 0.15 && tip < 1, `the wool up the windscreen over the hood to ${tip.toFixed(3)}`);
   for (const k of KNOBS.filter((k) => k.code === 'airbrake' || k.code === 'release')) assert.ok(inView(k.to), `the ${k.code} handle`);
@@ -205,6 +206,11 @@ test('the compass sits on its post on the pod\'s top, inside the canopy, its fac
   const brow = C.filter((v) => v.u > 1.5 && v.p[1] > housingTop - 0.2 * COMPASS.r * COMPASS.boxH);
   assert.ok(Math.max(...brow.map((v) => Math.abs(v.p[0]))) > 1.05 * hw && Math.max(...brow.map((v) => v.p[1])) > housingTop + 0.5 * COMPASS.hood.rise,
     `the hood ${Math.max(...brow.map((v) => Math.abs(v.p[0]))).toFixed(3)} wide over the housing's ${hw.toFixed(3)}, its top ${Math.max(...brow.map((v) => v.p[1])).toFixed(3)}`);
+  // the window's round bezel ring proud of the housing's face (COMPASS.ring), black satin, as the photo's compass carries it
+  const o = [0, PANEL_POD.top + COMPASS.lift, CANOPY.panelZ + PANEL_POD.visorM + COMPASS.depth], ringR = 1.04 * COMPASS.r + COMPASS.ring[0];
+  const ring = verts(sailCockpit(), 'cockpit').filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.satin
+    && Math.abs(Math.hypot(v.p[0] - o[0], v.p[1] - o[1], v.p[2] - o[2]) - ringR) < COMPASS.ring[1] + 0.001);
+  assert.ok(ring.length > 40 && Math.max(...ring.map((v) => v.p[0])) > 0.9 * ringR && Math.min(...ring.map((v) => v.p[0])) < -0.9 * ringR, `the bezel ring round the window: ${ring.length} points`);
   for (const { p } of C) { const g = glassY(p[0], p[2]); assert.ok(g == null || p[1] < g - 0.005, `under the modelled windscreen at ${p.map((v) => v.toFixed(3))}`); }
   assert.ok(bowl > 0 && face > 0 && toEye >= face / 3, `its bowl, its face toward the eye: ${toEye} of ${face}`);
   // the glass domed: the rim's normals lean out from the centre's (a flat disc glints whole in the sun)
@@ -220,19 +226,20 @@ test('the compass sits on its post on the pod\'s top, inside the canopy, its fac
 });
 
 test('the canopy\'s frame round the opening is a moulded lip rounded over its thickness (a soft bevel, never a hard cut): across it the normal '
-  + 'turns from the skin\'s round to the cockpit\'s wall, no two of its points 40° apart in their normals closer than 3 mm', () => {
+  + 'turns from the skin\'s round to the cockpit\'s wall over more than 24 mm, no two of its points 40° apart in their normals closer than 3 mm', () => {
   const lip = verts(M, 'near').filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.gelcoat && v.c < 0.03);
   const zm = (CANOPY.z0 + CANOPY.z1) / 2;
   for (const [name, slice] of [['the front frame over the pod', (p) => Math.abs(p[0]) < 0.003 && p[2] < CANOPY.z0 + 0.03],
     ['the right sill', (p) => p[0] > 0 && Math.abs(p[2] - zm) < 0.02], ['the left sill', (p) => p[0] < 0 && Math.abs(p[2] - zm) < 0.02]]) {
     const V = lip.filter((v) => slice(v.p)), deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
-    let turn = 0;
+    let turn = 0, wide = 0;
     for (const a of V) for (const b of V) {
       const ang = deg(a.n, b.n); turn = Math.max(turn, ang);
-      const d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]);
+      const d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]); wide = Math.max(wide, d);
       if (ang > 40) assert.ok(d >= 0.003, `${name}: normals ${ang.toFixed(0)}° apart at ${a.p.map((x) => x.toFixed(4))} and ${b.p.map((x) => x.toFixed(4))}: a crease`);
     }
     assert.ok(V.length >= 5 && turn > 120, `${name}: ${V.length} points round the lip, turning ${turn.toFixed(0)}°`);
+    assert.ok(wide > 0.024, `${name}: the lip ${(wide * 1000).toFixed(1)} mm across, the photo's thick moulded edge`);
   }
 });
 

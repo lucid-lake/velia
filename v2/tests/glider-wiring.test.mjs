@@ -50,19 +50,26 @@ const gh = ([x, y]) => { let q = [fr(x * 0.1031), fr(y * 0.1031), fr(x * 0.1031)
 const gn = ([x, y]) => { const i = [Math.floor(x), Math.floor(y)], f = [fr(x), fr(y)], u = f.map((c) => c * c * (3 - 2 * c)), m = (a, b, t) => a + (b - a) * t;
   return m(m(gh(i), gh([i[0] + 1, i[1]]), u[0]), m(gh([i[0], i[1] + 1]), gh([i[0] + 1, i[1] + 1]), u[0]), u[1]); };
 
-test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): a grey, dirty gelcoat under the acrylic, never a '
-  + 'clean white band; a grime line by the seal, the sheen on the lip\'s bevel only, the face under it matte and darker the deeper it runs', () => {
+test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged off-white gelcoat under the acrylic, '
+  + 'matte (never a polished tube); a grime line by the seal, grime streaks and chips on the lip only; the wall under it the cockpit\'s grey, darker the deeper it runs', () => {
   const at = (dep, noise = () => 0, z = 0) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));');
-    const env = { v: { uc: { y: dep }, lp: { x: 0.3, y: -0.08, z } }, aa: 1, gn: noise, vec2f: (...a) => a, vec3f: first };
-    const L = S.lets(['dep', 'occ', 'along', 'streak', 'grime'], env), alb0 = S.expr('var alb = ', { ...env, ...L }), alb = S.expr('alb = ', { ...env, ...L, alb: alb0 });
+    const env = { v: { uc: { y: dep }, lp: { x: 0.3, y: -0.08, z } }, aa: 1e-4, gn: noise, vec2f: (...a) => a, vec3f: first };
+    const L = S.lets(['dep', 'onLip', 'occ', 'along', 'streak', 'grime', 'chip'], env), alb0 = S.expr('var alb = ', { ...env, ...L }), alb = S.expr('alb = ', { ...env, ...L, alb: alb0 });
     const { lit, cc } = S.lets(['lit', 'cc'], { ...env, ...L, alb });
     return { ...L, alb, lit, cc }; };
   const seal = at(FRAME_LOOK.edgeM[0]), lip = at(FRAME_LOOK.edgeM[1] + 0.001), face = at(FRAME_LOOK.faceM), wall = at(FRAME_LOOK.wallM * 1.5);
-  assert.ok(lip.alb < LOOK.gelcoat[0] * 0.6 && lip.alb > 0.2, `the lip's grey gelcoat ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
+  assert.ok(lip.alb < LOOK.gelcoat[0] * 0.6 && lip.alb > 0.3, `the lip's aged off-white ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
+  assert.ok(wall.alb < 0.6 * lip.alb && wall.alb > 0.1, `the wall the cockpit's grey ${wall.alb.toFixed(3)}`);
   assert.ok(seal.grime > 0.8 && seal.alb < 0.4 * lip.alb, `the grime line by the seal: ${seal.alb.toFixed(3)}`);
   assert.ok(Math.abs(lip.lit - COCKPIT_SUN.glass) < 1e-9, 'the lip lit through the smoked acrylic');
-  assert.ok(lip.cc > 3 * face.cc && face.cc <= FRAME_LOOK.wallCoat + 1e-9, `the sheen on the bevel ${lip.cc.toFixed(3)}, the face matte ${face.cc.toFixed(3)}`);
-  assert.ok(face.lit < 0.5 * lip.lit && Math.abs(wall.occ - FRAME_LOOK.occ[2]) < 1e-9 && wall.lit < face.lit, `darker down the face ${face.lit.toFixed(3)} and the walls ${wall.lit.toFixed(3)}`);
+  assert.ok(lip.cc <= 0.1 && lip.cc > 2 * face.cc && face.cc <= FRAME_LOOK.wallCoat + 1e-9 && FRAME_LOOK.rough >= 0.6,
+    `a weak sheen on the lip ${lip.cc.toFixed(3)}, the face matte ${face.cc.toFixed(3)}, the gelcoat rough ${FRAME_LOOK.rough}`);
+  assert.ok(Math.abs(wall.occ - FRAME_LOOK.occ[2]) < 1e-9 && wall.lit < face.lit && face.lit < lip.lit, `darker down the face ${face.lit.toFixed(3)} and the walls ${wall.lit.toFixed(3)}`);
+  // the streaks and chips on the lip only: at the noise's peak the lip chipped and streaked, the wall neither
+  const peakLip = at(FRAME_LOOK.lipM * 0.6, () => 1), peakWall = at(FRAME_LOOK.wallM, () => 1);
+  assert.ok(peakLip.chip === 1 && peakLip.grime > 0.5 && peakWall.chip === 0 && peakWall.grime === 0,
+    `chipped ${peakLip.chip} and streaked ${peakLip.grime} on the lip; the wall ${peakWall.chip}, ${peakWall.grime}`);
+  assert.ok(peakLip.alb < lip.alb, 'a chip darker than the gelcoat round it');
   // the grime in streaks along the edge, never dots: with the shaders' noise its patches run far longer along the edge than across it
   const runs = (vals, step) => { let n = 0; for (let i = 1; i < vals.length; i++) if ((vals[i] > 0.3) !== (vals[i - 1] > 0.3)) n++; return vals.length * step / Math.max(n, 1); };
   let along = 0, across = 0;

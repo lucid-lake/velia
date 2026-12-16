@@ -59,6 +59,10 @@ test('the sailplane\'s cockpit tub: dark in the crease where the walls meet the 
   assert.ok(Math.abs(occ(TUB.floor) - (1 - TUB.crease[0])) < 0.01 && occ(0.5) > 0.99 && Math.abs(occ(1) - (1 - TUB.sill[0])) < 0.01, `${occ(TUB.floor).toFixed(2)}, ${occ(0.5).toFixed(2)}, ${occ(1).toFixed(2)}`);
   const col = (ac) => { const S = wgslScope(W, 'let occ = '); S.lets(['occ'], { ac }); return S.expr('col = ', { shadeM: () => 1, v: { world: 0 }, n: 0, alb: 0, pocket: 0, well: 1, up: 1, ac }); };
   assert.ok(Math.abs(col(0) / col(0.5) - TUB.legs) < 0.02, `the legs' shade: ${(col(0) / col(0.5)).toFixed(2)}`);
+  // the tub darkens down from the walls into the floor (TUB.low of the walls' light), never one flat grey
+  const depth = (up) => { const S = wgslScope(W, 'let occ = '); S.lets(['occ'], { ac: 0.5 }); return S.expr('col = ', {
+    shadeM: () => 1, v: { world: 0 }, n: 0, alb: 0, pocket: 0, well: 0, up, ac: 0.5 }); };
+  assert.ok(Math.abs(depth(0) / depth(1) - TUB.low) < 1e-9 && TUB.low < 0.8, `the floor ${(depth(0) / depth(1)).toFixed(2)} of the walls' light`);
   const bond = (ac) => wgslScope(W, 'let occ = ').lets(['bond'], { ac, aa: 1e-4, gline: (d, w, a) => (1 - Math.min(1, Math.abs(d) / Math.max(w, a))) * Math.min(1, w / a) }).bond;
   assert.ok(bond(TUB.bond[0]) > 0.9 && bond(0.6) === 0, 'the bond line just under the sills');
 });
@@ -132,6 +136,23 @@ test('the pod\'s paint worn through only in its worn patches, as ragged flecks a
   }
 });
 
+test('the instruments\' dials as a club sailplane\'s: each a scale of eight or more majors with fine graduations between and a figure at '
+  + 'each, the needle\'s own range on it; the figures inside the graduations, clear of the hub; the airspeed\'s green and yellow arcs on its scale', () => {
+  for (const [k, [a0, step, majors, minors]] of PANEL.dials.entries()) {
+    const r = PANEL_POD.gauges[k][2];
+    assert.ok(majors >= 8 && minors >= 2 && (majors - 1) * step <= 360 + 1e-9, `dial ${k}: ${majors} majors, ${minors} steps between`);
+    assert.ok((PANEL.numeral[0] + PANEL.numeral[2]) * r < 0.72 * r && (PANEL.numeral[0] - PANEL.numeral[2]) * r > 0.006, `dial ${k}'s figures inside the graduations, off the hub`);
+    assert.ok(PANEL.numeral[3] < PANEL.numeral[1] * r, 'a fine stroke');
+  }
+  // the needles' own ranges (render/glider.js ang): the vario ±5 m/s at ±135° from nine o'clock, the airspeed 0 to 140 kn round 300° from −150°,
+  // the altimeter a turn a 1000 ft: each scale's ends where its needle reads them
+  const [va, as, al] = PANEL.dials;
+  assert.ok(va[0] === -90 - 27 * 5 && va[1] === 27 && va[4] === -5 && va[4] + (va[2] - 1) * va[5] === 5, 'the vario\'s scale');
+  assert.ok(as[0] === -150 && Math.abs((as[2] - 1) * as[1] - 300) < 1e-9 && (as[2] - 1) * as[5] === 140, 'the airspeed\'s scale');
+  assert.ok(al[1] * al[2] === 360 && al[2] * al[5] === 10, 'the altimeter\'s');
+  assert.ok(PANEL.arcs[0][0] < PANEL.arcs[0][1] && PANEL.arcs[0][1] === PANEL.arcs[1][0] && PANEL.arcs[1][1] < as[2] - 1, 'the green arc into the yellow, under the never-exceed');
+});
+
 test('the compass\'s domed glass mirrors the sky under a white card\'s light: a bright sky near the sun never fills the dome', () => {
   const envL = (bright) => wgslScope(W, 'let cardLit = ').lets(['envL'], { env: 0, envAt: () => 0, R: 0, dot: () => bright, cardLit: 1 }).envL;
   assert.equal(envL(5), COMPASS_GLASS.envMax); assert.equal(envL(0.1), 0.1);
@@ -141,8 +162,10 @@ test('the compass\'s domed glass mirrors the sky under a white card\'s light: a 
 test('the canopy from the seat: the side panes mirror the lit tub, ahead the black pod; its frame a band along the sills', () => {
   const low = (fwd) => wgslScope(W, 'let fwd = dot(R').lets(['fwd', 'tubLit', 'low'], { dot: () => fwd, R: 0, GI: [{ z: 0 }, { z: 0 }, { z: 0 }], normalize: () => 0, vec3f: ch(1), ambientAt: () => 1, sunPerp: () => 1, n: 0 }).low;
   assert.ok(low(0) > 0.05 && low(0) / low(1) > 8, `the tub's pale mirror at the sides ${low(0).toFixed(3)}, dark ahead ${low(1).toFixed(4)}`);
-  const frame = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002 }).frame;
+  const frame = (x, inside = false) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'fW', 'frame'], { v: { uc: { x, y: 0.5 } }, fwidth: () => 0.002, inside }).frame;
   assert.ok(frame(SAIL_GLASS.frameW / 2) === 1 && frame(0.3) === 0 && SAIL_GLASS.frameW >= 0.02, 'a frame a few centimetres wide along each sill');
+  // from the seat the band narrows to the seal's line, so the gelcoat's lip meets the glass with no black sill outboard of it
+  assert.ok(frame(SAIL_GLASS.frameIn / 2, true) === 1 && frame(SAIL_GLASS.frameW / 2, true) === 0 && SAIL_GLASS.frameIn <= SAIL_GLASS.frameW / 3, 'a thin band from the seat');
   assert.ok(SAIL_GLASS.tubRefl > 0.3, 'the acrylic carries the cockpit');
 });
 

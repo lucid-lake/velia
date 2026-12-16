@@ -163,7 +163,7 @@ ROWS = B['rows']
 # shell's inside kept: round the opening, from the front frame (less ahead, hidden by the bulkhead there) back to the canopy's back
 # edge, over the sills; the rubber seal along the opening's edge where the canopy sits on the frame (its radius, segments round it,
 # a ring at every sealStep-th point of the edge)
-SHELL = {'thickM': 0.022, 'bevelM': 0.009, 'bevelSeg': 3, 'subdiv': 1, 'ahead': 0.04, 'below': 0.01, 'sealR': 0.0035, 'sealSeg': 6, 'sealStep': 2}
+SHELL = {'thickM': 0.028, 'bevelM': 0.011, 'bevelSeg': 3, 'subdiv': 1, 'ahead': 0.04, 'below': 0.01, 'sealR': 0.0035, 'sealSeg': 6, 'sealStep': 2}
 FRAME = C['FRAME_CODE']
 # the root fairing (m): its radius at the root chord's middle, tapering to none at the leading edge by the power taper on the chord's
 # sine, never over half the room to the fuselage's top over the wing; the fin's fillet into the boom: its radius at the fin's thickest
@@ -495,16 +495,19 @@ def compass(P, seg):
     win = [add(o, add(mul(e1, 1.04 * r * math.cos(2 * math.pi * i / seg)), mul(e2, 1.04 * r * math.sin(2 * math.pi * i / seg)))) for i in range(seg)]
     P.ring_loft([square(0.0, 0.88, 0.9), square(lip, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
     P.ring_loft([win, square(0.0, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
-    # the hood: a brow across the housing's top (COMPASS.hood), wider than it, from the window's plane out past the shade's lip
-    Hd = K['hood']; hy0, hy1 = Hd['y0'] * hh, hh + Hd['rise']
-    def brow(d):
+    # the hood: a brow across the housing's top (COMPASS.hood), wider than it, from the window's plane out past the shade's lip, its
+    # corners rounded and its face's edge bevelled (the face inset by bevelM, a bevelM back from the front)
+    Hd = K['hood']; hy0, hy1 = Hd['y0'] * hh, hh + Hd['rise']; bv = Hd['bevelM']
+    def brow(d, inset=0.0):
         t = [2 * math.pi * i / seg for i in range(seg)]
-        return [add(add(o, mul(ax, -d)), add(mul(e1, Hd['kx'] * hw * sp(math.cos(a), 24)), mul(e2, (hy0 + hy1) / 2 + (hy1 - hy0) / 2 * sp(math.sin(a), 24))))
+        return [add(add(o, mul(ax, -d)), add(mul(e1, (Hd['kx'] * hw - inset) * sp(math.cos(a), Hd['round'])), mul(e2, (hy0 + hy1) / 2 + ((hy1 - hy0) / 2 - inset) * sp(math.sin(a), Hd['round']))))
                 for a in t]
-    P.ring_loft([brow(lip - Hd['reach']), brow(0.0)], 'compass', lambda k, i: (2.0, 0), True, True)
+    P.ring_loft([brow(lip - Hd['reach'], bv), brow(lip - Hd['reach'] + bv), brow(0.0)], 'compass', lambda k, i: (2.0, 0), True, True)
     # the lamp's slot across the hood's face: a black satin recess (slot frame, satin)
     disc(P, add(o, add(mul(ax, Hd['reach'] - lip + 0.0006), mul(e2, (hy0 + hy1) / 2))), e1, e2, Hd['slot'][0] * Hd['kx'] * hw, Hd['slot'][1] * (hy1 - hy0) / 2,
          16, 'frame', lambda x, y: (FRAME['satin'], 0), ex=8)
+    # the window's bezel: a round black satin ring proud of the housing's face round the sphere (COMPASS.ring)
+    torus(P, add(o, mul(ax, K['ring'][1])), ax, 1.04 * r + K['ring'][0], K['ring'][1], 28, 4, 'frame', FRAME['satin'])
     for sx in (-1, 1):
         for sy in (-1, 1):
             at = add(o, add(mul(ax, 0.0006), add(mul(e1, sx * K['screw'][0] * hw), mul(e2, sy * K['screw'][0] * hh))))
@@ -551,22 +554,23 @@ def on_glass(glass):
     z0 = C['CANOPY']['z0'] + Y['at']; tw, tl = Y['tape']
     # the wool: thinning toward its free end and bowed across as it lies (YAW_STRING.tipW, curlM)
     def wool(k, side):
-        t = k / Y['n']; return drop(Y['curlM'] * t * t + side * Y['w'] / 2 * lerp(1.0, Y['tipW'], t), z0 + Y['len'] * t, Y['liftM'])
+        t = k / Y['n']; return drop(Y['curlM'] * t ** 1.3 + side * Y['w'] / 2 * lerp(1.0, Y['tipW'], t), z0 + Y['len'] * t, Y['liftM'])
     GLASS_AT['wool'] = [[wool(k, side) for side in (-1, 1)] for k in range(Y['n'] + 1)]
-    # the tape across the wool's end: from just ahead of it back over its first centimetres
-    GLASS_AT['tape'] = [[drop((i / 3 - 0.5) * 2 * tw, z0 + (j / 2 - 0.2) * 2 * tl, Y['tapeLiftM']) for i in range(4)] for j in range(3)]
+    # the tape across the wool's end: from just ahead of it (YAW_STRING.ahead of its length) back over its first centimetres
+    GLASS_AT['tape'] = [[drop((i / 3 - 0.5) * 2 * tw, z0 + (j / 2 - Y['ahead']) * 2 * tl, Y['tapeLiftM']) for i in range(4)] for j in range(3)]
 
 def yaw_string(P):
+    Y = C['YAW_STRING']
     """The red wool taped on the glass ahead of the pilot: a strip lying aft on the pane (on_glass) from its taped end (u 0) to its
     free end (u 1), the shader streaming it in the airflow and swinging it with the slip; the clear tape over its end (slot frame,
-    the tape's code; c its share across, the shader's edge)."""
+    the tape's code plus its share along by YAW_STRING.tapeU; c its share across, the shader's edges and the wool under it)."""
     W = GLASS_AT['wool']; n = len(W) - 1
     ids = [(P.pt(a), P.pt(b)) for a, b in W]
     for k in range(n):
         a, b = ids[k], ids[k + 1]
         P.face([a[0], b[0], b[1], a[1]], 'wool', [(k / n, 0), ((k + 1) / n, 0), ((k + 1) / n, 0), (k / n, 0)])
     T = GLASS_AT['tape']
-    P.grid(T, [[(FRAME['tape'], i / 3) for i in range(4)] for _ in T], 'frame')
+    P.grid(T, [[(FRAME['tape'] + Y['tapeU'] * j / (len(T) - 1), i / 3) for i in range(4)] for j in range(len(T))], 'frame')
 
 def headrest_post(P, seg):
     """The headrest's post from the seat shell's top to the pad (slot seat, u its part)."""
