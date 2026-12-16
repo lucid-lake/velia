@@ -4,8 +4,8 @@
 #   the hang glider: the sail (its batten pockets raised over the top surface), the nose cone and the keel pocket as smooth cloth
 #     bodies, the keel, the control frame's streamlined downtubes and basetube (aerofoil sections, end plugs, the moulded corner
 #     brackets and the apex bracket with their bolts), the hang strap, the carabiner and the suspension straps, the harness's pod as
-#     one cloth body on the posed figure (its rings blended smooth along it; its folds, zips and webbing are the shader's, which moves
-#     its skin), the helmet
+#     one cloth bag over the posed figure (spanning its hollows, its rings blended smooth along it; its folds, zips and webbing are the
+#     shader's, which moves its skin), the helmet
 #   the paraglider: the canopy, the risers as flat webbing with their steel maillons, the seated harness (the back protector as a
 #     rounded airbag, the seat, the reserve under it, the side panels wrapping the hips, the leg loops, the shoulder and chest straps,
 #     the carabiners), the helmet
@@ -118,6 +118,18 @@ def smooth_loft(P, stations, n, per, slot, slot_at=None):
             P.face([ids[at][j], ids[at][i], c] if d < 0 else [ids[at][i], ids[at][j], c], slot, [(0, 0)] * 3)
     return rows
 
+def pod_envelope(stations):
+    """The harness pod's cloth as one bag over the posed figure's stations: at each station the outline of its neighbours' (its top,
+    its belly and its width the fullest of the three), so the cloth spans the waist and the backs of the knees as a pod's does instead
+    of pinching into each hollow (a stack of segments); the ends and the tail kept as they are."""
+    out = []
+    for i, st in enumerate(stations):
+        if i < 2 or i >= len(stations) - 3: out.append(dict(st)); continue
+        nb = stations[i - 1:i + 2]
+        top = max(q['y'] + q['b'] for q in nb); low = min(q['y'] - q['b'] for q in nb)
+        out.append(dict(st, y=(top + low) / 2, b=(top - low) / 2, a=max(q['a'] for q in nb)))
+    return out
+
 def patches(groups):
     parts = {}
     for p in S['patches']:
@@ -138,7 +150,8 @@ def hang():
     keel = ([0, H['keelY'] - 0.02, H['noseZ'] + 0.02], [0, H['keelY'] - 0.02, H['noseZ'] + H['keelM']])
     # ── near: the frame ──
     Fr = Part()
-    for q in range(6): tube(Fr, [0, keel[0][1], keel[0][2] + (keel[1][2] - keel[0][2]) * q / 6], [0, keel[0][1], keel[0][2] + (keel[1][2] - keel[0][2]) * (q + 1) / 6], 0.026, 16, 'tube', cap0=q == 0, cap1=q == 5)
+    kz = lambda q: [0, keel[0][1], keel[0][2] + (keel[1][2] - keel[0][2]) * q / 6]
+    for q in range(6): tube(Fr, kz(q), kz(q + 1), 0.026, 16, 'tube', cap0=q == 0, cap1=q == 5)
     tube(Fr, [0, H['keelY'] - 0.03, H['noseZ'] - 0.02], [0, H['keelY'] - 0.03, H['noseZ'] + 0.12], 0.026, 12, 'fitting', cap0=True, cap1=True, r1=0.012)
     for s in (1, -1):
         streamlined(Fr, top(s), base(s), F['dt'], 16, 'tube', 'fitting', along=4)
@@ -163,7 +176,7 @@ def hang():
     parts[('near', 'cloth')] = Cl
     # ── near: the harness ──
     Pd = Part(); n = C['POD_ROUND']
-    rows = smooth_loft(Pd, C['POD'], n, C['POD_SUB'], 'pod', lambda k, i: 'chute' if 3 <= k <= 4 and 16 * n <= i * 24 <= 20 * n else 'pod')
+    rows = smooth_loft(Pd, pod_envelope(C['POD']), n, C['POD_SUB'], 'pod', lambda k, i: 'chute' if 3 <= k <= 4 and 16 * n <= i * 24 <= 20 * n else 'pod')
     parts[('near', 'pod')] = Pd
     # the hang: the main strap and its slack backup from the hang loop to the carabiner over the pilot's back, the carabiner, the
     # harness's four suspension straps from it to the pod's shoulders and hips
@@ -183,7 +196,7 @@ def hang():
     Fm = Part(); tube(Fm, keel[0], keel[1], 0.026, 4, 'tube')
     for s in (1, -1): streamlined(Fm, top(s), base(s), F['dt'], 4, 'tube')
     streamlined(Fm, base(-1), base(1), F['bt'], 4, 'carbon')
-    smooth_loft(Fm, [st for k, st in enumerate(C['POD']) if k % 2 == 0 or k == len(C['POD']) - 1], 8, 1, 'pod')
+    smooth_loft(Fm, [st for k, st in enumerate(pod_envelope(C['POD'])) if k % 2 == 0 or k == len(C['POD']) - 1], 8, 1, 'pod')
     limbs(Fm, 4); parts[('mid', 'frame')] = Fm
     # ── far ──
     Ff = Part()
@@ -276,7 +289,8 @@ def para():
         n = seg
         # the airbag under the seat: a soft bag, fullest under the hips, its belly flattened, tapering to the knees and up behind the back
         smooth_loft(P, [{'z': 0.24, 'y': -0.13, 'a': 0.08, 'b': 0.05, 'e': 2.2}, {'z': 0.16, 'y': -0.21, 'a': 0.17, 'b': 0.11, 'e': 2.3}, {'z': 0.0, 'y': -0.27, 'a': 0.19, 'b': 0.12, 'e': 2.6},
-                        {'z': -0.18, 'y': -0.26, 'a': 0.18, 'b': 0.10, 'e': 2.6}, {'z': -0.30, 'y': -0.22, 'a': 0.14, 'b': 0.07, 'e': 2.3}, {'z': -0.36, 'y': -0.19, 'a': 0.07, 'b': 0.04, 'e': 2.2}], n, 2 if near else 1, 'chute')
+                        {'z': -0.18, 'y': -0.26, 'a': 0.18, 'b': 0.10, 'e': 2.6}, {'z': -0.30, 'y': -0.22, 'a': 0.14, 'b': 0.07, 'e': 2.3},
+                        {'z': -0.36, 'y': -0.19, 'a': 0.07, 'b': 0.04, 'e': 2.2}], n, 2 if near else 1, 'chute')
         for sg in (1, -1):
             tp = spine(0.47, 0.10); tp[0] = sg * 0.11
             sh = [sg * 0.17, 0.46, 0.0]

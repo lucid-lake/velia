@@ -34,7 +34,8 @@ const steps = (n) => Array.from({ length: n + 1 }, (_, i) => i / n);
 function hangSail(lod, us, nv, lower) {
   const H = HANG, out = [];
   out.push(gridAt('sail', lod, SLOT.film, lod === 'near' ? topRidged : sailTop, us, steps(nv), { uv: (i, j) => [i, j], mirror: true }));
-  if (lower) out.push(grid('sail', lod, SLOT.under, (i, j) => sailLower(i * H.lower.spanShare, j), lower[0], lower[1], { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt], mirror: true }));
+  if (lower) out.push(grid('sail', lod, SLOT.under, (i, j) => sailLower(i * H.lower.spanShare, j), lower[0], lower[1],
+    { flip: true, uv: (i, j) => [i * H.lower.spanShare, j * H.lower.closeAt], mirror: true }));
   return out;
 }
 function hangNear() {
@@ -43,7 +44,9 @@ function hangNear() {
   out.push(grid('sail', 'near', SLOT.dacronLE, (i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
     return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 52, 4, { flip: true, uv: (i) => [i, 0], mirror: true }));
   // the tip: a closure from the top to the lower surface along the last station
-  out.push(grid('sail', 'near', SLOT.dacronTE, (i, j) => { const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]]; }, 2, 10, { mirror: true }));
+  out.push(grid('sail', 'near', SLOT.dacronTE, (i, j) => {
+    const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]];
+  }, 2, 10, { mirror: true }));
   return out;
 }
 
@@ -56,19 +59,22 @@ export function hangSpec() {
     const sh = [s * PILOT.shoulder[0], PILOT.shoulder[1], PILOT.shoulder[2]], hand = [s * GRIP[0], GRIP[1], GRIP[2]], el = [s * 0.42, -0.10, -0.30];
     limbs.push(['sleeve', sh, el, 0.055, 0.05], ['sleeve', el, hand, 0.045, 0.04], ['glove', [hand[0], hand[1] + 0.01, hand[2] - 0.02], [hand[0], hand[1] - 0.06, hand[2] - 0.05], 0.042, 0.036]);
     const hp = PILOT.hips, hip = [s * 0.09, hp[1], hp[2]], knee = [s * 0.095, hp[1] - 0.01, hp[2] + 0.46], ankle = [s * 0.09, hp[1] - 0.01, hp[2] + 0.86];
-    limbs.push(['trouser', hip, knee, 0.07, 0.065], ['trouser', knee, ankle, 0.055, 0.05], ['shoe', [ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045]);
+    limbs.push(['trouser', hip, knee, 0.07, 0.065], ['trouser', knee, ankle, 0.055, 0.05],
+      ['shoe', [ankle[0], ankle[1] - 0.02, ankle[2] - 0.02], [ankle[0], ankle[1] + 0.06, ankle[2] + 0.06], 0.05, 0.045]);
   }
   const patches = [
     ...hangNear(),
     // the full-face helmet in the head's own frame (x the head's left, y up, z the face; the origin the head joint: render/glider.js
     // carries it by the figure's head), its visor and its chin curtain (c = 1: the shader's fabric)
-    grid('helmet', 'near', SLOT.helmet, helmetAt, 32, 14, { flip: true }), grid('helmet', 'near', SLOT.visor, visorAt, 32, 3), grid('helmet', 'near', SLOT.helmet, curtainAt, 32, 3, { uv: () => [0, 1] }),
+    grid('helmet', 'near', SLOT.helmet, helmetAt, 32, 14, { flip: true }), grid('helmet', 'near', SLOT.visor, visorAt, 32, 3),
+    grid('helmet', 'near', SLOT.helmet, curtainAt, 32, 3, { uv: () => [0, 1] }),
     ...hangSail('mid', steps(16), 6, [12, 3]),
     grid('helmet', 'mid', SLOT.helmet, helmetAt, 8, 5, { flip: true }), grid('helmet', 'mid', SLOT.visor, visorAt, 8, 1),
     ...hangSail('far', steps(3), 1, null),
   ];
   return {
-    consts: { HANG: { keelY: H.keelY, noseZ: H.noseZ, keelM: H.keelM }, FRAME: F, POD, POD_SUB, POD_ROUND, HANG_PT, PILOT: { hips: PILOT.hips }, NOSE, KEEL_POCKET, limbs: limbs.map(([s, a, b, ra, rb]) => [s, pt(a), pt(b), ra, rb]) },
+    consts: { HANG: { keelY: H.keelY, noseZ: H.noseZ, keelM: H.keelM }, FRAME: F, POD, POD_SUB, POD_ROUND, HANG_PT, NOSE, KEEL_POCKET,
+      limbs: limbs.map(([s, a, b, ra, rb]) => [s, pt(a), pt(b), ra, rb]) },
     patches,
   };
 }
@@ -79,7 +85,10 @@ function paraCanopy(lod, n) {
   const out = [], cv = (i, j) => [S_(i), C_(j)];
   out.push(grid('canopy', lod, SLOT.cell, (i, j) => canopyTop(S_(i), C_(j)), n[0], n[1], { uv: cv }));
   out.push(grid('canopy', lod, SLOT.cellUnder, (i, j) => canopyUnder(S_(i), C_(j)), n[2], n[3], { flip: true, uv: cv }));
-  if (lod === 'near') for (const sg of [1, -1]) out.push(grid('canopy', lod, SLOT.cellUnder, (i, j) => { const a = canopyTop(sg, C_(j)), b = canopyUnder(sg, C_(j)); return [a[0] + (b[0] - a[0]) * i, a[1] + (b[1] - a[1]) * i, a[2] + (b[2] - a[2]) * i]; }, 2, 12, { uv: (i, j) => [sg, C_(j)] }));
+  // the tips' closures from the top skin to the lower
+  if (lod === 'near') for (const sg of [1, -1]) out.push(grid('canopy', lod, SLOT.cellUnder, (i, j) => {
+    const a = canopyTop(sg, C_(j)), b = canopyUnder(sg, C_(j)); return [a[0] + (b[0] - a[0]) * i, a[1] + (b[1] - a[1]) * i, a[2] + (b[2] - a[2]) * i];
+  }, 2, 12, { uv: (i, j) => [sg, C_(j)] }));
   return out;
 }
 export function paraSpec() {
