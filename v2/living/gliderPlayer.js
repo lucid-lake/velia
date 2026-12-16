@@ -14,7 +14,8 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }   film: a film take's page (?filmcam=1): G.film(pose) is honoured;   pro: the Sim flight is picked (the real polar,
+//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }
+//     film: a film take's page (?filmcam=1): G.film(pose) is honoured.   pro: the Sim flight is picked (the real polar,
 //     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
 //     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'

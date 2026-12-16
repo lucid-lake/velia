@@ -121,7 +121,8 @@ export const V2_ROWS = Object.freeze([
   str('mwmap', 'stills: ?mwmap=8k draws the Milky Way from data/sky/milkyway-8k.png (8192 x 4096, tools/stills/mw8k.mjs from NASA SVS 4851\'s 8K map; not shipped) in place of the 4K'),
   str('cloudkey', 'stills: the cloud key\'s size, azimuth,elevation texels (render/clouds.js; 2048,512 a desktop\'s by default): ?cloudkey=16384,2048 for a 4K still, where a low cloud\'s texel spans 8 px'),
   num('cloudsteps', 0, 'stills: the cloud march\'s samples per ray (0: KEY.steps, 64)'),
-  opt('filmcam', 'a film take (tools/film/glider.mjs): ?filmcam=1 lets the take put its own camera on the glider, a pose a frame (G.film(pose): a tripod, a fly-by, a side track, an orbit; tools/film/gliderCam.mjs); no player UI sets it'),
+  opt('filmcam', 'a film take (tools/film/glider.mjs): ?filmcam=1 lets the take put its own camera on the glider, a pose a frame '
+    + '(G.film(pose): a tripod, a fly-by, a side track, an orbit; tools/film/gliderCam.mjs); no player UI sets it'),
   num('filmrate', 0,'M5e: a headless film\'s day clock, game seconds per sim second (tools/v2-film.mjs --timerate; 0: frozen, as every capture)'),
 ]);
 
