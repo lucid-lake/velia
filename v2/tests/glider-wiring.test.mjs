@@ -43,9 +43,12 @@ test('the panel\'s instrument screws are painted: dull steel heads, their slot d
   assert.ok(Math.abs(alb(0) - 0.3) < 1e-9, 'the head'); assert.ok(Math.abs(alb(1) - 0.02) < 1e-9, 'the slot');
 });
 
-test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged gelcoat under the acrylic, never a clean paper white; its walls darker the deeper they run', () => {
-  const at = (dep) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));'), env = { v: { uc: { y: dep }, lp: { x: 0, y: 0, z: 0 } }, aa: 1, gn: () => 0.5, gh: () => 0, vec2f: () => 0, vec3f: first };
-    const L = S.lets(['dep', 'occ', 'grime', 'chip'], env), alb = S.expr('var alb = ', { ...env, ...L }); return { ...L, alb, args: S.args('paint(', { ...env, ...L, alb, n: 0 }, [2, 5, 6]) }; };
+test('the canopy\'s frame round the opening (its gelcoat code, c its depth from the edge): an aged gelcoat under the acrylic, never a clean '
+  + 'paper white; its walls darker the deeper they run', () => {
+  const at = (dep) => { const S = wgslScope(W, 'let fk = u32(round(v.uc.x));');
+    const env = { v: { uc: { y: dep }, lp: { x: 0, y: 0, z: 0 } }, aa: 1, gn: () => 0.5, gh: () => 0, vec2f: () => 0, vec3f: first };
+    const L = S.lets(['dep', 'occ', 'grime', 'chip'], env), alb = S.expr('var alb = ', { ...env, ...L }), { lit } = S.lets(['lit'], { ...env, ...L });
+    return { ...L, alb, args: S.args('paint(', { ...env, ...L, alb, lit, n: 0 }, [2, 5, 6]) }; };
   const lip = at(0), wall = at(FRAME_LOOK.wallM * 1.5);
   assert.ok(lip.alb < LOOK.gelcoat[0] * 0.8 && lip.alb > 0.3, `the lip's aged gelcoat ${lip.alb.toFixed(3)} under the skin's ${LOOK.gelcoat[0]}`);
   assert.ok(Math.abs(lip.args[5] - COCKPIT_SUN.glass) < 1e-9 && Math.abs(lip.args[6] - COCKPIT_SUN.glass) < 1e-9, 'lit through the smoked acrylic');

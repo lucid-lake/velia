@@ -1089,7 +1089,9 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb += vec3f(0.05) * gline(max(pd.x, pd.y), 0.0005, aa);
       let pc = abs(q - ${v2(PANEL.radio.c)}) - (${v2(PANEL.plate)} - vec2f(0.004)); let pscrew = 1.0 - smoothstep(0.0018 - aa, 0.0018 + aa, length(pc));
       let cc = q * ${f(1 / PANEL.chips[0])}; let ch = gh(floor(cc));
-      let chip = step(${f(1 - PANEL.chips[1])}, ch) * smoothstep(0.68, 0.78, gn(q * 9.0 + vec2f(3.1, 7.7)) + 0.12 * (1.0 - smoothstep(${f(PANEL_POD.y0)}, 0.0, q.y))) * (1.0 - smoothstep(0.12 + 0.2 * fract(ch * 31.0) - 0.05, 0.12 + 0.2 * fract(ch * 31.0), length(fract(cc) - 0.5 + 0.2 * (vec2f(fract(ch * 7.0), fract(ch * 13.0)) - 0.5)))) * (1.0 - face) * (1.0 - smoothstep(0.0008, 0.002, aa));
+      let worn = smoothstep(0.68, 0.78, gn(q * 9.0 + vec2f(3.1, 7.7)) + 0.12 * (1.0 - smoothstep(${f(PANEL_POD.y0)}, 0.0, q.y)));
+      let cr = 0.12 + 0.2 * fract(ch * 31.0); let cd = length(fract(cc) - 0.5 + 0.2 * (vec2f(fract(ch * 7.0), fract(ch * 13.0)) - 0.5));
+      let chip = step(${f(1 - PANEL.chips[1])}, ch) * worn * (1.0 - smoothstep(cr - 0.05, cr, cd)) * (1.0 - face) * (1.0 - smoothstep(0.0008, 0.002, aa));
       alb = mix(alb, vec3f(0.24, 0.235, 0.22), chip * (1.0 - plate) * (1.0 - card));
       alb = mix(alb, vec3f(0.28, 0.28, 0.29), pscrew);
       let lit = dot(ambientAt(vec3f(0.0, 1.0, 0.0)), vec3f(0.2126, 0.7152, 0.0722)) / PI * ${f(PANEL.lit)};
@@ -1169,7 +1171,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let chip = step(${f(1 - FRAME_LOOK.chips)}, gh(floor(vec2f(v.lp.z * 400.0, (v.lp.x + v.lp.y) * 400.0)))) * (1.0 - smoothstep(0.0006, 0.002, aa)) * (1.0 - smoothstep(0.015, 0.035, dep));
         var alb = ${v3(FRAME_LOOK.gelcoat)} * (0.95 + 0.08 * gn(vec2f(v.lp.z * 40.0, v.lp.x * 40.0))) * (1.0 - ${f(FRAME_LOOK.grime)} * grime);
         alb = mix(alb, ${v3(FRAME_LOOK.chip)}, chip);
-        col = paint(v.world, n, alb, 0.4, ${f(FRAME_LOOK.coat)} * (1.0 - 0.6 * smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.wallM)}, dep)), occ * ${f(COCKPIT_SUN.glass)}, occ * ${f(COCKPIT_SUN.glass)});
+        let lit = occ * ${f(COCKPIT_SUN.glass)};
+        col = paint(v.world, n, alb, 0.4, ${f(FRAME_LOOK.coat)} * (1.0 - 0.6 * smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.wallM)}, dep)), lit, lit);
       } else if (fk == ${FRAME_CODE.seal}u) { col = paint(v.world, n, ${v3(FRAME_LOOK.seal)}, 0.8, 0.05, 1.0, 1.0); }   // the canopy's rubber seal
       else if (fk == ${FRAME_CODE.tape}u) {
         // the yaw string's clear tape on the pane: dust-pale, its cut edges a darker line, the sky's light through it from outside

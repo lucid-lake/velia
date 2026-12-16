@@ -177,7 +177,8 @@ test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, bot
   // wool runs up the windscreen from the compass as in the photo, never a strand hanging clear in the sky
   const ck = verts(sailCockpit(), 'cockpit'), up = (vs) => vs.map((v) => onEye(v.p)[1]);
   const housing = Math.max(...up(ck.filter((v) => v.slot === SLOT.compass))), tape = up(ck.filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.tape));
-  assert.ok(Math.max(...tape) > housing + 0.02 && Math.min(...tape) < housing && Math.max(...tape) < 1, `the tape from ${Math.min(...tape).toFixed(3)} to ${Math.max(...tape).toFixed(3)} over the housing's top ${housing.toFixed(3)}`);
+  assert.ok(Math.max(...tape) > housing + 0.02 && Math.min(...tape) < housing && Math.max(...tape) < 1,
+    `the tape from ${Math.min(...tape).toFixed(3)} to ${Math.max(...tape).toFixed(3)} over the housing's top ${housing.toFixed(3)}`);
   for (const k of KNOBS.filter((k) => k.code === 'airbrake' || k.code === 'release')) assert.ok(inView(k.to), `the ${k.code} handle`);
   assert.ok(inView([0, PANEL_POD.top + COMPASS.lift, CANOPY.panelZ + PANEL_POD.visorM + COMPASS.depth]), 'the compass');
   for (const [x, y, r] of PANEL_POD.gauges) assert.ok(inView([x - r, y - r, CANOPY.panelZ]) && inView([x + r, y + r, CANOPY.panelZ]), `the instrument at x ${x}`);
@@ -209,7 +210,8 @@ test('the compass sits on its post on the pod\'s top, inside the canopy, its fac
   assert.ok(lip.length > 400 && Math.min(...lz) < CANOPY.z0 && Math.max(...lz) > CANOPY.z1 - 0.02, `${lip.length} lip vertices from ${Math.min(...lz).toFixed(2)} to ${Math.max(...lz).toFixed(2)}`);
 });
 
-test('the canopy\'s frame round the opening is a moulded lip rounded over its thickness (a soft bevel, never a hard cut): across it the normal turns from the skin\'s round to the cockpit\'s wall, no two of its points 40° apart in their normals closer than 3 mm', () => {
+test('the canopy\'s frame round the opening is a moulded lip rounded over its thickness (a soft bevel, never a hard cut): across it the normal '
+  + 'turns from the skin\'s round to the cockpit\'s wall, no two of its points 40° apart in their normals closer than 3 mm', () => {
   const lip = verts(M, 'near').filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.gelcoat && v.c < 0.03);
   const zm = (CANOPY.z0 + CANOPY.z1) / 2;
   for (const [name, slice] of [['the front frame over the pod', (p) => Math.abs(p[0]) < 0.003 && p[2] < CANOPY.z0 + 0.03],
@@ -218,7 +220,8 @@ test('the canopy\'s frame round the opening is a moulded lip rounded over its th
     let turn = 0;
     for (const a of V) for (const b of V) {
       const ang = deg(a.n, b.n); turn = Math.max(turn, ang);
-      if (ang > 40) assert.ok(Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) >= 0.003, `${name}: normals ${ang.toFixed(0)}° apart at ${a.p.map((x) => x.toFixed(4))} and ${b.p.map((x) => x.toFixed(4))}: a crease`);
+      const d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]);
+      if (ang > 40) assert.ok(d >= 0.003, `${name}: normals ${ang.toFixed(0)}° apart at ${a.p.map((x) => x.toFixed(4))} and ${b.p.map((x) => x.toFixed(4))}: a crease`);
     }
     assert.ok(V.length >= 5 && turn > 120, `${name}: ${V.length} points round the lip, turning ${turn.toFixed(0)}°`);
   }
@@ -227,9 +230,13 @@ test('the canopy\'s frame round the opening is a moulded lip rounded over its th
 test('the canopy\'s rubber seal runs round the whole opening\'s edge where the glass meets the frame (both sills, the front and the back), dark, at the near level only', () => {
   const seal = verts(M, 'near').filter((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.seal);
   const zs = seal.map((v) => v.p[2]);
-  assert.ok(seal.some((v) => v.p[0] > 0.2) && seal.some((v) => v.p[0] < -0.2) && Math.min(...zs) < CANOPY.z0 + 0.01 && Math.max(...zs) > CANOPY.z1 - CANOPY.sweepB - 0.01, `round the opening from ${Math.min(...zs).toFixed(2)} to ${Math.max(...zs).toFixed(2)}`);
+  assert.ok(seal.some((v) => v.p[0] > 0.2) && seal.some((v) => v.p[0] < -0.2) && Math.min(...zs) < CANOPY.z0 + 0.01 && Math.max(...zs) > CANOPY.z1 - CANOPY.sweepB - 0.01,
+    `round the opening from ${Math.min(...zs).toFixed(2)} to ${Math.max(...zs).toFixed(2)}`);
   // on the skin's section there (its superellipse within 0.12) over the widest line
-  for (const { p } of seal) { const b = bodyAt(p[2]), k = (Math.abs(p[0]) / b.a) ** b.e + (Math.abs(p[1] - b.yc) / b.top) ** b.e; assert.ok(Math.abs(k - 1) < 0.12 && p[1] > b.yc - 0.03, `on the opening's edge at ${p.map((x) => x.toFixed(3))}: ${k.toFixed(3)}`); }
+  for (const { p } of seal) {
+    const b = bodyAt(p[2]), k = (Math.abs(p[0]) / b.a) ** b.e + (Math.abs(p[1] - b.yc) / b.top) ** b.e;
+    assert.ok(Math.abs(k - 1) < 0.12 && p[1] > b.yc - 0.03, `on the opening's edge at ${p.map((x) => x.toFixed(3))}: ${k.toFixed(3)}`);
+  }
   assert.ok(!verts(M, 'mid', 'far', 'inside').some((v) => v.slot === SLOT.frame && v.u === FRAME_CODE.seal), 'the near level only');
 });
 

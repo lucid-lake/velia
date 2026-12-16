@@ -497,7 +497,8 @@ def compass(P, seg):
     P.ring_loft([win, square(0.0, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            disc(P, add(o, add(mul(ax, 0.0006), add(mul(e1, sx * K['screw'][0] * hw), mul(e2, sy * K['screw'][0] * hh)))), e1, e2, K['screw'][1], K['screw'][1], 8, 'frame', lambda x, y: (FRAME['screw'], 0))
+            at = add(o, add(mul(ax, 0.0006), add(mul(e1, sx * K['screw'][0] * hw), mul(e2, sy * K['screw'][0] * hh))))
+            disc(P, at, e1, e2, K['screw'][1], K['screw'][1], 8, 'frame', lambda x, y: (FRAME['screw'], 0))
     # the sphere's dome: a cap of K['dome'] of its radius over the window, in rings to its pole
     nr = 4; rings = []
     for k in range(nr + 1):
