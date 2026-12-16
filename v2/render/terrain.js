@@ -49,7 +49,8 @@ import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // th
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';
 import { MEADOW_WGSL } from './meadow.js';   // the meadows' ground layer (kinds, gaps, sheen, the gusts' waves)   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
-import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';   // the glider's gusts on the meadows (zero while nothing flies)
+import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';
+import { fieldClearings } from '../sim/glider/airfield.js';   // Lake Tahoe Airport's field and its club's yard: mown grass to the trees   // the glider's gusts on the meadows (zero while nothing flies)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
 // within 500 m, gain 0.32) and the rock's look under v2's light: a local material match, as the sail's CLOTH_AMB. v1's
@@ -63,6 +64,20 @@ const ROCK_LIFT_FACE = Object.freeze([0.6, 0.9]);
 // high up (m over the lake, from h[0] to h[1]: about 2,200 to 2,400 m) the lift reaches gentler faces (slope 14 to 27 deg): the bare
 // slabs and domes of the west shore's peaks lie at those slopes, while the soil that read as old snow lies lower and gentler
 const ROCK_LIFT_HIGH = Object.freeze({ slope: Object.freeze([0.25, 0.5]), h: Object.freeze([300, 500]) });
+
+// Lake Tahoe Airport's cleared ground (sim/glider/airfield.js fieldClearings: the field threshold to threshold and the club's yard):
+// the trees stand only past its edge, so all of it inside is the field's mown grass, never the forest floor or the pines' duff the
+// cover and the photo would give it, and its banks up to the stand too (the open embankment past the taxiway read as a grey strip of
+// floor); edge: the grass fades into the ground beyond from edge[0] m inside the clearing's edge to edge[1] m past it, under the
+// first trees
+const AIRFIELD_GRASS = Object.freeze({ edge: Object.freeze([2, 40]) });
+const AIRFIELD_GRASS_WGSL = `
+fn agSeg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; let q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+fn airfieldGrass(p: vec2f) -> f32 {
+  var k = 0.0;
+${fieldClearings().map(({ a, b, r }) => `  k = max(k, 1.0 - smoothstep(${(r - AIRFIELD_GRASS.edge[0]).toFixed(2)}, ${(r + AIRFIELD_GRASS.edge[1]).toFixed(2)}, agSeg(p, vec2f(${a[0].toFixed(2)}, ${a[1].toFixed(2)}), vec2f(${b[0].toFixed(2)}, ${b[1].toFixed(2)}))));`).join('\n')}
+  return k;
+}`;
 
 export const UPLOAD_BYTES = 1 << 20;   // per frame: one slice of a landed grid (1 MB: ≈ 0.2 ms of queue copy on the Mac)
 export const N_WATER = 1.333;
@@ -594,6 +609,7 @@ ${SHADOW_READ('tTShadow', 'sTShadow')}
 ${ISLE_GRANITE_WGSL(granite)}
 ${ROCK_DETAIL_WGSL(rock)}
 ${MEADOW_WGSL(meadow)}
+${AIRFIELD_GRASS_WGSL}
 struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) gu: f32 }   // gu: the glider's drawn gust there (render/gustDraw.js gdVertex)
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TV {
   let I = inst[ii];
@@ -690,7 +706,9 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
-    var fshare = mix(m.a.a, ph.forest, top) * (1.0 - snow);
+    // the airfield's cleared ground: no forest share (its floor, its duff), the field's lawn below
+    let fieldK = airfieldGrass(p.xz);
+    var fshare = mix(m.a.a, ph.forest, top) * (1.0 - snow) * (1.0 - fieldK);
     // Homewood's and Diamond Peak's slopes (towns/format.js SKI_FOREST): a dense stand under the runs' cut (the paint below takes it
     // back on the runs); no cards stand there, so the canopy keeps the ground the cards' distance curve would hand them. skiF.x the
     // stand (the runs, the cards), skiF.y its tone and share (softer at a box among pale hills)
@@ -749,6 +767,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       }
     }
 ` : ''}    // the share without the stand and with all of it (the runs' and the rocks' cuts kept), for the canopy's blend below
+    fshare *= 1.0 - fieldK;
     let fCut = fshare / max(fPre, 1e-4);
     // M5b: where the forest's cards stand (render/forest.js), the ground between them is the forest floor; the canopy's
     // far colour returns as the cards thin with distance (v2/forest/lod.js coverNear: the same curve). The floor replaces the
@@ -861,7 +880,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // pines: NAIP 2022 shows lawns only as bright, smooth patches), not a lawn: the ground under it is needle duff, sand and grit
     // (the south shore's built ground only, the buildings' south box: elsewhere the low shore keeps its approved look)
     let southBox = max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown);   // (and Tahoe City's)
-    let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox;
+    let canopy = green * (1.0 - smoothstep(0.06, 0.12, lum)) * southBox * (1.0 - fieldK);
     shoreA = mix(shoreA, vec3f(0.112, 0.090, 0.064) * (0.8 + 0.5 * vnoise(p.xz / 7.0)) * mix(0.85, 1.1, smoothstep(0.02, 0.08, lum)), canopy);
     // the lawns (the lawn by the basin read streaky, a game's): a mown green of its own, not the photo's
     // grain (the detail layer's streaks and the photo's smear rode in on lum), uneven at 1 to 5 m, dry straw patches at about
@@ -870,7 +889,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the lawn east of Lakeside Marina's basin (its plan's east wall to the office: tools/v2-harbour-bake.mjs LAKESIDE): the photo
     // there carries the real basin's white boats and its concrete, smeared up the game's bank; it is the lawn NAIP shows
     let marinaLawn = step(12893.0, p.x) * step(p.x, 12937.0) * step(-541.0, p.z) * step(p.z, -478.0) * (1.0 - smoothstep(3.5, 5.0, h));
-    let lawnW = max(green * (1.0 - canopy) * (1.0 - beach), marinaLawn);   // (the lawn's bank at the basin's wall is lawn too, not the beach's bank)
+    let lawnW = max(max(green * (1.0 - canopy) * (1.0 - beach), marinaLawn), fieldK * (1.0 - beach));   // (the lawn's bank at the basin's wall is lawn too, not the beach's bank)
     if (lawnW > 0.01) {
       let m1 = vnoise(p.xz / 4.5); let m2 = vnoise(p.xz / 1.6 + vec2f(13.0, 7.0)); let m3 = vnoise(p.xz / 11.0 + vec2f(3.0, 21.0));
       var lc = vec3f(0.084, 0.122, 0.048) * (0.72 + 0.4 * m1 + 0.16 * m2);   // (a late-summer mown green, never a lime)
@@ -887,7 +906,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       shoreA = mix(shoreA, lc, lawnW);
     }
     let shoreCap = min(1.0, pow(0.26 / max(lum, 1e-4), 0.75));   // the photo's blown-out sand and concrete at the edge brought down to a sunlit sand's
-    A = mix(A, shoreA * shoreCap, max(lowFlat * top, marinaLawn) * (1.0 - snow) * (1.0 - twPaved));   // (a town's paving keeps its own paint)
+    A = mix(A, shoreA * shoreCap, max(max(lowFlat * top, marinaLawn), fieldK) * (1.0 - snow) * (1.0 - twPaved));   // (a town's paving keeps its own paint)
     A *= mix(vec3f(1.0), vec3f(0.92, 0.88, 0.82), max(beach, bank) * (1.0 - snow) * (1.0 - lawnW) * (1.0 - twPaved));   // the sand at the water's edge: the photo's palest band, warmed and darkened
     // the beach up close (within 250 m): wind ripples in the sand (a warped field, filtered to nothing as they shrink), trampled and
     // damp patches, pebbles; at every distance the band the lake's lap keeps wet (to about 0.3 m over the water, its top ragged)

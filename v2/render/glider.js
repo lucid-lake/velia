@@ -114,7 +114,7 @@ const CABLE = Object.freeze({ r: 0.0025, alb: Object.freeze([0.42, 0.41, 0.37]),
 // along its length, a little whiter than the film inside it (fill); its alpha varied by a soft noise lace m across down to grain of it
 // (never holes: one sheet, not blotches); at most max (the water shows through it everywhere); its colour a thin film's (albedo alb:
 // wet foam over dark water, never cotton-white)
-export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.6, wob: 0.18, fill: 0.25, lace: 0.7, grain: 0.55, max: 0.3, alb: 0.55 });
+export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.42, wob: 0.24, fill: 0.11, lace: 0.7, grain: 0.45, max: 0.18, alb: 0.42 });
 // a falling twig from a struck crown (crashFx kind 7): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
 // a clump of needles (kind 1) a sliver needleAspect as wide as long, never a round dot
 export const TWIG = Object.freeze({ len: 0.18, aspect: 0.22, needleAspect: 0.4, spin: 7, alb: Object.freeze([0.16, 0.1, 0.05]) });
