@@ -17,7 +17,8 @@
 //     forest the trees round Vikingsholm (render/forest.js setYard) once the file is in
 //   landmarkParts(J, { lite }) → the file's parts a device draws (pure)
 //   LM.load() after the first frame; await LM.prime() in a capture; LM.update({ wind, windT, waveT }) in fill();
-//   LM.addParts(parts, { hide: 'ruin' }) a desktop's tea house (render/teaHouse.js), drawn with the landmarks, v1's ruin hidden;
+//   LM.addParts(parts, { hide, key }) parts made on the page, drawn with the landmarks: a desktop's tea house (render/teaHouse.js, v1's
+//     ruin hidden), the airfield's gliding club (render/airfieldParts.js); a key's set again replaces it;
 //   LM.draw(pass, c, { flags }) after the towns; LM.drawBlend(pass, c) after the sky
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
@@ -221,6 +222,14 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   reg.add('landmarks-blend', { layout, vertex: { module: mB, entryPoint: 'vs', buffers }, fragment: { module: mB, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: over }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
 
+  // the casting sets' depth into the terrain's sun shadow (render/shadow.js addCaster): a desktop's (lite: none)
+  const castBGL = lite ? null : device.createBindGroupLayout({ label: 'landmarks-cast', entries: [{ binding: 0, visibility: VX, buffer: { type: 'uniform' } }] });
+  if (castBGL) {
+    const mc = reg.shader('landmarks-cast', `${frameStruct}\n@group(0) @binding(0) var<uniform> F: Frame;\n${SHADOW_STRUCT}\n@group(1) @binding(0) var<uniform> SH: Shadow;\n@vertex fn vs(@location(0) p: vec3f) -> @builtin(position) vec4f { return SH.vp * vec4f(p, 1.0); }`);
+    reg.add('landmarks-cast', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, castBGL] }), vertex: { module: mc, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' } });
+  }
+  let castBG = null;
   const stats = { ready: false, bytes: 0, verts: 0, triangles: 0, flags: 0, samples: 0, loadMs: null, drawn: 0, parts: null, trees: 0, lite };
   let vbuf = null, ibuf = null, clothV = null, clothData = null, flags = null, flagSites = null, R = null, loadP = null, wind = null;
   const t0 = performance.now();
@@ -278,18 +287,29 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
       land(JSON.parse(text));
     })().catch((e) => { errors.push(`landmarks: ${e?.message ?? e}`); }));
   }
-  // a desktop's tea house (render/teaHouse.js, owner 2026-11-18): its parts into their own buffers, drawn by the same opaque
-  // pipeline after the landmarks (no new pipeline); hide names the baked group it replaces (v1's ruin on the same summit)
-  let extra = null, ruinHidden = false;
-  function addParts(parts, { hide = null } = {}) {
+  // parts made on the page, each set into its own buffers under its key, drawn by the same opaque pipeline after the landmarks (no new
+  // pipeline): a desktop's tea house ('place': render/places/placeParts.js; hide names the baked group it replaces, v1's ruin on the
+  // same summit), the airfield's gliding club ('airfield': render/airfieldParts.js). A set added again under its key replaces it; a set
+  // that casts (a desktop's) draws into the terrain's sun shadow too
+  const extras = new Map();
+  let ruinHidden = false;
+  function addParts(parts, { hide = null, key = 'place', cast = false } = {}) {
     const { V, I, nv, ni, ranges } = pack({ extra: parts }, Uint32Array);
-    const v = device.createBuffer({ label: 'landmarks-extra-verts', size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
-    const ib = device.createBuffer({ label: 'landmarks-extra-index', size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
-    extra?.vbuf.destroy(); extra?.ibuf.destroy();
-    extra = { vbuf: v, ibuf: ib, count: ranges.extra.count };
+    const v = device.createBuffer({ label: `landmarks-${key}-verts`, size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
+    const ib = device.createBuffer({ label: `landmarks-${key}-index`, size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
+    const was = extras.get(key);
+    was?.vbuf.destroy(); was?.ibuf.destroy();
+    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count, cast: cast && !!castBGL });
+    if (cast && castBGL && !castBG) {
+      castBG = device.createBindGroup({ label: 'landmarks-cast', layout: castBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }] });
+      shadow.addCaster({ draw(pass, c) {
+        pass.setPipeline(reg.get('landmarks-cast')); pass.setBindGroup(1, castBG);
+        for (const e of extras.values()) if (e.cast) { pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32'); pass.drawIndexed(e.count); c.calls++; }
+      } });
+    }
     if (hide === 'ruin') ruinHidden = true;
-    stats.extra = { verts: nv, triangles: ni / 3, bytes: V.byteLength + I.byteLength, hides: hide };
-    return stats.extra;
+    stats.extra = { ...stats.extra, [key]: { verts: nv, triangles: ni / 3, bytes: V.byteLength + I.byteLength, hides: hide } };
+    return stats.extra[key];
   }
   let flagsDue = false, shown = true;
   return {
@@ -323,9 +343,9 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
         pass.setVertexBuffer(0, clothV); pass.setIndexBuffer(R.cloth.ibuf, 'uint16');
         pass.drawIndexed(R.cloth.count); c.calls++; c.triangles += R.cloth.count / 3;
       }
-      if (extra) {   // the tea house (a desktop's): the same pipeline and bind groups, its own buffers
-        pass.setVertexBuffer(0, extra.vbuf); pass.setIndexBuffer(extra.ibuf, 'uint32');
-        pass.drawIndexed(extra.count); c.calls++; c.triangles += extra.count / 3;
+      for (const e of extras.values()) {   // the parts made on the page: the same pipeline and bind groups, their own buffers
+        pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32');
+        pass.drawIndexed(e.count); c.calls++; c.triangles += e.count / 3;
       }
     },
     // after the sky (blended, no depth written): the waterfall's ribbon and its foam

@@ -8,12 +8,13 @@
 // side of its line), where the run's camera stands: it slides along the road, the nearer way, until it is clear. Plain boxes (the
 // gravel laid on the ground as a grid), world-space triangles, the landmarks' plain material (kind 0); fine: a phone, which flies no
 // glider, leaves them out.
-//   launchParts(heightAt) → { parts, flags }   flags: the windsocks' sites in the bake's flag rows
+//   launchParts(heightAt) → { parts, flags }   flags: the windsocks' sites in the bake's flag rows (the hills' and the airfield's)
 //   carParkOf(ramp) → { x, z, yaw }   the gravel pull-out's centre and its yaw (along the road)
 import { CURRENT_WATERS } from '../src/sim/waters/current.js';
 import { gliderSitesOf } from '../v2/sim/regions.js';
 import { HILL } from '../v2/sim/hillLaunch.js';
 import { POLARS } from '../v2/sim/glider/polars.js';
+import { AIRFIELD, onRunway } from '../v2/sim/glider/airfield.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const r4 = (v) => Math.round(v * 10000) / 10000 + 0;
@@ -54,6 +55,8 @@ export const LAUNCH_LOOK = Object.freeze({
   tyre: { kind: 0, a: 0x141416, rough: 0.85 },
   sailLE: { kind: 0, a: 0x1c2340, rough: 0.7, double: true }, sailFilm: { kind: 0, a: 0xbcb4a2, rough: 0.6, double: true }, tube: { kind: 0, a: 0x6b6e72, rough: 0.45 },
   sock: Object.freeze({ h: 5, shape: 'pennant', col: 0xe0712c, L: 2.6, H: 0.8 }),
+  // the airfield's: on a taller mast, a longer sock (its foot sunk sinkM, so the pole meets the ground the page's finer level draws)
+  fieldSock: Object.freeze({ h: 6.4, shape: 'pennant', col: 0xe0712c, L: 3.4, H: 0.9, sinkM: 0.4 }),
 });
 
 export function launchParts(heightAt) {
@@ -163,5 +166,10 @@ export function launchParts(heightAt) {
     // the wing set up and waiting beside the deck's top, on the side away from the windsock, nose into the wind (down the ramp)
     wing(r.at[0] + s[0] * WING.wingM - f[0] * WING.backM, r.at[1] + s[1] * WING.wingM - f[1] * WING.backM, yaw);
   }
+  // the airfield's windsocks (sim/glider/airfield.js AIRFIELD.socks): one by each threshold, on the open east side
+  AIRFIELD.socks.forEach(([along, across], k) => {
+    const [x, z] = onRunway(along, across), { sinkM, ...sock } = L.fieldSock;
+    flags.push({ name: `windsock-airfield-${k ? 'north' : 'south'}`, x: r3(x), z: r3(z), y: r3(ground(x, z) - sinkM), ...sock });
+  });
   return { parts: [...parts.values()], flags };
 }

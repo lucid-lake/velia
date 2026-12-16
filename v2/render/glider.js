@@ -28,7 +28,8 @@
 //                   against the sun; the lower skin a shade deeper with the cells' rounded mouths behind the nose; the risers' webbing;
 //                   its seated pilot in the canopy's shade (pilotSunShare)
 //   'glider-wire'   premultiplied, depth-tested, no depth written: the eight 3 mm wires (the paraglider's 198 lines, colour-coded by
-//                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level) as ribbons facing the eye, at least a pixel
+//                   row and thinner up the cascade: render/paraMesh.js LINE_LOOK; its 26 mains alone at the mid level; the sailplane's winch
+//                   cable while it is on, pale rope: CABLE) as ribbons facing the eye, at least a pixel
 //                   wide with their coverage scaled by their true width, so a far wire thins out instead of crawling
 //   'glider-shadow' premultiplied black, no depth written: the wing's and the pilot's soft shadow on the ground or the lake under the
 //                   sun (gliderShadow: the planform and the pilot projected along the sun onto the first ground they meet, blurred
@@ -54,6 +55,7 @@
 //                           t, flutter, upright, swing { roll, pitch }, brake [left, right] (the paraglider's), wave (0..1: the pilot's
 //                           right hand up and waving after a crash), fold (the hang glider's broken side, the paraglider's collapse),
 //                           limbs (a crash's: { hands, feet } in the craft's frame, over the pilot's own targets: sim/glider/tumble.js)
+//                           cable (the sailplane's winch cable: world points from its hook to the drum, 3 floats each, or null)
 //                           and wash { x, z, ux, uz, k } (the downwash under it on the lake:
 //                           its place, the track's unit vector, its strength; or null) }
 //                           or null (nothing drawn; t the real seconds, which time the level's fade); motes: Float32Array of
@@ -102,6 +104,10 @@ export function solidRuns(R, draws, figure, eyeInHead, cockpit = false) {
   return out;
 }
 export const MOTES_MAX = 320;
+const CABLE_MAX = 32;   // the winch cable's spans at most (living/gliderPlayer.js draws it in 24)
+// the winch's cable: 5 mm synthetic rope, its sheath a pale weathered grey (the albedo, linear); a far span keeps minCover of its pixel,
+// so the line from the hook to the drum still reads as a line
+const CABLE = Object.freeze({ r: 0.0025, alb: Object.freeze([0.42, 0.41, 0.37]), minCover: 0.6 });
 // the splash's foam on the lake (crashFx's flecks lying under y m): a soft patch flat on the water, m in radius, at alpha of the fleck's own
 export const FOAM_MOTE = Object.freeze({ y: 0.1, m: 1.0, alpha: 0.2 });
 // a speed line's width on the screen (px)
@@ -1461,6 +1467,8 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   var a: vec3f; var b: vec3f; var r = ${f(HANG.wireR)}; o.row = -1.0; o.lvl = 0.0;
   if (para) { let x = WI[3u * ii + 2u]; a = lineEnd(WI[3u * ii], vec2f(0.0)); b = lineEnd(WI[3u * ii + 1u], x.zw); o.row = x.x;
     r = array<f32, 3>(${LINE_LOOK.r.map(f).join(', ')})[u32(clamp(x.y, 0.0, 2.0))]; o.lvl = x.y; }
+  else if (WI[2u * ii].w < -1.5) {   // the winch's cable (its ends' w −2: no flex), its own width and colour (row −2)
+    a = wireEnd(vec4f(WI[2u * ii].xyz, 0.0)); b = wireEnd(vec4f(WI[2u * ii + 1u].xyz, 0.0)); r = ${f(CABLE.r)}; o.row = -2.0; }
   else { a = wireEnd(WI[2u * ii]); b = wireEnd(WI[2u * ii + 1u]); }
   var A = F.viewProj * vec4f(a, 1.0); var B = F.viewProj * vec4f(b, 1.0);
   let eps = 0.05;
@@ -1485,13 +1493,14 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
 @fragment fn fsWire(v: WV) -> @location(0) vec4f {
   // a paraglider's line keeps at least its level's weight (LINE_LOOK.minCover): its sheath's sheen in the sun reads wider than its core
   let least = select(select(${f(LINE_LOOK.minCover[2])}, ${f(LINE_LOOK.minCover[1])}, v.lvl < 1.5), ${f(LINE_LOOK.minCover[0])}, v.lvl < 0.5);
-  let weight = select(min(1.0, v.w), max(min(1.0, v.w), least), v.row >= 0.0);
+  let weight = select(select(min(1.0, v.w), max(min(1.0, v.w), least), v.row >= 0.0), max(min(1.0, v.w), ${f(CABLE.minCover)}), v.row < -1.5);
   let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * weight;
   // the hang glider's black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it; the paraglider's
   // lines in their row's colour (LINE_LOOK), matte sheathed Dyneema
   sunVis = shadowAt(v.world, 0.5);
   var alb = vec3f(0.018); var glint = 0.004;
   if (v.row >= 0.0) { alb = array<vec3f, 4>(${LINE_LOOK.colour.map(v3).join(', ')})[u32(clamp(v.row, 0.0, 3.0))]; glint = 0.0015; }
+  if (v.row < -1.5) { alb = ${v3(CABLE.alb)}; glint = 0.002; }
   let rgb = alb / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * glint;
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f((rgb * Tair + inS) * cover, cover);
@@ -1829,8 +1838,8 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   const KINDS = {
     hang: () => { const m = buildHangMesh(craftBytes('hang')); return { mesh: m, lines: m.wires, nWires: m.wires.length / WIRE, mains: m.wires.length / WIRE, spanM: HANG.spanM, shape: SHAPES.hang, targets: (k) => pilotTargets(k), head: proneHead, flag: 0 }; },
     para: () => { const m = buildParaMesh(craftBytes('para')); return { mesh: m, lines: m.lines, nWires: m.lines.length / LINE, mains: m.mains, spanM: 2 * PARA_PLANFORM[1][0], shape: SHAPES.para, targets: seatedTargets, head: seatedHead, flag: 1 }; },
-    // the sailplane: no wires (one empty record keeps its buffer bindable); its pilot in a cap under the glass
-    sailplane: () => { const m = buildSailMesh(craftBytes('sailplane')); return { mesh: m, lines: new Float32Array(WIRE), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
+    // the sailplane: its wires are the winch's cable while it is on (pose.cable, written each frame; none in flight); its pilot in a cap under the glass
+    sailplane: () => { const m = buildSailMesh(craftBytes('sailplane')); return { mesh: m, lines: new Float32Array(WIRE * CABLE_MAX), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
   };
   let kinds = {};
   function kindOf(craft) {
@@ -1923,6 +1932,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       }
       const w = pose.wash ?? null;
       washOn = !!w && w.k > 0.01;
+      if (K.id === 'sailplane') cableWires(pose.cable ?? null);
       inst[WR * 4 + 6] = pose.gear ?? 1; stats.gear = inst[WR * 4 + 6];   // the sailplane's wheels as drawn: 1 down, 0 retracted
       inst[WR * 4 + 7] = pose.fold ?? 0; stats.fold = inst[WR * 4 + 7];   // the hang glider's broken wing (HANG_FOLD), the paraglider's collapse (PARA_COLLAPSE)
       if (washOn) { inst[WR * 4] = w.x; inst[WR * 4 + 1] = w.z; inst[WR * 4 + 2] = w.ux; inst[WR * 4 + 3] = w.uz; inst[WR * 4 + 4] = w.k; inst[WR * 4 + 5] = pose.t ?? 0; }
@@ -1933,6 +1943,20 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     motes = shown && moteData ? Math.min(MOTES_MAX, moteCount) : 0;
     stats.motes = motes;
     if (motes) device.queue.writeBuffer(mbuf, 0, moteData, 0, motes * 4);
+  }
+  // the winch's cable (world points from the hook to the drum) as the sailplane's wires: each span's ends carried into the wing's frame
+  // (the rows' inverse), so the wire pipeline draws it as it draws the hang glider's; none: no wires
+  function cableWires(pts) {
+    const n = pts ? Math.min(CABLE_MAX, pts.length / 3 - 1) : 0;
+    K.nWires = n; K.mains = n; stats.cable = n;
+    if (!n) return;
+    const L = K.lines, R = rows;
+    for (let i = 0; i < n; i++) for (let e = 0; e < 2; e++) {
+      const o = (i + e) * 3, w = [pts[o] - R[3], pts[o + 1] - R[7], pts[o + 2] - R[11]], q = (i * 2 + e) * 4;
+      for (let j = 0; j < 3; j++) L[q + j] = R[j] * w[0] + R[4 + j] * w[1] + R[8 + j] * w[2];
+      L[q + 3] = -2;   // the cable's mark (vsWire)
+    }
+    device.queue.writeBuffer(K.wbuf, 0, L, 0, n * WIRE);
   }
   function drawSolid(pass, c) {
     stats.calls = 0; stats.triangles = 0;
