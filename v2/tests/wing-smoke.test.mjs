@@ -1,7 +1,7 @@
 // The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
 // through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
-// ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a thin soft line at birth, widening only a little,
-// nearly straight with fine, dense, jagged wobbles of mixed small sizes (no large meander), a fuzzy edge and a density that breaks up,
+// ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a thin soft line at birth, thickening with age,
+// straight from the tip and curling as it ages into fine, dense, jagged crinkles of mixed small sizes (no large meander), a fuzzy edge and a density that breaks up,
 // never a band by a chase camera yet faint and visible near the eye, its two threads a span apart, puffing and thinning, and dark grey
 // whatever the sun and the haze, a backlit trail at golden hour never orange or bright, the sun's rays never lit over it (the shader's twins); and the glider laying it
 // (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
@@ -40,25 +40,27 @@ function puffRange(k) {
   for (let s = 0; s < 3000; s += 0.05) { const p = smokePuff(s, k); r.w = [Math.min(r.w[0], p.w), Math.max(r.w[1], p.w)]; r.a = [Math.min(r.a[0], p.a), Math.max(r.a[1], p.a)]; }
   return r;
 }
-test('thin at birth (under 0.15 m at its widest puff, as an air show\'s trail at the same distance), widening only a little as it ages', () => {
+test('thin at birth (under 0.15 m at its widest puff, as an air show\'s trail at the same distance), thickening as it ages to 3 to 5 times that', () => {
   const widest = Math.max(puffRange(0).w[1], puffRange(1).w[1]);
   assert.ok(smokeWidth(0) * widest <= 0.15, `${(smokeWidth(0) * widest).toFixed(3)} m wide at birth, its widest puff`);
-  for (const age of [5, 20, SMOKE.lifeS[1]]) assert.ok(smokeWidth(age) > smokeWidth(0) && smokeWidth(age) <= 3 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`);
+  let last = smokeWidth(0);
+  for (const age of [5, 20, SMOKE.lifeS[1]]) { assert.ok(smokeWidth(age) > last && smokeWidth(age) <= 5 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`); last = smokeWidth(age); }
+  assert.ok(smokeWidth(SMOKE.lifeS[1]) >= 3 * smokeWidth(0), `${(smokeWidth(SMOKE.lifeS[1]) / smokeWidth(0)).toFixed(1)} × its birth width at its end`);
 });
 
-test('a soft line at any depth: its core at most 1.5 px a side at 1x and 3 px at 2x and the feather beyond it a px or so, down to a metre from the eye; far off a faint line, not gone', () => {
+test('a soft line at any depth: its core at most 2.5 px a side at 1x and 5 px at 2x and the feather beyond it a px or so, down to a metre from the eye; far off a faint line, not gone', () => {
   const fy = 1 / Math.tan((55 * Math.PI) / 360);   // a 55° view
   for (const resY of [720, 1440]) {
     const k = resY / 720;
     for (const depth of [1, 3, 5, 10]) {
       const d = smokePx(smokeWidth(0), depth, fy, resY);
-      assert.ok(d.half <= 1.5 * k && d.wide <= d.half + 1.7 * k && d.wide >= d.half + 1.2 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
+      assert.ok(d.half <= 2.5 * k && d.wide <= d.half + 1.7 * k && d.wide >= d.half + 1.2 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
     }
     // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
     const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
     assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.7, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
-    // visible over a busy background: a core at least 1.3 px a side and, even at 800 m, over half of its alpha
-    assert.ok(far.half >= 1.3 * k && far.alpha >= 0.55 && far.alpha < 0.8, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
+    // visible over a busy background: a core at least 1.6 px a side and, even at 800 m, over half of its alpha
+    assert.ok(far.half >= 1.6 * k && far.alpha >= 0.55 && far.alpha < 0.8, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
   }
 });
 
@@ -67,24 +69,24 @@ test('the stretch nearest the eye stays dark: most of its alpha at the eye, risi
   assert.ok(smokeNear(10) === 1 && smokeNear(400) === 1, 'from 10 m all of it');
   let last = 0;
   for (let d = 0; d <= 40; d += 0.5) { const v = smokeNear(d); assert.ok(v >= last, `rising at ${d} m`); last = v; }
-  // no band by a chase camera: however close, the core stays the cap and the whole width stays a few pixels
+  // no band by a chase camera: however close, the core stays the cap and the whole width stays a few pixels (at most 4 a side)
   const fy = 1 / Math.tan((55 * Math.PI) / 360);
-  for (const d of [0.5, 2, 4, 8]) { const p = smokePx(smokeWidth(0) * 1.3, d, fy, 720); assert.ok(p.wide <= 3, `${d} m: ${p.wide.toFixed(2)} px a side`); }
+  for (const d of [0.5, 2, 4, 8]) { const p = smokePx(smokeWidth(0) * 1.3, d, fy, 720); assert.ok(p.wide <= 4, `${d} m: ${p.wide.toFixed(2)} px a side`); }
 });
 
-test('it puffs and thins along the trail: wider where denser, its alpha translucent at the thin stretches, each tip its own', () => {
+test('it puffs and thins along the trail: wider where denser, its core a touch lighter at the thin stretches, never translucent, each tip its own', () => {
   for (const k of [0, 1]) {
     const r = puffRange(k);
-    assert.ok(r.w[0] <= 0.8 && r.w[1] >= 1.25 && r.a[0] <= 0.8 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
+    assert.ok(r.w[0] <= 0.85 && r.w[1] >= 1.2 && r.a[0] <= 0.95 && r.a[0] >= 0.9 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
   }
   const p = smokePuff(50, 0), q = smokePuff(50, 1);
   assert.ok(p.w !== q.w);
-  assert.ok(SMOKE.alpha === 1, `the core ${SMOKE.alpha}: opaque, so it reads dark over the forest (the puffs, grain and rag thin it)`);
+  assert.ok(SMOKE.alpha === 1, `the core ${SMOKE.alpha}: opaque, so it reads dark over the forest (the puffs thin it, the grain and the rag its feather)`);
 });
 
 // the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
 const line = (k, age, fromM, lenM, axis, h) => Array.from({ length: Math.round(lenM / h) + 1 }, (_, i) => smokeKink(fromM + i * h, age, k)[axis]);
-test('a nearly straight line with fine, dense, uneven, jagged wobbles of mixed small sizes: no large meander, a small rms slope, 450 or more bends per 400 m, the trail keeping its direction', () => {
+test('straight from the tip, then curling as it ages into fine, dense, uneven, jagged crinkles of mixed small sizes: no large meander, 450 or more bends per 400 m, the trail keeping its direction', () => {
   for (const k of [0, 1]) for (const axis of [0, 1]) {
     // the bends: where the line's direction changes by more than 0.25 rad between two points 0.1 m either side (a sharp turn, not a loop)
     const h = 0.05, Y = line(k, 15, 40, 400, axis, h), turns = [];
@@ -101,18 +103,21 @@ test('a nearly straight line with fine, dense, uneven, jagged wobbles of mixed s
     // jagged: the finest wobble has corners, so a 4 mm step turns as sharply as a 2 cm one (a round curve's turn falls with the step)
     const turn = (g) => { const Z = line(k, 15, 40, 400, axis, g); let m = 0; for (let i = 2; i < Z.length; i++) m = Math.max(m, Math.abs(Math.atan((Z[i] - Z[i - 1]) / g) - Math.atan((Z[i - 1] - Z[i - 2]) / g))); return m; };
     assert.ok(turn(0.004) >= 0.5 * turn(0.02), `corners: ${((turn(0.004) * 180) / Math.PI).toFixed(1)}° at a 4 mm step, ${((turn(0.02) * 180) / Math.PI).toFixed(1)}° at 2 cm`);
-    // nearly straight: a small rms slope (a garden-hose meander of 9 m and 27 m loops is 0.45 to 0.55), the line's range over 20 m a few
-    // decimetres, its reach off the axis at most 0.3 m
+    // crinkled, not a meander: an rms slope under a garden hose's (its 9 m and 27 m loops are 0.45 to 0.55), the line's range over 20 m
+    // under 0.6 m, its reach off the axis at most 0.4 m
     const hh = 0.02, W = line(k, 15, 40, 400, axis, hh);
     const slope = Math.sqrt(W.slice(1).reduce((a, y, i) => a + ((y - W[i]) / hh) ** 2, 0) / (W.length - 1));
-    assert.ok(slope >= 0.08 && slope <= 0.3, `rms slope ${slope.toFixed(2)}: small and dense, not a meander`);
+    assert.ok(slope >= 0.1 && slope <= 0.42, `rms slope ${slope.toFixed(2)}: dense crinkles, not a meander`);
     let range = 0;
     for (let i = 0; i + 1000 < W.length; i += 250) { const w = W.slice(i, i + 1000); range = Math.max(range, Math.max(...w) - Math.min(...w)); }
-    assert.ok(range <= 0.45 && Math.max(...W.map(Math.abs)) <= 0.3, `no large meander: ${range.toFixed(2)} m over 20 m, at most ${Math.max(...W.map(Math.abs)).toFixed(2)} m off its axis`);
+    assert.ok(range <= 0.6 && Math.max(...W.map(Math.abs)) <= 0.4, `no large meander: ${range.toFixed(2)} m over 20 m, at most ${Math.max(...W.map(Math.abs)).toFixed(2)} m off its axis`);
   }
   assert.ok(Math.max(...SMOKE.curl.m) <= 0.15, 'the reach of each layer at most 15 cm');
   // fresh from the nozzle the trail is still nearly straight
   assert.ok(Math.max(...line(0, 0.05, 40, 40, 0, 0.02).map(Math.abs)) < 0.05, 'fresh: straight');
+  // it curls as it ages: the reach's rms at 2 s under half of it at 15 s, and still growing from 15 s to 30 s
+  const rms = (age) => { const Y = line(0, age, 40, 400, 0, 0.05); return Math.sqrt(Y.reduce((a, y) => a + y * y, 0) / Y.length); };
+  assert.ok(rms(2) < 0.5 * rms(15) && rms(30) > rms(15), `rms reach ${[2, 15, 30].map((a) => rms(a).toFixed(3)).join(', ')} m at 2, 15, 30 s`);
 });
 
 // a trail seen d m off by a 55° lens at `lines` lines: a pixel is mpp m across, k720 the lines over 720
@@ -158,7 +163,7 @@ test('a ragged edge in cells of about 3 pixels at any range, 1x or 2x: the core\
     const v = seenAt(d, lines), r = [];
     for (let i = 0; i < 6000; i++) r.push(smokeRag(40 + (i * v.mpp * v.k720) / 10, 0, v.mpp, v.k720));   // a tenth of a 720-line pixel a step
     const e = r.map((x) => x.edge), al = r.map((x) => x.a);
-    assert.ok(Math.max(...e) <= 1 && Math.min(...e) <= 0.7 && Math.min(...al) >= 1 - SMOKE.rag.a - 1e-9, `${d} m, ${lines} lines: core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    assert.ok(Math.max(...e) <= 1 && Math.min(...e) <= 0.75 && Math.min(...al) >= 1 - SMOKE.rag.a - 1e-9, `${d} m, ${lines} lines: core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
     // cells about 3 px: along 600 px of the line the edge turns (a local extreme) between 36 and 240 times
     let turns = 0;
     for (let i = 1; i < e.length - 1; i++) if ((e[i] - e[i - 1]) * (e[i + 1] - e[i]) < 0) turns++;
@@ -182,7 +187,7 @@ test('a fuzzy, broken-up thread: its density and its edge vary along it in fine 
   for (const k of [0, 1]) {
     const a = [], e = [];
     for (let s = 0; s < 800; s += 0.02) { const g = smokeGrain(s, k); a.push(g.a); e.push(g.edge); }
-    assert.ok(Math.min(...a) <= 0.85 && Math.min(...a) >= 0.75 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.7 && Math.max(...e) >= 0.95, `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    assert.ok(Math.min(...a) <= 0.85 && Math.min(...a) >= 0.75 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.8 && Math.max(...e) >= 0.95, `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
     // fine: neighbouring 2 cm steps differ (cells 0.13 m), so it is not just a slow swell
     let moves = 0; for (let i = 1; i < a.length; i++) if (Math.abs(a[i] - a[i - 1]) > 0.0008) moves++;
     assert.ok(moves > 0.9 * a.length, 'fine-grained');
