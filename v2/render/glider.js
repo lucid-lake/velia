@@ -1193,7 +1193,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let along = v.lp.z + abs(v.lp.x) + v.lp.y;
         let streak = smoothstep(0.4, 0.75, gn(vec2f(along / ${f(FRAME_LOOK.streakM[0])}, dep / ${f(FRAME_LOOK.streakM[1])} + 7.0 * gn(vec2f(along * 3.0, 1.7)))))
           * smoothstep(0.15, 0.45, gn(vec2f(along * 2.5, 4.1)));
-        let grime = max(0.85 * (1.0 - smoothstep(${f(FRAME_LOOK.edgeM[0])}, ${f(FRAME_LOOK.edgeM[1])}, dep)), streak * mix(${f(FRAME_LOOK.streak[0])}, ${f(FRAME_LOOK.streak[1])}, smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.faceM)}, dep)));
+        let grime = max(0.85 * (1.0 - smoothstep(${f(FRAME_LOOK.edgeM[0])}, ${f(FRAME_LOOK.edgeM[1])}, dep)),
+          streak * mix(${f(FRAME_LOOK.streak[0])}, ${f(FRAME_LOOK.streak[1])}, smoothstep(${f(FRAME_LOOK.lipM)}, ${f(FRAME_LOOK.faceM)}, dep)));
         var alb = ${v3(FRAME_LOOK.gelcoat)} * (0.92 + 0.1 * gn(vec2f(along * 30.0, dep * 200.0)));
         alb = mix(alb, ${v3(FRAME_LOOK.grime)}, grime);
         let lit = occ * ${f(COCKPIT_SUN.glass)};

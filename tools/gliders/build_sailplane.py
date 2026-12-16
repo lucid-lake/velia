@@ -498,10 +498,13 @@ def compass(P, seg):
     # the hood: a brow across the housing's top (COMPASS.hood), wider than it, from the window's plane out past the shade's lip
     Hd = K['hood']; hy0, hy1 = Hd['y0'] * hh, hh + Hd['rise']
     def brow(d):
-        return [add(add(o, mul(ax, -d)), add(mul(e1, Hd['kx'] * hw * sp(math.cos(2 * math.pi * i / seg), 24)), mul(e2, (hy0 + hy1) / 2 + (hy1 - hy0) / 2 * sp(math.sin(2 * math.pi * i / seg), 24)))) for i in range(seg)]
+        t = [2 * math.pi * i / seg for i in range(seg)]
+        return [add(add(o, mul(ax, -d)), add(mul(e1, Hd['kx'] * hw * sp(math.cos(a), 24)), mul(e2, (hy0 + hy1) / 2 + (hy1 - hy0) / 2 * sp(math.sin(a), 24))))
+                for a in t]
     P.ring_loft([brow(lip - Hd['reach']), brow(0.0)], 'compass', lambda k, i: (2.0, 0), True, True)
     # the lamp's slot across the hood's face: a black satin recess (slot frame, satin)
-    disc(P, add(o, add(mul(ax, Hd['reach'] - lip + 0.0006), mul(e2, (hy0 + hy1) / 2))), e1, e2, Hd['slot'][0] * Hd['kx'] * hw, Hd['slot'][1] * (hy1 - hy0) / 2, 16, 'frame', lambda x, y: (FRAME['satin'], 0), ex=8)
+    disc(P, add(o, add(mul(ax, Hd['reach'] - lip + 0.0006), mul(e2, (hy0 + hy1) / 2))), e1, e2, Hd['slot'][0] * Hd['kx'] * hw, Hd['slot'][1] * (hy1 - hy0) / 2,
+         16, 'frame', lambda x, y: (FRAME['satin'], 0), ex=8)
     for sx in (-1, 1):
         for sy in (-1, 1):
             at = add(o, add(mul(ax, 0.0006), add(mul(e1, sx * K['screw'][0] * hw), mul(e2, sy * K['screw'][0] * hh))))

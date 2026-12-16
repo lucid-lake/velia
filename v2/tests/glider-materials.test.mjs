@@ -126,7 +126,9 @@ test('the pod\'s paint worn through only in its worn patches, as ragged flecks a
   assert.ok(worn(1, 1) === 1 && worn(1, 0.5) === 0, 'in a patch only at the noise\'s peaks');
   for (const [x, y] of PANEL.wear.at) {
     for (const [gx, gy, r] of PANEL_POD.gauges) assert.ok(Math.hypot(x - gx, y - gy) > r + 0.01, `the patch at ${x}, ${y} off the instrument at ${gx}`);
-    for (const [cx, cy, hx, hy] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate]]) assert.ok(Math.abs(x - cx) > hx || Math.abs(y - cy) > hy, `the patch at ${x}, ${y} off the card at ${cx}, ${cy}`);
+    for (const [cx, cy, hx, hy] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate]]) {
+      assert.ok(Math.abs(x - cx) > hx || Math.abs(y - cy) > hy, `the patch at ${x}, ${y} off the card at ${cx}, ${cy}`);
+    }
   }
 });
 
