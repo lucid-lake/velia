@@ -22,10 +22,13 @@ export const AIR_FLOOR = Object.freeze({
   pathSlope: 100,       // m per unit of the path's noise (its mean slope's inverse: the distance from its contour)
   crackPine: Object.freeze([0.028, 0.042, 0.030]),
   pineCell: 7,          // m: one small pine a cell at most, on rock
-  stand: Object.freeze([0.08, 0.4]),   // the crowns' share over which the floor is a stand's: duff, in shade
+  stand: Object.freeze([0.08, 0.4]),   // the canopy grid's cover over which the floor is a stand's: duff and understory, in shade
   pool: 0.5,            // a lone crown's own shade pool: its weight over the stand's (duff and the dark, at most this share)
   poolAt: Object.freeze([0.3, 0.9]),   // the map's shade at the pixel over which the pool grows
   standDark: 0.55,      // the floor's value in a closed stand (its albedo × this)
+  // the stand's gaps from the air: the understory and the lower crowns (c, a dark conifer green), their share w from a pixel's
+  // footprint fp[0] to fp[1] m (near, the duff between the crowns shows; from high up the stand reads closed)
+  under: Object.freeze({ c: Object.freeze([0.014, 0.022, 0.011]), w: Object.freeze([0.6, 1.0]), fp: Object.freeze([0.1, 0.6]) }),
   // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
   open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),
   crownM: 8,            // m: the far canopy's crown spacing from the air

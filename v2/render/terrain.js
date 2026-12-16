@@ -773,16 +773,21 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         // under the stand where the trees really stand (the canopy grid's cover of the drawn trees) or the cover calls it forest (no
         // photo's crown colour left on the floor between the cards), a meadow in its gaps where the ground is open (the open ground's
         // understory weight); once a pixel spans several crowns (FLOOR_PHOTO), the photo's closed stand again, as off the map
-        // the crowns' share of the ground round here (the map's shade over a few texels: the stand's own, the fill's trees too): the
-        // ground between them lies in the stand's shade, needle duff, never a pale tan floor
-        let scStand = smoothstep(${AIR_FLOOR.stand[0].toFixed(2)}, ${AIR_FLOOR.stand[1].toFixed(2)}, cmapOne(p.xz, 100.0, vec2f(1.0, 0.0), TU.cmap.xyz, cmapHalf(false)).x);
+        // the crowns' share of the ground round here (the canopy grid's cover of the drawn trees, read once for this and the stand's
+        // floor below): the ground between them lies in the stand's shade, never a pale tan floor
+        let cg = canopyAt(p.xz).x * canopyIn(p.xz);
+        let scStand = smoothstep(${AIR_FLOOR.stand[0].toFixed(2)}, ${AIR_FLOOR.stand[1].toFixed(2)}, cg);
         // and the pool under a single tree in the open: the map's own shade at the pixel, so a lone crown's ground is duff too
         let sc = max(scStand, ${AIR_FLOOR.pool.toFixed(2)} * smoothstep(${AIR_FLOOR.poolAt[0].toFixed(2)}, ${AIR_FLOOR.poolAt[1].toFixed(2)}, cm.x));
-        let under = max(max(smoothstep(0.05, 0.3, canopyAt(p.xz).x) * canopyIn(p.xz), smoothstep(0.3, 0.8, fshare)), sc);
+        let under = max(max(smoothstep(0.05, 0.3, cg), smoothstep(0.3, 0.8, fshare)), sc);
         let wD = under * aw * (1.0 - top * smoothstep(${FLOOR_PHOTO.a.toFixed(1)}, ${FLOOR_PHOTO.b.toFixed(1)}, fp));
         let wM = saturate(openW / ${FLOOR_OPEN.toFixed(2)}) * (1.0 - under) * aw;
-        if (wD > 0.01) { A = mix(A, airDuff(p.xz, fp, cm.x, s.xz), wD); }
+        // in the stand the gaps between the crowns hold the understory and the lower crowns, canopy green, more of it as a pixel
+        // spans more of the stand (AIR_FLOOR.under): no pale speckle between the cards from high up, and no duff worked out there
+        let uw = sc * aw * mix(${AIR_FLOOR.under.w[0].toFixed(2)}, ${AIR_FLOOR.under.w[1].toFixed(2)}, smoothstep(${AIR_FLOOR.under.fp[0].toFixed(2)}, ${AIR_FLOOR.under.fp[1].toFixed(2)}, fp));
+        if (wD * (1.0 - uw) > 0.02) { A = mix(A, airDuff(p.xz, fp, cm.x, s.xz), wD); }
         A *= 1.0 - ${(1 - AIR_FLOOR.standDark).toFixed(2)} * sc * aw;
+        A = mix(A, ${v3(AIR_FLOOR.under.c)} * (0.8 + 0.4 * vnoise(p.xz / 9.0)), uw);
         if (wM > 0.01) { A = mix(A, airMeadow(p.xz, fp), wM); }
       }
     }
