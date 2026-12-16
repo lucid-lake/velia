@@ -805,8 +805,7 @@ async function boot() {
   if (flags.weather === 'storm' && stormOn) reg.release('storm');
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
-  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear');   // no near-march group where it is off
-  const pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // four at once where four compile
+  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear'), pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // no near-march group where it is off; four at once where four compile
   // ?compileOnly=1 (tools/ci/compile-wgsl.mjs): the build's result and every module's text on the hook
   const compiled = (ok) => {
     hook.compile = { ok, failure: reg.failure, late: reg.late, built: reg.built, declared: reg.names().length, errors: errors.slice() };
