@@ -104,13 +104,16 @@ test('the handles\' knobs are moulded: each swells and narrows along its length 
   }
 });
 
-test('the knobs\' finish: grime in the grip\'s valleys, the end rubbed paler, a satin moulding (never a candy gloss), dull dyes', () => {
+test('the knobs\' finish: grime in the grip\'s valleys, the end rubbed paler, a satin moulding (never a candy gloss), dull dyes but the release\'s saturated yellow', () => {
   const S = wgslScope(W, 'let k = u32(clamp(round(v.uc.x)');
   const L = S.lets(['k', 'ring', 'rk'], { v: { uc: { x: 0, y: 0.5 } }, u32: (x) => x, round: Math.round, aa: 1e-5 });
   assert.ok(L.rk === 1, 'the grip up close');
   const grime = S.expr('alb *= 1.0 - ', { ...L, ring: -1 }); assert.ok(Math.abs(grime - KNOB_GRIP.grime) < 1e-9, `${grime}`);
   const paint = S.args('paint(', { n: 0, alb: 0 }, [3, 4]); assert.ok(paint[3] >= 0.5 && paint[4] <= 0.15, `rough ${paint[3]}, coat ${paint[4]}`);
-  for (const c of KNOB_COLOUR) assert.ok(Math.max(...c) <= 0.4 && Math.min(...c) >= 0.2 * Math.max(...c), `a dull, greyed dye ${c}`);
+  for (const [k, c] of KNOB_COLOUR.entries()) {
+    if (k === KNOB_CODE.release) assert.ok(c[0] > 0.5 && c[1] > 0.55 * c[0] && c[1] < 0.75 * c[0] && c[2] < 0.1 * c[0], `the release a saturated yellow ${c}`);
+    else assert.ok(Math.max(...c) <= 0.4 && Math.min(...c) >= 0.2 * Math.max(...c), `a dull, greyed dye ${c}`);
+  }
   // the end rubbed paler by the thumb (the knob's far end, v.uc.y 1), the dye untouched down the grip
   const rub = (y) => { const K = wgslScope(W, 'let k = u32(clamp(round(v.uc.x)'), env = { alb: 0.1, ring: 0, rk: 1, v: { uc: { y } }, vec3f: first, dot: (a) => a };
     K.expr('alb *= ', env); return K.expr('alb = ', env); };

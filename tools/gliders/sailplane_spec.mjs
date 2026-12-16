@@ -1,26 +1,29 @@
-// The sailplane's spec for Blender (tools/gliders/build_sailplane.py): the airframe's surfaces that the game's own figures define
-// (v2/render/sailplaneMesh.js: the wing's sections, the fuselage's, the root fairing, the tail's, the canopy, the instrument pod, the
+// The sailplane's spec for Blender (tools/gliders/build_sailplane.py): the figures that constrain the shape (v2/render/sailplaneMesh.js:
+// the fuselage's sections BODY and the canopy's outline CANOPY, which Blender models the skin, the canopy, its frame, the root fairing
+// and the tail's junction from), the surfaces the game's own figures define (the wing's sections, the tail's, the instrument pod, the
 // seat) sampled as point grids at each level of detail, and the numbers of the parts Blender models itself (the winglets, the gear and
-// its doors, the canopy's frame, the cockpit's hardware). Blender builds the meshes from these, so the drawn skin and the figures the
-// shaders, the camera and the tests read are one shape.
+// its doors, the cockpit's hardware). The figures the shaders, the camera and the tests read and the drawn skin are one shape.
 //   sailplaneSpec() → { consts, patches: [{ name, lod, slot, nu, nv, pts, uc, mirror, flip, weld, part, pivot, axis }], cockpit: [the
 //     cockpit model's patches, the same form] }
 //     pts: (nv + 1) rows of (nu + 1) points [x, y, z] (the game's frame: x starboard, y up, z aft, m); uc: the same grid's [u, c]
 //     (render/glider.js reads them: the wing's span and chord, the codes); a quad (i, j) faces cross(dv, du) (flip: the other way);
 //     mirror: also drawn mirrored to port (x and u negated); weld: its coincident points joined (a closed ring's seam); part: the moving
 //     part's name, its pivot and axis (the GLB node's origin and extras)
-import { WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, SILL, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING,
-  wingAt, bodyAt, bulgeAt, filletAt, podAt, seatPt } from '../../v2/render/sailplaneMesh.js';
+import { WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING,
+  wingAt, bodyAt, bulgeAt, glassTop, podAt, seatPt } from '../../v2/render/sailplaneMesh.js';
 import { SLOT } from '../../v2/render/gliderMesh.js';
 import { SAIL_AIL, SAIL_GEAR } from '../../v2/render/glider.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const sp = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
 const r5 = (x) => Math.round(x * 1e5) / 1e5;
+// the root fairing's samples of the wing: span shares out to 0.6 m from the centreline, chord shares cosine-spaced
+const ROOT_S = Array.from({ length: 13 }, (_, k) => r5(k * 0.05 / WING.spanM * 2 * 0.98));
+const ROOT_C = Array.from({ length: 25 }, (_, k) => r5((1 - Math.cos(Math.PI * k / 24)) / 2));
 // the pod's j (render/sailplaneMesh.js podAt) at z
 const podJ = (z) => (z - CANOPY.panelZ - PANEL_POD.visorM) / (CANOPY.z0 + 0.005 - CANOPY.panelZ - PANEL_POD.visorM);
 // the fuselage's point at z round its section (phi: 0 starboard, π/2 the top), lifted over the top by lift (the canopy's bubble)
-const bodyPt = (z, phi, lift = 0) => { const b = bodyAt(z), sn = Math.sin(phi); return [b.a * sp(Math.cos(phi), BODY.e), b.yc + (sn > 0 ? b.top + lift : b.low) * sp(sn, BODY.e), z]; };
+const bodyPt = (z, phi, lift = 0) => { const b = bodyAt(z), sn = Math.sin(phi); return [b.a * sp(Math.cos(phi), b.e), b.yc + (sn > 0 ? b.top + lift : b.low) * sp(sn, b.e), z]; };
 
 function grid(name, lod, slot, f, nu, nv, o = {}) {
   const pts = [], uc = [];
@@ -71,9 +74,9 @@ function slab(name, lod, P, nu, nv) {
 }
 
 function airframe() {
-  const out = [], Z0 = BODY.noseZ, Z1 = BODY.rows[BODY.rows.length - 1][0], A = SAIL_AIL, wTo = WINGLET.from;
-  const zAt = (j) => Z0 + (Z1 - Z0) * j ** 1.12;
-  // ── near: the wing in panels (the aileron and its gap its own part), the spoilers, the fuselage, the fairing, the tail, the glass ──
+  const out = [], A = SAIL_AIL, wTo = WINGLET.from;
+  // ── near: the wing in panels (the aileron and its gap its own part), the spoilers, the tail (the fuselage, its canopy and the root
+  // fairing are Blender's) ──
   out.push(wingSkin('wing', 'near', 0, A.span[0], 0, 1, 12, 30, { at: (i) => A.span[0] * i }));
   out.push(wingSkin('wing', 'near', A.span[0], A.span[1], 0, A.hinge, 14, 26));
   out.push(wingSkin('wing', 'near', A.span[1], wTo, 0, 1, 2, 30));
@@ -89,14 +92,6 @@ function airframe() {
     return [b[0], y0 + k * SP.h, b[2] + (j < 0.5 ? -SP.t / 2 : SP.t / 2)];
   }, 4, 3, { uv: (i, j) => [lerp(SP.s[0], SP.s[1], i), SP.code + (j < 1 / 3 ? 3 * j : j < 2 / 3 ? 1 : 3 * (1 - j)) * SP.h], mirror: true, weld: false,
     part: { pivot: wingAt(SP.s[0], SP.c, true).map(r5), axis: [1, 0, 0] } }));
-  // the fuselage: below its widest line along its length, above it ahead of and behind the canopy (the canopy is the glass)
-  const lower = (lod, nu, nv) => grid('fuselage', lod, SLOT.sailBody, (i, j) => bodyPt(zAt(j), Math.PI + Math.PI * i), nu, nv, { flip: true });
-  const upper = (lod, za, zb, nu, nv) => grid('fuselage', lod, SLOT.sailBody, (i, j) => bodyPt(lerp(za, zb, j), Math.PI * i), nu, nv, { flip: true });
-  const glass = (lod, nu, nv) => grid('glass', lod, SLOT.glass, (i, j) => { const z = lerp(CANOPY.z0, CANOPY.z1, j); return bodyPt(z, Math.PI * i, bulgeAt(z)); }, nu, nv, { flip: true, uv: (i, j) => [i, j] });
-  out.push(lower('near', 16, 52), upper('near', Z0, CANOPY.z0, 16, 12), upper('near', CANOPY.z1, Z1, 16, 30));
-  out.push(glass('glass', 16, 18));
-  // the root fairing, top and bottom
-  for (const up of [true, false]) out.push(grid('fillet', 'near', SLOT.sailBody, (i, j) => filletAt(i, j, up), 16, 6, { flip: !up, mirror: true }));
   // the tail: the fin, the stabiliser on its top, the bullet where they meet
   const fin = (lod, nu, nv) => tailSurface('fin', lod, { p: [0, TAIL.finRoot.y, TAIL.finRoot.z0], c: TAIL.finRoot.c }, { p: [0, TAIL.finTop.y, TAIL.finTop.z0], c: TAIL.finTop.c }, 0, TAIL.finThick, nu, nv, false);
   const stabY = TAIL.finTop.y + 0.02, sw = 0.10;
@@ -110,17 +105,16 @@ function airframe() {
   out.push(...inside('inside', 10, 8));
   // ── mid: the silhouette ──
   out.push(wingSkin('wing', 'mid', 0, wTo, 0, 1, 12, 12, { at: tipward(0, wTo) }));
-  out.push(lower('mid', 8, 16), upper('mid', Z0, CANOPY.z0, 8, 4), upper('mid', CANOPY.z1, Z1, 8, 8));
-  out.push(fin('mid', 3, 6), stab('mid', 3, 6), glass('glassMid', 6, 5));
+  out.push(fin('mid', 3, 6), stab('mid', 3, 6));
   out.push(...inside('mid', 4, 3, false));
   // ── far: the wing's line and the fuselage's ──
   out.push(wingSkin('wing', 'far', 0, 1, 0, 1, 3, 4));
-  out.push(lower('far', 4, 5), upper('far', Z0, Z1, 4, 5), fin('far', 1, 4), stab('far', 1, 4));
+  out.push(fin('far', 1, 4), stab('far', 1, 4));
   return out;
 }
 
-// the cockpit's tub inside the lower skin from the nose, the instrument pod's shroud and its visor's lip, the coaming at the canopy's
-// front frame, the bulkhead behind the seat and the seat: the cockpit's own shell
+// the cockpit's tub inside the lower skin from the nose, the instrument pod's shroud and its visor's lip, the bulkhead closing the nose
+// under the canopy's front frame round the pod, the bulkhead behind the seat and the seat: the cockpit's own shell
 function inside(lod, nu, nv, seat = true) {
   const out = [];
   out.push(grid('tub', lod, SLOT.cockpit, (i, j) => { const z = lerp(BODY.noseZ + 0.15, CANOPY.z1 - 0.02, j), p = bodyPt(z, Math.PI + Math.PI * i), b = bodyAt(z); return [p[0] * 0.94, b.yc + (p[1] - b.yc) * 0.95, z]; },
@@ -128,11 +122,13 @@ function inside(lod, nu, nv, seat = true) {
   out.push(grid('pod', lod, SLOT.hood, podAt, 2 * nu, Math.max(2, nv >> 1), { uv: (i, j) => [i, j] }));
   // the visor's lip: its edge turned in toward the outline's middle by lipH (the moulding's thickness, facing the pilot)
   out.push(grid('pod', lod, SLOT.hood, (i, j) => { const p = podAt(i, 0), k = 1 - PANEL_POD.lipH * j / PANEL_POD.half; return [p[0] * k, PANEL_POD.y0 + (p[1] - PANEL_POD.y0) * k, p[2]]; }, 2 * nu, 1, { uv: (i) => [i, -1] }));
-  // the coaming: the nose closed at the canopy's front frame, sill to sill under the skin (a wall of the tub's gelcoat: u 1)
-  { const z = CANOPY.z0 + 0.003, b = bodyAt(z);
-    out.push(grid('coaming', lod, SLOT.cockpit, (i, j) => { const p = bodyPt(z, Math.PI * i); return [j * p[0] * 0.97, b.yc + j * (p[1] - b.yc) * 0.97, z]; }, 2 * nu, 1, { uv: () => [1, 0] })); }
+  // the bulkhead under the front frame: the nose's inside closed from the pod's foot up to the skin (a wall of the tub's gelcoat:
+  // u 1), open under it for the legs and the pedals
+  { const z = CANOPY.z0 + 0.003, b = bodyAt(z), y0 = PANEL_POD.y0, ph0 = -Math.asin(Math.min(1, ((b.yc - y0) / b.low) ** (b.e / 2)));
+    out.push(grid('coaming', lod, SLOT.cockpit, (i, j) => { const p = bodyPt(z, lerp(ph0, Math.PI - ph0, i)), x = p[0] * 0.985, y = b.yc + (p[1] - b.yc) * 0.985;
+      return [x, lerp(Math.min(y0, y), y, j), z]; }, 2 * nu, 1, { uv: () => [1, 0] })); }
   // the bulkhead behind the seat closes the fuselage under the canopy's back
-  { const z = CANOPY.z1 - 0.02, b = bodyAt(z), e = BODY.e;
+  { const z = CANOPY.z1 - 0.02, b = bodyAt(z), e = b.e;
     out.push(grid('bulkhead', lod, SLOT.cockpit, (i, j) => { const ph = 2 * Math.PI * i, sn = Math.sin(ph);
       return [j * b.a * 0.95 * sp(Math.cos(ph), e), b.yc + j * (sn > 0 ? b.top + bulgeAt(z) : b.low * 0.95) * sp(sn, e), z]; }, 2 * nu, 1, { uv: () => [0.5, 0] })); }
   if (seat) { out.push(slab('seat', lod, SEAT_BACK.shell, 12, 8), slab('seat', lod, SEAT_BACK.chute, 10, 6), slab('seat', lod, SEAT_BACK.rest, 10, 6)); }
@@ -140,20 +136,18 @@ function inside(lod, nu, nv, seat = true) {
 }
 
 export function sailplaneSpec() {
-  const sills = [-1, 1].map((sx) => Array.from({ length: 25 }, (_, k) => { const z = lerp(CANOPY.z0, CANOPY.z1, k / 24), a = bodyPt(z, sx > 0 ? 0 : Math.PI); return [r5(a[0] - sx * SILL.in), r5(a[1]), r5(z)]; }));
-  const bow = Array.from({ length: 25 }, (_, k) => { const a = bodyPt(CANOPY.z0 + SILL.frameR, Math.PI * k / 24); return [r5(a[0] * 0.93), r5(a[1] - 0.008), r5(CANOPY.z0 + SILL.frameR)]; });
   const R = SEAT_BACK.rest, S = SEAT_BACK.shell, pb = (R.behind[1] + S.behind[0]) / 2;
-  const glassY = (z, x = 0) => { const b = bodyAt(z), h = b.top + bulgeAt(z), q = Math.min(1, Math.abs(x) / b.a); return r5(b.yc + h * Math.max(0, 1 - q ** BODY.e) ** (1 / BODY.e)); };
-  const W = YAW_STRING, yaw = Array.from({ length: W.n + 1 }, (_, k) => { const z = CANOPY.z0 + W.at + W.len * k / W.n; return [0, glassY(z) + 0.003, r5(z)]; });
+  const W = YAW_STRING, yaw = Array.from({ length: W.n + 1 }, (_, k) => { const z = CANOPY.z0 + W.at + W.len * k / W.n; return [0, r5(glassTop(z) + 0.003), r5(z)]; });
   return {
-    consts: { BODY, WHEELS, SEAT, SEAT_BACK, COMPASS, SILL, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, WINGLET, DOOR, PANEL_POD, YAW_STRING, SAIL_GEAR,
+    consts: { BODY, CANOPY, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, WINGLET, DOOR, PANEL_POD, YAW_STRING, SAIL_GEAR,
       // the wing's last section before the winglet (its chord's leading edge, chord and the section's top and bottom by chord share),
-      // the belly's height under each wheel, the frame's rails, the yaw string's line on the glass, the seat's post
+      // the yaw string's line on the glass, the seat's post
       tip: { le: wingAt(WINGLET.from, 0, true).map(r5), te: wingAt(WINGLET.from, 1, true).map(r5),
         rings: Object.fromEntries([30, 12].map((nv) => [nv, Array.from({ length: nv + 1 }, (_, j) => { const q = j / nv, t = q < 0.5 ? 1 - 2 * q : 2 * q - 1, c = (1 - Math.cos(Math.PI * t)) / 2;
           return [r5(c), ...wingAt(WINGLET.from, c, q < 0.5).map(r5)]; })])) },
-      bellySec: Object.fromEntries(['main', 'nose'].map((w) => { const b = bodyAt(WHEELS[w].z); return [w, { yc: r5(b.yc), a: r5(b.a), low: r5(b.low) }]; })),
-      sills, bow, yaw,
+      // the wing's skin by the root (the fairing's): over and under, at each chord share (cosine-spaced), its point at each span share
+      root: { half: WING.spanM / 2, s: ROOT_S, c: ROOT_C, up: ROOT_C.map((c) => ROOT_S.map((s) => wingAt(s, c, true).map(r5))), low: ROOT_C.map((c) => ROOT_S.map((s) => wingAt(s, c, false).map(r5))) },
+      yaw,
       post: [seatPt(S.along[1] - 0.06, pb).map(r5), seatPt(R.along[0] + 0.04, pb).map(r5)],
       // the pod's face: its outline where the shroud crosses the face's plane (from the right foot over the top to the left), its foot
       panel: (() => { const b = bodyAt(CANOPY.panelZ), jf = podJ(CANOPY.panelZ);

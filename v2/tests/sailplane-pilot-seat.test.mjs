@@ -28,8 +28,7 @@ for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
   posed.push({ p, bind: v.p, bone: B[v.j[dom]], cls: v.cls });
 }
 // the fuselage's skin at a point: under 1 inside (its section a superellipse about the centre line)
-const inSkin = (p) => { const b = bodyAt(p[2]); return (Math.abs(p[0]) / b.a) ** BODY_E + (Math.abs(p[1] - b.yc) / (p[1] > b.yc ? b.top + bulgeAt(p[2]) : b.low)) ** BODY_E; };
-const BODY_E = 2.3;
+const inSkin = (p) => { const b = bodyAt(p[2]); return (Math.abs(p[0]) / b.a) ** b.e + (Math.abs(p[1] - b.yc) / (p[1] > b.yc ? b.top + bulgeAt(p[2]) : b.low)) ** b.e; };
 const lean = SEAT.leanDeg * Math.PI / 180, UP = [0, Math.cos(lean), Math.sin(lean)], AFT = [0, -Math.sin(lean), Math.cos(lean)];
 const chest = (p) => { const d = [p[0] - SEAT.hip[0], p[1] - SEAT.hip[1], p[2] - SEAT.hip[2]]; return { along: d[1] * UP[1] + d[2] * UP[2], behind: d[1] * AFT[1] + d[2] * AFT[2] }; };
 

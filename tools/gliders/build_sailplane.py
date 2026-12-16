@@ -1,15 +1,22 @@
-# Build the sailplane and its cockpit in headless Blender, from the spec tools/gliders/sailplane_spec.mjs writes (the airframe's
-# surfaces sampled from the game's own figures, and the numbers of the parts modelled here), and export two GLBs (y up, metres):
+# Build the sailplane and its cockpit in headless Blender, from the spec tools/gliders/sailplane_spec.mjs writes (the figures that
+# constrain the shape, the wing's and the tail's surfaces sampled from the game's figures, and the numbers of the parts modelled here),
+# and export two GLBs (y up, metres):
 #   the airframe: the levels near (with the inside seen through the glass), mid and far, the canopy's glass at near and mid; its
 #                 moving parts (the ailerons, the airbrake plates) their own nodes with the hinge as the origin and its axis in extras
 #   the cockpit:  the pilot's view of the cockpit (the instrument pod and its gauges, the compass on its post, the handles, the stick,
 #                 the pedals, the seat, the yaw string), loaded only for the cockpit view
+# Modelled here: the fuselage as a subdivision surface on a cage through the BODY sections (a tadpole: the nose cone, the pod, the
+# waist behind the wing, the boom), the canopy's opening cut in it along a swept outline (its rows follow the edge, so the cut is crisp),
+# the skin made a shell (Solidify: its inside the cockpit's walls round the opening, its rim the frame's moulded lip) with bevelled
+# edges, the glass a subdivision surface on the same edge; the wing's root fairing and the fin's fillet into the boom; the winglets,
+# the gear and its doors, the cockpit's hardware; and the ambient occlusion baked on the near and mid airframe (rays against the
+# airframe itself: the wing's root, the canopy's lip, the tail's junction), carried as the second UV map's u.
 # A vertex carries its material (named for the game's slot, render/gliderMesh.js SLOT) and the UV map UC: the game's u and c (the
 # shaders read them: the wing's span and chord, the hinge and door codes; stored with c flipped, as the glTF exporter flips v back).
 # The same spec gives the same bytes: no randomness, every list in a fixed order.
 #   Blender -b --factory-startup --python tools/gliders/build_sailplane.py -- <spec.json> <airframe.glb> <cockpit.glb>
 import bpy, bmesh, json, sys, math
-from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 S = json.load(open(argv[0]))
@@ -72,15 +79,6 @@ def circle(o, u, w, r, n, ry=None):
 def tube(P, a, b, r, seg, slot, u=0.0, cap0=False, cap1=False, r1=None):
     ax = norm(sub(b, a)); e1, e2 = frame_of(ax)
     P.ring_loft([circle(a, e1, e2, r, seg), circle(b, e1, e2, r if r1 is None else r1, seg)], slot, lambda k, i: (u, k), cap0, cap1)
-
-def sweep(P, path, r, seg, slot, u=0.0):
-    """A round tube along a polyline, its rings carried by parallel transport (no twist)."""
-    t0 = norm(sub(path[1], path[0])); e1, e2 = frame_of(t0); rings = []
-    for k, p in enumerate(path):
-        t = norm(sub(path[min(k + 1, len(path) - 1)], path[max(k - 1, 0)]))
-        e1 = norm(sub(e1, mul(t, dot(e1, t)))); e2 = cross(t, e1)
-        rings.append(circle(p, e1, e2, r, seg))
-    P.ring_loft(rings, slot, lambda k, i: (u, 0), True, True)
 
 def lathe(P, a, b, r, prof, seg, slot, code):
     """A knob turned from a to b by its profile ([share of the length, share of the radius]); u its colour code, c the share along."""
@@ -154,6 +152,215 @@ def mirror_part(P):
     Q.f = [(idx[::-1], s, [[-q[0], q[1]] for q in uc[::-1]]) for idx, s, uc in P.f]
     return Q
 
+# ── the fuselage, its canopy and the fairings: modelled here on the BODY sections and the CANOPY outline ──
+B, CAN = C['BODY'], C['CANOPY']
+ROWS = B['rows']
+# the shell: its thickness inward (the frame's lip a pilot sees round the opening) and the bevel on its edges (m, segments); the
+# subdivision's level on the near cage; the faces of the shell's inside kept: round the opening, from the front frame (less ahead,
+# hidden by the bulkhead there) back to the canopy's back edge, over the sills
+SHELL = {'thickM': 0.03, 'bevelM': 0.005, 'bevelSeg': 3, 'subdiv': 1, 'ahead': 0.04, 'below': 0.01}
+# the root fairing (m): its radius at the root chord's middle, tapering to none at the leading edge by the power taper on the chord's
+# sine, never over half the room to the fuselage's top over the wing; the fin's fillet into the boom: its radius at the fin's thickest
+FAIRING = {'r': 0.10, 'taper': 0.6, 'fin': 0.045}
+# the baked occlusion: rays a vertex, their reach (m), the start's lift off the skin (m)
+AO = {'rays': 48, 'reachM': 0.6, 'liftM': 0.003}
+
+def body_at(z):
+    """The section at z (centre y, half width, half heights over and under the centre, the power): the rows on a Catmull-Rom spline,
+    the nose an ellipse ahead of the first row (render/sailplaneMesh.js bodyAt's twin)."""
+    n = len(ROWS)
+    if z <= ROWS[0][0]:
+        k = math.sqrt(max(0.0, 1 - ((ROWS[0][0] - z) / (ROWS[0][0] - B['noseZ'])) ** 2))
+        r = ROWS[0]; return (r[1], r[2] * k, r[3] * k, r[4] * k, r[5])
+    i = 0
+    while i < n - 2 and z > ROWS[i + 1][0]: i += 1
+    t = max(0.0, min(1.0, (z - ROWS[i][0]) / (ROWS[i + 1][0] - ROWS[i][0])))
+    def at(k):
+        p0, p1, p2, p3 = ROWS[max(0, i - 1)][k], ROWS[i][k], ROWS[i + 1][k], ROWS[min(n - 1, i + 2)][k]
+        return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t)
+    return tuple(at(k) for k in range(1, 6))
+
+def skin(z, phi, lift=0.0):
+    """The skin's point at z round the section (phi: 0 starboard, pi/2 the top), lifted over the top by lift (the canopy's bubble)."""
+    yc, a, top, low, e = body_at(z); sn = math.sin(phi)
+    return [a * sp(math.cos(phi), e), yc + ((top + lift) if sn > 0 else low) * sp(sn, e), z]
+
+def half_at(z, y):
+    """The skin's half width at height y over the section at z (0 over its top or under its belly)."""
+    yc, a, top, low, e = body_at(z); h = top if y > yc else low
+    q = min(1.0, abs(y - yc) / h); return a * max(0.0, 1 - q ** e) ** (1 / e)
+
+def top_at(z, x):
+    """The skin's height over its centre at x across (the boom's top under the fin)."""
+    yc, a, top, low, e = body_at(z); q = min(1.0, abs(x) / a)
+    return yc + top * max(0.0, 1 - q ** e) ** (1 / e)
+
+def edge_front(phi): return CAN['z0'] + CAN['sweepF'] * (1 - abs(math.sin(phi)))
+def edge_back(phi): return CAN['z1'] - CAN['sweepB'] * (1 - abs(math.sin(phi)))
+def bubble(t):
+    """The canopy's bubble along its length (t: 0 its front edge … 1 its back): bulgeM at peakAt (render/sailplaneMesh.js bulgeAt)."""
+    if t <= 0 or t >= 1: return 0.0
+    k = t / CAN['peakAt'] if t < CAN['peakAt'] else (1 - t) / (1 - CAN['peakAt'])
+    return CAN['bulgeM'] * math.sin(math.pi / 2 * k) ** CAN['pow']
+
+def fuselage_cage(na, rows, hole=True):
+    """The cage: na points round each ring (phi_k = 2 pi k / na: k 0 the starboard sill, na / 4 the top), rows (nA, nB, nC: the nose to
+    the canopy's front edge, the opening, its back edge to the tail) whose z on the upper half follows the canopy's outline (the
+    lower half and the sills take the sills'), the nose and the tail's end closed on a pole. Returns the skin (a Part, the opening left
+    open when hole) and the glass's cage over the opening (a Part: u across, c along)."""
+    nA, nB, nC = rows; Z0, Z1 = B['noseZ'], ROWS[-1][0]
+    half = na // 2
+    def zrow(j, phi):
+        if j <= nA: t = j / nA; return Z0 + (edge_front(phi) - Z0) * t ** 1.5
+        if j <= nA + nB: t = (j - nA) / nB; return lerp(edge_front(phi), edge_back(phi), t)
+        t = (j - nA - nB) / nC; return lerp(edge_back(phi), Z1, t)
+    J = nA + nB + nC
+    S = Part(); ids = {}
+    nose = S.pt([0.0, ROWS[0][1], Z0]); tail = S.pt([0.0, ROWS[-1][1], Z1 + 0.012])
+    for j in range(1, J + 1):
+        for k in range(na):
+            phi = 2 * math.pi * k / na; up = k <= half
+            ids[(j, k)] = S.pt(skin(zrow(j, phi if up else 0.0), phi))
+    zero = (0.0, 0.0)
+    for k in range(na):
+        k1 = (k + 1) % na
+        S.face([nose, ids[(1, k1)], ids[(1, k)]], 'sailBody', [zero] * 3)
+        S.face([ids[(J, k)], ids[(J, k1)], tail], 'sailBody', [zero] * 3)
+        for j in range(1, J):
+            if hole and k < half and nA <= j < nA + nB: continue
+            S.face([ids[(j, k)], ids[(j, k1)], ids[(j + 1, k1)], ids[(j + 1, k)]], 'sailBody', [zero] * 4)
+    G = Part(); gid = {}
+    for j in range(nA, nA + nB + 1):
+        t = (j - nA) / nB
+        for k in range(half + 1):
+            phi = math.pi * k / half
+            gid[(j, k)] = G.pt(skin(zrow(j, phi), phi, bubble(t)))
+    for j in range(nA, nA + nB):
+        for k in range(half):
+            q = [(j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k)]
+            G.face([gid[a] for a in q], 'glass', [(b / half, (a - nA) / nB) for a, b in q])
+    return S, G
+
+def subdivide(ob, level):
+    """Catmull-Clark on the object, its open edges smoothed as curves (so the skin's edge and the glass's, on the same cage points,
+    meet), applied."""
+    m = ob.modifiers.new('subdiv', 'SUBSURF'); m.levels = level; m.render_levels = level
+    m.boundary_smooth = 'ALL'; m.uv_smooth = 'NONE'; m.use_limit_surface = True
+    apply_mods(ob)
+
+def apply_mods(ob):
+    dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg)
+    me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
+    old = ob.data; ob.modifiers.clear(); ob.data = me; bpy.data.meshes.remove(old)
+
+def shell(ob):
+    """The skin made a moulded shell: Solidify inward (its inside round the opening and its rim, the frame's moulded lip, in the
+    frame's white gelcoat: slot frame, u 1), its edges bevelled; then the inside's faces trimmed to round the opening (the rest is
+    never seen)."""
+    for s in ('frame', 'frame'): ob.data.materials.append(mat(s))
+    m = ob.modifiers.new('shell', 'SOLIDIFY'); m.thickness = SHELL['thickM']; m.offset = -1.0; m.use_even_offset = True; m.use_quality_normals = True
+    m.use_rim = True; m.material_offset = 1; m.material_offset_rim = 2
+    b = ob.modifiers.new('lip', 'BEVEL'); b.width = SHELL['bevelM']; b.segments = SHELL['bevelSeg']; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(50)
+    apply_mods(ob)
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    uvl = bm.loops.layers.uv['UC']
+    drop = []
+    for f in bm.faces:
+        if f.material_index == 0: continue
+        c = f.calc_center_median(); z, y = -c.y, c.z
+        yc = body_at(z)[0]
+        if f.material_index == 1 and (z < CAN['z0'] - SHELL['ahead'] or z > CAN['z1'] + 0.02 or y < yc - SHELL['below']): drop.append(f); continue
+        for l in f.loops: l[uvl].uv = (1.0, 1.0)
+    bmesh.ops.delete(bm, geom=drop, context='FACES')
+    bm.to_mesh(ob.data); bm.free()
+    ob.data.set_sharp_from_angle(angle=math.radians(SHARP_DEG))
+
+def root_fairing(P, nu, nv):
+    """The wing's root fairing over and under the wing, each side: at each root chord share a quadratic curve from the wing's skin
+    (R out along it) round the corner to the fuselage's side (R up it over the wing, down it under), R by the chord (FAIRING)."""
+    W = C['root']; ss = W['s']; HALF = W['half']
+    def wing(cj, up, x):
+        rows = W['up' if up else 'low'][cj]; s = x / HALF
+        k = 0
+        while k < len(ss) - 2 and s > ss[k + 1]: k += 1
+        t = (s - ss[k]) / (ss[k + 1] - ss[k]); return [lerp(rows[k][q], rows[k + 1][q], t) for q in range(3)]
+    for up in (True, False):
+        sgn = 1 if up else -1; pts = []; ucs = []
+        for jj in range(nu + 1):
+            c = jj / nu; cj = min(len(W['c']) - 1, round(c * (len(W['c']) - 1)))
+            # the wing meets the skin at x0 (the skin's half width at the wing's point there)
+            x0 = 0.3
+            for _ in range(12): p = wing(cj, up, x0); x0 = half_at(p[2], p[1])
+            c = W['c'][cj]; p0 = wing(cj, up, x0); yc, a, top, low, e = body_at(p0[2])
+            room = (yc + top - p0[1]) / 2 if up else 1e9
+            R = min(FAIRING['r'], room) * math.sin(math.pi * c) ** FAIRING['taper']
+            w = wing(cj, up, x0 + R); xc = half_at(w[2], w[1]); xt = half_at(w[2], w[1] + sgn * R)
+            q0, q1, q2 = (xc + R, w[1]), (xc, w[1]), (xt, w[1] + sgn * R)
+            row, urow = [], []
+            for ii in range(nv + 1):
+                t = ii / nv; A, Bq, Cq = (1 - t) ** 2, 2 * t * (1 - t), t * t
+                row.append([A * q0[0] + Bq * q1[0] + Cq * q2[0], A * q0[1] + Bq * q1[1] + Cq * q2[1], w[2]]); urow.append((0, 0))
+            pts.append(row); ucs.append(urow)
+        P.grid([list(r) for r in zip(*pts)], [list(r) for r in zip(*ucs)], 'sailBody', flip=up, mirror=True)
+
+def fin_fillet(P, fin, nv):
+    """The fin's fillet into the boom: round the fin's section where it leaves the boom's top, a quadratic curve from the fin's skin
+    (R up it) round the corner to the boom's skin (R out to the side), R by the section's thickness there (none at its edges)."""
+    pts, nu = fin['pts'], fin['nu']
+    xmax = max(abs(r[0][0]) for r in pts) or 1.0
+    rows = []
+    for r in pts:
+        cross_at = None
+        for i in range(nu):
+            a, b = r[i], r[i + 1]
+            da, db = a[1] - top_at(a[2], a[0]), b[1] - top_at(b[2], b[0])
+            if da <= 0 < db:
+                t = -da / (db - da); cross_at = (i, t); break
+        if cross_at is None: rows.append(None); continue
+        i, t = cross_at; p = [lerp(r[i][q], r[i + 1][q], t) for q in range(3)]
+        R = FAIRING['fin'] * (abs(p[0]) / xmax) ** 0.5; sx = 1 if p[0] >= 0 else -1
+        up = [p[0], p[1] + R, p[2]]
+        for k in range(i, nu):
+            if r[k + 1][1] >= p[1] + R:
+                tt = (p[1] + R - r[k][1]) / max(r[k + 1][1] - r[k][1], 1e-9); up = [lerp(r[k][q], r[k + 1][q], tt) for q in range(3)]; break
+        side = [p[0] + sx * R, top_at(p[2], p[0] + sx * R), p[2]]
+        rows.append([[(1 - s) ** 2 * up[q] + 2 * s * (1 - s) * p[q] + s * s * side[q] for q in range(3)] for s in (k / nv for k in range(nv + 1))])
+    # the rows round the section where it leaves the boom (a closed ring: the fin's last row is its first)
+    ring = [x for x in rows if x is not None]
+    if len(ring) > 2:
+        P.grid(ring, [[(0, 0)] * (nv + 1) for _ in ring], 'sailBody', flip=True)
+
+def bake_ao(obs, skip=()):
+    """Ambient occlusion at every vertex of obs (all but the materials in skip): AO['rays'] cosine-spread rays over its normal's
+    hemisphere on its open side against all of obs, the share that escape within reachM (quantised to 1/255), written to the UV map
+    AO's u."""
+    polys, verts = [], []
+    for ob in obs:
+        M = ob.matrix_world; base = len(verts)
+        verts.extend(M @ v.co for v in ob.data.vertices); polys.extend([base + i for i in p.vertices] for p in ob.data.polygons)
+    tree = BVHTree.FromPolygons(verts, polys)
+    n = AO['rays']; golden = math.pi * (3 - math.sqrt(5))
+    dirs = [(math.sqrt((i + 0.5) / n) * math.cos(golden * i), math.sqrt((i + 0.5) / n) * math.sin(golden * i), math.sqrt(1 - (i + 0.5) / n)) for i in range(n)]
+    for ob in obs:
+        me = ob.data; M = ob.matrix_world; N3 = M.to_3x3().inverted().transposed()
+        keep = {i for i, m in enumerate(me.materials) if m.name not in skip}
+        on = [False] * len(me.vertices)
+        for p in me.polygons:
+            if p.material_index in keep:
+                for i in p.vertices: on[i] = True
+        ao = [1.0] * len(me.vertices)
+        for v in me.vertices:
+            if not on[v.index]: continue
+            # the open side of the skin (a patch's winding may face in: the shader draws both faces): the hemisphere more rays escape
+            best = 0
+            for sgn in (1, -1):
+                nrm = (N3 @ v.normal).normalized() * sgn; o = M @ v.co + nrm * AO['liftM']
+                t1 = nrm.orthogonal().normalized(); t2 = nrm.cross(t1)
+                best = max(best, sum(1 for dx, dy, dz in dirs if tree.ray_cast(o, t1 * dx + t2 * dy + nrm * dz, AO['reachM'])[0] is None))
+            ao[v.index] = round(255 * best / n) / 255
+        uv = me.uv_layers.get('AO') or me.uv_layers.new(name='AO')
+        for l in me.loops: uv.data[l.index].uv = (ao[l.vertex_index], 0.0)
+
 # ── the parts modelled here ──
 def winglet(P, nv, nk):
     """The winglet from the wing's last section: its leading edge bends up over WINGLET.bendM and rises to WINGLET.h, canted out
@@ -198,17 +405,14 @@ def wheel(P, W, seg, rings):
 def doors(P, which, nx, nz):
     """The gear bay's two doors under the belly, closed flush DOOR.gapM proud of the skin, each hinged at its outer edge; u the
     hinge's x, c DOOR.code plus the hinge's depth under the axis (the shader swings them open by the gear)."""
-    D, G, B = C['DOOR'], C['SAIL_GEAR'], C['BODY']
-    half = G['door'][which]; z0 = C['WHEELS'][which]['z']; sec = C['bellySec'][which]
-    yAt = lambda x: sec['yc'] - sec['low'] * max(0.0, 1 - (abs(x) / sec['a']) ** B['e']) ** (1 / B['e']) - D['gapM']
+    D, G = C['DOOR'], C['SAIL_GEAR']
+    half = G['door'][which]; z0 = C['WHEELS'][which]['z']; yc, a, top, low, e = body_at(z0)
+    yAt = lambda x: yc - low * max(0.0, 1 - (abs(x) / a) ** e) ** (1 / e) - D['gapM']
     for sx in (-1, 1):
         hx = sx * (half[0] - D['seamM']); hy = yAt(hx)
         pts = [[[sx * lerp(D['seamM'], half[0] - D['seamM'], i / nx), yAt(lerp(D['seamM'], half[0] - D['seamM'], i / nx)), z0 + lerp(-half[1], half[1], j / nz)] for i in range(nx + 1)] for j in range(nz + 1)]
         uc = [[[hx, D['code'] - hy] for _ in range(nx + 1)] for _ in range(nz + 1)]
         P.grid(pts, uc, 'sailBody', flip=sx < 0)
-
-def frame_rails(P, seg):
-    for rail in C['sills'] + [C['bow']]: sweep(P, rail, C['SILL']['frameR'], seg, 'frame', 1.0)
 
 def stick(P, seg, grip=True):
     st = C['SEAT']['stick']
@@ -234,39 +438,43 @@ def gauges(P, seg):
         torus(P, o, [0, 0, 1], r + R['bezelR'], R['bezelR'], seg, 6, 'frame', 0.0)
 
 def compass(P, seg):
-    """The compass on its post over the pod: the post from the pod's top, the black housing (u 2) with its bezel round the bowl, and the domed face
-    toward the pilot (u, c across it: the shader's card)."""
-    K = C['COMPASS']; base = C['compassBase']; t = math.radians(K['tiltDeg'])
+    """The compass on its post over the pod: the post from the pod's top, the square black housing (u 2) round the sphere's window,
+    standing proud of it all round as a shade, the window's bezel, and the sphere's dark dome toward the pilot (u, c across it: the
+    shader's card band and the lubber's cross)."""
+    K = C['COMPASS']; base = C['compassBase']; t = math.radians(K['tiltDeg']); r = K['r']
     top = add(base, [0, K['postM'], 0])
     tube(P, add(base, [0, -0.01, 0]), top, K['postR'], seg, 'compass', 2.0)
-    ax = [0, math.cos(t), math.sin(t)]; o = add(top, mul(ax, K['r'] * 0.3))
-    e1 = [1, 0, 0]; e2 = [0, math.sin(t), -math.cos(t)]
-    # the housing: a squared box round the bowl, open toward the pilot
-    hw = K['r'] * K['box']; rings = []
-    for d in (0.0, K['depth']):
-        rings.append([add(add(o, mul(ax, -d)), add(mul(e1, hw * sp(math.cos(2 * math.pi * i / seg), 6)), mul(e2, hw * sp(math.sin(2 * math.pi * i / seg), 6)))) for i in range(seg)])
-    P.ring_loft(rings, 'compass', lambda k, i: (2.0, 0), False, True)
-    # its front: a flat black bezel from the housing's square edge in to just round the bowl's rim (its own edge, so the dome keeps
-    # its normals), facing the pilot
-    P.ring_loft([rings[0], [add(o, add(mul(e1, 1.03 * K['r'] * math.cos(2 * math.pi * i / seg)), mul(e2, 1.03 * K['r'] * math.sin(2 * math.pi * i / seg)))) for i in range(seg)]],
-        'compass', lambda k, i: (2.0, 0))
-    # the domed glass over the card
-    n = seg; ids = [P.pt(add(o, mul(ax, K['r'] * 0.45)))]
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        ids.append(P.pt(add(o, add(mul(e1, K['r'] * math.cos(a)), mul(e2, K['r'] * math.sin(a))))))
-    for i in range(n):
-        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * ((i + 1) % n) / n
-        P.face([ids[0], ids[1 + i], ids[1 + (i + 1) % n]], 'compass', [(0, 0), (math.cos(a0), math.sin(a0)), (math.cos(a1), math.sin(a1))])
+    ax = [0, math.cos(t), math.sin(t)]; e1 = [1, 0, 0]; e2 = [0, math.sin(t), -math.cos(t)]
+    hw, hh = r * K['box'], r * K['boxH']; o = add(top, mul(e2, hh))
+    def square(d, kx=1.0, ky=1.0):
+        return [add(add(o, mul(ax, -d)), add(mul(e1, kx * hw * sp(math.cos(2 * math.pi * i / seg), 8)), mul(e2, ky * hh * sp(math.sin(2 * math.pi * i / seg), 8)))) for i in range(seg)]
+    # the housing: its sides from the shade's lip (proud toward the pilot) back to its closed back
+    lip = -0.012
+    P.ring_loft([square(lip), square(K['depth'])], 'compass', lambda k, i: (2.0, 0), False, True)
+    # the shade's inner wall down to the window's bezel, the bezel in to just round the sphere
+    P.ring_loft([square(lip, 0.88, 0.9), square(lip), ], 'compass', lambda k, i: (2.0, 0))
+    win = [add(o, add(mul(e1, 1.04 * r * math.cos(2 * math.pi * i / seg)), mul(e2, 1.04 * r * math.sin(2 * math.pi * i / seg)))) for i in range(seg)]
+    P.ring_loft([square(0.0, 0.88, 0.9), square(lip, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
+    P.ring_loft([win, square(0.0, 0.88, 0.9)], 'compass', lambda k, i: (2.0, 0))
+    # the sphere's dome: a cap of K['dome'] of its radius over the window, in rings to its pole
+    nr = 4; rings = []
+    for k in range(nr + 1):
+        a = (math.pi / 2) * k / nr; rr = r * math.cos(a); h = K['dome'] * r * math.sin(a)
+        rings.append([add(add(o, mul(ax, h)), add(mul(e1, rr * math.cos(2 * math.pi * i / seg)), mul(e2, rr * math.sin(2 * math.pi * i / seg)))) for i in range(seg)])
+    uc = lambda k, i: (math.cos(2 * math.pi * i / seg) * math.cos((math.pi / 2) * k / nr), math.sin(2 * math.pi * i / seg) * math.cos((math.pi / 2) * k / nr))
+    P.ring_loft(rings[:-1], 'compass', uc, False, False)
+    pole = P.pt(add(o, mul(ax, K['dome'] * r)))
+    for i in range(seg):
+        j = (i + 1) % seg; P.face([P.pt(rings[nr - 1][i]), P.pt(rings[nr - 1][j]), pole], 'compass', [uc(nr - 1, i), uc(nr - 1, j), (0, 0)])
 
 def knobs(P, seg):
     for k in C['KNOBS']:
         tube(P, k['from'], k['to'], k['lever'], 6, 'frame')
         d = norm(sub(k['to'], k['from'])); e = add(k['to'], mul(d, k['knob'][1]))
         lathe(P, k['to'], e, k['knob'][0], C['KNOB_SHAPE'][k['code']], seg, 'knob', C['KNOB_CODE'][k['code']])
-        if k.get('tee'):   # the tow release's T: a bar across the knob's end
+        if k.get('tee'):   # the tow release's T: a bar across the knob's end (c 0.5: the grip's middle, its dye unrubbed)
             t = k['tee']; e1, e2 = frame_of([1, 0, 0]); code = C['KNOB_CODE'][k['code']]
-            P.ring_loft([circle(add(e, [x, 0, 0]), e1, e2, t[1], seg) for x in (-t[0], t[0])], 'knob', lambda a, i: (code, 1.0), True, True)
+            P.ring_loft([circle(add(e, [x, 0, 0]), e1, e2, t[1], seg) for x in (-t[0], t[0])], 'knob', lambda a, i: (code, 0.5), True, True)
 
 def pedals(P):
     Pd = C['PEDALS']
@@ -296,9 +504,10 @@ def headrest_post(P, seg):
 # ── the airframe ──
 def airframe():
     groups = {n: group(n) for n in ('near', 'inside', 'mid', 'far', 'glass', 'glassMid')}
-    parts = {}
+    parts = {}; fin = None
     for p in S['patches']:
         key = (p['lod'], p['name'])
+        if key == ('near', 'fin'): fin = p
         if p['part']:
             for side in (1, -1):
                 q = dict(p); q['mirror'] = False
@@ -315,13 +524,23 @@ def airframe():
     Wm = Part(); winglet(Wm, 12, 4); parts[('mid', 'winglet_R')] = Wm; parts[('mid', 'winglet_L')] = mirror_part(Wm)
     G = Part(); wheel(G, C['WHEELS']['main'], 24, 10); wheel(G, C['WHEELS']['nose'], 16, 8); parts[('near', 'gear')] = G
     D = Part(); doors(D, 'main', 3, 8); doors(D, 'nose', 2, 5); parts[('near', 'doors')] = D
-    F = Part(); frame_rails(F, 8); parts[('near', 'frame')] = F
+    Rf = Part(); root_fairing(Rf, 24, 6); parts[('near', 'fairing')] = Rf
+    Ff = Part(); fin_fillet(Ff, fin, 5); parts[('near', 'finFillet')] = Ff
     I = parts[('inside', 'tub')]; stick(I, 6, False)
     Pn = Part(); panel_face(Pn); parts[('inside', 'panel')] = Pn
     Ps = Part(); headrest_post(Ps, 6); parts[('inside', 'post')] = Ps
     Wf = Part(); wheel(Wf, C['WHEELS']['main'], 12, 5); parts[('mid', 'gear')] = Wf
     for (lod, name), P in sorted(parts.items()):
         build(f'{lod}.{name}', P, groups[lod], weld=name not in ('doors',))
+    # the fuselage and its canopy: near (subdivided, the shell and its lip, the glass on the same edge), mid (the cage), far (closed)
+    Sk, Gl = fuselage_cage(24, (10, 10, 16))
+    body = build('near.fuselage', Sk, groups['near']); subdivide(body, SHELL['subdiv']); shell(body)
+    glass = build('glass.canopy', Gl, groups['glass']); subdivide(glass, SHELL['subdiv'])
+    Sm, Gm = fuselage_cage(12, (4, 5, 9))
+    build('mid.fuselage', Sm, groups['mid']); build('glassMid.canopy', Gm, groups['glassMid'])
+    build('far.fuselage', fuselage_cage(6, (1, 1, 3), hole=False)[0], groups['far'])
+    for lod in ('near', 'mid'):
+        bake_ao(sorted((o for o in bpy.data.objects if o.parent == groups[lod] and o.type == 'MESH'), key=lambda o: o.name), skip=('frame',))
 
 def cockpit():
     g = group('cockpit')

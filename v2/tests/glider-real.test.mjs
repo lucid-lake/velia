@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, POD_STRAP, POD_SIDE, HELMET, HANG_FOLD, solidRuns, SEAT_CHUTE, createGliderRender } from '../render/glider.js';
 import { GLIDER_LOOK_WGSL, LOOK, GROUND, COAT } from '../render/gliderLook.js';
 import { FACE_AO, FRONT, LIPS, EAR, HEAD_LOOK, CAP_FORM, spline, earAt, capAt } from '../render/pilotHead.js';
-import { filletAt, COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
+import { COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT } from '../render/gliderPilot.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -86,18 +86,6 @@ test('the face\'s hollows in their own shade (the eye sockets, under the nose, t
   assert.equal(S.expr('skyMul *= ', { skyMul: 1, ao: 0.4 }), 0.4, 'the sky\'s light in the hollows');
   const brow = spline(FRONT, 0.115), lips = spline(FRONT, 0.03) + LIPS.m, chin = spline(FRONT, 0.01);
   assert.ok(lips < brow && chin < lips, `brow ${brow.toFixed(3)}, lips ${lips.toFixed(3)}, chin ${chin.toFixed(3)}: a face, never a beak on a flat front`);
-});
-
-test('the wing\'s root fairing is built into the near mesh, over and under the wing', () => {
-  const M = sailMesh(), R = M.runs.near;
-  for (const up of [true, false]) {
-    const t = filletAt(0.5, 0.5, up); let best = Infinity;
-    for (let k = R.first; k < R.first + R.count; k++) {
-      const o = k * VF; if (M.data[o + 6] !== SLOT.sailBody) continue;
-      best = Math.min(best, Math.hypot(M.data[o] - t[0], M.data[o + 1] - t[1], M.data[o + 2] - t[2]));
-    }
-    assert.ok(best < 0.002, `the fillet ${up ? 'over' : 'under'} the wing in the mesh (${(best * 1000).toFixed(1)} mm)`);
-  }
 });
 
 test('the parachute pack\'s top shows over the sills behind the shoulders, in a grey a shade apart from the jacket, its webs black', () => {

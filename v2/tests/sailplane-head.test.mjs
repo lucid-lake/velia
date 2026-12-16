@@ -13,7 +13,7 @@ import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
-import { sailMesh } from './helpers/sailplane.mjs';
+import { sailMesh, verts } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL(''), SKIN = pilotSkinWgsl('');
 const grid = (f, n = 48) => { const out = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) out.push(f(i / n, j / n)); return out; };
@@ -171,14 +171,16 @@ test('the hang glider\'s leg bag carries its compression straps in the webbing\'
   assert.ok(alb < 0.05, 'a black buckle');
 });
 
-test('the wing grows out of the fuselage through a root fairing: a fillet over and under the wing from its skin round to the body\'s side, none at the leading and trailing edges', async () => {
-  const { filletAt, bodyHalfAt, ROOT_FILLET } = await import('../render/sailplaneMesh.js');
-  for (const up of [true, false]) {
-    const a = filletAt(0.5, 0, up), b = filletAt(0.5, 1, up);
-    assert.ok(a[0] - b[0] > 0.03, `the fillet spans out from the body ${(a[0] - b[0]).toFixed(3)} m`);
-    assert.ok(up ? b[1] > a[1] + 0.02 : b[1] < a[1] - 0.05, 'up the body\'s side over the wing, down it under');
-    assert.ok(Math.abs(b[0] - bodyHalfAt(b[2], b[1])) < 0.003, 'it ends on the body\'s skin');
-    const e = filletAt(0, 0, up), f = filletAt(0, 1, up); assert.ok(Math.hypot(e[0] - f[0], e[1] - f[1]) < 0.002, 'none at the leading edge');
-  }
-  assert.ok(ROOT_FILLET.r >= 0.06, 'a moulded radius');
+test('the wing grows out of the fuselage through a root fairing (Blender\'s): a fillet over and under the wing from its skin round to the body\'s side, none at the leading edge', async () => {
+  const { bodyAt, bulgeAt, wingAt, WING } = await import('../render/sailplaneMesh.js');
+  // the skin's half width at height y over the section at z (the figures' superellipse), and how far a point stands out of it
+  const half = (z, y) => { const b = bodyAt(z), h = y > b.yc ? b.top + bulgeAt(z) : b.low; return b.a * Math.max(0, 1 - Math.min(1, Math.abs(y - b.yc) / h) ** b.e) ** (1 / b.e); };
+  const body = verts(sailMesh(), 'near').filter((v) => v.slot === SLOT.sailBody && v.p[0] > 0);
+  const at = (c, dz = 0.03) => { const z = wingAt(0, c, true)[2]; return body.filter((v) => Math.abs(v.p[2] - z) < dz && v.p[0] > half(v.p[2], v.p[1]) + 0.004 && Math.abs(v.p[1] - WING.y) < 0.25); };
+  const mid = at(0.5), le = at(0, 0.005);
+  const out = Math.max(...mid.map((v) => v.p[0] - half(v.p[2], v.p[1])));
+  const top = wingAt(0, 0.5, true)[1], low = wingAt(0, 0.5, false)[1];
+  assert.ok(out > 0.03, `the fillet spans out from the body ${out.toFixed(3)} m`);
+  assert.ok(mid.some((v) => v.p[1] > top + 0.02) && mid.some((v) => v.p[1] < low - 0.02), 'up the body\'s side over the wing, down it under');
+  assert.ok(le.every((v) => v.p[0] - half(v.p[2], v.p[1]) < 0.01), 'none at the leading edge');
 });

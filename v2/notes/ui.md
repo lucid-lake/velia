@@ -366,21 +366,28 @@ model's own: a pull at 150 km/h zooms it about 60 m back to 80. Launch is the to
 back and its pilot's eye under the canopy (`GCAM_SAIL`), its sound a hiss over the canopy (brighter, quieter, a third of the buffet), its
 dial face to 140 kn (260 km/h) with a plan-view mark. The airframe is a Blender model built by script (`tools/gliders/build.mjs` runs
 `build_sailplane.py` headless on the figures of `render/sailplaneMesh.js`; `--check` builds twice and compares the bytes with the
-checked-in `v2/assets/gliders/sailplane.glb`): the double-tapered 15 m wing with its winglets that bends up with the load, the ailerons
-and airbrake plates as their own nodes on their hinges, the fuselage and canopy, the T-tail and its bullet, the wheels and their doors,
-three levels and the inside seen through the glass; the kayakers' figure semi-reclined in a cap; white gelcoat. From the seat (the eye
-0.28 m over the axis, pitched 6° down) the cockpit model (`sailplane-cockpit.glb`, fetched only the first time the eye sits in the
-cockpit and drawn in the inside's place) shows a club sailplane's narrow instrument pod sitting low ahead of the knees (`PANEL_POD`,
-`podAt`: its black face with three round instruments in bezels, the airspeed on the flight's airspeed, the vario on the total-energy
-climb, the altimeter on the height; the limits card with its red band and the labels; the radio's LCD; a flocked shroud forward to the
-coaming that closes the nose at the canopy's front frame), the compass in its square housing on a post on the pod's top, the white
-cross tube under the pod and the yellow T of the tow release, the stick, the airbrake's blue and the trim's green levers, the pedals, the
-grey tub dark in the footwell, the canopy's frame along the sills and over the coaming, the red yaw string taped on the glass ahead
-(`render/yawString.js`: it streams aft in the airflow and its free end swings with the slip), and the glass seen from inside
-(whichever way the eye looks from the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's
-soft sheen where the bubble turns away). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance
-round shows the wing, never the face or the cap. The nose falls away under the canopy's front frame (its deck drops 0.24 m in the 0.45 m
-ahead of the frame, steeper than the eye's line over it) and the wing roots sit 0.3 m behind the pilot's eyes, so a forward look shows
+checked-in `v2/assets/gliders/sailplane.glb`). Blender models the fuselage on the `BODY` sections (a tadpole: the nose cone, the full pod
+under the wing, a sharp waist behind it into the slim boom) as a subdivision surface, the canopy's opening cut along its swept outline
+(`CANOPY`: the windscreen's lower corners `sweepF` aft of its top), the skin made a moulded shell whose bevelled lip is the canopy's frame,
+the glass on the same edge, the wing's root fairing and the fin's fillet into the boom, and bakes the ambient occlusion on the near and
+mid levels (the root, the lip, the tail's junction: each vertex's tenth float, `render/gliderMesh.js` VF; the sky's light and the polish's
+mirror take it). With them: the double-tapered 15 m wing with its winglets that bends up with the load, the ailerons and airbrake plates
+as their own nodes on their hinges, the T-tail and its bullet, the wheels and their doors, three levels and the inside seen through the
+glass; the kayakers' figure semi-reclined in a cap; white gelcoat. From the seat (the eye 0.28 m over the axis, pitched 6° down, a 60°
+lens: since 2026-12-15, was 13° and 70°) the cockpit model (`sailplane-cockpit.glb`, fetched only the first time the eye sits in the
+cockpit and drawn in the inside's place) shows the cockpit of the reference photo: the canopy frame's white arch round a club sailplane's
+narrow instrument pod sitting low ahead of the knees (`PANEL_POD`, `podAt`: its black face with three round instruments in bezels, the
+airspeed on the flight's airspeed, the vario on the total-energy climb, the altimeter on the height; the small black limits card with
+its white heading and red band, the labels and a warning card, their print in lines of words; the radio's LCD; a flocked shroud forward
+to the bulkhead under the frame), the compass's dark sphere in its square black housing on a post on the pod's top, over the arch, the
+white cross tube under the pod and the saturated yellow T of the tow release, the stick, the airbrake's blue and the trim's green
+levers, the pedals, the light grey tub dark in the footwell, the frame's white lip along the sills, the red yaw string taped on the
+windscreen over the compass (`render/yawString.js`: it streams aft in the airflow and its free end swings with the slip; at rest with no
+air, after a jump in the attitude and once another craft is flown), and the glass seen from inside (whichever way the eye looks from
+the seat: the cockpit faintly mirrored at a grazing angle, the sun's haze through the pane, the sky's soft sheen where the bubble turns
+away). The eye in the pilot's own head draws the figure without its head and neck (`render/gliderPilot.js` `eyeInHead`), so a glance
+round shows the wing, never the face or the cap. The nose falls away under the canopy's front frame (its deck drops 0.09 m in the 0.45 m
+ahead of the frame, hidden from the eye by the frame's arch) and the wing roots sit 0.6 m behind the pilot's eyes, so a forward look shows
 neither (as in the glider itself); a drag to the side shows the wing; the canopy is its own see-through pass (`render/glider.js` `glider-glass`). It lands on its wheel and comes to
 rest on a wingtip. Tests: `v2/tests/sailplane-flight.test.mjs`, `sailplane-mesh.test.mjs`, `glider-player.test.mjs`,
 `v2/tests/pages/gliderSail.page.mjs`.

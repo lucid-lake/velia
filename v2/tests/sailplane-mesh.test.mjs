@@ -6,8 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chordAt, wingAt, bodyAt, bulgeAt, sailTargets, podAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, PANEL_POD, KNOBS, KNOB_CODE,
-  PEDALS, COMPASS, SILL, YAW_STRING } from '../render/sailplaneMesh.js';
+import { chordAt, wingAt, bodyAt, bulgeAt, glassTop, sailTargets, podAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, PANEL_POD, KNOBS, KNOB_CODE,
+  PEDALS, COMPASS, YAW_STRING } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { SHAPES, gliderShadow, KNOB_COLOUR, AIRBRAKE, TUB, GLIDER_WGSL } from '../render/glider.js';
@@ -37,7 +37,7 @@ test('the airframe from the published figures: 15 m span, 12.9 m² of wing, 7.1 
   for (const n of ['cockpit', 'panel', 'hood', 'frame', 'seat', 'knob', 'compass', 'wool', 'fitting']) assert.ok(ck.has(SLOT[n]), `slot ${n} in the cockpit model`);
   assert.ok(!s.has(SLOT.glass), 'the canopy is not in the solid run');
   assert.deepEqual([...slotsOf(R.glass)], [SLOT.glass]); assert.deepEqual([...slotsOf(R.glassMid)], [SLOT.glass]);
-  assert.ok(M.tris < 14000 && R.mid.count / 3 < 1600 && R.far.count / 3 < 150 && sailCockpit().tris < 4000,
+  assert.ok(M.tris < 18000 && R.mid.count / 3 < 1600 && R.far.count / 3 < 150 && sailCockpit().tris < 4000,
     `levels: ${M.tris}, ${R.mid.count / 3}, ${R.far.count / 3} triangles; the cockpit ${sailCockpit().tris}`);
   // the moving parts: each aileron and airbrake plate its own node, its hinge's axis a unit vector, mirrored side to side
   for (const k of ['aileron', 'spoiler']) {
@@ -57,10 +57,15 @@ test('the wing: double taper to a rounded tip, 3° of dihedral, the section thic
   assert.equal(SHAPES.sailplane.planform, SAIL_PLANFORM); near(SAIL_PLANFORM[1][0], 7.5, 1e-9, 'the planform\'s tip');
 });
 
-test('the canopy covers the cockpit from the widest line up, bulging over the fuselage; the T-tail\'s stabiliser sits on the fin', () => {
-  for (const z of [-2.0, -1.4, -0.9, -0.6]) assert.ok(bulgeAt(z) > 0.05, `bulge at ${z}`);
+test('the canopy covers the cockpit from the widest line up, bulging over the fuselage, its front edge swept back to the sills; the T-tail\'s stabiliser sits on the fin', () => {
+  for (const z of [-1.7, -1.4, -0.9, -0.6]) assert.ok(bulgeAt(z) > 0.05, `bulge at ${z}`);
   near(bulgeAt(CANOPY.z0), 0, 1e-9, 'flush at its front'); near(bulgeAt(CANOPY.z1), 0, 1e-9, 'flush at its back');
-  const g = extent(M.runs.glass, 2); near(g[0], CANOPY.z0, 1e-6, 'glass front'); near(g[1], CANOPY.z1, 1e-6, 'glass back');
+  const g = extent(M.runs.glass, 2); near(g[0], CANOPY.z0, 0.01, 'glass front'); near(g[1], CANOPY.z1, 0.01, 'glass back');
+  // the windscreen's lower corners: the glass by the sills starts sweepF further aft than over the middle
+  const G = verts(M, 'glass'), sill = G.filter((v) => v.u < 0.01 || v.u > 0.99);
+  near(Math.min(...sill.map((v) => v.p[2])), CANOPY.z0 + CANOPY.sweepF, 0.02, 'its front edge at the sills');
+  // the glass meets the skin: its top over the middle on the figures' line (Blender's subdivided bubble)
+  for (const z of [-1.6, -1.0, -0.7]) { const t = G.filter((v) => Math.abs(v.p[2] - z) < 0.06 && Math.abs(v.p[0]) < 0.03); near(Math.max(...t.map((v) => v.p[1])), glassTop(z), 0.012, `the glass's top at z ${z}`); }
   const top = extent(M.runs.glass, 1)[1]; assert.ok(top > bodyAt(-1).yc + bodyAt(-1).top + 0.15, `glass top ${top.toFixed(2)} m`);
   near(TAIL.stabRoot > 0 ? TAIL.finTop.y : 0, TAIL.finTop.y, 1e-9, 'the stabiliser on the fin top');
 });
@@ -81,7 +86,7 @@ test('the seated pilot: the posed figure stays inside the fuselage and under the
     if (!B[v.j[dom]]) continue;   // not the figure's (another part's vertex)
     for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
     const b = bodyAt(p[2]), up = p[1] > b.yc, h = up ? b.top + bulgeAt(p[2]) : b.low;
-    if ((Math.abs(p[0]) / b.a) ** BODY.e + (Math.abs(p[1] - b.yc) / h) ** BODY.e > 1 || p[2] < CANOPY.z0 - 0.4 || p[2] > CANOPY.z1) out++;
+    if ((Math.abs(p[0]) / b.a) ** b.e + (Math.abs(p[1] - b.yc) / h) ** b.e > 1 || p[2] < CANOPY.z0 - 0.4 || p[2] > CANOPY.z1) out++;
     headTop = Math.max(headTop, p[1]);
   }
   assert.ok(out < 5, `${out} of the figure's vertices outside the cockpit`);
@@ -103,23 +108,23 @@ test('its shadow: the long wing and the fuselage\'s line projected onto the lake
   near(Math.hypot(out[24] - out[26], out[25] - out[27]), Math.abs(SHAPES.sailplane.points()[3][2] - SHAPES.sailplane.points()[0][2]), 0.05, 'the fuselage\'s line nose to tail');
 });
 
-test('from the pilot\'s seat: a narrow pod sits low ahead of the knees, inside the fuselage and under the glass; the coaming closes the nose at the canopy\'s frame; the lake ahead over the pod', () => {
+test('from the pilot\'s seat: a narrow pod sits low ahead of the knees, inside the fuselage and under the glass; the bulkhead closes the nose at the canopy\'s frame; the lake ahead over the pod', () => {
   const eye = GCAM_SAIL.eye.at, E = GCAM_SAIL.eye, half = (E.fov / 2) * Math.PI / 180, pitch = E.pitchDeg * Math.PI / 180, bp = bodyAt(CANOPY.panelZ);
   assert.ok(PANEL_POD.half < 0.85 * bp.a, `the pod ${PANEL_POD.half} m half wide in a cockpit ${bp.a.toFixed(2)} m`);
   for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
-    const p = podAt(i / 10, j / 10), b = bodyAt(p[2]), q = Math.min(1, Math.abs(p[0]) / b.a), glass = b.yc + (b.top + bulgeAt(p[2])) * (1 - q ** BODY.e) ** (1 / BODY.e);
-    assert.ok(Math.abs(p[0]) < b.a && p[1] < glass - 0.01, `inside the cockpit, under the glass at ${p.map((v) => v.toFixed(2))}`);
+    const p = podAt(i / 10, j / 10), b = bodyAt(p[2]);
+    assert.ok(Math.abs(p[0]) < b.a && p[1] < glassTop(p[2], p[0]) - 0.01, `inside the cockpit, under the glass at ${p.map((v) => v.toFixed(2))}`);
   }
   near(podAt(0.5, 1)[2], CANOPY.z0 + 0.005, 1e-9, 'the shroud runs forward to the coaming');
-  // the coaming: the nose's inside closed sill to sill up to its skin at the canopy's front frame
+  // the bulkhead: the nose's inside closed from the pod's foot up to its skin at the canopy's front frame
   const z0 = CANOPY.z0, b0 = bodyAt(z0), co = verts(sailMesh(), 'inside').filter((v) => v.slot === SLOT.cockpit && Math.abs(v.p[2] - z0) < 0.01);
-  assert.ok(Math.max(...co.map((v) => Math.abs(v.p[0]))) > 0.9 * b0.a && Math.max(...co.map((v) => v.p[1])) > b0.yc + 0.9 * b0.top, 'the coaming fills the frame');
-  // the instruments in the frame under the horizon; the pod's top under the eye; the horizon over the frame's middle; the yaw string ahead
+  assert.ok(Math.max(...co.map((v) => Math.abs(v.p[0]))) > 0.9 * b0.a && Math.max(...co.map((v) => v.p[1])) > b0.yc + 0.9 * b0.top && Math.min(...co.map((v) => v.p[1])) <= PANEL_POD.y0 + 1e-6,
+    'the bulkhead fills the frame down to the pod\'s foot');
+  // the instruments in the frame under the horizon; the pod's top under the eye; the horizon over the frame's middle
   const down = (p) => Math.atan2(eye[1] - p[1], eye[2] - p[2]);
   for (const [x, y] of PANEL_POD.gauges) assert.ok(down([x, y, CANOPY.panelZ]) < half - pitch && down([x, y, CANOPY.panelZ]) > 0, `the instrument at ${x}, ${y} in the frame`);
   assert.ok(PANEL_POD.top < eye[1] - 0.01, 'the pod\'s top under the eye: the lake ahead over it');
   assert.ok(-pitch < half * 0.4, `the horizon ${(((-pitch) / half) * 50 + 50).toFixed(0)} % down the frame`);
-  assert.ok(YAW_STRING.at + YAW_STRING.len < CANOPY.panelZ - CANOPY.z0, 'the yaw string ahead of the pod');
 });
 
 test('the cockpit\'s colour-coded handles: the airbrake, the trim, the release and both canopy locks, each knob inside the cockpit, '
@@ -159,21 +164,29 @@ function onEye(p) {
 }
 const inView = (p) => { const q = onEye(p); return !!q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1; };
 
-test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, both sills running forward, the handles, the compass on the pod and its three instruments', () => {
+test('from the pilot\'s seat the cockpit is in the frame: the stick\'s grip, both sills running forward, the handles, the compass on the pod and its three instruments; '
+  + 'the frame\'s white arch round the pod, the compass over it, the yaw string over the compass', () => {
   assert.ok(inView(SEAT.stick), 'the stick\'s grip');
-  for (const z of [-1.3, -1.6]) for (const sx of [-1, 1]) { const b = bodyAt(z); assert.ok(inView([sx * (b.a - SILL.in), b.yc, z]), `the ${sx > 0 ? 'right' : 'left'} sill at z ${z}`); }
+  for (const z of [-1.3, -1.6]) for (const sx of [-1, 1]) { const b = bodyAt(z); assert.ok(inView([sx * (b.a - 0.03), b.yc, z]), `the ${sx > 0 ? 'right' : 'left'} sill at z ${z}`); }
+  // the arch: the frame's lip over the middle at the canopy's front edge, seen over the pod's top and under the compass's middle
+  const arch = verts(M, 'near').filter((v) => v.slot === SLOT.frame && v.u === 1 && Math.abs(v.p[0]) < 0.03 && v.p[2] < CANOPY.z0 + 0.06);
+  const archTop = Math.max(...arch.map((v) => onEye(v.p)[1])), podTop = onEye([0, PANEL_POD.top, CANOPY.panelZ])[1];
+  const compass = onEye([0, PANEL_POD.top + COMPASS.postM + COMPASS.r * COMPASS.boxH, CANOPY.panelZ - COMPASS.back])[1];
+  assert.ok(arch.length > 0 && archTop > podTop && archTop < compass, `the arch ${archTop.toFixed(3)} over the pod ${podTop.toFixed(3)}, under the compass ${compass.toFixed(3)}`);
+  const tape = onEye([0, glassTop(CANOPY.z0 + YAW_STRING.at), CANOPY.z0 + YAW_STRING.at])[1];
+  assert.ok(tape > compass && tape < 1, `the yaw string taped on the glass over the compass (${tape.toFixed(3)})`);
   for (const k of KNOBS.filter((k) => k.code === 'airbrake' || k.code === 'release')) assert.ok(inView(k.to), `the ${k.code} handle`);
   assert.ok(inView([0, PANEL_POD.top + COMPASS.postM, CANOPY.panelZ - COMPASS.back]), 'the compass');
   for (const [x, y, r] of PANEL_POD.gauges) assert.ok(inView([x - r, y - r, CANOPY.panelZ]) && inView([x + r, y + r, CANOPY.panelZ]), `the instrument at x ${x}`);
   assert.ok(onEye([0, 0, -400])[1] > 0, 'the horizon over the frame\'s middle: the lake ahead and the cockpit under it');
 });
 
-test('the compass sits on its post on the pod\'s top, inside the canopy, its face turned up and back toward the pilot (the cockpit model only); the sills sunk inside the skin', () => {
+test('the compass sits on its post on the pod\'s top, inside the canopy, its face turned toward the pilot (the cockpit model only); the frame\'s lip inside the skin round the opening', () => {
   const R = M.runs; let face = 0, bowl = 0, toEye = 0;
   const C = verts(sailCockpit(), 'cockpit').filter((v) => v.slot === SLOT.compass);
   for (const { p, n, u } of C) {
     const b = bodyAt(p[2]);
-    assert.ok(Math.abs(p[0]) < b.a && p[1] < b.yc + b.top + bulgeAt(p[2]) && p[1] > PANEL_POD.top - PANEL_POD.dropM - 0.035, `inside the canopy, on the pod: ${p.map((v) => v.toFixed(3))}`);
+    assert.ok(Math.abs(p[0]) < b.a && p[1] < glassTop(p[2], p[0]) && p[1] > PANEL_POD.top - PANEL_POD.dropM - 0.035, `inside the canopy, on the pod: ${p.map((v) => v.toFixed(3))}`);
     if (u > 1.5) bowl++;
     else { face++; const e = GCAM_SAIL.eye.at, d = [e[0] - p[0], e[1] - p[1], e[2] - p[2]], l = Math.hypot(...d); if ((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / l > Math.cos(50 * Math.PI / 180)) toEye++; }
   }
@@ -185,18 +198,16 @@ test('the compass sits on its post on the pod\'s top, inside the canopy, its fac
   const spread = Math.min(...fn.map((a) => Math.min(...fn.map((b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))));
   assert.ok(spread < Math.cos(40 * Math.PI / 180), `the dome's normals ${(Math.acos(spread) * 180 / Math.PI).toFixed(0)}° apart`);
   assert.ok(!verts(M, 'near', 'inside', 'mid', 'far').some((v) => v.slot === SLOT.compass), 'drawn in the cockpit model only');
-  let sills = 0;
-  for (let i = R.near.first; i < R.near.first + R.near.count; i++) {
-    const o = i * VF; if (M.data[o + 6] !== SLOT.frame || M.data[o + 7] !== 1) continue;
-    sills++; const z = M.data[o + 2], b = bodyAt(z);
-    assert.ok(Math.abs(M.data[o]) < b.a + SILL.frameR - SILL.in + 0.002, `the sill inside the skin at z ${z.toFixed(2)}: ${Math.abs(M.data[o]).toFixed(3)} vs ${b.a.toFixed(3)}`);
-  }
-  assert.ok(sills > 100 && SILL.in >= SILL.frameR * 0.6, `${sills} sill vertices, sunk ${SILL.in} m`);
+  // the frame: the shell's lip and its inside round the opening (the near level's), within the skin, from the front frame to the back
+  const lip = verts(M, 'near').filter((v) => v.slot === SLOT.frame && v.u === 1);
+  for (const { p } of lip) { const b = bodyAt(p[2]); assert.ok(Math.abs(p[0]) < b.a + 0.003 && p[1] < glassTop(p[2], p[0]) + 0.003, `the lip inside the skin at ${p.map((x) => x.toFixed(3))}`); }
+  const lz = lip.map((v) => v.p[2]);
+  assert.ok(lip.length > 400 && Math.min(...lz) < CANOPY.z0 && Math.max(...lz) > CANOPY.z1 - 0.02, `${lip.length} lip vertices from ${Math.min(...lz).toFixed(2)} to ${Math.max(...lz).toFixed(2)}`);
 });
 
 test('the cockpit\'s tub as the shader shades it: a light gelcoat, dark down in the footwell and under the legs, a pocket on each wall; the airbrake\'s cover a hairline seam', () => {
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(TUB.gelcoat) > 0.3 && lum(TUB.gelcoat) < 0.5 && TUB.deep < 0.2 && TUB.legs < 0.6, 'never a black tub, never toy white');
+  assert.ok(lum(TUB.gelcoat) > 0.45 && lum(TUB.gelcoat) < 0.6 && TUB.deep < 0.2 && TUB.legs < 0.6, 'a light grey tub (the photo\'s walls), never black, never toy white');
   const pocket = (ac, z) => wgslScope(GLIDER_WGSL(''), 'let ac = ').lets(['ac', 'well', 'up', 'pk', 'pocket'], { v: { uc: { x: 0.5 + ac / 2 }, lp: { z } }, aa: 1e-4, vec2f: (x, y) => Object.assign([x, y], { x, y }),
     rbox: (q, b, r) => { const dx = Math.abs(q[0]) - b[0] + r, dy = Math.abs(q[1]) - b[1] + r; return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r; } }).pocket;
   assert.ok(pocket(TUB.pocket.c[0], TUB.pocket.c[1]) === 1 && pocket(0.1, TUB.pocket.c[1]) === 0 && pocket(TUB.pocket.c[0], -1.9) === 0, 'a pocket on the wall by the hips, none on the floor or the footwell');

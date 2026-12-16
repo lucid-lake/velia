@@ -7,13 +7,15 @@
 // the main wheel's foot 0.58 m under it), the wing's root chord line at WING.y.
 // Estimated here, not published: the double-tapered planform (root 1.12 m, 0.90 m at 55 % of the half span, tip 0.48 m; the quarter-
 // chord line straight), 3° of dihedral, 2° of washout, a 14.5 % section at the root (13 % at the tip) with 3.5 % camber, the fuselage's
-// sections (BODY), the canopy's bubble (CANOPY: from the widest line up, 0.16 m over the fuselage's own top at its peak, a few centimetres
-// over the reclined pilot's head, and ending a hand behind the headrest), the tail (a fin 0.75 m tall, a stabiliser of 2.9 m on its
+// sections (BODY: a tadpole, the full pod under the wing narrowing sharply into the boom), the canopy (CANOPY: one piece from the
+// widest line up over the instrument pod, its front edge swept back to the sills, its bubble 0.175 m over the fuselage's own top at its
+// peak, well over the reclined pilot's head, ending a hand behind the headrest), the tail (a fin 0.75 m tall, a stabiliser of 2.9 m on its
 // top), the winglets (WINGLET), the wheels' sizes and the gear doors (DOOR), the cockpit's pod, compass and yaw string.
-// A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT: the GLB's material names), u, c (its UV map). The wing's
-// u is its span (−1 left tip … 1 right tip) and c its chord (0 the leading edge … 1 the trailing edge; negative on the lower skin): the
-// wing bends up with the load in the vertex shader and its hinge lines are the shader's. The tail's u, c are its span and chord (the
-// same sign rule); the canopy's u runs across it (0 and 1 its sills), c along it (0 its front, 1 its back).
+// A vertex: position (3), normal (3), material slot (render/gliderMesh.js SLOT: the GLB's material names), u, c (its UV map), the
+// ambient occlusion Blender baked (render/gliderMesh.js VF). The wing's u is its span (−1 left tip … 1 right tip) and c its chord (0
+// the leading edge … 1 the trailing edge; negative on the lower skin): the wing bends up with the load in the vertex shader and its
+// hinge lines are the shader's. The tail's u, c are its span and chord (the same sign rule); the canopy's u runs across it (0 and 1
+// its sills), c along it (0 its front edge, 1 its back edge).
 //   SAIL_GLB.airframe, SAIL_GLB.cockpit      the models' URLs
 //   loadSailplane(fetchFn) → Promise          fetches the airframe once (the air pack's load waits on it); sailplaneBytes() then has it
 //   buildSailMesh(glb) → { data, count, tris, runs: { near, inside, proxy, mid, far, glass, glassMid, head }, parts, planform, wingY }
@@ -24,7 +26,8 @@
 //   buildSailCockpit(glb) → { data, count, tris, runs: { cockpit } }   the cockpit model (the eye's view only)
 //   sailTargets() → the seated pilot's targets (render/figureRig.js) in this frame; sailHead(k, out) the head's frame without the figure
 //   sailPoints() → the fuselage's line from the nose to the tail (the shadow's capsule: render/glider.js SHAPES)
-//   wingAt(s, c, up) → a point of the wing's skin (up true: the top)   bodyAt(z) → { yc, a, top, low }: the fuselage's section at z
+//   wingAt(s, c, up) → a point of the wing's skin (up true: the top)   bodyAt(z) → { yc, a, top, low, e }: the fuselage's section at z
+//   bulgeAt(z) → the canopy's bubble over the fuselage's top   glassTop(z, x) → the glass's (or the skin's) top at z, x across
 //   podAt(i, j) → a point of the instrument pod's shroud (i round its outline, j from its visor forward)
 import { meshBuilder, SLOT, VF } from './gliderMesh.js';
 import { parseGlb, sceneNodes, meshPrimitives, materialOf } from '../engine/gltf.js';
@@ -37,23 +40,33 @@ const DEG = Math.PI / 180;
 export const SPOILER = Object.freeze({ s: Object.freeze([0.31, 0.41]), c: 0.5, h: 0.14, t: 0.008, code: 10 });
 export const WING = Object.freeze({ spanM: 15, root: 1.12, brk: 0.90, tip: 0.48, brkAt: 0.55, quarterZ: -0.02, y: 0.05, dihedralDeg: 3, washoutDeg: 2,
   thick: Object.freeze([0.145, 0.13]), camber: 0.035, camberAt: 0.4, tipFrom: 0.955 });
-// the fuselage's sections along z: (z, centre y, half width, half height over the centre, half height under it); the nose rounds off
-// ahead of the first row to noseZ
-export const BODY = Object.freeze({ noseZ: -2.75, e: 2.3, rows: Object.freeze([
-  [-2.45, -0.12, 0.21, 0.15, 0.23], [-2.15, -0.10, 0.27, 0.21, 0.32], [-1.70, -0.08, 0.31, 0.32, 0.36], [-1.10, -0.08, 0.32, 0.33, 0.39],
-  [-0.50, -0.06, 0.31, 0.33, 0.39], [0.00, -0.05, 0.28, 0.31, 0.37], [0.60, -0.02, 0.21, 0.24, 0.29], [1.30, 0.03, 0.145, 0.165, 0.19],
-  [2.20, 0.07, 0.11, 0.12, 0.13], [3.20, 0.10, 0.088, 0.095, 0.10], [4.00, 0.12, 0.075, 0.085, 0.085], [4.35, 0.13, 0.03, 0.04, 0.04],
+// the fuselage's sections along z: (z, centre y, half width, half height over the centre, half height under it, the superellipse's
+// power e: 2 round, more a squarer section); the nose rounds off ahead of the first row to noseZ. A modern single-seater's tadpole: a
+// nose cone rising into the canopy's frame, the full pod under the wing, then a sharp waist behind the wing's trailing edge into a slim
+// round boom that rises to the fin; the cockpit's sections a little square (flat-sided under the sills), the nose and the boom round.
+// These are the shape's constraints: Blender models the skin (tools/gliders/build_sailplane.py) and the shaders read them as well
+export const BODY = Object.freeze({ noseZ: -2.75, rows: Object.freeze([
+  [-2.55, -0.10, 0.15, 0.12, 0.15, 2.1], [-2.30, -0.09, 0.235, 0.20, 0.26, 2.2], [-1.95, -0.08, 0.285, 0.265, 0.33, 2.4],
+  [-1.50, -0.08, 0.31, 0.30, 0.37, 2.5], [-1.00, -0.08, 0.32, 0.32, 0.39, 2.5], [-0.50, -0.06, 0.31, 0.33, 0.39, 2.5],
+  [0.00, -0.05, 0.285, 0.31, 0.37, 2.4], [0.45, -0.03, 0.24, 0.26, 0.31, 2.3], [0.90, 0.00, 0.165, 0.185, 0.215, 2.2],
+  [1.40, 0.04, 0.115, 0.13, 0.145, 2.1], [2.20, 0.07, 0.095, 0.105, 0.11, 2.0], [3.20, 0.10, 0.08, 0.09, 0.09, 2.0],
+  [4.00, 0.12, 0.07, 0.085, 0.08, 2.0], [4.35, 0.13, 0.03, 0.04, 0.04, 2.0],
 ].map(Object.freeze)) });
-// the canopy over the cockpit (z0 … z1), its bubble's height over the fuselage's top at its peak (at peakAt along it)
-export const CANOPY = Object.freeze({ z0: -2.30, z1: -0.50, bulgeM: 0.16, peakAt: 0.70, panelZ: -1.78 });
-// the compass on its post on the pod's top (m): the post's foot behind the face (back), its height and radius; the bowl's radius and
-// depth in its squared housing (box: the housing's half width in the bowl's radius); tilted back toward the pilot by tiltDeg; its face
-// (u, c: −1 … 1 across it) drawn by the shader with the card turning to the heading
-export const COMPASS = Object.freeze({ back: 0.07, r: 0.034, depth: 0.05, tiltDeg: 62, postM: 0.07, postR: 0.009, box: 1.35 });
+// the canopy over the cockpit: one piece from its front frame at z0 (over the instrument pod, its edge swept back sweepF m by the
+// sills: the windscreen's lower corners) to its back at z1 (sweepB m further forward at the sills); its bubble's height over the
+// fuselage's top at its peak (at peakAt along it), rising from the frame as a windscreen by pow (under 1: steep off the frame, so the
+// compass over the pod sits under the glass)
+export const CANOPY = Object.freeze({ z0: -1.86, z1: -0.50, sweepF: 0.24, sweepB: 0.10, bulgeM: 0.175, peakAt: 0.55, pow: 0.5, panelZ: -1.78 });
+// the compass on its post on the pod's top (m), sitting over the canopy's front frame as the pilot sees it, under the windscreen: the
+// post's foot ahead of the face by back (negative: behind it, on the visor), its height and radius; the black sphere's radius and its
+// square black housing's depth (box: the housing's half width in the sphere's radius, boxH its half height), its lip standing proud
+// of the window as a shade; tilted back toward the pilot by tiltDeg; the sphere's face (u, c: −1 … 1 across it) drawn by the shader:
+// the card's band turning to the heading behind the lubber's cross
+export const COMPASS = Object.freeze({ back: -0.03, r: 0.032, depth: 0.035, tiltDeg: 80, postM: 0.025, postR: 0.009, box: 1.3, boxH: 1.4, dome: 0.75 });
 // the yaw string: red wool taped on the glass's front ahead of the pilot (from z0 + at, len long, w wide, in n pieces; its tape's half
 // size), its free end trailing aft; it streams in the airflow (flutterM: its free end's flutter at 30 m/s) and swings with the slip
 // (render/yawString.js; the vertex shader, render/glider.js)
-export const YAW_STRING = Object.freeze({ at: 0.25, len: 0.22, w: 0.004, n: 8, tapeM: 0.009, flutterM: 0.003 });
+export const YAW_STRING = Object.freeze({ at: 0.10, len: 0.22, w: 0.004, n: 8, tapeM: 0.009, flutterM: 0.003 });
 // the winglets (m): each rises from the wing's section at `from` (its span share) on a bend of bendM to h over it, canted out cantDeg
 // from upright, its chord down to tipChord and its leading edge swept back sweepM at the top
 export const WINGLET = Object.freeze({ from: 0.973, h: 0.42, bendM: 0.14, cantDeg: 12, tipChord: 0.2, sweepM: 0.22 });
@@ -62,16 +75,13 @@ export const WINGLET = Object.freeze({ from: 0.973, h: 0.42, bendM: 0.14, cantDe
 export const DOOR = Object.freeze({ code: 30, gapM: 0.002, seamM: 0.004, openDeg: 84 });
 // the instrument pod: a narrow moulded box sitting low ahead of the pilot's knees, its black face at CANOPY.panelZ (PANEL_POD: half wide at its
 // foot y0, its top an arch up to top: a superellipse of power e), its flocked shroud running forward from a visor visorM proud of the
-// face to the coaming at the canopy's front frame, narrowing and dropping (to frontHalf wide, dropM lower) to stay under the glass; the
-// coaming closes the nose's inside at the frame (CANOPY.z0), so beside the pod the tub's walls and the side glass show, as in the seat
-// of a club sailplane
+// face to the bulkhead under the canopy's front frame, narrowing and dropping (to frontHalf wide, dropM lower) to stay under the
+// frame's arch; the bulkhead closes the nose's inside at the frame (CANOPY.z0), so round the pod the frame's white arch, the cockpit's
+// walls and the side glass show, as in the seat of a club sailplane
 // its round instruments (render/glider.js PANEL paints their faces): the vario low on the left, the airspeed high right of the middle,
 // the altimeter low on the right, each [x, y, radius] in the face's plane; each bezel a tube bezelR round standing bezelM proud
-export const PANEL_POD = Object.freeze({ half: 0.25, y0: -0.11, top: 0.13, e: 3, visorM: 0.035, lipH: 0.02, frontHalf: 0.19, dropM: 0.08, bezelR: 0.004, bezelM: 0.006,
+export const PANEL_POD = Object.freeze({ half: 0.25, y0: -0.11, top: 0.145, e: 3, visorM: 0.035, lipH: 0.02, frontHalf: 0.22, dropM: 0.02, bezelR: 0.004, bezelM: 0.006,
   gauges: Object.freeze([[-0.17, -0.035, 0.04], [0.065, 0.045, 0.04], [0.16, -0.04, 0.036]].map(Object.freeze)) });
-// the canopy's frame: its rails along the sills (in: how far inside the fuselage's widest line they run) and its bow over the coaming,
-// a tube frameR round (m)
-export const SILL = Object.freeze({ in: 0.016, frameR: 0.02 });
 // the tail: the fin (its root on the boom, its top under the stabiliser), the stabiliser on the fin's top; the rudder and elevator hinge
 // lines are the shader's (render/glider.js)
 export const TAIL = Object.freeze({ finRoot: Object.freeze({ y: 0.17, z0: 3.50, c: 0.85 }), finTop: Object.freeze({ y: 0.92, z0: 3.80, c: 0.56 }), finThick: 0.11,
@@ -123,7 +133,6 @@ export const KNOB_SHAPE = Object.freeze({
   canopy: [[0, 0.8], [0.5, 1.0], [0.85, 0.85], [1, 0]],
 });
 const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const sp = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
 
 // ── the wing ──
@@ -151,37 +160,22 @@ export const SAIL_PLANFORM = Object.freeze([[0, leZ(0)], [HALF, leZ(1)], [HALF, 
 
 // ── the fuselage ──
 // its section at z: the rows interpolated on a Catmull-Rom spline, the nose rounding off as an ellipse ahead of the first row
-// the root fairing's radius (m) at the chord's middle, tapering to nothing at the leading and trailing edges (taper: the power on the
-// chord's sine)
-export const ROOT_FILLET = Object.freeze({ r: 0.09, taper: 0.6 });
-// the fuselage's half width at height y over its section at z (its superellipse)
-export function bodyHalfAt(z, y) {
-  const b = bodyAt(z), h = y > b.yc ? b.top + bulgeAt(z) : b.low, q = Math.min(1, Math.abs(y - b.yc) / h);
-  return b.a * Math.max(0, 1 - q ** BODY.e) ** (1 / BODY.e);
-}
-// a point of the root fairing (the right side; i along the root chord, j from the wing's skin to the fuselage's side; up: over the wing)
-export function filletAt(i, j, up) {
-  const sgn = up ? 1 : -1, z0 = wingAt(0, i, up)[2], sec = bodyAt(z0);
-  // over the wing the fillet stays under half the room to the fuselage's top (the wing sits high on the body)
-  const x0 = bodyHalfAt(z0, WING.y), room = up ? (sec.yc + sec.top + bulgeAt(z0) - wingAt(x0 / HALF, i, up)[1]) / 2 : Infinity;
-  const R = Math.min(ROOT_FILLET.r, room) * Math.sin(Math.PI * i) ** ROOT_FILLET.taper;
-  const w = wingAt((x0 + R) / HALF, i, up);
-  const xc = bodyHalfAt(w[2], w[1]), xt = bodyHalfAt(w[2], w[1] + sgn * R);
-  const p0 = [xc + R, w[1]], p1 = [xc, w[1]], p2 = [xt, w[1] + sgn * R], a = (1 - j) * (1 - j), b = 2 * j * (1 - j), c = j * j;
-  return [a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1], w[2]];
-}
 export function bodyAt(z) {
   const R = BODY.rows, n = R.length;
-  if (z <= R[0][0]) { const k = Math.sqrt(Math.max(0, 1 - ((R[0][0] - z) / (R[0][0] - BODY.noseZ)) ** 2)); return { yc: R[0][1], a: R[0][2] * k, top: R[0][3] * k, low: R[0][4] * k }; }
+  if (z <= R[0][0]) { const k = Math.sqrt(Math.max(0, 1 - ((R[0][0] - z) / (R[0][0] - BODY.noseZ)) ** 2)); return { yc: R[0][1], a: R[0][2] * k, top: R[0][3] * k, low: R[0][4] * k, e: R[0][5] }; }
   let i = 0; while (i < n - 2 && z > R[i + 1][0]) i++;
   const t = Math.max(0, Math.min(1, (z - R[i][0]) / (R[i + 1][0] - R[i][0])));
   const at = (k) => { const p0 = R[Math.max(0, i - 1)][k], p1 = R[i][k], p2 = R[i + 1][k], p3 = R[Math.min(n - 1, i + 2)][k];
     return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t); };
-  return { yc: at(1), a: at(2), top: at(3), low: at(4) };
+  return { yc: at(1), a: at(2), top: at(3), low: at(4), e: at(5) };
 }
-const bodyPt = (z, phi, lift = 0) => { const b = bodyAt(z), sn = Math.sin(phi); return [b.a * sp(Math.cos(phi), BODY.e), b.yc + (sn > 0 ? b.top + lift : b.low) * sp(sn, BODY.e), z]; };
 // the canopy's bubble over the fuselage's top at z (0 at its ends, bulgeM at its peak)
-export const bulgeAt = (z) => { const t = (z - CANOPY.z0) / (CANOPY.z1 - CANOPY.z0); if (t <= 0 || t >= 1) return 0; const k = t < CANOPY.peakAt ? t / CANOPY.peakAt : (1 - t) / (1 - CANOPY.peakAt); return CANOPY.bulgeM * Math.sin((Math.PI / 2) * k) ** 0.8; };
+export const bulgeAt = (z) => { const t = (z - CANOPY.z0) / (CANOPY.z1 - CANOPY.z0); if (t <= 0 || t >= 1) return 0; const k = t < CANOPY.peakAt ? t / CANOPY.peakAt : (1 - t) / (1 - CANOPY.peakAt); return CANOPY.bulgeM * Math.sin((Math.PI / 2) * k) ** CANOPY.pow; };
+// the top of the canopy's glass (or the fuselage's skin outside it) at z, x across: the section's superellipse lifted by the bubble
+export function glassTop(z, x = 0) {
+  const b = bodyAt(z), q = Math.min(1, Math.abs(x) / b.a);
+  return b.yc + (b.top + bulgeAt(z)) * Math.max(0, 1 - q ** b.e) ** (1 / b.e);
+}
 
 // the pod's point round its outline (i: 0 the right foot, over the top, 1 the left foot) and along (j: 0 its visor's lip over the face,
 // 1 its front at the coaming)
@@ -206,7 +200,7 @@ fn sailSec(z: f32) -> vec3f {
 ${BODY.rows.slice(1).map((r, i) => `  s = mix(s, vec3f(${w4(r[1])}, ${w4(r[2])}, ${w4(r[3])}), clamp((z - (${w4(BODY.rows[i][0])})) / ${w4(r[0] - BODY.rows[i][0])}, 0.0, 1.0));`).join('\n')}
   let t = clamp((z - (${w4(CANOPY.z0)})) / ${w4(CANOPY.z1 - CANOPY.z0)}, 0.0, 1.0);
   let k = select((1.0 - t) / ${w4(1 - CANOPY.peakAt)}, t / ${w4(CANOPY.peakAt)}, t < ${w4(CANOPY.peakAt)});
-  return s + vec3f(0.0, 0.0, ${w4(CANOPY.bulgeM)} * pow(sin(1.5708 * clamp(k, 0.0, 1.0)), 0.8));
+  return s + vec3f(0.0, 0.0, ${w4(CANOPY.bulgeM)} * pow(sin(1.5708 * clamp(k, 0.0, 1.0)), ${w4(CANOPY.pow)}));
 }
 fn cockpitSun(p: vec3f, s: vec3f) -> f32 {
   let s0 = sailSec(p.z);
@@ -255,7 +249,8 @@ export function sailplaneBytes() {
   return airframeBytes;
 }
 // the GLB's triangles as the game's vertices, gathered by the group each node hangs under (its root's name): positions and normals
-// carried into the airframe's frame by the node's transform, the slot by the material's name, u and c from the UV map; moving parts
+// carried into the airframe's frame by the node's transform, the slot by the material's name, u and c from the UV map, the ambient
+// occlusion Blender baked from the second UV map's u (1 where a part has none); moving parts
 // (a node with an axis in its extras) by name with their hinge
 function readModel(glb) {
   const g = parseGlb(glb), groups = {}, parts = {};
@@ -269,12 +264,12 @@ function readModel(glb) {
     for (const pr of meshPrimitives(g, n.mesh)) {
       const slot = SLOT[materialOf(g, pr.material).name];
       if (slot == null) throw new Error(`sailplane model: no slot ${materialOf(g, pr.material).name}`);
-      const P = pr.attributes.POSITION.array, N = pr.attributes.NORMAL.array, T = pr.attributes.TEXCOORD_0.array;
+      const P = pr.attributes.POSITION.array, N = pr.attributes.NORMAL.array, T = pr.attributes.TEXCOORD_0.array, O = pr.attributes.TEXCOORD_1?.array;
       const idx = pr.indices ? pr.indices.array : Array.from({ length: P.length / 3 }, (_, i) => i);
       for (const i of idx) {
         const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
         out.push(W[0] * x + W[4] * y + W[8] * z + W[12], W[1] * x + W[5] * y + W[9] * z + W[13], W[2] * x + W[6] * y + W[10] * z + W[14],
-          W[0] * a + W[4] * b + W[8] * c, W[1] * a + W[5] * b + W[9] * c, W[2] * a + W[6] * b + W[10] * c, slot, T[i * 2], T[i * 2 + 1]);
+          W[0] * a + W[4] * b + W[8] * c, W[1] * a + W[5] * b + W[9] * c, W[2] * a + W[6] * b + W[10] * c, slot, T[i * 2], T[i * 2 + 1], O ? O[i * 2] : 1);
       }
     }
   }

@@ -1,15 +1,20 @@
 // The sailplane's Blender models (v2/assets/gliders, tools/gliders/build_sailplane.py) and the parts the shaders move on them: the
-// winglets at the flight's span, the gear doors under the belly swinging open on their outer hinges as the wheels come down, and the
-// cockpit's red yaw string taped on the glass ahead, streaming aft and swung by the slip (render/yawString.js).
+// winglets at the flight's span, the gear doors under the belly swinging open on their outer hinges as the wheels come down, the
+// cockpit's red yaw string taped on the glass ahead, streaming aft and swung by the slip (render/yawString.js), at rest when no air
+// streams it; the fuselage Blender models on the figures (its subdivision surface, the fin's fillet) and the occlusion it bakes; the
+// build's temporary folder kept inside renders/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WING, WINGLET, WHEELS, DOOR, CANOPY, YAW_STRING, bodyAt, bulgeAt, BODY } from '../render/sailplaneMesh.js';
-import { GLIDER_WGSL, SAIL_GEAR } from '../render/glider.js';
-import { yawSwing, YAW } from '../render/yawString.js';
-import { SLOT } from '../render/gliderMesh.js';
+import { WING, WINGLET, WHEELS, DOOR, CANOPY, YAW_STRING, TAIL, bodyAt, bulgeAt, wingAt, BODY } from '../render/sailplaneMesh.js';
+import { GLIDER_WGSL, SAIL_GEAR, createGliderRender } from '../render/glider.js';
+import { yawSwing, yawRest, YAW } from '../render/yawString.js';
+import { SLOT, VF } from '../render/gliderMesh.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
-import { sailMesh, sailCockpit, verts } from './helpers/sailplane.mjs';
+import { tmpDir } from '../../tools/gliders/build.mjs';
+import { mkdirSync, rmSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { sailMesh, sailCockpit, verts, loadSailplaneFromDisk } from './helpers/sailplane.mjs';
 
 const W = GLIDER_WGSL('');
 
@@ -49,11 +54,19 @@ test('the yaw string: red wool on the glass ahead of the pilot, taped at its fro
   }
   const zAt = (u) => wool.filter((v) => Math.abs(v.u - u) < 1e-6).map((v) => v.p[2]);
   assert.ok(Math.min(...zAt(0)) >= CANOPY.z0 + YAW_STRING.at - 1e-4 && Math.max(...zAt(1)) > Math.max(...zAt(0)) + 0.9 * YAW_STRING.len, 'taped at its front, trailing aft');
-  // the vertex shader: the free end swung across by tan(swing) of its length, the taped end held
-  const x = (z, swing) => { const S = wgslScope(W, 'let along = max(p.z'); const { along } = S.lets(['along'], { p: { z } });
-    return along * Math.tan(swing); };
-  assert.equal(x(CANOPY.z0 + YAW_STRING.at, 0.3), 0, 'the taped end held');
-  assert.ok(Math.abs(x(CANOPY.z0 + YAW_STRING.at + YAW_STRING.len, 0.3) - YAW_STRING.len * Math.tan(0.3)) < 1e-6, 'the free end swung');
+  // the vertex shader's whole line: the free end swung across by tan(swing) of its length (the swing from its own channel of the record,
+  // GI[GR].z, the others apart), the taped end held; its flutter by the airspeed
+  const x = (z, u, swing, V = 0) => {
+    const S = wgslScope(W, 'let along = max(p.z'), { along } = S.lets(['along'], { p: { z } });
+    const row = { x: 0.11, y: 0.93, z: swing, w: 9 / 31 }, r3 = { x: 1, y: 0, z: V, w: 9 / 31 }, GI = new Proxy([], { get: (t, k) => (k === '3' ? r3 : row) });
+    return S.expr('p.x += ', { along, uc: { x: u }, GI, tan: Math.tan });   // the shift across the glass
+  };
+  assert.equal(x(CANOPY.z0 + YAW_STRING.at, 0, 0.3), 0, 'the taped end held');
+  assert.ok(Math.abs(x(CANOPY.z0 + YAW_STRING.at + YAW_STRING.len, 1, 0.3) - YAW_STRING.len * Math.tan(0.3)) < 1e-6, `the free end swung ${x(CANOPY.z0 + YAW_STRING.at + YAW_STRING.len, 1, 0.3)}`);
+  assert.ok(Math.abs(x(CANOPY.z0 + YAW_STRING.at + YAW_STRING.len, 1, 0)) < 1e-9, 'still with no swing and no air');
+  const flutter = (V) => { const S = wgslScope(W, 'let along = max(p.z'), { along } = S.lets(['along'], { p: { z: CANOPY.z0 } }), r = { x: 0, y: 0, z: 0, w: 0 }, r3 = { x: 1, y: 0, z: V, w: 0 };
+    return S.expr('p.x += ', { along, uc: { x: 1 }, GI: new Proxy([], { get: (t, k) => (k === '3' ? r3 : r) }), tan: Math.tan }); };
+  assert.ok(flutter(0) === 0 && Math.abs(flutter(30)) > 0.3 * YAW_STRING.flutterM && Math.abs(flutter(60) - 1.5 * flutter(30)) < 1e-9, `its flutter in the air: ${flutter(30)}`);
   assert.ok(BODY.noseZ < CANOPY.z0, 'ahead of the pilot under the glass');
 });
 
@@ -69,5 +82,73 @@ test('the slip the string shows: none in a coordinated turn, blown toward the hi
   assert.ok(slip < -0.1 && slip >= -YAW.maxRad, `banked right with no turn (a slip): the free end blown left ${slip.toFixed(3)} rad`);
   assert.ok(run(60, coord * 2) > 0.1, 'turning too fast for the bank (a skid): blown right');
   assert.ok(run(60, coord, 0.2, undefined, 0.5) < run(60, coord, 0, undefined, 0.5) - 0.02, 'rolling right: the nose yaws left, the string swings left');
-  assert.ok(Math.abs(run(30, 0) - run(120, 0)) < 0.01, `30 and 120 Hz alike: ${run(30, 0).toFixed(4)}, ${run(120, 0).toFixed(4)}`);
+  // the lag's own time at any frame rate: mid-response (0.3 s in) and settled alike
+  const mid = (hz) => run(hz, 0, 0, undefined, 0.3);
+  assert.ok(Math.abs(mid(30) - mid(120)) < 0.005 && Math.abs(mid(30)) > 0.3 * Math.abs(slip) && Math.abs(mid(30)) < 0.8 * Math.abs(slip), `0.3 s in at 30 and 120 Hz: ${mid(30).toFixed(4)}, ${mid(120).toFixed(4)}`);
+  assert.ok(Math.abs(run(30, 0) - run(120, 0)) < 0.01, `settled at 30 and 120 Hz: ${run(30, 0).toFixed(4)}, ${run(120, 0).toFixed(4)}`);
+});
+
+test('the string at rest when no air streams it (on the ground, banked on its wheel and a wingtip) and after a jump in the attitude (a new start, Try again), never a flick', () => {
+  const s = { h: null, b: 0, swing: 0 };
+  for (let i = 0; i < 200; i++) yawSwing(s, { heading: 0, bank: 0.12, V: 0 }, i ? 1 / 60 : 0);
+  assert.equal(s.swing, 0, 'still on the ground at rest');
+  const t = { h: null, b: 0, swing: 0 };
+  for (let i = 0; i < 120; i++) yawSwing(t, { heading: 0, bank: 0.5, V: 25 }, i ? 1 / 60 : 0);
+  assert.ok(t.swing < -0.2, `a slip swings it ${t.swing.toFixed(3)}`);
+  assert.equal(yawSwing(t, { heading: 2.5, bank: 0, V: 25 }, 1 / 60), 0, 'a jump: at rest at once');
+  assert.ok(Math.abs(yawSwing(t, { heading: 2.5, bank: 0, V: 25 }, 1 / 60)) < 1e-9, 'and level flight from the new place, no flick');
+  assert.equal(yawRest(t), 0); assert.equal(t.h, null, 'forgets its frame');
+});
+
+test('the render rests the string when the sailplane is not flown (another craft, nothing drawn), so its next flight starts it still', async () => {
+  await loadSailplaneFromDisk();
+  globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+  const obj = () => ({ createView: () => ({}) });
+  const device = new Proxy({ createBuffer: obj, queue: { writeBuffer() {} } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
+  const R = createGliderRender({ device, reg: { shader: () => ({}), add() {}, get: () => ({}), group: () => null }, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }',
+    sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, shadow: { view: {}, sampler: {}, buffer: {} }, height: null });
+  const fly = (craft, t, bank) => { R.update({ craft, x: 0, y: 500, z: 0, heading: 0, pitch: 0, bank, V: 25, t }, null, 0, [0, 501, 20], 1000); return R.stats.yaw; };
+  let t = 0; for (let i = 0; i < 60; i++) fly('sailplane', (t += 1 / 30), 0.5);
+  assert.ok(R.stats.yaw < -0.2, `slipping: ${R.stats.yaw.toFixed(3)}`);
+  fly('hang', (t += 1 / 30), 0); assert.equal(R.stats.yaw, 0, 'another craft: at rest');
+  assert.equal(fly('sailplane', (t += 1 / 30), 0), 0, 'the sailplane again: still');
+  for (let i = 0; i < 30; i++) fly('sailplane', (t += 1 / 30), 0.5);
+  R.update(null, null, 0, [0, 0, 0], 1000); assert.equal(fly('sailplane', (t += 1 / 30), 0.5), 0, 'after a frame with nothing drawn: still');
+});
+
+test('the model build\'s temporary folder (it is emptied): refused when empty or not inside a renders/ folder, so it never empties the checkout', () => {
+  for (const bad of ['', '  ', '.', '..', 'renders', 'v2/assets', '/tmp/x']) assert.throws(() => tmpDir(bad), /renders/, `--tmp "${bad}" refused`);
+  assert.ok(tmpDir('renders/gliders-build').endsWith('renders/gliders-build'), 'a folder inside renders/');
+  // run from inside a renders/ folder, an empty value (the current folder) is refused all the same
+  const here = process.cwd(), d = resolve(here, 'renders/gliders-tmp-test'); mkdirSync(d, { recursive: true });
+  try { process.chdir(d); assert.throws(() => tmpDir(''), /renders/, 'an empty --tmp from inside renders/'); } finally { process.chdir(here); rmSync(d, { recursive: true, force: true }); }
+});
+
+test('the occlusion Blender baked: dark in the wing\'s root and under the canopy\'s lip, open on the nose and the wing\'s outer skin, at the near and mid levels; none on the glass or the cockpit', () => {
+  const M = sailMesh(), ao = (run) => verts(M, run).map((v, i) => ({ ...v, ao: M.data[(M.runs[run].first + i) * VF + 9] }));
+  const near = ao('near'), mid = ao('mid'), root = wingAt(0.042, 0.5, true);
+  for (const [name, V, reach] of [['near', near, 0.15], ['mid', mid, 0.35]]) {
+    const at = (p, r) => V.filter((v) => Math.hypot(v.p[0] - p[0], v.p[1] - p[1], v.p[2] - p[2]) < r);
+    const corner = at(root, reach).filter((v) => v.slot === SLOT.sailWing || v.slot === SLOT.sailBody), tip = at(wingAt(0.8, 0.5, true), 0.3), nose = at([0, -0.05, BODY.noseZ + 0.3], 0.2);
+    const mean = (a) => a.reduce((s, v) => s + v.ao, 0) / a.length;
+    assert.ok(corner.length && mean(corner) < 0.85 && Math.min(...corner.map((v) => v.ao)) < 0.6, `${name}: the root's corner ${mean(corner).toFixed(2)}`);
+    assert.ok(tip.length && mean(tip) > 0.97 && nose.length && mean(nose) > 0.9, `${name}: the open skin ${mean(tip).toFixed(2)}, the nose ${mean(nose).toFixed(2)}`);
+  }
+  for (const [run, V] of [['glass', ao('glass')], ['inside', ao('inside')], ['far', ao('far')]]) assert.ok(V.every((v) => v.ao === 1), `none on ${run}`);
+  const C = sailCockpit(); for (let i = 0; i < C.count; i++) assert.equal(C.data[i * VF + 9], 1, 'none in the cockpit model');
+});
+
+test('the fuselage is Blender\'s subdivision surface on the figures\' sections: on them within a few millimetres, its rings twice as fine as the cage\'s (no facet over 12° round a section); the fin faired into the boom', () => {
+  const body = verts(sailMesh(), 'near').filter((v) => v.slot === SLOT.sailBody);
+  for (const z of [-2.3, -1.0, 0.4, 2.0]) {
+    const ring = body.filter((v) => Math.abs(v.p[2] - z) < 0.08 && v.p[1] < bodyAt(v.p[2]).yc - 0.02 && v.c < 1 && v.n[0] * v.p[0] + v.n[1] * (v.p[1] - bodyAt(v.p[2]).yc) > 0);   // the belly by z (its skin: no door, no fairing)
+    const off = ring.map((v) => { const b = bodyAt(v.p[2]); return Math.abs((Math.abs(v.p[0]) / b.a) ** b.e + (Math.abs(v.p[1] - b.yc) / b.low) ** b.e - 1); });
+    assert.ok(ring.length > 10 && Math.max(...off) < 0.08, `on the section at z ${z} (${Math.max(...off).toFixed(3)} of its superellipse)`);
+    const a = ring.map((v) => Math.atan2(v.n[1], v.n[0])).sort((p, q) => p - q), gaps = a.slice(1).map((x, i) => x - a[i]).filter((d) => d > 1e-4);
+    assert.ok(Math.max(...gaps) < 12 * Math.PI / 180, `round at z ${z}: ${(Math.max(...gaps) * 180 / Math.PI).toFixed(1)}° between neighbours`);
+  }
+  // the fin's fillet: skin over the boom's top beside the fin's root, out from the fin's side, from its leading edge to its trailing
+  const R = TAIL.finRoot, fil = body.filter((v) => v.p[2] > R.z0 && v.p[2] < R.z0 + R.c && Math.abs(v.p[0]) > 0.01 && v.p[1] > bodyAt(v.p[2]).yc + bodyAt(v.p[2]).top - 0.01 && v.p[1] < 0.35);
+  assert.ok(fil.some((v) => v.p[0] > 0.03) && fil.some((v) => v.p[0] < -0.03) && fil.some((v) => v.p[1] > bodyAt(v.p[2]).yc + bodyAt(v.p[2]).top + 0.02), `the fin's fillet (${fil.length} vertices)`);
 });
