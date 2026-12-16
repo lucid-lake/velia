@@ -1,7 +1,10 @@
 // The glider's wingtip smoke on the real page (render/wingSmoke.js), The Narrows in the hang glider:
 //   course     no choice made: the smoke is on during a course, its points laid and its one draw recorded each frame
-//   on screen  the side view, drawn again 1 ms later with the smoke's draw dropped (the ?layers measurement switch): at least 2000 more
-//              pixels change than between two draws 1 ms apart with it (the control: what still moves on its own)
+//   on screen  the side view, drawn again 0.01 ms later with the smoke's draw dropped (the ?layers measurement switch): at least 2000 more
+//              pixels change than between two draws 0.01 ms apart with it (the control: what still moves on its own). At 1 ms the
+//              camera's own move shimmered the forest's needles over about 23000 pixels, so the control swung by more than the smoke
+//   dark       the chase view over the forest and the island, the same pair: in each column the trail's darkest pixel over land reads
+//              at most 0.6 of the ground behind it (the median of 150 columns or more): two dark trails, never a faint grey thread
 //   G          G turns it off (no more points; the trail still hangs) and the choice is kept on this device; G again turns it on
 //   the bar    the top bar's craft menu has a Wingtip smoke row (an on-off row) after the flights, lit while it smokes: a press turns it
 //              off (kept, as G's), the row unlit; a press again turns it on
@@ -10,6 +13,22 @@
 import { PNG } from 'pngjs';
 import { harness } from './lib/harness.mjs';
 import { LAYERS } from '../../../tools/lib/airBudget.mjs';
+
+const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+// the trail's darkest pixel in each column over land (not the blue of the sky or the water) as a share of the ground behind it, with
+// (B) and without (C) its draw; the dials and the help panel left out
+const darkOverLand = (B, C) => {
+  const cols = new Map();
+  for (let i = 0; i < B.width * B.height; i++) {
+    const x = i % B.width, y = (i / B.width) | 0, q = i * 4, d = C.data;
+    if (x > 1000 || (x < 210 && y < 250)) continue;
+    const a = lum(B.data, q), b = lum(d, q);
+    if (b - a <= 6 || (d[q + 2] > d[q + 1] + 20 && d[q + 2] > d[q])) continue;
+    cols.set(x, Math.min(cols.get(x) ?? 1, a / Math.max(b, 1)));
+  }
+  const r = [...cols.values()].sort((p, q) => p - q);
+  return { cols: r.length, median: r[r.length >> 1] ?? 1 };
+};
 
 const h = await harness();
 const { check } = h;
@@ -34,12 +53,18 @@ try {
   // the side view: two frames 1 ms apart with the smoke (the control), then the next without its draw
   await t.eval(() => window.__velia.played.get('glider').setView('side'), null, 'the side view'); await t.sailFor(1.5);
   const shot = async () => PNG.sync.read(await t.page.screenshot({ type: 'png' }));
-  const step = (keep) => t.eval((k) => window.__velia.setLayers(k), keep, 'the layers').then(() => t.sailFor(0.001)).then(shot);   // a frame with next to no time: the same view
-  const A = await step(null), B = await step(null), C = await step(LAYERS.filter((l) => l !== 'smoke').join(','));
+  const step = (keep) => t.eval((k) => window.__velia.setLayers(k), keep, 'the layers').then(() => t.sailFor(0.00001)).then(shot);   // a frame with next to no time: the same view
+  const noSmoke = LAYERS.filter((l) => l !== 'smoke').join(',');
+  const A = await step(null), B = await step(null), C = await step(noSmoke);
   await t.eval(() => window.__velia.setLayers(null), null, 'all layers');
   const diff = (p, q) => { let n = 0; for (let i = 0; i < p.data.length; i += 4) if (Math.abs(p.data[i + 1] - q.data[i + 1]) > 12) n++; return n; };
   const control = diff(A, B), changed = diff(B, C);
   check(changed >= control + 2000, `on screen: the trail changes ${changed} pixels in the side view, the control ${control}`);
+  await t.eval(() => window.__velia.played.get('glider').setView('chase'), null, 'the chase view'); await t.sailFor(1.5);
+  const D = await step(null), E = await step(noSmoke);
+  await t.eval(() => window.__velia.setLayers(null), null, 'all layers');
+  const dark = darkOverLand(D, E);
+  check(dark.cols >= 150 && dark.median <= 0.6, `dark: over the forest the trail's darkest pixel reads ${dark.median.toFixed(2)} of the ground in ${dark.cols} columns`);
   // G: off, kept; again: on
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const off = await smoke(); await t.sailFor(1); const off2 = await smoke();

@@ -9,9 +9,9 @@
 // 38 s after it was laid; near the ring's capacity its oldest points fade so a
 // fast craft's trail never ends in a hard cut. Lit by the sky and a dimmed sun whose forward scattering is capped, its light and the
 // haze in front of it both greyed to a neutral, so a backlit or golden trail stays dark grey, never orange or tan; the land's
-// share of the aerial perspective (as the ground behind it). Drawn as a soft line: a translucent core of at most maxPx a side at any
-// depth and a wide feathered edge; the stretch nearest the eye keeps half its alpha (smokeNear) and its width capped, so a chase camera
-// sees a faint thread, never a band; far off, thinner than its floor, it fades by a low power of the share it covers, so a distant thread
+// share of the aerial perspective (as the ground behind it). Drawn as a soft line: an opaque, near-black core of at most maxPx a side at
+// any depth and a wide feathered edge, so it reads dark over the forest too; the stretch nearest the eye keeps most of its alpha (smokeNear)
+// and its width capped, so a chase camera sees a dark thread, never a band; far off, thinner than its floor, it fades by a low power of the share it covers, so a distant thread
 // stays a faint dark line. Its blend leaves the share of the frame it does not cover in the frame's alpha, and the sun's rays (render/sunRays.js)
 // add their light scaled by that alpha: the rays are drawn after the scene from its depth, which the smoke does not write, so
 // without it the haze behind a backlit thread was lit over it (a solid black thread read 0.75 of the sky).
@@ -47,14 +47,14 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // slots: points a tip in the ring; spacingM: a point each spacingM flown through the air, perFrame at most in one frame; sub: the pieces
 // each segment is drawn in (the curls evaluated along it); breakM: a jump this far (a relaunch, a retry) starts a new trail; lifeS: its
 // fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS; alpha: the core's opacity
-// (translucent); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
+// (opaque: the puffs, the grain and the rag thin it); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
 // cells lambda m apart along the trail, its reach m, grown over s seconds; the layers from sharedM up are the same for both tips, the
 // finer ones each tip's own, their strength varying along the trail over patchM); screen: a jagged wobble sized on the screen, so it survives
 // distance: cells lambda m long (straight sides and corners), each at most px pixels (at 720 lines) of reach and at most slope of its cell's length, kept only while its cell is between showPx[0] and
 // showPx[1] pixels long and again hidden from hidePx[0] to hidePx[1] (finer is sub-pixel, coarser a meander), grown over s seconds; puff: the density
 // along the trail (two layers lambda m apart, weights k), the width from w[0] to w[1] times and the alpha from a[0] to a[1] times as it
 // thins and puffs; sink: the vortex's
-// descent (m/s, decaying over tauS); gust: the share of the air's gust a point keeps; albedo (linear): the smoke's dark neutral grey; g:
+// descent (m/s, decaying over tauS); gust: the share of the air's gust a point keeps; albedo (linear): the smoke's near-black neutral grey; g:
 // its forward scattering, the phase capped at hgMax; sun0 + sunK × phase: the sun's share; nearM: the trail fades in
 // between these two distances from the eye; minPx, maxPx: its core's half width floor (its alpha
 // falls under it, as the share it covers to the power thinPow) and ceiling in pixels at 720 lines, so the near end by a chase camera
@@ -65,7 +65,7 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // layers with straight sides; inkMin: the least share of
 // its alpha a piece keeps as its curls stretch it (smokeInk); air: the share of the aerial perspective it takes (the land's)
 export const SMOKE = Object.freeze({ slots: 3072, spacingM: 0.5, perFrame: 64, sub: 4, breakM: 30, lifeS: Object.freeze([22, 38]), lifeM: 70,
-  w: Object.freeze([0.1, 0.3]), wS: 20, alpha: 0.9, tail: 0.2,
+  w: Object.freeze([0.1, 0.3]), wS: 20, alpha: 1, tail: 0.2,
   curl: Object.freeze({ lambda: Object.freeze([0.3, 0.5, 0.8, 1.5, 3.5]), m: Object.freeze([0.05, 0.07, 0.1, 0.08, 0.04]),
     s: Object.freeze([0.3, 0.5, 0.8, 1.5, 3]), sharedM: 3, patchM: 23, jagged: 2 }),
   screen: Object.freeze({ lambda: Object.freeze([0.3, 0.6, 1.2, 2.4, 4.8, 9.6]), px: 5, slope: 0.7, showPx: Object.freeze([1.5, 3]), hidePx: Object.freeze([24, 48]), s: 0.25 }),
@@ -73,8 +73,8 @@ export const SMOKE = Object.freeze({ slots: 3072, spacingM: 0.5, perFrame: 64, s
   grain: Object.freeze({ lambda: Object.freeze([0.13, 1.1]), k: Object.freeze([0.6, 0.4]), a: Object.freeze([0.8, 1]), edge: Object.freeze([0.5, 1]) }),
   puff: Object.freeze({ lambda: Object.freeze([0.35, 1.1, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.75, 1.3]), a: Object.freeze([0.78, 1]) }),
   sink: Object.freeze({ ms: 0.45, tauS: 9 }), gust: 0.3,
-  albedo: Object.freeze([0.02, 0.02, 0.02]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, nearM: Object.freeze([3, 10]), nearMin: 0.5,
-  minPx: 1.3, maxPx: 1.5, thinPow: 0.12, inkMin: 0.3, featherPx: 1.4, flat: 0.55, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
+  albedo: Object.freeze([0.008, 0.008, 0.008]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, nearM: Object.freeze([3, 10]), nearMin: 0.85,
+  minPx: 1.3, maxPx: 1.5, thinPow: 0.12, inkMin: 0.3, featherPx: 1.4, flat: 0.8, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
 const REC = 4;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -334,7 +334,7 @@ fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   return o;
 }
 @fragment fn fs(v: SV) -> @location(0) vec4f {
-  // a translucent core, even across, feathered out over featherPx beyond it (across: pixels from the line's middle)
+  // an opaque core, even across, feathered out over featherPx beyond it (across: pixels from the line's middle)
   let k720 = max(1.0, F.res.y / 720.0);
   let fy = lensY();
   let cellPx = ${f(GRAIN.lambda[0])} * 0.5 * F.res.y * fy / max(distance(v.world, F.cam.xyz), 1e-3);
