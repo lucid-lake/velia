@@ -44,7 +44,7 @@ export const AIR_FLOOR = Object.freeze({
   crownM: Object.freeze([5.5, 3.2]),
   rBig: Object.freeze([0.42, 0.64]),
   rSmall: Object.freeze([0.3, 0.6]),
-  warp: 9.0,
+  warp: 4.5,
   lobe: 0.5,            // the outline's lobes (± of the radius)
   boughFp: Object.freeze([0.25, 0.9]),   // m of a pixel's footprint over which the boughs' star fades
   hold: Object.freeze({ big: 0.26, small: 0.45, cover: 3.5, clump: 1.6 }),
@@ -65,7 +65,8 @@ export const AIR_FLOOR = Object.freeze({
   oliveAt: Object.freeze([1500, 4000]),   // m from the eye over which the olive falls to none
   gainAt: Object.freeze([350, 900]),   // m from the eye over which the gain falls to none (the far hills keep their look)
   lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/forest.js airLift)
-  bed: 0.55,           // under the cards: the surface's value (the stand's lower crowns, in their shade: a dark bed, no crowns painted)
+  bedFloor: 0.35,       // under the cards: the floor's share in a closed stand (the cards' duff between their crowns)
+  bed: 0.75,           // under the cards: the surface's value (the stand's lower crowns, in their shade: a dark bed, no crowns painted)
 });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 const v2 = (a) => `vec2f(${a.map((x) => x.toFixed(3)).join(', ')})`;

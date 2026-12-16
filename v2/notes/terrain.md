@@ -365,7 +365,7 @@ what it drew before, byte for byte.
   weight); in a low glide along a shore, and on the boat, the reach is the ground's, so a shore seen from the water is unchanged.
   The surface (`airCrowns`, round 2: round 1's even 5 m grid of pale domes read as a polka-dot carpet, `forestBoughs` measures it):
   two layers of conifer crowns, big ones 4.6 to 7 m across on 5.5 m cells and small ones 1.9 to 3.8 m on 3.2 m cells, the grids
-  warped 9 m by the clumps' own noise (11 and 23 m: groups of 15 to 40 m and openings between), so no row runs straight. A cell holds
+  warped 4.5 m by the clumps' own noise (11 and 23 m: groups of 15 to 40 m and openings between), so no row runs straight. A cell holds
   its crown by the stand's cover straight down and the clumps (`AIR_FLOOR.hold`). Each crown a cone, the widest the tallest (the
   highest wins: crowns meet in a crease); its outline in lobes and bitten by its boughs (a star of 7 to 11 near the eye), the boughs'
   clumps (1.1 m) and needles on its face; the lit part of its top leans toward the sun, its far side and skirt × 0.5 (no lit disc at
@@ -376,8 +376,8 @@ what it drew before, byte for byte.
   value is the canopy's own from above (× 3.0, up to 1.8 × more under a low sun), none of that past 350 to 900 m, and an olive cast
   (red and blue over green, the orthomosaic's, none past 1.5 to 4 km: the far hills keep their look). Past the cards the floor between
   the crowns is the cards' (duff and understory, not the photo's green), and the canopy map's shadows of trees not drawn there are
-  off (the painted crowns cast their own). Under the cards it is a dark bed (× 0.55, no crowns painted: they read as blurred ghosts),
-  the floor where the stand is open; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2. The
+  off (the painted crowns cast their own). Under the cards it is a dark bed (× 0.75, mottled at 3.5 m, no crowns painted: they read as blurred
+  ghosts) over 0.65 of a closed stand, the cards' duff in the rest and where the stand is open; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2. The
   yard trees round the houses keep the ground's reach from the air (`SOURCE.yard`, `yardL`): a cabin stands in its pines, never a
   dark box on the canopy.
   The far ground does not rise by the canopy's height from the air (`CANOPY.lift`: seen from above its 8 m grid made bumps and walls

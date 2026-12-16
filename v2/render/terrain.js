@@ -1100,8 +1100,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
             let covDown = 1.0 - pow(max(1.0 - covTop, 1e-4), ${CANOPY.look.view.k.toFixed(3)});
             let sparse = 1.0 - smoothstep(${AIR_FLOOR.sparse[0].toFixed(2)}, ${AIR_FLOOR.sparse[1].toFixed(2)}, covDown);
             let cwF = (1.0 - smoothstep(${AIR_FLOOR.farFade[0].toFixed(1)}, ${AIR_FLOOR.farFade[1].toFixed(1)}, fpA)) * (1.0 - bedK);
-            Ac *= mix(1.0, ${AIR_FLOOR.bed.toFixed(2)}, bedK);
-            wc *= 1.0 - sparse * bedK;
+            Ac *= mix(1.0, ${AIR_FLOOR.bed.toFixed(2)} * (0.45 + 1.1 * vnoise(p.xz / 3.5 + vec2f(1.7, 6.2))), bedK);   // (mottled, never a crown's outline)
+            wc *= 1.0 - max(sparse, ${AIR_FLOOR.bedFloor.toFixed(2)}) * bedK;   // (and some of the cards' duff between, as in a closed stand's gaps)
             if (cwF > 0.0) {
               let cr = airCrowns(p.xz, covDown, fpA, s);
               ncL = normalize(mix(nc, normalize(nc + vec3f(cr.tilt.x, 0.0, cr.tilt.y)), cr.inside * cwF));

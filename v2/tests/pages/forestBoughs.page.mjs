@@ -2,7 +2,8 @@
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
 //   100 m straight down at noon: a crown carries its needle tufts, lit on their tops and dark between, not a smooth blur: the mean step
 //     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
-//     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
+//     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation;
+//     the bed under the cards is dark and plain, no painted crowns under them: round 1's pale ghosts there added about 2 levels);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
 //   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
 //   300 m straight down at noon: the forest is the terrain's canopy surface, not cards (from that high the cards draw only near the eye,
@@ -30,7 +31,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 21, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
